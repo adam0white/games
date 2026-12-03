@@ -47,20 +47,31 @@ function samples(sim, seed = 1, every = 9) {
   out.push(state);
   return out;
 }
-// The Company from the third handoff, by seed: each bot's minutes to its handoff (Infinity when an hour is not enough).
+const CO_PACE = 'the Company: the sensible player delivers in 6 to 10 minutes; nothing, one tap, no samples, no resets or one band everywhere stall, at 8 hours and at 100 too';
+const CO_SIGNS = 'the Company: resetting on every reading is at least 1.15 times slower than resetting on a sign and sends more back; a sign beats a timer and never; readings off by 6 cost a fifth; Jo judges a reset by what it did';
+const CO_FIRST = 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.3 times and never waits 20 s';
+const CO_AWAY = 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal';
+const CO_TRUE = 'the Company: no number on the Line tab follows a centre nobody measured; batch counts, door-check buttons and resets do what they say';
+const CO_TRAY = 'the Company: a unit from before a reset never counts; a unit asked for by workshop comes; putting back is free; a full tray never blocks; the strip follows the signs';
+const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+// The Company from the third handoff: five real handoffs (`starts`), and twenty runs from them that differ in the
+// draw of samples (`runs`). stats: what a bot made of each run (minutes are Infinity when an hour is not enough).
 const companyCache = new WeakMap();
 function companyRuns(sim) {
   if (companyCache.has(sim)) return companyCache.get(sim);
   const seeds = [1, 2, 3, 4, 5], starts = seeds.map(seed => play('sensible', { sim, seed, until: s => s.stage >= 3 }).state), memo = new Map();
   for (const from of starts) assert.ok(from.stage === 3 && from.co && !from.late && from.co.count === 0, 'the third handoff did not open the Company');
-  const minutes = (name, pace = 2) => {
-    if (!memo.has(name + pace)) memo.set(name + pace, starts.map(from => {
+  const runs = Array.from({ length: 20 }, (_, k) => { const s = structuredClone(starts[k % 5]); s.co.seed = ((k + 1) * 7919) >>> 0; return s; });
+  const stats = (name, pace = 2, n = runs.length) => {
+    const key = name + '|' + pace + '|' + n;
+    if (!memo.has(key)) memo.set(key, runs.slice(0, n).map(from => {
       const { state } = play(name, { sim, from, pace, maxSeconds: HOUR, until: s => s.stage > 3 });
-      return state.stage > 3 ? Number(((state.t - from.t) / 60000).toFixed(1)) : Infinity;
+      const good = state.co.shops.reduce((sum, shop) => sum + shop.good, 0), back = state.co.shops.reduce((sum, shop) => sum + shop.back, 0);
+      return { min: state.stage > 3 ? Number(((state.marks[4] - from.t) / 60000).toFixed(1)) : Infinity, back: 100 * back / Math.max(1, good + back), sets: state.co.sets, reads: state.co.readsN, count: state.co.count };
     }));
-    return memo.get(name + pace);
+    return memo.get(key);
   };
-  const got = { seeds, starts, minutes };
+  const got = { seeds, starts, runs, stats };
   companyCache.set(sim, got);
   return got;
 }
@@ -140,7 +151,7 @@ const checks = {
     s = ctx.sim.act(s, 'test'); said.add(s.said.k);
     assert.equal(s.coached.missed, 1, 'testing her first setting as it stood was not a miss');
     assert.ok(said.size >= 24, `only ${said.size} different lines were spoken`);
-    for (const k of [...said, 'habit_wary', 'habit_careful', 'habit_confident', 'rushDone', 'coFirst', 'coRead', 'coSet', 'coSetOne', 'coBand', 'coNoCheck', 'coMethod']) {
+    for (const k of [...said, 'habit_wary', 'habit_careful', 'habit_confident', 'rushDone', 'coFirst', 'coRead', 'coSet', 'coHelped', 'coHurt', 'coSame', 'coStale', 'coReadOff', 'coSignOut', 'coSignRun', 'coBand', 'coNoCheck', 'coMethod']) {
       for (const lang of LANGS) assert.ok(GROWTH[lang]['say_' + k], `${lang} has no line for ${k}`);
     }
     console.log(`     ${said.size} different lines over eight kinds of player`);
@@ -841,7 +852,7 @@ const checks = {
       for (let step = 0; step < 40 && !s.done; step++) {
         s = sim.advance(s, (1 + rnd(30)) / 10);
         const press = [null, ['test'], ['open'], ['next'], ['adjust', rnd(101)], ['adjust', 0], ['skip'], ['send', rnd(4), 1 + rnd(8)],
-          ['pull', rnd(3)], ['take'], ['read'], ['set', rnd(3)], ['band', rnd(3), [0, 4, 8, 12, 16][rnd(5)]], ['pull', rnd(3)]][rnd(s.co && !s.late ? 14 : 8)];
+          ['pull', rnd(3)], ['take', rnd(4) === 3 ? undefined : rnd(3)], ['back', rnd(4) - 1], ['read'], ['set', rnd(3)], ['band', rnd(3), [0, 4, 8, 12, 16][rnd(5)]], ['pull', rnd(3)]][rnd(s.co && !s.late ? 15 : 8)];
         const action = press ?? ctx.choose('sensible', s, sim.view(s));
         if (action && s.co && !s.late) coPresses++;
         if (action) s = sim.act(s, ...action);
@@ -928,106 +939,142 @@ const checks = {
     console.log(`     ${Object.keys(fixtures).length} round 1 saves, each made by playing the frozen round 1 rules`);
   },
 
-  // The Company's bands were written in DESIGN.md before any trial; NOTES.md holds the measured values.
-  'the Company: the sensible player delivers in 6 to 10 minutes; one band everywhere, no sampling or no action stalls or takes 1.3 times as long; one tap repeated delivers no more than nothing'(ctx) {
-    const sim = ctx.sim, co = companyRuns(sim);
-    const sensible = co.minutes('sensible');
-    assert.ok(Math.min(...sensible) >= 6 && Math.max(...sensible) <= 10, `the sensible player took ${sensible.join(', ')} minutes`);
-    const slowest = Math.max(...sensible);
-    for (const name of ['all-tight', 'all-loose', 'never-sample', 'line-idle']) {
-      const got = co.minutes(name);
-      assert.ok(got.every((m, i) => m >= 1.3 * sensible[i]), `${name} took ${got.join(', ')} minutes against ${sensible.join(', ')}`);
-      if (name === 'line-idle') assert.ok(got.every(m => m === Infinity), `doing nothing delivered the goal in ${got.join(', ')} minutes`);
-    }
-    for (const tap of ['tap-pull', 'tap-band']) {
-      co.starts.forEach((from, i) => {
-        const idle = play('line-idle', { sim, from, maxSeconds: 1200, until: s => s.stage > 3 }).state, tapped = play(null, { sim, from, tap, maxSeconds: 1200, until: s => s.stage > 3 }).state;
-        assert.ok(tapped.stage === 3 && tapped.co.count <= idle.co.count, `seed ${co.seeds[i]}: ${tap} delivered ${tapped.co.count - idle.co.count} more than doing nothing`);
-      });
-    }
-    console.log(`     minutes to the goal by seed: sensible ${sensible.join(', ')}; all-tight ${co.minutes('all-tight').join(', ')}; all-loose ${co.minutes('all-loose').join(', ')}; never-sample ${co.minutes('never-sample').join(', ')} (slowest sensible ${slowest})`);
-  },
-
-  'the Company: a correction from one reading leaves a workshop that was on its mark worse than three readings do; correcting on every reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan'(ctx) {
-    const sim = ctx.sim, co = companyRuns(sim), mean = list => list.reduce((a, b) => a + b, 0) / list.length;
-    const sensible = co.minutes('sensible'), tamper = co.minutes('tamper'), three = co.minutes('waits-three'), off = co.minutes('reads-off-6'), side = co.minutes('chart-side'), eager = co.minutes('eager');
-    // The same sampling, round and round the workshops: a correction after every reading against one after three.
-    assert.ok(tamper.every((m, i) => m >= 1.15 * three[i]), `correcting on every reading took ${tamper.join(', ')} minutes; waiting for three took ${three.join(', ')}`);
-    assert.ok(tamper.every((m, i) => m >= 1.15 * sensible[i]));
-    assert.ok(mean(off) >= 1.1 * mean(sensible), `readings off by 6 took ${off.join(', ')} minutes against ${sensible.join(', ')}`);
-    // The wildcard's measurement: correct when three dots sit on one side of the mark, against the mean of three, against no sampling.
-    const none = co.minutes('never-sample');
-    assert.ok(side.every((m, i) => m < none[i] && m <= 1.25 * three[i]), `reading the chart took ${side.join(', ')} minutes; three-reading mean ${three.join(', ')}; no plan ${none.join(', ')}`);
-    // The noise itself, with the stop left out: a workshop standing exactly on its mark, corrected from n true
-    // readings, 300 times over. What it then ships a second, running, against what it shipped untouched.
-    const lost = [1, 3].map(n => co.starts[0].co.shops.map((_, i) => {
-      let s = structuredClone(co.starts[0]), sum = 0, base = 0;
-      for (let k = 0; k < 300; k++) {
-        s.co.shops[i].centre = 0; s.co.shops[i].stop = 0; s.co.shops[i].band = 12;
-        base = sim.view(s).co.shops[i].run;
-        for (let r = 0; r < n; r++) { s = sim.act(s, 'pull', i); s = sim.act(s, 'take'); s = sim.act(s, 'adjust', line.MARK + s.co.at.off); s = sim.act(s, 'read'); }
-        s = sim.act(s, 'set', i);
-        sum += sim.view(s).co.shops[i].run;
+  // The Company's bands: NOTES.md, "Pass lines for the rebuilt model", written before the check was run. Each is
+  // measured twice: with the reset's stop taken out (so no band rests on it) and as built.
+  [CO_PACE](ctx) {
+    const said = [];
+    for (const [label, sim] of [['stop 0', ctx.sim0], ['as built', ctx.sim]]) {
+      const co = companyRuns(sim), sensible = co.stats('sensible');
+      const mins = sensible.map(r => r.min);
+      assert.ok(Math.min(...mins) >= 6 && Math.max(...mins) <= 10, `${label}: the sensible player took ${Math.min(...mins)} to ${Math.max(...mins)} minutes`);
+      const stalled = {};
+      for (const name of ['all-tight', 'all-loose', 'never-sample', 'never-reset', 'line-idle']) {
+        const got = co.stats(name, 2, 3);
+        assert.ok(got.every(r => r.min === Infinity && r.count < line.GOAL), `${label}: ${name} delivered the goal inside an hour`);
+        stalled[name] = Math.round(Math.max(...got.map(r => r.count)) / 1000);
       }
-      return Math.round(1000 * (1 - sum / 300 / base)) / 10;
-    }));
-    assert.ok(lost[0].every((one, i) => one >= 3 && one >= 1.5 * lost[1][i] && lost[1][i] >= 0), `set from one reading a workshop on its mark lost ${lost[0].join(', ')} in 100; from three, ${lost[1].join(', ')}`);
-    console.log(`     a workshop on its mark, corrected: from one reading it ships ${lost[0].join(', ')} in 100 fewer (by workshop); from three, ${lost[1].join(', ')}`);
-    console.log(`     minutes by seed: every reading ${tamper.join(', ')}; waits for three ${three.join(', ')}; one reading after a signal ${eager.join(', ')}; off by 6 ${off.join(', ')}; chart ${side.join(', ')}`);
-  },
-
-  'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s'(ctx) {
-    const sim = ctx.sim, co = companyRuns(sim), quiets = [];
-    const sensible = co.minutes('sensible');
-    co.starts.forEach((from, i) => {
-      // A player who left at the handoff hears Jo in the first second back, whatever the length of the gap.
-      const back = sim.advance(sim.advance(from, 3600, true), 1);
-      assert.ok(back.said.k === 'coFirst' && back.co.told && back.co.count < 10_000, `seed ${co.seeds[i]}: back from an hour away, Jo said ${back.said.k}`);
-      // No press for a minute: the count climbs every ten seconds, and Jo speaks at twenty.
-      let s = from, last = s.co.count;
-      for (let k = 1; k <= 6; k++) {
-        s = sim.advance(s, 10);
-        assert.ok(s.co.count > last + 20_000, `seed ${co.seeds[i]}: the line delivered ${s.co.count - last} in ten seconds with no press`);
-        last = s.co.count;
-        if (k === 2) assert.ok(s.said.k === 'coFirst' && s.said.at === from.t + 20_000 && s.said.a >= 1 && s.said.a <= 3, `seed ${co.seeds[i]}: Jo did not name the first decision at 20 s (${s.said.k})`);
+      for (const tap of ['tap-pull', 'tap-band']) {
+        co.runs.slice(0, 3).forEach((from, i) => {
+          const idle = play('line-idle', { sim, from, maxSeconds: 1200, until: s => s.stage > 3 }).state, tapped = play(null, { sim, from, tap, maxSeconds: 1200, until: s => s.stage > 3 }).state;
+          assert.ok(tapped.stage === 3 && tapped.co.count <= idle.co.count, `${label}, run ${i + 1}: ${tap} delivered ${tapped.co.count - idle.co.count} more than doing nothing`);
+        });
       }
-      const v = sim.view(sim.advance(from, 20)).co;
-      assert.ok(v.suggest && v.suggest.what === 'pull' && v.suggest.shop === sim.advance(from, 20).said.a - 1 && v.shops[v.suggest.shop].back >= 3, 'the first suggestion is not the workshop Jo named');
-      // A line with every workshop on its mark at its best band, one of them standing still for a reset: the strip
-      // does not ask for another band there (a reset is not a reason), and whatever it asks for can be done.
-      const calm = structuredClone(from);
-      calm.co.shops.forEach((shop, k) => { shop.centre = 0; shop.held = true; shop.band = sim.view(calm).co.shops[k].bands.slice().sort((x, y) => y.rate - x.rate)[0].band; });
-      for (let k = 0; k < calm.co.shops.length; k++) {
-        const stopped = structuredClone(calm);
-        stopped.co.shops[k].stop = 10;
-        const to = sim.view(stopped).co.suggest;
-        assert.ok(to && !(to.what === 'band' && to.shop === k), `seed ${co.seeds[i]}: workshop ${k + 1} stands still for a reset and the strip asks for band ${to?.band} there`);
-      }
-      // The first-time player: one input every five seconds, only what the strip suggests.
-      // Quiet is the longest stretch in which following the strip changed nothing: a suggestion that cannot be
-      // taken (or does nothing when taken) counts as nothing worth deciding.
-      const cold = play('line-cold', { sim, from, pace: 5, maxSeconds: 2 * HOUR, until: st => {
-        if (st.stage > 3) return true;
-        // A band is suggested only when it beats what the workshop ships running: never because a reset has it standing still.
-        const v = sim.view(st).co, to = v.suggest;
-        if (to?.what === 'band') {
-          const rate = band => v.shops[to.shop].bands.find(o => o.band === band).rate;
-          assert.ok(rate(to.band) > rate(v.shops[to.shop].band), `seed ${co.seeds[i]}: the strip suggested band ${to.band} (${rate(to.band)}) over ${v.shops[to.shop].band} (${rate(v.shops[to.shop].band)})`);
+      // Doing nothing, and one tap repeated, for 8 hours and for 100: below the goal, and by 8 hours no workshop
+      // ships a good unit, so no later hour can differ. Along the way no centre ever steps nearer the mark.
+      const far = [];
+      co.runs.slice(0, 3).forEach((from, i) => {
+        let s = from, reach = s.co.shops.map(shop => Math.abs(shop.centre));
+        for (let k = 0; k < 8 * 60; k++) {
+          s = sim.advance(s, 60);
+          s.co.shops.forEach((shop, j) => { assert.ok(Math.abs(shop.centre) >= reach[j], `${label}: a neglected centre stepped nearer the mark (workshop ${j + 1}, ${reach[j]} to ${shop.centre})`); reach[j] = Math.abs(shop.centre); });
         }
-        return false;
-      } });
-      const moments = [from.t / 1000, ...cold.decisions, cold.state.marks[4] / 1000];
-      const quiet = 1000 * Math.max(...moments.slice(1).map((at, k) => at - moments[k]));
-      quiets.push(quiet / 1000);
-      const took = (cold.state.marks[4] - from.t) / 60000;
-      assert.ok(cold.state.stage > 3 && took <= 1.6 * sensible[i], `seed ${co.seeds[i]}: the first-time player took ${took.toFixed(1)} minutes (sensible ${sensible[i]})`);
-      assert.ok(quiet <= 20_000, `seed ${co.seeds[i]}: the first-time player sat ${quiet / 1000} s with nothing worth deciding`);
-      assert.ok(cold.decisions[0] - from.t / 1000 <= 60, 'the first decision came after the first minute');
-    });
-    console.log(`     first-time player, minutes by seed: ${co.minutes('line-cold', 5).join(', ')}; longest stretch in which the strip changed nothing: ${quiets.join(', ')} s`);
+        const at100 = sim.advance(s, 92 * HOUR);
+        assert.ok(s.stage === 3 && s.co.count < line.GOAL && at100.stage === 3 && at100.co.count < line.GOAL, `${label}, run ${i + 1}: doing nothing delivered the goal (${s.co.count} at 8 h, ${at100.co.count} at 100 h)`);
+        assert.ok(sim.view(s).co.rate === 0 && at100.co.count === s.co.count, `${label}, run ${i + 1}: a line nobody keeps still ships good units after 8 hours`);
+        let t = play(null, { sim, from, tap: 'tap-pull', maxSeconds: 8 * HOUR, until: st => st.stage > 3 }).state;
+        const at8 = t.co.count;
+        for (let k = 0; k < 92; k++) t = sim.act(sim.advance(t, HOUR), 'pull', 0);
+        assert.ok(t.stage === 3 && at8 < line.GOAL && t.co.count < line.GOAL, `${label}, run ${i + 1}: pulling samples and reading none delivered the goal (${at8} at 8 h, ${t.co.count} at 100 h)`);
+        far.push(`${Math.round(s.co.count / 1000)}/${Math.round(at100.co.count / 1000)} and ${Math.round(at8 / 1000)}/${Math.round(t.co.count / 1000)}`);
+      });
+      said.push(`     ${label}: sensible ${mean(mins).toFixed(2)} min (${Math.min(...mins)} to ${Math.max(...mins)}); after an hour of ${line.GOAL / 1000}: ${Object.entries(stalled).map(([name, n]) => `${name} ${n}`).join(', ')}; nothing and the pull tap at 8 h/100 h: ${far.join('; ')}`);
+    }
+    // At the end of its travel a workshop ships nothing good, whatever its spread or door check: a stall is for good.
+    for (const spread of [4500, 5000, 5500, 6000]) for (const eye of [1500, 2000, 2500]) for (const band of line.BANDS) assert.equal(line.shares(line.CAP, spread, eye, band)[0], 0, `a workshop at the end of its travel ships good units (spread ${spread}, band ${band})`);
+    said.forEach(text => console.log(text));
   },
 
-  'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal'(ctx) {
+  [CO_SIGNS](ctx) {
+    const said = [];
+    for (const [label, sim] of [['stop 0', ctx.sim0], ['as built', ctx.sim]]) {
+      const co = companyRuns(sim), of = name => co.stats(name), m = name => mean(of(name).map(r => r.min)), back = name => mean(of(name).map(r => r.back));
+      const S = m('sensible');
+      // Resetting on every reading, against resetting only on a sign: slower, and more comes back.
+      assert.ok(m('tamper') >= 1.15 * S && back('tamper') > back('sensible'), `${label}: resetting on every reading took ${m('tamper').toFixed(2)} min against ${S.toFixed(2)}, with ${back('tamper').toFixed(1)} in 100 back against ${back('sensible').toFixed(1)}`);
+      assert.ok(m('tamper-12') >= 1.15 * S, `${label}: resetting on every reading behind a door check to 12 took ${m('tamper-12').toFixed(2)} min against ${S.toFixed(2)}`);
+      // A sign against a timer (every third reading, sign or not) and against never.
+      assert.ok(m('timer-three') > S && m('never-reset') === Infinity, `${label}: reset on a timer took ${m('timer-three').toFixed(2)} min, never ${m('never-reset')}, on a sign ${S.toFixed(2)}`);
+      assert.ok(m('reads-off-6') >= 1.2 * S, `${label}: readings off by 6 took ${m('reads-off-6').toFixed(2)} min against ${S.toFixed(2)}`);
+      said.push(`     ${label}, mean minutes (in 100 back): on a sign ${S.toFixed(2)} (${back('sensible').toFixed(1)}); every reading ${m('tamper').toFixed(2)} (${back('tamper').toFixed(1)}), ${(m('tamper') / S).toFixed(2)}x; every reading behind a check to 12 ${m('tamper-12').toFixed(2)} (${back('tamper-12').toFixed(1)}), ${(m('tamper-12') / S).toFixed(2)}x; timer of three ${m('timer-three').toFixed(2)} (${back('timer-three').toFixed(1)}), ${(m('timer-three') / S).toFixed(2)}x; first dot of a sign ${m('sign-one').toFixed(2)}; three dots ${m('sign-three').toFixed(2)}; never Infinity; off by 6 ${m('reads-off-6').toFixed(2)}, ${(m('reads-off-6') / S).toFixed(2)}x; no door checks ${m('no-bands').toFixed(2)}`);
+    }
+    // The scatter itself: a workshop standing exactly on its mark, reset from its first n true readings, 300 times.
+    // How far from the mark the reset leaves it.
+    const sim = ctx.sim, from = companyRuns(sim).runs[0];
+    const off = [1, 3].map(n => from.co.shops.map((_, i) => {
+      let s = structuredClone(from), sum = 0;
+      for (let k = 0; k < 300; k++) {
+        s.co.shops[i].centre = 0; s.co.shops[i].stop = 0; s.co.shops[i].fresh = 0; s.co.shops[i].judge = null;
+        for (let r = 0; r < n; r++) { s = sim.act(s, 'pull', i); s = sim.act(s, 'take', i); s = sim.act(s, 'adjust', line.MARK + s.co.at.off); s = sim.act(s, 'read'); }
+        s = sim.act(s, 'set', i);
+        sum += Math.abs(s.co.shops[i].centre);
+        s = structuredClone(s);
+      }
+      return Math.round(sum / 300 / 100) / 10;
+    }));
+    assert.ok(off[0].every((one, i) => one >= 3 && one >= 1.5 * off[1][i]), `a workshop on its mark, reset from one reading, ends ${off[0].join(', ')} from the mark; from three, ${off[1].join(', ')}`);
+    // Jo judges a reset by what it did, not by how many readings it had: told two readings later.
+    const judged = (centre, reading) => {
+      let s = structuredClone(from);
+      Object.assign(s.co.shops[0], { centre, reads: [reading], fresh: 1, held: true });
+      s = sim.act(s, 'set', 0);
+      assert.equal(s.said.k, 'coSet');
+      for (let r = 0; r < 2; r++) { s = sim.act(s, 'pull', 0); s = sim.act(s, 'take', 0); s = sim.act(s, 'adjust', line.MARK + s.co.at.off); s = sim.act(s, 'read'); }
+      return s.said.k;
+    };
+    assert.deepEqual([judged(15000, 18), judged(0, 6), judged(0, 1)], ['coHelped', 'coHurt', 'coSame'], 'Jo did not judge a reset by where it left the centre');
+    console.log(`     a workshop on its mark, reset: from one reading it ends ${off[0].join(', ')} from the mark (by workshop); from three, ${off[1].join(', ')}`);
+    said.forEach(text => console.log(text));
+  },
+
+  [CO_FIRST](ctx) {
+    const said = [];
+    for (const [label, sim] of [['stop 0', ctx.sim0], ['as built', ctx.sim]]) {
+      const co = companyRuns(sim), quiets = [], S = mean(co.stats('sensible').map(r => r.min)), took = [];
+      co.runs.forEach((from, i) => {
+        if (i < 3) {
+          // A player who left at the handoff hears Jo in the first second back, whatever the length of the gap.
+          const back = sim.advance(sim.advance(from, 3600, true), 1);
+          assert.ok(back.said.k === 'coFirst' && back.co.told && back.co.count < 10_000, `run ${i + 1}: back from an hour away, Jo said ${back.said.k}`);
+          // No press for a minute: the count climbs every ten seconds, and Jo speaks at twenty.
+          let s = from, last = s.co.count;
+          for (let k = 1; k <= 6; k++) {
+            s = sim.advance(s, 10);
+            assert.ok(s.co.count > last + 20_000, `run ${i + 1}: the line delivered ${s.co.count - last} in ten seconds with no press`);
+            last = s.co.count;
+            if (k === 2) assert.ok(s.said.k === 'coFirst' && s.said.at === from.t + 20_000 && s.said.a >= 1 && s.said.a <= 3, `run ${i + 1}: Jo did not name the first decision at 20 s (${s.said.k})`);
+          }
+          const at = sim.advance(from, 20), v = sim.view(at).co;
+          assert.ok(v.suggest && v.suggest.what === 'pull' && v.suggest.why === 'back' && v.suggest.shop === at.said.a - 1 && v.shops[v.suggest.shop].back >= 6, 'the first suggestion is not the workshop Jo named');
+        }
+        // The first-time player: one input every five seconds, only what the strip suggests. Quiet is the longest
+        // stretch in which following the strip changed nothing.
+        const cold = play('line-cold', { sim, from, pace: 5, maxSeconds: 2 * HOUR, until: st => {
+          if (st.stage > 3) return true;
+          // A door check is suggested only when the workshop's own readings say it ships more.
+          const v = sim.view(st).co, to = v.suggest;
+          assert.ok(to || v.done, `run ${i + 1}: the strip offered nothing`);
+          if (to?.what === 'band') {
+            const rate = band => v.shops[to.shop].bands.find(o => o.band === band).rate;
+            assert.ok(rate(to.band) > rate(v.shops[to.shop].band), `run ${i + 1}: the strip suggested band ${to.band} (${rate(to.band)}) over ${v.shops[to.shop].band} (${rate(v.shops[to.shop].band)})`);
+          }
+          return false;
+        } });
+        const moments = [from.t / 1000, ...cold.decisions, cold.state.marks[4] / 1000];
+        const quiet = Math.max(...moments.slice(1).map((at, k) => at - moments[k]));
+        quiets.push(quiet);
+        assert.ok(cold.state.stage > 3, `${label}, run ${i + 1}: the first-time player did not deliver`);
+        took.push((cold.state.marks[4] - from.t) / 60000);
+        assert.ok(took[i] <= 1.6 * S, `${label}, run ${i + 1}: the first-time player took ${took[i].toFixed(1)} minutes (sensible mean ${S.toFixed(1)})`);
+        assert.ok(quiet <= 20, `${label}, run ${i + 1}: the first-time player sat ${quiet} s with nothing worth deciding`);
+        assert.ok(cold.decisions[0] - from.t / 1000 <= 60, 'the first decision came after the first minute');
+      });
+      assert.ok(mean(took) <= 1.3 * S, `${label}: the first-time player took ${mean(took).toFixed(2)} minutes on the mean (sensible ${S.toFixed(2)})`);
+      said.push(`     ${label}: first-time player ${mean(took).toFixed(2)} min on the mean (${(mean(took) / S).toFixed(2)}x), slowest ${Math.max(...took).toFixed(1)}; longest stretch in which the strip changed nothing ${Math.max(...quiets)} s`);
+    }
+    said.forEach(text => console.log(text));
+  },
+
+  [CO_AWAY](ctx) {
     const sim = ctx.sim, co = companyRuns(sim);
     const centres = s => s.co.shops.map(shop => shop.centre);
     let held = 0, compared = 0;
@@ -1040,12 +1087,13 @@ const checks = {
         compared++;
         assert.deepEqual(centres(hour), centres(s), 'a centre moved in an hour away');
         assert.deepEqual(centres(years), centres(s), 'a centre moved in ten years away');
+        assert.deepEqual(years.co.shops.map(shop => shop.worn), s.co.shops.map(shop => shop.worn), 'a tool wore while the player was away');
         assert.ok(hour.co.count >= s.co.count && years.co.count >= hour.co.count, 'the count fell while away');
         assert.deepEqual([years.co.changes, years.co.sets, years.co.pulls, years.co.shops.map(shop => shop.band), years.stage], [s.co.changes, s.co.sets, s.co.pulls, s.co.shops.map(shop => shop.band), s.stage], 'something was decided while away');
         assert.ok(!sim.canHandoff(years) || sim.canHandoff(s), 'leaving delivered the goal');
         // A workshop nobody has set from readings does not ship while the player is away: leaving plays nothing.
         if (!s.co.shops.some(shop => shop.held)) assert.equal(years.co.count, s.co.count, 'a line nobody had measured delivered while the player was away');
-        else { held++; if (s.co.shops.every(shop => shop.stop === 0) && sim.view(s).co.rate > 0 && s.co.count < line.GOAL - 50_000) assert.ok(years.co.count > s.co.count || hour.co.count === years.co.count, 'a held line delivered nothing in ten years'); }
+        else { held++; if (s.co.shops.every(shop => shop.stop === 0) && s.co.shops.some(shop => shop.held && Math.abs(shop.centre) < 10000) && s.co.count < line.GOAL - 50_000) assert.ok(years.co.count > s.co.count || hour.co.count === years.co.count, 'a held line delivered nothing in ten years'); }
         // One long absence equals the same time in pieces.
         let pieces = s;
         for (let i = 0; i < 60; i++) pieces = sim.advance(pieces, 60, true);
@@ -1056,42 +1104,139 @@ const checks = {
     console.log(`     ${compared} positions, ${held} with a workshop set from readings`);
   },
 
-  'the Company: every number on the Line tab is true, and what a correction may be off by shrinks with each reading'(ctx) {
-    const sim = ctx.sim, co = companyRuns(sim);
-    let bands = 0, props = 0;
-    play('sensible', { sim, from: co.starts[0], until: s => {
+  [CO_TRUE](ctx) {
+    const sim = ctx.sim, co = companyRuns(sim), from = co.starts[0];
+    let looked = 0, props = 0, batches = 0;
+    const last = from.co.shops.map(shop => [shop.good, shop.back, shop.bs]);
+    play('sensible', { sim, from, pace: 1, until: s => {
       if (s.stage > 3) return true;
       const v = sim.view(s).co;
-      v.shops.forEach((shop, i) => {
-        for (const o of shop.bands) {
-          if (o.band === shop.band || shop.stop > 0) continue;
-          const after = sim.view(sim.act(s, 'band', i, o.band)).co.shops[i];
-          bands++;
-          assert.deepEqual([after.rate, after.back], [o.rate, o.back], `workshop ${i + 1}: the button for band ${o.band} said ${o.rate} good and ${o.back} back; setting it gave ${after.rate} and ${after.back}`);
+      // Nothing shown follows a centre: with every centre moved, the Line tab reads the same.
+      for (const by of [9000, -13000]) {
+        const moved = structuredClone(s);
+        moved.co.shops.forEach(shop => { shop.centre = Math.max(-line.CAP, Math.min(line.CAP, shop.centre + by)); });
+        assert.deepEqual(sim.view(moved).co, v, 'a number on the Line tab follows a centre nobody measured');
+        looked++;
+      }
+      s.co.shops.forEach((shop, i) => {
+        // "N of its last M came back" is a count of a finished batch.
+        if (shop.bs < last[i][2]) {
+          batches++;
+          assert.ok(shop.bs <= 1, 'more than a second of the next batch was missed');
+          const open = [shop.bg, shop.bb];
+          assert.deepEqual([shop.lg, shop.lb], [shop.good - open[0] - last[i][0], shop.back - open[1] - last[i][1]], `workshop ${i + 1}: the last batch's counts are not what it shipped`);
+          assert.deepEqual(v.shops[i].batch, [Math.round((shop.lg + shop.lb) / 1000), Math.round(shop.lb / 1000)]);
+          last[i][0] = shop.good - open[0]; last[i][1] = shop.back - open[1];
         }
-        if (shop.proposal) {
+        last[i][2] = shop.bs;
+        if (v.shops[i].proposal) {
           props++;
           const moved = sim.act(s, 'set', i).co.shops[i];
-          assert.equal(moved.centre, Math.max(-line.CAP, Math.min(line.CAP, s.co.shops[i].centre - shop.proposal.shift * 1000)), 'a correction moved the centre by something other than what was shown');
+          assert.equal(moved.centre, Math.max(-line.CAP, Math.min(line.CAP, shop.centre - v.shops[i].proposal.shift * 1000)), 'a reset moved the centre by something other than what was shown');
           assert.equal(moved.stop, line.STOP, 'a reset did not stop the workshop for the time the button states');
         }
       });
       return false;
     } });
-    assert.ok(bands > 500 && props > 20, `too few buttons tried (${bands} bands, ${props} corrections)`);
-    // What a correction may be off by: less with each reading from the same workshop, and a third reading is worth having.
-    let s = co.starts[0];
-    const gives = [];
-    for (let n = 1; n <= 4; n++) {
-      s = sim.act(s, 'pull', 2); s = sim.act(s, 'take');
-      assert.equal(sim.act(s, 'read').co.readsN, s.co.readsN, 'a reading was taken with the gauge untouched');
-      s = sim.act(sim.act(s, 'adjust', 50 + s.co.at.off), 'read');
-      const p = sim.view(s).co.shops[2].proposal;
-      assert.equal(p.n, n);
-      gives.push(p.give);
-    }
-    assert.ok(gives[0] > gives[1] && gives[1] > gives[2] && gives[2] >= gives[3] && gives[0] >= 1.5 * gives[2], `what a correction may be off by, after 1 to 4 readings: ${gives.join(', ')}`);
-    console.log(`     ${bands} band buttons and ${props} corrections did what they said; off by ${gives.join(', ')} after 1 to 4 readings`);
+    assert.ok(looked > 500 && props > 100 && batches > 30, `too little looked at (${looked} views, ${props} resets, ${batches} batches)`);
+    // A door check's button: when the centre is where the readings put it, the next finished batch ships what it said.
+    let buttons = 0;
+    from.co.shops.forEach((_, i) => {
+      for (const centre of [0, 9000, -7000]) {
+        const at = structuredClone(from);
+        Object.assign(at.co.shops[i], { centre, reads: centre ? [centre / 1000, centre / 1000] : [], fresh: centre ? 2 : 0, worn: 0, held: true });
+        for (const o of sim.view(at).co.shops[i].bands) {
+          let s = o.band === at.co.shops[i].band ? at : sim.act(at, 'band', i, o.band);
+          s = structuredClone(s); s.co.shops[i].bm = 0; s.co.shops[i].bg = 0; s.co.shops[i].bb = 0; s.co.shops[i].bs = 0;
+          const closed = s.co.shops[i].lg;
+          for (let k = 0; k < 400 && s.co.shops[i].worn >= 0 && !(s.co.shops[i].bs === 0 && k > 0); k++) s = sim.advance(s, 1);
+          const after = sim.view(s).co.shops[i];
+          if (s.co.shops[i].centre !== centre) continue;   // a tool wore out inside the batch: nothing to compare
+          buttons++;
+          assert.deepEqual([after.run, after.back], [o.rate, o.back], `workshop ${i + 1} at ${centre / 1000}: the button for a check to ${o.band} said ${o.rate} good and ${o.back} in 100 back; its next batch gave ${after.run} and ${after.back} (${closed})`);
+        }
+      }
+    });
+    assert.ok(buttons >= 36, `too few door-check buttons tried (${buttons})`);
+    // What a reset may be off by: less with each reading, and a reading is always the player's own.
+    let s = sim.act(sim.act(from, 'pull', 2), 'take', 2);
+    assert.equal(sim.act(s, 'read').co.readsN, s.co.readsN, 'a reading was taken with the gauge untouched');
+    const gives = [1, 2, 3, 4].map(n => {
+      const at = structuredClone(from);
+      Object.assign(at.co.shops[2], { reads: [2, -1, 3, -2].slice(0, n), fresh: n });
+      const p = sim.view(at).co.shops[2].proposal;
+      assert.deepEqual([p.kind, p.n], ['none', n]);
+      return p.give;
+    });
+    assert.ok(gives[0] > gives[1] && gives[1] > gives[2] && gives[2] >= gives[3] && gives[0] >= 1.5 * gives[2], `what a reset may be off by, after 1 to 4 readings: ${gives.join(', ')}`);
+    console.log(`     ${looked} views unchanged by moving the centres; ${batches} batch counts and ${props} resets as shown; ${buttons} door-check buttons true; a reset may be off by ${gives.join(', ')} after 1 to 4 readings`);
+  },
+
+  [CO_TRAY](ctx) {
+    const sim = ctx.sim, from = companyRuns(sim).starts[0];
+    const readOne = (s, i) => { s = sim.act(s, 'pull', i); s = sim.act(s, 'take', i); s = sim.act(s, 'adjust', line.MARK + s.co.at.off); return sim.act(s, 'read'); };
+    // A unit pulled before a reset is struck out: it is never taken to the gauge, and one already there counts for nothing.
+    let s = readOne(from, 2);
+    s = sim.act(sim.act(s, 'pull', 2), 'pull', 2);
+    s = sim.act(s, 'take', 2);
+    const epoch = s.co.shops[2].epoch;
+    s = sim.act(s, 'set', 2);
+    let v = sim.view(s).co;
+    assert.ok(s.co.shops[2].epoch === epoch + 1 && v.tray.length === 1 && v.tray[0].stale && v.at.stale && v.shops[2].waiting === 0 && v.shops[2].fresh === 0 && v.shops[2].proposal === null, 'a reset did not strike out the units pulled before it');
+    const struck = sim.act(sim.act(s, 'adjust', 70), 'read');
+    assert.ok(struck.said.k === 'coStale' && struck.co.shops[2].fresh === 0 && struck.co.shops[2].reads.length === s.co.shops[2].reads.length && sim.view(struck).co.shops[2].proposal === null, 'a unit from before a reset counted into the next estimate');
+    assert.deepEqual(sim.act(struck, 'take', 2).co, struck.co, 'a struck-out unit was taken to the gauge');
+    assert.deepEqual(sim.act(struck, 'take').co, struck.co, 'a struck-out unit was taken to the gauge');
+    // A change of method strikes units out the same way.
+    let m = sim.act(sim.act(from, 'pull', line.METHODS[0].shop), 'pull', 0);
+    m = structuredClone(m); m.co.count = line.METHODS[0].at - 1000;
+    m = sim.advance(m, 3);
+    assert.ok(m.co.changes === 1 && sim.view(m).co.tray[0].stale && !sim.view(m).co.tray[1].stale, 'a new method did not strike out the units pulled under the old one');
+    // "Pull another from Workshop N" puts a Workshop N unit on the gauge, whatever lies first on the tray.
+    let t = sim.act(sim.act(from, 'pull', 0), 'pull', 2);
+    assert.equal(sim.act(t, 'take', 2).co.at.shop, 2, 'asked for a Workshop 3 unit, the gauge got another');
+    assert.equal(sim.act(t, 'take').co.at.shop, 0);
+    // A unit can be put back, from the tray or from the gauge, and it costs nothing.
+    const put = sim.act(t, 'back', 0);
+    assert.deepEqual([put.co.tray.map(u => u.shop), put.co.count, put.coins, put.co.shops], [[2], t.co.count, t.coins, t.co.shops], 'putting a unit back cost something or took the wrong one');
+    const gauge = sim.act(sim.act(t, 'take', 2), 'back', -1);
+    assert.deepEqual([gauge.co.at, gauge.co.tray.map(u => u.shop), gauge.co.readsN], [null, [0], t.co.readsN]);
+    assert.deepEqual(sim.act(t, 'back', 5).co, t.co);
+    // A full tray never blocks a pull while it holds a struck-out unit: that one makes room.
+    let f = readOne(from, 0);
+    for (let k = 0; k < 4; k++) f = sim.act(f, 'pull', 0);
+    assert.equal(f.co.tray.length, 3, 'the tray holds more or fewer than three');
+    assert.equal(sim.view(f).co.room, 0);
+    f = sim.act(f, 'set', 0);
+    assert.ok(sim.view(f).co.room > 0, 'a tray of struck-out units reads as full');
+    const made = sim.act(f, 'pull', 1);
+    assert.deepEqual(made.co.tray.map(u => u.shop), [0, 0, 1], 'a full tray of struck-out units blocked a pull');
+    // The strip names the workshop whose chart shows a sign, or says nothing needs the player.
+    const calm = structuredClone(from);
+    calm.co.shops.forEach((shop, i) => Object.assign(shop, { centre: 0, reads: [1, -2, 2], fresh: 3, held: true, seen: i + 1, lb: 0 }));
+    calm.co.readsN = 3;
+    calm.co.shops.forEach((shop, i) => { shop.band = sim.view(calm).co.shops[i].bands.slice().sort((x, y) => y.rate - x.rate)[0].band; });
+    assert.deepEqual(sim.view(calm).co.suggest, { what: 'pull', shop: 0, why: 'calm' }, 'with no sign anywhere the strip did not say that nothing needs the player');
+    const out = structuredClone(calm);
+    out.co.shops[2].reads = [1, -2, 2, 14]; out.co.shops[2].fresh = 4;
+    v = sim.view(out).co;
+    assert.ok(v.shops[2].sign === 'out' && !v.shops[0].sign && !v.shops[1].sign, 'a dot outside the band is not a sign');
+    assert.deepEqual(v.suggest, { what: 'pull', shop: 2, why: 'sign' }, 'the strip did not name the workshop whose chart shows a sign');
+    out.co.shops[2].reads = [1, -2, 2, 14, 13]; out.co.shops[2].fresh = 5;
+    assert.deepEqual([sim.view(out).co.suggest, sim.view(out).co.shops[2].proposal.shift, sim.view(out).co.shops[2].proposal.n], [{ what: 'set', shop: 2 }, 14, 2], 'two readings after a sign, the strip did not offer the reset from those two');
+    out.co.shops[2].reads = [1, -2, 2, 19]; out.co.shops[2].fresh = 4;
+    assert.deepEqual(sim.view(out).co.suggest, { what: 'set', shop: 2 }, 'one reading far outside the band was not enough to offer the reset');
+    const run = structuredClone(calm);
+    run.co.shops[1].reads = [-1, 3, 2, 4, 1, 5]; run.co.shops[1].fresh = 6;
+    assert.deepEqual([sim.view(run).co.shops[1].sign, sim.view(run).co.shops[1].proposal.n, sim.view(run).co.suggest], ['run', 5, { what: 'set', shop: 1 }], 'five dots in a row on one side are not a sign');
+    run.co.shops[1].reads = [-1, 3, 2, 4, 1]; run.co.shops[1].fresh = 5;
+    assert.equal(sim.view(run).co.shops[1].sign, null, 'four dots on one side were called a sign');
+    // The first sign of each kind is named by Jo, once.
+    let j = structuredClone(calm);
+    j.co.shops[2].centre = 30000;
+    j = readOne(j, 2);
+    assert.ok(j.said.k === 'coSignOut' && j.co.signs, `Jo did not name the first sign (${j.said.k})`);
+    console.log('     struck-out units never count; a unit asked for by workshop is the one that comes; putting back is free; the strip follows the signs');
   },
 
   'the Company joins the frozen chapters: from its handoff the scripted player reaches the ending on 20 seeds'(ctx) {
@@ -1125,22 +1270,40 @@ const checks = {
 };
 
 const mutations = {
-  'co-short-goal': { check: 'the Company: the sensible player delivers in 6 to 10 minutes; one band everywhere, no sampling or no action stalls or takes 1.3 times as long; one tap repeated delivers no more than nothing', file: './company.js', from: 'export const GOAL = 2_100_000;', to: 'export const GOAL = 1_200_000;' },
-  'co-tap-earns': { check: 'the Company: the sensible player delivers in 6 to 10 minutes; one band everywhere, no sampling or no action stalls or takes 1.3 times as long; one tap repeated delivers no more than nothing', file: './company.js', from: '      co.tray.push(', to: '      co.count = Math.min(GOAL, co.count + 30_000); co.tray.push(' },
-  'co-free-reset': { check: 'the Company: a correction from one reading leaves a workshop that was on its mark worse than three readings do; correcting on every reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'export const STOP = 15;', to: 'export const STOP = 0;' },
-  'co-reset-is-exact': { check: 'the Company: a correction from one reading leaves a workshop that was on its mark worse than three readings do; correcting on every reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'shop.centre = clamp(shop.centre - shift * 1000, -CAP, CAP);', to: 'shop.centre = 0;' },
-  'co-jo-silent': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', from: "if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst'", to: "if (s.co.changes > 0) { const v = company.view(s.co); say(s, 'coFirst'" },
-  'co-no-suggestion': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', file: './company.js', from: "    else if (co.tray.length) suggest = { what: 'take', shop: co.tray[0].shop };", to: "    else if (co.tray.length) suggest = null;" },
-  'co-stopped-asks-looser': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', file: './company.js', from: 'o.rate > shop.run * 1.05', to: 'o.rate > shop.rate * 1.05' },
-  'co-away-wear': { check: 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal', file: './company.js', from: '      if (away) shop.next += n * made;\n      else while', to: '      while' },
-  'co-away-finishes': { check: 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal', file: './company.js', from: '    if (away && gain > 0 && co.count + gain >= limit(co)) return ticks;\n', to: '' },
-  'co-away-ships-all': { check: 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal', file: './company.js', from: 'const working = co.shops.filter(shop => !away || shop.held);', to: 'const working = co.shops;' },
-  'co-button-lies': { check: 'the Company: every number on the Line tab is true, and what a correction may be off by shrinks with each reading', file: './company.js', from: 'bands: BANDS.map(band => { const [, g, q] = second(shop, band);', to: 'bands: BANDS.map(band => { const [, g, q] = second(shop, 12);' },
-  'co-give-flat': { check: 'the Company: every number on the Line tab is true, and what a correction may be off by shrinks with each reading', file: './company.js', from: 'Math.sqrt(n))), n }', to: 'Math.sqrt(1))), n }' },
-  'co-blind-reading': { check: 'the Company: every number on the Line tab is true, and what a correction may be off by shrinks with each reading', file: './company.js', from: 'if (!co.at || !co.at.moved) return null;', to: 'if (!co.at) return null;' },
+  'co-short-goal': { check: CO_PACE, file: './company.js', from: 'export const GOAL = 1_860_000;', to: 'export const GOAL = 1_080_000;' },
+  'co-tap-earns': { check: CO_PACE, file: './company.js', from: '      co.tray.push(', to: '      co.count = Math.min(GOAL, co.count + 30_000); co.tray.push(' },
+  'co-step-walks-back': { check: CO_PACE, file: './company.js', from: 'const side = shop => (shop.centre > 0 ? 1 :', to: 'const side = shop => (shop.centre > 0 ? -1 :' },
+  'co-method-resets': { check: CO_PACE, file: './company.js', from: '    step(shop, m.jump);', to: '    shop.centre = 0;' },
+  'co-end-ships': { check: CO_PACE, file: './company.js', from: 'export const CAP = 40_000;', to: 'export const CAP = 24_000;' },
+  'co-reset-is-exact': { check: CO_SIGNS, file: './company.js', from: 'shop.centre = clamp(shop.centre - plan.shift * 1000, -CAP, CAP);', to: 'shop.centre = 0;' },
+  'co-no-scatter': { check: CO_SIGNS, file: './company.js', from: 'return Math.round((sum - 6000) * 1000 / 1414);', to: 'return 0;' },
+  'co-any-dot-a-sign': { check: CO_SIGNS, file: './company.js', from: 'export const RUN = 5; ', to: 'export const RUN = 1; ' },
+  'co-centres-wander': { check: CO_SIGNS, file: './company.js', from: "{ rate: 2200, spread: 5000, eye: 1500, wear: 15000, every: 730_000, lean: 1, start: 0 },", to: "{ rate: 2200, spread: 5000, eye: 1500, wear: 5000, every: 120_000, lean: 1, start: 0 }," },
+  'co-jo-counts-readings': { check: CO_SIGNS, file: './company.js', from: "return [now + 2000 <= was ? 'coHelped' :", to: "return [false ? 'coHelped' :" },
+  'co-jo-silent': { check: CO_FIRST, from: "if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst'", to: "if (s.co.changes > 0) { const v = company.view(s.co); say(s, 'coFirst'" },
+  'co-no-suggestion': { check: CO_FIRST, file: './company.js', from: "    else suggest = { what: 'pull', shop: ids.sort(", to: "    else suggest = false && { what: 'pull', shop: ids.sort(" },
+  'co-strip-tightens': { check: CO_FIRST, file: './company.js', from: "band: shops[better].bands.slice().sort((x, y) => y.rate - x.rate)[0].band };", to: "band: shops[better].band === 4 ? 8 : 4 };" },
+  'co-away-wear': { check: CO_AWAY, file: './company.js', from: 'const wears = (shop, away) => !away && Math.abs(shop.centre) < CAP;', to: 'const wears = (shop, away) => Math.abs(shop.centre) < CAP;' },
+  'co-away-finishes': { check: CO_AWAY, file: './company.js', from: '    if (away && gain > 0 && co.count + gain >= limit(co)) return ticks;\n', to: '' },
+  'co-away-ships-all': { check: CO_AWAY, file: './company.js', from: 'const working = co.shops.filter(shop => !away || shop.held);', to: 'const working = co.shops;' },
+  'co-view-foresees': { check: CO_TRUE, file: './company.js', from: 'rate: shop.stop > 0 ? 0 : run, run,', to: 'rate: shop.stop > 0 ? 0 : second(shop)[1], run,' },
+  'co-button-lies': { check: CO_TRUE, file: './company.js', from: 'const [, g, q] = second(shop, band, guess);', to: 'const [, g, q] = second(shop, band);' },
+  'co-button-forgets-the-look': { check: CO_TRUE, file: './company.js', from: 'bands: BANDS.map(band => { const [, g, q] = second(shop, band, guess); return { band, rate: g,', to: 'bands: BANDS.map(band => { const [, g, q] = second(shop, band, guess); return { band, rate: band ? Math.floor(g * 1.15) : g,' },
+  'co-batch-miscounts': { check: CO_TRUE, file: './company.js', from: 'shop.lg = shop.bg; shop.lb = shop.bb;', to: 'shop.lg = shop.bg; shop.lb = 0;' },
+  'co-free-reset': { check: CO_TRUE, file: './company.js', from: 'export const STOP = 5; ', to: 'export const STOP = 0; ' },
+  'co-give-flat': { check: CO_TRUE, file: './company.js', from: 'Math.round(shop.spread / 1000 / Math.sqrt(n)));', to: 'Math.round(shop.spread / 1000 / Math.sqrt(1)));' },
+  'co-blind-reading': { check: CO_TRUE, file: './company.js', from: 'if (!co.at || !co.at.moved) return null;', to: 'if (!co.at) return null;' },
+  'co-stale-counts': { check: CO_TRAY, file: './company.js', from: "if (old) return ['coStale', (i + 1) * 1000];", to: "if (false) return ['coStale', (i + 1) * 1000];" },
+  'co-reset-keeps-units': { check: CO_TRAY, file: './company.js', from: 'shop.stop = STOP; shop.epoch++; co.sets++;', to: 'shop.stop = STOP; co.sets++;' },
+  'co-take-first': { check: CO_TRAY, file: './company.js', from: 'let i = natural(a) ? co.tray.findIndex(unit => unit.shop === a && live(unit)) : -1;', to: 'let i = -1;' },
+  'co-back-costs': { check: CO_TRAY, file: './company.js', from: '      co.tray.splice(a, 1);\n      return null;', to: '      co.tray.splice(a, 1); co.count = Math.max(0, co.count - 1); co.shops[0].good++;\n      return null;' },
+  'co-full-tray-blocks': { check: CO_TRAY, file: './company.js', from: '        if (old < 0) return null;\n        co.tray.splice(old, 1);', to: '        return null;' },
+  'co-strip-ignores-signs': { check: CO_TRAY, file: './company.js', from: 'const alarm = ids.filter(i => shops[i].sign)', to: 'const alarm = ids.filter(i => false)' },
+  'co-strip-never-calm': { check: CO_TRAY, file: './company.js', from: "const blind = ids.filter(i => !shops[i].fresh && shops[i].back >= 6)", to: "const blind = ids.filter(i => shops[i].back >= 0)" },
+  'co-run-of-four': { check: CO_TRAY, file: './company.js', from: 'if (far < 0 && reads.length - from < RUN) return null;', to: 'if (far < 0 && reads.length - from < RUN - 1) return null;' },
   'co-join-loses': { check: 'the Company joins the frozen chapters: from its handoff the scripted player reaches the ending on 20 seeds', from: 'L.completed[3] = 3;', to: 'L.completed[3] = 9;' },
   'co-negative-zero': { check: 'a save loads exactly, and a damaged one is refused', file: './company.js', from: '-MARK, MARK) + 0 });', to: '-MARK, MARK) });' },
-  'co-tray-overfull': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included', file: './company.js', from: 'co.tray.length + (co.at ? 1 : 0) >= TRAY) return null;', to: 'co.tray.length > TRAY) return null;' },
+  'co-tray-overfull': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included', file: './company.js', from: 'if (co.tray.length + (co.at ? 1 : 0) >= TRAY) {', to: 'if (co.tray.length > TRAY) {' },
   'co-v2-skipped': { check: 'which save a tab plays: v3, else v2, else round 1; an unreadable save is kept and never replaced, and a tab on an earlier build cannot roll a played run back', file: './save.js', from: "if (!state || !whole(save.at)) return { kind: 'bad', text };\n    return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: whole(save.owed)", to: "if (!state || !whole(save.at)) return { kind: 'none' };\n    return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: whole(save.owed)" },
   'co-old-four-moved': { check: 'a save loads exactly, and a damaged one is refused', from: "data = { co: null, coT: 0, ...upgrade(data), v: 3 };", to: "data = { co: null, coT: 0, ...upgrade(data), v: 3 }; if (data.stage === 3 && data.late && !data.co) { data.co = company.create(data.seed); data.coT = data.t; data.late = null; }" },
   'missing-line': { check: 'every theme has the same complete word tables in English and Turkish', file: './growth.js',
@@ -1284,6 +1447,35 @@ const mutations = {
 };
 
 const pageSource = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+// The rules with text edits applied, each to one occurrence in its file. The Company's rules are imported by sim.js:
+// an edit to company.js is sim.js loaded over the edited company.js.
+async function loadEdits(tag, edits) {
+  const files = [...new Set(edits.map(e => e.file ?? './sim.js'))];
+  const inner = files.includes('./company.js');
+  const simUrl = new URL(`./sim.js?edit=${tag}`, import.meta.url).href, coUrl = new URL(`./company.js?edit=${tag}`, import.meta.url).href;
+  const other = files.find(f => f !== './sim.js' && f !== './company.js');
+  const otherUrl = other ? new URL(`${other}?edit=${tag}`, import.meta.url).href : null;
+  const apply = (source, file) => edits.filter(e => (e.file ?? './sim.js') === file).reduce((text, e) => {
+    assert.equal(text.split(e.from).length, 2, `${tag} must edit one occurrence of its rule (${e.from.slice(0, 40)})`);
+    return text.replace(e.from, e.to);
+  }, source);
+  const hook = registerHooks({
+    load(url, context, nextLoad) {
+      const loaded = nextLoad(url, context);
+      if (url === simUrl) { const text = apply(String(loaded.source), './sim.js'); return { ...loaded, source: inner ? text.replace("from './company.js'", `from './company.js?edit=${tag}'`) : text }; }
+      if (url === coUrl) return { ...loaded, source: apply(String(loaded.source), './company.js') };
+      if (url === otherUrl) return { ...loaded, source: apply(String(loaded.source), other) };
+      return loaded;
+    },
+  });
+  try {
+    return await import(other ? otherUrl : simUrl);
+  } finally {
+    hook.deregister();
+  }
+}
+// The same rules with the reset's stop taken out: every Company band is measured with it and without it.
+const NO_STOP = { file: './company.js', from: 'export const STOP = 5; ', to: 'export const STOP = 0; ' };
 async function variantOf(name) {
   const { from, to, file = './sim.js' } = mutations[name];
   if (file === './main.js') {
@@ -1291,31 +1483,14 @@ async function variantOf(name) {
     assert.equal(pageSource.split(from).length, 2, `${name} must edit one occurrence of its rule`);
     return pageSource.replace(from, to);
   }
-  // The Company's rules are imported by sim.js: its broken version is sim.js loaded over the edited company.js.
-  const inner = file === './company.js';
-  const variant = new URL(`${file}?mutate=${name}`, import.meta.url).href;
-  const outer = new URL(`./sim.js?company=${name}`, import.meta.url).href;
-  const hook = registerHooks({
-    load(url, context, nextLoad) {
-      const loaded = nextLoad(url, context);
-      if (inner && url === outer) return { ...loaded, source: String(loaded.source).replace("from './company.js'", `from './company.js?mutate=${name}'`) };
-      if (url !== variant) return loaded;
-      const source = String(loaded.source);
-      assert.equal(source.split(from).length, 2, `${name} must edit one occurrence of its rule`);
-      return { ...loaded, source: source.replace(from, to) };
-    },
-  });
-  try {
-    return await import(inner ? outer : variant);
-  } finally {
-    hook.deregister();
-  }
+  return loadEdits(name, [mutations[name]]);
 }
 // A mutation replaces the rules, the theme tables or the round 2 words; the other modules stay as shipped.
 async function changed(name) {
   const variant = await variantOf(name);
   const file = mutations[name].file ?? './sim.js';
-  return { sim: file === './sim.js' || file === './company.js' ? variant : rules, themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth,
+  const ruled = file === './sim.js' || file === './company.js';
+  return { sim: ruled ? variant : rules, sim0: ruled && mutations[name].from !== NO_STOP.from ? await loadEdits(name + '-0', [mutations[name], NO_STOP]) : await loadEdits('stop-0', [NO_STOP]), themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth,
     map: file === './map.js' ? variant : maps, save: file === './save.js' ? variant : saves, marks: file === '../small/marks.js' ? variant : cards,
     choose: file === './bots.mjs' ? variant.choose : choose, page: file === './main.js' ? variant : pageSource };
 }
@@ -1352,7 +1527,8 @@ if (requested === 'all') {
 } else {
   for (const name of Object.keys(mutations)) assert.ok(Object.hasOwn(checks, mutations[name].check), `${name} names no check`);
   for (const label of Object.keys(checks)) assert.ok(Object.values(mutations).some(m => m.check === label), `no broken version of: ${label}`);
-  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, themes: skins, growth, map: maps, save: saves, marks: cards, choose, page: pageSource }));
+  const sim0 = await loadEdits('stop-0', [NO_STOP]);
+  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, sim0, themes: skins, growth, map: maps, save: saves, marks: cards, choose, page: pageSource }));
   for (const name of Object.keys(BOTS)) assert.ok(name);
   console.log(`${passed} checks passed, ${failed} failed; ${Object.keys(mutations).length} mutations (run --mutate=all)`);
 }

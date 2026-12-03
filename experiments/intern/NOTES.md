@@ -295,6 +295,24 @@ So the gap in 2 is the stop, not the noise. The noise in 1 is real per correctio
 - The town (chapter 3, unchanged since 2.2.1): the routing question leaves the screen by itself when another crew meets the wrinkle first. Its card is 107 px tall and the line that replaces it 55 px, so the crews under it move 10 px with no press (seen once: `#crew-0` from 542 to 552 at 390x664). The phone script used to press `#stay` after the question had gone and time out (3 failures in about 12 runs, both browsers); it now looks again before pressing and does not hold the positions in that one case. After the change: 5 runs, 5 passes; one of them (webkit, wide letters) logged that the question had gone before the press and still ended ok, with the routing record present. Chapter 3's rules and layout are untouched by round 4: the diff of `sim.js` and `style.css` against 2.2.1 touches no route, flag or town line, and every new rule that matches 390x664 is scoped to `body[data-co=true]`. The 10 px move itself is not fixed.
 - The Company on a real phone in a hand, and on the Linux runners' fonts (the phone check widens letters by 0.04 em as a stand-in).
 
+## Build 2.3.0, fix round before merge (2026-12-03)
+
+The review measured that the first Company model taught something false: with the reset's stop removed, resetting on every reading was faster than waiting for three (7.9 against 8.4 min), because centres kept moving in 7 to 9 unit steps. The model is rebuilt: a centre stands still between events (a worn tool, a new method), and an event shows on the run chart as a dot outside the band or five dots in a row on one side. DESIGN.md, "Chapter 4 as rebuilt", has the rules.
+
+### Pass lines for the rebuilt model (written before the check was run; each is measured with the reset's stop at 0 and as built, 5 s)
+
+Twenty runs of the Company from one real third handoff, each with its own draw of samples; one input every 2 s (the first-time player: every 5 s). "Mean" is the mean of the twenty.
+
+1. The sensible player (routine samples; resets only on a sign, from two readings or one far-out reading) delivers in 6 to 10 minutes on every run.
+2. Resetting on every reading: mean at least 1.15 times the sensible player's, and a higher share of units coming back. The same with every door checking to 12 is printed beside it (its comebacks are expected to be lower: the door catches what the resets spoil, at a cost in time).
+3. A workshop on its mark, reset from one reading: its centre ends at least 3 from the mark on average, and at least 1.5 times as far as after a reset from three.
+4. Reset on a sign beats reset on a timer (after every third reading, sign or not) and never resetting, on the mean. If it does not beat the timer with the stop at 0: print OPEN, do not change the timer bot.
+5. Readings off by 6: mean at least 1.2 times, else OPEN.
+6. Nothing, one tap repeated, no samples, one band everywhere: below the goal after an hour. Nothing and the pull tap: below the goal at 8 hours and at 100 hours, and by then no workshop ships a good unit (so no later hour can differ).
+7. The first-time player (only what the strip suggests, every 5 s): mean within 1.3 times, never 20 s with nothing worth doing, first decision inside 60 s.
+8. No number on the Line tab follows a centre the player has not measured: moving every centre leaves the view unchanged.
+9. A step never takes a centre nearer the mark.
+
 ## Tried and dropped
 
 Build 2.1:

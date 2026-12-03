@@ -2,7 +2,7 @@
 // Three workshops ship units. Each unit lands at an offset from the mark, drawn from the workshop's centre and spread.
 // The player pulls samples, reads them at the bench, corrects a workshop's centre from its readings and sets the
 // band it checks its own work to. Units: counts in thousandths of a unit, offsets in thousandths of a gauge unit.
-export const GOAL = 2_100_000;          // good units delivered (thousandths)
+export const GOAL = 1_860_000;          // good units delivered (thousandths)
 export const CUSTOMER = 12;             // the customer's band, the same as the player's bench
 export const BANDS = [0, 4, 8, 12, 16]; // 0: the workshop checks nothing
 export const TRAY = 3;
@@ -87,6 +87,8 @@ export function second(shop, band = shop.band, centre = shop.centre) {
   return [made, Math.floor(made * g / 1000), Math.floor(made * q / 1000)];
 }
 
+// A tool wears only under the player's eye, and not once the centre is at the end of its travel (nothing is left to move).
+const wears = (shop, away) => !away && Math.abs(shop.centre) < CAP;
 const limit = co => (co.changes < METHODS.length ? METHODS[co.changes].at : GOAL);
 function methodChange(co) {
   while (co.changes < METHODS.length && co.count >= METHODS[co.changes].at) {
@@ -113,21 +115,25 @@ export function advance(co, ticks, away = false) {
     if (gain > 0) n = Math.min(n, Math.floor((limit(co) - 1 - co.count) / gain));
     working.forEach((shop, i) => {
       if (shop.stop > 0) n = 0;
-      else if (each[i][0] > 0) {
-        n = Math.min(n, Math.floor((BATCH - 1 - shop.bm) / each[i][0]));
-        if (!away) n = Math.min(n, Math.floor((shop.every - 1 - shop.worn) / (each[i][0] + HARD * (each[i][0] - each[i][1]))));
-      }
+      else if (wears(shop, away)) n = Math.min(n, Math.floor((shop.every - 1 - shop.worn) / (each[i][0] + HARD * (each[i][0] - each[i][1]))));
     });
     n = Math.max(1, n);
     working.forEach((shop, i) => {
       const [made, good, back] = each[i];
       shop.made += n * made; shop.good += n * good; shop.back += n * back;
-      shop.bm += n * made; shop.bg += n * good; shop.bb += n * back; shop.bs += n;
       if (shop.stop > 0) shop.stop--;
-      // The numbers the line shows are counted, not foreseen: they change when a batch is finished.
-      if (shop.bm >= BATCH) { shop.lg = shop.bg; shop.lb = shop.bb; shop.ls = shop.bs; shop.bm = 0; shop.bg = 0; shop.bb = 0; shop.bs = 0; }
+      // The numbers the line shows are counted, not foreseen: they change when a batch is finished. A stretch may
+      // finish several: the open one after `first` seconds, then whole ones of `whole` seconds each.
+      const first = made > 0 ? Math.ceil((BATCH - shop.bm) / made) : Infinity;
+      if (n < first) { shop.bm += n * made; shop.bg += n * good; shop.bb += n * back; shop.bs += n; }
+      else {
+        const whole = Math.ceil(BATCH / made), full = Math.floor((n - first) / whole), rest = n - first - full * whole;
+        if (full > 0) { shop.lg = good * whole; shop.lb = back * whole; shop.ls = whole; }
+        else { shop.lg = shop.bg + first * good; shop.lb = shop.bb + first * back; shop.ls = shop.bs + first; }
+        shop.bm = rest * made; shop.bg = rest * good; shop.bb = rest * back; shop.bs = rest;
+      }
       // Wear is work done under the player's eye: while away the centre stays where it was left.
-      if (!away) {
+      if (wears(shop, away)) {
         shop.worn += n * (made + HARD * (made - good));
         if (shop.worn >= shop.every) { shop.worn = 0; step(shop, shop.wear); }
       }
