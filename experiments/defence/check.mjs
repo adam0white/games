@@ -1063,8 +1063,8 @@ line('z3. the first wave comes at least 12 s after the first pool, however late 
   }
 });
 line('z4. a second chance never starts below 0 protein: not from a call piled on a wave whose bonus was spent at once, not from a checkpoint 0.3.1 stored', () => {
-  const start = () => { const s = newRun(3, opts, 'airway'); s.prot = 40; act(s, { t: 'open', n: SITES.airway.crossing[1], kind: 'rush' }); while (s.wave < 2) step(s); s.ev.length = 0; return s; };
-  const s = start(); while (!sim.piling(s) && s.tick < 400 * TPS) step(s);
+  const start = () => { const s = newRun(3, opts, 'airway'); s.prot = 40; act(s, { t: 'open', n: SITES.airway.crossing[1], kind: 'rush' }); while (s.wave < 2 && !done(s)) step(s); s.ev.length = 0; return s; };
+  const s = start(); while (!sim.piling(s) && !done(s) && s.tick < 400 * TPS) step(s);
   assert.ok(sim.piling(s), 'no moment to pile a call'); s.prot = 0; assert.ok(act(s, { t: 'call' })); assert.equal(s.prot, sim.PILE);
   const free = s.pools.findIndex(p => !p); s.prot = COST.rush; assert.ok(act(s, { t: 'open', n: free, kind: 'rush' })); assert.equal(s.prot, 0); step(s);
   assert.ok(JSON.parse(s.cp).prot >= 0, `the checkpoint holds ${JSON.parse(s.cp).prot} protein`);
