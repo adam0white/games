@@ -2,8 +2,10 @@
 // then the shared one. A missing key falls back to English, then to the key itself, so a gap is visible and never throws.
 import { words } from '../kit/i18n.js';
 import { THEME_IDS, THEMES, COMMON } from './themes.js';
+import { GROWTH, NOUNS } from './growth.js';
 
-const base = words(COMMON);
+export const SHARED = { en: { ...COMMON.en, ...GROWTH.en }, tr: { ...COMMON.tr, ...GROWTH.tr } };
+const base = words(SHARED);
 export const { lang, setLang } = base;
 let current = THEME_IDS[0];
 
@@ -13,11 +15,13 @@ export function setTheme(id) {
 }
 export const theme = () => current;
 
+// Every line may use the theme's nouns ({item}, {places}, {jig} and so on) beside the values the caller passes.
 export function t(key, vars) {
   const table = THEMES[current];
+  const all = { ...(NOUNS[current][lang()] ?? NOUNS[current].en), ...vars };
   const s = table[lang()]?.[key] ?? table.en[key];
-  if (s === undefined) return base.t(key, vars);
-  return vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;
+  if (s === undefined) return base.t(key, all);
+  return String(s).replace(/\{(\w+)\}/g, (m, k) => (k in all ? all[k] : m));
 }
 
 export function apply(root = document) {

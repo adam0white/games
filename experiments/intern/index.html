@@ -15,33 +15,55 @@
       <div class="imprint"><svg aria-hidden="true" viewBox="0 0 30 30"><path d="M5 24h20m-14-2 8-13-7-4-6 7 9 5m2-3 4 3m-6 0 2 4" /></svg><span data-i18n="imprint"></span></div>
       <nav><button id="language" class="utility" type="button"></button><button id="pause" class="utility" type="button" data-i18n-aria="options"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6m5 0h7M3 17h11m5 0h2"/><circle cx="11" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></svg></button></nav>
     </header>
+    <div id="hud" hidden>
+      <span class="chip" id="chipLit"><b id="hudLit"></b><small id="capLit"></small></span>
+      <span class="chip" id="chipRate"><b id="hudRate"></b><small data-i18n="capRate"></small></span>
+      <span class="chip" id="chipCoins"><b id="hudCoins"></b><small data-i18n="capCoins"></small></span>
+      <span class="chip" id="chipParts"><b id="hudParts"></b><small data-i18n="capParts"></small></span>
+      <span class="chip" id="chipTrust"><b id="hudTrust"></b><small data-i18n="capTrust"></small></span>
+    </div>
     <main id="workspace">
       <figure class="plate">
         <div class="visual" id="picture"></div>
         <figcaption><span id="plateLabel"></span><span id="plateNo"></span></figcaption>
       </figure>
       <section class="entry" id="entry">
+        <nav id="tabs" hidden>
+          <button type="button" id="tab-work"><span data-i18n="tabWork"></span><b id="workBadge" class="badge" aria-hidden="true" hidden></b></button>
+          <button type="button" id="tab-bench"><span data-i18n="tabBench"></span><b id="benchBadge" class="badge" aria-hidden="true" hidden></b></button>
+          <button type="button" id="tab-shop" data-i18n="tabShop"></button>
+          <button type="button" id="tab-people" data-i18n="tabPeople"></button>
+        </nav>
         <div class="eyebrow"><span class="rule"></span><span id="chapter"></span></div>
         <h1 id="heading"></h1>
+        <p id="voice" hidden></p>
         <p id="story"></p>
         <div id="instrument" hidden>
           <div class="dialLabel"><label for="gauge" data-i18n="gauge"></label><output id="gaugeValue" for="gauge"></output></div>
-          <div class="ruler"><i id="target"></i><input type="range" id="gauge" min="0" max="10" step="1" value="0"></div>
+          <div class="ruler"><i id="band"></i><i id="target"></i><i id="aim" hidden></i><i id="rest" hidden></i><input type="range" id="gauge" min="0" max="100" step="1" value="0"></div>
         </div>
         <div id="status" hidden><div class="statline"><span id="statusLabel"></span><strong id="statusNumber"></strong></div><progress id="progress" max="1" value="0"></progress></div>
+        <div id="panel" hidden></div>
         <div id="facts" class="facts" hidden></div>
         <div id="actions"></div>
         <div id="playFoot" hidden></div>
         <div id="ledger" hidden></div>
-        <div id="menuLinks"><div id="recording"></div><div id="back"></div></div>
+        <div id="menuLinks"><div id="recording"></div><div id="recordCover"></div><div id="back"></div></div>
       </section>
     </main>
     <dialog id="optionsDialog" aria-labelledby="optionsTitle">
       <h2 id="optionsTitle" data-i18n="options"></h2>
       <div id="settingRows"></div>
       <div id="recordToggle"></div>
+      <p id="runsLine" class="build" data-i18n="optionsRuns"></p>
+      <p id="buildLine" class="build"></p>
       <button id="resume" class="primary" type="button"></button>
       <button id="toMenu" class="textButton" type="button" data-i18n="cover"></button>
+    </dialog>
+    <dialog id="awayDialog" aria-labelledby="awayTitle">
+      <h2 id="awayTitle" data-i18n="awayTitle"></h2>
+      <div id="awayBody"></div>
+      <button id="awayOk" class="primary" type="button" data-i18n="awayOk"></button>
     </dialog>
     <p id="spoken" class="sr" role="status" aria-live="polite"></p>
   </div>
