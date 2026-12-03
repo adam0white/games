@@ -55,8 +55,9 @@ and pass lines: DESIGN.md.
 - No lab-ai change: new moves (stop/more/finish votes, nudge, emoji, fill, argue, go, club) are ordinary int moves
   within table.mjs limits (link.js wire version 2). No shared kit file changed.
 - Argue tallies go over the table in the clear (counts, not answers); clubs and fills go sealed with the pair key.
-- A room code goes only to Paper Pitch (`?room=`, kit/room.js table). Thumb Duel's friend link is a host/guest relay, so
-  both arriving as guests would not meet: it just opens.
+- A room code goes only to Paper Pitch (`?room=`, kit/room.js table). Thumb Duel opens any `?room=` link as a guest
+  (duel/main.js, last lines) and its friend.js leaves starting the match to the host, so two phones following with one
+  code would likely both be guests: it just opens. Assumed from the code, not tried.
 - The club is offered on two phones only (a one-phone pair has no second phone to join from).
 - Pokes are recorded only while a run is open; taps on the end screen are their own between-runs record.
 
@@ -99,11 +100,13 @@ and pass lines: DESIGN.md.
   same reveal, the pusher loses), stop early with both (2 questions, both at the end), club made on A and joined on B
   (club server mocked: fixed code; name has no player name; code not in any table frame), Play again, A going to Paper
   Pitch and B following from the notice to the same fresh room, both seated at one pitch table, lab records with
-  round/argue/promo/club/stop/poke and no name, colour or club code.
+  round/argue/promo/club/stop/poke and no name, colour, pair id, table or club code.
 - The browser run found and fixed: the nudge/emoji bar wrapped to two rows at 320 px and covered Next; the argue reveal
   overflowed 320x568.
-- `node experiments/kit/check/phone.mjs pair` (WebKit, Chromium) passes. `npm run check:lane`: 295 pass (one earlier
-  run had 1 failure that did not repeat; not investigated). `node --test scripts/small-catalog.test.mjs`: 12 pass.
+- `node experiments/kit/check/phone.mjs pair` (WebKit, Chromium) passes. `npm run check:lane`: 295 pass; two of four runs
+  had one failure in scripts/lab-client.test.mjs ("a refused record shows its reason...": the shown reason list was
+  empty), a kit/lab.js test this branch does not touch; the file alone passes 21 of 21. Unexplained; looks like timing
+  under load. `node --test scripts/small-catalog.test.mjs`: 12 pass.
 
 ## Known limits
 
@@ -116,9 +119,12 @@ and pass lines: DESIGN.md.
 
 ## Not verified
 
+- Round 4, two-phone browser run did not drive: answer ahead, the just-for-fun card, About you while waiting, filling
+  in the partner's details (all covered by check.mjs only). One phone "all in one go" and argue on one phone were
+  driven once in a scratch run (320x568, Turkish): pass screen, ask, reveal, keep going, argue intro/live/reveal fit,
+  the pusher lost, no page errors; that run is not kept as a check.
 - Round 4: the deployed table with wire version 2; the real club server (mocked here); Thumb Duel or other games with
-  both phones following (only Paper Pitch was tried); one-phone "all in one go" and argue on one phone in a browser
-  (Node checks only); WebKit two-phone; real players' timing; the end card at 320x568 scrolls (not checked by hand);
+  both phones following (only Paper Pitch was tried); WebKit two-phone; real players' timing; the end card at 320x568 scrolls (Playwright reached its buttons; not tried by hand);
   new Turkish lines not read by a native speaker (unsure: "Minik ip ışıklar", "Şipşak makine", "Kar helvası", "Patiş",
   "zula", "Utanır").
 

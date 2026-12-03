@@ -162,7 +162,7 @@ async function toButtons(X) {
   throw new Error(`${X.name} never reached the end buttons`);
 }
 
-let exit = 0;
+let exit = 0, pairTable = null;
 try {
   // A has played on one phone before this version: only pair:prefs with the two names. A has also seen a gift sheet before,
   // which is when "keep the gift ideas for me" is offered.
@@ -357,6 +357,7 @@ try {
   await ok('playing again: same pair id, the pair\'s own table, no check pictures, straight into the game', async () => {
     const [a, b] = await Promise.all([A, B].map(X => P(X.page, () => pairState().link)));
     assert.equal(a.mode, 'pair'); assert.equal(a.pair, b.pair); assert.notEqual(a.code, code); assert.equal(a.code, b.code);
+    pairTable = a;
   });
   const fresh = async (game, what) => {
     await both(() => pairState().screen === 'ask' && pairState().phase === 'answer' && pairState().i === 0, what);
@@ -422,7 +423,7 @@ try {
     await wait(1500);
     const sent = JSON.stringify([...A.lab.sent, ...B.lab.sent]);
     for (const w of ['"round"', '"argue"', '"promo"', '"club"', '"stop"', '"poke"']) assert.ok(sent.includes(w), `no ${w} in the lab records`);
-    for (const w of ['Ada', '"Bo"', 'teal', 'violet', CLUB]) assert.ok(!sent.includes(w), `${w} in the lab records`);
+    for (const w of ['Ada', '"Bo"', 'teal', 'violet', CLUB, pairTable.pair, `"${code}"`, `room=${code}`, `"${pairTable.code}"`, `room=${pairTable.code}`, `"${rooms[0]}"`]) assert.ok(!sent.includes(w), `${w} in the lab records`);
   });
   await ok('the server never got a name, colour or detail: no frame from either phone holds one in the clear', async () => {
     const all = [...A.net.wire, ...B.net.wire].map(w => w[1]).join('\n');
