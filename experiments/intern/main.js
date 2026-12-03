@@ -188,7 +188,9 @@ function begin() {
     // Starting again is the player's choice: from here this tab may write the v2 key (the unread save stays aside).
     if (blocked) { blocked = false; state = null; revision = -1; owed = 0; oldAt = null; pristine = false; extra = {}; migrated = false; }
     if (!state) {
-      state = create(crypto.getRandomValues(new Uint32Array(1))[0]);
+      // ?seed=N is a test hook, as in the other games here: the phone check plays one known run. Not a setting.
+      const asked = new URLSearchParams(location.search).get('seed');
+      state = create(asked !== null && /^[1-9]\d{0,8}$/.test(asked) ? Number(asked) : crypto.getRandomValues(new Uint32Array(1))[0]);
       at = Date.now();
       store();
     } else if (migrated) store();
@@ -243,7 +245,9 @@ function report(key, value, extra, previous) {
   } else if (key === 'method' || key === 'policy') {
     if (state[key] !== previous[key]) rec.event(key, { to: value });
   } else if (key === 'send') {
-    if (state.said.at === state.t && state.said.k === 'sent') rec.event('send', { crew: value, site: extra, asked: previous.fresh.crew === value ? 1 : 0 });
+    // Recorded when the crew's destination changed by this press; a crew routing itself in the same moment can take the spoken line.
+    const was = previous.crews[value], is = state.crews[value];
+    if (was && is && was.to !== extra && was.site !== extra && (is.to === extra || is.site === extra)) rec.event('send', { crew: value, site: extra, asked: previous.fresh.crew === value ? 1 : 0 });
   } else if (key === 'stay') {
     if (previous.fresh.crew >= 0 && state.fresh.crew < 0) rec.event('stay', { crew: previous.fresh.crew });
   } else if (key === 'a' || key === 'b') {
@@ -560,6 +564,16 @@ function shopTab(v) {
   const advice = v.price.jig === null && s.method === 'a' ? t('adviceParts') : v.wear >= 2 ? t('adviceWear', { n: v.wear })
     : v.price.gauge !== null && (v.pile[1] + v.pile[2] > 0) ? t('adviceGauge') : v.price.jig !== null ? (s.method === 'b' ? t('partsFrom') : t('adviceJig')) : '';
   if (advice) facts([advice]);
+  // Every card keeps one height while its numbers change: it is measured with each number at its widest (two digits;
+  // three and a decimal for a rate, which can be whole or not), so a rate that gains or loses a digit cannot rewrap a card and move the ones under it.
+  const widest = text => text.replace(/\d+(?:\.\d+)?/g, n => (n.includes('.') || n.length > 2 ? '8'.repeat(Math.max(3, n.includes('.') ? n.indexOf('.') : n.length)) + '.8' : '88'));
+  for (const cell of grid.children) {
+    const spans = [...cell.querySelectorAll('small span')], kept = spans.map(span => span.textContent);
+    spans.forEach(span => { span.textContent = widest(span.textContent); });
+    const height = cell.offsetHeight;
+    spans.forEach((span, i) => { span.textContent = kept[i]; });
+    if (height) cell.style.height = height + 'px';
+  }
 }
 // The standing strip under the main action: the next thing that opens, who is working, and one thing worth buying.
 function strip(v) {
@@ -709,9 +723,11 @@ function hud(v) {
 function voice() {
   const said = state.said;
   // Lessons in the town are watched by crews, and the line names them.
-  const town = state.stage === 2 && (said.k === 'learned' || said.k === 'lessonOdd');
+  // (A save from before 2.2.0 carries no crews in that line; it keeps the plain one.)
+  const mask = Math.floor(said.a / 10);
+  const town = state.stage === 2 && (said.k === 'learned' || said.k === 'lessonOdd') && mask > 0;
   const key = 'say_' + said.k + (town ? 'Town' : '');
-  const mask = Math.floor(said.a / 10), names = [0, 1, 2, 3].filter(i => mask & (1 << i)).map(i => String(i + 1));
+  const names = [0, 1, 2, 3].filter(i => mask & (1 << i)).map(i => String(i + 1));
   const crews = names.length > 1 ? names.slice(0, -1).join(', ') + ' ' + t('and') + ' ' + names[names.length - 1] : names[0] ?? '';
   const auto = said.k === 'autoSent';
   const line = t(key, { a: said.a, crew: auto ? Math.floor(said.a / 100) : Math.floor(said.a / 1000), tol: said.a % 1000, crews,
@@ -764,7 +780,8 @@ function render(force = false) {
     s?.bench.failed, s?.bench.src, s?.coach?.unit, s?.coach?.step, s?.solo?.phase, s?.coachDone, s?.crews.map(c => c.hands).join(','),
     s?.jig, s?.gauge, s?.method, s?.policy, pickCrew, v?.canHandoff, v && v.piled > 0, v?.route?.crew, v?.route?.sites[0], v?.source?.src, lastFit,
     s?.late?.order?.start, s?.late?.completed.join(','), s?.late?.worlds, s?.hand.n, s?.bench.moved, v?.canSkip, v?.wear, v?.discount, v?.source?.teach,
-    s?.crews.map(c => c.tol).join(','), s && TOWN.filter(site => isOpen(s, site)).length, v && v.pile[1] + v.pile[2] > 0, s?.crews[0]?.w.length].join('|');
+    s?.crews.map(c => c.tol).join(','), s && TOWN.filter(site => isOpen(s, site)).length, v && v.pile[1] + v.pile[2] > 0, s?.crews[0]?.w.length,
+    v?.offers?.map(o => o.rate.join('>') + '/' + o.back.join('>')).join(',')].join('|');
   const changed = force || signature !== lastPage;
   const focused = changed ? document.activeElement?.id : null;
   if (changed) {
@@ -845,7 +862,8 @@ function nextUnit(quality) {
   return doAction('next').then(() => {
     if (!state || screen !== 'play' || state.bench.phase !== 'closed') return null;
     const v = view(state);
-    if (!v.source || (state.stage === 0 && v.canHandoff)) { lastFit = null; return render(true); }
+    // A crew can take the last flagged unit while this one is put away: a plain unit is never opened by the chain.
+    if (!v.source || (state.stage === 0 && v.canHandoff) || (state.stage > 0 && !flagged(v))) { lastFit = null; return render(true); }
     lastFit = state.stage > 0 ? quality : null;
     return doAction('open');
   });
@@ -972,6 +990,9 @@ document.addEventListener('keydown', e => {
 onLeave(() => {
   if (screen === 'play') openOptions();
 });
+// The Grow cards hold measured heights, so a new width or a face that arrives late measures them again.
+addEventListener('resize', () => { if (state && screen === 'play') render(true); });
+document.fonts?.ready.then(() => { if (state && screen === 'play') render(true); });
 addEventListener('storage', e => {
   if (e.key !== SAVE) return;
   const was = blocked;

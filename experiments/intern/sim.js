@@ -4,7 +4,7 @@
 // rules (sim-v1.js), carried inside this state as `late`.
 import * as v1 from './sim-v1.js';
 
-export const BUILD = '2.2.0';
+export const BUILD = '2.2.1';
 export const NEED = 2;            // demonstrations of each shape before Mina tries
 export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
 export const HOLD = 2000;         // a tested unit proves itself for this long before the next
@@ -593,6 +593,9 @@ export function advance(state, seconds) {
   if (state.done || !Number.isFinite(seconds) || seconds <= 0) return state;
   const s = structuredClone(state);
   const until = Math.min(Number.MAX_SAFE_INTEGER, s.t + ms(seconds));
+  // A save with nothing in flight (a crew never sent, or idle on a finished district: builds before 2.2.0 waited for
+  // the player there) has no event to wake it. Waking first sets its crews to work; on a run already awake it changes nothing.
+  if (s.stage >= 1 && !s.late) wake(s);
   for (;;) {
     const at = nextEvent(s);
     if (at > until) break;
@@ -655,8 +658,9 @@ export function view(s) {
   // An idle crew that has somewhere else to go: its own district does not count.
   const sendable = idleCrews.filter(i => free.some(site => site !== s.crews[i].site));
   // What each crew is doing: walking, working, stopped by units only the bench can do, or with nowhere left to go.
+  // A crew with no district yet, or on a finished one, that has somewhere to go is about to walk there (old saves load so).
   const crewState = s.crews.map((c, i) => (c.to >= 0 ? 'walking' : !idleCrews.includes(i) ? 'working' :
-    c.site >= 0 && !complete(s, c.site) ? 'stuck' : 'done'));
+    c.site >= 0 && !complete(s, c.site) ? 'stuck' : s.stage === 2 && free.some(site => site !== c.site) ? 'walking' : 'done'));
   // The one routing decision: a crew that has just learned a wrinkle, and the districts where that wrinkle waits.
   let route = null;
   if (s.stage === 2 && s.fresh.crew >= 0 && s.crews[s.fresh.crew]) {
@@ -838,7 +842,7 @@ export function restore(data) {
   if (data.sites.some((site, i) => site.next > SITES[i].n || site.done > site.next)) return null;
   if (data.fresh.crew >= crews.length || data.fresh.tr > 2 || data.fresh.tr < 0 || data.lesson.crew > 3 || data.lesson.site >= SITES.length) return null;
   if (coach !== null && (!coach || data.stage !== 0 || ![0, 1].includes(coach.unit) || !natural(coach.step) || coach.step > 3 || !natural(coach.until))) return null;
-  if (solo !== null && (!solo || data.stage !== 0 || !natural(solo.start) || !natural(solo.step) || !solo.step ||
+  if (solo !== null && (!solo || data.stage !== 0 || !Number.isSafeInteger(solo.start) || !natural(solo.step) || !solo.step ||
       solo.end !== solo.start + 3 * solo.step || solo.end <= data.t || !natural(solo.phase) || solo.phase > 2)) return null;
   if ((data.stage >= 3) !== (late !== null)) return null;
   if (late !== null && (!v1.restore(late) || late.stage !== data.stage || late.done !== data.done)) return null;

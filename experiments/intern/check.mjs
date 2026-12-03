@@ -615,6 +615,22 @@ const checks = {
         assert.ok(state.done, `${build} save "${name}" does not reach the ending (stopped in chapter ${state.stage + 1})`);
       }
     }
+    // 2.1.1 town saves with nothing in flight (a crew never sent; every crew idle on a finished district). That build
+    // waited for the player there. Time alone must now set the crews to work, in one long step as in many short ones,
+    // and no crew that has somewhere to go may read as finished.
+    const still = JSON.parse(readFileSync(new URL('./saves-2.1.1-idle.json', import.meta.url), 'utf8')).saves;
+    assert.ok(Object.keys(still).length >= 2);
+    for (const [name, save] of Object.entries(still)) {
+      const s = sim.restore(save.state);
+      assert.ok(s && s.stage === 2 && s.crews.every(c => c.to < 0 && c.w.every(w => w.task === 0)), `"${name}" is not a town save with nothing in flight`);
+      assert.ok(!sim.view(s).crewState.includes('done'), `"${name}": a crew with somewhere to go reads as finished`);
+      const later = sim.advance(s, 2 * HOUR);
+      assert.ok(later.lit >= s.lit + 200, `"${name}": two hours after loading lit ${later.lit - s.lit} more places with no press`);
+      let stepped = s;
+      for (let i = 0; i < 720; i++) stepped = sim.advance(stepped, 10);
+      assert.deepEqual(stepped, later, `"${name}": one long step and many short ones differ`);
+      assert.ok(play('sensible', { sim, from: s, maxSeconds: 2 * HOUR }).state.done, `"${name}" does not reach the ending`);
+    }
   },
 
   'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back'(ctx) {
@@ -749,6 +765,17 @@ const checks = {
     assert.ok(sim.restore(old), 'a build 2.1.0 save with the piece below the gauge does not load');
     old.bench.rest = 1.5;
     assert.equal(sim.restore(old), null, 'a save with a broken bench loads');
+    // A solo skipped in the first ten seconds of a run's clock (a continued round 1 run can be there) is dated back
+    // to before the clock began; that state must load too.
+    const soloAt = play('sensible', { sim, until: s => Boolean(s.solo) }).state;
+    const early = { ...structuredClone(soloAt), t: 2000 };
+    early.solo = { ...early.solo, start: 2000, end: 2000 + 3 * early.solo.step };
+    early.bench.until = Math.min(early.bench.until, 2000);
+    assert.ok(sim.restore(JSON.parse(JSON.stringify(early))), 'the early solo fixture is not a state');
+    const skipped = sim.act(early, 'skip');
+    assert.ok(skipped.solo.start < 0, 'the fixture did not date the solo back before the clock began');
+    loads(skipped, 'a solo skipped in the first ten seconds');
+    assert.equal(sim.advance(skipped, 1).stage, 1, 'the early skipped solo did not hand the bench over');
     // 200 runs of 40 steps from positions in every chapter: the scripted move or a random press, after random waits.
     let a = 7; const rnd = n => { a = (a * 1664525 + 1013904223) >>> 0; return a % n; };
     const stages = new Set();
@@ -971,6 +998,12 @@ const mutations = {
     from: '  s.hand.n = o.manual;\n', to: '  s.hand.n = 0;\n' },
   'piece-off-gauge': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
     from: 'b.rest = Math.max(0, settles);', to: 'b.rest = settles;' },
+  'sleeping-town': { check: 'a save loads exactly, and a damaged one is refused',
+    from: "  if (s.stage >= 1 && !s.late) wake(s);\n  for (;;) {", to: '  for (;;) {' },
+  'unsent-reads-done': { check: 'a save loads exactly, and a damaged one is refused',
+    from: " ? 'stuck' : s.stage === 2 && free.some(site => site !== c.site) ? 'walking' : 'done'));", to: " ? 'stuck' : 'done'));" },
+  'solo-before-zero': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
+    from: '!Number.isSafeInteger(solo.start) || !natural(solo.step)', to: '!natural(solo.start) || !natural(solo.step)' },
   'strict-rest': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
     from: "!Number.isSafeInteger(bench?.rest) || !shaped({ ...bench, rest: 0 }, like.bench)", to: '!shaped(bench, like.bench)' },
   'send-to-own': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',

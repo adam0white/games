@@ -1,6 +1,6 @@
 # Intern to CEO play notes
 
-Build 2.2.0 (round 3 part 1, 2026-12-02) is the current build: see "Build 2.2.0 part 1" below for what it changed; where that section differs from the older ones it is the rule. Chapter 4's new design is in DESIGN.md and is not built. Older header: build 2.1.0 (fix round 2.1, 2026-12-02; build 2.0.0 was never published, so its save shape could still gain fields). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
+Build 2.2.1 is the current build: 2.2.0 (round 3 part 1, 2026-12-02) plus the closure fixes in "Build 2.2.1" below. For 2.2.0: see "Build 2.2.0 part 1" below for what it changed; where that section differs from the older ones it is the rule. Chapter 4's new design is in DESIGN.md and is not built. Older header: build 2.1.0 (fix round 2.1, 2026-12-02; build 2.0.0 was never published, so its save shape could still gain fields). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
 
 ## What is in the build
 
@@ -210,6 +210,17 @@ Sensible, seeds 1 to 3: handoff 3 at 11.8, 12.2, 12.3 min (2.1.1: 12.9 to 13.0).
 - The new Turkish lines were not read by a native speaker. The screen-reader text was compared as text, not listened to.
 - Heights other than 568, 664, 802 and 844 at phone width were not opened.
 
+## Build 2.2.1: closure fixes (2026-12-02)
+
+1. **A town save with nothing in flight never moved.** `advance` woke crews only through an event, and a 2.1.1 save with a crew never sent (or every crew idle on a finished district) has no event. Measured on two saves written by the 2.1.1 rules (`saves-2.1.1-idle.json`, never regenerate): +0 places in 7,200 s before; +422 and +447 now, then the flagged units wait for the bench as designed. `advance` now wakes the run first in chapters 2 and 3 (a no-op on a run already awake; one 2 h step equals 720 steps of 10 s, checked). A crew with somewhere to go reads 'walking', not 'done'. Mutations `sleeping-town`, `unsent-reads-done`. Later chapters: 4 to 7 run on the frozen rules, where nothing starts without the player's order by design; chapter 2 hands are woken by the same line.
+2. **Grow cards keep their height.** Each card is measured with every number at its widest and holds that height, so a rate that changes digits cannot move the cards under it. The Grow exception in the no-move check is removed (the restart after the player's own purchase or switch stays: the pressed card's words change). This supersedes "The Grow tab is not held" above.
+3. **The phone check plays one known run.** `?seed=N` is a test hook on the page (not a setting, not stored); the check pins seed 1 (`INTERN_SEED` picks another), installs the clock at a fixed time and pauses it after load, so the page's clock moves only when the script moves it. The routing assertion is unconditional again. Before: 3 failures in 10 Chromium runs. The cause was the unpaused clock and a random seed, not the rules.
+4. A solo skipped in the first 9.9 s of a run's clock is dated back before zero; `restore` now accepts that (mutation `solo-before-zero`).
+5. The offers' before and after are in the render signature, so a bench fit that moves the standard redraws the cards.
+6. A send is recorded when the crew's destination changed, not when the spoken line says so.
+7. An old save whose last line is a lesson with no crews in it shows the plain line, not "Crew  watched".
+8. The chain after a test checks again that the next unit is flagged before opening it.
+
 ## Tried and dropped
 
 Build 2.1:
@@ -238,6 +249,7 @@ A second design was written blind to this one from the same private brief. Taken
 - `PLAYWRIGHT=/path/to/a/playwright/install timeout 600 node experiments/kit/check/phone.mjs intern`: in WebKit iPhone and Chromium Pixel emulation the scripted sensible player's decisions are made by tapping the page's own controls, from the first unit to the ending, with the gauge set by a touch on its track. It asserts the blind miss, a first handoff between 50 and 120 s, no scroll in any tab at 320 × 568 in both languages, a reload, a stale second tab, the options, the returning note after 95 seconds, one finish record, the lab event shapes and the build in the start record, and a round 1 save that continues without being written. While it was being written it failed on three real defects (a sideways scroll in the Turkish shop at 320 px, a 10 px scroll in the town at 390 × 664, a map with nothing to draw in the kitchen theme), now fixed.
 - `PLAYWRIGHT=… timeout 600 node experiments/intern/walks/walk.mjs [--quick]`: plays chapter 1 by touch at 390 × 844, then opens saved positions at 390 × 844, 390 × 664, 1280 × 720, 320 × 568, 568 × 320 and 768 × 1024, prints how far each screen overflows, and leaves screenshots in a temp folder. Every play screen is 0. The ending overflows (141 px at 390 × 844, 305 px at 1280 × 720 in build 2.1; 97 and 261 in 2.0.0): it is a page to read, and scrolls.
 - `npm run check:lane`: 295 tests pass.
+- Build 2.2.1: `check.mjs` has 22 checks and 69 mutations; `phone.mjs` plays seed 1 on a paused clock.
 - Build 2.2.0: `check.mjs` has 22 checks and 66 mutations. `phone.mjs` also holds the no-move rule, the lower-third rule, the drag-selects-nothing test, the saved-run cover at 320 x 568 and the one-screen ending. `walk.mjs` adds 390 x 802 (just above the short-phone rules).
 - The seed 1 to 5 figures in the 2.1 section come from `row(name, { seed })` and `row(name, { seed, off: 'bench' })` exported by `bots.mjs`; `node bots.mjs` prints seed 1.
 

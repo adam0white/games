@@ -81,7 +81,7 @@ const SHAPES = {
 };
 const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], theme: THEME_IDS };
 
-function checkLab(records, { redirected, routed }) {
+function checkLab(records, { redirected }) {
   const events = [], starts = [];
   for (const record of records) {
     assert.equal(record.runSource, 'agent');
@@ -135,10 +135,7 @@ function checkLab(records, { redirected, routed }) {
   assert.ok(has('repair', d => d.src === 'back' && d.crew >= 1 && d.cause === 1), 'no returned unit was put right at the bench');
   assert.ok(has('skip', d => d.unit === 1), 'the second watch was not skipped');
   for (const type of ['method', 'policy', 'order', 'tab', 'away']) assert.ok(has(type), `no ${type} record`);
-  // Whether a crew learns a wrinkle that waits elsewhere depends on the order of events in this run (measured: the
-  // question came up in 7 of 10 runs of the same script; check.mjs proves it arises and is answered in the rules).
-  // When the page did ask, the answer is on record.
-  if (routed) assert.ok(has('send', d => d.asked === 1) || has('stay'), 'the routing question was answered and not recorded');
+  assert.ok(has('send', d => d.asked === 1) || has('stay'), 'the routing question was never answered');
   if (redirected) assert.ok(has('send', d => d.asked === 0), 'no record of the player redirecting a crew');
   assert.ok(starts.some(s => s.stage === 0) && starts.every(s => s.build === BUILD));
   const wins = records.filter(r => r.kind === 'run' && r.data.final && r.data.outcome === 'won');
@@ -188,10 +185,10 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       if (now === (key === 'open' ? 'closed' : 'lit')) await tap(page, (await page.locator('#' + key).count()) ? '#' + key : key === 'next' ? '#next, #toWork' : '#open');
     } else if (key === 'send') {
       const route = view(g.state).route;
-      if (route && route.crew === a && route.sites[0] === b) { await tap(page, '#routeGo'); routed = true; }
+      if (route && route.crew === a && route.sites[0] === b) await tap(page, '#routeGo');
       else { await tap(page, '#crew-' + a); await tap(page, '#site-' + b); }
     } else if (key === 'buy') await tap(page, a === 'hands' ? '#buy-hands-' + b : '#buy-' + a);
-    else { await tap(page, '#' + key); if (key === 'stay') routed = true; }
+    else await tap(page, '#' + key);
     await settle(page);
     // The Grow tab after the player's own purchase or switch: the card just pressed is rewritten, and on a small phone
     // its new words can wrap differently and move the cards under it by a line. That one case is not held here.
@@ -200,7 +197,6 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   // Nothing moves under a finger (chapters 1 to 3): while the screen and the tab are the same, the top of every
   // tappable control stays where it was (but see the Grow tab in press). On a full phone, something to use or read is always in the lower third.
   let seen = null;
-  let routed = false;
   async function unmoved(where) {
     const now = await page.evaluate(() => {
       const g = window.internState();
@@ -221,9 +217,6 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       return { key: [g.key, document.documentElement.lang, innerWidth, innerHeight].join('|'), tops, low, height: innerHeight, parts: parts + '; panel: ' + words };
     });
     if (!now) { seen = null; return; }
-    // The Grow tab is not held: its cards carry live numbers (places a minute, comebacks in 100), and a number that
-    // gains or loses a digit can rewrap a card and move those under it by a line (seen once in 16 runs: 100.5 to 99.4).
-    if (/\/shop\|/.test(now.key)) { seen = null; return; }
     if (seen && seen.key === now.key) {
       for (const [id, top] of Object.entries(now.tops)) {
         if (id in seen.tops) assert.ok(Math.abs(seen.tops[id] - top) <= 1, `${where}: #${id} moved from ${seen.tops[id]} to ${top} on the same screen (${now.key}; heights were ${seen.parts}; now ${now.parts})`);
@@ -271,8 +264,14 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await page.addInitScript(() => {
     if (location.pathname === '/intern/') localStorage.setItem('hf-lab-send-localhost', '1');
   });
-  await page.clock.install();
-  await page.goto(`${base}/intern/?lang=en&labRunSource=agent`);
+  // One known run on a clock that moves only when this script moves it: the seed is pinned through the page's test
+  // hook, and the clock is paused once the page has loaded. INTERN_SEED plays another run.
+  const seed = Number(process.env.INTERN_SEED) || 1;
+  const t0 = new Date('2026-03-02T10:00:00Z');
+  await page.clock.install({ time: t0 });
+  await page.goto(`${base}/intern/?lang=en&labRunSource=agent&seed=${seed}`);
+  await page.clock.pauseAt(new Date(t0.getTime() + 5000));
+  console.log(`     intern phone run: seed ${seed}`);
   await waitScreen('menu');
   assert.equal(await title(), 'Intern to CEO');
   assert.equal(await page.evaluate(() => window.audioLog?.made ?? 0), 0);
@@ -561,5 +560,5 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.equal(await raw('intern:run:v2:kept'), unread);
 
   await nap(400);
-  checkLab(runRecords(), { redirected, routed });
+  checkLab(runRecords(), { redirected });
 }
