@@ -119,6 +119,14 @@ and worst). Proof the measurement can fail: `--mutate=oldland` (the 0.3.1 econom
   `i_host_never` is never shown today.
 - The pre-wave warning keeps its 0.3.1 words ("Coming: capsules. No Markers pool reaches their path. Tap the glowing
   spot."); new is the ring on the warned kind's chip. Whether a newcomer acts on it is not known without a player.
+- The signal lesson "by wave 4 of the gut at the latest": three pathogens stand inside a signal-capable pool's ring by
+  the end of wave 4 on 39 of 40 seeds for the cold player (with the old crowd of four: 35 of 40). On the last seed the
+  lesson comes later. Not forced.
+- At 320x568 the win card still scrolls (it did in 0.3.1); Next and the marrow button are above the fold (walk
+  assertion), Play again, Map and Menu partly below.
+- `bots.mjs --mutate=nostack` and `--mutate=notrade`: their bot lines (C2 Net, C1 trades) are OPEN notes now, so the
+  rule is proven in `check.mjs` only (lines "C2. known bad" and "C1. known bad"). `anyspot`, `feedwait`, `debtretry`
+  and `shortfirst` have no bot line either; `check.mjs` z1 to z4 fail under them.
 - Not played by a person. Every number here is a scripted player.
 
 ### Ledger (brief item, status, evidence)
@@ -139,9 +147,14 @@ and worst). Proof the measurement can fail: `--mutate=oldland` (the 0.3.1 econom
 
 - Sim rules and page rules: `node check.mjs` in Node (the page runs in a vm harness with a fake DOM; not a browser).
 - Bands: `node bots.mjs 40`, Node, scripted players.
-- Looks and layout: `walks/campaign.mjs` in headless Chromium with touch, 390x844 (EN) and 320x568 (TR); screenshots
-  read by the builder: menu notice, ghost ring, own-tissue toast, card above the wave chips, short-tap toast, signal
-  button, taken cell with its count, win card with the marrow button, map with the tab row at the top.
+- Looks and layout: `walks/campaign.mjs` in headless Chromium with touch, 390x844 (EN) and 320x568 (TR); the walk
+  asserts the card above the wave chips, close-then-move, the short-tap toast, the taken cell's card, and Next plus the
+  marrow button on the first win card without scrolling. Screenshots read by the builder: menu notice (both sizes),
+  ghost ring and own-tissue toast (gut, airway), card above the chips (both sizes), ring drawn mid-move (320), signal
+  button and short-tap toast (both), taken cell with its count and the line to the eater in reach (320), win card
+  (both), places tab (390) and marrow tab (320) with the tab row at the top, KNOWN legend left of the pause button.
+- Not seen in a screenshot: a fungus chip in the wave preview (the cluster chip, drawn by the same scaling, is clear of
+  its count at 390).
 - `kit/check/phone.mjs defence`: WebKit and Chromium, both ok.
 - Not verified: a real phone; a person; 768x1024, 1280x720 and phone sideways were not walked again this round (no
   layout rule changed for them except the map's top alignment).

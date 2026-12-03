@@ -213,3 +213,5 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
   .siteCard { padding: 4px 10px; } .siteCard .small:not(.supply):not(.lock) { display: none; } .siteCard .marks { grid-template-columns: 1fr 1fr 1fr; max-width: none; }
   #mapCount, #guideCount { display: none; }
 }
+/* 0.3.2: on a short screen the win card scrolls; the marrow button comes before Play again so it is seen without scrolling */
+@media (max-height: 620px) { #endNext, #endRetry { order: 0; } #endMarrow { order: 1; } #endAgain { order: 2; } }

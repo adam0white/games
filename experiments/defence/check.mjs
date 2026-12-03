@@ -1158,8 +1158,8 @@ line('z11. each place says its own tissue at its start, and where the collector 
   lose(p); p.later(); p.fire('endAgain:click'); assert.equal(p.run('restGhost()'), false, 'the resting spot was named a second time');
   for (const id of ['airway', 'skin']) { const [x, y] = SITES[id].rest ?? [180, 300], ring = SITES[id].ring; assert.equal(ring, 170); if (id === 'airway') for (const [hx, hy] of SITES[id].hosts) assert.ok(Math.hypot(hx - x, hy - y) <= ring, `${id}: a tissue cell lies outside the ring at the spot the board names`); }
 });
-line('z12. the cold-learner: the airway holds for it on its first try within the band, and following the screen is not worse than ignoring it', () => {
-  const tw = twice(few, opts, 'airway'), cold = sum('cold', opts, few, 'airway');
+line('z12. the cold-learner holds the airway on its first try on 40 to 95% of a few seeds, a second try is not worse, and that is at least 30 points above the 0.3.1 economy (oldland)', () => {
+  const tw = twice(few, opts, 'airway');
   assert.ok(tw.first >= 0.4 && tw.first <= 0.95, `first try ${pc(tw.first)}`); assert.ok(tw.second >= tw.first);
   const old = twice(few, { ...opts, oldLand: true }, 'airway'); assert.ok(tw.first >= old.first + 0.3, `${pc(tw.first)} now, ${pc(old.first)} with the 0.3.1 economy`);
 });
