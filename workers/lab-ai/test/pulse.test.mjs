@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE } from '../src/board.mjs';
+import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE, botStamp } from '../src/board.mjs';
 import { existsSync } from 'node:fs';
 import { lanternBots, daySeed, seederFor, BOT_RUN, PROVERS } from '../src/bots.mjs';
 import { create, dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=22';
@@ -141,7 +141,7 @@ test('the daily board through the real Board class: bots once per day, labelled,
   const want = reference('2026-11-30').sort((a, b) => b.s - a.s);
   assert.deepEqual(rows, want, 'the bots, best first, each with b: 1');
   const b = env.objects.get(game), sql = b.sql;
-  assert.equal(sql.db.prepare("SELECT v FROM meta WHERE k = 'bots'").get().v, '2026-11-30');
+  assert.equal(sql.db.prepare("SELECT v FROM meta WHERE k = 'bots'").get().v, botStamp('2026-11-30'));
   assert.equal(sql.db.prepare('SELECT COUNT(*) AS c FROM days').get().c, 0, 'bots do not count against the new-player cap');
   // A person between the bots: a plain row, a place that counts the bots above.
   const mid = want[1].s + 1;
@@ -153,7 +153,7 @@ test('the daily board through the real Board class: bots once per day, labelled,
   boardTop(sql, 20, '2026-11-30', counted, now); assert.equal(runs, 0);
   // A late request stamped yesterday writes no bots for yesterday.
   boardTop(sql, 20, '2026-11-29', counted, now); assert.equal(runs, 0);
-  assert.equal(sql.db.prepare("SELECT v FROM meta WHERE k = 'bots'").get().v, '2026-11-30');
+  assert.equal(sql.db.prepare("SELECT v FROM meta WHERE k = 'bots'").get().v, botStamp('2026-11-30'));
   // A board already on today from before bot rows existed (as in production), first touched by a late request stamped
   // yesterday: it gets today's bots, not yesterday's.
   const old = fakeSql(); boardTop(old, 20, '2026-11-30');
