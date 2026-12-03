@@ -141,6 +141,9 @@ test('the order check catches a moved game', () => {
 // PLATES, Podwire's plates or Fix-It's KINDS changed days before the new entry's date (the known-bad case).
 const fnvHex = t => { let h = 2166136261; for (const c of String(t)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(16); };
 const hashOf = v => fnvHex(JSON.stringify(v, (k, x) => typeof x === 'function' ? undefined : x));
+// Trig results differ in the last bit between macOS arm64 and Linux x64, so hashes of computed geometry round first.
+const round = (k, x) => typeof x === 'function' ? undefined : typeof x === 'number' && !Number.isInteger(x) ? Number(x.toPrecision(9)) : x;
+const hashRound = v => fnvHex(JSON.stringify(v, round));
 const bells = await import('../experiments/small/night-bells/sim.js');
 const pourDaily = await import('../experiments/small/wild-pour/daily.js'), pourSim = await import('../experiments/small/wild-pour/sim.js');
 const harvest = await import('../experiments/harvest/sim.js');
@@ -175,7 +178,7 @@ const FP = {
   bells: d => { const s = bells.dailySpec(d); return hashOf(s) + ' ' + s.idea; },
   pour: d => { const p = pourDaily.dailyPour(new Date(d + 'T12:00:00Z')); return hashOf(p) + ' ' + p.target + ' ' + hashOf(pourSim.create(p.level, p.seed, { target: p.target })); },
   harvest: d => { const L = harvest.dailyLevel(harvest.dateSeed(d), { pace: 1, date: d }); return hashOf(L) + ' ' + L.shape + ' ' + L.dir; },
-  flock: d => { const lv = flockLevel(d); return lv + ' ' + hashOf(flock.createGame(lv, Number(d.replaceAll('-', '')), { pace: 'standard' })); },
+  flock: d => { const lv = flockLevel(d); return lv + ' ' + hashRound(flock.createGame(lv, Number(d.replaceAll('-', '')), { pace: 'standard' })); },
   face: d => hashOf(face.dailyRungs(d)) + ' ' + face.dailyRungs(d)[0].pool.join('/') + ' ' + hashOf(face.createBooth({ mode: 'daily', day: d })),
   salt: d => { const s = salt.dailySpec(d); return s.shape + '/' + s.mode + ' ' + hashOf(s); },
   rubbing: d => { const s = rubbing.dailySpec(d); return s.plate + '/' + s.kind + ' ' + hashOf(s); },
@@ -201,7 +204,7 @@ const PINS = {
   bells: { '2026-11-25': '10ecbd32 handstroke', '2026-11-27': 'f6e273b0 chain', '2026-11-30': '39949943 muffled', '2026-12-02': '5c9b05e handstroke', '2026-12-03': '9ed19421 chain' },
   pour: { '2026-11-25': 'fc35d951 undefined 2c58200a', '2026-11-27': '8d870552 undefined e3f9b20d', '2026-11-30': 'af94ca12 undefined c35b305e', '2026-12-02': 'f40dc6b4 undefined b21eae11', '2026-12-03': 'e6fe6751 41 a069b8a' },
   harvest: { '2026-11-30': 'b7a14d95 oval w', '2026-12-01': 'b15a3d13 two e', '2026-12-02': '53fc3ba6 L e', '2026-12-03': 'e1e36081 diamond e' },
-  flock: { '2026-12-03': '6 e4b79d8d' },
+  flock: { '2026-12-03': '6 68b25c20' },
   face: { '2026-11-25': 'a2bd639b owl/pinch/snooty/happy/happy 5055379a', '2026-11-27': 'cc73e149 yawn/mouse/squash/owl/squash 7151eedc', '2026-11-30': '6e318eec sour/snooty/mouse/pig/startled 7c0c76c5', '2026-12-02': 'c6ec0dfe happy/sour/cat/dog/sleepy 7f4629b5', '2026-12-03': 'ae18d9fd bunny/startled/cat/smug/startled 67601d17' },
   salt: { '2026-11-25': 'violin/v-cross b0b8502b', '2026-11-27': 'triangle/t2 fef7131f', '2026-11-30': 'triangle/t6 b7d3d5d2', '2026-12-02': 'violin/v-arch 8ea27191', '2026-12-03': 'triangle/t3 74aff1dd' },
   rubbing: { '2026-11-25': 'juvenile/glaze 60b5e055', '2026-11-27': 'scallop/lead c97255de', '2026-11-30': 'brittle/lead 7f04a590', '2026-12-02': 'trilobite/glaze abd2a015', '2026-12-03': 'fern/lead 20204960' },
@@ -261,10 +264,10 @@ test('every daily list is counted whole by its last step, and the counted part k
   }
   // The counted part of each list as it stood on 2026-12-03. A change here moves past days: undo it, or put it behind a
   // dated switch and say so in the game's NOTES.
-  const seen = Object.fromEntries(LISTS.filter(c => c.list).map(c => [c.name, fnvHex(c.list.slice(0, c.steps[0][1] + (c.less ?? 0)).map(x => typeof x === 'function' ? x.toString() : JSON.stringify(x)).join('\n'))]));
+  const seen = Object.fromEntries(LISTS.filter(c => c.list).map(c => [c.name, fnvHex(c.list.slice(0, c.steps[0][1] + (c.less ?? 0)).map(x => typeof x === 'function' ? x.toString() : JSON.stringify(x, round)).join('\n'))]));
   assert.deepEqual(seen, {
     'Night Bells DAILY_IDEAS': '79ce5dd4', 'Pour TARGETS': 'cc5d90e4', 'Harvest SHAPES': '6bbdea51', 'Harvest DIRS': 'e20f0073', 'Face Shift DAILY_MODS': '71c4f173',
-    'Face Shift DAILY_NAMES': 'b994fb45', 'Saltplate DAILY_POOL': '4118bc90', 'Carbon Cabinet PLATES': '6d1c5628', 'Carbon Cabinet DAILY_KINDS': '95104328',
+    'Face Shift DAILY_NAMES': 'b994fb45', 'Saltplate DAILY_POOL': '4118bc90', 'Carbon Cabinet PLATES': '29e1afc1', 'Carbon Cabinet DAILY_KINDS': '95104328',
     'Podwire plates': '829f4f05', 'Splitlight FAMILIES': '96de0c87', 'Splitlight CUTS': '810f89f5', 'Fix-It KINDS': '15e5b256',
   });
 });
