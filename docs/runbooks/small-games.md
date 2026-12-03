@@ -64,7 +64,15 @@ The slug stays; only `href` changes.
 3. Update the README link, `experiments/kit/games.json` (top-level only) and any links in other games.
 4. Saves keyed by the game's own address need a migration in the game; `hub:` saves are keyed by slug and need nothing.
 
-## Verify
+## Adding content to a game's daily
+
+A game's daily draws only from the content it had on that day (AGENTS.md, "Consistency for players"; `experiments/kit/daily.js`). To add a target, shape, plate, idea, job or the like that the daily draws from:
+
+1. Append it at the **end** of the list. Never insert, reorder or remove inside the part the daily counts.
+2. Add a step `['YYYY-MM-DD', newLength]` to the list's steps (`IDEA_STEPS`, `TARGET_STEPS`, `SHAPE_STEPS`, `POOL_STEPS`, `PLATE_STEPS`, `DAILY_JOBS`, …; the game's NOTES names them). Date it at least two days after the change ships; for Sling and anything the lab-ai bots replay, also after the lab-ai deploy. Without a step the new entry is never drawn by the daily, and the test says so.
+3. A change to how the daily is made (a level, a generator, a rule) keeps the old behaviour for days before a dated switch (`*_FROM`), as Pour's `TARGETS_FROM` does.
+4. `node --test scripts/stable-picks.test.mjs` checks both: no day before the step changes, and the days players saw keep their values.
+
 
 From the repo root. `PLAYWRIGHT` names a folder where Playwright is installed (see the top of `phone.mjs`); run one browser at a time on a loaded machine.
 

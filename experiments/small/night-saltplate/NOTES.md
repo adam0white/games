@@ -150,3 +150,7 @@ A cold sweep of plate 2 (Diagonal) at a steady thumb pace passed the right pitch
 Verified: `check.mjs` exit 0 on WebKit iPhone 13 and Chromium Pixel 7 (all 18 plates, Turkish, sizes). It failed on main before the check fix. A Playwright sweep of plate 2 at 6 px per 260 ms: the mark settled at 11.9 % of the rail (the Diagonal's pitch), 26 ticks were requested from a stubbed `navigator.vibrate`, no console errors.
 
 Not verified: real vibration on an Android phone, whether 26 ticks in a slow sweep feel like too many, whether a person notices the gold mark.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". `DAILY_POOL` in `sim.js` is now written out (28 figures, the order it was built from `SHAPES` in), so a new mode in `SHAPES` never moves a day. A new figure goes at the end with a dated step in `POOL_STEPS`. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.

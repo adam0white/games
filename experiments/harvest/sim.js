@@ -3,6 +3,7 @@
 // last row runs the lane (the verge) where the cart stands.
 import { gradient } from '../kit/curve.js';
 import { cost, share } from '../kit/econ.js';
+import { onDay } from '../kit/daily.js';
 
 export const DT = 1 / 30;
 export const SWEEP = 5; // seconds the rain takes to cross a field whose level names no sweep
@@ -73,6 +74,10 @@ export const LEAD = 0.3; // the rain reaches the field's edge after this share o
 export const PACE = { calm: 1.3, steady: 1, brisk: 0.82 }; // a pace setting multiplies the clock (sec); the promises above still hold
 export const SHAPES = ['rect', 'oval', 'L', 'diamond', 'ring', 'two', 'hourglass'];
 export const DIRS = ['n', 'w', 'e']; // where the rain comes from: the far side (north), the left, the right
+// Stable days (owner, 2026-12-03): Today's field draws from the shapes and sides it had on its date (kit/daily.js), and a
+// numbered day past 12 from the first seven shapes and three sides, so a new shape never changes a day already played.
+// A new shape or side goes at the end, with a step here for Today's field; numbered days need their own dated rule.
+export const SHAPE_STEPS = [['', 7]], DIR_STEPS = [['', 3]], DAY_SHAPES = 7, DAY_DIRS = 3;
 // The first twelve mornings each bring one new thing; after them the days go on for ever, mixed from a seed of the day.
 const FIRST = [
   { shape: 'rect', dir: 'n', cart: 0.5, learn: 'cut' },
@@ -90,13 +95,15 @@ const FIRST = [
 ];
 const count = (cols, rows, shape) => mask(cols, rows, shape).reduce((a, b) => a + b, 0);
 // The morning of a day (1, 2, 3, ...). Everything about it follows from the day alone, so a day's stars compare.
-export function dayLevel(day, { pace = 1, daily = null } = {}) {
+export function dayLevel(day, { pace = 1, daily = null, date = '' } = {}) {
   day = Math.max(1, Math.floor(day) || 1);
   const g = CURVE.at(day - 1, { mode: { sec: pace } });
   const r = rng(daily ?? (day * 7919 + 13) >>> 0);
   const fixed = daily === null ? FIRST[day - 1] : null;
-  const shape = fixed?.shape ?? SHAPES[Math.floor(r() * SHAPES.length)];
-  const dir = fixed?.dir ?? DIRS[Math.floor(r() * DIRS.length)];
+  const shapes = daily === null ? SHAPES.slice(0, DAY_SHAPES) : onDay(SHAPES, SHAPE_STEPS, date);
+  const dirs = daily === null ? DIRS.slice(0, DAY_DIRS) : onDay(DIRS, DIR_STEPS, date);
+  const shape = fixed?.shape ?? shapes[Math.floor(r() * shapes.length)];
+  const dir = fixed?.dir ?? dirs[Math.floor(r() * dirs.length)];
   const cols = Math.max(5, Math.min(10, Math.round(Math.sqrt(g.cells * 0.78))));
   let rows = Math.max(5, Math.min(14, Math.round(g.cells / cols)));
   while (rows < 14 && count(cols, rows, shape) < g.cells * 0.92) rows++; // a shape with holes gets more rows, to hold the day's cells
@@ -124,6 +131,7 @@ export const LEVELS = Array.from({ length: 12 }, (_, i) => dayLevel(i + 1));
 // The seed of today's field for a UTC date 'YYYY-MM-DD' (FNV-1a), the same on every device.
 export const dateSeed = d => { let h = 2166136261; for (const ch of 'harvest-' + d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 // A day-9 morning (every hazard, every neighbour) whose shape, storm side and cart come from the date.
+// opts.date: the daily's UTC date (YYYY-MM-DD), which sets the shapes and sides it draws from; without it, the first ones.
 export function dailyLevel(seed, opts = {}) { return dayLevel(9, { ...opts, daily: (seed ^ 0x9e3779b9) >>> 0 }); }
 
 let MUT = null; // a deliberately broken rule for `node bots.mjs --mutate` and `node measure.mjs --off`

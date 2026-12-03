@@ -30,7 +30,7 @@ await mkdir(shots, { recursive: true });
 function allowed(url) {
   return url === path || url === away || url === notes || url === '/favicon.ico'
     || /^\/small\/night-rubbing\/[\w.-]+$/.test(url)
-    || /^\/kit\/(?:audio|daycard|drag|friend|fx|hint|home|i18n|lab|music|pause|save|screens|seed|share|stick|zoom)\.js$/.test(url);
+    || /^\/kit\/(?:audio|daily|daycard|drag|friend|fx|hint|home|i18n|lab|music|pause|save|screens|seed|share|stick|zoom)\.js$/.test(url);
 }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const server = createServer(async (request, response) => {

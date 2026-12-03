@@ -4,6 +4,7 @@
 // Each night is a spec (NIGHTS). A spec field that is absent leaves the rule exactly as main had it on
 // 2026-11-24 (LEGACY holds those eight nights; bots.mjs replays them against values taken from main).
 import { fnv1a } from '../../kit/seed.js';
+import { onDay } from '../../kit/daily.js';
 export const DT = 1 / 120;
 const TAU = Math.PI * 2;
 export const CHORD = .32; // seconds between two strikes that ring as one chord
@@ -70,7 +71,8 @@ export function rng(seed = 1) {
 export function dayNumber(day) {
   return fnv1a(day) % 2147483646 + 1;
 }
-const DAILY_IDEAS = [
+// The daily draws from the ideas it had on its day (kit/daily.js): append an idea at the end and add a step to IDEA_STEPS.
+export const DAILY_IDEAS = [
   { order: [0, 1, 2], harmony: 0, decay: .008, idea: 'rounds' },
   { gust: { every: 6, push: .3 }, idea: 'gust' },
   { muffle: [1, 2.6, 1], idea: 'muffled' },
@@ -80,8 +82,9 @@ const DAILY_IDEAS = [
   { sync: .35, harmony: 2, idea: 'huygens' },
   { heavy: [1, 1, .55], lengths: [58, 70, 100], idea: 'heavy' },
 ];
+export const IDEA_STEPS = [['', 8]];
 export function dailySpec(day) {
-  const r = rng(dayNumber(day)), pick = DAILY_IDEAS[Math.floor(r() * DAILY_IDEAS.length)];
+  const ideas = onDay(DAILY_IDEAS, IDEA_STEPS, day), r = rng(dayNumber(day)), pick = ideas[Math.floor(r() * ideas.length)];
   return { n: 3, target: 28, window: .28, decay: .014, time: 80, penalty: .75, canFade: true, hold: true, recentLong: true, ...pick, daily: day };
 }
 

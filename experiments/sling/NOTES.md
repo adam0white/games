@@ -273,3 +273,7 @@ Left, and why:
 - On its side a phone shows the garden at about 0.43 scale. It plays; it is small.
 - The time today's garden takes to build on a real phone. The worker keeps the page alive; if the worker cannot
   start, the page builds it itself and the tap waits.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily garden is graded as the last campaign garden was when it began: `DAILY_PROGRESS` in `sim.js` (23), not `LEVELS - 1`, so more campaign gardens never change a day's garden. The lab-ai bots build the same garden, so a new step needs a lab-ai deploy before its date. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.

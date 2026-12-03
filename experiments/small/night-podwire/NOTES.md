@@ -261,3 +261,7 @@ Checks: `check.mjs` PASS on WebKit iPhone 13 and Chromium Pixel 7 (page work p95
 First minute (Pixel 7 Chromium, empty storage, the same probe, three runs each): playable at 0.04-0.14 s with zero taps (no start card) and one drag. The win card appeared 1.76-1.82 s after load on main, 2.23-2.40 s with `?v=a` (hit-stop and slow motion add about 0.45 s), and 1.82 s with `?v=b`.
 
 Not verified: vibration on a real phone; whether the shake and slow motion feel good or slow to a person.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily plate is one of plates II to XVIII; the count (17) is kept by `DAILY_PLATES` in `sim.js`, not by `plates.length`, so a new plate joins the daily only by a dated step. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
