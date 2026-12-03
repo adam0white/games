@@ -3,13 +3,13 @@
 // the Durable Object keeps, and each bot reads the same move list a phone would get. check.mjs drives these.
 //
 //   const run = await pairPlay({ seed, players: [{ name, colour, details }, ...], answer: (seat, round, q, step) => ({ self, guess }) or null (not yet),
-//     probe: (state) => {}, M: net, order: 'random' | 'turns' });
+//     probe: (state) => {}, M: net, order: 'random' | 'turns', more: (seat, bot, step) => ({ votes, nudges, emojis, fill }) });
 //   run.games[seat]   the sim game each phone built          run.table   what the server kept
 //   run.views[seat]   each phone's last reading of the list  run.keys    each phone's pair key (hex)
 import { webcrypto } from 'node:crypto';
 import { TABLE, freshTable, sit, move, again } from '../../workers/lab-ai/src/table.mjs';
 import * as realNet from './net.js';
-import { newGame, pick, colours, N } from './sim.js';
+import { newGame, pick, colours, applyVotes, agreedSets, N } from './sim.js';
 import { BANK } from './words.js';
 
 const subtle = globalThis.crypto?.subtle ?? webcrypto.subtle;
@@ -28,12 +28,12 @@ export async function shared(priv, theirPub) {
 }
 
 // One whole two-phone game, pairing first. Returns what each phone saw and what the server kept.
-export async function pairPlay({ seed = 1, players, answer, probe = () => {}, M = realNet, fns = {}, order = 'random', rounds = N } = {}) {
+export async function pairPlay({ seed = 1, players, answer, probe = () => {}, M = realNet, fns = {}, order = 'random', rounds = N, more = () => ({}) } = {}) {
   let r = seed >>> 0; const rand = () => ((r = (Math.imul(r, 1103515245) + 12345) >>> 0) / 4294967296);
   const table = freshTable(TABLE.games.pair.seats, seed, 0);
   const bots = [];
   for (const seat of [0, 1]) {
-    const got = sit(table, { t: 'hi', n: 'Friend', k: `botseatkey${seat}abcdefgh`, v: 1 }, [], seed, 0);
+    const got = sit(table, { t: 'hi', n: 'Friend', k: `botseatkey${seat}abcdefgh`, v: 2 }, [], seed, 0);
     if (got.seat !== seat) throw new Error('seat');
     bots.push({ seat, salt: new TextEncoder().encode(`salt-of-bot-${seat}-${seed}`), ...(await keyPair()), key: null, game: null, picks: {}, view: null, player: players[seat] });
   }
@@ -61,19 +61,21 @@ export async function pairPlay({ seed = 1, players, answer, probe = () => {}, M 
           if (!(vv.opens[i]?.[0] && vv.opens[i]?.[1])) break;
         }
         for (const [i, both] of Object.entries(vv.opens)) {
-          if (!both[0] || !both[1] || g.picks[i][0]) continue;
+          if (!both[0] || !both[1] || !g.picks[i] || g.picks[i][0]) continue;
           const q = QUESTION.get(g.qs[i]);
           for (const s of [0, 1]) pick(g, s, Number(i), q.opts[both[s].self].id, q.opts[both[s].guess].id);
         }
       }
+      // Both agreed to stop: once the questions both locked are open, the game keeps those.
+      if (bot.game) applyVotes(BANK, bot.game, vv);
       probe({ bots, table, seat, view: bot.view, t: t() });
-      const m = M.nextMove(bot.view, { seat, key: bot.key, salt: bot.salt, t: t(), pub: bot.pub, profile: M.toWire(bot.player), gen: 1, picks: bot.picks }, fns);
+      const m = M.nextMove(bot.view, { seat, key: bot.key, salt: bot.salt, t: t(), pub: bot.pub, profile: M.toWire(bot.player), gen: 1, picks: bot.picks, ...more(seat, bot, step) }, fns);
       if (!m) { idle.push(seat); continue; }
       const result = move(table, seat, { t: 'm', i: table.log.length, m }, step, 'pair');
       if (result !== 'ok') throw new Error(`move ${result}`);
       sent.push([seat, ...m]);
     }
-    if (idle.length === 2 && bots.every(b => b.game && b.game.picks.every(p => p[0] && p[1]))) break;
+    if (idle.length === 2 && bots.every(b => b.game && (b.game.stopped || (b.view.stopK === null && b.game.picks.every(p => p[0] && p[1]) && agreedSets(b.view.votes) <= b.game.sets)))) break;
   }
   return { bots, table, sent, games: bots.map(b => b.game), views: bots.map(b => b.view), keys: bots.map(b => b.key && realNet.toHex(b.key)) };
 }

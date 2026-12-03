@@ -2,17 +2,18 @@
 // The pass lines from DESIGN.md that can be checked without a browser. Each "known bad" line runs a broken rule beside the
 // real one and must see the line break. With --mutate=NAME the whole check runs against that broken rule and must exit 1.
 // NAME: alwayshit oneside nomix noadapt leak unversioned unversionedpairs nomigrate nocolour peek nosalt trideas giftword
+//       hideleak onestop batchpeek labname noextra trkey
 // The two-phone browser check (two pages, the real table code) is link-check.mjs; layout and the lab wire are in NOTES.md.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as real from './sim.js';
 import * as realSaves from './saves.js';
 import * as net from './net.js';
-import { tables, BANK as REAL_BANK, OPTION, DETAIL } from './words.js';
+import { tables, BANK as REAL_BANK, OPTION, DETAIL, CUE, FILLED, FUN, ANIMALS, source } from './words.js';
 import { ICONS } from './art.js';
 import { pairPlay, CODE } from './bots.mjs';
 
-export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword'];
+export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey'];
 const mutate = (process.argv.find(a => a.startsWith('--mutate=')) ?? '').split('=')[1] ?? '';
 if (mutate && !MUTATIONS.includes(mutate)) { console.log(`unknown mutation ${mutate}`); process.exit(2); }
 let failed = 0, passed = 0;
@@ -29,7 +30,7 @@ const BAD = {
   // every guess counts as a match
   alwayshit: { ...real, hits: (g, i) => (g.picks[i][0] && g.picks[i][1] ? [true, true] : [false, false]), result: (g, o) => { const r = real.result(g, o); return { ...r, score: r.of, each: [r.of / 2, r.of / 2] }; } },
   // only one player answers each question (the old game: one asked, one guesses)
-  oneside: { ...real, act: (g, a) => { if (a.t === 'guess' && g.phase === 'guess' && g.step === 0) { real.pick(g, real.turn(g), g.i, g.draft, a.opt); g.draft = null; g.phase = 'reveal'; return true; } return real.act(g, a); } },
+  oneside: { ...real, act: (g, a, b) => { if (a.t === 'submit' && g.phase === 'answer' && g.flow === 'turns' && g.step === 0) { real.pick(g, real.turn(g), g.i, a.self, a.guess); g.phase = 'reveal'; return true; } return real.act(g, a, b); } },
   // questions drawn from the whole bank with no mix
   nomix: { ...real, newGame: (bank, o = {}) => { const g = real.newGame(bank, o), r = real.rng(o.seed ?? 1); const all = bank.map(q => q.id); g.qs = [...Array(real.N)].map(() => all.splice(Math.floor(r() * all.length), 1)[0]); return g; } },
   // the draw ignores the players' details
@@ -40,6 +41,14 @@ const BAD = {
   unversioned: { ...real, readNotes: raw => (raw && Array.isArray(raw.sheets) ? { v: 1, sheets: raw.sheets } : { v: 1, sheets: [] }) },
   // both players may hold the same colour
   nocolour: { ...real, colours: (a, b) => [a, b] },
+  // the partner's phone shows the cheat sheet although the code's maker kept it to themself
+  hideleak: { ...real, guideShown: () => true },
+  // one player's "stop" ends the game
+  onestop: { ...real, act: (g, a, b) => { if (a.t === 'stop' && !g.stopped && [0, 1].includes(a.seat)) { g.stop = [1, 1]; real.applyStop(g); return true; } return real.act(g, a, b); } },
+  // all in one go: the second player's screen shows how the first one answered (dots, or the rows preset)
+  batchpeek: { ...real, dotsFor: g => g.qs.map((_, i) => (real.both(g, i) || g.picks[i][0] || g.picks[i][1] ? (real.hits(g, i)[0] ? 'hit' : 'miss') : '')), askView: g => ({ ...real.askView(g), self: g.picks[g.i][1 - real.turn(g)]?.guess ?? null }) },
+  // the lab hears the names
+  labname: { ...real, labEnd: (g, seats) => ({ ...real.labEnd(g, seats), names: g.names }) },
 };
 const G = BAD[mutate] ?? real;
 const SAVES = {
@@ -49,25 +58,30 @@ const SAVES = {
 const S = SAVES[mutate] ?? realSaves;
 // The phone's wire under a broken rule: it opens before the other has locked, or its lock secret is guessable.
 const FNS = { peek: { mayOpen: () => true }, nosalt: { lockSecret: () => new Uint8Array(11) } };
+// The wire under a broken rule: one seat's stop vote counts as both.
+const NET = mutate === 'onestop' ? { ...net, readLog: (...a) => { const v = net.readLog(...a); if (v.stopK === null && (v.votes[0].stop || v.votes[1].stop)) { let k = 0; while (v.locks[k]?.[0] && v.locks[k]?.[1]) k++; v.stopK = k; } return v; } } : net;
 const fns = FNS[mutate] ?? {};
 const BANK = mutate === 'trideas'
   ? REAL_BANK.map((q, n) => (n ? q : { ...q, opts: q.opts.map((o, k) => (k ? o : { ...o, ideas: { en: o.ideas.en, tr: o.ideas.tr.slice(1) } })) }))
-  : REAL_BANK;
-const words = mutate === 'giftword' ? { ...tables, en: { ...tables.en, tagline: 'A game with a secret gift helper' } } : tables;
+  : mutate === 'noextra' ? REAL_BANK.map(q => ({ ...q, opts: q.opts.filter(o => !real.isExtra(o.id)) })) : REAL_BANK;
+const words = mutate === 'giftword' ? { ...tables, en: { ...tables.en, tagline: 'A game with a secret gift helper' } }
+  : mutate === 'trkey' ? { ...tables, tr: Object.fromEntries(Object.entries(tables.tr).filter(([k]) => k !== 'stopTitle')) } : tables;
 
 // A scripted one-phone game: each player picks option `self(p, i)` for themself; `hit(p, i)` says whether p guesses the
-// other right.
-function scripted(M, { first = 0, seed = 3, hit = () => true, self = (p, i) => (i + p) % 4, details } = {}) {
-  const g = M.newGame(BANK, { seed, first, names: ['A', 'B'], details });
+// other right. Both rows go in with one Submit. `flow`: 'turns' or 'batch'. `sets`: how many sets to play (keep going).
+// `onStep(g)` sees the game before every step (what the screen is about to show).
+function scripted(M, { first = 0, seed = 3, hit = () => true, self = (p, i) => (i + p) % 4, details, flow = 'turns', sets = 1, onStep = () => {} } = {}) {
+  const g = M.newGame(BANK, { seed, first, names: ['A', 'B'], details, flow });
   const phases = [], turns = [];
   let steps = 0;
-  while (!M.done(g) && steps++ < 400) {
+  while (!M.done(g) && steps++ < 2000) {
+    onStep(g);
     const q = Q.get(g.qs[g.i]), p = M.turn(g), o = 1 - p;
     if (g.i === 0) phases.push(g.phase);
-    if (g.phase === 'pass') M.act(g, { t: 'ready' });
-    else if (g.phase === 'answer') { turns.push([g.i, p]); M.act(g, { t: 'answer', opt: q.opts[self(p, g.i)].id }); }
-    else if (g.phase === 'guess') { const k = hit(p, g.i) ? self(o, g.i) : (self(o, g.i) + 1) % 4; M.act(g, { t: 'guess', opt: q.opts[k].id }); }
-    else if (g.phase === 'reveal') M.act(g, { t: 'next' });
+    if (g.phase === 'pass') M.act(g, { t: 'ready' }, BANK);
+    else if (g.phase === 'answer') { turns.push([g.i, p]); const k = hit(p, g.i) ? self(o, g.i) : (self(o, g.i) + 1) % 4; M.act(g, { t: 'submit', self: q.opts[self(p, g.i)].id, guess: q.opts[k].id }, BANK); }
+    else if (g.phase === 'reveal') M.act(g, { t: 'next' }, BANK);
+    else if (g.phase === 'more') M.act(g, { t: g.sets < sets ? 'more' : 'finish' }, BANK);
     else break;
   }
   return { g, phases, turns };
@@ -81,14 +95,75 @@ const sidesProblems = M => {
     if (!M.done(g)) out.push(`first ${first}: did not finish`);
     if (g.qs.length !== real.N || new Set(g.qs).size !== real.N) out.push(`first ${first}: not ${real.N} different questions`);
     g.picks.forEach((p, i) => { for (const s of [0, 1]) if (!p[s]?.self || !p[s]?.guess) out.push(`q${i}: player ${s} did not answer both sides`); });
-    if (phases.join() !== 'pass,answer,guess,pass,answer,guess,reveal') out.push(`phases ${phases}`);
+    if (phases.join() !== 'pass,answer,pass,answer,reveal') out.push(`phases ${phases}`);
     const firstOf = i => turns.find(t => t[0] === i)?.[1];
     if (firstOf(0) !== first || firstOf(1) !== 1 - first) out.push(`first ${first}: who starts does not alternate (${firstOf(0)}, ${firstOf(1)})`);
   }
   return out;
 };
-await line(`1. a one-phone game of ${real.N} completes with either player first; on every question both answer for themself and guess the other`, () => { const p = sidesProblems(G); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); });
+await line(`1. a one-phone game of ${real.N} completes with either player first; on every question both answer for themself and guess the other, on one screen`, () => { const p = sidesProblems(G); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); });
 await line('1. known bad: only one player answering each question is caught', () => assert.ok(sidesProblems(BAD.oneside).length > 0));
+
+// ---------------------------------------------------------------- 1b. all in one go, keep going, stop early
+// What the screens of an all-in-one-go game show while the second player answers: nothing of the first player's answers.
+const batchProblems = M => {
+  const out = [];
+  for (const first of [0, 1]) {
+    let passes = 0, last = '';
+    const { g, turns } = scripted(M, { first, flow: 'batch', onStep: g => {
+      if (g.phase === 'pass' && last !== 'pass') passes++;
+      last = g.phase;
+      if (g.phase !== 'answer' && g.phase !== 'pass') return;
+      const dots = M.dotsFor(g), view = M.askView(g);
+      if (dots.some((d, i) => i >= g.rev && d && d !== 'now')) out.push(`first ${first}: a dot shows an answer before its reveal (${dots})`);
+      if (view.self || view.guess) out.push(`first ${first}: the ask screen starts with a pick in it`);
+    } });
+    if (!M.done(g) || g.picks.some(p => !p[0] || !p[1])) out.push(`first ${first}: did not finish with both answers`);
+    if (passes !== 2) out.push(`first ${first}: the phone changed hands ${passes} times, want 2`);
+    const order = turns.map(t => t[1]).join('');
+    if (order !== String(first).repeat(real.N) + String(1 - first).repeat(real.N)) out.push(`first ${first}: answer order ${order}`);
+  }
+  return out;
+};
+await line('1b. all in one go: one player answers every question, one hand-over, the other answers; no screen shows the first player\'s answers early', () => { const p = batchProblems(G); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); });
+await line('1b. known bad: a screen that shows the first player\'s answers to the second is caught', () => assert.ok(batchProblems(BAD.batchpeek).length > 0));
+await line(`1b. keep going: after ${real.N} questions the game offers ${real.EXTRA} more, all different, same mix rules, until the bank or ${real.MAX_SETS} sets run out`, () => {
+  for (const flow of ['turns', 'batch']) {
+    const { g } = scripted(G, { flow, sets: 3 });
+    assert.equal(g.qs.length, real.N + 2 * real.EXTRA, flow); assert.equal(new Set(g.qs).size, g.qs.length, `${flow}: a question repeats`);
+    assert.equal(G.result(g).of, 2 * g.qs.length);
+    const extra = g.qs.slice(real.N).map(kind); assert.ok(extra.filter(k => k === 'l').length === 2, `${flow}: ${extra.join('')}`);
+  }
+  const g = real.newGame(BANK, { seed: 4 }); g.sets = real.MAX_SETS; assert.ok(!real.canMore(BANK, g), 'no cap on sets');
+});
+const stopProblems = M => {
+  const out = [];
+  for (const flow of ['turns', 'batch']) {
+    const g = M.newGame(BANK, { seed: 9, flow });
+    let steps = 0;
+    while (!M.done(g) && steps++ < 200) {
+      if (g.phase === 'reveal' && g.i === 2 && !g.stop[0]) {
+        M.act(g, { t: 'stop', seat: 0 });
+        if (g.stopped || M.done(g)) out.push(`${flow}: one player's stop ended the game`);
+        M.act(g, { t: 'unstop', seat: 0 }); M.act(g, { t: 'stop', seat: 1 });
+        if (g.stopped) out.push(`${flow}: a stop taken back still counted`);
+        M.act(g, { t: 'stop', seat: 0 });
+        if (!g.stopped) out.push(`${flow}: both agreed and the game went on`);
+      }
+      const q = Q.get(g.qs[g.i]);
+      if (g.phase === 'pass') M.act(g, { t: 'ready' }, BANK);
+      else if (g.phase === 'answer') M.act(g, { t: 'submit', self: q.opts[0].id, guess: q.opts[1].id }, BANK);
+      else if (g.phase === 'reveal') M.act(g, { t: 'next' }, BANK);
+      else break;
+    }
+    const want = flow === 'turns' ? 3 : real.N;
+    if (!M.done(g) || g.qs.length !== want || g.picks.some(p => !p[0] || !p[1])) out.push(`${flow}: after the stop ${g.qs.length} questions (want ${want}), phase ${g.phase}`);
+    if (M.result(g).of !== 2 * want) out.push(`${flow}: scored out of ${M.result(g).of}`);
+  }
+  return out;
+};
+await line('1b. stop early: one player asking does nothing until the other agrees; then the game keeps what both answered, reveals it, and ends', () => { const p = stopProblems(G); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); });
+await line('1b. known bad: one player\'s stop ending the game is caught', () => assert.ok(stopProblems(BAD.onestop).length > 0));
 
 const scoreProblems = M => {
   const out = [], n = real.N;
@@ -125,7 +200,7 @@ await line('3. known bad: a draw from the whole bank is caught', () => assert.ok
 await line('3. every game gives each player a sheet of at least five ideas about the other (200 games)', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const { g } = scripted(G, { seed, first: seed % 2, hit: (p, i) => (i + p + seed) % 3 === 0 });
-    for (const v of [0, 1]) { const n = G.sheetFor(g, v, id => OPTION.get(id) ?? DETAIL.get(id)).length; assert.ok(n >= 5, `seed ${seed}: viewer ${v} got ${n}`); }
+    for (const v of [0, 1]) { const n = G.sheetFor(g, v, source).length; assert.ok(n >= 5, `seed ${seed}: viewer ${v} got ${n}`); }
   }
 });
 await line('3. the sheet is about the OTHER player, surprises first', () => {
@@ -290,7 +365,7 @@ await line('8. colour contrast: the white tick on every swatch, and the band tex
 const P = [{ name: 'Ada', colour: 'teal', details: { age: '25', gender: 'n', tags: ['cooks', 'parent'] } }, { name: 'Bo', colour: 'teal', details: { age: '35', gender: 'n', tags: ['parent', 'pets'] } }];
 // The second player is slow (answers on every fifth step), so one phone has locked long before the other.
 const slow = (seat, i, q, step) => (seat === 1 && step % 5 ? null : answer(seat, i));
-const answer = (seat, i) => ({ self: (i + seat) % 4, guess: (i + 2 * seat + (i % 3 === 0 ? 1 : 0)) % 4 });
+const answer = (seat, i) => ({ self: (i + seat) % 6, guess: (i + 2 * seat + (i % 3 === 0 ? 1 : 0)) % 6 }); // 4 and 5: none, something else
 // What a phone could learn early: before seat s has locked question r, can the list it holds tell it the other's answers?
 function peekProbe(found) {
   return ({ bots, table, seat, view, t }) => {
@@ -300,14 +375,14 @@ function peekProbe(found) {
       if (view.locks[r]?.[seat]) continue; // only what it holds before its own lock counts
       if (view.opens[r]?.[other]) found.push(`seat ${seat} read q${r} before locking`);
       if (table.log.some(m => m[0] === other && m[1] === net.OPEN && m[2] === r)) found.push(`seat ${other} opened q${r} before seat ${seat} locked`);
-      // brute force: the 16 answer pairs against the lock, with secrets a cheat could try (no salt, the pair key)
+      // brute force: the 64 answer pairs against the lock, with secrets a cheat could try (no salt, the pair key)
       const lock = view.locks[r]?.[other];
       if (lock) for (const secret of [new Uint8Array(11), bot.key ? net.hmac(bot.key, 'x').slice(0, 11) : new Uint8Array(11)])
-        for (let k = 0; k < 16; k++) if (net.toHex(net.lockOf(t, other, r, k >> 2, k & 3, secret)) === net.toHex(lock)) found.push(`seat ${seat} opened q${r}'s lock by trying`);
+        for (let k = 0; k < 64; k++) if (net.toHex(net.lockOf(t, other, r, k >> 3, k & 7, secret)) === net.toHex(lock)) found.push(`seat ${seat} opened q${r}'s lock by trying`);
     }
   };
 }
-const two = await pairPlay({ seed: 7, players: P, answer, fns });
+const two = await pairPlay({ seed: 7, players: P, answer, fns, M: NET });
 const twoProblems = run => {
   const out = [], [a, b] = run.games;
   if (!a || !b) return ['a phone never started the game'];
@@ -317,7 +392,9 @@ const twoProblems = run => {
   a.picks.forEach((p, i) => { for (const s of [0, 1]) { const want = answer(s, i), q = Q.get(a.qs[i]); if (!p[s] || p[s].self !== q.opts[want.self].id || p[s].guess !== q.opts[want.guess].id) out.push(`q${i} seat ${s}`); } });
   if (a.colours.join() !== b.colours.join() || a.colours[0] === a.colours[1]) out.push(`colours ${a.colours} / ${b.colours}`);
   if (a.names.join() !== 'Ada,Bo' || b.names.join() !== 'Ada,Bo') out.push('names');
-  if (!a.qs.includes('kidsasleep') && !a.qs.some(id => Q.get(id).boost === 'cooks')) out.push('the details did not reach the draw');
+  const drawn = details => real.newGame(BANK, { seed: run.table.seed, details }).qs.join();
+  if (a.qs.join() !== drawn(P.map(p => p.details)) || a.qs.join() === drawn([null, null])) out.push('the details did not reach the draw');
+  if (a.qs.length !== real.N || a.stopped) out.push(`the game has ${a.qs.length} questions, stopped ${a.stopped}`);
   return out;
 };
 await line(`9. two bot phones through the table rules: same key, same ${real.N} questions, both sides answered on each, same answers, colours synced and distinct (${two.table.log.length} moves)`, () => { const p = twoProblems(two); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); });
@@ -349,61 +426,148 @@ await line('9. a reload mid-game: each phone finds its own locked answers again 
     for (let i = 0; i < real.N; i++) assert.deepEqual(got[i], answer(seat, i), `seat ${seat} q${i}`);
   }
 });
-
-// ---------------------------------------------------------------- 10. the lab hears no answers
-const leakProblems = M => {
-  const out = [];
-  const { g } = scripted(M, { first: 0 });
-  const sum = M.labSummary(g), sent = JSON.stringify(sum);
-  if (Object.keys(sum).sort().join() !== 'best,of,score') out.push(`keys ${Object.keys(sum)}`);
-  for (const o of OPTION.values()) for (const w of [o.id, o.en, o.tr]) if (w.length > 2 && sent.includes(w)) out.push(`"${w}" in the summary`);
+// The hidden cheat sheet: the code's maker (seat 0 here) ticks "keep the gift ideas for me". The flag travels inside the
+// sealed profile; the partner's phone reads it and never builds or shows a sheet; the maker's phone still does.
+const hideProblems = async M => {
+  const out = [], run = await pairPlay({ seed: 21, players: [{ ...P[0], hide: true }, P[1]], answer, fns, M: NET });
+  const prof = run.views.map(v => v.profiles.map(net.fromWire));
+  if (!prof[1][0]?.hide || prof[1][1]?.hide) out.push('the flag did not reach the partner\'s phone as sent');
+  const shown = seat => M.guideShown(prof[seat][seat]?.hide, prof[seat][1 - seat]?.hide);
+  if (shown(1)) out.push('the partner\'s phone may show a sheet');
+  if (!shown(0)) out.push('the maker\'s phone lost its sheet');
+  if (!M.guideShown(false, false) || !M.guideShown(true, true)) out.push('a pair with no hiding lost the sheet');
+  const t = { code: CODE, game: run.table.game, seed: run.table.seed };
+  if (net.readLog(run.table.log, t, new Uint8Array(32).fill(3)).profiles[0]) out.push('the flag is readable without the pair key');
   return out;
 };
-await line('10. the lab summary holds the score, the total and the best streak only', () => { const p = leakProblems(G); assert.deepEqual(p, [], p.slice(0, 2).join('; ')); });
-await line('10. known bad: a summary that carries answers is caught', () => assert.ok(leakProblems(BAD.leak).length > 0));
-await line('10. main.js sends the lab only labSummary, the settings and the mode: no rec.event, and no answers, names, colours or details in start or end', () => {
+await line('9b. hidden sheet: the partner\'s phone gets the flag sealed and shows no sheet; the maker\'s phone keeps it; a stranger cannot read the flag', async () => { const p = await hideProblems(G); assert.deepEqual(p, [], p.join('; ')); });
+await line('9b. known bad: a partner\'s phone that shows the sheet anyway is caught', async () => assert.ok((await hideProblems(BAD.hideleak)).length > 0));
+await line('9b. the page builds a sheet only through mayShowSheet(), which checks guideShown() first', () => {
   const main = file('./main.js');
-  assert.ok(!/rec\.event\(|labRec\.event\(/.test(main), 'a lab event is sent');
-  for (const m of main.matchAll(/rec\.(start|end)\(([^;]*)\);/g)) assert.ok(!/answers|guesses|names|qs|nameOf|order|picks|colour|details|pair/.test(m[2]), `rec.${m[1]}(${m[2]})`);
+  const calls = [...main.matchAll(/sheetFor\(/g)].length, gate = /function mayShowSheet\(\)\s*\{[^}]*guideShown\(/.test(main);
+  assert.ok(gate, 'no mayShowSheet() gate on guideShown()');
+  assert.equal(calls, 1, `sheetFor( is called ${calls} times; the one call must sit behind the gate`);
+  assert.match(main, /if \(!mayShowSheet\(\)\) return \[\];[^\n]*\n?[^\n]*sheetFor\(/, 'the one sheetFor call is not right after the gate');
+});
+// Stop early on two phones: a VOTE from one phone does not stop; both do. Votes go after the third question.
+const wireStop = async (M, who) => {
+  let started = false;
+  return pairPlay({ seed: 31, players: P, answer: (seat, i) => (i < 3 || started ? answer(seat, i) : null), fns, M,
+    more: (seat, bot) => { if (bot.game && Object.keys(bot.picks).length >= 3 && bot.view?.opens[2]?.[0] && bot.view?.opens[2]?.[1]) started = true; return started ? { votes: { stop: who.includes(seat) ? 1 : 0, more: 0, finish: 0 } } : {}; } });
+};
+const wireStopProblems = async M => {
+  const out = [];
+  const one = await wireStop(M, [0]);
+  if (one.games.some(g => g.stopped)) out.push('one phone\'s stop vote stopped the game');
+  const both = await wireStop(M, [0, 1]);
+  if (!both.games.every(g => g.stopped)) out.push('both voted and the game went on');
+  if (both.games[0].qs.join() !== both.games[1].qs.join() || both.games[0].qs.length < 3) out.push(`the phones kept different questions (${both.games.map(g => g.qs.length)})`);
+  return out;
+};
+await line('9c. stop early on two phones: one vote does nothing, both votes end the game on both phones with the same questions', async () => { const p = await wireStopProblems(NET); assert.deepEqual(p, [], p.join('; ')); });
+await line('9c. known bad: one phone\'s vote stopping the game is caught', async () => {
+  const bad = { ...net, readLog: (...a) => { const v = net.readLog(...a); if (v.stopK === null && (v.votes[0].stop || v.votes[1].stop)) { let k = 0; while (v.locks[k]?.[0] && v.locks[k]?.[1]) k++; v.stopK = k; } return v; } };
+  assert.ok((await wireStopProblems(bad)).length > 0);
+});
+await line('9c. keep going on two phones: both ask for more, both phones draw the same extra questions', async () => {
+  const run = await pairPlay({ seed: 41, players: P, answer, fns, M: NET, more: () => ({ votes: { stop: 0, more: 2, finish: 0 } }) });
+  const [a, b] = run.games;
+  assert.equal(a.qs.length, real.N + real.EXTRA); assert.equal(a.qs.join(), b.qs.join()); assert.equal(JSON.stringify(a.picks), JSON.stringify(b.picks));
+  const solo = await pairPlay({ seed: 41, players: P, answer, fns, M: NET, more: seat => ({ votes: { stop: 0, more: seat ? 2 : 0, finish: 0 } }) });
+  assert.equal(solo.games[0].qs.length, real.N, 'one phone asking for more added questions');
+});
+await line('9c. nudges, emojis and filled-in details cross the wire: nudges and emojis capped, details sealed and read back as sent', async () => {
+  const fill = { age: '35', gender: 'f', tags: ['pets', 'travels'] };
+  const run = await pairPlay({ seed: 51, players: P, answer, fns, M: NET, more: seat => (seat === 0 ? { nudges: 99, emojis: [0, 5, 2, 9], fill: { gen: 0, details: fill } } : {}) });
+  const v = run.views[1];
+  assert.equal(v.nudges[0], net.NUDGE_CAP, 'nudges not capped');
+  assert.equal(v.emojis[0], 3, 'an emoji outside the list was counted');
+  assert.deepEqual(real.cleanDetails(v.fills[0]), real.cleanDetails(fill));
+  const t = { code: CODE, game: run.table.game, seed: run.table.seed };
+  assert.equal(net.readLog(run.table.log, t, new Uint8Array(32).fill(5)).fills[0], null, 'a stranger read the filled-in details');
+});
+
+// ---------------------------------------------------------------- 10. the lab: more data, still no names and nothing typed
+// What may go to the lab: ids from fixed lists (questions, options, play styles, details, modes), numbers, true/false.
+const LAB_IDS = new Set([...Q.keys(), ...OPTION.keys(), ...real.STYLES, ...real.AGES, ...real.GENDERS, ...real.TAGS, 'self', 'other', 'one', 'two', 'turns', 'batch', '']);
+const labValues = (x, out = []) => { if (Array.isArray(x)) x.forEach(v => labValues(v, out)); else if (x && typeof x === 'object') Object.values(x).forEach(v => labValues(v, out)); else out.push(x); return out; };
+const labProblems = M => {
+  const out = [];
+  const { g } = scripted(M, { first: 0, seed: 987654321, details: [{ age: '25', gender: 'f', tags: ['pets'] }, null], hit: (p, i) => i % 3 === 0 });
+  g.names = ['Ada Lovelace', 'Bo']; g.colours = ['violet', 'gold'];
+  const sent = [M.labStart(g, { mode: 'one', filled: [null, { age: '35', gender: 'n', tags: ['cooks'] }] }), ...g.qs.flatMap((_, i) => [0, 1].map(s => M.labRound(g, i, s, 'one'))), M.labEnd(g)];
+  const text = JSON.stringify(sent);
+  for (const w of ['Ada', 'Bo"', 'violet', 'gold', String(g.seed)]) if (text.includes(w)) out.push(`"${w}" in the lab data`);
+  for (const v of labValues(sent)) if (typeof v === 'string' && !LAB_IDS.has(v)) out.push(`"${v}" is not an id from a fixed list`);
+  for (const v of labValues(sent)) if (!['string', 'number', 'boolean'].includes(typeof v) && v !== null) out.push(`a ${typeof v} value`);
+  const r = M.labRound(g, 0, 1, 'one');
+  for (const k of ['q', 's', 'g', 'hit', 'mirror', 'ms', 'ch', 'them']) if (!(k in (r ?? {}))) out.push(`a round lacks ${k}`);
+  if (Object.keys(M.labSummary(g)).sort().join() !== 'best,of,score' || g.picks.some(p => JSON.stringify(M.labSummary(g)).includes(p[0].self))) out.push('the old summary changed or carries answers');
+  const e = M.labEnd(g);
+  if (!e.cues?.length || !real.STYLES.includes(e.cues[0].style) || !('sets' in e) || !('stopped' in e)) out.push('the end lacks cues, sets or stopped');
+  if (M.labStart(g, { mode: 'one' }).about[0]?.by !== 'self' || M.labStart(g, { mode: 'one', filled: [null, { age: '35', gender: 'n', tags: [] }] }).about[1]?.by !== 'other') out.push('about lacks who filled it in');
+  return out;
+};
+await line('10. the lab hears more (each answer by id, right or not, time, changes, which row first; play styles; sets and stops; details as ids and who gave them) but no name, colour, seed or typed word', () => { const p = labProblems(G); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); });
+await line('10. known bad: lab data that carries the names is caught', () => assert.ok(labProblems(BAD.labname).length > 0));
+await line('10. known bad: the old answer leak in the summary is caught', () => { const g = scripted(G, {}).g; const sum = JSON.stringify(BAD.leak.labSummary(g)); assert.ok(g.picks.some(p => sum.includes(p[0].self))); });
+await line('10. main.js sends the lab only these: rec.event with a listed type and a sim lab payload; start and end with no names, colours, codes or seeds', () => {
+  const main = file('./main.js');
+  for (const m of main.matchAll(/(?:rec|labRec)\.event\(([^;]*)\);/g)) assert.match(m[1], /^'(round|more|stop|poke|fun)', (labRound\(|\{ (sets|k|kind|n): [\w.]+ \})/, `rec.event(${m[1]})`);
+  for (const m of main.matchAll(/rec\.(start|end)\(([^;]*)\);/g)) assert.ok(!/answers|guesses|names|nameOf|picks|colour|code|seed|pair\.id/.test(m[2]), `rec.${m[1]}(${m[2]})`);
 });
 
 // ---------------------------------------------------------------- 11. time
 await line('11. a whole game takes 5 to 8 minutes on one phone, less on two (estimate from taps and reading time)', () => {
-  // seconds per question, one phone: Ready 3, read and pick 6, guess 6, hand over and Ready 3, pick 6, guess 6, reveal 8
-  const one = ((3 + 6 + 6) * 2 + 8) * real.N + 20 /* menu */ + 25 /* score */ + 30 /* found out */ + 30 /* about you, once */ + 60 /* two sheets */;
-  // two phones: both answer at once; pick 6, guess 6, wait for the other ~4, reveal 8; pairing 40 the first time
-  const two = (6 + 6 + 4 + 8) * real.N + 40 + 25 + 30 + 20 + 30;
+  // seconds per question, one phone: hand over and Ready 3, both rows and Submit 10, the same for the other, reveal 8
+  const one = ((3 + 10) * 2 + 8) * real.N + 20 /* menu */ + 25 /* score */ + 30 /* found out */ + 30 /* about you, once */ + 60 /* two sheets */;
+  // two phones: both answer at once; both rows 10, wait for the other ~4, reveal 8; pairing 40 the first time
+  const two = (10 + 4 + 8) * real.N + 40 + 25 + 30 + 20 + 30;
   console.log(`     one phone about ${(one / 60).toFixed(1)} min, two phones about ${(two / 60).toFixed(1)} min (estimate, not measured with players)`);
   assert.ok(one / 60 >= 5 && one / 60 <= 8 && two < one);
 });
 
 // ---------------------------------------------------------------- 12. the bank and the words
-await line('12. bank: at least 50 questions, four options each, ids unique, every icon drawn, every option a trait', () => {
-  assert.ok(BANK.length >= 50, `${BANK.length}`);
+const extraProblems = bank => {
+  const out = [], both = bank.filter(q => q.opts.some(o => o.id === q.id + '.none') && q.opts.some(o => o.id === q.id + '.other'));
+  if (both.length < 0.9 * bank.length) out.push(`only ${both.length} of ${bank.length} questions offer "none" and "something else"`);
+  for (const q of bank) if (q.opts.length !== (q.fixed ? 4 : 6)) out.push(`${q.id}: ${q.opts.length} options`);
+  return out;
+};
+await line('12. "none of these" and "something else" on most questions (all but the fixed ones), as fixed ids, never typed text', () => { const p = extraProblems(BANK); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); assert.ok(!/<input[^>]*id="other/i.test(file('./index.html')), 'a text box for "something else"'); });
+await line('12. known bad: a bank with no "none" or "something else" is caught', () => assert.ok(extraProblems(REAL_BANK.map(q => ({ ...q, opts: q.opts.filter(o => !real.isExtra(o.id)) }))).length > 0));
+await line('12. bank: at least 100 questions, four answers each (plus none and something else), ids unique, every icon drawn, every answer a trait', () => {
+  assert.ok(BANK.length >= 100, `${BANK.length}`);
   const ids = BANK.flatMap(q => [q.id, ...q.opts.map(o => o.id)]); assert.equal(new Set(ids).size, ids.length, 'an id repeats');
-  for (const q of BANK) { assert.equal(q.opts.length, 4, q.id); for (const o of q.opts) { assert.ok(ICONS.includes(o.icon), `${o.id}: no icon ${o.icon}`); assert.ok(o.trait, `${o.id}: no trait`); } }
+  for (const q of BANK) { assert.equal(q.opts.filter(o => !real.isExtra(o.id)).length, 4, q.id); for (const o of q.opts) { assert.ok(ICONS.includes(o.icon), `${o.id}: no icon ${o.icon}`); assert.ok(o.trait || real.isExtra(o.id), `${o.id}: no trait`); } }
+  for (const q of FUN) { assert.equal(q.opts.length, 4, q.id); for (const o of q.opts) assert.ok(ICONS.includes(o.icon), `${o.id}: no icon ${o.icon}`); }
+  for (const d of [...CUE.values(), ...FILLED.values()]) assert.ok(ICONS.includes(d.icon), `${d.id}: no icon`);
+  assert.ok(FUN.length >= 12 && ANIMALS.length >= 20, `fun ${FUN.length}, animals ${ANIMALS.length}`);
+  assert.deepEqual([...CUE.keys()].map(k => k.slice(2)).sort(), [...real.STYLES].sort());
   for (const d of DETAIL.values()) assert.ok(ICONS.includes(d.icon), `${d.id}: no icon`);
-  const n = k => BANK.filter(q => q.kind === k).length; assert.ok(n('g') >= 25 && n('w') >= 8 && n('l') >= 12, `g ${n('g')} w ${n('w')} l ${n('l')}`);
+  const n = k => BANK.filter(q => q.kind === k).length; assert.ok(n('g') >= 50 && n('w') >= 16 && n('l') >= 24, `g ${n('g')} w ${n('w')} l ${n('l')}`);
 });
 await line('12. Turkish is complete: same keys, none empty, same placeholders; every question, option and idea in both, same number of ideas', () => {
-  const en = Object.keys(tables.en).sort(), tr = Object.keys(tables.tr).sort();
+  const en = Object.keys(words.en).sort(), tr = Object.keys(words.tr).sort();
   assert.deepEqual(tr, en);
-  for (const l of ['en', 'tr']) for (const [k, v] of Object.entries(tables[l])) assert.ok(String(v).trim(), `${l}.${k} is empty`);
+  for (const l of ['en', 'tr']) for (const [k, v] of Object.entries(words[l])) assert.ok(String(v).trim(), `${l}.${k} is empty`);
+  for (const x of [...FUN, ...FUN.flatMap(q => q.opts), ...ANIMALS]) assert.ok(x.en.trim() && x.tr.trim(), x.id);
+  for (const d of [...CUE.values(), ...FILLED.values()]) assert.equal(d.ideas.en.length, d.ideas.tr.length, d.id);
   for (const q of BANK) {
     assert.ok(q.en.trim() && q.tr.trim(), q.id);
     for (const o of q.opts) {
       assert.ok(o.en.trim() && o.tr.trim(), o.id);
       assert.equal(o.ideas.en.length, o.ideas.tr.length, `${o.id}: ${o.ideas.en.length} English ideas, ${o.ideas.tr.length} Turkish`);
-      assert.equal(o.ideas.en.length > 0, q.kind !== 'l', `${o.id}: ideas only on taste and wish questions`);
+      if (!real.isExtra(o.id)) assert.equal(o.ideas.en.length > 0, q.kind !== 'l', `${o.id}: ideas only on taste and wish questions`);
     }
   }
   for (const k of Object.keys(tables.en)) for (const v of (tables.en[k].match(/\{\w+\}/g) ?? [])) assert.ok(tables.tr[k].includes(v), `tr.${k} lacks ${v}`);
 });
 await line('12. every word the page asks for exists in both languages', () => {
-  const src = file('./main.js') + file('./index.html');
+  const src = file('./main.js') + file('./index.html') + file('./extra.js');
   const keys = new Set([...src.matchAll(/\bt\('([a-zA-Z_0-9]+)'/g)].map(m => m[1]).concat([...src.matchAll(/data-i18n(?:-aria)?="([^"]+)"/g)].map(m => m[1])));
   const missing = [...keys].filter(k => !k.endsWith('_')).flatMap(k => ['en', 'tr'].filter(l => !(k in tables[l])).map(l => `${l}.${k}`));
-  for (const [pre, list] of [['c_', real.COLOURS], ['age_', real.AGES], ['g_', real.GENDERS], ['tag_', real.TAGS], ['pp_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']], ['pr_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']]])
+  for (const [pre, list] of [['c_', real.COLOURS], ['age_', real.AGES], ['g_', real.GENDERS], ['tag_', real.TAGS], ['pp_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']], ['pr_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']], ['st_', real.STYLES], ['stl_', real.STYLES], ['rec_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']]])
     for (const v of list) for (const l of ['en', 'tr']) if (!(pre + v in tables[l])) missing.push(`${l}.${pre}${v}`);
   assert.deepEqual(missing, []);
 });

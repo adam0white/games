@@ -1,4 +1,5 @@
 import { words } from '../kit/i18n.js';
+import { MORE, FILLER, ANIMALS as ANIMAL_ROWS } from './more.js';
 
 // Every string the page shows, English and Turkish (same keys; check.mjs compares them).
 // Keys that start with sheet_ or notes_ are shown only after the end card or on the notes screen. No other key may name a
@@ -622,10 +623,17 @@ const Q = [
 const ideas = s => (s ? s.split(';').map(x => x.trim()).filter(Boolean) : []);
 const TRAIT = { c: 'cosy', b: 'bold', f: 'foodie', s: 'social', m: 'maker', q: 'calm', p: 'playful', u: 'curious' };
 export const TRAITS = Object.values(TRAIT);
-export const BANK = Q.map(([id, kind, en, tr, opts, traits = '', flags = {}]) => ({
+// "None of these" and "something else" on every question that is not `fixed` (a question with only these answers, such
+// as a coin toss). Fixed ids (`<question>.none`, `<question>.other`), never free text; they carry no idea and no trait.
+const EXTRA = [['none', 'cross', 'None of these', 'Hiçbiri'], ['other', 'question', 'Something else', 'Başka bir şey']];
+export const BANK = [...Q, ...MORE].map(([id, kind, en, tr, opts, traits = '', flags = {}]) => ({
   id, kind, en, tr, ...flags,
-  opts: opts.map(([o, icon, oen, otr, ien = '', itr = ''], k) => ({ id: `${id}.${o}`, icon, en: oen, tr: otr, trait: TRAIT[traits[k]] ?? '', ideas: { en: ideas(ien), tr: ideas(itr) } })),
+  opts: [...opts, ...(flags.fixed ? [] : EXTRA)].map(([o, icon, oen, otr, ien = '', itr = ''], k) => ({ id: `${id}.${o}`, icon, en: oen, tr: otr, trait: TRAIT[traits[k]] ?? '', ideas: { en: ideas(ien), tr: ideas(itr) } })),
 }));
+// Just-for-fun questions for whoever finishes first on two phones. Nothing is scored, kept or sent.
+export const FUN = FILLER.map(([id, en, tr, opts]) => ({ id, kind: 'f', en, tr, opts: opts.map(([o, icon, oen, otr]) => ({ id: `${id}.${o}`, icon, en: oen, tr: otr, trait: '', ideas: { en: [], tr: [] } })) }));
+// Friendly animal names for players who leave their name empty, drawn afresh on each visit.
+export const ANIMALS = ANIMAL_ROWS.map(([id, en, tr]) => ({ id, en, tr }));
 export const OPTION = new Map(BANK.flatMap(q => q.opts.map(o => [o.id, { ...o, q }])));
 
 // One idea line for each self detail a player ticked (the cheat sheet adds them, id 'd.<tag>'). Same count in both languages.
@@ -640,7 +648,17 @@ export const DETAIL = new Map([
   ['creative', 'brush', 'supplies for what they make', 'ürettiği şey için malzeme'],
 ].map(([tag, icon, en, tr]) => ['d.' + tag, { id: 'd.' + tag, tag, icon, en: '', tr: '', trait: '', ideas: { en: [en], tr: [tr] } }]));
 // Anything a cheat sheet can hold: an option or a detail line.
-export const source = id => OPTION.get(id) ?? DETAIL.get(id) ?? null;
+// One line from the other player's play style ('c.<style>'), and the details a player filled in for the other one
+// ('f.<tag>': the same idea as 'd.<tag>', shown as a guess). Same count in both languages.
+export const CUE = new Map([
+  ['free', 'globe', 'something off the usual list: they often picked something else', 'alışılmışın dışında bir şey: sık sık başka bir şey seçti'],
+  ['mirror', 'heart', 'something to share: they expect you to love what they love', 'birlikte kullanılacak bir şey: sevdiğini senin de seveceğini düşünüyor'],
+  ['reader', 'note', 'a handwritten note with it: they read you well', 'yanına el yazısı bir not: seni iyi okuyor'],
+  ['explorer', 'map', 'a first time for you both: they enjoy how you differ', 'ikiniz için bir ilk: farklılıklarınızdan keyif alıyor'],
+  ['steady', 'star', 'a favourite of theirs, a little nicer than usual', 'sevdiği bir şeyin biraz daha güzeli'],
+].map(([style, icon, en, tr]) => ['c.' + style, { id: 'c.' + style, style, icon, en: '', tr: '', trait: '', ideas: { en: [en], tr: [tr] } }]));
+export const FILLED = new Map([...DETAIL.values()].map(d => ['f.' + d.tag, { ...d, id: 'f.' + d.tag, filled: true }]));
+export const source = id => OPTION.get(id) ?? DETAIL.get(id) ?? CUE.get(id) ?? FILLED.get(id) ?? null;
 
 export const { t, lang, apply, setLang } = words(tables);
 // The text of a question or an option in the language in use.

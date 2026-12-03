@@ -12,6 +12,8 @@
 //    key, and it cannot be changed later. Only when the list holds BOTH locks for that question does a phone send its
 //    OPEN move (the two answers and the secret, encrypted with the pair key). The other phone checks the open against
 //    the lock. So neither phone can see the other's answers before it has locked its own.
+// 4. Small plain moves: a VOTE (stop early, keep going, see how we did), a NUDGE, an EMOJI (an index into a fixed list),
+//    and a FILL: details one player filled in for the other, encrypted and sealed like a profile.
 //
 // What the table (the server) sees: the four-letter code, two random seat keys, "Friend" as both names, when each move
 // came, the kind and question number of each move, and bytes it cannot read. It keeps them until the table has been
@@ -20,7 +22,8 @@
 // both phones show at pairing are there to catch that.
 import { COLOURS, AGES, GENDERS, TAGS, cleanDetails } from './sim.js';
 
-export const KEY = 1, PROFILE = 2, LOCK = 3, OPEN = 4;
+export const KEY = 1, PROFILE = 2, LOCK = 3, OPEN = 4, VOTE = 5, NUDGE = 6, EMOJI = 7, FILL = 8;
+export const STOP = 1, MORE = 2, FINISH = 3, EMOJIS = 6, NUDGE_CAP = 30, EMOJI_CAP = 30;
 export const KEY_PARTS = 6, PROFILE_PARTS = 4, PROFILE_BYTES = 48, NAME_BYTES = 29;
 
 // ---------------------------------------------------------------- SHA-256 and HMAC, plain JavaScript (synchronous, so the
@@ -105,21 +108,38 @@ function openProfile(key, t, seat, gen, all) {
 }
 
 // A player as the page holds them ({ name, colour: 'teal', details }) to the small numbers of a profile, and back.
-export function toWire({ name = '', colour = 'coral', details = null }) {
+// `hide`: this phone made the code and keeps the cheat sheet to itself (a flag in the sealed byte `ready`).
+export const HIDE = 4;
+export function toWire({ name = '', colour = 'coral', details = null, hide = false }) {
   const d = cleanDetails(details);
   return { name, colour: Math.max(0, COLOURS.indexOf(colour)), age: d && d.age ? AGES.indexOf(d.age) + 1 : 0,
-    gender: d ? GENDERS.indexOf(d.gender) : 3, tags: d ? TAGS.reduce((m, t, i) => (d.tags.includes(t) ? m | (1 << i) : m), 0) : 0, ready: d ? 2 : 1 };
+    gender: d ? GENDERS.indexOf(d.gender) : 3, tags: d ? TAGS.reduce((m, t, i) => (d.tags.includes(t) ? m | (1 << i) : m), 0) : 0, ready: (d ? 2 : 1) | (hide ? HIDE : 0) };
 }
 export function fromWire(p) {
   if (!p) return null;
-  const details = p.ready === 2 ? { age: AGES[p.age - 1] ?? '', gender: GENDERS[p.gender] ?? 'n', tags: TAGS.filter((_, i) => p.tags & (1 << i)) } : null;
-  return { name: p.name, colour: COLOURS[p.colour] ?? COLOURS[0], details };
+  const details = (p.ready & 3) === 2 ? { age: AGES[p.age - 1] ?? '', gender: GENDERS[p.gender] ?? 'n', tags: TAGS.filter((_, i) => p.tags & (1 << i)) } : null;
+  return { name: p.name, colour: COLOURS[p.colour] ?? COLOURS[0], details, hide: !!(p.ready & HIDE) };
+}
+
+// Details a player filled in for the OTHER player ("filled in by"): 6 bytes [1, age, gender, tags, 0, 0], encrypted,
+// then a 6-byte seal. A FILL is [FILL, gen, 6 ints]; the latest sealed one per seat counts.
+const fctx = (t, seat, gen) => `${t.code}|${t.game}|${t.seed}|${seat}|f|${gen}`;
+export function fillMove(key, t, seat, gen, details) {
+  const w = toWire({ details }), ctx = fctx(t, seat, gen);
+  const box = xor(Uint8Array.of(1, w.age, w.gender, w.tags & 255, 0, 0), stream(key, ctx, 6)), seal = hmac(key, cat(enc(ctx + '|seal|'), box)).slice(0, 6);
+  return [FILL, gen, ...toInts(cat(box, seal))];
+}
+function openFill(key, t, seat, gen, all) {
+  const ctx = fctx(t, seat, gen), box = all.slice(0, 6);
+  if (!same(hmac(key, cat(enc(ctx + '|seal|'), box)).slice(0, 6), all.slice(6, 12))) return null;
+  const b = xor(box, stream(key, ctx, 6));
+  return b[0] === 1 ? fromWire({ name: '', colour: 0, age: b[1], gender: b[2], tags: b[3], ready: 2 }).details : null;
 }
 
 // The lock and the open for one question. `secret` is 11 bytes only this phone can work out (lockSecret).
 const qctx = (t, seat, round) => `${t.code}|${t.game}|${t.seed}|${seat}|q|${round}`;
 export const lockSecret = (salt, t, seat, round) => hmac(salt, 'lock|' + qctx(t, seat, round)).slice(0, 11);
-const pack = (self, guess) => ((self & 3) << 2) | (guess & 3);
+const pack = (self, guess) => ((self & 7) << 3) | (guess & 7); // option indexes 0..5 (four answers, none, something else)
 export const lockOf = (t, seat, round, self, guess, secret) => sha256(cat(enc(qctx(t, seat, round) + '|lock|'), Uint8Array.of(pack(self, guess)), secret)).slice(0, 12);
 export const lockMove = (t, seat, round, self, guess, secret) => [LOCK, round, ...toInts(lockOf(t, seat, round, self, guess, secret))];
 export function openMove(key, t, seat, round, self, guess, secret) {
@@ -134,9 +154,17 @@ export function openMove(key, t, seat, round, self, guess, secret) {
 //   strangers[seat] true when that seat sent a profile the pair key did not seal (someone else at this table)
 //   locks[round][seat], opens[round][seat] = { self, guess } once checked against the lock; bad: [[seat, round]]
 //   lockAt / openAt [round][seat]: where in the list (for the order check)
+//   votes[seat] = { stop, more, finish }: that seat's latest vote of each kind (0 when none)
+//   stopK: once both seats' stop votes were 1 at the same time, how many questions (from the first) had both locks
+//          then; the game keeps those and ends. null while not agreed. Later votes cannot undo it.
+//   nudges[seat], emojis[seat] (counts), lastEmoji = [seat, index] of the latest; fills[seat]: details that seat filled
+//   in for the other one (latest sealed), fillGen[seat]
 export function readLog(log, t, key) {
   const pubs = [null, null], keyParts = [[], []], profiles = [null, null], firsts = [null, null], strangers = [false, false];
   const parts = [[], []], gens = [0, 0], keyCount = [0, 0], locks = {}, opens = {}, lockAt = {}, openAt = {}, bad = [];
+  const votes = [{ stop: 0, more: 0, finish: 0 }, { stop: 0, more: 0, finish: 0 }], nudges = [0, 0], emojis = [0, 0], fills = [null, null], fillGen = [0, 0];
+  let stopK = null, lastEmoji = null;
+  const bothLocked = () => { let k = 0; while (locks[k]?.[0] && locks[k]?.[1]) k++; return k; };
   log.forEach((row, at) => {
     if (!Array.isArray(row) || !okMove(row.slice(1))) return;
     const [seat, kind, n, ...ints] = row;
@@ -158,13 +186,24 @@ export function readLog(log, t, key) {
       const lock = locks[n]?.[seat];
       if (opens[n][seat] || !key || !lock) return;
       const plain = xor(fromInts(ints, 12), stream(key, qctx(t, seat, n) + '|open', 12));
-      const self = plain[0] >> 2, guess = plain[0] & 3, secret = plain.slice(1);
+      const self = plain[0] >> 3, guess = plain[0] & 7, secret = plain.slice(1);
       if (!same(lockOf(t, seat, n, self, guess, secret), lock)) { bad.push([seat, n]); return; }
       opens[n][seat] = { self, guess }; openAt[n][seat] = at;
+    } else if (kind === VOTE) {
+      const what = { [STOP]: 'stop', [MORE]: 'more', [FINISH]: 'finish' }[n];
+      if (!what || !key) return;
+      votes[seat][what] = Math.max(0, ints[0] | 0);
+      if (stopK === null && votes[0].stop === 1 && votes[1].stop === 1) stopK = bothLocked();
+    } else if (kind === NUDGE) nudges[seat]++;
+    else if (kind === EMOJI) { if (n >= 0 && n < EMOJIS) { emojis[seat]++; lastEmoji = [seat, n]; } }
+    else if (kind === FILL) {
+      if (!key || n < fillGen[seat]) return;
+      const d = openFill(key, t, seat, n, fromInts(ints, 12));
+      if (d) { fills[seat] = d; fillGen[seat] = n + 1; }
     }
   });
   const partCount = parts.map(p => p.length / 6);
-  return { pubs, keyCount, partCount, profiles, firsts, strangers, gens, locks, opens, lockAt, openAt, bad };
+  return { pubs, keyCount, partCount, profiles, firsts, strangers, gens, locks, opens, lockAt, openAt, bad, votes, stopK, nudges, emojis, lastEmoji, fills, fillGen };
 }
 // The order rule a phone keeps: it sends its OPEN for a question only after the list holds both locks for it.
 export const mayOpen = (view, round) => !!(view.locks[round]?.[0] && view.locks[round]?.[1]);
@@ -172,27 +211,37 @@ export const mayOpen = (view, round) => !!(view.locks[round]?.[0] && view.locks[
 // The one move this phone owes the table next, from the list alone, or null. Both the page (link.js) and the bots use it,
 // so a reload, a resend or a lost move all come out the same: whatever is missing is sent again.
 //   me = { seat, key, salt, t, pub (64 bytes, while pairing), profile, gen (how many profiles this phone wants sent this
-//   game), picks: { [round]: { self, guess } } (option indexes) }
+//   game), picks: { [round]: { self, guess } } (option indexes), votes: { stop, more, finish }, fill: { gen, details }
+//   or null, nudges (how many this phone has sent in all), emojis: [indexes, in order] }
 export function nextMove(view, me, fns = {}) {
   const { seat } = me, secretOf = fns.lockSecret ?? lockSecret, may = fns.mayOpen ?? mayOpen;
   if (!me.key) return me.pub && view.keyCount[seat] < KEY_PARTS ? keyMoves(me.pub)[view.keyCount[seat]] : null;
   if (view.gens[seat] < (me.gen ?? 1) && me.profile) return profileMoves(me.key, me.t, seat, view.gens[seat], me.profile)[view.partCount[seat]];
+  for (const [what, code] of [['stop', STOP], ['more', MORE], ['finish', FINISH]]) {
+    const want = me.votes?.[what] ?? 0;
+    if (want !== view.votes[seat][what] && (want || view.votes[seat][what])) return [VOTE, code, want];
+  }
   const rounds = Object.keys(me.picks ?? {}).map(Number).sort((a, b) => a - b);
   for (const r of rounds) {
     const p = me.picks[r];
+    if (view.stopK !== null && r >= view.stopK) break; // both agreed to stop: nothing more is locked
     if (!view.locks[r]?.[seat]) return lockMove(me.t, seat, r, p.self, p.guess, secretOf(me.salt, me.t, seat, r));
     if (may(view, r) && !view.opens[r]?.[seat] && !view.bad.some(([s, n]) => s === seat && n === r)) return openMove(me.key, me.t, seat, r, p.self, p.guess, secretOf(me.salt, me.t, seat, r));
   }
+  if (me.fill?.details && view.fillGen[seat] <= me.fill.gen) return fillMove(me.key, me.t, seat, Math.max(me.fill.gen, view.fillGen[seat]), me.fill.details);
+  if ((me.nudges ?? 0) > view.nudges[seat] && view.nudges[seat] < NUDGE_CAP) return [NUDGE, view.nudges[seat]];
+  const e = (me.emojis ?? []).filter(i => Number.isInteger(i) && i >= 0 && i < EMOJIS);
+  if (e.length > view.emojis[seat] && view.emojis[seat] < EMOJI_CAP) return [EMOJI, e[view.emojis[seat]]];
   return null;
 }
 // After a reload this phone has lost its own answers for the questions it locked; it finds them again from its own
-// locks (16 tries each), since only it can work out its secret.
+// locks (64 tries each), since only it can work out its secret.
 export function ownPicks(view, me) {
   const out = {};
   for (const [r, pair] of Object.entries(view.locks)) {
     const lock = pair[me.seat]; if (!lock) continue;
     const secret = lockSecret(me.salt, me.t, me.seat, Number(r));
-    for (let k = 0; k < 16; k++) if (same(lockOf(me.t, me.seat, Number(r), k >> 2, k & 3, secret), lock)) { out[r] = { self: k >> 2, guess: k & 3 }; break; }
+    for (let k = 0; k < 64; k++) if (same(lockOf(me.t, me.seat, Number(r), k >> 3, k & 7, secret), lock)) { out[r] = { self: k >> 3, guess: k & 7 }; break; }
   }
   return out;
 }
