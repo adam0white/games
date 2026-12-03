@@ -40,6 +40,21 @@ Caveats, stated plainly:
 - **A wait of about 50 s** comes just before the third handoff, after everything is bought. It is outside the ten-minute window.
 - **The measurement can fail:** `--off=prices` (four times the prices) moves the longest wait from 26 to 86 s and the ending from 24.3 to 30.9 min.
 
+## Build 2.1: pass lines written before the trials
+
+Seeds 1 to 5, one input every 2 s, bots.mjs. "Town" is the time from handoff 2 to handoff 3. Each line can fail.
+
+- C1 coaching. Trusting Mina's near miss against nudging it exact: the trusting run reaches handoff 1 sooner on every seed, and has more crew units come back in the town (the hurried test, 6 in a hundred) on every seed. Neither wins both.
+- C1 surplus trust. Trust above the last district's mark still lowers hire prices (1% for every 50, to 30%). `policy-locals` ends with more trust and pays less for the same hires than `policy-large`.
+- C2 coins. `policy-large` and `large-reuse` reach handoff 3 with under 25% of the coins they earned in hand; the round 2 rules left 1854 of about 3500 (53%). Locals-only ends with more trust, large-only with more hands bought or sooner. Neither wins on trust and on town time together.
+- C3 gauge fixture. For a player who never works the bench (`manager-no-bench` against `no-bench-no-gauge`) the gauge is right: the run without it stalls on flagged places or takes over 25% longer. For a player who teaches at the bench (`fixture-both` against `sensible`) it is not: no faster than 3%, and the parts are gone.
+- C3 jig. Each jig step is faster and looser. `jig-worn` (never trues it) has more units come back than `sensible` on every seed; `fixture-none` is slower by over 25% and has fewer come back per unit made.
+- C3 recovered parts after the fixtures are built. Reuse past the last jig step is slower than new parts (`method-reuse` town time above `sensible`), and the card says so.
+- C4 routing. `route-pair` (two crews share a district) against `route-spread` (one each): pairing uses fewer bench inputs on every seed (a lesson teaches both crews), spreading finishes the town sooner or with fewer units back. If pairing wins or loses on every measure on three seeds or more, routing is made automatic instead.
+- C5 bench in the town. `sensible` against `manager-no-bench`: town time at least 12% shorter and crew tolerances at least 30 points higher on every seed; the units that come back per hundred made at most half. A hand unit pays 0 coins. With `--off=bench` (every crew perfect from the start) the gap closes to under 3%.
+- C5 clicking fast. Every tap bot leaves the chapter where it started, and `bench-specialist` does not finish the town in 60 minutes.
+- B9. From the first moment to minute five the sensible player never waits over 10 s for something to do or decide. Handoff 1 between 50 and 120 s (was 90 to 180: the two watches and the solo are shorter by 30 s); an instant-hands player not under 30 s (was 60).
+
 ## Tried and dropped
 
 | Tried | Result | Why dropped |

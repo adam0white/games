@@ -14,6 +14,8 @@ export const WALK = 6000;         // a crew changes district (Jo halves the usua
 export const COACH_STEP = 3000;
 export const CART = 3;            // flawed units a crew carries before it stops to put one right itself
 export const QUEUE = 12;          // four crews, three each
+export const LARGE = 1;            // coins a large order pays over the plain fee, a unit
+export const BULK = 88;           // a large order's units sit side by side: this per cent of the time each
 export const TRUE_COST = 15;      // recovered parts to true a worn jig
 export const WEAR = 300;          // jig-units of work for each point of wear
 // The street, then four town districts: houses, share with each wrinkle (per cent), pay, and the trust that opens it early.
@@ -32,10 +34,10 @@ export const TOWN = [1, 2, 3, 4, 5, 6, 7, 8];
 export const SHARE = 2;           // crews that can work one district at a time
 export const PRICE = {
   // Coins, by crew. A hand is hired, then trained: even steps hire, odd steps train the newest hand.
-  hands: [[6, 8, 12, 16, 20, 24, 60, 75], [20, 25, 30, 36, 42, 50, 90, 110], [45, 55, 65, 75, 90, 105, 150, 175], [80, 95, 110, 125, 145, 165, 200, 230]],
+  hands: [[6, 8, 12, 16, 20, 24, 60, 75, 260, 320], [20, 25, 30, 36, 42, 50, 90, 110, 300, 360], [45, 55, 65, 75, 90, 105, 150, 175, 340, 400], [80, 95, 110, 125, 145, 165, 200, 230, 380, 440]],
   crew: [40, 110, 180],                                                      // coins
   jig: [3, 6, 10, 15, 21, 45, 70, 100, 140],                                                  // recovered parts
-  gauge: [8, 120],                                                           // recovered parts
+  gauge: [12, 36],                                                           // recovered parts
 };
 const JIG = [100, 92, 85, 78, 72, 66, 62, 58, 54, 50];
 const NEW_HAND = 160;             // a hand who is not trained yet takes this per cent of the time
@@ -121,7 +123,8 @@ function priceOf(s, what, index = 0) {
 
 function cycleMs(s, kind, via, buy = s.method === 'b', skill = 1) {
   const rough = s.std[kind] >= 80 ? 100 : 115;
-  return Math.round((buy ? 6000 : 9000) * JIG[s.jig] * HABIT[s.habit][0] * rough * (via ? 150 : 100) * (skill ? 100 : NEW_HAND) / 1e10);
+  const bulk = s.stage >= 2 && s.policy === 'b' ? BULK : 100;
+  return Math.round((buy ? 6000 : 9000) * JIG[s.jig] * HABIT[s.habit][0] * rough * (via ? 150 : 100) * (skill ? 100 : NEW_HAND) * bulk / 1e12);
 }
 function workQuality(s, kind, via, buy) {
   return clamp(s.std[kind] - s.jig + (buy ? 6 : 0) + HABIT[s.habit][1] + 5 * s.gauge - (via ? 15 : 0), 40, 100);
@@ -134,7 +137,7 @@ function earnTrust(s, quality, weight = 1) {
 // A new part costs one coin less than the district's plain fee: buying new always leaves one coin a unit, two on
 // large orders. Reusing costs nothing and recovers a part.
 export const partCost = site => SITES[site].fee - 1;
-const feeOf = (s, site) => SITES[site].fee + (s.stage >= 2 && s.policy === 'b' ? 1 : 0);
+const feeOf = (s, site) => SITES[site].fee + (s.stage >= 2 && s.policy === 'b' ? LARGE : 0);
 
 export const complete = (s, site) => s.sites[site].done >= SITES[site].n;
 // A district opens when trust reaches its mark, or when every district before it is finished: word gets around.
@@ -736,11 +739,11 @@ export function restore(data) {
   if (!shaped(bench, like.bench) || !['closed', 'open', 'hold', 'lit'].includes(bench.phase) || bench.gauge > 100 ||
       !['lesson', 'guide', 'street', 'pile', 'rush', 'back'].includes(bench.src) || ![6, 12].includes(bench.band) || bench.kind > 1 ||
       bench.cause > 3 || bench.crew > 3) return null;
-  if (!Array.isArray(back) || back.length > QUEUE || !back.every(u => u && [u.site, u.crew, u.cause, u.kind].every(natural) &&
+  if (!Array.isArray(back) || back.length > 64 || !back.every(u => u && [u.site, u.crew, u.cause, u.kind].every(natural) &&
       u.site < SITES.length && u.crew < 4 && u.cause >= 1 && u.cause <= 3 && u.kind <= 1)) return null;
   if (!Array.isArray(crews) || crews.length > 4 || (data.stage > 0) !== (crews.length > 0)) return null;
   for (const c of crews) {
-    if (!c || !Array.isArray(c.w) || c.w.length !== Math.ceil(c.hands / 2) + 1 || c.hands > 8 || !shaped({ ...c, w: null, site: 0, to: 0 }, CREW)) return null;
+    if (!c || !Array.isArray(c.w) || c.w.length !== Math.ceil(c.hands / 2) + 1 || c.hands > PRICE.hands[0].length || !shaped({ ...c, w: null, site: 0, to: 0 }, CREW)) return null;
     if (c.tol > 100 || c.tol < 0 || c.learn.some(n => n > LESSONS || n < 0)) return null;
     if (![c.site, c.to].every(n => Number.isInteger(n) && n >= -1 && n < SITES.length)) return null;
     if (!c.w.every(w => shaped(w, WORKER) && w.task <= 3 && w.trait <= 2 && w.skill <= 1 && (!w.task || w.end > data.t))) return null;

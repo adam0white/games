@@ -196,7 +196,7 @@ const checks = {
     assert.ok(sim.view(coarse).quality[0] < sim.view(fine).quality[0], 'rough lessons made the same fits');
   },
 
-  'the first handoff needs four shown fits, two coached tries and a watched solo: never under 60 s'(ctx) {
+  'the first handoff needs four shown fits, two coached tries and a watched solo: never under 30 s'(ctx) {
     const sim = ctx.sim;
     let s = sim.create(3);
     for (let i = 0; i < 3; i++) {
@@ -211,18 +211,27 @@ const checks = {
     // The fastest possible player: an input every tenth of a second, never wrong.
     for (const seed of SEEDS) {
       const quick = play('sensible', { sim, seed, pace: 0.1, until: x => x.stage === 1 });
-      assert.ok(quick.marks[1] >= 60, `seed ${seed}: a player with instant hands handed over at ${quick.marks[1]} s`);
+      assert.ok(quick.marks[1] >= 30, `seed ${seed}: a player with instant hands handed over at ${quick.marks[1]} s`);
       const trusting = play('coach-trust', { sim, seed, pace: 0.1, until: x => x.stage === 1 });
-      assert.ok(trusting.marks[1] >= 60, `seed ${seed}: a trusting player with instant hands handed over at ${trusting.marks[1]} s`);
+      assert.ok(trusting.marks[1] >= 30, `seed ${seed}: a trusting player with instant hands handed over at ${trusting.marks[1]} s`);
     }
     console.log(`     instant hands, seed 1: ${play('sensible', { sim, pace: 0.1, until: x => x.stage === 1 }).marks[1].toFixed(1)} s`);
   },
 
-  'the sensible player hands over between 90 and 180 s and never waits over 30 s for a decision before minute ten'(ctx) {
+  'the sensible player hands over between 50 and 120 s, is never left over 10 s with nothing to do in the first five minutes, and never waits over 30 s for a decision before minute ten'(ctx) {
     const sim = ctx.sim, rows = [];
     for (const seed of SEEDS) {
       const { marks, decisions, state } = play('sensible', { sim, seed });
-      assert.ok(marks[1] >= 90 && marks[1] <= 180, `seed ${seed}: first handoff at ${marks[1]} s`);
+      assert.ok(marks[1] >= 50 && marks[1] <= 120, `seed ${seed}: first handoff at ${marks[1]} s`);
+      // Nothing to do or decide: Mina's watch (until it can be skipped or she asks) and her solo.
+      let since = 0, longest = 0;
+      play('sensible', { sim, seed, pace: 0.5, maxSeconds: 300, until: s => {
+        const v = sim.view(s);
+        const nothing = Boolean(s.solo) || Boolean(s.coach && s.bench.phase !== 'open' && !v.canSkip);
+        if (!nothing) since = s.t; else longest = Math.max(longest, s.t - since);
+        return false;
+      } });
+      assert.ok(longest <= 10000, `seed ${seed}: ${longest / 1000} s with nothing to do or decide in the first five minutes`);
       const gap = longestGap(decisions, marks[1], 600 - marks[1]);
       assert.ok(gap <= 30, `seed ${seed}: ${gap} s between decisions before minute ten`);
       assert.ok(marks[2] >= 180 && marks[2] <= 420, `seed ${seed}: second handoff at ${marks[2]} s`);
@@ -325,6 +334,20 @@ const checks = {
       assert.ok(noBench.state.done, `seed ${seed}: a manager who never returns to the bench cannot finish (a dead end)`);
       assert.ok(t3(base) < t3(noBench), `seed ${seed}: returning to the bench saved nothing`);
       assert.ok(t3(run('fixture-gauge')) > t3(base), `seed ${seed}: the gauge fixture alone beat lessons and the jig`);
+      // The gauge fixture is the right buy for a player who will not teach (without it that player stalls) and the
+      // wrong one for a player who does.
+      assert.equal(run('no-bench-no-gauge').marks[2], undefined, `seed ${seed}: a player with no bench and no gauge fixture got past the flagged places`);
+      assert.ok(t3(run('fixture-both')) >= 0.97 * t3(base), `seed ${seed}: the gauge fixture also paid for a player who teaches`);
+      // The jig: faster and looser. Never trued, more comes back; never built, the town is slow.
+      assert.ok(run('jig-worn').state.flawed > 1.5 * base.state.flawed, `seed ${seed}: a worn jig sent nothing more back`);
+      // Routing: two crews in one district share each lesson; one crew a district finishes sooner.
+      const pair = run('route-pair'), spread = run('route-spread'), benchInputs = r => r.inputs.filter(i => i.stage === 2 && ['open', 'adjust', 'test', 'next'].includes(i.action[0])).length;
+      assert.ok(benchInputs(pair) < benchInputs(spread) && (t3(spread) < t3(pair) || spread.state.flawed < pair.state.flawed), `seed ${seed}: where a crew goes does not matter (${benchInputs(pair)} and ${benchInputs(spread)} bench inputs, ${minutes(t3(pair))} and ${minutes(t3(spread))} min)`);
+      // The bench in the town: a player who puts returned units right has crews that work closer, and finishes sooner.
+      const town = r => r.marks[3] - r.marks[2], tol = r => Math.min(...r.state.crews.map(c => c.tol));
+      assert.ok(town(base) <= 0.88 * town(noBench), `seed ${seed}: the bench saved under 12% of the town (${minutes(town(base))} against ${minutes(town(noBench))})`);
+      assert.ok(tol(base) >= tol(noBench) + 30, `seed ${seed}: the crews of a player at the bench work no closer`);
+      assert.ok(base.state.flawed / base.state.made <= 0.5 * noBench.state.flawed / noBench.state.made, `seed ${seed}: as much came back with the bench as without`);
       // Method: reusing keeps parts, buying is quicker per unit; switching when the parts are spent beats both.
       const reuse = run('method-reuse'), bought = run('method-buy');
       assert.ok(reuse.state.recovered > 1000 && bought.state.recovered < 60, `seed ${seed}: the method no longer decides what is kept`);
@@ -332,12 +355,17 @@ const checks = {
       // Customers: locals bring trust, large orders bring coins.
       const locals = run('policy-locals'), large = run('policy-large');
       assert.ok(locals.state.trust > 1.5 * large.state.trust, `seed ${seed}: locals did not bring more trust`);
-      assert.ok(large.state.coins > 1.3 * locals.state.coins, `seed ${seed}: large orders did not bring more coins`);
+      assert.ok(t3(large) < t3(locals), `seed ${seed}: large orders were not quicker`);
+      // Coins have a use to the end: nobody leaves the town with a pile.
+      for (const rich of [base, large, run('large-reuse')]) assert.ok(rich.state.coins <= 700, `seed ${seed}: ${rich.state.coins} coins left with nothing to spend them on`);
       // Coaching: trusting her setting is faster, correcting it earns more trust.
       const trusting = run('coach-trust');
       assert.equal(trusting.state.habit, 'confident');
       assert.equal(base.state.habit, 'careful');
-      assert.ok(t3(trusting) < t3(base) && base.state.trust > 1.1 * trusting.state.trust, `seed ${seed}: one way of coaching is simply better`);
+      assert.ok(trusting.marks[1] < base.marks[1] && trusting.state.flawed > 1.5 * base.state.flawed && base.state.trust > 1.1 * trusting.state.trust,
+        `seed ${seed}: one way of coaching is simply better`);
+      // Surplus trust: it keeps lowering what hands and crews cost.
+      assert.ok(sim.view(locals.state).discount > sim.view(large.state).discount, `seed ${seed}: more trust bought nothing`);
       // Skill: rough hands make a slower business; the bench alone is not a business.
       assert.ok(t3(run('rough')) > 1.3 * t3(base), `seed ${seed}: rough fits cost under 30%`);
       const specialist = run('bench-specialist');
@@ -356,7 +384,7 @@ const checks = {
     const before = s;
     s = fit(sim, s);
     assert.equal(s.bench.quality, 100);
-    assert.equal(s.coins - before.coins, 2 * sim.SITES[0].fee, 'a hand repair did not pay double');
+    assert.equal(s.coins, before.coins, 'a unit done by hand paid coins: the crews earn those');
     assert.equal(s.learn[1], 2, 'an exact flagged repair was not two lessons');
     // Until the lessons are complete, flagged units wait; afterwards the workshop clears them alone.
     const waiting = sim.advance(s, 600);
@@ -370,6 +398,47 @@ const checks = {
     const town = play('sensible', { sim, until: x => x.stage === 2 && x.bench.phase === 'open' && x.bench.trait === 2 }).state;
     assert.equal(town.bench.band, 6);
     assert.equal(fit(sim, town, 7).bench.failed, true, 'a fine unit held seven from its mark');
+  },
+
+  'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down'(ctx) {
+    const sim = ctx.sim;
+    for (const seed of [1, 2, 3]) {
+      // The first returned unit that can teach, with the bench free.
+      const at = play('manager-no-bench', { sim, seed, until: s => s.stage === 2 && s.bench.phase === 'closed' && sim.view(s).source?.src === 'back' && sim.view(s).source.teach }).state;
+      const v = sim.view(at);
+      assert.ok(v.source?.src === 'back' && v.waiting.includes('back') && v.piled > 0, `seed ${seed}: no returned unit reached the bench`);
+      const open = sim.act(at, 'open'), b = open.bench, c = at.crews[b.crew];
+      assert.ok(b.src === 'back' && b.cause === 1 && b.crew >= 0, 'the bench did not take the returned unit that teaches');
+      // The symptom: it stands just outside the band, nearer the closer the crew works.
+      const off = Math.abs(b.gauge - b.target);
+      assert.ok(off > b.band && off <= b.band + 12, `seed ${seed}: a tolerance return stood ${off} from the mark`);
+      const done = fit(sim, open), after = done.crews[b.crew];
+      assert.equal(after.tol, Math.round((c.tol + 100) / 2), 'an exact hand fix did not bring the crew halfway to it');
+      assert.ok(sim.flawRate(done, after).parts[1] < sim.flawRate(at, c).parts[1], 'the crew sends back as many as before');
+      assert.deepEqual([done.coins, done.lit, done.sites[b.site].done], [at.coins, at.lit + 1, at.sites[b.site].done + 1], 'a returned unit put right by hand is one more done and pays no coins');
+      counters(done).forEach((n, i) => assert.ok(n >= counters(at)[i], `seed ${seed}: counter ${i} went down`));
+      // A rough fix teaches less, and never loosens a crew.
+      const rough = fit(sim, open, 5).crews[b.crew];
+      assert.ok(rough.tol >= c.tol && rough.tol < after.tol, 'a rough fix taught as much as an exact one');
+      // Left alone, the crew puts its own returns right in time, learns nothing, and nothing is lost.
+      const later = sim.advance(at, 3600);
+      assert.equal(later.crews[b.crew].tol, c.tol, 'a crew learned without the bench');
+      const placed = x => x.lit - x.sites.reduce((sum, site) => sum + site.done, 0);
+      assert.equal(placed(later), placed(at), 'a unit that came back was counted twice or not at all');
+      assert.ok(later.flawed > at.flawed, 'nothing came back in an hour');
+      counters(later).forEach((n, i) => assert.ok(n >= counters(at)[i], `seed ${seed}: counter ${i} went down while away`));
+      // A long run with many returns still saves and loads at every minute.
+      let n = 0;
+      play('manager-no-bench', { sim, seed, until: s => {
+        if (n++ % 30 === 0) assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(s))), s, `seed ${seed}: a state with ${s.back.length} returned units did not load`);
+        return false;
+      } });
+    }
+    // The other two causes point elsewhere and teach nothing.
+    const worn = play('jig-worn', { sim, until: s => s.back.some(u => u.cause === 2) && s.bench.phase === 'closed' }).state;
+    assert.ok(sim.view(worn).wear >= 1 && sim.view(worn).price.true === sim.TRUE_COST, 'a worn jig cannot be trued');
+    const trued = sim.act({ ...worn, salvage: 50 }, 'buy', 'true');
+    assert.deepEqual([trued.worn, trued.salvage, sim.view(trued).wear, sim.view(trued).price.true], [0, 50 - sim.TRUE_COST, 0, null]);
   },
 
   'a save loads exactly, and a damaged one is refused'(ctx) {
@@ -583,14 +652,16 @@ const mutations = {
     from: 'const gauge = need >= 50 ? 5 + (h >>> 16) % 10 : 95 - (h >>> 16) % 10;', to: 'const gauge = need;' },
   'flat-fit': { check: 'precision is continuous: every step nearer the mark is a better fit, and the best fit becomes the standard',
     from: 'b.quality = 100 - error * (b.band === 6 ? 10 : 5);', to: 'b.quality = 100;' },
-  'quick-coach': { check: 'the first handoff needs four shown fits, two coached tries and a watched solo: never under 60 s',
-    from: 'export const COACH_STEP = 5000;', to: 'export const COACH_STEP = 500;' },
-  'early-handoff': { check: 'the first handoff needs four shown fits, two coached tries and a watched solo: never under 60 s',
+  'quick-coach': { check: 'the first handoff needs four shown fits, two coached tries and a watched solo: never under 30 s',
+    from: 'export const COACH_STEP = 3000;', to: 'export const COACH_STEP = 500;' },
+  'slow-coach': { check: 'the sensible player hands over between 50 and 120 s, is never left over 10 s with nothing to do in the first five minutes, and never waits over 30 s for a decision before minute ten',
+    from: 'export const COACH_STEP = 3000;', to: 'export const COACH_STEP = 5000;' },
+  'early-handoff': { check: 'the first handoff needs four shown fits, two coached tries and a watched solo: never under 30 s',
     from: 'export const NEED = 2; ', to: 'export const NEED = 1; ' },
-  'dear-hands': { check: 'the sensible player hands over between 90 and 180 s and never waits over 30 s for a decision before minute ten',
-    from: 'hands: [[6, 8, 12, 16, 20, 24, 60, 75]', to: 'hands: [[36, 48, 72, 96, 120, 144, 160, 175]' },
+  'dear-hands': { check: 'the sensible player hands over between 50 and 120 s, is never left over 10 s with nothing to do in the first five minutes, and never waits over 30 s for a decision before minute ten',
+    from: 'hands: [[6, 8, 12, 16, 20, 24, 60, 75,', to: 'hands: [[36, 48, 72, 96, 120, 144, 160, 175,' },
   'flags-clear-themselves': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
-    from: 'const canDo = (s, tr) => knows(s, tr) || s.gauge >= tr;', to: 'const canDo = () => true;' },
+    from: 'const canDo = (s, c, tr) => knows(c, tr) || s.gauge >= tr;', to: 'const canDo = () => true;' },
   'crews-pick': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
     from: "for (const c of s.crews) { c.site = -1; c.to = -1; c.walk = 0; for (const w of c.w) w.task = 0; }", to: "for (const c of s.crews) { c.site = 1; c.to = -1; c.walk = 0; for (const w of c.w) w.task = 0; }" },
   'away-tax': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
@@ -604,9 +675,33 @@ const mutations = {
   'same-customers': { check: 'each choice beats doing neither, and neither alternative is simply better',
     from: "(s.stage >= 2 && s.policy === 'a' ? 2 : 1)", to: '1' },
   'same-habit': { check: 'each choice beats doing neither, and neither alternative is simply better',
-    from: 'confident: [92, -10]', to: 'confident: [100, 5]' },
+    from: 'const HASTE = { none: 0, confident: 6,', to: 'const HASTE = { none: 0, confident: 0,' },
+  'coin-pile': { check: 'each choice beats doing neither, and neither alternative is simply better',
+    from: "if (what === 'hands') return s.crews[index] ? reduced(s, PRICE.hands[index][s.crews[index].hands]) : null;", to: "if (what === 'hands') return s.crews[index] && s.crews[index].hands < 8 ? reduced(s, PRICE.hands[index][s.crews[index].hands]) : null;" },
+  'slow-large': { check: 'each choice beats doing neither, and neither alternative is simply better',
+    from: 'export const BULK = 88;', to: 'export const BULK = 100;' },
+  'idle-trust': { check: 'each choice beats doing neither, and neither alternative is simply better',
+    from: 'const discount = s => Math.min(30, Math.floor(s.trust / 50));', to: 'const discount = s => Math.min(30, Math.floor(Math.min(s.trust, 940) / 50));' },
+  'no-wear': { check: 'each choice beats doing neither, and neither alternative is simply better',
+    from: 'const wearOf = s => Math.min(10, Math.floor(s.worn / WEAR));', to: 'const wearOf = () => 0;' },
+  'crews-born-exact': { check: 'each choice beats doing neither, and neither alternative is simply better',
+    from: 'const parts = [0, Math.round((100 - c.tol) / 4), wearOf(s), HASTE[s.habit]];', to: 'const parts = [0, 0, wearOf(s), HASTE[s.habit]];' },
+  'lesson-for-one': { check: 'each choice beats doing neither, and neither alternative is simply better',
+    from: 'let pupils = s.crews.filter(c => c.to < 0 && c.site === b.site);', to: 'let pupils = s.crews.filter(c => c.to < 0 && c.site === b.site).slice(0, 1);' },
+  'no-teaching': { check: 'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down',
+    from: 'c.tol = Math.max(c.tol, Math.round((c.tol + b.quality) / 2));', to: 'c.tol = c.tol + 0;' },
+  'tight-queue': { check: 'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down',
+    from: 'back.length > 64', to: 'back.length > 2' },
+  'same-symptom': { check: 'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down',
+    from: 'b.gauge = clamp(b.target + side * (b.band + 2 + Math.round((100 - (c ? c.tol : 0)) / 10)), 0, 100);', to: 'b.gauge = b.gauge + 0;' },
+  'lost-return': { check: 'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down',
+    from: "    // It does not work. Nothing is paid and nothing counted until it is put right, by hand or by the crew.\n", to: "    s.lit--;\n" },
+  'free-truing': { check: 'a unit that does not work comes back to the bench; putting it right teaches the crew that made it, and no counter goes down',
+    from: 's.salvage -= cost; s.worn = 0;', to: 's.worn = 0;' },
+  'paid-hand': { check: 'the bench deepens: flagged units settle back or need a finer fit, and each one done is a lesson',
+    from: '  s.salvage++; s.recovered++;\n  earnTrust(s, b.quality, 3);', to: '  s.salvage++; s.recovered++; s.coins += 2 * feeOf(s, b.site);\n  earnTrust(s, b.quality, 3);' },
   'no-lesson': { check: 'the bench deepens: flagged units settle back or need a finer fit, and each one done is a lesson',
-    from: 's.learn[b.trait] = Math.min(LESSONS, had + (precise ? 2 : 1));', to: 's.learn[b.trait] = had;' },
+    from: 'c.learn[b.trait] = Math.min(LESSONS, had + (precise ? 2 : 1));', to: 'c.learn[b.trait] = had;' },
   'no-spring': { check: 'the bench deepens: flagged units settle back or need a finer fit, and each one done is a lesson',
     from: 'const spring = springy ? 8 + (h >>> 8) % 13 : 0;', to: 'const spring = 0;' },
   'order-lost': { check: 'a round 1 save continues: nothing the player had is lost, and the run still finishes',

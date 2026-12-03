@@ -580,7 +580,7 @@ function hud(v) {
 }
 function voice() {
   const said = state.said, key = 'say_' + said.k;
-  const line = t(key, { a: said.a, district: said.a >= 1 && said.a <= 8 ? t('d' + said.a) : '', who: t('roleName' + Math.min(6, Math.max(0, said.a))) });
+  const line = t(key, { a: said.a, crew: Math.floor(said.a / 1000), tol: said.a % 1000, district: said.a >= 1 && said.a <= 8 ? t('d' + said.a) : '', who: t('roleName' + Math.min(6, Math.max(0, said.a))) });
   const show = line !== key && screen === 'play' && !state.solo;
   $('voice').hidden = !show;
   if (!show) return;

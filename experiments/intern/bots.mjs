@@ -27,6 +27,7 @@ export const BOTS = {
   sensible: {},
   'bench-specialist': { bench: 'always', buy: [], method: 'a', policy: 'a', rush: true },
   'manager-no-bench': { bench: 'never', buy: ['hands', 'jig', 'gauge', 'crew'] },
+  'no-bench-no-gauge': { bench: 'never', buy: ['hands', 'jig', 'crew'] },
   'never-prestige': { handoff: false, bench: 'always', buy: [] },
   rough: { aim: 9 },
   'coach-trust': { coach: 'trust' },
