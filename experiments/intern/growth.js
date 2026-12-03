@@ -4,7 +4,7 @@
 // and placeholders.
 export const GROWTH = {
   en: {
-    capLit: '{cap}', capRate: 'crews/min', capCoins: 'coins', capParts: 'parts', capTrust: 'trust',
+    capLit: '{cap}', capRate: 'done/min', capCoins: 'coins', capParts: 'parts', capTrust: 'trust',
     tabWork: 'Work', tabBench: 'Bench', tabShop: 'Grow', tabPeople: 'People',
     reading2: '{gauge} · mark {target}',
     benchLesson: 'Slide the gauge to the mark at {target}, then test. Within {band} it works; closer is a better fit.',
@@ -138,7 +138,7 @@ export const GROWTH = {
     migrated: 'Your earlier run continues here. The people you trained are still at work.',
   },
   tr: {
-    capLit: '{cap}', capRate: 'ekip/dk', capCoins: 'para', capParts: 'parça', capTrust: 'güven',
+    capLit: '{cap}', capRate: 'biten/dk', capCoins: 'para', capParts: 'parça', capTrust: 'güven',
     tabWork: 'İş', tabBench: 'Tezgâh', tabShop: 'Büyüt', tabPeople: 'Ekip',
     reading2: '{gauge} · işaret {target}',
     benchLesson: 'Göstergeyi {target} işaretine kaydır, sonra dene. {band} yakınında çalışır; ne kadar yakınsa o kadar iyi.',
