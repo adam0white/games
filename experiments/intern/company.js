@@ -240,6 +240,8 @@ export function act(co, key, a, b) {
       }
       const after = sign(from);
       if (after && !before && !co.signs) { co.signs = true; return [after.kind === 'out' ? 'coSignOut' : 'coSignRun', (i + 1) * 1000]; }
+      // While the chart still shows a sign, a dot inside the band is not a reason to leave the workshop alone.
+      if (after && !miss) return ['coReadSign', (i + 1) * 1000];
       return [miss ? 'coReadOff' : 'coRead', (i + 1) * 1000 + miss];
     }
     case 'set': {

@@ -151,7 +151,7 @@ const checks = {
     s = ctx.sim.act(s, 'test'); said.add(s.said.k);
     assert.equal(s.coached.missed, 1, 'testing her first setting as it stood was not a miss');
     assert.ok(said.size >= 24, `only ${said.size} different lines were spoken`);
-    for (const k of [...said, 'habit_wary', 'habit_careful', 'habit_confident', 'rushDone', 'coFirst', 'coRead', 'coSet', 'coHelped', 'coHurt', 'coSame', 'coStale', 'coReadOff', 'coSignOut', 'coSignRun', 'coBand', 'coNoCheck', 'coMethod']) {
+    for (const k of [...said, 'habit_wary', 'habit_careful', 'habit_confident', 'rushDone', 'coFirst', 'coRead', 'coSet', 'coHelped', 'coHurt', 'coSame', 'coStale', 'coReadOff', 'coReadSign', 'coSignOut', 'coSignRun', 'coBand', 'coNoCheck', 'coMethod']) {
       for (const lang of LANGS) assert.ok(GROWTH[lang]['say_' + k], `${lang} has no line for ${k}`);
     }
     console.log(`     ${said.size} different lines over eight kinds of player`);
@@ -1252,6 +1252,9 @@ const checks = {
     j.co.shops[2].centre = 30000;
     j = readOne(j, 2);
     assert.ok(j.said.k === 'coSignOut' && j.co.signs, `Jo did not name the first sign (${j.said.k})`);
+    // While that sign stands she never says "leave it alone" about the next dot.
+    j = readOne(j, 2);
+    assert.ok(sim.view(j).co.shops[2].sign && j.said.k !== 'coRead', `with a sign on the chart Jo said ${j.said.k}`);
     console.log('     struck-out units never count; a unit asked for by workshop is the one that comes; putting back is free; the strip follows the signs');
   },
 
@@ -1305,6 +1308,7 @@ const mutations = {
   'co-view-foresees': { check: CO_TRUE, file: './company.js', from: 'rate: shop.stop > 0 ? 0 : run, run,', to: 'rate: shop.stop > 0 ? 0 : second(shop)[1], run,' },
   'co-button-lies': { check: CO_TRUE, file: './company.js', from: 'const [, g, q] = second(shop, band, guess);', to: 'const [, g, q] = second(shop, band);' },
   'co-button-forgets-the-look': { check: CO_TRUE, file: './company.js', from: 'bands: BANDS.map(band => { const [, g, q] = second(shop, band, guess); return { band, rate: g,', to: 'bands: BANDS.map(band => { const [, g, q] = second(shop, band, guess); return { band, rate: band ? Math.floor(g * 1.15) : g,' },
+  'co-leave-alone-under-a-sign': { check: CO_TRAY, file: './company.js', from: "if (after && !miss) return ['coReadSign'", to: "if (false) return ['coReadSign'" },
   'co-batch-miscounts': { check: CO_TRUE, file: './company.js', from: 'shop.lb = shop.bb + first * back;', to: 'shop.lb = 0;' },
   'co-free-reset': { check: CO_TRUE, file: './company.js', from: 'export const STOP = 5; ', to: 'export const STOP = 0; ' },
   'co-give-flat': { check: CO_TRUE, file: './company.js', from: 'Math.round(shop.spread / 1000 / Math.sqrt(n)));', to: 'Math.round(shop.spread / 1000 / Math.sqrt(1)));' },

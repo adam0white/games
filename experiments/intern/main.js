@@ -711,7 +711,7 @@ function peopleTab() {
   if (s.stage >= 2) { card(t('pJo'), { more: t('pJoLine') }); host.lastChild.classList.add('aside'); }
   // What each crew can do, and what the bench changes about it.
   if (s.co && !s.late) {
-    card(t('pRavi'), { more: t('pRaviLine') });
+    card(t('pRavi'), { more: t('pRaviLine') }); host.lastChild.classList.add('aside');
     card(t('pLine'), t('pLineLine', { reads: s.co.readsN, sets: s.co.sets, a: Math.round(s.co.shops[0].every / 1000), b: Math.round(s.co.shops[1].every / 1000), c: Math.round((s.co.shops[2] ?? s.co.shops[1]).every / 1000) }));
   }
   if (s.stage >= 1 && !s.late && !s.co) card(t('pCrews'), { more: t('pCrewHow') }, ...s.crews.map((c, i) => t('pCrewLine', { n: i + 1, tol: c.tol, flaw: flawRate(s, c).total })));
