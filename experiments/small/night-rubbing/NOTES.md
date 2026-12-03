@@ -195,3 +195,7 @@ Three loops, behind `?v=`, for a pick:
 ## 2026-11-29: music louder
 
 The owner heard no music in the small games. Measured offline (kit/music.js alone, calm mid-run mood, RMS above 300 Hz, where a phone speaker plays): Lantern's score at its volume 0.8 is -37.2 dB; this game's was -45.2 dB at volume 0.32 (deep sheet 0.28). Volume is now 0.8 (deep sheet 0.7), which puts it at about -37.2 dB (deep sheet -38.4 dB), within 2 dB of Lantern's. The worst-case peak stays under 0.3. The effects are now relatively quieter against the bed than the earlier rule ("bed under a quarter of the quietest effect") allowed. Nobody has listened yet: check that the cues still cut through.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily plate draws from `PLATES` and `DAILY_KINDS` as counted by `PLATE_STEPS` and `KIND_STEPS` in `plates.js` (12 and 3). `deep.js` now takes the survey's finds from the daily plate's own number, not from `PLATES.length`. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.

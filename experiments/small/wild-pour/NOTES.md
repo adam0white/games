@@ -390,3 +390,7 @@ Opened from `/small/` (`?from=small`), the page shows "‹ Small games" ("‹ K�
 - A 100% clear rate for the forecast watcher may make an always-on line too easy. That is why the line shows the line only while learning or after a loss.
 - Haptics were not felt, and iOS Safari ignores `vibrate`.
 - The Turkish was not read by a native speaker.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily line draws from `TARGETS` as counted by `TARGET_STEPS` in `daily.js` (3 lines). A new line goes at the end with a dated step. Level 1 is the daily's pour, so a change to level 1 needs a dated switch, as `TARGETS_FROM` is. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.

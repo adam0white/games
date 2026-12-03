@@ -204,3 +204,7 @@ The first section says "There is no lab recording." That stopped being true with
 ## 2026-11-25 — the way back to the small games home
 
 Already wired to the home. The way back and the recording notice and switch now follow the page's language when it changes (`lang` passed to `kit/home.js` and `kit/lab.js`). The home shows this game's progress out of the count in `experiments/small/catalog.js`, which `scripts/small-catalog.test.mjs` keeps equal to the game's own.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". Today's bench draws its family and prism cuts from `FAMILIES` and `CUTS` as counted by `FAMILY_STEPS` and `CUT_STEPS` in `daily.js` (4 and 5). The bench generator itself is pinned by the test on days players saw; a change to it needs a dated switch. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.

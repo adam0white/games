@@ -790,3 +790,7 @@ The owner took the first option of each call. Four are built, one is a question.
   (84/84) than levels 16–32 (27/119). But the earlier audit kept the rush levels clearable because two touch
   testers lost level 42 on every first try. Question for the owner in lab-jj6s.
 - Friend-race rounding (lab-jj6s, the fairness note) needs versioned tick links. It is left open.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily stall's seed and jobs are `dailySeed` and `dailyJobs(date)` in `sim.js`: every job in `KINDS` as counted by `DAILY_JOBS` (18). A new job (in `KINDS` or `REPAIRS`) joins the daily only by a dated step. Sim changes on 2026-12-02 (13:03 UTC) changed the customers of earlier dailies; the test pins the run from 2026-12-03. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
