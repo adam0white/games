@@ -417,7 +417,7 @@ function ledger(finished) {
   if (finished) {
     const read = make('li', { class: 'readback' }, make('b', { text: t('readTitle') }));
     for (const line of [
-      t('readLit', { lit: state.lit, hand: state.hand.n, avg: average() }),
+      t('readLit', { lit: litAll(state), hand: state.hand.n, avg: average() }),
       t('readMina', { a: state.std[0], b: state.std[1], habit: t('pHabit_' + state.habit) }),
       t('readMiss', { misses: state.hand.misses }),
     ]) read.append(make('small', { text: line }));
@@ -969,7 +969,7 @@ function coSuggest() {
 function hud(v) {
   const s = state, late = s.late;
   // From the Company on, what its line delivered is lit too: the number carries on from the town's.
-  put('hudLit', late ? String(s.lit + (s.co ? Math.floor(s.co.count / 1000) : 0)) : v.done + '/' + v.total);
+  put('hudLit', late ? String(litAll(s)) : v.done + '/' + v.total);
   put('capLit', t('capLit'));
   $('chipRate').hidden = Boolean(late);
   put('hudRate', String(v.rate >= 10 ? Math.round(v.rate) : v.rate));
@@ -1064,6 +1064,8 @@ function showAway() {
   $('awayBody').replaceChildren(...lines.map(text => make('p', { text })));
   box.showModal();
 }
+// What the header and the ending call lit: the town's houses and, from the Company on, what its line delivered.
+const litAll = s => s.lit + (s.co ? Math.floor(s.co.count / 1000) : 0);
 // The chapter's account, read before the line is handed over: the three lines the ledger keeps, and what Jo makes of them.
 let accountAt = -1e9;
 function accountLines() {

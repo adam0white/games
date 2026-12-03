@@ -1645,6 +1645,14 @@ const checks = {
       const b = sim.act(loaded, 'handoff');
       assert.ok(b.stage > 3 && b.late, 'the second press did not open chapter 5');
       shown++;
+      // A save that carries the flag over a line that cannot be handed over (a spoiled or hand-made one) would stop
+      // every press and the clock: it loads with the flag off, and plays on.
+      const mid = structuredClone(play('sensible', { sim, from, maxSeconds: 120 }).state);
+      assert.ok(mid.stage === 3 && !sim.canHandoff(mid));
+      mid.co.closing = true;
+      const freed = sim.restore(JSON.parse(JSON.stringify(mid)));
+      assert.ok(freed && freed.co.closing === false, 'a save with the account on the table over an unfinished line kept the flag');
+      assert.ok(play('sensible', { sim, from: freed, maxSeconds: HOUR, until: st => st.stage > 3 }).state.stage > 3, 'that save does not reach chapter 5');
     }
     // A save from before this build: the field is filled in as "not showing". One already past the Company stays so
     // whatever is pressed; one still on the line gets its account when it finishes.
@@ -1877,6 +1885,7 @@ const mutations = {
   'co-account-skipped': { check: CO_END, from: "    if (!s.co.closing) { s.co.closing = true; return; }\n", to: '' },
   'co-account-line-runs': { check: CO_END, file: './company.js', from: "  if (co.closing) return ticks;          // the account", to: "  if (false) return ticks;          // the account" },
   'co-account-presses': { check: CO_END, file: './company.js', from: "  if (co.closing) return null;          // the account", to: "  if (false) return null;          // the account" },
+  'co-account-locks-a-line': { check: CO_END, file: './company.js', from: "if (sound && co.closing && !view(co).canHandoff) co.closing = false;", to: "" },
   'co-account-not-saved': { check: CO_END, file: './company.js', from: "if (co.closing === undefined) co.closing = false;", to: "co.closing = false;" },
   'co-spare-always': { check: CO_END, file: './company.js', from: "if (!offered && 40 * back < LEVEL * made", to: "if (40 * back < LEVEL * made" },
   'co-spare-never': { check: CO_END, file: './company.js', from: "if (!offered && 40 * back < LEVEL * made", to: "if (false && 40 * back < LEVEL * made" },

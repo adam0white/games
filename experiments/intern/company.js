@@ -502,9 +502,13 @@ export function restore(co) {
   if (!Array.isArray(co.tray) || co.tray.length > TRAY || !co.tray.every(unit)) return false;
   if (co.at !== null && !(unit(co.at) && natural(co.at.gauge) && co.at.gauge <= 100 && typeof co.at.moved === 'boolean' && co.tray.length < TRAY)) return false;
   const judged = j => j === null || (j && natural(j.was) && j.was <= 40 && Object.keys(j).length === 1);
-  return co.shops.every(s => s && typeof s === 'object' && natural(s.rate) && s.rate >= 200 && s.rate <= 5000 && natural(s.spread) && s.spread >= 500 && s.spread <= 12000 &&
+  const sound = co.shops.every(s => s && typeof s === 'object' && natural(s.rate) && s.rate >= 200 && s.rate <= 5000 && natural(s.spread) && s.spread >= 500 && s.spread <= 12000 &&
     natural(s.eye) && s.eye >= 200 && s.eye <= 8000 && natural(s.wear) && s.wear <= CAP && natural(s.every) && s.every >= 1000 && natural(s.worn) && whole(s.centre) && Math.abs(s.centre) <= CAP &&
     (s.lean === 1 || s.lean === -1) && BANDS.includes(s.band) && natural(s.good) && natural(s.back) && natural(s.made) && natural(s.fresh) && natural(s.seen) && natural(s.epoch) && judged(s.judge) &&
     [s.bm, s.bg, s.bb, s.bs, s.lg, s.lb].every(natural) && natural(s.ls) && s.ls >= 1 &&
     typeof s.held === 'boolean' && typeof s.away === 'boolean' && typeof s.proved === 'boolean' && natural(s.stop) && s.stop <= STOP && Array.isArray(s.reads) && s.reads.length <= CHART && s.reads.every(r => whole(r) && Math.abs(r) <= MARK));
+  // The account is on the table only over a line that can be handed over: on any other line the flag would stop
+  // every press and the clock, so a save that carries it there loses the flag, not the run.
+  if (sound && co.closing && !view(co).canHandoff) co.closing = false;
+  return sound;
 }
