@@ -1305,7 +1305,7 @@ const mutations = {
   'co-view-foresees': { check: CO_TRUE, file: './company.js', from: 'rate: shop.stop > 0 ? 0 : run, run,', to: 'rate: shop.stop > 0 ? 0 : second(shop)[1], run,' },
   'co-button-lies': { check: CO_TRUE, file: './company.js', from: 'const [, g, q] = second(shop, band, guess);', to: 'const [, g, q] = second(shop, band);' },
   'co-button-forgets-the-look': { check: CO_TRUE, file: './company.js', from: 'bands: BANDS.map(band => { const [, g, q] = second(shop, band, guess); return { band, rate: g,', to: 'bands: BANDS.map(band => { const [, g, q] = second(shop, band, guess); return { band, rate: band ? Math.floor(g * 1.15) : g,' },
-  'co-batch-miscounts': { check: CO_TRUE, file: './company.js', from: 'shop.lg = shop.bg; shop.lb = shop.bb;', to: 'shop.lg = shop.bg; shop.lb = 0;' },
+  'co-batch-miscounts': { check: CO_TRUE, file: './company.js', from: 'shop.lb = shop.bb + first * back;', to: 'shop.lb = 0;' },
   'co-free-reset': { check: CO_TRUE, file: './company.js', from: 'export const STOP = 5; ', to: 'export const STOP = 0; ' },
   'co-give-flat': { check: CO_TRUE, file: './company.js', from: 'Math.round(shop.spread / 1000 / Math.sqrt(n)));', to: 'Math.round(shop.spread / 1000 / Math.sqrt(1)));' },
   'co-blind-reading': { check: CO_TRUE, file: './company.js', from: 'if (!co.at || !co.at.moved) return null;', to: 'if (!co.at) return null;' },

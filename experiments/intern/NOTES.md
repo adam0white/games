@@ -348,6 +348,31 @@ Twenty runs of the Company from one real third handoff, each with its own draw o
 
 Town totals after the last-houses change (sensible / locals only / large orders only): seed 1 11.83 / 12.03 / 12.00; seed 2 12.17 / 12.17 / 12.10; seed 3 12.27 / 12.40 / 12.30 min. Before it, large-only was 12.37 / 12.47 / 12.63. The old assertion "switching beats either kind alone" fails on seed 2 by 4 s. It now reads: switching is no slower than locals alone, within 1% of large alone, and neither alone beats it by over 6 s. So the Customers choice moves town time by 2% or less; that is a finding about chapter 3, not fixed here (chapter rules outside the Company were not in this round except the last houses).
 
+### Ledger of the fix round (what has a check, what has none)
+
+| Item | State | Evidence |
+|---|---|---|
+| A1 to A6 the model | done | `check.mjs` bands above at both stops, each with a mutation |
+| B1 stale samples struck, never counted | done | `check.mjs`; phone check asserts the struck unit is disabled |
+| B2 "another from workshop N" gives N | done | `check.mjs` and phone check |
+| B3 put back, full tray never blocks the named workshop | done | `check.mjs`; phone check fills the tray and asserts the strip offers a tray unit or a reset, never a pull |
+| B4 suggestion names the workshop with a sign, or "nothing needs you" | done | `check.mjs` |
+| B5 reset keeps the tab | done | phone check |
+| B6 fixtures | done | every v3 fixture is an envelope with `at`; the phone check opens all 15 in the page |
+| C explanations | done as words | the key line on the Line tab, the proposal line on the bench, the People tab; looked at in the walk; no check beyond the both-languages key check |
+| C bench picture | done | the three run charts with "04 / 07"; walk screenshots |
+| C room under the quote | charts drawn up to 54 px high | the county map was not drawn (cut) |
+| D1 dropped taps on Grow | done | phone check splits touch down and up across a forced redraw; it failed before the fix (the card was replaced under the finger) |
+| D2 quote slot one height | done | style rule; phone check asserts no control moves and the words are not clipped on every measured screen |
+| D2 tap after a move is ignored | done | phone check moves a card under a tap and asserts nothing is bought, then that a tap 500 ms later buys; a `slip` lab event counts them |
+| D3 "settles back by N" stays with the miss | done as words | no check |
+| D4 routing button sends what it showed | done | no dedicated check; the unconditional no-move assertion is back in the phone check and passes on both browsers |
+| D5 stale lines | done as words | the said-lines check in `check.mjs` still passes; no new check |
+| D6 words | done as words | no check. Not done: the language globe (kit), "Ready lamps" source, "Earlier work saves 12 seconds" (frozen chapters 5 to 7) |
+| D7 last houses | done | `check.mjs` ROUTES with mutation `crews-stand-at-the-end`; only once every district is open |
+
+Phone check, 2026-12-03: WebKit and Chromium pass; WebKit with `INTERN_SPARE=1 INTERN_WIDE=0.04` passes with 30 px the least spare room (320 px Company Line, both languages). On the stopped clock of that check the page dropped 0 taps as "moved".
+
 ## Tried and dropped
 
 Build 2.1:
@@ -383,6 +408,7 @@ A second design was written blind to this one from the same private brief. Taken
 
 ## Not verified
 
+- Build 2.3.0 fix round: no person has played the rebuilt Company. The slip rule (a tap is dropped when its button moved over 2 px in the last 300 ms and the point was outside where the button stood) was exercised only by the scripted move in the phone check; whether it ever drops a tap a person meant is unknown, and each drop is recorded as a `slip` event so the lab can show it. Turkish wording of the new lines was not read by a native speaker. The 2.2.1 report of "the lamp changed between reading and testing" was not reproduced and not looked for.
 - No person has played this build. Whether the gauge is pleasant under a thumb, whether 62 seconds to the first handoff (about 45 s by a quick hand on the real page) feels earned or too soon, and whether the town holds attention are unknown.
 - Gauge size on the smallest phone: at 320 px wide the track is about 2.7 px a unit, so the ±12 band is about ±32 px and the fine band about ±16 px. The check sets it by touch and then single steps; a thumb may find the fine band tight. Arrow keys step by one.
 - Sound, including the chimes, has not been heard by anyone. Real-phone touch, reduced-motion feel and native Turkish reading of the new lines are unchecked.
