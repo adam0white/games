@@ -467,17 +467,19 @@ const checks = {
     later.future = { any: [1, 2] }; later.bench.future = 3; later.crews[0].future = 'x'; later.sites[2].future = 1;
     assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(later))), later, 'a save with fields from a later build was refused or trimmed');
     assert.deepEqual(sim.advance(later, 5).future, later.future, 'time dropped a field from a later build');
-    // Saves written by build 2.0.0 (captured from that build, never regenerated) still load and still finish.
-    const kept = JSON.parse(readFileSync(new URL('./saves-2.0.0.json', import.meta.url), 'utf8')).saves;
-    assert.ok(Object.keys(kept).length >= 9);
-    for (const [name, save] of Object.entries(kept)) {
-      const s = sim.restore(save.state);
-      assert.ok(s, `the 2.0.0 save "${name}" no longer loads`);
-      for (const key of ['lit', 'coins', 'salvage', 'trust', 'stage']) assert.equal(s[key], save.state[key], `2.0.0 save "${name}": ${key} changed on load`);
-      assert.ok(s.hand.n === save.state.hand.n && s.crews.length === save.state.crews.length, `2.0.0 save "${name}": people or hand repairs changed`);
-      assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(s))), s, `2.0.0 save "${name}" cannot be saved again`);
-      const { state } = play('sensible', { sim, from: s, maxSeconds: 2 * HOUR });
-      assert.ok(state.done, `2.0.0 save "${name}" does not reach the ending (stopped in chapter ${state.stage + 1})`);
+    // Saves written by builds 2.0.0 and 2.1.1 (captured from those builds, never regenerated) still load and still finish.
+    for (const [build, least] of [['2.0.0', 9], ['2.1.1', 14]]) {
+      const kept = JSON.parse(readFileSync(new URL(`./saves-${build}.json`, import.meta.url), 'utf8')).saves;
+      assert.ok(Object.keys(kept).length >= least);
+      for (const [name, save] of Object.entries(kept)) {
+        const s = sim.restore(save.state);
+        assert.ok(s, `the ${build} save "${name}" no longer loads`);
+        for (const key of ['lit', 'coins', 'salvage', 'trust', 'stage']) assert.equal(s[key], save.state[key], `${build} save "${name}": ${key} changed on load`);
+        assert.ok(s.hand.n === save.state.hand.n && s.crews.length === save.state.crews.length, `${build} save "${name}": people or hand repairs changed`);
+        assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(s))), s, `${build} save "${name}" cannot be saved again`);
+        const { state } = play('sensible', { sim, from: s, maxSeconds: 2 * HOUR });
+        assert.ok(state.done, `${build} save "${name}" does not reach the ending (stopped in chapter ${state.stage + 1})`);
+      }
     }
   },
 
