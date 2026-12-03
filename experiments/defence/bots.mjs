@@ -4,8 +4,8 @@
 // so a difference between them is a difference in placement, kind, growth and signalling. Prints one table per site and
 // the campaign's pass lines (DESIGN.md L1 to L12); exits non-zero when one fails. With --mutate=<rule> the whole run
 // uses that known-bad rule and must exit 1.
-import { zonesNow, newRun, step, act, done, result, retry, canRetry, canOpen, canGrow, canSignal, canCall, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount } from './sim.js';
-import { need, advise, nearLane } from './explain.js';
+import { zonesNow, newRun, step, act, done, result, retry, canRetry, hopeless, canOpen, canGrow, canSignal, canCall, canSwap, swapCost, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount } from './sim.js';
+import { need, advise, nearLane, guide, pickSwap, branchFor, sinceTry } from './explain.js';
 
 // Each site's careful plan. ['open', spot, kind] or ['grow', spot, branch].
 // Gut: rushers at the low crossing, markers above, eaters by the upper tissue cells, then growth, then the low cells.
@@ -109,9 +109,15 @@ function spread(id, grows) {
 // what stands before opening more. `faded`, `called`, `fun_signal`: nothing this bot does differently.
 const LESSON_GROW = { bac_grow: 'rush', vir_more: 'mark', cap_late: 'mark', scar_reach: 'eat', clu_more: 'eat' };
 const LESSON_OPEN = { bac_norush: 'rush', vir_nomark: 'mark', cap_nomark: 'mark', scar_noeat: 'eat', fun_noeat: 'eat', clu_noeat: 'eat' };
+// 0.3.3 cards: `swap_none`, `swap_more`, `where_swap` name a kind to change a pool into; `open_more` a kind to open;
+// `bac_signal`, `fun_hot`, `signal_more`, `bac_grow`, `fun_signal` say to signal.
+const LESSON_SIGNAL = ['bac_grow', 'fun_signal', 'bac_signal', 'fun_hot', 'signal_more'];
 export function lessonPlan(lesson) {
   const keys = (lesson ?? []).map(a => a.key);
-  return { crowd: keys.includes('burn') ? 8 : 5, grow: [...new Set(keys.map(k => LESSON_GROW[k]).filter(Boolean))], all: keys.includes('bac_spread'), open: [...new Set(keys.map(k => LESSON_OPEN[k]).filter(Boolean))] };
+  const list = lesson ?? [];
+  return { crowd: keys.includes('burn') ? 8 : 5, grow: [...new Set(keys.map(k => LESSON_GROW[k]).filter(Boolean))], all: keys.includes('bac_spread'),
+    open: [...new Set([...keys.map(k => LESSON_OPEN[k]), ...list.filter(a => a.key === 'open_more').map(a => a.kind)].filter(Boolean))],
+    swap: list.filter(a => a.key === 'swap_none' || a.key === 'swap_more' || a.key === 'where_swap' || a.key === 'scar_swap').map(a => a.kind ?? 'eat'), signal: keys.some(k => LESSON_SIGNAL.includes(k)), fungus: keys.includes('fun_signal') || keys.includes('fun_hot') };
 }
 function cold(id, every, learn = false, lesson = null) {
   const plan = lessonPlan(lesson);
@@ -121,12 +127,16 @@ function cold(id, every, learn = false, lesson = null) {
     collect: false, teach: true,
     decide(s, r) {
       const sec = Math.floor(s.tick / TPS);
+      const g = s.opts.noGuide ? null : guide(s); if (g !== null && s.site === 'gut') return { t: 'signal', n: g }; // 0.3.3: the guided signal of the first place
       if (sec < 20 || (sec - 20) % every) return null;
       if (r() < 0.1) return null; // a tap that missed
-      if (signalOpen(s) && !zonesNow(s).length) for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n) && inRange(s, n).length >= (id === 'gut' && s.wave >= 4 && s.stats.signals === 0 && !lesson ? 3 : plan.crowd)) return { t: 'signal', n }; // 0.3.2: from wave 4 of the gut the page teaches the signal at three in a ring
+      if (signalOpen(s) && !zonesNow(s).length) for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n) && inRange(s, n).length >= (s.opts.noGuide && id === 'gut' && s.wave >= 4 && s.stats.signals === 0 && !lesson ? 3 : plan.crowd)) return { t: 'signal', n }; // 0.3.2: from wave 4 of the gut the page teaches the signal at three in a ring
       const empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]);
       // the page says what the board has no answer for and pulses a spot: it does that, once it has the protein
+      const done0 = s.botSwaps ?? 0; // 0.3.3: a loss card said to change a pool into a kind
+      if (learn && done0 < plan.swap.length && s.pools.some(Boolean)) { const kind = plan.swap[done0], n = pickSwap(s, kind); if (n === null) { s.botSwaps = done0 + 1; return null; } if (!canSwap(s, n, kind)) return null; s.botSwaps = done0 + 1; return { t: 'swap', n, kind }; }
       const ask = s.pools.some(Boolean) && !s.opts.noEase ? need(s) : null;
+      if (ask?.swap) return canSwap(s, ask.n, ask.kind) ? { t: 'swap', n: ask.n, kind: ask.kind } : null;
       if (ask) return s.prot >= COST[ask.kind] ? { t: 'open', n: ask.n, kind: ask.kind } : null;
       const stand = s.pools.filter(Boolean).length;
       if (pointed && stand >= 1 && empty.length) { // the loss card named a path and a kind: that first
@@ -138,10 +148,10 @@ function cold(id, every, learn = false, lesson = null) {
         const lead = [...s.foes].sort((a, b) => b.d - a.d)[0], n = lead ? empty.sort((a, b) => Math.hypot(site.niches[a][0] - lead.x, site.niches[a][1] - lead.y) - Math.hypot(site.niches[b][0] - lead.x, site.niches[b][1] - lead.y))[0] : empty[0];
         return { t: 'open', n, kind };
       }
-      if (learn && stand >= 1) {
+      if (learn && stand >= 1 && (plan.all || plan.grow.length)) { // 0.3.3: only what a loss card said to grow; the panel now says "empty spots first"
         const full = p => plan.all || plan.grow.includes(p.kind);
-        const small = site.niches.map((_, n) => n).filter(n => s.pools[n] && s.pools[n].lv < (full(s.pools[n]) ? 2 : 1) && s.pools[n].kind !== 'help');
-        if (small.length) { const n = small.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0]; return canGrow(s, n) ? { t: 'grow', n, br: 'a' } : null; }
+        const small = site.niches.map((_, n) => n).filter(n => s.pools[n] && full(s.pools[n]) && s.pools[n].lv < 2 && s.pools[n].kind !== 'help');
+        if (small.length) { const n = small.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0]; return canGrow(s, n) ? { t: 'grow', n, br: branchFor(s, n)?.br ?? 'a' } : null; }
       }
       if (empty.length) {
         const seen = new Map(); for (const f of s.foes) seen.set(f.k, (seen.get(f.k) ?? 0) + 1); for (const e of nextWave(s) ?? []) seen.set(e.k, (seen.get(e.k) ?? 0) + e.n);
@@ -153,9 +163,84 @@ function cold(id, every, learn = false, lesson = null) {
         return { t: 'open', n, kind };
       }
       const mine = site.niches.map((_, n) => n).filter(n => canGrow(s, n));
-      return mine.length ? { t: 'grow', n: mine[Math.floor(r() * mine.length)], br: r() < 0.5 ? 'a' : 'b' } : null;
+      if (!mine.length) return null;
+      const n = mine[Math.floor(r() * mine.length)], any = r() < 0.5 ? 'a' : 'b';
+      return { t: 'grow', n, br: (learn && branchFor(s, n)?.br) || any }; // 0.3.3: the learner takes the growth the panel marks
     },
   };
+}
+
+// `filler` (round 4): the cold player of 0.3.2 as recorded, the known-bad player the airway must become winnable for.
+// First pool 20 s in, then one thing every 6 s, one tap in ten wasted. It taps the glowing spot as it lights and waits
+// for the protein. It builds an Eater only where the screen's words name one (the status line, a tissue-cell warning,
+// a loss card); anywhere else it puts the kind whose card says "for" the most of what is on the board or in the wave
+// preview, Eater left out. It fills every spot, then grows everything to full as it can afford it. It never sells. It
+// leaves the collector alone. It signals only after a loss card told it to (`cards`: the advice of its earlier tries).
+function filler(id, every = 6, cards = [], glowKind = false) {
+  const site = SITES[id], plan = lessonPlan(cards.flat());
+  return {
+    collect: false, teach: true,
+    decide(s, r) {
+      const sec = Math.floor(s.tick / TPS);
+      // 0.3.3: the page rings a pool and holds the game for the one guided signal; it does that one
+      const g = s.opts.noGuide ? null : guide(s); if (g !== null && s.site === 'gut') return { t: 'signal', n: g };
+      if (sec < 20 || (sec - 20) % every) return null;
+      if (r() < 0.1) return null;
+      // it signals once something taught it to: a loss card, or (0.3.3) the guided signal of the first place.
+      // This habit was changed AFTER step 1: the recorded 0.3.2 player signalled only after a loss card. Off the gut it
+      // now signals from wave 1 at a crowd of 5, on the strength of one cold play of 0.3.3 (about 9 signals on the
+      // airway after the guided one). `oldHabit` keeps the step 1 habit; bots.mjs prints that filler as an OPEN line.
+      const knows = plan.signal || (!s.opts.noGuide && !s.opts.oldHabit && (s.site !== 'gut' || s.stats.signals > 0)); // oldHabit: the step 1 player, who signals only after a loss card
+      if (knows && signalOpen(s) && !zonesNow(s).length) for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n)) { const fs = inRange(s, n); if (fs.length >= plan.crowd || (plan.fungus && fs.some(f => f.k === 'fun'))) return { t: 'signal', n }; }
+      const empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]), stand = s.pools.filter(Boolean).length;
+      const plain = () => { // the kind its card says is for the most of what is in sight; never an Eater
+        const seen = new Map(); for (const f of s.foes) seen.set(f.k, (seen.get(f.k) ?? 0) + 1); for (const e of nextWave(s) ?? []) seen.set(e.k, (seen.get(e.k) ?? 0) + e.n);
+        let kind = 'rush', top = -1;
+        for (const k of site.kinds) { if (k === 'eat' || (k === 'help' && stand < 3)) continue; let v = 0.5; for (const [f, n] of seen) if (VERSUS[k][f] === 2) v += n; v /= 1 + s.pools.filter(p => p && p.kind === k).length; if (v > top) { top = v; kind = k; } }
+        return kind;
+      };
+      // a loss card said to change a pool into this kind (0.3.3): once per card, the pool the page would ring
+      const done0 = s.botSwaps ?? 0;
+      if (done0 < plan.swap.length && stand) { const kind = plan.swap[done0], n = pickSwap(s, kind); if (n === null) { s.botSwaps = done0 + 1; return null; } if (!canSwap(s, n, kind)) return null; s.botSwaps = done0 + 1; return { t: 'swap', n, kind }; }
+      // the glowing spot. Its words name a kind (0.3.2: the "later" glow had none, `mute`).
+      const w = !stand ? { n: site.crossing[1], kind: 'rush' } : s.opts.noEase ? null : need(s);
+      if (w?.swap) return canSwap(s, w.n, w.kind) ? { t: 'swap', n: w.n, kind: w.kind } : null; // 0.3.3: a ringed pool, "change it to ..."
+      if (empty.length) {
+        const told = plan.open.find(k => !s.pools.some(p => p && p.kind === k)); // a loss card said this kind was missing
+        const kind = told ?? (w && (!w.mute || glowKind) ? w.kind : plain());
+        if (s.prot < COST[kind]) return null;
+        const lead = [...s.foes].sort((a, b) => b.d - a.d)[0];
+        const n = w ? w.n : lead ? empty.sort((a, b) => Math.hypot(site.niches[a][0] - lead.x, site.niches[a][1] - lead.y) - Math.hypot(site.niches[b][0] - lead.x, site.niches[b][1] - lead.y))[0] : empty[Math.floor(r() * empty.length)];
+        return { t: 'open', n, kind };
+      }
+      const mine = site.niches.map((_, n) => n).filter(n => canGrow(s, n));
+      if (!mine.length) return null;
+      const n = mine[Math.floor(r() * mine.length)], any = r() < 0.5 ? 'a' : 'b';
+      return { t: 'grow', n, br: any }; // it does not read the growth panel: either second growth, as it comes
+    },
+  };
+}
+// The filler's three tries on a place, as the person took them: the run; where it is lost, the second chance on that
+// wave with the loss card's advice; where that is lost too, a new run (another seed) with both cards.
+// Returns the share of seeds held by each try, and for the first try the wave of each loss and the protein unspent.
+export function tries(seeds, opts = {}, site = 'airway') {
+  const out = { first: 0, second: 0, third: 0, lostAt: [], unspent: [], full: 0 };
+  const rng0 = seed => { let r = (seed * 9301 + 49297) >>> 0; return () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; }; };
+  const run = (s, bot, rr) => { while (!done(s) && s.tick < 1500 * TPS) { if (s.tick % TPS === 7) { const a = bot.decide(s, rr); if (a) act(s, a); } step(s); s.ev.length = 0; } return s; };
+  for (let seed = 1; seed <= seeds; seed++) {
+    const first = site === 'gut' || !!opts.noGuide, o = first ? { teach: true, ...opts } : opts; // after the first place's guided signal no later signal is free
+    const s1 = run(newRun(seed, o, site), filler(site), rng0(seed)), r1 = result(s1);
+    if (r1.won) { out.first++; out.second++; out.third++; continue; }
+    out.lostAt.push(r1.wave); out.unspent.push(s1.prot); if (s1.pools.every(p => p && p.lv === 2)) out.full++;
+    const c1 = advise(r1); let c2 = null;
+    // 0.3.3 fix: as on the page, a second chance below the place's floor is not offered (the second try is then a new run), and the second card counts that try alone
+    if (canRetry(s1) && !hopeless(s1)) { const s2 = run(retry(s1), filler(site, 6, [c1]), rng0(seed + 250)), r2 = result(s2); if (r2.won) { out.second++; out.third++; continue; } c2 = advise(sinceTry(r2), c1.map(a => a.key)); }
+    else if (canRetry(s1)) { out.fresh = (out.fresh ?? 0) + 1; const r2 = result(run(newRun(seed + 250, o, site), filler(site, 6, [c1]), rng0(seed + 250))); if (r2.won) { out.second++; out.third++; continue; } c2 = advise(r2, c1.map(a => a.key)); }
+    const r3 = result(run(newRun(seed + 500, o, site), filler(site, 6, c2 ? [c1, c2] : [c1]), rng0(seed + 500)));
+    if (r3.won) out.third++;
+  }
+  for (const k of ['first', 'second', 'third']) out[k] /= seeds;
+  return out;
 }
 
 // Every bot, for a site. A name the site has no use for returns null.
@@ -169,6 +254,10 @@ export function botFor(name, id = 'gut') {
     case 'cold': return cold(id, 6);
     case 'cold-careless': return cold(id, 10);
     case 'cold-learner': return cold(id, 6, true);
+    case 'filler': return filler(id);
+    // the same player, taking the kind button the page highlights on a glow that has no words (so one Eater by its
+    // fourth pool): what the missing Eater is worth, and the person's own play on the gut
+    case 'filler-glow': return filler(id, 6, [], true);
     case 'idle': return { collect: false, decide: () => null };
     // one tap: a pool on the last line, and never another input
     case 'tapone': return { collect: false, decide: s => s.pools[site.crossing[1]] ? null : { t: 'open', n: site.crossing[1], kind: 'rush' } };
@@ -252,7 +341,7 @@ export function drive(s, name, ticks, onEvent) {
 
 // One run. `retries`: how many times a lost run takes its second chance.
 export function play(name, seed, opts = {}, { maxSeconds = 1500, onTick, site = 'gut', retries = 0 } = {}) {
-  const bot = typeof name === 'string' ? botFor(name, site) : name; if (!bot) throw new Error(`no bot ${name} on ${site}`); let s = newRun(seed, bot.teach ? { teach: true, ...opts } : opts, site), left = retries;
+  const bot = typeof name === 'string' ? botFor(name, site) : name; if (!bot) throw new Error(`no bot ${name} on ${site}`); let s = newRun(seed, bot.teach && (site === 'gut' || opts.noGuide) ? { teach: true, ...opts } : opts, site), left = retries;
   let r = (seed * 9301 + 49297) >>> 0; const rr = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
   for (;;) {
     while (!done(s) && s.tick < maxSeconds * TPS) {
@@ -261,7 +350,7 @@ export function play(name, seed, opts = {}, { maxSeconds = 1500, onTick, site = 
       step(s); s.ev.length = 0;
       onTick?.(s);
     }
-    if (left > 0 && canRetry(s)) { left--; s = retry(s); continue; }
+    if (left > 0 && canRetry(s) && !hopeless(s)) { left--; s = retry(s); continue; }
     return s;
   }
 }
@@ -313,14 +402,32 @@ export function stalls(name, seeds, opts = {}, site = 'airway', upTo = 4) {
   return worst.sort((x, y) => x - y);
 }
 
+// Protein with nothing to buy: per seed, the longest stretch after wave 1 began with at least a rusher pool's worth of
+// protein and a board that sells nothing at any price (every spot taken, every pool full). Saving up for a growth is
+// not counted. Sorted, in seconds.
+export function rich(name, seeds, opts = {}, site = 'airway') {
+  const worst = [];
+  for (let seed = 1; seed <= seeds; seed++) {
+    let run = 0, max = 0;
+    play(name, seed, opts, { site, onTick: s => {
+      if (s.wave < 1 || done(s)) return;
+      const can = s.prot < COST.rush || s.pools.some(p => !p || p.lv < 2);
+      if (can) run = 0; else max = Math.max(max, ++run);
+    } });
+    worst.push(max / TPS);
+  }
+  return worst.sort((x, y) => x - y);
+}
+
 export const OPTS = {
   nobind: { noBind: true }, noinflame: { noInflame: true }, nomemory: { noMemory: true },
-  nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true }, nosurge: { noSurge: true }, anyspot: { anySpot: true }, feedwait: { feedWait: true }, debtretry: { debtRetry: true }, shortfirst: { shortFirst: true }, oldland: { oldLand: true }, aidspots: { aidSpots: true },
+  nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true }, nosurge: { noSurge: true }, anyspot: { anySpot: true }, feedwait: { feedWait: true }, debtretry: { debtRetry: true }, shortfirst: { shortFirst: true }, oldland: { oldLand: true }, aidspots: { aidSpots: true }, nonames: { noNames: true }, noguide: { noGuide: true }, nosell: { noSell: true }, sellall: { sellAll: true }, swapfree: { swapFree: true }, swapopens: { swapOpens: true }, shortretry: { shortRetry: true }, sellcool: { sellCool: true }, flipbranch: { flipBranch: true },
+  farmretry: { farmRetry: true }, nofloor: { noFloor: true },
 };
 export const SITE_BOTS = {
-  gut: ['idle', 'tapone', 'cold', 'cold-careless', 'cold-learner', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
-  airway: ['idle', 'tapone', 'cold', 'cold-learner', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'marks-late', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
-  skin: ['idle', 'tapone', 'cold', 'cold-learner', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'no-helper', 'clean', 'marks-low', 'no-eat', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+  gut: ['idle', 'tapone', 'cold', 'cold-careless', 'cold-learner', 'filler', 'filler-glow', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
+  airway: ['idle', 'tapone', 'cold', 'cold-learner', 'filler', 'filler-glow', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'marks-late', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+  skin: ['idle', 'tapone', 'cold', 'cold-learner', 'filler', 'filler-glow', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'no-helper', 'clean', 'marks-low', 'no-eat', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
 };
 const pc = x => `${Math.round(100 * x)}%`, f1 = x => x.toFixed(1);
 export function table(id, rows) {
@@ -349,6 +456,10 @@ export function lines(seeds, opts = {}, sites = ORDER) {
       need(cold.wins >= 0.8, `B0 gut: the cold player (first pool at 20 s, one action every 6 s, follows only what the screen says) holds the gut on at least 80% of seeds (${pc(cold.wins)})`);
       need(care.wins >= 0.5, `B0 gut: the careless cold player (one action every 10 s) holds it on at least 50% (${pc(care.wins)})`);
       need(w.at(-1) <= 10, `B0 gut: in waves 1 to 3 the cold player never waits more than 10 s with nothing affordable (within 10 s on ${pc(within)}; median ${w[w.length >> 1].toFixed(1)} s, worst ${w.at(-1).toFixed(1)} s)`);
+      // Round 4: the gut is the place that was held, so it should not move. The 0.3.2 numbers are the round's baseline (NOTES.md, step 1).
+      { const rnd = sum(id, 'random'), fl = sum(id, 'filler'), near = (x, y) => Math.abs(x - y) <= 0.05 + 1e-9, rf = rich('filler', seeds, opts, id), rs = rich('sensible', seeds, opts, id);
+        note(near(S.wins, 1) && near(S.kept, 0.92) && near(cold.wins, 0.88) && near(cold.kept, 0.32) && near(rnd.wins, 0.98), `R4 gut: unchanged within 5 points of 0.3.2 (the plan ${pc(S.wins)} wins, keeps ${pc(S.kept)}, was 100%, 92%; cold ${pc(cold.wins)}, keeps ${pc(cold.kept)}, was 88%, 32%; random ${pc(rnd.wins)}, was 98%; the filler ${pc(fl.wins)}, was 15%, reported)`);
+        note(rf.at(-1) <= 20 && rs.at(-1) <= 20, `R4 gut: no stretch over 20 s with protein to spend and nothing to buy (filler: median ${rf[rf.length >> 1].toFixed(0)} s, worst ${rf.at(-1).toFixed(0)} s; the plan: median ${rs[rs.length >> 1].toFixed(0)} s, worst ${rs.at(-1).toFixed(0)} s)`); }
     } else {
       // 0.3.2: the step from place 1 to place 2. The learner is the cold bot plus what the screen told it on the gut.
       const [lo, hi] = id === 'airway' ? [0.5, 0.85] : [0.35, 0.75], tw = twice(seeds, opts, id);
@@ -357,11 +468,24 @@ export function lines(seeds, opts = {}, sites = ORDER) {
       // 0.3.2 closure review: what carries the band. Printed, not tuned in this round.
       { const dry = twice(seeds, { ...opts, noAid: true }, id), rnd = sum(id, 'random');
         note(dry.first >= lo, `A1 ${id}: learning, not first aid, carries the band: with first aid off the cold-learner still holds it on at least ${pc(lo)} (${pc(dry.first)} first try, ${pc(dry.second)} second; with aid ${pc(tw.first)})`);
-        note(rnd.wins <= 0.05, `A6 ${id}: a random player holds it on at most 5% of seeds (${pc(rnd.wins)})`); }
+        (id === 'airway' ? need : note)(rnd.wins <= 0.05, `R4 ${id}: a random player holds it on at most 5% of seeds (${pc(rnd.wins)}; with first aid off ${pc(sum(id, 'random', { noAid: true }).wins)})`); }
+      // Round 4 (0.3.3): the bands of briefs/defence-4, written before any game change. `filler` is the cold player of
+      // 0.3.2 as recorded. On the airway they are pass lines; on the knee they are measured and printed (OPEN when unmet).
+      { const F = tries(seeds, opts, id), D = tries(seeds, { ...opts, noAid: true }, id), hist = t => { const h = {}; for (const w of t.lostAt) h[w] = (h[w] ?? 0) + 1; return Object.entries(h).map(([w, n]) => `wave ${w}: ${n}`).join(', ') || 'none'; }, med = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0;
+        const band = id === 'airway' ? ' (band: 40% to 80% first, at least 85% by the third)' : ' (reported; the bands are the airway\'s)';
+        (id === 'airway' ? need : (_, text) => out.push({ ok: true, text: `         ${text}` }))(F.first >= 0.4 && F.first <= 0.8 && F.third >= 0.85, `R4 ${id}: the filler (taps every glowing spot, no Eater unless the words name one, fills and grows everything, never sells) holds it on ${pc(F.first)} first try, ${pc(F.second)} by its second chance, ${pc(F.third)} by its third try${band}; first-try losses at ${hist(F)}; unspent protein at the loss, median ${med(F.unspent)}; full boards at the loss ${F.full} of ${F.lostAt.length}`);
+        if (id === 'airway') need(Math.abs(D.first - F.first) <= 0.1 && Math.abs(D.third - F.third) <= 0.1 && D.first >= 0.3 && D.third >= 0.75, `R4 airway: the same bands hold with first aid off, give or take 10 points (aid off: ${pc(D.first)} first, ${pc(D.second)} second chance, ${pc(D.third)} third; losses at ${hist(D)}); 0.3.3: this place gives no first aid${SITES[id].aid ? ' (NOT TRUE: sites.js gives it one)' : ''}, so the two are the same runs`);
+        if (id === 'airway') { // what carries the filler's band, stated: the step 1 habit (signals only after a loss card) is the recorded 0.3.2 player
+          const O = tries(seeds, { ...opts, oldHabit: true }, id), N = tries(seeds, { ...opts, narrowRing: true }, id), M = tries(seeds, { ...opts, noNames: true }, id), t3 = t => `${pc(t.first)}, ${pc(t.second)}, ${pc(t.third)}`;
+          note(O.first >= 0.4 && O.first <= 0.8 && O.third >= 0.85, `R4 airway: the filler with its step 1 signal habit (signals only after a loss card, as the 0.3.2 player was recorded) meets the same band (${t3(O)} over three tries; with the habit changed after step 1, signalling from wave 1 off the gut: ${t3(F)}; that habit with the screen's names off: ${t3(M)}; with the 0.3.2 ring of 170: ${t3(N)})`); }
+        (id === 'airway' ? need : note)(tw.first >= cold.wins + 0.05 - 1e-9, `R4 ${id}: following the screen beats ignoring it by at least 5 points (cold-learner ${pc(tw.first)}, cold ${pc(cold.wins)})`);
+        const rf = rich('filler', seeds, opts, id), rs = rich('sensible', seeds, opts, id);
+        note(rf.at(-1) <= 20 && rs.at(-1) <= 20, `R4 ${id}: no stretch over 20 s with protein to spend and nothing to buy (filler: median ${rf[rf.length >> 1].toFixed(0)} s, worst ${rf.at(-1).toFixed(0)} s; the plan: median ${rs[rs.length >> 1].toFixed(0)} s, worst ${rs.at(-1).toFixed(0)} s)`); }
       if (id === 'airway') {
         need(tw.second >= 0.8, `A2 airway: by its second try, with the loss card's advice, the cold-learner holds it on at least 80% (${pc(tw.second)})`);
         const st = stalls('cold-learner', seeds, opts, id);
-        need(st.at(-1) <= 12, `A5 airway: in waves 1 to 4 the cold-learner never has nothing affordable for more than 12 s (median ${st[st.length >> 1].toFixed(1)} s, worst ${st.at(-1).toFixed(1)} s)`);
+        // 0.3.3: A5 was held by first aid, which the airway no longer gives (briefs/defence-4: aid must not carry a band). Printed, not a band.
+        note(st.at(-1) <= 12, `A5 airway (0.3.2 band, retired with the airway's first aid): in waves 1 to 4 the cold-learner never has nothing affordable for more than 12 s (median ${st[st.length >> 1].toFixed(1)} s, worst ${st.at(-1).toFixed(1)} s)`);
       } else out.push({ ok: true, text: `A2 ${id} (reported, no band in the brief): by its second try the cold-learner holds it on ${pc(tw.second)}` });
       need(S.wins >= 0.999, `A4 ${id}: the site's plan holds it on every seed (${pc(S.wins)})`);
       need(cold.wins < 1, `A6 ${id} (replaces B0 "at most 20%"): the plain cold player may still lose (${pc(cold.wins)} held)`);

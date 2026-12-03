@@ -11,9 +11,9 @@
 <canvas id="c"></canvas>
 <output id="say" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></output>
 <div id="hud">
-  <span class="stat" data-i18n-title="tissue"><canvas id="iTissue" width="52" height="52"></canvas><span class="bar"><i id="vitBar"></i></span><span id="vit"></span><small id="capTissue"></small></span>
+  <span class="stat" data-i18n-title="tissue"><canvas id="iTissue" width="52" height="52"></canvas><span class="bar"><i id="vitBar"></i><i id="burnBar"></i></span><span id="vit"></span><small id="capTissue"></small></span>
   <span class="stat" data-i18n-title="protein"><canvas id="iProtein" width="52" height="52"></canvas><span id="prot"></span><small data-i18n="cap_protein"></small></span>
-  <span class="stat"><span id="waveHud"></span><small data-i18n="cap_wave"></small></span>
+  <span class="stat"><span><span id="waveHud"></span><span id="waveSecs"></span></span><small id="capWave" data-i18n="cap_wave"></small></span>
   <span class="stat memBox"><span class="mem" id="mem"></span><small id="memCap" data-i18n="cap_known" hidden></small></span>
 </div>
 <button id="pause" data-i18n-aria="pause"></button>
@@ -27,6 +27,8 @@
   <button class="pick" id="p_help" data-kind="help"><canvas width="80" height="80"></canvas><span><span data-i18n="open_help"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_grow"><canvas width="80" height="80"></canvas><span><span id="growWord"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_growb"><canvas width="80" height="80"></canvas><span><span id="growbWord"></span> <span class="cost"></span></span></button>
+  <button class="pick" id="p_swap"><canvas width="80" height="80"></canvas><span data-i18n="change"></span></button>
+  <button class="pick" id="p_sell"><canvas width="80" height="80"></canvas><span><span data-i18n="sell"></span> <span class="cost back"></span></span></button>
   <button class="pick" id="p_signal"><i class="fill"></i><canvas width="80" height="80"></canvas><span id="signalWord"></span><small id="signalHold"></small></button>
 </div>
 <div id="menu" class="screen on"><div>
@@ -45,7 +47,7 @@
 <div id="paused" class="screen"><div>
   <h2 data-i18n="paused"></h2>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
-  <p><button id="toMenu" data-i18n="menu"></button></p>
+  <p class="row"><button id="pauseGuide" data-i18n="guide"></button><button id="toMenu" data-i18n="menu"></button></p>
   <div id="pauseOpts" class="opts"></div>
   <p class="controls"><button id="sound2"></button><button type="button" class="language"></button></p>
 </div></div>

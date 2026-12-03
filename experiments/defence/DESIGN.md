@@ -147,6 +147,53 @@ Sim lines run in Node over seeds 1..N (bots.mjs, check.mjs). Page lines run in a
 - **P4 (page). The loss card** names what leaked and one answer; the win card shows the marks; the map shows the next
   site open after a win and the trait row.
 
+## 0.3.3 as built (2026-12-03; bands, tables and dropped tries in NOTES.md)
+
+The airway is winnable by the person who lost it. No new place, drill or wildcard. Source: a cold player who filled
+seven spots with no Eater, met the fungus at wave 7 with no spot free and 76 protein unspent, and lost the second
+chance on the same board.
+
+- **Threats before the first build.** Each place opens with a card (after the two story lines, while the first wave
+  waits): every pathogen it sends, the wave that first brings it and the pool that answers it, and "Fungus: only an
+  Eater stops it. Keep a spot for one." (`explain.brief`). It is a card in play, not a screen before play: the kit's
+  phone check needs Play to start play. During each calm the wave chips show the next wave and, on a dashed "then"
+  plate, every kind the wave after it brings that the next one does not (`explain.ahead`). The status line names a
+  threat that has no answer yet and the wave it comes in; the glowing spot's card says which kind it asks for and why.
+- **Change or sell a pool** (`sim.js`: `sell`, `swap`). A sale gives back half of what the pool cost (opening and
+  growths), rounded down. A change costs what the same pool of the new kind would, less that refund; size and branch
+  stay. Both at any time, both always two taps (the first says the price). A spot's signal wait outlives a sale. A
+  change does not count as a pool opened (Lean); a sale and a new pool does. A run begun under rounds 1 and 2 has
+  neither. On a full board with a threat in sight and no pool of its answering kind, the screen names the pool to
+  change and the price (`explain.change`). With every pool full and 10 protein or more the status line says what the
+  protein is for.
+- **A second chance can be re-planned.** It begins 20 s before its wave (it was 8), and a card repeats what the loss
+  card said to change.
+- **Signal taught by doing.** On the gut, from the wave the signal opens, as soon as two pathogens stand in a pool's
+  ring: the pool is ringed, the card says what a signal does and that it costs tissue (the number on the button), and
+  the game stands still until the signal is given, 20 s at most, once per run (`explain.guide`). The button's small
+  line is the price in tissue, or "first is free".
+- **Loss cards that can be acted on.** Every line is chosen from the board the run ended on (`explain.advise`,
+  `explain.doable`): never "grow" what is full, never "open" with no spot free; then it says which kind to change a
+  pool to, or to signal. The breakdown sums to the tissue lost (`explain.losses`). A fungus that came through with no
+  Eater standing is named first.
+- **The marked growth.** Where the second growth is a choice, the screen marks one and says why (`explain.branchFor`):
+  the Cloud when a wave still to come brings eight or more capsules or viruses, the Glutton when a fungus is to come.
+- **Economy.** First aid lives on the gut only. On the airway and the knee the collector's ring is 250 (the whole
+  path), so income is earned, not given, and nothing a band rests on differs between "aid on" and "aid off". The
+  airway's waves are the 0.3.2 ones; the knee's waves 5 to 9 are about a fifth larger.
+- **Broken items.** KNOWN keeps clear of the pause button and of the wave legend; a pool that cannot be afforded says
+  what it costs and how much is missing; the pause card opens the field guide and Back returns to the paused run.
+- **Plain words** (both languages): the count on a taken cell and why a scar costs 4 tissue (said once, when the first
+  cell is taken and when the first scars), the collector's ring, the gut's win line, the marrow's title, what the
+  marks send ahead.
+- **Saves.** Keys and formats are unchanged. A run may now carry `cool` (the signal wait of a sold pool's spot), an
+  optional field; saves of 0.3.2, 0.3.1, 0.3.0 and round 2 load (fixtures/).
+
+Fix round (2026-12-03, before the merge; the table is in NOTES.md): calling a wave early takes two presses. The build
+bar has four fixed places (Eater, Rushers, Markers, Helper). The calm a second chance adds feeds nothing. A second
+chance is not offered when that wave would begin below the place's `floor` (sites.js): the place's start is. The
+knee's opening card and a line one wave ahead say which gap closes. The top bar counts the tissue signals have burned.
+
 ## 0.3.2 as built (2026-12-02; ledger, tables and dropped tries in NOTES.md)
 
 The step from place 1 to place 2. No new place and no new system.

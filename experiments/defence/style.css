@@ -89,7 +89,7 @@ button[hidden] { display: none; }
 
 /* round 2 */
 .pick .cost[hidden] { display: none; }
-#hud .bar i.burn { background: linear-gradient(90deg, #e48a8a 0 70%, #ff4a2a 70%); animation: burn .8s ease-in-out infinite alternate; }
+#hud .bar i.burn { animation: burn .8s ease-in-out infinite alternate; } /* 0.3.3 fix: the red part is #burnBar, as wide as what signals burned */
 @keyframes burn { to { filter: brightness(1.35); } }
 @media (prefers-reduced-motion: reduce) { #hud .bar i.burn { animation: none; } }
 #status.call { cursor: pointer; pointer-events: auto; }
@@ -215,3 +215,27 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 }
 /* 0.3.2: on a short screen the win card scrolls; the marrow button comes before Play again so it is seen without scrolling */
 @media (max-height: 620px) { #endNext, #endRetry { order: 0; } #endMarrow { order: 1; } #endAgain { order: 2; } }
+
+/* 0.3.3: the top bar gives way before it runs under the pause button: the tissue bar narrows first, the known
+   pathogens are drawn smaller on a phone, and the narrowest screens drop the seconds (the status line has them) */
+#hud .stat:first-child { flex: 1 1 0; min-width: 0; }
+#hud .bar { flex: 1 1 0; width: auto; min-width: 14px; max-width: 120px; }
+#hud .memBox { flex: none; justify-content: flex-end; }
+@media (min-width: 361px) { #hud .memBox:has(#memCap:not([hidden])) { min-width: 50px; } } /* the legend is wider than one picture: it must not lie on the wave's */
+@media (max-width: 430px) { #hud { gap: 7px; } #hud .mem canvas { width: 16px !important; height: 16px !important; } #hud .mem { gap: 1px; } }
+@media (max-width: 360px) { #hud { gap: 5px; } #waveSecs { display: none; } #hud .mem canvas { width: 14px !important; height: 14px !important; } #hud .mem { gap: 0; } }
+/* changing and selling a pool; what a place sends, on its opening card */
+.pick .cost.back::before { background: #9be08a; }
+.brief { display: grid; gap: 1px 0; }
+.brief .vs { gap: 4px; }
+.brief .vs b { font-weight: 600; opacity: .8; }
+#paused .row button { min-width: 6em; }
+/* 0.3.3: with Change open on the knee the tray holds five buttons */
+@media (max-width: 400px) { #tray:has(#p_sell:not([hidden])) { gap: 4px; padding-left: calc(4px + env(safe-area-inset-left)); padding-right: calc(4px + env(safe-area-inset-right)); } #tray:has(#p_sell:not([hidden])) .pick { font-size: .7em; padding: 2px 1px; border-radius: 14px; } }
+@media (max-width: 340px) { #tray:has(#p_sell:not([hidden])) .pick { font-size: .62em; letter-spacing: -.02em; } }
+
+/* 0.3.3 fixes */
+#hud .bar { display: flex; }
+#hud .bar i#vitBar { flex: none; border-radius: 6px 0 0 6px; }
+#hud .bar i#burnBar { flex: none; background: #ff4a2a; border-radius: 0; transition: width .3s; }
+.pick.ghost { visibility: hidden; pointer-events: none; }
