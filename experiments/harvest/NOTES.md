@@ -392,3 +392,7 @@ The kit's score (`kit/music.js`, Lantern's music) now plays under a morning, and
 ## 2026-11-29: music louder
 
 The owner heard no music in the small games. Measured offline (kit/music.js alone, calm mid-run mood, RMS above 300 Hz, where a phone speaker plays): Lantern's score at its volume 0.8 is -37.2 dB; this game's was -43.4 dB at volume 0.4. Volume is now 0.8, which puts it at about -37.4 dB, within 2 dB of Lantern's. The worst-case peak stays under 0.3. The effects are now relatively quieter against the bed than the earlier rule ("bed under a quarter of the quietest effect") allowed. Nobody has listened yet: check that the cues still cut through.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". Today's field draws its shape and side from `SHAPES` and `DIRS` as counted by `SHAPE_STEPS` and `DIR_STEPS` in `sim.js` (7 and 3); `main.js` passes the UTC date to `dailyLevel`. Numbered days past 12 draw from the first 7 shapes and 3 sides (`DAY_SHAPES`, `DAY_DIRS`), so a new shape never changes a numbered day either. Values players saw are pinned from 2026-11-30 (the daily as it is now began then; earlier days changed with the 2026-11-29 rebuild). Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.

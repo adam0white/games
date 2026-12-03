@@ -218,3 +218,7 @@ Not verified: how the vibration feels on a real Android phone (headless browsers
 ## 2026-11-29: music louder
 
 The owner heard no music in the small games. Measured offline (kit/music.js alone, calm mid-run mood, RMS above 300 Hz, where a phone speaker plays): Lantern's score at its volume 0.8 is -37.2 dB; this game's was -42.4 dB at volume 0.5. Volume is now 0.9, which puts it at about -37.3 dB, within 2 dB of Lantern's. The worst-case peak stays under 0.3. The effects are now relatively quieter against the bed than the earlier rule ("bed under a quarter of the quietest effect") allowed. Nobody has listened yet: check that the cues still cut through.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily peal draws from `DAILY_IDEAS` as counted by `IDEA_STEPS` in `sim.js` (8 ideas). A new idea goes at the end with a dated step. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.

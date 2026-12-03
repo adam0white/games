@@ -269,7 +269,7 @@ function begin(lv, isDaily) {
   blow = spaced();
   daily = isDaily; level = lv; runN++;
   const pace = PACE[set.get('pace')] ?? 1;
-  let L = daily ? { ...sim.dailyLevel(dateSeed(today), { pace }), ...(today < '2026-12-03' ? { nestEarly: true } : {}) } : pace === 1 && LEVELS[lv] ? { ...LEVELS[lv] } : sim.dayLevel(lv + 1, { pace });
+  let L = daily ? { ...sim.dailyLevel(dateSeed(today), { pace, date: today }), ...(today < '2026-12-03' ? { nestEarly: true } : {}) } : pace === 1 && LEVELS[lv] ? { ...LEVELS[lv] } : sim.dayLevel(lv + 1, { pace });
   if (timeQ) L = { ...L, time: timeQ, sweep: 5 };
   const seed = daily ? dateSeed(today) : seedQ ?? ((lv + 1) * 7919 + runN * 104729) >>> 0;
   s = sim.create({ level: lv, seed, L, tools: toolsNow() }); prev = null;

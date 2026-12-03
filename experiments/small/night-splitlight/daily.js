@@ -5,6 +5,7 @@
 import { controlsOf, distanceAngle, makeBench, trace } from './bench.js';
 import { miss, search } from './solver.js';
 import { askedDay, seeded as random } from '../../kit/seed.js';
+import { onDay } from '../../kit/daily.js';
 
 let asked = null;
 try { asked = new URLSearchParams(location.search).get('day'); } catch { /* not a page */ }
@@ -19,26 +20,32 @@ const FAMILIES = [
   // a turning mirror feeds a turning prism
   r => ({ family: 'mirror', sources: [{ at: [13, 156 + Math.round(r() * 10)] }], parts: [
     { kind: 'mirror', at: [96, 156], len: 34, turn: [2, 34] },
-    { kind: 'prism', cut: pick(r, CUTS), at: C, turn: [-57, 71] }] }),
+    { kind: 'prism', cut: pick(r, cuts), at: C, turn: [-57, 71] }] }),
   // a prism that slides as well as turns
   r => ({ family: 'slide', sources: [{ at: [13, 186 + Math.round(r() * 20)] }], parts: [
-    { kind: 'prism', cut: pick(r, CUTS), at: [180, 150], slide: [180, 242], turn: [-57, 71] }] }),
+    { kind: 'prism', cut: pick(r, cuts), at: [180, 150], slide: [180, 242], turn: [-57, 71] }] }),
   // two lamps: the upper one folds off a turning mirror, the lower one runs straight; both meet a turning prism
   r => ({ family: 'lamps', sources: [{ at: [13, 156] }, { at: [13, 206 + Math.round(r() * 16)] }], parts: [
     { kind: 'mirror', at: [96, 156], len: 34, turn: [2, 34] },
-    { kind: 'prism', cut: pick(r, CUTS.slice(0, 3)), at: C, turn: [-57, 71] }] }),
+    { kind: 'prism', cut: pick(r, cuts.slice(0, 3)), at: C, turn: [-57, 71] }] }),
   // a turning mirror and a turning grating
   r => ({ family: 'grating', sources: [{ at: [13, 156] }], parts: [
     { kind: 'mirror', at: [96, 156], len: 34, turn: [2, 34] },
     { kind: 'grating', at: [190, 206], len: 80, pitch: 1500 + Math.round(r() * 400), turn: [60, 140] }] }),
 ];
 const pick = (r, list) => list[Math.floor(r() * list.length)];
+// The bench draws from the families and cuts it had on its date (kit/daily.js): a new family or cut goes at the end of
+// its list with a step here, so days before the step keep their bench. Exported for scripts/stable-picks.test.mjs.
+export { FAMILIES, CUTS };
+export const FAMILY_STEPS = [['', 4]], CUT_STEPS = [['', 5]];
+let cuts = CUTS; // the day's cuts, read by the families while a bench is built
 
 export function dailyLevel(day = today) {
-  const r = random('splitlight ' + day);
-  const family = Math.floor(r() * FAMILIES.length);
+  const r = random('splitlight ' + day), families = onDay(FAMILIES, FAMILY_STEPS, day);
+  cuts = onDay(CUTS, CUT_STEPS, day);
+  const family = Math.floor(r() * families.length);
   for (let attempt = 0; attempt < 160; attempt++) {
-    const level = FAMILIES[(family + Math.floor(attempt / 40)) % FAMILIES.length](r); // the day's family first
+    const level = families[(family + Math.floor(attempt / 40)) % families.length](r); // the day's family first
     level.id = 'daily'; level.key = 'dailyName'; level.idea = 'daily-' + level.family; level.day = day;
     level.width = .07 + r() * .02;
     level.answer = [.15 + r() * .7, .15 + r() * .7];
