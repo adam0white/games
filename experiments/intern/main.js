@@ -157,6 +157,9 @@ function tick(wall = Date.now()) {
       rec.event('away', { seconds: note.seconds, lit: note.lit, waiting: note.waiting.length });
     }
   }
+  // The Company tells time at the page from time away (company.js): a live second is saved as it is played, so a
+  // reload never plays it again as time away.
+  if (!step.away && state.co && !state.late && state.coT !== previous.coT) store();
   afterTransition(previous);
 }
 function afterTransition(previous, input = false) {

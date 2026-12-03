@@ -140,7 +140,7 @@ const checks = {
     s = ctx.sim.act(s, 'test'); said.add(s.said.k);
     assert.equal(s.coached.missed, 1, 'testing her first setting as it stood was not a miss');
     assert.ok(said.size >= 24, `only ${said.size} different lines were spoken`);
-    for (const k of [...said, 'habit_wary', 'habit_careful', 'habit_confident', 'rushDone']) {
+    for (const k of [...said, 'habit_wary', 'habit_careful', 'habit_confident', 'rushDone', 'coFirst', 'coRead', 'coSet', 'coSetOne', 'coBand', 'coNoCheck', 'coMethod']) {
       for (const lang of LANGS) assert.ok(GROWTH[lang]['say_' + k], `${lang} has no line for ${k}`);
     }
     console.log(`     ${said.size} different lines over eight kinds of player`);
@@ -976,17 +976,14 @@ const checks = {
       const v = sim.view(sim.advance(from, 20)).co;
       assert.ok(v.suggest && v.suggest.what === 'pull' && v.suggest.shop === sim.advance(from, 20).said.a - 1 && v.shops[v.suggest.shop].back >= 3, 'the first suggestion is not the workshop Jo named');
       // The first-time player: one input every five seconds, only what the strip suggests.
-      let prev = from.t, quiet = 0, since = null;
-      const cold = play('line-cold', { sim, from, pace: 5, maxSeconds: 2 * HOUR, until: st => {
-        if (st.stage > 3) return true;
-        if (st.t === prev) return false;
-        prev = st.t;
-        if (sim.view(st).co.suggest || sim.canHandoff(st)) since = null; else { since ??= st.t - 5000; quiet = Math.max(quiet, st.t - since); }
-        return false;
-      } });
+      // Quiet is the longest stretch in which following the strip changed nothing: a suggestion that cannot be
+      // taken (or does nothing when taken) counts as nothing worth deciding.
+      const cold = play('line-cold', { sim, from, pace: 5, maxSeconds: 2 * HOUR, until: st => st.stage > 3 });
+      const moments = [from.t / 1000, ...cold.decisions, cold.state.marks[4] / 1000];
+      const quiet = 1000 * Math.max(...moments.slice(1).map((at, k) => at - moments[k]));
       const took = (cold.state.marks[4] - from.t) / 60000;
       assert.ok(cold.state.stage > 3 && took <= 1.6 * sensible[i], `seed ${co.seeds[i]}: the first-time player took ${took.toFixed(1)} minutes (sensible ${sensible[i]})`);
-      assert.ok(quiet <= 20_000, `seed ${co.seeds[i]}: the first-time player sat ${quiet / 1000} s with nothing suggested`);
+      assert.ok(quiet <= 20_000, `seed ${co.seeds[i]}: the first-time player sat ${quiet / 1000} s with nothing worth deciding`);
       assert.ok(cold.decisions[0] - from.t / 1000 <= 60, 'the first decision came after the first minute');
     });
     console.log(`     first-time player, minutes by seed: ${co.minutes('line-cold', 5).join(', ')}`);
@@ -1094,7 +1091,7 @@ const mutations = {
   'co-tap-earns': { check: 'the Company: the sensible player delivers in 6 to 10 minutes; one band everywhere, no sampling or no action stalls or takes 1.3 times as long; one tap repeated delivers no more than nothing', file: './company.js', from: '      co.tray.push(', to: '      co.count = Math.min(GOAL, co.count + 30_000); co.tray.push(' },
   'co-free-reset': { check: 'the Company: correcting on every single reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'export const STOP = 15;', to: 'export const STOP = 0;' },
   'co-reset-is-exact': { check: 'the Company: correcting on every single reading is at least 1.15 times slower than waiting for three; readings off by 6 cost a tenth; reading the chart beats no plan', file: './company.js', from: 'shop.centre = clamp(shop.centre - shift * 1000, -CAP, CAP);', to: 'shop.centre = 0;' },
-  'co-jo-silent': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', from: "if (s.co.changes === 0) { const v = company.view(s.co); say(s, 'coFirst'", to: "if (s.co.changes > 0) { const v = company.view(s.co); say(s, 'coFirst'" },
+  'co-jo-silent': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', from: "if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst'", to: "if (s.co.changes > 0) { const v = company.view(s.co); say(s, 'coFirst'" },
   'co-no-suggestion': { check: 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.6 times and never waits 20 s', file: './company.js', from: "    else suggest = { what: 'pull', shop: shops.map(", to: "    else suggest = null; if (done) suggest = { what: 'pull', shop: shops.map(" },
   'co-away-wear': { check: 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal', file: './company.js', from: '      if (away) shop.next += n * made;\n      else while', to: '      while' },
   'co-away-finishes': { check: 'the Company: an hour away and ten years away leave the same centres and no smaller count, and leaving never passes a change of method or the goal', file: './company.js', from: '    if (away && gain > 0 && co.count + gain >= limit(co)) return ticks;\n', to: '' },

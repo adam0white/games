@@ -634,16 +634,18 @@ export function advance(state, seconds, away = false) {
   if (s.co && !s.late) {
     let ticks = Math.floor((until - s.coT) / 1000);
     while (ticks > 0) {
-      // Jo names the first decision: twenty seconds in, if no sample has been pulled, she points at the workshop
-      // that sends the most back.
-      const first = FIRST - (s.coT - s.marks[3]) / 1000;
-      if (first > 0 && first <= ticks && !away && s.co.pulls === 0 && s.co.changes === 0) {
-        company.advance(s.co, first, away);
-        s.coT += first * 1000; ticks -= first;
-        if (s.co.changes === 0) { const v = company.view(s.co); say(s, 'coFirst', v.suggest ? v.suggest.shop + 1 : 1); s.said.at = s.coT; }
+      // Jo names the first decision once: with the player at the page, twenty seconds in or later, if no sample
+      // has been pulled, she points at the workshop that sends the most back. It follows the state, not the length
+      // of the step: a player who was away hears it in the first second back.
+      const due = !away && !s.co.told && s.co.pulls === 0 && s.co.changes === 0;
+      const first = Math.max(0, FIRST - (s.coT - s.marks[3]) / 1000);
+      if (due && first <= ticks) {
+        if (first > 0) { company.advance(s.co, first, false); s.coT += first * 1000; ticks -= first; }
+        s.co.told = true;
+        if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst', v.suggest ? v.suggest.shop + 1 : 1); s.said.at = s.coT; }
         continue;
       }
-      const before = s.co.changes, used = company.advance(s.co, first > 0 && !away && s.co.pulls === 0 && s.co.changes === 0 ? Math.min(ticks, first) : ticks, away);
+      const before = s.co.changes, used = company.advance(s.co, ticks, away);
       s.coT += used * 1000; ticks -= used;
       if (s.co.changes > before) { say(s, 'coMethod', company.METHODS[s.co.changes - 1].shop + 1); s.said.at = s.coT; }
     }

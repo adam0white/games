@@ -486,6 +486,7 @@
      "at": null,
      "sets": 0,
      "readsN": 0,
+     "told": false,
      "shops": [
       {
        "rate": 2200,
@@ -1050,6 +1051,7 @@
      "at": null,
      "sets": 0,
      "readsN": 0,
+     "told": false,
      "shops": [
       {
        "rate": 2200,
@@ -1614,6 +1616,7 @@
      },
      "sets": 0,
      "readsN": 0,
+     "told": false,
      "shops": [
       {
        "rate": 2200,
@@ -2173,6 +2176,7 @@
      "at": null,
      "sets": 0,
      "readsN": 2,
+     "told": false,
      "shops": [
       {
        "rate": 2200,
@@ -2713,6 +2717,7 @@
      "at": null,
      "sets": 1,
      "readsN": 3,
+     "told": false,
      "shops": [
       {
        "rate": 2200,
@@ -3246,19 +3251,20 @@
     },
     "late": null,
     "co": {
-     "count": 704231,
+     "count": 703168,
      "changes": 1,
      "pulls": 15,
      "seed": 5,
-     "tray": [],
-     "at": {
-      "shop": 1,
-      "off": 3,
-      "gauge": 53,
-      "moved": true
-     },
+     "tray": [
+      {
+       "shop": 1,
+       "off": 3
+      }
+     ],
+     "at": null,
      "sets": 4,
      "readsN": 14,
+     "told": false,
      "shops": [
       {
        "rate": 2200,
@@ -3269,9 +3275,9 @@
        "next": 520000,
        "centre": -1000,
        "band": 12,
-       "good": 315620,
-       "back": 1012,
-       "made": 323456,
+       "good": 314000,
+       "back": 1278,
+       "made": 322244,
        "reads": [
         2,
         1,
@@ -3293,10 +3299,10 @@
        "every": 200000,
        "next": 400000,
        "centre": -8000,
-       "band": 16,
-       "good": 213147,
-       "back": 14680,
-       "made": 231392,
+       "band": 12,
+       "good": 213136,
+       "back": 13580,
+       "made": 232983,
        "reads": [
         9,
         7,
@@ -3315,12 +3321,12 @@
        "eye": 2500,
        "wear": 6000,
        "every": 220000,
-       "next": 408587,
+       "next": 409195,
        "centre": 15000,
        "band": 12,
-       "good": 175464,
-       "back": 5790,
-       "made": 189182,
+       "good": 176032,
+       "back": 5574,
+       "made": 189790,
        "reads": [],
        "fresh": 0,
        "sum": 0,
@@ -3351,7 +3357,7 @@
    "state": {
     "v": 3,
     "seed": 6,
-    "t": 1140000,
+    "t": 1148000,
     "stage": 3,
     "done": false,
     "benchN": 54,
@@ -3828,20 +3834,21 @@
      0
     ],
     "said": {
-     "k": "coMethod",
-     "a": 1,
-     "at": 1139000
+     "k": "coBand",
+     "a": 3016,
+     "at": 1148000
     },
     "late": null,
     "co": {
-     "count": 1408800,
+     "count": 1436614,
      "changes": 2,
-     "pulls": 24,
+     "pulls": 25,
      "seed": 6,
      "tray": [],
      "at": null,
      "sets": 8,
-     "readsN": 24,
+     "readsN": 25,
+     "told": false,
      "shops": [
       {
        "rate": 2200,
@@ -3849,15 +3856,17 @@
        "eye": 1000,
        "wear": -7000,
        "every": 200000,
-       "next": 871169,
+       "next": 870797,
        "centre": -9000,
        "band": 12,
-       "good": 621605,
-       "back": 6385,
-       "made": 672781,
-       "reads": [],
-       "fresh": 0,
-       "sum": 0,
+       "good": 630275,
+       "back": 6787,
+       "made": 685305,
+       "reads": [
+        1
+       ],
+       "fresh": 1,
+       "sum": 1,
        "held": false,
        "stop": 0
       },
@@ -3869,10 +3878,10 @@
        "every": 200000,
        "next": 600000,
        "centre": 1000,
-       "band": 16,
-       "good": 429368,
-       "back": 18710,
-       "made": 470534,
+       "band": 12,
+       "good": 438100,
+       "back": 16706,
+       "made": 484973,
        "reads": [
         3,
         14,
@@ -3895,12 +3904,12 @@
        "eye": 2500,
        "wear": 6000,
        "every": 220000,
-       "next": 389327,
-       "centre": -2000,
-       "band": 0,
-       "good": 357827,
-       "back": 7651,
-       "made": 380527,
+       "next": 609879,
+       "centre": 4000,
+       "band": 16,
+       "good": 368239,
+       "back": 7304,
+       "made": 391534,
        "reads": [
         17,
         12,
@@ -3913,7 +3922,7 @@
       }
      ]
     },
-    "coT": 1140000,
+    "coT": 1148000,
     "back": [],
     "made": 1474,
     "flawed": 100,
@@ -3935,7 +3944,7 @@
    "state": {
     "v": 3,
     "seed": 6,
-    "t": 1310000,
+    "t": 1312000,
     "stage": 3,
     "done": false,
     "benchN": 54,
@@ -4426,6 +4435,7 @@
      "at": null,
      "sets": 11,
      "readsN": 33,
+     "told": false,
      "shops": [
       {
        "rate": 2200,
@@ -4433,12 +4443,12 @@
        "eye": 1000,
        "wear": -7000,
        "every": 200000,
-       "next": 1071169,
+       "next": 1070797,
        "centre": -3000,
        "band": 12,
-       "good": 863680,
-       "back": 8615,
-       "made": 943304,
+       "good": 865512,
+       "back": 8855,
+       "made": 946058,
        "reads": [
         1,
         -15,
@@ -4460,10 +4470,10 @@
        "every": 200000,
        "next": 800000,
        "centre": 1000,
-       "band": 16,
-       "good": 662066,
-       "back": 24906,
-       "made": 712955,
+       "band": 12,
+       "good": 656412,
+       "back": 19022,
+       "made": 720673,
        "reads": [
         3,
         14,
@@ -4489,12 +4499,12 @@
        "eye": 2500,
        "wear": 6000,
        "every": 220000,
-       "next": 609327,
+       "next": 609879,
        "centre": 4000,
-       "band": 0,
-       "good": 576533,
-       "back": 8461,
-       "made": 600205,
+       "band": 16,
+       "good": 579650,
+       "back": 7793,
+       "made": 603923,
        "reads": [
         17,
         12,
@@ -4507,7 +4517,7 @@
       }
      ]
     },
-    "coT": 1310000,
+    "coT": 1312000,
     "back": [],
     "made": 1474,
     "flawed": 100,
@@ -4529,7 +4539,7 @@
    "state": {
     "v": 3,
     "seed": 7,
-    "t": 1278000,
+    "t": 1280000,
     "stage": 4,
     "done": false,
     "benchN": 50,
@@ -5001,19 +5011,19 @@
      61000,
      238000,
      750000,
-     1278000,
+     1280000,
      0,
      0
     ],
     "said": {
      "k": "promoted",
      "a": 4,
-     "at": 1278000
+     "at": 1280000
     },
     "late": {
      "v": 1,
      "seed": 7,
-     "elapsed": 1278,
+     "elapsed": 1280,
      "stage": 4,
      "done": false,
      "bench": {
@@ -5154,7 +5164,7 @@
       },
       {
        "stage": 3,
-       "at": 1278,
+       "at": 1280,
        "choice": "a",
        "kind": 1,
        "quality": 2,
@@ -5211,6 +5221,7 @@
      "at": null,
      "sets": 12,
      "readsN": 36,
+     "told": false,
      "shops": [
       {
        "rate": 2200,
@@ -5218,12 +5229,12 @@
        "eye": 1000,
        "wear": -7000,
        "every": 200000,
-       "next": 1052622,
+       "next": 1054804,
        "centre": 1000,
        "band": 12,
-       "good": 888832,
-       "back": 18653,
-       "made": 943086,
+       "good": 885036,
+       "back": 11923,
+       "made": 946909,
        "reads": [
         -8,
         -9,
@@ -5235,7 +5246,7 @@
        "fresh": 0,
        "sum": 0,
        "held": true,
-       "stop": 11
+       "stop": 5
       },
       {
        "rate": 1760,
@@ -5246,9 +5257,9 @@
        "next": 800000,
        "centre": -1000,
        "band": 16,
-       "good": 639132,
-       "back": 26440,
-       "made": 678187,
+       "good": 641351,
+       "back": 26024,
+       "made": 681668,
        "reads": [
         -11,
         -7,
@@ -5274,12 +5285,12 @@
        "eye": 2500,
        "wear": 6000,
        "every": 220000,
-       "next": 604271,
+       "next": 604575,
        "centre": 5000,
-       "band": 0,
-       "good": 574744,
-       "back": 8280,
-       "made": 593480,
+       "band": 16,
+       "good": 574635,
+       "back": 8111,
+       "made": 594996,
        "reads": [
         11,
         9,
@@ -5292,7 +5303,7 @@
       }
      ]
     },
-    "coT": 1278000,
+    "coT": 1280000,
     "back": [],
     "made": 1477,
     "flawed": 83,

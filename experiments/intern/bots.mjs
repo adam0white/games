@@ -104,7 +104,7 @@ function line(q, co, v) {
   }
   if (q.fixed !== null) { const i = co.shops.findIndex(shop => shop.band !== q.fixed); if (i >= 0) return ['band', i, q.fixed]; }
   if (q.sample === 'never') {
-    if (q.byCount) for (let i = 0; i < v.shops.length; i++) if (best(v.shops[i]).band !== v.shops[i].band && best(v.shops[i]).rate > v.shops[i].rate * 1.05) return ['band', i, best(v.shops[i]).band];
+    if (q.byCount) for (let i = 0; i < v.shops.length; i++) if (best(v.shops[i]).band !== v.shops[i].band && best(v.shops[i]).rate > v.shops[i].run * 1.05) return ['band', i, best(v.shops[i]).band];
     return null;
   }
   if (co.at) return reading();
@@ -112,7 +112,7 @@ function line(q, co, v) {
   const ready = v.shops.findIndex(shop => (q.need === 'side' ? side(shop) : shop.fresh >= q.need));
   if (ready >= 0) return ['set', ready];
   if (co.tray.length) return ['take'];
-  if (q.bands) for (let i = 0; i < v.shops.length; i++) if (v.shops[i].held && best(v.shops[i]).band !== v.shops[i].band && best(v.shops[i]).rate > v.shops[i].rate * 1.03) return ['band', i, best(v.shops[i]).band];
+  if (q.bands) for (let i = 0; i < v.shops.length; i++) if (v.shops[i].held && best(v.shops[i]).band !== v.shops[i].band && best(v.shops[i]).rate > v.shops[i].run * 1.03) return ['band', i, best(v.shops[i]).band];
   if (v.room <= 0) return null;
   const order = v.shops.map((shop, i) => i);
   let target = v.shops.findIndex(shop => shop.fresh > 0);

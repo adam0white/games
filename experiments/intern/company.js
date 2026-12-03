@@ -32,7 +32,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 export function create(seed, shops = 3) {
   return {
-    count: 0, changes: 0, pulls: 0, seed: seed >>> 0, tray: [], at: null, sets: 0, readsN: 0,
+    count: 0, changes: 0, pulls: 0, seed: seed >>> 0, tray: [], at: null, sets: 0, readsN: 0, told: false,
     shops: SHOPS.slice(0, shops).map(d => ({ rate: d.rate, spread: d.spread, eye: d.eye, wear: d.wear, every: d.every, next: d.every, centre: d.start,
       band: 0, good: 0, back: 0, made: 0, reads: [], fresh: 0, sum: 0, held: false, stop: 0 })),
   };
@@ -178,7 +178,8 @@ export function view(co) {
     const [, good, back] = second(shop);
     const n = shop.fresh;
     return {
-      rate: shop.stop > 0 ? 0 : good, lost: 100 - Math.round(100 * good / shop.rate), back: per100(good, back), stop: shop.stop, band: shop.band, held: shop.held, reads: shop.reads, fresh: n,
+      // rate: what it ships now (nothing while its centre is being reset). run: what it ships when it is running.
+      rate: shop.stop > 0 ? 0 : good, run: good, lost: 100 - Math.round(100 * good / shop.rate), back: per100(good, back), stop: shop.stop, band: shop.band, held: shop.held, reads: shop.reads, fresh: n,
       // What a correction from the readings so far would be, and how far off it may still be: one reading is the
       // unit, not the workshop.
       proposal: n ? { shift: Math.round(shop.sum / n), give: Math.max(1, Math.round(shop.spread / 1000 / Math.sqrt(n))), n } : null,
@@ -192,7 +193,7 @@ export function view(co) {
   let suggest = null;
   if (!done) {
     const ready = shops.findIndex(shop => shop.fresh >= 3);
-    const better = shops.findIndex(shop => shop.held && shop.bands.some(o => o.rate > shop.rate * 1.05 && o.band !== shop.band));
+    const better = shops.findIndex(shop => shop.held && shop.bands.some(o => o.rate > shop.run * 1.05 && o.band !== shop.band));
     const started = shops.findIndex(shop => shop.fresh > 0);
     if (co.at) suggest = { what: 'read', shop: co.at.shop };
     else if (ready >= 0) suggest = { what: 'set', shop: ready };
@@ -208,7 +209,7 @@ export function view(co) {
 
 export function restore(co) {
   if (!co || typeof co !== 'object' || !natural(co.count) || co.count > GOAL || !natural(co.changes) || co.changes > METHODS.length ||
-      !natural(co.pulls) || !natural(co.seed) || !natural(co.sets) || !natural(co.readsN)) return false;
+      !natural(co.pulls) || !natural(co.seed) || !natural(co.sets) || !natural(co.readsN) || typeof co.told !== 'boolean') return false;
   const unit = u => u && natural(u.shop) && u.shop < co.shops.length && whole(u.off) && Math.abs(u.off) <= MARK;
   if (!Array.isArray(co.shops) || co.shops.length < 2 || co.shops.length > SHOPS.length) return false;
   if (!Array.isArray(co.tray) || co.tray.length > TRAY || !co.tray.every(unit)) return false;
