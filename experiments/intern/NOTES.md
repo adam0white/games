@@ -373,6 +373,22 @@ Town totals after the last-houses change (sensible / locals only / large orders 
 
 Phone check, 2026-12-03, last run: WebKit and Chromium both pass with `INTERN_SPARE=1 INTERN_WIDE=0.04`; 30 px is the least spare room measured (320 px Company Line, both languages; the routing question at 320 px is measured for fit only and has 7 px with ordinary letters). The page dropped 0 of the scripted player's taps. Last walk: 0 px overflow on all 259 screens (a phone on its side had 7 px over on the chapter 2 away screen after the quote slot got its fixed line; the strip's captions there are now one line).
 
+## Build 2.3.0, second fix round (2026-12-03)
+
+Brief: the second cold player would not play the chapter again (the game's voices disagreed about when a workshop needs the player, and a broken workshop near the end cost nothing); the review found that leaving the page skips the lesson.
+
+### Pass lines (written before the first trial was read; each band is measured with the reset's stop at 0 and as built)
+
+1. One truth (A1). `company.need(shop)` is the only place that decides whether a workshop needs the player: a sign on its chart, a method changed and unread, 4 or more of its last 40 made came back, or fewer than 28 of them went out good. Over 300 states reached by bots, the row, the badge, the card and Jo's standing line agree: the badge counts the rows; the card says "nothing needs you" or offers the handoff only when the badge is 0; a card that names a need names a flagged row; Jo's standing line is about the unit on the gauge, else the same workshop as the card. Fails if one voice reads signs only.
+2. The handoff (B1). It opens when the count is met and every workshop has a finished batch of 40 since its last reset or change of method with under 4 back and at least 28 good, and no sign. The sensible bot reaches it on 20 of 20 runs from "count met, one workshop failing"; doing nothing never does, at 8 hours and at 100; a bot that checks every door to 4 at the count (nothing comes back, nearly nothing ships) never does.
+3. Sensible stays in 6 to 10 minutes on every run; nothing, one tap, no samples, no resets, one band everywhere still stall.
+4. Door check (B3), cost of a comeback 8: adapting the door check beats no door checks and beats a fixed check to 12, on the mean of 20 runs, stop 0 and as built.
+5. Tamper (C5): resetting on every reading takes over 1.15 times the sensible mean on at least 16 of 20 runs with the stop at 0; else the check prints OPEN.
+6. Other bands kept from the first fix round: timer of three slower than a sign; readings off by 6 cost a fifth; first-time player within 1.3 times on the mean, 1.6 times on every run.
+7. Quiet (B4): the first-time player (follows the card, one input every 5 s) never goes over 25 s with nothing worth deciding. A routine sampler must beat a player who samples only a workshop the line flags (`line-wait`), on the same 20 runs: fewer minutes and fewer comebacks. Fails if routine samples tell nothing (mutation: a routine dot never counts toward a sign).
+8. Away (C1): the sensible player in any play/away rhythm (20/60, 5/300, 1/3600, 60/20) takes at least 0.9 times the sensible bot's attended minutes. The count never falls while away; an hour away and ten years away leave the same centres. Three away rules are measured on the same runs: wear builds and pegs one short while held workshops ship ('peg'), a workshop stands once its tool is one short ('stand'), nothing ships ('none').
+9. Verdict (A3): "the reset helped" only when under 4 of the next 40 came back and fewer than before; a reset that leaves 4 or more is never called a help.
+
 ## Tried and dropped
 
 Build 2.1:

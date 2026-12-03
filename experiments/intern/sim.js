@@ -650,8 +650,10 @@ export function advance(state, seconds, away = false) {
         if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst', v.suggest ? v.suggest.shop + 1 : 1); s.said.at = s.coT; }
         continue;
       }
-      const before = s.co.changes, used = company.advance(s.co, ticks, away);
+      const before = s.co.changes, heard = [], used = company.advance(s.co, ticks, away, heard);
       s.coT += used * 1000; ticks -= used;
+      // What the line itself says: a reset's verdict from its next 40, the count met, a change of method (the last wins the slot).
+      for (const [k, a] of heard) { say(s, k, a); s.said.at = s.coT; }
       if (s.co.changes > before) { say(s, 'coMethod', company.METHODS[s.co.changes - 1].shop + 1); s.said.at = s.coT; }
     }
   }
