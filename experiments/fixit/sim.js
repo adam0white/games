@@ -9,6 +9,7 @@
 
 import { ASSIST_RATE, starsFor, makeRival, stepRival } from './levels.js';
 import { REPAIRS, REPAIR_META } from './repairs.js';
+import { onDay } from '../kit/daily.js';
 
 export const DT = 1 / 60;
 export const DAY = 90; // seconds in a shift; the tutorial customers do not use up the day
@@ -18,6 +19,12 @@ export const HINT_AFTER = 1.5; // seconds with no progress before the faint hint
 export const WORKS = 0.6; // the "it works" moment
 export const LEAVE = 0.7; // a grumpy customer walking off
 export const KINDS = ['screw', 'pin', 'dent', 'wheel', 'rub', 'clock', 'chain', 'glue', 'sharpen', 'sew', 'pump', 'oil', 'zip', 'spring', 'thread', ...Object.keys(REPAIRS)];
+// The daily stall: one seed for everyone on a UTC date, and every job the stall had on that date (kit/daily.js). A new
+// job (here or in REPAIRS) lands at the end of KINDS and joins the daily only with a step in DAILY_JOBS, dated two days
+// or more after it ships, so a day already played keeps its customers.
+export const DAILY_JOBS = [['', 18]];
+export const dailySeed = d => { let h = 2166136261; for (const ch of 'fixit-daily-' + d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+export const dailyJobs = date => onDay(KINDS, DAILY_JOBS, date);
 export const TUTOR = ['screw', 'pin', 'dent']; // the first three jobs ever, one each, very patient
 export const OBJECT = { screw: 'bell', pin: 'music box', dent: 'kettle', wheel: 'wheel', rub: 'lamp', clock: 'clock', chain: 'bike', glue: 'vase', sharpen: 'knife', sew: 'teddy', pump: 'ball', oil: 'door', zip: 'jacket', spring: 'toy car', thread: 'needle', ...repairMeta('object') };
 export const COIN = { screw: 2, pin: 2, dent: 2, wheel: 3, rub: 3, clock: 2, chain: 2, glue: 3, sharpen: 3, sew: 3, pump: 3, oil: 3, zip: 3, spring: 2, thread: 3, ...repairMeta('coin') };

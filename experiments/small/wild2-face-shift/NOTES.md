@@ -196,3 +196,7 @@ Opened from `/small/` (`?from=small`), the page shows "‹ Small games" ("‹ K�
 - Screenshots looked at: cold open, every new look on several rungs, sneeze, swing, twins, encore, end card.
 
 **Not verified.** A real phone; Firefox on Android; how the sneeze and the swing feel to a person; whether three hearts is the right encore length; the haptics on a device.
+
+## Stable daily (2026-12-03)
+
+Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily booth draws its sitters from `DAILY_NAMES` and its twists from `DAILY_MODS` as counted by `NAME_STEPS` and `MOD_STEPS` in `booth.js` (23 and 5). Both lists are no longer frozen, so the test can append to them; the daily's rung and its `mods` stay frozen. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.

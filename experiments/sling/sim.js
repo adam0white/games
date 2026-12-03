@@ -475,12 +475,18 @@ export function keepDaily(l) { if (l && typeof l.daily === 'string' && l.id === 
 export const hasDaily = key => built.key === key;
 /** The route daily(key) found when it built that garden, or null when it did not build it. */
 export const dailyRoute = key => (built.key === key && built.route ? JSON.parse(JSON.stringify(built.route)) : null);
+// The daily garden is graded as the last campaign garden was when it began (LEVELS - 1 = 23). The grade is kept by date
+// (steps as in kit/daily.js), so more campaign gardens never change a day's garden: a new grade needs a step dated two days
+// or more after the change ships and after the lab-ai deploy (its bots build the same garden). The lookup is inline so the
+// daily worker imports the same modules as before; sling/check.mjs excuses cancelled worker loads by file name (2026-12-03).
+export const DAILY_PROGRESS = [['', 23]];
+const progressOn = day => DAILY_PROGRESS.reduce((n, [from, count]) => (from <= day ? count : n), DAILY_PROGRESS[0][1]);
 export function daily(date) {
   const key = date instanceof Date ? date.toISOString().slice(0, 10) : String(date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !Number.isFinite(Date.parse(key + 'T00:00:00Z')) || new Date(key + 'T00:00:00Z').toISOString().slice(0, 10) !== key) throw new Error('daily needs a valid UTC date');
   if (built.key === key) return JSON.parse(built.json);   // the page asks again on every retry; the answer cannot change
   const hash = [...key].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
-  const rng = random(hash), progress = LEVELS - 1;
+  const rng = random(hash), progress = progressOn(key);
   for (let attempt = 0; attempt <= 40; attempt++) {
     const plain = attempt === 40, raw = { k: 'daily', soil: [], pods: [], water: [[130, 522, 215]], rock: [[146, 471, 55]] };
     const podAt = plain ? [] : [Math.floor(rng() * 9), Math.floor(rng() * 9)];

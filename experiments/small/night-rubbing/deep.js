@@ -12,7 +12,7 @@
 // night-rubbing:deep and night-rubbing:print:<n>.
 import { WIDTH, HEIGHT, PROOFS, pigmentByte } from './sim.js';
 import { createDeep, press, loadDeep, contrast, deepSpec, pressureAt, canFile } from './deep-sim.js';
-import { PLATES, kindOf, dailySpec, dayHash } from './plates.js';
+import { PLATES, kindOf, dailySpec } from './plates.js';
 import { FINDS, findsFor } from './finds.js';
 import { WORDS } from './words.js';
 import { read, readJson, writeJson } from '../../kit/save.js';
@@ -224,8 +224,7 @@ function open(level, fresh = false) {
 function openDaily() {
   const spec = dailySpec(today);
   daily = { day: today, spec };
-  const hash = dayHash(today);
-  begin(createDeep(deepSpec(spec), spec.seed, 0, V === 'survey' ? findsFor(hash % PLATES.length + 1) : []));
+  begin(createDeep(deepSpec(spec), spec.seed, 0, V === 'survey' ? findsFor(PLATES.findIndex(plate => plate.id === spec.plate) + 1) : []));
   displayRed = red;
   setMode('play');
   fx('daily', null, () => bump('#daily'));

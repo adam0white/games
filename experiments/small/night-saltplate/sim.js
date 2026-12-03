@@ -1,4 +1,5 @@
 import { fnv1a } from '../../kit/seed.js';
+import { onDay } from '../../kit/daily.js';
 const STEP = 1 / 60;
 const GRAIN_COUNT = 460;
 const POWDER_COUNT = 240;
@@ -889,14 +890,20 @@ export function freeSpec(shape) {
 // The daily figure: a shape and one of its modes, chosen by the date, the same for everyone.
 // Left out: the first mode of each shape (too easy), and two violin figures whose salt cannot fill
 // the print without a finger (the bots check that every figure in the pool prints).
-const NOT_DAILY = new Set(['v-waist', 'v-ring']);
-export const DAILY_POOL = [];
-for (const shape of Object.keys(SHAPES)) {
-  for (const mode of SHAPES[shape].modes.slice(1)) if (!NOT_DAILY.has(mode.id)) DAILY_POOL.push([shape, mode.id]);
-}
+// The pool is written out (2026-12-03), in the order it was built from SHAPES when the daily began, so a new mode in
+// SHAPES never moves a day: a new figure goes at the end, with a step in POOL_STEPS (kit/daily.js). The bots check that
+// every figure in the pool prints.
+export const DAILY_POOL = [
+  ['square', 'diagonal'], ['square', 'cross'], ['square', 'saltire'], ['square', 'bars'], ['square', 'gate'], ['square', 'grid'],
+  ['square', 'ring'], ['square', 'weave'], ['square', 'lace'],
+  ['disk', 'd21'], ['disk', 'd01'], ['disk', 'd31'], ['disk', 'd12'], ['disk', 'd41'], ['disk', 'd22'], ['disk', 'd02'],
+  ['triangle', 't2'], ['triangle', 't3'], ['triangle', 't4'], ['triangle', 't5'], ['triangle', 't6'], ['triangle', 't7'],
+  ['violin', 'v-cross'], ['violin', 'v-x'], ['violin', 'v-bars'], ['violin', 'v-ladder'], ['violin', 'v-arch'], ['violin', 'v-lace'],
+];
+export const POOL_STEPS = [['', 28]];
 export function dailySpec(day) {
-  const hash = fnv1a(day);
-  const [shape, mode] = DAILY_POOL[hash % DAILY_POOL.length];
+  const hash = fnv1a(day), pool = onDay(DAILY_POOL, POOL_STEPS, day);
+  const [shape, mode] = pool[hash % pool.length];
   return { kind: 'modal', daily: day, shape, mode, target: SHAPES[shape].modes.find(item => item.id === mode).d,
     threshold: 0.85, hold: 0.8, id: 'daily-' + day, level: 0, seed: hash };
 }

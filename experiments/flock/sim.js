@@ -1,7 +1,15 @@
+import { upTo } from '../kit/daily.js';
 import { gradient } from '../kit/curve.js';
 
 export const WORLD = Object.freeze({ width: 360, height: 520 });
 export const LIMIT_LEVEL = 20;
+// The daily evening for a UTC date: one of evenings 2 to 20 by the day's number, and the date as its seed. The range is
+// kept by date (kit/daily.js), so more campaign evenings never move a daily: add a step [from, n] to use evenings 2..n+1.
+export const DAILY_EVENINGS = [['', 19]];
+export function dailyEvening(date) {
+  const day = Math.floor(Date.parse(date) / 86400000);
+  return { level: 2 + day % upTo(DAILY_EVENINGS, date), seed: Number(date.replaceAll('-', '')) };
+}
 export const GATE = Object.freeze({ x: 180, y: 118, width: 86 });
 export const PEN = Object.freeze({ left: 106, right: 254, top: 38, bottom: GATE.y });
 export const FIELD_BOTTOM = 500;

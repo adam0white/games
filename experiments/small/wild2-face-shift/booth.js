@@ -11,6 +11,7 @@
 //   n nose             nose: down grows it, up shrinks it
 //   e ears             ears: up pricks them tall, down makes them floppy
 import { mulberry32 as randomGenerator, fnv1a as daySeed } from '../../kit/seed.js';
+import { onDay } from '../../kit/daily.js';
 export const DT = 1 / 60;
 export const PARAMS = Object.freeze(['w', 'o', 'b', 'm', 'l', 'n', 'e']);
 export const PART_PARAM = Object.freeze({ brow: 'b', mouth: 'm', eyes: 'l', nose: 'n', ears: 'e' });
@@ -42,9 +43,11 @@ export const FACES = Object.freeze({
   frog: { w: 0.85, o: 0.5, l: 0.65, n: -0.8 }, grumpy: { m: -0.85, b: -0.7, l: -0.45, w: 0.25 },
   baby: { w: 0.55, o: -0.35, l: 0.55, n: -0.65, e: -0.35 }, goblin: { e: 0.85, n: 0.75, m: 0.55, b: -0.6, w: -0.3 },
 });
-// The daily picks from the sitters it had when it began, so a day's five never change under a saved best.
-const DAILY_NAMES = Object.freeze(['wide', 'long', 'gasp', 'hush', 'grin', 'pinch', 'yawn', 'squash', 'surprised', 'angry', 'happy',
-  'sour', 'sleepy', 'startled', 'clown', 'snooty', 'smug', 'cat', 'dog', 'bunny', 'pig', 'owl', 'mouse']);
+// The daily picks from the sitters it had when it began, so a day's five never change under a saved best. A new sitter
+// or twist goes at the end of DAILY_NAMES or DAILY_MODS with a step in NAME_STEPS or MOD_STEPS (kit/daily.js); until
+// that step's date the daily draws exactly as before. Not frozen, so scripts/stable-picks.test.mjs can append to them.
+export const DAILY_NAMES = ['wide', 'long', 'gasp', 'hush', 'grin', 'pinch', 'yawn', 'squash', 'surprised', 'angry', 'happy',
+  'sour', 'sleepy', 'startled', 'clown', 'snooty', 'smug', 'cat', 'dog', 'bunny', 'pig', 'owl', 'mouse'];
 
 // One new thing per rung. `unlock` opens a part; `mod` changes what the eye or hand must do.
 //   memory  the portrait shows for MEMORY_TIME, then turns face down
@@ -78,7 +81,8 @@ export const RUNGS = Object.freeze([
   tol: +(0.3 - i * 0.011).toFixed(3), hold: +(0.45 + i * 0.01).toFixed(2), patience: +(12 - i * 0.2).toFixed(2),
   ...rung,
 })));
-export const DAILY_MODS = Object.freeze([null, 'memory', 'moving', 'spoon', 'mirror']);
+export const DAILY_MODS = [null, 'memory', 'moving', 'spoon', 'mirror'];
+export const NAME_STEPS = [['', 23]], MOD_STEPS = [['', 5]];
 // Encore (2026-11-26): after the ladder, sitters keep coming with every part open and a twist each time, a little
 // stricter and a little less patient, until ENCORE_LIVES of them have left. ENCORE_RUNGS is far more than anyone plays.
 const ENCORE_MODS = [null, 'memory', 'moving', 'mirror', 'spoon', 'sneeze', 'swing', 'twins'];
@@ -155,10 +159,11 @@ function targetsFor(rung, open, random) {
 
 export function dailyRungs(day) {
   const random = randomGenerator(daySeed(day) ^ 0x51f15e);
-  const names = DAILY_NAMES.filter(n => Object.keys(FACES[n]).length >= 2);
-  const order = DAILY_MODS.map(() => names[Math.floor(random() * names.length)]);
-  return [Object.freeze({ id: 'daily', unlock: [...PARAMS], mod: null, pool: order, count: DAILY_MODS.length,
-    tol: 0.22, hold: 0.55, patience: 12, mods: DAILY_MODS })];
+  const names = onDay(DAILY_NAMES, NAME_STEPS, day).filter(n => Object.keys(FACES[n]).length >= 2);
+  const mods = Object.freeze(onDay(DAILY_MODS, MOD_STEPS, day));
+  const order = mods.map(() => names[Math.floor(random() * names.length)]);
+  return [Object.freeze({ id: 'daily', unlock: [...PARAMS], mod: null, pool: order, count: mods.length,
+    tol: 0.22, hold: 0.55, patience: 12, mods })];
 }
 
 function enterRung(state) {
