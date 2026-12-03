@@ -143,9 +143,34 @@ and worst). Proof the measurement can fail: `--mutate=oldland` (the 0.3.1 econom
    with at least one mark); non-integer spot z1 (anyspot); A4 gap z7 (a4gap); A5 gap z8 (a5gap). Old saves: check 0
    loads 0.3.0 and 0.3.1 mid-run saves (fixtures/r31-run-*.json were written by the 0.3.1 code).
 
+### Closure review of 0.3.2 (2026-12-03): four fixes, and what the bands really measure
+
+- A round 2 run continued here, reloaded mid-run and finished came back at the next load (the `tookOld` guard did not
+  know a classic run saved under the new key). Fixed; check y1, `--mutate=oldagain`.
+- Unreadable campaign plus a waiting run: two taps on Play again cleared the refusal before any new run began, and
+  Play then wrote over the campaign. The refusal is now lifted only when `mayReplace` returns true. Check y2,
+  `--mutate=campearly`.
+- A held signal fired on another pool after the selection changed. `choose()` and closing the panel end the hold.
+  Check y3, `--mutate=holdstays`.
+- **The second try was not following the loss card.** It grew every pool to full whatever the card said. It now does
+  what the card's lines say (`lessonPlan` in bots.mjs: "signals burned" means signal only for a crowd of 8; "grow your
+  rushers" grows rushers first; a missing kind is opened first). Check y4. A2 with the honest second try, 40 seeds:
+  airway 85% to 98%, knee 57% to 68%. No band moved.
+- **First aid carries the airway and knee bands, learning does not.** With first aid off the cold-learner holds the
+  airway on 20% first try (73% with aid) and the knee on 3% (48%). A random player now holds the airway on 30% of
+  seeds and the knee on 25% (0% in 0.3.1), and eaters alone hold the knee on 100%. All three print as OPEN in
+  `node bots.mjs`. For a player this means: the second and third place can be held without understanding them. The
+  marrow's top-ups pay for enough pools and growths that placement matters little, so a win there does not show the
+  player learned the breath, the coat or the helper, and a loss teaches less than it should.
+- Not retuned in this round. What would make learning carry the bands: first aid as a loan against the place's send-
+  ahead (or only until the first growth), paid for by a ring and collector income that reward the named resting
+  spot; then raise what a wrong kind costs on waves 3 to 5 so random falls under 5%, and re-fit A1 with aid off.
+
 ### Mutations (0.3.2, final code)
 
-- `node check.mjs`: 128 pass. `node check.mjs --mutate=<rule>` exits 1 with at least one FAIL line for all 40 rules:
+- `node check.mjs`: 132 pass after the closure fixes (128 before them). `node check.mjs --mutate=<rule>` exited 1 with
+  at least one FAIL line for all 40 rules before the closure fixes; after them oldagain, campearly, holdstays,
+  onetapcamp, a5 and a5gap were run again against their lines and fail. The 40:
   the 27 older ones and anyspot, feedwait, debtretry, shortfirst, oldland, aidspots, tapthrough, quiettap, lateteach,
   onetapcamp, a4gap, a5gap, nomarrow. (`nopile` first timed out inside check z4; z4's loops are bounded now and the
   rerun exits 1 with 3 FAIL lines.)

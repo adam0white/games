@@ -67,7 +67,9 @@ let runRefused = false, tookOld = false;
 function takeStored() {
   checkpoint = read(RUN_KEY); oldSeen = read(SAVE_KEY);
   const run = sound1(loadRun(checkpoint));
-  tookOld = !!run && parse(checkpoint, fromSave) === null;
+  // 0.3.2: taken from the round 2 key, or a round 2 run this page already continued and saved under the new key
+  // (same seed): either way it is this page's to let go when it ends
+  tookOld = !!run && (parse(checkpoint, fromSave) === null || (!!run.opts.classic && parse(oldSeen, fromOldSave)?.seed === run.seed));
   runRefused = !run && (stored(checkpoint) || (stored(oldSeen) && parse(oldSeen, fromOldSave) === null));
   return run;
 }
@@ -209,15 +211,19 @@ function beginRun(id = camp.nextSite(C)) {
 let armed = null;
 function mayReplace(button, sayIn) {
   // 0.3.2: a campaign in storage that this page cannot read is written over only on a second tap that says so
-  if (campRefused && !(armed && armed.camp && armed.button === button && performance.now() < armed.until)) {
+  const same = armed && armed.button === button && performance.now() < armed.until;
+  if (campRefused && !(same && armed.camp)) {
     armed = { button, camp: true, until: performance.now() + 8000 };
     if (sayIn) { sayIn.textContent = t('campOver'); sayIn.hidden = false; }
     say(t('campOver')); fx('ask', voice.refuse, () => bump(button)); return false;
   }
-  if (campRefused) { campRefused = false; campYes = true; armed = null; rec.event('camp_over', {}); }
   const mine = s && !done(s) ? s : null, live = mine ?? (() => { const r = sound1(loadRun(read(RUN_KEY))); return r && !done(r) ? r : null; })();
-  if (!live || (armed && armed.button === button && performance.now() < armed.until)) { armed = null; if (sayIn) sayIn.hidden = true; return true; }
-  armed = { button, until: performance.now() + 8000 };
+  if (!live || (same && armed.run)) {
+    // only now, when a new run really begins, may the unreadable campaign be written over
+    if (campRefused) { campRefused = false; campYes = true; rec.event('camp_over', {}); }
+    armed = null; if (sayIn) sayIn.hidden = true; return true;
+  }
+  armed = { button, run: true, camp: campRefused, until: performance.now() + 8000 };
   if (sayIn) { sayIn.textContent = t('endRun', { site: t('site_' + live.site), n: Math.max(1, live.wave) }); sayIn.hidden = false; }
   say(t('endRun', { site: t('site_' + live.site), n: Math.max(1, live.wave) })); fx('ask', voice.refuse, () => bump(button));
   return false;
@@ -533,7 +539,7 @@ function nicheAt(x, y) {
   if (best !== null && s.hosts.some(h => { const d = Math.hypot(h.x - w.x, h.y - w.y); return d <= 18 && d < bd; })) return null;
   return best;
 }
-function choose(n) { sel = sel === n ? null : n; pending = null; inspect = null; lastHud = ''; if (sel !== null && s.pools[sel]?.lv === 1 && branching(s)) meet(['branch'], true); }
+function choose(n) { endHold(); sel = sel === n ? null : n; pending = null; inspect = null; lastHud = ''; if (sel !== null && s.pools[sel]?.lv === 1 && branching(s)) meet(['branch'], true); }
 canvas.addEventListener('pointerdown', e => {
   if (!playing()) return;
   const asked = !!inspect; // 0.3.2: a card someone asked for is a panel too: a tap on open ground only closes it
@@ -542,7 +548,7 @@ canvas.addEventListener('pointerdown', e => {
   if (n !== null) { choose(n); fx('select', voice.select, () => { const [x, y] = site().niches[n]; if (!reduced) sparks.push({ x, y, col: '#ffffff', r0: 18, r1: 14, life: 0.3, t0: now() }); }); return; }
   // 0.3.1: only a tap on open field, with nothing chosen, moves the collector's ring. Closing a panel, a tap on the top
   // bar, on a card, on a tissue cell or on a pathogen never does; the last two show their card at once.
-  if (sel !== null) { sel = null; pending = null; lastHud = ''; return; }
+  if (sel !== null) { endHold(); sel = null; pending = null; lastHud = ''; return; }
   const w = toWorld(e.clientX, e.clientY);
   if (w.x < 0 || w.x > 360 || w.y < 0 || w.y > 600) return;
   const cardBox = $('card').hidden ? null : $('card').getBoundingClientRect();

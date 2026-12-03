@@ -103,7 +103,18 @@ function spread(id, grows) {
 // it grows its lowest small pool once before it opens another spot. `lesson` is the loss card of its first try on this
 // place: the answering kind goes where the card pointed first, and pools are grown all the way. Like the cold bot it
 // answers the pre-wave warning (explain.need) and never taps the collector: the ring rests where the board showed it.
+// What a loss card's lines change in the second try (0.3.2 closure review: the second try does what the card said, not
+// "grow everything"). `burn`: signal only for a big crowd. `bac_grow`, `vir_more`, `cap_late`, `scar_reach`,
+// `clu_more`: grow that pathogen's answer all the way first. `*_no<kind>`: open that kind first. `bac_spread`: grow
+// what stands before opening more. `faded`, `called`, `fun_signal`: nothing this bot does differently.
+const LESSON_GROW = { bac_grow: 'rush', vir_more: 'mark', cap_late: 'mark', scar_reach: 'eat', clu_more: 'eat' };
+const LESSON_OPEN = { bac_norush: 'rush', vir_nomark: 'mark', cap_nomark: 'mark', scar_noeat: 'eat', fun_noeat: 'eat', clu_noeat: 'eat' };
+export function lessonPlan(lesson) {
+  const keys = (lesson ?? []).map(a => a.key);
+  return { crowd: keys.includes('burn') ? 8 : 5, grow: [...new Set(keys.map(k => LESSON_GROW[k]).filter(Boolean))], all: keys.includes('bac_spread'), open: [...new Set(keys.map(k => LESSON_OPEN[k]).filter(Boolean))] };
+}
 function cold(id, every, learn = false, lesson = null) {
+  const plan = lessonPlan(lesson);
   const site = SITES[id];
   const pointed = lesson?.find(a => a.key === 'where_none' || a.key === 'where_small') ?? null;
   return {
@@ -112,7 +123,7 @@ function cold(id, every, learn = false, lesson = null) {
       const sec = Math.floor(s.tick / TPS);
       if (sec < 20 || (sec - 20) % every) return null;
       if (r() < 0.1) return null; // a tap that missed
-      if (signalOpen(s) && !zonesNow(s).length) for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n) && inRange(s, n).length >= (id === 'gut' && s.wave >= 4 && s.stats.signals === 0 ? 3 : 5)) return { t: 'signal', n }; // 0.3.2: from wave 4 of the gut the page teaches the signal at three in a ring
+      if (signalOpen(s) && !zonesNow(s).length) for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n) && inRange(s, n).length >= (id === 'gut' && s.wave >= 4 && s.stats.signals === 0 && !lesson ? 3 : plan.crowd)) return { t: 'signal', n }; // 0.3.2: from wave 4 of the gut the page teaches the signal at three in a ring
       const empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]);
       // the page says what the board has no answer for and pulses a spot: it does that, once it has the protein
       const ask = s.pools.some(Boolean) && !s.opts.noEase ? need(s) : null;
@@ -122,8 +133,14 @@ function cold(id, every, learn = false, lesson = null) {
         const spot = empty.filter(n => nearLane(id, pointed.lane, ...site.niches[n]) <= RANGE[0] - 14).sort((a, b) => site.niches[b][1] - site.niches[a][1])[0];
         if (spot !== undefined && !s.pools.some(p => p && p.kind === pointed.kind && nearLane(id, pointed.lane, p.x, p.y) <= RANGE[p.lv] - 14)) return s.prot >= COST[pointed.kind] ? { t: 'open', n: spot, kind: pointed.kind } : null;
       }
+      for (const kind of plan.open) if (stand >= 1 && empty.length && !s.pools.some(p => p && p.kind === kind)) { // the card said which kind was missing
+        if (s.prot < COST[kind]) return null;
+        const lead = [...s.foes].sort((a, b) => b.d - a.d)[0], n = lead ? empty.sort((a, b) => Math.hypot(site.niches[a][0] - lead.x, site.niches[a][1] - lead.y) - Math.hypot(site.niches[b][0] - lead.x, site.niches[b][1] - lead.y))[0] : empty[0];
+        return { t: 'open', n, kind };
+      }
       if (learn && stand >= 1) {
-        const small = site.niches.map((_, n) => n).filter(n => s.pools[n] && s.pools[n].lv < (lesson ? 2 : 1) && s.pools[n].kind !== 'help');
+        const full = p => plan.all || plan.grow.includes(p.kind);
+        const small = site.niches.map((_, n) => n).filter(n => s.pools[n] && s.pools[n].lv < (full(s.pools[n]) ? 2 : 1) && s.pools[n].kind !== 'help');
         if (small.length) { const n = small.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0]; return canGrow(s, n) ? { t: 'grow', n, br: 'a' } : null; }
       }
       if (empty.length) {
@@ -337,6 +354,10 @@ export function lines(seeds, opts = {}, sites = ORDER) {
       const [lo, hi] = id === 'airway' ? [0.5, 0.85] : [0.35, 0.75], tw = twice(seeds, opts, id);
       need(tw.first >= lo && tw.first <= hi, `A1 ${id}: the cold-learner holds it on ${pc(lo)} to ${pc(hi)} of seeds on its first try (${pc(tw.first)}; the plain cold player ${pc(cold.wins)})`);
       note(tw.first >= cold.wins, `A1 ${id}: following the screen holds it at least as often as ignoring it (cold-learner ${pc(tw.first)}, cold ${pc(cold.wins)})`);
+      // 0.3.2 closure review: what carries the band. Printed, not tuned in this round.
+      { const dry = twice(seeds, { ...opts, noAid: true }, id), rnd = sum(id, 'random');
+        note(dry.first >= lo, `A1 ${id}: learning, not first aid, carries the band: with first aid off the cold-learner still holds it on at least ${pc(lo)} (${pc(dry.first)} first try, ${pc(dry.second)} second; with aid ${pc(tw.first)})`);
+        note(rnd.wins <= 0.05, `A6 ${id}: a random player holds it on at most 5% of seeds (${pc(rnd.wins)})`); }
       if (id === 'airway') {
         need(tw.second >= 0.8, `A2 airway: by its second try, with the loss card's advice, the cold-learner holds it on at least 80% (${pc(tw.second)})`);
         const st = stalls('cold-learner', seeds, opts, id);

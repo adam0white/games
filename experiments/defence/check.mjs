@@ -6,7 +6,7 @@
 // (page rules of the 0.3.1 code review); unversioned (loaders that skip the version); nolock (round 2 runs on the
 // new waves); noretry (no second chance); onetap (the page places a pool on the first tap); oldkey (the page saves
 // campaign runs under the round 2 key). 0.3.2: anyspot, feedwait, debtretry, shortfirst, oldland, aidspots (sim rules);
-// tapthrough, quiettap, lateteach, onetapcamp, a4gap, a5gap, nomarrow (page rules).
+// tapthrough, quiettap, lateteach, onetapcamp, a4gap, a5gap, nomarrow, oldagain, campearly, holdstays (page rules).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -18,7 +18,7 @@ import {
 import { PLANNED } from './sites.js';
 import * as camp from './campaign.js';
 import * as explain from './explain.js';
-import { play, summary, drive, botFor, OPTS, SWAPS, twice } from './bots.mjs';
+import { play, summary, drive, botFor, OPTS, SWAPS, twice, lessonPlan } from './bots.mjs';
 import { tables } from './words.js';
 
 const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) ?? '').split('=')[1];
@@ -210,10 +210,13 @@ if (mutate === 'a5') { swapIn('if (read(RUN_KEY) === checkpoint && read(SAVE_KEY
 if (mutate === 'tapthrough') swapIn("  if (asked) { lastHud = ''; return; }\n", '');
 if (mutate === 'quiettap') swapIn("else { endHold(); toast(t('signal')); rec.event('signal_short', { wave: s?.wave ?? 0 });", 'else { endHold();');
 if (mutate === 'lateteach') swapIn('CROWD_LATE = 3', 'CROWD_LATE = 9');
-if (mutate === 'onetapcamp') swapIn('if (campRefused && !(armed && armed.camp', 'if (false && !(armed && armed.camp');
+if (mutate === 'onetapcamp') swapIn('if (campRefused && !(same && armed.camp)) {', 'if (false) {');
 if (mutate === 'a4gap') swapIn('  if (there) C = camp.merge(C, there);\n', '');
 if (mutate === 'a5gap') swapIn(' && (tookOld || parse(oldSeen, fromOldSave) === null)) {', ') {');
 if (mutate === 'nomarrow') swapIn("$('endMarrow').hidden = !(r.won && (newTraits.length > 0 || free));", "$('endMarrow').hidden = true;");
+if (mutate === 'oldagain') swapIn("(parse(checkpoint, fromSave) === null || (!!run.opts.classic && parse(oldSeen, fromOldSave)?.seed === run.seed));", "parse(checkpoint, fromSave) === null;");
+if (mutate === 'campearly') swapIn('  if (!live || (same && armed.run)) {', '  if (campRefused && same && armed.camp) { campRefused = false; campYes = true; }\n  if (!live || (same && armed.run)) {');
+if (mutate === 'holdstays') { swapIn('function choose(n) { endHold(); ', 'function choose(n) { '); swapIn("if (sel !== null) { endHold(); sel = null;", "if (sel !== null) { sel = null;"); }
 if (mutate === 'oldkey') swapIn('if (write(RUN_KEY, value)) { checkpoint = value; runRefused = false; }', 'if (write(SAVE_KEY, value)) { checkpoint = value; runRefused = false; }');
 const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 function page(initial, { old = null, conf = {}, store = {} } = {}) {
@@ -1162,6 +1165,53 @@ line('z12. the cold-learner holds the airway on its first try on 40 to 95% of a 
   const tw = twice(few, opts, 'airway');
   assert.ok(tw.first >= 0.4 && tw.first <= 0.95, `first try ${pc(tw.first)}`); assert.ok(tw.second >= tw.first);
   const old = twice(few, { ...opts, oldLand: true }, 'airway'); assert.ok(tw.first >= old.first + 0.3, `${pc(tw.first)} now, ${pc(old.first)} with the 0.3.1 economy`);
+});
+
+// ---------------------------------------------------------------- 0.3.2 closure review
+line('y1. a round 2 run continued here, reloaded mid-run and then finished does not come back: its old key is let go', () => {
+  const raw = JSON.stringify(LOCK.saves[0].save);
+  const a = page(null, { old: raw }); a.fire('play:click'); assert.equal(a.state().classic, true);
+  a.run('for (let i = 0; i < 60; i++) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; }'); a.fire('pagehide');
+  const kept = Object.fromEntries(a.data);
+  assert.ok(fromSave(JSON.parse(kept[RUN_KEY]))?.opts.classic, 'the continued run was not saved under the new key');
+  const b = page(null, { store: kept }); b.fire('play:click'); assert.deepEqual([b.state().screen, b.state().classic], ['play', true]);
+  lose(b); b.later(); assert.equal(b.state().screen, 'end');
+  const c = page(null, { store: Object.fromEntries(b.data) }); c.fire('play:click');
+  assert.deepEqual([c.state().classic, c.state().wave, c.state().tick], [false, 0, 0], 'the finished round 2 run was offered again');
+  assert.equal(b.data.get(SAVE_KEY), 'null');
+});
+line('y2. an unreadable campaign with a run waiting: tapping Play again until the run warning shows, then Play, continues the run and leaves the campaign as it was', () => {
+  const newer = '{"v":99,"sites":{}}';
+  const w = page(going('gut', 2)); w.fire('play:click'); w.fire('pagehide'); const run = w.data.get(RUN_KEY);
+  const p = page(null, { store: { [RUN_KEY]: run, [camp.CAMPAIGN_KEY]: newer } });
+  p.fire('again2:click'); assert.match(p.text('menuWarn'), /campOver/); p.fire('again2:click'); assert.match(p.text('menuWarn'), /endRun/);
+  assert.equal(p.state().screen, 'menu'); p.fire('play:click'); assert.deepEqual([p.state().screen, p.state().wave], ['play', 2]);
+  p.run('for (let i = 0; i < 40; i++) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; } storeCamp();'); p.fire('pagehide');
+  assert.equal(p.data.get(camp.CAMPAIGN_KEY), newer, 'the campaign this page could not read was written over without a new run');
+  // three taps on the same button do start the new run, and only then is it written
+  const q = page(null, { store: { [RUN_KEY]: run, [camp.CAMPAIGN_KEY]: newer } });
+  q.fire('again2:click'); q.fire('again2:click'); assert.equal(q.data.get(camp.CAMPAIGN_KEY), newer); q.fire('again2:click');
+  assert.deepEqual([q.state().screen, q.state().wave], ['play', 0]); assert.notEqual(q.data.get(camp.CAMPAIGN_KEY), newer);
+});
+line('y3. a held signal belongs to the pool it began on: choosing another spot or closing the panel ends the hold, and nothing is signalled', () => {
+  for (const how of ['other', 'close']) {
+    const s = newRun(1); s.wave = 3; s.prot = 40; act(s, { t: 'open', n: 0, kind: 'eat' }); act(s, { t: 'open', n: 1, kind: 'eat' });
+    const p = page(s); p.fire('play:click'); p.fire('keydown', { key: '1' }); p.run('lastHud = ""; hud();'); assert.equal(p.state().sel, 0);
+    p.fire('p_signal:pointerdown', { pointerId: 2, preventDefault: noop }); p.time(300);
+    const v = p.state().view, [x, y] = how === 'other' ? SITES.gut.niches[1] : [180, 470];
+    p.fire('c:pointerdown', { clientX: v.ox + x * v.s, clientY: v.oy + y * v.s, pointerId: 5, preventDefault: noop }); p.fire('c:pointerup', { pointerId: 5 });
+    assert.equal(p.state().sel, how === 'other' ? 1 : null); assert.equal(p.run('hold'), null, `${how}: the hold went on`);
+    p.time(1200); p.run('last = now(); frame();'); p.fire('p_signal:pointerup', { pointerId: 2 }); assert.equal(p.state().zones, 0, `${how}: a signal fired`);
+  }
+});
+line('y4. the second try follows the loss card it was given: "signals burned" makes it signal only for a big crowd, "grow your rushers" grows rushers first, and neither grows everything', () => {
+  assert.deepEqual(lessonPlan([{ key: 'burn' }]), { crowd: 8, grow: [], all: false, open: [] });
+  assert.deepEqual(lessonPlan([{ key: 'bac_grow' }, { key: 'burn' }]), { crowd: 8, grow: ['rush'], all: false, open: [] });
+  assert.deepEqual(lessonPlan([{ key: 'cap_nomark' }, { key: 'scar_reach' }]), { crowd: 5, grow: ['eat'], all: false, open: ['mark'] });
+  assert.deepEqual(lessonPlan([{ key: 'bac_spread' }]), { crowd: 5, grow: [], all: true, open: [] });
+  assert.deepEqual(lessonPlan(null), { crowd: 5, grow: [], all: false, open: [] });
+  // and what twice() hands the second try is what the page's card shows after a first loss: advise with nothing told
+  for (let seed = 1; seed <= 6; seed++) { const r = result(play('cold-learner', seed, { ...opts, oldLand: true }, { site: 'airway' })); if (!r.lost) continue; for (const a of explain.advise(r)) assert.ok(!a.key.startsWith('where_'), 'a first loss card named a path'); }
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
