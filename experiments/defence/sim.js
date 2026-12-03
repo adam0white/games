@@ -549,7 +549,7 @@ const oldLand = s => !!s.opts.oldLand && s.site !== 'gut';
 const colOf = s => (!oldLand(s) && siteFor(s).col) || [1, CARRY, 16];
 export const carryOf = s => eased(s) ? colOf(s)[1] + (has(s, 'deep') ? (colOf(s)[1] > CARRY ? 2 : 1) : 0) : has(s, 'deep') ? TRAIT.deep : CARRY;
 export const COLLECTOR = { rate: COLLECTOR_RATE, top: COLLECTOR_TOP, carry: CARRY, dropLife: DROP_LIFE, gather: GATHER, ring: RING };
-export const ringOf = s => eased(s) ? (!oldLand(s) && siteFor(s).ring) || RING : GATHER;
+export const ringOf = s => eased(s) ? (!oldLand(s) && (s.opts.narrowRing ? Math.min(170, siteFor(s).ring ?? RING) : siteFor(s).ring)) || RING : GATHER; // narrowRing: the 0.3.2 ring, for measuring what the wide one adds
 
 // What the page's cards show: the real numbers of a pool of this kind at this level and branch.
 export function poolFacts(kind, lv = 0, br = 'a') {

@@ -186,8 +186,11 @@ function filler(id, every = 6, cards = [], glowKind = false) {
       const g = s.opts.noGuide ? null : guide(s); if (g !== null && s.site === 'gut') return { t: 'signal', n: g };
       if (sec < 20 || (sec - 20) % every) return null;
       if (r() < 0.1) return null;
-      // it signals once something taught it to: a loss card, or (0.3.3) the guided signal of the first place
-      const knows = plan.signal || (!s.opts.noGuide && (s.site !== 'gut' || s.stats.signals > 0));
+      // it signals once something taught it to: a loss card, or (0.3.3) the guided signal of the first place.
+      // This habit was changed AFTER step 1: the recorded 0.3.2 player signalled only after a loss card. Off the gut it
+      // now signals from wave 1 at a crowd of 5, on the strength of one cold play of 0.3.3 (about 9 signals on the
+      // airway after the guided one). `oldHabit` keeps the step 1 habit; bots.mjs prints that filler as an OPEN line.
+      const knows = plan.signal || (!s.opts.noGuide && !s.opts.oldHabit && (s.site !== 'gut' || s.stats.signals > 0)); // oldHabit: the step 1 player, who signals only after a loss card
       if (knows && signalOpen(s) && !zonesNow(s).length) for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n)) { const fs = inRange(s, n); if (fs.length >= plan.crowd || (plan.fungus && fs.some(f => f.k === 'fun'))) return { t: 'signal', n }; }
       const empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]), stand = s.pools.filter(Boolean).length;
       const plain = () => { // the kind its card says is for the most of what is in sight; never an Eater
@@ -469,6 +472,9 @@ export function lines(seeds, opts = {}, sites = ORDER) {
         const band = id === 'airway' ? ' (band: 40% to 80% first, at least 85% by the third)' : ' (reported; the bands are the airway\'s)';
         (id === 'airway' ? need : (_, text) => out.push({ ok: true, text: `         ${text}` }))(F.first >= 0.4 && F.first <= 0.8 && F.third >= 0.85, `R4 ${id}: the filler (taps every glowing spot, no Eater unless the words name one, fills and grows everything, never sells) holds it on ${pc(F.first)} first try, ${pc(F.second)} by its second chance, ${pc(F.third)} by its third try${band}; first-try losses at ${hist(F)}; unspent protein at the loss, median ${med(F.unspent)}; full boards at the loss ${F.full} of ${F.lostAt.length}`);
         if (id === 'airway') need(Math.abs(D.first - F.first) <= 0.1 && Math.abs(D.third - F.third) <= 0.1 && D.first >= 0.3 && D.third >= 0.75, `R4 airway: the same bands hold with first aid off, give or take 10 points (aid off: ${pc(D.first)} first, ${pc(D.second)} second chance, ${pc(D.third)} third; losses at ${hist(D)}); 0.3.3: this place gives no first aid${SITES[id].aid ? ' (NOT TRUE: sites.js gives it one)' : ''}, so the two are the same runs`);
+        if (id === 'airway') { // what carries the filler's band, stated: the step 1 habit (signals only after a loss card) is the recorded 0.3.2 player
+          const O = tries(seeds, { ...opts, oldHabit: true }, id), N = tries(seeds, { ...opts, narrowRing: true }, id), M = tries(seeds, { ...opts, noNames: true }, id), t3 = t => `${pc(t.first)}, ${pc(t.second)}, ${pc(t.third)}`;
+          note(O.first >= 0.4 && O.first <= 0.8 && O.third >= 0.85, `R4 airway: the filler with its step 1 signal habit (signals only after a loss card, as the 0.3.2 player was recorded) meets the same band (${t3(O)} over three tries; with the habit changed after step 1, signalling from wave 1 off the gut: ${t3(F)}; that habit with the screen's names off: ${t3(M)}; with the 0.3.2 ring of 170: ${t3(N)})`); }
         (id === 'airway' ? need : note)(tw.first >= cold.wins + 0.05 - 1e-9, `R4 ${id}: following the screen beats ignoring it by at least 5 points (cold-learner ${pc(tw.first)}, cold ${pc(cold.wins)})`);
         const rf = rich('filler', seeds, opts, id), rs = rich('sensible', seeds, opts, id);
         note(rf.at(-1) <= 20 && rs.at(-1) <= 20, `R4 ${id}: no stretch over 20 s with protein to spend and nothing to buy (filler: median ${rf[rf.length >> 1].toFixed(0)} s, worst ${rf.at(-1).toFixed(0)} s; the plan: median ${rs[rs.length >> 1].toFixed(0)} s, worst ${rs.at(-1).toFixed(0)} s)`); }

@@ -53,8 +53,25 @@ plan median 3 s, worst 22 s. Band: 20 s.
 
 ### After (0.3.3, 40 seeds, `node bots.mjs 40`; sim, Node)
 
-The filler's policy did not change after step 1. What changed is what the screen says (it now names the Eater for the
-fungus two waves ahead, so the filler keeps or makes a spot for one) and the economy.
+**Correction (2026-12-03, after the code review of 0.3.3).** An earlier version of this section said "the filler's
+policy did not change after step 1". That was false. What changed in the bot, and what each change carries:
+
+- **The filler's signal habit changed after step 1** (bots.mjs, `knows` in `filler`). At step 1 it signalled only after
+  a loss card said to, as the 0.3.2 player was recorded. Now, off the gut, it signals from wave 1 at a crowd of 5,
+  because the gut's guided signal teaches it. Evidence for the new habit: one cold play of 0.3.3, in which the player
+  was taught the signal on the gut at wave 2 and then signalled about 9 times on the airway. One play, not a sample.
+- **With the step 1 habit on 0.3.3 rules the filler is where it began: 5%, 35%, 90%** over three tries (0.3.2: 5%,
+  38%, 90%). The names on the screen, the opening card and the change prompt do not move the recorded player by
+  themselves. bots.mjs prints this as an OPEN line ("the filler with its step 1 signal habit"); `oldHabit` is the switch.
+- **With the new habit:** 80%, 88%, 95%. With the screen's names off: 40%, 65%, 95%. So the names are worth about 40
+  points to a player who signals, and nothing to one who does not.
+- **The wider collector ring adds 20 points, which this section did not say.** The airway's ring went from 170 to 250
+  (sites.js, `ring`). With the 0.3.2 ring of 170, no first aid and the new habit: 60%, 70%, 90% (`narrowRing`). With
+  the old habit and the ring of 170: 0%, 10%, 68%.
+- The airway's waves are unchanged; the knee's waves 5 to 9 are larger and its ring is 250.
+
+So the 80% rests on three things together: the player signals after being taught (assumed from one play), the screen
+names what each threat needs, and the ring takes in the whole path.
 
 | Filler, airway | First try | By second chance | By third try | First-try losses |
 | --- | --- | --- | --- | --- |
@@ -82,7 +99,7 @@ Bands (written in the brief before tuning):
 | Cold-learner at least 5 points over cold, airway | **met at the edge**: 80% against 75% |
 | Cold-learner at least 5 points over cold, knee | **OPEN**: 60% against 63% |
 | Idle and one tap 0%; the plan holds every seed | met on all three places |
-| Gut unchanged within 5 points | **OPEN**: plan, random, idle unchanged; cold 88% to 100% wins, 32% to 39% kept, outside the 5 points. Cause, assumed from the one rule that changed there and not isolated by a run: the guided signal (cold now signals from wave 2). Printed by bots.mjs as the line "R4 gut" |
+| Gut unchanged within 5 points | **OPEN**: plan, random, idle unchanged; cold 88% to 100% wins, 32% to 39% kept, outside the 5 points. Cause, isolated by runs (40 seeds): the full-board "change it" prompt, not the guided signal. Cold changes a pool on 12 of 40 seeds; with change and sell off it holds 85% and keeps 31%, with the guided signal off and change on 100% and 40%, with both off 88% and 32%. Printed by bots.mjs as the line "R4 gut" |
 | No stretch over 20 s with protein and nothing to buy | **OPEN**: airway filler median 171 s, worst 250 s; airway plan 124 s, 142 s; knee filler 0 s, worst 89 s; knee plan about 1 s, worst 16 s; gut filler 28 s, worst 74 s; gut plan 91 s, worst 107 s. The measure counts a full, fully grown board with 4 protein or more. Changing or selling a pool is now always possible there and the status line says so, but nothing new to buy was added |
 
 ### As built (0.3.3)
@@ -103,7 +120,7 @@ Design in DESIGN.md ("0.3.3 as built"). Decisions taken by the builder, each cha
 - **A glowing spot, once tapped, says the kind it asks for and the threat** (`spotWants`); on a full board that lacks an
   answer the pool to change is ringed and the status line gives the price (`need_swap`).
 - **The filler keeps a random second growth; the cold-learner takes the marked one** (`explain.branchFor`). The
-  cold-learner fills every spot before it grows. Plain cold is the 0.3.2 newcomer plus the guided signal.
+  cold-learner fills every spot before it grows. Plain cold is the 0.3.2 newcomer plus the guided signal and the ringed pool to change.
 - **The win card's two lines were shortened** in both languages so Next stays on a 320 x 568 screen in Turkish.
 
 ### Lines that moved (stated, not loosened in silence)
