@@ -319,7 +319,7 @@ function poolCard(p) {
   return { icon: `${p.kind}_0`, title, text: `${t('grow')}: ${facts(explain.growth(p.kind, p.lv, 'a'))}`, more: p.lv === 0 && p.kind !== 'help' ? t('growVs', { open: COST[p.kind], grow: GROW[0] }) : '' };
 }
 function cardNow() {
-  if (!s || done(s)) return null;
+  if (!s || done(s) || paused) return null;
   if (hold && s.pools[hold.n]) { const f = explain.signalFacts(s, hold.n); return { icon: 'signal', title: '', text: t('sigCard', { pools: f.pools, secs: f.secs, burn: num(f.burn, 1) }) }; }
   if (inspect) return inspect.card;
   if (sel !== null) {
@@ -602,7 +602,7 @@ const redraws = [opts.panel($('menuOpts'), optWords), opts.panel($('pauseOpts'),
 function redrawOpts() { for (const r of redraws) r(); }
 function pause() {
   if (screen !== 'play' || paused) return;
-  paused = true; endHold(); dragging = null; press = null; cards('paused'); $('pause').style.display = 'none'; snd.hold?.(); store();
+  paused = true; endHold(); dragging = null; press = null; cards('paused'); $('card').hidden = true; $('toast').hidden = true; toastUntil = 0; lastCard = ''; $('pause').style.display = 'none'; snd.hold?.(); store();
   $('tray').inert = true;
   $('resume').focus({ preventScroll: true }); fx('pause', voice.button, null);
 }

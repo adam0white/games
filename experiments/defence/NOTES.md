@@ -79,16 +79,33 @@ and the same spread grown keeps 42 points more. It loses the airway every time u
 
 ### Verified where
 
-- Sim (Node): `node check.mjs` 77 lines; each of 14 `--mutate=` rules exits 1; `node bots.mjs` 40 lines; `--mutate=nohelp` exits 1.
-- Page handlers without a browser (check.mjs lines 13 to 17, m5, m6): old save continues, key rules, two-tap buy, hold to ask, lab payloads, second chance.
+- Sim (Node): `node check.mjs` 83 lines; each of 14 `--mutate=` rules exits 1; `node bots.mjs` 40 lines.
+  bots mutations at 20 seeds: `nobind`, `nomemory`, `nosplit`, `nobranch`, `nohelp` exit 1; `noinflame`, `nocoat`, `notraits`,
+  `nobreath` exit 0. The bots bands for traits, the coat, the breath and inflammation therefore cannot fail; the lines that can
+  are in check.mjs (m4 traits, s4 coat, s7 breath, 6 inflammation, each with a known-bad line), which measure the rule
+  directly and not its effect on a whole run.
+- Page handlers without a browser (check.mjs lines 13 to 17, m3 to m6): old save continues, key rules, two-tap buy, hold to ask,
+  lab payloads, second chance, names off removes names, collector taught once, early call pays what the status line says.
 - Real page, headless Chromium with touch events (`walks/campaign.mjs`): 390x844 and 1280x720 and 320x568 in English,
-  844x390 and 768x1024 in Turkish; 34 screenshots each, read by the builder. kit `phone.mjs defence` passes on WebKit and Chromium.
+  844x390 and 768x1024 in Turkish; 34 screenshots each. The builder read all 34 at 390x844 and at 1280x720 (some singly, the rest
+  as six-up contact sheets, where small text is legible at phone size and only coarsely at desktop size), and five single shots
+  at the other three sizes (320: buy preview, end card; sideways: end card, airway, map; tablet: knee). The rest at those three
+  sizes were not read; the walk's own assertions passed there. kit `phone.mjs defence` passes on WebKit and Chromium at the tip.
+- Found in the screenshots and fixed: a card and a toast lay over the pause screen (the walk now asserts they do not).
 - Not verified: a real phone; a person's first minute; sound; whether the card covering the top of the field at 320x568 bothers anyone.
 
 ### Open
 
 - The knee's best-tissue plan cannot earn Clean; whether that reads as a real choice or as unfair needs a player.
 - The end card and the map scroll inside their own card at 320x568 and sideways (play itself never scrolls).
+- While a kind is previewed the card (about 120 px) covers the gap and its wave-preview badge; the field moves down 74 px only.
+- At 1280x720 the status line sits in the side tray and wraps to four short lines.
+- Calling a wave early stays one tap with no confirmation, by decision: the badge at each gap shows what comes and the status
+  line says what the call pays. A confirm step is the alternative if a player still calls by accident.
+- Names on cards default on (the owner asked to explain what things do); the earlier rule was show, do not name. The setting
+  exists; the default is the owner's call. Scientific names appear only in the field guide either way.
+- No difficulty setting was added: the baseline plan holds every place on 100% of seeds with no trait and no supply, the
+  spread plan holds the gut on 62%, and the second chance covers a late loss.
 - Planned places (gum, eye, tonsil) and the organ rung are named on the map and not built.
 
 ## Files

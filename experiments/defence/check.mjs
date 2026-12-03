@@ -317,6 +317,37 @@ line('15. a choice of two growths is shown first and taken on the second tap; wh
   const p2 = page(g); p2.fire('play:click'); p2.fire('keydown', { key: '1' }); p2.fire('p_grow:click', { detail: 1 });
   assert.equal(p2.state().pools[0].lv, 1);
 });
+line('15. with names off the cards carry no name for a cell; with names on they do', () => {
+  for (const [names, has] of [['on', true], ['off', false]]) {
+    const g = newRun(1); g.prot = 60; act(g, { t: 'open', n: 1, kind: 'mark' }); g.ev.length = 0;
+    const { fire, state } = page(g, { conf: { names } });
+    fire('play:click'); fire('keydown', { key: '1' }); fire('p_eat:click', { detail: 1 });
+    assert.equal(/open_eat/.test(state().card.title), has, `preview title "${state().card.title}" with names ${names}`);
+    fire('keydown', { key: '1' }); fire('keydown', { key: '2' });
+    assert.equal(/open_mark/.test(state().card.title), has, `pool title "${state().card.title}" with names ${names}`);
+  }
+});
+line('16. the collector is taught once: protein on the ground and no order given shows its card; one tap on the field ends it', () => {
+  const s = newRun(1); s.next = 1e9; s.wave = 1; s.phase = 'calm'; for (let i = 0; i < 3; i++) s.drops.push({ id: 900 + i, x: 60 + 20 * i, y: 300, age: 0 });
+  const { fire, state } = page(s); fire('play:click');
+  assert.match(state().card.text, /i_col/);
+  fire('c:pointerdown', { clientX: 70, clientY: 300 + state().view.oy, pointerId: 1, preventDefault: noop });
+  assert.ok(!/i_col/.test(state().card?.text ?? ''), 'the card stayed after the collector was sent');
+  const off = page(s, { conf: { hints: 'off' } }); off.fire('play:click'); assert.ok(!/i_col/.test(off.state().card?.text ?? ''), 'shown with hints off');
+});
+line('16. calling a wave early: the status line says what it pays, one tap starts the wave and pays exactly that; during a wave a tap does nothing', () => {
+  const s = newRun(1); s.wave = 1; s.phase = 'calm'; s.next = s.tick + 10 * TPS;
+  const { fire, state, run, recs } = page(s); fire('play:click');
+  const bonus = sim.callBonus(s), p0 = state().prot;
+  assert.ok(sim.canCall(s) && bonus >= 1);
+  fire('status:click');
+  run('frame();');
+  assert.equal(state().prot, p0 + bonus);
+  run('for (let i = 0; i < 3; i++) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; }');
+  assert.equal(state().phase, 'wave'); const p1 = state().prot;
+  fire('status:click'); assert.equal(state().prot, p1);
+  assert.ok(recs.some(r => r[1] === 'call'), 'the call was not recorded');
+});
 line('16. holding a finger on the field asks what is there and changes nothing in the run but where the collector rests', () => {
   const s = newRun(1); s.next = 1e9; spawnFoe(s, 'vir', 0, 215); const [fx, fy] = at(0, 215); // a point on the path far from every spot
   const { fire, run, state, time, recs } = page(s);
@@ -655,6 +686,31 @@ const traitFacts = o => {
   return { carry: deep.col.carry, burn: signalCost(newRun(1, { ...o, traits: ['cool'] })) / signalCost(newRun(1, o)) };
 };
 line('m4. the traits do what the marrow says: deep pockets carry 4, a cool head burns 40% less', () => { const f = traitFacts(opts); assert.equal(f.carry, 4); assert.ok(Math.abs(f.burn - 0.6) < 1e-9); assert.equal(COLLECTOR.carry, 3); });
+// The other three traits, each measured where it acts.
+const traitTimes = (o, trait) => {
+  const tr = trait ? { ...o, traits: [trait] } : o, out = {};
+  // quick: seconds until an emptied rusher pool regrows its first cell
+  const q = newRun(1, tr); q.next = 1e9; q.prot = 99; act(q, { t: 'open', n: 0, kind: 'rush' }); q.cells = q.cells.filter(c => c.n !== 0); q.pools[0].regen = 0; q.ev.length = 0;
+  for (let i = 0; i < 20 * TPS && out.regrow === undefined; i++) { step(q); if (q.ev.some(e => e.e === 'regrow')) out.regrow = q.tick / TPS; q.ev.length = 0; }
+  // patient: how long an eater rests after a meal
+  const e = newRun(1, tr); e.next = 1e9; e.prot = 99; act(e, { t: 'open', n: 5, kind: 'eat' }); spawnFoe(e, 'bac', 0, 420);
+  for (let i = 0; i < 60 * TPS && out.rest === undefined; i++) { step(e); const c = e.cells.find(x => x.rest > e.tick); if (c) out.rest = (c.rest - e.tick) / TPS; }
+  // keen: how long a tag lasts
+  const k = newRun(1, tr); k.next = 1e9; k.prot = 99; act(k, { t: 'open', n: 5, kind: 'mark' }); spawnFoe(k, 'fun', 0, 420);
+  for (let i = 0; i < 30 * TPS && out.tag === undefined; i++) { step(k); const f = k.foes.find(x => x.tag > k.tick); if (f) out.tag = (f.tag - k.tick) / TPS; }
+  return out;
+};
+line('m4. quick marrow regrows rushers 25% faster, patient eaters rest half as long, keen markers tag for 5 s (3 s without)', () => {
+  const base = traitTimes(opts), q = traitTimes(opts, 'quick'), p = traitTimes(opts, 'patient'), k = traitTimes(opts, 'keen');
+  assert.ok(base.regrow > 0 && base.rest > 0 && base.tag > 0, JSON.stringify(base));
+  assert.ok(Math.abs(base.regrow / q.regrow - 1.25) < 0.06, `regrow ${base.regrow} s against ${q.regrow} s`);
+  assert.ok(Math.abs(p.rest / base.rest - 0.5) < 0.06, `rest ${base.rest} s against ${p.rest} s`);
+  assert.ok(Math.abs(base.tag - 3) <= 0.06 && Math.abs(k.tag - 5) <= 0.06, `tag ${base.tag} s against ${k.tag} s`);
+});
+line('m4. known bad: with traits off quick, patient and keen change nothing', () => { const o = OPTS.notraits, b = traitTimes(o); assert.deepEqual([traitTimes(o, 'quick').regrow, traitTimes(o, 'patient').rest, traitTimes(o, 'keen').tag], [b.regrow, b.rest, b.tag]); });
+line('m3. supply is real protein at the start and nothing else: +n on the place it is sent to, none without marks', () => {
+  for (const id of ORDER) { const a = newRun(1, opts, id), b = newRun(1, { ...opts, supply: 2 }, id); assert.equal(a.prot, SITES[id].prot); assert.equal(b.prot, SITES[id].prot + 2); const { prot: _a, opts: _o, ...ra } = toSave(a), { prot: _b, opts: _p, ...rb } = toSave(b); assert.deepEqual(rb, ra); }
+});
 line('m4. known bad: with traits off they change nothing', () => assert.deepEqual(traitFacts(OPTS.notraits), { carry: 3, burn: 1 }));
 line('m5. the campaign save: versioned key, a round trip keeps everything, another version or a broken value is refused, nothing depends on the clock', () => {
   assert.equal(camp.CAMPAIGN_KEY, 'defence:campaign:v1'); assert.equal(camp.CAMPAIGN_VERSION, 1);

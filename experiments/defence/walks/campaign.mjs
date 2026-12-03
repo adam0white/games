@@ -59,7 +59,7 @@ try {
   res.signalShown = await page.$eval('#p_signal', e => !e.hidden);
   if (res.signalShown) { const [sx, sy] = await centre('#p_signal'); const z0 = (await st()).zones; await hold(sx, sy, 380, async () => { res.signalCard = (await st()).card?.text; await shot('12-signal-held'); }); await wait(200); must((await st()).zones === z0, 'letting go early still signalled'); await hold(sx, sy, 820); await wait(200); res.signalled = (await st()).zones > z0; await shot('13-signal-burning'); must(res.signalled, 'a full hold did not signal'); }
   // 3. pause, and the menu with a run waiting
-  await page.tap('#pause'); await wait(400); await shot('14-paused'); await page.tap('#toMenu'); await wait(500); await shot('15-menu-run-waiting'); res.menuWaiting = await text('#play');
+  await page.tap('#pause'); await wait(400); await shot('14-paused'); must(await page.$eval('#card', e => e.hidden) && await page.$eval('#toast', e => e.hidden), 'a card or a toast lies over the pause screen'); await page.tap('#toMenu'); await wait(500); await shot('15-menu-run-waiting'); res.menuWaiting = await text('#play');
   // 4. the spread player on the gut: the end card says why
   await fresh(); await page.tap('#play'); await wait(400); s = await adv('spread', 900); await wait(1200); s = await st();
   res.spread = { result: s.result && { lost: s.result.lost, kept: +s.result.kept.toFixed(2), marks: s.result.marks }, title: await text('#endTitle'), went: await text('#endWent'), advice: await text('#endAdvice'), retry: await text('#endRetry'), next: await text('#endNext') };
@@ -79,7 +79,7 @@ try {
   if (s.result?.won) { await page.tap('#endNext'); await wait(900); s = await st(); must(s.site === 'skin', 'Next did not open the knee'); await shot('25-knee-start'); await adv('clean', 200); await wait(500); await shot('26-knee-mid'); await adv('clean', 900); await wait(1500); s = await st(); res.skin = { won: s.result?.won, marks: s.result?.marks, next: await text('#endNext') }; await shot('27-end-knee'); }
   await page.tap('#endMap'); await wait(700); s = await st(); res.map = { screen: s.screen, held: s.held, marks: s.marks, count: await text('#mapCount'), card: await text('#siteCard'), ladder: await text('#ladder') }; await shot('28-map'); res.fitMap = await fits();
   const trait = await page.$('#traits button:not([disabled])'); if (trait) { await trait.tap(); await wait(300); res.traits = (await st()).traits; await shot('29-marrow-chosen'); must(res.traits.length === 1, 'a trait was not chosen'); }
-  await page.evaluate(() => document.getElementById('map').scrollTo(0, 9999)); await wait(200); await shot('30-map-lower');
+  await page.evaluate(() => { for (const e of [document.getElementById('map'), ...document.querySelectorAll('#map *')]) if (e.scrollHeight > e.clientHeight + 4) e.scrollTop = 9999; }); await wait(200); await shot('30-map-lower');
   await page.tap('#mapBack'); await wait(400); await page.tap('#guideButton'); await wait(500); res.guide = { count: await text('#guideCount'), seen: (await st()).seen }; await shot('31-guide'); await page.tap('#guideBack'); await wait(300); await shot('32-menu-after');
   await page.reload(); await menu(); s = await st(); res.kept = { held: s.held, marks: s.marks, traits: s.traits }; must(s.held.length === res.map.held.length, 'the campaign did not survive a reload');
   // 7. a round 2 save continues
