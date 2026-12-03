@@ -18,10 +18,11 @@ const want = {
   'company, two readings from one workshop': s => s.stage === 3 && !s.late && s.co.shops.some(shop => shop.fresh >= 2),
   'company, a sign on a chart': s => s.stage === 3 && !s.late && !s.co.at && sim.view(s).co.shops.some(shop => shop.sign),
   'company, a workshop standing still after its reset': s => s.stage === 3 && !s.late && s.co.shops.some(shop => shop.stop > 0),
-  'company, a reset waiting for the second reading after it': s => s.stage === 3 && !s.late && s.co.shops.some(shop => shop.judge?.left === 1),
+  'company, a reset waiting on its next 40': s => s.stage === 3 && !s.late && s.co.shops.some(shop => shop.judge && shop.stop === 0 && !shop.proved && shop.bm > 0),
+  'company, a door check just changed': s => s.stage === 3 && !s.late && s.co.shops.some(shop => shop.band > 0 && !shop.proved && !shop.judge && shop.held),
   'company, after the first change of method': s => s.stage === 3 && !s.late && s.co.changes === 1,
   'company, after the second change of method, a door check set': s => s.stage === 3 && !s.late && s.co.changes === 2 && s.co.shops.some(shop => shop.band > 0),
-  'company, goal reached, not handed over': s => s.stage === 3 && !s.late && sim.canHandoff(s),
+  'company, the count met, the line steady, not handed over': s => s.stage === 3 && !s.late && sim.canHandoff(s),
   'conglomerate, the Company kept as a record': s => s.stage === 4 && s.late && Boolean(s.co),
 };
 const see = s => { for (const [name, when] of Object.entries(want)) if (!found[name] && when(s)) found[name] = s; };
@@ -33,6 +34,12 @@ const shop = sim.view(struck).co.shops.findIndex(one => one.sign);
 struck = sim.act(sim.act(sim.act(struck, 'pull', shop), 'pull', (shop + 1) % 3), 'set', shop);
 if (!sim.view(struck).co.tray.some(unit => unit.stale)) throw new Error('no struck-out unit');
 found['company, a struck-out unit on the tray'] = struck;
+// The count met and a workshop keeping Ravi waiting: the steady line, one workshop knocked off its mark, four minutes on (its next 40 take that long).
+let waiting = structuredClone(found['company, the count met, the line steady, not handed over']);
+waiting.co.shops[1].centre = 15000;
+waiting = sim.advance(waiting, 240);
+if (sim.canHandoff(waiting) || sim.view(waiting).co.shops[1].need !== 'back' && sim.view(waiting).co.shops[1].need !== 'thin') throw new Error('the failing workshop does not hold the handoff: ' + JSON.stringify(sim.view(waiting).co.shops.map(shop => [shop.need, shop.band, shop.batch])));
+found['company, the count met, a workshop keeping Ravi waiting'] = waiting;
 for (const name of Object.keys(want)) if (!found[name]) throw new Error(`never reached: ${name}`);
 const saves = {};
 for (const [name, state] of Object.entries(found)) {
@@ -41,7 +48,7 @@ for (const [name, state] of Object.entries(found)) {
 }
 writeFileSync(new URL('../saves-2.3.0.json', import.meta.url), JSON.stringify({
   build: sim.BUILD, key: 'intern:run:v3',
-  note: 'intern:run:v3 envelopes written by build 2.3.0 (the scripted sensible player, seed 1; walks/fixtures.mjs). Once 2.3.0 is live, never regenerate: later builds must load them.',
+  note: 'intern:run:v3 envelopes written by build 2.3.0 after its second fix round (the scripted sensible player, seed 1; walks/fixtures.mjs). saves-2.3.0-first.json holds the first build\'s. Once 2.3.0 is live, never regenerate: later builds must load them.',
   saves,
 }) + '\n');
 console.log(Object.keys(saves).map(name => `${name}: chapter ${saves[name].state.stage + 1}`).join('\n'));

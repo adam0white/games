@@ -203,7 +203,9 @@ const positions = {
   company: rules.advance(play('sensible', { until: s => s.stage === 3 }).state, 21),
   companyMid: play('sensible', { until: s => s.stage === 3 && s.co.changes === 1 && s.co.shops.filter(shop => shop.reads.length >= 3).length >= 2 && !s.co.at }).state,
   companySign: play('sensible', { until: s => s.stage === 3 && !s.co.at && rules.view(s).co.shops.some(shop => shop.sign) }).state,
-  companyDone: play('sensible', { until: s => s.stage === 3 && s.co.count >= 1_860_000 }).state,
+  companyDone: play('sensible', { until: s => s.stage === 3 && rules.canHandoff(s) }).state,
+  // The count met and one workshop knocked off its mark: Ravi waits (its next 40 take about four minutes).
+  companyWaiting: (() => { const s = structuredClone(play('sensible', { until: s => s.stage === 3 && rules.canHandoff(s) }).state); s.co.shops[1].centre = 15000; return rules.advance(s, 240); })(),
   late: play('sensible', { until: s => s.stage === 4 && s.late.order }).state,
   almost: play('sensible', { until: s => s.stage === 6 && s.late.worlds === 2 && s.late.order && rules.view(s).late.eta < 3 }).state,
 };
@@ -231,6 +233,8 @@ try {
     await seeded(page, size.tag, 'company-sign', positions.companySign, { tabs: ['bench'] });
     await seeded(page, size.tag, 'company-mid-tr-kitchen', positions.companyMid, { lang: 'tr', theme: 'kitchen', tabs: ['people'] });
     await seeded(page, size.tag, 'company-done-garden', positions.companyDone, { theme: 'garden' });
+    await seeded(page, size.tag, 'company-waiting', positions.companyWaiting, { tabs: ['bench'] });
+    await seeded(page, size.tag, 'company-waiting-tr', positions.companyWaiting, { lang: 'tr' });
     if (onlyCompany) { await browser.close(); if (failed) break; continue; }
     if (size.full && !quick) await firstChapter(page, size.tag);
     await seeded(page, size.tag, 'bench-open', positions.benchOpen);

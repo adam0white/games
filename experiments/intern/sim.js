@@ -4,6 +4,7 @@
 // rules (sim-v1.js), carried inside this state as `late`.
 import * as v1 from './sim-v1.js';
 import * as company from './company.js';
+export { company };   // the checks read the Company's rules through the same (possibly edited) module the run uses
 
 export const BUILD = '2.3.0';
 export const NEED = 2;            // demonstrations of each shape before Mina tries

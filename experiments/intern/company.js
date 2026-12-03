@@ -141,9 +141,10 @@ export function advance(co, ticks, away = false, said = []) {
         shop.bm = rest * made; shop.bg = rest * good; shop.bb = rest * back; shop.bs = rest;
         // The first 40 since a reset are its verdict: how many of them went out good, against how many did before.
         // "Helped" is said only of a workshop these 40 show steady; one still failing is told so, better or not.
+        // One unit either way in 40 is no change.
         if (!shop.proved && shop.judge) {
           const now = Math.min(40, Math.round(shop.lg / 1000)), was = shop.judge.was, fine = Math.round(shop.lb / 1000) < LEVEL && Math.round(shop.lg / 1000) >= FLOOR;
-          said.push([now < was ? 'coHurt' : !fine ? 'coShort' : now > was ? 'coHelped' : 'coSame', (i + 1) * 10000 + now * 100 + was]);
+          said.push([now <= was - 2 ? 'coHurt' : !fine ? 'coShort' : now >= was + 2 ? 'coHelped' : 'coSame', (i + 1) * 10000 + now * 100 + was]);
           shop.judge = null;
         }
         shop.proved = true;
@@ -355,12 +356,13 @@ export function view(co) {
   const here = shop => shop.bands.find(o => o.band === shop.band).rate;
   const better = ids.find(i => shops[i].held && shops[i].proved && !shops[i].need && shops[i].bands.some(o => o.rate > here(shops[i]) * 1.05)) ?? -1;
   const live = tray.find(unit => !unit.stale);
-  if (co.at) suggest = { what: 'read', shop: co.at.shop };
+  // The handoff, once it is open, is what the card offers: a sample left on the tray does not hide it.
+  if (done && line) suggest = { what: 'handoff', shop: -1 };
+  else if (co.at) suggest = { what: 'read', shop: co.at.shop };
   else if (ready >= 0) suggest = { what: 'set', shop: ready };
   else if (top >= 0) suggest = shops[top].waiting ? { what: 'take', shop: top } : room > 0 ? { what: 'pull', shop: top, why: shops[top].need } : { what: 'take', shop: live.shop };
   else if (live) suggest = { what: 'take', shop: live.shop };
   else if (better >= 0) suggest = { what: 'band', shop: better, band: shops[better].bands.slice().sort((x, y) => y.rate - x.rate)[0].band };
-  else if (done && line) suggest = { what: 'handoff', shop: -1 };
   // The count is met and a workshop is on its first 40 since a reset: a dot from it shows early where the reset left it.
   else if (done) { const on = shops.findIndex(shop => !shop.proved); suggest = room > 0 ? { what: 'pull', shop: on, why: 'proving' } : { what: 'wait', shop: on }; }
   else suggest = { what: 'pull', shop: ids.sort((x, y) => shops[x].seen - shops[y].seen || x - y)[0], why: 'calm' };
@@ -390,7 +392,7 @@ export function restore(co) {
   // A save made before the second fix round of 2.3.0 lacks three things: they are filled in, and a verdict that was
   // waiting on two readings is dropped (verdicts are now told from the next 40 made).
   if (co && typeof co === 'object' && Array.isArray(co.shops)) {
-    if (co.spare === undefined) co.spare = 0;
+    if (co.spare === undefined) { co.spare = 0; if (Number.isSafeInteger(co.count) && co.count > GOAL) co.count = GOAL; }   // the first build's order was longer
     for (const s of co.shops) if (s && typeof s === 'object') { if (s.proved === undefined) s.proved = true; if (s.judge && 'left' in s.judge) s.judge = null; }
   }
   if (!co || typeof co !== 'object' || !natural(co.count) || co.count > GOAL || !natural(co.changes) || co.changes > METHODS.length ||

@@ -727,13 +727,19 @@ function strip(v) {
     if (o) {
       const pay = o.have >= o.cost;
       put('suggestName', [offerName(o), offerFor(o)].filter(Boolean).join(' '));
-      put('suggestNote', effect(o).join(' · '));
-      put('suggestCost', pay ? t(o.cur, { n: o.cost }) : lacking('suggest') ? short(o) : t(o.cur, { n: t('needMore', { have: o.have, cost: o.cost }) }));
+      // A tap on the greyed card: its note says what is missing for two seconds, in the room the note already has
+      // (the price beside the name keeps its width, so the name does not rewrap and the card keeps its height).
+      const note = $('suggestNote'), missing = !pay && lacking('suggest');
+      if (missing && !note.style.minHeight) note.style.minHeight = note.offsetHeight + 'px';
+      if (!missing && note.style.minHeight) note.style.minHeight = '';
+      put('suggestNote', missing ? short(o) : effect(o).join(' · '));
+      put('suggestCost', pay ? t(o.cur, { n: o.cost }) : t(o.cur, { n: t('needMore', { have: o.have, cost: o.cost }) }));
       button.disabled = !pay || justSold('suggest');
       button.dataset.lack = pay ? '' : String(o.cost - o.have);
       button.dataset.buy = offerId(o);
     } else {
       put('suggestName', t('nothingToBuy')); put('suggestNote', ''); put('suggestCost', '');
+      $('suggestNote').style.minHeight = '';
       button.disabled = true;
       button.dataset.buy = '';
     }
@@ -841,7 +847,7 @@ function lineTab(v) {
       const sh = vv.co.shops[i], would = b => { const o = sh.bands.find(x => x.band === b); return o ? t('coWould', { rate: perSecond(o.rate), back: o.of40 }) : t('coWouldWait'); };
       const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
       set(check, sh.band ? t('coCheck', { band: bandName(sh.band) }) : t('coCheck0'));
-      set(now, sh.stop > 0 ? t('coStopped', { n: sh.stop }) : !sh.proved ? t('coSince', { made: sh.since[0] }) : t('coNow', { rate: perSecond(sh.rate), back: sh.batch[1] }));
+      set(now, sh.stop > 0 ? t('coStopped', { n: sh.stop }) : !sh.proved ? t('coSince', { made: sh.since[0], back: sh.since[1] }) : t('coNow', { rate: perSecond(sh.rate), back: sh.batch[1] }));
       // The row's flag is the same answer Jo, the card and the tab's badge give: company.js `need`.
       set(flag, sh.need ? t('coFlag_' + sh.need) : '');
       $('shop-' + i).dataset.need = sh.need ?? '';
@@ -933,7 +939,7 @@ function coStrip() {
     const g = voices(co).card, button = $('suggest');
     let name = '', note = '', what = '';
     if (g.what === 'handoff') { name = t('coHandoff'); note = t('coReady'); what = 'handoff'; }
-    else if (g.what === 'wait') { name = t('coSugWait', { n: g.shop + 1 }); note = t('coSince', { made: co.shops[g.shop].since[0] }); }
+    else if (g.what === 'wait') { name = t('coSugWait', { n: g.shop + 1 }); note = t('coSince', { made: co.shops[g.shop].since[0], back: co.shops[g.shop].since[1] }); }
     else {
       const sh = co.shops[g.shop], vars = { n: g.shop + 1 };
       what = [g.what, g.shop, g.band ?? ''].join('-');
@@ -944,7 +950,7 @@ function coStrip() {
       else if (g.what === 'pull' && g.why === 'proving') { name = t('coSugWait', vars); note = t('coSugProvingNote', { made: sh.since[0] }); }
       else if (g.what === 'pull' && g.why === 'new') { name = t('coSugPull', vars); note = t('coSugNewNote'); }
       else if (g.what === 'pull' && g.why === 'thin') { name = t('coSugPull', vars); note = t('coSugThinNote', { good: sh.batch[0] - sh.batch[1] }); }
-      else if (g.what === 'pull') { name = t('coSugPull', vars); note = t('coSugPullNote', { back: sh.batch[1] }); }
+      else if (g.what === 'pull') { name = t('coSugPull', vars); note = sh.proved ? t('coSugPullNote', { back: sh.batch[1] }) : t('coSugEarlyNote', { back: sh.since[1], made: sh.since[0] }); }
       else if (g.what === 'set') { name = t('coSugSet', { ...vars, shift: signed(-sh.proposal.shift) }); note = t('coSugSetNote', { k: sh.proposal.n, give: sh.proposal.give, stop: STOP }); }
       else { const o = b => sh.bands.find(x => x.band === b).rate; name = t('coSugBand', vars); note = t('coSugBandNote', { a: perSecond(o(sh.band)), b: perSecond(o(g.band)) }); }
     }
@@ -1009,7 +1015,7 @@ function voice() {
     const co = lineView(state.co), jo = voices(co, coShown, state.t - said.at <= SAID_FOR ? said : null).jo;
     if (!jo.event) {
       const sh = co.shops[jo.shop], needy = ['sign', 'new', 'back', 'thin'].includes(jo.k);
-      standing = t('jo_' + (jo.wait && needy ? 'wait' : jo.k), { n: jo.shop + 1, back: sh?.batch[1] ?? 0, good: sh ? sh.batch[0] - sh.batch[1] : 0, made: sh?.since[0] ?? 0, ...co.account, sets: co.account.sets, spare: co.account.spare, reads: co.account.reads });
+      standing = t('jo_' + (jo.wait && needy ? 'wait' : jo.k === 'back' && !sh.proved ? 'backEarly' : jo.k), { n: jo.shop + 1, back: sh?.batch[1] ?? 0, good: sh ? sh.batch[0] - sh.batch[1] : 0, made: sh?.since[0] ?? 0, ...co.account, sets: co.account.sets, spare: co.account.spare, reads: co.account.reads });
       said = { k: 'jo', a: 0, at: -2 - ['sign', 'new', 'back', 'thin', 'proving', 'fine', 'calm', 'ready'].indexOf(jo.k) * 10 - jo.shop };
     }
   }
@@ -1026,7 +1032,8 @@ function voice() {
     shift: signed(said.a % 1000 - 500), now: Math.floor(said.a / 100) % 100, was: said.a % 100,
     lead: t(state.stage >= 2 ? 'leadTown' : 'leadStreet'), district: auto ? t('d' + said.a % 100) : said.a >= 1 && said.a <= 8 ? t('d' + said.a) : '', who: t('roleName' + Math.min(6, Math.max(0, said.a))) });
   const atBench = state.stage === 0 || tab === 'bench';
-  let stale = !standing && state.stage > 0 && state.t - said.at > SAID_FOR;
+  // A line that belongs to the bench is not shown on the other tabs: there it has had its time at once.
+  let stale = !standing && state.stage > 0 && (state.t - said.at > SAID_FOR || (!atBench && BENCH_SAID.has(said.k)));
   // In the street and the town a quote that has had its time gives the slot to the one thing that waits, if any.
   if (stale && (state.stage === 1 || state.stage === 2) && !state.late && !state.co && screen === 'play') {
     const v = view(state), o = v.suggest;
