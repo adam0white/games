@@ -131,10 +131,14 @@ export function tutorCanSkip(s, tutor) {
 
 export function stepTutor(s, tutor, target) {
   const lesson = TUTOR[tutor.at], was = s.x;
-  // Never finish a story night or run out of light outside the lesson about fading.
+  // Never finish a story night or run out of light outside the lesson about fading. Round fourteen (a blind phone player: the flame
+  // drained while the practice waited for the first slide, and each brush of the reeds dimmed it): outside that lesson the flame
+  // never falls, so a lesson cannot leave the player in the dark.
   s.bonus = -s.y;
-  if (!lesson.fade) s.light = Math.max(0.76, s.light);
+  const lit = Math.max(0.76, s.light);
+  if (!lesson.fade) s.light = lit;
   step(s, target);
+  if (!lesson.fade && !s.over) s.light = Math.max(lit, s.light);
   const events = s.events;
   if (s.over || events.includes('hurt')) return retry(s, tutor, 'hit');
   if (lesson.fade && s.light < 0.12) return retry(s, tutor, 'dark');

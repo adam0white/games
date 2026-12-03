@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=23';
-import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=9';
+import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=10';
 import { policies } from './policies.mjs';
 
 function practice(seed = 2026) {
@@ -195,7 +195,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=24');
+  const { tables: words } = await import('./words.js?v=25');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutSteerMouseAgain', 'tutSteerKeysAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
@@ -207,13 +207,15 @@ test('every retry and miss names a cause the page has words for', async () => {
 // Third blind pair, 2026-12-01, the native reader's review: one Turkish name for the force field, and Lantern's own Turkish wording of the
 // recording switch and notice. English keeps the kit's words; the kit itself is unchanged, since other games word their switch their own way.
 test('Turkish names the force field one way and words the recording switch as Lantern does', async () => {
-  const { tables: words } = await import('./words.js?v=24'), { WORDS: LAB } = await import('../kit/lab.js');
+  const { tables: words } = await import('./words.js?v=25'), { WORDS: LAB } = await import('../kit/lab.js');
   const tr = Object.values(words.tr).filter(v => typeof v === 'string');
   assert.deepEqual(tr.filter(v => /koruma alan/i.test(v)), [], 'no "koruma alanı" left');
   assert.equal(words.tr.powerName_field, 'Kalkan');
-  assert.equal(words.tr.record, 'Oynanışımı oyun laboratuvarıyla paylaş');
-  assert.ok(words.tr.notice.startsWith('Oyun laboratuvarı oynanışını kaydeder,') && words.tr.notice.includes('“Oynanışımı oyun laboratuvarıyla paylaş” işaretini kaldır'), 'the notice names the switch as it reads');
-  assert.equal(words.tr.notice.replace('oynanışını', 'oyunu').replace('Oynanışımı oyun laboratuvarıyla paylaş', 'Bu oyunu oyun laboratuvarı için kaydet'), LAB.tr.notice, 'the same notice as the kit\'s in meaning: only the two wordings differ');
+  // Round fourteen (a blind player: the Turkish switch said "share" where the English says "Record", and it records): it says "record" too.
+  assert.equal(words.tr.record, 'Oynanışımı oyun laboratuvarı için kaydet');
+  assert.ok(!/paylaş/.test(words.tr.record), 'the switch records, so it does not say share');
+  assert.ok(words.tr.notice.startsWith('Oyun laboratuvarı oynanışını kaydeder,') && words.tr.notice.includes('“Oynanışımı oyun laboratuvarı için kaydet” işaretini kaldır'), 'the notice names the switch as it reads');
+  assert.equal(words.tr.notice.replace('oynanışını', 'oyunu').replace('Oynanışımı oyun laboratuvarı için kaydet', 'Bu oyunu oyun laboratuvarı için kaydet'), LAB.tr.notice, 'the same notice as the kit\'s in meaning: only the two wordings differ');
   assert.equal(words.en.notice, LAB.en.notice); assert.equal(words.en.record, LAB.en.toggle);
   assert.ok(words.en.shopHow && words.tr.shopHow && /Crashes \(how a wreck looks\) and victories \(the show at dawn\)/.test(words.en.gotTap) && /Çarpışma efektleri ve zaferler \(.+\)/.test(words.tr.gotTap), 'How it works says what crashes and victories are (three short lines since round six)');
 });
@@ -316,7 +318,7 @@ test('a slide toward the next ember that ends before it is laid still counts: "g
 });
 
 test('round ten words: the Turkish fixes, one name for the settings toggle, a reed line without colour, keys and readouts in both languages', async () => {
-  const { tables: words } = await import('./words.js?v=24');
+  const { tables: words } = await import('./words.js?v=25');
   const tr = words.tr, en = words.en;
   assert.equal(tr.goalStat.replace('{low}', 'can'), 'sonraki gece ya da kule için +1 can');
   assert.ok(tr.riverWhat_gentle.includes('yedek bir canla') && !/kalp/.test(tr.riverWhat_gentle));
@@ -325,8 +327,29 @@ test('round ten words: the Turkish fixes, one name for the settings toggle, a re
   for (const key of ['hitWhat_pass', 'lampWhat_flame']) assert.ok(tr[key].endsWith('Meydan okumalarda ve sıralamalarda hep bu ayar kullanılır.'), key);
   assert.ok(!/Kaza|kaza/.test(Object.values(tr).join(' ').replace(/kazan/gi, '')), 'no "kaza" left for a crash effect');
   for (const t of [en, tr]) {
-    assert.equal(t.setMore, t.setLess, 'the settings toggle keeps one name');
+    assert.notEqual(t.setMore, t.setLess, 'round fourteen: on page 2 the settings toggle names the way back, not "More settings"');
     assert.ok(!/green|yeşil/i.test(t.brush), 'the reed line does not rely on a colour');
     for (const key of ['fuelText', 'heartsText', 'keysLine', 'keysSteer', 'pulseKey', 'touchGoDesk', 'dayMine', 'dayMineEver', 'resultBestDay', 'emptyPhoneDay']) assert.ok(t[key], key);
+  }
+});
+
+// Round fourteen (a blind phone player in How to play: the flame drained while the practice waited for the first slide, and the boat sat in
+// the reeds while the blue light went by): outside the lesson about fading the flame never falls, at rest or in the reeds.
+test('outside the fade lesson the practice never lowers the flame', () => {
+  const run = practice(2026), { s, tutor } = run;
+  const start = s.light;
+  until(run, () => s.t > 8, stopped, 9);
+  assert.equal(tutor.at, 0, 'still waiting for the first slide');
+  assert.ok(s.light >= start, `the flame held while the practice waited (${start} -> ${s.light})`);
+  // Into the reeds on the shield lesson: hold far past the bank.
+  for (const seed of [1, 99, 2026]) {
+    const r = practice(seed);
+    r.tutor.at = 5; startTutor(r.s, r.tutor);
+    const lit = r.s.light;
+    let brushes = 0;
+    until(r, ({ s }) => s.t > 6, ({ s }) => centre(s, s.y) - 1, 7);
+    for (let i = 0; i < 2 / DT; i++) { r.tutor.steering = true; stepTutor(r.s, r.tutor, centre(r.s, r.s.y) - 1); brushes += r.s.events.includes('brush'); }
+    assert.ok(r.s.light >= lit, `seed ${seed}: the reeds did not dim the practice's flame (${lit} -> ${r.s.light})`);
+    assert.ok(r.s.brushed, `seed ${seed}: the boat is in the reeds`);
   }
 });

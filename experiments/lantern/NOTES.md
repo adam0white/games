@@ -2242,3 +2242,97 @@ cross-tab timing on a slow phone (the F9 fix narrows the window, it does not clo
 
 **Seen, not changed.** At 844x390 Spark's opening line ("Spark, night 1. The lantern is out...") runs under the spark button
 (screenshot, chromium). Not in the review; left for a layout round.
+
+## Round fourteen: the thirteenth blind pair (2026-12-03)
+
+Source: two blind first-time players on the live build, one on a phone (touch, 390x844 and 844x390) and one on a desktop with the
+keyboard only. Each finding was reproduced on origin/main (ac1d0d23) before any change. Difficulty is untouched: speeds, density,
+collision, catch radius, grace, prices, unlock order and the recording default are as they were; `sim.js` is unchanged.
+
+**Verdicts and changes.**
+1. Real. Menu on a side mode's end screen opened about:blank (Tide, Spark, Duet; Endless and Tower were fine). `#toHome` clicks
+   `#toMenu` and then calls `show('menu')`; each `show()` calls `dropRun()`, and `history.back()` is async, so the second call still saw
+   the run's entry and went back twice (Race too). `dropRun()` now marks the entry as not the run's before going back. Pass the Flame's
+   Menu, Endless and Tower were already fine; the check covers all seven.
+2. Real. The hazard outlines are drawn on the main canvas, and the menu veil, see-through buttons, cards and sheets let them through.
+   `rimOn()` draws rims (2D, 3D and the modes) only while the screen is `play`. The pause button is no longer in the HUD rim list: a rock
+   under it fades it (`#pause.see`, as the other HUD parts), and the overlay clips the button's box, so no ring sits beside it. Round
+   twelve's HUD checks are unchanged.
+3. Real. A run focused the pause button, so Enter and Space paused. The river canvas (`tabindex=-1`, labelled "The river") takes focus
+   instead; P and Escape pause as before, and Spark's own focus on its button and the relay's keys are unchanged.
+4. Real. Nothing had focus on the first screen or back at the menu. The menu focuses its first visible `button.main` (Play), unless focus
+   is already in the menu; at boot too. "No" on the name prompt focuses Play again; Details on the recording notice focuses its switch;
+   Escape from a mode card lands on Play.
+5. Partly real. The tester's server answered `/lab-api/board` with 404, which hid the Leaderboard's tick; on production the tick shows
+   whenever the board answers. The tick now always shows (except on a portal copy that does not share), says when the board is down, and
+   "No" on the name prompt says the choice is on the Leaderboard. The Turkish switch now says "kaydet" (record), as the English does; it
+   said "paylaş" (share). The default and what is sent without consent are unchanged.
+6. Real. The headline counted only this run's embers; the parts also listed a run left at the pause card, a refund or a restart's price.
+   The headline is now this run plus those, so the parts sum to it (a new "−N embers" line covers a net loss). In Duet, which banks half
+   the catch, the run is one part ("+N from this run"), so its parts add up too.
+7. No true overlap: the shop list was scrolled (scrollTop 830), so the "Victories" heading was clipped right under the purchase line. The
+   empty line now says what it is for, a rule divides it from the list, and a scrolled list fades in at its top.
+8. Real. Settings' toggle kept "More settings" and its lit state on page 2. It now reads "Back to page 1" / "1. sayfaya dön", unlit.
+   (Round ten's "one name" assertion is replaced.)
+9. Real. "Tap", "thumb" and the like now read as input-neutral ("Choose", "Press again", "a finger's slide"); View and controls says the
+   three steering choices are for touch and the keys work the same whichever is chosen.
+10. Real. The locked rows follow the screen's layout, not `UNLOCK` order. The order is kept (owner rule: player-facing lists are not
+    reordered) and the next row to open says "Opens next, when you reach dawn on night N"; the menu line reads "1 of 8 game modes open ·
+    one more at each dawn".
+11. Both real. Endless and daily titles read "Scored N points". The solid sticky Back row showed as a dark box on cards that fit
+    (Today's river, the Tide picker): `.fits` makes it see-through when nothing scrolls under it.
+12. Changed. Floes in 2D are drawn as jagged plates with cracks and a dark edge (valleys on the hitbox circle, points 6% past it), the
+    default; the old round look is a setting, `ice: shard | round` (`lantern:set:ice`, Settings page 2). 3D and the modes are unchanged.
+13. The rule exists: `QUICK 0.2, REFUND 0.5, AGAIN_SAME 0.5, AGAIN_NEW 0.75` (a story night with bought stats that ends before 20% gets
+    half the stats back; the same stats cost 50% on the same river, 75% on a new one). Only the button's words changed: it now names the
+    price on both rivers and what it buys.
+14. Real, two causes. The practice let the flame drain to its floor (0.76) while it waited, and reeds dimmed it; outside the fade lesson
+    the flame now never falls. A finger that slid past the bank kept that overshoot, so a slide back did nothing until it was undone (the
+    "stuck in reeds" screenshot, likely cause: the tester's touch log was not replayed); a slide past the bank now re-anchors at the
+   bank's edge (the clamped target), so the first move back steers. This applies to every run's slide steering; a flick to the bank
+   followed by a 1 px jitter still reaches the bank (probe, chromium).
+15. Real. A resize pause now says "Paused: the window changed size". At 844x390 Spark's opening line ran under the spark button; while
+    the button shows, the line stops short of it.
+
+**Owner calls.**
+- Mode order. Recommendation: lay the locked rows out in `UNLOCK` order (daily, tide, spark, endless, tower, duet, flame, race), so the
+  list reads 1 to 8; it moves rows players know, so it waits for Adam.
+- Ice look. Jagged is the default; round stays a setting. A second look in 3D was not made.
+- Difficulty, not changed: the night 2 wall, the daily feeling harsh, and little look-ahead in landscape.
+- The Turkish switch wording: "kaydet" replaces a native reader's "paylaş" (2026-12-01). A native reader should confirm the new strings.
+
+**Saves.** One new key, `lantern:set:ice` (`shard` or `round`, default `shard`), through kit/settings.js; `lantern round fourteen` asserts
+it is written and read back. No key was renamed, removed or reformatted. kit files are unchanged.
+
+**lab-ai.** Not changed: it imports `sim.js?v=23` and `sim.js` is unchanged. Parity: P1 0 of 359,887 ticks differ; P2 240 of 240.
+
+**Versions.** `words.js?v=25` (index.html, tutorial.test.mjs, the five modes); `tutorial.js?v=10` (index.html, tutorial.test.mjs,
+phone.mjs's in-page import and round six's pin); modes spark, tide, duet, race `?v=27`, flame `?v=21`. `sim.js` stays `?v=23`.
+
+**Checks.** New `lantern round fourteen` (in `WITH.lantern`). Run on origin/main with each assertion caught separately, every part fails:
+Menu leaves the page from Tide, Spark, Duet and Race; no focus on Play at boot or after Menu (Tide, Spark, Duet, Endless, Tower); the run starts on Pause and
+Enter pauses; a far rock reads as bright behind the pause card as in play (230 against 230); no fade under the pause button; no resize
+line; headline 3 over parts summing to 6, and Duet's parts missing the run; a slide back from past the bank does not move the boat
+(chromium only: it sends raw touch moves through CDP); Details, "No" and the endless title; no tick with the board down; a panel
+behind Back; no ice setting. The Spark 844x390 part was not reached on origin (that run stopped at the missing ice row); a probe on
+origin measured the line's right edge at 832 px over the button's left edge at 750 px. Pass the Flame's Menu and Endless and Tower
+already worked on origin; their parts guard the fix. New node test in `tutorial.test.mjs`: the practice's flame does not fall while it
+waits or in the reeds (fails on origin's tutorial.js, 1 -> 0.83).
+
+**Changed assertions.** `lantern` (main): with the board down the tick shows, unticked (it was hidden). `lantern first run`: the card
+after a run left at the pause card reads "5 caught · +4 from the run you left…" under "+9 embers" (was "+4…" under "+5", the finding).
+`lantern round nine`: the total is the bank before plus the signed headline. `lantern round ten`: page 2's toggle reads "Back to page 1".
+`lantern round six`: pins `tutorial.js?v=10`. The againPrices, shop and mode-lock strings follow the new words. Node: round ten's "one name
+for the settings toggle" is reversed; the Turkish record switch is "kaydet".
+
+Node suites (`scripts/*.test.mjs` with `tutorial.test.mjs`, 363 of 363; this is also `check:lane`), lab-ai tests (163 of 163),
+`bots.mjs 30`, parity, first-minute and the five mode bots pass. Phone, the whole Lantern list on the final tree: chromium 30 of 31,
+webkit 30 of 31. The one failure on both is `lantern compact menu and results` at 844x390 returning (menu 462 > 390, the 3D offer off
+screen); origin/main fails it identically in chromium (run this round), so it is not this round's; cause unresolved. `lantern round
+twelve` passed in both full runs this time (0 hidden frames).
+
+**Not verified.** A real phone; a screen reader on the river canvas's label; the rims fix in 3D and first person by pixels (2D only);
+the jagged ice in 3D and first person (the setting draws 2D only); the tester's own touch log was not replayed, so the reed cause is the
+likely one; Turkish strings added this round await a native reader.
+
+**Seen, not changed.** The 2D floe's points reach 6% past its hitbox; the hitbox is unchanged.
