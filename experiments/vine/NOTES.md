@@ -286,3 +286,7 @@ Two stars to open the next bed is a rule decided here, not a setting. The casual
 ## 2026-11-29: music louder
 
 The owner heard no music in the small games. Measured offline (kit/music.js alone, calm mid-run mood, RMS above 300 Hz, where a phone speaker plays): Lantern's score at its volume 0.8 is -37.2 dB; this game's was -45.7 dB at volume 0.3. Volume is now 0.8, which puts it at about -37.3 dB, within 2 dB of Lantern's. The worst-case peak stays under 0.3. The effects are now relatively quieter against the bed than the earlier rule ("bed under a quarter of the quietest effect") allowed. Nobody has listened yet: check that the cues still cut through.
+
+## 2026-12-03: the daily bed must also pass the casual gardener
+
+The owner called the daily bed impossible: the bindweed reaches the window before the vine can. Measured: on the bed of 2026-12-03 uncut bindweed chokes the window at 4 to 7 s (par 16.4 s); the skilled gardener takes three stars, the casual gardener wins 0 of 12. Over 40 daily beds the casual gardener won 0 of 6 on 13. `fairSeed` asked only the skilled gardener. From local date 2026-12-04 (`DAILY_FAIR_FROM`) the daily bed must also give the casual gardener 3 wins of 4 at the brisk pace (`DAILY_CASUAL`, `dailyBedSeed`). On 60 days, with 10 fresh casual runs each: no day under 2 wins, 45 days at 7 or more. Picking the bed took at most 283 ms in Node. Earlier dates keep their bed. Not changed: the bindweed's speed in the daily (progress 9) and the teaching of the cut.
