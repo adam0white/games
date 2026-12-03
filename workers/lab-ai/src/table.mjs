@@ -14,7 +14,9 @@ export const REFEREES = { pitch: { v: PITCH_VERSION, allows: pitchAllows } };
 
 // Add a game here to give it tables. `seats` is how many players a game needs before it can start.
 export const TABLE = {
-  games: { pitch: { seats: 2 }, pisti: { seats: 2 } },
+  // pair (Know Each Other) has no referee: its moves are locked and encrypted, so the server cannot read them to check
+  // them; each phone checks the other's against its lock (experiments/pair/net.js).
+  games: { pitch: { seats: 2 }, pisti: { seats: 2 }, pair: { seats: 2 } },
   bytes: 300, messages: 12, windowMs: 1000,
   moves: 800, ints: 8, span: 1_000_000,
   // Every storage write is billed. A socket may send at most `writes` frames that can write (a seat, a move, a vote) in a
