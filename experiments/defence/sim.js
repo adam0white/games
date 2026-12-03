@@ -25,11 +25,11 @@ export const DT = 0.05;                 // seconds per tick
 export const TPS = 20;                  // ticks per second
 export const WORLD = { w: 360, h: 600 };
 export const HOME = { x: 180, y: 548, r: 26 };
-export const VITALITY = SITES.gut.vit;
+export const VITALITY = 22; // rounds 1 and 2
 export const START_PROTEIN = SITES.gut.prot;
 export const FIRST_WAVE_AT = SITES.gut.firstAt; // seconds after the run begins
 export const CALM = SITES.gut.calm;             // seconds between waves
-export const SIGNAL_FROM = SITES.gut.signalFrom; // the wave from which signalling is offered on site 1 (1-based)
+export const SIGNAL_FROM = 3; // the wave from which signalling is offered on site 1 (1-based)
 
 // The gut's map and its round 2 waves under their old names (exports only grow).
 export const LANES = SITES.gut.lanes;
@@ -45,7 +45,7 @@ export const GROW = [6, 9];             // the first and second growth
 export const RANGE = [72, 90, 108];     // by level
 const EAT = { cap: [1, 1, 2], speed: 36, dps: 7, rest: 2, regen: 8, cleanse: 3, glut: 2, vsCluster: 3 };
 const RUSH = { cap: [3, 4, 6], speed: 112, burst: 22, regen: [3.6, 2.8, 2.0], vsFungus: 0.3, netCap: 4, netRegen: 2.6 };
-const MARK = { every: [1.3, 1.0, 0.8], speed: 150, hit: 3, tag: 3, slow: 0.5, amp: 1.5, cloudEvery: 1.1, cloudR: 28, cloudTag: 5 };
+const MARK = { every: [1.3, 1.0, 0.8], speed: 150, hit: 3, touch: 0.5, tag: 3, slow: 0.5, amp: 1.5, cloudEvery: 1.1, cloudR: 28, cloudTag: 5 };
 const HELP = { rate: [1.35, 1.5, 1.65], range: [125, 140, 155] };
 // How far a pool reaches: a helper's ring is wider (it reaches pools, not pathogens).
 export const rangeOf = p => p.kind === 'help' ? HELP.range[p.lv] : RANGE[p.lv];
@@ -53,7 +53,11 @@ const NET = { r: 24, secs: 3, slow: 0.5 };
 const HOT = { r: 100, secs: 12, cd: 20, rate: 2.0, move: 1.5, hold: 0.6, burn: 0.045 };
 export const SIGNAL = HOT;
 export const BREATH = { secs: 12, swing: 0.55 };
-const GATHER = 40;                      // the collector picks up drops this near its resting spot by itself
+const GATHER = 40;                      // rounds 1 to 3.0: the collector picks up drops this near its resting spot
+const RING = 110;                        // 0.3.1: it gathers everything inside this ring around its resting spot, and walks home by itself
+export const REST = [180, 404];         // where it rests before the player says otherwise
+export const FIRST_AFTER = 8, FIRST_CAP = 75; // the first wave comes this long after the first pool; with no pool, after the cap
+const RETRY_CALM = 8;                   // a second chance begins this long before its wave
 const DROP_LIFE = 30, CARRY = 3, COLLECTOR_RATE = 1.6, COLLECTOR_TOP = 50;
 const FUNGUS_DRAG = 0.5;               // a held fungus moves at this share of its speed
 const HOST_EVERY = 16, INCUBATE = 7, SHED_EVERY = 6, SHEDS = 5, SCAR = 2;
@@ -79,7 +83,7 @@ const memKind = k => k === 'coc' ? 'clu' : k;
 export const VERSUS = {
   eat: { bac: 1, vir: 0, fun: 2, cap: 0, clu: 2, coc: 1 },
   rush: { bac: 2, vir: 0, fun: 0, cap: 0, clu: 1, coc: 2 },
-  mark: { bac: 1, vir: 2, fun: 1, cap: 2, clu: 1, coc: 1 },
+  mark: { bac: 0, vir: 2, fun: 0, cap: 2, clu: 0, coc: 1 },   // 0.3.1: a puff kills a virus and strips a coat; anything bigger it only tags
   help: { bac: 1, vir: 1, fun: 1, cap: 1, clu: 1, coc: 1 },
 };
 
@@ -115,14 +119,20 @@ function atG(g, lane, d) {
 function nearestD(g, lane, x, y) { let best = 0, bd = Infinity; for (let d = 0; d <= g.paths[lane].len; d += 4) { const [px, py] = atG(g, lane, d); const q = (px - x) ** 2 + (py - y) ** 2; if (q < bd) { bd = q; best = d; } } return best; }
 export const laneLength = (lane, id = 'gut') => geo(id).paths[lane].len;
 export const at = (lane, d, id = 'gut') => atG(geo(id), lane, d);
-export const siteFor = s => siteOf(s.site);
+// A run begun under rounds 1 and 2 keeps the gut exactly as it was then (22 tissue, signal from wave 3, the old waves).
+const CLASSIC = { ...SITES.gut, vit: 22, signalFrom: 3, waves: CLASSIC_WAVES, ring: undefined, feed: undefined, rest: undefined, col: undefined };
+export const siteFor = s => s.opts?.classic ? CLASSIC : siteOf(s.site);
 export const wavesOf = s => s.opts?.classic ? CLASSIC_WAVES : siteFor(s).waves;
 export const waveCount = s => wavesOf(s).length;
+// 0.3.1 rules: every run but one continued from rounds 1 and 2. `noEase` is the known-bad switch for the first-minute changes.
+const modern = s => !s.opts.classic;
+const feedOf = s => (eased(s) && siteFor(s).feed) || HOST_EVERY; // seconds between a tissue cell's gifts of protein
+const eased = s => modern(s) && !s.opts.noEase;
 const has = (s, trait) => !!s.opts.traits && !s.opts.noTraits && s.opts.traits.includes(trait);
 
 // ---------------------------------------------------------------- a new run
 export function newRun(seed = 1, opts = {}, siteId = 'gut') {
-  const site = siteOf(siteId);
+  const site = opts.classic ? CLASSIC : siteOf(siteId);
   return {
     v: RUN_VERSION, site: site.id, seed, r: (seed * 2654435761) >>> 0, opts: { ...opts }, tick: 0, id: 1,
     phase: 'calm', wave: 0, next: site.firstAt * TPS, queue: [],
@@ -130,7 +140,7 @@ export function newRun(seed = 1, opts = {}, siteId = 'gut') {
     pools: site.niches.map(() => null),
     cells: [], foes: [], puffs: [], drops: [], nets: [],
     hosts: site.hosts.map(([x, y, lane], i) => ({ x, y, lane, inf: 0, timer: HOST_EVERY * TPS * (0.4 + 0.15 * i), shed: 0, cleanse: 0 })),
-    col: { x: HOME.x, y: HOME.y - 30, ax: HOME.x, ay: HOME.y - 30, carry: 0 },
+    col: opts.classic || opts.noEase ? { x: HOME.x, y: HOME.y - 30, ax: HOME.x, ay: HOME.y - 30, carry: 0 } : { x: HOME.x, y: HOME.y - 30, ax: (site.rest ?? REST)[0], ay: (site.rest ?? REST)[1], carry: 0 },
     mem: { bac: 0, vir: 0, fun: 0, cap: 0, clu: 0 },
     stats: { gathered: 0, spent: 0, bound: 0, leaks: 0, burned: 0, signals: 0, infectedSecs: 0, leakBy: { bac: 0, vir: 0, fun: 0 }, scars: 0, called: 0, cleansed: 0, cleared: 0, opened: 0, grown: 0, firstOpen: null, waveAt: [], leakLane: [], leakWave: [], faded: 0, retries: 0, split: 0 },
     cp: null, ev: [],
@@ -150,7 +160,7 @@ export function canSignal(s, n) { const p = s.pools[n]; return !done(s) && !!p &
 export function act(s, a) {
   if (done(s)) return false;
   const site = siteFor(s);
-  if (a.t === 'aim') { s.col.ax = Math.max(8, Math.min(WORLD.w - 8, +a.x)); s.col.ay = Math.max(40, Math.min(WORLD.h - 8, +a.y)); return true; }
+  if (a.t === 'aim') { if (!s.opts.looseAim && (!Number.isFinite(+a.x) || !Number.isFinite(+a.y))) return false; s.col.ax = Math.max(8, Math.min(WORLD.w - 8, +a.x)); s.col.ay = Math.max(40, Math.min(WORLD.h - 8, +a.y)); return true; }
   if (a.t === 'call') {
     if (!canCall(s)) return false;
     const bonus = Math.max(0, callBonus(s)); s.prot += bonus; s.next = s.tick; s.stats.called = (s.stats.called ?? 0) + 1;
@@ -182,7 +192,8 @@ export function act(s, a) {
     const src = s.pools[a.n]; src.cd = s.tick + HOT.cd * TPS; s.stats.signals++;
     for (const p of s.pools) if (p && Math.hypot(p.x - src.x, p.y - src.y) <= HOT.r) p.hot = s.tick + HOT.secs * TPS;
     s.zones = (s.zones ?? []).filter(z => z.until > s.tick);
-    s.zones.push({ x: src.x, y: src.y, until: s.tick + HOT.secs * TPS, n: a.n });
+    const free = !!s.opts.teach && modern(s) && s.stats.signals === 1; // the first signal of a player who has never signalled costs nothing
+    s.zones.push({ x: src.x, y: src.y, until: s.tick + HOT.secs * TPS, n: a.n, ...(free ? { free: true } : {}) });
     s.ev.push({ e: 'signal', n: a.n });
     return true;
   }
@@ -233,6 +244,9 @@ export function step(s) {
   if (done(s)) return;
   s.tick++;
   waves(s);
+  // the teaching place never leaves a newcomer with nothing to do: in its first waves, a stretch of `aid[1]` seconds
+  // with an empty spot and less than the cheapest pool costs ends with the marrow making the protein up to that cost
+  { const aid = eased(s) && !s.opts.noAid && siteFor(s).aid; if (aid && s.wave >= 1 && s.wave <= aid[0] && s.prot < COST.rush && s.pools.some(p => !p)) { s.dry = (s.dry ?? 0) + 1; if (s.dry >= aid[1] * TPS) { s.ev.push({ e: 'aid', n: COST.rush - s.prot }); s.stats.aid = (s.stats.aid ?? 0) + COST.rush - s.prot; s.prot = COST.rush; s.dry = 0; } } else if (s.dry) s.dry = 0; }
   const finalWaveCleared = s.phase === 'wave' && s.wave >= waveCount(s) && !s.queue.length && !s.foes.length;
   hosts(s);
   foes(s);
@@ -241,7 +255,8 @@ export function step(s) {
   collector(s);
   // inflammation: each burning zone costs tissue
   const zs = zonesNow(s);
-  if (zs.length && !s.opts.noInflame) { const burn = HOT.burn * (has(s, 'cool') ? TRAIT.cool : 1) * DT * zs.length; s.vit -= burn; s.stats.burned += burn; }
+  const paid = zs.filter(z => !z.free).length;
+  if (paid && !s.opts.noInflame) { const burn = HOT.burn * (has(s, 'cool') ? TRAIT.cool : 1) * DT * paid; s.vit -= burn; s.stats.burned += burn; }
   s.foes = s.foes.filter(f => !f.dead && !f.gone);
   if (s.nets?.length) s.nets = s.nets.filter(q => q.until > s.tick);
   { const before = s.drops.length; s.drops = s.drops.filter(d => d.age < DROP_LIFE * TPS); if (s.stats.faded !== undefined) s.stats.faded += before - s.drops.length - (s._picked ?? 0); s._picked = 0; }
@@ -260,8 +275,13 @@ export function nextWave(s) {
   return [...by.values()].map(e => ({ k: e.k, n: e.n, lanes: [...e.lanes].sort() }));
 }
 
+export const waiting = s => eased(s) && s.wave === 0 && s.phase === 'calm' && s.stats.opened === 0 && s.tick < FIRST_CAP * TPS;
 function waves(s) {
+  // the first wave waits for the first pool (a newcomer reads before anything walks in); with no pool it comes anyway
+  if (waiting(s)) s.next = Math.max(s.next, s.tick + FIRST_AFTER * TPS);
   if (s.phase === 'calm' && s.tick >= s.next) {
+    // the second chance goes back to here: the moment before this wave, with the protein held then
+    if (modern(s)) { s.cp = null; s.cp = JSON.stringify(toSave(s)); }
     const site = siteFor(s), w = wavesOf(s)[s.wave], g = GRADE.at(site.base + s.wave, { pace: 1 }), open = openLanes(s, s.wave);
     s.queue = [];
     for (const [k, n, lane, gap, off, hpf = 1] of w) for (let i = 0; i < n; i++) {
@@ -276,8 +296,6 @@ function waves(s) {
     while (s.queue.length && s.queue[0].at <= s.tick) { const q = s.queue.shift(); spawn(s, q.k, q.lane, 0, q.hp, q.speed); }
     if (s.wave < waveCount(s) && !s.queue.length && !s.foes.length) {
       s.phase = 'calm'; s.next = s.tick + siteFor(s).calm * TPS; s.ev.push({ e: 'calm', wave: s.wave });
-      // the second chance goes back to here: the calm before the wave that was lost
-      if (!s.opts.classic) { s.cp = null; s.cp = JSON.stringify(toSave(s)); }
     }
   }
 }
@@ -294,14 +312,14 @@ function hosts(s) {
   const G = geo(s.site);
   for (const [i, h] of s.hosts.entries()) {
     if (!h.inf) {
-      if (--h.timer <= 0) { h.timer = HOST_EVERY * TPS; s.drops.push({ id: s.id++, x: h.x + (rand(s) - 0.5) * 20, y: h.y + 16, age: 0 }); s.ev.push({ e: 'feed', h: i }); }
+      if (--h.timer <= 0) { h.timer = feedOf(s) * TPS; s.drops.push({ id: s.id++, x: h.x + (rand(s) - 0.5) * 20, y: h.y + 16, age: 0 }); s.ev.push({ e: 'feed', h: i }); }
       continue;
     }
     s.stats.infectedSecs += DT; // a taken or scarred cell: lost cell-seconds
     if (h.inf === 3) continue; // scarred: lost for this run
     if (h.inf === 1 && --h.shed <= 0) { h.inf = 2; h.shed = 0; h.sheds = 0; s.ev.push({ e: 'burst', h: i }); }
     if (h.inf === 2 && --h.shed <= 0) {
-      if (h.sheds >= SHEDS) { h.inf = 3; h.cleanse = 0; s.vit -= SCAR; s.stats.scars = (s.stats.scars ?? 0) + 1; s.ev.push({ e: 'scar', h: i }); continue; }
+      if (h.sheds >= (modern(s) ? siteFor(s).sheds ?? SHEDS : SHEDS)) { h.inf = 3; h.cleanse = 0; s.vit -= SCAR; s.stats.scars = (s.stats.scars ?? 0) + 1; s.ev.push({ e: 'scar', h: i }); continue; }
       h.shed = SHED_EVERY * TPS; h.sheds++;
       const g = GRADE.at(siteFor(s).base + Math.max(0, s.wave - 1));
       spawn(s, 'vir', h.lane, G.hostD[i] + 8, FOES.vir.hp * g.hp, FOES.vir.speed * g.speed);
@@ -329,7 +347,7 @@ function foes(s) {
     if (!f.gone && f.d >= G.paths[f.lane].len) {
       const leak = FOES[f.k].leak;
       f.gone = true; s.vit -= leak; s.stats.leaks += leak; s.stats.leakBy ??= {}; s.stats.leakBy[f.k] = (s.stats.leakBy[f.k] ?? 0) + leak;
-      if (s.stats.leakLane) { s.stats.leakLane[f.lane] = (s.stats.leakLane[f.lane] ?? 0) + leak; s.stats.leakWave[s.wave] = (s.stats.leakWave[s.wave] ?? 0) + leak; }
+      if (s.stats.leakLane) { s.stats.leakLane[f.lane] = (s.stats.leakLane[f.lane] ?? 0) + leak; s.stats.leakWave[s.wave] = (s.stats.leakWave[s.wave] ?? 0) + leak; const kl = `${f.k === 'coc' ? 'clu' : f.k}|${f.lane}`; (s.stats.leakAt ??= {})[kl] = (s.stats.leakAt[kl] ?? 0) + leak; }
       s.ev.push({ e: 'leak', k: f.k, lane: f.lane });
     }
   }
@@ -354,7 +372,9 @@ function cells(s) {
         const ts = targetsIn(s, p, range);
         if (ts.length) {
           // the unmarked one furthest along, else the one furthest along
-          ts.sort((a, b) => ((b.tag > s.tick ? 0 : 1000) + b.d / 1000) - ((a.tag > s.tick ? 0 : 1000) + a.d / 1000) || b.d - a.d);
+          // 0.3.1: first what only a puff can stop (a virus, a coated capsule), then the unmarked, then the furthest along
+          const job = f => modern(s) && (f.k === 'vir' || f.coat) ? 1e6 : 0;
+          ts.sort((a, b) => (job(b) + (b.tag > s.tick ? 0 : 1000) + b.d / 1000) - (job(a) + (a.tag > s.tick ? 0 : 1000) + a.d / 1000) || b.d - a.d);
           s.puffs.push({ x: p.x, y: p.y, to: ts[0].id, life: 3 * TPS, n });
           p.fire = markEvery(p); s.ev.push({ e: 'puff', n });
         } else p.fire = 0;
@@ -402,7 +422,7 @@ function cells(s) {
         const h = s.hosts[c.host];
         if (moveTo(c, h.x, h.y, sp) <= 12) {
           h.cleanse += DT * rate;
-          if (h.cleanse >= EAT.cleanse) { h.inf = 0; h.cleanse = 0; h.timer = HOST_EVERY * TPS; s.stats.cleansed++; s.drops.push({ id: s.id++, x: h.x, y: h.y + 14, age: 0 }); s.ev.push({ e: 'cleanse', h: c.host }); c.host = null; }
+          if (h.cleanse >= EAT.cleanse) { h.inf = 0; h.cleanse = 0; h.timer = feedOf(s) * TPS; s.stats.cleansed++; s.drops.push({ id: s.id++, x: h.x, y: h.y + 14, age: 0 }); s.ev.push({ e: 'cleanse', h: c.host }); c.host = null; }
         }
       } else { c.hold = 0; home(c, p, sp); }
     }
@@ -427,7 +447,7 @@ function puffs(s) {
       const tag = (cloud ? MARK.cloudTag : has(s, 'keen') ? TRAIT.keen : MARK.tag) * TPS;
       const stick = o => { o.tag = s.tick + tag; if (o.coat) { o.coat = false; s.ev.push({ e: 'strip', x: o.x, y: o.y }); } };
       stick(f);
-      hurt(s, f, f.k === 'vir' ? f.max * 2 : MARK.hit, 'mark');
+      hurt(s, f, f.k === 'vir' ? f.max * 2 : modern(s) && !s.opts.markHit && f.k !== 'coc' ? MARK.touch : MARK.hit, 'mark');
       if (cloud) for (const o of s.foes) if (o !== f && !o.dead && !o.gone && Math.hypot(o.x - f.x, o.y - f.y) <= MARK.cloudR) { stick(o); if (o.k === 'vir') hurt(s, o, o.max * 2, 'mark'); }
       q.life = 0; s.ev.push({ e: 'mark', x: f.x, y: f.y, cloud });
     } else { q.x += dx / d * sp; q.y += dy / d * sp; q.life--; }
@@ -436,28 +456,39 @@ function puffs(s) {
 }
 
 function collector(s) {
-  const c = s.col, slow = inZone(s, c.x, c.y) && !s.opts.noInflame ? 0.5 : 1, carry = has(s, 'deep') ? TRAIT.deep : CARRY;
+  const c = s.col, slow = inZone(s, c.x, c.y) && !s.opts.noInflame ? 0.5 : 1, carry = carryOf(s);
   // Where it heads: home on its own once full; else a drop within GATHER of the spot you set, while it is near that
   // spot; else the spot. So a player sets a resting spot now and then instead of steering every second.
   let tx = c.ax, ty = c.ay;
-  if (c.carry >= carry) { tx = HOME.x; ty = HOME.y; }
+  if (eased(s)) {
+    // 0.3.1: it takes the nearest drop inside the ring around its resting spot; full, or carrying with nothing left in
+    // the ring, it walks home; unloaded, it goes back to the spot. A tap only moves the spot.
+    let bd = Infinity, any = false;
+    if (c.carry < carry) for (const d0 of s.drops) { if (d0.age >= DROP_LIFE * TPS || Math.hypot(d0.x - c.ax, d0.y - c.ay) > ringOf(s)) continue; any = true; const dc = Math.hypot(d0.x - c.x, d0.y - c.y); if (dc < bd) { bd = dc; tx = d0.x; ty = d0.y; } }
+    if (!any && c.carry > 0) { tx = HOME.x; ty = HOME.y; }
+  } else if (c.carry >= carry) { tx = HOME.x; ty = HOME.y; }
   else if (Math.hypot(c.x - c.ax, c.y - c.ay) <= GATHER + 12) {
     let bd = Infinity;
     for (const d0 of s.drops) { if (d0.age >= DROP_LIFE * TPS) continue; const da = Math.hypot(d0.x - c.ax, d0.y - c.ay); if (da <= GATHER) { const dc = Math.hypot(d0.x - c.x, d0.y - c.y); if (dc < bd) { bd = dc; tx = d0.x; ty = d0.y; } } }
   }
   c.auto = tx !== c.ax || ty !== c.ay;
   // It drifts after the target (kit/feel.js follow), never faster than its top speed.
-  const nx = follow(c.x, tx, DT, COLLECTOR_RATE), ny = follow(c.y, ty, DT, COLLECTOR_RATE);
-  let dx = nx - c.x, dy = ny - c.y; const d = Math.hypot(dx, dy), top = COLLECTOR_TOP * slow * DT;
+  const quick = eased(s) ? colOf(s)[0] : 1; // 0.3.1: it walks faster, so a wait for protein is short
+  const nx = follow(c.x, tx, DT, COLLECTOR_RATE * quick), ny = follow(c.y, ty, DT, COLLECTOR_RATE * quick);
+  let dx = nx - c.x, dy = ny - c.y; const d = Math.hypot(dx, dy), top = COLLECTOR_TOP * quick * slow * DT;
   if (d > top) { dx *= top / d; dy *= top / d; }
   c.x += dx; c.y += dy;
   for (const d0 of s.drops) {
     d0.age++;
-    if (c.carry < carry && Math.hypot(d0.x - c.x, d0.y - c.y) <= 16) { d0.age = Infinity; c.carry++; s._picked = (s._picked ?? 0) + 1; s.ev.push({ e: 'pick', carry: c.carry }); }
+    if (c.carry < carry && Math.hypot(d0.x - c.x, d0.y - c.y) <= (eased(s) ? colOf(s)[2] : 16)) { d0.age = Infinity; c.carry++; s._picked = (s._picked ?? 0) + 1; s.ev.push({ e: 'pick', carry: c.carry }); }
   }
   if (c.carry && Math.hypot(c.x - HOME.x, c.y - HOME.y) <= HOME.r) { s.prot += c.carry; s.stats.gathered += c.carry; s.ev.push({ e: 'unload', n: c.carry }); c.carry = 0; }
 }
-export const COLLECTOR = { rate: COLLECTOR_RATE, top: COLLECTOR_TOP, carry: CARRY, dropLife: DROP_LIFE, gather: GATHER };
+// Speed factor, load and pick-up distance: the teaching place sets its own (sites.js `col`); elsewhere the round 3 numbers.
+const colOf = s => siteFor(s).col ?? [1, CARRY, 16];
+export const carryOf = s => eased(s) ? colOf(s)[1] + (has(s, 'deep') ? (colOf(s)[1] > CARRY ? 2 : 1) : 0) : has(s, 'deep') ? TRAIT.deep : CARRY;
+export const COLLECTOR = { rate: COLLECTOR_RATE, top: COLLECTOR_TOP, carry: CARRY, dropLife: DROP_LIFE, gather: GATHER, ring: RING };
+export const ringOf = s => eased(s) ? siteFor(s).ring ?? RING : GATHER;
 
 // What the page's cards show: the real numbers of a pool of this kind at this level and branch.
 export function poolFacts(kind, lv = 0, br = 'a') {
@@ -467,7 +498,8 @@ export function poolFacts(kind, lv = 0, br = 'a') {
   if (kind === 'mark') return { range, every: markEvery(p), tag: isB(p) ? MARK.cloudTag : MARK.tag, cloud: isB(p) ? MARK.cloudR : 0 };
   return { range: HELP.range[lv], rate: HELP.rate[lv] };
 }
-export const signalCost = s => HOT.burn * (s && has(s, 'cool') ? TRAIT.cool : 1) * HOT.secs;
+export const signalFree = s => !!s && !!s.opts.teach && modern(s) && s.stats.signals === 0;
+export const signalCost = s => signalFree(s) ? 0 : HOT.burn * (s && has(s, 'cool') ? TRAIT.cool : 1) * HOT.secs;
 
 // ---------------------------------------------------------------- results and saves
 export function marksOf(s) {
@@ -485,7 +517,7 @@ export function result(s) {
     learned: Object.entries(s.mem).filter(([, v]) => v > 0).map(([k]) => k), mem: { ...s.mem },
     site: site.id, waves: waveCount(s), marks: marksOf(s), opened: s.stats.opened, grown: s.stats.grown, called: s.stats.called ?? 0,
     retries: s.stats.retries ?? 0, faded: s.stats.faded ?? 0, leakLane: [...(s.stats.leakLane ?? [])].map(x => x ?? 0), leakWave: [...(s.stats.leakWave ?? [])].map(x => x ?? 0),
-    pools: s.pools.map(p => p && { kind: p.kind, lv: p.lv, br: p.br ?? null }),
+    pools: s.pools.map(p => p && { kind: p.kind, lv: p.lv, br: p.br ?? null }), leakAt: { ...(s.stats.leakAt ?? {}) },
   };
 }
 export function toSave(s) { const { ev, _picked, ...rest } = s; return JSON.parse(JSON.stringify({ ...rest, ev: [] }, (k, v) => v === Infinity ? 1e9 : v)); }
@@ -520,5 +552,6 @@ export function retry(s) {
   let o = null; try { o = fromSave(JSON.parse(s.cp)); } catch { return null; }
   if (!o || done(o)) return null;
   o.cp = s.cp; o.stats.retries = (s.stats.retries ?? 0) + 1;
+  if (o.next <= o.tick + TPS) o.next = o.tick + RETRY_CALM * TPS; // a few seconds to build before the wave comes again
   return o;
 }

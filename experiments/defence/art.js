@@ -1,7 +1,7 @@
 // Drawing for Body Defence, on a 2D canvas, in world units (360 x 600) through a view { s, ox, oy }.
 // Everything is drawn in code. Rules and visuals agree: a pathogen's size is its health (sim.foeRadius), a drop shrinks
 // as it fades, a pool's ring is its reach, the lining's colour is the tissue's health, the path's flow is the breath.
-import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, RANGE } from './sim.js';
+import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, RANGE } from './sim.js';
 import { ORDER, PLANNED } from './sites.js';
 
 const TAU = Math.PI * 2;
@@ -91,7 +91,9 @@ export function field(g, s, t) {
     if (open.includes(i)) { g.fillStyle = th.lane; g.beginPath(); g.ellipse(x, 48, 15, 12, 0, 0, TAU); g.fill(); }
     else { // knitted shut: new skin and a few stitches of fibre
       g.fillStyle = mix('#8a8088', th.lining, 0.8); g.beginPath(); g.ellipse(x, 48, 17, 12, 0, 0, TAU); g.fill();
-      g.strokeStyle = '#fff6'; g.lineWidth = 1.5; for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x + k * 8 - 3, 43); g.lineTo(x + k * 8 + 3, 53); g.moveTo(x + k * 8 + 3, 43); g.lineTo(x + k * 8 - 3, 53); g.stroke(); }
+      // healed: a smooth pale patch with one faint seam (0.3.1: the crossed stitches read as XXX)
+      g.fillStyle = '#f2c9b455'; g.beginPath(); g.ellipse(x, 47, 12, 7, 0, 0, TAU); g.fill();
+      g.strokeStyle = '#fff5'; g.lineWidth = 1.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 9, 49); g.quadraticCurveTo(x, 44, x + 9, 49); g.stroke();
     }
   }
   // vessel
@@ -99,8 +101,9 @@ export function field(g, s, t) {
   g.fillStyle = vg; g.fillRect(0, 578, 360, 22);
   g.fillStyle = '#ffffff10'; for (let x = (t * 30) % 40 - 40; x < 360; x += 40) { g.beginPath(); g.ellipse(x, 590, 8, 4, 0, 0, TAU); g.fill(); }
   // home
-  g.fillStyle = '#ffd98a22'; g.beginPath(); g.arc(HOME.x, HOME.y, HOME.r + 4 + 2 * Math.sin(t * 2), 0, TAU); g.fill();
-  g.strokeStyle = C.home; g.lineWidth = 2; g.setLineDash([4, 5]); g.beginPath(); g.arc(HOME.x, HOME.y, HOME.r, 0, TAU); g.stroke(); g.setLineDash([]);
+  // home: still and solid, so it is never taken for a spot to tap (0.3.1: it used to pulse inside a dashed ring)
+  g.fillStyle = '#ffd98a1c'; g.beginPath(); g.arc(HOME.x, HOME.y, HOME.r + 3, 0, TAU); g.fill();
+  g.strokeStyle = C.home + '88'; g.lineWidth = 1.5; g.beginPath(); g.arc(HOME.x, HOME.y, HOME.r, 0, TAU); g.stroke();
 }
 
 // Between waves, each gap shows what will come out of it: small pictures and a count.
@@ -147,7 +150,9 @@ export function niches(g, s, t, sel, pulse, ghost = null, heat = null) {
   for (const [n, [x, y]] of site.niches.entries()) {
     const p = s.pools[n];
     if (!p) {
-      const glow = pulse ? 0.5 + 0.5 * Math.sin(t * 3 + n) : 0.3;
+      // pulse: true (every empty spot), or the number of the one spot to tap now; that one beats, the rest stay quiet
+      const one = pulse === n, glow = pulse === true || one ? 0.5 + 0.5 * Math.sin(t * (one ? 5 : 3) + n) : 0.3;
+      if (one) { g.strokeStyle = `rgba(255,236,170,${0.25 + 0.5 * glow})`; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 24 + 5 * glow, 0, TAU); g.stroke(); }
       g.strokeStyle = `rgba(255,217,138,${0.35 + 0.4 * glow})`; g.lineWidth = 2.5; g.setLineDash([5, 5]); g.lineDashOffset = t * 6;
       g.beginPath(); g.arc(x, y, 18, 0, TAU); g.stroke(); g.setLineDash([]);
       g.fillStyle = `rgba(255,217,138,${0.06 + 0.1 * glow})`; g.fill();
@@ -291,10 +296,11 @@ export function cells(g, s, t) {
   }
 }
 
-export function collector(g, s, t) {
+export function collector(g, s, t, beat = false) {
   const c = s.col;
+  if (beat) { g.strokeStyle = `rgba(255,212,90,${0.35 + 0.35 * Math.sin(t * 5)})`; g.lineWidth = 3; g.beginPath(); g.arc(c.ax, c.ay, ringOf(s), 0, TAU); g.stroke(); }
   // the resting spot you set: a ring as wide as the collector gathers by itself
-  g.strokeStyle = '#ffd45a55'; g.lineWidth = 1.5; g.setLineDash([3, 7]); g.lineDashOffset = t * 5; g.beginPath(); g.arc(c.ax, c.ay, COLLECTOR.gather, 0, TAU); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#ffd45a55'; g.lineWidth = 1.5; g.setLineDash([3, 7]); g.lineDashOffset = t * 5; g.beginPath(); g.arc(c.ax, c.ay, ringOf(s), 0, TAU); g.stroke(); g.setLineDash([]);
   g.strokeStyle = '#ffd45a99'; g.lineWidth = 2; g.beginPath(); g.moveTo(c.ax - 5, c.ay); g.lineTo(c.ax + 5, c.ay); g.moveTo(c.ax, c.ay - 5); g.lineTo(c.ax, c.ay + 5); g.stroke();
   g.strokeStyle = '#ffd45a33'; g.lineWidth = 1.5; g.setLineDash([2, 6]); g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(c.ax, c.ay); g.stroke(); g.setLineDash([]);
   g.fillStyle = C.col; blob(g, c.x, c.y, 12, t, 0.09, 4, 3); g.fill();
@@ -342,7 +348,7 @@ export function icon(g, kind, size, t = 0) {
     case 'col': g.fillStyle = C.col; blob(g, 0, 2, 12, t, 0.09, 4, 3); g.fill(); g.fillStyle = C.colCore; g.beginPath(); g.arc(0, 2, 4, 0, TAU); g.fill(); for (const x of [-7, 0, 7]) { g.fillStyle = C.drop; g.beginPath(); g.arc(x, -9 + Math.abs(x) * 0.4, 3.5, 0, TAU); g.fill(); } break;
     case 'memory': body(g, 'bac', 8, t, 1, true, false); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.setLineDash([2, 3]); g.beginPath(); g.arc(0, 0, 16, 0, TAU); g.stroke(); g.setLineDash([]); break;
     case 'breath': g.strokeStyle = '#cfe6ff'; g.lineWidth = 2.5; g.lineCap = 'round'; for (const [y, w] of [[-8, 12], [0, 16], [8, 10]]) { g.beginPath(); g.moveTo(-w, y); g.quadraticCurveTo(0, y - 5, w, y); g.stroke(); } g.beginPath(); g.moveTo(12, -3); g.lineTo(16, 0); g.lineTo(12, 3); g.stroke(); break;
-    case 'knit': g.fillStyle = '#8a4a38'; roundRect(g, -16, -9, 32, 18, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; for (const x of [-8, 0, 8]) { g.beginPath(); g.moveTo(x - 3, -5); g.lineTo(x + 3, 5); g.moveTo(x + 3, -5); g.lineTo(x - 3, 5); g.stroke(); } break;
+    case 'knit': g.fillStyle = '#8a4a38'; roundRect(g, -16, -9, 32, 18, 7); g.fill(); g.fillStyle = '#f2c9b477'; g.beginPath(); g.ellipse(0, -1, 11, 5.5, 0, 0, TAU); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(-9, 2); g.quadraticCurveTo(0, -4, 9, 2); g.stroke(); break;
     case 'branch': g.strokeStyle = C.home; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, 0); g.lineTo(-10, -12); g.moveTo(0, 0); g.lineTo(10, -12); g.stroke(); g.fillStyle = C.home; g.beginPath(); g.arc(-10, -12, 3.5, 0, TAU); g.fill(); g.beginPath(); g.moveTo(10, -17); g.lineTo(15, -12); g.lineTo(10, -7); g.lineTo(5, -12); g.fill(); break;
     case 'bac': case 'vir': case 'fun': case 'cap': case 'clu': case 'coc': glyph(g, kind, t); break;
     case 'cap_bare': body(g, 'cap', 9, t, 1, false, false); break;

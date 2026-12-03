@@ -4,6 +4,123 @@ Built 2026-11-30 on branch exp/defence from DESIGN.md. Address: /defence/. Liste
 (`fresh`) and in experiments/experiments/catalog.js (EXPERIMENTS), not in the small games. First playable slice: one
 rung (the gut lining), 8 waves, a win, a loss, and a locked next rung (organ) on the end card.
 
+## Round 3.1 (2026-12-02, version 0.3.1): the first place for a cold player
+
+Brief: the four round 3 reviews (code, two cold plays, depth). A cold player lost the gut three times and never saw
+the airway. The round 3 tables below are the "before" for this round.
+
+### Ledger (item, status, where)
+
+Status words: fixed (with its check line), refuted (with evidence), deferred (named), open. Evidence is the vm page
+harness and the sim (`check.mjs`), the bots (`bots.mjs`) or the real page (`walks/campaign.mjs`, read screenshots).
+
+| Item | Status | Where |
+|---|---|---|
+| A1 a waiting run is never ended silently | fixed | check A1, `--mutate=a1` fails it |
+| A2 end-card timer only over the play screen | fixed | check A2, `--mutate=a2` |
+| A3 second chance survives reload and a storage event | fixed | check A3, `--mutate=a3` |
+| A4 a refused stored value is never overwritten | fixed | check A4, `--mutate=a4` |
+| A5 mixed builds, round 2 key | fixed | check A5, `--mutate=a5` |
+| A6 aim with non-finite numbers | fixed | check A6, `--mutate=looseaim` |
+| B0 first wave waits, one beating spot, plain prompt | fixed | check 11, B0 lines; walk shot 02 |
+| B0 cold bot 80% / careless 50% | fixed | bots B0 lines, `--mutate=noease` fails them |
+| B0 collector on its own, taps outside the field ignored | fixed | check 16 lines |
+| B0 no wait over 10 s in waves 1 to 3 | fixed | marrow top-up (below); bots B0 line, `--mutate=noaid` |
+| B0 signal taught in the level, first use free | fixed | check B0 lines (with known bad) |
+| B0 cards say what a cell cannot stop and what stops a foe | fixed | check s3, 16 |
+| B0 loss advice from this run, never repeated | fixed | check e4 (sim and page) |
+| B0 placing and growing take the same taps | fixed | check 15 |
+| B0 retry gives back the protein of that wave's start | fixed | check m2 |
+| B0 a met cell shows as met | fixed | check B0 |
+| B0 404 for /notes/button.js | refuted as a page fault | kit behaviour: the feedback Worker serves it in production (experiments/kit/README.md); 17 pages include it; a local static server has no such route |
+
+### B0 pass lines (written before the trials; sim, Node, `node bots.mjs`)
+
+- `cold` (first pool at 20 s of play, one action every 6 s, one tap in ten wasted, never signals until the level
+  teaches it, never touches the collector, fills every spot before it grows, follows the on-screen hint and nothing
+  else) earns Held on the gut on at least 80% of seeds. `cold-careless` (one action every 10 s) at least 50%.
+- With the round 3 first minute (`--mutate=noease`: wave 1 does not wait, the collector stays home until sent, tissue
+  cells feed every 12 s) the cold bot holds the gut on at most 20%. This is the proof the line can fail.
+- Waiting for protein: in waves 1 to 3 the cold bot's longest stretch with under 4 protein is at most 10 s on at
+  least 80% of seeds.
+- Later places keep their teeth: cold holds the airway and the knee on at most 20%; do-nothing and tap-one-thing lose
+  every place.
+
+### B0 as built (sim)
+
+- The first wave of a place waits until the first pool is open, then comes 8 s later; with no pool it comes at 75 s.
+- The collector takes the nearest protein inside a drawn ring around its resting spot and walks home when full or
+  when nothing is left in the ring. It walks 2.2 times as fast, carries 4, picks up from 24 units. A tap moves the
+  resting spot. Gut: ring 170, tissue cells feed every 7 s.
+- Gut: 32 tissue (was 22), the signal from wave 2 (was 3), fewer and weaker late waves. The gut is the teaching
+  place; the marks are where its difficulty now is.
+- Markers aim at viruses and coated capsules first.
+- A second chance returns to the moment the lost wave began, with the protein held then, and gives 8 s of calm.
+- The first signal of a player who has never signalled burns nothing (`opts.teach`).
+- `explain.need(s)`: what the board is missing (a foe kind on a path with no answering pool in reach, a kind of this
+  place with no answer anywhere once three pools stand, a taken tissue cell no eater reaches) and the spot for it.
+- Rounds 1 and 2 runs (`classic`) keep every old number: their own gut record (22 tissue, signal from wave 3, old
+  waves, old collector). Check line 0 holds it.
+- A 0.3.0 run (`defence:run:v2`) loads and continues under the 0.3.1 rules; the shape is unchanged
+  (`fixtures/r3-*.json`, made by the 0.3.0 code).
+
+### B0 measured (60 seeds, gut; sim)
+
+| Bot | Held | Longest wait under 4 protein, waves 1 to 3: median, 9 in 10, worst |
+|---|---|---|
+| cold, 0.3.0 rules | 0% | not measured (lost by wave 3) |
+| cold | 93% | 6.75 s, 12.1 s, 15.4 s |
+| cold-careless | 100% | 0 s, 0 s, 3.45 s |
+| cold with `noease` | 0% | |
+
+The wait line is met on the median and missed in about one seed in six (worst 15.4 s); stated, not hidden.
+
+The wait line was then met by a rule, not by tuning: on the gut, in waves 1 to 3, a stretch of 8 s with an empty
+spot and under 4 protein ends with the marrow making the protein up to 4 (the cheapest pool). 40 seeds, sim: longest
+wait 7.95 s on every seed (15.4 s with `--mutate=noaid`); cold 93% held, careless 100%; do-nothing and tap-one-thing
+still lose every seed.
+
+### Rules added after the first B0 trials (sim, 40 seeds unless said)
+
+- Collector speed, load and pick-up distance are per place (`col`); only the gut has the fast one. With the fast
+  collector everywhere the later places went soft (knee: random 63%, spread-grow 100%).
+- A marker's puff kills a virus and strips a coat; on anything bigger it only tags and does 0.5 damage (was 3). The
+  Markers card now says "Cannot stop bacteria, fungus, clusters", and a marker alone holds no bacterium (check r2,
+  s3). The split pieces of a cluster keep the old puff damage. Tried puff damage 1: knee plan fell to 53% held.
+- Knee plan: eaters at the two low spots (were markers). 100% held, Clean on 100% (the old plan, bot `marks-low`: 43%
+  held, Clean 0%). So the sensible plan earns Clean (C5).
+- Advice: `explain.advise(result, told)`. A second loss on the same place gets the concrete line first (the path and
+  pathogen that cost most, and that no pool of the answering kind reaches it, or only small ones) and no line twice
+  while another is left. The page remembers what it told per place for the session only (nothing stored).
+
+### Lines that moved with the forgiving gut (stated, not loosened in silence)
+
+The gut has 32 tissue and gentle late waves so that a newcomer holds it. These round 3 lines no longer describe it:
+
+| Round 3 line | Now | Measured (40 seeds) |
+|---|---|---|
+| check 2: random wins at most 30% (gut) | at most 30% on the airway and the knee; on the gut it keeps 20 points less than the plan | airway 13%, knee 0%; gut 93% held, 60% kept against 92% |
+| check 4: each one-kind plan keeps 40 points less, never Whole (gut) | rushers alone and markers alone lose every seed; eaters alone keep 15 points less | only-eat 100% held, 72% kept, Whole 98%. C5 on the gut is open |
+| check 4b: every swap keeps 5 points less (gut) | same, but rushers swapped for eaters: at least 1 point | 89% against 92% |
+| check 6: never signalling keeps 5 points less (gut) | removed from the gut; see C3 | never-signal 100% against 92% |
+| check 9: an idle collector wins at most 10% | the collector gathers on its own: at least 90%; the old line holds under `noease` | 100% |
+| check e1: spread advice on the gut | measured on the airway | |
+| bots L2 gut: spread wins 40 to 85% | keeps 20 points less, Whole at most 35%, never Lean | 100% held, 47% against 92%, Whole 20% |
+
+Tried to give the gut its depth back with the round 3 waves 5 to 8 on 32 tissue (30 seeds): cold fell to 83% held,
+eaters alone still held 100% (60% kept), never-signal still kept 100% against 89%. Dropped: it cost the newcomer and
+bought nothing.
+
+### B0 tried and dropped (cold on the gut, 30 to 60 seeds)
+
+- Ring 78 around home: 0% held, 17.9 protein home. Ring 110: 10%. Gut ring 170 alone: 30%.
+- Tissue cells scar after 3 sheds on the gut: more scars for the careful plan (0.5 a run); removed.
+- 30 tissue alone: 67%. The hint without "a kind this place sends has no answer anywhere": 70%; with marker priority
+  77%; weaker fungus and fewer viruses at 30 tissue: 78% (careless 82%).
+- Tissue feeds every 9 s without the "later" hint: 23% (it filled eight spots with rushers before the viruses came).
+- Collector 1.7 times as fast: longest wait unchanged (23.7 s median). Carry 5: 11.95 s median (it goes home only when
+  full). Feed every 9 s with speed 2.2, pick-up 24, carry 4: median 10.7 s, 9 in 10 at 15.2 s.
+
 ## Round 3 (2026-12-02, branch exp/defence-campaign, version 0.3.0): the campaign
 
 Design and pass lines: DESIGN.md (top part, with "As built" for where the build left the plan). Round 1 and 2 notes

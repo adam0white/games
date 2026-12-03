@@ -167,3 +167,9 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 @media (min-aspect-ratio: 6/5) { #map > div, #guide > div { max-width: 44em; } .traits { grid-template-columns: 1fr 1fr; } .guide { grid-template-columns: 1fr 1fr; } }
 @media (max-height: 620px) { #end .marks { margin: .2em auto; } .mark { font-size: .76em; } .advice p { font-size: .78em; margin: .2em 0; } #card { font-size: .72em; min-height: 50px; } #card canvas#cardIcon { width: 36px; height: 36px; } }
 @media (max-height: 430px) { #end .marks { grid-template-columns: 1fr 1fr 1fr; max-width: none; } .mark { grid-template-columns: 22px 1fr; } .mark i { display: none; } }
+/* 0.3.1: the choice the status line asked for, and the signal while it is being taught */
+.pick.want { outline: 3px solid #ffe9a8; outline-offset: -3px; animation: want 1s ease-in-out infinite alternate; }
+@keyframes want { from { outline-color: #ffe9a8; } to { outline-color: #ffe9a844; } }
+@media (prefers-reduced-motion: reduce) { .pick.want { animation: none; } }
+#menuLab { margin-top: 10px; opacity: .85; }
+.warn { color: #ffd98a; font-weight: 700; }

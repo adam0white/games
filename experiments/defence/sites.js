@@ -20,7 +20,7 @@ export const CLASSIC_WAVES = [
 export const SITES = {
   // 1. The gut lining: two paths that cross. The teaching site; the map of rounds 1 and 2.
   gut: {
-    id: 'gut', n: 1, base: 0, vit: 22, prot: 6, firstAt: 15, calm: 14, signalFrom: 3,
+    id: 'gut', n: 1, base: 0, vit: 32, prot: 6, firstAt: 15, calm: 14, signalFrom: 2, ring: 170, feed: 7, col: [2.2, 4, 24], aid: [3, 8],
     kinds: ['eat', 'rush', 'mark'], branches: false, rule: null, third: 'lean',
     foes: ['bac', 'vir', 'fun'],
     lanes: [
@@ -33,12 +33,12 @@ export const SITES = {
     waves: [
       [['bac', 6, 0, 2.6, 0, 0.4]],
       [['bac', 10, 'a', 1.8, 0]],
-      [['vir', 6, 1, 1.6, 0], ['bac', 5, 0, 2.4, 2]],
+      [['vir', 4, 1, 2.2, 0], ['bac', 5, 0, 2.4, 2]],
       [['bac', 11, 'a', 1.4, 0], ['bac', 2, 'a', 3.6, 7, 1.5]],
-      [['vir', 10, 'a', 1.1, 0], ['bac', 8, 'a', 1.9, 3]],
-      [['bac', 16, 'a', 1.0, 0], ['vir', 5, 'a', 1.6, 6]],
-      [['fun', 1, 0, 1, 2], ['bac', 10, 'a', 1.2, 0], ['vir', 6, 1, 1.3, 8]],
-      [['fun', 2, 'a', 9, 0], ['bac', 14, 'a', 1.05, 1], ['vir', 7, 'a', 1.2, 5]],
+      [['vir', 6, 'a', 1.6, 0], ['bac', 8, 'a', 1.9, 3]],
+      [['bac', 16, 'a', 1.0, 0], ['vir', 4, 'a', 1.8, 6]],
+      [['fun', 1, 0, 1, 2, 0.7], ['bac', 10, 'a', 1.2, 0], ['vir', 5, 1, 1.5, 8]],
+      [['fun', 2, 'a', 9, 0, 0.8], ['bac', 14, 'a', 1.05, 1], ['vir', 6, 'a', 1.4, 5]],
     ],
   },
   // 2. The airway: one long path with three bends. The breath pushes and stalls what walks it; capsules need a mark
