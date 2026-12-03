@@ -202,3 +202,9 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
   .siteCard .how, #marrowSub { display: none; } .traits { gap: 3px; } .traits button { font-size: .8em; padding: .2em .5em; min-height: 44px; } .traits button canvas { width: 24px !important; height: 24px !important; }
 }
 @media (max-width: 360px) { #hud .stat small { font-size: 8px; letter-spacing: 0; } #memCap { display: none; } }
+/* 0.3.1: a phone held sideways: the map's places in one row, a place's marks in one row, the rule line dropped */
+@media (max-height: 430px) {
+  .sites { grid-template-columns: 1fr 1fr 1fr; } .sites p { display: none; }
+  .siteCard { padding: 4px 10px; } .siteCard .small:not(.supply):not(.lock) { display: none; } .siteCard .marks { grid-template-columns: 1fr 1fr 1fr; max-width: none; }
+  #mapCount, #guideCount { display: none; }
+}

@@ -255,7 +255,7 @@ export function waits(name, seeds, opts = {}, site = 'gut') {
 
 export const OPTS = {
   nobind: { noBind: true }, noinflame: { noInflame: true }, nomemory: { noMemory: true },
-  nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true },
+  nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true }, nosurge: { noSurge: true },
 };
 export const SITE_BOTS = {
   gut: ['idle', 'tapone', 'cold', 'cold-careless', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],

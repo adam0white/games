@@ -206,7 +206,7 @@ if (mutate === 'a2') swapIn("if (s === completed && screen === 'play') show('end
 if (mutate === 'a3') swapIn("if (canRetry(s) && opts.get('retry') === 'on' && ownsCheckpoint()) writeCheckpoint(s); else forget();", 'forget();');
 if (mutate === 'a4') { swapIn('catch (err) { console.error(err); return null; } };', "catch (err) { write(RUN_KEY, 'null'); return null; } };"); swapIn('const storeCamp = () => { if (!campRefused) writeJson', 'const storeCamp = () => { writeJson'); }
 if (mutate === 'a5') { swapIn('if (read(RUN_KEY) === checkpoint && read(SAVE_KEY) === oldSeen) return;', 'if (read(RUN_KEY) === checkpoint) return;'); swapIn('if (readJson(SAVE_KEY, null) !== null && read(SAVE_KEY) === oldSeen) {', 'if (readJson(SAVE_KEY, null) !== null) {'); }
-if (mutate === 'oldkey') source = source.replace('if (write(RUN_KEY, value)) checkpoint = value;', 'if (write(SAVE_KEY, value)) checkpoint = value;');
+if (mutate === 'oldkey') swapIn('if (write(RUN_KEY, value)) { checkpoint = value; runRefused = false; }', 'if (write(SAVE_KEY, value)) { checkpoint = value; runRefused = false; }');
 const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 function page(initial, { old = null, conf = {}, store = {} } = {}) {
   const events = {}, elements = {}, writes = [], recs = [], timers = [];
@@ -803,6 +803,13 @@ line('C4. calling during a wave: allowed once the whole wave has walked in, pays
   const r = pile(opts); assert.ok(r.can); assert.equal(r.pay, sim.PILE); assert.equal(r.got, sim.PILE); assert.equal(r.wave, 3);
   const s = newRun(1, opts, 'airway'); s.wave = 2; s.phase = 'wave'; s.queue = [{}]; spawnFoe(s, 'bac', 0, 100); assert.ok(!sim.canCall(s), 'callable while the wave is still walking in');
   const l = newRun(1, opts, 'airway'); l.wave = sim.waveCount(l); l.phase = 'wave'; l.queue = []; spawnFoe(l, 'bac', 0, 100); assert.ok(!sim.canCall(l), 'callable on the last wave');
+});
+line('C4. a wave called on top of another survives a save between the tap and the next tick, pays once, and a second chance does not keep its protein', () => {
+  const s = newRun(1, opts, 'airway'); s.wave = 2; s.phase = 'wave'; s.queue = []; s.next = 1e9; spawnFoe(s, 'bac', 0, 100); const p0 = s.prot;
+  assert.ok(act(s, { t: 'call' })); assert.ok(!sim.canCall(s), 'the same wave could be called twice before the next tick'); act(s, { t: 'call' }); assert.equal(s.prot, p0 + sim.PILE);
+  const back = load(JSON.parse(JSON.stringify(toSave(s)))); assert.ok(back, 'the save was refused'); step(back); assert.equal(back.wave, 3); assert.equal(back.prot, p0 + sim.PILE);
+  step(s); const cp = JSON.parse(s.cp); assert.equal(cp.prot, p0, 'the second chance keeps the protein of the call'); assert.equal(cp.wave, 2);
+  assert.ok(!sim.canCall(Object.assign(newRun(1, opts, 'gut'), { wave: 2, phase: 'wave', queue: [], foes: s.foes })), 'the teaching place offers the risk');
 });
 line('C4. known bad: with piling off a wave on the board cannot be called over', () => { const r = pile(OPTS.nopile); assert.ok(!r.can); assert.equal(r.got, 0); assert.equal(r.wave, 2); });
 

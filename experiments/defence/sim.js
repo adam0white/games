@@ -163,7 +163,7 @@ export const branching = s => !!siteFor(s).branches && !s.opts.classic && !s.opt
 export function canGrow(s, n) { const p = s.pools[n]; return !done(s) && !!p && p.lv < 2 && s.prot >= GROW[p.lv]; }
 export const PILE = 4; // protein for calling the next wave on top of the one on the board
 // 0.3.1: once every pathogen of a wave has walked in, the next wave can be called on top of it (a real risk, well paid).
-export const piling = s => modern(s) && !s.opts.noPile && s.phase === 'wave' && !s.queue.length && s.foes.length > 0 && s.wave < waveCount(s);
+export const piling = s => modern(s) && !s.opts.noPile && !!siteFor(s).pile && !s.early && s.phase === 'wave' && !s.queue.length && s.foes.length > 0 && s.wave < waveCount(s);
 export const callBonus = s => piling(s) ? PILE : Math.min(3, Math.floor((s.next - s.tick) / TPS / 4));
 export function canCall(s) { return !done(s) && s.wave > 0 && s.wave < waveCount(s) && (s.phase === 'calm' || piling(s)); }
 export function signalOpen(s) { return s.wave >= siteFor(s).signalFrom; }
@@ -293,10 +293,11 @@ function waves(s) {
   // the first wave waits for the first pool (a newcomer reads before anything walks in); with no pool it comes anyway
   if (waiting(s)) s.next = Math.max(s.next, s.tick + FIRST_AFTER * TPS);
   if ((s.phase === 'calm' && s.tick >= s.next) || s.early) {
-    delete s.early;
-    // the second chance goes back to here: the moment before this wave, with the protein held then
-    if (modern(s)) { s.cp = null; s.cp = JSON.stringify(toSave(s)); }
-    const site = siteFor(s), w = wavesOf(s)[s.wave], g = GRADE.at(site.base + s.wave, { pace: 1 }), open = openLanes(s, s.wave);
+    const over = !!s.early; delete s.early;
+    // the second chance goes back to here: the moment before this wave, with the protein held then. A wave called on
+    // top of another goes back to the moment before the call: the call's protein is not kept.
+    if (modern(s)) { s.cp = null; const snap = toSave(s); if (over) { snap.prot -= PILE; snap.stats.called--; snap.stats.piled--; } s.cp = JSON.stringify(snap); }
+    const site = siteFor(s), w0 = wavesOf(s)[s.wave], w = s.opts.noSurge && site.surge && s.wave === waveCount(s) - 1 ? w0.slice(0, -1) : w0, g = GRADE.at(site.base + s.wave, { pace: 1 }), open = openLanes(s, s.wave);
     s.queue = [];
     for (const [k, n, lane, gap, off, hpf = 1] of w) for (let i = 0; i < n; i++) {
       const jitter = (rand(s) - 0.5) * gap * 0.4;

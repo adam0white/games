@@ -155,12 +155,13 @@ Sim lines run in Node over seeds 1..N (bots.mjs, check.mjs). Page lines run in a
   depth lines moved to the airway and the knee; on the gut eaters alone still hold, and never signalling is best.
 - **Marrow traits are trades.** Quick marrow: rushers regrow 25% faster, eaters rest 30% longer. Patient eaters: half
   the rest, rushers regrow 15% slower. Keen markers: tags last 5 s, puffs come 18% less often. Cool head: 40% less
-  burn, signalled cells work 1.3 times as fast, not twice. Deep pockets: 3 more protein at the start and bigger
+  burn, signalled cells work 30% faster, not 100%. Deep pockets: 3 more protein at the start and bigger
   loads, the collector walks 10% slower. Runs continued from rounds 1 and 2 keep the old traits without a cost.
-- **A signal is right somewhere.** Each place ends with a surge late in its last wave. On the airway never signalling
-  keeps 53% against 74%, and one signal on the last wave still earns Whole and Calm.
-- **Calling on top of a wave.** Once a wave has all walked in, the next can be called for 4 protein. The status line
-  names it as a risk. No plan needs it for a mark.
+- **A signal is right on the airway.** Its last wave ends with a surge. Never signalling keeps 53% against 74%, and
+  one signal on the last wave still earns Whole and Calm. On the gut and the knee a signal still costs more than it
+  saves (open).
+- **Calling on top of a wave.** From the airway on, once a wave has all walked in, the next can be called for 4
+  protein. The status line names it as a risk. No plan needs it for a mark.
 - **Net and helper.** A net's slow multiplies with a tag (a quarter speed). The helper adds nothing to a pool that is
   signalled.
 - **Not built this round:** place 4 and the 15-place mechanic schedule (D1), the one-wave drill (D2), the wildcard

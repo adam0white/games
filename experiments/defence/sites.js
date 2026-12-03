@@ -38,13 +38,13 @@ export const SITES = {
       [['vir', 6, 'a', 1.6, 0], ['bac', 8, 'a', 1.9, 3]],
       [['bac', 16, 'a', 1.0, 0], ['vir', 4, 'a', 1.8, 6]],
       [['fun', 1, 0, 1, 2, 0.7], ['bac', 10, 'a', 1.2, 0], ['vir', 5, 1, 1.5, 8]],
-      [['fun', 2, 'a', 9, 0, 0.8], ['bac', 14, 'a', 1.05, 1], ['vir', 6, 'a', 1.4, 5], ['bac', 16, 'a', 0.3, 16]],
+      [['fun', 2, 'a', 9, 0, 0.8], ['bac', 14, 'a', 1.05, 1], ['vir', 6, 'a', 1.4, 5]],
     ],
   },
   // 2. The airway: one long path with three bends. The breath pushes and stalls what walks it; capsules need a mark
   // before anything can hold them; the second growth is a choice of two.
   airway: {
-    id: 'airway', n: 2, base: 1, vit: 22, prot: 7, firstAt: 15, calm: 14, signalFrom: 1,
+    id: 'airway', n: 2, base: 1, vit: 22, prot: 7, firstAt: 15, calm: 14, signalFrom: 1, pile: true, surge: true,
     kinds: ['eat', 'rush', 'mark'], branches: true, rule: 'breath', third: 'calm',
     foes: ['bac', 'cap', 'vir', 'fun'],
     lanes: [[[70, 30], [70, 120], [290, 170], [290, 262], [70, 318], [70, 402], [250, 458], [250, 610]]],
@@ -65,7 +65,7 @@ export const SITES = {
   // 3. Skin, a scraped knee: three gaps. The wound knits from the edges, so the left gap closes after wave 3 and the
   // right one after wave 6. Clusters break into small ones under a rusher's burst; the helper cell arrives.
   skin: {
-    id: 'skin', n: 3, base: 1, vit: 24, prot: 9, firstAt: 15, calm: 14, signalFrom: 1,
+    id: 'skin', n: 3, base: 1, vit: 24, prot: 9, firstAt: 15, calm: 14, signalFrom: 1, pile: true,
     kinds: ['eat', 'rush', 'mark', 'help'], branches: true, rule: 'knit', third: 'clean',
     foes: ['bac', 'clu', 'vir', 'cap', 'fun'],
     lanes: [
@@ -86,7 +86,7 @@ export const SITES = {
       [['clu', 7, 'a', 2.3, 0], ['bac', 9, 'a', 1.3, 5]],
       [['fun', 1, 1, 1, 2], ['clu', 5, 1, 2.6, 0], ['bac', 7, 1, 1.4, 6]],
       [['cap', 4, 1, 2.2, 0], ['clu', 6, 1, 2.3, 3], ['vir', 7, 1, 1.2, 8]],
-      [['fun', 2, 1, 10, 0], ['clu', 8, 1, 2.1, 1], ['bac', 8, 1, 1.2, 5], ['bac', 8, 1, 0.4, 16]],
+      [['fun', 2, 1, 10, 0], ['clu', 8, 1, 2.1, 1], ['bac', 8, 1, 1.2, 5]],
     ],
   },
 };
