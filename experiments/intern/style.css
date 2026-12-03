@@ -366,6 +366,9 @@ body[data-view^=finish] .facts{font-size:11.5px;padding:4px 0;margin-top:6px}
 @media (min-width:721px){body[data-view^=finish] #ledger ol{columns:2;column-gap:18px}body[data-view^=finish] #ledger li{break-inside:avoid}}
 @media (max-height:600px) and (orientation:portrait){
   body[data-fill=true][data-mode=bench] .visual{height:84px}
+  /* The cover on the smallest phone: a smaller picture and title, so a wider face that wraps the title or the notice still fits. */
+  body[data-screen=menu] .visual{height:84px}body[data-screen=menu] figcaption{display:none}
+  body[data-screen=menu] h1{font-size:34px;margin:3px 0 4px}
   body[data-fill=true][data-mode=bench] .eyebrow,body[data-fill=true][data-mode=bench] figcaption{display:none}
   body[data-fill=true][data-mode=bench] h1{font-size:24px;margin:4px 0 2px}
   body[data-fill=true][data-mode=bench] #story{font-size:14px;line-height:1.28}

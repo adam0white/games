@@ -371,7 +371,9 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.deepEqual(await saved(page), beforeReload, 'loading wrote nothing');
   // The cover of a saved run on the smallest phone: Play and the recording switch are both whole and on the screen.
   await page.setViewportSize({ width: 320, height: 568 });
-  await layout(page, '320px cover with a save', ['#play', '#recordCover input[type=checkbox]', '#recordCover'], { still: true });
+  // INTERN_WIDE=0.04 sets every letter that much wider (em), the way a runner's faces can: the cover must still fit.
+  if (process.env.INTERN_WIDE) await page.addStyleTag({ content: `*{letter-spacing:${Number(process.env.INTERN_WIDE)}em!important}` });
+  await layout(page, '320px cover with a save', ['#play', '#recordCover input[type=checkbox]', '#recordCover'], { still: true, spare: SPARE });
   await page.setViewportSize(phoneSize);
 
   // A second, older cover of the same save never overwrites newer work.

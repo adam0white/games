@@ -221,6 +221,10 @@ Sensible, seeds 1 to 3: handoff 3 at 11.8, 12.2, 12.3 min (2.1.1: 12.9 to 13.0).
 7. An old save whose last line is a lesson with no crews in it shows the plain line, not "Crew  watched".
 8. The chain after a test checks again that the next unit is flagged before opening it.
 
+### 2.2.1 on the Linux runners: the cover with a save scrolled 22 px at 320 x 568
+
+Cause: on this Mac that cover had 11 px under its last line; the title at 43 px is one line here and two on a wider face. Reproduced here with every letter 0.04 em wider (39 px of scroll). Fix: under 600 px of height the cover's picture is 84 px and its title 34 px. Spare now: 87 px here, 68 px with the wider letters (`INTERN_WIDE=0.04`, kept in `phone.mjs`). The check asks for 24 px spare on that cover. The first cover (no save) is not held to it: it may scroll, and only Play must be on the screen.
+
 ## Tried and dropped
 
 Build 2.1:
