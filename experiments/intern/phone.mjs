@@ -398,6 +398,12 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     if (four.badge) assert.ok(!['calm', 'handoff', 'wait', 'proving', 'band'].includes(dom.why), `${where}: the card says ${dom.why} while ${four.badge} workshops need the player`);
     assert.equal(dom.jo, four.jo.event ? four.jo.k : 'standing', `${where}: Jo's line is ${dom.jo}`);
     if (!four.jo.event && four.jo.shop >= 0 && dom.said) assert.ok(dom.said.includes(String(four.jo.shop + 1)), `${where}: Jo should speak of workshop ${four.jo.shop + 1}: “${dom.said}”`);
+    // Every number in Jo's standing line is that workshop's own: its number, the 40, and its counts as the row shows them.
+    if (!four.jo.event && four.jo.shop >= 0 && dom.said) {
+      const sh = v.shops[four.jo.shop], own = new Set([four.jo.shop + 1, 40, sh.batch[1], sh.batch[0] - sh.batch[1], sh.since[0]]);
+      for (const n of dom.said.match(/\d+/g) ?? []) assert.ok(own.has(Number(n)), `${where}: Jo's line carries ${n}, which is not workshop ${four.jo.shop + 1}'s count: “${dom.said}”`);
+      seenIn.counts = (seenIn.counts ?? 0) + 1;
+    }
     const p = !v.at && g.shown >= 0 ? v.shops[g.shown].proposal : null;
     if (p && dom.set && g.tab === 'bench') {
       seenIn.resets++;
@@ -464,10 +470,14 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       const parts = ['lead', 'instrument', 'actions', 'strip', 'panel', 'facts', 'voice'].map(id => id + ' ' + Math.round(document.getElementById(id).getBoundingClientRect().height)).join(', ');
       // The words of the panel go into a failure message, so a card that rewrapped names itself.
       const words = document.getElementById('panel').innerText.replace(/\s*\n\s*/g, ' / ').slice(0, 700);
+      // On the Company's screens no row, door-check button, bar or card ends in "…": a number cut short is a number not shown.
+      const cut = g.state?.co && !g.state.late ? [...document.querySelectorAll('.shopKeys .cell b, .shopKeys .cell small, .shopHead small, .shopRow .now, .bar small, #suggest small, #suggest b')]
+        .filter(el => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map(el => el.textContent) : [];
       const voice = document.getElementById('voice'), heard = !voice.hidden && getComputedStyle(voice).display !== 'none' && getComputedStyle(voice).whiteSpace !== 'nowrap';
-      return { clip: heard ? voice.scrollHeight - voice.clientHeight : 0, said: voice.textContent, key: [g.key, document.documentElement.lang, innerWidth, innerHeight].join('|'), tops, low, height: innerHeight, parts: parts + '; panel: ' + words };
+      return { cut, clip: heard ? voice.scrollHeight - voice.clientHeight : 0, said: voice.textContent, key: [g.key, document.documentElement.lang, innerWidth, innerHeight].join('|'), tops, low, height: innerHeight, parts: parts + '; panel: ' + words };
     });
     if (!now) { seen = null; return; }
+    assert.deepEqual(now.cut, [], `${where}: words cut short with an ellipsis (${now.key})`);
     assert.ok(now.clip <= 1, `${where}: the words of whoever is speaking are cut off by ${now.clip}px (${now.key}: ${now.said})`);
     if (seen && seen.key === now.key) {
       for (const [id, top] of Object.entries(now.tops)) {

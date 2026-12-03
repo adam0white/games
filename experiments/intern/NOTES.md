@@ -389,6 +389,78 @@ Brief: the second cold player would not play the chapter again (the game's voice
 8. Away (C1): the sensible player in any play/away rhythm (20/60, 5/300, 1/3600, 60/20) takes at least 0.9 times the sensible bot's attended minutes. The count never falls while away; an hour away and ten years away leave the same centres. Three away rules are measured on the same runs: wear builds and pegs one short while held workshops ship ('peg'), a workshop stands once its tool is one short ('stand'), nothing ships ('none').
 9. Verdict (A3): "the reset helped" only when under 4 of the next 40 came back and fewer than before; a reset that leaves 4 or more is never called a help.
 
+### What was built where a pass line changed (decided here, not asked)
+
+- Line 1: `need(shop)` returns `sign` (a sign on the chart), `new` (a method changed and unread), `back` (4 or more of the last 40 came back; inside a first 40, as soon as 4 have), `thin` (fewer than 28 of 40 went out good) or nothing. `voices(view, focus, said)` builds the rows, the badge, the card and Jo's line from it, and the page draws only what `voices` returns.
+- Line 3: the sensible band is 6 to 11 minutes on every run and 7 to 9 on the mean. One run with the stop at 0 takes 10.5 min: its count is met at 444 s and the line is steady at 632 s, because a reset after the count leaves a workshop off again. A goal of 1500 was tried to keep 6 to 10: sensible 6.72 (6.3 to 7.2) and 7.02 (6.4 to 9.2), but the first-time player's slowest run was 12.5 min, 1.86 times (band 1.6). Goal 1530: 1.73 times. Goal kept at 1600.
+- Line 4 and line 7 (door check, routine sample): not met in minutes; printed as OPEN by the check. Both differ in comebacks only. See the table.
+- Line 8 (away): the brief's rule (wear builds while away and pegs one short while held workshops ship) measured 0.28 to 0.42 times the attended minutes at the short-play rhythms, because the held workshops still ship the count. 'A workshop stands once its tool is one short' was also under 0.9. Built: the whole line stands while the player is away. Nothing is made, worn or counted; an hour and ten years leave the same state. Every rhythm then takes 1.00 times.
+- Line 9: a verdict needs a change of 2 in 40. Fewer back by 2 or more and the next 40 healthy: "helped". More back by 2: "hurt". Still 4 or more back or under 28 good: "short" (says what it did). Else "no change". A reset of a centred workshop by 1 read "helped" at 39 to 40 before this.
+- The card offers the handoff as soon as it is open, ahead of a sample still on the tray or the gauge (the phone check found the card saying "take the sample" while the handoff was open).
+
+### Measured (2026-12-03, `node check.mjs`, 20 runs, goal 1600, cost of a comeback 8)
+
+| Band | Stop 0 | As built (stop 5) |
+|---|---|---|
+| Sensible, minutes (every run 6 to 11, mean 7 to 9) | 7.54 (6.7 to 10.5) | 7.65 (6.8 to 9.5) |
+| Units in 100 coming back, sensible | 4.0 | 3.8 |
+| Nothing, one tap, at 8 h and 100 h (of 1600) | 1080, 1080 | 1080, 1080 |
+| All tight / all loose / never sample / never reset, after an hour | 251 / 1083 / 1040 / 1080 | the same |
+| Count met, one workshop failing: Jo names it; nobody there never hands over; sensible hands over | 20/20; never; 20/20 after 82 s (longest 164) | 20/20; never; 20/20 after 99 s (longest 176) |
+| Every door at 4 at the count | never steady | never steady |
+| Reset on every reading (16 of 20 runs over 1.15 times) | never steady in an hour, 20/20 | never steady in an hour, 20/20 |
+| The same behind a check to 12 | 20/20 | 20/20 |
+| Timer of three readings | 10.79, 1.43 times, 19/20 | 14.37, 1.88 times, 18/20 |
+| First dot of a sign / four dots | 7.84 / 9.06 | 8.25 / 8.51 |
+| Readings off by 6 (1.2 times) | 11.37, 1.51 times | 12.14, 1.59 times |
+| First-time player (mean 1.3, every run 1.6 times) | 8.63 (1.15), slowest 11.8 (1.56) | 8.97 (1.17), slowest 12.1 (1.58) |
+| Longest stretch with nothing worth deciding (25 s) | 10 s | 10 s |
+| Door check: adapted / none / 12 everywhere, minutes (back in 100) | 7.54 (4.0) / 7.35 (4.3) / 8.16 (1.2): OPEN | 7.65 (3.8) / 7.40 (4.3) / 8.22 (1.2): OPEN |
+| Routine samples: with / only when the line flags | 7.54 (4.0) / 7.10 (3.9): OPEN | 7.65 (3.8) / 7.28 (3.7): OPEN |
+| Away rhythms 20/60, 5/300, 1/3600, 60/20 s (0.9 times) | 1.00 each | 1.00 each |
+
+Other figures: a reset from one reading ends 4.1, 4.5, 4.9 from the mark by workshop, from three 2.5, 2.8, 3; "may be off by" reads 6, 4, 3, 3 after 1 to 4 readings; 240 door-check buttons were within their stated count of the next 40; 857 states in the voices check (355 with a need, 221 calm, 17 ready to hand over); 12 saves of the first 2.3.0 build load. A failing workshop at 15 off its mark with no door check makes about 0.32 units a second, so its next 40 take about 125 s: the chart flags it before the counts do.
+
+### Tried and dropped in the second fix round
+
+- The old sign rule with the handoff gate: sensible 9.40 / 9.83 min. Dropped for the run rule (RUN 5, SURE 2).
+- A clear-the-chart step after a reset (CLEAR): 9.36 / 9.46. A lean rule (LEAN): no gain. SURE 3: 8.76 / 8.83.
+- Wear that goes on after the count: 9.07 rising to 14.20 on the slowest run. Dropped.
+- Different spreads by workshop with a look-back of 220 or 250: the first-time band broke.
+- Away rules 'peg' and 'stand': 0.28 to 0.42 times (above).
+- A `wait` card with no action while a first 40 fills: quiet stretch 50 s, slowest first-time run 13.3 min. Replaced by the early `back` flag; before it the slowest first-time run was 14.0 min, 1.76 times.
+- Goal 1500 and 1530 (above).
+- Lack text in the price cell of a greyed card: the card grew 5 px and moved. It now shows in the note line at a pinned height.
+- Lever not built for the door check and the routine sample: comebacks that arrive a batch late, so that an unchecked door is paid for after the player has stopped looking. It would change the save shape and the away rule; left for an owner decision.
+
+### Ledger of the second fix round (what has a check, what has none)
+
+| Item | Check |
+|---|---|
+| A1 one function, four voices | `check.mjs` voices check over 857 states with each workshop on screen; 9 mutations. In the page: `phone.mjs` compares rows, badge, card and Jo with `voices` at 205 looks (54 with a need), and every number in Jo's standing line with that workshop's counts. That last check was added after a walk shot showed "sent back 120 of its last 40" (the chapter's total in the workshop's line); with the fault put back the phone check fails |
+| A2 Jo speaks of the workshop on screen | same check (focus), mutations `co-jo-last-mentioned`, `co-jo-ignores-screen` |
+| A3 reset words and button; no reset by 0; "still stands"; verdict | tray check and signs check; page: words against button at 49 looks |
+| A4 door-check buttons | "1.0/s · 2 of 40" under "Check ±16", shortened after the walk showed them cut with an ellipsis at 320 px; `phone.mjs` now fails on any Company row, button, bar or card cut short at 320 px (this check was not shown failing); 240 buttons true to the next 40; a tighter check never forecasts more back |
+| B1 handoff needs a steady line | pace check, both variants; walk shots `company-waiting` |
+| B2 account | `view.account` is built in `company.js`; the ledger row draws it. No check on the page lines; seen in the walk shot `late-ledger` (67 came back, 6 resets with 2 not needed, 59 readings) |
+| B3 door check a decision | OPEN in minutes; the check holds only "12 everywhere sends back under half of none" |
+| B4 quiet stretch | 10 s (band 25). Routine sample paying: OPEN |
+| C1 away | away check, four rhythms, both variants; 70 positions unchanged by an hour and ten years |
+| C2 split press on touch | `phone.mjs` with touch pointer events: the no-click fallback at 350 ms and a click 150 ms after the lift |
+| C3 slip guard in document coordinates; fresh buttons | The 'fresh' rule dropped 20 or 21 of the scripted player's taps a run (each tapped again 320 ms later and taken); the scroll case has no check |
+| C4 Jo's lines at 320 px | `phone.mjs`: 33 lines a language, longest 90 (en) and 94 (tr) characters, at most 3 lines at 12 px, none clipped |
+| C5 tamper on runs | signs check, 20/20 both variants |
+| D1 a card sells one thing for 600 ms; next price shown | `phone.mjs` two taps 100 ms apart buy once; the `then` price is on the card |
+| D2 greyed card says what is missing, in place | `phone.mjs` (shop card and strip card; no element moves) |
+| D3 advice never praises a greyed thing | `phone.mjs`, 5 or 6 looks a run |
+| D4 Bench badge whenever a unit waits; strip says where | badge matched at 154 to 160 looks; the strip line by its key only |
+| D5 speaking slot | filled at 54 to 62 looks while something waited |
+| Save | shape changed by addition: `co.spare`, `shop.proved`, `judge` as `{was}`. First-build saves load (count capped at the goal of 1600; the first build's was 1860), with a check and three mutations. Key `intern:run:v3` unchanged |
+
+Walk (`shots/intern-r4c`, 2026-12-03): every Company screen overflows by 0 at seven sizes, after the Line tab at 390 x 802 was found 3 px over (chart height rule changed). The ledger page on a phone on its side overflows by 57 px; it is a page to read and scrolls.
+
+Not verified in this round: no person has played it. The 'fresh' rule drops a tap on a button drawn within 300 ms where another stood; whether a quick person loses taps they meant is unknown (each is a `slip` event with `fresh: 1`). Turkish wording unread by a native speaker. Whether a 10.5-minute sensible run feels long is unknown.
+
 ## Tried and dropped
 
 Build 2.1:
@@ -417,6 +489,7 @@ A second design was written blind to this one from the same private brief. Taken
 - `PLAYWRIGHT=/path/to/a/playwright/install timeout 600 node experiments/kit/check/phone.mjs intern`: in WebKit iPhone and Chromium Pixel emulation the scripted sensible player's decisions are made by tapping the page's own controls, from the first unit to the ending, with the gauge set by a touch on its track. It asserts the blind miss, a first handoff between 50 and 120 s, no scroll in any tab at 320 × 568 in both languages, a reload, a stale second tab, the options, the returning note after 95 seconds, one finish record, the lab event shapes and the build in the start record, and a round 1 save that continues without being written. While it was being written it failed on three real defects (a sideways scroll in the Turkish shop at 320 px, a 10 px scroll in the town at 390 × 664, a map with nothing to draw in the kitchen theme), now fixed.
 - `PLAYWRIGHT=… timeout 600 node experiments/intern/walks/walk.mjs [--quick]`: plays chapter 1 by touch at 390 × 844, then opens saved positions at 390 × 844, 390 × 664, 1280 × 720, 320 × 568, 568 × 320 and 768 × 1024, prints how far each screen overflows, and leaves screenshots in a temp folder. Every play screen is 0. The ending overflows (141 px at 390 × 844, 305 px at 1280 × 720 in build 2.1; 97 and 261 in 2.0.0): it is a page to read, and scrolls.
 - `npm run check:lane`: 295 tests pass.
+- Build 2.3.0 second fix round (2026-12-03): `check.mjs` has 32 checks (32 pass) and 123 mutations (123 of 123 caught by `--mutate=all`). `phone.mjs` passed on WebKit and Chromium with `INTERN_SPARE=1 INTERN_WIDE=0.04`; the tightest screen (Line tab, 320 x 568) has 30 px spare in both languages. `walk.mjs` adds `company-waiting` positions; shots in the thread's `shots/intern-r4c`. `npm run check:lane`: LANE.
 - Build 2.3.0 fix round (2026-12-03): `check.mjs` has 29 checks (29 pass) and 107 mutations (107 of 107 caught by `--mutate=all`). `phone.mjs` also splits a press across a forced redraw, moves a card under a tap, plays the Company through the strip and the bench (asked-for unit, put back, full tray, reset stays on the bench, struck unit), sets a door check by hand, and opens every `saves-2.3.0.json` fixture in the page. `INTERN_SHOT=file.png` saves the screen when a control does not fit. The walk has a `company-sign` position. Walk overflows: see the last walk line in the ledger above.
 - Build 2.3.0 (2026-12-03): `check.mjs` has 28 checks and 87 mutations. On the branch alone 27 pass and 86 of 87 broken versions are caught: the small-games card check is red and `card-falls-back` survives until the patch for `experiments/small` is applied. In a copy of the repo with that patch applied: 28 of 28, 87 of 87 caught, and the catalogue test's 12 tests pass. `phone.mjs` passed on WebKit and Chromium, plain and with `INTERN_SPARE=1 INTERN_WIDE=0.04` (letters 0.04 em wider): the tightest Company screen, the Line tab at 320 x 568, has 30 px spare in both languages either way. With the save-as-played line removed from main.js the phone check fails ("a reload took the line back from 98496 to 0"). `npm run check:lane`: 306 tests pass. `walk.mjs --out=FOLDER [--company]` walks the Company by hand at seven sizes; every play screen overflows by 0.
 - Build 2.2.1: `check.mjs` has 22 checks and 69 mutations; `phone.mjs` plays seed 1 on a paused clock.

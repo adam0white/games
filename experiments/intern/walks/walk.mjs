@@ -73,7 +73,15 @@ async function setGauge(page, want) {
   }
   assert.equal(gaugeOf((await game(page)).state), want, 'walk: the gauge could not be set by touch');
 }
-const tap = (page, id) => page.locator('#' + id).tap();
+// The page drops a tap on a button drawn under the finger in the last 300 ms; the walk taps again as a person would.
+const dropped = page => page.evaluate(() => { const g = window.internState?.(); return g ? g.slips + g.fresh : 0; });
+const tap = async (page, id) => {
+  const before = await dropped(page);
+  await page.locator('#' + id).tap();
+  if (await dropped(page) === before) return;
+  await page.waitForTimeout(350);
+  await page.locator('#' + id).tap();
+};
 
 async function firstChapter(page, tag) {
   await page.goto(`${base}/intern/?lang=en&labRunSource=agent`);
@@ -244,6 +252,8 @@ try {
     await seeded(page, size.tag, 'town-tr-garden', positions.townFull, { lang: 'tr', theme: 'garden', tabs: ['shop', 'people'] });
     await seeded(page, size.tag, 'street-kitchen-away', positions.street, { ago: 95000, theme: 'kitchen' });
     await seeded(page, size.tag, 'late', positions.late, { tabs: ['bench', 'people'] });
+    // The ledger a late chapter shows: the Company's row carries the account earned on the line.
+    await tap(page, 'chain'); await shot(page, size.tag + '-late-ledger');
     if (size.tag === 'p390' || size.tag === 'd1280') {
       await seeded(page, size.tag, 'ending', positions.almost, {});
       await until(page, () => window.internState().screen === 'finish', 'the ending', 30000);

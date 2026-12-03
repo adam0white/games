@@ -1015,7 +1015,7 @@ function voice() {
     const co = lineView(state.co), jo = voices(co, coShown, state.t - said.at <= SAID_FOR ? said : null).jo;
     if (!jo.event) {
       const sh = co.shops[jo.shop], needy = ['sign', 'new', 'back', 'thin'].includes(jo.k);
-      standing = t('jo_' + (jo.wait && needy ? 'wait' : jo.k === 'back' && !sh.proved ? 'backEarly' : jo.k), { n: jo.shop + 1, back: sh?.batch[1] ?? 0, good: sh ? sh.batch[0] - sh.batch[1] : 0, made: sh?.since[0] ?? 0, ...co.account, sets: co.account.sets, spare: co.account.spare, reads: co.account.reads });
+      standing = t('jo_' + (jo.wait && needy ? 'wait' : jo.k === 'back' && !sh.proved ? 'backEarly' : jo.k), sh ? { n: jo.shop + 1, back: sh.batch[1], good: sh.batch[0] - sh.batch[1], made: sh.since[0] } : co.account);
       said = { k: 'jo', a: 0, at: -2 - ['sign', 'new', 'back', 'thin', 'proving', 'fine', 'calm', 'ready'].indexOf(jo.k) * 10 - jo.shop };
     }
   }
