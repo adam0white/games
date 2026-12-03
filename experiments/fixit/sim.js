@@ -693,6 +693,7 @@ function nextCustomer(s) {
 
 // A rush ticket changes the active bench while preserving each repair and both running clocks.
 export function selectLane(s, i) {
+  if (!Number.isInteger(i)) return false; // a lane is an index; any other key could reach the array prototype
   const c = s.lanes[i];
   if (s.over || s.phase !== 'work' || !c || c.done || i === s.station) return false;
   if (s.finger.down) input(s, { type: 'cancel', x: s.finger.x, y: s.finger.y });
