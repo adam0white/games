@@ -115,6 +115,8 @@ Each has a check and a mutation that fails it (check.mjs: 20 checks, 57 mutation
 - The small-games card falls back to the round 1 save only when the v2 key is absent.
 - Clock: a forward gap takes off the debt only what it used. Six seconds after an hour's rewind leaves 59 min 54 s owed.
 
+- **Fonts on other machines.** CI's Linux runners set the fallback faces wider and taller and pushed the second choice in chapters 4 to 7 off a 320 × 568 screen. Under 700 px of height those chapters now draw a lower picture and tighter choice cards. The phone check requires 48 px spare under the lowest thing drawn on every 320 × 568 play screen (measured here: 53 px at the least, 73 px on the chapter 4 choice; 12 px before). Tried once by hand with every face forced to a wide fallback: all those screens still fit (47 px spare at the least). That forced-font run is not part of the check.
+
 ## Tried and dropped
 
 Build 2.1:

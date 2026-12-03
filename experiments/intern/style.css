@@ -216,6 +216,12 @@ body[data-mode=manage] .facts{margin-top:8px;border-bottom:0}
 @media (max-height:700px) and (orientation:portrait){
   body[data-stage="2"][data-tab=work] .facts{display:none!important}
   body[data-mode=manage] figcaption{display:none}
+  /* Chapters 4 to 7 on a short phone: a lower picture and tighter choice cards, so both choices stay on screen with
+     room to spare when the fonts set wider or taller than they do here. */
+  body[data-mode=manage]:is([data-stage="3"],[data-stage="4"],[data-stage="5"],[data-stage="6"]) .visual{aspect-ratio:460/140}
+  body[data-mode=manage]:is([data-stage="3"],[data-stage="4"],[data-stage="5"],[data-stage="6"]) .action{padding:5px 12px;min-height:40px}
+  body[data-mode=manage]:is([data-stage="3"],[data-stage="4"],[data-stage="5"],[data-stage="6"]) .action small{margin-top:1px;line-height:1.2}
+  body[data-mode=manage]:is([data-stage="3"],[data-stage="4"],[data-stage="5"],[data-stage="6"]) #actions{margin-top:6px;gap:5px}
 }
 @media (max-height:600px) and (orientation:portrait){
   #hud{padding:3px 0}.chip b{font-size:13px}

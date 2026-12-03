@@ -16,7 +16,9 @@ const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
 // Every input and every tick commits inside one origin-wide lock; asking for the lock waits for what is queued.
 const settle = page => page.evaluate(key => (navigator.locks?.request ? navigator.locks.request(key, () => {}) : new Promise(done => setTimeout(done, 60))), SAVE);
 
-async function layout(page, where, controls = [], { still = false } = {}) {
+// Spare height wanted under the last control on the smallest phone: CI's fonts set wider and taller than this Mac's.
+const SPARE = 48;
+async function layout(page, where, controls = [], { still = false, spare = 0 } = {}) {
   const size = page.viewportSize();
   const fit = await page.evaluate(selectors => {
     const paper = document.querySelector('#picture svg');
@@ -28,7 +30,9 @@ async function layout(page, where, controls = [], { still = false } = {}) {
     });
     return { picture: Boolean(image?.width && image.height && paper.querySelector('path, ellipse, rect')), controls,
       width: document.documentElement.clientWidth, scrollWidth: document.scrollingElement.scrollWidth,
-      tall: document.scrollingElement.scrollHeight - innerHeight };
+      tall: document.scrollingElement.scrollHeight - innerHeight,
+      // Room under the lowest thing drawn in the play column: what a wider or taller font may use before a control leaves the screen.
+      room: innerHeight - Math.max(0, ...[...document.querySelectorAll('#entry *')].map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => r.bottom)) };
   }, controls);
   assert.equal(fit.picture, true, `${where}: missing illustration`);
   assert.equal(fit.width, size.width, `${where}: the layout widened the viewport`);
@@ -36,6 +40,7 @@ async function layout(page, where, controls = [], { still = false } = {}) {
   assert.deepEqual(fit.controls.filter(control => !control.fits).map(control => control.selector), [],
     `${where}: controls do not fit on the screen`);
   if (still) assert.ok(fit.tall <= 1, `${where}: the page scrolls ${fit.tall}px during play`);
+  if (spare) assert.ok(fit.room >= spare, `${where}: only ${Math.round(fit.room)}px spare under the last control (${spare} wanted, so another font still fits)`);
 }
 
 // A thumb on the gauge's track, then single steps for the last few units.
@@ -198,7 +203,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
         await tap(page, '#tab-' + name);
         tops.add(Math.round(await page.evaluate(() => document.getElementById('tabs').getBoundingClientRect().top)));
         assert.equal(tops.size, 1, `320px ${label} ${name}, ${language}: the tab row moved`);
-        await layout(page, `320px ${label} ${name}, ${language}`, ['#language', '#pause', '#tab-work', '#tab-bench', '#tab-people', ...(controls[name] ?? [])], { still: true });
+        await layout(page, `320px ${label} ${name}, ${language}`, ['#language', '#pause', '#tab-work', '#tab-bench', '#tab-people', ...(controls[name] ?? [])], { still: true, spare: SPARE });
       }
     }
     await tap(page, '#tab-work');
