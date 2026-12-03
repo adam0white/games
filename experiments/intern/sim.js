@@ -3,8 +3,10 @@
 // and the scripted players settle the same work at the same instant. Chapters 4 to 7 run on the frozen round 1
 // rules (sim-v1.js), carried inside this state as `late`.
 import * as v1 from './sim-v1.js';
+import * as company from './company.js';
+export { company };   // the checks read the Company's rules through the same (possibly edited) module the run uses
 
-export const BUILD = '2.2.1';
+export const BUILD = '2.3.0';
 export const NEED = 2;            // demonstrations of each shape before Mina tries
 export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
 export const HOLD = 2000;         // a tested unit proves itself for this long before the next
@@ -79,14 +81,14 @@ function unit(s, src, kind, tr) {
 export function create(seed = 1) {
   seed = Number(seed) >>> 0;
   const s = {
-    v: 2, seed, t: 0, stage: 0, done: false, benchN: 0, bench: null,
+    v: 3, seed, t: 0, stage: 0, done: false, benchN: 0, bench: null,
     shown: [0, 0], std: [0, 0], habit: 'none', coach: null, coachDone: false,
     coached: { corrected: 0, trusted: 0, missed: 0 }, solo: null,
     hand: { n: 0, sum: 0, misses: 0, blind: 0, piled: 0 },
     lit: 0, coins: 0, salvage: 0, trust: 0, trustAcc: 0, recovered: 0, bought: 0, large: 0, flagged: 0,
     method: 'a', policy: 'a', jig: 0, gauge: 0, learn: [0, 0, 0],
     crews: [], sites: SITES.map(() => ({ next: 0, done: 0, flag: [0, 0, 0], hand: 0 })),
-    marks: [0, 0, 0, 0, 0, 0, 0], said: { k: 'start', a: 0, at: 0 }, late: null,
+    marks: [0, 0, 0, 0, 0, 0, 0], said: { k: 'start', a: 0, at: 0 }, late: null, co: null, coT: 0,
     // Build 2.1: units a crew made that do not work wait in `back` to be put right; `made` counts crew units,
     // `flawed` those that came back, `worn` the wear on the jig.
     back: [], made: 0, flawed: 0, worn: 0,
@@ -102,6 +104,7 @@ export function create(seed = 1) {
 // it was last shown at the bench on one of its own returned units.
 const crew = (tol = 0) => ({ site: -1, to: -1, walk: 0, hands: 0, tol, learn: [0, 0, 0], w: [worker(1)] });
 const worker = (skill = 0) => ({ task: 0, end: 0, trait: 0, kind: 0, skill, flag: false, buy: false, via: false, site: -1 });
+const FIRST = 20;   // seconds into the Company before Jo names the first decision
 const say = (s, k, a = 0) => { s.said = { k, a, at: s.t }; };
 
 const knows = (c, tr) => c.learn[tr] >= LESSONS;
@@ -198,6 +201,11 @@ function autoRoute(s, c) {
   const from = c.site < 0 ? 0 : c.site;
   const open = TOWN.filter(site => site !== c.site && isOpen(s, site) && !complete(s, site) && standing(s, site, c) < SHARE)
     .sort((x, y) => standing(s, x, c) - standing(s, y, c) || Math.abs(x - from) - Math.abs(y - from) || x - y);
+  // Once every district is open and none has room, a crew whose own district is finished joins the district with
+  // the most houses left: the last houses of the town are worked by every crew, not by two while the others stand.
+  // (Before that, a standing crew is what a locked district costs, and trust is what opens it.)
+  if (!open.length && TOWN.every(site => isOpen(s, site))) open.push(...TOWN.filter(site => site !== c.site && isOpen(s, site) && !complete(s, site) && SITES[site].n > s.sites[site].next)
+    .sort((x, y) => (SITES[y].n - s.sites[y].next) - (SITES[x].n - s.sites[x].next) || x - y));
   if (!open.length) return;
   c.to = open[0];
   if (c.site >= 0) say(s, 'autoSent', (s.crews.indexOf(c) + 1) * 100 + open[0]);
@@ -479,6 +487,7 @@ function test(s) {
 export function canHandoff(s) {
   if (s.done || s.solo || s.coach) return false;
   if (s.late) return v1.view(s.late).canHandoff;
+  if (s.co) return company.view(s.co).canHandoff;
   if (s.stage === 0) return s.shown[0] >= NEED && s.shown[1] >= NEED && s.bench.phase !== 'open' && s.bench.phase !== 'hold';
   if (s.bench.phase === 'open' || s.bench.phase === 'hold') return false;
   if (s.stage === 1) return complete(s, 0);
@@ -490,6 +499,21 @@ function handoff(s) {
   if (s.late) {
     s.late = v1.act(s.late, 'handoff');
     if (s.late.stage !== s.stage) { s.stage = s.late.stage; s.marks[s.stage] = s.t; say(s, 'promoted', s.stage); }
+    return;
+  }
+  if (s.co) {
+    // The first press puts the chapter's account on the table (the line stands while it is read); the second hands over.
+    if (!s.co.closing) { s.co.closing = true; return; }
+    // The Company hands on to the frozen chapters: the old chapter 4 is entered as done and handed over by its own
+    // rules, so the state it leaves is one those rules made. Workshops with a standard count as its branches.
+    const L = lateFrom(s);
+    L.completed[3] = 3;
+    L.branches = s.co.shops.filter(shop => shop.held).length;
+    L.trust = clamp(L.trust + Math.round(10 * s.co.shops.reduce((sum, shop) => sum + shop.good, 0) / Math.max(1, s.co.shops.reduce((sum, shop) => sum + shop.good + shop.back, 0))), 3, 40);
+    L.lastChoice = s.co.sets > 6 ? 'a' : 'b';
+    s.late = v1.act(L, 'handoff');
+    s.stage = s.late.stage; s.marks[s.stage] = s.t;
+    say(s, 'promoted', s.stage);
     return;
   }
   if (s.stage === 0) {
@@ -507,7 +531,9 @@ function handoff(s) {
     say(s, 'town');
   } else {
     s.crews = s.crews.map(c => ({ ...c, site: -1, to: -1, walk: 0, w: c.w.map(w => worker(w.skill)) }));
-    s.late = lateFrom(s);
+    // Chapter 4 is the Company: the line of workshops, on its own rules (company.js), from this second on.
+    s.co = company.create(s.seed);
+    s.coT = s.t;
     say(s, 'promoted', 3);
   }
 }
@@ -550,6 +576,15 @@ export function act(state, action, value, extra) {
   if (state.done || (state.solo && action !== 'skip')) return state;
   const s = structuredClone(state);
   const b = s.bench;
+  if (s.co && !s.late) {
+    // The line: pull a sample, take it to the gauge (or put it back), read it, reset a workshop's centre from its readings, set its door check.
+    if (action === 'handoff') handoff(s);
+    else if (['pull', 'take', 'back', 'adjust', 'read', 'set', 'band'].includes(action)) {
+      const said = company.act(s.co, action, action === 'adjust' && Number.isFinite(value) ? clamp(Math.round(value), 0, 100) : value, extra);
+      if (said) say(s, said[0], said[1]);
+    }
+    return s;
+  }
   switch (action) {
     case 'open': openBench(s); break;
     case 'adjust':
@@ -589,13 +624,14 @@ export function act(state, action, value, extra) {
   return s;
 }
 
-export function advance(state, seconds) {
+// `away`: the time passed with nobody at the page. It matters to the Company only (company.js says how).
+export function advance(state, seconds, away = false) {
   if (state.done || !Number.isFinite(seconds) || seconds <= 0) return state;
   const s = structuredClone(state);
   const until = Math.min(Number.MAX_SAFE_INTEGER, s.t + ms(seconds));
   // A save with nothing in flight (a crew never sent, or idle on a finished district: builds before 2.2.0 waited for
   // the player there) has no event to wake it. Waking first sets its crews to work; on a run already awake it changes nothing.
-  if (s.stage >= 1 && !s.late) wake(s);
+  if (s.stage >= 1 && !s.late && !s.co) wake(s);
   for (;;) {
     const at = nextEvent(s);
     if (at > until) break;
@@ -603,6 +639,27 @@ export function advance(state, seconds) {
     fire(s);
   }
   s.t = until;
+  if (s.co && !s.late) {
+    let ticks = Math.floor((until - s.coT) / 1000);
+    while (ticks > 0) {
+      // Jo names the first decision once: with the player at the page, twenty seconds in or later, if no sample
+      // has been pulled, she points at the workshop that sends the most back. It follows the state, not the length
+      // of the step: a player who was away hears it in the first second back.
+      const due = !away && !s.co.told && s.co.pulls === 0 && s.co.changes === 0;
+      const first = Math.max(0, FIRST - (s.coT - s.marks[3]) / 1000);
+      if (due && first <= ticks) {
+        if (first > 0) { company.advance(s.co, first, false); s.coT += first * 1000; ticks -= first; }
+        s.co.told = true;
+        if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst', v.suggest ? v.suggest.shop + 1 : 1); s.said.at = s.coT; }
+        continue;
+      }
+      const before = s.co.changes, heard = [], used = company.advance(s.co, ticks, away, heard);
+      s.coT += used * 1000; ticks -= used;
+      // What the line itself says: a reset's verdict from its next 40, the count met, a change of method (the last wins the slot).
+      for (const [k, a] of heard) { say(s, k, a); s.said.at = s.coT; }
+      if (s.co.changes > before) { say(s, 'coMethod', company.METHODS[s.co.changes - 1].shop + 1); s.said.at = s.coT; }
+    }
+  }
   if (s.late) {
     const stage = s.late.stage;
     s.late = v1.advance(s.late, seconds);
@@ -672,6 +729,10 @@ export function view(s) {
   // Purchases on offer, each with what it changes, and the one to suggest: the best pace for its price among those
   // that can be paid for now, else the one nearest to being paid for.
   const offers = [];
+  // What the two settings on Grow change, in numbers: the crews' pace as set now and as it would be switched.
+  const paceAll = x => round1(x.crews.reduce((sum, c) => sum + crewPace(x, c), 0));
+  const flip = { a: 'b', b: 'a' };
+  const turn = s.stage >= 1 && s.stage <= 2 ? { method: [paceAll(s), paceAll({ ...s, method: flip[s.method] })], policy: [paceAll(s), paceAll({ ...s, policy: flip[s.policy] })] } : null;
   if (s.stage >= 1 && !s.late) {
     const offer = (what, index, cost, have, cur) => { if (cost !== null) offers.push({ what, index, cost, have, cur, ...preview(s, what, index) }); };
     s.crews.forEach((c, i) => offer('hands', i, priceOf(s, 'hands', i), s.coins, 'coins'));
@@ -700,7 +761,8 @@ export function view(s) {
   return {
     late, places, pile, piled: pile[1] + pile[2] + s.back.filter(u => teaches(s, u)).length, back: s.back.length, wear: wearOf(s), discount: discount(s),
     flaw: s.crews.map(c => flawRate(s, c)), rate: Math.round(rate * 10) / 10, busy, benches, total, done,
-    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting, crewState, route, offers, suggest, unlock,
+    co: s.co && !s.late ? company.view(s.co) : null,
+    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting, crewState, route, offers, turn, suggest, unlock,
     crewRate: s.crews.map(c => round1(crewPace(s, c))),
     // How far along each bench is, 0 to 1, for the bars on the page.
     work: s.crews.map(c => c.w.map(w => (w.task === 0 ? 0 :
@@ -732,6 +794,9 @@ export function summary(before, after) {
     back: after.back.length,
     orders: after.late && before.late ? after.late.completed.reduce((a, b) => a + b, 0) - before.late.completed.reduce((a, b) => a + b, 0) : 0,
     late, running: Boolean(after.late?.order), waiting: v.waiting,
+    // The Company: the workshop Jo held the line at during this absence (-1: none), and what the line delivered before that.
+    hold: after.co && !after.late && before.co ? after.co.shops.findIndex((shop, i) => company.need(shop) && !company.need(before.co.shops[i])) : -1,
+    made: after.co && !after.late && before.co ? Math.floor(after.co.count / 1000) - Math.floor(before.co.count / 1000) : 0,
   };
 }
 
@@ -818,8 +883,10 @@ function upgrade(data) {
   return d;
 }
 export function restore(data) {
-  if (!data || typeof data !== 'object' || data.v !== 2) return null;
-  data = upgrade(data);
+  if (!data || typeof data !== 'object' || (data.v !== 2 && data.v !== 3)) return null;
+  // A save from builds 2.0 to 2.2 (v 2) is this build's state without a Company: one already in the old chapter 4
+  // or later keeps `late` and finishes on the frozen rules.
+  data = { co: null, coT: 0, ...upgrade(data), v: 3 };
   const like = create(1);
   const { bench, crews, coach, solo, late, said, back, ...rest } = data;
   const base = { ...like }; for (const key of ['bench', 'crews', 'coach', 'solo', 'late', 'said', 'back']) delete base[key];
@@ -844,7 +911,11 @@ export function restore(data) {
   if (coach !== null && (!coach || data.stage !== 0 || ![0, 1].includes(coach.unit) || !natural(coach.step) || coach.step > 3 || !natural(coach.until))) return null;
   if (solo !== null && (!solo || data.stage !== 0 || !Number.isSafeInteger(solo.start) || !natural(solo.step) || !solo.step ||
       solo.end !== solo.start + 3 * solo.step || solo.end <= data.t || !natural(solo.phase) || solo.phase > 2)) return null;
-  if ((data.stage >= 3) !== (late !== null)) return null;
+  const co = data.co;
+  if (co !== null && (!company.restore(co) || data.stage < 3 || !natural(data.coT) || data.coT > data.t || (late === null && data.t - data.coT >= 1000))) return null;
+  // Chapters 1 to 3 have neither. Chapter 4 is the Company (co) or, for a save from before it, the frozen rules (late):
+  // one of them, never both. From chapter 5 on the frozen rules run, and a Company that was played stays as a record.
+  if (data.stage < 3 ? late !== null || co !== null : data.stage === 3 ? (late === null) === (co === null) : late === null) return null;
   if (late !== null && (!v1.restore(late) || late.stage !== data.stage || late.done !== data.done)) return null;
   if (late === null && data.done) return null;
   return structuredClone(data);

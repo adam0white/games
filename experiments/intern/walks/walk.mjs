@@ -1,11 +1,12 @@
 // A walk through the real page in a headless phone browser, with real touch events:
-//   PLAYWRIGHT=$HOME/code/human-framework timeout 600 node experiments/intern/walks/walk.mjs [--quick]
+//   PLAYWRIGHT=$HOME/code/human-framework timeout 600 node experiments/intern/walks/walk.mjs [--quick] [--company] [--out=FOLDER]
 // It plays the first chapter by hand (lessons, a miss, coaching, the solo), buys a hand, then opens saved positions
 // from the scripted player for the town, the late chapters and the ending. Screenshots go to a temp folder that is
 // printed at the end; every screen also reports how far the page overflows its window (0 is no scroll).
-// --quick skips the hand-played chapter.
+// --quick skips the hand-played chapter. --company walks only the Company (chapter 4). --out=FOLDER keeps the
+// screenshots there instead of a temp folder.
 import { createServer } from 'node:http';
-import { readFile, mkdtemp } from 'node:fs/promises';
+import { readFile, mkdtemp, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, extname, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -16,7 +17,8 @@ import * as rules from '../sim.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
-const quick = process.argv.includes('--quick');
+const quick = process.argv.includes('--quick'), onlyCompany = process.argv.includes('--company');
+const asked = process.argv.find(arg => arg.startsWith('--out='))?.slice(6);
 const need = createRequire(pathToFileURL(join(process.env.PLAYWRIGHT || process.cwd(), 'package.json')));
 const { webkit, chromium } = need('playwright');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
@@ -32,7 +34,8 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
-const out = await mkdtemp(join(tmpdir(), 'intern-walk-'));
+const out = asked ? resolve(asked) : await mkdtemp(join(tmpdir(), 'intern-walk-'));
+if (asked) await mkdir(out, { recursive: true });
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const report = [];
 
@@ -52,26 +55,37 @@ async function until(page, test, what, ms = 40000) {
     await sleep(120);
   }
 }
+const gaugeOf = state => (state.co && !state.late ? state.co.at.gauge : state.bench.gauge);
 // Set the gauge with touches on the track, the way a thumb does, until it reads `want`.
 async function setGauge(page, want) {
   for (let tries = 0; tries < 12; tries++) {
-    const now = (await game(page)).state.bench.gauge;
+    const now = gaugeOf((await game(page)).state);
     if (now === want) return;
     const box = await page.locator('#gauge').boundingBox();
     const x = box.x + 11 + (box.width - 22) * want / 100 + (tries > 3 ? (want - now) * .8 : 0);
     await page.touchscreen.tap(x, box.y + box.height / 2);
     await sleep(60);
-    const after = (await game(page)).state.bench.gauge;
+    const after = gaugeOf((await game(page)).state);
     if (Math.abs(after - want) <= 3 && after !== want) {
       await page.locator('#gauge').focus();
       for (let i = 0; i < Math.abs(want - after); i++) await page.keyboard.press(want > after ? 'ArrowRight' : 'ArrowLeft');
     }
   }
-  assert.equal((await game(page)).state.bench.gauge, want, 'walk: the gauge could not be set by touch');
+  assert.equal(gaugeOf((await game(page)).state), want, 'walk: the gauge could not be set by touch');
 }
-const tap = (page, id) => page.locator('#' + id).tap();
+// The page drops a tap on a button drawn under the finger in the last 300 ms; the walk taps again as a person would.
+const dropped = page => page.evaluate(() => { const g = window.internState?.(); return g ? g.slips + g.fresh : 0; });
+const tap = async (page, id) => {
+  const before = await dropped(page);
+  await page.locator('#' + id).tap();
+  if (await dropped(page) === before) return;
+  await page.waitForTimeout(350);
+  await page.locator('#' + id).tap();
+};
 
 async function firstChapter(page, tag) {
+  await page.goto(`${base}/intern/?lang=en&labRunSource=agent`);
+  await page.evaluate(() => localStorage.clear());   // a fresh run: the Company's positions were opened first
   await page.goto(`${base}/intern/?lang=en&labRunSource=agent`);
   await page.waitForSelector('#play');
   await shot(page, tag + '-00-menu');
@@ -142,12 +156,40 @@ async function firstChapter(page, tag) {
   await shot(page, tag + '-16-springy');
 }
 
+// The Company by hand: pull a sample, read it, see what one reading is worth, read two more, reset the workshop.
+async function companyByHand(page, tag) {
+  const shop = (await game(page)).view.co.suggest.shop;
+  // "Pull a sample from workshop N" in the strip; a phone on its side has no strip suggestion, so the row's own button.
+  await tap(page, await page.locator('#suggest').isVisible() ? 'suggest' : 'co-pull-' + shop);
+  await shot(page, tag + '-company-1-pulled');
+  await tap(page, 'tab-bench');
+  await until(page, () => Boolean(window.internState().state.co.at), 'the sample on the gauge');
+  await shot(page, tag + '-company-2-sample');
+  for (let n = 1; n <= 3; n++) {
+    await setGauge(page, 50 + (await game(page)).state.co.at.off);
+    await tap(page, 'coRead');
+    await page.waitForSelector('#coLeave');
+    await shot(page, `${tag}-company-3-read-${n}`);
+    if (n < 3) { await tap(page, 'coMore'); await until(page, () => Boolean(window.internState().state.co.at), 'the next sample'); }
+  }
+  // A reset when the readings ask for one (it keeps the player at the bench); otherwise the workshop is left alone.
+  if (await page.locator('#coSet').isEnabled()) {
+    await tap(page, 'coSet');
+    await until(page, () => window.internState().state.co.sets > 0, 'the reset');
+    assert.equal((await game(page)).tab, 'bench', 'walk: the reset moved the player off the bench');
+  } else await tap(page, 'coLeave');
+  await shot(page, tag + '-company-4-after-bench');
+  await tap(page, 'tab-work');
+  await sleep(1500);
+  await shot(page, tag + '-company-5-line');
+}
+
 // A saved position from the scripted player, opened as a returning player would open it.
 async function seeded(page, tag, name, state, { ago = 0, lang = 'en', theme = 'lamp', tabs = [] } = {}) {
   await page.goto(`${base}/intern/?lang=${lang}&labRunSource=agent`);
   await page.evaluate(([state, ago, theme]) => {
     localStorage.clear();
-    localStorage.setItem('intern:run:v2', JSON.stringify({ state, at: Date.now() - ago, revision: 1, theme }));
+    localStorage.setItem('intern:run:v3', JSON.stringify({ state, at: Date.now() - ago, revision: 1, theme }));
     localStorage.setItem('intern:set:theme', theme);
   }, [state, ago, theme]);
   await page.goto(`${base}/intern/?lang=${lang}&labRunSource=agent`);
@@ -164,7 +206,20 @@ const positions = {
   street: play('sensible', { until: s => s.stage === 1 && s.sites[0].done >= 30 }).state,
   town: play('sensible', { until: s => s.stage === 2 && s.crews.length === 3 }).state,
   townFull: play('sensible', { until: s => s.stage === 2 && s.crews.length === 4 && s.sites[5].done > 20 }).state,
-  late: play('sensible', { until: s => s.stage === 3 && s.late.order }).state,
+  // The Company: twenty-one seconds after the third handoff (Jo has spoken, nothing pressed), mid-way with readings
+  // on the chart, and the goal reached.
+  company: rules.advance(play('sensible', { until: s => s.stage === 3 }).state, 21),
+  companyMid: play('sensible', { until: s => s.stage === 3 && s.co.changes === 1 && s.co.shops.filter(shop => shop.reads.length >= 3).length >= 2 && !s.co.at }).state,
+  companySign: play('sensible', { until: s => s.stage === 3 && !s.co.at && rules.view(s).co.shops.some(shop => shop.sign) }).state,
+  companyDone: play('sensible', { until: s => s.stage === 3 && rules.canHandoff(s) }).state,
+  // The account on the table (the first press of the handoff), a door check that keeps a workshop failing, and the
+  // line with nothing required (the card offers the optional routine sample).
+  companyAccount: rules.act(play('sensible', { until: s => s.stage === 3 && rules.canHandoff(s) }).state, 'handoff'),
+  companyDoor: rules.advance(rules.act(play('sensible', { until: s => s.stage === 3 && s.co.changes === 1 && !s.co.at && !s.co.tray.length }).state, 'band', 0, 4), 60),
+  companyCalm: play('sensible', { until: s => s.stage === 3 && s.co.changes === 1 && Boolean(rules.view(s).co.suggest.optional) }).state,
+  // The count met and one workshop knocked off its mark: Ravi waits (its next 40 take about four minutes).
+  companyWaiting: (() => { const s = structuredClone(play('sensible', { until: s => s.stage === 3 && rules.canHandoff(s) }).state); s.co.shops[1].centre = 15000; return rules.advance(s, 240); })(),
+  late: play('sensible', { until: s => s.stage === 4 && s.late.order }).state,
   almost: play('sensible', { until: s => s.stage === 6 && s.late.worlds === 2 && s.late.order && rules.view(s).late.eta < 3 }).state,
 };
 
@@ -185,6 +240,20 @@ try {
     const page = await context.newPage();
     page.on('pageerror', error => { failed = failed ?? new Error(`${size.tag}: page error: ${error.message}`); });
     await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+    await seeded(page, size.tag, 'company', positions.company, {});
+    await companyByHand(page, size.tag);
+    await seeded(page, size.tag, 'company-mid', positions.companyMid, { tabs: ['bench', 'people'] });
+    await seeded(page, size.tag, 'company-sign', positions.companySign, { tabs: ['bench'] });
+    await seeded(page, size.tag, 'company-mid-tr-kitchen', positions.companyMid, { lang: 'tr', theme: 'kitchen', tabs: ['people'] });
+    await seeded(page, size.tag, 'company-done-garden', positions.companyDone, { theme: 'garden' });
+    await seeded(page, size.tag, 'company-waiting', positions.companyWaiting, { tabs: ['bench'] });
+    await seeded(page, size.tag, 'company-waiting-tr', positions.companyWaiting, { lang: 'tr' });
+    await seeded(page, size.tag, 'company-account', positions.companyAccount, {});
+    await seeded(page, size.tag, 'company-account-tr', positions.companyAccount, { lang: 'tr' });
+    await seeded(page, size.tag, 'company-door', positions.companyDoor, { tabs: ['bench'] });
+    await seeded(page, size.tag, 'company-door-tr', positions.companyDoor, { lang: 'tr' });
+    await seeded(page, size.tag, 'company-calm', positions.companyCalm, {});
+    if (onlyCompany) { await browser.close(); if (failed) break; continue; }
     if (size.full && !quick) await firstChapter(page, size.tag);
     await seeded(page, size.tag, 'bench-open', positions.benchOpen);
     await seeded(page, size.tag, 'mina-asks', positions.minaAsks);
@@ -193,6 +262,8 @@ try {
     await seeded(page, size.tag, 'town-tr-garden', positions.townFull, { lang: 'tr', theme: 'garden', tabs: ['shop', 'people'] });
     await seeded(page, size.tag, 'street-kitchen-away', positions.street, { ago: 95000, theme: 'kitchen' });
     await seeded(page, size.tag, 'late', positions.late, { tabs: ['bench', 'people'] });
+    // The ledger a late chapter shows: the Company's row carries the account earned on the line.
+    await tap(page, 'chain'); await shot(page, size.tag + '-late-ledger');
     if (size.tag === 'p390' || size.tag === 'd1280') {
       await seeded(page, size.tag, 'ending', positions.almost, {});
       await until(page, () => window.internState().screen === 'finish', 'the ending', 30000);
