@@ -182,3 +182,7 @@ Round 2 adds `growth.js`: the shared round 2 lines in both languages and, per th
 **Which theme should be the default for a new player?** Lamp is the default because it shipped first. The lab records which theme each run used.
 
 **Print or Blueprint as the default?** Print is the current default. Both looks are playable.
+
+## Phone check spare room (2026-12-02)
+
+The compact-screen check wants 24 px spare under the last control, not 48. The CI runners lack this Mac's faces and their fallbacks set taller: the tightest screen (320x568, company work, Turkish) has 73 px spare here and 42 px on the runners. 24 px keeps the check meaningful on both.
