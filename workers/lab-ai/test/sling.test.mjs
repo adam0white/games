@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { handleBoard, LIMITS, BOARD, DAILY, BOT_NAMES } from '../src/board.mjs';
-import { slingBots, slingBuild, slingGarden, slingProof, slingSeed, seederFor, proverFor, SEEDERS } from '../src/bots.mjs';
+import { slingBots, slingBuild, slingGarden, slingProof, slingSeed, slingBotScore, SLING_AIM, seederFor, proverFor, SEEDERS } from '../src/bots.mjs';
 import { DT, daily, dailyRoute, solve, guide, create, select, choose, launch, resolve, step, score } from '../../../experiments/sling/sim.js';
 import { PROOF, readProof, replay, judge } from '../../../experiments/sling/proof.mjs';
 import { play, THUMB } from '../../../experiments/sling/policies.mjs';
@@ -140,8 +140,12 @@ test('the bots are real runs, and a Quick bot run replays as a proof to its own 
   assert.equal(proverFor('sling-daily'), slingProof); assert.equal(proverFor('sling'), slingProof); assert.equal(proverFor('lantern-daily'), null);
   const rows = slingBots(DAY), runs = play(garden, route, slingSeed(DAY));
   assert.deepEqual(rows.map(r => r.id), Object.keys(runs).filter(k => runs[k].s.status === 'won').map(k => `bot:${k}`));
-  for (const r of rows) { assert.equal(r.n, BOT_NAMES[r.id.slice(4)]); assert.equal(r.s, score(runs[r.id.slice(4)].s)); }
-  assert.equal(rows[0].s, player(garden, route, 0).sc, 'Quick bot is the solver route at par');
+  for (const r of rows) { assert.equal(r.n, BOT_NAMES[r.id.slice(4)]); assert.equal(r.s, slingBotScore(r.id.slice(4), runs[r.id.slice(4)].s)); }
+  const exact = player(garden, route, 0);
+  assert.equal(Math.floor((1e6 - rows[0].s) / 1000), garden.par, 'Quick bot is the solver route at par');
+  // The known bad case (2026-12-03): the bots' clock was the flights alone, a time no person's run can show.
+  assert.ok(score(runs.quick.s) >= exact.sc && rows[0].s <= exact.sc - garden.par * SLING_AIM.quick, 'Quick bot pays aiming time for each seed');
+  assert.ok(rows[0].s < exact.sc, 'a person throwing the route at once beats Quick bot');
   for (let i = 1; i < rows.length; i++) assert.ok(rows[i].s < rows[i - 1].s, 'Quick, Careful, Shaky: each below the one before');
   assert.deepEqual(slingBots(DAY), rows, 'the same day gives the same rows');
   const quick = player(garden, route, 0);

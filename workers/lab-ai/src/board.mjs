@@ -152,6 +152,11 @@ function feedAdd(sql, id, n, s, t, b = 0) {
 // and it must not empty the new day's board.
 // bots: for a board with bot rows, a function from a day to [{ id, n, s }] (bots.mjs). The bots are written once for the
 // board's own day (the stored one, never an older day a late request names), the first time anything touches that day.
+// BOTS: the version of the bot rows. A day's rows are written once and marked in meta as "<day> v<version>"; raising the
+// version makes every board write its day's bot rows again on the first request after a deploy (2026-12-03: Sling's bots
+// got aiming time, and the rows of the day stood at the old scores). People's rows are never touched by this.
+export const BOTS = { version: 2 };
+export const botStamp = day => `${day} v${BOTS.version}`;
 function roll(sql, day, bots = null, now = Date.now()) {
   tables(sql);
   if (!day) return;
@@ -161,7 +166,7 @@ function roll(sql, day, bots = null, now = Date.now()) {
   // The feed keeps the board's own day too: an older day's events (yesterday's river, yesterday's bots) are not today's.
   sql.exec('DELETE FROM feed WHERE t < ?', Date.parse(current));
   // Seeding never fails the request that set it off: whatever goes wrong is logged and the board answers without it.
-  if (bots && getMeta(sql, 'bots') !== current) { try { boardBots(sql, current, bots, now); } catch (error) { console.error(error); } }
+  if (bots && getMeta(sql, 'bots') !== botStamp(current)) { try { boardBots(sql, current, bots, now); } catch (error) { console.error(error); } }
 }
 /** Write the day's bot rows, replacing any older ones. Reached only from inside the Durable Object, never from a post. */
 export function boardBots(sql, day, bots, now) {
@@ -173,12 +178,14 @@ export function boardBots(sql, day, bots, now) {
   if (rows === null) return;
   if (!Array.isArray(rows)) rows = [];
   sql.exec('DELETE FROM scores WHERE b = 1');
+  // The bots' older events go too, so a second writing of the day's rows does not leave both sets in the pulse.
+  sql.exec('DELETE FROM feed WHERE b = 1');
   for (const r of rows) {
     if (!/^bot:[a-z]{1,16}$/.test(r.id) || !Number.isInteger(r.s) || r.s < 1 || r.s > BOARD.maxScore) continue;
     sql.exec('INSERT OR REPLACE INTO scores (id, n, s, t, b) VALUES (?, ?, ?, ?, 1)', r.id, r.n, r.s, now);
     feedAdd(sql, r.id, r.n, r.s, now, 1);
   }
-  setMeta(sql, 'bots', day);
+  setMeta(sql, 'bots', botStamp(day));
 }
 // A seeder that needs work too long for a request (Sling's garden build) asks for the board's alarm: boardLater notes the
 // board and day, and boardAlarm, run by the alarm outside any request, writes the rows. The alarm catches everything, so
@@ -193,7 +200,7 @@ export function boardAlarm(sql, seederFor, now = Date.now()) {
     sql.exec("DELETE FROM meta WHERE k = 'later'");
     const [game, day] = JSON.parse(later), bots = seederFor(game);
     // Only the board's own day, and only once.
-    if (bots && day === getMeta(sql, 'day') && getMeta(sql, 'bots') !== day) boardBots(sql, day, bots, now);
+    if (bots && day === getMeta(sql, 'day') && getMeta(sql, 'bots') !== botStamp(day)) boardBots(sql, day, bots, now);
   } catch (error) { console.error(error); }
 }
 // Retention (sweep 2026-12-02). seen and newby are kept "for that UTC day only", and done and gone for RUN.hours, but they
