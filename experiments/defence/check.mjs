@@ -9,7 +9,7 @@
 // tapthrough, quiettap, onetapcamp, a4gap, a5gap, nomarrow, oldagain, campearly, holdstays (page rules).
 // 0.3.3: nosell, sellall, sellcool, nonames, noguide, flipbranch (sim and screen rules); nohold, quietrefuse, onetapsell,
 // guidemenu, nospare, oldcost, nobrief, nothen, onetapswap, noretrytip, nospotcard (page rules); swapfree, swapopens, shortretry (sim rules). lateteach went with the rule it mutated (the crowd of three from wave 4).
-// Fix round (x lines): onetapcall, swapalways, holdany, nonear, noghost, noburnbar, usedagain, calmwave, nosoon (page rules); farmretry, nofloor (sim rules).
+// Fix round (x lines): onetapcall, callforever, noguard, swapalways, holdany, nonear, noghost, noburnbar, usedagain, calmwave, nosoon (page rules); farmretry, nofloor (sim rules).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -222,6 +222,8 @@ if (mutate === 'onetapswap') swapIn("if (!(pending.t === 'swap' && pending.kind 
 if (mutate === 'noretrytip') swapIn("if (retryTip && s.phase === 'calm') return", "if (false) return");
 if (mutate === 'nospotcard') swapIn("if (w && w.n === sel && !w.swap && !w.mute && w.why !== 'host') return", "if (false) return");
 if (mutate === 'onetapcall') swapIn("if (!callArmed()) { callArm = tn + 4000;", "if (false) { callArm = tn + 4000;");
+if (mutate === 'callforever') swapIn("const callArmed = () => callArm >= 0 && performance.now() <= callArm;", "const callArmed = () => callArm >= 0;");
+if (mutate === 'noguard') swapIn("if (statusBack && tn - statusBack < 500) return;", "");
 if (mutate === 'swapalways') swapIn("t(s.prot >= w.cost ? 'need_swap' : 'need_swap_short'", "t(true ? 'need_swap' : 'need_swap_short'");
 if (mutate === 'holdany') swapIn(" && (sel === null || sel === teachPool());", ";");
 if (mutate === 'nonear') swapIn("if (near !== null && near !== sel) {", "if (false) {");
@@ -551,6 +553,13 @@ line('16. calling a wave early: the status line says what it pays, a second tap 
   fire('status:click'); assert.equal(state().prot, p1);
   assert.ok(recs.some(r => r[1] === 'call'), 'the call was not recorded');
   assert.ok(recs.some(r => r[1] === 'call' && r[2]?.over === 0), 'the record does not say whether the call was on top of a wave');
+  // the question lapses after 4 s (mutation callforever); a tap in the half second after the line came back from under the build bar does nothing (mutation noguard)
+  const again = () => { const s = newRun(1); s.wave = 1; s.phase = 'calm'; s.next = s.tick + 10 * TPS; s.prot = 40; act(s, { t: 'open', n: 0, kind: 'rush' }); const p = page(s); p.fire('play:click'); p.run('lastHud = ""; hud();'); return p; };
+  const a = again(), a0 = a.state().prot; a.time(1000); a.fire('status:click'); a.time(5200); a.run('lastHud = ""; hud();'); assert.notEqual(a.state().status, 'callSure', 'the question stands after 4 s');
+  a.fire('status:click'); assert.deepEqual([a.state().prot, a.state().phase], [a0, 'calm'], 'a tap 4.2 s after the first one called the wave'); a.fire('status:click'); a.run('frame();'); assert.ok(a.state().prot > a0);
+  const b = again(), b0 = b.state().prot; b.time(20000); b.fire('keydown', { key: '1' }); b.run('lastHud = ""; hud();'); b.time(21000); b.fire('keydown', { key: '1' }); b.run('lastHud = ""; hud();'); assert.equal(b.state().sel, null);
+  b.time(21300); b.fire('status:click'); b.run('lastHud = ""; hud();'); assert.notEqual(b.state().status, 'callSure', 'a tap 0.3 s after the build bar left was taken as the first press');
+  b.time(21600); b.fire('status:click'); b.run('lastHud = ""; hud();'); assert.equal(b.state().status, 'callSure'); assert.equal(b.state().prot, b0);
 });
 line('16. a tap on a pathogen or a tissue cell shows its card at once and moves nothing; a held finger on open field asks what is there and changes only where the collector rests', () => {
   const s = newRun(1); s.next = 1e9; spawnFoe(s, 'vir', 0, 215); const [fx, fy] = at(0, 215); // a point on the path far from every spot
@@ -1486,7 +1495,7 @@ line('x5. a second chance cannot be farmed: the calm it adds feeds nothing; know
   const fed = o => { const lost = retryFacts({}).lost; lost.opts = { ...lost.opts, ...o }; const a = retry(lost); let n = 0; const calm = a.next - a.tick; for (let i = 0; i < calm - 1; i++) { step(a); n += a.ev.filter(e => e.e === 'feed').length; a.ev.length = 0; } return n; };
   assert.equal(fed(opts), 0, 'the calm a second chance adds fed protein'); assert.ok(fed({ farmRetry: true }) > 0, 'the known-bad rule feeds nothing either: the check sees nothing');
 });
-line('x6. with a pool chosen, a tap near another pool chooses that pool, also where a tissue cell is nearer than the spot; mutation nonear', () => {
+line('x6. with a pool chosen, a tap on another pool chooses that pool, also a tap beside it that the spot itself does not take (within 40); mutation nonear', () => {
   const site = SITES.gut; let pick = null; // a spot with a tissue cell so close that a tap between them is a tap on the cell
   const p = page(null); p.fire('play:click'); p.run('s.next = 1e9; s.prot = 99; for (let i = 0; i < s.pools.length; i++) act(s, { t: "open", n: i, kind: "rush" }); s.ev.length = 0;');
   const v = p.state().view, tap = (x, y, id) => { p.fire('c:pointerdown', { clientX: v.ox + x * v.s, clientY: v.oy + y * v.s, pointerId: id, preventDefault: noop }); p.fire('c:pointerup', { pointerId: id }); };
@@ -1511,6 +1520,7 @@ line('x7. the build bar keeps each kind in its place on every place: Helper is t
 line('x8. the tissue bar is the numbers: the share kept is the share of the two numbers shown, the red part is what signals burned, and the top bar counts it; mutation noburnbar', () => {
   assert.deepEqual(explain.keptOf({ left: 29.5, tissue: 32 }), { a: 30, b: 32, p: 30 / 32 }); assert.equal(Math.round(100 * explain.keptOf({ left: 29.5, tissue: 32 }).p), 94);
   assert.equal(Math.round(100 * explain.keptOf({ left: 5.2, tissue: 22 }).p), 27);
+  for (const left of [0, -0.3, 1e-12]) assert.ok(Object.is(explain.keptOf({ left, tissue: 22 }).p, 0), `nothing left reads as ${explain.keptOf({ left, tissue: 22 }).p} (the card said -0%)`);
   const p = page(null); p.fire('play:click'); p.run(`s.next = 1e9; s.prot = 40; act(s, { t: "open", n: 0, kind: "rush" }); s.ev.length = 0; ${redraw}`);
   assert.equal(p.text('capTissue'), 'cap_tissue_of'); assert.equal(p.run("$('burnBar').style.width"), '0%');
   p.run(`s.stats.burned = 2.5; s.vit -= 2.5; ${redraw}`);
@@ -1526,12 +1536,19 @@ line('x9. the end card after a second chance counts that try alone, never says t
   const r = result(again), tr = explain.sinceTry(r);
   assert.deepEqual([tr.signals, +tr.burned.toFixed(2), tr.gathered - (r.gathered - again.stats.from.gathered - 7)], [2, 1, 7]); assert.equal(+tr.seconds.toFixed(2), +(50 / TPS).toFixed(2)); assert.equal(tr.tissue, again.stats.from.vit);
   assert.deepEqual(explain.sinceTry(result(lost)), result(lost), 'a first try is counted from its own start');
+  { const b = retry(lost), k = Object.keys(b.stats.leakAt ?? {})[0] ?? 'bac|0'; b.stats.called = (b.stats.called ?? 0) + 1; b.stats.leakAt = { ...(b.stats.leakAt ?? {}), [k]: (b.stats.leakAt?.[k] ?? 0) + 3 }; const t2 = explain.sinceTry(result(b)); assert.equal(t2.called, 1, 'waves called before the second chance are counted against it'); assert.deepEqual(t2.leakAt, { [k]: 3 }, 'what came down a path before the second chance is counted against it'); }
   const live = fromSave(JSON.parse(lost.cp)); live.cp = lost.cp;
   const p = page(live); p.fire('play:click'); p.run('while (s.phase !== "wave") step(s); s.ev.length = 0; '); lose(p); p.later(); assert.equal(p.text('endSub'), 'lostAt');
   p.fire('endRetry:click'); assert.equal(p.state().retries, 1); p.run('while (s.phase !== "wave") step(s); s.ev.length = 0; s.stats.signals += 1;'); lose(p); p.later();
   assert.equal(p.state().result.from !== null, true); assert.equal(p.text('endSub'), 'lostAt retriedSoFar'); assert.equal(p.run("$('endRetry').hidden"), false);
   assert.equal(p.run('explain.sinceTry(result(s)).signals'), 1);
   const off = page(live, { conf: { retry: 'off' } }); off.fire('play:click'); off.run('s.stats.retries = 1;'); off.run('while (s.phase !== "wave") step(s); s.ev.length = 0; '); lose(off); off.later(); assert.equal(off.text('endSub'), 'lostAt usedRetry');
+  // a sale through the sim is counted by kind, from the first one, and survives a save
+  { const q = newRun(3, opts, 'airway'); q.prot = 99; act(q, { t: 'open', n: 0, kind: 'eat' }); act(q, { t: 'open', n: 1, kind: 'eat' }); act(q, { t: 'grow', n: 1 }); act(q, { t: 'grow', n: 1 }); act(q, { t: 'grow', n: 0 }); act(q, { t: 'grow', n: 0 });
+    for (let i = 0; i < 12 * TPS; i++) step(q); assert.ok(act(q, { t: 'sell', n: 0 }), 'the pool was not sold'); assert.deepEqual(result(q).soldBy, { eat: 1 });
+    const back = fromSave(JSON.parse(JSON.stringify(toSave(q)))); assert.deepEqual(result(back).soldBy, { eat: 1 }, 'the sale is forgotten by a save');
+    const said = explain.advise({ ...result(lost), pools: result(back).pools, soldBy: result(back).soldBy, sells: result(back).sells, leakBy: { fun: 6 }, scars: 0, burned: 0 }).map(a => a.key); assert.ok(said.includes('sold_back'), `after a real sale: ${said}`);
+    const whole = fromSave(JSON.parse(JSON.stringify(toSave(retry(retryFacts({}).lost))))); assert.ok(whole.stats.from && Number.isFinite(whole.stats.from.vit), 'where a second chance began is forgotten by a save'); }
   // a full board of grown Eaters, one sold: the fungus that came through is put to the sale, not to "more of them"
   const base = { ...result(lost), pools: [{ kind: 'eat', lv: 2 }, { kind: 'eat', lv: 2 }, null], leakBy: { fun: 6 }, scars: 0, burned: 0, sells: 1 };
   const sold = explain.advise({ ...base, soldBy: { eat: 1 } }).map(a => a.key), kept = explain.advise({ ...base, soldBy: {} }).map(a => a.key);
@@ -1558,7 +1575,7 @@ line('x11. "what comes here" names the wave each pathogen first comes in, as the
   const p = page(null); p.fire('play:click'); p.run(`s.next = 1e9; s.wave = 5; s.phase = "calm"; ${redraw}`); assert.equal(p.text('capWave'), 'cap_next');
   p.run(`s.phase = "wave"; ${redraw}`); assert.equal(p.text('capWave'), 'cap_wave');
 });
-line('x12. gaps that close are said before the place begins, one wave ahead, and when they close, with the pools left idle; the "no pool reaches" line counts a ring that touches the path; mutation nosoon', () => {
+line('x12. gaps that close are said before the place begins, one wave ahead, and when they close, with the pools left idle; a pool whose ring only touches a path is said to touch its edge, never "no pool reaches"; mutation nosoon', () => {
   assert.deepEqual(explain.closures('gut'), []); assert.deepEqual(explain.closures('airway'), []);
   const cl = explain.closures('skin'); assert.ok(cl.length >= 1);
   for (const c of cl) { assert.ok(SITES.skin.open[c.after - 1].includes(c.lane) && SITES.skin.open.slice(c.after).every(o => !o.includes(c.lane)), `lane ${c.lane} does not close after wave ${c.after}`); assert.ok(['left', 'mid', 'right'].includes(c.side)); }
@@ -1585,11 +1602,12 @@ line('x12. gaps that close are said before the place begins, one wave ahead, and
   }
   const src = readFileSync(new URL('./main.js', import.meta.url), 'utf8'); assert.ok(src.includes("t(w.edge ? 'need_foe_edge' : 'need_foe'"), 'the page does not word the edge case');
 });
-line('x13. plain words, once: KNOWN when the row first shows, the vessel on the first leak, the scab and the plum in the story lines; a trait pick confirms itself', () => {
+line('x13. plain words, once: KNOWN when the row first shows, the vessel on the first leak; the scab is named where a gap closes and the plum on the gut\'s win line; a trait pick says so', () => {
   const p = page(null); p.fire('play:click'); p.run(`s.next = 1e9; s.mem.bac = 1; ${redraw}`); assert.equal(p.text('toast'), 'tellKnown');
   p.run('handle({ e: "leak", k: "bac", n: 1 });'); assert.equal(p.text('toast'), 'tellVessel');
   p.run(`$('toast').textContent = ''; handle({ e: "leak", k: "bac", n: 1 }); s.mem.bac = 2; ${redraw}`); assert.equal(p.text('toast'), '', 'said twice');
   const off = page(null, { conf: { hints: 'off' } }); off.fire('play:click'); off.run(`s.next = 1e9; s.mem.bac = 1; ${redraw} handle({ e: "leak", k: "bac", n: 1 });`); assert.notEqual(off.text('toast'), 'tellVessel'); assert.notEqual(off.text('toast'), 'tellKnown');
+  for (const [l, scab, plum] of [['en', /scab/, /plum/], ['tr', /kabuk/, /eri[kğ]/]]) { for (const k of ['knitNow', 'knitSoon']) assert.match(tables[l][k], scab, `${l}.${k} does not name the scab`); assert.match(tables[l].st_gut_won, plum); assert.match(tables[l].st_gut_1, plum); assert.match(tables[l].tellVessel, l === 'en' ? /vessel/ : /damar/); }
   for (const l of ['en', 'tr']) { assert.match(tables[l].tellKnown, /known|tanıdık/i); assert.ok(tables[l].tellVessel.length > 20 && tables[l].tellHelp.length > 20); }
   const m = page(null); m.run('traitSaid = { tr: camp.TRAITS[0], on: true }; mapLabels();'); assert.match(m.text('slotNote'), /^traitOn/); m.run('traitSaid = { tr: camp.TRAITS[0], on: false }; mapLabels();'); assert.match(m.text('slotNote'), /^traitOff/);
 });

@@ -349,7 +349,7 @@ function endCard(r) {
   $('endAdvice').replaceChildren(...advice.map(a => el('p', null, adviceLine(a))));
   const m = Math.floor(tr.seconds / 60), sec = Math.round(tr.seconds % 60);
   // the share is the share of the numbers shown: 30 of 32 is 94%
-  const kept = explain.keptOf(r), left = kept.a, rows = [...(tried ? [['tryFrom', t('tryFromTo', { a: Math.ceil(tr.tissue - 1e-9), b: left })]] : []), ['kept', t('keptOf', { a: kept.a, b: kept.b, p: pct(kept.p) })], ['signalsRow', t('signalsCost', { n: tr.signals, b: loose(Math.round(tr.burned * 10) / 10) })], ['gathered', num(tr.gathered)], ['time', t('minutes', { m, s: sec })]];
+  const kept = explain.keptOf(r), left = kept.a, rows = [...(tried ? [['tryFrom', t('tryFromTo', { a: Math.ceil(tr.tissue - 1e-9), b: left })]] : []), ['kept', t('keptOf', { a: kept.a, b: kept.b, p: pct(kept.p) })], ['signalsRow', tr.burned > 0 ? t('signalsCost', { n: tr.signals, b: loose(Math.round(tr.burned * 10) / 10) }) : num(tr.signals)], ['gathered', num(tr.gathered)], ['time', t('minutes', { m, s: sec })]];
   $('results').replaceChildren(...rows.flatMap(([k, v]) => [el('span', null, t(k)), el('b', null, v)]));
   const sends = r.won && next ? camp.supplyFor(C, next) : 0;
   $('endSends').textContent = sends ? t('sends', { site: name, n: sends, next: t('site_' + next) }) : '';
@@ -695,6 +695,7 @@ const cards = screens(['menu', 'paused', 'end', 'map', 'guide']);
 function show(name) {
   screen = name; paused = false; endHold(); dragging = null; press = null;
   cards(name === 'play' ? null : name);
+  if (name === 'end') $('end').firstElementChild.scrollTop = 0; // the card opens at its title, also after a tap on Try again scrolled the last one
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   $('hud').classList.toggle('on', name === 'play' || name === 'end');
   $('tray').classList.toggle('on', name === 'play');

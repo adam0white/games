@@ -238,10 +238,11 @@ export function branchFor(s, n) {
 export function sinceTry(r) {
   const f = r.from; if (!f) return r;
   const leakBy = {}; for (const k of Object.keys(r.leakBy)) leakBy[k] = Math.max(0, r.leakBy[k] - (f.leakBy?.[k] ?? 0));
-  return { ...r, leakBy, scars: Math.max(0, r.scars - f.scars), burned: Math.max(0, r.burned - f.burned), signals: r.signals - f.signals, gathered: r.gathered - f.gathered, seconds: r.seconds - f.tick / TPS, tissue: f.vit, whole: r.tissue };
+  const leakAt = {}; for (const k of Object.keys(r.leakAt ?? {})) { const n = r.leakAt[k] - (f.leakAt?.[k] ?? 0); if (n > 0) leakAt[k] = n; }
+  return { ...r, leakBy, leakAt, called: Math.max(0, r.called - (f.called ?? 0)), faded: Math.max(0, r.faded - (f.faded ?? 0)), scars: Math.max(0, r.scars - f.scars), burned: Math.max(0, r.burned - f.burned), signals: r.signals - f.signals, gathered: r.gathered - f.gathered, seconds: r.seconds - f.tick / TPS, tissue: f.vit, whole: r.tissue };
 }
 // The tissue kept, as the end card shows it: whole numbers, and the share of those same numbers (30 of 32 is 94%).
-export const keptOf = r => { const a = Math.ceil(r.left - 1e-9), b = r.tissue; return { a, b, p: a / b }; };
+export const keptOf = r => { const a = Math.max(0, Math.ceil(r.left - 1e-9)) || 0, b = r.tissue; return { a, b, p: a / b }; };
 // What a change costs, as a sum: what the old pool returns, what the new one costs at the same size, what is paid.
 export const swapSum = (p, kind) => ({ back: sellFor(p), full: worth({ kind, lv: p.lv }), pay: swapCost(p, kind) });
 // The gaps of a place that close, in order: { lane, side, after: the last wave that gap sends anything }.

@@ -183,9 +183,9 @@ optional fields, as `cool` is.
 | B5 lose-and-retry farmed protein | the calm a second chance adds feeds nothing: each tissue cell's next gift waits that calm out | x5, known bad farmretry |
 | C1 a tap on another pool only let go | with something chosen, a tap within 40 of another pool chooses that pool | x6, mutation nonear |
 | C2 build bar moved | Eater, Rushers, Markers, Helper in that order everywhere; where a place has no Helper the fourth slot is kept, unseen and dead; one line the first time Helper is offered | x7, mutation noghost; walk: Rushers at the same x on gut and knee |
-| C3 wave called by accident | two presses: the first asks ("tap again to bring wave N now", 4 s), the second calls; a tap in the half second after the line returns from under the build bar does nothing | 16., mutation onetapcall |
+| C3 wave called by accident | two presses: the first asks ("tap again to bring wave N now", 4 s), the second calls; a tap in the half second after the line returns does nothing. The line still stands where the build bar stands, never at the same time: it is hidden while a spot is chosen. Moving it was not done | 16., mutations onetapcall, callforever, noguard |
 | C4 percentages, red bar | the share is the share of the two numbers shown (`explain.keptOf`: 30 of 32 is 94%, 6 of 22 is 27%); the bar is as wide as the number; the red part is a second segment as wide as what signals burned | x8, mutation noburnbar |
-| C5 end card | a second chance is tallied from where it began (`explain.sinceTry`, a "This try: from a to b" row); "second chances taken" beside the button that offers one, "used" only when none is offered; a pathogen that came through after a pool of its answering kind was sold gets `sold_back`, never "more of them"; a trait pick says "X is on / off" | x9, mutation usedagain; x13 |
+| C5 end card | a second chance is tallied from where it began (`explain.sinceTry`: tissue, signals, protein, time, waves called, what came down each path; a "This try: from a to b" row); "second chances taken" beside the button that offers one, "used" only when none is offered; a pathogen that came through after a pool of its answering kind was sold gets `sold_back`, never "more of them"; a trait pick says "X is on / off" | x9, mutation usedagain; x13 |
 | C6 hopeless second chance | `floor` per place and wave (sites.js); below it the card offers "Start {place} again" and says why (`sim.hopeless`) | x10, known bad nofloor |
 | C7 threat list, gaps, reach hint | see below | x11 (mutation calmwave), x12 (mutation nosoon) |
 | C9 running signal count | tissue legend "of 22 · signals −1.5"; the Signal button "hold · −0.5 tissue · so far −1.5" | x8; walk: legend clear of its neighbours and the pause button |
@@ -217,6 +217,11 @@ Decisions and findings:
   page to play the wave ahead.
 - A second chance lost again still offers another. Considered and not built: making "start again" the main button
   after two losses of the same wave.
+- Found by the walk's new step (a second chance lost again, 320 wide), fixed: the share read "-0%" with nothing left;
+  the advice counted waves called and paths lost before the second chance; the card opened scrolled down after a tap
+  on "Try again" had scrolled the one before.
+- Left as it is: the loss card's "no {kind} pool reaches that path" (`explain.where`) still uses the 14 margin and
+  those words. Only the status line and the spot card got the "touches the edge" wording.
 - The old red end of the tissue bar (30% of the bar while a signal burned) is gone; the bar pulses while a signal burns.
 
 Bands after the fix round (`node bots.mjs 40`): all pass lines pass, the OPEN lines are the same ones. Airway filler
@@ -248,12 +253,12 @@ size later), and paying protein instead of tissue for a signal (removes the one 
 | What | Where | Result |
 | --- | --- | --- |
 | check.mjs, 162 lines, 30 seeds | Node | all pass |
-| New mutations, the one line each: onetapcall, swapalways, holdany, noretrytip (x3), farmretry, nonear, noghost, noburnbar, usedagain, nofloor, calmwave, nosoon | Node | 12 of 12 fail their line |
+| New mutations, the one line each: onetapcall, callforever, noguard, swapalways, holdany, noretrytip (x3), farmretry, nonear, noghost, noburnbar, usedagain, nofloor, calmwave, nosoon | Node | 14 of 14 fail their line |
 | bots.mjs 40 | Node | pass lines pass; OPEN lines printed, the same set |
-| walks/campaign.mjs, 390 x 844 and 320 x 568, English and Turkish | Chromium, touch events, local server | no failed step, no page error. New steps: Rushers at the same x on gut and knee, Helper last, the knee opening card with its gap lines inside the screen, the top bar's legends clear of each other and of the pause button (also with the signal count), the full-board line with its price |
+| walks/campaign.mjs, 390 x 844 and 320 x 568, English and Turkish | Chromium, touch events, local server | no failed step, no page error. New steps: Rushers at the same x on gut and knee, Helper last, the knee opening card with its gap lines inside the screen, the top bar's legends clear of each other and of the pause button (also with the signal count), the full-board line with its price, the gap line still up in the calm before wave 3 on the knee, the card after a second chance lost again (its "This try" row, opens at its title, nothing off the side) |
 | experiments/kit/check/phone.mjs defence | WebKit iPhone 13, Chromium Pixel 7 | ok, hint ok |
 | npm run check:lane | Node | pass |
-| Not checked in a browser: the end card's rows after a second chance (the fake page cannot see them; the figures are checked in x9), the trait confirmation by a real tap, the two-press call by touch, WebKit at 320 for the new lines | | gap |
+| Not checked in a browser: the "start the place again" card of a second chance below the floor, the trait confirmation by a real tap, the two-press call by touch, the change card's sum, WebKit at 320 for the new lines | | gap |
 
 Before the fix round:
 
