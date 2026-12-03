@@ -259,7 +259,7 @@ export function sinceTry(r) {
   const f = r.from; if (!f) return r;
   const leakBy = {}; for (const k of Object.keys(r.leakBy)) leakBy[k] = Math.max(0, r.leakBy[k] - (f.leakBy?.[k] ?? 0));
   const leakAt = {}; for (const k of Object.keys(r.leakAt ?? {})) { const n = r.leakAt[k] - (f.leakAt?.[k] ?? 0); if (n > 0) leakAt[k] = n; }
-  return { ...r, leakBy, leakAt, called: Math.max(0, r.called - (f.called ?? 0)), faded: Math.max(0, r.faded - (f.faded ?? 0)), scars: Math.max(0, r.scars - f.scars), mends: Math.max(0, (r.mends ?? 0) - (f.mends ?? 0)), mended: Math.max(0, (r.mended ?? 0) - (f.mended ?? 0)), burned: Math.max(0, r.burned - f.burned), signals: r.signals - f.signals, gathered: r.gathered - f.gathered, seconds: r.seconds - f.tick / TPS, tissue: f.vit, whole: r.tissue };
+  return { ...r, leakBy, leakAt, called: Math.max(0, r.called - (f.called ?? 0)), faded: Math.max(0, r.faded - (f.faded ?? 0)), scars: Math.max(0, r.scars - f.scars), mends: Math.max(0, (r.mends ?? 0) - (f.mends ?? 0)), mended: Math.max(0, (r.mended ?? 0) - (f.mended ?? 0)), ...(r.filmSecs !== undefined ? { filmSecs: Math.max(0, r.filmSecs - (f.filmSecs ?? 0)) } : {}), burned: Math.max(0, r.burned - f.burned), signals: r.signals - f.signals, gathered: r.gathered - f.gathered, seconds: r.seconds - f.tick / TPS, tissue: f.vit, whole: r.tissue };
 }
 // 0.4.0 Mend. When the board is full and fully grown, protein has one more use: the page rings a tissue cell and says
 // what mending it costs. Between waves a scarred cell comes first (it gives 2 back and feeds again). While a wave walks

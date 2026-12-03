@@ -687,6 +687,6 @@ export function retry(s) {
     if (!s.opts.farmRetry) for (const h of o.hosts) if (num(h.timer)) h.timer += add;
   }
   // where this try began, so the end card can say what this try cost (an optional field, like `cool`)
-  o.stats.from = { vit: o.vit, mends: o.stats.mends ?? 0, mended: o.stats.mended ?? 0, burned: o.stats.burned, signals: o.stats.signals, scars: o.stats.scars ?? 0, gathered: o.stats.gathered, tick: o.tick, leakBy: { ...(o.stats.leakBy ?? {}) }, leakAt: { ...(o.stats.leakAt ?? {}) }, called: o.stats.called ?? 0, faded: o.stats.faded ?? 0 };
+  o.stats.from = { vit: o.vit, mends: o.stats.mends ?? 0, mended: o.stats.mended ?? 0, burned: o.stats.burned, signals: o.stats.signals, scars: o.stats.scars ?? 0, gathered: o.stats.gathered, tick: o.tick, leakBy: { ...(o.stats.leakBy ?? {}) }, leakAt: { ...(o.stats.leakAt ?? {}) }, called: o.stats.called ?? 0, faded: o.stats.faded ?? 0, ...(o.stats.filmSecs !== undefined ? { filmSecs: o.stats.filmSecs } : {}) };
   return o;
 }

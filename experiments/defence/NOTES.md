@@ -226,9 +226,15 @@ OPEN on the gum (printed, bands not moved): following the screen does not beat i
 +15.5); C5 two mixes (swap rush and eat 3%: by design here, the film needs eaters); L6 branches (rush A 55%, B 12%;
 mark A 55%, B 73%).
 
-Known-bad rules (40 seeds, measured before the last wave tuning): film that never peels: plan 0%, filler 0%; no film:
-random 10% and filler 98% (breaks G3 and G1); no names in the hint: filler 0% first try. check.mjs g1 to g5 with
-mutations nofilm, nofilmheal, filmstays, nofilmswap, nofilmhint, nofilmcard: each fails its line.
+Known-bad rules on the final waves (40 seeds, `--site=gum --mutate=`): no film: G1 95%, G3 8%, G5 100% (three lines
+fail); film that never peels: filler 0%, plan 0%; no healing under the film: only G3 fails (random 13%), so that rule
+is held by one bot line and by check g1; no names in the hint: filler 0% first try, 15% by its third, Bare 0%.
+check.mjs, final code: nofilm fails g1 to g4, nofilmheal g1, filmstays g1 to g3, nofilmswap g3, nofilmhint g5,
+nofilmcard g5.
+
+Following the screen on the gum (cold-learner 73%, cold 80% at 40 seeds, OPEN): on 200 other seeds, paired, cold
+77.0%, cold-learner 77.5% (5 wins against 4). The growth marks are worth nothing there and cost nothing; the film
+hint is followed by both bots, so this line does not measure it (G6 and the no-names mutation do).
 
 ### A bot habit that changed in step 3
 
@@ -281,6 +287,7 @@ gain on the fresh seeds).
   how to earn it; the trade line shows the name only (the numbers are one tap away); "More of the body comes later"
   is dropped there.
 - The gum loss card: a run lost with film standing over 60 s of the waves is told so first (`adv_film_stood`).
+  A second chance counts the film from where that try began (`stats.from.filmSecs`, on film places only).
 - check.mjs h1 (mutations nobeat, notrade) and g6; walks/round5.mjs section E.
 
 ### Step 5, the wildcard (a rule-changing replay): not built

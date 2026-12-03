@@ -1809,8 +1809,10 @@ line('g6. the gum loss card: a run lost with film standing for long is told so f
   const a = explain.advise(explain.sinceTry(r)); assert.equal(a[0].key, 'film_stood'); assert.ok(explain.doable(a[0], r));
   assert.ok(!explain.advise({ ...r, filmSecs: 10 }).some(x => x.key === 'film_stood')); assert.equal(result(newRun(5, opts, 'gut')).filmSecs, undefined, 'a place with no film reports film seconds');
   for (const l of ['en', 'tr']) assert.ok(tables[l].adv_film_stood?.includes('{n}'), `${l}.adv_film_stood`);
+  // a second chance counts the film from where that try began
+  const again = sim.retry(s); assert.equal(explain.sinceTry(result(again)).filmSecs, 0); assert.ok(result(again).filmSecs > 60);
 });
-line('h1. between places (0.4.0): the map card of a held place says how far it has recovered (by its marks), what was at stake and what is next, and what was met there, and opens the field guide and comes back; the card of the place to play names the marrow trade chosen, or says none is, and opens the marrow', () => {
+line('h1. between places (0.4.0): the map card of a held place says how far it has recovered (by its marks), what was at stake and what is next, and what was met there; the card of the place to play names the marrow trade chosen, or says none is (the taps that open the guide and the marrow are walked in a browser, walks/round5.mjs E)', () => {
   const C3 = camp.fresh(); for (const id of ['gut', 'airway', 'skin']) camp.record(C3, { site: id, won: true, kept: 0.5, prot: 0, marks: { held: true, whole: id !== 'gut', third: id === 'skin' } });
   camp.see(C3, ['bac', 'vir', 'cap', 'breath', 'clu', 'help', 'knit']);
   const p = page(null, { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(C3) } }), said = () => JSON.parse(JSON.stringify(p.run('mapSaid'))); p.fire('mapButton:click'); assert.equal(p.state().screen, 'map');
