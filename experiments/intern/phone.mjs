@@ -10,7 +10,19 @@ import { THEME_IDS, THEMES } from './themes.js';
 
 const SAVE = 'intern:run:v3', OLD = 'intern:run:v1';
 const text = (page, selector) => page.locator(selector).innerText();
-const tap = (page, selector) => page.locator(selector).tap();
+// The page drops a tap on a button that moved under the finger less than 300 ms ago (at a point it did not cover
+// before). On this script's stopped clock those 300 ms never pass by themselves: like a person, tap again a moment later.
+let retaps = 0;
+const slipCount = page => page.evaluate(() => window.internState?.().slips ?? 0).catch(() => 0);
+const tap = async (page, selector) => {
+  const before = await slipCount(page);
+  await page.locator(selector).tap();
+  if (await slipCount(page) === before) return;
+  retaps += 1;
+  await page.clock.runFor(320);
+  await page.locator(selector).tap();
+  assert.equal(await slipCount(page), before + 1, `${selector}: a second tap 320 ms later was dropped as well`);
+};
 const snapshot = page => page.evaluate(() => window.internState());
 const saved = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE);
 const nap = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -40,6 +52,7 @@ async function layout(page, where, controls = [], { still = false, spare = 0, pi
   if (picture) assert.equal(fit.picture, true, `${where}: missing illustration`);
   assert.equal(fit.width, size.width, `${where}: the layout widened the viewport`);
   assert.ok(fit.scrollWidth <= size.width + 1, `${where}: sideways scroll at ${fit.scrollWidth}px`);
+  if (process.env.INTERN_SHOT && fit.controls.some(c => !c.fits)) { await page.screenshot({ path: process.env.INTERN_SHOT }); console.log(await page.evaluate(() => JSON.stringify([window.internState?.().tab, document.body.dataset.tab, [...document.querySelectorAll('#entry button')].map(b => b.id)]))); }
   assert.deepEqual(fit.controls.filter(control => !control.fits).map(control => control.selector), [],
     `${where}: controls do not fit on the screen`);
   if (still) assert.ok(fit.tall <= 1, `${where}: the page scrolls ${fit.tall}px during play`);
@@ -86,7 +99,7 @@ const SHAPES = {
   sample: { shop: [1, 2, 3] },
   read: { shop: [1, 2, 3], off: 'z', old: [0, 1] },
   putback: { shop: [1, 2, 3], old: [0, 1] },
-  standard: { shop: [1, 2, 3], band: [0, 4, 8, 12, 16], shift: 'z', sign: ['', 'out', 'run'], n: 'n' },
+  standard: { shop: [1, 2, 3], band: [0, 4, 8, 12, 16], shift: 'z', sign: [0, 1, 2], n: 'n' },
   slip: {},
 };
 const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], chart: ['on', 'off'], theme: THEME_IDS };
@@ -610,7 +623,8 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await tap(page, '#co-pull-2'); await settle(page);
   await tap(page, '#tab-bench'); await settle(page);
   run = (await snapshot(page)).state;
-  if (!run.co.at) { await tap(page, '#co-unit-0'); await settle(page); run = (await snapshot(page)).state; }
+  await until(page, () => Boolean(window.internState().state.co.at), 'the bench puts the waiting sample on the gauge');
+  run = (await snapshot(page)).state;
   assert.equal(run.co.at.shop, 2, 'the tray did not hand over the unit that was asked for');
   // A unit on the gauge can go back, at no cost; so can one on the tray. The bars and the count lose nothing.
   const count = run.co.count;
@@ -621,8 +635,14 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   for (const i of [1, 0, 2]) { await tap(page, '#co-pull-' + i); await settle(page); }
   run = (await snapshot(page)).state;
   assert.equal(run.co.tray.length, 3, 'three samples did not fit the tray');
-  assert.ok(await page.locator('#co-pull-0').isDisabled() && (await page.locator('#suggest').getAttribute('data-co')).startsWith('take-'), 'with a full tray the strip does not send the player to the bench');
-  await tap(page, '#suggest'); await settle(page);
+  // With the tray full no more can be pulled, and the strip never names a pull: it offers a unit of the tray (or a reset
+  // that earlier readings already support, which needs no room).
+  assert.ok(await page.locator('#co-pull-0').isDisabled(), 'a fourth sample could be pulled onto a full tray');
+  const offer = await page.locator('#suggest').getAttribute('data-co');
+  assert.match(offer, /^(take|set)-/, `with a full tray the strip offers “${offer}”`);
+  if (offer.startsWith('take-')) await tap(page, '#suggest');
+  else { await tap(page, '#tab-bench'); await until(page, () => Boolean(window.internState().state.co.at), 'the bench puts a waiting sample on the gauge'); }
+  await settle(page);
   run = (await snapshot(page));
   assert.ok(run.tab === 'bench' && run.state.co.at, 'the strip did not put a sample on the gauge');
   const asked = run.state.co.at.shop;
@@ -645,6 +665,13 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     await tap(page, '#co-back-' + struck); await settle(page);
   }
   await tap(page, '#tab-work'); await settle(page);
+  // A door check is set by one tap on the Line and put back by one more (the scripted player has no reason to touch it).
+  { const door = (await snapshot(page)).state.co.shops[0].band;
+    await page.locator('[id^="co-band-0-"]').nth(0).tap(); await settle(page);
+    const tight = (await snapshot(page)).state.co.shops[0].band;
+    assert.notEqual(tight, door, 'the first workshop\'s door check did not tighten');
+    await page.locator('[id^="co-band-0-"]').nth(1).tap(); await settle(page);
+    assert.equal((await snapshot(page)).state.co.shops[0].band, door, 'the door check did not go back'); }
   run = await drive(s => s.stage === 4, 'the fourth handoff');
   assert.ok(run.late && run.co.count === 1_860_000, 'the Company was handed over before its goal');
   // Chapters 5 to 7 keep the round 1 rules: two orders, a timer, a handoff.
@@ -745,6 +772,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
 
   await nap(400);
   checkLab(runRecords(), { redirected });
+  console.log(`     taps the page dropped because the button had just moved, tapped again 320 ms later: ${retaps}`);
 
   // Every 2.3.0 fixture opens in the page itself: the run it holds, on the screen of its chapter, with no script error,
   // and every tab of that chapter draws.

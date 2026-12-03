@@ -60,8 +60,12 @@ const pressed = () => pressAt > 0 && performance.now() - pressAt < 1500;
 // Where each button was drawn last, and when it last moved: a tap that lands on a button which has just moved
 // under the finger, at a point the button did not cover before, is dropped.
 const placed = new Map();
+let placedIn = '', slips = 0;
 function mark() {
   const now = performance.now(), seen = new Set();
+  // A turned or resized screen moves everything at once, and no finger was on its way: start again.
+  const frame = innerWidth + 'x' + innerHeight + document.documentElement.lang;
+  if (frame !== placedIn) { placedIn = frame; placed.clear(); }
   for (const button of $('entry').querySelectorAll('button[id]')) {
     const r = button.getBoundingClientRect();
     if (!r.width) continue;
@@ -1166,7 +1170,7 @@ $('entry').addEventListener('click', e => {
   const id = e.target.closest('button')?.id;
   if (!id || e.target.closest('#menuLinks')) return;
   // A tap made with a pointer (not the keyboard) on a button that moved under it in the last 300 ms does nothing.
-  if (e.detail > 0 && slipped(id, e.clientX, e.clientY)) { rec.event('slip', {}); return; }
+  if (e.detail > 0 && slipped(id, e.clientX, e.clientY)) { slips += 1; rec.event('slip', {}); return; }
   audio.unlock();
   if (id === 'play') return begin();
   if (id.startsWith('theme-')) {
@@ -1264,7 +1268,7 @@ setInterval(() => {
 }, 250);
 if (agentRun()) {
   window.internState = () => ({ screen, tab, paused: $('optionsDialog').open, away: $('awayDialog').open, state: structuredClone(state),
-    bench: state?.stage === 0 || tab === 'bench', touched, view: state ? view(state) : null, build: BUILD, blocked, owed, at, key: document.body.dataset.view, shown: coShown });
+    bench: state?.stage === 0 || tab === 'bench', touched, view: state ? view(state) : null, build: BUILD, blocked, owed, at, key: document.body.dataset.view, shown: coShown, slips });
 }
 refreshWords();
 render(true);

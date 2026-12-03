@@ -313,6 +313,41 @@ Twenty runs of the Company from one real third handoff, each with its own draw o
 8. No number on the Line tab follows a centre the player has not measured: moving every centre leaves the view unchanged.
 9. A step never takes a centre nearer the mark.
 
+### Measured (2026-12-03; `node check.mjs` prints these; twenty runs; "back" is units in 100 coming back)
+
+| Player | stop at 0 | as built (5 s) |
+|---|---|---|
+| sensible (reset on a sign) | 8.01 min (back 6.1), 7.2 to 9.0 | 8.29 (6.1), 7.3 to 9.2 |
+| reset on every reading | 9.58 (11.1), 1.20x | 15.76 (18.5), 1.90x |
+| every reading, doors check to 12 | 9.74 (1.7), 1.22x | 11.59 (1.7), 1.40x |
+| timer: reset after every third reading | 8.41 (7.5), 1.05x | 9.09 (8.0), 1.10x |
+| reset on the first dot of a sign | 8.13 | 8.52 |
+| wait for three dots | 7.99 | 8.06 |
+| never reset | stalls | stalls |
+| readings off by 6 | 11.04, 1.38x | 11.31, 1.37x |
+| no door checks | 8.04 | 8.26 |
+
+- Line 1 to 5 hold at both stops. The off-by-6 reader meets 1.2 (not OPEN).
+- Line 3: a workshop on its mark reset from one reading ends 4.1, 4.5 and 4.9 from the mark (the three workshops); from three readings 2.5, 2.8 and 3.0.
+- Line 6: after an hour, of 1,860: every door tight 252, every door loose 1,120, never sample 1,122, never reset 1,122, nothing 1,122. Nothing and the pull tap at 8 hours and at 100 hours: 1,122 and 1,122, and no workshop ships a good unit by then.
+- Line 7: first-time player 9.16 min (1.14x at stop 0, 1.11x as built). Join: 20 of 20 seeds reach the ending.
+- What the numbers do not show: the sign player beats the timer on the mean, not on every run. "Every reading with doors at 12" sends less back than the sensible player (1.7 against 6.1) and pays for it in time. With a look costing 150, a door check never pays on a workshop that sits on its mark; "no door checks" is level with sensible, so the door control is a weak choice in this chapter.
+
+### Tried and dropped in the fix round
+
+- First cut of the rebuilt model (wear step 11 to 12 every 250 to 330 units, a redo costing 1, a look costing nothing): every-reading was 1.10x, then 1.06x. Wider spreads alone: 1.02x.
+- A reset costing 6: 1.146x, just under the band. Cost 5 with redo 3: no better. Kept cost 4, redo 2, look 150.
+- No cost for a look: every-reading with doors at 12 was 1.10x. A look costing 100: 1.176x. 150 gives 1.22x.
+- Longer tool life without flawed work wearing the tool faster: idle reached 1,532 of 2,100, too near the goal. Flawed work now wears like hard work.
+- A run of 4, 5 or 6 dots as the sign: the sensible player set 10.2, 8.7 or 7.9 times with delivery times within 1%. Kept 5.
+- Reset on the first dot of a sign as the sensible rule: 9.37 against 8.94 min in that cut. Kept "two readings, or one far out".
+- Goal 2,100,000: sensible 9.03 and 9.37 min, worst run 10.6. Set to 1,860,000 so every run is inside 6 to 10.
+- Finished crews moving on in any town state: large-orders-only town fell from 12.37, 12.47, 12.63 min to 11.40, 11.40, 11.73 (seeds 1 to 3), ahead of the sensible player. Restricted to when every district is open: 12.00, 12.10, 12.30.
+
+### A band that was weakened, and why
+
+Town totals after the last-houses change (sensible / locals only / large orders only): seed 1 11.83 / 12.03 / 12.00; seed 2 12.17 / 12.17 / 12.10; seed 3 12.27 / 12.40 / 12.30 min. Before it, large-only was 12.37 / 12.47 / 12.63. The old assertion "switching beats either kind alone" fails on seed 2 by 4 s. It now reads: switching is no slower than locals alone, within 1% of large alone, and neither alone beats it by over 6 s. So the Customers choice moves town time by 2% or less; that is a finding about chapter 3, not fixed here (chapter rules outside the Company were not in this round except the last houses).
+
 ## Tried and dropped
 
 Build 2.1:
