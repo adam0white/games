@@ -840,6 +840,7 @@ function render(force = false) {
 }
 // Put the tested unit away and open the next one that waits, as one step.
 const flagged = v => v.source?.src === 'pile' || v.source?.src === 'back';
+const nextOrClose = () => doAction('next').then(() => (state && screen === 'play' && state.bench.phase === 'closed' && flagged(view(state)) ? doAction('open') : null));
 function nextUnit(quality) {
   return doAction('next').then(() => {
     if (!state || screen !== 'play' || state.bench.phase !== 'closed') return null;
@@ -917,7 +918,11 @@ $('entry').addEventListener('click', e => {
     tab = id.slice(4); readingLedger = false; pickCrew = -1; chain = false; lastFit = null; artKey = ''; rec.event('tab', { to: tab });
     render(true);
     // The bench opens straight on the unit that waits.
-    if (tab === 'bench' && state && state.stage > 0 && !state.late && state.bench.phase === 'closed' && flagged(view(state))) return doAction('open');
+    if (tab === 'bench' && state && state.stage > 0 && !state.late) {
+      // A result left on the bench is put away on the way back in, so no old fit greets the player.
+      if (state.bench.phase === 'lit') return nextOrClose();
+      if (state.bench.phase === 'closed' && flagged(view(state))) return doAction('open');
+    }
     return null;
   }
   if (id === 'toWork') {

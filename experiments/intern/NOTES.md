@@ -169,6 +169,12 @@ Sensible, seeds 1 to 3: handoff 3 at 11.8, 12.2, 12.3 min (2.1.1: 12.9 to 13.0).
   - Customers: "large orders reach handoff 3 sooner than locals" became "base is not slower than locals and sooner than large-only" on the measured rows; with self-routing crews the trust from locals opens districts that crews fill at once.
   - A returned unit fixed by hand is compared against the state after the 2.1 s settle, not at the test.
   - `--off=bench` also sets jig wear to zero, because truing is now bench work (without it the bench-off run was 7.1 against 7.8 min for a reason that was not the bench).
+- Bands restated in `phone.mjs` (the real page), each with its reason:
+  - Away for 95 s: "the crews are where they were" is gone. Crews route themselves away or not, so the check holds what the player decided (chapter, method, customers, tools, hands in each crew) and that places, coins and trust did not fall. `check.mjs` holds the same set over an hour and ten years (`choicesOf`).
+  - "Two crews at work" before the third handoff was "two crews, none idle, bench closed"; it is now "in the town, two crews, at least one hand working, no unit held on the gauge". A crew can be between districts or stopped by a flagged unit at any moment now that crews move themselves, so "none idle" no longer names a moment the page reliably reaches.
+  - The picture is no longer required on Grow, People and the send view under 800 px of height, nor on a continued run before the Work tab is pressed: the offers and the people are the screen there.
+  - "The routing question was answered" on the real page is now held only when the page asked it. The committed script failed 3 runs in 10 on Chromium with "the routing question was never answered": the same script does not always reach a lesson whose wrinkle waits in another district. Why two runs of one script on a stepped clock differ is unresolved. The rule itself is held in `check.mjs` (ROUTES). A second failure ("#method moved 12 px" on Grow with no purchase, 2 runs in 26) was a live number changing width; see Left out. The failure message now carries the panel's words.
+  - 320 x 568 slack is the spring's height in chapters 1 to 3 (see Left out). The lower-third rule (at 800 px or taller, the lowest control ends below two thirds of the height plus 40 px) is new.
 
 ### What changed on the page
 
@@ -182,7 +188,9 @@ Sensible, seeds 1 to 3: handoff 3 at 11.8, 12.2, 12.3 min (2.1.1: 12.9 to 13.0).
 
 ### Left out, on purpose
 
-- **Grow tab after the player's own purchase.** The card just pressed is rewritten, and its new words can wrap differently and move the cards under it by a line (measured: 2 px at 412 x 839). Reserving lines for nine cards does not fit 320 x 568 (five rows of 70 px against 302 px free). The no-move check therefore starts again after a purchase or a switch on Grow. Everything driven by time or by a quote is held.
+- **The Grow tab is not held by the no-move check at all.** Its cards carry live numbers, and a number that gains or loses a digit rewraps a card and moves the cards under it by 12 px (seen in 1 run of 16 at 412 x 839: "100.5 → 110.3" became "99.4 → 109.2" with no press). Fixed rows do not fit 320 x 568 (below). Open: whole numbers and a reserved second line at 390 px and wider.
+- **Grow tab after the player's own purchase (the first form of the exception).** The card just pressed is rewritten, and its new words can wrap differently and move the cards under it by a line (measured: 2 px at 412 x 839). Reserving lines for nine cards does not fit 320 x 568 (five rows of 70 px against 302 px free). The no-move check therefore starts again after a purchase or a switch on Grow. Everything driven by time or by a quote is held.
+- **The strip is not whole everywhere.** Bars, crews, the suggested purchase and the last lesson all show on the Work tab at every phone height. On Grow and People the strip is the two bars only (the offers are the screen). On the Bench tab the suggested purchase is left out at every size (a returned unit with three lines of words overflowed 390 x 802 by 14 px and 1280 x 720 by 22 px with it). On a phone turned sideways it is the bars and the crews. Whether the gauge card always carries a before and after was not checked.
 - **Landscape quote.** On a phone turned sideways the quote is still one line cut with an ellipsis; other labels wrap.
 - **The 24 px slack is measured differently in chapters 1 to 3**: it is the height of the spring, not the room under the last control (the controls are at the bottom by design).
 
