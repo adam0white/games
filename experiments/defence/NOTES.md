@@ -4,6 +4,53 @@ Built 2026-11-30 on branch exp/defence from DESIGN.md. Address: /defence/. Liste
 (`fresh`) and in experiments/experiments/catalog.js (EXPERIMENTS), not in the small games. First playable slice: one
 rung (the gut lining), 8 waves, a win, a loss, and a locked next rung (organ) on the end card.
 
+## Round 4 (2026-12-03, version 0.3.3, branch exp/defence-fair): the airway is winnable by the person who lost it
+
+Source: a fresh cold player on 0.3.2 held the gut (46% tissue), then lost the airway at wave 8 with seven full pools,
+no Eater, no free spot and 76 protein unspent, lost the second chance on the same wave, and said "not yet" to a
+fourth place. The bots held the airway on 73 to 75% of seeds, so they did not play like that person.
+
+### Step 1, before any game change: the known-bad bot (0.3.2 rules, 40 seeds)
+
+`filler` (bots.mjs) is that player as recorded: first pool at 20 s, one action every 6 s, one tap in ten wasted. It
+taps the glowing spot as it lights. It builds an Eater only where the screen's words name one. Elsewhere it puts the
+kind whose card says "for" the most of what is in sight. It fills every spot, grows everything, never sells, leaves
+the collector alone, and signals only after a loss card said to. Its three tries are the person's: the run, the
+second chance on the lost wave with that card's advice, then a new run with both cards (`tries` in bots.mjs).
+**Its policy is fixed at this commit.** From here only what the screen says (explain.js output the page renders) may
+change what it does.
+
+| 0.3.2 rules | First try | By second chance | By third try | First-try losses | Unspent at the loss | Full boards at the loss |
+| --- | --- | --- | --- | --- | --- | --- |
+| airway, aid on | 5% | 38% | 90% | wave 6: 4, wave 7: 13, wave 8: 21 | median 60, most 102 | 35 of 38 |
+| airway, aid off | 0% | 15% | 73% | wave 5: 3, wave 6: 31, wave 7: 2, wave 8: 4 | median 4 | 5 of 40 |
+| knee, aid on | 10% | 10% | 25% | waves 5 to 9 | median 5 | 0 |
+| knee, aid off | 8% | 18% | 20% | waves 3 to 9 | median 4 | 0 |
+
+It reproduces the record: lost at waves 7 to 8 on 34 of 38 losses, a full board, a median of 60 protein unspent.
+With aid off it is a different loss: starved at wave 6 with 4 protein.
+
+**The gut gap, explained.** The filler holds the gut on 15% (the person held it, 46% tissue). The cause is one
+thing: on the gut the person built Eaters, and the filler never does without words. `filler-glow` is the same player
+taking the kind button the page highlights on the wordless glow (one Eater by its fourth pool): gut 88% held, 28%
+kept; airway 35% (aid off 0%). So the airway loss hinges on the Eater, as the record says ("no Eater; wave 7 fungus,
+no free spot"), and the person's airway play (no Eater among seven pools) is the plain filler, not `filler-glow`.
+The filler is the airway's bot; its gut number is printed and carries no band.
+
+Baselines for the other round 4 bands (0.3.2 rules, 40 seeds; wins, aid on then aid off):
+
+| Bot | Gut | Airway | Knee |
+| --- | --- | --- | --- |
+| sensible (the plan) | 100%, 100% (keeps 92%) | 100%, 100% (keeps 85%) | 100%, 100% (keeps 73%) |
+| cold | 88%, 83% | 75%, 58% | 55%, 40% |
+| cold-learner (first try) | 98% | 73%, 20% | 48%, 3% |
+| random | 98%, 98% | 30%, 5% | 25%, 10% |
+| idle, one tap | 0% | 0% | 0% |
+
+Protein with nothing to buy (every spot taken, every pool full, at least 4 protein; longest stretch per seed): airway
+filler median 234 s, worst 346 s; the airway plan median 274 s, worst 284 s; gut plan median 91 s, worst 107 s; knee
+plan median 3 s, worst 22 s. Band: 20 s.
+
 ## Round 3.2 (2026-12-02, version 0.3.2): the step from place 1 to place 2
 
 Source: a first-time player held the gut twice, then lost the airway twice at wave 5 with 0% and would stop. No new
