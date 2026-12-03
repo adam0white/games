@@ -4,7 +4,7 @@
 // pause and the end card. How a mode plugs in is in ../NOTES.md ("How a mode plugs in").
 import { start, tick, view, stars, murmur, rating, reach, centre, half, NIGHTS, TIN_MAX, RING_MAX } from './spark-sim.js?v=8';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
-import { t } from '../words.js?v=24';
+import { t } from '../words.js?v=25';
 import { mark, TINT, stone } from '../looks.js?v=6';
 
 // Save. lantern-mode-spark:save is { v: 1, best: highest night open, stars: { night: 0..3 }, played: runs }.
@@ -37,6 +37,9 @@ const STYLE = `
 #sparkBtn.pulse::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid #ffe9b8; animation: sparkRing 1.3s ease-out infinite; pointer-events: none; }
 #sparkBtn.call { box-shadow: 0 0 40px 10px rgba(var(--fire),.9), inset 0 -6px 12px #0006; }
 @keyframes sparkRing { from { transform: scale(1); opacity: .9; } to { transform: scale(1.4); opacity: 0; } } /* the ring's widest (40px × 1.4) stays inside the screen from the button's centre 58px in from the edge (Pixel 7 check, 2026-11-27) */
+/* Round fourteen (844x390: the opening line ran under the spark button): on its side the run's line sits in the right margin, so while the
+   button shows the line stops short of it. */
+@media (orientation: landscape) and (max-height: 500px) { html:not([data-view="first"]) body.spark-on #say { right: calc(22px + 72px + 12px + env(safe-area-inset-right)); } }
 @media (prefers-reduced-motion: reduce) { #sparkBtn.pulse::after { animation: none; opacity: .8; transform: scale(1.25); } }
 #modePanel .nights { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: .6em 0 .3em; }
 #modePanel .nights button { min-width: 48px; width: 48px; height: 56px; padding: 0; margin: 0; border-radius: 14px; display: grid; place-items: center; line-height: 1; font-size: 18px; }
@@ -337,7 +340,7 @@ export function mode(page) {
     end,
     draw, frame,
     screen(name, box) { // the page changed screens
-      btn.style.display = name === 'play' && e ? 'block' : 'none'; if (name !== 'play') nearShow(null);
+      btn.style.display = name === 'play' && e ? 'block' : 'none'; document.body.classList.toggle('spark-on', name === 'play' && Boolean(e)); if (name !== 'play') nearShow(null);
       btn.setAttribute('aria-label', t('sparkAria'));
       if (name !== 'play') quiet();
       if (name === 'mode') card(box);
