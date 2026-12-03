@@ -278,4 +278,9 @@ test('the four of 2026-12-02 count what their saves say was done', () => {
   assert.deepEqual(progress('intern'), { score: 3, of: null, finished: false }, 'Intern to CEO: the round 2 save wins over the round 1 save');
   seed({ 'intern:run:v2': 'not a save', 'intern:run:v1': { state: { stage: 6, done: true }, at: 10, revision: 1 } });
   assert.equal(progress('intern').score, 0, 'Intern to CEO: a round 2 save the card cannot read is not a round 1 run');
+  // Build 2.3.0 saves under intern:run:v3; the earlier keys count only while every newer key is absent.
+  seed({ 'intern:run:v3': { state: { stage: 4, done: false }, at: 30, revision: 3 }, 'intern:run:v2': { state: { stage: 3, done: false }, at: 20, revision: 2 }, 'intern:run:v1': { state: { stage: 6, done: true }, at: 10, revision: 1 } });
+  assert.deepEqual(progress('intern'), { score: 4, of: null, finished: false }, 'Intern to CEO: the v3 save wins over both earlier saves');
+  seed({ 'intern:run:v3': 'not a save', 'intern:run:v2': { state: { stage: 6, done: true }, at: 20, revision: 2 } });
+  assert.equal(progress('intern').score, 0, 'Intern to CEO: a v3 save the card cannot read is not an earlier run');
 });
