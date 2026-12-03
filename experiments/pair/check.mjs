@@ -330,7 +330,11 @@ await line('7. known bad: pairs that load without a version are caught', () => a
 await line('7. known bad: a phone that drops the old names is caught', () => assert.ok(savesProblems(SAVES.nomigrate).length > 0));
 await line('7. the old keys keep their shapes: pair:prefs and pair:notes:v1 are read as before, the new keys are versioned', () => {
   assert.equal(realSaves.PREFS, 'pair:prefs');
-  for (const k of [realSaves.ME, realSaves.LOCAL, realSaves.PAIRS, realSaves.KEYS]) assert.match(k, /^pair:[a-z]+:v1$/);
+  for (const k of [realSaves.ME, realSaves.LOCAL, realSaves.PAIRS, realSaves.KEYS, realSaves.HIDE, realSaves.FILLED]) assert.match(k, /^pair:[a-z]+:v1$/);
+  const h = realSaves.readHide(JSON.parse(JSON.stringify({ v: 1, seen: true, pairs: ['0123456789abcdef', 'bad'] })));
+  assert.deepEqual([h.seen, h.pairs], [true, ['0123456789abcdef']]); assert.equal(realSaves.readHide({ seen: true }).seen, false, 'an unversioned hide save loaded');
+  const f = realSaves.readFilled({ v: 1, local: [true], pairs: { '0123456789abcdef': { age: '25', gender: 'n', tags: ['pets'] } } });
+  assert.deepEqual([f.local, f.pairs['0123456789abcdef'].tags], [[true, false], ['pets']]); assert.equal(Object.keys(realSaves.readFilled({ local: [true] }).pairs).length, 0);
   const main = file('./main.js');
   assert.match(main, /prefs\.games\+\+; storePrefs\(\)/, 'pair:prefs.games still counts finished games');
 });
@@ -513,8 +517,12 @@ await line('10. known bad: lab data that carries the names is caught', () => ass
 await line('10. known bad: the old answer leak in the summary is caught', () => { const g = scripted(G, {}).g; const sum = JSON.stringify(BAD.leak.labSummary(g)); assert.ok(g.picks.some(p => sum.includes(p[0].self))); });
 await line('10. main.js sends the lab only these: rec.event with a listed type and a sim lab payload; start and end with no names, colours, codes or seeds', () => {
   const main = file('./main.js');
-  for (const m of main.matchAll(/(?:rec|labRec)\.event\(([^;]*)\);/g)) assert.match(m[1], /^'(round|more|stop|poke|fun)', (labRound\(|\{ (sets|k|kind|n): [\w.]+ \})/, `rec.event(${m[1]})`);
-  for (const m of main.matchAll(/rec\.(start|end)\(([^;]*)\);/g)) assert.ok(!/answers|guesses|names|nameOf|picks|colour|code|seed|pair\.id/.test(m[2]), `rec.${m[1]}(${m[2]})`);
+  // Every lab event goes through event(type, data), which sends only while a run is open; nothing else calls rec.event.
+  assert.deepEqual([...main.matchAll(/(?:rec|labRec)\.event\(([^;)]*)\)/g)].map(m => m[1]), ['type, data'], 'rec.event only in the event() wrapper');
+  const calls = [...main.matchAll(/(?<![\w.])event\(('[^;]*)\);/g)];
+  assert.ok(calls.length >= 4, 'event() calls found');
+  for (const m of calls) assert.match(m[1], /^'(round|more|stop|poke|fun)', (labRound\(|\{ (sets|k|kind|n): [\w.]+ \})/, `event(${m[1]})`);
+  for (const m of main.matchAll(/(?:rec\.|endRun\()(start|end|'finished'|'left')[(,]([^;]*)\);/g)) assert.ok(!/answers|guesses|names|nameOf|picks|colour|code|seed|pair\.id/.test(m[2]), `rec.${m[1]}(${m[2]})`);
 });
 
 // ---------------------------------------------------------------- 11. time

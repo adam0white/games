@@ -128,7 +128,17 @@ legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
 #pause::before { content: ''; width: 4px; height: 15px; border: solid var(--ink); border-width: 0 5px; }
 
 /* the answer cards */
-#choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: .3em; }
+/* two rows of the same six answers: You (your own) and Them (your guess); compact so both fit a small phone */
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: .15em; }
+#funChoices { grid-template-columns: 1fr 1fr; }
+.rowLabel { font-weight: 800; font-size: .88em; text-align: left; margin: .35em 0 0; }
+#askQ { margin: .1em 0 .2em; font-size: 1.12em; }
+#ask .choice { min-height: 64px; padding: 4px 3px 5px; border-radius: 14px; }
+#ask .choice svg { width: 30px; height: 30px; }
+#ask .choice .w { font-size: .74em; }
+#ask .choice.extra { opacity: .9; }
+#askHelp { min-height: 1.2em; margin: .2em 0 0; }
+#ask .quietRow, #pass .quietRow, #wait .quietRow { margin-top: -.2em; }
 .choice { background: var(--hue); border-radius: 20px; padding: 8px 6px 10px; min-height: 104px; display: grid; grid-template-rows: 1fr auto; place-items: center; cursor: pointer; box-shadow: 0 4px 0 #0000001a; transition: transform .15s, opacity .25s; animation: pop .3s backwards; animation-delay: var(--d); outline-offset: 3px; }
 .choice svg { width: 54px; height: 54px; color: var(--ink); }
 .choice svg .a { fill: #ffffffaa; }
@@ -223,3 +233,29 @@ legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* a line over the screen: nudges, emojis, "would like to stop" */
+#notice { position: fixed; left: 50%; transform: translateX(-50%); top: calc(56px + env(safe-area-inset-top)); z-index: 6; background: var(--ink); color: #fff; border-radius: 16px; padding: 6px 12px; font-weight: 700; font-size: .88em; max-width: calc(100% - 40px); box-shadow: 0 4px 14px #0004; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
+#notice button { min-height: 40px; font-size: .9em; margin: 0; }
+/* nudge and emoji bar (two phones, while waiting or reading) */
+#pokes { position: fixed; left: 0; right: 0; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; align-items: center; gap: 2px; flex-wrap: wrap; pointer-events: none; }
+#pokes button { pointer-events: auto; min-height: 44px; margin: 0; }
+#pokes .emoji { min-width: 44px; padding: 0; font-size: 1.2em; background: #fffaf3e6; }
+#nudgeGo { min-width: 0; font-size: .85em; background: #fffaf3e6; }
+body.shake .card { animation: shake .45s; }
+@keyframes shake { 20% { transform: translateX(-8px) rotate(-1deg); } 40% { transform: translateX(8px) rotate(1deg); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+.floatEmoji { position: fixed; left: 50%; bottom: 80px; font-size: 3em; font-style: normal; z-index: 7; pointer-events: none; animation: floatUp 1.5s ease-out forwards; }
+@keyframes floatUp { to { transform: translate(-50%, -260px) scale(1.4); opacity: 0; } }
+/* stop early, keep going */
+#stop .stack button[aria-pressed="true"], #stop .stack button.on { background: var(--coral); color: #fff; border-color: var(--coral); }
+/* the hidden sheet tick, the filled-in note */
+.tick { display: flex; gap: 8px; align-items: flex-start; text-align: left; margin: .4em auto; max-width: 22em; font-size: .9em; font-weight: 700; cursor: pointer; }
+.tick input { width: 24px; height: 24px; flex: none; margin-top: 2px; accent-color: var(--coral); }
+.note { background: #fff0e6; border-radius: 12px; padding: 4px 8px; }
+/* the end: other games for two */
+.games { margin-top: .5em; border-top: 2px dashed #f0c3b5; padding-top: .3em; }
+.games h3 { font-size: 1em; margin: .3em 0 .1em; }
+.gameLinks { list-style: none; padding: 0; margin: .2em 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; }
+.gameLinks a, a.button { color: var(--coralDark); font-weight: 700; display: inline-grid; place-items: center; min-height: 44px; }
+a.button.main { background: var(--coral); color: #fff; border-radius: 999px; padding: 0 1.1em; text-decoration: none; box-shadow: 0 4px 0 var(--coralDark); margin: .2em; }
+@media (prefers-reduced-motion: reduce) { body.shake .card, .floatEmoji { animation: none; } }

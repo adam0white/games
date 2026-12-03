@@ -13,6 +13,8 @@
 <output id="say" aria-live="polite" class="sr"></output>
 <button id="pause" data-i18n-aria="pause"></button>
 <p id="whose" aria-hidden="true"><span class="tone"></span><span id="whoseName"></span></p>
+<div id="notice" role="status" hidden><span id="noticeText"></span> <button id="noticeGo" hidden></button></div>
+<div id="pokes" hidden><button id="nudgeGo" data-i18n="nudge"></button><span id="emojiBar" role="group" data-i18n-aria="pokesAria"></span></div>
 <main id="stage">
 <section id="menu" class="screen on"><div class="card">
   <div class="logo" aria-hidden="true"><span class="bub one"></span><span class="bub two"></span></div>
@@ -45,6 +47,7 @@
   </div>
   <div id="linkLive" hidden>
     <div id="codeBox" hidden><p class="small" data-i18n="codeIs"></p><p class="bigCode" id="codeShown"></p><p class="small" data-i18n="codeHelp"></p><p><button id="shareGo" class="main" data-i18n="shareLink"></button></p></div>
+    <label id="hideBox" class="tick" hidden><input type="checkbox" id="hideTick"> <span><span data-i18n="sheet_hide"></span><br><span class="small" data-i18n="sheet_hideHelp"></span></span></label>
     <div id="checkBox" hidden><p class="small" data-i18n="paired"></p><p class="checkIcons" id="checkIcons"></p><p class="small" data-i18n="pairedHelp"></p><p><button id="startGo" class="main" data-i18n="start"></button></p></div>
     <p id="linkStatus" role="status"></p>
     <p><button id="linkRetry" data-i18n="tryAgain" hidden></button> <button id="linkHere" data-i18n="playHere" hidden></button></p>
@@ -57,20 +60,49 @@
   <h2 id="passTitle"></h2>
   <p id="passSub"></p>
   <p><button id="ready" class="main" data-i18n="ready"></button></p>
+  <p><button id="flowGo" class="link" data-i18n="flowOffer" hidden></button></p>
+  <p class="quietRow"><button class="stopGo link" data-i18n="stop"></button></p>
 </div></section>
 <section id="ask" class="screen play"><div class="card wide">
   <p class="qnum"><span id="askNum"></span> <span class="dots" id="askDots"></span></p>
-  <h2 id="askWho"></h2>
-  <p class="small" id="askSub"></p>
+  <p class="small" id="askWho"></p>
   <h3 id="askQ"></h3>
-  <div id="choices" role="radiogroup" aria-labelledby="askQ"></div>
-  <p class="mineRow" id="mineRow" hidden><span id="mineLine"></span> <button id="changeMine" class="link" data-i18n="changeMine"></button></p>
+  <p class="rowLabel" id="youLabel"></p>
+  <div id="choices" class="choices" role="radiogroup" aria-labelledby="youLabel"></div>
+  <p class="rowLabel" id="themLabel"></p>
+  <div id="guesses" class="choices" role="radiogroup" aria-labelledby="themLabel"></div>
+  <p class="small" id="askHelp" role="status"></p>
+  <p><button id="submit" class="main" data-i18n="submit" disabled></button></p>
+  <p class="quietRow"><button class="stopGo link" data-i18n="stop"></button></p>
 </div></section>
 <section id="wait" class="screen play"><div class="card">
   <p class="qnum" id="waitNum"></p>
   <div class="lockIcon" aria-hidden="true"></div>
   <h2 data-i18n="waitTitle"></h2>
   <p class="small" id="waitSub"></p>
+  <p class="small" id="waitProgress"></p>
+  <p class="stack"><button id="aheadGo" class="main" data-i18n="aheadGo"></button><button id="funGo" data-i18n="funGo"></button><button id="aboutGo" data-i18n="aboutGo"></button></p>
+  <p class="quietRow"><button class="stopGo link" data-i18n="stop"></button></p>
+</div></section>
+<section id="more" class="screen play"><div class="card">
+  <h2 id="moreTitle"></h2>
+  <p class="small" id="moreSub"></p>
+  <p class="small" id="moreLine" role="status"></p>
+  <p class="stack"><button id="moreGo" class="main" data-i18n="moreGo"></button><button id="finishGo" data-i18n="seeScore"></button></p>
+</div></section>
+<section id="stop" class="screen play"><div class="card">
+  <h2 data-i18n="stopTitle"></h2>
+  <p class="small" data-i18n="stopSub"></p>
+  <p class="stack"><button id="stopA" aria-pressed="false"></button><button id="stopB" aria-pressed="false"></button></p>
+  <p class="small" id="stopLine" role="status"></p>
+  <p><button id="stopBack" class="main" data-i18n="stopBack"></button></p>
+</div></section>
+<section id="fun" class="screen play"><div class="card wide">
+  <p class="small" data-i18n="funSub"></p>
+  <h3 id="funQ"></h3>
+  <div id="funChoices" class="choices"></div>
+  <p class="small" id="funLine" role="status"></p>
+  <p><button id="funBack" data-i18n="back"></button> <button id="funNext" class="main" data-i18n="funNext"></button></p>
 </div></section>
 <section id="reveal" class="screen play"><div class="card wide">
   <p class="qnum"><span id="revNum"></span> <span class="dots" id="revDots"></span></p>
@@ -89,12 +121,14 @@
   <p class="small" id="endStreak"></p>
   <p><button id="learnedGo" class="main" data-i18n="learnedGo"></button></p>
   <p id="endButtons"><button id="sheetLater" data-i18n="sheet_show" hidden></button> <button id="again" data-i18n="playAgain"></button> <button id="endMenu" data-i18n="menu"></button></p>
+  <p><button id="shareScore" class="link" data-i18n="shareScore"></button></p>
+  <div id="gamesBox" class="games" hidden></div>
   <div id="burst2" aria-hidden="true"></div>
 </div></section>
 <section id="learned" class="screen"><div class="card">
   <h2 data-i18n="learnedTitle"></h2>
   <div class="facts">
-    <div class="fact"><h3 id="pairName"></h3><p class="small" id="pairLine"></p></div>
+    <div class="fact"><h3 id="pairName"></h3><p class="small" id="pairLine"></p><div id="styleLines"></div><p class="small" id="syncLine"></p></div>
     <div class="fact"><h3 data-i18n="sameTitle"></h3><ul class="picks" id="sameList"></ul></div>
     <div class="fact" id="secret0"></div>
     <div class="fact" id="secret1"></div>
@@ -104,10 +138,12 @@
 <section id="about" class="screen"><div class="card">
   <h2 id="aboutTitle"></h2>
   <p class="small" id="aboutSub"></p>
+  <p class="small note" id="aboutNote" hidden></p>
   <fieldset><legend data-i18n="ageLabel"></legend><div class="chips" id="ages" role="radiogroup" data-i18n-aria="ageLabel"></div></fieldset>
   <fieldset><legend data-i18n="genderLabel"></legend><div class="chips" id="genders" role="radiogroup" data-i18n-aria="genderLabel"></div></fieldset>
   <fieldset><legend data-i18n="tagsLabel"></legend><div class="chips" id="tags"></div></fieldset>
   <p><button id="aboutSkip" data-i18n="aboutSkip"></button> <button id="aboutSave" class="main" data-i18n="aboutSave"></button></p>
+  <p><button id="fillGo" class="link" hidden></button></p>
 </div></section>
 <section id="teaser" class="screen"><div class="card">
   <h2 data-i18n="sheet_teaser"></h2>

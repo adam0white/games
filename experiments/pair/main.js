@@ -1,11 +1,13 @@
 // Know Each Other: the page. sim.js holds the rules, net.js the two-phone wire, link.js the line to the table, saves.js
-// what this phone keeps; this file shows, listens, sounds and saves.
-import { newGame, act, done, turn, both, pick, hits, result, labSummary, sheetFor, readNotes, keepSheet, dropSheet, aboutSeat, full, colours, cleanDetails, N, NOTES_KEY, NOTES_CAP, COLOURS, AGES, GENDERS, TAGS } from './sim.js';
-import { BANK, OPTION, source, t, lang, apply, setLang, say as sayIn } from './words.js';
+// what this phone keeps, extra.js the other games for two; this file shows, listens, sounds and saves.
+import { newGame, act, done, turn, both, pick, hits, result, labSummary, labStart, labRound, labEnd, sheetFor, readNotes, keepSheet, dropSheet, aboutSeat, full, colours, cleanDetails,
+  dotsFor, askView, streakAt, twoStep, applyVotes, canMore, animalPair, guideShown, isExtra, N, EXTRA, NOTES_KEY, NOTES_CAP, COLOURS, AGES, GENDERS, TAGS } from './sim.js';
+import { BANK, OPTION, FUN, ANIMALS, source, t, lang, apply, setLang, say as sayIn } from './words.js';
 import { icon, HUES, ICONS } from './art.js';
-import { checkIcons, fromHex, fromWire } from './net.js';
+import { checkIcons, fromHex, fromWire, EMOJIS } from './net.js';
 import { duo } from './link.js';
-import { ME, LOCAL, PAIRS, KEYS, PREFS, readMe, readLocal, readPairs, rememberPair, forgetPair, readKeys } from './saves.js';
+import { ME, LOCAL, PAIRS, KEYS, PREFS, HIDE, FILLED, readMe, readLocal, readPairs, rememberPair, forgetPair, readKeys, readHide, readFilled } from './saves.js';
+import { drawGames } from './extra.js';
 import { codeFromLink, linkFor, shareLink } from '../kit/room.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
@@ -25,9 +27,12 @@ const loadAt = performance.now();
 const QUESTION = new Map(BANK.map(q => [q.id, q]));
 // Each at least 3:1 against white (the tick on a swatch, WCAG 1.4.11); check.mjs line 8 measures them.
 const HEX = { coral: '#e8574a', teal: '#1f9e8f', violet: '#8a6cf0', gold: '#b97a12', green: '#3d8a4c', blue: '#3b82e0' };
+// The reactions two phones can send each other: an index into this list, never text (net.js EMOJIS is its length).
+const EMOJI = ['❤️', '😂', '😮', '🤔', '👏', '🔥'];
+const NUDGE_GAP = 10000, EMOJI_GAP = 1500; // the least time between two nudges, two emojis, from one phone
 
 // ---------------------------------------------------------------- saves
-// pair:prefs (sound, games finished, the old names) and pair:notes:v1 keep their shapes. New: saves.js lists the keys.
+// pair:prefs (sound, games finished, the old names) and pair:notes:v1 keep their shapes. saves.js lists every key.
 const prefs = { v: 1, sound: true, games: 0, names: ['', ''], ...readJson(PREFS, {}) };
 if (!Array.isArray(prefs.names)) prefs.names = ['', ''];
 const storePrefs = () => writeJson(PREFS, prefs);
@@ -38,10 +43,16 @@ storeMe(); // the salt is made once and kept
 const local = readLocal(readJson(LOCAL, null), prefs); // migration: the old names come along
 const storeLocal = () => writeJson(LOCAL, local);
 const pairs = () => readPairs(readJson(PAIRS, null));
+const hideStore = () => readHide(readJson(HIDE, null));
+const filledStore = () => readFilled(readJson(FILLED, null));
 const latestNotes = () => readNotes(readJson(NOTES_KEY, null), id => !!source(id));
 let notes = latestNotes();
 // Keep and Delete start from what is stored now, not from this tab's copy, so another tab's change is not undone.
 const changeNotes = f => { notes = f(latestNotes()); writeJson(NOTES_KEY, notes); };
+// Players with no name get a friendly animal, drawn afresh on each visit (two phones: from the table's seed, so both agree).
+const animals = animalPair(ANIMALS.length);
+const seedAnimals = seed => { const n = ANIMALS.length, a = seed % n; return [a, (a + 1 + ((seed >>> 8) % (n - 1))) % n]; };
+const animalName = i => sayIn(ANIMALS[i] ?? ANIMALS[0]);
 
 // ---------------------------------------------------------------- sound and feedback
 const snd = sound({ on: () => prefs.sound });
@@ -61,16 +72,20 @@ const voice = {
   sparkle: () => [1175, 1397, 1568].forEach((f, i) => setTimeout(() => tone(f, 0.25, 0.03, 'sine'), i * 70)),
   keep: () => { tone(587, 0.15, 0.04, 'sine'); setTimeout(() => tone(784, 0.3, 0.04, 'sine'), 90); },
   drop: () => tone(300, 0.25, 0.04, 'triangle', -120),
+  nudge: () => { tone(180, 0.12, 0.06, 'square'); setTimeout(() => tone(180, 0.12, 0.06, 'square'), 160); },
 };
 
 // ---------------------------------------------------------------- lab and options
-// The lab hears that a game started, finished or was left, on one phone or two, the score, the settings, the screen size
-// and page errors. Never a tap, an answer, a guess, a question, a name, a colour, a detail or a pair (trace: false).
+// The lab hears (sim.js labStart, labRound, labEnd): the mode, each answer by its option id with whether the guess was
+// right, how long it took, how often it changed and which row came first; play styles; keep going and stop early; the
+// details players ticked, as ids, and who gave them. Never a name, a colour, a code, a seed, a pair or anything typed.
+// On two phones each phone tells only about its own player.
 const labRec = lab('pair', { lang, trace: false });
 const rec = home(labRec, { slug: 'pair', back: ['#menu > .card'], lang });
 const opts = settings('pair', {
   hints: { values: ['on', 'off'], def: 'on' },
   pace: { values: ['show', 'quick'], def: 'show' },
+  flow: { values: ['turns', 'batch'], def: 'turns' },
 }, { rec: labRec });
 const hintsOn = () => opts.get('hints') === 'on';
 const quick = () => reduced || opts.get('pace') === 'quick';
@@ -78,14 +93,18 @@ rec.notice($('menu').firstElementChild);
 rec.toggle($('paused').firstElementChild);
 
 // ---------------------------------------------------------------- state
-let held = null, stale = false; // a pick that came due while paused; words changed while paused
+let held = null, stale = false; // a submit that came due while paused; words changed while paused
 let screen = 'menu', paused = false, g = null, mode = 'one', busy = false, startedAt = null, firstTapAt = null, gameNo = 0, viewer = 0, keptThis = false, seat = 0;
-const cards = screens(['menu', 'link', 'pass', 'ask', 'wait', 'reveal', 'end', 'learned', 'about', 'teaser', 'look', 'sheet', 'notes', 'paused']);
-const nameOf = p => (g?.names[p] || '').trim() || (mode === 'two' ? (p === seat ? me.name : '') || t('someone') : t(p ? 'p2' : 'p1'));
+let ahead = false; // two phones: this player chose to answer on while the other catches up
+let runOpen = false; // a lab run is open: events inside it stay with it; none are sent after it ended
+const cards = screens(['menu', 'link', 'pass', 'ask', 'wait', 'reveal', 'more', 'stop', 'fun', 'end', 'learned', 'about', 'teaser', 'look', 'sheet', 'notes', 'paused']);
+const nameOf = p => (g?.names[p] || '').trim() || (mode === 'two' && p === seat && me.name) || animalName(g ? g.animals[p] : animals[p]);
 const colourOf = p => g?.colours[p] ?? (p ? 'teal' : 'coral');
-const playing = () => ['pass', 'ask', 'wait', 'reveal'].includes(screen);
+const playing = () => ['pass', 'ask', 'wait', 'reveal', 'more', 'stop', 'fun'].includes(screen);
 const sayNow = text => { $('say').textContent = text; };
 const later = (fn, ms) => setTimeout(fn, quick() ? Math.min(ms, 120) : ms);
+const labSeats = () => (mode === 'two' ? [seat] : [0, 1]);
+const event = (type, data) => { if (runOpen) rec.event(type, data); };
 
 // Whose turn it is: the page takes that player's colour, and a band at the top names them (never colour alone).
 function tint(p) {
@@ -93,13 +112,24 @@ function tint(p) {
   document.body.classList.toggle('tinted', !!on);
   if (on) { document.body.style.setProperty('--tint', HEX[colourOf(p)]); $('whoseName').textContent = nameOf(p); }
 }
+const pokesShown = () => mode === 'two' && !!g && ['wait', 'reveal', 'more', 'fun', 'end'].includes(screen) && linkView?.status === 'live';
 function show(name) {
   screen = name; paused = false;
   cards(name);
   $('pause').style.display = playing() ? 'grid' : 'none';
-  if (!['pass', 'ask', 'wait'].includes(name)) tint(null);
+  if (!['pass', 'ask', 'wait', 'stop'].includes(name)) tint(null);
+  $('pokes').hidden = !pokesShown();
   if (name === 'menu') menuLabels();
 }
+// A short line over the screen: a nudge, an emoji, "would like to stop". `go` adds a button.
+let noticeKind = '', noticeTimer = 0;
+function notice(text, kind = 'note', go = null) {
+  clearTimeout(noticeTimer); noticeKind = kind;
+  $('noticeText').textContent = text; $('noticeGo').hidden = !go; if (go) $('noticeGo').textContent = go;
+  $('notice').hidden = false; sayNow(text);
+  if (kind === 'note') noticeTimer = setTimeout(() => { $('notice').hidden = true; noticeKind = ''; }, 3500);
+}
+const unnotice = kind => { if (noticeKind === kind) { $('notice').hidden = true; noticeKind = ''; } };
 
 // ---------------------------------------------------------------- colour swatches (one phone, two phones)
 // Radio buttons: each says its colour's name to a screen reader; the chosen one carries a tick, the one the other
@@ -116,43 +146,39 @@ function swatches(box, chosen, taken, onPick, who) {
 }
 
 // ---------------------------------------------------------------- one phone
-function begin(first = prefs.games % 2, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0) {
+function begin(first = prefs.games % 2, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0, flow = opts.get('flow')) {
   snd.unlock?.(); snd.release?.();
   link.leave(); mode = 'one'; seat = 0;
-  g = newGame(BANK, { seed, first, names: local.names, details: local.details, colours: colours(...local.colours) });
+  g = newGame(BANK, { seed, first, names: local.names, animals, details: local.details, colours: colours(...local.colours), flow });
   started();
   render();
   fx('begin', voice.pass, () => bump('#passTitle'));
 }
 function started() {
-  gameNo++; keptThis = false; startedAt = performance.now(); busy = false; asked = [];
-  rec.start({ ...opts.snapshot(), lang: lang(), mode });
+  gameNo++; keptThis = false; startedAt = performance.now(); busy = false; asked = []; ahead = false; runOpen = true;
+  rec.start({ ...opts.snapshot(), lang: lang(), mode, ...labStart(labGame(), { mode, seats: labSeats(), filled: filledLocal() }) });
 }
+function endRun(outcome, summary) { if (!runOpen) return; runOpen = false; rec.end(outcome, summary); }
 
 // Draw the screen for the game's phase.
 function render() {
   if (!g) return show('menu');
   if (done(g)) return ending();
+  if (g.phase === 'more') return moreCard();
   const q = QUESTION.get(g.qs[g.i]), num = t('qOf', { n: g.i + 1, of: g.qs.length });
   const p = mode === 'two' ? seat : turn(g), o = 1 - p;
   if (g.phase === 'pass') {
-    $('passNum').textContent = num;
-    $('passTitle').textContent = t('passTo', { name: nameOf(p) });
-    $('passSub').textContent = t('passAnswer', { other: nameOf(o) });
+    const all = g.flow === 'batch' && g.i === g.from;
+    $('passNum').textContent = all ? '' : num;
+    $('passTitle').textContent = all ? t('passAll', { name: nameOf(p), n: g.qs.length - g.from }) : t('passTo', { name: nameOf(p) });
+    $('passSub').textContent = all ? t('passAllSub', { other: nameOf(o) }) : t('passAnswer', { other: nameOf(o) });
+    $('flowGo').hidden = !(g.flow === 'turns' && g.sets === 1 && g.picks.every(x => !x[0] && !x[1]));
     show('pass'); tint(p);
-  } else if (g.phase === 'answer' || g.phase === 'guess') {
-    const guessing = g.phase === 'guess';
-    $('askNum').textContent = num; dots($('askDots'));
-    $('askWho').textContent = guessing ? t('askGuess', { name: nameOf(p), other: nameOf(o) }) : t('askSelf', { name: nameOf(p) });
-    $('askSub').textContent = guessing ? t('askGuessSub', { other: nameOf(o) }) : t('askSelfSub');
-    $('askQ').textContent = sayIn(q);
-    $('mineRow').hidden = !guessing;
-    if (guessing) $('mineLine').textContent = t('mine', { pick: sayIn(OPTION.get(g.draft)) });
-    choices(q);
+  } else if (g.phase === 'answer') {
+    askCard(q, p, o, num);
     show('ask'); tint(p);
   } else if (g.phase === 'wait') {
-    $('waitNum').textContent = num;
-    $('waitSub').textContent = t('waitSub', { other: nameOf(o) });
+    waitCard(num);
     show('wait'); tint(p);
   } else if (g.phase === 'reveal') {
     revealCard(q);
@@ -160,59 +186,81 @@ function render() {
   }
 }
 function dots(el) {
-  el.replaceChildren(...g.qs.map((_, i) => { const d = document.createElement('i'); const h = hits(g, i).filter(Boolean).length; d.className = i < g.i ? (h === 2 ? 'hit' : h ? 'half' : 'miss') : i === g.i ? 'now' : ''; return d; }));
+  el.replaceChildren(...dotsFor(g).map(c => { const d = document.createElement('i'); d.className = c; return d; }));
 }
 
-// The four answer cards. Not buttons: the lab's input trace names buttons by their words, so these are radios in a
-// radiogroup, labelled "Answer 1" to "Answer 4" for the trace and described by their words for a screen reader.
-// Their order is shuffled each time with an unrecorded random draw, so a tap position says nothing either.
-let order = [], orderFor = null;
-function choices(q) {
-  // Drawn again (a language change) for the same question and phase: the cards keep their places.
-  const key = `${gameNo}:${g.i}:${g.step}:${g.phase}:${q.id}`;
-  if (orderFor !== key) { order = q.opts.map((o, k) => ({ o, k, r: Math.random() })).sort((x, y) => x.r - y.r); orderFor = key; }
-  const box = $('choices');
-  box.replaceChildren(...order.map(({ o, k }, n) => {
-    const c = document.createElement('div');
-    c.className = 'choice'; c.setAttribute('role', 'radio'); c.setAttribute('aria-checked', 'false'); c.tabIndex = n === 0 ? 0 : -1;
+// ---------------------------------------------------------------- the ask screen: both answers on one screen
+// Two rows of the same answers: "You" (your own pick) and "Them" (your guess for the other). Either can change until
+// Submit. The cards are radios in two radiogroups, labelled "Answer 1" to "Answer 6" for the lab's input trace and
+// described by their words for a screen reader. Their order is shuffled each time with an unrecorded random draw;
+// "None of these" and "Something else" stay last.
+let order = [], orderFor = null, draft = null;
+function askCard(q, p, o, num) {
+  const key = `${gameNo}:${g.i}:${g.step}:${q.id}:${p}`;
+  if (orderFor !== key) {
+    const v = askView(g);
+    order = q.opts.map((x, k) => ({ o: x, k, r: isExtra(x.id) ? 2 + k : Math.random() })).sort((x, y) => x.r - y.r);
+    orderFor = key; draft = { self: v.self, guess: v.guess, at: performance.now(), ch: 0, them: null };
+  }
+  $('askNum').textContent = num; dots($('askDots'));
+  $('askWho').textContent = t('askWho', { name: nameOf(p) });
+  $('askQ').textContent = sayIn(q);
+  $('youLabel').textContent = t('rowYou');
+  $('themLabel').textContent = t('rowThem', { other: nameOf(o) });
+  for (const row of ['self', 'guess']) $(row === 'self' ? 'choices' : 'guesses').replaceChildren(...order.map(({ o: x, k }, n) => {
+    const c = document.createElement('div'), on = draft[row] === x.id;
+    c.className = 'choice' + (on ? ' chosen' : '') + (isExtra(x.id) ? ' extra' : ''); c.setAttribute('role', 'radio'); c.setAttribute('aria-checked', String(on));
+    c.tabIndex = on || (!draft[row] && n === 0) ? 0 : -1;
     c.setAttribute('aria-label', t('option', { n: n + 1 }));
-    c.style.setProperty('--hue', HUES[k % HUES.length]); c.style.setProperty('--d', `${n * 50}ms`);
-    const words = document.createElement('span'); words.className = 'w'; words.id = `cw${n}`; words.textContent = sayIn(o);
+    c.style.setProperty('--hue', isExtra(x.id) ? '#eee4de' : HUES[k % HUES.length]); c.style.setProperty('--d', `${n * 30}ms`);
+    const words = document.createElement('span'); words.className = 'w'; words.id = `${row}w${n}`; words.textContent = sayIn(x);
     c.setAttribute('aria-describedby', words.id);
-    c.innerHTML = icon(o.icon); c.append(words);
-    c.dataset.n = n;
+    c.innerHTML = icon(x.icon); c.append(words);
+    c.dataset.n = n; c.dataset.row = row;
     return c;
   }));
+  $('submit').disabled = !(draft.self && draft.guess);
+  $('askHelp').textContent = draft.self && draft.guess ? '' : t('pickBoth');
 }
-function choose(n) {
+function choose(row, n) {
   if (busy || !g || paused || screen !== 'ask') return;
   const chosen = order[n]; if (!chosen) return;
-  busy = true; firstTapAt ??= performance.now(); help.done();
-  const els = [...$('choices').children];
-  els.forEach((el, i) => { el.classList.toggle('chosen', i === n); el.classList.toggle('faded', i !== n); el.setAttribute('aria-checked', String(i === n)); });
-  const guessing = g.phase === 'guess';
-  fx(guessing ? 'guess' : 'answer', () => voice.tap(n), () => bump(els[n]));
-  // The pick belongs to this game and this step: a game left or replaced meanwhile drops it, and a pause holds it.
-  const game = g, phase = g.phase, at = g.i, step = g.step;
+  firstTapAt ??= performance.now(); help.done();
+  if (draft[row] && draft[row] !== chosen.o.id) draft.ch++;
+  draft.them ??= row === 'guess';
+  draft[row] = chosen.o.id;
+  const box = $(row === 'self' ? 'choices' : 'guesses'), els = [...box.children];
+  els.forEach((el, i) => { el.classList.toggle('chosen', i === n); el.setAttribute('aria-checked', String(i === n)); el.tabIndex = i === n ? 0 : -1; });
+  $('submit').disabled = !(draft.self && draft.guess);
+  $('askHelp').textContent = draft.self && draft.guess ? '' : t('pickBoth');
+  fx(row === 'self' ? 'answer' : 'guess', () => voice.tap(n % 4), () => bump(els[n]));
+}
+for (const id of ['choices', 'guesses']) {
+  $(id).addEventListener('click', e => { const c = e.target.closest('.choice'); if (c) choose(c.dataset.row, Number(c.dataset.n)); });
+  $(id).addEventListener('keydown', e => {
+    const c = e.target.closest('.choice'); if (!c) return;
+    const n = Number(c.dataset.n), els = [...$(id).children];
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(c.dataset.row, n); return; }
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (step) { e.preventDefault(); const m = (n + step + els.length) % els.length; els.forEach((el, i) => { el.tabIndex = i === m ? 0 : -1; }); els[m].focus(); }
+  });
+}
+$('submit').addEventListener('click', () => {
+  if (busy || !g || paused || screen !== 'ask') return;
+  if (!(draft.self && draft.guess)) { bump('#askHelp'); return; }
+  busy = true;
+  const game = g, at = g.i, step = g.step, { self, guess } = draft, meta = { ms: performance.now() - draft.at, ch: draft.ch, them: !!draft.them };
+  fx('submit', voice.lock, () => bump('#submit'));
+  // The answer belongs to this game and this step: a game left or replaced meanwhile drops it, and a pause holds it.
   later(function commit() {
-    if (g !== game || game.phase !== phase || game.i !== at || game.step !== step) return;
+    if (g !== game || game.i !== at || game.step !== step) { busy = false; return; }
     if (paused) { held = commit; return; }
     busy = false;
-    if (mode === 'two') twoPick(chosen.o.id);
-    else act(g, { t: guessing ? 'guess' : 'answer', opt: chosen.o.id });
-    fx('lock', voice.lock, null);
+    if (mode === 'two') return twoSubmit(self, guess, meta);
+    act(g, { t: 'submit', self, guess, meta }, BANK);
     render();
-  }, 420);
-}
-$('choices').addEventListener('click', e => { const c = e.target.closest('.choice'); if (c) choose(Number(c.dataset.n)); });
-$('choices').addEventListener('keydown', e => {
-  const c = e.target.closest('.choice'); if (!c) return;
-  const n = Number(c.dataset.n), els = [...$('choices').children];
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(n); return; }
-  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-  if (step) { e.preventDefault(); const m = (n + step + els.length) % els.length; els.forEach((el, i) => { el.tabIndex = i === m ? 0 : -1; }); els[m].focus(); }
+  }, 260);
 });
-$('changeMine').addEventListener('click', () => { if (!g || busy || g.phase !== 'guess') return; fx('change', voice.button, null); g.draft = null; g.phase = 'answer'; render(); });
 
 // One row of the reveal: what player s picked for themself, and what the other guessed for them.
 function mini(label, opt, hue, mark = '') {
@@ -225,10 +273,10 @@ function mini(label, opt, hue, mark = '') {
   return el;
 }
 function revealCard(q) {
-  const i = g.i, p = g.picks[i], h = hits(g, i);
+  const i = g.i, p = g.picks[i], h = hits(g, i), streak = streakAt(g, i);
   $('revNum').textContent = t('qOf', { n: i + 1, of: g.qs.length }); dots($('revDots'));
   $('revQ').textContent = sayIn(q);
-  const hue = id => HUES[q.opts.findIndex(x => x.id === id) % HUES.length];
+  const hue = id => (isExtra(id) ? '#eee4de' : HUES[q.opts.findIndex(x => x.id === id) % HUES.length]);
   for (const s of [0, 1]) {
     const row = $('row' + s); row.style.setProperty('--c', HEX[colourOf(s)]);
     const self = OPTION.get(p[s].self), guess = OPTION.get(p[1 - s].guess);
@@ -238,20 +286,22 @@ function revealCard(q) {
   card.classList.remove('go', 'hit', 'miss'); void card.offsetWidth;
   card.classList.add('go'); card.classList.toggle('fast', quick()); card.classList.toggle('slow', !quick());
   $('verdict').textContent = ''; $('streakLine').textContent = ''; $('scoreLine').textContent = '';
-  $('next').textContent = t(i + 1 >= g.qs.length ? 'seeScore' : 'next');
+  $('next').textContent = t(i + 1 >= g.qs.length && (g.stopped || !canMore(BANK, g)) ? 'seeScore' : 'next');
   $('next').disabled = true;
   later(() => {
     if (screen !== 'reveal' || g?.i !== i) return;
     card.classList.add(any ? 'hit' : 'miss');
     const right = h[0] ? 0 : 1;
     $('verdict').textContent = (allRight ? t('v_both') : any ? t('v_one', { name: nameOf(right) }) : t('v_none')) + (p[0].self === p[1].self ? ' ' + t('v_same') : '');
-    $('streakLine').textContent = allRight && g.streak >= 2 ? t('streak', { n: g.streak }) : '';
+    $('streakLine').textContent = allRight && streak >= 2 ? t('streak', { n: streak }) : '';
     $('scoreLine').textContent = t('score', { n: result(g).score });
     $('next').disabled = false;
     sayNow(t(allRight ? 'say_match' : any ? 'say_one' : 'say_miss'));
-    fx(any ? 'match' : 'miss', () => (any ? voice.match(g.streak) : voice.miss()), () => { bump('#verdict'); if (any) burst($('burst'), (allRight ? 14 : 6) + 4 * Math.min(4, g.streak)); });
+    fx(any ? 'match' : 'miss', () => (any ? voice.match(streak) : voice.miss()), () => { bump('#verdict'); if (any) burst($('burst'), (allRight ? 14 : 6) + 4 * Math.min(4, streak)); });
   }, 900);
 }
+// The lab hears each revealed question once, from the phone(s) that answered it.
+function recordRound(i) { for (const s of labSeats()) if (g.picks[i]?.[s]) event('round', labRound(g, i, s, mode)); }
 // Little hearts and dots that fly out of a spot. CSS animates them; reduced motion gets none.
 function burst(where, n) {
   if (reduced) return;
@@ -267,11 +317,67 @@ function burst(where, n) {
   setTimeout(() => { if (where.firstChild === bits[0]) where.replaceChildren(); }, 1400);
 }
 
+// ---------------------------------------------------------------- keep going, stop early
+function moreCard() {
+  $('moreTitle').textContent = t('moreTitle', { n: g.qs.length });
+  $('moreSub').textContent = t('moreSub', { k: EXTRA });
+  let line = '';
+  if (mode === 'two' && linkView) {
+    const v = linkView.view.votes, mine = v[seat].more > g.sets, theirs = v[1 - seat].more > g.sets;
+    line = mine && !theirs ? t('moreWait', { other: nameOf(1 - seat) }) : theirs && !mine ? t('moreTheirs', { other: nameOf(1 - seat) }) : '';
+    $('moreGo').disabled = mine;
+  } else $('moreGo').disabled = false;
+  $('moreLine').textContent = line;
+  $('moreGo').hidden = !canMore(BANK, g);
+  show('more');
+}
+$('moreGo').addEventListener('click', () => {
+  if (!g || paused) return;
+  fx('more', voice.button, () => bump('#moreGo'));
+  if (mode === 'two') { link.vote('more', g.sets + 1); moreCard(); return; }
+  if (act(g, { t: 'more' }, BANK)) event('more', { sets: g.sets });
+  render();
+});
+$('finishGo').addEventListener('click', () => {
+  if (!g || paused) return;
+  fx('finish', voice.button, null);
+  if (mode === 'two') { link.vote('finish', g.sets); g.phase = 'done'; return render(); }
+  act(g, { t: 'finish' }); render();
+});
+function stopCard() {
+  const two = mode === 'two', v = two && linkView ? linkView.view.votes : null;
+  const on = s => (two ? v?.[s]?.stop === 1 : !!g.stop[s]);
+  for (const [id, s] of [['stopA', two ? seat : 0], ['stopB', 1]]) {
+    const b = $(id); b.textContent = two ? t('stopYes') : t('stopAgree', { name: nameOf(s) });
+    b.setAttribute('aria-pressed', String(on(s))); b.classList.toggle('on', on(s));
+  }
+  $('stopB').hidden = two;
+  $('stopLine').textContent = two ? (on(seat) && !on(1 - seat) ? t('stopWait', { other: nameOf(1 - seat) }) : on(1 - seat) && !on(seat) ? t('stopAsked', { other: nameOf(1 - seat) }) : '') : '';
+}
+function openStop() { if (!g || done(g) || g.stopped) return; unnotice('stop'); stopCard(); show('stop'); fx('stop', voice.button, null); }
+for (const b of document.querySelectorAll('.stopGo')) b.addEventListener('click', openStop);
+function agree(s) {
+  if (!g || paused) return;
+  fx('agree', voice.button, null);
+  if (mode === 'two') { link.vote('stop', linkView?.view.votes[seat].stop ? 0 : 1); stopCard(); return; }
+  act(g, { t: g.stop[s] ? 'unstop' : 'stop', seat: s });
+  if (g.stopped) { event('stop', { k: g.qs.length }); return render(); }
+  stopCard();
+}
+$('stopA').addEventListener('click', () => agree(0));
+$('stopB').addEventListener('click', () => agree(1));
+$('stopBack').addEventListener('click', () => {
+  fx('back', voice.button, null);
+  if (mode === 'two') { link.vote('stop', 0); return twoRender(true); }
+  act(g, { t: 'unstop', seat: 0 }); act(g, { t: 'unstop', seat: 1 });
+  render();
+});
+
 // ---------------------------------------------------------------- two phones
-// link.js keeps the move list. This page builds the game from it once both profiles are in, and walks its own screens:
-// own pick, guess, then "locked in" until the table holds both locks and both opens for that question.
+// link.js keeps the move list. This page builds the game from it once both profiles are in; sim.js twoStep says which
+// screen this phone shows: answer, wait (with things to do meanwhile), reveal, keep going, or the end.
 const link = duo({
-  me: () => ({ name: me.name, colour: me.colour, details: me.details }),
+  me: () => ({ name: me.name, colour: me.colour, details: me.details, hide: hideMine() }),
   store: {
     keys: () => readKeys(readJson(KEYS, null)),
     saveKeys: (code, jwk) => { const k = readKeys(readJson(KEYS, null)); if (jwk) k.keys[code] = { jwk, at: Date.now() }; else delete k.keys[code]; writeJson(KEYS, k); },
@@ -280,6 +386,7 @@ const link = duo({
     salt: () => fromHex(me.salt),
   },
   onChange: s => linkChanged(s),
+  onPoke: (kind, n) => poked(kind, n),
 });
 let linkView = null, made = false, gameKey = '';
 // The table's code rides in the address (?room=CODE) while this phone is at a table, so a reload comes straight back.
@@ -291,57 +398,139 @@ function roomInAddress(code) {
     history.replaceState(history.state, '', u);
   } catch {}
 }
+const theirs = () => (linkView?.key && linkView.seat !== null ? fromWire(linkView.view.profiles[1 - linkView.seat]) : null);
 function linkChanged(s) {
   linkView = s;
   roomInAddress(s.status !== 'off' && s.code ? s.code : '');
-  const v = s.view, other = s.seat === null ? 1 : 1 - s.seat;
+  const v = s.view, otherSeat = s.seat === null ? 1 : 1 - s.seat;
+  if (s.pair) rememberHide(s.pair.id);
   // Remember the other phone's player as last seen.
-  const theirs = s.key && fromWire(v.profiles[other]);
-  if (theirs && s.pair) {
+  const them = theirs();
+  if (them && s.pair) {
     const p = s.pair;
-    if (p.name !== theirs.name || p.colour !== theirs.colour || JSON.stringify(p.details) !== JSON.stringify(theirs.details)) link.state.pair && writeJson(PAIRS, rememberPair(pairs(), { id: p.id, name: theirs.name, colour: theirs.colour, details: theirs.details ?? p.details }));
-    if (g && mode === 'two') { g.names[other] = theirs.name; if (theirs.details) g.details[other] = cleanDetails(theirs.details); }
+    if (p.name !== them.name || p.colour !== them.colour || JSON.stringify(p.details) !== JSON.stringify(them.details)) writeJson(PAIRS, rememberPair(pairs(), { id: p.id, name: them.name, colour: them.colour, details: them.details ?? p.details }));
+    if (g && mode === 'two') { g.names[otherSeat] = them.name; if (them.details) g.details[otherSeat] = cleanDetails(them.details); }
   }
-  // A game: both first profiles are in. Built once for this table game; rounds already played (a reload) are skipped.
+  // A game: both first profiles are in. Built once for this table game; questions both answered (a reload) are behind.
   const key = `${s.code}:${s.game.game}:${s.game.seed}`;
   if (s.key && s.ready && v.firsts[0] && v.firsts[1] && gameKey !== key) {
     const p = v.firsts.map(fromWire);
-    const finished = Object.values(v.opens).filter(o => o[0] && o[1]).length >= N;
-    if (finished && screen === 'link') { link.again(); gameKey = key; return linkScreen(); } // an old finished game: start a new one
-    gameKey = key; mode = 'two'; seat = s.seat; snd.unlock?.();
-    g = newGame(BANK, { seed: s.game.seed, details: p.map(x => x.details), names: p.map(x => x.name), colours: colours(p[0].colour, p[1].colour) });
-    g.phase = 'answer';
-    started(); syncPicks(); jumpToOpen(); render(); fx('begin', voice.pass, null);
+    const prev = g, prevMode = mode, prevSeat = seat;
+    g = newGame(BANK, { seed: s.game.seed, details: p.map(x => x.details), names: p.map(x => x.name), animals: seedAnimals(s.game.seed), colours: colours(p[0].colour, p[1].colour) });
+    mode = 'two'; seat = s.seat; twoSync(true);
+    const finished = g.picks.every((_, i) => both(g, i)) && (g.stopped || Math.max(v.votes[0].finish, v.votes[1].finish) >= g.sets);
+    if (finished && screen === 'link') { g = prev; mode = prevMode; seat = prevSeat; gameKey = key; link.again(); return linkScreen(); } // an old finished game: start a new one
+    gameKey = key; snd.unlock?.();
+    while (g.rev < g.qs.length && both(g, g.rev)) g.rev++;
+    started(); twoSync(); sendFill(); twoRender(true); fx('begin', voice.pass, null);
     return;
   }
-  if (g && mode === 'two' && gameKey === key) { const before = g.phase; syncPicks(); if (g.phase === 'wait' && both(g)) { g.phase = 'reveal'; render(); } else if (before !== g.phase) render(); }
+  if (g && mode === 'two' && gameKey === key) { twoSync(); stopNotice(); twoRender(); $('pokes').hidden = !pokesShown(); }
   if (screen === 'link') linkScreen();
 }
-function syncPicks() {
-  const v = linkView.view;
+// What the list says, into this phone's game: answers both opened, this phone's own locked ones, and the votes.
+function twoSync(quiet = false) {
+  const v = linkView.view, sets = g.sets, wasStopped = g.stopped;
   for (const [r, o] of Object.entries(v.opens)) {
     const i = Number(r), q = QUESTION.get(g.qs[i]);
-    if (!q || !o[0] || !o[1] || g.picks[i][0]) continue;
-    for (const s of [0, 1]) pick(g, s, i, q.opts[o[s].self].id, q.opts[o[s].guess].id);
+    if (!q || !o[0] || !o[1]) continue;
+    for (const s of [0, 1]) if (!g.picks[i][s]) pick(g, s, i, q.opts[o[s].self]?.id, q.opts[o[s].guess]?.id);
   }
+  for (const [r, m] of Object.entries(linkView.mine)) {
+    const i = Number(r), q = QUESTION.get(g.qs[i]);
+    if (q && !g.picks[i][seat]) pick(g, seat, i, q.opts[m.self]?.id, q.opts[m.guess]?.id);
+  }
+  applyVotes(BANK, g, v);
+  if (quiet) return;
+  if (g.sets > sets) { event('more', { sets: g.sets }); ahead = false; }
+  if (g.stopped && !wasStopped) event('stop', { k: g.qs.length });
 }
-// After a reload: questions both phones answered are behind; the page opens at the first one that is not.
-function jumpToOpen() {
-  while (g.i < g.qs.length && both(g)) g.i++;
-  if (g.i >= g.qs.length) { g.phase = 'done'; return; }
-  g.phase = linkView.mine[g.i] ? 'wait' : 'answer';
+// Which screen now. It moves this phone on by itself only from a screen that waits (or when the game stopped): a player
+// in the middle of answering, reading a reveal, or playing a fun question is never pulled away.
+function twoRender(force = false) {
+  if (!g || mode !== 'two') return;
+  if (paused) { stale = true; return; }
+  const st = twoStep(g, seat, ahead);
+  if (st.phase === 'done') { if (['end', 'learned', 'about', 'teaser', 'look', 'sheet'].includes(screen)) return; g.phase = 'done'; return render(); }
+  const auto = force || ['wait', 'more', 'link'].includes(screen) || (g.stopped && ['ask', 'stop', 'fun'].includes(screen));
+  if (!auto) { if (screen === 'stop') stopCard(); return; }
+  g.i = st.i; g.phase = st.phase; render();
 }
-function twoPick(id) {
-  if (g.phase === 'answer') { g.draft = id; g.phase = 'guess'; return; }
-  const q = QUESTION.get(g.qs[g.i]), idx = x => q.opts.findIndex(o => o.id === x);
-  link.answer(g.i, idx(g.draft), idx(id)); g.draft = null;
-  g.phase = 'wait'; syncPicks();
-  if (both(g)) g.phase = 'reveal';
+function twoSubmit(self, guess, meta) {
+  const q = QUESTION.get(g.qs[g.i]), idx = x => q.opts.findIndex(o => o.id === x), i = g.i;
+  pick(g, seat, i, self, guess, undefined, meta);
+  link.answer(i, idx(self), idx(guess));
+  twoSync(); twoRender(true);
 }
-function twoNext() {
-  g.i++;
-  if (g.i >= g.qs.length) { g.phase = 'done'; return; }
-  g.phase = linkView?.mine[g.i] ? (both(g) ? 'reveal' : 'wait') : 'answer';
+function waitCard(num) {
+  const v = linkView.view, len = g.qs.length, o = 1 - seat;
+  const theirsDone = Math.min(len, Object.entries(v.locks).filter(([r, l]) => Number(r) < len && l[o]).length);
+  $('waitNum').textContent = num;
+  $('waitSub').textContent = t('waitSub', { other: nameOf(o) });
+  $('waitProgress').textContent = t('waitProgress', { other: nameOf(o), n: theirsDone, of: len });
+  $('aheadGo').hidden = g.stopped || g.picks.every(p => p[seat]);
+}
+$('aheadGo').addEventListener('click', () => { fx('ahead', voice.button, null); ahead = true; twoRender(true); });
+$('funGo').addEventListener('click', () => { fx('fun', voice.sparkle, null); funCard(); });
+$('aboutGo').addEventListener('click', () => { fx('about', voice.button, null); aboutFor(seat, () => twoRender(true)); });
+// Stop: the other player's vote shows as a line with a button, wherever this player is.
+function stopNotice() {
+  const v = linkView.view.votes;
+  if (!g.stopped && !done(g) && v[1 - seat].stop && !v[seat].stop && screen !== 'stop') { if (noticeKind !== 'stop') notice(t('stopAsked', { other: nameOf(1 - seat) }), 'stop', t('stopOpen')); }
+  else unnotice('stop');
+  if (screen === 'stop') stopCard();
+  if (screen === 'more') moreCard();
+}
+$('noticeGo').addEventListener('click', () => { if (noticeKind === 'stop') openStop(); });
+
+// Just for fun, while waiting: a silly question nobody scores, keeps or sends.
+let funQ = null, funOrder = [];
+function funCard() {
+  funQ = FUN[Math.floor(Math.random() * FUN.length)];
+  funOrder = funQ.opts.slice().sort(() => Math.random() - 0.5);
+  $('funQ').textContent = sayIn(funQ); $('funLine').textContent = '';
+  $('funChoices').replaceChildren(...funOrder.map((x, n) => {
+    const c = document.createElement('button'); c.type = 'button'; c.className = 'choice'; c.style.setProperty('--hue', HUES[n % HUES.length]);
+    const w = document.createElement('span'); w.className = 'w'; w.textContent = sayIn(x);
+    c.innerHTML = icon(x.icon); c.append(w);
+    c.addEventListener('click', () => { [...$('funChoices').children].forEach(el => el.classList.toggle('chosen', el === c)); $('funLine').textContent = t('funPicked'); fx('funPick', () => voice.tap(n), () => bump(c)); });
+    return c;
+  }));
+  show('fun');
+}
+$('funNext').addEventListener('click', () => { fx('fun', voice.button, null); funCard(); });
+$('funBack').addEventListener('click', () => { fx('back', voice.button, null); twoRender(true); });
+
+// Nudges and emojis: sent as small moves (net.js), shown on the other phone as a buzz or a shake, and a line.
+let lastNudge = 0, lastEmoji = 0;
+function poke(k) { event('poke', { kind: k }); }
+$('nudgeGo').addEventListener('click', () => {
+  const now = Date.now();
+  if (now - lastNudge < NUDGE_GAP || !link.nudge()) return bump('#nudgeGo');
+  lastNudge = now; poke('nudge'); fx('nudge', voice.button, () => bump('#nudgeGo'));
+});
+$('emojiBar').replaceChildren(...EMOJI.slice(0, EMOJIS).map((e, n) => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'emoji'; b.textContent = e;
+  b.setAttribute('aria-label', t('emojiAria', { e })); b.dataset.n = n;
+  b.addEventListener('click', () => {
+    const now = Date.now();
+    if (now - lastEmoji < EMOJI_GAP || !link.emoji(n)) return bump(b);
+    lastEmoji = now; poke('emoji'); fx('emoji', voice.button, () => bump(b));
+  });
+  return b;
+}));
+function poked(kind, n) {
+  if (!g || mode !== 'two') return;
+  const who = nameOf(1 - seat);
+  if (kind === 'nudge') {
+    try { navigator.vibrate?.([80, 60, 80]); } catch {}
+    if (!reduced) { document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); }
+    notice(t('nudged', { other: who })); fx('nudged', voice.nudge, null);
+  } else if (kind === 'emoji' && EMOJI[n]) {
+    notice(t('gotEmoji', { other: who, e: EMOJI[n] }));
+    if (!reduced) { const f = document.createElement('i'); f.className = 'floatEmoji'; f.textContent = EMOJI[n]; f.setAttribute('aria-hidden', 'true'); document.body.append(f); setTimeout(() => f.remove(), 1600); }
+    fx('emojiIn', voice.sparkle, null);
+  }
 }
 
 // The two-phone screen: set up (name, colour, remembered pairs, make or join), then the table's progress.
@@ -354,19 +543,19 @@ function linkScreen() {
     pairsList($('pairsList'), true);
     return;
   }
-  const v = s.view, other = s.seat === null ? 1 : 1 - s.seat, theirs = s.pair?.name || t('someone');
+  const v = s.view, otherSeat = s.seat === null ? 1 : 1 - s.seat, theirName = s.pair?.name || t('someone');
   const bad = { unreachable: 'unreachable', full: 'full', version: 'version', closed: 'closed', stranger: 'stranger', failed: 'unreachable' }[s.status];
   $('codeBox').hidden = !(s.mode === 'invite' && !s.key && !(s.seats[0] && s.seats[1]) && !bad);
   $('codeShown').textContent = s.code;
+  hideTick(!$('codeBox').hidden && made === true);
   $('checkBox').hidden = !(s.key && s.mode === 'pair' && !s.ready && !bad && made !== 'again');
   if (!$('checkBox').hidden) $('checkIcons').innerHTML = checkIcons(s.key, ICONS).map(icon).join('');
   let line = '';
   if (bad) line = t(bad);
   else if (s.status === 'connecting') line = t('connecting');
-  else if (!(s.seats[0] && s.seats[1]) || (s.seats[other] && !s.seats[other].on)) line = s.pair?.name ? t('pairWait', { name: theirs }) : t('waitFriend');
+  else if (!(s.seats[0] && s.seats[1]) || (s.seats[otherSeat] && !s.seats[otherSeat].on)) line = s.pair?.name ? t('pairWait', { name: theirName }) : t('waitFriend');
   else if (!s.key) line = t('pairing');
-  else if (s.ready && !v.firsts[other]) line = t('pairWait', { name: theirs });
-  else if (s.key) line = t('pairWait', { name: theirs }); // e.g. Play again: waiting for the other phone's tap
+  else line = t('pairWait', { name: theirName }); // e.g. Play again: waiting for the other phone's tap
   $('linkStatus').textContent = line;
   $('linkRetry').hidden = !(bad && bad !== 'stranger'); $('linkHere').hidden = !bad;
 }
@@ -390,12 +579,12 @@ function pairsList(box, withForget) {
   }));
   box.hidden = !list.length;
 }
-function openPair(p) { snd.unlock?.(); firstTapAt ??= performance.now(); made = 'again'; gameKey = ''; link.openPair(p); show('link'); linkScreen(); }
+function openPair(p) { snd.unlock?.(); firstTapAt ??= performance.now(); made = 'again'; gameKey = ''; hideNow = false; link.openPair(p); show('link'); linkScreen(); }
 $('two').addEventListener('click', () => { firstTapAt ??= performance.now(); fx('two', voice.button, null); link.leave(); made = false; show('link'); linkScreen(); });
 $('myName').addEventListener('input', e => { me.name = e.target.value.slice(0, 14); storeMe(); });
-$('make').addEventListener('click', () => { snd.unlock?.(); fx('make', voice.button, null); made = true; gameKey = ''; link.make(); linkScreen(); });
+$('make').addEventListener('click', () => { snd.unlock?.(); fx('make', voice.button, null); made = true; gameKey = ''; hideNow = false; link.make(); linkScreen(); });
 $('code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
-const joinTyped = () => { if (!/^[A-Z]{4}$/.test($('code').value)) return bump('#code'); snd.unlock?.(); fx('join', voice.button, null); made = false; gameKey = ''; link.join($('code').value); linkScreen(); };
+const joinTyped = () => { if (!/^[A-Z]{4}$/.test($('code').value)) return bump('#code'); snd.unlock?.(); fx('join', voice.button, null); made = false; gameKey = ''; hideNow = false; link.join($('code').value); linkScreen(); };
 $('joinGo').addEventListener('click', joinTyped);
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') joinTyped(); });
 $('shareGo').addEventListener('click', async () => {
@@ -419,8 +608,9 @@ function ending() {
   if (!g.ended) {
     g.ended = true; prefs.games++; storePrefs();
     if (mode === 'two' && linkView?.pair) writeJson(PAIRS, rememberPair(pairs(), { id: linkView.pair.id, games: (pairs().pairs.find(p => p.id === linkView.pair.id)?.games ?? 0) + 1, at: Date.now() }));
-    rec.end('finished', { ...labSummary(g), seconds: Math.round((performance.now() - (startedAt ?? loadAt)) / 1000) });
+    endRun('finished', { ...labSummary(g), ...labEnd(g, labSeats()), seconds: Math.round((performance.now() - (startedAt ?? loadAt)) / 1000) });
     fx('end', voice.end, null);
+    drawGames($('gamesBox'), r.pairTrait);
   }
   endCard(r);
   show('end');
@@ -434,25 +624,36 @@ function endCard(r) {
   $('endStreak').textContent = t('endStreak', { n: r.best });
   $('learnedGo').hidden = !!g.sheetsSeen;
   $('endButtons').hidden = !g.sheetsSeen;
-  $('sheetLater').hidden = !g.sheetsSkipped;
+  $('sheetLater').hidden = !g.sheetsSkipped || !mayShowSheet();
 }
 let counting = 0;
 function countUp(score) {
-  const me = ++counting;
+  const mine = ++counting;
   if (quick()) { $('countUp').textContent = score; if (score >= 8) burst($('burst2'), 24); return; }
   let n = 0; $('countUp').textContent = '0';
   const tick = () => {
-    if (me !== counting || screen !== 'end') return;
+    if (mine !== counting || screen !== 'end') return;
     if (n >= score) { bump('#countUp'); if (score >= 8) burst($('burst2'), 24); return; }
     n++; $('countUp').textContent = n; fx('tick', () => voice.tick(n), null); setTimeout(tick, 90);
   };
   setTimeout(tick, 300);
 }
-// What you found out: the pair profile, where you picked the same, and what each one picked that the other missed.
+// Share the score (never an answer): the game's address and one line.
+$('shareScore').addEventListener('click', async () => {
+  if (!g) return;
+  const r = result(g);
+  const how = await shareLink(new URL('./', location.href).href, t('shareScoreWords', { n: r.score, of: r.of }));
+  if (how === 'copied') sayNow(t('copied'));
+  fx('shareScore', voice.button, () => bump('#shareScore'));
+});
+// What you found out: the pair profile, each one's play style, the question you were most in sync on, where you picked
+// the same, and what each one picked that the other missed.
 function learnedCard() {
   const r = result(g, id => OPTION.get(id));
   $('pairName').textContent = t('pp_' + (r.pairTrait || 'cosy'));
   $('pairLine').textContent = t('pairLine', { a: nameOf(0), ta: t('pr_' + (r.trait[0] || 'cosy')), b: nameOf(1), tb: t('pr_' + (r.trait[1] || 'cosy')) });
+  $('styleLines').replaceChildren(...[0, 1].map(s => { const p = document.createElement('p'); p.className = 'small'; p.textContent = t('styleLine', { name: nameOf(s), st: t('st_' + r.style[s]), stl: t('stl_' + r.style[s]) }); return p; }));
+  $('syncLine').textContent = r.sync ? t('syncLine', { q: sayIn(QUESTION.get(r.sync)) }) : '';
   const li = id => { const o = OPTION.get(id), el = document.createElement('li'); el.innerHTML = icon(o.icon); const w = document.createElement('span'); w.textContent = sayIn(o); el.append(w); return el; };
   const same = r.same.slice(0, 3);
   $('sameList').replaceChildren(...(same.length ? same.map(li) : [Object.assign(document.createElement('li'), { textContent: t('sameNone'), className: 'none' })]));
@@ -466,25 +667,46 @@ function learnedCard() {
   }
 }
 $('learnedGo').addEventListener('click', () => { fx('learned', voice.sparkle, null); learnedCard(); show('learned'); });
-// Then, once per player, a few facts about themself (skipped forever with Skip), then the cheat sheet teaser.
+// Then, once per player, a few facts about themself (skipped forever with Skip; details the other one filled in are
+// shown to be checked), then the cheat sheet teaser.
 $('learnedNext').addEventListener('click', () => { fx('next', voice.button, null); afterLearned(); });
 function afterLearned() {
-  const who = mode === 'two' ? (me.details ? [] : [seat]) : [0, 1].filter(p => !local.details[p]);
+  const f = filledStore();
+  const who = mode === 'two' ? (me.details ? [] : [seat]) : [0, 1].filter(p => !local.details[p] || f.local[p]);
   const next = who.find(p => !asked.includes(p));
   if (next !== undefined) { asked.push(next); return aboutFor(next, afterLearned); }
   teaser();
 }
-let aboutWho = 0, aboutThen = null, draftDetails = null;
-function aboutFor(p, then) {
-  aboutWho = p; aboutThen = then;
-  const had = mode === 'two' || p === 'me' ? me.details : local.details[p];
+// About you, or (fill) about the other player: on one phone player `fill`, on two phones 'partner'.
+let aboutWho = 0, fillFor = null, aboutThen = null, draftDetails = null;
+const pairId = () => linkView?.pair?.id ?? null;
+function aboutFor(p, then, fill = null) {
+  aboutWho = p; fillFor = fill; aboutThen = then;
+  let had;
+  if (fill === 'partner') had = filledStore().pairs[pairId()] ?? null;
+  else if (fill !== null) had = local.details[fill];
+  else if (p === 'me') had = me.details;
+  else if (mode === 'two') had = me.details ?? linkView?.view.fills[1 - seat] ?? null;
+  else had = local.details[p];
   draftDetails = cleanDetails(had) ?? { age: '', gender: 'n', tags: [] };
   aboutCard(); show('about');
 }
+const theirDetails = () => (mode === 'two' ? theirs()?.details ?? null : null);
 function aboutCard() {
-  const name = aboutWho === 'me' ? (me.name || local.names[0] || t('p1')) : g ? nameOf(aboutWho) : t('p1');
-  $('aboutTitle').textContent = t('aboutTitle', { name });
-  $('aboutSub').textContent = t('aboutSub') + (mode === 'two' && aboutWho !== 'me' ? ' ' + t('aboutTwo') : '');
+  const name = aboutWho === 'me' ? (me.name || local.names[0] || animalName(animals[0])) : g ? nameOf(aboutWho) : animalName(animals[0]);
+  const fillName = fillFor === 'partner' ? nameOf(1 - seat) : fillFor !== null ? nameOf(fillFor) : '';
+  $('aboutTitle').textContent = fillFor !== null ? t('fillTitle', { name, other: fillName }) : t('aboutTitle', { name });
+  $('aboutSub').textContent = fillFor !== null ? t('fillSub', { other: fillName }) : t('aboutSub') + (mode === 'two' && aboutWho !== 'me' ? ' ' + t('aboutTwo') : '');
+  // Filled in by the other player: say so, so they can check it.
+  let note = '';
+  if (fillFor === null && mode === 'two' && aboutWho !== 'me' && !me.details && linkView?.view.fills[1 - seat]) note = t('filledBy', { name: nameOf(1 - seat) });
+  if (fillFor === null && mode === 'one' && typeof aboutWho === 'number' && filledStore().local[aboutWho]) note = t('filledBy', { name: nameOf(1 - aboutWho) });
+  $('aboutNote').textContent = note; $('aboutNote').hidden = !note;
+  // Offer to fill in for the other player, when they have given nothing.
+  const target = aboutWho === 'me' ? null : mode === 'two' ? (g && !theirDetails() ? 'partner' : null) : typeof aboutWho === 'number' && !local.details[1 - aboutWho] ? 1 - aboutWho : null;
+  $('fillGo').hidden = fillFor !== null || target === null;
+  $('fillGo').textContent = target === null ? '' : t('fillFor', { other: target === 'partner' ? nameOf(1 - seat) : nameOf(target) });
+  $('fillGo').dataset.target = target ?? '';
   const chip = (box, values, word, isOn, flip, radio) => box.replaceChildren(...values.map(v => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = word(v);
     b.setAttribute('role', radio ? 'radio' : 'checkbox'); b.setAttribute('aria-checked', String(isOn(v))); b.classList.toggle('on', isOn(v));
@@ -496,21 +718,59 @@ function aboutCard() {
   chip($('tags'), TAGS, v => t('tag_' + v), v => draftDetails.tags.includes(v), v => { draftDetails.tags = draftDetails.tags.includes(v) ? draftDetails.tags.filter(x => x !== v) : [...draftDetails.tags, v]; }, false);
 }
 function saveAbout(d) {
-  if (aboutWho === 'me') { me.details = d; local.details[0] = d; storeMe(); storeLocal(); }
+  const f = filledStore();
+  if (fillFor === 'partner') { if (pairId()) { f.pairs[pairId()] = d; writeJson(FILLED, f); } link.fill(d); return; }
+  if (fillFor !== null) { local.details[fillFor] = d; storeLocal(); f.local[fillFor] = true; writeJson(FILLED, f); if (g && mode === 'one') g.details[fillFor] = d; return; }
+  if (aboutWho === 'me') { me.details = d; local.details[0] = d; storeMe(); storeLocal(); f.local[0] = false; writeJson(FILLED, f); }
   else if (mode === 'two') { me.details = d; storeMe(); if (g) g.details[seat] = d; link.profile(); }
-  else { local.details[aboutWho] = d; storeLocal(); if (g) g.details[aboutWho] = d; }
+  else { local.details[aboutWho] = d; storeLocal(); f.local[aboutWho] = false; writeJson(FILLED, f); if (g) g.details[aboutWho] = d; }
 }
 $('aboutSave').addEventListener('click', () => { fx('save', voice.keep, null); saveAbout(cleanDetails(draftDetails)); aboutThen?.(); });
 // Skip remembers "asked" only for a player with nothing saved: it never wipes details given before.
 $('aboutSkip').addEventListener('click', () => {
   fx('skip', voice.button, null);
-  const had = aboutWho === 'me' || mode === 'two' ? me.details : local.details[aboutWho];
-  if (!had) saveAbout({ age: '', gender: 'n', tags: [] });
+  if (fillFor === null) {
+    const had = aboutWho === 'me' || mode === 'two' ? me.details : local.details[aboutWho];
+    if (!had) saveAbout({ age: '', gender: 'n', tags: [] });
+  }
   aboutThen?.();
 });
+// "Fill in for them": keeps this player's own answers first, then the same card about the other player.
+$('fillGo').addEventListener('click', () => {
+  const target = $('fillGo').dataset.target; if (target === '') return;
+  fx('fill', voice.button, null);
+  saveAbout(cleanDetails(draftDetails));
+  aboutFor(aboutWho, aboutThen, target === 'partner' ? 'partner' : Number(target));
+});
 $('aboutStart').addEventListener('click', () => { fx('about', voice.button, null); aboutFor('me', () => show('menu')); });
+// Two phones: details this player filled in for this partner before go again with each game.
+function sendFill() { const d = pairId() && filledStore().pairs[pairId()]; if (d) link.fill(d); }
+
+// The hidden cheat sheet (two phones). The phone that makes a code may tick "keep the gift ideas for me" (offered only on
+// a phone that has seen a sheet before). The tick rides in this phone's sealed profile; the other phone then builds no
+// sheet, shows no teaser and no "show me" button: it plays the plain game. This phone still gets its sheet.
+let hideNow = false;
+function hideTick(visible) { $('hideBox').hidden = !(visible && hideStore().seen); $('hideTick').checked = hideNow; }
+$('hideTick').addEventListener('change', e => { hideNow = e.target.checked; fx('hide', voice.button, null); });
+function rememberHide(id) {
+  if (!hideNow) return;
+  const h = hideStore(); if (!h.pairs.includes(id)) { h.pairs.push(id); writeJson(HIDE, h); }
+}
+const hideMine = () => hideNow || (!!pairId() && hideStore().pairs.includes(pairId()));
+const theirsHide = () => !!theirs()?.hide;
+function mayShowSheet() { return mode !== 'two' || guideShown(hideMine(), theirsHide()); }
+// The one place a sheet is built. On one phone a player's details filled in by the other count as the other's guess.
+function sheetIds() {
+  if (!mayShowSheet()) return [];
+  return sheetFor(labGame(), viewer, source, filledAbout(1 - viewer));
+}
+function labGame() { const f = filledStore().local; return mode === 'two' ? g : { ...g, details: g.details.map((d, p) => (f[p] ? null : d)) }; }
+const filledLocal = () => (mode === 'two' ? [null, null] : [0, 1].map(p => (filledStore().local[p] ? local.details[p] : null)));
+const filledAbout = p => (mode === 'two' ? (pairId() && filledStore().pairs[pairId()]) || null : filledLocal()[p]);
+const toEnd = () => { g.sheetsSeen = true; endCard(result(g, id => OPTION.get(id))); $('countUp').textContent = result(g).score; show('end'); };
 
 function teaser() {
+  if (!mayShowSheet()) return toEnd();
   $('teaserSub').textContent = mode === 'two' ? t('sheet_teaserTwo', { other: nameOf(1 - seat) }) : t('sheet_teaserSub');
   show('teaser'); fx('teaser', voice.sparkle, () => bump('#teaser .card'));
 }
@@ -530,7 +790,7 @@ function ideaItems(picks) {
     for (const idea of (o.ideas[lang()] ?? o.ideas.en).slice(0, 1)) {
       const li = document.createElement('li'), b = document.createElement('b'), why = document.createElement('span');
       b.textContent = idea; why.className = 'why';
-      why.textContent = o.tag ? t('sheet_becauseTag', { tag: t('tag_' + o.tag) }) : t('sheet_because', { pick: sayIn(o) });
+      why.textContent = o.style ? t('sheet_becauseCue') : o.filled ? t('sheet_becauseFill', { tag: t('tag_' + o.tag) }) : o.tag ? t('sheet_becauseTag', { tag: t('tag_' + o.tag) }) : t('sheet_because', { pick: sayIn(o) });
       const pic = document.createElement('span'); pic.className = 'ico'; pic.innerHTML = icon(o.icon);
       li.append(pic, b, why); out.push(li);
     }
@@ -538,11 +798,10 @@ function ideaItems(picks) {
   return out;
 }
 let sheetPicks = [], fullAsked = false;
-// A sheet fits the phone without scrolling: the surprises first, then tastes, then up to two detail lines.
-const sheetMax = () => (innerHeight < 640 ? 4 : 6);
+// A sheet fits the phone without scrolling: the surprises first, then tastes, then up to two lines from details and play.
 function sheetCard() {
-  const all = sheetFor(g, viewer, source), details = all.filter(id => id.startsWith('d.')).slice(0, innerHeight < 640 ? 1 : 2), SHEET_MAX = sheetMax();
-  sheetPicks = [...all.filter(id => !id.startsWith('d.')).slice(0, SHEET_MAX - details.length), ...details];
+  const all = sheetIds(), side = id => /^[dfc]\./.test(id), small = innerHeight < 640, extras = all.filter(side).slice(0, small ? 1 : 2);
+  sheetPicks = [...all.filter(id => !side(id)).slice(0, (small ? 4 : 6) - extras.length), ...extras];
   $('sheetSub').textContent = t('sheet_sub', { other: nameOf(1 - viewer) });
   const items = ideaItems(sheetPicks);
   if (!items.length) { const li = document.createElement('li'); li.textContent = t('sheet_empty'); items.push(li); }
@@ -551,11 +810,14 @@ function sheetCard() {
   fullAsked = false; $('fullLine').hidden = true;
   $('sheetNext').textContent = t(mode === 'one' && viewer === 0 ? 'sheet_passOn' : 'sheet_done');
 }
-function openSheet() { sheetCard(); show('sheet'); fx('sheet', voice.sparkle, () => bump('#ideas')); }
+function openSheet() {
+  const h = hideStore(); if (!h.seen) writeJson(HIDE, { ...h, seen: true });
+  sheetCard(); show('sheet'); fx('sheet', voice.sparkle, () => bump('#ideas'));
+}
 const firstViewer = () => (mode === 'two' ? seat : 0);
 $('sheetGo').addEventListener('click', () => { fx('sheetGo', voice.button, null); lookAt(firstViewer()); });
-$('sheetSkip').addEventListener('click', () => { fx('sheetSkip', voice.button, null); g.sheetsSeen = true; g.sheetsSkipped = true; endCard(result(g, id => OPTION.get(id))); $('countUp').textContent = result(g).score; show('end'); });
-$('sheetLater').addEventListener('click', () => { fx('sheetGo', voice.button, null); g.sheetsSkipped = false; $('sheetLater').hidden = true; lookAt(firstViewer()); });
+$('sheetSkip').addEventListener('click', () => { fx('sheetSkip', voice.button, null); g.sheetsSkipped = true; toEnd(); });
+$('sheetLater').addEventListener('click', () => { if (!mayShowSheet()) return; fx('sheetGo', voice.button, null); g.sheetsSkipped = false; $('sheetLater').hidden = true; lookAt(firstViewer()); });
 $('lookGo').addEventListener('click', () => openSheet());
 $('keep').addEventListener('click', () => {
   if (!g || !sheetPicks.length) return;
@@ -570,7 +832,7 @@ $('keep').addEventListener('click', () => {
 $('sheetNext').addEventListener('click', () => {
   fx('sheetNext', voice.button, null);
   if (mode === 'one' && viewer === 0) return lookAt(1);
-  g.sheetsSeen = true; endCard(result(g, id => OPTION.get(id))); $('countUp').textContent = result(g).score; show('end');
+  toEnd();
 });
 
 // ---------------------------------------------------------------- notes
@@ -604,16 +866,20 @@ function menuLabels() {
   pairsList($('pairsMenu'), false);
   const cs = colours(...local.colours);
   for (const p of [0, 1]) {
-    const el = $('name' + p); el.placeholder = t(p ? 'p2' : 'p1'); el.setAttribute('aria-label', t('nameAria', { n: p + 1 }));
+    const el = $('name' + p); el.placeholder = animalName(animals[p]); el.setAttribute('aria-label', t('nameAria', { n: p + 1 }));
     if (document.activeElement !== el) el.value = local.names[p] ?? '';
-    swatches($('sw' + p), cs[p], cs[1 - p], c => { local.colours[p] = c; storeLocal(); menuLabels(); }, local.names[p] || t(p ? 'p2' : 'p1'));
+    swatches($('sw' + p), cs[p], cs[1 - p], c => { local.colours[p] = c; storeLocal(); menuLabels(); }, local.names[p] || animalName(animals[p]));
   }
 }
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
 function localize() {
   apply(); document.title = t('title'); menuLabels(); soundLabel(); redrawOpts();
-  if (playing() && g && !busy) { if (paused) stale = true; else render(); }   // under Pause the card waits for Resume
-  if (screen === 'end' && g) endCard(result(g, id => OPTION.get(id)));
+  $('emojiBar').querySelectorAll('.emoji').forEach(b => b.setAttribute('aria-label', t('emojiAria', { e: b.textContent })));
+  if (playing() && g && !busy && !['more', 'stop', 'fun'].includes(screen)) { if (paused) stale = true; else render(); }   // under Pause the card waits for Resume
+  if (screen === 'more' && g) moreCard();
+  if (screen === 'stop' && g) stopCard();
+  if (screen === 'fun' && funQ) { $('funQ').textContent = sayIn(funQ); [...$('funChoices').children].forEach((c, n) => { c.querySelector('.w').textContent = sayIn(funOrder[n]); }); }
+  if (screen === 'end' && g) { endCard(result(g, id => OPTION.get(id))); drawGames($('gamesBox'), result(g, id => OPTION.get(id)).pairTrait); }
   if (screen === 'learned') learnedCard();
   if (screen === 'about') aboutCard();
   if (screen === 'teaser') teaser();
@@ -633,9 +899,17 @@ $('ready').addEventListener('click', () => {
   firstTapAt ??= performance.now(); help.done();
   if (act(g, { t: 'ready' })) { fx('ready', voice.button, null); render(); }
 });
+// "Less passing": before anyone has answered, switch this game (and the setting) to all in one go.
+$('flowGo').addEventListener('click', () => {
+  if (!g || g.flow !== 'turns' || g.picks.some(p => p[0] || p[1])) return;
+  g.flow = 'batch'; g.step = 0; opts.set('flow', 'batch'); redrawOpts();
+  fx('flow', voice.button, () => bump('#passTitle')); render();
+});
 $('next').addEventListener('click', () => {
   if (!g || paused || $('next').disabled) return;
-  if (mode === 'two') twoNext(); else act(g, { t: 'next' });
+  recordRound(g.i);
+  if (mode === 'two') { g.rev = Math.max(g.rev, g.i + 1); fx('next', voice.pass, null); return twoRender(true); }
+  act(g, { t: 'next' }, BANK);
   fx('next', voice.pass, null); render();
 });
 $('again').addEventListener('click', () => {
@@ -658,15 +932,15 @@ function resume() {
   if (!paused) return;
   paused = false; snd.release?.(); cards(pausedFrom); screen = pausedFrom; $('pause').style.display = 'grid'; fx('resume', voice.button, () => bump('#pause'));
   const due = held; held = null;
-  if (due) due(); else if (stale) render();
+  if (due) due(); else if (stale && mode === 'one') render();
   stale = false;
-  if (mode === 'two' && g) render(); // the other phone may have moved on meanwhile
+  if (mode === 'two' && g) twoRender(); // the other phone may have moved on meanwhile
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 $('toMenu').addEventListener('click', () => {
-  if (g && !done(g)) rec.end('left', { at: g.i, of: N });
+  if (g && !done(g)) endRun('left', { at: g.i, of: N });
   g = null; paused = false; held = null; stale = false; link.leave(); snd.release?.(); fx('menu', voice.button, null); show('menu');
 });
 addEventListener('keydown', e => { if (isPauseKey(e) && !e.target.closest?.('input')) { if (playing() || paused) { paused ? resume() : pause(); } } });
@@ -686,28 +960,29 @@ const help = hint($('stage'), {
 window.pairState = () => ({
   screen, paused, sound: prefs.sound, settings: opts.snapshot(), lang: lang(), mode,
   phase: g?.phase ?? null, i: g?.i ?? null, step: g?.step ?? null, first: g?.first ?? null, score: g ? result(g).score : null, qs: g?.qs ?? null,
+  flow: g?.flow ?? null, sets: g?.sets ?? null, rev: g?.rev ?? null, stopped: g?.stopped ?? null, sheetShown: g ? mayShowSheet() : null,
   turn: g && mode === 'one' && !done(g) ? turn(g) : null, result: g && done(g) ? result(g, id => OPTION.get(id)) : null, notes: notes.sheets.length,
-  colours: g?.colours ?? null, names: g?.names ?? null, details: g?.details ?? null, tint: document.body.classList.contains('tinted') ? getComputedStyle(document.body).getPropertyValue('--tint').trim() : null,
-  link: linkView && { status: linkView.status, code: linkView.code, game: linkView.game.game, seat: linkView.seat, mode: linkView.mode, paired: !!linkView.key, ready: linkView.ready, moves: linkView.view.locks && Object.keys(linkView.view.locks).length, pair: linkView.pair?.id ?? null },
+  colours: g?.colours ?? null, names: g?.names ?? null, shownNames: g ? [nameOf(0), nameOf(1)] : null, details: g?.details ?? null, tint: document.body.classList.contains('tinted') ? getComputedStyle(document.body).getPropertyValue('--tint').trim() : null,
+  link: linkView && { status: linkView.status, code: linkView.code, game: linkView.game.game, seat: linkView.seat, mode: linkView.mode, paired: !!linkView.key, ready: linkView.ready, moves: linkView.view.locks && Object.keys(linkView.view.locks).length, pair: linkView.pair?.id ?? null, votes: linkView.view.votes, nudges: linkView.view.nudges, emojis: linkView.view.emojis },
   pairs: pairs().pairs.map(p => ({ id: p.id, name: p.name, colour: p.colour, games: p.games })),
-  firstTapMs: firstTapAt === null ? null : Math.round(firstTapAt - loadAt), fx: fxLog().slice(-30), hint: !!help?.shown,
+  firstTapMs: firstTapAt === null ? null : Math.round(firstTapAt - loadAt), fx: fxLog().slice(-30), hint: !!help?.shown, notice: $('notice').hidden ? '' : $('noticeText').textContent,
 });
-// Checks only: start a game with a given first player and seed, or show any question of the bank on the answer screen.
+// Checks only: start a game with a given first player, seed and flow, or show any question of the bank on a screen.
 if (agentRun()) window.pairCheck = {
-  begin: (first, seed) => begin(first, seed),
-  // The words of the cards on screen, in order, so a check can tap a known answer.
+  begin: (first, seed, flow) => begin(first, seed, flow),
+  // The option ids of the cards on screen, in order (both rows share it), so a check can tap a known answer.
   cards: () => order.map(({ o }) => o.id),
   // The option ids of the question on screen, in the bank's order (what a two-phone answer index means).
   opts: () => QUESTION.get(g.qs[g.i]).opts.map(o => o.id),
   question: (id, phase = 'answer') => {
     mode = 'one';
-    g = newGame(BANK, { seed: 1, first: 0, names: local.names, colours: colours(...local.colours) }); g.qs[0] = id; g.phase = phase; busy = false;
+    g = newGame(BANK, { seed: 1, first: 0, names: local.names, animals, colours: colours(...local.colours) }); g.qs[0] = id; g.phase = phase; busy = false;
     const q = QUESTION.get(id), long = q.opts.slice().sort((a, b) => sayIn(b).length - sayIn(a).length);
-    if (phase === 'guess') g.draft = long[0].id;
     if (phase === 'reveal') { g.picks[0] = [{ self: long[0].id, guess: long[1].id }, { self: long[1].id, guess: long[2].id }]; }
     render();
+    if (phase === 'answer') { draft.self = long[0].id; draft.guess = long[1].id; render(); }
   },
-  end: () => { g.i = g.qs.length; g.phase = 'done'; render(); },
+  end: () => { g.qs = g.qs.slice(0, Math.max(1, g.picks.filter(p => p[0] && p[1]).length)); g.picks = g.picks.slice(0, g.qs.length); g.phase = 'done'; render(); },
 };
 
 localize();
