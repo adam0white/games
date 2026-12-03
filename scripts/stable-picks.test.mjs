@@ -140,10 +140,11 @@ test('the order check catches a moved game', () => {
 // On main before this change, appending to Pour's TARGETS, Harvest's SHAPES, Saltplate's DAILY_POOL, Carbon Cabinet's
 // PLATES, Podwire's plates or Fix-It's KINDS changed days before the new entry's date (the known-bad case).
 const fnvHex = t => { let h = 2166136261; for (const c of String(t)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(16); };
-const hashOf = v => fnvHex(JSON.stringify(v, (k, x) => typeof x === 'function' ? undefined : x));
-// Trig results differ in the last bit between macOS arm64 and Linux x64, so hashes of computed geometry round first.
+// Trig results differ in the last bit between macOS arm64 and Linux x64, so every hash rounds numbers first. The pins
+// below were rehashed this way on 2026-12-03 after the raw hashes matched them on macOS.
 const round = (k, x) => typeof x === 'function' ? undefined : typeof x === 'number' && !Number.isInteger(x) ? Number(x.toPrecision(9)) : x;
-const hashRound = v => fnvHex(JSON.stringify(v, round));
+const hashOf = v => fnvHex(JSON.stringify(v, round));
+const hashRound = hashOf;
 const bells = await import('../experiments/small/night-bells/sim.js');
 const pourDaily = await import('../experiments/small/wild-pour/daily.js'), pourSim = await import('../experiments/small/wild-pour/sim.js');
 const harvest = await import('../experiments/harvest/sim.js');
@@ -202,25 +203,25 @@ const FP = {
 // flock and fixit: today's run only, as their sims changed on 2026-12-02; Flock's evening numbers back to 2026-11-25.
 const PINS = {
   bells: { '2026-11-25': '10ecbd32 handstroke', '2026-11-27': 'f6e273b0 chain', '2026-11-30': '39949943 muffled', '2026-12-02': '5c9b05e handstroke', '2026-12-03': '9ed19421 chain' },
-  pour: { '2026-11-25': 'fc35d951 undefined 2c58200a', '2026-11-27': '8d870552 undefined e3f9b20d', '2026-11-30': 'af94ca12 undefined c35b305e', '2026-12-02': 'f40dc6b4 undefined b21eae11', '2026-12-03': 'e6fe6751 41 a069b8a' },
+  pour: { '2026-11-25': 'fc35d951 undefined 69850808', '2026-11-27': '8d870552 undefined 49e77d3f', '2026-11-30': 'af94ca12 undefined 31ec1c2e', '2026-12-02': 'f40dc6b4 undefined e55b488b', '2026-12-03': 'e6fe6751 41 fa525524' },
   harvest: { '2026-11-30': 'b7a14d95 oval w', '2026-12-01': 'b15a3d13 two e', '2026-12-02': '53fc3ba6 L e', '2026-12-03': 'e1e36081 diamond e' },
   flock: { '2026-12-03': '6 68b25c20' },
-  face: { '2026-11-25': 'a2bd639b owl/pinch/snooty/happy/happy 5055379a', '2026-11-27': 'cc73e149 yawn/mouse/squash/owl/squash 7151eedc', '2026-11-30': '6e318eec sour/snooty/mouse/pig/startled 7c0c76c5', '2026-12-02': 'c6ec0dfe happy/sour/cat/dog/sleepy 7f4629b5', '2026-12-03': 'ae18d9fd bunny/startled/cat/smug/startled 67601d17' },
+  face: { '2026-11-25': 'a2bd639b owl/pinch/snooty/happy/happy 8743e3d0', '2026-11-27': 'cc73e149 yawn/mouse/squash/owl/squash 21e4824e', '2026-11-30': '6e318eec sour/snooty/mouse/pig/startled 5dd2575e', '2026-12-02': 'c6ec0dfe happy/sour/cat/dog/sleepy e04854b6', '2026-12-03': 'ae18d9fd bunny/startled/cat/smug/startled 1b46b2c5' },
   salt: { '2026-11-25': 'violin/v-cross b0b8502b', '2026-11-27': 'triangle/t2 fef7131f', '2026-11-30': 'triangle/t6 b7d3d5d2', '2026-12-02': 'violin/v-arch 8ea27191', '2026-12-03': 'triangle/t3 74aff1dd' },
-  rubbing: { '2026-11-25': 'juvenile/glaze 60b5e055', '2026-11-27': 'scallop/lead c97255de', '2026-11-30': 'brittle/lead 7f04a590', '2026-12-02': 'trilobite/glaze abd2a015', '2026-12-03': 'fern/lead 20204960' },
-  podwire: { '2026-11-25': '17 3051244979 66a27188', '2026-11-27': '18 579542012 5e3100b7', '2026-11-30': '17 3475491073 246f0659', '2026-12-02': '9 2780094083 4781775e', '2026-12-03': '9 667818773 8bc4969b' },
-  split: { '2026-11-25': 'slide 14525894', '2026-11-27': 'grating 324bcc0e', '2026-11-30': 'slide 4895a132', '2026-12-02': 'lamps 50ee53fd' },
-  fixit: { '2026-12-03': '1e4eba00' },
+  rubbing: { '2026-11-25': 'juvenile/glaze 45ca1834', '2026-11-27': 'scallop/lead 985bb21f', '2026-11-30': 'brittle/lead 41fc054d', '2026-12-02': 'trilobite/glaze b4f59fdb', '2026-12-03': 'fern/lead 81e7bd01' },
+  podwire: { '2026-11-25': '17 3051244979 c277c759', '2026-11-27': '18 579542012 2d8a5b37', '2026-11-30': '17 3475491073 e824044f', '2026-12-02': '9 2780094083 e548d7a4', '2026-12-03': '9 667818773 e35de193' },
+  split: { '2026-11-25': 'slide deb223fa', '2026-11-27': 'grating 536cbb45', '2026-11-30': 'slide ab8ec2c8', '2026-12-02': 'lamps b36dac8d' },
+  fixit: { '2026-12-03': '89ff46a9' },
   sling: { '2026-11-30': 'd162d648', '2026-12-01': '89d4126d', '2026-12-02': '736c4c42' },
   lantern: { '2026-12-01': '[287,613,263]', '2026-12-02': '[259,412,806]' },
   grape: { '2026-11-24': '42b4598c 397b0094 95718d52 3e63be0c', '2026-11-27': 'f1df25be e3d31d66 6b66b7dc d0ce73b6', '2026-11-29': '4dedfe49 4d00b0a3 2a92a5ca d3bc449f', '2026-12-02': '4a330635 d8be5bea cf3f71a5 86da8636' },
   borrowed: { '2026-11-30': 'f4e94dbb', '2026-12-01': 'a176373a', '2026-12-02': 'b9f3177f' },
-  ducklings: { '2026-11-27': '7d6752ef', '2026-11-30': '19473df', '2026-12-01': '5d51e3b2', '2026-12-02': 'c083fafe' },
-  ring: { '2026-11-27': '5d0eabe2', '2026-11-29': 'cc4cdd7d', '2026-11-30': '70f637f5', '2026-12-02': 'af90b3e1' },
+  ducklings: { '2026-11-27': 'fc707df0', '2026-11-30': '5b2b0aa9', '2026-12-01': 'db3a0d70', '2026-12-02': 'e2953321' },
+  ring: { '2026-11-27': '95e59ec5', '2026-11-29': '2f448788', '2026-11-30': 'f388fe5d', '2026-12-02': '4cbda7ae' },
   pitch: { '2026-11-25': 'fcb1df94', '2026-11-27': 'c643f205', '2026-11-30': '607fda18', '2026-12-02': '503b1ddd' },
   vine: { '2026-11-24': '20269043', '2026-11-28': '20269047', '2026-12-02': '20261202', '2026-12-03': '20261203' },
   alibi: { '2026-11-24': '9109e58b 5321da8e', '2026-11-27': '81c27a8a d5cac203', '2026-11-29': '5468cd55 910c6a23', '2026-12-02': '79f0007c 28f28edf' },
-  channels: { '2026-11-25': 'c744da96', '2026-11-27': '2628c1f3', '2026-11-30': 'd35d133b', '2026-12-02': '86220c23' },
+  channels: { '2026-11-25': '8133eb20', '2026-11-27': 'e96c56b8', '2026-11-30': '5027ca15', '2026-12-02': '277432ec' },
   thankful: { '2026-11-25': 'barley,forgetmenot,tulip,aster,sweetpea,rose,lily,lotus,lavender,blossom,dandelion,starflower', '2026-11-27': 'wheat,muscari,hollyhock,daisy,zinnia,camellia,snowdrop,primrose,lupin,sprig,marigold,allium', '2026-11-30': 'wheat,muscari,hollyhock,daisy,zinnia,camellia,snowdrop,primrose,lupin,sprig,marigold,allium', '2026-12-02': 'oats,bluebell,crocus,gerbera,cosmos,peony,iris,moonflower,foxglove,fern,sunflower,passionflower' },
 };
 const FLOCK_EVENINGS = { '2026-11-25': 17, '2026-11-27': 19, '2026-11-30': 3, '2026-12-02': 5 };
