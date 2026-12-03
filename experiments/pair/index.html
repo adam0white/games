@@ -88,7 +88,23 @@
   <h2 id="moreTitle"></h2>
   <p class="small" id="moreSub"></p>
   <p class="small" id="moreLine" role="status"></p>
-  <p class="stack"><button id="moreGo" class="main" data-i18n="moreGo"></button><button id="finishGo" data-i18n="seeScore"></button></p>
+  <p class="stack"><button id="moreGo" class="main" data-i18n="moreGo"></button><button id="finishGo" data-i18n="seeScore"></button><button id="argueOffer" data-i18n="argueOffer"></button></p>
+  <div id="promoBox" class="games" hidden></div>
+</div></section>
+<section id="argue" class="screen play"><div class="card wide">
+  <h2 id="argueTitle"></h2>
+  <p class="small" id="argueSub"></p>
+  <div class="tugBar" aria-hidden="true"><i id="argueMark"></i></div>
+  <div class="argueSides">
+    <div class="argueSide" id="side0"><p class="argueName" id="argueName0"></p><p class="argueCount" id="argueCount0" aria-live="off">0</p><button id="push0" class="push"></button><button id="give0" class="give"></button></div>
+    <div class="argueSide" id="side1"><p class="argueName" id="argueName1"></p><p class="argueCount" id="argueCount1" aria-live="off">0</p><button id="push1" class="push"></button><button id="give1" class="give"></button></div>
+  </div>
+  <p class="argueClock" id="argueClock" role="timer"></p>
+  <p id="argueStartRow"><button id="argueStart" class="main" data-i18n="argueStart"></button></p>
+  <div id="argueResult" hidden><p id="argueLoudLine"></p><h2 id="argueRealLine"></h2><p class="small" id="argueFirstLine"></p></div>
+  <p class="small" id="argueWaitLine" role="status"></p>
+  <p><button id="argueBack" data-i18n="argueBack"></button></p>
+  <div id="burst3" aria-hidden="true"></div>
 </div></section>
 <section id="stop" class="screen play"><div class="card">
   <h2 data-i18n="stopTitle"></h2>
@@ -122,6 +138,7 @@
   <p><button id="learnedGo" class="main" data-i18n="learnedGo"></button></p>
   <p id="endButtons"><button id="sheetLater" data-i18n="sheet_show" hidden></button> <button id="again" data-i18n="playAgain"></button> <button id="endMenu" data-i18n="menu"></button></p>
   <p><button id="shareScore" class="link" data-i18n="shareScore"></button></p>
+  <div id="clubBox" class="games" hidden><h3 data-i18n="clubTitle"></h3><p class="small" id="clubLine" role="status"></p><p><button id="clubGo" class="main"></button> <a id="clubOpen" class="button" data-i18n="clubOpen" hidden></a></p></div>
   <div id="gamesBox" class="games" hidden></div>
   <div id="burst2" aria-hidden="true"></div>
 </div></section>

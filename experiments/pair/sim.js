@@ -292,3 +292,34 @@ export const dropSheet = (notes, id) => ({ v: NOTES_VERSION, sheets: notes.sheet
 // The phone that made the code may keep the cheat sheet to itself: its sealed profile carries `hide`. A phone shows a
 // sheet unless the partner's profile hides it, except when this phone hides too (then each keeps its own).
 export const guideShown = (mineHide, theirsHide) => !theirsHide || !!mineHide;
+
+// ---------------------------------------------------------------- argue it out (offered after the first set)
+// A short "argument" that looks like a button-mashing contest: each player can push (Pull, But..., I'm right!) or give
+// way (Let go, Tell me more, You might be right). The bar on screen follows the pushes, so the loudest one seems to win.
+// The reveal turns it round: only a player who gave way can win, both win when both gave way, and when nobody gave way
+// nobody wins. Each phone plays blind for ARGUE_MS; a tally is { push: count, give: ms after the start, 0 = never }.
+export const ARGUES = ['tug', 'last', 'right']; // ids never change; a new variant is added at the end
+export const ARGUE_MS = 8000, PUSH_CAP = 400;
+export const argueOf = n => ARGUES[((n % ARGUES.length) + ARGUES.length) % ARGUES.length];
+export function cleanTally(x) {
+  if (!x || typeof x !== 'object') return null;
+  const push = Math.max(0, Math.min(PUSH_CAP, Math.floor(Number(x.push) || 0))), give = Math.max(0, Math.min(ARGUE_MS, Math.floor(Number(x.give) || 0)));
+  return { push, give };
+}
+// loud: the seat the bar showed winning (more pushes), or null on a tie. win[s]: what the reveal says.
+export function argueResult(tallies) {
+  const [a, b] = tallies.map(cleanTally);
+  if (!a || !b) return null;
+  const loud = a.push === b.push ? null : a.push > b.push ? 0 : 1;
+  const gave = [a.give > 0, b.give > 0];
+  const win = gave.slice();
+  const kind = gave[0] && gave[1] ? 'both' : gave[0] || gave[1] ? 'one' : 'none';
+  // the one who gave way first, when both did (a warm extra line, not a second winner)
+  const first = kind === 'both' ? (a.give === b.give ? null : a.give < b.give ? 0 : 1) : null;
+  return { loud, win, kind, first };
+}
+// The lab: the variant id, and per seat the push count, when they gave way (ms) and whether they won. Nothing else.
+export function argueLab(v, tallies, seats = [0, 1]) {
+  const r = argueResult(tallies);
+  return { v, kind: r?.kind ?? null, seats: seats.map(s => ({ p: s, push: cleanTally(tallies[s])?.push ?? null, give: cleanTally(tallies[s])?.give ?? null, win: r ? r.win[s] : null, loud: r ? r.loud === s : null })) };
+}

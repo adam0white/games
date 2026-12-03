@@ -22,7 +22,8 @@
 // both phones show at pairing are there to catch that.
 import { COLOURS, AGES, GENDERS, TAGS, cleanDetails } from './sim.js';
 
-export const KEY = 1, PROFILE = 2, LOCK = 3, OPEN = 4, VOTE = 5, NUDGE = 6, EMOJI = 7, FILL = 8;
+export const KEY = 1, PROFILE = 2, LOCK = 3, OPEN = 4, VOTE = 5, NUDGE = 6, EMOJI = 7, FILL = 8, ARGUE = 9, GO = 10, CLUB = 11;
+export const ARGUE_TRIES = 20, GO_GAMES = 16;
 export const STOP = 1, MORE = 2, FINISH = 3, EMOJIS = 6, NUDGE_CAP = 30, EMOJI_CAP = 30;
 export const KEY_PARTS = 6, PROFILE_PARTS = 4, PROFILE_BYTES = 48, NAME_BYTES = 29;
 
@@ -136,6 +137,27 @@ function openFill(key, t, seat, gen, all) {
   return b[0] === 1 ? fromWire({ name: '', colour: 0, age: b[1], gender: b[2], tags: b[3], ready: 2 }).details : null;
 }
 
+// A friends' club made for this pair (kit/club.js): its 8-character code, encrypted, then a 4-byte seal. Only the two
+// phones of the pair can read it; the table holds bytes. A CLUB is [CLUB, 0, 6 ints].
+const cctx = (t, seat) => `${t.code}|${t.game}|${t.seed}|${seat}|club`;
+const CLUB_CHARS = /^[A-HJ-NP-Z2-9]{8}$/;
+export function clubMove(key, t, seat, code) {
+  if (!CLUB_CHARS.test(code)) return null;
+  const ctx = cctx(t, seat), box = xor(enc(code), stream(key, ctx, 8)), seal = hmac(key, cat(enc(ctx + '|seal|'), box)).slice(0, 4);
+  return [CLUB, 0, ...toInts(cat(box, seal))];
+}
+function openClub(key, t, seat, all) {
+  const ctx = cctx(t, seat), box = all.slice(0, 8);
+  if (!same(hmac(key, cat(enc(ctx + '|seal|'), box)).slice(0, 4), all.slice(8, 12))) return null;
+  const code = new TextDecoder().decode(xor(box, stream(key, ctx, 8)));
+  return CLUB_CHARS.test(code) ? code : null;
+}
+// "Follow me": a player left for another game. [GO, game, room]: game is an index into extra.js FOLLOW (never text);
+// room is a 4-letter kit/room.js code as a number + 1 (0: none), so the partner lands at the same table.
+const ROOM_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const roomToInt = code => (/^[A-HJ-NP-Z]{4}$/.test(code ?? '') ? [...code].reduce((n, c) => n * 24 + ROOM_LETTERS.indexOf(c), 0) + 1 : 0);
+export const intToRoom = n => { if (!(n >= 1 && n <= 24 ** 4)) return ''; let x = n - 1, s = ''; for (let i = 0; i < 4; i++) { s = ROOM_LETTERS[x % 24] + s; x = Math.floor(x / 24); } return s; };
+
 // The lock and the open for one question. `secret` is 11 bytes only this phone can work out (lockSecret).
 const qctx = (t, seat, round) => `${t.code}|${t.game}|${t.seed}|${seat}|q|${round}`;
 export const lockSecret = (salt, t, seat, round) => hmac(salt, 'lock|' + qctx(t, seat, round)).slice(0, 11);
@@ -163,6 +185,7 @@ export function readLog(log, t, key) {
   const pubs = [null, null], keyParts = [[], []], profiles = [null, null], firsts = [null, null], strangers = [false, false];
   const parts = [[], []], gens = [0, 0], keyCount = [0, 0], locks = {}, opens = {}, lockAt = {}, openAt = {}, bad = [];
   const votes = [{ stop: 0, more: 0, finish: 0 }, { stop: 0, more: 0, finish: 0 }], nudges = [0, 0], emojis = [0, 0], fills = [null, null], fillGen = [0, 0];
+  const argues = {}, go = [null, null], club = [null, null];
   let stopK = null, lastEmoji = null;
   const bothLocked = () => { let k = 0; while (locks[k]?.[0] && locks[k]?.[1]) k++; return k; };
   log.forEach((row, at) => {
@@ -196,6 +219,13 @@ export function readLog(log, t, key) {
       if (stopK === null && votes[0].stop === 1 && votes[1].stop === 1) stopK = bothLocked();
     } else if (kind === NUDGE) nudges[seat]++;
     else if (kind === EMOJI) { if (n >= 0 && n < EMOJIS) { emojis[seat]++; lastEmoji = [seat, n]; } }
+    else if (kind === ARGUE) {
+      // [ARGUE, try, variant, push, give]: one tally per seat per try; the first one counts.
+      if (!key || !(n >= 0 && n < ARGUE_TRIES)) return;
+      (argues[n] ??= [null, null]);
+      if (!argues[n][seat]) argues[n][seat] = { v: ints[0] | 0, push: Math.max(0, ints[1] | 0), give: Math.max(0, ints[2] | 0) };
+    } else if (kind === GO) { if (key && n >= 0 && n < GO_GAMES) go[seat] = { game: n, room: intToRoom(ints[0]), at }; }
+    else if (kind === CLUB) { if (key) { const c = openClub(key, t, seat, fromInts(ints, 12)); if (c) club[seat] = c; } }
     else if (kind === FILL) {
       if (!key || n < fillGen[seat]) return;
       const d = openFill(key, t, seat, n, fromInts(ints, 12));
@@ -203,7 +233,7 @@ export function readLog(log, t, key) {
     }
   });
   const partCount = parts.map(p => p.length / 6);
-  return { pubs, keyCount, partCount, profiles, firsts, strangers, gens, locks, opens, lockAt, openAt, bad, votes, stopK, nudges, emojis, lastEmoji, fills, fillGen };
+  return { pubs, keyCount, partCount, profiles, firsts, strangers, gens, locks, opens, lockAt, openAt, bad, votes, stopK, nudges, emojis, lastEmoji, fills, fillGen, argues, go, club };
 }
 // The order rule a phone keeps: it sends its OPEN for a question only after the list holds both locks for it.
 export const mayOpen = (view, round) => !!(view.locks[round]?.[0] && view.locks[round]?.[1]);
@@ -228,6 +258,9 @@ export function nextMove(view, me, fns = {}) {
     if (!view.locks[r]?.[seat]) return lockMove(me.t, seat, r, p.self, p.guess, secretOf(me.salt, me.t, seat, r));
     if (may(view, r) && !view.opens[r]?.[seat] && !view.bad.some(([s, n]) => s === seat && n === r)) return openMove(me.key, me.t, seat, r, p.self, p.guess, secretOf(me.salt, me.t, seat, r));
   }
+  for (const [n, a] of Object.entries(me.argues ?? {})) if (!view.argues[n]?.[seat]) return [ARGUE, Number(n), a.v | 0, a.push | 0, a.give | 0];
+  if (me.club && view.club[seat] !== me.club) { const m = clubMove(me.key, me.t, seat, me.club); if (m) return m; }
+  if (me.go && (view.go[seat]?.game !== me.go.game || view.go[seat]?.room !== (me.go.room || ''))) return [GO, me.go.game, roomToInt(me.go.room)];
   if (me.fill?.details && view.fillGen[seat] <= me.fill.gen) return fillMove(me.key, me.t, seat, Math.max(me.fill.gen, view.fillGen[seat]), me.fill.details);
   if ((me.nudges ?? 0) > view.nudges[seat] && view.nudges[seat] < NUDGE_CAP) return [NUDGE, view.nudges[seat]];
   const e = (me.emojis ?? []).filter(i => Number.isInteger(i) && i >= 0 && i < EMOJIS);

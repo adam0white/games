@@ -2,7 +2,7 @@
 // The pass lines from DESIGN.md that can be checked without a browser. Each "known bad" line runs a broken rule beside the
 // real one and must see the line break. With --mutate=NAME the whole check runs against that broken rule and must exit 1.
 // NAME: alwayshit oneside nomix noadapt leak unversioned unversionedpairs nomigrate nocolour peek nosalt trideas giftword
-//       hideleak onestop batchpeek labname noextra trkey
+//       hideleak onestop batchpeek labname noextra trkey pusherwins promoflat followshift clubopen
 // The two-phone browser check (two pages, the real table code) is link-check.mjs; layout and the lab wire are in NOTES.md.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,8 +12,9 @@ import * as net from './net.js';
 import { tables, BANK as REAL_BANK, OPTION, DETAIL, CUE, FILLED, FUN, ANIMALS, source } from './words.js';
 import { ICONS } from './art.js';
 import { pairPlay, CODE } from './bots.mjs';
+import * as realExtra from './extra.js';
 
-export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey'];
+export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey', 'pusherwins', 'promoflat', 'followshift', 'clubopen'];
 const mutate = (process.argv.find(a => a.startsWith('--mutate=')) ?? '').split('=')[1] ?? '';
 if (mutate && !MUTATIONS.includes(mutate)) { console.log(`unknown mutation ${mutate}`); process.exit(2); }
 let failed = 0, passed = 0;
@@ -49,7 +50,17 @@ const BAD = {
   batchpeek: { ...real, dotsFor: g => g.qs.map((_, i) => (real.both(g, i) || g.picks[i][0] || g.picks[i][1] ? (real.hits(g, i)[0] ? 'hit' : 'miss') : '')), askView: g => ({ ...real.askView(g), self: g.picks[g.i][1 - real.turn(g)]?.guess ?? null }) },
   // the lab hears the names
   labname: { ...real, labEnd: (g, seats) => ({ ...real.labEnd(g, seats), names: g.names }) },
+  // argue it out: the loudest one wins (no reversal)
+  pusherwins: { ...real, argueResult: ts => { const r = real.argueResult(ts); if (!r || r.loud === null) return r; const win = [false, false]; win[r.loud] = true; return { ...r, win, kind: 'one' }; } },
 };
+// Other games: the pointer never grows (always the big pick), or the follow list was reordered.
+const EXTRA_BAD = {
+  promoflat: { ...realExtra, promoStep: () => 'pick' },
+  followshift: { ...realExtra, FOLLOW: [...realExtra.FOLLOW.slice(1), realExtra.FOLLOW[0]] },
+};
+const X = EXTRA_BAD[mutate] ?? realExtra;
+// The wire under a broken rule: the club code goes over the table in the clear.
+const NET_CLUB = mutate === 'clubopen' ? { ...net, clubMove: (key, t, seat, code) => [net.CLUB, 0, ...[...code].map(c => c.charCodeAt(0)).slice(0, 6)] } : net;
 const G = BAD[mutate] ?? real;
 const SAVES = {
   unversionedpairs: { ...realSaves, readPairs: raw => realSaves.readPairs(raw && Array.isArray(raw.pairs) ? { ...raw, v: 1 } : raw) },
@@ -330,7 +341,9 @@ await line('7. known bad: pairs that load without a version are caught', () => a
 await line('7. known bad: a phone that drops the old names is caught', () => assert.ok(savesProblems(SAVES.nomigrate).length > 0));
 await line('7. the old keys keep their shapes: pair:prefs and pair:notes:v1 are read as before, the new keys are versioned', () => {
   assert.equal(realSaves.PREFS, 'pair:prefs');
-  for (const k of [realSaves.ME, realSaves.LOCAL, realSaves.PAIRS, realSaves.KEYS, realSaves.HIDE, realSaves.FILLED]) assert.match(k, /^pair:[a-z]+:v1$/);
+  for (const k of [realSaves.ME, realSaves.LOCAL, realSaves.PAIRS, realSaves.KEYS, realSaves.HIDE, realSaves.FILLED, realSaves.EXTRAS_KEY]) assert.match(k, /^pair:[a-z]+:v1$/);
+  const x = realSaves.readExtra({ v: 1, argues: 3, clubs: { '0123456789abcdef': 'ABCD2345', '0123456789abcdee': 'bad', nothex: 'ABCD2345' } });
+  assert.deepEqual([x.argues, Object.keys(x.clubs)], [3, ['0123456789abcdef']]); assert.deepEqual(realSaves.readExtra({ argues: 9 }), { v: 1, argues: 0, clubs: {} });
   const h = realSaves.readHide(JSON.parse(JSON.stringify({ v: 1, seen: true, pairs: ['0123456789abcdef', 'bad'] })));
   assert.deepEqual([h.seen, h.pairs], [true, ['0123456789abcdef']]); assert.equal(realSaves.readHide({ seen: true }).seen, false, 'an unversioned hide save loaded');
   const f = realSaves.readFilled({ v: 1, local: [true], pairs: { '0123456789abcdef': { age: '25', gender: 'n', tags: ['pets'] } } });
@@ -493,7 +506,7 @@ await line('9c. nudges, emojis and filled-in details cross the wire: nudges and 
 
 // ---------------------------------------------------------------- 10. the lab: more data, still no names and nothing typed
 // What may go to the lab: ids from fixed lists (questions, options, play styles, details, modes), numbers, true/false.
-const LAB_IDS = new Set([...Q.keys(), ...OPTION.keys(), ...real.STYLES, ...real.AGES, ...real.GENDERS, ...real.TAGS, 'self', 'other', 'one', 'two', 'turns', 'batch', '']);
+const LAB_IDS = new Set([...Q.keys(), ...OPTION.keys(), ...real.STYLES, ...real.AGES, ...real.GENDERS, ...real.TAGS, 'self', 'other', 'one', 'two', 'turns', 'batch', '', ...real.ARGUES, 'both', 'none', ...realExtra.PROMO_STEPS, 'end', 'follow', ...realExtra.FOLLOW.map(f => f.slug)]);
 const labValues = (x, out = []) => { if (Array.isArray(x)) x.forEach(v => labValues(v, out)); else if (x && typeof x === 'object') Object.values(x).forEach(v => labValues(v, out)); else out.push(x); return out; };
 const labProblems = M => {
   const out = [];
@@ -509,6 +522,9 @@ const labProblems = M => {
   if (Object.keys(M.labSummary(g)).sort().join() !== 'best,of,score' || g.picks.some(p => JSON.stringify(M.labSummary(g)).includes(p[0].self))) out.push('the old summary changed or carries answers');
   const e = M.labEnd(g);
   if (!e.cues?.length || !real.STYLES.includes(e.cues[0].style) || !('sets' in e) || !('stopped' in e)) out.push('the end lacks cues, sets or stopped');
+  const ts = [{ push: 31, give: 0 }, { push: 4, give: 2500 }], more = [M.argueLab('tug', ts), M.argueLab('right', ts, [1]), realExtra.promoLab('card', ['lantern', 'pitch']), realExtra.promoLab('end', [], 'duel')];
+  for (const v of labValues(more)) if ((typeof v === 'string' && !LAB_IDS.has(v)) || !['string', 'number', 'boolean'].includes(typeof v) && v !== null) out.push(`argue or promo lab value ${v}`);
+  if (M.argueLab('right', ts, [1]).seats.length !== 1) out.push('two phones: the argue record tells about the other seat');
   if (M.labStart(g, { mode: 'one' }).about[0]?.by !== 'self' || M.labStart(g, { mode: 'one', filled: [null, { age: '35', gender: 'n', tags: [] }] }).about[1]?.by !== 'other') out.push('about lacks who filled it in');
   return out;
 };
@@ -521,7 +537,7 @@ await line('10. main.js sends the lab only these: rec.event with a listed type a
   assert.deepEqual([...main.matchAll(/(?:rec|labRec)\.event\(([^;)]*)\)/g)].map(m => m[1]), ['type, data'], 'rec.event only in the event() wrapper');
   const calls = [...main.matchAll(/(?<![\w.])event\(('[^;]*)\);/g)];
   assert.ok(calls.length >= 4, 'event() calls found');
-  for (const m of calls) assert.match(m[1], /^'(round|more|stop|poke|fun)', (labRound\(|\{ (sets|k|kind|n): [\w.]+ \})/, `event(${m[1]})`);
+  for (const m of calls) assert.match(m[1], /^'(round|more|stop|poke|argue|promo|club)', (labRound\(|argueLab\(|promoLab\(|\{ (sets|k|kind|n): [\w.]+ \})/, `event(${m[1]})`);
   for (const m of main.matchAll(/(?:rec\.|endRun\()(start|end|'finished'|'left')[(,]([^;]*)\);/g)) assert.ok(!/answers|guesses|names|nameOf|picks|colour|code|seed|pair\.id/.test(m[2]), `rec.${m[1]}(${m[2]})`);
 });
 
@@ -575,7 +591,7 @@ await line('12. every word the page asks for exists in both languages', () => {
   const src = file('./main.js') + file('./index.html') + file('./extra.js');
   const keys = new Set([...src.matchAll(/\bt\('([a-zA-Z_0-9]+)'/g)].map(m => m[1]).concat([...src.matchAll(/data-i18n(?:-aria)?="([^"]+)"/g)].map(m => m[1])));
   const missing = [...keys].filter(k => !k.endsWith('_')).flatMap(k => ['en', 'tr'].filter(l => !(k in tables[l])).map(l => `${l}.${k}`));
-  for (const [pre, list] of [['c_', real.COLOURS], ['age_', real.AGES], ['g_', real.GENDERS], ['tag_', real.TAGS], ['pp_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']], ['pr_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']], ['st_', real.STYLES], ['stl_', real.STYLES], ['rec_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']]])
+  for (const [pre, list] of [['c_', real.COLOURS], ['age_', real.AGES], ['g_', real.GENDERS], ['tag_', real.TAGS], ['pp_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']], ['pr_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']], ['st_', real.STYLES], ['stl_', real.STYLES], ['rec_', ['cosy', 'bold', 'foodie', 'social', 'maker', 'calm', 'playful', 'curious']], ['argueTitle_', real.ARGUES], ['push_', real.ARGUES], ['give_', real.ARGUES], ['argueReal_', real.ARGUES]])
     for (const v of list) for (const l of ['en', 'tr']) if (!(pre + v in tables[l])) missing.push(`${l}.${pre}${v}`);
   assert.deepEqual(missing, []);
 });
@@ -588,6 +604,76 @@ await line('12. gender is asked (optional) but never steers a question or an ide
   assert.notDeepEqual(g1, null); // the seed mixes the details, so the draw differs, but no question is gated on gender:
   for (const q of BANK) assert.ok(!('gender' in q) && q.need !== 'f' && q.boost !== 'm', q.id);
   assert.ok(!/gender/.test(file('./sim.js').split('export function eligible')[1].split('export function draw')[0]));
+});
+
+
+// ---------------------------------------------------------------- 13. argue it out, other games, follow, club (owner asks 2026-12-03)
+const argueProblems = M => {
+  const out = [], r = (a, b) => M.argueResult([a, b]);
+  let seed = 7; const rand = n => { seed = (seed * 1103515245 + 12345) >>> 0; return seed % n; };
+  for (let k = 0; k < 2000; k++) {
+    const ts = [0, 1].map(() => ({ push: rand(60), give: rand(3) ? 0 : 1 + rand(7999) }));
+    const x = M.argueResult(ts);
+    for (const s of [0, 1]) if (x.win[s] && !ts[s].give) out.push(`seat ${s} won without giving way (${JSON.stringify(ts)})`);
+    if (x.loud !== null && !ts[x.loud].give && x.win[x.loud]) out.push('the loudest one, who never gave way, won');
+    if (ts[0].give && ts[1].give && !(x.win[0] && x.win[1])) out.push('both gave way but not both won');
+    if (!ts[0].give && !ts[1].give && (x.win[0] || x.win[1])) out.push('nobody gave way but someone won');
+    if (out.length) break;
+  }
+  const one = r({ push: 40, give: 0 }, { push: 1, give: 900 });
+  if (one.loud !== 0 || one.win[0] || !one.win[1]) out.push('the classic case: the pusher looks like the winner, the one who let go wins');
+  return out;
+};
+await line('13. argue it out: the bar follows the pushes, but only a player who gave way wins; both gave way, both win; nobody did, nobody wins (2000 random tallies)', () => { const p = argueProblems(G); assert.deepEqual(p, [], p[0]); });
+await line('13. known bad: the loudest one winning is caught', () => assert.ok(argueProblems(BAD.pusherwins).length > 0));
+await line('13. argue on two phones: each phone sends one tally per try, both read the same result, a second tally for the same try does not count', async () => {
+  const tallies = [{ v: 0, push: 37, give: 0 }, { v: 0, push: 3, give: 4100 }];
+  const run = await pairPlay({ seed: 61, players: P, answer, fns, M: net, more: seat => ({ argues: { 0: tallies[seat], 1: { v: 2, push: seat, give: seat ? 0 : 50 } } }) });
+  const [a, b] = run.views;
+  for (const v of [a, b]) for (const s of [0, 1]) assert.deepEqual(v.argues[0][s], tallies[s]);
+  assert.deepEqual(real.argueResult(a.argues[0]), real.argueResult(b.argues[0]));
+  assert.deepEqual(real.argueResult(a.argues[0]).win, [false, true]);
+  const t = { code: CODE, game: run.table.game, seed: run.table.seed };
+  const log = [...run.table.log, [0, net.ARGUE, 0, 0, 99, 99]];
+  assert.deepEqual(net.readLog(log, t, run.bots[0].key).argues[0][0], tallies[0], 'a second tally replaced the first');
+});
+await line('13. other games: the pointer grows each set, none, one line, a card, then a pick, and stays there; the page draws it once per set', () => {
+  const steps = [0, 1, 2, 3, 4, 9].map(X.promoStep);
+  assert.deepEqual(steps, ['none', 'line', 'card', 'pick', 'pick', 'pick']);
+  const main = file('./main.js');
+  assert.match(main, /if \(promoDrawn === key \+ lang\(\)\) return;/, 'drawn once per set');
+  assert.match(main, /if \(first && promoShown\.length\) event\('promo', promoLab\(step, promoShown\)\);/, 'told to the lab once per set');
+  assert.match(main, /k = g\.sets \+ Math\.min\(2, prefs\.games\)/, 'grows with sets and games');
+});
+await line('13. follow: the game list keeps its order (the index goes over the table), every game is in the site catalogs with the same address, a room code round-trips, an unknown game is ignored', async () => {
+  const want = ['lantern', 'haul', 'cinderhill', 'pitch', 'fixit', 'duel'];
+  assert.deepEqual(X.FOLLOW.slice(0, want.length).map(f => f.slug), want, 'FOLLOW was reordered');
+  const two = await realExtra.gamesForTwo();
+  for (const g of two) assert.ok(X.FOLLOW.some(f => f.slug === g.slug && f.href === g.href), `${g.slug} ${g.href} is not in FOLLOW`);
+  for (const c of ['AAAA', 'ZZZZ', 'KQWX']) assert.equal(net.intToRoom(net.roomToInt(c)), c);
+  assert.equal(net.roomToInt('AIOA'), 0); assert.equal(net.intToRoom(0), '');
+  for (const f of X.FOLLOW) assert.equal(f.room === true, f.slug === 'pitch', `${f.slug}: rooms only where link-check landed two phones at one table`);
+  const run = await pairPlay({ seed: 71, players: P, answer, fns, M: net, more: seat => (seat ? { go: { game: 3, room: 'KQWX' } } : { go: { game: 1, room: '' } }) });
+  assert.deepEqual([run.views[0].go[1].game, run.views[0].go[1].room, run.views[1].go[0].game, run.views[1].go[0].room], [3, 'KQWX', 1, '']);
+  const t = { code: CODE, game: run.table.game, seed: run.table.seed };
+  assert.equal(net.readLog([...run.table.log, [0, net.GO, 99, 0]], t, run.bots[0].key).go[0].game, 1, 'an unknown game index was taken');
+});
+await line('13. club: offered from the second game together until the pair has one; its code crosses the table sealed (a stranger reads nothing, the table holds no code)', async () => {
+  assert.deepEqual([X.clubOffer(1, false), X.clubOffer(2, false), X.clubOffer(5, true)], [false, true, false]);
+  const code = 'ABCD2345';
+  const sent = [false, false];
+  const NC = mutate === 'clubopen' ? { ...net, nextMove: (view, me, f) => { if (me.club && me.key && !sent[me.seat]) { sent[me.seat] = true; return NET_CLUB.clubMove(me.key, me.t, me.seat, me.club); } return net.nextMove(view, { ...me, club: null }, f); } } : net;
+  const run = await pairPlay({ seed: 81, players: P, answer, fns, M: NC, more: seat => (seat ? {} : { club: code }) });
+  const t = { code: CODE, game: run.table.game, seed: run.table.seed };
+  assert.equal(net.readLog(run.table.log, t, run.bots[1].key).club[0], code, 'the partner did not read the club code');
+  assert.equal(net.readLog(run.table.log, t, new Uint8Array(32).fill(5)).club[0], null, 'a stranger read the club code');
+  assert.ok(!run.table.log.some(m => m[1] === net.CLUB && m.slice(3).join() === [...code].map(c => c.charCodeAt(0)).slice(0, 6).join()), 'the club code sits in the table in the clear');
+});
+await line('13. the page: argue, follow and club go only through these paths (one tally per try, a follow only after the move is on the table, no club code in the address or the lab)', () => {
+  const main = file('./main.js');
+  assert.match(main, /link\.argue\(a\.n, ARGUES\.indexOf\(a\.v\), cleanTally\(a\.tallies\[seat\]\)\)/);
+  assert.match(main, /link\.go\(f, room\); href = followHref\(f, room\);\n\s*await until\(\(\) => link\.state\.view\.go\[seat\]\?\.game === f, \d+\);/);
+  assert.ok(!/event\([^;]*club\.code|event\([^;]*code\b/.test(main), 'a code goes to the lab');
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);

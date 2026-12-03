@@ -170,9 +170,9 @@ legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
 .card.miss #verdict { color: var(--soft); }
 #revLine { min-height: 1.3em; font-weight: 700; font-size: .9em; }
 #streakLine:not(:empty)::before { content: '🔥 '; }
-#burst, #burst2 { position: absolute; left: 50%; top: 45%; width: 0; height: 0; pointer-events: none; }
-#burst i, #burst2 i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; background: var(--c); border-radius: 50%; animation: fly 1.1s ease-out forwards; }
-#burst i.heart, #burst2 i.heart { border-radius: 0; clip-path: path('M6 11C1 7 0 4 1 2.5A2.6 2.6 0 0 1 6 2.5 2.6 2.6 0 0 1 11 2.5C12 4 11 7 6 11Z'); }
+#burst, #burst2, #burst3 { position: absolute; left: 50%; top: 45%; width: 0; height: 0; pointer-events: none; }
+#burst i, #burst2 i, #burst3 i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; background: var(--c); border-radius: 50%; animation: fly 1.1s ease-out forwards; }
+#burst i.heart, #burst2 i.heart, #burst3 i.heart { border-radius: 0; clip-path: path('M6 11C1 7 0 4 1 2.5A2.6 2.6 0 0 1 6 2.5 2.6 2.6 0 0 1 11 2.5C12 4 11 7 6 11Z'); }
 @keyframes fly { to { transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(.6); opacity: 0; } }
 
 /* the end */
@@ -259,3 +259,17 @@ body.shake .card { animation: shake .45s; }
 .gameLinks a, a.button { color: var(--coralDark); font-weight: 700; display: inline-grid; place-items: center; min-height: 44px; }
 a.button.main { background: var(--coral); color: #fff; border-radius: 999px; padding: 0 1.1em; text-decoration: none; box-shadow: 0 4px 0 var(--coralDark); margin: .2em; }
 @media (prefers-reduced-motion: reduce) { body.shake .card, .floatEmoji { animation: none; } }
+
+/* argue it out: the bar follows the pushes (the facade); each side has push and give way */
+.tugBar { position: relative; height: 14px; margin: .5em 8px; border-radius: 999px; background: linear-gradient(90deg, var(--coral), #f3e3da 50%, #1f9e8f); }
+.tugBar i { position: absolute; top: -7px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: var(--paper); border: 4px solid var(--ink); box-sizing: border-box; transition: left .15s; }
+.argueSides { display: flex; gap: 8px; justify-content: center; }
+.argueSide { flex: 1 1 0; max-width: 14em; border-top: 6px solid var(--c); border-radius: 14px; background: #fff0e6; padding: 4px 4px 8px; display: flex; flex-direction: column; align-items: stretch; }
+.argueName { font-weight: 800; margin: .1em 0; overflow-wrap: anywhere; }
+.argueCount { font-size: 1.8em; font-weight: 800; margin: 0; }
+.argueSide .push { min-height: 64px; font-size: 1.15em; background: var(--c); color: #fff; border-color: var(--c); margin: .2em 0; min-width: 0; }
+.argueSide .give { min-width: 0; margin: .2em 0; font-size: .9em; }
+.argueClock { font-size: 1.6em; font-weight: 800; min-height: 1.2em; margin: .1em 0; }
+#argueRealLine { color: var(--coralDark); }
+
+.promoLine a { color: var(--coralDark); font-weight: 700; }
