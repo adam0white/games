@@ -258,7 +258,7 @@ function report(key, value, extra, previous) {
   } else if (key === 'pull') {
     if (state.co && state.co.pulls > previous.co.pulls) rec.event('sample', { shop: value + 1 });
   } else if (key === 'read') {
-    if (state.co && state.co.readsN > previous.co.readsN) rec.event('read', { shop: previous.co.at.shop + 1, off: previous.co.at.gauge - 50 });
+    if (state.co && state.co.readsN > previous.co.readsN) rec.event('read', { shop: previous.co.at.shop + 1, off: previous.co.at.gauge - 50 - previous.co.at.off });   // how far the reading was from the unit
   } else if (key === 'set' || key === 'band') {
     const was = previous.co?.shops[value], is = state.co?.shops[value];
     if (was && is && (state.co.sets > previous.co.sets || was.band !== is.band)) rec.event('standard', { shop: value + 1, band: is.band, shift: (is.centre - was.centre) / 1000 });

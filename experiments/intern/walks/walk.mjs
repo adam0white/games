@@ -149,7 +149,8 @@ async function firstChapter(page, tag) {
 // The Company by hand: pull a sample, read it, see what one reading is worth, read two more, reset the workshop.
 async function companyByHand(page, tag) {
   const shop = (await game(page)).view.co.suggest.shop;
-  await tap(page, 'suggest');                                  // "Pull a sample from workshop N"
+  // "Pull a sample from workshop N" in the strip; a phone on its side has no strip suggestion, so the row's own button.
+  await tap(page, await page.locator('#suggest').isVisible() ? 'suggest' : 'co-pull-' + shop);
   await shot(page, tag + '-company-1-pulled');
   await tap(page, 'tab-bench');
   await until(page, () => Boolean(window.internState().state.co.at), 'the sample on the gauge');
@@ -162,7 +163,7 @@ async function companyByHand(page, tag) {
     if (n < 3) { await tap(page, 'coMore'); await until(page, () => Boolean(window.internState().state.co.at), 'the next sample'); }
   }
   await tap(page, 'coSet');
-  await until(page, () => window.internState().tab === 'work', 'the Line tab');
+  await until(page, () => window.internState().tab === 'work' && window.internState().state.co.sets > 0, 'the reset and the Line tab');
   assert.equal((await game(page)).state.co.shops[shop].held, true, 'walk: the reset did not hold');
   await shot(page, tag + '-company-4-reset');
   await sleep(1500);

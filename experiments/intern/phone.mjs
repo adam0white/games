@@ -79,6 +79,10 @@ const SHAPES = {
   order: { choice: ['a', 'b'], stage: 'n' },
   tab: { to: ['work', 'bench', 'shop', 'people'] },
   away: { lit: 'n', seconds: 'n', waiting: 'n' },
+  // The Company. 'z': a small whole number of gauge units, either side of nothing.
+  sample: { shop: [1, 2, 3] },
+  read: { shop: [1, 2, 3], off: 'z' },
+  standard: { shop: [1, 2, 3], band: [0, 4, 8, 12, 16], shift: 'z' },
 };
 const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], chart: ['on', 'off'], theme: THEME_IDS };
 
@@ -114,7 +118,8 @@ function checkLab(records, { redirected }) {
         assert.deepEqual(Object.keys(event.data).sort(), Object.keys(shape).sort(), `${event.type} carries other fields`);
         for (const [key, allowed] of Object.entries(shape)) {
           const value = event.data[key];
-          if (allowed === 'n') assert.ok(Number.isInteger(value) && value >= 0 && value < 1e7, `${event.type}.${key} is not a small number`);
+          if (allowed === 'z') assert.ok(Number.isInteger(value) && Math.abs(value) <= 100, `${event.type}.${key} is not a small signed number`);
+          else if (allowed === 'n') assert.ok(Number.isInteger(value) && value >= 0 && value < 1e7, `${event.type}.${key} is not a small number`);
           else assert.ok(allowed.includes(value), `${event.type}.${key} is ${value}`);
         }
       }
@@ -288,7 +293,8 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     }
     await tap(page, '#tab-work');
     await page.setViewportSize(phoneSize);
-    await layout(page, `phone ${label}`, ['#tab-work'], { still: true });
+    // The Company's Line tab is three rows of numbers on any phone: the picture is on its Bench and People tabs.
+    await layout(page, `phone ${label}`, ['#tab-work'], { still: true, picture: label !== 'company' });
   }
 
   await page.addInitScript(() => {
