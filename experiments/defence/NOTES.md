@@ -130,6 +130,129 @@ further to bring a 40-seed reading back inside.
 A 40-seed band whose 0.3.3 reading sits on its edge cannot tell a 4-point change from seed noise. For a rule that
 shifts the random stream, compare the same seeds with the rule off (paired, 200 seeds) before reading the band.
 
+### Step 2, send ahead: band written before any trial
+
+S1. With what its own run of the place before sent ahead, and its 1 protein per mark, the `filler`'s first try on the
+next place stays inside 40 to 80%. On the knee this is a pass line. On the airway it was a printed line from first
+writing: the airway filler already sat at 85% first try with nothing sent (R4, open since step 1), so the line could
+not be a gate there without tuning the airway for it.
+
+### Send ahead as built (campaign.js `SEND`, `sendOf`, `sentFor`, `sentBy`; sim.js `SENT_MAX`, opts `sent`)
+
+- When a place is held, unspent protein goes ahead to the next place: 1 for every 5, at most 6. It is added to the
+  next place's starting protein beside the 1 per mark.
+- The campaign save keeps it as an optional field `sent` on the place that sent it, the most ever sent. A save with
+  no such field loads as before; the key and the format are the same. A replay can raise it, never lower it.
+- The win card has its own line (how much was unspent, how much goes, to where, the rate and the cap; or that nothing
+  went, or that an earlier run sent more). The map panel of the next place says what waits there.
+- The last place sends nowhere and says nothing.
+- Known bad: `sendAll` (no cap, up to 60).
+
+### After step 2 (`node bots.mjs 40`; sim, Node; and 200 seeds, the same seeds in every arm)
+
+| First try, second chance, third try | Nothing | Marks only | Sent only | Both (as played) |
+| --- | --- | --- | --- | --- |
+| Airway, 200 seeds | 87, 96, 100 | 77, 92, 99 | 83, 95, 100 | 80, 93, 100 |
+| Knee, 200 seeds | 49, 64, 81 | 50, 63, 81 | 49, 60, 83 | 54, 68, 84 |
+| Airway, 40 seeds, first try | 85 | 90 | 88 | 80 |
+| Knee, 40 seeds, first try | 50 | 50 | 48 | 57 |
+
+The filler sends little: airway median 1, most 3; knee median 2, most 4 (40 seeds; 6 at most over 200).
+S1 airway: met at 80% (40 seeds) and 80% (200 seeds). It sits on the edge of the band; one seed is 2.5 points.
+S1 knee: 57%, inside the band. A player who sends the most (6, and 3 for marks) and plays as the filler: airway 95%,
+knee 55% (reported, not a band).
+
+Mutations: `--mutate=sendall` on the knee fails S1 at 35% first try (median sent 14, most 23; nothing sent 50%).
+check.mjs w1 (campaign field, cap, merge, old saves) fails under `sendall`; w2 (the win card line, the next place's
+start) fails under the page mutations nosentline and nosentstart.
+
+Finding: more starting protein makes the filler worse, not better (35% with no cap against 50% with nothing). It
+spends the surplus at once on whatever glows first and the board it ends with is weaker. The cap is not a difficulty
+dial for this bot. Not explained further; unresolved.
+
+### Changed after the step 1 commit
+
+- check.mjs 4 and 4b (one kind alone, and a swapped board, end below the plan) failed once the plan bots mended:
+  every board that holds ends near 98% tissue. They now compare tissue kept before anything was mended back
+  (`summary().gross`), under the live rule. The comparison after mending is the printed line M4: met on all three
+  places at 40 seeds (gut: eaters alone 84% kept against the plan's 92%).
+- check.mjs e2 and f7, and explain.js `losses`, count gross loss: tissue gone plus tissue mended back, so the parts
+  on the loss card sum to what was lost.
+- walks/round5.mjs is new: it builds runs with the sim, stores them, and checks in a real browser the mend hint, card,
+  button and toast, tissue landing at wave end, the sent line on the win card and the map, the next place's start,
+  and the four checks owed from 0.3.3 (start-again card below the floor, trait tap, two-press wave call, change
+  card sum and price paid). Chromium 390x844 EN and WebKit 320x568 TR: all pass, no page error.
+- Seen in that walk: the first-mend toast can be replaced by the "known pathogen" toast in the same second.
+
+### Step 3, the gum (fourth place): bands, written before the trials
+
+From the brief, as pass lines in `node bots.mjs` (G1 to G6; the older generic lines are printed for the gum and are
+not its pass lines): G1 filler first try 50 to 85%; G2 the plan holds every seed; G3 random at most 5%; idle 0%; G4 no
+single kind holds it. Two of my own, written with them: G5 the plan with its eaters changed to rushers (no patch is
+ever peeled) wins at most 10%; G6 the filler earns Bare on at least half its runs (the screen's words are enough).
+
+### The gum as built (sites.js `gum`, sim.js `FILM`, `films`, `filmsOf`, `filmDue`, `peelers`, `filmReach`, `under`)
+
+- One idea: **film**. A patch of film lies over the path (one from the start at the first bend, a second from the calm
+  after wave 3 at the lower bend; the opening card names both and says when). A pathogen under a standing patch
+  cannot be targeted and regains 15% of its full health a second. Only an Eater pool whose ring reaches the patch
+  (range + 10) peels it: 9, 7, 5 s by level. With no eater in reach it forms again in 20 s; it never forms in an
+  eater's reach. The counter is shown in wave 1: the first glow is an Eater at a reaching spot, with the words.
+- One path, eight spots, four kinds (helper included), calmer waves than the knee, first wave waits for a first pool.
+- Third mark **Bare**: film stood for at most 30 s of the waves.
+- The hint (`explain.js filmNeed`) comes before every other hint: an Eater at the nearest free reaching spot; with
+  no free spot, change the cheapest non-eater, non-helper pool in reach (price shown).
+- Page: film drawn (standing, peeling arc, forming dots), status line, spot card line, opening card, guide entry,
+  toasts for peeled, formed and "a second patch is coming"; a held finger on the film opens its card.
+- Saves: a gum save carries `films`; `fromSave` refuses a gum save without it. No key or format of an older place
+  changes.
+
+### After step 3 (`node bots.mjs 40 --site=gum`, sim, Node)
+
+| Line | Band | Measured |
+|---|---|---|
+| G1 filler first try | 50 to 85% | 78% (85% second chance, 100% third try) |
+| G2 plan | every seed | 100% (keeps 73% tissue, Whole 100%, Bare 100%) |
+| G3 random | at most 5% | 3% |
+| idle, one tap | 0% | 0% |
+| G4 single kinds | 0% | 0 / 0 / 0 |
+| G5 plan, eaters to rushers | at most 10% | 0% |
+| G6 filler earns Bare | at least 50% | 78% |
+| S1 send ahead into the gum | 40 to 80% | 68% (78% with nothing sent; a max sender 88%, reported) |
+
+OPEN on the gum (printed, bands not moved): following the screen does not beat ignoring it (cold-learner 73%, cold
+80%; inside noise at 40 seeds, standard error near 6 points, but not met); M1 the plan's longest idle stretch (median
+21 s, worst 35 s; filler 0 / 22 s); M3 the plan's Whole moves from 75% to 100% with mend; C1 trait spread (quick
++15.5); C5 two mixes (swap rush and eat 3%: by design here, the film needs eaters); L6 branches (rush A 55%, B 12%;
+mark A 55%, B 73%).
+
+Known-bad rules (40 seeds, measured before the last wave tuning): film that never peels: plan 0%, filler 0%; no film:
+random 10% and filler 98% (breaks G3 and G1); no names in the hint: filler 0% first try. check.mjs g1 to g5 with
+mutations nofilm, nofilmheal, filmstays, nofilmswap, nofilmhint, nofilmcard: each fails its line.
+
+### A bot habit that changed in step 3
+
+The **filler's first pool on the gum** follows the film glow (an Eater at the spot the screen names) and not a Rusher
+at the crossing, because that is what the page shows first there. On the gut, airway and knee `filmNeed` is null and
+the filler opens as before; their numbers are unchanged. The cold bot is unchanged.
+
+### Tried and dropped on the gum (40 seeds unless said)
+
+- Patches of radius 58/52 and 80/70 with shelter only: boards with no eater by the film still won; random 13 to 25%.
+- Shelter without healing at 100/88: random winners kept film 1 standing all run.
+- Late-heavy waves: plan 81%, filler 56%. Bacteria-heavy waves: random 15 to 20%. Raising waves 3 and 4: random 8%,
+  plan Whole 10%. Wave 7 at 13 capsules and 12 bacteria with a heavier last wave: filler 87.5%, one seed over.
+- Hand plans A to L on the same eight spots kept 0 to 64% tissue with every second growth 'a'; marker first at spot 4
+  held 38%, helper at spot 3 33%. Cloud markers ('b') took the plan from Whole 25% to 100%.
+- The plan is a hand plan, not searched; "the plan holds every seed" is 40 seeds.
+- A tap on the film does not open its card (a tap there sends the collector); only a held finger does.
+
+### Not there
+
+The brief for this round speaks of a one-page schedule of places. DESIGN.md has the table of planned places (gum is
+row 4, "a film that shelters what walks under it") and says the 15-place schedule was not built. The fourth place
+follows the table row and the round 2 brief's words for it.
+
 ## Round 4 (2026-12-03, version 0.3.3, branch exp/defence-fair): the airway is winnable by the person who lost it
 
 Source: a fresh cold player on 0.3.2 held the gut (46% tissue), then lost the airway at wave 8 with seven full pools,

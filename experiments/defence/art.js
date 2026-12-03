@@ -1,7 +1,7 @@
 // Drawing for Body Defence, on a 2D canvas, in world units (360 x 600) through a view { s, ox, oy }.
 // Everything is drawn in code. Rules and visuals agree: a pathogen's size is its health (sim.foeRadius), a drop shrinks
 // as it fades, a pool's ring is its reach, the lining's colour is the tissue's health, the path's flow is the breath.
-import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, RANGE, scarIn } from './sim.js';
+import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, RANGE, scarIn, filmsOf, filmDue, peelers, FILM } from './sim.js';
 import { hostReach } from './explain.js';
 import { ORDER, PLANNED } from './sites.js';
 
@@ -21,6 +21,7 @@ const THEME = {
   gut: { bg: '#3b1d2c', tissue: '#5a2a3c', tissueLit: '#6e3449', lane: '#2a1220', laneEdge: '#7a3a52', lumen: '#1d3a44', lining: '#e48a8a' },
   airway: { bg: '#2c2238', tissue: '#463256', tissueLit: '#584068', lane: '#1c1628', laneEdge: '#6c5088', lumen: '#22394a', lining: '#d99ab8' },
   skin: { bg: '#3a2320', tissue: '#5c342c', tissueLit: '#704236', lane: '#24130f', laneEdge: '#8a5040', lumen: '#3a4650', lining: '#e2a184' },
+  gum: { bg: '#3d1f27', tissue: '#63303c', tissueLit: '#7a3c49', lane: '#2a1218', laneEdge: '#8c4658', lumen: '#3c4a52', lining: '#f0a6a6' },
 };
 export const themeOf = id => THEME[id] ?? THEME.gut;
 
@@ -112,6 +113,27 @@ export function field(g, s, t) {
 // is a kind the board has no answer for: its picture is ringed.
 // 0.3.3: `then` = { label, list: [{ k, n }] }: the kinds the wave after the next one adds, in a smaller plate set where
 // it covers no gap plate and no spot.
+// The film (gum): each patch as it stands. Standing: a pale, slimy sheet with a soft edge. Being peeled: it thins as
+// the eater's seconds run. Forming: a faint dotted outline that fills. Peeled and kept away: only a dotted trace.
+export function films(g, s, t) {
+  const fs = filmsOf(s); if (!fs.length || !s.films) return;
+  for (let i = 0; i < fs.length; i++) {
+    const f = fs[i], m = s.films[i], by = peelers(s, i), due = filmDue(s, i);
+    if (!m.up && !due) continue;
+    const peel = m.up && by.length ? Math.min(1, m.t / FILM.peel[Math.max(...by.map(n => s.pools[n].lv))]) : 0, grow = !m.up && !by.length ? Math.min(1, m.t / FILM.grow) : 0;
+    g.save();
+    if (m.up) {
+      g.globalAlpha = 0.5 * (1 - 0.7 * peel); g.fillStyle = '#e8e2b8'; blob(g, f.x, f.y, f.r, t * 0.3, 0.05, 7, i + 11); g.fill();
+      g.globalAlpha = 0.28 * (1 - 0.7 * peel); g.fillStyle = '#fffbe0'; blob(g, f.x - f.r * 0.2, f.y - f.r * 0.2, f.r * 0.55, t * 0.2, 0.08, 5, i + 5); g.fill();
+      g.globalAlpha = 0.8; g.strokeStyle = '#f4eec4'; g.lineWidth = 2; g.setLineDash(by.length ? [5, 6] : []); g.beginPath(); g.arc(f.x, f.y, f.r, 0, TAU); g.stroke();
+      if (by.length) { g.setLineDash([]); g.strokeStyle = C.eat ?? '#ffffff'; g.lineWidth = 4; g.beginPath(); g.arc(f.x, f.y, f.r, -Math.PI / 2, -Math.PI / 2 + TAU * peel); g.stroke(); }
+    } else {
+      g.globalAlpha = by.length ? 0.25 : 0.35 + 0.3 * grow; g.strokeStyle = '#f4eec4'; g.lineWidth = 1.5; g.setLineDash([2, 6]); g.beginPath(); g.arc(f.x, f.y, f.r, 0, TAU); g.stroke();
+      if (grow > 0) { g.globalAlpha = 0.3 * grow; g.fillStyle = '#e8e2b8'; g.beginPath(); g.arc(f.x, f.y, f.r * grow, 0, TAU); g.fill(); }
+    }
+    g.restore();
+  }
+}
 export function coming(g, s, t, low = 0, warn = null, then = null) {
   const next = nextWave(s); if (!next) return;
   const dy = Math.max(0, low + 8 - 54);
@@ -383,6 +405,7 @@ export function icon(g, kind, size, t = 0) {
     case 'memory': body(g, 'bac', 8, t, 1, true, false); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.setLineDash([2, 3]); g.beginPath(); g.arc(0, 0, 16, 0, TAU); g.stroke(); g.setLineDash([]); break;
     case 'breath': g.strokeStyle = '#cfe6ff'; g.lineWidth = 2.5; g.lineCap = 'round'; for (const [y, w] of [[-8, 12], [0, 16], [8, 10]]) { g.beginPath(); g.moveTo(-w, y); g.quadraticCurveTo(0, y - 5, w, y); g.stroke(); } g.beginPath(); g.moveTo(12, -3); g.lineTo(16, 0); g.lineTo(12, 3); g.stroke(); break;
     case 'knit': g.fillStyle = '#8a4a38'; roundRect(g, -16, -9, 32, 18, 7); g.fill(); g.fillStyle = '#f2c9b477'; g.beginPath(); g.ellipse(0, -1, 11, 5.5, 0, 0, TAU); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(-9, 2); g.quadraticCurveTo(0, -4, 9, 2); g.stroke(); break;
+    case 'film': g.fillStyle = '#e8e2b8aa'; blob(g, 0, 0, 15, t * 0.3, 0.08, 6, 2); g.fill(); g.strokeStyle = '#f4eec4'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 15, 0, TAU); g.stroke(); body(g, 'bac', 6, t, 1, true, false); break;
     case 'branch': g.strokeStyle = C.home; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, 0); g.lineTo(-10, -12); g.moveTo(0, 0); g.lineTo(10, -12); g.stroke(); g.fillStyle = C.home; g.beginPath(); g.arc(-10, -12, 3.5, 0, TAU); g.fill(); g.beginPath(); g.moveTo(10, -17); g.lineTo(15, -12); g.lineTo(10, -7); g.lineTo(5, -12); g.fill(); break;
     case 'bac': case 'vir': case 'fun': case 'cap': case 'clu': case 'coc': glyph(g, kind, t); break;
     case 'cap_bare': body(g, 'cap', 9, t, 1, false, false); break;

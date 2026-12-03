@@ -4,7 +4,7 @@ import {
   newRun, step, act, done, result, toSave, fromSave, fromOldSave, retry, canRetry, hopeless, retryAt, canOpen, canGrow, canSignal, signalOpen, memoryOf, canCall, callBonus,
   zonesNow, siteFor, waveCount, branching, nextWave, openLanes, foeRadius, breathAt, waiting, ringOf, carryOf, signalFree, rangeOf, scarIn, SCAR_COST,
   COST, GROW, ALL_KINDS, TPS, DT, SAVE_KEY, RUN_KEY, SIGNAL, HOME, COLLECTOR, ORDER, SITES, signalRate, canSell, canSwap, sellFor, swapCost, signalCost,
-  mendable, mendCost, mendGain, owedOf, MEND,
+  mendable, mendCost, mendGain, owedOf, MEND, filmsOf, filmDue, peelers, FILM,
 } from './sim.js';
 import * as camp from './campaign.js';
 import * as explain from './explain.js';
@@ -185,7 +185,7 @@ function want() {
   if (!s || done(s) || !hintsOn()) return null;
   if (Math.abs(s.tick - wantAt) < 10) return wantNow;
   wantAt = s.tick;
-  if (!s.pools.some(Boolean)) { const foe = nextWave(s)?.[0]?.k ?? 'bac'; wantNow = { n: site().crossing[1], first: true, why: foe, kind: explain.answers(foe, s.site)[0] ?? 'rush' }; }
+  if (!s.pools.some(Boolean)) { const foe = nextWave(s)?.[0]?.k ?? 'bac', film = explain.filmNeed(s); wantNow = film ? { ...film, first: true } : { n: site().crossing[1], first: true, why: foe, kind: explain.answers(foe, s.site)[0] ?? 'rush' }; }
   else wantNow = explain.need(s);
   return wantNow;
 }
@@ -284,9 +284,12 @@ function handle(e) {
       // a gap that sends nothing more: the wound has knitted there
       const cl = explain.closing(s);
       if (cl?.shut.length) { toast(t('knitNow', { side: t('gap_' + cl.shut[0].side) }) + (cl.idle.length ? ' ' + t('knitIdle', { n: cl.idle.length }) : ''), 6500); fx('knit', voice.knit, null); meet(['knit'], true); }
+      else if (hintsOn() && filmsOf(s).some((f, i) => f.from === s.wave && f.from > 0 && !s.films?.[i]?.up && !peelers(s, i).length)) toast(t('filmSoon', { g: FILM.grow }), 6500);
       else if (cl?.soon.length && hintsOn()) toast(t('knitSoon', { side: t('gap_' + cl.soon[0].side), n: s.wave + 1 }) + (cl.idle.length ? ' ' + t('knitIdle', { n: cl.idle.length }) : ''), 6500); // one wave ahead
       break;
     }
+    case 'peel': toast(t('filmPeeled'), 5000); fx('peel', voice.knit, null); at(filmsOf(s)[e.i].x, filmsOf(s)[e.i].y, '#f4eec4', 10, 40, 0.7); meet(['film'], true); break;
+    case 'film': toast(t('filmFormed'), 6500); break;
     case 'clear': if (now() - lastClear > 0.08) { lastClear = now(); fx('clear', e.split ? voice.split : voice.clear, null); } at(e.x, e.y, e.split ? art.C.clu : '#ffffff', 3, e.split ? 26 : 14, 0.4); if (s.stats.cleared === 6) meet(['memory']); break;
     case 'bind': at(e.x, e.y, art.C.rush, 2, e.net ? 22 : 10, 0.3); if (now() - lastClear > 0.06) { lastClear = now(); fx('bind', voice.bind, null); } break;
     case 'strip': at(e.x, e.y, art.C.coat, 6, 22, 0.45); fx('strip', voice.strip, null); break;
@@ -408,7 +411,7 @@ function draw(tn) {
   g.save(); g.beginPath(); g.rect(0, 0, 360, 600); g.clip();
   art.field(g, s, tt);
   const w0 = sel === null ? want() : null;
-  if (s.phase === 'calm' && !done(s)) art.coming(g, s, tt, cardLow, w0 && !w0.first && !w0.later && w0.why !== 'host' ? w0.why : null, thenList());
+  if (s.phase === 'calm' && !done(s)) art.coming(g, s, tt, cardLow, w0 && !w0.first && !w0.later && w0.why !== 'host' && w0.why !== 'film' ? w0.why : null, thenList());
   art.zones(g, s, tt);
   art.hosts(g, s, tt);
   const w = sel === null ? want() : null, tp = teachPool();
@@ -416,6 +419,7 @@ function draw(tn) {
   art.drops(g, s, tt);
   art.cells(g, s, tt);
   art.foes(g, s, tt);
+  art.films(g, s, tt); // over what walks under it: a standing patch hides them, as the rule does
   // 0.3.2: the ring is seen moving to where it was sent; at the start of a place never played, the board says once where it rests
   if (!ringAt || reduced) ringAt = { x: s.col.ax, y: s.col.ay }; else { const k = Math.min(1, (tn - ringT) * 10); ringAt.x += (s.col.ax - ringAt.x) * k; ringAt.y += (s.col.ay - ringAt.y) * k; }
   ringT = tn;
@@ -464,7 +468,8 @@ function cardNow() {
     if (p) return poolCard(p);
     if (pending?.t === 'open') { const k = pending.kind; return { icon: k, title: named(t('open_' + k)), text: t('c_' + k), vs: explain.versus(k, s.site), more: shortOf(COST[k]) || t('tapAgain') }; }
     // 0.3.3: the glowing spot says which kind it asks for, and why
-    const w = want(); if (w && w.n === sel && !w.swap && !w.mute && w.why !== 'host') return { icon: w.kind, title: '', text: t(w.edge ? 'spotWantsEdge' : 'spotWants', { kind: t('open_' + w.kind), foe: t('k_' + (w.why === 'coc' ? 'clu' : w.why)) }) };
+    const w = want(); if (w && w.n === sel && !w.swap && !w.mute && w.why === 'film') return { icon: 'eat', title: '', text: t('spotWantsFilm', { n: FILM.peel[0] }) };
+    if (w && w.n === sel && !w.swap && !w.mute && w.why !== 'host') return { icon: w.kind, title: '', text: t(w.edge ? 'spotWantsEdge' : 'spotWants', { kind: t('open_' + w.kind), foe: t('k_' + (w.why === 'coc' ? 'clu' : w.why)) }) };
     return { icon: 'grow', title: '', text: t('i_spot') };
   }
   // the story's two lines, in the calm before the first wave
@@ -473,7 +478,7 @@ function cardNow() {
   // a second chance: what the loss card said to change, while the calm before the wave lasts (before the opening card:
   // a second chance at the first wave is still in wave 0)
   if (retryTip && s.phase === 'calm') return { icon: 'memory', title: t('retryTitle', { n: s.wave + 1 }), text: retryTip };
-  if (s.wave === 0 && !s.opts.classic && hintsOn()) { const brief = explain.brief(s.site), shut = explain.closures(s.site); return { icon: site().rule === 'breath' ? 'breath' : site().rule === 'knit' ? 'knit' : 'tissue', title: t('briefTitle'), text: '', brief, shut, more: [brief.some(b => b.foe === 'fun') ? t('briefFun') : '', ...shut.map(c => t('briefShut', { side: t('gap_' + c.side), n: c.after })), shut.length ? t('briefShutSo') : ''].filter(Boolean).join(' ') }; }
+  if (s.wave === 0 && !s.opts.classic && hintsOn()) { const brief = explain.brief(s.site), shut = explain.closures(s.site); return { icon: site().rule === 'breath' ? 'breath' : site().rule === 'knit' ? 'knit' : site().rule === 'film' ? 'film' : 'tissue', title: t('briefTitle'), text: '', brief, shut, more: [site().films ? t('briefFilm', { n: site().films.find(f => f.from > 0)?.from ?? 0, s: FILM.peel[0] }) : '', brief.some(b => b.foe === 'fun') ? t('briefFun') : '', ...shut.map(c => t('briefShut', { side: t('gap_' + c.side), n: c.after })), shut.length ? t('briefShutSo') : ''].filter(Boolean).join(' ') }; }
   // protein lies on the ground and the collector has never been sent anywhere
   if (strayDrop()) return { icon: 'col', title: '', text: t('colTeach') };
   return null;
@@ -511,6 +516,8 @@ function mendWords(h) {
 }
 const mendAt = () => s && sel === null && inspect?.what === 'host' && Number.isInteger(inspect.h) && mendable(s, inspect.h) ? inspect.h : null;
 const mendTip = () => s && hintsOn() ? explain.mendHint(s) : null;
+// which film patch a world point lies on: one that stands or is due (-1: none)
+const filmHit = w => s.films ? filmsOf(s).findIndex((f, i) => (s.films[i].up || filmDue(s, i)) && Math.hypot(f.x - w.x, f.y - w.y) <= f.r) : -1;
 function look(cx, cy) {
   const w = toWorld(cx, cy), near = (x, y) => Math.hypot(x - w.x, y - w.y);
   let what = null, card = null, x = w.x, y = w.y, r = 14, fid = null, hi = null;
@@ -522,6 +529,7 @@ function look(cx, cy) {
     card = { icon: k, title: '', text: t('i_' + k), by: explain.answers(q.k, s.site), more: [t('i_health', { a: Math.ceil(q.hp), b: Math.ceil(q.max) }), mem > 1.005 ? t('i_known', { n: Math.round((mem - 1) * 100) }) : '', q.tag > s.tick ? t('i_tagged') : ''].filter(Boolean).join(' · ') };
     meet([q.k === 'coc' ? 'clu' : q.k], true);
   } else if (h && h[0] <= 22) { const q = h[1]; what = 'host'; x = q.x; y = q.y; r = 16; hi = s.hosts.indexOf(q); const reach = explain.hostReach(s, s.hosts.indexOf(q)), left = scarIn(s, q); card = { icon: 'tissue', title: '', text: t(q.inf === 3 ? 'i_host_scar' : q.inf ? 'i_host_inf' : 'i_host'), more: q.inf === 3 ? mendWords(hi) : [mendWords(hi), left !== null ? t('i_host_in', { n: Math.ceil(left), cost: SCAR_COST }) : '', t(reach.state === 'eater' ? 'i_host_reach' : reach.state === 'spot' ? 'i_host_noreach' : 'i_host_never')].filter(Boolean).join(' '), by: q.inf === 1 || q.inf === 2 ? ['eat'] : null }; rec.event('look_cell', { taken: q.inf === 1 || q.inf === 2, reach: reach.state }); }
+  else if (filmHit(w) >= 0 && !(near(s.col.x, s.col.y) <= 20) && !s.pools.some(p => p && near(p.x, p.y) <= 22) && !siteFor(s).niches.some(([nx, ny]) => near(nx, ny) <= 22)) { const i = filmHit(w), f = filmsOf(s)[i], m = s.films[i], by = peelers(s, i); what = 'film'; x = f.x; y = f.y; r = f.r; card = { icon: 'film', title: '', text: t(m.up ? (by.length ? 'i_film_peel' : 'i_film') : by.length ? 'i_film_off' : 'i_film_soon', { n: FILM.peel[by.length ? Math.max(...by.map(n => s.pools[n].lv)) : 0], left: Math.max(1, Math.ceil((m.up && by.length ? FILM.peel[Math.max(...by.map(n => s.pools[n].lv))] : FILM.grow) - m.t)), g: FILM.grow }) }; meet(['film'], true); }
   else if (near(s.col.x, s.col.y) <= 20) { what = 'col'; x = s.col.x; y = s.col.y; card = { icon: 'col', title: '', text: t('i_col', { n: carryOf(s) }) }; }
   else if (s.drops.some(d => near(d.x, d.y) <= 14)) { const d = s.drops.find(q => near(q.x, q.y) <= 14); what = 'drop'; x = d.x; y = d.y; r = 6; card = { icon: 'protein', title: '', text: t('i_drop', { n: COLLECTOR.dropLife }) }; }
   else if (near(HOME.x, HOME.y) <= HOME.r + 4) { what = 'home'; x = HOME.x; y = HOME.y; r = HOME.r; card = { icon: 'protein', title: '', text: t('i_home') }; }
@@ -531,7 +539,7 @@ function look(cx, cy) {
     const open = openLanes(s, Math.min(s.wave, waveCount(s) - 1)).includes(lane), next = nextWave(s);
     what = 'gap'; x = here.lanes[lane][0][0]; y = 46; r = 16;
     const breath = here.rule === 'breath' ? t(breathAt(s) >= 1 ? 'breathIn' : 'breathOut') : '';
-    card = !open ? { icon: 'knit', title: '', text: t('knit') } : { icon: here.rule === 'breath' ? 'breath' : here.rule === 'knit' ? 'knit' : 'bac', title: '', text: [t('rule_' + here.id), breath].filter(Boolean).join(' '), chips: next ? next.filter(e => e.lanes.includes(lane)).map(e => ({ k: e.k, n: e.n })) : null };
+    card = !open ? { icon: 'knit', title: '', text: t('knit') } : { icon: here.rule === 'breath' ? 'breath' : here.rule === 'knit' ? 'knit' : here.rule === 'film' ? 'film' : 'bac', title: '', text: [t('rule_' + here.id), breath].filter(Boolean).join(' '), chips: next ? next.filter(e => e.lanes.includes(lane)).map(e => ({ k: e.k, n: e.n })) : null };
   }
   if (!card) return;
   inspect = { what, card, x, y, r, fid, h: hi, until: performance.now() + INSPECT_SHOW_MS }; lastHud = '';
@@ -548,7 +556,8 @@ function hud() {
   const breath = here.rule === 'breath' && s.phase === 'wave' ? ` · ${t(breathAt(s) >= 1 ? 'breathIn' : 'breathOut')}` : '';
   const w = want(), tp = teachPool(), holds = waiting(s), mh = mendTip(), ma = mendAt();
   const foeWord = k => t('k_' + (k === 'coc' ? 'clu' : k));
-  const prompt = holds ? t('placeFirst', { kind: t('open_' + (w?.kind ?? 'rush')), foe: foeWord(w?.why ?? 'bac') }) : tp !== null ? t(guided() ? 'teachWait' : 'teachSignal')
+  const filmSay = w && w.why === 'film' && !w.mute ? (w.swap ? t(s.prot >= w.cost ? 'need_film_swap' : 'need_film_swap_short', { n: w.cost, miss: w.cost - s.prot }) : t(s.films?.[w.film]?.up ? 'need_film' : 'need_film_soon')) : '';
+  const prompt = filmSay && (holds || tp === null) ? filmSay : holds ? t('placeFirst', { kind: t('open_' + (w?.kind ?? 'rush')), foe: foeWord(w?.why ?? 'bac') }) : tp !== null ? t(guided() ? 'teachWait' : 'teachSignal')
     : w && !w.first && !w.mute ? (w.why === 'host' ? t('need_host') : w.swap ? t(s.prot >= w.cost ? 'need_swap' : 'need_swap_short', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: w.cost, miss: w.cost - s.prot })
       : w.later ? t('need_later', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: explain.brief(s.site).find(b => b.foe === w.why)?.wave ?? s.wave + 1 }) : t(w.edge ? 'need_foe_edge' : 'need_foe', { foe: foeWord(w.why), kind: t('open_' + w.kind) }))
     : mh?.can ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare() ? t('spare') : '';
@@ -795,7 +804,7 @@ $('bodyMap').addEventListener('click', e => {
   if (hit[0] <= 30) { mapSel = hit[1]; fx('site', voice.select, null); mapLabels(); }
 });
 // The field guide in three short pages; an entry no page names lands in "the body".
-const GUIDE_TABS = { cells: ['eat', 'rush', 'mark', 'help', 'branch'], body: ['col', 'tissue', 'signal', 'memory'], foes: ['bac', 'vir', 'fun', 'cap', 'clu'], places: ['breath', 'knit'] };
+const GUIDE_TABS = { cells: ['eat', 'rush', 'mark', 'help', 'branch'], body: ['col', 'tissue', 'signal', 'memory'], foes: ['bac', 'vir', 'fun', 'cap', 'clu'], places: ['breath', 'knit', 'film'] };
 let guideTab = 'cells';
 for (const g of Object.keys(GUIDE_TABS)) $('gt_' + g).addEventListener('click', () => { guideTab = g; fx('tab', voice.select, null); guideLabels(); });
 function guideLabels() {
@@ -910,6 +919,7 @@ window.defenceState = () => ({
   things: s && V ? { foes: s.foes.slice(0, 12).map(f => ({ k: f.k, ...toScreen(f.x, f.y) })), hosts: s.hosts.map(h => ({ inf: h.inf, ...toScreen(h.x, h.y) })), home: toScreen(HOME.x, HOME.y) } : null,
   card: (() => { const c = s && screen === 'play' ? cardNow() : null; return c && { icon: c.icon, title: c.title, text: c.text, more: c.more ?? '', ...(c.brief ? { brief: c.brief } : {}), ...(c.shut ? { shut: c.shut } : {}), ...(c.sum ? { sum: c.sum, becomes: c.becomes } : {}) }; })(),
   guided: !!s && screen === 'play' && guided(), status: $('statusLine').textContent, want: s && screen === 'play' ? want() : null,
+  films: s?.films ? s.films.map((f, i) => ({ up: f.up, ...toScreen(filmsOf(s)[i]?.x ?? 0, filmsOf(s)[i]?.y ?? 0) })) : null,
   inspect: inspect?.what ?? null, marks: camp.marksTotal(C), held: ORDER.filter(id => camp.held(C, id)), traits: camp.chosen(C), seen: Object.keys(C.seen).length,
   firstOpenMs: firstOpenAt === null ? null : Math.round(firstOpenAt - (playAt ?? loadAt)), result: s && done(s) ? result(s) : null,
   teach: s && screen === 'play' ? teachPool() : null, restGhost: !!s && restGhost(), chipsTop: s && V && s.phase === 'calm' && !done(s) ? Math.round(V.oy + (54 + Math.max(0, cardLow + 8 - 54) - 2) * V.s) : null,

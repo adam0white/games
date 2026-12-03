@@ -98,8 +98,32 @@ export const SITES = {
       [['fun', 2, 1, 10, 0], ['clu', 10, 1, 2.1, 1], ['bac', 10, 1, 1.2, 5]],
     ],
   },
+  // 4. The gum line: one winding path and two patches of film (plaque: bacteria living in a slime they make). What
+  // walks under a standing patch cannot be touched. An eater pool whose ring reaches a patch peels it, and it never
+  // forms where an eater reaches. The first patch stands from the start; the second forms after wave 3. Calmer than
+  // the knee: one new idea.
+  gum: {
+    id: 'gum', n: 4, base: 1, vit: 24, prot: 9, firstAt: 15, calm: 16, signalFrom: 1, pile: true, ring: 250, col: [1.4, 3, 20],
+    kinds: ['eat', 'rush', 'mark', 'help'], branches: true, rule: 'film', third: 'bare', floor: [0, 9, 8, 5, 5, 1, 1, 1],
+    foes: ['bac', 'vir', 'cap', 'fun'],
+    lanes: [[[290, 30], [290, 150], [90, 210], [90, 330], [270, 390], [270, 470], [150, 520], [150, 610]]],
+    films: [{ x: 90, y: 270, r: 100, from: 0 }, { x: 250, y: 440, r: 88, from: 3 }],
+    niches: [[226, 96], [130, 150], [150, 256], [34, 270], [190, 318], [212, 440], [326, 430], [92, 500]],
+    hosts: [[330, 200, 0], [40, 380, 0], [320, 340, 0]],
+    crossing: [2, 5],
+    waves: [
+      [['bac', 6, 0, 2.6, 0, 0.5]],
+      [['bac', 8, 0, 2.2, 0, 0.8], ['vir', 3, 0, 2.4, 4]],
+      [['cap', 4, 0, 3.4, 0, 0.8], ['bac', 10, 0, 1.8, 2]],
+      [['bac', 12, 0, 1.4, 0], ['vir', 10, 0, 1.3, 4]],
+      [['cap', 11, 0, 1.9, 0], ['bac', 10, 0, 1.6, 4]],
+      [['vir', 15, 0, 1.05, 0], ['bac', 16, 0, 1.15, 3]],
+      [['fun', 1, 0, 1, 2], ['cap', 14, 0, 1.5, 0], ['bac', 14, 0, 1.2, 6]],
+      [['fun', 1, 0, 1, 0], ['bac', 18, 0, 0.95, 2], ['cap', 13, 0, 1.45, 4], ['vir', 14, 0, 1.0, 8]],
+    ],
+  },
 };
-export const ORDER = ['gut', 'airway', 'skin'];
+export const ORDER = ['gut', 'airway', 'skin', 'gum'];
 // The tissue rung as planned: the sites above, then three that are not built. Shown on the map, locked and named.
-export const PLANNED = ['gum', 'eye', 'tonsil'];
+export const PLANNED = ['eye', 'tonsil'];
 export const siteOf = id => SITES[id] ?? SITES.gut;

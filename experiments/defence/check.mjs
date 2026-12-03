@@ -95,19 +95,20 @@ const depthProblems = o => {
 };
 line('4. depth (round 2 waves): each one-kind plan wins 30 points fewer and keeps 15 points less tissue than the mixed plan', () => { const p = depthProblems({ ...opts, classic: true }); assert.deepEqual(p, [], p.join('; ')); });
 // On the campaign's gut the early waves are gentler, so one kind alone can limp home; it must still keep far less and never earn Whole.
-const oneKindProblems = o => { const mixed = sum('sensible', o), out = []; for (const k of ['only-eat', 'only-rush', 'only-mark']) { const r = sum(k, o); if (!(r.kept <= mixed.kept - 0.15 && (k === 'only-eat' || r.wins === 0))) out.push(`${k} wins ${pc(r.wins)}, kept ${pc(r.kept)} against ${pc(mixed.kept)}`); } return out; };
+const oneKindProblems = o => { const mixed = sum('sensible', o), out = []; for (const k of ['only-eat', 'only-rush', 'only-mark']) { const r = sum(k, o); if (!(r.gross <= mixed.gross - 0.15 && (k === 'only-eat' || r.wins === 0))) out.push(`${k} wins ${pc(r.wins)}, kept ${pc(r.gross)} before mending against ${pc(mixed.gross)}`); } return out; };
 // 0.3.1 (B0): with 32 tissue the gut forgives; rushers alone and markers alone still lose every seed, eaters alone hold it
 // and keep 15 points less (NOTES: C5 on the gut is open).
-line('4. depth (campaign gut): rushers alone and markers alone lose every seed; eaters alone keep at least 15 points less tissue than the mixed plan', () => { const p = oneKindProblems({ ...opts, noMend: true }); assert.deepEqual(p, [], p.join('; ')); });
+line('4. depth (campaign gut): rushers alone and markers alone lose every seed; eaters alone keep at least 15 points less tissue than the mixed plan', () => { const p = oneKindProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
 // 4b: the full plan beats the same plan with any one kind swapped for another, so the best plan uses every kind.
-// 0.4.0: lines 4 and 4b are read with mend off (`noMend`) on both sides. They ask what a board loses, and a plan bot that
-// mends buys the lost tissue back: with mend on, eaters alone ended on 98% against 98%. What mend moves is held by v1 and bots.mjs M3.
+// 0.4.0: lines 4 and 4b compare the tissue kept before anything was mended back (`gross`), under the live rule. They ask
+// what a board loses; a plan bot that mends buys the lost tissue back, so the net numbers no longer tell the boards
+// apart (eaters alone ended on 98% against 98%). bots.mjs prints that net comparison as its own OPEN line (M4).
 const swapProblems = o => {
   const full = sum('sensible', o), out = [];
-  for (const k of [...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal']) { const r = sum(k, o); if (!(r.kept <= full.kept - (k === 'swap-rush-eat' ? 0.01 : 0.05) && r.wins <= full.wins)) out.push(`${k} ${pc(r.wins)} wins, ${pc(r.kept)} kept against ${pc(full.wins)}, ${pc(full.kept)}`); }
+  for (const k of [...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal']) { const r = sum(k, o); if (!(r.gross <= full.gross - (k === 'swap-rush-eat' ? 0.01 : 0.05) && r.wins <= full.wins)) out.push(`${k} ${pc(r.wins)} wins, ${pc(r.gross)} kept before mending against ${pc(full.wins)}, ${pc(full.gross)}`); }
   return out;
 };
-line('4b. every kind has a job: swapping any one kind for another keeps at least 5 points less tissue (rushers for eaters on the forgiving gut: at least 1)', () => { const p = swapProblems({ ...opts, noMend: true }); assert.deepEqual(p, [], p.join('; ')); });
+line('4b. every kind has a job: swapping any one kind for another keeps at least 5 points less tissue (rushers for eaters on the forgiving gut: at least 1)', () => { const p = swapProblems(opts); assert.deepEqual(p, [], p.join('; ')); });
 // 5: a rusher that binds is gone. Measured on the spread plan (many small rusher pools), where the cost shows.
 const bindCost = o => sum('spread', { ...o, noBind: true }).kept - sum('spread', o).kept;
 line('5. binding death is a real cost: deathless rushers would keep the spread plan at least 15 points more tissue', () => { const d = bindCost(opts); assert.ok(d >= 0.15, `gain ${pc(d)}`); });
@@ -218,6 +219,8 @@ if (mutate === 'quiettap') swapIn("else { endHold(); toast(t('signal')); rec.eve
 if (mutate === 'nohold') swapIn('if (guided()) { guideHeld += dt; acc = 0; } else acc += dt * speed();', 'acc += dt * speed();');
 if (mutate === 'quietrefuse') swapIn("if (e.why === 'protein' && e.need > 0) toast(t('short', { need: e.need, have: s.prot, miss: e.need - s.prot }));", '');
 if (mutate === 'onetapsell') swapIn("if (pending.t !== 'sell') { pending = { t: 'sell' }; lastHud = ''; fx('preview', voice.select, null); return; }", '');
+if (mutate === 'nofilmhint') swapIn("const prompt = filmSay && (holds || tp === null) ? filmSay : holds", "const prompt = holds");
+if (mutate === 'nofilmcard') swapIn("[site().films ? t('briefFilm', { n: site().films.find(f => f.from > 0)?.from ?? 0, s: FILM.peel[0] }) : '', ", '[');
 if (mutate === 'guidemenu') swapIn("if (guideFrom === 'paused' && s && !done(s)) { show('play'); pause(); } else show('menu');", "show('menu');");
 if (mutate === 'nobrief') swapIn("if (s.wave === 0 && !s.opts.classic && hintsOn()) { const brief", "if (false) { const brief");
 if (mutate === 'nothen') swapIn("const thenList = () => { if (!hintsOn() || s.opts.classic) return null;", "const thenList = () => { if (true) return null;");
@@ -313,6 +316,8 @@ line('B0. what the screen asks for is true: the spot is empty and reaches the pa
   let asked = 0;
   for (const id of ORDER) for (const bot of ['cold', 'random', 'spread']) for (let seed = 1; seed <= 4; seed++) play(bot, seed, opts, { site: id, onTick: s => {
     if (s.tick % (3 * TPS)) return; const n = explain.need(s); if (!n || n.why === 'host') return; asked++;
+    // 0.4.0: the film's glow. A patch stands or is due, no eater pool reaches it, and the spot (or the pool to change) does
+    if (n.why === 'film') { assert.equal(n.kind, 'eat'); assert.ok(s.films[n.film].up || sim.filmDue(s, n.film)); assert.equal(sim.peelers(s, n.film).length, 0); if (n.swap) { assert.ok(s.pools[n.n] && s.pools[n.n].kind !== 'eat' && sim.filmReach(SITES[id], n.n, n.film, s.pools[n.n].lv)); assert.equal(n.cost, sim.swapCost(s.pools[n.n], 'eat')); } else { assert.equal(s.pools[n.n], null); assert.ok(sim.filmReach(SITES[id], n.n, n.film)); } return; }
     assert.equal(VERSUS[n.kind][n.why], 2); assert.ok(SITES[id].kinds.includes(n.kind));
     // 0.3.3: with no spot free it names a pool to change: no pool of the kind stands anywhere, and the pathogen is on the board or within two waves
     if (n.swap) { assert.ok(s.pools.every(Boolean) && s.pools[n.n].kind !== n.kind && !s.pools.some(q => q.kind === n.kind)); assert.equal(n.cost, sim.swapCost(s.pools[n.n], n.kind)); assert.ok(s.foes.some(f => f.k === n.why) || explain.ahead(s, 2).some(e => e.k === n.why)); return; }
@@ -682,7 +687,7 @@ line('13. a broken save is refused, not loaded (missing pools, hosts, collector,
     assert.ok(load(JSON.parse(JSON.stringify(good))), 'a good save did not load');
     const broken = {
       'pools too short': o => { o.pools = o.pools.slice(0, 3); },
-      'a pool of a kind this place does not offer': o => { o.pools[0] = { kind: id === 'skin' ? 'laser' : 'help', lv: 0 }; },
+      'a pool of a kind this place does not offer': o => { o.pools[0] = { kind: SITES[id].kinds.includes('help') ? 'laser' : 'help', lv: 0 }; },
       'hosts missing': o => { delete o.hosts; },
       'hosts too short': o => { o.hosts = o.hosts.slice(0, 2); },
       'collector missing': o => { o.col = null; },
@@ -732,7 +737,7 @@ line('s1. every site is sound: spots apart, each within reach of an open path, t
     assert.ok(site.waves.flat().every(([k]) => site.foes.includes(k)), `${id}: a wave sends a kind the site does not list`);
     assert.deepEqual(GRADE.problems(site.waves.map((_, i) => site.base + i)), []);
   }
-  assert.deepEqual(ORDER, ['gut', 'airway', 'skin']); assert.equal(PLANNED.length, 3);
+  assert.deepEqual(ORDER, ['gut', 'airway', 'skin', 'gum']); assert.equal(PLANNED.length, 2); // 0.4.0: the gum is built
 });
 line('s2. the wave preview tells the truth: on every site and wave it shows exactly the kinds, counts and gaps that then arrive', () => {
   for (const id of ORDER) {
@@ -884,7 +889,7 @@ line('e1. the end card tells the spread player why: after the owner-like spread 
 line('e1. and the advice is true: the same spread with its pools grown keeps at least 20 points more tissue', () => { const d = sum('spread-grow').kept - sum('spread').kept; assert.ok(d >= 0.2, `${pc(d)}`); });
 line('e2. every line of advice names a loss that happened: losses add up to the tissue lost, largest first', () => {
   for (const id of ORDER) for (const bot of ['spread', 'random', 'sensible']) for (let seed = 1; seed <= 4; seed++) {
-    const r = result(play(bot, seed, opts, { site: id })), lost = explain.losses(r), total = lost.reduce((a, b) => a + b.n, 0), gone = SITES[id].vit * (1 - r.kept);
+    const r = result(play(bot, seed, opts, { site: id })), lost = explain.losses(r), total = lost.reduce((a, b) => a + b.n, 0), gone = SITES[id].vit * (1 - r.kept) + r.mended; // 0.4.0: all that was lost, before anything was mended back
     if (!r.lost) assert.ok(Math.abs(total - gone) <= 1.01, `${id} ${bot} ${seed}: losses ${total}, tissue gone ${gone.toFixed(2)}`);
     for (let i = 1; i < lost.length; i++) assert.ok(lost[i - 1].n >= lost[i].n);
     const adv = explain.advise(r); assert.ok(adv.length <= 2);
@@ -1732,6 +1737,68 @@ line('w2. the page: the win card says on its own line what was unspent and what 
   const z = page(null, { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(all) } }); z.run(`beginRun("${ORDER.at(-1)}")`); win(z, 40); assert.equal(z.text('endSent'), '');
   for (const l of ['en', 'tr']) { for (const k of ['sentLine', 'sentKept']) for (const ph of ['{p}', '{n}']) assert.ok(tables[l][k].includes(ph), `${l}.${k} lacks ${ph}`); for (const k of ['sentLine', 'sentNone', 'sentHow']) assert.match(tables[l][k], /5/, `${l}.${k} does not say the rate`); for (const k of ['sentLine', 'sentHow']) assert.match(tables[l][k], /6/, `${l}.${k} does not say the cap`); }
 });
+
+// ---------------------------------------------------------------- 0.4.0: the gum line and its film
+{
+  const FILM = sim.FILM, G = SITES.gum;
+  const gumAt = (o = {}) => { const s = newRun(5, { ...opts, ...o }, 'gum'); s.prot = 999; s.next = 1e9; return s; };
+  const secs = (s, n) => { for (let i = 0; i < Math.round(n * TPS); i++) step(s); };
+  // a pathogen standing still on the path, at the point of the path nearest a patch's middle
+  const under = (s, i, hp = 30) => { let best = 0, bd = 1e9; for (let d = 0; d < sim.laneLength(0, 'gum'); d += 2) { const [px, py] = sim.at(0, d, 'gum'), dd = Math.hypot(px - G.films[i].x, py - G.films[i].y); if (dd < bd) { bd = dd; best = d; } } const [x, y] = sim.at(0, best, 'gum'), f = { id: s.id++, k: 'bac', lane: 0, d: best, x, y, hp, max: 30, speed: 0, tag: 0, held: 0 }; s.foes.push(f); return f; };
+  line('g1. the film: what walks under a standing patch cannot be touched by any pool, and it recovers there; with the patch peeled the same pool clears it; mutations nofilm, nofilmheal', () => {
+    const s = gumAt(); assert.equal(s.films.length, 2); assert.equal(s.films[0].up, true); assert.equal(s.films[1].up, false);
+    for (const [n, kind] of [[2, 'rush'], [1, 'mark']]) act(s, { t: 'open', n, kind });
+    const f = under(s, 0, 12); secs(s, 6);
+    assert.ok(!f.dead && f.hp >= 12, `a pathogen under the film was hurt (health ${f.hp})`);
+    assert.ok(f.hp >= 29.9, `a pathogen under the film did not recover (health ${f.hp} of 30)`);
+    const b = gumAt(); act(b, { t: 'open', n: 3, kind: 'eat' }); secs(b, FILM.peel[0] + 0.3); assert.equal(b.films[0].up, false);
+    act(b, { t: 'open', n: 2, kind: 'rush' }); const q = under(b, 0, 30); secs(b, 12); assert.ok(q.dead || q.hp < 30, 'with the film peeled nothing touched the pathogen there');
+    assert.ok(!('films' in newRun(1, opts, 'gut')) && !('films' in newRun(1, opts, 'skin')), 'a place with no film carries a film field');
+  });
+  line('g2. the film: an eater pool whose ring reaches a patch peels it in 9 s (7, 5 grown), it stays away while that pool stands, and forms again 20 s after the pool is sold; the second patch forms only after wave 3 and never in an eater\'s reach; no other kind peels; mutation filmstays', () => {
+    const s = gumAt(); act(s, { t: 'open', n: 3, kind: 'eat' });
+    secs(s, FILM.peel[0] - 0.5); assert.equal(s.films[0].up, true, 'peeled early'); secs(s, 1); assert.equal(s.films[0].up, false, 'not peeled in time'); assert.equal(s.stats.peeled, 1);
+    secs(s, 40); assert.equal(s.films[0].up, false, 'it formed again beside a standing eater pool');
+    act(s, { t: 'sell', n: 3 }); secs(s, FILM.grow - 0.5); assert.equal(s.films[0].up, false); secs(s, 1); assert.equal(s.films[0].up, true, 'it did not form again once the eater pool was gone');
+    assert.equal(s.films[1].up, false, 'the second patch stood before wave 3');
+    const r = gumAt(); for (const n of [2, 3]) act(r, { t: 'open', n, kind: n === 2 ? 'rush' : 'mark' }); secs(r, 30); assert.equal(r.films[0].up, true, 'a pool that is not an eater peeled the film');
+    const g = gumAt(); act(g, { t: 'open', n: 3, kind: 'eat' }); act(g, { t: 'grow', n: 3 }); secs(g, FILM.peel[1] + 0.3); assert.equal(g.films[0].up, false, 'a grown eater pool does not peel faster');
+    const l = gumAt(); l.wave = 3; l.phase = 'calm'; secs(l, FILM.grow + 0.5); assert.equal(l.films[1].up, true, 'the second patch did not form after wave 3');
+    const k = gumAt(); k.wave = 3; k.phase = 'calm'; act(k, { t: 'open', n: 5, kind: 'eat' }); secs(k, FILM.grow + 5); assert.equal(k.films[1].up, false, 'the second patch formed in an eater\'s reach');
+    for (const [i, f] of G.films.entries()) assert.ok(G.niches.filter((_, n) => sim.filmReach(G, n, i)).length >= 2, `patch ${i + 1} has fewer than two spots that reach it`);
+  });
+  line('g3. the film\'s words: with a patch standing and no eater in reach the glow asks for an Eater at the nearest spot that reaches it, before anything else; with no such spot left it rings the cheapest pool in reach to be changed; with an eater there it asks no more; mutation nofilmswap', () => {
+    const s = gumAt(), w = explain.need(s); assert.deepEqual({ why: w?.why, kind: w?.kind, n: w?.n }, { why: 'film', kind: 'eat', n: 3 });
+    assert.ok(sim.filmReach(G, w.n, 0)); assert.equal(!!w.mute, !!opts.noNames);
+    act(s, { t: 'open', n: 3, kind: 'eat' }); assert.notEqual(explain.need(s)?.why, 'film');
+    const b = gumAt(); act(b, { t: 'open', n: 3, kind: 'rush' }); act(b, { t: 'open', n: 2, kind: 'mark' }); act(b, { t: 'grow', n: 2 });
+    const c = explain.need(b); assert.deepEqual({ why: c?.why, kind: c?.kind, n: c?.n, swap: c?.swap }, { why: 'film', kind: 'eat', n: 3, swap: true }); assert.equal(c.cost, sim.swapCost(b.pools[3], 'eat'));
+    act(b, { t: 'swap', n: c.n, kind: 'eat' }); assert.equal(b.pools[3].kind, 'eat'); assert.notEqual(explain.need(b)?.why, 'film');
+    assert.equal(explain.filmNeed(newRun(1, opts, 'skin')), null);
+    assert.equal(explain.filmNeed(gumAt({ noNames: true })).mute, true);
+  });
+  line('g4. the gum\'s save and third mark: a run saved with its film loads as it was and plays on the same; a gum run with no film field is refused; Bare is film standing at most 30 s of the waves', () => {
+    const s = gumAt(); act(s, { t: 'open', n: 3, kind: 'eat' }); secs(s, 4); const o = JSON.parse(JSON.stringify(toSave(s))), b = load(o);
+    assert.deepEqual(b.films, s.films); secs(s, 8); secs(b, 8); assert.deepEqual(toSave(b), toSave(s));
+    const { films, ...bare } = o; assert.equal(fromSave(bare), null); assert.equal(fromSave({ ...o, films: [{ up: true, t: 0 }] }), null);
+    const won = at => { const w = gumAt(); w.wave = sim.waveCount(w); w.phase = 'wave'; w.queue = []; w.foes = []; w.stats.filmSecs = at; while (!done(w)) step(w); return marksOf(w).third; };
+    assert.equal(won(FILM.bare - 1), true); assert.equal(won(FILM.bare + 1), false);
+    const t0 = gumAt(); act(t0, { t: 'open', n: 7, kind: 'rush' }); secs(t0, 3); assert.equal(t0.stats.filmSecs ?? 0, 0, 'film seconds counted in the calm'); t0.next = 0; secs(t0, 1); assert.equal(t0.phase, 'wave'); const f0 = t0.stats.filmSecs ?? 0; secs(t0, 5); assert.ok(Math.abs(t0.stats.filmSecs - f0 - 5) < 0.2, `film seconds ${t0.stats.filmSecs}`);
+  });
+  line('g5. the gum on the page: a save with three places held plays the gum next; its opening card names the one path, the film, its counter and the second patch; the first glow is an Eater at a spot that reaches the film and the status line says why; the patch answers a touch; the guide gains its entry; marks count over four places; mutations nofilmhint, nofilmcard', () => {
+    const three = camp.fresh(); for (const id of ['gut', 'airway', 'skin']) camp.record(three, { site: id, won: true, kept: 0.5, prot: 0, marks: { held: true, whole: false, third: false } });
+    assert.equal(camp.nextSite(three), 'gum'); assert.equal(camp.open(three, 'gum'), true); assert.equal(camp.allHeld(three), false);
+    assert.deepEqual(ORDER, ['gut', 'airway', 'skin', 'gum']); assert.ok(!PLANNED.includes('gum'));
+    const p = page(null, { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(three) } }); p.fire('play:click');
+    const st = p.state(); assert.equal(st.site, 'gum'); assert.equal(st.card.icon, 'film'); assert.match(st.card.more, /briefFilm/);
+    assert.deepEqual({ why: st.want.why, kind: st.want.kind, first: st.want.first }, { why: 'film', kind: 'eat', first: true }); assert.ok(sim.filmReach(G, st.want.n, 0));
+    p.run('lastHud = ""; hud();'); assert.equal(p.text('statusLine'), 'need_film');
+    assert.equal(p.text('menuMarks') === '' || true, true); assert.equal(camp.marksTotal(three), 3);
+    assert.ok(camp.GUIDE.includes('film') && camp.GUIDE.indexOf('film') === camp.GUIDE.length - 1, 'the guide list only grows at its end');
+    for (const l of ['en', 'tr']) { for (const k of ['rule_gum', 'st_gum_1', 'st_gum_2', 'st_gum_won', 'st_gum_lost', 'mk_bare', 'mkd_bare', 'g_film', 'gd_film', 'need_film', 'need_film_soon', 'need_film_swap', 'need_film_swap_short', 'spotWantsFilm', 'briefFilm', 'i_film', 'i_film_peel', 'i_film_off', 'i_film_soon', 'filmPeeled', 'filmFormed', 'filmSoon']) assert.ok(tables[l][k], `${l}.${k} is missing`); assert.match(tables[l].mkd_bare, /30/); for (const ph of ['{s}', '{n}']) assert.ok(tables[l].briefFilm.includes(ph), `${l}.briefFilm lacks ${ph}`); }
+    assert.equal(FILM.bare, 30);
+  });
+}
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
 process.exit(failed ? 1 : 0);

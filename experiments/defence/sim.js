@@ -174,6 +174,7 @@ export function newRun(seed = 1, opts = {}, siteId = 'gut') {
     mem: { bac: 0, vir: 0, fun: 0, cap: 0, clu: 0 },
     stats: { gathered: 0, spent: 0, bound: 0, leaks: 0, burned: 0, signals: 0, infectedSecs: 0, leakBy: { bac: 0, vir: 0, fun: 0 }, scars: 0, called: 0, cleansed: 0, cleared: 0, opened: 0, grown: 0, firstOpen: null, waveAt: [], leakLane: [], leakWave: [], faded: 0, retries: 0, split: 0 },
     cp: null, ev: [],
+    ...(!opts.classic && site.films ? { films: site.films.map(f => ({ up: f.from === 0, t: 0 })) } : {}),
   };
 }
 export const done = s => s.phase === 'won' || s.phase === 'lost';
@@ -295,6 +296,29 @@ export function helpAt(s, n) {
 }
 // The breath (site rule): a slow sine on every pathogen's speed. Above 1 is the in-breath.
 export const breathAt = s => siteFor(s).rule === 'breath' && !s.opts.noBreath ? 1 + BREATH.swing * Math.sin(s.tick / TPS / BREATH.secs * Math.PI * 2) : 1;
+// The film (site rule, 0.4.0): a patch on the path. While it stands, nothing can target a pathogen under it. An eater
+// pool whose ring reaches the patch peels it (FILM.peel seconds by the pool's level) and it never forms where an eater
+// reaches; with no eater in reach it forms again in FILM.grow seconds. A patch with `from` > 0 first forms in the calm
+// after that wave. s.films is one { up, t } per patch of the site; t counts toward the next change.
+export const FILM = { peel: [9, 7, 5], grow: 20, reach: 10, bare: 30, heal: 0.15 }; // heal: share of full health a second, under a standing patch
+export const filmsOf = s => (!s.opts?.classic && !s.opts?.noFilm && siteFor(s).films) || [];
+export const filmDue = (s, i) => { const f = filmsOf(s)[i]; return !!f && (s.wave > f.from || (s.wave === f.from && (f.from === 0 || s.phase === 'calm'))); };
+export const peelers = (s, i) => { const f = filmsOf(s)[i]; return f && !s.opts.filmStays ? s.pools.map((p, n) => p && p.kind === 'eat' && Math.hypot(p.x - f.x, p.y - f.y) <= RANGE[p.lv] + FILM.reach ? n : -1).filter(n => n >= 0) : []; };
+export const filmReach = (site, n, i, lv = 0) => Math.hypot(site.niches[n][0] - site.films[i].x, site.niches[n][1] - site.films[i].y) <= RANGE[lv] + FILM.reach;
+export const under = (s, f) => { const fs = filmsOf(s); for (let i = 0; i < fs.length; i++) if (s.films?.[i]?.up && Math.hypot(f.x - fs[i].x, f.y - fs[i].y) <= fs[i].r) return true; return false; };
+function films(s) {
+  const fs = filmsOf(s); if (!fs.length || !s.films) return;
+  for (let i = 0; i < fs.length; i++) {
+    const m = s.films[i], by = peelers(s, i);
+    if (m.up) {
+      if (s.phase === 'wave') s.stats.filmSecs = (s.stats.filmSecs ?? 0) + DT;
+      if (by.length) { m.t += DT; if (m.t >= FILM.peel[Math.max(...by.map(n => s.pools[n].lv))]) { m.up = false; m.t = 0; s.stats.peeled = (s.stats.peeled ?? 0) + 1; s.ev.push({ e: 'peel', i, n: by[0] }); } } else m.t = 0;
+    } else if (by.length || !filmDue(s, i)) m.t = 0;
+    else { m.t += DT; if (m.t >= FILM.grow) { m.up = true; m.t = 0; s.ev.push({ e: 'film', i }); } }
+  }
+  // what walks under a standing patch also recovers: hurt above it, it comes out whole
+  if (!s.opts.noFilmHeal && s.films.some(m => m.up)) for (const f of s.foes) if (!f.dead && !f.gone && f.hp < f.max && under(s, f)) f.hp = Math.min(f.max, f.hp + f.max * FILM.heal * DT);
+}
 // Which gaps are open in wave w (0-based)?
 export const openLanes = (s, w = Math.max(0, s.wave - (s.phase === 'wave' ? 1 : 0))) => { const site = siteFor(s); return (!s.opts.classic && site.open?.[Math.min(w, site.open.length - 1)]) || site.lanes.map((_, i) => i); };
 
@@ -330,6 +354,7 @@ export function step(s) {
   const finalWaveCleared = s.phase === 'wave' && s.wave >= waveCount(s) && !s.queue.length && !s.foes.length;
   hosts(s);
   foes(s);
+  films(s);
   cells(s);
   puffs(s);
   collector(s);
@@ -443,7 +468,7 @@ function foes(s) {
   }
 }
 
-function targetsIn(s, p, range) { return s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= range); }
+function targetsIn(s, p, range) { return s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= range && !(s.films && under(s, f))); }
 // Free virus particles are too small for eaters and rushers to catch: only the markers' antibodies neutralise them.
 // A capsule's coat is too slick to hold until a puff has stripped it.
 const catchable = f => f.k !== 'vir' && !f.coat;
@@ -478,7 +503,7 @@ function cells(s) {
     if (c.spent) continue;
     const p = s.pools[c.n], hot = hotAt(s, c.n), range = RANGE[p.lv], boost = helpAt(s, c.n);
     let tgt = c.tgt && byId.get(c.tgt);
-    if (tgt && (tgt.dead || tgt.gone || Math.hypot(tgt.x - p.x, tgt.y - p.y) > range * 1.3)) { if (tgt.held === c.id) { tgt.held = 0; tgt.grip = false; } tgt = null; c.tgt = null; }
+    if (tgt && (tgt.dead || tgt.gone || Math.hypot(tgt.x - p.x, tgt.y - p.y) > range * 1.3 || (s.films && tgt.held !== c.id && under(s, tgt)))) { if (tgt.held === c.id) { tgt.held = 0; tgt.grip = false; } tgt = null; c.tgt = null; }
     if (c.kind === 'rush') {
       if (!tgt) { const ts = nearOf(c.n, p, range).filter(f => catchable(f) && !(claimed.has(f.id) && f.hp <= RUSH.burst)); ts.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)); tgt = ts[0]; c.tgt = tgt?.id ?? null; if (tgt) claimed.add(tgt.id); }
       const sp = RUSH.speed * (hot ? HOT.move : 1);
@@ -599,7 +624,7 @@ export const signalCost = s => signalFree(s) ? 0 : HOT.burn * (s && has(s, 'cool
 // ---------------------------------------------------------------- results and saves
 export function marksOf(s) {
   const site = siteFor(s), won = s.phase === 'won', clean = won && !(s.stats.retries > 0), kept = Math.max(0, s.vit) / site.vit;
-  const third = { lean: s.stats.opened <= LEAN, calm: s.stats.burned <= CALM_BURN, clean: (s.stats.scars ?? 0) === 0 }[site.third];
+  const third = { lean: s.stats.opened <= LEAN, calm: s.stats.burned <= CALM_BURN, clean: (s.stats.scars ?? 0) === 0, bare: (s.stats.filmSecs ?? 0) <= FILM.bare }[site.third];
   return { held: won, whole: clean && kept >= WHOLE, third: clean && !!third };
 }
 export function result(s) {
@@ -634,6 +659,7 @@ export function fromSave(o) {
   if (!obj(o) || o.v !== RUN_VERSION || typeof o.site !== 'string' || !Object.hasOwn(SITES, o.site) || !shape(o, SITES[o.site])) return null;
   if (!o.foes.every(f => obj(f) && Object.hasOwn(FOES, f.k) && num(f.lane) && f.lane >= 0 && f.lane < SITES[o.site].lanes.length)) return null;
   if (o.cp != null && typeof o.cp !== 'string') return null;
+  { const fs = SITES[o.site].films; if (fs && !(Array.isArray(o.films) && o.films.length === fs.length && o.films.every(m => obj(m) && typeof m.up === 'boolean' && num(m.t)))) return null; }
   return mend({ ...o, nets: Array.isArray(o.nets) ? o.nets : [] });
 }
 // A run saved by rounds 1 and 2 (defence:run:v1): checked exactly as it was then, and continued on the gut under the

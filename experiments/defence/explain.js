@@ -1,6 +1,6 @@
 // Body Defence: what the cards say, worked out from the rules. Pure (no window), so check.mjs can hold every claim
 // against the sim. The page turns the keys into words (words.js) and pictures (art.js).
-import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain } from './sim.js';
+import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain, filmsOf, filmDue, peelers, filmReach } from './sim.js';
 
 // A kind's card: which of this site's pathogens it is for (2 in VERSUS) and which it cannot touch (0).
 export function versus(kind, siteId) {
@@ -138,9 +138,25 @@ export function nearLane(siteId, lane, x, y) {
 // the spot; check.mjs holds the claim against the sim. { why: a pathogen kind | 'host', kind, n, lane } or null.
 //  - a pathogen kind on the board or in the next wave, on a lane no pool of its answering kind reaches;
 //  - a taken tissue cell with no eater pool in reach.
+export function filmNeed(s, empty = SITES[s.site].niches.map((_, n) => n).filter(n => !s.pools[n])) {
+  const site = SITES[s.site], fs = filmsOf(s);
+  for (let i = 0; i < fs.length; i++) {
+    if (!(s.films?.[i]?.up || filmDue(s, i)) || peelers(s, i).length) continue;
+    const spots = empty.filter(n => filmReach(site, n, i));
+    if (spots.length) return { why: 'film', kind: 'eat', n: spots.sort((a, b) => Math.hypot(site.niches[a][0] - fs[i].x, site.niches[a][1] - fs[i].y) - Math.hypot(site.niches[b][0] - fs[i].x, site.niches[b][1] - fs[i].y))[0], lane: 0, film: i, ...(s.opts.noNames ? { mute: true } : {}) };
+    if (s.opts.noNames || s.opts.noFilmSwap) continue;
+    const pools = site.niches.map((_, n) => n).filter(n => s.pools[n] && s.pools[n].kind !== 'eat' && s.pools[n].kind !== 'help' && filmReach(site, n, i, s.pools[n].lv) && canSell(s, n));
+    if (pools.length) { const n = pools.sort((a, b) => swapCost(s.pools[a], 'eat') - swapCost(s.pools[b], 'eat') || a - b)[0]; return { why: 'film', kind: 'eat', n, swap: true, cost: swapCost(s.pools[n], 'eat'), lane: 0, film: i }; }
+  }
+  return null;
+}
 export function need(s) {
   const site = SITES[s.site], empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]);
   if (s.phase === 'won' || s.phase === 'lost') return null;
+  // the film (0.4.0): a patch that stands, or is due, with no eater pool in reach asks for an Eater at the nearest
+  // empty spot that reaches it; with no such spot left, for the cheapest pool in reach to be changed into one. First
+  // of all: nothing else on the board works on what walks under a patch.
+  { const f = filmNeed(s, empty); if (f) return f; }
   if (!empty.length) return change(s);
   const want = new Map();   // 'kind|lane' -> count
   for (const f of s.foes) if (!f.dead && !f.gone) want.set(`${f.k}|${f.lane}`, (want.get(`${f.k}|${f.lane}`) ?? 0) + 1);

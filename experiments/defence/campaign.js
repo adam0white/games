@@ -20,7 +20,7 @@ export const sendOf = (prot, all = false) => Math.max(0, all ? Math.min(60, Math
 const sentIn = x => Number.isFinite(x?.sent) ? Math.max(0, Math.min(SEND.cap, Math.floor(x.sent))) : 0;
 const withSent = (site, n) => { if (n > 0 && site.held) site.sent = n; else delete site.sent; return site; };
 // Everything the field guide can hold, in its order.
-export const GUIDE = ['eat', 'rush', 'mark', 'help', 'col', 'tissue', 'signal', 'memory', 'bac', 'vir', 'fun', 'cap', 'clu', 'breath', 'knit', 'branch'];
+export const GUIDE = ['eat', 'rush', 'mark', 'help', 'col', 'tissue', 'signal', 'memory', 'bac', 'vir', 'fun', 'cap', 'clu', 'breath', 'knit', 'branch', 'film'];
 
 export const fresh = () => ({ v: CAMPAIGN_VERSION, sites: {}, traits: [], seen: {}, runs: 0 });
 const obj = x => !!x && typeof x === 'object' && !Array.isArray(x);

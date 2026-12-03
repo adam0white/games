@@ -5,7 +5,7 @@
 // the campaign's pass lines (DESIGN.md L1 to L12); exits non-zero when one fails. With --mutate=<rule> the whole run
 // uses that known-bad rule and must exit 1.
 import { zonesNow, newRun, step, act, done, result, retry, canRetry, hopeless, canOpen, canGrow, canSignal, canCall, canSwap, swapCost, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount, mendable, mendCost, feedOf } from './sim.js';
-import { need, advise, nearLane, guide, pickSwap, branchFor, sinceTry, mendHint } from './explain.js';
+import { need, filmNeed, advise, nearLane, guide, pickSwap, branchFor, sinceTry, mendHint } from './explain.js';
 import { sendOf } from './campaign.js';
 
 // Each site's careful plan. ['open', spot, kind] or ['grow', spot, branch].
@@ -32,12 +32,21 @@ export const PLANS = {
     ['open', 3, 'help'], ['grow', 7], ['open', 0, 'rush'], ['grow', 5], ['open', 1, 'eat'], ['grow', 8], ['open', 2, 'rush'], ['grow', 3], ['grow', 0], ['grow', 1], ['grow', 2],
     ['grow', 6, 'b'], ['grow', 4, 'a'], ['grow', 7, 'a'], ['grow', 5, 'b'], ['grow', 8, 'b'], ['grow', 3, 'a'], ['grow', 0, 'b'], ['grow', 1, 'b'], ['grow', 2, 'a'],
   ],
+  // Gum (0.4.0, written by hand, not searched): an eater on the outer side of each patch of film before it matters,
+  // markers above and between the patches for the capsules and viruses, the markers grown into clouds, rushers inside the bends and on the last
+  // stretch. Fourteen hand plans were tried (NOTES.md); they keep from 0% to 64% of the tissue.
+  gum: [
+    ['open', 3, 'eat'], ['open', 1, 'mark'], ['open', 5, 'rush'], ['grow', 3], ['open', 6, 'eat'], ['grow', 1], ['open', 4, 'mark'], ['grow', 5],
+    ['open', 7, 'rush'], ['grow', 6], ['open', 2, 'rush'], ['grow', 4], ['open', 0, 'mark'], ['grow', 7], ['grow', 2], ['grow', 0],
+    ['grow', 3, 'a'], ['grow', 1, 'b'], ['grow', 5, 'a'], ['grow', 6, 'a'], ['grow', 4, 'b'], ['grow', 7, 'a'], ['grow', 2, 'a'], ['grow', 0, 'b'],
+  ],
 };
 // The owner-like spread: every spot filled before anything grows, a few growths after, every wave called early.
 const SPREAD = {
   gut: [[5, 'eat'], [0, 'rush'], [1, 'mark'], [4, 'rush'], [2, 'mark'], [3, 'eat'], [6, 'rush'], [7, 'mark']],
   airway: [[3, 'eat'], [0, 'rush'], [1, 'mark'], [4, 'rush'], [2, 'mark'], [5, 'eat'], [6, 'rush']],
   skin: [[3, 'eat'], [0, 'rush'], [1, 'mark'], [6, 'rush'], [2, 'mark'], [4, 'eat'], [5, 'rush'], [7, 'mark'], [8, 'eat']],
+  gum: [[4, 'eat'], [0, 'rush'], [1, 'mark'], [7, 'rush'], [2, 'mark'], [3, 'rush'], [5, 'mark'], [6, 'rush']],
 };
 // Five pools and no more, each grown: the Lean mark.
 const LEAN = {
@@ -207,7 +216,7 @@ function filler(id, every = 6, cards = [], glowKind = false) {
       const done0 = s.botSwaps ?? 0;
       if (done0 < plan.swap.length && stand) { const kind = plan.swap[done0], n = pickSwap(s, kind); if (n === null) { s.botSwaps = done0 + 1; return null; } if (!canSwap(s, n, kind)) return null; s.botSwaps = done0 + 1; return { t: 'swap', n, kind }; }
       // the glowing spot. Its words name a kind (0.3.2: the "later" glow had none, `mute`).
-      const w = !stand ? { n: site.crossing[1], kind: 'rush' } : s.opts.noEase ? null : need(s);
+      const w = !stand ? ((!s.opts.noEase && filmNeed(s)) || { n: site.crossing[1], kind: 'rush' }) : s.opts.noEase ? null : need(s); // 0.4.0: on the gum the first glow is the film's, as on the page
       if (w?.swap) return canSwap(s, w.n, w.kind) ? { t: 'swap', n: w.n, kind: w.kind } : null; // 0.3.3: a ringed pool, "change it to ..."
       if (empty.length) {
         const told = plan.open.find(k => !s.pools.some(p => p && p.kind === k)); // a loss card said this kind was missing
@@ -401,9 +410,11 @@ export function twice(seeds, opts = {}, site = 'airway') {
   return { first: first / seeds, second: second / seeds };
 }
 export function summary(name, seeds, opts = {}, how = {}) {
-  const out = { name, n: seeds, wins: 0, kept: 0, wave: 0, seconds: 0, bound: 0, burned: 0, signals: 0, infected: 0, gathered: 0, leaks: 0, whole: 0, third: 0, opened: 0, scars: 0, retries: 0 };
+  const out = { name, n: seeds, wins: 0, kept: 0, wave: 0, seconds: 0, bound: 0, burned: 0, signals: 0, infected: 0, gathered: 0, leaks: 0, whole: 0, third: 0, opened: 0, scars: 0, retries: 0, gross: 0, mended: 0 };
   for (let seed = 1; seed <= seeds; seed++) {
     const r = result(play(name, seed, opts, how));
+    // 0.4.0: `gross` is the tissue kept before anything was mended back (what the board itself kept)
+    out.gross += (r.left - r.mended) / r.tissue / seeds; out.mended += r.mended / seeds;
     out.wins += r.won / seeds; out.kept += r.kept / seeds; out.wave += r.wave / seeds; out.seconds += r.seconds / seeds;
     out.bound += r.bound / seeds; out.burned += r.burned / seeds; out.signals += r.signals / seeds; out.infected += r.infectedSecs / seeds;
     out.gathered += r.gathered / seeds; out.leaks += r.leaks / seeds; out.whole += r.marks.whole / seeds; out.third += r.marks.third / seeds;
@@ -455,12 +466,13 @@ export function rich(name, seeds, opts = {}, site = 'airway') {
 export const OPTS = {
   nobind: { noBind: true }, noinflame: { noInflame: true }, nomemory: { noMemory: true },
   nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true }, nosurge: { noSurge: true }, anyspot: { anySpot: true }, feedwait: { feedWait: true }, debtretry: { debtRetry: true }, shortfirst: { shortFirst: true }, oldland: { oldLand: true }, aidspots: { aidSpots: true }, nonames: { noNames: true }, noguide: { noGuide: true }, nosell: { noSell: true }, sellall: { sellAll: true }, swapfree: { swapFree: true }, swapopens: { swapOpens: true }, shortretry: { shortRetry: true }, sellcool: { sellCool: true }, flipbranch: { flipBranch: true },
-  farmretry: { farmRetry: true }, mendfree: { mendFree: true }, mendflat: { mendFlat: true }, nomend: { noMend: true }, mendany: { mendAny: true }, mendnow: { mendNow: true }, mendfeeds: { mendFeeds: true }, sendall: { sendAll: true }, nofloor: { noFloor: true },
+  farmretry: { farmRetry: true }, mendfree: { mendFree: true }, mendflat: { mendFlat: true }, nomend: { noMend: true }, mendany: { mendAny: true }, mendnow: { mendNow: true }, mendfeeds: { mendFeeds: true }, sendall: { sendAll: true }, nofilm: { noFilm: true }, filmstays: { filmStays: true }, nofilmheal: { noFilmHeal: true }, nofilmswap: { noFilmSwap: true }, nonames: { noNames: true }, nofloor: { noFloor: true },
 };
 export const SITE_BOTS = {
   gut: ['idle', 'tapone', 'cold', 'cold-careless', 'cold-learner', 'filler', 'filler-glow', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
   airway: ['idle', 'tapone', 'cold', 'cold-learner', 'filler', 'filler-glow', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'marks-late', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
   skin: ['idle', 'tapone', 'cold', 'cold-learner', 'filler', 'filler-glow', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'no-helper', 'clean', 'marks-low', 'no-eat', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+  gum: ['idle', 'tapone', 'cold', 'cold-learner', 'filler', 'filler-glow', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
 };
 const pc = x => `${Math.round(100 * x)}%`, f1 = x => x.toFixed(1);
 export function table(id, rows) {
@@ -473,14 +485,26 @@ export function table(id, rows) {
 export function lines(seeds, opts = {}, sites = ORDER) {
   const memo = new Map(), out = [];
   const sum = (id, name, o = {}, how = {}) => { const k = JSON.stringify([id, name, o, how]); if (!memo.has(k)) memo.set(k, summary(name, seeds, { ...opts, ...o }, { ...how, site: id })); return memo.get(k); };
-  const need = (ok, text) => out.push({ ok: !!ok, text });
+  const hard = (ok, text) => out.push({ ok: !!ok, text });
   const note = (ok, text) => out.push({ ok: true, text: `${ok ? 'met     ' : 'OPEN (not met, see NOTES.md)'} ${text}` }); // an item of the brief that is measured and reported, not yet a pass line
   const pts = x => `${x >= 0 ? '+' : ''}${(100 * x).toFixed(1)}`;
   for (const id of sites) {
+    // The gum is new in 0.4.0: its pass lines are the bands of briefs/defence-5 (G1 to G6 below, and L1, L3). The older
+    // lines were written for the first three places; on the gum they are measured and printed, met or OPEN.
+    const need = id === 'gum' ? note : hard;
+    if (id === 'gum') {
+      const F = tries(seeds, opts, id), P = sum(id, 'sensible'), rnd = sum(id, 'random'), singles = ['only-eat', 'only-rush', 'only-mark'].map(k => sum(id, k)), bare = sum(id, 'swap-eat-rush'), fl = sum(id, 'filler');
+      hard(F.first >= 0.5 && F.first <= 0.85, `G1 gum: the filler holds it on 50% to 85% first try (${pc(F.first)}, ${pc(F.second)} by its second chance, ${pc(F.third)} by its third try)`);
+      hard(P.wins >= 1 - 1e-9, `G2 gum: the plan holds every seed (${pc(P.wins)}, keeps ${pc(P.kept)}, Whole ${pc(P.whole)}, Bare ${pc(P.third)})`);
+      hard(rnd.wins <= 0.05, `G3 gum: a random player holds it on at most 5% of seeds (${pc(rnd.wins)})`);
+      hard(singles.every(r => r.wins === 0), `G4 gum: no single kind holds it (eaters ${pc(singles[0].wins)}, rushers ${pc(singles[1].wins)}, markers ${pc(singles[2].wins)})`);
+      hard(bare.wins <= 0.1, `G5 gum: the film is what the place asks about: the plan with its eaters changed to rushers, so no patch is ever peeled, wins at most 10% (${pc(bare.wins)})`);
+      hard(fl.third >= 0.5, `G6 gum: the screen's words are enough to peel both patches: the filler earns Bare (film standing at most 30 s of the waves) on at least half its runs (${pc(fl.third)})`);
+    }
     const S = sum(id, 'sensible'), idle = sum(id, 'idle'), tap = sum(id, 'tapone');
     const never = sum(id, 'sensible-nosignal'), once = sum(id, 'sensible-once'), pile = sum(id, 'sensible-pile');
-    need(idle.wins === 0 && tap.wins === 0, `L1 ${id}: doing nothing and one tap both lose every seed (${pc(idle.wins)}, ${pc(tap.wins)})`);
-    need(S.wins >= 0.9, `L3 ${id}: the site's plan wins at least 90% with no trait and no supply (${pc(S.wins)}, keeps ${pc(S.kept)})`);
+    hard(idle.wins === 0 && tap.wins === 0, `L1 ${id}: doing nothing and one tap both lose every seed (${pc(idle.wins)}, ${pc(tap.wins)})`);
+    hard(S.wins >= 0.9, `L3 ${id}: the site's plan wins at least 90% with no trait and no supply (${pc(S.wins)}, keeps ${pc(S.kept)})`);
     const sp = sum(id, 'spread');
     // 0.3.1 (B0): the first place is winnable by someone who has never played; the later places keep their teeth.
     const cold = sum(id, 'cold');
@@ -562,11 +586,13 @@ export function lines(seeds, opts = {}, sites = ORDER) {
       note(Math.max(mf, mp) >= 1, `M2 ${id}: mending is used: the filler or the plan mends at least once a run on average (filler ${f1(mf)}, the plan ${f1(mp)})`);
       const S0 = sum(id, 'sensible', { noMend: true }), c0 = sum(id, 'cold', { noMend: true }), F1 = tries(seeds, opts, id), F0 = tries(seeds, { ...opts, noMend: true }, id), near = (x, y) => Math.abs(x - y) <= 0.1 + 1e-9;
       need(near(S.wins, S0.wins) && near(S.whole, S0.whole) && near(cold.wins, c0.wins) && near(cold.whole, c0.whole) && near(F1.first, F0.first) && near(F1.third, F0.third), `M3 ${id}: Held and Whole move by at most 10 points with mend (the plan held ${pc(S.wins)}, was ${pc(S0.wins)}, Whole ${pc(S.whole)}, was ${pc(S0.whole)}; cold held ${pc(cold.wins)}, was ${pc(c0.wins)}, Whole ${pc(cold.whole)}, was ${pc(c0.whole)}; filler first try ${pc(F1.first)}, was ${pc(F0.first)}, third ${pc(F1.third)}, was ${pc(F0.third)})`); }
+      // M4 (0.4.0, after the first full check run; printed, not a pass line): what mend hides. A plan bot that mends buys lost tissue back, so the tissue at the end no longer tells a poorer board from the plan where both hold.
+      { const E = sum(id, 'only-eat'); note(!(E.wins > 0.5) || E.kept <= S.kept - 0.05, `M4 ${id}: with mend, a board of eaters alone that holds still ends at least 5 points under the plan (eaters alone ${pc(E.wins)} wins, ${pc(E.kept)} kept, ${pc(E.gross)} before mending; the plan ${pc(S.kept)} and ${pc(S.gross)})`); }
     const gains = TRAITS.map(tr => sum(id, 'sensible', { traits: [tr] }).kept - S.kept);
     need(gains.every(g => g >= -0.15 && g <= 0.15), `C1 ${id} (replaces L9; 0.3.1: traits are trades, so a loss is meant): no trait moves the plan's tissue by more than 15 points either way (${TRAITS.map((tr, i) => `${tr} ${pts(gains[i])}`).join(', ')})`);
     const sup = sum(id, 'sensible', { supply: 3 }).kept - S.kept;
     need(sup >= -0.03 && sup <= 0.12, `L10 ${id}: three marks of supply move the plan's tissue by -3 to +12 points (${pts(sup)})`);
-    const thirdBy = { gut: 'lean', airway: 'sensible-nosignal', skin: 'clean' }[id], T = sum(id, thirdBy);
+    const thirdBy = { gut: 'lean', airway: 'sensible-nosignal', skin: 'clean', gum: 'sensible' }[id], T = sum(id, thirdBy);
     need(Math.max(S.whole, id === 'skin' ? once.whole : 0) >= 0.3 && T.third >= 0.3 && sum(id, 'spread').whole <= (id === 'gut' ? 0.35 : 0.1), `L11 ${id}: Whole on at least 30% of seeds by the plan (${pc(S.whole)}${id === 'skin' ? `; the same plan with one signal ${pc(once.whole)}` : ''}), the third mark by ${thirdBy} (${pc(T.third)}); neither plan calls a wave early`);
     const call = sum(id, 'sensible-call');
     need(call.kept <= S.kept + 0.05, `L11 ${id}: calling every wave early keeps at most 5 points more tissue than waiting (${pc(call.kept)} vs ${pc(S.kept)})`);
