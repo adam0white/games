@@ -11,6 +11,7 @@ import * as maps from './map.js';
 import * as saves from './save.js';
 import { readFileSync } from 'node:fs';
 import { play, choose, longestGap, BOTS, TAPS } from './bots.mjs';
+import * as cards from '../small/marks.js';
 
 const STAGES = ['bench', 'workshop', 'business', 'company', 'conglomerate', 'world', 'planets'];
 const SCENES = ['title', ...STAGES, 'finish'];
@@ -538,6 +539,7 @@ const checks = {
     c = clock(c, c.at + 100_000);
     assert.equal(c.credit, 100_000, 'the rewound time was charged twice');
     assert.equal(clock({ at: 50, owed: 90_000 }, 30_050).credit, 0, 'a gap shorter than the rewind was credited');
+    assert.deepEqual(clock({ at: 0, owed: 3_600_000 }, 6000), { at: 6000, owed: 3_594_000, credit: 0 }, 'a six second wait cleared an hour of rewound time');
     assert.deepEqual(clock({ at: 7, owed: 0 }, 7 + 86_400_000), { at: 7 + 86_400_000, owed: 0, credit: 86_400_000 }, 'an ordinary absence was shortened');
   },
 
@@ -561,9 +563,86 @@ const checks = {
     assert.ok(!sim.complete(stuck, 1) && stuck.crews[0].site === 1, 'the fixture is not a stuck crew');
     assert.ok(v.idleCrews.includes(0), 'a crew with nothing it can do is not shown as idle');
     assert.ok(v.waiting.includes('send'), 'the stuck crew gets no send prompt');
-    const move = choose('sensible', stuck, v);
-    assert.ok(move && move[0] === 'send' && move[2] !== 1, `the scripted player does not move the stuck crew (${JSON.stringify(move)})`);
-    assert.notEqual(sim.act(stuck, ...move).crews[0].to, -1, 'the stuck crew cannot be sent on');
+    assert.deepEqual(v.sendable, [0], 'the stuck crew is not listed as one that can be sent');
+    const other = v.free.find(site => site !== 1);
+    assert.notEqual(sim.act(stuck, 'send', 0, other).crews[0].to, -1, 'the stuck crew cannot be sent on');
+    // The pile is why the crew is stuck: the scripted player goes to the bench first, and does not send the crew round.
+    const move = ctx.choose('sensible', stuck, v);
+    assert.deepEqual(move, ['open'], `the scripted player does not go to the bench for the waiting unit (${JSON.stringify(move)})`);
+    assert.equal(sim.act(stuck, ...move).bench.src, 'pile', 'the bench did not open the flagged unit');
+    // Only the crew's own district has room: nothing to send to, so no prompt, no badge and no hint.
+    const alone = structuredClone(stuck);
+    for (const site of sim.TOWN) if (site !== 1) alone.sites[site] = { ...alone.sites[site], next: sim.SITES[site].n, done: sim.SITES[site].n, flag: [0, 0, 0] };
+    const va = sim.view(alone);
+    assert.ok(va.idleCrews.includes(0) && va.free.length === 1 && va.free[0] === 1, 'the fixture is not a crew whose own district is the only one with room');
+    assert.deepEqual(va.sendable, [], 'a crew with nowhere else to go is listed as one to send');
+    assert.ok(!va.waiting.includes('send'), 'a crew with nowhere else to go gets a send prompt');
+    // The page (source text, not a browser): the Work badge and the send hint both read that same list, and the
+    // "Go to the bench" button does nothing when there is no run (after a save this tab could not read).
+    assert.equal(ctx.page.split('v.sendable.length').length - 1, 2, 'the Work badge or the send hint does not use the list the prompt uses');
+    assert.match(ctx.page, /id === 'goBench'[\s\S]{0,500}?if \(!state\) return null;/, 'Go to the bench is not guarded when there is no run');
+  },
+
+  'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included'(ctx) {
+    const sim = ctx.sim, { latest, envelope, SAVE } = ctx.save;
+    const disk = text => ({ raw: key => (key === SAVE ? text : null), put: () => true });
+    const loads = (state, what) => {
+      const copy = JSON.parse(JSON.stringify(state));
+      assert.ok(sim.restore(copy), `${what}: the state does not load again (bench ${JSON.stringify(state.bench)})`);
+      assert.notEqual(latest(disk(envelope({ state, at: 1, revision: 5, theme: null })), sim, 5).kind, 'block', `${what}: the tab blocks on its own save`);
+    };
+    // A blind test with the gauge at its low end, on a springy flagged unit and on a rush unit.
+    const blind = (start, src, what) => {
+      let s = start;
+      if (s.bench.phase === 'lit') s = sim.act(s, 'next');
+      s = sim.act(s, 'open');
+      assert.equal(s.bench.src, src, `${what}: the bench did not open a ${src} unit`);
+      assert.ok(s.bench.spring > 1, `${what}: the unit has no spring`);
+      s = sim.act(sim.advance(sim.act(s, 'adjust', 0), 2.1), 'test');
+      assert.ok(s.bench.failed && s.bench.rest >= 0 && s.bench.rest <= 100, `${what}: the piece rests at ${s.bench.rest}, off the gauge`);
+      loads(s, what);
+    };
+    const all = [1, 2].flatMap(seed => samples(sim, seed, 5));
+    const springy = all.find(s => s.stage === 1 && sim.view(s).source?.src === 'pile' && s.bench.phase !== 'open' && s.bench.phase !== 'hold');
+    const rush = all.find(s => s.late && sim.view(s).source?.src === 'rush' && s.bench.phase !== 'open' && s.bench.phase !== 'hold');
+    assert.ok(springy && rush, 'the runs never offer a springy flagged unit or a rush unit');
+    blind(springy, 'pile', 'springy unit'); blind(rush, 'rush', 'rush unit');
+    // A save build 2.1.0 wrote, with the piece below the gauge, still loads.
+    const old = JSON.parse(JSON.stringify(springy)); old.bench.rest = -9;
+    assert.ok(sim.restore(old), 'a build 2.1.0 save with the piece below the gauge does not load');
+    old.bench.rest = 1.5;
+    assert.equal(sim.restore(old), null, 'a save with a broken bench loads');
+    // 200 runs of 40 steps from positions in every chapter: the scripted move or a random press, after random waits.
+    let a = 7; const rnd = n => { a = (a * 1664525 + 1013904223) >>> 0; return a % n; };
+    const stages = new Set();
+    for (let run = 0; run < 200; run++) {
+      let s = all[Math.floor(run * all.length / 200)];
+      stages.add(s.stage);
+      for (let step = 0; step < 40 && !s.done; step++) {
+        s = sim.advance(s, (1 + rnd(30)) / 10);
+        const press = [null, ['test'], ['open'], ['next'], ['adjust', rnd(101)], ['adjust', 0], ['skip'], ['send', rnd(4), 1 + rnd(8)]][rnd(8)];
+        const action = press ?? ctx.choose('sensible', s, sim.view(s));
+        if (action) s = sim.act(s, ...action);
+        loads(s, `run ${run} step ${step} after ${JSON.stringify(action)}`);
+      }
+    }
+    assert.equal(stages.size, 7, `the fuzz started in ${stages.size} of the 7 chapters`);
+  },
+
+  'the small-games card reads the v2 save, and a round 1 save only when no v2 save exists'(ctx) {
+    const store = new Map(), had = globalThis.localStorage;
+    globalThis.localStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, String(value)); } };
+    try {
+      const v1 = JSON.stringify({ state: { stage: 3, done: false } }), score = () => ctx.marks.progress('intern').score;
+      store.set('intern:run:v1', v1);
+      assert.equal(score(), 3, 'a round 1 save alone is not read');
+      store.set('intern:run:v2', JSON.stringify({ state: { stage: 5, done: false } }));
+      assert.equal(score(), 5, 'the v2 save is not read first');
+      store.set('intern:run:v2', '{broken');
+      assert.equal(score(), 0, 'an unreadable v2 save fell back to the round 1 save');
+    } finally {
+      if (had === undefined) delete globalThis.localStorage; else globalThis.localStorage = had;
+    }
   },
 
   'a round 1 save continues: nothing the player had is lost, and the run still finishes'(ctx) {
@@ -724,7 +803,7 @@ const mutations = {
   'frozen-clock': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
     from: 'if (wall < at) return { at: wall, owed: owed + (at - wall), credit: 0 };', to: 'if (wall < at) return { at, owed, credit: 0 };' },
   'free-rewind': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
-    from: 'credit: gap - Math.min(gap, owed) };', to: 'credit: gap };' },
+    from: 'credit: gap - used };', to: 'credit: gap };' },
   'quiet-late': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
     from: 'if (after.late && before.late) for (const key of v1Resources)', to: 'if (false) for (const key of v1Resources)' },
   'stuck-crew': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
@@ -735,12 +814,34 @@ const mutations = {
     from: '  if (!o) return null;\n  if (o.order &&', to: '  return null;\n  if (o.order &&' },
   'forgetful-migration': { check: 'a round 1 save continues: nothing the player had is lost, and the run still finishes',
     from: '  s.hand.n = o.manual;\n', to: '  s.hand.n = 0;\n' },
+  'piece-off-gauge': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
+    from: 'b.rest = Math.max(0, settles);', to: 'b.rest = settles;' },
+  'strict-rest': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
+    from: "!Number.isSafeInteger(bench?.rest) || !shaped({ ...bench, rest: 0 }, like.bench)", to: '!shaped(bench, like.bench)' },
+  'send-to-own': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
+    from: 'const sendable = idleCrews.filter(i => free.some(site => site !== s.crews[i].site));', to: 'const sendable = idleCrews.filter(() => free.length > 0);' },
+  'badge-any-room': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './main.js',
+    from: 'const idle = v.sendable.length;', to: 'const idle = v.free.length ? v.idleCrews.length : 0;' },
+  'bench-on-nothing': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './main.js',
+    from: "    if (!state) return null;\n", to: '' },
+  'send-round': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './bots.mjs',
+    from: "view.source?.src === 'pile' && view.sendable.length) return benchStep", to: "view.source?.src === 'none') return benchStep" },
+  'card-falls-back': { check: 'the small-games card reads the v2 save, and a round 1 save only when no v2 save exists', file: '../small/marks.js',
+    from: "J(read('intern:run:v2') === null ? 'intern:run:v1' : 'intern:run:v2')", to: "(J('intern:run:v2') ?? J('intern:run:v1'))" },
+  'debt-cleared': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
+    from: 'owed: owed - used,', to: 'owed: 0,' },
   'unfrozen-ending': { check: 'the run ends once, and the ending does not move',
     from: 'if (state.done || state.solo) return state;', to: 'if (state.solo) return state;' },
 };
 
+const pageSource = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 async function variantOf(name) {
   const { from, to, file = './sim.js' } = mutations[name];
+  if (file === './main.js') {
+    // The page cannot be loaded in Node: its checks read the source, so the broken version is the edited text.
+    assert.equal(pageSource.split(from).length, 2, `${name} must edit one occurrence of its rule`);
+    return pageSource.replace(from, to);
+  }
   const variant = new URL(`${file}?mutate=${name}`, import.meta.url).href;
   const hook = registerHooks({
     load(url, context, nextLoad) {
@@ -762,7 +863,8 @@ async function changed(name) {
   const variant = await variantOf(name);
   const file = mutations[name].file ?? './sim.js';
   return { sim: file === './sim.js' ? variant : rules, themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth,
-    map: file === './map.js' ? variant : maps, save: file === './save.js' ? variant : saves };
+    map: file === './map.js' ? variant : maps, save: file === './save.js' ? variant : saves, marks: file === '../small/marks.js' ? variant : cards,
+    choose: file === './bots.mjs' ? variant.choose : choose, page: file === './main.js' ? variant : pageSource };
 }
 
 let passed = 0, failed = 0;
@@ -797,7 +899,7 @@ if (requested === 'all') {
 } else {
   for (const name of Object.keys(mutations)) assert.ok(Object.hasOwn(checks, mutations[name].check), `${name} names no check`);
   for (const label of Object.keys(checks)) assert.ok(Object.values(mutations).some(m => m.check === label), `no broken version of: ${label}`);
-  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, themes: skins, growth, map: maps, save: saves }));
+  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, themes: skins, growth, map: maps, save: saves, marks: cards, choose, page: pageSource }));
   for (const name of Object.keys(BOTS)) assert.ok(name);
   console.log(`${passed} checks passed, ${failed} failed; ${Object.keys(mutations).length} mutations (run --mutate=all)`);
 }

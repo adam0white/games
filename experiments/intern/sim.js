@@ -4,7 +4,7 @@
 // rules (sim-v1.js), carried inside this state as `late`.
 import * as v1 from './sim-v1.js';
 
-export const BUILD = '2.1.0';
+export const BUILD = '2.1.1';
 export const NEED = 2;            // demonstrations of each shape before Mina tries
 export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
 export const HOLD = 2000;         // a tested unit proves itself for this long before the next
@@ -370,8 +370,10 @@ function openBench(s) {
 function test(s) {
   const b = s.bench;
   if (b.phase !== 'open' || b.until > s.t) return;
-  b.rest = b.gauge - b.spring;
-  const error = Math.abs(b.rest - b.target);
+  // Where the piece settles. The error is taken before the stored value is held at the end of the gauge.
+  const settles = b.gauge - b.spring;
+  b.rest = Math.max(0, settles);
+  const error = Math.abs(settles - b.target);
   if (error > b.band) {
     b.failed = true;
     b.until = s.t + LOCK;
@@ -600,19 +602,21 @@ export function view(s) {
   const crewsAt = TOWN.map(site => s.crews.filter(c => c.to === site || (c.to < 0 && c.site === site)).length);
   const free = TOWN.filter(site => s.stage === 2 && isOpen(s, site) && !complete(s, site) && crewsAt[site - 1] < SHARE)
     .sort((x, y) => crewsAt[x - 1] - crewsAt[y - 1] || x - y);
+  // An idle crew that has somewhere else to go: its own district does not count.
+  const sendable = idleCrews.filter(i => free.some(site => site !== s.crews[i].site));
   const waiting = [];
   if (!s.done) {
     if (canHandoff(s)) waiting.push('handoff');
     if (pile[1] + pile[2] > 0) waiting.push('pile');
     if (s.back.some(u => teaches(s, u))) waiting.push('back');
-    if (idleCrews.some(i => free.some(site => site !== s.crews[i].site))) waiting.push('send');
+    if (sendable.length) waiting.push('send');
     if (s.coach?.step === 3 && s.bench.phase === 'open') waiting.push('coach');
     if (late && !s.late.order && !late.canHandoff) waiting.push('order');
   }
   return {
     late, places, pile, piled: pile[1] + pile[2] + s.back.filter(u => teaches(s, u)).length, back: s.back.length, wear: wearOf(s), discount: discount(s),
     flaw: s.crews.map(c => flawRate(s, c)), rate: Math.round(rate * 10) / 10, busy, benches, total, done,
-    canHandoff: canHandoff(s), source, idleCrews, free, crewsAt, waiting,
+    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting,
     // How far along each bench is, 0 to 1, for the bars on the page.
     work: s.crews.map(c => c.w.map(w => (w.task === 0 ? 0 :
       clamp(1 - (w.end - s.t) / (w.task === 2 ? INSPECT : cycleMs(s, w.kind, w.via, w.buy, w.skill) * (w.task === 3 ? 1.5 : 1)), 0, 1)))),
@@ -736,7 +740,8 @@ export function restore(data) {
   if (!shaped(rest, base) || data.stage > 6 || data.jig > 9 || data.gauge > 2 || !(data.habit in HABIT)) return null;
   if (!['a', 'b'].includes(data.method) || !['a', 'b'].includes(data.policy) || data.learn.some(n => n > LESSONS)) return null;
   if (!said || typeof said.k !== 'string' || !/^\w+$/.test(said.k) || !Number.isFinite(said.a) || !natural(said.at)) return null;
-  if (!shaped(bench, like.bench) || !['closed', 'open', 'hold', 'lit'].includes(bench.phase) || bench.gauge > 100 ||
+  // `rest` is only where the piece is drawn: any whole number loads (build 2.1.0 could store one below zero).
+  if (!Number.isSafeInteger(bench?.rest) || !shaped({ ...bench, rest: 0 }, like.bench) || !['closed', 'open', 'hold', 'lit'].includes(bench.phase) || bench.gauge > 100 ||
       !['lesson', 'guide', 'street', 'pile', 'rush', 'back'].includes(bench.src) || ![6, 12].includes(bench.band) || bench.kind > 1 ||
       bench.cause > 3 || bench.crew > 3) return null;
   if (!Array.isArray(back) || back.length > 64 || !back.every(u => u && [u.site, u.crew, u.cause, u.kind].every(natural) &&

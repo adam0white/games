@@ -511,7 +511,7 @@ function workTab(v) {
   const trust = s.stage === 1 ? t('trustStreet') : next ? t('trustNext', { n: s.trust, district: t('d' + next), m: SITES[next].trust, d: v.discount }) : t('trustAll', { n: s.trust, d: v.discount });
   if (v.canHandoff) action('handoff', t('handoff' + s.stage), t('handoffTerms' + s.stage), true);
   else if (s.stage === 1) facts([t('needStreet'), trust]);
-  else if (v.idleCrews.length && v.free.length) facts([t('sendHint', { n: pickCrew + 1 })]);
+  else if (v.sendable.length) facts([t('sendHint', { n: pickCrew + 1 })]);
   else facts([trust]);
 }
 function cell(id, label, note, cost, purse, then = null) {
@@ -603,7 +603,7 @@ function hud(v) {
   put('hudTrust', String(late ? late.trust : s.trust));
   $('benchBadge').hidden = v.piled === 0;
   put('benchBadge', String(v.piled));
-  const idle = v.free.length ? v.idleCrews.length : 0;
+  const idle = v.sendable.length;
   $('workBadge').hidden = idle === 0;
   put('workBadge', String(idle));
   // The badge is not part of the tab's name: a screen reader hears "Bench, 3 waiting".
@@ -791,7 +791,9 @@ $('entry').addEventListener('click', e => {
   if (id === 'goBench') {
     // Straight to the unit that waits: a result still on the bench is put away and the next one opened.
     tab = 'bench'; artKey = ''; render(true);
-    const fresh = () => (state.bench.phase === 'closed' && view(state).source ? doAction('open') : null);
+    // After a save this tab cannot read, there is no run to open a unit in.
+    const fresh = () => (state && state.bench.phase === 'closed' && view(state).source ? doAction('open') : null);
+    if (!state) return null;
     return state.bench.phase === 'lit' && !state.late ? doAction('next').then(fresh) : state.late ? null : fresh();
   }
   if (id === 'role' || id === 'chain') { readingLedger = id === 'chain'; artKey = ''; return render(true); }

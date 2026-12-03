@@ -67,7 +67,7 @@ Evidence labels: "sim" is Node on the rules (check.mjs, bots.mjs); "page" is the
 - A round 1 order in flight at chapter 2 or 3 now lands on migration: its gain is credited and the shelf lamps it took go back (was: both lost).
 - Which save a tab plays is decided in `save.js`. A readable `intern:run:v2` is played. An unreadable one is copied untouched to `intern:run:v2:kept`, the cover says so in one line, and the tab writes nothing to v2 until the player presses "Start again". Round 1 is migrated only when the v2 key is absent, with one exception, below. `restore` ignores and keeps fields it does not know at the top level, on the bench, on crews, on sites and in the save envelope; objects that the rules rebuild (a new unit, a hired hand, the spoken line) do not carry extras.
 - Stale round 1 tab rule: a v2 save carries `old` (the time of the v1 save it came from) only until the first input is stored. While it carries `old` and the v1 save is newer, v1 is migrated again. After the first stored input v2 always wins.
-- Clock rule: when the wall clock is behind the save, the save takes the wall time at once and the size of the jump is remembered as `owed`. Gaps of 5 s or less (an open page) are credited in full. The next longer gap is shortened by up to `owed`, once.
+- Clock rule: when the wall clock is behind the save, the save takes the wall time at once and the size of the jump is remembered as `owed`. Gaps of 5 s or less (an open page) are credited in full. Each longer gap is shortened by what is still owed, and only the part it used comes off the debt (build 2.1.1; in 2.1.0 the first such gap cleared it all).
 - The away note in chapters 4 to 7 lists orders finished, each resource that changed, and an order still running.
 - A crew counts as idle when every hand has nothing it can do, and the send prompt asks for it only if another district has room.
 - Build 2.0.0 saves: nine captured in `saves-2.0.0.json` load, keep their counters and finish.
@@ -103,6 +103,17 @@ Results against the pass lines above (sim, seeds 1 to 5 unless said; check.mjs h
 What no person has played: all of build 2.1. In particular whether a returned unit's symptom is read as pointing at a crew, whether "works to 48 of 100" means anything to a player, whether the 320 px Grow tab is readable with ten cards, and the Turkish lines (not read by a native speaker).
 
 Not done this round: B10's lamp flicker and a new bench layout (the contact already bends with the control and the lower third holds the gauge and Test). The advice line under Grow is hidden in the town on screens under 700 px high and on a phone turned sideways; the cards keep their notes there. The small-games card has no `of`: `scripts/small-catalog.test.mjs` holds Intern as uncounted. Chapters 4 to 7 do not respond to what the town hands over (measured: starting cash 6 or 100 gives the same 12.68 min), so coins needed a use inside the town.
+
+## Build 2.1.1: closure fixes
+
+Each has a check and a mutation that fails it (check.mjs: 20 checks, 57 mutations). The seed 1 to 5 figures above are from build 2.1.0; the scripted player now goes to the bench before sending when a flagged unit waits, which moved the sensible row on seed 1 from 12.9 to 13.0 min at handoff 3 and from 79 to 149 coins.
+
+- **A tab blocked on its own save.** A blind test on a springy or rush unit stored where the piece rests as the gauge less the spring, which could be below zero; the loader refused that, and the tab then treated its own save as unreadable. The stored value is now held on the gauge (the miss is still judged on the true value), and the loader takes any whole number there, so a save build 2.1.0 wrote still loads. Check: 200 fuzzed runs of 40 steps from positions in all seven chapters; after every step the state loads again and the tab does not block on it.
+- The Work badge and the send hint read the same list as the send prompt (`view.sendable`): a crew whose own district is the only one with room has nowhere to go and asks for nothing. Checked in the rules and by reading the page source, not in a browser.
+- The scripted player goes to the bench first when a flagged unit waits and a crew is idle. For a person in that state the Work tab already shows "N waiting for you at the bench" with the button; no new line was added.
+- "Go to the bench" does nothing when there is no run (source check).
+- The small-games card falls back to the round 1 save only when the v2 key is absent.
+- Clock: a forward gap takes off the debt only what it used. Six seconds after an hour's rewind leaves 59 min 54 s owed.
 
 ## Tried and dropped
 

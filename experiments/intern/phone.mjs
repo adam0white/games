@@ -436,7 +436,9 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await waitScreen('play');
   await settle(page);
   const returned = await snapshot(page);
-  assert.ok(returned.owed === 0 && returned.state.t - rewound.state.t < 10_000, `half an hour inside the rewound hour was credited (${returned.state.t - rewound.state.t} ms)`);
+  assert.ok(returned.state.t - rewound.state.t < 10_000, `half an hour inside the rewound hour was credited (${returned.state.t - rewound.state.t} ms)`);
+  // Only the half hour that was used comes off the debt.
+  assert.ok(returned.owed >= 1_700_000 && returned.owed <= 1_810_000, `half an hour away left ${returned.owed} ms of the rewound hour owed`);
 
   // A v2 save this build cannot read, beside the good round 1 save: kept byte for byte, copied aside, never replaced.
   const unread = await page.evaluate(SAVE => {

@@ -64,10 +64,12 @@ export function envelope({ state, at, revision, theme, owed = 0, old = null, pri
 }
 
 // Wall time to credit. A clock that moved backwards never freezes the run: the save follows the wall at once and the
-// size of the jump is remembered. The next away-sized gap (longer than LIVE) is shortened by up to that size, once.
+// size of the jump is remembered. Each later away-sized gap (longer than LIVE) is shortened by what is still owed, and
+// only the part it used is taken off the debt.
 export function clock({ at, owed = 0 }, wall) {
   if (wall < at) return { at: wall, owed: owed + (at - wall), credit: 0 };
   const gap = wall - at;
   if (gap <= LIVE || !owed) return { at: wall, owed, credit: gap };
-  return { at: wall, owed: 0, credit: gap - Math.min(gap, owed) };
+  const used = Math.min(gap, owed);
+  return { at: wall, owed: owed - used, credit: gap - used };
 }

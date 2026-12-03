@@ -87,6 +87,9 @@ function decide(p, state, view) {
     if (choice === 'b' && L.canB) return ['b'];
     return L.canA ? ['a'] : L.canB ? ['b'] : null;
   }
+  // A flagged unit that waits comes before a move: a crew left idle by the pile gets its work back from the bench,
+  // and sending it on instead can go round for ever.
+  if (p.send && p.bench !== 'never' && view.source?.src === 'pile' && view.sendable.length) return benchStep(state, p.aim);
   if (p.send) {
     // The first idle crew goes to the first district with room that is not the one it already stands in.
     for (const i of view.idleCrews) {
