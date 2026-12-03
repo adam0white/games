@@ -42,6 +42,110 @@ Cold carried 32 protein home on the airway and lost at wave 5.8 on average.
 - col [1.3,3,18] with first aid (30 seeds): airway learner 50% / 80%, knee 17% / 30%.
 - Knee with ring 170 only: cold 45%, learner 30%.
 
+- Learner's "grow before opening" threshold, at 1, 2, 3 or 4 pools (40 seeds, on the economy of that moment): airway
+  first try 70 / 80 / 80 / 80%, second 97.5 / 90 / 97.5 / 97.5%; knee first 57.5 / 45 / 57.5 / 57.5%. Kept at 1 (the
+  literal rule the brief names); the bot was not fitted to the band.
+- Without growth aid: the learner's longest stretch with nothing affordable in airway waves 1 to 4 was 18 to 20 s on
+  the median seed and 37 to 51 s at worst (a full board, protein below a growth). Hence first aid that counts growths.
+- Growth aid on the knee too: knee cold 77.5%, learner 57.5%. Dropped; growth aid is airway only.
+- Airway aid after 11.5 s: learner 80 / 87.5%. Aid through wave 3 only: worst stall 53.65 s.
+- Airway ring 110 / 130 / 150 (rest as chosen): learner 0 / 0 / 17.5%; cold 2.5 / 15 / 87.5%.
+- Airway collector variants (none, [1.2,2,18], [1.4,2,20], [1,3,20], [1.2,3,16]): learner 82 to 95%, the plan keeps 87
+  to 88% in all of them.
+- With the new economy and the 0.3.1 waves the plan kept 88% on the airway (0.3.1: 75%), Calm 90 to 93% (70%),
+  never-signal 74% (50%). Airway `base` 1.5 / 2 / 2.5 / 3: no change (88%). So the waves were raised instead:
+  waves 6 to 8 times 1.25: learner 43 / 45%, plan 72%; times 1.5: learner 15%; from wave 5 times 1.3: 38%; from wave 4
+  times 1.3: 13%; from wave 7 times 1.6: 10%; times 1.1 from wave 6: learner 73 / 83% but Calm 20% and the breath line
+  fails; times 1.15: 55 / 60%; from wave 7 times 1.12: 63 / 73%; times 1.2: 53 / 55%. Chosen: one more of each kind in
+  waves 6, 7 and 8.
+- Knee: no collector change: learner 35 / 38%; no first aid: 5 / 5%; col [1.2,3,18]: 35 / 55%; ring 150: 45 / 55%;
+  col [1.5,3,20]: learner 57 / 68% but the player without eaters wins 17% at 12 seeds (check e3 allows 10%);
+  col [1.3,3,20]: 57 / 63%.
+- Signal lesson at a crowd of 2 from gut wave 4: the cold player's gut holds fell from 93% to 85% (40 seeds), 67% at 12
+  seeds (the lesson's free signal is spent on two bacteria). At 3: 88%, 75% at 12 seeds. Chosen: 3.
+
+### As built (sim.js, sites.js)
+
+| | 0.3.1 | 0.3.2 |
+|---|---|---|
+| airway ring / collector | 110 / default | 170 / `col [1.4, 3, 20]`, rest spot [200, 330] (every cell inside the ring) |
+| airway first aid | none | waves 1 to 4, after 10 s, up to the cheapest pool or growth |
+| airway waves 6, 7, 8 | bac 24 cap 9; cap 13 bac 11; bac 22 cap 13 vir 11 | one more of each kind |
+| knee ring / collector / aid | 110 / default / none | 170 / `col [1.4, 3, 20]` / waves 1 to 4, after 10 s, pools only |
+| first wave after first pool | 8 s | 12 s |
+| tissue fed while the first wave waits | yes (46 protein could be farmed) | no |
+| signal hold | 0.7 s | 0.8 s |
+| gut: crowd that teaches the signal | 4 | 4; from wave 4: 3 |
+
+### After (final code, `node bots.mjs 40`; sim)
+
+| place  | cold       | cold-learner first | second | sensible (kept) |
+|--------|------------|--------------------|--------|-----------------|
+| gut    | 88% (93%)  | not banded         |        | 100% (92%)      |
+| airway | 75% (0%)   | 73% (0%)           | 85%    | 100% (85%; 75%) |
+| knee   | 55% (0%)   | 48% (0%)           | 57%    | 100% (73%; 53%) |
+
+In brackets: 0.3.1. Airway A5: the learner's longest stretch with nothing affordable in waves 1 to 4 is 9.9 s (median
+and worst). Proof the measurement can fail: `--mutate=oldland` (the 0.3.1 economy on later places) gives the learner 0%
+(check z12; bots A1, A2, A3), `--mutate=aidspots` breaks A5.
+
+### Bands that moved, and why
+
+- B0 "later places keep their teeth: cold holds at most 20%" is replaced by A6 (cold may still lose; not 100%). The
+  brief asks for a second place a newcomer can hold; cold now holds the airway on 75% and the knee on 55%.
+- Airway plan tissue 75% to 85%, knee 53% to 73%: a wider ring and a faster collector bring more protein home for
+  every player, the plan included. L3, L5 to L8 and L11 still pass unchanged.
+- Airway Calm by the plan 70% to 40% (the heavier last waves make the plan signal); the breath line still holds (40%
+  with the breath, 85% without). Never-signal keeps 61% (50%), C3 airway passes (85% vs 61%).
+- Gut cold 93% to 88%: the signal lesson now comes at three in a ring from wave 4, and the bot follows it. B0's band
+  (at least 75% with the screen, far above without) still passes at 12 and 40 seeds.
+- Check e4 was stating "nothing else is left" loosely (two lines of advice counted as "more is left"). It now says it
+  exactly: a second loss may hear the same lines only when `advise` has no other line for that run. Found because an
+  airway run now ends with exactly two things to say.
+- Check 16 and the signal threshold check were rewritten for the new rules (the tap that closes a card moves nothing;
+  799 ms does not signal, 801 ms does).
+
+### OPEN (not met; printed as OPEN by `node bots.mjs`, bands not moved)
+
+- **Following the screen does not beat ignoring it on later places.** Airway: learner 73%, cold 75%. Knee: learner
+  48%, cold 55%. Growing before opening is not better than opening everywhere under this economy. The brief's bands
+  are met; the order of the two bots is not what the bands were meant to show.
+- **Knee second try 57%.** The brief sets no band for it; the loss card's advice lifts the learner by 9 points only.
+- **C2 airway: the Net's stacking slow** is worth 1 point (72% vs 71%), needs 3. It was 3 points in 0.3.1.
+- **C1 trades across places:** no trait is a clear 4-point trade any more (quick +0.2 +1.4 -4.1; cool +1.4 -4.5 +2.7;
+  patient gains everywhere). With more protein the traits' costs bite less.
+- Still open from 0.3.1: C3 gut, C5 gut, C3 knee, C5 knee.
+- `hostReach` can answer "no spot reaches this cell"; no cell on the three places is that far, so the line
+  `i_host_never` is never shown today.
+- The pre-wave warning keeps its 0.3.1 words ("Coming: capsules. No Markers pool reaches their path. Tap the glowing
+  spot."); new is the ring on the warned kind's chip. Whether a newcomer acts on it is not known without a player.
+- Not played by a person. Every number here is a scripted player.
+
+### Ledger (brief item, status, evidence)
+
+1. Airway fair second place: bands A1 to A6 pass (bots.mjs 40). Ghost ring once per place: check z11, walk shot.
+   Warning before the loss: ring on the chip (art.js `coming`), breath line reworded. Own tissue: check z11, walk.
+2. Signal: check z9 (label, short tap, fires when full, lesson at three from wave 4); mutations quiettap, lateteach.
+3. Taps: check 16 (mutation tapthrough); ring drawn moving (walk shot 06c); card never over the chips (walk asserts at
+   390x844 and 320x568); 12 s (check z3, mutation shortfirst).
+4. Taken cell count and reach: check z6, walk shot 15b. Marrow from the win card: check z10 (nomarrow). Map tab row
+   fixed, KNOWN legend, fungus chip, privacy text: walk shots at both sizes (looked at).
+5. Closure: no feeding while waiting z2 (feedwait); refused campaign needs two taps A4 (onetapcamp); retry never below
+   0, also from a stored 0.3.1 checkpoint z4 (debtretry); small-games card (marks.js reader: the campaign counts only
+   with at least one mark); non-integer spot z1 (anyspot); A4 gap z7 (a4gap); A5 gap z8 (a5gap). Old saves: check 0
+   loads 0.3.0 and 0.3.1 mid-run saves (fixtures/r31-run-*.json were written by the 0.3.1 code).
+
+### Verified where (0.3.2)
+
+- Sim rules and page rules: `node check.mjs` in Node (the page runs in a vm harness with a fake DOM; not a browser).
+- Bands: `node bots.mjs 40`, Node, scripted players.
+- Looks and layout: `walks/campaign.mjs` in headless Chromium with touch, 390x844 (EN) and 320x568 (TR); screenshots
+  read by the builder: menu notice, ghost ring, own-tissue toast, card above the wave chips, short-tap toast, signal
+  button, taken cell with its count, win card with the marrow button, map with the tab row at the top.
+- `kit/check/phone.mjs defence`: WebKit and Chromium, both ok.
+- Not verified: a real phone; a person; 768x1024, 1280x720 and phone sideways were not walked again this round (no
+  layout rule changed for them except the map's top alignment).
+
 ## Round 3.1 (2026-12-02, version 0.3.1): the first place for a cold player
 
 Brief: the four round 3 reviews (code, two cold plays, depth). A cold player lost the gut three times and never saw

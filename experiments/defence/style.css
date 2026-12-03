@@ -31,7 +31,8 @@ button[hidden] { display: none; }
 .opts .setting button.on { background: #ffb347; color: #3a1a10; border-color: #ffb347; }
 #menuOpts[hidden] { display: none; }
 .lab-notice { font-size: .74em !important; line-height: 1.3 !important; opacity: .8; margin: .3em auto !important; max-width: 26em; }
-.lab-notice a { display: inline-grid; min-width: 52px; min-height: 44px; place-items: center; touch-action: manipulation; }
+/* 0.3.2: a finger-sized link that does not make its line taller (the 44px box left a blank line in the notice) */
+.lab-notice a { display: inline-block; min-width: 52px; text-align: center; padding: 15px 4px; margin: -15px 0; touch-action: manipulation; }
 .kit-home { color: #ffd98a; }
 
 /* the top bar: tissue, protein, wave, memory, pause */
