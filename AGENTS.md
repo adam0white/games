@@ -27,9 +27,9 @@ Owner, 2026-11-23, revised 2026-11-28: the strongest sessions plan, review and d
 
 Owner: "we need to respect the players more. Like not changing the daily selection and data when adding new games, not changing the order of games or dailies. People will care about consistency."
 
-- No reshuffling. Adding a game or content never changes a past or present day's pick, three, daily or board. A daily or pick draws only from entries that existed on that day (a join date, or a `*_FROM` date switch in the game), with a seed that does not depend on later entries. The small games' home ranks each game by its own seed (`experiments/small/marks.js`); `scripts/stable-picks.test.mjs` enforces it.
+- No reshuffling. Adding a game or content never changes a past or present day's pick, three, daily or board. A daily or pick draws only from entries that existed on that day (a join date, or a `*_FROM` date switch in the game), with a seed that does not depend on later entries. The small games' home ranks each game by its own seed (`experiments/small/marks.js`), and `scripts/stable-picks.test.mjs` enforces that for the home. The per-game dailies draw from content lists inside each game with no such test yet (`experiments/small/NOTES.md`, "Stable picks"); add content there behind a `*_FROM` date.
 - No reordering. Lists players see (`SMALL`, `MAIN`, `DAILIES`, the boards' `DAILY`, `CLUB_GAMES`) grow only at the end. The same test pins their order as of 2026-12-03.
-- Saves never move. Keys and formats stay; saves are keyed by slug, never by a position in a list.
+- Saves never move. Keys and formats stay; saves are keyed by slug, not by a position in a list (the one exception, `hub:small:at`, is the deck position for the session only).
 - Removal needs a plan for the days it was picked: remove at the start of a UTC day on which it is not drawn, and write down what those days show instead (docs/runbooks/small-games.md, "Removing a game").
 
 ## Open work: one list in beads (owner, 2026-11-25)

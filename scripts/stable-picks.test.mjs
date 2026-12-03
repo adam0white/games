@@ -92,7 +92,7 @@ for (const kind of ['quick', 'think', 'calm']) for (const joined of ['2026-12-04
 }
 
 // ---------- order: lists only grow at the end ----------
-// Each list as it stood on 2026-12-03. A new entry goes after these; adding one, also add it here.
+// Each list as it stood on 2026-12-03. Every entry must be here, in order: adding one, add it at the end here too.
 const KNOWN_SMALL = ['night-bells', 'wild-pour', 'night-podwire', 'wild2-face-shift', 'night-channels', 'night-sand', 'night-splitlight', 'ring', 'pitch', 'night-saltplate', 'night-rubbing', 'thankful', 'fixit', 'ducklings', 'harvest', 'duel', 'alibi', 'grapevine', 'borrowed', 'flock', 'advisors', 'defence', 'pair', 'intern', 'sling', 'vine'];
 const KNOWN_MAIN = ['/lantern/', '/ant-promotion/', '/kitchen/', '/haul/', '/cinderhill/', '/exile/', '/crumbwar/'];
 const KNOWN_DAILIES = ['lantern', 'grapevine', 'harvest', 'flock', 'vine', 'sling', 'night-bells', 'wild2-face-shift', 'wild-pour'];
@@ -101,6 +101,7 @@ const KNOWN_CLUB = ['lantern-daily'];
 
 // Known entries keep their order; one that is gone must be gone on purpose (a removal plan, AGENTS.md); new ones follow.
 function growsAtEnd(now, known, what) {
+  for (const x of now) assert.ok(known.includes(x), `${what}: ${x} is not in this test's list; add it at the end`);
   const kept = known.filter(x => now.includes(x));
   assert.deepEqual(now.slice(0, kept.length), kept, `${what}: a known entry moved, or a new one was put ahead of it`);
 }
@@ -121,5 +122,7 @@ test('the order check catches a moved game', () => {
   const moved = [...KNOWN_SMALL]; moved.push(moved.splice(moved.indexOf('sling'), 1)[0]);
   assert.throws(() => growsAtEnd(moved, KNOWN_SMALL, 'moved'));
   assert.throws(() => growsAtEnd(['zz-new', ...KNOWN_SMALL], KNOWN_SMALL, 'inserted'));
-  assert.doesNotThrow(() => growsAtEnd([...KNOWN_SMALL, 'zz-new'], KNOWN_SMALL, 'appended'));
+  assert.throws(() => growsAtEnd([...KNOWN_SMALL, 'zz-new'], KNOWN_SMALL, 'appended but not listed'));
+  assert.doesNotThrow(() => growsAtEnd([...KNOWN_SMALL, 'zz-new'], [...KNOWN_SMALL, 'zz-new'], 'appended and listed'));
+  assert.doesNotThrow(() => growsAtEnd(KNOWN_SMALL.filter(x => x !== 'ring'), KNOWN_SMALL, 'removed'));
 });

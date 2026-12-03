@@ -21,8 +21,8 @@
 export const PLAYERS = ['solo', 'same-phone', 'friend-link', 'online'];
 export const playersOf = game => [].concat(game.players ?? []);
 // UTC days. The first twelve were on the three draft homes (archive/lab/hub-a, -b, -c) by 2026-11-24 with the same seeds;
-// the ten from the experiments page shipped 2026-11-29 06:15 UTC; Two Advisors 2026-12-02 08:17 UTC; Body Defence, Know
-// Each Other and Intern to CEO 2026-12-02 23:03 UTC (PR 725), so their first whole day is 2026-12-03.
+// the ten from the experiments page merged 2026-11-29 06:15 UTC; Two Advisors 2026-12-02 08:17 UTC; Body Defence, Know
+// Each Other and Intern to CEO 2026-12-02 23:03 UTC (PR 725, deployed 23:06), so their first whole day is 2026-12-03.
 export const JOINED = {
   'night-bells': '2026-11-24', 'wild-pour': '2026-11-24', 'night-podwire': '2026-11-24', 'wild2-face-shift': '2026-11-24',
   'night-channels': '2026-11-24', 'night-sand': '2026-11-24', 'night-splitlight': '2026-11-24', ring: '2026-11-24',

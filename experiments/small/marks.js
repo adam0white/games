@@ -36,7 +36,8 @@ const LEGACY = `night-bells q 11-24, wild-pour q 11-24, night-podwire q 11-24, w
   borrowed t 11-29, flock t 11-29, advisors t 12-02, defence t 12-03, pair q 12-03, intern c 12-03, sling c 11-29, vine t 11-29`
   .split(',').map(e => { const [slug, k, d] = e.trim().split(' '); return { slug, kind: KINDS.find(kind => kind[0] === k), joined: '2026-' + d }; });
 const FIRST = '2026-11-24';   // a ?day= before any game joined draws from the first twelve
-const pool = (list, day) => list.filter(game => game.joined <= (day < FIRST ? FIRST : day));
+// A game with no join day (a catalogue cached from before 2026-12-03) counts as joined from the start, never as absent.
+const pool = (list, day) => list.filter(game => !(game.joined > (day < FIRST ? FIRST : day)));
 const lowest = (games, key) => { let best = null, low = Infinity; for (const game of games) { const v = seeded(key + game.slug)(); if (v < low) { low = v; best = game; } } return best; };
 // The catalogue entry for a slug the old draw names; a game that has since left the catalogue gives way to the rank draw.
 const entry = slug => SMALL.find(game => game.slug === slug) ?? null;
