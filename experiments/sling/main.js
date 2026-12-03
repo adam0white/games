@@ -502,13 +502,19 @@ async function boardCall(body) {
     return { place: Number.isInteger(out.place) ? out.place : 0, rows: out.rows.filter(r => r && typeof r.n === 'string' && Number.isInteger(r.s) && r.s >= 1 && r.s <= 1000000).slice(0, 20) };
   } catch { return { error: 0 }; } finally { clearTimeout(timer); }
 }
+// A board score is 1,000,000 - 1,000 per seed - 1 per second (sim.js score), which reads as a broken number (995,997).
+// A row shows what it means: "4 seeds · 3s". A number that does not decode is shown as it is.
+function rowScore(v) {
+  const rest = 1000000 - v, seeds = Math.floor(rest / 1000);
+  return seeds >= 1 ? t(seeds === 1 ? 'rowOne' : 'row', { s: seeds, t: rest % 1000 }) : String(v);
+}
 function rows(out) {
   $('rows').replaceChildren();
   // A row with b: 1 is a computer player written by the server: it gets a tag and no number, so places count people only.
   let k = 0;
   for (const r of out.rows) {
     const li = document.createElement('li'), n = document.createElement('span'), v = document.createElement('b');
-    n.textContent = r.b === 1 ? r.n.slice(0, 16) : `${++k}. ${r.n.slice(0, 16)}`; v.textContent = r.s; li.append(n);
+    n.textContent = r.b === 1 ? r.n.slice(0, 16) : `${++k}. ${r.n.slice(0, 16)}`; v.textContent = rowScore(r.s); li.append(n);
     if (r.b === 1) { const tag = document.createElement('span'); tag.className = 'bot-tag'; tag.textContent = t('botTag'); li.className = 'bot'; li.append(tag); }
     li.append(v); $('rows').append(li);
   }

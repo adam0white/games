@@ -38,14 +38,25 @@
         <h1 id="heading"></h1>
         <p id="voice" hidden></p>
         <p id="story"></p>
+        <div id="facts" class="facts" hidden></div>
+        <div id="spring"></div>
+        <div id="status" hidden><div class="statline"><span id="statusLabel"></span><strong id="statusNumber"></strong></div><progress id="progress" max="1" value="0"></progress></div>
+        <div id="panel" hidden></div>
+        <div id="lead"></div>
         <div id="instrument" hidden>
           <div class="dialLabel"><label for="gauge" data-i18n="gauge"></label><output id="gaugeValue" for="gauge"></output></div>
           <div class="ruler"><i id="band"></i><i id="target"></i><i id="aim" hidden></i><i id="rest" hidden></i><input type="range" id="gauge" min="0" max="100" step="1" value="0"></div>
         </div>
-        <div id="status" hidden><div class="statline"><span id="statusLabel"></span><strong id="statusNumber"></strong></div><progress id="progress" max="1" value="0"></progress></div>
-        <div id="panel" hidden></div>
-        <div id="facts" class="facts" hidden></div>
         <div id="actions"></div>
+        <div id="strip" hidden>
+          <div class="bars">
+            <div class="bar" id="barA"><small id="barAText"></small><progress id="barAFill" max="1" value="0"></progress></div>
+            <div class="bar" id="barB"><small id="barBText"></small><progress id="barBFill" max="1" value="0"></progress></div>
+          </div>
+          <div id="stripCrews" class="crews"></div>
+          <button id="suggest" type="button" class="cell"><b id="suggestName"></b><small id="suggestNote"></small><i id="suggestCost"></i></button>
+          <small id="lessonLine"></small>
+        </div>
         <div id="playFoot" hidden></div>
         <div id="ledger" hidden></div>
         <div id="menuLinks"><div id="recording"></div><div id="recordCover"></div><div id="back"></div></div>

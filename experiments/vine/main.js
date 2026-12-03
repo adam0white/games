@@ -1,6 +1,6 @@
 import * as sim from './sim.js';
 import { draw } from './art.js';
-import { fairSeed, dailySeed } from './gardener.js';
+import { fairSeed, dailyBedSeed } from './gardener.js';
 import { sound } from '../kit/audio.js';
 import { hint } from '../kit/hint.js';
 import { home } from '../kit/home.js';
@@ -139,7 +139,7 @@ function begin(level, how = 'bed') {
   let seed = sim.bedSeed(level);
   if (mode === 'endless') seed = fairSeed(sim, level, (arbourSeed + Math.imul(level, 65537)) >>> 0, mode, pace);
   // A daily keeps the day it began on: one won after midnight is still that night's glasshouse, saved and shared as it.
-  if (mode === 'daily') { playDay = today(); seed = fairSeed(sim, 1, dailySeed(playDay), mode); }
+  if (mode === 'daily') { playDay = today(); seed = dailyBedSeed(sim, playDay); }
   s = createBed(level, seed, mode, { pace });
   started = false; cuts = 0; snip = null; reveal = 0; debt = 0; lastDraw = -1;
   shown = null; g = timing(); wonAt = 0; stepsKey = ''; cueKey = '';

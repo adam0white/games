@@ -83,22 +83,34 @@ export function gardener(kind, seed = 1) {
 
 // A generated bed (endless arbour, daily glasshouse) is only offered if the skilled gardener can take two stars on
 // it. Tries the seed, then the next few; returns the seed to use. The sim is passed in so a check can swap it.
-export function fairSeed(sim, level, seed, mode, pace = 'brisk', tries = 8) {
+// casual (2026-12-03): { runs, wins }. The skilled gardener alone let through beds where the bindweed reaches the window
+// in 4 to 7 seconds and only flawless cutting wins: over 40 daily beds the casual gardener won 0 of 6 runs on 13 (the
+// owner called the bed of 2026-12-03 impossible). With casual set, the bed is offered only if the casual gardener also
+// wins `wins` of `runs` runs at the brisk pace; if no seed passes both, the best seed the skilled gardener passed is used.
+export const DAILY_CASUAL = { runs: 4, wins: 3 };
+export function fairSeed(sim, level, seed, mode, pace = 'brisk', tries = 8, casual = null) {
   const paces = mode === 'daily' ? Object.keys(sim.PACE) : [pace];
-  const canPass = (use, pace) => {
-    const s = sim.createBed(level, use, mode, { pace }), step = gardener('skilled', use);
+  const play = (use, pace, who, g) => {
+    const s = sim.createBed(level, use, mode, { pace }), step = gardener(who, g);
     while (s.status === 'growing' && s.time < 200) {
       const a = step(s);
       if (a?.aim) sim.aim(s, a.aim.x, a.aim.y); else if (a?.cut) sim.prune(s, a.cut.from.x, a.cut.from.y, a.cut.to.x, a.cut.to.y);
       sim.tick(s);
     }
-    return sim.stars(s) >= 2;
+    return s;
   };
+  const canPass = (use, pace) => sim.stars(play(use, pace, 'skilled', use)) >= 2;
+  const casualWins = use => { let w = 0; for (let g = 1; g <= casual.runs; g++) w += play(use, 'brisk', 'casual', g * 7 + use).status === 'won'; return w; };
+  let best = null;
   for (let k = 0; k < tries; k++) {
     const use = (seed + Math.imul(k, 7919)) >>> 0;
-    if (paces.every(pace => canPass(use, pace))) return use;
+    if (!paces.every(pace => canPass(use, pace))) continue;
+    if (!casual) return use;
+    const w = casualWins(use);
+    if (w >= casual.wins) return use;
+    if (!best || w > best.w) best = { use, w };
   }
-  return seed >>> 0;
+  return best ? best.use : seed >>> 0;
 }
 
 // The daily glasshouse's starting seed for a local date (YYYY-MM-DD); fairSeed() then picks from it. Until DAILY_MIX_FROM
@@ -106,4 +118,7 @@ export function fairSeed(sim, level, seed, mode, pace = 'brisk', tries = 8) {
 // same for months (sweep 2026-12-02: the right side from 1 January to 28 October). From then the date is hashed.
 // Earlier dates keep their digits, so a glasshouse already played stays the same.
 export const DAILY_MIX_FROM = '2026-12-05';
+// From this local date the daily bed must also pass the casual gardener (DAILY_CASUAL). Earlier dates keep their bed.
+export const DAILY_FAIR_FROM = '2026-12-04';
+export const dailyBedSeed = (sim, day) => fairSeed(sim, 1, dailySeed(day), 'daily', 'brisk', 8, day >= DAILY_FAIR_FROM ? DAILY_CASUAL : null);
 export const dailySeed = day => (day >= DAILY_MIX_FROM ? fnv1a('night-vine:' + day) : Number(day.replaceAll('-', ''))) >>> 0;

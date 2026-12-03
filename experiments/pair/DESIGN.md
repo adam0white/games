@@ -1,4 +1,4 @@
-# Know Each Other: design (round 2, 2026-12-02)
+# Know Each Other: design (round 2, 2026-12-02; round 4, 2026-12-03 below)
 
 A quick, light game for two: "How well do you know each other?" On one phone (pass and play) or on two phones. About
 seven minutes on one phone, under six on two.
@@ -94,3 +94,60 @@ off (`trace: false`); answer cards are still `role="radio"`, labelled "Answer n"
     word the page asks for exists; respectful words; gender steers nothing. Known bad: a Turkish idea dropped.
 13. No scroll or overlap at 320x568 on the play screens, English and Turkish (the about card scrolls with Save kept in
     reach).
+
+## Round 4 (2026-12-03, owner feedback)
+
+- Bank: 113 questions (62 tastes, 22 wishes, 29 light), each game still 8. 110 of them end with "None of these" and
+  "Something else": fixed option ids, never free text; they score like any card and give no gift idea.
+- One screen per question: a "You" row and a "Them" row of the same shuffled cards; either can change until Submit. The
+  number of changes, the time, and whether the "Them" row was tapped first are kept as play cues.
+- One phone: a setting (and a one-tap offer on the first hand-over) for "all in one go": each player answers every
+  question in one turn, then the reveals run together. Default stays turns.
+- Keep going: after 8, a card offers 4 more (up to 5 sets) or "See how you did". Two phones: both must tap Keep going;
+  either one's "See how you did" ends it for both. Stop early: on every play screen; it ends the game only when both
+  agree (on two phones a stop vote is a move; the other phone gets a line with a button).
+- While waiting on two phones: answer ahead, a just-for-fun question nobody scores or keeps (16), About you, a nudge
+  (vibrate and shake, at most one per 10 s) and six emojis (sent as an index, at most one per 1.5 s).
+- Hidden gift guide: the phone that makes the code may tick "keep the gift ideas for me" (offered only on a phone that
+  has seen a sheet). The tick rides in its sealed profile and is remembered for that pair. The other phone then never
+  builds, offers or shows a sheet. Limit: it is the same static code on both phones; a partner who reads the source or
+  the storage can find out a sheet exists. Nothing of A's sheet ever goes to B's phone.
+- Fill for a lazy partner: About ... can be filled for the other player (one phone: for the other player; two phones:
+  for the partner, kept only on this phone). Their own answers win; filled lines say "you said".
+- Play style: from the picks alone, a kind word per player (Kindred spirit, Sharp eye, Open mind, Easy-going, Free spirit): never a score of a person.
+- Default names: two random animals (24, EN/TR) instead of "Player 1/2".
+- Share: the score and the address, never an answer.
+- Argue it out (after the first set, on the keep-going card): 8 s, looks like a button-mashing contest (the bar follows
+  the pushes). Three variants: tug of war (Pull! / Let go), last word (But... / Tell me more), who is right (I am right! /
+  You might be right). The reveal: whoever gave way wins; both gave way, both win (and who was first); nobody, nobody.
+  Two phones: each plays blind; the tallies meet over the table (plain push/give counts, not secret) and both phones show
+  the same reveal.
+- Other games for two: the keep-going card shows a pointer that grows with play (k = sets in this game + games finished
+  on this phone, at most 2): nothing, one line, a card of three, then "picked for you two" with a big button. Once per
+  set, never in the way. The end screen lists all of them with a playful pick from the pair's trait (made up, not
+  measured).
+- Follow: on two phones a tap on another game sends [GO, game index, room] to the partner, who gets "Ada went to Paper
+  Pitch, join them?" with one tap. Paper Pitch gets a fresh room code so both land at one table; the others just open.
+- Club: at the end of a pair's second game together on two phones, "Race together": one phone makes a friends' club
+  (kit/club.js, name of the two animals, never player names), its code goes sealed over the table, the other joins with
+  one tap; both get the /today/?club=CODE link.
+
+## Round 4 lab record
+
+rec.start: settings, language, mode, flow, n, about ids per seat (age band, gender id, tag ids; 'other' when filled by
+the partner). Events while a run is open: `round` {q, k, p, s, g, hit, mirror, ms, ch, them, mode, flow} per seat and
+question; `more` {sets}; `stop` {k}; `poke` {kind}; `argue` {v, kind, seats: [{p, push, give, win, loud}]}; `promo`
+{step, shown, tap} (slugs). Outside a run (own record): `promo` taps from the end screen and follows, `club` {kind:
+make|join}. End: score, of, best, rounds, sets, stopped, seconds, cues per seat {style, mirror, right, extra, them, ms,
+ch}. Never names, free text, colours, the pair id, club or table codes.
+
+## Round 4 pass lines (check.mjs section 13 and link-check.mjs)
+
+14. Hidden guide: B's phone computes no sheet when A hid it. Known bad: `hideleak`.
+15. Stop needs both. Known bad: `onestop`. All in one go never shows the other's answer before both answered. Known
+    bad: `batchpeek`.
+16. Lab records carry no names or free text. Known bad: `labname`. None/other on most questions: `noextra`. EN/TR keys
+    and idea counts: `trkey`.
+17. Argue: over 2000 random tallies the one who pushed more and never gave way never wins. Known bad: `pusherwins`.
+18. Other games grow none, line, card, pick. Known bad: `promoflat`. Follow indexes fixed, unknown ignored, room only
+    for pitch: `followshift`. The club code travels sealed: `clubopen`.

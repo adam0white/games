@@ -401,11 +401,9 @@ const json = JSON.stringify;
 // The checked day: today's pick is Podwire; tonight is Pour, Night Sand, Thankful Garden. Night Bells has one level
 // cleared (1 / 24). The rest is what the drafts left: Saltplate opened, a two-night streak up to yesterday, and
 // tonight's first stop opened on a draft (no time, so a win reported later can never be counted for it).
-// It was 2026-11-24 with twelve games; the seeds run over the whole catalogue, so with twenty-two (2026-11-29) the
-// same night fell on 2041-09-23; with Night Vine moved from calm to think (as its 2026-11-29 rebuild plays) it falls on
-// 2029-04-24, the first day after 2026-11-24 with this pick and these three. With the four games of 2026-12-02 (26)
-// it falls on 2064-01-10 (found by trying each day from 2026-11-25; docs/runbooks/small-games.md, "The checked day").
-const DAY = '2064-01-10', YESTERDAY = '2064-01-09';
+// It is 2026-11-24, the night the drafts first drew it. Since 2026-12-03 a past day's draw never changes when games are
+// added (experiments/small/marks.js, scripts/stable-picks.test.mjs), so this day stays put.
+const DAY = '2026-11-24', YESTERDAY = '2026-11-23';
 const smallSeed = {
   'night-bells:save': json({ v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], best: 0, sound: true, tries: 1, look: 'amber' }), 'night-bells:hint': '1',
   'hub:opened': json({ 'night-saltplate': '2026-11-20', 'wild-pour': DAY }),

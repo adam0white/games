@@ -5,10 +5,14 @@
 //   pair:local:v1  { v: 1, names: [a, b], colours: [a, b], details: [a, b] }   the two players on this one phone
 //   pair:pairs:v1  { v: 1, pairs: [{ id, key, name, colour, details, tries, games, at }] }   remembered two-phone pairs
 //   pair:keys:v1   { v: 1, keys: { CODE: { jwk, at } } }               a pairing in progress (cleared when it completes)
+//   pair:hide:v1   { v: 1, seen: bool, pairs: [pair ids] }              a sheet was seen here; pairs whose sheet this phone hides
+//   pair:filled:v1 { v: 1, local: [bool, bool], pairs: { id: details } } details one player filled in for the other
+//   pair:extra:v1  { v: 1, argues: n, clubs: { id: CLUBCODE } }          argue-it-out rounds played; a club per pair
 // A value of another version, or none, reads as empty: nothing is guessed from it.
 import { cleanDetails, COLOURS } from './sim.js';
 
 export const ME = 'pair:me:v1', LOCAL = 'pair:local:v1', PAIRS = 'pair:pairs:v1', KEYS = 'pair:keys:v1', PREFS = 'pair:prefs';
+export const HIDE = 'pair:hide:v1', FILLED = 'pair:filled:v1', EXTRAS_KEY = 'pair:extra:v1';
 export const PAIRS_CAP = 12;
 const name = v => String(v ?? '').trim().slice(0, 14);
 const colour = (v, d) => (COLOURS.includes(v) ? v : d);
@@ -59,4 +63,28 @@ export function readKeys(raw, now = Date.now()) {
   const keys = {};
   for (const [code, k] of Object.entries(raw.keys)) if (/^[A-Z]{4}$/.test(code) && k && typeof k.jwk === 'object' && now - (Number(k.at) || 0) < 864e5) keys[code] = { jwk: k.jwk, at: Number(k.at) };
   return { v: 1, keys };
+}
+
+// The hidden cheat sheet: whether this phone has seen a sheet (only then is "keep the gift ideas for me" offered), and
+// the pairs it keeps the sheet to itself with.
+export function readHide(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v !== 1) return { v: 1, seen: false, pairs: [] };
+  return { v: 1, seen: !!raw.seen, pairs: Array.isArray(raw.pairs) ? [...new Set(raw.pairs.filter(id => hex(id, 16)))].slice(0, PAIRS_CAP) : [] };
+}
+// Details filled in for the other player: on this phone (local[p]: player p's details in pair:local:v1 were filled in
+// by the other one) and per remembered pair (what this phone's player filled in for that partner).
+export function readFilled(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v !== 1) return { v: 1, local: [false, false], pairs: {} };
+  const pairs = {};
+  for (const [id, d] of Object.entries(raw.pairs ?? {})) if (hex(id, 16) && cleanDetails(d)) pairs[id] = cleanDetails(d);
+  return { v: 1, local: [0, 1].map(i => !!raw.local?.[i]), pairs };
+}
+
+// Small extras: how many "argue it out" rounds this phone has played (the next variant follows it), and the friends' club
+// made or joined with each remembered pair (so the club is offered once, then shown as a link).
+export function readExtra(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v !== 1) return { v: 1, argues: 0, clubs: {} };
+  const clubs = {};
+  for (const [id, c] of Object.entries(raw.clubs ?? {})) if (hex(id, 16) && /^[A-HJ-NP-Z2-9]{8}$/.test(c)) clubs[id] = c;
+  return { v: 1, argues: Math.max(0, Math.min(1e6, Math.floor(Number(raw.argues) || 0))), clubs };
 }

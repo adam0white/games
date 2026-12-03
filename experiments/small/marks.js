@@ -20,13 +20,38 @@ export const today = askedDay(asked);
 export const dayBefore = day => new Date(Date.parse(day + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export { seeded }; // FNV-1a hash into mulberry32 (kit/seed.js)
-export const pickFor = day => SMALL[Math.floor(seeded('pocket ' + day)() * SMALL.length)];
 export const KINDS = ['quick', 'think', 'calm'];
-// One quick game, one to think about, one calm one. The deck's pick of the day is left out, so the two do not start
-// on the same game. Same seeds as the drafts, so a night begun there is the same night here.
+// Stable picks (owner, 2026-12-03: "not changing the daily selection and data when adding new games"). Two eras:
+// - Before RANK_FROM: the old draw (an index into the list), over LEGACY, the catalogue as it stood, each game from its
+//   join day. It gives what players saw on 2026-12-03 and on the days before; LEGACY never changes again.
+// - From RANK_FROM: each game eligible that day (joined on or before it) gets its own number from the day and its slug;
+//   the lowest wins. A game added later only takes part from its join day, and then it either wins or changes nothing,
+//   because no other game's number depends on the list.
+// The deck's pick of the day is left out of tonight's three, so the two do not start on the same game.
+export const RANK_FROM = '2026-12-07';
+// 'slug kind joined', in the catalogue's order on 2026-12-03. Frozen: the old draw depends on this exact list.
+const LEGACY = `night-bells q 11-24, wild-pour q 11-24, night-podwire q 11-24, wild2-face-shift q 11-24, night-channels t 11-24,
+  night-sand t 11-24, night-splitlight t 11-24, ring t 11-24, pitch t 11-24, night-saltplate c 11-24, night-rubbing c 11-24,
+  thankful c 11-24, fixit q 11-29, ducklings q 11-29, harvest q 11-29, duel q 11-29, alibi t 11-29, grapevine t 11-29,
+  borrowed t 11-29, flock t 11-29, advisors t 12-02, defence t 12-03, pair q 12-03, intern c 12-03, sling c 11-29, vine t 11-29`
+  .split(',').map(e => { const [slug, k, d] = e.trim().split(' '); return { slug, kind: KINDS.find(kind => kind[0] === k), joined: '2026-' + d }; });
+const FIRST = '2026-11-24';   // a ?day= before any game joined draws from the first twelve
+// A game with no join day (a catalogue cached from before 2026-12-03) counts as joined from the start, never as absent.
+const pool = (list, day) => list.filter(game => !(game.joined > (day < FIRST ? FIRST : day)));
+const lowest = (games, key) => { let best = null, low = Infinity; for (const game of games) { const v = seeded(key + game.slug)(); if (v < low) { low = v; best = game; } } return best; };
+// The catalogue entry for a slug the old draw names; a game that has since left the catalogue gives way to the rank draw.
+const entry = slug => SMALL.find(game => game.slug === slug) ?? null;
+function legacy(day) {
+  const list = pool(LEGACY, day), pick = list[Math.floor(seeded('pocket ' + day)() * list.length)], rand = seeded('tonight ' + day);
+  return { pick, three: KINDS.map(kind => { const p = list.filter(game => game.kind === kind && game !== pick); return p[Math.floor(rand() * p.length)]; }) };
+}
+const rankPick = day => lowest(pool(SMALL, day), 'pocket ' + day + ' ');
+const rankThree = (day, pick) => KINDS.map(kind => lowest(pool(SMALL, day).filter(game => game.kind === kind && game !== pick), 'tonight ' + day + ' '));
+export const pickFor = day => (day < RANK_FROM && entry(legacy(day).pick.slug)) || rankPick(day);
 export function threeFor(day) {
-  const rand = seeded('tonight ' + day), pick = pickFor(day);
-  return KINDS.map(kind => { const pool = SMALL.filter(game => game.kind === kind && game !== pick); return pool[Math.floor(rand() * pool.length)]; });
+  const pick = pickFor(day), drawn = rankThree(day, pick);
+  if (day >= RANK_FROM) return drawn;
+  return legacy(day).three.map((old, i) => { const game = entry(old.slug); return game && game.kind === KINDS[i] && game !== pick ? game : drawn[i]; });
 }
 
 // ---------- progress, read-only ----------
@@ -160,8 +185,8 @@ export function streak(set) {
   const alive = s.last === today || s.last === dayBefore(today);
   return { run: alive ? Number(s.run) || 0 : 0, best: Number(s.best) || 0, last: s.last, completed };
 }
-// Tonight's three as the player first saw them: a catalogue update later the same day reseeds threeFor, but a night
-// already begun keeps its games. A kept game that has left the catalogue gives way to tonight's new draw for its kind.
+// Tonight's three as the player first saw them. Adding a game no longer changes a day's draw (stable picks, above), but a
+// removed game or a changed kind still can, and a night already begun keeps its games. A kept game that has left the catalogue gives way to tonight's new draw for its kind.
 const THREE = 'hub:small:three';
 export function tonightFor(day) {
   const drawn = threeFor(day), kept = readJson(THREE, null);

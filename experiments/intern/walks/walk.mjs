@@ -89,7 +89,7 @@ async function firstChapter(page, tag) {
   const started = Date.now();
   for (let lesson = 0; lesson < 4; lesson++) {
     g = await game(page);
-    if (g.state.bench.phase === 'lit') await tap(page, 'next');
+    if (g.state.bench.phase === 'lit') { await tap(page, 'next'); await until(page, () => window.internState().state.bench.phase === 'open', 'the next unit to open'); }   // one tap: put away, next one open
     g = await game(page);
     if (g.state.bench.phase === 'closed') await tap(page, 'open');
     g = await game(page);
@@ -127,6 +127,13 @@ async function firstChapter(page, tag) {
   await shot(page, tag + '-13-people');
   await tap(page, 'tab-bench');
   await shot(page, tag + '-14-bench-tab');
+  // A flagged place may already wait: the bench tab then opened it, and the walk puts it right.
+  if ((await game(page)).state.bench.phase === 'open') {
+    g = await game(page);
+    await setGauge(page, g.state.bench.target + g.state.bench.spring);
+    await tap(page, 'test');
+    await until(page, () => window.internState().state.bench.phase !== 'hold', 'the unit to hold');
+  }
   await tap(page, 'tab-work');
   await until(page, () => window.internState().view.piled > 0, 'a flagged place', 90000);
   await shot(page, tag + '-15-flagged');
@@ -164,6 +171,7 @@ const positions = {
 const sizes = [
   { tag: 'p390', browser: webkit, context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, full: true },
   { tag: 'p664', browser: webkit, context: { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, full: false },   // a phone with the browser's bars showing
+  { tag: 'p802', browser: webkit, context: { viewport: { width: 390, height: 802 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, full: false },   // just above the short-phone rules
   { tag: 'd1280', browser: chromium, context: { viewport: { width: 1280, height: 720 }, hasTouch: true }, full: false },
   { tag: 'p320', browser: webkit, context: { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, full: false },
   { tag: 'l568', browser: webkit, context: { viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, full: false },
