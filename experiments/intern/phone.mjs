@@ -218,6 +218,19 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     }
   }
 
+  async function setDoor(shop, goal) {
+    const order = [4, 8, 12, 16, 0];
+    for (let n = 0; n < order.length; n++) {
+      const row = (await snapshot(page)).view.co.shops[shop];
+      if (row.band === goal) return;
+      const direction = order.indexOf(goal) < order.indexOf(row.band) ? 0 : 1;
+      const next = row.doors[direction];
+      assert.ok(Number.isInteger(next), `Workshop ${shop + 1} has no door step toward ${goal}`);
+      await tap(page, `#co-band-${shop}-${next}`); await settle(page);
+    }
+    assert.equal((await snapshot(page)).state.co.shops[shop].band, goal, `Workshop ${shop + 1} did not reach door ${goal}`);
+  }
+
   // One decision of the scripted player, made with the page's own controls.
   async function press(g, action) {
     const [key, a, b] = action;
@@ -241,13 +254,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
         // The card itself offers this door check: its one button sets it.
         await tap(page, '#suggest');
       } else if (key === 'band') {
-        // One step tighter or looser at a time, as the row offers it.
-        const order = [4, 8, 12, 16, 0];
-        for (let now = g.state.co.shops[a].band, guard = 0; now !== b && guard < 5; guard++) {
-          now = order[order.indexOf(now) + Math.sign(order.indexOf(b) - order.indexOf(now))];
-          await tap(page, `#co-band-${a}-${now}`);
-          await settle(page);
-        }
+        await setDoor(a, b);
       } else if (key === 'handoff') {
         assert.equal(await page.locator('#suggest').getAttribute('data-co'), 'handoff', 'the strip does not offer the handoff');
         await tap(page, '#suggest');
@@ -262,12 +269,15 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     } else if (key === 'stay') {
       // The town runs on the page's own clock: between the snapshot the scripted player decided on and this tap, the
       // wrinkle can stop waiting anywhere (another crew met it), and the question leaves the screen. Then there is nothing to press.
-      if (!(await snapshot(page)).view.route) return null;
+      why.stay++;
+      if (!(await snapshot(page)).view.route) { why.gone++; return null; }
       await askedFits();
       await tap(page, '#stay');
     } else if (key === 'send') {
       const then = view(g.state).route, live = (await snapshot(page)).view.route;
       const route = then && live && live.crew === then.crew && live.sites[0] === then.sites[0] ? then : null;
+      if (then) why.send++;
+      if (then && !route) why.gone++;
       if (route && route.crew === a && route.sites[0] === b) { await askedFits(); await tap(page, '#routeGo'); }
       else { await tap(page, '#crew-' + a); await tap(page, '#site-' + b); }
     } else if (key === 'buy') {
@@ -287,11 +297,16 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   // What the player owns that a purchase changes.
   const owned = s => JSON.stringify([s.crews.map(c => c.hands), s.jig, s.gauge]);
   const done = { split: false, slip: false, touch: false, twice: false, lack: false, asked: false };
+  // Why the routing question went unmeasured, for the message when it does: times the player chose to stay or send
+  // with a question up, and how each chance was lost (question gone by the tap, another tab, no button drawn).
+  const why = { stay: 0, send: 0, gone: 0, tab: 0, button: 0 };
   const seenIn = { agree: 0, needy: 0, resets: 0, badge: 0, advice: 0, stand: 0 };
   // The routing question on the smallest phone, once: both answers and the suggestion under them are on the screen in
   // both languages and nothing scrolls (at 2.2.1 the question pushed the page ten pixels with no press).
   async function askedFits() {
-    if (done.asked || (await snapshot(page)).tab !== 'work' || !(await page.locator('#routeGo').count())) return;
+    if (done.asked) return;
+    if ((await snapshot(page)).tab !== 'work') { why.tab++; return; }
+    if (!(await page.locator('#routeGo').count())) { why.button++; return; }
     done.asked = true;
     await page.setViewportSize({ width: 320, height: 568 });
     const wide = process.env.INTERN_WIDE ? await page.addStyleTag({ content: `*{letter-spacing:${Number(process.env.INTERN_WIDE)}em!important}` }) : null;
@@ -447,7 +462,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
         assert.ok(dom.set[0].includes(signed(-p.shift)), `${where}: the button says “${dom.set[0]}”; the reset is ${signed(-p.shift)}`);
         // The words give the centre and the reset, or (failing by count, held, a door, a lone far dot) no reset at all: never another number.
         const nums = dom.story.match(/[+−]\d+/g) ?? [], both = [signed(p.shift), signed(-p.shift)];
-        assert.ok(nums.every(n => both.includes(n)) && (/reset by|ayar /i.test(dom.story) ? both.every(n => nums.includes(n)) : true), `${where}: the words (“${dom.story}”) and the button (“${dom.set[0]}”) differ`);
+        assert.ok(nums.every(n => both.includes(n)) && (/reset by [+−]\d|[+−]\d+ ayar/i.test(dom.story) ? both.every(n => nums.includes(n)) : true), `${where}: the words (“${dom.story}”) and the button (“${dom.set[0]}”) differ`);
       }
     }
   }
@@ -459,8 +474,9 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     const acc = company.account(company.view(g.state.co));
     const read = async () => page.evaluate(() => ({ lines: [...document.querySelectorAll('#accountBody p')].map(p => p.textContent), title: document.getElementById('accountTitle').textContent, open: document.getElementById('accountDialog').open }));
     const shown = await read();
-    assert.ok(shown.open && shown.lines.length === 4 && shown.title, `${where}: the account shows ${shown.lines.length} lines`);
-    assert.ok(shown.lines[0].includes(String(acc.back)) && shown.lines[0].includes(String(acc.made)) && shown.lines[1].includes(String(acc.sets)) && shown.lines[1].includes(String(acc.sets - acc.spare)) && shown.lines[2].includes(String(acc.reads)) && shown.lines[3].includes('Jo'), `${where}: the account does not give the run's numbers: ${JSON.stringify(shown.lines)} against ${JSON.stringify(acc)}`);
+    assert.ok(shown.open && shown.lines.length === 5 && shown.title, `${where}: the account shows ${shown.lines.length} lines`);
+    assert.ok(shown.lines[0].includes(String(acc.back)) && shown.lines[0].includes(String(acc.made)) && shown.lines[1].includes(String(acc.sets)) && shown.lines[1].includes(String(acc.sets - acc.spare)) && shown.lines[2].includes(String(acc.reads)) && shown.lines[4].includes('Jo'), `${where}: the account does not give the run's numbers: ${JSON.stringify(shown.lines)} against ${JSON.stringify(acc)}`);
+    assert.match(shown.lines[3], new RegExp(`Your line: about ${acc.per} in 100.*A careful line: about ${acc.careful} in 100`), `${where}: the account does not compare the run with a careful line`);
     assert.ok(!/[★☆⭐]|\bgrade\b|\bscore\b|perfect|excellent|well done|\bpuan\b|\bnot\b.*:|mükemmel|aferin/i.test(shown.lines.join(' ').replace(/\d+ not\./g, '')), `${where}: the account gives a mark: ${JSON.stringify(shown.lines)}`);
     await filled(where + ', the account');
     await layout(page, 'the account of the chapter', ['#accountOk'], { picture: false });
@@ -481,12 +497,20 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     await tap(page, '#accountOk'); await settle(page);
     assert.ok((await read()).open && (await snapshot(page)).state.stage === 3, `${where}: a tap as the account opened handed the line over`);
     await page.clock.fastForward(700); await settle(page);
-    for (const language of ['tr', 'en']) { await page.evaluate(() => document.getElementById('language').click()); await settle(page); await page.clock.fastForward(700); await settle(page); assert.equal(await page.locator('html').getAttribute('lang'), language); await filled(`${where}, the account, ${language}`); assert.ok((await read()).open, 'the account closed on a change of language'); }
+    for (const language of ['tr', 'en']) {
+      await page.evaluate(() => document.getElementById('language').click()); await settle(page);
+      await page.clock.fastForward(700); await settle(page);
+      assert.equal(await page.locator('html').getAttribute('lang'), language);
+      await filled(`${where}, the account, ${language}`);
+      const translated = await read();
+      assert.ok(translated.open, 'the account closed on a change of language');
+      if (language === 'tr') assert.match(translated.lines[3], new RegExp(`100 işten yaklaşık ${acc.per}.*Özenli bir hatta yaklaşık ${acc.careful}`), `${where}: the Turkish account omits the careful-line comparison`);
+      await layout(page, `the account of the chapter, ${language}`, ['#accountOk'], { picture: false });
+    }
     await tap(page, '#accountOk'); await settle(page);
     const after = await snapshot(page);
     assert.ok(after.state.stage === 4 && after.state.late && !after.account, `${where}: the account's button did not open chapter 5`);
-    // Chapter 5's header carries what the run delivered: the town's places and the line's count, not the town alone.
-    assert.equal(await text(page, '#hudLit'), String(after.state.lit + Math.floor(after.state.co.count / 1000)), 'chapter 5 opens with a number that leaves out what the line delivered');
+    assert.equal(await page.locator('#chipLit').isVisible(), false, 'chapter 5 opens with a frozen Lit counter');
     seenIn.account = (seenIn.account ?? 0) + 1;
   }
   // Chapters 2 and 3: the Bench badge counts every unit that waits there; the advice names no card that is greyed;
@@ -601,6 +625,123 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     await page.setViewportSize(phoneSize);
     // The Company's Line tab is three rows of numbers on any phone: the picture is on its Bench and People tabs.
     await layout(page, `phone ${label}`, ['#tab-work'], { still: true, picture: label !== 'company' });
+  }
+
+  async function roundFivePhone(start) {
+    async function open(state) {
+      // Start on a paused clock, so the first state changes are the taps under test.
+      await page.evaluate(([key, save]) => {
+        localStorage.clear();
+        localStorage.setItem(key, JSON.stringify({ ...save, at: Date.now() }));
+      }, [SAVE, { ...start, state }]);
+      await page.reload();
+      await waitScreen('menu', 'cover over a round 5 Company fixture');
+      await tap(page, '#play'); await settle(page);
+      await waitScreen('play', 'round 5 Company fixture in play');
+    }
+    const touch = async selector => { await tap(page, selector); await settle(page); };
+    const badge = async () => await page.locator('#benchBadge').isVisible() ? Number(await text(page, '#benchBadge')) : 0;
+
+    // A1, A2, A8. Give the first pull the fresh instruction that sends a cold player to the tray.
+    const fresh = structuredClone(start.state);
+    fresh.said = { k: 'coFirst', a: 2, at: fresh.t };
+    fresh.co.told = true;
+    await open(fresh);
+    assert.match(await text(page, '#voice'), /pull/i, 'the fixture has no first-pull advice');
+    assert.equal(await page.locator('#suggest').getAttribute('data-co'), 'pull-1-', 'the fixture has no first-pull card');
+    await touch('#suggest');
+    assert.match(await text(page, '#voice'), /tray/i, 'Jo after Pull one lamp still asks to pull it');
+    await touch('#co-pull-1'); await touch('#co-pull-1');
+    assert.equal(await badge(), 3, 'Bench badge did not show three waiting samples');
+    await touch('#tab-bench');
+    assert.equal(await badge(), 2, 'Bench badge counted the sample on the gauge as still on the tray');
+    await setGauge(page, 50);
+    await touch('#coRead');
+    assert.equal(await badge(), 2, 'Bench badge did not fall to two after one reading');
+    const waiting = (await snapshot(page)).state.co;
+    await touch('#coMore');
+    const taken = (await snapshot(page)).state.co;
+    assert.deepEqual([taken.pulls, taken.at?.shop, taken.at?.off], [waiting.pulls, waiting.tray[0].shop, waiting.tray[0].off], 'Pull another bypassed a waiting sample of its workshop');
+    await setGauge(page, 50);
+    await touch('#coRead');
+    assert.equal(await badge(), 1, 'Bench badge did not fall to one after two readings');
+
+    // A7. Work with two different workshops on the tray, so a button cannot pass by moving a different sample to its ID.
+    const tray = structuredClone(start.state);
+    for (const shop of [0, 1, 2]) company.act(tray.co, 'pull', shop);
+    company.act(tray.co, 'take', 0);
+    const putBack = shop => page.locator('.trayRow').filter({ hasText: new RegExp(`Workshop ${shop}:`) }).locator('button', { hasText: 'Put back' });
+    async function openTray() {
+      await open(tray);
+      await touch('#tab-bench');
+      await touch('#coBackAt');
+      await page.clock.runFor(320); await settle(page);
+    }
+    async function tapAt(box) {
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await settle(page);
+    }
+    async function stillAt(button, before, message) {
+      const after = await button.boundingBox();
+      assert.ok(after && Math.abs(after.x - before.x) <= 1 && Math.abs(after.y - before.y) <= 1, message);
+    }
+    await openTray();
+    const thirdBefore = await putBack(3).boundingBox();
+    await tapAt(await putBack(2).boundingBox());
+    await stillAt(putBack(3), thirdBefore, 'Put back moved the next sample’s button');
+    await tapAt(thirdBefore);
+    assert.equal((await snapshot(page)).state.co.tray.length, 0, 'A second Put back tap at the original position missed');
+
+    await openTray();
+    const beforeRead = await putBack(3).boundingBox();
+    await touch('.trayRow button:has-text("Workshop 2: gauge it")');
+    await setGauge(page, 50);
+    await touch('#coRead');
+    await touch('#coLeave');
+    await stillAt(putBack(3), beforeRead, 'Reading a sample moved the remaining sample’s Put back button');
+
+    // A4, A9. The first on-mark dot does not overrule a failing count. One second finishes a batch with one more
+    // comeback while the verdict, recommended action and estimate stay the same. The open table must redraw.
+    const batch = structuredClone(start.state), shop = batch.co.shops[1];
+    const [made, good, back] = company.second(shop);
+    Object.assign(shop, { bm: company.BATCH - made, bg: 20_000 - good, bb: 11_000 - back, bs: 20, lg: 20_000, lb: 10_000, ls: 20 });
+    batch.co.at = { shop: 1, epoch: shop.epoch, off: 0, gauge: 50, moved: true };
+    batch.co.told = true;
+    await open(batch);
+    await touch('#tab-bench');
+    await touch('#coRead');
+    assert.match(await text(page, '#story'), /Customers sent back 10/, 'the bench fixture did not start at ten comebacks');
+    assert.doesNotMatch(await text(page, '#voice'), /ordinary scatter/i, 'Jo called a failing count ordinary scatter');
+    await skip(1, 1000);
+    assert.equal(Math.round((await snapshot(page)).state.co.shops[1].lb / 1000), 11, 'the bench fixture did not finish an eleven-comeback batch');
+    assert.match(await text(page, '#story'), /Customers sent back 11/, 'Bench table stayed one comeback behind');
+
+    // A3. This batch once put ±12 on the card while the row offered only ±16. Any door the card recommends
+    // in this position must also have an enabled control in the same workshop's row.
+    const door = structuredClone(start.state);
+    for (const workshop of door.co.shops) Object.assign(workshop, { centre: 0, lb: 0, lg: 40_000 });
+    Object.assign(door.co.shops[0], { spread: 4500, centre: 5500, held: true, lg: 37_440, lb: 3150, ls: 30 });
+    await open(door);
+    const band = (await page.locator('#suggest').getAttribute('data-co')).match(/^band-(\d+)-(\d+)$/);
+    assert.ok(band, 'the measured workshop did not produce a door card');
+    assert.equal(await page.locator(`#shop-${band[1]} button#co-band-${band[1]}-${band[2]}:enabled`).count(), 1, `Door card offers ±${band[2]} without that control on the workshop row`);
+
+    // The new notes must fit where the badge and hollow dots are visible, including under the wide-font setting.
+    door.co.shops[2].reads = [2];
+    door.co.shops[2].fresh = 0;
+    door.co.shops[2].epoch = 1;
+    door.co.shops[2].held = true;
+    await open(door);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const wide = process.env.INTERN_WIDE ? await page.addStyleTag({ content: `*{letter-spacing:${Number(process.env.INTERN_WIDE)}em!important}` }) : null;
+    for (const language of ['en', 'tr']) {
+      if (await page.locator('html').getAttribute('lang') !== language) await touch('#language');
+      assert.match(await text(page, '#coLineNote'), language === 'en' ? /optional work/ : /isteğe bağlı/);
+      assert.match(await text(page, '#panel .coNote'), language === 'en' ? /Hollow dots.*method change/ : /İçi boş.*yöntem değiş/);
+      await layout(page, `320px Line with an optional badge and hollow dots, ${language}`, ['#suggest'], { still: true, picture: false });
+    }
+    if (wide) await wide.evaluate(el => el.remove());
+    await page.setViewportSize(phoneSize);
   }
 
   await page.addInitScript(() => {
@@ -924,18 +1065,16 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.ok(run.state.co.sets === sets + 1 && run.tab === 'bench', `a reset from the bench moved the player to the ${run.tab} tab`);
   const struck = run.view.co.tray.findIndex(unit => unit.shop === asked && unit.stale);
   if (struck >= 0) {
-    assert.ok(await page.locator('#co-unit-' + struck).isDisabled() && await page.locator('#co-unit-' + struck).evaluate(el => el.classList.contains('struck')), 'a unit pulled before the reset is not struck out');
-    await tap(page, '#co-back-' + struck); await settle(page);
+    const staleRow = page.locator('.trayRow').filter({ has: page.locator('button.struck', { hasText: new RegExp(`Workshop ${asked + 1}:`) }) }).first();
+    assert.ok(await staleRow.count() && await staleRow.locator('button.struck').isDisabled(), 'a unit pulled before the reset is not struck out');
+    const slot = await staleRow.locator('button[id^="co-back-"]').getAttribute('id');
+    await tap(page, '#' + slot); await settle(page);
   }
   await tap(page, '#tab-work'); await settle(page);
-  // A door check is set by one tap on the Line and put back by one more (the scripted player has no reason to touch it).
+  // A door check can be changed and restored on the Line, even when its first control skips a setting.
   { const door = (await snapshot(page)).state.co.shops[0].band;
-    const nth = n => page.locator('[id^="co-band-0-"]').nth(n).getAttribute('id');
-    await tap(page, '#' + await nth(0)); await settle(page);
-    const tight = (await snapshot(page)).state.co.shops[0].band;
-    assert.notEqual(tight, door, 'the first workshop\'s door check did not tighten');
-    await tap(page, '#' + await nth(1)); await settle(page);
-    assert.equal((await snapshot(page)).state.co.shops[0].band, door, 'the door check did not go back'); }
+    await setDoor(0, door === 4 ? 8 : 4);
+    await setDoor(0, door); }
   run = await drive(s => s.stage === 4, 'the fourth handoff');
   assert.ok(run.late && run.co.count === company.GOAL, 'the Company was handed over before its goal');
   console.log(`     the Company in the page: rows, badge, card and Jo agreed with the one function at ${seenIn.agree} looks (${seenIn.needy} with a workshop in need); reset words and button agreed at ${seenIn.resets}`);
@@ -948,7 +1087,11 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     const first = await left(), eta = (await snapshot(page)).view.late.eta;
     await skip(5, 1000);
     const then = await left();
-    assert.ok(Math.abs(first - Math.ceil(eta)) <= 1 && then >= first - 6 && then <= first - 4, `the timer of chapter 5 read ${first} s (the order: ${eta}) and ${then} s five seconds later`); }
+    assert.ok(Math.abs(first - Math.ceil(eta)) <= 1 && then >= first - 6 && then <= first - 4, `the timer of chapter 5 read ${first} s (the order: ${eta}) and ${then} s five seconds later`);
+    const delivered = (await snapshot(page)).state.late.completed[4];
+    await skip(then + 1);
+    assert.equal((await snapshot(page)).state.late.completed[4], delivered + 1, 'the chapter 5 phone fixture did not deliver its order');
+    assert.equal(await page.locator('#chipLit').isVisible(), false, 'the Lit counter stayed visible after a chapter 5 delivery'); }
   run = await drive(s => s.stage === 6, 'the last handoff');
   await layout(page, 'planets', ['#a', '#b'], { still: true });
   await drive(s => s.done, 'the ending');
@@ -1047,7 +1190,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   checkLab(runRecords(), { redirected });
   console.log(`     taps the page dropped because the button had just moved, tapped again 320 ms later: ${retaps}; because the button had just replaced another under the finger: ${freshTaps}`);
   assert.equal(retaps, 0, 'the page dropped a tap of the scripted player as a moved button');
-  assert.ok(done.asked, 'the routing question was never measured on the smallest phone');
+  assert.ok(done.asked, `the routing question was never measured on the smallest phone (${JSON.stringify(why)})`);
   assert.ok(done.touch && done.twice && done.lack, `a press was never tried: touch split ${done.touch}, two quick taps ${done.twice}, greyed card ${done.lack}`);
   console.log(`     chapters 2 and 3: the Bench badge matched ${seenIn.badge} times with a unit waiting; advice checked against greyed cards ${seenIn.advice} times; the speaking slot was filled ${seenIn.stand} times while something waited`);
   assert.ok(seenIn.badge >= 5 && seenIn.stand >= 20, 'too few looks at the badge and the speaking slot');
@@ -1129,4 +1272,5 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.ok(accounts >= 1 && scans >= 200, `too few accounts (${accounts}) or tabs scanned (${scans})`);
   assert.ok(heldSeen >= 1 && offered >= 1, `no fixture showed the line held at a first sign (${heldSeen}) with that workshop offered first (${offered})`);
   console.log(`     ${Object.keys(fixtures).length} fixtures of 2.3.0 opened in the page; ${heldSeen} with a healthy line came back held at a workshop; ${accounts} opened on the account; ${scans} tabs read in both languages with nothing unfilled`);
+  await roundFivePhone(fixtures['company, just handed over']);
 }

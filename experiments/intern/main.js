@@ -7,7 +7,7 @@ import { THEME_IDS } from './themes.js';
 import { langLabel } from '../kit/lang.js';
 import { read, write } from '../kit/save.js';
 import { SAVE, load, latest, envelope, clock as wallClock } from './save.js';
-import { STOP, TRAY, SURE, LEVEL, FLOOR, words as lineWords, table as lineTable, account as lineAccount, signed, view as lineView } from './company.js';
+import { STOP, TRAY, SURE, LEVEL, FLOOR, words as lineWords, table as lineTable, account as lineAccount, handoffStatus, signed, view as lineView } from './company.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
@@ -52,6 +52,36 @@ let blocked = first.kind === 'blocked';        // an unreadable v2 save is in st
 let screen = 'menu', tab = 'work', touched = false, recording = false, awayNote = null, readingLedger = false;
 let pickCrew = -1, artKey = '', lastPage = '', lastChime = 0, lastSaid = -1, live = [], shownPlaces = null;
 let coShown = -1;                              // the Company's bench: the workshop whose readings are on the table
+let coTray = [], coSlots = [];                 // a compact saved tray, and its slots in this tab
+const sameSample = (a, b) => a.shop === b.shop && a.epoch === b.epoch && a.off === b.off;
+function syncTray(tray, removed = -1) {
+  if (tray === coTray && removed < 0) return;
+  const previous = coTray.map((unit, i) => i === removed ? null : { unit, slot: coSlots[i] });
+  const slots = tray.map(unit => {
+    const i = previous.findIndex(entry => entry && sameSample(entry.unit, unit));
+    if (i < 0) return -1;
+    const { slot } = previous[i];
+    previous[i] = null;
+    return slot;
+  });
+  const available = Array.from({ length: TRAY }, (_, slot) => slot).filter(slot => !slots.includes(slot));
+  coTray = tray;
+  coSlots = slots.map(slot => slot < 0 ? available.shift() : slot);
+}
+function syncTrayAction(before, after, key, value, extra) {
+  if (!before || !after) return;
+  syncTray(before.tray);
+  let removed = -1;
+  if (after.tray.length < before.tray.length) {
+    if (key === 'back') removed = value;
+    else if (key === 'take' && Number.isInteger(extra)) removed = extra;
+    else if (after.pulls === before.pulls && after.at) removed = before.tray.findIndex(unit => sameSample(unit, after.at));
+  }
+  if (after.pulls > before.pulls && after.tray.length <= before.tray.length) {
+    removed = before.tray.findIndex(unit => unit.epoch !== before.shops[unit.shop].epoch);
+  }
+  syncTray(after.tray, removed);
+}
 // A press in progress: the page is not rebuilt between a finger going down on a button and coming up,
 // so the button under the finger is still there to take the tap. The rebuild that was due runs when the finger lifts.
 let pressAt = 0, pressDue = false, pressTimer = 0;
@@ -269,10 +299,12 @@ function begin() {
 }
 function doAction(key, value, extra) {
   const shown = { stage: state.stage, phase: state.bench.phase, n: state.benchN, coach: state.coach?.step };
+  const exactTray = (key === 'back' && value >= 0 || key === 'take' && Number.isInteger(extra)) ? coTray : null;
   return transaction(() => {
     tick();
     // A control drawn for an earlier chapter or an earlier unit cannot act on its successor.
     if (screen !== 'play' || shown.stage !== state.stage ||
+        (exactTray && (exactTray.length !== state.co?.tray.length || exactTray.some((unit, i) => !sameSample(unit, state.co.tray[i])))) ||
         (BENCH_KEYS.has(key) && (shown.phase !== state.bench.phase || shown.n !== state.benchN || shown.coach !== state.coach?.step))) {
       render(true);
       return;
@@ -282,6 +314,8 @@ function doAction(key, value, extra) {
     help.done();
     const previous = state;
     state = act(state, key, value, extra);
+    if (!state.late) syncTrayAction(previous.co, state.co, key, value, extra);
+    if (key === 'read' && previous.co?.at && state.co.readsN > previous.co.readsN && previous.co.at.epoch === state.co.shops[previous.co.at.shop].epoch) coShown = previous.co.at.shop;
     report(key, value, extra, previous);
     if (key === 'adjust') { render(); return; }      // kept in memory while the finger moves; saved when it lifts
     afterTransition(previous, true);
@@ -316,7 +350,7 @@ function report(key, value, extra, previous) {
     if (was && is && was.to !== extra && was.site !== extra && (is.to === extra || is.site === extra)) rec.event('send', { crew: value, site: extra, asked: previous.fresh.crew === value ? 1 : 0 });
   } else if (key === 'stay') {
     if (previous.fresh.crew >= 0 && state.fresh.crew < 0) rec.event('stay', { crew: previous.fresh.crew });
-  } else if (key === 'pull') {
+  } else if (key === 'pull' || key === 'more') {
     if (state.co && state.co.pulls > previous.co.pulls) rec.event('sample', { shop: value + 1 });
   } else if (key === 'read') {
     if (state.co && state.co.readsN > previous.co.readsN) rec.event('read', { shop: previous.co.at.shop + 1, off: previous.co.at.gauge - 50 - previous.co.at.off, old: previous.co.at.epoch === previous.co.shops[previous.co.at.shop].epoch ? 0 : 1 });   // how far the reading was from the unit; old: pulled before a reset
@@ -668,6 +702,7 @@ function shopTab(v) {
 }
 // The standing strip under the main action: the next thing that opens, who is working, and one thing worth buying.
 function strip(v) {
+  $('coLineNote').hidden = true;
   const s = state;
   $('strip').hidden = false;
   $('strip').dataset.stage = String(s.stage);
@@ -807,7 +842,6 @@ function operation(v, rebuilt) {
 // Chapter 4, the Company: a line of workshops, a bench for samples, one standard.
 const perSecond = n => (n / 1000).toLocaleString(lang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const bandName = b => '±' + b;
-const BAND_ORDER = [4, 8, 12, 16, 0];
 const give = (shop, n) => Math.max(1, Math.round(shop.spread / 1000 / Math.sqrt(n)));
 function chartOf(shop, i) {
   // The last twelve readings as dots about the mark. The shaded strip is the workshop's own ordinary scatter: a dot
@@ -818,16 +852,19 @@ function chartOf(shop, i) {
     return `<circle cx="${10 + k * 20}" cy="${y(r).toFixed(1)}" r="3" class="${fresh ? (Math.abs(r) > shop.scatter ? 'new far' : 'new') : 'old'}"/>`;
   }).join('');
   const label = shop.reads.length ? t('coDots', { n: i + 1, list: shop.reads.map(signed).join(', '), band: bandName(shop.scatter) }) : t('coNoDots', { n: i + 1 });
-  const svg = make('div', { class: 'chart', role: 'img', 'aria-label': label });
+  const hollow = shop.fresh < shop.reads.length ? ' ' + t('coHollow') : '';
+  const svg = make('div', { class: 'chart', role: 'img', 'aria-label': label + hollow });
   svg.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="${y(shop.scatter).toFixed(1)}" width="${W}" height="${(y(-shop.scatter) - y(shop.scatter)).toFixed(1)}" class="ok"/><line x1="0" x2="${W}" y1="${mid}" y2="${mid}"/>${dots}</svg>`;
   return svg;
 }
 function lineTab(v) {
   const host = $('panel');
-  if (options.get('chart') === 'on') host.append(make('small', { class: 'chartKey', id: 'chartKey', text: t('coKey', { level: LEVEL, floor: FLOOR }) }));
+  if (options.get('chart') === 'on') {
+    host.append(make('small', { class: 'chartKey', id: 'chartKey', text: t('coKey', { level: LEVEL, floor: FLOOR }) }));
+  }
   v.co.shops.forEach((shop, i) => {
     const now = make('small', { class: 'now' }), check = make('small', { class: 'check' }), flag = make('span', { class: 'flag', id: 'co-flag-' + i });
-    const at = BAND_ORDER.indexOf(shop.band), tighter = BAND_ORDER[at - 1], looser = BAND_ORDER[at + 1];
+    const [tighter, looser] = shop.doors;
     const cell = (id, name, off) => {
       const note = make('small');
       const button = make('button', { id, type: 'button', class: 'cell' }, make('b', { text: name }), note);
@@ -846,7 +883,7 @@ function lineTab(v) {
       const sh = vv.co.shops[i], would = b => { const o = sh.bands.find(x => x.band === b); return o ? t('coWould', { rate: perSecond(o.rate), back: o.of40 }) : t('coWouldWait'); };
       const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
       set(check, sh.band ? t('coCheck', { band: bandName(sh.band) }) : t('coCheck0'));
-      set(now, sh.stop > 0 ? t('coStopped', { n: sh.stop }) : !sh.proved ? t('coSince', { made: sh.since[0], back: sh.since[1] }) : t(sh.need === 'thin' ? 'coNowThin' : 'coNow', { rate: perSecond(sh.rate), back: sh.batch[1], good: sh.batch[0] - sh.batch[1] }));
+      set(now, sh.stop > 0 ? t('coStopped', { n: sh.stop }) : !sh.proved ? t('coSince', { made: sh.since[0], back: sh.since[1] }) : t(sh.failure === 'thin' ? 'coNowThin' : 'coNow', { rate: perSecond(sh.rate), back: sh.batch[1], good: sh.good }));
       // The row's flag is read from the one list Jo, the card and the tabs' badges read (company.js `words`).
       set(flag, lineWords(vv.co, t, perSecond).rows[i]);
       $('shop-' + i).dataset.need = sh.need ?? '';
@@ -856,6 +893,8 @@ function lineTab(v) {
       pull.disabled = vv.co.room <= 0;
     });
   });
+  // under the rows, its room always kept: a note that comes and goes must not move a button
+  if (options.get('chart') === 'on') { const note = make('small', { class: 'coNote', text: t('coHollow') }); if (!v.co.shops.some(shop => shop.fresh < shop.reads.length)) note.style.visibility = 'hidden'; host.append(note); }
 }
 // The picture over the Company's bench is the Company's own: the three run charts, the workshop on the gauge marked.
 function coPlate(v) {
@@ -863,7 +902,9 @@ function coPlate(v) {
   const rows = v.co.shops.map((shop, i) => make('div', { class: 'plateRow' + (i === on ? ' on' : '') }, make('b', { text: String(i + 1) }), chartOf(shop, i)));
   $('picture').replaceChildren(make('div', { class: 'coPlate' }, ...rows));
   artKey = '';
-  put('plateLabel', t('plateReads'));
+  const hollow = v.co.shops.some(shop => shop.fresh < shop.reads.length);
+  $('plateLabel').dataset.hollow = String(hollow);
+  put('plateLabel', hollow ? t('coHollow') : t('plateReads'));
   put('plateNo', '04 / 07');
 }
 function coBench(v, rebuilt) {
@@ -897,23 +938,33 @@ function coBench(v, rebuilt) {
   const on = shown ? lineTable(co, coShown) : null;
   if (on) {
     const shop = state.co.shops[coShown], n = coShown + 1, plan = on.plan;
-    section(kicker, t('coPropTitle', { n, k: co.shops[coShown].fresh }), t('coProp_' + on.key, on.vars));
+    const vars = on.door === 0 ? { ...on.vars, to: t('coDoorNone') } : on.vars;
+    const verdict = t('coProp_' + on.key, vars);
+    section(kicker, t('coPropTitle', { n, k: co.shops[coShown].fresh }), plan.shift ? verdict + ' ' + t('coUncertainty', on.vars) : verdict);
     // The same buttons, in the same order; which comes first changes with what the list says.
-    if (on.first === 'door') action('coDoor', t('coDoor', on.vars), t('coDoorNote'), true);
-    action('coMore', t('coMore', { n }), co.room <= 0 ? t('coTrayFull') : on.wait ? t('coMoreWait', { k: SURE - plan.got }) : t('coMoreNote', { give: give(shop, plan.n + 1) }), on.first === 'more', co.room <= 0);
+    if (on.first === 'door') action('coDoor', t('coDoor', vars), t('coDoorNote'), true);
+    const waiting = co.shops[coShown].waiting > 0, canMore = co.room > 0 || waiting;
+    action('coMore', t(waiting ? 'coMoreWaiting' : 'coMore', { n }), !canMore ? t('coTrayFull') : on.wait ? t('coMoreWait', { k: SURE - plan.got }) : t('coMoreNote', { give: give(shop, plan.n + 1) }), on.first === 'more', !canMore);
     if (plan.shift === 0) action('coSet', t('coOnMark'), t('coOnMarkNote'), false, true);
     else action('coSet', t('coSet', { shift: signed(-plan.shift) }), t('coSetNote', { give: plan.give, stop: STOP }), on.first === 'set');
     action('coLeave', t('coLeave'), t('coLeaveNote', { k: co.shops[coShown].fresh }), on.first === 'leave');
     return;
   }
   section(kicker, t('coBenchNone'), t(co.tray.length ? 'coBenchTray' : 'coBenchNoneStory'));
-  // The tray: each unit can go to the gauge or back to the line. One pulled before its workshop was reset is struck through.
-  co.tray.forEach((unit, i) => {
-    const take = make('button', { id: 'co-unit-' + i, type: 'button', class: 'cell' + (unit.stale ? ' struck' : '') }, make('b', { text: t(unit.stale ? 'coUnitOld' : 'coUnit', { n: unit.shop + 1 }) }));
-    take.disabled = unit.stale;
-    $('actions').append(make('div', { class: 'trayRow' }, take, make('button', { id: 'co-back-' + i, type: 'button', class: 'cell', text: t('coBack') })));
-  });
+  if (co.tray.length) coTrayRows(co, coSlots);
   action('toLine', t('coToLine'));
+}
+function coTrayRows(co, slots) {
+  for (let slot = 0; slot < TRAY; slot++) {
+    const unit = co.tray[slots.indexOf(slot)];
+    if (!unit) {
+      $('actions').append(make('div', { class: 'trayRow empty', 'aria-hidden': 'true' }));
+      continue;
+    }
+    const take = make('button', { id: 'co-unit-' + slot, type: 'button', class: 'cell' + (unit.stale ? ' struck' : '') }, make('b', { text: t(unit.stale ? 'coUnitOld' : 'coUnit', { n: unit.shop + 1 }) }));
+    take.disabled = unit.stale;
+    $('actions').append(make('div', { class: 'trayRow' }, take, make('button', { id: 'co-back-' + slot, type: 'button', class: 'cell', text: t('coBack') })));
+  }
 }
 function coStrip() {
   $('strip').hidden = false;
@@ -931,11 +982,13 @@ function coStrip() {
   };
   live.push(vv => {
     const co = vv.co, n = Math.floor(co.count / 1000), m = co.goal / 1000;
-    bar('barA', co.done ? t(co.steady ? 'coGoalSteady' : 'coGoalDone', { m, level: LEVEL }) : t('coGoal', { n, m, rate: perSecond(co.rate) }), n, m);
+    bar('barA', co.done ? handoffStatus(co, t) : t('coGoal', { n, m, rate: perSecond(co.rate) }), n, m);
     const held = co.tray.length + (co.at ? 1 : 0);
     bar('barB', t('coTray', { n: held, m: TRAY }), held, TRAY);
     // The card and the badges are read from the one list (company.js `words`): the page prints them and decides nothing.
     const said4 = lineWords(co, t, perSecond), button = $('suggest');
+    $('coLineNote').hidden = tab !== 'work';
+    put('coLineNote', t(said4.card.optional ? 'coOptionalBadge' : 'coPriority'));
     put('suggestName', said4.card.name); put('suggestNote', said4.card.note); put('suggestCost', said4.card.act ? '→' : '');
     button.disabled = !said4.card.act;
     button.dataset.buy = '';
@@ -968,8 +1021,8 @@ function coSuggest() {
 
 function hud(v) {
   const s = state, late = s.late;
-  // From the Company on, what its line delivered is lit too: the number carries on from the town's.
-  put('hudLit', late ? String(litAll(s)) : v.done + '/' + v.total);
+  $('chipLit').hidden = Boolean(late);
+  if (!late) put('hudLit', v.done + '/' + v.total);
   put('capLit', t('capLit'));
   $('chipRate').hidden = Boolean(late);
   put('hudRate', String(v.rate >= 10 ? Math.round(v.rate) : v.rate));
@@ -991,13 +1044,13 @@ function hud(v) {
   }
 }
 const JO_KINDS = ['handoff', 'read', 'take', 'set', 'door', 'better', 'sign', 'new', 'held', 'back', 'backEarly', 'thin', 'proving', 'routine', 'none'];
-function voice() {
+function voice(v) {
   let said = state.said;
   // On the line Jo is one of the four voices: company.js decides whether she repeats what just happened (only when
   // it is about the workshop on screen) or says where that workshop stands.
   let standing = null;
   if (state.co && !state.late) {
-    const said4 = lineWords(lineView(state.co), t, perSecond, coShown, state.t - said.at <= SAID_FOR ? said : null);
+    const said4 = lineWords(v.co, t, perSecond, coShown, state.t - said.at <= SAID_FOR ? said : null);
     if (said4.jo !== null) {
       standing = said4.jo;
       said = { k: 'jo', a: 0, at: -2 - JO_KINDS.indexOf(said4.kind) * 10 - said4.item.shop };
@@ -1020,7 +1073,7 @@ function voice() {
   let stale = !standing && state.stage > 0 && (state.t - said.at > SAID_FOR || (!atBench && BENCH_SAID.has(said.k)));
   // In the street and the town a quote that has had its time gives the slot to the one thing that waits, if any.
   if (stale && (state.stage === 1 || state.stage === 2) && !state.late && !state.co && screen === 'play') {
-    const v = view(state), o = v.suggest;
+    const o = v.suggest;
     standing = v.canHandoff ? t('standHandoff') : v.route ? t('standRoute') : benchWaits(v) > 0 && tab !== 'bench' ? t('standBench', { n: benchWaits(v) })
       : o && tab !== 'shop' ? t('standGrow', { name: offerName(o), cost: t(o.cur, { n: o.cost }) }) : null;
     if (standing) { stale = false; said = { k: 'stand', a: 0, at: -1 }; }
@@ -1077,7 +1130,7 @@ function showAccount() {
   if (!due) { if (box.open) box.close(); return; }
   if (!box.open && (awayNote || $('optionsDialog').open || $('awayDialog').open)) return;
   // Its words are set on every draw (the language can change while it shows); it opens once.
-  const a = lineAccount(lineView(state.co)), lines = [...accountLines(), t('joEnd_' + a.jo, a)];
+  const a = lineAccount(lineView(state.co)), lines = [...accountLines(), t('accCompare', a), t('joEnd_' + a.jo, a)];
   if ($('accountBody').dataset.is !== lines.join('|')) {
     $('accountBody').dataset.is = lines.join('|');
     $('accountBody').replaceChildren(...lines.map((text, i) => make('p', i === lines.length - 1 ? { class: 'jo', text } : { text })));
@@ -1112,7 +1165,10 @@ function render(force = false) {
     s?.late?.order?.start, s?.late?.completed.join(','), s?.late?.worlds, s?.hand.n, s?.bench.moved, v?.canSkip, v?.wear, v?.discount, v?.source?.teach,
     s?.crews.map(c => c.tol).join(','), s && TOWN.filter(site => isOpen(s, site)).length, v && v.pile[1] + v.pile[2] > 0, s?.crews[0]?.w.length,
     v?.offers?.map(o => o.rate.join('>') + '/' + o.back.join('>')).join(','), v?.turn && tab === 'shop' && v.turn.method.join('>') + v.turn.policy.join('>'),
-    co && [coShown, options.get('chart'), s.co.readsN, s.co.sets, s.co.changes, s.co.tray.map(unit => unit.shop + ':' + unit.epoch).join(' '), s.co.at?.shop, s.co.at && v.co.at.stale, s.co.shops.map(shop => shop.band + ':' + shop.epoch).join(','), v.co.done, v.co.canHandoff, tab === 'bench' && coShown >= 0 && !s.co.at ? (t => t && t.key + t.first + t.plan.shift + t.plan.n)(lineTable(v.co, coShown)) : ''].join(',')].join('|');
+    co && [coShown, options.get('chart'), s.co.readsN, s.co.sets, s.co.changes,
+      s.co.tray.map(unit => [unit.shop, unit.epoch, unit.off].join(':')).join(' '), s.co.at?.shop, s.co.at && v.co.at.stale,
+      s.co.shops.map((shop, i) => [shop.band, shop.epoch, ...v.co.shops[i].doors].join(':')).join(','), v.co.done, v.co.canHandoff,
+      tab === 'bench' && coShown >= 0 && !s.co.at ? JSON.stringify(lineTable(v.co, coShown)) : ''].join(',')].join('|');
   if (pressed()) { if (force || pressDue || signature !== lastPage) { pressDue = true; return; } }
   else if (pressDue) { pressDue = false; force = true; }
   const changed = force || signature !== lastPage;
@@ -1136,7 +1192,8 @@ function render(force = false) {
     const fill = screen === 'play' && (s.stage <= 2 || co) && !readingLedger;
     document.body.dataset.co = String(co);
     $('tab-work').firstElementChild.textContent = t(co ? 'tabLine' : 'tabWork');
-    if (!co) { delete $('suggest').dataset.co; coShown = -1; }
+    if (co) syncTray(s.co.tray);
+    else { delete $('suggest').dataset.co; coShown = -1; syncTray([]); }
     document.body.dataset.fill = String(fill);
     const sub = !fill ? '' : co ? tab : onBench ? (s.solo || (s.coach && s.coach.step < 3) ? 'watch' : 'bench') : tab === 'work' && s.stage === 2 && pickCrew >= 0 ? 'send' : tab;
     document.body.dataset.view = [screen, s?.stage ?? 0, sub].join('/');
@@ -1165,7 +1222,7 @@ function render(force = false) {
     return;
   }
   if (managing && !co) hud(v);
-  voice();
+  voice(v);
   if (changed && s.stage <= 2) strip(v);
   if (changed && co) coStrip();
   if (co) {
@@ -1335,16 +1392,25 @@ $('entry').addEventListener('click', e => {
   if (id === 'suggest' && state?.co && !state.late) return coSuggest();
   if (id.startsWith('co-pull-')) return doAction('pull', Number(id.slice(8)));
   if (id.startsWith('co-band-')) { const [shop, band] = id.slice(8).split('-').map(Number); return Number.isFinite(band) ? doAction('band', shop, band) : null; }
-  if (id === 'coRead') { const shop = state.co?.at?.shop ?? -1; return doAction('read').then(() => { if (state?.co && !state.late && state.co.shops[shop]?.fresh) { coShown = shop; render(true); } }); }
+  if (id === 'coRead') return doAction('read');
   if (id === 'coTake') return doAction('take');
   // A reset keeps the player on the tab they are on. Another sample from a workshop puts that workshop's unit on the gauge.
   if (id === 'coSet') { const shop = coShown; coShown = -1; return doAction('set', shop); }
-  if (id === 'coDoor') { const to = view(state).co?.shops[coShown]?.door; return to === undefined ? null : doAction('band', coShown, to); }
-  if (id === 'coMore') { const shop = coShown; coShown = -1; return doAction('pull', shop).then(() => (state?.co && !state.late && !state.co.at ? doAction('take', shop) : null)); }
+  if (id === 'coDoor') {
+    const co = view(state).co, to = co && lineTable(co, coShown)?.door;
+    return to === undefined || to === null ? null : doAction('band', coShown, to);
+  }
+  if (id === 'coMore') { const shop = coShown; coShown = -1; return doAction('more', shop); }
   if (id === 'coLeave') { coShown = -1; return render(true); }
   if (id === 'coBackAt') return doAction('back', -1);
-  if (id.startsWith('co-unit-')) { const unit = state.co?.tray[Number(id.slice(8))]; return unit ? doAction('take', unit.shop) : null; }
-  if (id.startsWith('co-back-')) return doAction('back', Number(id.slice(8)));
+  if (id.startsWith('co-unit-')) {
+    const i = coSlots.indexOf(Number(id.slice(8))), unit = coTray[i];
+    return unit ? doAction('take', unit.shop, i) : null;
+  }
+  if (id.startsWith('co-back-')) {
+    const i = coSlots.indexOf(Number(id.slice(8)));
+    return i < 0 ? null : doAction('back', i);
+  }
   if (id === 'toLine') { tab = 'work'; artKey = ''; rec.event('tab', { to: tab }); return render(true); }
   if (id === 'suggest') {
     const [, what, index] = ($('suggest').dataset.buy || '').split('-');
