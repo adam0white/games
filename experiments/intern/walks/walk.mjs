@@ -77,6 +77,8 @@ const tap = (page, id) => page.locator('#' + id).tap();
 
 async function firstChapter(page, tag) {
   await page.goto(`${base}/intern/?lang=en&labRunSource=agent`);
+  await page.evaluate(() => localStorage.clear());   // a fresh run: the Company's positions were opened first
+  await page.goto(`${base}/intern/?lang=en&labRunSource=agent`);
   await page.waitForSelector('#play');
   await shot(page, tag + '-00-menu');
   await tap(page, 'play');
