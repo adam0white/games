@@ -19,8 +19,8 @@ function benchStep(state, aim = 0) {
 
 // The policy table. Each entry is one kind of player; `sensible` is the reference and the others change one thing.
 const BASE = {
-  aim: 1, coach: 'fix', handoff: true, bench: 'pile', buy: ['hands', 'jig', 'crew'], method: 'auto', policy: 'auto',
-  send: true, orders: true, rush: false,
+  aim: 1, coach: 'fix', handoff: true, bench: 'pile', buy: ['hands', 'jig', 'true', 'crew'], method: 'auto', policy: 'auto',
+  send: true, orders: true, rush: false, route: 'first',
 };
 export const BOTS = {
   idle: null,
@@ -40,6 +40,14 @@ export const BOTS = {
   'policy-locals': { policy: 'a' },
   'policy-large': { policy: 'b' },
   'buys-nothing': { buy: [] },
+  'jig-worn': { buy: ['hands', 'jig', 'crew'] },
+  'bench-flags': { bench: 'flags' },
+  'bench-all': { bench: 'all' },
+  'route-pair': { route: 'pair' },
+  'large-buy': { policy: 'b', method: 'b' },
+  'locals-buy': { policy: 'a', method: 'b' },
+  'large-reuse': { policy: 'b', method: 'a' },
+  'route-spread': { route: 'spread' },
 };
 // One control, pressed again and again from the start of a chapter. None of them may move the chapter on.
 export const TAPS = {
@@ -55,6 +63,10 @@ export const TAPS = {
   'tap-order': () => ['a'],
 };
 
+function benchOr(p, state, view) {
+  const src = view.source?.src;
+  return src === 'pile' || (src === 'back' && view.source.teach) ? benchStep(state, p.aim) : null;
+}
 function decide(p, state, view) {
   if (state.solo) return null;
   const b = state.bench;
@@ -63,7 +75,7 @@ function decide(p, state, view) {
     if (b.src === 'guide' && state.coach?.unit === 1 && p.coach === 'trust' && !b.failed) return b.until > state.t || b.phase === 'hold' ? null : ['test'];
     return benchStep(state, p.aim);
   }
-  if (state.coach) return null;
+  if (state.coach) return view.canSkip ? ['skip'] : null;
   if (view.canHandoff && p.handoff) return ['handoff'];
   if (state.stage === 0) return benchStep(state, p.aim);
   if (state.late) {
@@ -77,19 +89,27 @@ function decide(p, state, view) {
   if (p.send) {
     // The first idle crew goes to the first district with room that is not the one it already stands in.
     for (const i of view.idleCrews) {
-      const best = view.free.find(site => site !== state.crews[i].site);
+      const open = view.free.filter(site => site !== state.crews[i].site);
+      // 'first': the first district with room. 'pair': beside another crew when there is one (lessons there teach
+      // both, and a crew that knows a wrinkle clears the other's flags). 'spread': an empty district when there is one.
+      const beside = open.find(site => view.crewsAt[site - 1] > 0), alone = open.find(site => view.crewsAt[site - 1] === 0);
+      const best = p.route === 'pair' ? beside ?? open[0] : p.route === 'spread' ? alone ?? open[0] : open[0];
       if (best !== undefined) return ['send', i, best];
     }
   }
-  if (p.bench !== 'never' && view.piled > 0 && view.source?.src === 'pile') return benchStep(state, p.aim);
   // Cheapest thing that can be paid for now.
   const offers = [];
   if (p.buy.includes('hands')) view.price.hands.forEach((cost, i) => { if (cost !== null && state.coins >= cost) offers.push([cost, ['buy', 'hands', i]]); });
   if (p.buy.includes('crew') && view.price.crew !== null && state.coins >= view.price.crew) offers.push([view.price.crew, ['buy', 'crew']]);
-  for (const what of ['jig', 'gauge']) {
+  for (const what of ['jig', 'gauge', 'true']) {
     if (p.buy.includes(what) && view.price[what] !== null && state.salvage >= view.price[what]) offers.push([view.price[what], ['buy', what]]);
   }
+  // 'first' names a purchase that is made before anything else is bought.
+  if (p.first && view.price[p.first] !== null && state.stage >= 1) return state.salvage >= view.price[p.first] ? ['buy', p.first] : state.method !== 'a' ? ['method', 'a'] : benchOr(p, state, view);
   if (offers.length) return offers.sort((x, y) => x[0] - y[0])[0][1];
+  // The bench: flagged units always; a returned unit while it can still teach its crew ('all': every returned unit).
+  const src = view.source?.src;
+  if (p.bench !== 'never' && (src === 'pile' || (src === 'back' && p.bench !== 'flags' && (view.source.teach || p.bench === 'all')))) return benchStep(state, p.aim);
   // Reuse while a fixture is still wanted, then buy new for pace.
   const wantsParts = ['jig', 'gauge'].some(what => p.buy.includes(what) && view.price[what] !== null);
   const method = p.method === 'auto' ? (wantsParts ? 'a' : 'b') : p.method;
@@ -108,19 +128,21 @@ export function choose(name, state, view) {
   return BOTS[name] === null ? null : decide({ ...BASE, ...BOTS[name] }, state, view);
 }
 
-const DECISION = new Set(['handoff', 'buy', 'send', 'method', 'policy', 'a', 'b']);
+const DECISION = new Set(['handoff', 'buy', 'send', 'method', 'policy', 'a', 'b', 'skip']);
 
 // Play one policy. `from` is a state to start from (a chapter's first moment); `off` breaks a rule on purpose.
 export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = null, until = () => false, pace = 2, off = null, tap = null } = {}) {
   const p = tap ? null : BOTS[name] === null ? null : { ...BASE, ...BOTS[name] };
   if (!tap && !(name in BOTS)) throw new Error(`Unknown bot ${name}`);
   let state = from ?? sim.create(seed);
-  if (off === 'bench') state = { ...state, learn: [0, sim.LESSONS, sim.LESSONS] };
+  // With the bench off, every crew is born knowing every wrinkle and working to a perfect tolerance.
+  const benchOff = s => ({ ...s, crews: s.crews.map(c => ({ ...c, learn: [0, sim.LESSONS, sim.LESSONS], tol: 100 })) });
   const startT = state.t;
   const inputs = [], decisions = [], marks = [];
   let seen = state.stage;
   const wait = step => { state = sim.advance(state, step); };
   while ((state.t - startT) / 1000 < maxSeconds && !state.done && !until(state)) {
+    if (off === 'bench' && state.crews.some(c => c.tol < 100)) state = benchOff(state);
     wait(pace);
     if (state.stage !== seen) { marks[state.stage] = state.t / 1000; seen = state.stage; }
     if (state.done || until(state)) break;
@@ -139,7 +161,7 @@ export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = nu
     const at = state.t / 1000;
     inputs.push({ at, stage: before.stage, action });
     // A decision: a purchase, a route, a switch, a handoff or a commission, or starting a flagged or coached unit.
-    const pileStart = action[0] === 'open' && state.bench.phase === 'open' && state.bench.src === 'pile';
+    const pileStart = action[0] === 'open' && state.bench.phase === 'open' && (state.bench.src === 'pile' || state.bench.src === 'back');
     const coachCall = action[0] === 'test' && before.bench.src === 'guide';
     if (state !== before && (DECISION.has(action[0]) || pileStart || coachCall) && JSON.stringify(state) !== JSON.stringify(before)) decisions.push(at);
   }
@@ -161,7 +183,7 @@ export function row(name, options = {}) {
   return {
     name, stage: state.stage, done: state.done, 'h1 s': h1 === undefined ? '' : Math.round(h1), 'h2 min': min(marks[2]), 'h3 min': min(marks[3]),
     'end min': state.done ? min(state.t / 1000) : '', lit: state.lit, coins: state.coins, parts: state.recovered, trust: state.trust,
-    waiting: state.sites.reduce((n, site) => n + site.flag[1] + site.flag[2], 0), inputs: inputs.length,
+    back: state.flawed, tol: state.crews.map(c => c.tol).join(' '), inputs: inputs.length,
     'gap10 s': h1 === undefined ? '' : Math.round(longestGap(decisions, h1, 600 - h1)), hand: state.hand.n, misses: state.hand.misses,
   };
 }
