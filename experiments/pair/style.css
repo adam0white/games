@@ -238,10 +238,13 @@ legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
 #notice { position: fixed; left: 50%; transform: translateX(-50%); top: calc(56px + env(safe-area-inset-top)); z-index: 6; background: var(--ink); color: #fff; border-radius: 16px; padding: 6px 12px; font-weight: 700; font-size: .88em; max-width: calc(100% - 40px); box-shadow: 0 4px 14px #0004; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
 #notice button { min-height: 40px; font-size: .9em; margin: 0; }
 /* nudge and emoji bar (two phones, while waiting or reading) */
-#pokes { position: fixed; left: 0; right: 0; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; align-items: center; gap: 2px; flex-wrap: wrap; pointer-events: none; }
+/* One row at any width (a second row once covered the Next button on a 320px phone), and room left under the card. */
+#pokes { position: fixed; left: 0; right: 0; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; align-items: center; gap: 2px; flex-wrap: nowrap; padding: 0 4px; pointer-events: none; }
+#emojiBar { display: flex; gap: 2px; min-width: 0; }
 #pokes button { pointer-events: auto; min-height: 44px; margin: 0; }
-#pokes .emoji { min-width: 44px; padding: 0; font-size: 1.2em; background: #fffaf3e6; }
-#nudgeGo { min-width: 0; font-size: .85em; background: #fffaf3e6; }
+#pokes .emoji { flex: 0 1 44px; min-width: 36px; width: 44px; padding: 0; font-size: 1.2em; background: #fffaf3e6; }
+body:has(#pokes:not([hidden])) .screen { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+#nudgeGo { min-width: 0; flex: 0 0 auto; padding: 0 12px; font-size: .85em; background: #fffaf3e6; }
 body.shake .card { animation: shake .45s; }
 @keyframes shake { 20% { transform: translateX(-8px) rotate(-1deg); } 40% { transform: translateX(8px) rotate(1deg); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
 .floatEmoji { position: fixed; left: 50%; bottom: 80px; font-size: 3em; font-style: normal; z-index: 7; pointer-events: none; animation: floatUp 1.5s ease-out forwards; }
@@ -273,3 +276,4 @@ a.button.main { background: var(--coral); color: #fff; border-radius: 999px; pad
 #argueRealLine { color: var(--coralDark); }
 
 .promoLine a { color: var(--coralDark); font-weight: 700; }
+#argue.done #side0 button, #argue.done #side1 button { display: none; }

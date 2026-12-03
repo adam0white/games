@@ -673,7 +673,7 @@ function argueDraw() {
   $('argueMark').style.left = `${Math.max(6, Math.min(94, 50 + lead * 1.5))}%`;
   $('argueStartRow').hidden = a.phase !== 'intro';
   $('argueClock').textContent = a.phase === 'count' ? String(a.count) : a.phase === 'live' ? String(Math.max(0, Math.ceil((ARGUE_MS - (performance.now() - a.t0)) / 1000))) : '';
-  $('argueResult').hidden = a.phase !== 'done';
+  $('argueResult').hidden = a.phase !== 'done'; $('argue').classList.toggle('done', a.phase === 'done'); // the reveal needs the room on a small phone
   $('argueWaitLine').textContent = a.phase === 'wait' ? t('argueWait', { other: nameOf(1 - seat) }) : '';
 }
 $('argueStart').addEventListener('click', () => {
