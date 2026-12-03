@@ -8,6 +8,9 @@
 //   { t: 'signal', n }       cytokine signal at the pool at spot n (once every 20 s per pool)
 //   { t: 'aim', x, y }       where the collector rests
 //   { t: 'call' }            between waves: call the next wave now, for a little protein (more the earlier)
+//   { t: 'sell', n }         0.3.3: close the pool at spot n; half of what it cost comes back (rounded down)
+//   { t: 'swap', n, kind }   0.3.3: change the pool at spot n into another kind at the same size, for the new pool's
+//                            price less what a sale would give back
 // retry(s) gives a lost run back as it was when its last calm began (the second chance).
 // The whole state is plain JSON (the random source is a number in it), so a save is the state itself.
 import { gradient } from '../kit/curve.js';
@@ -57,7 +60,7 @@ const GATHER = 40;                      // rounds 1 to 3.0: the collector picks 
 const RING = 110;                        // 0.3.1: it gathers everything inside this ring around its resting spot, and walks home by itself
 export const REST = [180, 404];         // where it rests before the player says otherwise
 export const FIRST_AFTER = 12, FIRST_CAP = 75; // the first wave comes this long after the first pool; with no pool, after the cap
-const RETRY_CALM = 8;                   // a second chance begins this long before its wave
+const RETRY_CALM = 20;                  // a second chance begins this long before its wave (0.3.3: 20 s, time to sell and change; before: 8)
 const DROP_LIFE = 30, CARRY = 3, COLLECTOR_RATE = 1.6, COLLECTOR_TOP = 50;
 const FUNGUS_DRAG = 0.5;               // a held fungus moves at this share of its speed
 const HOST_EVERY = 16, INCUBATE = 7, SHED_EVERY = 6, SHEDS = 5, SCAR = 2;
@@ -163,6 +166,21 @@ export const branching = s => !!siteFor(s).branches && !s.opts.classic && !s.opt
 // The cheapest thing the board still offers: a rusher pool while a spot is empty, else (0.3.2) the smallest growth. Null when nothing is left.
 export function cheapest(s) { if (s.pools.some(p => !p)) return COST.rush; if (s.opts.aidSpots || !siteFor(s).aid?.[2]) return null; const g = s.pools.filter(p => p && p.lv < 2).map(p => GROW[p.lv]); return g.length ? Math.min(...g) : null; }
 export function canGrow(s, n) { const p = s.pools[n]; return !done(s) && !!p && p.lv < 2 && s.prot >= GROW[p.lv]; }
+// 0.3.3: a pool can be sold or changed, at any time. A sale gives back SELL of what the pool cost (opening and
+// growths), rounded down. A change costs what the same pool of the new kind would, less that refund; the size stays.
+// A run begun under rounds 1 and 2 has neither (it keeps the rules it began on).
+export const SELL = 0.5;
+export const worth = p => COST[p.kind] + (p.lv >= 1 ? GROW[0] : 0) + (p.lv >= 2 ? GROW[1] : 0);
+export const sellFor = p => Math.floor(worth(p) * SELL);
+export const swapCost = (p, kind) => worth({ kind, lv: p.lv }) - sellFor(p);
+export function canSell(s, n) { return !done(s) && modern(s) && !s.opts.noSell && Number.isInteger(n) && !!s.pools[n]; }
+export function canSwap(s, n, kind) { const p = s.pools[n]; return canSell(s, n) && kind !== p.kind && siteFor(s).kinds.includes(kind) && s.prot >= swapCost(p, kind); }
+// Its cells leave with it: what they held walks on, and puffs in the air are lost.
+function clear(s, n) {
+  const mine = new Set(s.cells.filter(c => c.n === n).map(c => c.id));
+  for (const f of s.foes) if (f.held && mine.has(f.held)) { f.held = 0; f.grip = false; }
+  s.cells = s.cells.filter(c => c.n !== n); s.puffs = s.puffs.filter(q => q.n !== n);
+}
 export const PILE = 4; // protein for calling the next wave on top of the one on the board
 // 0.3.1: once every pathogen of a wave has walked in, the next wave can be called on top of it (a real risk, well paid).
 export const piling = s => modern(s) && !s.opts.noPile && !!siteFor(s).pile && !s.early && s.phase === 'wave' && !s.queue.length && s.foes.length > 0 && s.wave < waveCount(s);
@@ -181,23 +199,41 @@ export function act(s, a) {
     return true;
   }
   if (a.t === 'open') {
-    if (!canOpen(s, a.n, a.kind)) { s.ev.push({ e: 'refuse', n: a.n, why: s.pools[a.n] ? 'taken' : 'protein' }); return false; }
+    if (!canOpen(s, a.n, a.kind)) { s.ev.push({ e: 'refuse', n: a.n, why: s.pools[a.n] ? 'taken' : 'protein', need: COST[a.kind] ?? 0 }); return false; }
     s.prot -= COST[a.kind]; s.stats.spent += COST[a.kind]; s.stats.opened++;
     if (s.stats.firstOpen === null) s.stats.firstOpen = s.tick;
     const [x, y] = site.niches[a.n];
     const hot = Math.max(0, ...zonesNow(s).filter(z => Math.hypot(z.x - x, z.y - y) <= HOT.r).map(z => z.until));
-    s.pools[a.n] = { kind: a.kind, lv: 0, x, y, regen: 0, fire: 0, hot, cd: 0 };
+    s.pools[a.n] = { kind: a.kind, lv: 0, x, y, regen: 0, fire: 0, hot, cd: s.cool?.[a.n] ?? 0 }; // a spot's signal wait outlives a sale
     if (a.kind === 'eat') addCell(s, a.n, 'eat');
     if (a.kind === 'rush') for (let i = 0; i < 2; i++) addCell(s, a.n, 'rush');
     s.ev.push({ e: 'open', n: a.n, kind: a.kind });
     return true;
   }
   if (a.t === 'grow') {
-    if (!canGrow(s, a.n)) { s.ev.push({ e: 'refuse', n: a.n, why: s.pools[a.n]?.lv >= 2 ? 'full' : 'protein' }); return false; }
+    if (!canGrow(s, a.n)) { s.ev.push({ e: 'refuse', n: a.n, why: s.pools[a.n]?.lv >= 2 ? 'full' : 'protein', need: s.pools[a.n] ? GROW[s.pools[a.n].lv] ?? 0 : 0 }); return false; }
     const p = s.pools[a.n]; s.prot -= GROW[p.lv]; s.stats.spent += GROW[p.lv]; p.lv++; s.stats.grown++;
     if (p.lv === 2) p.br = branching(s) && a.br === 'b' && p.kind !== 'help' ? 'b' : 'a';
     if (p.kind === 'eat' && count(s, a.n) < eatCap(p)) addCell(s, a.n, 'eat');
     s.ev.push({ e: 'grow', n: a.n, lv: p.lv, br: p.br ?? null, kind: p.kind });
+    return true;
+  }
+  if (a.t === 'sell') {
+    if (!canSell(s, a.n)) { s.ev.push({ e: 'refuse', n: a.n, why: 'sell' }); return false; }
+    const p = s.pools[a.n], back = s.opts.sellAll ? worth(p) : sellFor(p);
+    clear(s, a.n); if (!s.opts.sellCool) (s.cool ??= {})[a.n] = p.cd; s.pools[a.n] = null;
+    s.prot += back; s.stats.sold = (s.stats.sold ?? 0) + 1; s.stats.back = (s.stats.back ?? 0) + back;
+    s.ev.push({ e: 'sell', n: a.n, kind: p.kind, back });
+    return true;
+  }
+  if (a.t === 'swap') {
+    if (!canSwap(s, a.n, a.kind)) { s.ev.push({ e: 'refuse', n: a.n, why: s.pools[a.n] && s.pools[a.n].kind !== a.kind && site.kinds.includes(a.kind) && canSell(s, a.n) ? 'protein' : 'swap', need: s.pools[a.n] ? swapCost(s.pools[a.n], a.kind) : 0 }); return false; }
+    const p = s.pools[a.n], cost = swapCost(p, a.kind), from = p.kind;
+    s.prot -= cost; s.stats.spent += cost; s.stats.swapped = (s.stats.swapped ?? 0) + 1;
+    clear(s, a.n); p.kind = a.kind; p.regen = 0; p.fire = 0; if (p.lv === 2) p.br = a.kind === 'help' ? 'a' : p.br ?? 'a';
+    if (a.kind === 'eat') addCell(s, a.n, 'eat');
+    if (a.kind === 'rush') for (let i = 0; i < 2; i++) addCell(s, a.n, 'rush');
+    s.ev.push({ e: 'swap', n: a.n, kind: a.kind, from, cost });
     return true;
   }
   if (a.t === 'signal') {
@@ -370,6 +406,7 @@ function foes(s) {
       const leak = FOES[f.k].leak;
       f.gone = true; s.vit -= leak; s.stats.leaks += leak; s.stats.leakBy ??= {}; s.stats.leakBy[f.k] = (s.stats.leakBy[f.k] ?? 0) + leak;
       if (s.stats.leakLane) { s.stats.leakLane[f.lane] = (s.stats.leakLane[f.lane] ?? 0) + leak; s.stats.leakWave[s.wave] = (s.stats.leakWave[s.wave] ?? 0) + leak; const kl = `${f.k === 'coc' ? 'clu' : f.k}|${f.lane}`; (s.stats.leakAt ??= {})[kl] = (s.stats.leakAt[kl] ?? 0) + leak; }
+      s.stats.lastLeak = f.k === 'coc' ? 'clu' : f.k;
       s.ev.push({ e: 'leak', k: f.k, lane: f.lane });
     }
   }
@@ -545,6 +582,7 @@ export function result(s) {
     site: site.id, waves: waveCount(s), marks: marksOf(s), opened: s.stats.opened, grown: s.stats.grown, called: s.stats.called ?? 0,
     retries: s.stats.retries ?? 0, faded: s.stats.faded ?? 0, leakLane: [...(s.stats.leakLane ?? [])].map(x => x ?? 0), leakWave: [...(s.stats.leakWave ?? [])].map(x => x ?? 0),
     pools: s.pools.map(p => p && { kind: p.kind, lv: p.lv, br: p.br ?? null }), leakAt: { ...(s.stats.leakAt ?? {}) },
+    prot: s.prot, tissue: site.vit, left: Math.max(0, s.vit), sells: modern(s) && !s.opts.noSell, lastLeak: s.stats.lastLeak ?? null,
   };
 }
 export function toSave(s) { const { ev, _picked, ...rest } = s; return JSON.parse(JSON.stringify({ ...rest, ev: [] }, (k, v) => v === Infinity ? 1e9 : v)); }

@@ -110,10 +110,12 @@ export function field(g, s, t) {
 // Between waves, each gap shows what will come out of it: small pictures and a count.
 // 0.3.2: `low` is where a card over the top of the field ends (world units): the preview is drawn below it. `warn`
 // is a kind the board has no answer for: its picture is ringed.
-export function coming(g, s, t, low = 0, warn = null) {
+// 0.3.3: `then` = { label, list: [{ k, n }] }: the kinds the wave after the next one adds, in a smaller plate set where
+// it covers no gap plate and no spot.
+export function coming(g, s, t, low = 0, warn = null, then = null) {
   const next = nextWave(s); if (!next) return;
   const dy = Math.max(0, low + 8 - 54);
-  const site = siteFor(s), at = site.lanes.map(() => []);
+  const site = siteFor(s), at = site.lanes.map(() => []), plates = [];
   for (const e of next) for (const l of e.lanes) at[l].push({ k: e.k, n: Math.max(1, Math.round(e.n / e.lanes.length)) });
   for (const [l, list] of at.entries()) {
     if (!list.length) continue;
@@ -128,6 +130,19 @@ export function coming(g, s, t, low = 0, warn = null) {
       if (e.k === warn) { g.strokeStyle = `rgba(255,120,70,${0.6 + 0.4 * Math.sin(t * 6)})`; g.lineWidth = 2; g.beginPath(); g.arc(x0 + i * 30 + 9, 71 + dy + bob, 8, 0, TAU); g.stroke(); }
       g.fillStyle = '#fff1e6'; g.font = '700 10px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(String(e.n), x0 + i * 30 + 17, 72 + dy + bob);
     }
+    plates.push([x0 - 2, x0 + w + 2]);
+  }
+  if (!then?.list.length) return;
+  g.font = '700 10px system-ui, sans-serif';
+  const lw = g.measureText(then.label).width + 8, w = lw + then.list.length * 30, hits = (cx, y) => plates.some(([a, b]) => y < 84 && cx - w / 2 < b + 4 && cx + w / 2 > a - 4) || site.niches.some(([nx, ny]) => Math.abs(nx - cx) < w / 2 + 22 && Math.abs(ny - (y + dy + 11)) < 33);
+  const [cx, y] = [[180, 60], [262, 60], [98, 60], [180, 86], [262, 86], [98, 86], [180, 112]].find(([a, b]) => a - w / 2 >= 4 && a + w / 2 <= 356 && !hits(a, b)) ?? [180, 112];
+  const x0 = cx - w / 2;
+  g.fillStyle = '#1a0c14cc'; roundRect(g, x0 - 2, y + dy, w + 4, 22, 9); g.fill(); g.strokeStyle = '#ffd98a33'; g.lineWidth = 1; g.setLineDash([3, 3]); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#ffd98a'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(then.label, x0 + 4, y + dy + 12);
+  for (const [i, e] of then.list.entries()) {
+    const sc = e.k === 'fun' || e.k === 'clu' ? 0.36 : 0.55;
+    g.save(); g.translate(x0 + lw + i * 30 + 9, y + dy + 11); g.scale(sc, sc); glyph(g, e.k, t); g.restore();
+    g.fillStyle = '#fff1e6'; g.fillText(String(e.n), x0 + lw + i * 30 + 17, y + dy + 12);
   }
 }
 

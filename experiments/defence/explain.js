@@ -1,6 +1,6 @@
 // Body Defence: what the cards say, worked out from the rules. Pure (no window), so check.mjs can hold every claim
 // against the sim. The page turns the keys into words (words.js) and pictures (art.js).
-import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf } from './sim.js';
+import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, canSell, canSignal, signalOpen, signalFree, done } from './sim.js';
 
 // A kind's card: which of this site's pathogens it is for (2 in VERSUS) and which it cannot touch (0).
 export function versus(kind, siteId) {
@@ -26,40 +26,81 @@ export function signalFacts(s, n) {
 }
 
 // After a run: where the tissue went, largest first: [{ what, n }] with what = a pathogen kind, 'scar' or 'burn'.
+// 0.3.3: the numbers add up to the tissue that was lost. The last blow of a lost run can be larger than the tissue
+// left (a fungus costs 3 when 1 is left); the part that had nothing left to take is not counted, and the parts are
+// rounded so that their sum is the whole.
 export function losses(r) {
   const by = { ...r.leakBy }; by.clu = (by.clu ?? 0) + (by.coc ?? 0); delete by.coc;
-  const out = Object.entries(by).filter(([, n]) => n > 0).map(([what, n]) => ({ what, n }));
+  let out = Object.entries(by).filter(([, n]) => n > 0).map(([what, n]) => ({ what, n }));
   if (r.scars) out.push({ what: 'scar', n: r.scars * 2 });
-  if (r.burned >= 1) out.push({ what: 'burn', n: Math.round(r.burned) });
+  if (r.tissue === undefined || r.raw) { if (r.burned >= 1) out.push({ what: 'burn', n: Math.round(r.burned) }); return out.sort((a, b) => b.n - a.n); }
+  if (r.burned > 0) out.push({ what: 'burn', n: r.burned });
+  const gone = r.tissue - r.left; let over = out.reduce((a, b) => a + b.n, 0) - gone;
+  if (over > 1e-9) { const last = out.find(o => o.what === r.lastLeak) ?? [...out].sort((a, b) => b.n - a.n)[0]; if (last) { const cut = Math.min(last.n, over); last.n -= cut; over -= cut; } }
+  // largest remainder: whole numbers that sum to the whole
+  const whole = Math.round(gone), floor = out.map(o => Math.floor(o.n + 1e-9)); let left = whole - floor.reduce((a, b) => a + b, 0);
+  const order = out.map((o, i) => [o.n - floor[i], i]).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) { if (left <= 0) break; floor[i]++; left--; }
+  out = out.map((o, i) => ({ what: o.what, n: floor[i] })).filter(o => o.n > 0);
   return out.sort((a, b) => b.n - a.n);
 }
 // What would have stopped it: at most two lines, the largest loss first. Each is { key, n } for words.js (adv_<key>).
 // Every line is a claim about the rules that check.mjs measures (see "advice" there).
 // `told`: the keys this player was already given on this place. A line is not given twice while another is left to
 // give, and from the second loss on the first line is the concrete one (`where`): which path, and what stands there.
+// 0.3.3: every line can be acted on with the board the run ended on (r.pools, r.sells). It never says "grow" where
+// every pool of that kind is full, nor "open" where no spot is free: then it says which pool to change, or to signal.
+// The fungus is named first when it came through and no Eater stood.
+const ANSWER = { bac: 'rush', vir: 'mark', cap: 'mark', fun: 'eat', clu: 'eat', scar: 'eat' };
+const NONE = { bac: 'bac_norush', vir: 'vir_nomark', cap: 'cap_nomark', fun: 'fun_noeat', clu: 'clu_noeat', scar: 'scar_noeat' };
+const MORE = { bac: 'bac_grow', vir: 'vir_more', cap: 'cap_late', fun: 'fun_signal', clu: 'clu_more', scar: 'scar_reach' };
 export function advise(r, told = []) {
   const pools = r.pools.filter(Boolean), has = k => pools.some(p => p.kind === k), all = [];
-  const add = (key, n = 0, more = {}) => { if (!all.some(o => o.key === key)) all.push({ key, n, ...more }); };
+  const add = (key, n = 0, more = {}) => { if (!all.some(o => o.key === key && o.foe === more.foe)) all.push({ key, n, ...more }); };
   if (!pools.length) return [{ key: 'nopool', n: 0 }];
+  const aware = r.tissue !== undefined && !r.raw, free = r.pools.some(p => !p), small = k => pools.some(p => p.kind === k && p.lv < 2);
   const lost = losses(r), total = lost.reduce((a, b) => a + b.n, 0);
+  if (aware) { const f = lost.findIndex(o => o.what === 'fun'); if (f > 0 && !has('eat')) lost.unshift(...lost.splice(f, 1)); }
   const w = told.length ? where(r) : null;
   if (w) add(w.key, w.n, w);
   // many pools and none grown all the way: the first thing to say, whatever came through
   if (pools.length > LEAN && !pools.some(p => p.lv === 2) && (r.lost || r.kept < WHOLE)) add('bac_spread', pools.length);
   for (const { what, n } of lost) {
     if (n < 2 && n < total * 0.25) continue;
-    if (what === 'vir') add(has('mark') ? 'vir_more' : 'vir_nomark', n);
-    else if (what === 'scar') add(has('eat') ? 'scar_reach' : 'scar_noeat', n);
-    else if (what === 'cap') add(has('mark') ? 'cap_late' : 'cap_nomark', n);
-    else if (what === 'fun') add(has('eat') ? 'fun_signal' : 'fun_noeat', n);
-    else if (what === 'clu') add(has('eat') ? 'clu_more' : 'clu_noeat', n);
-    else if (what === 'bac') add(has('rush') ? 'bac_grow' : 'bac_norush', n);
-    else if (what === 'burn') add('burn', n);
+    if (what === 'burn') { add('burn', n); continue; }
+    const kind = ANSWER[what]; if (!kind) continue;
+    if (!aware) { add(has(kind) ? MORE[what] : NONE[what], n); continue; }
+    if (!has(kind)) add(free ? NONE[what] : !r.sells ? NONE[what] : what === 'scar' ? 'scar_swap' : 'swap_none', n, free || what === 'scar' ? {} : { foe: what, kind });
+    else if (what === 'scar') add('scar_reach', n);
+    else if (what === 'fun') add(small('eat') ? 'fun_signal' : 'fun_hot', n);
+    else if (what === 'bac' && (small('rush') || r.signals < 2)) add(small('rush') ? 'bac_grow' : 'bac_signal', n);
+    else if (small(kind) || (free && what !== 'bac')) add(free || what === 'clu' || what === 'scar' ? MORE[what] : 'grow_more', n, free || what === 'clu' || what === 'scar' ? {} : { foe: what, kind });
+    else add(free ? 'open_more' : r.sells ? 'swap_more' : 'signal_more', n, { foe: what, kind });
   }
   if (r.faded >= 10) add('faded', r.faded);
   if (r.lost && r.called >= 3) add('called', r.called);
+  if (aware && r.lost && r.sells && r.prot >= 12) add('unspent', r.prot);
   const fresh = all.filter(a => !told.includes(a.key));
   return (fresh.length ? fresh : all).slice(0, 2);
+}
+// Can this line be done on the board the run ended on? (check.mjs holds advise() to it.)
+export function doable(a, r) {
+  const pools = r.pools.filter(Boolean), free = r.pools.some(p => !p), small = k => pools.some(p => p.kind === k && p.lv < 2), has = k => pools.some(p => p.kind === k);
+  switch (a.key) {
+    case 'bac_grow': return small('rush');
+    case 'grow_more': return small(a.kind);
+    case 'vir_more': case 'cap_late': return free || small('mark');
+    case 'clu_more': case 'scar_reach': return free || small('eat') || !!r.sells;
+    case 'fun_signal': return small('eat');
+    case 'fun_hot': case 'bac_signal': case 'signal_more': return pools.length > 0;
+    case 'bac_norush': case 'vir_nomark': case 'cap_nomark': case 'fun_noeat': case 'clu_noeat': case 'scar_noeat': case 'open_more': case 'where_none': return free;
+    case 'swap_none': return !!r.sells && !has(a.kind) && pools.length > 0;
+    case 'scar_swap': return !!r.sells && !has('eat') && pools.length > 0;
+    case 'swap_more': case 'where_swap': case 'unspent': return !!r.sells && pools.length > 0;
+    case 'where_small': return small(a.kind);
+    case 'bac_spread': return pools.some(p => p.lv < 2);
+    default: return true;
+  }
 }
 // The concrete line: the path and pathogen that cost most, and whether a pool of the answering kind reaches that path
 // (none: `where_none`; only small ones: `where_small`). Null when the answer stood there fully grown.
@@ -69,7 +110,7 @@ export function where(r) {
   const [foe, l] = top[0].split('|'), lane = +l, kind = answers(foe, r.site)[0]; if (!kind) return null;
   const reach = r.pools.map((p, n) => p && p.kind === kind && nearLane(r.site, lane, ...site.niches[n]) <= RANGE[p.lv] - 14 ? p : null).filter(Boolean);
   const x = site.lanes[lane][0][0], side = x < 140 ? 'left' : x > 220 ? 'right' : 'mid';
-  if (!reach.length) return { key: 'where_none', n: top[1], foe, kind, side, lane };
+  if (!reach.length) return { key: r.tissue !== undefined && !r.raw && !r.pools.some(p => !p) && r.sells ? 'where_swap' : 'where_none', n: top[1], foe, kind, side, lane };
   if (reach.every(p => p.lv < 2)) return { key: 'where_small', n: top[1], foe, kind, side, lane };
   return null;
 }
@@ -96,7 +137,8 @@ export function nearLane(siteId, lane, x, y) {
 //  - a taken tissue cell with no eater pool in reach.
 export function need(s) {
   const site = SITES[s.site], empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]);
-  if (!empty.length || s.phase === 'won' || s.phase === 'lost') return null;
+  if (s.phase === 'won' || s.phase === 'lost') return null;
+  if (!empty.length) return change(s);
   const want = new Map();   // 'kind|lane' -> count
   for (const f of s.foes) if (!f.dead && !f.gone) want.set(`${f.k}|${f.lane}`, (want.get(`${f.k}|${f.lane}`) ?? 0) + 1);
   for (const e of nextWave(s) ?? []) for (const lane of e.lanes) want.set(`${e.k}|${lane}`, (want.get(`${e.k}|${lane}`) ?? 0) + e.n / e.lanes.length);
@@ -115,11 +157,72 @@ export function need(s) {
     const kind = site.kinds.find(k => VERSUS[k][foe] === 2);
     if (!kind || s.pools.some(p => p && p.kind === kind)) continue;
     const lanes = site.lanes.map((_, i) => i), spots = empty.filter(n => lanes.some(l => nearLane(s.site, l, ...site.niches[n]) <= RANGE[0] - 14));
-    if (spots.length) return { why: foe, kind, n: spots.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0], lane: 0, later: true };
+    if (spots.length) return { why: foe, kind, n: spots.sort((a, b) => site.niches[b][1] - site.niches[a][1])[0], lane: 0, later: true, ...(s.opts.noNames ? { mute: true } : {}) };
   }
   for (const h of s.hosts) if ((h.inf === 1 || h.inf === 2) && !s.pools.some(p => p && p.kind === 'eat' && Math.hypot(p.x - h.x, p.y - h.y) <= RANGE[p.lv] + 10)) {
     const spots = empty.filter(n => Math.hypot(site.niches[n][0] - h.x, site.niches[n][1] - h.y) <= RANGE[0] + 10);
     if (spots.length) return { why: 'host', kind: 'eat', n: spots.sort((a, b) => Math.hypot(site.niches[a][0] - h.x, site.niches[a][1] - h.y) - Math.hypot(site.niches[b][0] - h.x, site.niches[b][1] - h.y))[0], lane: h.lane };
   }
+  return null;
+}
+
+// 0.3.3. The board is full and a kind of pathogen in sight (on the board, or in the next two waves) has no pool of its
+// answering kind anywhere: which pool to change. The one that costs least to change, among the kind that stands most
+// often; { why, kind, n, swap: true, cost } or null. Null for a run that cannot sell (rounds 1 and 2).
+export function change(s) {
+  const site = SITES[s.site];
+  if (!canSell(s, s.pools.findIndex(Boolean)) || s.opts.noNames) return null;
+  const seen = new Set(s.foes.filter(f => !f.dead && !f.gone).map(f => f.k === 'coc' ? 'clu' : f.k));
+  for (const e of ahead(s, 2)) seen.add(e.k);
+  for (const foe of site.foes) {
+    if (!seen.has(foe)) continue;
+    const kind = site.kinds.find(k => VERSUS[k][foe] === 2);
+    if (!kind || s.pools.some(p => p && p.kind === kind)) continue;
+    const n = pickSwap(s, kind);
+    if (n !== null) return { why: foe, kind, n, swap: true, cost: swapCost(s.pools[n], kind), lane: 0 };
+  }
+  return null;
+}
+// Which pool to change into `kind`: not a helper, among the kind that stands most often, the one that costs least to
+// change, then the lowest spot number. Null when there is none.
+export function pickSwap(s, kind) {
+  const count = k => s.pools.filter(p => p && p.kind === k).length;
+  return s.pools.map((p, i) => [p, i]).filter(([p]) => p && p.kind !== 'help' && p.kind !== kind).sort((a, b) => count(b[0].kind) - count(a[0].kind) || swapCost(a[0], kind) - swapCost(b[0], kind) || a[1] - b[1])[0]?.[1] ?? null;
+}
+// What comes in the next `k` waves, in order: [{ k: kind, n, in: waves from now (1 = the next) }]. The wave chip shows
+// the next wave in full and, for the wave after it, every kind the next one does not bring.
+export function ahead(s, k = 2) {
+  const out = [], ws = wavesOf(s), from = s.wave;
+  for (let i = 0; i < k; i++) { const w = ws[from + i]; if (!w) break; const by = new Map(); for (const [kind, n] of w) by.set(kind, (by.get(kind) ?? 0) + n); for (const [kind, n] of by) out.push({ k: kind, n, in: i + 1 }); }
+  return out;
+}
+// A place's opening card: every kind of pathogen it sends, the first wave that brings it, and the pool that answers it.
+export function brief(siteId) {
+  const site = SITES[siteId];
+  return site.foes.map(foe => ({ foe, wave: site.waves.findIndex(w => w.some(g => g[0] === foe)) + 1, kind: answers(foe, siteId)[0] ?? null })).filter(b => b.wave > 0).sort((a, b) => a.wave - b.wave);
+}
+// The guided signal (0.3.3; before: main.js). While the player has never signalled (opts.teach) one pool is ringed and
+// the card says what a signal does and costs; the page holds the game still until it is done on the first place.
+// There: from the wave the signal opens, as soon as two pathogens stand in a pool's ring. Elsewhere: a crowd of four.
+export const GUIDE = { gut: 2, crowd: 4 };
+export function guide(s) {
+  if (!s || done(s) || !signalFree(s) || !signalOpen(s) || s.phase !== 'wave') return null;
+  let best = null, most = (s.site === 'gut' && !s.opts.noGuide ? GUIDE.gut : s.site === 'gut' && s.wave >= 4 ? 3 : GUIDE.crowd) - 1;
+  for (const [n, p] of s.pools.entries()) { if (!p || !canSignal(s, n)) continue; const c = s.foes.filter(f => !f.dead && !f.gone && Math.hypot(f.x - p.x, f.y - p.y) <= rangeOf(p)).length; if (c > most) { most = c; best = n; } }
+  return best;
+}
+
+// 0.3.3. Which second growth suits what this place still sends, for the pool at spot n: 'a' | 'b' | null (no call).
+// The page marks that button and says why; check.mjs holds each call against the sim.
+//  - markers: the Cloud ('b') when a wave still to come brings eight or more capsules or viruses (a crowd of coats);
+//  - eaters: the Glutton ('b') when a fungus is still to come (it stops the fungus where a plain eater is dragged).
+export const CROWD_OF = 8;
+export function branchFor(s, n) {
+  const p = s.pools[n], site = SITES[s.site];
+  if (!p || !site.branches || s.opts.classic || s.opts.noBranch || s.opts.noNames || p.lv !== 1) return null;
+  const left = wavesOf(s).slice(Math.max(0, s.wave - (s.phase === 'wave' ? 1 : 0)));
+  if (s.opts.flipBranch) return p.kind === 'mark' || p.kind === 'eat' ? { br: 'a', why: 'bac' } : null; // known bad, for check.mjs
+  if (p.kind === 'mark') { const w = left.find(w => w.filter(g => g[0] === 'cap' || g[0] === 'vir').reduce((a, g) => a + g[1], 0) >= CROWD_OF); return w ? { br: 'b', why: w.some(g => g[0] === 'cap') ? 'cap' : 'vir' } : null; }
+  if (p.kind === 'eat') return left.some(w => w.some(g => g[0] === 'fun')) ? { br: 'b', why: 'fun' } : null;
   return null;
 }
