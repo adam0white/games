@@ -6,7 +6,7 @@ import * as v1 from './sim-v1.js';
 import * as company from './company.js';
 export { company };   // the checks read the Company's rules through the same (possibly edited) module the run uses
 
-export const BUILD = '2.3.0';
+export const BUILD = '2.3.1';
 export const NEED = 2;            // demonstrations of each shape before Mina tries
 export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
 export const HOLD = 2000;         // a tested unit proves itself for this long before the next
@@ -579,9 +579,11 @@ export function act(state, action, value, extra) {
   if (s.co && !s.late) {
     // The line: pull a sample, take it to the gauge (or put it back), read it, reset a workshop's centre from its readings, set its door check.
     if (action === 'handoff') handoff(s);
-    else if (['pull', 'take', 'back', 'adjust', 'read', 'set', 'band'].includes(action)) {
+    else if (['pull', 'take', 'back', 'adjust', 'read', 'set', 'band', 'more'].includes(action)) {
       const said = company.act(s.co, action, action === 'adjust' && Number.isFinite(value) ? clamp(Math.round(value), 0, 100) : value, extra);
       if (said) say(s, said[0], said[1]);
+      // A silent press gives Jo's speaking slot back to the current action list.
+      else if (action !== 'adjust' && !s.co.closing) say(s, 'start');
     }
     return s;
   }

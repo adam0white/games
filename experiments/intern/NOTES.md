@@ -1,6 +1,6 @@
 # Intern to CEO play notes
 
-Build 2.2.1 is the current build: 2.2.0 (round 3 part 1, 2026-12-02) plus the closure fixes in "Build 2.2.1" below. For 2.2.0: see "Build 2.2.0 part 1" below for what it changed; where that section differs from the older ones it is the rule. Chapter 4's new design is in DESIGN.md and is not built. Older header: build 2.1.0 (fix round 2.1, 2026-12-02; build 2.0.0 was never published, so its save shape could still gain fields). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
+Build 2.3.1 is the current build (see "Build 2.3.0" and "Build 2.3.1" below). Build 2.2.1 came before the Company chapter: 2.2.0 (round 3 part 1, 2026-12-02) plus the closure fixes in "Build 2.2.1" below. For 2.2.0: see "Build 2.2.0 part 1" below for what it changed; where that section differs from the older ones it is the rule. Chapter 4's new design is in DESIGN.md and is not built. Older header: build 2.1.0 (fix round 2.1, 2026-12-02; build 2.0.0 was never published, so its save shape could still gain fields). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
 
 ## What is in the build
 
@@ -623,3 +623,23 @@ Round 2 adds `growth.js`: the shared round 2 lines in both languages and, per th
 ## Phone check spare room (2026-12-02)
 
 The compact-screen check wants 24 px spare under the last control, not 48. The CI runners lack this Mac's faces and their fallbacks set taller: the tightest screen (320x568, company work, Turkish) has 73 px spare here and 42 px on the runners. 24 px keeps the check meaningful on both.
+
+## Build 2.3.1: voices that lag, false numbers (2026-12-03)
+
+A fourth cold play of 2.3.0 found hints that went stale after a tap and three numbers that were wrong. This build fixes those and changes nothing that is saved: the key `intern:run:v3`, its shape and what restore accepts are as in 2.3.0.
+
+- Stale or disagreeing voices: Jo after a pull, the Bench badge against the tray, the door the card offers against the door the row offers, Jo against the bench verdict, the handoff footer naming the real blocker, a failing workshop ranked first, the tray keeping three fixed slots so "Put back" does not slide, "Pull another" taking the waiting sample, the bench table redrawn on every change.
+- Numbers and words: the header rate is each workshop's last completed batch; "Its 1 dot"; the "(N before)" count; the late-chapter header no longer shows the frozen LIT tally.
+- One plain line where each first appears, both languages: the optional badge, "may be off by", hollow dots, who Inez is, the account's comparison.
+- Each fix has a check that failed on 2.3.0 first (`check.mjs --only <name>`), 55 checks and 182 mutations in all. The mutation sweep left one survivor, which is caught when run alone.
+- Layout: the hollow-dots note sits under the workshop rows with its room always kept, and shows only on screens 700 px tall or more (shorter screens carry it in the chart's label and on the Bench plate). A note that came and went above the rows moved the door buttons under the finger; the phone check caught it. Charts on tall phones are about 6 px shorter to pay for the line.
+
+### Process decisions (this build and 2.3.0)
+
+- 2.3.0 merged on: closure review yes, no stored-value fault, CI green. "Every voice agrees" and "would replay" were dropped as merge gates after three cold plays kept finding new disagreements faster than static-state checks could; tap-driven checks written failing-first replaced them. "Would replay" is OPEN and needs the door-check and routine-sample lever, which is an owner decision.
+- The CI phone jobs run on Linux without the page's first-choice faces. `INTERN_FACE=Arial` on the phone check reproduces their layout on a Mac; run it before pushing.
+- Built by AI builders, reviewed by a different model from the builder. No person has played 2.3.0 or 2.3.1. Turkish has not been read by a native speaker.
+
+### Not verified in build 2.3.1
+
+Rules of chapters 5 to 7 (frozen round 1 rules). The lagging-hint fixes are covered by tap-driven page checks in `phone.mjs`, not by a fresh cold play at the time of writing.

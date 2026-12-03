@@ -11,6 +11,7 @@ import * as maps from './map.js';
 import * as saves from './save.js';
 import * as line from './company.js';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { play, choose, longestGap, town as townRun, BOTS, TAPS } from './bots.mjs';
 import * as cards from '../small/marks.js';
 
@@ -60,6 +61,61 @@ const CO_RULES = 'the Company: one reading or a reset of the workshop Jo held li
 const CO_CARD = 'the Company: from any door check on any workshop, mid-chapter or with the count met, the player who only follows the card reaches the handoff; a door that keeps a workshop failing is named, with the looser one';
 const CO_LOAD = 'the Company: no value in a v3 save makes loading throw; a save the rules cannot read is kept aside and the page starts; one that loads can be viewed and played';
 const CO_SAVE = 'the Company: a save written by the first build of 2.3.0 loads with the new fields filled in, and plays on';
+const R5_BADGE = 'round 5: Bench badge counts the current tray';
+const R5_SLOTS = 'round 5: the tray keeps three fixed slots';
+const R5_REDRAW = 'round 5: the bench redraws when its return count changes';
+const R5_LIT = 'round 5: the late header hides the final LIT tally';
+const R5_BADGE_WORDS = 'round 5: the Line explains its optional badge';
+const R5_UNCERTAINTY = 'round 5: the bench explains reset uncertainty';
+const R5_HOLLOW = 'round 5: the chart explains hollow dots after a method change';
+const R5_INEZ = 'round 5: the first Inez handoff identifies her';
+
+const round5Words = (ctx, lang) => (key, vars = {}) => (ctx.growth.GROWTH[lang][key] ?? key)
+  .replaceAll('{Shop}', 'Workshop').replaceAll('{shop}', 'workshop').replace(/\{(\w+)\}/g, (all, k) => vars[k] ?? all);
+const pageFunction = (source, name, scope) => {
+  const start = source.indexOf('\nfunction ' + name + '(');
+  assert.ok(start >= 0, `missing page function ${name}`);
+  return runInNewContext('(' + source.slice(start + 1, source.indexOf('\n}', start) + 2) + ')', scope);
+};
+function round5Page(ctx, lang) {
+  const elements = new Map(), live = [];
+  const make = (tag, props = {}, ...kids) => ({
+    tag, ...props, kids, append(...nodes) { this.kids.push(...nodes); }, replaceChildren() { this.kids = []; },
+    dataset: {}, querySelector() { return this; },
+    setAttribute(name, value) { this[name] = value; }, getAttribute(name) { return this[name]; },
+  });
+  const $ = id => { if (!elements.has(id)) elements.set(id, make(id)); return elements.get(id); };
+  const scope = {
+    $, make, put: (id, value) => { $(id).text = value; }, live, tab: 'work', lang: () => lang,
+    t: round5Words(ctx, lang), unit: key => key, section: (_k, _h, text) => { $('story').text = text; }, action() {},
+    lineWords: ctx.sim.company.words, lineTable: ctx.sim.company.table, handoffStatus: ctx.sim.company.handoffStatus,
+    perSecond: r => (r / 1000).toFixed(1), signed: ctx.sim.company.signed, bandName: b => '±' + b,
+    litAll: s => s.lit + Math.floor(s.co.count / 1000), TRAY: 3, LEVEL: 4, FLOOR: 28, SURE: 2, STOP: 5, give: () => 6,
+    coShown: -1, coSlots: [], coTrayRows: () => {},
+  };
+  return { $, live, scope, draw: (name, ...args) => pageFunction(ctx.page, name, scope)(...args) };
+}
+const CO_JO_AFTER = 'Jo after a pull';
+const CO_ROW_DOOR = 'door on the row';
+const CO_SHARED_VERDICT = 'Jo and the bench verdict';
+const CO_FOOTER = 'handoff footer blocker';
+const CO_FAIL_FIRST = 'failing workshop first';
+const CO_MORE_WAITING = 'another sample takes the waiting one';
+const CO_COUNT_ITEM = 'count met names the next action';
+
+function companyText(growth, lang) {
+  return (key, vars = {}) => {
+    const text = growth.GROWTH[lang][key];
+    assert.ok(typeof text === 'string', `${lang}: no line ${key}`);
+    return text.replaceAll('{Shop}', 'WS').replaceAll('{shop}', 'ws').replaceAll('{item}', 'unit').replace(/\{(\w+)\}/g, (all, k) => (k in vars ? String(vars[k]) : all));
+  };
+}
+
+function companyPosition(sim) {
+  const co = sim.company.create(1);
+  for (const shop of co.shops) Object.assign(shop, { lg: 39_000, lb: 1000, ls: 24 });
+  return { ...sim.create(1), stage: 3, co, coach: null, solo: null };
+}
 const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
 // The Company from the third handoff: five real handoffs (`starts`), and twenty runs from them that differ in the
 // draw of samples (`runs`). stats: what a bot made of each run (minutes are Infinity when an hour is not enough).
@@ -1083,14 +1139,19 @@ const checks = {
     const judged = (centre, reading) => {
       let s = structuredClone(from);
       s.co.changes = line.METHODS.length; s.co.told = true;
-      Object.assign(s.co.shops[0], { centre, reads: [reading], fresh: 1, held: true, worn: 0, every: 10_000_000 });
+      Object.assign(s.co.shops[0], { centre, reads: [reading], fresh: 1, held: true, worn: 0, every: 10_000_000,
+        proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
+      const [pace] = sim.company.second(s.co.shops[0]);
+      s = sim.advance(s, Math.ceil(line.BATCH / pace));
+      const priorGood = sim.view(s).co.shops[0].good;
       s = sim.act(s, 'set', 0);
       assert.equal(s.said.k, 'coSet');
       assert.equal(s.said.a % 1000 - 500, -reading, 'Jo named a reset other than the one made');
       const before = s.co.shops[0].made;
       for (let n = 0; n < 400 && s.said.k === 'coSet'; n++) s = sim.advance(s, 1);
       const now = Math.floor(s.said.a / 100) % 100, was = s.said.a % 100, shop = sim.view(s).co.shops[0], raw = s.co.shops[0];
-      // The verdict is per 40 made, like the number it is compared with: the batch itself runs up to a second past 40.
+      // The prior batch matches its row. The next batch can run up to a second past 40 and is reported per 40 made.
+      assert.equal(was, Math.min(40, priorGood), 'the verdict did not report the completed batch before the reset');
       const batch = raw.made - before - raw.bm;
       assert.ok(batch >= 40_000 && batch < 46_000, `the batch after a reset made ${batch / 1000}`);
       if (batch > 41_000) over++;
@@ -1255,6 +1316,63 @@ const checks = {
       said.push(`     ${label}: resets the card did not rule out, to the handoff, never leaving ${mean(base).toFixed(1)} (${baseBack.toFixed(1)} in 100 back); play/away seconds: ${parts.join(', ')}${label === 'as built' ? `; ${compared} positions: ${stood} stood from the first second, ${bySign} held at a wear step, ${byMethod} at a change of method, ${byCount} at a count or the goal` : ''}`);
     }
     said.forEach(text => console.log(text));
+  },
+
+  'R5 B1 completed-batch rate'(ctx) {
+    const L = ctx.sim.company, co = L.create(1);
+    // Three completed batches shipped 1.0, 0.6, and 0.1 good units/s. Workshop 1's next batch has just begun.
+    [20000, 12000, 2000].forEach((lg, i) => Object.assign(co.shops[i], { lg, ls: 20 }));
+    Object.assign(co.shops[0], { proved: false, bm: 2200, bg: 2200, bs: 1 });
+    const v = L.view(co);
+    assert.equal(v.rate, 1700, `header shows ${v.rate / 1000}/s for completed batches that averaged 1.7/s`);
+    co.shops[0].stop = 2;
+    assert.equal(L.view(co).rate, 1700, 'a reset changed the reported rate before a batch of 40 finished');
+    const window = { en: /last 40 each/, tr: /her yerde son 40/ };
+    for (const lang of LANGS) assert.match(ctx.growth.GROWTH[lang].coGoal, window[lang], `${lang}: the rate label omits its window`);
+  },
+
+  'R5 B2 singular and plural dots'(ctx) {
+    const L = ctx.sim.company, co = L.create(1), sh = co.shops[0];
+    const story = lang => {
+      const { key, vars } = L.table(L.view(co), 0);
+      return ctx.growth.GROWTH[lang][`coProp_${key}`].replace(/\{(\w+)\}/g, (_, k) => String(vars[k]));
+    };
+    for (const [reads, en, tr] of [[[2], /\b1 dot\b/, /\b1 nokta\b/], [[0], /\b1 dot\b/, /\b1 nokta\b/], [[1, 2], /\b2 dots\b/, /\b2 nokta\b/], [[-1, 1], /\b2 dots\b/, /\b2 nokta\b/]]) {
+      Object.assign(sh, { reads, fresh: reads.length });
+      for (const [lang, phrase] of [['en', en], ['tr', tr]]) {
+        const text = story(lang);
+        assert.match(text, phrase, `${lang}: ${text}`);
+      }
+    }
+  },
+
+  'R5 B3 before count agrees with last batch'({ sim }) {
+    const L = sim.company, co = L.create(1), i = 1, sh = co.shops[i];
+    co.changes = L.METHODS.length;
+    co.shops.forEach(shop => { shop.every = 10_000_000; });
+    Object.assign(sh, { centre: 6750, band: 4, reads: [7], fresh: 1, held: true });
+    for (let i = 0; i < 59; i++) L.advance(co, 1);
+    const previous = L.view(co).shops[i].good;
+    assert.equal(previous, 12, 'fixture did not show 12 good before the reset');
+    L.act(co, 'set', i);
+    const heard = [];
+    for (let i = 0; i < 200 && !heard.length; i++) L.advance(co, 1, false, heard);
+    assert.equal(heard[0]?.[0], 'coShort', 'fixture did not produce the still-failing verdict');
+    const before = heard[0][1] % 100;
+    assert.equal(before, previous, `reset verdict shows (${before} before); the last batch showed ${previous}`);
+  },
+
+  'R5 C account comparison'(ctx) {
+    const L = ctx.sim.company, co = L.create(1, 2);
+    co.count = L.GOAL;
+    co.shops.forEach(shop => Object.assign(shop, { good: 950000, back: 50000 }));
+    const account = L.account(L.view(co));
+    for (const lang of LANGS) {
+      const template = ctx.growth.GROWTH[lang].accCompare;
+      assert.ok(template, `${lang}: the account has no careful-line comparison`);
+      const text = template.replace(/\{(\w+)\}/g, (_, k) => String(account[k]));
+      assert.match(text, lang === 'en' ? /5 in 100.*careful line.*4 in 100/ : /100 işten yaklaşık 5.*[Öö]zenli bir hatta yaklaşık 4/, `${lang}: ${text}`);
+    }
   },
 
   [CO_TRUE](ctx) {
@@ -1430,6 +1548,233 @@ const checks = {
     console.log('     struck-out units never count; a unit asked for by workshop is the one that comes; putting back is free; the card follows the signs and the counts');
   },
 
+  [CO_JO_AFTER]({ sim }) {
+    const L = sim.company, s = companyPosition(sim);
+    s.co.shops[1].lb = 10_000;
+    s.said = { k: 'coFirst', a: 2, at: s.t };
+    const heard = run => L.voices(L.view(run.co), -1, run.said).jo;
+    assert.equal(heard(s).k, 'coFirst');
+    const pulled = sim.act(s, 'pull', 1);
+    const jo = heard(pulled);
+    assert.equal(jo.item?.what ?? jo.k, 'take', `After Pull, Jo repeats ${jo.k ?? jo.item?.what}`);
+    assert.equal(heard({ ...pulled, said: s.said }).item?.what, 'take', 'a save spoken over before this build repeats coFirst');
+    const band = { ...s, said: { k: 'coBand', a: 2012, at: s.t } };
+    assert.equal(heard(sim.act(band, 'pull', 1)).item?.what, 'take', 'a silent action leaves the previous event in the speaking slot');
+    const taken = sim.act(pulled, 'take', 1);
+    assert.equal(heard(taken).item?.what, 'read');
+  },
+
+  [CO_ROW_DOOR]({ sim, growth }) {
+    const L = sim.company, s = companyPosition(sim);
+    Object.assign(s.co.shops[0], { band: 0, held: true, lg: 28_000, ls: 22 });
+    const v = L.view(s.co), card = v.todo[0];
+    assert.deepEqual([card.what, card.shop, card.band], ['band', 0, 12]);
+    const row = v.shops[0].doors ?? [16, undefined]; // 2.3.0 exposes only the adjacent door at 0
+    assert.ok(row.includes(card.band), `Card offers ±${card.band}, row offers ±${row[0]}`);
+    for (const lang of LANGS) assert.match(L.words(v, companyText(growth, lang), String).card.name, /±12/);
+    const changed = sim.act(s, 'band', card.shop, card.band);
+    assert.equal(changed.co.shops[card.shop].band, card.band);
+    assert.deepEqual(L.view(changed.co).shops[0].doors, [8, 16], 'the row lost an adjacent choice after applying the offer');
+  },
+
+  [CO_SHARED_VERDICT]({ sim, growth }) {
+    const L = sim.company, s = companyPosition(sim);
+    Object.assign(s.co.shops[1], { lg: 30_000, lb: 10_000 });
+    s.co.at = { shop: 1, epoch: 0, off: 0, moved: true, gauge: 50 };
+    const read = sim.act(s, 'read'), v = L.view(read.co), bench = L.table(v, 1);
+    assert.equal(bench.key, 'failing');
+    const jo = L.voices(v, 1, read.said).jo;
+    assert.notEqual(jo.k, 'coRead', 'Jo says ordinary scatter over a failing bench verdict');
+    for (const lang of LANGS) assert.ok(L.words(v, companyText(growth, lang), String, 1, read.said).jo);
+    const calm = companyPosition(sim);
+    calm.co.at = { ...s.co.at };
+    const local = sim.act(calm, 'read');
+    assert.equal(L.voices(L.view(local.co), 1, local.said).jo.k, 'coRead', 'an ordinary reading lost its verdict');
+  },
+
+  [CO_FOOTER]({ sim, growth }) {
+    const L = sim.company, s = companyPosition(sim);
+    s.co.count = L.GOAL;
+    Object.assign(s.co.shops[1], { lg: 25_000, lb: 1000 });
+    for (const lang of LANGS) {
+      const t = companyText(growth, lang), v = L.view(s.co);
+      const footer = L.handoffStatus?.(v, t) ?? t('coGoalDone', { m: L.GOAL / 1000, level: L.LEVEL });
+      assert.match(footer, lang === 'en' ? /under 28 good/ : /28 altı iyi/, `The footer reads “${footer}” with 25 good and 1 back`);
+    }
+    Object.assign(s.co.shops[1], { lg: 32_000, lb: 8000 });
+    assert.match(L.handoffStatus(L.view(s.co), companyText(growth, 'en')), /4\+ of 40 back/);
+  },
+
+  [CO_FAIL_FIRST]({ sim, growth }) {
+    const L = sim.company, s = companyPosition(sim);
+    Object.assign(s.co.shops[0], { reads: [15, 14, 13], fresh: 3 });
+    assert.equal(L.view(s.co).todo[0].what, 'set', 'the fixture has no sure chart sign');
+    for (const counts of [{ lg: 25_000, lb: 1000 }, { lg: 32_000, lb: 8000 }]) {
+      Object.assign(s.co.shops[1], counts);
+      const v = L.view(s.co), top = v.todo[0];
+      assert.equal(top.shop, 1, `Workshop ${top.shop + 1} outranks failing Workshop 2`);
+      assert.ok(v.todo.some(item => item.shop === 0 && item.what === 'set'), 'the sure chart sign vanished');
+      const w = L.words(v, companyText(growth, 'en'), String);
+      assert.match(w.card.name, /WS 2/);
+      assert.match(w.jo, /WS 2/);
+    }
+    s.co.tray = [{ shop: 2, epoch: 0, off: 0 }];
+    assert.equal(L.view(s.co).todo[0].shop, 1, 'an unrelated tray sample outranks a failing workshop that can be sampled');
+    s.co.tray.push(...s.co.tray, ...s.co.tray);
+    assert.equal(L.view(s.co).todo[0].what, 'take', 'a full tray does not offer to make room for a failing workshop');
+  },
+
+  [CO_MORE_WAITING]({ sim }) {
+    const s = companyPosition(sim);
+    const live = { shop: 1, epoch: 0, off: 7 }, stale = { ...live, epoch: 1 }, other = { shop: 2, epoch: 0, off: 2 };
+    s.co.tray = [stale, other, live];
+    const more = sim.act(s, 'more', 1);
+    assert.deepEqual(more.co.at, { ...live, moved: false, gauge: 0 }, 'Pull another ignored the live matching sample');
+    assert.equal(more.co.pulls, s.co.pulls, 'Pull another drew a new unit with a matching one waiting');
+    assert.deepEqual(more.co.tray, [stale, other]);
+    s.co.tray = [live, { ...live, off: 8 }];
+    assert.equal(sim.act(s, 'take', 1, 1).co.at?.off, 8, 'the tray slot took an earlier sample of the same workshop');
+    assert.equal(sim.act(s, 'take', 1, 2).co.at, null, 'an empty tray slot fell back to an occupied one');
+    s.co.tray = [other];
+    const fresh = sim.act(s, 'more', 1);
+    assert.equal(fresh.co.at?.shop, 1, 'Pull another took a sample from a different workshop');
+    assert.equal(fresh.co.pulls, s.co.pulls + 1, 'Pull another did not draw when none was waiting');
+    assert.deepEqual(fresh.co.tray, [other]);
+  },
+
+  [CO_COUNT_ITEM]({ sim }) {
+    const L = sim.company, { co } = companyPosition(sim);
+    co.count = L.GOAL - 100;
+    co.changes = L.METHODS.length;
+    Object.assign(co.shops[1], { lg: 30_000, lb: 10_000 });
+    co.at = { shop: 0, epoch: 0, off: 0, moved: false, gauge: 0 };
+    const said = [];
+    L.advance(co, 1, false, said);
+    assert.equal(co.count, L.GOAL);
+    const top = L.view(co).todo[0];
+    assert.deepEqual([top.shop, top.what], [0, 'read']);
+    assert.equal(said[0]?.[1], 1000, `Count met names Workshop ${(said[0]?.[1] ?? 0) / 1000}; todo starts with Workshop 1`);
+    const pending = companyPosition(sim).co, next = [];
+    pending.count = L.GOAL - 100;
+    pending.changes = L.METHODS.length;
+    pending.shops[2].proved = false;
+    L.advance(pending, 1, false, next);
+    assert.equal(L.view(pending).todo[0].why, 'proving');
+    assert.deepEqual(next, [['coCount', 3000]], 'count met skipped the optional sample at the top of the list');
+  },
+
+  [R5_BADGE]({ sim }) {
+    const L = sim.company, co = L.create(1);
+    for (const i of [1, 1, 1]) L.act(co, 'pull', i);
+    assert.equal(L.voices(L.view(co)).badge.n, 3);
+    for (const left of [2, 1]) {
+      L.act(co, 'take', 1);
+      const badge = L.voices(L.view(co)).badge.n;
+      assert.equal(badge, left, `Bench badge says ${badge}; ${left} remain on the tray`);
+      L.act(co, 'adjust', 50 + co.at.off);
+      L.act(co, 'read');
+      assert.equal(L.voices(L.view(co)).badge.n, left, 'the badge kept a sample after it was read');
+    }
+  },
+
+  [R5_SLOTS](ctx) {
+    const co = ctx.sim.company.view(ctx.sim.company.create(1)), page = round5Page(ctx, 'en');
+    co.tray = [{ shop: 0, stale: false }, { shop: 2, stale: false }];
+    page.scope.coSlots = [0, 2];    // slot 1's sample has already left the tray
+    page.scope.coTrayRows = (...args) => page.draw('coTrayRows', ...args);
+    page.draw('coBench', { co }, true);
+    const rows = page.$('actions').kids;
+    assert.equal(rows.length, 3, `the tray renders ${rows.length} rows after a sample left`);
+    assert.equal(rows[1].kids.length, 0, 'the freed middle slot carries another sample');
+    assert.equal(rows[2].kids[1].id, 'co-back-2', 'the second remaining sample moved out of slot 3');
+    const sample = { shop: 0, epoch: 0, off: 3 }, last = { shop: 2, epoch: 0, off: 1 };
+    Object.assign(page.scope, { coTray: [], coSlots: [], sameSample: (a, b) => a.shop === b.shop && a.epoch === b.epoch && a.off === b.off });
+    const before = { tray: [sample, { ...sample }, last], pulls: 3 };
+    const after = { tray: before.tray.slice(1), pulls: 3, at: sample };
+    page.scope.syncTray = pageFunction(ctx.page, 'syncTray', page.scope);
+    page.draw('syncTrayAction', before, after, 'take', 0, 0);
+    assert.equal(page.scope.coSlots.join(','), '1,2', 'an identical sample moved when its neighbour went to the gauge');
+  },
+
+  [R5_REDRAW](ctx) {
+    const L = ctx.sim.company, s = { ...ctx.sim.create(1), co: L.create(1) };
+    Object.assign(s.co.shops[1], { reads: [2], fresh: 1, proved: false, bm: 39000, bg: 14000, bb: 10400, bs: 29 });
+    const body = /const signature = ([\s\S]*?);\n  if \(pressed\(\)\)/.exec(ctx.page)?.[1];
+    assert.ok(body, 'the render signature could not be read');
+    const signature = () => runInNewContext(body, {
+      s, v: ctx.sim.view(s), screen: 'play', lang: () => 'en', theme: () => 'lamp', tab: 'bench', readingLedger: false,
+      pickCrew: -1, lastFit: null, benchWaits: () => 0, TOWN: [], options: { get: () => 'on' }, co: true, coShown: 1, lineTable: L.table,
+    });
+    const before = signature();
+    s.co.shops[1].bb += 200;
+    assert.equal(L.table(L.view(s.co), 1).vars.back, 11);
+    assert.notEqual(signature(), before, 'Customers sent back changed from 10 to 11 without a redraw');
+  },
+
+  [R5_LIT](ctx) {
+    const page = round5Page(ctx, 'en');
+    page.scope.state = { stage: 4, lit: 1500, co: { count: 1600000 }, late: { cash: 10, parts: 0, trust: 0 } };
+    page.draw('hud', { rate: 0, piled: 0 });
+    assert.ok(page.$('chipLit').hidden, `the frozen LIT tally ${page.$('hudLit').text} stays on the late header`);
+    page.scope.state.late = null;
+    page.scope.benchWaits = () => 0;
+    page.draw('hud', { rate: 0, done: 50, total: 240 });
+    assert.equal(page.$('chipLit').hidden, false, 'the town lost its live LIT tally');
+  },
+
+  [R5_BADGE_WORDS](ctx) {
+    const L = ctx.sim.company, co = L.create(1);
+    for (const shop of co.shops) Object.assign(shop, { lg: 39000, lb: 1000 });
+    const v = { co: L.view(co) };
+    assert.ok(v.co.todo[0].optional);
+    for (const lang of LANGS) {
+      const page = round5Page(ctx, lang);
+      page.draw('coStrip');
+      for (const update of page.live) update(v);
+      const label = page.$('coLineNote').text ?? '';
+      assert.match(label, lang === 'en' ? /Line badge.*optional/i : /Hat rozeti.*isteğe bağlı/i, `${lang}: the optional Line badge has no explanation`);
+      const failing = structuredClone(co);
+      failing.shops[1].lb = 6000;
+      for (const update of page.live) update({ co: L.view(failing) });
+      assert.match(page.$('coLineNote').text, lang === 'en' ? /output failures.*before chart signs/i : /önce aksayan.*sonra.*belirti/i,
+        `${lang}: Line offers no priority rule`);
+    }
+  },
+
+  [R5_UNCERTAINTY](ctx) {
+    const L = ctx.sim.company, co = L.create(1);
+    Object.assign(co.shops[0], { reads: [2], fresh: 1, spread: 6000 });
+    for (const lang of LANGS) {
+      const page = round5Page(ctx, lang);
+      Object.assign(page.scope, { state: { co }, coShown: 0 });
+      page.draw('coBench', { co: L.view(co) }, true);
+      assert.match(page.$('story').text, lang === 'en' ? /true centre.*6|6.*true centre/i : /gerçek merkez.*6|6.*gerçek merkez/i,
+        `${lang}: the bench gives 6 without saying what can be that far off`);
+    }
+  },
+
+  [R5_HOLLOW](ctx) {
+    const L = ctx.sim.company, co = L.create(1);
+    co.shops[2].reads = [1, -2, 3];
+    co.shops[2].fresh = 3;
+    co.count = Math.ceil(L.METHODS[0].at);
+    L.advance(co, 1);
+    const shop = L.view(co).shops[2];
+    assert.equal(shop.fresh, 0, 'the fixture did not change a method');
+    for (const lang of LANGS) {
+      const page = round5Page(ctx, lang), chart = page.draw('chartOf', shop, 2);
+      assert.match(chart.innerHTML, /class="old"/);
+      assert.match(chart['aria-label'], lang === 'en' ? /hollow.*method change/i : /[İi]çi boş.*yöntem değiş/i,
+        `${lang}: the hollow dots have no method-change explanation`);
+    }
+  },
+
+  [R5_INEZ](ctx) {
+    assert.ok(ctx.page.includes("t('handoffTerms' + s.stage)"), 'the handoff does not show the first Inez line');
+    for (const lang of LANGS) assert.match(round5Words(ctx, lang)('handoffTerms2'), lang === 'en' ? /Inez is.*order clerk/i : /Inez.*sipariş görevlisi/i,
+      `${lang}: Inez is named at the handoff without her role`);
+  },
+
   // One list says what is worth doing now (company.js `todo`, in the view as `todo`); the card, Jo, the tabs' badge
   // and the rows are read from it through `voices`, and worded through `words` with the two word tables. Checked on
   // states the scripted players reach and on variations of each: samples on the tray and the gauge, just after a
@@ -1438,11 +1783,7 @@ const checks = {
   // round had her speak of the workshop on screen, and the cold player then read two different suggestions).
   [CO_VOICES](ctx) {
     const sim = ctx.sim, L = sim.company, co = companyRuns(sim), { GROWTH } = ctx.growth;
-    const tOf = lang => (key, vars = {}) => {
-      const text = GROWTH[lang][key];
-      assert.ok(typeof text === 'string', `${lang}: no line ${key}`);
-      return text.replaceAll('{Shop}', 'WS').replaceAll('{shop}', 'ws').replaceAll('{item}', 'unit').replace(/\{(\w+)\}/g, (all, k) => (k in vars ? String(vars[k]) : all));
-    };
+    const tOf = lang => companyText(ctx.growth, lang);
     const rate = r => (r / 1000).toFixed(1);
     const NOTHING = { en: /nothing needs you/i, tr: /sana gerek yok/i }, OPTIONAL = { en: /optional/i, tr: /[İi]steğe bağlı/ };
     const LEVELLED = { en: /\b(steady|failing|fails)\b/i, tr: /düzende|aksıyor|aksar|aksadığını/i };
@@ -1471,10 +1812,10 @@ const checks = {
       });
       // The badge: the tab the first item lives on, and no other.
       assert.equal(got.badge.tab, tabFor(first.what), `${tag}: the first item is ${first.what} and the badge is lit on ${got.badge.tab}`);
-      assert.ok(got.badge.tab === null ? got.badge.n === 0 : got.badge.n >= 1, `${tag}: the lit badge counts ${got.badge.n}`);
-      // The list knows the tray and the gauge: nothing is pulled, and no door is touched, while a sample that can tell
-      // something waits; what is only optional is never offered while anything is required.
-      if (first.what === 'pull' || first.what === 'band') assert.ok(!v.at && live === 0, `${tag}: the card says ${first.what} with ${live} live on the tray${v.at ? ' and one on the gauge' : ''}`);
+      if (got.badge.tab === 'bench') assert.equal(got.badge.n, v.tray.length, `${tag}: the badge disagrees with the tray`);
+      else assert.ok(got.badge.tab === null ? got.badge.n === 0 : got.badge.n >= 1, `${tag}: the lit badge counts ${got.badge.n}`);
+      // A confirmed failure may jump ahead of unrelated tray samples, but a pull still needs a free spot.
+      if (first.what === 'pull' || first.what === 'band') assert.ok(!v.at && (!live || v.shops[first.shop].failure) && (first.what !== 'pull' || v.room > 0), `${tag}: the card says ${first.what} with ${live} live on the tray${v.at ? ' and one on the gauge' : ''}`);
       if (v.at && !v.canHandoff) assert.equal(first.what, 'read', `${tag}: a sample is on the gauge and the card says ${first.what}`);
       assert.ok(list.every(item => Boolean(item.optional) === Boolean(first.optional)), `${tag}: the list mixes what is optional with what is not`);
       if (need.some(Boolean)) { seen.needy++; assert.ok(!first.optional && first.what !== 'handoff' && !v.canHandoff && !sim.canHandoff(state), `${tag}: with a workshop in need the card says ${JSON.stringify(first)}`); }
@@ -1502,7 +1843,7 @@ const checks = {
         assert.equal(w.card.act, first.what === 'handoff' ? 'handoff' : [first.what, first.shop, first.band ?? ''].join('-'));
         // The bench's table, for each workshop with dots: its line and its first button come from the same list.
         v.shops.forEach((shop, i) => {
-          const table = L.table(v, i), mine = list.find(item => item.shop === i && !item.optional && item.what !== 'read' && item.what !== 'take');
+          const table = L.table(v, i), mine = list.find(item => item.shop === i && !item.optional && item.what !== 'read');
           if (!table) return;
           seen.tables++;
           clean(t('coProp_' + table.key, table.vars), `${at}, the table of workshop ${i + 1}`);
@@ -1519,7 +1860,7 @@ const checks = {
         const on = v.at ? v.at.shop : f;
         assert.deepEqual(L.voices(v, f).jo, { event: false, item: first }, `${tag}: with workshop ${f + 1} on screen Jo does not speak of the first item`);
         state.co.shops.forEach((__, a) => {
-          for (const said of [{ k: 'coRead', a: (a + 1) * 1000 }, { k: 'coHelped', a: (a + 1) * 10000 + 3836 }, { k: 'coMethod', a: a + 1 }]) {
+          for (const said of [{ k: 'coReadOff', a: (a + 1) * 1000 + 1 }, { k: 'coHelped', a: (a + 1) * 10000 + 3836 }, { k: 'coMethod', a: a + 1 }]) {
             const heard = L.voices(v, f, said).jo;
             assert.equal(heard.event, on < 0 || a === on, `${tag}: with workshop ${on + 1} on screen Jo ${heard.event ? 'repeats' : 'drops'} ${said.k} about workshop ${a + 1}`);
             if (heard.event) assert.equal(heard.shop, a);
@@ -1610,7 +1951,7 @@ const checks = {
       for (const key of ['awayHold', 'jo_held', 'coDoNote_held', 'coProp_held', 'coFlag_held']) assert.ok(!/\bsign\b|belirti|wear|aşın|worn/i.test(GROWTH[lang][key]), `${lang}: ${key} names a cause for the hold`);
     }
     // The bench's table is drawn again whenever its line, its first button or its reset changes.
-    assert.ok(ctx.page.includes("(t => t && t.key + t.first + t.plan.shift + t.plan.n)(lineTable(v.co, coShown))"), 'the page does not redraw the bench table when the list changes');
+    assert.ok(ctx.page.includes("JSON.stringify(lineTable(v.co, coShown))"), 'the page does not redraw the bench table when the list changes');
     assert.ok(seen.states >= 300 && seen.needy >= 80 && seen.optional >= 40 && seen.ready >= 1 && seen.tray >= 30 && seen.gauge >= 20 && seen.reset >= 20 && seen.met >= 20 && seen.held >= 10 && seen.tight >= 5 && seen.closing >= 1 && seen.tables >= 300,
       `too few states: ${JSON.stringify({ ...seen, kinds: seen.kinds.size })}`);
     for (const kind of ['read', 'take', 'set', 'door', 'better', 'sign', 'new', 'held', 'back', 'backEarly', 'thin', 'proving', 'routine', 'handoff']) assert.ok(seen.kinds.has(kind), `no state here had the card say "${kind}"`);
@@ -1700,8 +2041,8 @@ const checks = {
       assert.ok(spare.every(([n]) => n === 0) && spare.some(([, sets]) => sets > 0), `${name} only follows the card and was told ${spare.map(([n]) => n).join(', ')} of its resets were not needed`); }
     const tamper = co.stats('tamper');
     // Jo's sentence: "every reset answered a sign" only with none spare; the comebacks sentence from 6 in 100.
-    const jo = a => L.account({ account: a }).jo;
-    assert.deepEqual([jo({ back: 60, sets: 5, spare: 1, reads: 30, made: 1600 }), jo({ back: 60, sets: 5, spare: 0, reads: 30, made: 1600 }), jo({ back: 120, sets: 5, spare: 0, reads: 30, made: 1600 }), jo({ back: 60, sets: 0, spare: 0, reads: 3, made: 1600 })], ['spare', 'signs', 'back', 'none']);
+    const jo = (per, sets, spare) => L.account({ account: { per, sets, spare } }).jo;
+    assert.deepEqual([jo(4, 5, 1), jo(4, 5, 0), jo(7, 5, 0), jo(4, 0, 0)], ['spare', 'signs', 'back', 'none']);
     console.log(`     ${shown} accounts shown at the handoff, each stands still, survives a save and opens chapter 5 on the second press; ${past} second-round save past the Company never shows one, ${onLine} on the line show theirs on finishing; card-followers: 0 resets counted as not needed (the every-reading player: ${mean(tamper.map(r => r.sets)).toFixed(1)} resets on the mean)`);
   },
 
@@ -1815,6 +2156,12 @@ const checks = {
 
   [CO_LOAD](ctx) {
     const sim = ctx.sim, L = sim.company, { load, SAVE, KEPT } = ctx.save, co = companyRuns(sim);
+    // The rate view can stay finite even for a bad rate. Pin the existing restore limits directly.
+    for (const rate of [199, 200, 5000, 5001]) {
+      const state = structuredClone(co.starts[0]);
+      state.co.shops[0].rate = rate;
+      assert.equal(Boolean(sim.restore(state)), rate >= 200 && rate <= 5000, `restore has changed its acceptance of a workshop rate of ${rate}`);
+    }
     const disk = init => { const m = new Map(Object.entries(init)); return { raw: key => m.get(key) ?? null, put: (key, text) => { m.set(key, text); return true; }, m }; };
     const spots = [];
     co.runs.slice(0, 4).forEach(from => { let k = 0; play('sensible', { sim, from, pace: 2, maxSeconds: 1500, until: s => { if (s.stage > 3) return true; if (k++ % 23 === 0 && spots.length < 60) spots.push(s); return false; } }); });
@@ -1891,9 +2238,26 @@ const checks = {
 };
 
 const mutations = {
+  'r5-badge-gauge': { check: R5_BADGE, file: './company.js', from: "n: tab === 'bench' ? v.tray.length :", to: "n: tab === 'bench' ? v.tray.length + (v.at ? 1 : 0) :" },
+  'r5-tray-compacts': { check: R5_SLOTS, file: './main.js', from: 'slots.indexOf(slot)', to: 'slot' },
+  'r5-count-redraw': { check: R5_REDRAW, file: './main.js', from: 'JSON.stringify(lineTable(v.co, coShown))', to: '(t => t && t.key + t.first + t.plan.shift + t.plan.n)(lineTable(v.co, coShown))' },
+  'r5-lit-freezes': { check: R5_LIT, file: './main.js', from: "  $('chipLit').hidden = Boolean(late);\n  if (!late) put('hudLit', v.done + '/' + v.total);", to: "  put('hudLit', late ? String(litAll(s)) : v.done + '/' + v.total);" },
+  'r5-badge-unexplained': { check: R5_BADGE_WORDS, file: './main.js', from: "put('coLineNote', t(said4.card.optional ? 'coOptionalBadge' : 'coPriority'));", to: "put('coLineNote', '');" },
+  'r5-uncertainty-unexplained': { check: R5_UNCERTAINTY, file: './main.js', from: "t('coUncertainty', on.vars)", to: "''" },
+  'r5-hollow-unexplained': { check: R5_HOLLOW, file: './main.js', from: "shop.fresh < shop.reads.length ? ' ' + t('coHollow') : ''", to: "''" },
+  'r5-inez-unidentified': { check: R5_INEZ, file: './growth.js', from: "Inez is the town’s order clerk.", to: "Inez will book the customers from here." },
+  'co-jo-repeats-after-pull': { check: CO_JO_AFTER, from: "      else if (action !== 'adjust' && !s.co.closing) say(s, 'start');\n", to: '' },
+  'co-jo-repeats-old-advice': { check: CO_JO_AFTER, file: './company.js', from: "(said.k !== 'coFirst' || (first.what === 'pull' && first.shop === shop)) &&", to: '' },
+  'co-card-door-off-row': { check: CO_ROW_DOOR, file: './company.js', from: 'const offer = list.find(item => item.shop === i && item.what === \'band\')?.band;', to: 'const offer = undefined;' },
+  'co-jo-reads-scatter-over-failure': { check: CO_SHARED_VERDICT, file: './company.js', from: ' && readFits(v, said, who)', to: '' },
+  'co-footer-always-back': { check: CO_FOOTER, file: './company.js', from: "if (failure) return t(failure === 'thin' ? 'coGoalThin' : 'coGoalBack', vars);", to: "if (failure) return t('coGoalBack', vars);" },
+  'co-sign-before-failure': { check: CO_FAIL_FIRST, file: './company.js', from: 'shops[i].failure && (room > 0 || sure(i) || capped(i) || live.includes(i))', to: 'false' },
+  'co-more-ignores-waiting': { check: CO_MORE_WAITING, file: './company.js', from: 'if (waiting < 0) act(co, \'pull\', a);', to: "act(co, 'pull', a);" },
+  'co-take-ignores-slot': { check: CO_MORE_WAITING, file: './company.js', from: 'if (b !== undefined) {', to: 'if (false) {' },
+  'co-count-ignores-next-action': { check: CO_COUNT_ITEM, file: './company.js', from: 'const next = view(co).todo[0];', to: 'const next = { shop: co.shops.findIndex(shop => need(shop)), optional: false };' },
   'co-short-goal': { check: CO_PACE, file: './company.js', from: 'export const GOAL = 1_600_000;', to: 'export const GOAL = 1_000_000;' },
   'co-handoff-on-count': { check: CO_PACE, file: './company.js', from: 'canHandoff: done && line,', to: 'canHandoff: done,' },
-  'co-jo-names-none': { check: CO_PACE, file: './company.js', from: "said.push(worst(co) < 0 ? ['coCountOk', 0] :", to: "said.push(true ? ['coCountOk', 0] :" },
+  'co-jo-names-none': { check: CO_PACE, file: './company.js', from: "said.push(next?.shop >= 0 ?", to: "said.push(false ?" },
   'co-helped-while-failing': { check: CO_SIGNS, file: './company.js', from: "said.push([now <= was - 2 ? 'coHurt' : !fine ? 'coShort' :", to: "said.push([now <= was - 2 ? 'coHurt' : false ? 'coShort' :" },
   'co-helped-over-forty': { check: CO_SIGNS, file: './company.js', from: "const now = Math.round(40 * shop.lg / batch), was = shop.judge.was;", to: "const now = Math.round(shop.lg / 1000), was = shop.judge.was;" },
   'co-account-skipped': { check: CO_END, from: "    if (!s.co.closing) { s.co.closing = true; return; }\n", to: '' },
@@ -1911,7 +2275,7 @@ const mutations = {
   'co-reset-keeps-hold': { check: CO_RULES, file: './company.js', from: "shop.fresh = 0; shop.held = true; shop.away = false; shop.stop = STOP;", to: "shop.fresh = 0; shop.held = true; shop.stop = STOP;" },
   'co-wear-after-count': { check: CO_RULES, file: './company.js', from: "const wears = (shop, open) => open && Math.abs(shop.centre) < CAP;", to: "const wears = (shop, open) => Math.abs(shop.centre) < CAP;" },
   'co-note-made-nothing': { check: CO_RULES, from: "made: after.co && !after.late && before.co ? Math.floor(after.co.count / 1000)", to: "made: after.co && !after.late && before.co && false ? Math.floor(after.co.count / 1000)" },
-  'co-door-never-offered': { check: CO_CARD, file: './company.js', from: "if (!sure(i) && shops[i].need === 'thin' && shops[i].door !== undefined) list.push(", to: "if (false) list.push(" },
+  'co-door-never-offered': { check: CO_CARD, file: './company.js', from: "if (capped(i)) list.push(item('band',", to: "if (false) list.push(item('band'," },
   'co-door-reset-first': { check: CO_CARD, file: './company.js', from: "shops[i].proposal.shift !== 0 && !capped(i);", to: "shops[i].proposal.shift !== 0;" },
   'co-door-offers-itself': { check: CO_CARD, file: './company.js', from: "const looser = shop => DOORS.slice(DOORS.indexOf(shop.band) + 1).find(", to: "const looser = shop => [shop.band].find(" },
   'co-helped-by-one': { check: CO_SIGNS, file: './company.js', from: "now >= was + 2 ? 'coHelped' : 'coSame',", to: "now > was ? 'coHelped' : 'coSame'," },
@@ -1924,22 +2288,28 @@ const mutations = {
   'co-away-hold-unnamed': { check: CO_AWAY, file: './sim.js', from: 'company.need(shop) && !company.need(before.co.shops[i])) : -1,', to: 'false) : -1,' },
   'co-view-foresees': { check: CO_TRUE, file: './company.js', from: 'rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run,', to: 'rate: shop.stop > 0 ? 0 : second(shop)[1], run,' },
   'co-button-lies': { check: CO_TRUE, file: './company.js', from: 'const [m, g, q] = second(shop, band, guess); return', to: 'const [m, g, q] = second(shop, band, 0); return' },
+  'r5-rate-in-progress': { check: 'R5 B1 completed-batch rate', file: './company.js', from: 'rate: shops.reduce((sum, shop) => sum + shop.run, 0)', to: 'rate: shops.reduce((sum, shop) => sum + shop.rate, 0)' },
+  'r5-rate-no-window': { check: 'R5 B1 completed-batch rate', file: './growth.js', from: '{rate} good/s (last 40 each)', to: '{rate}/s' },
+  'r5-singular-dots': { check: 'R5 B2 singular and plural dots', file: './growth.js', from: 'Its {k} dot lies', to: 'Its {k} dots lie' },
+  'r5-turkish-plural-dots': { check: 'R5 B2 singular and plural dots', file: './growth.js', from: '{k} nokta {at} konumunda', to: '{k} noktalar {at} konumunda' },
+  'r5-before-from-forecast': { check: 'R5 B3 before count agrees with last batch', file: './company.js', from: 'Math.min(40, batchGood(shop))', to: 'Math.round(40 * good / made)' },
+  'r5-no-account-comparison': { check: 'R5 C account comparison', file: './growth.js', from: 'Your line: about {per} in 100 came back. A careful line: about {careful} in 100.', to: '' },
   'co-button-forgets-the-look': { check: CO_TRUE, file: './company.js', from: 'return { band, rate: g, back: per100(g, q),', to: 'return { band, rate: band ? Math.floor(g * 1.15) : g, back: per100(g, q),' },
   'co-button-other-unit': { check: CO_TRUE, file: './company.js', from: 'of40: m > 0 ? Math.round(40 * q / m) : 0', to: 'of40: per100(g, q)' },
   'co-band-keeps-counts': { check: CO_TRUE, file: './company.js', from: 'until they are in nothing is forecast for it and the line is not called steady.\n      Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });', to: 'until they are in nothing is forecast for it and the line is not called steady.' },
   'co-reset-by-zero': { check: CO_TRAY, file: './company.js', from: 'if (!plan || plan.shift === 0) return null;', to: 'if (!plan) return null;' },
   'co-sign-stands-unread': { check: CO_TRAY, file: './company.js', from: "if (after && before && !miss) return ['coReadSign'", to: "if (after && !miss) return ['coReadSign'" },
-  'co-strip-ignores-signs': { check: CO_TRAY, file: './company.js', from: "for (const i of needy) if (sure(i)) list.push(item('set', i, shops[i].sign));", to: "for (const i of needy) if (false) list.push(item('set', i, shops[i].sign));" },
+  'co-strip-ignores-signs': { check: CO_TRAY, file: './company.js', from: "for (const i of group) if (sure(i)) list.push(item('set', i, shops[i].sign));", to: "for (const i of group) if (false) list.push(item('set', i, shops[i].sign));" },
   'co-card-miswords-calm': { check: CO_TRAY, file: './company.js', from: "'routine', { optional: true }));", to: "'back', { optional: true }));" },
   'co-run-of-four': { check: CO_TRAY, file: './company.js', from: 'export const RUN = 5; ', to: 'export const RUN = 4; ' },
   'co-badge-counts-signs': { check: CO_VOICES, file: './company.js', from: "const tab = tabOf(first);", to: "const tab = rows.some(Boolean) ? 'work' : tabOf(first);" },
   'co-jo-last-mentioned': { check: CO_VOICES, file: './company.js', from: "const heard = said && said.k.startsWith('co') && (", to: "const heard = said && said.k.startsWith('co') && (true || " },
   'co-jo-ignores-screen': { check: CO_VOICES, file: './company.js', from: ": { event: false, item: first } };", to: ": { event: false, item: v.todo.find(item => item.shop === on) ?? first } };" },
   'co-tray-hides-handoff': { check: CO_VOICES, file: './company.js', from: "  if (done && line) return [{ what: 'handoff',", to: "  if (done && line && !co.at && !co.tray.length) return [{ what: 'handoff'," },
-  'co-card-own-rule': { check: CO_VOICES, file: './company.js', from: "if (!sure(i)) list.push(item('take', i, 'tray'));", to: "if (false) list.push(item('take', i, 'tray'));" },
+  'co-card-own-rule': { check: CO_VOICES, file: './company.js', from: "if (live.includes(i) && !sure(i)) list.push(item('take', i, 'tray'));", to: "if (false) list.push(item('take', i, 'tray'));" },
   'co-row-own-rule': { check: CO_VOICES, file: './company.js', from: 'need: need(shop), steady: steady(shop),', to: "need: sign(shop) ? 'sign' : null, steady: steady(shop)," },
   'co-page-own-card': { check: CO_VOICES, file: './main.js', from: "put('suggestName', said4.card.name);", to: "put('suggestName', co.suggest.what);" },
-  'co-table-drawn-once': { check: CO_VOICES, file: './main.js', from: "(t => t && t.key + t.first + t.plan.shift + t.plan.n)(lineTable(v.co, coShown))", to: "''" },
+  'co-table-drawn-once': { check: CO_VOICES, file: './main.js', from: "JSON.stringify(lineTable(v.co, coShown))", to: "''" },
   'co-dot-picked': { check: CO_VOICES, file: './growth.js', from: "One dot that far out can be chance.", to: "That dot was picked for being far out." },
   'co-hold-names-a-sign': { check: CO_VOICES, file: './growth.js', from: "awayHold: 'Jo stopped the line at {Shop} {n}, and it waits for you to read it.',", to: "awayHold: '{Shop} {n} showed a first sign, and the line waits for you to read it.'," },
   'co-rows-own-answer': { check: CO_VOICES, file: './company.js', from: "const rows = v.shops.map((shop, i) => v.todo.find(item => item.shop === i && item.need)?.need ?? null);", to: "const rows = v.shops.map(shop => (shop.sign ? 'sign' : null));" },
@@ -1948,7 +2318,7 @@ const mutations = {
   'co-level-unstated': { check: CO_VOICES, file: './growth.js', from: "coFlag_back: 'failing: {level}+ back',", to: "coFlag_back: 'failing'," },
   'co-optional-unsaid': { check: CO_VOICES, file: './growth.js', from: "coDo_better: 'Optional: {Shop} {n}, door check {to}',", to: "coDo_better: '{Shop} {n}: door check {to}'," },
   'co-table-own-answer': { check: CO_VOICES, file: './company.js', from: "item?.what === 'band' ? 'door' : item || wait || sh.need ? 'more' : 'leave';", to: "item?.what === 'band' ? 'door' : wait ? 'more' : 'leave';" },
-  'co-failing-reads-no-sign': { check: CO_VOICES, file: './company.js', from: "failing ? (sh.need === 'thin' ? 'thin' : 'failing') :", to: "false ? (sh.need === 'thin' ? 'thin' : 'failing') :" },
+  'co-failing-reads-no-sign': { check: CO_VOICES, file: './company.js', from: "failing ? (failing === 'thin' ? 'thin' : 'failing') :", to: "false ? (failing === 'thin' ? 'thin' : 'failing') :" },
   'co-jo-says-nothing-of-optional': { check: CO_VOICES, file: './growth.js', from: "jo_routine: 'Jo: “Optional: a routine sample from {Shop} {n}. It tightens the next reading for {Shop} {n}.”',", to: "jo_routine: 'Jo: “Nothing needs you.”'," },
   'co-door-stops-nothing': { check: CO_DOOR, file: './company.js', from: 'const pass = band ? phi((band - x) / e) - phi((-band - x) / e) : 1;', to: 'const pass = 1;' },
   'co-judge-unguarded': { check: CO_LOAD, file: './company.js', from: "if (s.judge && typeof s.judge === 'object' && 'left' in s.judge) s.judge = null;", to: "if (s.judge && 'left' in s.judge) s.judge = null;" },
@@ -1972,7 +2342,7 @@ const mutations = {
   'co-blind-reading': { check: CO_TRUE, file: './company.js', from: 'if (!co.at || !co.at.moved) return null;', to: 'if (!co.at) return null;' },
   'co-stale-counts': { check: CO_TRAY, file: './company.js', from: "if (old) return ['coStale', (i + 1) * 1000];", to: "if (false) return ['coStale', (i + 1) * 1000];" },
   'co-reset-keeps-units': { check: CO_TRAY, file: './company.js', from: 'shop.stop = STOP; shop.epoch++; co.sets++;', to: 'shop.stop = STOP; co.sets++;' },
-  'co-take-first': { check: CO_TRAY, file: './company.js', from: 'let i = natural(a) ? co.tray.findIndex(unit => unit.shop === a && live(unit)) : -1;', to: 'let i = -1;' },
+  'co-take-first': { check: CO_TRAY, file: './company.js', from: 'let i = waitingAt(co, a);', to: 'let i = -1;' },
   'co-back-costs': { check: CO_TRAY, file: './company.js', from: '      co.tray.splice(a, 1);\n      return null;', to: '      co.tray.splice(a, 1); co.count = Math.max(0, co.count - 1); co.shops[0].good++;\n      return null;' },
   'co-full-tray-blocks': { check: CO_TRAY, file: './company.js', from: '        if (old < 0) return null;\n        co.tray.splice(old, 1);', to: '        return null;' },
   'co-join-loses': { check: 'the Company joins the frozen chapters: from its handoff the scripted player reaches the ending on 20 seeds', from: 'L.completed[3] = 3;', to: 'L.completed[3] = 9;' },

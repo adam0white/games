@@ -148,7 +148,7 @@ export function advance(co, ticks, away = false, said = []) {
         // "Helped" is said only of a workshop these 40 show steady; one still failing is told so, better or not.
         // One unit either way in 40 is no change.
         if (!shop.proved && shop.judge) {
-          const now = Math.round(40 * shop.lg / batch), was = shop.judge.was;      // of 40 made, like `was`: a batch runs a little past 40
+          const now = Math.round(40 * shop.lg / batch), was = shop.judge.was;      // the just-finished batch can run a little past 40
           const fine = Math.round(shop.lb / 1000) < LEVEL && Math.round(shop.lg / 1000) >= FLOOR;
           said.push([now <= was - 2 ? 'coHurt' : !fine ? 'coShort' : now >= was + 2 ? 'coHelped' : 'coSame', (i + 1) * 10000 + now * 100 + was]);
           shop.judge = null;
@@ -162,7 +162,10 @@ export function advance(co, ticks, away = false, said = []) {
     });
     if (open) {
       co.count = Math.min(GOAL, co.count + n * gain);
-      if (co.count >= GOAL) said.push(worst(co) < 0 ? ['coCountOk', 0] : ['coCount', (worst(co) + 1) * 1000]);
+      if (co.count >= GOAL) {
+        const next = view(co).todo[0];
+        said.push(next?.shop >= 0 ? ['coCount', (next.shop + 1) * 1000] : ['coCountOk', 0]);
+      }
     }
     const before = co.changes;
     methodChange(co);
@@ -215,14 +218,17 @@ export function sign(shop) {
 // workshop's row all read this. sign: its chart shows one. new: its method changed, or Jo held the line at it while
 // the player was away, and nobody has read it since.
 // back: LEVEL or more of its last 40 made came back. thin: fewer than FLOOR of them went out good.
-export function need(shop) {
-  if (sign(shop)) return 'sign';
-  if (shop.away || (!shop.held && shop.epoch > 0)) return 'new';
+function countFailure(shop) {
   // On its first 40 since a reset or a change: failing as soon as LEVEL of them have come back (no later one can undo that).
   // (The counts are rounded as the row shows them, so the row and the flag beside it cannot disagree.)
   const n = thousandths => Math.round(thousandths / 1000);
   if (!shop.proved) return n(shop.bb) >= LEVEL ? 'back' : null;
   return n(shop.lb) >= LEVEL ? 'back' : n(shop.lg) < FLOOR ? 'thin' : null;
+}
+export function need(shop) {
+  if (sign(shop)) return 'sign';
+  if (shop.away || (!shop.held && shop.epoch > 0)) return 'new';
+  return countFailure(shop);
 }
 // Steady: nothing above, and a batch of 40 finished since its last reset or change of method says so.
 export const steady = shop => shop.proved && need(shop) === null;
@@ -233,12 +239,6 @@ const of40 = (shop, band) => { const [made, good] = second(shop, band, 0); retur
 export const capped = shop => shop.band !== 0 && of40(shop, shop.band) < FLOOR;
 const looser = shop => DOORS.slice(DOORS.indexOf(shop.band) + 1).find(band => band === 0 || of40(shop, band) >= FLOOR + 2);
 const ORDER = ['sign', 'new', 'back', 'thin'];
-// The workshop every voice names: the first by kind of need, then by how much came back. -1: none needs the player.
-function worst(co) {
-  const ids = co.shops.map((shop, i) => i).filter(i => need(co.shops[i]));
-  ids.sort((x, y) => ORDER.indexOf(need(co.shops[x])) - ORDER.indexOf(need(co.shops[y])) || co.shops[y].lb - co.shops[x].lb || x - y);
-  return ids[0] ?? -1;
-}
 // What a reset would do now: from the sign's readings; with no sign, from every reading that counts. With no sign
 // on the chart, a failing count is the sign once three readings say which way and how far (`count`).
 function proposal(shop) {
@@ -252,6 +252,9 @@ function proposal(shop) {
   return { kind: 'none', n: reads.length, shift: mean(reads), give: giveOf(shop, reads.length), sure: true };
 }
 const stale = (co, unit) => unit.epoch !== co.shops[unit.shop].epoch;
+const waitingAt = (co, shop) => co.tray.findIndex(unit => unit.shop === shop && !stale(co, unit));
+const shipment = (good, back) => [Math.round((good + back) / 1000), Math.round(back / 1000)];
+const batchGood = shop => Math.round(shop.lg / 1000);
 
 // The player's moves. Returns what was said (a key and a number) or null.
 export function act(co, key, a, b) {
@@ -269,12 +272,22 @@ export function act(co, key, a, b) {
       co.tray.push({ shop: a, epoch: shop.epoch, off: clamp(Math.round((shop.centre + Math.round(shop.spread * draw(co.seed, co.pulls++) / 1000)) / 1000), -MARK, MARK) + 0 });   // + 0: never a negative zero, which a save would not give back
       return null;
     }
+    case 'more': {
+      if (!shop || co.at) return null;
+      const waiting = waitingAt(co, a);
+      if (waiting < 0) act(co, 'pull', a);
+      const i = waiting < 0 ? waitingAt(co, a) : waiting;
+      return i < 0 ? null : act(co, 'take', a, i);
+    }
     case 'take': {
       // The unit asked for by workshop, else the first that can still tell something.
       if (co.at || !co.tray.length) return null;
-      const live = unit => !stale(co, unit);
-      let i = natural(a) ? co.tray.findIndex(unit => unit.shop === a && live(unit)) : -1;
-      if (i < 0) i = co.tray.findIndex(live);
+      let i = waitingAt(co, a);
+      if (b !== undefined) {
+        const unit = natural(b) ? co.tray[b] : null;
+        if (!unit || unit.shop !== a || stale(co, unit)) return null;
+        i = b;
+      } else if (i < 0) i = co.tray.findIndex(unit => !stale(co, unit));
       if (i < 0) return null;
       co.at = { ...co.tray.splice(i, 1)[0], gauge: 0, moved: false };   // the gauge starts at the end: a reading is always the player's
       return null;
@@ -308,14 +321,13 @@ export function act(co, key, a, b) {
     case 'set': {
       const plan = shop && proposal(shop);
       if (!plan || plan.shift === 0) return null;   // on the mark by its own dots: there is nothing to reset
-      // Jo judges a reset by the next 40 the workshop makes, against what it was making when it was reset: of 40
-      // made, how many went out good. A reset of a workshop that was steady by that count was not needed; one the
-      // list offered (a sign, and dots sure of it) is never counted against the player, whatever the count said.
+      // Jo compares the next 40 with the good count on the last completed batch. A reset of a workshop that was
+      // running steady was not needed. A reset offered by the list is never counted against the player.
       const [made, good, back] = second(shop);
       const offered = plan.kind !== 'none' && plan.sure;
       if (!offered && 40 * back < LEVEL * made && 40 * good >= FLOOR * made) co.spare++;
       shop.centre = clamp(shop.centre - plan.shift * 1000, -CAP, CAP);
-      shop.judge = { was: Math.round(40 * good / made) };
+      shop.judge = { was: Math.min(40, batchGood(shop)) };
       Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
       shop.fresh = 0; shop.held = true; shop.away = false; shop.stop = STOP; shop.epoch++; co.sets++;   // the chart keeps its dots
       return ['coSet', (a + 1) * 1000 + 500 - plan.shift];      // the reset as applied, signed: 500 is none
@@ -357,8 +369,9 @@ export function view(co) {
     return {
       // rate: what it shipped a second over its last batch; since a reset or a change of method, over what it has
       // made since (nothing while its centre is being reset).
-      rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run, back: per100(shop.lg, shop.lb), batch: shop.proved ? [Math.round((shop.lg + shop.lb) / 1000), Math.round(shop.lb / 1000)] : [Math.round((shop.bg + shop.bb) / 1000), Math.round(shop.bb / 1000)],
-      proved: shop.proved, away: shop.away, since: [Math.round(shop.bm / 1000), Math.round(shop.bb / 1000)], need: need(shop), steady: steady(shop),
+      rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run, back: per100(shop.lg, shop.lb), batch: shop.proved ? shipment(shop.lg, shop.lb) : shipment(shop.bg, shop.bb),
+      good: shop.proved ? batchGood(shop) : Math.round(shop.bg / 1000),
+      proved: shop.proved, away: shop.away, since: [Math.round(shop.bm / 1000), Math.round(shop.bb / 1000)], need: need(shop), steady: steady(shop), failure: countFailure(shop),
       stop: shop.stop, band: shop.band, held: shop.held, reads: shop.reads, fresh: Math.min(shop.fresh, shop.reads.length), scatter: scatter(shop), seen: shop.seen,
       sign: plan && plan.kind !== 'none' ? plan.kind : null, proposal: plan, tool: Math.round(shop.every / 1000),
       bands, better,
@@ -370,11 +383,19 @@ export function view(co) {
   });
   const tray = co.tray.map(unit => ({ shop: unit.shop, stale: stale(co, unit) }));
   const room = TRAY - co.tray.length - (co.at ? 1 : 0) + (tray.some(unit => unit.stale) ? 1 : 0);
-  const top = worst(co), line = shops.every(shop => shop.steady);
+  const line = shops.every(shop => shop.steady);
   const list = todo(co, shops, tray, room, done, line);
+  shops.forEach((shop, i) => {
+    const at = DOORS.indexOf(shop.band), doors = [DOORS[at - 1], DOORS[at + 1]];
+    const offer = list.find(item => item.shop === i && item.what === 'band')?.band;
+    if (offer !== undefined) doors[DOORS.indexOf(offer) < at ? 0 : 1] = offer;
+    shop.doors = doors;
+  });
+  const good = co.shops.reduce((sum, shop) => sum + shop.good, 0), back = co.shops.reduce((sum, shop) => sum + shop.back, 0);
   return { goal: GOAL, count: co.count, done, shops, tray, room, at: co.at ? { ...co.at, stale: stale(co, co.at) } : null,
-    rate: shops.reduce((sum, shop) => sum + shop.rate, 0), todo: list, suggest: list[0] ?? { what: 'none', shop: -1, why: 'none' }, need: top, steady: line, canHandoff: done && line, closing: co.closing,
-    account: { back: Math.round(co.shops.reduce((sum, shop) => sum + shop.back, 0) / 1000), sets: co.sets, spare: co.spare, reads: co.readsN, made: Math.round(co.count / 1000) } };
+    // Use each workshop's last finished batch throughout a pause or while its next batch is filling.
+    rate: shops.reduce((sum, shop) => sum + shop.run, 0), todo: list, suggest: list[0] ?? { what: 'none', shop: -1, why: 'none' }, need: list.find(item => item.need)?.shop ?? -1, steady: line, canHandoff: done && line, closing: co.closing,
+    account: { back: Math.round(back / 1000), per: good + back > 0 ? per100(good, back) : 0, sets: co.sets, spare: co.spare, reads: co.readsN, made: Math.round(co.count / 1000) } };
 }
 
 // The one list: everything worth doing on the line now, in order, each with its workshop and its reason. Jo, the
@@ -382,6 +403,7 @@ export function view(co) {
 // none of them works anything out for itself.
 //   handoff  the count is met and every workshop is steady (why 'account': the chapter's account is on the table)
 //   read     a sample is on the gauge
+// Workshops failing by count go before the others. Within each group:
 //   set      a workshop's dots are sure of a reset
 //   take     a sample that can still tell something waits on the tray (the list knows the tray: nothing is pulled first)
 //   band     why 'door': the workshop's own door check keeps it failing, however well it is set: loosen it
@@ -399,12 +421,21 @@ function todo(co, shops, tray, room, done, line) {
   const live = tray.filter(unit => !unit.stale).map(unit => unit.shop);
   const item = (what, i, why, more) => ({ what, shop: i, why, ...(shops[i].need ? { need: shops[i].need } : {}), ...more });
   if (co.at) list.push(item('read', co.at.shop, 'gauge'));
-  const capped = i => shops[i].need === 'thin' && shops[i].door !== undefined;
+  const capped = i => shops[i].failure === 'thin' && shops[i].door !== undefined;
   const sure = i => shops[i].sign && shops[i].proposal.sure && shops[i].proposal.shift !== 0 && !capped(i);
-  for (const i of needy) if (sure(i)) list.push(item('set', i, shops[i].sign));
-  for (const i of [...needy.filter(k => live.includes(k)), ...ids.filter(k => live.includes(k) && !shops[k].need)]) if (!sure(i)) list.push(item('take', i, 'tray'));
-  for (const i of needy) if (!sure(i) && shops[i].need === 'thin' && shops[i].door !== undefined) list.push(item('band', i, 'door', { band: shops[i].door }));
-  for (const i of needy) if (!list.some(one => one.shop === i)) list.push(item('pull', i, shops[i].need));
+  const addActions = (group, trayGroup = group) => {
+    for (const i of group) if (sure(i)) list.push(item('set', i, shops[i].sign));
+    for (const i of trayGroup) if (live.includes(i) && !sure(i)) list.push(item('take', i, 'tray'));
+    for (const i of group) if (capped(i)) list.push(item('band', i, 'door', { band: shops[i].door }));
+    for (const i of group) if (!list.some(one => one.shop === i)) list.push(item('pull', i, shops[i].failure ?? shops[i].need));
+  };
+  // When a full tray blocks a failing workshop's next pull, handle a sample that is already waiting first.
+  const urgent = needy.filter(i => shops[i].failure && (room > 0 || sure(i) || capped(i) || live.includes(i)));
+  const others = needy.filter(i => !urgent.includes(i));
+  addActions(urgent);
+  const clearing = room <= 0 && others.some(i => shops[i].failure) ? live.find(i => !urgent.includes(i)) : undefined;
+  if (clearing !== undefined) list.push(item('take', clearing, 'tray'));
+  addActions(others, [...others, ...ids.filter(i => !shops[i].need)].filter(i => i !== clearing));
   if (list.length) return list;
   const better = ids.find(i => shops[i].better !== undefined) ?? -1;
   if (better >= 0) list.push(item('band', better, 'better', { band: shops[better].better, optional: true }));
@@ -425,14 +456,27 @@ const VERDICTS = ['coHelped', 'coHurt', 'coSame', 'coShort'];
 export const about = said => (said.k === 'coCountOk' ? -1 : said.k === 'coFirst' || said.k === 'coMethod' ? said.a - 1 : Math.floor(said.a / (VERDICTS.includes(said.k) ? 10000 : 1000)) - 1);
 const NONE = { what: 'none', shop: -1, why: 'none' };
 export const tabOf = item => (item.what === 'read' || item.what === 'take' ? 'bench' : item.what === 'pull' || item.what === 'set' || item.what === 'band' ? 'work' : null);
+// A recorded reading can be repeated only while the bench still gives that verdict.
+function readFits(v, said, shop) {
+  if (!['coRead', 'coReadSign', 'coSignOut', 'coSignRun'].includes(said.k)) return true;
+  const panel = table(v, shop);
+  if (!panel) return false;
+  if (said.k === 'coRead') return panel.verdict === 'none' || panel.verdict === 'zero';
+  if (!['out', 'run', 'wait', 'zeroSign'].includes(panel.verdict)) return false;
+  return said.k === 'coReadSign' || panel.plan.kind === (said.k === 'coSignOut' ? 'out' : 'run');
+}
+const adviceFits = (first, said, shop) =>
+  (said.k !== 'coFirst' || (first.what === 'pull' && first.shop === shop)) &&
+  (said.k !== 'coCount' || first.shop === shop);
 export function voices(v, focus = -1, said = null) {
   const first = v.todo[0] ?? NONE;
   const rows = v.shops.map((shop, i) => v.todo.find(item => item.shop === i && item.need)?.need ?? null);
   const tab = tabOf(first);
-  const badge = { tab, n: tab === 'bench' ? v.tray.length + (v.at ? 1 : 0) : tab === 'work' ? Math.max(1, rows.filter(Boolean).length) : 0 };
+  const badge = { tab, n: tab === 'bench' ? v.tray.length : tab === 'work' ? Math.max(1, rows.filter(Boolean).length) : 0 };
   const on = v.at ? v.at.shop : focus;
-  const heard = said && said.k.startsWith('co') && (about(said) < 0 || about(said) >= v.shops.length || on < 0 || about(said) === on);
-  return { rows, badge, card: first, jo: heard ? { event: true, k: said.k, a: said.a, shop: about(said) } : { event: false, item: first } };
+  const who = said ? about(said) : -1;
+  const heard = said && said.k.startsWith('co') && (who < 0 || who >= v.shops.length || on < 0 || who === on) && adviceFits(first, said, who) && readFits(v, said, who);
+  return { rows, badge, card: first, jo: heard ? { event: true, k: said.k, a: said.a, shop: who } : { event: false, item: first } };
 }
 
 // The words of the voices: which line each says, and with what numbers. The page passes its own `t` (key, values ->
@@ -446,7 +490,7 @@ function worded(v, item, t, rate) {
   const kind = kindOf(v, item), sh = v.shops[item.shop];
   const door = b => (b ? '±' + b : t('coDoorNone'));
   const vars = !sh ? { m: v.goal / 1000, level: LEVEL, floor: FLOOR } : {
-    n: item.shop + 1, back: sh.batch[1], good: sh.batch[0] - sh.batch[1], made: sh.since[0], early: sh.since[1], level: LEVEL, floor: FLOOR,
+    n: item.shop + 1, back: sh.batch[1], good: sh.good, made: sh.since[0], early: sh.since[1], level: LEVEL, floor: FLOOR,
     shift: sh.proposal ? signed(-sh.proposal.shift) : '', k: sh.proposal?.n ?? 0, give: sh.proposal?.give ?? 0, stop: STOP,
     from: door(sh.band), to: door(item.band ?? sh.band), best: sh.best, a: rate(sh.run), b: item.what === 'band' ? rate(sh.bands.find(o => o.band === item.band)?.rate ?? 0) : '',
   };
@@ -465,25 +509,40 @@ export function words(v, t, rate, focus = -1, said = null) {
   };
 }
 
+export function handoffStatus(v, t) {
+  const m = v.goal / 1000;
+  if (v.steady) return t('coGoalSteady', { m, level: LEVEL, floor: FLOOR });
+  const failing = v.todo.find(item => v.shops[item.shop]?.failure)?.shop;
+  const planned = v.todo[0]?.shop;
+  const i = failing ?? (v.shops[planned]?.steady === false ? planned : v.shops.findIndex(shop => !shop.steady));
+  const sh = v.shops[i], failure = sh.failure;
+  const vars = { m, n: i + 1, level: LEVEL, floor: FLOOR };
+  if (failure) return t(failure === 'thin' ? 'coGoalThin' : 'coGoalBack', vars);
+  return t(!sh.proved && !sh.need ? 'coGoalProving' : 'coGoalDone', vars);
+}
+
 // The bench's table for one workshop: what its dots say (a line and its numbers) and which of the table's buttons
 // comes first. Read from the same list: 'set' when the list offers its reset, 'door' when it offers the looser door,
 // 'more' when it asks for a sample, else 'leave'.
 export function table(v, i) {
-  const sh = v.shops[i], plan = sh.proposal, item = v.todo.find(one => one.shop === i && !one.optional && one.what !== 'read' && one.what !== 'take');
+  const sh = v.shops[i], plan = sh?.proposal, item = v.todo.find(one => one.shop === i && !one.optional && one.what !== 'read');
   if (!plan) return null;
-  const wait = plan.kind === 'out' && !plan.sure, failing = sh.need === 'back' || sh.need === 'thin';
+  const wait = plan.kind === 'out' && !plan.sure, failing = sh.failure;
   const first = item?.what === 'set' ? 'set' : item?.what === 'band' ? 'door' : item || wait || sh.need ? 'more' : 'leave';
   // A workshop its own count calls failing never reads "no sign": the count is the sign, whatever the dots say so far.
-  const key = wait ? 'wait' : item?.what === 'band' ? 'door' : plan.kind !== 'none' ? (plan.shift === 0 ? 'zeroSign' : plan.kind) : failing ? (sh.need === 'thin' ? 'thin' : 'failing') : sh.need === 'new' ? 'held' : plan.shift === 0 ? 'zero' : 'none';
-  return { key, first, wait, plan, vars: { n: i + 1, k: wait ? plan.got : plan.n, at: signed(plan.shift), shift: signed(-plan.shift), give: plan.give, band: sh.scatter, back: sh.proved ? sh.batch[1] : sh.since[1], good: sh.batch[0] - sh.batch[1], level: LEVEL, floor: FLOOR, from: sh.band ? '±' + sh.band : '', to: sh.door ? '±' + sh.door : '', best: sh.best } };
+  const door = item?.what === 'band' ? item.band : undefined;
+  const key = door !== undefined ? 'door' : wait ? 'wait' : plan.kind !== 'none' ? (plan.shift === 0 ? 'zeroSign' : plan.kind) : failing ? (failing === 'thin' ? 'thin' : 'failing') : sh.need === 'new' ? 'held' : plan.shift === 0 ? 'zero' : 'none';
+  const story = plan.n === 1 && (key === 'none' || key === 'zero') ? key + 'One' : key;
+  return { key: story, verdict: key, first, wait, plan, door, vars: { n: i + 1, k: wait ? plan.got : plan.n, at: signed(plan.shift), shift: signed(-plan.shift), give: plan.give, band: sh.scatter, back: sh.proved ? sh.batch[1] : sh.since[1], good: sh.good, level: LEVEL, floor: FLOOR, from: sh.band ? '±' + sh.band : '', to: door ? '±' + door : '', best: sh.best } };
 }
 
 // The chapter's account, read when the line is handed over: what came back, the resets, the readings, and which of
 // Jo's sentences they earn. No marks are given: the sentence says what the numbers say.
 export function account(v) {
-  const a = v.account, per = a.made > 0 ? Math.round(100 * a.back / (a.made + a.back)) : 0;
+  const a = v.account, per = a.per;
   const jo = a.spare > 0 ? 'spare' : per >= 6 ? 'back' : a.sets === 0 ? 'none' : 'signs';      // 'signs' says every reset answered a sign: only with none spare
-  return { ...a, per, jo };
+  // The careful runs sent back 3.8–4.0 in 100. See the build 2.3.0 third fix round in NOTES.md.
+  return { ...a, careful: 4, jo };
 }
 
 export function restore(co) {
