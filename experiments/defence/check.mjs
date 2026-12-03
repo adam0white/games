@@ -27,6 +27,20 @@ import { tables } from './words.js';
 
 const arg = k => (process.argv.find(a => a.startsWith(`--${k}=`)) ?? '').split('=')[1];
 const mutate = arg('mutate') ?? '';
+// --mutate=all (0.4.0 fix round): every known-bad name in turn, each in its own process, several at a time. A name
+// passes when its run fails at least one line and no mutation says "the line it changes is gone". With MUTANT_LINES[name]
+// only those lines are run (fast); a name with no entry runs every line. --jobs=N (default 8), --names=a,b to run a few.
+if (mutate === 'all') {
+  const { spawn } = await import('node:child_process'); const { readFileSync: rd } = await import('node:fs'); const { fileURLToPath } = await import('node:url');
+  const me = fileURLToPath(import.meta.url), src = rd(me, 'utf8'), { MUTANT_LINES, NOT_HERE } = await import('./mutants.mjs');
+  const names = arg('names')?.split(',') ?? [...new Set([...[...src.matchAll(/mutate === '([a-z0-9]+)'/g)].map(m => m[1]), ...Object.keys(OPTS), ...Object.keys(MUTANT_LINES)])].filter(n => n !== 'all' && !NOT_HERE.includes(n)).sort();
+  const jobs = Number(arg('jobs') ?? 8), bad = []; let next = 0, done = 0;
+  await Promise.all(Array.from({ length: jobs }, async () => { while (next < names.length) { const name = names[next++], only = MUTANT_LINES[name];
+    const out = await new Promise(res => { let o = ''; const c = spawn(process.execPath, [me, `--mutate=${name}`, ...(only ? [`--only=${only}`] : [])]); c.stdout.on('data', d => { o += d; }); c.stderr.on('data', d => { o += d; }); c.on('close', code => res({ code, o })); });
+    const fails = [...out.o.matchAll(/^FAIL ([^.\n]+)\./gm)].map(m => m[1]), gone = /the line it changes is gone/.test(out.o), ok = out.code === 1 && fails.length > 0 && !gone;
+    if (!ok) bad.push(name); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${gone ? 'STALE (the line it changes is gone)' : fails.length ? 'fails ' + [...new Set(fails)].join(',') : `no line fails (exit ${out.code})`}${only ? '' : ' [all lines]'} (${++done}/${names.length})`); } }));
+  console.log(`\n${names.length - bad.length} of ${names.length} known-bad names are caught${bad.length ? '; not caught: ' + bad.join(', ') : ''}`); process.exit(bad.length ? 1 : 0);
+}
 const SEEDS = Number(arg('seeds') ?? 30);
 const opts = OPTS[mutate] ?? (mutate === 'noretry' ? { noRetry: true } : {});
 const loose = from => o => (o && typeof o === 'object' ? { ...(from(o.v === undefined ? { ...o, v: RUN_VERSION } : o) ?? o), ev: [] } : null);
@@ -209,7 +223,7 @@ const any = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive
 let source = readFileSync(new URL('./main.js', import.meta.url), 'utf8').replace(/^import [\s\S]*?;\n/gm, '');
 if (mutate === 'onetap') source = source.replace("const twoTap = () => opts.get('buy') !== 'direct';", 'const twoTap = () => false;');
 const swapIn = (from, to) => { assert.ok(source.includes(from), `mutation ${mutate}: the line it changes is gone`); source = source.replace(from, to); };
-if (mutate === 'a1') swapIn('if (!live || (armed && armed.button === button', 'if (true || (armed && armed.button === button');
+if (mutate === 'a1') swapIn('if (!live || (same && armed.run)) {', 'if (true || (same && armed.run)) {');
 if (mutate === 'a2') swapIn("if (s === completed && screen === 'play') show('end');", "if (s === completed) show('end');");
 if (mutate === 'a3') swapIn("if (canRetry(s) && opts.get('retry') === 'on' && ownsCheckpoint()) writeCheckpoint(s); else forget();", 'forget();');
 if (mutate === 'a4') { swapIn('catch (err) { console.error(err); return null; } };', "catch (err) { write(RUN_KEY, 'null'); return null; } };"); swapIn('  if (campRefused) return;\n  if (there) C = camp.merge(C, there);', '  if (there) C = camp.merge(C, there);'); }
@@ -221,9 +235,10 @@ if (mutate === 'quietrefuse') swapIn("if (e.why === 'protein' && e.need > 0) toa
 if (mutate === 'onetapsell') swapIn("if (pending.t !== 'sell') { pending = { t: 'sell' }; lastHud = ''; fx('preview', voice.select, null); return; }", '');
 if (mutate === 'nofilmhint') swapIn("const prompt = filmSay && (holds || tp === null) ? filmSay : holds", "const prompt = holds");
 if (mutate === 'nobeat') swapIn("const isHeld = camp.held(C, id), mk", "const isHeld = false, mk");
-if (mutate === 'notrade') swapIn("const traitBtn = open && anyTrait && ", "const traitBtn = false && ");
+if (mutate === 'notradeline') swapIn("const traitBtn = open && anyTrait && ", "const traitBtn = false && ");
 if (mutate === 'nofilmcard') swapIn("[site().films ? t('briefFilm', { n: site().films.find(f => f.from > 0)?.from ?? 0, s: FILM.peel[0] }) : '', ", '[');
-if (mutate === 'guidemenu') swapIn("if (guideFrom === 'paused' && s && !done(s)) { show('play'); pause(); } else show('menu');", "show('menu');");
+if (mutate === 'guidemenu') swapIn("if (guideFrom === 'paused' && s && !done(s)) { show('play'); pause(); } else show(guideFrom === 'map' ? 'map' : 'menu');", "show('menu');");
+if (mutate === 'guidemap') swapIn("else show(guideFrom === 'map' ? 'map' : 'menu');", "else show('menu');");
 if (mutate === 'nobrief') swapIn("if (s.wave === 0 && !s.opts.classic && hintsOn()) { const brief", "if (false) { const brief");
 if (mutate === 'nothen') swapIn("const thenList = () => { if (!hintsOn() || s.opts.classic) return null;", "const thenList = () => { if (true) return null;");
 if (mutate === 'onetapswap') swapIn("if (!(pending.t === 'swap' && pending.kind === k)) {", "if (false) {");
@@ -245,14 +260,14 @@ if (mutate === 'nosentstart') swapIn("...(camp.sentFor(C, id) ? { sent: camp.sen
 if (mutate === 'nomendbtn') swapIn("  if (act(s, { t: 'mend', h })) {", "  if (false) {");
 if (mutate === 'nomendtip') swapIn(": mh?.can ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare()", ": spare()");
 if (mutate === 'nospare') swapIn(": spare() ? t('spare') : '';", ": '';");
-if (mutate === 'oldcost') swapIn("signalFree(s) ? t('signalFree') : t('signalCostWord', { n: loose(Math.round(signalCost(s) * 10) / 10) })", "t(signalFree(s) ? 'signalFree' : 'holdWord')");
+if (mutate === 'oldcost') swapIn("signalFree(s) ? t('signalFree') : t(burnt > 0 ? 'signalCostSoFar' : 'signalCostWord', { n: loose(Math.round(signalCost(s) * 10) / 10), b: loose(burnt) })", "t(signalFree(s) ? 'signalFree' : 'holdWord')");
 if (mutate === 'onetapcamp') swapIn('if (campRefused && !(same && armed.camp)) {', 'if (false) {');
 if (mutate === 'a4gap') swapIn('  if (there) C = camp.merge(C, there);\n', '');
 if (mutate === 'a5gap') swapIn(' && (tookOld || parse(oldSeen, fromOldSave) === null)) {', ') {');
 if (mutate === 'nomarrow') swapIn("$('endMarrow').hidden = !(r.won && (newTraits.length > 0 || free));", "$('endMarrow').hidden = true;");
 if (mutate === 'oldagain') swapIn("(parse(checkpoint, fromSave) === null || (!!run.opts.classic && parse(oldSeen, fromOldSave)?.seed === run.seed));", "parse(checkpoint, fromSave) === null;");
 if (mutate === 'campearly') swapIn('  if (!live || (same && armed.run)) {', '  if (campRefused && same && armed.camp) { campRefused = false; campYes = true; }\n  if (!live || (same && armed.run)) {');
-if (mutate === 'holdstays') { swapIn('function choose(n) { endHold(); ', 'function choose(n) { '); swapIn("if (sel !== null) { endHold(); sel = null;", "if (sel !== null) { sel = null;"); }
+if (mutate === 'holdstays') { swapIn('function choose(n) { endHold(); ', 'function choose(n) { '); swapIn("fx('select', voice.select, null); return; } endHold(); sel = null;", "fx('select', voice.select, null); return; } sel = null;"); }
 if (mutate === 'oldkey') swapIn('if (write(RUN_KEY, value)) { checkpoint = value; runRefused = false; }', 'if (write(SAVE_KEY, value)) { checkpoint = value; runRefused = false; }');
 const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 function page(initial, { old = null, conf = {}, store = {} } = {}) {
@@ -1671,6 +1686,26 @@ line('v1. mend: from wave 1 protein mends a tissue cell (+1 while tissue is miss
   m.phase = 'calm'; assert.deepEqual([explain.mendHint(m).h, explain.mendHint(m).gain], [1, 2]); m.phase = 'wave';
   m.prot = 11; assert.equal(explain.mendHint(m).can, false); m.vit = SITES.gut.vit; m.hosts[1].inf = 0; assert.equal(explain.mendHint(m), null);
 });
+line('v3. mend, fix round: tissue mended in the last wave arrives at the win (the result counts it); no mend before wave 1; mutations nowonsettle, mendwave0', () => {
+  const a = newRun(3, opts, 'gut'); a.prot = 99; a.vit -= 2; assert.equal(sim.mendable(a, 0), false, 'a cell can be mended before wave 1'); assert.equal(act(a, { t: 'mend', h: 0 }), false);
+  const s = newRun(3, opts, 'gut'); s.wave = sim.waveCount(s); s.phase = 'wave'; s.queue = []; s.foes = []; s.vit -= 3; s.prot = 99;
+  const v0 = s.vit, gain = sim.mendGain(s, 0); assert.ok(gain > 0); assert.equal(act(s, { t: 'mend', h: 0 }), true); assert.equal(s.vit, v0, 'a mend in a wave paid at once'); assert.equal(sim.owedOf(s), gain);
+  for (let i = 0; i < 5 * TPS && !done(s); i++) step(s);
+  assert.equal(s.phase, 'won'); assert.equal(s.vit, v0 + gain, 'tissue mended in the last wave was lost at the win'); assert.equal(sim.owedOf(s), 0); assert.equal(result(s).left, v0 + gain); assert.equal(result(s).mended, gain);
+});
+line('v4. mend, fix round: a save with senseless mend fields loads sane: mends, mended and film seconds are never negative or text, tissue owed never passes what is missing, a cell rests a whole number of gifts; a run played on from it never pays protein for a mend nor holds more tissue than the place has; mutation looseload', () => {
+  const base = () => { const s = newRun(4, opts, 'airway'); s.prot = 60; act(s, { t: 'open', n: 0, kind: 'rush' }); for (let i = 0; i < 30 * TPS; i++) step(s); s.vit -= 2; act(s, { t: 'mend', h: 0 }); return JSON.parse(JSON.stringify(toSave(s))); };
+  let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, junk = [-5, -1e308, 1e308, '7', [], null, NaN, 2.5, -0.1, {}, true];
+  for (let i = 0; i < 120; i++) {
+    const o = base(); for (const k of ['mends', 'mended', 'owed', 'filmSecs']) if (rnd() < 0.6) o.stats[k] = junk[Math.floor(rnd() * junk.length)]; if (rnd() < 0.6) o.hosts[0].skip = junk[Math.floor(rnd() * junk.length)];
+    const s = load(JSON.parse(JSON.stringify(o))); assert.ok(s, 'a save with a senseless optional field was refused');
+    for (const k of ['mends', 'mended', 'owed', 'filmSecs']) if (k in s.stats) assert.ok(typeof s.stats[k] === 'number' && Number.isFinite(s.stats[k]) && s.stats[k] >= 0, `stats.${k} loaded as ${JSON.stringify(s.stats[k])}`);
+    assert.ok(Number.isInteger(s.stats.mends ?? 0)); assert.ok(s.vit + sim.owedOf(s) <= SITES.airway.vit + 1e-9, 'tissue owed passes what is missing'); for (const h of s.hosts) assert.ok(h.skip === undefined || (Number.isInteger(h.skip) && h.skip >= 0));
+    assert.ok(sim.mendCost(s) >= sim.MEND.base, `a mend costs ${sim.mendCost(s)}`); s.prot = 40; const p0 = s.prot; if (act(s, { t: 'mend', h: 1 })) assert.ok(s.prot < p0);
+    for (let j = 0; j < 40 * TPS && !done(s); j++) step(s); assert.ok(typeof s.vit === 'number' && s.vit <= SITES.airway.vit + 1e-9 && Number.isFinite(s.prot), `after play: tissue ${s.vit}, protein ${s.prot}`);
+  }
+  const same = base(), a = load(JSON.parse(JSON.stringify(same))); assert.deepEqual(JSON.parse(JSON.stringify(toSave(a))), same, 'a sane save was changed by loading it');
+});
 line('v2. the page: a tap on a tissue cell says what a mend costs and gives, the tray offers Mend at its price, a tap there mends and says the next price; a taken cell says why not; with a full grown board the status line points at the ringed cell, once with the rule; mutations nomendbtn, nomendtip', () => {
   const p = page(going('airway', 2)); p.fire('play:click'); p.run(`s.queue.length = 0; s.foes.length = 0; s.next = 1e9; s.vit -= 3; s.prot = 40; s.ev.length = 0; ${redraw}`);
   const v = p.state().view, tap = (h, id) => p.fire('c:pointerdown', { clientX: v.ox + SITES.airway.hosts[h][0] * v.s, clientY: v.oy + SITES.airway.hosts[h][1] * v.s, pointerId: id, preventDefault: noop });
@@ -1756,6 +1791,10 @@ line('w2. the page: the win card says on its own line what was unspent and what 
     const b = gumAt(); act(b, { t: 'open', n: 3, kind: 'eat' }); secs(b, FILM.peel[0] + 0.3); assert.equal(b.films[0].up, false);
     act(b, { t: 'open', n: 2, kind: 'rush' }); const q = under(b, 0, 30); secs(b, 12); assert.ok(q.dead || q.hp < 30, 'with the film peeled nothing touched the pathogen there');
     assert.ok(!('films' in newRun(1, opts, 'gut')) && !('films' in newRun(1, opts, 'skin')), 'a place with no film carries a film field');
+    // fix round: a pathogen already aimed at is let go when it walks under the film; known bad: noretarget
+    const w = gumAt(); act(w, { t: 'open', n: 2, kind: 'rush' }); const t = under(w, 0, 300); t.max = 300; t.d -= G.films[0].r + 30; [t.x, t.y] = sim.at(0, t.d, 'gum'); t.speed = 14;
+    let aimed = false; for (let i = 0; i < 20 * TPS && !sim.under(w, t); i++) { step(w); aimed ||= w.cells.some(c => c.tgt === t.id); }
+    assert.ok(sim.under(w, t) && aimed, 'the test pathogen was not aimed at before it reached the film'); let kept = false; for (let i = 0; i < 2 * TPS; i++) { step(w); kept ||= sim.under(w, t) && w.cells.some(c => c.tgt === t.id && t.held !== c.id); } assert.ok(!kept, 'a cell kept its aim on a pathogen under the film');
   });
   line('g2. the film: an eater pool whose ring reaches a patch peels it in 9 s (7, 5 grown), it stays away while that pool stands, and forms again 20 s after the pool is sold; the second patch forms only after wave 3 and never in an eater\'s reach; no other kind peels; mutation filmstays', () => {
     const s = gumAt(); act(s, { t: 'open', n: 3, kind: 'eat' });
@@ -1766,6 +1805,8 @@ line('w2. the page: the win card says on its own line what was unspent and what 
     const r = gumAt(); for (const n of [2, 3]) act(r, { t: 'open', n, kind: n === 2 ? 'rush' : 'mark' }); secs(r, 30); assert.equal(r.films[0].up, true, 'a pool that is not an eater peeled the film');
     const g = gumAt(); act(g, { t: 'open', n: 3, kind: 'eat' }); act(g, { t: 'grow', n: 3 }); secs(g, FILM.peel[1] + 0.3); assert.equal(g.films[0].up, false, 'a grown eater pool does not peel faster');
     const l = gumAt(); l.wave = 3; l.phase = 'calm'; secs(l, FILM.grow + 0.5); assert.equal(l.films[1].up, true, 'the second patch did not form after wave 3');
+    // fix round: not during wave 3 itself (the opening card says "after wave 3"); known bad: filmearly
+    const e = gumAt(); e.wave = 3; e.phase = 'wave'; under(e, 0, 30); secs(e, FILM.grow + 5); assert.equal(e.phase, 'wave'); assert.equal(e.films[1].up, false, 'the second patch formed during wave 3');
     const k = gumAt(); k.wave = 3; k.phase = 'calm'; act(k, { t: 'open', n: 5, kind: 'eat' }); secs(k, FILM.grow + 5); assert.equal(k.films[1].up, false, 'the second patch formed in an eater\'s reach');
     for (const [i, f] of G.films.entries()) assert.ok(G.niches.filter((_, n) => sim.filmReach(G, n, i)).length >= 2, `patch ${i + 1} has fewer than two spots that reach it`);
   });
@@ -1822,6 +1863,8 @@ line('h1. between places (0.4.0): the map card of a held place says how far it h
   p.run("mapSel = 'skin'; mapLabels();"); assert.equal(said().heal, 'heal_3'); assert.deepEqual(said().met, ['clu', 'help', 'knit']);
   // a trade chosen in the marrow is named on the card, with its numbers (the trd_ line)
   p.run("camp.toggleTrait(C, 'quick'); mapSel = 'gum'; mapLabels();"); assert.deepEqual(said().trade, ['quick']);
+  // Back from a guide opened on the map returns to the map (known bad: guidemap)
+  p.run("guideFrom = 'map'; show('guide');"); assert.equal(p.state().screen, 'guide'); p.fire('guideBack:click'); assert.equal(p.state().screen, 'map');
   for (const k of Object.keys(camp.MET)) { assert.ok(ORDER.includes(k)); for (const g of camp.MET[k]) assert.ok(camp.GUIDE.includes(g), `${g} is not a guide entry`); }
   assert.deepEqual(Object.keys(camp.MET), ORDER, 'a built place has no list of what was met there');
   for (const l of ['en', 'tr']) { for (const k of ['heal_1', 'heal_2', 'heal_3', 'metHere', 'traitNone', ...ORDER.flatMap(id => [`beat_${id}_1`, `beat_${id}_2`])]) assert.ok(tables[l][k], `${l}.${k} is missing`); assert.ok(tables[l].metHere.includes('{list}')); for (const tr of camp.TRAITS) assert.match(tables[l]['trd_' + tr], /\d/, `${l}.trd_${tr} names no number`); for (const id of ORDER) for (const n of [1, 2]) assert.ok(tables[l][`beat_${id}_${n}`].length <= 100, `${l}.beat_${id}_${n} is over 100 characters`); }

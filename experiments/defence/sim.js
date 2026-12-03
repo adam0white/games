@@ -78,7 +78,7 @@ const sentIn = opts => opts.classic ? 0 : Math.max(0, Math.min(opts.sendAll ? 60
 export const MEND = { base: 12, step: 3, cap: 21, skip: 1, gain: 1 }; // the price: 12, 15, 18, then 21 for every later mend in the place
 export const mendCost = s => s.opts.mendFree ? 0 : Math.min(MEND.cap, MEND.base + MEND.step * (s.opts.mendFlat ? 0 : s.stats.mends ?? 0));
 export const mendGain = (s, h) => { const q = s.hosts[h]; return q ? Math.max(0, Math.min(q.inf === 3 ? SCAR : MEND.gain, siteFor(s).vit - s.vit - (s.stats.owed ?? 0))) : 0; };
-export function mendable(s, h) { const q = Number.isInteger(h) ? s.hosts[h] : null; return !done(s) && modern(s) && !s.opts.noMend && s.wave >= 1 && !!q && (q.inf === 0 || q.inf === 3 || !!s.opts.mendAny) && (q.inf === 3 || mendGain(s, h) >= MEND.gain - 1e-9); }
+export function mendable(s, h) { const q = Number.isInteger(h) ? s.hosts[h] : null; return !done(s) && modern(s) && !s.opts.noMend && (s.wave >= 1 || !!s.opts.mendWave0) && !!q && (q.inf === 0 || q.inf === 3 || !!s.opts.mendAny) && (q.inf === 3 || mendGain(s, h) >= MEND.gain - 1e-9); }
 // tissue mended during a wave is owed until that wave is over (stats.owed: an optional field, like `cool`)
 export const owedOf = s => s.stats.owed ?? 0;
 function settle(s, quiet = false) { const n = owedOf(s); if (n > 0) { s.vit += n; s.stats.owed = 0; s.stats.mended = (s.stats.mended ?? 0) + n; if (!quiet) s.ev.push({ e: 'mended', n }); } }
@@ -302,7 +302,7 @@ export const breathAt = s => siteFor(s).rule === 'breath' && !s.opts.noBreath ? 
 // after that wave. s.films is one { up, t } per patch of the site; t counts toward the next change.
 export const FILM = { peel: [9, 7, 5], grow: 20, reach: 10, bare: 30, heal: 0.15 }; // heal: share of full health a second, under a standing patch
 export const filmsOf = s => (!s.opts?.classic && !s.opts?.noFilm && siteFor(s).films) || [];
-export const filmDue = (s, i) => { const f = filmsOf(s)[i]; return !!f && (s.wave > f.from || (s.wave === f.from && (f.from === 0 || s.phase === 'calm'))); };
+export const filmDue = (s, i) => { const f = filmsOf(s)[i]; return !!f && (s.wave > f.from || (s.wave === f.from && (f.from === 0 || s.phase === 'calm' || !!s.opts.filmEarly))); };
 export const peelers = (s, i) => { const f = filmsOf(s)[i]; return f && !s.opts.filmStays ? s.pools.map((p, n) => p && p.kind === 'eat' && Math.hypot(p.x - f.x, p.y - f.y) <= RANGE[p.lv] + FILM.reach ? n : -1).filter(n => n >= 0) : []; };
 export const filmReach = (site, n, i, lv = 0) => Math.hypot(site.niches[n][0] - site.films[i].x, site.niches[n][1] - site.films[i].y) <= RANGE[lv] + FILM.reach;
 export const under = (s, f) => { const fs = filmsOf(s); for (let i = 0; i < fs.length; i++) if (s.films?.[i]?.up && Math.hypot(f.x - fs[i].x, f.y - fs[i].y) <= fs[i].r) return true; return false; };
@@ -367,7 +367,7 @@ export function step(s) {
   { const before = s.drops.length; s.drops = s.drops.filter(d => d.age < DROP_LIFE * TPS); if (s.stats.faded !== undefined) s.stats.faded += before - s.drops.length - (s._picked ?? 0); s._picked = 0; }
   if (s.vit <= 0) { s.vit = 0; s.phase = 'lost'; s.ev.push({ e: 'lost', wave: s.wave }); }
   else if (finalWaveCleared && !s.foes.length) {
-    settle(s); s.phase = 'won'; s.ev.push({ e: 'won' });
+    if (!s.opts.noWonSettle) settle(s); s.phase = 'won'; s.ev.push({ e: 'won' }); // tissue mended in the last wave arrives at the win
   }
 }
 export function runFor(s, seconds) { for (let i = 0; i < seconds * TPS && !done(s); i++) step(s); }
@@ -503,7 +503,7 @@ function cells(s) {
     if (c.spent) continue;
     const p = s.pools[c.n], hot = hotAt(s, c.n), range = RANGE[p.lv], boost = helpAt(s, c.n);
     let tgt = c.tgt && byId.get(c.tgt);
-    if (tgt && (tgt.dead || tgt.gone || Math.hypot(tgt.x - p.x, tgt.y - p.y) > range * 1.3 || (s.films && tgt.held !== c.id && under(s, tgt)))) { if (tgt.held === c.id) { tgt.held = 0; tgt.grip = false; } tgt = null; c.tgt = null; }
+    if (tgt && (tgt.dead || tgt.gone || Math.hypot(tgt.x - p.x, tgt.y - p.y) > range * 1.3 || (s.films && !s.opts.noRetarget && tgt.held !== c.id && under(s, tgt)))) { if (tgt.held === c.id) { tgt.held = 0; tgt.grip = false; } tgt = null; c.tgt = null; }
     if (c.kind === 'rush') {
       if (!tgt) { const ts = nearOf(c.n, p, range).filter(f => catchable(f) && !(claimed.has(f.id) && f.hp <= RUSH.burst)); ts.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y)); tgt = ts[0]; c.tgt = tgt?.id ?? null; if (tgt) claimed.add(tgt.id); }
       const sp = RUSH.speed * (hot ? HOT.move : 1);
@@ -653,7 +653,19 @@ function shape(o, site) {
   if (!['calm', 'wave', 'won', 'lost'].includes(o.phase)) return false;
   return true;
 }
-const mend = o => { const { x, y, ax, ay } = o.col; return { ...o, col: { ...o.col, ax: num(ax) ? ax : x, ay: num(ay) ? ay : y }, ev: [] }; };
+// 0.4.0 fix round: the optional fields mend, film and the mended cell's rest added are made sane on load (a hand-edited
+// save with negative mends paid protein; a string `owed` pushed tissue over the place's own). Absent fields stay absent.
+const within = (v, lo, hi) => (num(v) ? Math.min(hi, Math.max(lo, v)) : lo);
+function sane(o) {
+  if (o.opts?.looseLoad) return o; // known bad, for check.mjs
+  const st = { ...o.stats }, full = SITES[o.site]?.vit ?? HOSTS.length;
+  if ('mends' in st) st.mends = Math.floor(within(st.mends, 0, 1e6));
+  if ('mended' in st) st.mended = within(st.mended, 0, 1e6);
+  if ('filmSecs' in st) st.filmSecs = within(st.filmSecs, 0, 1e7);
+  if ('owed' in st) st.owed = within(st.owed, 0, Math.max(0, full - (num(o.vit) ? o.vit : 0)));
+  return { ...o, stats: st, hosts: o.hosts.map(h => ('skip' in h ? { ...h, skip: Math.floor(within(h.skip, 0, 8 * MEND.skip)) } : h)) };
+}
+const mend = o => { const { x, y, ax, ay } = o.col; return sane({ ...o, col: { ...o.col, ax: num(ax) ? ax : x, ay: num(ay) ? ay : y }, ev: [] }); };
 // A campaign run (defence:run:v2).
 export function fromSave(o) {
   if (!obj(o) || o.v !== RUN_VERSION || typeof o.site !== 'string' || !Object.hasOwn(SITES, o.site) || !shape(o, SITES[o.site])) return null;
