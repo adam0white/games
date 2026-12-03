@@ -1,0 +1,5314 @@
+{
+ "build": "2.3.0",
+ "note": "States written by build 2.3.0 (the scripted sensible player), captured once. Never regenerate: later builds must load these.",
+ "saves": {
+  "company, just handed over": {
+   "state": {
+    "v": 3,
+    "seed": 3,
+    "t": 736000,
+    "stage": 3,
+    "done": false,
+    "benchN": 52,
+    "bench": {
+     "phase": "closed",
+     "src": "street",
+     "kind": 0,
+     "trait": 0,
+     "site": -1,
+     "target": 35,
+     "spring": 0,
+     "band": 12,
+     "gauge": 94,
+     "rest": 94,
+     "moved": false,
+     "failed": false,
+     "quality": 0,
+     "until": 0,
+     "crew": -1,
+     "cause": 0
+    },
+    "shown": [
+     2,
+     2
+    ],
+    "std": [
+     95,
+     95
+    ],
+    "habit": "careful",
+    "coach": null,
+    "coachDone": true,
+    "coached": {
+     "corrected": 2,
+     "trusted": 0,
+     "missed": 0
+    },
+    "solo": null,
+    "hand": {
+     "n": 50,
+     "sum": 4700,
+     "misses": 0,
+     "blind": 0,
+     "piled": 46
+    },
+    "lit": 1500,
+    "coins": 54,
+    "salvage": 256,
+    "trust": 1759,
+    "trustAcc": 67,
+    "recovered": 666,
+    "bought": 833,
+    "large": 377,
+    "flagged": 57,
+    "method": "b",
+    "policy": "b",
+    "jig": 9,
+    "gauge": 0,
+    "learn": [
+     0,
+     6,
+     6
+    ],
+    "crews": [
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 90,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       0
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     }
+    ],
+    "sites": [
+     {
+      "next": 60,
+      "done": 60,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 140,
+      "done": 140,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 8
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 4
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 220,
+      "done": 220,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     }
+    ],
+    "marks": [
+     0,
+     61000,
+     242000,
+     736000,
+     0,
+     0,
+     0
+    ],
+    "said": {
+     "k": "promoted",
+     "a": 3,
+     "at": 736000
+    },
+    "late": null,
+    "co": {
+     "count": 0,
+     "changes": 0,
+     "pulls": 0,
+     "seed": 3,
+     "tray": [],
+     "at": null,
+     "sets": 0,
+     "readsN": 0,
+     "shops": [
+      {
+       "rate": 2200,
+       "spread": 3500,
+       "eye": 1500,
+       "wear": 7000,
+       "every": 260000,
+       "next": 260000,
+       "centre": 0,
+       "band": 0,
+       "good": 0,
+       "back": 0,
+       "made": 0,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1760,
+       "spread": 5000,
+       "eye": 3000,
+       "wear": -8000,
+       "every": 200000,
+       "next": 200000,
+       "centre": 7000,
+       "band": 0,
+       "good": 0,
+       "back": 0,
+       "made": 0,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1320,
+       "spread": 6000,
+       "eye": 1000,
+       "wear": 7000,
+       "every": 170000,
+       "next": 170000,
+       "centre": -2000,
+       "band": 0,
+       "good": 0,
+       "back": 0,
+       "made": 0,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      }
+     ]
+    },
+    "coT": 736000,
+    "back": [],
+    "made": 1475,
+    "flawed": 121,
+    "worn": 603,
+    "lesson": {
+     "crew": 3,
+     "site": 8,
+     "was": 4,
+     "now": 3,
+     "at": 728000
+    },
+    "fresh": {
+     "crew": 2,
+     "tr": 1
+    }
+   }
+  },
+  "company, a sample on the tray": {
+   "state": {
+    "v": 3,
+    "seed": 3,
+    "t": 738000,
+    "stage": 3,
+    "done": false,
+    "benchN": 52,
+    "bench": {
+     "phase": "closed",
+     "src": "street",
+     "kind": 0,
+     "trait": 0,
+     "site": -1,
+     "target": 35,
+     "spring": 0,
+     "band": 12,
+     "gauge": 94,
+     "rest": 94,
+     "moved": false,
+     "failed": false,
+     "quality": 0,
+     "until": 0,
+     "crew": -1,
+     "cause": 0
+    },
+    "shown": [
+     2,
+     2
+    ],
+    "std": [
+     95,
+     95
+    ],
+    "habit": "careful",
+    "coach": null,
+    "coachDone": true,
+    "coached": {
+     "corrected": 2,
+     "trusted": 0,
+     "missed": 0
+    },
+    "solo": null,
+    "hand": {
+     "n": 50,
+     "sum": 4700,
+     "misses": 0,
+     "blind": 0,
+     "piled": 46
+    },
+    "lit": 1500,
+    "coins": 54,
+    "salvage": 256,
+    "trust": 1759,
+    "trustAcc": 67,
+    "recovered": 666,
+    "bought": 833,
+    "large": 377,
+    "flagged": 57,
+    "method": "b",
+    "policy": "b",
+    "jig": 9,
+    "gauge": 0,
+    "learn": [
+     0,
+     6,
+     6
+    ],
+    "crews": [
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 90,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       0
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     }
+    ],
+    "sites": [
+     {
+      "next": 60,
+      "done": 60,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 140,
+      "done": 140,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 8
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 4
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 220,
+      "done": 220,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     }
+    ],
+    "marks": [
+     0,
+     61000,
+     242000,
+     736000,
+     0,
+     0,
+     0
+    ],
+    "said": {
+     "k": "promoted",
+     "a": 3,
+     "at": 736000
+    },
+    "late": null,
+    "co": {
+     "count": 8208,
+     "changes": 0,
+     "pulls": 1,
+     "seed": 3,
+     "tray": [
+      {
+       "shop": 0,
+       "off": 2
+      }
+     ],
+     "at": null,
+     "sets": 0,
+     "readsN": 0,
+     "shops": [
+      {
+       "rate": 2200,
+       "spread": 3500,
+       "eye": 1500,
+       "wear": 7000,
+       "every": 260000,
+       "next": 260000,
+       "centre": 0,
+       "band": 0,
+       "good": 4376,
+       "back": 4,
+       "made": 4382,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1760,
+       "spread": 5000,
+       "eye": 3000,
+       "wear": -8000,
+       "every": 200000,
+       "next": 200000,
+       "centre": 7000,
+       "band": 0,
+       "good": 1808,
+       "back": 340,
+       "made": 2150,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1320,
+       "spread": 6000,
+       "eye": 1000,
+       "wear": 7000,
+       "every": 170000,
+       "next": 170000,
+       "centre": -2000,
+       "band": 0,
+       "good": 2024,
+       "back": 122,
+       "made": 2148,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      }
+     ]
+    },
+    "coT": 738000,
+    "back": [],
+    "made": 1475,
+    "flawed": 121,
+    "worn": 603,
+    "lesson": {
+     "crew": 3,
+     "site": 8,
+     "was": 4,
+     "now": 3,
+     "at": 728000
+    },
+    "fresh": {
+     "crew": 2,
+     "tr": 1
+    }
+   }
+  },
+  "company, a unit on the gauge, moved": {
+   "state": {
+    "v": 3,
+    "seed": 4,
+    "t": 728000,
+    "stage": 3,
+    "done": false,
+    "benchN": 49,
+    "bench": {
+     "phase": "closed",
+     "src": "street",
+     "kind": 0,
+     "trait": 0,
+     "site": -1,
+     "target": 24,
+     "spring": 0,
+     "band": 12,
+     "gauge": 87,
+     "rest": 87,
+     "moved": false,
+     "failed": false,
+     "quality": 0,
+     "until": 0,
+     "crew": -1,
+     "cause": 0
+    },
+    "shown": [
+     2,
+     2
+    ],
+    "std": [
+     95,
+     95
+    ],
+    "habit": "careful",
+    "coach": null,
+    "coachDone": true,
+    "coached": {
+     "corrected": 2,
+     "trusted": 0,
+     "missed": 0
+    },
+    "solo": null,
+    "hand": {
+     "n": 47,
+     "sum": 4415,
+     "misses": 0,
+     "blind": 0,
+     "piled": 43
+    },
+    "lit": 1500,
+    "coins": 39,
+    "salvage": 112,
+    "trust": 1592,
+    "trustAcc": 40,
+    "recovered": 522,
+    "bought": 977,
+    "large": 629,
+    "flagged": 43,
+    "method": "b",
+    "policy": "b",
+    "jig": 9,
+    "gauge": 0,
+    "learn": [
+     0,
+     6,
+     6
+    ],
+    "crews": [
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 90,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 83,
+      "learn": [
+       0,
+       6,
+       0
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     }
+    ],
+    "sites": [
+     {
+      "next": 60,
+      "done": 60,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 140,
+      "done": 140,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 4
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 5
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 220,
+      "done": 220,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     }
+    ],
+    "marks": [
+     0,
+     61000,
+     246000,
+     722000,
+     0,
+     0,
+     0
+    ],
+    "said": {
+     "k": "promoted",
+     "a": 3,
+     "at": 722000
+    },
+    "late": null,
+    "co": {
+     "count": 24624,
+     "changes": 0,
+     "pulls": 1,
+     "seed": 4,
+     "tray": [],
+     "at": {
+      "shop": 0,
+      "off": 4,
+      "gauge": 54,
+      "moved": true
+     },
+     "sets": 0,
+     "readsN": 0,
+     "shops": [
+      {
+       "rate": 2200,
+       "spread": 3500,
+       "eye": 1500,
+       "wear": 7000,
+       "every": 260000,
+       "next": 260000,
+       "centre": 0,
+       "band": 0,
+       "good": 13128,
+       "back": 12,
+       "made": 13146,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1760,
+       "spread": 5000,
+       "eye": 3000,
+       "wear": -8000,
+       "every": 200000,
+       "next": 200000,
+       "centre": 7000,
+       "band": 0,
+       "good": 5424,
+       "back": 1020,
+       "made": 6450,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1320,
+       "spread": 6000,
+       "eye": 1000,
+       "wear": 7000,
+       "every": 170000,
+       "next": 170000,
+       "centre": -2000,
+       "band": 0,
+       "good": 6072,
+       "back": 366,
+       "made": 6444,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      }
+     ]
+    },
+    "coT": 728000,
+    "back": [],
+    "made": 1477,
+    "flawed": 105,
+    "worn": 324,
+    "lesson": {
+     "crew": 3,
+     "site": 6,
+     "was": 17,
+     "now": 13,
+     "at": 658000
+    },
+    "fresh": {
+     "crew": 2,
+     "tr": 1
+    }
+   }
+  },
+  "company, two readings from one workshop": {
+   "state": {
+    "v": 3,
+    "seed": 4,
+    "t": 738000,
+    "stage": 3,
+    "done": false,
+    "benchN": 49,
+    "bench": {
+     "phase": "closed",
+     "src": "street",
+     "kind": 0,
+     "trait": 0,
+     "site": -1,
+     "target": 24,
+     "spring": 0,
+     "band": 12,
+     "gauge": 87,
+     "rest": 87,
+     "moved": false,
+     "failed": false,
+     "quality": 0,
+     "until": 0,
+     "crew": -1,
+     "cause": 0
+    },
+    "shown": [
+     2,
+     2
+    ],
+    "std": [
+     95,
+     95
+    ],
+    "habit": "careful",
+    "coach": null,
+    "coachDone": true,
+    "coached": {
+     "corrected": 2,
+     "trusted": 0,
+     "missed": 0
+    },
+    "solo": null,
+    "hand": {
+     "n": 47,
+     "sum": 4415,
+     "misses": 0,
+     "blind": 0,
+     "piled": 43
+    },
+    "lit": 1500,
+    "coins": 39,
+    "salvage": 112,
+    "trust": 1592,
+    "trustAcc": 40,
+    "recovered": 522,
+    "bought": 977,
+    "large": 629,
+    "flagged": 43,
+    "method": "b",
+    "policy": "b",
+    "jig": 9,
+    "gauge": 0,
+    "learn": [
+     0,
+     6,
+     6
+    ],
+    "crews": [
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 90,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 83,
+      "learn": [
+       0,
+       6,
+       0
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     }
+    ],
+    "sites": [
+     {
+      "next": 60,
+      "done": 60,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 140,
+      "done": 140,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 4
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 5
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 220,
+      "done": 220,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     }
+    ],
+    "marks": [
+     0,
+     61000,
+     246000,
+     722000,
+     0,
+     0,
+     0
+    ],
+    "said": {
+     "k": "coRead",
+     "a": 1000,
+     "at": 738000
+    },
+    "late": null,
+    "co": {
+     "count": 65664,
+     "changes": 0,
+     "pulls": 2,
+     "seed": 4,
+     "tray": [],
+     "at": null,
+     "sets": 0,
+     "readsN": 2,
+     "shops": [
+      {
+       "rate": 2200,
+       "spread": 3500,
+       "eye": 1500,
+       "wear": 7000,
+       "every": 260000,
+       "next": 260000,
+       "centre": 0,
+       "band": 0,
+       "good": 35008,
+       "back": 32,
+       "made": 35056,
+       "reads": [
+        4,
+        6
+       ],
+       "fresh": 2,
+       "sum": 10,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1760,
+       "spread": 5000,
+       "eye": 3000,
+       "wear": -8000,
+       "every": 200000,
+       "next": 200000,
+       "centre": 7000,
+       "band": 0,
+       "good": 14464,
+       "back": 2720,
+       "made": 17200,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1320,
+       "spread": 6000,
+       "eye": 1000,
+       "wear": 7000,
+       "every": 170000,
+       "next": 170000,
+       "centre": -2000,
+       "band": 0,
+       "good": 16192,
+       "back": 976,
+       "made": 17184,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      }
+     ]
+    },
+    "coT": 738000,
+    "back": [],
+    "made": 1477,
+    "flawed": 105,
+    "worn": 324,
+    "lesson": {
+     "crew": 3,
+     "site": 6,
+     "was": 17,
+     "now": 13,
+     "at": 658000
+    },
+    "fresh": {
+     "crew": 2,
+     "tr": 1
+    }
+   }
+  },
+  "company, a workshop standing still after its reset": {
+   "state": {
+    "v": 3,
+    "seed": 5,
+    "t": 756000,
+    "stage": 3,
+    "done": false,
+    "benchN": 52,
+    "bench": {
+     "phase": "closed",
+     "src": "street",
+     "kind": 0,
+     "trait": 0,
+     "site": -1,
+     "target": 21,
+     "spring": 0,
+     "band": 12,
+     "gauge": 89,
+     "rest": 89,
+     "moved": false,
+     "failed": false,
+     "quality": 0,
+     "until": 0,
+     "crew": -1,
+     "cause": 0
+    },
+    "shown": [
+     2,
+     2
+    ],
+    "std": [
+     95,
+     95
+    ],
+    "habit": "careful",
+    "coach": null,
+    "coachDone": true,
+    "coached": {
+     "corrected": 2,
+     "trusted": 0,
+     "missed": 0
+    },
+    "solo": null,
+    "hand": {
+     "n": 50,
+     "sum": 4700,
+     "misses": 0,
+     "blind": 0,
+     "piled": 46
+    },
+    "lit": 1500,
+    "coins": 93,
+    "salvage": 94,
+    "trust": 1955,
+    "trustAcc": 8,
+    "recovered": 504,
+    "bought": 995,
+    "large": 124,
+    "flagged": 51,
+    "method": "b",
+    "policy": "b",
+    "jig": 9,
+    "gauge": 0,
+    "learn": [
+     0,
+     6,
+     6
+    ],
+    "crews": [
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 90,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 7,
+      "tol": 89,
+      "learn": [
+       0,
+       6,
+       0
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     }
+    ],
+    "sites": [
+     {
+      "next": 60,
+      "done": 60,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 140,
+      "done": 140,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 4
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 220,
+      "done": 220,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     }
+    ],
+    "marks": [
+     0,
+     61000,
+     250000,
+     730000,
+     0,
+     0,
+     0
+    ],
+    "said": {
+     "k": "coSet",
+     "a": 1001,
+     "at": 756000
+    },
+    "late": null,
+    "co": {
+     "count": 106704,
+     "changes": 0,
+     "pulls": 3,
+     "seed": 5,
+     "tray": [],
+     "at": null,
+     "sets": 1,
+     "readsN": 3,
+     "shops": [
+      {
+       "rate": 2200,
+       "spread": 3500,
+       "eye": 1500,
+       "wear": 7000,
+       "every": 260000,
+       "next": 260000,
+       "centre": 1000,
+       "band": 0,
+       "good": 56888,
+       "back": 52,
+       "made": 56966,
+       "reads": [
+        2,
+        1,
+        -6
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 15
+      },
+      {
+       "rate": 1760,
+       "spread": 5000,
+       "eye": 3000,
+       "wear": -8000,
+       "every": 200000,
+       "next": 200000,
+       "centre": 7000,
+       "band": 0,
+       "good": 23504,
+       "back": 4420,
+       "made": 27950,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1320,
+       "spread": 6000,
+       "eye": 1000,
+       "wear": 7000,
+       "every": 170000,
+       "next": 170000,
+       "centre": -2000,
+       "band": 0,
+       "good": 26312,
+       "back": 1586,
+       "made": 27924,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      }
+     ]
+    },
+    "coT": 756000,
+    "back": [],
+    "made": 1475,
+    "flawed": 90,
+    "worn": 279,
+    "lesson": {
+     "crew": 3,
+     "site": 6,
+     "was": 5,
+     "now": 4,
+     "at": 700000
+    },
+    "fresh": {
+     "crew": 2,
+     "tr": 1
+    }
+   }
+  },
+  "company, after the first change of method": {
+   "state": {
+    "v": 3,
+    "seed": 5,
+    "t": 912000,
+    "stage": 3,
+    "done": false,
+    "benchN": 52,
+    "bench": {
+     "phase": "closed",
+     "src": "street",
+     "kind": 0,
+     "trait": 0,
+     "site": -1,
+     "target": 21,
+     "spring": 0,
+     "band": 12,
+     "gauge": 89,
+     "rest": 89,
+     "moved": false,
+     "failed": false,
+     "quality": 0,
+     "until": 0,
+     "crew": -1,
+     "cause": 0
+    },
+    "shown": [
+     2,
+     2
+    ],
+    "std": [
+     95,
+     95
+    ],
+    "habit": "careful",
+    "coach": null,
+    "coachDone": true,
+    "coached": {
+     "corrected": 2,
+     "trusted": 0,
+     "missed": 0
+    },
+    "solo": null,
+    "hand": {
+     "n": 50,
+     "sum": 4700,
+     "misses": 0,
+     "blind": 0,
+     "piled": 46
+    },
+    "lit": 1500,
+    "coins": 93,
+    "salvage": 94,
+    "trust": 1955,
+    "trustAcc": 8,
+    "recovered": 504,
+    "bought": 995,
+    "large": 124,
+    "flagged": 51,
+    "method": "b",
+    "policy": "b",
+    "jig": 9,
+    "gauge": 0,
+    "learn": [
+     0,
+     6,
+     6
+    ],
+    "crews": [
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 90,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 7,
+      "tol": 89,
+      "learn": [
+       0,
+       6,
+       0
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     }
+    ],
+    "sites": [
+     {
+      "next": 60,
+      "done": 60,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 140,
+      "done": 140,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 4
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 220,
+      "done": 220,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 3
+     }
+    ],
+    "marks": [
+     0,
+     61000,
+     250000,
+     730000,
+     0,
+     0,
+     0
+    ],
+    "said": {
+     "k": "coMethod",
+     "a": 3,
+     "at": 911000
+    },
+    "late": null,
+    "co": {
+     "count": 704231,
+     "changes": 1,
+     "pulls": 15,
+     "seed": 5,
+     "tray": [],
+     "at": {
+      "shop": 1,
+      "off": 3,
+      "gauge": 53,
+      "moved": true
+     },
+     "sets": 4,
+     "readsN": 14,
+     "shops": [
+      {
+       "rate": 2200,
+       "spread": 3500,
+       "eye": 1500,
+       "wear": 7000,
+       "every": 260000,
+       "next": 520000,
+       "centre": -1000,
+       "band": 12,
+       "good": 315620,
+       "back": 1012,
+       "made": 323456,
+       "reads": [
+        2,
+        1,
+        -6,
+        11,
+        6,
+        9
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 0
+      },
+      {
+       "rate": 1760,
+       "spread": 5000,
+       "eye": 3000,
+       "wear": -8000,
+       "every": 200000,
+       "next": 400000,
+       "centre": -8000,
+       "band": 16,
+       "good": 213147,
+       "back": 14680,
+       "made": 231392,
+       "reads": [
+        9,
+        7,
+        5,
+        -12,
+        -6
+       ],
+       "fresh": 2,
+       "sum": -18,
+       "held": true,
+       "stop": 0
+      },
+      {
+       "rate": 1320,
+       "spread": 3000,
+       "eye": 2500,
+       "wear": 6000,
+       "every": 220000,
+       "next": 408587,
+       "centre": 15000,
+       "band": 12,
+       "good": 175464,
+       "back": 5790,
+       "made": 189182,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      }
+     ]
+    },
+    "coT": 912000,
+    "back": [],
+    "made": 1475,
+    "flawed": 90,
+    "worn": 279,
+    "lesson": {
+     "crew": 3,
+     "site": 6,
+     "was": 5,
+     "now": 4,
+     "at": 700000
+    },
+    "fresh": {
+     "crew": 2,
+     "tr": 1
+    }
+   }
+  },
+  "company, after the second change of method, a band set": {
+   "state": {
+    "v": 3,
+    "seed": 6,
+    "t": 1140000,
+    "stage": 3,
+    "done": false,
+    "benchN": 54,
+    "bench": {
+     "phase": "closed",
+     "src": "street",
+     "kind": 0,
+     "trait": 0,
+     "site": -1,
+     "target": 29,
+     "spring": 0,
+     "band": 12,
+     "gauge": 87,
+     "rest": 87,
+     "moved": false,
+     "failed": false,
+     "quality": 0,
+     "until": 0,
+     "crew": -1,
+     "cause": 0
+    },
+    "shown": [
+     2,
+     2
+    ],
+    "std": [
+     95,
+     95
+    ],
+    "habit": "careful",
+    "coach": null,
+    "coachDone": true,
+    "coached": {
+     "corrected": 2,
+     "trusted": 0,
+     "missed": 0
+    },
+    "solo": null,
+    "hand": {
+     "n": 52,
+     "sum": 4870,
+     "misses": 0,
+     "blind": 0,
+     "piled": 48
+    },
+    "lit": 1500,
+    "coins": 82,
+    "salvage": 695,
+    "trust": 1689,
+    "trustAcc": 98,
+    "recovered": 1105,
+    "bought": 394,
+    "large": 405,
+    "flagged": 59,
+    "method": "b",
+    "policy": "b",
+    "jig": 9,
+    "gauge": 0,
+    "learn": [
+     0,
+     6,
+     6
+    ],
+    "crews": [
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 10,
+      "tol": 90,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 10,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       0,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     }
+    ],
+    "sites": [
+     {
+      "next": 60,
+      "done": 60,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 140,
+      "done": 140,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 5
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 9
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 5
+     },
+     {
+      "next": 220,
+      "done": 220,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 1
+     }
+    ],
+    "marks": [
+     0,
+     61000,
+     248000,
+     772000,
+     0,
+     0,
+     0
+    ],
+    "said": {
+     "k": "coMethod",
+     "a": 1,
+     "at": 1139000
+    },
+    "late": null,
+    "co": {
+     "count": 1408800,
+     "changes": 2,
+     "pulls": 24,
+     "seed": 6,
+     "tray": [],
+     "at": null,
+     "sets": 8,
+     "readsN": 24,
+     "shops": [
+      {
+       "rate": 2200,
+       "spread": 5500,
+       "eye": 1000,
+       "wear": -7000,
+       "every": 200000,
+       "next": 871169,
+       "centre": -9000,
+       "band": 12,
+       "good": 621605,
+       "back": 6385,
+       "made": 672781,
+       "reads": [],
+       "fresh": 0,
+       "sum": 0,
+       "held": false,
+       "stop": 0
+      },
+      {
+       "rate": 1760,
+       "spread": 5000,
+       "eye": 3000,
+       "wear": -8000,
+       "every": 200000,
+       "next": 600000,
+       "centre": 1000,
+       "band": 16,
+       "good": 429368,
+       "back": 18710,
+       "made": 470534,
+       "reads": [
+        3,
+        14,
+        6,
+        -5,
+        -14,
+        -3,
+        -11,
+        -9,
+        -13
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 0
+      },
+      {
+       "rate": 1320,
+       "spread": 3000,
+       "eye": 2500,
+       "wear": 6000,
+       "every": 220000,
+       "next": 389327,
+       "centre": -2000,
+       "band": 0,
+       "good": 357827,
+       "back": 7651,
+       "made": 380527,
+       "reads": [
+        17,
+        12,
+        10
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 0
+      }
+     ]
+    },
+    "coT": 1140000,
+    "back": [],
+    "made": 1474,
+    "flawed": 100,
+    "worn": 468,
+    "lesson": {
+     "crew": 2,
+     "site": 8,
+     "was": 4,
+     "now": 3,
+     "at": 768000
+    },
+    "fresh": {
+     "crew": 2,
+     "tr": 1
+    }
+   }
+  },
+  "company, goal reached, not handed over": {
+   "state": {
+    "v": 3,
+    "seed": 6,
+    "t": 1310000,
+    "stage": 3,
+    "done": false,
+    "benchN": 54,
+    "bench": {
+     "phase": "closed",
+     "src": "street",
+     "kind": 0,
+     "trait": 0,
+     "site": -1,
+     "target": 29,
+     "spring": 0,
+     "band": 12,
+     "gauge": 87,
+     "rest": 87,
+     "moved": false,
+     "failed": false,
+     "quality": 0,
+     "until": 0,
+     "crew": -1,
+     "cause": 0
+    },
+    "shown": [
+     2,
+     2
+    ],
+    "std": [
+     95,
+     95
+    ],
+    "habit": "careful",
+    "coach": null,
+    "coachDone": true,
+    "coached": {
+     "corrected": 2,
+     "trusted": 0,
+     "missed": 0
+    },
+    "solo": null,
+    "hand": {
+     "n": 52,
+     "sum": 4870,
+     "misses": 0,
+     "blind": 0,
+     "piled": 48
+    },
+    "lit": 1500,
+    "coins": 82,
+    "salvage": 695,
+    "trust": 1689,
+    "trustAcc": 98,
+    "recovered": 1105,
+    "bought": 394,
+    "large": 405,
+    "flagged": 59,
+    "method": "b",
+    "policy": "b",
+    "jig": 9,
+    "gauge": 0,
+    "learn": [
+     0,
+     6,
+     6
+    ],
+    "crews": [
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 10,
+      "tol": 90,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 10,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 92,
+      "learn": [
+       0,
+       0,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     }
+    ],
+    "sites": [
+     {
+      "next": 60,
+      "done": 60,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 140,
+      "done": 140,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 5
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 9
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 5
+     },
+     {
+      "next": 220,
+      "done": 220,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 1
+     }
+    ],
+    "marks": [
+     0,
+     61000,
+     248000,
+     772000,
+     0,
+     0,
+     0
+    ],
+    "said": {
+     "k": "coSet",
+     "a": 1004,
+     "at": 1280000
+    },
+    "late": null,
+    "co": {
+     "count": 2100000,
+     "changes": 2,
+     "pulls": 33,
+     "seed": 6,
+     "tray": [],
+     "at": null,
+     "sets": 11,
+     "readsN": 33,
+     "shops": [
+      {
+       "rate": 2200,
+       "spread": 5500,
+       "eye": 1000,
+       "wear": -7000,
+       "every": 200000,
+       "next": 1071169,
+       "centre": -3000,
+       "band": 12,
+       "good": 863680,
+       "back": 8615,
+       "made": 943304,
+       "reads": [
+        1,
+        -15,
+        -13,
+        0,
+        -11,
+        -2
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 0
+      },
+      {
+       "rate": 1760,
+       "spread": 5000,
+       "eye": 3000,
+       "wear": -8000,
+       "every": 200000,
+       "next": 800000,
+       "centre": 1000,
+       "band": 16,
+       "good": 662066,
+       "back": 24906,
+       "made": 712955,
+       "reads": [
+        3,
+        14,
+        6,
+        -5,
+        -14,
+        -3,
+        -11,
+        -9,
+        -13,
+        -10,
+        -6,
+        -9
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 0
+      },
+      {
+       "rate": 1320,
+       "spread": 3000,
+       "eye": 2500,
+       "wear": 6000,
+       "every": 220000,
+       "next": 609327,
+       "centre": 4000,
+       "band": 0,
+       "good": 576533,
+       "back": 8461,
+       "made": 600205,
+       "reads": [
+        17,
+        12,
+        10
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 0
+      }
+     ]
+    },
+    "coT": 1310000,
+    "back": [],
+    "made": 1474,
+    "flawed": 100,
+    "worn": 468,
+    "lesson": {
+     "crew": 2,
+     "site": 8,
+     "was": 4,
+     "now": 3,
+     "at": 768000
+    },
+    "fresh": {
+     "crew": 2,
+     "tr": 1
+    }
+   }
+  },
+  "conglomerate, the Company kept as a record": {
+   "state": {
+    "v": 3,
+    "seed": 7,
+    "t": 1278000,
+    "stage": 4,
+    "done": false,
+    "benchN": 50,
+    "bench": {
+     "phase": "closed",
+     "src": "street",
+     "kind": 0,
+     "trait": 0,
+     "site": -1,
+     "target": 21,
+     "spring": 0,
+     "band": 12,
+     "gauge": 88,
+     "rest": 88,
+     "moved": false,
+     "failed": false,
+     "quality": 0,
+     "until": 0,
+     "crew": -1,
+     "cause": 0
+    },
+    "shown": [
+     2,
+     2
+    ],
+    "std": [
+     95,
+     95
+    ],
+    "habit": "careful",
+    "coach": null,
+    "coachDone": true,
+    "coached": {
+     "corrected": 2,
+     "trusted": 0,
+     "missed": 0
+    },
+    "solo": null,
+    "hand": {
+     "n": 48,
+     "sum": 4495,
+     "misses": 0,
+     "blind": 0,
+     "piled": 44
+    },
+    "lit": 1500,
+    "coins": 243,
+    "salvage": 588,
+    "trust": 1621,
+    "trustAcc": 14,
+    "recovered": 998,
+    "bought": 501,
+    "large": 513,
+    "flagged": 47,
+    "method": "b",
+    "policy": "b",
+    "jig": 9,
+    "gauge": 0,
+    "learn": [
+     0,
+     6,
+     6
+    ],
+    "crews": [
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 10,
+      "tol": 90,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 9,
+      "tol": 92,
+      "learn": [
+       0,
+       6,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 0,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     },
+     {
+      "site": -1,
+      "to": -1,
+      "walk": 0,
+      "hands": 8,
+      "tol": 89,
+      "learn": [
+       0,
+       0,
+       6
+      ],
+      "w": [
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       },
+       {
+        "task": 0,
+        "end": 0,
+        "trait": 0,
+        "kind": 0,
+        "skill": 1,
+        "flag": false,
+        "buy": false,
+        "via": false,
+        "site": -1
+       }
+      ]
+     }
+    ],
+    "sites": [
+     {
+      "next": 60,
+      "done": 60,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 6
+     },
+     {
+      "next": 140,
+      "done": 140,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 160,
+      "done": 160,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 4
+     },
+     {
+      "next": 180,
+      "done": 180,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 7
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     },
+     {
+      "next": 200,
+      "done": 200,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 5
+     },
+     {
+      "next": 220,
+      "done": 220,
+      "flag": [
+       0,
+       0,
+       0
+      ],
+      "hand": 0
+     }
+    ],
+    "marks": [
+     0,
+     61000,
+     238000,
+     750000,
+     1278000,
+     0,
+     0
+    ],
+    "said": {
+     "k": "promoted",
+     "a": 4,
+     "at": 1278000
+    },
+    "late": {
+     "v": 1,
+     "seed": 7,
+     "elapsed": 1278,
+     "stage": 4,
+     "done": false,
+     "bench": {
+      "kind": 1,
+      "phase": "closed",
+      "gauge": 0,
+      "target": 7,
+      "quality": 0,
+      "failed": false
+     },
+     "manual": 48,
+     "jobs": 1500,
+     "skill": [
+      2,
+      2
+     ],
+     "first": {
+      "kind": 1,
+      "quality": 2
+     },
+     "solo": null,
+     "order": null,
+     "completed": [
+      2,
+      3,
+      3,
+      3,
+      0,
+      0,
+      0
+     ],
+     "carried": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "lastChoice": null,
+     "ledger": [
+      {
+       "stage": 0,
+       "at": 61,
+       "choice": null,
+       "kind": 1,
+       "quality": 2,
+       "manual": 48,
+       "jobs": 1500,
+       "carried": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "cash": 6,
+       "parts": 0,
+       "reused": 10,
+       "newParts": 5,
+       "trust": 30,
+       "crews": 4,
+       "branches": 0,
+       "stores": 0,
+       "freight": 0,
+       "depots": 0,
+       "kits": 2,
+       "relays": 0,
+       "worlds": 0,
+       "ready": 0
+      },
+      {
+       "stage": 1,
+       "at": 238,
+       "choice": "b",
+       "kind": 1,
+       "quality": 2,
+       "manual": 48,
+       "jobs": 1500,
+       "carried": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "cash": 6,
+       "parts": 0,
+       "reused": 10,
+       "newParts": 5,
+       "trust": 30,
+       "crews": 4,
+       "branches": 0,
+       "stores": 0,
+       "freight": 0,
+       "depots": 0,
+       "kits": 2,
+       "relays": 0,
+       "worlds": 0,
+       "ready": 0
+      },
+      {
+       "stage": 2,
+       "at": 750,
+       "choice": "b",
+       "kind": 1,
+       "quality": 2,
+       "manual": 48,
+       "jobs": 1500,
+       "carried": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "cash": 6,
+       "parts": 0,
+       "reused": 10,
+       "newParts": 5,
+       "trust": 30,
+       "crews": 4,
+       "branches": 0,
+       "stores": 0,
+       "freight": 0,
+       "depots": 0,
+       "kits": 2,
+       "relays": 0,
+       "worlds": 0,
+       "ready": 0
+      },
+      {
+       "stage": 3,
+       "at": 1278,
+       "choice": "a",
+       "kind": 1,
+       "quality": 2,
+       "manual": 48,
+       "jobs": 1500,
+       "carried": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "cash": 6,
+       "parts": 0,
+       "reused": 10,
+       "newParts": 5,
+       "trust": 40,
+       "crews": 4,
+       "branches": 3,
+       "stores": 0,
+       "freight": 0,
+       "depots": 0,
+       "kits": 2,
+       "relays": 0,
+       "worlds": 0,
+       "ready": 0
+      }
+     ],
+     "deliveries": [],
+     "cash": 6,
+     "parts": 0,
+     "reused": 10,
+     "newParts": 5,
+     "trust": 40,
+     "crews": 4,
+     "branches": 3,
+     "stores": 0,
+     "freight": 0,
+     "depots": 0,
+     "kits": 2,
+     "relays": 0,
+     "worlds": 0,
+     "ready": 0,
+     "nextJob": 0
+    },
+    "co": {
+     "count": 2100000,
+     "changes": 2,
+     "pulls": 36,
+     "seed": 7,
+     "tray": [],
+     "at": null,
+     "sets": 12,
+     "readsN": 36,
+     "shops": [
+      {
+       "rate": 2200,
+       "spread": 5500,
+       "eye": 1000,
+       "wear": -7000,
+       "every": 200000,
+       "next": 1052622,
+       "centre": 1000,
+       "band": 12,
+       "good": 888832,
+       "back": 18653,
+       "made": 943086,
+       "reads": [
+        -8,
+        -9,
+        -15,
+        -10,
+        -2,
+        -10
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 11
+      },
+      {
+       "rate": 1760,
+       "spread": 5000,
+       "eye": 3000,
+       "wear": -8000,
+       "every": 200000,
+       "next": 800000,
+       "centre": -1000,
+       "band": 16,
+       "good": 639132,
+       "back": 26440,
+       "made": 678187,
+       "reads": [
+        -11,
+        -7,
+        -3,
+        -8,
+        -12,
+        -9,
+        -9,
+        -12,
+        -14,
+        9,
+        6,
+        7
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 0
+      },
+      {
+       "rate": 1320,
+       "spread": 3000,
+       "eye": 2500,
+       "wear": 6000,
+       "every": 220000,
+       "next": 604271,
+       "centre": 5000,
+       "band": 0,
+       "good": 574744,
+       "back": 8280,
+       "made": 593480,
+       "reads": [
+        11,
+        9,
+        8
+       ],
+       "fresh": 0,
+       "sum": 0,
+       "held": true,
+       "stop": 0
+      }
+     ]
+    },
+    "coT": 1278000,
+    "back": [],
+    "made": 1477,
+    "flawed": 83,
+    "worn": 585,
+    "lesson": {
+     "crew": 3,
+     "site": 5,
+     "was": 6,
+     "now": 5,
+     "at": 698000
+    },
+    "fresh": {
+     "crew": 2,
+     "tr": 1
+    }
+   }
+  }
+ }
+}

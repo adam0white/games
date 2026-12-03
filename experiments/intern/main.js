@@ -1097,7 +1097,7 @@ $('entry').addEventListener('click', e => {
     return;
   }
   if (id.startsWith('tab-')) {
-    tab = id.slice(4); readingLedger = false; pickCrew = -1; chain = false; lastFit = null; artKey = ''; rec.event('tab', { to: tab });
+    tab = id.slice(4); readingLedger = false; pickCrew = -1; chain = false; lastFit = null; artKey = ''; coShown = -1; rec.event('tab', { to: tab });
     render(true);
     // The Company's bench takes the next sample from the tray by itself.
     if (state?.co && !state.late) return tab === 'bench' && !state.co.at && state.co.tray.length && coShown < 0 ? doAction('take') : null;

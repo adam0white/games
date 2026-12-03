@@ -7,7 +7,7 @@ import * as old from './sim-v1.js';
 import { choose } from './bots.mjs';
 import { THEME_IDS, THEMES } from './themes.js';
 
-const SAVE = 'intern:run:v2', OLD = 'intern:run:v1';
+const SAVE = 'intern:run:v3', OLD = 'intern:run:v1';
 const text = (page, selector) => page.locator(selector).innerText();
 const tap = (page, selector) => page.locator(selector).tap();
 const snapshot = page => page.evaluate(() => window.internState());
@@ -48,7 +48,8 @@ async function layout(page, where, controls = [], { still = false, spare = 0, pi
 // A thumb on the gauge's track, then single steps for the last few units.
 async function setGauge(page, want) {
   const gauge = page.locator('#gauge');
-  const read = async () => (await snapshot(page)).state.bench.gauge;
+  // The Company's bench has its own unit on the same gauge.
+  const read = async () => { const s = (await snapshot(page)).state; return s.co && !s.late ? s.co.at.gauge : s.bench.gauge; };
   for (let tries = 0; tries < 3 && Math.abs(await read() - want) > 3; tries++) {
     const box = await gauge.boundingBox();
     await page.touchscreen.tap(box.x + 11 + (box.width - 22) * want / 100, box.y + box.height / 2);
@@ -135,6 +136,9 @@ function checkLab(records, { redirected }) {
   assert.ok(has('repair', d => d.src === 'back' && d.crew >= 1 && d.cause === 1), 'no returned unit was put right at the bench');
   assert.ok(has('skip', d => d.unit === 1), 'the second watch was not skipped');
   for (const type of ['method', 'policy', 'order', 'tab', 'away']) assert.ok(has(type), `no ${type} record`);
+  // The Company's decisions: a sample pulled, a reading taken, a workshop's centre or door check set.
+  assert.ok(has('sample', d => d.shop >= 1 && d.shop <= 3) && has('read', d => Math.abs(d.off) <= 50) && has('standard', d => d.shift !== 0) && has('standard', d => d.shift === 0),
+    'the Company\'s samples, readings and standards are not all recorded');
   assert.ok(has('send', d => d.asked === 1) || has('stay'), 'the routing question was never answered');
   if (redirected) assert.ok(has('send', d => d.asked === 0), 'no record of the player redirecting a crew');
   assert.ok(starts.some(s => s.stage === 0) && starts.every(s => s.build === BUILD));
@@ -176,9 +180,34 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   // One decision of the scripted player, made with the page's own controls.
   async function press(g, action) {
     const [key, a, b] = action;
-    const want = ['open', 'adjust', 'test', 'next'].includes(key) ? 'bench' : ['buy', 'method', 'policy'].includes(key) ? 'shop' : 'work';
+    const line = Boolean(g.state.co && !g.state.late);
+    // The Company: a correction is offered on the bench right after a reading, and from the strip on the Line tab.
+    const onTable = line && key === 'set' && await page.locator('#coSet').count() > 0;
+    const want = onTable || ['open', 'adjust', 'test', 'next', 'take', 'read'].includes(key) ? 'bench' : ['buy', 'method', 'policy'].includes(key) ? 'shop' : 'work';
     if (g.state.stage > 0 && g.tab !== want) { await tap(page, '#tab-' + want); await settle(page); await unmoved('after a tab'); }
     if (key === 'adjust') return setGauge(page, a);
+    if (line) {
+      if (key === 'take') { if (!(await snapshot(page)).state.co.at) await tap(page, '#coTake'); }
+      else if (key === 'read') await tap(page, '#coRead');
+      else if (key === 'pull') await tap(page, '#co-pull-' + a);
+      else if (key === 'set') {
+        if (!onTable) assert.equal(await page.locator('#suggest').getAttribute('data-co'), `set-${a}-`, 'the strip does not offer the correction the scripted player wants');
+        await tap(page, onTable ? '#coSet' : '#suggest');
+      } else if (key === 'band') {
+        // One step tighter or looser at a time, as the row offers it.
+        const order = [4, 8, 12, 16, 0];
+        for (let now = g.state.co.shops[a].band, guard = 0; now !== b && guard < 5; guard++) {
+          now = order[order.indexOf(now) + Math.sign(order.indexOf(b) - order.indexOf(now))];
+          await tap(page, `#co-band-${a}-${now}`);
+          await settle(page);
+        }
+      } else if (key === 'handoff') {
+        assert.equal(await page.locator('#suggest').getAttribute('data-co'), 'handoff', 'the strip does not offer the handoff');
+        await tap(page, '#suggest');
+      }
+      await settle(page);
+      return null;
+    }
     if (key === 'open' || key === 'next') {
       // The page opens the waiting unit itself when the bench is entered or a fit settles; otherwise one button does it.
       const now = (await snapshot(page)).state.bench.phase;
@@ -200,7 +229,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   async function unmoved(where) {
     const now = await page.evaluate(() => {
       const g = window.internState();
-      if (g.screen !== 'play' || !g.state || g.state.stage > 2 || g.paused || g.away) return null;
+      if (g.screen !== 'play' || !g.state || (g.state.stage > 2 && !(g.state.co && !g.state.late)) || g.paused || g.away) return null;
       const tops = {};
       let low = 0;
       for (const el of document.querySelectorAll('#entry button, #entry input, #entry progress, #hud *, header button')) {
@@ -253,7 +282,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
         assert.equal(tops.size, 1, `320px ${label} ${name}, ${language}: the tab row moved`);
         await layout(page, `320px ${label} ${name}, ${language}`, ['#language', '#pause', '#tab-work', '#tab-bench', '#tab-people', ...(controls[name] ?? [])],
           // On a short phone the offers and the people take the picture's place in chapters 2 and 3.
-          { still: true, spare: SPARE, picture: !(await page.evaluate(() => document.body.dataset.fill === 'true')) || !['shop', 'people'].includes(name) });
+          { still: true, spare: SPARE, picture: !(await page.evaluate(() => document.body.dataset.fill === 'true')) || !(['shop', 'people'].includes(name) || label === 'company') });
       }
     }
     await tap(page, '#tab-work');
@@ -464,9 +493,46 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.equal(run.lit, 1500, 'the whole town was done at the third handoff');
   assert.ok(run.marks[3] > run.marks[2] && run.marks[2] > run.marks[1]);
 
-  // Chapters 4 to 7 keep the round 1 rules: two orders, a timer, a handoff.
-  await compact('company', ['work', 'bench', 'people'], { work: ['#a', '#b'] });
-  assert.equal(await page.locator('#tab-shop').isVisible(), false, 'the late chapters have no shop');
+  // Chapter 4, the Company: three workshops on the Line tab, samples on the Bench, one suggestion in the strip.
+  assert.ok(run.co && !run.late, 'the third handoff did not open the Company');
+  assert.equal(await page.locator('#tab-shop').isVisible(), false, 'the Company has no shop');
+  const rows = ['#co-pull-0', '#co-pull-1', '#co-pull-2', '#shop-2 .shopKeys button:first-child', '#suggest'];
+  // The line runs by itself: with no press, the count climbs and Jo names the first decision inside a minute.
+  await skip(22);
+  run = (await snapshot(page)).state;
+  assert.ok(run.co.count > 60_000 && run.co.pulls === 0, 'the line did not run by itself after the handoff');
+  assert.equal(run.said.k, 'coFirst', 'Jo did not name the first decision');
+  assert.match(await text(page, '#voice'), /Jo/);
+  await shot(page, 'intern-company-line');
+  // INTERN_WIDE=0.04 sets every letter that much wider (em): three workshops must still fit the smallest phone.
+  const wide = process.env.INTERN_WIDE ? await page.addStyleTag({ content: `*{letter-spacing:${Number(process.env.INTERN_WIDE)}em!important}` }) : null;
+  await compact('company', ['work', 'bench', 'people'], { work: rows });
+  // A sample on the bench: the gauge, the reading and what the readings say, on the smallest phone in both languages.
+  await tap(page, '#co-pull-1');
+  await settle(page);
+  await tap(page, '#tab-bench');
+  await settle(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const language of ['tr', 'en']) {
+    await tap(page, '#language');
+    await layout(page, `320px company sample, ${language}`, ['#gauge', '#coRead', '#tab-work'], { still: true, spare: SPARE, picture: false });
+  }
+  await setGauge(page, 50 + (await snapshot(page)).state.co.at.off);
+  await tap(page, '#coRead');
+  await settle(page);
+  for (const language of ['tr', 'en']) {
+    await tap(page, '#language');
+    await layout(page, `320px company readings, ${language}`, ['#coMore', '#coSet', '#coLeave', '#tab-work'], { still: true, spare: SPARE, picture: false });
+  }
+  if (wide) await wide.evaluate(el => el.remove());
+  await page.setViewportSize(phoneSize);
+  await shot(page, 'intern-company-bench');
+  await tap(page, '#coLeave');
+  await settle(page);
+  run = await drive(s => s.stage === 4, 'the fourth handoff');
+  assert.ok(run.late && run.co.count === 2_100_000, 'the Company was handed over before its goal');
+  // Chapters 5 to 7 keep the round 1 rules: two orders, a timer, a handoff.
+  await compact('conglomerate', ['work', 'bench', 'people'], { work: ['#a', '#b'] });
   run = await drive(s => s.stage === 6, 'the last handoff');
   await layout(page, 'planets', ['#a', '#b'], { still: true });
   await drive(s => s.done, 'the ending');
@@ -553,13 +619,13 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await layout(page, 'phone cover, save kept aside', ['#play', '#pause', '#language']);
   await skip(6);
   assert.equal(await raw(SAVE), unread, 'the unreadable save was replaced');
-  assert.equal(await raw('intern:run:v2:kept'), unread, 'the unreadable save was not copied aside');
+  assert.equal(await raw('intern:run:v3:kept'), unread, 'the unreadable save was not copied aside');
   assert.equal(await raw(OLD), oldText, 'the round 1 save was changed');
   await tap(page, '#play');
   await waitScreen('play');
   await settle(page);
   assert.equal((await saved(page)).state.stage, 0, 'starting again did not begin a new run');
-  assert.equal(await raw('intern:run:v2:kept'), unread);
+  assert.equal(await raw('intern:run:v3:kept'), unread);
 
   await nap(400);
   checkLab(runRecords(), { redirected });
