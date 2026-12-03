@@ -213,7 +213,7 @@ function tick(wall = Date.now()) {
   if (gap >= 30_000) {
     // A note for the returning player. It lists what happened and what waits; it decides nothing.
     const note = summary(previous, state);
-    if (note.lit || note.coins || note.orders || note.flagged || Object.keys(note.late).length || note.waiting.length) {
+    if (note.lit || note.coins || note.orders || note.flagged || Object.keys(note.late).length || note.waiting.length || note.hold >= 0 || note.made) {
       awayNote = note;
       rec.event('away', { seconds: note.seconds, lit: note.lit, waiting: note.waiting.length });
     }
@@ -948,7 +948,7 @@ function coStrip() {
       else if (g.what === 'pull' && g.why === 'sign') { name = t('coSugSign', vars); note = t('coSugSign_' + sh.sign); }
       else if (g.what === 'pull' && g.why === 'calm') { name = t('coSugCalm'); note = t('coSugCalmNote', vars); }
       else if (g.what === 'pull' && g.why === 'proving') { name = t('coSugWait', vars); note = t('coSugProvingNote', { made: sh.since[0] }); }
-      else if (g.what === 'pull' && g.why === 'new') { name = t('coSugPull', vars); note = t('coSugNewNote'); }
+      else if (g.what === 'pull' && g.why === 'new') { name = t('coSugPull', vars); note = t(sh.away ? 'coSugHeldNote' : 'coSugNewNote'); }
       else if (g.what === 'pull' && g.why === 'thin') { name = t('coSugPull', vars); note = t('coSugThinNote', { good: sh.batch[0] - sh.batch[1] }); }
       else if (g.what === 'pull') { name = t('coSugPull', vars); note = sh.proved ? t('coSugPullNote', { back: sh.batch[1] }) : t('coSugEarlyNote', { back: sh.since[1], made: sh.since[0] }); }
       else if (g.what === 'set') { name = t('coSugSet', { ...vars, shift: signed(-sh.proposal.shift) }); note = t('coSugSetNote', { k: sh.proposal.n, give: sh.proposal.give, stop: STOP }); }
@@ -1015,7 +1015,7 @@ function voice() {
     const co = lineView(state.co), jo = voices(co, coShown, state.t - said.at <= SAID_FOR ? said : null).jo;
     if (!jo.event) {
       const sh = co.shops[jo.shop], needy = ['sign', 'new', 'back', 'thin'].includes(jo.k);
-      standing = t('jo_' + (jo.wait && needy ? 'wait' : jo.k === 'back' && !sh.proved ? 'backEarly' : jo.k), sh ? { n: jo.shop + 1, back: sh.batch[1], good: sh.batch[0] - sh.batch[1], made: sh.since[0] } : co.account);
+      standing = t('jo_' + (jo.wait && needy ? 'wait' : jo.k === 'back' && !sh.proved ? 'backEarly' : jo.k === 'new' && sh.away ? 'held' : jo.k), sh ? { n: jo.shop + 1, back: sh.batch[1], good: sh.batch[0] - sh.batch[1], made: sh.since[0] } : co.account);
       said = { k: 'jo', a: 0, at: -2 - ['sign', 'new', 'back', 'thin', 'proving', 'fine', 'calm', 'ready'].indexOf(jo.k) * 10 - jo.shop };
     }
   }
@@ -1068,6 +1068,8 @@ function showAway() {
   if (!note || box.open || $('optionsDialog').open || screen !== 'play') return;
   const lines = [t('awayTime', { time: span(note.seconds) })];
   if (note.lit || note.coins || note.salvage || note.trust) lines.push(t('awayLine', { lit: note.lit, coins: note.coins, parts: note.salvage, trust: note.trust }));
+  if (note.made) lines.push(t('awayMade', { n: note.made }));
+  if (note.hold >= 0) lines.push(t('awayHold', { n: note.hold + 1 }));
   if (note.flagged) lines.push(t('awayFlag', { n: note.flagged }));
   if (note.orders) lines.push(t('awayOrders', { n: note.orders }));
   const moved = Object.entries(note.late);

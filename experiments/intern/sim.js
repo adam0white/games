@@ -792,6 +792,9 @@ export function summary(before, after) {
     back: after.back.length,
     orders: after.late && before.late ? after.late.completed.reduce((a, b) => a + b, 0) - before.late.completed.reduce((a, b) => a + b, 0) : 0,
     late, running: Boolean(after.late?.order), waiting: v.waiting,
+    // The Company: the workshop Jo held the line at during this absence (-1: none), and what the line delivered before that.
+    hold: after.co && !after.late && before.co ? after.co.shops.findIndex((shop, i) => company.need(shop) && !company.need(before.co.shops[i])) : -1,
+    made: after.co && !after.late && before.co ? Math.floor(after.co.count / 1000) - Math.floor(before.co.count / 1000) : 0,
   };
 }
 

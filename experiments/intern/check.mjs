@@ -50,7 +50,7 @@ function samples(sim, seed = 1, every = 9) {
 const CO_PACE = 'the Company: the sensible player hands over in 6 to 11 minutes, 7 to 9 on the mean; nothing, one tap, no samples, no resets or one band everywhere stall, at 8 hours and at 100 too; with the count met and a workshop failing the handoff stays shut and Jo names the workshop';
 const CO_SIGNS = 'the Company: resetting on every reading is over 1.15 times the sensible minutes on at least 16 of 20 runs and sends more back; a sign beats a timer and never; readings off by 6 cost a fifth; Jo judges a reset by its next 40';
 const CO_FIRST = 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.3 times on the mean and never sits 25 s with nothing worth deciding';
-const CO_AWAY = 'the Company: the line stands while the player is away, for an hour or ten years; no rhythm of playing and leaving takes under 0.9 times the attended minutes of never leaving';
+const CO_AWAY = 'the Company: away, the line runs untouched to the first sign and holds there, for an hour or ten years; no rhythm of playing and leaving skips a sign';
 const CO_TRUE = 'the Company: no number on the Line tab follows a centre nobody measured; batch counts, door-check buttons (of 40, like the row) and resets do what they say';
 const CO_TRAY = 'the Company: a unit from before a reset never counts; a unit asked for by workshop comes; putting back is free; a full tray never blocks; the card follows the signs and the counts; a reset by 0 is never made';
 const CO_VOICES = 'the Company: one function decides whether a workshop needs the player; over 300 states the rows, the badge, the card and Jo never disagree, and Jo speaks of the workshop on screen';
@@ -1145,44 +1145,84 @@ const checks = {
   [CO_AWAY](ctx) {
     const said = [];
     for (const [label, sim] of [['stop 0', ctx.sim0], ['as built', ctx.sim]]) {
-      const co = companyRuns(sim);
-      let compared = 0;
+      const co = companyRuns(sim), need = sim.company.need, GOAL = sim.company.GOAL;
+      let compared = 0, ran = 0, stood = 0, bySign = 0, byMethod = 0, byCount = 0;
       for (const from of label === 'as built' ? co.starts : []) {
         // Positions along a sensible Company: straight after the handoff, with samples out, after resets and changes of method.
         const spots = [from];
         play('sensible', { sim, from, until: s => { if (s.stage > 3) return true; if (s.co.readsN + s.co.sets + s.co.pulls > spots.length * 4) spots.push(s); return false; } });
-        for (const s of spots.slice(0, 14)) {
-          // The line stands while the player is away: nothing made, worn, counted or decided, for an hour or ten years.
+        for (const s of spots.filter((spot, k) => k % Math.ceil(spots.length / 14) === 0)) {
           const hour = sim.advance(s, HOUR, true), years = sim.advance(s, 10 * 365 * 24 * HOUR, true);
           compared++;
-          assert.deepEqual(hour.co, s.co, 'the line moved in an hour away');
-          assert.deepEqual(years.co, s.co, 'the line moved in ten years away');
-          assert.deepEqual([years.stage, sim.canHandoff(years), years.coins, years.lit], [s.stage, sim.canHandoff(s), s.coins, s.lit], 'something was decided or lost while away');
-          // Back at the page it runs on from where it stood.
-          const back = sim.advance(years, 30), stay = sim.advance(s, 30);
-          assert.deepEqual(back.co, stay.co, 'ten years away changed what the next half minute at the page does');
+          // Ten years away is the moment of the hold: nothing moves after it.
+          assert.deepEqual(years.co, hour.co, 'the line moved between an hour away and ten years away');
+          assert.deepEqual([years.stage, years.coins, years.lit], [s.stage, s.coins, s.lit], 'something was decided or lost while away');   // the handoff itself waits for the player
+          assert.ok(hour.co.count >= s.co.count, 'the count fell while the player was away');
+          assert.deepEqual([hour.co.sets, hour.co.readsN, hour.co.pulls, hour.co.tray, hour.co.at, hour.co.shops.map(shop => [shop.band, shop.reads])],
+            [s.co.sets, s.co.readsN, s.co.pulls, s.co.tray, s.co.at, s.co.shops.map(shop => [shop.band, shop.reads])], 'a decision was made while away');
+          const asked = s.co.count >= GOAL || s.co.shops.some(shop => need(shop));
+          if (asked) {
+            // A workshop already needs the player, or the count is met: the line stands from the first second.
+            stood++;
+            assert.deepEqual(hour.co, s.co, 'the line ran on while a workshop needed the player, or after the count was met');
+          } else {
+            // Otherwise it runs as it would untouched, to the first thing that asks for the player, and holds there:
+            // a wear step (that workshop is marked), a change of method, a count that flags a workshop, or the count met.
+            const stepped = hour.co.shops.filter((shop, i) => shop.centre !== s.co.shops[i].centre && hour.co.changes === s.co.changes);
+            assert.ok(stepped.every(shop => shop.away), 'a tool wore a step while the player was away and the line shipped on past it');
+            assert.ok(hour.co.changes <= s.co.changes + 1, 'more than one change of method while away');
+            const why = hour.co.shops.some(shop => shop.away) ? 'sign' : hour.co.changes > s.co.changes ? 'method' : hour.co.count >= GOAL ? 'goal' : hour.co.shops.some(shop => need(shop)) ? 'count' : null;
+            assert.ok(why, 'an hour away ended with nothing holding the line');
+            if (why === 'sign') bySign++; else if (why === 'method') byMethod++; else byCount++;
+            if (hour.co.count > s.co.count) ran++;
+            // The held workshop is what the card and Jo name first on return, and one reading of it lifts the hold.
+            if (why !== 'goal') {
+              const v = sim.company.view(hour.co), at = hour.co.shops.findIndex(shop => need(shop));
+              if (why !== 'count') assert.equal(v.shops[at].need, 'new', 'the workshop Jo held the line at does not ask for the player');
+              assert.ok(v.suggest && ['pull', 'take', 'read', 'set'].includes(v.suggest.what), 'nothing is offered on return');
+              assert.equal(sim.summary(s, hour).hold, at, 'the note for the returning player does not name the held workshop');
+            }
+            // One big step equals small ones: the same absence a second at a time, and seven at a time.
+            for (const size of [1, 7]) {
+              let small = s;
+              for (let t = 0; t < 420; t += size) small = sim.advance(small, size, true);
+              assert.deepEqual(small.co, sim.advance(s, 420, true).co, `420 s away in steps of ${size} s is not 420 s away at once`);
+            }
+          }
         }
       }
-      if (label === 'as built') assert.ok(compared >= 40, `too few positions (${compared})`);
-      // Leaving does not skip the lesson: whatever the rhythm of playing and leaving, the attended minutes are at
-      // least 0.9 times those of the same player who never leaves.
-      const base = co.stats('sensible').slice(0, 10).map(r => r.min), parts = [];
+      if (label === 'as built') {
+        assert.ok(compared >= 40, `too few positions (${compared})`);
+        assert.ok(stood >= 5 && bySign >= 1 && byMethod >= 5, `too few kinds of absence: ${stood} with a workshop in need, ${bySign} held at a wear step, ${byMethod} at a change of method`);
+        // Away is not a stopped clock: with a healthy line the count rises until the hold.
+        assert.ok(ran >= bySign + byMethod, `the line stood from the first second of ${bySign + byMethod + byCount - ran} healthy absences`);
+      }
+      // Leaving skips no decision. Whatever the rhythm of playing and leaving, the player reaches the handoff, with no
+      // workshop held or flagged at that moment, having made within one as many needed resets as the same player
+      // who never leaves (on the mean of the runs; each run is printed at its widest).
+      const signs = st => st.co.sets - st.co.spare;
+      const base = co.runs.slice(0, 10).map(from => signs(play('sensible', { sim, from, until: st => st.stage > 3 }).state)), parts = [];
       for (const [on, off] of [[20, 60], [5, 300], [1, 3600], [60, 20]]) {
-        const att = co.runs.slice(0, 10).map(from => {
+        const got = co.runs.slice(0, 10).map(from => {
           let s = from, attended = 0;
           for (let k = 0; k < 20000 && s.stage === 3; k++) {
-            const r = play('sensible', { sim, from: s, maxSeconds: on, until: st => st.stage > 3 });
+            const r = play('sensible', { sim, from: s, maxSeconds: on, until: st => st.stage > 3 || sim.canHandoff(st) });
             attended += (r.state.t - s.t) / 1000; s = r.state;
+            if (s.stage === 3 && sim.canHandoff(s)) {
+              assert.ok(s.co.shops.every(shop => !shop.away && !need(shop)), `${label}, ${on}/${off}: the handoff opened with a workshop held or flagged`);
+              s = play('sensible', { sim, from: s, maxSeconds: 30, until: st => st.stage > 3 }).state;
+            }
             if (s.stage > 3) break;
             s = sim.advance(s, off, true);
           }
-          return s.stage > 3 ? attended / 60 : Infinity;
+          assert.ok(s.stage > 3, `${label}: playing ${on} s and leaving ${off} s never reached the handoff`);
+          return [signs(s), attended / 60];
         });
-        const ratio = mean(att) / mean(base);
-        assert.ok(ratio >= 0.9, `${label}: playing ${on} s and leaving ${off} s took ${mean(att).toFixed(2)} attended minutes, ${ratio.toFixed(2)} times the ${mean(base).toFixed(2)} of never leaving`);
-        parts.push(`${on}/${off} ${ratio.toFixed(2)}x (least run ${Math.min(...att.map((a, i) => a / base[i])).toFixed(2)}x)`);
+        const gap = mean(got.map(g => g[0])) - mean(base), widest = Math.max(...got.map((g, i) => Math.abs(g[0] - base[i])));
+        assert.ok(Math.abs(gap) <= 1, `${label}: playing ${on} s and leaving ${off} s answered ${mean(got.map(g => g[0])).toFixed(1)} signs on the mean, against ${mean(base).toFixed(1)} for never leaving`);
+        parts.push(`${on}/${off} ${mean(got.map(g => g[0])).toFixed(1)} (widest run ${widest}; ${mean(got.map(g => g[1])).toFixed(1)} attended min)`);
       }
-      said.push(`     ${label}: attended minutes against never leaving, play/away seconds: ${parts.join(', ')}${label === 'as built' ? `; ${compared} positions unchanged by an hour and by ten years away` : ''}`);
+      said.push(`     ${label}: needed resets to the handoff, never leaving ${mean(base).toFixed(1)}; play/away seconds: ${parts.join(', ')}${label === 'as built' ? `; ${compared} positions: ${stood} stood from the first second, ${bySign} held at a wear step, ${byMethod} at a change of method, ${byCount} at a count or the goal` : ''}`);
     }
     said.forEach(text => console.log(text));
   },
@@ -1506,7 +1546,10 @@ const mutations = {
   'co-no-suggestion': { check: CO_FIRST, file: './company.js', from: "  else suggest = { what: 'pull', shop: ids.sort((x, y) => shops[x].seen - shops[y].seen || x - y)[0], why: 'calm' };", to: "  else suggest = null;" },
   'co-first-forty-unflagged': { check: CO_FIRST, file: './company.js', from: "if (!shop.proved) return n(shop.bb) >= LEVEL ? 'back' : null;", to: "if (!shop.proved) return null;" },
   'co-proving-waits': { check: CO_FIRST, file: './company.js', from: "suggest = room > 0 ? { what: 'pull', shop: on, why: 'proving' } : { what: 'wait', shop: on };", to: "suggest = { what: 'wait', shop: on };" },
-  'co-away-runs': { check: CO_AWAY, file: './company.js', from: '  if (away) return ticks;\n', to: '' },
+  'co-away-runs': { check: CO_AWAY, file: './company.js', from: "step(shop, shop.wear); if (away) shop.away = true; }", to: "step(shop, shop.wear); }" },
+  'co-away-never-holds': { check: CO_AWAY, file: './company.js', from: '    if (away && (!open || working.some(shop => need(shop)))) return ticks;\n', to: '    if (away && !open) return ticks;\n' },
+  'co-away-stands': { check: CO_AWAY, file: './company.js', from: '    if (away && (!open || working.some(shop => need(shop)))) return ticks;\n', to: '    if (away) return ticks;\n' },
+  'co-away-hold-unnamed': { check: CO_AWAY, file: './sim.js', from: 'company.need(shop) && !company.need(before.co.shops[i])) : -1,', to: 'false) : -1,' },
   'co-view-foresees': { check: CO_TRUE, file: './company.js', from: 'rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run,', to: 'rate: shop.stop > 0 ? 0 : second(shop)[1], run,' },
   'co-button-lies': { check: CO_TRUE, file: './company.js', from: 'const [m, g, q] = second(shop, band, guess); return', to: 'const [m, g, q] = second(shop, band, 0); return' },
   'co-button-forgets-the-look': { check: CO_TRUE, file: './company.js', from: 'return { band, rate: g, back: per100(g, q),', to: 'return { band, rate: band ? Math.floor(g * 1.15) : g, back: per100(g, q),' },

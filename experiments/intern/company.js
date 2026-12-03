@@ -47,7 +47,7 @@ export function create(seed, shops = 3) {
     count: 0, changes: 0, pulls: 0, seed: seed >>> 0, tray: [], at: null, sets: 0, spare: 0, readsN: 0, told: false, signs: false,
     shops: SHOPS.slice(0, shops).map(d => {
       const shop = { rate: d.rate, spread: d.spread, eye: d.eye, wear: d.wear, every: d.every, lean: d.lean, worn: 0, centre: d.start,
-        band: 0, good: 0, back: 0, made: 0, reads: [], fresh: 0, seen: 0, epoch: 0, judge: null, held: false, proved: true, stop: 0, bm: 0, bg: 0, bb: 0, bs: 0, lg: 0, lb: 0, ls: 1 };
+        band: 0, good: 0, back: 0, made: 0, reads: [], fresh: 0, seen: 0, epoch: 0, judge: null, held: false, away: false, proved: true, stop: 0, bm: 0, bg: 0, bb: 0, bs: 0, lg: 0, lb: 0, ls: 1 };
       // The batch "before the handoff": what this workshop was doing when the line was handed over.
       const [made, good, back] = second(shop);
       shop.ls = Math.ceil(BATCH / made); shop.lg = good * shop.ls; shop.lb = back * shop.ls;
@@ -101,20 +101,23 @@ function methodChange(co) {
     Object.assign(shop, { spread: m.spread, eye: m.eye, wear: m.wear, every: m.every, worn: 0, fresh: 0, held: false, judge: null, epoch: shop.epoch + 1, proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
   }
 }
-// Seconds of the line. While the player is away the line stands: nothing is made, nothing wears, nothing is
-// counted. Leaving never costs, and never plays the chapter either (NOTES.md has the two other rules that were
-// measured: both let a player who leaves finish in a third of the attended minutes).
+// Seconds of the line. While the player is away the line runs as it does with nobody touching it, until the first
+// thing that asks for the player: a tool's wear step (the workshop is marked `away`: Jo held the line at it), a
+// change of method, or a count that flags a workshop. From that second the whole line holds: nothing is made, worn
+// or counted, however long the absence. It also holds once the count is met. So leaving never costs, never lets
+// comebacks pile up, and never skips a decision; ten years away is the moment of the hold.
 // With the player there, the line runs on after the count is met (the count stays at the goal, and tools stop
 // wearing): the handoff waits for a steady line, and a batch still has to be finished to show one.
 // Returns the seconds used: all of them, or fewer when something was said (pushed to `said` as [key, number]; a
 // change of method is seen by the caller in `co.changes`): the caller says so at that second and calls again.
 export function advance(co, ticks, away = false, said = []) {
-  if (away) return ticks;
   let left = ticks;
   while (left > 0) {
     const open = co.count < GOAL;
     const working = co.shops;
+    if (away && (!open || working.some(shop => need(shop)))) return ticks;
     const each = working.map(shop => (shop.stop > 0 ? [0, 0, 0] : second(shop)));
+    if (away && working.every((shop, i) => shop.stop === 0 && each[i][0] === 0)) return ticks;   // nothing is being made: nothing can change
     const gain = each.reduce((sum, one) => sum + one[1], 0);
     // A stretch in which nothing changes is taken at once: up to the second before a threshold of the count, a
     // workshop's next wear, the end of its batch, or the end of a reset. Those seconds are taken singly.
@@ -125,7 +128,7 @@ export function advance(co, ticks, away = false, said = []) {
       else if (wears(shop, open)) n = Math.min(n, Math.floor((shop.every - 1 - shop.worn) / (each[i][0] + HARD * (each[i][0] - each[i][1]))));
       if (shop.stop === 0 && each[i][0] > 0 && !shop.proved) n = Math.min(n, Math.ceil((BATCH - shop.bm) / each[i][0]) - 1);
     });
-    n = Math.max(1, n);
+    n = away ? 1 : Math.max(1, n);     // away, the hold is looked for every second
     working.forEach((shop, i) => {
       const [made, good, back] = each[i];
       shop.made += n * made; shop.good += n * good; shop.back += n * back;
@@ -151,7 +154,7 @@ export function advance(co, ticks, away = false, said = []) {
       }
       if (wears(shop, open)) {
         shop.worn += n * (made + HARD * (made - good));
-        if (shop.worn >= shop.every) { shop.worn = 0; step(shop, shop.wear); }
+        if (shop.worn >= shop.every) { shop.worn = 0; step(shop, shop.wear); if (away) shop.away = true; }
       }
     });
     if (open) {
@@ -206,11 +209,12 @@ export function sign(shop) {
   return { kind: 'run', n: reads.length - start, shift: mean(reads.slice(start)), sure: true };
 }
 // Why a workshop needs the player, or null. The one place that decides it: Jo, the card, the tab's badge and the
-// workshop's row all read this. sign: its chart shows one. new: its method changed and nobody has read it since.
+// workshop's row all read this. sign: its chart shows one. new: its method changed, or Jo held the line at it while
+// the player was away, and nobody has read it since.
 // back: LEVEL or more of its last 40 made came back. thin: fewer than FLOOR of them went out good.
 export function need(shop) {
   if (sign(shop)) return 'sign';
-  if (!shop.held && shop.epoch > 0) return 'new';
+  if (shop.away || (!shop.held && shop.epoch > 0)) return 'new';
   // On its first 40 since a reset or a change: failing as soon as LEVEL of them have come back (no later one can undo that).
   // (The counts are rounded as the row shows them, so the row and the flag beside it cannot disagree.)
   const n = thousandths => Math.round(thousandths / 1000);
@@ -283,7 +287,7 @@ export function act(co, key, a, b) {
       // A unit pulled before the workshop was reset or changed its method tells nothing about it now.
       if (old) return ['coStale', (i + 1) * 1000];
       const before = sign(from);
-      from.reads = [...from.reads, value].slice(-CHART); from.fresh++; from.seen = co.readsN; from.held = true;
+      from.reads = [...from.reads, value].slice(-CHART); from.fresh++; from.seen = co.readsN; from.held = true; from.away = false;
       const after = sign(from);
       if (after && !before && !co.signs) { co.signs = true; return [after.kind === 'out' ? 'coSignOut' : 'coSignRun', (i + 1) * 1000]; }
       // While the chart still shows a sign, a dot inside the band is not a reason to leave the workshop alone.
@@ -301,7 +305,7 @@ export function act(co, key, a, b) {
       shop.centre = clamp(shop.centre - plan.shift * 1000, -CAP, CAP);
       shop.judge = { was: Math.round(40 * good / made) };
       Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
-      shop.fresh = 0; shop.held = true; shop.stop = STOP; shop.epoch++; co.sets++;   // the chart keeps its dots
+      shop.fresh = 0; shop.held = true; shop.away = false; shop.stop = STOP; shop.epoch++; co.sets++;   // the chart keeps its dots
       return ['coSet', (a + 1) * 1000 + 500 - plan.shift];      // the reset as applied, signed: 500 is none
     }
     case 'band':
@@ -335,7 +339,7 @@ export function view(co) {
       // rate: what it shipped a second over its last batch; since a reset or a change of method, over what it has
       // made since (nothing while its centre is being reset).
       rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run, back: per100(shop.lg, shop.lb), batch: shop.proved ? [Math.round((shop.lg + shop.lb) / 1000), Math.round(shop.lb / 1000)] : [Math.round((shop.bg + shop.bb) / 1000), Math.round(shop.bb / 1000)],
-      proved: shop.proved, since: [Math.round(shop.bm / 1000), Math.round(shop.bb / 1000)], need: need(shop), steady: steady(shop),
+      proved: shop.proved, away: shop.away, since: [Math.round(shop.bm / 1000), Math.round(shop.bb / 1000)], need: need(shop), steady: steady(shop),
       stop: shop.stop, band: shop.band, held: shop.held, reads: shop.reads, fresh: Math.min(shop.fresh, shop.reads.length), scatter: scatter(shop), seen: shop.seen,
       sign: plan && plan.kind !== 'none' ? plan.kind : null, proposal: plan, tool: Math.round(shop.every / 1000),
       // What each door check would do, from where the last batch's count puts the centre: per second good, and
@@ -393,7 +397,7 @@ export function restore(co) {
   // waiting on two readings is dropped (verdicts are now told from the next 40 made).
   if (co && typeof co === 'object' && Array.isArray(co.shops)) {
     if (co.spare === undefined) { co.spare = 0; if (Number.isSafeInteger(co.count) && co.count > GOAL) co.count = GOAL; }   // the first build's order was longer
-    for (const s of co.shops) if (s && typeof s === 'object') { if (s.proved === undefined) s.proved = true; if (s.judge && 'left' in s.judge) s.judge = null; }
+    for (const s of co.shops) if (s && typeof s === 'object') { if (s.proved === undefined) s.proved = true; if (s.away === undefined) s.away = false; if (s.judge && 'left' in s.judge) s.judge = null; }
   }
   if (!co || typeof co !== 'object' || !natural(co.count) || co.count > GOAL || !natural(co.changes) || co.changes > METHODS.length ||
       !natural(co.pulls) || !natural(co.seed) || !natural(co.sets) || !natural(co.spare) || co.spare > co.sets || !natural(co.readsN) || typeof co.told !== 'boolean' || typeof co.signs !== 'boolean') return false;
@@ -406,5 +410,5 @@ export function restore(co) {
     natural(s.eye) && s.eye >= 200 && s.eye <= 8000 && natural(s.wear) && s.wear <= CAP && natural(s.every) && s.every >= 1000 && natural(s.worn) && whole(s.centre) && Math.abs(s.centre) <= CAP &&
     (s.lean === 1 || s.lean === -1) && BANDS.includes(s.band) && natural(s.good) && natural(s.back) && natural(s.made) && natural(s.fresh) && natural(s.seen) && natural(s.epoch) && judged(s.judge) &&
     [s.bm, s.bg, s.bb, s.bs, s.lg, s.lb].every(natural) && natural(s.ls) && s.ls >= 1 &&
-    typeof s.held === 'boolean' && typeof s.proved === 'boolean' && natural(s.stop) && s.stop <= STOP && Array.isArray(s.reads) && s.reads.length <= CHART && s.reads.every(r => whole(r) && Math.abs(r) <= MARK));
+    typeof s.held === 'boolean' && typeof s.away === 'boolean' && typeof s.proved === 'boolean' && natural(s.stop) && s.stop <= STOP && Array.isArray(s.reads) && s.reads.length <= CHART && s.reads.every(r => whole(r) && Math.abs(r) <= MARK));
 }

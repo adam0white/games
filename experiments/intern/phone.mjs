@@ -753,14 +753,13 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   const again = (await snapshot(page)).state;
   assert.ok(again.co.count >= run.co.count && again.co.told, `a reload took the line back from ${run.co.count} to ${again.co.count}`);
   run = again;
-  // Twenty seconds with the page not ticking: the line stood. Two attended seconds after it: the line runs again.
-  await skip(20, 20000);
-  const stood = (await snapshot(page)).state.co;
-  assert.equal(stood.count, run.co.count, `the line made ${stood.count - run.co.count} while the player was away`);
-  assert.deepEqual(stood.shops.map(shop => shop.worn), run.co.shops.map(shop => shop.worn), 'tools wore while the player was away');
+  // A workshop already needs the player here (Jo has named it): fifteen minutes away move nothing on the line.
+  assert.ok(run.co.shops.some(shop => company.need(shop)), 'no workshop needs the player at the start of the Company');
+  await skip(900, 20000);
+  assert.deepEqual((await snapshot(page)).state.co, run.co, 'the line moved while the player was away and a workshop needed them');
   await skip(4, 2000);
   run = (await snapshot(page)).state;
-  assert.ok(run.co.count > stood.count, 'the line did not start again after the player came back');
+  assert.ok(run.co.count > again.co.count, 'the line did not start again after the player came back');
   await shot(page, 'intern-company-line');
   // INTERN_WIDE=0.04 sets every letter that much wider (em): three workshops must still fit the smallest phone.
   const wide = process.env.INTERN_WIDE ? await page.addStyleTag({ content: `*{letter-spacing:${Number(process.env.INTERN_WIDE)}em!important}` }) : null;
@@ -980,6 +979,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   const fixtures = { ...JSON.parse(await readFile(new URL('./saves-2.3.0.json', import.meta.url), 'utf8')).saves };
   // The first build of 2.3.0 wrote the same key in an earlier shape: those open too.
   for (const [name, save] of Object.entries(JSON.parse(await readFile(new URL('./saves-2.3.0-first.json', import.meta.url), 'utf8')).saves)) fixtures['first build: ' + name] = save;
+  let heldSeen = 0, offered = 0;
   const broke = [];
   const onError = error => broke.push(error.message);
   page.on('pageerror', onError);
@@ -992,6 +992,28 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     await tap(page, '#play');
     await waitScreen('play', `fixture “${name}” in play`);
     await settle(page);
+    // A Company fixture with a healthy line and the count not met was left in the past: the line ran untouched to
+    // the first thing that asks for the player and held. The note says where, and the card offers that workshop first.
+    const healthy = save.state.co && !save.state.late && save.state.co.count < company.GOAL && save.state.co.shops.every(shop => shop.away !== undefined && !company.need(shop));
+    if (healthy) {
+      const back = await snapshot(page), at = back.state.co.shops.findIndex(shop => company.need(shop));
+      assert.ok(back.away, `fixture “${name}”: no note for the returning player`);
+      assert.ok(back.state.co.count > save.state.co.count && back.state.co.count < company.GOAL, `fixture “${name}”: the absence took the count from ${save.state.co.count} to ${back.state.co.count}`);
+      assert.ok(at >= 0, `fixture “${name}”: the line was not held at a workshop`);
+      const noteText = await text(page, '#awayBody');
+      assert.ok(noteText.includes('Jo') && noteText.includes(String(at + 1)), `fixture “${name}”: the note does not say where Jo held the line: “${noteText}”`);
+      await layout(page, `returning note, fixture “${name}”`, ['#awayOk'], { picture: false });
+      await tap(page, '#awayOk'); await settle(page);
+      const card = await page.locator('#suggest').getAttribute('data-co');
+      // (A sample already on the gauge or the tray when the player left is finished first.)
+      if (!save.state.co.at && !save.state.co.tray.length) offered++;
+      if (!save.state.co.at && !save.state.co.tray.length) assert.ok(card.endsWith(`-${at}-`), `fixture “${name}”: the first thing offered on return is ${card}, not workshop ${at + 1}`);
+      const before = (await snapshot(page)).state.co;
+      await page.clock.fastForward(3_600_000); await settle(page);
+      assert.deepEqual((await snapshot(page)).state.co, before, `fixture “${name}”: a further hour away moved the line after Jo held it`);
+      if ((await snapshot(page)).away) { await tap(page, '#awayOk'); await settle(page); }
+      heldSeen++;
+    }
     if ((await snapshot(page)).away) { await tap(page, '#awayOk'); await settle(page); }
     const got = await snapshot(page);
     assert.equal(got.state.stage, save.state.stage, `fixture “${name}” opened in another chapter`);
@@ -1001,5 +1023,6 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     assert.deepEqual(broke, [], `fixture “${name}” threw in the page`);
   }
   page.off('pageerror', onError);
-  console.log(`     ${Object.keys(fixtures).length} fixtures of 2.3.0 opened in the page`);
+  assert.ok(heldSeen >= 1 && offered >= 1, `no fixture showed the line held at a first sign (${heldSeen}) with that workshop offered first (${offered})`);
+  console.log(`     ${Object.keys(fixtures).length} fixtures of 2.3.0 opened in the page; ${heldSeen} with a healthy line came back held at a first sign`);
 }
