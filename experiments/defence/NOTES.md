@@ -143,6 +143,19 @@ and worst). Proof the measurement can fail: `--mutate=oldland` (the 0.3.1 econom
    with at least one mark); non-integer spot z1 (anyspot); A4 gap z7 (a4gap); A5 gap z8 (a5gap). Old saves: check 0
    loads 0.3.0 and 0.3.1 mid-run saves (fixtures/r31-run-*.json were written by the 0.3.1 code).
 
+### Mutations (0.3.2, final code)
+
+- `node check.mjs`: 128 pass. `node check.mjs --mutate=<rule>` exits 1 with at least one FAIL line for all 40 rules:
+  the 27 older ones and anyspot, feedwait, debtretry, shortfirst, oldland, aidspots, tapthrough, quiettap, lateteach,
+  onetapcamp, a4gap, a5gap, nomarrow. (`nopile` first timed out inside check z4; z4's loops are bounded now and the
+  rerun exits 1 with 3 FAIL lines.)
+- `node bots.mjs 40`: exit 0. `--mutate=`: noease 7 FAIL, oldland 4 (A1 and A2 airway, A5 airway, A1 knee), aidspots 1
+  (A5), noaid 6, nosurge 3, noinflame 5, nobreath 3, nobind 14, nocoat 3, nomemory 12, nosplit 2, nohelp 1, nobranch 1,
+  notraits 1. `looseaim` exits 0 in bots (no bot aims badly; check A6 catches it).
+  markhit 4, nopile 2. Eight rules exit 0 in bots and are proven by `check.mjs` only: looseaim, helpall, nostack,
+  notrade (the last two since their bot lines became OPEN notes this round), anyspot, feedwait, debtretry, shortfirst.
+- The bot sweep was stopped once for a quiet-machine window and its last nine rules were run after it.
+
 ### Verified where (0.3.2)
 
 - Sim rules and page rules: `node check.mjs` in Node (the page runs in a vm harness with a fake DOM; not a browser).
