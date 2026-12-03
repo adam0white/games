@@ -4,6 +4,94 @@ Built 2026-11-30 on branch exp/defence from DESIGN.md. Address: /defence/. Liste
 (`fresh`) and in experiments/experiments/catalog.js (EXPERIMENTS), not in the small games. First playable slice: one
 rung (the gut lining), 8 waves, a win, a loss, and a locked next rung (organ) on the end card.
 
+## Round 6 (2026-12-03, version 0.5.0)
+
+### 1. Vessel guard
+
+A full-grown board can spend 4 protein during a wave to guard the vessel for 14 seconds. It prevents one point of
+damage from the next pathogen that reaches the vessel. There is a 20-second wait from purchase. The tray shows the
+price, effect and timing. An active guard lights the vessel. Waiting preserves protein for a mend or to send ahead.
+Calls alone leave final-wave gaps, so the waves and call rule stay as they were. The optional run field `guard` stores
+the purchase tick and whether the guard was used. Old runs without it load as before.
+
+The new 25-second line counts immediately affordable mends, guards, and calls that pay protein during calm. It keeps
+the earlier definition of spare protein and a full-grown board. The old M1 lines keep their 25-second estimate of
+incoming protein. Without a guard the new line failed for filler and plan on the gut (35.80/40.05 s) and the airway
+(68.55/68.35 s). The paired trial gives the usual filler and plan a guard purchase only when they have no other
+action and a moving pathogen nears the vessel. Regular bots retain their earlier habits. The trial measures the
+gaps through actual cooldowns and compares Held and Whole against those bots. It measures opportunity to buy
+insurance. A run that would let nothing through can end without using it.
+
+On 40 seeds the maximum new gap for filler/plan was 16.85/3.95 s gut, 17.65/3.95 s airway, 19.95/0 s knee,
+0/3.95 s gum, and 19.70/3.95 s eye. The patrol prevented 19 points on the gut and 10 on the airway for filler.
+The largest change was Eye filler Held (67.5% to 75%). Whole stayed the same on all five places in that trial.
+
+### 2. Fifth place design, before tuning
+
+The eye has to keep its clear surface intact. Tears help wash debris off the eye and drain near the inner corner.
+In the game, the tear current at the fork diverts untagged pathogens from the left path to the right. Marker tags
+let defenders keep them on the expected path. Wave 1 shows the current and points to a Marker spot upstream, with
+enough distance to watch tagged and untagged bacteria take different paths. Later waves force a choice between
+tagging upstream and defending where the current sends the overflow. The gum asks which pool removes a shelter.
+The eye asks which path to defend. Mixed waves on both sides make early protein from the gum useful and leave
+damage near the end that spare protein can mend.
+
+The Eye has nine waves. Clear is earned by holding it with at most 20 diversions, without a second chance. The
+opening tip places a Marker on the left before the fork. A single Marker at the first location let every bacterium
+turn right on seed 1. Moving that spot nearer made 3–5 of 7 turn right on each of eight seeds, so both routes show
+in wave 1. The clock, fork, mark counter and first diversion expose the rule in play. Fungi keep their routes.
+
+The Eye starts with 7 protein. Two sent protein pays for a Marker and Rushers at the fork at the start, separately
+from the marks' supply. In a paired wave-one check this protected 21 of 22 tissue against 15 with the Marker alone.
+In the 40-seed filler trial with both marks and protein arriving from the gum, mending increased mean tissue from
+4.92 to 6.48 (32 vs 31 holds). Holding the marks' supply fixed and removing only sent protein gave 7.09 tissue and
+32 holds. Early protein creates an option. The filler's order spent it in ways that did not improve this average.
+
+Bot habit on the Eye only: cold and filler follow the first Marker glow. The Eye plan starts with rushers at the
+fork and adds that Marker when it can afford it. The previous four places use their earlier plans and hints.
+
+### 3. Optional challenges
+
+The map offers the challenge only after a place is held. It explains the rule before starting. A challenge hold
+earns a diamond, recorded separately from the fifteen ordinary marks. It adds no normal marks or supply and has no
+second chance. Players may start it again. An active challenge saves under the existing run key.
+
+Unassisted sensible plan, seeds 1–40. Some initial screens used fewer seeds as noted.
+
+| Place | Candidate taken | Held | Other candidates |
+| --- | --- | --- | --- |
+| Gut | From wave 2, bacterial groups get 3.3× as many, rounded up, at 1/3.3 of the usual interval | 70% | 3.15× 100%, 3.20× 97.5%, 3.28× 75%, 3.33× 52.5%, 3.40× 35% |
+| Airway | Pathogens move 1.7× as fast throughout the same breathing cycle | 50% | 1.65× 45%. In 12 seeds, 1.5× 100% and 2× 0% |
+| Knee | Clusters have 7× health from wave 3 | 77.5% | 6× health 90%, 8× 40%, 3× as many clusters from wave 3 50%. Making extra gaps stay open held all 20 screened seeds |
+| Gum | A third film patch forms at the middle bend after wave 6 | 45% | The same patch after wave 5 held 47.5%. Shortening peeling reach by 44 units held 65%. Following the existing swap hint for the third patch held all 40 |
+| Eye | Marker tags last one quarter as long | 57.5% | One fifth 57.5%, 30% duration 65%, 35% duration 92.5%. Forcing diversion of tagged foes or fungi held all 12 screened seeds |
+
+### 4. Mira’s day
+
+The map opens before school and follows Mira through the plum, the sneeze at school, the scraped knee, the loose
+tooth at dinner and the dust in her eye at bedtime. The beats explain what each tissue does. An ordinary Eye hold
+after the other four closes the story and shows the actual campaign marks out of 15 as well as tissue kept in the
+Eye. Both languages use the same sequence and numbers. The count comes from saved campaign progress.
+
+### 5. Knee tip and ring wording
+
+The Knee now forecasts the first Cluster once two pools stand, using the same choice of a free spot on a path that
+will stay open. The earlier threshold is specific to clusters on the Knee. The unchanged filler follows the
+earlier tip and holds 24/40 instead of 15/40. Trying the closest or earliest spot gave 13/40. No wave or bot logic
+changed. The preview tip says “ringed above” only when the preview actually draws a ring for that pathogen. The
+collector looks for protein in its yellow ring and can pick up a drop it touches on the way home.
+
+The earlier Knee A1 line still reads OPEN (82.5% for the cold-learner against a 75% ceiling). The older M1 metric
+also reads OPEN for the Knee (28 s filler, 10 s plan). The new patrol decision is measured separately.
+
+The 320×568 assertions stay in `walks/layout.mjs`. The shared phone runner has a static Defence callback with no
+game-local hook, so running them there requires a kit edit. Browser checks were outside this sandboxed run.
+
+The full 40-seed sweep exited zero with 33 OPEN lines printed. The Eye's Whole line is OPEN at 2.5% for the plan,
+which earns Clear on 75%. The other Eye gates are 67.5% first-try filler, 100% plan and 0% random, idle and
+single-kind. The Node check passed 192 lines, including old fixtures and restore fuzz. All 123 mutations were
+caught. The lane check passed with one offline lab lookup skipped. All 12 small-catalogue checks passed.
+
 ## Round 5b (2026-12-03, version 0.4.0, branch exp/defence-four, PR 740): fix round before merge
 
 Brief: briefs/defence-5b (the review's two gaps and stale mutations, the cold player's eight items). No new features,

@@ -57,6 +57,11 @@ button[hidden] { display: none; }
 #tray .dots i.now { background: #ff8a5a; }
 #tray .filmCount { margin-top: 4px; font-size: 12px; opacity: .8; text-align: center; font-variant-numeric: tabular-nums; }
 #tray .filmCount.over { opacity: .55; }
+#guard { flex: none; width: 110px; min-height: 44px; padding: 4px 5px; font-size: .78em; line-height: 1.2; }
+#guard small { display: block; margin-top: 3px; }
+#guard:disabled { opacity: .72; }
+#tray:has(#guard:not([hidden])) #status { min-width: 0; }
+@media (max-width: 360px) { #tray:has(#guard:not([hidden])) .status { font-size: .82em; } }
 .pick { min-width: 0; flex: 1 1 0; max-width: 132px; height: 80px; min-height: 0; margin: 0; padding: 2px 4px; border-radius: 18px; display: grid; grid-template-rows: 40px auto; place-items: center; font-size: .78em; line-height: 1.1; position: relative; overflow: hidden; }
 .pick canvas { width: 40px; height: 40px; }
 .pick .cost { display: inline-flex; align-items: center; gap: 3px; }
@@ -159,6 +164,9 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 .stars { display: inline-flex; gap: 1px; }
 .siteCard { border: 1px solid #ffd98a33; border-radius: 14px; padding: 6px 10px; margin: .5em 0; }
 .siteCard .supply { color: #ffb347; opacity: 1; font-weight: 700; }
+.siteCard .wildButton { display: grid; grid-template-columns: 22px 1fr; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: .3em 0 0; padding: .35em .5em; border-color: #91e2d677; text-align: left; font-size: .86em; }
+.wildButton small { display: block; line-height: 1.24; font-weight: 400; opacity: .9; }
+#hud .stat small.wildMode { color: #91e2d6; opacity: 1; }
 .traits { display: grid; gap: 5px; }
 .traits button { justify-content: flex-start; }
 .traits button span, .entry span { display: flex; flex-direction: column; min-width: 0; }

@@ -17,7 +17,7 @@ import { gradient } from '../kit/curve.js';
 import { share } from '../kit/econ.js';
 import { follow } from '../kit/feel.js';
 import { mulberry32 as rng } from '../kit/seed.js';
-import { SITES, CLASSIC_WAVES, ORDER, siteOf } from './sites.js';
+import { SITES, CLASSIC_WAVES, ORDER, siteOf, WILD_SITES } from './sites.js';
 
 export { SITES, ORDER, siteOf };
 export const SAVE_KEY = 'defence:run:v1';   // rounds 1 and 2: read, never written with a new shape
@@ -56,6 +56,7 @@ const NET = { r: 24, secs: 3, slow: 0.5 };
 const HOT = { r: 100, secs: 12, cd: 20, rate: 2.0, move: 1.5, hold: 0.6, burn: 0.045 };
 export const SIGNAL = HOT;
 export const BREATH = { secs: 12, swing: 0.55 };
+export const TEARS = { clear: 20 };
 const GATHER = 40;                      // rounds 1 to 3.0: the collector picks up drops this near its resting spot
 const RING = 110;                        // 0.3.1: it gathers everything inside this ring around its resting spot, and walks home by itself
 export const REST = [180, 404];         // where it rests before the player says otherwise
@@ -83,6 +84,12 @@ export function mendable(s, h) { const q = Number.isInteger(h) ? s.hosts[h] : nu
 export const owedOf = s => s.stats.owed ?? 0;
 function settle(s, quiet = false) { const n = owedOf(s); if (n > 0) { s.vit += n; s.stats.owed = 0; s.stats.mended = (s.stats.mended ?? 0) + n; if (!quiet) s.ev.push({ e: 'mended', n }); } }
 export const canMend = (s, h) => mendable(s, h) && s.prot >= mendCost(s);
+// A fully grown board can spend on a short patrol at the vessel. The patrol can prevent one point of leak damage.
+export const GUARD = { cost: 4, secs: 14, cooldown: 20 };
+export const guardReady = s => modern(s) && !s.opts.noGuard && s.phase === 'wave' && s.pools.every(p => p?.lv === 2);
+export const guardWait = s => s.guard ? Math.max(0, (s.guard.at + GUARD.cooldown * TPS - s.tick) / TPS) : 0;
+export const guardLeft = s => s.guard && !s.guard.used ? Math.max(0, (s.guard.at + GUARD.secs * TPS - s.tick) / TPS) : 0;
+export const canGuard = s => guardReady(s) && !guardWait(s) && s.prot >= GUARD.cost;
 export const TRAITS = ['quick', 'patient', 'keen', 'cool', 'deep'];
 const TRAIT = { quick: 1.25, patient: 0.5, keen: 5, cool: 0.6, deep: 4 };
 export const WHOLE = 0.6;               // the Whole mark: tissue kept
@@ -143,8 +150,9 @@ export const laneLength = (lane, id = 'gut') => geo(id).paths[lane].len;
 export const at = (lane, d, id = 'gut') => atG(geo(id), lane, d);
 // A run begun under rounds 1 and 2 keeps the gut exactly as it was then (22 tissue, signal from wave 3, the old waves).
 const CLASSIC = { ...SITES.gut, vit: 22, signalFrom: 3, waves: CLASSIC_WAVES, ring: undefined, feed: undefined, rest: undefined, col: undefined };
-export const siteFor = s => s.opts?.classic ? CLASSIC : siteOf(s.site);
-export const wavesOf = s => s.opts?.classic ? CLASSIC_WAVES : siteFor(s).waves;
+export const wildRun = s => s?.opts?.wild === true && !s.opts.classic;
+export const siteFor = s => s.opts?.classic ? CLASSIC : (wildRun(s) && s.opts.noWild !== s.site ? WILD_SITES[s.site] : null) ?? siteOf(s.site);
+export const wavesOf = s => siteFor(s).waves;
 export const waveCount = s => wavesOf(s).length;
 // 0.3.1 rules: every run but one continued from rounds 1 and 2. `noEase` is the known-bad switch for the first-minute changes.
 const modern = s => !s.opts.classic;
@@ -162,7 +170,7 @@ const has = (s, trait) => !!s.opts.traits && !s.opts.noTraits && s.opts.traits.i
 
 // ---------------------------------------------------------------- a new run
 export function newRun(seed = 1, opts = {}, siteId = 'gut') {
-  const site = opts.classic ? CLASSIC : siteOf(siteId);
+  const site = siteFor({ site: siteId, opts });
   return {
     v: RUN_VERSION, site: site.id, seed, r: (seed * 2654435761) >>> 0, opts: { ...opts }, tick: 0, id: 1,
     phase: 'calm', wave: 0, next: site.firstAt * TPS, queue: [],
@@ -251,6 +259,13 @@ export function act(s, a) {
     clear(s, a.n); if (!s.opts.sellCool) (s.cool ??= {})[a.n] = p.cd; s.pools[a.n] = null;
     s.prot += back; s.stats.sold = (s.stats.sold ?? 0) + 1; s.stats.back = (s.stats.back ?? 0) + back; (s.stats.soldBy ??= {})[p.kind] = (s.stats.soldBy[p.kind] ?? 0) + 1;
     s.ev.push({ e: 'sell', n: a.n, kind: p.kind, back });
+    return true;
+  }
+  if (a.t === 'guard') {
+    if (!canGuard(s)) return false;
+    s.prot -= GUARD.cost; s.stats.spent += GUARD.cost;
+    s.guard = { at: s.tick, used: false };
+    s.ev.push({ e: 'guard', cost: GUARD.cost });
     return true;
   }
   if (a.t === 'swap') {
@@ -388,7 +403,7 @@ function waves(s) {
     const over = !!s.early; delete s.early;
     // the second chance goes back to here: the moment before this wave, with the protein held then. A wave called on
     // top of another goes back to the moment before the call: the call's protein is not kept.
-    if (modern(s)) { s.cp = null; const snap = toSave(s); if (over) { snap.prot = s.opts.debtRetry ? snap.prot - PILE : Math.max(0, snap.prot - PILE); snap.stats.called--; snap.stats.piled--; } s.cp = JSON.stringify(snap); }
+    if (modern(s) && !wildRun(s)) { s.cp = null; const snap = toSave(s); if (over) { snap.prot = s.opts.debtRetry ? snap.prot - PILE : Math.max(0, snap.prot - PILE); snap.stats.called--; snap.stats.piled--; } s.cp = JSON.stringify(snap); }
     const site = siteFor(s), w0 = wavesOf(s)[s.wave], w = s.opts.noSurge && site.surge && s.wave === waveCount(s) - 1 ? w0.slice(0, -1) : w0, g = GRADE.at(site.base + s.wave, { pace: 1 }), open = openLanes(s, s.wave);
     s.queue = [];
     for (const [k, n, lane, gap, off, hpf = 1] of w) for (let i = 0; i < n; i++) {
@@ -410,7 +425,7 @@ function waves(s) {
 export const spawnFoe = (s, k, lane, d) => spawn(s, k, lane, d, FOES[k].hp, FOES[k].speed);
 function spawn(s, k, lane, d, hp, speed) {
   const [x, y] = atG(geo(s.site), lane, d);
-  const f = { id: s.id++, k, lane, d, x, y, hp, max: hp, speed, tag: 0, held: 0, seen: (s.mem[memKind(k)] ?? 0) > 0 };
+  const f = { id: s.id++, k, lane, d, x, y, hp, max: hp, speed: speed * (siteFor(s).foeSpeed ?? 1), tag: 0, held: 0, seen: (s.mem[memKind(k)] ?? 0) > 0 };
   if (k === 'cap' && !s.opts.noCoat) f.coat = true;
   s.foes.push(f);
 }
@@ -442,7 +457,7 @@ function hosts(s) {
 }
 
 function foes(s) {
-  const zs = zonesNow(s), G = geo(s.site), breath = breathAt(s), nets = s.nets ?? [];
+  const zs = zonesNow(s), G = geo(s.site), breath = breathAt(s), nets = s.nets ?? [], tear = siteFor(s).tear;
   for (const f of s.foes) {
     if (f.dead) continue;
     // held in an eater's grip: small pathogens stop; the fungus drags the eater along at half speed (a glutton stops it)
@@ -451,7 +466,12 @@ function foes(s) {
     const tagS = f.tag > s.tick ? MARK.slow : 1, netS = nets.length && nets.some(q => Math.hypot(q.x - f.x, q.y - f.y) <= NET.r) ? NET.slow : 1;
     const sticky = modern(s) && !s.opts.noStack ? tagS * netS : Math.min(tagS, netS); // 0.3.1: a net and a tag together slow to a quarter
     const slow = (f.held ? FUNGUS_DRAG : 1) * sticky * (zs.length && zs.some(z => Math.hypot(z.x - f.x, z.y - f.y) <= HOT.r) ? HOT.hold : 1);
+    const d0 = f.d;
     f.d += f.speed * slow * breath * DT;
+    if (tear && !s.opts.noTears && f.lane === 0 && f.k !== 'fun' && d0 < tear.d && f.d >= tear.d && f.tag <= s.tick) {
+      f.lane = 1; s.stats.swept = (s.stats.swept ?? 0) + 1;
+      s.ev.push({ e: 'tear', x: tear.x, y: tear.y });
+    }
     [f.x, f.y] = atG(G, f.lane, f.d);
     if (f.k === 'vir') {
       for (const [i, h] of s.hosts.entries()) if (!h.inf && h.lane === f.lane && Math.abs(f.d - G.hostD[i]) < 6) {
@@ -459,8 +479,11 @@ function foes(s) {
       }
     }
     if (!f.gone && f.d >= G.paths[f.lane].len) {
-      const leak = FOES[f.k].leak;
-      f.gone = true; s.vit -= leak; s.stats.leaks += leak; s.stats.leakBy ??= {}; s.stats.leakBy[f.k] = (s.stats.leakBy[f.k] ?? 0) + leak;
+      let leak = FOES[f.k].leak;
+      f.gone = true;
+      if (guardLeft(s)) { s.guard.used = true; leak--; s.ev.push({ e: 'guarded', k: f.k, lane: f.lane, x: f.x }); }
+      if (!leak) continue;
+      s.vit -= leak; s.stats.leaks += leak; s.stats.leakBy ??= {}; s.stats.leakBy[f.k] = (s.stats.leakBy[f.k] ?? 0) + leak;
       if (s.stats.leakLane) { s.stats.leakLane[f.lane] = (s.stats.leakLane[f.lane] ?? 0) + leak; s.stats.leakWave[s.wave] = (s.stats.leakWave[s.wave] ?? 0) + leak; const kl = `${f.k === 'coc' ? 'clu' : f.k}|${f.lane}`; (s.stats.leakAt ??= {})[kl] = (s.stats.leakAt[kl] ?? 0) + leak; }
       s.stats.lastLeak = f.k === 'coc' ? 'clu' : f.k;
       s.ev.push({ e: 'leak', k: f.k, lane: f.lane });
@@ -552,14 +575,14 @@ function moveTo(c, x, y, sp) {
 function home(c, p, sp) { const k = c.id % 6, a = k / 6 * Math.PI * 2; moveTo(c, p.x + Math.cos(a) * 9, p.y + Math.sin(a) * 9, sp * 0.6); }
 
 function puffs(s) {
-  const byId = new Map(s.foes.map(f => [f.id, f]));
+  const byId = new Map(s.foes.map(f => [f.id, f])), tagTime = siteFor(s).tagTime ?? 1;
   for (const q of s.puffs) {
     const f = byId.get(q.to);
     if (!f || f.dead || f.gone) { q.life = 0; continue; }
     const hot = hotAt(s, q.n), p = s.pools[q.n], cloud = !!p && p.kind === 'mark' && isB(p);
     const dx = f.x - q.x, dy = f.y - q.y, d = Math.hypot(dx, dy), sp = MARK.speed * (hot ? HOT.move : 1) * DT;
     if (d <= sp + foeRadius(f)) {
-      const tag = (cloud ? MARK.cloudTag : has(s, 'keen') ? TRAIT.keen : MARK.tag) * TPS;
+      const tag = (cloud ? MARK.cloudTag : has(s, 'keen') ? TRAIT.keen : MARK.tag) * TPS * tagTime;
       const stick = o => { o.tag = s.tick + tag; if (o.coat) { o.coat = false; s.ev.push({ e: 'strip', x: o.x, y: o.y }); } };
       stick(f);
       hurt(s, f, f.k === 'vir' ? f.max * 2 : modern(s) && !s.opts.markHit && f.k !== 'coc' ? MARK.touch : MARK.hit, 'mark');
@@ -624,7 +647,8 @@ export const signalCost = s => signalFree(s) ? 0 : HOT.burn * (s && has(s, 'cool
 // ---------------------------------------------------------------- results and saves
 export function marksOf(s) {
   const site = siteFor(s), won = s.phase === 'won', clean = won && !(s.stats.retries > 0), kept = Math.max(0, s.vit) / site.vit;
-  const third = { lean: s.stats.opened <= LEAN, calm: s.stats.burned <= CALM_BURN, clean: (s.stats.scars ?? 0) === 0, bare: (s.stats.filmSecs ?? 0) <= FILM.bare }[site.third];
+  if (wildRun(s)) return { held: false, whole: false, third: false, wild: clean };
+  const third = { lean: s.stats.opened <= LEAN, calm: s.stats.burned <= CALM_BURN, clean: (s.stats.scars ?? 0) === 0, bare: (s.stats.filmSecs ?? 0) <= FILM.bare, clear: (s.stats.swept ?? 0) <= TEARS.clear }[site.third];
   return { held: won, whole: clean && kept >= WHOLE, third: clean && !!third };
 }
 export function result(s) {
@@ -640,6 +664,7 @@ export function result(s) {
     pools: s.pools.map(p => p && { kind: p.kind, lv: p.lv, br: p.br ?? null }), leakAt: { ...(s.stats.leakAt ?? {}) },
     prot: s.prot, tissue: site.vit, left: Math.max(0, s.vit), sells: modern(s) && !s.opts.noSell, lastLeak: s.stats.lastLeak ?? null,
     from: s.stats.from ?? null, soldBy: { ...(s.stats.soldBy ?? {}) }, mends: s.stats.mends ?? 0, mended: s.stats.mended ?? 0, ...(site.films ? { filmSecs: s.stats.filmSecs ?? 0 } : {}),
+    ...(site.tear ? { swept: s.stats.swept ?? 0 } : {}), ...(wildRun(s) ? { wild: true } : {}),
   };
 }
 export function toSave(s) { const { ev, _picked, ...rest } = s; return JSON.parse(JSON.stringify({ ...rest, ev: [] }, (k, v) => v === Infinity ? 1e9 : v)); }
@@ -662,8 +687,11 @@ function sane(o) {
   if ('mends' in st) st.mends = Math.floor(within(st.mends, 0, 1e6));
   if ('mended' in st) st.mended = within(st.mended, 0, 1e6);
   if ('filmSecs' in st) st.filmSecs = within(st.filmSecs, 0, 1e7);
+  if ('swept' in st) st.swept = Math.floor(within(st.swept, 0, 1e7));
   if ('owed' in st) st.owed = within(st.owed, 0, Math.max(0, full - (num(o.vit) ? o.vit : 0)));
-  return { ...o, stats: st, hosts: o.hosts.map(h => ('skip' in h ? { ...h, skip: Math.floor(within(h.skip, 0, 8 * MEND.skip)) } : h)) };
+  const saved = { ...o, stats: st, hosts: o.hosts.map(h => ('skip' in h ? { ...h, skip: Math.floor(within(h.skip, 0, 8 * MEND.skip)) } : h)) };
+  if (o.guard && (!obj(o.guard) || !num(o.guard.at) || o.guard.at < 0 || o.guard.at > o.tick || typeof o.guard.used !== 'boolean' || o.opts.classic)) delete saved.guard;
+  return saved;
 }
 const mend = o => { const { x, y, ax, ay } = o.col; return sane({ ...o, col: { ...o.col, ax: num(ax) ? ax : x, ay: num(ay) ? ay : y }, ev: [] }); };
 // A campaign run (defence:run:v2).
@@ -671,7 +699,7 @@ export function fromSave(o) {
   if (!obj(o) || o.v !== RUN_VERSION || typeof o.site !== 'string' || !Object.hasOwn(SITES, o.site) || !shape(o, SITES[o.site])) return null;
   if (!o.foes.every(f => obj(f) && Object.hasOwn(FOES, f.k) && num(f.lane) && f.lane >= 0 && f.lane < SITES[o.site].lanes.length)) return null;
   if (o.cp != null && typeof o.cp !== 'string') return null;
-  { const fs = SITES[o.site].films; if (fs && !(Array.isArray(o.films) && o.films.length === fs.length && o.films.every(m => obj(m) && typeof m.up === 'boolean' && num(m.t)))) return null; }
+  { const fs = siteFor(o).films; if (fs && !(Array.isArray(o.films) && o.films.length === fs.length && o.films.every(m => obj(m) && typeof m.up === 'boolean' && num(m.t)))) return null; }
   return mend({ ...o, nets: Array.isArray(o.nets) ? o.nets : [] });
 }
 // A run saved by rounds 1 and 2 (defence:run:v1): checked exactly as it was then, and continued on the gut under the
@@ -681,7 +709,7 @@ export function fromOldSave(o) {
   return mend({ ...o, v: RUN_VERSION, site: 'gut', opts: { ...o.opts, classic: true }, nets: [], cp: null });
 }
 // The second chance: a lost run as it stood when the calm before its last wave began. Null when there is none.
-export function canRetry(s) { return !!s && s.phase === 'lost' && typeof s.cp === 'string' && !s.opts.classic && !s.opts.noRetry; }
+export function canRetry(s) { return !!s && s.phase === 'lost' && typeof s.cp === 'string' && !s.opts.classic && !wildRun(s) && !s.opts.noRetry; }
 // A second chance that even the place's plan would lose: the tissue held when the lost wave began is under the
 // place's floor for that wave (sites.js `floor`, measured by bots.mjs). The page then offers the place's start instead.
 export function retryAt(s) { if (!canRetry(s)) return null; try { const o = JSON.parse(s.cp); return num(o.vit) && num(o.wave) ? { vit: o.vit, wave: o.wave } : null; } catch { return null; } }

@@ -1,7 +1,7 @@
 // Drawing for Body Defence, on a 2D canvas, in world units (360 x 600) through a view { s, ox, oy }.
 // Everything is drawn in code. Rules and visuals agree: a pathogen's size is its health (sim.foeRadius), a drop shrinks
 // as it fades, a pool's ring is its reach, the lining's colour is the tissue's health, the path's flow is the breath.
-import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, RANGE, scarIn, filmsOf, filmDue, peelers, FILM } from './sim.js';
+import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, RANGE, scarIn, filmsOf, filmDue, peelers, FILM, guardLeft, at } from './sim.js';
 import { hostReach } from './explain.js';
 import { ORDER, PLANNED } from './sites.js';
 
@@ -14,7 +14,7 @@ export const C = {
   cap: '#6fd6c0', capDark: '#2c7a6a', coat: '#d8fff6', clu: '#f0a25e', cluDark: '#9a5422', coc: '#f0a25e',
   eat: '#f6ecdc', eatCore: '#c9a98a', rush: '#8fd3ff', rushCore: '#3b7fb0', mark: '#ff9ac8', markCore: '#b0457a',
   help: '#b7e58a', helpCore: '#5f9a3a',
-  drop: '#ffb347', col: '#ffd45a', colCore: '#c08a1e', home: '#ffd98a', hot: '#ff6a3a', known: '#ffffff',
+  drop: '#ffb347', col: '#ffd45a', colCore: '#c08a1e', home: '#ffd98a', hot: '#ff6a3a', known: '#ffffff', tear: '#9be6f1',
 };
 // Each site's own colours: the gut is warm rose, the airway cool violet, the knee earth and scab.
 const THEME = {
@@ -22,6 +22,7 @@ const THEME = {
   airway: { bg: '#2c2238', tissue: '#463256', tissueLit: '#584068', lane: '#1c1628', laneEdge: '#6c5088', lumen: '#22394a', lining: '#d99ab8' },
   skin: { bg: '#3a2320', tissue: '#5c342c', tissueLit: '#704236', lane: '#24130f', laneEdge: '#8a5040', lumen: '#3a4650', lining: '#e2a184' },
   gum: { bg: '#3d1f27', tissue: '#63303c', tissueLit: '#7a3c49', lane: '#2a1218', laneEdge: '#8c4658', lumen: '#3c4a52', lining: '#f0a6a6' },
+  eye: { bg: '#182b39', tissue: '#2c4656', tissueLit: '#3b5b69', lane: '#182733', laneEdge: '#5b899c', lumen: '#293d54', lining: '#a6d9e3' },
 };
 export const themeOf = id => THEME[id] ?? THEME.gut;
 
@@ -98,10 +99,22 @@ export function field(g, s, t) {
       g.strokeStyle = '#fff5'; g.lineWidth = 1.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 9, 49); g.quadraticCurveTo(x, 44, x + 9, 49); g.stroke();
     }
   }
+  if (site.tear && !s.opts.noTears) {
+    const { x, y, d } = site.tear, start = at(0, d - 27, s.site), end = at(1, d + 54, s.site);
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(...start); g.quadraticCurveTo(x + 11, y, ...end);
+    g.lineWidth = 11; g.strokeStyle = C.tear + '46'; g.stroke();
+    if (t) { g.setLineDash([6, 8]); g.lineDashOffset = -t * 23; }
+    g.lineWidth = 3; g.strokeStyle = C.tear; g.stroke(); g.setLineDash([]);
+    const [a, b] = end;
+    g.beginPath(); g.moveTo(a - 12, b - 5); g.lineTo(a, b); g.lineTo(a + 3, b - 13); g.stroke();
+    g.restore();
+  }
   // vessel
   const vg = g.createLinearGradient(0, 572, 0, 600); vg.addColorStop(0, C.vessel); vg.addColorStop(1, C.vesselLit);
   g.fillStyle = vg; g.fillRect(0, 578, 360, 22);
   g.fillStyle = '#ffffff10'; for (let x = (t * 30) % 40 - 40; x < 360; x += 40) { g.beginPath(); g.ellipse(x, 590, 8, 4, 0, 0, TAU); g.fill(); }
+  if (guardLeft(s)) { g.fillStyle = '#8de7dc'; g.fillRect(0, 576, WORLD.w, 3); }
   // home
   // home: still and solid, so it is never taken for a spot to tap (0.3.1: it used to pulse inside a dashed ring)
   g.fillStyle = '#ffd98a1c'; g.beginPath(); g.arc(HOME.x, HOME.y, HOME.r + 3, 0, TAU); g.fill();
@@ -406,12 +419,18 @@ export function icon(g, kind, size, t = 0) {
     case 'breath': g.strokeStyle = '#cfe6ff'; g.lineWidth = 2.5; g.lineCap = 'round'; for (const [y, w] of [[-8, 12], [0, 16], [8, 10]]) { g.beginPath(); g.moveTo(-w, y); g.quadraticCurveTo(0, y - 5, w, y); g.stroke(); } g.beginPath(); g.moveTo(12, -3); g.lineTo(16, 0); g.lineTo(12, 3); g.stroke(); break;
     case 'knit': g.fillStyle = '#8a4a38'; roundRect(g, -16, -9, 32, 18, 7); g.fill(); g.fillStyle = '#f2c9b477'; g.beginPath(); g.ellipse(0, -1, 11, 5.5, 0, 0, TAU); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(-9, 2); g.quadraticCurveTo(0, -4, 9, 2); g.stroke(); break;
     case 'film': g.fillStyle = '#e8e2b8aa'; blob(g, 0, 0, 15, t * 0.3, 0.08, 6, 2); g.fill(); g.strokeStyle = '#f4eec4'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 15, 0, TAU); g.stroke(); body(g, 'bac', 6, t, 1, true, false); break;
+    case 'tear': g.fillStyle = C.tear; g.beginPath(); g.moveTo(0, -16); g.bezierCurveTo(-6, -7, -12, -2, -12, 5); g.bezierCurveTo(-12, 20, 12, 20, 12, 5); g.bezierCurveTo(12, -2, 6, -7, 0, -16); g.fill(); g.strokeStyle = '#fff9'; g.lineWidth = 2; g.beginPath(); g.arc(-2, 4, 5, Math.PI, 1.4 * Math.PI); g.stroke(); break;
     case 'branch': g.strokeStyle = C.home; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 14); g.lineTo(0, 0); g.lineTo(-10, -12); g.moveTo(0, 0); g.lineTo(10, -12); g.stroke(); g.fillStyle = C.home; g.beginPath(); g.arc(-10, -12, 3.5, 0, TAU); g.fill(); g.beginPath(); g.moveTo(10, -17); g.lineTo(15, -12); g.lineTo(10, -7); g.lineTo(5, -12); g.fill(); break;
     case 'bac': case 'vir': case 'fun': case 'cap': case 'clu': case 'coc': glyph(g, kind, t); break;
     case 'cap_bare': body(g, 'cap', 9, t, 1, false, false); break;
     // marks: a filled star when earned, an outline when not
     case 'mark_on': star(15, '#ffd45a'); break;
     case 'mark_off': g.strokeStyle = '#ffd98a66'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i / 10 * TAU, rr = i % 2 ? 6.5 : 14; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.stroke(); break;
+    case 'wild_on': case 'wild_off':
+      g.beginPath(); g.moveTo(0, -15); g.lineTo(11, 0); g.lineTo(0, 15); g.lineTo(-11, 0); g.closePath();
+      if (kind === 'wild_on') { g.fillStyle = '#91e2d6'; g.fill(); }
+      else { g.strokeStyle = '#91e2d6'; g.lineWidth = 2; g.stroke(); }
+      break;
     case 'lock': g.strokeStyle = '#ffd98a'; g.lineWidth = 3; g.beginPath(); g.arc(0, -4, 7, Math.PI, 0); g.stroke(); g.fillStyle = '#ffd98a'; roundRect(g, -10, -4, 20, 16, 3); g.fill(); break;
     case 'quick': for (const [x, y] of [[-9, 6], [1, -5], [10, 6]]) rusher(x, y, 5); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(-15, -11); g.lineTo(-5, -11); g.moveTo(-13, -5); g.lineTo(-7, -5); g.stroke(); break;
     case 'patient': eater(0, 1, 13); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(11, -11, 5, 0, TAU); g.moveTo(11, -14); g.lineTo(11, -11); g.lineTo(13, -10); g.stroke(); break;
@@ -424,7 +443,7 @@ export function icon(g, kind, size, t = 0) {
 
 // The map: one small body with the places on it. w x h in CSS pixels; `state` = { sites: { id: { open, held, marks } },
 // sel, supply: { id: n } }. The figure is drawn in a 200 x 300 box.
-export const BODY_AT = { eye: [112, 44], gum: [100, 62], tonsil: [100, 78], airway: [100, 112], gut: [100, 168], skin: [80, 246], node: [124, 132] };
+export const BODY_AT = { eye: [124, 42], gum: [100, 62], tonsil: [100, 78], airway: [100, 112], gut: [100, 168], skin: [80, 246], node: [124, 132] };
 export function bodyMap(g, w, h, t, state) {
   g.clearRect(0, 0, w, h);
   const k = Math.min(w / 200, h / 300); g.save(); g.translate((w - 200 * k) / 2, (h - 300 * k) / 2); g.scale(k, k);

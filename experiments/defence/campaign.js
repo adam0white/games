@@ -20,11 +20,11 @@ export const sendOf = (prot, all = false) => Math.max(0, all ? Math.min(60, Math
 const sentIn = x => Number.isFinite(x?.sent) ? Math.max(0, Math.min(SEND.cap, Math.floor(x.sent))) : 0;
 const withSent = (site, n) => { if (n > 0 && site.held) site.sent = n; else delete site.sent; return site; };
 // Everything the field guide can hold, in its order.
-export const GUIDE = ['eat', 'rush', 'mark', 'help', 'col', 'tissue', 'signal', 'memory', 'bac', 'vir', 'fun', 'cap', 'clu', 'breath', 'knit', 'branch', 'film'];
+export const GUIDE = ['eat', 'rush', 'mark', 'help', 'col', 'tissue', 'signal', 'memory', 'bac', 'vir', 'fun', 'cap', 'clu', 'breath', 'knit', 'branch', 'film', 'tear'];
 
 // 0.4.0: what a place is remembered for on the map (the field guide entries first met there; the gut's cells and the
 // body's own parts are left out of this short list).
-export const MET = { gut: ['bac', 'vir', 'fun', 'signal'], airway: ['cap', 'breath', 'branch'], skin: ['clu', 'help', 'knit'], gum: ['film'] };
+export const MET = { gut: ['bac', 'vir', 'fun', 'signal'], airway: ['cap', 'breath', 'branch'], skin: ['clu', 'help', 'knit'], gum: ['film'], eye: ['tear'] };
 export const fresh = () => ({ v: CAMPAIGN_VERSION, sites: {}, traits: [], seen: {}, runs: 0 });
 const obj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 // A stored value: checked field by field; anything broken or of another version gives null (the page then starts fresh).
@@ -35,6 +35,7 @@ export function load(o) {
     const x = o.sites[id]; if (x === undefined) continue;
     if (!obj(x) || MARKS.some(m => typeof x[m] !== 'boolean')) return null;
     c.sites[id] = withSent({ held: x.held, whole: x.held && x.whole, third: x.held && x.third, best: Number.isFinite(x.best) ? Math.max(0, Math.min(1, x.best)) : 0, plays: Number.isFinite(x.plays) ? Math.max(0, Math.floor(x.plays)) : 0 }, sentIn(x));
+    if (x.held && x.wild === true) c.sites[id].wild = true;
   }
   for (const k of GUIDE) if (o.seen[k] === true) c.seen[k] = true;
   c.runs = Number.isFinite(o.runs) ? Math.max(0, Math.floor(o.runs)) : 0;
@@ -51,6 +52,7 @@ export function fromOldPrefs(prefs) {
 export const marksAt = (c, id) => MARKS.reduce((n, m) => n + (c.sites[id]?.[m] ? 1 : 0), 0);
 export const marksTotal = c => ORDER.reduce((n, id) => n + marksAt(c, id), 0);
 export const held = (c, id) => !!c.sites[id]?.held;
+export const wildHeld = (c, id) => held(c, id) && c.sites[id].wild === true;
 // A site is open when it is the first, or the one before it is held.
 export const open = (c, id) => { const i = ORDER.indexOf(id); return i === 0 || (i > 0 && held(c, ORDER[i - 1])); };
 // Where Play goes: the first site not yet held, or the last one when all are.
@@ -79,6 +81,7 @@ export function merge(mine, theirs) {
   for (const id of ORDER) {
     const a = mine.sites[id], b = theirs.sites[id]; if (!a && !b) continue;
     c.sites[id] = withSent({ held: !!(a?.held || b?.held), whole: !!(a?.whole || b?.whole), third: !!(a?.third || b?.third), best: Math.max(a?.best ?? 0, b?.best ?? 0), plays: Math.max(a?.plays ?? 0, b?.plays ?? 0) }, Math.max(sentIn(a), sentIn(b)));
+    if (wildHeld(mine, id) || wildHeld(theirs, id)) c.sites[id].wild = true;
   }
   for (const k of GUIDE) if (mine.seen[k] || theirs.seen[k]) c.seen[k] = true;
   c.runs = Math.max(mine.runs, theirs.runs);
@@ -90,7 +93,9 @@ export function record(c, r) {
   if (!Object.hasOwn(SITES, r.site)) return [];
   const was = c.sites[r.site] ?? { held: false, whole: false, third: false, best: 0, plays: 0 }, gained = [];
   const now = { ...was, plays: was.plays + 1 };
-  if (r.won) { for (const m of MARKS) if (r.marks[m] && !was[m]) { now[m] = true; gained.push(m); } now.best = Math.max(was.best, r.kept); withSent(now, Math.max(sentIn(was), sendOf(r.prot))); }
+  if (r.wild === true) {
+    if (r.won && r.marks?.wild === true && was.held && !wildHeld(c, r.site)) { now.wild = true; gained.push('wild'); }
+  } else if (r.won) { for (const m of MARKS) if (r.marks[m] && !was[m]) { now[m] = true; gained.push(m); } now.best = Math.max(was.best, r.kept); withSent(now, Math.max(sentIn(was), sendOf(r.prot))); }
   c.sites[r.site] = now; c.runs++;
   return gained;
 }

@@ -40,10 +40,7 @@ const COUNTS = {
   vine: async () => (await top('vine/sim.js')).BEDS,
   sling: async () => (await top('sling/sim.js')).LEVELS,
 };
-// Games with no fixed number of levels: the card says "Played" or "Finished", never "n / of". The four of 2026-12-02:
-// a Two Advisors village is eight seasons and then a new village starts over; Body Defence is one level of eight
-// waves; a Know Each Other game is ten questions with nothing to reach; an Intern to CEO run is seven chapters of one
-// run, and a new run replaces the save.
+// Games without a level total in the catalogue. Body Defence derives its progress from campaign marks in marks.js.
 const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift', 'advisors', 'defence', 'pair', 'intern']);
 // The ten games that joined on 2026-11-29 and kept their own addresses.
 const ARRIVALS = ['alibi', 'borrowed', 'grapevine', 'fixit', 'ducklings', 'vine', 'flock', 'harvest', 'sling', 'duel'];
@@ -268,12 +265,15 @@ test('the four of 2026-12-02 count what their saves say was done', () => {
   // Round 3: the campaign save counts marks; the round 2 counts only while there is no campaign save.
   seed({ 'defence:campaign:v1': { v: 1, sites: { gut: { held: true, whole: true }, airway: { held: true } }, traits: [], seen: {} }, 'defence:prefs': { v: 1, runs: 30, wins: 9 } });
   assert.equal(progress('defence').score, 3, 'Body Defence: three marks earned in the campaign');
-  // 0.4.0: four places, twelve marks. Nine marks on the first three places is no longer Finished.
+  // 0.5.0 adds the eye. Earlier saves keep their marks, and places outside the campaign never count.
   const all3 = { held: true, whole: true, third: true };
+  const oldSites = { gut: all3, airway: all3, skin: all3, gum: all3 };
   seed({ 'defence:campaign:v1': { v: 1, sites: { gut: all3, airway: all3, skin: all3 }, traits: [], seen: {} } });
-  assert.deepEqual(progress('defence'), { score: 9, of: 12, finished: false }, 'Body Defence: nine marks of twelve since the gum');
-  seed({ 'defence:campaign:v1': { v: 1, sites: { gut: all3, airway: all3, skin: all3, gum: all3, eye: all3 }, traits: [], seen: {} } });
-  assert.deepEqual(progress('defence'), { score: 12, of: 12, finished: true }, 'Body Defence: twelve marks over four places finish it; a place not built is not counted');
+  assert.deepEqual(progress('defence'), { score: 9, of: 15, finished: false }, 'Body Defence: keeps all nine marks from the first three places');
+  seed({ 'defence:campaign:v1': { v: 1, sites: { ...oldSites, tonsil: all3 }, traits: [], seen: {} } });
+  assert.deepEqual(progress('defence'), { score: 12, of: 15, finished: false }, 'Body Defence: keeps twelve marks from 0.4.0 and excludes the unbuilt tonsil');
+  seed({ 'defence:campaign:v1': { v: 1, sites: { ...oldSites, eye: all3 }, traits: [], seen: {} } });
+  assert.deepEqual(progress('defence'), { score: 15, of: 15, finished: true }, 'Body Defence: fifteen marks over five places finish it');
   // A campaign opened with no mark yet does not hide the round 2 counts.
   seed({ 'defence:campaign:v1': { v: 1, sites: {}, traits: [], seen: {} }, 'defence:prefs': { v: 1, runs: 3, wins: 1 } });
   assert.deepEqual(progress('defence'), { score: 3, of: null, finished: true }, 'Body Defence: a campaign with no mark falls back to the round 2 counts');

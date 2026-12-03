@@ -119,16 +119,19 @@ const P = {
   // sim.js SAVE_KEY, OLD_KEYS) lists the seasons begun, so a save with n seasons has finished n - 1, for a player from
   // before the count. Whether the last season is done needs a replay of the sim, so the card never says Finished.
   advisors() { const save = ['advisors:season:v3', 'advisors:season:v2', 'advisors:season:v1'].map(J).find(s => s && typeof s === 'object'), begun = Array.isArray(save?.seasons) ? save.seasons.length : 0; return { score: Math.max(num(J('advisors:prefs')?.seasons, 1e6), num(begun - 1, 8)) }; },
-  // Body Defence: a campaign of four places with three marks each (0.4.0 added the gum; a 0.3.x player who held all
-  // three then reads 9 of 12, no longer Finished). defence:campaign:v1 { sites: { gut | airway | skin | gum:
-  // { held, whole, third } } } (campaign.js CAMPAIGN_KEY, MARKS; marks only add), so the card reads n of 12. With no
-  // campaign save, or one with no mark yet (0.3.2: a round 2 player who opened the campaign and has earned nothing in
-  // it must not read as new), it falls back to defence:prefs:
-  // `runs` counts runs ended and `wins` the runs that held all eight waves (main.js). The run in progress
-  // (defence:run:v1, defence:run:v2) is not read: it is the whole sim state.
+  // Body Defence counts three campaign marks per place. Adding the eye in 0.5.0 brings the total to 15, so a complete
+  // 0.4.0 campaign reads 12 of 15. See CAMPAIGN_KEY and MARKS in defence/campaign.js and ORDER in defence/sites.js.
+  // With no campaign marks, the card reads completed runs and wins from defence:prefs for round 2 saves.
   defence() {
     const c = J('defence:campaign:v1');
-    if (c && typeof c === 'object' && c.sites && typeof c.sites === 'object') { let n = 0; for (const id of ['gut', 'airway', 'skin', 'gum']) for (const m of ['held', 'whole', 'third']) if (c.sites[id]?.[m] === true) n++; if (n > 0) return { score: n, of: 12, finished: n >= 12 }; }
+    if (c?.sites && typeof c.sites === 'object') {
+      const places = ['gut', 'airway', 'skin', 'gum', 'eye'];
+      const marks = ['held', 'whole', 'third'];
+      const of = places.length * marks.length;
+      let score = 0;
+      for (const id of places) for (const mark of marks) if (c.sites[id]?.[mark] === true) score++;
+      if (score > 0) return { score, of, finished: score === of };
+    }
     const p = J('defence:prefs') || {}; return { score: num(p.runs, 1e6), finished: num(p.wins, 1e6) > 0 };
   },
   // Know Each Other: pair:prefs `games` counts games played to the end (main.js); a game has no level to finish.
