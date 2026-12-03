@@ -46,6 +46,16 @@ export function load(o) {
   return c;
 }
 export function loadRaw(raw) { try { return load(JSON.parse(raw)); } catch { return null; } }
+// Compare the saved fields without treating whitespace or property order as a change.
+function sameFields(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  const keys = Object.keys(a);
+  return Array.isArray(a) === Array.isArray(b) && keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && sameFields(a[k], b[k]));
+}
+export function needsArchive(raw, loaded = loadRaw(raw)) {
+  return raw !== null && raw !== 'null' && (!loaded || !sameFields(JSON.parse(raw), loaded));
+}
 // A player of rounds 1 and 2 who won the gut there holds it here (their best run decides Whole).
 export function fromOldPrefs(prefs) {
   const c = fresh();
@@ -97,6 +107,7 @@ export function merge(mine, theirs) {
 const AWARD_MARKS = [...MARKS, 'wild'];
 const awardKey = (id, mark) => `${AWARDS}${id}:${mark}`;
 export const isAwardKey = key => key?.startsWith(AWARDS);
+export const isChallengeKey = key => key?.startsWith(CHALLENGE);
 export function keepAwards(c, read, write) {
   for (const id of ORDER) if (held(c, id)) {
     for (const mark of AWARD_MARKS) if (c.sites[id][mark] && read(awardKey(id, mark)) !== '1') write(awardKey(id, mark), '1');
@@ -111,6 +122,7 @@ export function readAwards(c, read) {
   }
   return merge(c, awards);
 }
+export const readProgress = (raw, readPrefs, read) => readAwards(loadRaw(raw) ?? (raw === null || raw === 'null' ? fromOldPrefs(readPrefs()) : fresh()), read);
 
 // A wave reached is also permanent. At most one entry per challenge wave is written, even across simultaneous runs.
 const challengeKey = (id, wave) => `${CHALLENGE}${id}:${wave}`;

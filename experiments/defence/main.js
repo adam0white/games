@@ -43,40 +43,60 @@ const stored = raw => raw !== null && raw !== 'null';
 const firstCampaign = read(camp.CAMPAIGN_KEY), activeCampaign = camp.loadRaw(firstCampaign);
 const hadSave = readJson(SAVE_KEY, null) !== null || readJson(RUN_KEY, null) !== null || firstCampaign !== null;
 let campRefused = stored(firstCampaign) && !activeCampaign;
-let C = camp.readAwards(activeCampaign ?? (campRefused ? camp.fresh() : camp.fromOldPrefs(readJson(PREFS, null))), read);
-if (activeCampaign) camp.keepAwards(C, read, write);
-const archivedCampaigns = new Map();
+const knownAwards = new Set();
+function readAward(key) {
+  const value = read(key);
+  if (value === '1') knownAwards.add(key);
+  return value;
+}
+function mirrorAwards(c) {
+  camp.keepAwards(c, readAward, (key, value) => { if (write(key, value)) knownAwards.add(key); });
+}
+// Only a reset removes award keys. A tab may see those removals before its storage events arrive.
+const resetPending = () => [...knownAwards].some(key => read(key) === null);
+let C = camp.readProgress(firstCampaign, () => readJson(PREFS, null), readAward);
+const storageKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(Boolean);
+// Number new slots inside the existing UUID suffix, so storage enumeration cannot move a reserved copy.
+const archiveSlot = key => Number(key.slice(camp.UNREADABLE.length).match(/^defe000([0-2])-/)?.[1] ?? -1);
 function archiveCampaign(raw) {
-  const known = archivedCampaigns.get(raw);
-  if (known && read(known) === raw) return true;
-  // Recover a copy made on an earlier visit without writing it again.
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(camp.UNREADABLE) && read(key) === raw) { archivedCampaigns.set(raw, key); return true; }
-    }
-  } catch { /* storage may be blocked */ }
-  const key = camp.UNREADABLE + crypto.randomUUID();
-  if (read(key) !== null || !write(key, raw)) return false;
-  archivedCampaigns.set(raw, key);
-  return true;
+    const keys = storageKeys().filter(key => key.startsWith(camp.UNREADABLE)).sort((a, b) => archiveSlot(a) - archiveSlot(b));
+    // Retain the first two copies and use the third entry for the latest bytes.
+    const last = keys[2] ?? `${camp.UNREADABLE}defe000${keys.length}${crypto.randomUUID().slice(8)}`;
+    const newest = raw ?? (keys.length > 3 ? read(keys.at(-1)) : null);
+    if (newest !== null && !keys.slice(0, 3).some(key => read(key) === newest) && !write(last, newest)) return false;
+    for (const key of keys.slice(3)) localStorage.removeItem(key);
+    return true;
+  } catch { return false; }
 }
-if (campRefused) archiveCampaign(firstCampaign);
+archiveCampaign(camp.needsArchive(firstCampaign, activeCampaign) ? firstCampaign : null);
+if (activeCampaign) mirrorAwards(C);
 // Re-read at every write. Newer writers merge the primary, and the individual award keys also survive older writers.
-// The player can start a fresh campaign only after the unreadable bytes have a separate copy in storage.
 function storeCamp() {
+  if (resetPending()) return;
   const raw = read(camp.CAMPAIGN_KEY), there = camp.loadRaw(raw);
-  const unreadable = stored(raw) && !there;
-  const preserved = !unreadable || archiveCampaign(raw);
-  campRefused = unreadable && (!campYes || !preserved);
+  campRefused = stored(raw) && !there;
+  const preserved = !camp.needsArchive(raw, there) || archiveCampaign(raw);
   if (there) C = camp.merge(C, there);
-  C = camp.readAwards(C, read);
-  if (preserved) camp.keepAwards(C, read, write);
-  if (campRefused) return;
-  campYes = false;
-  if (!writeJson(camp.CAMPAIGN_KEY, C) && unreadable) campRefused = true;
+  C = camp.readAwards(C, readAward);
+  if (preserved) mirrorAwards(C);
+  if (campRefused || !preserved) return;
+  writeJson(camp.CAMPAIGN_KEY, C);
 }
-let campYes = false; // the player has confirmed replacing the active unreadable campaign after archiving it
+function resetCampaign(raw) {
+  if (camp.needsArchive(raw) && !archiveCampaign(raw)) return false;
+  const blank = camp.fresh();
+  // Check that the primary is writable and ensure its removal signals the reset even for an award-only save.
+  if (!write(camp.CAMPAIGN_KEY, raw ?? JSON.stringify(blank))) return false;
+  try {
+    for (const key of storageKeys()) if (camp.isAwardKey(key) || camp.isChallengeKey(key)) localStorage.removeItem(key);
+    localStorage.removeItem(camp.CAMPAIGN_KEY);
+  } catch { return false; }
+  knownAwards.clear();
+  C = blank;
+  campRefused = false;
+  return writeJson(camp.CAMPAIGN_KEY, C);
+}
 let checkpoint = read(RUN_KEY), oldSeen = read(SAVE_KEY);
 // A run to go on with, or a lost run that still has its second chance (kept so a reload on the end card keeps it).
 const usable = run => !!run && (!done(run) || canRetry(run));
@@ -247,6 +267,7 @@ const once = (key, text) => { if (saidOnce.has(key) || !hintsOn()) return; saidO
 const strayDrop = () => hintsOn() && !aimed && s.wave >= 1 ? s.drops.find(d => d.age > 2 * TPS && d.age < 1e9 && Math.hypot(d.x - s.col.ax, d.y - s.col.ay) > ringOf(s)) ?? null : null;
 
 function beginRun(id = camp.nextSite(C), wild = false) {
+  if (resetPending()) { refreshRun(); return; }
   if (wild && !camp.held(C, id)) return;
   if (!wild && !camp.open(C, id)) id = camp.nextSite(C);
   s = newRun((Date.now() ^ (Math.random() * 1e9)) >>> 0, { traits: camp.chosen(C), supply: camp.supplyFor(C, id), ...(camp.sentFor(C, id) ? { sent: camp.sentFor(C, id) } : {}), ...(wild ? { wild: true } : C.seen.signal ? {} : { teach: true }) }, id);
@@ -256,23 +277,32 @@ function beginRun(id = camp.nextSite(C), wild = false) {
 // Starting a run where another one waits (here or in another tab) asks for a second tap on the same button and says
 // which run would end. A lost run on its end card is not a waiting run.
 let armed = null;
-function mayReplace(button, sayIn, challenge = null) {
-  // The second tap starts fresh and permits replacing the active unreadable campaign once its bytes are archived.
+function mayReplace(button, sayIn, challenge = null, restart = false) {
+  const raw = read(camp.CAMPAIGN_KEY);
+  campRefused = stored(raw) && !camp.loadRaw(raw);
+  const reset = restart || campRefused;
   const same = armed && armed.button === button && performance.now() < armed.until;
-  if (campRefused && !(same && armed.camp)) {
-    armed = { button, camp: true, until: performance.now() + 8000 };
-    if (sayIn) { sayIn.textContent = t('campOver'); sayIn.hidden = false; }
-    say(t('campOver')); fx('ask', voice.refuse, () => bump(button)); return false;
+  if (reset && !(same && armed.camp && armed.raw === raw)) {
+    armed = { button, camp: true, raw, until: performance.now() + 8000 };
+    const message = t(campRefused ? 'campOver' : 'campaignAgainAsk');
+    if (sayIn) { sayIn.textContent = message; sayIn.hidden = false; }
+    say(message); fx('ask', voice.refuse, () => bump(button)); return false;
   }
+  if (reset) challenge = null;
   const waitingNow = read(RUN_KEY), oldNow = read(SAVE_KEY);
   const current = waitingNow === checkpoint && oldNow === oldSeen && s ? s : sound1(loadRun(waitingNow));
   const live = current && !done(current) ? current : null;
   const namedRun = same && armed.run && armed.waitingNow === waitingNow && armed.oldNow === oldNow;
-  if ((!live && !challenge) || (namedRun && armed.challenge === challenge)) {
-    if (campRefused) { campRefused = false; campYes = true; rec.event('camp_over', {}); }
+  if (restart || (!live && !challenge) || (namedRun && armed.challenge === challenge)) {
+    if (reset && resetCampaign(raw)) {
+      rec.event('camp_over', {});
+      armed = null; if (sayIn) sayIn.hidden = true;
+      beginRun(); return false;
+    }
+    if (restart) { sayIn.textContent = t('campaignAgainBlocked'); say(t('campaignAgainBlocked')); return false; }
     armed = null; if (sayIn) sayIn.hidden = true; return true;
   }
-  armed = { button, run: true, camp: campRefused, challenge, waitingNow, oldNow, until: performance.now() + (challenge ? 20000 : 8000) };
+  armed = { button, run: true, camp: reset, raw, challenge, waitingNow, oldNow, until: performance.now() + (challenge ? 20000 : 8000) };
   const message = [
     live ? t(wildRun(live) ? 'endRunWild' : 'endRun', { site: t('site_' + live.site), n: Math.max(1, live.wave) }) : '',
     challenge ? [t('wildRule_' + challenge), t('wildSafe'), t('wildAsk')].join(' ') : '',
@@ -332,7 +362,7 @@ function handle(e) {
     case 'pick': fx('pick', () => voice.pick(e.carry), () => at(s.col.x, s.col.y, art.C.drop, 4, 14, 0.35)); break;
     case 'unload': fx('unload', () => voice.unload(e.n), () => { bump('#prot'); at(s.col.x, s.col.y, art.C.home, 8, 30, 0.6); }); break;
     case 'wave': {
-      retryTip = null; fx('wave', voice.wave, () => bump('#waveHud')); say(t('say_wave', { n: e.wave })); store(); rec.event('wave', { wave: e.wave, vit: +s.vit.toFixed(2), prot: s.prot });
+      callArm = -1; retryTip = null; fx('wave', voice.wave, () => bump('#waveHud')); say(t('say_wave', { n: e.wave })); store(); rec.event('wave', { wave: e.wave, vit: +s.vit.toFixed(2), prot: s.prot });
       meet([...new Set(s.queue.map(q => q.k))].filter(k => k !== 'bac' || e.wave === 1));
       break;
     }
@@ -378,6 +408,7 @@ function shakeTray() { for (const b of document.querySelectorAll('.pick')) if (!
 let advice = [], newTraits = [], retryTip = null, sentWas = 0; const told = {};
 const adviceLine = (a, siteId = s?.site) => { const key = a.key === 'sold_back' && siteId && explain.closures(siteId).length ? 'sold_back_shut' : a.key; const text = a.foe ? t('adv_' + key, { n: num(Math.round(a.n)), foe: t('k_' + a.foe), kind: t('open_' + a.kind), side: a.side ? t('side_' + a.side) : '' }) : t('adv_' + key, { n: num(Math.round(a.n)) }); return text.charAt(0).toLocaleUpperCase(lang()) + text.slice(1); };
 function finish() {
+  if (resetPending()) return;
   const r = result(s);
   camp.rememberChallenge(r, read, write);
   // what this place's losses were already told is not told again; a second loss gets the concrete line first
@@ -429,7 +460,7 @@ function endCard(r) {
   $('endAdvice').replaceChildren(...advice.map(a => el('p', null, adviceLine(a))));
   const m = Math.floor(tr.seconds / 60), sec = Math.round(tr.seconds % 60);
   // the share is the share of the numbers shown: 30 of 32 is 94%
-  const kept = explain.keptOf(r), left = kept.a, rows = [...(tried ? [['tryFrom', t('tryFromTo', { a: Math.ceil(tr.tissue - 1e-9), b: left })]] : []), ['kept', t('keptOf', { a: kept.a, b: kept.b, p: pct(kept.p) })], ...(tr.mended > 0 ? [['mendedRow', t('mendedOf', { n: loose(tr.mended), m: tr.mends })]] : []), ['signalsRow', t('signalsCost', { n: tr.signals, b: loose(tr.burned) })], ...(r.swept != null ? [['sweptRow', num(r.swept)]] : []), ['gathered', num(tr.gathered)], ['time', t('minutes', { m, s: sec })]];
+  const kept = explain.keptOf(r), left = kept.a, rows = [...(tried ? [['tryFrom', t('tryFromTo', { a: Math.ceil(tr.tissue - 1e-9), b: left })]] : []), ['kept', t('keptOf', { a: kept.a, b: kept.b, p: pct(kept.p) })], ...(tr.mends > 0 || tr.mended > 0 ? [['mendedRow', t('mendedOf', { n: loose(tr.mended), m: tr.mends })]] : []), ['signalsRow', t('signalsCost', { n: tr.signals, b: loose(tr.burned) })], ...(r.swept != null ? [['sweptRow', num(r.swept)]] : []), ['gathered', num(tr.gathered)], ['time', t('minutes', { m, s: sec })]];
   $('results').replaceChildren(...rows.flatMap(([k, v]) => [el('span', 'r_' + k, t(k)), el('b', 'r_' + k, v)]));
   const sends = r.won && next ? camp.supplyFor(C, next) : 0;
   $('endSends').textContent = sends ? t('sends', { site: name, n: sends, next: t('site_' + next) }) : '';
@@ -680,8 +711,9 @@ function hud() {
       : w.later ? t('need_later', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: explain.brief(s.site).find(b => b.foe === w.why)?.wave ?? s.wave + 1 }) : t((w.edge ? 'need_foe_edge' : 'need_foe') + whereThreat, { foe: foeWord(w.why), kind: t('open_' + w.kind) }))
     : mh?.can ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare() ? spareSay() : '';
   if (mh?.can) once('mend', t('tellMend', { cap: MEND.cap, scar: SCAR_COST, one: MEND.gain }));
-  if (callArm >= 0 && (!callArmed() || !canCall(s) || sel !== null)) callArm = -1;
-  const status = callArmed() ? t('callSure', { w: s.wave + 1 }) : prompt || (s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) : t('holding', { n: s.wave }) + breath);
+  if (callArmed() && (performance.now() > callArm || !canCall(s) || sel !== null)) callArm = -1;
+  const confirming = callArmed();
+  const status = confirming ? t('callSure', { w: s.wave + 1 }) : prompt || (s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) : t('holding', { n: s.wave }) + breath);
   drawCard();
   $('status').classList.toggle('call', canCall(s)); $('status').setAttribute('aria-disabled', String(!canCall(s)));
   const left = Math.ceil(guardLeft(s)), wait = Math.ceil(guardWait(s));
@@ -701,7 +733,7 @@ function hud() {
   for (const k of here.foes) { const m = $('m_' + k); if (m) { m.hidden = !(s.mem[k] > 0); m.style.opacity = String(0.6 + 0.4 * Math.min(1, (memoryOf(s, k) - 1) / 0.6)); } }
   $('memCap').hidden = !here.foes.some(k => s.mem[k] > 0); if (!$('memCap').hidden && !s.opts.classic) once('known', t('tellKnown'));
   $('statusLine').textContent = status;
-  const call = $('callAction'), confirming = callArmed();
+  const call = $('callAction');
   call.hidden = !canCall(s);
   call.textContent = confirming ? t('callSure', { w: s.wave + 1 }) : t(s.phase === 'wave' ? 'callStackButton' : callBonus(s) ? 'callButton' : 'callPlainButton', { n: callBonus(s), w: s.wave + 1 });
   $('status').setAttribute('data-pending', String(confirming));
@@ -721,8 +753,10 @@ function hud() {
   $('quickSignal').hidden = crowd === null;
   $('quickSignal').textContent = t('crowdSignal');
   const guard = $('guard');
-  const boardFilled = !s.opts.classic && !s.opts.noGuard && s.pools.every(Boolean);
+  const guardEnabled = !s.opts.classic && !s.opts.noGuard;
+  const boardFilled = guardEnabled && s.pools.every(Boolean);
   const ready = guardReady(s);
+  $('guardSlot').hidden = changing() || (!guardEnabled && !left);
   guard.hidden = changing() || (!boardFilled && !left);
   guard.disabled = !canGuard(s);
   guard.classList.toggle('imminent', imminent);
@@ -901,7 +935,7 @@ function show(name) {
   $('tray').classList.toggle('on', name === 'play');
   $('tray').inert = name !== 'play';
   if (name !== 'play') { $('card').hidden = true; $('toast').hidden = true; $('guardNotice').hidden = true; guardNoticeUntil = 0; lastCard = ''; }
-  armed = null;
+  armed = null; callArm = -1;
   if (name === 'menu') menuLabels();
   if (name === 'map') mapLabels();
   if (name === 'guide') guideLabels();
@@ -912,7 +946,7 @@ function menuLabels() {
   $('play').textContent = going ? t(wildRun(s) ? 'continueWild' : 'continueWave', { site: t('site_' + s.site), n: Math.max(1, s.wave) }) : n > 0 ? t('playSite', { site: t('site_' + next) }) : t('begin');
   $('again2').textContent = t(going && wildRun(s) ? 'wildAgain' : 'again');
   $('again2').hidden = !going; $('leftNote').hidden = !going && !runRefused && !campRefused; $('leftNote').textContent = t(runRefused && challengeRefused ? 'challengeRefused' : runRefused || campRefused ? 'refused' : 'leftNote');
-  $('menuWarn').hidden = true; armed = null;
+  $('menuWarn').hidden = true; $('campaignWarn').hidden = true; armed = null;
   $('menuMarks').textContent = n > 0 ? t('marksCount', { n, of: ORDER.length * 3 }) : '';
   $('version').textContent = t('version', { v: VERSION }); $('version').hidden = $('menuOpts').hidden;
 }
@@ -963,7 +997,7 @@ function mapLabels() {
     ...(!isHeld && i === 0 ? [el('p', 'small beat', t('campaignStart'))] : []),
     ...(isHeld ? [el('p', 'small beat', t(`beat_${id}_1`)), el('p', 'small beat', t(`beat_${id}_2`, { n: ORDER.filter(site => camp.held(C, site)).length, of: ORDER.length }))] : [
       el('p', 'small' + (prevBeats ? ' ruleAfter' : ''), t('rule_' + id)),
-      ...(prevBeats ? prevBeats.map((key, i) => el('p', `small beat was${i === 0 ? ' one' : ''}`, `${t('earlierScene', { site: t('site_' + before) })} ${t(key)}`)) : []),
+      ...(prevBeats ? prevBeats.map((key, i) => el('p', `small beat was${i === 0 ? ' one' : ''}`, `${i === 0 ? t('earlierScene', { site: t('site_' + before) }) + ' ' : ''}${t(key)}`)) : []),
     ]),
     el('div', 'marks', null, camp.MARKS.map(m => el('span', `mark${C.sites[id]?.[m] ? ' got' : ''}`, null, [pic(C.sites[id]?.[m] ? 'mark_on' : 'mark_off', 22), el('b', null, markName(id, m)), el('i', null, markHow(id, m))]))),
     ...(isHeld && mk < 3 ? [el('p', 'small todo', (m => `${markName(id, m)}: ${markHow(id, m)}`)(camp.MARKS.find(m => !C.sites[id]?.[m])))] : []),
@@ -1042,6 +1076,9 @@ $('play').addEventListener('click', () => {
   if (s && !done(s)) { fx('play', voice.button, () => bump('#play')); enterPlay(false); }
   else if (mayReplace($('play'), $('menuWarn'))) { fx('play', voice.button, () => bump('#play')); beginRun(); }
 });
+$('startCampaign').addEventListener('click', () => {
+  mayReplace($('startCampaign'), $('campaignWarn'), null, true);
+});
 $('again2').addEventListener('click', () => { if (!mayReplace($('again2'), $('menuWarn'), wildRun(s) ? s.site : null)) return; fx('again', voice.button, () => bump('#again2')); beginRun(s && !s.opts.classic ? s.site : 'gut', wildRun(s)); });
 $('endAgain').addEventListener('click', () => {
   const wild = wildRun(s);
@@ -1057,7 +1094,7 @@ $('endRetry').addEventListener('click', () => {
   s = again; writeCheckpoint(s); fx('retry', voice.button, () => bump('#endRetry')); enterPlay(false); rec.event('retry', { wave: s.wave, n: s.stats.retries });
 });
 $('endMenu').addEventListener('click', () => { fx('menu', voice.button, null); forget(); s = null; show('menu'); });
-$('optsButton').addEventListener('click', () => { const open = $('menuOpts').hidden; $('menuOpts').hidden = !open; $('version').hidden = !open; $('optsButton').setAttribute('aria-expanded', String(open)); fx('options', voice.button, () => bump('#optsButton')); });
+$('optsButton').addEventListener('click', () => { const open = $('menuOpts').hidden; $('menuOpts').hidden = !open; $('campaignReset').hidden = !open; $('campaignWarn').hidden = true; armed = null; $('version').hidden = !open; $('optsButton').setAttribute('aria-expanded', String(open)); fx('options', voice.button, () => bump('#optsButton')); });
 const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v.replace('.', '_')) };
 const redraws = [opts.panel($('menuOpts'), optWords), opts.panel($('pauseOpts'), optWords)];
 function redrawOpts() { for (const r of redraws) r(); }
@@ -1079,10 +1116,10 @@ $('toMenu').addEventListener('click', () => {
   paused = false; snd.release?.(); fx('menu', voice.button, null); show('menu');
 });
 // Calling the next wave early: tap the status line between waves. What it brings already waits at the gaps.
-// 0.3.3 fix: a deliberate press. The first tap asks ("tap again to bring wave N now"), the second within 4 s calls. A
-// tap in the half second after the line came back (the build bar stood there a moment ago) does nothing.
+// The first tap asks. The second calls while that question is shown. The HUD clears the question after 4 s.
+// A tap in the half second after the line came back (the build bar stood there a moment ago) does nothing.
 let callArm = -1, statusBack = 0;
-const callArmed = () => callArm >= 0 && performance.now() <= callArm;
+const callArmed = () => callArm >= 0;
 $('status').addEventListener('click', () => {
   if (!playing() || !canCall(s)) return;
   const tn = performance.now(); if (statusBack && tn - statusBack < 500) return;
@@ -1106,18 +1143,22 @@ function refreshRun() {
 function showLost() { gained = []; newTraits = []; lastSite = s.site; advice = explain.advise(explain.sinceTry(result(s)), told[s.site] ?? []); endCard(result(s)); show('end'); }
 addEventListener('storage', e => {
   if (e.key === RUN_KEY || e.key === SAVE_KEY || e.key === null) refreshRun();
+  // A removed primary signals a reset. Award deletions alone must never trigger a mirror write.
+  const reset = e.key === null || (e.key === camp.CAMPAIGN_KEY && e.newValue === null);
+  if (!reset && ((camp.isAwardKey(e.key) && e.newValue === null) || resetPending())) return;
+  if (reset) { knownAwards.clear(); C = camp.fresh(); }
   if (e.key === camp.CAMPAIGN_KEY) {
     for (const raw of [e.oldValue, e.newValue]) {
-      if (typeof raw === 'string' && stored(raw) && !camp.loadRaw(raw)) archiveCampaign(raw);
+      if (typeof raw === 'string' && camp.needsArchive(raw)) archiveCampaign(raw);
     }
   }
   if (e.key === camp.CAMPAIGN_KEY || camp.isAwardKey(e.key) || e.key === null) {
     const raw = read(camp.CAMPAIGN_KEY), there = camp.loadRaw(raw);
     campRefused = stored(raw) && !there;
-    if (campRefused) archiveCampaign(raw);
+    if (camp.needsArchive(raw, there) && (e.key !== camp.CAMPAIGN_KEY || e.newValue === raw)) archiveCampaign(raw);
     if (there) C = camp.merge(C, there);
-    C = camp.readAwards(C, read);
-    if (there) camp.keepAwards(C, read, write);
+    C = camp.readAwards(C, readAward);
+    if (there && e.key === camp.CAMPAIGN_KEY && e.newValue === raw) mirrorAwards(there);
     if (screen !== 'play') show(screen);
   }
 });

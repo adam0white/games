@@ -24,7 +24,7 @@
   <div id="status" role="button" tabindex="0" aria-disabled="true"><div class="status" id="statusLine"></div><strong id="callAction" hidden></strong><div class="dots" id="dots"></div></div>
   <div class="filmCount" id="filmCount" hidden></div>
   <button id="quickSignal" hidden></button>
-  <button id="guard" hidden><b id="guardLabel"></b><small id="guardDetail"></small></button>
+  <div id="guardSlot" hidden><button id="guard" hidden><b id="guardLabel"></b><small id="guardDetail"></small></button></div>
   <button class="pick" id="p_eat" data-kind="eat"><canvas width="80" height="80"></canvas><span><span data-i18n="open_eat"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_rush" data-kind="rush"><canvas width="80" height="80"></canvas><span><span data-i18n="open_rush"></span> <span class="cost"></span></span></button>
   <button class="pick" id="p_mark" data-kind="mark"><canvas width="80" height="80"></canvas><span><span data-i18n="open_mark"></span> <span class="cost"></span></span></button>
@@ -46,6 +46,10 @@
   <p class="small" id="menuMarks"></p>
   <div id="menuLab" class="small"></div>
   <div id="menuOpts" class="opts" hidden></div>
+  <div id="campaignReset" hidden>
+    <button id="startCampaign" data-i18n="campaignAgain"></button>
+    <p class="small warn" id="campaignWarn" hidden></p>
+  </div>
   <p class="small version" id="version" hidden></p>
   <p class="controls"><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button type="button" class="language"></button></p>
 </div></div>

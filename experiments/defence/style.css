@@ -57,11 +57,13 @@ button[hidden] { display: none; }
 #tray .dots i.now { background: #ff8a5a; }
 #tray .filmCount { margin-top: 4px; font-size: 12px; opacity: .8; text-align: center; font-variant-numeric: tabular-nums; }
 #tray .filmCount.over { opacity: .55; }
-#guard { flex: none; width: 110px; min-height: 44px; padding: 4px 5px; font-size: .78em; line-height: 1.2; }
+#guardSlot { flex: none; width: 112px; height: 80px; }
+#guardSlot:not([hidden]) { display: grid; place-items: center; }
+#guard { width: 100%; min-height: 44px; padding: 4px 5px; font-size: .78em; line-height: 1.2; }
 #guard small { display: block; margin-top: 3px; }
 #guard:disabled { opacity: .72; }
-#tray:has(#guard:not([hidden])) #status { min-width: 0; }
-@media (max-width: 360px) { #tray:has(#guard:not([hidden])) .status { font-size: .82em; } }
+#tray:has(#guardSlot:not([hidden])) #status { min-width: 0; }
+@media (max-width: 360px) { #tray:has(#guardSlot:not([hidden])) .status { font-size: .82em; } }
 .pick { min-width: 0; flex: 1 1 0; max-width: 132px; height: 80px; min-height: 0; margin: 0; padding: 2px 4px; border-radius: 18px; display: grid; grid-template-rows: 40px auto; place-items: center; font-size: .78em; line-height: 1.1; position: relative; overflow: hidden; }
 .pick canvas { width: 40px; height: 40px; }
 .pick .cost { display: inline-flex; align-items: center; gap: 3px; }
@@ -288,14 +290,21 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 #status[data-pending="true"] #statusLine { display: none; }
 #tray .filmCount { position: absolute; inset: auto 8px 100%; width: max-content; max-width: calc(100% - 16px); margin: 0 auto; padding: 2px 7px; border-radius: 8px; color: #ffe3c8; background: #2b1422ee; white-space: nowrap; pointer-events: none; }
 #tray .filmCount[hidden] { display: none; }
-#guard { width: 112px; margin: 0; }
+#guard { margin: 0; }
 #guard b { white-space: nowrap; }
 #guard small { font-size: .78em; white-space: pre-line; }
 #guard.imminent { border-color: #b6f8ed; background: #2d4545; }
 #quickSignal { flex: 0 0 72px; min-width: 0; margin: 0; padding: 3px; font-size: .7em; white-space: pre-line; }
 #tray:has(#quickSignal:not([hidden])) .status { font-size: .78em; }
-#tray:has(#guard:not([hidden])) .pick { font-size: .72em; }
+#tray:has(#guardSlot:not([hidden])) .pick { font-size: .72em; }
 #p_mend { min-width: 54px; }
+@media (max-width: 340px) and (max-aspect-ratio: 6/5) {
+  #tray:has(#guardSlot:not([hidden])) { column-gap: 4px; }
+}
+@media (max-height: 430px) and (min-aspect-ratio: 6/5) {
+  #tray:has(#guardSlot:not([hidden])) { row-gap: 4px; }
+  #tray:has(#guardSlot:not([hidden])) .pick { min-height: 44px; }
+}
 @media (max-width: 430px) and (max-aspect-ratio: 6/5) {
   #tray.on:has(#quickSignal:not([hidden])) {
     display: grid; grid-template-columns: 72px minmax(54px, 1fr) 112px;
@@ -309,7 +318,7 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
   #tray:has(#quickSignal:not([hidden])) #quickSignal { grid-column: 1; }
   #tray:has(#quickSignal:not([hidden])) #p_mend { grid-column: 2; height: 60px; grid-template-rows: 28px auto; }
   #tray:has(#quickSignal:not([hidden])) #p_mend canvas { width: 28px; height: 28px; }
-  #tray:has(#quickSignal:not([hidden])) #guard { grid-column: 3; }
+  #tray:has(#quickSignal:not([hidden])) #guardSlot { grid-column: 3; }
 }
 #guardNotice { position: fixed; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 4px 12px; border: 1px solid #91e2d6; border-radius: 12px; background: #1a0c14ee; color: #b6f8ed; font-size: .8em; text-align: center; pointer-events: none; z-index: 2; }
 body.side #guardNotice { left: calc(50% - 62px); }
@@ -329,3 +338,8 @@ body.side #guardNotice { left: calc(50% - 62px); }
   #menu > div { max-width: 42em; }
   #menu .lab-notice { max-width: 48em; }
 }
+
+/* 0.5.0 fix round: the layout walk found Guard's first line wider than its button and Play under the fold of a long
+   map card. The line is set smaller; Play stays at the card's bottom edge while the card scrolls behind it. */
+#guard b { font-size: .86em; letter-spacing: -.01em; }
+#mapPlay { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -10px 12px 6px #2b1422; }

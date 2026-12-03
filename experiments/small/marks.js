@@ -123,12 +123,13 @@ const P = {
   advisors() { const save = ['advisors:season:v3', 'advisors:season:v2', 'advisors:season:v1'].map(J).find(s => s && typeof s === 'object'), begun = Array.isArray(save?.seasons) ? save.seasons.length : 0; return { score: Math.max(num(J('advisors:prefs')?.seasons, 1e6), num(begun - 1, 8)) }; },
   // Body Defence counts three campaign marks per place. Adding the eye in 0.5.0 brings the total to 15, so a complete
   // 0.4.0 campaign reads 12 of 15. See CAMPAIGN_KEY and MARKS in defence/campaign.js and ORDER in defence/sites.js.
-  // With no campaign marks, the card reads completed runs and wins from defence:prefs for round 2 saves.
+  // The game migrates a round 2 win into campaign marks and joins independent award keys.
   defence() {
-    const c = camp.readAwards(camp.loadRaw(read(camp.CAMPAIGN_KEY)) ?? camp.fresh(), read);
+    const raw = read(camp.CAMPAIGN_KEY), prefs = () => J('defence:prefs');
+    const c = camp.readProgress(raw, prefs, read);
     const score = camp.marksTotal(c), of = ORDER.length * camp.MARKS.length;
     if (score > 0) return { score, of, finished: score === of };
-    const p = J('defence:prefs') || {}; return { score: num(p.runs, 1e6), finished: num(p.wins, 1e6) > 0 };
+    return { score: raw === null || raw === 'null' ? num(prefs()?.runs, 1e6) : 0, finished: false };
   },
   // Know Each Other: pair:prefs `games` counts games played to the end (main.js); a game has no level to finish.
   pair() { return { score: num(J('pair:prefs')?.games, 1e6) }; },

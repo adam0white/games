@@ -1,7 +1,7 @@
 // Fix round for 0.4.0, cold play 8: what a phone showed cut or run together, measured in a real browser. The top bar's
 // captions (none over another, none under the pause button, none cut, "known" still there at 320 wide), the Signal
-// button's two lines inside the button, the Mend button, the film counter on the gum, the pause panel's last row on
-// the screen, and the map's lines for the place just held. Runs are built with the game's own sim and stored the way the page stores them. Not run in CI.
+// button's two lines inside the button, the Guard slot, the Mend button, the film counter on the gum, the pause panel's
+// last row on the screen, and the map's lines for the place just held. Runs are built with the game's own sim and stored the way the page stores them. Not run in CI.
 //   PLAYWRIGHT=<folder with playwright in node_modules> VW=320 VH=568 [LOC=tr-TR] [BROWSER=webkit] node layout.mjs <path to experiments> <shots dir> <tag>
 // Prints one JSON result, an `errors [...]` line and a `failed [...]` line; exits 1 when anything is listed. One walk at a time.
 import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { join, normalize } from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
@@ -41,13 +41,40 @@ try {
   const okBar = async (what, known = true) => { const b = await bar(); res[what] = `${b.caps.join(' | ')} (${b.spare} px to spare)`; must(!b.clash.length, `${what}: captions over one another: ${b.clash}`); must(!b.cut.length, `${what}: cut captions: ${b.cut}`); must(!b.under.length, `${what}: under the pause button: ${b.under}`); if (known) must(b.known, `${what}: the "known" caption is gone`); };
   // every line of text inside a tray button lies inside that button, and the button inside the screen
   const fits = sel => page.$eval(sel, e => { const r = e.getBoundingClientRect(); if (e.hidden || !r.width) return 'hidden'; if (r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) return 'off the screen'; if (r.width < 44) return 'narrower than 44px'; for (const c of e.querySelectorAll('b, span, small')) { if (c.hidden || !c.textContent || getComputedStyle(c).display === 'none') continue; const range = document.createRange(); range.selectNodeContents(c); for (const q of range.getClientRects()) if (q.width > 0 && (q.left < r.left + 1 || q.right > r.right - 1 || q.top < r.top - 0.5 || q.bottom > r.bottom - 2)) return `"${c.textContent}" leaves the button`; } return ''; });
+  const guardTray = () => page.evaluate(() => {
+    const box = e => {
+      const { x, y, width, height } = e.getBoundingClientRect();
+      return [x, y, width, height];
+    };
+    const slot = document.getElementById('guardSlot'), guard = document.getElementById('guard');
+    const buttons = Object.fromEntries([...document.querySelectorAll('#tray button')]
+      .filter(e => e !== guard && !e.hidden && getComputedStyle(e).visibility === 'visible')
+      .map(e => [e.id, box(e)]));
+    return { slot: slot && box(slot), buttons, locked: guard.disabled };
+  });
+  const selectAirwayPool = async () => {
+    const { view: v } = await page.evaluate(() => window.defenceState()), [x, y] = sim.SITES.airway.niches[0];
+    await page.touchscreen.tap(v.ox + x * v.s, v.oy + y * v.s);
+    await wait(300);
+    return v;
+  };
 
   // A. the first screen of the first place: one-digit protein, "next" under the wave
   await start(); await page.tap('#play'); await page.waitForFunction(() => window.defenceState().screen === 'play'); await wait(500); await okBar('A gut start', false); await shot('A-start');
+  const initialSlot = (await guardTray()).slot;
+  must(initialSlot?.[2] > 0 && initialSlot[3] > 0, 'A: the Guard slot has no room at the start');
   // B. the airway with signals burned (the longest tissue caption), every kind known, a pool chosen: Signal with its price
-  await start({ ...C(held(['gut'])), ...run(full('airway', 4, 1.62)) }); await page.tap('#play'); await page.waitForFunction(() => window.defenceState().screen === 'play'); await wait(400); await okBar('B airway burned');
-  const st = await page.evaluate(() => window.defenceState()); const v = st.view, spot = sim.SITES.airway.niches[0];
-  await page.touchscreen.tap(v.ox + spot[0] * v.s, v.oy + spot[1] * v.s); await wait(300); res.signal = await page.$eval('#p_signal', e => e.innerText.replace(/\n+/g, ' | ')); { const f = await fits('#p_signal'); must(f === '', `B: the Signal button: ${f}`); } for (const id of ['p_swap', 'p_sell', 'p_grow']) { const f = await fits('#' + id); must(f === '' || f === 'hidden', `B: ${id}: ${f}`); } await shot('B-signal');
+  const airway = full('airway', 4, 1.62), partial = structuredClone(airway);
+  must(act(partial, { t: 'sell', n: partial.pools.length - 1 }), 'B: could not make a fixture with an empty spot');
+  await start({ ...C(held(['gut'])), ...run(partial) }); await page.tap('#play'); await page.waitForFunction(() => window.defenceState().screen === 'play');
+  await selectAirwayPool();
+  const beforeGuard = await guardTray();
+  await start({ ...C(held(['gut'])), ...run(airway) }); await page.tap('#play'); await page.waitForFunction(() => window.defenceState().screen === 'play'); await wait(400); await okBar('B airway burned');
+  const v = await selectAirwayPool(), afterGuard = await guardTray();
+  must(beforeGuard.locked && !afterGuard.locked, 'B: the Guard fixtures did not cross the unlock');
+  must(!!beforeGuard.buttons.p_grow && !!afterGuard.buttons.p_grow, 'B: Grow is missing from a Guard fixture');
+  must(beforeGuard.slot?.[2] > 0 && JSON.stringify(beforeGuard) === JSON.stringify({ ...afterGuard, locked: true }), 'B: the Guard slot or other buttons moved at unlock');
+  res.signal = await page.$eval('#p_signal', e => e.innerText.replace(/\n+/g, ' | ')); { const f = await fits('#p_signal'); must(f === '', `B: the Signal button: ${f}`); } for (const id of ['p_swap', 'p_sell', 'p_grow']) { const f = await fits('#' + id); must(f === '' || f === 'hidden', `B: ${id}: ${f}`); } await shot('B-signal');
   must(await fits('#guard') === '', 'B: Guard and Signal do not fit together');
   await page.tap('#guard'); await wait(120);
   must(await page.$eval('#guardLabel', e => { const range = document.createRange(); range.selectNodeContents(e); return range.getClientRects().length === 1 && /14/.test(e.textContent); }), 'B: the active Guard timer wraps or is missing');

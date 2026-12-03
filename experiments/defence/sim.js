@@ -543,6 +543,7 @@ function targetsIn(s, p, range) { return s.foes.filter(f => !f.dead && !f.gone &
 const catchable = f => f.k !== 'vir' && !f.coat;
 const taken = h => h?.inf === 1 || h?.inf === 2;
 const EATER_TOUCH = 12;
+const EATER_GRIP = 8;
 export const eaterCanReach = (p, h) => p?.kind === 'eat' && Math.hypot(p.x - h.x, p.y - h.y) <= rangeOf(p) + 10;
 const nextHost = (s, c, p) => s.hosts.findIndex((h, i) => taken(h) && eaterCanReach(p, h) && !s.cells.some(o => o !== c && o.host === i));
 const eaterSpeed = (s, c) => EAT.speed * (hotAt(s, c.n) ? HOT.move : 1);
@@ -624,7 +625,7 @@ function cells(s) {
         if (!tgt) { const hi = nextHost(s, c, p); if (hi >= 0) c.host = hi; }
       }
       if (tgt) {
-        if (moveTo(c, tgt.x, tgt.y, sp) <= foeRadius(tgt) + 8) {
+        if (moveTo(c, tgt.x, tgt.y, sp) <= foeRadius(tgt) + EATER_GRIP) {
           tgt.held = c.id; tgt.grip = glut; c.hold = 1; hurt(s, tgt, EAT.dps * (glut ? EAT.glut : 1) * (tgt.k === 'clu' ? EAT.vsCluster : 1) * rate * DT, 'eat');
           if (tgt.dead) { c.tgt = null; c.hold = 0; c.rest = glut ? 0 : s.tick + Math.round(EAT.rest * (has(s, 'patient') ? TRAIT.patient : 1) * (costs(s, 'quick') ? TRADE.quick : 1) / rate * TPS); }
         }
@@ -777,6 +778,22 @@ function shape(o, site) {
 // 0.4.0 fix round: the optional fields mend, film and the mended cell's rest added are made sane on load (a hand-edited
 // save with negative mends paid protein; a string `owed` pushed tissue over the place's own). Absent fields stay absent.
 const within = (v, lo, hi) => (num(v) ? Math.min(hi, Math.max(lo, v)) : lo);
+function paidCalmCall(o) {
+  const { called, piled } = o.stats;
+  return modern(o) && !wildRun(o) && o.wave > 0 && o.wave < waveCount(o)
+    && Number.isInteger(called) && called > (piled ?? 0);
+}
+function guardSaveLimit(o) {
+  const { guard, stats: st } = o, spots = o.pools.length;
+  const firstWave = num(st.waveAt?.[0]) ? st.waveAt[0] : 0;
+  if (!guard || o.wave < 1 || o.opts.noGuard || guard.at < firstWave
+    || !(st.opened >= spots && st.grown >= 2 * spots) || !num(st.spent)) return 0;
+  // A later Guard overwrites the last one, so older blocks are bounded by cooldown time and total spend.
+  const boardCost = spots * Math.min(...siteFor(o).kinds.map(kind => worth({ kind, lv: 2 })));
+  const paid = Math.floor((st.spent - boardCost) / GUARD.cost);
+  const previous = Math.floor((guard.at - firstWave) / (GUARD.cooldown * TPS));
+  return Math.max(0, Math.min(paid, previous + Number(guard.used && guard.at < o.tick)));
+}
 function sane(o) {
   if (o.opts?.looseLoad) return o; // known bad, for check.mjs
   const st = { ...o.stats }, full = SITES[o.site]?.vit ?? HOSTS.length;
@@ -784,8 +801,9 @@ function sane(o) {
   if ('mended' in st) st.mended = within(st.mended, 0, 1e6);
   if ('filmSecs' in st) st.filmSecs = within(st.filmSecs, 0, 1e7);
   if ('swept' in st) st.swept = Math.floor(within(st.swept, 0, 1e7));
-  if ('legacyPaidCall' in st && (!Number.isInteger(st.legacyPaidCall) || st.legacyPaidCall < 1 || st.legacyPaidCall > o.wave)) delete st.legacyPaidCall;
-  if ('guardSaved' in st && (!Number.isInteger(st.guardSaved) || st.guardSaved < 0 || st.guardSaved > Math.ceil(o.tick / (GUARD.cooldown * TPS)))) delete st.guardSaved;
+  if ('legacyPaidCall' in st && (!Number.isInteger(st.legacyPaidCall) || st.legacyPaidCall < 1 || st.legacyPaidCall > o.wave
+    || !paidCalmCall(o) || !(st.retries > 0 && st.from?.called > 0 && st.from.called <= st.called))) delete st.legacyPaidCall;
+  if ('guardSaved' in st && (!Number.isInteger(st.guardSaved) || st.guardSaved < 0)) delete st.guardSaved;
   if ('owed' in st) st.owed = within(st.owed, 0, Math.max(0, full - (num(o.vit) ? o.vit : 0)));
   const saved = { ...o, stats: st, hosts: o.hosts.map(h => ('skip' in h ? { ...h, skip: Math.floor(within(h.skip, 0, 8 * MEND.skip)) } : h)) };
   if (Object.hasOwn(o, 'guard')) {
@@ -793,28 +811,55 @@ function sane(o) {
     if (obj(g) && Number.isInteger(g.at) && g.at >= 0 && g.at <= o.tick && typeof g.used === 'boolean' && !o.opts.classic) saved.guard = { at: g.at, used: g.used };
     else delete saved.guard;
   }
+  if ('guardSaved' in st) st.guardSaved = Math.min(st.guardSaved, guardSaveLimit(saved));
   return saved;
 }
 const mend = o => { const { x, y, ax, ay } = o.col; return sane({ ...o, col: { ...o.col, ax: num(ax) ? ax : x, ay: num(ay) ? ay : y }, ev: [] }); };
+const waveGroups = [CLASSIC, ...Object.values(SITES), ...Object.values(WILD_SITES)].flatMap(site => site.waves.flat());
+const slowestFoe = Math.min(...Object.values(FOES).map(f => f.speed));
+// Give older wave tables room above today's authored maximum health and arrival delay.
+const mostFoeHp = 3 * Math.max(...waveGroups.map(([k, , , , , hp = 1]) => FOES[k].hp * hp));
+const lastArrival = 2 * TPS * Math.ceil(Math.max(...waveGroups.map(([, n, , gap, offset]) => offset + n * gap + 1)));
+function restoreFoes(o) {
+  const onLane = f => obj(f) && Object.hasOwn(FOES, f.k) && Number.isInteger(f.lane) && f.lane >= 0 && f.lane < SITES[o.site].lanes.length;
+  // Live movement never spawns a slower foe. A positive subnormal speed can still make no progress.
+  const mobile = f => num(f.speed) && f.speed >= slowestFoe;
+  // A checkpoint with an unknown path before the first wave has no running wave to salvage.
+  if (o.wave === 0 && o.foes.some(f => !onLane(f))) return null;
+  const eaters = new Map(o.cells.filter(c => c?.kind === 'eat' && !c.spent && c.hold === 1 && Number.isSafeInteger(c.n)
+    && o.pools[c.n]?.kind === 'eat' && num(c.x) && num(c.y)).map(c => [c.id, c]));
+  const heldByEater = f => {
+    if (f.held === 0) return true;
+    const c = eaters.get(f.held);
+    return Number.isSafeInteger(f.held) && f.held > 0 && c?.tgt === f.id
+      && Math.hypot(c.x - f.x, c.y - f.y) <= FOES[f.k].r + EATER_GRIP + 1e-6;
+  };
+  const ids = new Set();
+  const foes = o.foes.filter(f => {
+    if (!(onLane(f) && Number.isSafeInteger(f.id) && f.id > 0 && !ids.has(f.id)
+      && num(f.d) && f.d >= 0 && [f.x, f.y, f.hp, f.tag].every(num)
+      && num(f.max) && f.max > 0 && f.max <= mostFoeHp && f.hp <= f.max && mobile(f)
+      && heldByEater(f))) return false;
+    ids.add(f.id);
+    return true;
+  });
+  const queue = o.queue.filter(q => onLane(q) && num(q.at) && q.at <= o.tick + lastArrival
+    && num(q.hp) && q.hp > 0 && q.hp <= mostFoeHp && mobile(q));
+  return mend({ ...o, foes, queue });
+}
 // A campaign run (defence:run:v2).
 export function fromSave(o) {
   if (!obj(o) || o.v !== RUN_VERSION || typeof o.site !== 'string' || !Object.hasOwn(SITES, o.site) || !shape(o, SITES[o.site])) return null;
   if (incompatibleChallengeSave(o)) return null;
   if (o.cp != null && typeof o.cp !== 'string') return null;
   { const fs = siteFor(o).films; if (fs && !(Array.isArray(o.films) && o.films.length === fs.length && o.films.every(m => obj(m) && typeof m.up === 'boolean' && num(m.t)))) return null; }
-  const onLane = f => obj(f) && Object.hasOwn(FOES, f.k) && Number.isInteger(f.lane) && f.lane >= 0 && f.lane < SITES[o.site].lanes.length;
-  // A checkpoint with an unknown path before the first wave has no running wave to salvage.
-  if (o.wave === 0 && o.foes.some(f => !onLane(f))) return null;
-  const foes = o.foes.filter(f => onLane(f) && num(f.d) && f.d >= 0 && [f.x, f.y, f.hp, f.tag, f.held].every(num)
-    && num(f.max) && f.max > 0 && num(f.speed) && f.speed >= 0);
-  const queue = o.queue.filter(q => onLane(q) && num(q.at) && num(q.hp) && q.hp > 0 && num(q.speed) && q.speed >= 0);
-  return mend({ ...o, foes, queue, nets: Array.isArray(o.nets) ? o.nets : [] });
+  return restoreFoes({ ...o, nets: Array.isArray(o.nets) ? o.nets : [] });
 }
 // A run saved by rounds 1 and 2 (defence:run:v1): checked exactly as it was then, and continued on the gut under the
 // rules it was begun on (opts.classic: the round 2 waves, no branches, no second chance).
 export function fromOldSave(o) {
   if (!obj(o) || o.v !== SAVE_VERSION || !shape(o, { niches: NICHES, hosts: HOSTS, kinds: KINDS })) return null;
-  return mend({ ...o, v: RUN_VERSION, site: 'gut', opts: { ...o.opts, classic: true }, nets: [], cp: null });
+  return restoreFoes({ ...o, v: RUN_VERSION, site: 'gut', opts: { ...o.opts, classic: true }, nets: [], cp: null });
 }
 // The second chance: a lost run as it stood when the calm before its last wave began. Null when there is none.
 export function canRetry(s) { return !!s && s.phase === 'lost' && typeof s.cp === 'string' && !s.opts.classic && !wildRun(s) && !s.opts.noRetry; }
@@ -830,7 +875,7 @@ export function retry(s) {
   if (o.phase === 'wave' && o.next === o.tick - 1 && o.guard?.at === o.next) delete o.guard;
   // Old calm checkpoints already included the payment. Its amount was never saved, so keep that balance but pay
   // nothing for calling the same wave again. New checkpoints restore the exact pre-payment balance instead.
-  if (o.phase === 'calm' && o.next === o.tick - 1 && o.stats.called > 0) o.stats.legacyPaidCall = o.wave;
+  if (o.phase === 'calm' && o.next === o.tick - 1 && paidCalmCall(o)) o.stats.legacyPaidCall = o.wave;
   o.cp = s.cp; o.stats.retries = (s.stats.retries ?? 0) + 1;
   if (!s.opts.debtRetry) o.prot = Math.max(0, o.prot); // 0.3.2: a checkpoint stored by 0.3.1 after a piled call could hold less than nothing
   if (o.next <= o.tick + TPS) {

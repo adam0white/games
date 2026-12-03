@@ -4,6 +4,27 @@
 // entry that has gone stale shows as "not caught", never as a pass.
 // NOT_HERE: names no line can hold, each with the reason; --mutate=all prints them and does not run them.
 export const MUTANT_LINES = {
+  keeponreset: 'r6cyreset',
+  missingresetsignal: 'r6cyreset',
+  resurrectonreset: 'r6cystale',
+  writebeforereset: 'r6cypendingreset',
+  finishbeforereset: 'r6cypendingreset',
+  unboundedarchive: 'r6cyarchive',
+  unorderedarchive: 'r6cyarchive',
+  normalizewithoutarchive: 'r6cynormalize',
+  finishlegacy: 'r6cylegacycard',
+  ignorecardawards: 'r6cycardaward',
+  guardshovestray: 'r6cguardroom',
+  restoreslowfoe: 'r6cfoespeed',
+  restorebadholder: 'r6cfoeholder',
+  restoredistantgrip: 'r6cfoeholder',
+  restoreguardcredit: 'r6cguardhistory',
+  restorecallcredit: 'r6ccallhistory',
+  restoreinfinitehp: 'r6cfoeholder',
+  restorelatearrival: 'r6cfoeholder',
+  exactlessonsignal: 'r6csignal',
+  hideunsettledmend: 'r6cmended',
+  expirylookson: 'r6ccall',
   a1: 'A1,y2',
   a2: 'A2',
   a3: 'A3,z8',
@@ -187,6 +208,17 @@ export const MUTANT_LINES = {
 };
 
 export const COLD_PAGE_MUTATIONS = {
+  keeponreset: [['if (camp.isAwardKey(key) || camp.isChallengeKey(key)) localStorage.removeItem(key);', 'void key;']],
+  missingresetsignal: [['if (!write(camp.CAMPAIGN_KEY, raw ?? JSON.stringify(blank))) return false;', '']],
+  resurrectonreset: [['if (reset) { knownAwards.clear(); C = camp.fresh(); }', 'if (reset) knownAwards.clear();']],
+  writebeforereset: [['function storeCamp() {\n  if (resetPending()) return;', 'function storeCamp() {']],
+  finishbeforereset: [['function finish() {\n  if (resetPending()) return;', 'function finish() {']],
+  unboundedarchive: [['const last = keys[2] ??', 'const last = null ??'], ['for (const key of keys.slice(3)) localStorage.removeItem(key);', '']],
+  unorderedarchive: [['.sort((a, b) => archiveSlot(a) - archiveSlot(b))', '']],
+  normalizewithoutarchive: [['camp.needsArchive(firstCampaign, activeCampaign)', 'campRefused'], ['const preserved = !camp.needsArchive(raw, there) || archiveCampaign(raw);', 'const preserved = !campRefused || archiveCampaign(raw);']],
+  guardshovestray: [["$('guardSlot').hidden = changing() || (!guardEnabled && !left);", "$('guardSlot').hidden = changing() || (!boardFilled && !left);"]],
+  hideunsettledmend: [['tr.mends > 0 || tr.mended > 0', 'tr.mended > 0']],
+  expirylookson: [['if (!callArmed()) { callArm = tn + 4000;', 'if (!callArmed() || tn > callArm) { callArm = tn + 4000;']],
   onetapchallenge: [["(!live && !challenge)", "!live"]],
   challengearmstale: [[" && armed.waitingNow === waitingNow && armed.oldNow === oldNow", ""]],
   nohistorycard: [["camp.challengeBest(id, read)", "0"]],
@@ -198,7 +230,7 @@ export const COLD_PAGE_MUTATIONS = {
   filmwithstatus: [["counter.hidden = stood === null && swept === null;", "counter.hidden = sel !== null || (stood === null && swept === null);"]],
   burntenth: [["const burnt = s.stats.burned;", "const burnt = Math.round(s.stats.burned * 10) / 10;"]],
   endburntenth: [["b: loose(tr.burned) })],", "b: loose(Math.round(tr.burned * 10) / 10) })],"]],
-  noeventarchive: [["!camp.loadRaw(raw)) archiveCampaign(raw);", "!camp.loadRaw(raw)) void 0;"]],
+  noeventarchive: [["camp.needsArchive(raw)) archiveCampaign(raw);", "camp.needsArchive(raw)) void 0;"]],
   quietcallprompt: [["$('status').setAttribute('data-pending', String(confirming));", ""]],
   nocrowd: [["const n = crowdSignal();", "const n = null;"]],
   nodirectmend: [["const h = mendAt() ?? quickMend(mendTip());", "const h = mendAt();"]],
@@ -210,11 +242,14 @@ export const COLD_PAGE_MUTATIONS = {
   staleeyeforecast: [["inspect.what === 'gap' ? gapCard(inspect.lane) : inspect.card", "inspect.card"]],
 };
 export const COLD_WORD_MUTATIONS = {
+  exactlessonsignal: ['teachCard', 'Signal: every pool in the ring acts {x} for {secs} s. It burns {n} of your own tissue each time: the number on the button. This first one is free.'],
   longhud: ['cap_tissue_burn', 'of {n} · signals −{b}'],
   mendjargon: ['heal_2', 'mending'],
   scarnames: ['whyScar', 'scarred cells ({n})'],
 };
 export const COLD_FILE_MUTATIONS = {
+  finishlegacy: ['../small/marks.js', 'const c = camp.readProgress(raw, prefs, read);', 'if (raw === null && prefs()?.wins > 0) return { score: prefs().runs, finished: true };\n    const c = camp.readProgress(raw, prefs, read);'],
+  ignorecardawards: ['../small/marks.js', 'const c = camp.readProgress(raw, prefs, read);', 'const c = camp.loadRaw(raw) ?? camp.fresh();'],
   sellcoin: ['index.html', 'id="sellProtein"', 'id="greenCoin"'],
   endnavscroll: ['index.html', 'id="endNav"', 'id="scrollNav"'],
   nomapdrawing: ['style.css', '#bodyMap { display: block; width: 55px;', '#bodyMap { display: none; width: 55px;'],
@@ -223,6 +258,13 @@ export const COLD_FILE_MUTATIONS = {
 
 // Run the selected pure sim with one source change in memory. This keeps test switches out of live save validation.
 export const SIM_MUTATIONS = {
+  restoreslowfoe: [['num(f.speed) && f.speed >= slowestFoe', 'num(f.speed) && f.speed >= 0']],
+  restorebadholder: [['&& heldByEater(f)', '']],
+  restoredistantgrip: [['&& Math.hypot(c.x - f.x, c.y - f.y) <= FOES[f.k].r + EATER_GRIP + 1e-6', '']],
+  restoreguardcredit: [['Math.min(st.guardSaved, guardSaveLimit(saved))', 'st.guardSaved']],
+  restorecallcredit: [['|| !paidCalmCall(o) || !(st.retries > 0 && st.from?.called > 0 && st.from.called <= st.called)', '']],
+  restoreinfinitehp: [['&& f.max <= mostFoeHp', '']],
+  restorelatearrival: [['&& q.at <= o.tick + lastArrival', '']],
   callafterpay: [['if (modern(s) && !wildRun(s)) saveBeforeWave(s);', '']],
   oldcallguard: [[`if (o.phase === 'wave' && o.next === o.tick - 1 && o.guard?.at === o.next) delete o.guard;`, '']],
   oldcalmpaysagain: [['s.stats.legacyPaidCall === s.wave ? 0 : ', '']],
@@ -230,7 +272,7 @@ export const SIM_MUTATIONS = {
   guardextrajunk: [['saved.guard = { at: g.at, used: g.used };', 'saved.guard = g;']],
   guardcountjunk: [['delete st.guardSaved;', 'void 0;']],
   queuelanejunk: [['o.queue.filter(q => onLane(q) &&', 'o.queue.filter(q =>']],
-  foedistancejunk: [['onLane(f) && num(f.d) && f.d >= 0', 'onLane(f)']],
+  foedistancejunk: [['&& num(f.d) && f.d >= 0', '']],
   foelanejunk: [['Number.isInteger(f.lane) &&', 'num(f.lane) &&']],
   guardprice: [['GUARD = { cost: 4,', 'GUARD = { cost: 5,']],
   guardduration: [['cost: 4, secs: 14, cooldown:', 'cost: 4, secs: 15, cooldown:']],

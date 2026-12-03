@@ -264,7 +264,7 @@ line('r6bfuzz. junk foe geometry and Guard fields drop on restore and never pois
   }
   const extra = { ...good, guard: { at: 10, used: false, junk: NaN } };
   assert.deepEqual(fromSave(extra).guard, { at: 10, used: false }, 'unknown Guard fields survived');
-  const badQueue = { ...good, queue: [{ at: 21, k: 'bac', lane: 0.5, hp: 3, speed: 4 }] };
+  const badQueue = { ...good, queue: [{ at: 21, k: 'bac', lane: 0.5, hp: 3, speed: 22 }] };
   assert.deepEqual(fromSave(badQueue).queue, [], 'an invalid arrival survived');
   const badCount = { ...good, stats: { ...good.stats, guardSaved: Infinity } };
   assert.equal(fromSave(badCount).stats.guardSaved, undefined, 'an invalid Guard count survived');
@@ -448,10 +448,10 @@ function coldFile(name) {
   assert.ok(original.includes(from), `mutation ${mutate}: the line it changes is gone`);
   return original.replace(from, to);
 }
-if (mutate === 'a1') swapIn('if ((!live && !challenge) || (namedRun && armed.challenge === challenge)) {', 'if (true) {');
+if (mutate === 'a1') swapIn('if (restart || (!live && !challenge) || (namedRun && armed.challenge === challenge)) {', 'if (true) {');
 if (mutate === 'a2') swapIn("if (s === completed && screen === 'play') show('end');", "if (s === completed) show('end');");
 if (mutate === 'a3') swapIn("if (canRetry(s) && opts.get('retry') === 'on' && ownsCheckpoint()) writeCheckpoint(s); else forget();", 'forget();');
-if (mutate === 'a4') { swapIn('catch (err) { console.error(err); return null; } };', "catch (err) { write(RUN_KEY, 'null'); return null; } };"); swapIn('  if (campRefused) return;\n  campYes = false;', '  campYes = false;'); }
+if (mutate === 'a4') { swapIn('catch (err) { console.error(err); return null; } };', "catch (err) { write(RUN_KEY, 'null'); return null; } };"); swapIn('  if (campRefused || !preserved) return;', '  if (!preserved) return;'); }
 if (mutate === 'a5') { swapIn('if (read(RUN_KEY) === checkpoint && read(SAVE_KEY) === oldSeen) return;', 'if (read(RUN_KEY) === checkpoint) return;'); swapIn('if (readJson(SAVE_KEY, null) !== null && read(SAVE_KEY) === oldSeen && (tookOld || parse(oldSeen, fromOldSave) === null)) {', 'if (readJson(SAVE_KEY, null) !== null) {'); }
 if (mutate === 'tapthrough') swapIn("  if (asked) { lastHud = ''; return; }\n", '');
 if (mutate === 'quiettap') swapIn("else { endHold(); toast(t('signal')); rec.event('signal_short', { wave: s?.wave ?? 0 });", 'else { endHold();');
@@ -471,12 +471,12 @@ if (mutate === 'onetapswap') swapIn("if (!(pending.t === 'swap' && pending.kind 
 if (mutate === 'noretrytip') swapIn("if (retryTip && s.phase === 'calm') return", "if (false) return");
 if (mutate === 'nospotcard') swapIn("if (w && w.n === sel && !w.swap && !w.mute && w.why !== 'host') return", "if (false) return");
 if (mutate === 'onetapcall') swapIn("if (!callArmed()) { callArm = tn + 4000;", "if (false) { callArm = tn + 4000;");
-if (mutate === 'callforever') swapIn("const callArmed = () => callArm >= 0 && performance.now() <= callArm;", "const callArmed = () => callArm >= 0;");
+if (mutate === 'callforever') swapIn('performance.now() > callArm || !canCall(s)', '!canCall(s)');
 if (mutate === 'noguard') swapIn("if (statusBack && tn - statusBack < 500) return;", "");
 if (mutate === 'swapalways') swapIn("t(s.prot >= w.cost ? 'need_swap' : 'need_swap_short'", "t(true ? 'need_swap' : 'need_swap_short'");
 if (mutate === 'holdany') swapIn(" && (sel === null || sel === teachPool());", ";");
 if (mutate === 'nonear') swapIn("if (near !== null && near !== sel) {", "if (false) {");
-if (mutate === 'noghost') swapIn("(empty && !there && k === 'help') || (chg", "(chg");
+if (mutate === 'noghost') swapIn('b.hidden = !(empty || chg) || (!there && !ghost);', 'b.hidden = !(empty || chg) || (empty && ghost) || (!there && !ghost);');
 if (mutate === 'usedagain') swapIn("t(again && !hope ? 'retriedSoFar' : 'usedRetry'", "t('usedRetry'");
 if (mutate === 'noburnbar') swapIn("$('burnBar').style.width = `${100 * Math.min(burnt, here.vit - vit) / here.vit}%`;", "$('burnBar').style.width = '0%';");
 if (mutate === 'nosoon') swapIn("else if (cl?.soon.length && hintsOn()) toast(", "else if (false) toast(");
@@ -491,19 +491,19 @@ if (mutate === 'oldcost') swapIn("signalFree(s) ? t('signalFree') : t('signalCos
 if (mutate === 'roundprice') swapIn("const signalPrice = () => Math.round(signalCost(s) * 100) / 100;", "const signalPrice = () => Math.round(signalCost(s) * 10) / 10;");
 if (mutate === 'nofilmcount') swapIn("stood = here.films && !s.opts.classic ? Math.floor(", "stood = false ? Math.floor(");
 if (mutate === 'noslotsaid') swapIn("t(camp.slots(C) < 2 ? 'slot2' : 'slot2Open', { n: camp.SECOND_SLOT })", "camp.slots(C) < 2 ? t('slot2', { n: camp.SECOND_SLOT }) : ''");
-if (mutate === 'onetapcamp') swapIn('if (campRefused && !(same && armed.camp)) {', 'if (false) {');
+if (mutate === 'onetapcamp') swapIn('if (reset && !(same && armed.camp && armed.raw === raw)) {', 'if (false) {');
 if (mutate === 'a4gap') swapIn('  if (there) C = camp.merge(C, there);\n', '');
-if (mutate === 'noawardmirror') swapIn('  if (preserved) camp.keepAwards(C, read, write);', '');
-if (mutate === 'noawardread') swapIn('let C = camp.readAwards(activeCampaign ?? (campRefused ? camp.fresh() : camp.fromOldPrefs(readJson(PREFS, null))), read);', 'let C = activeCampaign ?? camp.fresh();');
-if (mutate === 'noarchive') swapIn('  if (read(key) !== null || !write(key, raw)) return false;', '');
-if (mutate === 'latearchive') swapIn('if (campRefused) archiveCampaign(firstCampaign);', '');
-if (mutate === 'reusearchive') swapIn('const key = camp.UNREADABLE + crypto.randomUUID();', "const key = camp.UNREADABLE + 'single';");
+if (mutate === 'noawardmirror') swapIn('  if (preserved) mirrorAwards(C);', '');
+if (mutate === 'noawardread') swapIn('let C = camp.readProgress(firstCampaign, () => readJson(PREFS, null), readAward);', 'let C = activeCampaign ?? camp.fresh();');
+if (mutate === 'noarchive') swapIn(' && !write(last, newest)', '');
+if (mutate === 'latearchive') swapIn('archiveCampaign(camp.needsArchive(firstCampaign, activeCampaign) ? firstCampaign : null);', '');
+if (mutate === 'reusearchive') swapIn('`${camp.UNREADABLE}defe000${keys.length}${crypto.randomUUID().slice(8)}`', "camp.UNREADABLE + 'single'");
 if (mutate === 'alwayssecondpatch') swapIn("t('filmSoon', { n: patch + 1, g: FILM.grow })", "t('filmSoon', { n: 2, g: FILM.grow })");
 if (mutate === 'fixedeyeholds') swapIn('n: ORDER.filter(site => camp.held(C, site)).length, of: ORDER.length', 'n: ORDER.length, of: ORDER.length');
 if (mutate === 'a5gap') swapIn(' && (tookOld || parse(oldSeen, fromOldSave) === null)) {', ') {');
 if (mutate === 'nomarrow') swapIn("$('endMarrow').hidden = !(r.won && (newTraits.length > 0 || free));", "$('endMarrow').hidden = true;");
 if (mutate === 'oldagain') swapIn("(parse(checkpoint, fromSave) === null || (!!run.opts.classic && parse(oldSeen, fromOldSave)?.seed === run.seed));", "parse(checkpoint, fromSave) === null;");
-if (mutate === 'campearly') swapIn('  if ((!live && !challenge) || (namedRun && armed.challenge === challenge)) {', '  if (campRefused && same && armed.camp) { campRefused = false; campYes = true; }\n  if ((!live && !challenge) || (namedRun && armed.challenge === challenge)) {');
+if (mutate === 'campearly') swapIn('  if (restart || (!live && !challenge) || (namedRun && armed.challenge === challenge)) {', '  if (campRefused && same && armed.camp) resetCampaign(raw);\n  if (restart || (!live && !challenge) || (namedRun && armed.challenge === challenge)) {');
 if (mutate === 'latemendtip') swapIn("if (mendable(s, e.h) && !saidOnce.has('mend') && hintsOn()) {", "if (false) {");
 if (mutate === 'soldblame') swapIn("a.key === 'sold_back' && siteId && explain.closures(siteId).length ? 'sold_back_shut' : a.key", "a.key");
 if (mutate === 'cloudtwice') swapIn("explain.growth(p.kind, 1, br).changes.some(c => c.key === 'range') ? t('alsoWider') : ''", "true ? facts(explain.growth(p.kind, 1, br)) : ''");
@@ -516,8 +516,8 @@ if (mutate === 'nowildaward') swapIn('gained = camp.record(C, r);', 'gained = r.
 if (mutate === 'noending') swapIn("const complete = r.won && !r.wild && i === ORDER.length - 1 && camp.allHeld(C);", "const complete = false;");
 if (mutate === 'ringalways') swapIn("const whereThreat = previewWarning(w) ? '' : '_live';", "const whereThreat = '';");
 const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
-function page(initial, { old = null, conf = {}, store = {}, failWrite = () => false } = {}) {
-  const events = {}, elements = {}, writes = [], recs = [], timers = [];
+function page(initial, { old = null, conf = {}, store = {}, failWrite = () => false, reverseStorage = false } = {}) {
+  const events = {}, elements = {}, writes = [], removals = [], recs = [], timers = [];
   const data = new Map([...(initial ? [[RUN_KEY, JSON.stringify(toSave(initial))]] : []), ...(old ? [[SAVE_KEY, old]] : []), ...Object.entries(store)]);
   const set = { hints: 'on', speed: '1', buy: 'preview', names: 'on', retry: 'on', ...conf };
   let clock = 0;
@@ -535,7 +535,11 @@ function page(initial, { old = null, conf = {}, store = {}, failWrite = () => fa
   const globals = {
     ...sim, PLANNED, camp, explain, console: { ...console, error: noop }, window: {}, performance: { now: () => clock }, matchMedia: () => ({ matches: false }),
     URLSearchParams, crypto: webcrypto, location: { search: '' }, devicePixelRatio: 1, innerWidth: 800, innerHeight: 600,
-    localStorage: { get length() { return data.size; }, key: i => [...data.keys()][i] ?? null },
+    localStorage: {
+      get length() { return data.size; },
+      key: i => [...data.keys()][reverseStorage ? data.size - i - 1 : i] ?? null,
+      removeItem: key => { if (data.delete(key)) removals.push(key); },
+    },
     document: { getElementById: element, createElement: () => make('new'), querySelectorAll: () => [], addEventListener: noop, body: { append: noop, classList: { toggle: noop } } },
     addEventListener: listen, getComputedStyle: () => ({}),
     read: (key, fallback = null) => data.get(key) ?? fallback, write: (key, value) => put(key, String(value)),
@@ -549,7 +553,7 @@ function page(initial, { old = null, conf = {}, store = {}, failWrite = () => fa
   };
   const run = code => runInNewContext(code, globals);
   run(leave + source);
-  return { data, writes, recs, later: () => { for (const fn of timers.splice(0)) fn(); }, text: id => String(element(id).textContent ?? ''), shown: id => element(id).hidden === false, fire: (type, event) => (events[type] ?? assert.fail(`nothing listens for ${type}`)).forEach(fn => fn(event)), run, state: () => JSON.parse(JSON.stringify(globals.window.defenceState())), time: ms => { clock = ms; } };
+  return { data, writes, removals, recs, later: () => { for (const fn of timers.splice(0)) fn(); }, text: id => String(element(id).textContent ?? ''), shown: id => element(id).hidden === false, fire: (type, event) => (events[type] ?? assert.fail(`nothing listens for ${type}`)).forEach(fn => fn(event)), run, state: () => JSON.parse(JSON.stringify(globals.window.defenceState())), time: ms => { clock = ms; } };
 }
 
 // ---------------------------------------------------------------- round 3.1, A: what the code review found
@@ -572,18 +576,24 @@ line('r6c. the tray offers a priced guard separately from calling a wave', () =>
 });
 const R3 = name => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8');
 const lose = p => p.run('s.vit = 0.001; s.foes.push({ id: 9e6, k: "bac", lane: 0, d: 1e4, x: 0, y: 0, hp: 1, max: 1, speed: 1, tag: 0, held: 0 }); step(s); for (const e of s.ev) handle(e); s.ev.length = 0;');
-line('r6small. the small games card credits marks only from held places', () => {
-  const src = readFileSync(new URL('../small/marks.js', import.meta.url), 'utf8');
+function defenceProgress(read) {
+  const src = coldFile('../small/marks.js');
   let reader = src.slice(src.indexOf('  defence() {'), src.indexOf('  // Know Each Other'));
   if (mutate === 'unheldmarks') {
-    const valid = 'camp.readAwards(camp.loadRaw(read(camp.CAMPAIGN_KEY)) ?? camp.fresh(), read)';
+    const valid = 'camp.readProgress(raw, prefs, read)';
     assert.ok(reader.includes(valid), 'the line it changes is gone');
-    reader = reader.replace(valid, 'JSON.parse(read(camp.CAMPAIGN_KEY))');
+    reader = reader.replace(valid, 'JSON.parse(raw)');
   }
+  return JSON.parse(runInNewContext(`JSON.stringify(({${reader}}).defence())`, { camp, ORDER, read, J: key => JSON.parse(read(key)), num: v => v ?? 0 }));
+}
+line('r6small. the small games card credits marks only from held places', () => {
   const save = { ...camp.fresh(), sites: { eye: { held: false, whole: true, third: true } } };
   const read = key => key === camp.CAMPAIGN_KEY ? JSON.stringify(save) : null;
-  const mark = runInNewContext(`JSON.stringify(({${reader}}).defence())`, { camp, ORDER, read, J: key => JSON.parse(read(key)), num: v => v ?? 0 });
-  assert.deepEqual(JSON.parse(mark), { score: 0, finished: false });
+  assert.deepEqual(defenceProgress(read), { score: 0, finished: false });
+});
+line('r6cylegacycard. the small games card and game read a legacy win at 90% as two of fifteen', () => {
+  const p = page(null, { store: { 'defence:prefs': '{"wins":1,"runs":3,"best":0.9}' } });
+  assert.deepEqual(defenceProgress(key => p.data.get(key) ?? null), { score: p.state().marks, of: 15, finished: false });
 });
 let historyCamp = camp;
 if (mutate === 'winhistoryonly') {
@@ -753,6 +763,107 @@ line('r6store1. older builds cannot erase the Eye or any campaign diamond, and s
   assert.equal(alreadyEarned.writes.some(([key]) => key === camp.CAMPAIGN_KEY), false, 'initial read rewrote the primary');
   const oldWrite = page(null, { store: { ...Object.fromEntries(alreadyEarned.data), [camp.CAMPAIGN_KEY]: JSON.stringify(updated) } });
   assert.equal(oldWrite.state().marks, 15, 'opening an existing 0.5 save did not protect it before an older writer');
+});
+const earnedCampaign = () => {
+  const c = camp.fresh(), data = {};
+  for (const id of ORDER) c.sites[id] = { held: true, whole: true, third: true, best: 1, plays: 2, wild: true };
+  camp.keepAwards(c, key => data[key] ?? null, (key, value) => { data[key] = value; });
+  return { ...data, 'defence:challenge:v1:gut:5': '1', [camp.CAMPAIGN_KEY]: JSON.stringify(c) };
+};
+line('r6cysite. Start this place over restarts a run and keeps the same campaign awards', () => {
+  const p = page(going(), { store: earnedCampaign() });
+  assert.equal(p.state().marks, 15);
+  p.fire('again2:click'); p.fire('again2:click');
+  assert.equal(p.state().screen, 'play'); assert.equal(p.state().wave, 0);
+  assert.equal(p.state().marks, 15);
+  assert.equal(camp.challengeBest('gut', key => p.data.get(key)), 5);
+});
+line('r6cyreset. confirmed campaign resets erase award and challenge keys before starting a new Gut run', () => {
+  for (const state of ['valid', 'malformed', 'absent']) {
+    const store = { ...earnedCampaign(), unrelated: 'keep', 'defence:prefs': '{"wins":1,"best":0.9}' };
+    if (state === 'malformed') store[camp.CAMPAIGN_KEY] = 'bad bytes';
+    if (state === 'absent') delete store[camp.CAMPAIGN_KEY];
+    const p = page(null, { store }), button = state === 'malformed' ? 'play' : 'startCampaign';
+    assert.equal(p.state().marks, 15);
+    p.fire(`${button}:click`);
+    assert.equal(p.data.get(camp.CAMPAIGN_KEY), store[camp.CAMPAIGN_KEY]);
+    assert.equal(camp.challengeBest('gut', key => p.data.get(key)), 5);
+    p.fire(`${button}:click`);
+    assert.deepEqual([p.state().screen, p.state().site, p.state().marks], ['play', 'gut', 0]);
+    assert.ok(p.removals.includes(camp.CAMPAIGN_KEY), 'the reset did not signal other tabs through primary removal');
+    assert.ok([...p.data.keys()].every(key => !camp.isAwardKey(key) && !key.startsWith('defence:challenge:v1:')));
+    assert.equal(p.data.get('unrelated'), 'keep');
+    assert.equal(p.data.get('defence:prefs'), store['defence:prefs']);
+    assert.equal(page(null, { store: Object.fromEntries(p.data) }).state().marks, 0);
+  }
+});
+line('r6cystale. a second current tab discards reset awards while an older writer’s overwrite preserves them', () => {
+  const original = earnedCampaign();
+  const p = page(null, { store: original });
+  const raw = JSON.stringify(camp.fresh());
+  p.data.set(camp.CAMPAIGN_KEY, raw);
+  p.fire('storage', { key: camp.CAMPAIGN_KEY, oldValue: original[camp.CAMPAIGN_KEY], newValue: raw });
+  assert.equal(p.state().marks, 15, 'an overwrite without a reset erased earned awards');
+  const keys = [...p.data.keys()].filter(key => camp.isAwardKey(key) || key.startsWith('defence:challenge:v1:'));
+  for (const key of keys) p.data.delete(key);
+  for (const key of keys) p.fire('storage', { key, oldValue: '1', newValue: null });
+  p.fire('storage', { key: camp.CAMPAIGN_KEY, oldValue: raw, newValue: null });
+  p.fire('storage', { key: camp.CAMPAIGN_KEY, oldValue: null, newValue: raw });
+  p.run('storeCamp()');
+  assert.equal(p.state().marks, 0, 'the second tab restored the erased awards');
+  assert.ok(keys.every(key => !p.data.has(key)));
+});
+line('r6cypendingreset. a tab cannot restore reset awards or challenge progress before its storage event arrives', () => {
+  const store = earnedCampaign();
+  const stale = page(newRun(19, { wild: true }, 'gut'), { store });
+  stale.fire('play:click');
+  const other = page(null, { store: Object.fromEntries(stale.data) });
+  other.fire('startCampaign:click'); other.fire('startCampaign:click');
+  stale.data.clear();
+  for (const [key, raw] of other.data) stale.data.set(key, raw);
+  stale.run('storeCamp()');
+  stale.run("s.wave = 6; s.phase = 'lost'; s.vit = 0; finish()");
+  const read = key => stale.data.get(key) ?? null;
+  assert.equal(camp.challengeBest('gut', read), 0, 'a revoked run wrote challenge history');
+  assert.equal(camp.marksTotal(camp.readProgress(read(camp.CAMPAIGN_KEY), () => null, read)), 0, 'a stale writer restored erased campaign awards');
+});
+line('r6cycardaward. the small games card and game keep marks after an older writer lowers the campaign', () => {
+  const low = camp.fresh();
+  const store = { ...earnedCampaign(), [camp.CAMPAIGN_KEY]: JSON.stringify(low) };
+  const p = page(null, { store });
+  assert.equal(p.state().marks, 15);
+  assert.deepEqual(defenceProgress(key => store[key] ?? null), { score: p.state().marks, of: 15, finished: true });
+});
+line('r6cyarchive. the archive holds three exact copies across reloads and replaces the last entry', () => {
+  const prefix = camp.UNREADABLE, key = camp.CAMPAIGN_KEY;
+  let store = {};
+  for (const raw of ['  {1', '  {2', '  {3', '  {4', '  {5']) {
+    const p = page(null, { store: { ...store, [key]: raw } });
+    store = Object.fromEntries(p.data);
+  }
+  const archives = data => [...data].filter(([name]) => name.startsWith(prefix));
+  const p = page(null, { store });
+  assert.deepEqual(archives(p.data).map(([, raw]) => raw), ['  {1', '  {2', '  {5']);
+  assert.equal(p.writes.length, 0, 'reopening identical bytes wrote another archive');
+  p.fire('storage', { key, newValue: '  {6' });
+  assert.deepEqual(archives(p.data).map(([, raw]) => raw), ['  {1', '  {2', '  {6']);
+  const reversed = page(null, { store: { ...Object.fromEntries(p.data), [key]: '  {7' }, reverseStorage: true });
+  assert.deepEqual(archives(reversed.data).map(([, raw]) => raw), ['  {1', '  {2', '  {7']);
+  const legacy = page(null, { store: { ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`${prefix}old${i}`, `bad${i}`])), [key]: JSON.stringify(camp.fresh()) } });
+  assert.deepEqual(archives(legacy.data).map(([, raw]) => raw), ['bad0', 'bad1', 'bad4']);
+});
+line('r6cynormalize. accepted campaign bytes are archived before omitted marks are filled in', () => {
+  const key = camp.CAMPAIGN_KEY, raw = '  {"v":1,"sites":{"gut":{"held":true,"best":0.7,"plays":1}},"traits":[],"seen":{},"runs":1}  ';
+  const p = page(null, { store: { [key]: raw } });
+  assert.equal(p.state().marks, 1);
+  p.fire('play:click');
+  const archiveAt = p.writes.findIndex(([name, bytes]) => name.startsWith(camp.UNREADABLE) && bytes === raw);
+  const normalizedAt = p.writes.findIndex(([name]) => name === key);
+  assert.ok(archiveAt >= 0 && archiveAt < normalizedAt, 'normalized bytes were saved without an earlier exact archive');
+  assert.equal(JSON.parse(p.data.get(key)).sites.gut.third, false);
+  const blocked = page(null, { store: { [key]: raw }, failWrite: name => name.startsWith(camp.UNREADABLE) });
+  blocked.fire('play:click');
+  assert.equal(blocked.data.get(key), raw, 'an unavailable archive lost the original bytes');
 });
 line('r6store4. each malformed campaign is archived verbatim before replacement and old copies survive later repairs', () => {
   const bad1 = '  {broken\n', bad2 = '   <!bad>  ';
@@ -2736,6 +2847,187 @@ line('r6coldeye. the Eye preview and gap inspector label exact counts as a start
   assert.equal(p.run('JSON.stringify(inspect.card.chips)'), p.run('JSON.stringify(nextByLane(s).filter(e => e.lane === 0))'));
   p.run("s.phase = 'wave'");
   assert.equal(p.run('cardNow().chips'), null, 'the gap still forecasts a wave that began while the card was open');
+});
+
+line('r6cfoespeed. restored foes and arrivals move, and dropping immobile foes lets the wave end', () => {
+  const { fromSave, fromOldSave, newRun, spawnFoe, step, toSave, TPS } = testedSim;
+  for (const classic of [false, true]) {
+    const s = newRun(2, classic ? { classic: true } : {}, classic ? 'gut' : 'eye');
+    Object.assign(s, { tick: 20, phase: 'wave', wave: 1 });
+    spawnFoe(s, 'bac', 0, 150);
+    const good = toSave(s);
+    for (const speed of [0, -1, Number.MIN_VALUE, NaN, Infinity, null, '22']) {
+      good.foes.push({ ...good.foes[0], id: s.id++, speed });
+      good.queue.push({ at: 21, k: 'bac', lane: 0, hp: 3, speed });
+    }
+    const back = classic ? fromOldSave({ ...good, v: 1 }) : fromSave(good);
+    assert.deepEqual(back.foes, [good.foes[0]], 'an immobile foe survived');
+    assert.deepEqual(back.queue, [], 'an immobile arrival survived');
+    for (let i = 0; i < 100 * TPS && back.phase === 'wave'; i++) step(back);
+    assert.equal(back.phase, 'calm', 'the restored wave stalled');
+  }
+});
+
+line('r6cfoeholder. restored grips belong to the Eater targeting that foe', () => {
+  const { act, fromSave, newRun, spawnFoe, step, toSave } = testedSim;
+  const s = newRun(2, {}, 'eye');
+  s.prot = 40;
+  assert.ok(act(s, { t: 'open', n: 0, kind: 'eat' }));
+  assert.ok(act(s, { t: 'open', n: 1, kind: 'rush' }));
+  Object.assign(s, { phase: 'wave', wave: 1 });
+  s.queue.push({ at: 1000, k: 'bac', lane: 0, hp: 30, speed: 22 });
+  spawnFoe(s, 'bac', 0, 205);
+  const eater = s.cells.find(c => c.kind === 'eat');
+  const rusher = s.cells.find(c => c.kind === 'rush');
+  for (let i = 0; i < 40 && !s.foes[0].held; i++) step(s);
+  assert.equal(s.foes[0].held, eater.id, 'setup never grasped a foe');
+  const good = toSave(s);
+  for (const held of [-1, 1.5, rusher.id, eater.id, 1000, null, '0']) {
+    good.foes.push({ ...good.foes[0], id: s.id++, held });
+  }
+  good.foes.push({ ...good.foes[0], id: s.id++, held: 0 });
+  const back = fromSave(good);
+  assert.deepEqual(back.foes, [good.foes[0], good.foes.at(-1)], 'an invalid grip survived or a genuine foe was dropped');
+  const stuck = toSave(s);
+  Object.assign(stuck.foes[0], { hp: Number.MAX_VALUE, max: Number.MAX_VALUE });
+  stuck.queue[0].at = Number.MAX_VALUE;
+  const salvaged = fromSave(stuck);
+  assert.deepEqual([salvaged.foes.length, salvaged.queue.length], [0, 0], 'a foe that cannot die or arrive was retained');
+  step(salvaged);
+  assert.equal(salvaged.phase, 'calm');
+  const distant = toSave(s);
+  distant.cells.find(c => c.id === eater.id).x = 1e308;
+  assert.deepEqual(fromSave(distant).foes, [], 'an Eater outside grip range held a foe in place');
+});
+
+line('r6cguardhistory. restored Guard credit stays inside the run’s eligible paid history', () => {
+  const { act, fromSave, GUARD, laneLength, newRun, result, spawnFoe, step, toSave, TPS } = testedSim;
+  const s = newRun(3, {}, 'airway');
+  Object.assign(s, { tick: 600, wave: 1 });
+  s.stats.waveAt.push(300);
+  s.stats.guardSaved = 1;
+  assert.equal(result(fromSave(toSave(s))).guardSaved, 0, 'first calm credited Guard without a fully grown board');
+  s.guard = { at: s.tick - 1, used: true };
+  assert.equal(result(fromSave(toSave(s))).guardSaved, 0, 'a fake Guard passed without opening or growing a pool');
+  delete s.guard;
+  delete s.stats.guardSaved;
+  s.prot = 999;
+  for (let n = 0; n < s.pools.length; n++) {
+    assert.ok(act(s, { t: 'open', n, kind: 'rush' }));
+    assert.ok(act(s, { t: 'grow', n }));
+    assert.ok(act(s, { t: 'grow', n }));
+  }
+  s.phase = 'wave';
+  s.queue.push({ at: 2000, k: 'bac', lane: 0, hp: 30, speed: 22 });
+  assert.ok(act(s, { t: 'guard' }));
+  const unused = toSave(s);
+  unused.stats.guardSaved = 1;
+  assert.equal(result(fromSave(unused)).guardSaved, 0, 'the first unused Guard earned credit');
+  spawnFoe(s, 'bac', 0, laneLength(0, 'airway'));
+  step(s);
+  const one = toSave(s);
+  assert.equal(result(fromSave(one)).guardSaved, 1, 'a real block lost credit');
+  s.tick += GUARD.cooldown * TPS;
+  assert.ok(act(s, { t: 'guard' }));
+  const replacement = toSave(s);
+  replacement.stats.guardSaved = 3;
+  assert.equal(result(fromSave(replacement)).guardSaved, 1, 'an unused replacement erased or manufactured credit');
+  replacement.guard.used = true;
+  replacement.stats.spent -= GUARD.cost;
+  assert.equal(result(fromSave(replacement)).guardSaved, 1, 'an unpaid replacement earned credit');
+});
+
+line('r6ccallhistory. only a paid calm Call on a legacy retry keeps the earlier bonus', () => {
+  const { act, fromSave, newRun, retry, step, toSave, TPS } = testedSim;
+  const s = newRun(5);
+  Object.assign(s, { tick: 600, wave: 1, prot: 0, next: 600 + 14 * TPS });
+  s.stats.waveAt.push(300);
+  s.stats.legacyPaidCall = 1;
+  const forged = fromSave(toSave(s));
+  assert.ok(act(forged, { t: 'call' }));
+  assert.equal(forged.prot, 3, 'a run with no Calls lost its bonus');
+  s.stats.called = 1;
+  const unrelated = fromSave(toSave(s));
+  assert.ok(act(unrelated, { t: 'call' }));
+  assert.equal(unrelated.prot, 3, 'an ordinary Call count was treated as a paid retry');
+  delete s.stats.legacyPaidCall;
+  s.next = s.tick - 1;
+  s.prot = 3;
+  const old = retry({ ...s, phase: 'lost', cp: JSON.stringify(toSave(s)) });
+  const back = fromSave(toSave(old));
+  assert.ok(act(back, { t: 'call' }));
+  assert.equal(back.prot, 3, 'the paid retry earned a second bonus after reload');
+  step(back);
+  const twice = retry({ ...back, phase: 'lost' });
+  assert.ok(act(twice, { t: 'call' }));
+  assert.equal(twice.prot, 3, 'calling from the same retry checkpoint paid again');
+});
+
+
+line('r6cguardroom. the Guard slot reserves room from the start and keeps it when Guard unlocks', () => {
+  const fresh = page(null); fresh.fire('play:click'); fresh.run('hud()');
+  assert.ok(fresh.shown('guardSlot'), 'the tray reserves no Guard room at run start');
+  const p = page(going('airway')); p.fire('play:click');
+  p.run(`s.prot = 999; for (let n = 0; n < s.pools.length; n++) {
+    if (n === 1) continue;
+    if (!s.pools[n]) act(s, { t: 'open', n, kind: 'rush' });
+    act(s, { t: 'grow', n }); act(s, { t: 'grow', n });
+  } choose(0); hud();`);
+  assert.ok(p.shown('guardSlot') && !p.shown('guard') && p.shown('p_grow'));
+  p.run("act(s, { t: 'open', n: 1, kind: 'rush' }); hud();");
+  assert.ok(p.shown('guardSlot') && p.shown('guard') && p.shown('p_grow'));
+  assert.equal(p.run("$('guard').disabled"), true);
+  p.run("act(s, { t: 'grow', n: 1 }); act(s, { t: 'grow', n: 1 }); hud();");
+  assert.ok(p.shown('guardSlot') && p.shown('guard') && p.shown('p_grow'));
+  assert.equal(p.run("$('guard').disabled"), false);
+  assert.match(coldFile('index.html'), /<div id="guardSlot"[^>]*><button id="guard"[^>]*>.*?<\/button><\/div>/);
+  assert.match(coldFile('style.css'), /#guardSlot\s*\{[^}]*flex:\s*none;[^}]*width:[^;]+;[^}]*height:[^;]+;/);
+});
+
+line('r6csignal. the tutorial and paid Signal button state the same maximum tissue cost', () => {
+  for (const [locale, cost] of [['en', 'up to 0.54 tissue'], ['tr', '0,54 dokuya kadar']]) {
+    const p = page(null);
+    p.run(`lang = () => '${locale}'; const localeWords = ${JSON.stringify(tables[locale])};
+      t = (key, words) => (localeWords[key] ?? key).replace(/\\{(\\w+)\\}/g, (token, name) => words?.[name] ?? token);
+      beginRun('gut'); s.prot = 40; s.wave = SITES.gut.signalFrom; s.phase = 'wave';
+      act(s, { t: 'open', n: 0, kind: 'rush' }); const q = s.pools[0];
+      for (let i = 0; i < 2; i++) {
+        spawnFoe(s, 'bac', 0, 0);
+        Object.assign(s.foes.at(-1), { x: q.x, y: q.y });
+      }`);
+    assert.ok(p.state().card.text.includes(cost), `${locale}: the lesson omits the maximum cost`);
+    p.run("s.stats.signals = 1; sel = 0; lastHud = ''; hud()");
+    assert.ok(p.text('signalHold').includes(cost), `${locale}: the button omits the maximum cost`);
+  }
+});
+
+line('r6cmended. the Airway loss card counts a Mend even when its tissue did not come back', () => {
+  for (const [mend, settled, expected] of [[false, false, ''], [true, false, 'mendedOf{"n":"0","m":1}'], [true, true, 'mendedOf{"n":"1","m":1}']]) {
+    const p = fullPage('airway');
+    p.run(`t = (key, words) => key === 'mendedOf' ? key + JSON.stringify(words) : key;
+      $('results').replaceChildren = (...rows) => {
+        $('mendedActual').textContent = rows.find(e => e.className === 'r_mendedRow' && e.textContent !== 'mendedRow')?.textContent ?? '';
+      };
+      s.wave = 4; s.phase = '${settled ? 'calm' : 'wave'}'; s.vit -= 3;
+      if (${mend} && !act(s, { t: 'mend', h: 0 })) throw new Error('Mend was refused');`);
+    lose(p);
+    assert.equal(p.state().result.lost, true);
+    assert.equal(p.text('mendedActual'), expected);
+  }
+});
+
+line('r6ccall. a visible send-ahead confirmation still accepts the second tap until the next redraw', () => {
+  const p = fullPage('airway');
+  p.run("s.wave = 4; s.phase = 'wave'; s.queue.length = 0; s.foes.length = 0; spawnFoe(s, 'bac', 0, 0); lastHud = ''; hud()");
+  p.time(1000);
+  p.fire('status:click');
+  assert.equal(p.text('callAction'), 'callSure');
+  const before = p.state().prot;
+  p.time(5200);
+  // An input event can arrive after the deadline and before the next rendered frame.
+  assert.equal(p.text('callAction'), 'callSure');
+  p.fire('status:click');
+  assert.equal(p.state().prot, before + sim.PILE, 'the displayed second tap silently re-armed the call');
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);

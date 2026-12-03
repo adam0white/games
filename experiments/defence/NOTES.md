@@ -55,6 +55,14 @@ The fix round reran `node experiments/defence/bots.mjs 40` after the Call and Gu
 Gum’s gap, every plan gap, every Whole rate, and the other printed gate measurements stayed the same. The
 regular bot tables also matched all five places.
 
+### OPEN
+
+- An older build left open while 0.5.0 is played is out of scope. It can resume a challenge checkpoint as an ordinary run, and its retries of ambiguous overlaps differ.
+- Guard unlocks only after every spot is filled and fully grown. The second cold player reached 7 of 8 fully grown and never unlocked it. Review unlock variants first in 0.5.1.
+- The bots’ idle band misses players who leave a spot empty. The second cold player spent about 220 seconds idle on the Gut lining.
+- At 320 px, the protein and wave numbers run together, Signal is missing from the pool bar, and the map’s Play button is below the fold.
+- Eater reach appears only while a pool is selected.
+
 ### 2. Fifth place design, before tuning
 
 The eye has to keep its clear surface intact. Tears help wash debris off the eye and drain near the inner corner.
@@ -1424,3 +1432,12 @@ Not verified:
 
 - Round 1's open calls were decided by the agent in round 2 (above); each can be changed.
 - The fungus now costs 3, not 5, on reaching the vessel; never-signalling still wins 98% but keeps only 30%.
+
+## 0.5.0 closing notes (2026-12-03)
+
+- Two reviews by a model other than the builder each said "Ship: no". The first found an older writer lowering stored marks, a 0.4.0 replay checkpoint earning a diamond, a retry restoring a Guard bought after its checkpoint, and malformed campaign bytes overwritten. The second found that the first fix round's own additions (award keys, the archive) could resurrect an erased campaign and grow without bound. The last round added no storage and fixed reset, restore and the archive bound.
+- Threat model, decided here so the loop ends: ordinary play, reloads, two tabs of this build, and saves from every earlier build are in scope. An older build's tab left open while this build is played is out of scope and OPEN. Hand-edited storage is out of scope beyond "never throws, never stalls".
+- Checked in a browser by the thread's agent after the last round: an older writer's lower campaign reopens at 15 of 15; five distinct malformed campaigns leave three archive entries; Options, "start campaign again", two taps, erases marks, awards and challenge records. The layout walk (`walks/layout.mjs`) at 390x844 and 320x568, Chromium and WebKit, English and Turkish: it found Guard's first line wider than its button and Play under the fold of a long map card; both fixed (Guard's detail is two short lines; Play stays at the card's bottom edge).
+- `bots.mjs 40` after the last round: no band failed, 33 OPEN as before. The filler's first try on the gut (100%) and airway (85%) is unchanged from 0.4.0; the knee is 60% (was 50%). The two cold-play losses before the fifth place are not a measured regression.
+- Two cold plays (an AI player, real touch, 390x844). The first held three places and lost the gum twice; the second held the gut and lost the airway. Neither reached the Eye. The first used Guard four times and never saw it save tissue; the second never unlocked it (it needs every pool fully grown). Idle on the gut was about 70 s and about 220 s. These are OPEN and are the first items for 0.5.1: Guard's unlock rule as variants, and an idle measure for a player who leaves a spot empty.
+- No person has played 0.5.0. Turkish is unread by a native speaker. Not seen in a browser by anyone: a Guard block at the moment it happens, the Eye's diversion, a challenge win and its diamond, the ending card.
