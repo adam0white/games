@@ -447,7 +447,7 @@ export function mode(page) {
     if (chain && !relit && opt.flameBrighter === 'on') { const ask = el('p', 'flame flameAsk', t(b.flame >= 100 ? 'flameArrivesFull' : 'flameArrives', { p: b.flame })); ask.id = 'flameAsk'; box.append(ask); }
     const cue = el('p', '', t(relit ? 'flameTouchRetry' : chain ? 'flameTouch' : 'flameTouchNew')); cue.id = 'flameCue';
     const bar = el('p'); bar.id = 'flameBar';
-    const gear = el('button', '', t('settings')); gear.id = 'flameGear'; gear.addEventListener('click', () => openSet());
+    const gear = el('button', '', t('settings')); gear.id = 'flameGear'; gear.addEventListener('click', () => openSet(gear));
     const tongue = el('button'); tongue.id = 'flameLang'; langLabel(tongue, lang()); tongue.addEventListener('click', swapLang);
     bar.append(gear, tongue);
     box.append(cue, bar, noticeBox);
@@ -514,7 +514,7 @@ export function mode(page) {
     const quiet = el('p', 'quiet');
     if (mayPass() && main !== pass) quiet.append(pass);
     if (main !== anew) quiet.append(anew);
-    const gear = el('button', '', t('settings')); gear.id = 'flameGear2'; gear.addEventListener('click', () => openSet());
+    const gear = el('button', '', t('settings')); gear.id = 'flameGear2'; gear.addEventListener('click', () => openSet(gear));
     const menu = el('button', '', t('flameMenu')); menu.id = 'flameMenu'; menu.addEventListener('click', () => document.querySelector('#mode .back').click());
     const tongue = el('button'); tongue.id = 'flameLang2'; langLabel(tongue, lang()); tongue.addEventListener('click', swapLang);
     quiet.append(gear, menu, tongue);
@@ -601,7 +601,7 @@ export function mode(page) {
   });
   let recorded = false;
   function setDraw() { setHead.textContent = t('modeFlame') + ' · ' + t('settings'); setNote.textContent = t('flameNextLeg'); setClose.textContent = t('flameClose'); if (recordWords) recordWords.textContent = t('record'); rowsDraw(); }
-  function openSet() { setOpen = true; if (!recorded) { recorded = true; const l = page.toggle(setRec), input = l?.querySelector('input'); if (input) { recordWords = el('span'); l.replaceChildren(input, ' ', recordWords); } } setDraw(); setOpener = document.activeElement; setBox.classList.add('on'); setBox.scrollTop = 0; setClose.focus({ preventScroll: true }); }
+  function openSet(from) { setOpen = true; if (!recorded) { recorded = true; const l = page.toggle(setRec), input = l?.querySelector('input'); if (input) { recordWords = el('span'); l.replaceChildren(input, ' ', recordWords); } } setDraw(); setOpener = from ?? document.activeElement; setBox.classList.add('on'); setBox.scrollTop = 0; setClose.focus({ preventScroll: true }); }
   function closeSet() { const was = setOpen; setOpen = false; setBox.classList.remove('on'); if (sheetOn) sheetDraw(); if (was && setOpener?.isConnected) setOpener.focus({ preventScroll: true }); setOpener = null; }
   // Round thirteen (review F22): the settings sheet is a modal dialog. Focus starts on Close and comes back to the button that opened
   // it; Escape closes the sheet only (the page's own Escape handler does not see it), and Tab stays inside the sheet.

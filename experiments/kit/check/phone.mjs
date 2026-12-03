@@ -2579,11 +2579,16 @@ const GAMES = {
     await open(page, { 'hf-lab-send-localhost': '1' }, '?daily=1');
     await until(page, () => window.lanternState?.().screen === 'dayStart', 'today\'s river card');
     assert.equal(await page.isVisible('#recordDay .lab-notice'), true, 'the recording notice is on today\'s river card'); assert.equal(await page.locator('#recordDay input[type=checkbox]').count(), 1, 'with its switch');
+    const size0 = page.viewportSize(), reach = sel => page.evaluate(sel => { const b = document.querySelector(sel); b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }, sel);
+    for (const size of [{ width: 360, height: 640 }, { width: 844, height: 390 }]) { await page.setViewportSize(size); await sleep(200); assert.ok(await reach('#dayStartGo'), `${size.width}x${size.height}: Start can be reached with the notice on the card`); }
+    if (size0) await page.setViewportSize(size0);
     await open(page, { 'hf-lab-send-localhost': '1' }, '?mode=race&room=KITE');
     await until(page, () => window.lanternState?.().screen === 'mode' && window.lanternMode()?.id === 'race', 'the race room link');
     assert.equal(await page.isVisible('#recordMode .lab-notice'), true, 'the recording notice is on the race card'); assert.equal(await page.locator('#recordMode input[type=checkbox]').count(), 1, 'with its switch');
     const words = await page.evaluate(() => [...document.querySelectorAll('button')].map(b => b.getAttribute('aria-label') || b.textContent).join(' | '));
     assert.doesNotMatch(words, /KITE/, 'no button names the room'); assert.equal(await page.textContent('#raceLinkedRoom'), 'Room KITE', 'the code is on its own line');
+    for (const size of [{ width: 360, height: 640 }, { width: 844, height: 390 }]) { await page.setViewportSize(size); await sleep(200); assert.ok(await reach('#raceQuick'), `${size.width}x${size.height}: Join can be reached with the notice on the card`); }
+    if (size0) await page.setViewportSize(size0);
     // 4. F10: the chip and quiet notice styles start a run.
     for (const style of ['b', 'quiet']) {
       const was = errors.length; await open(page, returning, `?notice=${style}`); await menuUp(page);
@@ -2650,7 +2655,12 @@ const GAMES = {
     const serve = m => page.evaluate(m => window.raceSockets.at(-1).onmessage({ data: JSON.stringify(m) }), m);
     await open(page, returning, '?mode=race&room=SOLO'); await until(page, () => window.lanternMode()?.id === 'race', 'Race');
     await page.click('#raceQuick'); await until(page, () => window.raceSockets?.at(-1)?.sent.length, 'hi');
-    await serve({ t: 'you', id: 2, peers: [], round: null }); await page.click('#raceReady');
+    await serve({ t: 'you', id: 2, peers: [], round: null });
+    // F25: with no share sheet and no clipboard, the link is in a selected field.
+    await page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) }, configurable: true }); });
+    await page.click('#raceShare'); await until(page, () => document.getElementById('raceLinkField'), 'the link field');
+    assert.match(await page.inputValue('#raceLinkField'), /mode=race&room=SOLO/); assert.equal(await page.evaluate(() => document.activeElement?.id), 'raceLinkField', 'and it has focus');
+    await page.click('#raceReady');
     await serve({ t: 'roster', ids: [2] }); await serve({ t: 'round', seed: 4242, start: await page.evaluate(() => Date.now() + 1200) });
     await until(page, () => window.lanternMode().phase === 'race', 'a room of one races', 8000);
     assert.equal((await page.evaluate(() => window.lanternMode().results)).filter(p => / · bot$/.test(p.n)).length, 3, 'three bots race a player alone in a room');
@@ -2663,6 +2673,21 @@ const GAMES = {
     const ghost = (await page.evaluate(() => window.lanternMode().results)).find(p => p.id === 1);
     assert.ok(ghost && ghost.d >= 60000 && !ghost.a, `a boat that leaves retires where it was (${JSON.stringify(ghost)})`);
     await page.keyboard.press('p'); await until(page, () => window.lanternState().screen === 'card', 'retired again');
+    for (let i = 0; i < 40 && !labSent(page).some(r => r.game === 'lantern'); i++) await sleep(100);
+    assert.ok(labSent(page).some(r => r.game === 'lantern'), 'the lab recorded the races'); assert.doesNotMatch(JSON.stringify(labSent(page)), /KITE|SOLO/, 'no room code in anything the lab recorded');
+    // 12. F4: a club that does not answer keeps the board id queued, and a later visit takes it off.
+    let clubOk = false; const clubAsks = []; page.context().clubFull = true;
+    await page.route('**/lab-api/club/**', route => { clubAsks.push(route.request().postDataJSON()); return clubOk ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }) : route.fulfill({ status: 409, contentType: 'application/json', body: '{"error":"full"}' }); });
+    const clubbed = { ...returning, 'kit:clubs': JSON.stringify({ v: 1, list: [{ c: 'ABCDEFGH', k: 'abcdefghijklmnop', n: 'Crew' }] }), 'lantern-board-gone': JSON.stringify([id]) };
+    await open(page, clubbed); await menuUp(page); for (let i = 0; i < 40 && !clubAsks.length; i++) await sleep(100);
+    assert.deepEqual(clubAsks[0], { id, c: ['ABCDEFGH'] }, 'the queued id is taken off the clubs too'); await sleep(300);
+    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('lantern-board-gone'))), [id], 'a club that did not answer keeps the id queued');
+    clubOk = true; await page.reload(); await menuUp(page);
+    await until(page, () => JSON.parse(localStorage.getItem('lantern-board-gone') ?? '[]').length === 0, 'the next visit finishes the removal');
+    // 13. F16: an old Spark save keeps Spark open.
+    await open(page, { 'lantern-tutorial': '1', 'lantern-night': '1', 'lantern-hint': '1', 'lantern-spark:save': JSON.stringify({ v: 1, best: 2, stars: { 1: 1 }, played: 3 }) }); await menuUp(page);
+    assert.equal(await page.evaluate(() => document.querySelector('.mode[data-mode="spark"]').disabled), false, 'Spark is open for a player with a Spark save');
+    assert.equal(await page.evaluate(() => document.querySelector('.mode[data-mode="duet"]').disabled), true, 'and Duet, never played, is still shut');
     assert.deepEqual(errors, [], 'no page error');
   },
   async 'lantern round twelve'(page) {

@@ -77,6 +77,7 @@ export function mode(page) {
   // Round thirteen (a11y F8): Enter or Space on the focused button is a click with no pointer (detail 0); it strikes, or resumes a
   // paused run, as a tap does. A pointer's own click already struck on pointerdown, so it is only stopped here.
   btn.addEventListener('click', ev => { ev.preventDefault(); if (ev.detail !== 0) return; if (page.paused()) page.resume(); else strike(); });
+  btn.addEventListener('keydown', ev => { if (ev.repeat && (ev.key === 'Enter' || ev.key === ' ')) ev.preventDefault(); }); // a held key strikes once, as Space did
   const control = ev => ev.target instanceof Element && ev.target.closest('button,a[href],input,textarea,select,[role="button"]');
   // Window capture runs before the page's steering on the canvas, so a second finger never reaches it (it would take the steering over).
   const touches = new Set();

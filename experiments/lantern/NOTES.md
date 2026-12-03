@@ -2160,10 +2160,10 @@ radius, grace, prices and unlock order are as they were. The recording default i
 |---|---|---|---|
 | F1 another tab sends after sharing stops | real | every send rechecks the saved choice and id after each wait (`stillShares`); a `storage` listener takes another tab's choice and id at once; the river distance send checks too | phone 1 |
 | F2 deep-link entry has no recording notice | real | on a first visit that starts on today's river card or a Race card, the kit notice and its switch move onto that card (`#recordDay`, `#recordMode`) until the menu has been seen | phone 3 |
-| F3 room code in recorded button text | real | the button says "Join this room"; the code is a line of its own, named to the button by `aria-describedby` | phone 3 |
-| F4 club removal not retried | real | stop sharing waits for the club removal too; the id stays queued for a retry until both boards and the clubs answer (a club the server no longer has counts as done) | read |
+| F3 room code in recorded button text | real | the button says "Join this room"; the code is a line of its own, named to the button by `aria-describedby` | phone 3 (button words), 11 (the lab records of a race hold no room code; on origin/main they held it) |
+| F4 club removal not retried | real | stop sharing waits for the club removal too; the id stays queued for a retry until both boards and the clubs answer (a club the server no longer has counts as done) | phone 12 |
 | F5 opt-out hidden on a board outage | real | the share tick shows while this player shares, board up or down | phone 2 |
-| F6 Spark/Tide/Race projection offset sideways | real | the page hands modes its row (0.76 upright, 0.86 sideways); Tide's overlays and Race's ghosts use it; Spark draws the hull on its own row | read (no pixel check) |
+| F6 Spark/Tide/Race projection offset sideways | real | the page hands modes its row (0.76 upright, 0.86 sideways); Tide's overlays and Race's ghosts use it; Spark draws the hull on its own row | screenshots at 844x390 (Spark hull on its 0.74 row with its rocks; Tide's bright water reaches the 0.86 hull); no pixel assertion |
 | F7 race ties get different places | real | `places()` in race-sim.js: equal distance and time share a place (1, 1, 3) | node; race-bots claim (fails under `--mutate`) |
 | F8 daily loadout differs per player | real, not changed | owner call below | read |
 | F9 cross-tab ember balance | real, smallest fix | every bank write first reads the saved bank (blocked storage keeps memory); pack buys join the saved finds and draw only from what is still missing; stat buys take the saved stats; a `storage` listener redraws the shop and the menu bank | phone 5 |
@@ -2173,17 +2173,17 @@ radius, grace, prices and unlock order are as they were. The recording default i
 | F13 heart pickup lowers 4 hearts to 3 | real | a heart never takes one away (the cap is not raised) | node |
 | F14 Flare on the last tick ends the run | real | an empty flame with a Flare burning does not end the run; the Flare fills it on the next tick | node; parity 0 ticks differ |
 | F15 first-night dare changes the opening ember | real (read) | deferred, plan below | read |
-| F16 Spark's legacy save locked out | real | `lantern-spark:save` joins the legacy keys that keep a mode open | read |
+| F16 Spark's legacy save locked out | real | `lantern-spark:save` joins the legacy keys that keep a mode open | phone 13 |
 | F17 first Pulse lesson charges for no new river | partly real | the round-twelve sweep shows the pulse; the charge itself is a price: owner call below | read |
 | F18 tilt gauge drawn off canvas | real | the gauge sits at `by + H * 0.01` | read (no pixel check) |
 | F19 Spark speed steps grow on later nights | real, not changed | speeds: owner call below | read |
 | F20 portal offers sharing it cannot do | real | no ask and no run ticket on a portal copy | read |
 | F21 par from yesterday after UTC midnight | real | today's board rows carry the UTC day they were read for; a row from another day is dropped | read |
-| F22 Escape in relay settings leaves the mode | real | the sheet is `aria-modal`, named by its heading; focus starts on Close and returns to the opener; Escape closes the sheet only; Tab stays inside | phone 6 |
+| F22 Escape in relay settings leaves the mode | real | the sheet is `aria-modal`, named by its heading; focus starts on Close and returns to the settings button that opened it (passed in, as WebKit does not focus a clicked button); Escape closes the sheet only; Tab stays inside | phone 6 |
 | F23 sound goes on in a hidden tab | real | a hidden page holds the sound by itself (menu and cards too) and releases on return unless a pause card is up | phone 9 (where headless audio runs) |
 | F24 relay language button shows word keys | real | the relay's two language buttons use kit/lang.js `langLabel`, redrawn after each switch | phone 6 |
-| F25 race link fallback cannot be selected | real | the link goes in a named read-only field, selected and focused | read |
-| a11y F8 relay keys and Spark Space | real | relay: steering keys pass a focused button or link during a leg (fields still keep them); Spark: a run starts with focus on the spark button, Space strikes only from the river or that button, Enter or Space on the button strikes once, Space on Pause pauses | phone 7, 8 |
+| F25 race link fallback cannot be selected | real | the link goes in a named read-only field, selected and focused | phone 11 |
+| a11y F8 relay keys and Spark Space | real | relay: steering keys pass a focused button or link during a leg (fields still keep them); Spark: a run starts with focus on the spark button, Space strikes only from the river or that button, Enter or Space on the button strikes once (a held key does not repeat), Space on Pause pauses | phone 7, 8 |
 | a11y F19 Spark rock warning is sound only | real | with no running sound, a still label above the spark button says Rock left, ahead or right at the level that makes the button call (0.5), as a `role=status` | phone 10 |
 
 **Deferred, with plans.**
@@ -2197,7 +2197,9 @@ radius, grace, prices and unlock order are as they were. The recording default i
   a phone.
 - F11, the rest: a dropped socket mid-race now freezes the leaver's boat where it was. A later round could let the server mark a short
   disconnect and resume, rather than a retire.
-- F6 and F18: checked by reading only; a pixel check at 844x390 (Spark hull against its rocks, Tide overlays, the tilt gauge) is owed.
+- F6 and F18: no pixel assertion; F6 was looked at in screenshots, F18 (first-person tilt gauge) was not. A pixel check is owed.
+- F9, also: `liveOwned` only adds, so a rebirth in another tab (finds cleared) is not taken until a reload; the lock above should re-read
+  the whole save.
 
 **Owner calls.**
 - F8 daily loadout. Today's river gives each player their own powers and stats, so two players on one seed meet different pickups and
@@ -2218,15 +2220,25 @@ bots play as before; a deploy can wait for the next scheduled one, just after 00
 modes spark, tide, duet, race `?v=26`, flame `?v=20`. kit files are unchanged. No save key was renamed, removed or reformatted; no key is
 new.
 
-**Checks.** New `lantern round thirteen` (in `WITH.lantern`), eleven numbered parts. Run on origin/main with each part caught
-separately, all eleven fail (1 a score sent after another tab stopped; 2 no tick on a board outage; 3 no notice on today's card; 4 no menu
-with `?notice=b`; 5 the shop keeps its own bank; 6 a word key on the language button; 7 Right does not steer past a focused button; 8 the
-run starts on Pause; 9 a hidden menu keeps sound running; 10 no rock label; 11 no bots for a player alone). New
+**Checks.** New `lantern round thirteen` (in `WITH.lantern`), thirteen numbered parts. Run on origin/main with each part caught
+separately, every part fails (1 a score sent after another tab stopped; 2 no tick on a board outage; 3 no notice on today's card; 4 no
+menu with `?notice=b`; 5 the shop keeps its own bank; 6 a word key on the language button; 7 Right does not steer past a focused button;
+8 the run starts on Pause; 9 a hidden menu keeps sound running; 10 no rock label; 11 no link field, no bots for a player alone, a bot at
+931 in the leaver's place, and the room code in the lab records; 12 the id leaves the queue with no club call; 13 Spark shut). Part 3
+also checks Start and Join can be reached at 360x640 and 844x390 with the notice on the card. New
 `scripts/lantern-round13.test.mjs`: the heart, Flare and race-place cases fail on origin/main's sim and race-sim. `race-bots.mjs` has a
 new claim for shared places (11 of 11; `--mutate` fails it). The existing Race check now reads "Join this room" and "Room ABCD".
 Node suites, lab-ai tests, `check:lane`, `bots.mjs 30`, parity (P1 0 of 359,887 ticks differ; P2 240 of 240), first-minute and the
-five mode bots pass. PHONE_RESULTS
+five mode bots pass. Phone, the whole Lantern list on the final tree: webkit 29 of 30, chromium 28 of 30. `lantern compact menu and results` fails at
+844x390 returning on both engines (the menu scrolls, 462 > 390) and fails the same way on origin/main in chromium: not this round's.
+`lantern round twelve` failed in both full chromium runs on this branch ("360x640: no rock under the HUD", the pinned rocks never under a
+box) and passed alone three times, on origin/main alone, and paired with `lantern round thirteen`. Unresolved: whether origin/main fails
+the same way in a full run under load was not run. `lantern round ten` (webkit) failed once in an earlier full run and passed alone and
+in the final run. `lantern round six` pinned `tutorial.js?v=8` (now `?v=9`, fixed).
 
 **Not verified.** A real phone; real audio output in a background tab (the check reads the context's state, and only where headless audio
-starts); a screen reader announcing the Spark label and the relay sheet; F4, F6, F16, F18, F20, F21 and F25 in a browser (read only);
+starts); a screen reader announcing the Spark label and the relay sheet; F18, F20 and F21 in a browser (read only); F6 by screenshot only;
 cross-tab timing on a slow phone (the F9 fix narrows the window, it does not close it).
+
+**Seen, not changed.** At 844x390 Spark's opening line ("Spark, night 1. The lantern is out...") runs under the spark button
+(screenshot, chromium). Not in the review; left for a layout round.
