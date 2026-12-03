@@ -173,3 +173,31 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 @media (prefers-reduced-motion: reduce) { .pick.want { animation: none; } }
 #menuLab { margin-top: 10px; opacity: .85; }
 .warn { color: #ffd98a; font-weight: 700; }
+
+/* 0.3.1: captions under the top bar numbers, tabs on the map and the field guide, the signal hold as a ring */
+#hud .stat { position: relative; }
+#hud .stat small { position: absolute; left: 0; right: 0; top: calc(100% - 3px); text-align: center; font-size: 9.5px; line-height: 1; letter-spacing: .04em; text-transform: uppercase; opacity: .7; white-space: nowrap; pointer-events: none; }
+#hud .stat:first-child small { text-align: right; }
+#hud .memBox { margin-left: auto; }
+#hud .mem { margin-left: 0; }
+#hud .mem canvas { opacity: 1; }
+#hud .mem canvas[hidden] { display: none; }
+.tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: .3em 0 .5em; }
+.tabs .tab { margin: 0; padding: .3em .8em; font-size: .86em; border-radius: 14px; min-height: 40px; }
+.tabs .tab.on { background: #ffb34733; border-color: #ffb347; }
+.tabs .tab.back { opacity: .9; }
+#map > div, #guide > div { padding-bottom: 22px; }
+.quiet { opacity: .6; }
+#p_signal .fill { left: 50%; top: 4px; bottom: auto; width: 46px; height: 46px; transform: translateX(-50%); border-radius: 50%; background: conic-gradient(#ff8a4a var(--fill, 0%), #ffffff22 0); -webkit-mask: radial-gradient(circle, transparent 17px, #000 18px); mask: radial-gradient(circle, transparent 17px, #000 18px); }
+#hud .stat { min-height: 26px; }
+@media (max-height: 620px) {
+  #bodyMap { display: none; }
+  .tabs { gap: 4px; margin: .2em 0 .3em; } .tabs .tab { font-size: .74em; padding: .2em .6em; min-height: 36px; }
+  #map h2, #guide h2 { margin: .1em 0; font-size: 1.15em; }
+  .sites button { font-size: .8em; padding: .15em .6em; } .siteCard { font-size: .86em; } .siteCard p { margin: .25em 0; }
+  .guide { gap: 3px; font-size: .78em; } .entry canvas { width: 26px !important; height: 26px !important; }
+  #guideCount, #mapCount { margin: .1em 0; }
+  .sites { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .sites p { grid-column: 1 / -1; margin: .1em 0; } .sites button { min-height: 40px; flex-direction: column; align-items: flex-start; gap: 0; }
+  .siteCard .marks { margin: .2em auto; } #mapPlay { min-height: 42px; }
+}
+@media (max-width: 360px) { #hud .stat small { font-size: 8px; letter-spacing: 0; } #memCap { display: none; } }

@@ -118,7 +118,7 @@ export function coming(g, s, t) {
     g.strokeStyle = '#ffd98a55'; g.lineWidth = 1; g.stroke();
     g.beginPath(); g.moveTo(x - 5, 60 + bob); g.lineTo(x, 54 + bob); g.lineTo(x + 5, 60 + bob); g.fillStyle = '#1a0c14cc'; g.fill();
     for (const [i, e] of list.entries()) {
-      g.save(); g.translate(x0 + i * 30 + 9, 71 + bob); g.scale(0.42, 0.42); glyph(g, e.k, t); g.restore();
+      g.save(); g.translate(x0 + i * 30 + 9, 71 + bob); g.scale(0.55, 0.55); glyph(g, e.k, t); g.restore();
       g.fillStyle = '#fff1e6'; g.font = '700 10px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(String(e.n), x0 + i * 30 + 17, 72 + bob);
     }
   }

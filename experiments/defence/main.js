@@ -5,7 +5,6 @@ import {
   zonesNow, siteFor, waveCount, branching, nextWave, openLanes, foeRadius, breathAt, waiting, ringOf, carryOf, signalFree, rangeOf,
   COST, GROW, ALL_KINDS, TPS, DT, SAVE_KEY, RUN_KEY, SIGNAL, HOME, COLLECTOR, ORDER, SITES,
 } from './sim.js';
-import { PLANNED } from './sites.js';
 import * as camp from './campaign.js';
 import * as explain from './explain.js';
 import * as art from './art.js';
@@ -366,7 +365,10 @@ function draw(tn) {
 // ---------------------------------------------------------------- the card: what the chosen thing does
 const UNIT = { regen: 'unit_s', every: 'unit_s', tag: 'unit_s', rest: 'unit_s', rate: 'unit_x' };
 const fact = (key, v) => t(UNIT[key] ?? 'unit_n', { n: loose(v) });
-const facts = gr => gr.changes.map(c => `${t('fact_' + c.key)} ${fact(c.key, c.from)} → ${fact(c.key, c.to)}`).join(' · ');
+// A growth in plain words: what changes, not the units behind it ("wider ring, one more cell").
+const CHG = ['range', 'cells', 'regen', 'every', 'dps', 'rate', 'tag', 'rest', 'cloud', 'burst'];
+const change = c => c.key === 'cells' ? (c.to - c.from === 1 ? t('chg_cells_1') : c.to > c.from ? t('chg_cells', { n: c.to - c.from }) : t('chg_cells_less')) : t(CHG.includes(c.key) ? 'chg_' + c.key : 'chg_other');
+const facts = gr => [...new Set(gr.changes.map(change))].join(', ');
 function poolCard(p) {
   const title = [named(t('open_' + p.kind)), t('level', { n: p.lv + 1 })].filter(Boolean).join(' · ');
   const two = p.lv === 1 && branching(s) && p.kind !== 'help';
@@ -377,7 +379,7 @@ function poolCard(p) {
 }
 function cardNow() {
   if (!s || done(s) || paused) return null;
-  if (hold && s.pools[hold.n]) { const f = explain.signalFacts(s, hold.n); return { icon: 'signal', title: '', text: t('sigCard', { pools: f.pools, secs: f.secs, burn: num(f.burn, 1) }) }; }
+  if (hold && s.pools[hold.n]) { const f = explain.signalFacts(s, hold.n); return { icon: 'signal', title: '', text: t('sigCard', { pools: f.pools, secs: f.secs, burn: f.burn <= 0 ? t('sigBurn0') : Math.round(1 / f.burn) <= 1 ? t('sigBurn1') : t('sigBurn', { n: Math.round(1 / f.burn) }) }) }; }
   if (inspect) return inspect.card;
   if (sel !== null) {
     const p = s.pools[sel];
@@ -455,7 +457,8 @@ function hud() {
   $('vitBar').classList.toggle('burn', burning);
   $('vit').textContent = vit; $('vitBar').style.width = `${100 * Math.max(0, s.vit) / here.vit}%`;
   $('prot').textContent = s.prot; $('waveHud').textContent = t('waveShort', { n: s.wave, of: waveCount(s) }) + (s.phase === 'calm' && !holds ? ` · ${t('unit_s', { n: secs })}` : '');
-  for (const k of here.foes) { const m = $('m_' + k); if (m) m.style.opacity = s.mem[k] > 0 ? String(0.45 + 0.55 * ((memoryOf(s, k) - 1) / 0.6)) : '0.18'; }
+  for (const k of here.foes) { const m = $('m_' + k); if (m) { m.hidden = !(s.mem[k] > 0); m.style.opacity = String(0.6 + 0.4 * Math.min(1, (memoryOf(s, k) - 1) / 0.6)); } }
+  $('memCap').hidden = !here.foes.some(k => s.mem[k] > 0);
   $('statusLine').textContent = status;
   $('dots').replaceChildren(...Array.from({ length: waveCount(s) }, (_, i) => el('i', i < s.wave - (s.phase === 'wave') ? 'done' : i === s.wave - 1 && s.phase === 'wave' ? 'now' : '')));
   const p = sel === null ? null : s.pools[sel], empty = sel !== null && !p;
@@ -490,6 +493,8 @@ function nicheAt(x, y) {
   const w = toWorld(x, y), reach = Math.max(30, Math.min(40, 26 / V.s)), here = site(), GAP = gapOf(here);
   let best = null, bd = Infinity;
   for (const [n, [nx, ny]] of here.niches.entries()) { const d = Math.hypot(nx - w.x, ny - w.y); if (d < Math.min(reach, GAP[n] * 0.45) && d < bd) { bd = d; best = n; } }
+  // a tap nearer to a tissue cell than to the spot beside it is a tap on the cell (its card), not on the spot
+  if (best !== null && s.hosts.some(h => { const d = Math.hypot(h.x - w.x, h.y - w.y); return d <= 18 && d < bd; })) return null;
   return best;
 }
 function choose(n) { sel = sel === n ? null : n; pending = null; inspect = null; lastHud = ''; if (sel !== null && s.pools[sel]?.lv === 1 && branching(s)) meet(['branch'], true); }
@@ -598,7 +603,7 @@ function mapLabels() {
     const b = el('button', `site${mapSel === id ? ' on' : ''}${camp.open(C, id) ? '' : ' shut'}`, null, [el('b', null, `${SITES[id].n}. ${t('site_' + id)}`), el('span', 'stars', null, camp.MARKS.map(m => pic(C.sites[id]?.[m] ? 'mark_on' : 'mark_off', 16)))]);
     b.addEventListener('click', () => { mapSel = id; fx('site', voice.select, null); mapLabels(); });
     return b;
-  }), el('p', 'small', `${PLANNED.map(id => t('site_' + id)).join(', ')}: ${t('planned')}`));
+  }), el('p', 'small quiet', t('mapNext')));
   const id = mapSel, open = camp.open(C, id), i = ORDER.indexOf(id), sup = camp.supplyFor(C, id);
   const go = el('button', 'main', going === id ? t('continueWave', { site: t('site_' + id), n: Math.max(1, s.wave) }) : t('playSite', { site: t('site_' + id) }));
   go.id = 'mapPlay';
@@ -621,9 +626,12 @@ function mapLabels() {
     return b;
   }));
   $('slotNote').textContent = camp.slots(C) < 2 ? t('slot2', { n: camp.SECOND_SLOT }) : '';
-  const rungs = ['molecule', 'cell', 'tissue', 'organ', 'system', 'organism', 'population', 'community', 'ecosystem', 'biosphere'];
-  $('ladder').replaceChildren(...rungs.map(k => { const e = el('span', k === 'tissue' ? 'here' : k === 'organ' ? 'lock' : '', k === 'organ' ? `${t('rung_organ')}: ${t('organ')}` : t('rung_' + k)); if (k === 'tissue') e.title = t('here'); return e; }));
+  $('mapPlaces').hidden = mapTab !== 'places'; $('mapMarrow').hidden = mapTab !== 'marrow';
+  $('tabPlaces').classList.toggle('on', mapTab === 'places'); $('tabMarrow').classList.toggle('on', mapTab === 'marrow');
 }
+// The map is two short pages (the places, the marrow) so that neither is a list cut off by the edge of the screen.
+let mapTab = 'places';
+for (const [id, tab] of [['tabPlaces', 'places'], ['tabMarrow', 'marrow']]) $(id).addEventListener('click', () => { mapTab = tab; fx('tab', voice.select, null); mapLabels(); });
 // The map's Play: the run that waits there goes on; any other place first says which run would end.
 function playSite(id, button, warn) {
   if (s && !done(s) && s.site === id) { fx('play', voice.button, null); enterPlay(false); }
@@ -638,10 +646,15 @@ $('bodyMap').addEventListener('click', e => {
   const hit = ORDER.map(id => [Math.hypot(art.BODY_AT[id][0] - x, art.BODY_AT[id][1] - y), id]).sort((a, b2) => a[0] - b2[0])[0];
   if (hit[0] <= 30) { mapSel = hit[1]; fx('site', voice.select, null); mapLabels(); }
 });
+// The field guide in three short pages; an entry no page names lands in "the body".
+const GUIDE_TABS = { cells: ['eat', 'rush', 'mark', 'help', 'branch'], body: ['col', 'tissue', 'signal', 'memory'], foes: ['bac', 'vir', 'fun', 'cap', 'clu'], places: ['breath', 'knit'] };
+let guideTab = 'cells';
+for (const g of Object.keys(GUIDE_TABS)) $('gt_' + g).addEventListener('click', () => { guideTab = g; fx('tab', voice.select, null); guideLabels(); });
 function guideLabels() {
   const met = camp.GUIDE.filter(k => C.seen[k]).length;
   $('guideCount').textContent = t('guideCount', { n: met, of: camp.GUIDE.length });
-  $('guideList').replaceChildren(...camp.GUIDE.map(k => { const seen = !!C.seen[k]; return el('div', `entry${seen ? '' : ' unmet'}`, null, [pic(seen ? k : 'lock', 34), el('span', null, null, [el('b', null, seen ? t('g_' + k) : '?'), el('i', null, seen ? t('gd_' + k) : t('notMet'))])]); }));
+  for (const g of Object.keys(GUIDE_TABS)) $('gt_' + g).classList.toggle('on', guideTab === g);
+  $('guideList').replaceChildren(...camp.GUIDE.filter(k => (GUIDE_TABS[guideTab].includes(k)) || (guideTab === 'body' && !Object.values(GUIDE_TABS).flat().includes(k))).map(k => { const seen = !!C.seen[k]; return el('div', `entry${seen ? '' : ' unmet'}`, null, [pic(seen ? k : 'lock', 34), el('span', null, null, [el('b', null, seen ? t('g_' + k) : '?'), el('i', null, seen ? t('gd_' + k) : t('notMet'))])]); }));
 }
 let cameFrom = 'menu';
 const openMap = from => { cameFrom = from; fx('map', voice.button, null); show('map'); };

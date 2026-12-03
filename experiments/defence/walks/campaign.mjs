@@ -77,10 +77,12 @@ try {
   await wait(200); await adv('sensible', 30); await wait(400); await shot('23-airway-mid');
   await adv('sensible', 900); await wait(1500); s = await st(); res.airway = { won: s.result?.won, marks: s.result?.marks }; await shot('24-end-airway');
   if (s.result?.won) { await page.tap('#endNext'); await wait(900); s = await st(); must(s.site === 'skin', 'Next did not open the knee'); await shot('25-knee-start'); await adv('clean', 200); await wait(500); await shot('26-knee-mid'); await adv('clean', 900); await wait(1500); s = await st(); res.skin = { won: s.result?.won, marks: s.result?.marks, next: await text('#endNext') }; await shot('27-end-knee'); }
-  await page.tap('#endMap'); await wait(700); s = await st(); res.map = { screen: s.screen, held: s.held, marks: s.marks, count: await text('#mapCount'), card: await text('#siteCard'), ladder: await text('#ladder') }; await shot('28-map'); res.fitMap = await fits();
+  await page.tap('#endMap'); await wait(700); s = await st(); res.map = { screen: s.screen, held: s.held, marks: s.marks, count: await text('#mapCount'), card: await text('#siteCard'), next: await text('#siteList p') }; await shot('28-map'); res.fitMap = await fits();
+  const whole = sel => page.$eval(sel, e => e.scrollHeight <= e.clientHeight + 2); res.mapWhole = await whole('#map > div'); must(res.mapWhole, 'the places page of the map is cut off');
+  await page.tap('#tabMarrow'); await wait(300); res.marrowWhole = await whole('#map > div'); must(res.marrowWhole, 'the marrow page is cut off');
   const trait = await page.$('#traits button:not([disabled])'); if (trait) { await trait.tap(); await wait(300); res.traits = (await st()).traits; await shot('29-marrow-chosen'); must(res.traits.length === 1, 'a trait was not chosen'); }
-  await page.evaluate(() => { for (const e of [document.getElementById('map'), ...document.querySelectorAll('#map *')]) if (e.scrollHeight > e.clientHeight + 4) e.scrollTop = 9999; }); await wait(200); await shot('30-map-lower');
-  await page.tap('#mapBack'); await wait(400); await page.tap('#guideButton'); await wait(500); res.guide = { count: await text('#guideCount'), seen: (await st()).seen }; await shot('31-guide'); await page.tap('#guideBack'); await wait(300); await shot('32-menu-after');
+  
+  await page.tap('#mapBack'); await wait(400); await page.tap('#guideButton'); await wait(500); res.guide = { count: await text('#guideCount'), seen: (await st()).seen, whole: [] }; for (const g of ['cells', 'body', 'foes', 'places']) { await page.tap('#gt_' + g); await wait(250); res.guide.whole.push(await whole('#guide > div')); await shot('31-guide-' + g); } must(res.guide.whole.every(Boolean), 'a field guide page is cut off'); await page.tap('#guideBack'); await wait(300); await shot('32-menu-after');
   await page.reload(); await menu(); s = await st(); res.kept = { held: s.held, marks: s.marks, traits: s.traits }; must(s.held.length === res.map.held.length, 'the campaign did not survive a reload');
   // 7. a round 2 save continues
   const lock = JSON.parse(await readFile(join(root, 'defence/fixtures/round2-lock.json'), 'utf8')), old = lock.saves[0].save;
