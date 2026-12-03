@@ -139,6 +139,9 @@ Design in DESIGN.md ("0.3.3 as built"). Decisions taken by the builder, each cha
 
 ### Findings worth keeping
 
+- **The full-board ask can come when it cannot be paid.** On the walk's all-Rushers airway the status line says "change
+  it (3 protein)" in the middle of wave 3 with 0 protein. True, but not something to act on at that moment. Open.
+
 - **The fungus is not what ends the filler's run.** In its 0.3.2 losses the fungus never reached the vessel; bacteria
   and capsules did, at wave 8, because every spot held a Rusher or a Marker and nothing held the line while the fungus
   dragged. The loss card names the fungus first when it did come through with no Eater (check.mjs f8 builds that case
@@ -156,12 +159,13 @@ Design in DESIGN.md ("0.3.3 as built"). Decisions taken by the builder, each cha
 | Restore fuzz with sell and change (f6): 15 runs, random orders, save at a random tick, a second chance | Node | same end state; known bad (a save without `cool`) differs |
 | Saves of 0.3.2 mid-run (fixtures/r32-run-*.json, written by the merged 0.3.2 code), 0.3.1, 0.3.0, round 2 | Node | load and finish |
 | walks/campaign.mjs, 390 x 844 and 320 x 568, English and Turkish, after the knee's final waves | Chromium, touch events, local server | no failed step, no page error; screenshots in the lab's shots folder (not in the repo). The walk reads the signal lesson's price against the button, taps a glowing spot for its card, and fills the airway with Rushers until a pool is ringed for change |
-| The new screens at 320 x 568, both languages (opening card, KNOWN clear of pause, Change tray, guide from pause) | WebKit, one-off script, not kept; run before the knee's final waves and the spot card | pass |
+| The new screens at 320 x 568, both languages (opening card, spot card, signal lesson, KNOWN clear of pause, Change tray, guide from pause) | WebKit, one-off script, not kept; run on the final build | pass |
 | experiments/kit/check/phone.mjs defence | WebKit iPhone 13, Chromium Pixel 7 | ok, hint ok |
 | npm run check:lane | Node | pass |
 
 Not checked by anything: the words' numbers in the Node harness (it reads keys, not sentences; the walk reads four of
-them in a browser); the spot card and the ringed pool in WebKit at 320 wide; a real finger on a real phone; whether a person reads the opening card (it shows while the
+them in a browser); the ringed pool on a full board in WebKit; the drawn ring itself (f17 reads the want and the status line, the
+Chromium screenshots show the ring); a real finger on a real phone; whether a person reads the opening card (it shows while the
 first wave waits, after two story lines, about 10 s in); the "then" plate's place on the board (it avoids spots and
 gap plates, but a tissue cell can cover part of it at 320 wide); sound; the live site.
 
