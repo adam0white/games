@@ -3,7 +3,6 @@
 // The page, the bots and the solver all run this file, so a route the solver finds is a route a player can throw.
 import { grade, toward } from '../kit/curve.js';
 import { RAW } from './levels.js';
-import { upTo } from '../kit/daily.js';
 
 export const DT = 1 / 60;
 export const WIDTH = 360, HEIGHT = 560, LEVELS = RAW.length;
@@ -477,15 +476,17 @@ export const hasDaily = key => built.key === key;
 /** The route daily(key) found when it built that garden, or null when it did not build it. */
 export const dailyRoute = key => (built.key === key && built.route ? JSON.parse(JSON.stringify(built.route)) : null);
 // The daily garden is graded as the last campaign garden was when it began (LEVELS - 1 = 23). The grade is kept by date
-// (kit/daily.js), so more campaign gardens never change a day's garden: a new grade needs a step dated two days or more
-// after the change ships and after the lab-ai deploy (its bots build the same garden).
+// (steps as in kit/daily.js), so more campaign gardens never change a day's garden: a new grade needs a step dated two days
+// or more after the change ships and after the lab-ai deploy (its bots build the same garden). The lookup is inline: one
+// more module in the daily worker's imports widened a WebKit reload race that sling/check.mjs reports (2026-12-03).
 export const DAILY_PROGRESS = [['', 23]];
+const progressOn = day => DAILY_PROGRESS.reduce((n, [from, count]) => (from <= day ? count : n), DAILY_PROGRESS[0][1]);
 export function daily(date) {
   const key = date instanceof Date ? date.toISOString().slice(0, 10) : String(date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !Number.isFinite(Date.parse(key + 'T00:00:00Z')) || new Date(key + 'T00:00:00Z').toISOString().slice(0, 10) !== key) throw new Error('daily needs a valid UTC date');
   if (built.key === key) return JSON.parse(built.json);   // the page asks again on every retry; the answer cannot change
   const hash = [...key].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
-  const rng = random(hash), progress = upTo(DAILY_PROGRESS, key);
+  const rng = random(hash), progress = progressOn(key);
   for (let attempt = 0; attempt <= 40; attempt++) {
     const plain = attempt === 40, raw = { k: 'daily', soil: [], pods: [], water: [[130, 522, 215]], rock: [[146, 471, 55]] };
     const podAt = plain ? [] : [Math.floor(rng() * 9), Math.floor(rng() * 9)];
