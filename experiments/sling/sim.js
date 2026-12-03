@@ -477,8 +477,8 @@ export const hasDaily = key => built.key === key;
 export const dailyRoute = key => (built.key === key && built.route ? JSON.parse(JSON.stringify(built.route)) : null);
 // The daily garden is graded as the last campaign garden was when it began (LEVELS - 1 = 23). The grade is kept by date
 // (steps as in kit/daily.js), so more campaign gardens never change a day's garden: a new grade needs a step dated two days
-// or more after the change ships and after the lab-ai deploy (its bots build the same garden). The lookup is inline: one
-// more module in the daily worker's imports widened a WebKit reload race that sling/check.mjs reports (2026-12-03).
+// or more after the change ships and after the lab-ai deploy (its bots build the same garden). The lookup is inline so the
+// daily worker imports the same modules as before; sling/check.mjs excuses cancelled worker loads by file name (2026-12-03).
 export const DAILY_PROGRESS = [['', 23]];
 const progressOn = day => DAILY_PROGRESS.reduce((n, [from, count]) => (from <= day ? count : n), DAILY_PROGRESS[0][1]);
 export function daily(date) {
