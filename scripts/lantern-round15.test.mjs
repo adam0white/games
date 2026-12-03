@@ -90,3 +90,32 @@ test('a daily dare link carries the preset stats; older links and plain endless 
   assert.equal(readRiver({ score: 250, extra: (1 << 13) | (1 << 14) }), null, 'a daily link with rebirth bits is refused');
   assert.equal(riverBits(plain) >>> 14, 0, 'a plain endless link still writes no stats');
 });
+
+// Round fifteen added a key that an older one of the same name silently replaced (an object literal keeps the last): no table may name a key twice.
+test('words.js names each key once in each language, and both languages have the same keys', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../experiments/lantern/words.js', import.meta.url), 'utf8').split('\n');
+  const start = lang => src.findIndex(l => l.startsWith(`  ${lang}: {`)), en = start('en'), tr = start('tr'), end = src.findIndex(l => l.startsWith('export const {'));
+  // Strings and comments are blanked by one pass from left to right, so an apostrophe in a comment or // in a string cannot fool it.
+  const blank = text => { let out = '', q = null; for (let i = 0; i < text.length; i++) { const c = text[i];
+    if (q) { if (c === '\\') i++; else if (c === q) { q = null; out += "''"; } continue; }
+    if (c === '/' && text[i + 1] === '/') { while (i < text.length && text[i] !== '\n') i++; out += '\n'; continue; }
+    if (c === "'" || c === '"' || c === '`') { q = c; continue; } out += c; } return out; };
+  const keysOf = lines => blank(lines.join('\n')).match(/(?:^|[,{\n])\s*(\w+)\s*:/g).map(m => m.replace(/[,{\s:]/g, ''));
+  for (const [name, keys] of [['en', keysOf(src.slice(en + 1, tr))], ['tr', keysOf(src.slice(tr + 1, end))]]) {
+    const twice = keys.filter((k, i) => keys.indexOf(k) !== i);
+    assert.deepEqual(twice, [], `${name} names these keys twice`);
+  }
+  const { tables } = await import('../experiments/lantern/words.js?v=26');
+  assert.deepEqual(new Set(keysOf(src.slice(en + 1, tr))), new Set(Object.keys(tables.en).filter(k => /^\w+$/.test(k))), 'the scan sees every English key (quoted ones such as gain_1.3 aside)');
+  assert.deepEqual(new Set(keysOf(src.slice(tr + 1, end))), new Set(Object.keys(tables.tr).filter(k => /^\w+$/.test(k))), 'the scan sees every Turkish key (quoted ones such as gain_1.3 aside)');
+  const a = Object.keys(tables.en), b = Object.keys(tables.tr);
+  assert.deepEqual(a.filter(k => !b.includes(k)), [], 'English keys missing in Turkish'); assert.deepEqual(b.filter(k => !a.includes(k)), [], 'Turkish keys missing in English');
+});
+
+test('the Light button is gone from the page; the save keys it wrote are still read', async () => {
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('../experiments/lantern/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /id="pulseBtn"|id="pulseTip"/, 'no Light button or tip in the page');
+  assert.match(page, /lantern-pulsed/, 'the old key is still named, so it is never treated as unknown');
+});

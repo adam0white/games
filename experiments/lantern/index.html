@@ -289,7 +289,7 @@
   }
   @keyframes resume-look { to { transform: scaleX(0); } }
   #pause { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #ffffff14; display: none; place-items: center; touch-action: none; }
-  #sideOffer { font-size: 14px; line-height: 1.35; margin-top: 8px; } #sideOffer button { min-height: 36px; padding: 4px 12px; margin: 4px 2px 0; }
+  #sideOffer { font-size: 14px; line-height: 1.35; margin-top: 8px; } #sideOffer button { min-height: 44px; padding: 4px 12px; margin: 4px 2px 0; } /* round fifteen: 44 px like every menu button */
   #pause::before { content: ''; width: 4px; height: 16px; border: solid #ffd9a0aa; border-width: 0 5px; }
   #look { position: fixed; inset: 0; display: none; z-index: 5; } #look.on { display: block; } /* a shop look shown on the whole screen: one tap anywhere goes back */
   body.looking #notes-button { visibility: hidden; }
@@ -463,7 +463,7 @@
   #modeNew { margin: .35em 0 .1em; color: #ffe6bd; font-size: .9em; line-height: 1.25; } #modeNew button { margin: .2em 0 0 .4em; padding: .25em .9em; min-height: 44px; font-size: 1em; } /* compact: the dawn card had no room to spare sideways */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #againStats:disabled, #againStats[aria-disabled="true"] { opacity: .7; }
-  #againStats.no, #storyStart button.no { animation: refuse .32s; } @keyframes refuse { 25% { translate: -5px 0; } 75% { translate: 5px 0; } } /* round fifteen: a press that cannot work shakes and says why */
+  #againStats.no, #storyStart button.no, #packs button.no { animation: refuse .32s; } #packs button[aria-disabled="true"] { opacity: .45; } @keyframes refuse { 25% { translate: -5px 0; } 75% { translate: 5px 0; } } /* round fifteen: a press that cannot work shakes and says why */
   @media (forced-colors: active) { /* round eleven: the globe vanished and the light button's tip was grey on grey */
     .language svg { forced-color-adjust: none; stroke: ButtonText; }
     #fedNote, #heartLoss, #tip.ember, #resumeBeat { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 1px solid CanvasText; text-shadow: none; }
@@ -787,7 +787,11 @@ const statsValue = st => STAT.reduce((n, id) => { const lv = whole(st?.[id], 0, 
 // On the result card the same stats can be bought again for the next run: AGAIN_SAME of the shop price on the same river, AGAIN_NEW on a new one.
 const QUICK = 0.2, REFUND = 0.5, AGAIN_SAME = 0.5, AGAIN_NEW = 0.75;
 // spentNext, runSpent: what a restart with the same stats took from the bank ({ n, from }), said on that run's card (round nine)
-let statsPaid = null, runPaid = 0, runBought = null, againOn = false, refunded = 0, spentNext = null, runSpent = null; // statsPaid: what the waiting stats cost in this visit (null: bought before it, the shop price)
+let statsPaid = null, runPaid = 0, runBought = null, againOn = false, refunded = 0, spentNext = null, runSpent = null; // statsPaid: what the waiting stats cost (null: not known, the shop price)
+// Round fifteen: statsPaid is kept under lantern-stats-paid (a number of embers; '' for not known), so stats a dawn gave back free stay
+// free after a reload: a quick death on them refunds nothing. Before this key every visit started at null.
+{ const p = read('lantern-stats-paid'); if (p !== null && p !== '' && Number.isFinite(Number(p))) statsPaid = Math.max(0, Number(p)); }
+const paidKeep = () => write('lantern-stats-paid', statsPaid === null ? '' : String(statsPaid));
 // The first ability (tester t1, note #122): a new player, and every rebirth, starts with one ability picked at random, not always Boost.
 // lantern-start: the id of that ability, text. It is not in lantern-owned, as the starting boat is not. A save from before this key
 // (any of the keys below) started with Boost, so it keeps Boost.
@@ -1156,12 +1160,17 @@ const MENU_B = query.get('menu') === 'b';
 let nightSaid = false;
 function nightSay(id) { // a press on an arrow at its end: the line under Play says why, and the arrow shakes
   const b = $(id); if (b.getAttribute('aria-disabled') !== 'true') return false;
-  nightSaid = true; $('nightWhy').textContent = id === 'less' ? t('nightFirst') : stage >= NIGHTS ? t('nightLast', { n: NIGHTS }) : t('nightLocked', { n: stage, next: stage + 1 });
+  nightSaid = true; $('nightWhy').textContent = id === 'less' ? t('nightFirst') : stage >= NIGHTS ? t('nightCap', { n: NIGHTS }) : t('nightLocked', { n: stage, next: stage + 1 });
   b.classList.remove('no'); void b.offsetWidth; b.classList.add('no');
   rec.event('menuEnd', { which: id, night: stage }); return true;
 }
 // The purchase line only grows in a visit, so the buttons under it never move up when a shorter line follows a longer one.
 let gotRoom = 0;
+// Round fifteen (the owner's recorded play: a buy button that did nothing): a press without the embers says how many more, on the purchase line.
+function shortPress(b, cost, what) {
+  $('got').textContent = t('againWhy', { bank, n: cost - bank }); // #got is a status line, so it is read out
+  b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); rec.event('buyRefused', { ...what, bank, cost });
+}
 $('shopList').addEventListener('scroll', () => $('shopList').classList.toggle('scrolled', $('shopList').scrollTop > 2), { passive: true });
 new ResizeObserver(() => requestAnimationFrame(() => { const h = $('got').offsetHeight; if (h > gotRoom) { gotRoom = h; $('got').style.minHeight = `${h}px`; } })).observe($('got')); // after the frame: growing it inside the observer looped on WebKit
 function shop(text) {
@@ -1177,10 +1186,12 @@ function shop(text) {
     const label = t(`stat_${id}`), what = t(`statWhat_${id}`);
     const top = STATS[id], lv = whole(stats[id], 0, top), row = document.createElement('div'); row.className = 'stat';
     const txt = document.createElement('span'); txt.textContent = `${label} ${'●'.repeat(lv)}${'○'.repeat(top - lv)}`; const sm = document.createElement('small'); sm.textContent = what; const lad = document.createElement('small'); lad.className = 'ladder'; lad.textContent = t('statLevels', { list: Array.from({ length: top }, (_, i) => `${STAT_PRICE * (i + 1)}${i < lv ? ' ✓' : ''}`).join(' · ') }); txt.append(sm, lad); // round nine: each level's price, so 10 + 20 = 30 reads on the row
-    const b = document.createElement('button'); b.className = 'small'; b.dataset.stat = id; b.textContent = lv >= top ? t('full') : `+1 · ${statCost(id)}`; b.disabled = lv >= top || bank < statCost(id); b.setAttribute('aria-label', t('statAria', { label, what }));
+    const b = document.createElement('button'); b.className = 'small'; b.dataset.stat = id; b.textContent = lv >= top ? t('full') : `+1 · ${statCost(id)}`; b.disabled = lv >= top; b.setAttribute('aria-label', t('statAria', { label, what }));
+    if (lv < top && bank < statCost(id)) b.setAttribute('aria-disabled', 'true'); // round fifteen: too few embers is said on a press, not a dead button
     b.addEventListener('click', () => {
-      liveBank(); liveStats(); const cost = statCost(id); if (busy || bank < cost || (stats[id] || 0) >= top) return;
-      statsPaid = (statsPaid ?? statsValue(stats)) + cost;
+      liveBank(); liveStats(); const cost = statCost(id); if (!busy && bank < cost && (stats[id] || 0) < top) { shortPress(b, cost, { stat: id }); return; }
+      if (busy || bank < cost || (stats[id] || 0) >= top) return;
+      statsPaid = (statsPaid ?? statsValue(stats)) + cost; paidKeep();
       bank -= cost; store.set('lantern-bank', bank); stats[id] = (stats[id] || 0) + 1; store.set('lantern-stats', JSON.stringify(stats));
       audio(); tone(523.25, 0.3, 0.1, 'triangle'); setTimeout(() => tone(783.99, 0.5, 0.1, 'triangle'), 100);
       rec.event('stat', { stat: id, level: stats[id], bank });
@@ -1231,9 +1242,11 @@ function shop(text) {
       row.append(b);
     }
     const buy = document.createElement('button'); buy.dataset.pack = pack.id;
-    buy.textContent = rest.length ? t('openPack', { n: COST }) : t('allFound'); buy.disabled = !rest.length || bank < COST;
+    buy.textContent = rest.length ? t('openPack', { n: COST }) : t('allFound'); buy.disabled = !rest.length;
+    if (rest.length && bank < COST) buy.setAttribute('aria-disabled', 'true'); // round fifteen: as the stat buttons
     buy.addEventListener('click', () => {
-      liveBank(); liveOwned(); if (bank < COST || !rest.length || busy || rest.every(i => owned.has(i[0]))) return;
+      liveBank(); liveOwned(); if (!busy && rest.length && bank < COST) { shortPress(buy, COST, { pack: pack.id }); return; }
+      if (bank < COST || !rest.length || busy || rest.every(i => owned.has(i[0]))) return;
       const left = rest.filter(i => !owned.has(i[0])), it = left[Math.floor(Math.random() * left.length)];
       // The pack is paid for and the find is saved at once; the hop and the flash only show it.
       bank -= COST; store.set('lantern-bank', bank); owned.add(it[0]); store.set('lantern-owned', JSON.stringify([...owned])); if (pack.id !== 'power' && pack.id !== 'crash' && pack.id !== 'win') { worn[pack.id] = it[0]; store.set('lantern-worn', JSON.stringify(worn)); }
@@ -1587,7 +1600,7 @@ function begin({ replay, challenge = null } = {}) {
   if (tutor || challenge) runStats = challenge?.stats ?? {};
   else if (fresh) {
     runStats = endless || mod ? {} : stats;
-    if (!endless && !mod) { runPaid = Object.values(stats).some(v => v > 0) ? statsPaid ?? statsValue(stats) : 0; statsPaid = null; stats = {}; store.set('lantern-stats', '{}'); }
+    if (!endless && !mod) { runPaid = Object.values(stats).some(v => v > 0) ? Math.min(statsPaid ?? statsValue(stats), statsValue(stats)) : 0; statsPaid = null; paidKeep(); stats = {}; store.set('lantern-stats', '{}'); }
   }
   const waiting = (endless || mod) && !challenge && Object.values(stats).some(v => v > 0);
   if (mod) setView('2d', false);
@@ -1820,7 +1833,7 @@ function againApply(sameRiver) {
   const price = againPrice(sameRiver); if (liveBank() < price) return;
   spentNext = { n: price, from: bank }; bank -= price; store.set('lantern-bank', bank); rec.event('againBuy', { price, same: Boolean(sameRiver) }); // round fifteen: a rebuy is in the lab record
   for (const id of STAT) stats[id] = Math.max(whole(stats[id], 0, STATS[id]), whole(runBought[id], 0, STATS[id]));
-  store.set('lantern-stats', JSON.stringify(stats)); statsPaid = price;
+  store.set('lantern-stats', JSON.stringify(stats)); statsPaid = price; paidKeep();
 }
 // Round eleven (a blind player never learned that a dawn had opened a mode): the dawn card names the mode a dawn opened, with a button to
 // play it. Worked out from the save as it is (modeOpen before and after the card's writes); no new key.
@@ -1848,7 +1861,7 @@ function finish() {
   let statsBack = null;
   if (runBought && s.over === 'dawn' && !mod && !tower && !endless && !s.dare) {
     liveStats(); for (const id of STAT) stats[id] = Math.max(whole(stats[id], 0, STATS[id]), whole(runBought[id], 0, STATS[id]));
-    store.set('lantern-stats', JSON.stringify(stats)); statsPaid = 0; statsBack = { ...runBought }; rec.event('statsBack', { ...runBought });
+    store.set('lantern-stats', JSON.stringify(stats)); statsPaid = 0; paidKeep(); statsBack = { ...runBought }; rec.event('statsBack', { ...runBought });
   }
   riverSend();
   $('rival').hidden = true;
@@ -2577,14 +2590,12 @@ const opts = settings('lantern', {
   steering: { values: STEERS, def: 'slide', key: 'lantern-steer' },
   hit: { values: ['pass', 'short'], def: 'pass' }, // owner call 1 (2026-12-01): after a lost heart, GRACE_PASS s and a rock touched meanwhile is spent; 'short' is the old 1.6 s
   ice: { values: ['shard', 'round'], def: 'shard' }, // round fourteen: a jagged floe reads as a hazard ('round' is the old glossy disc, which a blind player took for a pickup); drawing only
-  lamp: { values: ['flame', 'band'], def: 'flame' },
+  lamp: { values: ['flame', 'band'], def: 'flame' }, // owner call 5 (2026-12-01): the flame is your light; 'band' is the old light. Its id is not 'light', which the run record already uses
   sound: { values: ['1', '0'], def: '1' }, // round fifteen: the mute button and Settings; '0' silences every sound on every screen (soundSet)
-  howto: { values: ['1', '0'], def: () => (newcomer() ? '1' : '0') }, // round fifteen: a newcomer starts on How to play once; then it is '0' until the player turns it on // owner call 5 (2026-12-01): the flame is your light; 'band' is the old light. Its id is not 'light', which the run record already uses
+  howto: { values: ['1', '0'], def: () => (newcomer() && read('lantern-howto-seen') === null ? '1' : '0'), live: true }, // round fifteen: on for a newcomer until How to play has shown once (lantern-howto-seen); a player who turns it on sees it at every start
 }, { rec });
 steering = opts.get('steering');
 if (!Number(query.get('gain'))) gain = Number(opts.get('gain')) || 1.3;
-// Settings has two pages (owner calls, 2026-12-01: two new rows, and the card was exactly full at 844x390): the river's rules on the
-// first; outlines, sound and touch on the second, behind "More settings" beside Back. Two panels of the same settings, so nothing in kit/settings.js changed.
 const setWords = {
   label: id => t(`set_${id}`),
   name: (id, v) => ['music', 'outline', 'haptics', 'sound', 'howto'].includes(id) ? t(v === '1' ? 'optOn' : 'optOff') : t(`${id}_${v}`),
@@ -3580,7 +3591,7 @@ if (query.get('daily') === '1' && !dare && !PORTAL && !Object.hasOwn(MODES, aske
 // Round fifteen (owner: "Auto start at How to Play for newcomers, move the option to Settings"): a first visit opens on How to play, with
 // the lab notice and its switch on it (nothing is recorded before they are seen). One tap starts the practice; Skip, or Escape, goes on.
 // It shows once: the Settings row (howto) turns off here and the player may turn it on again. Never over a dare, a mode's link or a portal copy.
-if (screen === 'menu' && !dare && !PORTAL && !Object.hasOwn(MODES, askedMode) && opts.get('howto') === '1') { write('lantern:set:howto', '0'); show('tutor'); }
+if (screen === 'menu' && !dare && !PORTAL && !Object.hasOwn(MODES, askedMode) && opts.get('howto') === '1') { write('lantern-howto-seen', '1'); show('tutor'); }
 booting = false; menuSeen = screen === 'menu' && !(Object.hasOwn(MODES, askedMode) && !dare && askedMode !== 'flame'); // a mode's link shows its card once the mode has loaded
 if (screen === 'menu') screenFocus('menu', ''); // round fourteen: the first screen starts on Play (show('menu') above was from 'menu' to itself)
 requestAnimationFrame(frame);
