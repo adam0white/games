@@ -274,8 +274,8 @@ void main() {
     base = 0.;
   } else { // rock: a lumpy low dome, only ever pushed outward from its radius
     float k = vnoise(dir.xz * 2.3 + dir.y * 1.7 + seed) * 0.7 + vnoise(dir.xy * 5.1 + seed * 2.) * 0.3;
-    p = dir * rad * (1.03 + 0.13 * k);
-    p.y *= kind == 3. ? 1.0 : 0.95;
+    p = dir * rad * (1.03 + 0.2 * k); // round twelve: lumpier and lower (was 0.13 and 0.95), so a stone close by reads as stone, not a dome
+    p.y *= kind == 3. ? 1.0 : 0.78;
     base = -0.12 * rad - aB.z;
   }
   vW = vec3(aA.x + p.x, base + p.y, aA.y + p.z);
@@ -321,9 +321,14 @@ void main() {
     vec3 alb = vKind == 4. ? vec3(0.24, 0.15, 0.13) : vec3(0.24, 0.23, 0.24);
     alb *= 0.75 + 0.5 * m;
     if (vKind == 3. && fn.y > 0.55) alb = mix(vec3(0.1, 0.2, 0.08), vec3(0.18, 0.3, 0.1), m);
-    if (vKind != 3.) alb = mix(alb, vec3(0.33, 0.43, 0.51), smoothstep(0.26, 0.89, fn.y));
+    // Round twelve (a blind tester in first person read close rocks as glass domes): near the eye the blue-grey top and the pale outline
+    // give way to matte stone with a warm rim from the lamp. Far up the river nothing changes.
+    float near = 1. - smoothstep(0.14, 0.5, length(uEye - vW));
+    if (vKind != 3.) alb = mix(alb, vec3(0.33, 0.43, 0.51), smoothstep(0.26, 0.89, fn.y) * (1. - 0.8 * near));
     alb *= 1. - 0.45 * wetBand;
-    col = shade(vW, fn, v, alb, 45., 0.25 + 1.2 * wetBand, 0.15);
+    col = shade(vW, fn, v, alb, 45., (0.25 - 0.17 * near) + 1.2 * wetBand * (1. - 0.7 * near), 0.15);
+    float sil = pow(1. - abs(dot(fn, v)), 2.);
+    if (vKind != 3.) col += near * uLampCol * lampW(vW) * sil * vec3(0.32, 0.2, 0.09);
     if (vKind != 3.) {
       float light = max(lampW(vW), routeLight(vW));
       float broken = smoothstep(0.35, 0.6, vnoise(vL.xz * 4. + vSeed));
@@ -335,7 +340,7 @@ void main() {
   }
   if (vKind != 2. && vKind != 5.) {
     // hazard outline: a pale silhouette edge that does not need the lamp, so rocks and ice read far up the river
-    float edge = pow(1. - abs(dot(normalize(vN), v)), 2.) * smoothstep(0.002, 0.01, vW.y);
+    float edge = pow(1. - abs(dot(normalize(vN), v)), 2.) * smoothstep(0.002, 0.01, vW.y) * (vKind == 1. ? 1. : 0.25 + 0.75 * smoothstep(0.14, 0.5, length(uEye - vW)));
     col += uOutline * edge * (vKind == 1. ? vec3(0.18, 0.23, 0.26) : vec3(0.16, 0.19, 0.21));
   }
   o = vec4(post(atmos(col, vW)), 1.);
@@ -622,10 +627,16 @@ function boatMesh() {
     quad(p(0, 0, 0), p(0, 0, 1), p(0, 1, 1), p(0, 1, 0), col, glow); quad(p(1, 0, 1), p(1, 0, 0), p(1, 1, 0), p(1, 1, 1), col, glow);
     quad(p(0, 1, 1), p(1, 1, 1), p(1, 1, 0), p(0, 1, 0), col, glow);
   };
-  box(-0.002, 0.006, 0.016, 0.002, 0.07, 0.020, dark);
-  box(-0.0065, 0.066, 0.0115, 0.0065, 0.069, 0.0245, [0.35, 0.26, 0.1]); // lantern base
-  box(-0.0055, 0.069, 0.0125, 0.0055, 0.082, 0.0235, [1.0, 0.78, 0.45], 2); // glass
-  box(-0.007, 0.082, 0.011, 0.007, 0.085, 0.025, [0.35, 0.26, 0.1]); // lantern cap
+  // Round twelve (a blind tester in first person: the lantern was a big glowing block): a smaller lantern, still centred on LAMP so the
+  // light falls where it did: glass between four dark corner posts, a base, a pointed cap and a ring to carry it by.
+  const [lx, ly, lz] = [0, 0.0755, 0.018], g = 0.0036, iron = [0.16, 0.12, 0.07];
+  box(-0.002, 0.006, 0.016, 0.002, ly - 0.0065, 0.020, dark);
+  box(lx - g - 0.0012, ly - 0.0065, lz - g - 0.0012, lx + g + 0.0012, ly - 0.0048, lz + g + 0.0012, iron); // base
+  box(lx - g, ly - 0.0048, lz - g, lx + g, ly + 0.0048, lz + g, [1.0, 0.78, 0.45], 2); // glass
+  for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(lx + cx * g - 0.0007, ly - 0.0048, lz + cz * g - 0.0007, lx + cx * g + 0.0007, ly + 0.0048, lz + cz * g + 0.0007, iron); // corner posts
+  const c = (cx, cz) => [lx + cx * (g + 0.0012), ly + 0.0048, lz + cz * (g + 0.0012)], tip = [lx, ly + 0.0088, lz];
+  tri(c(-1, 1), c(1, 1), tip, iron); tri(c(1, 1), c(1, -1), tip, iron); tri(c(1, -1), c(-1, -1), tip, iron); tri(c(-1, -1), c(-1, 1), tip, iron); // cap
+  box(lx - 0.0022, ly + 0.0088, lz - 0.0004, lx - 0.0014, ly + 0.0118, lz + 0.0004, iron); box(lx + 0.0014, ly + 0.0088, lz - 0.0004, lx + 0.0022, ly + 0.0118, lz + 0.0004, iron); box(lx - 0.0022, ly + 0.0112, lz - 0.0004, lx + 0.0022, ly + 0.0118, lz + 0.0004, iron); // ring
   return new Float32Array(out);
 }
 export const LAMP = [0, 0.0755, 0.018]; // the flame, in boat space
@@ -935,6 +946,9 @@ export function createRenderer(canvas) {
 
     // glows and their reflections
     const bob2 = t => 0.006 * Math.sin(time * 3.3 + t * 9);
+    // Round twelve (a blind tester in first person: a pickup close to the eye filled a quarter of the screen and glared): within 0.35 river
+    // units of the eye a pickup's glow shrinks and dims, down to 0.55 of its size and 0.6 of its brightness. Where it is does not change.
+    const closeK = (x, h, z) => Math.min(1, Math.hypot(x - eye[0], h - eye[1], z - eye[2]) / 0.35);
     for (const e of s.embers) {
       if (e.got) continue;
       const dy = e.y - s.y; if (dy < -1.4 || dy > 4.3) continue;
@@ -944,7 +958,8 @@ export function createRenderer(canvas) {
       else if (e.kind === 'heart') { col = [1.4, 0.25, 0.35]; kind = 1; }
       else if (e.kind === 'shield') { col = [0.45, 0.8, 1.6]; kind = 4; }
       else col = [1.7, 0.95, 0.4];
-      spr(e.x, h, z, size, col, kind);
+      const ck = closeK(e.x, h, z);
+      spr(e.x, h, z, size * (0.55 + 0.45 * ck), col.map(v => v * (0.6 + 0.4 * ck)), kind);
       dec(e.x, e.y - 0.07, 0.03, 0.07, 7, 0.01, 0, [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5, 0]);
     }
     // abilities: one colour each, larger than an ember, with a slow pulse
@@ -952,8 +967,9 @@ export function createRenderer(canvas) {
       if (e.got) continue;
       const dy = e.y - s.y; if (dy < -1.4 || dy > 4.3) continue;
       const pulse = 1 + 0.18 * Math.sin(time * 4 + e.y * 7), col = POWER_COL[e.kind] || [1.5, 1.5, 1.5];
-      spr(e.x, 0.07 + bob2(e.y), -dy, 0.075 * pulse * (1 + 0.12 * Math.max(0, dy)), col, 4);
-      spr(e.x, 0.07 + bob2(e.y), -dy, 0.03, [2.2, 2.2, 2.2], 0);
+      const ck = closeK(e.x, 0.07, -dy), cs = 0.55 + 0.45 * ck, cb = 0.6 + 0.4 * ck;
+      spr(e.x, 0.07 + bob2(e.y), -dy, 0.075 * pulse * (1 + 0.12 * Math.max(0, dy)) * cs, col.map(v => v * cb), 4);
+      spr(e.x, 0.07 + bob2(e.y), -dy, 0.03 * cs, [2.2, 2.2, 2.2].map(v => v * cb), 0);
       dec(e.x, e.y - 0.09, 0.045, 0.1, 7, 0.012, 0, [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5, 0]);
     }
     // the lantern's own reflection
