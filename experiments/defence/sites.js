@@ -4,6 +4,9 @@
 //
 // A wave is a list of groups: [kind, count, lane, gap in seconds, start offset in seconds, health factor (default 1)].
 // lane is a path number, or 'a' for "alternate over the gaps open in this wave" (`open`, default every gap).
+// `floor` (0.3.3): by wave about to begin (0 = the first), the least tissue from which the place's plan (the `sensible`
+// bot, its own board) still holds on half of 20 seeds. A second chance that would begin below it is not offered
+// (sim.hopeless). Measured, not chosen: check.mjs holds two points of each against the sim.
 
 // The round 2 gut waves, kept exactly: a run saved under defence:run:v1 continues on these (opts.classic).
 export const CLASSIC_WAVES = [
@@ -21,7 +24,7 @@ export const SITES = {
   // 1. The gut lining: two paths that cross. The teaching site; the map of rounds 1 and 2.
   gut: {
     id: 'gut', n: 1, base: 0, vit: 32, prot: 6, firstAt: 15, calm: 14, signalFrom: 2, ring: 170, feed: 7, col: [2.2, 4, 24], aid: [3, 8],
-    kinds: ['eat', 'rush', 'mark'], branches: false, rule: null, third: 'lean',
+    kinds: ['eat', 'rush', 'mark'], branches: false, rule: null, third: 'lean', floor: [0, 3, 3, 3, 3, 3, 3, 2],
     foes: ['bac', 'vir', 'fun'],
     lanes: [
       [[90, 30], [90, 150], [42, 222], [58, 320], [150, 378], [122, 470], [104, 610]],
@@ -44,8 +47,8 @@ export const SITES = {
   // 2. The airway: one long path with three bends. The breath pushes and stalls what walks it; capsules need a mark
   // before anything can hold them; the second growth is a choice of two.
   airway: {
-    id: 'airway', n: 2, base: 1, vit: 22, prot: 7, firstAt: 15, calm: 14, signalFrom: 1, pile: true, surge: true, ring: 170, rest: [200, 330], col: [1.4, 3, 20], aid: [4, 10, true],
-    kinds: ['eat', 'rush', 'mark'], branches: true, rule: 'breath', third: 'calm',
+    id: 'airway', n: 2, base: 1, vit: 22, prot: 7, firstAt: 15, calm: 14, signalFrom: 1, pile: true, surge: true, ring: 250, rest: [200, 330], col: [1.4, 3, 20],
+    kinds: ['eat', 'rush', 'mark'], branches: true, rule: 'breath', third: 'calm', floor: [0, 4, 4, 4, 2, 2, 2, 2],
     foes: ['bac', 'cap', 'vir', 'fun'],
     lanes: [[[70, 30], [70, 120], [290, 170], [290, 262], [70, 318], [70, 402], [250, 458], [250, 610]]],
     niches: [[150, 84], [242, 218], [150, 250], [118, 360], [190, 392], [306, 500], [190, 486]],
@@ -58,6 +61,9 @@ export const SITES = {
       [['bac', 14, 0, 1.1, 0], ['cap', 6, 0, 2.6, 4]],
       [['cap', 11, 0, 1.7, 0], ['vir', 9, 0, 1.2, 5]],
       // 0.3.2: with the fairer economy (the wide ring, first aid) the last three waves each send one more of each kind
+      // 0.3.3: the collector's ring takes in the whole path (250) and there is no first aid here (it lives on the
+      // teaching place only), so income is earned, not given, and the screen names what each threat needs. The waves
+      // are the 0.3.2 ones: larger last waves were tried (+8%, +15%) and dropped, see NOTES.md.
       [['bac', 25, 0, 0.75, 0], ['cap', 10, 0, 2.1, 6]],
       [['fun', 1, 0, 1, 2], ['cap', 14, 0, 1.45, 0], ['bac', 12, 0, 1.1, 6]],
       [['fun', 1, 0, 1, 0], ['bac', 23, 0, 0.8, 2], ['cap', 14, 0, 1.35, 4], ['vir', 12, 0, 1, 8], ['bac', 8, 0, 0.45, 20]],
@@ -66,8 +72,8 @@ export const SITES = {
   // 3. Skin, a scraped knee: three gaps. The wound knits from the edges, so the left gap closes after wave 3 and the
   // right one after wave 6. Clusters break into small ones under a rusher's burst; the helper cell arrives.
   skin: {
-    id: 'skin', n: 3, base: 1, vit: 24, prot: 9, firstAt: 15, calm: 14, signalFrom: 1, pile: true, ring: 170, col: [1.4, 3, 20], aid: [4, 10],
-    kinds: ['eat', 'rush', 'mark', 'help'], branches: true, rule: 'knit', third: 'clean',
+    id: 'skin', n: 3, base: 1, vit: 24, prot: 9, firstAt: 15, calm: 14, signalFrom: 1, pile: true, ring: 250, col: [1.4, 3, 20],
+    kinds: ['eat', 'rush', 'mark', 'help'], branches: true, rule: 'knit', third: 'clean', floor: [0, 8, 8, 7, 7, 3, 3, 2, 2],
     foes: ['bac', 'clu', 'vir', 'cap', 'fun'],
     lanes: [
       [[70, 30], [70, 170], [120, 270], [120, 390], [150, 470], [140, 610]],
@@ -83,11 +89,13 @@ export const SITES = {
       [['clu', 2, 1, 5, 0, 0.7], ['bac', 5, 'a', 2.6, 2, 0.7]],
       [['vir', 6, 2, 1.6, 0], ['clu', 3, 'a', 3.6, 3, 0.8], ['bac', 4, 'a', 2.6, 5, 0.8]],
       [['clu', 5, 'a', 3, 0], ['bac', 7, 'a', 1.8, 4]],
-      [['cap', 4, 'a', 2.8, 0], ['vir', 7, 'a', 1.3, 4], ['clu', 3, 'a', 3.2, 6]],
-      [['clu', 7, 'a', 2.3, 0], ['bac', 9, 'a', 1.3, 5]],
-      [['fun', 1, 1, 1, 2], ['clu', 5, 1, 2.6, 0], ['bac', 7, 1, 1.4, 6]],
-      [['cap', 4, 1, 2.2, 0], ['clu', 6, 1, 2.3, 3], ['vir', 7, 1, 1.2, 8]],
-      [['fun', 2, 1, 10, 0], ['clu', 8, 1, 2.1, 1], ['bac', 8, 1, 1.2, 5]],
+      // 0.3.3: the ring takes in the whole wound (250) and there is no first aid here, so waves 5 to 9 each send one or
+      // two more of each kind (about a fifth): with the 0.3.2 waves a newcomer held the knee on 83% and a random player on 8%.
+      [['cap', 5, 'a', 2.8, 0], ['vir', 8, 'a', 1.3, 4], ['clu', 4, 'a', 3.2, 6]],
+      [['clu', 8, 'a', 2.3, 0], ['bac', 11, 'a', 1.3, 5]],
+      [['fun', 1, 1, 1, 2], ['clu', 6, 1, 2.6, 0], ['bac', 9, 1, 1.4, 6]],
+      [['cap', 5, 1, 2.2, 0], ['clu', 7, 1, 2.3, 3], ['vir', 9, 1, 1.2, 8]],
+      [['fun', 2, 1, 10, 0], ['clu', 10, 1, 2.1, 1], ['bac', 10, 1, 1.2, 5]],
     ],
   },
 };
