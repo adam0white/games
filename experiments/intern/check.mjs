@@ -55,6 +55,7 @@ const CO_TRUE = 'the Company: no number on the Line tab follows a centre nobody 
 const CO_TRAY = 'the Company: a unit from before a reset never counts; a unit asked for by workshop comes; putting back is free; a full tray never blocks; the card follows the signs and the counts; a reset by 0 is never made';
 const CO_VOICES = 'the Company: one function decides whether a workshop needs the player; over 300 states the rows, the badge, the card and Jo never disagree, and Jo speaks of the workshop on screen';
 const CO_DOOR = 'the Company: a door check to 12 everywhere sends back under half of what none does (minutes for the door check and the routine sample are printed, OPEN where the band is not met)';
+const CO_LOAD = 'the Company: no value in a v3 save makes loading throw; a save the rules cannot read is kept aside and the page starts; one that loads can be viewed and played';
 const CO_SAVE = 'the Company: a save written by the first build of 2.3.0 loads with the new fields filled in, and plays on';
 const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
 // The Company from the third handoff: five real handoffs (`starts`), and twenty runs from them that differ in the
@@ -1507,6 +1508,53 @@ const checks = {
     console.log(`     ${lines} Company saves written by the first build of 2.3.0 load with the new fields filled in, and play on`);
   },
 
+  [CO_LOAD](ctx) {
+    const sim = ctx.sim, L = sim.company, { load, SAVE, KEPT } = ctx.save, co = companyRuns(sim);
+    const disk = init => { const m = new Map(Object.entries(init)); return { raw: key => m.get(key) ?? null, put: (key, text) => { m.set(key, text); return true; }, m }; };
+    const spots = [];
+    co.runs.slice(0, 4).forEach(from => { let k = 0; play('sensible', { sim, from, pace: 2, maxSeconds: 1500, until: s => { if (s.stage > 3) return true; if (k++ % 23 === 0 && spots.length < 60) spots.push(s); return false; } }); });
+    for (const s of spots.slice(0, 12)) spots.push(sim.advance(s, 3600, true));
+    const GARBAGE = [NaN, null, -1, 0.5, 'x', '3', true, false, 0, 1, 7, 1e300, 2 ** 53, [], {}, { was: 3 }, { left: 1 }, undefined];
+    const finite = (x, path = '$') => { if (typeof x === 'number' && !Number.isFinite(x)) return path; if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { const bad = finite(v, path + '.' + k); if (bad) return bad; } return ''; };
+    let tried = 0, read = 0, kept = 0;
+    spots.forEach((spot, n) => {
+      const keys = [...Object.keys(spot.co).map(k => ['co', k]), ...Object.keys(spot.co.shops[0]).map(k => ['shop', k])];
+      for (const [where, key] of keys) for (const value of GARBAGE) {
+        if ((tried++ + n) % 3) continue;      // a third of them: every field and value is met many times over the spots
+        const d = JSON.parse(JSON.stringify(spot));
+        (where === 'co' ? d.co : d.co.shops[n % d.co.shops.length])[key] = value;
+        const tag = `${where}.${key} = ${JSON.stringify(value) ?? 'undefined'}`;
+        // The rules themselves say no without throwing (the page's guard is a second line, checked below).
+        let state;
+        assert.doesNotThrow(() => { state = sim.restore(JSON.parse(JSON.stringify(d))); }, `${tag}: restore throws`);
+        const text = JSON.stringify({ state: d, at: 5, revision: 1, theme: 'lamp' }), store = disk({ [SAVE]: text });
+        const got = load(store, sim);
+        if (!state) { kept++; assert.ok(got.kind === 'blocked' && store.m.get(KEPT) === text && store.m.get(SAVE) === text, `${tag}: an unreadable save was not kept aside untouched`); continue; }
+        read++;
+        assert.equal(got.kind, 'run', `${tag}: restore reads it and load does not`);
+        // What loads can be shown, played, left for ten years and saved again, with no number that is not one.
+        let on = sim.advance(got.state, 5);
+        sim.view(on);
+        on = sim.advance(on, 10 * 365 * 86400, true);
+        on = play('line-cold', { sim, from: on, pace: 2, maxSeconds: 60 }).state;
+        const v = sim.view(on);
+        assert.equal(finite(on) || finite(v.co ?? {}), '', `${tag}: a number that is not one after loading`);
+        assert.ok(sim.restore(JSON.parse(JSON.stringify(on))), `${tag}: played on, it cannot be saved and loaded`);
+      }
+    });
+    // A rule that throws on a save is an unreadable save, for the v3 key and for the older ones.
+    const boom = { restore() { throw new Error('boom'); }, migrate() { throw new Error('boom'); } };
+    for (const key of [SAVE, ctx.save.V2, ctx.save.OLD]) {
+      const store = disk({ [key]: '{"state":{},"at":1}' });
+      let got;
+      assert.doesNotThrow(() => { got = load(store, boom); }, `a rule that throws on the ${key} save stops the page`);
+      assert.equal(got.kind, key === ctx.save.OLD ? 'new' : 'blocked');
+      if (key !== ctx.save.OLD) assert.equal(store.m.get(KEPT), '{"state":{},"at":1}');
+    }
+    assert.ok(read >= 150 && kept >= 1500, `too few saves tried (${read} read, ${kept} kept aside)`);
+    console.log(`     ${read + kept} v3 saves with one field spoiled: none throws; ${kept} are kept aside and the page starts; ${read} load, show, play on and save again`);
+  },
+
   'the Company joins the frozen chapters: from its handoff the scripted player reaches the ending on 20 seeds'(ctx) {
     const sim = ctx.sim;
     let ends = 0;
@@ -1568,9 +1616,12 @@ const mutations = {
   'co-row-own-rule': { check: CO_VOICES, file: './company.js', from: 'need: need(shop), steady: steady(shop),', to: "need: sign(shop) ? 'sign' : null, steady: steady(shop)," },
   'co-page-own-card': { check: CO_VOICES, file: './main.js', from: 'const g = voices(co).card', to: 'const g = co.suggest' },
   'co-door-stops-nothing': { check: CO_DOOR, file: './company.js', from: 'const pass = band ? phi((band - x) / e) - phi((-band - x) / e) : 1;', to: 'const pass = 1;' },
+  'co-judge-unguarded': { check: CO_LOAD, file: './company.js', from: "if (s.judge && typeof s.judge === 'object' && 'left' in s.judge) s.judge = null;", to: "if (s.judge && 'left' in s.judge) s.judge = null;" },
+  'co-load-throws': { check: CO_LOAD, file: './save.js', from: 'function read(rule, data) { try { return rule(data); } catch { return null; } }', to: 'function read(rule, data) { return rule(data); }' },
+  'co-rate-of-nothing': { check: CO_LOAD, file: './company.js', from: 'natural(s.rate) && s.rate >= 200 && s.rate <= 5000', to: 'natural(s.rate) && s.rate > 0 && s.rate <= 5000' },
   'co-old-save-refused': { check: CO_SAVE, file: './company.js', from: 'if (co.spare === undefined) { co.spare = 0;', to: 'if (false) { co.spare = 0;' },
   'co-old-count-refused': { check: CO_SAVE, file: './company.js', from: 'if (Number.isSafeInteger(co.count) && co.count > GOAL) co.count = GOAL;', to: '' },
-  'co-old-verdict-kept': { check: CO_SAVE, file: './company.js', from: "if (s.judge && 'left' in s.judge) s.judge = null;", to: '' },
+  'co-old-verdict-kept': { check: CO_SAVE, file: './company.js', from: "if (s.judge && typeof s.judge === 'object' && 'left' in s.judge) s.judge = null;", to: '' },
   'co-tap-earns': { check: CO_PACE, file: './company.js', from: '      co.tray.push(', to: '      co.count = Math.min(GOAL, co.count + 30_000); co.tray.push(' },
   'co-step-walks-back': { check: CO_PACE, file: './company.js', from: 'const side = shop => (shop.centre > 0 ? 1 :', to: 'const side = shop => (shop.centre > 0 ? -1 :' },
   'co-method-resets': { check: CO_PACE, file: './company.js', from: '    step(shop, m.jump);', to: '    shop.centre = 0;' },
@@ -1817,7 +1868,9 @@ if (requested === 'all') {
   for (const name of Object.keys(mutations)) assert.ok(Object.hasOwn(checks, mutations[name].check), `${name} names no check`);
   for (const label of Object.keys(checks)) assert.ok(Object.values(mutations).some(m => m.check === label), `no broken version of: ${label}`);
   const sim0 = await loadEdits('stop-0', [NO_STOP]);
-  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, sim0, themes: skins, growth, map: maps, save: saves, marks: cards, choose, page: pageSource }));
+  // --only=words runs the checks whose title holds those words (for work in progress; the full run is the gate).
+  const only = process.argv.find(arg => arg.startsWith('--only='))?.slice(7);
+  for (const [label, run] of Object.entries(checks)) if (!only || label.includes(only)) await report(label, () => run({ sim: rules, sim0, themes: skins, growth, map: maps, save: saves, marks: cards, choose, page: pageSource }));
   for (const name of Object.keys(BOTS)) assert.ok(name);
   console.log(`${passed} checks passed, ${failed} failed; ${Object.keys(mutations).length} mutations (run --mutate=all)`);
 }

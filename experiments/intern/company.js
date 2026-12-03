@@ -397,7 +397,7 @@ export function restore(co) {
   // waiting on two readings is dropped (verdicts are now told from the next 40 made).
   if (co && typeof co === 'object' && Array.isArray(co.shops)) {
     if (co.spare === undefined) { co.spare = 0; if (Number.isSafeInteger(co.count) && co.count > GOAL) co.count = GOAL; }   // the first build's order was longer
-    for (const s of co.shops) if (s && typeof s === 'object') { if (s.proved === undefined) s.proved = true; if (s.away === undefined) s.away = false; if (s.judge && 'left' in s.judge) s.judge = null; }
+    for (const s of co.shops) if (s && typeof s === 'object') { if (s.proved === undefined) s.proved = true; if (s.away === undefined) s.away = false; if (s.judge && typeof s.judge === 'object' && 'left' in s.judge) s.judge = null; }
   }
   if (!co || typeof co !== 'object' || !natural(co.count) || co.count > GOAL || !natural(co.changes) || co.changes > METHODS.length ||
       !natural(co.pulls) || !natural(co.seed) || !natural(co.sets) || !natural(co.spare) || co.spare > co.sets || !natural(co.readsN) || typeof co.told !== 'boolean' || typeof co.signs !== 'boolean') return false;
@@ -406,7 +406,7 @@ export function restore(co) {
   if (!Array.isArray(co.tray) || co.tray.length > TRAY || !co.tray.every(unit)) return false;
   if (co.at !== null && !(unit(co.at) && natural(co.at.gauge) && co.at.gauge <= 100 && typeof co.at.moved === 'boolean' && co.tray.length < TRAY)) return false;
   const judged = j => j === null || (j && natural(j.was) && j.was <= 40 && Object.keys(j).length === 1);
-  return co.shops.every(s => s && natural(s.rate) && s.rate > 0 && s.rate <= 5000 && natural(s.spread) && s.spread >= 500 && s.spread <= 12000 &&
+  return co.shops.every(s => s && typeof s === 'object' && natural(s.rate) && s.rate >= 200 && s.rate <= 5000 && natural(s.spread) && s.spread >= 500 && s.spread <= 12000 &&
     natural(s.eye) && s.eye >= 200 && s.eye <= 8000 && natural(s.wear) && s.wear <= CAP && natural(s.every) && s.every >= 1000 && natural(s.worn) && whole(s.centre) && Math.abs(s.centre) <= CAP &&
     (s.lean === 1 || s.lean === -1) && BANDS.includes(s.band) && natural(s.good) && natural(s.back) && natural(s.made) && natural(s.fresh) && natural(s.seen) && natural(s.epoch) && judged(s.judge) &&
     [s.bm, s.bg, s.bb, s.bs, s.lg, s.lb].every(natural) && natural(s.ls) && s.ls >= 1 &&

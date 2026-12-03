@@ -10,6 +10,9 @@ export const LIVE = 5000;                  // a gap this short is a page that is
 const whole = n => Number.isSafeInteger(n) && n >= 0;
 const KNOWN = ['state', 'at', 'revision', 'theme', 'owed', 'old'];
 function parse(text) { try { return JSON.parse(text); } catch { return null; } }
+// The rules read a save and say no by returning nothing. A save that makes them throw is unreadable too: it is never
+// allowed to stop the page from starting.
+function read(rule, data) { try { return rule(data); } catch { return null; } }
 
 // The run an earlier build left: a v2 save when there is one (even an unreadable one: it is never skipped for the
 // older v1), else a round 1 save. { kind: 'none' }, { kind: 'bad', text } or a run marked `migrated`.
@@ -17,12 +20,12 @@ function fromOld(io, rules, revision = -1) {
   const text = io.raw(V2);
   if (text !== null && text !== undefined) {
     const save = parse(text);
-    const state = save && typeof save === 'object' ? rules.restore(save.state) : null;
+    const state = save && typeof save === 'object' ? read(rules.restore, save.state) : null;
     if (!state || !whole(save.at)) return { kind: 'bad', text };
     return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: whole(save.owed) ? save.owed : 0, old: save.at, migrated: true, extra: {} };
   }
   const save = parse(io.raw(OLD));
-  const state = save && rules.migrate(save.state);
+  const state = save && read(rules.migrate, save.state);
   if (!state || !whole(save.at)) return { kind: 'none' };
   return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: 0, old: save.at, migrated: true, extra: {} };
 }
@@ -32,7 +35,7 @@ function current(io, rules) {
   const text = io.raw(SAVE);
   if (text === null || text === undefined) return { kind: 'none' };
   const save = parse(text);
-  const state = save && typeof save === 'object' ? rules.restore(save.state) : null;
+  const state = save && typeof save === 'object' ? read(rules.restore, save.state) : null;
   if (!state || !whole(save.at)) return { kind: 'bad', text };
   const extra = {};
   for (const key of Object.keys(save)) if (!KNOWN.includes(key)) extra[key] = save[key];   // a later build's fields ride along
