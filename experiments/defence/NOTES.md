@@ -247,6 +247,72 @@ the filler opens as before; their numbers are unchanged. The cold bot is unchang
 - The plan is a hand plan, not searched; "the plan holds every seed" is 40 seeds.
 - A tap on the film does not open its card (a tap there sends the collector); only a held finger does.
 
+### The knee: "following the screen beats ignoring it by 5 points" (60 against 63 at 40 seeds)
+
+What I looked for: what the screen says on the knee that hurts. On a first try the cold-learner differs from the cold
+bot in one thing only: it takes the growth the panel marks (`explain.branchFor`; rushers have no mark, so they stay a
+coin toss). Measured on the knee, paired, the same seeds for every arm (scratch script, `play` from bots.mjs):
+
+| Seeds | cold | cold-learner | learner, Cloud forced on every marker | learner, Rapid forced |
+|---|---|---|---|---|
+| 1 to 200 | 56.5% | 60.5% | 61 to 62% | 44 to 53% |
+| 201 to 400 | 49.0% | 57.5% (wins the cold bot lost: 20; the reverse: 3) | 57.5% | not run |
+
+So over 400 seeds following the screen is worth +6.3 points on the knee, and the mark the panel gives (Cloud) is the
+right one: Rapid markers cost 8 to 16 points, the eater's two growths are within noise. Nothing the screen says there
+hurts; 60 against 63 was one seed in 40 (standard error near 8 points for a difference). **No word was changed and no
+bot was changed.** The 40-seed line stays printed OPEN because 40 seeds cannot show 5 points. Tried and dropped: a
+rule that marks Cloud also when clusters are still to come (it differs from today's rule only in the last wave; no
+gain on the fresh seeds).
+
+### Step 4, between places (page only; no rule, no band)
+
+- The map: a held place is drawn recovering by its marks (one mark: a sore spot; two: smaller; three: healed, with a
+  slow glow), and its card title says so in words ("held, still sore", "mending", "recovered").
+- The card of a held place: two lines, what was at stake in that tissue and what is next (plain biology: the gut
+  lining is one cell thick and renews in days; cilia sweep mucus up; a scab is a dried clot; plaque is a film), then
+  "Met here: ..." (the guide entries first met there, `campaign.js MET`), which opens the field guide on that page;
+  Back returns to the map.
+- The one choice: the card of the place to play names the marrow trade chosen with its numbers ("Quick marrow:
+  Rushers regrow 25% faster. Eaters rest 30% longer."), or says none is chosen; a tap opens the marrow. The marrow
+  already confirms a pick in words ("Chosen: ... It holds from your next run.", 0.3.3).
+- No currency sink beyond send ahead, no gate.
+- Short screens (height 620 or less): a held card shows its marks in one row and the first mark not yet earned with
+  how to earn it; the trade line shows the name only (the numbers are one tap away); "More of the body comes later"
+  is dropped there.
+- The gum loss card: a run lost with film standing over 60 s of the waves is told so first (`adv_film_stood`).
+- check.mjs h1 (mutations nobeat, notrade) and g6; walks/round5.mjs section E.
+
+### Step 5, the wildcard (a rule-changing replay): not built
+
+Not started: it needs a modifier in the sim for each of four places, a fourth mark field, and a 40 to 80% band for
+the plan on each, and it would not have been finished with its checks this round.
+One measurement for whoever builds it: "no signals" is no challenge for the plan (it holds 100% on all four places
+without a signal, `sensible-nosignal`, 40 seeds), so that modifier misses the 40 to 80% band everywhere.
+
+### Final run of the round (`node bots.mjs 40`, all four places, exit 0; sim, Node)
+
+Gut, airway and knee are as after step 2 (the gum changed nothing there): S1 airway 80% (85% with nothing sent), S1
+knee 57% (50%), R4 airway filler first try 85% OPEN, M1 gut and airway OPEN, knee "following the screen" 60 against
+63 OPEN at 40 seeds (see above: +6.3 on 400). Gum: G1 78%, G2 100%, G3 3%, G4 0/0/0, G5 0%, G6 78%, S1 68%.
+A fault found by this run and fixed: the lines printed after the per-place loop called the hint function `need`
+in place of the pass-line function (renamed `hard` when the gum's lines were added), so the first full four-place run
+stopped with an error after its tables. `--site=` runs never reach those lines.
+
+### Small-games card
+
+`experiments/small/marks.js` counts Body Defence marks over four places (n of 12), with a test in
+`scripts/small-catalog.test.mjs`, in its own commit. A 0.3.x player who held all nine marks read "Finished" and now
+reads 9 of 12. `experiments/small/catalog.js` still says "Hold three places" (not mine to edit; the patch is in the
+round's report).
+
+### Short screens (320 x 568), changed in this round
+
+The win card gained a mended row and the sent line in steps 1 and 2 and no longer showed Next and the marrow button
+without scrolling (found by walks/campaign.mjs, which had not run since). At height 620 or less the Time and
+"Protein carried home" rows are dropped, "Where the tissue went" sits on one line with its figures, and the two lines
+about what goes ahead are smaller. Bare's line was shortened ("Film stands 30 s at most.") so the gum's map card fits.
+
 ### Not there
 
 The brief for this round speaks of a one-page schedule of places. DESIGN.md has the table of planned places (gum is

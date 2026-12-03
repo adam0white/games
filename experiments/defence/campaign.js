@@ -22,6 +22,9 @@ const withSent = (site, n) => { if (n > 0 && site.held) site.sent = n; else dele
 // Everything the field guide can hold, in its order.
 export const GUIDE = ['eat', 'rush', 'mark', 'help', 'col', 'tissue', 'signal', 'memory', 'bac', 'vir', 'fun', 'cap', 'clu', 'breath', 'knit', 'branch', 'film'];
 
+// 0.4.0: what a place is remembered for on the map (the field guide entries first met there; the gut's cells and the
+// body's own parts are left out of this short list).
+export const MET = { gut: ['bac', 'vir', 'fun', 'signal'], airway: ['cap', 'breath', 'branch'], skin: ['clu', 'help', 'knit'], gum: ['film'] };
 export const fresh = () => ({ v: CAMPAIGN_VERSION, sites: {}, traits: [], seen: {}, runs: 0 });
 const obj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 // A stored value: checked field by field; anything broken or of another version gives null (the page then starts fresh).

@@ -452,6 +452,9 @@ export function bodyMap(g, w, h, t, state) {
     if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 17 + 1.5 * Math.sin(t * 4), 0, TAU); g.stroke(); }
     g.fillStyle = st.open ? th.lining : '#4a3a42'; g.beginPath(); g.arc(x, y, 12, 0, TAU); g.fill();
     g.strokeStyle = st.held ? '#ffd45a' : '#ffd98a66'; g.lineWidth = st.held ? 3 : 1.5; g.stroke();
+    // 0.4.0: a held place is drawn recovering. One mark: a sore spot. Two: it has shrunk. Three: healed, with a slow glow.
+    if (st.held && st.marks < 3) { g.fillStyle = '#7a1f2fcc'; g.beginPath(); g.arc(x + 3, y - 2, st.marks < 2 ? 6 : 3, 0, TAU); g.fill(); }
+    if (st.held && st.marks >= 3) { g.strokeStyle = `rgba(255,212,90,${0.25 + 0.2 * Math.sin(t * 2)})`; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 15, 0, TAU); g.stroke(); g.fillStyle = '#fff6'; g.beginPath(); g.arc(x - 4, y - 4, 3, 0, TAU); g.fill(); }
     if (!st.open) { g.save(); g.translate(x, y); g.scale(0.4, 0.4); g.strokeStyle = '#ffd98a'; g.lineWidth = 3; g.beginPath(); g.arc(0, -4, 7, Math.PI, 0); g.stroke(); g.fillStyle = '#ffd98a'; roundRect(g, -10, -4, 20, 16, 3); g.fill(); g.restore(); }
     for (let m = 0; m < 3; m++) { g.fillStyle = m < st.marks ? '#ffd45a' : '#00000055'; g.beginPath(); g.arc(x - 8 + m * 8, y + 19, 3, 0, TAU); g.fill(); }
     const n = state.supply?.[id] ?? 0;

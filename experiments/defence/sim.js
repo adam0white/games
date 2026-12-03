@@ -639,7 +639,7 @@ export function result(s) {
     retries: s.stats.retries ?? 0, faded: s.stats.faded ?? 0, leakLane: [...(s.stats.leakLane ?? [])].map(x => x ?? 0), leakWave: [...(s.stats.leakWave ?? [])].map(x => x ?? 0),
     pools: s.pools.map(p => p && { kind: p.kind, lv: p.lv, br: p.br ?? null }), leakAt: { ...(s.stats.leakAt ?? {}) },
     prot: s.prot, tissue: site.vit, left: Math.max(0, s.vit), sells: modern(s) && !s.opts.noSell, lastLeak: s.stats.lastLeak ?? null,
-    from: s.stats.from ?? null, soldBy: { ...(s.stats.soldBy ?? {}) }, mends: s.stats.mends ?? 0, mended: s.stats.mended ?? 0,
+    from: s.stats.from ?? null, soldBy: { ...(s.stats.soldBy ?? {}) }, mends: s.stats.mends ?? 0, mended: s.stats.mended ?? 0, ...(site.films ? { filmSecs: s.stats.filmSecs ?? 0 } : {}),
   };
 }
 export function toSave(s) { const { ev, _picked, ...rest } = s; return JSON.parse(JSON.stringify({ ...rest, ev: [] }, (k, v) => v === Infinity ? 1e9 : v)); }

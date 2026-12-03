@@ -239,3 +239,10 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
 #hud .bar i#vitBar { flex: none; border-radius: 6px 0 0 6px; }
 #hud .bar i#burnBar { flex: none; background: #ff4a2a; border-radius: 0; transition: width .3s; }
 .pick.ghost { visibility: hidden; pointer-events: none; }
+/* 0.4.0: the map's card for a held place: what was at stake, what is next, what was met; and the marrow's trade */
+.siteCard .todo { display: none; } .siteCard .beat { opacity: .95; } .siteCard .beat + .beat { opacity: .7; }
+.siteCard button.link { display: block; width: 100%; margin: .3em 0; padding: .3em .5em; min-height: 40px; font-size: .78em; font-weight: 600; background: none; border: 1px dashed #ffd98a55; border-radius: 10px; color: inherit; text-align: center; box-shadow: none; }
+@media (max-height: 430px) { .siteCard button.link { display: none; } }
+@media (max-height: 620px) { .siteCard.done .marks { grid-template-columns: 1fr 1fr 1fr; max-width: none; } .siteCard.done .mark { grid-template-columns: 22px 1fr; } .siteCard.done .mark i { display: none; } .siteCard.done .todo { display: block; } .sites p { display: none; } .siteCard button.link { font-size: .74em; } .siteCard .trade .nums { display: none; } .siteCard .trade .nums + .tn::before { content: ' · '; } .siteCard button.link { min-height: 32px; margin: .15em 0; padding: .15em .5em; } }
+/* 0.4.0: the win card gained a mended row and the sent-ahead line; on a short screen the time row gives way and the two lines about what goes ahead are set smaller, so Next and the marrow button stay in view */
+@media (max-height: 620px) { #results .r_time, #results .r_gathered { display: none; } #end .went { margin: .1em 0; } #end .went > b { flex-basis: auto; } #end .advice p { margin: .15em 0; padding-block: .25em; } #endSends, #endSent { font-size: .74em; } #end .story { font-size: .9em; } }

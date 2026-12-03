@@ -1,6 +1,6 @@
 // Body Defence: what the cards say, worked out from the rules. Pure (no window), so check.mjs can hold every claim
 // against the sim. The page turns the keys into words (words.js) and pictures (art.js).
-import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain, filmsOf, filmDue, peelers, filmReach } from './sim.js';
+import { VERSUS, FOES, COST, GROW, RANGE, SITES, poolFacts, signalCost, SIGNAL, LEAN, WHOLE, nextWave, at, laneLength, rangeOf, wavesOf, waveCount, worth, swapCost, sellFor, canSell, canSignal, signalOpen, signalFree, done, TPS, mendable, mendCost, mendGain, filmsOf, filmDue, peelers, filmReach, FILM } from './sim.js';
 
 // A kind's card: which of this site's pathogens it is for (2 in VERSUS) and which it cannot touch (0).
 export function versus(kind, siteId) {
@@ -64,6 +64,8 @@ export function advise(r, told = []) {
   if (aware) { const f = lost.findIndex(o => o.what === 'fun'); if (f > 0 && !has('eat')) lost.unshift(...lost.splice(f, 1)); }
   const w = told.length ? where(r) : null;
   if (w) add(w.key, w.n, w);
+  // 0.4.0, the gum: a lost run in which film stood for long is told so first (an eater in reach, or a pool changed into one)
+  if (aware && r.lost && (r.filmSecs ?? 0) > 2 * FILM.bare) add('film_stood', r.filmSecs);
   // many pools and none grown all the way: the first thing to say, whatever came through
   if (pools.length > LEAN && !pools.some(p => p.lv === 2) && (r.lost || r.kept < WHOLE)) add('bac_spread', pools.length);
   for (const { what, n } of lost) {
@@ -89,6 +91,7 @@ export function advise(r, told = []) {
 export function doable(a, r) {
   const pools = r.pools.filter(Boolean), free = r.pools.some(p => !p), small = k => pools.some(p => p.kind === k && p.lv < 2), has = k => pools.some(p => p.kind === k);
   switch (a.key) {
+    case 'film_stood': return free || !!r.sells;
     case 'bac_grow': return small('rush');
     case 'grow_more': return small(a.kind);
     case 'vir_more': case 'cap_late': return free || small('mark');

@@ -632,7 +632,7 @@ export function lines(seeds, opts = {}, sites = ORDER) {
   }
   if (sites.length === ORDER.length) {
     const best = ORDER.map(id => { const base = sum(id, 'sensible').kept, g = TRAITS.map(tr => sum(id, 'sensible', { traits: [tr] }).kept - base), top = Math.max(...g), second = [...g].sort((a, b) => b - a)[1]; return { tr: TRAITS[g.indexOf(top)], lead: top - second }; });
-    need(new Set(best.map(b => b.tr)).size >= 2, `C1: no trait is best on all three places (best: ${best.map(b => `${b.tr} by ${pts(b.lead)}`).join('; ')})`);
+    hard(new Set(best.map(b => b.tr)).size >= 2, `C1: no trait is best on every place (best: ${best.map(b => `${b.tr} by ${pts(b.lead)}`).join('; ')})`);
     const G = TRAITS.map(tr => ORDER.map(id => sum(id, 'sensible', { traits: [tr] }).kept - sum(id, 'sensible').kept));
     // 0.3.2: the two trade lines are not met since the airway and the knee pay a newcomer (the plan has protein to
     // spare, so a trait's cost bites less). Reported as OPEN, the bands are not moved.
@@ -641,7 +641,7 @@ export function lines(seeds, opts = {}, sites = ORDER) {
     const flat = TRAITS.map(tr => ORDER.map(id => sum(id, 'sensible', { traits: [tr], noTrade: true }).kept - sum(id, 'sensible').kept));
     out.push({ ok: true, text: `C1 before (traits with no cost; gut, airway, knee): ${TRAITS.map((tr, i) => `${tr} ${flat[i].map(pts).join(' ')}`).join('; ')}` });
     const better = ['eat', 'rush', 'mark'].map(kind => ['airway', 'skin'].map(id => sum(id, `branch-${kind}-a`).kept - sum(id, `branch-${kind}-b`).kept));
-    need(better.some(([x, y]) => Math.sign(x) !== Math.sign(y) || (Math.abs(x) <= 0.05 && Math.abs(y) <= 0.05)), `L6: for at least one kind the better branch differs between sites 2 and 3, or the two are within 5 (A minus B: ${better.map(([x, y], i) => `${['eat', 'rush', 'mark'][i]} ${pts(x)}, ${pts(y)}`).join('; ')})`);
+    hard(better.some(([x, y]) => Math.sign(x) !== Math.sign(y) || (Math.abs(x) <= 0.05 && Math.abs(y) <= 0.05)), `L6: for at least one kind the better branch differs between sites 2 and 3, or the two are within 5 (A minus B: ${better.map(([x, y], i) => `${['eat', 'rush', 'mark'][i]} ${pts(x)}, ${pts(y)}`).join('; ')})`);
   }
   return { out, sum };
 }

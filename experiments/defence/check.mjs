@@ -220,6 +220,8 @@ if (mutate === 'nohold') swapIn('if (guided()) { guideHeld += dt; acc = 0; } els
 if (mutate === 'quietrefuse') swapIn("if (e.why === 'protein' && e.need > 0) toast(t('short', { need: e.need, have: s.prot, miss: e.need - s.prot }));", '');
 if (mutate === 'onetapsell') swapIn("if (pending.t !== 'sell') { pending = { t: 'sell' }; lastHud = ''; fx('preview', voice.select, null); return; }", '');
 if (mutate === 'nofilmhint') swapIn("const prompt = filmSay && (holds || tp === null) ? filmSay : holds", "const prompt = holds");
+if (mutate === 'nobeat') swapIn("const isHeld = camp.held(C, id), mk", "const isHeld = false, mk");
+if (mutate === 'notrade') swapIn("const traitBtn = open && anyTrait && ", "const traitBtn = false && ");
 if (mutate === 'nofilmcard') swapIn("[site().films ? t('briefFilm', { n: site().films.find(f => f.from > 0)?.from ?? 0, s: FILM.peel[0] }) : '', ", '[');
 if (mutate === 'guidemenu') swapIn("if (guideFrom === 'paused' && s && !done(s)) { show('play'); pause(); } else show('menu');", "show('menu');");
 if (mutate === 'nobrief') swapIn("if (s.wave === 0 && !s.opts.classic && hintsOn()) { const brief", "if (false) { const brief");
@@ -1799,6 +1801,29 @@ line('w2. the page: the win card says on its own line what was unspent and what 
     assert.equal(FILM.bare, 30);
   });
 }
+
+line('g6. the gum loss card: a run lost with film standing for long is told so first, in both languages, and only there', () => {
+  const s = newRun(5, opts, 'gum'); s.prot = 60; for (const n of [5, 6, 7]) sim.act(s, { t: 'open', n, kind: 'rush' }); assert.ok(![5, 6, 7].some(n => sim.filmReach(SITES.gum, n, 0)), 'the test pools reach the first patch');
+  for (let i = 0; i < 1500 * TPS && !done(s); i++) { if (s.phase === 'calm') sim.act(s, { t: 'call' }); step(s); }
+  const r = result(s); assert.equal(r.lost, true); assert.ok(r.filmSecs > 60);
+  const a = explain.advise(explain.sinceTry(r)); assert.equal(a[0].key, 'film_stood'); assert.ok(explain.doable(a[0], r));
+  assert.ok(!explain.advise({ ...r, filmSecs: 10 }).some(x => x.key === 'film_stood')); assert.equal(result(newRun(5, opts, 'gut')).filmSecs, undefined, 'a place with no film reports film seconds');
+  for (const l of ['en', 'tr']) assert.ok(tables[l].adv_film_stood?.includes('{n}'), `${l}.adv_film_stood`);
+});
+line('h1. between places (0.4.0): the map card of a held place says how far it has recovered (by its marks), what was at stake and what is next, and what was met there, and opens the field guide and comes back; the card of the place to play names the marrow trade chosen, or says none is, and opens the marrow', () => {
+  const C3 = camp.fresh(); for (const id of ['gut', 'airway', 'skin']) camp.record(C3, { site: id, won: true, kept: 0.5, prot: 0, marks: { held: true, whole: id !== 'gut', third: id === 'skin' } });
+  camp.see(C3, ['bac', 'vir', 'cap', 'breath', 'clu', 'help', 'knit']);
+  const p = page(null, { store: { [camp.CAMPAIGN_KEY]: JSON.stringify(C3) } }), said = () => JSON.parse(JSON.stringify(p.run('mapSaid'))); p.fire('mapButton:click'); assert.equal(p.state().screen, 'map');
+  assert.deepEqual(said(), { id: 'gum', heal: null, beats: null, met: [], trade: 'none' }, 'the place to play does not say that no marrow trade is chosen');
+  p.run("mapSel = 'gut'; mapLabels();"); assert.deepEqual(said(), { id: 'gut', heal: 'heal_1', beats: ['beat_gut_1', 'beat_gut_2'], met: ['bac', 'vir'], trade: null });
+  p.run("mapSel = 'airway'; mapLabels();"); assert.equal(said().heal, 'heal_2'); assert.deepEqual(said().met, ['cap', 'breath']);
+  p.run("mapSel = 'skin'; mapLabels();"); assert.equal(said().heal, 'heal_3'); assert.deepEqual(said().met, ['clu', 'help', 'knit']);
+  // a trade chosen in the marrow is named on the card, with its numbers (the trd_ line)
+  p.run("camp.toggleTrait(C, 'quick'); mapSel = 'gum'; mapLabels();"); assert.deepEqual(said().trade, ['quick']);
+  for (const k of Object.keys(camp.MET)) { assert.ok(ORDER.includes(k)); for (const g of camp.MET[k]) assert.ok(camp.GUIDE.includes(g), `${g} is not a guide entry`); }
+  assert.deepEqual(Object.keys(camp.MET), ORDER, 'a built place has no list of what was met there');
+  for (const l of ['en', 'tr']) { for (const k of ['heal_1', 'heal_2', 'heal_3', 'metHere', 'traitNone', ...ORDER.flatMap(id => [`beat_${id}_1`, `beat_${id}_2`])]) assert.ok(tables[l][k], `${l}.${k} is missing`); assert.ok(tables[l].metHere.includes('{list}')); for (const tr of camp.TRAITS) assert.match(tables[l]['trd_' + tr], /\d/, `${l}.trd_${tr} names no number`); for (const id of ORDER) for (const n of [1, 2]) assert.ok(tables[l][`beat_${id}_${n}`].length <= 100, `${l}.beat_${id}_${n} is over 100 characters`); }
+});
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
 process.exit(failed ? 1 : 0);

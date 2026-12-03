@@ -357,7 +357,7 @@ function endCard(r) {
   const m = Math.floor(tr.seconds / 60), sec = Math.round(tr.seconds % 60);
   // the share is the share of the numbers shown: 30 of 32 is 94%
   const kept = explain.keptOf(r), left = kept.a, rows = [...(tried ? [['tryFrom', t('tryFromTo', { a: Math.ceil(tr.tissue - 1e-9), b: left })]] : []), ['kept', t('keptOf', { a: kept.a, b: kept.b, p: pct(kept.p) })], ...(tr.mended > 0 ? [['mendedRow', t('mendedOf', { n: loose(tr.mended), m: tr.mends })]] : []), ['signalsRow', tr.burned > 0 ? t('signalsCost', { n: tr.signals, b: loose(Math.round(tr.burned * 10) / 10) }) : num(tr.signals)], ['gathered', num(tr.gathered)], ['time', t('minutes', { m, s: sec })]];
-  $('results').replaceChildren(...rows.flatMap(([k, v]) => [el('span', null, t(k)), el('b', null, v)]));
+  $('results').replaceChildren(...rows.flatMap(([k, v]) => [el('span', 'r_' + k, t(k)), el('b', 'r_' + k, v)]));
   const sends = r.won && next ? camp.supplyFor(C, next) : 0;
   $('endSends').textContent = sends ? t('sends', { site: name, n: sends, next: t('site_' + next) }) : '';
   // 0.4.0 sent ahead: its own line, with the sum (what was unspent, what goes on, the rule); a poorer replay takes nothing back
@@ -765,11 +765,25 @@ function mapLabels() {
   go.id = 'mapPlay';
   const warn = el('p', 'small warn'); warn.id = 'mapWarn'; warn.hidden = true;
   go.addEventListener('click', () => playSite(id, go, warn));
+  const isHeld = camp.held(C, id), mk = camp.marksAt(C, id), met = isHeld ? (camp.MET[id] ?? []).filter(k => C.seen[k]) : [];
+  const metBtn = met.length ? el('button', 'link met', t('metHere', { list: met.map(k => t('g_' + k)).join(', ') })) : null;
+  if (metBtn) { metBtn.id = 'mapMet'; metBtn.addEventListener('click', () => { guideFrom = 'map'; guideTab = Object.keys(GUIDE_TABS).find(g => GUIDE_TABS[g].includes(met.at(-1))) ?? 'body'; fx('guide', voice.button, null); rec.event?.('guide_open', { met: camp.GUIDE.filter(k => C.seen[k]).length, from: 'map' }); show('guide'); }); }
+  // the one choice made between places: the marrow's trade, named on the card of the place it will hold in
+  const picked = camp.chosen(C), anyTrait = camp.TRAITS.some(tr => camp.traitOpen(C, tr));
+  const traitBtn = open && anyTrait && (!isHeld || id === camp.nextSite(C)) ? el('button', 'link trade', picked.length ? null : t('traitNone'), picked.length ? picked.flatMap(tr => [el('b', 'tn', t('tr_' + tr)), el('span', 'nums', `: ${t('trd_' + tr)} `)]).concat(el('b', null, ' ›')) : []) : null;
+  if (traitBtn) { traitBtn.id = 'mapTrade'; traitBtn.addEventListener('click', () => { mapTab = 'marrow'; fx('tab', voice.select, null); mapLabels(); }); }
+  mapSaid = { id, heal: isHeld ? 'heal_' + mk : null, beats: isHeld ? [`beat_${id}_1`, `beat_${id}_2`] : null, met, trade: traitBtn ? (picked.length ? picked : 'none') : null };
+  $('siteCard').classList.toggle('done', isHeld);
   $('siteCard').replaceChildren(
-    el('b', null, t('site_' + id)), el('p', 'small', t('rule_' + id)),
+    // 0.4.0: a held place shows how far it has recovered (by its marks), what was at stake there and what is next
+    el('b', null, t('site_' + id) + (isHeld ? ' · ' + t('heal_' + mk) : '')),
+    ...(isHeld ? [el('p', 'small beat', t(`beat_${id}_1`)), el('p', 'small beat', t(`beat_${id}_2`))] : [el('p', 'small', t('rule_' + id))]),
     el('div', 'marks', null, camp.MARKS.map(m => el('span', `mark${C.sites[id]?.[m] ? ' got' : ''}`, null, [pic(C.sites[id]?.[m] ? 'mark_on' : 'mark_off', 22), el('b', null, markName(id, m)), el('i', null, markHow(id, m))]))),
+    ...(isHeld && mk < 3 ? [el('p', 'small todo', (m => `${markName(id, m)}: ${markHow(id, m)}`)(camp.MARKS.find(m => !C.sites[id]?.[m])))] : []),
+    ...(metBtn ? [metBtn] : []),
     ...(sup ? [el('p', 'small supply', t('supplyLine', { n: sup, site: t('site_' + ORDER[i - 1]) }))] : []),
     ...(camp.sentFor(C, id) ? [el('p', 'small supply', t('sentAhead', { n: camp.sentFor(C, id), site: t('site_' + ORDER[i - 1]) }))] : []),
+    ...(traitBtn ? [traitBtn] : []),
     el('p', 'small how', t('supplyHow') + (i < ORDER.length - 1 ? ' ' + t('sentHow') + (camp.sentBy(C, id) ? ' ' + t('sentSoFar', { n: camp.sentBy(C, id) }) : '') : '')),
     open ? go : el('p', 'small lock', t('lockedSite', { site: t('site_' + ORDER[i - 1]) })), warn,
   );
@@ -787,7 +801,7 @@ function mapLabels() {
   $('tabPlaces').classList.toggle('on', mapTab === 'places'); $('tabMarrow').classList.toggle('on', mapTab === 'marrow');
 }
 // The map is two short pages (the places, the marrow) so that neither is a list cut off by the edge of the screen.
-let mapTab = 'places', traitSaid = null;
+let mapTab = 'places', traitSaid = null, mapSaid = null;
 for (const [id, tab] of [['tabPlaces', 'places'], ['tabMarrow', 'marrow']]) $(id).addEventListener('click', () => { mapTab = tab; fx('tab', voice.select, null); mapLabels(); });
 // The map's Play: the run that waits there goes on; any other place first says which run would end.
 function playSite(id, button, warn) {
@@ -822,7 +836,7 @@ $('mapBack').addEventListener('click', () => { fx('back', voice.button, null); s
 $('guideButton').addEventListener('click', () => { fx('guide', voice.button, null); rec.event?.('guide_open', { met: camp.GUIDE.filter(k => C.seen[k]).length }); show('guide'); });
 // 0.3.3: the pause card opens the field guide too (toasts point to it); Back returns to where it was opened from
 let guideFrom = 'menu';
-$('guideBack').addEventListener('click', () => { fx('back', voice.button, null); if (guideFrom === 'paused' && s && !done(s)) { show('play'); pause(); } else show('menu'); guideFrom = 'menu'; });
+$('guideBack').addEventListener('click', () => { fx('back', voice.button, null); if (guideFrom === 'paused' && s && !done(s)) { show('play'); pause(); } else show(guideFrom === 'map' ? 'map' : 'menu'); guideFrom = 'menu'; });
 $('pauseGuide').addEventListener('click', () => { guideFrom = 'paused'; store(); fx('guide', voice.button, null); rec.event?.('guide_open', { met: camp.GUIDE.filter(k => C.seen[k]).length, from: 'pause' }); show('guide'); });
 
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
