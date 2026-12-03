@@ -181,7 +181,7 @@ None has `of`: the card says Played once the score is above 0, Finished where th
 | Two Advisors | a village is eight seasons, then a new village starts the season save over | `advisors:prefs` `seasons` (every season finished, any village), or the seasons begun in `advisors:season:v3` (else `v2`, `v1`) less one | never shown: telling whether the last season is done needs a replay of the sim |
 | Body Defence | one level of eight waves | `defence:prefs` `runs` (runs ended, won or lost); `defence:run:v1` is the run in progress and is not read | `defence:prefs` `wins` above 0 |
 | Know Each Other | ten questions, nothing to reach | `pair:prefs` `games` (games played to the end) | never |
-| Intern to CEO | one run of seven chapters; a new run replaces the save, and `GOAL` is not exported | `intern:run:v1` `state.stage` (0..6), plus 1 when `state.done` | `state.done` |
+| Intern to CEO | one run of seven chapters; a new run replaces the save, and `GOAL` is not exported | `intern:run:v2` `state.stage` (0..6), plus 1 when `state.done`; the round 1 key `intern:run:v1` only while the v2 key is absent (2026-12-02) | `state.done` |
 
 ### Not verified
 
