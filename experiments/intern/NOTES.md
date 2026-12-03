@@ -292,6 +292,7 @@ So the gap in 2 is the stop, not the noise. The noise in 1 is real per correctio
 - "Away" is any gap over 5 s between two ticks of the page. A tab in the background ticks rarely, so it counts as away; that is intended. A page that stalls for 5 s while in front would also count, and has no check.
 - The first minute is checked as numbers (the count climbs every ten seconds with no press, Jo speaks at 20 s). No picture of the acceleration was built, and on a phone under 800 px tall the Line tab shows no picture at all.
 - No away note for the Company.
+- The town (chapter 3, unchanged since 2.2.1): the routing question leaves the screen by itself when another crew meets the wrinkle first. Its card is 107 px tall and the line that replaces it 55 px, so the crews under it move 10 px with no press (seen once: `#crew-0` from 542 to 552 at 390x664). The phone script used to press `#stay` after the question had gone and time out (3 failures in about 12 runs, both browsers); it now looks again before pressing and does not hold the positions in that one case. After the change: 2 runs, 2 passes (one on each browser), which is too few to prove a case that showed about once in four runs. The 10 px move itself is not fixed.
 - The Company on a real phone in a hand, and on the Linux runners' fonts (the phone check widens letters by 0.04 em as a stand-in).
 
 ## Tried and dropped

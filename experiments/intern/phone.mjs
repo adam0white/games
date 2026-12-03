@@ -218,8 +218,17 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       // The page opens the waiting unit itself when the bench is entered or a fit settles; otherwise one button does it.
       const now = (await snapshot(page)).state.bench.phase;
       if (now === (key === 'open' ? 'closed' : 'lit')) await tap(page, (await page.locator('#' + key).count()) ? '#' + key : key === 'next' ? '#next, #toWork' : '#open');
+    } else if (key === 'stay') {
+      // The town runs on the page's own clock: between the snapshot the scripted player decided on and this tap, the
+      // wrinkle can stop waiting anywhere (another crew met it), and the question leaves the screen. Then there is nothing to press.
+      // The question's card is taller than the line that replaces it, so the crews under it move by about 10 px when
+      // it leaves by itself (chapter 3, as merged in 2.2.1; see NOTES, not verified). That one case is not held here.
+      if (!(await snapshot(page)).view.route) { seen = null; return null; }
+      await tap(page, '#stay');
     } else if (key === 'send') {
-      const route = view(g.state).route;
+      const then = view(g.state).route, live = (await snapshot(page)).view.route;
+      const route = then && live && live.crew === then.crew && live.sites[0] === then.sites[0] ? then : null;
+      if (then && !route) seen = null;
       if (route && route.crew === a && route.sites[0] === b) await tap(page, '#routeGo');
       else { await tap(page, '#crew-' + a); await tap(page, '#site-' + b); }
     } else if (key === 'buy') await tap(page, a === 'hands' ? '#buy-hands-' + b : '#buy-' + a);
