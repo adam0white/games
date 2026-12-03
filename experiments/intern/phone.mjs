@@ -243,11 +243,12 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       // The town runs on the page's own clock: between the snapshot the scripted player decided on and this tap, the
       // wrinkle can stop waiting anywhere (another crew met it), and the question leaves the screen. Then there is nothing to press.
       if (!(await snapshot(page)).view.route) return null;
+      await askedFits();
       await tap(page, '#stay');
     } else if (key === 'send') {
       const then = view(g.state).route, live = (await snapshot(page)).view.route;
       const route = then && live && live.crew === then.crew && live.sites[0] === then.sites[0] ? then : null;
-      if (route && route.crew === a && route.sites[0] === b) await tap(page, '#routeGo');
+      if (route && route.crew === a && route.sites[0] === b) { await askedFits(); await tap(page, '#routeGo'); }
       else { await tap(page, '#crew-' + a); await tap(page, '#site-' + b); }
     } else if (key === 'buy') {
       const id = a === 'hands' ? '#buy-hands-' + b : '#buy-' + a;
@@ -263,7 +264,23 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   }
   // What the player owns that a purchase changes.
   const owned = s => JSON.stringify([s.crews.map(c => c.hands), s.jig, s.gauge]);
-  const done = { split: false, slip: false };
+  const done = { split: false, slip: false, asked: false };
+  // The routing question on the smallest phone, once: both answers and the suggestion under them are on the screen in
+  // both languages and nothing scrolls (at 2.2.1 the question pushed the page ten pixels with no press).
+  async function askedFits() {
+    if (done.asked || (await snapshot(page)).tab !== 'work' || !(await page.locator('#routeGo').count())) return;
+    done.asked = true;
+    await page.setViewportSize({ width: 320, height: 568 });
+    const wide = process.env.INTERN_WIDE ? await page.addStyleTag({ content: `*{letter-spacing:${Number(process.env.INTERN_WIDE)}em!important}` }) : null;
+    for (const language of ['tr', 'en']) {
+      await tap(page, '#language');
+      assert.equal(await page.locator('html').getAttribute('lang'), language);
+      await layout(page, `320px town, the routing question, ${language}`, ['#routeGo', '#stay', '#suggest', '#crew-0'], { still: true, picture: false });
+    }
+    if (wide) await wide.evaluate(el => el.remove());
+    await page.setViewportSize(phoneSize);
+    await settle(page);
+  }
   // A press that starts before the page is redrawn and ends after it still buys: the card under the finger is not
   // replaced while the finger is down (a redraw is forced here; in play a changed rate on any card causes one).
   async function splitPress(id) {
@@ -773,6 +790,8 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await nap(400);
   checkLab(runRecords(), { redirected });
   console.log(`     taps the page dropped because the button had just moved, tapped again 320 ms later: ${retaps}`);
+  assert.equal(retaps, 0, 'the page dropped a tap of the scripted player as a moved button');
+  assert.ok(done.asked, 'the routing question was never measured on the smallest phone');
 
   // Every 2.3.0 fixture opens in the page itself: the run it holds, on the screen of its chapter, with no script error,
   // and every tab of that chapter draws.
