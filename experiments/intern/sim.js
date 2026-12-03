@@ -1,318 +1,764 @@
-// Intern to CEO. The caller supplies elapsed seconds. Deadlines are integer milliseconds
-// so a closed tab and a running tab settle the same order at the same instant.
-import { share } from '../kit/econ.js';
+// Intern to CEO, round 2 rules. The caller supplies a seed, actions and elapsed seconds; nothing here reads a clock.
+// Time is whole milliseconds and every price and factor is a whole number from a table, so a phone, a closed tab
+// and the scripted players settle the same work at the same instant. Chapters 4 to 7 run on the frozen round 1
+// rules (sim-v1.js), carried inside this state as `late`.
+import * as v1 from './sim-v1.js';
 
-const TARGET = [3, 7];
-const GOAL = [2, 3, 3, 3, 3, 3, 3];
-const RESOURCES = [
-  'cash', 'parts', 'reused', 'newParts', 'trust', 'crews', 'branches', 'stores',
-  'freight', 'depots', 'kits', 'relays', 'worlds', 'ready',
+export const BUILD = '2.1.1';
+export const NEED = 2;            // demonstrations of each shape before Mina tries
+export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
+export const HOLD = 2000;         // a tested unit proves itself for this long before the next
+export const LOCK = 2000;         // a miss costs this long
+export const INSPECT = 2000;      // a worker looks at a unit she cannot do, then flags it
+export const WALK = 6000;         // a crew changes district (Jo halves the usual twelve seconds)
+export const COACH_STEP = 3000;
+export const CART = 3;            // flawed units a crew carries before it stops to put one right itself
+export const QUEUE = 12;          // four crews, three each
+export const LARGE = 1;            // coins a large order pays over the plain fee, a unit
+export const BULK = 88;           // a large order's units sit side by side: this per cent of the time each
+export const TRUE_COST = 15;      // recovered parts to true a worn jig
+export const WEAR = 300;          // jig-units of work for each point of wear
+// The street, then four town districts: houses, share with each wrinkle (per cent), pay, and the trust that opens it early.
+export const SITES = [
+  { n: 60, springy: 18, fine: 0, fee: 2, trust: 0 },
+  { n: 140, springy: 12, fine: 0, fee: 2, trust: 0 },
+  { n: 160, springy: 25, fine: 0, fee: 3, trust: 0 },
+  { n: 160, springy: 0, fine: 18, fee: 2, trust: 150 },
+  { n: 180, springy: 10, fine: 10, fee: 3, trust: 260 },
+  { n: 180, springy: 0, fine: 25, fee: 4, trust: 400 },
+  { n: 200, springy: 20, fine: 0, fee: 2, trust: 560 },
+  { n: 200, springy: 10, fine: 15, fee: 3, trust: 740 },
+  { n: 220, springy: 15, fine: 15, fee: 4, trust: 940 },
 ];
-const SHELF = 6;
+export const TOWN = [1, 2, 3, 4, 5, 6, 7, 8];
+export const SHARE = 2;           // crews that can work one district at a time
+export const PRICE = {
+  // Coins, by crew. A hand is hired, then trained: even steps hire, odd steps train the newest hand.
+  hands: [[6, 8, 12, 16, 20, 24, 60, 75, 260, 320], [20, 25, 30, 36, 42, 50, 90, 110, 300, 360], [45, 55, 65, 75, 90, 105, 150, 175, 340, 400], [80, 95, 110, 125, 145, 165, 200, 230, 380, 440]],
+  crew: [40, 110, 180],                                                      // coins
+  jig: [3, 6, 10, 15, 21, 45, 70, 100, 140],                                                  // recovered parts
+  gauge: [12, 36],                                                           // recovered parts
+};
+const JIG = [100, 92, 85, 78, 72, 66, 62, 58, 54, 50];
+const NEW_HAND = 160;             // a hand who is not trained yet takes this per cent of the time
+const HABIT = { none: [100, 0], confident: [92, -10], careful: [100, 5], wary: [110, 8] };   // time per cent, quality
+const HASTE = { none: 0, confident: 6, careful: 0, wary: 0 };   // units in a hundred that come back because the test was hurried
 const ms = seconds => Math.round(seconds * 1000);
-const now = s => ms(s.elapsed);
-const clock = (s, time) => { s.elapsed = time / 1000; };
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
-function lamp(kind) {
-  return { kind, phase: 'closed', gauge: 0, target: TARGET[kind], quality: 0, failed: false };
+function hash(...parts) {
+  let h = 0x9e3779b9;
+  for (const p of parts) {
+    h = Math.imul(h ^ (p >>> 0), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    h ^= h >>> 16;
+  }
+  return h >>> 0;
+}
+
+// Which wrinkle a house has: 0 none, 1 springy (it settles back), 2 fine (half the band). The first four houses of
+// the street are plain, so a new workshop shows its ordinary rhythm before its first flag.
+export function trait(seed, site, i) {
+  const def = SITES[site];
+  if (site === 0 && i < 4) return 0;
+  const h = hash(seed, 7 + site, i) % 100;
+  return h < def.springy ? 1 : h < def.springy + def.fine ? 2 : 0;
+}
+const kindOf = (seed, site, i) => (seed + site + i) % 2;
+
+function unit(s, src, kind, tr) {
+  const n = s.benchN, h = hash(s.seed, 101, n);
+  const target = (kind ? 55 : 20) + h % 26;
+  const springy = tr === 1 || tr === 3, fine = tr === 2 || tr === 3;
+  const spring = springy ? 8 + (h >>> 8) % 13 : 0;
+  const need = target + spring;
+  const gauge = need >= 50 ? 5 + (h >>> 16) % 10 : 95 - (h >>> 16) % 10;
+  return { phase: 'closed', src, kind, trait: tr, site: -1, target, spring, band: fine ? 6 : 12, gauge, rest: gauge,
+    moved: false, failed: false, quality: 0, until: 0, crew: -1, cause: 0 };
 }
 
 export function create(seed = 1) {
   seed = Number(seed) >>> 0;
-  return {
-    v: 1, seed, elapsed: 0, stage: 0, done: false, bench: lamp(seed % 2),
-    manual: 0, jobs: 0, skill: [0, 0], first: null, solo: null, order: null,
-    completed: GOAL.map(() => 0), carried: GOAL.map(() => 0), lastChoice: null, ledger: [], deliveries: [],
-    cash: 6, parts: 0, reused: 0, newParts: 0, trust: 0, crews: 1, branches: 0,
-    stores: 0, freight: 0, depots: 0, kits: 0, relays: 0, worlds: 0, ready: 0,
-    nextJob: 0,
+  const s = {
+    v: 2, seed, t: 0, stage: 0, done: false, benchN: 0, bench: null,
+    shown: [0, 0], std: [0, 0], habit: 'none', coach: null, coachDone: false,
+    coached: { corrected: 0, trusted: 0, missed: 0 }, solo: null,
+    hand: { n: 0, sum: 0, misses: 0, blind: 0, piled: 0 },
+    lit: 0, coins: 0, salvage: 0, trust: 0, trustAcc: 0, recovered: 0, bought: 0, large: 0, flagged: 0,
+    method: 'a', policy: 'a', jig: 0, gauge: 0, learn: [0, 0, 0],
+    crews: [], sites: SITES.map(() => ({ next: 0, done: 0, flag: [0, 0, 0] })),
+    marks: [0, 0, 0, 0, 0, 0, 0], said: { k: 'start', a: 0, at: 0 }, late: null,
+    // Build 2.1: units a crew made that do not work wait in `back` to be put right; `made` counts crew units,
+    // `flawed` those that came back, `worn` the wear on the jig.
+    back: [], made: 0, flawed: 0, worn: 0,
   };
+  s.bench = unit(s, 'lesson', seed % 2, 0);
+  return s;
 }
 
-// Once Mina knows both contacts she alternates them, including on the first solo
-// repair. A rough bend works but takes an extra seating check on that shape.
-function jobSeconds(s, job = s.jobs) {
-  const kind = (s.seed % 2 + job) % 2;
-  return s.skill[kind] === 2 ? 12 : 18;
+// A crew knows the wrinkles it was taught (`learn`, by lessons) and works to a tolerance (`tol`, 0 to 100): the fit
+// it was last shown at the bench on one of its own returned units.
+const crew = (tol = 0) => ({ site: -1, to: -1, walk: 0, hands: 0, tol, learn: [0, 0, 0], w: [worker(1)] });
+const worker = (skill = 0) => ({ task: 0, end: 0, trait: 0, kind: 0, skill, flag: false, buy: false, via: false, site: -1 });
+const say = (s, k, a = 0) => { s.said = { k, a, at: s.t }; };
+
+const knows = (c, tr) => c.learn[tr] >= LESSONS;
+const canDo = (s, c, tr) => knows(c, tr) || s.gauge >= tr;
+const wearOf = s => Math.min(10, Math.floor(s.worn / WEAR));
+// Units in a hundred that a crew makes and that do not work, and why: 1 the crew's own tolerance, 2 a worn jig,
+// 3 a hurried test (Mina's habit from her first day, passed to everyone she trains).
+export function flawRate(s, c) {
+  const parts = [0, Math.round((100 - c.tol) / 4), wearOf(s), HASTE[s.habit]];
+  return { total: parts[1] + parts[2] + parts[3], parts };
+}
+// Trust makes hiring cheaper: one per cent for every fifty, up to thirty.
+const discount = s => Math.min(30, Math.floor(s.trust / 50));
+const reduced = (s, cost) => (cost === undefined ? null : Math.ceil(cost * (100 - discount(s)) / 100));
+function priceOf(s, what, index = 0) {
+  if (what === 'hands') return s.crews[index] ? reduced(s, PRICE.hands[index][s.crews[index].hands]) : null;
+  if (what === 'crew') return s.stage === 2 ? reduced(s, PRICE.crew[s.crews.length - 1]) : null;
+  if (what === 'true') return wearOf(s) > 0 ? TRUE_COST : null;
+  return PRICE[what]?.[s[what]] ?? null;
 }
 
-// A worker can pack while the player is away. Demonstrated contact quality
-// determines how much final fitting the receiving crew still needs to do.
-function packingSeconds(s, lamps) {
-  const [leaf, coil] = s.skill;
-  return Math.round(lamps * (2 + leaf + coil) / 4);
+function cycleMs(s, kind, via, buy = s.method === 'b', skill = 1) {
+  const rough = s.std[kind] >= 80 ? 100 : 115;
+  const bulk = s.stage >= 2 && s.policy === 'b' ? BULK : 100;
+  return Math.round((buy ? 6000 : 9000) * JIG[s.jig] * HABIT[s.habit][0] * rough * (via ? 150 : 100) * (skill ? 100 : NEW_HAND) * bulk / 1e12);
+}
+function workQuality(s, kind, via, buy) {
+  return clamp(s.std[kind] - s.jig + (buy ? 6 : 0) + HABIT[s.habit][1] + 5 * s.gauge - (via ? 15 : 0), 40, 100);
+}
+function earnTrust(s, quality, weight = 1) {
+  s.trustAcc += (quality - 30) * weight * (s.stage >= 2 && s.policy === 'a' ? 2 : 1);
+  s.trust += Math.floor(s.trustAcc / 100);
+  s.trustAcc %= 100;
+}
+// A new part costs one coin less than the district's plain fee: buying new always leaves one coin a unit, two on
+// large orders. Reusing costs nothing and recovers a part.
+export const partCost = site => SITES[site].fee - 1;
+const feeOf = (s, site) => SITES[site].fee + (s.stage >= 2 && s.policy === 'b' ? LARGE : 0);
+
+export const complete = (s, site) => s.sites[site].done >= SITES[site].n;
+// A district opens when trust reaches its mark, or when every district before it is finished: word gets around.
+export function isOpen(s, site) {
+  if (site === 0) return s.stage === 1;
+  if (s.stage !== 2) return false;
+  if (s.trust >= SITES[site].trust) return true;
+  for (let i = 1; i < site; i++) if (!complete(s, i)) return false;
+  return true;
 }
 
-function canHandoff(s) {
-  if (s.done || s.solo || s.order || s.stage === 6) return false;
-  return s.completed[s.stage] >= GOAL[s.stage];
-}
-
-function entry(s, stage) {
-  const record = {
-    stage, at: s.elapsed, choice: s.lastChoice, kind: s.first.kind,
-    quality: s.first.quality, manual: s.manual, jobs: s.jobs, carried: [...s.carried],
+function pick(s, c, w) {
+  w.task = 0; w.flag = false; w.via = false;
+  if (c.site < 0 || c.to >= 0 || c.walk > s.t) return;
+  const site = s.sites[c.site], def = SITES[c.site];
+  const start = (tr, kind, flag) => {
+    w.task = 1; w.trait = tr; w.kind = kind; w.flag = flag;
+    w.via = tr > 0 && !knows(c, tr);
+    w.buy = s.method === 'b';
+    w.end = s.t + cycleMs(s, kind, w.via, w.buy, w.skill);
   };
-  for (const key of RESOURCES) record[key] = s[key];
-  s.ledger.push(record);
-}
-
-// Resources are reserved at dispatch. Receipts are settled on delivery. A lamp
-// already on the shelf is one less to pack; it cannot be promised to two orders.
-function quote(s, choice) {
-  const a = choice === 'a';
-  const cost = {}, gain = {};
-  const support = GOAL.map(() => 0);
-  let seconds = 0;
-  let prep = 0;
-  if (s.done) return { seconds, prep, cost, gain, support, delta: {} };
-  switch (s.stage) {
-    case 1:
-      if (a) { cost.parts = 1; gain.reused = 1; }
-      else { cost.cash = 4; gain.newParts = 2; }
-      gain.cash = a ? 5 : 6;
-      gain.trust = a ? 1 : 2;
-      seconds = a ? 72 : 62;
-      break;
-    case 2:
-      if (a) { gain.trust = 3; gain.cash = 4; }
-      else { cost.cash = 3; gain.cash = 14; gain.kits = 1; }
-      seconds = (a ? 79 : 94) - 18 * share(s.trust, 5);
-      break;
-    case 3:
-      if (a) { gain.crews = 2; }
-      else { cost.cash = 4; gain.branches = 2; gain.cash = 2; }
-      seconds = (a ? 83 : 94) - 19 * share(a ? s.trust : s.crews, 4);
-      break;
-    case 4:
-      if (a) { gain.stores = 2; }
-      else { gain.freight = 3; }
-      seconds = (a ? 85 : 91) - 21 * share(a ? s.crews : s.branches, 3);
-      break;
-    case 5:
-      if (a) { gain.depots = 2; }
-      else { gain.kits = 4; }
-      seconds = (a ? 91 : 85) - 20 * share(a ? s.stores : s.freight, 3);
-      break;
-    case 6: {
-      const distance = [80, 111, 146][s.worlds];
-      if (a) gain.relays = 1;
-      gain.worlds = 1;
-      const network = 0.12 * share(s.depots, 3) + 0.10 * share(s.kits, 4);
-      // A relay costs a launch and helps this and every subsequent crossing.
-      // Distance increases between settlements, so placement matters.
-      prep = a ? 30 - 8 * share(s.freight, 4) : 0;
-      const flight = distance * (1 - network) * (1 - 0.44 * share(s.relays + (a ? 1 : 0), 1.5));
-      seconds = prep + flight;
-      break;
-    }
-    default:
-      return { seconds: 0, prep: 0, cost, gain, support, delta: {} };
+  // Putting a returned unit right takes a cycle and a half: it is taken apart first. A crew does it when its cart
+  // is full, or when nothing new is left where it stands (its own returns, then any left in this district).
+  const me = s.crews.indexOf(c);
+  const redo = i => {
+    const [unit] = s.back.splice(i, 1);
+    start(0, unit.kind, false);
+    w.task = 3; w.site = unit.site;
+    w.end = s.t + Math.round((w.end - s.t) * 1.5);
+  };
+  if (s.back.filter(unit => unit.crew === me).length >= CART) return redo(s.back.findIndex(unit => unit.crew === me));
+  for (const tr of [1, 2]) if (site.flag[tr] > 0 && canDo(s, c, tr)) { site.flag[tr]--; return start(tr, (site.done + tr) % 2, true); }
+  if (site.next >= def.n) {
+    const i = s.back.findIndex(unit => unit.crew === me), j = s.back.findIndex(unit => unit.site === c.site);
+    if (i >= 0 || j >= 0) redo(i >= 0 ? i : j);
+    return;
   }
-  const lamps = Math.min(3, s.ready);
-  if (lamps) cost.ready = lamps;
-  // Each delegate handles a specific task on the new commission: pack finished
-  // lamps, pre-sort parts, verify customer addresses, assign crews, consolidate
-  // loads, and equip the receiving depot. Their own earlier choices set capacity.
-  const capacity = [0, s.reused + s.newParts, s.trust, s.crews + s.branches,
-    s.stores + s.freight, s.depots + s.kits];
-  support[0] = packingSeconds(s, lamps);
-  for (let role = 1; role < s.stage; role++) support[role] = Math.round(4 * share(capacity[role], 4));
-  const saved = support.reduce((sum, n) => sum + n, 0);
-  seconds = Math.round(seconds - saved);
-  prep = Math.round(prep);
-  const delta = { ...gain };
-  for (const [key, n] of Object.entries(cost)) delta[key] = (delta[key] || 0) - n;
-  return { seconds, prep, cost, gain, support, delta };
+  const i = site.next++, tr = trait(s.seed, c.site, i), kind = kindOf(s.seed, c.site, i);
+  if (tr && !canDo(s, c, tr)) { w.task = 2; w.trait = tr; w.kind = kind; w.end = s.t + INSPECT; return; }
+  start(tr, kind, false);
 }
 
-function canOrder(s, option) {
-  return !s.done && s.stage > 0 && !s.order &&
-    Object.entries(option.cost).every(([key, n]) => s[key] >= n);
-}
-
-export function view(s) {
-  const options = { a: quote(s, 'a'), b: quote(s, 'b') };
-  const t = now(s);
-  const soloEta = s.solo ? (s.solo.end - t) / 1000 : 0;
-  const phaseEta = s.solo ? (s.solo.start + (s.solo.phase + 1) * s.solo.step - t) / 1000 : 0;
-  let leg = null;
-  if (s.order) leg = s.stage < 6 ? 'work' : t < s.order.launch ? 'relay' : 'flight';
-  return {
-    options, goal: GOAL[s.stage], canHandoff: canHandoff(s),
-    canA: canOrder(s, options.a), canB: canOrder(s, options.b),
-    leg, eta: s.order ? (s.order.end - t) / 1000 : 0, soloEta, phaseEta,
-    benchSeconds: jobSeconds(s), batchSaving: packingSeconds(s, 3), jobEta: s.nextJob ? (s.nextJob - t) / 1000 : 0,
-  };
-}
-
-function startOrder(s, choice) {
-  const option = quote(s, choice);
-  if (!canOrder(s, option)) return;
-  for (const [key, n] of Object.entries(option.cost)) s[key] -= n;
-  s.order = {
-    stage: s.stage, choice, start: now(s), launch: now(s) + ms(option.prep),
-    end: now(s) + ms(option.seconds), gain: option.gain, support: option.support,
-  };
-  if (!s.nextJob) s.nextJob = now(s) + ms(jobSeconds(s));
-}
-
-function finishOrder(s) {
-  const o = s.order;
-  for (const [key, n] of Object.entries(o.gain)) s[key] += n;
-  for (let role = 0; role < s.stage; role++) if (o.support[role]) s.carried[role]++;
-  s.completed[s.stage]++;
-  s.lastChoice = o.choice;
-  s.order = null;
-  if (s.stage !== 6) return;
-  s.deliveries.push({
-    world: s.worlds, choice: o.choice, departed: o.launch / 1000,
-    arrived: s.elapsed, relays: s.relays,
-  });
-  if (s.worlds === GOAL[6]) {
-    s.done = true;
-    s.nextJob = 0;
-    entry(s, 6);
+function wake(s) {
+  for (const c of s.crews) {
+    if (c.to >= 0 && c.walk === 0 && c.w.every(w => w.task === 0)) c.walk = s.t + (c.site < 0 ? 0 : WALK);
+    if (c.to >= 0 && c.walk && c.walk <= s.t) { c.site = c.to; c.to = -1; c.walk = 0; }
+    for (const w of c.w) if (w.task === 0) pick(s, c, w);
   }
 }
 
-function testLamp(s) {
-  const b = s.bench;
-  const error = Math.abs(b.target - b.gauge);
-  if (error > 1) { b.failed = true; return; }
-  b.phase = 'lit';
-  b.failed = false;
-  b.quality = error === 0 ? 2 : 1;
-  s.first ??= { kind: b.kind, quality: b.quality };
-  s.manual++;
-  s.parts++;
-  s.skill[b.kind] = Math.max(s.skill[b.kind], b.quality);
-  s.completed[0] = s.skill.filter(Boolean).length;
-  if (s.stage === 0) return;
-  if (s.order && s.stage < 6) {
-    // This hand-finished unit fills part of the current work order.
-    s.order.end = Math.max(now(s), s.order.end - ms(4 * b.quality));
-    if (s.order.end === now(s)) finishOrder(s);
+function settle(s, c, w) {
+  const where = w.task === 3 ? w.site : c.site, site = s.sites[where];
+  if (w.task === 2) {
+    site.flag[w.trait]++;
+    s.flagged++;
+    if (s.flagged === 1) say(s, 'firstFlag', w.trait);
+  } else if (w.task === 1 && comesBack(s, c, w)) {
+    // It does not work. Nothing is paid and nothing counted until it is put right, by hand or by the crew.
   } else {
-    s.ready = Math.min(SHELF, s.ready + 1);
-    if (s.ready === SHELF) s.nextJob = 0;
+    const quality = workQuality(s, w.kind, w.via, w.buy);
+    site.done++;
+    s.lit++;
+    s.coins += feeOf(s, where) - (w.buy ? partCost(where) : 0);
+    if (w.buy) s.bought++; else { s.salvage++; s.recovered++; }
+    if (s.stage >= 2 && s.policy === 'b') s.large++;
+    earnTrust(s, quality);
+    if (complete(s, where)) say(s, where === 0 ? 'streetDone' : 'districtDone', where);
+  }
+  w.task = 0;
+}
+
+function comesBack(s, c, w) {
+  s.made++;
+  s.worn += s.jig;
+  const rate = flawRate(s, c);
+  if (!rate.total || hash(s.seed, 313, s.made) % 100 >= rate.total) return false;
+  let roll = hash(s.seed, 317, s.made) % rate.total, cause = 1;
+  while (roll >= rate.parts[cause]) roll -= rate.parts[cause++];
+  s.back.push({ site: c.site, crew: s.crews.indexOf(c), cause, kind: w.kind });
+  s.flawed++;
+  if (s.flawed === 1) say(s, 'firstBack', s.crews.indexOf(c) + 1);
+  return true;
+}
+
+// The next instant at which anything in the new chapters changes by itself, or Infinity.
+function nextEvent(s) {
+  let at = Infinity;
+  const b = s.bench;
+  if (b.until > s.t) at = Math.min(at, b.until);
+  if (s.coach && s.coach.until > s.t) at = Math.min(at, s.coach.until);
+  if (s.solo) at = Math.min(at, s.solo.start + (s.solo.phase + 1) * s.solo.step);
+  for (const c of s.crews) {
+    if (c.walk > s.t) at = Math.min(at, c.walk);
+    for (const w of c.w) if (w.task) at = Math.min(at, w.end);
+  }
+  return at;
+}
+
+function fire(s) {
+  const b = s.bench;
+  if (b.until && b.until <= s.t) {
+    b.until = 0;
+    if (b.phase === 'hold') {
+      b.phase = 'lit';
+      if (s.coach && s.coach.step === 3) coachNext(s);
+    }
+  }
+  if (s.coach && s.coach.step < 3 && s.coach.until <= s.t) {
+    s.coach.step++;
+    if (s.coach.step < 3) s.coach.until = s.t + COACH_STEP;
+    else {
+      // Her own setting. The first try is over the mark by more than the band: nerves. The second lands inside it,
+      // as far off as the shape was shown.
+      s.coach.until = 0;
+      const first = s.coach.unit === 0;
+      const off = first ? 17 : clamp(Math.round((100 - s.std[b.kind]) / 5) + 5, 5, 11);
+      b.gauge = clamp(b.target + (b.target >= 50 ? -off : off), 0, 100);
+      b.phase = 'open';
+      b.moved = false;
+      say(s, first ? 'coachAsk0' : 'coachAsk1');
+    }
+  }
+  if (s.solo && s.solo.start + (s.solo.phase + 1) * s.solo.step <= s.t) {
+    s.solo.phase++;
+    if (s.solo.phase === 3) {
+      s.solo = null;
+      s.stage = 1;
+      s.marks[1] = s.t;
+      s.lit++;
+      s.sites[0].next = 1; s.sites[0].done = 1;
+      s.coins += SITES[0].fee;
+      s.bench = unit(s, 'street', 0, 0);
+      // Mina's crew works to half of what she was shown at the bench; the rest she learns from her own returns.
+      const c = crew(Math.round(Math.min(s.std[0], s.std[1]) / 2));
+      c.site = 0;
+      s.crews.push(c);
+      say(s, 'opened');
+    }
+  }
+  for (const c of s.crews) {
+    for (const w of c.w) if (w.task && w.end <= s.t) settle(s, c, w);
+  }
+  wake(s);
+}
+
+function coachUnit(s, n) {
+  s.benchN++;
+  s.bench = unit(s, 'guide', (s.seed + n) % 2, 0);
+  s.coach = { unit: n, step: 0, until: s.t + COACH_STEP };
+}
+function coachNext(s) {
+  if (s.coach.unit === 0) { coachUnit(s, 1); return; }
+  const moved = s.coach.moved1;
+  s.habit = s.coached.missed ? 'wary' : moved ? 'careful' : 'confident';
+  s.coach = null;
+  s.coachDone = true;
+  say(s, 'habit_' + s.habit);
+}
+
+function lateFrom(s) {
+  const L = v1.create(s.seed);
+  const grade = k => (s.std[k] >= 80 ? 2 : 1);
+  Object.assign(L, {
+    elapsed: s.t / 1000, stage: 3, manual: Math.max(1, s.hand.n), jobs: s.lit, skill: [grade(0), grade(1)],
+    first: { kind: s.seed % 2, quality: grade(s.seed % 2) }, completed: [2, 3, 3, 0, 0, 0, 0],
+    cash: clamp(Math.round(s.coins / 40), 6, 30), trust: clamp(Math.round(s.trust / 25), 3, 30),
+    crews: Math.max(1, s.crews.length), reused: Math.min(12, Math.round(s.recovered / 100)),
+    newParts: Math.min(12, Math.round(s.bought / 100)), kits: Math.min(4, Math.round(s.large / 250)),
+  });
+  for (let stage = 0; stage < 3; stage++) {
+    const row = { stage, at: s.marks[stage + 1] / 1000, choice: stage === 1 ? s.method : stage === 2 ? s.policy : null,
+      kind: L.first.kind, quality: L.first.quality, manual: L.manual, jobs: L.jobs, carried: [0, 0, 0, 0, 0, 0, 0] };
+    for (const key of v1Resources) row[key] = L[key];
+    L.ledger.push(row);
+  }
+  return L;
+}
+const v1Resources = ['cash', 'parts', 'reused', 'newParts', 'trust', 'crews', 'branches', 'stores',
+  'freight', 'depots', 'kits', 'relays', 'worlds', 'ready'];
+
+export const TAUGHT = 90;          // a crew working this close has little left to learn from its returns
+const teaches = (s, u) => u.cause === 1 && s.crews[u.crew] && s.crews[u.crew].tol < TAUGHT;
+function benchSource(s) {
+  // What the bench would take next: a flagged house first, then the next house of the place being worked.
+  if (s.stage === 0) return s.coach ? null : { src: 'lesson' };
+  if (s.late) return s.late.order && s.late.stage < 6 && !s.late.done ? { src: 'rush' } : null;
+  const places = s.stage === 1 ? [0] : TOWN;
+  for (const site of places) for (const tr of [1, 2]) if (s.sites[site].flag[tr] > 0) return { src: 'pile', site, tr };
+  if (s.back.length) {
+    // A return that can still teach its crew comes first; the others the crews will redo themselves in time.
+    const i = s.back.findIndex(u => teaches(s, u));
+    return { src: 'back', index: Math.max(0, i), site: s.back[Math.max(0, i)].site, teach: i >= 0 };
+  }
+  for (const site of places) if (isOpen(s, site) && s.sites[site].next < SITES[site].n) return { src: 'street', site };
+  return null;
+}
+
+function openBench(s) {
+  const b = s.bench;
+  if (b.phase !== 'closed' || s.coach) return;
+  const from = benchSource(s);
+  if (!from) return;
+  s.benchN++;
+  if (from.src === 'lesson') {
+    s.bench = unit(s, 'lesson', (s.seed + s.shown[0] + s.shown[1]) % 2, 0);
+  } else if (from.src === 'rush') {
+    s.bench = unit(s, 'rush', s.benchN % 2, 3);
+  } else if (from.src === 'back') {
+    // A unit a crew made that does not work. Where the gauge stands is the symptom: just outside the band (the crew's
+    // tolerance), high by the same amount every time (the worn jig), or never set (a hurried test).
+    const [unitBack] = s.back.splice(from.index, 1);
+    const b = unit(s, 'back', unitBack.kind, 0), side = hash(s.seed, 331, s.benchN) % 2 ? 1 : -1;
+    const c = s.crews[unitBack.crew];
+    if (unitBack.cause === 1) b.gauge = clamp(b.target + side * (b.band + 2 + Math.round((100 - (c ? c.tol : 0)) / 10)), 0, 100);
+    else if (unitBack.cause === 2) b.gauge = clamp(b.target + b.band + 10, 0, 100);
+    b.rest = b.gauge;
+    b.site = unitBack.site; b.crew = unitBack.crew; b.cause = unitBack.cause;
+    s.bench = b;
+  } else {
+    const site = s.sites[from.site];
+    let tr, kind;
+    if (from.src === 'pile') { tr = from.tr; site.flag[tr]--; kind = (site.done + tr) % 2; }
+    else { const i = site.next++; tr = trait(s.seed, from.site, i); kind = kindOf(s.seed, from.site, i); }
+    s.bench = unit(s, tr ? 'pile' : 'street', kind, tr);
+    s.bench.site = from.site;
+  }
+  s.bench.phase = 'open';
+}
+
+function test(s) {
+  const b = s.bench;
+  if (b.phase !== 'open' || b.until > s.t) return;
+  // Where the piece settles. The error is taken before the stored value is held at the end of the gauge.
+  const settles = b.gauge - b.spring;
+  b.rest = Math.max(0, settles);
+  const error = Math.abs(settles - b.target);
+  if (error > b.band) {
+    b.failed = true;
+    b.until = s.t + LOCK;
+    s.hand.misses++;
+    if (!b.moved) s.hand.blind++;
+    if (b.src === 'guide') { s.coached.missed++; say(s, 'coachMiss'); }
+    return;
+  }
+  b.failed = false;
+  b.quality = 100 - error * (b.band === 6 ? 10 : 5);
+  b.phase = 'hold';
+  b.until = s.t + HOLD;
+  const precise = b.quality >= 80;
+  if (b.src === 'guide') {
+    if (b.moved) { s.coached.corrected++; s.std[b.kind] = Math.max(s.std[b.kind], b.quality); }
+    else s.coached.trusted++;
+    if (s.coach.unit === 1) s.coach.moved1 = b.moved;
+    say(s, b.moved ? 'coachFixed' : 'coachTrusted', b.quality);
+    return;
+  }
+  s.hand.n++;
+  s.hand.sum += b.quality;
+  const before = s.std[b.kind];
+  s.std[b.kind] = Math.max(before, b.quality);
+  if (b.src === 'lesson') {
+    s.shown[b.kind]++;
+    say(s, precise ? 'lessonFine' : 'lessonRough', b.quality);
+    return;
+  }
+  if (b.src === 'rush') {
+    const o = s.late.order;
+    if (o && s.late.stage < 6) {
+      const now = Math.round(s.late.elapsed * 1000);
+      o.end = Math.max(now + 1, o.end - (precise ? 8000 : 4000));
+      if (o.launch > o.end) o.launch = o.end;
+    }
+    say(s, 'rushDone', precise ? 8 : 4);
+    return;
+  }
+  const site = s.sites[b.site];
+  site.done++;
+  s.lit++;
+  // A unit done by hand pays no coins: the crews earn those. It earns trust three times over, and it teaches.
+  s.salvage++; s.recovered++;
+  earnTrust(s, b.quality, 3);
+  if (b.src === 'back') {
+    s.hand.piled++;
+    const c = s.crews[b.crew];
+    if (b.cause === 1 && c) {
+      // The crew that made it now works halfway nearer to this fit, and never looser than before.
+      c.tol = Math.max(c.tol, Math.round((c.tol + b.quality) / 2));
+      say(s, 'backCrew', (b.crew + 1) * 1000 + c.tol);
+    } else say(s, b.cause === 2 ? 'backJig' : 'backHaste', b.crew + 1);
+  } else if (b.trait) {
+    s.hand.piled++;
+    // Every crew standing in that district watches the lesson; with nobody there, Mina's own crew takes it.
+    let pupils = s.crews.filter(c => c.to < 0 && c.site === b.site);
+    if (!pupils.length) pupils = [s.crews[0]];
+    let fresh = false;
+    for (const c of pupils) {
+      const had = c.learn[b.trait];
+      c.learn[b.trait] = Math.min(LESSONS, had + (precise ? 2 : 1));
+      if (had < LESSONS && knows(c, b.trait)) fresh = true;
+    }
+    s.learn[b.trait] = Math.max(...s.crews.map(c => c.learn[b.trait]));
+    say(s, fresh ? 'learned' : 'lessonOdd', b.trait);
+  } else if (s.std[b.kind] > before) say(s, 'retaught', b.quality);
+  if (complete(s, b.site)) say(s, b.site === 0 ? 'streetDone' : 'districtDone', b.site);
+}
+
+export function canHandoff(s) {
+  if (s.done || s.solo || s.coach) return false;
+  if (s.late) return v1.view(s.late).canHandoff;
+  if (s.stage === 0) return s.shown[0] >= NEED && s.shown[1] >= NEED && s.bench.phase !== 'open' && s.bench.phase !== 'hold';
+  if (s.bench.phase === 'open' || s.bench.phase === 'hold') return false;
+  if (s.stage === 1) return complete(s, 0);
+  return TOWN.every(site => complete(s, site));
+}
+
+function handoff(s) {
+  if (!canHandoff(s)) return;
+  if (s.late) {
+    s.late = v1.act(s.late, 'handoff');
+    if (s.late.stage !== s.stage) { s.stage = s.late.stage; s.marks[s.stage] = s.t; say(s, 'promoted', s.stage); }
+    return;
+  }
+  if (s.stage === 0) {
+    if (!s.coachDone) { coachUnit(s, 0); say(s, 'coachStart'); return; }
+    const step = s.std[0] >= 80 && s.std[1] >= 80 ? 3000 : 3300;
+    s.solo = { kind: s.seed % 2, phase: 0, start: s.t, step, end: s.t + 3 * step };
+    return;
+  }
+  s.stage++;
+  s.marks[s.stage] = s.t;
+  s.bench = unit(s, 'street', 0, 0);
+  if (s.stage === 2) {
+    // Mina's crew is ready for the town, and waits to be sent.
+    for (const c of s.crews) { c.site = -1; c.to = -1; c.walk = 0; for (const w of c.w) w.task = 0; }
+    say(s, 'town');
+  } else {
+    s.crews = s.crews.map(c => ({ ...c, site: -1, to: -1, walk: 0, w: c.w.map(w => worker(w.skill)) }));
+    s.late = lateFrom(s);
+    say(s, 'promoted', 3);
   }
 }
 
-export function act(state, action, value) {
+function buy(s, what, index = 0) {
+  if (s.stage < 1 || s.late) return;
+  if (what === 'hands') {
+    const c = s.crews[index];
+    const cost = priceOf(s, 'hands', index);
+    if (!c || cost === null || s.coins < cost) return;
+    s.coins -= cost;
+    if (c.hands % 2 === 0) { c.w.push(worker()); say(s, 'hired', c.w.length); }
+    else { c.w[c.w.length - 1].skill = 1; say(s, 'trained', c.w.length); }
+    c.hands++;
+  } else if (what === 'crew') {
+    const cost = priceOf(s, 'crew');
+    if (cost === null || s.coins < cost) return;
+    // A new crew is trained by Mina's: it starts at half their tolerance and knows no wrinkle yet.
+    s.coins -= cost; s.crews.push(crew(Math.floor(s.crews[0].tol / 2)));
+    say(s, 'newCrew', s.crews.length);
+  } else if (what === 'jig' || what === 'gauge') {
+    const cost = PRICE[what][s[what]];
+    if (cost === undefined || s.salvage < cost) return;
+    s.salvage -= cost; s[what]++;
+    say(s, what === 'jig' ? 'jigBuilt' : 'gaugeBuilt', s[what]);
+  } else if (what === 'true') {
+    const cost = priceOf(s, 'true');
+    if (cost === null || s.salvage < cost) return;
+    s.salvage -= cost; s.worn = 0;
+    say(s, 'trued');
+  }
+}
+
+function send(s, index, site) {
+  const c = s.crews[index];
+  if (s.stage !== 2 || !c || !TOWN.includes(site) || !isOpen(s, site) || complete(s, site)) return;
+  if (s.crews.filter(o => o !== c && (o.to === site || (o.to < 0 && o.site === site))).length >= SHARE) return;
+  if ((c.to < 0 && c.site === site) || c.to === site) return;
+  c.to = site;
+  say(s, 'sent', site);
+}
+
+export function act(state, action, value, extra) {
   if (state.done || state.solo) return state;
   const s = structuredClone(state);
   const b = s.bench;
   switch (action) {
-    case 'open':
-      if (b.phase === 'closed') b.phase = 'open';
-      break;
+    case 'open': openBench(s); break;
     case 'adjust':
       if (b.phase === 'open' && Number.isFinite(value)) {
-        b.gauge = Math.max(0, Math.min(10, Math.round(value)));
-        b.failed = false;
+        const next = clamp(Math.round(value), 0, 100);
+        if (next !== b.gauge) { b.gauge = next; b.moved = true; b.failed = false; }
       }
       break;
-    case 'test':
-      if (b.phase === 'open') testLamp(s);
-      break;
+    case 'test': test(s); break;
     case 'next':
-      if (b.phase === 'lit') s.bench = lamp(1 - b.kind);
+      if (b.phase === 'lit' && !s.coach) s.bench = unit(s, s.stage === 0 ? 'lesson' : 'street', b.kind, 0);
       break;
-    case 'handoff':
-      if (!canHandoff(s)) break;
-      if (s.stage === 0) {
-        const start = now(s);
-        const step = ms(jobSeconds(s)) / 3;
-        s.solo = { kind: s.seed % 2, phase: 0, start, step, end: start + 3 * step };
-      } else {
-        entry(s, s.stage);
-        s.stage++;
-        s.lastChoice = null;
-      }
+    case 'handoff': handoff(s); break;
+    case 'skip':
+      // Mina's second try has been watched once already: the watching can be cut short, her question cannot.
+      if (s.coach && s.coach.unit === 1 && s.coach.step < 3) { s.coach.step = 2; s.coach.until = s.t + 1; }
       break;
+    case 'method':
+      if (s.stage >= 1 && !s.late && (value === 'a' || value === 'b') && s.method !== value) { s.method = value; say(s, 'method_' + value); }
+      break;
+    case 'policy':
+      if (s.stage === 2 && (value === 'a' || value === 'b') && s.policy !== value) { s.policy = value; say(s, 'policy_' + value); }
+      break;
+    case 'buy': buy(s, value, extra); break;
+    case 'send': send(s, value, extra); break;
     case 'a':
     case 'b':
-      startOrder(s, action);
+      if (s.late) s.late = v1.act(s.late, action);
       break;
   }
+  wake(s);
   return s;
-}
-
-function fillShelf(s, until) {
-  // Finite shelf capacity bounds this loop to six jobs, even after years away.
-  while (s.nextJob && s.nextJob <= until) {
-    s.jobs++;
-    s.ready++;
-    if (s.ready === SHELF) s.nextJob = 0;
-    else s.nextJob += ms(jobSeconds(s));
-  }
 }
 
 export function advance(state, seconds) {
   if (state.done || !Number.isFinite(seconds) || seconds <= 0) return state;
   const s = structuredClone(state);
-  const until = Math.min(Number.MAX_SAFE_INTEGER, now(s) + ms(seconds));
-  if (s.solo) {
-    if (until < s.solo.end) {
-      s.solo.phase = Math.floor((until - s.solo.start) / s.solo.step);
-      clock(s, until);
-      return s;
+  const until = Math.min(Number.MAX_SAFE_INTEGER, s.t + ms(seconds));
+  for (;;) {
+    const at = nextEvent(s);
+    if (at > until) break;
+    s.t = at;
+    fire(s);
+  }
+  s.t = until;
+  if (s.late) {
+    const stage = s.late.stage;
+    s.late = v1.advance(s.late, seconds);
+    if (s.late.stage !== stage) s.stage = s.late.stage;
+    if (s.late.done) { s.done = true; s.t = Math.round(s.late.elapsed * 1000); s.marks[6] = s.marks[6] || s.t; }
+  }
+  return s;
+}
+
+// Everything the page and the scripted players read that is not stored: prices, what can be done now, rates.
+export function view(s) {
+  const late = s.late ? v1.view(s.late) : null;
+  const places = s.stage === 1 ? [0] : s.stage === 2 ? TOWN : [];
+  const pile = [0, 0, 0];
+  for (const site of places) for (const tr of [1, 2]) pile[tr] += s.sites[site].flag[tr];
+  // The pace is what the placed crews make in a minute at their present speed, less what comes back: it does not
+  // follow one bench starting or stopping, and it does not count the player's own hands.
+  let rate = 0, busy = 0, benches = 0;
+  for (const c of s.crews) {
+    benches += c.w.length;
+    const placed = c.to < 0 && c.site >= 0 && !complete(s, c.site);
+    for (const w of c.w) {
+      if (w.task === 1 || w.task === 3) busy++;
+      if (placed) rate += 60000 / cycleMs(s, 0, false, s.method === 'b', w.skill) * (100 - flawRate(s, c).total) / 100;
     }
-    clock(s, s.solo.end);
-    s.solo = null;
-    s.jobs++;
-    s.ready++;
-    entry(s, 0);
-    s.stage = 1;
-    s.nextJob = now(s) + ms(jobSeconds(s));
   }
-  if (s.order && s.order.end <= until) {
-    fillShelf(s, s.order.end);
-    clock(s, s.order.end);
-    finishOrder(s);
-    if (s.done) return s;
+  const total = places.reduce((sum, site) => sum + SITES[site].n, 0);
+  const done = places.reduce((sum, site) => sum + s.sites[site].done, 0);
+  const source = benchSource(s);
+  // A crew with nothing it can do where it stands is idle: not sent yet, its district finished, or only units it
+  // cannot do left there. (Every bench is offered work before this is read, so an empty bench means none.)
+  const idleCrews = s.crews.map((c, i) => (s.stage === 2 && c.to < 0 && c.w.every(w => w.task === 0) ? i : -1)).filter(i => i >= 0);
+  const crewsAt = TOWN.map(site => s.crews.filter(c => c.to === site || (c.to < 0 && c.site === site)).length);
+  const free = TOWN.filter(site => s.stage === 2 && isOpen(s, site) && !complete(s, site) && crewsAt[site - 1] < SHARE)
+    .sort((x, y) => crewsAt[x - 1] - crewsAt[y - 1] || x - y);
+  // An idle crew that has somewhere else to go: its own district does not count.
+  const sendable = idleCrews.filter(i => free.some(site => site !== s.crews[i].site));
+  const waiting = [];
+  if (!s.done) {
+    if (canHandoff(s)) waiting.push('handoff');
+    if (pile[1] + pile[2] > 0) waiting.push('pile');
+    if (s.back.some(u => teaches(s, u))) waiting.push('back');
+    if (sendable.length) waiting.push('send');
+    if (s.coach?.step === 3 && s.bench.phase === 'open') waiting.push('coach');
+    if (late && !s.late.order && !late.canHandoff) waiting.push('order');
   }
-  fillShelf(s, until);
-  clock(s, until);
+  return {
+    late, places, pile, piled: pile[1] + pile[2] + s.back.filter(u => teaches(s, u)).length, back: s.back.length, wear: wearOf(s), discount: discount(s),
+    flaw: s.crews.map(c => flawRate(s, c)), rate: Math.round(rate * 10) / 10, busy, benches, total, done,
+    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting,
+    // How far along each bench is, 0 to 1, for the bars on the page.
+    work: s.crews.map(c => c.w.map(w => (w.task === 0 ? 0 :
+      clamp(1 - (w.end - s.t) / (w.task === 2 ? INSPECT : cycleMs(s, w.kind, w.via, w.buy, w.skill) * (w.task === 3 ? 1.5 : 1)), 0, 1)))),
+    cycle: [cycleMs(s, 0, false), cycleMs(s, 1, false)],
+    quality: [0, 1].map(k => workQuality(s, k, false, s.method === 'b')),
+    price: {
+      hands: s.crews.map((c, i) => priceOf(s, 'hands', i)), crew: priceOf(s, 'crew'),
+      jig: priceOf(s, 'jig'), gauge: priceOf(s, 'gauge'), true: priceOf(s, 'true'),
+      // The step after the one on offer, so a jump in price is seen before it is met.
+      then: { hands: s.crews.map((c, i) => reduced(s, PRICE.hands[i][c.hands + 1])), jig: PRICE.jig[s.jig + 1] ?? null, gauge: PRICE.gauge[s.gauge + 1] ?? null },
+    },
+    soloEta: s.solo ? (s.solo.end - s.t) / 1000 : 0,
+    coachEta: s.coach && s.coach.step < 3 ? (s.coach.until - s.t + (2 - s.coach.step) * COACH_STEP) / 1000 : 0,
+    canSkip: Boolean(s.coach && s.coach.unit === 1 && s.coach.step < 3),
+    lockEta: s.bench.until > s.t ? (s.bench.until - s.t) / 1000 : 0,
+  };
+}
+
+// What changed while nobody was looking, for the note a returning player reads. Counters only; nothing is decided here.
+export function summary(before, after) {
+  const v = view(after);
+  // Chapters 4 to 7: what each resource moved by, and whether an order is still on its way.
+  const late = {};
+  if (after.late && before.late) for (const key of v1Resources) if (after.late[key] !== before.late[key]) late[key] = after.late[key] - before.late[key];
+  return {
+    seconds: Math.round((after.t - before.t) / 1000), lit: after.lit - before.lit, coins: after.coins - before.coins,
+    salvage: after.salvage - before.salvage, trust: after.trust - before.trust, flagged: after.flagged - before.flagged,
+    back: after.back.length,
+    orders: after.late && before.late ? after.late.completed.reduce((a, b) => a + b, 0) - before.late.completed.reduce((a, b) => a + b, 0) : 0,
+    late, running: Boolean(after.late?.order), waiting: v.waiting,
+  };
+}
+
+// A round 1 save, continued here. The old key is only read. Chapter and people carry over; the new counters start
+// where a player of that chapter would plausibly stand.
+export function migrate(old) {
+  const o = v1.restore(old);
+  if (!o) return null;
+  if (o.order && (o.stage === 1 || o.stage === 2)) {
+    // An order on its way has no place in the new street or town: it lands now, and the lamps it took go back
+    // on the shelf. (The old order records the packing seconds they saved, not their number; the largest count
+    // that saves that much is returned.)
+    for (const [key, n] of Object.entries(o.order.gain)) o[key] += n;
+    o.completed[o.stage]++;
+    const packed = lamps => Math.round(lamps * (2 + o.skill[0] + o.skill[1]) / 4);
+    o.ready += [3, 2, 1, 0].find(lamps => packed(lamps) === o.order.support[0]) ?? 0;
+    o.order = null;
+  }
+  const s = create(o.seed);
+  s.t = Math.round(o.elapsed * 1000);
+  s.std = o.skill.map(n => (n === 2 ? 90 : n === 1 ? 60 : 0));
+  s.shown = o.skill.map(n => (n ? NEED : 0));
+  s.hand.n = o.manual;
+  s.hand.sum = o.manual * 75;
+  s.recovered = s.salvage = o.parts;
+  if (o.stage === 0) {
+    if (o.solo) s.coachDone = true, s.habit = 'confident';
+    s.bench = unit(s, 'lesson', (s.seed + s.shown[0] + s.shown[1]) % 2, 0);
+    return s;
+  }
+  s.coachDone = true;
+  s.habit = 'confident';
+  for (const k of [0, 1]) s.std[k] = Math.max(s.std[k], 60);
+  s.stage = Math.min(o.stage, 3);
+  s.bench = unit(s, 'street', 0, 0);
+  s.crews.push(crew());
+  s.marks[1] = s.t;
+  s.coins = o.cash; s.trust = o.trust;
+  const fill = (site, n) => { s.sites[site].next = s.sites[site].done = n; s.lit += n; };
+  if (o.stage === 1) {
+    fill(0, Math.min(45, 1 + 15 * o.completed[1]) + o.ready);      // a lamp on the shelf lights a house
+    s.crews[0].site = 0;
+  } else {
+    fill(0, SITES[0].n);
+    s.learn[1] = LESSONS; s.jig = 2; s.crews[0].hands = 2; s.crews[0].w.push(worker(1));
+    s.marks[2] = s.t; s.trust += 35; s.coins += 40;
+    if (o.stage === 2) fill(1, Math.min(130, 45 * o.completed[2]) + o.ready);
+    else {
+      for (const site of TOWN) fill(site, SITES[site].n);
+      s.learn[2] = LESSONS; s.stage = o.stage; s.done = o.done;
+      for (let i = 3; i <= o.stage; i++) s.marks[i] = s.t;
+      s.late = structuredClone(o);
+    }
+  }
+  if (s.crews.length) { s.crews[0].learn = [...s.learn]; s.crews[0].tol = 45; }
+  wake(s);
   return s;
 }
 
 const natural = n => Number.isSafeInteger(n) && n >= 0;
-const validTime = n => Number.isFinite(n) && n >= 0 && Number.isSafeInteger(ms(n));
-const choice = v => v === 'a' || v === 'b';
-const fit = b => b && [0, 1].includes(b.kind) && [1, 2].includes(b.quality);
-
+// Every key of a new run with the same kind of value, all the way down, then the ranges that matter. A key this
+// build does not know (a later 2.x build wrote it) is left alone and kept.
+function shaped(data, like) {
+  if (like === null) return true;
+  if (Array.isArray(like)) return Array.isArray(data) && data.length === like.length && data.every((d, i) => shaped(d, like[i]));
+  if (typeof like === 'object') {
+    return data && typeof data === 'object' && !Array.isArray(data) &&
+      Object.keys(like).every(key => key in data && shaped(data[key], like[key]));
+  }
+  return typeof like === 'number' ? Number.isSafeInteger(data) && data >= -1 : typeof data === typeof like;
+}
+const WORKER = worker(), CREW = { site: 0, to: 0, walk: 0, hands: 0, tol: 0, learn: [0, 0, 0], w: null };
+// A save written by build 2.0.0 has no returned units, no wear and no crew tolerances: it gets the values a run of
+// that build would plausibly hold. Nothing it had is changed.
+function upgrade(data) {
+  const d = { back: [], made: 0, flawed: 0, worn: 0, ...data };
+  if (d.bench && typeof d.bench === 'object') d.bench = { crew: -1, cause: 0, ...d.bench };
+  if (Array.isArray(d.crews)) {
+    d.crews = d.crews.map((c, i) => (c && typeof c === 'object' ?
+      { tol: i === 0 ? 45 : 22, learn: Array.isArray(d.learn) ? [...d.learn] : [0, 0, 0], ...c,
+        w: Array.isArray(c.w) ? c.w.map(w => (w && typeof w === 'object' ? { site: -1, ...w } : w)) : c.w } : c));
+  }
+  return d;
+}
 export function restore(data) {
-  if (!data || data.v !== 1 || !natural(data.seed) || !validTime(data.elapsed) ||
-      !natural(data.stage) || data.stage > 6 || typeof data.done !== 'boolean') return null;
-  if (![...RESOURCES, 'manual', 'jobs', 'nextJob'].every(k => natural(data[k])) ||
-      data.ready > SHELF || data.worlds > 3 || data.done !== (data.worlds === 3)) return null;
-  if (!Array.isArray(data.skill) || data.skill.length !== 2 || !data.skill.every(n => natural(n) && n <= 2) ||
-      !Array.isArray(data.completed) || data.completed.length !== 7 || !data.completed.every(natural)) return null;
-  const counts = a => Array.isArray(a) && a.length === GOAL.length && a.every(natural);
-  if (!counts(data.carried)) return null;
-  const b = data.bench;
-  if (!b || ![0, 1].includes(b.kind) || b.target !== TARGET[b.kind] || !natural(b.gauge) || b.gauge > 10 ||
-      !['closed', 'open', 'lit'].includes(b.phase) || !natural(b.quality) || b.quality > 2 ||
-      typeof b.failed !== 'boolean' || (data.manual ? !fit(data.first) : data.first !== null)) return null;
-  const t = now(data);
-  if (data.nextJob && (data.nextJob <= t || data.stage === 0 || data.done || data.ready === SHELF)) return null;
-  const solo = data.solo;
-  if (solo !== null && (!solo || data.stage !== 0 || ![0,1].includes(solo.kind) ||
-      !natural(solo.start) || !natural(solo.step) || !solo.step || solo.start > t ||
-      solo.end !== solo.start + 3 * solo.step || solo.end <= t ||
-      solo.phase !== Math.floor((t - solo.start) / solo.step))) return null;
-  const o = data.order;
-  if (o !== null && (!o || !data.stage || data.done || o.stage !== data.stage || !choice(o.choice) ||
-      !natural(o.start) || !natural(o.end) || !natural(o.launch) || o.start > t || o.end <= t ||
-      o.launch < o.start || o.launch > o.end || !counts(o.support) || !o.gain || typeof o.gain !== 'object' ||
-      !Object.entries(o.gain).every(([k,n]) => RESOURCES.includes(k) && natural(n)))) return null;
-  if (!Array.isArray(data.ledger) || data.ledger.length !== data.stage + Number(data.done) ||
-      !data.ledger.every((e, i) => e && e.stage === i && validTime(e.at) && fit(e) &&
-        counts(e.carried) && RESOURCES.every(k => natural(e[k])) && natural(e.jobs) && natural(e.manual))) return null;
-  if (!Array.isArray(data.deliveries) || data.deliveries.length !== data.worlds ||
-      !data.deliveries.every((d, i) => d && d.world === i + 1 && choice(d.choice) &&
-        validTime(d.departed) && validTime(d.arrived) && d.departed <= d.arrived && natural(d.relays))) return null;
+  if (!data || typeof data !== 'object' || data.v !== 2) return null;
+  data = upgrade(data);
+  const like = create(1);
+  const { bench, crews, coach, solo, late, said, back, ...rest } = data;
+  const base = { ...like }; for (const key of ['bench', 'crews', 'coach', 'solo', 'late', 'said', 'back']) delete base[key];
+  if (!shaped(rest, base) || data.stage > 6 || data.jig > 9 || data.gauge > 2 || !(data.habit in HABIT)) return null;
+  if (!['a', 'b'].includes(data.method) || !['a', 'b'].includes(data.policy) || data.learn.some(n => n > LESSONS)) return null;
+  if (!said || typeof said.k !== 'string' || !/^\w+$/.test(said.k) || !Number.isFinite(said.a) || !natural(said.at)) return null;
+  // `rest` is only where the piece is drawn: any whole number loads (build 2.1.0 could store one below zero).
+  if (!Number.isSafeInteger(bench?.rest) || !shaped({ ...bench, rest: 0 }, like.bench) || !['closed', 'open', 'hold', 'lit'].includes(bench.phase) || bench.gauge > 100 ||
+      !['lesson', 'guide', 'street', 'pile', 'rush', 'back'].includes(bench.src) || ![6, 12].includes(bench.band) || bench.kind > 1 ||
+      bench.cause > 3 || bench.crew > 3) return null;
+  if (!Array.isArray(back) || back.length > 64 || !back.every(u => u && [u.site, u.crew, u.cause, u.kind].every(natural) &&
+      u.site < SITES.length && u.crew < 4 && u.cause >= 1 && u.cause <= 3 && u.kind <= 1)) return null;
+  if (!Array.isArray(crews) || crews.length > 4 || (data.stage > 0) !== (crews.length > 0)) return null;
+  for (const c of crews) {
+    if (!c || !Array.isArray(c.w) || c.w.length !== Math.ceil(c.hands / 2) + 1 || c.hands > PRICE.hands[0].length || !shaped({ ...c, w: null, site: 0, to: 0 }, CREW)) return null;
+    if (c.tol > 100 || c.tol < 0 || c.learn.some(n => n > LESSONS || n < 0)) return null;
+    if (![c.site, c.to].every(n => Number.isInteger(n) && n >= -1 && n < SITES.length)) return null;
+    if (!c.w.every(w => shaped(w, WORKER) && w.task <= 3 && w.trait <= 2 && w.skill <= 1 && (!w.task || w.end > data.t))) return null;
+  }
+  if (data.sites.some((site, i) => site.next > SITES[i].n || site.done > site.next)) return null;
+  if (coach !== null && (!coach || data.stage !== 0 || ![0, 1].includes(coach.unit) || !natural(coach.step) || coach.step > 3 || !natural(coach.until))) return null;
+  if (solo !== null && (!solo || data.stage !== 0 || !natural(solo.start) || !natural(solo.step) || !solo.step ||
+      solo.end !== solo.start + 3 * solo.step || solo.end <= data.t || !natural(solo.phase) || solo.phase > 2)) return null;
+  if ((data.stage >= 3) !== (late !== null)) return null;
+  if (late !== null && (!v1.restore(late) || late.stage !== data.stage || late.done !== data.done)) return null;
+  if (late === null && data.done) return null;
   return structuredClone(data);
 }

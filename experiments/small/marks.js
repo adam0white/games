@@ -106,9 +106,10 @@ const P = {
   },
   // Know Each Other: pair:prefs `games` counts games played to the end (main.js); a game has no level to finish.
   pair() { return { score: num(J('pair:prefs')?.games, 1e6) }; },
-  // Intern to CEO: intern:run:v1 { state: { stage 0..6, done } } (main.js SAVE, sim.js restore). A chapter counts once
+  // Intern to CEO: intern:run:v2 { state: { stage 0..6, done } } (save.js SAVE, sim.js restore), or the round 1 save
+  // intern:run:v1 (same two fields) only when the v2 key is absent: a v2 save this page cannot read is not a v1 run. A chapter counts once
   // passed, and the last when the run is done. A new run replaces the save, so the count can go back to 0.
-  intern() { const st = J('intern:run:v1')?.state || {}, done = st.done === true; return { score: num(st.stage, 6) + (done ? 1 : 0), finished: done }; },
+  intern() { const st = J(read('intern:run:v2') === null ? 'intern:run:v1' : 'intern:run:v2')?.state || {}, done = st.done === true; return { score: num(st.stage, 6) + (done ? 1 : 0), finished: done }; },
 };
 export function progress(slug) { try { return { score: 0, of: null, ...P[slug]?.() }; } catch { return { score: 0, of: null }; } }
 export const results = () => { const r = readJson('hub:results', {}); return r && typeof r === 'object' ? r : {}; };
