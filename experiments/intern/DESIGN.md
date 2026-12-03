@@ -99,9 +99,22 @@ The bench, the coached handoff and the workshop. Pass lines (the full list with 
 
 A first-time player stopped in the town; the owner never reached the second handoff. Part 1 changes no chapter's verb. It removes the chores around the verbs: crews route themselves (one routing question is left, for the crew just taught), truing the jig is hand work at the bench, both watches and the solo can be skipped, every purchase states its target and its before and after, and a standing strip under the main action always shows the next unlock, the crews and one suggested purchase. On the page, the words sit above a spring and the controls sit at the bottom, so a quote never moves a control. A bench lesson is recorded where it was given, and the strip and the map show it. Pass lines, results and every band that moved are in NOTES.md.
 
-## Chapter 4, the Company: design (written in round 3; NOT built)
+## Chapter 4, the Company: design (written in round 3; built in round 4 as build 2.3.0)
 
-Status: design only. Chapters 4 to 7 still run on the frozen round 1 rules in build 2.2.0. Part 1 took the round; this section is the plan the next round builds from. Every number is a starting value to be tuned against the bands at the end.
+Status: built. The section below is the design as written before any trial. "As built" lists where the build differs and why; NOTES.md (Build 2.3.0) has the measured bands.
+
+### As built (2.3.0): what differs from the design below
+
+- **Wear is a step, not a slide.** A workshop's centre moves by a fixed amount each time it has made a fixed number of units (7 units of offset per 170 to 260 made), not continuously. With a continuous slide every policy finished in about 9 minutes and doing nothing finished in 12.
+- **The workshop's own check has an error** (`eye`, 1 to 3 units). Without it one band (12) was best everywhere and the band buttons were not a decision.
+- **Costs.** A unit that comes back costs the workshop 4 units' time; a unit its own check catches costs 1. A reset stops the workshop for 15 s. Without the stop, correcting on every reading cost nothing.
+- **Goal** 2,100 good units (design: 2,400). Rates 2.2, 1.76 and 1.32 attempted a second.
+- **Reading.** The gauge starts at the low end and a reading needs the gauge moved: a tap is never a reading.
+- **The subject is said plainly.** A correction from one reading is offered, and the bench shows what it may be off by after 1, 2 and 3 readings (spread over the root of the count). Jo says in her own words what one reading is worth. No term of art is in player text.
+- **Away.** No centre moves while the player is away. Only a workshop whose centre was set from readings (since its last change of method) keeps delivering, and the count stops one second short of the next change of method and of the goal. Whether a gap was "away" is decided in save.js (`clock`, a gap over 5 s), where check.mjs runs it.
+- **Saves.** Run key `intern:run:v3`, state `v: 3` with `co` (the line) and `coT`. v2 and v1 are read once and never written. A v2 save inside old chapter 4 keeps `late` and finishes on the frozen rules. At the Company's handoff the frozen rules are started at chapter 5 by their own `handoff`.
+- **Screen.** Three workshops fit 320 x 568 with the picture hidden on the Line tab. The county map with comebacks returning was not built: the Company keeps the round 1 picture. Each row has two band steps (tighter, looser) with the rate and comebacks that band would give, and "Pull a sample".
+- **Not built:** an away note for the Company; the county map.
 
 ### The verb
 
