@@ -4,7 +4,7 @@
 // pause and the end card. How a mode plugs in is in ../NOTES.md ("How a mode plugs in").
 import { start, tick, view, stars, murmur, rating, reach, centre, half, NIGHTS, TIN_MAX, RING_MAX } from './spark-sim.js?v=9';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
-import { t } from '../words.js?v=25';
+import { t } from '../words.js?v=26';
 import { mark, TINT, stone } from '../looks.js?v=6';
 
 // Save. lantern-mode-spark:save is { v: 1, best: highest night open, stars: { night: 0..3 }, played: runs }.
@@ -144,6 +144,8 @@ export function mode(page) {
   }
   function react(ev) { // the page has already played its own sound for the event; these are Spark's
     const s = e.s;
+    // Round fifteen (the lab had no Spark events): a spark, an empty tin and a tin topped up go in the run's record, with the tin and the reach.
+    if (ev === 'spark' || ev === 'empty' || ev === 'ember') { try { page.rec?.event(`spark_${ev}`, { tin: e.tin, used: e.used, reach: Math.round(reach(e) * 100) }); } catch { /* recording never breaks a game */ } }
     if (ev === 'spark') { page.tone(1900, 0.09, 0.07, 'square', 900); page.noise(0.09, 0.22, 4200); setTimeout(() => page.tone(1318.5, 0.6, 0.05, 'triangle'), 30); burst(s.x, s.y, 22, fire(), 0.9); squash = 1; }
     if (ev === 'empty') { page.tone(140, 0.12, 0.12, 'square'); page.say(t('sparkEmpty'), 1300); }
     if (ev === 'ember') { burst(s.x, s.y, 14, '255,160,70', 0.5); page.say(e.tin >= TIN_MAX ? t('sparkFull') : t('sparkPlus'), 900); }
