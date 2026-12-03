@@ -126,3 +126,155 @@ test('the order check catches a moved game', () => {
   assert.doesNotThrow(() => growsAtEnd([...KNOWN_SMALL, 'zz-new'], [...KNOWN_SMALL, 'zz-new'], 'appended and listed'));
   assert.doesNotThrow(() => growsAtEnd(KNOWN_SMALL.filter(x => x !== 'ring'), KNOWN_SMALL, 'removed'));
 });
+
+// ---------- per-game dailies (2026-12-03) ----------
+// The invariant for a daily that draws from a content list (experiments/kit/daily.js): append an entry, with a step that
+// dates it, and every day before that date is unchanged, from 2026-11-20 through 2027-12-31; the new entry is drawn on some
+// day from its date on. A daily made by a generator (no list) is pinned to what it gave on days players saw. Pins come
+// from the code live on each day: each value below was computed by main as of 2026-12-03 and by main as of the start and
+// the end of that day (git history), and all three agreed. Days that did not agree changed before this test existed
+// (experiments/small/NOTES.md, "Stable dailies"). A pin that fails means a past day changed: keep the old behaviour for
+// days before a dated switch (as Pour's TARGETS_FROM or Vine's DAILY_FAIR_FROM do) instead of moving the pin.
+//
+// On main before this change, appending to Pour's TARGETS, Harvest's SHAPES, Saltplate's DAILY_POOL, Carbon Cabinet's
+// PLATES, Podwire's plates or Fix-It's KINDS changed days before the new entry's date (the known-bad case).
+const fnvHex = t => { let h = 2166136261; for (const c of String(t)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(16); };
+const hashOf = v => fnvHex(JSON.stringify(v, (k, x) => typeof x === 'function' ? undefined : x));
+const bells = await import('../experiments/small/night-bells/sim.js');
+const pourDaily = await import('../experiments/small/wild-pour/daily.js'), pourSim = await import('../experiments/small/wild-pour/sim.js');
+const harvest = await import('../experiments/harvest/sim.js');
+const flock = await import('../experiments/flock/sim.js');
+const face = await import('../experiments/small/wild2-face-shift/booth.js');
+const salt = await import('../experiments/small/night-saltplate/sim.js');
+const rubbing = await import('../experiments/small/night-rubbing/plates.js');
+const podwire = await import('../experiments/small/night-podwire/sim.js');
+const split = await import('../experiments/small/night-splitlight/daily.js');
+const fixit = await import('../experiments/fixit/sim.js');
+const sling = await import('../experiments/sling/sim.js');
+const bots = await import('../workers/lab-ai/src/bots.mjs');
+const grape = await import('../experiments/grapevine/sim.js');
+const borrowed = await import('../experiments/borrowed/sim.js');
+const ducklings = await import('../experiments/ducklings/sim.js');
+const ring = await import('../experiments/small/ring/sim.js');
+const pitch = await import('../experiments/small/pitch/sim.js');
+const vineGardener = await import('../experiments/vine/gardener.js'), vineSim = await import('../experiments/vine/sim.js');
+const alibi = await import('../experiments/alibi/sim.js');
+const channels = await import('../experiments/small/night-channels/sim.js');
+const thankful = await import('../experiments/small/thankful/sim.js');
+
+// The day's draw, as each page makes it (the page's own seed where the page holds it: fixit/main.js, flock/main.js,
+// ducklings/index.html, ring/main.js RULES, borrowed/index.html). Each falls back to main's old code where a helper is new.
+const fixitSeed = fixit.dailySeed ?? (d => { let h = 2166136261; for (const ch of 'fixit-daily-' + d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; });
+const fixitJobs = fixit.dailyJobs ?? (() => fixit.KINDS);
+const flockLevel = d => (flock.dailyEvening ? flock.dailyEvening(d).level : 2 + Math.floor(Date.parse(d) / 864e5) % (flock.LIMIT_LEVEL - 1));
+const duckSeed = day => { let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const ymd = d => d.split('-').map(Number);
+const freshSling = () => sling.keepDaily({ daily: 'none', id: 'daily', platforms: [] }); // forget the garden kept in memory
+const FP = {
+  bells: d => { const s = bells.dailySpec(d); return hashOf(s) + ' ' + s.idea; },
+  pour: d => { const p = pourDaily.dailyPour(new Date(d + 'T12:00:00Z')); return hashOf(p) + ' ' + p.target + ' ' + hashOf(pourSim.create(p.level, p.seed, { target: p.target })); },
+  harvest: d => { const L = harvest.dailyLevel(harvest.dateSeed(d), { pace: 1, date: d }); return hashOf(L) + ' ' + L.shape + ' ' + L.dir; },
+  flock: d => { const lv = flockLevel(d); return lv + ' ' + hashOf(flock.createGame(lv, Number(d.replaceAll('-', '')), { pace: 'standard' })); },
+  face: d => hashOf(face.dailyRungs(d)) + ' ' + face.dailyRungs(d)[0].pool.join('/') + ' ' + hashOf(face.createBooth({ mode: 'daily', day: d })),
+  salt: d => { const s = salt.dailySpec(d); return s.shape + '/' + s.mode + ' ' + hashOf(s); },
+  rubbing: d => { const s = rubbing.dailySpec(d); return s.plate + '/' + s.kind + ' ' + hashOf(s); },
+  podwire: d => { const x = podwire.daily(d); return x.level + ' ' + x.seed + ' ' + hashOf(podwire.create(x.level, x.seed, { spread: x.spread })); },
+  split: d => { const L = split.dailyLevel(d); return L.family + ' ' + hashOf(L); },
+  fixit: d => { const s = fixit.create({ seed: fixitSeed(d), unlocked: fixitJobs(d), hearts: 3, two: true, day: fixit.DAY }); for (let i = 0; i < 600; i++) fixit.step(s, fixit.DT ?? 1 / 60); return hashOf({ q: s.queue, c: s.cust, reps: s.reps, rep: s.rep, served: s.served, lost: s.lost, r: s.r }); },
+  sling: d => { freshSling(); return hashOf(sling.daily(d)); },
+  lantern: d => JSON.stringify(bots.lanternBots(d).map(r => r.s)),
+  grape: d => { const [y, m, dd] = ymd(d), seed = grape.dailySeed(y, m, dd); return [0, 1, 2, 3].map(t => hashOf(grape.daily(seed, null, t))).join(' '); },
+  borrowed: d => { const [y, m, dd] = ymd(d); return hashOf(borrowed.newRun(borrowed.dailySeed(y, m, dd), { lies: true })); },
+  ducklings: d => hashOf(ducklings.create({ endless: true, seed: duckSeed(d) })),
+  ring: d => hashOf(ring.create(ring.dailySeed(d), { fair: true, relight: true, lift: true, night: 0, mode: 'night' })),
+  pitch: d => hashOf(pitch.daily(d)),
+  vine: d => String(vineGardener.dailyBedSeed(vineSim, d)),
+  alibi: d => hashOf(alibi.dailyCase(d)) + ' ' + hashOf(alibi.dailyCase(d, true)),
+  channels: d => hashOf(channels.create(1, d)),
+  thankful: d => thankful.TRAY.map(k => thankful.species(d, k)).join(','),
+};
+// Vine: from main on 2026-12-03 only (its daily's seed moved into gardener.js that day, PR 732, which kept these days);
+// flock and fixit: today's run only, as their sims changed on 2026-12-02; Flock's evening numbers back to 2026-11-25.
+const PINS = {
+  bells: { '2026-11-25': '10ecbd32 handstroke', '2026-11-27': 'f6e273b0 chain', '2026-11-30': '39949943 muffled', '2026-12-02': '5c9b05e handstroke' },
+  pour: { '2026-11-25': 'fc35d951 undefined 2c58200a', '2026-11-27': '8d870552 undefined e3f9b20d', '2026-11-30': 'af94ca12 undefined c35b305e', '2026-12-02': 'f40dc6b4 undefined b21eae11' },
+  harvest: { '2026-11-30': 'b7a14d95 oval w', '2026-12-01': 'b15a3d13 two e', '2026-12-02': '53fc3ba6 L e' },
+  flock: { '2026-12-03': '6 e4b79d8d' },
+  face: { '2026-11-25': 'a2bd639b owl/pinch/snooty/happy/happy 5055379a', '2026-11-27': 'cc73e149 yawn/mouse/squash/owl/squash 7151eedc', '2026-11-30': '6e318eec sour/snooty/mouse/pig/startled 7c0c76c5', '2026-12-02': 'c6ec0dfe happy/sour/cat/dog/sleepy 7f4629b5' },
+  salt: { '2026-11-25': 'violin/v-cross b0b8502b', '2026-11-27': 'triangle/t2 fef7131f', '2026-11-30': 'triangle/t6 b7d3d5d2', '2026-12-02': 'violin/v-arch 8ea27191' },
+  rubbing: { '2026-11-25': 'juvenile/glaze 60b5e055', '2026-11-27': 'scallop/lead c97255de', '2026-11-30': 'brittle/lead 7f04a590', '2026-12-02': 'trilobite/glaze abd2a015' },
+  podwire: { '2026-11-25': '17 3051244979 66a27188', '2026-11-27': '18 579542012 5e3100b7', '2026-11-30': '17 3475491073 246f0659', '2026-12-02': '9 2780094083 4781775e' },
+  split: { '2026-11-25': 'slide 14525894', '2026-11-27': 'grating 324bcc0e', '2026-11-30': 'slide 4895a132', '2026-12-02': 'lamps 50ee53fd' },
+  fixit: { '2026-12-03': '1e4eba00' },
+  sling: { '2026-11-30': 'd162d648', '2026-12-01': '89d4126d', '2026-12-02': '736c4c42' },
+  lantern: { '2026-12-01': '[287,613,263]', '2026-12-02': '[259,412,806]' },
+  grape: { '2026-11-24': '42b4598c 397b0094 95718d52 3e63be0c', '2026-11-27': 'f1df25be e3d31d66 6b66b7dc d0ce73b6', '2026-11-29': '4dedfe49 4d00b0a3 2a92a5ca d3bc449f', '2026-12-02': '4a330635 d8be5bea cf3f71a5 86da8636' },
+  borrowed: { '2026-11-30': 'f4e94dbb', '2026-12-01': 'a176373a', '2026-12-02': 'b9f3177f' },
+  ducklings: { '2026-11-27': '7d6752ef', '2026-11-30': '19473df', '2026-12-01': '5d51e3b2', '2026-12-02': 'c083fafe' },
+  ring: { '2026-11-27': '5d0eabe2', '2026-11-29': 'cc4cdd7d', '2026-11-30': '70f637f5', '2026-12-02': 'af90b3e1' },
+  pitch: { '2026-11-25': 'fcb1df94', '2026-11-27': 'c643f205', '2026-11-30': '607fda18', '2026-12-02': '503b1ddd' },
+  vine: { '2026-11-24': '20269043', '2026-11-28': '20269047', '2026-12-02': '20261202', '2026-12-03': '20261203' },
+  alibi: { '2026-11-24': '9109e58b 5321da8e', '2026-11-27': '81c27a8a d5cac203', '2026-11-29': '5468cd55 910c6a23', '2026-12-02': '79f0007c 28f28edf' },
+  channels: { '2026-11-25': 'c744da96', '2026-11-27': '2628c1f3', '2026-11-30': 'd35d133b', '2026-12-02': '86220c23' },
+  thankful: { '2026-11-25': 'barley,forgetmenot,tulip,aster,sweetpea,rose,lily,lotus,lavender,blossom,dandelion,starflower', '2026-11-27': 'wheat,muscari,hollyhock,daisy,zinnia,camellia,snowdrop,primrose,lupin,sprig,marigold,allium', '2026-11-30': 'wheat,muscari,hollyhock,daisy,zinnia,camellia,snowdrop,primrose,lupin,sprig,marigold,allium', '2026-12-02': 'oats,bluebell,crocus,gerbera,cosmos,peony,iris,moonflower,foxglove,fern,sunflower,passionflower' },
+};
+const FLOCK_EVENINGS = { '2026-11-25': 17, '2026-11-27': 19, '2026-11-30': 3, '2026-12-02': 5 };
+
+test('every daily keeps what players saw on the pinned days', () => {
+  for (const [name, pins] of Object.entries(PINS)) for (const [day, value] of Object.entries(pins)) assert.equal(FP[name](day), value, `${name} on ${day}`);
+  for (const [day, n] of Object.entries(FLOCK_EVENINGS)) assert.equal(flockLevel(day), n, `flock evening on ${day}`);
+});
+
+// Each list a daily draws from: the list, its steps (kit/daily.js), an entry no real list has, how to see the entry was
+// drawn, and the draw. `days` thins the span for a slow draw. A list with no entries to add (Flock's evening range, Sling's
+// grade) has only steps: the fake step widens or moves the range.
+const ALL_DAYS = days('2026-11-20', '2027-12-31');
+const every = n => ALL_DAYS.filter((_, i) => i % n === 0 || ALL_DAYS[i] === '2026-12-09' || ALL_DAYS[i] === '2026-12-10');
+const LISTS = [
+  { name: 'Night Bells DAILY_IDEAS', list: bells.DAILY_IDEAS, steps: bells.IDEA_STEPS, fake: { gust: { every: 5, push: .2 }, idea: 'zz-fake' }, draw: d => JSON.stringify(bells.dailySpec(d)), won: d => bells.dailySpec(d).idea === 'zz-fake' },
+  { name: 'Pour TARGETS', list: pourDaily.TARGETS, steps: pourDaily.TARGET_STEPS, fake: 99, draw: FP.pour, won: d => pourDaily.dailyPour(new Date(d + 'T12:00:00Z')).target === 99 },
+  { name: 'Harvest SHAPES', list: harvest.SHAPES, steps: harvest.SHAPE_STEPS, fake: 'zz-fake', draw: FP.harvest, won: d => FP.harvest(d).endsWith('zz-fake ' + FP.harvest(d).split(' ').pop()) },
+  { name: 'Flock evenings', steps: flock.DAILY_EVENINGS, step: 20, draw: FP.flock, won: d => flockLevel(d) === 21 },
+  { name: 'Face Shift DAILY_MODS', list: face.DAILY_MODS, steps: face.MOD_STEPS, fake: 'zz-fake', draw: d => JSON.stringify(face.dailyRungs(d)), won: d => face.dailyRungs(d)[0].mods.includes('zz-fake') },
+  { name: 'Face Shift DAILY_NAMES', list: face.DAILY_NAMES, steps: face.NAME_STEPS, fake: 'owl', draw: d => JSON.stringify(face.dailyRungs(d)), won: d => true },
+  { name: 'Saltplate DAILY_POOL', list: salt.DAILY_POOL, steps: salt.POOL_STEPS, fake: ['violin', 'v-waist'], draw: FP.salt, won: d => salt.dailySpec(d).mode === 'v-waist' },
+  { name: 'Carbon Cabinet PLATES', list: rubbing.PLATES, steps: rubbing.PLATE_STEPS, fake: { ...rubbing.PLATES[0], id: 'zz-fake' }, draw: FP.rubbing, won: d => rubbing.dailySpec(d).plate === 'zz-fake' },
+  { name: 'Carbon Cabinet DAILY_KINDS', list: rubbing.DAILY_KINDS, steps: rubbing.KIND_STEPS, fake: { kind: 'zz-fake', radius: 18, goal: 0.8 }, draw: FP.rubbing, won: d => rubbing.dailySpec(d).kind === 'zz-fake' },
+  // Podwire's daily never draws plate I, so its count is the plates after the first.
+  { name: 'Podwire plates', list: podwire.plates, steps: podwire.DAILY_PLATES, less: 1, fake: podwire.plates.at(-1), draw: d => JSON.stringify(podwire.daily(d)), won: d => podwire.daily(d).level === podwire.plates.length },
+  { name: 'Splitlight FAMILIES', list: split.FAMILIES, steps: split.FAMILY_STEPS, fake: r => ({ ...split.FAMILIES[1](r), family: 'zz-fake' }), draw: FP.split, won: d => split.dailyLevel(d).family === 'zz-fake', days: every(9) },
+  { name: 'Splitlight CUTS', list: split.CUTS, steps: split.CUT_STEPS, fake: [3, 118, 236], draw: FP.split, won: d => JSON.stringify(split.dailyLevel(d)).includes('[3,118,236]'), days: every(9) },
+  // A job the sim can make, listed twice: drawn twice as often from its day.
+  { name: 'Fix-It KINDS', list: fixit.KINDS, steps: fixit.DAILY_JOBS, fake: 'screw', draw: d => fixitJobs(d).join() + ' ' + hashOf(fixit.create({ seed: fixitSeed(d), unlocked: fixitJobs(d), hearts: 3, two: true, day: fixit.DAY })), won: d => fixitJobs(d).length > fixit.KINDS.length - 1 },
+  { name: 'Sling grade', steps: sling.DAILY_PROGRESS, step: 21, draw: FP.sling, won: () => true, days: ['2026-11-30', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2027-05-31', '2027-06-01', '2027-06-02'] },
+];
+const lengthOf = c => c.list ? c.list.length : null;
+
+test('every daily list is counted whole by its last step, and the counted part keeps its order and content', () => {
+  for (const c of LISTS) {
+    assert.ok(Array.isArray(c.steps) && c.steps[0][0] === '', `${c.name}: steps start with ['', n] (kit/daily.js)`);
+    for (let i = 1; i < c.steps.length; i++) assert.ok(c.steps[i][0] > c.steps[i - 1][0] && /^\d{4}-\d{2}-\d{2}$/.test(c.steps[i][0]), `${c.name}: steps in date order`);
+    if (c.list) assert.equal(c.steps.at(-1)[1], c.list.length - (c.less ?? 0), `${c.name}: an entry appended without a step is never drawn; add a dated step`);
+  }
+  // The counted part of each list as it stood on 2026-12-03. A change here moves past days: undo it, or put it behind a
+  // dated switch and say so in the game's NOTES.
+  const seen = Object.fromEntries(LISTS.filter(c => c.list).map(c => [c.name, fnvHex(c.list.slice(0, c.steps[0][1] + (c.less ?? 0)).map(x => typeof x === 'function' ? x.toString() : JSON.stringify(x)).join('\n'))]));
+  assert.deepEqual(seen, {
+    'Night Bells DAILY_IDEAS': '79ce5dd4', 'Pour TARGETS': 'cc5d90e4', 'Harvest SHAPES': '6bbdea51', 'Face Shift DAILY_MODS': '71c4f173',
+    'Face Shift DAILY_NAMES': 'b994fb45', 'Saltplate DAILY_POOL': '4118bc90', 'Carbon Cabinet PLATES': '6d1c5628', 'Carbon Cabinet DAILY_KINDS': '95104328',
+    'Podwire plates': '829f4f05', 'Splitlight FAMILIES': '96de0c87', 'Splitlight CUTS': '810f89f5', 'Fix-It KINDS': '15e5b256',
+  });
+});
+
+for (const c of LISTS) for (const added of ['2026-12-10', '2027-06-01']) {
+  test(`${c.name}: an entry added for ${added} changes no day before it`, () => {
+    const span = c.days ?? ALL_DAYS, before = span.map(d => c.draw(d));
+    if (c.list) c.list.push(c.fake);
+    if (c.steps) c.steps.push([added, c.list ? c.list.length - (c.less ?? 0) : c.step]);
+    let after, won = 0;
+    try { after = span.map(d => c.draw(d)); for (const d of span) if (d >= added && c.won(d)) won++; }
+    finally { if (c.list) c.list.pop(); if (c.steps) c.steps.pop(); if (c.name === 'Sling grade') freshSling(); }
+    for (const [i, d] of span.entries()) if (d < added) assert.equal(after[i], before[i], `${d} changed when an entry was added for ${added}`);
+    assert.ok(won > 0 && span.some((d, i) => d >= added && after[i] !== before[i]), 'the new entry is drawn from its day on (else the test proves nothing)');
+  });
+}
