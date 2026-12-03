@@ -1,6 +1,6 @@
 # Intern to CEO play notes
 
-Build 2.0.0 (round 2, 2026-12-02). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
+Build 2.1.0 (fix round 2.1, 2026-12-02; build 2.0.0 was never published, so its save shape could still gain fields). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
 
 ## What is in the build
 
@@ -55,7 +55,59 @@ Seeds 1 to 5, one input every 2 s, bots.mjs. "Town" is the time from handoff 2 t
 - C5 clicking fast. Every tap bot leaves the chapter where it started, and `bench-specialist` does not finish the town in 60 minutes.
 - B9. From the first moment to minute five the sensible player never waits over 10 s for something to do or decide. Handoff 1 between 50 and 120 s (was 90 to 180: the two watches and the solo are shorter by 30 s); an instant-hands player not under 30 s (was 60).
 
+## Build 2.1: what changed, and the results
+
+Evidence labels: "sim" is Node on the rules (check.mjs, bots.mjs); "page" is the real page in headless WebKit and Chromium (kit/check/phone.mjs intern, walks/walk.mjs). No person has played build 2.1.
+
+**Saves (sim and page).**
+- A round 1 order in flight at chapter 2 or 3 now lands on migration: its gain is credited and the shelf lamps it took go back (was: both lost).
+- Which save a tab plays is decided in `save.js`. A readable `intern:run:v2` is played. An unreadable one is copied untouched to `intern:run:v2:kept`, the cover says so in one line, and the tab writes nothing to v2 until the player presses "Start again". Round 1 is migrated only when the v2 key is absent, with one exception, below. `restore` ignores and keeps fields it does not know at the top level, on the bench, on crews, on sites and in the save envelope; objects that the rules rebuild (a new unit, a hired hand, the spoken line) do not carry extras.
+- Stale round 1 tab rule: a v2 save carries `old` (the time of the v1 save it came from) only until the first input is stored. While it carries `old` and the v1 save is newer, v1 is migrated again. After the first stored input v2 always wins.
+- Clock rule: when the wall clock is behind the save, the save takes the wall time at once and the size of the jump is remembered as `owed`. Gaps of 5 s or less (an open page) are credited in full. The next longer gap is shortened by up to `owed`, once.
+- The away note in chapters 4 to 7 lists orders finished, each resource that changed, and an order still running.
+- A crew counts as idle when every hand has nothing it can do, and the send prompt asks for it only if another district has room.
+- Build 2.0.0 saves: nine captured in `saves-2.0.0.json` load, keep their counters and finish.
+
+**Rules (sim), seed 1, before (2.0.0) and after (2.1.0).**
+
+| | 2.0.0 | 2.1.0 |
+|---|---|---|
+| sensible: handoff 1 / 2 / 3 / end | 94 s / 4.2 / 11.6 / 24.3 min | 62 s / 4.0 / 12.9 / 25.6 min |
+| sensible coins at handoff 3 | 1167 | 79 |
+| policy-large coins at handoff 3 | 1854 | 312 |
+| manager-no-bench handoff 3 | 14.3 min | 15.4 min |
+| handoff 3 with the bench against without it (same seed) | 11.6 against 14.3 min; 11.6 against 11.8 with flags off | 12.9 against 15.4 min; 11.8 against 12.0 with the bench off |
+| instant-hands floor for handoff 1 | 64.4 s | 31.5 s |
+| longest stretch with nothing to do, first five minutes | 15 s watch, 15 s watch, 21 to 27 s solo | 9 s watch, second watch can be skipped, 9 s solo |
+
+Changed acceptance lines, so nobody reads them as unchanged: handoff 1 for the sensible player is now held between 50 and 120 s (was 90 to 180), and the instant-hands floor is 30 s (was 60). The cause is B9: Mina's two watches and her solo are 30 s shorter in total. NEED is still two fits of each shape.
+
+- **Units come back.** A crew unit can fail: (100 − tolerance) / 4 in a hundred for the crew's own tolerance, up to 10 for jig wear, 6 when Mina's habit is "confident". A failed unit pays nothing and is not counted until put right. Mina's crew starts at half the player's worst standard; a new crew at half of Mina's crew. At the bench the gauge shows the cause (just outside the band: tolerance; high: worn jig; never set: hurried test). Putting a tolerance return right by hand moves that crew halfway to the fit made, for good. A crew with three returns stops to redo one (a cycle and a half, teaches nothing).
+- **Hand units pay no coins** (was double the fee), earn trust three times over, and teach. Wrinkle lessons go to every crew standing in that district.
+- **Jig wear and truing.** 300 jig-units of crew work add one in a hundred returns, to 10. Truing costs 15 parts and resets it.
+- **Coins and trust keep a use.** Each crew can hire one more hand at a steep price (260 to 440 coins). Trust lowers hire prices by 1% for every 50, to 30%. A new part costs the district fee less one. Large orders are 12% quicker a unit.
+- **Gauge fixture** costs 12 and 36 parts (was 8 and 120); its work takes 150% of the time (was 200%).
+
+Results against the pass lines above (sim, seeds 1 to 5 unless said; check.mjs holds seeds 1 to 3):
+- C1: trusting reaches handoff 1 at 60 s against 62 s on every seed and sends 147 to 210 units back against 58 to 78; correcting ends with 19 to 35% more trust (1,638 to 1,753 against 1,257 to 1,384). Passed. Trust discount: locals 30%, large 20% at the end. Passed.
+- C2: coins at handoff 3: sensible 79 to 231, policy-large 16 to 312, large-reuse 569 to 575 (2.0.0: 1,167, 1,854). Passed. Locals 1,940 to 1,956 trust and town (handoff 2 to 3) in 9.0 to 9.5 min; large 997 to 1,023 trust and 8.8 to 8.9 min. Passed.
+- C3: no bench and no gauge fixture never leaves the street (stalls at 52 places). With the fixture that player finishes. A player who teaches gains nothing from it (handoff 3 at 12.9 to 13.4 min with or without) and pays 48 parts. Jig never trued: 166 to 201 back against 58 to 78. No fixtures at all: handoff 3 at 18.7 to 18.9 min against 12.9 to 13.4. Recovered parts to the end: 13.4 to 13.8 min against 12.9 to 13.4. Passed.
+- C4: two crews a district: 246 to 256 inputs against 274 to 293; one crew a district: 58 to 78 returns against 99 to 136. Time does not separate them: handoff 3 at 12.9 to 13.4 min against 13.0 to 13.3, and the pair is sooner on seed 5. Passed as written (fewer inputs against fewer returns), but this is the thinnest choice in the build and a candidate to cut for auto-routing.
+- C5: handoff 3 at 12.9 to 13.4 min with the bench against 15.1 to 15.4 without; worst crew tolerance 83 to 92 against 24; 58 to 78 units back against 349 to 394 of 1,500. Fixing every return the bench can teach from (bench-all) is no faster than the sensible player (13.0 to 13.3 min) for 30 more inputs. With the bench off the two are within 3% (11.8 to 12.0 against 11.9 to 12.1). Tap bots move no chapter; the bench alone does not finish the town. Passed.
+- B9: check.mjs holds the longest stretch with nothing to do or decide in the first five minutes at 10 s or less on its seeds. Passed. After the first handoff the longest wait for a decision before minute ten is 22 to 24 s.
+
+What no person has played: all of build 2.1. In particular whether a returned unit's symptom is read as pointing at a crew, whether "works to 48 of 100" means anything to a player, whether the 320 px Grow tab is readable with ten cards, and the Turkish lines (not read by a native speaker).
+
+Not done this round: B10's lamp flicker and a new bench layout (the contact already bends with the control and the lower third holds the gauge and Test). The advice line under Grow is hidden in the town on screens under 700 px high and on a phone turned sideways; the cards keep their notes there. The small-games card has no `of`: `scripts/small-catalog.test.mjs` holds Intern as uncounted. Chapters 4 to 7 do not respond to what the town hands over (measured: starting cash 6 or 100 gives the same 12.68 min), so coins needed a use inside the town.
+
 ## Tried and dropped
+
+Build 2.1:
+- A scripted player who fixes every returned unit by hand before buying anything: handoff 3 at 16.6 min with 3 crews against 14.4 for a manager who never returns. Dropped as the reference; the bench is worth it only for returns that can still teach.
+- Gauge-fixture work at 200% of the time: fixture-only 20.0 min against 17.6 with nothing. Set to 150%.
+- Returned units wait in one shared queue of 12 with no cart: the bench gap was 13.4 against 12.7 min (5%). A cart of three per crew made it 13 to 19%.
+- Large orders at two coins over the fee: same town time as locals with half the trust, and large-reuse left 1,873 coins. Kept at one coin and made 12% quicker instead.
+- A coin sink in chapters 4 to 7: starting cash, trust, crews, kits or reused parts moved the late chapters by under 6% (12.68 to between 11.82 and 13.38 min). Dropped; the sink is the extra hand in the town.
 
 | Tried | Result | Why dropped |
 |---|---|---|
@@ -79,11 +131,13 @@ A second design was written blind to this one from the same private brief. Taken
 
 ## Not verified
 
-- No person has played this build. Whether the gauge is pleasant under a thumb, whether 94 seconds to the first handoff feels earned or slow, and whether the town holds attention are unknown.
+- No person has played this build. Whether the gauge is pleasant under a thumb, whether 62 seconds to the first handoff (about 45 s by a quick hand on the real page) feels earned or too soon, and whether the town holds attention are unknown.
 - Gauge size on the smallest phone: at 320 px wide the track is about 2.7 px a unit, so the ±12 band is about ±32 px and the fine band about ±16 px. The check sets it by touch and then single steps; a thumb may find the fine band tight. Arrow keys step by one.
 - Sound, including the chimes, has not been heard by anyone. Real-phone touch, reduced-motion feel and native Turkish reading of the new lines are unchecked.
 - Production lab ingestion was not exercised; the phone check intercepts the endpoint.
 - Landscape (568 × 320) is checked for overflow by the walk only, and its people tab hides the picture to fit.
+- Build 2.1: the full hand-played walk was last run before the final three layout edits; after them only the quick walk (every screen and size, no hand-played chapter) and the phone check were run. The ending page overflows its frame at 390 × 844 (141 px) and 1280 × 720 (305 px); it scrolls and is not play, and it was not compared with the earlier build. With a save present the cover's "Record this play" switch sits partly below the first screen at 320 × 568. The steady per-minute figure (B6) has no check of its own. The lamp does not flicker as the fit improves.
+- The small-games card reader was checked with the catalogue test only; the card was not looked at in a browser.
 
 Claude Fable 5.2 built all of round 2: rules, page, words, map, checks and scripted players.
 

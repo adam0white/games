@@ -42,6 +42,15 @@ Lit places (60 in the street, 1,440 across eight town districts), benches (1 to 
 
 Each row is measured in `bots.mjs` as A, B and neither on the same seeds, with a band written in NOTES.md before the run.
 
+### Build 2.1: the bench in the town, and choices that trade
+
+The numbers and the before and after are in NOTES.md. The design in short:
+
+- **Crews are not the player.** Each crew has a tolerance (how close it works, of 100) and its own lessons. Some of what a crew makes does not work and comes back. The cause can be read at the bench from where the gauge stands: just outside the band (the crew's tolerance), high (the worn jig), never set (the hurried test Mina learned if her near miss was trusted).
+- **The player's hand changes what crews can do.** Putting a tolerance return right moves that crew halfway to the fit made, for good. A wrinkle lesson teaches every crew standing in that district. A hand unit pays no coins, so the bench never out-earns delegation.
+- **Each choice has a right and a wrong situation,** and the page says which: the jig is faster, looser and wears (true it when returns climb); the gauge fixture is for a player who will not teach; recovered parts lose their use when the last jig is built (switch to new parts); two crews in one district share lessons, one crew a district finishes sooner; locals bring trust (districts sooner, hires cheaper), large orders bring coins and pace; coins buy one more hand per crew late.
+- **Coaching lasts.** The button for Mina's near miss says before the tap what either answer does from then on.
+
 ### How the bench deepens
 
 | Layer | Variable added | Band on a 0 to 100 gauge |
