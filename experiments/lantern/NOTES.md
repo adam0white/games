@@ -2146,3 +2146,87 @@ Two blind testers on round eleven: a skeptic on Chromium at 1440x900 and 412x915
 **Checks.** New `lantern round twelve` (in `WITH.lantern`) covers 1 (three sizes), 2, 3, 4, 5, 6, 7, 13, 14 (corner in 2D, 3D, first; the name; the press arrows drawn above the button at 360x640), 16 (the new key), and 19 (a wedge for a stone beside the hull). On origin/main it fails at 1. Changed on purpose: "this device" in the endless result line; the dare line "Sam reached Dawn 100% on night 3."; a lost night's headline `^Dawn \d+%$`; round nine's item 11 (now: rim drawn on the words and the words faded); the hazard round's "#big never fades" (now: fades and comes back); three mode result titles (`^Dawn \d+%$`); the Spark, Tide and Duet pause lines and Duet's best.
 
 **Not verified.** A real phone and real fingers; the new first-person look against the testers' eyes (screenshots only, one variant); the 2D pulse sweep's readability for a new player; 3D and first-person HUD occlusion; the sideways offer on a real iPhone turning.
+
+## Round thirteen: a code review (2026-12-03)
+
+Source: an unverified review of Lantern (F1 to F25) and two accessibility findings (a11y F8, F19) from the 2026-12-02 all-repo sweep.
+Each finding was checked against origin/main (df813446) before any change. Difficulty is untouched: speeds, density, collision, catch
+radius, grace, prices and unlock order are as they were. The recording default is unchanged.
+
+**Verdicts.** Real: the finding holds on origin/main. Evidence: how it was shown (node: `scripts/lantern-round13.test.mjs` or
+`race-bots.mjs`; phone: `lantern round thirteen`, numbered part; read: code reading only).
+
+| Finding | Verdict | What changed | Evidence |
+|---|---|---|---|
+| F1 another tab sends after sharing stops | real | every send rechecks the saved choice and id after each wait (`stillShares`); a `storage` listener takes another tab's choice and id at once; the river distance send checks too | phone 1 |
+| F2 deep-link entry has no recording notice | real | on a first visit that starts on today's river card or a Race card, the kit notice and its switch move onto that card (`#recordDay`, `#recordMode`) until the menu has been seen | phone 3 |
+| F3 room code in recorded button text | real | the button says "Join this room"; the code is a line of its own, named to the button by `aria-describedby` | phone 3 |
+| F4 club removal not retried | real | stop sharing waits for the club removal too; the id stays queued for a retry until both boards and the clubs answer (a club the server no longer has counts as done) | read |
+| F5 opt-out hidden on a board outage | real | the share tick shows while this player shares, board up or down | phone 2 |
+| F6 Spark/Tide/Race projection offset sideways | real | the page hands modes its row (0.76 upright, 0.86 sideways); Tide's overlays and Race's ghosts use it; Spark draws the hull on its own row | read (no pixel check) |
+| F7 race ties get different places | real | `places()` in race-sim.js: equal distance and time share a place (1, 1, 3) | node; race-bots claim (fails under `--mutate`) |
+| F8 daily loadout differs per player | real, not changed | owner call below | read |
+| F9 cross-tab ember balance | real, smallest fix | every bank write first reads the saved bank (blocked storage keeps memory); pack buys join the saved finds and draw only from what is still missing; stat buys take the saved stats; a `storage` listener redraws the shop and the menu bank | phone 5 |
+| F10 `?notice=b` and `?notice=quiet` crash start | real | Lantern rewrites only the kit's plain notice; styled ones keep the kit's own words | phone 4 |
+| F11 leaver replaced by a background bot | real | a boat that leaves retires where it was last seen | phone 11 |
+| F12 online player alone has no opponents | real | a round with only this boat races three bots, online as well as offline | phone 11 |
+| F13 heart pickup lowers 4 hearts to 3 | real | a heart never takes one away (the cap is not raised) | node |
+| F14 Flare on the last tick ends the run | real | an empty flame with a Flare burning does not end the run; the Flare fills it on the next tick | node; parity 0 ticks differ |
+| F15 first-night dare changes the opening ember | real (read) | deferred, plan below | read |
+| F16 Spark's legacy save locked out | real | `lantern-spark:save` joins the legacy keys that keep a mode open | read |
+| F17 first Pulse lesson charges for no new river | partly real | the round-twelve sweep shows the pulse; the charge itself is a price: owner call below | read |
+| F18 tilt gauge drawn off canvas | real | the gauge sits at `by + H * 0.01` | read (no pixel check) |
+| F19 Spark speed steps grow on later nights | real, not changed | speeds: owner call below | read |
+| F20 portal offers sharing it cannot do | real | no ask and no run ticket on a portal copy | read |
+| F21 par from yesterday after UTC midnight | real | today's board rows carry the UTC day they were read for; a row from another day is dropped | read |
+| F22 Escape in relay settings leaves the mode | real | the sheet is `aria-modal`, named by its heading; focus starts on Close and returns to the opener; Escape closes the sheet only; Tab stays inside | phone 6 |
+| F23 sound goes on in a hidden tab | real | a hidden page holds the sound by itself (menu and cards too) and releases on return unless a pause card is up | phone 9 (where headless audio runs) |
+| F24 relay language button shows word keys | real | the relay's two language buttons use kit/lang.js `langLabel`, redrawn after each switch | phone 6 |
+| F25 race link fallback cannot be selected | real | the link goes in a named read-only field, selected and focused | read |
+| a11y F8 relay keys and Spark Space | real | relay: steering keys pass a focused button or link during a leg (fields still keep them); Spark: a run starts with focus on the spark button, Space strikes only from the river or that button, Enter or Space on the button strikes once, Space on Pause pauses | phone 7, 8 |
+| a11y F19 Spark rock warning is sound only | real | with no running sound, a still label above the spark button says Rock left, ahead or right at the level that makes the button call (0.5), as a `role=status` | phone 10 |
+
+**Deferred, with plans.**
+- F9, full fix: the reads before each write close the window to one event-loop turn but do not serialise two tabs. Plan: wrap each bank
+  write in `navigator.locks.request('lantern-bank', ...)` where supported, re-read inside the lock, and keep today's read-before-write as
+  the fallback. Rebirth (bank to 0) and a run's banking would then never interleave.
+- F15: add a backward-compatible lesson bit to story dares (`dare-river.js` `riverBits`): old links lack it and play as today; new
+  first-night dares carry it, and the receiver keeps the lesson layout when it is set. This changes the dare link, so it needs its own
+  round with link tests in both directions.
+- F23, the rest: a Sound setting (kit/settings.js, every effect and the water) is new UI and a new key; left for a round that can test it on
+  a phone.
+- F11, the rest: a dropped socket mid-race now freezes the leaver's boat where it was. A later round could let the server mark a short
+  disconnect and resume, rather than a retire.
+- F6 and F18: checked by reading only; a pixel check at 844x390 (Spark hull against its rocks, Tide overlays, the tilt gauge) is owed.
+
+**Owner calls.**
+- F8 daily loadout. Today's river gives each player their own powers and stats, so two players on one seed meet different pickups and
+  scores. Recommendation: the daily runs one fixed loadout for every player and the bots (the same powers on, no stats), written into the
+  daily's dare, and the card says "everyone races the same boat". It changes what a shop purchase means on the daily, so it is Adam's call.
+- a11y-sweep F19 / review F19 Spark speed curve. The steps between nights grow (0.078 to 0.092). Recommendation: interpolate the first and
+  last nights' speeds with the kit's log grade, keeping each night's hazard introductions; it changes every Spark night after the first.
+- F17 Pulse charge. Recommendation: cue and charge the first Pulse only when it reveals more river on this screen (sideways phones reach
+  the limit sooner), else let the first one be free. It is a price change.
+- a11y F19 cue for everyone. The visual near-rock label shows only with no running sound, so play with sound is unchanged. Showing it
+  always (or as a setting) helps deaf and hard-of-hearing players with sound on, but it is a new warning and may make Spark easier.
+
+**lab-ai.** `workers/lab-ai/src/bots.mjs` and its test import `sim.js?v=23` (a version bump only). Parity shows 0 ticks differ, so the server
+bots play as before; a deploy can wait for the next scheduled one, just after 00:00 UTC. Nothing was deployed.
+
+**Versions.** `sim.js?v=23`, `words.js?v=24`, `race-sim.js?v=8`, `dare-river.js?v=9`, `hazards.js?v=8`, `ripples.js?v=8`,
+`ripples-gl.js?v=8`, `view3d.js?v=14`, `tutorial.js?v=9`, `policies.mjs?v=3`, `tide-sim.js`, `spark-sim.js`, `duet-sim.js` `?v=8`;
+modes spark, tide, duet, race `?v=26`, flame `?v=20`. kit files are unchanged. No save key was renamed, removed or reformatted; no key is
+new.
+
+**Checks.** New `lantern round thirteen` (in `WITH.lantern`), eleven numbered parts. Run on origin/main with each part caught
+separately, all eleven fail (1 a score sent after another tab stopped; 2 no tick on a board outage; 3 no notice on today's card; 4 no menu
+with `?notice=b`; 5 the shop keeps its own bank; 6 a word key on the language button; 7 Right does not steer past a focused button; 8 the
+run starts on Pause; 9 a hidden menu keeps sound running; 10 no rock label; 11 no bots for a player alone). New
+`scripts/lantern-round13.test.mjs`: the heart, Flare and race-place cases fail on origin/main's sim and race-sim. `race-bots.mjs` has a
+new claim for shared places (11 of 11; `--mutate` fails it). The existing Race check now reads "Join this room" and "Room ABCD".
+Node suites, lab-ai tests, `check:lane`, `bots.mjs 30`, parity (P1 0 of 359,887 ticks differ; P2 240 of 240), first-minute and the
+five mode bots pass. PHONE_RESULTS
+
+**Not verified.** A real phone; real audio output in a background tab (the check reads the context's state, and only where headless audio
+starts); a screen reader announcing the Spark label and the relay sheet; F4, F6, F16, F18, F20, F21 and F25 in a browser (read only);
+cross-tab timing on a slow phone (the F9 fix narrows the window, it does not close it).

@@ -1,4 +1,4 @@
-import { boat, centre, half, speed, step } from './sim.js?v=22';
+import { boat, centre, half, speed, step } from './sim.js?v=23';
 
 export const TUTOR = [
   {},

@@ -74,6 +74,8 @@
   #menu.compact > div:first-child { padding-top: min(8dvh, 58px); }
   #menu #recordMenu { box-sizing: border-box; width: min(calc(100% - 24px), 21em); padding: 0 .7em env(safe-area-inset-bottom); margin: 0 0 8px; background: #0b1421; color: #d5cabb; border-radius: 12px; }
   #recordMenu:empty { display: none; }
+  .recordEntry { text-align: left; font-size: 12px; line-height: 1.3; margin: 0 auto .4em; max-width: 30em; } .recordEntry:empty { display: none; } /* round thirteen: the notice and switch on a start card reached by a link */
+  .recordEntry .lab-notice { margin: 0; }
   #menu > #recordMenu { overflow: visible; } /* #menu > div scrolls; this one must not clip the top of the 44 px Privacy and Details targets, which grow upward out of it */
   #menuOptions { padding: .2em; background: #0b1421; border-radius: 12px; }
   #menu [hidden], #card [hidden] { display: none !important; }
@@ -533,10 +535,11 @@
   <p><span data-i18n="dayStartWhat">The same river for everyone today.</span> <span class="rule" data-i18n="ruleOne"></span></p>
   <p id="dayStartMine" class="hint" hidden></p>
   <p id="dayStartSteer"></p>
+  <div id="recordDay" class="recordEntry"></div>
   <p><button id="dayStartGo" class="main" data-i18n="dayStartGo">Start</button></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
-<div id="mode" class="screen veil"><div><div id="modePanel"></div><p id="modeRule" class="rule" hidden></p><p><button class="back" data-i18n="back">Back</button></p></div></div>
+<div id="mode" class="screen veil"><div><div id="modePanel"></div><p id="modeRule" class="rule" hidden></p><div id="recordMode" class="recordEntry"></div><p><button class="back" data-i18n="back">Back</button></p></div></div>
 <div id="controls" class="screen veil"><div>
   <h2 data-i18n="controls">Controls</h2>
   <h3 id="viewHead" data-i18n="viewHead">View</h3>
@@ -594,8 +597,8 @@
   <div id="ask" hidden><p id="askText" data-i18n="ask"></p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote" role="status"></p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
   <p><button id="toMenu">Menu</button><button id="toHome" hidden data-i18n="menu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
 <script type="module">
-import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf, whole, cleanStats, dailyRiver, GRACE, GRACE_PASS } from './sim.js?v=22';
-import { TUTOR, rock, createTutor, startTutor, stepTutor, steerProgress, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=8';
+import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf, whole, cleanStats, dailyRiver, GRACE, GRACE_PASS } from './sim.js?v=23';
+import { TUTOR, rock, createTutor, startTutor, stepTutor, steerProgress, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=9';
 import { read, readNumber, readJson, write } from '../kit/save.js';
 import { clubScore, clubForget } from '../kit/club.js';
 import { sound } from '../kit/audio.js';
@@ -608,15 +611,15 @@ import { tiltSteer } from '../kit/tilt.js';
 import { hint } from '../kit/hint.js?v=4';
 import { feedback } from '../kit/fx.js';
 import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by link: the same river for a friend, no account (dare below)
-import { readRiver, riverBits } from './dare-river.js?v=8';
-import { drawHazards, poolLead } from './hazards.js?v=7';
+import { readRiver, riverBits } from './dare-river.js?v=9';
+import { drawHazards, poolLead } from './hazards.js?v=8';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=23'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=24'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -707,7 +710,7 @@ function modeEarned(id) {
   if ([].concat(store.json('lantern-intro', []) ?? []).includes(id)) return true;
   if (id === 'endless') return whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER) > 0;
   if (id === 'tower') return whole(store.get('lantern-best-level'), 0, LEVELS * SECTORS) > 0 || towerAt() > 1 || whole(store.get('lantern-tower-floor'), 0, FLOORS) > 0 || whole(store.get('lantern-best-tower'), 0, FLOORS) > 0;
-  const old = { tide: ['lantern-tide:night'], duet: ['lantern-duet:v1'], race: ['lantern-race-played', 'lantern-race-best'], flame: ['lantern-mode-flame:played'] }[id] ?? [];
+  const old = { tide: ['lantern-tide:night'], spark: ['lantern-spark:save'], duet: ['lantern-duet:v1'], race: ['lantern-race-played', 'lantern-race-best'], flame: ['lantern-mode-flame:played'] }[id] ?? []; // round thirteen: Spark's lab save too
   return [`lantern-mode-${id}:save`, ...old].some(k => read(k) !== null); // each mode's own save (modes/*.js KEY), or the key it moved from
 }
 const modeOpen = id => !UNLOCK.includes(id) || UNLOCK.indexOf(id) <= dawnsReached() || modeEarned(id);
@@ -786,6 +789,16 @@ let start = read('lantern-start', '');
 if (!ABILITIES.includes(start)) { start = ['lantern-bank', 'lantern-owned', 'lantern-night', 'lantern-stats', 'lantern-off'].some(k => read(k) !== null) ? 'boost' : pickStart(); store.set('lantern-start', start); }
 const BASE = () => ['oak', 'blue', 'amber', start];
 let owned = new Set([...BASE(), ...[].concat(store.json('lantern-owned', []) ?? []).filter(x => typeof x === 'string')]);
+// Round thirteen (review F9): two tabs each kept their own bank, so the last one to write won and embers were made or lost.
+// Every bank write first takes the saved balance; blocked storage keeps the one in memory. Found things are joined, never dropped.
+function liveBank() { bank = whole(readNumber('lantern-bank', bank), 0, Number.MAX_SAFE_INTEGER); return bank; }
+function liveStats() { const v = store.json('lantern-stats', null); if (v !== null) stats = cleanStats(plain(v)); return stats; }
+function liveOwned() { for (const x of [].concat(store.json('lantern-owned', []) ?? [])) if (typeof x === 'string') owned.add(x); return owned; }
+addEventListener('storage', e => {
+  if (e.key !== null && e.key !== 'lantern-bank' && e.key !== 'lantern-owned' && e.key !== 'lantern-stats') return;
+  liveBank(); liveOwned(); if (!playing) liveStats();
+  if (screen === 'shop') shop(); else if (screen === 'menu') $('bank').textContent = bank;
+});
 let worn = { boat: 'oak', water: 'blue', flame: 'amber', ...plain(store.json('lantern-worn', {})) };
 let off = new Set([].concat(store.json('lantern-off', [])).filter(k => typeof k === 'string')); // abilities the player switched off in the shop
 const powersOwned = () => ABILITIES.filter(k => owned.has(k) && !off.has(k)); // only abilities found in the shop, and not switched off, lie in the river
@@ -856,6 +869,7 @@ function resize() {
 addEventListener('resize', () => { resize(); size3(); }); resize();
 
 const cueTimers = new Map(), NOTES = ['fedNote', 'heartLoss', 'fuelGain']; // passing notes: their words go once they have faded (round eight: a faded "−1 ♥" and a power note stayed in the page's text)
+let booting = true, menuSeen = false; // round thirteen: the menu was shown after the page's start (show(), the notice's place)
 let resumeAt = 0, resumeTimer = 0, popOwn = 0; // the look at the river after a pause, and history entries this page takes back itself (round seven)
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
 const sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit;
@@ -929,7 +943,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=25'), tide: () => import('./modes/tide.js?v=25'), duet: () => import('./modes/duet.js?v=25'), race: () => import('./modes/race.js?v=25'), flame: () => import('./modes/flame.js?v=19') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=26'), tide: () => import('./modes/tide.js?v=26'), duet: () => import('./modes/duet.js?v=26'), race: () => import('./modes/race.js?v=26'), flame: () => import('./modes/flame.js?v=20') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -937,7 +951,7 @@ async function chooseMode(id) {
   if (!Object.hasOwn(MODES, id ?? '') || (PORTAL && id === 'flame')) return;
   // Review round of 2026-11-30: the build is kept as a promise, so two quick taps build a mode once; a failed load is forgotten, so a later tap tries again.
   const pick = ++modePick, from = screen;
-  const built = made[id] ??= MODES[id]().then(x => { modeBuilds++; return x.mode({ canvas, g: () => g, size: () => ({ W, H, unit, left, dpr }), skin, outline: () => opts.get('outline') === '1', pickup: (now, project, wick) => { if (pickupFx) drawPickup(now, project, wick(pickupFx.x)); }, live: () => playing && !paused, paused: () => paused, resume: () => resume(), play: () => begin(), card: () => show('mode'), screen: () => screen, unlock: () => audio(), say, tone, noise: (...a) => snd.ctx && snd.noise(...a), ctx: () => snd.ctx, boat: now => boatAt(now, sx(s.x), sy(s.y)), crashed: () => !!crash, win: now => { if (victory) winDraw(now); },
+  const built = made[id] ??= MODES[id]().then(x => { modeBuilds++; return x.mode({ canvas, g: () => g, size: () => ({ W, H, unit, left, dpr, row }), skin, outline: () => opts.get('outline') === '1', pickup: (now, project, wick) => { if (pickupFx) drawPickup(now, project, wick(pickupFx.x)); }, live: () => playing && !paused, paused: () => paused, resume: () => resume(), play: () => begin(), card: () => show('mode'), screen: () => screen, unlock: () => audio(), say, tone, noise: (...a) => snd.ctx && snd.noise(...a), ctx: () => snd.ctx, boat: (now, y = sy(s.y)) => boatAt(now, sx(s.x), y), crashed: () => !!crash, win: now => { if (victory) winDraw(now); },
     rec, notice: host => rec.notice(host), toggle: host => rec.toggle(host), haptic: ms => { if (opts.get('haptics') === '1') navigator.vibrate?.(ms); } }); }); // the last four: the recorder, its notice and switch for a mode's own card, and a buzz that obeys the Settings switch
   let m; try { m = await built; } catch (e) { if (made[id] === built) delete made[id]; throw e; }
   if (pick !== modePick || screen !== from) return; // a later choice, or a run or another screen the player went to while it loaded, wins
@@ -961,7 +975,16 @@ function show(name) {
   if (name !== 'card' || paused) $('resultDetails').hidden = $('bankParts').hidden = $('nextGoal').hidden = $('modeNew').hidden = true;
   $('toHome').hidden = !(name === 'card' && mod && MODE_NAMES[mod.id]); // round eleven: a mode's card offers the menu too, beside "Back to <mode>"
   if (name !== 'shop') $('reveal').classList.remove('on');
-  if (recording) $(name === 'card' && paused ? 'recordCard' : 'recordMenu').append(recording);
+  // Round thirteen (a code review: /lantern/?daily=1 and a Race invite opened their start card over a menu never seen, so a first visit
+  // was recorded with the notice and its switch out of sight): until the menu has been seen, the start card of today's river and a
+  // mode's card (not Pass the Flame's, which shows its own notice) carry the notice and the switch. The recording default is unchanged.
+  const entry = !menuSeen && (name === 'dayStart' ? 'recordDay' : name === 'mode' && mod?.id !== 'flame' ? 'recordMode' : '');
+  if (entry) { if (notice) $(entry).append(notice); if (recording) $(entry).append(recording); }
+  else {
+    if (notice && notice.parentElement !== $('recordMenu')) $('recordMenu').prepend(notice);
+    if (recording) $(name === 'card' && paused ? 'recordCard' : 'recordMenu').append(recording);
+  }
+  if (name === 'menu' && !booting) menuSeen = true;
   if (name === 'menu') { briefNotice(); sideOffer(); }
   if ((name === 'menu' || name === 'mode') && !playing) dropRun(); // a run's history entry goes when its menu comes, so Back from the menu leaves the page
   const menuDare = name === 'menu' && dare;
@@ -998,7 +1021,10 @@ function show(name) {
   $('tip').style.display = play ? 'block' : 'none';
   $('pauseLanguage').hidden = !paused; // the card is also the end of a run, which has no language button
   if (name === 'mode') { const rule = { race: 'ruleOne', spark: 'ruleSpark', tide: 'ruleThree', duet: 'ruleDuet' }[mod?.id]; $('modeRule').hidden = !rule; $('modeRule').textContent = rule ? t(rule) : ''; } // round eight: the hearts and banks, on the mode's own card
-  mod?.screen(name, $('modePanel')); if (name === 'menu' && mod) { if (mod.own) { s = create(1, stage); target = s.x; } mod = null; if (read('lantern-view', '2d') !== '2d') setView(read('lantern-view'), false); }
+  mod?.screen(name, $('modePanel'));
+  // Round thirteen (a11y F8): a mode may name the run's first focus (Spark: its button), once the mode has shown it.
+  if (play && mod?.focus) { const f = mod.focus(); if (f?.getClientRects().length) focusQuiet(f); }
+  if (name === 'menu' && mod) { if (mod.own) { s = create(1, stage); target = s.x; } mod = null; if (read('lantern-view', '2d') !== '2d') setView(read('lantern-view'), false); }
   if (name === 'menu' || name === 'modes') menu(); if (name === 'controls') controls(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') { setPage(1); setDraw(); controls(); }
   screenFocus(name, from);
 }
@@ -1052,7 +1078,7 @@ async function setView(v, keep = true) {
   if (!VIEWS.includes(v)) v = '2d';
   if (keep) noteView('');
   if (v !== '2d' && !R3) {
-    loading3 ??= import('./view3d.js?v=13').then(m => m.createRenderer(canvas3)).catch(() => null);
+    loading3 ??= import('./view3d.js?v=14').then(m => m.createRenderer(canvas3)).catch(() => null);
     const made = await loading3;
     if (pick !== viewPick) return;
     if (!made || made.errors.length) { loading3 = null; noteView('viewNoStart'); return; }
@@ -1123,7 +1149,7 @@ function shop(text) {
     const txt = document.createElement('span'); txt.textContent = `${label} ${'●'.repeat(lv)}${'○'.repeat(top - lv)}`; const sm = document.createElement('small'); sm.textContent = what; const lad = document.createElement('small'); lad.className = 'ladder'; lad.textContent = t('statLevels', { list: Array.from({ length: top }, (_, i) => `${STAT_PRICE * (i + 1)}${i < lv ? ' ✓' : ''}`).join(' · ') }); txt.append(sm, lad); // round nine: each level's price, so 10 + 20 = 30 reads on the row
     const b = document.createElement('button'); b.className = 'small'; b.dataset.stat = id; b.textContent = lv >= top ? t('full') : `+1 · ${statCost(id)}`; b.disabled = lv >= top || bank < statCost(id); b.setAttribute('aria-label', t('statAria', { label, what }));
     b.addEventListener('click', () => {
-      const cost = statCost(id); if (busy || bank < cost || (stats[id] || 0) >= top) return;
+      liveBank(); liveStats(); const cost = statCost(id); if (busy || bank < cost || (stats[id] || 0) >= top) return;
       statsPaid = (statsPaid ?? statsValue(stats)) + cost;
       bank -= cost; store.set('lantern-bank', bank); stats[id] = (stats[id] || 0) + 1; store.set('lantern-stats', JSON.stringify(stats));
       audio(); tone(523.25, 0.3, 0.1, 'triangle'); setTimeout(() => tone(783.99, 0.5, 0.1, 'triangle'), 100);
@@ -1177,8 +1203,8 @@ function shop(text) {
     const buy = document.createElement('button'); buy.dataset.pack = pack.id;
     buy.textContent = rest.length ? t('openPack', { n: COST }) : t('allFound'); buy.disabled = !rest.length || bank < COST;
     buy.addEventListener('click', () => {
-      if (bank < COST || !rest.length || busy) return;
-      const it = rest[Math.floor(Math.random() * rest.length)];
+      liveBank(); liveOwned(); if (bank < COST || !rest.length || busy || rest.every(i => owned.has(i[0]))) return;
+      const left = rest.filter(i => !owned.has(i[0])), it = left[Math.floor(Math.random() * left.length)];
       // The pack is paid for and the find is saved at once; the hop and the flash only show it.
       bank -= COST; store.set('lantern-bank', bank); owned.add(it[0]); store.set('lantern-owned', JSON.stringify([...owned])); if (pack.id !== 'power' && pack.id !== 'crash' && pack.id !== 'win') { worn[pack.id] = it[0]; store.set('lantern-worn', JSON.stringify(worn)); }
       let after = '';
@@ -1204,7 +1230,7 @@ function shop(text) {
   box.append(sdiv, box.querySelector('.pack.reborn')); // the things to find come first, then stats and rebirth (third blind pair, 2026-12-01)
   if (document.getElementById('notes-button')) { // tester tools: only in a browser that opened a tester's private link; to be removed before launch
     const tools = document.createElement('div'); tools.className = 'pack test'; const tn = document.createElement('b'); tn.textContent = t('testHead'); const tw = document.createElement('small'); tw.className = 'once'; tw.textContent = t('testWarn'); tools.append(tn, tw);
-    for (const [id, label, act] of [['embers', t('testEmbers'), () => { bank += 500; store.set('lantern-bank', bank); return t('testEmbersDone'); }],
+    for (const [id, label, act] of [['embers', t('testEmbers'), () => { liveBank(); bank += 500; store.set('lantern-bank', bank); return t('testEmbersDone'); }],
       ['nights', t('testNights'), () => { opened = NIGHTS; stage = NIGHTS; store.set('lantern-night', opened); return t('testNightsDone', { n: NIGHTS }); }],
       ['all', t('testAll'), () => { for (const p of PACKS) for (const i of p.items) owned.add(i[0]); store.set('lantern-owned', JSON.stringify([...owned])); twoOn(); return t('testAllDone', { pick: PICK, crash: CRASH_ON, win: WIN_ON }); }]]) {
       const b = document.createElement('button'); b.dataset.test = id; b.textContent = label; b.addEventListener('click', () => { if (busy) return; const said = act(); rec.event('test', { tool: id, bank }); shop(said); }); tools.append(b);
@@ -1638,7 +1664,7 @@ async function dareSend(fromMenu = false) {
 }
 // Finished runs pay at least LEAST once the boat starts moving. Leaving from a pause pays only what the boat collected.
 const LEAST = 3;
-function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.share ?? 1)); s.banked = Math.max(least, got); s.least = s.banked > got; bank += s.banked; store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
+function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.share ?? 1)); s.banked = Math.max(least, got); s.least = s.banked > got; liveBank(); bank += s.banked; store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
 // The melody share (embers caught of embers passed, with music on) stays in the lab record but is not shown: it repeated the embers row.
 function resultStats({ riverSeconds, embersCaught, embersPassed, grazes, hearts, beat, bestNightPct, bestDareScore, dayBest }) {
   const rows = {
@@ -1729,7 +1755,7 @@ $('againStats').addEventListener('click', () => { if (paused || playing) return;
 // Called as a restart button starts the next run: pays for the stats and puts them in the save, where begin() takes them as usual.
 function againApply(sameRiver) {
   if (!againOn || !runBought || $('againRow').hidden) return;
-  const price = againPrice(sameRiver); if (bank < price) return;
+  const price = againPrice(sameRiver); if (liveBank() < price) return;
   spentNext = { n: price, from: bank }; bank -= price; store.set('lantern-bank', bank);
   for (const id of STAT) stats[id] = Math.max(whole(stats[id], 0, STATS[id]), whole(runBought[id], 0, STATS[id]));
   store.set('lantern-stats', JSON.stringify(stats)); statsPaid = price;
@@ -1754,7 +1780,7 @@ function finish() {
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
   playing = false; ended = performance.now(); steer.drop(); pads.drop();
   if (mod?.started?.() === false) s.banked = 0; else bankRun(LEAST);
-  if (runBought && runPaid > 0 && s.over !== 'dawn' && !mod && !tower && !endless && !s.dare && progress(s) < QUICK) { refunded = Math.floor(runPaid * REFUND); bank += refunded; store.set('lantern-bank', bank); } // a quick death: half the stats' price back
+  if (runBought && runPaid > 0 && s.over !== 'dawn' && !mod && !tower && !endless && !s.dare && progress(s) < QUICK) { refunded = Math.floor(runPaid * REFUND); liveBank(); bank += refunded; store.set('lantern-bank', bank); } // a quick death: half the stats' price back
   riverSend();
   $('rival').hidden = true;
   const summary = { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), score: endless ? score(s) : null, embers: s.taken, hearts: s.hearts, bank, ...(mod?.summary?.() ?? {}) };
@@ -1800,16 +1826,16 @@ function finish() {
     // A run that ends after midnight UTC was on yesterday's river: it counts for neither day and is not sent.
     const late = ranDay !== today(), pts = score(s), was = plain(store.json('lantern-daily', {})), prior = was.d === today() ? whole(was.s, 0, Number.MAX_SAFE_INTEGER) : 0, best = Math.max(late ? 0 : pts, prior); if (!late) { store.set('lantern-daily', JSON.stringify({ d: today(), s: best })); store.set('lantern-daily-best', Math.max(dayEver(), best)); dayBest = { today: best, ever: dayEver() }; }
     if (!late) boardSend(pts, ticket); ticket = null;
-    if (!decided && pts > 0 && !firstRun) askShow('askDay');
+    if (!decided && pts > 0 && !firstRun && !PORTAL) askShow('askDay'); // round thirteen: a portal copy has no shared board to ask about
     personalBest = !late && pts > prior; beat = personalBest && prior > 0;
     $('title').textContent = beat ? t('scorePersonalBest', { n: pts }) : String(pts);
-    const par = Math.max(0, ...(sharedDay || []).filter(r => r.b && Number.isInteger(r.s)).map(r => r.s)); // the best bot row on today's board, as fetched at Start; none known, no par
+    const par = Math.max(0, ...(dayRows(ranDay) || []).filter(r => r.b && Number.isInteger(r.s)).map(r => r.s)); // the best bot row on today's board, as fetched at Start; none known, no par
     $('line').textContent = (firstRun && !late ? why : t(late ? 'dailyLate' : 'dailyLine', { why, best })) + (par && !late ? ' ' + t('dailyPar', { par, n: pts }) : ''); $('go').textContent = t('playAgain');
   } else if (endless) {
     const pts = score(s), prior = whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER), best = Math.max(pts, prior); store.set('lantern-best-endless', best);
     const place = onBoard(pts);
     boardSend(pts, ticket); ticket = null;
-    if (!decided && pts > 0 && !firstRun) askShow('ask');
+    if (!decided && pts > 0 && !firstRun && !PORTAL) askShow('ask');
     personalBest = pts > prior; beat = personalBest && prior > 0;
     $('title').textContent = beat ? t('scorePersonalBest', { n: pts }) : String(pts);
     $('line').textContent = firstRun ? why : t(place === 1 && board.length === 1 ? 'endlessFirst' : place ? 'endlessPlace' : 'endlessLine', { why, best, place }); $('go').textContent = t('playAgain');
@@ -1885,8 +1911,27 @@ function dayEver() { return Math.max(whole(store.get('lantern-daily-best'), 0, N
 function dayText() { const n = dayMine(), ever = dayEver(); return ever ? t(n ? 'dayMine' : 'dayMineEver', { today: n, ever }) : ''; }
 function dayLines() { const line = dayText(); for (const id of ['dailyMine', 'dayStartMine']) { $(id).textContent = line; $(id).hidden = !line; } }
 const daySeed = d => { let h = 2166136261; for (const c of `lantern ${d}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 2147483647 || 1; };
-let daily = false, ranDay = '', sharedDay = null, mineDay = 0;
+let daily = false, ranDay = '', sharedDay = null, mineDay = 0, sharedDayOn = '';
+// Round thirteen (a code review: a tab left open across UTC midnight showed yesterday's par on today's river): today's rows carry
+// the UTC day they were read on, and rows from another day count as none.
+function setDay(rows, d = today()) { sharedDay = rows; sharedDayOn = d; }
+const dayRows = (d = today()) => (sharedDayOn === d ? sharedDay : null);
 let decided = read('lantern-share') !== null, sharing = read('lantern-share', '') === '1', boardId = read('lantern-board-id', ''), shared = null, tab = 'all', mine = 0, asked = 0, ticket = null, sends = [0, 0];
+// Round thirteen (a code review: a no given in another tab, or while a ticket was on its way, left this tab sending under the old id).
+// stillShares(id): the saved choice, read now, still shares under this id. Asked before every send and again after every wait.
+// A save that cannot be read (blocked storage) keeps this tab's own choice, which is all such a tab ever had.
+function stillShares(id) {
+  if (!id || !sharing || boardId !== id) return false;
+  let on = null, saved = null; try { on = localStorage.getItem('lantern-share'); saved = localStorage.getItem('lantern-board-id'); } catch { return true; }
+  return on === '1' && saved === id;
+}
+// Another tab changed the choice: this tab takes it at once (the storage event reaches only the other tabs).
+addEventListener('storage', e => {
+  if (e.key !== null && e.key !== 'lantern-share' && e.key !== 'lantern-board-id') return;
+  const was = boardId; decided = read('lantern-share') !== null; sharing = read('lantern-share', '') === '1'; boardId = sharing ? read('lantern-board-id', '') : '';
+  if (was !== boardId) { mine = 0; ticket = null; riverRun = null; }
+  if (screen === 'board') boardShow();
+});
 async function boardCall(body, url = BOARD_URL) {
   if (PORTAL) return null; // a portal copy has only this phone's board
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), BOARD_WAIT);
@@ -1902,7 +1947,7 @@ async function boardCall(body, url = BOARD_URL) {
 // goes up with that id, and the server takes it only if the run's time allows that many points. The id is new each run and
 // is not the player's id. No ticket is asked for before the player has said yes, so nothing is sent before that.
 function boardTicket() {
-  ticket = null; if (!sharing || !boardId) return;
+  ticket = null; if (PORTAL || !stillShares(boardId)) return; // round thirteen: a portal copy has no shared board, so it asks for no ticket
   const r = crypto.randomUUID(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), BOARD_WAIT);
   ticket = { r, ok: fetch(daily ? DAY_URL : BOARD_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: true, r }), signal: stop.signal }).then(res => res.ok, () => false).finally(() => clearTimeout(timer)) };
 }
@@ -1911,11 +1956,14 @@ function boardTicket() {
 const gone = () => [].concat(store.json('lantern-board-gone', []) ?? []).filter(x => typeof x === 'string').slice(-8);
 async function boardForget(id) {
   if (id) store.set('lantern-board-gone', JSON.stringify([...new Set([...gone(), id])]));
-  if (id && !PORTAL) clubForget(id); // stop sharing takes the rows off this phone's clubs too
+  // Round thirteen (a code review: a club removal that failed was never tried again, and the id left the queue once the two public
+  // boards answered): the clubs are asked for each id in the queue too, and the id stays until all three have answered. No club on
+  // this phone (null) is done, and so is a club the server no longer has ('none'); a portal copy has no clubs.
+  const clubDone = c => c === null || (c && (!c.error || c.error === 'none'));
   for (const g of gone()) {
-    const [a, d] = await Promise.all([boardCall({ id: g, remove: true }), boardCall({ id: g, remove: true }, DAY_URL)]);
-    if (a) shared = a.rows; if (d) { sharedDay = d.rows; mineDay = 0; }
-    if (a && d) store.set('lantern-board-gone', JSON.stringify(gone().filter(x => x !== g)));
+    const [a, d, c] = await Promise.all([boardCall({ id: g, remove: true }), boardCall({ id: g, remove: true }, DAY_URL), PORTAL ? null : clubForget(g).catch(() => ({ error: 'net' }))]);
+    if (a) shared = a.rows; if (d) { setDay(d.rows); mineDay = 0; }
+    if (a && d && clubDone(c)) store.set('lantern-board-gone', JSON.stringify(gone().filter(x => x !== g)));
   }
   if (screen === 'board') boardShow();
 }
@@ -1925,15 +1973,15 @@ async function boardSend(pts, run) {
   if (!sharing || !boardId || !boardName(playerName()) || !(pts > 0)) return;
   // ran: the run this score is from. The ticket goes along even when its own answer was lost: the server may hold it all the same.
   const sent = boardId, ran = s, day = daily, k = ++sends[+day], r = run ? run.r : null; if (run) await run.ok;
-  if (!sharing || boardId !== sent) return;
+  if (!stillShares(sent)) return;
   const body = { id: boardId, n: playerName(), s: Math.min(Math.floor(pts), 1000000), ...(r ? { r } : {}) }, url = day ? DAY_URL : BOARD_URL;
   let out = await boardCall(body, url);
   // One more try after a bad answer (a slow network, or too many posts in a minute): the ticket is still good, and without this the run would never go up.
-  if (!out && sharing && boardId === sent) { await new Promise(done => setTimeout(done, BOARD_RETRY)); if (sharing && boardId === sent) out = await boardCall(body, url); }
-  if (!out || !sharing || boardId !== sent) return; // after a no given meanwhile, the removal and the server's memory of the id keep the row away
+  if (!out && stillShares(sent)) { await new Promise(done => setTimeout(done, BOARD_RETRY)); if (stillShares(sent)) out = await boardCall(body, url); }
+  if (!out || !stillShares(sent)) return; // after a no given meanwhile, the removal and the server's memory of the id keep the row away
   if (day && r) clubScore({ g: 'lantern-daily', id: sent, n: body.n, s: body.s, r }); // the player's friends' clubs (kit/club.js): only a score the public daily took, and only when this phone is in a club
   if (k !== sends[+day]) return; // a later run's answer already came or is on its way
-  if (day) { sharedDay = out.rows; mineDay = out.place; if (screen === 'board') boardShow(); if (mineDay && s === ran && !playing && s.over && (screen === 'play' || screen === 'card')) $('sub').textContent += ' ' + t('placeDay', { n: mineDay }); return; }
+  if (day) { setDay(out.rows); mineDay = out.place; if (screen === 'board') boardShow(); if (mineDay && s === ran && !playing && s.over && (screen === 'play' || screen === 'card')) $('sub').textContent += ' ' + t('placeDay', { n: mineDay }); return; }
   shared = out.rows; mine = out.place; if (screen === 'board') boardShow();
   if (mine && s === ran && !playing && endless && s.over && (screen === 'play' || screen === 'card')) $('sub').textContent += ' ' + t('placeAll', { n: mine });
 }
@@ -1944,13 +1992,13 @@ async function boardSend(pts, run) {
 const RIVER_M = 10, RIVER_MENU_MS = 60000;
 let riverRun = null, riverNow = null, riverAt = 0;
 function riverTicket() {
-  riverRun = null; if (PORTAL || !sharing || !boardId || tutor || mod) return;
+  riverRun = null; if (PORTAL || !stillShares(boardId) || tutor || mod) return;
   const r = crypto.randomUUID(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), BOARD_WAIT);
   riverRun = { r, y0: s.y, ok: fetch(RIVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: true, r }), signal: stop.signal }).then(res => res.ok, () => false).finally(() => clearTimeout(timer)) };
 }
 async function riverSend() {
-  const run = riverRun; riverRun = null; if (!run || !sharing || !boardId) return;
-  const m = Math.min(RIVER_PER_RUN, Math.floor((s.y - run.y0) * RIVER_M)), id = boardId; if (!(m > 0) || !(await run.ok)) return;
+  const run = riverRun; riverRun = null; if (!run || !stillShares(boardId)) return;
+  const m = Math.min(RIVER_PER_RUN, Math.floor((s.y - run.y0) * RIVER_M)), id = boardId; if (!(m > 0) || !(await run.ok) || !stillShares(id)) return; // round thirteen: asked again after the wait
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), BOARD_WAIT);
   try { const res = await fetch(RIVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, r: run.r, m }), signal: stop.signal, keepalive: true }); if (res.ok) { riverNow = riverModel(await res.json()) ?? riverNow; riverAt = Date.now(); if (screen === 'menu') riverMenu(); } }
   catch {} finally { clearTimeout(timer); }
@@ -1975,16 +2023,17 @@ async function share(yes) {
 }
 function boardShow() {
   if (document.activeElement !== $('name')) $('name').value = playerName();
-  const day = tab === 'day' && !!shared, all = tab === 'all' && !!shared, list = day ? sharedDay || [] : all ? shared : board, ol = $('rows'); ol.textContent = '';
+  const day = tab === 'day' && !!shared, all = tab === 'all' && !!shared, list = day ? dayRows() || [] : all ? shared : board, ol = $('rows'); ol.textContent = '';
   $('boardTitle').textContent = t(day || all ? 'board' : desk() ? 'boardOnDevice' : 'boardOnPhone'); $('tabPhone').textContent = t(desk() ? 'tabDevice' : 'tabPhone'); // round eleven: a computer is not a phone
-  // The tabs and the tick appear only when the shared board answered.
-  $('tabs').hidden = $('shareRow').hidden = !shared; $('tabPhone').className = all ? '' : 'on'; $('tabAll').className = all ? 'on' : ''; $('tabDay').className = day ? 'on' : ''; $('tabPhone').className = all || day ? '' : 'on';
+  // The tabs and the tick appear only when the shared board answered; round thirteen: the tick also shows while this player shares, so a
+  // player who shares can always stop, also when the board does not answer.
+  $('tabs').hidden = !shared; $('shareRow').hidden = !shared && !sharing; $('tabPhone').className = all ? '' : 'on'; $('tabAll').className = all ? 'on' : ''; $('tabDay').className = day ? 'on' : ''; $('tabPhone').className = all || day ? '' : 'on';
   $('boardPlay').hidden = !day && !modeOpen('endless'); // owner call 4: the endless river opens at a dawn; the board still shows its scores
   const playText = t(day ? 'playDaily' : 'playEndless'); if ($('boardPlay').textContent !== playText) $('boardPlay').textContent = playText; // WebKit drops a tap on a button whose text is rewritten under the finger
   $('boardHint').textContent = day ? [t('hintDay'), dayText()].filter(Boolean).join(' ') : t(all ? 'hintAll' : shared ? 'hintShared' : sharing ? 'hintOffline' : 'hintPhone') + ' ' + t('hintNoStats');
   $('share').checked = sharing;
   $('shareNote').textContent = sharing ? (boardName(playerName()) ? t('shareOn', { name: boardName(playerName()) }) : t('shareNoName')) : t('shareOff');
-  if (!list.length) { const li = document.createElement('li'); li.textContent = day ? (sharedDay ? t('emptyDay') : '…') : all ? t('emptyAll') : dayText() ? t('emptyPhoneDay', { line: dayText() }) : modeOpen('endless') ? t('emptyPhone') : t('emptyLocked', { n: UNLOCK.indexOf('endless') }); ol.append(li); return; } // round twelve: before endless opens, say when, and what is open now
+  if (!list.length) { const li = document.createElement('li'); li.textContent = day ? (dayRows() ? t('emptyDay') : '…') : all ? t('emptyAll') : dayText() ? t('emptyPhoneDay', { line: dayText() }) : modeOpen('endless') ? t('emptyPhone') : t('emptyLocked', { n: UNLOCK.indexOf('endless') }); ol.append(li); return; } // round twelve: before endless opens, say when, and what is open now
   // Bot rows (b: 1, written by the server on today's river) get a tag and no number: places count people only, as the server's does.
   if (!list.some(r => !r.b)) { const li = document.createElement('li'); li.className = 'note'; li.textContent = t('onlyBots'); ol.append(li); }
   let k = 0;
@@ -2339,7 +2388,7 @@ $('endless').addEventListener('click', () => { endless = true; tower = daily = f
 // Today's river opens on a card that says what it is and how to steer (first-visitor review, 2026-11-30: from /today/ the run
 // began at once and a rock ended it in about three seconds). Start begins the run; Play again on its result card does not come back here.
 $('daily').addEventListener('click', () => { endless = daily = true; tower = false; $('dayStartSteer').textContent = t(byKeys ? 'dayStart_keys' : `dayStart_${activeSteering()}${activeSteering() === 'slide' && byMouse ? 'Mouse' : ''}`); dayLines(); show('dayStart'); $('dayStartGo').focus({ preventScroll: true }); });
-$('dayStartGo').addEventListener('click', () => { if (screen !== 'dayStart' || !endless || !daily) return; if (!sharedDay) boardCall(null, DAY_URL).then(out => { if (out && !sharedDay) sharedDay = out.rows; }); begin(); }); // a plain read of today's board, as the leaderboard makes, for the par on the result card
+$('dayStartGo').addEventListener('click', () => { if (screen !== 'dayStart' || !endless || !daily) return; const d = today(); if (!dayRows(d)) boardCall(null, DAY_URL).then(out => { if (out && !dayRows(d) && d === today()) setDay(out.rows, d); }); begin(); }); // a plain read of today's board, as the leaderboard makes, for the par on the result card; round thirteen: an answer for another UTC day is dropped
 $('tower').addEventListener('click', () => { tower = true; endless = daily = false; climb = towerAt(); fromFloor = towerFloor(); begin(); });
 $('anew').addEventListener('click', () => { // two taps: the first only asks, so a stray tap does not lose the climb
   const b = $('anew'); if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('anewSure'); return; }
@@ -2362,7 +2411,7 @@ const musicShow = () => { for (const b of document.querySelectorAll('button.musi
 for (const b of document.querySelectorAll('button.music')) b.addEventListener('click', () => { opts.set('music', opts.get('music') === '1' ? '0' : '1'); }); // through Settings, so the three switches agree: its onChange sets musicOn and records the change
 $('tabPhone').addEventListener('click', () => { tab = 'phone'; boardShow(); });
 $('tabAll').addEventListener('click', () => { tab = 'all'; boardShow(); });
-$('tabDay').addEventListener('click', async () => { tab = 'day'; boardShow(); const out = await boardCall(null, DAY_URL); if (out) sharedDay = out.rows; else sharedDay = sharedDay || []; if (screen === 'board') boardShow(); });
+$('tabDay').addEventListener('click', async () => { tab = 'day'; boardShow(); const d = today(), out = await boardCall(null, DAY_URL); if (out) { if (d === today()) setDay(out.rows, d); } else if (!dayRows()) setDay([]); if (screen === 'board') boardShow(); });
 $('share').addEventListener('change', () => {
   if (!$('share').checked) { share(false); return; }
   tab = 'all'; if (!boardName(playerName())) { boardShow(); $('shareNote').textContent = t('shareNeedName'); return; }
@@ -2470,10 +2519,13 @@ function setPage(n) { $('settings').dataset.page = n; $('setMore').setAttribute(
 $('setMore').addEventListener('click', () => setPage($('settings').dataset.page === '2' ? 1 : 2));
 window.lanternSet = () => ({ ...opts.snapshot(), changed: opts.changed(), defaults: opts.defaults(), gain, gentle: !!s.gentle }); // read by the browser checks
 // The kit's notice and switch take their words from words.js. The space between the parts stays where the kit puts it.
-if (notice) { const link = notice.querySelector('a'), copy = document.createElement('span'); copy.dataset.i18n = 'notice'; link.dataset.i18n = 'privacy'; notice.replaceChildren(copy, ' ', link); }
+// Round thirteen (a code review: ?notice=b and ?notice=quiet, the kit's styled notices, have no link until opened, and this line threw
+// before the river's first frame): Lantern's own words go only on the kit's plain notice; a styled one keeps the kit's.
+const plainNotice = notice && !notice.dataset.style ? notice : null;
+if (plainNotice) { const link = plainNotice.querySelector('a'), copy = document.createElement('span'); copy.dataset.i18n = 'notice'; link.dataset.i18n = 'privacy'; plainNotice.replaceChildren(copy, ' ', link); }
 // A returning player (blind players, 2026-12-01: the notice covered a third of the menu every time) sees one line, Details, Privacy
 // and the switch; Details shows the whole notice, which never leaves the page. A first visit shows it all. Lantern only: the kit is unchanged.
-if (notice) {
+if (plainNotice) {
   const short = document.createElement('span'), more = document.createElement('button');
   short.className = 'brief'; short.dataset.i18n = 'noticeShort'; more.className = 'brief'; more.type = 'button'; more.dataset.i18n = 'noticeMore';
   more.setAttribute('aria-expanded', 'false');
@@ -2596,6 +2648,15 @@ if (PULSE) $('pulseBtn').addEventListener('pointerdown', e => { e.stopPropagatio
 if (PULSE) $('pulseBtn').addEventListener('click', e => { if (e.detail === 0) pulseTap(); }); // Enter or Space on the focused button
 pauseButton.addEventListener('click', e => { if (e.detail === 0) pause('button'); }); // Enter or Space on the focused button
 onLeave(pause);
+// Round thirteen (review F23): pause() only holds the sound during a run, so the menu's water went on in a hidden tab. A hidden page
+// now holds the sound by itself, and lets it go on its return unless a pause card is still up (Go on lets it go then).
+let hiddenHold = false;
+addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (!hiddenHold) { snd.hold(); hiddenHold = true; } return; }
+  if (!hiddenHold) return;
+  hiddenHold = false;
+  if (!paused) snd.release();
+});
 const keys = new Set();
 const BACKABLE = ['shop', 'credits', 'board', 'modes', 'settings', 'dayStart', 'mode'];
 const KEY_SIDE = new Map([['arrowleft', -1], ['a', -1], ['arrowright', 1], ['d', 1]]);
@@ -3042,7 +3103,8 @@ function draw3(now, dt, dawn, day) {
   if (playing && s.boost) { g.strokeStyle = `rgba(255,235,170,${0.5 * Math.min(1, s.boost * 2)})`; g.lineWidth = 2 * dpr; g.beginPath(); for (let i = 0; i < 18; i++) { const a = i * 2.4, r = (0.3 + ((i * 0.37 + now / 400) % 1) * 0.6) * H; g.moveTo(W / 2 + Math.cos(a) * r, H * 0.4 + Math.sin(a) * r); g.lineTo(W / 2 + Math.cos(a) * (r + 40 * dpr), H * 0.4 + Math.sin(a) * (r + 40 * dpr)); } g.stroke(); }
   if (playing && s.slow) { const v = g.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, H * 0.7); v.addColorStop(0, 'rgba(150,110,255,0)'); v.addColorStop(1, `rgba(150,110,255,${0.3 * Math.min(1, s.slow * 2)})`); g.fillStyle = v; g.fillRect(0, 0, W, H); }
   if (first && playing && !paused && tilting()) { // a level: the bead shows which way and how much the phone leans
-    const y = H * (row + 0.01), w = W * 0.22, k = Math.max(-1, Math.min(1, tilt.lean() / FULL)); g.lineCap = 'round'; g.strokeStyle = 'rgba(255,217,160,.3)'; g.lineWidth = 4 * dpr; g.beginPath(); g.moveTo(W / 2 - w, y); g.lineTo(W / 2 + w, y); g.stroke();
+    // Round thirteen (a code review: here row is pixels per river unit, not a share of the height, so the level was drawn off the screen): under the first-person boat.
+    const y = by + H * 0.01, w = W * 0.22, k = Math.max(-1, Math.min(1, tilt.lean() / FULL)); g.lineCap = 'round'; g.strokeStyle = 'rgba(255,217,160,.3)'; g.lineWidth = 4 * dpr; g.beginPath(); g.moveTo(W / 2 - w, y); g.lineTo(W / 2 + w, y); g.stroke();
     g.fillStyle = `rgba(255,217,160,${0.5 + 0.45 * Math.abs(k)})`; g.beginPath(); g.arc(W / 2 + k * w, y, 8 * dpr, 0, 7); g.fill();
     if (s.t < 4 && !introDone && !s.gentle && !$('tip').textContent) { g.fillStyle = `rgba(255,230,189,${Math.min(0.9, 4 - s.t)})`; g.font = `${16 * dpr}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(t('tiltHint'), W / 2, y - 16 * dpr); }
   }
@@ -3416,6 +3478,7 @@ show('menu'); if (!dare) chooseMode(askedMode).finally(() => document.body.class
 // /lantern/?daily=1 (the /today/ page's link) starts Today's river, as its button in Game mode does. The address keeps
 // the parameter, so a copied address opens Today's river for a friend too.
 if (query.get('daily') === '1' && !dare && !PORTAL && !Object.hasOwn(MODES, askedMode)) $('daily').click();
+booting = false; menuSeen = screen === 'menu' && !(Object.hasOwn(MODES, askedMode) && !dare && askedMode !== 'flame'); // a mode's link shows its card once the mode has loaded
 requestAnimationFrame(frame);
 </script>
 <script src="/notes/button.js" id="notesScript" defer></script>

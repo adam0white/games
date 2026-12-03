@@ -7,14 +7,15 @@
 //
 // Everything read from a link reaches the page as text only (textContent, canvas fillText, an input's value); nothing from it is
 // ever parsed as HTML or put in an attribute that is run.
-import { create, GOAL, DT } from '../sim.js?v=22';
+import { create, GOAL, DT } from '../sim.js?v=23';
 import { drag } from '../../kit/drag.js?v=2';
 import { hint } from '../../kit/hint.js?v=4';
 import { read, write } from '../../kit/save.js';
 import { settings } from '../../kit/settings.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
-import { t, lang } from '../words.js?v=23';
+import { langLabel } from '../../kit/lang.js';
+import { t, lang } from '../words.js?v=24';
 import * as link from './flame-link.js';
 import { createRun, step, newChain, followEmbers, PACES, DIFFICULTIES } from './flame-sim.js';
 import { createView } from './flame-top.js';
@@ -322,9 +323,13 @@ export function mode(page) {
     when: () => active && page.live() && phase === 'leg', played: read(PLAYED_KEY) === '1' || read('flame:played') === '1' || read('flame:hint') === '1' });
   const typing = e => e.target instanceof Element && e.target.closest('input,textarea,select,button,a');
   page.canvas.addEventListener('pointerdown', e => { if (e.isPrimary && e.button === 0) take(); }, { capture: true }); // before drag.js sees the touch
+  // Round thirteen (a11y F8): after Tab reached a relay button, the arrows stopped steering. A focused button or link now lets the
+  // steering keys through; text fields still keep them, and Enter or Space on a button still presses that button.
+  const field = e => e.target instanceof Element && e.target.closest('input,textarea,select');
   addEventListener('keydown', e => {
-    if (!active || setOpen || typing(e)) return;
+    if (!active || setOpen || field(e)) return;
     const k = e.key.toLowerCase(), side = k === 'arrowleft' || k === 'a' ? -1 : k === 'arrowright' || k === 'd' ? 1 : 0;
+    if (typing(e) && !(side && (phase === 'take' || phase === 'leg'))) return;
     if (phase === 'arrive' && page.screen() === 'mode' && (side || k === 'enter' || k === ' ')) { e.preventDefault(); take(); }
     if (side && (phase === 'take' || phase === 'leg')) { keyDir = side; help.done(); }
   });
@@ -443,13 +448,15 @@ export function mode(page) {
     const cue = el('p', '', t(relit ? 'flameTouchRetry' : chain ? 'flameTouch' : 'flameTouchNew')); cue.id = 'flameCue';
     const bar = el('p'); bar.id = 'flameBar';
     const gear = el('button', '', t('settings')); gear.id = 'flameGear'; gear.addEventListener('click', () => openSet());
-    const tongue = el('button', '', t('langCode')); tongue.id = 'flameLang'; tongue.setAttribute('aria-label', t('switchLanguage')); tongue.addEventListener('click', swapLang);
+    const tongue = el('button'); tongue.id = 'flameLang'; langLabel(tongue, lang()); tongue.addEventListener('click', swapLang);
     bar.append(gear, tongue);
     box.append(cue, bar, noticeBox);
     if (!noticed) { noticed = true; const p = page.notice(noticeBox), a = p?.querySelector('a'); if (a) { noticeWords = [el('span'), a]; p.replaceChildren(noticeWords[0], ' ', a); } }
     if (noticeWords) { noticeWords[0].textContent = t('notice'); noticeWords[1].textContent = t('privacy'); } // the kit's notice, in the page's language (as index.html does for its own) // a link lands here, not on Lantern's menu, so the recording notice is here too. The box is on the page first: kit/lab.js records only while its notice is
   }
-  const swapLang = () => { document.getElementById('menuLanguage').click(); if (sheetOn) sheetDraw(); if (setOpen) setDraw(); }; // the page's own switch: every word at once
+  // Round thirteen (review F24): the relay's language buttons asked for words that are not in words.js, so they read langCode and
+  // switchLanguage; they now use the page's own kit/lang.js label, drawn again after each switch.
+  const swapLang = () => { document.getElementById('menuLanguage').click(); for (const id of ['flameLang', 'flameLang2']) { const b = document.getElementById(id); if (b) langLabel(b, lang()); } if (sheetOn) sheetDraw(); if (setOpen) setDraw(); }; // the page's own switch: every word at once
 
   // ------------------------------------------------------------ the pass card and the drop card
   const sheet = el('div'); sheet.id = 'flameSheet'; sheet.setAttribute('role', 'dialog');
@@ -509,7 +516,7 @@ export function mode(page) {
     if (main !== anew) quiet.append(anew);
     const gear = el('button', '', t('settings')); gear.id = 'flameGear2'; gear.addEventListener('click', () => openSet());
     const menu = el('button', '', t('flameMenu')); menu.id = 'flameMenu'; menu.addEventListener('click', () => document.querySelector('#mode .back').click());
-    const tongue = el('button', '', t('langCode')); tongue.id = 'flameLang2'; tongue.setAttribute('aria-label', t('switchLanguage')); tongue.addEventListener('click', swapLang);
+    const tongue = el('button'); tongue.id = 'flameLang2'; langLabel(tongue, lang()); tongue.addEventListener('click', swapLang);
     quiet.append(gear, menu, tongue);
     sheetIn.append(quiet);
     if (!mayPass() && !mayRetry()) sheetIn.insertBefore(el('p', '', t(dropRule === 'ends' ? 'flameOutEnds' : 'flameOutSpent')), statLine);
@@ -578,9 +585,9 @@ export function mode(page) {
   }
 
   // ------------------------------------------------------------ settings
-  const setBox = el('div'); setBox.id = 'flameSet'; setBox.setAttribute('role', 'dialog');
+  const setBox = el('div'); setBox.id = 'flameSet'; setBox.setAttribute('role', 'dialog'); setBox.setAttribute('aria-modal', 'true');
   const setIn = el('div'), setHead = el('h2'), setNote = el('p', 'hint'), setRows = el('div'), setRec = el('div'), setClose = el('button', 'main');
-  setClose.id = 'flameSetClose'; setIn.append(setHead, setNote, setRows, setRec, el('p')); setIn.lastChild.append(setClose); setBox.append(setIn); document.body.append(setBox);
+  setClose.id = 'flameSetClose'; setHead.id = 'flameSetHead'; setBox.setAttribute('aria-labelledby', 'flameSetHead'); setIn.append(setHead, setNote, setRows, setRec, el('p')); setIn.lastChild.append(setClose); setBox.append(setIn); document.body.append(setBox);
   const WHAT = new Set(['flameView_top', 'flameView_horizon', 'flamePace_brisk', 'flamePace_short', 'flamePace_calm', 'flameDifficulty_gentle', 'flameDifficulty_steady', 'flameDifficulty_fierce',
     'flameDrop_dims', 'flameDrop_ends', 'flameRetry_allow', 'flameRetry_once', 'flameRetry_always', 'flameBrighter_on', 'flameBrighter_off', 'flameMilestone_on', 'flameMilestone_off']);
   const rowsDraw = prefs.panel(setRows, {
@@ -594,8 +601,21 @@ export function mode(page) {
   });
   let recorded = false;
   function setDraw() { setHead.textContent = t('modeFlame') + ' · ' + t('settings'); setNote.textContent = t('flameNextLeg'); setClose.textContent = t('flameClose'); if (recordWords) recordWords.textContent = t('record'); rowsDraw(); }
-  function openSet() { setOpen = true; if (!recorded) { recorded = true; const l = page.toggle(setRec), input = l?.querySelector('input'); if (input) { recordWords = el('span'); l.replaceChildren(input, ' ', recordWords); } } setDraw(); setBox.classList.add('on'); setBox.scrollTop = 0; }
-  function closeSet() { setOpen = false; setBox.classList.remove('on'); if (sheetOn) sheetDraw(); }
+  function openSet() { setOpen = true; if (!recorded) { recorded = true; const l = page.toggle(setRec), input = l?.querySelector('input'); if (input) { recordWords = el('span'); l.replaceChildren(input, ' ', recordWords); } } setDraw(); setOpener = document.activeElement; setBox.classList.add('on'); setBox.scrollTop = 0; setClose.focus({ preventScroll: true }); }
+  function closeSet() { const was = setOpen; setOpen = false; setBox.classList.remove('on'); if (sheetOn) sheetDraw(); if (was && setOpener?.isConnected) setOpener.focus({ preventScroll: true }); setOpener = null; }
+  // Round thirteen (review F22): the settings sheet is a modal dialog. Focus starts on Close and comes back to the button that opened
+  // it; Escape closes the sheet only (the page's own Escape handler does not see it), and Tab stays inside the sheet.
+  let setOpener = null;
+  addEventListener('keydown', e => {
+    if (!setOpen) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSet(); return; }
+    if (e.key !== 'Tab') return;
+    const all = [...setBox.querySelectorAll('button,input,select,textarea,a[href]')].filter(x => !x.disabled && x.getClientRects().length);
+    if (!all.length) return;
+    const first = all[0], last = all[all.length - 1];
+    const inside = setBox.contains(document.activeElement);
+    if (!inside || (e.shiftKey && document.activeElement === first)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }, true);
   setClose.addEventListener('click', closeSet);
 
   // ------------------------------------------------------------ screens

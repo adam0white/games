@@ -2,9 +2,9 @@
 // unchanged) under the spark layer (./spark-sim.js); this file draws the dark river, plays the spark sounds, reads the spark input
 // and keeps Spark's own save. index.html owns the run: steering, hearts, embers and the bank, the boat's looks, crashes, victories,
 // pause and the end card. How a mode plugs in is in ../NOTES.md ("How a mode plugs in").
-import { start, tick, view, stars, murmur, rating, reach, centre, half, NIGHTS, TIN_MAX, RING_MAX } from './spark-sim.js?v=7';
+import { start, tick, view, stars, murmur, rating, reach, centre, half, NIGHTS, TIN_MAX, RING_MAX } from './spark-sim.js?v=8';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
-import { t } from '../words.js?v=23';
+import { t } from '../words.js?v=24';
 import { mark, TINT, stone } from '../looks.js?v=6';
 
 // Save. lantern-mode-spark:save is { v: 1, best: highest night open, stars: { night: 0..3 }, played: runs }.
@@ -29,6 +29,8 @@ const STYLE = `
   background: radial-gradient(circle at 50% 42%, #ffe9b8 0, rgb(var(--fire)) 34%, #3a1c08 78%, #1a0e04 100%); border: 2px solid #ffd9a0; box-shadow: 0 0 22px rgba(var(--fire),.55), inset 0 -6px 12px #0006; }
 #sparkBtn svg { width: 34px; height: 34px; display: block; margin: 0 auto; filter: drop-shadow(0 0 4px #fff8); }
 #sparkBtn b { position: absolute; right: -6px; top: -6px; min-width: 28px; height: 28px; border-radius: 14px; background: #0b1020; color: #ffe6bd; border: 1.5px solid #ffd9a0aa; font: bold 15px/25px system-ui, sans-serif; text-align: center; padding: 0 3px; box-sizing: border-box; }
+#sparkNear { position: fixed; right: calc(14px + env(safe-area-inset-right)); bottom: calc(108px + env(safe-area-inset-bottom)); padding: 4px 10px; border-radius: 12px; background: #0b1020d9; color: #ffe6bd; border: 1.5px solid #ffd9a0aa; font: bold 15px/1.3 system-ui, sans-serif; pointer-events: none; z-index: 5; }
+#sparkNear:empty { display: none; }
 #sparkBtn.hit { animation: sparkHit .25s ease-out; }
 @keyframes sparkHit { 40% { transform: scale(.86); } 70% { transform: scale(1.08); } }
 #sparkBtn.empty { filter: grayscale(.9) brightness(.55); }
@@ -56,6 +58,15 @@ export function mode(page) {
   const css = document.createElement('style'); css.textContent = STYLE; document.head.append(css);
   const btn = document.createElement('button'); btn.id = 'sparkBtn'; btn.style.setProperty('--fire', '255,180,90'); btn.innerHTML = STAR_SVG + '<b>8</b>'; document.body.append(btn);
   const badge = btn.querySelector('b');
+  // Round thirteen (a11y F19): the near-rock murmur tells side and distance by sound only. With no running sound, a still label
+  // above the button says Rock left, ahead or right at the level that makes the button call (0.5), and a screen reader hears it.
+  const near = document.createElement('div'); near.id = 'sparkNear'; near.setAttribute('role', 'status'); document.body.append(near);
+  let nearSide = '';
+  function nearShow(m) {
+    const side = !m || m.level <= 0.5 ? '' : m.pan < -0.33 ? 'Left' : m.pan > 0.33 ? 'Right' : 'Ahead';
+    if (side === nearSide) return;
+    nearSide = side; near.textContent = side ? `${{ Left: '◀', Ahead: '▲', Right: '▶' }[side]} ${t('sparkNear' + side)}` : '';
+  }
   function strike() {
     if (!page.live()) return;
     want = true; btn.classList.remove('hit'); void btn.offsetWidth; btn.classList.add('hit');
@@ -63,7 +74,10 @@ export function mode(page) {
     btn.classList.remove('pulse', 'call');
   }
   btn.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); if (page.paused()) page.resume(); else strike(); });
-  btn.addEventListener('click', ev => ev.preventDefault());
+  // Round thirteen (a11y F8): Enter or Space on the focused button is a click with no pointer (detail 0); it strikes, or resumes a
+  // paused run, as a tap does. A pointer's own click already struck on pointerdown, so it is only stopped here.
+  btn.addEventListener('click', ev => { ev.preventDefault(); if (ev.detail !== 0) return; if (page.paused()) page.resume(); else strike(); });
+  const control = ev => ev.target instanceof Element && ev.target.closest('button,a[href],input,textarea,select,[role="button"]');
   // Window capture runs before the page's steering on the canvas, so a second finger never reaches it (it would take the steering over).
   const touches = new Set();
   addEventListener('pointerdown', ev => {
@@ -73,7 +87,8 @@ export function mode(page) {
     touches.add(ev.pointerId);
   }, true);
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, ev => touches.delete(ev.pointerId), true);
-  addEventListener('keydown', ev => { if (on() && ev.key === ' ' && page.live()) { ev.preventDefault(); ev.stopImmediatePropagation(); if (!ev.repeat) strike(); } }, true);
+  // Space strikes from the river only: on Pause or another button it is that button's own key (a11y F8).
+  addEventListener('keydown', ev => { if (on() && ev.key === ' ' && page.live() && !control(ev)) { ev.preventDefault(); ev.stopImmediatePropagation(); if (!ev.repeat) strike(); } }, true);
   let chosen = false; const on = () => chosen && e !== null;
 
   function size() { ({ W, H, unit, left, dpr } = page.size()); }
@@ -148,7 +163,8 @@ export function mode(page) {
   function frame(dt, now, playing) {
     squash = Math.max(0, squash - dt * 5); shake = Math.max(0, shake - dt * 2.5); red = Math.max(0, red - dt * 2.5);
     for (const p of bits) { p.x += p.vx * dt * 0.25; p.y += p.vy * dt * 0.25; p.vx *= 0.96; p.vy *= 0.96; p.life -= dt; } bits = bits.filter(p => p.life > 0);
-    const ac = page.ctx(); if (!ac || !e) return;
+    const ac = page.ctx(); nearShow(playing && e && ac?.state !== 'running' ? murmur(e) : null);
+    if (!ac || !e) return;
     if (!murmurGain) { // water on rocks: looping noise, band-passed, panned toward the nearest rock and louder as it nears
       const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -279,7 +295,7 @@ export function mode(page) {
     }
     // The boat in the player's looks (or its crash), then its lantern: out, a wick still glowing in the flame's colour.
     const bx = sx(s.x), by = sy(s.y);
-    page.boat(now);
+    page.boat(now, sy(e.s.y)); // round thirteen: the hull on Spark's own row (74%), where its rocks and wick are drawn; the page's row is 86% on a phone on its side
     if (!page.crashed()) {
       g.globalCompositeOperation = 'lighter';
       const wick = Math.min(1, 0.35 + 0.2 * Math.sin(tt * 2.3) + 0.6 * squash), wr2 = (0.012 + 0.01 * squash) * unit, wg2 = g.createRadialGradient(bx, by, 0, bx, by, wr2);
@@ -320,7 +336,7 @@ export function mode(page) {
     end,
     draw, frame,
     screen(name, box) { // the page changed screens
-      btn.style.display = name === 'play' && e ? 'block' : 'none';
+      btn.style.display = name === 'play' && e ? 'block' : 'none'; if (name !== 'play') nearShow(null);
       btn.setAttribute('aria-label', t('sparkAria'));
       if (name !== 'play') quiet();
       if (name === 'mode') card(box);
@@ -328,5 +344,6 @@ export function mode(page) {
     },
     state: () => ({ night, best: save.best, stars: save.stars, played: save.played, tin: e?.tin, used: e?.used, reach: e ? reach(e) : 0, rings: e?.rings.length, lit: e ? view(e).rocks.length : 0, flies: e?.flies.length, pulse: btn.classList.contains('pulse'), murmur: e ? murmur(e) : null }),
     game: () => e, // the browser check reads the river through this
+    focus: () => btn, // round thirteen (a11y F8): a run starts with focus on the spark button, so Space still strikes
   };
 }

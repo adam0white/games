@@ -5,13 +5,13 @@
 // main.js moved inside Lantern: the page draws the river and the player's boat, steers, plays the music and keeps the HUD; this
 // file runs the room, the lobby and the countdown, the bots and the results, and draws the other boats through the dark.
 // How a mode plugs in is in ../NOTES.md ("How a mode plugs in"); why Race is built this way is under "Race is a mode inside Lantern".
-import { create, step, progress, DT } from '../sim.js?v=22';
+import { create, step, progress, DT } from '../sim.js?v=23';
 import { hull } from '../looks.js?v=6';
-import { DISTANCE, SEND_MS, clamp, cleanName, roomCode, makeCode, dailySeed, countdown, decodeRoomFrame, position, ranking, ghostTrack, interpolate, nightForSeed, botControl, bytes } from './race-sim.js?v=7';
+import { DISTANCE, SEND_MS, clamp, cleanName, roomCode, makeCode, dailySeed, countdown, decodeRoomFrame, position, ranking, places, ghostTrack, interpolate, nightForSeed, botControl, bytes } from './race-sim.js?v=8';
 import { read, readJson, writeJson } from '../../kit/save.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
-import { t } from '../words.js?v=23';
+import { t } from '../words.js?v=24';
 
 // Save. lantern-mode-race:save is { v: 1, best: 0..100000 (the farthest crossing), name: the boat's name, played: races finished }.
 // The lab page's keys (lantern-race-best, lantern-race-name, lantern-race-played) are read once, and never written.
@@ -40,6 +40,7 @@ const STYLE = `
 #modePanel .raceTag.me { color: #ffd9a0; border: 1px solid #ffd9a055; }
 #modePanel .raceEyebrow { font-size: 13px; letter-spacing: .2em; text-transform: uppercase; opacity: .7; margin: 0; }
 #modePanel .raceStatus { overflow-wrap: anywhere; }
+#modePanel #raceLinkField { box-sizing: border-box; width: 100%; font: inherit; user-select: text; -webkit-user-select: text; }
 #raceStrip { position: fixed; top: calc(64px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; pointer-events: none; display: none; font: 12px sans-serif; letter-spacing: .14em; color: #e8dcc6aa; text-transform: uppercase; }
 #raceStrip.retire { color: #ffb08a; }
 #raceBar { position: fixed; right: 14px; top: calc(110px + env(safe-area-inset-top)); bottom: calc(100px + env(safe-area-inset-bottom)); width: 24px; pointer-events: none; display: none; }
@@ -75,7 +76,7 @@ export function mode(page) {
   const linkedRoom = linked === 'open' ? null : linked;
 
   // ------------------------------------------------------------ the lab page's state, as it was
-  let phase = 'menu', pausedPhase = null, pauseAt = 0, s = null, nameNow = save.name, codeNow = '', codeError = '', shareStatus = '';
+  let phase = 'menu', pausedPhase = null, pauseAt = 0, s = null, nameNow = save.name, codeNow = '', codeError = '', shareStatus = '', shareFallback = '';
   let room = 'open', socket = null, connection = 0, timeout = null, online = false, offline = false, id = 1, connNote = '';
   let peers = new Map(), tracks = new Map(), racers = new Map(), bots = [];
   let pendingRoster = null, watching = new Map(), watchStart = 0, watchUntil = 0, readyUntil = 0, watchingOwnRound = false;
@@ -122,17 +123,22 @@ export function mode(page) {
       const conn = el('p', { id: 'raceConn', className: 'hint', textContent: connNote, ariaLive: 'polite' });
       const leaveB = el('button', { id: 'raceLeave', textContent: t('raceLeaveRoom') }); leaveB.onclick = () => { leave(); go('menu'); };
       b.append(el('p', { className: 'raceEyebrow', textContent: t('raceWaiting') }), el('h2', { id: 'raceRoomTitle', textContent: room === 'open' ? t('raceQuick') : room }), list, line, el('p', {}, readyB), el('p', {}, share, leaveB), status, conn);
+      linkField(status, false);
       lobby();
       return;
     }
     const name = el('input', { id: 'raceName', maxLength: 16, autocomplete: 'off', placeholder: 'Lantern', value: nameNow });
     name.oninput = () => { nameNow = name.value; };
-    const quick = el('button', { id: 'raceQuick', className: 'main', textContent: linkedRoom ? t('raceJoinRoom', { code: linkedRoom }) : t('raceQuick') });
+    // Round thirteen (a code review: the lab recording keeps a pressed button's words, and "Join room KITE" put a private room's code in
+    // it): the code stands on its own line, which names the button's room for a screen reader (aria-describedby); the button says "Join this room".
+    const quick = el('button', { id: 'raceQuick', className: 'main', textContent: linkedRoom ? t('raceJoinLinked') : t('raceQuick') });
+    const roomLine = linkedRoom ? [el('p', { id: 'raceLinkedRoom', className: 'raceEyebrow', textContent: t('raceLinkedRoom', { code: linkedRoom }) })] : [];
+    if (linkedRoom) quick.setAttribute('aria-describedby', 'raceLinkedRoom');
     quick.onclick = () => enter(linkedRoom || 'open');
     const friends = el('button', { id: 'raceFriends', textContent: t('raceFriends') }); friends.onclick = () => { tone(); go('friendsCard'); };
     b.append(el('h2', { textContent: t('modeRace') }), el('p', { textContent: t('raceTagline') }),
       el('div', { className: 'raceForm' }, el('label', { htmlFor: 'raceName', textContent: t('raceNameLabel') }), name),
-      el('p', {}, quick), el('p', {}, friends), el('p', { id: 'raceBest', className: 'hint', textContent: save.best ? t('raceBest', { pct: Math.round(save.best / 1000) }) : '' }),
+      ...roomLine, el('p', {}, quick), el('p', {}, friends), el('p', { id: 'raceBest', className: 'hint', textContent: save.best ? t('raceBest', { pct: Math.round(save.best / 1000) }) : '' }),
       el('p', { className: 'hint', textContent: t('raceRule') }), ...flat());
   }
   const tone = (f = 550, duration = 0.1, volume = 0.045) => page.tone(f, duration, volume, 'triangle');
@@ -166,7 +172,7 @@ export function mode(page) {
     page.unlock(); tone(); disconnect(); room = code; id = 1; nameNow = cleanName(nameNow); peers = new Map([[1, { id: 1, n: nameNow }]]); tracks.clear(); racers.clear(); ready = false; offline = false; roundKey = ''; finished = true; bots = [];
     pendingRoster = null; watching.clear(); watchStart = watchUntil = readyUntil = 0; watchingOwnRound = false;
     save.name = nameNow; writeJson(KEY, save);
-    connNote = t('raceConnecting'); shareStatus = ''; go('lobby');
+    connNote = t('raceConnecting'); shareStatus = shareFallback = ''; go('lobby');
     const epoch = connection;
     const fail = why => { if (epoch === connection) fallback(why); };
     try {
@@ -191,9 +197,9 @@ export function mode(page) {
     const p = racers.get(key);
     tracks.delete(key);
     if (!p || p.bot || p.left || p.s !== undefined) return;
-    const bot = bots.find(b => b.id === key);
-    if (bot && p.a && !finished) { bot.active = true; racers.set(key, botEntry(bot)); }
-    else { p.a = 0; p.left = true; }
+    // Round thirteen (a code review: a bot that had raced from 0 in the background took the leaver's place, so a boat at 60% could
+    // drop to 8%): a boat that leaves retires where it was last seen.
+    p.a = 0; p.left = true;
   }
   function observe(m, now) {
     if (!peers.has(m.id) || m.id === id) return;
@@ -253,8 +259,10 @@ export function mode(page) {
     s = create(seed, night, false, []); sendAt = startAt; finished = false; ready = false; tracks.clear(); countLast = -1; barLast = ranksLast = ''; botAcc = 0;
     watching.clear(); watchStart = watchUntil = readyUntil = 0; watchingOwnRound = false;
     racers = new Map([...roster].map(([k, p]) => [k, { id: k, n: p.n, d: 0, a: 1 }]));
-    const botIds = offline ? [9, 10, 11] : [...racers.keys()].filter(k => k !== id);
-    bots = botIds.map((k, i) => ({ id: k, n: `${offline ? ['Reed', 'Glimmer', 'Drift'][i] : racers.get(k).n} · ${t('raceBot')}`, s: create(seed, night, false, []), policy: { skill: i % 3, id: i, next: 0 }, elapsed: null, active: offline }));
+    // Round thirteen (a code review): three bots race a player who is alone, online as well as offline (an online room with nobody
+    // else gave a race of one); their ids are ones no boat in the room has. Other players get no bot behind them any more (see opponentLeft).
+    const solo = offline || [...racers.keys()].every(k => k === id), botIds = solo ? Array.from({ length: 3 }, (_, i) => 1000 + i).filter(k => !racers.has(k)).slice(0, 3) : [];
+    bots = botIds.map((k, i) => ({ id: k, n: `${['Reed', 'Glimmer', 'Drift'][i]} · ${t('raceBot')}`, s: create(seed, night, false, []), policy: { skill: i % 3, id: i, next: 0 }, elapsed: null, active: true }));
     for (const b of bots) if (b.active) racers.set(b.id, botEntry(b));
     for (const p of roster.values()) if (p.left) opponentLeft(p.id);
     $('raceCountWho').textContent = offline ? '' : t('raceCountWho', { names: [...roster.values()].map(p => p.n).join(' · ') });
@@ -305,18 +313,28 @@ export function mode(page) {
   async function shareRoom() {
     tone(); const link = withSrc(new URL(`/lantern/?mode=race&room=${room}`, location.origin).href);
     const how = await shareLink(link, t('raceShareWords'));
-    shareStatus = how === 'shared' ? t('raceShared') : how === 'copied' ? t('raceCopied') : link;
-    const st = $('raceShareStatus'); if (st) st.textContent = shareStatus;
+    shareStatus = how === 'shared' ? t('raceShared') : how === 'copied' ? t('raceCopied') : t('raceCopyThis');
+    shareFallback = how === 'shared' || how === 'copied' ? '' : link;
+    const st = $('raceShareStatus'); if (st) { st.textContent = shareStatus; linkField(st, true); }
+  }
+  // Round thirteen (a code review: with no share sheet and no clipboard the link was a line of text, and the page lets no text be
+  // selected): the link goes in a named read-only field under the status line, selected, so it can be copied by hand.
+  function linkField(status, focus) {
+    document.getElementById('raceLinkField')?.remove();
+    if (!shareFallback) return;
+    const f = el('input', { id: 'raceLinkField', readOnly: true, value: shareFallback, autocomplete: 'off', spellcheck: false });
+    f.setAttribute('aria-label', t('raceLinkField')); f.addEventListener('focus', () => f.select());
+    status.after(f); if (focus) { f.focus(); f.select(); }
   }
 
   // ------------------------------------------------------------ results on the page's end card
   function renderResults() {
-    const list = ranking([...racers.values()]), pending = list.filter(p => p.a && p.id !== id).length;
+    const list = ranking([...racers.values()]), place = places(list), pending = list.filter(p => p.a && p.id !== id).length;
     const key = list.map(p => `${p.id}:${p.d}:${p.s}:${p.a}`).join(',') + pending + save.best; if (key === ranksLast && ranks.isConnected) return; ranksLast = key;
     ranks.replaceChildren();
     for (const [i, p] of list.entries()) {
       const row = document.createElement('div'); row.className = 'rank' + (p.id === id ? ' me' : '');
-      const cells = [String(i + 1).padStart(2, '0'), p.n + (p.id === id ? t('raceYou') : ''), p.d >= DISTANCE ? `${((p.s ?? 0) / 1000).toFixed(1)}s` : `${Math.round(p.d / 1000)}%${p.a ? ' ↗' : ''}`];
+      const cells = [String(place[i]).padStart(2, '0'), p.n + (p.id === id ? t('raceYou') : ''), p.d >= DISTANCE ? `${((p.s ?? 0) / 1000).toFixed(1)}s` : `${Math.round(p.d / 1000)}%${p.a ? ' ↗' : ''}`];
       for (const c of cells) row.append(Object.assign(document.createElement('span'), { textContent: c }));
       ranks.append(row);
     }
@@ -346,12 +364,12 @@ export function mode(page) {
   }
   function top(now) {
     if (!s || !roundKey) return;
-    const { W, H, unit, left, dpr } = page.size(), g = page.g(), sx = x => left + x * unit, sy = y => H * 0.74 - (y - s.y) * unit, tt = now / 1000;
+    const { W, H, unit, left, dpr, row = 0.74 } = page.size(), g = page.g(), sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit, tt = now / 1000;
     const visible = ghosts(now).filter(p => p.a && Math.abs(p.d / DISTANCE * 78 - s.y) < H / unit);
     const play = page.screen?.() === 'play', placed = []; // names are drawn only in play, and pushed down past one another so boats side by side stay readable
     visible.forEach((p, i) => {
       // The report's distance is progress to dawn, including slow-water credit. No powers in a race.
-      let y = sy(p.y ?? p.d / DISTANCE * 78); if (Math.abs(y - H * 0.74) < 34 * dpr) y -= (84 + i * 34) * dpr; // a name hangs below its boat: clear the player's own
+      let y = sy(p.y ?? p.d / DISTANCE * 78); if (Math.abs(y - H * row) < 34 * dpr) y -= (84 + i * 34) * dpr; // a name hangs below its boat: clear the player's own
       const x = sx((p.x + 1) / 2), col = color(p.id), r = unit * 0.1;
       g.save(); g.translate(x, y); g.globalAlpha = play ? 0.55 : 0.3;
       const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, `${col}38`); gr.addColorStop(1, `${col}00`); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
