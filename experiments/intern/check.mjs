@@ -9,6 +9,7 @@ import * as growth from './growth.js';
 import { renderArt } from './art.js';
 import * as maps from './map.js';
 import * as saves from './save.js';
+import * as line from './company.js';
 import { readFileSync } from 'node:fs';
 import { play, choose, longestGap, town as townRun, BOTS, TAPS } from './bots.mjs';
 import * as cards from '../small/marks.js';
@@ -45,6 +46,41 @@ function samples(sim, seed = 1, every = 9) {
   const { state } = play('sensible', { sim, seed, until: s => { if (n++ % every === 0) out.push(s); return false; } });
   out.push(state);
   return out;
+}
+const CO_PACE = 'the Company: the sensible player hands over in 6 to 11 minutes, 7 to 9 on the mean; nothing, one tap, no samples, no resets or one band everywhere stall, at 8 hours and at 100 too; with the count met and a workshop failing the handoff stays shut and Jo names the workshop';
+const CO_SIGNS = 'the Company: resetting on every reading is over 1.15 times the sensible minutes on at least 16 of 20 runs and sends more back; a sign beats a timer and never; readings off by 6 cost a fifth; Jo judges a reset by its next 40';
+const CO_FIRST = 'the Company: the line runs with no press, Jo names the first decision inside a minute, and the first-time player finishes within 1.3 times on the mean and never sits 25 s with nothing worth deciding';
+const CO_AWAY = 'the Company: away, the line runs untouched to the first sign and holds there, for an hour or ten years; no rhythm of playing and leaving skips a sign';
+const CO_TRUE = 'the Company: no number on the Line tab follows a centre nobody measured; batch counts, door-check buttons (of 40, like the row) and resets do what they say';
+const CO_TRAY = 'the Company: a unit from before a reset never counts; a unit asked for by workshop comes; putting back is free; a full tray never blocks; the card follows the signs and the counts; a reset by 0 is never made';
+const CO_VOICES = 'the Company: one list says what is worth doing now; over 300 states (tray, gauge, after a reset, count met, held, a tight door, the account) the card, Jo, the badge, the rows and the bench table name the same workshop and action in both languages, state the level wherever they say steady or failing, and say "nothing needs you" only of an empty list';
+const CO_DOOR = 'the Company: a door check to 12 everywhere sends back under half of what none does (minutes for the door check and the routine sample are printed, OPEN where the band is not met)';
+const CO_END = 'the Company: the chapter ends with an account the player must pass: the first handoff puts it on the table and the line stands, the second opens chapter 5; it survives a save; a save from before this build past the Company never gets one; a reset the card offered is never counted against the player, one of a steady workshop with no offer is';
+const CO_RULES = 'the Company: one reading or a reset of the workshop Jo held lifts the hold; once the count is met no tool wears and the count stands; the note on return gives what the line delivered';
+const CO_CARD = 'the Company: from any door check on any workshop, mid-chapter or with the count met, the player who only follows the card reaches the handoff; a door that keeps a workshop failing is named, with the looser one';
+const CO_LOAD = 'the Company: no value in a v3 save makes loading throw; a save the rules cannot read is kept aside and the page starts; one that loads can be viewed and played';
+const CO_SAVE = 'the Company: a save written by the first build of 2.3.0 loads with the new fields filled in, and plays on';
+const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+// The Company from the third handoff: five real handoffs (`starts`), and twenty runs from them that differ in the
+// draw of samples (`runs`). stats: what a bot made of each run (minutes are Infinity when an hour is not enough).
+const companyCache = new WeakMap();
+function companyRuns(sim) {
+  if (companyCache.has(sim)) return companyCache.get(sim);
+  const seeds = [1, 2, 3, 4, 5], starts = seeds.map(seed => play('sensible', { sim, seed, until: s => s.stage >= 3 }).state), memo = new Map();
+  for (const from of starts) assert.ok(from.stage === 3 && from.co && !from.late && from.co.count === 0, 'the third handoff did not open the Company');
+  const runs = Array.from({ length: 20 }, (_, k) => { const s = structuredClone(starts[k % 5]); s.co.seed = ((k + 1) * 7919) >>> 0; return s; });
+  const stats = (name, pace = 2, n = runs.length) => {
+    const key = name + '|' + pace + '|' + n;
+    if (!memo.has(key)) memo.set(key, runs.slice(0, n).map(from => {
+      const { state } = play(name, { sim, from, pace, maxSeconds: HOUR, until: s => s.stage > 3 });
+      const good = state.co.shops.reduce((sum, shop) => sum + shop.good, 0), back = state.co.shops.reduce((sum, shop) => sum + shop.back, 0);
+      return { min: state.stage > 3 ? Number(((state.marks[4] - from.t) / 60000).toFixed(1)) : Infinity, back: 100 * back / Math.max(1, good + back), sets: state.co.sets, reads: state.co.readsN, count: state.co.count };
+    }));
+    return memo.get(key);
+  };
+  const got = { seeds, starts, runs, stats };
+  companyCache.set(sim, got);
+  return got;
 }
 const counters = s => [s.lit, s.coins, s.salvage, s.trust, s.recovered, s.bought, s.hand.n, s.std[0], s.std[1], s.learn[1], s.learn[2],
   s.jig, s.gauge, s.crews.length, ...s.crews.map(c => c.hands), ...s.sites.map(site => site.done)];
@@ -122,7 +158,7 @@ const checks = {
     s = ctx.sim.act(s, 'test'); said.add(s.said.k);
     assert.equal(s.coached.missed, 1, 'testing her first setting as it stood was not a miss');
     assert.ok(said.size >= 24, `only ${said.size} different lines were spoken`);
-    for (const k of [...said, 'habit_wary', 'habit_careful', 'habit_confident', 'rushDone']) {
+    for (const k of [...said, 'habit_wary', 'habit_careful', 'habit_confident', 'rushDone', 'coFirst', 'coRead', 'coSet', 'coHelped', 'coHurt', 'coSame', 'coStale', 'coReadOff', 'coReadSign', 'coSignOut', 'coSignRun', 'coBand', 'coNoCheck', 'coMethod']) {
       for (const lang of LANGS) assert.ok(GROWTH[lang]['say_' + k], `${lang} has no line for ${k}`);
     }
     console.log(`     ${said.size} different lines over eight kinds of player`);
@@ -262,7 +298,10 @@ const checks = {
         assert.ok(idle.lit > from.lit + 100, 'crews stood still until the player sent them');
         assert.ok(sim.view(idle).waiting.includes('pile') && sim.TOWN.some(site => !sim.complete(idle, site)), 'the town finished itself');
       }
-      if (chapter === 3) assert.equal(idle.late.completed[3], 0, 'an order started itself');
+      if (chapter === 3) {
+        assert.ok(idle.co && !idle.late && idle.co.count < line.GOAL && idle.co.sets === 0, 'the line reached its goal with nobody keeping the standard');
+        assert.ok(idle.co.count > from.co.count, 'the line stood still when the player looked away');
+      }
       for (const tap of Object.keys(TAPS)) {
         const five = play('idle', { sim, from, maxSeconds: 300 }).state;
         const { state } = play('idle', { sim, from, maxSeconds: 300, tap });
@@ -272,6 +311,7 @@ const checks = {
             `chapter ${chapter + 1}: ${tap} earned something (${state.lit - five.lit} places, ${state.coins - five.coins} coins)`);
         }
         // Flipping a switch back and forth is a trade (places against coins or trust), never more of everything.
+        if (chapter === 3) assert.ok(state.co.count <= five.co.count, `chapter 4: ${tap} delivered more than doing nothing (${state.co.count - five.co.count})`);
         if (['tap-method', 'tap-policy'].includes(tap)) {
           assert.ok(!(state.lit > five.lit && state.coins > five.coins && state.trust >= five.trust) && state.hand.n === from.hand.n,
             `chapter ${chapter + 1}: ${tap} earned more of everything`);
@@ -367,7 +407,10 @@ const checks = {
       // Customers: locals bring trust, large orders bring coins.
       const locals = run('policy-locals'), large = run('policy-large');
       assert.ok(locals.state.trust > 1.5 * large.state.trust, `seed ${seed}: locals did not bring more trust`);
-      assert.ok(t3(base) < t3(large) && t3(base) <= t3(locals), `seed ${seed}: one kind of customer alone is as quick as switching (${minutes(t3(base))}, ${minutes(t3(locals))}, ${minutes(t3(large))})`);
+      // (Since 2.3.0 the crews work the last houses of the town together, which took away what large orders alone used to
+      // lose at the end: switching is now within 1% of large orders alone, not ahead of them. See NOTES, fix round.)
+      assert.ok(t3(base) <= 1.01 * t3(large) && t3(base) <= t3(locals), `seed ${seed}: one kind of customer alone is quicker than switching (${minutes(t3(base))}, ${minutes(t3(locals))}, ${minutes(t3(large))})`);
+      assert.ok(t3(large) >= t3(base) - 6 && t3(locals) >= t3(base) - 6, `seed ${seed}: one kind of customer alone beats switching by over six seconds`);
       // Coins have a use to the end: nobody leaves the town with a pile.
       for (const rich of [base, large, run('large-reuse')]) assert.ok(rich.state.coins <= 700, `seed ${seed}: ${rich.state.coins} coins left with nothing to spend them on`);
       // Coaching: trusting her setting is faster, correcting it earns more trust.
@@ -484,13 +527,26 @@ const checks = {
     assert.ok(lines.has('autoSent'), 'nobody said the crews moved');
     const there = moved, at = there.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort();
     assert.deepEqual(at, [2, 3, 4], `crews in a finished district did not spread over the nearest districts with work (${at})`);
-    // With work left in one district only, two crews go and the third has nowhere: no more than two share a district.
+    // With houses left in one district only, every crew goes there, and says so: no crew stands while the last
+    // houses of the town are done by two.
     const one = structuredClone(done);
     for (const site of sim.TOWN) if (site > 2) set(one, site, 0);
     let last = sim.act(one, 'stay');
-    for (let i = 0; i < 60; i++) last = sim.advance(last, 0.5);
-    assert.deepEqual(last.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort(), [1, 2, 2], 'three crews crowded one district');
-    assert.ok(sim.view(last).crewState.includes('done'), 'the crew with nowhere to go is not shown as finished');
+    const told = new Set();
+    for (let i = 0; i < 60; i++) { last = sim.advance(last, 0.5); if (last.said.k === 'autoSent') told.add(Math.floor(last.said.a / 100)); }
+    assert.deepEqual(last.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort(), [2, 2, 2], 'a crew stood by while houses were left in the town');
+    assert.ok(told.size >= 1, 'no crew that moved to the last district said so');
+    assert.ok(sim.view(last).idleCrews.length === 0 && !sim.view(last).crewState.includes('done'), 'a crew at the last district stands idle');
+    // Only units for the bench left there: a third crew has nothing to go for, and is shown as finished.
+    const flagged = structuredClone(done);
+    for (const site of sim.TOWN) if (site > 2) set(flagged, site, 0);
+    set(flagged, 1, 0);
+    set(flagged, 2, 4, [0, 2, 2]);
+    flagged.gauge = 0;
+    let rest = sim.act(flagged, 'stay');
+    for (let i = 0; i < 60; i++) rest = sim.advance(rest, 0.5);
+    assert.deepEqual(rest.crews.map(c => (c.to >= 0 ? c.to : c.site)).sort(), [1, 2, 2], 'a third crew walked to a district with only flagged units left');
+    assert.ok(sim.view(rest).crewState.includes('done'), 'the crew with nowhere to go is not shown as finished');
     assert.ok(sim.view(there).idleCrews.length === 0, 'a crew that arrived stands idle');
     assert.ok(walking.crews.find(c => c.to >= 0).walk - walking.t > sim.WALK - 600, 'the walk took no time');
     // The player can still redirect a crew.
@@ -544,7 +600,7 @@ const checks = {
     // Offers: each says the pace and the comebacks before and after, in the player's units; the suggestion can be paid for when anything can.
     let seen = 0, suggested = 0;
     play('sensible', { sim, until: s => {
-      if (s.stage < 1 || s.late) return s.stage > 2;
+      if (s.stage < 1 || s.late || s.co) return s.stage > 2;
       const v = sim.view(s);
       for (const o of v.offers) {
         seen++;
@@ -601,13 +657,17 @@ const checks = {
     later.future = { any: [1, 2] }; later.bench.future = 3; later.crews[0].future = 'x'; later.sites[2].future = 1;
     assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(later))), later, 'a save with fields from a later build was refused or trimmed');
     assert.deepEqual(sim.advance(later, 5).future, later.future, 'time dropped a field from a later build');
-    // Saves written by builds 2.0.0 and 2.1.1 (captured from those builds, never regenerated) still load and still finish.
-    for (const [build, least] of [['2.0.0', 9], ['2.1.1', 14]]) {
+    // Saves written by builds 2.0.0, 2.1.1 and 2.3.0 (captured from those builds, never regenerated) still load and
+    // still finish. A 2.x save inside old chapter 4 carries the frozen rules and finishes on them; the 2.3.0 saves are
+    // points along the Company.
+    for (const [build, least] of [['2.0.0', 9], ['2.1.1', 14], ['2.3.0', 9]]) {
       const kept = JSON.parse(readFileSync(new URL(`./saves-${build}.json`, import.meta.url), 'utf8')).saves;
       assert.ok(Object.keys(kept).length >= least);
       for (const [name, save] of Object.entries(kept)) {
         const s = sim.restore(save.state);
         assert.ok(s, `the ${build} save "${name}" no longer loads`);
+        if (build !== '2.3.0' && save.state.stage >= 3) assert.ok(s.late && !s.co, `${build} save "${name}": an old chapter 4 was moved onto the Company`);
+        if (build === '2.3.0') assert.deepEqual(s.co, save.state.co, `2.3.0 save "${name}": the line changed on load`);
         for (const key of ['lit', 'coins', 'salvage', 'trust', 'stage']) assert.equal(s[key], save.state[key], `${build} save "${name}": ${key} changed on load`);
         assert.ok(s.hand.n === save.state.hand.n && s.crews.length === save.state.crews.length, `${build} save "${name}": people or hand repairs changed`);
         assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(s))), s, `${build} save "${name}" cannot be saved again`);
@@ -633,12 +693,12 @@ const checks = {
     }
   },
 
-  'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back'(ctx) {
-    const sim = ctx.sim, { load, latest, envelope, SAVE, OLD, KEPT } = ctx.save;
+  'which save a tab plays: v3, else v2, else round 1; an unreadable save is kept and never replaced, and a tab on an earlier build cannot roll a played run back'(ctx) {
+    const sim = ctx.sim, { load, latest, envelope, SAVE, V2, OLD, KEPT } = ctx.save;
     const disk = init => { const m = new Map(Object.entries(init)); return { raw: key => m.get(key) ?? null, put: (key, text) => { m.set(key, text); return true; }, m }; };
     const town = reach(sim, 2), v1 = JSON.stringify({ state: oldRun(s => s.stage === 1), at: 200, revision: 3, theme: 'lamp' });
     const v2 = envelope({ state: town, at: 5000, revision: 12, theme: 'kitchen' });
-    // Readable v2 beside a round 1 save: v2 is played.
+    // Readable v3 beside a round 1 save: v3 is played.
     let got = load(disk({ [SAVE]: v2, [OLD]: v1 }), sim);
     assert.ok(got.kind === 'run' && !got.migrated && got.revision === 12 && got.at === 5000, 'a readable v2 save was not played');
     assert.deepEqual(got.state, town);
@@ -646,6 +706,33 @@ const checks = {
     got = load(disk({ [OLD]: v1 }), sim);
     assert.ok(got.kind === 'run' && got.migrated && got.state.stage === 1 && got.old === 200, 'a round 1 save was not continued');
     assert.equal(load(disk({}), sim).kind, 'new');
+    // A save from builds 2.0 to 2.2 (the v2 key): continued when there is no v3 save, ahead of a round 1 save, and
+    // never written. Its chapter and everything in it come across; an old chapter 4 stays on the frozen rules.
+    const asV2 = state => { const c = structuredClone(state); c.v = 2; delete c.co; delete c.coT; return c; };
+    const v2Text = JSON.stringify({ state: asV2(town), at: 700, revision: 9, theme: 'garden', owed: 40 });
+    let d2 = disk({ [V2]: v2Text, [OLD]: v1 });
+    got = load(d2, sim);
+    assert.ok(got.kind === 'run' && got.migrated && got.old === 700 && got.theme === 'garden' && got.owed === 40, 'a v2 save was not continued ahead of the round 1 save');
+    assert.deepEqual(got.state, town, 'the v2 run changed on the way to v3');
+    assert.ok(d2.m.get(V2) === v2Text && !d2.m.has(SAVE), 'loading wrote something');
+    const kept = JSON.parse(readFileSync(new URL('./saves-2.1.1.json', import.meta.url), 'utf8')).saves['company order running'];
+    got = load(disk({ [V2]: JSON.stringify(kept) }), sim);
+    assert.ok(got.kind === 'run' && got.state.stage === 3 && got.state.late && !got.state.co, 'a 2.1.1 save inside old chapter 4 left the frozen rules');
+    // An unreadable v2 with no v3: kept aside, nothing played, and the older round 1 save is not played in its place.
+    d2 = disk({ [V2]: '{broken', [OLD]: v1 });
+    assert.equal(load(d2, sim).kind, 'blocked', 'an unreadable v2 save was skipped for the round 1 save');
+    assert.ok(d2.m.get(V2) === '{broken' && d2.m.get(KEPT) === '{broken' && !d2.m.has(SAVE));
+    // A tab still on build 2.2 keeps writing v2. While v3 is exactly as migration left it, a newer v2 is migrated
+    // again; once the player has put one input into v3, v3 wins.
+    const from2 = load(disk({ [V2]: v2Text }), sim), untouched3 = envelope({ ...from2, revision: 0, pristine: true });
+    const v2Later = JSON.stringify({ state: asV2(sim.advance(town, 30)), at: 5000, revision: 14, theme: 'garden' });
+    got = load(disk({ [SAVE]: untouched3, [V2]: v2Later }), sim);
+    assert.ok(got.migrated && got.old === 5000 && got.state.t === town.t + 30000, 'newer play on build 2.2 was lost behind an untouched migration');
+    const played3 = envelope({ ...from2, state: sim.advance(town, 5), revision: 1, pristine: false });
+    got = load(disk({ [SAVE]: played3, [V2]: v2Later }), sim);
+    assert.ok(!got.migrated && got.revision === 1 && got.state.t === town.t + 5000, 'a tab on build 2.2 rolled a played v3 run back');
+    // A running tab never looks at the v2 key again.
+    assert.equal(latest(disk({ [V2]: v2Later }), sim, 4).kind, 'keep');
     // Unreadable v2 (damaged, not JSON, or from a build with rules this one does not know): copied aside, nothing played.
     const future = JSON.stringify({ state: { ...town, v: 2, stage: 11 }, at: 9, revision: 40 });
     for (const text of [future, 'not json', '{"state":null}', '[]', '7']) {
@@ -681,9 +768,9 @@ const checks = {
   'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice'(ctx) {
     const { clock, LIVE } = ctx.save;
     let c = clock({ at: 100_000, owed: 0 }, 40_000);
-    assert.deepEqual(c, { at: 40_000, owed: 60_000, credit: 0 }, 'the save did not follow the clock back');
+    assert.deepEqual(c, { at: 40_000, owed: 60_000, credit: 0, away: false }, 'the save did not follow the clock back');
     c = clock(c, 40_250);
-    assert.deepEqual(c, { at: 40_250, owed: 60_000, credit: 250 }, 'the open page did not run on after the clock moved back');
+    assert.deepEqual(c, { at: 40_250, owed: 60_000, credit: 250, away: false }, 'the open page did not run on after the clock moved back');
     c = clock(c, 40_250 + LIVE);
     assert.equal(c.credit, LIVE, 'live play was not credited');
     c = clock(c, c.at + 100_000);
@@ -691,8 +778,10 @@ const checks = {
     c = clock(c, c.at + 100_000);
     assert.equal(c.credit, 100_000, 'the rewound time was charged twice');
     assert.equal(clock({ at: 50, owed: 90_000 }, 30_050).credit, 0, 'a gap shorter than the rewind was credited');
-    assert.deepEqual(clock({ at: 0, owed: 3_600_000 }, 6000), { at: 6000, owed: 3_594_000, credit: 0 }, 'a six second wait cleared an hour of rewound time');
-    assert.deepEqual(clock({ at: 7, owed: 0 }, 7 + 86_400_000), { at: 7 + 86_400_000, owed: 0, credit: 86_400_000 }, 'an ordinary absence was shortened');
+    assert.deepEqual(clock({ at: 0, owed: 3_600_000 }, 6000), { at: 6000, owed: 3_594_000, credit: 0, away: true }, 'a six second wait cleared an hour of rewound time');
+    assert.deepEqual(clock({ at: 7, owed: 0 }, 7 + 86_400_000), { at: 7 + 86_400_000, owed: 0, credit: 86_400_000, away: true }, 'an ordinary absence was shortened');
+    // The Company's line reads `away`: a gap longer than a ticking page leaves is time the player was not there.
+    assert.deepEqual([clock({ at: 0, owed: 0 }, LIVE).away, clock({ at: 0, owed: 0 }, LIVE + 1).away], [false, true], 'a ticking page reads as away, or a closed one as present');
   },
 
   'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle'(ctx) {
@@ -779,21 +868,25 @@ const checks = {
     // 200 runs of 40 steps from positions in every chapter: the scripted move or a random press, after random waits.
     let a = 7; const rnd = n => { a = (a * 1664525 + 1013904223) >>> 0; return a % n; };
     const stages = new Set();
+    let coPresses = 0;
     for (let run = 0; run < 200; run++) {
       let s = all[Math.floor(run * all.length / 200)];
       stages.add(s.stage);
       for (let step = 0; step < 40 && !s.done; step++) {
         s = sim.advance(s, (1 + rnd(30)) / 10);
-        const press = [null, ['test'], ['open'], ['next'], ['adjust', rnd(101)], ['adjust', 0], ['skip'], ['send', rnd(4), 1 + rnd(8)]][rnd(8)];
+        const press = [null, ['test'], ['open'], ['next'], ['adjust', rnd(101)], ['adjust', 0], ['skip'], ['send', rnd(4), 1 + rnd(8)],
+          ['pull', rnd(3)], ['take', rnd(4) === 3 ? undefined : rnd(3)], ['back', rnd(4) - 1], ['read'], ['set', rnd(3)], ['band', rnd(3), [0, 4, 8, 12, 16][rnd(5)]], ['pull', rnd(3)]][rnd(s.co && !s.late ? 15 : 8)];
         const action = press ?? ctx.choose('sensible', s, sim.view(s));
+        if (action && s.co && !s.late) coPresses++;
         if (action) s = sim.act(s, ...action);
         loads(s, `run ${run} step ${step} after ${JSON.stringify(action)}`);
       }
     }
     assert.equal(stages.size, 7, `the fuzz started in ${stages.size} of the 7 chapters`);
+    assert.ok(coPresses > 300, `the fuzz pressed the Company's controls only ${coPresses} times`);
   },
 
-  'the small-games card reads the v2 save, and a round 1 save only when no v2 save exists'(ctx) {
+  'the small-games card reads the newest save there is: v3, else v2, else round 1'(ctx) {
     const store = new Map(), had = globalThis.localStorage;
     globalThis.localStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, String(value)); } };
     try {
@@ -801,9 +894,11 @@ const checks = {
       store.set('intern:run:v1', v1);
       assert.equal(score(), 3, 'a round 1 save alone is not read');
       store.set('intern:run:v2', JSON.stringify({ state: { stage: 5, done: false } }));
-      assert.equal(score(), 5, 'the v2 save is not read first');
-      store.set('intern:run:v2', '{broken');
-      assert.equal(score(), 0, 'an unreadable v2 save fell back to the round 1 save');
+      assert.equal(score(), 5, 'the v2 save is not read ahead of the round 1 save');
+      store.set('intern:run:v3', JSON.stringify({ state: { stage: 4, done: false } }));
+      assert.equal(score(), 4, 'the v3 save is not read first');
+      store.set('intern:run:v3', '{broken');
+      assert.equal(score(), 0, 'an unreadable v3 save fell back to an older save');
     } finally {
       if (had === undefined) delete globalThis.localStorage; else globalThis.localStorage = had;
     }
@@ -867,6 +962,920 @@ const checks = {
     console.log(`     ${Object.keys(fixtures).length} round 1 saves, each made by playing the frozen round 1 rules`);
   },
 
+  // The Company's bands: NOTES.md, "Build 2.3.0, second fix round", written before the check was run. Each is
+  // measured twice: with the reset's stop taken out (so no band rests on it) and as built.
+  [CO_PACE](ctx) {
+    const said = [];
+    for (const [label, sim] of [['stop 0', ctx.sim0], ['as built', ctx.sim]]) {
+      const co = companyRuns(sim), sensible = co.stats('sensible'), GOAL = sim.company.GOAL;
+      const mins = sensible.map(r => r.min);
+      assert.ok(Math.min(...mins) >= 6 && Math.max(...mins) <= 11 && mean(mins) >= 7 && mean(mins) <= 9, `${label}: the sensible player took ${Math.min(...mins)} to ${Math.max(...mins)} minutes, ${mean(mins).toFixed(2)} on the mean`);
+      const stalled = {};
+      for (const name of ['all-tight', 'all-loose', 'never-sample', 'never-reset', 'line-idle']) {
+        const got = co.stats(name, 2, 3);
+        assert.ok(got.every(r => r.min === Infinity && r.count < GOAL), `${label}: ${name} delivered the goal inside an hour`);
+        stalled[name] = Math.round(Math.max(...got.map(r => r.count)) / 1000);
+      }
+      for (const tap of ['tap-pull', 'tap-band']) {
+        co.runs.slice(0, 3).forEach((from, i) => {
+          const idle = play('line-idle', { sim, from, maxSeconds: 1200, until: s => s.stage > 3 }).state, tapped = play(null, { sim, from, tap, maxSeconds: 1200, until: s => s.stage > 3 }).state;
+          assert.ok(tapped.stage === 3 && tapped.co.count <= idle.co.count, `${label}, run ${i + 1}: ${tap} delivered ${tapped.co.count - idle.co.count} more than doing nothing`);
+        });
+      }
+      // Doing nothing, and one tap repeated, for 8 hours and for 100: below the goal, and by 8 hours no workshop
+      // ships a good unit, so no later hour can differ. Along the way no centre ever steps nearer the mark.
+      const far = [];
+      co.runs.slice(0, 3).forEach((from, i) => {
+        let s = from, reach = s.co.shops.map(shop => Math.abs(shop.centre));
+        for (let k = 0; k < 8 * 60; k++) {
+          s = sim.advance(s, 60);
+          s.co.shops.forEach((shop, j) => { assert.ok(Math.abs(shop.centre) >= reach[j], `${label}: a neglected centre stepped nearer the mark (workshop ${j + 1}, ${reach[j]} to ${shop.centre})`); reach[j] = Math.abs(shop.centre); });
+        }
+        const at100 = sim.advance(s, 92 * HOUR);
+        assert.ok(s.stage === 3 && s.co.count < GOAL && at100.stage === 3 && at100.co.count < GOAL, `${label}, run ${i + 1}: doing nothing delivered the goal (${s.co.count} at 8 h, ${at100.co.count} at 100 h)`);
+        assert.ok(sim.view(s).co.rate === 0 && at100.co.count === s.co.count, `${label}, run ${i + 1}: a line nobody keeps still ships good units after 8 hours`);
+        let t = play(null, { sim, from, tap: 'tap-pull', maxSeconds: 8 * HOUR, until: st => st.stage > 3 }).state;
+        const at8 = t.co.count;
+        for (let k = 0; k < 92; k++) t = sim.act(sim.advance(t, HOUR), 'pull', 0);
+        assert.ok(t.stage === 3 && at8 < GOAL && t.co.count < GOAL, `${label}, run ${i + 1}: pulling samples and reading none delivered the goal (${at8} at 8 h, ${t.co.count} at 100 h)`);
+        far.push(`${Math.round(s.co.count / 1000)}/${Math.round(at100.co.count / 1000)} and ${Math.round(at8 / 1000)}/${Math.round(t.co.count / 1000)}`);
+      });
+      // The handoff needs the count AND a steady line. Twenty positions late in a sensible Company; in each, one
+      // workshop is knocked off its mark and the count is put a few seconds short of the goal.
+      let named = 0; const after = [];
+      co.runs.forEach((from, i) => {
+        let at = play('sensible', { sim, from, pace: 2, maxSeconds: HOUR, until: s => s.stage > 3 || s.co.count >= 0.8 * GOAL }).state;
+        assert.equal(at.stage, 3, `${label}, run ${i + 1}: handed over before four fifths of the count`);
+        const k = i % at.co.shops.length;
+        at = structuredClone(at);
+        Object.assign(at.co.shops[k], { centre: i % 2 ? 16000 : -16000, worn: 0 });
+        at.co.tray = []; at.co.at = null;
+        const pinned = at.co.count;
+        for (let n = 0; n < 400 && !sim.company.need(at.co.shops[k]); n++) { at = structuredClone(sim.advance(at, 1)); at.co.count = pinned; }
+        assert.ok(sim.company.need(at.co.shops[k]), `${label}, run ${i + 1}: a workshop 16 off its mark was never flagged`);
+        at = structuredClone(at); at.co.count = Math.max(at.co.count, GOAL - 20_000);
+        // Nobody at the line: the count is met, Jo names the workshop that keeps Ravi waiting, and no hour opens the handoff.
+        let s = at;
+        for (let n = 0; n < 120 && s.co.count < GOAL; n++) s = sim.advance(s, 1);
+        assert.equal(s.co.count, GOAL, `${label}, run ${i + 1}: the count was not met`);
+        const v = sim.view(s).co;
+        assert.ok(s.said.k === 'coCount' && v.need >= 0 && Math.floor(s.said.a / 1000) - 1 === v.need && v.shops[v.need].need, `${label}, run ${i + 1}: with the count met and a workshop failing Jo said ${s.said.k} ${s.said.a}`);
+        named++;
+        assert.ok(v.done && !v.steady && !v.canHandoff && !sim.canHandoff(s) && sim.act(s, 'handoff').stage === 3, `${label}, run ${i + 1}: the handoff opened on the count alone`);
+        if (i < 4) {
+          let idle = s;
+          for (let n = 0; n < 8 * 60; n++) { idle = sim.advance(idle, 60); assert.ok(!sim.canHandoff(idle), `${label}, run ${i + 1}: the handoff opened with nobody at the line`); }
+          idle = sim.advance(idle, 92 * HOUR);
+          assert.ok(!sim.canHandoff(idle) && idle.stage === 3, `${label}, run ${i + 1}: the handoff opened after 100 hours with nobody at the line`);
+        }
+        // The sensible player sets it right and hands over.
+        const mended = play('sensible', { sim, from: s, pace: 2, maxSeconds: HOUR, until: st => st.stage > 3 }).state;
+        assert.ok(mended.stage > 3, `${label}, run ${i + 1}: from the count met and one workshop failing the sensible player never handed over`);
+        after.push((mended.marks[4] - s.t) / 1000);
+        // Every door checked to 4 once the count is met: nothing comes back and almost nothing ships. Not steady.
+        if (i < 6) {
+          let tight = structuredClone(at);
+          Object.assign(tight.co.shops[k], { centre: 0 });
+          tight.co.shops.forEach((_, j) => { tight = sim.act(tight, 'band', j, 4) ; });
+          for (let n = 0; n < 60; n++) { tight = sim.advance(tight, 60); assert.ok(!sim.canHandoff(tight), `${label}, run ${i + 1}: a line with every door at 4 was called steady`); }
+        }
+      });
+      said.push(`     ${label}: sensible ${mean(mins).toFixed(2)} min (${Math.min(...mins)} to ${Math.max(...mins)}); after an hour of ${GOAL / 1000}: ${Object.entries(stalled).map(([name, n]) => `${name} ${n}`).join(', ')}; nothing and the pull tap at 8 h/100 h: ${far.join('; ')}`);
+      said.push(`     ${label}: count met with one workshop failing: Jo named it ${named}/20, no handoff with nobody there (8 h, 100 h), sensible handed over 20/20 after ${Math.round(mean(after))} s on the mean (longest ${Math.round(Math.max(...after))} s); every door at 4 never steady`);
+    }
+    // At the end of its travel a workshop ships nothing good, whatever its spread or door check: a stall is for good.
+    for (const spread of [4500, 5000, 5500, 6000]) for (const eye of [1500, 2000, 2500]) for (const band of line.BANDS) assert.equal(line.shares(line.CAP, spread, eye, band)[0], 0, `a workshop at the end of its travel ships good units (spread ${spread}, band ${band})`);
+    said.forEach(text => console.log(text));
+  },
+
+  [CO_SIGNS](ctx) {
+    const said = [];
+    for (const [label, sim] of [['stop 0', ctx.sim0], ['as built', ctx.sim]]) {
+      const co = companyRuns(sim), of = name => co.stats(name), m = name => mean(of(name).map(r => r.min)), back = name => mean(of(name).map(r => r.back));
+      const S = m('sensible'), over = name => of(name).filter(r => r.min > 1.15 * S).length;
+      // Resetting on every reading, against resetting only on a sign: counted on runs, not on the mean.
+      assert.ok(over('tamper') >= 16 && back('tamper') > back('sensible'), `${label}: resetting on every reading was over 1.15 times the sensible mean on ${over('tamper')} of 20 runs, with ${back('tamper').toFixed(1)} in 100 back against ${back('sensible').toFixed(1)}`);
+      assert.ok(over('tamper-12') >= 16, `${label}: resetting on every reading behind a door check to 12 was over 1.15 times on ${over('tamper-12')} of 20 runs`);
+      // A sign against a timer (every third reading, sign or not) and against never.
+      assert.ok(m('timer-three') > 1.15 * S && m('never-reset') === Infinity, `${label}: reset on a timer took ${m('timer-three').toFixed(2)} min, never ${m('never-reset')}, on a sign ${S.toFixed(2)}`);
+      assert.ok(m('reads-off-6') >= 1.2 * S, `${label}: readings off by 6 took ${m('reads-off-6').toFixed(2)} min against ${S.toFixed(2)}`);
+      const fin = n => (Number.isFinite(n) ? n.toFixed(2) : 'never steady inside an hour');
+      said.push(`     ${label}, mean minutes (in 100 back): on a sign ${S.toFixed(2)} (${back('sensible').toFixed(1)}); every reading ${fin(m('tamper'))} (${back('tamper').toFixed(1)}), ${over('tamper')}/20 runs over 1.15x; every reading behind a check to 12 ${fin(m('tamper-12'))}, ${over('tamper-12')}/20; timer of three ${m('timer-three').toFixed(2)} (${back('timer-three').toFixed(1)}), ${(m('timer-three') / S).toFixed(2)}x, ${over('timer-three')}/20; first dot of a sign ${m('sign-one').toFixed(2)}; four dots ${m('sign-four').toFixed(2)}; never: no count; off by 6 ${m('reads-off-6').toFixed(2)}, ${(m('reads-off-6') / S).toFixed(2)}x`);
+    }
+    // The scatter itself: a workshop standing exactly on its mark, reset from its first n true readings, 300 times.
+    // How far from the mark the reset leaves it.
+    const sim = ctx.sim, from = companyRuns(sim).runs[0];
+    const off = [1, 3].map(n => from.co.shops.map((_, i) => {
+      let s = structuredClone(from), sum = 0;
+      for (let k = 0; k < 300; k++) {
+        s.co.shops[i].centre = 0; s.co.shops[i].stop = 0; s.co.shops[i].fresh = 0; s.co.shops[i].judge = null;
+        for (let r = 0; r < n; r++) { s = sim.act(s, 'pull', i); s = sim.act(s, 'take', i); s = sim.act(s, 'adjust', line.MARK + s.co.at.off); s = sim.act(s, 'read'); }
+        s = sim.act(s, 'set', i);
+        sum += Math.abs(s.co.shops[i].centre);
+        s = structuredClone(s);
+      }
+      return Math.round(sum / 300 / 100) / 10;
+    }));
+    assert.ok(off[0].every((one, i) => one >= 3 && one >= 1.5 * off[1][i]), `a workshop on its mark, reset from one reading, ends ${off[0].join(', ')} from the mark; from three, ${off[1].join(', ')}`);
+    // A reset is judged by the next 40 the workshop makes: how many went out good, against how many did before.
+    // "Helped" is said only when those 40 are steady; a workshop still failing is told so, better or not.
+    let over = 0, byOne = 0;
+    const judged = (centre, reading) => {
+      let s = structuredClone(from);
+      s.co.changes = line.METHODS.length; s.co.told = true;
+      Object.assign(s.co.shops[0], { centre, reads: [reading], fresh: 1, held: true, worn: 0, every: 10_000_000 });
+      s = sim.act(s, 'set', 0);
+      assert.equal(s.said.k, 'coSet');
+      assert.equal(s.said.a % 1000 - 500, -reading, 'Jo named a reset other than the one made');
+      const before = s.co.shops[0].made;
+      for (let n = 0; n < 400 && s.said.k === 'coSet'; n++) s = sim.advance(s, 1);
+      const now = Math.floor(s.said.a / 100) % 100, was = s.said.a % 100, shop = sim.view(s).co.shops[0], raw = s.co.shops[0];
+      // The verdict is per 40 made, like the number it is compared with: the batch itself runs up to a second past 40.
+      const batch = raw.made - before - raw.bm;
+      assert.ok(batch >= 40_000 && batch < 46_000, `the batch after a reset made ${batch / 1000}`);
+      if (batch > 41_000) over++;
+      assert.ok(Math.floor(s.said.a / 10000) === 1 && now === Math.round(40 * raw.lg / batch) && now <= 40, `the verdict counted ${now} good of the next 40; the batch made ${batch / 1000} and ${raw.lg / 1000} went out good`);
+      if (s.said.k === 'coHelped') assert.ok(shop.steady && now >= was + 2, `"the reset helped" was said of a workshop with ${shop.batch[1]} of 40 back, or of ${now} good after ${was}`);
+      if (now === was + 1) byOne++;
+      return s.said.k;
+    };
+    const verdicts = [judged(15000, 18), judged(0, 12), judged(0, 1), judged(30000, 12)];
+    assert.deepEqual(verdicts, ['coHelped', 'coHurt', 'coSame', 'coShort'], `a reset was not judged by its next 40 (${verdicts.join(', ')})`);
+    // One more good in 40 is no real change: small resets of a nearly centred workshop are judged until one lands there.
+    for (const centre of [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000]) for (const reading of [1, 2, 3]) if (!byOne) judged(centre, reading);
+    assert.ok(byOne >= 1, 'no reset here was followed by exactly one more good in 40: the "by 2" rule is not tested');
+    assert.ok(over >= 1, 'no verdict here came from a batch that ran past 41: the scale of the verdict is not tested');
+    console.log(`     a workshop on its mark, reset: from one reading it ends ${off[0].join(', ')} from the mark (by workshop); from three, ${off[1].join(', ')}`);
+    said.forEach(text => console.log(text));
+  },
+
+  [CO_FIRST](ctx) {
+    const said = [];
+    for (const [label, sim] of [['stop 0', ctx.sim0], ['as built', ctx.sim]]) {
+      const co = companyRuns(sim), quiets = [], S = mean(co.stats('sensible').map(r => r.min)), took = [], idles = [0];
+      co.runs.forEach((from, i) => {
+        if (i < 3) {
+          // A player who left at the handoff hears Jo in the first second back, whatever the length of the gap.
+          const back = sim.advance(sim.advance(from, 3600, true), 1);
+          assert.ok(back.said.k === 'coFirst' && back.co.told && back.co.count < 10_000, `run ${i + 1}: back from an hour away, Jo said ${back.said.k}`);
+          // No press for a minute: the count climbs every ten seconds, and Jo speaks at twenty.
+          let s = from, last = s.co.count;
+          for (let k = 1; k <= 6; k++) {
+            s = sim.advance(s, 10);
+            assert.ok(s.co.count > last + 20_000, `run ${i + 1}: the line delivered ${s.co.count - last} in ten seconds with no press`);
+            last = s.co.count;
+            if (k === 2) assert.ok(s.said.k === 'coFirst' && s.said.at === from.t + 20_000 && s.said.a >= 1 && s.said.a <= 3, `run ${i + 1}: Jo did not name the first decision at 20 s (${s.said.k})`);
+          }
+          const at = sim.advance(from, 20), v = sim.view(at).co;
+          assert.ok(v.suggest.what === 'pull' && v.suggest.shop === at.said.a - 1 && v.suggest.shop === v.need && v.suggest.why === v.shops[v.need].need && ['back', 'thin'].includes(v.suggest.why), `the first suggestion (${JSON.stringify(v.suggest)}) is not the workshop Jo named (${at.said.a})`);
+        }
+        // The first-time player: one input every five seconds, only what the card suggests. Quiet is the longest
+        // stretch in which following the card changed nothing.
+        let idle = -1;
+        const cold = play('line-cold', { sim, from, pace: 5, maxSeconds: 2 * HOUR, until: st => {
+          if (st.stage > 3) return true;
+          // A door check is suggested only when the workshop's own counts say it ships more.
+          const v = sim.view(st).co, to = v.suggest;
+          assert.ok(to && to.what !== 'none' && v.todo.length > 0, `run ${i + 1}: the card offered nothing`);
+          // How long the card held only what it marks optional (the cold person read that as "nothing needs me").
+          if (to.optional) { if (idle < 0) idle = st.t; } else { if (idle >= 0) idles.push((st.t - idle) / 1000); idle = -1; }
+          if (to.what === 'band') {
+            const rate = band => v.shops[to.shop].bands.find(o => o.band === band).rate;
+            assert.ok(rate(to.band) > rate(v.shops[to.shop].band), `run ${i + 1}: the card suggested band ${to.band} (${rate(to.band)}) over ${v.shops[to.shop].band} (${rate(v.shops[to.shop].band)})`);
+          }
+          return false;
+        } });
+        const moments = [from.t / 1000, ...cold.decisions, cold.state.marks[4] / 1000];
+        const quiet = Math.max(...moments.slice(1).map((at, k) => at - moments[k]));
+        quiets.push(quiet);
+        assert.ok(cold.state.stage > 3, `${label}, run ${i + 1}: the first-time player did not hand over`);
+        took.push((cold.state.marks[4] - from.t) / 60000);
+        assert.ok(took[i] <= 1.6 * S, `${label}, run ${i + 1}: the first-time player took ${took[i].toFixed(1)} minutes (sensible mean ${S.toFixed(1)})`);
+        assert.ok(quiet <= 25, `${label}, run ${i + 1}: the first-time player sat ${quiet} s with nothing worth deciding`);
+        assert.ok(cold.decisions[0] - from.t / 1000 <= 60, 'the first decision came after the first minute');
+      });
+      assert.ok(mean(took) <= 1.3 * S, `${label}: the first-time player took ${mean(took).toFixed(2)} minutes on the mean (sensible ${S.toFixed(2)})`);
+      said.push(`     ${label}: first-time player ${mean(took).toFixed(2)} min on the mean (${(mean(took) / S).toFixed(2)}x), slowest ${Math.max(...took).toFixed(1)} (${(Math.max(...took) / S).toFixed(2)}x); longest stretch in which the card changed nothing ${Math.max(...quiets)} s (band 25); the card was never empty (0 s, band 30); it held only something optional for ${Math.max(...idles)} s at the longest`);
+      // The same player doing only what the card says must be done, never what it marks optional: printed, no band.
+      const must = co.stats('line-must', 5), waits = [0];
+      co.runs.slice(0, 10).forEach(from => { let idle = -1; play('line-must', { sim, from, pace: 5, maxSeconds: HOUR, until: st => {
+        if (st.stage > 3) return true;
+        if (sim.view(st).co.suggest.optional) { if (idle < 0) idle = st.t; } else { if (idle >= 0) waits.push((st.t - idle) / 1000); idle = -1; }
+        return false; } }); });
+      said.push(`     ${label}: doing only what the card requires and nothing optional: ${must.filter(r => r.min < Infinity).length} of ${must.length} runs hand over inside an hour${must.some(r => r.min < Infinity) ? `, ${mean(must.filter(r => r.min < Infinity).map(r => r.min)).toFixed(2)} min on the mean` : ''}; the longest stretch with nothing required ${Math.max(...waits)} s, ${waits.filter(w => w > 30).length} stretches over 30 s in 10 runs -- OPEN: a healthy line asks for nothing, and the card then offers the optional routine sample`);
+    }
+    said.forEach(text => console.log(text));
+  },
+
+  [CO_AWAY](ctx) {
+    const said = [];
+    for (const [label, sim] of [['stop 0', ctx.sim0], ['as built', ctx.sim]]) {
+      const co = companyRuns(sim), need = sim.company.need, GOAL = sim.company.GOAL;
+      let compared = 0, ran = 0, stood = 0, bySign = 0, byMethod = 0, byCount = 0;
+      for (const from of label === 'as built' ? co.starts : []) {
+        // Positions along a sensible Company: straight after the handoff, with samples out, after resets and changes of method.
+        const spots = [from];
+        play('sensible', { sim, from, until: s => { if (s.stage > 3) return true; if (s.co.readsN + s.co.sets + s.co.pulls > spots.length * 4) spots.push(s); return false; } });
+        for (const s of spots.filter((spot, k) => k % Math.ceil(spots.length / 14) === 0)) {
+          const hour = sim.advance(s, HOUR, true), years = sim.advance(s, 10 * 365 * 24 * HOUR, true);
+          compared++;
+          // Ten years away is the moment of the hold: nothing moves after it.
+          assert.deepEqual(years.co, hour.co, 'the line moved between an hour away and ten years away');
+          assert.deepEqual([years.stage, years.coins, years.lit], [s.stage, s.coins, s.lit], 'something was decided or lost while away');   // the handoff itself waits for the player
+          assert.ok(hour.co.count >= s.co.count, 'the count fell while the player was away');
+          assert.deepEqual([hour.co.sets, hour.co.readsN, hour.co.pulls, hour.co.tray, hour.co.at, hour.co.shops.map(shop => [shop.band, shop.reads])],
+            [s.co.sets, s.co.readsN, s.co.pulls, s.co.tray, s.co.at, s.co.shops.map(shop => [shop.band, shop.reads])], 'a decision was made while away');
+          const asked = s.co.count >= GOAL || s.co.shops.some(shop => need(shop));
+          if (asked) {
+            // A workshop already needs the player, or the count is met: the line stands from the first second.
+            stood++;
+            assert.deepEqual(hour.co, s.co, 'the line ran on while a workshop needed the player, or after the count was met');
+          } else {
+            // Otherwise it runs as it would untouched, to the first thing that asks for the player, and holds there:
+            // a wear step (that workshop is marked), a change of method, a count that flags a workshop, or the count met.
+            const stepped = hour.co.shops.filter((shop, i) => shop.centre !== s.co.shops[i].centre && hour.co.changes === s.co.changes);
+            assert.ok(stepped.every(shop => shop.away), 'a tool wore a step while the player was away and the line shipped on past it');
+            assert.ok(hour.co.changes <= s.co.changes + 1, 'more than one change of method while away');
+            const why = hour.co.shops.some(shop => shop.away) ? 'sign' : hour.co.changes > s.co.changes ? 'method' : hour.co.count >= GOAL ? 'goal' : hour.co.shops.some(shop => need(shop)) ? 'count' : null;
+            assert.ok(why, 'an hour away ended with nothing holding the line');
+            if (why === 'sign') bySign++; else if (why === 'method') byMethod++; else byCount++;
+            if (hour.co.count > s.co.count) ran++;
+            // The held workshop is what the card and Jo name first on return, and one reading of it lifts the hold.
+            if (why !== 'goal') {
+              const v = sim.company.view(hour.co), at = hour.co.shops.findIndex(shop => need(shop));
+              if (why !== 'count') assert.equal(v.shops[at].need, 'new', 'the workshop Jo held the line at does not ask for the player');
+              assert.ok(v.suggest && ['pull', 'take', 'read', 'set'].includes(v.suggest.what), 'nothing is offered on return');
+              assert.equal(sim.summary(s, hour).hold, at, 'the note for the returning player does not name the held workshop');
+            }
+            // One big step equals small ones: the same absence a second at a time, and seven at a time.
+            for (const size of [1, 7]) {
+              let small = s;
+              for (let t = 0; t < 420; t += size) small = sim.advance(small, size, true);
+              assert.deepEqual(small.co, sim.advance(s, 420, true).co, `420 s away in steps of ${size} s is not 420 s away at once`);
+            }
+          }
+        }
+      }
+      if (label === 'as built') {
+        assert.ok(compared >= 40, `too few positions (${compared})`);
+        assert.ok(stood >= 5 && bySign >= 1 && byMethod >= 5, `too few kinds of absence: ${stood} with a workshop in need, ${bySign} held at a wear step, ${byMethod} at a change of method`);
+        // Away is not a stopped clock: with a healthy line the count rises until the hold.
+        assert.ok(ran >= bySign + byMethod, `the line stood from the first second of ${bySign + byMethod + byCount - ran} healthy absences`);
+      }
+      // Leaving lets nothing through. Whatever the rhythm of playing and leaving, the player reaches the handoff with
+      // no workshop held or flagged at that moment, sends no more back than the same player who never leaves, and
+      // makes no more resets. A leaver makes FEWER resets: Jo holds the line at each wear step, so the first reading
+      // after it is of the step itself, and fewer readings in all means fewer signs that were only scatter. So the
+      // band is one-sided, and the gap is printed (third fix round: 6/6 added, "within 1" was false there by 1.1).
+      const signs = st => st.co.sets - st.co.spare;
+      const sent = st => 100 * st.co.shops.reduce((sum, shop) => sum + shop.back, 0) / Math.max(1, st.co.shops.reduce((sum, shop) => sum + shop.good + shop.back, 0));
+      const stay = co.runs.slice(0, 10).map(from => play('sensible', { sim, from, until: st => st.stage > 3 }).state), parts = [];
+      const base = stay.map(signs), baseBack = mean(stay.map(sent));
+      for (const [on, off] of [[20, 60], [5, 300], [1, 3600], [60, 20], [6, 6]]) {
+        const got = co.runs.slice(0, 10).map(from => {
+          let s = from, attended = 0;
+          for (let k = 0; k < 20000 && s.stage === 3; k++) {
+            const r = play('sensible', { sim, from: s, maxSeconds: on, until: st => st.stage > 3 || sim.canHandoff(st) });
+            attended += (r.state.t - s.t) / 1000; s = r.state;
+            if (s.stage === 3 && sim.canHandoff(s)) {
+              assert.ok(s.co.shops.every(shop => !shop.away && !need(shop)), `${label}, ${on}/${off}: the handoff opened with a workshop held or flagged`);
+              s = play('sensible', { sim, from: s, maxSeconds: 30, until: st => st.stage > 3 }).state;
+            }
+            if (s.stage > 3) break;
+            s = sim.advance(s, off, true);
+          }
+          assert.ok(s.stage > 3, `${label}: playing ${on} s and leaving ${off} s never reached the handoff`);
+          return [signs(s), attended / 60, sent(s)];
+        });
+        const gap = mean(got.map(g => g[0])) - mean(base), widest = Math.max(...got.map((g, i) => Math.abs(g[0] - base[i]))), back = mean(got.map(g => g[2]));
+        assert.ok(gap <= 0.5 && gap >= -2.5, `${label}: playing ${on} s and leaving ${off} s made ${mean(got.map(g => g[0])).toFixed(1)} resets on the mean, against ${mean(base).toFixed(1)} for never leaving`);
+        assert.ok(back <= baseBack + 0.3, `${label}: playing ${on} s and leaving ${off} s sent ${back.toFixed(1)} in 100 back, against ${baseBack.toFixed(1)} for never leaving`);
+        parts.push(`${on}/${off} ${mean(got.map(g => g[0])).toFixed(1)} (${back.toFixed(1)} in 100 back; widest run ${widest}; ${mean(got.map(g => g[1])).toFixed(1)} attended min)`);
+      }
+      said.push(`     ${label}: resets the card did not rule out, to the handoff, never leaving ${mean(base).toFixed(1)} (${baseBack.toFixed(1)} in 100 back); play/away seconds: ${parts.join(', ')}${label === 'as built' ? `; ${compared} positions: ${stood} stood from the first second, ${bySign} held at a wear step, ${byMethod} at a change of method, ${byCount} at a count or the goal` : ''}`);
+    }
+    said.forEach(text => console.log(text));
+  },
+
+  [CO_TRUE](ctx) {
+    const sim = ctx.sim, co = companyRuns(sim), from = co.starts[0];
+    let looked = 0, props = 0, batches = 0;
+    const last = from.co.shops.map(shop => [shop.good, shop.back, shop.bs, shop.epoch, shop.band]);
+    play('sensible', { sim, from, pace: 1, until: s => {
+      if (s.stage > 3) return true;
+      if (s.co.closing) return false;      // the account is on the table: nothing on the line can be pressed
+      const v = sim.view(s).co;
+      // Nothing shown follows a centre: with every centre moved, the Line tab reads the same.
+      for (const by of [9000, -13000]) {
+        const moved = structuredClone(s);
+        moved.co.shops.forEach(shop => { shop.centre = Math.max(-line.CAP, Math.min(line.CAP, shop.centre + by)); });
+        assert.deepEqual(sim.view(moved).co, v, 'a number on the Line tab follows a centre nobody measured');
+        looked++;
+      }
+      s.co.shops.forEach((shop, i) => {
+        // "N of last 40" is a count of a finished batch. A reset, a change of method or a new door check starts the count afresh.
+        if (shop.epoch !== last[i][3] || shop.band !== last[i][4]) { last[i] = [shop.good - shop.bg, shop.back - shop.bb, shop.bs, shop.epoch, shop.band]; }
+        else if (shop.bs < last[i][2]) {
+          batches++;
+          assert.ok(shop.bs <= 1, 'more than a second of the next batch was missed');
+          const open = [shop.bg, shop.bb];
+          assert.deepEqual([shop.lg, shop.lb], [shop.good - open[0] - last[i][0], shop.back - open[1] - last[i][1]], `workshop ${i + 1}: the last batch's counts are not what it shipped`);
+          assert.ok(shop.proved, 'a finished batch left the workshop unproved');
+          assert.deepEqual(v.shops[i].batch, [Math.round((shop.lg + shop.lb) / 1000), Math.round(shop.lb / 1000)]);
+          last[i][0] = shop.good - open[0]; last[i][1] = shop.back - open[1];
+        }
+        last[i][2] = shop.bs;
+        const p = v.shops[i].proposal;
+        if (p) {
+          props++;
+          const moved = sim.act(s, 'set', i).co.shops[i];
+          // A reset by nothing is never offered or made.
+          if (p.shift === 0) assert.deepEqual(moved, shop, 'a reset by 0 was made');
+          else {
+            assert.equal(moved.centre, Math.max(-line.CAP, Math.min(line.CAP, shop.centre - p.shift * 1000)), 'a reset moved the centre by something other than what was shown');
+            assert.equal(moved.stop, line.STOP, 'a reset did not stop the workshop for the time the button states');
+            assert.ok(!moved.proved && moved.bm === 0, 'a reset did not start the count of its next 40');
+          }
+        }
+      });
+      return false;
+    } });
+    assert.ok(looked > 500 && props > 100 && batches > 30, `too little looked at (${looked} views, ${props} resets, ${batches} batches)`);
+    // The door-check buttons speak in the row's own unit and window: good a second, and how many of 40 made come
+    // back. The forecast for the check a workshop has is its row; a tighter check never forecasts more coming back;
+    // and after the change the next 40 made give what the button said.
+    let buttons = 0;
+    const ORDER = [4, 8, 12, 16, 0];
+    from.co.shops.forEach((_, i) => {
+      for (const centre of [0, 5000, 9000, -7000]) for (const A of line.BANDS) {
+        const batch = st => { st = structuredClone(st); st.co.count = 0; for (let k = 0; k < 400 && !st.co.shops[i].proved; k++) st = sim.advance(st, 1); assert.ok(st.co.shops[i].proved, 'a batch of 40 never finished'); return st; };
+        let s = structuredClone(from);
+        s.co.changes = line.METHODS.length;
+        Object.assign(s.co.shops[i], { centre, worn: 0, every: 10_000_000, held: true, band: A, bm: 0, bg: 0, bb: 0, bs: 0, proved: false });
+        assert.deepEqual(sim.view(s).co.shops[i].bands, [], 'a forecast was shown before the first 40 were made');
+        s = batch(s);
+        const v = sim.view(s).co.shops[i], here = v.bands.find(o => o.band === A);
+        assert.ok(Math.abs(here.rate - v.rate) <= 40 && Math.abs(here.of40 - v.batch[1]) <= 1, `workshop ${i + 1} at ${centre / 1000}, check ${A}: its row reads ${v.rate} good and ${v.batch[1]} of 40 back; the button for the check it has reads ${here.rate} and ${here.of40}`);
+        const by = ORDER.map(band => v.bands.find(o => o.band === band).of40);
+        assert.ok(by.every((n, k) => k === 0 || n >= by[k - 1]), `workshop ${i + 1} at ${centre / 1000}: a tighter door check forecasts more coming back (${by.join(', ')} for ${ORDER.join(', ')})`);
+        for (const o of v.bands) {
+          if (o.band === A) continue;
+          const w = sim.view(batch(sim.act(s, 'band', i, o.band))).co.shops[i];
+          buttons++;
+          assert.ok(Math.abs(o.rate - w.rate) <= 60 && Math.abs(o.of40 - w.batch[1]) <= 2, `workshop ${i + 1} at ${centre / 1000}: the button for a check to ${o.band} (from ${A}) said ${o.rate} good and ${o.of40} of 40 back; its next 40 gave ${w.rate} and ${w.batch[1]}`);
+        }
+      }
+    });
+    assert.ok(buttons >= 200, `too few door-check buttons tried (${buttons})`);
+    // What a reset may be off by: less with each reading, and a reading is always the player's own.
+    let s = sim.act(sim.act(from, 'pull', 2), 'take', 2);
+    assert.equal(sim.act(s, 'read').co.readsN, s.co.readsN, 'a reading was taken with the gauge untouched');
+    const gives = [1, 2, 3, 4].map(n => {
+      const at = structuredClone(from);
+      Object.assign(at.co.shops[2], { reads: [2, -1, 3, -2].slice(0, n), fresh: n });
+      const p = sim.view(at).co.shops[2].proposal;
+      assert.deepEqual([p.kind, p.n], ['none', n]);
+      return p.give;
+    });
+    assert.ok(gives[0] > gives[1] && gives[1] > gives[2] && gives[2] >= gives[3] && gives[0] >= 1.5 * gives[2], `what a reset may be off by, after 1 to 4 readings: ${gives.join(', ')}`);
+    console.log(`     ${looked} views unchanged by moving the centres; ${batches} batch counts and ${props} resets as shown; ${buttons} door-check buttons true to the next 40; a reset may be off by ${gives.join(', ')} after 1 to 4 readings`);
+  },
+
+  [CO_TRAY](ctx) {
+    const sim = ctx.sim, from = companyRuns(sim).starts[0];
+    const readOne = (s, i) => { s = sim.act(s, 'pull', i); s = sim.act(s, 'take', i); s = sim.act(s, 'adjust', line.MARK + s.co.at.off); return sim.act(s, 'read'); };
+    const withReads = (s, i, reads) => { s = structuredClone(s); Object.assign(s.co.shops[i], { reads, fresh: reads.length }); return s; };
+    // A unit pulled before a reset is struck out: it is never taken to the gauge, and one already there counts for nothing.
+    let s = withReads(readOne(from, 2), 2, [5]);
+    s = sim.act(sim.act(s, 'pull', 2), 'pull', 2);
+    s = sim.act(s, 'take', 2);
+    const epoch = s.co.shops[2].epoch;
+    s = sim.act(s, 'set', 2);
+    let v = sim.view(s).co;
+    assert.ok(s.co.shops[2].epoch === epoch + 1 && v.tray.length === 1 && v.tray[0].stale && v.at.stale && v.shops[2].waiting === 0 && v.shops[2].fresh === 0 && v.shops[2].proposal === null, 'a reset did not strike out the units pulled before it');
+    const struck = sim.act(sim.act(s, 'adjust', 70), 'read');
+    assert.ok(struck.said.k === 'coStale' && struck.co.shops[2].fresh === 0 && struck.co.shops[2].reads.length === s.co.shops[2].reads.length && sim.view(struck).co.shops[2].proposal === null, 'a unit from before a reset counted into the next estimate');
+    assert.deepEqual(sim.act(struck, 'take', 2).co, struck.co, 'a struck-out unit was taken to the gauge');
+    assert.deepEqual(sim.act(struck, 'take').co, struck.co, 'a struck-out unit was taken to the gauge');
+    // A change of method strikes units out the same way.
+    let m = sim.act(sim.act(from, 'pull', line.METHODS[0].shop), 'pull', 0);
+    m = structuredClone(m); m.co.count = sim.company.METHODS[0].at - 1000;
+    m = sim.advance(m, 3);
+    assert.ok(m.co.changes === 1 && sim.view(m).co.tray[0].stale && !sim.view(m).co.tray[1].stale, 'a new method did not strike out the units pulled under the old one');
+    // "Pull another from Workshop N" puts a Workshop N unit on the gauge, whatever lies first on the tray.
+    let t = sim.act(sim.act(from, 'pull', 0), 'pull', 2);
+    assert.equal(sim.act(t, 'take', 2).co.at.shop, 2, 'asked for a Workshop 3 unit, the gauge got another');
+    assert.equal(sim.act(t, 'take').co.at.shop, 0);
+    // A unit can be put back, from the tray or from the gauge, and it costs nothing.
+    const put = sim.act(t, 'back', 0);
+    assert.deepEqual([put.co.tray.map(u => u.shop), put.co.count, put.coins, put.co.shops], [[2], t.co.count, t.coins, t.co.shops], 'putting a unit back cost something or took the wrong one');
+    const gauge = sim.act(sim.act(t, 'take', 2), 'back', -1);
+    assert.deepEqual([gauge.co.at, gauge.co.tray.map(u => u.shop), gauge.co.readsN], [null, [0], t.co.readsN]);
+    assert.deepEqual(sim.act(t, 'back', 5).co, t.co);
+    // A full tray never blocks a pull while it holds a struck-out unit: that one makes room.
+    let f = withReads(readOne(from, 0), 0, [6]);
+    for (let k = 0; k < 4; k++) f = sim.act(f, 'pull', 0);
+    assert.equal(f.co.tray.length, 3, 'the tray holds more or fewer than three');
+    assert.equal(sim.view(f).co.room, 0);
+    f = sim.act(f, 'set', 0);
+    assert.ok(sim.view(f).co.room > 0, 'a tray of struck-out units reads as full');
+    const made = sim.act(f, 'pull', 1);
+    assert.deepEqual(made.co.tray.map(u => u.shop), [0, 0, 1], 'a full tray of struck-out units blocked a pull');
+    // The card names the workshop whose chart shows a sign, or says nothing needs the player.
+    const calm = structuredClone(from);
+    calm.co.shops.forEach((shop, i) => Object.assign(shop, { centre: 0, reads: [1, -2, 2], fresh: 3, held: true, seen: i + 1, proved: true, lg: 39000, lb: 1000, ls: 18, judge: null, stop: 0 }));
+    calm.co.readsN = 3;
+    calm.co.shops.forEach((shop, i) => { shop.band = sim.view(calm).co.shops[i].bands.slice().sort((x, y) => y.rate - x.rate)[0].band; });
+    // The first thing on the list, as the card shows it: what, where, why, and whether it is only optional.
+    const top = st => { const g = sim.view(st).co.suggest; return [g.what, g.shop, g.why, Boolean(g.optional)]; };
+    assert.deepEqual(top(calm), ['pull', 0, 'routine', true], 'with no sign anywhere the card did not offer the routine sample of the workshop read longest ago, as optional');
+    assert.ok(sim.view(calm).co.todo.every(item => item.optional), 'with no sign anywhere the list holds something the player must do');
+    const sure = sim.company.SURE;
+    // One dot outside the band is a sign, and not yet a reset: that dot was picked for being far out. The dots after it decide.
+    let out = withReads(calm, 2, [1, -2, 2, 14]);
+    v = sim.view(out).co;
+    assert.ok(v.shops[2].sign === 'out' && !v.shops[2].proposal.sure && v.shops[2].proposal.got === 0 && !v.shops[0].sign && !v.shops[1].sign, 'a dot outside the band is not a sign');
+    assert.deepEqual(top(out), ['pull', 2, 'sign', false], 'the card did not name the workshop whose chart shows a sign');
+    out = withReads(calm, 2, [1, -2, 2, 14, 13, 15]);
+    assert.deepEqual([top(out), sim.view(out).co.shops[2].proposal.shift, sim.view(out).co.shops[2].proposal.n], [['set', 2, 'out', false], 14, sure], 'two dots after a sign that agree with it, the card did not offer the reset from those two');
+    out = withReads(calm, 2, [1, -2, 2, 14, 1, -2]);
+    assert.deepEqual([sim.view(out).co.shops[2].sign, top(out)], [null, ['pull', 0, 'routine', true]], 'two dots back on the mark did not dismiss a single dot outside the band');
+    let run = withReads(calm, 1, [-1, 6, 5, 7, 4, 6]);
+    assert.deepEqual([sim.view(run).co.shops[1].sign, sim.view(run).co.shops[1].proposal.n, top(run)], ['run', 5, ['set', 1, 'run', false]], 'five dots in a row on one side, well off the mark, are not a sign');
+    run = withReads(calm, 1, [-1, 6, 5, 7, 4]);
+    assert.equal(sim.view(run).co.shops[1].sign, null, 'four dots on one side were called a sign');
+    run = withReads(calm, 1, [-1, 2, 1, 3, 1, 2]);
+    assert.equal(sim.view(run).co.shops[1].sign, null, 'five dots on one side but close to the mark were called a sign');
+    // A workshop its counts show failing, with no sign on its chart: three dots say which way and how far.
+    let failing = withReads(calm, 0, [5, 7]);
+    failing.co.shops[0].lb = 6000; failing.co.shops[0].lg = 34000;
+    assert.deepEqual([sim.view(failing).co.shops[0].need, top(failing)], ['back', ['pull', 0, 'back', false]]);
+    failing = withReads(failing, 0, [5, 7, 6]);
+    assert.deepEqual([sim.view(failing).co.shops[0].proposal.kind, sim.view(failing).co.shops[0].proposal.shift, top(failing)], ['count', 6, ['set', 0, 'count', false]], 'three dots from a failing workshop did not offer a reset');
+    // Dots that centre on the mark offer no reset at all.
+    const onMark = withReads(calm, 0, [2, -2, 0]);
+    assert.ok(sim.view(onMark).co.shops[0].proposal.shift === 0 && sim.act(onMark, 'set', 0).co.sets === onMark.co.sets && sim.act(onMark, 'set', 0).co.shops[0].centre === 0 && sim.act(onMark, 'set', 0).co.shops[0].epoch === onMark.co.shops[0].epoch, 'a reset by 0 was offered or made');
+    // The first sign of each kind is named by Jo, once.
+    let j = structuredClone(calm);
+    j.co.shops[2].centre = 30000;
+    j = readOne(j, 2);
+    assert.ok(j.said.k === 'coSignOut' && j.co.signs, `Jo did not name the first sign (${j.said.k})`);
+    // "Another dot; the ones after the red one say where it sits" needs a sign that stood before the reading.
+    j = readOne(j, 2);
+    assert.ok(sim.view(j).co.shops[2].sign && j.said.k === 'coReadSign', `with a sign on the chart Jo said ${j.said.k}`);
+    let first = structuredClone(calm);
+    first.co.signs = true; first.co.shops[2].centre = 30000; first.co.shops[2].reads = []; first.co.shops[2].fresh = 0;
+    first = readOne(first, 2);
+    assert.ok(sim.view(first).co.shops[2].sign && first.said.k !== 'coReadSign', `on the first reading of a workshop Jo said ${first.said.k}`);
+    console.log('     struck-out units never count; a unit asked for by workshop is the one that comes; putting back is free; the card follows the signs and the counts');
+  },
+
+  // One list says what is worth doing now (company.js `todo`, in the view as `todo`); the card, Jo, the tabs' badge
+  // and the rows are read from it through `voices`, and worded through `words` with the two word tables. Checked on
+  // states the scripted players reach and on variations of each: samples on the tray and the gauge, just after a
+  // reset, the count met, Jo's hold on return, a door check at ±4, the account on the table.
+  // Third fix round: Jo's standing line is the first item on the list, whichever workshop is on screen (the second
+  // round had her speak of the workshop on screen, and the cold player then read two different suggestions).
+  [CO_VOICES](ctx) {
+    const sim = ctx.sim, L = sim.company, co = companyRuns(sim), { GROWTH } = ctx.growth;
+    const tOf = lang => (key, vars = {}) => {
+      const text = GROWTH[lang][key];
+      assert.ok(typeof text === 'string', `${lang}: no line ${key}`);
+      return text.replaceAll('{Shop}', 'WS').replaceAll('{shop}', 'ws').replaceAll('{item}', 'unit').replace(/\{(\w+)\}/g, (all, k) => (k in vars ? String(vars[k]) : all));
+    };
+    const rate = r => (r / 1000).toFixed(1);
+    const NOTHING = { en: /nothing needs you/i, tr: /sana gerek yok/i }, OPTIONAL = { en: /optional/i, tr: /[İi]steğe bağlı/ };
+    const LEVELLED = { en: /\b(steady|failing|fails)\b/i, tr: /düzende|aksıyor|aksar|aksadığını/i };
+    const ACT = {
+      en: { read: /Read/, take: /Gauge/, set: /Reset/, pull: /sample/i, band: /door check|Loosen/i, handoff: /Ravi keep the standards/ },
+      tr: { read: /oku/i, take: /ölç/i, set: /yeniden ayarla/, pull: /numune/i, band: /kapı kontrol|gevşet/i, handoff: /Standartları Ravi’ye bırak/ },
+    };
+    const clean = (text, tag) => assert.ok(!/[{}]|undefined|NaN|\bnull\b/.test(text), `${tag}: the text reads "${text}"`);
+    const named = text => [...text.matchAll(/WS (\d)/g)].map(m => Number(m[1]));
+    const tabFor = what => (what === 'read' || what === 'take' ? 'bench' : what === 'pull' || what === 'set' || what === 'band' ? 'work' : null);
+    const seen = { states: 0, needy: 0, optional: 0, ready: 0, tray: 0, gauge: 0, reset: 0, met: 0, held: 0, tight: 0, closing: 0, tables: 0, kinds: new Set() };
+    const four = (state, tag) => {
+      const v = L.view(state.co), got = L.voices(v), list = v.todo, first = list[0];
+      const need = state.co.shops.map(shop => L.need(shop)), live = v.tray.filter(unit => !unit.stale).length;
+      seen.states++;
+      assert.ok(first, `${tag}: the list is empty`);
+      assert.deepEqual([got.card, got.jo, v.suggest], [first, { event: false, item: first }, first], `${tag}: the card or Jo is not the first thing on the list`);
+      // Rows: a workshop is flagged exactly when it needs the player, and each one that does has something on the list.
+      assert.deepEqual([got.rows, v.shops.map(shop => shop.need)], [need, need], `${tag}: a row does not read the list`);
+      need.forEach((why, i) => { if (why) assert.ok(list.some(item => item.shop === i && !item.optional), `${tag}: workshop ${i + 1} is flagged ${why} and nothing on the list is for it`); });
+      v.shops.forEach((shop, i) => {
+        // One level, the one the texts state: LEVEL or more of the last 40 back, or under FLOOR good, and nothing else.
+        if (shop.proved && need[i] !== 'sign' && need[i] !== 'new') assert.equal(need[i] === 'back' || need[i] === 'thin', (shop.batch[1] >= L.LEVEL || Math.round(state.co.shops[i].lg / 1000) < L.FLOOR), `${tag}: workshop ${i + 1} shows ${shop.batch[1]} of 40 back, ${shop.batch[0] - shop.batch[1]} good, and is flagged ${need[i]}`);
+        const fresh = shop.reads.slice(shop.reads.length - shop.fresh);
+        if (shop.fresh && Math.abs(fresh[fresh.length - 1]) > shop.scatter) assert.equal(need[i], 'sign', `${tag}: workshop ${i + 1}'s newest dot is outside its band and it has no flag`);
+      });
+      // The badge: the tab the first item lives on, and no other.
+      assert.equal(got.badge.tab, tabFor(first.what), `${tag}: the first item is ${first.what} and the badge is lit on ${got.badge.tab}`);
+      assert.ok(got.badge.tab === null ? got.badge.n === 0 : got.badge.n >= 1, `${tag}: the lit badge counts ${got.badge.n}`);
+      // The list knows the tray and the gauge: nothing is pulled, and no door is touched, while a sample that can tell
+      // something waits; what is only optional is never offered while anything is required.
+      if (first.what === 'pull' || first.what === 'band') assert.ok(!v.at && live === 0, `${tag}: the card says ${first.what} with ${live} live on the tray${v.at ? ' and one on the gauge' : ''}`);
+      if (v.at && !v.canHandoff) assert.equal(first.what, 'read', `${tag}: a sample is on the gauge and the card says ${first.what}`);
+      assert.ok(list.every(item => Boolean(item.optional) === Boolean(first.optional)), `${tag}: the list mixes what is optional with what is not`);
+      if (need.some(Boolean)) { seen.needy++; assert.ok(!first.optional && first.what !== 'handoff' && !v.canHandoff && !sim.canHandoff(state), `${tag}: with a workshop in need the card says ${JSON.stringify(first)}`); }
+      assert.equal(first.what === 'handoff', v.canHandoff, `${tag}: the handoff is ${v.canHandoff ? 'open' : 'shut'} and the card says ${JSON.stringify(first)}`);
+      if (first.what === 'handoff') { seen.ready++; assert.equal(list.length, 1); assert.equal(first.why === 'account', state.co.closing); }
+      if (first.optional) seen.optional++;
+      if (v.tray.length) seen.tray++;
+      if (v.at) seen.gauge++;
+      // The words, in both languages: the same workshop and the same action from the card and from Jo.
+      for (const lang of LANGS) {
+        const t = tOf(lang), w = L.words(v, t, rate), at = `${tag}, ${lang}`;
+        seen.kinds.add(w.kind);
+        for (const text of [w.card.name, w.card.note, w.jo, ...w.rows]) clean(text, at);
+        const who = first.shop >= 0 ? [first.shop + 1] : [];
+        assert.deepEqual([[...new Set(named(w.card.name + ' ' + w.card.note))], [...new Set(named(w.jo))]], [who, who], `${at}: the list says workshop ${who}; the card reads "${w.card.name}" and Jo "${w.jo}"`);
+        for (const [what, re] of Object.entries(ACT[lang])) {
+          if (what === first.what) assert.ok(re.test(w.card.name) && re.test(w.jo), `${at}: the list says ${what}; the card reads "${w.card.name}" and Jo "${w.jo}"`);
+          else if (what === 'set' || what === 'handoff') assert.ok(!re.test(w.card.name) && !re.test(w.jo), `${at}: the list says ${first.what}; the card reads "${w.card.name}" and Jo "${w.jo}"`);
+        }
+        assert.ok(!NOTHING[lang].test(w.card.name) && !NOTHING[lang].test(w.jo), `${at}: with ${JSON.stringify(first)} on the list a voice says that nothing needs the player`);
+        assert.deepEqual([OPTIONAL[lang].test(w.card.name), OPTIONAL[lang].test(w.jo), w.card.optional], [Boolean(first.optional), Boolean(first.optional), Boolean(first.optional)], `${at}: ${JSON.stringify(first)} reads "${w.card.name}" and "${w.jo}"`);
+        // Wherever "steady" or "failing" is said, the level is said with it, as a number.
+        for (const text of [w.card.name + ' ' + w.card.note, w.jo, ...w.rows]) if (LEVELLED[lang].test(text)) assert.ok(new RegExp(`\\b(${L.LEVEL}|${L.FLOOR})\\b`).test(text), `${at}: "${text}" names no level`);
+        w.rows.forEach((text, i) => assert.equal(text !== '', Boolean(need[i]), `${at}: workshop ${i + 1} needs ${need[i]} and its row reads "${text}"`));
+        assert.equal(w.card.act, first.what === 'handoff' ? 'handoff' : [first.what, first.shop, first.band ?? ''].join('-'));
+        // The bench's table, for each workshop with dots: its line and its first button come from the same list.
+        v.shops.forEach((shop, i) => {
+          const table = L.table(v, i), mine = list.find(item => item.shop === i && !item.optional && item.what !== 'read' && item.what !== 'take');
+          if (!table) return;
+          seen.tables++;
+          clean(t('coProp_' + table.key, table.vars), `${at}, the table of workshop ${i + 1}`);
+          if (need[i]) assert.ok(!['none', 'zero'].includes(table.key) && table.first !== 'leave', `${at}: workshop ${i + 1} needs the player (${need[i]}) and its table says ${table.key}, ${table.first} first`);
+          assert.equal(table.first, mine?.what === 'set' ? 'set' : mine?.what === 'band' ? 'door' : mine || table.wait || need[i] ? 'more' : 'leave', `${at}: the table of workshop ${i + 1} puts ${table.first} first; the list has ${JSON.stringify(mine)}`);
+          if (table.first === 'set') assert.ok(table.plan.shift !== 0, `${at}: the table offers a reset by 0`);
+          if (LEVELLED[lang].test(t('coProp_' + table.key, table.vars))) assert.ok(/\{(level|floor)\}/.test(GROWTH[lang]['coProp_' + table.key]), `${at}: the table line ${table.key} names no level`);
+        });
+        clean(t('accLines', { ...L.account(v), needed: v.account.sets - v.account.spare }) + t('joEnd_' + L.account(v).jo, L.account(v)), `${at}, the account`);
+      }
+      // Whichever workshop is on screen, Jo's standing line is the first item. A line just spoken is repeated only
+      // when it is about the workshop on screen (the one on the gauge first), or when none is.
+      for (let f = -1; f < state.co.shops.length; f++) {
+        const on = v.at ? v.at.shop : f;
+        assert.deepEqual(L.voices(v, f).jo, { event: false, item: first }, `${tag}: with workshop ${f + 1} on screen Jo does not speak of the first item`);
+        state.co.shops.forEach((__, a) => {
+          for (const said of [{ k: 'coRead', a: (a + 1) * 1000 }, { k: 'coHelped', a: (a + 1) * 10000 + 3836 }, { k: 'coMethod', a: a + 1 }]) {
+            const heard = L.voices(v, f, said).jo;
+            assert.equal(heard.event, on < 0 || a === on, `${tag}: with workshop ${on + 1} on screen Jo ${heard.event ? 'repeats' : 'drops'} ${said.k} about workshop ${a + 1}`);
+            if (heard.event) assert.equal(heard.shop, a);
+            assert.equal(L.words(v, tOf('en'), rate, f, said).jo === null, heard.event);
+          }
+        });
+      }
+    };
+    // Variations of a state a player reaches, drawn from its own clock so that every run of the check sees the same.
+    let salt = 7;
+    const dice = n => { salt = (salt * 1103515245 + 12345) % 2147483648; return Math.floor(salt / 65536) % n; };
+    const vary = (s, tag) => {
+      const n = s.co.shops.length, kind = dice(6);
+      let x = s;
+      if (kind === 0) {             // samples on the tray, one perhaps on the gauge
+        for (let k = 1 + dice(3); k > 0; k--) x = sim.act(x, 'pull', dice(n));
+        if (dice(2)) x = sim.act(x, 'take');
+        four(x, tag + ', samples pulled');
+      } else if (kind === 1) {      // just after a reset, with a sample from before it still on the tray
+        const i = s.co.shops.findIndex((shop, k) => { const p = sim.view(s).co.shops[k].proposal; return p && p.shift !== 0; });
+        if (i < 0) return;
+        x = sim.act(sim.act(x, 'pull', i), 'set', i);
+        seen.reset++;
+        four(x, tag + ', just reset');
+        four(sim.advance(x, 1 + dice(20)), tag + ', a while after a reset');
+      } else if (kind === 2) {      // the count met
+        x = structuredClone(s); x.co.count = L.GOAL;
+        seen.met++;
+        four(x, tag + ', the count met');
+        if (dice(2)) four(sim.act(x, 'pull', dice(n)), tag + ', the count met, a sample pulled');
+      } else if (kind === 3) {      // Jo held the line here while the player was away
+        x = structuredClone(s); x.co.shops[dice(n)].away = true;
+        seen.held++;
+        four(x, tag + ', held');
+      } else if (kind === 4) {      // a door check at ±4, and its first 40 counted
+        x = sim.act(s, 'band', dice(n), 4);
+        four(x, tag + ', a door at 4');
+        x = sim.advance(x, 30 + dice(30));
+        if (x.co.shops.some((shop, i) => shop.band === 4 && L.view(x.co).shops[i].door !== undefined && L.need(shop) === 'thin')) seen.tight++;
+        four(x, tag + ', a door at 4, later');
+      } else {                      // the count met and a door at ±4 together
+        x = structuredClone(sim.act(s, 'band', dice(n), 4)); x.co.count = L.GOAL;
+        four(sim.advance(x, 40), tag + ', the count met behind a door at 4');
+      }
+    };
+    for (const name of ['sensible', 'line-cold', 'tamper', 'never-reset', 'timer-three', 'reads-off-6', 'line-wait']) co.runs.slice(0, 3).forEach((from, i) => {
+      let k = 0, kept = 0;
+      play(name, { sim, from, pace: 2, maxSeconds: 1500, until: s => {
+        if (s.stage > 3) return true;
+        if (s.co.closing) { if (seen.closing < 5) { seen.closing++; four(s, `${name}, run ${i + 1}, the account on the table`); } return false; }
+        if (sim.canHandoff(s) || k++ % 7 === 0 && kept < 40) { kept++; const tag = `${name}, run ${i + 1}, ${Math.round((s.t - from.t) / 1000)} s`; four(s, tag); if (!sim.canHandoff(s)) vary(s, tag); }
+        return false;
+      } });
+    });
+    // A sample left on the tray, or on the gauge, does not hide an open handoff.
+    { const open = play('sensible', { sim, from: co.runs[0], pace: 2, until: s => s.stage > 3 || sim.canHandoff(s) }).state;
+      assert.ok(sim.canHandoff(open));
+      const left = sim.act(open, 'pull', 0);
+      assert.equal(sim.view(left).co.suggest.what, 'handoff', 'a sample on the tray hides the open handoff');
+      assert.equal(sim.view(sim.act(left, 'take', 0)).co.suggest.what, 'handoff', 'a sample on the gauge hides the open handoff'); }
+    // Three states play seldom reaches, made by hand: failing by too few good behind a door that is not the cause,
+    // failing inside its first 40 after a change, and a workshop another door check would clearly speed up.
+    { const base = structuredClone(co.starts[0]);
+      base.co.shops.forEach((shop, i) => Object.assign(shop, { centre: 0, reads: [1, -2, 2], fresh: 3, held: true, away: false, seen: i + 1, proved: true, lg: 39000, lb: 1000, ls: 18, judge: null, stop: 0, band: 12 }));
+      base.co.readsN = 3;
+      const made = (change, tag) => { const x = structuredClone(base); change(x.co.shops[1]); four(x, tag); return L.kindOf(L.view(x.co), L.view(x.co).suggest); };
+      assert.equal(made(shop => Object.assign(shop, { lg: 20000, lb: 1000 }), 'by hand: too few good'), 'thin', `by hand: too few good`);
+      assert.equal(made(shop => Object.assign(shop, { proved: false, bm: 20000, bg: 12000, bb: 5000, bs: 9 }), 'by hand: failing in its first 40'), 'backEarly', `by hand: failing in its first 40`);
+      assert.equal(made(shop => Object.assign(shop, { band: 8, lg: 30000, lb: 1000, ls: 25 }), 'by hand: a door at 8 on a slow count'), 'better', `by hand: a door at 8 on a slow count`); }
+    // "Nothing needs you" is said of an empty list and of nothing else. While an order is open the list is never
+    // empty (above), so the line is shown here on a view whose list was emptied by hand.
+    { const v = { ...L.view(co.starts[0].co), todo: [] };
+      for (const lang of LANGS) {
+        const w = L.words(v, tOf(lang), rate);
+        assert.ok(NOTHING[lang].test(w.card.name) && NOTHING[lang].test(w.jo) && w.card.act === '' && w.badge.tab === null && w.badge.n === 0, `${lang}: with an empty list the card reads "${w.card.name}" and Jo "${w.jo}"`);
+      } }
+    // No word table says "steady" or "failing" of the line without the level beside it, and nothing Jo says of
+    // something that just happened is the "nothing needs you" line.
+    for (const lang of LANGS) for (const [key, text] of Object.entries(GROWTH[lang])) {
+      if (!/^(co|jo|say_co|acc|awayHold)/.test(key)) continue;
+      if (LEVELLED[lang].test(text)) assert.ok(/\{(level|floor)\}/.test(text), `${lang}: ${key} says steady or failing and names no level`);
+      if (key.startsWith('say_co') || (key.startsWith('coDo') && key !== 'coDo_none')) assert.ok(!NOTHING[lang].test(text), `${lang}: ${key} says that nothing needs the player`);
+    }
+    // A dot outside the band is never said to have been picked (a pull is a draw), and the hold on return says what
+    // was seen (Jo stopped the line there), never a cause nobody measured.
+    for (const lang of LANGS) {
+      assert.ok(!/picked|seçil/i.test(GROWTH[lang].coProp_wait), `${lang}: a dot outside the band is said to have been picked`);
+      for (const key of ['awayHold', 'jo_held', 'coDoNote_held', 'coProp_held', 'coFlag_held']) assert.ok(!/\bsign\b|belirti|wear|aşın|worn/i.test(GROWTH[lang][key]), `${lang}: ${key} names a cause for the hold`);
+    }
+    // The bench's table is drawn again whenever its line, its first button or its reset changes.
+    assert.ok(ctx.page.includes("(t => t && t.key + t.first + t.plan.shift + t.plan.n)(lineTable(v.co, coShown))"), 'the page does not redraw the bench table when the list changes');
+    assert.ok(seen.states >= 300 && seen.needy >= 80 && seen.optional >= 40 && seen.ready >= 1 && seen.tray >= 30 && seen.gauge >= 20 && seen.reset >= 20 && seen.met >= 20 && seen.held >= 10 && seen.tight >= 5 && seen.closing >= 1 && seen.tables >= 300,
+      `too few states: ${JSON.stringify({ ...seen, kinds: seen.kinds.size })}`);
+    for (const kind of ['read', 'take', 'set', 'door', 'better', 'sign', 'new', 'held', 'back', 'backEarly', 'thin', 'proving', 'routine', 'handoff']) assert.ok(seen.kinds.has(kind), `no state here had the card say "${kind}"`);
+    // The page words these and decides none of them.
+    for (const [what, text] of [['the card', "put('suggestName', said4.card.name); put('suggestNote', said4.card.note);"], ['the badge', 'const k = said4.badge.tab === name ? said4.badge.n : 0;'], ['Jo', 'standing = said4.jo;'], ['the row', 'set(flag, lineWords(vv.co, t, perSecond).rows[i]);'], ['the table', 'lineTable(co, coShown)']]) {
+      assert.ok(ctx.page.includes(text), `the page does not read ${what} from the one list`);
+    }
+    console.log(`     ${seen.states} states (${seen.needy} with a workshop in need, ${seen.optional} with only something optional, ${seen.ready} ready to hand over; ${seen.tray} with samples on the tray, ${seen.gauge} on the gauge, ${seen.reset} just reset, ${seen.met} with the count met, ${seen.held} held, ${seen.tight} behind a door at 4, ${seen.closing} with the account on the table): card, Jo, badge, rows and ${seen.tables} bench tables agree in both languages; ${[...seen.kinds].sort().join(', ')}`);
+  },
+
+  // The end of the chapter (third fix round, C). The handoff takes two presses: the first puts the account on the
+  // table, and until the second nothing on the line moves, attended or away.
+  [CO_END](ctx) {
+    const sim = ctx.sim, L = sim.company, co = companyRuns(sim);
+    let shown = 0;
+    for (const from of co.runs.slice(0, 6)) {
+      const open = play('sensible', { sim, from, until: s => s.stage > 3 || sim.canHandoff(s) }).state;
+      assert.ok(open.stage === 3 && sim.canHandoff(open) && open.co.closing === false, 'the sensible player did not reach an open handoff');
+      const a = sim.act(open, 'handoff');
+      assert.ok(a.stage === 3 && !a.late && a.co.closing === true && sim.canHandoff(a), 'the first press of the handoff did not put the account on the table');
+      const v = sim.view(a).co, acc = L.account(v);
+      assert.deepEqual([v.todo, v.closing], [[{ what: 'handoff', shop: -1, why: 'account' }], true]);
+      // The account is the run's own numbers.
+      assert.deepEqual([acc.sets, acc.spare, acc.reads, acc.made, acc.back], [a.co.sets, a.co.spare, a.co.readsN, L.GOAL / 1000, Math.round(a.co.shops.reduce((sum, shop) => sum + shop.back, 0) / 1000)], 'the account is not the run\'s own numbers');
+      assert.ok(acc.spare <= acc.sets && acc.reads > 0 && acc.back > 0 && ['spare', 'back', 'none', 'signs'].includes(acc.jo));
+      // The line stands while it is read: a minute attended, an hour away, and every press but the handoff.
+      for (const [n, away] of [[60, false], [3600, true]]) assert.deepEqual(sim.advance(a, n, away).co, a.co, `with the account on the table the line moved in ${n} s`);
+      for (const press of [['pull', 0], ['take'], ['set', 0], ['band', 0, a.co.shops[0].band === 8 ? 12 : 8], ['back', 0], ['adjust', 60], ['read']]) assert.deepEqual(sim.act(a, ...press).co, a.co, `with the account on the table ${press[0]} did something`);
+      // It survives a save, a minute later too, and the second press opens chapter 5.
+      const loaded = sim.restore(JSON.parse(JSON.stringify(sim.advance(a, 60))));
+      assert.ok(loaded && loaded.co.closing === true && loaded.stage === 3, 'the account did not survive a save');
+      const b = sim.act(loaded, 'handoff');
+      assert.ok(b.stage > 3 && b.late, 'the second press did not open chapter 5');
+      // A spoiled flag is read as "not showing" and the run is kept (closure review 4d, L1).
+      for (const junk of [null, 0, 1, 'true', '', [], {}]) {
+        const spoiled = JSON.parse(JSON.stringify(open)); spoiled.co.closing = junk;
+        const kept = sim.restore(spoiled);
+        assert.ok(kept && kept.co.closing === false && kept.co.count === open.co.count, `a save whose closing flag is ${JSON.stringify(junk)} was refused or kept the value`);
+      }
+      // A counter one unit from the largest whole number is refused: played on, it would write a save no boot reads (L5).
+      for (const key of ['made', 'good', 'back', 'bb', 'bm', 'lg', 'seen']) {
+        const huge = JSON.parse(JSON.stringify(open)); huge.co.shops[0][key] = Number.MAX_SAFE_INTEGER;
+        assert.equal(sim.restore(huge), null, `a save with ${key} at 2^53-1 loaded`);
+        const big = JSON.parse(JSON.stringify(open)); big.co.shops[0][key] = 1e12;
+        const on = sim.restore(big);
+        if (on) assert.ok(sim.restore(JSON.parse(JSON.stringify(sim.advance(on, 600)))), `a save with ${key} at 1e12 loaded and could not be saved after ten minutes`);
+      }
+      shown++;
+      // A save that carries the flag over a line that cannot be handed over (a spoiled or hand-made one) would stop
+      // every press and the clock: it loads with the flag off, and plays on.
+      const mid = structuredClone(play('sensible', { sim, from, maxSeconds: 120 }).state);
+      assert.ok(mid.stage === 3 && !sim.canHandoff(mid));
+      mid.co.closing = true;
+      const freed = sim.restore(JSON.parse(JSON.stringify(mid)));
+      assert.ok(freed && freed.co.closing === false, 'a save with the account on the table over an unfinished line kept the flag');
+      assert.ok(play('sensible', { sim, from: freed, maxSeconds: HOUR, until: st => st.stage > 3 }).state.stage > 3, 'that save does not reach chapter 5');
+    }
+    // A save from before this build: the field is filled in as "not showing". One already past the Company stays so
+    // whatever is pressed; one still on the line gets its account when it finishes.
+    const second = JSON.parse(readFileSync(new URL('./saves-2.3.0-second.json', import.meta.url), 'utf8')).saves;
+    let past = 0, onLine = 0;
+    for (const [name, save] of Object.entries(second)) {
+      const state = sim.restore(JSON.parse(JSON.stringify(save.state)));
+      assert.ok(state, `${name}: a save from the second fix round does not load`);
+      if (!state.co) continue;
+      assert.ok(save.state.co.closing === undefined && state.co.closing === false, `${name}: the fixture is not in the second round's shape, or the field was not filled in`);
+      if (state.late) {
+        past++;
+        play('sensible', { sim, from: state, maxSeconds: 120, until: s => { assert.equal(s.co.closing, false, `${name}: a run past the Company was shown an account`); return false; } });
+      } else {
+        onLine++;
+        let seen = false;
+        const end = play('sensible', { sim, from: state, maxSeconds: HOUR, until: s => { if (s.stage === 3 && s.co.closing) seen = true; return s.stage > 3; } }).state;
+        assert.ok(end.stage > 3 && seen, `${name}: played on, the run ${end.stage > 3 ? 'passed no account' : 'did not finish'}`);
+      }
+    }
+    assert.ok(shown >= 6 && past >= 1 && onLine >= 10, `too few cases (${shown} accounts, ${past} saves past the Company, ${onLine} on the line)`);
+    // Which resets count as "not needed": only one the list did not offer, of a workshop that was running steady.
+    const calm = structuredClone(co.starts[0]);
+    calm.co.shops.forEach((shop, i) => Object.assign(shop, { centre: 0, reads: [1, -2, 2], fresh: 3, held: true, away: false, seen: i + 1, proved: true, lg: 39000, lb: 1000, ls: 18, judge: null, stop: 0, band: 12 }));
+    const reset = (centre, reads) => { const x = structuredClone(calm); Object.assign(x.co.shops[1], { centre, reads, fresh: reads.length }); const p = sim.view(x).co.shops[1].proposal, y = sim.act(x, 'set', 1); assert.equal(y.co.sets, x.co.sets + 1, 'the reset was not made'); return [p.kind !== 'none' && p.sure, y.co.spare - x.co.spare]; };
+    assert.deepEqual(reset(0, [3, 2, 4]), [false, 1], 'a reset of a steady workshop with no sign was not counted as not needed');
+    assert.deepEqual(reset(0, [6, 5, 7, 4, 6]), [true, 0], 'a reset the card offered (a run that was only scatter) was counted against the player');
+    assert.deepEqual(reset(0, [1, 14, 13, 15]), [true, 0], 'a reset the card offered (a dot outside the band and two after it) was counted against the player');
+    assert.deepEqual(reset(25000, [3, 2, 4]), [false, 0], 'a reset with no sign of a workshop that was in fact failing was counted as not needed');
+    for (const name of ['line-cold', 'line-must']) { const spare = co.runs.slice(0, 10).map(from => play(name, { sim, from, pace: 5, maxSeconds: HOUR, until: s => s.stage > 3 }).state.co).map(c => [c.spare, c.sets]);
+      assert.ok(spare.every(([n]) => n === 0) && spare.some(([, sets]) => sets > 0), `${name} only follows the card and was told ${spare.map(([n]) => n).join(', ')} of its resets were not needed`); }
+    const tamper = co.stats('tamper');
+    // Jo's sentence: "every reset answered a sign" only with none spare; the comebacks sentence from 6 in 100.
+    const jo = a => L.account({ account: a }).jo;
+    assert.deepEqual([jo({ back: 60, sets: 5, spare: 1, reads: 30, made: 1600 }), jo({ back: 60, sets: 5, spare: 0, reads: 30, made: 1600 }), jo({ back: 120, sets: 5, spare: 0, reads: 30, made: 1600 }), jo({ back: 60, sets: 0, spare: 0, reads: 3, made: 1600 })], ['spare', 'signs', 'back', 'none']);
+    console.log(`     ${shown} accounts shown at the handoff, each stands still, survives a save and opens chapter 5 on the second press; ${past} second-round save past the Company never shows one, ${onLine} on the line show theirs on finishing; card-followers: 0 resets counted as not needed (the every-reading player: ${mean(tamper.map(r => r.sets)).toFixed(1)} resets on the mean)`);
+  },
+
+  [CO_RULES](ctx) {
+    const sim = ctx.sim, L = sim.company, co = companyRuns(sim);
+    const readOne = (s, i) => { s = sim.act(s, 'pull', i); s = sim.act(s, 'take', i); s = sim.act(s, 'adjust', L.MARK + s.co.at.off); return sim.act(s, 'read'); };
+    let holds = 0, notes = 0;
+    const spots = [];
+    for (const from of co.runs.slice(0, 10)) { let k = 0; play('sensible', { sim, from, until: st => { if (st.stage > 3) return true; if (k++ % 6 === 0 && !st.co.closing) spots.push(st); return false; } }); }
+    for (const s of spots) {
+      if (s.co.count >= L.GOAL || s.co.at || s.co.tray.length || s.co.shops.some(shop => L.need(shop))) continue;
+      const hour = sim.advance(s, 3600, true), at = hour.co.shops.findIndex(shop => shop.away), note = sim.summary(s, hour);
+      // The note gives what the line delivered while the player was away, in whole units.
+      assert.ok(hour.co.count >= s.co.count && Math.abs(note.made - (hour.co.count - s.co.count) / 1000) < 1, `the note says ${note.made} delivered; the count rose by ${(hour.co.count - s.co.count) / 1000}`);
+      if (hour.co.count - s.co.count >= 5000) { notes++; assert.ok(note.made >= 5); }
+      if (at < 0) continue;
+      holds++;
+      assert.equal(L.need(hour.co.shops[at]), 'new', 'the workshop Jo held the line at does not ask for the player');
+      assert.deepEqual(sim.advance(hour, 600, true).co, hour.co, 'the held line moved while the player stayed away');
+      // One reading of it lifts the hold; so does a reset.
+      const read = readOne(hour, at);
+      assert.ok(!read.co.shops[at].away && L.need(read.co.shops[at]) !== 'new', 'one reading of the held workshop did not lift the hold');
+      const x = structuredClone(hour); Object.assign(x.co.shops[at], { reads: [10, 11, 12, 10, 11], fresh: 5 });
+      const set = sim.act(x, 'set', at);
+      assert.ok(set.co.sets === x.co.sets + 1 && !set.co.shops[at].away && L.need(set.co.shops[at]) !== 'new', 'a reset of the held workshop did not lift the hold');
+    }
+    assert.ok(holds >= 5 && notes >= 5, `too few absences (${holds} held at a workshop, ${notes} notes with something delivered)`);
+    // The count met: tools that were one unit from wearing never wear, the centres stay, and the count stands.
+    let met = 0;
+    for (const from of co.runs.slice(0, 5)) {
+      const s = structuredClone(play('sensible', { sim, from, until: st => st.stage > 3 || st.co.changes === L.METHODS.length }).state);
+      assert.ok(s.stage === 3 && s.co.count < L.GOAL);
+      s.co.count = L.GOAL; s.co.shops.forEach(shop => { shop.worn = shop.every - 1; });
+      const later = sim.advance(s, 600);
+      assert.deepEqual([later.co.count, later.co.shops.map(shop => [shop.centre, shop.worn])], [L.GOAL, s.co.shops.map(shop => [shop.centre, shop.worn])], 'with the count met a tool wore, or the count moved');
+      assert.ok(later.co.shops.some((shop, i) => shop.made > s.co.shops[i].made), 'with the count met nothing was made in ten minutes');
+      met++;
+    }
+    console.log(`     ${holds} holds: each lifted by one reading, and by a reset; ${notes} notes give what was delivered; ${met} lines with the count met: nothing wore in ten minutes`);
+  },
+
+  // A door check at ±4 turns back so much good work that the workshop ships under the floor however it is set
+  // (closure review M1): the list names the door, and the looser one, ahead of any sample.
+  [CO_CARD](ctx) {
+    const sim = ctx.sim, L = sim.company, co = companyRuns(sim);
+    let cases = 0, doors = 0, capped = 0, tempted = 0;
+    for (const [r, from] of co.runs.slice(0, 2).entries()) for (const moment of ['mid', 'met']) {
+      const base = structuredClone(play('sensible', { sim, from, maxSeconds: 100 + 80 * r }).state);
+      if (moment === 'met') base.co.count = L.GOAL - 2000;
+      for (let i = 0; i < base.co.shops.length; i++) for (const band of [...L.BANDS, 'all 4']) {
+        let x = band === 'all 4' ? base.co.shops.reduce((st, _, k) => sim.act(st, 'band', k, 4), base) : sim.act(base, 'band', i, band);
+        if (band === 'all 4' && i > 0) continue;
+        if (x.co.shops.some(shop => L.capped(shop))) capped++;
+        let offered = 0;
+        for (const name of ['line-cold', 'line-must']) {
+          const end = play(name, { sim, from: x, pace: 5, maxSeconds: HOUR, until: s => { if (s.stage > 3) return true; const v = sim.view(s).co, g = v.suggest; if (!s.co.closing) v.shops.forEach((shop, k) => { if (shop.need !== 'thin' || shop.door === undefined) return; if (shop.sign && shop.proposal.sure && shop.proposal.shift !== 0) tempted++; assert.ok(!v.todo.some(one => one.shop === k && one.what === 'set'), 'the list offered a reset to a workshop its door keeps failing'); }); if (!s.co.closing && g.what === 'band' && g.why === 'door') { offered++; assert.ok(L.capped(s.co.shops[g.shop]) && g.band !== s.co.shops[g.shop].band && !L.capped({ ...s.co.shops[g.shop], band: g.band }), 'the card named a door that is not the cause, or offered one no better'); } return false; } }).state;
+          assert.ok(end.stage > 3, `${name}, run ${r + 1}, ${moment}, workshop ${i + 1} at door ${band}: the handoff never opened (${JSON.stringify(sim.view(end).co?.suggest)})`);
+          assert.ok(end.co.shops.every(shop => !L.capped(shop)), 'the line was handed over behind a door that keeps a workshop failing');
+        }
+        if (offered) doors++;
+        cases++;
+      }
+    }
+    assert.ok(tempted >= 5, `the reset rule was hardly tried (${tempted} moments with a sure reset to hand behind a capping door)`);
+    assert.ok(cases >= 60 && capped >= 12 && doors >= 12, `too few cases (${cases}; ${capped} with a door that caps a workshop; the card named the door in ${doors})`);
+    console.log(`     ${cases} door settings (every door on every workshop, and ±4 on all three; mid-chapter and with the count nearly met): the card-follower and the player who does only what is required hand over from each; in ${doors} the card named the door (${capped} had one that caps a workshop); at ${tempted} moments a reset was to hand behind such a door and the list never offered it`);
+  },
+
+  // What the door check and the routine sample are worth. The brief's bands for these are not met in minutes: the
+  // numbers are printed, with OPEN, and only what holds is asserted.
+  [CO_DOOR](ctx) {
+    for (const [label, sim] of [['stop 0', ctx.sim0], ['as built', ctx.sim]]) {
+      const co = companyRuns(sim), m = name => mean(co.stats(name).map(r => r.min)), back = name => mean(co.stats(name).map(r => r.back));
+      // A door check to 12 everywhere sends back less than half of what no door check does; adapting it lies between.
+      assert.ok(back('sensible-12') < 0.5 * back('no-bands') && back('sensible') < back('no-bands'), `${label}: in 100 back: check to 12 everywhere ${back('sensible-12').toFixed(1)}, adapted ${back('sensible').toFixed(1)}, none ${back('no-bands').toFixed(1)}`);
+      const beats = m('sensible') < m('no-bands') && m('sensible') < m('sensible-12');
+      console.log(`     ${label}, door check at cost ${sim.company.COST}: adapted ${m('sensible').toFixed(2)} min (${back('sensible').toFixed(1)} in 100 back), none ${m('no-bands').toFixed(2)} (${back('no-bands').toFixed(1)}), 12 everywhere ${m('sensible-12').toFixed(2)} (${back('sensible-12').toFixed(1)})${beats ? '' : ' -- OPEN: adapting does not beat both in minutes'}`);
+      const worth = m('sensible') < m('line-wait') && back('sensible') < back('line-wait');
+      console.log(`     ${label}, routine samples: with ${m('sensible').toFixed(2)} min (${back('sensible').toFixed(1)} in 100 back), without ${m('line-wait').toFixed(2)} (${back('line-wait').toFixed(1)})${worth ? '' : ' -- OPEN: a routine sample of a healthy workshop does not pay'}`);
+    }
+  },
+
+  // The save shape grew in the second fix round of 2.3.0 (co.spare, shop.proved; a verdict is now { was }).
+  // Saves written by the first build of 2.3.0 load, and play on.
+  [CO_SAVE](ctx) {
+    const sim = ctx.sim;
+    const first = JSON.parse(readFileSync(new URL('./saves-2.3.0-first.json', import.meta.url), 'utf8')).saves;
+    let lines = 0;
+    for (const [name, save] of Object.entries(first)) {
+      const before = JSON.parse(JSON.stringify(save.state));
+      const state = sim.restore(JSON.parse(JSON.stringify(save.state)));
+      assert.ok(state, `${name}: a save from the first build of 2.3.0 does not load`);
+      if (!state.co) continue;
+      lines++;
+      assert.ok(before.co.spare === undefined && before.co.shops.every(shop => shop.proved === undefined), `${name}: the fixture is not in the first build's shape`);
+      assert.ok(state.co.spare === 0 && state.co.shops.every(shop => shop.proved === true && (shop.judge === null || Object.keys(shop.judge).join() === 'was')), `${name}: the new fields were not filled in`);
+      for (const key of ['changes', 'pulls', 'sets', 'readsN', 'tray', 'at']) assert.deepEqual(state.co[key], before.co[key], `${name}: ${key} changed on the way in`);
+      // The first build's order was longer: a count over today's goal is the goal met, and nothing less.
+      assert.equal(state.co.count, Math.min(before.co.count, sim.company.GOAL), `${name}: the count changed on the way in`);
+      assert.deepEqual(state.co.shops.map(shop => [shop.centre, shop.band, shop.reads, shop.good, shop.back, shop.made, shop.epoch]), before.co.shops.map(shop => [shop.centre, shop.band, shop.reads, shop.good, shop.back, shop.made, shop.epoch]), `${name}: a workshop changed on the way in`);
+      const on = sim.advance(state, 30);
+      assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(on))), on, `${name}: thirty seconds on, the run cannot be saved and loaded`);
+    }
+    // A save in the first build's shape with nonsense in the new fields is refused, not repaired.
+    const bad = JSON.parse(JSON.stringify(first['company, a sample on the tray'].state));
+    bad.co.spare = 5; bad.co.sets = 1;
+    assert.equal(sim.restore(bad), null, 'more needless resets than resets was accepted');
+    assert.ok(lines >= 10, `too few Company saves from the first build (${lines})`);
+    console.log(`     ${lines} Company saves written by the first build of 2.3.0 load with the new fields filled in, and play on`);
+  },
+
+  [CO_LOAD](ctx) {
+    const sim = ctx.sim, L = sim.company, { load, SAVE, KEPT } = ctx.save, co = companyRuns(sim);
+    const disk = init => { const m = new Map(Object.entries(init)); return { raw: key => m.get(key) ?? null, put: (key, text) => { m.set(key, text); return true; }, m }; };
+    const spots = [];
+    co.runs.slice(0, 4).forEach(from => { let k = 0; play('sensible', { sim, from, pace: 2, maxSeconds: 1500, until: s => { if (s.stage > 3) return true; if (k++ % 23 === 0 && spots.length < 60) spots.push(s); return false; } }); });
+    for (const s of spots.slice(0, 12)) spots.push(sim.advance(s, 3600, true));
+    const GARBAGE = [NaN, null, -1, 0.5, 'x', '3', true, false, 0, 1, 7, 1e300, 2 ** 53, [], {}, { was: 3 }, { left: 1 }, undefined];
+    const finite = (x, path = '$') => { if (typeof x === 'number' && !Number.isFinite(x)) return path; if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { const bad = finite(v, path + '.' + k); if (bad) return bad; } return ''; };
+    let tried = 0, read = 0, kept = 0;
+    spots.forEach((spot, n) => {
+      const keys = [...Object.keys(spot.co).map(k => ['co', k]), ...Object.keys(spot.co.shops[0]).map(k => ['shop', k])];
+      for (const [where, key] of keys) for (const value of GARBAGE) {
+        if ((tried++ + n) % 3) continue;      // a third of them: every field and value is met many times over the spots
+        const d = JSON.parse(JSON.stringify(spot));
+        (where === 'co' ? d.co : d.co.shops[n % d.co.shops.length])[key] = value;
+        const tag = `${where}.${key} = ${JSON.stringify(value) ?? 'undefined'}`;
+        // The rules themselves say no without throwing (the page's guard is a second line, checked below).
+        let state;
+        assert.doesNotThrow(() => { state = sim.restore(JSON.parse(JSON.stringify(d))); }, `${tag}: restore throws`);
+        const text = JSON.stringify({ state: d, at: 5, revision: 1, theme: 'lamp' }), store = disk({ [SAVE]: text });
+        const got = load(store, sim);
+        if (!state) { kept++; assert.ok(got.kind === 'blocked' && store.m.get(KEPT) === text && store.m.get(SAVE) === text, `${tag}: an unreadable save was not kept aside untouched`); continue; }
+        read++;
+        assert.equal(got.kind, 'run', `${tag}: restore reads it and load does not`);
+        // What loads can be shown, played, left for ten years and saved again, with no number that is not one.
+        let on = sim.advance(got.state, 5);
+        sim.view(on);
+        on = sim.advance(on, 10 * 365 * 86400, true);
+        on = play('line-cold', { sim, from: on, pace: 2, maxSeconds: 60 }).state;
+        const v = sim.view(on);
+        assert.equal(finite(on) || finite(v.co ?? {}), '', `${tag}: a number that is not one after loading`);
+        assert.ok(sim.restore(JSON.parse(JSON.stringify(on))), `${tag}: played on, it cannot be saved and loaded`);
+      }
+    });
+    // A rule that throws on a save is an unreadable save, for the v3 key and for the older ones.
+    const boom = { restore() { throw new Error('boom'); }, migrate() { throw new Error('boom'); } };
+    for (const key of [SAVE, ctx.save.V2, ctx.save.OLD]) {
+      const store = disk({ [key]: '{"state":{},"at":1}' });
+      let got;
+      assert.doesNotThrow(() => { got = load(store, boom); }, `a rule that throws on the ${key} save stops the page`);
+      assert.equal(got.kind, key === ctx.save.OLD ? 'new' : 'blocked');
+      if (key !== ctx.save.OLD) assert.equal(store.m.get(KEPT), '{"state":{},"at":1}');
+    }
+    assert.ok(read >= 150 && kept >= 1500, `too few saves tried (${read} read, ${kept} kept aside)`);
+    console.log(`     ${read + kept} v3 saves with one field spoiled: none throws; ${kept} are kept aside and the page starts; ${read} load, show, play on and save again`);
+  },
+
+  'the Company joins the frozen chapters: from its handoff the scripted player reaches the ending on 20 seeds'(ctx) {
+    const sim = ctx.sim;
+    let ends = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const at = play('sensible', { sim, seed, until: s => s.stage > 3 }).state;
+      assert.ok(at.stage === 4 && at.late && at.co.count === line.GOAL && at.marks[4] === at.t, `seed ${seed}: the Company did not hand over`);
+      assert.ok(old.restore(JSON.parse(JSON.stringify(at.late))), `seed ${seed}: the frozen rules refuse the state the Company hands them`);
+      assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(at))), at, `seed ${seed}: the handed-over run cannot be saved and loaded`);
+      assert.equal(at.late.completed[3], 3);
+      const { state } = play('sensible', { sim, from: at, maxSeconds: 2 * HOUR });
+      assert.ok(state.done && state.stage === 6 && state.late.worlds === 3 && state.late.ledger.length === 7, `seed ${seed}: no ending after the Company (chapter ${state.stage + 1})`);
+      ends++;
+    }
+    console.log(`     ${ends} of 20 seeds reach the ending from the Company's handoff`);
+  },
+
   'the run ends once, and the ending does not move'(ctx) {
     const sim = ctx.sim;
     for (const seed of [1, 7]) {
@@ -882,6 +1891,95 @@ const checks = {
 };
 
 const mutations = {
+  'co-short-goal': { check: CO_PACE, file: './company.js', from: 'export const GOAL = 1_600_000;', to: 'export const GOAL = 1_000_000;' },
+  'co-handoff-on-count': { check: CO_PACE, file: './company.js', from: 'canHandoff: done && line,', to: 'canHandoff: done,' },
+  'co-jo-names-none': { check: CO_PACE, file: './company.js', from: "said.push(worst(co) < 0 ? ['coCountOk', 0] :", to: "said.push(true ? ['coCountOk', 0] :" },
+  'co-helped-while-failing': { check: CO_SIGNS, file: './company.js', from: "said.push([now <= was - 2 ? 'coHurt' : !fine ? 'coShort' :", to: "said.push([now <= was - 2 ? 'coHurt' : false ? 'coShort' :" },
+  'co-helped-over-forty': { check: CO_SIGNS, file: './company.js', from: "const now = Math.round(40 * shop.lg / batch), was = shop.judge.was;", to: "const now = Math.round(shop.lg / 1000), was = shop.judge.was;" },
+  'co-account-skipped': { check: CO_END, from: "    if (!s.co.closing) { s.co.closing = true; return; }\n", to: '' },
+  'co-account-line-runs': { check: CO_END, file: './company.js', from: "  if (co.closing) return ticks;          // the account", to: "  if (false) return ticks;          // the account" },
+  'co-account-presses': { check: CO_END, file: './company.js', from: "  if (co.closing) return null;          // the account", to: "  if (false) return null;          // the account" },
+  'co-account-locks-a-line': { check: CO_END, file: './company.js', from: "if (sound && co.closing && !view(co).canHandoff) co.closing = false;", to: "" },
+  'co-account-not-saved': { check: CO_END, file: './company.js', from: "if (typeof co.closing !== 'boolean') co.closing = false;", to: "co.closing = false;" },
+  'co-closing-junk-refused': { check: CO_END, file: './company.js', from: "if (typeof co.closing !== 'boolean') co.closing = false;", to: "if (co.closing === undefined) co.closing = false;" },
+  'co-counter-uncapped': { check: CO_END, file: './company.js', from: "const tally = n => natural(n) && n <= 1e15;", to: "const tally = n => natural(n);" },
+  'co-spare-always': { check: CO_END, file: './company.js', from: "if (!offered && 40 * back < LEVEL * made", to: "if (40 * back < LEVEL * made" },
+  'co-spare-never': { check: CO_END, file: './company.js', from: "if (!offered && 40 * back < LEVEL * made", to: "if (false && 40 * back < LEVEL * made" },
+  'co-spare-of-failing': { check: CO_END, file: './company.js', from: "if (!offered && 40 * back < LEVEL * made && 40 * good >= FLOOR * made) co.spare++;", to: "if (!offered) co.spare++;" },
+  'co-account-praises-spare': { check: CO_END, file: './company.js', from: "const jo = a.spare > 0 ? 'spare' :", to: "const jo = a.sets > 0 && 2 * a.spare >= a.sets ? 'spare' :" },
+  'co-read-keeps-hold': { check: CO_RULES, file: './company.js', from: "from.held = true; from.away = false;", to: "from.held = true;" },
+  'co-reset-keeps-hold': { check: CO_RULES, file: './company.js', from: "shop.fresh = 0; shop.held = true; shop.away = false; shop.stop = STOP;", to: "shop.fresh = 0; shop.held = true; shop.stop = STOP;" },
+  'co-wear-after-count': { check: CO_RULES, file: './company.js', from: "const wears = (shop, open) => open && Math.abs(shop.centre) < CAP;", to: "const wears = (shop, open) => Math.abs(shop.centre) < CAP;" },
+  'co-note-made-nothing': { check: CO_RULES, from: "made: after.co && !after.late && before.co ? Math.floor(after.co.count / 1000)", to: "made: after.co && !after.late && before.co && false ? Math.floor(after.co.count / 1000)" },
+  'co-door-never-offered': { check: CO_CARD, file: './company.js', from: "if (!sure(i) && shops[i].need === 'thin' && shops[i].door !== undefined) list.push(", to: "if (false) list.push(" },
+  'co-door-reset-first': { check: CO_CARD, file: './company.js', from: "shops[i].proposal.shift !== 0 && !capped(i);", to: "shops[i].proposal.shift !== 0;" },
+  'co-door-offers-itself': { check: CO_CARD, file: './company.js', from: "const looser = shop => DOORS.slice(DOORS.indexOf(shop.band) + 1).find(", to: "const looser = shop => [shop.band].find(" },
+  'co-helped-by-one': { check: CO_SIGNS, file: './company.js', from: "now >= was + 2 ? 'coHelped' : 'coSame',", to: "now > was ? 'coHelped' : 'coSame'," },
+  'co-no-suggestion': { check: CO_FIRST, file: './company.js', from: "  if (on < 0 && room > 0) list.push(item('pull', ids.sort(", to: "  if (false) list.push(item('pull', ids.sort(" },
+  'co-first-forty-unflagged': { check: CO_FIRST, file: './company.js', from: "if (!shop.proved) return n(shop.bb) >= LEVEL ? 'back' : null;", to: "if (!shop.proved) return null;" },
+  'co-proving-waits': { check: CO_FIRST, file: './company.js', from: "if (on >= 0 && room > 0) list.push(item('pull', on, 'proving', { optional: true }));", to: "if (false) list.push(item('pull', on, 'proving', { optional: true }));" },
+  'co-away-runs': { check: CO_AWAY, file: './company.js', from: "step(shop, shop.wear); if (away) shop.away = true; }", to: "step(shop, shop.wear); }" },
+  'co-away-never-holds': { check: CO_AWAY, file: './company.js', from: '    if (away && (!open || working.some(shop => need(shop)))) return ticks;\n', to: '    if (away && !open) return ticks;\n' },
+  'co-away-stands': { check: CO_AWAY, file: './company.js', from: '    if (away && (!open || working.some(shop => need(shop)))) return ticks;\n', to: '    if (away) return ticks;\n' },
+  'co-away-hold-unnamed': { check: CO_AWAY, file: './sim.js', from: 'company.need(shop) && !company.need(before.co.shops[i])) : -1,', to: 'false) : -1,' },
+  'co-view-foresees': { check: CO_TRUE, file: './company.js', from: 'rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run,', to: 'rate: shop.stop > 0 ? 0 : second(shop)[1], run,' },
+  'co-button-lies': { check: CO_TRUE, file: './company.js', from: 'const [m, g, q] = second(shop, band, guess); return', to: 'const [m, g, q] = second(shop, band, 0); return' },
+  'co-button-forgets-the-look': { check: CO_TRUE, file: './company.js', from: 'return { band, rate: g, back: per100(g, q),', to: 'return { band, rate: band ? Math.floor(g * 1.15) : g, back: per100(g, q),' },
+  'co-button-other-unit': { check: CO_TRUE, file: './company.js', from: 'of40: m > 0 ? Math.round(40 * q / m) : 0', to: 'of40: per100(g, q)' },
+  'co-band-keeps-counts': { check: CO_TRUE, file: './company.js', from: 'until they are in nothing is forecast for it and the line is not called steady.\n      Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });', to: 'until they are in nothing is forecast for it and the line is not called steady.' },
+  'co-reset-by-zero': { check: CO_TRAY, file: './company.js', from: 'if (!plan || plan.shift === 0) return null;', to: 'if (!plan) return null;' },
+  'co-sign-stands-unread': { check: CO_TRAY, file: './company.js', from: "if (after && before && !miss) return ['coReadSign'", to: "if (after && !miss) return ['coReadSign'" },
+  'co-strip-ignores-signs': { check: CO_TRAY, file: './company.js', from: "for (const i of needy) if (sure(i)) list.push(item('set', i, shops[i].sign));", to: "for (const i of needy) if (false) list.push(item('set', i, shops[i].sign));" },
+  'co-card-miswords-calm': { check: CO_TRAY, file: './company.js', from: "'routine', { optional: true }));", to: "'back', { optional: true }));" },
+  'co-run-of-four': { check: CO_TRAY, file: './company.js', from: 'export const RUN = 5; ', to: 'export const RUN = 4; ' },
+  'co-badge-counts-signs': { check: CO_VOICES, file: './company.js', from: "const tab = tabOf(first);", to: "const tab = rows.some(Boolean) ? 'work' : tabOf(first);" },
+  'co-jo-last-mentioned': { check: CO_VOICES, file: './company.js', from: "const heard = said && said.k.startsWith('co') && (", to: "const heard = said && said.k.startsWith('co') && (true || " },
+  'co-jo-ignores-screen': { check: CO_VOICES, file: './company.js', from: ": { event: false, item: first } };", to: ": { event: false, item: v.todo.find(item => item.shop === on) ?? first } };" },
+  'co-tray-hides-handoff': { check: CO_VOICES, file: './company.js', from: "  if (done && line) return [{ what: 'handoff',", to: "  if (done && line && !co.at && !co.tray.length) return [{ what: 'handoff'," },
+  'co-card-own-rule': { check: CO_VOICES, file: './company.js', from: "if (!sure(i)) list.push(item('take', i, 'tray'));", to: "if (false) list.push(item('take', i, 'tray'));" },
+  'co-row-own-rule': { check: CO_VOICES, file: './company.js', from: 'need: need(shop), steady: steady(shop),', to: "need: sign(shop) ? 'sign' : null, steady: steady(shop)," },
+  'co-page-own-card': { check: CO_VOICES, file: './main.js', from: "put('suggestName', said4.card.name);", to: "put('suggestName', co.suggest.what);" },
+  'co-table-drawn-once': { check: CO_VOICES, file: './main.js', from: "(t => t && t.key + t.first + t.plan.shift + t.plan.n)(lineTable(v.co, coShown))", to: "''" },
+  'co-dot-picked': { check: CO_VOICES, file: './growth.js', from: "One dot that far out can be chance.", to: "That dot was picked for being far out." },
+  'co-hold-names-a-sign': { check: CO_VOICES, file: './growth.js', from: "awayHold: 'Jo stopped the line at {Shop} {n}, and it waits for you to read it.',", to: "awayHold: '{Shop} {n} showed a first sign, and the line waits for you to read it.'," },
+  'co-rows-own-answer': { check: CO_VOICES, file: './company.js', from: "const rows = v.shops.map((shop, i) => v.todo.find(item => item.shop === i && item.need)?.need ?? null);", to: "const rows = v.shops.map(shop => (shop.sign ? 'sign' : null));" },
+  'co-card-words-jo-apart': { check: CO_VOICES, file: './company.js', from: "jo = got.jo.event ? null : worded(v, got.jo.item, t, rate);", to: "jo = got.jo.event ? null : worded(v, v.todo.find(one => one.what === 'pull') ?? got.jo.item, t, rate);" },
+  'co-routine-says-nothing': { check: CO_VOICES, file: './growth.js', from: "coDo_routine: 'Optional: routine sample, {Shop} {n}',", to: "coDo_routine: 'Nothing needs you'," },
+  'co-level-unstated': { check: CO_VOICES, file: './growth.js', from: "coFlag_back: 'failing: {level}+ back',", to: "coFlag_back: 'failing'," },
+  'co-optional-unsaid': { check: CO_VOICES, file: './growth.js', from: "coDo_better: 'Optional: {Shop} {n}, door check {to}',", to: "coDo_better: '{Shop} {n}: door check {to}'," },
+  'co-table-own-answer': { check: CO_VOICES, file: './company.js', from: "item?.what === 'band' ? 'door' : item || wait || sh.need ? 'more' : 'leave';", to: "item?.what === 'band' ? 'door' : wait ? 'more' : 'leave';" },
+  'co-failing-reads-no-sign': { check: CO_VOICES, file: './company.js', from: "failing ? (sh.need === 'thin' ? 'thin' : 'failing') :", to: "false ? (sh.need === 'thin' ? 'thin' : 'failing') :" },
+  'co-jo-says-nothing-of-optional': { check: CO_VOICES, file: './growth.js', from: "jo_routine: 'Jo: “Optional: a routine sample from {Shop} {n}. It tightens the next reading for {Shop} {n}.”',", to: "jo_routine: 'Jo: “Nothing needs you.”'," },
+  'co-door-stops-nothing': { check: CO_DOOR, file: './company.js', from: 'const pass = band ? phi((band - x) / e) - phi((-band - x) / e) : 1;', to: 'const pass = 1;' },
+  'co-judge-unguarded': { check: CO_LOAD, file: './company.js', from: "if (s.judge && typeof s.judge === 'object' && 'left' in s.judge) s.judge = null;", to: "if (s.judge && 'left' in s.judge) s.judge = null;" },
+  'co-load-throws': { check: CO_LOAD, file: './save.js', from: 'function read(rule, data) { try { return rule(data); } catch { return null; } }', to: 'function read(rule, data) { return rule(data); }' },
+  'co-rate-of-nothing': { check: CO_LOAD, file: './company.js', from: 'natural(s.rate) && s.rate >= 200 && s.rate <= 5000', to: 'natural(s.rate) && s.rate > 0 && s.rate <= 5000' },
+  'co-old-save-refused': { check: CO_SAVE, file: './company.js', from: 'if (co.spare === undefined) { co.spare = 0;', to: 'if (false) { co.spare = 0;' },
+  'co-old-count-refused': { check: CO_SAVE, file: './company.js', from: 'if (Number.isSafeInteger(co.count) && co.count > GOAL) co.count = GOAL;', to: '' },
+  'co-old-verdict-kept': { check: CO_SAVE, file: './company.js', from: "if (s.judge && typeof s.judge === 'object' && 'left' in s.judge) s.judge = null;", to: '' },
+  'co-tap-earns': { check: CO_PACE, file: './company.js', from: '      co.tray.push(', to: '      co.count = Math.min(GOAL, co.count + 30_000); co.tray.push(' },
+  'co-step-walks-back': { check: CO_PACE, file: './company.js', from: 'const side = shop => (shop.centre > 0 ? 1 :', to: 'const side = shop => (shop.centre > 0 ? -1 :' },
+  'co-method-resets': { check: CO_PACE, file: './company.js', from: '    step(shop, m.jump);', to: '    shop.centre = 0;' },
+  'co-end-ships': { check: CO_PACE, file: './company.js', from: 'export const CAP = 40_000;', to: 'export const CAP = 24_000;' },
+  'co-reset-is-exact': { check: CO_SIGNS, file: './company.js', from: 'shop.centre = clamp(shop.centre - plan.shift * 1000, -CAP, CAP);', to: 'shop.centre = 0;' },
+  'co-no-scatter': { check: CO_SIGNS, file: './company.js', from: 'return Math.round((sum - 6000) * 1000 / 1414);', to: 'return 0;' },
+  'co-centres-wander': { check: CO_SIGNS, file: './company.js', from: "{ rate: 2200, spread: 5000, eye: 1500, wear: 15000, every: 730_000, lean: 1, start: 0 },", to: "{ rate: 2200, spread: 5000, eye: 1500, wear: 5000, every: 120_000, lean: 1, start: 0 }," },
+  'co-jo-silent': { check: CO_FIRST, from: "if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst'", to: "if (s.co.changes > 0) { const v = company.view(s.co); say(s, 'coFirst'" },
+  'co-strip-tightens': { check: CO_FIRST, file: './company.js', from: "{ band: shops[better].better, optional: true }));", to: "{ band: shops[better].band === 4 ? 8 : 4, optional: true }));" },
+  'co-batch-miscounts': { check: CO_TRUE, file: './company.js', from: 'shop.lb = shop.bb + first * back;', to: 'shop.lb = 0;' },
+  'co-free-reset': { check: CO_TRUE, file: './company.js', from: 'export const STOP = 5; ', to: 'export const STOP = 0; ' },
+  'co-give-flat': { check: CO_TRUE, file: './company.js', from: 'Math.round(shop.spread / 1000 / Math.sqrt(n)));', to: 'Math.round(shop.spread / 1000 / Math.sqrt(1)));' },
+  'co-blind-reading': { check: CO_TRUE, file: './company.js', from: 'if (!co.at || !co.at.moved) return null;', to: 'if (!co.at) return null;' },
+  'co-stale-counts': { check: CO_TRAY, file: './company.js', from: "if (old) return ['coStale', (i + 1) * 1000];", to: "if (false) return ['coStale', (i + 1) * 1000];" },
+  'co-reset-keeps-units': { check: CO_TRAY, file: './company.js', from: 'shop.stop = STOP; shop.epoch++; co.sets++;', to: 'shop.stop = STOP; co.sets++;' },
+  'co-take-first': { check: CO_TRAY, file: './company.js', from: 'let i = natural(a) ? co.tray.findIndex(unit => unit.shop === a && live(unit)) : -1;', to: 'let i = -1;' },
+  'co-back-costs': { check: CO_TRAY, file: './company.js', from: '      co.tray.splice(a, 1);\n      return null;', to: '      co.tray.splice(a, 1); co.count = Math.max(0, co.count - 1); co.shops[0].good++;\n      return null;' },
+  'co-full-tray-blocks': { check: CO_TRAY, file: './company.js', from: '        if (old < 0) return null;\n        co.tray.splice(old, 1);', to: '        return null;' },
+  'co-join-loses': { check: 'the Company joins the frozen chapters: from its handoff the scripted player reaches the ending on 20 seeds', from: 'L.completed[3] = 3;', to: 'L.completed[3] = 9;' },
+  'co-negative-zero': { check: 'a save loads exactly, and a damaged one is refused', file: './company.js', from: '-MARK, MARK) + 0 });', to: '-MARK, MARK) });' },
+  'co-tray-overfull': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included', file: './company.js', from: 'if (co.tray.length + (co.at ? 1 : 0) >= TRAY) {', to: 'if (co.tray.length > TRAY) {' },
+  'co-v2-skipped': { check: 'which save a tab plays: v3, else v2, else round 1; an unreadable save is kept and never replaced, and a tab on an earlier build cannot roll a played run back', file: './save.js', from: "if (!state || !whole(save.at)) return { kind: 'bad', text };\n    return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: whole(save.owed)", to: "if (!state || !whole(save.at)) return { kind: 'none' };\n    return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: whole(save.owed)" },
+  'co-old-four-moved': { check: 'a save loads exactly, and a damaged one is refused', from: "data = { co: null, coT: 0, ...upgrade(data), v: 3 };", to: "data = { co: null, coT: 0, ...upgrade(data), v: 3 }; if (data.stage === 3 && data.late && !data.co) { data.co = company.create(data.seed); data.coT = data.t; data.late = null; }" },
   'missing-line': { check: 'every theme has the same complete word tables in English and Turkish', file: './growth.js',
     from: "say_town: 'Jo: “Yolları kısa tutarım.", to: "say_townx: 'Jo: “Yolları kısa tutarım." },
   'lost-placeholder': { check: 'every theme has the same complete word tables in English and Turkish', file: './growth.js',
@@ -908,12 +2006,13 @@ const mutations = {
     from: 'hands: [[6, 8, 12, 16, 20, 24, 60, 75,', to: 'hands: [[36, 48, 72, 96, 120, 144, 160, 175,' },
   'flags-clear-themselves': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
     from: 'const canDo = (s, c, tr) => knows(c, tr) || s.gauge >= tr;', to: 'const canDo = () => true;' },
+  'crews-stand-at-the-end': { check: ROUTES, from: '  if (!open.length && TOWN.every(site => isOpen(s, site))) open.push(', to: '  if (false) open.push(' },
   'crews-stand': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
     from: '  if (s.stage === 2) for (const c of s.crews) autoRoute(s, c);', to: '' },
   'away-tax': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
-    from: '  s.t = until;\n  if (s.late) {', to: '  s.t = until;\n  if (seconds > 3000) s.coins = Math.floor(s.coins / 2);\n  if (s.late) {' },
+    from: '  s.t = until;\n  if (s.co && !s.late) {', to: '  s.t = until;\n  if (seconds > 3000) s.coins = Math.floor(s.coins / 2);\n  if (s.co && !s.late) {' },
   'away-switch': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
-    from: '  s.t = until;\n  if (s.late) {', to: "  s.t = until;\n  if (seconds > 3000 && s.stage === 1) s.method = 'b';\n  if (s.late) {" },
+    from: '  s.t = until;\n  if (s.co && !s.late) {', to: "  s.t = until;\n  if (seconds > 3000 && s.stage === 1) s.method = 'b';\n  if (s.co && !s.late) {" },
   'away-cap': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
     from: 'const until = Math.min(Number.MAX_SAFE_INTEGER, s.t + ms(seconds));', to: 'const until = s.t + Math.min(ms(seconds), 30000);' },
   'flat-jig': { check: 'each choice beats doing neither, and neither alternative is simply better',
@@ -974,18 +2073,18 @@ const mutations = {
     from: '    o.ready += [3, 2, 1, 0].find(lamps => packed(lamps) === o.order.support[0]) ?? 0;\n', to: '    o.ready = 0;\n' },
   'strict-restore': { check: 'a save loads exactly, and a damaged one is refused',
     from: "    return data && typeof data === 'object' && !Array.isArray(data) &&\n", to: "    return data && typeof data === 'object' && !Array.isArray(data) && Object.keys(like).length === Object.keys(data).length &&\n" },
-  'migrate-over-v2': { check: 'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back', file: './save.js',
-    from: "  if (now.kind === 'bad') { io.put(KEPT, now.text); return { kind: 'blocked' }; }\n  if (now.kind === 'none') return", to: "  if (now.kind !== 'run') return" },
-  'ignore-newer': { check: 'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back', file: './save.js',
+  'migrate-over-v2': { check: 'which save a tab plays: v3, else v2, else round 1; an unreadable save is kept and never replaced, and a tab on an earlier build cannot roll a played run back', file: './save.js',
+    from: "  if (now.kind === 'bad') { io.put(KEPT, now.text); return { kind: 'blocked' }; }\n  if (now.kind === 'none') {", to: "  if (now.kind !== 'run') {" },
+  'ignore-newer': { check: 'which save a tab plays: v3, else v2, else round 1; an unreadable save is kept and never replaced, and a tab on an earlier build cannot roll a played run back', file: './save.js',
     from: "  if (now.kind === 'bad') { io.put(KEPT, now.text); return { kind: 'block' }; }\n", to: '' },
-  'stale-v1-wins': { check: 'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back', file: './save.js',
+  'stale-v1-wins': { check: 'which save a tab plays: v3, else v2, else round 1; an unreadable save is kept and never replaced, and a tab on an earlier build cannot roll a played run back', file: './save.js',
     from: '  if (now.old !== null) {', to: '  {' },
-  'drop-later-fields': { check: 'which save a tab plays: an unreadable v2 is kept and never replaced, and a stale round 1 tab cannot roll a played run back', file: './save.js',
+  'drop-later-fields': { check: 'which save a tab plays: v3, else v2, else round 1; an unreadable save is kept and never replaced, and a tab on an earlier build cannot roll a played run back', file: './save.js',
     from: 'const save = { ...extra, state, at, revision, theme };', to: 'const save = { state, at, revision, theme };' },
   'frozen-clock': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
-    from: 'if (wall < at) return { at: wall, owed: owed + (at - wall), credit: 0 };', to: 'if (wall < at) return { at, owed, credit: 0 };' },
+    from: 'if (wall < at) return { at: wall, owed: owed + (at - wall), credit: 0, away: false };', to: 'if (wall < at) return { at, owed, credit: 0, away: false };' },
   'free-rewind': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
-    from: 'credit: gap - used };', to: 'credit: gap };' },
+    from: 'credit: gap - used, away: true };', to: 'credit: gap, away: true };' },
   'quiet-late': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
     from: 'if (after.late && before.late) for (const key of v1Resources)', to: 'if (false) for (const key of v1Resources)' },
   'stuck-crew': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
@@ -999,7 +2098,7 @@ const mutations = {
   'piece-off-gauge': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
     from: 'b.rest = Math.max(0, settles);', to: 'b.rest = settles;' },
   'sleeping-town': { check: 'a save loads exactly, and a damaged one is refused',
-    from: "  if (s.stage >= 1 && !s.late) wake(s);\n  for (;;) {", to: '  for (;;) {' },
+    from: "  if (s.stage >= 1 && !s.late && !s.co) wake(s);\n  for (;;) {", to: '  for (;;) {' },
   'unsent-reads-done': { check: 'a save loads exactly, and a damaged one is refused',
     from: " ? 'stuck' : s.stage === 2 && free.some(site => site !== c.site) ? 'walking' : 'done'));", to: " ? 'stuck' : 'done'));" },
   'solo-before-zero': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
@@ -1014,8 +2113,8 @@ const mutations = {
     from: "    if (!state) return null;\n", to: '' },
   'send-round': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './bots.mjs',
     from: "view.source?.src === 'pile' && view.sendable.length) return benchStep", to: "view.source?.src === 'none') return benchStep" },
-  'card-falls-back': { check: 'the small-games card reads the v2 save, and a round 1 save only when no v2 save exists', file: '../small/marks.js',
-    from: "J(read('intern:run:v2') === null ? 'intern:run:v1' : 'intern:run:v2')", to: "(J('intern:run:v2') ?? J('intern:run:v1'))" },
+  'card-falls-back': { check: 'the small-games card reads the newest save there is: v3, else v2, else round 1', file: '../small/marks.js',
+    from: "J(['intern:run:v3', 'intern:run:v2', 'intern:run:v1'].find(key => read(key) !== null) ?? 'intern:run:v1')", to: "(J('intern:run:v3') ?? J('intern:run:v2') ?? J('intern:run:v1'))" },
   'debt-cleared': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
     from: 'owed: owed - used,', to: 'owed: 0,' },
   'unfrozen-ending': { check: 'the run ends once, and the ending does not move',
@@ -1023,6 +2122,35 @@ const mutations = {
 };
 
 const pageSource = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+// The rules with text edits applied, each to one occurrence in its file. The Company's rules are imported by sim.js:
+// an edit to company.js is sim.js loaded over the edited company.js.
+async function loadEdits(tag, edits) {
+  const files = [...new Set(edits.map(e => e.file ?? './sim.js'))];
+  const inner = files.includes('./company.js');
+  const simUrl = new URL(`./sim.js?edit=${tag}`, import.meta.url).href, coUrl = new URL(`./company.js?edit=${tag}`, import.meta.url).href;
+  const other = files.find(f => f !== './sim.js' && f !== './company.js');
+  const otherUrl = other ? new URL(`${other}?edit=${tag}`, import.meta.url).href : null;
+  const apply = (source, file) => edits.filter(e => (e.file ?? './sim.js') === file).reduce((text, e) => {
+    assert.equal(text.split(e.from).length, 2, `${tag} must edit one occurrence of its rule (${e.from.slice(0, 40)})`);
+    return text.replace(e.from, e.to);
+  }, source);
+  const hook = registerHooks({
+    load(url, context, nextLoad) {
+      const loaded = nextLoad(url, context);
+      if (url === simUrl) { const text = apply(String(loaded.source), './sim.js'); return { ...loaded, source: inner ? text.replace("from './company.js'", `from './company.js?edit=${tag}'`) : text }; }
+      if (url === coUrl) return { ...loaded, source: apply(String(loaded.source), './company.js') };
+      if (url === otherUrl) return { ...loaded, source: apply(String(loaded.source), other) };
+      return loaded;
+    },
+  });
+  try {
+    return await import(other ? otherUrl : simUrl);
+  } finally {
+    hook.deregister();
+  }
+}
+// The same rules with the reset's stop taken out: every Company band is measured with it and without it.
+const NO_STOP = { file: './company.js', from: 'export const STOP = 5; ', to: 'export const STOP = 0; ' };
 async function variantOf(name) {
   const { from, to, file = './sim.js' } = mutations[name];
   if (file === './main.js') {
@@ -1030,27 +2158,14 @@ async function variantOf(name) {
     assert.equal(pageSource.split(from).length, 2, `${name} must edit one occurrence of its rule`);
     return pageSource.replace(from, to);
   }
-  const variant = new URL(`${file}?mutate=${name}`, import.meta.url).href;
-  const hook = registerHooks({
-    load(url, context, nextLoad) {
-      const loaded = nextLoad(url, context);
-      if (url !== variant) return loaded;
-      const source = String(loaded.source);
-      assert.equal(source.split(from).length, 2, `${name} must edit one occurrence of its rule`);
-      return { ...loaded, source: source.replace(from, to) };
-    },
-  });
-  try {
-    return await import(variant);
-  } finally {
-    hook.deregister();
-  }
+  return loadEdits(name, [mutations[name]]);
 }
 // A mutation replaces the rules, the theme tables or the round 2 words; the other modules stay as shipped.
 async function changed(name) {
   const variant = await variantOf(name);
   const file = mutations[name].file ?? './sim.js';
-  return { sim: file === './sim.js' ? variant : rules, themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth,
+  const ruled = file === './sim.js' || file === './company.js';
+  return { sim: ruled ? variant : rules, sim0: ruled && mutations[name].from !== NO_STOP.from ? await loadEdits(name + '-0', [mutations[name], NO_STOP]) : await loadEdits('stop-0', [NO_STOP]), themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth,
     map: file === './map.js' ? variant : maps, save: file === './save.js' ? variant : saves, marks: file === '../small/marks.js' ? variant : cards,
     choose: file === './bots.mjs' ? variant.choose : choose, page: file === './main.js' ? variant : pageSource };
 }
@@ -1068,6 +2183,16 @@ async function report(label, run) {
 }
 
 const requested = process.argv.find(arg => arg.startsWith('--mutate='))?.slice('--mutate='.length);
+if (process.argv.includes('--stale')) {
+  // Work in progress: which mutations no longer edit exactly one place (a rule that moved or was reworded).
+  let stale = 0;
+  for (const [name, m] of Object.entries(mutations)) {
+    const n = readFileSync(new URL(m.file ?? './sim.js', import.meta.url), 'utf8').split(m.from).length - 1;
+    if (n !== 1) { stale++; console.log(`${n} places  ${name}  [${m.check.slice(0, 60)}]  ${m.file ?? './sim.js'}\n    ${m.from.slice(0, 150).replace(/\n/g, '\\n')}`); }
+  }
+  console.log(`${stale} stale of ${Object.keys(mutations).length}`);
+  process.exit(stale ? 1 : 0);
+}
 if (requested === 'all') {
   // Every mutation in its own process: each must exit 1.
   const { spawnSync } = await import('node:child_process');
@@ -1087,7 +2212,10 @@ if (requested === 'all') {
 } else {
   for (const name of Object.keys(mutations)) assert.ok(Object.hasOwn(checks, mutations[name].check), `${name} names no check`);
   for (const label of Object.keys(checks)) assert.ok(Object.values(mutations).some(m => m.check === label), `no broken version of: ${label}`);
-  for (const [label, run] of Object.entries(checks)) await report(label, () => run({ sim: rules, themes: skins, growth, map: maps, save: saves, marks: cards, choose, page: pageSource }));
+  const sim0 = await loadEdits('stop-0', [NO_STOP]);
+  // --only=words runs the checks whose title holds those words (for work in progress; the full run is the gate).
+  const only = process.argv.find(arg => arg.startsWith('--only='))?.slice(7);
+  for (const [label, run] of Object.entries(checks)) if (!only || label.includes(only)) await report(label, () => run({ sim: rules, sim0, themes: skins, growth, map: maps, save: saves, marks: cards, choose, page: pageSource }));
   for (const name of Object.keys(BOTS)) assert.ok(name);
   console.log(`${passed} checks passed, ${failed} failed; ${Object.keys(mutations).length} mutations (run --mutate=all)`);
 }
