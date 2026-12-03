@@ -75,6 +75,7 @@ export const BOTS = {
   'timer-three': { line: { reset: 'every', need: 3 } },       // resets after every third reading, sign or not
   'never-reset': { line: { reset: 'never' } },
   'line-cold': { line: { follow: true } },                    // does what the strip suggests, nothing else
+  'line-must': { line: { follow: true, must: true } },        // does what the card says must be done; never what it marks optional
   'line-idle': { line: { sample: 'never', bands: false } },
   'line-wait': { line: { sample: 'wait' } },                  // samples only a workshop the line says needs it: no routine sample
   'wait-bare': { line: { sample: 'wait', bands: false } },      // the same, and no door checks
@@ -110,11 +111,13 @@ export function line(q, co, v) {
   const reading = () => (!co.at.moved ? ['adjust', Math.max(0, Math.min(100, 50 + co.at.off + q.err))] : ['read']);
   if (q.follow) {
     const g = v.suggest;
-    if (!g) return null;
+    if (!g || (q.must && g.optional)) return null;
     return g.what === 'handoff' || g.what === 'none' ? null : g.what === 'read' ? reading() : g.what === 'take' ? ['take', g.shop] : g.what === 'band' ? ['band', g.shop, g.band] : [g.what, g.shop];
   }
   if (q.fixed !== null) { const i = co.shops.findIndex(shop => shop.band !== q.fixed); if (i >= 0) return ['band', i, q.fixed]; }
   // The count is met: check every door to 4, so nothing comes back (and nearly nothing ships).
+  // A door check that keeps a workshop failing whatever its centre (closure review M1): a player who adapts door checks loosens it, as the card says.
+  if (q.bands) { const i = v.shops.findIndex(shop => shop.need === 'thin' && shop.door !== undefined); if (i >= 0) return ['band', i, v.shops[i].door]; }
   if (q.endTight && v.done) { const i = co.shops.findIndex(shop => shop.band !== 4); if (i >= 0) return ['band', i, 4]; return null; }
   if (q.sample === 'never') {
     if (q.byCount) for (let i = 0; i < v.shops.length; i++) if (best(v.shops[i]).band !== v.shops[i].band && best(v.shops[i]).rate > here(v.shops[i]) * 1.05) return ['band', i, best(v.shops[i]).band];

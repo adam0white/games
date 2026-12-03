@@ -212,6 +212,11 @@ const positions = {
   companyMid: play('sensible', { until: s => s.stage === 3 && s.co.changes === 1 && s.co.shops.filter(shop => shop.reads.length >= 3).length >= 2 && !s.co.at }).state,
   companySign: play('sensible', { until: s => s.stage === 3 && !s.co.at && rules.view(s).co.shops.some(shop => shop.sign) }).state,
   companyDone: play('sensible', { until: s => s.stage === 3 && rules.canHandoff(s) }).state,
+  // The account on the table (the first press of the handoff), a door check that keeps a workshop failing, and the
+  // line with nothing required (the card offers the optional routine sample).
+  companyAccount: rules.act(play('sensible', { until: s => s.stage === 3 && rules.canHandoff(s) }).state, 'handoff'),
+  companyDoor: rules.advance(rules.act(play('sensible', { until: s => s.stage === 3 && s.co.changes === 1 && !s.co.at && !s.co.tray.length }).state, 'band', 0, 4), 60),
+  companyCalm: play('sensible', { until: s => s.stage === 3 && s.co.changes === 1 && Boolean(rules.view(s).co.suggest.optional) }).state,
   // The count met and one workshop knocked off its mark: Ravi waits (its next 40 take about four minutes).
   companyWaiting: (() => { const s = structuredClone(play('sensible', { until: s => s.stage === 3 && rules.canHandoff(s) }).state); s.co.shops[1].centre = 15000; return rules.advance(s, 240); })(),
   late: play('sensible', { until: s => s.stage === 4 && s.late.order }).state,
@@ -243,6 +248,11 @@ try {
     await seeded(page, size.tag, 'company-done-garden', positions.companyDone, { theme: 'garden' });
     await seeded(page, size.tag, 'company-waiting', positions.companyWaiting, { tabs: ['bench'] });
     await seeded(page, size.tag, 'company-waiting-tr', positions.companyWaiting, { lang: 'tr' });
+    await seeded(page, size.tag, 'company-account', positions.companyAccount, {});
+    await seeded(page, size.tag, 'company-account-tr', positions.companyAccount, { lang: 'tr' });
+    await seeded(page, size.tag, 'company-door', positions.companyDoor, { tabs: ['bench'] });
+    await seeded(page, size.tag, 'company-door-tr', positions.companyDoor, { lang: 'tr' });
+    await seeded(page, size.tag, 'company-calm', positions.companyCalm, {});
     if (onlyCompany) { await browser.close(); if (failed) break; continue; }
     if (size.full && !quick) await firstChapter(page, size.tag);
     await seeded(page, size.tag, 'bench-open', positions.benchOpen);

@@ -65,9 +65,11 @@ async function layout(page, where, controls = [], { still = false, spare = 0, pi
   if (process.env.INTERN_SHOT && fit.controls.some(c => !c.fits)) { await page.screenshot({ path: process.env.INTERN_SHOT }); console.log(await page.evaluate(() => JSON.stringify([window.internState?.().tab, document.body.dataset.tab, [...document.querySelectorAll('#entry button')].map(b => b.id)]))); }
   assert.deepEqual(fit.controls.filter(control => !control.fits).map(control => control.selector), [],
     `${where}: controls do not fit on the screen`);
+  if (still && process.env.INTERN_SHOT && fit.tall > 1) await page.screenshot({ path: process.env.INTERN_SHOT, fullPage: true });
   if (still) assert.ok(fit.tall <= 1, `${where}: the page scrolls ${fit.tall}px during play`);
   assert.ok(fit.clip <= 1, `${where}: the words of whoever is speaking are cut off by ${fit.clip}px`);
   if (spare && process.env.INTERN_SPARE) console.log(`spare ${Math.round(fit.room)} px: ${where}`);
+  if (spare && process.env.INTERN_SHOT && fit.room < spare) await page.screenshot({ path: process.env.INTERN_SHOT });
   if (spare) assert.ok(fit.room >= spare, `${where}: only ${Math.round(fit.room)}px spare under the last control (${spare} wanted, so another font still fits)`);
 }
 
@@ -232,6 +234,9 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       else if (key === 'set') {
         if (!onTable) assert.equal(await page.locator('#suggest').getAttribute('data-co'), `set-${a}-`, 'the strip does not offer the correction the scripted player wants');
         await tap(page, onTable ? '#coSet' : '#suggest');
+      } else if (key === 'band' && await offered() === `band-${a}-${b}`) {
+        // The card itself offers this door check: its one button sets it.
+        await tap(page, '#suggest');
       } else if (key === 'band') {
         // One step tighter or looser at a time, as the row offers it.
         const order = [4, 8, 12, 16, 0];
@@ -384,28 +389,41 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     }
     return true;
   }
-  // The Company's four voices in the page itself: the rows, the Line tab's badge, the card and Jo, against the one
-  // function (company.js `voices`) on the state the page reports. On the bench, the reset's words and its button.
+  // No text on the screen shows a placeholder or a value that was never filled in (every look in the Company, every
+  // tab of every fixture in both languages, the note on return, the account).
+  async function filled(where) {
+    const seen = await page.evaluate(() => document.body.innerText);
+    const bad = seen.match(/.{0,40}([{}]|undefined|NaN).{0,40}/);
+    assert.ok(!bad, `${where}: the screen reads “${bad?.[0]}”`);
+  }
+  // The Company's voices in the page itself: the rows, the tabs' badges, the card and Jo, against the one list
+  // (company.js `voices`) on the state the page reports. On the bench, the reset's words and its button.
   async function agree(g, where) {
     const dom = await page.evaluate(() => ({ g: window.internState(), need: [0, 1, 2].map(i => document.getElementById('shop-' + i)?.dataset.need ?? null), flag: [0, 1, 2].map(i => document.getElementById('co-flag-' + i)?.textContent ?? null),
-      badge: document.getElementById('workBadge').hidden ? 0 : Number(document.getElementById('workBadge').textContent), why: document.getElementById('suggest').dataset.why, jo: document.getElementById('voice').dataset.jo,
+      badge: ['work', 'bench'].map(name => (document.getElementById(name + 'Badge').hidden ? 0 : Number(document.getElementById(name + 'Badge').textContent))),
+      why: document.getElementById('suggest').dataset.why, act: document.getElementById('suggest').dataset.co, optional: document.getElementById('suggest').dataset.optional, name: document.getElementById('suggestName').textContent, note: document.getElementById('suggestNote').textContent,
+      jo: document.getElementById('voice').dataset.jo,
       said: document.getElementById('voice').textContent, set: document.getElementById('coSet') ? [document.getElementById('coSet').querySelector('b')?.textContent ?? document.getElementById('coSet').textContent, document.getElementById('coSet').disabled] : null, story: document.getElementById('story').textContent }));
     // The state and the screen are read in one look: a tick queued between two looks would make them differ.
     g = dom.g;
-    if (!(g.screen === 'play' && g.state?.co && !g.state.late)) return;
-    const v = company.view(g.state.co), four = company.voices(v, g.shown, g.state.t - g.state.said.at <= 15000 ? g.state.said : null);
+    if (!(g.screen === 'play' && g.state?.co && !g.state.late) || g.account) return;
+    const v = company.view(g.state.co), four = company.voices(v, g.shown, g.state.t - g.state.said.at <= 15000 ? g.state.said : null), first = four.card;
     seenIn.agree++;
-    if (four.badge) seenIn.needy++;
+    if (four.rows.some(Boolean)) seenIn.needy++;
+    if (first.optional) seenIn.optional = (seenIn.optional ?? 0) + 1;
+    await filled(where);
     if (dom.need[0] !== null) four.rows.forEach((need, i) => assert.ok(dom.need[i] === (need ?? '') && Boolean(dom.flag[i]) === Boolean(need), `${where}: the row of workshop ${i + 1} shows “${dom.need[i]}” (${dom.flag[i]}); its need is ${need}`));
-    assert.equal(dom.badge, four.badge, `${where}: the Line tab's badge reads ${dom.badge}; ${four.badge} workshops need the player`);
-    assert.equal(dom.why, four.card.why ?? four.card.what, `${where}: the card says ${dom.why}`);
-    if (four.badge) assert.ok(!['calm', 'handoff', 'wait', 'proving', 'band'].includes(dom.why), `${where}: the card says ${dom.why} while ${four.badge} workshops need the player`);
+    // One badge is lit: on the tab where the first thing on the list is done.
+    assert.deepEqual(dom.badge, [four.badge.tab === 'work' ? four.badge.n : 0, four.badge.tab === 'bench' ? four.badge.n : 0], `${where}: the badges read ${dom.badge}; the first thing on the list is ${first.what} (${four.badge.tab})`);
+    assert.deepEqual([dom.why, dom.act, dom.optional], [first.why, first.what === 'handoff' ? 'handoff' : first.what === 'none' ? '' : [first.what, first.shop, first.band ?? ''].join('-'), String(Boolean(first.optional))], `${where}: the card is not the first thing on the list (${JSON.stringify(first)})`);
+    assert.ok(v.todo.length > 0 && !/nothing needs you|sana gerek yok/i.test(dom.name + dom.said), `${where}: a voice says that nothing needs the player (“${dom.name}”, “${dom.said}”)`);
+    if (first.shop >= 0) assert.ok((dom.name + ' ' + dom.note).includes(String(first.shop + 1)), `${where}: the card should name workshop ${first.shop + 1}: “${dom.name}”`);
+    assert.equal(/optional|[İi]steğe bağlı/i.test(dom.name), Boolean(first.optional), `${where}: ${JSON.stringify(first)} reads “${dom.name}”`);
     assert.equal(dom.jo, four.jo.event ? four.jo.k : 'standing', `${where}: Jo's line is ${dom.jo}`);
-    if (!four.jo.event && four.jo.shop >= 0 && dom.said) assert.ok(dom.said.includes(String(four.jo.shop + 1)), `${where}: Jo should speak of workshop ${four.jo.shop + 1}: “${dom.said}”`);
-    // Every number in Jo's standing line is that workshop's own: its number, the 40, and its counts as the row shows them.
-    if (!four.jo.event && four.jo.shop >= 0 && dom.said) {
-      const sh = v.shops[four.jo.shop], own = new Set([four.jo.shop + 1, 40, sh.batch[1], sh.batch[0] - sh.batch[1], sh.since[0]]);
-      for (const n of dom.said.match(/\d+/g) ?? []) assert.ok(own.has(Number(n)), `${where}: Jo's line carries ${n}, which is not workshop ${four.jo.shop + 1}'s count: “${dom.said}”`);
+    // Jo's standing line is the same first thing: the same workshop, and optional exactly when the card is.
+    if (!four.jo.event && dom.said) {
+      if (first.shop >= 0) assert.ok(dom.said.includes(String(first.shop + 1)), `${where}: Jo should speak of workshop ${first.shop + 1}: “${dom.said}”`);
+      assert.equal(/optional|[İi]steğe bağlı/i.test(dom.said), Boolean(first.optional), `${where}: ${JSON.stringify(first)}, and Jo says “${dom.said}”`);
       seenIn.counts = (seenIn.counts ?? 0) + 1;
     }
     const p = !v.at && g.shown >= 0 ? v.shops[g.shown].proposal : null;
@@ -415,9 +433,49 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       if (p.shift === 0) assert.ok(dom.set[1] && !/\d/.test(dom.set[0]), `${where}: a reset by 0 is offered (“${dom.set[0]}”)`);
       else {
         assert.ok(dom.set[0].includes(signed(-p.shift)), `${where}: the button says “${dom.set[0]}”; the reset is ${signed(-p.shift)}`);
-        if (!(p.kind === 'out' && !p.sure)) assert.ok(dom.story.includes(signed(-p.shift)) && dom.story.includes(signed(p.shift)), `${where}: the words (“${dom.story}”) and the button (“${dom.set[0]}”) differ`);
+        // The words give the centre and the reset, or (failing by count, held, a door, a lone far dot) no reset at all: never another number.
+        const nums = dom.story.match(/[+−]\d+/g) ?? [], both = [signed(p.shift), signed(-p.shift)];
+        assert.ok(nums.every(n => both.includes(n)) && (/reset by|ayar /i.test(dom.story) ? both.every(n => nums.includes(n)) : true), `${where}: the words (“${dom.story}”) and the button (“${dom.set[0]}”) differ`);
       }
     }
+  }
+  // The end of the Company: the account is on the table, with the run's own three lines and Jo's sentence, and no
+  // marks. It cannot be dismissed, a tap in its first 600 ms hands nothing over, it is there again after a reload,
+  // and its one button opens chapter 5.
+  async function passAccount(g, where) {
+    assert.ok(g.state.stage === 3 && g.state.co.closing && !g.state.late, `${where}: the account is shown outside the end of the Company`);
+    const acc = company.account(company.view(g.state.co));
+    const read = async () => page.evaluate(() => ({ lines: [...document.querySelectorAll('#accountBody p')].map(p => p.textContent), title: document.getElementById('accountTitle').textContent, open: document.getElementById('accountDialog').open }));
+    const shown = await read();
+    assert.ok(shown.open && shown.lines.length === 4 && shown.title, `${where}: the account shows ${shown.lines.length} lines`);
+    assert.ok(shown.lines[0].includes(String(acc.back)) && shown.lines[0].includes(String(acc.made)) && shown.lines[1].includes(String(acc.sets)) && shown.lines[1].includes(String(acc.sets - acc.spare)) && shown.lines[2].includes(String(acc.reads)) && shown.lines[3].includes('Jo'), `${where}: the account does not give the run's numbers: ${JSON.stringify(shown.lines)} against ${JSON.stringify(acc)}`);
+    assert.ok(!/[★☆⭐]|\bgrade\b|\bscore\b|perfect|excellent|well done|\bpuan\b|\bnot\b.*:|mükemmel|aferin/i.test(shown.lines.join(' ').replace(/\d+ not\./g, '')), `${where}: the account gives a mark: ${JSON.stringify(shown.lines)}`);
+    await filled(where + ', the account');
+    await layout(page, 'the account of the chapter', ['#accountOk'], { picture: false });
+    await shot(page, 'intern-company-account');
+    await page.keyboard.press('Escape'); await settle(page);
+    assert.ok((await read()).open, `${where}: the account was dismissed without being passed`);
+    // The line stands while it is read.
+    await skip(20, 2000);
+    assert.deepEqual((await snapshot(page)).state.co, g.state.co, `${where}: the line moved while the account was on the table`);
+    // A reload while it shows: it is there again, the same, and a tap as it opens hands nothing over.
+    await page.reload();
+    await waitScreen('menu', 'cover over the account');
+    await tap(page, '#play');
+    await waitScreen('play', 'the account after a reload');
+    await settle(page);
+    const again = await read();
+    assert.ok(again.open && JSON.stringify(again.lines) === JSON.stringify(shown.lines), `${where}: after a reload the account reads ${JSON.stringify(again.lines)}`);
+    await tap(page, '#accountOk'); await settle(page);
+    assert.ok((await read()).open && (await snapshot(page)).state.stage === 3, `${where}: a tap as the account opened handed the line over`);
+    await page.clock.fastForward(700); await settle(page);
+    for (const language of ['tr', 'en']) { await page.evaluate(() => document.getElementById('language').click()); await settle(page); await page.clock.fastForward(700); await settle(page); assert.equal(await page.locator('html').getAttribute('lang'), language); await filled(`${where}, the account, ${language}`); assert.ok((await read()).open, 'the account closed on a change of language'); }
+    await tap(page, '#accountOk'); await settle(page);
+    const after = await snapshot(page);
+    assert.ok(after.state.stage === 4 && after.state.late && !after.account, `${where}: the account's button did not open chapter 5`);
+    // Chapter 5's header carries what the run delivered: the town's places and the line's count, not the town alone.
+    assert.equal(await text(page, '#hudLit'), String(after.state.lit + Math.floor(after.state.co.count / 1000)), 'chapter 5 opens with a number that leaves out what the line delivered');
+    seenIn.account = (seenIn.account ?? 0) + 1;
   }
   // Chapters 2 and 3: the Bench badge counts every unit that waits there; the advice names no card that is greyed;
   // the slot where people speak is never blank while something waits for the player.
@@ -499,6 +557,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       if (g.screen === 'play' && g.state?.co && !g.state.late) await agree(g, what);
       else if (g.screen === 'play' && g.state && (g.state.stage === 1 || g.state.stage === 2) && !g.state.late) await early(g, what);
       assert.ok(!g.away && !g.paused, `${what}: a dialog opened by itself`);
+      if (g.account) { await passAccount(g, what); continue; }
       if (stop(g.state, g)) return g.state;
       if (g.screen !== 'play') throw new Error(`${what}: the page left play for ${g.screen} (chapter ${g.state?.stage}, turn ${i})`);
       // In the Company the scripted player does what the strip offers, so every press there is the strip's own button or the bench's.
@@ -868,9 +927,16 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   run = await drive(s => s.stage === 4, 'the fourth handoff');
   assert.ok(run.late && run.co.count === company.GOAL, 'the Company was handed over before its goal');
   console.log(`     the Company in the page: rows, badge, card and Jo agreed with the one function at ${seenIn.agree} looks (${seenIn.needy} with a workshop in need); reset words and button agreed at ${seenIn.resets}`);
-  assert.ok(seenIn.agree >= 100 && seenIn.needy >= 20 && seenIn.resets >= 3, 'too few looks at the four voices');
+  assert.ok(seenIn.agree >= 100 && seenIn.needy >= 20 && seenIn.resets >= 3 && seenIn.optional >= 5 && seenIn.account === 1, `too few looks at the voices: ${JSON.stringify(seenIn)}`);
   // Chapters 5 to 7 keep the round 1 rules: two orders, a timer, a handoff.
   await compact('conglomerate', ['work', 'bench', 'people'], { work: ['#a', '#b'] });
+  // The timer of chapter 5 runs one second a second: an order placed, five seconds on, five seconds less (E).
+  { await tap(page, '#a'); await settle(page);
+    const left = async () => { const [m, sec] = (await text(page, '#statusNumber')).split(/[∶:]/).map(Number); return m * 60 + sec; };
+    const first = await left(), eta = (await snapshot(page)).view.late.eta;
+    await skip(5, 1000);
+    const then = await left();
+    assert.ok(Math.abs(first - Math.ceil(eta)) <= 1 && then >= first - 6 && then <= first - 4, `the timer of chapter 5 read ${first} s (the order: ${eta}) and ${then} s five seconds later`); }
   run = await drive(s => s.stage === 6, 'the last handoff');
   await layout(page, 'planets', ['#a', '#b'], { still: true });
   await drive(s => s.done, 'the ending');
@@ -979,7 +1045,14 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   const fixtures = { ...JSON.parse(await readFile(new URL('./saves-2.3.0.json', import.meta.url), 'utf8')).saves };
   // The first build of 2.3.0 wrote the same key in an earlier shape: those open too.
   for (const [name, save] of Object.entries(JSON.parse(await readFile(new URL('./saves-2.3.0-first.json', import.meta.url), 'utf8')).saves)) fixtures['first build: ' + name] = save;
-  let heldSeen = 0, offered = 0;
+  // So do the second fix round's (no co.closing): none of them is shown an account it did not earn.
+  for (const [name, save] of Object.entries(JSON.parse(await readFile(new URL('./saves-2.3.0-second.json', import.meta.url), 'utf8')).saves)) if (save.state.co) fixtures['second round: ' + name] = save;
+  // The scan for text that was never filled in can fail: a placeholder put on the screen by hand is found.
+  await page.evaluate(() => { const p = document.createElement('p'); p.id = 'probe'; p.textContent = 'came back: {back}'; document.body.append(p); });
+  await assert.rejects(filled('the probe'), /came back/);
+  await page.evaluate(() => document.getElementById('probe').remove());
+  await filled('after the probe');
+  let heldSeen = 0, offered = 0, accounts = 0, scans = 0;
   const broke = [];
   const onError = error => broke.push(error.message);
   page.on('pageerror', onError);
@@ -1001,6 +1074,8 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       assert.ok(back.state.co.count > save.state.co.count && back.state.co.count < company.GOAL, `fixture “${name}”: the absence took the count from ${save.state.co.count} to ${back.state.co.count}`);
       assert.ok(at >= 0, `fixture “${name}”: the line was not held at a workshop`);
       const noteText = await text(page, '#awayBody');
+      await filled(`fixture “${name}”, the note on return`);
+      assert.ok(!/\bsign\b|belirti/i.test(noteText), `fixture “${name}”: the note names a sign nobody measured: “${noteText}”`);
       assert.ok(noteText.includes('Jo') && noteText.includes(String(at + 1)), `fixture “${name}”: the note does not say where Jo held the line: “${noteText}”`);
       await layout(page, `returning note, fixture “${name}”`, ['#awayOk'], { picture: false });
       await tap(page, '#awayOk'); await settle(page);
@@ -1019,10 +1094,27 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     assert.equal(got.state.stage, save.state.stage, `fixture “${name}” opened in another chapter`);
     assert.equal(Boolean(got.state.co), Boolean(save.state.co), `fixture “${name}” lost the Company`);
     if (got.state.co) assert.ok(got.state.co.count >= Math.min(company.GOAL, save.state.co.count) && got.state.co.readsN === save.state.co.readsN, `fixture “${name}” lost count or readings`);
-    if (got.state.stage > 0) for (const tab of ['bench', 'people', 'work']) { await tap(page, '#tab-' + tab); await settle(page); await page.clock.fastForward(600); await settle(page); }
+    // The account is on the table exactly when the save was written with it there: never for a run that finished
+    // the Company before this build, never mid-chapter.
+    assert.equal(got.account, Boolean(save.state.co?.closing) && !save.state.late, `fixture “${name}”: the account is ${got.account ? 'shown' : 'not shown'}`);
+    if (got.account) {
+      accounts++;
+      await filled(`fixture “${name}”, the account`);
+      await page.clock.fastForward(700); await settle(page);
+      await tap(page, '#accountOk'); await settle(page);
+      assert.equal((await snapshot(page)).state.stage, 4, `fixture “${name}”: the account's button did not open chapter 5`);
+    }
+    // Every tab, in both languages: it draws, and nothing on it is a placeholder.
+    if (got.state.stage > 0) for (const language of ['tr', 'en']) {
+      await tap(page, '#language'); await settle(page);
+      for (const tab of ['bench', 'people', 'work']) { await tap(page, '#tab-' + tab); await settle(page); await page.clock.fastForward(600); await settle(page); await filled(`fixture “${name}”, ${tab}, ${language}`); scans++; }
+    }
+    // The ledger in Options too.
+    await tap(page, '#pause'); await waitOptions(true); await filled(`fixture “${name}”, options`); await tap(page, '#resume'); await waitOptions(false);
     assert.deepEqual(broke, [], `fixture “${name}” threw in the page`);
   }
   page.off('pageerror', onError);
+  assert.ok(accounts >= 1 && scans >= 200, `too few accounts (${accounts}) or tabs scanned (${scans})`);
   assert.ok(heldSeen >= 1 && offered >= 1, `no fixture showed the line held at a first sign (${heldSeen}) with that workshop offered first (${offered})`);
-  console.log(`     ${Object.keys(fixtures).length} fixtures of 2.3.0 opened in the page; ${heldSeen} with a healthy line came back held at a first sign`);
+  console.log(`     ${Object.keys(fixtures).length} fixtures of 2.3.0 opened in the page; ${heldSeen} with a healthy line came back held at a workshop; ${accounts} opened on the account; ${scans} tabs read in both languages with nothing unfilled`);
 }

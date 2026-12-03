@@ -474,6 +474,74 @@ Walk (`shots/intern-r4c`, 2026-12-03): every Company screen overflows by 0 at se
 
 Not verified in this round: no person has played it. The 'fresh' rule drops a tap on a button drawn within 300 ms where another stood; whether a quick person loses taps they meant is unknown (each is a `slip` event with `fresh: 1`). Turkish wording unread by a native speaker. Whether a 10.5-minute sensible run feels long is unknown.
 
+## Build 2.3.0, third fix round (2026-12-03)
+
+Brief: the third cold play failed the gate (the voices disagreed about what is suggested, placeholders showed, the chapter ended with no account, 95 s under "Nothing needs you") and the closure review said do not ship (H1, M1, L1 to L6).
+
+### Pass lines (written as bands that can fail; each is a check with a mutation)
+
+1. One list (A). `view(co).todo` is the ordered list of things worth doing now (workshop, action, reason). Over 300 fuzzed states (tray, gauge, after a reset, count met, away holds, a door at 4, the account) the card, Jo, the badge, the rows and the bench table name the same workshop and action in English and Turkish; "nothing needs you" only of an empty list; "Optional" exactly when the item is optional; a level number beside every "steady" or "failing"; no `{`, `undefined`, `NaN` or `null` in any text.
+2. No unfilled text in the page (B1): every tab of every 2.3.0 fixture, both languages, plus Options and the account.
+3. The account (C): the first handoff press puts it on the table and the line stands (60 s attended, an hour away); every other press is refused; it survives a save and a reload; the second press opens chapter 5; a save past the Company from before this build never shows it.
+4. Waiting (D): the card-follower's longest stretch with an empty card is at most 30 s; a player who does only what the card requires is measured too, OPEN with the number if over 30 s.
+5. A spoiled save (H1): no v3 value makes restore or the page's load throw; the save is kept aside and the page boots.
+6. A capping door (M1): from every door setting on every workshop, mid-chapter and with the count nearly met, the card-follower and the must-only player reach the handoff; the list names the door and never offers a reset for that workshop.
+7. Away rhythm: resets to the handoff in any play/away rhythm, 6/6 included, are within +0.5 and -2.5 of never leaving, and comebacks are at most 0.3 in 100 above.
+
+### What was built (decided here, not asked)
+
+- **The list.** Order: the handoff alone when it is open; else the unit on the gauge; a reset whose sign is sure; a live unit on the tray; the looser door for a workshop its own door keeps under 28 good; a sample for a workshop in need with nothing else offered. Only when none of those exist: an optional better door check, an optional early dot for a workshop on its first 40 with the count met, an optional routine sample ("Tightens the next reading for Workshop N"). The list is never empty while the chapter is open, so "Nothing needs you" is not reachable in play; the string is kept for an empty list.
+- **Jo reverses the second round.** Jo's standing line is the first item on the list whichever workshop is on screen. The second round's rule (Jo speaks of the workshop on screen) let Jo say "nothing needs you" over a card that named work.
+- **One badge** is lit, on the tab where the first item is done (optional items too). On Line its number is the workshops in need (at least 1); on Bench, the units held.
+- **The level is stated**: 4 or more of 40 back, or under 28 good, wherever a text says steady or failing.
+- **B2**: the "picked for being far out" sentence is removed. **B3**: a workshop failing by its count never reads "No sign"; the bench table says the count is the sign. **B4**: in chapters 5 to 7 the header shows houses lit plus the Company's delivered count (`s.lit` is unchanged).
+- **The chapter end.** Two presses. `co.closing` is the one new save field (a boolean; restore fills `false` in an older save). While closing, time does not move the line and every press but the handoff is refused. The account card: came back of delivered; resets, needed and not; readings; one sentence from Jo chosen by the numbers (`spare` if any reset was not needed, `back` at 6 or more in 100, `none` with no resets, else `signs`). The ledger row keeps the same lines.
+- **Not needed** (L6) counts a reset only if the list did not offer it and the workshop was in truth running steady. The card-follower and the must-only player are told 0 over 10 runs each.
+- **M1.** A workshop that is `thin` behind a door that caps it is offered the looser door, and a count-based reset is not offered for it. The first build of this round offered the reset first; the fixture writer caught it.
+- **H1, L4.** `restore` checks the type of every Company field; `load` never throws: an unreadable v3 save is copied aside and the page boots a new run. A rate that is not a number is refused.
+- **L1**: the verdict on a reset is told per 40 made, also when the batch ran past 40. **L2**: the bench table is read from the list on every draw. **L3**: the hold texts say Jo stopped the line; they name no sign and no wear.
+- **E.** The chart key says why widths differ (each workshop's own hands and tools), what the customer accepts (±12 from all) and what a door check does and costs. Chapter 5's story says who Inez is. The line under a chapter 5 order reads "Earlier work already took N s off".
+- **The card is drawn as a button**: filled when required, outlined when optional, dotted when there is nothing to press.
+
+### Measured (as built; stop 0 in brackets)
+
+| | |
+|---|---|
+| First-time player (`line-cold`, follows the card) | 9.03 min mean, 1.17x; slowest 12.2, 1.58x (8.84, 1.17x; 12.1, 1.60x) |
+| Longest stretch in which following the card changed nothing | 10 s (10 s); band 25 |
+| Longest stretch with an empty card | 0 s (0 s); band 30 |
+| Must-only player (`line-must`, ignores optional items) | 20 of 20 hand over; 8.88 min (8.64). Longest stretch with nothing required 115 s (110 s), 33 (25) stretches over 30 s in 10 runs: OPEN |
+| Resets to the handoff, never leaving | 5.6, 3.9 in 100 back (5.4, 4.1) |
+| Play/away 20/60, 5/300, 1/3600, 60/20, 6/6 | 4.3, 4.0, 4.4, 4.9, 4.2 resets; 4.0, 4.1, 4.0, 3.9, 3.4 in 100 back (4.4, 3.9, 4.5, 4.7, 4.1; 6/6: 3.7 back) |
+| Door settings tried (M1) | 64; 16 with a capping door, the card named the door in all 16; at 39 moments a sure reset was to hand behind such a door and was not offered |
+| States in the one-list check | 1951, with 4444 bench tables |
+
+The cold player's 95 s: the routine sample was offered only as a note under the title "Nothing needs you"; the cold bot tapped it, the person did not. The card now leads with it, marked optional. A healthy line still requires nothing for up to 115 s; that is the rule (a healthy line is left alone), and routine sampling does not pay in minutes (8.88 without, 9.03 with).
+
+The away rhythm band of the second round ("within 1 reset of never leaving") was false by 1.1 at 6/6 and by more once `spare` counted only unoffered resets. The band is now one-sided (pass line 7): leaving costs no extra resets and no extra comebacks.
+
+Chapter 5 timer "drift" (cold play: 0:53, then 0:36 about 25 s later): not reproduced. The rules count one second a second (63, 58, 53 ... at 5 s steps) and the phone check reads the page's timer 5 s apart (4 to 6 s less). The cause of the cold reading is unknown.
+
+### Bots
+
+- New `line-must`: follows the card but ignores optional items.
+- `line-cold`: no code change; its play changes because the card's order changed (it now takes the looser door when offered, and the routine sample is the card's own item).
+- `sensible` and every bot that adapts door checks (`bands`): loosens a door check that keeps a workshop under 28 good, as the card says. Before this it never did and stalled behind a door at 4 (the review's 0 of 10). Its ordinary runs are unchanged (7.69 min, 3.8 in 100 back; stop 0 7.57, 4.0), because it never sets such a door itself.
+
+### Tried and dropped
+
+- Gating the routine sample so the card is sometimes empty. Per workshop at 30 units since its last dot: no effect at one input every 5 s. Line-wide at 40 / 60 / 80 / 100 units since the last reading: first-time mean 8.92 / 8.88 / 8.80 / 8.69 min, slowest 13.5 / 13.4 / 13.5 / 13.5 (band 12.3), longest empty card 10 / 20 / 25 / 30 s. Dropped: the slowest run leaves the band.
+- Longer texts that did not fit: a nine-line chart key (the Line tab scrolled 36 px at 390 x 844 in Chromium), a two-sentence timer line and a longer Turkish story in chapter 5 (23 px spare at 320 x 568, 24 wanted), account lines one clause longer (the ending scrolled 16 px). All shortened.
+
+### Not covered by a check
+
+- The cause of the cold player's chapter 5 timer reading.
+- The card's look as a button: seen in screenshots only (`shots/intern-r4d`).
+- The chart key (band widths, door check) is not drawn on screens under 700 px tall; there the door buttons show the forecast rate and comebacks and nothing explains the widths.
+- `walk.mjs` photographs the account but does not press through it; the phone check does.
+- Unfilled text is scanned in the page on fixture states and one played run, not on every reachable state; the rules-side scan covers the Company's own texts over the fuzzed states.
+- No person has played this build.
+
 ## Tried and dropped
 
 Build 2.1:
@@ -502,6 +570,7 @@ A second design was written blind to this one from the same private brief. Taken
 - `PLAYWRIGHT=/path/to/a/playwright/install timeout 600 node experiments/kit/check/phone.mjs intern`: in WebKit iPhone and Chromium Pixel emulation the scripted sensible player's decisions are made by tapping the page's own controls, from the first unit to the ending, with the gauge set by a touch on its track. It asserts the blind miss, a first handoff between 50 and 120 s, no scroll in any tab at 320 × 568 in both languages, a reload, a stale second tab, the options, the returning note after 95 seconds, one finish record, the lab event shapes and the build in the start record, and a round 1 save that continues without being written. While it was being written it failed on three real defects (a sideways scroll in the Turkish shop at 320 px, a 10 px scroll in the town at 390 × 664, a map with nothing to draw in the kitchen theme), now fixed.
 - `PLAYWRIGHT=… timeout 600 node experiments/intern/walks/walk.mjs [--quick]`: plays chapter 1 by touch at 390 × 844, then opens saved positions at 390 × 844, 390 × 664, 1280 × 720, 320 × 568, 568 × 320 and 768 × 1024, prints how far each screen overflows, and leaves screenshots in a temp folder. Every play screen is 0. The ending overflows (141 px at 390 × 844, 305 px at 1280 × 720 in build 2.1; 97 and 261 in 2.0.0): it is a page to read, and scrolls.
 - `npm run check:lane`: 295 tests pass.
+- Build 2.3.0 third fix round (2026-12-03): `check.mjs` has 36 checks and 156 mutations (results in the commit message). `--only=WORDS` runs the checks whose title holds the words; `--stale` lists mutations whose text no longer occurs once. `phone.mjs` passed on WebKit and Chromium with `INTERN_SPARE=1 INTERN_WIDE=0.04`; the tightest screen (Line tab, 320 x 568) has 30 px spare in both languages. `walk.mjs --company`: one screen overflows, by 1 px (568 x 320, kitchen, Turkish, People tab).
 - Build 2.3.0 second fix round (2026-12-03): `check.mjs` has 32 checks (32 pass) and 126 mutations (126 of 126 caught by `--mutate=all`). `phone.mjs` passed on WebKit and Chromium with `INTERN_SPARE=1 INTERN_WIDE=0.04`; the tightest screen (Line tab, 320 x 568) has 30 px spare in both languages. `walk.mjs` adds `company-waiting` positions; shots in the thread's `shots/intern-r4c`. `npm run check:lane`: 338 tests pass; the catalogue test's 12 pass.
 - Build 2.3.0 fix round (2026-12-03): `check.mjs` has 29 checks (29 pass) and 107 mutations (107 of 107 caught by `--mutate=all`). `phone.mjs` also splits a press across a forced redraw, moves a card under a tap, plays the Company through the strip and the bench (asked-for unit, put back, full tray, reset stays on the bench, struck unit), sets a door check by hand, and opens every `saves-2.3.0.json` fixture in the page. `INTERN_SHOT=file.png` saves the screen when a control does not fit. The walk has a `company-sign` position. Walk overflows: see the last walk line in the ledger above.
 - Build 2.3.0 (2026-12-03): `check.mjs` has 28 checks and 87 mutations. On the branch alone 27 pass and 86 of 87 broken versions are caught: the small-games card check is red and `card-falls-back` survives until the patch for `experiments/small` is applied. In a copy of the repo with that patch applied: 28 of 28, 87 of 87 caught, and the catalogue test's 12 tests pass. `phone.mjs` passed on WebKit and Chromium, plain and with `INTERN_SPARE=1 INTERN_WIDE=0.04` (letters 0.04 em wider): the tightest Company screen, the Line tab at 320 x 568, has 30 px spare in both languages either way. With the save-as-played line removed from main.js the phone check fails ("a reload took the line back from 98496 to 0"). `npm run check:lane`: 306 tests pass. `walk.mjs --out=FOLDER [--company]` walks the Company by hand at seven sizes; every play screen overflows by 0.

@@ -399,7 +399,8 @@ function todo(co, shops, tray, room, done, line) {
   const live = tray.filter(unit => !unit.stale).map(unit => unit.shop);
   const item = (what, i, why, more) => ({ what, shop: i, why, ...(shops[i].need ? { need: shops[i].need } : {}), ...more });
   if (co.at) list.push(item('read', co.at.shop, 'gauge'));
-  const sure = i => shops[i].sign && shops[i].proposal.sure && shops[i].proposal.shift !== 0;
+  const capped = i => shops[i].need === 'thin' && shops[i].door !== undefined;
+  const sure = i => shops[i].sign && shops[i].proposal.sure && shops[i].proposal.shift !== 0 && !capped(i);
   for (const i of needy) if (sure(i)) list.push(item('set', i, shops[i].sign));
   for (const i of [...needy.filter(k => live.includes(k)), ...ids.filter(k => live.includes(k) && !shops[k].need)]) if (!sure(i)) list.push(item('take', i, 'tray'));
   for (const i of needy) if (!sure(i) && shops[i].need === 'thin' && shops[i].door !== undefined) list.push(item('band', i, 'door', { band: shops[i].door }));
@@ -473,7 +474,7 @@ export function table(v, i) {
   const wait = plan.kind === 'out' && !plan.sure, failing = sh.need === 'back' || sh.need === 'thin';
   const first = item?.what === 'set' ? 'set' : item?.what === 'band' ? 'door' : item || wait || sh.need ? 'more' : 'leave';
   // A workshop its own count calls failing never reads "no sign": the count is the sign, whatever the dots say so far.
-  const key = wait ? 'wait' : plan.kind !== 'none' ? (plan.shift === 0 ? 'zeroSign' : plan.kind) : item?.what === 'band' ? 'door' : failing ? (sh.need === 'thin' ? 'thin' : 'failing') : sh.need === 'new' ? 'held' : plan.shift === 0 ? 'zero' : 'none';
+  const key = wait ? 'wait' : item?.what === 'band' ? 'door' : plan.kind !== 'none' ? (plan.shift === 0 ? 'zeroSign' : plan.kind) : failing ? (sh.need === 'thin' ? 'thin' : 'failing') : sh.need === 'new' ? 'held' : plan.shift === 0 ? 'zero' : 'none';
   return { key, first, wait, plan, vars: { n: i + 1, k: wait ? plan.got : plan.n, at: signed(plan.shift), shift: signed(-plan.shift), give: plan.give, band: sh.scatter, back: sh.proved ? sh.batch[1] : sh.since[1], good: sh.batch[0] - sh.batch[1], level: LEVEL, floor: FLOOR, from: sh.band ? '±' + sh.band : '', to: sh.door ? '±' + sh.door : '', best: sh.best } };
 }
 

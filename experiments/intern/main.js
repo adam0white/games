@@ -1073,10 +1073,15 @@ function accountLines() {
 function showAccount() {
   const box = $('accountDialog'), due = screen === 'play' && Boolean(state?.co?.closing) && !state.late;
   if (!due) { if (box.open) box.close(); return; }
-  if (box.open || awayNote || $('optionsDialog').open || $('awayDialog').open) return;
+  if (!box.open && (awayNote || $('optionsDialog').open || $('awayDialog').open)) return;
+  // Its words are set on every draw (the language can change while it shows); it opens once.
+  const a = lineAccount(lineView(state.co)), lines = [...accountLines(), t('joEnd_' + a.jo, a)];
+  if ($('accountBody').dataset.is !== lines.join('|')) {
+    $('accountBody').dataset.is = lines.join('|');
+    $('accountBody').replaceChildren(...lines.map((text, i) => make('p', i === lines.length - 1 ? { class: 'jo', text } : { text })));
+  }
+  if (box.open) return;
   accountAt = performance.now();
-  const a = lineAccount(lineView(state.co));
-  $('accountBody').replaceChildren(...accountLines().map(text => make('p', { text })), make('p', { class: 'jo', text: t('joEnd_' + a.jo, a) }));
   box.showModal();
 }
 // The card opens under the finger that asked for it: for 600 ms its button hands nothing over.
