@@ -128,6 +128,14 @@ export const waveCount = s => wavesOf(s).length;
 const modern = s => !s.opts.classic;
 const feedOf = s => (eased(s) && siteFor(s).feed) || HOST_EVERY; // seconds between a tissue cell's gifts of protein
 const eased = s => modern(s) && !s.opts.noEase;
+// 0.3.1 (C1): each trait is a trade. What it costs (off with noTrade; classic runs keep the round 2 traits):
+// quick: eaters rest x1.5; patient: rushers regrow x0.85 as fast; keen: markers puff x0.75 as often;
+// cool: signalled cells work x1.3, not x2; deep: the run starts with 3 more protein, and the collector walks x0.9 as fast.
+export const TRADE = { quick: 1.3, patient: 0.85, keen: 0.82, cool: 1.3, deep: 3, deepWalk: 0.9 };
+const costs = (s, trait) => has(s, trait) && modern(s) && !s.opts.noTrade;
+export const signalSecs = () => HOT.secs;
+export const signalRate = s => hotRate(s);
+const hotRate = s => costs(s, 'cool') ? TRADE.cool : HOT.rate;
 const has = (s, trait) => !!s.opts.traits && !s.opts.noTraits && s.opts.traits.includes(trait);
 
 // ---------------------------------------------------------------- a new run
@@ -136,7 +144,7 @@ export function newRun(seed = 1, opts = {}, siteId = 'gut') {
   return {
     v: RUN_VERSION, site: site.id, seed, r: (seed * 2654435761) >>> 0, opts: { ...opts }, tick: 0, id: 1,
     phase: 'calm', wave: 0, next: site.firstAt * TPS, queue: [],
-    vit: site.vit, prot: site.prot + Math.max(0, Math.min(3, opts.supply | 0)),
+    vit: site.vit, prot: site.prot + Math.max(0, Math.min(3, opts.supply | 0)) + (!opts.classic && !opts.noTraits && !opts.noTrade && opts.traits?.includes('deep') ? TRADE.deep : 0),
     pools: site.niches.map(() => null),
     cells: [], foes: [], puffs: [], drops: [], nets: [],
     hosts: site.hosts.map(([x, y, lane], i) => ({ x, y, lane, inf: 0, timer: HOST_EVERY * TPS * (0.4 + 0.15 * i), shed: 0, cleanse: 0 })),
@@ -153,8 +161,11 @@ export const vitOf = s => siteFor(s).vit;
 export function canOpen(s, n, kind) { const site = siteFor(s); return !done(s) && n >= 0 && n < site.niches.length && !s.pools[n] && site.kinds.includes(kind) && s.prot >= COST[kind]; }
 export const branching = s => !!siteFor(s).branches && !s.opts.classic && !s.opts.noBranch;
 export function canGrow(s, n) { const p = s.pools[n]; return !done(s) && !!p && p.lv < 2 && s.prot >= GROW[p.lv]; }
-export const callBonus = s => Math.min(3, Math.floor((s.next - s.tick) / TPS / 4));
-export function canCall(s) { return !done(s) && s.phase === 'calm' && s.wave > 0 && s.wave < waveCount(s); }
+export const PILE = 4; // protein for calling the next wave on top of the one on the board
+// 0.3.1: once every pathogen of a wave has walked in, the next wave can be called on top of it (a real risk, well paid).
+export const piling = s => modern(s) && !s.opts.noPile && s.phase === 'wave' && !s.queue.length && s.foes.length > 0 && s.wave < waveCount(s);
+export const callBonus = s => piling(s) ? PILE : Math.min(3, Math.floor((s.next - s.tick) / TPS / 4));
+export function canCall(s) { return !done(s) && s.wave > 0 && s.wave < waveCount(s) && (s.phase === 'calm' || piling(s)); }
 export function signalOpen(s) { return s.wave >= siteFor(s).signalFrom; }
 export function canSignal(s, n) { const p = s.pools[n]; return !done(s) && !!p && signalOpen(s) && s.tick >= p.cd; }
 export function act(s, a) {
@@ -163,8 +174,8 @@ export function act(s, a) {
   if (a.t === 'aim') { if (!s.opts.looseAim && (!Number.isFinite(+a.x) || !Number.isFinite(+a.y))) return false; s.col.ax = Math.max(8, Math.min(WORLD.w - 8, +a.x)); s.col.ay = Math.max(40, Math.min(WORLD.h - 8, +a.y)); return true; }
   if (a.t === 'call') {
     if (!canCall(s)) return false;
-    const bonus = Math.max(0, callBonus(s)); s.prot += bonus; s.next = s.tick; s.stats.called = (s.stats.called ?? 0) + 1;
-    s.ev.push({ e: 'call', bonus });
+    const bonus = Math.max(0, callBonus(s)); if (piling(s)) { s.early = true; s.stats.piled = (s.stats.piled ?? 0) + 1; } s.prot += bonus; s.next = s.tick; s.stats.called = (s.stats.called ?? 0) + 1;
+    s.ev.push({ e: 'call', bonus, over: !!s.early });
     return true;
   }
   if (a.t === 'open') {
@@ -190,10 +201,10 @@ export function act(s, a) {
   if (a.t === 'signal') {
     if (!canSignal(s, a.n)) { s.ev.push({ e: 'refuse', n: a.n, why: 'signal' }); return false; }
     const src = s.pools[a.n]; src.cd = s.tick + HOT.cd * TPS; s.stats.signals++;
-    for (const p of s.pools) if (p && Math.hypot(p.x - src.x, p.y - src.y) <= HOT.r) p.hot = s.tick + HOT.secs * TPS;
+    for (const p of s.pools) if (p && Math.hypot(p.x - src.x, p.y - src.y) <= HOT.r) p.hot = s.tick + signalSecs(s) * TPS;
     s.zones = (s.zones ?? []).filter(z => z.until > s.tick);
     const free = !!s.opts.teach && modern(s) && s.stats.signals === 1; // the first signal of a player who has never signalled costs nothing
-    s.zones.push({ x: src.x, y: src.y, until: s.tick + HOT.secs * TPS, n: a.n, ...(free ? { free: true } : {}) });
+    s.zones.push({ x: src.x, y: src.y, until: s.tick + signalSecs(s) * TPS, n: a.n, ...(free ? { free: true } : {}) });
     s.ev.push({ e: 'signal', n: a.n });
     return true;
   }
@@ -210,6 +221,8 @@ export const zonesNow = s => (s.zones ?? []).filter(z => z.until > s.tick);
 const hotAt = (s, n) => { const p = s.pools[n]; return !!p && p.hot > s.tick; };
 const inZone = (s, x, y) => zonesNow(s).some(z => Math.hypot(z.x - x, z.y - y) <= HOT.r);
 // A helper pool makes the other pools inside its ring act faster (the largest boost counts once).
+// 0.3.1, the helper's blind spot: its help does not add to a signal. A pool in a hot zone works at the signal's rate.
+const workRate = (s, hot, help) => modern(s) && !s.opts.helpAll ? (hot ? Math.max(hotRate(s), help) : help) : (hot ? hotRate(s) : 1) * help;
 export function helpAt(s, n) {
   const p = s.pools[n]; let best = 1;
   if (!p || p.kind === 'help' || s.opts.noHelp) return 1;
@@ -279,7 +292,8 @@ export const waiting = s => eased(s) && s.wave === 0 && s.phase === 'calm' && s.
 function waves(s) {
   // the first wave waits for the first pool (a newcomer reads before anything walks in); with no pool it comes anyway
   if (waiting(s)) s.next = Math.max(s.next, s.tick + FIRST_AFTER * TPS);
-  if (s.phase === 'calm' && s.tick >= s.next) {
+  if ((s.phase === 'calm' && s.tick >= s.next) || s.early) {
+    delete s.early;
     // the second chance goes back to here: the moment before this wave, with the protein held then
     if (modern(s)) { s.cp = null; s.cp = JSON.stringify(toSave(s)); }
     const site = siteFor(s), w = wavesOf(s)[s.wave], g = GRADE.at(site.base + s.wave, { pace: 1 }), open = openLanes(s, s.wave);
@@ -335,7 +349,8 @@ function foes(s) {
     // held in an eater's grip: small pathogens stop; the fungus drags the eater along at half speed (a glutton stops it)
     if (f.held && (f.k !== 'fun' || f.grip)) continue;
     // a tag or a net halves its speed (the slower of the two counts); swelling in a hot zone holds it back as well
-    const sticky = Math.min(f.tag > s.tick ? MARK.slow : 1, nets.length && nets.some(q => Math.hypot(q.x - f.x, q.y - f.y) <= NET.r) ? NET.slow : 1);
+    const tagS = f.tag > s.tick ? MARK.slow : 1, netS = nets.length && nets.some(q => Math.hypot(q.x - f.x, q.y - f.y) <= NET.r) ? NET.slow : 1;
+    const sticky = modern(s) && !s.opts.noStack ? tagS * netS : Math.min(tagS, netS); // 0.3.1: a net and a tag together slow to a quarter
     const slow = (f.held ? FUNGUS_DRAG : 1) * sticky * (zs.length && zs.some(z => Math.hypot(z.x - f.x, z.y - f.y) <= HOT.r) ? HOT.hold : 1);
     f.d += f.speed * slow * breath * DT;
     [f.x, f.y] = atG(G, f.lane, f.d);
@@ -360,14 +375,14 @@ const catchable = f => f.k !== 'vir' && !f.coat;
 function cells(s) {
   for (const [n, p] of s.pools.entries()) {
     if (!p || p.kind === 'help') continue;
-    const hot = hotAt(s, n), rate = (hot ? HOT.rate : 1) * helpAt(s, n), range = RANGE[p.lv];
+    const hot = hotAt(s, n), rate = workRate(s, hot, helpAt(s, n)), range = RANGE[p.lv];
     if (p.kind === 'rush') {
-      if (count(s, n) < rushCap(p)) { p.regen += DT * rate * (has(s, 'quick') ? TRAIT.quick : 1); if (p.regen >= rushRegen(p)) { p.regen = 0; addCell(s, n, 'rush'); s.ev.push({ e: 'regrow', n }); } }
+      if (count(s, n) < rushCap(p)) { p.regen += DT * rate * (has(s, 'quick') ? TRAIT.quick : 1) * (costs(s, 'patient') ? TRADE.patient : 1); if (p.regen >= rushRegen(p)) { p.regen = 0; addCell(s, n, 'rush'); s.ev.push({ e: 'regrow', n }); } }
       else p.regen = 0;
     }
     if (p.kind === 'eat' && count(s, n) < eatCap(p)) { p.regen += DT; if (p.regen >= EAT.regen) { p.regen = 0; addCell(s, n, 'eat'); } }
     if (p.kind === 'mark') {
-      p.fire -= DT * rate;
+      p.fire -= DT * rate * (costs(s, 'keen') ? TRADE.keen : 1);
       if (p.fire <= 0) {
         const ts = targetsIn(s, p, range);
         if (ts.length) {
@@ -402,7 +417,7 @@ function cells(s) {
         }
       } else home(c, p, sp);
     } else if (c.kind === 'eat') {
-      const sp = EAT.speed * (hot ? HOT.move : 1), rate = (hot ? HOT.rate : 1) * boost, glut = isB(p);
+      const sp = EAT.speed * (hot ? HOT.move : 1), rate = workRate(s, hot, boost), glut = isB(p);
       if (tgt?.held && tgt.held !== c.id) { tgt = null; c.tgt = null; c.hold = 0; }
       // an infected tissue cell in range is cleaned when nothing walks nearer
       if (c.host != null && !(s.hosts[c.host].inf === 1 || s.hosts[c.host].inf === 2)) c.host = null;
@@ -416,7 +431,7 @@ function cells(s) {
       if (tgt) {
         if (moveTo(c, tgt.x, tgt.y, sp) <= foeRadius(tgt) + 8) {
           tgt.held = c.id; tgt.grip = glut; c.hold = 1; hurt(s, tgt, EAT.dps * (glut ? EAT.glut : 1) * (tgt.k === 'clu' ? EAT.vsCluster : 1) * rate * DT, 'eat');
-          if (tgt.dead) { c.tgt = null; c.hold = 0; c.rest = glut ? 0 : s.tick + Math.round(EAT.rest * (has(s, 'patient') ? TRAIT.patient : 1) / rate * TPS); }
+          if (tgt.dead) { c.tgt = null; c.hold = 0; c.rest = glut ? 0 : s.tick + Math.round(EAT.rest * (has(s, 'patient') ? TRAIT.patient : 1) * (costs(s, 'quick') ? TRADE.quick : 1) / rate * TPS); }
         }
       } else if (c.host != null) {
         const h = s.hosts[c.host];
@@ -473,7 +488,7 @@ function collector(s) {
   }
   c.auto = tx !== c.ax || ty !== c.ay;
   // It drifts after the target (kit/feel.js follow), never faster than its top speed.
-  const quick = eased(s) ? colOf(s)[0] : 1; // 0.3.1: it walks faster, so a wait for protein is short
+  const quick = (eased(s) ? colOf(s)[0] : 1) * (costs(s, 'deep') ? TRADE.deepWalk : 1); // 0.3.1: it walks faster, so a wait for protein is short
   const nx = follow(c.x, tx, DT, COLLECTOR_RATE * quick), ny = follow(c.y, ty, DT, COLLECTOR_RATE * quick);
   let dx = nx - c.x, dy = ny - c.y; const d = Math.hypot(dx, dy), top = COLLECTOR_TOP * quick * slow * DT;
   if (d > top) { dx *= top / d; dy *= top / d; }
@@ -499,7 +514,7 @@ export function poolFacts(kind, lv = 0, br = 'a') {
   return { range: HELP.range[lv], rate: HELP.rate[lv] };
 }
 export const signalFree = s => !!s && !!s.opts.teach && modern(s) && s.stats.signals === 0;
-export const signalCost = s => signalFree(s) ? 0 : HOT.burn * (s && has(s, 'cool') ? TRAIT.cool : 1) * HOT.secs;
+export const signalCost = s => signalFree(s) ? 0 : HOT.burn * (s && has(s, 'cool') ? TRAIT.cool : 1) * signalSecs(s);
 
 // ---------------------------------------------------------------- results and saves
 export function marksOf(s) {

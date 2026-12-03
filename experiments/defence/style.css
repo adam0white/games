@@ -199,5 +199,6 @@ h3 { font-size: 1.05em; margin: .7em 0 .1em; color: #ffd98a; }
   #guideCount, #mapCount { margin: .1em 0; }
   .sites { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .sites p { grid-column: 1 / -1; margin: .1em 0; } .sites button { min-height: 40px; flex-direction: column; align-items: flex-start; gap: 0; }
   .siteCard .marks { margin: .2em auto; } #mapPlay { min-height: 42px; }
+  .siteCard .how, #marrowSub { display: none; } .traits { gap: 3px; } .traits button { font-size: .8em; padding: .2em .5em; min-height: 44px; } .traits button canvas { width: 24px !important; height: 24px !important; }
 }
 @media (max-width: 360px) { #hud .stat small { font-size: 8px; letter-spacing: 0; } #memCap { display: none; } }

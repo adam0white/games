@@ -33,6 +33,23 @@ harness and the sim (`check.mjs`), the bots (`bots.mjs`) or the real page (`walk
 | B0 retry gives back the protein of that wave's start | fixed | check m2 |
 | B0 a met cell shows as met | fixed | check B0 |
 | B0 404 for /notes/button.js | refuted as a page fault | kit behaviour: the feedback Worker serves it in production (experiments/kit/README.md); 17 pages include it; a local static server has no such route |
+| B1 collector taught by doing | fixed | it gathers on its own; protein outside its ring shows the card and beats the ring; check 16 |
+| B2 top bar labelled, memory icons readable, whole numbers | fixed | captions under each number; icons hidden until known; "{n} signals burn 1 tissue"; walk shots 09, 12 |
+| B3 cards say what changes | fixed | "Grow: wider ring, one more cell"; check 13 |
+| B4 hold-to-signal as a ring, closed gap as healed skin, icons on banners | fixed | walk shots 12, 26; wave chips drawn larger |
+| B5 map without the planned list or ladder; map, marrow, field guide fit | fixed | tabs; walk musts `mapWhole`, `marrowWhole`, guide `whole` at 320x568 in English and Turkish |
+| B6 version and lab note off the first screen | fixed | version in Options, lab note at the foot of the menu |
+| B7 the Opus cold play's list | fixed, two kept | kept: rings are the true reach and are cut at the field's edge (drawing them inside would lie about reach); the 404 above |
+| C1 traits as trades | fixed for three, weak for two | quick, patient, keen are clear trades; cool and deep move the plan by under 4 points either way. check C1 (`--mutate=notrade`, `notraits`), bots C1 lines |
+| C2 Glutton eclipses Pair | refuted | branch tables: eaters A and B within 3 points on the airway and the knee (L6) |
+| C2 Net worth four cells | fixed | its slow multiplies with a tag; check C2 (`nostack`), bots C2 airway |
+| C2 helper blind spot | fixed | help adds nothing to a signalled pool; check C2 (`helpall`); the bot plan does not feel it (52% both ways) |
+| C3 a wave where a signal is right | fixed on the airway; open on the gut and the knee | last-wave surge; bots C3 lines (`noinflame` fails the gut inflammation line, `nobreath` the breath line) |
+| C4 early call a real risk | fixed | a wave can be called on top of the one on the board for 4 protein; check C4 (`nopile`), bots C4 |
+| C5 no single kind holds; two mixes hold | fixed on the airway; open on the gut and the knee | eaters alone hold the gut and the knee (poorly on the knee); two mixes hold every place; the knee's plan earns Clean |
+| C6 sent-ahead protein | deferred | not touched; Deep pockets now starts a run with 3 protein |
+| D1 place 4, D2 one-wave drill, D3 wildcard behind a setting | deferred | not started |
+| `nocoat` must fail a bot band | open | it fails check s4 only; no bot's tissue moves (74% both ways): markers are needed against viruses with or without coats |
 
 ### B0 pass lines (written before the trials; sim, Node, `node bots.mjs`)
 
@@ -110,6 +127,47 @@ The gut has 32 tissue and gentle late waves so that a newcomer holds it. These r
 Tried to give the gut its depth back with the round 3 waves 5 to 8 on 32 tissue (30 seeds): cold fell to 83% held,
 eaters alone still held 100% (60% kept), never-signal still kept 100% against 89%. Dropped: it cost the newcomer and
 bought nothing.
+
+### Depth (C1 to C5): pass lines, before and after (40 seeds unless said; sim, `node bots.mjs 40`)
+
+Pass lines written before the trials: a signal keeps at least 4 points more than never signalling on a place with a
+surge; one signal on the last wave still earns Whole and Calm on at least 30% of airway seeds; piling every wave wins
+at least 20 points less often than waiting; a Net that stacks keeps at least 3 points more than one that does not;
+every trait gains on one place and loses on another, and at least three by 4 points both ways.
+
+| Item | Before (round 3 rules, 0.3.1 gut) | After |
+|---|---|---|
+| C1 traits, tissue moved on gut / airway / knee | quick +0.2 +14.9 -4.5; patient +0.1 +2.8 +9.6; keen 0.0 +9.7 +9.7; cool +3.5 +1.3 +4.5; deep -0.3 +1.2 -8.7 | quick -0.1 +11.6 -8.8; patient -0.2 -9.0 +5.6; keen -0.2 -7.1 +4.7; cool +1.2 -0.9 +0.8; deep -0.3 +1.2 +3.8 |
+| C2 Net (airway, rushers' second way) | 70%, Whole 83% (no stacking) | 73%, Whole 95% |
+| C2 helper (knee, plan against a fourth attacking pool) | +19.2 with help added to signals | +18.2; plan 52% with or without the blind spot |
+| C3 airway: plan / one signal / never | 75% / not measured / 75% | 74% / 74% / 53%; Whole 100% / 100% / 25%; Calm 70% / 100% / 100% |
+| C3 knee | 55% / not measured / 62% | 52% / 52% / 55% (open) |
+| C3 gut | 92% / not measured / 100% | 91% / 98% / 99% (open: a signal costs more than it saves) |
+| C4 calling on top of a wave | not possible | airway 0% wins against 100%, knee 0% against 100% |
+| C5 single kinds, wins | gut eaters 100%; airway 0%; knee eaters 87% (30 seeds) | gut eaters 100%; airway 0% for all three; knee eaters 90% wins with 11% kept |
+| C5 two mixes | | airway plan 74%, gut-plan 72%; knee plan 52%, eaters for its two rushers 54% |
+
+Rules added (all off for runs continued from rounds 1 and 2):
+- A net and a tag together slow to a quarter (`nostack`). Help adds nothing to a signalled pool (`helpall`).
+- Once a wave has all walked in, the next can be called on top of it for 4 protein (`nopile`); never on the last wave.
+- A surge of bacteria late in the last wave of each place: gut 16 at 0.3 s from second 16, airway 8 at 0.45 s from
+  second 20, knee 8 at 0.4 s from second 16.
+- Trait costs (`notrade`): quick: eaters rest x1.3; patient: rushers regrow x0.85; keen: markers puff x0.82; cool:
+  signalled cells work x1.3, not x2; deep: 3 protein at the start, collector walks x0.9.
+
+Lines that moved this step: L2 airway (the surge ends the spread plan with or without growth: now "half a wave
+further", 7.3 against 6.0); L5 knee (eaters for the two rushers is the second mix, 54% against 52%, so it left L5);
+L8 helper band 0 to 12 became 5 to 30 (+18.2); L9 became the C1 lines (a trade is meant to lose somewhere; the band is
+15 points either way); L11 knee Whole is earned by the plan on 27% and by the same plan with one signal on 50%.
+
+Tried and dropped:
+- Glutton rests after a meal: the knee plan lost 5 points (49% against 54%), and the branches were already level.
+- The helper does nothing for markers: knee plan 93% held, 39% kept; the helper still paid +16.
+- Knee surge 12 at 0.35 s: a signal paid (48% against 35%) but Whole fell to 13% for the plan; 10 at 0.4 s: 49%
+  against 45%, Whole 13%. Kept 8 at 0.4 s, where a signal neither pays nor costs.
+- Airway surge 10 at 0.4 s: Calm 37% for the plan; 8 at 0.4 s from second 14: Calm 3%.
+- Trait costs, first sizes: quick x1.5 (knee -19.4), keen x0.75 (airway -27.1), cool as an 8 s or 6 s signal (no
+  loss anywhere), cool x1.6 (no loss anywhere), deep walking x0.8 (a loss everywhere).
 
 ### B0 tried and dropped (cold on the gut, 30 to 60 seeds)
 

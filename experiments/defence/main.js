@@ -3,7 +3,7 @@
 import {
   newRun, step, act, done, result, toSave, fromSave, fromOldSave, retry, canRetry, canOpen, canGrow, canSignal, signalOpen, memoryOf, canCall, callBonus,
   zonesNow, siteFor, waveCount, branching, nextWave, openLanes, foeRadius, breathAt, waiting, ringOf, carryOf, signalFree, rangeOf,
-  COST, GROW, ALL_KINDS, TPS, DT, SAVE_KEY, RUN_KEY, SIGNAL, HOME, COLLECTOR, ORDER, SITES,
+  COST, GROW, ALL_KINDS, TPS, DT, SAVE_KEY, RUN_KEY, SIGNAL, HOME, COLLECTOR, ORDER, SITES, signalRate,
 } from './sim.js';
 import * as camp from './campaign.js';
 import * as explain from './explain.js';
@@ -253,7 +253,7 @@ function handle(e) {
     case 'strip': at(e.x, e.y, art.C.coat, 6, 22, 0.45); fx('strip', voice.strip, null); break;
     case 'mark': if (e.cloud) at(e.x, e.y, art.C.mark, 6, 28, 0.4); break;
     case 'leak': fx('leak', voice.leak, () => { bump('#vit'); if (!reduced) flash = now(); }); break;
-    case 'call': fx('call', voice.wave, () => { bump('#prot'); bump('#statusLine'); }); rec.event('call', { wave: s.wave, bonus: e.bonus }); break;
+    case 'call': fx('call', voice.wave, () => { bump('#prot'); bump('#statusLine'); }); rec.event('call', { wave: s.wave, bonus: e.bonus, over: e.over ? 1 : 0 }); break;
     case 'infect': fx('infect', voice.infect, null); say(t('say_infect')); break;
     case 'cleanse': fx('cleanse', voice.cleanse, () => { const h = s.hosts[e.h]; at(h.x, h.y, '#ffffff', 10, 30, 0.6); }); say(t('say_cleanse')); break;
     case 'scar': fx('scar', voice.scar, () => bump('#vit')); break;
@@ -379,7 +379,7 @@ function poolCard(p) {
 }
 function cardNow() {
   if (!s || done(s) || paused) return null;
-  if (hold && s.pools[hold.n]) { const f = explain.signalFacts(s, hold.n); return { icon: 'signal', title: '', text: t('sigCard', { pools: f.pools, secs: f.secs, burn: f.burn <= 0 ? t('sigBurn0') : Math.round(1 / f.burn) <= 1 ? t('sigBurn1') : t('sigBurn', { n: Math.round(1 / f.burn) }) }) }; }
+  if (hold && s.pools[hold.n]) { const f = explain.signalFacts(s, hold.n); return { icon: 'signal', title: '', text: t('sigCard', { x: t(signalRate(s) < 2 ? 'sigSlow' : 'sigTwice'), pools: f.pools, secs: f.secs, burn: f.burn <= 0 ? t('sigBurn0') : Math.round(1 / f.burn) <= 1 ? t('sigBurn1') : t('sigBurn', { n: Math.round(1 / f.burn) }) }) }; }
   if (inspect) return inspect.card;
   if (sel !== null) {
     const p = s.pools[sel];
@@ -449,7 +449,7 @@ function hud() {
   const breath = here.rule === 'breath' && s.phase === 'wave' ? ` · ${t(breathAt(s) >= 1 ? 'breathIn' : 'breathOut')}` : '';
   const w = want(), tp = teachPool(), holds = waiting(s);
   const prompt = holds ? t('placeFirst') : tp !== null ? t('teachSignal') : w && !w.first && !w.later ? (w.why === 'host' ? t('need_host') : t('need_foe', { foe: t('k_' + (w.why === 'coc' ? 'clu' : w.why)), kind: t('open_' + w.kind) })) : '';
-  const status = prompt ? prompt : s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) + (canCall(s) ? ` · ${callBonus(s) > 0 ? t('callNow', { n: callBonus(s) }) : t('callFree')}` : '') : t('holding', { n: s.wave }) + breath;
+  const status = prompt ? prompt : s.phase === 'calm' ? t(s.wave === 0 ? 'firstIn' : 'nextIn', { n: secs }) + (canCall(s) ? ` · ${callBonus(s) > 0 ? t('callNow', { n: callBonus(s) }) : t('callFree')}` : '') : canCall(s) ? t('callOver', { w: s.wave + 1, n: callBonus(s) }) : t('holding', { n: s.wave }) + breath;
   drawCard();
   $('status').classList.toggle('call', canCall(s)); $('status').setAttribute('aria-disabled', String(!canCall(s)));
   const key = [vit, burning, canCall(s), s.prot, s.wave, s.phase, sel, JSON.stringify(pending), status, lang(), secs, holds, tp, w?.n, w?.kind, ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
@@ -613,7 +613,7 @@ function mapLabels() {
     el('b', null, t('site_' + id)), el('p', 'small', t('rule_' + id)),
     el('div', 'marks', null, camp.MARKS.map(m => el('span', `mark${C.sites[id]?.[m] ? ' got' : ''}`, null, [pic(C.sites[id]?.[m] ? 'mark_on' : 'mark_off', 22), el('b', null, markName(id, m)), el('i', null, markHow(id, m))]))),
     ...(sup ? [el('p', 'small supply', t('supplyLine', { n: sup, site: t('site_' + ORDER[i - 1]) }))] : []),
-    el('p', 'small', t('supplyHow')),
+    el('p', 'small how', t('supplyHow')),
     open ? go : el('p', 'small lock', t('lockedSite', { site: t('site_' + ORDER[i - 1]) })), warn,
   );
   const any = camp.TRAITS.some(tr => camp.traitOpen(C, tr)), mine = camp.chosen(C);

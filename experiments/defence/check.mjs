@@ -2,7 +2,8 @@
 // The pass lines from DESIGN.md that can be checked without a browser. Each line also proves it can fail: beside the
 // real rule a known-bad one is run and must break the line ("known bad" lines), or the whole check is run with
 // --mutate=<rule> and must exit 1. Rules that can be mutated: nobind, noinflame, nomemory, nocoat, nosplit, nohelp,
-// nobranch, notraits, nobreath (sim rules); unversioned (loaders that skip the version); nolock (round 2 runs on the
+// nobranch, notraits, nobreath, noease, noaid, looseaim, markhit, nostack, helpall, nopile, notrade (sim rules); a1 to a5
+// (page rules of the 0.3.1 code review); unversioned (loaders that skip the version); nolock (round 2 runs on the
 // new waves); noretry (no second chance); onetap (the page places a pool on the first tap); oldkey (the page saves
 // campaign runs under the round 2 key).
 import assert from 'node:assert/strict';
@@ -494,7 +495,7 @@ line('16. the collector is taught by what it leaves: protein outside its ring sh
   const inside = newRun(1); inside.next = 1e9; inside.wave = 1; inside.stats.opened = 1; inside.drops.push({ id: 900, x: inside.col.ax + 20, y: inside.col.ay, age: 3 * TPS });
   const p2 = page(inside); p2.fire('play:click'); assert.ok(!/colTeach/.test(p2.state().card?.text ?? ''), 'shown for protein inside the ring');
 });
-line('16. calling a wave early: the status line says what it pays, one tap starts the wave and pays exactly that; during a wave a tap does nothing', () => {
+line('16. calling a wave early: the status line says what it pays, one tap starts the wave and pays exactly that; while a wave is still walking in a tap does nothing', () => {
   const s = newRun(1); s.wave = 1; s.phase = 'calm'; s.next = s.tick + 10 * TPS;
   const { fire, state, run, recs } = page(s); fire('play:click');
   const bonus = sim.callBonus(s), p0 = state().prot;
@@ -504,8 +505,10 @@ line('16. calling a wave early: the status line says what it pays, one tap start
   assert.equal(state().prot, p0 + bonus);
   run('for (let i = 0; i < 3; i++) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; }');
   assert.equal(state().phase, 'wave'); const p1 = state().prot;
+  assert.ok(!run('canCall(s)'), 'callable while the wave is still walking in');
   fire('status:click'); assert.equal(state().prot, p1);
   assert.ok(recs.some(r => r[1] === 'call'), 'the call was not recorded');
+  assert.ok(recs.some(r => r[1] === 'call' && r[2]?.over === 0), 'the record does not say whether the call was on top of a wave');
 });
 line('16. a tap on a pathogen or a tissue cell shows its card at once and moves nothing; a held finger on open field asks what is there and changes only where the collector rests', () => {
   const s = newRun(1); s.next = 1e9; spawnFoe(s, 'vir', 0, 215); const [fx, fy] = at(0, 215); // a point on the path far from every spot
@@ -775,6 +778,33 @@ line('s9. Net and Cloud do what their cards say: a net slows what walks through 
   spawnFoe(c, 'bac', 0, 700); spawnFoe(c, 'bac', 0, 712); let both = false; for (let i = 0; i < 8 * TPS && !both; i++) { step(c); both = c.foes.length === 2 && c.foes.every(f => f.tag > c.tick); }
   assert.ok(both, 'one puff did not tag both');
 });
+// 0.3.1 C2: the Net is worth its four cells because its slow multiplies with a marker's tag; the helper adds nothing to a signal.
+const crawl = o => { const s = newRun(1, o, 'skin'); s.next = 1e9; const f = spawnFoe(s, 'bac', 0, 300) ?? s.foes.at(-1); const run = (tag, net) => { f.tag = tag ? 1e9 : 0; s.nets = net ? [{ x: f.x, y: f.y, until: 1e9 }] : []; const d0 = f.d; step(s); return f.d - d0; }; const free = run(false, false); return [run(true, false) / free, run(false, true) / free, run(true, true) / free]; };
+line('C2. a net slows a pathogen to half, a tag to half, and both together to a quarter', () => {
+  const [tag, net, both] = crawl(opts).map(x => Math.round(x * 100) / 100);
+  assert.equal(tag, 0.5); assert.equal(net, 0.5); assert.equal(both, 0.25);
+});
+line('C2. known bad: without stacking a tagged pathogen in a net walks at half speed', () => assert.equal(Math.round(crawl(OPTS.nostack)[2] * 100), 50));
+const hotHelp = o => { const s = newRun(1, o, 'skin'); s.prot = 99; s.next = 1e9; act(s, { t: 'open', n: 3, kind: 'help' }); act(s, { t: 'open', n: 6, kind: 'rush' }); s.wave = 3; const p = s.pools[6]; const gain = () => { s.cells = s.cells.filter(c => c.n !== 6); p.regen = 0; step(s); return p.regen; }; const helped = gain(); assert.ok(act(s, { t: 'signal', n: 6 }), 'the signal was refused'); return gain() / (helped / helpAt(s, 6)); };
+line('C2. the helper adds nothing to a signal: a signalled pool works at the signal\'s rate (x2), not the two multiplied', () => assert.equal(Math.round(hotHelp(opts) * 100), 200));
+line('C2. known bad: with help added to every pool a signalled, helped pool works faster than x2', () => assert.ok(hotHelp(OPTS.helpall) > 2.05));
+// 0.3.1 C1: every marrow trait is a trade; what each costs is on its card and in the sim.
+const tradeFacts = o => {
+  const rate = (trait, kind, read, hot) => { const s = newRun(1, { ...o, traits: trait ? [trait] : [] }, 'skin'); s.prot = 99; s.next = 1e9; act(s, { t: 'open', n: 6, kind }); s.wave = 3; const p = s.pools[6]; if (hot) act(s, { t: 'signal', n: 6 }); s.cells = s.cells.filter(c => c.n !== 6); p.regen = 0; p.fire = 100; step(s); return read(p); };
+  const r = (trait, kind, read, hot) => Math.round(100 * rate(trait, kind, read, hot) / rate(null, kind, read, hot));
+  return { patient: r('patient', 'rush', p => p.regen), keen: r('keen', 'mark', p => 100 - p.fire), cool: Math.round(100 * rate('cool', 'rush', p => p.regen, true) / rate('cool', 'rush', p => p.regen)), deep: newRun(1, { ...o, traits: ['deep'] }).prot - newRun(1, o).prot };
+};
+line('C1. each trait costs what its card says: patient rushers regrow x0.85, keen markers puff x0.82, a cool signal works x1.3, deep pockets start with 3 more protein', () => assert.deepEqual(tradeFacts(opts), { patient: 85, keen: 82, cool: 130, deep: 3 }));
+line('C1. known bad: without the trades the traits cost nothing', () => assert.deepEqual(tradeFacts({ ...opts, noTrade: true }), { patient: 100, keen: 100, cool: 200, deep: 0 }));
+line('C1. a run continued from rounds 1 and 2 keeps the traits without a cost', () => assert.deepEqual(tradeFacts({ ...opts, classic: true }).deep, 0));
+// 0.3.1 C4: the next wave may be called on top of the one on the board, once that wave has all walked in.
+const pile = o => { const s = newRun(1, o, 'airway'); s.wave = 2; s.phase = 'wave'; s.queue = []; s.next = 1e9; spawnFoe(s, 'bac', 0, 100); const p0 = s.prot, can = sim.canCall(s), pay = can ? sim.callBonus(s) : 0; act(s, { t: 'call' }); step(s); return { can, pay, got: s.prot - p0, wave: s.wave }; };
+line('C4. calling during a wave: allowed once the whole wave has walked in, pays the stated protein, and the next wave starts on top of it; never on the last wave', () => {
+  const r = pile(opts); assert.ok(r.can); assert.equal(r.pay, sim.PILE); assert.equal(r.got, sim.PILE); assert.equal(r.wave, 3);
+  const s = newRun(1, opts, 'airway'); s.wave = 2; s.phase = 'wave'; s.queue = [{}]; spawnFoe(s, 'bac', 0, 100); assert.ok(!sim.canCall(s), 'callable while the wave is still walking in');
+  const l = newRun(1, opts, 'airway'); l.wave = sim.waveCount(l); l.phase = 'wave'; l.queue = []; spawnFoe(l, 'bac', 0, 100); assert.ok(!sim.canCall(l), 'callable on the last wave');
+});
+line('C4. known bad: with piling off a wave on the board cannot be called over', () => { const r = pile(OPTS.nopile); assert.ok(!r.can); assert.equal(r.got, 0); assert.equal(r.wave, 2); });
 
 // ---------------------------------------------------------------- round 3: what the end card says
 const adviceShare = (bot, key, id = 'gut', o = opts) => { let n = 0; for (let seed = 1; seed <= few; seed++) { const r = result(play(bot, seed, o, { site: id })); if (explain.advise(r).some(a => a.key === key)) n++; } return n / few; };

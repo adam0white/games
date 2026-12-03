@@ -147,6 +147,25 @@ Sim lines run in Node over seeds 1..N (bots.mjs, check.mjs). Page lines run in a
 - **P4 (page). The loss card** names what leaked and one answer; the win card shows the marks; the map shows the next
   site open after a win and the trait row.
 
+## 0.3.1 as built (2026-12-02; ledger, tables and dropped tries in NOTES.md)
+
+- **The gut is the teaching place.** Wave 1 waits for the first pool, one spot beats, the collector gathers on its
+  own, the marrow tops protein up to 4 when nothing is affordable for 8 s in waves 1 to 3, the first signal is taught
+  in the level and burns nothing. It has 32 tissue and gentle late waves. A cold bot holds it on 90% of seeds. Its
+  depth lines moved to the airway and the knee; on the gut eaters alone still hold, and never signalling is best.
+- **Marrow traits are trades.** Quick marrow: rushers regrow 25% faster, eaters rest 30% longer. Patient eaters: half
+  the rest, rushers regrow 15% slower. Keen markers: tags last 5 s, puffs come 18% less often. Cool head: 40% less
+  burn, signalled cells work 1.3 times as fast, not twice. Deep pockets: 3 more protein at the start and bigger
+  loads, the collector walks 10% slower. Runs continued from rounds 1 and 2 keep the old traits without a cost.
+- **A signal is right somewhere.** Each place ends with a surge late in its last wave. On the airway never signalling
+  keeps 53% against 74%, and one signal on the last wave still earns Whole and Calm.
+- **Calling on top of a wave.** Once a wave has all walked in, the next can be called for 4 protein. The status line
+  names it as a risk. No plan needs it for a mark.
+- **Net and helper.** A net's slow multiplies with a tag (a quarter speed). The helper adds nothing to a pool that is
+  signalled.
+- **Not built this round:** place 4 and the 15-place mechanic schedule (D1), the one-wave drill (D2), the wildcard
+  behind a setting (D3), sent-ahead protein as something visible (C6).
+
 ## As built: where the build left this plan (2026-12-02; numbers and reasons in NOTES.md)
 
 - **Difficulty bases** are 0, 1, 1 (not 0, 3, 5): at 3 and 5 every plan lost the knee by wave 3. Later sites are harder

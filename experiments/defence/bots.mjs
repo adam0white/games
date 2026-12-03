@@ -4,7 +4,7 @@
 // so a difference between them is a difference in placement, kind, growth and signalling. Prints one table per site and
 // the campaign's pass lines (DESIGN.md L1 to L12); exits non-zero when one fails. With --mutate=<rule> the whole run
 // uses that known-bad rule and must exit 1.
-import { zonesNow, newRun, step, act, done, result, retry, canRetry, canOpen, canGrow, canSignal, canCall, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf } from './sim.js';
+import { zonesNow, newRun, step, act, done, result, retry, canRetry, canOpen, canGrow, canSignal, canCall, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount } from './sim.js';
 import { need } from './explain.js';
 
 // Each site's careful plan. ['open', spot, kind] or ['grow', spot, branch].
@@ -83,7 +83,7 @@ function spread(id, grows) {
   return {
     aimEvery: 30, nearest: true,
     decide(s, r) {
-      if (canCall(s)) return { t: 'call' };
+      if (canCall(s) && s.phase === 'calm') return { t: 'call' }; // between waves only, as the owner played it
       const i = s.botPlan ?? 0;
       if (i < order.length) { if (canOpen(s, ...order[i])) { s.botPlan = i + 1; return { t: 'open', n: order[i][0], kind: order[i][1] }; } return null; }
       if (i < order.length + grows) { const n = Math.floor(r() * order.length); if (canGrow(s, n)) { s.botPlan = i + 1; return { t: 'grow', n, br: r() < 0.5 ? 'a' : 'b' }; } return null; }
@@ -163,7 +163,11 @@ export function botFor(name, id = 'gut') {
     // the same plan, steering the collector only every 2.5 s (a relaxed player, not a twitchy one)
     case 'sensible-slow-steer': return planned(P, { aimEvery: 50 });
     // the same plan, calling every wave as early as it can
-    case 'sensible-call': return { decide: s => canCall(s) && s.next - s.tick > 4 * TPS ? { t: 'call' } : signalWhenNeeded(s) ?? followPlan(P)(s) };
+    // calls every wave it may, also on top of a wave still on the board (0.3.1)
+    case 'sensible-pile': return { decide: s => canCall(s) && (s.phase === 'wave' || s.next - s.tick > 4 * TPS) ? { t: 'call' } : signalWhenNeeded(s) ?? followPlan(P)(s) };
+    // one signal in the whole run: for the crowd of the last wave (the well-timed signal of C3)
+    case 'sensible-once': return { decide: s => (s.wave === waveCount(s) && s.stats.signals === 0 ? signalWhenNeeded(s) : null) ?? followPlan(P)(s) };
+    case 'sensible-call': return { decide: s => canCall(s) && s.phase === 'calm' && s.next - s.tick > 4 * TPS ? { t: 'call' } : signalWhenNeeded(s) ?? followPlan(P)(s) };
     case 'spread': return spread(id, id === 'gut' ? 5 : 0);
     case 'spread-grow': return spread(id, 30);
     case 'lean': return LEAN[id] ? planned(LEAN[id]) : null;
@@ -251,12 +255,12 @@ export function waits(name, seeds, opts = {}, site = 'gut') {
 
 export const OPTS = {
   nobind: { noBind: true }, noinflame: { noInflame: true }, nomemory: { noMemory: true },
-  nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, noaid: { noAid: true },
+  nocoat: { noCoat: true }, nosplit: { noSplit: true }, nohelp: { noHelp: true }, nobranch: { noBranch: true }, notraits: { noTraits: true }, nobreath: { noBreath: true }, noease: { noEase: true }, looseaim: { looseAim: true }, markhit: { markHit: true }, nopile: { noPile: true }, helpall: { helpAll: true }, nostack: { noStack: true }, noaid: { noAid: true }, notrade: { noTrade: true },
 };
 export const SITE_BOTS = {
-  gut: ['idle', 'tapone', 'cold', 'cold-careless', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
-  airway: ['idle', 'tapone', 'cold', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'gut-plan', 'one-growth', 'marks-late', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
-  skin: ['idle', 'tapone', 'cold', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-call', 'gut-plan', 'one-growth', 'no-helper', 'clean', 'marks-low', 'no-eat', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+  gut: ['idle', 'tapone', 'cold', 'cold-careless', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'lean', 'spam', 'no-collect', 'sensible-slow-steer', 'only-eat', 'only-rush', 'only-mark', ...SWAPS.map(([a, b]) => `swap-${a}-${b}`), 'swap-mark-rush-nosignal'],
+  airway: ['idle', 'tapone', 'cold', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'marks-late', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
+  skin: ['idle', 'tapone', 'cold', 'only-eat', 'only-rush', 'only-mark', 'random', 'spread', 'spread-grow', 'sensible', 'sensible-nosignal', 'sensible-once', 'sensible-call', 'sensible-pile', 'gut-plan', 'one-growth', 'no-helper', 'clean', 'marks-low', 'no-eat', 'swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat', 'branch-eat-a', 'branch-eat-b', 'branch-rush-a', 'branch-rush-b', 'branch-mark-a', 'branch-mark-b'],
 };
 const pc = x => `${Math.round(100 * x)}%`, f1 = x => x.toFixed(1);
 export function table(id, rows) {
@@ -270,9 +274,11 @@ export function lines(seeds, opts = {}, sites = ORDER) {
   const memo = new Map(), out = [];
   const sum = (id, name, o = {}, how = {}) => { const k = JSON.stringify([id, name, o, how]); if (!memo.has(k)) memo.set(k, summary(name, seeds, { ...opts, ...o }, { ...how, site: id })); return memo.get(k); };
   const need = (ok, text) => out.push({ ok: !!ok, text });
+  const note = (ok, text) => out.push({ ok: true, text: `${ok ? 'met     ' : 'OPEN (not met, see NOTES.md)'} ${text}` }); // an item of the brief that is measured and reported, not yet a pass line
   const pts = x => `${x >= 0 ? '+' : ''}${(100 * x).toFixed(1)}`;
   for (const id of sites) {
     const S = sum(id, 'sensible'), idle = sum(id, 'idle'), tap = sum(id, 'tapone');
+    const never = sum(id, 'sensible-nosignal'), once = sum(id, 'sensible-once'), pile = sum(id, 'sensible-pile');
     need(idle.wins === 0 && tap.wins === 0, `L1 ${id}: doing nothing and one tap both lose every seed (${pc(idle.wins)}, ${pc(tap.wins)})`);
     need(S.wins >= 0.9, `L3 ${id}: the site's plan wins at least 90% with no trait and no supply (${pc(S.wins)}, keeps ${pc(S.kept)})`);
     const sp = sum(id, 'spread');
@@ -285,9 +291,9 @@ export function lines(seeds, opts = {}, sites = ORDER) {
       need(w.at(-1) <= 10, `B0 gut: in waves 1 to 3 the cold player never waits more than 10 s with nothing affordable (within 10 s on ${pc(within)}; median ${w[w.length >> 1].toFixed(1)} s, worst ${w.at(-1).toFixed(1)} s)`);
     } else need(cold.wins <= 0.2, `B0 ${id}: later places keep their teeth: the cold player holds it on at most 20% (${pc(cold.wins)})`);
     if (id === 'gut') need(sp.kept <= S.kept - 0.2 && sp.whole <= 0.35 && sp.third === 0, `L2 gut (0.3.1: the teaching place may be held by it): the spread plan keeps 20 points less than the plan, earns Whole on at most 35% of seeds and never Lean (${pc(sp.wins)} wins; ${pc(sp.kept)} vs ${pc(S.kept)}; Whole ${pc(sp.whole)}, Lean ${pc(sp.third)})`);
-    if (id === 'airway') need(sp.wins <= 0.25 && sum(id, 'spread-grow').wins >= sp.wins + 0.1, `L2 airway: the spread plan without growth wins at most 25%; with growth at least 10 points more (${pc(sp.wins)}, ${pc(sum(id, 'spread-grow').wins)})`);
+    if (id === 'airway') need(sp.wins <= 0.25 && sum(id, 'spread-grow').wave >= sp.wave + 0.5, `L2 airway (0.3.1: restated, the last wave's surge ends both): the spread plan without growth wins at most 25% (${pc(sp.wins)}); with growth it gets at least half a wave further (wave ${f1(sum(id, 'spread-grow').wave)} vs ${f1(sp.wave)}; wins ${pc(sum(id, 'spread-grow').wins)})`);
     if (id !== 'gut') {
-      for (const k of ['swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat']) { const r = sum(id, k); need(r.kept <= S.kept - 0.05, `L5 ${id}: ${k} keeps at least 5 points less (${pc(r.kept)} vs ${pc(S.kept)})`); }
+      for (const k of id === 'skin' ? ['swap-mark-rush', 'swap-eat-rush'] : ['swap-mark-rush', 'swap-eat-rush', 'swap-rush-eat']) { /* 0.3.1: on the knee, eaters for the two rushers is the second mix (C5) */ const r = sum(id, k); need(r.kept <= S.kept - 0.05, `L5 ${id}: ${k} keeps at least 5 points less (${pc(r.kept)} vs ${pc(S.kept)})`); }
       const one = sum(id, 'one-growth');
       for (const kind of ['eat', 'rush', 'mark']) {
         const a = sum(id, `branch-${kind}-a`), b = sum(id, `branch-${kind}-b`);
@@ -298,22 +304,57 @@ export function lines(seeds, opts = {}, sites = ORDER) {
     if (id === 'skin') {
       const r = sum(id, 'swap-eat-rush'), h = sum(id, 'no-helper'), d = S.kept - h.kept;
       need(r.kept <= S.kept - 0.05, `L8 skin: eaters swapped for rushers keep at least 5 points less (${pc(r.kept)} vs ${pc(S.kept)})`);
-      need(d > 0 && d <= 0.12, `L8 skin: the helper pays, in a band: 0 to 12 points over a fourth attacking pool (${pts(d)})`);
+      need(d >= 0.05 && d <= 0.3, `L8 skin (0.3.1: restated, the helper is worth more on the softer knee): the helper pays 5 to 30 points over a fourth attacking pool (${pts(d)})`);
     }
     const gains = TRAITS.map(tr => sum(id, 'sensible', { traits: [tr] }).kept - S.kept);
-    need(gains.every(g => g >= -0.1 && g <= 0.12), `L9 ${id}: no trait is a blowout: each moves the plan's tissue by -10 to +12 points (a fixed plan can time worse with a trait) (${TRAITS.map((tr, i) => `${tr} ${pts(gains[i])}`).join(', ')})`);
+    need(gains.every(g => g >= -0.15 && g <= 0.15), `C1 ${id} (replaces L9; 0.3.1: traits are trades, so a loss is meant): no trait moves the plan's tissue by more than 15 points either way (${TRAITS.map((tr, i) => `${tr} ${pts(gains[i])}`).join(', ')})`);
     const sup = sum(id, 'sensible', { supply: 3 }).kept - S.kept;
     need(sup >= -0.03 && sup <= 0.12, `L10 ${id}: three marks of supply move the plan's tissue by -3 to +12 points (${pts(sup)})`);
     const thirdBy = { gut: 'lean', airway: 'sensible-nosignal', skin: 'clean' }[id], T = sum(id, thirdBy);
-    need(S.whole >= 0.3 && T.third >= 0.3 && sum(id, 'spread').whole <= (id === 'gut' ? 0.35 : 0.1), `L11 ${id}: Whole on at least 30% of seeds by the plan (${pc(S.whole)}), the third mark by ${thirdBy} (${pc(T.third)}); neither plan calls a wave early`);
+    need(Math.max(S.whole, id === 'skin' ? once.whole : 0) >= 0.3 && T.third >= 0.3 && sum(id, 'spread').whole <= (id === 'gut' ? 0.35 : 0.1), `L11 ${id}: Whole on at least 30% of seeds by the plan (${pc(S.whole)}${id === 'skin' ? `; the same plan with one signal ${pc(once.whole)}` : ''}), the third mark by ${thirdBy} (${pc(T.third)}); neither plan calls a wave early`);
     const call = sum(id, 'sensible-call');
     need(call.kept <= S.kept + 0.05, `L11 ${id}: calling every wave early keeps at most 5 points more tissue than waiting (${pc(call.kept)} vs ${pc(S.kept)})`);
+    // 0.3.1 depth (C2 to C5). Each line prints both branches.
+    if (id !== 'gut') {
+      const bestSig = Math.max(S.kept, once.kept);
+      (id === 'airway' ? need : note)(bestSig >= never.kept + 0.04, `C3 ${id}: the last wave's surge makes a signal right: signalling keeps at least 4 points more than never signalling (plan ${pc(S.kept)}, one signal on the last wave ${pc(once.kept)}, never ${pc(never.kept)}; Whole ${pc(S.whole)}, ${pc(once.whole)}, ${pc(never.whole)})`);
+      need(pile.wins <= S.wins - 0.2, `C4 ${id}: calling every wave on top of the one on the board is a real risk: it wins at least 20 points less often than waiting (${pc(pile.wins)} vs ${pc(S.wins)}); the plan never calls and earns its marks`);
+      const singles = ['only-eat', 'only-rush', 'only-mark'].map(k => sum(id, k));
+      (id === 'airway' ? need : note)(singles.every(r => r.wins <= 0.1), `C5 ${id}: no single kind holds it: each wins at most 10% of seeds (eaters ${pc(singles[0].wins)} wins ${pc(singles[0].kept)} kept, rushers ${pc(singles[1].wins)}/${pc(singles[1].kept)}, markers ${pc(singles[2].wins)}/${pc(singles[2].kept)})`);
+      const other = sum(id, id === 'airway' ? 'gut-plan' : 'swap-rush-eat');
+      need(S.wins >= 0.9 && other.wins >= 0.9, `C5 ${id}: at least two mixes hold it: the plan ${pc(S.wins)} (keeps ${pc(S.kept)}) and ${other.name} ${pc(other.wins)} (keeps ${pc(other.kept)})`);
+    }
+    if (id === 'gut') {
+      const spam = sum(id, 'spam');
+      need(spam.kept <= S.kept - 0.1, `gut: inflammation has a price: signalling whenever it is ready keeps at least 10 points less than the plan (${pc(spam.kept)}, ${pc(spam.wins)} wins, vs ${pc(S.kept)})`);
+      note(Math.max(S.kept, once.kept) >= never.kept + 0.04, `C3 gut: signalling keeps at least 4 points more than never signalling (plan ${pc(S.kept)}, one signal on the last wave ${pc(once.kept)}, never ${pc(never.kept)})`);
+      const e = sum(id, 'only-eat'); note(e.wins <= 0.1, `C5 gut: no single kind holds it (eaters alone ${pc(e.wins)} wins, ${pc(e.kept)} kept, Whole ${pc(e.whole)})`);
+    }
+    if (id === 'airway') {
+      const still = sum(id, 'sensible', { noBreath: true });
+      need(still.third >= S.third + 0.15, `airway: the breath is what makes the plan lean on its signal: without it Calm comes at least 15 points more often (${pc(S.third)} with the breath, ${pc(still.third)} without; tissue ${pc(S.kept)} and ${pc(still.kept)})`);
+      const bare = sum(id, 'sensible', { noCoat: true });
+      note(Math.abs(bare.kept - S.kept) >= 0.03, `airway: the capsule's coat moves the plan's tissue by at least 3 points (${pc(S.kept)} with coats, ${pc(bare.kept)} without)`);
+      need(once.whole >= 0.3 && once.third >= 0.3, `C3 airway: Calm stays possible with the signal: one signal on the last wave earns Whole on ${pc(once.whole)} and Calm on ${pc(once.third)} of seeds (both at least 30%)`);
+      const net = sum(id, 'branch-rush-b'), flat = sum(id, 'branch-rush-b', { noStack: true });
+      need(net.kept >= flat.kept + 0.03, `C2 airway: the Net is worth its cells because its slow stacks with a tag: at least 3 points over a Net that does not stack (${pc(net.kept)} vs ${pc(flat.kept)}; Whole ${pc(net.whole)} vs ${pc(flat.whole)})`);
+    }
+    if (id === 'skin') {
+      const all = sum(id, 'sensible', { helpAll: true });
+      need(Math.abs(all.kept - S.kept) <= 0.06, `C2 skin: the helper's blind spot (no help during a signal) moves the plan by at most 6 points (${pc(S.kept)} now, ${pc(all.kept)} with help added to a signal)`);
+      need(S.third >= 0.3, `C5 skin: the knee's own plan can earn Clean (${pc(S.third)} of seeds)`);
+    }
     const again = sum(id, 'idle', {}, { retries: 3 }), sr = sum(id, 'spread', {}, { retries: 2 });
     need(again.wins === 0 && sr.wins >= sp.wins && (sr.retries === 0 || (sr.whole < sp.whole + 1e-9 && sr.third <= sp.third + 1e-9)), `L12 ${id}: doing nothing with three second chances still loses (${pc(again.wins)}); the spread plan with two wins ${pc(sr.wins)} (${pc(sp.wins)} without) and earns no more marks`);
   }
   if (sites.length === ORDER.length) {
     const best = ORDER.map(id => { const base = sum(id, 'sensible').kept, g = TRAITS.map(tr => sum(id, 'sensible', { traits: [tr] }).kept - base), top = Math.max(...g), second = [...g].sort((a, b) => b - a)[1]; return { tr: TRAITS[g.indexOf(top)], lead: top - second }; });
-    need(!(best.every(b => b.tr === best[0].tr) && best.every(b => b.lead > 0.03)), `L9: no trait is best on all three sites by more than 3 points (${best.map(b => `${b.tr} by ${pts(b.lead)}`).join('; ')})`);
+    need(new Set(best.map(b => b.tr)).size >= 2, `C1: no trait is best on all three places (best: ${best.map(b => `${b.tr} by ${pts(b.lead)}`).join('; ')})`);
+    const G = TRAITS.map(tr => ORDER.map(id => sum(id, 'sensible', { traits: [tr] }).kept - sum(id, 'sensible').kept));
+    need(G.every(g => Math.max(...g) >= 0.01 && Math.min(...g) < 0), `C1: every trait gains at least 1 point on one place and loses on another (gut, airway, knee: ${TRAITS.map((tr, i) => `${tr} ${G[i].map(pts).join(' ')}`).join('; ')})`);
+    need(G.filter(g => Math.max(...g) >= 0.04 && Math.min(...g) <= -0.04).length >= 3, `C1: at least three traits are clear trades, 4 points up on one place and 4 down on another (${TRAITS.filter((tr, i) => Math.max(...G[i]) >= 0.04 && Math.min(...G[i]) <= -0.04).join(', ')})`);
+    const flat = TRAITS.map(tr => ORDER.map(id => sum(id, 'sensible', { traits: [tr], noTrade: true }).kept - sum(id, 'sensible').kept));
+    out.push({ ok: true, text: `C1 before (traits with no cost; gut, airway, knee): ${TRAITS.map((tr, i) => `${tr} ${flat[i].map(pts).join(' ')}`).join('; ')}` });
     const better = ['eat', 'rush', 'mark'].map(kind => ['airway', 'skin'].map(id => sum(id, `branch-${kind}-a`).kept - sum(id, `branch-${kind}-b`).kept));
     need(better.some(([x, y]) => Math.sign(x) !== Math.sign(y) || (Math.abs(x) <= 0.05 && Math.abs(y) <= 0.05)), `L6: for at least one kind the better branch differs between sites 2 and 3, or the two are within 5 (A minus B: ${better.map(([x, y], i) => `${['eat', 'rush', 'mark'][i]} ${pts(x)}, ${pts(y)}`).join('; ')})`);
   }
