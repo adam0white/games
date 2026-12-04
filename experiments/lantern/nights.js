@@ -71,3 +71,30 @@ const N = [
   {n: 50, grade: 1.2383742310432684, pace: 2.3, spacing: 1.4811999999999999, narrow: 0.012, swing: 0.49997508750389835, ice: 0.3, ember: 0.76, burn: 1, falls: [0.5,0.8], fallLen: 6, fallPeak: 0.45, hazards: 'ice bob fall log fog pool wind wisp gate chaser rain slide hidden spinner geyser flash isle'},
 ];
 export const NIGHT_TABLE = N.map(r => r && Object.freeze({ ...r, has: Object.freeze(Object.fromEntries(r.hazards.split(' ').filter(Boolean).map(h => [h, true]))), falls: Object.freeze([...r.falls]) }));
+
+// Round eighteen-B (owner: "knob for more nights that auto push the limits"): the nights past 50. Night 50 + x moves each value from
+// night 50's own along a saturating curve, v50 + (cap - v50)(1 - e^(-x/tau)), so every night is a little harder than the one before and
+// no night is ever beyond what the sim can step. The caps were checked with bots (NOTES.md "Round eighteen-B"):
+//   pace 2.6     at the river's end with a waterfall the boat moves 1.24 x 2.6 x 1.45 / 60 = 0.078 a tick, under the 0.08 a smallest
+//                rock and the boat span together, so a boat does not pass through a rock between two ticks
+//   narrow 0.04  the pinch keeps a half width of 0.125, more than five boats
+//   swing 0.7    the night card's own ceiling; ice 0.45, ember 0.84, burn 1.4, spacing 1.9
+// Waterfalls: a third at 0.3 from night 60, a fourth at 0.1 from night 75, a last one at 0.98 from night 90 (each fall's ride ends before
+// the next one's lookahead starts, so no fall is cut short). Every hazard is on. Any whole night above 50 has a row; rows are cached.
+const LAST = N[50];
+const CAP = { pace: [2.6, 40], spacing: [1.9, 60], narrow: [0.04, 80], swing: [0.7, 60], ice: [0.45, 60], ember: [0.84, 60], burn: [1.4, 60] };
+const made = new Map();
+function beyond(n) {
+  const x = n - 50, row = { n, grade: LAST.grade + Math.log(n / 50), fallLen: LAST.fallLen, fallPeak: LAST.fallPeak, hazards: LAST.hazards };
+  for (const [k, [cap, tau]] of Object.entries(CAP)) row[k] = LAST[k] + (cap - LAST[k]) * -Math.expm1(-x / tau);
+  row.falls = [...(x >= 25 ? [0.1] : []), ...(x >= 10 ? [0.3] : []), 0.5, 0.8, ...(x >= 40 ? [0.98] : [])];
+  return Object.freeze({ ...row, has: NIGHT_TABLE[50].has, falls: Object.freeze(row.falls) });
+}
+// A story night's row: the table for 1 to 50, a made row for any whole night above it, and null otherwise.
+export function nightAt(n) {
+  if (!Number.isSafeInteger(n) || n < 1) return null;
+  if (n <= 50) return NIGHT_TABLE[n];
+  let row = made.get(n);
+  if (!row) { if (made.size > 256) made.clear(); row = beyond(n); made.set(n, row); }
+  return row;
+}

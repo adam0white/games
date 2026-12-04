@@ -3,10 +3,10 @@
 // daily dare link that drops its stats). The pins of what did not change were read from origin/main's code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as S from '../experiments/lantern/sim.js?v=25';
-import { start as startSpark } from '../experiments/lantern/modes/spark-sim.js?v=10';
-import * as Spark from '../experiments/lantern/modes/spark-sim.js?v=10';
-import { riverBits, readRiver } from '../experiments/lantern/dare-river.js?v=11';
+import * as S from '../experiments/lantern/sim.js?v=26';
+import { start as startSpark } from '../experiments/lantern/modes/spark-sim.js?v=11';
+import * as Spark from '../experiments/lantern/modes/spark-sim.js?v=11';
+import { riverBits, readRiver } from '../experiments/lantern/dare-river.js?v=12';
 import { lanternBots } from '../workers/lab-ai/src/bots.mjs';
 
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 5e-4, `${msg}: ${a} is not ${b}`);
@@ -108,7 +108,7 @@ test('words.js names each key once in each language, and both languages have the
     const twice = keys.filter((k, i) => keys.indexOf(k) !== i);
     assert.deepEqual(twice, [], `${name} names these keys twice`);
   }
-  const { tables } = await import('../experiments/lantern/words.js?v=30');
+  const { tables } = await import('../experiments/lantern/words.js?v=31');
   assert.deepEqual(new Set(keysOf(src.slice(en + 1, tr))), new Set(Object.keys(tables.en).filter(k => /^\w+$/.test(k))), 'the scan sees every English key (quoted ones such as gain_1.3 aside)');
   assert.deepEqual(new Set(keysOf(src.slice(tr + 1, end))), new Set(Object.keys(tables.tr).filter(k => /^\w+$/.test(k))), 'the scan sees every Turkish key (quoted ones such as gain_1.3 aside)');
   const a = Object.keys(tables.en), b = Object.keys(tables.tr);

@@ -1,5 +1,7 @@
 // Round seventeen: where a modifier's frame time goes, in a real browser. Not part of CI (it needs Playwright and a few minutes):
 //   PLAYWRIGHT=<dir with playwright> node experiments/lantern/perf.mjs [ids,ids|none ...] [--view=2d,3d,first] [--secs=8] [--cpu=6] [--size=414x774] [--profile]
+// Round eighteen-B: an entry look:<id>=<step> in a stack sets a page knob (extras.js), e.g. look:wire=on,look:stars=2000; each line also
+// gives the median time between frames.
 // For each stack and view it opens a story night (night 12, a returning player's save) in headless Chromium at the size and CPU throttle
 // given, keeps the boat alive (hearts and a grace are refilled each frame, so the run stays in play the whole window; the river and the
 // modifiers still run) and reports, per frame: the rAF callback's work (median and p95, ms, performance.now around every rAF callback),
@@ -46,7 +48,7 @@ const counting = () => {
 };
 const q = (xs, p) => { const v = [...xs].sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.floor(p * v.length))] ?? NaN; };
 console.log(`size ${W}x${H}, cpu x${cpu}, ${secs} s a cell; ms is rAF work; calls and draws are per frame (median)`);
-console.log('view | stack | frames | ms median | ms p95 | 2D calls | GL draws');
+console.log('view | stack | frames | ms median | ms p95 | 2D calls | GL draws | frame interval median ms');
 for (const view of views) for (const ids of stacks) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
   await page.addInitScript(counting);
@@ -54,7 +56,7 @@ for (const view of views) for (const ids of stacks) {
   await page.evaluate(([view, ids]) => {
     localStorage.clear();
     const set = { 'lantern-night': '12', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern-sound': '0', 'lantern-view': view, 'lantern-name': 'Ada', 'lantern:set:howto': '0' };
-    for (const id of ids) set[`lantern:set:mod_${id}`] = '1';
+    for (const id of ids) if (id.startsWith('look:')) { const [k, v] = id.slice(5).split('='); set[`lantern:set:look_${k}`] = v; } else set[`lantern:set:mod_${id}`] = '1';
     for (const [k, v] of Object.entries(set)) localStorage.setItem(k, v);
   }, [view, ids]);
   await page.goto(`${base}/lantern/?lang=en`);
@@ -79,7 +81,7 @@ for (const view of views) for (const ids of stacks) {
   }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   const ms = frames.map(f => f[0]);
-  console.log(`${view} | ${ids.join('+') || 'none'} | ${frames.length}${playing ? '' : ' (left play)'} | ${q(ms, 0.5).toFixed(2)} | ${q(ms, 0.95).toFixed(2)} | ${q(frames.map(f => f[1]), 0.5)} | ${q(frames.map(f => f[2]), 0.5)}`);
+  console.log(`${view} | ${ids.join('+') || 'none'} | ${frames.length}${playing ? '' : ' (left play)'} | ${q(ms, 0.5).toFixed(2)} | ${q(ms, 0.95).toFixed(2)} | ${q(frames.map(f => f[1]), 0.5)} | ${q(frames.map(f => f[2]), 0.5)} | ${q(frames.slice(1).map((f, i) => f[3] - frames[i][3]), 0.5).toFixed(2)}`);
   if (top) console.log(top);
   await page.close();
 }

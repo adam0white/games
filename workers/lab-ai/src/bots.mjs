@@ -5,8 +5,8 @@
 // From DAILY_SET.from (sim.js, round fifteen) every player and these bots ride today's river with one loadout (dailyLoadout); days before
 // it keep no abilities and no stats, so their rows do not change.
 // The sim is bundled into this Worker at deploy time, so a change to sim.js reaches the bots only with a lab-ai deploy.
-import { dailyRiver, dailyLoadout, step, score } from '../../../experiments/lantern/sim.js?v=25';
-import { policies } from '../../../experiments/lantern/policies.mjs?v=5';
+import { dailyRiver, dailyLoadout, step, score } from '../../../experiments/lantern/sim.js?v=26';
+import { policies } from '../../../experiments/lantern/policies.mjs?v=6';
 import { daily as slingDaily, dailyRoute as slingRoute, solve as slingSolve, keepDaily, score as slingScore } from '../../../experiments/sling/sim.js';
 import { play as slingPlay } from '../../../experiments/sling/policies.mjs';
 import { judge as slingJudge, readProof as slingRead, PROOF as SLING_PROOF } from '../../../experiments/sling/proof.mjs';
