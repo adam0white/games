@@ -2560,6 +2560,76 @@ const GAMES = {
     await open({ ...returning, 'lantern:set:lamp': 'band' }, '&light=flame'); await play();
     assert.ok((await at(1)).lit, '?light=flame still lights by the flame');
   },
+  async 'lantern round seventeen'(page) {
+    // Round seventeen (NOTES.md, "Round seventeen"). Owner: "Make most of the knobs, with default being x1.0 and it going both extremes",
+    // "Multiplayer should be an early unlock, but difficulty modifiers and experiments can come later", a meta knob unlocked late; and a
+    // blind phone player's notes. Each part fails on origin/main bef12156 (no knob_* keys, no steppers, no Bare night, no #modBar, all
+    // modifiers open at the first dawn, a still boat under Gale, a 1 px gap over the boat).
+    const base0 = { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern-name': 'Ada', 'lantern:set:howto': '0' };
+    const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.route('**/lab-api/board/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' }));
+    const open = async (entries, query = '?lang=en') => {
+      await page.goto(`${base}/lantern/?lang=en`);
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/${query}`); await until(page, () => window.lanternState?.().screen, 'the page');
+    };
+    const menuUp = () => until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    const key = k => page.evaluate(k => localStorage.getItem(k), k);
+    const size0 = page.viewportSize() ?? { width: 390, height: 844 };
+    // 1. A round-sixteen save with Tide on shows Tide at its old step (×1 strength); turned off, it stays off after a reload.
+    await open({ ...base0, 'lantern-night': '12', 'lantern:set:mod_tide': '1' }); await menuUp();
+    await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
+    assert.equal(await page.getAttribute('#modList [data-mod="tide"]', 'data-step'), 'x1', 'an old save keeps its step');
+    assert.equal(await key('lantern:set:knob_tide~def'), 'x1', 'the old step is kept as the default, once');
+    assert.equal(await key('lantern:set:knob_gale~def'), 'x1', 'a knob that was off starts at ×1');
+    for (let i = 0; i < 2; i++) await page.click('#modList [data-mod="tide"] button[data-dir="-1"]');
+    assert.deepEqual([await key('lantern:set:knob_tide'), await key('lantern:set:mod_tide')], ['off', '0'], 'turned off');
+    await page.reload(); await menuUp(); await page.click('#toModes');
+    assert.equal(await page.getAttribute('#modList [data-mod="tide"]', 'data-step'), 'off', 'off stays off after a reload');
+    assert.equal(await page.locator('#modList .stepper').count(), 11, 'eleven knobs have a stepper; Spark and Duet keep On/Off');
+    // 2. Surprise me: two or three open knobs away from ×1, never Bare night, that go together and pay ×0.7 to ×2.5.
+    for (let i = 0; i < 5; i++) {
+      await page.click('#modsSurprise');
+      const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=2'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
+      assert.ok(p.on.length >= 2 && p.on.length <= 3 && !p.on.includes('bare') && p.x >= 0.7 && p.x <= 2.5 && p.total.endsWith(`×${p.x}`), `a fair surprise (${JSON.stringify(p)})`);
+    }
+    // 3. The bar stays in view at the top of the sheet as it scrolls, with the night card's numbers and the reward.
+    await page.setViewportSize({ width: 360, height: 640 });
+    const bar = await page.evaluate(() => new Promise(done => { const d = document.querySelector('#modes > div'); d.scrollTop = d.scrollHeight; setTimeout(() => { const b = document.getElementById('modBar').getBoundingClientRect(); done({ top: Math.round(b.top), bottom: b.bottom, card: document.getElementById('modBarCard').textContent }); }, 200); }));
+    assert.ok(bar.top >= 0 && bar.bottom < 200 && /^Night 12: dawn in about \d+ s/.test(bar.card), `the bar stays at the top (${JSON.stringify(bar)})`);
+    await page.setViewportSize(size0);
+    // 4. Unlocks by dawn: with two dawns, Race and Pass the Flame are open, Endless says dawn 3, the Modifiers tile says dawn 4, a knob
+    // row says its own dawn, and a tap on a locked row says what opens it. A save that had something open keeps it (part 1).
+    await open({ ...base0, 'lantern-night': '3', 'lantern-best-1': '100', 'lantern-best-2': '100', 'lantern-open-before': '[]' }); await menuUp();
+    const locks = await page.evaluate(() => ({ race: document.querySelector('[data-mode="race"]').disabled, flame: document.querySelector('[data-mode="flame"]').disabled, endless: document.getElementById('endless').closest('.opt').textContent, tile: document.getElementById('modesNow').textContent }));
+    assert.deepEqual([locks.race, locks.flame, /night 3/.test(locks.endless), locks.tile], [false, false, true, 'Opens when you reach dawn on night 4'], `unlocks by dawn (${JSON.stringify(locks)})`);
+    const box = await page.evaluate(() => { const r = document.getElementById('endless').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await page.mouse.click(...box); await until(page, () => /night 3/.test(document.getElementById('say').textContent), 'a locked row says what opens it');
+    await page.click('#toModes'); assert.match(await page.textContent('#modList [data-mod="ice"] .why'), /Opens at dawn on night 8/);
+    // 5. Bare night 3: the HUD is not seen but is still read; the outline setting is not touched; the result card shows.
+    await open({ ...base0, 'lantern-night': '12', 'lantern:set:knob_bare': '3' }); await menuUp();
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a bare night');
+    await sleep(300);
+    const bare = await page.evaluate(() => ({ data: document.body.dataset.bare, op: getComputedStyle(document.getElementById('hearts')).opacity, label: document.getElementById('hearts').getAttribute('aria-label').length > 3, outline: localStorage.getItem('lantern:set:outline') }));
+    assert.deepEqual(bare, { data: '3', op: '0', label: true, outline: null }, 'Bare night hides, never removes');
+    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.hearts = 1; s.shield = 0; s.field = 0; s.x = 5; });
+    await until(page, () => window.lanternState().screen === 'card', 'the result card shows', 15000);
+    assert.equal(await page.evaluate(() => document.body.dataset.bare), '0', 'everything is back at the card');
+    // 6. Wind at 30%: with no input the boat drifts (a blind phone player: it held still for 8 s).
+    await open({ ...base0, 'lantern-night': '12', 'lantern:set:knob_gale': 'g30' }); await menuUp();
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a windy night');
+    const xs = []; for (let i = 0; i < 12; i++) { xs.push(await page.evaluate(() => { const s = window.lanternSim(); s.hearts = 9; s.safe = 9; return s.x; })); await sleep(200); }
+    assert.ok(Math.max(...xs) - Math.min(...xs) > 0.03, `an idle boat drifts in the wind (${xs.map(v => v.toFixed(3))})`);
+    // 7. The dare menu at 360x640 in Turkish (More pressed): Settings clears the boat by at least 12 px.
+    await page.setViewportSize({ width: 360, height: 640 });
+    const seed = parseInt('k2j9x', 36);
+    await open({ ...base0, 'lantern-night': '50', 'lantern-best-50': '96', 'lantern-rebirths': '2', 'lantern-stats': '{"hearts":1,"barrier":1,"calm":1,"wick":1,"pull":1}', 'lantern-dare-done': JSON.stringify({ k: `${seed}.99999.1.AlexandertheWide`, n: 100000, seed, extra: 1 }) }, '?lang=tr&dare=k2j9x.99999.1.AlexandertheWide');
+    await until(page, () => window.lanternState?.().screen === 'menu', 'menu'); await page.click('#moreOptions');
+    const gap = await page.evaluate(() => { const { unit, row } = window.lanternState(); return innerHeight * row - unit * 0.09 - document.getElementById('toSettings').getBoundingClientRect().bottom; });
+    assert.ok(gap >= 12, `Settings clears the boat by ${gap.toFixed(1)} px`);
+    await page.setViewportSize(size0);
+    assert.deepEqual(errors, [], 'no page errors');
+  },
   async 'lantern round sixteen'(page) {
     // Round sixteen (NOTES.md, "Round sixteen"). Owner: "Keep these game modes, but make them on par with the main game as if they're just
     // light addons on top ... Tide, Spark, Duet", then "Separate shop and that from multiplayer" and an honest bottom on every sheet. Each
@@ -4403,7 +4473,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern owner calls', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
