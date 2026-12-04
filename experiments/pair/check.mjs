@@ -3,7 +3,7 @@
 // real one and must see the line break. With --mutate=NAME the whole check runs against that broken rule and must exit 1.
 // NAME: alwayshit oneside nomix noadapt leak unversioned unversionedpairs nomigrate nocolour peek nosalt trideas giftword
 //       hideleak onestop batchpeek labname noextra trkey pusherwins promoflat followshift clubopen twomains passself
-//       stalerematch lowcontrast
+//       stalerematch lowcontrast hubrows nomerge manyagain solostart statefirst socialover pausehold
 // The two-phone browser check (two pages, the real table code) is link-check.mjs; layout and the lab wire are in NOTES.md.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { pairPlay, CODE } from './bots.mjs';
 import * as realExtra from './extra.js';
 import { staticViews, judge, kindOf, LIMITS } from './screen-rule.js';
 
-export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey', 'pusherwins', 'promoflat', 'followshift', 'clubopen', 'twomains', 'passself', 'stalerematch', 'lowcontrast'];
+export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey', 'pusherwins', 'promoflat', 'followshift', 'clubopen', 'twomains', 'passself', 'stalerematch', 'lowcontrast', 'hubrows', 'nomerge', 'manyagain', 'solostart', 'statefirst', 'socialover', 'pausehold'];
 const mutate = (process.argv.find(a => a.startsWith('--mutate=')) ?? '').split('=')[1] ?? '';
 if (mutate && !MUTATIONS.includes(mutate)) { console.log(`unknown mutation ${mutate}`); process.exit(2); }
 let failed = 0, passed = 0;
@@ -56,6 +56,10 @@ const BAD = {
   passself: { ...real, keeps: () => false },
   // Play again draws with no memory of the game before it
   stalerematch: { ...real, newGame: (bank, o = {}) => real.newGame(bank, { ...o, skip: [] }) },
+  // every question these two have played before comes back at once (no "at most one or two")
+  manyagain: { ...real, newGame: (bank, o = {}) => { const g = real.newGame(bank, o), known = (o.known ?? []).filter(id => bank.some(q => q.id === id)); known.slice(0, 5).forEach((id, k) => { if (!g.qs.includes(id)) g.qs[k] = id; }); g.again = known.filter(id => g.qs.includes(id)); return g; } },
+  // how the two played together overrides a play style the picks already gave
+  socialover: { ...real, cues: (g, s) => { const c = real.cues(g, s); return g.social?.[s]?.gave ? { ...c, style: 'peacemaker' } : c; } },
   // argue it out: the loudest one wins (no reversal)
   pusherwins: { ...real, argueResult: ts => { const r = real.argueResult(ts); if (!r || r.loud === null) return r; const win = [false, false]; win[r.loud] = true; return { ...r, win, kind: 'one' }; } },
 };
@@ -71,12 +75,17 @@ const G = BAD[mutate] ?? real;
 const SAVES = {
   unversionedpairs: { ...realSaves, readPairs: raw => realSaves.readPairs(raw && Array.isArray(raw.pairs) ? { ...raw, v: 1 } : raw) },
   nomigrate: { ...realSaves, readLocal: raw => realSaves.readLocal(raw, null), readMe: (raw, prefs, fresh) => realSaves.readMe(raw, null, fresh) },
+  // the two names of this phone's player are never merged: the one-phone name is dropped
+  nomerge: { ...realSaves, mergeWho: (raw, me, local) => { local.names[0] = me.name; local.colours[0] = me.colour; return { who: { v: 1, merged: true, was: {} }, changed: true }; } },
 };
 const S = SAVES[mutate] ?? realSaves;
 // The phone's wire under a broken rule: it opens before the other has locked, or its lock secret is guessable.
 const FNS = { peek: { mayOpen: () => true }, nosalt: { lockSecret: () => new Uint8Array(11) } };
 // The wire under a broken rule: one seat's stop vote counts as both.
-const NET = mutate === 'onestop' ? { ...net, readLog: (...a) => { const v = net.readLog(...a); if (v.stopK === null && (v.votes[0].stop || v.votes[1].stop)) { let k = 0; while (v.locks[k]?.[0] && v.locks[k]?.[1]) k++; v.stopK = k; } return v; } } : net;
+// Round 6: one "I'm in" starts an argue round on its own; or "what I am doing" is sent ahead of an answer.
+const NET = mutate === 'onestop' ? { ...net, readLog: (...a) => { const v = net.readLog(...a); if (v.stopK === null && (v.votes[0].stop || v.votes[1].stop)) { let k = 0; while (v.locks[k]?.[0] && v.locks[k]?.[1]) k++; v.stopK = k; } return v; } }
+  : mutate === 'solostart' ? { ...net, readLog: (...a) => { const v = net.readLog(...a); for (const x of Object.values(v.args)) if (x.start === null && !x.cancelled && (x.open[0] || x.open[1])) x.start = 0; return v; } }
+  : mutate === 'statefirst' ? { ...net, nextMove: (view, me, f) => (me.key && Number.isInteger(me.state) && me.state !== view.states[me.seat] ? [net.STATE, me.state] : net.nextMove(view, me, f)) } : net;
 const fns = FNS[mutate] ?? {};
 const BANK = mutate === 'trideas'
   ? REAL_BANK.map((q, n) => (n ? q : { ...q, opts: q.opts.map((o, k) => (k ? o : { ...o, ideas: { en: o.ideas.en, tr: o.ideas.tr.slice(1) } })) }))
@@ -512,7 +521,7 @@ await line('9c. nudges, emojis and filled-in details cross the wire: nudges and 
 
 // ---------------------------------------------------------------- 10. the lab: more data, still no names and nothing typed
 // What may go to the lab: ids from fixed lists (questions, options, play styles, details, modes), numbers, true/false.
-const LAB_IDS = new Set([...Q.keys(), ...OPTION.keys(), ...real.STYLES, ...real.AGES, ...real.GENDERS, ...real.TAGS, 'self', 'other', 'one', 'two', 'turns', 'batch', '', ...real.ARGUES, 'both', 'none', ...realExtra.PROMO_STEPS, 'end', 'follow', ...realExtra.FOLLOW.map(f => f.slug)]);
+const LAB_IDS = new Set([...FUN.map(q => q.id), ...FUN.flatMap(q => q.opts.map(o => o.id)), ...real.CLUES, ...Q.keys(), ...OPTION.keys(), ...real.STYLES, ...real.AGES, ...real.GENDERS, ...real.TAGS, 'self', 'other', 'one', 'two', 'turns', 'batch', '', ...real.ARGUES, 'both', 'none', ...realExtra.PROMO_STEPS, 'end', 'follow', ...realExtra.FOLLOW.map(f => f.slug)]);
 const labValues = (x, out = []) => { if (Array.isArray(x)) x.forEach(v => labValues(v, out)); else if (x && typeof x === 'object') Object.values(x).forEach(v => labValues(v, out)); else out.push(x); return out; };
 const labProblems = M => {
   const out = [];
@@ -531,6 +540,10 @@ const labProblems = M => {
   const ts = [{ push: 31, give: 0 }, { push: 4, give: 2500 }], more = [M.argueLab('tug', ts), M.argueLab('right', ts, [1]), realExtra.promoLab('card', ['lantern', 'pitch']), realExtra.promoLab('end', [], 'duel')];
   for (const v of labValues(more)) if ((typeof v === 'string' && !LAB_IDS.has(v)) || !['string', 'number', 'boolean'].includes(typeof v) && v !== null) out.push(`argue or promo lab value ${v}`);
   if (M.argueLab('right', ts, [1]).seats.length !== 1) out.push('two phones: the argue record tells about the other seat');
+  // Round 6: a just-for-fun pick and the small cues, as ids and numbers only.
+  const fun = [M.funLab(FUN[0].id, FUN[0].opts[1].id, 1, 1234.6, true), M.cuesLab(g, 0, { [g.qs[0]]: g.picks[0][0].self }), M.cuesLab(g, 1)];
+  for (const v of labValues(fun)) if ((typeof v === 'string' && !LAB_IDS.has(v)) || !['string', 'number', 'boolean'].includes(typeof v)) out.push(`fun or cues lab value ${v}`);
+  if (fun[0].ms !== 1235 || fun[0].ch !== true || !fun[1].clues.includes('again')) out.push('the fun or cues record lost a field');
   if (M.labStart(g, { mode: 'one' }).about[0]?.by !== 'self' || M.labStart(g, { mode: 'one', filled: [null, { age: '35', gender: 'n', tags: [] }] }).about[1]?.by !== 'other') out.push('about lacks who filled it in');
   return out;
 };
@@ -543,7 +556,7 @@ await line('10. main.js sends the lab only these: rec.event with a listed type a
   assert.deepEqual([...main.matchAll(/(?:rec|labRec)\.event\(([^;)]*)\)/g)].map(m => m[1]), ['type, data'], 'rec.event only in the event() wrapper');
   const calls = [...main.matchAll(/(?<![\w.])event\(('[^;]*)\);/g)];
   assert.ok(calls.length >= 4, 'event() calls found');
-  for (const m of calls) assert.match(m[1], /^'(round|more|stop|poke|argue|promo|club)', (labRound\(|argueLab\(|promoLab\(|\{ (sets|k|kind|n): [\w.]+ \})/, `event(${m[1]})`);
+  for (const m of calls) assert.match(m[1], /^'(round|more|stop|poke|argue|promo|club|fun|cues)', (labRound\(|argueLab\(|promoLab\(|funLab\(|cuesLab\(|\{ (sets|k|kind|n): [\w.]+ \})/, `event(${m[1]})`);
   for (const m of main.matchAll(/(?:rec\.|endRun\()(start|end|'finished'|'left')[(,]([^;]*)\);/g)) assert.ok(!/answers|guesses|names|nameOf|picks|colour|code|seed|pair\.id/.test(m[2]), `rec.${m[1]}(${m[2]})`);
 });
 
@@ -780,7 +793,7 @@ await line('15. a fresh rematch on one phone: Play again shares no question with
   assert.equal(g.qs.length, real.N, 'no game when everything was asked before');
   assert.deepEqual(G.newGame(REAL_BANK, { seed: 5 }).qs, real.draw(REAL_BANK, real.mixSeed(5, [null, null]), [null, null], real.N), 'the draw with no skip changed (two phones would disagree with a cached page)');
   const main = file('./main.js');
-  assert.match(main, /flow, skip: lastOne\?\.qs \?\? \[\] \}\)/);
+  assert.match(main, /flow, skip: lastOne\?\.qs \?\? \[\], known: /);
   const two = main.match(/g = newGame\(BANK, \{ seed: s\.game\.seed[^\n]*/)?.[0] ?? '';
   assert.ok(two && !two.includes('skip'), 'the two-phone game skips questions');
 });
@@ -829,6 +842,176 @@ await line('15. the page: an answer card is named by its own words, not "Answer 
   assert.match(main, /const changeNotes = f => \{ const next = f\(latestNotes\(\)\); if \(!writeJson\(NOTES_KEY, next\)\) return false; notes = next; return true; \};/);
   for (const l of ['en', 'tr']) for (const k of ['sheet_failed', 'notes_failed', 'notes_another']) assert.ok(tables[l][k], `${l}.${k}`);
 });
+
+// ---------------------------------------------------------------- 16. round 6 (owner, 2026-12-04, after real play on two phones)
+// The end hub's list rows (screen-rule.js rule 4): not actions, at most LIMITS.rows, the one marked main is the main.
+const HUB_ROWS = html => html.replace('<button id="fillRow" class="hubRow" hidden></button>', '<button id="fillRow" class="hubRow" hidden></button><button class="hubRow"></button><button class="hubRow"></button>');
+await line(`16. the end hub: its list rows are counted as rows (at most ${LIMITS.rows}), not as actions; one of them at a time is the main button`, () => {
+  const html = mutate === 'hubrows' ? HUB_ROWS(file('./index.html')) : file('./index.html');
+  const hub = staticViews(html).find(v => v.screen === 'end' && v.step === 'hub');
+  assert.ok(hub, 'no end hub view');
+  assert.equal(hub.why, '', hub.why);
+  assert.ok(hub.rows >= 4 && hub.rows <= LIMITS.rows, `${hub.rows} rows`);
+  assert.equal(kindOf({ tag: 'button', id: '', cls: ['hubRow'] }, []), 'row');
+  assert.equal(kindOf({ tag: 'button', id: '', cls: ['hubRow', 'main'] }, []), 'main');
+  const main = file('./main.js');
+  assert.match(main, /b\.classList\.toggle\('main', id === next\);/);
+  assert.match(main, /\$\('again'\)\.classList\.toggle\('main', !next\);/);
+  for (const id of ['learnedNext', 'sheetNext', 'argueBack']) assert.ok(new RegExp(`\\$\\('${id}'\\)`).test(main), id);
+  assert.ok(!/toEnd\(|teaser/.test(main.replace(/\/\/[^\n]*/g, '')), 'an end screen other than the hub is left');
+});
+await line('16. known bad: a hub with seven rows is caught', () => {
+  assert.ok(staticViews(HUB_ROWS(file('./index.html'))).find(v => v.screen === 'end' && v.step === 'hub').why, 'seven rows passed');
+  const row = id => ({ el: { tag: 'button', id, cls: ['hubRow'] }, up: [] });
+  assert.ok(judge([1, 2, 3, 4, 5, 6].map(n => row('r' + n))).why); assert.equal(judge([1, 2, 3, 4, 5].map(n => row('r' + n))).why, '');
+});
+// One name and colour for this phone's player (pair:who:v1 marks the one-time merge of pair:me:v1 and pair:local:v1).
+const whoProblems = M => {
+  const out = [], mk = (meName, localName) => ({ me: { v: 1, name: meName, colour: 'violet', details: null, salt: 'aa' }, local: { v: 1, names: [localName, 'Bo'], colours: ['gold', 'violet'], details: [{ age: '25', gender: 'n', tags: ['pets'] }, null] } });
+  let x = mk('', 'Zed'), r = M.mergeWho(null, x.me, x.local);
+  if (x.me.name !== 'Zed' || x.me.colour !== 'gold') out.push(`a one-phone name was lost (${x.me.name}, ${x.me.colour})`);
+  if (!x.me.details) out.push('the one-phone details did not come along');
+  if (x.local.names[1] !== 'Bo') out.push('player 2 changed');
+  if (!r.changed || r.who.v !== 1 || !r.who.merged) out.push('the merge is not marked');
+  x = mk('Ada', 'Zed'); r = M.mergeWho(null, x.me, x.local);
+  if (x.me.name !== 'Ada' || x.local.names[0] !== 'Ada') out.push('the two-phone name does not lead');
+  if (r.who.was?.local?.name !== 'Zed' || r.who.was?.me?.name !== 'Ada') out.push('the name that lost was not kept');
+  if (x.local.colours[0] !== 'violet' || x.local.colours[1] === 'violet') out.push('the two players share a colour after the merge');
+  const again = M.mergeWho(r.who, x.me, x.local);
+  if (again.changed && mutate !== 'nomerge') out.push('the merge ran twice');
+  if (M.secondName({ names: ['', ''] }, { pairs: [{ name: 'Cy' }] }) !== 'Cy' || M.secondName({ names: ['', 'Bo'] }, { pairs: [{ name: 'Cy' }] }) !== 'Bo' || M.secondName({ names: ['', ''] }, { pairs: [] }) !== '') out.push('player 2: typed name, else the saved partner, else none');
+  return out;
+};
+await line('16. one name for this phone: the one-phone and two-phone names merge once with nothing lost (the loser is kept), then both ways to play read the same one; player 2 is the typed name, else the saved partner', () => {
+  const p = whoProblems(S); assert.deepEqual(p, [], p.join('; '));
+  const main = file('./main.js');
+  assert.match(main, /names: \[me\.name, secondName\(local, pairs\(\)\)\], animals, details: local\.details, colours: colours\(me\.colour, local\.colours\[1\]\)/, 'one phone does not use this phone\'s name and colour');
+  assert.match(main, /me: \(\) => \(\{ name: me\.name, colour: me\.colour,/, 'two phones do not use this phone\'s name and colour');
+  assert.match(main, /const setMyName = v => \{ me\.name = String\(v \?\? ''\)\.slice\(0, 14\); local\.names\[0\] = me\.name; storeMe\(\); storeLocal\(\); \};/);
+  assert.deepEqual([realSaves.ME, realSaves.LOCAL, realSaves.WHO, realSaves.PAST], ['pair:me:v1', 'pair:local:v1', 'pair:who:v1', 'pair:past:v1'], 'a storage key changed');
+});
+await line('16. known bad: a merge that drops the one-phone name is caught', () => assert.ok(whoProblems(SAVES.nomerge).length > 0));
+// A question comes back: at most one (two once sixteen were played together), marked, and never without both phones.
+const againProblems = M => {
+  const out = [], ids = REAL_BANK.map(q => q.id);
+  for (let seed = 1; seed <= 150; seed++) {
+    for (const k of [0, 3, 15, 16, 40]) {
+      const known = ids.filter((_, n) => (n * 7 + seed) % 5 === 0).slice(0, k), g = M.newGame(REAL_BANK, { seed, known });
+      const back = g.qs.filter(id => known.includes(id));
+      if (g.qs.length !== real.N || new Set(g.qs).size !== real.N) out.push(`seed ${seed}, ${k} known: not ${real.N} different questions`);
+      if (back.length > (k >= real.AGAIN_FROM ? 2 : 1)) out.push(`seed ${seed}, ${k} known: ${back.length} came back`);
+      if (back.join() !== (g.again ?? []).filter(id => g.qs.includes(id)).join() && back.slice().sort().join() !== (g.again ?? []).slice().sort().join()) out.push(`seed ${seed}: g.again does not name what came back`);
+      if (!k && JSON.stringify(g.qs) !== JSON.stringify(real.newGame(REAL_BANK, { seed }).qs)) out.push('no history, another draw');
+    }
+  }
+  const some = [1, 2, 3, 4, 5, 6].map(seed => M.newGame(REAL_BANK, { seed, known: ids.slice(0, 30) }).again?.length ?? 0);
+  if (!some.some(n => n > 0)) out.push('nothing ever comes back');
+  return out.slice(0, 5);
+};
+await line('16. again: a question the two have played before comes back at most once per game (twice once sixteen were played), named in g.again; with no history the draw is unchanged', () => { const p = againProblems(G); assert.deepEqual(p, [], p.join('; ')); });
+await line('16. known bad: every played question coming back at once is caught', () => assert.ok(againProblems(BAD.manyagain).length > 0));
+await line('16. again on two phones: only questions BOTH phones remember can come back, both phones draw the same game, the history crosses sealed (a stranger reads nothing); the lab hears "again" and whether the guess was right last time', async () => {
+  const ids = REAL_BANK.map(q => q.id), A = ids.slice(0, 40), B = ids.slice(20, 60), shared = ids.slice(20, 40);
+  const run = await pairPlay({ seed: 91, players: P, answer, fns, M: NET, past: [A, B] });
+  assert.deepEqual(run.games[0].qs, run.games[1].qs, 'the two phones drew different questions');
+  assert.deepEqual(run.games[0].again, run.games[1].again);
+  assert.deepEqual(net.knownBoth(REAL_BANK, run.views[0]).sort(), shared.slice().sort(), 'not the questions both remember');
+  for (const id of run.games[0].qs) assert.ok(!A.includes(id) && !B.includes(id) || shared.includes(id) || !run.games[0].again.includes(id), id);
+  for (const id of run.games[0].again) assert.ok(shared.includes(id), `${id} came back though one phone never saw it`);
+  const one = await pairPlay({ seed: 91, players: P, answer, fns, M: NET, past: [A, []] });
+  assert.deepEqual(one.games[0].again, [], 'a question came back though the other phone has no history');
+  const t = { code: CODE, game: run.table.game, seed: run.table.seed };
+  assert.deepEqual(net.readLog(run.table.log, t, new Uint8Array(32).fill(5)).pasts, [null, null], 'a stranger read the history');
+  assert.ok(!run.table.log.some(m => m[1] === net.PAST && m.slice(3).join() === net.toInts(net.pastBits(REAL_BANK, A)).slice(0, 6).join()), 'the history sits in the table in the clear');
+  const g = G.newGame(REAL_BANK, { seed: 4, known: ids.slice(0, 30) }), i = g.qs.findIndex(id => g.again.includes(id));
+  if (i >= 0) { const q = Q.get(g.qs[i]); real.pick(g, 0, i, q.opts[0].id, q.opts[1].id); real.pick(g, 1, i, q.opts[1].id, q.opts[0].id); const r = real.labRound(g, i, 0, 'one', false); assert.equal(r.again, true); assert.equal(r.was, false); }
+  // What this phone keeps (pair:past:v1): versioned, ids only, the newest kept when full, nothing else read.
+  let past = realSaves.readPast(null);
+  for (let k = 0; k < realSaves.PAST_CAP + 20; k++) past = realSaves.rememberPast(past, 'local', 'q' + k, { self: 'q.a', hit: true }, { self: 'q.b', hit: false });
+  assert.equal(Object.keys(past.local).length, realSaves.PAST_CAP); assert.ok(past.local['q' + (realSaves.PAST_CAP + 19)] && !past.local.q0, 'the oldest was not the one dropped');
+  assert.deepEqual(realSaves.readPast({ v: 2, local: { a: ['x.y', 'x.z', 1, 0] } }), { v: 1, local: {}, pairs: {} }, 'another version was read');
+  assert.deepEqual(realSaves.readPast({ v: 1, local: { a: ['<b>', 'x.z', 1, 0], ok: ['x.y', 'x.z', 5, 0] }, pairs: { nothex: {} } }), { v: 1, local: { ok: ['x.y', 'x.z', 1, 0] }, pairs: {} });
+});
+// What the other player is doing (net.js STATE) rides last; argue it out starts only when both said "I'm in" (ARG).
+await line('16. the status strip\'s move: "what I am doing" is sent after everything the other phone waits for (never ahead of a lock or an open), both phones read it, and it is capped', async () => {
+  const run = await pairPlay({ seed: 95, players: P, answer, fns, M: NET, more: seat => ({ state: seat ? 3 : 1 }) });
+  for (const s of [0, 1]) {
+    const first = run.sent.findIndex(m => m[0] === s && m[1] === net.STATE), lock = run.sent.findIndex(m => m[0] === s && m[1] === net.LOCK);
+    assert.ok(first > lock && lock >= 0, `seat ${s} said what it was doing (move ${first}) before it locked an answer (move ${lock})`);
+  }
+  assert.deepEqual(run.views[0].states, [1, 3]); assert.deepEqual(run.views[1].states, [1, 3]);
+  const t = { code: CODE, game: run.table.game, seed: run.table.seed }, bot = run.bots[0];
+  const me = { seat: 0, key: bot.key, salt: bot.salt, t, profile: net.toWire(P[0]), past: net.pastBits(REAL_BANK, []), gen: 1, picks: bot.picks };
+  const full = net.readLog([...run.table.log, ...Array.from({ length: net.STATE_CAP }, (_, k) => [0, net.STATE, k % 2])], t, bot.key);
+  assert.equal(net.nextMove(full, { ...me, state: 5 }), null, 'a phone past the cap still sends');
+  assert.equal(net.readLog([...run.table.log, [0, net.STATE, 99]], t, bot.key).states[0], 1, 'an unknown state was taken');
+  assert.equal(net.STATES.indexOf('paused'), 4); assert.deepEqual(net.STATES.slice(0, 9), ['answer', 'wait', 'fun', 'reveal', 'paused', 'argue', 'about', 'more', 'end'], 'the list is sent as an index: it only grows at the end');
+});
+const argProblems = async M => {
+  const out = [], run = await pairPlay({ seed: 96, players: P, answer, fns: {}, M: net });
+  const t = { code: CODE, game: run.table.game, seed: run.table.seed }, key = run.bots[0].key, rd = extra => M.readLog([...run.table.log, ...extra], t, key);
+  const IN = (s, n = 0) => [s, net.ARG, n, net.ARG_OPEN, 0], OUT = (s, n = 0) => [s, net.ARG, n, net.ARG_CANCEL, 0], PUSH = (s, c, n = 0) => [s, net.ARG, n, net.ARG_PUSH, c];
+  if (rd([IN(0)]).args[0]?.start !== null) out.push('one phone alone started a round');
+  if (rd([IN(0), IN(0), PUSH(0, 9)]).args[0]?.push[0] !== 0 && rd([IN(0), IN(0)]).args[0]?.start === null) out.push('pushes counted before the round started');
+  const both = rd([IN(0), IN(1), PUSH(0, 9), PUSH(0, 4), PUSH(1, 999)]).args[0];
+  if (both.start === null || both.push[0] !== 9 || both.push[1] !== 400) out.push(`both in: ${JSON.stringify(both)}`);
+  const off = rd([IN(0), OUT(0), IN(1), IN(0)]).args[0];
+  if (!off.cancelled || off.start !== null) out.push('a try that was called off started after all');
+  if (M.argTry(rd([IN(0), OUT(0)])) !== 1 || M.argTry(rd([IN(0), IN(1)])) !== 1 || M.argTry(rd([IN(0)])) !== 0) out.push('the try both phones are on is not the first unused one');
+  const me = { seat: 1, key: run.bots[1].key, salt: run.bots[1].salt, t, profile: net.toWire(P[1]), past: net.pastBits(REAL_BANK, []), gen: 1, picks: run.bots[1].picks };
+  const mv = (extra, arg) => M.nextMove(M.readLog([...run.table.log, ...extra], t, me.key), { ...me, arg });
+  if (JSON.stringify(mv([IN(0)], { n: 0, cancel: false, push: 0 })) !== JSON.stringify([net.ARG, 0, net.ARG_OPEN, 0])) out.push('"I\'m in" is not sent');
+  if (mv([IN(0), IN(1)], { n: 0, cancel: false, push: 0 }) !== null) out.push('"I\'m in" is sent twice');
+  if (JSON.stringify(mv([IN(0), IN(1)], { n: 0, cancel: false, push: 7 })) !== JSON.stringify([net.ARG, 0, net.ARG_PUSH, 7])) out.push('the push count is not sent while the round runs');
+  if (JSON.stringify(mv([IN(1)], { n: 0, cancel: true, push: 0 })) !== JSON.stringify([net.ARG, 0, net.ARG_CANCEL, 0])) out.push('"never mind" is not sent');
+  if (mv([IN(0), IN(1)], { n: 0, cancel: true, push: 0 }) !== null) out.push('"never mind" is sent after the start');
+  if (rd([IN(0), IN(1)]).args[0].start !== run.table.log.length + 1) out.push('the start is not the move that completed the pair of "I\'m in"');
+  if (M.readLog([...run.table.log, IN(0), IN(1)], t, null).args[0]) out.push('a round started before the two were paired');
+  return out;
+};
+await line('16. argue it out in step: a round starts only when BOTH phones said "I\'m in" (at one move both phones see), "never mind" ends a try unplayed, pushes count only once it runs, the next try is the first unused one', async () => { const p = await argProblems(NET); assert.deepEqual(p, [], p.join('; ')); });
+await line('16. known bad: one "I\'m in" starting a round on its own is caught', async () => {
+  const solo = { ...net, readLog: (...a) => { const v = net.readLog(...a); for (const x of Object.values(v.args)) if (x.start === null && !x.cancelled && (x.open[0] || x.open[1])) x.start = 0; return v; } };
+  assert.ok((await argProblems(solo)).length > 0);
+});
+await line('16. the page: argue starts from the table\'s move on both phones, a held button pushes, a pause never holds an answer back on two phones, and link.js never looks at the pause', () => {
+  const main = file('./main.js'), link = file('./link.js');
+  assert.match(main, /else if \(kind === 'argueStart'\) argueGo\(n\);/);
+  assert.match(link, /if \(a && a\.start !== null && was === null\) onPoke\('argueStart', ints\[1\]\);/, 'the start is not told to both phones from the one move');
+  assert.match(main, /if \(a\.down\[s\] && now - a\.heldAt\[s\] >= HOLD_MS\) \{ a\.heldAt\[s\] = now; arguePush\(s\); \}/);
+  const hold = mutate === 'pausehold' ? 'if (paused) { held = commit; return; }' : "if (paused && mode !== 'two') { held = commit; return; }";
+  assert.ok(main.includes("if (paused && mode !== 'two') { held = commit; return; }") && hold.includes("mode !== 'two'"), 'a pause holds an answer back on two phones');
+  assert.ok(!/paused/.test(link), 'link.js reads the pause');
+  assert.equal(file('./link.js').match(/export const WIRE = (\d+)/)?.[1], '3'); assert.match(file('./bots.mjs'), /v: 3 \}/);
+});
+// Play styles from how the two played together: only where the picks alone say "steady", and kind words only.
+const socialProblems = M => {
+  const out = [];
+  // Player 1's picks: `mirror` rounds guessing their own answer, `right` rounds guessed right.
+  const mk = (mirror, right) => { const g = real.newGame(REAL_BANK, { seed: 21 }); g.qs.forEach((id, i) => { const o = Q.get(id).opts, guess = o[i < mirror ? 0 : 1].id; real.pick(g, 0, i, o[0].id, guess); real.pick(g, 1, i, i < right ? guess : o[2].id, o[3].id); }); return g; };
+  const steady = [mk(2, 3), 0], other = [mk(2, real.N), 0, 'reader'];
+  if (real.cues(steady[0], 0).style !== 'steady' || real.cues(other[0], 0).style !== 'reader') return [`the made-up games read ${real.cues(steady[0], 0).style} and ${real.cues(other[0], 0).style}`];
+  const [g, s] = steady, set = so => { g.social = [so, so]; return M.cues(g, s).style; };
+  if (set({ gave: 1, cheers: 9, early: 1 }) !== 'peacemaker') out.push('gave way: not the peacemaker');
+  if (set({ gave: 0, cheers: 3, early: 1 }) !== 'cheerer') out.push('cheered: not the cheerer');
+  if (set({ gave: 0, cheers: 0, early: 0.8 }) !== 'eager') out.push('locked first: not quick off the mark');
+  if (set({ gave: 0, cheers: 1, early: 0.5 }) !== 'steady') out.push('nothing much: not steady');
+  const [g2, s2, st2] = other; g2.social = [{ gave: 3, cheers: 9, early: 1 }, { gave: 3, cheers: 9, early: 1 }];
+  if (M.cues(g2, s2).style !== st2) out.push(`how they played together replaced "${st2}"`);
+  return out;
+};
+await line('16. small cues: giving way, cheering and locking first name a play style only where the picks alone say "steady"; every style has kind words and one idea in both languages; a clue is an id, never a number', () => {
+  const p = socialProblems(G); assert.deepEqual(p, [], p.join('; '));
+  assert.deepEqual(real.STYLES.slice(0, 5), ['free', 'mirror', 'reader', 'explorer', 'steady'], 'the style ids moved');
+  for (const st of real.STYLES) { for (const l of ['en', 'tr']) { assert.ok(tables[l]['st_' + st] && tables[l]['stl_' + st], `${l}: st_${st}`); assert.ok(source('c.' + st)?.ideas[l]?.length, `${l}: no idea for ${st}`); } }
+  const g = scripted(real, { seed: 12 }).g; g.picks.forEach((p, i) => { p[1].ms = i === 2 ? 900 : 6000; p[1].ch = 0; });
+  const clues = real.cluesFor(g, 1, { [g.qs[0]]: g.picks[0][1].self });
+  assert.equal(clues[g.picks[0][1].self], 'again'); if (!real.isExtra(g.picks[2][1].self)) assert.equal(clues[g.picks[2][1].self], 'sure');
+  for (const v of Object.values(clues)) assert.ok(real.CLUES.includes(v));
+  for (const l of ['en', 'tr']) for (const c of real.CLUES) { assert.ok(tables[l]['sheet_clue_' + c]); assert.doesNotMatch(tables[l]['sheet_clue_' + c], /\d|\{/, 'a clue line carries a number'); }
+  const first = real.sheetFor(g, 0, source, null, clues)[0]; assert.ok(clues[first] || !Object.keys(clues).some(id => source(id)?.ideas?.en?.length), 'a clued pick is not first on the sheet');
+});
+await line('16. known bad: how the two played together overriding a style the picks gave is caught', () => assert.ok(socialProblems(BAD.socialover).length > 0));
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
 process.exit(failed ? 1 : 0);

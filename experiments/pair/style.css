@@ -203,7 +203,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 .bigScore b { font-size: 3.4em; line-height: 1; display: inline-block; }
 .bigScore span { font-size: 1.4em; color: var(--soft); }
 .playful { font-size: 1.15em; font-weight: 800; color: var(--coralDark); }
-#teaser .card { background: #fff0d6; border: 3px dashed var(--gold); animation: slideUp .45s ease-out; }
 @keyframes slideUp { from { transform: translateY(24px); opacity: 0; } }
 
 /* the cheat sheet and notes */
@@ -301,4 +300,67 @@ a.button.main { background: var(--coral); color: var(--ink); border-radius: 999p
 #argueRealLine { color: var(--coralDark); }
 
 .promoLine a { color: var(--coralDark); font-weight: 700; }
-#argue.done #side0 button, #argue.done #side1 button { display: none; }
+#arguePanel.done #side0 button, #arguePanel.done #side1 button { display: none; }
+
+/* ---------------------------------------------------------------- round 6 */
+/* The partner's status: one strip, always at the top, on every two-phone screen of a game. It takes the place of the
+   "whose turn" band there (on two phones the turn is always this phone's own player). */
+#strip { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; z-index: 4; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 6px; border-radius: 999px; background: var(--paper); font-weight: 700; font-size: .84em; max-width: calc(100% - 116px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 0 #0000001a; }
+#strip[hidden] { display: none; }
+#stripText { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#strip .tone { width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--soft)); flex: none; }
+#strip.away .tone, #strip.paused .tone { background: transparent; box-shadow: inset 0 0 0 3px var(--soft); }
+#strip.busy .tone { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(.6); opacity: .6; } }
+body.two #whose { display: none; }
+body:has(#strip:not([hidden])) .screen { padding-top: calc(44px + env(safe-area-inset-top)); }
+/* a question that came back */
+.againTag { display: inline-block; margin: .1em auto; padding: 1px 10px; border-radius: 999px; background: #fff0d6; border: 2px dashed var(--gold); font-size: .78em; font-weight: 800; }
+.againTag[hidden] { display: none; }
+/* the reveal: one plain line per fact. "Ada picked [tea]" / "Bo guessed [coffee] wrong" */
+.row { display: grid; grid-template-columns: 1fr; gap: 2px; justify-content: stretch; text-align: left; padding: 4px 6px 4px 8px; background: #fff7f0; }
+.rline { display: flex; align-items: center; gap: 6px; margin: 0; min-height: 34px; }
+.rline .who { flex: 0 0 auto; max-width: 45%; font-size: .84em; font-weight: 700; color: var(--soft); overflow-wrap: anywhere; }
+.rline .what { display: inline-flex; align-items: center; gap: 4px; background: var(--hue); border-radius: 10px; padding: 2px 8px 2px 4px; font-weight: 800; font-size: .92em; line-height: 1.15; min-width: 0; }
+.rline .what svg { width: 26px; height: 26px; flex: none; color: var(--ink); } .rline .what svg .a { fill: #ffffffaa; }
+.rline .mark { margin-left: auto; flex: none; font-weight: 800; font-size: .84em; white-space: nowrap; }
+.rline .mark.yes { color: #1f6e43; } .rline .mark.no { color: var(--soft); }
+.rline.yes .what { box-shadow: 0 0 0 3px #2e8b57; }
+.card.go.slow .row .rline:first-child { animation: flip .5s ease-out backwards; }
+.card.go.slow .row .rline + .rline { animation: flip .5s ease-out .35s backwards; }
+#revLine { margin: .2em 0; min-height: 1.3em; font-weight: 700; } #againLine { margin: 0; min-height: 0; }
+/* the end hub: a tidy list of places to go and come back from; the next one not yet seen is the main button */
+.hub { display: grid; gap: 5px; margin: .4em 0; }
+.hubRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 46px; margin: 0; padding: 4px 14px; text-align: left; font-size: .95em; border-radius: 14px; }
+.hubRow[hidden] { display: none; }
+.hubRow::after { content: '›'; font-weight: 800; color: var(--soft); flex: none; }
+.hubRow.main::after { color: inherit; }
+.hubRow.seen::after { content: '✓'; color: #1f6e43; }
+.hubRow.open::after { content: '⌄'; }
+.bothSaid { background: #fff0d6; border-radius: 12px; padding: 3px 8px; font-weight: 700; margin: .3em 0; }
+#end .playful { margin: .1em 0; }
+/* just for fun: a panel under whatever opened it, never a screen of its own */
+.funPanel { text-align: center; padding: 4px 0 2px; }
+.funPanel h3 { margin: .1em 0 .2em; font-size: 1.02em; }
+.funRow { margin: .25em 0; } .funRow .who { margin: 0 0 2px; font-size: .8em; font-weight: 800; border-left: 6px solid var(--c); padding-left: 6px; text-align: left; }
+.funPanel .chip { font-size: .82em; padding: 0 .65em; }
+/* next games: a picture, a name, a hook */
+.gameCards { display: grid; gap: 6px; }
+.gameCard { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 5px 8px; border-radius: 14px; background: #fff0e6; color: var(--ink); text-decoration: none; text-align: left; }
+.gameCard.pick { background: #fff0d6; box-shadow: 0 0 0 2px var(--gold); }
+.gameCard .thumb { flex: none; width: 64px; height: 48px; border-radius: 10px; overflow: hidden; background: #2a2440 center / cover; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 1.3em; }
+.gameCard .thumb svg { width: 100%; height: 100%; display: block; }
+.gameCard .gameWords { display: grid; min-width: 0; } .gameCard b { font-size: .98em; } .gameCard .hook { font-size: .8em; color: var(--soft); line-height: 1.2; }
+.gameCard .pickTag { font-size: .68em; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--coralDark); }
+/* argue it out, in step */
+#argueHow { margin: .1em 0; font-weight: 700; }
+.argueSide .push { touch-action: none; user-select: none; -webkit-user-select: none; }
+.argueSide .push.held { transform: translateY(3px) scale(.98); filter: brightness(.92); }
+.argueSide .push.hintHold { animation: holdHint 1s ease-in-out 2; }
+@keyframes holdHint { 0%, 100% { transform: none; } 40%, 70% { transform: translateY(4px) scale(.96); box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 35%, transparent); } }
+.argueSide .give { min-height: 44px; border-style: dashed; }
+@media (max-height: 640px) {
+  .hubRow { min-height: 44px; font-size: .9em; } .rline { min-height: 30px; } .rline .what svg { width: 22px; height: 22px; }
+  .gameCard .thumb { width: 52px; height: 40px; } .gameCard { min-height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) { #strip.busy .tone, .argueSide .push.hintHold { animation: none; } }

@@ -10,12 +10,18 @@
 //   pair:extra:v1  { v: 1, argues: n, clubs: { id: CLUBCODE } }          argue-it-out rounds played; a club per pair
 //   pair:ui:v1     { v: 1, mode: 'one' | 'two' | '' }                   the way played last (the menu offers it first)
 //   pair:table:v1  { v: 1, code, made: bool, hide: bool }  in sessionStorage (this tab only): the table this tab sits at
+//   pair:past:v1   { v: 1, local: { question: [pick0, pick1, hit0, hit1] }, pairs: { id: { question: [mine, theirs, myHit, theirHit] } } }
+//                  (round 6) what was answered the last time each question came up: on this one phone, and with each
+//                  remembered partner. Option ids (never words), 1/0 for a right guess. A question may then come back.
+//   pair:who:v1    { v: 1, merged: true, was: { me, local } }   (round 6) the one-time merge of the two "my name" fields:
+//                  pair:me:v1 is this phone's player in BOTH ways to play; `was` keeps what both fields held before.
 // A value of another version, or none, reads as empty: nothing is guessed from it.
 import { cleanDetails, COLOURS } from './sim.js';
 
 export const ME = 'pair:me:v1', LOCAL = 'pair:local:v1', PAIRS = 'pair:pairs:v1', KEYS = 'pair:keys:v1', PREFS = 'pair:prefs';
 export const HIDE = 'pair:hide:v1', FILLED = 'pair:filled:v1', EXTRAS_KEY = 'pair:extra:v1';
-export const UI = 'pair:ui:v1', TAB = 'pair:table:v1';
+export const UI = 'pair:ui:v1', TAB = 'pair:table:v1', PAST = 'pair:past:v1', WHO = 'pair:who:v1';
+export const PAST_CAP = 400;
 export const PAIRS_CAP = 12;
 const name = v => String(v ?? '').trim().slice(0, 14);
 const colour = (v, d) => (COLOURS.includes(v) ? v : d);
@@ -100,3 +106,41 @@ export function readTab(raw, code = '') {
   if (!raw || typeof raw !== 'object' || raw.v !== 1 || !/^[A-Z]{4}$/.test(raw.code) || (code && raw.code !== code)) return null;
   return { v: 1, code: raw.code, made: !!raw.made, hide: !!raw.hide };
 }
+
+// ---------------------------------------------------------------- round 6: asked before, and one name for this phone
+const optId = v => (typeof v === 'string' && /^[a-z0-9]+\.[a-z0-9]+$/i.test(v) ? v : '');
+const pastRows = raw => {
+  const out = {};
+  if (raw && typeof raw === 'object') for (const [q, r] of Object.entries(raw).slice(-PAST_CAP)) if (/^[a-z0-9]+$/i.test(q) && Array.isArray(r) && optId(r[0]) && optId(r[1])) out[q] = [r[0], r[1], r[2] ? 1 : 0, r[3] ? 1 : 0];
+  return out;
+};
+export function readPast(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v !== 1) return { v: 1, local: {}, pairs: {} };
+  const pairs = {};
+  for (const [id, rows] of Object.entries(raw.pairs ?? {}).slice(0, PAIRS_CAP)) if (hex(id, 16)) pairs[id] = pastRows(rows);
+  return { v: 1, local: pastRows(raw.local), pairs };
+}
+// One revealed question into the history. where: 'local' (one phone: a and b are players 1 and 2) or a pair id (two
+// phones: a is this phone's player, b the partner). Each of a, b: { self: option id, hit: bool }.
+export function rememberPast(past, where, question, a, b) {
+  const next = { v: 1, local: { ...past.local }, pairs: { ...past.pairs } };
+  const rows = where === 'local' ? next.local : (next.pairs[where] = { ...(next.pairs[where] ?? {}) });
+  delete rows[question]; rows[question] = [a.self, b.self, a.hit ? 1 : 0, b.hit ? 1 : 0]; // the newest last: the cap drops the oldest
+  return readPast(next);
+}
+// This phone's player is one person in both ways to play (round 6). Until then the one-phone menu kept player 1 in
+// pair:local:v1 and the two-phone screen kept "me" in pair:me:v1, and the two could differ. The first read merges them:
+// the two-phone name wins when both were set (it was typed as "your name"), else the one that was set; the colour
+// follows the name it came with. Nothing is dropped: `was` keeps both. After that pair:me:v1 leads and player 1 of
+// pair:local:v1 is written with it, so an older page still finds a name where it looks.
+export function mergeWho(raw, me, local) {
+  if (raw && typeof raw === 'object' && raw.v === 1 && raw.merged) { local.names[0] = me.name; local.colours[0] = me.colour; return { who: raw, changed: false }; }
+  const was = { me: { name: me.name, colour: me.colour }, local: { name: local.names[0], colour: local.colours[0] } };
+  if (!me.name && local.names[0]) { me.name = local.names[0]; me.colour = local.colours[0]; }
+  if (!me.details && local.details[0]) me.details = local.details[0];
+  local.names[0] = me.name; local.colours[0] = me.colour;
+  if (local.colours[1] === me.colour) local.colours[1] = COLOURS[(COLOURS.indexOf(me.colour) + 1) % COLOURS.length];
+  return { who: { v: 1, merged: true, was }, changed: true };
+}
+// Player 2 on one phone: the name typed for them, else the partner played with last on two phones, else '' (an animal).
+export const secondName = (local, pairs) => local.names[1] || pairs.pairs[0]?.name || '';

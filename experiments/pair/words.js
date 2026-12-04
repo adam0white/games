@@ -544,6 +544,68 @@ export const tables = {
   },
 };
 
+// Round 6 (2026-12-04): new lines, and older ones reworded (results in plain words, the status strip, argue in step).
+// Kept apart so the round's Turkish can be read in one place; NOTES.md lists the lines a Turkish speaker should check.
+const R6 = {
+  en: {
+    namesHelp: 'You, and the player beside you. Your name and colour are the same on two phones.',
+    waitSub: 'Your answers are locked. Neither phone sees the other’s until both have answered.',
+    awayHint2: '{other}’s phone is not on this page right now. Their answers open when it is back.',
+    v_both: 'Both guessed right!', v_one: 'Only {name} guessed right', v_none: 'Neither guessed right',
+    scoreSoFar: 'Right so far: {n} of {of}',
+    againTag: 'Again: have you learned?',
+    again_up: '{name} missed this last time. Learned!', again_keep: '{name} knew it again.', again_down: '{name} knew this last time…', again_same: '{name} missed it again. Next time!',
+    endPlain: 'Out of {of} guesses, {n} were right.',
+    endEach: '{a}: {x} of {k} right. {b}: {y} of {k} right.',
+    bothSaid: 'You two both said: {pick}',
+    sheet_hub: 'Gift ideas for {other}', sheet_hubOne: 'Gift ideas for each other', hub_argue: 'Argue it out', hub_fun: 'A just-for-fun question',
+    hub_fill: 'Fill in {other}’s details for them', hub_seen: 'seen', backHub: 'Back to the score',
+    strip: '{other} · {what}', stripOf: '{n} of {of}', stripStreak: '{n} in a row',
+    is_answer: 'answering', is_wait: 'locked in, waiting for you', is_fun: 'on a fun question', is_reveal: 'reading the result', is_paused: 'paused',
+    is_argue: 'at the argue card', is_about: 'filling in details', is_more: 'choosing what is next', is_end: 'looking at the score', is_away: 'away',
+    is_fast: 'flying through', is_slow: 'taking their time', is_wantsMore: 'wants to keep going', is_none: 'here',
+    funPicked: 'Noted. It never counts.', funNext: 'Another one', funFor: '{name}', funClose: 'Close',
+    argueOffer: 'Argue it out', argueAsk: 'Invite {other}', argueAsking: 'Waiting for {other} to say “I’m in”…', argueGone: '{other} does not seem to be there.',
+    argueCancel: 'Never mind', argueInvited: '{other} wants to argue it out. 8 seconds, both at once.', argueIn: 'I’m in', argueCalledOff: '{other} called it off.',
+    argueHow: 'Hold or tap', argueSubTwo: 'Whoever pushes harder wins. Probably. You both start together.', argueAsked: '{other} wants to argue it out.', argueJoin: 'Open',
+    argueBack: 'Done', argueLeft: '{other} left before the end.', argueWait: 'Counting up…',
+    sheet_clue_again: 'Small clue: they picked this again', sheet_clue_sure: 'Small clue: they picked this at once',
+    st_peacemaker: 'Peacemaker', stl_peacemaker: 'gives way first, and wins by it', st_cheerer: 'Cheerleader', stl_cheerer: 'keeps the other going with a cheer',
+    st_eager: 'Quick off the mark', stl_eager: 'answers first and waits kindly',
+    gamesTitle: 'Play next',
+    hook_lantern: 'Keep one flame lit together', hook_duel: 'Two thumbs, one rope', hook_pitch: 'Pencil football for two', hook_fixit: 'Mend it before they leave', hook_cinderhill: 'Raise an ant colony',
+  },
+  tr: {
+    namesHelp: 'Sen ve yanındaki oyuncu. Adın ve rengin iki telefonda da aynı.',
+    waitSub: 'Cevapların kilitlendi. İkiniz de cevaplayana kadar hiçbir telefon diğerininkini göremez.',
+    awayHint2: '{other} şu an bu sayfada değil. Telefonu sayfaya dönünce cevapları açılır.',
+    v_both: 'İkiniz de bildiniz!', v_one: 'Yalnızca {name} bildi', v_none: 'İkiniz de bilemediniz',
+    scoreSoFar: 'Şimdiye kadar doğru: {n}/{of}',
+    againTag: 'Yine: öğrendiniz mi?',
+    again_up: '{name} geçen sefer bilememişti. Öğrenmiş!', again_keep: '{name} yine bildi.', again_down: '{name} geçen sefer bilmişti…', again_same: '{name} yine bilemedi. Bir dahaki sefere!',
+    endPlain: '{of} tahminden {n} tanesi doğru.',
+    endEach: '{a}: {k} tahminde {x} doğru. {b}: {k} tahminde {y} doğru.',
+    bothSaid: 'İkiniz de aynısını dediniz: {pick}',
+    sheet_hub: '{other} için hediye fikirleri', sheet_hubOne: 'Birbiriniz için hediye fikirleri', hub_argue: 'Tartışarak çözün', hub_fun: 'Eğlencelik bir soru',
+    hub_fill: '{other} adına bilgilerini doldur', hub_seen: 'bakıldı', backHub: 'Puana dön',
+    strip: '{other} · {what}', stripOf: '{n}/{of}', stripStreak: 'art arda {n}',
+    is_answer: 'cevaplıyor', is_wait: 'kilitledi, seni bekliyor', is_fun: 'eğlencelik soruda', is_reveal: 'sonuca bakıyor', is_paused: 'duraklattı',
+    is_argue: 'tartışma kartında', is_about: 'bilgileri dolduruyor', is_more: 'sırada ne olsun, seçiyor', is_end: 'puana bakıyor', is_away: 'burada değil',
+    is_fast: 'hızlı gidiyor', is_slow: 'acele etmiyor', is_wantsMore: 'devam etmek istiyor', is_none: 'burada',
+    funPicked: 'Not edildi. Puana sayılmaz.', funNext: 'Bir tane daha', funFor: '{name}', funClose: 'Kapat',
+    argueOffer: 'Tartışarak çözün', argueAsk: 'Davet et: {other}', argueAsking: '{other} “varım” desin diye bekleniyor…', argueGone: '{other} orada değil gibi.',
+    argueCancel: 'Boş ver', argueInvited: '{other} tartışmak istiyor. 8 saniye, ikiniz aynı anda.', argueIn: 'Varım', argueCalledOff: '{other} vazgeçti.',
+    argueHow: 'Basılı tut ya da dokun', argueSubTwo: 'Kim daha çok iterse o kazanır. Galiba. İkiniz aynı anda başlarsınız.', argueAsked: '{other} tartışmak istiyor.', argueJoin: 'Aç',
+    argueBack: 'Tamam', argueLeft: '{other} bitmeden ayrıldı.', argueWait: 'Sayılıyor…',
+    sheet_clue_again: 'Küçük ipucu: bunu yine seçti', sheet_clue_sure: 'Küçük ipucu: bunu hiç düşünmeden seçti',
+    st_peacemaker: 'Arabulucu', stl_peacemaker: 'ilk o alttan alır, kazanan da o olur', st_cheerer: 'Tezahüratçı', stl_cheerer: 'karşısındakini alkışla yüreklendirir',
+    st_eager: 'Eli çabuk', stl_eager: 'önce cevaplar, sabırla bekler',
+    gamesTitle: 'Sırada',
+    hook_lantern: 'Tek alevi birlikte koruyun', hook_duel: 'İki başparmak, tek halat', hook_pitch: 'İki kişilik kalem futbolu', hook_fixit: 'Müşteri gitmeden onar', hook_cinderhill: 'Bir karınca kolonisi kur',
+  },
+};
+Object.assign(tables.en, R6.en); Object.assign(tables.tr, R6.tr);
+
 const ideas = s => (s ? s.split(';').map(x => x.trim()).filter(Boolean) : []);
 const TRAIT = { c: 'cosy', b: 'bold', f: 'foodie', s: 'social', m: 'maker', q: 'calm', p: 'playful', u: 'curious' };
 export const TRAITS = Object.values(TRAIT);
@@ -586,6 +648,9 @@ export const CUE = new Map([
   ['reader', 'note', 'a handwritten note with it: they read you well', 'yanına el yazısı bir not: seni iyi okuyor'],
   ['explorer', 'map', 'a first time for you both: they enjoy how you differ', 'ikiniz için bir ilk: farklılıklarınızdan keyif alıyor'],
   ['steady', 'star', 'a favourite of theirs, a little nicer than usual', 'sevdiği bir şeyin biraz daha güzeli'],
+  ['peacemaker', 'heart', 'a treat to share after a disagreement: they give way first', 'bir anlaşmazlıktan sonra paylaşılacak bir ikram: ilk o alttan alıyor'],
+  ['cheerer', 'note', 'a small thank-you card: they cheer you on', 'küçük bir teşekkür kartı: seni hep yüreklendiriyor'],
+  ['eager', 'star', 'a surprise a little before the day: they never keep you waiting', 'günü gelmeden verilen bir sürpriz: seni hiç bekletmiyor'],
 ].map(([style, icon, en, tr]) => ['c.' + style, { id: 'c.' + style, style, icon, en: '', tr: '', trait: '', ideas: { en: [en], tr: [tr] } }]));
 export const FILLED = new Map([...DETAIL.values()].map(d => ['f.' + d.tag, { ...d, id: 'f.' + d.tag, filled: true }]));
 export const source = id => OPTION.get(id) ?? DETAIL.get(id) ?? CUE.get(id) ?? FILLED.get(id) ?? null;
