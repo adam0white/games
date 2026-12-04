@@ -943,6 +943,10 @@ export function createRenderer(canvas) {
     // boat
     setCommon(P.boat, c); gl.uniformMatrix4fv(P.boat.u.uModel, false, M); gl.uniform1f(P.boat.u.uFlick, flick * (1 + f.glow * 0.5));
     gl.bindVertexArray(boatVao); if (!f.hideBoat) gl.drawArrays(gl.TRIANGLES, 0, boatCount);
+    if (f.twin != null && !f.hideBoat) { // round sixteen, Duet: the second boat, at river x f.twin on the boat's row, leaning as the first
+      const T = model(f.twin, bob, 0, yaw, roll); for (let i = 0; i < 12; i++) T[i] *= grow;
+      gl.uniformMatrix4fv(P.boat.u.uModel, false, T); gl.drawArrays(gl.TRIANGLES, 0, boatCount);
+    }
 
     // glows and their reflections
     const bob2 = t => 0.006 * Math.sin(time * 3.3 + t * 9);

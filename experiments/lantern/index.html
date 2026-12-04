@@ -30,22 +30,12 @@
   .opt { margin: .55em 0; } .opt button, .opt a.mode { display: inline-block; box-sizing: border-box; width: 100%; max-width: 17em; margin: 0; } .opt a.mode { font-size: 1em; color: #ffe6bd; background: #ffffff10; border: 1.5px solid #ffd9a088; padding: .55em 1.2em; } .opt small { display: block; font-size: .78em; opacity: .75; line-height: 1.25; margin: .2em auto 0; max-width: 20em; } .opt #anew { margin-top: .3em; font-size: .85em; min-height: 40px; } .opt button[hidden] { display: none; }
   .more { display: grid; grid-template-columns: 1fr 1fr; gap: .45em .5em; margin: .55em auto 0; max-width: var(--opt-w, 17em); align-items: start; } .more .opt { margin: 0; min-width: 0; } .more .opt button, .more .opt a.mode { display: flex; align-items: center; justify-content: center; } .more .opt button, .more .opt a.mode { padding: .5em .25em; font-size: .92em; min-height: 44px; } .more .opt small { font-size: .72em; } /* the modes inside Lantern, two to a row so the card fits a small phone; as wide as the buttons above */
   #modes > div, #controls > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: manipulation; } #modes h2, #controls h2 { margin: 0; }
-  #modes .more { grid-template-columns: minmax(0, 1fr); max-width: 19em; gap: .5em; } #modes #modesWhat { font-size: .85em; margin: .2em 0 .4em; } /* round fifteen: Experiments holds Tide, Spark and Duet, one to a row */
-  @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: Back beside the title, the three experiments side by side */
-    #modes > div { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .8em; align-items: start; max-width: 46em; width: calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right))); padding: max(.5em, env(safe-area-inset-top)) 0 max(.5em, env(safe-area-inset-bottom)); }
-    #modes h2 { grid-area: 1 / 2; align-self: center; font-size: 1.3em; text-align: left; }
-    #modes > div > p:has(.back) { grid-area: 1 / 1; margin: 0; position: static; padding: 0; } #modes .back { min-width: 0; min-height: 44px; margin: 0; padding: .3em 1em; }
-    #modes #modesWhat { grid-area: 2 / 1 / 3 / -1; }
-    #modes .more { grid-area: 3 / 1 / 4 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: none; margin: .3em 0 0; }
-    #modes .more .opt button { min-width: 0; }
-  }
   h3 { font-weight: normal; font-size: 1.1em; letter-spacing: .06em; color: #ffd9a0; margin: .6em 0 0; }
   .controlChoices { display: flex; flex-wrap: wrap; justify-content: center; gap: .3em; margin: .35em 0; }
   .controlChoices button { min-width: 44px; min-height: 44px; margin: 0; padding: .4em .8em; font-size: .85em; }
   .controlChoices button.on { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
   #toView b { display: block; font-weight: normal; } #toView small { display: block; font-size: .72em; opacity: .75; line-height: 1.2; } /* Controls shows the view and steering in use under its name */
   /* Round ten: two groups, the three board rivers and then the other modes; each group is in the order its rows open (UNLOCK below). */
-  #modes .opt.locked > small:not(.lock), #modes .opt.locked > button:not(:first-child) { display: none; } #modes .opt.locked > button:first-child { opacity: .45; } #modes small.lock { color: #ffd9a0; }
   #settings > div { scroll-padding-bottom: 5em; } @media (max-width: 400px) { #settings .setting[data-setting="hit"] b { max-width: 5.4em; text-align: end; line-height: 1.15; } #settings .setting[data-setting="hit"] button { padding-inline: .45em; } } /* round fourteen: #setMore names where it goes on each page ("Back to page 1"), so it has no lit state */ /* round ten: a focused control scrolls clear of the Back bar; on a narrow screen the hit label may take two lines, so "Uzun koruma" and "Kısa koruma" share its row at 360 px */
   #settings .setBack { white-space: nowrap; } #settings .setBack button { margin-inline: .2em; min-width: 0; padding-inline: 1em; }
   #settings > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; touch-action: manipulation; } #settings h2 { margin: 0; } .setting { margin: .7em 0; } .setting b { font-weight: normal; letter-spacing: .06em; color: #ffd9a0; } .setting small { display: inline-block; opacity: .75; font-size: .82em; line-height: 1.3; max-width: 19em; }
@@ -59,14 +49,48 @@
      does not fit, and the row with Back sticks to the card's bottom edge, so Back is always on screen. Escape also goes back. */
   .screen > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; }
   .screen > div > p:has(> .back) { position: sticky; bottom: 0; z-index: 2; margin-bottom: 0; padding: 0 0 env(safe-area-inset-bottom, 0); background: linear-gradient(#05080f00, #05080fee 35%); }
-  #modes > div > p:has(> .back) { background: none; }
   /* Round seven (206x458, a phone at 200% zoom): the Back button is see-through, so the words that scrolled under it showed through it.
      The row behind it is now solid, with a shadow above for the fade; the shadow takes no room, so no card grows. */
   .screen > div > p:has(> .back) { opacity: 1; background: #05080f; box-shadow: 0 -.7em .7em -.1em #05080f, 0 1em 0 #05080f; } /* the second shadow fills the card's bottom padding below it. Every p is .88 opaque, which let the words through */
-  #modes > div > p:has(> .back) { box-shadow: none; }
   /* Round fourteen (a blind player saw a dark box behind Back on Today's river and the Lantern Tide picker): the solid row is for a card
      that scrolls; on a card that fits, nothing passes under Back, so the row is see-through and no box shows. fitBacks() sets .fits. */
   .screen > div.fits > p:has(> .back) { background: none; box-shadow: none; }
+  /* Round sixteen (owner: "Separate shop and that from multiplayer"): Multiplayer and Your nights (Shop, Modifiers) are each a bounded group
+     with its own heading. */
+  /* The heading sits on the group's top border, as a fieldset's legend does, so a group costs no more height than its row (360x640 with a
+     dare card: a heading line each pushed Settings onto the boat). */
+  #menu .tileGroup { position: relative; box-sizing: border-box; margin: .3em 0 0; padding: .4em 4px 4px; border: 1px solid #ffd9a02e; border-radius: 20px; display: flex; flex-direction: column; gap: 5px; }
+  #menu .tileGroup .tilesHead { position: absolute; top: 0; left: 14px; transform: translateY(-55%); margin: 0; padding: 0 .4em; background: #05080f; border-radius: 6px; line-height: 1.2; }
+  #menu.expanded #ownGroup .groups { margin: 0; }
+  #menu.expanded.preDawn .tileGroup { border-color: #ffd9a01a; }
+  #menu #modesNow.on { color: #ffd9a0; opacity: 1; }
+  /* Round sixteen, the modifier sheet (owner: "Organize the experiments menu better, and also fix its look like scrolling"): grouped rows,
+     each with its rule and numbers; the night in numbers below. A sheet that fits shows no box behind Back (fitBacks, .fits); one that
+     scrolls shows a line saying so above Back until its end is reached (.below), on every card. */
+  #modes > div { max-width: 26em; text-align: left; }
+  #modes h2, #modes #modesWhat, #modes #modTotal { text-align: center; }
+  #modes #modesWhat { font-size: .8em; margin: .2em 0 .3em; }
+  #modTotal { margin: .1em 0 .4em; color: #ffd9a0; font-size: .95em; }
+  .modGroup { margin: .3em 0 .5em; } .modGroup h3 { margin: 0 0 .2em; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+  .modRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .5em; margin: 0 0 4px; padding: .3em .6em; border: 1px solid #ffd9a033; border-radius: 12px; }
+  .modRow.on { border-color: #ffb45a; background: #ffb45a1f; }
+  .modRow > div { min-width: 0; } .modRow b { font-weight: normal; color: #ffd9a0; } .modRow .x { margin-left: .4em; font-size: .8em; opacity: .85; }
+  .modRow small { display: block; font-size: .76em; line-height: 1.25; opacity: .85; } .modRow small.nums { opacity: .7; } .modRow small.why { color: #ffd9a0; opacity: 1; }
+  .modRow button { min-width: 64px; min-height: 44px; margin: 0; padding: .2em .7em; font-size: .85em; } .modRow button[aria-pressed="true"] { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
+  .modRow.shut { opacity: .6; }
+  #nightCard { margin: .4em 0 .6em; padding: .3em .6em; border: 1px solid #ffd9a022; border-radius: 12px; font-size: .8em; }
+  #nightCard h3 { margin: 0 0 .2em; font-size: 1em; }
+  #ncRows { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .8em; row-gap: 1px; margin: 0; } #ncRows dt { opacity: .8; } #ncRows dd { margin: 0; text-align: right; } #ncRows dd.up { color: #ffd9a0; }
+  #modes .modBack { display: flex; justify-content: center; gap: .5em; } #modes .modBack button { margin: .3em 0; white-space: nowrap; }
+  @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the groups side by side, the night beside them */
+    #modes > div { max-width: 52em; width: calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right))); padding-top: max(.4em, env(safe-area-inset-top)); }
+    #modList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .6em; }
+    #modes h2 { font-size: 1.3em; }
+  }
+  .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: #05080f; pointer-events: none; }
+  #modHud { flex-basis: 100%; font-size: .72em; color: #ffd9a0; opacity: .9; } #modHud[hidden] { display: none; }
+  #modSpark { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; min-width: 96px; min-height: 52px; border-radius: 26px; background: #ffb45a33; border-color: #ffb45a; touch-action: none; }
+  body:not(:has(#hud[style*="block"])) #modSpark { display: none; }
   .nw { white-space: nowrap; } /* a number and its unit stay on one line on a result card (round six: "caught 2 of / 13") */
   #card > div { pointer-events: none; } #card button, #card input { pointer-events: auto; }
   #card { background: #05080fd9; -webkit-backdrop-filter: blur(6px) brightness(.45); backdrop-filter: blur(6px) brightness(.45); } #card .hint { opacity: .85; } /* every card dims and blurs the river behind it, so its words pass contrast over a bright dawn (measured on the dawn card, 2026-11-27: NOTES.md) */
@@ -300,8 +324,8 @@
      as multiplayer in the main menu"). One layout for every visit, nothing opens or folds (owner, 2026-11-29: "Don't move buttons between views").
      A (the default): the title and Play; a block of four tiles, Endless and Today's river, then under "Multiplayer" Race and Pass the Flame;
      Shop (with the embers) and Experiments; then Leaderboard, Settings and How to play. The lines about the night come last, so a longer
-     line moves no button. B (?menu=b): the same entries as one column of rows, each with its state on the right, and the tools as plain
-     links. Upright the menu is one column above the boat; on its side the night is on the left, the entries on the right, the river between.
+     line moves no button. (Menu B, one column of rows at ?menu=b, was dropped in round sixteen: the owner chose A.) Round sixteen: Multiplayer
+     (Race, Pass the Flame) is its own bounded group, and Shop and Modifiers are another under "Your nights", so neither reads as multiplayer. Upright the menu is one column above the boat; on its side the night is on the left, the entries on the right, the river between.
      Sound off and the language are in the top right corner. The class is called expanded because More once opened it. */
   #menuCorner { position: absolute; top: .8em; right: .2em; display: flex; align-items: center; gap: 2px; z-index: 1; }
   #menu #menuCorner .language { position: static; }
@@ -358,24 +382,16 @@
   #menu.expanded #menuDareAsk #dareAsk { display: flex; align-items: center; gap: .4em; margin-bottom: 3px; font-size: .88em; }
   #menu.expanded #menuDareAsk #dareAsk br { display: none; }
   #menu.expanded .lab-notice { font-size: 11px !important; margin: 0 !important; }
-  /* B: rows. */
-  #menu.menuB .tiles, #menu.menuB.expanded .groups { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  #menu.menuB.expanded #menuTools { gap: 4px; }
-  #menu.menuB button.tile { flex-direction: row; justify-content: space-between; gap: .6em; min-height: 44px; border-radius: 12px; padding: .15em .9em; text-align: left; }
-  #menu.menuB button.tile small { margin-left: auto; font-size: .78em; text-align: right; }
-  #menu.menuB #tagline { display: none; }
-  #menu.menuB.expanded .foot { justify-content: center; gap: 0; }
-  #menu.menuB.expanded .foot button { flex: 0 1 auto; border: 0; background: none; padding: 0 .7em; text-decoration: underline; text-underline-offset: 3px; }
   /* A short phone (360x640): smaller lines about the night. */
-  @media (orientation: portrait) and (max-height: 700px) { #menu.expanded :is(#about, #ready, #riverLine) { font-size: .74em; } #menu.expanded p { margin: 2px 0; } #menu.expanded #tagline { font-size: .9em; } }
+  @media (orientation: portrait) and (max-height: 700px) { #menu.expanded :is(#about, #ready, #riverLine) { font-size: .74em; } #menu.expanded p { margin: 2px 0; } #menu.expanded #tagline { font-size: .9em; } #menu.expanded #menuTools { gap: 4px; margin: 4px 0 2px; } #menu.expanded .tileGroup { gap: 4px; } }
   @media (orientation: portrait) and (max-width: 400px) { #menu.expanded .foot button { padding-inline: .25em; font-size: .8em; white-space: nowrap; } } /* round six (360x640): "Emeği geçenler" wrapped to two lines */
   @media (max-width: 300px) { #menu h1 { margin-top: 40px; } #menu.expanded .foot { flex-wrap: wrap; } #menu.expanded .foot button { flex-basis: calc((100% - 6px) / 2); white-space: normal; } } /* round seven, 206x458 */
   @media (orientation: portrait) and (min-height: 760px) { /* a tall phone has room: a larger title and more air, the same order */
     #menu.expanded #menuContent { padding-top: max(16px, env(safe-area-inset-top)); }
     #menu.expanded h1 { font-size: 2.7em; line-height: 1.3; }
     #menu.expanded p { margin: 6px 0; }
-    #menu.expanded button.tile { min-height: 58px; } #menu.menuB.expanded button.tile { min-height: 48px; }
-    #menu.expanded #menuTools { gap: 8px; margin-top: 14px; } #menu.menuB.expanded #menuTools { gap: 6px; }
+    #menu.expanded button.tile { min-height: 58px; }
+    #menu.expanded #menuTools { gap: 8px; margin-top: 14px; }
   }
   @media (orientation: landscape) and (max-height: 500px) {
     #menu.expanded { --menu-column: min(36vw, 24em); --menu-edge: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); }
@@ -384,8 +400,7 @@
     #menu.expanded h1 { font-size: 1.5em; padding: 0 96px 0 46px; } /* between the notes button and the sound and language buttons */
     #menu.expanded #riverLine { font-size: .74em; margin: 2px 0; }
     #menu.expanded #menuTools { grid-area: 1 / 3; align-self: start; margin: 0; gap: 5px; padding-top: max(4px, env(safe-area-inset-top)); }
-    #menu.expanded button.tile { min-height: 46px; } #menu.menuB.expanded button.tile { min-height: 44px; }
-    #menu.menuB.expanded #menuTools { gap: 3px; } #menu.menuB .tiles { gap: 3px; } #menu.menuB.expanded .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; } /* on its side Shop and Experiments share a row */
+    #menu.expanded button.tile { min-height: 46px; }
     /* round fifteen: the notice goes under the night, on the left; the right column now holds the modes, and a first visit's whole notice covered its last link there */
     #menu.expanded #recordMenu { width: var(--menu-column); justify-self: start; margin-inline: var(--menu-edge) 0; }
     /* the first visit on its side (round five; round six, 667x375): the notice in the left margin and the switch in the right one, each on its
@@ -446,12 +461,7 @@
   }
   #dareSame, #resultDareShare { display: block; }
   /* Round eleven (a tenth blind pair, 2026-12-01). */
-  /* Game mode (360x640): the sticky Back row was see-through, so "Lantern Race" and its lock line showed under Back. Upright it is solid like
-     every other card's Back row, with room under the last row; on its side Back sits beside the title and needs neither. */
-  @media not all and (orientation: landscape) and (max-height: 500px) {
-    #modes > div > p:has(> .back) { background: #05080f; box-shadow: 0 -.7em .7em -.1em #05080f, 0 1em 0 #05080f; }
-    #modes .more { margin-bottom: .6em; }
-  }
+  /* (Round eleven's solid Back row on the Game mode card went with Experiments in round sixteen; the modifier sheet uses the rule every card uses.) */
   /* 400% zoom (320x256) and 200% zoom (206x458): too narrow for two columns, so the pause and result cards, Settings and Controls are one
      column that scrolls; the "More settings" bar may take two rows. Phones on their side (568 px and wider) keep their two columns. */
   @media (orientation: landscape) and (max-height: 500px) and (max-width: 559px) {
@@ -489,7 +499,7 @@
 <body>
 <canvas id="c3" hidden></canvas>
 <canvas id="c" tabindex="-1" role="img" aria-label="The river" data-i18n-aria="riverFocus"></canvas>
-<div id="hud"><div id="hearts" role="img" aria-label=""></div><div id="fuelRow"><svg id="fuelIcon" viewBox="0 0 16 20" aria-hidden="true"><path d="M9 0c1 5 6 8 6 12a7 7 0 1 1-14 0c0-3 2-5 4-7 0 2 1 4 2 4C9 6 9 3 9 0z"/></svg><div id="fuel" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-i18n-aria="fuel"></div><span id="fuelGain" aria-hidden="true"></span></div><div id="embers"><span class="dot"></span><span id="count">0</span></div><div id="powers"></div></div>
+<div id="hud"><div id="hearts" role="img" aria-label=""></div><div id="fuelRow"><svg id="fuelIcon" viewBox="0 0 16 20" aria-hidden="true"><path d="M9 0c1 5 6 8 6 12a7 7 0 1 1-14 0c0-3 2-5 4-7 0 2 1 4 2 4C9 6 9 3 9 0z"/></svg><div id="fuel" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-i18n-aria="fuel"></div><span id="fuelGain" aria-hidden="true"></span></div><div id="embers"><span class="dot"></span><span id="count">0</span></div><div id="powers"></div><div id="modHud" hidden></div></div><button id="modSpark" hidden data-i18n="modSparkBtn">Spark</button>
 <div id="big"></div><div id="dawnBar" aria-hidden="true"><div class="done"></div><div class="best" hidden></div></div><div id="heartLoss" aria-hidden="true"></div><div id="resumeBeat" role="status" hidden><span data-i18n="resumeReady">Ready</span><i></i></div><div id="reedGlow" aria-hidden="true"></div><div id="fedNote" role="status"></div><div id="fly" aria-hidden="true"></div><div id="rival" hidden></div><button id="tutSkip" hidden data-i18n="tutSkip">Skip</button>
 <div id="warn" role="status"></div>
 <div id="say" role="status"></div>
@@ -521,13 +531,14 @@
       <p class="opt tile"><button id="endless" class="tile"><b data-i18n="endless">Endless river</b><small id="endlessNow"></small></button></p>
       <p class="opt tile"><button id="daily" class="tile"><b data-i18n="daily">Today's river</b><small id="dailyMine"></small></button></p>
     </div>
-    <p class="tilesHead" id="multiHead" data-i18n="multiplayer">Multiplayer</p>
-    <div class="tiles" role="group" aria-labelledby="multiHead">
+    <div class="tileGroup" id="multiGroup" role="group" aria-labelledby="multiHead"><p class="tilesHead" id="multiHead" data-i18n="multiplayer">Multiplayer</p>
+    <div class="tiles">
       <p class="opt tile"><button class="mode tile" data-mode="race"><b data-i18n="modeRace">Lantern Race</b><small data-i18n="multiRace"></small></button></p>
       <p class="opt tile"><button class="mode tile" data-mode="flame"><b data-i18n="modeFlame">Pass the Flame</b><small data-i18n="multiFlame"></small></button></p>
-    </div>
+    </div></div>
   </div>
-  <p class="groups"><button id="toShop" class="tile"><b data-i18n="shop">Shop</b><small id="shopNow"><span class="dot"></span><span id="bank">0</span> <span data-i18n="embers">embers</span><span id="stars"></span></small></button><button id="toModes" class="tile"><b data-i18n="experiments">Experiments</b><small id="modesNow"></small></button></p>
+  <div class="tileGroup" id="ownGroup" role="group" aria-labelledby="ownHead"><p class="tilesHead" id="ownHead" data-i18n="modsGroupHead">Your nights</p>
+  <p class="groups"><button id="toShop" class="tile"><b data-i18n="shop">Shop</b><small id="shopNow"><span class="dot"></span><span id="bank">0</span> <span data-i18n="embers">embers</span><span id="stars"></span></small></button><button id="toModes" class="tile"><b data-i18n="modifiers">Modifiers</b><small id="modesNow"></small></button></p></div>
   <p class="foot"><button id="toBoard" data-i18n="board">Leaderboard</button><button id="toSettings" data-i18n="settings">Settings</button><button id="toTutor" data-i18n="howTo">How to play</button></p>
   <p class="hint viewNote" id="viewNote" hidden></p>
 </div></div><div id="recordMenu"></div></div>
@@ -542,15 +553,16 @@
   <div id="shopBody"><div id="shopList"><div id="packs"></div></div></div>
 </div></div>
 <div id="modes" class="screen veil"><div>
-  <h2 data-i18n="experiments">Experiments</h2>
-  <p class="hint" id="modesWhat" data-i18n="experimentsWhat"></p>
-  <div class="more">
-    <p class="opt"><button class="mode" data-mode="tide" data-i18n="modeTide">Lantern Tide</button><small data-i18n="modeTideWhat">Ride the bright water. Slack water burns the flame.</small></p>
-    <p class="opt"><button class="mode" data-mode="spark" data-i18n="modeSpark">Lantern Spark</button><small data-i18n="modeSparkWhat">The lantern is out. Strike sparks to see the river.</small></p>
-    <p class="opt"><button class="mode" data-mode="duet" data-i18n="modeDuet">Lantern Duet</button><small data-i18n="modeDuetWhat">Two boats, one flame, one thumb each.</small></p>
-  </div>
-  <div id="retired" hidden><p class="opt"><button id="tower">Tower climb</button><button id="anew" hidden>New climb from level 1</button></p></div>
-  <p><button class="back" data-i18n="back">Back</button></p>
+  <!-- Round sixteen: the modifier sheet (mods/index.js). Experiments (Tide, Spark and Duet as their own pages) is retired: those three are
+       modifiers now. Their old buttons stay in the hidden row below, so ?mode=<id>&old=1 and their code still work (NOTES "Round sixteen"). -->
+  <h2 data-i18n="modifiers">Modifiers</h2>
+  <p class="hint" id="modesWhat"></p>
+  <p id="modTotal" role="status"></p>
+  <div id="modList"></div>
+  <div id="nightCard"><h3 id="ncHead"></h3><dl id="ncRows"></dl></div>
+  <div id="retired" hidden><p class="opt"><button id="tower">Tower climb</button><button id="anew" hidden>New climb from level 1</button></p>
+    <p class="opt"><button class="mode" data-mode="tide" data-i18n="modeTide">Lantern Tide</button></p><p class="opt"><button class="mode" data-mode="spark" data-i18n="modeSpark">Lantern Spark</button></p><p class="opt"><button class="mode" data-mode="duet" data-i18n="modeDuet">Lantern Duet</button></p></div>
+  <p class="modBack"><button class="back" data-i18n="back">Back</button><button id="modsClear" class="small" data-i18n="modsClear">Turn all off</button></p>
 </div></div>
 <div id="dayStart" class="screen veil"><div>
   <h2 data-i18n="daily">Today's river</h2>
@@ -639,17 +651,20 @@ import { feedback } from '../kit/fx.js';
 import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by link: the same river for a friend, no account (dare below)
 import { readRiver, riverBits } from './dare-river.js?v=10';
 import { drawHazards, poolLead } from './hazards.js?v=9';
+import * as Mods from './mods/index.js?v=1'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
+import { marks as modMarks } from './mods/draw.js?v=1';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=26'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=27'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
 const dare = readRiver(dareRead());
+if (dare) dare.mods = Mods.modsOf(location.search); // round sixteen: a dare's modifiers ride beside its river (mods/index.js linkMods)
 // The dare's own helpers (share loop, 2026-11-27). A night or a tower level is scored in percent of the way to dawn, the endless river in points.
 const pctDare = d => Boolean(d.night || d.tower);
 const dareKey = d => `${d.seed}.${d.score}.${d.extra}.${d.name}`;
@@ -689,7 +704,7 @@ const LIT_MIN = 0.65, LIT_SPAN = 1, LIT_RAMP = 0.12; // river widths; flame 0..1
 let litSaid = false, litAhead = 0;
 const litRun = () => LIT && Boolean(s?.lit) && !mod && !tutor;
 const pulsed = read('lantern-pulsed', '') === '1'; let byKeys = false; // byKeys: the last steering came from the keyboard, so lines may name a key
-if (PORTAL) { for (const id of ['race', 'flame']) document.querySelector(`.mode[data-mode="${id}"]`)?.closest('.opt')?.remove(); $('multiHead').closest('#menuModes').classList.add('solo'); $('multiHead').remove(); } // a portal copy has no rooms and no links to pass
+if (PORTAL) { for (const id of ['race', 'flame']) document.querySelector(`.mode[data-mode="${id}"]`)?.closest('.opt')?.remove(); $('menuModes').classList.add('solo'); $('multiGroup').remove(); } // a portal copy has no rooms and no links to pass
 let gain = Number(query.get('gain')) || 1.3; // boat travel per finger travel; ?gain= to compare; the Settings card's "Steering feel" sets it (opts below)
 const store = { get: k => readNumber(k), set: write, json: readJson }; // keys and formats are listed in NOTES.md and must not change
 // Story: a night is one river. Reaching dawn opens the next night, up to night 50. Any opened night can be replayed.
@@ -718,7 +733,7 @@ const modeOpen = id => !UNLOCK.includes(id) || UNLOCK.indexOf(id) <= dawnsReache
 // don't see the point of tower climb"): Endless, Today's river, Race and Pass the Flame are tiles on the menu; Tide, Spark and Duet are
 // behind Experiments. The Tower is retired from the menu (RETIRED): its button stays in a hidden row, so its code, saves and dare links
 // still work, and its place in UNLOCK still sets the dawns that open Duet, Pass the Flame and Race. NOTES "Round fifteen" says how to restore it.
-const RETIRED = new Set(['tower']), EXPERIMENTS = ['tide', 'spark', 'duet'];
+const RETIRED = new Set(['tower', 'tide', 'spark', 'duet']); // round sixteen: Tide, Spark and Duet are modifiers now (mods/); their old pages stay reachable at ?mode=<id>&old=1
 const modeButton = id => id === 'endless' || id === 'daily' || id === 'tower' ? $(id) : document.querySelector(`.mode[data-mode="${id}"]`);
 function modeLocks() {
   // Round fourteen (a blind player read the locked rows as nights 3, 4, 1, 2, 5, 6, 7): the rows keep their places (owner rule: lists
@@ -738,8 +753,7 @@ function modeLocks() {
     let lock = opt.querySelector('small.lock'); if (shut && !lock) { lock = document.createElement('small'); lock.className = 'lock'; b.after(lock); }
     if (lock) { lock.hidden = !shut; lock.textContent = lockLine; }
   }
-  const open = EXPERIMENTS.filter(modeOpen).length, all = EXPERIMENTS.length;
-  $('modesNow').textContent = open < all ? t('experimentsOpen', { n: open, all }) : t('experimentsNow');
+  modTile();
 }
 const towerAt = () => Math.max(1, Math.min(LEVELS * SECTORS, Math.floor(store.get('lantern-tower-at')) || 1));
 // A lost level is tried again three floors below the floor reached (tester t1, note #142): lantern-tower-floor is that floor, a number, 0 for the level's start.
@@ -889,6 +903,7 @@ addEventListener('resize', () => { resize(); size3(); }); resize();
 const cueTimers = new Map(), NOTES = ['fedNote', 'heartLoss', 'fuelGain']; // passing notes: their words go once they have faded (round eight: a faded "−1 ♥" and a power note stayed in the page's text)
 let booting = true, menuSeen = false; // round thirteen: the menu was shown after the page's start (show(), the notice's place)
 let resumeAt = 0, resumeTimer = 0, popOwn = 0; // the look at the river after a pause, and history entries this page takes back itself (round seven)
+let run = null; // round sixteen: the run's modifiers (mods/index.js startRun); run.s is the s it was started on
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
 const sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit;
 window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, resuming: resumeAt > 0, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues], steerProgress: steerProgress(tutor), lit: litRun(), litAhead, pulsed });
@@ -961,7 +976,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=28'), tide: () => import('./modes/tide.js?v=28'), duet: () => import('./modes/duet.js?v=28'), race: () => import('./modes/race.js?v=28'), flame: () => import('./modes/flame.js?v=22') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=29'), tide: () => import('./modes/tide.js?v=29'), duet: () => import('./modes/duet.js?v=29'), race: () => import('./modes/race.js?v=29'), flame: () => import('./modes/flame.js?v=23') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -981,7 +996,9 @@ const MODE_NAMES = { race: 'modeRace', spark: 'modeSpark', tide: 'modeTide', due
 const menuLabel = () => mod && MODE_NAMES[mod.id] ? t('toModeCard', { mode: t(MODE_NAMES[mod.id]) }) : t('menu');
 window.lanternMode = () => mod ? { id: mod.id, ...mod.state() } : null; window.lanternSpark = () => mod?.game(); // read by the browser checks
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => chooseMode(b.dataset.mode));
-function fitBacks() { for (const d of document.querySelectorAll('.screen.on > div')) d.classList.toggle('fits', d.scrollHeight <= d.clientHeight + 1); }
+// Round sixteen: a card that scrolls says so above Back ("More below") until its end is in view; one that fits says nothing and shows no box.
+function fitBacks() { for (const d of document.querySelectorAll('.screen.on > div')) { const fits = d.scrollHeight <= d.clientHeight + 1; d.classList.toggle('fits', fits); d.classList.toggle('below', !fits && d.scrollTop + d.clientHeight < d.scrollHeight - 8); const row = d.querySelector(':scope > p:has(> .back)'); if (row) row.dataset.more = `${t('modsMore')} ↓`; } }
+for (const d of document.querySelectorAll('.screen > div')) d.addEventListener('scroll', () => fitBacks(), { passive: true });
 const backFit = new ResizeObserver(() => fitBacks());
 for (const d of document.querySelectorAll('.screen > div')) { backFit.observe(d); for (const c of d.children) backFit.observe(c); }
 function show(name) {
@@ -1045,7 +1062,7 @@ function show(name) {
   // Round thirteen (a11y F8): a mode may name the run's first focus (Spark: its button), once the mode has shown it.
   if (play && mod?.focus) { const f = mod.focus(); if (f?.getClientRects().length) focusQuiet(f); }
   if (name === 'menu' && mod) { if (mod.own) { s = create(1, stage); target = s.x; } mod = null; if (read('lantern-view', '2d') !== '2d') setView(read('lantern-view'), false); }
-  if (name === 'menu' || name === 'modes') menu(); if (name === 'controls') controls(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') { setDraw(); controls(); } if (name === 'controls') ctlDraw();
+  if (name === 'menu' || name === 'modes') menu(); if (name === 'modes') modSheet(); if (name === 'controls') controls(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') { setDraw(); controls(); } if (name === 'controls') ctlDraw();
   screenFocus(name, from);
   fitBacks();
 }
@@ -1105,7 +1122,7 @@ async function setView(v, keep = true) {
   if (!VIEWS.includes(v)) v = '2d';
   if (keep) noteView('');
   if (v !== '2d' && !R3) {
-    loading3 ??= import('./view3d.js?v=15').then(m => m.createRenderer(canvas3)).catch(() => null);
+    loading3 ??= import('./view3d.js?v=16').then(m => m.createRenderer(canvas3)).catch(() => null);
     const made = await loading3;
     if (pick !== viewPick) return;
     if (!made || made.errors.length) { loading3 = null; noteView('viewNoStart'); return; }
@@ -1128,7 +1145,6 @@ function menu() {
   // The full menu has one layout with every tool in view; nothing on it opens or folds (owner, 2026-11-29: "Don't move buttons
   // between views"). More is only on a dare's first screen, and it leads one way, to the full menu.
   $('menu').classList.toggle('expanded', !compact);
-  $('menu').classList.toggle('menuB', MENU_B);
   $('menu').classList.toggle('preDawn', !compact && !dare && dawnsReached() === 0); // no dawn reached yet, by the count that opens the modes (owner calls, 2026-12-01)
   $('moreRow').hidden = !compact;
   $('moreOptions').setAttribute('aria-expanded', String(!compact));
@@ -1178,8 +1194,6 @@ function menuRoom() {
   });
 }
 addEventListener('resize', () => menuRoom());
-// Menu B (?menu=b, round fifteen): the same entries as one column of rows, each with its state on the right, and the tools as plain links.
-const MENU_B = query.get('menu') === 'b';
 let nightSaid = false;
 function nightSay(id) { // a press on an arrow at its end: the line under Play says why, and the arrow shakes
   const b = $(id); if (b.getAttribute('aria-disabled') !== 'true') return false;
@@ -1662,8 +1676,12 @@ function begin({ replay, challenge = null } = {}) {
   if (tutor) startTutor(s, tutor);
   if (challenge?.gentle ?? (replay ? Boolean(replay.gentle) : gentleRun())) { s.gentle = true; s.hearts = Math.max(s.hearts, 2 + s.st.hearts); } // a gentle river gives a spare heart, and a bought Hearts +1 still adds one (blind first player, 2026-12-01: it showed 2 after buying)
   s.lesson = Boolean(s.gentle && s.stage === 1 && !challenge && !mod && (replay ? replay.lesson : lessonRun())); // a replay keeps its river, lesson ember included
+  // Round sixteen: a story night (and its dare and Same river) plays the stack: a dare's own, a replay's own, else the one chosen.
+  const story = !tutor && !mod && !endless && !tower;
+  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? [] : replay ? replay.mods ?? [] : modStack()) : []); s.mods = run.ids; s.reward = Mods.reward(run.ids);
+  duetFingers.clear(); $('modSpark').hidden = !run.ids.includes('spark'); $('modHud').hidden = !run.ids.length;
   halfArmed = s.light >= 0.6; reedOn = false;
-  lowSaid = false;
+  lowSaid = run.ids.includes('spark'); // Spark's flame never runs out: no low-flame warning
   clearTimeout(lowTimer);
   $('warn').classList.remove('on');
   impactFx = pickupFx = null; maxHearts = s.hearts; keys.clear();
@@ -1671,6 +1689,7 @@ function begin({ replay, challenge = null } = {}) {
   $('tip').textContent = ''; shown = ''; show('play'); hud(); pushRun();
   const grade = Number(gradeOf(mod?.id === 'duet' ? { stage: s.night } : s).toFixed(3));
   if (tutor) { floor = 0; rec.start({ ...opts.snapshot(), view, mode: 'tutorial', night: 0, grade, light: 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); return; }
+  if (run.ids.includes('duet')) setTimeout(() => { if (playing && runHas('duet') && s.t < 5) say(t('duetHelp'), 4500); }, 2000); // round sixteen
   if (s.lesson && lessonRun()) say(t('lessonFeed'), 2600); // as the boat starts; the first ember is already ahead of the bow. Said until the first catch, not on every retry
   else if (s.gentle && s.stage === 1 && !introDone) $('say').style.opacity = 0;
   else {
@@ -1679,7 +1698,7 @@ function begin({ replay, challenge = null } = {}) {
   }
   floor = fromFloor;
   const river = challenge || replay ? (s.gentle ? 'gentle' : 'classic') : riverRule();
-  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); // the rule this run used (a fixed-rule run can differ from the settings)
+  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), mods: s.mods.join('+') || 'none', reward: s.reward, light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); // the rule this run used (a fixed-rule run can differ from the settings)
 }
 // The gentle river (the lab's own change, 2026-11-27; NOTES.md): play records showed new players ending their first runs on the bank
 // within seconds. On story nights a gentle river's banks push the boat back and dim the flame a little; rocks, ice and the dark are as
@@ -1703,7 +1722,7 @@ let rivalPassed = false;
 // The first dare asks for a name (share loop, 2026-11-27), the sender's and the receiver's alike: a field on the card, optional.
 // A name goes under lantern-name, the board's own key, and shares nothing by itself; lantern-dare-asked is '1' once asked, so an empty field is not asked again.
 const askDareName = () => !playerName() && read('lantern-dare-asked') === null;
-const dareUrlFor = (seed, pts, extra) => dareLink({ seed, score: pts, extra, name: boardName(playerName()) }, PORTAL ? { href: HOME } : location);
+const dareUrlFor = (seed, pts, extra) => Mods.linkMods(dareLink({ seed, score: pts, extra, name: boardName(playerName()) }, PORTAL ? { href: HOME } : location), s.mods ?? []); // round sixteen: the stack rides as ?mods=
 async function dareShare(url, words) {
   const how = await shareLink(url, words);
   return [how, t(how === 'copied' ? 'dareCopied' : how === 'shown' ? 'dareShown' : 'dareShared') + ' ' + t(playerName() ? 'dareHasName' : 'dareHasNoName')];
@@ -1752,7 +1771,7 @@ async function dareSend(fromMenu = false) {
 }
 // Finished runs pay at least LEAST once the boat starts moving. Leaving from a pause pays only what the boat collected.
 const LEAST = 3;
-function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.share ?? 1)); s.banked = Math.max(least, got); s.least = s.banked > got; liveBank(); bank += s.banked; store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
+function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.share ?? 1) * (s.reward ?? 1)); s.banked = Math.max(least, got); s.least = s.banked > got; liveBank(); bank += s.banked; store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
 // The melody share (embers caught of embers passed, with music on) stays in the lab record but is not shown: it repeated the embers row.
 function resultStats({ riverSeconds, embersCaught, embersPassed, grazes, hearts, beat, bestNightPct, bestDareScore, dayBest }) {
   const rows = {
@@ -1791,12 +1810,13 @@ const carriedNow = () => refunded - (runSpent?.n ?? 0) + unshownLeft + unshown;
 function bankParts(hide, plainLine, paid, carried = 0) {
   const el = $('bankParts');
   if (hide) { unshown += s.banked; el.textContent = ''; el.hidden = true; return; }
-  const caught = s.taken - paid, share = mod?.share ?? 1, got = Math.round(s.taken * boon() * share), parts = [];
+  const caught = s.taken - paid, share = mod?.share ?? 1, mult = s.reward ?? 1, got = Math.round(s.taken * boon() * share * mult), boons = Math.round(s.taken * boon() * share), parts = [];
   if (plainLine && s.banked > 0 && (s.banked !== caught || carried) && share !== 1) parts.push(t('partThisRun', { n: s.banked })); // a mode that banks a share: one part for the run, so the parts still add up
   else if (plainLine && s.banked > 0 && (s.banked !== caught || carried)) {
     parts.push(t('partCaught', { n: caught }));
     if (paid) parts.push(t('partDawn', { n: paid }));
-    if (got > Math.round(s.taken * share)) parts.push(t('partReborn', { n: got - Math.round(s.taken * share) }));
+    if (boons > Math.round(s.taken * share)) parts.push(t('partReborn', { n: boons - Math.round(s.taken * share) }));
+    if (got > boons) parts.push(t('partMods', { n: got - boons, x: fmtX(mult) })); // round sixteen: the modifiers' share, so the parts still add up
     if (s.least) parts.push(t('partLeast', { n: s.banked - got, least: LEAST }));
   }
   if (refunded > 0) parts.push(t('partRefund', { n: refunded, pct: Math.round(QUICK * 100) }));
@@ -1865,16 +1885,18 @@ const MODE_WORDS = { daily: ['daily', 'dailyWhat'], endless: ['endless', 'endles
 let modeNew = '';
 function modeNewShow(id = modeNew) {
   modeNew = id; $('modeNew').hidden = !id; if (!id) return;
+  if (id === 'mods') { $('modeNewText').textContent = t('modsNew'); $('modeNewGo').textContent = t('modsNewGo'); return; }
   const [name, what] = MODE_WORDS[id];
   $('modeNewText').textContent = t('modeNew', { mode: t(name), what: t(what).match(/^.*?[.!?](?=\s|$)/u)?.[0] ?? t(what) }); // its first sentence: the dawn card has little room
   $('modeNewGo').textContent = t('modeNewGo', { mode: t(name) });
 }
 $('modeNewGo').addEventListener('click', () => {
   const id = modeNew; if (!id || playing) return;
+  if (id === 'mods') { show('modes'); return; }
   if (MODES[id]) chooseMode(id); else { show('menu'); modeRow(id)?.click(); } // round fifteen: Endless and Today's river are on the menu
 });
 function finish() {
-  const embersCaught = s.taken, openBefore = UNLOCK.filter(id => modeRow(id) && modeOpen(id));
+  const embersCaught = s.taken, openBefore = UNLOCK.filter(id => modeRow(id) && modeOpen(id)), modsBefore = dawnsReached() >= 1;
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
   playing = false; ended = performance.now(); steer.drop(); pads.drop();
   if (mod?.started?.() === false) s.banked = 0; else bankRun(LEAST);
@@ -1961,7 +1983,8 @@ function finish() {
       $('go').textContent = t('playNight', { n: nextNight });
     } else $('go').textContent = t('newRiver');
   }
-  modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? '' : '');
+  if (!mod && s.mods?.length) $('line').textContent += ` ${t('pauseMods', { list: modList(s.mods), x: fmtX(s.reward) })}`; // round sixteen: the stack and its multiplier
+  modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? (!modsBefore && dawnsReached() >= 1 ? 'mods' : '') : ''); // round sixteen: the first dawn opens the modifiers
   $('sameRiver').textContent = t(won ? 'sameRiver' : 'retryRiver');
   $('sameRiver').hidden = !story || Boolean(nextNight);
   $('riverRetries').hidden = !story || !nextNight;
@@ -2249,7 +2272,8 @@ function powerTimers() {
   for (const [q, left, full] of on) box.querySelector(`[data-power="${q}"]`)?.style.setProperty('--left', `${Math.min(100, left / full * 100)}%`);
 }
 function hud() {
-  const flame = Math.max(0, Math.min(100, s.light * 100));
+  const flame = Math.max(0, Math.min(100, (runHas('moonless') ? run.fuel : s.light) * 100)); // Moonless: the meter shows the flame, not its dimmed light
+  if (modRun()) { const txt = t('hudMods', { x: fmtX(s.reward) }) + (runHas('spark') ? ` · ${run.tin ? t('sparkLeft', { n: run.tin }) : t('sparkNone')}` : ''); if ($('modHud').textContent !== txt) $('modHud').textContent = txt; }
   const flamePct = Math.round(flame);
   if (fuel.getAttribute('aria-valuenow') !== String(flamePct)) { fuel.setAttribute('aria-valuenow', flamePct); fuel.setAttribute('aria-valuetext', t('fuelText', { n: flamePct })); } // round ten: "Flame 60%", not a bare number
   fuel.style.setProperty('--level', `${flame}%`);
@@ -2616,6 +2640,7 @@ const opts = settings('lantern', {
   lamp: { values: ['flame', 'band'], def: 'flame' }, // owner call 5 (2026-12-01): the flame is your light; 'band' is the old light. Its id is not 'light', which the run record already uses
   sound: { values: ['1', '0'], def: '1' }, // round fifteen: the mute button and Settings; '0' silences every sound on every screen (soundSet)
   howto: { values: ['1', '0'], def: () => (newcomer() && read('lantern-howto-seen') === null ? '1' : '0'), live: true }, // round fifteen: on for a newcomer until How to play has shown once (lantern-howto-seen); a player who turns it on sees it at every start
+  ...Object.fromEntries(Mods.MODS.map(m => [`mod_${m.id}`, { values: ['0', '1'], def: '0' }])), // round sixteen: each modifier on or off (lantern:set:mod_<id>)
 }, { rec });
 steering = opts.get('steering');
 if (!Number(query.get('gain'))) gain = Number(opts.get('gain')) || 1.3;
@@ -2632,6 +2657,86 @@ const setDraw = opts.panel($('setRows'), { ...setWords, only: SET_ROWS,
   onChange: (id, v) => { if (id === 'gain') gain = Number(v); if (id === 'music') { musicOn = v === '1'; musicShow(); } if (id === 'sound') soundSet(v === '1'); },
 });
 const ctlDraw = opts.panel($('ctlRows'), { ...setWords, only: ['gain'] });
+
+// Round sixteen: modifiers (mods/index.js; NOTES "Round sixteen"). Each is a setting (mod_<id>, kit/settings.js), so a change is a
+// 'setting' event and every run's record carries the stack chosen; the stack a run used (a dare's can differ) is in rec.start as mods.
+// They apply to story nights and their dares only: the endless river, today's river, the tutorial and the multiplayer modes ignore them.
+// All are open from the first dawn; one whose old mode the player had opened (Tide, Spark, Duet) is open already; a link turns one on.
+const modSet = id => opts.get(`mod_${id}`) === '1';
+const modOpen = id => dawnsReached() >= 1 || (Mods.FROM_MODE.includes(id) && modeEarned(id));
+const modStack = () => Mods.clean(Mods.MODS.filter(m => modSet(m.id)).map(m => m.id));
+const modName = id => Mods.byId[id].name[lang()] ?? Mods.byId[id].name.en;
+const modList = ids => ids.map(modName).join(', ');
+const fmtX = x => lang() === 'tr' ? String(x).replace('.', ',') : String(x);
+const fmtN = (v, d = 1) => lang() === 'tr' ? v.toFixed(d).replace('.', ',') : v.toFixed(d);
+const modRun = () => !mod && !tutor && run?.s === s && run.ids.length > 0;
+const runHas = id => run?.s === s && run.ids.includes(id);
+function modToggle(id, on = !modSet(id)) {
+  if (on) for (const m of Mods.MODS) if (m.id !== id && modSet(m.id) && Mods.clash(id, m.id)) opts.set(`mod_${m.id}`, '0');
+  opts.set(`mod_${id}`, on ? '1' : '0');
+  modTile(); if (screen === 'modes') modSheet();
+}
+function modTile() {
+  const ids = modStack(), el = $('modesNow');
+  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !ids.length ? t('modsLocked') : ids.length ? t('modsOn', { n: ids.length, x: fmtX(Mods.reward(ids)) }) : t('modsOff');
+  el.classList.toggle('on', ids.length > 0);
+}
+const cardOpts = () => ({ gentle: riverRule() === 'gentle', reborn });
+// The night in numbers: each row from Mods.nightCard, which reads sim.js; a row a modifier changes is lit.
+function nightRows(n, ids) {
+  const c = Mods.nightCard(n, ids, stats, cardOpts()), base = Mods.nightCard(n, [], stats, cardOpts()), pct = v => `${Math.round(v * 100)}%`;
+  return [
+    ['ncSpeedRow', t('ncSpeedVal', { a: fmtN(c.speed[0], 2), b: fmtN(c.speed[1], 2) }), c.speed[0] !== base.speed[0]],
+    ['ncDawn', t('ncDawnVal', { n: Math.round(c.dawn) }), c.dawn !== base.dawn],
+    ['ncRows', t('ncRowsVal', { n: fmtN(c.rows) }), false],
+    ['ncSwingRow', pct(c.swing), c.swing !== base.swing],
+    ['ncIceRow', pct(c.ice), false],
+    ['ncFlameRow', Number.isFinite(c.flame) ? t('ncFlameVal', { n: Math.round(c.flame) }) : t('ncFlameEndless'), c.flame !== base.flame],
+    ['ncSightRow', pct(c.sight), c.sight !== base.sight],
+    ['ncEmbersRow', pct(c.embers), c.embers !== base.embers],
+    ['ncHeartsRow', String(c.hearts), c.hearts !== base.hearts],
+    ['ncHazardsRow', t('ncHazardsVal', { n: c.hazards.length }), false],
+    ['ncRewardRow', `×${fmtX(c.reward)}`, c.reward !== 1],
+  ];
+}
+function modSheet() {
+  $('modesWhat').textContent = `${t('modsWhat', { cap: Mods.CAP })} ${t('modsOpenRule')}`;
+  const ids = modStack(), list = $('modList'), at = Mods.nightCard(stage, [], stats, cardOpts()).sim; list.textContent = '';
+  for (const grp of Mods.GROUPS) {
+    const box = document.createElement('div'), h = document.createElement('h3'); box.className = 'modGroup'; box.setAttribute('role', 'group');
+    h.id = `modGroup-${grp}`; h.textContent = t(`modGroup_${grp}`); box.setAttribute('aria-labelledby', h.id); box.append(h);
+    for (const m of Mods.MODS.filter(q => q.group === grp)) {
+      const on = ids.includes(m.id), open = on || modOpen(m.id), clash = ids.find(id => Mods.clash(id, m.id));
+      const row = document.createElement('div'), words = document.createElement('div'), b = document.createElement('b'), x = document.createElement('span'), rule = document.createElement('small'), nums = document.createElement('small');
+      row.className = `modRow${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.mod = m.id;
+      b.textContent = modName(m.id); b.id = `modName-${m.id}`; x.className = 'x'; x.textContent = `×${fmtX(m.reward)}`; rule.textContent = m.rule[lang()] ?? m.rule.en;
+      nums.className = 'nums'; nums.textContent = m.nums(at).map(([k, v]) => `${t(k)} ${v}`).join(' · ');
+      words.append(b, x, rule, nums);
+      const why = !open ? t('modsLocked') : clash && !on ? t('modsClash', { name: modName(clash) }) : '';
+      if (why) { const w = document.createElement('small'); w.className = 'why'; w.textContent = why; words.append(w); }
+      const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = t(on ? 'optOn' : 'optOff'); btn.setAttribute('aria-pressed', String(on)); btn.setAttribute('aria-labelledby', b.id); btn.disabled = !open;
+      btn.addEventListener('click', () => { modToggle(m.id); $('modList').querySelector(`[data-mod="${m.id}"] button`)?.focus({ preventScroll: true }); });
+      row.append(words, btn); box.append(row);
+    }
+    list.append(box);
+  }
+  $('modTotal').textContent = ids.length ? `${modList(ids)} · ${t('modsTotal', { x: fmtX(Mods.reward(ids)) })}` : t('modsNone');
+  $('ncHead').textContent = t('ncHead', { n: stage });
+  const dl = $('ncRows'); dl.textContent = '';
+  for (const [k, v, up] of nightRows(stage, ids)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = t(k); dd.textContent = v; dd.classList.toggle('up', up); dl.append(dt, dd); }
+  $('modsClear').hidden = !ids.length;
+  fitBacks();
+}
+$('modsClear').addEventListener('click', () => { for (const m of Mods.MODS) if (modSet(m.id)) opts.set(`mod_${m.id}`, '0'); modTile(); modSheet(); $('modes').querySelector('.back')?.focus({ preventScroll: true }); });
+// Spark's button and key (w or the up arrow): strike a spark. Duet's second thumb: a finger that lands on the right half of the river
+// steers the right boat (it slides, as the page's own steering does); with none down, the right boat keeps its rope's length.
+function strike() { const m = run?.mods.find(q => q.id === 'spark'); if (!m || !playing || paused || run.s !== s) return; if (m.strike(run)) tone(1800, 0.12, 0.09, 'triangle', -900); else tone(220, 0.15, 0.06, 'sine'); hud(); }
+$('modSpark').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); strike(); });
+$('modSpark').addEventListener('click', e => { if (e.detail === 0) strike(); }); // a key on the focused button
+const duetFingers = new Map();
+canvas.addEventListener('pointerdown', e => { if (!runHas('duet') || !playing || paused || e.clientX < innerWidth / 2) return; e.stopImmediatePropagation(); duetFingers.set(e.pointerId, { x: e.clientX, from: run.target2 ?? run.x2 }); try { canvas.setPointerCapture(e.pointerId); } catch { /* not a live pointer */ } }, { capture: true });
+canvas.addEventListener('pointermove', e => { const f = duetFingers.get(e.pointerId); if (!f) return; e.stopImmediatePropagation(); if (run?.s === s) run.target2 = Math.max(0, Math.min(1, f.from + (e.clientX - f.x) * dpr / unit * gain)); }, { capture: true });
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => { if (!duetFingers.delete(e.pointerId)) return; e.stopImmediatePropagation(); if (!duetFingers.size && run) run.target2 = null; }, { capture: true });
 window.lanternSet = () => ({ ...opts.snapshot(), changed: opts.changed(), defaults: opts.defaults(), gain, gentle: !!s.gentle }); // read by the browser checks
 // The kit's notice and switch take their words from words.js. The space between the parts stays where the kit puts it.
 // Round thirteen (a code review: ?notice=b and ?notice=quiet, the kit's styled notices, have no link until opened, and this line threw
@@ -2673,6 +2778,7 @@ $('toHome').addEventListener('click', () => { if (screen !== 'card') return; $('
 // Pause: the button, P or Escape, and whenever the page loses the screen (a phone call, another app).
 function pauseText() { // the pause card's words; the language button draws them again
   $('toMenu').textContent = menuLabel(); $('title').textContent = t(pauseWhy === 'turn' ? 'pausedTurn' : 'paused'); $('line').textContent = mod ? mod.pauseLine() : endless ? t('pauseScore', { n: score(s) }) : tutor ? t('pauseTutor') : tower ? t('pauseTower', { tag: tag(climb), f: towerFloorNow(), of: FLOORS }) : t('pauseNight', { n: s.stage, pct: dawnPct() });
+  if (modRun()) $('line').textContent += ` ${t('pauseMods', { list: modList(s.mods), x: fmtX(s.reward) })}`; // round sixteen
   $('sub').textContent = !mod && desk() ? `${t('touchGoDesk')} ${t(litRun() ? 'keysLine' : 'keysSteer')}` : t(mod ? 'touchGo' : tilting() ? 'touchGoTilt' : dragging() ? 'touchGoSlide' : 'touchGoPress'); // round ten: a computer is told its keys
   $('go').textContent = t('goOn');
 }
@@ -2786,6 +2892,8 @@ addEventListener('keydown', e => {
     return;
   }
   const key = e.key.toLowerCase();
+  if (playing && runHas('spark') && (key === 'w' || key === 'arrowup')) { e.preventDefault(); strike(); return; } // round sixteen: Spark's key
+  if (playing && runHas('duet') && (key === 'j' || key === 'l')) { e.preventDefault(); run.target2 = Math.max(0, Math.min(1, (run.target2 ?? run.x2) + (key === 'l' ? 0.06 : -0.06))); return; } // Duet's right boat
   if (playing && KEY_SIDE.has(key)) { e.preventDefault(); keys.add(key); byKeys = true; deliberateSteer(); mouseRest = { x: mouseAt?.x, y: mouseAt?.y }; } // the pointer's place is stale now (round twelve)
 });
 addEventListener('keyup', e => {
@@ -2865,6 +2973,7 @@ function markImpact() {
 
 // What each event of a run sounds and looks like; the shop's showings of an ability use it too.
 function react(e) {
+  if (e === 'snag') { say(t('modSnag'), 1400); tone(260, 0.25, 0.08, 'sawtooth', -60); } // round sixteen: Duet's rope
   // With the music on in a run, an ember plays the next note of tonight's melody (kit/music.js); elsewhere (the shop's showings) a chime as before.
   if (e === 'ember') {
     // An ember caught on night 1 counts as a steer, except in a lesson run: its embers lie near the boat's path, and the steering
@@ -2950,7 +3059,7 @@ function tick() {
   }
   if (keyed) { deliberateSteer(); target = s.x + 0.1 * KEY_SIDE.get([...keys].at(-1)); }
   const lesson = tutor ? stepTutor(s, tutor, target) : null;
-  if (!tutor && !mod) step(s, target);
+  if (!tutor && !mod) { if (run?.s === s) Mods.stepRun(run, target); else step(s, target); }
   if (s.lesson && !s.lessonY) lessonEmber();
   const events = mod ? mod.step(target) : s.events;
   for (const e of events) { react(e); mod?.react(e); }
@@ -3203,7 +3312,7 @@ function draw3(now, dt, dawn, day) {
   // burns down, and a warm line on the water marks it (view3d.js uFar, uEdge; 1 and 0 reproduce the usual picture).
   const far = litRun() ? Math.min(1.2, Math.max(1, 0.4 + 0.8 * Math.max(0, Math.min(1, s.light)))) : 1; // never under the old light's far fade (1): the edge line moves, the haze never closes in
   if (litRun()) litAhead = LIT3_EDGE * far;
-  R3.draw(s, { far, edge: litRun() ? 1 : 0, now, dt, target: first ? s.x + slide * 0.12 : target, shake: reducedMotion.matches ? 0 : shake, outline: rimOn(), recoilX: kick * (impactFx?.side || 0) * 0.016, recoilY: kick * 0.012, glow, sparks, dawn, day, playing, snap: snap3, cam: view, fire: rgb(skin('flame')[2]), wet: hex(skin('water')[2]).map(v => 0.02 + 0.5 * v), tint: skin('boat')[0] === 'oak' ? null : hex(skin('boat')[2]), hideBoat: !!crash && !first, sink: first ? e : 0 });
+  R3.draw(s, { twin: runHas('duet') && !looking ? run.x2 : null, far, edge: litRun() ? 1 : 0, now, dt, target: first ? s.x + slide * 0.12 : target, shake: reducedMotion.matches ? 0 : shake, outline: rimOn(), recoilX: kick * (impactFx?.side || 0) * 0.016, recoilY: kick * 0.012, glow, sparks, dawn, day, playing, snap: snap3, cam: view, fire: rgb(skin('flame')[2]), wet: hex(skin('water')[2]).map(v => 0.02 + 0.5 * v), tint: skin('boat')[0] === 'oak' ? null : hex(skin('boat')[2]), hideBoat: !!crash && !first, sink: first ? e : 0 });
   snap3 = false;
   const k = W / canvas3.width, at = (x, y, h = 0) => R3.project(x, -(y - s.y), h).map(v => v * k), row = R3.boatRow().unit * k;
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H);
@@ -3217,6 +3326,7 @@ function draw3(now, dt, dawn, day) {
   if (first && playing && !crash) besideMarks(now, at);
   if (playing && opts.get('outline') === '1' && !fog(s, s.y)) waterRings(at, first);
   clearHud(now, at);
+  if (modRun() && !looking) modMarks(g, run, at, row, now, { bot: s.y - 0.4, top: s.y + 2.6, dpr }); // round sixteen: Tide's channel, Gale's wind, Duet's rope
   if (s.tower) for (let f = 1; f < FLOORS; f++) { // each floor's ledge, with its number
     const y = f * GOAL / FLOORS, d = y - s.y; if (d < 0.1 || d > 2.6) continue;
     const c = centre(s, y), h = half(s, y), a = at(c - h, y, 0.01), b = at(c + h, y, 0.01), fade = Math.min(1, (2.6 - d) / 0.6);
@@ -3350,6 +3460,7 @@ function draw(now) {
     g.beginPath(); g.moveTo(sx(x), sy(y)); g.lineTo(sx(x + (centre(s, y + 0.14) - c)), sy(y + 0.14)); g.stroke();
   }
   g.globalAlpha = 1; if (mod && !looking) mod.water?.(now); // a mode's water on the river (Tide's channel and lees), under the rocks and the dark
+  if (modRun() && !looking) modMarks(g, run, (x, y) => [sx(x), sy(y)], unit, now, { bot, top, dpr }); // round sixteen: the modifiers' marks (mods/draw.js)
   // the waterfall: bands of white water across the river, sliding with the current
   g.strokeStyle = '#eaf6ff'; g.lineWidth = 3 * dpr;
   for (let i = Math.floor(bot * 14); i < top * 14; i++) {
@@ -3387,6 +3498,7 @@ function draw(now) {
   }
   // boat
   const bx = sx(s.x), by = sy(s.y); boatAt(now, bx, by);
+  if (runHas('duet') && !looking && !crash) boatAt(now, sx(run.x2), by); // round sixteen: Duet's right boat
   // darkness with a hole of light
   const flick = 1 + Math.sin(now / 90) * 0.015 + Math.sin(now / 37) * 0.01, r = (sight(s) + glow * 0.09) * unit * flick, flash = dazzle(s) < 0;
   const dark = flash ? 0.25 : looking === 'win' ? 0.2 : looking === 'power' ? 0.8 : looking ? 0.45 : Math.max(0, 0.97 - dawn * 0.75 - day); // a look shown in the shop is lit wider
@@ -3599,7 +3711,11 @@ for (const id of ['menuLanguage', 'pauseLanguage']) $(id).addEventListener('clic
   redraw();
 });
 redraw();
-const askedMode = (query.get('mode') ?? '').split('?')[0]; // the worker's lab redirect adds the old address's own query after ?mode=spark
+const askedRaw = (query.get('mode') ?? '').split('?')[0]; // the worker's lab redirect adds the old address's own query after ?mode=spark
+// Round sixteen: Tide, Spark and Duet are modifiers. Their old links open the menu with that modifier on, for the next story night;
+// ?mode=<id>&old=1 still opens the old page (kept for its checks and to restore it, NOTES "Round sixteen").
+const oldPage = /(^|[?&])old=1(&|$)/.test(location.search), askedMode = Mods.FROM_MODE.includes(askedRaw) && !oldPage ? '' : askedRaw;
+if (askedMode !== askedRaw && !dare) modToggle(askedRaw, true);
 const askedView = (query.get('view') ?? '').split('?')[0]; // /lantern/?view=3d opens this visit in 3D (the lab's old ripples address); the saved choice is kept
 const startView = VIEWS.includes(askedView) ? askedView : read('lantern-view', '2d');
 // A saved Tilt: start listening now where no prompt is needed; an iPhone asks in the first tap instead (enableTilt above).

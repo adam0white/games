@@ -851,7 +851,7 @@ const GAMES = {
     {
       await page.evaluate(() => { localStorage.setItem('lantern-spark:save', JSON.stringify({ v: 1, best: 3, stars: { 1: 2, 2: 1 }, played: 4 })); localStorage.setItem('lantern-view', '3d'); });
       const before = await saved(), board = []; const spy = r => { if (r.url().includes('/lab-api/board')) board.push(r.url()); }; page.on('request', spy);
-      await page.goto(`${base}/lantern/?mode=spark`);
+      await page.goto(`${base}/lantern/?mode=spark&old=1`);
       await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode(), 'the deep link opens Spark');
       let m = await page.evaluate(() => window.lanternMode());
       assert.equal(m.best, 3, 'the lab save carries over: best'); assert.deepEqual(m.stars, { 1: 2, 2: 1 }, 'the lab save carries over: stars');
@@ -895,7 +895,7 @@ const GAMES = {
     {
       await page.evaluate(() => { localStorage.setItem('lantern-tide:night', '2'); localStorage.setItem('lantern-view', '3d'); });
       const before = await saved(), board = []; const spy = r => { if (r.url().includes('/lab-api/board')) board.push(r.url()); }; page.on('request', spy);
-      await page.goto(`${base}/lantern/?mode=tide`);
+      await page.goto(`${base}/lantern/?mode=tide&old=1`);
       await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode()?.id === 'tide', 'the deep link opens Tide');
       assert.equal((await page.evaluate(() => window.lanternMode())).best, 2, 'the lab save opens stage 2');
       assert.equal((await state()).view, '2d', 'Tide is drawn flat');
@@ -943,7 +943,7 @@ const GAMES = {
     {
       await page.evaluate(() => { localStorage.setItem('lantern-duet:v1', JSON.stringify({ best: { night: 2, pct: 40 }, unlocked: 2, sound: false })); });
       const before = await saved(), board = []; const spy = r => { if (r.url().includes('/lab-api/board')) board.push(r.url()); }; page.on('request', spy);
-      await page.goto(`${base}/lantern/?mode=duet&view=3d`);
+      await page.goto(`${base}/lantern/?mode=duet&old=1&view=3d`);
       await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode()?.id === 'duet', 'the deep link opens Duet'); assert.equal((await state()).view, '2d', 'Duet is drawn flat, ?view=3d or not: no ripples'); assert.ok(await page.evaluate(() => document.getElementById('c3').hidden), 'no 3D canvas in Duet');
       const m0 = await page.evaluate(() => window.lanternMode());
       assert.equal(m0.unlocked, 2, 'the lab save opens night 2'); assert.deepEqual(m0.best, { night: 2, pct: 40 }, 'and carries its best');
@@ -1117,7 +1117,7 @@ const GAMES = {
     assert.equal(await page.textContent('#toShop b'), 'Mağaza'); assert.equal(await page.textContent('#toBoard'), 'Sıralama');
     // Round fifteen: after the erase the whole menu shows at once, with no More.
     assert.ok(await page.evaluate(() => !document.getElementById('menu').classList.contains('compact')), 'after the erase: the whole menu'); assert.ok(await page.isHidden('#moreOptions'), 'no More');
-    await page.click('#toModes'); assert.deepEqual(await page.$$eval('#modes a.mode', as => as.map(a => a.getAttribute('href'))), [], 'no mode is a link away now'); assert.deepEqual(await page.$$eval('#modes button.mode', bs => bs.map(b => [b.dataset.mode, b.textContent])), [['tide', 'Fener: Gelgit'], ['spark', 'Fener: Kıvılcım'], ['duet', 'Fener: Düet']], 'Spark, Tide and Duet are chosen inside Lantern'); await page.click('#modes .back');
+    await page.click('#toModes'); assert.deepEqual(await page.$$eval('#modes a.mode', as => as.map(a => a.getAttribute('href'))), [], 'no mode is a link away now'); assert.deepEqual(await page.$$eval('#modList [data-mod] b', bs => bs.map(b => [b.closest('[data-mod]').dataset.mod, b.textContent]).filter(([id]) => ['tide', 'spark', 'duet'].includes(id))), [['tide', 'Gelgit'], ['spark', 'Kıvılcım'], ['duet', 'Düet']], 'Tide, Spark and Duet are modifiers inside Lantern (round sixteen; before, Experiments rows)'); await page.click('#modes .back');
     // Round fifteen: Race and Pass the Flame are the menu's Multiplayer row.
     assert.deepEqual(await page.$$eval('#menu button.mode', bs => bs.filter(b => b.getClientRects().length).map(b => b.dataset.mode)), ['race', 'flame'], 'Race and Pass the Flame are on the menu');
     await page.click('#menuLanguage');
@@ -2495,21 +2495,22 @@ const GAMES = {
     const late = await page.evaluate(() => ({ bank: window.lanternState().bank, banked: window.lanternSim().banked, parts: document.getElementById('bankParts').textContent }));
     assert.ok(late.bank === before + late.banked && !/back for your stats/.test(late.parts), `no refund past a fifth (${JSON.stringify(late)})`);
     // 4. A new player sees Today's river open and the rest locked with the dawn that opens each; a save with dawns keeps its modes.
-    // Round fifteen: Endless, Today's river, Race and Pass the Flame are tiles on the menu, Tide, Spark and Duet are in Experiments, and a
-    // locked tile says its dawn inside itself. Tower climb is retired from the UI.
-    const modes = () => page.evaluate(() => [...document.querySelectorAll('#menuTools .opt, #modes .more .opt')].map(o => { const b = o.querySelector('button'); return [b.id || b.dataset.mode, o.classList.contains('locked') ? (o.querySelector('small.lock') ?? b.querySelector('small')).textContent : 'open']; }));
+    // Round fifteen: Endless, Today's river, Race and Pass the Flame are tiles on the menu, and a locked tile says its dawn inside itself.
+    // Tower climb is retired from the UI. Round sixteen: Tide, Spark and Duet are modifiers (the Modifiers tile, all open from the first
+    // dawn), so they left this list; a ?mode= link to one of them opens the menu with that modifier on.
+    const modes = () => page.evaluate(() => [...document.querySelectorAll('#menuTools .opt')].map(o => { const b = o.querySelector('button'); return [b.id || b.dataset.mode, o.classList.contains('locked') ? (o.querySelector('small.lock') ?? b.querySelector('small')).textContent : 'open']; }));
     await open({ 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-music': '0' });
-    assert.deepEqual(Object.fromEntries(await modes()), { daily: 'open', tide: 'Opens next, when you reach dawn on night 1.', spark: 'Locked. Opens when you reach dawn on night 2.', endless: 'Locked. Opens when you reach dawn on night 3.', duet: 'Locked. Opens when you reach dawn on night 5.', flame: 'Locked. Opens when you reach dawn on night 6.', race: 'Locked. Opens when you reach dawn on night 7.' }, 'one mode open, the rest say their dawn');
-    assert.match(await page.textContent('#modesNow'), /^0 of 3 open/);
+    assert.deepEqual(Object.fromEntries(await modes()), { daily: 'open', endless: 'Opens next, when you reach dawn on night 3.', flame: 'Locked. Opens when you reach dawn on night 6.', race: 'Locked. Opens when you reach dawn on night 7.' }, 'one mode open, the rest say their dawn');
+    assert.equal(await page.textContent('#modesNow'), 'Opens at your first dawn', 'the Modifiers tile says when it opens');
     await open({ ...returning, 'lantern-best-endless': '40', 'lantern-mode-duet:save': '{}' });
-    assert.deepEqual((await modes()).filter(([, v]) => v === 'open').map(([id]) => id).sort(), ['daily', 'duet', 'endless', 'spark', 'tide'], 'night 3 opens three; a best and a Duet save keep theirs');
-    // Links into a mode work for a new player, and the menu then keeps that mode open.
-    for (const id of ['race', 'spark', 'tide']) {
-      await open({ 'lantern-music': '0' }, `&mode=${id}`); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode(), `the ${id} card`);
-      assert.equal((await page.evaluate(() => window.lanternMode().id)), id, `?mode=${id} opens for a new player`);
+    assert.deepEqual((await modes()).filter(([, v]) => v === 'open').map(([id]) => id).sort(), ['daily', 'endless'], 'night 3 opens Endless');
+    // Links into a mode work for a new player.
+    await open({ 'lantern-music': '0' }, '&mode=race'); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode(), 'the race card');
+    assert.equal((await page.evaluate(() => window.lanternMode().id)), 'race', '?mode=race opens for a new player');
+    for (const id of ['spark', 'tide']) {
+      await open({ 'lantern-music': '0' }, `&mode=${id}`); await until(page, id => localStorage.getItem(`lantern:set:mod_${id}`) === '1' && window.lanternState().screen !== 'mode', `?mode=${id}: the modifier, not the old page`, 8000, id);
+      assert.equal(await page.evaluate(id => localStorage.getItem(`lantern:set:mod_${id}`), id), '1', `?mode=${id} turns the ${id} modifier on`);
     }
-    await page.click('#modePlay'); await until(page, () => window.lanternState().playing, 'a Tide run'); await page.evaluate(() => { localStorage.setItem('lantern-tutorial', '1'); localStorage.setItem('lantern-hint', '1'); }); await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen === 'menu', 'menu'); await page.waitForLoadState('networkidle');
-    assert.deepEqual((await modes()).filter(([, v]) => v === 'open').map(([id]) => id).sort(), ['daily', 'tide'], 'a mode played from a link stays open on the menu');
     await open({ 'lantern-music': '0', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern:set:hit': 'short', 'lantern:set:lamp': 'band' }, '&dare=k2j9x.7.1.Sam'); await until(page, () => !document.getElementById('dareCard').hidden, 'the dare');
     await page.click('#dareGo'); await until(page, () => window.lanternState().playing, 'the dare starts');
     assert.deepEqual(await page.evaluate(() => [window.lanternState().endless, window.lanternSim().pass, window.lanternState().lit]), [true, true, true], "a new player's dare runs on the endless river with the fixed rule");
@@ -2559,6 +2560,91 @@ const GAMES = {
     await open({ ...returning, 'lantern:set:lamp': 'band' }, '&light=flame'); await play();
     assert.ok((await at(1)).lit, '?light=flame still lights by the flame');
   },
+  async 'lantern round sixteen'(page) {
+    // Round sixteen (NOTES.md, "Round sixteen"). Owner: "Keep these game modes, but make them on par with the main game as if they're just
+    // light addons on top ... Tide, Spark, Duet", then "Separate shop and that from multiplayer" and an honest bottom on every sheet. Each
+    // part fails on origin/main 706aebdc, which has no #ownGroup, no Modifiers sheet (#modList, #ncRows) and no lantern:set:mod_* keys.
+    const returning = { 'lantern-night': '12', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern-name': 'Ada' };
+    const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.route('**/lab-api/board/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' }));
+    const open = async (entries = returning, query = '?lang=en') => {
+      await page.goto(`${base}/lantern/?lang=en`);
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/${query}`); await until(page, () => window.lanternState?.().screen, 'the page');
+    };
+    const menuUp = () => until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    const key = k => page.evaluate(k => localStorage.getItem(k), k);
+    const size0 = page.viewportSize() ?? { width: 390, height: 844 };
+    // 1. The menu: Multiplayer (Race, Pass the Flame) and Your nights (Shop, Modifiers) are two bounded groups that do not overlap. Menu B
+    // is gone: ?menu=b shows the same menu.
+    for (const q of ['?lang=en', '?lang=en&menu=b']) {
+      await open(returning, q); await menuUp();
+      const g = await page.evaluate(() => {
+        const box = id => document.getElementById(id)?.getBoundingClientRect(), inside = (sel, id) => Boolean(document.getElementById(id)?.querySelector(sel)), a = box('multiGroup'), b = box('ownGroup');
+        return { multi: inside('[data-mode="race"]', 'multiGroup') && inside('[data-mode="flame"]', 'multiGroup'), own: inside('#toShop', 'ownGroup') && inside('#toModes', 'ownGroup'), apart: Boolean(a && b) && (a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left), head: document.getElementById('ownHead')?.textContent, tile: document.querySelector('#toModes b')?.textContent, menuB: document.querySelectorAll('.menuB').length };
+      });
+      assert.deepEqual(g, { multi: true, own: true, apart: true, head: 'Your nights', tile: 'Modifiers', menuB: 0 }, `${q}: the menu's two groups`);
+    }
+    // 2. The sheet: three groups; every row has its name, its multiplier, a one-line rule, its numbers and an On/Off button.
+    await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
+    assert.equal(await page.locator('#modList .modGroup').count(), 3, 'three groups');
+    const rows = await page.$$eval('#modList .modRow', rs => rs.map(r => ({ id: r.dataset.mod, rule: (r.querySelector('small:not(.nums):not(.why)')?.textContent ?? '').length > 10, nums: (r.querySelector('small.nums')?.textContent ?? '').length > 2, x: /^×\d/.test(r.querySelector('.x')?.textContent ?? ''), btn: r.querySelector('button')?.textContent })));
+    assert.ok(rows.length >= 8 && rows.every(r => r.rule && r.nums && r.x && r.btn === 'Off'), `every row has its rule and numbers (${JSON.stringify(rows)})`);
+    // 3. A press saves lantern:set:mod_<id>; a clashing modifier turns the other off; the total multiplies.
+    await page.click('#modList [data-mod="tide"] button'); await page.click('#modList [data-mod="gale"] button');
+    assert.deepEqual([await key('lantern:set:mod_tide'), await key('lantern:set:mod_gale')], ['1', '1'], 'the stack is saved');
+    const x = await page.evaluate(async () => (await import('./mods/index.js?v=1')).reward(['tide', 'gale']));
+    assert.equal(await page.textContent('#modTotal'), `Tide, Gale · Embers ×${x}`, 'the total names the stack and its multiplier');
+    await page.click('#modList [data-mod="spark"] button'); await page.click('#modList [data-mod="moonless"] button');
+    assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:mod_moonless')], ['0', '1'], 'Moonless turns Spark off');
+    await page.click('#modList [data-mod="moonless"] button');
+    // 4. The night card: its numbers are Mods.nightCard's, which the node test holds to the sim.
+    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=1'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
+    assert.ok(nc.dds.length >= 10 && nc.dds[0].includes(nc.speed) && nc.dds.at(-1) === nc.reward && /12/.test(nc.head), `the night card reads the sim (${JSON.stringify(nc)})`);
+    // 5. Honest bottoms at five sizes: a sheet that fits shows no cue and no box behind Back; one that scrolls says so until its end.
+    for (const [width, height] of [[360, 640], [390, 844], [414, 774], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height }); await open(); await menuUp();
+      for (const go of ['#toModes', '#toShop', '#toSettings', '#toBoard']) {
+        await page.click(go); await sleep(350);
+        const h = await page.evaluate(() => {
+          const d = document.querySelector('.screen.on > div'), row = d.querySelector(':scope > p:has(> .back)'), cue = () => (row ? getComputedStyle(row, '::before').content : 'none'), scrolls = d.scrollHeight > d.clientHeight + 1;
+          const top = { fits: d.classList.contains('fits'), below: d.classList.contains('below'), cue: cue() }; d.scrollTop = d.scrollHeight;
+          return new Promise(done => setTimeout(() => done({ id: d.parentElement.id, scrolls, top, end: { below: d.classList.contains('below'), cue: cue() } }), 200));
+        });
+        const label = `${h.id} ${width}x${height}`;
+        if (h.scrolls) assert.ok(!h.top.fits && h.top.below && /More below/.test(h.top.cue) && !h.end.below && !/More below/.test(h.end.cue), `${label}: it scrolls and says so until its end (${JSON.stringify(h)})`);
+        else assert.ok(h.top.fits && !h.top.below && !/More below/.test(h.top.cue), `${label}: it fits, with no cue (${JSON.stringify(h)})`);
+        await page.keyboard.press('Escape'); await menuUp();
+      }
+    }
+    await page.setViewportSize(size0);
+    // 6. ?mode=tide opens the menu with Tide on; ?mode=tide&old=1 still opens the old page.
+    await open(returning, '?lang=en&mode=tide'); await menuUp();
+    assert.equal(await key('lantern:set:mod_tide'), '1', '?mode=tide turns Tide on'); assert.match(await page.textContent('#modesNow'), /^1 on · embers ×/);
+    await open(returning, '?lang=en&mode=tide&old=1'); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode()?.id === 'tide', 'the old Tide card');
+    // 7. A stacked night: the HUD shows the stack, the result line and the parts name the multiplier, the record names the stack, and the
+    // dare link carries it to a friend whose own modifiers are off.
+    await open({ ...returning, 'lantern:set:mod_tide': '1', 'lantern:set:mod_gale': '1', 'hf-lab-send-localhost': '1' }); await menuUp();
+    const from = labSent(page).length;
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a stacked night');
+    assert.deepEqual(await page.evaluate(() => window.lanternSim().mods), ['tide', 'gale'], 'the run carries the stack');
+    assert.equal(await page.textContent('#modHud'), `Embers ×${x}`, 'the HUD shows the multiplier');
+    await until(page, () => window.lanternState().progress > 0.002, 'the boat moves', 5000);
+    await page.evaluate(() => { const s = window.lanternSim(), goal = (s.y + (s.bonus || 0)) / window.lanternState().progress; s.bonus = 0.3 * goal - s.y; s.taken = 10; s.safe = 0; s.hearts = 1; s.shield = 0; s.field = 0; s.x = 5; });
+    await until(page, () => window.lanternState().screen === 'card', 'the night ends', 15000);
+    assert.ok((await page.textContent('#line')).includes(`Modifiers: Tide, Gale. Embers ×${x}.`), 'the result line names the stack');
+    assert.match(await page.textContent('#bankParts'), new RegExp(`for modifiers ×${x}`), 'the parts show the multiplier');
+    for (let i = 0; i < 60 && !labSent(page).slice(from).some(r => r.game === 'lantern' && r.kind === 'run'); i++) await sleep(100);
+    const rec = labSent(page).slice(from).find(r => r.game === 'lantern' && r.kind === 'run');
+    assert.ok(rec && rec.data.start.mods === 'tide+gale' && rec.data.start.reward === x && rec.data.start.mod_tide === '1', `the record: ${JSON.stringify(rec?.data.start)}`);
+    await page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw new Error('none'); } }, configurable: true }); });
+    await page.click('#dareSend'); await until(page, () => !document.getElementById('dareUrl').hidden, 'the dare link');
+    const url = await page.inputValue('#dareUrl'); assert.match(url, /[?&]mods=9(&|$)/, `the dare link carries Tide and Gale (${url})`);
+    await open(returning, url.slice(url.indexOf('?'))); await until(page, () => !document.getElementById('dareCard').hidden, 'the dare');
+    await page.click('#dareGo'); await until(page, () => window.lanternState().playing, 'the dare starts');
+    assert.deepEqual(await page.evaluate(() => window.lanternSim().mods), ['tide', 'gale'], 'the dare plays the same stack');
+    assert.deepEqual(errors, [], 'no page errors');
+  },
   async 'lantern round fifteen'(page) {
     // The owner's round-fifteen words (NOTES.md, "Round fifteen"): a new menu, one Settings page, a mute button, no Light button, How to play
     // for a newcomer, stats back on a won night, a reason on every refused press, one boat for Today's river. Each part failed on the build
@@ -2578,7 +2664,7 @@ const GAMES = {
     // 1. The menu: every entry on it, none behind a scroll, each 44 px or more and uncovered, in both layouts at five sizes. Tower climb and
     // Game mode are gone; Endless, Today's river, Race and Pass the Flame are on it; the music button left for a mute button.
     const SIZES = [[360, 640], [390, 844], [844, 390], [1280, 800], [414, 774]];
-    for (const q of ['?lang=en', '?lang=en&menu=b']) for (const [width, height] of SIZES) {
+    for (const q of ['?lang=en']) for (const [width, height] of SIZES) { // round sixteen: menu B (?menu=b) is gone
       await page.setViewportSize({ width, height }); await open(returning, q); await menuUp(); await sleep(300);
       const got = await page.evaluate(() => {
         const box = document.getElementById('menuContent'), doc = document.scrollingElement, out = [];
@@ -2600,14 +2686,15 @@ const GAMES = {
       const label = `${q} ${width}x${height}`;
       assert.deepEqual(got.out, [], `${label}: the menu fits`); assert.deepEqual(got.entries, [], `${label}: every entry is on the menu`);
       assert.deepEqual(got.gone, [], `${label}: Tower climb, New climb, the music button and the Light button are gone`);
-      assert.equal(got.gameMode, false, `${label}: no Game mode entry`); assert.equal(got.experiments, 'Experiments', `${label}: Experiments`);
+      assert.equal(got.gameMode, false, `${label}: no Game mode entry`); assert.equal(got.experiments, 'Modifiers', `${label}: Modifiers (Experiments until round sixteen)`);
     }
     await page.setViewportSize(size0);
-    // 2. Experiments holds Tide, Spark and Duet; a locked one says what opens it.
-    await open({ ...returning, 'lantern-night': '1' }); await menuUp(); await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Experiments');
-    const exp = await page.evaluate(() => [...document.querySelectorAll('#modes .more [data-mode]')].filter(b => b.getClientRects().length).map(b => b.dataset.mode));
-    assert.deepEqual(exp, ['tide', 'spark', 'duet'], 'Experiments holds Tide, Spark and Duet');
-    assert.match(await page.textContent('#modesNow'), /^0 of 3 open/, 'the Experiments tile counts its three');
+    // 2. Experiments holds Tide, Spark and Duet; a locked one says what opens it. Round sixteen: the Modifiers sheet holds them, shut
+    // before the first dawn, and its tile says when they open.
+    await open({ ...returning, 'lantern-night': '1' }); await menuUp(); await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
+    const exp = await page.evaluate(() => [...document.querySelectorAll('#modList [data-mod]')].filter(b => b.getClientRects().length).map(b => b.dataset.mod));
+    assert.ok(['tide', 'spark', 'duet'].every(id => exp.includes(id)), `Modifiers holds Tide, Spark and Duet (${exp})`);
+    assert.equal(await page.textContent('#modesNow'), 'Opens at your first dawn', 'the Modifiers tile says when they open');
     // 3. Mute: one press silences every sound (the master gain to 0), is kept under lantern:set:sound, holds after a reload; a second press
     // brings it back.
     await open(); await menuUp(); await page.click('h1'); await sleep(300);
@@ -2688,7 +2775,7 @@ const GAMES = {
       await loud.route('**/lab-api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[]}' }));
       const q = await loud.newPage();
       await q.goto(`${base}/lantern/?lang=en`); await q.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, returning);
-      await q.goto(`${base}/lantern/?mode=spark&lang=en`); await until(q, () => window.lanternState?.().screen === 'mode' && window.lanternMode(), 'Spark');
+      await q.goto(`${base}/lantern/?mode=spark&old=1&lang=en`); await until(q, () => window.lanternState?.().screen === 'mode' && window.lanternMode(), 'Spark');
       await q.click('#modePlay'); await until(q, () => window.lanternState().screen === 'play' && window.lanternState().playing, 'a Spark run with its sound running');
       await q.evaluate(() => { window.__near = setInterval(() => { const e = window.lanternSpark(); if (!e || e.s.over) return; const s = e.s; s.safe = 1e9; s.rocks = [{ x: s.x - 0.1, x0: s.x - 0.1, y: s.y + 0.1, y0: s.y + 0.1, rad: 0.03, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false }]; }, 30); });
       await until(q, () => /Rock left/.test(document.getElementById('sparkNear')?.textContent ?? ''), 'a near rock is named while the sound runs', 4000);
@@ -2724,7 +2811,7 @@ const GAMES = {
     const ended = what => until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, what, 20000);
     // 1. Menu on a mode's end screen goes to Lantern's menu: it went back two history entries, to the page before Lantern (about:blank).
     for (const id of ['tide', 'spark', 'duet', 'endless', 'tower']) {
-      await open(id === 'tower' ? { ...returning, 'lantern-night': '8' } : returning, id === 'endless' || id === 'tower' ? '' : `?mode=${id}&lang=en`);
+      await open(id === 'tower' ? { ...returning, 'lantern-night': '8' } : returning, id === 'endless' || id === 'tower' ? '' : `?mode=${id}&old=1&lang=en`);
       // Round fifteen: Endless is on the menu; Tower is retired, so its row is unhidden for the check.
       if (id === 'endless' || id === 'tower') { await menuUp(); if (id === 'tower') { await page.click('#toModes'); await page.evaluate(RETIRED_ROW); } await page.click(`#${id}`); } else { await until(page, () => window.lanternMode()?.id, id); await page.click('#modePlay'); }
       await until(page, () => window.lanternState().playing, `a ${id} run`); await sleep(300); await end(); await ended(`the ${id} run ends`); await sleep(400);
@@ -2759,7 +2846,7 @@ const GAMES = {
     assert.equal(await page.evaluate(() => window.__r14 ?? 'the page left'), 1, `flame: Menu stays on Lantern (${page.url()})`);
     assert.equal(await page.evaluate(() => window.lanternState().screen), 'menu', 'flame: Menu opens the menu');
     // 4. Escape from the Lantern Tide card lands on Play.
-    await open(returning, '?mode=tide&lang=en'); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode()?.id === 'tide', 'the Tide card'); await sleep(300);
+    await open(returning, '?mode=tide&old=1&lang=en'); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode()?.id === 'tide', 'the Tide card'); await sleep(300);
     await page.keyboard.press('Escape'); await menuUp(); await sleep(200); assert.equal(await focused(), 'play', 'Escape from the Tide card: focus on Play');
     // 4. The first screen starts on Play, never on a name field.
     await open(); await menuUp(); await sleep(300);
@@ -2813,7 +2900,7 @@ const GAMES = {
     assert.ok(sums.parts.some(p => /run you left/.test(p)), `the parts name the run left at the pause card (${sums.parts.join(' · ')})`);
     assert.equal(sums.head, sums.sum, `the headline is the sum of its parts (${JSON.stringify(sums)})`);
     // The same in Duet, which banks half of what the rope catches.
-    await open(returning, '?mode=duet&lang=en'); await until(page, () => window.lanternMode()?.id === 'duet', 'Duet'); await page.click('#modePlay');
+    await open(returning, '?mode=duet&old=1&lang=en'); await until(page, () => window.lanternMode()?.id === 'duet', 'Duet'); await page.click('#modePlay');
     await until(page, () => window.lanternState().playing, 'a Duet run'); await page.evaluate(() => { window.lanternSim().taken = 6; }); await page.keyboard.press('p');
     await until(page, () => window.lanternState().paused, 'Duet paused'); await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'mode', 'the Duet card');
     await page.click('#modePlay'); await until(page, () => window.lanternState().playing, 'the next Duet run');
@@ -2863,7 +2950,7 @@ const GAMES = {
     assert.equal(await page.evaluate(() => localStorage.getItem('lantern:set:ice')), 'round', 'lantern:set:ice is kept');
     // 15. Spark on its side: the opening line stops short of the spark button.
     await page.setViewportSize({ width: 844, height: 390 });
-    await open(returning, '?mode=spark&lang=en'); await until(page, () => window.lanternMode()?.id === 'spark', 'Spark'); await page.click('#modePlay');
+    await open(returning, '?mode=spark&old=1&lang=en'); await until(page, () => window.lanternMode()?.id === 'spark', 'Spark'); await page.click('#modePlay');
     await until(page, () => window.lanternState().playing && Number(getComputedStyle(document.getElementById('say')).opacity) > 0.5, 'Spark\'s opening line');
     const [say, btn] = await page.evaluate(() => ['say', 'sparkBtn'].map(id => document.getElementById(id).getBoundingClientRect().toJSON()));
     assert.ok(say.right <= btn.left || say.bottom <= btn.top, `the line clears the spark button (${Math.round(say.right)} > ${Math.round(btn.left)})`);
@@ -2948,7 +3035,7 @@ const GAMES = {
     await page.keyboard.down('ArrowRight'); await sleep(700); await page.keyboard.up('ArrowRight');
     assert.ok(await page.evaluate(() => window.lanternMode().target) > t0 + 0.03, 'Right steers with the pause button focused');
     // 8. a11y F8, Spark: a run starts on the spark button; Space on Pause pauses and spends nothing; Enter on the spark button spends one.
-    await open(page, returning, '?mode=spark&lang=en'); await until(page, () => window.lanternState?.().screen === 'mode' && window.lanternMode(), 'Spark');
+    await open(page, returning, '?mode=spark&old=1&lang=en'); await until(page, () => window.lanternState?.().screen === 'mode' && window.lanternMode(), 'Spark');
     await page.click('#modePlay'); await until(page, () => window.lanternState().screen === 'play' && window.lanternState().playing, 'a Spark run');
     await page.evaluate(() => { window.lanternSim().safe = 1e9; });
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'sparkBtn', 'the run starts on the spark button');
@@ -2969,7 +3056,7 @@ const GAMES = {
     try {
       await quiet.addInitScript(() => { delete window.AudioContext; delete window.webkitAudioContext; });
       await quiet.route('**/lab-api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[]}' }));
-      const q = await quiet.newPage(); await open(q, returning, '?mode=spark&lang=en'); await until(q, () => window.lanternState?.().screen === 'mode' && window.lanternMode(), 'Spark');
+      const q = await quiet.newPage(); await open(q, returning, '?mode=spark&old=1&lang=en'); await until(q, () => window.lanternState?.().screen === 'mode' && window.lanternMode(), 'Spark');
       await q.click('#modePlay'); await until(q, () => window.lanternState().screen === 'play' && window.lanternState().playing, 'a quiet Spark run');
       await q.evaluate(() => { window.__near = setInterval(() => { const e = window.lanternSpark(); if (!e || e.s.over) return; const s = e.s; s.safe = 1e9; s.rocks = [{ x: s.x - 0.1, x0: s.x - 0.1, y: s.y + 0.1, y0: s.y + 0.1, rad: 0.03, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false }]; }, 30); });
       await until(q, () => /Rock left/.test(document.getElementById('sparkNear')?.textContent ?? ''), 'a near rock on the left is named', 4000);
@@ -3015,10 +3102,11 @@ const GAMES = {
     assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('lantern-board-gone'))), [id], 'a club that did not answer keeps the id queued');
     clubOk = true; await page.reload(); await menuUp(page);
     await until(page, () => JSON.parse(localStorage.getItem('lantern-board-gone') ?? '[]').length === 0, 'the next visit finishes the removal');
-    // 13. F16: an old Spark save keeps Spark open.
+    // 13. F16: an old Spark save keeps Spark open. Round sixteen: Spark is a modifier, so its row on the Modifiers sheet is the one open.
     await open(page, { 'lantern-tutorial': '1', 'lantern-night': '1', 'lantern-hint': '1', 'lantern-spark:save': JSON.stringify({ v: 1, best: 2, stars: { 1: 1 }, played: 3 }) }); await menuUp(page);
-    assert.equal(await page.evaluate(() => document.querySelector('.mode[data-mode="spark"]').disabled), false, 'Spark is open for a player with a Spark save');
-    assert.equal(await page.evaluate(() => document.querySelector('.mode[data-mode="duet"]').disabled), true, 'and Duet, never played, is still shut');
+    await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
+    assert.equal(await page.evaluate(() => document.querySelector('#modList [data-mod="spark"] button').disabled), false, 'Spark is open for a player with a Spark save');
+    assert.equal(await page.evaluate(() => document.querySelector('#modList [data-mod="duet"] button').disabled), true, 'and Duet, never played, is still shut');
     assert.deepEqual(errors, [], 'no page error');
   },
   async 'lantern round twelve'(page) {
@@ -3201,10 +3289,10 @@ const GAMES = {
       await until(page, () => window.lanternState().playing, "today's river"); await calm(); await sleep(600);
       const rule = await astray('#say'); assert.ok(rule.text && !rule.out.length, `${lang}: today's rule line fits (${JSON.stringify(rule)})`);
     }
-    // 3. Game mode (Experiments since round fifteen, whose last row is Duet) at 360x640: the Back row is solid, and scrolled to the end the
-    // last row's lock line is above it.
+    // 3. Game mode (Experiments since round fifteen; Modifiers since round sixteen, whose last line is the night card's) at 360x640: the
+    // Back row is solid, and scrolled to the end the last line is above it.
     await open('en', { ...returning, 'lantern-night': '2' }); await page.click('#toModes'); await sleep(200);
-    const back = await page.evaluate(() => { const box = document.querySelector('#modes > div'); box.scrollTop = box.scrollHeight; const row = document.querySelector('#modes .back').parentElement, lock = document.querySelector('#modes [data-mode="duet"] ~ small.lock').getBoundingClientRect(); return { solid: !/rgba\(.*, 0\)|transparent/.test(getComputedStyle(row).backgroundColor), clear: lock.bottom <= row.getBoundingClientRect().top }; });
+    const back = await page.evaluate(() => { const box = document.querySelector('#modes > div'); box.scrollTop = box.scrollHeight; const row = document.querySelector('#modes .back').parentElement, lock = document.querySelector('#ncRows dd:last-of-type').getBoundingClientRect(); return { solid: !/rgba\(.*, 0\)|transparent/.test(getComputedStyle(row).backgroundColor), clear: lock.bottom <= row.getBoundingClientRect().top }; });
     assert.deepEqual(back, { solid: true, clear: true }, 'Game mode: the Back row hides nothing under it');
     // 2. Reaching dawn on night 1 says Lantern Tide opened, with a button that plays it. 13: focus on Pause moves to Show result at dawn.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -3214,9 +3302,12 @@ const GAMES = {
     await until(page, () => !window.lanternState().playing, 'dawn', 15000); await sleep(500);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'skipCrash', 'focus at dawn is on Show result, not the page');
     await until(page, () => window.lanternState().screen === 'card', 'the dawn card', 8000);
-    assert.equal(await page.textContent('#modeNewText'), 'Lantern Tide is open. Ride the bright water.');
-    assert.equal(await page.textContent('#modeNewGo'), 'Play Lantern Tide');
-    await page.click('#modeNewGo'); await until(page, () => window.lanternMode()?.id === 'tide', 'Lantern Tide');
+    // Round sixteen: Tide is a modifier, so the first dawn opens the modifiers and its button opens their sheet; the old Tide page
+    // (?mode=tide&old=1) carries on the check.
+    assert.equal(await page.textContent('#modeNewText'), 'Modifiers are open: harder nights that pay more embers.');
+    assert.equal(await page.textContent('#modeNewGo'), 'See the modifiers');
+    await page.click('#modeNewGo'); await until(page, () => window.lanternState().screen === 'modes', 'the Modifiers sheet');
+    await page.goto(`${base}/lantern/?mode=tide&old=1&lang=en`); await until(page, () => window.lanternMode()?.id === 'tide', 'Lantern Tide');
     // 6. A side mode's result has Menu beside Back to the mode. 4: no result card focuses a text field.
     await until(page, () => window.lanternState().playing || window.lanternState().screen === 'mode', 'Lantern Tide opens');
     if (await page.evaluate(() => window.lanternState().screen === 'mode')) await page.evaluate(() => document.querySelector('#modePanel button.main, #modePanel p button').click());
@@ -3285,13 +3376,13 @@ const GAMES = {
       assert.deepEqual(under, [], `Settings page ${pageNo}: no helper under the Back bar`);
     }
     await page.setViewportSize({ width: 390, height: 844 });
-    // 5. Game mode (Experiments since round fifteen; the rivers and the multiplayer modes are on the menu) lists its modes in the order they
-    // open; a locked row says what opens it.
+    // 5. Game mode (Experiments since round fifteen; Modifiers since round sixteen) lists its rows by group; before the first dawn a shut
+    // row says what opens it.
     await open('en', { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-music': '0' }); await page.click('#toModes');
     assert.equal(await focused(), 'modes h2');
-    const order = await page.evaluate(() => [...document.querySelectorAll('#modes .opt > button:first-child')].filter(b => b.getClientRects().length).map(b => b.id || b.dataset.mode));
-    assert.deepEqual(order, ['tide', 'spark', 'duet'], `unlock order (${order})`);
-    assert.equal(await page.textContent('#modes [data-mode="tide"] ~ small.lock'), 'Opens next, when you reach dawn on night 1.'); // round fourteen: the next to open says so
+    const order = await page.evaluate(() => [...document.querySelectorAll('#modList [data-mod]')].filter(b => b.getClientRects().length).map(b => b.dataset.mod));
+    assert.deepEqual(order, ['tide', 'gale', 'restless', 'spark', 'moonless', 'drought', 'skittish', 'duet', 'oneheart', 'ice'], `group order (${order})`);
+    assert.equal(await page.textContent('#modList [data-mod="tide"] small.why'), 'Opens at your first dawn'); // round fourteen: a shut row says what opens it
     // 3. Today's river: the result card shows today's best and the best ever (new key lantern-daily-best), and so do Game mode, the start
     // card and the Leaderboard's This phone tab. A save from before has no lantern-daily-best and starts it from today's best.
     const day = new Date().toISOString().slice(0, 10);
@@ -3507,7 +3598,7 @@ const GAMES = {
     await page.click('#toMenu'); assert.equal(await page.evaluate(() => window.lanternState().screen), 'menu');
     await open('en'); await run(); await lose();
     assert.equal(await page.textContent('#nextGoal'), 'In the shop now: Hearts +1 for your next run, 10 embers.', 'with the embers in hand, it says so');
-    await page.goto(`${base}/lantern/?mode=spark&lang=en`); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode(), 'Spark');
+    await page.goto(`${base}/lantern/?mode=spark&old=1&lang=en`); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode(), 'Spark');
     assert.match(await page.textContent('#modeRule'), /^Three hearts on nights 1 to 5, then two\./);
     await page.click('#modePlay'); await until(page, () => window.lanternState().screen === 'play' && window.lanternState().playing, 'a Spark run');
     await page.evaluate(() => { const e = window.lanternSpark(), s = e.s; s.rocks = []; s.bonus = e.cf.length * 78 - s.y - 0.05; }); await until(page, () => window.lanternState().screen === 'card', 'the Spark card', 12000);
@@ -3803,9 +3894,11 @@ const GAMES = {
     await page.setViewportSize(sideways);
     for (const lang of ['en', 'tr']) {
       await open(lang); await page.click('#toModes');
-      const modes = await page.evaluate(() => { const box = document.querySelector('#modes > div'), back = box.querySelector('.back').getBoundingClientRect();
-        return { back: back.top >= 0 && back.bottom <= innerHeight && back.right <= innerWidth, lines: [...box.querySelectorAll('small, button')].filter(el => el.getClientRects().length).every(el => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; }), scrolls: box.scrollHeight > box.clientHeight + 1 }; });
-      assert.deepEqual(modes, { back: true, lines: true, scrolls: false }, `${lang} Game mode on its side`);
+      // Round sixteen: the Modifiers sheet is longer than a phone on its side, so it scrolls, and says so (honest bottom); no line runs off
+      // its sides.
+      const modes = await page.evaluate(() => { const box = document.querySelector('#modes > div'), back = box.querySelector('.back').getBoundingClientRect(), scrolls = box.scrollHeight > box.clientHeight + 1;
+        return { back: back.top >= 0 && back.bottom <= innerHeight && back.right <= innerWidth, lines: [...box.querySelectorAll('small, button')].filter(el => el.getClientRects().length).every(el => { const b = el.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; }), honest: scrolls === box.classList.contains('below') }; });
+      assert.deepEqual(modes, { back: true, lines: true, honest: true }, `${lang} Game mode on its side`);
       await page.click('#modes .back'); await page.click('#toShop');
       const shop = await page.evaluate(() => { const back = document.querySelector('#shop .back').getBoundingClientRect(), list = document.getElementById('shopList'); list.scrollTop = 1e6; const after = document.querySelector('#shop .back').getBoundingClientRect();
         return { back: back.top >= 0 && back.bottom <= innerHeight && after.top === back.top, got: document.getElementById('got').getBoundingClientRect().bottom <= list.getBoundingClientRect().top + 1 || document.getElementById('got').getBoundingClientRect().right <= list.getBoundingClientRect().left + 1 }; });
@@ -3932,15 +4025,16 @@ const GAMES = {
     assert.deepEqual(dots, ['○○', '●●', '○○○', '○○○', '●●○'], 'the shop draws each stat in range');
     await page.click('#shop .back');
     // A mode chosen while its module is still loading does not open over a run started meanwhile, and two quick taps build it once.
-    await seed({ 'lantern-bank': '500' }); await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    // Round sixteen: Spark is a modifier, so the mode is Race, on the menu (night 8 opens it).
+    await seed({ 'lantern-bank': '500', 'lantern-night': '8' }); await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
     let release; const held = new Promise(done => { release = done; });
-    await page.route(/\/lantern\/modes\/spark\.js/, async route => { await held; return route.continue(); });
-    await page.click('#toModes'); await page.click('[data-mode="spark"]'); await page.click('[data-mode="spark"]');
-    await page.click('#modes .back'); await sleep(400); await page.click('#play'); await until(page, () => window.lanternState().playing, 'a night starts while the mode loads');
+    await page.route(/\/lantern\/modes\/race\.js/, async route => { await held; return route.continue(); });
+    await page.click('#menu [data-mode="race"]'); await page.click('#menu [data-mode="race"]');
+    await sleep(400); await page.click('#play'); await until(page, () => window.lanternState().playing, 'a night starts while the mode loads');
     release(); await until(page, () => window.lanternState().modeBuilds >= 1, 'the mode module arrives'); await sleep(500);
     st = await state(); assert.equal(st.screen, 'play', 'the late mode card does not cover the run'); assert.equal(await page.evaluate(() => window.lanternMode()), null, 'no mode is chosen');
     assert.ok(st.playing, 'the night goes on'); assert.equal(st.modeBuilds, 1, 'two quick taps build the mode once');
-    await page.unroute(/\/lantern\/modes\/spark\.js/);
+    await page.unroute(/\/lantern\/modes\/race\.js/);
     // Pause, then a double tap on Menu: the second tap does not reach the button under it on the menu.
     await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused');
     { const b = await page.locator('#toMenu').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y); }
@@ -4307,7 +4401,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern owner calls', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern owner calls', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
