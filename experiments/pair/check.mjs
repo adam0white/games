@@ -2,7 +2,7 @@
 // The pass lines from DESIGN.md that can be checked without a browser. Each "known bad" line runs a broken rule beside the
 // real one and must see the line break. With --mutate=NAME the whole check runs against that broken rule and must exit 1.
 // NAME: alwayshit oneside nomix noadapt leak unversioned unversionedpairs nomigrate nocolour peek nosalt trideas giftword
-//       hideleak onestop batchpeek labname noextra trkey pusherwins promoflat followshift clubopen
+//       hideleak onestop batchpeek labname noextra trkey pusherwins promoflat followshift clubopen twomains
 // The two-phone browser check (two pages, the real table code) is link-check.mjs; layout and the lab wire are in NOTES.md.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,8 +13,9 @@ import { tables, BANK as REAL_BANK, OPTION, DETAIL, CUE, FILLED, FUN, ANIMALS, s
 import { ICONS } from './art.js';
 import { pairPlay, CODE } from './bots.mjs';
 import * as realExtra from './extra.js';
+import { staticViews, judge, kindOf, LIMITS } from './screen-rule.js';
 
-export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey', 'pusherwins', 'promoflat', 'followshift', 'clubopen'];
+export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey', 'pusherwins', 'promoflat', 'followshift', 'clubopen', 'twomains'];
 const mutate = (process.argv.find(a => a.startsWith('--mutate=')) ?? '').split('=')[1] ?? '';
 if (mutate && !MUTATIONS.includes(mutate)) { console.log(`unknown mutation ${mutate}`); process.exit(2); }
 let failed = 0, passed = 0;
@@ -674,6 +675,26 @@ await line('13. the page: argue, follow and club go only through these paths (on
   assert.match(main, /link\.argue\(a\.n, ARGUES\.indexOf\(a\.v\), cleanTally\(a\.tallies\[seat\]\)\)/);
   assert.match(main, /link\.go\(f, room\); href = followHref\(f, room\);\n\s*await until\(\(\) => link\.state\.view\.go\[seat\]\?\.game === f, \d+\);/);
   assert.ok(!/event\([^;]*club\.code|event\([^;]*code\b/.test(main), 'a code goes to the lab');
+});
+
+// ---------------------------------------------------------------- 14. the screen rule (owner, 2026-12-03: less to take in, clear what is next)
+// screen-rule.js holds the rule and what is not counted. Here: every view index.html can show. The browser checks
+// (page-check.mjs, entry-check.mjs, link-check.mjs) run the same rule on the live page, with the buttons made at run time.
+const TWO_MAINS = html => html.replace('<button id="two" ', '<button id="two" class="main" ');
+const screenProblems = html => staticViews(html).filter(v => v.why).map(v => `${v.screen}${v.step ? '/' + v.step : ''}: ${v.why}`);
+await line(`14. every view of every screen: at most ${LIMITS.main} main action, ${LIMITS.actions} actions, ${LIMITS.quiet} quiet controls`, () => {
+  const html = mutate === 'twomains' ? TWO_MAINS(file('./index.html')) : file('./index.html');
+  const views = staticViews(html), p = screenProblems(html);
+  assert.ok(views.length >= 18 && ['menu', 'link', 'wait', 'more', 'end'].every(s => views.some(v => v.screen === s)), `only ${views.length} views read`);
+  assert.deepEqual(p, [], p.join(' | '));
+});
+await line('14. known bad: a second main button on the menu, a fourth action, and a fourth quiet link are each caught', () => {
+  assert.ok(screenProblems(TWO_MAINS(file('./index.html'))).some(x => x.startsWith('menu')), 'two mains passed');
+  const b = (cls, id) => ({ el: { tag: 'button', id, cls }, up: [] });
+  assert.ok(judge([b(['main'], 'a'), b([], 'b'), b([], 'c'), b([], 'd')]).why, 'four actions passed');
+  assert.ok(judge([b(['link'], 'a'), b(['quiet'], 'b'), b(['link'], 'c'), b(['link'], 'd')]).why, 'four quiet controls passed');
+  assert.equal(judge([b(['main'], 'a'), b([], 'b'), b([], 'c'), b(['link'], 'd'), b(['choice'], 'e')]).why, '');
+  assert.equal(kindOf({ tag: 'button', id: '', cls: ['main'] }, [{ tag: 'div', id: '', cls: ['more'] }]), null, 'a button in the folded area counted');
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);
