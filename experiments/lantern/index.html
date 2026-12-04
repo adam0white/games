@@ -91,6 +91,9 @@
     #modes h2 { font-size: 1.3em; }
   }
   .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: #05080f; pointer-events: none; }
+  body:is([data-bare="1"], [data-bare="2"], [data-bare="3"], [data-bare="4"]) #reedGlow { visibility: hidden; } /* round seventeen: Bare night hides, a screen reader still reads */
+  body:is([data-bare="2"], [data-bare="3"], [data-bare="4"]) :is(#say, #warn, #tip) { opacity: 0 !important; }
+  body:is([data-bare="3"], [data-bare="4"]) :is(#hearts, #fuelRow, #dawnBar, #modHud) { opacity: 0 !important; }
   #modHud { flex-basis: 100%; font-size: .72em; color: #ffd9a0; opacity: .9; } #modHud[hidden] { display: none; }
   #modSpark { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; min-width: 96px; min-height: 52px; border-radius: 26px; background: #ffb45a33; border-color: #ffb45a; touch-action: none; }
   body:not(:has(#hud[style*="block"])) #modSpark { display: none; }
@@ -382,6 +385,7 @@
   #menu.expanded .dareActions > * { flex: 1; min-width: 0; justify-content: center; font-size: .9em; overflow-wrap: anywhere; }
   /* Round fifteen: the dare buttons' own padding made them 94 px tall, which pushed the menu's foot row onto the boat at 360x640. */
   #menu.expanded .dareActions > .main { padding: .3em .45em; line-height: 1.15; }
+  #menu.expanded .dareActions > #dareAgain { flex-grow: 1.8; } /* round seventeen: the longest label takes the room, so the row is two lines, not four (360x640 tr) */
   #menu.expanded #menuDareAsk #dareAsk { display: flex; align-items: center; gap: .4em; margin-bottom: 3px; font-size: .88em; }
   #menu.expanded #menuDareAsk #dareAsk br { display: none; }
   #menu.expanded .lab-notice { font-size: 11px !important; margin: 0 !important; }
@@ -1081,6 +1085,7 @@ function show(name) {
   mod?.screen(name, $('modePanel'));
   // Round thirteen (a11y F8): a mode may name the run's first focus (Spark: its button), once the mode has shown it.
   if (play && mod?.focus) { const f = mod.focus(); if (f?.getClientRects().length) focusQuiet(f); }
+  if (name === 'menu' && duetChase) { duetChase = false; setView(opts.get('view'), false); } // round seventeen: Duet's chase view ends with the run
   if (name === 'menu' && mod) { if (mod.own) { s = create(1, stage); target = s.x; } mod = null; if (read('lantern-view', '2d') !== '2d') setView(read('lantern-view'), false); }
   if (name === 'menu' || name === 'modes') menu(); if (name === 'modes') modSheet(); if (name === 'controls') controls(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') { setDraw(); controls(); } if (name === 'controls') ctlDraw();
   screenFocus(name, from);
@@ -1111,7 +1116,7 @@ function screenFocus(name, from) {
 // Three ways to see the same river (notes #158, #159): 2d is this page's own drawing; 3d and first are drawn by view3d.js on a WebGL
 // canvas under this one, which then draws only what lies on top. lantern-view: '2d', '3d' or 'first'. The rules do not know the view.
 const VIEWS = ['2d', '3d', 'first'];
-let view = '2d', R3 = null, snap3 = true, loading3 = null, viewNote = '', viewPick = 0;
+let duetChase = false, view = '2d', R3 = null, snap3 = true, loading3 = null, viewNote = '', viewPick = 0;
 const canvas3 = $('c3');
 function markChoice(group, key, value) {
   for (const b of $(group).querySelectorAll('button')) {
@@ -1554,7 +1559,7 @@ const muteShow = () => { const b = $('mute'); if (!b) return; b.setAttribute('ar
 addEventListener('click', () => { if (!snd.ctx && soundOn && !playing) audio(); }); // the menu's loop starts with the first tap anywhere (a phone allows sound only from a tap); a tap that turned sound off starts nothing
 window.lanternSound = () => ({ on: soundOn, music: musicOn, master: master ? master.gain.value : null, ctx: snd.ctx?.state ?? null, menu: Boolean(menuSong?.on), water: waterGain ? waterGain.gain.value : null }); // read by the browser checks
 window.lanternMusic = () => song && { ...song.melody, bare: song.bare, step: song.step, next: song.next, STEP: song.STEP, HALF: song.HALF, now: snd.ctx?.currentTime, ctx: snd.ctx?.state, log: song.log.slice(-80) }; // read by the browser checks
-const tone = (freq, dur, vol, type = 'sine', slide = 0) => { if (snd.ctx) snd.tone(freq, dur, vol, type, slide); }; // slide was dropped here before, so the crash sounds never slid
+const tone = (freq, dur, vol, type = 'sine', slide = 0) => { if (snd.ctx && bareStep() < 4) snd.tone(freq, dur, vol, type, slide); }; // slide was dropped here before, so the crash sounds never slid
 const scale = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 
 // Practice uses the same river and keeps its state and score separate from a night.
@@ -1700,6 +1705,11 @@ function begin({ replay, challenge = null } = {}) {
   const story = !tutor && !mod && !endless && !tower;
   run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.reward = Mods.reward(run.pick); // round seventeen: a pick of knob steps
   duetFingers.clear(); $('modSpark').hidden = !run.ids.includes('spark'); $('modHud').hidden = !run.ids.length;
+  // Round seventeen: in first person the second boat sits beside the eye, outside the view (at the boat's row the view spans about
+  // ±0.04 river units; the rope holds the boats 0.1 to 0.4 apart), so a Duet run plays in the 3D chase view and says so. The saved view
+  // does not change; the next run without Duet, or the menu, goes back to it.
+  if (run.ids.includes('duet') && view === 'first') { duetChase = true; setView('3d', false); }
+  else if (duetChase && !run.ids.includes('duet')) { duetChase = false; setView(opts.get('view'), false); }
   halfArmed = s.light >= 0.6; reedOn = false;
   lowSaid = run.ids.includes('spark'); // Spark's flame never runs out: no low-flame warning
   clearTimeout(lowTimer);
@@ -1709,7 +1719,7 @@ function begin({ replay, challenge = null } = {}) {
   $('tip').textContent = ''; shown = ''; show('play'); hud(); pushRun();
   const grade = Number(gradeOf(mod?.id === 'duet' ? { stage: s.night } : s).toFixed(3));
   if (tutor) { floor = 0; rec.start({ ...opts.snapshot(), view, mode: 'tutorial', night: 0, grade, light: 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); return; }
-  if (run.ids.includes('duet')) setTimeout(() => { if (playing && runHas('duet') && s.t < 5) say(t('duetHelp'), 4500); }, 2000); // round sixteen
+  if (run.ids.includes('duet')) setTimeout(() => { if (playing && runHas('duet') && s.t < 5) say(duetChase ? `${t('duetChase')} ${t('duetHelp')}` : t('duetHelp'), duetChase ? 6500 : 4500); }, 2000); // round sixteen
   if (s.lesson && lessonRun()) say(t('lessonFeed'), 2600); // as the boat starts; the first ember is already ahead of the bow. Said until the first catch, not on every retry
   else if (s.gentle && s.stage === 1 && !introDone) $('say').style.opacity = 0;
   else {
@@ -3236,7 +3246,7 @@ function wreck(now) {
 }
 // 3D and first person. The WebGL canvas holds the river; this one holds what lies on top of it, placed where the 3D picture says.
 const rgb = t => t.split(',').map(v => v / 255), hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-const markHazards = () => playing && s.gentle && opts.get('outline') === '1';
+const markHazards = () => playing && s.gentle && opts.get('outline') === '1' && bareStep() < 1;
 // Round fourteen (a blind phone player saw rock rims through the menu's buttons, Settings' title and the shop): the hazard outlines are
 // for the river in play. Behind a menu, card or sheet the river keeps its plain look, so no bright rim shows through a see-through button.
 // A floe as a hazard (round fourteen: the glossy disc read as a pickup, like the blue shield light): an angular plate whose valleys sit on
@@ -3253,7 +3263,11 @@ function iceShard(q, x, y, R, dpr, seed, rim) {
   path(); q.strokeStyle = '#13222c'; q.lineWidth = 3 * dpr; q.stroke();
   if (rim) { q.strokeStyle = '#e8f4fa'; q.lineWidth = 1.5 * dpr; q.stroke(); }
 }
-function rimOn() { return opts.get('outline') === '1' && screen === 'play'; }
+function rimOn() { return opts.get('outline') === '1' && screen === 'play' && bareStep() < 1; }
+// Round seventeen: Bare night's step in this run (0 when it is off, or outside a story night in play). It never writes a setting: the
+// outlines, the HUD and the sound come back as they were when the run ends. What it hides from sight stays in the page for screen
+// readers (opacity, never display or hidden; body[data-bare] in the style).
+function bareStep() { return playing && !mod && !tutor && run?.s === s ? run.v.bare ?? 0 : 0; }
 const fxAge = (fx, now) => fx ? Math.max(0, (now - fx.time) / 1000) : Infinity;
 const recoil = now => reducedMotion.matches ? 0 : Math.max(0, 1 - fxAge(impactFx, now) / 0.22) ** 2;
 function drawContact(now, project, fx, radius) {
@@ -3413,7 +3427,7 @@ function draw3(now, dt, dawn, day) {
   }
   if (markHazards()) drawHazards(g, s, at, dpr);
   if (first && playing && !crash) besideMarks(now, at);
-  if (playing && opts.get('outline') === '1' && !fog(s, s.y)) waterRings(at, first);
+  if (playing && opts.get('outline') === '1' && bareStep() < 1 && !fog(s, s.y)) waterRings(at, first);
   clearHud(now, at);
   if (modRun() && !looking) modMarks(g, run, at, row, now, { bot: s.y - 0.4, top: s.y + 2.6, dpr }); // round sixteen: Tide's channel, Gale's wind, Duet's rope
   if (s.tower) for (let f = 1; f < FLOORS; f++) { // each floor's ledge, with its number
@@ -3599,7 +3613,7 @@ function draw(now) {
   const lit = litRun() && !looking, band = lit ? 1 : Math.min(1, s.light * 3), ramp = lit ? LIT_RAMP : 0.38;
   const routeEnd = lit ? s.y + litEnd(by, now) : s.y + (by - H * reach) / unit, bandTop = lit ? sy(routeEnd) : H * reach;
   if (!looking) litAhead = routeEnd - s.y;
-  if (!looking && s.light > 0) {
+  if (!looking && s.light > 0 && bareStep() < 2) {
     const blue = g.createLinearGradient(0, bandTop, 0, by);
     blue.addColorStop(0, '#20364900'); blue.addColorStop(0.24, '#203649');
     blue.addColorStop(0.73, '#203649c0'); blue.addColorStop(1, '#20364900');
@@ -3763,6 +3777,7 @@ function frame(now) {
   $('hearts').classList.toggle('hit', fxAge(impactFx, now) < 0.45);
   if (!paused && !(s.over && s.over !== 'dawn')) burn(fire0, skin('flame')[0], dt, Math.max(-0.5, Math.min(0.5, (target - s.x) * 4)), s.light);
   shake = Math.max(0, shake - dt * 3); glow = Math.max(0, glow - dt * 2);
+  const bare = String(bareStep()); if (document.body.dataset.bare !== bare) document.body.dataset.bare = bare; // round seventeen: Bare night's layers (style)
   for (const p of sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; } sparks = sparks.filter(p => p.life > 0);
   if (snd.ctx) { water.frequency.value = 400 + 500 * Math.min(1.4, s.y / GOAL); waterGain.gain.value = playing ? 0.05 + 0.14 * Math.max(fall(s, s.y), fall(s, s.y + 0.8)) : 0; master.gain.value = soundOn ? 1 : 0; menuSong.set(soundOn && musicOn && !playing && !document.hidden); droneGain.gain.value = playing ? 0.05 * (1 - s.light) : 0;
     // The endless river has no dawn, so its music fills out over two and a half minutes and stays in the night's key.
