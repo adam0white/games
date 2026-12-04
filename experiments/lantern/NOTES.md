@@ -2589,7 +2589,9 @@ Known artefacts and open tuning (unresolved, measured only by bots):
 - Tide clears more than no modifier (night 10: 20% against 5%). Raising the slack-water burn (1.6 to 2.0) was considered, not measured,
   not made.
 - Drought pays less a minute than none at night 50 without stats (35.9 against 43.2); with stats it pays a little more (51.0 against 48.4).
-- One heart with stats clears 0% at night 50; gale+ice+skittish pays little past night 10. Both are honest but harsh.
+- Thin ice pays less a minute than none at night 50 without stats (39.6 against 43.2). Pay a minute scales with the reward, so
+  singles could be retuned by arithmetic (Thin ice about 1.65, One heart about 1.7); not done this round.
+- One heart with stats clears 0% at night 50 and pays less than none (39.5 against 48.4); gale+ice+skittish pays little past night 10. Both are honest but harsh.
 
 **Performance** (`perf.mjs`, headless Chromium, 414x774, 6x CPU throttle; rAF work p95 and frame p95, ms; headless frames are vsync
 bound at 66.7 or 100 ms, so frame p95 is coarse). Before (origin): story 2D work 2.4 and 2.5, frame 66.7 (both runs ended on the result
