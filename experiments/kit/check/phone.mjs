@@ -632,7 +632,9 @@ const GAMES = {
     for (const id of ['burst', 'freeze', 'ghost']) await pick(page, id);
     await pick(page, 'bolt'); assert.match(await page.textContent('#got'), /Only 3 crashes at a time/); assert.deepEqual(JSON.parse((await saved())['lantern-crash']), ['burst', 'freeze', 'ghost']);
     await pick(page, 'ghost'); await pick(page, 'freeze'); assert.deepEqual(JSON.parse((await saved())['lantern-crash']), ['burst']);
-    await page.click('.back'); await page.click('#play'); await page.evaluate(() => { const s = window.lanternSim(); s.hearts = 1; s.shield = 0; s.safe = 0; s.x = 5; });
+    // Round fifteen: a saved Classic river is no longer read, so this night is gentle and its reeds push the boat back; the bank breaks it
+    // only on a classic river.
+    await page.click('.back'); await page.click('#play'); await page.evaluate(() => { const s = window.lanternSim(); s.gentle = false; s.hearts = 1; s.shield = 0; s.safe = 0; s.x = 5; });
     await until(page, () => window.lanternState().crash === 'burst', 'a crash plays the crash switched on');
     await until(page, () => window.lanternState().screen === 'card', 'crash card'); await page.click('#toMenu');
     // The victory pack (note #96): up to three on, and dawn plays one of them. lantern-win is a JSON list of ids.
@@ -1104,7 +1106,8 @@ const GAMES = {
     // Erase everything (note #73, tester tools): two taps; every lantern- key goes and nothing else.
     await page.click('[data-test="reset"]'); assert.ok(Object.keys(await saved()).length > 3, 'one tap erases nothing');
     await Promise.all([page.waitForEvent('load'), page.click('[data-test="reset"]')]);
-    const fresh = await saved(); assert.deepEqual(Object.keys(fresh), ['lantern-start'], 'every lantern- key is gone; a new player gets a first ability');
+    // Round fifteen: the reload after the erase is a new player's first screen, How to play, which marks itself seen.
+    const fresh = await saved(); assert.deepEqual(Object.keys(fresh).sort(), ['lantern-howto-seen', 'lantern-start'], 'every lantern- key is gone; a new player gets a first ability');
     assert.ok(ABILITY.includes(fresh['lantern-start'])); assert.ok((await state()).owned.includes(fresh['lantern-start']), 'a new player owns the first ability'); assert.equal(await page.evaluate(() => localStorage.getItem('notes.k')), 'check', 'the tester link stays');
     st = await state(); assert.equal(st.bank, 0); assert.equal(st.opened, 1);
     // Turkish: ?lang=tr draws the menu in Turkish; the globe button brings English back without a reload.
@@ -1112,8 +1115,11 @@ const GAMES = {
     await until(page, () => document.querySelector('#menu h1').textContent === 'Fener', 'the Turkish menu');
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'tr');
     assert.equal(await page.textContent('#toShop b'), 'Mağaza'); assert.equal(await page.textContent('#toBoard'), 'Sıralama');
-    assert.ok(await page.evaluate(() => document.getElementById('menu').classList.contains('compact')), 'after the erase: the compact first screen'); assert.equal(await page.textContent('#moreOptions'), 'Daha fazla'); await page.click('#moreOptions');
-    await page.click('#toModes'); assert.deepEqual(await page.$$eval('#modes a.mode', as => as.map(a => a.getAttribute('href'))), [], 'no mode is a link away now'); assert.deepEqual(await page.$$eval('#modes button.mode', bs => bs.map(b => [b.dataset.mode, b.textContent])), [['tide', 'Fener: Gelgit'], ['spark', 'Fener: Kıvılcım'], ['duet', 'Fener: Düet'], ['flame', 'Alevi Devret'], ['race', 'Fener Yarışı']], 'Race, Spark, Tide, Duet and Pass the Flame are chosen inside Lantern'); await page.click('#modes .back');
+    // Round fifteen: after the erase the whole menu shows at once, with no More.
+    assert.ok(await page.evaluate(() => !document.getElementById('menu').classList.contains('compact')), 'after the erase: the whole menu'); assert.ok(await page.isHidden('#moreOptions'), 'no More');
+    await page.click('#toModes'); assert.deepEqual(await page.$$eval('#modes a.mode', as => as.map(a => a.getAttribute('href'))), [], 'no mode is a link away now'); assert.deepEqual(await page.$$eval('#modes button.mode', bs => bs.map(b => [b.dataset.mode, b.textContent])), [['tide', 'Fener: Gelgit'], ['spark', 'Fener: Kıvılcım'], ['duet', 'Fener: Düet']], 'Spark, Tide and Duet are chosen inside Lantern'); await page.click('#modes .back');
+    // Round fifteen: Race and Pass the Flame are the menu's Multiplayer row.
+    assert.deepEqual(await page.$$eval('#menu button.mode', bs => bs.filter(b => b.getClientRects().length).map(b => b.dataset.mode)), ['race', 'flame'], 'Race and Pass the Flame are on the menu');
     await page.click('#menuLanguage');
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
     assert.equal(await page.textContent('#menu h1'), 'Lantern'); assert.equal(await page.textContent('#toShop b'), 'Shop');
