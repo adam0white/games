@@ -2544,6 +2544,78 @@ const GAMES = {
     await open({ ...returning, 'lantern:set:lamp': 'band' }, '&light=flame'); await play();
     assert.ok((await at(1)).lit, '?light=flame still lights by the flame');
   },
+  async 'lantern round eighteen-B'(page) {
+    // Round eighteen-B (NOTES.md, "Round eighteen-B"). Owner: "Beating the last night should unlock truly game breaking stuff; knob for more
+    // nights ..., knobs for knobs and menus and graphics and even useless ones", and dawns 10 to 49 that open things. Each part fails on
+    // origin/main c5e90b7d (no beyond group, no look rows, no #weird, no lantern-beyond, a dawn card that names only modes and knobs).
+    const base0 = { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern-name': 'Ada', 'lantern:set:howto': '0' };
+    const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.route('**/lab-api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' }));
+    const open = async (entries, query = '?lang=en') => {
+      await page.goto(`${base}/lantern/?lang=en`); await page.waitForLoadState('networkidle');
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/${query}`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+    };
+    const key = k => page.evaluate(k => localStorage.getItem(k), k);
+    const sheet = async () => { await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers'); };
+    const size0 = page.viewportSize() ?? { width: 390, height: 844 };
+    // 1. A fresh save sees no beyond group and no look; a night-50 save that beat night 50 sees Hull and the eighteen page knobs at once,
+    // and every look of the dawns before it.
+    await open({ ...base0, 'lantern-night': '1' }); await sheet();
+    assert.equal(await page.locator('#modGroup-beyond').count(), 0, 'a fresh save has no beyond group');
+    assert.equal(await page.locator('#modList [data-look]').count() + await page.locator('#modList [data-mod="hull"]').count(), 0, 'and no look and no Hull');
+    const owner = { ...base0, 'lantern-night': '50', 'lantern-best-50': '100', 'lantern-best-49': '100' };
+    await open(owner); await sheet();
+    assert.equal(await page.locator('#modGroup-beyond').count(), 1, 'night 50 beaten: the beyond group');
+    assert.equal(await page.locator('#modList [data-mod="hull"] .stepper').count(), 1, 'Hull has a stepper');
+    assert.equal(await page.locator('#modList [role=group]:has(#modGroup-beyond) [data-look]').count(), 18, 'eighteen page knobs past the last night');
+    assert.equal(await page.locator('#modList [role=group]:has(#modGroup-looks) [data-look]').count(), 12, 'every look of dawns 10 to 49');
+    // A useless knob says ×1 and does what it says: Stars on the banks.
+    await page.click('#modList [data-look="stars"] button[data-dir="1"]');
+    assert.equal(await key('lantern:set:look_stars'), '7', 'a page knob is a setting');
+    assert.equal(await page.textContent('#modList [data-look="stars"] .x'), '×1', 'and pays ×1');
+    // 2. More nights: the Later night arrow goes past 50, a dawn there opens the night `more` ahead, and lantern-night stays at 50.
+    await page.click('#modList [data-look="more"] button[data-dir="1"]'); await page.click('#modList [data-look="more"] button[data-dir="1"]');
+    assert.equal(await key('lantern:set:look_more'), '2', 'More nights at +2');
+    await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+    await page.click('#more'); assert.equal(await page.textContent('#play'), 'Play night 51', 'the arrow goes past 50');
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'night 51');
+    assert.equal(await page.evaluate(() => window.lanternSim().stage), 51, 'night 51 is played');
+    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 99; s.bonus = 1000; }); await until(page, () => window.lanternState().screen === 'card', 'dawn on night 51', 15000);
+    assert.equal(await page.textContent('#go'), 'Play night 53', 'the next night is two ahead');
+    assert.deepEqual([await key('lantern-beyond'), await key('lantern-night')], ['53', '50'], 'lantern-beyond holds it; lantern-night stays at 50');
+    assert.equal(await page.locator('#dareRow:not([hidden])').count(), 0, 'no dare from a night past 50');
+    // 3. A dawn that opens a look names it in one line and Try it puts it on.
+    const nine = { ...base0, 'lantern-night': '10' }; for (let n = 1; n <= 9; n++) nine[`lantern-best-${n}`] = '100';
+    await open(nine); await page.click('#play'); await until(page, () => window.lanternState().playing, 'night 10');
+    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 99; s.bonus = 1000; }); await until(page, () => window.lanternState().screen === 'card', 'dawn on night 10', 15000);
+    assert.equal(await page.textContent('#modeNewText'), 'New at this dawn: Boat trail: Sparks, Ribbon.', 'the dawn card names the trail');
+    await page.click('#modeNewGo'); await until(page, () => window.lanternState().screen === 'modes', 'Try it opens Modifiers');
+    assert.equal(await key('lantern:set:look_trail'), 'ribbon', 'Try it puts the trail on');
+    // 4. Every graphics and menu knob at its extreme, at 360x640 and 414x774, in English and Turkish: the game loads, a run starts and
+    // ends, the pause button is reachable, and the reset button is upright, in view, on top, and puts them back.
+    const extreme = { 'lantern:set:look_colour': 'invert', 'lantern:set:look_wire': 'on', 'lantern:set:look_pixel': 'x16', 'lantern:set:look_flip': 'turned', 'lantern:set:look_giant': 'x4', 'lantern:set:look_tiles': 'x1.3', 'lantern:set:look_menuflip': 'on', 'lantern:set:look_font': 'hand', 'lantern:set:look_title': 'backwards', 'lantern:set:look_palette': 'ink' };
+    for (const [width, height] of [[360, 640], [414, 774]]) for (const lang of ['en', 'tr']) {
+      await page.setViewportSize({ width, height });
+      await open({ ...owner, ...extreme }, `?lang=${lang}`);
+      const at = `${width}x${height} ${lang}`;
+      const reset = async () => page.evaluate(() => { const b = document.getElementById('weird'), r = b.getBoundingClientRect(), cs = getComputedStyle(b), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { shown: !b.hidden && r.width > 0, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, upright: cs.transform === 'none' && cs.filter === 'none', onTop: hit === b, tall: r.height >= 44, text: b.textContent }; });
+      const r0 = await reset();
+      assert.deepEqual({ ...r0, text: undefined }, { shown: true, inView: true, upright: true, onTop: true, tall: true, text: undefined }, `the reset button on the menu (${at}, ${JSON.stringify(r0)})`);
+      assert.equal(r0.text, lang === 'tr' ? 'Tuhaflıkları sıfırla' : 'Reset the weird stuff', `its words (${at})`);
+      await page.click('#play'); await until(page, () => window.lanternState().playing, `a run with every weird knob (${at})`);
+      assert.equal(await page.locator('#weird:not([hidden])').count(), 0, `no reset button while the run plays (${at})`);
+      await page.click('#pause'); await until(page, () => window.lanternState().paused, `pause is reachable (${at})`);
+      const r1 = await reset(); assert.ok(r1.shown && r1.inView && r1.onTop, `the reset button on the pause card (${at}, ${JSON.stringify(r1)})`);
+      await page.click('#go'); await until(page, () => window.lanternState().playing && !window.lanternState().paused, `the run goes on (${at})`);
+      await page.evaluate(() => { const s = window.lanternSim(); Object.assign(s, { safe: 600, rocks: [] }); s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, `the run ends (${at})`, 15000);
+      await page.click('#weird');
+      const back = await page.evaluate(() => ({ set: ['colour', 'wire', 'pixel', 'flip', 'giant', 'tiles', 'menuflip', 'font', 'title', 'palette'].map(id => localStorage.getItem(`lantern:set:look_${id}`)), flip: document.body.dataset.menuflip, filter: document.getElementById('c').style.filter, transform: document.getElementById('c').style.transform, hidden: document.getElementById('weird').hidden }));
+      assert.deepEqual(back, { set: ['x1', 'off', 'x1', 'x1', 'x1', 'x1', 'off', 'x1', 'x1', 'x1'], flip: 'off', filter: '', transform: '', hidden: true }, `the reset button puts them back (${at})`);
+    }
+    await page.setViewportSize(size0);
+    assert.deepEqual(errors, [], 'no page errors');
+  },
   async 'lantern round eighteen'(page) {
     // Round eighteen-A (NOTES.md, "Round eighteen-A"). Owner: "The stats are just more modifiers, no? ... should we turn those into ones
     // that discount the earned embers?". The shop sells no stat; a save that bought stats keeps them for good under lantern-stats-free,
@@ -4502,7 +4574,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
