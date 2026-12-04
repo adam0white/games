@@ -77,8 +77,6 @@ main { padding-bottom: 56px; }
 .text { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 14px 16px 16px; min-width: 0; }
 .name { font-weight: normal; font-size: 21px; line-height: 1.15; color: var(--amber); letter-spacing: .01em; }
 .line { font-size: 15px; line-height: 1.4; color: #ded7c9; }
-.startHere { order: -1; font: 500 12.5px/1.3 var(--sans); color: var(--dim); } /* after the name in the page, above it on screen */
-.startHere b { font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--amber); }
 /* Under the line: one fact, and who plays. Not buttons: an outline for the fact, plain words for the players. */
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: auto; padding-top: 6px; font: 500 12.5px/1.25 var(--sans); color: var(--dim); }
 .fact { border: 1px solid #ffffff2e; border-radius: 6px; padding: 3px 7px; }
@@ -134,18 +132,20 @@ main { padding-bottom: 56px; }
 .trailer .text { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 64px; align-content: start; align-items: center; gap: 4px 12px; margin-top: -64px; padding: 0 14px 14px; min-height: var(--text, 0px); }
 .trailer .name { grid-area: 1 / 1; font-size: clamp(28px, 7vw, 46px); text-shadow: 0 1px 8px #000; }
 .trailer .go { grid-area: 1 / 2; margin: 0; padding: 12px 22px; }
-.trailer .startHere, .trailer .line, .trailer .meta { grid-column: 1 / -1; }
-.trailer .startHere { grid-row: 2; margin-top: 6px; } .trailer .line { grid-row: 3; } .trailer .meta { grid-row: 4; margin-top: 0; padding-top: 2px; }
+.trailer .line, .trailer .meta { grid-column: 1 / -1; }
+.trailer .line { grid-row: 2; margin-top: 6px; } .trailer .meta { grid-row: 3; margin-top: 0; padding-top: 2px; }
+.meta .how { flex-basis: 100%; } /* who plays on its own row, so one way and four ways take the same room */
 .trailer .line { font-size: 15px; color: var(--paper); }
 /* The strip under the Trailer has one picture per game in the filter. The game showing is outlined in amber and
-   lifted. The others are dimmed. On narrow phones the full set needs two rows to keep every target 44 px wide. */
-.dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin-top: 6px; }
-@media (max-width: 359px) { .dots { margin-inline: -12px; gap: 0; } } /* seven 44 px picks fit at 320 px */
-@media (max-width: 449px) { .dots:has(.dot:nth-child(8)) { max-width: 258px; margin-inline: auto; } }
-.dot { position: relative; flex: 1 0 44px; max-width: 50px; height: 56px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
-.thumb { position: absolute; left: 50%; top: 50%; width: 36px; height: 45px; margin: -22.5px -18px; border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .55; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, transform .15s, border-color .15s; }
+   lifted. The others are dimmed. The strip is one row (owner, 2026-12-04: "Keep games one line there, so the daily is
+   also above the fold on mobile"): with nine games on a phone each pick is narrower than 44 px, so the picks share the
+   row's width and the pictures shrink with them. Swiping the picture turns the games too. */
+.dots { display: flex; flex-wrap: nowrap; justify-content: center; gap: 0; margin-top: 6px; }
+@media (max-width: 359px) { .dots { margin-inline: -12px; } }
+.dot { position: relative; flex: 1 1 0; min-width: 0; max-width: 50px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.thumb { position: absolute; left: 50%; top: 50%; width: min(36px, 100% - 5px); aspect-ratio: 4 / 5; transform: translate(-50%, -50%); border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .55; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, transform .15s, border-color .15s; }
 .dot:hover .thumb { opacity: .85; }
-.dot[aria-pressed="true"] .thumb { opacity: 1; border: 2px solid var(--amber); transform: scale(1.12); }
+.dot[aria-pressed="true"] .thumb { opacity: 1; border: 2px solid var(--amber); transform: translate(-50%, -50%) scale(1.12); }
 .turn { display: none; position: absolute; top: calc(var(--h) / 2 - 24px); width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 50%; background: #0b0d14b3; color: var(--paper); cursor: pointer; }
 .turn::before { content: ''; position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: translate(-30%, -50%) rotate(45deg); }
 .turn.next::before { transform: translate(-70%, -50%) rotate(-135deg); }
@@ -161,7 +161,6 @@ main { padding-bottom: 56px; }
   .trailer .shot::after { content: none; }
   .trailer .shot img { inset: 0 0 0 auto; width: var(--pic); height: 100%; object-fit: contain; object-position: 50% 50%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%); mask-image: linear-gradient(90deg, transparent, #000 7%); }
   .trailer .text { position: absolute; inset: 0 auto 0 0; width: calc(100% - var(--pic)); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 9px; margin: 0; padding: 28px 28px 28px 84px; min-height: 0; text-shadow: 0 1px 6px #000a; }
-  .trailer .startHere { order: -1; margin: 0; }
   .trailer .line { font-size: 17px; }
   .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
 }
@@ -169,7 +168,7 @@ main { padding-bottom: 56px; }
 @media (max-height: 500px) and (min-width: 560px) {
   .top { padding-top: 10px; } .top h1 { font-size: 26px; } .title p { display: none; }
   .head { margin: 8px 0; }
-  .trailer .line, .trailer .startHere { display: none; }
+  .trailer .line { display: none; }
 }
 /* Under "With a friend": the small games have two-player games too. */
 .also { display: block; margin: 14px 0 0; padding: 12px 2px; color: var(--amber); font: 500 15px/1.4 var(--sans); text-underline-offset: 3px; }

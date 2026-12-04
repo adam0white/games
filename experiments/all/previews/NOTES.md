@@ -6,7 +6,22 @@ and a loop (`<slug>-loop.webp`, animated WebP, 4:5). `../capture.mjs` makes the 
 file) and frames a second. A loop and its stills use the same source frames, so a card does not jump when its loop
 fades in.
 
-## 2026-12-04 — Body Defense and Intern to CEO
+## 2026-12-04, second pass: Body Defense and Intern to CEO
+
+The owner on the first previews below: "The animations for these games aren't good." Both were replaced the same day
+(`../recipes2.mjs`, loaded by `capture.mjs`; `node capture.mjs defence intern`).
+
+- **Body Defense** is real play on the live page. The recipe builds a Gut run with the game's own sim (every spot
+  opened and grown once, played on to the calm after wave 3), stores it the way the page stores it, resumes it with
+  hints, names, story and training off, and films wave 4 once ten invaders are in the vessels. `verify` wants the wave
+  still running and the tissue alive.
+- **Intern to CEO** is not play. The game is mostly words and buttons, which do not read at card size, so the loop
+  shows the game's own five chapter pictures (`intern/art.js`, lamp theme) in chapter order, 1.3 s each, over a
+  five-step stair with a figure that climbs one step per chapter. `verify` wants all five pictures drawn.
+- One candidate each, picked by the lead by eye from a contact sheet; no blind judging this time. `focus` in `hub.js`
+  moved to 42 (Body Defense) and 34 (Intern to CEO) so the phone's wide cut keeps the fight and the chapter picture.
+
+## 2026-12-04, first pass (replaced above)
 
 The first root previews for these two games use their illustrated small-page loops from `experiments/small/arrivals.js` at `bef12156`. The artwork was rendered offline in a 96 × 120 crop. The loops were sampled at 10 fps and the stills use their first frames. Body Defense starts with open eater cells and bacteria approaching. Intern to CEO starts with the contact set and the lamp lit.
 

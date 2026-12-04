@@ -744,6 +744,8 @@ const GAMES = {
     GAMES[key] = entry;
   }
 }
+// 2026-12-04: Body Defense and Intern to CEO (recipes2.mjs).
+Object.assign(GAMES, await (await import('./recipes2.mjs')).make({ sleep }));
 
 function size(file) { return statSync(file).size; }
 
