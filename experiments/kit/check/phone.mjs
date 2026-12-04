@@ -2500,10 +2500,10 @@ const GAMES = {
     // dawn), so they left this list; a ?mode= link to one of them opens the menu with that modifier on.
     const modes = () => page.evaluate(() => [...document.querySelectorAll('#menuTools .opt')].map(o => { const b = o.querySelector('button'); return [b.id || b.dataset.mode, o.classList.contains('locked') ? (o.querySelector('small.lock') ?? b.querySelector('small')).textContent : 'open']; }));
     await open({ 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-music': '0' });
-    assert.deepEqual(Object.fromEntries(await modes()), { daily: 'open', endless: 'Opens next, when you reach dawn on night 3.', flame: 'Locked. Opens when you reach dawn on night 6.', race: 'Locked. Opens when you reach dawn on night 7.' }, 'one mode open, the rest say their dawn');
-    assert.equal(await page.textContent('#modesNow'), 'Opens at your first dawn', 'the Modifiers tile says when it opens');
+    assert.deepEqual(Object.fromEntries(await modes()), { daily: 'open', endless: 'Locked. Opens when you reach dawn on night 3.', flame: 'Opens next, when you reach dawn on night 1.', race: 'Locked. Opens when you reach dawn on night 2.' }, 'one mode open, the rest say their dawn (round seventeen: multiplayer first)');
+    assert.equal(await page.textContent('#modesNow'), 'Opens when you reach dawn on night 4', 'the Modifiers tile says when it opens (round seventeen: dawn 4)');
     await open({ ...returning, 'lantern-best-endless': '40', 'lantern-mode-duet:save': '{}' });
-    assert.deepEqual((await modes()).filter(([, v]) => v === 'open').map(([id]) => id).sort(), ['daily', 'endless'], 'night 3 opens Endless');
+    assert.deepEqual((await modes()).filter(([, v]) => v === 'open').map(([id]) => id).sort(), ['daily', 'endless', 'flame', 'race'], 'night 3 opens Endless (round seventeen: and Pass the Flame and Race, from dawns 1 and 2)');
     // Links into a mode work for a new player.
     await open({ 'lantern-music': '0' }, '&mode=race'); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode(), 'the race card');
     assert.equal((await page.evaluate(() => window.lanternMode().id)), 'race', '?mode=race opens for a new player');
@@ -2702,10 +2702,10 @@ const GAMES = {
     assert.deepEqual(await page.evaluate(() => window.lanternSim().mods), ['tide', 'gale'], 'the run carries the stack');
     assert.equal(await page.textContent('#modHud'), `Embers ×${x}`, 'the HUD shows the multiplier');
     await until(page, () => window.lanternState().progress > 0.002, 'the boat moves', 5000);
-    await page.evaluate(() => { const s = window.lanternSim(), goal = (s.y + (s.bonus || 0)) / window.lanternState().progress; s.bonus = 0.3 * goal - s.y; s.taken = 10; s.safe = 0; s.hearts = 1; s.shield = 0; s.field = 0; s.x = 5; });
+    await page.evaluate(() => { const s = window.lanternSim(), goal = (s.y + (s.bonus || 0)) / window.lanternState().progress; s.bonus = 0.3 * goal - s.y; s.taken = 40; s.safe = 0; s.hearts = 1; s.shield = 0; s.field = 0; s.x = 5; });
     await until(page, () => window.lanternState().screen === 'card', 'the night ends', 15000);
     assert.ok((await page.textContent('#line')).includes(`Modifiers: Tide ×1, Wind 30%. Embers ×${x}.`), 'the result line names the stack');
-    assert.match(await page.textContent('#bankParts'), new RegExp(`for modifiers ×${x}`), 'the parts show the multiplier');
+    assert.match(await page.textContent('#bankParts'), new RegExp(`for modifiers ×${x}`), 'the parts show the multiplier'); // round seventeen: Tide x1 with Wind 30% pays ×0.95, so 40 embers (not 10, which rounds to the same) show the part
     for (let i = 0; i < 60 && !labSent(page).slice(from).some(r => r.game === 'lantern' && r.kind === 'run'); i++) await sleep(100);
     const rec = labSent(page).slice(from).find(r => r.game === 'lantern' && r.kind === 'run');
     assert.ok(rec && rec.data.start.mods === 'tide+gale' && rec.data.start.reward === x && rec.data.start.mod_tide === '1', `the record: ${JSON.stringify(rec?.data.start)}`);
@@ -2766,7 +2766,7 @@ const GAMES = {
     await open({ ...returning, 'lantern-night': '1' }); await menuUp(); await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
     const exp = await page.evaluate(() => [...document.querySelectorAll('#modList [data-mod]')].filter(b => b.getClientRects().length).map(b => b.dataset.mod));
     assert.ok(['tide', 'spark', 'duet'].every(id => exp.includes(id)), `Modifiers holds Tide, Spark and Duet (${exp})`);
-    assert.equal(await page.textContent('#modesNow'), 'Opens at your first dawn', 'the Modifiers tile says when they open');
+    assert.equal(await page.textContent('#modesNow'), 'Opens when you reach dawn on night 4', 'the Modifiers tile says when they open (round seventeen: dawn 4)');
     // 3. Mute: one press silences every sound (the master gain to 0), is kept under lantern:set:sound, holds after a reload; a second press
     // brings it back.
     await open(); await menuUp(); await page.click('h1'); await sleep(300);
@@ -3376,9 +3376,8 @@ const GAMES = {
     await until(page, () => window.lanternState().screen === 'card', 'the dawn card', 8000);
     // Round sixteen: Tide is a modifier, so the first dawn opens the modifiers and its button opens their sheet; the old Tide page
     // (?mode=tide&old=1) carries on the check.
-    assert.equal(await page.textContent('#modeNewText'), 'Modifiers are open: harder nights that pay more embers.');
-    assert.equal(await page.textContent('#modeNewGo'), 'See the modifiers');
-    await page.click('#modeNewGo'); await until(page, () => window.lanternState().screen === 'modes', 'the Modifiers sheet');
+    // Round seventeen: multiplayer opens first, so the first dawn opens Pass the Flame; the modifiers open at dawn 4 (round seventeen check).
+    assert.match(await page.textContent('#modeNewText'), /^Pass the Flame is open\./);
     await page.goto(`${base}/lantern/?mode=tide&old=1&lang=en`); await until(page, () => window.lanternMode()?.id === 'tide', 'Lantern Tide');
     // 6. A side mode's result has Menu beside Back to the mode. 4: no result card focuses a text field.
     await until(page, () => window.lanternState().playing || window.lanternState().screen === 'mode', 'Lantern Tide opens');
@@ -3453,8 +3452,8 @@ const GAMES = {
     await open('en', { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-music': '0' }); await page.click('#toModes');
     assert.equal(await focused(), 'modes h2');
     const order = await page.evaluate(() => [...document.querySelectorAll('#modList [data-mod]')].filter(b => b.getClientRects().length).map(b => b.dataset.mod));
-    assert.deepEqual(order, ['tide', 'gale', 'restless', 'spark', 'moonless', 'drought', 'skittish', 'duet', 'oneheart', 'ice'], `group order (${order})`);
-    assert.equal(await page.textContent('#modList [data-mod="tide"] small.why'), 'Opens at your first dawn'); // round fourteen: a shut row says what opens it
+    assert.deepEqual(order, ['tide', 'gale', 'restless', 'pace', 'spark', 'moonless', 'drought', 'skittish', 'flame', 'duet', 'oneheart', 'ice', 'bare'], `group order (${order})`); // round seventeen: Pace, Flame life, Bare night
+    assert.equal(await page.textContent('#modList [data-mod="tide"] small.why'), 'Opens at dawn on night 7'); // round seventeen: each knob its own dawn // round fourteen: a shut row says what opens it
     // 3. Today's river: the result card shows today's best and the best ever (new key lantern-daily-best), and so do Game mode, the start
     // card and the Leaderboard's This phone tab. A save from before has no lantern-daily-best and starts it from today's best.
     const day = new Date().toISOString().slice(0, 10);

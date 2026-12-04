@@ -744,8 +744,11 @@ const keptOpen = () => keptSet ??= (() => {
   const was = readJson('lantern-open-before', null); if (Array.isArray(was)) return new Set(was.filter(v => typeof v === 'string'));
   const d = dawnsReached(), list = UNLOCK.filter((id, i) => i <= d);
   if (d >= 1) list.push('mods', ...Mods.OLD);
-  write('lantern-open-before', JSON.stringify(list)); return new Set(list);
+  if (d >= 1) write('lantern-open-before', JSON.stringify(list)); // a new save (no dawn) gets the key at its first dawn instead (keepOpenNow)
+  return new Set(list);
 })();
+// A save that had no dawn at boot writes its (round-sixteen) list at its first dawn, so a later visit does not read the old rules into it.
+const keepOpenNow = () => { if (read('lantern-open-before') === null && dawnsReached() >= 1) write('lantern-open-before', JSON.stringify([...keptOpen()])); };
 function modeEarned(id) {
   if ([].concat(store.json('lantern-intro', []) ?? []).includes(id)) return true;
   if (id === 'endless') return whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER) > 0;
@@ -2007,6 +2010,7 @@ function finish() {
     personalBest = reached > prior; beat = personalBest && prior > 0;
     if (!won && !personalBest) bestNightPct = prior;
     store.set(key, Math.max(reached, prior));
+    keepOpenNow();
     const action = ['dark', 'bank', 'ice', 'log', 'pool', 'geyser', 'isle'].includes(s.over) ? s.over : 'rock';
     // A flame-out says so first, and what feeds the flame (2026-12-01: a first player read "Hearts left: 2" as the result).
     // A win has its own headline and a sunrise on the card (round five, 2026-12-01: a blind player read the win card as one more result).
