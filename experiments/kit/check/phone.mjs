@@ -2926,7 +2926,8 @@ const GAMES = {
       await page.setViewportSize({ width, height });
       await open({ ...owner, ...extreme }, `?lang=${lang}`);
       const at = `${width}x${height} ${lang}`;
-      const reset = async () => page.evaluate(() => { const b = document.getElementById('weird'), r = b.getBoundingClientRect(), cs = getComputedStyle(b), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { shown: !b.hidden && r.width > 0, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, upright: cs.transform === 'none' && cs.filter === 'none', onTop: hit === b, tall: r.height >= 44, text: b.textContent }; });
+      // Round twenty: the reset is an icon (its svg is what a tap hits) and its words are its label.
+      const reset = async () => page.evaluate(() => { const b = document.getElementById('weird'), r = b.getBoundingClientRect(), cs = getComputedStyle(b), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { shown: !b.hidden && r.width > 0, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, upright: cs.transform === 'none' && cs.filter === 'none', onTop: b.contains(hit), tall: r.height >= 44, text: b.getAttribute('aria-label') }; });
       const r0 = await reset();
       assert.deepEqual({ ...r0, text: undefined }, { shown: true, inView: true, upright: true, onTop: true, tall: true, text: undefined }, `the reset button on the menu (${at}, ${JSON.stringify(r0)})`);
       assert.equal(r0.text, lang === 'tr' ? 'Tuhaflıkları sıfırla' : 'Reset the weird stuff', `its words (${at})`);
@@ -3051,10 +3052,11 @@ const GAMES = {
       const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=3'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
       assert.ok(p.on.length >= 2 && p.on.length <= 3 && !p.on.includes('bare') && p.x >= 0.7 && p.x <= 2.5 && p.total.endsWith(`×${p.x}`), `a fair surprise (${JSON.stringify(p)})`);
     }
-    // 3. The bar stays in view at the top of the sheet as it scrolls, with the night card's numbers and the reward.
+    // 3. The bar stays in view at the top of the sheet as it scrolls. Round twenty (owner: "The selected options up top is also too much,
+    // delete; just show a color coded multiplication result"): it holds the total alone; the night's numbers stay in the night card.
     await page.setViewportSize({ width: 360, height: 640 });
-    const bar = await page.evaluate(() => new Promise(done => { const d = document.querySelector('#modes > div'); d.scrollTop = d.scrollHeight; setTimeout(() => { const b = document.getElementById('modBar').getBoundingClientRect(); done({ top: Math.round(b.top), bottom: b.bottom, card: document.getElementById('modBarCard').textContent }); }, 200); }));
-    assert.ok(bar.top >= 0 && bar.bottom < 200 && /^Night 12: dawn in about \d+ s/.test(bar.card), `the bar stays at the top (${JSON.stringify(bar)})`);
+    const bar = await page.evaluate(() => new Promise(done => { const d = document.querySelector('#modes > div'); d.scrollTop = d.scrollHeight; setTimeout(() => { const b = document.getElementById('modBar').getBoundingClientRect(); done({ top: Math.round(b.top), bottom: b.bottom, total: document.getElementById('modTotal').textContent }); }, 200); }));
+    assert.ok(bar.top >= 0 && bar.bottom < 200 && /^×\d/.test(bar.total), `the bar stays at the top (${JSON.stringify(bar)})`);
     await page.setViewportSize(size0);
     // 4. Unlocks by dawn: with two dawns, Race and Pass the Flame are open, Endless says dawn 3, the Modifiers tile says dawn 4, a knob
     // row says its own dawn, and a tap on a locked row says what opens it. A save that had something open keeps it (part 1).
@@ -3150,7 +3152,8 @@ const GAMES = {
     await harder('tide'); await harder('tide'); await harder('gale'); await harder('gale'); // round seventeen: knobs; these are round sixteen's steps
     assert.deepEqual([await key('lantern:set:mod_tide'), await key('lantern:set:mod_gale')], ['1', '1'], 'the stack is saved');
     const x = await page.evaluate(async () => (await import('./mods/index.js?v=3')).reward(['tide', 'gale']));
-    assert.equal(await page.textContent('#modTotal'), `Tide ×1, Wind 30% · Embers ×${x}`, 'the total names the stack and its multiplier');
+    // Round twenty: the bar shows the multiplier alone (the owner: "The selected options up top is also too much, delete").
+    assert.equal(await page.textContent('#modTotal'), `×${x}`, 'the total shows the multiplier');
     await page.click('#modList [data-mod="spark"] button'); await easier('moonless'); await harder('moonless'); await harder('moonless');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:mod_moonless')], ['0', '1'], 'Moonless turns Spark off');
     await easier('moonless');
