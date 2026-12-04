@@ -119,12 +119,12 @@ test('a night-50 save with bought stats: its steps play tick for tick as the sta
   for (const stats of [OWNER, ALL, { hearts: 1, barrier: 1, calm: 1, wick: 1, pull: 1 }]) for (const night of [50, 10, 2]) for (const seed of [3, 17, 101]) {
     const a = viaStats(seed, night, stats), b = viaPick(seed, night, stats);
     assert.deepEqual(ride(b, 'greedy'), ride(a, 'greedy'), `night ${night} seed ${seed} ${JSON.stringify(stats)}`);
-    assert.equal(M.reward(b.pick, stats), 1, 'the granted steps pay no discount');
+    assert.ok(near(M.reward(b.pick, stats), 1), 'the granted steps pay no discount');
     assert.ok(b.s.taken >= a.s.taken);
   }
   // A grant is per level: a step above it is priced; and only story nights take a pick at all (index.html begin()).
   assert.ok(M.reward({ pace: 'c3' }, { calm: 2 }) < 1);
-  assert.equal(M.reward({ pace: 'c2' }, { calm: 2 }), 1);
+  assert.ok(near(M.reward({ pace: 'c2' }, { calm: 2 }), 1), 'a granted step');
 });
 
 test('easy stat steps are priced under ×1, and any stack of them with hard knobs stays within the 0.2 to 5 clamp', () => {

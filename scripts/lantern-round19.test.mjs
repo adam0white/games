@@ -334,7 +334,7 @@ test('B: a bought step shows ×1 and its own factor struck through; the Hearts d
 // weight each, totals run from ×-0.1 to ×25, and under ×0.2 an easy stack runs into ease debt and burns embers.
 test('C: totals stack harder factors with less weight, run from ×-0.1 to ×25, and burn embers under ×0', () => {
   assert.deepEqual([M.FLOOR, M.CAP, M.EASE, M.LOST_CAP], [-0.1, 25, 0.2, 5]);
-  assert.equal(M.totalOf([]), 1); assert.equal(M.totalOf([3]), 3); assert.equal(M.totalOf([0.5]), 0.5);
+  assert.equal(M.totalOf([]), 1); near(M.totalOf([3]), 3, 'one harder factor'); near(M.totalOf([0.5]), 0.5, 'one easier factor');
   const norm = fs => Math.exp(fs.reduce((a, f) => a + Math.log(f) ** M.HARD, 0) ** (1 / M.HARD));
   near(M.totalOf([2, 3]), Math.round(100 * norm([2, 3])) / 100, 'harder factors add as a HARD-norm of their logarithms', 1e-12);
   near(M.totalOf([0.8, 0.5]), Math.round(100 * 0.5 * 0.8 ** (1 / M.STACK)) / 100, 'the easiest counts in full, the next for more', 1e-12);
@@ -342,14 +342,14 @@ test('C: totals stack harder factors with less weight, run from ×-0.1 to ×25, 
   // Owner: "X5 is reached too easily". One ×4.12 step with three small ones stays under ×5; it takes several large steps to pass ×10.
   assert.ok(M.totalOf([4.12, 1.15, 1.1, 1.07]) < 5 && M.totalOf([4.12, 2.05]) > 5, 'one large step and small ones stay under ×5; a second large one passes it');
   assert.ok(M.totalOf([4.12, 4.12]) < 10 && M.totalOf([4.12, 4.12, 4.12]) > 10, 'it takes three large steps to pass ×10');
-  assert.equal(M.totalOf([4.12, 4.12, 4.12, 2.95]), 25, 'and four reach the ceiling');
+  near(M.totalOf([4.12, 4.12, 4.12, 2.95]), 25, 'and four reach the ceiling');
   for (const fs of [[1.5], [2, 1.2], [4, 1.03, 3], [1.1, 1.1, 1.1, 1.1, 1.1]]) for (const f of [1.01, 1.5, 4]) assert.ok(M.totalOf([...fs, f]) >= M.totalOf(fs), `a harder step never lowers ${fs} (+${f})`);
   assert.ok(M.totalOf([0.8, 0.5]) < 0.4 && M.totalOf([2, 3]) < 6, 'stacking pays less than the plain product, each way');
-  assert.equal(M.totalOf([0.2]), 0.2, 'the debt starts at ×0.2');
-  assert.equal(M.totalOf([0.1]), 0.05); assert.equal(M.totalOf([0.001]), -0.1); assert.ok(M.totalOf([0.06]) < 0);
+  near(M.totalOf([0.2]), 0.2, 'the debt starts at ×0.2');
+  near(M.totalOf([0.1]), 0.05, 'half way down the debt'); near(M.totalOf([0.001]), -0.1, 'the floor'); assert.ok(M.totalOf([0.06]) < 0);
   for (let p = 0.001; p < 1.5; p += 0.001) assert.ok(M.totalOf([p + 0.001]) >= M.totalOf([p]), `the total rises with the product at ${p}`);
-  assert.equal(M.totalOf([0.001], 0.2), 0.2, 'a floor of 0 or more holds the total there, as before round nineteen');
-  assert.equal(M.totalOf([100]), 25); assert.equal(M.totalOf([100], -0.1, 1000), 100);
+  near(M.totalOf([0.001], 0.2), 0.2, 'a floor of 0 or more holds the total there, as before round nineteen');
+  near(M.totalOf([100]), 25, 'the ceiling'); near(M.totalOf([100], -0.1, 1000), 100, 'a raised ceiling');
   assert.deepEqual(X.BEYOND.cap, { kind: 'run', def: '25', steps: ['5', '10', '25', '100', '1000'] }, 'old ceilings keep their steps');
   assert.deepEqual(X.BEYOND.floor, { kind: 'run', def: '-0.1', steps: ['0.2', '0.1', '0.05', '0.01', '-0.1', '-0.25', '-0.5', '-1'] }, 'old floors keep their steps');
   // The page: a total under ×0 says it burns embers; the bank never goes under 0, and the least a run pays does not hold.
@@ -394,9 +394,9 @@ test('C: no near-zero or negative stack banks faster than the plain river', t =>
 // Calibration (NOTES.md, round nineteen): Spark's flame never runs out, so with Embers ×0.1 (×4.12) the owner loadout reached dawn on 100%
 // of night 10 runs against 90% plain. A harder Embers step beside Spark is ×1, and the sheet says so; an easier one still counts.
 test('C: a harder Embers step beside Spark is moot and pays ×1', () => {
-  assert.equal(M.reward({ spark: 'on', drought: 'x0.1' }), M.reward({ spark: 'on' }));
-  assert.equal(M.reward({ spark: 'on', drought: 'x0.25', gale: 'g60' }), M.reward({ spark: 'on', gale: 'g60' }));
-  assert.equal(M.reward({ drought: 'x0.1' }), M.price('drought', 'x0.1'), 'without Spark it pays as ever');
+  near(M.reward({ spark: 'on', drought: 'x0.1' }), M.reward({ spark: 'on' }), 'Embers ×0.1 beside Spark');
+  near(M.reward({ spark: 'on', drought: 'x0.25', gale: 'g60' }), M.reward({ spark: 'on', gale: 'g60' }), 'Embers ×0.25 beside Spark and Wind');
+  near(M.reward({ drought: 'x0.1' }), M.price('drought', 'x0.1'), 'without Spark it pays as ever');
   assert.ok(M.reward({ spark: 'on', drought: 'x4' }) < M.reward({ spark: 'on' }), 'more embers beside Spark still pay less');
   assert.ok(!M.moot(M.pick({ spark: 'on', drought: 'x4' }), 'drought', 'x4') && !M.moot(M.pick({ drought: 'x0.1' }), 'drought', 'x0.1'));
   assert.match(page, /moot = Mods\.moot\(p, m\.id, code\)/); assert.match(page, /moot \? t\('modsMoot'/);

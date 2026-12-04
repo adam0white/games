@@ -10,6 +10,8 @@ import * as M from '../experiments/lantern/mods/index.js?v=6';
 const story = (n, stats = {}) => S.create(1, n, false, [], stats);
 const within = (got, want, tol, msg) => assert.ok(Math.abs(got - want) <= tol * Math.abs(want), `${msg}: measured ${got}, card ${want}`);
 
+// Totals pass through Math.log, Math.exp and Math.pow (mods/index.js totalOf): compared within 1e-12, never strictly (CI is Linux x64).
+const near = (a, b, what = 'total', tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
 test('registry: ids and bits are unique, each has a group, a priced legacy step, an English and Turkish name and rule', async () => {
   const { tables } = await import('../experiments/lantern/words.js?v=32');
   assert.ok(M.MODS.length >= 8, 'three old modes and at least five new ones');
@@ -29,14 +31,14 @@ test('registry: ids and bits are unique, each has a group, a priced legacy step,
 
 test('stacking: rewards multiply, are capped at CAP and rounded; conflicts are dropped; order does not matter', () => {
   assert.equal(M.reward([]), 1);
-  assert.equal(M.reward(['tide']), M.price('tide', 'x1'));
-  assert.equal(M.reward(['tide', 'gale']), Math.round(100 * M.price('tide', 'x1') * M.price('gale', 'g30')) / 100);
+  near(M.reward(['tide']), M.price('tide', 'x1'));
+  near(M.reward(['tide', 'gale']), Math.round(100 * M.price('tide', 'x1') * M.price('gale', 'g30')) / 100);
   assert.deepEqual(M.clean(['gale', 'tide', 'tide', 'nope']), ['tide', 'gale']);
   assert.ok(M.reward(M.MODS.map(m => m.id)) <= M.CAP);
   // Round nineteen: harder factors stack as a HARD-norm of their logarithms (mods/index.js totalOf), so three ×4 steps come to under ×25 (CAP).
   const three = M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' });
   assert.ok(Math.abs(three - Math.round(100 * Math.exp(Math.log(4) * 3 ** (1 / M.HARD))) / 100) <= 1e-12 && three < M.CAP, `three ×4 steps: ×${three}`);
-  try { M.setMeta({ cap: 10 }); assert.equal(M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' }), 10, 'held at the ceiling'); } finally { M.setMeta({}); }
+  try { M.setMeta({ cap: 10 }); near(M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' }), 10, 'held at the ceiling'); } finally { M.setMeta({}); }
   assert.equal(M.clean(['spark', 'moonless']).length, 1);
   assert.equal(M.clean(['duet', 'ice']).length, 1);
   assert.ok(M.clash('spark', 'moonless') && !M.clash('tide', 'gale'));

@@ -15,6 +15,8 @@ const json = JSON.parse(await readFile(new URL('../experiments/lantern/mods-fit.
 const story = (n, stats = {}) => S.create(1, n, false, [], stats);
 const knobs = M.MODS.filter(m => !M.SWITCH.includes(m.id));
 
+// Totals pass through Math.log, Math.exp and Math.pow (mods/index.js totalOf): compared within 1e-12, never strictly (CI is Linux x64).
+const near = (a, b, what = 'total', tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
 test('every knob: ×1 (its default) in the middle of its steps, easier steps before it and harder after; Spark and Duet are switches', () => {
   for (const m of M.MODS) {
     const cs = M.codes(m.id);
@@ -52,11 +54,11 @@ test('stacking: factors multiply, floored at FLOOR and capped at CAP; defaults a
   // Round nineteen (owner): the totals run from ×-0.1 to ×25; under ×0.2 an easy stack runs into ease debt (mods/index.js totalOf).
   assert.equal(M.FLOOR, -0.1); assert.equal(M.CAP, 25);
   assert.equal(M.reward({}), 1);
-  assert.equal(M.reward({ drought: 'x2', ice: 's0.4' }), Math.round(100 * PRICE.drought.x2 * PRICE.ice['s0.4']) / 100);
+  near(M.reward({ drought: 'x2', ice: 's0.4' }), Math.round(100 * PRICE.drought.x2 * PRICE.ice['s0.4']) / 100);
   const four = [PRICE.drought.x3, PRICE.pace.x2, PRICE.oneheart['6'], PRICE.tide.x1];
-  assert.equal(M.reward({ drought: 'x3', pace: 'x2', oneheart: '6', tide: 'x1' }), M.totalOf(four));
+  near(M.reward({ drought: 'x3', pace: 'x2', oneheart: '6', tide: 'x1' }), M.totalOf(four));
   assert.ok(M.totalOf(four) < 0, 'four easy steps burn embers');
-  try { M.setMeta({ cap: 5, floor: 0.2 }); assert.equal(M.reward({ drought: 'x3', pace: 'x2', oneheart: '6', tide: 'x1' }), 0.2); assert.equal(M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' }), 5); } finally { M.setMeta({}); }
+  try { M.setMeta({ cap: 5, floor: 0.2 }); near(M.reward({ drought: 'x3', pace: 'x2', oneheart: '6', tide: 'x1' }), 0.2); near(M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' }), 5); } finally { M.setMeta({}); }
   assert.deepEqual(M.pick({ gale: 'x1', drought: 'x1', tide: 'off' }), {});
   assert.deepEqual(Object.keys(M.pick({ spark: 'on', flame: 'x0.5', moonless: 'x0.5' })), ['spark']);
   assert.deepEqual(M.pick({ flame: 'x2' }), { flame: 'x2' }, 'a conflict only counts away from the default');

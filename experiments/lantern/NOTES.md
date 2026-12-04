@@ -3161,8 +3161,8 @@ the finding's number, and the phone check `lantern round nineteen`, which fails 
 5. **Tunnelling at high pace.** At River speed ×3 on night 50 the boat moved about 0.21 a tick, past a rock it never touched. The sim now
    sweeps the boat's path each tick against each rock (disc or log capsule), narrowed for smaller rocks. With every knob at its default
    play is tick-identical: `bots.mjs parity` P1 0 of 353,959 ticks differ; 624 knob cases (1,386,020 ticks) in both trees, 0 runs differ.
-6. **The reset strip covered buttons.** With the menu upside down the reset control sat over Details and Privacy (on origin/main it covers
-   Privacy at y 8,584, 172x48; the phone check fails there). While it shows, the menu keeps those links clear.
+6. **The reset strip covered buttons.** With the menu upside down the reset control sat over Details and Privacy (on origin/main the control,
+   172x48 at (8, 584), covers the 44x44 Privacy link at (52, 556); the phone check fails there). While it shows, the menu keeps those links clear.
 7. **Moonless moon.** The moon was measured against the last step (×0.1 since round eighteen-B), so ×0.25 showed one. Lamp ×0.25 now
    shows no moon and ×1 a whole one, against a fixed reference.
 8. **Bests past night 50.** Each night past 50 wrote its own `lantern-best-<n>`, without end. They now live in one new key,
@@ -3230,10 +3230,13 @@ For each band every stack of 1 to 4 steps on knobs that go together (316,146 sta
 | ×10 (9 to 11.2) | 0% | 0% | 0% |
 | ×25 (22 to 25) | 0% | 0% | 0% |
 
-The new loadout reached dawn on at most 8% of ×5 stacks. Rules tried before HARD 1.5, same method: each harder factor at STACK to the
-power of its place, at 0.6 (×5 up to 83/63/42%; it can never pass ×25.7), 0.5 and 0.4 (×5 within target but the most it can reach is
-×15 and ×10); HARD 1.3 (×5 63/38/38%), 1.4 (25/33/25%), 1.7 and 2 (both within target, heavier). HARD 1.5 is the lightest that met
-"×5 near 25% or lower". The search is not exhaustive: six stacks a band and night, and 24 seeds give about ±9 points at 50%.
+The new loadout reached dawn on at most 8% of ×5 stacks. ×2 stacks reach dawn at least as often as the plain night on nights 30 and 50:
+×2 is not hard for this bot. Rules tried, same method, the highest owner ×5 rate on nights 10/30/50. Before the Spark rule below (not
+rerun with it; most of their night 30 highs are Spark with Embers): each harder factor at STACK to the power of its place, at 0.6
+(83/63/42%, and it can never pass ×25.7), 0.5 (25/63/33%, at most ×15) and 0.4 (25/63/13%, at most ×10); HARD 1.7 (25/17/0%) and
+HARD 2 (4/67/8%). With the Spark rule: HARD 1.3 (63/38/38%), 1.4 (25/33/25%), 1.5 (25/17/13%). HARD 1.5 is the lightest of these that met
+"×5 near 25% or lower" on every night. The search is not exhaustive: six stacks a band and night, and 24 seeds give about ±10 points at
+50%. The band starts at ×4.5: single ×4 steps reach dawn on 38 to 58% of the owner's runs, so a stack just under ×4.5 can too.
 
 **Spark makes fewer embers free.** The calibration found Spark with Embers ×0.25 at 98/96/90% dawn against 56/46/50% without Spark, and
 Embers ×0.1 (×4.12) at 100/96/92% (48 seeds): Spark's flame never runs out, so the lean river costs nothing. A harder Embers step beside
