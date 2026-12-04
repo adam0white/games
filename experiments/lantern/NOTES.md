@@ -3265,3 +3265,80 @@ over 5 for an hour (other jobs). Open: run `phone.mjs lantern webkit` on this br
 round six: the page loads tutorial.js v14 (its sim.js import was bumped). Phone `lantern round nineteen` also checks the pricing on the
 page: a very easy stack's total reads "burns embers", Embers ×0.25 beside Spark shows ×1 with ×4 struck through and the reason, and the
 Hearts default reads "Boat's own"; with `moot` switched off that part fails (tried once).
+
+## Round twenty: the Modifiers sheet as icons, sliders and a total (2026-12-04)
+
+Owner, 2026-12-04: "reduce prose on modifiers menu, add icons or whatever to increase understanding and improve that menu overall. Make
+some of them sliders or something. Don't make the page jump as I make changes. Top description should be shorter or collapsed or
+explained elsewhere. The selected options up top is also too much, delete; just show a color coded multiplication result that gets
+dangerous and unstable at high. Reset the weird stuff is too long and too large and overlaps others. Maybe make it a single icon. Add
+themes or something that are somehow knobs, too." Branch `lantern-round20` from origin/main 5ec17534. Prices, stacking, bounds,
+`mods/index.js`, `sim.js` and all play are as on main.
+
+**1. Less prose.** A row is an icon (24 px line drawing in `sheet.js`, one per knob; no emoji), a short name, the step's name, its price
+and its control. The rule, the numbers and any reason a knob is held (locked, a clash, moot beside Spark) are in the row's DOM but
+hidden; the icon or the name opens them in one box over the list (`#modInfo`), which moves no row and closes on its close button, a tap
+outside or Escape (focus goes back). A held knob's icon gets an amber ring, so the reason is one tap away. The top description is one
+line ("Harder pays more embers; easier, fewer.") with a "?" that opens the whole old text; on a phone on its side only the "?" shows.
+
+**2. Controls.** A knob with a ladder is a stepped slider: a native `input type=range` (keyboard arrows, Home and End, aria label and
+`aria-valuetext` "step, price"), − and + at its ends (44 px at every Menu tiles step: zoomed by `--tiles`, sized by its inverse below
+×1), ticks for its steps and a taller one for the default, and the stretch from the default lit cool (a step that pays less) or warm (one
+that pays more). Finer steps puts the half steps on the track. A drag previews each step it crosses (name, price, total, icon colour and a
+short rising tick through the page's own `tone`, so Sound off silences it) and saves once when it lets go: one `setting` event a drag. A
+key or a − / + press saves at once. Spark, Duet and every on/off look stay On/Off switches; the theme is a row of colour chips.
+
+**3. No page jump.** The sheet is built once (`sheetBuild`, rebuilt only when the rows a save has, the language or the layout change)
+and every change updates it in place (`modSync`). Every slot that changes has a fixed size: one-line name with ellipsis, a fixed width
+for the step's name (6.2em) and its price (4.4em), fixed row heights, the reason and numbers hidden (so they take no room), the night
+card's values on one line. The reset strip at the bottom of the sheet (`#modes.room`) is kept whenever a weird knob is on the sheet, so
+the reset icon appearing never shrinks the sheet. Exempt by their nature: Menu tiles and Font (they resize everything they touch), the
+layout button, a group opened or shut, and the Arcade theme (its Typewriter font).
+
+**4. The total.** The pick summary and the night line are gone from the bar; it holds `×total` alone, large, coloured by its heat
+(`sheet.js heat`): burn under ×0.2 (blue, the burn range marked on the gauge by a dashed box, and "burns embers" under ×0), cool under
+×1, even at ×1, warm under ×2, hot under ×5, danger from ×5 (flickers, sparks rise) and wild from ×10 (shakes, shimmers, more sparks).
+A gauge under it places the total on a log scale (floor to ×0.2, ×0.2 to ×1, ×1 to the cap). Motion is transforms and opacity only
+and stops under `prefers-reduced-motion` (the game has no motion setting of its own; the colour stays).
+
+**5. Reset.** "Reset the weird stuff" is one round 44 px icon (a wand) with its words as its `aria-label` and title, at the bottom left,
+shown only while one of the player's own weird looks is off its default. A theme is not weird (every theme stays readable: no turn,
+flip, inverted colours or outline, pixels at most ×4), so a theme alone shows no reset, and a reset leaves the theme on. Next to the
+total, "All knobs to default" (a circular arrow) turns every modifier back and becomes Undo for eight seconds.
+
+**6. Themes as knobs.** A Theme knob (`extras.js THEMES`, saved as `lantern:set:look_theme`, ×1 on every step) with six themes past
+Plain: Hearth, Grove, Neon, Ink, Deep and Arcade. Each sets a few looks (`THEME[name].looks`: palette, trail, chime, shape, ember,
+tint, toys), a heading and name colour, and the colour behind the menus. Which wins: a look the player set by hand. The theme only
+fills looks left at their default (`Extras.themed`), it never writes a look's setting, and a hand-set Menu tint wins over its veil. Why:
+the player's own choice is the more specific one, and a theme turned off must leave nothing behind.
+
+| Dawn | Theme | Why that dawn |
+|---|---|---|
+| 13 | Hearth (Dusk, Sparks, Bell) | the chime opens that dawn; its palette and trail are open from 10 and 12 |
+| 17 | Grove (Moss, Ribbon, Pluck, the duck) | the duck opens that dawn |
+| 28 | Neon (Neon, Ribbon, Pluck, Star lantern, Star embers) | the Neon palette opens that dawn |
+| 30 | Ink (Ink, Paint, Bell, Moon lantern) | Paint opens that dawn |
+| 45 | Deep (Sea tint, the whale, fireflies, Bell, Heart embers) | the whale opens that dawn |
+| 50 | Arcade (Neon, Big pixels ×4, Typewriter, Sparks, Cube, confetti) | Big pixels and Font are knobs past night 50 |
+
+All six share dawns that already open something; none of the 13 reserved dawns is filled (`scripts/lantern-round20.test.mjs`). The
+dawn card names a theme as it names a look, and Try it puts it on.
+
+**7. Fun and easier.** Kept: Surprise me rolls near the total already set (×total/1.35 to ×total×1.35, up to four knobs) when that total
+is outside the old ×0.7 to ×2.5 band, and in the old band otherwise. Saved setups: four slots (`lantern-presets`), each a `?knobs=`
+string and its total; a slot loads only steps open now. Groups open and shut, remembered (`lantern-mods-shut`). The live preview (the
+total, the price and the icon's colour follow the thumb) and the step tick. Skipped: search (fifty rows in five groups do not need it).
+
+**8. Layout as a setting.** `lantern:set:modLayout` (`kit/settings.js`): `list` (default), a row a knob with its slider, step name and
+price; or `tiles`, two knobs a row with − and + and no track. Why list by default: the slider is the control the owner asked for, and it
+shows the ladder and where the default sits; tiles fit twice the knobs on a screen for a player who knows them. The layout icon sits next
+to the total.
+
+**Saves.** New keys: `lantern-presets` (JSON, four slots, each null or `{k, x}`; a damaged value reads as four empty slots),
+`lantern-mods-shut` (JSON list of group ids), `lantern:set:modLayout` and `lantern:set:look_theme`. No key renamed or removed, no
+format changed. Dare links (`?mods=`, `?knobs=`) are as before: only the run's pick rides in them; themes, layout and setups do not.
+
+**Tests changed on purpose.** Phone `lantern round sixteen`: the bar shows `×total` alone (was the pick and the total). Phone `lantern
+round seventeen`: the bar stays at the top (its night line is gone). Phone `lantern round eighteen-B`: the reset's words are its
+`aria-label` and a tap on it hits its icon. Node `lantern-round19.test.mjs` 9: the − and + rule is now 44 px both ways with the zoom on
+the buttons (the slider is not zoomed, so the track keeps its full width).

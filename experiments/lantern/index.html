@@ -166,6 +166,9 @@
     #modes > div { max-width: 52em; width: calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right))); padding-top: max(.4em, env(safe-area-inset-top)); }
     #modList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .6em; }
     #modes h2 { font-size: 1.3em; }
+    /* Round twenty: on its side the short line gives way to its "?" beside the heading, and the total's bar is lower. */
+    #modesWhat { position: absolute; top: max(.2em, env(safe-area-inset-top)); right: 0; } #modesLine { display: none; }
+    #modBar { height: 52px; } #modHeat { height: 48px; } #modTotal { height: 32px; font-size: 24px; line-height: 32px; }
   }
   .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: var(--strip, #05080f); pointer-events: none; }
   body:is([data-bare="1"], [data-bare="2"], [data-bare="3"], [data-bare="4"]) #reedGlow { visibility: hidden; } /* round seventeen: Bare night hides, a screen reader still reads */
