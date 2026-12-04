@@ -11,7 +11,7 @@
 //   and the lees act;
 // - about half the plain rocks whose centre sits in the channel's core (THIN at x1 and above, half that at x0.5) are taken out, the same
 //   ones on every run of a seed (a fixed hash, as util.thin does); the core is read without the channel's slide in time.
-import { centre, half, boat, DT } from '../sim.js?v=25';
+import { centre, half, boat, DT } from '../sim.js?v=26';
 import { smooth, frac } from './util.js?v=2';
 
 export const GAIN = 0.55, CHANNEL_BURN = 0.15, SLACK_BURN = 1.6, RELIGHT = 0.45, LAG = 0.5, THIN = 0.5, CORE = 0.25;

@@ -2,8 +2,8 @@
 // failed on the build before it. Difficulty is untouched: speeds, density, collision, catch radius, grace and prices are as they were.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { create, step } from '../experiments/lantern/sim.js?v=25';
-import { places } from '../experiments/lantern/modes/race-sim.js?v=10';
+import { create, step } from '../experiments/lantern/sim.js?v=26';
+import { places } from '../experiments/lantern/modes/race-sim.js?v=11';
 
 const bare = (seed = 7) => { const s = create(seed, 1, false, []); s.rocks = []; s.embers = []; s.powers = []; s.safe = 1e9; s.next = Infinity; return s; };
 

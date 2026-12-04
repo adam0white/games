@@ -3,9 +3,9 @@
 // boat's row. Only what the river itself does not already show is drawn here: Tide's channel and lees, Gale's wind, Duet's rope (the
 // second hull is the page's: boatAt in 2D, view3d's twin in 3D). Spark and Moonless darken the river through the flame (s.light), which
 // every view already draws; Restless rocks swing in the sim, so every view draws them.
-import { centre, half } from '../sim.js?v=25';
-import { jet, water } from './tide.js?v=4';
-import { gust } from './gale.js?v=3';
+import { centre, half } from '../sim.js?v=26';
+import { jet, water } from './tide.js?v=5';
+import { gust } from './gale.js?v=4';
 import { frac } from './util.js?v=2';
 
 // Round seventeen: the work a frame does here is counted (scripts/lantern-round17.test.mjs): the channel is one polygon with one

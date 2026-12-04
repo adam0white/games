@@ -4,8 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { grade, toward } from '../experiments/kit/curve.js?v=1';
-import * as S from '../experiments/lantern/sim.js?v=25';
-import { NIGHT_TABLE } from '../experiments/lantern/nights.js?v=1';
+import * as S from '../experiments/lantern/sim.js?v=26';
+import { NIGHT_TABLE } from '../experiments/lantern/nights.js?v=2';
 
 // The formulas sim.js used for story nights before the table (origin/main 100014a6), copied here so the table can be checked without git.
 const D = n => grade(n === 2 ? 0.5 : n - 1, 20);
@@ -38,12 +38,13 @@ test('the night table holds nights 1 to 50; its stack values are the old formula
   }
 });
 
-test('the sim reads the table for story nights only: tower, endless and stages outside 1 to 50 have no row', () => {
+test('the sim reads the table for story nights only: tower and endless have no row; round eighteen-B made nights past 50 a row each', () => {
   assert.equal(S.nightRow(S.create(1, 7)), NIGHT_TABLE[7]);
   assert.equal(S.nightRow(S.create(1, 1, true)), null);
   assert.equal(S.nightRow(S.dailyRiver(1)), null);
   assert.equal(S.nightRow(S.create(1, S.towerStage(9), 'tower', undefined, {}, 9)), null);
-  assert.equal(S.nightRow({ stage: 51 }), null);
+  assert.equal(S.nightRow({ stage: 0 }), null);
+  assert.equal(S.nightRow({ stage: 51 }).n, 51, 'round eighteen-B: a night past 50 has a made row (nights.js nightAt)');
   const s = S.create(1, 30, false, [], {}, 1, 2);
   assert.equal(S.pace(s), NIGHT_TABLE[30].pace * (1 + 2 * S.REBORN_PACE), 'a rebirth still multiplies the night pace');
 });
@@ -69,8 +70,8 @@ test('the story waterfall eases in: no jump in speed on entry, peak +45% about a
 
 // Stats as easy steps (round eighteen-A). Owner: "The stats are just more modifiers, no? Are they prepaid modifiers, or should we turn
 // those into ones that discount the earned embers?"
-const M = await import('../experiments/lantern/mods/index.js?v=4');
-const { policies } = await import('../experiments/lantern/policies.mjs?v=5');
+const M = await import('../experiments/lantern/mods/index.js?v=5');
+const { policies } = await import('../experiments/lantern/policies.mjs?v=6');
 // The owner's stats in the round-seventeen fit (mods-fit.mjs LOADOUTS.owner).
 const OWNER = { hearts: 2, calm: 3, wick: 3, pull: 3 };
 const ALL = { hearts: 2, barrier: 2, calm: 3, wick: 3, pull: 3 };
@@ -145,7 +146,7 @@ test('the night card reads a stat step as the stat: speed, flame and hearts move
   assert.deepEqual(M.nightCard(10, M.grantPick(OWNER), {}, { gentle: true, free: OWNER }).reward, 1);
   const own = M.nightStack(50);
   assert.equal(own.pace, NIGHT_TABLE[50].pace); assert.equal(own.falls, 2); assert.equal(own.hazards.length, 17);
-  assert.equal(M.nightStack(1).hazards.length, 0); assert.equal(M.nightStack(51), null);
+  assert.equal(M.nightStack(1).hazards.length, 0); assert.ok(M.nightStack(51).pace > M.nightStack(50).pace, 'round eighteen-B: night 51 has a stack');
 });
 
 // The hard rule of round eighteen-A: a night-50 save with bought stats, on the same setup, earns no fewer embers than on round seventeen

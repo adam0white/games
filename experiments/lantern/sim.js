@@ -3,14 +3,15 @@
 // Nights 21 to 50 (tester t1, note #73) hold all twenty things and put one old thing up front.
 // Endless: one river with no dawn. Difficulty rises continuously, with a new unlock step every 300 points.
 import { grade, toward } from '../kit/curve.js?v=1';
-import { NIGHT_TABLE } from './nights.js?v=1';
+import { nightAt } from './nights.js?v=2';
 
 export const DT = 1 / 60;
 export const GOAL = 78; // river length; about ninety seconds
 export const BOAT = 0.022;
 export const NIGHTS = 50;
-// Round eighteen-A: a story night's own stack of values (nights.js), or null for the endless river, the tower and any stage outside 1 to 50.
-export const nightRow = s => (!s.endless && !s.tower && Number.isInteger(s.stage) && s.stage >= 1 && s.stage <= NIGHTS ? NIGHT_TABLE[s.stage] : null);
+// Round eighteen-A: a story night's own stack of values (nights.js), or null for the endless river and the tower. Round eighteen-B: a
+// night past 50 (the More nights knob) has a made row too (nights.js nightAt); NIGHTS stays the story's own length.
+export const nightRow = s => (!s.endless && !s.tower ? nightAt(s.stage) : null);
 // A hazard is on: a story night lists it (nights.js hazards); elsewhere it comes at its level, as before.
 const has = (s, lv, at, name) => { const T = nightRow(s); return T ? T.has[name] === true : lv >= at; };
 const FIRST_ROW = 2.2;
@@ -46,7 +47,8 @@ function rng(seed) {
 
 export function score(s) { return Math.floor(s.t * 10 + s.extra); } // a boost on the endless river scores the extra river it covers
 // The boat's size, and how far to dawn (0 to 1). Slow water credits the distance it holds back, so the count keeps its speed.
-export function boat(s) { return BOAT * (s.size ? (s.big ? 1.4 : 0.6) : 1); }
+// Round eighteen-B: s.hull is the Hull knob's real boat size (mods/hull.js); unset, as on every run without the knob, it is 1.
+export function boat(s) { return BOAT * (s.size ? (s.big ? 1.4 : 0.6) : 1) * (s.hull ?? 1); }
 export function progress(s) { return Math.min(1, (s.y + s.bonus) / GOAL); }
 // Difficulty step: the night in story, one step per 300 points in endless.
 export function level(s) { return s.endless ? 1 + Math.floor(Math.floor(s.t * 10) / 300) : s.stage; }

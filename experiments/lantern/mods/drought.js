@@ -2,7 +2,7 @@
 // the same half on every run of a river. ×0.25 to ×3: fewer or more of Lantern's own embers (copies lie a little further down the river).
 // The flame burns as ever, so on a lean river every ember left is one you must reach.
 import { thin, enrich } from './util.js?v=2';
-import { centre, half } from '../sim.js?v=25';
+import { centre, half } from '../sim.js?v=26';
 export const KEEP = 0.5;
 export default {
   id: 'drought', bit: 5, group: 'light', conflicts: [],

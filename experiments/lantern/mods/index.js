@@ -25,24 +25,24 @@
 // mods-fit.mjs from measured play, NOTES "Round seventeen"), held between FLOOR and CAP and rounded to hundredths: a step that makes the
 // night easier pays under ×1, a harder one over. A run on no modifiers, or with every knob at its default, steps sim.js exactly as
 // before (stepRun calls step(s, target) and nothing else), so the bots, the parity check and the server's rows are unchanged.
-import { step, create, pace, nightPace, spacingDivisor, swingChance, narrowing, gradeOf, reach, half, GOAL, ICE, ICE_NIGHT2, DT } from '../sim.js?v=25';
-import tide from './tide.js?v=4';
-import spark from './spark.js?v=3';
-import duet from './duet.js?v=3';
-import gale from './gale.js?v=3';
-import moonless from './moonless.js?v=3';
-import drought from './drought.js?v=3';
+import { step, create, pace, nightPace, spacingDivisor, swingChance, narrowing, gradeOf, reach, half, GOAL, ICE, ICE_NIGHT2, DT } from '../sim.js?v=26';
+import tide from './tide.js?v=5';
+import spark from './spark.js?v=4';
+import duet from './duet.js?v=4';
+import gale from './gale.js?v=4';
+import moonless from './moonless.js?v=4';
+import drought from './drought.js?v=4';
 import oneheart from './oneheart.js?v=3';
-import restless from './restless.js?v=3';
-import ice from './ice.js?v=3';
-import skittish from './skittish.js?v=3';
+import restless from './restless.js?v=4';
+import ice from './ice.js?v=4';
+import skittish from './skittish.js?v=4';
 import paceKnob from './pace.js?v=2';
 import flame from './flame.js?v=2';
 import bare from './bare.js?v=1';
-import field from './field.js?v=1';
+import field from './field.js?v=2';
 import reachKnob from './reach.js?v=1';
 import { PRICE } from './prices.js?v=3';
-import { NIGHT_TABLE } from '../nights.js?v=1';
+import { nightAt } from '../nights.js?v=2';
 
 export const MODS = [tide, spark, duet, gale, moonless, drought, oneheart, restless, ice, skittish, paceKnob, flame, bare, field, reachKnob].sort((a, b) => a.bit - b.bit);
 export const FLOOR = 0.2, CAP = 5;
@@ -170,7 +170,7 @@ export function nightCard(night, x = {}, stats = {}, { gentle = false, reborn = 
   const light = fixed(p, 'sight'), swing = p.restless ? valueOf('restless', p.restless) : null, hearts = p.oneheart ? valueOf('oneheart', p.oneheart) : null;
   return {
     night: n, pace: P, speed: [start * speedK, end * speedK], dawn,
-    rows: rows * rockK, swing: swing == null ? swingChance(s, D) : swing < 0 ? 0 : Math.min(0.7, swingChance(s, D) + swing), ice: NIGHT_TABLE[n] ? (NIGHT_TABLE[n].has.ice ? NIGHT_TABLE[n].ice : 0) : n >= 2 ? (n === 2 ? ICE_NIGHT2 : ICE) : 0,
+    rows: rows * rockK, swing: swing == null ? swingChance(s, D) : swing < 0 ? 0 : Math.min(0.7, swingChance(s, D) + swing), ice: nightAt(n) ? (nightAt(n).has.ice ? nightAt(n).ice : 0) : n >= 2 ? (n === 2 ? ICE_NIGHT2 : ICE) : 0,
     width: 2 * half(s, 0), narrowing: narrowing(s),
     burn, flame: burn > 0 ? 1 / burn : Infinity, sight: reach(light) / reach(1), embers: emberK, hearts: hearts ?? (gentle ? Math.max(s.hearts, 2 + s.st.hearts) : s.hearts),
     hazards: hazards(n), own: nightStack(n), pick: p, stack: ids, reward: reward(p, free), mods: ids.map(id => ({ id, code: p[id], reward: price(id, p[id], free), nums: byId[id].nums(s, valueOf(id, p[id])) })), sim: s,
@@ -178,12 +178,12 @@ export function nightCard(night, x = {}, stats = {}, { gentle = false, reborn = 
 }
 // What a night brings, from sim.js's thresholds (fog 7, wind 9, wisps 10, rain 13, lightning 19; the special rows from night 6).
 export const HAZARDS = [[2, 'ice'], [4, 'bob'], [5, 'fall'], [6, 'log'], [7, 'fog'], [8, 'pool'], [9, 'wind'], [10, 'wisp'], [11, 'gate'], [12, 'chaser'], [13, 'rain'], [14, 'slide'], [15, 'hidden'], [17, 'spinner'], [18, 'geyser'], [19, 'flash'], [20, 'isle']];
-export const hazards = n => (NIGHT_TABLE[n] ? NIGHT_TABLE[n].hazards.split(' ').filter(Boolean) : HAZARDS.filter(h => n >= h[0]).map(h => h[1]));
+export const hazards = n => (nightAt(n) ? nightAt(n).hazards.split(' ').filter(Boolean) : HAZARDS.filter(h => n >= h[0]).map(h => h[1]));
 // Round eighteen-A (owner: "the nights' increasing difficulty are just required modifiers, too, no?"): a night's own stack, read from
 // nights.js against night 1: its river pace and rock rows as factors, how much narrower it runs, its swing chance, its waterfalls and the
-// hazards it brings. The sheet shows it beside the player's pick. Nights past 50 (none in the story) give null.
+// hazards it brings. The sheet shows it beside the player's pick. Round eighteen-B: nights past 50 have made rows (nights.js nightAt).
 export function nightStack(n) {
-  const T = NIGHT_TABLE[n], one = NIGHT_TABLE[1]; if (!T) return null;
+  const T = nightAt(n), one = nightAt(1); if (!T) return null;
   return { pace: T.pace / one.pace, rows: T.spacing / one.spacing, narrow: T.narrow, swing: T.swing, falls: T.falls.length, hazards: hazards(n) };
 }
 // Where a night stands against night 1 and against night 50: the product of its pace and row density.

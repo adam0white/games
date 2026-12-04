@@ -13,11 +13,11 @@
 // "Roughly" is the owner's word: one fit, no pair terms. A pick's reward is the product of its steps' factors, between FLOOR and CAP
 // (mods/index.js). --write saves the cells and factors to mods-fit.json (read by scripts/lantern-round17.test.mjs) and the factors to
 // mods/prices.js. Steps the bot cannot measure keep a hand price (HAND below), and the NOTES say so.
-import { create, GRACE_PASS, sight, centre, half, speed, GOAL } from './sim.js?v=25';
-import { startRun, stepRun, MODS, byId, pick, codes, grantOf } from './mods/index.js?v=4';
-import { MIN_GAP } from './mods/duet.js?v=3';
-import { slide } from './mods/ice.js?v=3';
-import { NEAR } from './mods/skittish.js?v=3';
+import { create, GRACE_PASS, sight, centre, half, speed, GOAL } from './sim.js?v=26';
+import { startRun, stepRun, MODS, byId, pick, codes, grantOf } from './mods/index.js?v=5';
+import { MIN_GAP } from './mods/duet.js?v=4';
+import { slide } from './mods/ice.js?v=4';
+import { NEAR } from './mods/skittish.js?v=4';
 
 export const NIGHTS = [1, 10, 25, 50];
 export const LOADOUTS = { new: {}, owner: { hearts: 2, calm: 3, wick: 3, pull: 3 } };
