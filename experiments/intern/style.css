@@ -543,7 +543,7 @@ body[data-co=true] .bar{height:auto}
 /* Back at the bench after the first chapter: one goal row, and the unit's line keeps room for three lines. */
 body:not([data-stage="0"])[data-tab=bench] #goal > :not(:first-child){display:none}
 body:not([data-stage="0"])[data-tab=bench] #story{min-height:calc(3 * 1.32em)}
-@media (max-height:700px) and (orientation:portrait){body[data-fill=true][data-mode=manage]:not([data-stage="0"])[data-tab=bench] .visual{height:92px}}
+@media (max-height:700px) and (orientation:portrait){body[data-fill=true][data-mode=manage]:not([data-stage="0"])[data-tab=bench] .visual{height:80px}}
 
 /* The Company's screens are full: the goal there is the Now row alone. */
 body[data-co=true] #goal > :not(:first-child){display:none}
@@ -553,5 +553,5 @@ body[data-co=true][data-tab=work] #goal,body[data-co=true][data-tab=people] #goa
 /* The Company cast with trained foremen is long: People there gives the picture room to the list. */
 body[data-co=true][data-mode=manage][data-tab=people] .plate{display:none}
 
-/* While the handoff button is on screen it is the goal: the Now row stays, the rest gives it room. */
-body:has(#handoff) #goal > :not(:first-child){display:none}
+/* While the handoff button is on screen it is the goal: the goal block gives it the room. */
+body:has(#handoff) #goal{display:none}
