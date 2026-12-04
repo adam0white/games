@@ -42,7 +42,15 @@ player who let one lesson pass was taught again on every new Gut run; it is now 
 been offered. The Shield label ran past the round button at 320 wide and in Turkish; it wraps. The walk's own
 taps raced the redraw; it waits. After the fixes all 243 Node checks pass, the mutation run catches 212 of 212,
 and the 40-seed bot output is byte-identical to the output before the round. The 8 ms field budget still needs
-a trace from a phone. Open: in a forced fixture two notes can overlap the vessel arc, and the body figure on
+a trace from a phone. One read-only review (old saves, no rule change, cards never block, touch) found that a 0.5.0 player with
+runs but no held place was shown the opening; any finished run or guide entry now counts as having started.
+One first-time play by an agent won Gut on its second run and could say what the Shield protects, for how
+long, at what cost and when, all from the button and the note. From its notes: the opening lesson no longer
+describes every kind with the Eater's words, and the change lesson no longer says "a Eater". Left open from
+that play: the Grow lesson moves on after the first of its two taps, a bottom hint can disagree with the
+training ring, a long bottom hint can run into the wave dots, the map's Play button can cover the line under
+it, the mend lesson does not show where to confirm, and Mend text shares the Shield button.
+Open: in a forced fixture two notes can overlap the vessel arc, and the body figure on
 the map is small at 390 wide.
 
 ## Round 6 (2026-12-03, version 0.5.0)

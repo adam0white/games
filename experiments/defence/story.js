@@ -3,7 +3,9 @@ import { ORDER } from './sites.js';
 export const OPENING_KEY = 'defence:story:opening:v1';
 
 export function shouldOpen(campaign, seen, mode = 'on', replay = false) {
-  return replay || (mode === 'on' && seen !== '1' && !ORDER.some(id => campaign?.sites?.[id]?.held === true));
+  return replay || (mode === 'on' && seen !== '1' && !ORDER.some(id => campaign?.sites?.[id]?.held === true)
+    // A returning player who has finished a run or met anything in the guide has started the day already.
+    && !(campaign?.runs > 0) && !Object.keys(campaign?.seen ?? {}).length);
 }
 
 const card = (key, art, tone = '') => ({ key: `story_${key}`, art, tone });
