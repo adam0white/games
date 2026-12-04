@@ -1,6 +1,6 @@
 // Makes the link-preview pictures (og:image, 1200x630 JPG) for the site root, the main games, the small games' home
-// and the about page. A game's picture is its judged still from previews/ (a real frame of live play, made by
-// capture.mjs) with the game's name and catalog line beside it. The root's picture shows the lead games with the
+// and the about page. A game's picture uses a still from previews/ with the game's name and catalog line beside it.
+// The root's picture shows the lead games with the
 // site's address; it has variants (A, B, C) and the one in use is copied to share.jpg. The small games' picture is
 // a grid of the drawings their home shows (experiments/small/art.js). Lantern keeps its own picture
 // (experiments/lantern/share.jpg, made by hand on 2026-11-26).
@@ -52,6 +52,7 @@ const OUT = {
   'ant-promotion': 'experiments/ant-promotion/share.jpg', kitchen: 'experiments/kitchen/share.jpg',
   cinderhill: 'experiments/cinderhill/share.jpg', exile: 'experiments/exile/share.jpg',
   haul: 'workers/crumbwar/public/haul/share.jpg', crumbwar: 'workers/crumbwar/public/crumbwar/share.jpg',
+  defence: 'experiments/defence/share.jpg', intern: 'experiments/intern/share.jpg',
   small: 'experiments/small/share.jpg', root: 'experiments/all/share.jpg',
 };
 
@@ -140,7 +141,7 @@ async function shoot(html, file) {
   }
   console.log(file, statSync(join(REPO, file)).size);
 }
-for (const slug of ['ant-promotion', 'kitchen', 'haul', 'cinderhill', 'exile', 'crumbwar']) if (pick(slug)) await shoot(game(slug), OUT[slug]);
+for (const slug of ['ant-promotion', 'kitchen', 'haul', 'cinderhill', 'exile', 'crumbwar', 'defence', 'intern']) if (pick(slug)) await shoot(game(slug), OUT[slug]);
 if (pick('small')) await shoot(small(), OUT.small);
 if (pick('root')) {
   for (const [k, make] of Object.entries(ROOT)) await shoot(make(), `docs/share-variants/root-${k}.jpg`);

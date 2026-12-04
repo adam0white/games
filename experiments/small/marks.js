@@ -32,6 +32,8 @@ export const KINDS = ['quick', 'think', 'calm'];
 // The deck's pick of the day is left out of tonight's three, so the two do not start on the same game.
 export const RANK_FROM = '2026-12-07';
 // 'slug kind joined', in the catalogue's order on 2026-12-03. Frozen: the old draw depends on this exact list.
+// Body Defense and Intern to CEO left SMALL on 2026-12-04 UTC. Neither wins in this era, but both keep their places
+// here so the historical draw indexes into the same lists.
 const LEGACY = `night-bells q 11-24, wild-pour q 11-24, night-podwire q 11-24, wild2-face-shift q 11-24, night-channels t 11-24,
   night-sand t 11-24, night-splitlight t 11-24, ring t 11-24, pitch t 11-24, night-saltplate c 11-24, night-rubbing c 11-24,
   thankful c 11-24, fixit q 11-29, ducklings q 11-29, harvest q 11-29, duel q 11-29, alibi t 11-29, grapevine t 11-29,
@@ -121,7 +123,7 @@ const P = {
   // sim.js SAVE_KEY, OLD_KEYS) lists the seasons begun, so a save with n seasons has finished n - 1, for a player from
   // before the count. Whether the last season is done needs a replay of the sim, so the card never says Finished.
   advisors() { const save = ['advisors:season:v3', 'advisors:season:v2', 'advisors:season:v1'].map(J).find(s => s && typeof s === 'object'), begun = Array.isArray(save?.seasons) ? save.seasons.length : 0; return { score: Math.max(num(J('advisors:prefs')?.seasons, 1e6), num(begun - 1, 8)) }; },
-  // Body Defence counts three campaign marks per place. Adding the eye in 0.5.0 brings the total to 15, so a complete
+  // Body Defense counts three campaign marks per place. Adding the eye in 0.5.0 brings the total to 15, so a complete
   // 0.4.0 campaign reads 12 of 15. See CAMPAIGN_KEY and MARKS in defence/campaign.js and ORDER in defence/sites.js.
   // The game migrates a round 2 win into campaign marks and joins independent award keys.
   defence() {

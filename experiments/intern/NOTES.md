@@ -1,5 +1,7 @@
 # Intern to CEO play notes
 
+- 2026-12-04. Intern to CEO is now a main-page game. The owner said, “I think it's time to move both to root, they were never short or small to begin with.”
+
 Build 2.3.1 is the current build (see "Build 2.3.0" and "Build 2.3.1" below). Build 2.2.1 came before the Company chapter: 2.2.0 (round 3 part 1, 2026-12-02) plus the closure fixes in "Build 2.2.1" below. For 2.2.0: see "Build 2.2.0 part 1" below for what it changed; where that section differs from the older ones it is the rule. Chapter 4's new design is in DESIGN.md and is not built. Older header: build 2.1.0 (fix round 2.1, 2026-12-02; build 2.0.0 was never published, so its save shape could still gain fields). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
 
 ## What is in the build

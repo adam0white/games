@@ -1,10 +1,14 @@
 # Root page previews: how they were made and chosen
 
 Each main game has a still set (`<slug>.webp` 640x800, `-m` 320x400, `-s` 200x250, and `-l` 960x1200 for Lantern only)
-and a loop (`<slug>-loop.webp`, animated WebP, 4:5). `../capture.mjs` makes all of them from a real run of the live
-game. `sizes.json` records the bytes, `ms` (the sum of the loop's frame durations, which the page also reads from the
-file) and frames a second. A loop and its stills always come from the same run, so a card does not jump when its loop
+and a loop (`<slug>-loop.webp`, animated WebP, 4:5). `../capture.mjs` makes the live-game captures.
+`sizes.json` records the bytes, `ms` (the sum of the loop's frame durations, which the page also reads from the
+file) and frames a second. A loop and its stills use the same source frames, so a card does not jump when its loop
 fades in.
+
+## 2026-12-04 — Body Defense and Intern to CEO
+
+The first root previews for these two games use their illustrated small-page loops from `experiments/small/arrivals.js` at `bef12156`. The artwork was rendered offline in a 96 × 120 crop. The loops were sampled at 10 fps and the stills use their first frames. Body Defense starts with open eater cells and bacteria approaching. Intern to CEO starts with the contact set and the lamp lit.
 
 ## Round of 2026-11-29
 

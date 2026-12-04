@@ -1,6 +1,6 @@
 // Previews for the games that joined the home from the experiments page (they live at their own top-level addresses):
 // on 2026-11-29 Alibi, Borrowed Time, Grapevine, Fix-It Stall, Follow Me, Night Vine, Night Flock, Harvest Morning,
-// Seed Sling and Thumb Duel; on 2026-12-02 Two Advisors, Body Defence, Know Each Other and Intern to CEO.
+// Seed Sling and Thumb Duel; on 2026-12-02 Two Advisors and Know Each Other.
 // Same contract as art.js, which merges these in: a still per game drawn without CSS (its first fill is the ground),
 // and a live preview in the 160 x 120 box. Colours read from each game's own screen at 390 x 844 (on the day each
 // joined). scripts/small-catalog.test.mjs fails for a SMALL game with no still or no live preview here or in art.js.
@@ -86,30 +86,12 @@ export const ART = {
     <g class="s3"><circle cx="136" cy="78" r="12" fill="#ffb347" opacity=".3"/></g><circle cx="136" cy="78" r="4.8" fill="#ffe1a0"/>
     <g fill="#5d4466"><path d="M52 112v-8l6-5 6 5v8zM68 112v-9l7-6 7 6v9zM86 112v-8l6-5 6 5v8z"/></g><g fill="#ffd27a"><rect x="57" y="106" width="2" height="2"/><rect x="74" y="105" width="2" height="2"/><rect x="91" y="106" width="2" height="2"/></g>
     <path d="M112 112v-8" stroke="#6b4a3a" stroke-width="1.6"/><circle cx="112" cy="102" r="5" fill="#5f9a5a"/><circle cx="114" cy="101" r="1.2" fill="#f2a05a"/>`,
-  defence: `<rect width="160" height="120" fill="#3b1d2c"/><g fill="#4a2434"><circle cx="20" cy="40" r="9"/><circle cx="134" cy="60" r="11"/><circle cx="104" cy="104" r="8"/><circle cx="10" cy="92" r="7"/></g>
-    <rect width="160" height="20" fill="#1d3a44"/><path d="M0 22${Array.from({ length: 16 }, () => 'q5-11 10 0').join('')}V18H0z" fill="#e8908f"/>
-    <path d="M60 14V48L40 72V120" fill="none" stroke="#7a3a52" stroke-width="17" stroke-linejoin="round"/><path d="M60 14V48L40 72V120" fill="none" stroke="#2a1220" stroke-width="13" stroke-linejoin="round"/>
-    <path d="M60 18V48L40 72V120" fill="none" stroke="#7a3a52" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/><rect y="112" width="160" height="8" fill="#8a2444"/>
-    <circle cx="112" cy="84" r="10" fill="#4a2434" stroke="#c9a98a" stroke-width="1.2" stroke-dasharray="3 2.4"/><circle cx="84" cy="56" r="11" fill="#4a2434"/>
-    <g fill="#f6ecdc"><circle cx="80" cy="53" r="3.6"/><circle cx="88" cy="52" r="3.4"/><circle cx="84" cy="60" r="3.6"/></g><g fill="#c9a98a"><circle cx="80" cy="53" r="1.2"/><circle cx="88" cy="52" r="1.2"/><circle cx="84" cy="60" r="1.2"/></g>
-    <g><circle cx="124" cy="34" r="6.4" fill="#e7a09a"/><circle cx="124" cy="34" r="2.4" fill="#9a4a52"/></g><g><circle cx="20" cy="66" r="5.6" fill="#e7a09a"/><circle cx="20" cy="66" r="2" fill="#9a4a52"/></g>
-    <g class="s17"><rect x="57" y="27" width="6" height="11" rx="3" fill="#8fdc6a" stroke="#3f7a2e" stroke-width="1"/></g><circle cx="66" cy="50" r="2.6" fill="#ffb347"/>
-    <circle cx="40" cy="104" r="6.4" fill="#ffd98a" opacity=".45"/><circle cx="40" cy="104" r="4" fill="#ffd45a" stroke="#c08a1e" stroke-width="1"/>`,
   pair: `<rect width="160" height="120" fill="#ffd8c4"/><circle cx="18" cy="16" r="16" fill="#fff" opacity=".35"/><circle cx="148" cy="100" r="24" fill="#fff" opacity=".25"/><circle cx="14" cy="104" r="8" fill="#fff" opacity=".3"/>
     <rect x="26" y="8" width="108" height="104" rx="10" fill="#fffaf3"/>
     <ellipse cx="72" cy="22" rx="11" ry="8.5" fill="#ff6f61"/><path d="M66 28l-4 7 9-4z" fill="#ff6f61"/><ellipse cx="88" cy="22" rx="11" ry="8.5" fill="#ffb347" opacity=".95"/><path d="M94 28l4 7-9-4z" fill="#ffb347"/>
     <rect x="34" y="38" width="44" height="32" rx="7" fill="#c9e8d6"/><rect x="82" y="38" width="44" height="32" rx="7" fill="#ffd3b8"/><rect x="34" y="74" width="44" height="32" rx="7" fill="#d8d2f5"/><rect x="82" y="74" width="44" height="32" rx="7" fill="#ffe1a6"/>
     <g fill="none" stroke="#4a2338" stroke-width="1.8" stroke-linecap="round"><circle cx="56" cy="54" r="7"/><path d="M52 50l8 8M60 50l-8 8"/><circle cx="56" cy="90" r="7"/><path d="M53 92q3 3 6 0"/><circle cx="104" cy="90" r="7"/><path d="M101.5 88q0-3 2.5-3t2.5 2.5q0 2-2.5 3v1.5"/></g>
     <g class="s4" style="transform-origin:104px 54px"><path d="M104 60q-8-5-8-9.5a4 4 0 0 1 8-1.2a4 4 0 0 1 8 1.2q0 4.5-8 9.5z" fill="#fff4ee" stroke="#4a2338" stroke-width="1.8" stroke-linejoin="round"/></g><circle cx="57" cy="53" r="1" fill="#4a2338"/><circle cx="104" cy="96" r=".9" fill="#4a2338"/>`,
-  intern: `<rect width="160" height="120" fill="#efe5cf"/><path d="M10 16h26M10 20h18M124 16h26M130 20h20" stroke="#cdbf9f" stroke-width="1"/>
-    <rect x="12" y="28" width="30" height="30" fill="#7a9a86" stroke="#23302b" stroke-width="2.4"/><path d="M14 56l8-9 6 5 6-8 6 12z" fill="#4f6b5c"/><path d="M27 28v30M12 43h30" stroke="#23302b" stroke-width="2"/>
-    <rect x="120" y="28" width="26" height="30" fill="#f7f0de" stroke="#23302b" stroke-width="1.8"/><path d="M125 36h16M125 41h12M125 46h14" stroke="#7a9a86" stroke-width="1.6"/>
-    <rect y="78" width="160" height="42" fill="#d9c9a4"/><path d="M0 78h160" stroke="#23302b" stroke-width="2"/><path d="M14 88h20M110 92h26" stroke="#bfae86" stroke-width="1"/>
-    <path d="M50 80h72q5 0 5 5H45q0-5 5-5z" fill="#c4623a" stroke="#23302b" stroke-width="1.6"/>
-    <path d="M86 74L72 48L88 30" fill="none" stroke="#23302b" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="72" cy="48" r="3.4" fill="#c4623a" stroke="#23302b" stroke-width="1.4"/>
-    <ellipse cx="86" cy="76" rx="18" ry="6" fill="#7a9a86" stroke="#23302b" stroke-width="2"/><circle cx="86" cy="73" r="1.6" fill="#c4623a"/>
-    <path d="M76 16L104 22L98 38L70 32z" fill="#c4623a" stroke="#23302b" stroke-width="2" stroke-linejoin="round"/><path d="M80 21l10 2" stroke="#f4e6c8" stroke-width="1.4"/><circle cx="85" cy="37" r="4" fill="#f4e6c8" stroke="#23302b" stroke-width="1.4"/>
-    <rect x="36" y="103" width="88" height="6" rx="3" fill="#cdbf9f" stroke="#23302b" stroke-width="1.2"/><path d="M104 99v14" stroke="#c4623a" stroke-width="2"/><circle cx="58" cy="106" r="4.6" fill="#23302b"/>`,
 };
 
 // Polyline sampling without allocation: pre-measured segments, a point written into `to`.
@@ -481,43 +463,6 @@ export const LIVE = {
       finger(g, 84 + dx * 0.95, 46 + 2 * drag, p > 0.14 && p < 0.44, seg(p, 0.06, 0.14) * (1 - seg(p, 0.44, 0.52)));
     };
   },
-  // Body Defence: bacteria come down the lane from the gut. The finger opens a pool of eater cells in an empty niche;
-  // a cell reaches out and eats one, it leaves a protein drop, and the collector carries the drop home.
-  defence() {
-    const lane = track([[60, 14], [60, 48], [40, 72], [40, 122]]), NICHE = [84, 56], STOP = 36.5;
-    const bug = (g, x, y, a, k = 1) => { if (k <= 0) return; g.save(); g.translate(x, y); g.rotate(a - Math.PI / 2); g.scale(k, k); g.beginPath(); g.roundRect ? g.roundRect(-3, -5.5, 6, 11, 3) : g.rect(-3, -5.5, 6, 11); g.fillStyle = '#8fdc6a'; g.fill(); g.strokeStyle = '#3f7a2e'; g.lineWidth = 1; g.stroke(); g.restore(); };
-    const host = (g, x, y, r) => { circle(g, x, y, r, '#e7a09a'); circle(g, x, y, r * 0.38, '#9a4a52'); };
-    return (g, t) => {
-      const P = 5.6, p = (t % P) / P, open = out(seg(p, 0.22, 0.32)), eat = seg(p, 0.48, 0.58), fetch = seg(p, 0.6, 0.76), back = seg(p, 0.78, 0.92), fade = 1 - seg(p, 0.93, 1);
-      g.fillStyle = '#3b1d2c'; g.fillRect(0, 0, 160, 120);
-      for (const [x, y, r] of [[20, 40, 9], [134, 60, 11], [104, 104, 8], [10, 92, 7]]) circle(g, x, y, r, '#4a2434');
-      g.fillStyle = '#1d3a44'; g.fillRect(0, 0, 160, 20);
-      g.fillStyle = '#e8908f'; g.beginPath(); g.moveTo(0, 18); for (let x = 0; x < 160; x += 10) { const w = 1.2 * Math.sin(t * 2 + x * 0.3); g.lineTo(x, 22); g.quadraticCurveTo(x + 5, 11 + w, x + 10, 22); } g.lineTo(160, 18); g.lineTo(0, 18); g.fill();
-      line(g, [[60, 14], [60, 48], [40, 72], [40, 120]], '#7a3a52', 17); line(g, [[60, 14], [60, 48], [40, 72], [40, 120]], '#2a1220', 13);
-      g.setLineDash([3, 4]); g.lineDashOffset = -t * 8; line(g, [[60, 18], [60, 48], [40, 72], [40, 120]], '#7a3a52', 1); g.setLineDash([]); g.lineDashOffset = 0;
-      g.fillStyle = '#8a2444'; g.fillRect(0, 112, 160, 8);
-      host(g, 124, 34, 6.4); host(g, 20, 66, 5.6);
-      // the empty niches; the tapped one fills with eater cells
-      g.setLineDash([3, 2.4]); for (const [x, y, r] of [[112, 84, 10], [NICHE[0], NICHE[1], 11]]) { circle(g, x, y, r, '#4a2434'); g.beginPath(); g.arc(x, y, r, 0, TAU); g.strokeStyle = '#c9a98a'; g.lineWidth = 1.2; g.stroke(); } g.setLineDash([]);
-      const cells = [[-4, -3], [4, -4], [0, 4]];
-      if (open > 0) for (const [cx, cy] of cells) { const wob = 0.25 * Math.sin(t * 4 + cx); circle(g, NICHE[0] + cx * open, NICHE[1] + cy * open, (3.6 + wob) * open, '#f6ecdc'); circle(g, NICHE[0] + cx * open, NICHE[1] + cy * open, 1.2 * open, '#c9a98a'); }
-      // one bacterium walks down to the niche and is eaten; another follows far behind
-      const d = STOP * seg(p, 0.02, 0.48), [bx, by, ba] = lane.at(d);
-      if (eat < 1) {
-        if (eat > 0) { g.globalAlpha = 1 - eat * 0.5; line(g, [[NICHE[0] - 4, NICHE[1] - 3], [bx + (NICHE[0] - 4 - bx) * eat * 0.6, by + (NICHE[1] - 3 - by) * eat * 0.6]], '#f6ecdc', 3); g.globalAlpha = 1; }
-        bug(g, bx + (NICHE[0] - bx) * eat * 0.7, by + (NICHE[1] - by) * eat * 0.7, ba, 1 - eat);
-      }
-      const [b2x, b2y, b2a] = lane.at((t * 9) % 30); bug(g, b2x, b2y, b2a, 0.85 * fade);
-      // the protein drop, and the collector that takes it home
-      const home = [40, 104], drop = [66, 50], col = fetch < 1 ? [home[0] + (drop[0] - home[0]) * ease(fetch), home[1] + (drop[1] - home[1]) * ease(fetch)] : [drop[0] + (home[0] - drop[0]) * ease(back), drop[1] + (home[1] - drop[1]) * ease(back)];
-      if (eat >= 1 && fetch < 1) circle(g, drop[0], drop[1], 2.6 + 0.4 * Math.sin(t * 6), '#ffb347');
-      g.globalAlpha = 0.45; circle(g, home[0], home[1], 6.4 + 0.8 * Math.sin(t * 3), '#ffd98a'); g.globalAlpha = 1;
-      circle(g, col[0], col[1], 4, '#ffd45a'); g.beginPath(); g.arc(col[0], col[1], 4, 0, TAU); g.strokeStyle = '#c08a1e'; g.lineWidth = 1; g.stroke();
-      if (fetch >= 1 && back < 1) circle(g, col[0] + 3, col[1] - 3, 2.2, '#ffb347');
-      if (back >= 1) sparks(g, home[0], home[1], seg(p, 0.92, 0.99), '#ffd45a', 10, 16);
-      finger(g, NICHE[0] + 3, NICHE[1] + 4, p > 0.2 && p < 0.26, seg(p, 0.08, 0.16) * (1 - seg(p, 0.28, 0.36)));
-    };
-  },
   // Know Each Other: the first player picks an answer in secret, the card turns as the phone is handed over, the second
   // player guesses the same one, and both bubbles jump.
   pair() {
@@ -552,42 +497,6 @@ export const LIVE = {
       // the first finger comes from below, the second (the other player, holding the phone the other way) from above
       finger(g, 108, 60, tap1, seg(p, 0.06, 0.14) * (1 - seg(p, 0.24, 0.32)));
       finger(g, 108, 58, tap2, seg(p, 0.54, 0.6) * (1 - seg(p, 0.7, 0.78)));
-    };
-  },
-  // Intern to CEO: the finger slides the contact gauge to its mark, the lamp lights, and the first light rises to the
-  // first of three planets.
-  intern() {
-    const INK = '#23302b', RUST = '#c4623a', SAGE = '#7a9a86';
-    return (g, t) => {
-      const P = 5.4, p = (t % P) / P, slide = ease(seg(p, 0.1, 0.42)), lit = seg(p, 0.46, 0.54), fly = seg(p, 0.58, 0.84), fade = 1 - seg(p, 0.92, 1);
-      g.fillStyle = '#efe5cf'; g.fillRect(0, 0, 160, 120);
-      line(g, [[10, 16], [36, 16]], '#cdbf9f', 1); line(g, [[10, 20], [28, 20]], '#cdbf9f', 1);
-      // the window, and the night sky with three planets in it once the lamp is lit
-      g.fillStyle = SAGE; g.fillRect(12, 28, 30, 30); g.fillStyle = '#4f6b5c'; g.beginPath(); g.moveTo(14, 56); g.lineTo(22, 47); g.lineTo(28, 52); g.lineTo(34, 44); g.lineTo(40, 56); g.fill();
-      g.strokeStyle = INK; g.lineWidth = 2.4; g.strokeRect(12, 28, 30, 30); line(g, [[27, 28], [27, 58]], INK, 2, 'butt'); line(g, [[12, 43], [42, 43]], INK, 2, 'butt');
-      g.fillStyle = '#f7f0de'; g.fillRect(120, 28, 26, 30); g.lineWidth = 1.8; g.strokeRect(120, 28, 26, 30);
-      for (const [y, w] of [[36, 16], [41, 12], [46, 14]]) line(g, [[125, y], [125 + w * (y === 46 ? 0.4 + 0.6 * seg(p, 0.86, 0.9) : 1), y]], SAGE, 1.6);
-      const planets = [[112, 10, 3.2], [132, 8, 2.6], [148, 14, 2.2]];
-      planets.forEach(([x, y, r], i) => { circle(g, x, y, r, i === 0 && fly >= 1 ? '#f2b84b' : '#cdbf9f'); g.beginPath(); g.arc(x, y, r, 0, TAU); g.strokeStyle = INK; g.lineWidth = 1; g.stroke(); });
-      if (fly >= 1) sparks(g, 112, 10, seg(p, 0.84, 0.94), '#f2b84b', 8, 12);
-      // the desk and the lamp
-      g.fillStyle = '#d9c9a4'; g.fillRect(0, 78, 160, 42); line(g, [[0, 78], [160, 78]], INK, 2, 'butt');
-      if (lit > 0) { g.save(); g.globalAlpha = 0.35 * lit * fade + 0.05 * Math.sin(t * 5) * lit; g.fillStyle = '#ffd98a'; g.beginPath(); g.moveTo(80, 36); g.lineTo(52, 80); g.lineTo(124, 80); g.lineTo(94, 38); g.fill(); g.restore(); }
-      g.fillStyle = RUST; g.beginPath(); g.moveTo(50, 80); g.lineTo(122, 80); g.quadraticCurveTo(127, 80, 127, 85); g.lineTo(45, 85); g.quadraticCurveTo(45, 80, 50, 80); g.fill(); g.strokeStyle = INK; g.lineWidth = 1.6; g.stroke();
-      line(g, [[86, 74], [72, 48], [88, 30]], INK, 3.4); circle(g, 72, 48, 3.4, RUST);
-      g.beginPath(); g.ellipse(86, 76, 18, 6, 0, 0, TAU); g.fillStyle = SAGE; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke();
-      g.beginPath(); g.moveTo(76, 16); g.lineTo(104, 22); g.lineTo(98, 38); g.lineTo(70, 32); g.closePath(); g.fillStyle = RUST; g.fill(); g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
-      if (lit > 0) { g.globalAlpha = 0.5 * lit; circle(g, 85, 37, 9, '#ffe9a8'); g.globalAlpha = 1; }
-      circle(g, 85, 37, 4, lit > 0.5 ? '#fff3c4' : '#f4e6c8'); g.beginPath(); g.arc(85, 37, 4, 0, TAU); g.lineWidth = 1.4; g.stroke();
-      if (lit > 0 && lit < 1) sparks(g, 85, 37, lit, '#f2b84b', 10, 16);
-      // the first light, on its way up
-      if (fly > 0 && fly < 1) { const k = ease(fly), x = 85 + (112 - 85) * k, y = 37 + (10 - 37) * k - 14 * Math.sin(k * Math.PI); g.setLineDash([2, 3]); line(g, [[85, 37], [x, y]], '#c4623a88', 1); g.setLineDash([]); circle(g, x, y, 2.4, '#f2b84b'); }
-      // the gauge: the contact's bend, to the mark
-      g.beginPath(); g.roundRect ? g.roundRect(36, 103, 88, 6, 3) : g.rect(36, 103, 88, 6); g.fillStyle = '#cdbf9f'; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.2; g.stroke();
-      const kx = 58 + (104 - 58) * slide, on = slide >= 1;
-      line(g, [[104, 99], [104, 113]], on ? '#5f9a5a' : RUST, 2, 'butt');
-      circle(g, kx, 106, 4.6, INK);
-      finger(g, kx + 2, 110, p > 0.1 && p < 0.42, seg(p, 0.02, 0.1) * (1 - seg(p, 0.42, 0.5)));
     };
   },
   duel() {

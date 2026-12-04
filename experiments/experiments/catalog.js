@@ -20,6 +20,8 @@ export const MAIN = [
   ['/cinderhill/', 'Cinderhill', 'Dig a nest, draw scent trails to food, and outlast a rival ant colony.', { players: ['solo', 'friend-link'] }],
   ['/exile/', 'Exile', 'Build a forest camp, fend off a raid, then march on your brother’s keep.', { players: ['solo'] }],
   ['/crumbwar/', 'Crumbwar', 'Lead a colony in a busy room: carry food home, bite rivals, grow.', { players: ['online'] }], // bots fill an empty room
+  ['/defence/', 'Body Defense', 'Hold five places in one small body with immune cells you open, grow and signal.', { players: ['solo'], trTitle: 'Vücut Savunması' }],
+  ['/intern/', 'Intern to CEO', 'Repair a lamp, teach your job, then run a street, a town and a company.', { players: ['solo'], trTitle: 'Stajyerden CEO’ya' }],
 ];
 
 // Stand-alone experiments, each waiting for a play and a decision: fold into a bigger game, move to small games, or drop.

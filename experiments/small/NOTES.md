@@ -8,9 +8,9 @@ The home for the small games, picked by the owner on 2026-11-24 from three draft
 
 | File | What |
 | --- | --- |
-| `catalog.js` | Every small game (twenty-six since 2026-12-02) in deck order, append-only: slug, address, name, line, time, kind, join day, `tr`, `of`. The only place that knows a game's address and its number of levels. |
+| `catalog.js` | Every small game (twenty-four since 2026-12-04) in deck order: slug, address, name, line, time, kind, join day, `tr`, `of`. Append new games at the end. |
 | `art.js` | A drawn preview per game. Drawn without CSS, so the share picture can use the same drawings. |
-| `arrivals.js` | The drawings and moving previews of the games that joined from the experiments page (ten on 2026-11-29, four on 2026-12-02); `art.js` merges them in. |
+| `arrivals.js` | Drawings and moving previews for the ten games that joined on 2026-11-29, plus Two Advisors and Know Each Other. `art.js` merges them in. |
 | `draw.js` | The drawing helpers the moving previews share (finger, sparks, easing). |
 | `marks.js` | Today's pick, tonight's three, progress read from each game's own save (read only), the stops, results and streak. |
 | `words.js` | Every string, English and Turkish. |
@@ -207,3 +207,21 @@ The per-game dailies left by "Stable picks" now draw only from the content they 
 
 - **Days that had already changed** (main's code then and now, compared from git history): Fix-It's daily customers on days before 2026-12-02 13:03 UTC (sim changes that day), Flock's daily runs before 2026-12-02 (sim changes; the evening number did not change), Harvest's daily field before 2026-11-30 (the rebuild of 2026-11-29), Ducklings' pond on days up to 2026-11-26 and on 2026-11-28 and 11-29, Ring's meadow on 2026-11-25 and 11-26. The comparison hashes each game's whole starting state, so a field added later counts as a change; whether play itself differed was not checked game by game. These came from game changes, not from list growth, and were not reverted: players have seen the new versions since.
 - **Not a shared daily:** Kitchen's special (the save's own day, seeded by the clock), Lantern race's offline round, /today/ (it reads saves and lists `DAILIES` in a fixed order, pinned by the order test).
+
+## 2026-12-04 — two games move to the root
+
+The owner said, “I think it's time to move both to root, they were never short or small to begin with.” Body Defense leaves Think (8 minutes per round, an estimate). Intern to CEO leaves Calm (25 minutes per round, the card's estimate). The deck has 24 games. Both games keep their addresses. Their game checks still use the read-only progress readers.
+
+The eligible cutover is 2026-12-04 UTC. Follow Me remains the pick, and Harvest Morning, Paper Pitch and Thankful Garden remain tonight's three. The frozen catalogue preserves the pinned draws through December 6. From December 7, on days that would have drawn either game, the ranked draw uses the remaining games. The dates below are the only changes in 2026. The same comparison found 124 affected days through 2027-12-31. If release slips, check the actual UTC release day before cutting over.
+
+| UTC day | Slot | Next-ranked game |
+| --- | --- | --- |
+| December 8 | Pick | Paper Pitch |
+| December 15 | Pick | Face Shift |
+| December 20 | Calm | Seed Sling |
+| December 23 | Pick | Fix-It Stall |
+| December 24 | Calm | Thankful Garden |
+| December 27 | Calm | Seed Sling |
+| December 29 | Calm | Carbon Cabinet |
+
+The 390 px small-page layout and deck still need a browser check.

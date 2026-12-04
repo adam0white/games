@@ -1,4 +1,7 @@
-# Body Defence: notes
+# Body Defense notes
+
+- 2026-12-04. The English display name is “Body Defense” from today. The slug stays `defence`. The owner said, “Body defence is pretty much ready. I think American English is defense.”
+- 2026-12-04. Body Defense is now a main-page game. The owner said, “I think it's time to move both to root, they were never short or small to begin with.”
 
 Built 2026-11-30 on branch exp/defence from DESIGN.md. Address: /defence/. Listed in experiments/kit/games.json
 (`fresh`) and in experiments/experiments/catalog.js (EXPERIMENTS), not in the small games. First playable slice: one

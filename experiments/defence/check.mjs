@@ -547,7 +547,7 @@ function page(initial, { old = null, conf = {}, store = {}, failWrite = () => fa
     writeJson: (key, value) => put(key, JSON.stringify(value)),
     art: new Proxy({ view: (w, h, box) => ({ s: 1, ox: 0, oy: box.y, w: 360, h: box.h }), C: {}, BODY_AT: {} }, { get: (o, k) => (k in o ? o[k] : noop) }), t: key => key, lang: () => 'en',
     apply: noop, setLang: noop, langLabel: noop, sound: () => ({}), playZoom: noop,
-    screens: () => noop, lab: () => ({}), home: () => rec,
+    screens: () => noop, lab: () => ({}), home: () => rec, hubLink: noop,
     settings: () => ({ get: id => set[id], snapshot: () => ({ ...set }), panel: () => noop }), feedback: () => ({ fx: noop, bump: noop, log: () => [] }),
     hint: () => ({ done: noop }), requestAnimationFrame: noop, setTimeout: fn => { timers.push(fn); }, structuredClone,
   };

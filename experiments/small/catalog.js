@@ -29,7 +29,7 @@ export const JOINED = {
   pitch: '2026-11-24', 'night-saltplate': '2026-11-24', 'night-rubbing': '2026-11-24', thankful: '2026-11-24',
   fixit: '2026-11-29', ducklings: '2026-11-29', harvest: '2026-11-29', duel: '2026-11-29', alibi: '2026-11-29',
   grapevine: '2026-11-29', borrowed: '2026-11-29', flock: '2026-11-29', sling: '2026-11-29', vine: '2026-11-29',
-  advisors: '2026-12-02', defence: '2026-12-03', pair: '2026-12-03', intern: '2026-12-03',
+  advisors: '2026-12-02', pair: '2026-12-03',
 };
 const g = (slug, href, name, line, time, kind, extra = {}) => ({ slug, href, name, line, time, kind, joined: JOINED[slug], ...extra });
 export const SMALL = [
@@ -54,13 +54,10 @@ export const SMALL = [
   g('grapevine', '/grapevine/', { en: 'Grapevine', tr: 'Kulaktan Kulağa' }, { en: 'Route the news through villagers who each change it, so it arrives as the listener expects.', tr: 'Haberi köylüden köylüye aktar; her biri onu değiştirir, dinleyenin beklediği gibi ulaştır.' }, ['minLevel', 1], 'think', { tr: true, of: 60, players: 'solo' }),
   g('borrowed', '/borrowed/', { en: 'Borrowed Time', tr: 'Ödünç Zaman' }, { en: 'Live a borrowed life and prove whose it was from its memories before the candle burns down.', tr: 'Ödünç bir hayat yaşa; mum sönmeden anılardan kimin olduğunu kanıtla.' }, ['minRound', 3], 'think', { tr: true, of: 12, players: 'solo' }),
   g('flock', '/flock/', { en: 'Night Flock', tr: 'Gece Sürüsü' }, { en: 'Drive the flock home before dark, and keep the wolf off the stragglers.', tr: 'Karanlık basmadan sürüyü ağıla getir, kurdu geride kalanlardan uzak tut.' }, ['minLevel', 1], 'think', { tr: true, of: 20, players: 'solo' }),
-  // Joined 2026-12-02 from the experiments page (Two Advisors first, the other three later that day); their addresses
-  // did not move. None has `of`: a new Two Advisors village starts over, Body Defence gets its mark total from
-  // marks.js, Know Each Other has no levels, and a new Intern to CEO run replaces the old one.
+  // Joined 2026-12-02 from the experiments page. Neither has `of`: a new Two Advisors village starts over, and
+  // Know Each Other has no levels. Body Defense and Intern to CEO moved to the main page on 2026-12-04 UTC.
   g('advisors', '/advisors/', { en: 'Two Advisors', tr: 'İki Danışman' }, { en: 'Two lights at your shoulders, one village that remembers what you chose. Four seasons a year.', tr: 'Omzunda iki ışık, seçtiklerini unutmayan bir köy. Yılda dört mevsim.' }, ['minRound', 8], 'think', { tr: true, players: 'solo' }),
-  g('defence', '/defence/', { en: 'Body Defence', tr: 'Vücut Savunması' }, { en: 'Hold five places in one small body: open pools of immune cells, grow the right ones, and choose when to raise the alarm.', tr: 'Küçük bir bedende beş yeri koru: bağışıklık hücresi havuzları aç, doğru olanları büyüt, alarmı ne zaman vereceğini seç.' }, ['minRound', 8], 'think', { tr: true, players: 'solo' }),
   g('pair', '/pair/', { en: 'Know Each Other', tr: 'Birbirimizi Tanıyor muyuz?' }, { en: 'Two phones or one: answer for yourself and guess for each other, eight questions at a time.', tr: 'İki telefon ya da bir: hem kendin için cevapla hem karşındakini tahmin et, her seferde sekiz soru.' }, ['minRound', 8], 'quick', { tr: true, players: ['same-phone', 'friend-link'] }),
-  g('intern', '/intern/', { en: 'Intern to CEO', tr: 'Stajyerden CEO’ya' }, { en: 'Repair a reading lamp, teach someone your job, and send the first light to three planets.', tr: 'Bir okuma lambasını onar, işini birine öğret ve ilk ışığı üç gezegene gönder.' }, ['minRound', 25], 'calm', { tr: true, players: 'solo' }),
   g('sling', '/sling/', { en: 'Seed Sling', tr: 'Tohum Sapanı' }, { en: 'Sling seeds from flower to flower until every patch blooms, before the pouch runs empty.', tr: 'Tohumu çiçekten çiçeğe fırlat, kese boşalmadan bütün tarhlar çiçeklensin.' }, ['minLevel', 1], 'calm', { tr: true, of: 24, players: 'solo' }),
   g('vine', '/vine/', { en: 'Night Vine', tr: 'Gece Asması' }, { en: 'Carry the lamp so the vine reaches the window before dawn; cut the bindweed back.', tr: 'Feneri taşı, asma şafaktan önce pencereye varsın; sarmaşığı kes.' }, ['minLevel', 1], 'think', { tr: true, of: 15, players: 'solo' }),
 ];
