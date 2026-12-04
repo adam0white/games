@@ -7,10 +7,11 @@ import { DT } from '../sim.js?v=24';
 
 export const TIN = 8, TIN_MAX = 20, GLOW = 2.2, FLOOR = 0.02;
 export default {
-  id: 'spark', bit: 1, group: 'light', reward: 1.6, conflicts: ['moonless'],
+  id: 'spark', bit: 1, group: 'light', conflicts: ['moonless', 'flame'],
   name: { en: 'Spark', tr: 'Kıvılcım' },
   rule: { en: 'The lantern is out. Strike a spark to see the river for a moment; embers give sparks.', tr: 'Fener sönük. Nehri bir an görmek için kıvılcım çak; korlar kıvılcım verir.' },
-  k: { drain: 0 },
+  steps: [['off', 0], ['on', 1]], def: 'off', legacy: 'on', // a switch (round seventeen: the others are knobs)
+  k: () => ({ drain: 0 }),
   start(r) { r.tin = TIN; r.vis = 1; r.s.light = 1; },
   // The page calls this from its spark button and key. Returns true when a spark was struck.
   strike(r) { if (r.s.over || r.tin <= 0) { r.s.events.push('sparkEmpty'); return false; } r.tin--; r.vis = 1; r.s.light = 1; r.struck = (r.struck ?? 0) + 1; r.s.events.push('spark'); return true; },

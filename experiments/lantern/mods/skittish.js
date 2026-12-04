@@ -1,23 +1,27 @@
-// Skittish embers (round sixteen, a wildcard). Embers have come alive: one that the boat comes near darts away across the water, never
-// past the reeds. You catch them by cutting them off, not by steering at them. A Magnet still pulls them in.
+// Ember nerve (round sixteen's Skittish embers; a knob since round seventeen). Embers have come alive: one the boat comes near darts
+// away across the water (0.3 is round sixteen's), never past the reeds, so you catch them by cutting them off. Tame, the easy end: they
+// drift toward the boat instead. A Magnet still pulls them in, and while it is on they keep still.
 import { centre, half, DT } from '../sim.js?v=24';
 
 export const NEAR = 0.26, DART = 0.3;
 export default {
-  id: 'skittish', bit: 9, group: 'light', reward: 1.25, conflicts: [],
-  name: { en: 'Skittish embers', tr: 'Ürkek korlar' },
-  rule: { en: 'Embers dart away from the boat. Cut them off.', tr: 'Korlar tekneden kaçar. Önlerini kes.' },
-  k: {},
+  id: 'skittish', bit: 9, group: 'light', conflicts: [],
+  name: { en: 'Ember nerve', tr: 'Kor ürkekliği' },
+  rule: { en: 'Tame embers drift to you; skittish ones dart away. Cut them off.', tr: 'Uysal korlar sana gelir; ürkekler kaçar. Önlerini kes.' },
+  steps: [['tame', -DART], ['x1', 0], ['d0.15', 0.15], ['d0.3', DART], ['d0.6', 0.6]], def: 'x1', legacy: 'd0.3',
+  label: code => code === 'tame' ? { en: 'Tame', tr: 'Uysal' } : code === 'x1' ? null : `×${Math.round(Number(code.slice(1)) / DART * 100) / 100}`,
+  k: () => ({}),
   before(r, target) {
-    const s = r.s; if (s.magnet) return target;
+    const s = r.s, d = r.v.skittish; if (s.magnet) return target;
     for (const e of s.embers) {
       if (e.got || e.kind !== 'ember' || e.opening) continue;
       const dy = e.y - s.y; if (dy < 0.03 || dy > NEAR) continue;
-      const dx = e.x - s.x, away = Math.abs(dx) < 1e-6 ? (e.x < centre(s, e.y) ? 1 : -1) : Math.sign(dx);
-      const c = centre(s, e.y), h = half(s, e.y) - 0.04;
-      e.x = Math.max(c - h, Math.min(c + h, e.x + away * DART * (1 - dy / NEAR) * DT));
+      const dx = e.x - s.x, c = centre(s, e.y), h = half(s, e.y) - 0.04, move = Math.abs(d) * (1 - dy / NEAR) * DT;
+      if (d < 0) { e.x -= Math.sign(dx) * Math.min(Math.abs(dx), move); continue; } // tame: toward the boat, never past it
+      const away = Math.abs(dx) < 1e-6 ? (e.x < c ? 1 : -1) : Math.sign(dx);
+      e.x = Math.max(c - h, Math.min(c + h, e.x + away * move));
     }
     return target;
   },
-  nums: () => [['ncDart', `${DART}`]],
+  nums: (s, v) => [['ncDart', `${v}`]],
 };

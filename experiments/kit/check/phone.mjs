@@ -2593,13 +2593,13 @@ const GAMES = {
     // 3. A press saves lantern:set:mod_<id>; a clashing modifier turns the other off; the total multiplies.
     await page.click('#modList [data-mod="tide"] button'); await page.click('#modList [data-mod="gale"] button');
     assert.deepEqual([await key('lantern:set:mod_tide'), await key('lantern:set:mod_gale')], ['1', '1'], 'the stack is saved');
-    const x = await page.evaluate(async () => (await import('./mods/index.js?v=1')).reward(['tide', 'gale']));
+    const x = await page.evaluate(async () => (await import('./mods/index.js?v=2')).reward(['tide', 'gale']));
     assert.equal(await page.textContent('#modTotal'), `Tide, Gale · Embers ×${x}`, 'the total names the stack and its multiplier');
     await page.click('#modList [data-mod="spark"] button'); await page.click('#modList [data-mod="moonless"] button');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:mod_moonless')], ['0', '1'], 'Moonless turns Spark off');
     await page.click('#modList [data-mod="moonless"] button');
     // 4. The night card: its numbers are Mods.nightCard's, which the node test holds to the sim.
-    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=1'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
+    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=2'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
     assert.ok(nc.dds.length >= 10 && nc.dds[0].includes(nc.speed) && nc.dds.at(-1) === nc.reward && /12/.test(nc.head), `the night card reads the sim (${JSON.stringify(nc)})`);
     // 5. Honest bottoms at five sizes: a sheet that fits shows no cue and no box behind Back; one that scrolls says so until its end.
     for (const [width, height] of [[360, 640], [390, 844], [414, 774], [844, 390], [1280, 800]]) {
