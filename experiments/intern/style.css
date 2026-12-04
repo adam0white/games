@@ -293,7 +293,7 @@ body[data-screen=play] #workspace,#tabs,#hud{user-select:none;-webkit-user-selec
 body:is([data-tab=shop],[data-tab=people]) :is(#stripCrews,#suggest,#lessonLine){display:none}
 body[data-fill=true][data-mode=manage] .eyebrow{display:none}
 #strip{margin-top:8px;padding-top:6px;border-top:1px solid var(--ink);display:grid;gap:5px}
-.bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
 #strip[data-stage="0"] .bars{grid-template-columns:minmax(0,1fr)}
 .bar{min-width:0;display:flex;flex-direction:column;justify-content:flex-end;min-height:34px}
 .bar small{font:500 11px/13px var(--sans);color:var(--muted)}
@@ -325,7 +325,7 @@ body:not([data-mode=bench]):not([data-tab=bench]) .visual::after{display:none}
   body[data-fill=true][data-mode=manage] .visual{height:112px}
   body[data-fill=true]:is([data-tab=shop],[data-tab=people],[data-view$=send]) .plate{display:none}
   body[data-view$=send] :is(.bars,#suggest,#lessonLine){display:none}
-  #strip{margin-top:5px;padding-top:4px;gap:4px}.bar{min-height:30px}.bar small{font-size:10.5px}
+  #strip{margin-top:5px;padding-top:4px;gap:4px}.bar{min-height:30px;height:30px}.bar small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar small{font-size:10.5px}
   #strip .crews{min-height:36px}#suggest{min-height:42px}
   #lead:not(:empty){margin-top:5px}
   body[data-fill=true][data-mode=bench] .visual{height:100px}
@@ -475,3 +475,86 @@ body[data-co=true] #aim{top:-4px;width:16px;height:14px;border-radius:0 0 8px 8p
   body:has(#routeGo) #strip .bars{display:none}
 }
 
+/* Chapter cards reuse the game's plates. Every card keeps the same controls. */
+#storyDialog{width:min(460px,calc(100% - 24px))}
+#cardImage{height:clamp(106px,24svh,205px);aspect-ratio:auto}
+#cardImage.newCard{animation:card-in .28s ease-out}
+@keyframes card-in{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}
+#cardNumber{margin:8px 0 4px;min-height:1em;color:var(--accent);font:600 11px var(--mono)}
+#cardTitle{font-size:clamp(24px,7vw,39px);line-height:1.3;text-wrap:balance;overflow-wrap:anywhere;padding-bottom:1px}
+#cardStory{margin-top:8px;font-size:16px;line-height:1.36}
+#cardDetail{min-height:2.6em;margin-top:8px;color:var(--muted);font-size:13px;line-height:1.3}
+.cardControls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin-top:12px}
+.cardControls .textButton{min-height:44px;padding:4px 8px}
+#helperOptions{margin:6px 0;color:var(--ink);font-size:13px}
+#helperOptions summary{cursor:pointer;min-height:28px;padding:4px 0}
+#optionsDialog:has(#helperOptions[open]) #settingRows{display:none}
+#helperRows[data-suggestion=false] [data-setting=suggestion],
+#helperRows[data-auto-buy=false] [data-setting=autoBuy],
+#helperRows[data-dispatcher=false] [data-setting=dispatcher],
+#helperRows[data-foreman=false] [data-setting=foreman]{display:none}
+
+#goal{margin:5px 0 1px;color:var(--muted);font-size:12px;line-height:1.2;min-width:0}
+#goal > div{min-height:1.2em}
+#goal b{color:var(--ink);font-weight:700;margin-right:.2em}
+#goal[data-pointer=true] #goalNow{color:var(--accent);font-weight:650}
+.goalNext{display:flex;align-items:baseline;gap:4px}
+#goalCount{white-space:nowrap;margin-left:auto;color:var(--green);font-variant-numeric:tabular-nums}
+#goalFill{display:block;height:3px;margin:2px 0 0}
+#streakStamp{position:absolute;top:7px;right:7px;max-width:calc(100% - 14px);color:var(--button-ink);background:var(--green);padding:5px 8px;border-radius:3px;font-size:12px;font-weight:700}
+#streakStamp.fresh{animation:perfect-fit .35s ease-out}
+@keyframes perfect-fit{from{transform:scale(.9);opacity:.5}to{transform:none;opacity:1}}
+#milestones summary{cursor:pointer;color:var(--green);font-weight:700}
+#milestones div{margin-top:4px}
+#test[data-wait=true],#suggest[data-wait=true]{
+  background-image:linear-gradient(90deg,color-mix(in srgb,var(--accent) 44%,transparent) var(--wait-fill),transparent var(--wait-fill));
+}
+#actions :is(#open,#test,#next,#toWork){min-height:60px}
+#coRead[aria-disabled=true]{opacity:.8}
+#goBench small{min-height:1.2em}
+#suggest small{min-height:1.15em}
+.foremanSeal{color:var(--green);font-size:.8em}
+body[data-co=true][data-tab=bench] #actions:is(:has(#coRead),:has(#coMore)){
+  grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(54px,auto) minmax(65px,auto);
+}
+#coRead,#coMore{grid-column:1/-1;min-height:54px}
+#coSet,#coLeave,#coBackAt{font-size:14px;min-height:65px;padding:5px 8px}
+#coSet .arrow,#coLeave .arrow,#coBackAt .arrow{display:none}
+@media (max-height:600px) and (orientation:portrait){
+  #goal{margin-top:3px;font-size:11px}
+  #actions :is(#open,#test,#next,#toWork){min-height:54px}
+  body[data-fill=true] #voice{--say:2}
+  body[data-co=true] #voice{--say:3}
+  body[data-co=true] #strip .bar{min-height:15px}
+  body[data-co=true] #strip .bar progress{display:none}
+  body[data-fill=true][data-mode=bench] .visual{height:79px}
+  body[data-fill=true][data-mode=manage] .visual{height:89px}
+  body[data-fill=true] #workspace{padding-bottom:2px}
+  body[data-mode=manage]:is([data-stage="4"],[data-stage="5"],[data-stage="6"]) .visual{aspect-ratio:460/105}
+  #cardStory{font-size:15px}
+}
+
+body[data-co=true] .bar{height:auto}
+/* The goal keeps its room: a line that wraps or shortens never moves the controls under it. */
+#goal .goalNext{min-height:1.2em;white-space:nowrap}#goalNext{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-height:700px){#goal > div:nth-child(2){display:none}}
+/* On a short phone past the first chapter the goal is the Now row and its meter. */
+@media (max-height:700px){body:not([data-stage="0"]) #goal > .goalNext{display:none}}
+/* Back at the bench after the first chapter: one goal row, and the unit's line keeps room for three lines. */
+body:not([data-stage="0"])[data-tab=bench] #goal > :not(:first-child){display:none}
+body:not([data-stage="0"])[data-tab=bench] #story{min-height:calc(3 * 1.32em)}
+@media (max-height:700px) and (orientation:portrait){body[data-fill=true][data-mode=manage]:not([data-stage="0"])[data-tab=bench] .visual{height:80px}}
+
+/* The Company's screens are full: the goal there is the Now row alone. */
+body[data-co=true] #goal > :not(:first-child){display:none}
+/* On the Line the suggestion under the workshops already says what to do and why. */
+body[data-co=true][data-tab=work] #goal,body[data-co=true][data-tab=people] #goal{display:none}
+
+/* The Company cast with trained foremen is long: People there gives the picture room to the list. */
+body[data-co=true][data-mode=manage][data-tab=people] .plate{display:none}
+
+/* While the handoff button is on screen it is the goal: the goal block gives it the room. */
+body:has(#handoff) #goal{display:none}
+body[data-co=true][data-mode=manage][data-tab=people] #voice{margin-top:2px;padding-block:0;height:calc(var(--say)*var(--lh)*1em)}
+#coSet,#coLeave,#coBackAt{height:65px;padding:3px 8px;line-height:1.15;overflow:hidden}
+@media (max-height:600px){body[data-co=true][data-tab=people] #strip{display:none}}

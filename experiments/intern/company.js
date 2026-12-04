@@ -19,6 +19,8 @@ export const HARD = 4;                  // a unit redone or sent back wears the 
 export const LEVEL = 4;                 // a workshop is failing when this many of its last 40 made came back
 export const FLOOR = 28;                // or when fewer than this many of its last 40 made went out good
 export const SURE = 2;                  // dots after the one outside the band before the strip offers the reset
+export const FOREMAN_READS = 3;          // accurate hand readings whose evidence the player has judged
+const FOREMAN_INTERVAL = 4;             // active seconds between foreman samples anywhere on the line
 // rate: thousandths of a unit attempted a second. spread: of the work. eye: the error of the workshop's own check.
 // Between events a centre stands still. An event moves it in one step: a tool wears out after `every` units of work
 // (a unit redone or sent back counts as 1 + HARD) and the centre steps by `wear`; a new method steps it by `jump`. A step always goes further from the mark, on the side
@@ -37,6 +39,25 @@ export const METHODS = [
 const natural = n => Number.isSafeInteger(n) && n >= 0;
 const whole = n => Number.isSafeInteger(n);
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const learned = shop => Boolean(shop.foreman?.rule);
+const FOREMAN_RULES = ['leave', 'out', 'run', 'count'];
+const confirmed = plan => plan && plan.kind !== 'none' && plan.sure && plan.shift !== 0;
+const leftRunning = shop => shop.foreman?.leaveSeen === shop.seen;
+
+function trainRead(shop) {
+  const record = shop.foreman ??= { pending: 0, count: 0, rule: null, reads: 0, last: null };
+  record.pending = Math.min(FOREMAN_READS, record.pending + 1);
+}
+function discardProof(shop) {
+  if (shop.foreman) shop.foreman.pending = 0;
+}
+function teach(shop, rule) {
+  const f = shop.foreman;
+  if (!f?.pending) return;
+  f.count = Math.min(FOREMAN_READS, f.count + f.pending);
+  if (f.count === FOREMAN_READS && !f.rule) f.rule = rule;
+  discardProof(shop);
+}
 
 export const scatter = shop => Math.round(2 * shop.spread / 1000);   // the chart's band: where nearly all of a settled workshop's units land
 const side = shop => (shop.centre > 0 ? 1 : shop.centre < 0 ? -1 : shop.lean);
@@ -99,6 +120,7 @@ function methodChange(co) {
     if (!shop) continue;
     step(shop, m.jump);
     Object.assign(shop, { spread: m.spread, eye: m.eye, wear: m.wear, every: m.every, worn: 0, fresh: 0, held: false, judge: null, epoch: shop.epoch + 1, proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
+    discardProof(shop);
   }
 }
 // Seconds of the line. While the player is away the line runs as it does with nobody touching it, until the first
@@ -110,7 +132,7 @@ function methodChange(co) {
 // wearing): the handoff waits for a steady line, and a batch still has to be finished to show one.
 // Returns the seconds used: all of them, or fewer when something was said (pushed to `said` as [key, number]; a
 // change of method is seen by the caller in `co.changes`): the caller says so at that second and calls again.
-export function advance(co, ticks, away = false, said = []) {
+export function advance(co, ticks, away = false, said = [], foremanEnabled = false) {
   let left = ticks;
   if (co.closing) return ticks;          // the account of the chapter is on the table: the line stands until it is read
   while (left > 0) {
@@ -123,6 +145,11 @@ export function advance(co, ticks, away = false, said = []) {
     // A stretch in which nothing changes is taken at once: up to the second before a threshold of the count, a
     // workshop's next wear, the end of its batch, or the end of a reset. Those seconds are taken singly.
     let n = left;
+    let foremanDue = false;
+    if (!away && foremanEnabled && working.some(learned)) {
+      foremanDue = true;
+      n = Math.min(n, FOREMAN_INTERVAL - (co.foremanTicks ?? 0));
+    }
     if (open && gain > 0) n = Math.min(n, Math.floor((limit(co) - 1 - co.count) / gain));
     working.forEach((shop, i) => {
       if (shop.stop > 0) n = 0;
@@ -153,7 +180,9 @@ export function advance(co, ticks, away = false, said = []) {
           said.push([now <= was - 2 ? 'coHurt' : !fine ? 'coShort' : now >= was + 2 ? 'coHelped' : 'coSame', (i + 1) * 10000 + now * 100 + was]);
           shop.judge = null;
         }
+        const firstProof = !shop.proved;
         shop.proved = true;
+        if (firstProof && co.firstSteady === undefined && steady(shop)) co.firstSteady = i;
       }
       if (wears(shop, open)) {
         shop.worn += n * (made + HARD * (made - good));
@@ -169,6 +198,13 @@ export function advance(co, ticks, away = false, said = []) {
     }
     const before = co.changes;
     methodChange(co);
+    if (foremanDue) {
+      co.foremanTicks = (co.foremanTicks ?? 0) + n;
+      if (co.foremanTicks >= FOREMAN_INTERVAL) {
+        co.foremanTicks = 0;
+        foremanRead(co);
+      }
+    }
     left -= n;
     if (co.changes > before || said.length) return ticks - left;
   }
@@ -257,7 +293,7 @@ const shipment = (good, back) => [Math.round((good + back) / 1000), Math.round(b
 const batchGood = shop => Math.round(shop.lg / 1000);
 
 // The player's moves. Returns what was said (a key and a number) or null.
-export function act(co, key, a, b) {
+export function act(co, key, a, b, assisted = false) {
   const shop = co.shops[a];
   if (co.closing) return null;          // the account is on the table: nothing on the line moves
   switch (key) {
@@ -311,6 +347,9 @@ export function act(co, key, a, b) {
       if (old) return ['coStale', (i + 1) * 1000];
       const before = sign(from);
       from.reads = [...from.reads, value].slice(-CHART); from.fresh++; from.seen = co.readsN; from.held = true; from.away = false;
+      if (!assisted && miss === 0) trainRead(from);
+      if (!assisted && miss !== 0) discardProof(from);
+      if (!assisted && miss === 0 && co.firstSteady === undefined && steady(from)) co.firstSteady = i;
       const after = sign(from);
       if (after && !before && !co.signs) { co.signs = true; return [after.kind === 'out' ? 'coSignOut' : 'coSignRun', (i + 1) * 1000]; }
       // While the chart still shows a sign, a dot inside the band is not a reason to leave the workshop alone.
@@ -325,22 +364,81 @@ export function act(co, key, a, b) {
       // running steady was not needed. A reset offered by the list is never counted against the player.
       const [made, good, back] = second(shop);
       const offered = plan.kind !== 'none' && plan.sure;
+      if (offered && !capped(shop)) teach(shop, plan.kind);
+      discardProof(shop);
       if (!offered && 40 * back < LEVEL * made && 40 * good >= FLOOR * made) co.spare++;
       shop.centre = clamp(shop.centre - plan.shift * 1000, -CAP, CAP);
       shop.judge = { was: Math.min(40, batchGood(shop)) };
       Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
       shop.fresh = 0; shop.held = true; shop.away = false; shop.stop = STOP; shop.epoch++; co.sets++;   // the chart keeps its dots
+      if (shop.foreman) delete shop.foreman.leaveSeen;
       return ['coSet', (a + 1) * 1000 + 500 - plan.shift];      // the reset as applied, signed: 500 is none
     }
     case 'band':
       if (!shop || !BANDS.includes(b) || shop.band === b) return null;
       shop.band = b;
+      discardProof(shop);
+      if (shop.foreman) delete shop.foreman.leaveSeen;
       // Its counts so far were made under the old door check: the first 40 under the new one are counted afresh, and
       // until they are in nothing is forecast for it and the line is not called steady.
       Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
       return [b ? 'coBand' : 'coNoCheck', (a + 1) * 1000 + b];
+    case 'leave':
+      if (shop && steady(shop)) teach(shop, 'leave');
+      if (shop && learned(shop) && confirmed(proposal(shop))) {
+        // Keep the last decision until a new dot can say something the player has not already seen.
+        shop.foreman.leaveSeen = shop.seen;
+        shop.foreman.last = 'leave';
+      }
+      return null;
   }
   return null;
+}
+
+function foremanCanRead(shop, row) {
+  if (!learned(shop) || shop.stop > 0 || (!shop.proved && !row.need)) return false;
+  if ((row.failure === 'thin' && row.door !== undefined) || row.better !== undefined) return false;
+  const plan = row.proposal;
+  if (confirmed(plan) && !leftRunning(shop)) return false;
+  return true;
+}
+
+function foremanWatches(shop, row) {
+  if (row.need || leftRunning(shop)) return false;
+  const f = shop.foreman;
+  if (f.rule === 'count') return true;
+  return f.rule === 'leave' && f.last === 'leave' && row.steady;
+}
+
+function oneSide(shop) {
+  const recent = freshOf(shop).slice(-(RUN - 1));
+  return recent.length === RUN - 1 && recent[0] !== 0 && recent.every(n => Math.sign(n) === Math.sign(recent[0]));
+}
+
+function foremanPriority(shop, row) {
+  if (shop.foreman.rule === 'out' && row.proposal?.kind === 'out' && !row.proposal.sure) return 0;
+  if (shop.foreman.rule === 'count' && row.failure) return 0;
+  if (row.need) return 1;
+  if (shop.foreman.rule === 'run' && oneSide(shop)) return 2;
+  return 3;
+}
+
+function foremanRead(co) {
+  if (co.at || co.tray.length >= TRAY) return;
+  const line = view(co, true);
+  if (line.canHandoff) return;
+  const automatic = line.shops.map((row, i) => ({ row, i }))
+    .filter(({ row }) => row.foreman?.status === 'sampling')
+    .sort((a, b) => foremanPriority(co.shops[a.i], a.row) - foremanPriority(co.shops[b.i], b.row) || a.row.seen - b.row.seen || a.i - b.i);
+  if (!automatic.length) return;
+  const { i } = automatic[0], shop = co.shops[i], f = shop.foreman;
+  // Use the line's real draw and gauge. The temporary unit occupies a free slot and cannot displace the player's.
+  act(co, 'pull', i);
+  act(co, 'take', i, co.tray.length - 1);
+  act(co, 'adjust', MARK + co.at.off);
+  act(co, 'read', undefined, undefined, true);
+  f.reads++;
+  f.last = f.rule === 'leave' && steady(shop) ? 'leave' : 'sample';
 }
 
 const per100 = (good, back) => (good + back > 0 ? Math.round(100 * back / (good + back)) : 100);
@@ -354,7 +452,7 @@ function counted(shop) {
 }
 // Everything the line shows is counted from finished batches or worked from the player's own readings. No number
 // here follows a centre the player has not measured: a step shows in the dots first, in the counts a batch later.
-export function view(co) {
+export function view(co, foremanEnabled = false) {
   const done = co.count >= GOAL;
   const shops = co.shops.map((shop, i) => {
     const plan = proposal(shop), run = Math.floor(shop.lg / shop.ls), now = shop.bs > 0 ? Math.floor(shop.bg / shop.bs) : 0;
@@ -366,7 +464,7 @@ export function view(co) {
     // door's own forecast, which may sit a little off the row): the margin keeps the offer from coming and going.
     const top = bands.slice().sort((x, y) => y.rate - x.rate)[0], here = bands.find(o => o.band === shop.band);
     const better = shop.held && shop.proved && !need(shop) && top.band !== shop.band && top.rate * 100 >= Math.max(run, here.rate) * 108 ? top.band : undefined;
-    return {
+    const row = {
       // rate: what it shipped a second over its last batch; since a reset or a change of method, over what it has
       // made since (nothing while its centre is being reset).
       rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run, back: per100(shop.lg, shop.lb), batch: shop.proved ? shipment(shop.lg, shop.lb) : shipment(shop.bg, shop.bb),
@@ -380,11 +478,34 @@ export function view(co) {
       // door: the looser door check to go to when this one keeps the workshop under the floor however it is set.
       best: of40(shop, shop.band), door: capped(shop) ? looser(shop) : undefined,
     };
+    if (shop.foreman) {
+      const { count, rule, reads, last } = shop.foreman;
+      const waiting = shop.stop || (!shop.proved && !row.need) || co.at || co.tray.length >= TRAY || row.waiting || co.closing;
+      let status = null;
+      if (rule) {
+        status = 'sampling';
+        if (!foremanEnabled) status = 'off';
+        else if (waiting) status = 'waiting';
+        else if (!foremanCanRead(shop, row)) status = 'decision';
+        else if (foremanWatches(shop, row)) status = 'watching';
+      }
+      row.foreman = { count, rule, reads, last, status };
+    }
+    return row;
   });
   const tray = co.tray.map(unit => ({ shop: unit.shop, stale: stale(co, unit) }));
   const room = TRAY - co.tray.length - (co.at ? 1 : 0) + (tray.some(unit => unit.stale) ? 1 : 0);
   const line = shops.every(shop => shop.steady);
   const list = todo(co, shops, tray, room, done, line);
+  const awaitingForeman = i => ['sampling', 'watching'].includes(shops[i]?.foreman?.status);
+  const available = list.filter(item => {
+    if (!awaitingForeman(item.shop)) return true;
+    return item.what !== 'pull' && !(item.what === 'set' && leftRunning(co.shops[item.shop]));
+  });
+  if (!available.length && list[0]?.why === 'routine') {
+    const next = shops.map((row, i) => ({ row, i })).filter(({ i }) => !awaitingForeman(i)).sort((a, b) => a.row.seen - b.row.seen || a.i - b.i)[0];
+    if (next) available.push({ ...list[0], shop: next.i });
+  }
   shops.forEach((shop, i) => {
     const at = DOORS.indexOf(shop.band), doors = [DOORS[at - 1], DOORS[at + 1]];
     const offer = list.find(item => item.shop === i && item.what === 'band')?.band;
@@ -394,7 +515,7 @@ export function view(co) {
   const good = co.shops.reduce((sum, shop) => sum + shop.good, 0), back = co.shops.reduce((sum, shop) => sum + shop.back, 0);
   return { goal: GOAL, count: co.count, done, shops, tray, room, at: co.at ? { ...co.at, stale: stale(co, co.at) } : null,
     // Use each workshop's last finished batch throughout a pause or while its next batch is filling.
-    rate: shops.reduce((sum, shop) => sum + shop.run, 0), todo: list, suggest: list[0] ?? { what: 'none', shop: -1, why: 'none' }, need: list.find(item => item.need)?.shop ?? -1, steady: line, canHandoff: done && line, closing: co.closing,
+    rate: shops.reduce((sum, shop) => sum + shop.run, 0), todo: available, suggest: available[0] ?? { what: 'none', shop: -1, why: 'none' }, need: available.find(item => item.need)?.shop ?? -1, steady: line, canHandoff: done && line, closing: co.closing,
     account: { back: Math.round(back / 1000), per: good + back > 0 ? per100(good, back) : 0, sets: co.sets, spare: co.spare, reads: co.readsN, made: Math.round(co.count / 1000) } };
 }
 
@@ -560,6 +681,21 @@ export function restore(co) {
       !tally(co.pulls) || !natural(co.seed) || !tally(co.sets) || !natural(co.spare) || co.spare > co.sets || !tally(co.readsN) || typeof co.told !== 'boolean' || typeof co.signs !== 'boolean' || typeof co.closing !== 'boolean') return false;
   const unit = u => u && natural(u.shop) && u.shop < co.shops.length && natural(u.epoch) && whole(u.off) && Math.abs(u.off) <= MARK;
   if (!Array.isArray(co.shops) || co.shops.length < 2 || co.shops.length > SHOPS.length) return false;
+  const bounded = (n, max) => natural(n) && n <= max;
+  if (!bounded(co.foremanTicks, FOREMAN_INTERVAL - 1)) delete co.foremanTicks;
+  if (!bounded(co.firstSteady, co.shops.length - 1)) delete co.firstSteady;
+  for (const shop of co.shops) {
+    if (!shop || typeof shop !== 'object' || shop.foreman === undefined) continue;
+    const f = shop.foreman;
+    if (!f || typeof f !== 'object' || Array.isArray(f)) { delete shop.foreman; continue; }
+    if (!bounded(f.pending, FOREMAN_READS)) f.pending = 0;
+    if (!bounded(f.count, FOREMAN_READS)) f.count = 0;
+    if (FOREMAN_RULES.includes(f.rule)) f.count = FOREMAN_READS;
+    else f.rule = f.count === FOREMAN_READS ? 'leave' : null;
+    if (!tally(f.reads)) f.reads = 0;
+    if (!tally(f.leaveSeen)) delete f.leaveSeen;
+    if (!['sample', 'leave'].includes(f.last)) f.last = null;
+  }
   if (!Array.isArray(co.tray) || co.tray.length > TRAY || !co.tray.every(unit)) return false;
   if (co.at !== null && !(unit(co.at) && natural(co.at.gauge) && co.at.gauge <= 100 && typeof co.at.moved === 'boolean' && co.tray.length < TRAY)) return false;
   const judged = j => j === null || (j && natural(j.was) && j.was <= 40 && Object.keys(j).length === 1);

@@ -6,7 +6,7 @@ import * as v1 from './sim-v1.js';
 import * as company from './company.js';
 export { company };   // the checks read the Company's rules through the same (possibly edited) module the run uses
 
-export const BUILD = '2.3.1';
+export const BUILD = '2.4.0';
 export const NEED = 2;            // demonstrations of each shape before Mina tries
 export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
 export const HOLD = 2000;         // a tested unit proves itself for this long before the next
@@ -19,6 +19,9 @@ export const QUEUE = 12;          // four crews, three each
 export const LARGE = 1;            // coins a large order pays over the plain fee, a unit
 export const BULK = 88;           // a large order's units sit side by side: this per cent of the time each
 export const WEAR = 300;          // jig-units of work for each point of wear
+export const SHOP_PRACTICE = 3;
+export const SUGGEST_PRACTICE = 3;
+export const SEND_PRACTICE = 2;
 // The street, then four town districts: houses, share with each wrinkle (per cent), pay, and the trust that opens it early.
 export const SITES = [
   { n: 60, springy: 18, fine: 0, fee: 2, trust: 0 },
@@ -89,12 +92,14 @@ export function create(seed = 1) {
     method: 'a', policy: 'a', jig: 0, gauge: 0, learn: [0, 0, 0],
     crews: [], sites: SITES.map(() => ({ next: 0, done: 0, flag: [0, 0, 0], hand: 0 })),
     marks: [0, 0, 0, 0, 0, 0, 0], said: { k: 'start', a: 0, at: 0 }, late: null, co: null, coT: 0,
+    journey: newJourney('opening', 0, 0),
     // Build 2.1: units a crew made that do not work wait in `back` to be put right; `made` counts crew units,
     // `flawed` those that came back, `worn` the wear on the jig.
     back: [], made: 0, flawed: 0, worn: 0,
     // Build 2.2: the last tolerance lesson (which crew, where it stands, comebacks in a hundred before and after), and
     // the crew that has just learned a wrinkle and can be sent where that wrinkle waits. -1 is none.
     lesson: { crew: -1, site: -1, was: 0, now: 0, at: 0 }, fresh: { crew: -1, tr: 0 },
+    helpers: { manualBuys: 0, suggestedBuys: 0, manualSends: 0, legacySuggestion: false, legacyDispatch: false, autoBuyActive: false },
   };
   s.bench = unit(s, 'lesson', seed % 2, 0);
   return s;
@@ -106,6 +111,56 @@ const crew = (tol = 0) => ({ site: -1, to: -1, walk: 0, hands: 0, tol, learn: [0
 const worker = (skill = 0) => ({ task: 0, end: 0, trait: 0, kind: 0, skill, flag: false, buy: false, via: false, site: -1 });
 const FIRST = 20;   // seconds into the Company before Jo names the first decision
 const say = (s, k, a = 0) => { s.said = { k, a, at: s.t }; };
+
+const CHAPTER_CARDS = { opening: 1, catchup: 1, handoff: 3, finish: 3 };
+export const EXACT_JOBS = ['lesson', 'street', 'pile', 'back', 'rush'];
+const blankChapter = () => ({ fits: 0, best: 0, flaws: 0, ms: 0, orders: 0, delivered: 0, reads: 0, bestRead: 101, partial: 0 });
+function newJourney(kind, stage, since) {
+  return { card: { kind, stage, page: 0 }, chapters: Array(7).fill(null), current: { ...blankChapter(), partial: kind === 'catchup' ? 1 : 0 }, since,
+    firsts: {}, notices: {}, streak: 0, bestStreak: 0, exact: [] };
+}
+function turnStory(state, action) {
+  const card = state.journey?.card;
+  if (!card) return state;
+  const s = structuredClone(state);
+  s.journey.card = action === 'story-next' && card.page + 1 < CHAPTER_CARDS[card.kind] ? { ...card, page: card.page + 1 } : null;
+  return s;
+}
+function first(s, key) {
+  if (s.journey) s.journey.firsts[key] ??= s.stage;
+}
+function trackFit(s, quality) {
+  const journey = s.journey;
+  if (!journey) return;
+  journey.streak = quality === 100 ? journey.streak + 1 : 0;
+  if (quality === null) return;
+  const row = journey.current;
+  row.fits++;
+  row.best = Math.max(row.best, quality);
+  if (s.bench.src === 'back' || s.bench.src === 'pile') row.flaws++;
+  if (quality === 100) {
+    first(s, 'perfect');
+    journey.bestStreak = Math.max(journey.bestStreak, journey.streak);
+    if (EXACT_JOBS.includes(s.bench.src) && !journey.exact.includes(s.bench.src)) journey.exact.push(s.bench.src);
+  }
+}
+function chapterEnd(s, stage, kind = 'handoff') {
+  const j = s.journey;
+  if (!j) return;
+  const row = j.current;
+  row.ms = Math.max(0, s.t - j.since);
+  if (stage === 3 && s.co) {
+    row.delivered = Math.floor(s.co.count / 1000);
+    row.flaws += Math.floor(s.co.shops.reduce((n, shop) => n + shop.made - shop.good - shop.back, 0) / 1000);
+  } else if (stage > 2 && s.late) row.orders = s.late.completed[stage];
+  else if (stage === 1) row.delivered = s.sites[0].done;
+  else if (stage === 2) row.delivered = TOWN.reduce((n, site) => n + s.sites[site].done, 0);
+  j.chapters[stage] = row;
+  j.current = blankChapter();
+  j.since = s.t;
+  j.streak = 0;
+  j.card = { kind, stage: s.stage, page: 0 };
+}
 
 const knows = (c, tr) => c.learn[tr] >= LESSONS;
 const canDo = (s, c, tr) => knows(c, tr) || s.gauge >= tr;
@@ -184,14 +239,25 @@ function pick(s, c, w) {
   start(tr, kind, false);
 }
 
-function wake(s) {
+function wake(s, prefs) {
   for (const c of s.crews) {
     if (c.to >= 0 && c.walk === 0 && c.w.every(w => w.task === 0)) c.walk = s.t + (c.site < 0 ? 0 : WALK);
     if (c.to >= 0 && c.walk && c.walk <= s.t) { c.site = c.to; c.to = -1; c.walk = 0; }
     for (const w of c.w) if (w.task === 0) pick(s, c, w);
   }
-  if (s.stage === 2) for (const c of s.crews) autoRoute(s, c);
+  if (s.stage === 2 && helperAccess(s).dispatcher && prefs?.dispatcher !== false) for (const c of s.crews) autoRoute(s, c);
 }
+
+function helperAccess(s) {
+  const h = s.helpers;
+  return {
+    suggestion: h.legacySuggestion || h.manualBuys >= SHOP_PRACTICE || h.suggestedBuys > 0,
+    autoBuy: s.stage >= 2 && h.suggestedBuys >= SUGGEST_PRACTICE,
+    dispatcher: h.legacyDispatch || h.manualSends >= SEND_PRACTICE,
+  };
+}
+
+const autoBuyEnabled = (s, preferences) => s.stage === 2 && helperAccess(s).autoBuy && preferences?.autoBuy === true;
 
 const standing = (s, site, but = null) => s.crews.filter(o => o !== but && (o.to === site || (o.to < 0 && o.site === site))).length;
 // A crew with no district, or whose district is finished, walks to the nearest district with work and room (fewest
@@ -229,7 +295,10 @@ function settle(s, c, w) {
     if (w.buy) s.bought++; else { s.salvage++; s.recovered++; }
     if (s.stage >= 2 && s.policy === 'b') s.large++;
     earnTrust(s, quality);
-    if (complete(s, where)) say(s, where === 0 ? 'streetDone' : 'districtDone', where);
+    if (complete(s, where)) {
+      if (where > 0) first(s, 'district');
+      say(s, where === 0 ? 'streetDone' : 'districtDone', where);
+    }
   }
   w.task = 0;
 }
@@ -261,7 +330,7 @@ function nextEvent(s) {
   return at;
 }
 
-function fire(s) {
+function fire(s, prefs) {
   const b = s.bench;
   if (b.until && b.until <= s.t) {
     b.until = 0;
@@ -299,13 +368,18 @@ function fire(s) {
       const c = crew(Math.round(Math.min(s.std[0], s.std[1]) / 2));
       c.site = 0;
       s.crews.push(c);
+      first(s, 'crew');
+      chapterEnd(s, 0);
       say(s, 'opened');
     }
   }
+  const coins = s.coins, parts = s.salvage;
   for (const c of s.crews) {
     for (const w of c.w) if (w.task && w.end <= s.t) settle(s, c, w);
   }
-  wake(s);
+  // Buy at most once per settlement instant, independent of display or timer refreshes.
+  if (s.helpers.autoBuyActive && (coins !== s.coins || parts !== s.salvage)) buyAffordable(s);
+  wake(s, prefs);
 }
 
 function coachUnit(s, n) {
@@ -407,6 +481,7 @@ function test(s) {
     b.failed = true;
     b.until = s.t + LOCK;
     s.hand.misses++;
+    trackFit(s, null);
     if (!b.moved) s.hand.blind++;
     if (b.src === 'guide') { s.coached.missed++; say(s, 'coachMiss'); }
     return;
@@ -417,7 +492,11 @@ function test(s) {
   b.until = s.t + HOLD;
   const precise = b.quality >= 80;
   if (b.src === 'guide') {
-    if (b.moved) { s.coached.corrected++; s.std[b.kind] = Math.max(s.std[b.kind], b.quality); }
+    if (b.moved) {
+      s.coached.corrected++;
+      if (s.journey) s.journey.current.flaws++;
+      s.std[b.kind] = Math.max(s.std[b.kind], b.quality);
+    }
     else s.coached.trusted++;
     if (s.coach.unit === 1) s.coach.moved1 = b.moved;
     say(s, b.moved ? 'coachFixed' : 'coachTrusted', b.quality);
@@ -425,6 +504,7 @@ function test(s) {
   }
   s.hand.n++;
   s.hand.sum += b.quality;
+  trackFit(s, b.quality);
   const before = s.std[b.kind];
   s.std[b.kind] = Math.max(before, b.quality);
   if (b.src === 'lesson') {
@@ -481,7 +561,10 @@ function test(s) {
     // Which crews watched is part of the line: trait + 10 × (one bit a crew).
     say(s, fresh ? 'learned' : 'lessonOdd', b.trait + 10 * mask);
   } else if (s.std[b.kind] > before) say(s, 'retaught', b.quality);
-  if (complete(s, b.site)) say(s, b.site === 0 ? 'streetDone' : 'districtDone', b.site);
+  if (complete(s, b.site)) {
+    if (b.site > 0) first(s, 'district');
+    say(s, b.site === 0 ? 'streetDone' : 'districtDone', b.site);
+  }
 }
 
 export function canHandoff(s) {
@@ -498,7 +581,13 @@ function handoff(s) {
   if (!canHandoff(s)) return;
   if (s.late) {
     s.late = v1.act(s.late, 'handoff');
-    if (s.late.stage !== s.stage) { s.stage = s.late.stage; s.marks[s.stage] = s.t; say(s, 'promoted', s.stage); }
+    if (s.late.stage !== s.stage) {
+      const old = s.stage;
+      s.stage = s.late.stage;
+      s.marks[s.stage] = s.t;
+      chapterEnd(s, old);
+      say(s, 'promoted', s.stage);
+    }
     return;
   }
   if (s.co) {
@@ -513,6 +602,7 @@ function handoff(s) {
     L.lastChoice = s.co.sets > 6 ? 'a' : 'b';
     s.late = v1.act(L, 'handoff');
     s.stage = s.late.stage; s.marks[s.stage] = s.t;
+    chapterEnd(s, 3);
     say(s, 'promoted', s.stage);
     return;
   }
@@ -524,6 +614,7 @@ function handoff(s) {
   }
   s.stage++;
   s.marks[s.stage] = s.t;
+  chapterEnd(s, s.stage - 1);
   s.bench = unit(s, 'street', 0, 0);
   if (s.stage === 2) {
     // Mina's crew is ready for the town, and waits to be sent.
@@ -559,7 +650,8 @@ function buy(s, what, index = 0) {
     if (cost === undefined || s.salvage < cost) return;
     s.salvage -= cost; s[what]++;
     say(s, what === 'jig' ? 'jigBuilt' : 'gaugeBuilt', s[what]);
-  }
+  } else return false;
+  return true;
 }
 
 function send(s, index, site) {
@@ -570,21 +662,36 @@ function send(s, index, site) {
   c.to = site;
   if (s.fresh.crew === index) s.fresh = { crew: -1, tr: 0 };
   say(s, 'sent', site);
+  return true;
 }
 
-export function act(state, action, value, extra) {
+export function act(state, action, value, extra, prefs) {
+  if (action === 'story-next' || action === 'story-skip') return turnStory(state, action);
+  if (action === 'notice') {
+    if (!state.journey || typeof value !== 'string' || !/^(?:pointer|helper)[A-Za-z0-9]{1,40}$/.test(value)) return state;
+    const s = structuredClone(state);
+    s.journey.notices[value] = true;
+    return s;
+  }
   if (state.done || (state.solo && action !== 'skip')) return state;
   const s = structuredClone(state);
   const b = s.bench;
   if (s.co && !s.late) {
     // The line: pull a sample, take it to the gauge (or put it back), read it, reset a workshop's centre from its readings, set its door check.
     if (action === 'handoff') handoff(s);
-    else if (['pull', 'take', 'back', 'adjust', 'read', 'set', 'band', 'more'].includes(action)) {
+    else if (['pull', 'take', 'back', 'adjust', 'read', 'set', 'band', 'more', 'leave'].includes(action)) {
       const said = company.act(s.co, action, action === 'adjust' && Number.isFinite(value) ? clamp(Math.round(value), 0, 100) : value, extra);
+      const sample = state.co.at;
+      if (action === 'read' && s.journey && s.co.readsN > state.co.readsN && sample.epoch === state.co.shops[sample.shop].epoch) {
+        const row = s.journey.current;
+        row.reads++;
+        row.bestRead = Math.min(row.bestRead, Math.abs(sample.gauge - company.MARK - sample.off));
+      }
       if (said) say(s, said[0], said[1]);
       // A silent press gives Jo's speaking slot back to the current action list.
       else if (action !== 'adjust' && !s.co.closing) say(s, 'start');
     }
+    if (Number.isInteger(s.co.firstSteady)) first(s, 'steady');
     return s;
   }
   switch (action) {
@@ -595,7 +702,14 @@ export function act(state, action, value, extra) {
         if (next !== b.gauge) { b.gauge = next; b.moved = true; b.failed = false; }
       }
       break;
-    case 'test': test(s); break;
+    case 'test':
+      test(s);
+      if (s.salvage > state.salvage && autoBuyEnabled(s, prefs)) {
+        const said = s.said;
+        buyAffordable(s);
+        s.said = said;
+      }
+      break;
     case 'next':
       if (b.phase === 'lit' && !s.coach) s.bench = unit(s, s.stage === 0 ? 'lesson' : 'street', b.kind, 0);
       break;
@@ -615,30 +729,41 @@ export function act(state, action, value, extra) {
     case 'policy':
       if (s.stage === 2 && (value === 'a' || value === 'b') && s.policy !== value) { s.policy = value; say(s, 'policy_' + value); }
       break;
-    case 'buy': buy(s, value, extra); break;
-    case 'send': send(s, value, extra); break;
+    case 'buy':
+      if (buy(s, value, extra)) s.helpers.manualBuys++;
+      break;
+    case 'suggest':
+      // Use the offer the player pressed. A settlement can change which offer ranks first.
+      if (helperAccess(s).suggestion && prefs?.suggestion !== false && buy(s, value, extra)) s.helpers.suggestedBuys++;
+      break;
+    case 'send':
+      if (send(s, value, extra)) s.helpers.manualSends++;
+      break;
     case 'a':
     case 'b':
       if (s.late) s.late = v1.act(s.late, action);
       break;
   }
-  wake(s);
+  wake(s, prefs);
   return s;
 }
 
 // `away`: the time passed with nobody at the page. It matters to the Company only (company.js says how).
-export function advance(state, seconds, away = false) {
+export function advance(state, seconds, away = false, preferences = {}) {
   if (state.done || !Number.isFinite(seconds) || seconds <= 0) return state;
   const s = structuredClone(state);
   const until = Math.min(Number.MAX_SAFE_INTEGER, s.t + ms(seconds));
-  // A save with nothing in flight (a crew never sent, or idle on a finished district: builds before 2.2.0 waited for
-  // the player there) has no event to wake it. Waking first sets its crews to work; on a run already awake it changes nothing.
-  if (s.stage >= 1 && !s.late && !s.co) wake(s);
+  // Check once when Inez is enabled, then only when a settlement changes the purse.
+  const autoBuy = autoBuyEnabled(s, preferences);
+  if (autoBuy && !s.helpers.autoBuyActive) buyAffordable(s);
+  s.helpers.autoBuyActive = autoBuy;
+  // An idle crew has no event to wake it when the dispatcher is switched on.
+  if (s.stage >= 1 && !s.late && !s.co) wake(s, preferences);
   for (;;) {
     const at = nextEvent(s);
     if (at > until) break;
     s.t = at;
-    fire(s);
+    fire(s, preferences);
   }
   s.t = until;
   if (s.co && !s.late) {
@@ -655,18 +780,24 @@ export function advance(state, seconds, away = false) {
         if (s.co.changes === 0 && s.co.count < company.GOAL) { const v = company.view(s.co); say(s, 'coFirst', v.suggest ? v.suggest.shop + 1 : 1); s.said.at = s.coT; }
         continue;
       }
-      const before = s.co.changes, heard = [], used = company.advance(s.co, ticks, away, heard);
+      const before = s.co.changes, heard = [], used = company.advance(s.co, ticks, away, heard, preferences.foreman === true);
       s.coT += used * 1000; ticks -= used;
       // What the line itself says: a reset's verdict from its next 40, the count met, a change of method (the last wins the slot).
       for (const [k, a] of heard) { say(s, k, a); s.said.at = s.coT; }
       if (s.co.changes > before) { say(s, 'coMethod', company.METHODS[s.co.changes - 1].shop + 1); s.said.at = s.coT; }
     }
+    if (Number.isInteger(s.co.firstSteady)) first(s, 'steady');
   }
   if (s.late) {
     const stage = s.late.stage;
     s.late = v1.advance(s.late, seconds);
     if (s.late.stage !== stage) s.stage = s.late.stage;
-    if (s.late.done) { s.done = true; s.t = Math.round(s.late.elapsed * 1000); s.marks[6] = s.marks[6] || s.t; }
+    if (s.late.done) {
+      s.done = true;
+      s.t = Math.round(s.late.elapsed * 1000);
+      s.marks[6] = s.marks[6] || s.t;
+      chapterEnd(s, 6, 'finish');
+    }
   }
   return s;
 }
@@ -688,8 +819,31 @@ function preview(s, what, index = 0) {
   return { rate: [pace(s, pick(s)), pace(after, pick(after))], back: [back(s, pick(s)), back(after, pick(after))] };
 }
 
+function offersFor(s) {
+  if (s.stage < 1 || s.late) return [];
+  const offers = [];
+  const offer = (what, index, cost, have, cur) => {
+    if (cost !== null) offers.push({ what, index, cost, have, cur, ...preview(s, what, index) });
+  };
+  s.crews.forEach((c, i) => offer('hands', i, priceOf(s, 'hands', i), s.coins, 'coins'));
+  offer('crew', 0, priceOf(s, 'crew'), s.coins, 'coins');
+  offer('jig', 0, priceOf(s, 'jig'), s.salvage, 'parts');
+  offer('gauge', 0, priceOf(s, 'gauge'), s.salvage, 'parts');
+  return offers;
+}
+
+const gain = o => (o.rate[1] - o.rate[0]) / o.cost;
+function bestAffordable(offers) {
+  return offers.filter(o => o.have >= o.cost && gain(o) > 0).sort((x, y) => gain(y) - gain(x))[0];
+}
+
+function buyAffordable(s) {
+  const o = bestAffordable(offersFor(s));
+  if (o) buy(s, o.what, o.index);
+}
+
 // Everything the page and the scripted players read that is not stored: prices, what can be done now, rates.
-export function view(s) {
+export function view(s, preferences = {}) {
   const late = s.late ? v1.view(s.late) : null;
   const places = s.stage === 1 ? [0] : s.stage === 2 ? TOWN : [];
   const pile = [0, 0, 0];
@@ -716,10 +870,9 @@ export function view(s) {
     .sort((x, y) => crewsAt[x - 1] - crewsAt[y - 1] || x - y);
   // An idle crew that has somewhere else to go: its own district does not count.
   const sendable = idleCrews.filter(i => free.some(site => site !== s.crews[i].site));
-  // What each crew is doing: walking, working, stopped by units only the bench can do, or with nowhere left to go.
-  // A crew with no district yet, or on a finished one, that has somewhere to go is about to walk there (old saves load so).
+  // A crew without a district can have work available while waiting for a manual assignment.
   const crewState = s.crews.map((c, i) => (c.to >= 0 ? 'walking' : !idleCrews.includes(i) ? 'working' :
-    c.site >= 0 && !complete(s, c.site) ? 'stuck' : s.stage === 2 && free.some(site => site !== c.site) ? 'walking' : 'done'));
+    c.site >= 0 && !complete(s, c.site) ? 'stuck' : sendable.includes(i) ? 'idle' : 'done'));
   // The one routing decision: a crew that has just learned a wrinkle, and the districts where that wrinkle waits.
   let route = null;
   if (s.stage === 2 && s.fresh.crew >= 0 && s.crews[s.fresh.crew]) {
@@ -730,21 +883,12 @@ export function view(s) {
   }
   // Purchases on offer, each with what it changes, and the one to suggest: the best pace for its price among those
   // that can be paid for now, else the one nearest to being paid for.
-  const offers = [];
+  const offers = offersFor(s);
   // What the two settings on Grow change, in numbers: the crews' pace as set now and as it would be switched.
   const paceAll = x => round1(x.crews.reduce((sum, c) => sum + crewPace(x, c), 0));
   const flip = { a: 'b', b: 'a' };
   const turn = s.stage >= 1 && s.stage <= 2 ? { method: [paceAll(s), paceAll({ ...s, method: flip[s.method] })], policy: [paceAll(s), paceAll({ ...s, policy: flip[s.policy] })] } : null;
-  if (s.stage >= 1 && !s.late) {
-    const offer = (what, index, cost, have, cur) => { if (cost !== null) offers.push({ what, index, cost, have, cur, ...preview(s, what, index) }); };
-    s.crews.forEach((c, i) => offer('hands', i, priceOf(s, 'hands', i), s.coins, 'coins'));
-    offer('crew', 0, priceOf(s, 'crew'), s.coins, 'coins');
-    offer('jig', 0, priceOf(s, 'jig'), s.salvage, 'parts');
-    offer('gauge', 0, priceOf(s, 'gauge'), s.salvage, 'parts');
-  }
-  const gain = o => (o.rate[1] - o.rate[0]) / o.cost;
-  const can = offers.filter(o => o.have >= o.cost && o.rate[1] > o.rate[0]);
-  const suggest = can.sort((x, y) => gain(y) - gain(x))[0] ?? offers.filter(o => o.rate[1] > o.rate[0]).sort((x, y) => y.have / y.cost - x.have / x.cost)[0] ?? null;
+  const suggest = bestAffordable(offers) ?? offers.filter(o => gain(o) > 0).sort((x, y) => y.have / y.cost - x.have / x.cost)[0] ?? null;
   // The next thing that opens: a district on trust, and the next tool on parts.
   const nextSite = s.stage === 2 ? TOWN.find(site => !isOpen(s, site)) ?? null : null;
   const unlock = {
@@ -757,14 +901,15 @@ export function view(s) {
     if (pile[1] + pile[2] > 0) waiting.push('pile');
     if (s.back.some(u => teaches(s, u))) waiting.push('back');
     if (route) waiting.push('route');
+    else if (crewState.includes('idle')) waiting.push('send');
     if (s.coach?.step === 3 && s.bench.phase === 'open') waiting.push('coach');
     if (late && !s.late.order && !late.canHandoff) waiting.push('order');
   }
   return {
     late, places, pile, piled: pile[1] + pile[2] + s.back.filter(u => teaches(s, u)).length, back: s.back.length, wear: wearOf(s), discount: discount(s),
     flaw: s.crews.map(c => flawRate(s, c)), rate: Math.round(rate * 10) / 10, busy, benches, total, done,
-    co: s.co && !s.late ? company.view(s.co) : null,
-    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting, crewState, route, offers, turn, suggest, unlock,
+    co: s.co && !s.late ? company.view(s.co, preferences.foreman === true) : null,
+    canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting, crewState, route, offers, turn, suggest, unlock, helpers: helperAccess(s),
     crewRate: s.crews.map(c => round1(crewPace(s, c))),
     // How far along each bench is, 0 to 1, for the bars on the page.
     work: s.crews.map(c => c.w.map(w => (w.task === 0 ? 0 :
@@ -781,7 +926,15 @@ export function view(s) {
     coachEta: s.coach && s.coach.step < 3 ? (s.coach.until - s.t + (2 - s.coach.step) * COACH_STEP) / 1000 : 0,
     canSkip: Boolean((s.coach && s.coach.step < 3) || s.solo),
     lockEta: s.bench.until > s.t ? (s.bench.until - s.t) / 1000 : 0,
+    benchWait: benchWait(s),
   };
+}
+
+function benchWait(s) {
+  const b = s.bench;
+  if (b.until <= s.t) return null;
+  return { fill: clamp(1 - (b.until - s.t) / (b.phase === 'hold' ? HOLD : LOCK), 0, 1),
+    queue: b.phase === 'hold' && b.src !== 'guide' };
 }
 
 // What changed while nobody was looking, for the note a returning player reads. Counters only; nothing is decided here.
@@ -819,6 +972,7 @@ export function migrate(old) {
   }
   const s = create(o.seed);
   s.t = Math.round(o.elapsed * 1000);
+  s.journey = newJourney('catchup', o.stage, s.t);
   s.std = o.skill.map(n => (n === 2 ? 90 : n === 1 ? 60 : 0));
   s.shown = o.skill.map(n => (n ? NEED : 0));
   s.hand.n = o.manual;
@@ -854,11 +1008,24 @@ export function migrate(old) {
     }
   }
   if (s.crews.length) { s.crews[0].learn = [...s.learn]; s.crews[0].tol = 45; }
+  if (s.stage >= 2) { s.helpers.legacyDispatch = true; s.helpers.legacySuggestion = true; }
   wake(s);
   return s;
 }
 
 const natural = n => Number.isSafeInteger(n) && n >= 0;
+function restoreJourney(s) {
+  const j = s.journey;
+  const record = row => row && typeof row === 'object' && Object.keys(blankChapter()).every(key => natural(row[key])) && row.best <= 100;
+  if (!j || !Array.isArray(j.chapters) || j.chapters.length !== 7 ||
+      !j.chapters.every(row => row === null || record(row)) || !record(j.current) ||
+      !natural(j.since) || j.since > s.t || !natural(j.streak) || !natural(j.bestStreak) ||
+      !Array.isArray(j.exact) || !j.exact.every(job => EXACT_JOBS.includes(job)) ||
+      !j.firsts || !j.notices || [j.firsts, j.notices].some(o => typeof o !== 'object' || Array.isArray(o))) return newJourney('catchup', s.stage, s.t);
+  const card = j.card;
+  return { ...j, card: card && Object.hasOwn(CHAPTER_CARDS, card.kind) && card.stage === s.stage &&
+    natural(card.page) && card.page < CHAPTER_CARDS[card.kind] ? card : null };
+}
 // Every key of a new run with the same kind of value, all the way down, then the ranges that matter. A key this
 // build does not know (a later 2.x build wrote it) is left alone and kept.
 function shaped(data, like) {
@@ -875,6 +1042,7 @@ const WORKER = worker(), CREW = { site: 0, to: 0, walk: 0, hands: 0, tol: 0, lea
 // that build would plausibly hold. Nothing it had is changed.
 function upgrade(data) {
   const d = { back: [], made: 0, flawed: 0, worn: 0, lesson: { crew: -1, site: -1, was: 0, now: 0, at: 0 }, fresh: { crew: -1, tr: 0 }, ...data };
+  d.helpers = restoreHelpers(d);
   if (Array.isArray(d.sites)) d.sites = d.sites.map(site => (site && typeof site === 'object' ? { hand: 0, ...site } : site));
   if (d.bench && typeof d.bench === 'object') d.bench = { crew: -1, cause: 0, ...d.bench };
   if (Array.isArray(d.crews)) {
@@ -884,6 +1052,26 @@ function upgrade(data) {
   }
   return d;
 }
+
+function restoreHelpers(data) {
+  const h = data.helpers;
+  const steps = Array.isArray(data.crews) ? data.crews : [];
+  // Previous saves did not record whether a purchase came from Grow or the suggestion button. One
+  // spent upgrade is enough evidence to keep the old button, without crediting manual or helper counts.
+  const purchases = [data.jig, data.gauge, steps.length - 1, ...steps.map(c => c?.hands)]
+    .filter(n => natural(n) && n > 0).length;
+  const legacy = !h || typeof h !== 'object' || Array.isArray(h);
+  return {
+    ...(legacy ? {} : h),
+    manualBuys: natural(h?.manualBuys) ? h.manualBuys : 0,
+    suggestedBuys: natural(h?.suggestedBuys) ? h.suggestedBuys : 0,
+    manualSends: natural(h?.manualSends) ? h.manualSends : 0,
+    // A save from before helpers that already reached the town keeps the button even with nothing bought.
+    legacySuggestion: (purchases > 0 || natural(data.stage) && data.stage >= 2) && legacy || h?.legacySuggestion === true,
+    legacyDispatch: natural(data.stage) && data.stage >= 2 && legacy || h?.legacyDispatch === true,
+    autoBuyActive: h?.autoBuyActive === true,
+  };
+}
 export function restore(data) {
   if (!data || typeof data !== 'object' || (data.v !== 2 && data.v !== 3)) return null;
   // A save from builds 2.0 to 2.2 (v 2) is this build's state without a Company: one already in the old chapter 4
@@ -892,6 +1080,7 @@ export function restore(data) {
   const like = create(1);
   const { bench, crews, coach, solo, late, said, back, ...rest } = data;
   const base = { ...like }; for (const key of ['bench', 'crews', 'coach', 'solo', 'late', 'said', 'back']) delete base[key];
+  delete base.journey; // optional and restored independently
   if (!shaped(rest, base) || data.stage > 6 || data.jig > 9 || data.gauge > 2 || !(data.habit in HABIT)) return null;
   if (!['a', 'b'].includes(data.method) || !['a', 'b'].includes(data.policy) || data.learn.some(n => n > LESSONS)) return null;
   if (!said || typeof said.k !== 'string' || !/^\w+$/.test(said.k) || !Number.isFinite(said.a) || !natural(said.at)) return null;
@@ -920,5 +1109,6 @@ export function restore(data) {
   if (data.stage < 3 ? late !== null || co !== null : data.stage === 3 ? (late === null) === (co === null) : late === null) return null;
   if (late !== null && (!v1.restore(late) || late.stage !== data.stage || late.done !== data.done)) return null;
   if (late === null && data.done) return null;
+  data.journey = restoreJourney(data);
   return structuredClone(data);
 }

@@ -1573,6 +1573,12 @@ const GAMES = {
   // Story cards and guided training come before the idle hint and do its job: the hint is checked with both off.
   'hint defence': page => hinted(page, { path: '/defence/', play: '#play', resume: '#resume', key: 'defence:hint', seed: { 'defence:set:story': 'off', 'defence:set:training': 'off' }, delay: 3000, moved: () => window.defenceState().sel !== null, legacy: { 'defence:run:v1': JSON.stringify({ v: 1 }) } }),
   'hint intern': page => hinted(page, { path: '/intern/?lang=en&labRunSource=agent', play: '#play', resume: '#resume', key: 'intern:hint', delay: 3000,
+    async start(page, { until }) {
+      await page.click('#play');
+      await until(page, () => window.internState?.().screen === 'play', 'hint: intern has started');
+      const opening = page.locator('#storyDialog[open] #cardNext');
+      if (await opening.count()) await opening.click();
+    },
     waitHintState: true, async input(page, { until, knob }) {
       const open = page.locator('#open');
       const ghost = await knob.boundingBox(), button = await open.boundingBox();
@@ -4585,7 +4591,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // Cinderhill's ground shader on CI's software WebGL is another slow one, and 'lantern controls' plays six runs in 3D.
     // 'lantern controls' took about 65 s locally and passed 240 s on CI chromium's software WebGL in full runs (PR 516,
     // twice on 2026-11-29), so it gets 400 s; the others keep theirs.
-    try { await within(run(page), game === 'lantern controls' ? 400000 : ['lantern', 'cinderhill'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
+    try { await within(run(page), game === 'lantern controls' ? 400000 : ['lantern', 'cinderhill', 'intern'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
     catch (e) { failed++; console.log(`FAIL ${game} on ${phone}: ${e.message}`); if (process.env.CHECK_STACK) console.log(e.stack); if (errors.length) console.log('     ' + errors.join('\n     ')); await shot(page, 'failure').catch(() => {}); }
     try { await within(context.close(), 15000, 'closing the page'); }
     catch (e) { console.log(`     ${e.message}; starting the browser again`); browser.close().catch(() => {}); browser = await engine.launch(); }

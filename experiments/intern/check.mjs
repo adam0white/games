@@ -61,6 +61,13 @@ const CO_RULES = 'the Company: one reading or a reset of the workshop Jo held li
 const CO_CARD = 'the Company: from any door check on any workshop, mid-chapter or with the count met, the player who only follows the card reaches the handoff; a door that keeps a workshop failing is named, with the looser one';
 const CO_LOAD = 'the Company: no value in a v3 save makes loading throw; a save the rules cannot read is kept aside and the page starts; one that loads can be viewed and played';
 const CO_SAVE = 'the Company: a save written by the first build of 2.3.0 loads with the new fields filled in, and plays on';
+const CO_TEACH = 'round 6 foreman proof is local to the workshop and counts three accurate readings judged correctly by hand';
+const CO_FOREMAN = 'round 6 foreman readings use the line sample rules and stop at decisions, while away, or when the gauge is occupied';
+const CO_POLICY = 'round 6 foreman follows the workshop rule the player proved';
+function readHand(line, co, shop, offset = 0, error = 0, epoch = co.shops[shop].epoch) {
+  co.at = { shop, epoch, off: offset, gauge: 50 + offset + error, moved: true };
+  line.act(co, 'read');
+}
 const R5_BADGE = 'round 5: Bench badge counts the current tray';
 const R5_SLOTS = 'round 5: the tray keeps three fixed slots';
 const R5_REDRAW = 'round 5: the bench redraws when its return count changes';
@@ -69,6 +76,8 @@ const R5_BADGE_WORDS = 'round 5: the Line explains its optional badge';
 const R5_UNCERTAINTY = 'round 5: the bench explains reset uncertainty';
 const R5_HOLLOW = 'round 5: the chart explains hollow dots after a method change';
 const R5_INEZ = 'round 5: the first Inez handoff identifies her';
+const STORY_CARDS = 'round 6 story: opening and catch-up are single cards, all handoffs show the leaving and arriving chapters with the player’s actual results';
+const STORY_GOALS = 'round 6 story: chapter goals always give a current action, its purpose and true progress';
 
 const round5Words = (ctx, lang) => (key, vars = {}) => (ctx.growth.GROWTH[lang][key] ?? key)
   .replaceAll('{Shop}', 'Workshop').replaceAll('{shop}', 'workshop').replace(/\{(\w+)\}/g, (all, k) => vars[k] ?? all);
@@ -162,7 +171,222 @@ function oldRun(until, seed = 1) {
 
 const ROUTES = 'crews route themselves; the crew just taught is the one routing question; a lesson is recorded where it was given';
 const OFFERS = 'both watches and the solo can be skipped; every offer says what it changes; the first-time player is never quiet over 20 s in the town and never stranded';
+const R6_STORY_SAVE = 'round 6: opening and catch-up each persist dismissal; handoff cards persist their page; old runs retain their chapter';
+const R6_CHAPTER_STATS = 'round 6: every handoff freezes the outgoing chapter numbers and the finish freezes chapter seven';
+const R6_MASTERY = 'round 6: exact fits make a streak and a first; rough fits and misses end the streak; the best and first survive reload';
+const R6_WAIT = 'round 6: the Test control fills for a hold or miss; only a hold can buffer the next step';
+
+const GROW_LADDER = 'round 6 Grow: three paid hand purchases earn the suggestion; three paid uses and Town earn auto-buy';
+const DISPATCH_LADDER = 'round 6 Dispatch: two valid hand assignments earn Jo and the setting can leave an idle crew to the player';
+const OLD_HELPERS = 'round 6 Saves: old purchases and town routing keep their helpers and new practice survives reload';
+
 const checks = {
+  [GROW_LADDER]({ sim }) {
+    let s = reach(sim, 1);
+    s.coins = s.salvage = 1000;
+    const last = state => {
+      const o = sim.view(state).suggest;
+      return [o.what, o.index];
+    };
+    const spent = state => [state.jig, state.gauge, ...state.crews.map(crew => crew.hands)];
+    assert.equal(sim.view(s).helpers?.suggestion, false, 'the first Grow purchase did not start with the suggestion locked');
+    assert.deepEqual(spent(sim.act(s, 'suggest', ...last(s))), spent(s), 'the locked suggestion spent money');
+    const empty = { ...s, coins: 0, salvage: 0 };
+    assert.equal(sim.act(empty, 'buy', 'hands', 0).helpers.manualBuys, 0, 'an unpaid purchase taught the helper');
+    s = sim.act(sim.act(s, 'buy', 'jig'), 'buy', 'hands', 0);
+    assert.equal(s.helpers.manualBuys, 2);
+    assert.equal(sim.view(s).helpers.suggestion, false, 'two purchases earned the suggestion');
+    s = sim.act(s, 'buy', 'hands', 0);
+    assert.equal(s.helpers.manualBuys, 3);
+    assert.equal(sim.view(s).helpers.suggestion, true, 'three purchases did not earn it');
+    assert.deepEqual(spent(sim.act(s, 'suggest', ...last(s), { suggestion: false })), spent(s), 'the disabled helper spent money');
+    assert.equal(sim.act(s, 'suggest', 'hands', 9).helpers.suggestedBuys, 0, 'a bogus helper purchase counted');
+    s = sim.act(s, 'suggest', ...last(s));
+    s = sim.act(s, 'suggest', ...last(s));
+    assert.equal(s.helpers.suggestedBuys, 2);
+    assert.equal(s.helpers.manualBuys, 3, 'helper purchases counted as hand purchases');
+    const streetDone = s => {
+      s = structuredClone(s);
+      s.sites[0].next = s.sites[0].done = sim.SITES[0].n;
+      return sim.act(s, 'handoff');
+    };
+    assert.equal(sim.view(streetDone(s)).helpers.autoBuy, false, 'two uses earned auto-buy');
+    s = sim.act(s, 'suggest', ...last(s));
+    assert.equal(sim.view(s).helpers.autoBuy, false, 'auto-buy arrived on the Street');
+    s = streetDone(s);
+    assert.equal(sim.view(s).helpers.autoBuy, true, 'auto-buy did not arrive in Town');
+    s = sim.act(s, 'send', 0, 1);
+    const off = sim.advance(s, 20), on = sim.advance(s, 20, false, { autoBuy: true });
+    assert.deepEqual(spent(off), spent(s), 'auto-buy ran by default');
+    assert.notDeepEqual(spent(on), spent(s), 'enabled auto-buy never bought an affordable offer');
+    for (const key of ['manualBuys', 'suggestedBuys', 'manualSends']) assert.equal(on.helpers[key], s.helpers[key], 'auto-buy altered a practice count');
+    let sliced = s;
+    for (let i = 0; i < 20; i++) sliced = sim.advance(sliced, 1, false, { autoBuy: true });
+    assert.deepEqual(on, sliced, 'the number of auto-buys changed with time-step size');
+    const auto = { autoBuy: true };
+    const short = { ...s, jig: 0, coins: 0, salvage: sim.PRICE.jig[0] - 1 };
+    let hand = sim.act(sim.advance(short, 0.01, false, auto), 'open', undefined, undefined, auto);
+    assert.equal(hand.jig, 0, 'Inez spent a part the player had not earned yet');
+    hand = sim.act(hand, 'adjust', hand.bench.target + hand.bench.spring, undefined, auto);
+    hand = sim.act(hand, 'test', undefined, undefined, auto);
+    assert.equal(hand.jig, 1, 'Inez ignored the part a hand fit just earned');
+  },
+  [DISPATCH_LADDER]({ sim }) {
+    let s = reach(sim, 2);
+    s.coins = 1000;
+    assert.equal(sim.view(s).helpers?.dispatcher, false, 'Jo arrived before the first hand assignment');
+    assert.equal(s.crews[0].site, -1, 'a new run skipped the first hand assignment');
+    assert.ok(sim.view(s).waiting.includes('send'), 'the initial idle crew is absent from the away note');
+    assert.equal(sim.advance(s, 8).crews[0].site, -1, 'an untrained dispatcher assigned an idle crew');
+    assert.equal(sim.act(s, 'send', 0, 0).helpers.manualSends, 0, 'a failed hand assignment taught Jo');
+    s = sim.act(s, 'send', 0, 1);
+    assert.equal(s.helpers.manualSends, 1, 'one real assignment did not count');
+    assert.equal(sim.act(s, 'send', 0, 1).helpers.manualSends, 1, 'sending to the same district counted twice');
+    s = sim.act(s, 'buy', 'crew');
+    s = sim.act(s, 'buy', 'crew');
+    assert.equal(s.crews[1].site, -1, 'Jo sent the second crew before two hand sends');
+    const prefs = { dispatcher: false };
+    const off = sim.act(s, 'send', 1, 2, prefs), on = sim.act(s, 'send', 1, 2);
+    assert.equal(sim.view(on).helpers.dispatcher, true, 'the second valid send did not earn Jo');
+    assert.equal(on.helpers.manualSends, 2, 'Jo’s dispatch counted as a hand send');
+    assert.equal(off.crews[2].site, -1, 'Jo sent a third crew despite the setting');
+    assert.equal(on.crews[2].site, sim.view(off).free[0], 'Jo did not send a third crew to the best open district');
+    assert.equal(sim.advance(off, 10, false, prefs).crews[2].site, -1, 'the next tick ignored the dispatcher setting');
+  },
+  [OLD_HELPERS]({ sim }) {
+    const street = reach(sim, 1);
+    delete street.helpers;
+    assert.equal(sim.view(sim.restore(street)).helpers?.suggestion, false, 'a Street save with no purchase skipped practice');
+    street.jig = 1;
+    const used = sim.restore(street);
+    assert.equal(sim.view(used).helpers.suggestion, true, 'a Street save that may have used the helper lost it');
+    assert.equal(used.helpers.suggestedBuys, 0, 'the old purchase invented a paid suggestion count');
+    const town = reach(sim, 2);
+    delete town.helpers;
+    const oldTown = sim.restore(town);
+    assert.equal(sim.view(oldTown).helpers.dispatcher, true, 'a Town save lost automatic routing');
+    assert.equal(sim.view(oldTown).helpers.autoBuy, false, 'an older Town save started spending automatically');
+    const practiced = sim.act(sim.act(reach(sim, 2), 'send', 0, 1), 'send', 0, 2);
+    assert.equal(practiced.helpers.manualSends, 2);
+    assert.deepEqual(sim.restore(JSON.parse(JSON.stringify(practiced))).helpers, practiced.helpers, 'reload lost practice');
+    const partial = sim.restore({ ...street, helpers: { suggestedBuys: 1 } });
+    assert.equal(sim.view(partial).helpers.suggestion, true, 'a paid use in a partial save did not keep its helper');
+  },
+  [R6_STORY_SAVE]({ sim }) {
+    let state = sim.create(1);
+    assert.deepEqual(state.journey.card, { kind: 'opening', stage: 0, page: 0 });
+    state = sim.act(state, 'story-skip');
+    assert.equal(sim.restore(state).journey.card, null);
+    state = reach(sim, 1);
+    assert.deepEqual(state.journey.card, { kind: 'handoff', stage: 1, page: 0 });
+    state = sim.act(state, 'story-next');
+    assert.equal(sim.restore(state).journey.card.page, 1);
+    delete state.journey;
+    const old = sim.restore(state);
+    assert.equal(old.stage, state.stage);
+    assert.deepEqual(old.journey.card, { kind: 'catchup', stage: 1, page: 0 });
+    assert.equal(sim.restore(sim.act(old, 'story-next')).journey.card, null);
+  },
+  [R6_CHAPTER_STATS]({ sim }) {
+    const { state } = play('sensible', { sim, seed: 1 });
+    assert.ok(state.done);
+    const chapters = state.journey.chapters;
+    assert.equal(chapters.length, 7);
+    assert.ok(chapters.every(row => row && row.ms > 0));
+    assert.equal(chapters[0].fits, 4);
+    assert.equal(chapters[0].best, 95); // the sensible player deliberately aims one unit off
+    assert.equal(chapters[0].ms, state.marks[1]);
+    assert.ok(chapters[3].delivered >= 1600 && chapters[3].flaws > 0 && chapters[3].reads > 0 && chapters[3].bestRead < 101);
+    assert.equal(chapters[6].orders, state.late.completed[6]);
+    assert.deepEqual(state.journey.card, { kind: 'finish', stage: 6, page: 0 });
+  },
+  [R6_MASTERY]({ sim }) {
+    let state = fit(sim, sim.create(1));
+    state = fit(sim, settled(sim, state));
+    assert.equal(state.journey.streak, 2);
+    assert.equal(state.journey.firsts.perfect, 0);
+    state = fit(sim, settled(sim, state), 2);
+    assert.equal(state.journey.streak, 0);
+    state = fit(sim, settled(sim, state));
+    state = sim.act(sim.act(sim.advance(state, 2.1), 'next'), 'open');
+    state = sim.act(state, 'test');
+    const restored = sim.restore(state);
+    assert.equal(restored.journey.streak, 0);
+    assert.equal(restored.journey.bestStreak, 2);
+    assert.equal(restored.journey.firsts.perfect, 0);
+    assert.ok(restored.journey.exact.includes('lesson'));
+  },
+  [R6_WAIT]({ sim }) {
+    const starting = sim.act(sim.create(1), 'open');
+    const missed = sim.act(starting, 'test');
+    assert.deepEqual(sim.view(missed).benchWait, { fill: 0, queue: false });
+    const nearly = sim.advance(missed, 1);
+    assert.deepEqual(sim.view(nearly).benchWait, { fill: 0.5, queue: false });
+    const fitted = fit(sim, starting);
+    assert.deepEqual(sim.view(sim.advance(fitted, 1)).benchWait, { fill: 0.5, queue: true });
+    assert.equal(sim.view(sim.advance(fitted, 2)).benchWait, null);
+    assert.equal(sim.view(sim.advance(fit(sim, { ...starting, bench: { ...starting.bench, src: 'guide' }, coach: { unit: 0, step: 3 } }), 1)).benchWait.queue, false);
+  },
+  async [STORY_CARDS](ctx) {
+    const { chapterCards } = ctx.story ?? await import('./story.js');
+    const { setTheme, setLang, t } = await import('./words.js');
+    const entries = ['goalOpen', ...STAGES.map((_, i) => 'storyArrive' + i)].sort();
+    for (const skin of ctx.themes.THEME_IDS) for (const language of LANGS) {
+      assert.deepEqual(Object.keys(ctx.themes.STORY_THEME[skin][language]).sort(), entries, `${skin}/${language}: missing arrival copy`);
+    }
+    for (const skin of ctx.themes.THEME_IDS) for (const language of LANGS) {
+      setTheme(skin); setLang(language);
+      const copy = line => assert.ok(line?.trim() && !line.includes('{') && !/^(story|stage)\w+$/.test(line), `${skin}/${language}: ${line}`);
+      for (const mode of ['opening', 'catchup']) for (const stage of mode === 'opening' ? [0] : [0, 1, 2, 3, 4, 5, 6]) {
+        const cards = chapterCards(mode, stage, undefined, t);
+        assert.equal(cards.length, 1, `${mode} has exactly one card`);
+        assert.equal(cards[0].scene, STAGES[stage]);
+        copy(cards[0].title); copy(cards[0].text);
+      }
+      for (let stage = 1; stage <= 7; stage++) {
+        const cards = chapterCards(stage === 7 ? 'finish' : 'handoff', Math.min(stage, 6), {
+          fits: 11, best: 97, ms: 123000, flaws: 9, orders: 3, delivered: 101,
+        }, t);
+        assert.ok(cards.length >= 2 && cards.length <= 4, `chapter ${stage} handoff card count`);
+        assert.equal(cards[0].scene, STAGES[stage - 1]);
+        assert.equal(cards.at(-1).scene, SCENES[stage + 1]);
+        assert.ok(cards.some(card => card.text.includes(t('delegate' + (stage - 1)))), 'the next owner is named');
+        for (const card of cards) { copy(card.title); copy(card.text); }
+        for (const number of ['11', '97', '2:03', '9']) assert.ok(cards[0].detail?.includes(number), `missing player result ${number}`);
+      }
+      const older = chapterCards('handoff', 3, undefined, t);
+      assert.equal(older[0].detail, undefined, 'legacy story invents a result');
+    }
+    setTheme('lamp'); setLang('en');
+  },
+  async [STORY_GOALS](ctx) {
+    const { storyGoal, STORY_WORDS } = ctx.story ?? await import('./story.js');
+    const { setTheme, setLang, t } = await import('./words.js');
+    assert.deepEqual(Object.keys(STORY_WORDS.tr).sort(), Object.keys(STORY_WORDS.en).sort(), 'story word tables differ');
+    for (const key of Object.keys(STORY_WORDS.en)) assert.deepEqual(holes(STORY_WORDS.en[key]), holes(STORY_WORDS.tr[key]), `story placeholder ${key}`);
+    const { sim } = ctx, positions = [sim.create(), ...[1, 2, 3, 4, 5, 6].map(stage => reach(sim, stage))];
+    for (const skin of ctx.themes.THEME_IDS) for (const language of LANGS) {
+      setTheme(skin); setLang(language);
+      for (const state of positions) {
+        const v = sim.view(state), goal = storyGoal(state, v, t);
+        for (const key of ['now', 'why', 'next']) assert.ok(goal[key]?.trim() && !goal[key].includes('{'), `${skin}/${language} ch${state.stage + 1} ${key}`);
+        assert.ok(goal.max > 0 && goal.value >= 0 && goal.value <= goal.max, `${skin}/${language} ch${state.stage + 1} progress`);
+        if (state.late) {
+          assert.equal(goal.value, state.late.completed[state.stage], 'late progress must use completed orders');
+          assert.equal(goal.max, v.late.goal, 'late goal must use the order quota');
+          const shipping = sim.act(state, 'a');
+          assert.notEqual(storyGoal(shipping, sim.view(shipping), t).now, goal.now, 'running an order must change the immediate action');
+        } else if (state.co) assert.equal(goal.value, Math.floor(state.co.count / 1000), 'Company progress counts delivered units');
+        else if (state.stage > 0) assert.equal(goal.value, v.done, 'town progress counts finished work');
+        else {
+          assert.equal(goal.value, 0, 'new run progress starts at zero');
+          const opened = sim.act(state, 'open');
+          assert.notEqual(storyGoal(opened, sim.view(opened), t).now, goal.now, 'opening a unit must change the immediate action');
+        }
+      }
+    }
+    setTheme('lamp'); setLang('en');
+  },
   'every theme has the same complete word tables in English and Turkish'(ctx) {
     const { THEME_IDS, THEMES, COMMON } = ctx.themes, { GROWTH, NOUNS } = ctx.growth;
     assert.deepEqual(THEME_IDS, Object.keys(THEMES), 'the theme list and the tables differ');
@@ -350,9 +574,11 @@ const checks = {
         assert.ok(idle.lit > from.lit, 'Mina stopped working when the player looked away');
       }
       if (chapter === 2) {
-        // Crews find their own district and work; the flagged places still wait for the player, so the town never finishes.
-        assert.ok(idle.lit > from.lit + 100, 'crews stood still until the player sent them');
-        assert.ok(sim.view(idle).waiting.includes('pile') && sim.TOWN.some(site => !sim.complete(idle, site)), 'the town finished itself');
+        assert.equal(idle.lit, from.lit, 'the town worked before the first assignment');
+        // After Jo is earned, crews find work alone. Flagged places still wait for the player.
+        const dispatched = play('idle', { sim, from: { ...from, helpers: { ...from.helpers, manualSends: sim.SEND_PRACTICE } }, maxSeconds: HOUR }).state;
+        assert.ok(dispatched.lit > from.lit + 100, 'crews stood still after Jo was earned');
+        assert.ok(sim.view(dispatched).waiting.includes('pile') && sim.TOWN.some(site => !sim.complete(dispatched, site)), 'the town finished itself');
       }
       if (chapter === 3) {
         assert.ok(idle.co && !idle.late && idle.co.count < line.GOAL && idle.co.sets === 0, 'the line reached its goal with nobody keeping the standard');
@@ -422,6 +648,13 @@ const checks = {
 
   'each choice beats doing neither, and neither alternative is simply better'(ctx) {
     const sim = ctx.sim, rows = {};
+    // Hold crew setup constant when comparing customer policies. The manual assignments change
+    // which district each policy can staff at the start and are exercised separately.
+    const staffed = { ...sim, create(seed) {
+      const s = sim.create(seed);
+      s.helpers.manualSends = sim.SEND_PRACTICE;
+      return s;
+    } };
     for (const seed of [1, 2, 3]) {
       const run = name => play(name, { sim, seed });
       const t3 = r => r.marks[3] ?? Infinity;
@@ -461,14 +694,16 @@ const checks = {
       assert.ok(reuse.state.recovered > 1000 && bought.state.recovered < 60, `seed ${seed}: the method no longer decides what is kept`);
       assert.ok(t3(base) < t3(reuse) && t3(base) < t3(bought), `seed ${seed}: one method alone is at least as fast as switching`);
       // Customers: locals bring trust, large orders bring coins.
-      const locals = run('policy-locals'), large = run('policy-large');
+      const fullLocals = run('policy-locals'), fullLarge = run('policy-large');
+      const policy = name => play(name, { sim: staffed, seed });
+      const switching = policy('sensible'), locals = policy('policy-locals'), large = policy('policy-large');
       assert.ok(locals.state.trust > 1.5 * large.state.trust, `seed ${seed}: locals did not bring more trust`);
       // (Since 2.3.0 the crews work the last houses of the town together, which took away what large orders alone used to
       // lose at the end: switching is now within 1% of large orders alone, not ahead of them. See NOTES, fix round.)
-      assert.ok(t3(base) <= 1.01 * t3(large) && t3(base) <= t3(locals), `seed ${seed}: one kind of customer alone is quicker than switching (${minutes(t3(base))}, ${minutes(t3(locals))}, ${minutes(t3(large))})`);
-      assert.ok(t3(large) >= t3(base) - 6 && t3(locals) >= t3(base) - 6, `seed ${seed}: one kind of customer alone beats switching by over six seconds`);
+      assert.ok(t3(switching) <= 1.01 * t3(large) && t3(switching) <= t3(locals), `seed ${seed}: one kind of customer alone is quicker than switching (${minutes(t3(switching))}, ${minutes(t3(locals))}, ${minutes(t3(large))})`);
+      assert.ok(t3(large) >= t3(switching) - 6 && t3(locals) >= t3(switching) - 6, `seed ${seed}: one kind of customer alone beats switching by over six seconds`);
       // Coins have a use to the end: nobody leaves the town with a pile.
-      for (const rich of [base, large, run('large-reuse')]) assert.ok(rich.state.coins <= 700, `seed ${seed}: ${rich.state.coins} coins left with nothing to spend them on`);
+      for (const rich of [base, fullLarge, run('large-reuse')]) assert.ok(rich.state.coins <= 700, `seed ${seed}: ${rich.state.coins} coins left with nothing to spend them on`);
       // Coaching: trusting her setting is faster, correcting it earns more trust.
       const trusting = run('coach-trust');
       assert.equal(trusting.state.habit, 'confident');
@@ -476,7 +711,7 @@ const checks = {
       assert.ok(trusting.marks[1] < base.marks[1] && trusting.state.flawed > 1.5 * base.state.flawed && base.state.trust > 1.1 * trusting.state.trust,
         `seed ${seed}: one way of coaching is simply better`);
       // Surplus trust: it keeps lowering what hands and crews cost.
-      assert.ok(sim.view(locals.state).discount > sim.view(large.state).discount, `seed ${seed}: more trust bought nothing`);
+      assert.ok(sim.view(fullLocals.state).discount > sim.view(fullLarge.state).discount, `seed ${seed}: more trust bought nothing`);
       // Skill: rough hands make a slower business; the bench alone is not a business.
       assert.ok(t3(run('rough')) > 1.3 * t3(base), `seed ${seed}: rough fits cost under 30%`);
       const specialist = run('bench-specialist');
@@ -561,6 +796,7 @@ const checks = {
 
   [ROUTES](ctx) {
     const sim = ctx.sim, base = structuredClone(reach(sim, 2));
+    base.helpers.manualSends = sim.SEND_PRACTICE;
     // A town with three crews and three open districts, built by hand so each rule is seen alone.
     const set = (state, site, left, flag = [0, 0, 0]) => { const n = sim.SITES[site].n; state.sites[site] = { ...state.sites[site], next: flag[1] + flag[2] ? n : n - left, done: n - left, flag }; };
     const town = structuredClone(base);
@@ -677,6 +913,14 @@ const checks = {
     const street = play('sensible', { sim, until: s => s.stage === 1 && sim.view(s).offers.some(o => o.what === 'hands') }).state;
     const o = sim.view(street).offers.find(x => x.what === 'hands');
     assert.equal(sim.view(sim.act({ ...street, coins: 1e6 }, 'buy', 'hands', o.index)).crewRate[o.index], o.rate[1], 'buying hands did not give the pace the offer showed');
+    // Pin undiscounted prices independently: with manual dispatch, the cold-player coin peak alone no longer catches an inflated price.
+    let crewShop = { ...reach(sim, 2), coins: 1000, trust: 0 };
+    for (const price of [40, 85, 160]) {
+      assert.equal(sim.view(crewShop).offers.find(offer => offer.what === 'crew')?.cost, price, 'the base crew price changed');
+      const bought = sim.act(crewShop, 'buy', 'crew');
+      assert.equal(crewShop.coins - bought.coins, price, 'a crew cost a different amount than the offer');
+      crewShop = bought;
+    }
     // The first-time player (one input every five seconds, cheapest thing, bench when its badge shows): never quiet
     // over 20 s in the town, coins never pile, and the town ends. Buying new stock from the first day also ends.
     const rows = [];
@@ -874,10 +1118,17 @@ const checks = {
     assert.ok(va.idleCrews.includes(0) && va.free.length === 1 && va.free[0] === 1, 'the fixture is not a crew whose own district is the only one with room');
     assert.deepEqual(va.sendable, [], 'a crew with nowhere else to go is listed as one to send');
     assert.ok(!va.waiting.includes('send'), 'a crew with nowhere else to go gets a send prompt');
-    // The page (source text, not a browser): the Work badge counts the one routing question and nothing else, the
-    // question's buttons read the same view, and the "Go to the bench" button does nothing when there is no run
-    // (after a save this tab could not read).
-    assert.ok(ctx.page.includes('const idle = v.route ? 1 : 0;') && ctx.page.includes("action('routeGo', t('routeGo', { crew: v.route.crew + 1,"), 'the Work badge and the routing question do not read the same view');
+    const hud = round5Page(ctx, 'en');
+    hud.scope.benchWaits = v => v.piled;
+    hud.scope.state = alone;
+    hud.draw('hud', va);
+    assert.equal(hud.$('workBadge').hidden, true, 'the Work badge counts a crew with nowhere else to go');
+    hud.scope.state = stuck;
+    hud.draw('hud', v);
+    assert.equal(hud.$('workBadge').text, '1', 'the Work badge does not count a sendable crew');
+    hud.draw('hud', { ...v, route: { crew: 0 }, sendable: [0, 1] });
+    assert.equal(hud.$('workBadge').text, '1', 'the Work badge does not prioritize the one routing decision');
+    assert.ok(ctx.page.includes("action('routeGo', t('routeGo', { crew: v.route.crew + 1,"), 'the routing question does not read the same view');
     assert.match(ctx.page, /id === 'goBench'[\s\S]{0,500}?if \(!state\) return null;/, 'Go to the bench is not guarded when there is no run');
   },
 
@@ -1704,6 +1955,7 @@ const checks = {
     const signature = () => runInNewContext(body, {
       s, v: ctx.sim.view(s), screen: 'play', lang: () => 'en', theme: () => 'lamp', tab: 'bench', readingLedger: false,
       pickCrew: -1, lastFit: null, benchWaits: () => 0, TOWN: [], options: { get: () => 'on' }, co: true, coShown: 1, lineTable: L.table,
+      managing: true, HELPER_OPTIONS: {}, queuedFit: null,
     });
     const before = signature();
     s.co.shops[1].bb += 200;
@@ -1714,11 +1966,11 @@ const checks = {
   [R5_LIT](ctx) {
     const page = round5Page(ctx, 'en');
     page.scope.state = { stage: 4, lit: 1500, co: { count: 1600000 }, late: { cash: 10, parts: 0, trust: 0 } };
-    page.draw('hud', { rate: 0, piled: 0 });
+    page.draw('hud', { rate: 0, piled: 0, sendable: [] });
     assert.ok(page.$('chipLit').hidden, `the frozen LIT tally ${page.$('hudLit').text} stays on the late header`);
     page.scope.state.late = null;
     page.scope.benchWaits = () => 0;
-    page.draw('hud', { rate: 0, done: 50, total: 240 });
+    page.draw('hud', { rate: 0, done: 50, total: 240, sendable: [] });
     assert.equal(page.$('chipLit').hidden, false, 'the town lost its live LIT tally');
   },
 
@@ -2125,6 +2377,137 @@ const checks = {
     }
   },
 
+  [CO_TEACH](ctx) {
+    const L = ctx.sim.company, co = L.create(7);
+    const skill = shop => L.view(co).shops[shop].foreman ?? {};
+    assert.deepEqual([skill(0).count ?? 0, skill(0).rule ?? null], [0, null]);
+    readHand(L, co, 0, 0, 1);                         // inaccurate
+    L.act(co, 'leave', 0);
+    readHand(L, co, 0, 0, 0, 1);                      // stale
+    L.act(co, 'leave', 0);
+    assert.equal(skill(0).count ?? 0, 0, 'a misread or stale sample taught the foreman');
+    readHand(L, co, 0, 1);
+    L.act(co, 'set', 0);                              // an unsupported reset spends no teaching credit
+    assert.equal(skill(0).count ?? 0, 0, 'an unsupported reset taught the foreman');
+    const fresh = L.create(7), proof = shop => L.view(fresh).shops[shop].foreman ?? {};
+    for (let i = 1; i <= 3; i++) {
+      readHand(L, fresh, 0);
+      assert.equal(proof(0).count ?? 0, i - 1, 'a reading alone was accepted as judgment');
+      L.act(fresh, 'leave', 0);
+      L.act(fresh, 'leave', 0);                        // a second press cannot teach the same read twice
+      assert.equal(proof(0).count, i, `correctly leaving a steady workshop after reading ${i} did not count exactly once`);
+      assert.equal(proof(0).rule, i === 3 ? 'leave' : null);
+    }
+    assert.equal(proof(1).rule ?? null, null, 'teaching one workshop unlocked another');
+    const reset = L.create(7);
+    readHand(L, reset, 1, 17);
+    L.act(reset, 'leave', 1);
+    assert.equal(L.view(reset).shops[1].foreman?.count ?? 0, 0, 'leaving an unresolved sign taught the foreman');
+    readHand(L, reset, 1, 15);
+    readHand(L, reset, 1, 13);
+    assert.equal(L.view(reset).shops[1].proposal.kind, 'out');
+    L.act(reset, 'set', 1);
+    assert.deepEqual([L.view(reset).shops[1].foreman.count, L.view(reset).shops[1].foreman.rule], [3, 'out'], 'the confirming readings and reset did not teach the demonstrated rule');
+    const saved = JSON.parse(JSON.stringify(reset));
+    assert.equal(L.restore(saved), true, 'a trained foreman could not be restored');
+    assert.deepEqual(L.view(saved).shops[1].foreman, L.view(reset).shops[1].foreman);
+    const legacy = L.create(7);
+    legacy.shops[1].reads = [17, 15, 13]; legacy.shops[1].fresh = 3; legacy.shops[1].seen = 3; legacy.readsN = 3;
+    assert.equal(L.restore(legacy), true);
+    assert.equal(L.view(legacy).shops[1].foreman?.rule ?? null, null, 'a legacy chart was mistaken for proven accuracy and judgment');
+  },
+
+  [CO_FOREMAN](ctx) {
+    const L = ctx.sim.company, co = L.create(7);
+    for (let i = 0; i < 3; i++) { readHand(L, co, 0); L.act(co, 'leave', 0); }
+    const starting = structuredClone(co);
+    const step = (at, seconds, away = false, enabled = true) => {
+      for (let n = seconds; n > 0;) n -= L.advance(at, n, away, [], enabled);
+    };
+    step(co, 3);
+    assert.equal(co.pulls, starting.pulls, 'the foreman read before the four-second wait');
+    step(co, 1);
+    const manual = structuredClone(starting);
+    step(manual, 4, false, false);
+    L.act(manual, 'more', 0);
+    L.act(manual, 'adjust', 50 + manual.at.off);
+    L.act(manual, 'read');
+    assert.deepEqual([co.pulls, co.readsN, co.shops[0].reads, co.at, co.tray], [manual.pulls, manual.readsN, manual.shops[0].reads, null, []], 'an automatic sample was not a real pull and exact read of its own workshop');
+    assert.equal(L.view(co).shops[0].foreman.reads, 1, 'assisted work was not attributed to the foreman');
+    assert.equal(L.view(co).shops[0].foreman.last, 'leave', 'the foreman did not follow the demonstrated leave rule');
+    const whole = structuredClone(starting);
+    step(whole, 4);
+    assert.deepEqual(whole, co, 'splitting the foreman clock changed the result');
+    const off = structuredClone(starting);
+    step(off, 16, false, false);
+    assert.equal(off.readsN, starting.readsN, 'the foreman ignored the off switch');
+    Object.assign(off.shops[1], { centre: 0, lg: 39000, lb: 1000, worn: 0 });
+    const sent = off.count;
+    step(off, 16, true);
+    assert.ok(off.count > sent, 'the away case did not exercise a running line');
+    assert.equal(off.readsN, starting.readsN, 'the foreman took samples while away');
+    L.act(off, 'more', 1);
+    const at = structuredClone(off.at);
+    step(off, 16);
+    assert.deepEqual(off.at, at, 'the foreman displaced the player’s sample');
+    assert.equal(off.readsN, starting.readsN);
+    const full = structuredClone(starting);
+    for (let i = 0; i < 3; i++) L.act(full, 'pull', 1);
+    const tray = structuredClone(full.tray);
+    step(full, 16);
+    assert.deepEqual(full.tray, tray, 'the foreman displaced a sample from a full tray');
+    assert.equal(full.readsN, starting.readsN);
+    const sign = structuredClone(starting);
+    Object.assign(sign.shops[0], { reads: [19, 17, 15], fresh: 3 });
+    step(sign, 16);
+    assert.equal(sign.readsN, starting.readsN, 'the foreman kept reading over a reset decision');
+    assert.equal(sign.sets, starting.sets, 'the foreman reset without asking');
+    assert.ok(L.view(sign, true).todo.some(item => item.shop === 0 && item.what === 'set'), 'the player lost the reset decision');
+    L.act(sign, 'leave', 0);
+    assert.ok(!L.view(sign, true).todo.some(item => item.shop === 0 && item.what === 'set'), 'Leave did not make room for a fresh reading');
+    step(sign, 4);
+    assert.equal(sign.readsN, starting.readsN + 1, 'the foreman could not check again after the player chose Leave');
+    assert.equal(sign.sets, starting.sets, 'Leave reset the workshop');
+    const door = structuredClone(starting);
+    L.act(door, 'band', 0, 4);
+    step(door, 90);
+    assert.equal(door.readsN, starting.readsN, 'the foreman kept reading before a necessary door decision');
+    assert.equal(door.shops[0].band, 4, 'the foreman changed a check without asking');
+    assert.ok(L.view(door, true).todo.some(item => item.shop === 0 && item.what === 'band'), 'the player lost the check decision');
+  },
+
+  [CO_POLICY](ctx) {
+    const L = ctx.sim.company, start = L.create(7);
+    for (let i = 0; i < 3; i++) { readHand(L, start, 0); L.act(start, 'leave', 0); }
+    const step = (at, seconds) => { for (let n = seconds; n > 0;) n -= L.advance(at, n, false, [], true); };
+    const leave = structuredClone(start);
+    step(leave, 4);
+    assert.equal(L.view(leave, true).shops[0].foreman.last, 'leave');
+    step(leave, 12);
+    assert.equal(leave.shops[0].foreman.reads, 1, 'the Leave rule kept sampling after deciding to leave a steady workshop');
+    assert.equal(L.view(leave, true).shops[0].foreman.status, 'watching');
+    const count = structuredClone(start);
+    count.shops[0].foreman.rule = 'count';
+    step(count, 12);
+    assert.equal(count.shops[0].foreman.reads, 0, 'the Count rule sampled before delivery counts gave cause');
+    count.shops[0].lb = 6000;
+    step(count, 4);
+    assert.equal(count.shops[0].foreman.reads, 1, 'the Count rule did not follow up when 6 in 40 came back');
+    const run = structuredClone(start);
+    run.shops[0].foreman.rule = 'out';
+    run.shops[2].foreman = { ...run.shops[0].foreman, rule: 'run' };
+    run.shops[2].reads = [2, 3, 4, 2]; run.shops[2].fresh = 4; run.shops[2].seen = 4;
+    step(run, 4);
+    assert.deepEqual(run.shops.map(s => s.foreman?.reads ?? 0), [0, 0, 1], 'the Run rule did not follow up four same-side dots before a routine sample');
+    const out = structuredClone(start);
+    Object.assign(out.shops[0], { reads: [19], fresh: 1, seen: 4 });
+    out.shops[0].foreman.rule = 'out';
+    out.shops[2].foreman = { ...out.shops[0].foreman, rule: 'run' };
+    out.shops[2].lb = 6000;
+    step(out, 4);
+    assert.deepEqual(out.shops.map(s => s.foreman?.reads ?? 0), [1, 0, 0], 'the Out rule did not collect its next confirming dot first');
+  },
+
   // The save shape grew in the second fix round of 2.3.0 (co.spare, shop.proved; a verdict is now { was }).
   // Saves written by the first build of 2.3.0 load, and play on.
   [CO_SAVE](ctx) {
@@ -2238,6 +2621,32 @@ const checks = {
 };
 
 const mutations = {
+  'r6-grow-unearned': { check: GROW_LADDER, from: 'h.manualBuys >= SHOP_PRACTICE', to: 'h.manualBuys >= 0' },
+  'r6-buy-default': { check: GROW_LADDER, from: 'preferences?.autoBuy === true', to: 'preferences?.autoBuy !== false' },
+  'r6-buy-ignores-hand-income': { check: GROW_LADDER, from: 's.salvage > state.salvage && autoBuyEnabled(s, prefs)', to: 'false' },
+  'r6-jo-unearned': { check: DISPATCH_LADDER, from: 'h.manualSends >= SEND_PRACTICE', to: 'h.manualSends >= 0' },
+  'r6-jo-ignores-off': { check: DISPATCH_LADDER, from: 'prefs?.dispatcher !== false', to: 'true' },
+  'r6-no-send-in-away-note': { check: DISPATCH_LADDER, from: "    else if (crewState.includes('idle')) waiting.push('send');", to: '' },
+  'r6-legacy-purchase-lost': { check: OLD_HELPERS, from: 'legacySuggestion: (purchases > 0 ||', to: 'legacySuggestion: (false ||' },
+  'r6-legacy-dispatch-lost': { check: OLD_HELPERS, from: 'natural(data.stage) && data.stage >= 2 && legacy', to: 'false' },
+  'r6-paid-suggestion-lost': { check: OLD_HELPERS, from: ' || h.suggestedBuys > 0', to: '' },
+  'foreman-two-reads': { check: CO_TEACH, file: './company.js', from: 'export const FOREMAN_READS = 3;', to: 'export const FOREMAN_READS = 2;' },
+  'foreman-imprecise-read': { check: CO_TEACH, file: './company.js', from: 'if (!assisted && miss === 0) trainRead(from);\n      if (!assisted && miss !== 0) discardProof(from);', to: 'if (!assisted) trainRead(from);' },
+  'foreman-trust-any-reset': { check: CO_TEACH, file: './company.js', from: 'if (offered && !capped(shop)) teach(shop, plan.kind);', to: 'teach(shop, plan.kind);' },
+  'foreman-no-cadence': { check: CO_FOREMAN, file: './company.js', from: 'const FOREMAN_INTERVAL = 4;', to: 'const FOREMAN_INTERVAL = 1;' },
+  'foreman-while-away': { check: CO_FOREMAN, file: './company.js', from: 'if (!away && foremanEnabled && working.some(learned))', to: 'if (foremanEnabled && working.some(learned))' },
+  'foreman-reads-past-reset': { check: CO_FOREMAN, file: './company.js', from: 'if (confirmed(plan) && !leftRunning(shop)) return false;', to: 'if (false) return false;' },
+  'foreman-ignores-leave': { check: CO_FOREMAN, file: './company.js', from: 'shop.foreman.leaveSeen = shop.seen;', to: 'shop.foreman.leaveSeen = undefined;' },
+  'foreman-ignores-count-policy': { check: CO_POLICY, file: './company.js', from: "if (f.rule === 'count') return true;", to: "if (f.rule === 'count') return false;" },
+  'foreman-ignores-leave-policy': { check: CO_POLICY, file: './company.js', from: "return f.rule === 'leave' && f.last === 'leave' && row.steady;", to: 'return false;' },
+  'foreman-ignores-run-policy': { check: CO_POLICY, file: './company.js', from: "if (shop.foreman.rule === 'run' && oneSide(shop)) return 2;", to: 'if (false) return 2;' },
+  'foreman-ignores-out-policy': { check: CO_POLICY, file: './company.js', from: "if (shop.foreman.rule === 'out' && row.proposal?.kind === 'out' && !row.proposal.sure) return 0;", to: 'if (false) return 0;' },
+  'story-page-lost': { check: R6_STORY_SAVE, file: './sim.js', from: "if (action === 'story-next' || action === 'story-skip') return turnStory(state, action);", to: "if (action === 'story-next' || action === 'story-skip') return state;" },
+  'chapter-best-lost': { check: R6_CHAPTER_STATS, file: './sim.js', from: '  row.best = Math.max(row.best, quality);', to: '  row.best = 0;' },
+  'rough-keeps-streak': { check: R6_MASTERY, file: './sim.js', from: '  journey.streak = quality === 100 ? journey.streak + 1 : 0;', to: '  journey.streak = quality === 100 ? journey.streak + 1 : journey.streak;' },
+  'miss-buffers-test': { check: R6_WAIT, file: './sim.js', from: "queue: b.phase === 'hold' && b.src !== 'guide'", to: 'queue: true' },
+  'story-no-chapter-results': { check: STORY_CARDS, file: './story.js', from: 'const statsLine = stats && details(stats, t, locale);', to: 'const statsLine = undefined;' },
+  'story-progress-counts-queued': { check: STORY_GOALS, file: './story.js', from: 'value = s.late.completed[s.stage];', to: 'value = s.late.completed[s.stage] + 1;' },
   'r5-badge-gauge': { check: R5_BADGE, file: './company.js', from: "n: tab === 'bench' ? v.tray.length :", to: "n: tab === 'bench' ? v.tray.length + (v.at ? 1 : 0) :" },
   'r5-tray-compacts': { check: R5_SLOTS, file: './main.js', from: 'slots.indexOf(slot)', to: 'slot' },
   'r5-count-redraw': { check: R5_REDRAW, file: './main.js', from: 'JSON.stringify(lineTable(v.co, coShown))', to: '(t => t && t.key + t.first + t.plan.shift + t.plan.n)(lineTable(v.co, coShown))' },
@@ -2351,7 +2760,7 @@ const mutations = {
   'co-v2-skipped': { check: 'which save a tab plays: v3, else v2, else round 1; an unreadable save is kept and never replaced, and a tab on an earlier build cannot roll a played run back', file: './save.js', from: "if (!state || !whole(save.at)) return { kind: 'bad', text };\n    return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: whole(save.owed)", to: "if (!state || !whole(save.at)) return { kind: 'none' };\n    return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: whole(save.owed)" },
   'co-old-four-moved': { check: 'a save loads exactly, and a damaged one is refused', from: "data = { co: null, coT: 0, ...upgrade(data), v: 3 };", to: "data = { co: null, coT: 0, ...upgrade(data), v: 3 }; if (data.stage === 3 && data.late && !data.co) { data.co = company.create(data.seed); data.coT = data.t; data.late = null; }" },
   'missing-line': { check: 'every theme has the same complete word tables in English and Turkish', file: './growth.js',
-    from: "say_town: 'Jo: “Yolları kısa tutarım.", to: "say_townx: 'Jo: “Yolları kısa tutarım." },
+    from: "say_town: 'Jo: “Ekibe dokun", to: "say_townx: 'Jo: “Ekibe dokun" },
   'lost-placeholder': { check: 'every theme has the same complete word tables in English and Turkish', file: './growth.js',
     from: "awayFlag: 'Senin için {n} iş işaretlendi.'", to: "awayFlag: 'Senin için iş işaretlendi.'" },
   'missing-key': { check: 'every theme has the same complete word tables in English and Turkish', file: './themes.js',
@@ -2378,7 +2787,7 @@ const mutations = {
     from: 'const canDo = (s, c, tr) => knows(c, tr) || s.gauge >= tr;', to: 'const canDo = () => true;' },
   'crews-stand-at-the-end': { check: ROUTES, from: '  if (!open.length && TOWN.every(site => isOpen(s, site))) open.push(', to: '  if (false) open.push(' },
   'crews-stand': { check: 'doing nothing stalls every chapter, and pressing one control never moves a chapter on',
-    from: '  if (s.stage === 2) for (const c of s.crews) autoRoute(s, c);', to: '' },
+    from: '  if (s.stage === 2 && helperAccess(s).dispatcher && prefs?.dispatcher !== false) for (const c of s.crews) autoRoute(s, c);', to: '' },
   'away-tax': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
     from: '  s.t = until;\n  if (s.co && !s.late) {', to: '  s.t = until;\n  if (seconds > 3000) s.coins = Math.floor(s.coins / 2);\n  if (s.co && !s.late) {' },
   'away-switch': { check: 'absence: one long advance equals the same time in slices, loses nothing and decides nothing',
@@ -2426,7 +2835,7 @@ const mutations = {
   'solo-to-the-end': { check: OFFERS,
     from: 'else if (s.solo) { s.solo.phase = 2;', to: 'else if (s.solo && s.late) { s.solo.phase = 2;' },
   'offer-lies': { check: OFFERS,
-    from: 'const can = offers.filter(o => o.have >= o.cost && o.rate[1] > o.rate[0]);', to: 'const can = offers.filter(o => o.rate[1] > o.rate[0]);' },
+    from: 'offers.filter(o => o.have >= o.cost && gain(o) > 0)', to: 'offers.filter(o => gain(o) > 0)' },
   'dear-crews': { check: OFFERS,
     from: 'crew: [40, 85, 160]', to: 'crew: [40, 150, 300]' },
   'no-parts-no-town': { check: OFFERS,
@@ -2468,9 +2877,9 @@ const mutations = {
   'piece-off-gauge': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
     from: 'b.rest = Math.max(0, settles);', to: 'b.rest = settles;' },
   'sleeping-town': { check: 'a save loads exactly, and a damaged one is refused',
-    from: "  if (s.stage >= 1 && !s.late && !s.co) wake(s);\n  for (;;) {", to: '  for (;;) {' },
+    from: "  if (s.stage >= 1 && !s.late && !s.co) wake(s, preferences);\n  for (;;) {", to: '  for (;;) {' },
   'unsent-reads-done': { check: 'a save loads exactly, and a damaged one is refused',
-    from: " ? 'stuck' : s.stage === 2 && free.some(site => site !== c.site) ? 'walking' : 'done'));", to: " ? 'stuck' : 'done'));" },
+    from: " ? 'stuck' : sendable.includes(i) ? 'idle' : 'done'));", to: " ? 'stuck' : 'done'));" },
   'solo-before-zero': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
     from: '!Number.isSafeInteger(solo.start) || !natural(solo.step)', to: '!natural(solo.start) || !natural(solo.step)' },
   'strict-rest': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included',
@@ -2478,7 +2887,7 @@ const mutations = {
   'send-to-own': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
     from: 'const sendable = idleCrews.filter(i => free.some(site => site !== s.crews[i].site));', to: 'const sendable = idleCrews.filter(() => free.length > 0);' },
   'badge-any-room': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './main.js',
-    from: 'const idle = v.route ? 1 : 0;', to: 'const idle = v.idleCrews.length;' },
+    from: 'const idle = v.route ? 1 : v.sendable.length;', to: 'const idle = v.idleCrews.length;' },
   'bench-on-nothing': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './main.js',
     from: "    if (!state) return null;\n", to: '' },
   'send-round': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle', file: './bots.mjs',
@@ -2536,6 +2945,7 @@ async function changed(name) {
   const file = mutations[name].file ?? './sim.js';
   const ruled = file === './sim.js' || file === './company.js';
   return { sim: ruled ? variant : rules, sim0: ruled && mutations[name].from !== NO_STOP.from ? await loadEdits(name + '-0', [mutations[name], NO_STOP]) : await loadEdits('stop-0', [NO_STOP]), themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth,
+    story: file === './story.js' ? variant : undefined,
     map: file === './map.js' ? variant : maps, save: file === './save.js' ? variant : saves, marks: file === '../small/marks.js' ? variant : cards,
     choose: file === './bots.mjs' ? variant.choose : choose, page: file === './main.js' ? variant : pageSource };
 }
@@ -2564,17 +2974,26 @@ if (process.argv.includes('--stale')) {
   process.exit(stale ? 1 : 0);
 }
 if (requested === 'all') {
-  // Every mutation in its own process: each must exit 1.
-  const { spawnSync } = await import('node:child_process');
-  let survived = 0;
-  for (const name of Object.keys(mutations)) {
-    const result = spawnSync(process.execPath, [new URL(import.meta.url).pathname, `--mutate=${name}`], { encoding: 'utf8' });
-    const caught = result.status === 1 && /FAIL/.test(result.stderr);
-    if (!caught) survived++;
-    console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name}${caught ? '' : `\n${result.stdout}${result.stderr}`}`);
+  // Each mutation still runs in its own process and must fail its check. Bound the number of simultaneous simulations.
+  const { execFile } = await import('node:child_process');
+  const { availableParallelism } = await import('node:os');
+  const names = Object.keys(mutations);
+  const file = new URL(import.meta.url).pathname;
+  let next = 0, caughtCount = 0;
+  async function worker() {
+    for (let index = next++; index < names.length; index = next++) {
+      const name = names[index];
+      const caught = await new Promise(resolve => execFile(process.execPath, [file, `--mutate=${name}`], (error, stdout, stderr) => {
+        const failedCheck = error?.code === 1 && /^FAIL /m.test(stderr);
+        console.log(`${failedCheck ? 'caught  ' : 'SURVIVED'} ${name}${failedCheck ? '' : `\n${stdout}${stderr}`}`);
+        resolve(failedCheck);
+      }));
+      if (caught) caughtCount++;
+    }
   }
-  console.log(`${Object.keys(mutations).length - survived} of ${Object.keys(mutations).length} mutations caught`);
-  process.exit(survived ? 1 : 0);
+  await Promise.all(Array.from({ length: Math.min(6, availableParallelism()) }, worker));
+  console.log(`${caughtCount} of ${names.length} mutations caught`);
+  process.exit(caughtCount === names.length ? 0 : 1);
 } else if (requested !== undefined) {
   if (!Object.hasOwn(mutations, requested)) throw new Error(`Mutation must be one of ${Object.keys(mutations).join(', ')}, or all`);
   const ctx = await changed(requested);

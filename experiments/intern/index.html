@@ -37,6 +37,7 @@
     <main id="workspace">
       <figure class="plate">
         <div class="visual" id="picture"></div>
+        <span id="streakStamp" hidden></span>
         <figcaption><span id="plateLabel"></span><span id="plateNo"></span></figcaption>
       </figure>
       <section class="entry" id="entry">
@@ -46,6 +47,12 @@
           <button type="button" id="tab-shop" data-i18n="tabShop"></button>
           <button type="button" id="tab-people" data-i18n="tabPeople"></button>
         </nav>
+        <section id="goal" hidden aria-labelledby="goalNowLabel">
+          <div><b id="goalNowLabel" data-i18n="goalNow"></b> <span id="goalNow"></span></div>
+          <div><b data-i18n="goalWhy"></b> <span id="goalWhy"></span></div>
+          <div class="goalNext"><b data-i18n="goalNext"></b> <span id="goalNext"></span> <strong id="goalCount"></strong></div>
+          <progress id="goalFill" aria-labelledby="goalNext" value="0" max="1"></progress>
+        </section>
         <div class="eyebrow"><span class="rule"></span><span id="chapter"></span></div>
         <h1 id="heading"></h1>
         <p id="voice" hidden></p>
@@ -78,11 +85,24 @@
     <dialog id="optionsDialog" aria-labelledby="optionsTitle">
       <h2 id="optionsTitle" data-i18n="options"></h2>
       <div id="settingRows"></div>
+      <details id="helperOptions" hidden><summary data-i18n="helpers"></summary><div id="helperRows"></div></details>
       <div id="recordToggle"></div>
       <p id="runsLine" class="build" data-i18n="optionsRuns"></p>
       <p id="buildLine" class="build"></p>
       <button id="resume" class="primary" type="button"></button>
+      <button id="storyReplay" class="textButton" type="button" data-i18n="storyReplay" hidden></button>
       <button id="toMenu" class="textButton" type="button" data-i18n="cover"></button>
+    </dialog>
+    <dialog id="storyDialog" aria-labelledby="cardTitle" aria-describedby="cardStory cardDetail">
+      <div id="cardImage" class="visual" aria-hidden="true"></div>
+      <p id="cardNumber" class="kicker"></p>
+      <h2 id="cardTitle" aria-live="polite"></h2>
+      <p id="cardStory"></p>
+      <p id="cardDetail"></p>
+      <div class="cardControls">
+        <button id="cardNext" class="primary" type="button"></button>
+        <button id="cardSkip" class="textButton" type="button" data-i18n="storySkip"></button>
+      </div>
     </dialog>
     <dialog id="awayDialog" aria-labelledby="awayTitle">
       <h2 id="awayTitle" data-i18n="awayTitle"></h2>
