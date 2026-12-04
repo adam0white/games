@@ -557,3 +557,4 @@ body[data-co=true][data-mode=manage][data-tab=people] .plate{display:none}
 body:has(#handoff) #goal{display:none}
 body[data-co=true][data-mode=manage][data-tab=people] #voice{margin-top:2px;padding-block:0;height:calc(var(--say)*var(--lh)*1em)}
 body[data-co=true][data-tab=bench] #goal > div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#coSet,#coLeave,#coBackAt{height:65px;padding:3px 8px;line-height:1.15;overflow:hidden}
