@@ -716,9 +716,9 @@ on mobile. Populate details of other games, and reduce for lantern so the area b
 is similar between games."
 
 - Previews: Body Defense and Intern to CEO have new loops (`previews/NOTES.md`).
-- Strip: one row at every width. With nine games a pick is about 39 px wide at 390 px and 35 px at 320 px, under the
-  44 px the two-row strip kept. The lead chose one row over 44 px targets because the owner asked for one line; a swipe
-  on the picture and the arrows (desktop) turn the games too.
+- Strip: one row at every width, every pick still 44 px wide (the page check holds that). On a phone the row runs to
+  the screen's edges; nine picks need 396 px, so under that width the row scrolls sideways and the page keeps the
+  game showing in view. A swipe on the picture and the arrows (desktop) turn the games too.
 - Today row: the Trailer's picture now gives up the Today row's height on phones as well (it did only from 700 px),
   down to a 200 px picture, and is measured again when the row fills in. Measured: at 390 by 844 the whole row is on the
   first screen (it ended 46 px under it before). At 390 by 664 (a phone browser with its bars showing) and 320 by 568

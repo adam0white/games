@@ -311,7 +311,9 @@ const LOOKS = {
     const stage = el('div', 'slidebox'); stage.append(slide(list[at]));
     const said = el('p', 'said'); said.setAttribute('role', 'status');
     const dots = el('div', 'dots'); dots.setAttribute('role', 'group'); dots.setAttribute('aria-label', t('others'));
-    const mark = () => dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; });
+    // The strip scrolls sideways where it is wider than the screen: the pick of the game showing is kept inside it.
+    const reveal = () => { const d = dots.children[at]; if (!d || dots.scrollWidth <= dots.clientWidth) return; const left = d.offsetLeft - dots.offsetLeft; if (left < dots.scrollLeft) dots.scrollLeft = left; else if (left + d.offsetWidth > dots.scrollLeft + dots.clientWidth) dots.scrollLeft = left + d.offsetWidth - dots.clientWidth; };
+    const mark = () => { dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; }); reveal(); };
     const show = (i, manual) => {
       i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { autoTurn = false; dropEarly(); }
       if (i === at) return;

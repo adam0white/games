@@ -138,14 +138,16 @@ main { padding-bottom: 56px; }
 .trailer .line { font-size: 15px; color: var(--paper); }
 /* The strip under the Trailer has one picture per game in the filter. The game showing is outlined in amber and
    lifted. The others are dimmed. The strip is one row (owner, 2026-12-04: "Keep games one line there, so the daily is
-   also above the fold on mobile"): with nine games on a phone each pick is narrower than 44 px, so the picks share the
-   row's width and the pictures shrink with them. Swiping the picture turns the games too. */
-.dots { display: flex; flex-wrap: nowrap; justify-content: center; gap: 0; margin-top: 6px; }
-@media (max-width: 359px) { .dots { margin-inline: -12px; } }
-.dot { position: relative; flex: 1 1 0; min-width: 0; max-width: 50px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
-.thumb { position: absolute; left: 50%; top: 50%; width: min(36px, 100% - 5px); aspect-ratio: 4 / 5; transform: translate(-50%, -50%); border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .55; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, transform .15s, border-color .15s; }
+   also above the fold on mobile"). Every pick stays 44 px wide, so on a phone the row runs to the screen's edges and,
+   where nine picks are still wider than the screen (under 396 px), it scrolls sideways; hub.js keeps the game showing
+   in view. Swiping the picture turns the games too. */
+.dots { display: flex; flex-wrap: nowrap; justify-content: safe center; gap: 0; margin-top: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.dots::-webkit-scrollbar { display: none; }
+@media (max-width: 699px) { .dots { margin-inline: -16px; } }
+.dot { position: relative; flex: 0 0 44px; height: 56px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.thumb { position: absolute; left: 50%; top: 50%; width: 36px; height: 45px; margin: -22.5px -18px; border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .55; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, transform .15s, border-color .15s; }
 .dot:hover .thumb { opacity: .85; }
-.dot[aria-pressed="true"] .thumb { opacity: 1; border: 2px solid var(--amber); transform: translate(-50%, -50%) scale(1.12); }
+.dot[aria-pressed="true"] .thumb { opacity: 1; border: 2px solid var(--amber); transform: scale(1.12); }
 .turn { display: none; position: absolute; top: calc(var(--h) / 2 - 24px); width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 50%; background: #0b0d14b3; color: var(--paper); cursor: pointer; }
 .turn::before { content: ''; position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: translate(-30%, -50%) rotate(45deg); }
 .turn.next::before { transform: translate(-70%, -50%) rotate(-135deg); }
