@@ -3246,7 +3246,7 @@ const GAMES = {
           if (!rim) { n++; if (out.length < 4) out.push({ f, at: [Math.round(x), Math.round(y), Math.round(R)], boxes: on.map(o => o.id), lit: [...lit] }); }
         }
       }
-      return { frames, under, hidden: n, out };
+      return { frames, under, hidden: n, out, over: s.over, same: s === window.lanternSim(), playing: window.lanternState().playing, screen: window.lanternState().screen }; // round seventeen: a run that ended or was replaced says so
     }, frames);
     for (const size of [{ width: 360, height: 640 }, { width: 412, height: 915 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(size); await open(page, 'en'); await play(page); await safe(page); await sleep(1200);

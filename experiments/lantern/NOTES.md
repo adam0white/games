@@ -2798,3 +2798,12 @@ dare links use `knobs=`. The round-sixteen phone check reads steppers and the ne
 
 **Unverified.** Prices against people (bot constants are assumptions); phone frame times (desktop headless only); Turkish strings read by a
 native speaker; the dawn card's "now open" line and the Spark button at the end were checked in code and node, not watched on a phone.
+
+**Results (final tree, 2026-12-04).** Node tests 394 pass; lab-ai 163 pass (workers/, sim.js and policies.mjs unchanged against
+bef12156, no lab-ai deploy needed); `npm run check:lane` exit 0; `bots.mjs parity` (P1 0 of 357,452 ticks differ; P2 240 of 240) and
+`bots.mjs 30` exit 0; `first-minute.mjs` and the five mode bots exit 0. Phone `lantern`: WebKit 34 of 34; Chromium 33 of 34, the one
+failure `lantern round twelve` ("no rock under the HUD", under 0). Unresolved: that check's count of rock-frames under the HUD swings
+from 0 to about 290 between runs on this branch and on origin/main bef12156 alike (three origin runs: 30 and 54 at one size each), so it
+is a flaky precondition, not a regression shown here; it passed 3 of 3 alone on this branch. Its result now also reports `over`, `same`,
+`playing` and `screen` so the next failure says whether the run had ended. The new `lantern round seventeen` check fails on origin/main
+(first failure "an old save keeps its step") and passes here.
