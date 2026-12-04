@@ -70,7 +70,10 @@
   #modes > div { max-width: 26em; text-align: left; }
   #modes h2, #modes #modesWhat, #modes #modTotal { text-align: center; }
   #modes #modesWhat { font-size: .8em; margin: .2em 0 .3em; }
-  #modTotal { margin: .1em 0 .4em; color: #ffd9a0; font-size: .95em; }
+  #modTotal { margin: 0; color: #ffd9a0; font-size: .95em; }
+  #modBar { position: sticky; top: 0; z-index: 2; margin: .1em -.2em .4em; padding: .25em .2em .3em; background: #05080f; border-bottom: 1px solid #ffd9a033; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .5em; align-items: center; }
+  #modBarCard { grid-column: 1; margin: 0; font-size: .74em; opacity: .85; } #modBar #modTotal { grid-column: 1; text-align: left; } #modsSurprise { grid-column: 2; grid-row: 1 / span 2; margin: 0; min-height: 44px; white-space: nowrap; }
+  .modRow .modMore { grid-column: 1 / -1; } .modRow .stepper { display: flex; align-items: center; gap: 2px; } .modRow .stepper button { min-width: 44px; width: 44px; min-height: 40px; padding: 0; font-size: 1.1em; } .modRow .stepper output { min-width: 4.2em; text-align: center; font-size: .82em; color: #ffd9a0; }
   .modGroup { margin: .3em 0 .5em; } .modGroup h3 { margin: 0 0 .2em; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
   .modRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .5em; margin: 0 0 4px; padding: .3em .6em; border: 1px solid #ffd9a033; border-radius: 12px; }
   .modRow.on { border-color: #ffb45a; background: #ffb45a1f; }
@@ -88,6 +91,9 @@
     #modes h2 { font-size: 1.3em; }
   }
   .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: #05080f; pointer-events: none; }
+  body:is([data-bare="1"], [data-bare="2"], [data-bare="3"], [data-bare="4"]) #reedGlow { visibility: hidden; } /* round seventeen: Bare night hides, a screen reader still reads */
+  body:is([data-bare="2"], [data-bare="3"], [data-bare="4"]) :is(#say, #warn, #tip) { opacity: 0 !important; }
+  body:is([data-bare="3"], [data-bare="4"]) :is(#hearts, #fuelRow, #dawnBar, #modHud) { opacity: 0 !important; }
   #modHud { flex-basis: 100%; font-size: .72em; color: #ffd9a0; opacity: .9; } #modHud[hidden] { display: none; }
   #modSpark { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; min-width: 96px; min-height: 52px; border-radius: 26px; background: #ffb45a33; border-color: #ffb45a; touch-action: none; }
   body:not(:has(#hud[style*="block"])) #modSpark { display: none; }
@@ -379,6 +385,8 @@
   #menu.expanded .dareActions > * { flex: 1; min-width: 0; justify-content: center; font-size: .9em; overflow-wrap: anywhere; }
   /* Round fifteen: the dare buttons' own padding made them 94 px tall, which pushed the menu's foot row onto the boat at 360x640. */
   #menu.expanded .dareActions > .main { padding: .3em .45em; line-height: 1.15; }
+  .opt.locked button:disabled { pointer-events: none; } /* round seventeen: a tap on a locked row reaches the row, which says what opens it */
+  #menu.expanded .dareActions > #dareAgain { flex-grow: 1.8; } /* round seventeen: the longest label takes the room, so the row is two lines, not four (360x640 tr) */
   #menu.expanded #menuDareAsk #dareAsk { display: flex; align-items: center; gap: .4em; margin-bottom: 3px; font-size: .88em; }
   #menu.expanded #menuDareAsk #dareAsk br { display: none; }
   #menu.expanded .lab-notice { font-size: 11px !important; margin: 0 !important; }
@@ -557,7 +565,7 @@
        modifiers now. Their old buttons stay in the hidden row below, so ?mode=<id>&old=1 and their code still work (NOTES "Round sixteen"). -->
   <h2 data-i18n="modifiers">Modifiers</h2>
   <p class="hint" id="modesWhat"></p>
-  <p id="modTotal" role="status"></p>
+  <div id="modBar"><p id="modTotal" role="status"></p><p id="modBarCard"></p><button id="modsSurprise" class="small" type="button" data-i18n="modsSurprise">Surprise me</button></div>
   <div id="modList"></div>
   <div id="nightCard"><h3 id="ncHead"></h3><dl id="ncRows"></dl></div>
   <div id="retired" hidden><p class="opt"><button id="tower">Tower climb</button><button id="anew" hidden>New climb from level 1</button></p>
@@ -651,15 +659,16 @@ import { feedback } from '../kit/fx.js';
 import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by link: the same river for a friend, no account (dare below)
 import { readRiver, riverBits } from './dare-river.js?v=10';
 import { drawHazards, poolLead } from './hazards.js?v=9';
-import * as Mods from './mods/index.js?v=1'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
-import { marks as modMarks } from './mods/draw.js?v=1';
+import * as Unlocks from './unlocks.js?v=1'; // round seventeen: the dawn that opens each mode and knob, one table
+import * as Mods from './mods/index.js?v=3'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
+import { marks as modMarks } from './mods/draw.js?v=3';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=27'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=29'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -717,10 +726,31 @@ let stage = opened, endless = false, tower = false, climb = 1, climbNext = 1, on
 // nights with a best of 100%, and a rebirth (which needed all 50). A mode played before (its intro said, or its own save) stays open, and
 // a link or a dare into a mode starts it whatever the menu shows. No new storage key.
 const UNLOCK = ['daily', 'tide', 'spark', 'endless', 'tower', 'duet', 'flame', 'race'];
+// Round seventeen (owner, 2026-12-03: "Multiplayer should be an early unlock, but difficulty modifiers and experiments can come later"):
+// the dawns that open each mode (MODE_AT) and each modifier (MOD_AT, mods/index.js ids), in place of a mode's place in UNLOCK. Multiplayer at
+// dawns 1 and 2, Endless at 3 as before; the modifiers from dawn 4, the simplest knobs first, the switches (Spark, Duet) at 9 and Bare
+// night last. NOTES "Round seventeen" has the table. UNLOCK keeps the order the menu draws its rows in.
+// The dawns live in unlocks.js (one table: modes, knobs, knob ranges, meta); these read it.
+const MODE_AT = Object.fromEntries(UNLOCK.map(id => [id, Unlocks.modeAt(id)])); // a mode with no row is Infinity: shut until a save or link opens it
+const MOD_AT = Object.fromEntries(Mods.MODS.map(m => [m.id, Unlocks.knobAt(m.id)]));
+const MODS_FROM = Unlocks.knobsFrom();
 function dawnsReached() {
   let cleared = 0; for (let n = 1; n <= NIGHTS; n++) if (whole(store.get(`lantern-best-${n}`), 0, 100) >= 100) cleared++;
   return Math.max(opened - 1, cleared, reborn ? NIGHTS : 0);
 }
+// A save keeps what round sixteen's rules had open for it (one mode a dawn in UNLOCK's order; every modifier from the first dawn): on the
+// first visit with these rules the list is kept under lantern-open-before (a JSON list of ids, written once, never changed).
+// It is read at boot (the menu's first draw), before any night of this visit can add a dawn.
+let keptSet = null;
+const keptOpen = () => keptSet ??= (() => {
+  const was = readJson('lantern-open-before', null); if (Array.isArray(was)) return new Set(was.filter(v => typeof v === 'string'));
+  const d = dawnsReached(), list = UNLOCK.filter((id, i) => i <= d);
+  if (d >= 1) list.push('mods', ...Mods.OLD);
+  if (d >= 1) write('lantern-open-before', JSON.stringify(list)); // a new save (no dawn) gets the key at its first dawn instead (keepOpenNow)
+  return new Set(list);
+})();
+// A save that had no dawn at boot writes its (round-sixteen) list at its first dawn, so a later visit does not read the old rules into it.
+const keepOpenNow = () => { if (read('lantern-open-before') === null && dawnsReached() >= 1) write('lantern-open-before', JSON.stringify([...keptOpen()])); };
 function modeEarned(id) {
   if ([].concat(store.json('lantern-intro', []) ?? []).includes(id)) return true;
   if (id === 'endless') return whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER) > 0;
@@ -728,7 +758,7 @@ function modeEarned(id) {
   const old = { tide: ['lantern-tide:night'], spark: ['lantern-spark:save'], duet: ['lantern-duet:v1'], race: ['lantern-race-played', 'lantern-race-best'], flame: ['lantern-mode-flame:played'] }[id] ?? []; // round thirteen: Spark's lab save too
   return [`lantern-mode-${id}:save`, ...old].some(k => read(k) !== null); // each mode's own save (modes/*.js KEY), or the key it moved from
 }
-const modeOpen = id => !UNLOCK.includes(id) || UNLOCK.indexOf(id) <= dawnsReached() || modeEarned(id);
+const modeOpen = id => !UNLOCK.includes(id) || (MODE_AT[id] ?? 0) <= dawnsReached() || keptOpen().has(id) || modeEarned(id);
 // Round fifteen (owner: "Move Endless and Daily to the main menu ... Race and Pass should be offered as multiplayer in the main menu. I
 // don't see the point of tower climb"): Endless, Today's river, Race and Pass the Flame are tiles on the menu; Tide, Spark and Duet are
 // behind Experiments. The Tower is retired from the menu (RETIRED): its button stays in a hidden row, so its code, saves and dare links
@@ -738,12 +768,12 @@ const modeButton = id => id === 'endless' || id === 'daily' || id === 'tower' ? 
 function modeLocks() {
   // Round fourteen (a blind player read the locked rows as nights 3, 4, 1, 2, 5, 6, 7): the rows keep their places (owner rule: lists
   // players see are not reordered), and the next one to open says so.
-  const next = UNLOCK.find(id => !RETIRED.has(id) && !modeOpen(id) && modeButton(id));
+  const next = UNLOCK.filter(id => !RETIRED.has(id) && !modeOpen(id) && modeButton(id)).sort((a, b) => MODE_AT[a] - MODE_AT[b])[0];
   for (const id of UNLOCK) {
     const b = modeButton(id); if (!b || RETIRED.has(id)) continue; // a portal copy has no Race or Flame
     const shut = !modeOpen(id), tile = b.classList.contains('tile');
     b.closest('.opt').classList.toggle('locked', shut); b.disabled = shut;
-    const lockLine = shut ? t(id === next ? 'modeLockedNext' : 'modeLocked', { n: UNLOCK.indexOf(id) }) : '';
+    const lockLine = shut ? t(id === next ? 'modeLockedNext' : 'modeLocked', { n: MODE_AT[id] }) : '';
     if (tile) { // a tile says what opens it inside itself, in place of its own line
       const small = b.querySelector('small'); if (!small) continue;
       if (shut) { small.dataset.lock = '1'; small.hidden = false; small.textContent = lockLine; } else if (small.dataset.lock) { delete small.dataset.lock; small.textContent = small.dataset.i18n ? t(small.dataset.i18n) : ''; }
@@ -755,6 +785,9 @@ function modeLocks() {
   }
   modTile();
 }
+// Round seventeen (a blind phone player: tapping a locked tile did nothing): a tap on a locked row says what opens it. The button stays
+// disabled; the tap reaches its row (pointer-events in the style).
+document.getElementById('menuTools').addEventListener('click', e => { const o = e.target.closest?.('.opt.locked'); if (!o) return; const line = o.querySelector('small.lock, small[data-lock]')?.textContent; if (line) say(line, 2500); });
 const towerAt = () => Math.max(1, Math.min(LEVELS * SECTORS, Math.floor(store.get('lantern-tower-at')) || 1));
 // A lost level is tried again three floors below the floor reached (tester t1, note #142): lantern-tower-floor is that floor, a number, 0 for the level's start.
 const BACK = 3, towerFloor = () => Math.max(0, Math.min(FLOORS - 1 - BACK, Math.floor(store.get('lantern-tower-floor')) || 0));
@@ -976,7 +1009,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=29'), tide: () => import('./modes/tide.js?v=29'), duet: () => import('./modes/duet.js?v=29'), race: () => import('./modes/race.js?v=29'), flame: () => import('./modes/flame.js?v=23') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=30'), tide: () => import('./modes/tide.js?v=30'), duet: () => import('./modes/duet.js?v=30'), race: () => import('./modes/race.js?v=30'), flame: () => import('./modes/flame.js?v=24') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -1061,6 +1094,7 @@ function show(name) {
   mod?.screen(name, $('modePanel'));
   // Round thirteen (a11y F8): a mode may name the run's first focus (Spark: its button), once the mode has shown it.
   if (play && mod?.focus) { const f = mod.focus(); if (f?.getClientRects().length) focusQuiet(f); }
+  if (name === 'menu' && duetChase) { duetChase = false; setView(opts.get('view'), false); } // round seventeen: Duet's chase view ends with the run
   if (name === 'menu' && mod) { if (mod.own) { s = create(1, stage); target = s.x; } mod = null; if (read('lantern-view', '2d') !== '2d') setView(read('lantern-view'), false); }
   if (name === 'menu' || name === 'modes') menu(); if (name === 'modes') modSheet(); if (name === 'controls') controls(); if (name === 'shop') shop(); if (name === 'board') boardShow(); if (name === 'settings') { setDraw(); controls(); } if (name === 'controls') ctlDraw();
   screenFocus(name, from);
@@ -1091,7 +1125,7 @@ function screenFocus(name, from) {
 // Three ways to see the same river (notes #158, #159): 2d is this page's own drawing; 3d and first are drawn by view3d.js on a WebGL
 // canvas under this one, which then draws only what lies on top. lantern-view: '2d', '3d' or 'first'. The rules do not know the view.
 const VIEWS = ['2d', '3d', 'first'];
-let view = '2d', R3 = null, snap3 = true, loading3 = null, viewNote = '', viewPick = 0;
+let duetChase = false, view = '2d', R3 = null, snap3 = true, loading3 = null, viewNote = '', viewPick = 0;
 const canvas3 = $('c3');
 function markChoice(group, key, value) {
   for (const b of $(group).querySelectorAll('button')) {
@@ -1534,7 +1568,7 @@ const muteShow = () => { const b = $('mute'); if (!b) return; b.setAttribute('ar
 addEventListener('click', () => { if (!snd.ctx && soundOn && !playing) audio(); }); // the menu's loop starts with the first tap anywhere (a phone allows sound only from a tap); a tap that turned sound off starts nothing
 window.lanternSound = () => ({ on: soundOn, music: musicOn, master: master ? master.gain.value : null, ctx: snd.ctx?.state ?? null, menu: Boolean(menuSong?.on), water: waterGain ? waterGain.gain.value : null }); // read by the browser checks
 window.lanternMusic = () => song && { ...song.melody, bare: song.bare, step: song.step, next: song.next, STEP: song.STEP, HALF: song.HALF, now: snd.ctx?.currentTime, ctx: snd.ctx?.state, log: song.log.slice(-80) }; // read by the browser checks
-const tone = (freq, dur, vol, type = 'sine', slide = 0) => { if (snd.ctx) snd.tone(freq, dur, vol, type, slide); }; // slide was dropped here before, so the crash sounds never slid
+const tone = (freq, dur, vol, type = 'sine', slide = 0) => { if (snd.ctx && bareStep() < 4) snd.tone(freq, dur, vol, type, slide); }; // slide was dropped here before, so the crash sounds never slid
 const scale = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 
 // Practice uses the same river and keeps its state and score separate from a night.
@@ -1678,8 +1712,13 @@ function begin({ replay, challenge = null } = {}) {
   s.lesson = Boolean(s.gentle && s.stage === 1 && !challenge && !mod && (replay ? replay.lesson : lessonRun())); // a replay keeps its river, lesson ember included
   // Round sixteen: a story night (and its dare and Same river) plays the stack: a dare's own, a replay's own, else the one chosen.
   const story = !tutor && !mod && !endless && !tower;
-  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? [] : replay ? replay.mods ?? [] : modStack()) : []); s.mods = run.ids; s.reward = Mods.reward(run.ids);
+  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.reward = Mods.reward(run.pick); // round seventeen: a pick of knob steps
   duetFingers.clear(); $('modSpark').hidden = !run.ids.includes('spark'); $('modHud').hidden = !run.ids.length;
+  // Round seventeen: in first person the second boat sits beside the eye, outside the view (at the boat's row the view spans about
+  // ±0.04 river units; the rope holds the boats 0.1 to 0.4 apart), so a Duet run plays in the 3D chase view and says so. The saved view
+  // does not change; the next run without Duet, or the menu, goes back to it.
+  if (run.ids.includes('duet') && view === 'first') { duetChase = true; setView('3d', false); }
+  else if (duetChase && !run.ids.includes('duet')) { duetChase = false; setView(opts.get('view'), false); }
   halfArmed = s.light >= 0.6; reedOn = false;
   lowSaid = run.ids.includes('spark'); // Spark's flame never runs out: no low-flame warning
   clearTimeout(lowTimer);
@@ -1689,7 +1728,7 @@ function begin({ replay, challenge = null } = {}) {
   $('tip').textContent = ''; shown = ''; show('play'); hud(); pushRun();
   const grade = Number(gradeOf(mod?.id === 'duet' ? { stage: s.night } : s).toFixed(3));
   if (tutor) { floor = 0; rec.start({ ...opts.snapshot(), view, mode: 'tutorial', night: 0, grade, light: 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); return; }
-  if (run.ids.includes('duet')) setTimeout(() => { if (playing && runHas('duet') && s.t < 5) say(t('duetHelp'), 4500); }, 2000); // round sixteen
+  if (run.ids.includes('duet')) setTimeout(() => { if (playing && runHas('duet') && s.t < 5) say(duetChase ? `${t('duetChase')} ${t('duetHelp')}` : t('duetHelp'), duetChase ? 6500 : 4500); }, 2000); // round sixteen
   if (s.lesson && lessonRun()) say(t('lessonFeed'), 2600); // as the boat starts; the first ember is already ahead of the bow. Said until the first catch, not on every retry
   else if (s.gentle && s.stage === 1 && !introDone) $('say').style.opacity = 0;
   else {
@@ -1698,7 +1737,7 @@ function begin({ replay, challenge = null } = {}) {
   }
   floor = fromFloor;
   const river = challenge || replay ? (s.gentle ? 'gentle' : 'classic') : riverRule();
-  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), mods: s.mods.join('+') || 'none', reward: s.reward, light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); // the rule this run used (a fixed-rule run can differ from the settings)
+  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), mods: Mods.label(s.pick), reward: s.reward, light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); // the rule this run used (a fixed-rule run can differ from the settings)
 }
 // The gentle river (the lab's own change, 2026-11-27; NOTES.md): play records showed new players ending their first runs on the bank
 // within seconds. On story nights a gentle river's banks push the boat back and dim the flame a little; rocks, ice and the dark are as
@@ -1722,7 +1761,7 @@ let rivalPassed = false;
 // The first dare asks for a name (share loop, 2026-11-27), the sender's and the receiver's alike: a field on the card, optional.
 // A name goes under lantern-name, the board's own key, and shares nothing by itself; lantern-dare-asked is '1' once asked, so an empty field is not asked again.
 const askDareName = () => !playerName() && read('lantern-dare-asked') === null;
-const dareUrlFor = (seed, pts, extra) => Mods.linkMods(dareLink({ seed, score: pts, extra, name: boardName(playerName()) }, PORTAL ? { href: HOME } : location), s.mods ?? []); // round sixteen: the stack rides as ?mods=
+const dareUrlFor = (seed, pts, extra) => Mods.linkMods(dareLink({ seed, score: pts, extra, name: boardName(playerName()) }, PORTAL ? { href: HOME } : location), s.pick ?? {}); // round sixteen: the stack rides beside the river (round seventeen: as ?knobs=)
 async function dareShare(url, words) {
   const how = await shareLink(url, words);
   return [how, t(how === 'copied' ? 'dareCopied' : how === 'shown' ? 'dareShown' : 'dareShared') + ' ' + t(playerName() ? 'dareHasName' : 'dareHasNoName')];
@@ -1817,6 +1856,7 @@ function bankParts(hide, plainLine, paid, carried = 0) {
     if (paid) parts.push(t('partDawn', { n: paid }));
     if (boons > Math.round(s.taken * share)) parts.push(t('partReborn', { n: boons - Math.round(s.taken * share) }));
     if (got > boons) parts.push(t('partMods', { n: got - boons, x: fmtX(mult) })); // round sixteen: the modifiers' share, so the parts still add up
+    else if (got < boons) parts.push(t('partModsLess', { n: boons - got, x: fmtX(mult) })); // round seventeen: an easier pick banks less
     if (s.least) parts.push(t('partLeast', { n: s.banked - got, least: LEAST }));
   }
   if (refunded > 0) parts.push(t('partRefund', { n: refunded, pct: Math.round(QUICK * 100) }));
@@ -1867,7 +1907,8 @@ let againShort = 0;
 $('againStats').addEventListener('click', () => {
   if (paused || playing) return;
   // Round fifteen (the owner pressed the greyed "Buy the same stats again?" seven times in four seconds): a press with too few embers says why.
-  if (againShort > 0) { const b = $('againStats'); grouped($('againSpend'), t('againWhy', { n: againShort, bank })); $('againSpend').hidden = false; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); rec.event('againRefused', { short: againShort }); return; }
+  // Round seventeen (the owner's last press, 59 embers short): the line also comes into view, under the toggle, wherever the card was scrolled.
+  if (againShort > 0) { const b = $('againStats'); grouped($('againSpend'), t('againWhy', { n: againShort, bank })); $('againSpend').hidden = false; $('againSpend').scrollIntoView?.({ block: 'nearest' }); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); rec.event('againRefused', { short: againShort }); return; }
   againOn = !againOn; againShow(true); rec.event('againToggle', { on: againOn });
 });
 // Called as a restart button starts the next run: pays for the stats and puts them in the save, where begin() takes them as usual.
@@ -1885,18 +1926,18 @@ const MODE_WORDS = { daily: ['daily', 'dailyWhat'], endless: ['endless', 'endles
 let modeNew = '';
 function modeNewShow(id = modeNew) {
   modeNew = id; $('modeNew').hidden = !id; if (!id) return;
-  if (id === 'mods') { $('modeNewText').textContent = t('modsNew'); $('modeNewGo').textContent = t('modsNewGo'); return; }
+  if (Array.isArray(id)) { $('modeNewText').textContent = t(id.length > 1 ? 'modsNewSome' : 'modsNewOne', { list: id.map(modName).join(', ') }); $('modeNewGo').textContent = t('modsNewGo'); return; } // round seventeen: the modifiers this dawn opened, by name
   const [name, what] = MODE_WORDS[id];
   $('modeNewText').textContent = t('modeNew', { mode: t(name), what: t(what).match(/^.*?[.!?](?=\s|$)/u)?.[0] ?? t(what) }); // its first sentence: the dawn card has little room
   $('modeNewGo').textContent = t('modeNewGo', { mode: t(name) });
 }
 $('modeNewGo').addEventListener('click', () => {
   const id = modeNew; if (!id || playing) return;
-  if (id === 'mods') { show('modes'); return; }
+  if (Array.isArray(id)) { show('modes'); return; }
   if (MODES[id]) chooseMode(id); else { show('menu'); modeRow(id)?.click(); } // round fifteen: Endless and Today's river are on the menu
 });
 function finish() {
-  const embersCaught = s.taken, openBefore = UNLOCK.filter(id => modeRow(id) && modeOpen(id)), modsBefore = dawnsReached() >= 1;
+  const embersCaught = s.taken, openBefore = UNLOCK.filter(id => modeRow(id) && modeOpen(id)), modsBefore = Mods.MODS.filter(m => modOpen(m.id)).map(m => m.id);
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
   playing = false; ended = performance.now(); steer.drop(); pads.drop();
   if (mod?.started?.() === false) s.banked = 0; else bankRun(LEAST);
@@ -1972,6 +2013,7 @@ function finish() {
     personalBest = reached > prior; beat = personalBest && prior > 0;
     if (!won && !personalBest) bestNightPct = prior;
     store.set(key, Math.max(reached, prior));
+    keepOpenNow();
     const action = ['dark', 'bank', 'ice', 'log', 'pool', 'geyser', 'isle'].includes(s.over) ? s.over : 'rock';
     // A flame-out says so first, and what feeds the flame (2026-12-01: a first player read "Hearts left: 2" as the result).
     // A win has its own headline and a sunrise on the card (round five, 2026-12-01: a blind player read the win card as one more result).
@@ -1983,8 +2025,10 @@ function finish() {
       $('go').textContent = t('playNight', { n: nextNight });
     } else $('go').textContent = t('newRiver');
   }
-  if (!mod && s.mods?.length) $('line').textContent += ` ${t('pauseMods', { list: modList(s.mods), x: fmtX(s.reward) })}`; // round sixteen: the stack and its multiplier
-  modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? (!modsBefore && dawnsReached() >= 1 ? 'mods' : '') : ''); // round sixteen: the first dawn opens the modifiers
+  if (!mod && s.mods?.length) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: fmtX(s.reward) })}`; // round sixteen: the stack and its multiplier
+  // Round seventeen: the dawn card names what this dawn opened, a mode or the modifiers (each by name).
+  const newMods = Mods.MODS.filter(m => !modsBefore.includes(m.id) && modOpen(m.id)).map(m => m.id);
+  modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? (newMods.length ? newMods : '') : '');
   $('sameRiver').textContent = t(won ? 'sameRiver' : 'retryRiver');
   $('sameRiver').hidden = !story || Boolean(nextNight);
   $('riverRetries').hidden = !story || !nextNight;
@@ -2543,7 +2587,7 @@ $('pauseControls').addEventListener('click', openControls);
 $('toShop').addEventListener('click', () => { for (const k of Object.keys(chosen)) delete chosen[k]; howShown(false); if (!foundWaiting) $('got').textContent = ''; foundWaiting = false; show('shop'); $('shopList').scrollTop = 0; }); // each visit starts with nothing chosen, so a first tap always uses
 $('toCredits').addEventListener('click', () => show('credits'));
 $('toBoard').addEventListener('click', async () => { show('board'); if (gone().length) boardForget(); const out = await boardCall(); shared = out ? out.rows : null; asked++; tab = shared ? 'all' : 'phone'; if (screen === 'board') boardShow(); });
-const musicShow = () => { for (const b of document.querySelectorAll('button.music')) b.textContent = t(musicOn ? 'musicOn' : 'musicOff'); }; musicShow();
+const musicShow = () => { for (const b of document.querySelectorAll('button.music')) b.textContent = t(musicOn && soundOn ? 'musicOn' : 'musicOff'); }; musicShow(); // round seventeen: muted, the pause card says music is off
 for (const b of document.querySelectorAll('button.music')) b.addEventListener('click', () => { opts.set('music', opts.get('music') === '1' ? '0' : '1'); });
 $('mute').addEventListener('click', () => { opts.set('sound', soundOn ? '0' : '1'); }); // round fifteen: one button by the language button silences everything (soundSet), through Settings so both agree and the lab records it // through Settings, so the three switches agree: its onChange sets musicOn and records the change
 $('tabPhone').addEventListener('click', () => { tab = 'phone'; boardShow(); });
@@ -2640,7 +2684,10 @@ const opts = settings('lantern', {
   lamp: { values: ['flame', 'band'], def: 'flame' }, // owner call 5 (2026-12-01): the flame is your light; 'band' is the old light. Its id is not 'light', which the run record already uses
   sound: { values: ['1', '0'], def: '1' }, // round fifteen: the mute button and Settings; '0' silences every sound on every screen (soundSet)
   howto: { values: ['1', '0'], def: () => (newcomer() && read('lantern-howto-seen') === null ? '1' : '0'), live: true }, // round fifteen: on for a newcomer until How to play has shown once (lantern-howto-seen); a player who turns it on sees it at every start
-  ...Object.fromEntries(Mods.MODS.map(m => [`mod_${m.id}`, { values: ['0', '1'], def: '0' }])), // round sixteen: each modifier on or off (lantern:set:mod_<id>)
+  ...Object.fromEntries(Mods.OLD.map(id => [`mod_${id}`, { values: ['0', '1'], def: '0' }])), // round sixteen: each modifier on or off (lantern:set:mod_<id>)
+  // Round seventeen: each knob's step (lantern:set:knob_<id>). A round-sixteen save with the modifier on starts at its old step (legacy);
+  // that default is asked once and kept (kit/settings.js ~def), so a knob turned back to ×1 stays there. Spark and Duet stay mod_<id>.
+  ...Object.fromEntries(Mods.MODS.filter(m => !Mods.SWITCH.includes(m.id)).map(m => [`knob_${m.id}`, { values: Mods.codes(m.id), def: () => (Mods.OLD.includes(m.id) && read(`lantern:set:mod_${m.id}`) === '1' ? m.legacy : m.def) }])),
 }, { rec });
 steering = opts.get('steering');
 if (!Number(query.get('gain'))) gain = Number(opts.get('gain')) || 1.3;
@@ -2654,80 +2701,161 @@ const setWords = {
 // the jagged floe) and a value saved before is left in place, unread. Steering feel is on the Controls card. Credits sits beside Back.
 const SET_ROWS = ['lamp', 'outline', 'music', 'sound', 'haptics', 'howto'];
 const setDraw = opts.panel($('setRows'), { ...setWords, only: SET_ROWS,
-  onChange: (id, v) => { if (id === 'gain') gain = Number(v); if (id === 'music') { musicOn = v === '1'; musicShow(); } if (id === 'sound') soundSet(v === '1'); },
+  onChange: (id, v) => { if (id === 'gain') gain = Number(v); if (id === 'music') { musicOn = v === '1'; musicShow(); } if (id === 'sound') { soundSet(v === '1'); musicShow(); } },
 });
 const ctlDraw = opts.panel($('ctlRows'), { ...setWords, only: ['gain'] });
 
-// Round sixteen: modifiers (mods/index.js; NOTES "Round sixteen"). Each is a setting (mod_<id>, kit/settings.js), so a change is a
-// 'setting' event and every run's record carries the stack chosen; the stack a run used (a dare's can differ) is in rec.start as mods.
+// Round sixteen: modifiers (mods/index.js; NOTES "Round sixteen"). Each is a setting (kit/settings.js), so a change is a 'setting' event
+// and every run's record carries the pick chosen; the pick a run used (a dare's can differ) is in rec.start as mods (Mods.label).
 // They apply to story nights and their dares only: the endless river, today's river, the tutorial and the multiplayer modes ignore them.
-// All are open from the first dawn; one whose old mode the player had opened (Tide, Spark, Duet) is open already; a link turns one on.
-const modSet = id => opts.get(`mod_${id}`) === '1';
-const modOpen = id => dawnsReached() >= 1 || (Mods.FROM_MODE.includes(id) && modeEarned(id));
-const modStack = () => Mods.clean(Mods.MODS.filter(m => modSet(m.id)).map(m => m.id));
+// Round seventeen: most are knobs (a step each, ×1 the plain night; knob_<id>), Spark and Duet stay switches (mod_<id>); they open a few
+// a dawn (MOD_AT); one a save had open keeps open (keptOpen); a link turns one on.
+const knobKey = id => Mods.SWITCH.includes(id) ? `mod_${id}` : `knob_${id}`;
+const modCode = id => { const m = Mods.byId[id]; return Mods.SWITCH.includes(id) ? (opts.get(`mod_${id}`) === '1' ? m.legacy : m.def) : opts.get(`knob_${id}`); };
+const modSet = id => modCode(id) !== Mods.byId[id].def;
+const modPick = () => Mods.pick(Object.fromEntries(Mods.MODS.map(m => [m.id, modCode(m.id)])));
+const modStack = () => Object.keys(modPick());
+const modOpen = id => (MOD_AT[id] ?? 0) <= dawnsReached() || keptOpen().has(id) || (Mods.FROM_MODE.includes(id) && modeEarned(id));
 const modName = id => Mods.byId[id].name[lang()] ?? Mods.byId[id].name.en;
 const modList = ids => ids.map(modName).join(', ');
 const fmtX = x => lang() === 'tr' ? String(x).replace('.', ',') : String(x);
 const fmtN = (v, d = 1) => lang() === 'tr' ? v.toFixed(d).replace('.', ',') : v.toFixed(d);
+// A step in words: the knob's own label, or ×v from its code (x1.5 -> ×1.5); a switch's step is its name alone.
+function stepName(id, code) {
+  const m = Mods.byId[id], l = m.label?.(code);
+  if (l) return typeof l === 'string' ? fmtX(l) : l[lang()] ?? l.en;
+  if (Mods.SWITCH.includes(id)) return t(code === m.def ? 'optOff' : 'optOn');
+  return /^x[0-9.]+$/.test(code) ? `×${fmtX(code.slice(1))}` : fmtX(code);
+}
+const pickList = p => Object.entries(p ?? {}).map(([id, code]) => Mods.SWITCH.includes(id) ? modName(id) : `${modName(id)} ${stepName(id, code)}`).join(', ');
 const modRun = () => !mod && !tutor && run?.s === s && run.ids.length > 0;
 const runHas = id => run?.s === s && run.ids.includes(id);
-function modToggle(id, on = !modSet(id)) {
-  if (on) for (const m of Mods.MODS) if (m.id !== id && modSet(m.id) && Mods.clash(id, m.id)) opts.set(`mod_${m.id}`, '0');
-  opts.set(`mod_${id}`, on ? '1' : '0');
+function modWrite(id, code) {
+  const m = Mods.byId[id];
+  if (!Mods.SWITCH.includes(id)) opts.set(`knob_${id}`, code);
+  if (Mods.OLD.includes(id)) opts.set(`mod_${id}`, code === m.def ? '0' : '1'); // round sixteen's key keeps saying whether it is on
+}
+// Set a knob's step; a step away from ×1 puts any knob it cannot go with back to its default.
+function modStep(id, code) {
+  if (code !== Mods.byId[id].def) for (const m of Mods.MODS) if (m.id !== id && modSet(m.id) && Mods.clash(id, m.id)) modWrite(m.id, m.def);
+  modWrite(id, code);
   modTile(); if (screen === 'modes') modSheet();
 }
+const modToggle = (id, on = !modSet(id)) => modStep(id, on ? Mods.byId[id].legacy : Mods.byId[id].def);
 function modTile() {
-  const ids = modStack(), el = $('modesNow');
-  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !ids.length ? t('modsLocked') : ids.length ? t('modsOn', { n: ids.length, x: fmtX(Mods.reward(ids)) }) : t('modsOff');
-  el.classList.toggle('on', ids.length > 0);
+  const p = modPick(), n = Object.keys(p).length, el = $('modesNow');
+  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsLocked', { n: MODS_FROM }) : n ? t('modsOn', { n, x: fmtX(Mods.reward(p)) }) : t('modsOff');
+  el.classList.toggle('on', n > 0);
 }
 const cardOpts = () => ({ gentle: riverRule() === 'gentle', reborn });
+const secs = v => Number.isFinite(v) ? `${Math.round(v)} ${t('secShort')}` : '∞';
 // The night in numbers: each row from Mods.nightCard, which reads sim.js; a row a modifier changes is lit.
-function nightRows(n, ids) {
-  const c = Mods.nightCard(n, ids, stats, cardOpts()), base = Mods.nightCard(n, [], stats, cardOpts()), pct = v => `${Math.round(v * 100)}%`;
+function nightRows(n, p) {
+  const c = Mods.nightCard(n, p, stats, cardOpts()), base = Mods.nightCard(n, {}, stats, cardOpts()), pct = v => `${Math.round(v * 100)}%`;
   return [
     ['ncSpeedRow', t('ncSpeedVal', { a: fmtN(c.speed[0], 2), b: fmtN(c.speed[1], 2) }), c.speed[0] !== base.speed[0]],
     ['ncDawn', t('ncDawnVal', { n: Math.round(c.dawn) }), c.dawn !== base.dawn],
-    ['ncRows', t('ncRowsVal', { n: fmtN(c.rows) }), false],
+    ['ncRows', t('ncRowsVal', { n: fmtN(c.rows) }), c.rows !== base.rows], // round seventeen: Tide takes rocks out of its channel
     ['ncSwingRow', pct(c.swing), c.swing !== base.swing],
     ['ncIceRow', pct(c.ice), false],
     ['ncFlameRow', Number.isFinite(c.flame) ? t('ncFlameVal', { n: Math.round(c.flame) }) : t('ncFlameEndless'), c.flame !== base.flame],
     ['ncSightRow', pct(c.sight), c.sight !== base.sight],
     ['ncEmbersRow', pct(c.embers), c.embers !== base.embers],
     ['ncHeartsRow', String(c.hearts), c.hearts !== base.hearts],
-    ['ncHazardsRow', t('ncHazardsVal', { n: c.hazards.length }), false],
+    ['ncHazardsRow', c.hazards.length === 1 ? t('ncHazardsOne') : t('ncHazardsVal', { n: c.hazards.length }), false],
     ['ncRewardRow', `×${fmtX(c.reward)}`, c.reward !== 1],
   ];
 }
+// Round seventeen: the bar at the top of the sheet (it stays in view as the list scrolls): the pick, the night card in one line, and the
+// embers it banks.
+function modBar(p) {
+  const n = Object.keys(p).length, c = Mods.nightCard(stage, p, stats, cardOpts());
+  $('modTotal').textContent = n ? `${pickList(p)} · ${t('modsTotal', { x: fmtX(Mods.reward(p)) })}` : t('modsNone');
+  $('modBarCard').textContent = t('modsBarCard', { n: stage, d: Math.round(c.dawn), f: secs(c.flame), l: `${Math.round(c.sight * 100)}%`, h: c.hearts, x: fmtX(c.reward) });
+}
 function modSheet() {
-  $('modesWhat').textContent = `${t('modsWhat', { cap: Mods.CAP })} ${t('modsOpenRule')}`;
-  const ids = modStack(), list = $('modList'), at = Mods.nightCard(stage, [], stats, cardOpts()).sim; list.textContent = '';
+  $('modesWhat').textContent = `${t('modsWhat', { floor: fmtX(Mods.FLOOR), cap: Mods.CAP })} ${t('modsOpenRule', { n: MODS_FROM })}`;
+  const p = modPick(), list = $('modList'), at = Mods.nightCard(stage, {}, stats, cardOpts()).sim; list.textContent = '';
   for (const grp of Mods.GROUPS) {
     const box = document.createElement('div'), h = document.createElement('h3'); box.className = 'modGroup'; box.setAttribute('role', 'group');
     h.id = `modGroup-${grp}`; h.textContent = t(`modGroup_${grp}`); box.setAttribute('aria-labelledby', h.id); box.append(h);
     for (const m of Mods.MODS.filter(q => q.group === grp)) {
-      const on = ids.includes(m.id), open = on || modOpen(m.id), clash = ids.find(id => Mods.clash(id, m.id));
+      const code = p[m.id] ?? m.def, on = code !== m.def, open = on || modOpen(m.id), clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id)), sw = Mods.SWITCH.includes(m.id);
       const row = document.createElement('div'), words = document.createElement('div'), b = document.createElement('b'), x = document.createElement('span'), rule = document.createElement('small'), nums = document.createElement('small');
-      row.className = `modRow${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.mod = m.id;
-      b.textContent = modName(m.id); b.id = `modName-${m.id}`; x.className = 'x'; x.textContent = `×${fmtX(m.reward)}`; rule.textContent = m.rule[lang()] ?? m.rule.en;
-      nums.className = 'nums'; nums.textContent = m.nums(at).map(([k, v]) => `${t(k)} ${v}`).join(' · ');
-      words.append(b, x, rule, nums);
-      const why = !open ? t('modsLocked') : clash && !on ? t('modsClash', { name: modName(clash) }) : '';
+      row.className = `modRow${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.mod = m.id; row.dataset.step = code;
+      b.textContent = modName(m.id); b.id = `modName-${m.id}`; x.className = 'x'; x.textContent = `×${fmtX(Mods.price(m.id, sw ? m.legacy : code))}`; rule.textContent = m.rule[lang()] ?? m.rule.en;
+      nums.className = 'nums';
+      const v = Mods.valueOf(m.id, sw ? m.legacy : code);
+      nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(at, v).map(([k, val]) => `${t(k)} ${val}`).join(' · ') : '';
+      const head = document.createElement('div'); head.className = 'head'; head.append(b, x); words.className = 'modMore'; words.append(rule); if (nums.textContent) words.append(nums);
+      const why = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : '';
       if (why) { const w = document.createElement('small'); w.className = 'why'; w.textContent = why; words.append(w); }
-      const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = t(on ? 'optOn' : 'optOff'); btn.setAttribute('aria-pressed', String(on)); btn.setAttribute('aria-labelledby', b.id); btn.disabled = !open;
-      btn.addEventListener('click', () => { modToggle(m.id); $('modList').querySelector(`[data-mod="${m.id}"] button`)?.focus({ preventScroll: true }); });
-      row.append(words, btn); box.append(row);
+      row.append(head);
+      if (sw) {
+        const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = t(on ? 'optOn' : 'optOff'); btn.setAttribute('aria-pressed', String(on)); btn.setAttribute('aria-labelledby', b.id); btn.disabled = !open;
+        btn.addEventListener('click', () => { modToggle(m.id); $('modList').querySelector(`[data-mod="${m.id}"] button`)?.focus({ preventScroll: true }); });
+        row.append(btn, words);
+      } else {
+        // A stepper: easier (−) and harder (+), the step between them. The codes run from the easy end to the hard end.
+        const cs = Unlocks.stepsOpen(m.id, Mods.codes(m.id), dawnsReached(), [m.def, code]), i = cs.indexOf(code), box2 = document.createElement('div'), val = document.createElement('output');
+        box2.className = 'stepper'; val.textContent = stepName(m.id, code); val.setAttribute('aria-live', 'off');
+        for (const [dir, sign, key] of [[-1, '−', 'modEasier'], [1, '+', 'modHarder']]) {
+          const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = sign; btn.dataset.dir = dir; btn.setAttribute('aria-label', t(key, { name: modName(m.id) }));
+          btn.disabled = !open || !cs[i + dir];
+          btn.addEventListener('click', () => { modStep(m.id, cs[i + dir]); const q = $('modList').querySelector(`[data-mod="${m.id}"] button[data-dir="${dir}"]`); (q && !q.disabled ? q : $('modList').querySelector(`[data-mod="${m.id}"] button:not(:disabled)`))?.focus({ preventScroll: true }); });
+          if (dir < 0) box2.append(btn, val); else box2.append(btn);
+        }
+        row.append(box2, words);
+      }
+      box.append(row);
     }
     list.append(box);
   }
-  $('modTotal').textContent = ids.length ? `${modList(ids)} · ${t('modsTotal', { x: fmtX(Mods.reward(ids)) })}` : t('modsNone');
+  modBar(p);
   $('ncHead').textContent = t('ncHead', { n: stage });
   const dl = $('ncRows'); dl.textContent = '';
-  for (const [k, v, up] of nightRows(stage, ids)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = t(k); dd.textContent = v; dd.classList.toggle('up', up); dl.append(dt, dd); }
-  $('modsClear').hidden = !ids.length;
+  for (const [k, v, up] of nightRows(stage, p)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = t(k); dd.textContent = v; dd.classList.toggle('up', up); dl.append(dt, dd); }
+  $('modsClear').hidden = !Object.keys(p).length;
+  $('modsSurprise').hidden = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).length < 2;
   fitBacks();
 }
-$('modsClear').addEventListener('click', () => { for (const m of Mods.MODS) if (modSet(m.id)) opts.set(`mod_${m.id}`, '0'); modTile(); modSheet(); $('modes').querySelector('.back')?.focus({ preventScroll: true }); });
+$('modsClear').addEventListener('click', () => { for (const m of Mods.MODS) if (modSet(m.id)) modWrite(m.id, m.def); modTile(); modSheet(); $('modes').querySelector('.back')?.focus({ preventScroll: true }); });
+// Round seventeen: Surprise me. Two or three open knobs (never Bare night), each at a step away from ×1, that go together and whose
+// embers come to between ×0.7 and ×2.5, so a surprise is neither a free ride nor a wall.
+function surprise(rand = Math.random) {
+  const open = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).map(m => m.id);
+  for (let tries = 0; tries < 200; tries++) {
+    const n = Math.min(open.length, 2 + (rand() < 0.5 ? 1 : 0)), ids = [...open].sort(() => rand() - 0.5).slice(0, n), p = {};
+    for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
+    const r = Mods.reward(p);
+    if (Object.keys(Mods.pick(p)).length === n && r >= 0.7 && r <= 2.5) return p;
+  }
+  return null;
+}
+// Round seventeen (the owner's session: ten presses on the modifier and shop lists logged a press and no tap): in a list that scrolls,
+// the browser takes a finger that drifts a few pixels as a scroll and drops the tap. Here a touch the browser took for a scroll still
+// presses its button when the finger ended within SLOP px of where it began, within TAP_MS. A longer drag stays a scroll.
+const SLOP = 14, TAP_MS = 600;
+function tapTolerant(list) {
+  let d = null;
+  list.addEventListener('pointerdown', e => { const b = e.target.closest?.('button'); d = e.pointerType === 'touch' && b ? { b, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, far: false, cancelled: false } : null; }, { passive: true });
+  list.addEventListener('pointercancel', e => { if (d?.id === e.pointerId) d.cancelled = true; }, { passive: true });
+  list.addEventListener('pointerup', e => { if (d?.id === e.pointerId && !d.cancelled) d = null; }, { passive: true }); // an ordinary tap: the browser clicks
+  list.addEventListener('touchmove', e => { const p = e.touches[0]; if (d && p && Math.hypot(p.clientX - d.x, p.clientY - d.y) > SLOP) d.far = true; }, { passive: true });
+  list.addEventListener('touchend', e => {
+    const q = d; d = null; const p = e.changedTouches[0];
+    if (!q?.cancelled || q.far || !p || Math.hypot(p.clientX - q.x, p.clientY - q.y) > SLOP || e.timeStamp - q.t > TAP_MS) return;
+    // An aria-disabled button is pressed too: its click says why it cannot act.
+    if (q.b.isConnected && !q.b.disabled) { q.b.click(); rec.event('tapKept', { id: q.b.id || q.b.closest('[data-mod]')?.dataset.mod || '' }); }
+  }, { passive: true });
+}
+tapTolerant($('modList')); tapTolerant($('packs'));
+$('modsSurprise').addEventListener('click', () => {
+  const p = surprise(); if (!p) return;
+  for (const m of Mods.MODS) if (modSet(m.id) && !(m.id in p)) modWrite(m.id, m.def);
+  for (const [id, code] of Object.entries(p)) modWrite(id, code);
+  modTile(); modSheet();
+});
 // Spark's button and key (w or the up arrow): strike a spark. Duet's second thumb: a finger that lands on the right half of the river
 // steers the right boat (it slides, as the page's own steering does); with none down, the right boat keeps its rope's length.
 function strike() { const m = run?.mods.find(q => q.id === 'spark'); if (!m || !playing || paused || run.s !== s) return; if (m.strike(run)) tone(1800, 0.12, 0.09, 'triangle', -900); else tone(220, 0.15, 0.06, 'sine'); hud(); }
@@ -2778,7 +2906,7 @@ $('toHome').addEventListener('click', () => { if (screen !== 'card') return; $('
 // Pause: the button, P or Escape, and whenever the page loses the screen (a phone call, another app).
 function pauseText() { // the pause card's words; the language button draws them again
   $('toMenu').textContent = menuLabel(); $('title').textContent = t(pauseWhy === 'turn' ? 'pausedTurn' : 'paused'); $('line').textContent = mod ? mod.pauseLine() : endless ? t('pauseScore', { n: score(s) }) : tutor ? t('pauseTutor') : tower ? t('pauseTower', { tag: tag(climb), f: towerFloorNow(), of: FLOORS }) : t('pauseNight', { n: s.stage, pct: dawnPct() });
-  if (modRun()) $('line').textContent += ` ${t('pauseMods', { list: modList(s.mods), x: fmtX(s.reward) })}`; // round sixteen
+  if (modRun()) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: fmtX(s.reward) })}`; // round sixteen
   $('sub').textContent = !mod && desk() ? `${t('touchGoDesk')} ${t(litRun() ? 'keysLine' : 'keysSteer')}` : t(mod ? 'touchGo' : tilting() ? 'touchGoTilt' : dragging() ? 'touchGoSlide' : 'touchGoPress'); // round ten: a computer is told its keys
   $('go').textContent = t('goOn');
 }
@@ -2990,7 +3118,7 @@ function react(e) {
       fuel.style.setProperty('--restored-size', `${(after - before) * 100}%`);
     }
     if (playing) { bump($('count')); bump(fuel); }
-    if (playing && !tutor && s.emberPickup) fuelGain(gainOf(s.emberPickup));
+    if (playing && !tutor && s.emberPickup && !runHas('spark')) fuelGain(gainOf(s.emberPickup)); // round seventeen: Spark's flame cannot change, so no flame note
     if (playing && !tutor && !mod && freshVisit && !fedOnce) { // the first ember of a new player: it flies to the bar, the bar flares, one line names it
       fedOnce = true;
       if ($('say').textContent === t('lessonFeed')) hush(); // the lesson line has done its job; the note below the bar takes over
@@ -3060,6 +3188,9 @@ function tick() {
   if (keyed) { deliberateSteer(); target = s.x + 0.1 * KEY_SIDE.get([...keys].at(-1)); }
   const lesson = tutor ? stepTutor(s, tutor, target) : null;
   if (!tutor && !mod) { if (run?.s === s) Mods.stepRun(run, target); else step(s, target); }
+  // Round seventeen (a blind phone player: Gale on, no input, the boat held still for 8 s): the page's steering holds the boat on its
+  // target, so the crosswind's push was undone each tick. The wind now carries the target too: an idle boat drifts; steering fights it.
+  if (run?.s === s && run.push && playing && !s.over) aim(target + run.push);
   if (s.lesson && !s.lessonY) lessonEmber();
   const events = mod ? mod.step(target) : s.events;
   for (const e of events) { react(e); mod?.react(e); }
@@ -3147,7 +3278,7 @@ function wreck(now) {
 }
 // 3D and first person. The WebGL canvas holds the river; this one holds what lies on top of it, placed where the 3D picture says.
 const rgb = t => t.split(',').map(v => v / 255), hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-const markHazards = () => playing && s.gentle && opts.get('outline') === '1';
+const markHazards = () => playing && s.gentle && opts.get('outline') === '1' && bareStep() < 1;
 // Round fourteen (a blind phone player saw rock rims through the menu's buttons, Settings' title and the shop): the hazard outlines are
 // for the river in play. Behind a menu, card or sheet the river keeps its plain look, so no bright rim shows through a see-through button.
 // A floe as a hazard (round fourteen: the glossy disc read as a pickup, like the blue shield light): an angular plate whose valleys sit on
@@ -3164,7 +3295,11 @@ function iceShard(q, x, y, R, dpr, seed, rim) {
   path(); q.strokeStyle = '#13222c'; q.lineWidth = 3 * dpr; q.stroke();
   if (rim) { q.strokeStyle = '#e8f4fa'; q.lineWidth = 1.5 * dpr; q.stroke(); }
 }
-function rimOn() { return opts.get('outline') === '1' && screen === 'play'; }
+function rimOn() { return opts.get('outline') === '1' && screen === 'play' && bareStep() < 1; }
+// Round seventeen: Bare night's step in this run (0 when it is off, or outside a story night in play). It never writes a setting: the
+// outlines, the HUD and the sound come back as they were when the run ends. What it hides from sight stays in the page for screen
+// readers (opacity, never display or hidden; body[data-bare] in the style).
+function bareStep() { return playing && !mod && !tutor && run?.s === s ? run.v.bare ?? 0 : 0; }
 const fxAge = (fx, now) => fx ? Math.max(0, (now - fx.time) / 1000) : Infinity;
 const recoil = now => reducedMotion.matches ? 0 : Math.max(0, 1 - fxAge(impactFx, now) / 0.22) ** 2;
 function drawContact(now, project, fx, radius) {
@@ -3324,7 +3459,7 @@ function draw3(now, dt, dawn, day) {
   }
   if (markHazards()) drawHazards(g, s, at, dpr);
   if (first && playing && !crash) besideMarks(now, at);
-  if (playing && opts.get('outline') === '1' && !fog(s, s.y)) waterRings(at, first);
+  if (playing && opts.get('outline') === '1' && bareStep() < 1 && !fog(s, s.y)) waterRings(at, first);
   clearHud(now, at);
   if (modRun() && !looking) modMarks(g, run, at, row, now, { bot: s.y - 0.4, top: s.y + 2.6, dpr }); // round sixteen: Tide's channel, Gale's wind, Duet's rope
   if (s.tower) for (let f = 1; f < FLOORS; f++) { // each floor's ledge, with its number
@@ -3510,7 +3645,7 @@ function draw(now) {
   const lit = litRun() && !looking, band = lit ? 1 : Math.min(1, s.light * 3), ramp = lit ? LIT_RAMP : 0.38;
   const routeEnd = lit ? s.y + litEnd(by, now) : s.y + (by - H * reach) / unit, bandTop = lit ? sy(routeEnd) : H * reach;
   if (!looking) litAhead = routeEnd - s.y;
-  if (!looking && s.light > 0) {
+  if (!looking && s.light > 0 && bareStep() < 2) {
     const blue = g.createLinearGradient(0, bandTop, 0, by);
     blue.addColorStop(0, '#20364900'); blue.addColorStop(0.24, '#203649');
     blue.addColorStop(0.73, '#203649c0'); blue.addColorStop(1, '#20364900');
@@ -3674,6 +3809,8 @@ function frame(now) {
   $('hearts').classList.toggle('hit', fxAge(impactFx, now) < 0.45);
   if (!paused && !(s.over && s.over !== 'dawn')) burn(fire0, skin('flame')[0], dt, Math.max(-0.5, Math.min(0.5, (target - s.x) * 4)), s.light);
   shake = Math.max(0, shake - dt * 3); glow = Math.max(0, glow - dt * 2);
+  const bare = String(bareStep()); if (document.body.dataset.bare !== bare) document.body.dataset.bare = bare; // round seventeen: Bare night's layers (style)
+  if (s.over && !$('modSpark').hidden) $('modSpark').hidden = true; // round seventeen (a blind phone player, 3 of 3): the spark button covered Show result at a run's end
   for (const p of sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; } sparks = sparks.filter(p => p.life > 0);
   if (snd.ctx) { water.frequency.value = 400 + 500 * Math.min(1.4, s.y / GOAL); waterGain.gain.value = playing ? 0.05 + 0.14 * Math.max(fall(s, s.y), fall(s, s.y + 0.8)) : 0; master.gain.value = soundOn ? 1 : 0; menuSong.set(soundOn && musicOn && !playing && !document.hidden); droneGain.gain.value = playing ? 0.05 * (1 - s.light) : 0;
     // The endless river has no dawn, so its music fills out over two and a half minutes and stays in the night's key.

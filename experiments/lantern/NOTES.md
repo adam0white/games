@@ -2624,3 +2624,197 @@ Duet with two real thumbs on a phone (checked only by the smoke run and a 3D ren
 `lantern` run passes on Chromium 33 of 33 and WebKit 33 of 33 (5-minute loads 3.3 and 4.6). The new `lantern round sixteen` check
 fails on origin/main 706aebdc (run with this phone.mjs in a scratch worktree): first failure "?lang=en: the menu's two groups"
 (`apart: false`, no 'Your nights' heading). Later parts were not reached; they assert things origin lacks (`#modList`, `mod_*` keys).
+
+## Round seventeen: knobs, prices and unlocks (2026-12-03)
+
+The brief changed what done means: the owner asked for knobs (steps either side of x1.0) instead of on/off modifiers, rough prices
+for every step, unlocks paced by dawns, and a meta knob. Items A-D came first; the round-sixteen brief items 2-5 still stood.
+
+**Knobs.** Every modifier is a knob with a default of x1.0 (off). Steps (code: label), default in bold:
+
+| Knob | Steps |
+|---|---|
+| Tide (river) | **off**, x0.5, x1, x1.5, x2 |
+| Wind / Gale (river) | calm (also stills the river's own drift), **x1**, 15%, 30%, 45%, 60% |
+| Restless (river) | still, **x1**, 25%, 50%, 100% |
+| Pace (river, new) | x0.5, x0.75, **x1**, x1.25, x1.5, x2 |
+| Moonless (light) | x2, x1.5, **x1**, x0.75, x0.5, x0.25 |
+| Drought (light) | x3, x2, x1.5, **x1**, x0.75, x0.5, x0.25 |
+| Flame life (light, new) | x2, x1.5, **x1**, x0.75, x0.5, x0.33 |
+| Spark (light) | switch |
+| Hearts / One heart (boat) | 6, 5, 4, **x1 (3)**, 2, 1 |
+| Thin ice (boat) | sure, **x1**, slide 0.2, 0.4, 0.8 |
+| Skittish (light) | tame, **x1**, dart 0.15, 0.3, 0.6 |
+| Duet (boat) | switch |
+| Bare night (meta, new) | **0**, 1, 2, 3, 4 |
+
+The exact codes and their sim values are in `mods/*.js` (`steps`, `def`, `legacy`); `Mods.MODS` is the one list. A pick is `{id: code}`;
+`Mods.pick()` drops defaults and unknown codes, and resolves conflicts (Spark/Moonless away from x1, Duet/Thin ice) in bit order. An
+empty pick calls the plain `step()`, so a run with every knob at x1.0 is byte-identical to the plain game (node test, nights 1, 10, 50;
+`bots.mjs parity`).
+
+**Prices (item B).** `reward(pick) = round2(clamp(0.2, 5, product of step factors))`. Floor 0.2 and cap 5 are my choice: the floor keeps a
+pick that makes the river trivial from paying nothing (a run still banks something), the cap stops a stack of hard steps paying more than
+five plain runs. The factors come from `experiments/lantern/mods-fit.mjs` (committed, with its cells in `mods-fit.json`):
+- A light-limited bot (`competent`) steers to the next ember within its sight, reacts late (REACT 0.2 s, 0.45 s at the rim), looks 1.2
+  river widths ahead and leads on ice (ICE_LEAD 0.25, ICE_GAIN 4). It sees only what the lamp lights, so Moonless and Drought cost it
+  sight, as they cost a person. These constants are assumptions, not measured against people. Faithfulness: plain-night dawn rates, new
+  loadout / owner's: night 1 100% / 100%, night 10 25% / 85%, night 25 31% / 88%, night 50 11% / 85%; embers a minute 32.8, 35.0, 44.0,
+  48.2 (new). The owner's loadout clearing night 50 is plausible; how close the new-player rates are to people is not measured.
+- 80 seeds a cell; nights 1, 10, 25, 50; a new loadout and the owner's (`hearts 2, calm 3, wick 3, pull 3`); rim on; 57 steps; 93 s.
+- `pay` = geomean over cells of (plain embers a minute / step embers a minute), floored at 0.5. `risk` = geomean of (plain progress /
+  step progress), progress being the share of the river ridden, floored at 0.05 (not dawns: clear rates saturate). Factor = round to 0.05 of clamp(0.1, 4, pay x risk).
+- Spark and Moonless change light, which the rim-on bot partly ignores, so their factor is the square root of the rim-on and rim-off
+  (`@dark`) products.
+- Bare night is hand-set (1.1, 1.2, 1.35, 1.5): the bot reads no HUD, so it cannot price hiding it.
+- `node scripts/lantern-round17.test.mjs` checks `prices.js` equals `fit(mods-fit.json)` and recomputes one cell from scratch.
+
+Before (round sixteen, on/off, cap 3) and after (this round, the legacy step that an old save maps to, plus the ends):
+
+| Knob | Round 16 | Round 17 legacy step | Round 17 easy end .. hard end |
+|---|---|---|---|
+| Tide | 1.1 | x1: 0.8 (0.9 before the Tide changes below) | x0.5 0.9 .. x2 0.8 |
+| Spark | 1.6 | on: 1.05 | (switch) |
+| Duet | 1.5 | on: 1.25 | (switch) |
+| Gale | 1.25 | 30%: 1.05 | 15% 1 .. 60% 1.15 |
+| Moonless | 1.3 | x0.25: 1.3 | x2 0.95 .. x0.25 1.3 |
+| Drought | 2.2 | x0.5: 2.2 | x3 0.4 .. x0.25 4 |
+| One heart | 1.35 | 1: 1.45 | 6 0.75 .. 1 1.45 |
+| Restless | 1.2 | 100: 1.05 | still 0.95 .. 100 1.05 |
+| Thin ice | 1.5 | 0.4: 1.3 | sure 0.95 .. 0.8 1.65 |
+| Skittish | 1.25 | 0.3: 1.1 | tame 1 .. 0.6 1.3 |
+| Pace (new) | - | - | x0.5 4 .. x2 0.7 |
+| Flame life (new) | - | - | x2 1 .. x0.33 4 |
+| Bare (new) | - | - | 1 1.1 .. 4 1.5 (hand-set) |
+
+Readings: Tide was a gift at 1.1 (its channel helps the bot); Spark was the blind player's "easier but pays 1.6" and the fit agrees
+(1.05). Pace pays most when slow: a slow river gives fewer embers a minute, so the price tracks pay, not danger. That is the honest
+reading of "embers a minute" and a taste call (below).
+
+**The 3-ember minimum (blind item 9).** Kept unmultiplied. `LEAST` is a floor applied after the multiplier, so a lost Drought run
+banks the same minimum as a plain one. A multiplied minimum would pay for losing fast on a hard pick.
+
+**Unlocks (item C).** Modes and knobs open by dawns reached on regular nights. Locked rows say what opens them ("Opens at dawn on night
+8"); a tap on a locked tile says it; the dawn card names what just opened. Deep links (`?knobs=`, `?mods=`, dare links) stay ungated.
+
+| Dawn on night | Opens |
+|---|---|
+| (start) | Today's river |
+| 1 | Flame (mode) |
+| 2 | Race (multiplayer, early on purpose) |
+| 3 | Endless |
+| 4 | Tower; the modifier sheet with Pace, Flame life, Drought |
+| 5 | One heart, Gale |
+| 6 | Moonless, Restless |
+| 7 | Tide (mode and knob), Skittish |
+| 8 | Thin ice |
+| 9 | Spark, Duet |
+| 11 | Bare night |
+
+The table is data: `experiments/lantern/unlocks.js` (`UNLOCKS`, rows `{at, kind, id}` with kinds mode, knob, range, meta, cosmetic).
+The menu's locked lines, the Modifiers sheet (rows and steppers), Surprise me and the dawn card read it; index.html holds no dawn number.
+A `range` row (`{at, kind: 'range', id, steps}`) holds a knob's steps back until its dawn, so a later round can widen a knob by adding a
+row; none exists yet, so every step opens with its knob. A step a save or a link already set always stays reachable. The dawn card names
+new modes and knobs; it does not yet name a widened range (no words for it until the first range row). The node test checks every row
+(kind, id, steps), the schedule, and a synthetic range row (coordinator, 2026-12-03).
+
+A returning save keeps what it had: on first read `lantern-open-before` records the old round-sixteen unlocks (and, if any dawn,
+the modifier sheet and the ten old modifiers) and keeps them open. A new save (no dawn yet) writes the key at its first dawn, so a fresh
+player's storage holds no extra key and a later visit never reads round-sixteen rules into it.
+
+**Meta knob (item D): Bare night.** 1 hides the reed glow and hazard marks; 2 also the spoken tips and warnings and the lit route; 3 also
+hearts, flame meter, dawn bar and modifier line; 4 also the tone cues. Hidden with opacity, so screen-reader text stays (the hearts keep
+their aria-label; a phone check asserts it). It never applies to Today's river and resets on the result card.
+
+**Saves.** New keys: `lantern:set:knob_<id>` (a step code), `lantern:set:knob_<id>~def` (kit/settings.js caches the computed default
+once), `lantern-open-before` (JSON list). Old `lantern:set:mod_<id>='1'` (the ten round-sixteen modifiers) maps to the legacy step (the column above) through the default function; stepping
+a knob mirrors `mod_<id>` ('1' iff not at default) so round-sixteen code reading it still agrees. No key renamed or removed. Dare links
+carry `?knobs=` (two base-36 characters per entry: bit, step); old `?mods=` bitmasks open at legacy steps.
+
+**Brief items 2-5.**
+- Perf: `perf.mjs` (headless Chromium, 414x774, CPU x6, 5 s a cell, night 12). 2D calls a frame, before -> after: plain 675 -> 612;
+  tide 1134 -> 881; gale 686 -> 701; tide+gale+restless 1197 -> 896; others within noise. 3D calls: tide 742 -> 316;
+  tide+gale+restless 806 -> 398; GL draws 21-22 both. rAF work median/p95 ms: 2D t+g+r 3.6/6.1 -> 3.8/5.5; 3D t+g+r 4.7/9.5 -> 3.2/7.0;
+  3D plain 3.0/7.2 -> 2.5/6.2. The ms numbers are noisy (the after run shared the machine with bots); the calls are the reliable part.
+  The fix: the Tide channel is one polygon with one gradient, the flecks one path, the lees a cached sprite, and wind draws nothing when
+  calm. The counted-work check: `lantern-round17.test.mjs` counts paint operations (fill, stroke, drawImage, fillRect, gradients) of the
+  modifier layer on a stub canvas: before 115, now 9 (8 before the two-layer Tide channel), the test allows 25. The perf.mjs
+  figures above were taken before the Tide water and channel changes.
+- Duet in first person: the run switches to the chase view (not saved) with a one-line notice. Why: at the boat's row the first-person
+  view spans about +-0.04 river widths and the rope holds the boats 0.1 to 0.4 apart, so the second boat would be off screen.
+- Compact menu at 360x640, Turkish, dare open: the dare row wraps to two lines; Settings clears the boat by 21.3 px (tr), 19.6 px (en).
+- Sheet: a sticky bar with the total, the night card's dawn time and "Surprise me" (2 or 3 knobs, never Bare, total in 0.7 to 2.5).
+
+**Blind phone notes (round seventeen).**
+1. Gale did not push: fixed. The push applies to the aim, so an idle boat drifts; streaks have arrowheads; phone check part 6.
+2. Spark easy at 1.6: repriced to 1.05 from the fit; the "+30% flame" note is off under Spark; the rule now says the lamp burns down to a
+   glow and never runs out. The glow circle stays: it is the sim's `reach(0)` floor, and changing it changes the sim.
+3. Spark button over "Show result": hidden once the run ends. Not checked in a browser.
+6. Locked tap: says what opens it. 8. Words: units on river speed and rows, "1 kind", the empty-board line. 12. Muted pause: says music
+   off; the speaker button already sets its aria-label from `muteOff`/`muteOn`, so why the player heard none is unresolved.
+7. Green glow at the left: the reed glow (round six): rubbing the reeds dims the flame. Explained, kept; Bare 1 hides it.
+Not done this round: 4 (Moonless still shows a full moon in first person and 3D), 5 (rock outlines over HUD text), 10 (Skittish darting
+not visible), 11 (Duet snag window; proposal: fold rope forgiveness into the Duet knob as steps), 13 (group label and moon overlaps),
+14 (a reload mid-tutorial does not resume).
+
+**Tide after the owner's night-50 runs (coordinator, 2026-12-03).** Owner: "I think the stream speeding up needs to be tuned, like make
+the speed up more gradual so it's not jumpy and have less rocks on it if possible." His eleven runs (night 50, 3D, Tide on in all, every
+one lost by 56%) were read by the coordinator; the causes and what changed, in `mods/tide.js`:
+- The speed factor had no ramp in time (x1.05 to x1.45 in 0.15-0.2 s, 25-36 times a minute). Now it follows the water through a low-pass
+  with time constant LAG 0.5 s, entering and leaving: 90% of a change in about 1.15 s (node test).
+- Each rock threw an undrawn fast "shoulder" ring (up to x1.48, a jolt of up to 0.8 in one tick, 15% of riding time). Removed: only the
+  drawn channel speeds the boat and only the lees slow it.
+- The channel was drawn at ±0.3 of the half-width while it acts out to ±0.5. Now drawn as two layers, ±0.5 faint and ±0.25 again on
+  top, a soft edge that follows the ramp (`mods/draw.js`; paint calls 9, the test allows 25).
+- Rocks ignored the channel (49% of passed rocks in it, 27% in its core). Now half the plain rocks whose centre is in the core (±0.25,
+  read without the channel's slide in time) leave the river at x1 and above, a quarter at x0.5, the same ones on every run of a seed
+  (`thinned()`, a fixed hash as util.thin). Measured share of all plain rocks (40 seeds, x1): night 1 13%, night 10 18%, night 25 17%,
+  night 50 18%; `ROCKS_OUT` = 0.17 (the node test recounts it within 0.04). Tide's row says "Rocks on the river −17%" and the night card
+  counts them as 17% fewer rock rows (rocks per row are unchanged; the row is marked as changed).
+- Peak speed x1.55 stays as the x1 step. My call, not from replays: the jumpiness came from the missing ramp and the shoulder, and the
+  peak is the channel's reward. Unverified against his feel; if it still reads as jumpy, the next lever is GAIN.
+- Tide's prices were refitted after these changes (`mods-fit.mjs --only=tide --write`, 80 seeds a cell): x0.5 0.9, x1 0.8 (was 0.9),
+  x1.5 0.8 (0.9), x2 0.8 (0.95). The bot takes more embers a minute in the faster, emptier channel (x1: 39.2 to 58.2 a minute on nights
+  1-50 against 32.8 to 48.2 plain), which outweighs its lower night-50 clear rate (owner's loadout 69% against 85%). So Tide pays less than
+  a plain night by this method; whether a person finds it easier is unmeasured.
+- Not this round: the night-50 waterfall bump (sim.js line 103, a peak of x1.7 in about 0.6 s). It is the sim's own and every run's, so
+  it needs a sim change and a parity decision. Next round.
+
+**Taps on scrolling lists (same session).** Ten presses on the modifier and shop lists logged a press and no tap: the browser took a few
+pixels of drift as a scroll and cancelled the click. On `#modList` and `#packs` a touch the browser cancelled still presses its button
+when the finger ends within 14 px of where it began, within 600 ms (`tapTolerant`, a `tapKept` lab event). A longer drag stays a scroll.
+The browser still scrolls the list by those few pixels: the scroll threshold itself is the browser's and is not changed. His five Thin ice
+presses in three seconds read as retries after dropped taps; not separately changed. A refused buy-again (his last action, 59 short)
+already said "Not enough embers: you have N, and need M more" under the toggle; it now also scrolls into view, and the phone check asserts
+the number and that it is on screen.
+
+**Taste calls for the owner.** Floor 0.2 and cap 5; the step lists and their ends ("almost break the game" is x0.25 Drought, x0.33 Flame
+life, x2 Pace, 0.8 ice); Pace pricing (slow pays 4x); the unlock night of each item; Bare night's four layers and its hand-set prices;
+Surprise me's 0.7-2.5 range; Duet's chase-view switch over drawing a second first-person boat.
+
+**Test changes.** `scripts/lantern-round16.test.mjs` now reads the knob API: rewards are prices at the legacy step, `reward(all) <= CAP`,
+dare links use `knobs=`. The round-sixteen phone check reads steppers and the new totals text ("Tide x1, Wind 30% · Embers xN") and
+ends its stacked run with 40 embers (a ×0.84 pick on 10 embers can round to no part). Older phone checks read the new schedule: `lantern`
+(a fresh save holds no `lantern-open-before`), owner calls (flame at dawn 1, race 2, endless 3; night 3 opens all three), round ten
+(13 knobs in group order; Tide's row says dawn 7), round eleven (the first dawn opens Pass the Flame), round fifteen (Modifiers open at
+dawn 4). The compact-menu check now waits two frames before measuring: `menuRoom()` drops a line one frame after a layout change by
+design, and under load the check measured inside that frame (a `riverLine overlaps the boat` failure, passing alone). It still fails
+if a line overlaps after the page has laid out. Round twelve's result now also reports `over`, `same`, `playing` and `screen`.
+
+**Versions.** words.js 29; mods/index.js 3; mods/draw.js 3; mods/tide.js 3; prices.js 2; other changed modules 2; new modules (pace,
+flame, bare) and unlocks.js 1; modes spark, tide, duet, race 30, flame 24 (their words import changed).
+
+**Unverified.** Prices against people (bot constants are assumptions); phone frame times (desktop headless only); Turkish strings read by a
+native speaker; the dawn card's "now open" line and the Spark button at the end were checked in code and node, not watched on a phone.
+
+**Results (final tree, 2026-12-04, all rerun after the unlock table and Tide commits).** Node tests 394 pass; lab-ai 163 pass
+(workers/, sim.js and policies.mjs unchanged against bef12156, no lab-ai deploy needed); `npm run check:lane` exit 0; `bots.mjs parity`
+(P1 0 of 357,452 ticks differ; P2 240 of 240) and `bots.mjs 30` exit 0; `first-minute.mjs` and the five mode bots exit 0. Phone
+`lantern`: Chromium 34 of 34 (load 3.5 at start); WebKit 34 of 34 on the tree before the last phone-check edits, and `lantern round
+seventeen` passes on WebKit on the final tree. The new `lantern round seventeen` check fails on origin/main (first failure "an old save
+keeps its step").
+Unresolved: `lantern round twelve` failed with "no rock under the HUD" (under 0) in 4 of 6 earlier full Chromium runs on this branch,
+mostly under load 5-11; alone it passed 6 of 6 here (lows of 2 and 3 rock-frames at one size) and 3 of 3 on origin/main (lows 30 and
+54); the final full run passed with 263-289. No failing run was caught with the new diagnostic (`over`, `same`, `playing`, `screen`), so
+whether the run had ended, or the HUD boxes were filtered out, is not known. Bare night's CSS acts only when body `data-bare` is 1-4
+(0 on these runs), but that is read from code, not measured. Not shown to be a flake or a regression.

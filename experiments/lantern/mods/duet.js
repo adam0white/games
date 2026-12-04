@@ -4,15 +4,16 @@
 // and embers count as ever); this module moves the right boat, ties the rope, checks the right hull against rocks and banks, and nets
 // embers between the boats. The river runs at SLOW of its pace so two thumbs have time, as the mode's river did.
 import { centre, half, boat, pace, DT } from '../sim.js?v=24';
-import { blow } from './util.js';
+import { blow } from './util.js?v=2';
 
 export const SNAG = 0.5, ROPE = 0.45, MIN_GAP = 0.022 * 2.2, NET_Y = 0.045, NET_X = 0.025, SLOW = 0.85, START_GAP = 0.07;
 export const ropeMax = s => ROPE * 2 * half(s, s.y);
 export default {
-  id: 'duet', bit: 2, group: 'boat', reward: 1.5, conflicts: ['ice'],
+  id: 'duet', bit: 2, group: 'boat', conflicts: ['ice'],
   name: { en: 'Duet', tr: 'Düet' },
   rule: { en: 'Two boats on one rope, a thumb each. The rope nets embers; a rock between the boats snags it.', tr: 'Bir ipe bağlı iki tekne, her birine bir başparmak. İp kor toplar; teknelerin arasına giren kaya ipe takılır.' },
-  k: { speed: SLOW },
+  steps: [['off', 0], ['on', 1]], def: 'off', legacy: 'on', // a switch (round seventeen: the others are knobs)
+  k: () => ({ speed: SLOW }),
   start(r) { const s = r.s; s.x -= START_GAP / 2; r.x2 = s.x + START_GAP; r.target2 = null; r.snag = null; r.snags = 0; r.netted = 0; },
   // Before the step: remember where the right boat should go (the page sets r.target2; without one it keeps its gap to the left boat).
   before(r, target) { r.gap = r.x2 - r.s.x; r.aim2 = r.target2 ?? Math.max(0, Math.min(1, target)) + r.gap; return target; },

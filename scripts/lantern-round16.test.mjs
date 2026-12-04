@@ -1,25 +1,27 @@
 // Lantern round sixteen (2026-12-03): the modifier registry, the stacking formula, the night card against the sim it describes, and the
-// dare link's round trip. Every test here fails on origin/main 706aebdc, where experiments/lantern/mods/ does not exist.
+// dare link's round trip. Every test here fails on origin/main 706aebdc, where experiments/lantern/mods/ does not exist. Round
+// seventeen made the modifiers knobs: an id alone now means its round-sixteen step (legacy), rewards come from mods/prices.js, and dare
+// links write knobs= (old mods= links still decode). Each change is listed in NOTES "Round seventeen".
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../experiments/lantern/sim.js?v=24';
-import * as M from '../experiments/lantern/mods/index.js?v=1';
+import * as M from '../experiments/lantern/mods/index.js?v=3';
 
 const story = (n, stats = {}) => S.create(1, n, false, [], stats);
 const within = (got, want, tol, msg) => assert.ok(Math.abs(got - want) <= tol * Math.abs(want), `${msg}: measured ${got}, card ${want}`);
 
-test('registry: ids and bits are unique, each has a group, a reward above 1, an English and Turkish name and rule', async () => {
-  const { tables } = await import('../experiments/lantern/words.js?v=27');
+test('registry: ids and bits are unique, each has a group, a priced legacy step, an English and Turkish name and rule', async () => {
+  const { tables } = await import('../experiments/lantern/words.js?v=29');
   assert.ok(M.MODS.length >= 8, 'three old modes and at least five new ones');
   for (const id of ['tide', 'spark', 'duet']) assert.ok(M.byId[id], `${id} is a modifier`);
   assert.equal(new Set(M.MODS.map(m => m.id)).size, M.MODS.length);
   assert.equal(new Set(M.MODS.map(m => m.bit)).size, M.MODS.length);
   for (const m of M.MODS) {
     assert.ok(M.GROUPS.includes(m.group), `${m.id} group`);
-    assert.ok(m.reward > 1 && m.reward <= M.CAP, `${m.id} reward ${m.reward}`);
+    assert.ok(M.price(m.id, m.legacy) > 0 && M.price(m.id, m.legacy) <= M.CAP, `${m.id} reward ${M.price(m.id, m.legacy)}`);
     for (const l of ['en', 'tr']) { assert.ok(m.name[l]?.length > 1, `${m.id} name ${l}`); assert.ok(m.rule[l]?.length > 10 && !m.rule[l].includes('\n'), `${m.id} rule ${l}`); }
     for (const c of m.conflicts) assert.ok(M.byId[c]?.conflicts.includes(m.id), `${m.id} and ${c} conflict both ways`);
-    for (const [key] of m.nums(story(10))) for (const l of ['en', 'tr']) assert.ok(tables[l][key], `${l} has the word ${key} for ${m.id}`);
+    for (const [key] of m.nums(story(10), M.valueOf(m.id, m.legacy))) for (const l of ['en', 'tr']) assert.ok(tables[l][key], `${l} has the word ${key} for ${m.id}`);
   }
   for (const key of ['modifiers', 'modsGroupHead', 'modsWhat', 'modsTotal', 'hudMods', 'pauseMods', 'resultMods', 'partMods', 'modSparkBtn', 'modSnag', 'duetHelp'])
     for (const l of ['en', 'tr']) assert.ok(tables[l][key], `${l} has ${key}`);
@@ -27,10 +29,11 @@ test('registry: ids and bits are unique, each has a group, a reward above 1, an 
 
 test('stacking: rewards multiply, are capped at CAP and rounded; conflicts are dropped; order does not matter', () => {
   assert.equal(M.reward([]), 1);
-  assert.equal(M.reward(['tide']), M.byId.tide.reward);
-  assert.equal(M.reward(['tide', 'gale']), Math.round(100 * M.byId.tide.reward * M.byId.gale.reward) / 100);
+  assert.equal(M.reward(['tide']), M.price('tide', 'x1'));
+  assert.equal(M.reward(['tide', 'gale']), Math.round(100 * M.price('tide', 'x1') * M.price('gale', 'g30')) / 100);
   assert.deepEqual(M.clean(['gale', 'tide', 'tide', 'nope']), ['tide', 'gale']);
-  assert.equal(M.reward(M.MODS.map(m => m.id)), M.CAP);
+  assert.ok(M.reward(M.MODS.map(m => m.id)) <= M.CAP);
+  assert.equal(M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' }), M.CAP);
   assert.equal(M.clean(['spark', 'moonless']).length, 1);
   assert.equal(M.clean(['duet', 'ice']).length, 1);
   assert.ok(M.clash('spark', 'moonless') && !M.clash('tide', 'gale'));
@@ -91,14 +94,14 @@ test('the night card\'s embers and sight match the sim: Drought leaves about hal
 });
 
 test('dare link: every stack survives encode/decode and linkMods/modsOf; junk decodes to nothing', () => {
-  const ids = M.MODS.map(m => m.id);
+  const ids = M.OLD;
   for (let mask = 0; mask < 2 ** ids.length; mask++) {
     const stack = M.clean(ids.filter((_, i) => mask >> i & 1));
-    assert.deepEqual(M.decode(M.encode(stack)), stack);
+    assert.deepEqual(M.clean(M.decode(M.encode(stack))), stack);
     const href = M.linkMods('https://example.test/lantern/?d=abc&lang=en', stack);
-    assert.deepEqual(M.modsOf(new URL(href).search), stack);
-    if (stack.length) assert.match(href, /[?&]mods=[0-9a-z]+/); else assert.doesNotMatch(href, /mods=/);
+    assert.deepEqual(M.clean(M.modsOf(new URL(href).search)), stack);
+    if (stack.length) assert.match(href, /[?&]knobs=[0-9a-z]+/); else assert.doesNotMatch(href, /mods=|knobs=/);
   }
-  for (const junk of ['', 'ZZ', '-1', '1234567', '1.5', null]) assert.deepEqual(M.decode(junk), []);
-  assert.deepEqual(M.decode((2 ** 30).toString(36)), [], 'unknown bits are ignored');
+  for (const junk of ['', 'ZZ', '-1', '1234567', '1.5', null]) assert.deepEqual(M.clean(M.decode(junk)), []);
+  assert.deepEqual(M.clean(M.decode((2 ** 30).toString(36))), [], 'unknown bits are ignored');
 });

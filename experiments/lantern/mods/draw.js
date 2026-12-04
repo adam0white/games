@@ -4,47 +4,74 @@
 // second hull is the page's: boatAt in 2D, view3d's twin in 3D). Spark and Moonless darken the river through the flame (s.light), which
 // every view already draws; Restless rocks swing in the sim, so every view draws them.
 import { centre, half } from '../sim.js?v=24';
-import { jet, water } from './tide.js?v=1';
-import { gust } from './gale.js?v=1';
-import { frac } from './util.js';
+import { jet, water } from './tide.js?v=3';
+import { gust } from './gale.js?v=2';
+import { frac } from './util.js?v=2';
+
+// Round seventeen: the work a frame does here is counted (scripts/lantern-round17.test.mjs): the channel is one polygon with one
+// gradient, the flecks and the wind streaks are one path each, and each lee is one drawImage of a sprite made once.
+let leeSprite = null;
+function lee() {
+  if (leeSprite !== null) return leeSprite;
+  const c = globalThis.OffscreenCanvas ? new OffscreenCanvas(32, 64) : globalThis.document?.createElement('canvas');
+  if (!c) return (leeSprite = false);
+  c.width = 32; c.height = 64;
+  const x = c.getContext('2d'); x.scale(1, 2);
+  const lg = x.createRadialGradient(16, 16, 0, 16, 16, 16); lg.addColorStop(0, 'rgba(255,210,130,.25)'); lg.addColorStop(1, 'rgba(255,210,130,0)');
+  x.fillStyle = lg; x.fillRect(0, 0, 32, 32);
+  return (leeSprite = c);
+}
 
 export function marks(g, r, at, unit, now, { bot, top, dpr = 1 }) {
   if (!r?.mods.length) return;
   const s = r.s, tt = now / 1000, on = id => r.ids.includes(id);
   g.save();
   if (on('tide')) {
-    // The channel: a band of bright water that winds from bank to bank; flecks in it run ahead of the boat.
+    // The channel: a band of bright water that winds from bank to bank, fading out towards the top; flecks in it run ahead of the boat.
     g.globalCompositeOperation = 'lighter';
-    const edge = (y, side) => at(centre(s, y) + half(s, y) * Math.max(-1, Math.min(1, jet(s, y) + side * 0.3)), y);
-    for (let y = bot; y < top; y += 0.06) {
-      const a = edge(y, -1), b = edge(y, 1), c = edge(y + 0.061, 1), d = edge(y + 0.061, -1), fade = Math.min(1, (top - y) / 0.6);
-      g.fillStyle = `rgba(150,215,255,${0.16 * fade})`; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.lineTo(...d); g.closePath(); g.fill();
+    // Round seventeen: drawn where it acts. The speed ramps from the channel's middle to ±0.5 of the half-width (tide.js water), so the
+    // band is two layers: the whole ±0.5 faintly and the middle ±0.25 (where the rush is past one half) again on top, a soft edge.
+    const edge = (y, side, w) => at(centre(s, y) + half(s, y) * Math.max(-1, Math.min(1, jet(s, y) + side * w)), y);
+    const a = at(centre(s, top), top), b = at(centre(s, top), top - 0.6), fade = g.createLinearGradient(a[0], a[1], b[0], b[1]);
+    fade.addColorStop(0, 'rgba(150,215,255,0)'); fade.addColorStop(1, 'rgba(150,215,255,0.09)');
+    g.fillStyle = fade;
+    for (const w of [0.5, 0.25]) {
+      g.beginPath();
+      for (let y = bot; y <= top + 0.03; y += 0.06) { const p = edge(Math.min(y, top), -1, w); g.lineTo(p[0], p[1]); }
+      for (let y = top; y >= bot - 0.03; y -= 0.06) { const p = edge(Math.max(y, bot), 1, w); g.lineTo(p[0], p[1]); }
+      g.closePath(); g.fill();
     }
-    g.lineCap = 'round'; g.lineWidth = 2 * dpr;
-    for (let i = Math.floor(bot * 9); i < top * 9; i++) for (const lane of [-0.18, 0, 0.18]) {
+    g.lineCap = 'round'; g.lineWidth = 2 * dpr; g.strokeStyle = 'rgba(225,245,255,.4)'; g.beginPath();
+    for (let i = Math.floor(bot * 9); i < top * 9; i++) for (let lane = -0.18; lane < 0.19; lane += 0.18) {
       const y = i / 9 + ((tt * 0.45 + frac(i) * 0.3) % (1 / 9)), x = centre(s, y) + half(s, y) * (jet(s, y) + lane);
-      const p = at(x, y), q = at(x, y - 0.05); g.strokeStyle = 'rgba(225,245,255,.4)'; g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke();
+      const p = at(x, y), q = at(x, y - 0.05); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]);
     }
+    g.stroke();
     // Lees: still, warm water behind each rock, which relights the wick.
     g.globalCompositeOperation = 'source-over';
+    const sprite = lee();
     for (const k of s.rocks) {
       if (!k.on || k.y < bot - 0.7 || k.y > top) continue;
       const [X, Y] = at(k.x, k.y + k.rad + 0.2), R = Math.max(4 * dpr, (k.rad + 0.045) * unit);
+      if (sprite) { g.drawImage(sprite, X - 2 * R, Y - 4 * R, 4 * R, 8 * R); continue; }
       const lg = g.createRadialGradient(X, Y, 0, X, Y, R * 2); lg.addColorStop(0, 'rgba(255,210,130,.25)'); lg.addColorStop(1, 'rgba(255,210,130,0)');
       g.fillStyle = lg; g.beginPath(); g.ellipse(X, Y, R, R * 2, 0, 0, 6.283); g.fill();
     }
     const w = r.tide ?? water(s, s.x, s.y);
     if (w.lee > 0.2) { const [X, Y] = at(s.x, s.y); g.strokeStyle = `rgba(255,220,150,${0.6 * w.lee})`; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(X, Y, 0.06 * unit, 0, 6.283); g.stroke(); }
   }
-  if (on('gale')) {
-    // Wind: pale streaks blowing across the river the way the gust pushes, thicker as it blows harder.
-    const w = gust(s), n = Math.abs(w);
-    g.strokeStyle = `rgba(220,235,255,${0.12 + 0.3 * n})`; g.lineWidth = 1.5 * dpr; g.lineCap = 'round';
+  if (on('gale') && r.v.gale.gale) {
+    // Wind: pale streaks blowing across the river the way the gust pushes, thicker as it blows harder (Calm draws nothing).
+    const w = gust(s), n = Math.abs(w) * r.v.gale.gale / 0.3, dir = Math.sign(w || 1);
+    g.strokeStyle = `rgba(220,235,255,${Math.min(0.5, 0.12 + 0.3 * n)})`; g.lineWidth = 1.5 * dpr; g.lineCap = 'round'; g.beginPath();
     for (let i = Math.floor(bot * 5); i < top * 5; i++) {
-      const y = i / 5 + frac(i * 3.1) * 0.15, c = centre(s, y), h = half(s, y), u = ((frac(i * 7.7) + tt * 0.6 * Math.sign(w || 1)) % 1 + 1) % 1;
-      const x = c - h + 2 * h * u, len = 0.04 + 0.08 * n, a = at(x, y), b = at(x + Math.sign(w || 1) * len, y);
-      g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
+      const y = i / 5 + frac(i * 3.1) * 0.15, c = centre(s, y), h = half(s, y), u = ((frac(i * 7.7) + tt * 0.6 * dir) % 1 + 1) % 1;
+      const x = c - h + 2 * h * u, len = 0.04 + 0.08 * Math.min(2, n), a = at(x, y), b = at(x + dir * len, y);
+      g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]);
+      const h1 = at(x + dir * (len - 0.025), y + 0.014), h2 = at(x + dir * (len - 0.025), y - 0.014); // an arrowhead: which way it blows (round seventeen, a blind phone player)
+      g.moveTo(h1[0], h1[1]); g.lineTo(b[0], b[1]); g.lineTo(h2[0], h2[1]);
     }
+    g.stroke();
   }
   if (on('duet') && r.x2 != null) {
     // The rope between the boats: a warm line, red and shaking while a rock snags it.
