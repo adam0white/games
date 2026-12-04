@@ -560,7 +560,7 @@ const GAMES = {
     await page.evaluate(() => { const s = window.lanternSim(); s.t = -1; s.extra = 0; s.light = 0.0001; s.warm = 0; }); // a score of 0 stays off the leaderboard
     await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'endless run without stats ends'); await page.click('#toMenu');
     assert.match(await page.textContent('#ready'), /Hearts 1/, 'the stat still waits after an endless run');
-    await page.click('#play'); st = await state(); assert.equal(st.hearts, 2, 'the stat is on for this run'); assert.ok(!st.on.includes('boost'), 'a switched-off ability is not in the river');
+    await page.click('#play'); st = await state(); assert.equal(st.hearts, (await page.evaluate(() => window.lanternSet().gentle)) ? 3 : 2, 'the stat is on for this run (a gentle river adds its spare heart; round fifteen: the saved River choice is no longer read)'); assert.ok(!st.on.includes('boost'), 'a switched-off ability is not in the river');
     assert.equal((await saved())['lantern-stats'], '{}', 'the stat is used up when the run starts');
     await page.evaluate(() => { window.lanternSim().light = 0.0001; }); await until(page, () => !window.lanternState().playing, 'stat run ends');
     await until(page, () => window.lanternState().screen === 'card', 'end card'); await page.click('#toMenu');
@@ -2030,7 +2030,7 @@ const GAMES = {
     // 400% zoom: 320 CSS px wide. Nothing covers Play, for a new or a returning player.
     for (const fresh of [true, false]) {
       await page.setViewportSize({ width: 320, height: 200 });
-      await page.evaluate(fresh => { localStorage.clear(); if (!fresh) { localStorage.setItem('lantern-night', '2'); localStorage.setItem('lantern-tutorial', '1'); } }, fresh); await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'reload at 320 px');
+      await page.evaluate(fresh => { localStorage.clear(); localStorage.setItem('lantern-howto-seen', '1'); if (!fresh) { localStorage.setItem('lantern-night', '2'); localStorage.setItem('lantern-tutorial', '1'); } }, fresh); // round fifteen: a new player past How to play await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'reload at 320 px');
       const hit = await page.evaluate(() => { const b = document.getElementById('play'), r = b.getBoundingClientRect(); return [0.1, 0.5, 0.9].every(f => b.contains(document.elementFromPoint(r.x + r.width * f, r.y + r.height / 2))) && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
       assert.ok(hit, `Play is whole and uncovered at 320x200 (${fresh ? 'new' : 'returning'} player)`);
     }
@@ -2076,9 +2076,10 @@ const GAMES = {
     // Six of the nine pairs play in 3D, which headless Chromium draws at about ten frames a second; ?ripples=0 holds the water still,
     // which this check does not look at ('lantern ripples' does), so each step costs less.
     await page.goto(`${base}/lantern/?lang=en&ripples=0`);
+    await page.evaluate(() => localStorage.setItem('lantern-howto-seen', '1')); await page.reload(); // round fifteen: a new player past How to play
     const state = () => page.evaluate(() => window.lanternState());
     const open = async () => {
-      if (!(await page.isVisible('#toSettings'))) await page.click('#moreOptions');
+      await until(page, () => window.lanternState?.().screen === 'menu', 'menu'); // round fifteen: Settings is on the menu for everyone
       await page.click('#toSettings');
       await page.click('#toView');
     };
@@ -2228,7 +2229,8 @@ const GAMES = {
       const tall = box.scrollHeight > box.clientHeight + 1, scrolls = tall && ['auto', 'scroll'].includes(getComputedStyle(box).overflowY);
       if (tall && !(scrollOk && scrolls)) problems.push(`${sel} ${scrolls ? 'scrolls' : 'clips'} (${box.scrollHeight} > ${box.clientHeight})`);
       if (scrolls) box.scrollTop = box.scrollHeight;
-      for (const el of [...box.querySelectorAll('button')].filter(el => el.getClientRects().length)) {
+      const view = box.getBoundingClientRect(); // a card that scrolls: buttons wholly or partly scrolled out of it are reached by scrolling (round fifteen: Settings at 844x390)
+      for (const el of [...box.querySelectorAll('button')].filter(el => el.getClientRects().length).filter(el => !scrolls || (el.getBoundingClientRect().top >= view.top - 0.5 && el.getBoundingClientRect().bottom <= view.bottom + 0.5))) {
         const r = el.getBoundingClientRect(), name = el.id || el.textContent.trim().slice(0, 16);
         if (r.height < 44) problems.push(`${name} is ${Math.round(r.height)} px tall`);
         if (r.top < 0 || r.bottom > innerHeight + 0.5 || r.left < 0 || r.right > innerWidth + 0.5) problems.push(`${name} is off the screen`);
@@ -2396,9 +2398,11 @@ const GAMES = {
         // the strip's height (at most 24% of the screen); it is now each panel's top (in the bottom 30%), and riverClear is new.
         const panels = [...document.querySelectorAll('#recordMenu > *')].map(el => el.getBoundingClientRect()), s = window.lanternSim(), c = window.lanternCentre();
         const riverL = window.lanternAt(c - 0.27, s.y)[0], riverR = window.lanternAt(c + 0.27, s.y)[0];
-        return { low: panels.every(b => b.top >= 0.7 * innerHeight), riverClear: panels.every(b => b.right <= riverL || b.left >= riverR), full: Boolean(notice && notice.getClientRects().length && /180/.test(notice.textContent)), sideBySide: sw.top < rec.bottom && sw.left > rec.left + rec.width / 2, switch44: sw.height >= 44, clear, on: document.querySelector('#recordMenu .lab-toggle input').checked };
+        // Round fifteen: everyone sees the whole menu, its modes on the right, so the notice and its switch are one panel under Play, on the left;
+        // "low" is now that panel resting on the bottom edge below Play (the Turkish notice is taller than 30% of a 375 px screen).
+        return { low: panels.every(b => b.bottom >= innerHeight - 16 && b.top >= document.getElementById('play').getBoundingClientRect().bottom), riverClear: panels.every(b => b.right <= riverL || b.left >= riverR), full: Boolean(notice && notice.getClientRects().length && /180/.test(notice.textContent)), left: rec.right <= innerWidth / 2 && sw.top >= rec.top && sw.bottom <= rec.bottom + 0.5, switch44: sw.height >= 44, clear, on: document.querySelector('#recordMenu .lab-toggle input').checked };
       });
-      assert.deepEqual(strip, { low: true, riverClear: true, full: true, sideBySide: true, switch44: true, clear: true, on: true }, `${size.width}x${size.height} ${lang}: the first visit's notice strip`);
+      assert.deepEqual(strip, { low: true, riverClear: true, full: true, left: true, switch44: true, clear: true, on: true }, `${size.width}x${size.height} ${lang}: the first visit's notice strip`);
     }
     await page.setViewportSize(upright);
   },
@@ -2571,6 +2575,8 @@ const GAMES = {
         const seen = sel => Boolean(document.querySelector(sel)?.getClientRects().length);
         const entries = ['#play', '#endless', '#daily', '[data-mode="race"]', '[data-mode="flame"]', '#toShop', '#toModes', '#toBoard', '#toSettings', '#toTutor', '#mute', '#menuLanguage'].filter(sel => !seen(sel));
         const gone = ['#tower', '#anew', '#menu button.music', '#pulseBtn'].filter(seen);
+        const rg = document.createRange(); rg.selectNodeContents(document.querySelector('#menu h1')); const ti = rg.getBoundingClientRect(), co = document.getElementById('menuCorner').getBoundingClientRect();
+        if (ti.left < co.right && co.left < ti.right && ti.top < co.bottom && co.top < ti.bottom) out.push('the title runs under the sound and language buttons');
         return { out, entries, gone, gameMode: /Game mode/i.test(document.getElementById('menu').innerText), experiments: document.querySelector('#toModes b')?.textContent };
       });
       const label = `${q} ${width}x${height}`;
@@ -2893,7 +2899,7 @@ const GAMES = {
     await open(page, { ...returning, 'lantern-bank': '40' }); await menuUp(page); await page.click('#toShop'); await until(page, () => window.lanternState().screen === 'shop', 'shop');
     const tab = await page.context().newPage(); await tab.goto(`${base}/lantern/`); await tab.evaluate(() => localStorage.setItem('lantern-bank', '5')); await tab.close();
     await until(page, () => document.getElementById('bank2').textContent === '5', 'the shop shows the other tab\'s bank');
-    assert.equal(await page.locator('[data-stat]:not([disabled])').count(), 0, 'nothing is affordable at 5');
+    assert.equal(await page.locator('[data-stat]:not([disabled]):not([aria-disabled="true"])').count(), 0, 'nothing is affordable at 5'); // round fifteen: short buttons are aria-disabled, so a press can say why
     await page.evaluate(() => { localStorage.setItem('lantern-bank', '12'); document.querySelector('[data-stat]').disabled = false; document.querySelector('[data-stat]').click(); });
     assert.equal(await page.evaluate(() => localStorage.getItem('lantern-bank')), '2', 'a buy takes 10 from the saved 12, not from the 5 the shop last drew');
     // 6. F22 and F24: the relay's settings close on Escape and give focus back; its language button names a language.
@@ -3714,7 +3720,7 @@ const GAMES = {
       return 'no retry';
     });
     assert.equal(why, 'drift', 'carried off the lane by the river, not steered');
-    assert.ok(/tutorial\.js\?v=10/.test(await page.content()), 'the page loads that tutorial.js');
+    assert.ok(/tutorial\.js\?v=11/.test(await page.content()), 'the page loads that tutorial.js');
   },
   async 'lantern round four'(page) {
     // The third pair of blind first players (2026-12-01): EN at 390x844 upright, TR at 844x390 on its side. Each fix has a line here.
@@ -4098,7 +4104,7 @@ const GAMES = {
     await page.click('#go'); await until(page, () => window.lanternState().playing, 'again'); await end(16); await until(page, () => window.lanternState().screen === 'card', 'a better card');
     assert.equal(await page.textContent('#resultBest'), 'New personal best!');
     // A gentle river and a bought Hearts +1: three hearts, not two.
-    await open({ ...returning, 'lantern:set:river': 'gentle', 'lantern-stats': '{"hearts":1}' }); await play();
+    await open({ ...returning, 'lantern:set:river~def': 'gentle', 'lantern-stats': '{"hearts":1}' }); await play(); // round fifteen: the river is the player's default; a saved choice is no longer read
     assert.equal(await page.evaluate(() => window.lanternState().hearts), 3, 'gentle river plus Hearts +1');
     assert.equal(await page.textContent('#hearts'), '♥♥♥');
     // The shop: a purchase writes its line without moving a button.

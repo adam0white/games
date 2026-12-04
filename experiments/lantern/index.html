@@ -313,6 +313,7 @@
   #menu .opt.tile { margin: 0; min-width: 0; opacity: 1; }
   #menu button.tile { box-sizing: border-box; width: 100%; max-width: none; min-width: 0; min-height: 52px; margin: 0; padding: .2em .5em; border-radius: 16px; background: #ffffff18; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
   #menu button.tile b { display: block; font-weight: normal; font-size: 1.05em; color: #ffd9a0; }
+  @media (max-width: 240px) { #menu button.tile b { font-size: .95em; } #menu button.tile { padding-inline: .3em; } } /* 200% zoom on a small phone: "Experiments" fits its tile (round fifteen) */
   #menu button.tile small { display: block; max-width: none; margin: 0; font-size: .72em; opacity: .8; line-height: 1.2; } #menu button.tile small:empty { display: none; }
   #menu button.tile:disabled { opacity: 1; } #menu button.tile:disabled b { opacity: .5; } #menu button.tile small[data-lock] { color: #ffd9a0; opacity: 1; }
   #menu .tilesHead { margin: 2px 0 -3px; padding-left: .5em; font-size: .75em; letter-spacing: .06em; color: #ffd9a0; opacity: .8; text-align: left; }
@@ -325,6 +326,8 @@
   #menu.expanded .foot button { flex: 1 1 0; box-sizing: border-box; min-width: 0; min-height: 44px; margin: 0; padding: .2em .4em; font-size: .85em; line-height: 1.15; border-color: #ffd9a044; }
   #menu.expanded #viewNote { margin: 0; }
   #menu.expanded h1 { font-size: 2.2em; line-height: 44px; }
+  @media (orientation: portrait) and (min-width: 301px), (min-height: 501px) and (min-width: 301px) { #menu.expanded h1 { box-sizing: border-box; padding: 0 128px 0 52px; text-align: left; font-size: min(2.2em, 8.2vw); white-space: nowrap; } } /* round fifteen: the sound and language buttons share the top right corner, so the title starts after the notes button and stops before them */
+  .squeezed { display: none !important; } /* round fifteen: a menu line dropped where it would run over the boat (menuRoom) */
   #menu.expanded #menuCorner { top: 0; right: 0; }
   body:has(#menu.on.expanded) #notes-button {
     top: max(4px, env(safe-area-inset-top)) !important;
@@ -380,8 +383,8 @@
     #menu.expanded #menuTools { grid-area: 1 / 3; align-self: start; margin: 0; gap: 5px; padding-top: max(4px, env(safe-area-inset-top)); }
     #menu.expanded button.tile { min-height: 46px; } #menu.menuB.expanded button.tile { min-height: 44px; }
     #menu.menuB.expanded #menuTools { gap: 3px; } #menu.menuB .tiles { gap: 3px; } #menu.menuB.expanded .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; } /* on its side Shop and Experiments share a row */
-    #menu.menuB.expanded #recordMenu { justify-self: start; margin-inline: var(--menu-edge) 0; } /* and the notice goes under the night, on the left */
-    #menu.expanded #recordMenu { width: var(--menu-column); justify-self: end; margin-inline-end: var(--menu-edge); }
+    /* round fifteen: the notice goes under the night, on the left; the right column now holds the modes, and a first visit's whole notice covered its last link there */
+    #menu.expanded #recordMenu { width: var(--menu-column); justify-self: start; margin-inline: var(--menu-edge) 0; }
     /* the first visit on its side (round five; round six, 667x375): the notice in the left margin and the switch in the right one, each on its
        own panel no wider than the margin beside the river, so the river and the boat stay in view */
     #menu.compact #recordMenu { width: calc(100% - 2 * var(--menu-edge, 12px)); max-width: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 0; padding: 0 0 env(safe-area-inset-bottom); background: none; text-align: left; }
@@ -999,7 +1002,7 @@ function show(name) {
     if (recording) $(name === 'card' && paused ? 'recordCard' : 'recordMenu').append(recording);
   }
   if (name === 'menu' && !booting) menuSeen = true;
-  if (name === 'menu') { briefNotice(); sideOffer(); }
+  if (name === 'menu') { briefNotice(); sideOffer(); menuRoom(); }
   if ((name === 'menu' || name === 'mode') && !playing) dropRun(); // a run's history entry goes when its menu comes, so Back from the menu leaves the page
   const menuDare = name === 'menu' && dare;
   if (menuDare) {
@@ -1153,8 +1156,20 @@ function menu() {
   const high = whole(store.get('lantern-best-level'), 0, TOP), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: levelsCleared(high) }) : t('tower');
   $('anew').hidden = at <= 1 && !fl; $('anew').dataset.sure = ''; $('anew').textContent = t('anew');
   dayLines(); modeLocks();
-  riverMenu();
+  riverMenu(); menuRoom();
 }
+// Round fifteen: upright, the menu's lines come after its entries, and with every entry on the menu a long night line or the week's river
+// could run over the boat. Each is dropped while it would, the river line first, then the night line, then the stats line; the entries
+// never move. Measured after layout, so any language, width and save fits.
+function menuRoom() {
+  const lines = ['riverLine', 'about', 'ready'].map($); for (const el of lines) el.classList.remove('squeezed');
+  if (sideways || screen !== 'menu') return;
+  requestAnimationFrame(() => {
+    const boatTop = innerHeight * row - (unit / dpr) * 0.09 - 4, low = () => Math.max(0, ...[$('menuTools'), ...lines].filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().bottom));
+    for (const el of lines) if (low() > boatTop && el.getClientRects().length && el.getBoundingClientRect().bottom > boatTop) el.classList.add('squeezed');
+  });
+}
+addEventListener('resize', () => menuRoom());
 // Menu B (?menu=b, round fifteen): the same entries as one column of rows, each with its state on the right, and the tools as plain links.
 const MENU_B = query.get('menu') === 'b';
 let nightSaid = false;
@@ -2089,10 +2104,10 @@ async function riverSend() {
 // The menu's line: asked again at most once a minute; with no answer (no server, a portal copy) the line stays hidden.
 function riverMenu() {
   const line = $('riverLine'); if (PORTAL) { line.hidden = true; return; }
-  line.hidden = !riverNow;
+  line.hidden = !riverNow || newcomer(); // round fifteen: a player who has not played yet sees the whole menu, and the week's river waits for their first run
   if (riverNow) { const l = lang(), head = riverNow.theme === 'solstice' ? riverT(l, 'solstice') + ': ' : ''; line.replaceChildren(riverBar(document, riverNow, l), head + riverText(riverNow, l) + (sharing ? '' : ' · ' + riverT(l, 'join'))); }
   if (Date.now() - riverAt < RIVER_MENU_MS) return;
-  riverAt = Date.now(); fetchRiver().then(a => { const m = riverModel(a); if (m) { riverNow = m; if (screen === 'menu' || screen === 'modes') riverMenu(); } });
+  riverAt = Date.now(); fetchRiver().then(a => { const m = riverModel(a); if (m) { riverNow = m; if (screen === 'menu' || screen === 'modes') { riverMenu(); menuRoom(); } } });
 }
 if (!PORTAL) riverStyle(document);
 window.lanternRiver = () => ({ run: riverRun ? { r: riverRun.r } : null, now: riverNow });
