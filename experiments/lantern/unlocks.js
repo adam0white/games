@@ -6,11 +6,12 @@
 //   range     widens a knob: `steps` (codes of that knob) open at `at`; until then the stepper stops short of them
 //   meta      a knob about the game itself (Bare night); opens like a knob
 //   cosmetic  a look, a sound or a toy (extras.js LOOKS ids; round eighteen-B): `steps` (its codes) open at `at`, a later row widens it
+//   theme     a step of the Theme knob (extras.js THEMES; round twenty): `steps` open at `at`, each after every look the theme uses
 //   beyond    opens when night 50 is beaten (at 50): a knob of mods/index.js (Hull) or a page knob (extras.js BEYOND ids)
 //   reserved  a dawn kept empty on purpose (owner, round eighteen-B: "keep some empty as ideas for future or to keep the surprise
 //             element"). The player is never told a dawn is empty: openedBetween leaves these rows out. Its id names the dawn.
 // Adding an entry needs no UI code: append a row; scripts/lantern-round17.test.mjs and lantern-round18b.test.mjs check each row.
-export const KINDS = ['mode', 'knob', 'range', 'meta', 'cosmetic', 'beyond', 'reserved'];
+export const KINDS = ['mode', 'knob', 'range', 'meta', 'cosmetic', 'beyond', 'reserved', 'theme'];
 export const UNLOCKS = [
   { at: 0, kind: 'mode', id: 'daily' },
   { at: 1, kind: 'mode', id: 'flame' }, // owner, 2026-12-03: "Multiplayer should be an early unlock"
@@ -38,10 +39,12 @@ export const UNLOCKS = [
   { at: 10, kind: 'cosmetic', id: 'trail', steps: ['sparks', 'ribbon'] },
   { at: 12, kind: 'cosmetic', id: 'palette', steps: ['dusk', 'moss'] },
   { at: 13, kind: 'cosmetic', id: 'chime', steps: ['bell', 'pluck'] },
+  { at: 13, kind: 'theme', id: 'theme', steps: ['hearth'] }, // round twenty: themes share dawns that already open something
   { at: 14, kind: 'knob', id: 'boulders' },
   { at: 15, kind: 'reserved', id: 'dawn15' },
   { at: 16, kind: 'cosmetic', id: 'shape', steps: ['star', 'moon'] },
   { at: 17, kind: 'cosmetic', id: 'duck', steps: ['on'] },
+  { at: 17, kind: 'theme', id: 'theme', steps: ['grove'] },
   { at: 18, kind: 'range', id: 'pace', steps: ['x0.35', 'x2.5'] },
   { at: 19, kind: 'reserved', id: 'dawn19' },
   { at: 20, kind: 'cosmetic', id: 'flies', steps: ['on'] },
@@ -53,9 +56,11 @@ export const UNLOCKS = [
   { at: 26, kind: 'range', id: 'gale', steps: ['g80', 'g100'] },
   { at: 27, kind: 'reserved', id: 'dawn27' },
   { at: 28, kind: 'cosmetic', id: 'palette', steps: ['neon', 'ink'] },
+  { at: 28, kind: 'theme', id: 'theme', steps: ['neon'] },
   { at: 29, kind: 'range', id: 'flame', steps: ['x3', 'x0.25'] },
   { at: 29, kind: 'range', id: 'oneheart', steps: ['9'] },
   { at: 30, kind: 'cosmetic', id: 'trail', steps: ['paint'] },
+  { at: 30, kind: 'theme', id: 'theme', steps: ['ink'] },
   { at: 31, kind: 'reserved', id: 'dawn31' },
   { at: 32, kind: 'range', id: 'tide', steps: ['x3'] },
   { at: 32, kind: 'range', id: 'ice', steps: ['s1.6'] },
@@ -72,6 +77,7 @@ export const UNLOCKS = [
   { at: 43, kind: 'reserved', id: 'dawn43' },
   { at: 44, kind: 'range', id: 'boulders', steps: ['x0.4', 'x2'] },
   { at: 45, kind: 'cosmetic', id: 'whale', steps: ['on'] },
+  { at: 45, kind: 'theme', id: 'theme', steps: ['deep'] },
   { at: 46, kind: 'reserved', id: 'dawn46' },
   { at: 47, kind: 'range', id: 'pace', steps: ['x3'] },
   { at: 48, kind: 'reserved', id: 'dawn48' },
@@ -79,6 +85,7 @@ export const UNLOCKS = [
   // Night 50 beaten: the game-breaking group (owner: "Beating the last night should unlock truly game breaking stuff"). The page opens
   // these at a save's 50th dawn (index.html beyondOpen: night 50 at 100%, or a rebirth).
   { at: 50, kind: 'beyond', id: 'hull' },
+  { at: 50, kind: 'theme', id: 'theme', steps: ['arcade'] }, // Big pixels and Font are beyond knobs
   ...['more', 'stretch', 'fine', 'cap', 'floor', 'random', 'colour', 'wire', 'pixel', 'flip', 'giant', 'tiles', 'menuflip', 'font', 'boatname', 'stars', 'polite', 'title'].map(id => ({ at: 50, kind: 'beyond', id })),
 ];
 const KNOBLIKE = ['knob', 'meta', 'beyond'];
@@ -95,9 +102,10 @@ export function stepsOpen(id, codes, dawns, keep = [], rows = UNLOCKS) {
 }
 // What `dawns` opened that `before` had not, in table order: [{kind, id, steps?}].
 export const openedBetween = (before, dawns, rows = UNLOCKS) => rows.filter(r => r.kind !== 'reserved' && r.at > before && r.at <= dawns);
-// Round eighteen-B: a look's open steps at `dawns` (its default first), from its cosmetic rows; [] when none has opened it.
+// Round eighteen-B: a look's open steps at `dawns` (its default first), from its cosmetic rows (round twenty: or theme rows); [] when none
+// has opened it.
 export function looksOpen(id, def, dawns, rows = UNLOCKS) {
-  const got = rows.filter(r => r.kind === 'cosmetic' && r.id === id && r.at <= dawns).flatMap(r => r.steps ?? []);
+  const got = rows.filter(r => (r.kind === 'cosmetic' || r.kind === 'theme') && r.id === id && r.at <= dawns).flatMap(r => r.steps ?? []);
   return got.length ? [def, ...got] : [];
 }
 // The dawns that open something (reserved rows aside), and those kept empty.

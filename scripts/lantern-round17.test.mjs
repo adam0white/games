@@ -9,7 +9,7 @@ import * as M from '../experiments/lantern/mods/index.js?v=6';
 import { PRICE } from '../experiments/lantern/mods/prices.js?v=5';
 import { marks } from '../experiments/lantern/mods/draw.js?v=6';
 import * as F from '../experiments/lantern/mods-fit.mjs';
-import * as U from '../experiments/lantern/unlocks.js?v=2';
+import * as U from '../experiments/lantern/unlocks.js?v=3';
 
 const json = JSON.parse(await readFile(new URL('../experiments/lantern/mods-fit.json', import.meta.url), 'utf8'));
 const story = (n, stats = {}) => S.create(1, n, false, [], stats);
