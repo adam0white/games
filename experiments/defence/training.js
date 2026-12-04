@@ -152,7 +152,8 @@ export function createTraining() {
       }
       advance();
     }
-    finished ||= !!gathered && s.stats.grown > 0 && s.stats.signals > 0 && previewed && s.stats.called > 0;
+    // Done once every exercise has been offered: a lesson the player let pass still counts, or Auto would teach the same run again forever.
+    finished = true;
     return coaching(s, time);
   }
 

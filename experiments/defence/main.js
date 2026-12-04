@@ -1110,7 +1110,7 @@ function nextStory() {
   else { storyFlow.index++; drawStory(); }
 }
 $('storyNext').addEventListener('click', nextStory);
-$('storyArt').addEventListener('click', nextStory);
+$('storyArt').addEventListener('pointerup', nextStory); // a touch on a canvas brings no click here
 $('storySkip').addEventListener('click', endStory);
 for (const [id, back] of [['mapStory', 'map'], ['guideStory', 'guide']]) $(id).addEventListener('click', () => {
   playStory(story.opening(), () => { show(back); $(id).focus({ preventScroll: true }); });
@@ -1230,7 +1230,7 @@ function drawMap(tn) {
   const c = $('bodyMap');
   if (mapPaint) art.bodyMap(c.getContext('2d'), c.width, c.height, reduced ? 0 : tn, mapPaint);
 }
-$('bodyMap').addEventListener('click', e => {
+$('bodyMap').addEventListener('pointerup', e => { // a touch on a canvas brings no click here
   const c = $('bodyMap'), b = c.getBoundingClientRect(), k = Math.min(b.width / 200, b.height / 300), x = (e.clientX - b.left - (b.width - 200 * k) / 2) / k, y = (e.clientY - b.top - (b.height - 300 * k) / 2) / k;
   const hit = ORDER.map(id => [Math.hypot(art.BODY_AT[id][0] - x, art.BODY_AT[id][1] - y), id]).sort((a, b2) => a[0] - b2[0])[0];
   if (hit[0] <= 30) { mapSel = hit[1]; fx('site', voice.select, null); mapLabels(); }

@@ -34,9 +34,16 @@ Tried one Marker correction plus growth on the all-Rusher filler board. It held 
 out a second Eater by the right tissue cell and continuing affordable growth held 45 of 45 in a separate
 controller sweep. A separate codex gave way to short notes in the existing guide.
 
-Nobody has viewed the Round 7 implementation in a browser. The lead’s walk covers the new cards, the
-map’s tap targets, training, and the shield states in both languages. The 8 ms field budget still needs a
-trace from a phone. See [the handoff report](../../DEFENSE-REPORT.md) for the screen list.
+The lead walked the round in a browser with `walks/layout.mjs`: 390x844 and 320x568 in English, 390x844 in
+Turkish, and 390x844 in WebKit with reduced motion. All four walks pass. The walk found four faults, now fixed.
+A touch on the body map or on a story card's picture did nothing, because a touch on those brings no `click`;
+both listen for `pointerup`. Training was marked done only when the player performed every exercise, so a
+player who let one lesson pass was taught again on every new Gut run; it is now done once every exercise has
+been offered. The Shield label ran past the round button at 320 wide and in Turkish; it wraps. The walk's own
+taps raced the redraw; it waits. After the fixes all 243 Node checks pass, the mutation run catches 212 of 212,
+and the 40-seed bot output is byte-identical to the output before the round. The 8 ms field budget still needs
+a trace from a phone. Open: in a forced fixture two notes can overlap the vessel arc, and the body figure on
+the map is small at 390 wide.
 
 ## Round 6 (2026-12-03, version 0.5.0)
 

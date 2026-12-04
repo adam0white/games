@@ -218,13 +218,13 @@ try {
   const tapPoint = ({ x, y }) => page.touchscreen.tap(x, y);
   const choose = async n => {
     const s = await state();
-    if (s.sel !== n && s.niches[n]) await tapPoint(s.niches[n]);
+    if (s.sel !== n && s.niches[n]) { await tapPoint(s.niches[n]); await wait(350); }
   };
   const clear = async () => {
     const s = await state();
-    if (s.sel !== null) await tapPoint(s.niches[s.sel]);
+    if (s.sel !== null) { await tapPoint(s.niches[s.sel]); await wait(350); }
   };
-  const pressTwice = async id => { await page.tap(`#${id}`); await page.tap(`#${id}`); };
+  const pressTwice = async id => { await page.tap(`#${id}`); await wait(250); if (await page.locator(`#${id}`).isVisible() && await page.locator(`#${id}`).isEnabled()) await page.tap(`#${id}`, { timeout: 3000 }).catch(() => {}); await wait(250); };
   const lessonFit = async (name, button = null, point = false) => {
     const problem = await textFits('#trainingText');
     must(!problem, `${name}: training text ${problem}`);
@@ -308,8 +308,10 @@ try {
   await page.tap('#status');
   await lessonFit('H-call-confirm', '#status');
   await page.tap('#status');
-  await page.waitForFunction(wave => window.defenceState().wave > wave, calledFrom);
-  await page.waitForFunction(() => localStorage.getItem('defence:training:done:v1') === '1');
+  // The confirmation lapses after a few seconds, and the screenshot above takes part of them: ask again if it did.
+  for (let n = 0; n < 3 && !(await page.waitForFunction(wave => window.defenceState().wave > wave, calledFrom, { timeout: 4000 }).then(() => true, () => false)); n++) { await page.tap('#status'); await wait(300); await page.tap('#status'); }
+  must((await state()).wave > calledFrom, 'H: the taught Call did not bring the wave');
+  must(await page.waitForFunction(() => localStorage.getItem('defence:training:done:v1') === '1', null, { timeout: 8000 }).then(() => true, () => false), `H: training was not marked done after the Call (${JSON.stringify((await state()).training)})`);
 
   await start(trainingOn);
   await playSeeded();
@@ -326,6 +328,7 @@ try {
   await page.tap('#play');
   await openScreen('play');
   await page.waitForFunction(() => window.defenceState().training?.key === 'guard');
+  await page.waitForSelector('#guard', { state: 'visible', timeout: 5000 }).catch(async () => { await shot('I-shield-missing'); console.log('guard hidden', JSON.stringify(await page.evaluate(() => ({ g: document.querySelector('#guard').hidden, slot: document.querySelector('#guardSlot').hidden, st: window.defenceState() }))).slice(0, 900)); });
   await lessonFit('I-shield-unlock', '#guard');
   const vessel = (await state()).trainingPoint;
   must(vessel !== null && vessel.y > VH / 2 && vessel.y < VH - 96, 'I: the training ring misses the visible vessel');

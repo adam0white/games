@@ -394,3 +394,6 @@ body.side #trainingNote { left: 8px; transform: none; width: min(205px, calc((10
   .storyCopy { min-height: 0; }
   .storyActions { clear: both; }
 }
+
+/* The shield label wraps instead of running past the round button on a narrow phone. */
+#guard b { white-space: normal; display: block; text-wrap: balance; }
