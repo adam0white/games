@@ -2542,7 +2542,8 @@ unchanged.
 and spark turn the modifier on; the "a mode played from a link stays open" step dropped); `lantern round fifteen` parts 1 and 2 (no
 `?menu=b`; the tile is Modifiers; the sheet holds Tide, Spark and Duet); the Turkish erase check (modifier names, not mode buttons); the
 360x640 Back row (the night card's last line, not Duet's lock line); the sheet order check (group order, the shut row's line); the
-sideways sheet (it may scroll, and then says so); the late-module check uses Race, not Spark; every old-page link adds `&old=1`. New:
+sideways sheet (it may scroll, and then says so); the late-module check uses Race, not Spark; round thirteen F16 (Spark's lock is read from the sheet's button); every old-page link
+adds `&old=1`, including round fourteen part 1's template. New:
 `lantern round sixteen` (menu groups, sheet rows, save keys, clash, night card, honest bottoms on Modifiers, Shop, Settings and
 Leaderboard at 360x640, 390x844, 414x774, 844x390 and 1280x800, ?mode=tide, a stacked run's HUD, result, parts, record and dare link).
 
@@ -2591,11 +2592,12 @@ Known artefacts and open tuning (unresolved, measured only by bots):
 - One heart with stats clears 0% at night 50; gale+ice+skittish pays little past night 10. Both are honest but harsh.
 
 **Performance** (`perf.mjs`, headless Chromium, 414x774, 6x CPU throttle; rAF work p95 and frame p95, ms; headless frames are vsync
-bound at 66.7 or 100 ms, so frame p95 is coarse). Before (origin): story 2D 2.4 and 2.5, 66.7; story 3D 4.9 and 5.2, 100.1; old Tide
-page 4.7 and 4.1; old Spark page 3.1 and 3.0. After: plain story 2D 4.7 and 5.5 (noise: runs differ), story 3D 2.1 (ended early) and
-5.6, 100.1; stacked tide+gale+restless 2D 6.7 and 2.9, 3D 6.8 and 7.1 with frame p95 116.7 and 133.3. So a stacked 3D run costs about
-1.5 to 2 ms more rAF work at 6x throttle than plain 3D (about 0.3 ms unthrottled). The owner's 25-33 ms p95 on the phone was not
-reproduced here; the stacked run on a phone is unverified.
+bound at 66.7 or 100 ms, so frame p95 is coarse). Before (origin): story 2D work 2.4 and 2.5, frame 66.7 (both runs ended on the result
+card, so they measured less play); story 3D 4.9 and 5.2, frame 100.1; old Tide page 4.7 and 4.1; old Spark page 3.1 and 3.0. After:
+plain story 2D 4.7 and 5.5 (these stayed in play, so not comparable with the 2.4); plain 3D 5.2-5.6, frame 100.1; stacked
+tide+gale+restless 2D 6.7 and 2.9 (the second ended early), frame 83-100; stacked 3D work 6.8 and 7.1, frame p95 116.7 and 133.3.
+Reading: a stacked 3D run does about 1.5 to 2 ms more rAF work at 6x throttle than plain 3D, and its frame p95 rose from 100.1 to
+116.7-133.3. That is a possible regression, unverified on a phone; the owner's 25-33 ms p95 was not reproduced here.
 
 **Decisions and rejected options.**
 - Factors go through `s.calm` and the Wick stat around the plain `step`, so sim.js stays byte-identical (parity 0 differ) and an empty
@@ -2613,9 +2615,10 @@ embers"; Spark loses the old page's afterglow, stars and fireflies; Duet's input
 reward value; the night card always open in the sheet rather than behind a button; the first-dawn "Modifiers are open" line.
 
 **Unverified.** Phone frame times for a stacked run (desktop headless only); bots for Spark and Moonless clear rates (bots ignore light);
-Duet with two real thumbs on a phone (checked with keyboard and synthetic touches); the Turkish modifier rules read by a native speaker.
+Duet with two real thumbs on a phone (checked only by the smoke run and a 3D render of the twin boat); the Turkish modifier rules read by a native speaker.
 
 **Results (final tree).** Node tests 384 pass; lab-ai 163 pass (lab-ai unchanged, no deploy needed); `npm run check:lane` exit 0;
 `bots.mjs 30`, parity (P1 0 of 357,452 ticks differ; P2 240 of 240), `first-minute.mjs`, the five mode bots exit 0; the full phone
-`lantern` run passes on Chromium 33 of 33 and WebKit 33 of 33 (5-minute loads 3.3 and 4.3). The new `lantern round sixteen` check
-must fail on origin/main: origin's index.html has no `#ownGroup`, `#modList` or `mod_*` keys (read, not run).
+`lantern` run passes on Chromium 33 of 33 and WebKit 33 of 33 (5-minute loads 3.3 and 4.6). The new `lantern round sixteen` check
+fails on origin/main 706aebdc (run with this phone.mjs in a scratch worktree): first failure "?lang=en: the menu's two groups"
+(`apart: false`, no 'Your nights' heading). Later parts were not reached; they assert things origin lacks (`#modList`, `mod_*` keys).
