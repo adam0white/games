@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import * as real from './sim.js';
 import * as realSaves from './saves.js';
 import * as net from './net.js';
-import { tables, BANK as REAL_BANK, OPTION, DETAIL, CUE, FILLED, FUN, ANIMALS, source } from './words.js';
+import { tables, BANK as REAL_BANK, OPTION, OLD, DETAIL, CUE, FILLED, FUN, ANIMALS, source } from './words.js';
 import { ICONS } from './art.js';
 import { pairPlay, CODE } from './bots.mjs';
 import * as realExtra from './extra.js';
@@ -387,8 +387,8 @@ await line('8. colour contrast: the white tick on every swatch, and the band tex
 // ---------------------------------------------------------------- 9. two phones: the real table rules, the real wire
 const P = [{ name: 'Ada', colour: 'teal', details: { age: '25', gender: 'n', tags: ['cooks', 'parent'] } }, { name: 'Bo', colour: 'teal', details: { age: '35', gender: 'n', tags: ['parent', 'pets'] } }];
 // The second player is slow (answers on every fifth step), so one phone has locked long before the other.
-const slow = (seat, i, q, step) => (seat === 1 && step % 5 ? null : answer(seat, i));
-const answer = (seat, i) => ({ self: (i + seat) % 6, guess: (i + 2 * seat + (i % 3 === 0 ? 1 : 0)) % 6 }); // 4 and 5: none, something else
+const slow = (seat, i, q, step) => (seat === 1 && step % 5 ? null : answer(seat, i, q));
+const answer = (seat, i, q) => { const n = q?.opts.length ?? 5; return { self: (i + seat) % n, guess: (i + 2 * seat + (i % 3 === 0 ? 1 : 0)) % n }; }; // the last one is "None of these" (not on the fixed questions)
 // What a phone could learn early: before seat s has locked question r, can the list it holds tell it the other's answers?
 function peekProbe(found) {
   return ({ bots, table, seat, view, t }) => {
@@ -412,7 +412,7 @@ const twoProblems = run => {
   if (run.keys[0] !== run.keys[1] || !run.keys[0]) out.push('the two phones hold different pair keys');
   if (a.qs.join() !== b.qs.join()) out.push('the two phones drew different questions');
   if (JSON.stringify(a.picks) !== JSON.stringify(b.picks)) out.push('the two phones see different answers');
-  a.picks.forEach((p, i) => { for (const s of [0, 1]) { const want = answer(s, i), q = Q.get(a.qs[i]); if (!p[s] || p[s].self !== q.opts[want.self].id || p[s].guess !== q.opts[want.guess].id) out.push(`q${i} seat ${s}`); } });
+  a.picks.forEach((p, i) => { for (const s of [0, 1]) { const q = Q.get(a.qs[i]), want = answer(s, i, q); if (!p[s] || p[s].self !== q.opts[want.self].id || p[s].guess !== q.opts[want.guess].id) out.push(`q${i} seat ${s}`); } });
   if (a.colours.join() !== b.colours.join() || a.colours[0] === a.colours[1]) out.push(`colours ${a.colours} / ${b.colours}`);
   if (a.names.join() !== 'Ada,Bo' || b.names.join() !== 'Ada,Bo') out.push('names');
   const drawn = details => real.newGame(BANK, { seed: run.table.seed, details }).qs.join();
@@ -446,7 +446,7 @@ await line('9. a reload mid-game: each phone finds its own locked answers again 
   const t = { code: CODE, game: two.table.game, seed: two.table.seed };
   for (const seat of [0, 1]) {
     const got = net.ownPicks(two.views[seat], { seat, salt: two.bots[seat].salt, t });
-    for (let i = 0; i < real.N; i++) assert.deepEqual(got[i], answer(seat, i), `seat ${seat} q${i}`);
+    for (let i = 0; i < real.N; i++) assert.deepEqual(got[i], answer(seat, i, Q.get(two.bots[seat].game.qs[i])), `seat ${seat} q${i}`);
   }
 });
 // The hidden cheat sheet: the code's maker (seat 0 here) ticks "keep the gift ideas for me". The flag travels inside the
@@ -475,7 +475,7 @@ await line('9b. the page builds a sheet only through mayShowSheet(), which check
 // Stop early on two phones: a VOTE from one phone does not stop; both do. Votes go after the third question.
 const wireStop = async (M, who) => {
   let started = false;
-  return pairPlay({ seed: 31, players: P, answer: (seat, i) => (i < 3 || started ? answer(seat, i) : null), fns, M,
+  return pairPlay({ seed: 31, players: P, answer: (seat, i, q) => (i < 3 || started ? answer(seat, i, q) : null), fns, M,
     more: (seat, bot) => { if (bot.game && Object.keys(bot.picks).length >= 3 && bot.view?.opens[2]?.[0] && bot.view?.opens[2]?.[1]) started = true; return started ? { votes: { stop: who.includes(seat) ? 1 : 0, more: 0, finish: 0 } } : {}; } });
 };
 const wireStopProblems = async M => {
@@ -559,23 +559,55 @@ await line('11. a whole game takes 5 to 8 minutes on one phone, less on two (est
 
 // ---------------------------------------------------------------- 12. the bank and the words
 const extraProblems = bank => {
-  const out = [], both = bank.filter(q => q.opts.some(o => o.id === q.id + '.none') && q.opts.some(o => o.id === q.id + '.other'));
-  if (both.length < 0.9 * bank.length) out.push(`only ${both.length} of ${bank.length} questions offer "none" and "something else"`);
-  for (const q of bank) if (q.opts.length !== (q.fixed ? 4 : 6)) out.push(`${q.id}: ${q.opts.length} options`);
+  const out = [], both = bank.filter(q => q.opts.some(o => o.id === q.id + '.none'));
+  if (both.length < 0.9 * bank.length) out.push(`only ${both.length} of ${bank.length} questions offer "None of these"`);
+  for (const q of bank) { if (q.opts.length !== (q.fixed ? 5 : 6)) out.push(`${q.id}: ${q.opts.length} options`); if (q.opts.some(o => o.id === q.id + '.other')) out.push(`${q.id}: "something else" is offered again`); }
   return out;
 };
-await line('12. "none of these" and "something else" on most questions (all but the fixed ones), as fixed ids, never typed text', () => { const p = extraProblems(BANK); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); assert.ok(!/<input[^>]*id="other/i.test(file('./index.html')), 'a text box for "something else"'); });
-await line('12. known bad: a bank with no "none" or "something else" is caught', () => assert.ok(extraProblems(REAL_BANK.map(q => ({ ...q, opts: q.opts.filter(o => !real.isExtra(o.id)) }))).length > 0));
-await line('12. bank: at least 100 questions, four answers each (plus none and something else), ids unique, every icon drawn, every answer a trait', () => {
+await line('12. one "None of these" on most questions (all but the fixed ones), as a fixed id, never typed text; "something else" is gone', () => { const p = extraProblems(BANK); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); assert.ok(!/<input[^>]*id="other/i.test(file('./index.html')), 'a text box for "something else"'); });
+await line('12. known bad: a bank with no "None of these" is caught', () => assert.ok(extraProblems(REAL_BANK.map(q => ({ ...q, opts: q.opts.filter(o => !real.isExtra(o.id)) }))).length > 0));
+await line('12. bank: at least 100 questions, five real answers each (plus "None of these"), ids unique, every icon drawn, every answer a trait', () => {
   assert.ok(BANK.length >= 100, `${BANK.length}`);
   const ids = BANK.flatMap(q => [q.id, ...q.opts.map(o => o.id)]); assert.equal(new Set(ids).size, ids.length, 'an id repeats');
-  for (const q of BANK) { assert.equal(q.opts.filter(o => !real.isExtra(o.id)).length, 4, q.id); for (const o of q.opts) { assert.ok(ICONS.includes(o.icon), `${o.id}: no icon ${o.icon}`); assert.ok(o.trait || real.isExtra(o.id), `${o.id}: no trait`); } }
-  for (const q of FUN) { assert.equal(q.opts.length, 4, q.id); for (const o of q.opts) assert.ok(ICONS.includes(o.icon), `${o.id}: no icon ${o.icon}`); }
+  for (const q of BANK) { assert.equal(q.opts.filter(o => !real.isExtra(o.id)).length, 5, q.id); for (const o of q.opts) { assert.ok(ICONS.includes(o.icon), `${o.id}: no icon ${o.icon}`); assert.ok(o.trait || real.isExtra(o.id), `${o.id}: no trait`); } }
+  for (const q of FUN) { assert.equal(q.opts.length, 5, q.id); for (const o of q.opts) assert.ok(ICONS.includes(o.icon), `${o.id}: no icon ${o.icon}`); }
   for (const d of [...CUE.values(), ...FILLED.values()]) assert.ok(ICONS.includes(d.icon), `${d.id}: no icon`);
   assert.ok(FUN.length >= 12 && ANIMALS.length >= 20, `fun ${FUN.length}, animals ${ANIMALS.length}`);
   assert.deepEqual([...CUE.keys()].map(k => k.slice(2)).sort(), [...real.STYLES].sort());
   for (const d of DETAIL.values()) assert.ok(ICONS.includes(d.icon), `${d.id}: no icon`);
   const n = k => BANK.filter(q => q.kind === k).length; assert.ok(n('g') >= 50 && n('w') >= 16 && n('l') >= 24, `g ${n('g')} w ${n('w')} l ${n('l')}`);
+});
+// Round 6 rubric (NOTES.md "The question rubric"): what a check can hold of it.
+const bankProblems = (bank, fun) => {
+  const out = [], LIM = { q: 44, en: 22, tr: 26 };
+  for (const q of [...bank, ...fun]) {
+    const realOpts = q.opts.filter(o => !real.isExtra(o.id));
+    if (realOpts.length < 5) out.push(`${q.id}: ${realOpts.length} real options`);
+    for (const l of ['en', 'tr']) {
+      if (!q[l]?.trim()) out.push(`${q.id}: no ${l}`);
+      if ([...(q[l] ?? '')].length > LIM.q) out.push(`${q.id}: ${l} question is ${[...q[l]].length} long`);
+      const seen = new Set();
+      for (const o of q.opts) {
+        const text = (o[l] ?? '').trim().toLocaleLowerCase(l);
+        if (!text) out.push(`${o.id}: no ${l}`);
+        if (seen.has(text)) out.push(`${o.id}: "${o[l]}" twice in one question`);
+        seen.add(text);
+        if ([...text].length > LIM[l]) out.push(`${o.id}: ${l} option is ${[...text].length} long`);
+      }
+    }
+  }
+  return out;
+};
+await line('12. question quality: at least five real options (no exceptions), no option text twice in a question, both languages, lengths that fit 320 px; the just-for-fun questions too', () => { const p = bankProblems(BANK, FUN); assert.deepEqual(p, [], p.slice(0, 4).join('; ')); });
+await line('12. known bad: a four-option question, a doubled option, a missing Turkish line and an overlong option are each caught', () => {
+  const [a, b, c, d, ...rest] = REAL_BANK, cut = { ...a, opts: a.opts.slice(1) }, twice = { ...b, opts: b.opts.map((o, k) => (k === 1 ? { ...o, en: b.opts[0].en } : o)) };
+  const mute = { ...c, opts: c.opts.map((o, k) => (k === 2 ? { ...o, tr: ' ' } : o)) }, long = { ...d, opts: d.opts.map((o, k) => (k === 0 ? { ...o, en: 'A very long answer that cannot fit' } : o)) };
+  for (const [bad, word] of [[cut, 'real options'], [twice, 'twice'], [mute, 'no tr'], [long, 'long']]) assert.ok(bankProblems([bad, ...rest], []).some(x => x.includes(word)), word);
+});
+await line('12. retired questions and the old "something else" ids still resolve (a kept note or an old record never points at nothing), and none is offered', () => {
+  for (const q of OLD) { assert.ok(!BANK.some(b => b.id === q.id), q.id); for (const o of q.opts) assert.equal(OPTION.get(o.id).q.id, q.id); }
+  for (const q of BANK.filter(b => !b.fixed)) { assert.ok(OPTION.get(`${q.id}.other`), q.id); assert.ok(!q.opts.some(o => o.id.endsWith('.other')), q.id); }
+  assert.ok(BANK.length <= 160, 'the "asked before" list (net.js PAST) holds 160 questions');
 });
 await line('12. Turkish is complete: same keys, none empty, same placeholders; every question, option and idea in both, same number of ideas', () => {
   const en = Object.keys(words.en).sort(), tr = Object.keys(words.tr).sort();
