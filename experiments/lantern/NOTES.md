@@ -3347,7 +3347,10 @@ the buttons (the slider is not zoomed, so the track keeps its full width).
 
 **Checks (2026-12-04, load 6 to 8 throughout, so the phone engines ran one at a time).** Node `scripts/*.test.mjs` and the
 tutorial 438 pass; lab-ai 163 pass; `check:lane` 417 pass; parity P1 0 of 353,959 ticks differ; bots 30, first-minute, the five mode
-bots and bots-beyond pass. Phone `lantern` on chromium 38 ok and on webkit 38 ok. The new check `lantern round twenty` fails on
-origin/main ("no night line in the bar"), and fails when the sheet is rebuilt on every change (the slider loses focus, so a second
-ArrowLeft does nothing). `?v=` bumps: words 33, extras 3, unlocks 3, sheet 1 (new), modes spark/tide/duet/race 34, flame 28.
+bots and bots-beyond pass. Phone `lantern` on chromium 38 ok (on the last code change) and on webkit 38 ok (one commit earlier, before
+the Off word; `lantern round twenty` alone passes on webkit at the end). The new check `lantern round twenty` fails on origin/main ("no
+night line in the bar"); fails when the sheet is rebuilt on every change (the slider loses focus, so a second ArrowLeft does nothing);
+and fails at "Spark on (Embers turns moot): scrollTop stays" (2136 against 2040) when Embers' reason is shown in its row, so the
+no-jump assertion itself is seen to fire. Keeping the reset strip only while the icon shows is not a jump (the sheet shrinks from the
+bottom; scrollTop and every row stay), so the check does not count it as one. `?v=` bumps: words 33, extras 3, unlocks 3, sheet 1 (new), modes spark/tide/duet/race 34, flame 28.
 `sim.js` and `workers/lab-ai/src` are unchanged.

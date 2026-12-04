@@ -2642,6 +2642,15 @@ const GAMES = {
       assert.equal(await key('lantern:set:knob_moonless'), 'x1', `${where}: the clash put Moonless back`);
       await still(`${where}: Spark off again`, () => page.$eval('#modList [data-mod="spark"] .tog', b => b.click()));
     }
+    // With every weird look at its default the reset icon is hidden; the first weird step shows it and the step back hides it, and the
+    // sheet keeps its size both ways (the strip is kept while a weird knob is on the sheet, not while the icon shows).
+    await open(owner); await sheet();
+    await page.$eval(scroller, d => { d.scrollTop = d.scrollHeight; }); await page.waitForTimeout(50);
+    assert.equal(await page.locator('#weird:visible').count(), 0, 'no reset icon with every weird look at its default');
+    await still('end: the first weird step shows the reset', () => page.$eval('#modList [data-look="palette"] button[data-dir="1"]', b => b.click()));
+    await until(page, () => document.body.classList.contains('weirdOn'), 'the reset shows');
+    await still('end: the step back hides it', () => page.$eval('#modList [data-look="palette"] button[data-dir="-1"]', b => b.click()));
+    await until(page, () => !document.body.classList.contains('weirdOn'), 'the reset hides');
     await page.$eval('#modsClear', b => b.click());
     // 4. The total: a colour class for its range; dangerous and moving at a high total, still under reduced motion; the burn class under
     // ×0.2 (and "burns embers" under ×0); the gauge marks the burn range.
