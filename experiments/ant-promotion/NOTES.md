@@ -446,7 +446,7 @@ The rival section of `bots.mjs` passes after that. One number moved: the bot tha
   4. Hunters that cut the corner (aim where you will be). This alone does not answer #149: against a player who runs straight away, aiming ahead gives the same heading.
 
   Measure with `bots.mjs` before choosing. Option 2 contradicts the owner's ruling for Classic and needs the owner.
-- **Ways of seeing for the player (#148).** Light the meadow in the shape of the player's own species and dim the rest. It must stay fair: a hunter outside the light still needs its arrow.
+- **Ways of seeing for the player (#148).** Light the meadow in the shape of the player's own species and dim the rest. It must stay fair: a hunter outside the light still needs its arrow. Built as note #200 and removed on 2026-12-04 (see the last section).
 - **An ability per animal (#148).** Group the 51 promoted animals into about 12 ability families, each with a key and a cooldown, for example: Wasp and Scorpion sting (stun), Frog and Rabbit leap, Mole digs (hide underground), Lizard blends in, Eagle and Owl dive, Porcupine spikes (an attacker bounces off), Bat echolocates (see through grass). The species then sets the strength and cooldown. One button on the right of the screen. This is a large change, and bots need a policy for each family.
 - **After every animal (#148).** Two candidates:
   - a New Game+ meadow where the top animals of the last run are the hunters;
@@ -558,7 +558,7 @@ The game is now in English and Turkish, with the shared language kit (`experimen
 The answers, in short. #200 (to #163, should your own view change with your animal): yes, but only a little. #201 (to #164, what should happen after the top): your old top animals come back as hunters.
 
 ### Done
-- **Your own sight (#200).** The ground outside your animal's sight shape is a little darker (two steps of 8%), in all four looks. A Snake lights a strip, a Bat a circle. A round patch beside you is never dark, and very short sights (Mole, Bat) are drawn at 170 units or more so they are not a small hole. Drawing only: everything out there is still drawn, and numbers, arrows and the speech bubble lie above it. `sim.js` does not know about it.
+- **Your own sight (#200).** The ground outside your animal's sight shape is a little darker (two steps of 8%), in all four looks. A Snake lights a strip, a Bat a circle. A round patch beside you is never dark, and very short sights (Mole, Bat) are drawn at 170 units or more so they are not a small hole. Drawing only: everything out there is still drawn, and numbers, arrows and the speech bubble lie above it. `sim.js` does not know about it. (Removed 2026-12-04, see the last section.)
 - **Old animals (#201).** When a climb that reached the top ends in a new game (the winning card's "Start again as an Ant", New game on the menu, or Start over on the death card), its top three animals become hunters in the next climb. They carry 12 less power than before, so all three can be eaten on the way up; eating one pays 4 extra and takes it out of the save. Every 90 s one that is still stronger arrives from out of sight and hunts for 6 s, with a message and the red arrow. They wear a violet dotted ring.
 - **Fair by construction, decided here.** An old animal is never faster than 0.88 of you, never pounces, tires like any hunter, sees half as far between hunts and walks away from you then. It does not hunt or get hunted by other animals, and it never becomes your rival. Wild's own hunt does not pick it.
 - **Save.** `ant-promotion:v1` gains `old` (list of animal ids); a save without it, or with a bad value, has none. No other field changed.
@@ -642,7 +642,7 @@ The answer to #243 (how are old hunters now that they use their skills): has not
 ### Done
 - A fifth look, **Living** (Turkish "Canlı"), on the Look button after 3D and in the URL as `?look=4`. Looks 0 to 3 keep their numbers, so a saved `look` in `ant-promotion:v1` means what it meant. Cartoon stays the default.
 - Every animal near the screen, and the player, walks on a rig: a spine that keeps its lengths, two-bone legs with an alternating gait, tails, antennae, necks and a trunk that swing, eyes on what it hunts or flees. `rig.js` and `creature.js` came from the lab page; `living.js` joins them to the game. Nothing is imported from `experiments/lab/`. The rigs step after each sim step and only read it.
-- Only the body drawing changes. Rings, numbers, "!", "zzz", the crown, the rival's tag, bubble and ring, hunt lines, sight wedges, the dim ground, edge arrows, the food arrow, old-animal rings and aims, floats, pieces, the light beam, flashes and cards come from the same code as in the other looks. Numbers rise with a body that is off the ground. The rival's scars are cut into its body.
+- Only the body drawing changes. Rings, numbers, "!", "zzz", the crown, the rival's tag, bubble and ring, hunt lines, sight wedges, edge arrows, the food arrow, old-animal rings and aims, floats, pieces, the light beam, flashes and cards come from the same code as in the other looks. Numbers rise with a body that is off the ground. The rival's scars are cut into its body.
 - Body language from the rules (`moodOf` and `playerMood` in `living.js`):
   - pounce (`m.pounce`): a crouch for the first moment, then a leap off the ground with the body stretched out
   - an old animal winding up its skill (`m.wind`): a crouch that deepens until it springs; its leap or dive rises off the ground, its sprint takes quick steps
@@ -669,7 +669,7 @@ Compared on one frozen moment (the same seed and placements; `__ant.look(n)` swi
 | red edge arrows (danger off screen) | shared; the test scene drew none in any look, so not compared |
 | rival: ring, crown, name tag, bubble | shared, seen |
 | rival: scars | drawn on the body by the rig's own marks, seen |
-| hunt (chase) lines, sight wedges, dimmed ground | shared, seen |
+| hunt (chase) lines, sight wedges | shared, seen |
 | skill effects: "Pounce!", leap dust, shell | shared, seen; the shell is also a dome on the body |
 | skill effects: roar ring, sting | shared, not caught |
 | hide state (HUD "hide ready", dashed ring) | shared, seen |
@@ -730,8 +730,8 @@ The skills (note #238) and the Living look were built at the same time. After th
 - **Tall grass hides you while you creep.** Inside a patch, moving at most 0.45 of your top speed (or standing), you cannot be seen from outside the patch unless the looker is within 2.2 times your two radii. Running in grass rustles: you are seen as usual. A looker in the same patch sees you. Grass does not slow you (the lab page slowed by 20 %), so it costs nothing to cross.
 - **Losing a hunter.** An alert hunter that loses sight of you to a rock or grass walks at 0.55 of its speed to where it last saw you. After 0.6 s out of sight (or its own hold time if shorter) it gives up, and then it does not notice anyone for 2 s, like a tired hunter. The lab page let a hunter sweep for 3 s and rest 1 s. Without the rest, half the hunters that lost the bot found it again within 3 s, so a break was not an escape.
 - Cover applies to everyone who looks: the rival, old animals on the hunt and Wild hunts (which otherwise see you wherever they face) do not see through a rock or into grass. Animals hunting each other do not start or keep a chase on prey behind a rock or creeping in grass.
-- **Fair both ways.** An animal creeping in grass is drawn as two eyes only, with no number, unless you share its patch or are very close; you are drawn faint with your eyes showing when you creep in grass. Rocks do not hide animals in the drawing, since the view is from above; the dimmed ground of your own sight is cut by rocks, so you see the shadows.
-- **Sight drawn with shadows.** Every hunter's sight wedge and your own dimmed-ground sight are cut by rocks with real shadow outlines (`sightCut`: rays at each rock's edges), in Flat, Cartoon, Soft, Living and 3D (3D draws the cut wedge as a fan of triangles).
+- **Fair both ways.** An animal creeping in grass is drawn as two eyes only, with no number, unless you share its patch or are very close; you are drawn faint with your eyes showing when you creep in grass. Rocks do not hide animals in the drawing, since the view is from above; the hunters' sight wedges are cut by rocks, so you see the shadows.
+- **Sight drawn with shadows.** Every hunter's sight wedge is cut by rocks with real shadow outlines (`sightCut`: rays at each rock's edges), in Flat, Cartoon, Soft, Living and 3D (3D draws the cut wedge as a fan of triangles).
 - **Taught without words.** The first time cover comes on, on a device that has not seen it, a rock appears ahead of the player with a hunter behind it facing the player; its drawn sight visibly stops at the rock. The hunter is the next-two-levels animal that sees furthest, placed inside its reach and on a phone screen. It waits a few seconds, then lives as usual. The device remembers in a new key `ant-promotion:cover` (`{ taught: true }`); `ant-promotion:v1` is unchanged and old saves load as before.
 - **Seeds and boards.** Ant Promotion has no daily or shared board: the page makes a random seed each visit, or uses `?seed=`. The layout comes from its own random stream (seed xor a constant), so animals, spawns and moves come out exactly as without cover; levels 1 to 3 play tick for tick as on main, and a `?seed=` link shows the same rocks every time. `?cover=0` turns cover off.
 - No new words, in English or Turkish.
@@ -1029,3 +1029,11 @@ Owner, 2026-12-02, on "how a top-form rival can be beaten, and whether to accept
 - Block-to-block spread of the hunters ratio on main alone: 1.13, 1.38, 1.14. With the skip: 1.16, 1.21, 1.14.
 - The old gate used one block (9100). It passed on main by luck and failed with the skip by 0.009. It now pools the three blocks. Own and every-trait must stay in the band (0.75 to 1.15), which was not changed.
 - **Known finding, open for the owner (lab-zuib):** pooled, hunters at their bounds let the bot climb about 1.2 times as high as the plain meadow. That is above the band, on main too. The gate prints it as KNOWN, and fails only if it passes 1.3 while lab-zuib is open.
+
+## 2026-12-04: the player's own sight shape is removed
+
+Adam: "The lighter overlay for us, the one like the other animals, is useless distraction. Remove that entirely so the screen stays clean."
+
+- **What went.** The drawing from note #200: the ground outside the player's own sight shape was a little darker, so the shape itself read as a lighter patch around the player, like the hunters' wedges. `dimSight` and its two calls (the flat looks and 3D) are deleted from `index.html`. It is not a setting.
+- **What stays.** Everything else: the hunters' sight wedges and their rock shadows, the dashed ring under the player, the safe ring, rival and old-animal rings, arrows and numbers. `sim.js` never knew about the dimming, so play and balance are the same.
+- **Seen.** Chromium at iPhone 13 size, same seed before and after, in Cartoon and 3D: the patch is gone, the ground is one tone, a hunter's wedge is still drawn, no page errors.

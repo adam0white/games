@@ -686,27 +686,6 @@ function edgeArrow(a, colour, z = 1) { // an arrow at the edge of the screen, po
 }
 
 const OLD_COLOUR = '#b9a8ff'; let oldTaught = false; // the first skill of a visit is explained once
-// The player's own way of seeing (note #200: "yes, but only a little"): the ground outside its sight shape is a little darker. Only a drawing:
-// what is out there is still drawn, numbers and arrows lie above it, and a round patch beside the player is never dark.
-let dimAt = 0;
-function dimSight(p, F, at, rect) {
-  if (s.dead) return;
-  const [far, half] = sightOf(F); let turn = p.a - dimAt; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); dimAt += turn * 0.15;
-  const R = Math.max(170, 240 * far) + F.r * 2, near = 90 + F.r * 2, a0 = dimAt - Math.min(Math.PI, half), a1 = dimAt + Math.min(Math.PI, half), C = coverOn(s);
-  for (const k of [1, 1.12]) { // two steps make a soft edge
-    g.fillStyle = 'rgba(8,18,40,.08)'; g.beginPath(); g.rect(...rect);
-    const all = half >= Math.PI, n = 40, pts = [];
-    const cut = C && sightCut(C.rocks, p.x, p.y, a0, a1, R * k, all ? 0 : near * k); // rocks cast shadows in your own sight too
-    if (cut) for (let i = 0; i < cut.length; i += 2) pts.push([cut[i] - p.x, cut[i + 1] - p.y]);
-    else {
-    for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push([Math.cos(a) * R * k, Math.sin(a) * R * k]); }
-    if (!all) for (let i = 0; i <= 20; i++) { const a = a1 + (2 * Math.PI - (a1 - a0)) * i / 20; pts.push([Math.cos(a) * near * k, Math.sin(a) * near * k]); }
-    }
-    let first = true;
-    for (const [x, y] of pts) { const q = at(p.x + x, p.y + y); if (q[2] <= 0) continue; if (first) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]); first = false; }
-    g.closePath(); g.fill('evenodd');
-  }
-}
 function draw(now) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const three = !!s && use3d(); $('gl').style.display = three ? 'block' : 'none';
@@ -761,7 +740,6 @@ function draw(now) {
   g.strokeStyle = '#ff3a2acc'; g.lineWidth = 2; g.setLineDash([7, 7]); g.lineDashOffset = -now / 40;
   for (const m of s.mobs) if (m.chase && !m.chase.gone && Math.abs(m.x - p.x) < vw && Math.abs(m.y - p.y) < vh) { g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(m.chase.x, m.chase.y); g.stroke(); }
   g.setLineDash([]);
-  dimSight(p, F, (x, y) => [x, y], [p.x - 4000, p.y - 4000, 8000, 8000]);
   // bits of eaten animals, under the numbers
   for (const b of bits) {
     const k = b.age / b.life; g.globalAlpha = Math.max(0, 1 - k);
@@ -911,7 +889,6 @@ function draw3d(now) {
   }
   R.end();
   g.clearRect(0, 0, W, H);
-  dimSight(p, F, (x, y) => R.project(x, 0, y), [0, 0, W, H]);
   const size = 15, high = M => M.r * (M.kind === 'bird' ? 2.6 : 1.7);
   for (const m of s.mobs) {
     const M = formOf(s, m); if (Math.abs(m.x - p.x) > vw || Math.abs(m.y - p.y) > vh) continue;
