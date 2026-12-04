@@ -357,10 +357,13 @@ da o olur", "acele etmiyor", "devamına karar veriyor", "Yine: öğrendiniz mi?"
 - Round 6: just-for-fun picks and details filled in for the partner go to the lab and the sheet only; they do not
   change gift ideas. Cues (speed, changes of mind, nudges) change the play style and one sheet line, not the gifts.
 - Round 6: the pick card's reason line can run to about nine words.
-- Round 6: an answer can wait one round trip behind a status move. A reload in that moment (well under a second after
-  Submit) loses the answer and the question is asked again on that phone; link-check waits 600 ms before its reload.
+- Round 6: a phone's own answer lives in memory until its LOCK is on the table (link.js keeps `picks` in memory and
+  reads them back from the table after a reload; read in the code, 2026-12-04). Submit waits 260 ms, and the LOCK can
+  then wait one round trip behind a status move in flight. A reload inside that moment loses the answer and the phone
+  asks the question again. The 260 ms part is older than round 6; the status move is new. link-check waits 600 ms
+  before its mid-question reload; one run without the wait failed there, on a tree that was being edited.
 - Round 6: status moves are held back when a phone has sent 12 frames in 10 s (the table closes a socket above 20),
-  so the strip can lag by up to a few seconds during fast tapping. Answers are never held back.
+  so the strip can lag by up to a few seconds during fast tapping. The budget never holds an answer back.
 
 ## Not verified
 
