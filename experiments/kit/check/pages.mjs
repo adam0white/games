@@ -618,6 +618,17 @@ export const pageRuns = {
       assert.equal((await hubState()).featured, 'ant-promotion', 'back to All, the Trailer shows the game it showed before the filter');
       await page.evaluate(() => history.replaceState({}, '')); await page.reload(); await ready();
     }
+    // A phone with its browser bars showing (390 by 664; owner, 2026-12-04: "so the daily is also above the fold on mobile"):
+    // the card, the one-row strip and the Today row are all on the first screen, the row is still a 44 px link to
+    // /today/, and the count is still there for a screen reader. At 390 by 600 the page is as before: the count shows.
+    { const was = page.viewportSize(), frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await page.setViewportSize({ width: 390, height: 664 }); await frames(); await page.waitForTimeout(150);
+      const fold = await page.evaluate(() => { const box = s => document.querySelector(s).getBoundingClientRect(), t = box('#today'), d = box('.trailer .dots'), c = box('.trailer .slide'), count = document.querySelector('#count');
+        return { today: t.bottom <= innerHeight && t.height >= 44 && t.top >= d.bottom, strip: d.top >= c.bottom - 1, play: box('.trailer .slide .go').bottom <= innerHeight, count: count.textContent.trim().length > 0 && getComputedStyle(count).display !== 'none', wide: document.documentElement.scrollWidth > innerWidth, href: document.querySelector('#today').getAttribute('href') }; });
+      assert.deepEqual(fold, { today: true, strip: true, play: true, count: true, wide: false, href: '/today/' }, '390 by 664: the card, the strip and the Today row share the first screen');
+      await page.setViewportSize({ width: 390, height: 600 }); await frames();
+      assert.equal(await page.evaluate(() => { const c = document.querySelector('#count').getBoundingClientRect(); return c.height > 8 && c.width > 8; }), true, '390 by 600: the count shows as before');
+      await page.setViewportSize(was); await frames(); }
     // Two phone widths, in both languages: the filter is one row inside the screen with each button at least 44 px,
     // the title is one line, List and Motion share a row inside the screen, the count shows, and the first game is
     // named and its Play shown on the first screen with only the name and Play over the picture.
