@@ -2913,6 +2913,7 @@ function stepName(id, code) {
   const m = Mods.byId[id], l = m.label?.(code);
   if (l) return typeof l === 'string' ? fmtX(l) : l[lang()] ?? l.en;
   if (Mods.SWITCH.includes(id)) return t(code === m.def ? 'optOff' : 'optOn');
+  if (code === 'off') return t('optOff');
   return /^x[0-9.]+$/.test(code) ? `×${fmtX(code.slice(1))}` : fmtX(code);
 }
 const pickList = p => Object.entries(p ?? {}).map(([id, code]) => Mods.SWITCH.includes(id) ? modName(id) : `${modName(id)} ${stepName(id, code)}`).join(', ');

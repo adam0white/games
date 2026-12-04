@@ -106,5 +106,6 @@ test('every knob has its own icon, and every new word is in English and Turkish'
   assert.doesNotMatch(Object.values({ a: Sh.icon('tide') }).join(), /[\u{1F300}-\u{1FAFF}]/u, 'no emoji');
   const keys = ['modsLine', 'modsHelp', 'modsAbout', 'modsInfoClose', 'modsPresets', 'presetSave', 'presetLoad', 'presetEmpty', 'modsLayoutList', 'modsLayoutTiles', 'modsClearAll', 'modsUndo', 'modLockedShort', 'modGroup_theme', 'lk_theme', 'lkw_theme'];
   for (const l of ['en', 'tr']) for (const k of keys) assert.ok(tables[l][k], `${k} in ${l}`);
+  assert.match(page, /if \(code === 'off'\) return t\('optOff'\);/, 'a ladder that starts at off (Tide) names it in the player\'s language');
   for (const k of keys) for (const v of ['{n}', '{x}', '{name}']) assert.equal(tables.en[k].includes(v), tables.tr[k].includes(v), `${k}: the same blanks in both`);
 });
