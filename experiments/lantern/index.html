@@ -659,6 +659,7 @@ import { feedback } from '../kit/fx.js';
 import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by link: the same river for a friend, no account (dare below)
 import { readRiver, riverBits } from './dare-river.js?v=10';
 import { drawHazards, poolLead } from './hazards.js?v=9';
+import * as Unlocks from './unlocks.js?v=1'; // round seventeen: the dawn that opens each mode and knob, one table
 import * as Mods from './mods/index.js?v=2'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
 import { marks as modMarks } from './mods/draw.js?v=2';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
@@ -729,9 +730,10 @@ const UNLOCK = ['daily', 'tide', 'spark', 'endless', 'tower', 'duet', 'flame', '
 // the dawns that open each mode (MODE_AT) and each modifier (MOD_AT, mods/index.js ids), in place of a mode's place in UNLOCK. Multiplayer at
 // dawns 1 and 2, Endless at 3 as before; the modifiers from dawn 4, the simplest knobs first, the switches (Spark, Duet) at 9 and Bare
 // night last. NOTES "Round seventeen" has the table. UNLOCK keeps the order the menu draws its rows in.
-const MODE_AT = { daily: 0, flame: 1, race: 2, endless: 3, tower: 4, tide: 7, spark: 9, duet: 9 };
-const MOD_AT = { pace: 4, flame: 4, drought: 4, oneheart: 5, gale: 5, moonless: 6, restless: 6, tide: 7, skittish: 7, ice: 8, spark: 9, duet: 9, bare: 11 };
-const MODS_FROM = Math.min(...Object.values(MOD_AT));
+// The dawns live in unlocks.js (one table: modes, knobs, knob ranges, meta); these read it.
+const MODE_AT = Object.fromEntries(UNLOCK.map(id => [id, Unlocks.modeAt(id)])); // a mode with no row is Infinity: shut until a save or link opens it
+const MOD_AT = Object.fromEntries(Mods.MODS.map(m => [m.id, Unlocks.knobAt(m.id)]));
+const MODS_FROM = Unlocks.knobsFrom();
 function dawnsReached() {
   let cleared = 0; for (let n = 1; n <= NIGHTS; n++) if (whole(store.get(`lantern-best-${n}`), 0, 100) >= 100) cleared++;
   return Math.max(opened - 1, cleared, reborn ? NIGHTS : 0);
@@ -2794,7 +2796,7 @@ function modSheet() {
         row.append(btn, words);
       } else {
         // A stepper: easier (−) and harder (+), the step between them. The codes run from the easy end to the hard end.
-        const cs = Mods.codes(m.id), i = cs.indexOf(code), box2 = document.createElement('div'), val = document.createElement('output');
+        const cs = Unlocks.stepsOpen(m.id, Mods.codes(m.id), dawnsReached(), [m.def, code]), i = cs.indexOf(code), box2 = document.createElement('div'), val = document.createElement('output');
         box2.className = 'stepper'; val.textContent = stepName(m.id, code); val.setAttribute('aria-live', 'off');
         for (const [dir, sign, key] of [[-1, '−', 'modEasier'], [1, '+', 'modHarder']]) {
           const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = sign; btn.dataset.dir = dir; btn.setAttribute('aria-label', t(key, { name: modName(m.id) }));
@@ -2823,7 +2825,7 @@ function surprise(rand = Math.random) {
   const open = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).map(m => m.id);
   for (let tries = 0; tries < 200; tries++) {
     const n = Math.min(open.length, 2 + (rand() < 0.5 ? 1 : 0)), ids = [...open].sort(() => rand() - 0.5).slice(0, n), p = {};
-    for (const id of ids) { const cs = Mods.codes(id).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
+    for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
     const r = Mods.reward(p);
     if (Object.keys(Mods.pick(p)).length === n && r >= 0.7 && r <= 2.5) return p;
   }

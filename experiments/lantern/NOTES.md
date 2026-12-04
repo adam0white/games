@@ -2711,8 +2711,16 @@ banks the same minimum as a plain one. A multiplied minimum would pay for losing
 | 9 | Spark, Duet |
 | 11 | Bare night |
 
-A returning save never loses what it had: on first read `lantern-open-before` records the old round-sixteen unlocks (and, if any dawn,
-the modifier sheet and the ten old modifiers) and keeps them open.
+The table is data: `experiments/lantern/unlocks.js` (`UNLOCKS`, rows `{at, kind, id}` with kinds mode, knob, range, meta, cosmetic).
+The menu's locked lines, the Modifiers sheet (rows and steppers), Surprise me and the dawn card read it; index.html holds no dawn number.
+A `range` row (`{at, kind: 'range', id, steps}`) holds a knob's steps back until its dawn, so a later round can widen a knob by adding a
+row; none exists yet, so every step opens with its knob. A step a save or a link already set always stays reachable. The dawn card names
+new modes and knobs; it does not yet name a widened range (no words for it until the first range row). The node test checks every row
+(kind, id, steps), the schedule, and a synthetic range row (coordinator, 2026-12-03).
+
+A returning save keeps what it had: on first read `lantern-open-before` records the old round-sixteen unlocks (and, if any dawn,
+the modifier sheet and the ten old modifiers) and keeps them open. A new save (no dawn yet) writes the key at its first dawn, so a fresh
+player's storage holds no extra key and a later visit never reads round-sixteen rules into it.
 
 **Meta knob (item D): Bare night.** 1 hides the reed glow and hazard marks; 2 also the spoken tips and warnings and the lit route; 3 also
 hearts, flame meter, dawn bar and modifier line; 4 also the tone cues. Hidden with opacity, so screen-reader text stays (the hearts keep

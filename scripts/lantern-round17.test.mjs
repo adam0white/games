@@ -9,6 +9,7 @@ import * as M from '../experiments/lantern/mods/index.js?v=2';
 import { PRICE } from '../experiments/lantern/mods/prices.js?v=1';
 import { marks } from '../experiments/lantern/mods/draw.js?v=2';
 import * as F from '../experiments/lantern/mods-fit.mjs';
+import * as U from '../experiments/lantern/unlocks.js?v=1';
 
 const json = JSON.parse(await readFile(new URL('../experiments/lantern/mods-fit.json', import.meta.url), 'utf8'));
 const story = (n, stats = {}) => S.create(1, n, false, [], stats);
@@ -121,4 +122,33 @@ test('perf: one frame of the modifiers\' marks makes a counted, bounded number o
   let old = null;
   try { old = (await import(process.env.LANTERN_OLD_DRAW ?? 'data:,')).marks; } catch { /* the old file is optional */ }
   if (old) { const r = M.startRun(s, { tide: 'x1', gale: 'g30', restless: '100' }); r.mods = r.ids; const before = await count(old, r); t.diagnostic(`paint calls a frame: before ${before}, now ${now}`); assert.ok(before > 3 * now, `before ${before}, now ${now}`); }
+});
+
+// Coordinator, 2026-12-03: the unlock pacing is one data table (dawn -> what opens, with a kind) that the menu, the dawn card and the
+// locked lines read, so later rounds add rows without UI code, and a row can widen a knob's range.
+test('unlocks: one table of valid rows; the menu reads every dawn from it; a range row widens a knob', async () => {
+  const page = await readFile(new URL('../experiments/lantern/index.html', import.meta.url), 'utf8');
+  const UNLOCK = JSON.parse(page.match(/const UNLOCK = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+  const seen = new Set();
+  for (const r of U.UNLOCKS) {
+    assert.ok(U.KINDS.includes(r.kind) && Number.isInteger(r.at) && r.at >= 0, JSON.stringify(r));
+    if (r.kind === 'mode') assert.ok(UNLOCK.includes(r.id), `mode ${r.id}`);
+    if (r.kind === 'knob' || r.kind === 'meta' || r.kind === 'range') assert.ok(M.byId[r.id], `knob ${r.id}`);
+    if (r.kind === 'range') assert.ok(r.steps.length && r.steps.every(c => M.codes(r.id).includes(c) && c !== M.byId[r.id].def), `range ${r.id}`);
+    const k = `${r.kind}:${r.id}:${r.steps ?? ''}`; assert.ok(!seen.has(k), `one row for ${k}`); seen.add(k);
+  }
+  for (const m of M.MODS) assert.ok(Number.isFinite(U.knobAt(m.id)), `${m.id} opens at some dawn`);
+  for (const id of UNLOCK) assert.ok(Number.isFinite(U.modeAt(id)), `${id} opens at some dawn`);
+  assert.deepEqual(Object.fromEntries(M.MODS.map(m => [m.id, U.knobAt(m.id)])), { tide: 7, spark: 9, duet: 9, gale: 5, moonless: 6, drought: 4, oneheart: 5, restless: 6, ice: 8, skittish: 7, pace: 4, flame: 4, bare: 11 }, 'the round-seventeen schedule');
+  assert.equal(U.knobsFrom(), 4);
+  assert.ok(!/const (MODE_AT|MOD_AT) = \{/.test(page) && /Unlocks\.modeAt/.test(page) && /Unlocks\.knobAt/.test(page) && /Unlocks\.stepsOpen/.test(page), 'index.html holds no dawn numbers of its own');
+  // No range row yet: every step is open once the knob is.
+  for (const m of M.MODS) assert.deepEqual(U.stepsOpen(m.id, M.codes(m.id), 0), M.codes(m.id));
+  // A range row (as a later round might add) holds Drought's ends back until its dawn; a step a link set stays.
+  const rows = [...U.UNLOCKS, { at: 20, kind: 'range', id: 'drought', steps: ['x3', 'x0.25'] }];
+  assert.deepEqual(U.stepsOpen('drought', M.codes('drought'), 19, [], rows), ['x2', 'x1.5', 'x1', 'x0.75', 'x0.5']);
+  assert.deepEqual(U.stepsOpen('drought', M.codes('drought'), 19, ['x0.25'], rows), ['x2', 'x1.5', 'x1', 'x0.75', 'x0.5', 'x0.25']);
+  assert.deepEqual(U.stepsOpen('drought', M.codes('drought'), 20, [], rows), M.codes('drought'));
+  assert.deepEqual(U.openedBetween(19, 20, rows).map(r => `${r.kind}:${r.id}`), ['range:drought']);
+  assert.deepEqual(U.openedBetween(3, 4).map(r => `${r.kind}:${r.id}`), ['mode:tower', 'knob:pace', 'knob:flame', 'knob:drought']);
 });
