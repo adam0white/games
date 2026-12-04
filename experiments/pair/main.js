@@ -922,7 +922,7 @@ function argueDraw() {
     const side = $('side' + s), mine = a.sides.includes(s), gave = a.tallies[s].give > 0;
     side.style.setProperty('--c', HEX[colourOf(s)]); side.classList.toggle('theirs', !mine);
     put('argueName' + s, nameOf(s)); put('argueCount' + s, String(pushes(s)));
-    $('push' + s).hidden = $('give' + s).hidden = !mine;
+    $('push' + s).hidden = $('give' + s).hidden = !mine || asking || a.phase === 'asked'; // the buttons come with the countdown: the invitation fits a small phone
     put('push' + s, t('push_' + a.v)); put('give' + s, gave ? t('argueGave') : t('give_' + a.v));
     // The push button already listens during the countdown, so a thumb held down early counts from the first moment.
     $('push' + s).disabled = !(live || a.phase === 'count') || gave; $('give' + s).disabled = !live || gave;

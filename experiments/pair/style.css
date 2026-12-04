@@ -175,16 +175,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 /* the reveal: one row per player, their own pick and the other's guess for them */
 .rows { display: grid; gap: 6px; margin: .3em 0; }
 .row { display: flex; justify-content: center; gap: 8px; border-left: 6px solid var(--c); border-radius: 12px; padding-left: 4px; perspective: 600px; }
-.mini.yes { box-shadow: 0 0 0 3px #2e8b57, 0 4px 0 #0000001a; } .mini.no { opacity: .85; }
-.mini .mark { margin: 0; font-size: .75em; font-weight: 800; } .mini .mark.yes { color: #1f6e43; } .mini .mark.no { color: var(--soft); }
-.mini { flex: 0 1 9.5em; background: var(--hue); border-radius: 18px; padding: 6px 6px 8px; box-shadow: 0 4px 0 #0000001a; transform-style: preserve-3d; }
-.mini .who { font-size: .76em; font-weight: 700; margin: 0 0 2px; color: var(--soft); overflow-wrap: anywhere; }
-.mini .pic svg { width: 52px; height: 52px; color: var(--ink); }
-.mini .pic svg .a { fill: #ffffffaa; }
-.mini .w { font-weight: 700; margin: 0; font-size: .95em; line-height: 1.15; }
 /* not on a match: the flip would outrank the hug below and the matching cards would never come together */
-.card.go.slow .row .mini:first-child { animation: flip .5s ease-out backwards; }
-.card.go.slow .row .mini + .mini { animation: flip .5s ease-out .35s backwards; }
 @keyframes flip { from { transform: rotateY(90deg) translateY(10px); opacity: .2; } }
 .card.miss .rows { animation: wobble .45s; }
 @keyframes wobble { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
@@ -232,7 +223,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
   .card { padding: 10px 12px; }
   .choice { min-height: 88px; } .choice svg { width: 44px; height: 44px; }
   .handoff { height: 48px; }
-  .mini .pic svg { width: 34px; height: 34px; } .mini { padding: 4px 4px 6px; } .mini .w { font-size: .85em; }
   .swatch { width: 40px; height: 40px; } .swatch.on::after { left: 12px; top: 7px; }
   .checkIcons svg { width: 48px; height: 48px; }
   .bigScore b { font-size: 2.8em; }
@@ -305,9 +295,10 @@ a.button.main { background: var(--coral); color: var(--ink); border-radius: 999p
 /* ---------------------------------------------------------------- round 6 */
 /* The partner's status: one strip, always at the top, on every two-phone screen of a game. It takes the place of the
    "whose turn" band there (on two phones the turn is always this phone's own player). */
-#strip { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; z-index: 4; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 6px; border-radius: 999px; background: var(--paper); font-weight: 700; font-size: .84em; max-width: calc(100% - 116px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 0 #0000001a; }
+#strip { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; z-index: 4; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 6px; border-radius: 999px; background: var(--paper); font-weight: 700; font-size: .84em; max-width: calc(100% - 116px); overflow: hidden; line-height: 1.15; box-shadow: 0 2px 0 #0000001a; }
 #strip[hidden] { display: none; }
-#stripText { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* One line where it fits; a long name or state wraps to a second line rather than being cut. */
+#stripText { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 #strip .tone { width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--soft)); flex: none; }
 #strip.away .tone, #strip.paused .tone { background: transparent; box-shadow: inset 0 0 0 3px var(--soft); }
 #strip.busy .tone { animation: pulse 1.2s ease-in-out infinite; }

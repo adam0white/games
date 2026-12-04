@@ -218,7 +218,7 @@ try {
       if (s.you === 6) assert.match(s.cards.at(-1), /\.none$/);
     }
   });
-  const stripOf = X => P(X.page, () => { const el = document.getElementById('strip'), r = el.getBoundingClientRect(); return { text: pairState().strip, their: pairState().their, top: Math.round(r.top), h: Math.round(r.height), wide: document.getElementById('stripText').scrollWidth <= document.getElementById('stripText').clientWidth + 1 }; });
+  const stripOf = X => P(X.page, () => { const el = document.getElementById('strip'), r = el.getBoundingClientRect(); return { text: pairState().strip, their: pairState().their, top: Math.round(r.top), h: Math.round(r.height), wide: document.getElementById('stripText').scrollWidth <= document.getElementById('stripText').clientWidth + 1 && document.getElementById('stripText').scrollHeight <= document.getElementById('stripText').clientHeight + 1 }; });
   await ok('the status strip: on both phones, at the top of the play screen, it says the other player is answering', async () => {
     await both(() => pairState().their === 'answer', 'sees the other answering');
     const [a, b] = await Promise.all([A, B].map(stripOf));
@@ -235,8 +235,8 @@ try {
       if (at === 'a') {
         await shot(A.page, 'a-wait-en');
         await until(B.page, () => pairState().their === 'wait', 'B sees A locked in');
-        await ok('the strip while one waits: B reads "locked in, waiting for you" with how far A is; A still reads "answering"', async () => {
-          assert.match((await stripOf(B)).text, /^Ada · kilitledi, seni bekliyor · 1\/8/); assert.match((await stripOf(A)).text, /^Bo · answering · 0 of 8/);
+        await ok('the strip while one waits: B reads "locked in, waiting" with how far A is; A still reads "answering"', async () => {
+          const b = await stripOf(B); assert.match(b.text, /^Ada · kilitledi, bekliyor · 1\/8/); assert.ok(b.wide, `the strip's words are cut off at 320 px: ${b.text}`); assert.match((await stripOf(A)).text, /^Bo · answering · 0 of 8/);
         });
         await shot(B.page, 'b-ask-strip-tr-320');
         // Just for fun, inside the wait screen: the lock status stays on screen, B is told, and A's pick goes to the lab.
@@ -281,7 +281,7 @@ try {
       await until(B.page, () => pairState().link.votes[0].stop === 0, 'B sees the vote taken back');
     },
     // A reloads while waiting for B: A comes back to the same table, the same question, still locked in.
-    3: async at => { if (at === 'a') { await A.page.reload(); await until(A.page, () => pairState().i === 3 && pairState().phase === 'wait', 'A back after reload'); } },
+    3: async at => { if (at === 'a') { await A.page.waitForTimeout(600); await A.page.reload(); await until(A.page, () => pairState().i === 3 && pairState().phase === 'wait', 'A back after reload'); } },
     // B's phone goes away while A waits (the page is left): A is told, and told why nothing moves. B comes back.
     4: async at => {
       if (at !== 'a') return;
