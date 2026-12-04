@@ -1732,7 +1732,8 @@ function begin({ replay, challenge = null } = {}) {
   const metaWas = Mods.meta(); if (challenge) Mods.setMeta(Mods.META_DEF);
   const rolled = story && !challenge && !replay && beyondOpen() && V.random === 'on' ? randomPick() : null;
   run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : rolled ?? modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.reward = Mods.reward(run.pick, story && !challenge ? grant : null);
-  s.pushed = story && !metaPlain(Mods.meta()); if (challenge) Mods.setMeta(metaWas); toys.paint.length = toys.trail.length = 0; toys.duck = null; // round seventeen: a pick of knob steps
+  // round seventeen: a pick of knob steps
+  s.pushed = story && !metaPlain(Mods.meta()); if (challenge) Mods.setMeta(metaWas); toys.paint.length = toys.trail.length = 0; toys.duck = null;
   duetFingers.clear(); $('modSpark').hidden = !run.ids.includes('spark'); $('modHud').hidden = !run.ids.length;
   // Round seventeen: in first person the second boat sits beside the eye, outside the view (at the boat's row the view spans about
   // ±0.04 river units; the rope holds the boats 0.1 to 0.4 apart), so a Duet run plays in the 3D chase view and says so. The saved view
@@ -1994,7 +1995,8 @@ function finish() {
     // A win has its own headline and a sunrise on the card (round five, 2026-12-01: a blind player read the win card as one more result).
     $('title').textContent = won ? t('dawnTitle', { n: night }) : t(s.over === 'dark' ? 'outTitle' : 'riverResult', { n: reached });
     // Round eleven (a screen reader heard "Steer around the next one" as the run ended): a lost last heart says so, then the advice for the next run.
-    $('line').textContent = won ? t(night === NIGHTS ? 'allNights' : 'dawnLine', { n: night }) : s.over === 'dark' ? t('outLine') : (s.over === 'rock' && lastBlowGap() < AGAIN ? t('lossAgain') : `${t('lastHeart')} ${why}`) + ' ' + t(`next_${action}`); // round nine: "Two rocks in a row…" already says a rock, so it no longer adds "You hit a rock."
+    // round nine: "Two rocks in a row…" already says a rock, so it no longer adds "You hit a rock."
+    $('line').textContent = won ? t(night === NIGHTS ? 'allNights' : 'dawnLine', { n: night }) : s.over === 'dark' ? t('outLine') : (s.over === 'rock' && lastBlowGap() < AGAIN ? t('lossAgain') : `${t('lastHeart')} ${why}`) + ' ' + t(`next_${action}`);
     if (nextNight) {
       if (nextNight > NIGHTS && nextNight > beyondTop) { beyondTop = nextNight; store.set('lantern-beyond', beyondTop); }
       opened = Math.max(opened, Math.min(NIGHTS, nextNight)); stage = nextNight; store.set('lantern-night', opened);
@@ -2554,7 +2556,8 @@ $('anew').addEventListener('click', () => { // two taps: the first only asks, so
 // Round eighteen-B: past night 50 with More nights on, the arrows step by its stride.
 const stride = () => (moreOn() && stage >= NIGHTS ? Number(V.more) : 1);
 $('less').addEventListener('click', () => { if (nightSay('less')) return; nightSaid = false; stage = stage > NIGHTS ? Math.max(NIGHTS, stage - stride()) : Math.max(1, stage - 1); menu(); });
-$('more').addEventListener('click', () => { if (nightSay('more')) return; nightSaid = false; stage = Math.min(topNight(), stage + stride()); menu(); }); // round fifteen: an arrow at its end keeps focus and says why (it was disabled, and handed focus to Play)
+// round fifteen: an arrow at its end keeps focus and says why (it was disabled, and handed focus to Play)
+$('more').addEventListener('click', () => { if (nightSay('more')) return; nightSaid = false; stage = Math.min(topNight(), stage + stride()); menu(); });
 for (const b of $('views').querySelectorAll('button')) b.addEventListener('click', () => setView(b.dataset.view));
 $('toSettings').addEventListener('click', () => show('settings'));
 $('toModes').addEventListener('click', () => show('modes'));
@@ -3620,7 +3623,8 @@ function besideMarks(now, at) {
 }
 function boatAt(now, bx, by) { // the boat in its looks, or its crash; a mode draws it with this too
   const lean = Math.max(-0.5, Math.min(0.5, (target - s.x) * 4)) + (s.brushed && playing && !mod && !crash && !reducedMotion.matches ? Math.sin(now / 45) * 0.12 : 0); // the hull rocks while it rubs the reeds (round six)
-  g.save(); g.translate(bx, by); g.rotate(lean * 0.5); size += ((looking && looking !== 'power' ? (s.size ? 1.3 : 2.2) : boat(s) / BOAT) - size) * 0.2; const big = looking ? 1 : Extras.num(V.giant) || 1; g.scale(size * 1.2 * big, size * 1.2 * big); // drawn a little larger than it collides; a look in the shop shows it larger still
+  // drawn a little larger than it collides; a look in the shop shows it larger still
+  g.save(); g.translate(bx, by); g.rotate(lean * 0.5); size += ((looking && looking !== 'power' ? (s.size ? 1.3 : 2.2) : boat(s) / BOAT) - size) * 0.2; const big = looking ? 1 : Extras.num(V.giant) || 1; g.scale(size * 1.2 * big, size * 1.2 * big);
   if (crash) wreck(now); else { if (playing || looking) wake(g, unit, now / 1000, lean); hull(g, skin('boat')[0], unit, skin('boat')[2], now / 1000); }
   g.restore();
 }

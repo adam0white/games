@@ -81,7 +81,8 @@ export function resetToys(T) { T.trail.length = 0; T.paint.length = 0; T.duck = 
 export function under(T, v, c) {
   const { g, unit, dpr, sx, sy, now } = c;
   if (v.whale === 'on') {
-    const lap = 46, k = ((c.y % lap) + lap) % lap; // a whale passes every 46 units of river, for about 9 of them
+    // a whale passes every 46 units of river, for about 9 of them
+    const lap = 46, k = ((c.y % lap) + lap) % lap;
     if (k < 9) {
       const wy = c.y + 2.5 - k * 0.15, side = hash(Math.floor(c.y / lap)) < 0.5 ? -1 : 1, wx = c.centre(wy) + side * (0.5 - k / 9) * c.half(wy) * 1.6;
       g.save(); g.globalAlpha = 0.22 * Math.sin(Math.PI * k / 9); g.fillStyle = '#020608'; g.translate(sx(wx), sy(wy)); g.rotate(side * 0.25);
