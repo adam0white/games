@@ -2452,9 +2452,9 @@ dare bits, words keys once each, Light button gone) and `scripts/lantern-menu-mu
 failure (`lantern`: its crash part ran on a gentle river) was fixed and `lantern` then passed alone (`PHONE_QUICK=1`). On webkit: 30 of
 32; `lantern` (the same fixes) then passed alone, and `round twelve` (0 rock-frames under the HUD at 360x640 in 240 frames, the sampling
 flake origin/main also shows on chromium) passed on a rerun. On origin/main each part of `lantern round fifteen` was run on its own
-(a try per part): parts 1 to 6 and 8 to 13 fail there. Part 7 (no Light button) first ended the check
+(a try per part): all 13 parts fail there. Part 7 (no Light button) first ended the check
 process with SIGKILL (exit 137) on origin, with the machine's load at 33 to 42: its `assert.equal(await page.$('#pulseBtn'), null)` failed
-and Node formatted the element handle in the failure message. Every absent-element assertion now counts a locator; PART7 Parity: P1 40 of 332,004 ticks differ, all stage 2 at tick 0 (night
+and Node formatted the element handle in the failure message. Every absent-element assertion now counts a locator; run so, part 7 fails cleanly on origin and the load stayed at 2.3. Parity: P1 40 of 332,004 ticks differ, all stage 2 at tick 0 (night
 2 eased, by design); P2 240 of 240. `bots.mjs 30`, `first-minute.mjs` and the five mode bots (Duet, Flame, Race, Spark 47 s, Tide) pass.
 
 **Seen, not changed.** At 320x568 the kit's "More games" link and, on a dare link, the foot row, and at 206x458 the first tiles, sit
