@@ -115,6 +115,25 @@
   const gameName = slug => (GAMES.find(([s]) => s === slug) || [null, NAMES[slug] || slug])[1];
   const clock = ms => new Date(ms).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+  // The lab's messages may name a game on Google Playground. Only that exact address shape becomes a link; the
+  // rest stays text. Built from nodes, never from markup.
+  function withLinks(text) {
+    const parts = [];
+    let from = 0;
+    for (const match of String(text ?? '').matchAll(/https:\/\/playground\.google\/game\/[0-9]{6,24}(?![0-9A-Za-z_\/?#&=%.-]*[0-9A-Za-z_\/?#&=%-])/g)) {
+      parts.push(text.slice(from, match.index));
+      const link = document.createElement('a');
+      link.href = match[0];
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = match[0];
+      parts.push(link);
+      from = match.index + match[0].length;
+    }
+    parts.push(String(text ?? '').slice(from));
+    return parts.filter(Boolean);
+  }
+
   function bubble(message) {
     const node = document.createElement('div');
     node.className = `msg ${message.dir}${message.status === 'failed' ? ' failed' : ''}`;
@@ -141,7 +160,7 @@
         label.textContent = `❓ ${t.question}`;
         node.append(label);
       }
-      node.append(message.body);
+      node.append(...withLinks(message.body));
       if (message.image) {
         const image = document.createElement('img');
         image.alt = '';

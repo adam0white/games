@@ -7,6 +7,8 @@
 //   node notes.mjs reply <tester> "<text>" [--tr "<Turkish text>"] [--game <slug>] [--handled 12,13]
 //       more: [--as-is] sends the text untranslated (write in the tester's own language);
 //             [--link /<slug>/] adds an "open the game" button; [--image file.png] adds a picture
+//   node notes.mjs notify <tester>          email the tester that a message is waiting (replies and questions do this
+//                                           by themselves, once per visit; --quiet on a reply skips it)
 //   node notes.mjs ask <tester> "<English>" --tr "<their language>" [--choices "a|b|c"] [--game <slug>] [--link ...]
 //   node notes.mjs asks                     questions asked, with their answers
 //   node notes.mjs close <id>[,<id>...]     withdraw a question
@@ -34,7 +36,7 @@ const [command, ...rest] = process.argv.slice(2);
 const flags = {};
 const args = [];
 for (let i = 0; i < rest.length; i++) {
-  if (rest[i] === '--as-is' || rest[i] === '--adopt') flags[rest[i].slice(2)] = true;
+  if (rest[i] === '--as-is' || rest[i] === '--adopt' || rest[i] === '--quiet') flags[rest[i].slice(2)] = true;
   else if (rest[i].startsWith('--')) flags[rest[i].slice(2)] = rest[++i];
   else args.push(rest[i]);
 }
@@ -144,10 +146,14 @@ else if (command === 'asks') {
   if (command === 'ask' && !flags.tr && !flags['as-is']) throw new Error('A question needs --tr "<text in the tester\'s language>" or --as-is, so its wording is checked by the writer and not left to machine translation.');
   const data = await (await api('reply', {
     tester: args[0], text: args[1], translated: flags.tr, translate: flags['as-is'] ? false : undefined, game: flags.game, handled: ids(flags.handled),
-    ask: command === 'ask', choices: flags.choices ? flags.choices.split('|') : undefined, link: flags.link, image,
+    ask: command === 'ask', choices: flags.choices ? flags.choices.split('|') : undefined, link: flags.link, image, quiet: flags.quiet === true,
   })).json();
   if (data.warning) console.log(`Warning: ${data.warning}`);
+  console.log(data.emailed ? 'Emailed the tester that a message is waiting.' : 'No email sent (already told since their last visit, or --quiet).');
   print(data.message);
+} else if (command === 'notify' && args[0]) {
+  const told = await (await api('notify', { tester: args[0] })).json();
+  console.log(told.sent ? 'Emailed.' : `Not emailed: ${told.warning ?? told.skipped}`);
 } else if (command === 'close' && args[0]) { await api('close', { ids: ids(args[0]) }); console.log('Closed.'); }
 else if (command === 'handled' && args[0]) { await api('handled', { ids: ids(args[0]) }); console.log('Marked handled.'); }
 else if (command === 'retry' && args[0]) list(await (await api('retry', { ids: ids(args[0]) })).json());
@@ -187,6 +193,6 @@ else if (command === 'audio' && args.length === 2) {
   await api('tester-remove', { email });
   console.log(`Removed ${email}. Their notes and id stay; the notes page refuses them now, even with a live sign-in. To also end their Access session, revoke it in Zero Trust > Access > Users.`);
 } else {
-  console.error('Usage: node notes.mjs new | count | all | asks | ask <tester> "<text>" --tr "<text>" | close <ids> | reply <tester> "<text>" | handled <ids> | retry <ids> | audio <id> <file> | delete <ids> | testers | tester add <email> [--id <id>] [--adopt] | tester remove <email> | link');
+  console.error('Usage: node notes.mjs new | count | all | asks | ask <tester> "<text>" --tr "<text>" | close <ids> | reply <tester> "<text>" | handled <ids> | retry <ids> | audio <id> <file> | delete <ids> | notify <tester> | testers | tester add <email> [--id <id>] [--adopt] | tester remove <email> | link');
   process.exitCode = 2;
 }
