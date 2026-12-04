@@ -831,13 +831,18 @@ const found = () => PACKS.reduce((n, p) => n + p.items.filter(i => owned.has(i[0
 // the earned embers?"). The shop no longer sells them: each is an easy step on a Modifiers knob (mods/index.js grant) and, like any step,
 // changes the embers a night earns. A save that bought stats keeps them for good as a grant: lantern-stats-free (JSON levels) is written
 // once, at the first visit of this round, from lantern-stats (the levels that save had waiting), and steps at or under those levels cost
-// nothing (Mods.reward(pick, grant)). lantern-stats and lantern-stats-paid stay as they were and are no longer written.
-const STAT = ['hearts', 'barrier', 'calm', 'wick', 'pull']; // names: stat_<id> in words.js (today's river's preset boat still names them)
-const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}); // a damaged save must not stop the game
-let grantFirst = false; // true on the visit that wrote lantern-stats-free: the granted steps are set on the knobs once (grantSteps)
+// nothing (Mods.reward(pick, grant)). lantern-stats and lantern-stats-paid stay as they were and are no longer written. A save with no
+// stats waiting gets no new key (lantern-stats is never written again, so reading it on a later visit gives the same nothing).
+// STAT: the stats' names (stat_<id> in words.js); today's river's preset boat still names them. plain: a damaged save must not stop the
+// game. grantFirst: true on the visit that wrote lantern-stats-free, when the granted steps are set on the knobs once.
+const STAT = ['hearts', 'barrier', 'calm', 'wick', 'pull'];
+const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+let grantFirst = false;
 const grant = (() => {
   const kept = store.json('lantern-stats-free', null); if (kept !== null) return cleanStats(plain(kept));
-  const v = cleanStats(plain(store.json('lantern-stats', {}))); store.set('lantern-stats-free', JSON.stringify(v)); grantFirst = true; return v;
+  const v = cleanStats(plain(store.json('lantern-stats', {})));
+  if (Object.values(v).some(n => n > 0)) { store.set('lantern-stats-free', JSON.stringify(v)); grantFirst = true; }
+  return v;
 })();
 // The first ability (tester t1, note #122): a new player, and every rebirth, starts with one ability picked at random, not always Boost.
 // lantern-start: the id of that ability, text. It is not in lantern-owned, as the starting boat is not. A save from before this key
@@ -931,7 +936,7 @@ let resumeAt = 0, resumeTimer = 0, popOwn = 0; // the look at the river after a 
 let run = null; // round sixteen: the run's modifiers (mods/index.js startRun); run.s is the s it was started on
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
 const sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit;
-window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, resuming: resumeAt > 0, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues], steerProgress: steerProgress(tutor), lit: litRun(), litAhead, pulsed });
+window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, resuming: resumeAt > 0, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats: { ...grant }, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues], steerProgress: steerProgress(tutor), lit: litRun(), litAhead, pulsed });
 window.lanternCentre = () => centre(s, s.y);
 if (agentRun()) window.lanternGain = () => gainBox; // where the last ember's gain label was drawn (round seven)
 window.lanternTicks = plan => { // the checks steer some ticks by real presses, [ticks, side] each: how far the boat went from the middle, its last tick's move, hearts lost
@@ -1249,7 +1254,7 @@ function shop(text) {
   box.textContent = '';
   // Round eighteen-A: stats are easy steps on the Modifiers sheet now; the shop says where they went and opens it.
   const sdiv = document.createElement('div'); sdiv.className = 'pack'; const sname = document.createElement('b'); sname.textContent = t('statsHead'); const moved = document.createElement('small'); moved.textContent = t(Object.values(grant).some(v => v > 0) ? 'statsMovedKept' : 'statsMoved');
-  const go = document.createElement('button'); go.className = 'small'; go.dataset.stat = 'modes'; go.textContent = t('statsMovedGo'); go.addEventListener('click', () => { if (!busy) show('modes'); });
+  const go = document.createElement('button'); go.className = 'small'; go.id = 'statsToModes'; go.textContent = t('statsMovedGo'); go.addEventListener('click', () => { if (!busy) show('modes'); });
   sdiv.append(sname, moved, go);
   box.append(sdiv);
   { // rebirth: shown as a goal until it is open, then as a button that asks twice
@@ -1956,7 +1961,8 @@ function finish() {
   const hideSub = firstRun && endless && !s.dare, carried = hideSub ? 0 : carriedNow(), net = s.banked + carried, plainLine = story || s.banked === 0 || carried !== 0;
   grouped($('sub'), hideSub ? '' : plainLine ? t(net < 0 ? 'bankLineLess' : net === 1 ? 'bankLine1' : 'bankLine', { n: Math.abs(net), bank }) : gained);
   bankParts(hideSub, plainLine, paid, carried);
-  const goal = hideSub || modeNew ? '' : nextGoal(); $('nextGoal').textContent = goal; $('nextGoal').hidden = !goal; $('nextGoal').classList.remove('back'); // round eleven: a new mode is the next goal; round fifteen: stats that came back say so first
+  // Round eleven: a new mode is the next goal.
+  const goal = hideSub || modeNew ? '' : nextGoal(); $('nextGoal').textContent = goal; $('nextGoal').hidden = !goal; $('nextGoal').classList.remove('back');
   const tune = song?.melody;
   const melodyPct = musicOn && tune && tune.played + tune.missed >= 4 ? Math.round(tune.share * 100) : null;
   const extra = mod ? {} : { riverSeconds: Math.max(0, Math.floor(s.t)), embersCaught, embersPassed: embersCaught + s.embersMissed, grazes: s.grazes, melodyPct, personalBest, bestNightPct, bestDareScore };
@@ -2661,7 +2667,8 @@ function modStep(id, code) {
 const modToggle = (id, on = !modSet(id)) => modStep(id, on ? Mods.byId[id].legacy : Mods.byId[id].def);
 function modTile() {
   const p = modPick(), n = Object.keys(p).length, el = $('modesNow');
-  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsPreview', { n: MODS_FROM }) : n ? t('modsOn', { n, x: fmtX(Mods.reward(p, grant)) }) : t('modsOff'); // round eighteen-A: before night 4 the easy steps are open, so the tile says Preview
+  // Round eighteen-A: before night 4 only the easy steps are open, so the tile says Preview.
+  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsPreview', { n: MODS_FROM }) : n ? t('modsOn', { n, x: fmtX(Mods.reward(p, grant)) }) : t('modsOff');
   el.classList.toggle('on', n > 0);
 }
 const cardOpts = () => ({ gentle: riverRule() === 'gentle', reborn, free: grant });
@@ -2669,8 +2676,9 @@ const secs = v => Number.isFinite(v) ? `${Math.round(v)} ${t('secShort')}` : 'âˆ
 // The night in numbers: each row from Mods.nightCard, which reads sim.js; a row a modifier changes is lit.
 function nightRows(n, p) {
   const c = Mods.nightCard(n, p, {}, cardOpts()), base = Mods.nightCard(n, {}, {}, cardOpts()), pct = v => `${Math.round(v * 100)}%`;
+  // Round eighteen-A: the first row is the night's own stack against night 1 (nights.js, Mods.nightStack).
   return [
-    ['ncOwnRow', c.own ? t(c.own.falls ? 'ncOwnValFalls' : 'ncOwnVal', { pace: fmtN(c.own.pace, 2), rows: fmtN(c.own.rows, 2), falls: c.own.falls, n: c.own.hazards.length }) : '', false], // round eighteen-A: the night's own stack against night 1 (nights.js)
+    ['ncOwnRow', c.own ? t(c.own.falls ? 'ncOwnValFalls' : 'ncOwnVal', { pace: fmtN(c.own.pace, 2), rows: fmtN(c.own.rows, 2), falls: c.own.falls, n: c.own.hazards.length }) : '', false],
     ['ncSpeedRow', t('ncSpeedVal', { a: fmtN(c.speed[0], 2), b: fmtN(c.speed[1], 2) }), c.speed[0] !== base.speed[0]],
     ['ncDawn', t('ncDawnVal', { n: Math.round(c.dawn) }), c.dawn !== base.dawn],
     ['ncRows', t('ncRowsVal', { n: fmtN(c.rows) }), c.rows !== base.rows], // round seventeen: Tide takes rocks out of its channel
@@ -2840,7 +2848,7 @@ function pause(why) { // why: 'button', 'key', 'back' (the browser's Back), 'tur
   $('card').classList.remove('story-loss', 'won');
   paused = true; steer.drop(); pads.drop(); keys.clear(); $('pauseControls').hidden = !!mod;
   shown = ''; hud(); pauseText(); // the HUD and the card show the same dawn % (round seven)
-  $('ask').hidden = $('againRow').hidden = true; $('say').style.opacity = 0; show('card'); snd.hold();
+  $('ask').hidden = true; $('say').style.opacity = 0; show('card'); snd.hold();
 }
 // Round seven (2026-12-01, a blind player resumed into a rock the opaque card had hidden): Go on takes the card away and shows the river,
 // still frozen, for RESUME_LOOK ms with a draining bar under "Ready"; then the river moves. A pause in that time brings the card back.

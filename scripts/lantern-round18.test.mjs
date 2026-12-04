@@ -19,7 +19,7 @@ const OLD = {
 };
 // Retuned in round eighteen-A's second commit (NOTES "Round eighteen-A" has the table per night): the waterfall, and embers to make up
 // for the rows its longer rock-free stretch takes.
-const AFTER = { ember: n => (n < 5 ? 0.62 : n < 16 ? 0.645 : 0.675), fallLen: () => 6, fallPeak: () => 0.45 };
+const AFTER = { ember: n => (n < 5 ? 0.62 : n < 16 ? 0.645 : Math.round(1e4 * (0.68 + (n - 16) / 34 * 0.08)) / 1e4), fallLen: () => 6, fallPeak: () => 0.45 };
 const HAZ = [[2, 'ice'], [4, 'bob'], [5, 'fall'], [6, 'log'], [7, 'fog'], [8, 'pool'], [9, 'wind'], [10, 'wisp'], [11, 'gate'], [12, 'chaser'], [13, 'rain'], [14, 'slide'], [15, 'hidden'], [17, 'spinner'], [18, 'geyser'], [19, 'flash'], [20, 'isle']];
 
 test('the night table holds nights 1 to 50; its stack values are the old formulas exactly (Object.is, every night) but for the retuned ones', () => {
@@ -67,7 +67,8 @@ test('the story waterfall eases in: no jump in speed on entry, peak +45% about a
 // those into ones that discount the earned embers?"
 const M = await import('../experiments/lantern/mods/index.js?v=4');
 const { policies } = await import('../experiments/lantern/policies.mjs?v=5');
-const OWNER = { hearts: 2, calm: 3, wick: 3, pull: 3 }; // the owner's stats in the round-seventeen fit (mods-fit.mjs LOADOUTS.owner)
+// The owner's stats in the round-seventeen fit (mods-fit.mjs LOADOUTS.owner).
+const OWNER = { hearts: 2, calm: 3, wick: 3, pull: 3 };
 const ALL = { hearts: 2, barrier: 2, calm: 3, wick: 3, pull: 3 };
 // Round seventeen's way: the stats go into create() and the run steps the sim alone (a gentle river: two hearts, and one more a level).
 function viaStats(seed, night, stats, x = {}) {
@@ -122,6 +123,11 @@ test('a night-50 save with bought stats: its steps play tick for tick as the sta
 test('easy stat steps are priced under ×1, and any stack of them with hard knobs stays within the 0.2 to 5 clamp', () => {
   for (const m of M.MODS) for (const c of M.easyCodes(m.id)) { const x = M.price(m.id, c); assert.ok(x > 0 && x <= 1, `${m.id}:${c} ×${x}`); }
   const easy = M.grantPick(ALL), hard = { drought: 'x0.25', pace: 'x0.5', flame: 'x0.33', oneheart: '1', ice: 's0.8' };
+  // The raw product, before the clamp: every stat step at its top comes to about ×0.41, above the floor, so the easy side alone never
+  // reaches the clamp; a hard stack with them still pays over ×1.
+  const raw = x => Object.entries(M.pick(x)).reduce((a, [id, code]) => a * M.price(id, code), 1);
+  assert.ok(raw(easy) > M.FLOOR && raw(easy) < 0.5, `all stat steps ×${raw(easy)}`);
+  assert.ok(raw({ ...easy, ...hard }) > 1, 'easy stats with the hardest steps still pay over ×1');
   for (const x of [easy, { ...easy, drought: 'x0.25' }, { ...easy, ...hard }, hard, { ...easy, drought: 'x3', tide: 'x1' }]) {
     const r = M.reward(x); assert.ok(r >= M.FLOOR && r <= M.CAP, `${JSON.stringify(x)} ×${r}`);
   }
@@ -136,4 +142,22 @@ test('the night card reads a stat step as the stat: speed, flame and hearts move
   const own = M.nightStack(50);
   assert.equal(own.pace, NIGHT_TABLE[50].pace); assert.equal(own.falls, 2); assert.equal(own.hazards.length, 17);
   assert.equal(M.nightStack(1).hazards.length, 0); assert.equal(M.nightStack(51), null);
+});
+
+// The hard rule of round eighteen-A: a night-50 save with bought stats, on the same setup, earns no fewer embers than on round seventeen
+// (origin/main 100014a6, loaded from git by sim-at.mjs: the stats in create(), no modifiers). The rivers differ (the waterfall), so the
+// test compares the mean over seeds of what two bots bank. Skipped where git does not have that commit (a shallow clone).
+test('a night-50 save with bought stats banks no fewer embers than on round seventeen (origin/main 100014a6)', async t => {
+  let O;
+  try { O = await (await import('../experiments/lantern/sim-at.mjs')).simAt('100014a6'); } catch { t.skip('100014a6 is not in this clone'); return; }
+  const N = 40, sum = { origin: 0, now: 0 };
+  for (const policy of ['careful', 'greedy']) for (let seed = 1; seed <= N; seed++) {
+    const so = O.create(seed, 50, false, undefined, OWNER); so.gentle = true; so.hearts = Math.max(so.hearts, 2 + so.st.hearts);
+    for (let i = 0; i < 60 * 200 && !so.over; i++) O.step(so, policies[policy](so));
+    const r = viaPick(seed, 50, OWNER);
+    for (let i = 0; i < 60 * 200 && !r.s.over; i++) M.stepRun(r, policies[policy](r.s));
+    sum.origin += so.taken; sum.now += r.s.taken * M.reward(r.pick, OWNER);
+  }
+  t.diagnostic(`${(sum.now / 2 / N).toFixed(2)} against ${(sum.origin / 2 / N).toFixed(2)}`);
+  assert.ok(sum.now >= sum.origin, `${(sum.now / 2 / N).toFixed(2)} embers a run against ${(sum.origin / 2 / N).toFixed(2)}`);
 });

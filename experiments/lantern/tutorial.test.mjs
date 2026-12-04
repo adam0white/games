@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=25';
-import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=12';
+import { LESSON_CAP, againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=12';
 import { policies } from './policies.mjs';
 
 function practice(seed = 2026) {
@@ -352,4 +352,14 @@ test('outside the fade lesson the practice never lowers the flame', () => {
     assert.ok(r.s.light >= lit, `seed ${seed}: the reeds did not dim the practice's flame (${lit} -> ${r.s.light})`);
     assert.ok(r.s.brushed, `seed ${seed}: the boat is in the reeds`);
   }
+});
+
+test('round eighteen-A: a lesson failed LESSON_CAP times counts as done (the force field looped eight times for a blind player)', () => {
+  const run = practice(), { tutor } = run;
+  until(run, () => tutor.at === 5);
+  until(run, () => tutor.at === 6, stopped, 600);
+  assert.equal(tutor.repeats[5], LESSON_CAP);
+  const first = practice(), t0 = first.tutor;
+  until(first, () => t0.repeats[0] === LESSON_CAP + 1, stopped, 60 * 25);
+  assert.equal(t0.at, 0, 'steering is never skipped by the cap');
 });
