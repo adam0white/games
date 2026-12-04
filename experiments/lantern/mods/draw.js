@@ -63,6 +63,8 @@ export function marks(g, r, at, unit, now, { bot, top, dpr = 1 }) {
       const y = i / 5 + frac(i * 3.1) * 0.15, c = centre(s, y), h = half(s, y), u = ((frac(i * 7.7) + tt * 0.6 * dir) % 1 + 1) % 1;
       const x = c - h + 2 * h * u, len = 0.04 + 0.08 * Math.min(2, n), a = at(x, y), b = at(x + dir * len, y);
       g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]);
+      const h1 = at(x + dir * (len - 0.025), y + 0.014), h2 = at(x + dir * (len - 0.025), y - 0.014); // an arrowhead: which way it blows (round seventeen, a blind phone player)
+      g.moveTo(h1[0], h1[1]); g.lineTo(b[0], b[1]); g.lineTo(h2[0], h2[1]);
     }
     g.stroke();
   }

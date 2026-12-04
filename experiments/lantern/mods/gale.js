@@ -15,7 +15,7 @@ export default {
   steps: [['calm', { still: true, gale: 0 }], ['x1', { gale: 0 }], ['g15', { gale: 0.15 }], ['g30', { gale: SHARE }], ['g45', { gale: 0.45 }], ['g60', { gale: 0.6 }]], def: 'x1', legacy: 'g30',
   label: code => ({ calm: { en: 'Calm', tr: 'Durgun' } })[code] ?? (code.startsWith('g') ? `${code.slice(1)}%` : null),
   k: () => ({}),
-  before(r, target) { const s = r.s, g = r.v.gale.gale; if (g) { const w = r.gale = gust(s); s.x += g * 0.95 * pace(s) * w * DT; } return target; },
+  before(r, target) { const s = r.s, g = r.v.gale.gale; r.push = 0; if (g) { const w = r.gale = gust(s); r.push = g * 0.95 * pace(s) * w * DT; s.x += r.push; } return target; }, // r.push: the page moves its steering target by it too (round seventeen)
   // Calm: step() added the night's wind after steering; take it back, inside the reeds.
   after(r) {
     const s = r.s; if (!r.v.gale.still || s.over) return;

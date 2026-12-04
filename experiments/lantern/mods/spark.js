@@ -9,7 +9,7 @@ export const TIN = 8, TIN_MAX = 20, GLOW = 2.2, FLOOR = 0.02;
 export default {
   id: 'spark', bit: 1, group: 'light', conflicts: ['moonless', 'flame'],
   name: { en: 'Spark', tr: 'Kıvılcım' },
-  rule: { en: 'The lantern is out. Strike a spark to see the river for a moment; embers give sparks.', tr: 'Fener sönük. Nehri bir an görmek için kıvılcım çak; korlar kıvılcım verir.' },
+  rule: { en: 'The lantern is down to a glow round the boat and never runs out. Strike a spark to see far for a moment; embers give sparks.', tr: 'Fener teknenin çevresinde küçük bir ışığa iner ve hiç sönmez. Uzağı bir an görmek için kıvılcım çak; korlar kıvılcım verir.' }, // round seventeen: honest about the glow that stays (a blind phone player)
   steps: [['off', 0], ['on', 1]], def: 'off', legacy: 'on', // a switch (round seventeen: the others are knobs)
   k: () => ({ drain: 0 }),
   start(r) { r.tin = TIN; r.vis = 1; r.s.light = 1; },

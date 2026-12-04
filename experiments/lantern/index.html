@@ -385,6 +385,7 @@
   #menu.expanded .dareActions > * { flex: 1; min-width: 0; justify-content: center; font-size: .9em; overflow-wrap: anywhere; }
   /* Round fifteen: the dare buttons' own padding made them 94 px tall, which pushed the menu's foot row onto the boat at 360x640. */
   #menu.expanded .dareActions > .main { padding: .3em .45em; line-height: 1.15; }
+  .opt.locked button:disabled { pointer-events: none; } /* round seventeen: a tap on a locked row reaches the row, which says what opens it */
   #menu.expanded .dareActions > #dareAgain { flex-grow: 1.8; } /* round seventeen: the longest label takes the room, so the row is two lines, not four (360x640 tr) */
   #menu.expanded #menuDareAsk #dareAsk { display: flex; align-items: center; gap: .4em; margin-bottom: 3px; font-size: .88em; }
   #menu.expanded #menuDareAsk #dareAsk br { display: none; }
@@ -779,6 +780,9 @@ function modeLocks() {
   }
   modTile();
 }
+// Round seventeen (a blind phone player: tapping a locked tile did nothing): a tap on a locked row says what opens it. The button stays
+// disabled; the tap reaches its row (pointer-events in the style).
+document.getElementById('menuTools').addEventListener('click', e => { const o = e.target.closest?.('.opt.locked'); if (!o) return; const line = o.querySelector('small.lock, small[data-lock]')?.textContent; if (line) say(line, 2500); });
 const towerAt = () => Math.max(1, Math.min(LEVELS * SECTORS, Math.floor(store.get('lantern-tower-at')) || 1));
 // A lost level is tried again three floors below the floor reached (tester t1, note #142): lantern-tower-floor is that floor, a number, 0 for the level's start.
 const BACK = 3, towerFloor = () => Math.max(0, Math.min(FLOORS - 1 - BACK, Math.floor(store.get('lantern-tower-floor')) || 0));
@@ -2576,7 +2580,7 @@ $('pauseControls').addEventListener('click', openControls);
 $('toShop').addEventListener('click', () => { for (const k of Object.keys(chosen)) delete chosen[k]; howShown(false); if (!foundWaiting) $('got').textContent = ''; foundWaiting = false; show('shop'); $('shopList').scrollTop = 0; }); // each visit starts with nothing chosen, so a first tap always uses
 $('toCredits').addEventListener('click', () => show('credits'));
 $('toBoard').addEventListener('click', async () => { show('board'); if (gone().length) boardForget(); const out = await boardCall(); shared = out ? out.rows : null; asked++; tab = shared ? 'all' : 'phone'; if (screen === 'board') boardShow(); });
-const musicShow = () => { for (const b of document.querySelectorAll('button.music')) b.textContent = t(musicOn ? 'musicOn' : 'musicOff'); }; musicShow();
+const musicShow = () => { for (const b of document.querySelectorAll('button.music')) b.textContent = t(musicOn && soundOn ? 'musicOn' : 'musicOff'); }; musicShow(); // round seventeen: muted, the pause card says music is off
 for (const b of document.querySelectorAll('button.music')) b.addEventListener('click', () => { opts.set('music', opts.get('music') === '1' ? '0' : '1'); });
 $('mute').addEventListener('click', () => { opts.set('sound', soundOn ? '0' : '1'); }); // round fifteen: one button by the language button silences everything (soundSet), through Settings so both agree and the lab records it // through Settings, so the three switches agree: its onChange sets musicOn and records the change
 $('tabPhone').addEventListener('click', () => { tab = 'phone'; boardShow(); });
@@ -2690,7 +2694,7 @@ const setWords = {
 // the jagged floe) and a value saved before is left in place, unread. Steering feel is on the Controls card. Credits sits beside Back.
 const SET_ROWS = ['lamp', 'outline', 'music', 'sound', 'haptics', 'howto'];
 const setDraw = opts.panel($('setRows'), { ...setWords, only: SET_ROWS,
-  onChange: (id, v) => { if (id === 'gain') gain = Number(v); if (id === 'music') { musicOn = v === '1'; musicShow(); } if (id === 'sound') soundSet(v === '1'); },
+  onChange: (id, v) => { if (id === 'gain') gain = Number(v); if (id === 'music') { musicOn = v === '1'; musicShow(); } if (id === 'sound') { soundSet(v === '1'); musicShow(); } },
 });
 const ctlDraw = opts.panel($('ctlRows'), { ...setWords, only: ['gain'] });
 
@@ -2751,7 +2755,7 @@ function nightRows(n, p) {
     ['ncSightRow', pct(c.sight), c.sight !== base.sight],
     ['ncEmbersRow', pct(c.embers), c.embers !== base.embers],
     ['ncHeartsRow', String(c.hearts), c.hearts !== base.hearts],
-    ['ncHazardsRow', t('ncHazardsVal', { n: c.hazards.length }), false],
+    ['ncHazardsRow', c.hazards.length === 1 ? t('ncHazardsOne') : t('ncHazardsVal', { n: c.hazards.length }), false],
     ['ncRewardRow', `×${fmtX(c.reward)}`, c.reward !== 1],
   ];
 }
@@ -3089,7 +3093,7 @@ function react(e) {
       fuel.style.setProperty('--restored-size', `${(after - before) * 100}%`);
     }
     if (playing) { bump($('count')); bump(fuel); }
-    if (playing && !tutor && s.emberPickup) fuelGain(gainOf(s.emberPickup));
+    if (playing && !tutor && s.emberPickup && !runHas('spark')) fuelGain(gainOf(s.emberPickup)); // round seventeen: Spark's flame cannot change, so no flame note
     if (playing && !tutor && !mod && freshVisit && !fedOnce) { // the first ember of a new player: it flies to the bar, the bar flares, one line names it
       fedOnce = true;
       if ($('say').textContent === t('lessonFeed')) hush(); // the lesson line has done its job; the note below the bar takes over
@@ -3159,6 +3163,9 @@ function tick() {
   if (keyed) { deliberateSteer(); target = s.x + 0.1 * KEY_SIDE.get([...keys].at(-1)); }
   const lesson = tutor ? stepTutor(s, tutor, target) : null;
   if (!tutor && !mod) { if (run?.s === s) Mods.stepRun(run, target); else step(s, target); }
+  // Round seventeen (a blind phone player: Gale on, no input, the boat held still for 8 s): the page's steering holds the boat on its
+  // target, so the crosswind's push was undone each tick. The wind now carries the target too: an idle boat drifts; steering fights it.
+  if (run?.s === s && run.push && playing && !s.over) aim(target + run.push);
   if (s.lesson && !s.lessonY) lessonEmber();
   const events = mod ? mod.step(target) : s.events;
   for (const e of events) { react(e); mod?.react(e); }
@@ -3778,6 +3785,7 @@ function frame(now) {
   if (!paused && !(s.over && s.over !== 'dawn')) burn(fire0, skin('flame')[0], dt, Math.max(-0.5, Math.min(0.5, (target - s.x) * 4)), s.light);
   shake = Math.max(0, shake - dt * 3); glow = Math.max(0, glow - dt * 2);
   const bare = String(bareStep()); if (document.body.dataset.bare !== bare) document.body.dataset.bare = bare; // round seventeen: Bare night's layers (style)
+  if (s.over && !$('modSpark').hidden) $('modSpark').hidden = true; // round seventeen (a blind phone player, 3 of 3): the spark button covered Show result at a run's end
   for (const p of sparks) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; } sparks = sparks.filter(p => p.life > 0);
   if (snd.ctx) { water.frequency.value = 400 + 500 * Math.min(1.4, s.y / GOAL); waterGain.gain.value = playing ? 0.05 + 0.14 * Math.max(fall(s, s.y), fall(s, s.y + 0.8)) : 0; master.gain.value = soundOn ? 1 : 0; menuSong.set(soundOn && musicOn && !playing && !document.hidden); droneGain.gain.value = playing ? 0.05 * (1 - s.light) : 0;
     // The endless river has no dawn, so its music fills out over two and a half minutes and stays in the night's key.
