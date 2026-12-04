@@ -2587,17 +2587,19 @@ const GAMES = {
     }
     // 2. The sheet: three groups; every row has its name, its multiplier, a one-line rule, its numbers and an On/Off button.
     await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
-    assert.equal(await page.locator('#modList .modGroup').count(), 3, 'three groups');
-    const rows = await page.$$eval('#modList .modRow', rs => rs.map(r => ({ id: r.dataset.mod, rule: (r.querySelector('small:not(.nums):not(.why)')?.textContent ?? '').length > 10, nums: (r.querySelector('small.nums')?.textContent ?? '').length > 2, x: /^×\d/.test(r.querySelector('.x')?.textContent ?? ''), btn: r.querySelector('button')?.textContent })));
-    assert.ok(rows.length >= 8 && rows.every(r => r.rule && r.nums && r.x && r.btn === 'Off'), `every row has its rule and numbers (${JSON.stringify(rows)})`);
+    // Round seventeen: four groups (What you see, Bare night, is the fourth); a knob has a stepper, a switch (Spark, Duet) an On/Off button.
+    assert.equal(await page.locator('#modList .modGroup').count(), 4, 'four groups');
+    const rows = await page.$$eval('#modList .modRow', rs => rs.map(r => ({ id: r.dataset.mod, rule: (r.querySelector('small:not(.nums):not(.why)')?.textContent ?? '').length > 10, x: /^×\d/.test(r.querySelector('.x')?.textContent ?? ''), btn: r.querySelector('.stepper') ? r.querySelectorAll('.stepper button').length === 2 : r.querySelector('button')?.textContent === 'Off' })));
+    assert.ok(rows.length >= 8 && rows.every(r => r.rule && r.x && r.btn), `every row has its rule and its control (${JSON.stringify(rows)})`);
     // 3. A press saves lantern:set:mod_<id>; a clashing modifier turns the other off; the total multiplies.
-    await page.click('#modList [data-mod="tide"] button'); await page.click('#modList [data-mod="gale"] button');
+    const harder = id => page.click(`#modList [data-mod="${id}"] button[data-dir="1"]`), easier = id => page.click(`#modList [data-mod="${id}"] button[data-dir="-1"]`);
+    await harder('tide'); await harder('tide'); await harder('gale'); await harder('gale'); // round seventeen: knobs; these are round sixteen's steps
     assert.deepEqual([await key('lantern:set:mod_tide'), await key('lantern:set:mod_gale')], ['1', '1'], 'the stack is saved');
     const x = await page.evaluate(async () => (await import('./mods/index.js?v=2')).reward(['tide', 'gale']));
-    assert.equal(await page.textContent('#modTotal'), `Tide, Gale · Embers ×${x}`, 'the total names the stack and its multiplier');
-    await page.click('#modList [data-mod="spark"] button'); await page.click('#modList [data-mod="moonless"] button');
+    assert.equal(await page.textContent('#modTotal'), `Tide ×1, Wind 30% · Embers ×${x}`, 'the total names the stack and its multiplier');
+    await page.click('#modList [data-mod="spark"] button'); await easier('moonless'); await harder('moonless'); await harder('moonless');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:mod_moonless')], ['0', '1'], 'Moonless turns Spark off');
-    await page.click('#modList [data-mod="moonless"] button');
+    await easier('moonless');
     // 4. The night card: its numbers are Mods.nightCard's, which the node test holds to the sim.
     const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=2'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
     assert.ok(nc.dds.length >= 10 && nc.dds[0].includes(nc.speed) && nc.dds.at(-1) === nc.reward && /12/.test(nc.head), `the night card reads the sim (${JSON.stringify(nc)})`);
@@ -2632,14 +2634,14 @@ const GAMES = {
     await until(page, () => window.lanternState().progress > 0.002, 'the boat moves', 5000);
     await page.evaluate(() => { const s = window.lanternSim(), goal = (s.y + (s.bonus || 0)) / window.lanternState().progress; s.bonus = 0.3 * goal - s.y; s.taken = 10; s.safe = 0; s.hearts = 1; s.shield = 0; s.field = 0; s.x = 5; });
     await until(page, () => window.lanternState().screen === 'card', 'the night ends', 15000);
-    assert.ok((await page.textContent('#line')).includes(`Modifiers: Tide, Gale. Embers ×${x}.`), 'the result line names the stack');
+    assert.ok((await page.textContent('#line')).includes(`Modifiers: Tide ×1, Wind 30%. Embers ×${x}.`), 'the result line names the stack');
     assert.match(await page.textContent('#bankParts'), new RegExp(`for modifiers ×${x}`), 'the parts show the multiplier');
     for (let i = 0; i < 60 && !labSent(page).slice(from).some(r => r.game === 'lantern' && r.kind === 'run'); i++) await sleep(100);
     const rec = labSent(page).slice(from).find(r => r.game === 'lantern' && r.kind === 'run');
     assert.ok(rec && rec.data.start.mods === 'tide+gale' && rec.data.start.reward === x && rec.data.start.mod_tide === '1', `the record: ${JSON.stringify(rec?.data.start)}`);
     await page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw new Error('none'); } }, configurable: true }); });
     await page.click('#dareSend'); await until(page, () => !document.getElementById('dareUrl').hidden, 'the dare link');
-    const url = await page.inputValue('#dareUrl'); assert.match(url, /[?&]mods=9(&|$)/, `the dare link carries Tide and Gale (${url})`);
+    const url = await page.inputValue('#dareUrl'); assert.match(url, /[?&]knobs=0233(&|$)/, `the dare link carries Tide and Gale (${url})`); // round seventeen: knobs=, old mods= links still open
     await open(returning, url.slice(url.indexOf('?'))); await until(page, () => !document.getElementById('dareCard').hidden, 'the dare');
     await page.click('#dareGo'); await until(page, () => window.lanternState().playing, 'the dare starts');
     assert.deepEqual(await page.evaluate(() => window.lanternSim().mods), ['tide', 'gale'], 'the dare plays the same stack');
