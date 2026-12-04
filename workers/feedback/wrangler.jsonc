@@ -19,6 +19,9 @@
   "r2_buckets": [{ "binding": "LAB", "bucket_name": "hf-lab" }],
   // Inference is authenticated by the binding.
   "ai": { "binding": "AI" },
+  // Tells a tester by email that a message is waiting (owner decision, 2026-12-04). adamwhite.work is set up for
+  // Cloudflare Email Sending. The email carries no message text.
+  "send_email": [{ "name": "EMAIL" }],
   "vars": {
     "TRANSCRIBE_MODEL": "@cf/openai/whisper-large-v3-turbo",
     "TRANSLATE_MODEL": "@cf/openai/gpt-oss-120b",

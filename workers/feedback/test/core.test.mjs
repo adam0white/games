@@ -12,9 +12,9 @@ const SERVICE = { service: 'staff-cli.access' };
 const STAFF = 'c'.repeat(40);
 
 // In-memory stand-ins for D1, R2 and Workers AI, with the real migration.
-function fakeEnv({ ai } = {}) {
+function fakeEnv({ ai, email } = {}) {
   const sqlite = new DatabaseSync(':memory:');
-  for (const file of ['0001_init.sql', '0002_questions.sql', '0003_testers.sql', '0004_testers_removed.sql']) sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of ['0001_init.sql', '0002_questions.sql', '0003_testers.sql', '0004_testers_removed.sql', '0005_notified.sql']) sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...next) => prepare(sql, next),
     first: async () => sqlite.prepare(sql).get(...args) ?? null,
@@ -24,8 +24,10 @@ function fakeEnv({ ai } = {}) {
   sqlite.exec("INSERT INTO testers (id, email, lang, created_at) VALUES ('t1', 'one@example.test', 'tr', 1), ('t2', 'two@example.test', 'en', 2)");
   const objects = new Map();
   const calls = [];
+  const mail = [];
   return {
-    calls, objects,
+    calls, objects, mail, sqlite,
+    EMAIL: { send: async message => { if (email) await email(message); mail.push(message); return { messageId: 'x' }; } },
     DB: { prepare, batch: async statements => { sqlite.exec('BEGIN'); try { const out = []; for (const s of statements) out.push(await s.run()); sqlite.exec('COMMIT'); return out; } catch (e) { sqlite.exec('ROLLBACK'); throw e; } } },
     LAB: {
       put: async (key, bytes) => { objects.set(key, bytes); },
@@ -433,4 +435,57 @@ test('a reply whose write fails leaves no reply, no closed note and no stored pi
   assert.deepEqual(staff.messages.map(m => m.dir), ['in']);
   assert.equal(staff.messages[0].handled_at, null);
   assert.equal([...env.objects.keys()].filter(k => k.includes('/out-')).length, 0);
+});
+
+test('a reply emails the tester once per visit, never carries the message, and survives a failed email', async () => {
+  const env = fakeEnv();
+  const reply = (text, extra = {}, now) => handleApi(new Request('https://play.adamwhite.work/notes/api/staff/reply', {
+    method: 'POST', body: JSON.stringify({ tester: 't1', text, translate: false, ...extra }), headers: { Authorization: `Bearer ${STAFF}`, 'Content-Type': 'application/json' },
+  }), env, SERVICE, now).then(r => r.json());
+  const first = await reply('secret words one', {}, 1000);
+  assert.equal(first.emailed, true);
+  assert.equal(env.mail.length, 1);
+  assert.equal(env.mail[0].to, 'one@example.test');
+  assert.ok(!JSON.stringify(env.mail[0]).includes('secret words'));
+  assert.ok(env.mail[0].text.includes('https://play.adamwhite.work/notes/'));
+  // A burst: no second email until the tester has opened the page or about a day has passed.
+  assert.equal((await reply('two', {}, 2000)).emailed, false);
+  assert.equal(env.mail.length, 1);
+  env.sqlite.exec("UPDATE testers SET last_seen = 3000 WHERE id = 't1'");
+  assert.equal((await reply('three', {}, 4000)).emailed, true);
+  assert.equal((await reply('four', {}, 4000 + 21 * 60 * 60 * 1000)).emailed, true);
+  assert.equal(env.mail.length, 3);
+  // --quiet sends nothing; a hand nudge always sends; an unknown or removed tester gets nothing.
+  env.sqlite.exec("UPDATE testers SET last_seen = 9e13 WHERE id = 't1'");
+  assert.equal((await reply('five', { quiet: true }, 9e13 + 1)).emailed, false);
+  assert.equal(env.mail.length, 3);
+  assert.deepEqual(await (await call(env, 'staff/notify', { token: STAFF, method: 'POST', body: { tester: 't1' } })).json(), { sent: true });
+  assert.deepEqual(await (await call(env, 'staff/notify', { token: STAFF, method: 'POST', body: { tester: 't1' } })).json(), { sent: true });
+  assert.equal((await call(env, 'staff/notify', { token: STAFF, method: 'POST', body: { tester: 'nobody' } })).status, 400);
+  assert.equal((await call(env, 'staff/notify', { token: TESTER, method: 'POST', body: { tester: 't1' } })).status, 401);
+  env.sqlite.exec("UPDATE testers SET removed_at = 5 WHERE id = 't2'");
+  assert.deepEqual(await (await call(env, 'staff/notify', { token: STAFF, method: 'POST', body: { tester: 't2' } })).json(), { skipped: 'no-tester' });
+  assert.equal(env.mail.length, 5);
+});
+
+test('a failed email leaves the reply stored, warns without the address, and the next reply tries again', async () => {
+  let fail = true;
+  const env = fakeEnv({ email: async () => { if (fail) throw Object.assign(new Error('rejected one@example.test'), { code: 'E_SENDER_NOT_VERIFIED' }); } });
+  const send = now => handleApi(new Request('https://play.adamwhite.work/notes/api/staff/reply', {
+    method: 'POST', body: JSON.stringify({ tester: 't1', text: 'hello', translate: false }), headers: { Authorization: `Bearer ${STAFF}`, 'Content-Type': 'application/json' },
+  }), env, SERVICE, now).then(async r => ({ status: r.status, ...(await r.json()) }));
+  const failed = await send(1000);
+  assert.equal(failed.status, 200);
+  assert.equal(failed.emailed, false);
+  assert.equal(failed.warning, 'not emailed: E_SENDER_NOT_VERIFIED');
+  assert.equal(env.sqlite.prepare("SELECT notified_at FROM testers WHERE id = 't1'").get().notified_at, null);
+  assert.equal(env.sqlite.prepare("SELECT COUNT(*) AS n FROM messages WHERE dir = 'out'").get().n, 1);
+  fail = false;
+  assert.equal((await send(2000)).emailed, true);
+  // Without the binding a reply still goes out.
+  delete env.EMAIL;
+  env.sqlite.exec("UPDATE testers SET last_seen = 5000 WHERE id = 't1'");
+  const bare = await send(6000);
+  assert.equal(bare.status, 200);
+  assert.equal(bare.emailed, false);
 });

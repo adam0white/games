@@ -32,6 +32,7 @@ button:disabled { opacity: .5; }
 [hidden] { display: none !important; }
 .msg.ask { border-color: var(--accent); max-width: 100%; align-self: stretch; }
 .msg img { display: block; max-width: 100%; border-radius: 10px; margin-top: .5em; }
+.msg a:not(.open) { color: var(--accent); text-decoration: underline; }
 .msg a.open { display: block; width: fit-content; margin-top: .6em; padding: .55em .9em; border-radius: 12px; background: var(--accent); color: #2b1c05; font-weight: 700; text-decoration: none; }
 .msg .quote { margin: 0 0 .3em; border-left: 3px solid var(--soft); padding-left: .5em; }
 .choices { display: flex; flex-wrap: wrap; gap: .5em; margin-top: .6em; }

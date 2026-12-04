@@ -96,6 +96,42 @@ export async function testerFor(env, email, now) {
 
 const knownTester = (env, id) => env.DB.prepare('SELECT * FROM testers WHERE id = ?').bind(id).first().then(testerRow);
 
+const NOTIFY_AGAIN = 20 * 60 * 60 * 1000;
+const PAGE = 'https://play.adamwhite.work/notes/';
+
+/**
+ * Email a tester that a message is waiting on the notes page. The page cannot reach a closed browser, and an email
+ * needs nothing from the tester, so every tester gets it. The email carries no message text. One email covers a burst:
+ * the next goes out only after the tester opened the page again, or NOTIFY_AGAIN later; `force` skips that rule.
+ * Returns { sent } or { skipped } or { warning }. It never throws: a failed email must not fail the reply it follows.
+ */
+export async function notify(env, id, now, force = false) {
+  try {
+    if (!env.EMAIL?.send) return { skipped: 'no-email-binding' };
+    const row = await env.DB.prepare('SELECT email, last_seen, notified_at, removed_at FROM testers WHERE id = ?').bind(id).first();
+    if (!row || row.removed_at) return { skipped: 'no-tester' };
+    const last = row.notified_at ?? null;
+    if (!force && last !== null && (row.last_seen ?? 0) <= last && now - last < NOTIFY_AGAIN) return { skipped: 'already-told' };
+    // Claim the send first, so two replies that race send one email.
+    const { meta } = await env.DB.prepare('UPDATE testers SET notified_at = ? WHERE id = ? AND notified_at IS ?').bind(now, id, last).run();
+    if (!meta.changes) return { skipped: 'already-told' };
+    try {
+      await env.EMAIL.send({
+        to: row.email,
+        from: { email: 'notes@adamwhite.work', name: 'Game lab notes' },
+        subject: 'A new message is waiting for you on the game notes page',
+        text: `The game lab wrote to you. Read it and answer here:\n${PAGE}\n\nSign in with this email address. You get this email when a new message is waiting and you have not opened the page since the last one.`,
+        html: `<p>The game lab wrote to you. Read it and answer here:</p><p><a href="${PAGE}">${PAGE}</a></p><p style="color:#666">Sign in with this email address. You get this email when a new message is waiting and you have not opened the page since the last one.</p>`,
+      });
+    } catch (error) {
+      await env.DB.prepare('UPDATE testers SET notified_at = ? WHERE id = ? AND notified_at = ?').bind(last, id, now).run().catch(() => {});
+      // The error text may name the address, so only its kind is passed on.
+      return { warning: `not emailed: ${String(error?.code ?? error?.name ?? 'error').slice(0, 40)}` };
+    }
+    return { sent: true };
+  } catch { return { warning: 'not emailed: error' }; }
+}
+
 const slug = value => (typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 40 ? value : null);
 const buildId = value => (typeof value === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(value) ? value : null);
 // A link in a reply may only point at an experiment on this site: /<slug>/, /lab/<name>/ or /small/<name>/, or the
@@ -382,7 +418,14 @@ async function staff(request, env, path, now) {
       if (imageKey) await env.LAB.delete(imageKey).catch(() => {});
       throw error;
     }
-    return json({ message: forStaff(await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(meta.last_row_id).first()), warning });
+    // After the write, so a failed email leaves the reply in place and a retry of the email never repeats the reply.
+    const told = input.quiet === true ? { skipped: 'quiet' } : await notify(env, tester.id, now);
+    return json({ message: forStaff(await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(meta.last_row_id).first()), warning: [warning, told.warning].filter(Boolean).join('; ') || null, emailed: told.sent === true });
+  }
+  if (path === 'notify') {
+    // A nudge by hand, for messages that went out before a tester was being emailed or that sit unread.
+    if (!testerId(input?.tester) || !await knownTester(env, input.tester)) return fail(400, 'bad-tester');
+    return json(await notify(env, input.tester, now, true));
   }
   const ids = idList(input?.ids);
   if (!ids.length) return fail(400, 'no-ids');
