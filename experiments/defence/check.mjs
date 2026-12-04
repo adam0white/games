@@ -23,6 +23,8 @@ import {
 import { PLANNED } from './sites.js';
 import * as camp from './campaign.js';
 import * as explain from './explain.js';
+import * as round7Story from './story.js';
+import { createTraining as normalTraining } from './training.js';
 import { play, summary, drive, botFor, OPTS, SWAPS, twice, lessonPlan, idleRich, guardBot } from './bots.mjs';
 import { tables } from './words.js';
 
@@ -43,6 +45,17 @@ if (mutate === 'all') {
   for (const [n, why] of Object.entries(NOT_HERE)) console.log(`not run: ${n} (${why})`);
   console.log(`\n${names.length - bad.length} of ${names.length} known-bad names are caught${bad.length ? '; not caught: ' + bad.join(', ') : ''}`); process.exit(bad.length ? 1 : 0);
 }
+const trainingMutation = {
+  r7nosignal: ['const fallback = s.wave >= 3', 'const fallback = false && s.wave >= 3'],
+  r7holdforever: ['time - signal.at < TIME.signal', 'true'],
+}[mutate];
+const createTraining = trainingMutation ? await (async () => {
+  const url = new URL('./training.js', import.meta.url);
+  const code = readFileSync(url, 'utf8'), [from, to] = trainingMutation;
+  assert.ok(code.includes(from), `mutation ${mutate}: the line it changes is gone`);
+  const patched = code.replace(from, to).replace(/from '(\.\.?\/[^']+)'/g, (_, path) => `from '${new URL(path, url)}'`);
+  return (await import('data:text/javascript,' + encodeURIComponent(patched))).createTraining;
+})() : normalTraining;
 const SEEDS = Number(arg('seeds') ?? 30);
 const { SIM_MUTATIONS } = await import('./mutants.mjs');
 const simPatch = SIM_MUTATIONS?.[mutate];
@@ -449,7 +462,7 @@ function coldFile(name) {
   return original.replace(from, to);
 }
 if (mutate === 'a1') swapIn('if (restart || (!live && !challenge) || (namedRun && armed.challenge === challenge)) {', 'if (true) {');
-if (mutate === 'a2') swapIn("if (s === completed && screen === 'play') show('end');", "if (s === completed) show('end');");
+if (mutate === 'a2') swapIn("if (s === completed && screen === 'play') showResult(r);", "if (s === completed) showResult(r);");
 if (mutate === 'a3') swapIn("if (canRetry(s) && opts.get('retry') === 'on' && ownsCheckpoint()) writeCheckpoint(s); else forget();", 'forget();');
 if (mutate === 'a4') { swapIn('catch (err) { console.error(err); return null; } };', "catch (err) { write(RUN_KEY, 'null'); return null; } };"); swapIn('  if (campRefused || !preserved) return;', '  if (!preserved) return;'); }
 if (mutate === 'a5') { swapIn('if (read(RUN_KEY) === checkpoint && read(SAVE_KEY) === oldSeen) return;', 'if (read(RUN_KEY) === checkpoint) return;'); swapIn('if (readJson(SAVE_KEY, null) !== null && read(SAVE_KEY) === oldSeen && (tookOld || parse(oldSeen, fromOldSave) === null)) {', 'if (readJson(SAVE_KEY, null) !== null) {'); }
@@ -519,7 +532,7 @@ const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').
 function page(initial, { old = null, conf = {}, store = {}, failWrite = () => false, reverseStorage = false } = {}) {
   const events = {}, elements = {}, writes = [], removals = [], recs = [], timers = [];
   const data = new Map([...(initial ? [[RUN_KEY, JSON.stringify(toSave(initial))]] : []), ...(old ? [[SAVE_KEY, old]] : []), ...Object.entries(store)]);
-  const set = { hints: 'on', speed: '1', buy: 'preview', names: 'on', retry: 'on', ...conf };
+  const set = { hints: 'on', speed: '1', buy: 'preview', names: 'on', retry: 'on', story: 'off', training: 'off', ...conf };
   let clock = 0;
   const listen = (type, fn) => (events[type] ??= []).push(fn);
   const make = id => {
@@ -533,14 +546,14 @@ function page(initial, { old = null, conf = {}, store = {}, failWrite = () => fa
   const put = (key, value) => { if (failWrite(key, value)) return false; writes.push([key, value]); data.set(key, value); return true; };
   const rec = { notice: noop, toggle: noop, start: x => recs.push(['start', x]), event: (name, x) => recs.push(['event', name, x]), end: (name, x) => recs.push(['end', name, x]) };
   const globals = {
-    ...sim, PLANNED, camp, explain, console: { ...console, error: noop }, window: {}, performance: { now: () => clock }, matchMedia: () => ({ matches: false }),
+    ...sim, PLANNED, camp, explain, story: round7Story, createTraining, console: { ...console, error: noop }, window: {}, performance: { now: () => clock }, matchMedia: () => ({ matches: false }),
     URLSearchParams, crypto: webcrypto, location: { search: '' }, devicePixelRatio: 1, innerWidth: 800, innerHeight: 600,
     localStorage: {
       get length() { return data.size; },
       key: i => [...data.keys()][reverseStorage ? data.size - i - 1 : i] ?? null,
       removeItem: key => { if (data.delete(key)) removals.push(key); },
     },
-    document: { getElementById: element, createElement: () => make('new'), querySelectorAll: () => [], addEventListener: noop, body: { append: noop, classList: { toggle: noop } } },
+    document: { getElementById: element, createElement: () => make('new'), querySelectorAll: () => [], addEventListener: noop, body: { append: noop, classList: { toggle: noop, remove: noop } } },
     addEventListener: listen, getComputedStyle: () => ({}),
     read: (key, fallback = null) => data.get(key) ?? fallback, write: (key, value) => put(key, String(value)),
     readJson: (key, fallback = null) => { try { return JSON.parse(data.get(key) ?? 'null') ?? fallback; } catch { return fallback; } },
@@ -567,7 +580,7 @@ line('r6c. the tray offers a priced guard separately from calling a wave', () =>
   } hud();`);
   assert.ok(p.shown('guard'));
   assert.equal(p.text('guardLabel'), 'guardBuy');
-  assert.equal(p.text('guardDetail'), 'guardDetail');
+  assert.equal(p.text('guardDetail'), 'guardTrayDetail');
   const before = p.run('s.prot'); p.fire('guard:click');
   assert.equal(p.run('s.prot'), before - sim.GUARD.cost);
   assert.equal(p.run('s.stats.called'), 0);
@@ -575,6 +588,151 @@ line('r6c. the tray offers a priced guard separately from calling a wave', () =>
   assert.equal(p.text('guardLabel'), 'guardOn');
 });
 const R3 = name => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8');
+line('r7a. a player who only fills spots and follows training gathers, grows and signals before wave 6 and holds the gut', () => {
+  // The driver sees the on-screen instruction and takes the same input path as a player.
+  // Outside lessons it fills empty spots, and never buys a Grow, Signal or repair by itself.
+  for (const seed of [3, 17, 41]) {
+    const p = page(null, { conf: { hints: 'off', training: 'auto', speed: '2' } });
+    p.run(`Date = { now: () => ${seed} }; Math = Object.create(Math); Math.random = () => 0;`);
+    p.fire('play:click');
+    p.run('frame()');
+    assert.ok(p.state().training, 'no hands-on lesson appeared with hints off');
+    const choosePool = n => { if (p.state().sel !== n) p.fire('keydown', { key: String(n + 1) }); };
+    const clearChoice = () => { const n = p.state().sel; if (n !== null) p.fire('keydown', { key: String(n + 1) }); };
+    const acted = new Set();
+    let elapsed = 0;
+    for (let i = 0; i < 9000 && p.state().screen === 'play' && !p.state().result; i++) {
+      p.time(elapsed += 100); p.run('frame()');
+      if (i % 5) continue;
+      const { training: lesson, pools, prot, wave } = p.state();
+      const a = lesson?.action;
+      if (a) {
+        assert.ok(p.shown('trainingNote'), 'the instruction is hidden');
+        if (a.t === 'open') {
+          choosePool(a.n); p.fire('p_' + a.kind + ':click'); p.fire('p_' + a.kind + ':click');
+        } else if (a.t === 'swap') {
+          choosePool(a.n);
+          if (!p.run('changing()')) p.fire('p_swap:click');
+          p.fire('p_' + a.kind + ':click'); p.fire('p_' + a.kind + ':click');
+        } else if (a.t === 'aim') {
+          clearChoice();
+          const point = JSON.parse(p.run(`JSON.stringify(toScreen(${a.x}, ${a.y}))`));
+          const ev = { clientX: point.x, clientY: point.y, pointerId: 1, preventDefault: noop };
+          p.fire('c:pointerdown', ev); p.fire('c:pointerup', ev);
+        } else if (a.t === 'grow') {
+          choosePool(a.n); const grow = a.br === 'b' ? 'p_growb:click' : 'p_grow:click';
+          p.fire(grow); p.fire(grow);
+        } else if (a.t === 'signal') {
+          choosePool(a.n);
+          p.fire('p_signal:pointerdown', { pointerId: 2, preventDefault: noop });
+          p.time(elapsed += 810); p.fire('p_signal:pointerup', { pointerId: 2 });
+        } else if (a.t === 'preview') {
+          clearChoice(); p.fire('wavePreview:click'); p.fire('wavePreview:click');
+        } else if (a.t === 'call') {
+          clearChoice(); p.run('hud()'); p.time(elapsed += 510);
+          p.fire('status:click'); p.fire('status:click');
+        } else if (a.t === 'guard') {
+          clearChoice();
+        }
+        acted.add(a.t);
+      } else if (wave > 0 && (!lesson || lesson.action?.t === 'watch' || lesson.action == null)) {
+        const n = pools.findIndex(pool => pool === null);
+        if (n >= 0 && prot >= COST.rush) {
+          choosePool(n); p.fire('p_rush:click'); p.fire('p_rush:click');
+        }
+      }
+    }
+    for (const action of ['open', 'aim', 'grow', 'signal', 'preview', 'call']) assert.ok(acted.has(action), `seed ${seed}: never prompted ${action}`);
+    const firstGrow = p.recs.find(e => e[1] === 'grow')?.[2];
+    const firstSignal = p.recs.find(e => e[1] === 'signal')?.[2];
+    const guidedGather = p.recs.find(e => e[1] === 'training_step' && e[2].step === 'gather')?.[2];
+    assert.ok(guidedGather?.gathered > 0 && guidedGather.wave < 6 && firstGrow?.wave < 6 && firstSignal?.wave < 6, `seed ${seed}: gather/Grow/Signal missing before wave 6`);
+    assert.equal(p.state().result?.won, true, `seed ${seed}: the training player lost`);
+    assert.ok(p.state().pools.every(Boolean), `seed ${seed}: empty spots at the hold`);
+    assert.equal(p.data.get('defence:training:done:v1'), '1', `seed ${seed}: the full course did not complete`);
+    console.log(`     seed ${seed}: collected by wave ${guidedGather.wave}, grew by ${firstGrow.wave}, signalled by ${firstSignal.wave}, kept ${pc(p.state().result.kept)}`);
+  }
+});
+line('r7b. the opening shows once, held campaigns skip it, and map and guide replay it', () => {
+  const conf = { story: 'on' }, p = page(null, { conf });
+  p.fire('play:click');
+  assert.equal(p.state().story?.key, 'story_open_1');
+  assert.equal(p.state().story?.total, 6, 'five opening cards and the gut introduction');
+  p.fire('keydown', { key: 'ArrowRight', preventDefault: noop }); assert.equal(p.state().story?.key, 'story_open_2');
+  p.fire('storySkip:click'); assert.equal(p.state().screen, 'play');
+  const q = page(null, { conf, store: Object.fromEntries(p.data) });
+  q.fire('play:click'); assert.equal(q.state().screen, 'play', 'the waiting run shows the opening again');
+  q.run('show("map")'); q.fire('mapStory:click');
+  assert.equal(q.state().story?.key, 'story_open_1'); q.fire('storySkip:click'); assert.equal(q.state().screen, 'map');
+  const c = camp.fresh();
+  camp.record(c, { site: 'gut', won: true, kept: 1, prot: 0, marks: { held: true } });
+  const held = page(null, { conf, store: { [camp.CAMPAIGN_KEY]: JSON.stringify(c) } });
+  held.fire('play:click'); assert.equal(held.state().story?.key, round7Story.before('airway')[0].key);
+  held.fire('storySkip:click'); held.run('show("guide")'); held.fire('guideStory:click');
+  assert.equal(held.state().story?.key, 'story_open_1'); held.fire('storySkip:click'); assert.equal(held.state().screen, 'guide');
+  const restarted = page(null, { conf, store: { [round7Story.OPENING_KEY]: '1' } });
+  restarted.fire('play:click'); assert.equal(restarted.state().story?.key, round7Story.before('gut')[0].key);
+});
+line('r7c. every place has illustrated before, held and loss cards in English and Turkish, and the ending follows the last hold', () => {
+  const { before, after } = round7Story, keys = new Set();
+  for (const site of ORDER) for (const cards of [before(site), after(site, true), after(site, false)]) {
+    assert.equal(cards.length, 1, site);
+    const [card] = cards;
+    assert.ok(card.art && !keys.has(card.key), `missing or repeated scene for ${site}`); keys.add(card.key);
+    for (const l of ['en', 'tr']) for (const suffix of ['_title', '_body']) assert.ok(tables[l][card.key + suffix]?.trim(), `${l} ${card.key}${suffix}`);
+  }
+  assert.equal(after(ORDER.at(-1), true, true).length, 2);
+  const c = camp.fresh();
+  for (const site of ORDER.slice(0, -1)) camp.record(c, { site, won: true, kept: 1, prot: 0, marks: { held: true } });
+  const p = page(going('eye'), { conf: { story: 'on' }, store: { [camp.CAMPAIGN_KEY]: JSON.stringify(c) } });
+  p.fire('play:click');
+  p.run("s.phase = 'won'; finish()");
+  p.later();
+  assert.equal(p.state().story?.key, 'story_after_eye');
+  p.fire('storyNext:click'); assert.equal(p.state().story?.key, 'story_ending');
+  p.fire('storyNext:click'); assert.equal(p.state().screen, 'end');
+});
+line('r7d. the vessel shield names its location, effect and sim duration in both languages', () => {
+  const p = page(going('gut')); p.fire('play:click');
+  p.run(`s.prot = 999; for (let n = 0; n < s.pools.length; n++) {
+    if (!s.pools[n]) act(s, { t: 'open', n, kind: 'rush' });
+    act(s, { t: 'grow', n }); act(s, { t: 'grow', n });
+  } t = (key, data) => key === 'guardDetail' ? ${JSON.stringify(tables.en.guardDetail)}.replace('{n}', data?.n ?? '') : key; hud();`);
+  const detail = new RegExp(`shield the vessel at the end of the path for ${sim.GUARD.secs} s.*stops the next one that gets through`, 'i');
+  assert.match(p.text('guardNotice'), detail);
+  assert.match(p.run("$('guard').getAttribute('aria-label')"), detail);
+  assert.match(tables.tr.guardDetail, /yolun sonundaki damarı.*\{n\}.*ulaşan ilk/i);
+});
+line('r7e. the 0.5.0 campaign and mid-wave checkpoint load unchanged in 0.6.0', () => {
+  const saved = JSON.parse(R3('r60-before-round7'));
+  const raw = JSON.stringify(saved.run), progress = JSON.stringify(saved.campaign);
+  const p = page(null, { conf: { story: 'on', training: 'auto' }, store: { [RUN_KEY]: raw, [camp.CAMPAIGN_KEY]: progress } });
+  p.fire('play:click');
+  assert.equal(p.state().screen, 'play'); assert.equal(p.state().marks, 3);
+  assert.equal(p.state().training ?? null, null);
+  assert.equal(p.data.get(RUN_KEY), raw); assert.equal(p.data.get(camp.CAMPAIGN_KEY), progress);
+  assert.deepEqual(JSON.parse(p.run('JSON.stringify(result(s))')), saved.result);
+  assert.equal(p.state().version, '0.6.0');
+});
+line('r7f. a small pool still gets Signal, one timed hold releases, and Skip survives a reload', () => {
+  const guide = createTraining(), ungrown = going('gut', 3);
+  ungrown.foes.length = 0;
+  ungrown.tick += 9 * TPS;
+  assert.equal(ungrown.pools.filter(Boolean).length, 1);
+  assert.ok(guide.prompt(ungrown, 0)?.hold, 'no Signal fallback without an in-range crowd or grown pool');
+  assert.equal(guide.prompt(ungrown, 13_000)?.hold ?? false, false, 'the game stayed held after timeout');
+  const p = page(null, { conf: { training: 'auto' } });
+  p.fire('play:click');
+  assert.ok(p.state().training);
+  p.fire('trainingSkip:click');
+  const q = page(null, { conf: { training: 'auto' }, store: Object.fromEntries(p.data) });
+  q.fire('play:click'); q.run('frame()');
+  assert.equal(q.state().training, null);
+  assert.equal(q.state().guided, false);
+  const off = page(null, { conf: { training: 'off' } });
+  off.fire('play:click'); off.run('frame()');
+  assert.equal(off.state().training, null);
+});
 const lose = p => p.run('s.vit = 0.001; s.foes.push({ id: 9e6, k: "bac", lane: 0, d: 1e4, x: 0, y: 0, hp: 1, max: 1, speed: 1, tag: 0, held: 0 }); step(s); for (const e of s.ev) handle(e); s.ev.length = 0;');
 function defenceProgress(read) {
   const src = coldFile('../small/marks.js');
@@ -1720,8 +1878,8 @@ line('z9. the signal button says Signal with "hold" and its price in tissue bene
   const f = page(null); f.fire('play:click'); f.run('s.wave = 3; act(s, { t: "open", n: 0, kind: "eat" }); s.ev.length = 0;'); f.fire('keydown', { key: '1' }); f.run('lastHud = ""; hud();');
   assert.equal(f.text('signalHold'), 'signalFree', 'the first, free signal is not named beneath the word');
 });
-line('z9. 0.3.3: the signal is taught by doing on the gut: from the wave it opens, two pathogens in a ring ring that pool, a card says what a signal does and costs, and the game stands still until it is done (20 s at most)', () => {
-  const crowd = (wave, n, o = '') => { const p = page(null); p.fire('play:click'); p.run(`${o} s.prot = 40; act(s, { t: "open", n: ${SITES.gut.crossing[1]}, kind: "rush" }); s.ev.length = 0; s.wave = ${wave}; s.phase = "wave"; s.next = 1e9; const q = s.pools[${SITES.gut.crossing[1]}]; for (let i = 0; i < ${n}; i++) s.foes.push({ id: 9e5 + i, k: "bac", lane: 0, d: 10, x: q.x + i, y: q.y, hp: 9, max: 9, speed: 0, tag: 0, held: 0 });`); return p; };
+line('z9. a saved Gut run from before 0.6 retains its Signal lesson and 20 s hold', () => {
+  const crowd = (wave, n, o = '') => { const p = page(newRun(1, { teach: true }), { conf: { training: 'auto' } }); p.fire('play:click'); p.run(`${o} s.prot = 40; act(s, { t: "open", n: ${SITES.gut.crossing[1]}, kind: "rush" }); s.ev.length = 0; s.wave = ${wave}; s.phase = "wave"; s.next = 1e9; const q = s.pools[${SITES.gut.crossing[1]}]; for (let i = 0; i < ${n}; i++) s.foes.push({ id: 9e5 + i, k: "bac", lane: 0, d: 10, x: q.x + i, y: q.y, hp: 9, max: 9, speed: 0, tag: 0, held: 0 });`); return p; };
   const n = SITES.gut.crossing[1], two = crowd(SITES.gut.signalFrom, 2);
   assert.equal(two.run('teachPool()'), mutate === 'noguide' ? null : n); assert.match(two.state().card.text, /teachCard/); assert.match(two.state().card.more, /teachWait/); assert.equal(two.state().guided, true);
   assert.equal(crowd(SITES.gut.signalFrom, 1).run('teachPool()'), null, 'one pathogen is no lesson'); assert.equal(crowd(SITES.gut.signalFrom - 1, 4).run('teachPool()'), null, 'taught before the signal opens');
@@ -2016,9 +2174,9 @@ line('x1. a change is asked for only when the protein covers it; short of it the
   p.run(`s.prot = ${c.cost - 1}; ${redraw}`); assert.equal(p.text('statusLine'), 'need_swap_short');
   p.run(`s.prot = 0; ${redraw}`); assert.equal(p.text('statusLine'), 'need_swap_short');
 });
-line('x2. the lesson holds the game only while nothing or the taught pool is chosen: with another spot chosen it runs on; mutation holdany', () => {
+line('x2. in an old run the original lesson holds play only while nothing or the taught pool is selected', () => {
   const n = SITES.gut.crossing[1], other = SITES.gut.niches.findIndex((_, i) => i !== n);
-  const p = page(null); p.fire('play:click'); p.run(`s.prot = 40; act(s, { t: "open", n: ${n}, kind: "rush" }); s.ev.length = 0; s.wave = ${SITES.gut.signalFrom}; s.phase = "wave"; s.next = 1e9; const q = s.pools[${n}]; for (let i = 0; i < 2; i++) s.foes.push({ id: 9e5 + i, k: "bac", lane: 0, d: 10, x: q.x + i, y: q.y, hp: 9, max: 9, speed: 0, tag: 0, held: 0 });`);
+  const p = page(newRun(1, { teach: true }), { conf: { training: 'auto' } }); p.fire('play:click'); p.run(`s.prot = 40; act(s, { t: "open", n: ${n}, kind: "rush" }); s.ev.length = 0; s.wave = ${SITES.gut.signalFrom}; s.phase = "wave"; s.next = 1e9; const q = s.pools[${n}]; for (let i = 0; i < 2; i++) s.foes.push({ id: 9e5 + i, k: "bac", lane: 0, d: 10, x: q.x + i, y: q.y, hp: 9, max: 9, speed: 0, tag: 0, held: 0 });`);
   assert.equal(p.state().guided, true);
   p.fire('keydown', { key: String(other + 1) }); assert.equal(p.state().sel, other); assert.equal(p.state().guided, false, 'the game stands still with another spot chosen and no lesson card');
   p.fire('keydown', { key: String(other + 1) }); p.fire('keydown', { key: String(n + 1) }); assert.equal(p.state().sel, n); assert.equal(p.state().guided, true);
@@ -2737,7 +2895,8 @@ line('r6cold2. Guard stays available with a Signal pool selected, explains eligi
   p.fire('keydown', { key: '1' }); p.run('hud()');
   assert.ok(p.shown('p_signal') && p.shown('guard'), 'selecting Signal hid Guard');
   p.run("t = (key, data) => key + JSON.stringify(data); lastHud = ''; hud()");
-  assert.equal(p.text('guardDetail'), 'guardDetail{"n":14,"m":12,"g":1}');
+  assert.equal(p.text('guardDetail'), 'guardTrayDetail{"n":14,"m":12,"g":1}');
+  assert.match(p.run("$('guard').getAttribute('aria-label')"), /guardDetail\{"n":14\}/);
   p.run("t = key => key; handle({ e: 'guardExpired' });"); assert.equal(p.text('guardNotice'), 'guardExpired');
   p.run("handle({ e: 'guarded', x: 10, k: 'bac' }); handle({ e: 'leak' });"); assert.equal(p.text('guardNotice'), 'guardSaved');
   p.run("s.stats.guardSaved = 2; s.phase = 'lost'; endCard(result(s))");
@@ -2826,7 +2985,7 @@ line('r6coldlayout. a short opening card reserves field space and the map keeps 
     hud();`);
   assert.ok(p.state().view.oy >= 180, 'the opening card covers the field');
   const css = coldFile('style.css');
-  assert.match(css, /#bodyMap\s*\{\s*display: block; width: 55px/);
+  assert.match(css, /#bodyMap\s*\{\s*display: block; width: 108px/);
   assert.match(css, /#menu > div\s*\{\s*max-width: 42em/);
   assert.match(css, /\.siteCard \.small:not\(\.supply\):not\(\.lock\):not\(\.warn\)/);
 });
@@ -2986,10 +3145,10 @@ line('r6cguardroom. the Guard slot reserves room from the start and keeps it whe
 
 line('r6csignal. the tutorial and paid Signal button state the same maximum tissue cost', () => {
   for (const [locale, cost] of [['en', 'up to 0.54 tissue'], ['tr', '0,54 dokuya kadar']]) {
-    const p = page(null);
+    const p = page(newRun(1, { teach: true }), { conf: { training: 'auto' } });
     p.run(`lang = () => '${locale}'; const localeWords = ${JSON.stringify(tables[locale])};
       t = (key, words) => (localeWords[key] ?? key).replace(/\\{(\\w+)\\}/g, (token, name) => words?.[name] ?? token);
-      beginRun('gut'); s.prot = 40; s.wave = SITES.gut.signalFrom; s.phase = 'wave';
+      $('play').click(); s.prot = 40; s.wave = SITES.gut.signalFrom; s.phase = 'wave';
       act(s, { t: 'open', n: 0, kind: 'rush' }); const q = s.pools[0];
       for (let i = 0; i < 2; i++) {
         spawnFoe(s, 'bac', 0, 0);

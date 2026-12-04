@@ -30,6 +30,13 @@
 </div>
 <button id="pause" data-i18n-aria="pause"></button>
 <div id="card" hidden><canvas id="cardIcon" width="96" height="96"></canvas><div><b id="cardTitle"></b><span id="cardText"></span><span id="cardVs"></span><span id="cardMore"></span></div></div>
+<div id="trainingNote" hidden>
+  <div id="trainingText" aria-live="polite"></div>
+  <div class="trainingActions">
+    <button id="wavePreview" type="button" hidden></button>
+    <button id="trainingSkip" type="button" data-i18n="training_skip"></button>
+  </div>
+</div>
 <div id="toast" hidden></div>
 <div id="guardNotice" hidden></div>
 <div id="tray">
@@ -88,7 +95,7 @@
 </div></div>
 <div id="map" class="screen"><div>
   <h2 data-i18n="mapTitle"></h2>
-  <p class="tabs"><button id="tabPlaces" class="tab on" data-i18n="tabPlaces"></button><button id="tabMarrow" class="tab" data-i18n="marrow"></button><button id="mapBack" class="tab back" data-i18n="back"></button></p>
+  <p class="tabs"><button id="tabPlaces" class="tab on" data-i18n="tabPlaces"></button><button id="tabMarrow" class="tab" data-i18n="marrow"></button><button id="mapStory" class="tab" data-i18n="story"></button><button id="mapBack" class="tab back" data-i18n="back"></button></p>
   <div id="mapPlaces">
   <p class="small" id="mapCount"></p>
   <div class="mapRow"><canvas id="bodyMap" width="400" height="600"></canvas><div class="sites" id="siteList"></div></div>
@@ -103,8 +110,21 @@
 <div id="guide" class="screen"><div>
   <h2 data-i18n="guide"></h2>
   <p class="tabs"><button id="gt_cells" class="tab on" data-i18n="tabCells"></button><button id="gt_body" class="tab" data-i18n="tabBody"></button><button id="gt_foes" class="tab" data-i18n="tabFoes"></button><button id="gt_places" class="tab" data-i18n="tabPlaces"></button><button id="guideBack" class="tab back" data-i18n="back"></button></p>
+  <p class="small guideStoryRow"><button id="guideStory" class="tab" data-i18n="story"></button></p>
   <p class="small" id="guideCount"></p>
   <div class="guide" id="guideList"></div>
+</div></div>
+<div id="storyScreen" class="screen" role="dialog" aria-modal="true" aria-labelledby="storyTitle"><div>
+  <canvas id="storyArt" width="600" height="350" aria-hidden="true"></canvas>
+  <div class="storyCopy" aria-live="polite" aria-atomic="true">
+    <p id="storyProgress" class="small"></p>
+    <h2 id="storyTitle"></h2>
+    <p id="storyBody"></p>
+  </div>
+  <div class="storyActions">
+    <button id="storySkip" type="button" data-i18n="storySkip"></button>
+    <button id="storyNext" type="button" class="main"></button>
+  </div>
 </div></div>
 <script type="module" src="./main.js"></script>
 <script src="/notes/button.js" defer></script>

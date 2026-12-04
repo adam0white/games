@@ -1,8 +1,8 @@
-// Drawing for Body Defence, on a 2D canvas, in world units (360 x 600) through a view { s, ox, oy }.
+// Drawing for Body Defense, on a 2D canvas, in world units (360 x 600) through a view { s, ox, oy }.
 // Everything is drawn in code. Rules and visuals agree: a pathogen's size is its health (sim.foeRadius), a drop shrinks
 // as it fades, a pool's ring is its reach, the lining's colour is the tissue's health, the path's flow is the breath.
-import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, nextByLane, RANGE, scarIn, filmsOf, filmDue, peelers, FILM, guardLeft, at, eaterForHost } from './sim.js';
-import { ORDER, PLANNED } from './sites.js';
+import { HOME, WORLD, SIGNAL, BREATH, TPS, foeRadius, zonesNow, COLLECTOR, ringOf, siteFor, rangeOf, breathAt, openLanes, helpAt, nextWave, nextByLane, RANGE, scarIn, filmsOf, filmDue, peelers, FILM, GUARD, guardLeft, at, eaterForHost } from './sim.js';
+import { ORDER } from './sites.js';
 
 const TAU = Math.PI * 2;
 export const C = {
@@ -15,6 +15,12 @@ export const C = {
   help: '#b7e58a', helpCore: '#5f9a3a',
   drop: '#ffb347', col: '#ffd45a', colCore: '#c08a1e', home: '#ffd98a', hot: '#ff6a3a', known: '#ffffff', tear: '#9be6f1',
 };
+const TISSUE = { cells: 66, innerCells: 26, motes: 14, drift: 4, glint: '#ffe5cb', shade: '#170f20' };
+const SHIELD = { line: '#acfff0', glow: '#58cbbc', y: 574, width: 38, timer: 11, fade: 0.9, block: 1.2 };
+const FEEDBACK = { sparks: 32, wave: 1.65, end: 1.6, win: '#ffe3a5', loss: '#ffb5a6' };
+const MAP = { w: 200, h: 300, organ: 19, figure: '#934e68', face: '#e3a594', hair: '#2e1a2f', seam: '#f1b4a9', route: '#dfb386', held: '#ffd98a', next: '#aff4d9' };
+const STORY = { w: 360, h: 160, dark: '#20182b', light: '#ffe3a5', dusk: '#598a9a', fruit: '#9572c2', leaf: '#98c487' };
+const CLUSTER = [[0, 0], [0.62, 0.1], [-0.6, 0.18], [0.2, 0.62], [-0.3, -0.58], [0.45, -0.5], [-0.42, 0.66]];
 // Each site's own colours: the gut is warm rose, the airway cool violet, the knee earth and scab.
 const THEME = {
   gut: { bg: '#3b1d2c', tissue: '#5a2a3c', tissueLit: '#6e3449', lane: '#2a1220', laneEdge: '#7a3a52', lumen: '#1d3a44', lining: '#e48a8a' },
@@ -39,6 +45,8 @@ function blob(g, x, y, r, t, wob = 0.08, k = 5, seed = 0) {
   g.closePath();
 }
 const poly = (g, pts) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); };
+const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, TAU); };
+const oval = (g, x, y, a, b, angle = 0) => { g.beginPath(); g.ellipse(x, y, a, b, angle, 0, TAU); };
 export function mix(a, b, u) {
   const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b);
   return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * Math.max(0, Math.min(1, u)))).join(',')})`;
@@ -46,16 +54,54 @@ export function mix(a, b, u) {
 // How far the flow on a path has run: the integral of the breath, so the dashes surge and stall with the pathogens.
 const flowAt = s => { const sec = s.tick / TPS; return siteFor(s).rule === 'breath' ? sec - BREATH.swing * BREATH.secs / TAU * Math.cos(sec / BREATH.secs * TAU) : sec; };
 
+// Static canvas layers use logical pixels. One small bitmap per palette avoids rebuilding the membranes each frame.
+const tissueLayers = new Map(), mapLayers = new Map();
+function layer(g, cache, id, w, h, paint) {
+  let image = cache.get(id);
+  if (!image) {
+    const canvas = g.canvas?.ownerDocument?.createElement('canvas');
+    if (!canvas) { paint(g); return; }
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { paint(g); return; }
+    paint(ctx);
+    image = canvas;
+    cache.set(id, image);
+  }
+  g.drawImage(image, 0, 0);
+}
+
+function tissue(g, th) {
+  g.fillStyle = th.bg; g.fillRect(0, 0, WORLD.w, WORLD.h);
+  const light = g.createRadialGradient(120, 158, 24, 166, 254, 410);
+  light.addColorStop(0, th.tissueLit); light.addColorStop(1, th.bg);
+  g.fillStyle = light; g.fillRect(0, 0, WORLD.w, WORLD.h);
+  for (let i = 0; i < TISSUE.cells; i++) {
+    const x = (i * 97) % 386 - 13, y = 67 + (i * 53) % 524, r = 12 + (i % 5) * 4;
+    oval(g, x, y, r, r * 0.62, Math.sin(i) * 2);
+    g.fillStyle = (i % 3 ? th.tissue : th.tissueLit) + 'cf'; g.fill();
+    g.strokeStyle = th.lining + '25'; g.lineWidth = 1; g.stroke();
+    if (i < TISSUE.innerCells) {
+      oval(g, x - 2, y - 1, r * 0.33, r * 0.2, Math.sin(i));
+      g.fillStyle = th.lining + '25'; g.fill();
+    }
+  }
+}
+
 // The field: the opening at the top with its gaps, tissue, the paths, the vessel at the bottom, home.
 export function field(g, s, t) {
   const site = siteFor(s), th = themeOf(site.id), health = Math.max(0, s.vit / site.vit), open = openLanes(s, Math.min(s.wave, site.waves.length - 1));
-  g.fillStyle = th.bg; g.fillRect(0, 0, WORLD.w, WORLD.h);
-  // tissue cells in the background: soft polygons, paler as health falls
-  g.globalAlpha = 0.25 + 0.35 * health;
-  for (let i = 0; i < 70; i++) {
-    const x = (i * 97) % 360, y = 70 + ((i * 53) % 500), r = 16 + (i % 5) * 3;
-    g.fillStyle = i % 3 ? th.tissue : th.tissueLit; blob(g, x, y, r, 0, 0.12, 3, i); g.fill();
+  layer(g, tissueLayers, site.id, WORLD.w, WORLD.h, ctx => tissue(ctx, th));
+  g.globalAlpha = (1 - Math.min(1, health)) * 0.58;
+  g.fillStyle = TISSUE.shade; g.fillRect(0, 47, WORLD.w, 531);
+  g.globalAlpha = 0.28 + 0.12 * health;
+  g.fillStyle = TISSUE.glint; g.beginPath();
+  for (let i = 0; i < TISSUE.motes; i++) {
+    const x = (i * 73 + 16) % WORLD.w + (t ? Math.sin(t * 0.25 + i) * TISSUE.drift : 0);
+    const y = 67 + i * 47 % 490 + (t ? Math.cos(t * 0.31 + i) * TISSUE.drift : 0), r = i % 3 ? 1 : 1.5;
+    g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU);
   }
+  g.fill();
   g.globalAlpha = 1;
   g.fillStyle = th.lumen; g.fillRect(0, 0, WORLD.w, 46);
   const lining = mix('#8a8088', th.lining, health);
@@ -110,14 +156,77 @@ export function field(g, s, t) {
     g.restore();
   }
   // vessel
-  const vg = g.createLinearGradient(0, 572, 0, 600); vg.addColorStop(0, C.vessel); vg.addColorStop(1, C.vesselLit);
-  g.fillStyle = vg; g.fillRect(0, 578, 360, 22);
+  g.fillStyle = C.vessel; g.fillRect(0, 577, WORLD.w, 23);
+  g.fillStyle = C.vesselLit; g.fillRect(0, 582, WORLD.w, 16);
   g.fillStyle = '#ffffff10'; for (let x = (t * 30) % 40 - 40; x < 360; x += 40) { g.beginPath(); g.ellipse(x, 590, 8, 4, 0, 0, TAU); g.fill(); }
-  if (guardLeft(s)) { g.fillStyle = '#8de7dc'; g.fillRect(0, 576, WORLD.w, 3); }
+  const shieldLeft = guardLeft(s);
+  if (shieldLeft > 0) for (const x of outlets(site, open)) shield(g, x, shieldLeft / GUARD.secs);
   // home
   // home: still and solid, so it is never taken for a spot to tap (0.3.1: it used to pulse inside a dashed ring)
   g.fillStyle = '#ffd98a1c'; g.beginPath(); g.arc(HOME.x, HOME.y, HOME.r + 3, 0, TAU); g.fill();
   g.strokeStyle = C.home + '88'; g.lineWidth = 1.5; g.beginPath(); g.arc(HOME.x, HOME.y, HOME.r, 0, TAU); g.stroke();
+}
+
+function outlets(site, open) {
+  return new Set(open.map(i => site.lanes[i].at(-1)[0]));
+}
+
+function shield(g, x, left, alpha = 1, flash = false) {
+  g.save();
+  g.globalAlpha = alpha;
+  g.lineCap = 'round';
+  g.beginPath(); g.ellipse(x, SHIELD.y + 6, SHIELD.width, 27, 0, Math.PI, TAU);
+  g.fillStyle = SHIELD.glow + (flash ? '77' : '28'); g.fill();
+  g.strokeStyle = SHIELD.glow + '88'; g.lineWidth = flash ? 13 : 8; g.stroke();
+  g.strokeStyle = SHIELD.line; g.lineWidth = flash ? 5 : 2.5; g.stroke();
+  circle(g, x, SHIELD.y, SHIELD.timer);
+  g.fillStyle = '#17333c'; g.fill();
+  g.strokeStyle = SHIELD.glow + '66'; g.lineWidth = 2.5; g.stroke();
+  if (left > 0) {
+    g.strokeStyle = SHIELD.line;
+    g.beginPath(); g.arc(x, SHIELD.y, SHIELD.timer, -Math.PI / 2, TAU * left - Math.PI / 2); g.stroke();
+  }
+  g.beginPath(); g.moveTo(x - 4, SHIELD.y - 3); g.lineTo(x + 4, SHIELD.y - 3);
+  g.lineTo(x + 3, SHIELD.y + 3); g.lineTo(x, SHIELD.y + 6); g.lineTo(x - 3, SHIELD.y + 3); g.closePath();
+  g.fillStyle = SHIELD.line; g.fill();
+  g.restore();
+}
+
+export function guardFx(g, cue, reduced, s) {
+  if (!cue) return;
+  const block = cue.kind === 'block', duration = block ? SHIELD.block : SHIELD.fade;
+  if (cue.age < 0 || cue.age >= duration) return;
+  const x = cue.x ?? HOME.x, u = reduced ? 0 : cue.age / duration;
+  if (block || !s) shield(g, x, 0, 1 - u, block && !reduced && u < 0.25);
+  else {
+    const site = siteFor(s);
+    const open = openLanes(s, Math.min(s.wave, site.waves.length - 1));
+    for (const endX of outlets(site, open)) shield(g, endX, 0, 0.6 * (1 - u));
+  }
+  if (!block || !cue.text) return;
+  g.save(); g.globalAlpha = 1 - u * 0.65;
+  g.font = '800 15px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const y = SHIELD.y - 48 - u * 20, w = Math.min(132, g.measureText(cue.text).width + 18);
+  const labelX = Math.max(w / 2 + 4, Math.min(WORLD.w - w / 2 - 4, x));
+  roundRect(g, labelX - w / 2, y - 12, w, 24, 9);
+  g.fillStyle = '#17333c'; g.fill(); g.strokeStyle = SHIELD.line; g.lineWidth = 1.5; g.stroke();
+  g.fillStyle = SHIELD.line; g.fillText(cue.text, labelX, y, w - 10);
+  g.restore();
+}
+
+export function moment(g, cue, reduced) {
+  if (!cue?.text) return;
+  const wave = cue.kind === 'wave', length = wave ? FEEDBACK.wave : FEEDBACK.end;
+  if (cue.age < 0 || cue.age >= length) return;
+  const u = reduced ? 0 : cue.age / length, x = WORLD.w / 2, y = wave ? 21 : WORLD.h / 2;
+  const color = cue.kind === 'lost' ? FEEDBACK.loss : FEEDBACK.win;
+  g.save(); g.globalAlpha = Math.min(1, 4 * (1 - u));
+  g.font = `800 ${wave ? 21 : 29}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = Math.min(WORLD.w - 42, Math.max(104, g.measureText(cue.text).width + 36));
+  roundRect(g, x - w / 2, y - 17, w, 34, 12);
+  g.fillStyle = '#201421'; g.fill(); g.strokeStyle = color; g.lineWidth = 1.5; g.stroke();
+  g.fillStyle = color; g.fillText(cue.text, x, y + 1, w - 18);
+  g.restore();
 }
 
 // Between waves, each gap shows what will come out of it: small pictures and a count.
@@ -192,6 +301,8 @@ export function hosts(g, s, t) {
     const r = 15 * swell;
     g.fillStyle = h.inf === 3 ? C.scar : h.inf ? C.infected : C.host;
     blob(g, h.x, h.y, r, t, h.inf === 2 ? 0.12 : 0.05, 6, i); g.fill();
+    g.strokeStyle = h.inf === 3 ? '#c19c9d' : '#ffe6daaa'; g.lineWidth = 1.4; g.stroke();
+    oval(g, h.x - r * 0.25, h.y - r * 0.25, r * 0.5, r * 0.3, -0.6); g.fillStyle = '#ffefda33'; g.fill();
     g.fillStyle = h.inf === 3 ? '#6a5a60' : h.inf ? C.virDark : C.hostCore;
     g.beginPath(); g.arc(h.x, h.y, r * 0.35, 0, TAU); g.fill();
     if (h.inf === 2) for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + t; g.fillStyle = C.vir; g.beginPath(); g.arc(h.x + Math.cos(a) * r * 0.62, h.y + Math.sin(a) * r * 0.62, 2, 0, TAU); g.fill(); }
@@ -294,8 +405,10 @@ export function zones(g, s, t) {
 export function drops(g, s, t) {
   for (const d of s.drops) {
     const u = 1 - d.age / (COLLECTOR.dropLife * 20), r = 2.5 + 3 * Math.max(0, u);
+    const y = d.y + (t ? Math.sin(t * 3 + d.id) * 1.5 : 0);
     g.fillStyle = C.drop; g.globalAlpha = 0.45 + 0.55 * u;
-    g.beginPath(); g.arc(d.x, d.y + Math.sin(t * 3 + d.id) * 1.5, r, 0, TAU); g.fill();
+    g.beginPath(); g.moveTo(d.x, y - r); g.lineTo(d.x + r, y); g.lineTo(d.x, y + r); g.lineTo(d.x - r, y); g.closePath(); g.fill();
+    g.fillStyle = '#ffe7a3'; g.beginPath(); g.moveTo(d.x, y - r + 1); g.lineTo(d.x, y); g.lineTo(d.x - r + 1, y); g.fill();
     g.globalAlpha = 1;
   }
 }
@@ -304,25 +417,37 @@ export function drops(g, s, t) {
 function body(g, k, r, t, id, known, coat) {
   if (k === 'bac' || k === 'cap') {
     const main = k === 'bac' ? C.bac : C.cap, dark = k === 'bac' ? C.bacDark : C.capDark;
-    g.strokeStyle = dark; g.lineWidth = 1; g.beginPath(); g.moveTo(-r * 1.5, 0); for (let i = 0; i < 6; i++) g.lineTo(-r * 1.5 - i * 2, Math.sin(t * 10 + i) * 2); g.stroke();
+    if (k === 'bac') {
+      g.strokeStyle = C.bac; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-r * 1.3, 0);
+      g.quadraticCurveTo(-r * 1.9, -r * 1.05, -r * 2.45, Math.sin(t * 10 + id) * r * 0.45); g.stroke();
+    }
     if (coat) { // the slick coat: a pale glossy shell with a moving shine
       g.fillStyle = C.coat + '55'; roundRect(g, -r * 1.75, -r * 0.95, r * 3.5, r * 1.9, r * 0.95); g.fill();
       g.strokeStyle = C.coat; g.lineWidth = 1.6; g.stroke();
       g.strokeStyle = '#ffffffcc'; g.lineWidth = 1.4; g.beginPath(); const a = t * 2 + id; g.arc(0, 0, r * 1.2, a, a + 0.9); g.stroke();
     }
-    g.fillStyle = main; roundRect(g, -r * 1.4, -r * 0.6, r * 2.8, r * 1.2, r * 0.6); g.fill();
+    g.fillStyle = main;
+    if (k === 'bac') roundRect(g, -r * 1.4, -r * 0.6, r * 2.8, r * 1.2, r * 0.6);
+    else oval(g, 0, 0, r * 1.25, r * 0.68);
+    g.fill();
     g.strokeStyle = known ? C.known : dark; g.lineWidth = known ? 2 : 1; g.stroke();
+    g.strokeStyle = dark; g.lineWidth = 1; g.beginPath(); g.moveTo(-r * 0.55, r * 0.24);
+    if (k === 'bac') g.quadraticCurveTo(0, -r * 0.55, r * 0.72, -r * 0.05);
+    else { g.lineTo(-r * 0.2, -r * 0.4); g.moveTo(r * 0.22, r * 0.32); g.lineTo(r * 0.57, -r * 0.32); }
+    g.stroke();
   } else if (k === 'vir') {
-    g.strokeStyle = C.virDark; g.lineWidth = 1.2;
-    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; g.beginPath(); g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(Math.cos(a) * r * 1.6, Math.sin(a) * r * 1.6); g.stroke(); }
-    g.fillStyle = C.vir; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
-    if (known) { g.strokeStyle = C.known; g.lineWidth = 1.5; g.stroke(); }
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * TAU, length = r * (i % 2 ? 0.88 : 1.65), x = Math.cos(a) * length, y = Math.sin(a) * length;
+      if (i === 0) { g.beginPath(); g.moveTo(x, y); } else g.lineTo(x, y);
+    }
+    g.closePath(); g.fillStyle = C.vir; g.fill();
+    g.strokeStyle = known ? C.known : C.virDark; g.lineWidth = 1.2; g.stroke();
+    circle(g, 0, 0, r * 0.48); g.fillStyle = C.virDark; g.fill();
   } else if (k === 'clu') {
     // a clump of small round ones, like a bunch of grapes
-    const pts = [[0, 0], [0.62, 0.1], [-0.6, 0.18], [0.2, 0.62], [-0.3, -0.58], [0.45, -0.5], [-0.42, 0.66]];
-    for (const [i, [px, py]] of pts.entries()) {
+    for (const [i, [px, py]] of CLUSTER.entries()) {
       const wob = 0.05 * Math.sin(t * 3 + i + id);
-      g.fillStyle = i % 2 ? C.clu : mix(C.clu, '#ffffff', 0.18); g.beginPath(); g.arc((px + wob) * r, (py - wob) * r, r * 0.44, 0, TAU); g.fill();
+      g.fillStyle = i % 2 ? C.clu : '#ffc18a'; circle(g, (px + wob) * r, (py - wob) * r, r * 0.44); g.fill();
       g.strokeStyle = known ? C.known : C.cluDark; g.lineWidth = known ? 1.4 : 0.8; g.stroke();
     }
   } else if (k === 'coc') {
@@ -332,6 +457,8 @@ function body(g, k, r, t, id, known, coat) {
     g.fillStyle = C.fun;
     for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.2 * Math.sin(t + i); g.beginPath(); g.ellipse(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8, r * 0.45, r * 0.3, a, 0, TAU); g.fill(); }
     blob(g, 0, 0, r * 0.8, t, 0.1, 5, id); g.fill(); g.strokeStyle = known ? C.known : C.funDark; g.lineWidth = known ? 2.5 : 1.5; g.stroke();
+    g.strokeStyle = C.funDark; g.lineWidth = 1.1;
+    for (const [x, y] of [[-0.32, -0.3], [0.32, -0.18], [0.04, 0.3]]) { circle(g, x * r, y * r, r * 0.14); g.stroke(); }
   }
 }
 // A pathogen as a picture for the preview and the cards (about 40 units wide).
@@ -357,11 +484,19 @@ export function cells(g, s, t) {
   for (const c of s.cells) {
     if (c.kind === 'eat') {
       const p = s.pools[c.n], glut = p && p.lv >= 2 && p.br === 'b', r = (glut ? 15 : 11) + (c.hold ? 3 : 0);
-      g.fillStyle = C.eat; blob(g, c.x, c.y, r, t, 0.14, 5, c.id); g.fill();
-      if (glut) { g.strokeStyle = C.eatCore; g.lineWidth = 2; g.stroke(); }
+      g.fillStyle = C.eat; blob(g, c.x, c.y, r, t, 0.22, 3, c.id); g.fill();
+      g.strokeStyle = C.eatCore; g.lineWidth = glut ? 2 : 1.2; g.stroke();
+      if (c.hold) {
+        // A gripping Eater folds its membrane around the prey. The pose is static with reduced motion.
+        const pulse = t ? 1 + 0.1 * Math.sin(t * 15 + c.id) : 1;
+        g.strokeStyle = '#fff3cf'; g.lineWidth = 2.4;
+        g.beginPath(); g.arc(c.x, c.y, r * pulse, -0.2, 1.9); g.stroke();
+        g.beginPath(); g.arc(c.x, c.y, r * pulse, 2.9, 4.8); g.stroke();
+      }
       g.fillStyle = C.eatCore; g.beginPath(); g.ellipse(c.x + 2, c.y - 1, glut ? 6 : 4, glut ? 4.5 : 3, 0.5, 0, TAU); g.fill();
     } else {
-      g.fillStyle = C.rush; blob(g, c.x, c.y, 5.5, t * 1.5, 0.1, 4, c.id); g.fill();
+      g.fillStyle = C.rush; oval(g, c.x, c.y, 5.2, 7.2, (c.id % 3 - 1) * 0.75); g.fill();
+      g.strokeStyle = '#e3f3ff'; g.lineWidth = 0.8; g.stroke();
       g.fillStyle = C.rushCore; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(c.x - 2 + k * 2, c.y + (k % 2 ? 1 : -1), 1.3, 0, TAU); g.fill(); }
     }
   }
@@ -394,12 +529,25 @@ export function inspectRing(g, x, y, r, t) {
 
 // Short-lived marks for events: bursts where a rusher binds, rings where a pathogen clears.
 export function sparks(g, list, now) {
-  for (const p of list) {
-    const u = (now - p.t0) / p.life; if (u >= 1) continue;
+  g.save();
+  for (let i = Math.max(0, list.length - FEEDBACK.sparks); i < list.length; i++) {
+    const p = list[i], u = (now - p.t0) / p.life;
+    if (u < 0 || u >= 1) continue;
+    const r = p.r0 + p.r1 * u;
     g.globalAlpha = 1 - u; g.strokeStyle = p.col; g.lineWidth = 2;
-    g.beginPath(); g.arc(p.x, p.y, p.r0 + p.r1 * u, 0, TAU); g.stroke();
+    if (p.style === 'hit') {
+      g.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = k * TAU / 6, x = Math.cos(a), y = Math.sin(a);
+        g.moveTo(p.x + x * r * 0.55, p.y + y * r * 0.55); g.lineTo(p.x + x * r, p.y + y * r);
+      }
+      g.stroke();
+    } else if (p.style === 'eat') {
+      g.beginPath(); g.arc(p.x, p.y, r, 0.1, 2.9); g.stroke();
+      g.beginPath(); g.arc(p.x, p.y, r, 3.3, 6.15); g.stroke();
+    } else { circle(g, p.x, p.y, r); g.stroke(); }
   }
-  g.globalAlpha = 1;
+  g.restore();
 }
 
 // Small pictures for the tray, the top bar, the cards, the guide and the marks, drawn into a square canvas.
@@ -451,43 +599,200 @@ export function icon(g, kind, size, t = 0) {
   g.restore();
 }
 
-// The map: one small body with the places on it. w x h in CSS pixels; `state` = { sites: { id: { open, held, marks } },
-// sel, supply: { id: n } }. The figure is drawn in a 200 x 300 box.
-export const BODY_AT = { eye: [124, 42], gum: [100, 62], tonsil: [100, 78], airway: [100, 112], gut: [100, 168], skin: [80, 246], node: [124, 132] };
+// Map positions and artwork share the same 200 × 300 coordinate system as map hit testing.
+export const BODY_AT = { eye: [143, 37], gum: [63, 71], tonsil: [100, 78], airway: [122, 111], gut: [89, 167], skin: [83, 243], node: [124, 132] };
+const BODY_LEADS = { eye: [112, 43], gum: [98, 63], airway: [98, 114], gut: [106, 166], skin: [83, 241] };
+const ROUTE_BENDS = [[120, 151], [154, 196], [16, 166], [91, 12]];
+
+function portrait(g) {
+  g.fillStyle = MAP.figure; g.strokeStyle = MAP.seam + '65'; g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(99, 76); g.bezierCurveTo(60, 77, 48, 100, 43, 126);
+  g.lineTo(33, 174); g.quadraticCurveTo(30, 189, 43, 191); g.quadraticCurveTo(53, 193, 58, 178);
+  g.lineTo(67, 145); g.lineTo(65, 196); g.lineTo(68, 277);
+  g.quadraticCurveTo(68, 291, 83, 291); g.quadraticCurveTo(98, 291, 98, 278); g.lineTo(100, 212);
+  g.lineTo(106, 278); g.quadraticCurveTo(106, 291, 123, 291); g.quadraticCurveTo(136, 291, 137, 278);
+  g.lineTo(139, 198); g.lineTo(135, 145); g.lineTo(146, 181); g.quadraticCurveTo(150, 193, 163, 189);
+  g.quadraticCurveTo(171, 186, 168, 175); g.lineTo(156, 120); g.quadraticCurveTo(149, 80, 111, 77); g.closePath();
+  g.fill(); g.stroke();
+  g.fillStyle = MAP.hair;
+  for (const [x, y, a, b, angle] of [[72, 35, 13, 21, 0.38], [128, 35, 13, 21, -0.38], [100, 47, 31, 37, 0]]) {
+    oval(g, x, y, a, b, angle); g.fill();
+  }
+  oval(g, 99, 51, 24, 30); g.fillStyle = MAP.face; g.fill();
+  g.fillStyle = MAP.hair;
+  g.beginPath(); g.moveTo(76, 45); g.quadraticCurveTo(80, 15, 104, 20); g.quadraticCurveTo(122, 20, 124, 48);
+  g.quadraticCurveTo(106, 43, 101, 29); g.quadraticCurveTo(94, 44, 76, 45); g.fill();
+  for (const x of [90, 110]) { oval(g, x, 50, 2.4, 2.9); g.fill(); }
+  g.strokeStyle = '#744858'; g.lineCap = 'round'; g.lineWidth = 1.4;
+  g.beginPath(); g.moveTo(93, 64); g.quadraticCurveTo(99, 68, 106, 63); g.stroke();
+  g.strokeStyle = MAP.seam + '70'; g.lineWidth = 1.3;
+  g.beginPath(); g.moveTo(74, 93); g.quadraticCurveTo(101, 106, 127, 93); g.moveTo(69, 194); g.quadraticCurveTo(103, 204, 135, 194); g.stroke();
+}
+
+// Each vignette reads at its map size. The same paths fill a full scene on a place's story card.
+function organ(g, id) {
+  const th = themeOf(id);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  if (id === 'eye') {
+    g.beginPath(); g.moveTo(-16, 0); g.quadraticCurveTo(0, -19, 16, 0); g.quadraticCurveTo(0, 19, -16, 0);
+    g.fillStyle = '#dbf5f4'; g.fill(); g.strokeStyle = th.laneEdge; g.lineWidth = 1.3; g.stroke();
+    circle(g, 1, 0, 6.5); g.fillStyle = '#76b9c9'; g.fill();
+    circle(g, 1, 0, 3.5); g.fillStyle = th.lane; g.fill();
+    circle(g, 3, -2, 1.6); g.fillStyle = '#f5ffff'; g.fill();
+  } else if (id === 'gum') {
+    g.fillStyle = '#fff0d9';
+    for (const [x, y] of [[-13, -7], [-5, -10], [3, -10], [11, -7]]) { roundRect(g, x - 3, y, 6.8, 15, 2.5); g.fill(); }
+    g.beginPath(); g.moveTo(-16, 2); g.quadraticCurveTo(-7, -2, 0, 2); g.quadraticCurveTo(7, -2, 16, 2);
+    g.quadraticCurveTo(15, 14, 0, 14); g.quadraticCurveTo(-15, 14, -16, 2);
+    g.fillStyle = th.lining; g.fill(); g.strokeStyle = '#bd5a74'; g.lineWidth = 1.4; g.stroke();
+  } else if (id === 'airway') {
+    for (const side of [-1, 1]) {
+      oval(g, side * 8, 2, 6.5, 11.5, side * -0.4); g.fillStyle = th.lining; g.fill();
+      g.beginPath(); g.moveTo(0, -3); g.quadraticCurveTo(side * 7, -3, side * 11, 8);
+      g.strokeStyle = '#f5cce7'; g.lineWidth = 1.5; g.stroke();
+    }
+    g.beginPath(); g.moveTo(0, -14); g.lineTo(0, -3); g.strokeStyle = '#f5cce7'; g.lineWidth = 3; g.stroke();
+  } else if (id === 'gut') {
+    roundRect(g, -14, -13, 28, 25, 8); g.strokeStyle = th.laneEdge; g.lineWidth = 5; g.stroke();
+    g.beginPath(); g.moveTo(-7, -7); g.lineTo(7, -7); g.quadraticCurveTo(11, -3, 6, -2);
+    g.lineTo(-7, -2); g.quadraticCurveTo(-11, 2, -6, 3); g.lineTo(5, 3); g.quadraticCurveTo(10, 7, 4, 10); g.lineTo(2, 15);
+    g.strokeStyle = th.lining; g.lineWidth = 4; g.stroke();
+    g.strokeStyle = '#fad1b9'; g.lineWidth = 1; g.stroke();
+  } else if (id === 'skin') {
+    g.save(); g.rotate(-0.39); g.fillStyle = th.lining;
+    roundRect(g, -9, -15, 18, 30, 6); g.fill();
+    g.strokeStyle = '#a95255'; g.lineWidth = 2.4;
+    poly(g, [[-6, -1], [-2, -5], [1, -1], [5, -4]]); g.stroke();
+    g.strokeStyle = '#ffded1'; g.lineWidth = 1.2; g.beginPath();
+    g.moveTo(-6, 5); g.lineTo(-2, 3); g.moveTo(1, 5); g.lineTo(5, 2); g.stroke();
+    g.restore();
+  }
+}
+
+function mapBase(g) {
+  const light = g.createRadialGradient(98, 119, 24, 98, 155, 172);
+  light.addColorStop(0, '#6d405d'); light.addColorStop(1, '#29192d');
+  roundRect(g, 1, 1, MAP.w - 2, MAP.h - 2, 18); g.fillStyle = light; g.fill();
+  g.strokeStyle = '#ffdfb923'; g.lineWidth = 1.2; g.stroke();
+  portrait(g);
+  g.strokeStyle = '#ffe4cc66'; g.lineWidth = 1.1;
+  for (const id of ORDER) { poly(g, [BODY_LEADS[id], BODY_AT[id]]); g.stroke(); }
+  g.strokeStyle = MAP.route; g.lineWidth = 1.8; g.setLineDash([3, 4]);
+  g.beginPath(); g.moveTo(...BODY_AT[ORDER[0]]);
+  for (let i = 1; i < ORDER.length; i++) g.quadraticCurveTo(...ROUTE_BENDS[i - 1], ...BODY_AT[ORDER[i]]);
+  g.stroke(); g.setLineDash([]);
+  for (const id of ORDER) {
+    const [x, y] = BODY_AT[id], th = themeOf(id);
+    circle(g, x, y, MAP.organ); g.fillStyle = th.bg; g.fill();
+    g.strokeStyle = th.lining; g.lineWidth = 1.1; g.stroke();
+    g.save(); g.translate(x, y); organ(g, id); g.restore();
+  }
+}
+
 export function bodyMap(g, w, h, t, state) {
   g.clearRect(0, 0, w, h);
-  const k = Math.min(w / 200, h / 300); g.save(); g.translate((w - 200 * k) / 2, (h - 300 * k) / 2); g.scale(k, k);
-  // the figure: head, body, arms, legs, as soft rounded shapes
-  g.fillStyle = '#5a2a3c'; g.strokeStyle = '#ffd98a55'; g.lineWidth = 2;
-  const part = draw => { g.beginPath(); draw(); g.fill(); g.stroke(); };
-  part(() => roundRect(g, 38, 96, 22, 92, 11));   // arms
-  part(() => roundRect(g, 140, 96, 22, 92, 11));
-  part(() => roundRect(g, 68, 196, 28, 98, 13));  // legs
-  part(() => roundRect(g, 104, 196, 28, 98, 13));
-  part(() => roundRect(g, 60, 88, 80, 122, 26));  // body
-  part(() => g.arc(100, 50, 34, 0, TAU));         // head
-  g.fillStyle = '#3b1d2c'; g.beginPath(); g.arc(88, 44, 3, 0, TAU); g.arc(112, 44, 3, 0, TAU); g.fill();
-  g.strokeStyle = '#3b1d2c'; g.lineWidth = 2; g.beginPath(); g.arc(100, 56, 9, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
-  // hair: two small bunches
-  g.fillStyle = '#3b1d2c'; g.beginPath(); g.arc(70, 26, 9, 0, TAU); g.arc(130, 26, 9, 0, TAU); g.fill();
-  // the supply line between the built places
-  g.strokeStyle = '#ffb34799'; g.lineWidth = 3; g.setLineDash([2, 6]); g.lineDashOffset = -t * 8; g.lineCap = 'round';
-  g.beginPath(); ORDER.forEach((id, i) => { const [x, y] = BODY_AT[id]; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]);
-  // the rung above: one lymph node, locked
-  { const [x, y] = BODY_AT.node; g.fillStyle = '#2b1422'; g.strokeStyle = '#ffd98a88'; g.setLineDash([3, 3]); g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, 9, 6, 0.5, 0, TAU); g.fill(); g.stroke(); g.setLineDash([]); }
-  for (const id of PLANNED) { const [x, y] = BODY_AT[id]; g.fillStyle = '#2b1422'; g.strokeStyle = '#ffd98a55'; g.lineWidth = 1.5; g.setLineDash([2, 3]); g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill(); g.stroke(); g.setLineDash([]); }
+  const k = Math.min(w / MAP.w, h / MAP.h);
+  g.save(); g.translate((w - MAP.w * k) / 2, (h - MAP.h * k) / 2); g.scale(k, k);
+  layer(g, mapLayers, 'body', MAP.w, MAP.h, mapBase);
+  const next = state.next ?? ORDER.find(id => state.sites[id]?.open && !state.sites[id]?.held);
   for (const id of ORDER) {
-    const [x, y] = BODY_AT[id], st = state.sites[id], th = themeOf(id), sel = state.sel === id;
-    if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 17 + 1.5 * Math.sin(t * 4), 0, TAU); g.stroke(); }
-    g.fillStyle = st.open ? th.lining : '#4a3a42'; g.beginPath(); g.arc(x, y, 12, 0, TAU); g.fill();
-    g.strokeStyle = st.held ? '#ffd45a' : '#ffd98a66'; g.lineWidth = st.held ? 3 : 1.5; g.stroke();
-    // 0.4.0: a held place is drawn recovering. One mark: a sore spot. Two: it has shrunk. Three: healed, with a slow glow.
-    if (st.held && st.marks < 3) { g.fillStyle = '#7a1f2fcc'; g.beginPath(); g.arc(x + 3, y - 2, st.marks < 2 ? 6 : 3, 0, TAU); g.fill(); }
-    if (st.held && st.marks >= 3) { g.strokeStyle = `rgba(255,212,90,${0.25 + 0.2 * Math.sin(t * 2)})`; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 15, 0, TAU); g.stroke(); g.fillStyle = '#fff6'; g.beginPath(); g.arc(x - 4, y - 4, 3, 0, TAU); g.fill(); }
-    if (!st.open) { g.save(); g.translate(x, y); g.scale(0.4, 0.4); g.strokeStyle = '#ffd98a'; g.lineWidth = 3; g.beginPath(); g.arc(0, -4, 7, Math.PI, 0); g.stroke(); g.fillStyle = '#ffd98a'; roundRect(g, -10, -4, 20, 16, 3); g.fill(); g.restore(); }
-    for (let m = 0; m < 3; m++) { g.fillStyle = m < st.marks ? '#ffd45a' : '#00000055'; g.beginPath(); g.arc(x - 8 + m * 8, y + 19, 3, 0, TAU); g.fill(); }
+    const [x, y] = BODY_AT[id], st = state.sites[id];
+    if (!st) continue;
+    if (!st.open) { circle(g, x, y, MAP.organ); g.fillStyle = '#20192569'; g.fill(); }
+    if (st.held) {
+      circle(g, x, y, MAP.organ + 3); g.strokeStyle = MAP.held + '55'; g.lineWidth = 5; g.stroke();
+      g.strokeStyle = MAP.held; g.lineWidth = 1.8; g.stroke();
+    } else if (id === next && st.open) {
+      const u = t ? 0.5 + 0.5 * Math.sin(t * 3) : 0.5;
+      circle(g, x, y, MAP.organ + 2 + 5 * u); g.strokeStyle = MAP.next;
+      g.globalAlpha = 0.9 - 0.45 * u; g.lineWidth = 2.5; g.stroke(); g.globalAlpha = 1;
+    }
+    if (state.sel === id) { circle(g, x, y, MAP.organ + 1); g.strokeStyle = '#fffaf3'; g.lineWidth = 2; g.stroke(); }
+    if (!st.open) {
+      const lx = x + 14, ly = y + 13;
+      circle(g, lx, ly, 7); g.fillStyle = '#2e1c2b'; g.fill();
+      g.strokeStyle = MAP.held; g.lineWidth = 1.25;
+      g.beginPath(); g.arc(lx, ly - 1, 2.4, Math.PI, TAU); g.stroke();
+      g.fillStyle = MAP.held; roundRect(g, lx - 3.4, ly - 1, 6.8, 5.4, 1); g.fill();
+    }
+    if (st.open) for (let m = 0; m < 3; m++) {
+      g.fillStyle = m < st.marks ? MAP.held : '#3b253b'; circle(g, x - 7 + m * 7, y + MAP.organ + 8, 2.6); g.fill();
+    }
     const n = state.supply?.[id] ?? 0;
-    for (let i = 0; i < n; i++) { g.fillStyle = C.drop; g.beginPath(); g.arc(x + 20 + i * 7, y - 8, 3, 0, TAU); g.fill(); }
+    for (let i = 0; i < n; i++) { g.fillStyle = C.drop; circle(g, x + MAP.organ + 7 + i * 5, y - 6, 2.2); g.fill(); }
+  }
+  g.restore();
+}
+
+export function story(g, w, h, kind, t = 0, tone = '') {
+  const site = ORDER.includes(kind), th = themeOf(kind);
+  const gradient = g.createLinearGradient(0, 0, w, h);
+  gradient.addColorStop(0, site ? th.tissueLit : kind === 'ending' ? STORY.dusk : '#6b4865');
+  gradient.addColorStop(1, STORY.dark);
+  g.fillStyle = gradient; g.fillRect(0, 0, w, h);
+  const k = Math.min(w / STORY.w, h / STORY.h);
+  g.save(); g.translate((w - STORY.w * k) / 2, (h - STORY.h * k) / 2); g.scale(k, k);
+  g.fillStyle = (tone === 'held' ? STORY.light : '#fff4ef') + '35'; g.beginPath();
+  for (let i = 0; i < 24; i++) {
+    const x = 33 + i * 71 % 294, y = 13 + i * 37 % 132 + (t ? 2 * Math.sin(t + i) : 0), r = 0.7 + i % 3 * 0.65;
+    g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU);
+  }
+  g.fill();
+  if (site) {
+    for (const [x, y, a, b] of [[55, 60, 44, 22], [288, 69, 49, 26], [82, 131, 55, 21], [261, 123, 44, 18]]) {
+      oval(g, x, y, a, b, -0.3); g.fillStyle = th.lining + '27'; g.fill();
+      g.strokeStyle = th.lining + '55'; g.lineWidth = 1; g.stroke();
+    }
+    circle(g, 180, 79, 60); g.fillStyle = th.bg; g.fill();
+    g.strokeStyle = tone === 'held' ? STORY.light : th.lining; g.lineWidth = 2; g.stroke();
+    g.save(); g.translate(180, 79); g.scale(3.15, 3.15); organ(g, kind); g.restore();
+  } else if (kind === 'mira' || kind === 'ending' || kind === 'loss') {
+    g.fillStyle = kind === 'mira' ? '#e8ad79' : '#8dc1c8';
+    roundRect(g, 216, 16, 88, 105, 7); g.fill();
+    g.strokeStyle = STORY.dark + '99'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(260, 17); g.lineTo(260, 119); g.moveTo(217, 61); g.lineTo(303, 61); g.stroke();
+    g.save(); g.translate(81, 12); g.scale(0.86, 0.86); portrait(g); g.restore();
+    if (kind === 'mira') {
+      g.strokeStyle = '#e0b186'; g.lineWidth = 3;
+      g.beginPath(); g.arc(226, 108, 8, Math.PI, TAU); g.stroke();
+      roundRect(g, 210, 106, 33, 34, 7); g.fillStyle = '#875853'; g.fill();
+      roundRect(g, 211, 107, 31, 16, 6); g.fillStyle = '#d09373'; g.fill();
+      roundRect(g, 223, 119, 7, 7, 1.5); g.fillStyle = STORY.light; g.fill();
+    } else if (kind === 'ending') {
+      g.beginPath(); g.arc(280, 39, 13, 0.2, Math.PI * 1.63); g.quadraticCurveTo(273, 45, 293, 42);
+      g.fillStyle = STORY.light; g.fill();
+    }
+  } else if (kind === 'plum') {
+    g.strokeStyle = '#d495724d'; g.lineWidth = 12;
+    for (const x of [30, 80, 130, 180, 230, 280, 330]) { poly(g, [[x + 38, 14], [x - 28, 146]]); g.stroke(); }
+    oval(g, 180, 94, 57, 46, -0.35); g.fillStyle = STORY.fruit; g.fill();
+    oval(g, 166, 77, 38, 27, -0.6); g.fillStyle = '#c8a1df66'; g.fill();
+    g.strokeStyle = STORY.leaf; g.lineWidth = 4; g.beginPath(); g.moveTo(181, 55); g.quadraticCurveTo(179, 37, 194, 23); g.stroke();
+    oval(g, 204, 37, 21, 7, -0.3); g.fillStyle = STORY.leaf; g.fill();
+    for (const [x, y] of [[160, 79], [143, 89], [164, 103]]) { circle(g, x, y, 3.5); g.fillStyle = '#d9cded'; g.fill(); }
+  } else if (kind === 'vessel') {
+    g.strokeStyle = '#c77483'; g.lineCap = 'round';
+    for (const [x, y, a] of [[120, 44, 105], [223, 36, 247]]) {
+      g.lineWidth = 16; g.beginPath(); g.moveTo(a, y); g.quadraticCurveTo(x, 69, x + 3, 117); g.stroke();
+    }
+    roundRect(g, 42, 95, 276, 34, 17); g.fillStyle = '#bb647b'; g.fill();
+    roundRect(g, 49, 101, 262, 22, 11); g.fillStyle = '#682d54'; g.fill();
+    for (const x of [78, 111, 158, 198, 240, 283]) { oval(g, x, 112, 10, 4, -0.16); g.fillStyle = '#ed8291'; g.fill(); }
+  } else if (kind === 'memory') {
+    const places = [[103, 58, 'rush'], [252, 54, 'mark'], [236, 122, 'eat'], [113, 118, 'col']];
+    g.lineWidth = 1.3; g.strokeStyle = STORY.light + 'aa';
+    for (const [x, y] of places) { poly(g, [[180, 79], [x, y]]); g.stroke(); }
+    circle(g, 180, 79, 33); g.fillStyle = '#442d52'; g.fill();
+    g.strokeStyle = STORY.light; g.lineWidth = 2; g.stroke();
+    for (const [x, y, cell] of [...places, [180, 79, 'memory']]) {
+      g.save(); g.translate(x, y);
+      if (cell === 'memory') body(g, 'bac', 12, 0, 1, true, false);
+      else { const color = C[cell]; blob(g, 0, 0, 14, 0, 0.1, 4, 2); g.fillStyle = color; g.fill(); circle(g, 0, 0, 4); g.fillStyle = STORY.dark + '99'; g.fill(); }
+      g.restore();
+    }
+  } else {
+    g.save(); g.translate(128, 4); g.scale(0.52, 0.52);
+    layer(g, mapLayers, 'body', MAP.w, MAP.h, mapBase); g.restore();
   }
   g.restore();
 }

@@ -4,6 +4,14 @@
 // entry that has gone stale shows as "not caught", never as a pass.
 // NOT_HERE: names no line can hold, each with the reason; --mutate=all prints them and does not run them.
 export const MUTANT_LINES = {
+  r7noaim: 'r7a',
+  r7heldintro: 'r7b',
+  r7repeatintro: 'r7b',
+  r7missingcard: 'r7c',
+  r7guardduration: 'r7d',
+  r7discardold: 'r7e',
+  r7nosignal: 'r7f',
+  r7holdforever: 'r7f',
   keeponreset: 'r6cyreset',
   missingresetsignal: 'r6cyreset',
   resurrectonreset: 'r6cystale',
@@ -47,8 +55,10 @@ export const MUTANT_LINES = {
   guardmissed: 'r6m',
   guardoffbeat: 'r6m',
   guidemap: 'h1',
+  guidemenu: 'f14',
   helpall: 'C2',
   holdany: 'x2',
+  holdstays: 'y3',
   latecluster: 'r6k',
   latemendtip: 'v6',
   looseaim: 'A6',
@@ -119,6 +129,7 @@ export const MUTANT_LINES = {
   nowildaward: 'r6h',
   oldagain: 'y1',
   oldkey: 'A3,A4,A5,13,14,m6,z8,y1,f16,x9',
+  oldcost: 'z9,r6csignal',
   oldland: 'z12,f4,f8,f9,f10',
   onetap: 'B0,15',
   onetapcall: '16',
@@ -208,9 +219,14 @@ export const MUTANT_LINES = {
 };
 
 export const COLD_PAGE_MUTATIONS = {
+  r7noaim: [["if (trainingActive()) training.input({ t: 'aim', x, y });", '']],
+  r7heldintro: [['story.shouldOpen(C,', 'story.shouldOpen(camp.fresh(),']],
+  r7repeatintro: [["openingSeen ? '1' : read(story.OPENING_KEY)", 'null']],
+  r7guardduration: [["showGuardNotice('guardDetail', { n: GUARD.secs }", "showGuardNotice('guardDetail', { n: GUARD.cooldown }"]],
+  r7discardold: [['const run = sound1(loadRun(checkpoint));', 'const run = null;']],
   keeponreset: [['if (camp.isAwardKey(key) || camp.isChallengeKey(key)) localStorage.removeItem(key);', 'void key;']],
   missingresetsignal: [['if (!write(camp.CAMPAIGN_KEY, raw ?? JSON.stringify(blank))) return false;', '']],
-  resurrectonreset: [['if (reset) { knownAwards.clear(); C = camp.fresh(); }', 'if (reset) knownAwards.clear();']],
+  resurrectonreset: [['if (reset) { knownAwards.clear(); C = camp.fresh(); openingSeen = false; }', 'if (reset) { knownAwards.clear(); openingSeen = false; }']],
   writebeforereset: [['function storeCamp() {\n  if (resetPending()) return;', 'function storeCamp() {']],
   finishbeforereset: [['function finish() {\n  if (resetPending()) return;', 'function finish() {']],
   unboundedarchive: [['const last = keys[2] ??', 'const last = null ??'], ['for (const key of keys.slice(3)) localStorage.removeItem(key);', '']],
@@ -224,7 +240,7 @@ export const COLD_PAGE_MUTATIONS = {
   nohistorycard: [["camp.challengeBest(id, read)", "0"]],
   guardwithstatus: [["guard.hidden = changing() ||", "guard.hidden = sel !== null || changing() ||"]],
   guardnocompare: [["m: mendCost(s), g: MEND.gain", "m: 0, g: 0"]],
-  guardquiet: [["case 'guardExpired': showGuardNotice('guardExpired');", "case 'guardExpired':"]],
+  guardquiet: [["showGuardNotice('guardExpired');", ""]],
   guardnodisplay: [["r.guardSaved > 0 || s.guard ? t('guardSummary', { n: r.guardSaved }) : ''", "''"]],
   guardnomsg: [["showGuardNotice('guardSaved');", ""]],
   filmwithstatus: [["counter.hidden = stood === null && swept === null;", "counter.hidden = sel !== null || (stood === null && swept === null);"]],
@@ -242,6 +258,7 @@ export const COLD_PAGE_MUTATIONS = {
   staleeyeforecast: [["inspect.what === 'gap' ? gapCard(inspect.lane) : inspect.card", "inspect.card"]],
 };
 export const COLD_WORD_MUTATIONS = {
+  r7missingcard: ['story_after_eye_body', ''],
   exactlessonsignal: ['teachCard', 'Signal: every pool in the ring acts {x} for {secs} s. It burns {n} of your own tissue each time: the number on the button. This first one is free.'],
   longhud: ['cap_tissue_burn', 'of {n} · signals −{b}'],
   mendjargon: ['heal_2', 'mending'],
@@ -252,7 +269,7 @@ export const COLD_FILE_MUTATIONS = {
   ignorecardawards: ['../small/marks.js', 'const c = camp.readProgress(raw, prefs, read);', 'const c = camp.loadRaw(raw) ?? camp.fresh();'],
   sellcoin: ['index.html', 'id="sellProtein"', 'id="greenCoin"'],
   endnavscroll: ['index.html', 'id="endNav"', 'id="scrollNav"'],
-  nomapdrawing: ['style.css', '#bodyMap { display: block; width: 55px;', '#bodyMap { display: none; width: 55px;'],
+  nomapdrawing: ['style.css', '#bodyMap { display: block; width: 108px;', '#bodyMap { display: none; width: 108px;'],
   landscapeconfirm: ['style.css', ':not(.lock):not(.warn)', ':not(.lock)'],
 };
 

@@ -343,3 +343,60 @@ body.side #guardNotice { left: calc(50% - 62px); }
    map card. The line is set smaller; Play stays at the card's bottom edge while the card scrolls behind it. */
 #guard b { font-size: .86em; letter-spacing: -.01em; }
 #mapPlay { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -10px 12px 6px #2b1422; }
+
+/* 0.6.0: cutscenes have a dedicated reading surface and fixed navigation. */
+#storyScreen { place-items: center; background: #160d1a; pointer-events: auto; }
+#storyScreen > div {
+  max-width: 29em;
+  padding: 0;
+  border: 1px solid #ffd98a55;
+  border-radius: 20px;
+  background: #291522;
+}
+#storyArt { display: block; width: 100%; height: auto; cursor: pointer; }
+.storyCopy { box-sizing: border-box; min-height: 195px; text-align: left; padding: 10px 16px 6px; overflow-wrap: anywhere; }
+.storyCopy h2 { margin-block: 6px 8px; }
+#storyProgress { color: #ffe0a8; font-variant-numeric: tabular-nums; }
+#storyBody { margin: 0; }
+.storyActions { display: flex; gap: 8px; justify-content: space-between; padding: 6px 14px 14px; }
+.storyActions button { min-width: 0; margin: 0; padding-inline: 14px; }
+.storyActions .main { min-width: 6em; }
+.guideStoryRow { text-align: right; }
+.guideStoryRow button { min-width: 0; margin: 0; }
+.entry .fieldNote { display: block; margin-top: 4px; color: #ffd6af; font-size: .92em; }
+
+/* The lesson has its own space. The tray and the drawn board use the same positions throughout it. */
+#trainingNote {
+  position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); width: min(480px, calc(100% - 16px));
+  box-sizing: border-box; padding: 5px 8px; border: 1px solid #ffe3a899; border-radius: 13px; background: #231722;
+  color: #fff1d3; font-size: .8em; line-height: 1.18; text-align: left;
+}
+.trainingActions { display: flex; justify-content: end; gap: 6px; }
+#trainingText { min-height: 3.55em; }
+.trainingActions button { min-width: 0; min-height: 44px; margin: 0; padding: 3px 9px; font-size: .94em; }
+.trainingTarget { outline: 2px solid #ffe49c; outline-offset: -3px; }
+body.training #toast { visibility: hidden; }
+body.side #trainingNote { left: 8px; transform: none; width: min(205px, calc((100% - 124px) / 3)); }
+
+/* The remaining cooldown drains inside the reserved shield button. */
+#guard { height: 100%; background-image: linear-gradient(to right, #7becd83a var(--guardFill, 0%), transparent 0); }
+#guard.imminent { background-color: #2d4545; }
+
+@media (max-height: 620px) and (min-height: 431px) {
+  #bodyMap { display: block; width: 108px; height: 162px; }
+  #siteList { display: flex; gap: 4px; }
+  #siteList button { min-height: 40px; flex-direction: row; align-items: center; }
+  #siteList .stars canvas { max-width: 12px; max-height: 12px; }
+  .storyCopy { font-size: .9em; }
+}
+@media (max-height: 430px) {
+  #storyArt { width: min(48%, 230px); float: left; margin-right: 12px; }
+  .storyCopy { min-height: 0; }
+  .storyActions { clear: both; }
+}
+
+/* The shield label wraps instead of running past the round button on a narrow phone. */
+#guard b { white-space: normal; display: block; text-wrap: balance; }
+
+/* On a tall phone the body figure is as tall as the list of places beside it. */
+@media (min-height: 700px) { #bodyMap { width: 150px; height: 225px; } }

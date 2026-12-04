@@ -392,11 +392,12 @@ async function startedAtOnce(page) {
   assert.deepEqual([st.playing, st.screen, st.tutor, st.question], [true, 'play', -1, false], 'the first tap on Play starts the night, with no tutorial question');
 }
 // A game that follows the house layout: #play on the menu, #pause in play, a state hook with `screen`, and a save blob.
-async function started(page, slug, hook, toMenu, zoom) {
+async function started(page, slug, hook, toMenu, zoom, store = {}) {
   const wait = async (fn, what) => { try { await page.waitForFunction(fn, hook, { timeout: 8000 }); } catch { throw new Error(`timed out waiting for: ${what}`); } };
   // A pause button may listen for the finger going down, so send that before the click.
   const tap = sel => page.evaluate(sel => { const el = document.querySelector(sel); el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, pointerType: 'touch', bubbles: true, cancelable: true })); el.click(); }, sel);
-  await page.goto(`${base}/${slug}/?labRunSource=agent`); await page.evaluate(LAB_LOCAL); await page.reload();
+  await page.goto(`${base}/${slug}/?labRunSource=agent`); await page.evaluate(LAB_LOCAL);
+  await page.evaluate(store => { for (const [k, v] of Object.entries(store)) localStorage.setItem(k, v); }, store); await page.reload();
   await wait(hook => window[hook]?.().screen === 'menu', 'menu');
   if (zoom !== undefined) await zoomable(page, zoom);
   assert.equal(await page.evaluate(() => window.audioLog?.made ?? 0), 0, 'no audio before a touch');
@@ -1427,7 +1428,8 @@ const GAMES = {
     const off = await page.evaluate(() => window.advisorsState());
     assert.deepEqual([off.numbers, off.amounts, off.rects.hud.h], [null, null, 50], 'Numbers off: no numbers row, the old HUD height');
   },
-  defence: page => started(page, 'defence', 'defenceState', '#toMenu', '#c'),
+  // The opening story cards come before the field: this check is about the field, so it starts with them off.
+  defence: page => started(page, 'defence', 'defenceState', '#toMenu', '#c', { 'defence:set:story': 'off' }),
   intern: page => checkInternPhone(page, { base, shot, labSent, until }),
   pair: page => started(page, 'pair', 'pairState', '#toMenu', null),
   async alibi(page) {
@@ -1568,7 +1570,8 @@ const GAMES = {
   'hint advisors': page => hinted(page, { path: '/advisors/', play: '#play', resume: '#resume', key: 'advisors:hint', delay: 3000, moved: () => window.advisorsState().touched, legacy: { 'advisors:season:v1': '{"v":1,"seed":5,"acts":["w"]}' },
     // round 3 (Astra F20): the hint is put away by an accepted choice, never by a press that chooses nothing
     input: async page => { const s = await page.evaluate(() => window.advisorsState()); const side = s.options?.left?.ok === false ? 'right' : 'left'; await page.mouse.click(s.panels[side].x, s.panels[side].y); await until(page, () => window.advisorsState().acts > 0, 'hint: a tap on a panel chooses', 8000); } }),
-  'hint defence': page => hinted(page, { path: '/defence/', play: '#play', resume: '#resume', key: 'defence:hint', delay: 3000, moved: () => window.defenceState().sel !== null, legacy: { 'defence:run:v1': JSON.stringify({ v: 1 }) } }),
+  // Story cards and guided training come before the idle hint and do its job: the hint is checked with both off.
+  'hint defence': page => hinted(page, { path: '/defence/', play: '#play', resume: '#resume', key: 'defence:hint', seed: { 'defence:set:story': 'off', 'defence:set:training': 'off' }, delay: 3000, moved: () => window.defenceState().sel !== null, legacy: { 'defence:run:v1': JSON.stringify({ v: 1 }) } }),
   'hint intern': page => hinted(page, { path: '/intern/?lang=en&labRunSource=agent', play: '#play', resume: '#resume', key: 'intern:hint', delay: 3000,
     waitHintState: true, async input(page, { until, knob }) {
       const open = page.locator('#open');
