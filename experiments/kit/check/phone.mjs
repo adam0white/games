@@ -2544,6 +2544,213 @@ const GAMES = {
     await open({ ...returning, 'lantern:set:lamp': 'band' }, '&light=flame'); await play();
     assert.ok((await at(1)).lit, '?light=flame still lights by the flame');
   },
+  async 'lantern round twenty'(page) {
+    // Round twenty (NOTES.md, "Round twenty"). Owner: "reduce prose on modifiers menu, add icons ... Make some of them sliders ... Don't make
+    // the page jump as I make changes ... just show a color coded multiplication result that gets dangerous and unstable at high. Reset
+    // the weird stuff ... Maybe make it a single icon. Add themes". Fails on origin/main 5ec17534 (no slider, the pick summary in the
+    // bar, a text reset button, no theme).
+    const base0 = { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern-name': 'Ada', 'lantern:set:howto': '0', 'lantern-dare-asked': '1' };
+    const owner = { ...base0, 'lantern-night': '50', 'lantern-best-50': '100', 'lantern-best-49': '100' };
+    const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.route('**/lab-api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' }));
+    const open = async (entries, query = '?lang=en') => {
+      await page.goto(`${base}/lantern/?lang=en`); await page.waitForLoadState('networkidle');
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/${query}`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+    };
+    const key = k => page.evaluate(k => localStorage.getItem(k), k);
+    const sheet = async () => { await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers'); };
+    const size0 = page.viewportSize() ?? { width: 390, height: 844 };
+    await page.setViewportSize({ width: 360, height: 640 });
+    // 1. Less prose: the bar holds the total alone (no pick summary, no night line), one short line with a "?" sits above it, and each row
+    // is an icon, a short name and its control; the rule, numbers and reasons show only on demand.
+    await open({ ...owner, 'lantern:set:knob_gale': 'g30', 'lantern:set:knob_ice': 's0.4' }); await sheet();
+    assert.equal(await page.locator('#modBarCard').count(), 0, 'no night line in the bar');
+    assert.match(await page.textContent('#modTotal'), /^×\d+(\.\d+)?$/, 'the total alone, without the pick summary');
+    assert.equal(await page.locator('#modsHelp[aria-label]').count(), 1, 'the "?" has a label');
+    const rows = await page.locator('#modList .modRow').evaluateAll(els => els.map(r => ({ id: r.dataset.mod ?? r.dataset.look, icon: r.querySelectorAll('.knobHead svg').length, name: r.querySelector('.knobHead b')?.textContent ?? '', prose: [...r.querySelectorAll('small')].some(s => s.getClientRects().length > 0) })));
+    assert.ok(rows.length > 40, `every knob has a row (${rows.length})`);
+    assert.deepEqual(rows.filter(r => r.icon !== 1 || !r.name || r.prose), [], 'each row is an icon and a name; its words are hidden');
+    // The words on demand: the icon opens them over the list (no row moves), Escape closes them and the focus goes back.
+    await page.click('#modList [data-mod="gale"] .knobHead');
+    assert.ok(await page.isVisible('#modInfo'), 'the info box opens');
+    assert.match(await page.textContent('#modInfoBody'), /\S{12}/, 'with the rule');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.isVisible('#modInfo'), false, 'Escape closes it');
+    assert.equal(await page.evaluate(() => window.lanternState().screen), 'modes', 'and leaves the sheet open');
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('[data-mod]')?.dataset.mod), 'gale', 'focus back on the knob');
+    await page.click('#modsHelp'); assert.match(await page.textContent('#modInfoBody'), /×-0\.1 to ×25/, 'the "?" holds the long description');
+    await page.click('#modInfoClose'); assert.equal(await page.isVisible('#modInfo'), false, 'its close button closes it');
+    // 2. The slider: snaps to the steps, marks the default, says each step; keyboard arrows move a step and save it; a drag previews each
+    // step it crosses (no save until it lets go), then saves once.
+    const gale = '#modList [data-mod="gale"]';
+    const slide = await page.$eval(`${gale} input[type=range]`, i => ({ max: Number(i.max), value: Number(i.value), label: i.getAttribute('aria-label'), text: i.getAttribute('aria-valuetext'), defs: i.closest('.stepper').querySelectorAll('.ticks i.def').length, ticks: i.closest('.stepper').querySelectorAll('.ticks i').length }));
+    assert.ok(slide.max >= 5 && slide.label === 'Wind' && /×1\.07/.test(slide.text) && slide.defs === 1 && slide.ticks === slide.max + 1, `Wind's slider (${JSON.stringify(slide)})`);
+    await page.focus(`${gale} input[type=range]`); await page.keyboard.press('ArrowRight');
+    assert.equal(await key('lantern:set:knob_gale'), 'g45', 'ArrowRight saves the next step');
+    assert.match(await page.textContent(`${gale} .x`), /^×1\.11/, 'its price shows');
+    await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+    assert.equal(await key('lantern:set:knob_gale'), 'g15', 'ArrowLeft goes back a step at a time');
+    const track = await page.$eval(`${gale} input[type=range]`, i => { const r = i.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width, max: Number(i.max), at: Number(i.value) }; });
+    const xAt = k => track.x + 13 + (track.w - 26) * k / track.max;
+    const total0 = await page.textContent('#modTotal');
+    await page.mouse.move(xAt(track.at), track.y); await page.mouse.down();
+    await page.mouse.move(xAt(track.max - 1), track.y, { steps: 8 });
+    assert.equal(await key('lantern:set:knob_gale'), 'g15', 'a drag saves nothing while the finger is down');
+    assert.equal(await page.textContent(`${gale} .val`), '80%', 'the step under the thumb shows');
+    assert.notEqual(await page.textContent('#modTotal'), total0, 'and the total follows it');
+    await page.mouse.move(xAt(track.max), track.y, { steps: 4 }); await page.mouse.up();
+    await until(page, () => localStorage.getItem('lantern:set:knob_gale') === 'g100', 'the drag saves where it let go');
+    assert.match(await page.textContent(`${gale} .x`), /^×2\.95/, 'Wind 100% is ×2.95');
+    // − and +: 44 px each way.
+    const pm = await page.locator(`${gale} .stepper button`).evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }));
+    assert.ok(pm.length === 2 && pm.every(([w, h]) => w >= 43.5 && h >= 43.5), `− and + are 44 px (${JSON.stringify(pm)})`);
+    // 3. No page jump: with the sheet scrolled mid-list and to its end, a change leaves scrollTop and every row's box (unrounded) as they
+    // were: a slider by key, + and −, a switch (Spark, with its moot note on Embers), a step that turns a clashing knob off, a look's
+    // switch, a weird look, Finer steps (every ladder changes), a theme, Surprise, All to default and its undo.
+    const scroller = '#modes > div';
+    const boxes = () => page.evaluate(sel => { const d = document.querySelector(sel); return { top: d.scrollTop, rows: [...document.querySelectorAll('#modList .modRow, #modList h3, #nightCard')].map(r => { const b = r.getBoundingClientRect(); return [r.dataset.mod ?? r.dataset.look ?? r.id, b.left, b.top, b.width, b.height].join(' '); }) }; }, scroller);
+    const still = async (what, act) => {
+      const before = await boxes(); await act(); await page.waitForTimeout(60);
+      const after = await boxes();
+      assert.equal(after.top, before.top, `${what}: scrollTop stays`);
+      assert.deepEqual(after.rows.filter((r, i) => r !== before.rows[i]), [], `${what}: no row moves or changes size`);
+    };
+    for (const where of ['mid', 'end']) {
+      await open({ ...owner, 'lantern:set:knob_drought': 'x0.25', 'lantern:set:look_tiles': 'x0.7' }); await sheet();
+      await page.$eval(scroller, (d, w) => { d.scrollTop = w === 'mid' ? Math.round(d.scrollHeight / 2 - d.clientHeight / 2) : d.scrollHeight; }, where);
+      await page.waitForTimeout(50);
+      await page.$eval('#modList [data-mod="ice"] input[type=range]', i => i.focus({ preventScroll: true }));
+      await still(`${where}: a key on a slider`, () => page.keyboard.press('ArrowRight'));
+      await still(`${where}: + on a slider`, () => page.$eval('#modList [data-mod="boulders"] button[data-dir="1"]', b => b.click()));
+      await still(`${where}: − on a slider`, () => page.$eval('#modList [data-mod="boulders"] button[data-dir="-1"]', b => b.click()));
+      await still(`${where}: Spark on (Embers turns moot)`, () => page.$eval('#modList [data-mod="spark"] .tog', b => b.click()));
+      assert.match(await page.textContent('#modList [data-mod="drought"] .why'), /Spark never runs out/, `${where}: Embers says why it is ×1`);
+      await still(`${where}: Spark off`, () => page.$eval('#modList [data-mod="spark"] .tog', b => b.click()));
+      await still(`${where}: Duet on`, () => page.$eval('#modList [data-mod="duet"] .tog', b => b.click()));
+      await still(`${where}: Duet off`, () => page.$eval('#modList [data-mod="duet"] .tog', b => b.click()));
+      await still(`${where}: a look's switch`, () => page.$eval('#modList [data-look="duck"] .tog', b => b.click()));
+      await still(`${where}: a weird look`, () => page.$eval('#modList [data-look="palette"] button[data-dir="1"]', b => b.click()));
+      await still(`${where}: Finer steps`, () => page.$eval('#modList [data-look="fine"] .tog', b => b.click()));
+      await still(`${where}: Finer steps off`, () => page.$eval('#modList [data-look="fine"] .tog', b => b.click()));
+      await still(`${where}: a theme`, () => page.$eval('#modList [data-look="theme"] .chip[data-value="grove"]', b => b.click()));
+      await still(`${where}: Surprise me`, () => page.$eval('#modsSurprise', b => b.click()));
+      await still(`${where}: All to default`, () => page.$eval('#modsClear', b => b.click()));
+      await still(`${where}: Undo`, () => page.$eval('#modsClear', b => b.click()));
+      await still(`${where}: Moonless a step on`, () => page.$eval('#modList [data-mod="moonless"] button[data-dir="1"]', b => b.click()));
+      await still(`${where}: Spark on turns Moonless off`, () => page.$eval('#modList [data-mod="spark"] .tog', b => b.click()));
+      assert.equal(await key('lantern:set:knob_moonless'), 'x1', `${where}: the clash put Moonless back`);
+      await still(`${where}: Spark off again`, () => page.$eval('#modList [data-mod="spark"] .tog', b => b.click()));
+    }
+    // With every weird look at its default the reset icon is hidden; the first weird step shows it and the step back hides it, and the
+    // sheet keeps its size both ways (the strip is kept while a weird knob is on the sheet, not while the icon shows).
+    await open(owner); await sheet();
+    await page.$eval(scroller, d => { d.scrollTop = d.scrollHeight; }); await page.waitForTimeout(50);
+    assert.equal(await page.locator('#weird:visible').count(), 0, 'no reset icon with every weird look at its default');
+    await still('end: the first weird step shows the reset', () => page.$eval('#modList [data-look="palette"] button[data-dir="1"]', b => b.click()));
+    await until(page, () => document.body.classList.contains('weirdOn'), 'the reset shows');
+    await still('end: the step back hides it', () => page.$eval('#modList [data-look="palette"] button[data-dir="-1"]', b => b.click()));
+    await until(page, () => !document.body.classList.contains('weirdOn'), 'the reset hides');
+    await page.$eval('#modsClear', b => b.click());
+    // 4. The total: a colour class for its range; dangerous and moving at a high total, still under reduced motion; the burn class under
+    // ×0.2 (and "burns embers" under ×0); the gauge marks the burn range.
+    const heat = () => page.evaluate(() => { const t = document.getElementById('modTotal'), cs = getComputedStyle(t); return { cls: t.className, bar: document.getElementById('modBar').className, anim: cs.animationName, text: t.textContent, burnW: document.getElementById('modBurn').getBoundingClientRect().width }; });
+    await open(owner); await sheet();
+    let h = await heat(); assert.ok(/heat-even/.test(h.cls) && h.anim === 'none' && h.burnW > 4, `×1 is even and still, the burn range is marked (${JSON.stringify(h)})`);
+    await open({ ...owner, 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_moonless': 'x0.1', 'lantern:set:knob_ice': 's1.6' }); await sheet();
+    h = await heat(); assert.ok(/\bheat-danger\b/.test(h.cls) && /\bdanger\b/.test(h.bar) && h.anim !== 'none', `×5.34 is dangerous and flickers (${JSON.stringify(h)})`);
+    const wild = { ...owner, 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_moonless': 'x0.1', 'lantern:set:knob_drought': 'x0.1', 'lantern:set:knob_ice': 's1.6', 'lantern:set:knob_skittish': 'd1.2', 'lantern:set:knob_pace': 'x0.35', 'lantern:set:knob_flame': 'x0.25' };
+    await open(wild); await sheet();
+    h = await heat(); assert.ok(/\bheat-wild\b/.test(h.cls) && h.anim.includes('heat-jitter') && h.text === '×25', `×25 is wild and shakes (${JSON.stringify(h)})`);
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForTimeout(50);
+    h = await heat(); assert.ok(/\bheat-wild\b/.test(h.cls) && h.anim === 'none', `reduced motion keeps the colour and stops the motion (${JSON.stringify(h)})`);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await open({ ...owner, 'lantern:set:knob_tide': 'x3', 'lantern:set:knob_drought': 'x4', 'lantern:set:knob_pace': 'x3', 'lantern:set:knob_flame': 'x3' }); await sheet();
+    h = await heat(); assert.ok(/\bheat-burn\b/.test(h.cls) && /\bburn\b/.test(h.cls) && /^×-0\.\d+ burns embers$/.test(h.text), `under ×0.2 the burn class, under ×0 the words (${JSON.stringify(h)})`);
+    // 5. The reset icon: one 44 px round button with its words as its label; with only a theme on (a theme is not weird) it does not show;
+    // it covers no control on the menu or the sheet at 360x640, at Menu tiles ×0.7, ×1 and ×1.3, scrolled to the top and to the end.
+    await open({ ...owner, 'lantern:set:look_theme': 'neon' });
+    assert.equal(await page.locator('#weird:not([hidden])').count(), 0, 'a theme alone shows no reset icon');
+    const under = () => page.evaluate(() => {
+      const w = document.getElementById('weird'), r = w.getBoundingClientRect(), out = [];
+      const boxes = [...document.querySelectorAll('.screen.on > div')].filter(el => el.scrollHeight > el.clientHeight + 1);
+      for (const go of [b => { b.scrollTop = 0; }, b => { b.scrollTop = b.scrollHeight; }]) {
+        boxes.forEach(go);
+        for (const el of document.querySelectorAll('.screen.on :is(button, a[href], input, [role=button])')) {
+          if (!el.getClientRects().length || el.closest('[hidden]') || getComputedStyle(el).visibility === 'hidden') continue;
+          let b = el.getBoundingClientRect(); const clip = el.closest('.screen.on > div')?.getBoundingClientRect();
+          if (clip) b = { left: b.left, right: b.right, top: Math.max(b.top, clip.top), bottom: Math.min(b.bottom, clip.bottom) };
+          const x = Math.min(r.right, b.right) - Math.max(r.left, b.left), y = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
+          if (x > 0.5 && y > 0.5) out.push(el.id || el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20));
+        }
+      }
+      boxes.forEach(b => { b.scrollTop = 0; });
+      return { w: r.width, h: r.height, label: w.getAttribute('aria-label'), text: w.textContent, svg: w.querySelectorAll('svg').length, under: [...new Set(out)] };
+    });
+    for (const tiles of ['x0.7', 'x1', 'x1.3']) for (const lang of ['en', 'tr']) {
+      await open({ ...owner, 'lantern:set:look_palette': 'ink', 'lantern:set:look_tiles': tiles }, `?lang=${lang}`);
+      const at = `tiles ${tiles} ${lang}`;
+      let u = await under();
+      assert.deepEqual({ ...u, w: Math.round(u.w), h: Math.round(u.h) }, { w: 44, h: 44, label: lang === 'tr' ? 'Tuhaflıkları sıfırla' : 'Reset the weird stuff', text: '', svg: 1, under: [] }, `the reset icon on the menu (${at})`);
+      await sheet(); u = await under();
+      assert.deepEqual(u.under, [], `the reset icon covers nothing on the sheet (${at})`);
+      const small = await page.locator('#modes :is(button, input, [role=button])').evaluateAll(els => els.filter(b => b.getClientRects().length && !b.closest('.shut .rows')).map(b => [b.id || b.className || b.tagName, b.getBoundingClientRect()]).filter(([, r]) => r.width < 40 || r.height < 40).map(([n, r]) => `${n} ${Math.round(r.width)}x${Math.round(r.height)}`));
+      assert.deepEqual(small, [], `every control on the sheet is at least 40 px (${at})`);
+      // No text spills out of its row, and the page never scrolls sideways (Turkish is longer).
+      const spill = await page.evaluate(() => [...document.querySelectorAll('#modList .modRow')].filter(r => r.scrollWidth > r.clientWidth + 1).map(r => r.dataset.mod ?? r.dataset.look).concat(document.documentElement.scrollWidth > innerWidth ? ['page'] : []));
+      assert.deepEqual(spill, [], `nothing spills (${at})`);
+    }
+    await page.click('#weird');
+    assert.equal(await key('lantern:set:look_palette'), 'x1', 'the reset icon puts the weird looks back');
+    // 6. All knobs to default, with an undo that brings them back.
+    await open({ ...owner, 'lantern:set:knob_gale': 'g45', 'lantern:set:mod_spark': '1' }); await sheet();
+    assert.equal(await page.getAttribute('#modsClear', 'aria-label'), 'All knobs to default');
+    await page.click('#modsClear');
+    assert.deepEqual([await key('lantern:set:knob_gale'), await key('lantern:set:mod_spark')], ['x1', '0'], 'every knob back to its default');
+    assert.equal(await page.getAttribute('#modsClear', 'aria-label'), 'Undo: bring the knobs back', 'the icon turns to Undo');
+    await page.click('#modsClear');
+    assert.deepEqual([await key('lantern:set:knob_gale'), await key('lantern:set:mod_spark')], ['g45', '1'], 'Undo brings them back');
+    // 7. Themes: a chip sets the Theme knob (a setting), restyles the river and the menus, and survives a reload; a look set by hand wins.
+    await open({ ...owner }); await sheet();
+    await page.click('#modList [data-look="theme"] .chip[data-value="neon"]');
+    assert.equal(await key('lantern:set:look_theme'), 'neon', 'the theme is a setting');
+    assert.equal(await page.textContent('#modList [data-look="theme"] .x'), '×1', 'and pays ×1');
+    const look = () => page.evaluate(() => ({ theme: document.body.dataset.theme, filter: document.getElementById('c').style.filter, h2: getComputedStyle(document.querySelector('#modes h2')).color }));
+    const neon = await look();
+    assert.ok(neon.theme === 'neon' && neon.filter !== '' && neon.h2 === 'rgb(255, 138, 240)', `neon restyles the river and the headings (${JSON.stringify(neon)})`);
+    await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu after a reload');
+    assert.equal((await look()).theme, 'neon', 'the theme survives a reload');
+    await open({ ...owner, 'lantern:set:look_palette': 'moss' }); const moss = (await look()).filter;
+    await open({ ...owner, 'lantern:set:look_palette': 'moss', 'lantern:set:look_theme': 'neon' });
+    assert.equal((await look()).filter, moss, 'a palette set by hand wins over the theme');
+    assert.equal(await key('lantern:set:look_palette'), 'moss', 'and the theme writes no look');
+    // A save before the theme's dawn sees no theme row; at dawn 13 it sees Plain and Hearth.
+    const at13 = { ...base0, 'lantern-night': '14' }; for (let n = 1; n <= 13; n++) at13[`lantern-best-${n}`] = '100';
+    await open(at13); await sheet();
+    assert.deepEqual(await page.locator('#modList [data-look="theme"] .chip').evaluateAll(cs => cs.map(c => c.dataset.value)), ['plain', 'hearth'], 'dawn 13 opens Hearth');
+    // 8. New keys: saved setups (lantern-presets), shut groups (lantern-mods-shut) and the layout (lantern:set:modLayout).
+    await open({ ...owner, 'lantern:set:knob_gale': 'g45', 'lantern:set:knob_ice': 's0.4' }); await sheet();
+    await page.click('#modsPresets'); await page.click('#modInfo [data-save="1"]');
+    const saved = JSON.parse(await key('lantern-presets'));
+    assert.ok(Array.isArray(saved) && saved.length === 4 && saved[0] === null && /^[0-9a-z]+$/.test(saved[1].k) && saved[1].x > 1, `slot 2 holds the setup (${JSON.stringify(saved)})`);
+    await page.keyboard.press('Escape'); await page.click('#modsClear');
+    await page.click('#modsPresets'); await page.click('#modInfo [data-slot="1"]');
+    assert.deepEqual([await key('lantern:set:knob_gale'), await key('lantern:set:knob_ice')], ['g45', 's0.4'], 'loading slot 2 brings the setup back');
+    await page.evaluate(() => localStorage.setItem('lantern-presets', '[{"k":"!!"},7,"x",null,null,null]'));
+    await page.click('#modsPresets');
+    assert.equal(await page.locator('#modInfo .slotGo:disabled').count(), 4, 'a damaged key reads as four empty slots');
+    await page.keyboard.press('Escape');
+    await page.click('#modGroup-light button');
+    assert.deepEqual(JSON.parse(await key('lantern-mods-shut')), ['light'], 'a shut group is kept');
+    assert.equal(await page.getAttribute('#modGroup-light button', 'aria-expanded'), 'false');
+    await page.click('#modsLayout');
+    assert.equal(await key('lantern:set:modLayout'), 'tiles', 'the layout is a setting');
+    await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu'); await sheet();
+    assert.ok(await page.$eval('#modList', l => l.classList.contains('tileView') && l.querySelector('.modGroup[data-group="light"]').classList.contains('shut')), 'both survive a reload');
+    assert.equal(await page.isVisible('#modList [data-mod="gale"] .track'), false, 'tiles show − and + without the track');
+    await page.setViewportSize(size0);
+    assert.deepEqual(errors, [], 'no page errors');
+  },
   async 'lantern round nineteen'(page) {
     // Round nineteen (NOTES.md, "Round nineteen"): fixes from a code review of rounds eighteen-A and eighteen-B, each by its number there.
     // Each part fails on origin/main e67b664e.
@@ -2728,7 +2935,8 @@ const GAMES = {
       await page.setViewportSize({ width, height });
       await open({ ...owner, ...extreme }, `?lang=${lang}`);
       const at = `${width}x${height} ${lang}`;
-      const reset = async () => page.evaluate(() => { const b = document.getElementById('weird'), r = b.getBoundingClientRect(), cs = getComputedStyle(b), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { shown: !b.hidden && r.width > 0, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, upright: cs.transform === 'none' && cs.filter === 'none', onTop: hit === b, tall: r.height >= 44, text: b.textContent }; });
+      // Round twenty: the reset is an icon (its svg is what a tap hits) and its words are its label.
+      const reset = async () => page.evaluate(() => { const b = document.getElementById('weird'), r = b.getBoundingClientRect(), cs = getComputedStyle(b), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { shown: !b.hidden && r.width > 0, inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, upright: cs.transform === 'none' && cs.filter === 'none', onTop: b.contains(hit), tall: r.height >= 44, text: b.getAttribute('aria-label') }; });
       const r0 = await reset();
       assert.deepEqual({ ...r0, text: undefined }, { shown: true, inView: true, upright: true, onTop: true, tall: true, text: undefined }, `the reset button on the menu (${at}, ${JSON.stringify(r0)})`);
       assert.equal(r0.text, lang === 'tr' ? 'Tuhaflıkları sıfırla' : 'Reset the weird stuff', `its words (${at})`);
@@ -2853,10 +3061,11 @@ const GAMES = {
       const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=3'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
       assert.ok(p.on.length >= 2 && p.on.length <= 3 && !p.on.includes('bare') && p.x >= 0.7 && p.x <= 2.5 && p.total.endsWith(`×${p.x}`), `a fair surprise (${JSON.stringify(p)})`);
     }
-    // 3. The bar stays in view at the top of the sheet as it scrolls, with the night card's numbers and the reward.
+    // 3. The bar stays in view at the top of the sheet as it scrolls. Round twenty (owner: "The selected options up top is also too much,
+    // delete; just show a color coded multiplication result"): it holds the total alone; the night's numbers stay in the night card.
     await page.setViewportSize({ width: 360, height: 640 });
-    const bar = await page.evaluate(() => new Promise(done => { const d = document.querySelector('#modes > div'); d.scrollTop = d.scrollHeight; setTimeout(() => { const b = document.getElementById('modBar').getBoundingClientRect(); done({ top: Math.round(b.top), bottom: b.bottom, card: document.getElementById('modBarCard').textContent }); }, 200); }));
-    assert.ok(bar.top >= 0 && bar.bottom < 200 && /^Night 12: dawn in about \d+ s/.test(bar.card), `the bar stays at the top (${JSON.stringify(bar)})`);
+    const bar = await page.evaluate(() => new Promise(done => { const d = document.querySelector('#modes > div'); d.scrollTop = d.scrollHeight; setTimeout(() => { const b = document.getElementById('modBar').getBoundingClientRect(); done({ top: Math.round(b.top), bottom: b.bottom, total: document.getElementById('modTotal').textContent }); }, 200); }));
+    assert.ok(bar.top >= 0 && bar.bottom < 200 && /^×\d/.test(bar.total), `the bar stays at the top (${JSON.stringify(bar)})`);
     await page.setViewportSize(size0);
     // 4. Unlocks by dawn: with two dawns, Race and Pass the Flame are open, Endless says dawn 3, the Modifiers tile says dawn 4, a knob
     // row says its own dawn, and a tap on a locked row says what opens it. A save that had something open keeps it (part 1).
@@ -2952,7 +3161,8 @@ const GAMES = {
     await harder('tide'); await harder('tide'); await harder('gale'); await harder('gale'); // round seventeen: knobs; these are round sixteen's steps
     assert.deepEqual([await key('lantern:set:mod_tide'), await key('lantern:set:mod_gale')], ['1', '1'], 'the stack is saved');
     const x = await page.evaluate(async () => (await import('./mods/index.js?v=3')).reward(['tide', 'gale']));
-    assert.equal(await page.textContent('#modTotal'), `Tide ×1, Wind 30% · Embers ×${x}`, 'the total names the stack and its multiplier');
+    // Round twenty: the bar shows the multiplier alone (the owner: "The selected options up top is also too much, delete").
+    assert.equal(await page.textContent('#modTotal'), `×${x}`, 'the total shows the multiplier');
     await page.click('#modList [data-mod="spark"] button'); await easier('moonless'); await harder('moonless'); await harder('moonless');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:mod_moonless')], ['0', '1'], 'Moonless turns Spark off');
     await easier('moonless');
@@ -4733,7 +4943,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';

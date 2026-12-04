@@ -13,7 +13,7 @@ const within = (got, want, tol, msg) => assert.ok(Math.abs(got - want) <= tol * 
 // Totals pass through Math.log, Math.exp and Math.pow (mods/index.js totalOf): compared within 1e-12, never strictly (CI is Linux x64).
 const near = (a, b, what = 'total', tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
 test('registry: ids and bits are unique, each has a group, a priced legacy step, an English and Turkish name and rule', async () => {
-  const { tables } = await import('../experiments/lantern/words.js?v=32');
+  const { tables } = await import('../experiments/lantern/words.js?v=33');
   assert.ok(M.MODS.length >= 8, 'three old modes and at least five new ones');
   for (const id of ['tide', 'spark', 'duet']) assert.ok(M.byId[id], `${id} is a modifier`);
   assert.equal(new Set(M.MODS.map(m => m.id)).size, M.MODS.length);

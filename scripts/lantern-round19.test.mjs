@@ -6,9 +6,9 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import * as S from '../experiments/lantern/sim.js?v=27';
 import * as M from '../experiments/lantern/mods/index.js?v=6';
-import * as X from '../experiments/lantern/extras.js?v=2';
+import * as X from '../experiments/lantern/extras.js?v=3';
 import * as F from '../experiments/lantern/mods-fit.mjs';
-import { tables } from '../experiments/lantern/words.js?v=32';
+import { tables } from '../experiments/lantern/words.js?v=33';
 import { PRICE } from '../experiments/lantern/mods/prices.js?v=5';
 
 const near = (a, b, what, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
@@ -248,7 +248,9 @@ test('8: nights past 50 keep their bests in one key, the 20 highest nights; nigh
 
 // 9. Menu tiles ×0.7 zoomed the steppers' 44 px buttons to 31 px.
 test('9: below ×1 the tiles and steppers grow their buttons by the inverse of the zoom', () => {
-  assert.match(page, /#modList \.stepper button \{ min-width: calc\(44px \/ min\(1, var\(--tiles, 1\)\)\); width: calc\(44px \/ min\(1, var\(--tiles, 1\)\)\); min-height: calc\(40px \/ min\(1, var\(--tiles, 1\)\)\); \}/);
+  // Round twenty: the slider's − and + are 44 px both ways at every tile size (the zoom moved from the stepper to its buttons).
+  assert.match(page, /#modList \.stepper button \{ flex: none; width: calc\(44px \/ min\(1, var\(--tiles, 1\)\)\); min-width: 0; height: calc\(44px \/ min\(1, var\(--tiles, 1\)\)\);/);
+  assert.match(page, /#modList \.stepper button, #modList \.tog, #modList \.chip \{ zoom: var\(--tiles, 1\); \}/);
   assert.match(page, /#menu \.groups \{ --tileFloor: calc\(40px \/ min\(1, var\(--tiles, 1\)\)\); \}/);
   // Each tile rule keeps its own height at ×1 and takes the floor below it (WebKit, 390x664: a 52 px tile at ×0.7 was 36 px).
   assert.match(page, /#menu \.groups button \{ min-height: max\(54px, var\(--tileFloor\)\); \}/);

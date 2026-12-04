@@ -8,9 +8,9 @@ import { readFile } from 'node:fs/promises';
 import * as S from '../experiments/lantern/sim.js?v=27';
 import { nightAt, NIGHT_TABLE } from '../experiments/lantern/nights.js?v=2';
 import * as M from '../experiments/lantern/mods/index.js?v=6';
-import * as U from '../experiments/lantern/unlocks.js?v=2';
-import * as X from '../experiments/lantern/extras.js?v=2';
-import { tables } from '../experiments/lantern/words.js?v=32';
+import * as U from '../experiments/lantern/unlocks.js?v=3';
+import * as X from '../experiments/lantern/extras.js?v=3';
+import { tables } from '../experiments/lantern/words.js?v=33';
 
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
 

@@ -48,10 +48,10 @@
   /* Round six (2026-12-01, 667x375: Settings' Back was below the fold and the Leaderboard could not be left): every card scrolls when it
      does not fit, and the row with Back sticks to the card's bottom edge, so Back is always on screen. Escape also goes back. */
   .screen > div { max-height: 100dvh; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; }
-  .screen > div > p:has(> .back) { position: sticky; bottom: 0; z-index: 2; margin-bottom: 0; padding: 0 0 env(safe-area-inset-bottom, 0); background: linear-gradient(#05080f00, #05080fee 35%); }
+  .screen > div > p:has(> .back) { position: sticky; bottom: 0; z-index: 2; margin-bottom: 0; padding: 0 0 env(safe-area-inset-bottom, 0); background: linear-gradient(#05080f00, var(--strip, #05080f) 35%); }
   /* Round seven (206x458, a phone at 200% zoom): the Back button is see-through, so the words that scrolled under it showed through it.
      The row behind it is now solid, with a shadow above for the fade; the shadow takes no room, so no card grows. */
-  .screen > div > p:has(> .back) { opacity: 1; background: #05080f; box-shadow: 0 -.7em .7em -.1em #05080f, 0 1em 0 #05080f; } /* the second shadow fills the card's bottom padding below it. Every p is .88 opaque, which let the words through */
+  .screen > div > p:has(> .back) { opacity: 1; background: var(--strip, #05080f); box-shadow: 0 -.7em .7em -.1em var(--strip, #05080f), 0 1em 0 var(--strip, #05080f); } /* the second shadow fills the card's bottom padding below it. Every p is .88 opaque, which let the words through */
   /* Round fourteen (a blind player saw a dark box behind Back on Today's river and the Lantern Tide picker): the solid row is for a card
      that scrolls; on a card that fits, nothing passes under Back, so the row is see-through and no box shows. fitBacks() sets .fits. */
   .screen > div.fits > p:has(> .back) { background: none; box-shadow: none; }
@@ -69,30 +69,108 @@
   /* Round sixteen, the modifier sheet (owner: "Organize the experiments menu better, and also fix its look like scrolling"): grouped rows,
      each with its rule and numbers; the night in numbers below. A sheet that fits shows no box behind Back (fitBacks, .fits); one that
      scrolls shows a line saying so above Back until its end is reached (.below), on every card. */
-  #modes > div { max-width: 26em; text-align: left; }
-  #modes h2, #modes #modesWhat, #modes #modTotal { text-align: center; }
-  #modes #modesWhat { font-size: .8em; margin: .2em 0 .3em; }
-  #modTotal { margin: 0; color: #ffd9a0; font-size: .95em; }
-  #modBar { position: sticky; top: 0; z-index: 2; margin: .1em -.2em .4em; padding: .25em .2em .3em; background: #05080f; border-bottom: 1px solid #ffd9a033; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .5em; align-items: center; }
-  #modBarCard { grid-column: 1; margin: 0; font-size: .74em; opacity: .85; } #modBar #modTotal { grid-column: 1; text-align: left; } #modsSurprise { grid-column: 2; grid-row: 1 / span 2; margin: 0; min-height: 44px; white-space: nowrap; }
-  .modRow .modMore { grid-column: 1 / -1; } .modRow .stepper { display: flex; align-items: center; gap: 2px; } .modRow .stepper button { min-width: 44px; width: 44px; min-height: 40px; padding: 0; font-size: 1.1em; } .modRow .stepper output { min-width: 4.2em; text-align: center; font-size: .82em; color: #ffd9a0; }
-  .modGroup { margin: .3em 0 .5em; } .modGroup h3 { margin: 0 0 .2em; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
-  .modRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .5em; margin: 0 0 4px; padding: .3em .6em; border: 1px solid #ffd9a033; border-radius: 12px; }
-  .modRow.on { border-color: #ffb45a; background: #ffb45a1f; }
-  .modRow > div { min-width: 0; } .modRow b { font-weight: normal; color: #ffd9a0; } .modRow .x { margin-left: .4em; font-size: .8em; opacity: .85; }
-  .modRow small { display: block; font-size: .76em; line-height: 1.25; opacity: .85; } .modRow small.nums { opacity: .7; } .modRow small.why { color: #ffd9a0; opacity: 1; }
-  .modRow button { min-width: 64px; min-height: 44px; margin: 0; padding: .2em .7em; font-size: .85em; } .modRow button[aria-pressed="true"] { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
-  .modRow.shut { opacity: .6; }
+  #modes > div { max-width: 26em; text-align: left; position: relative; }
+  #modes h2 { text-align: center; }
+  /* Round twenty (owner: "reduce prose on modifiers menu, add icons ... Make some of them sliders ... Don't make the page jump as I make
+     changes"; NOTES "Round twenty"). Every slot a change can touch has a fixed size: one line each, a fixed width for a step's name and
+     its price, a fixed height for a row. A change never moves another row. */
+  #modesWhat { display: flex; align-items: center; justify-content: center; gap: .3em; height: 44px; margin: 0; font-size: .8em; }
+  #modesLine { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #modes button.ico { all: unset; box-sizing: border-box; flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #ffd9a0; cursor: pointer; touch-action: manipulation; }
+  #modes button.ico svg { width: 24px; height: 24px; pointer-events: none; } #modesWhat button.ico svg { width: 20px; height: 20px; }
+  #modes button.ico:focus-visible { outline: 2px solid #ffd9a0; outline-offset: -2px; } #modes button.ico:disabled { opacity: .35; cursor: default; }
+  #modes button.ico[aria-expanded="true"] { background: #ffd9a022; }
+  #modBar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 2px; height: 64px; margin: 0 -.2em .3em; padding: 0 .2em; background: var(--strip, #05080f); border-bottom: 1px solid #ffd9a033; --heat: #ffd9a0; }
+  #modHeat { position: relative; flex: 1; min-width: 0; height: 56px; }
+  #modTotal { height: 40px; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 30px/40px Georgia, 'Times New Roman', serif; color: var(--heat); font-variant-numeric: tabular-nums; }
+  #modTotal small { font: 400 13px/1 inherit; font-family: inherit; }
+  #modGauge { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #5ab8ff 0 12%, #9fe0ff 12% 40%, #ffd9a0 40% 52%, #ff9a3d 60%, #ff3a2a 85%, #ff2a8a); opacity: .9; }
+  #modBurn { position: absolute; left: 0; top: -3px; bottom: -3px; border: 1px dashed #bfe6ff; border-radius: 4px; }
+  #modGauge > b { position: absolute; top: -5px; left: calc(var(--at, .4) * 100%); width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 4px var(--heat); transition: left .15s; }
+  #modTools { display: flex; flex: none; }
+  #modBar.heat-burn { --heat: #8fd3ff; } #modBar.heat-cool { --heat: #a8e4ff; } #modBar.heat-even { --heat: #ffd9a0; } #modBar.heat-warm { --heat: #ffc066; }
+  #modBar.heat-hot { --heat: #ff8a3d; } #modBar.heat-danger { --heat: #ff4a2a; } #modBar.heat-wild { --heat: #ff3a7a; }
+  #modBar.heat-burn #modBurn { background: #8fd3ff44; border-style: solid; }
+  /* Unstable at high totals: a flicker, then a jitter, a shimmer and sparks. Transforms and opacity only (no layout); reduced motion: none. */
+  #modBar.heat-danger #modTotal { animation: heat-flicker 1.1s steps(2, jump-none) infinite; }
+  #modBar.heat-wild #modTotal { background: linear-gradient(100deg, #ff3a7a 20%, #fff2c0 45%, #ff3a2a 70%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: heat-jitter .14s steps(2, jump-none) infinite, heat-shimmer 1.6s linear infinite; }
+  #modBar.heat-wild #modHeat::before, #modBar.heat-wild #modHeat::after, #modBar.heat-danger #modHeat::after { content: ''; position: absolute; left: 30%; bottom: 10px; width: 3px; height: 3px; border-radius: 50%; background: #ffb45a; box-shadow: 14px 2px #ff5a2a, 38px -3px #ffd27a, 66px 1px #ff3a2a; animation: heat-spark .9s linear infinite; pointer-events: none; }
+  #modBar.heat-wild #modHeat::before { left: 8%; animation-duration: .7s; animation-delay: -.3s; }
+  @keyframes heat-flicker { 0%, 100% { opacity: 1; } 50% { opacity: .72; } }
+  @keyframes heat-jitter { 0% { transform: translate(0, 0); } 50% { transform: translate(1px, -1px); } 100% { transform: translate(-1px, 1px); } }
+  @keyframes heat-shimmer { to { background-position: 300% 0; } }
+  @keyframes heat-spark { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-34px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #modBar #modTotal, #modBar #modHeat::before, #modBar #modHeat::after, #modGauge > b { animation: none !important; transition: none; } #modBar #modHeat::before, #modBar #modHeat::after { display: none; } }
+  .modGroup { margin: 0 0 .3em; } .modGroup h3 { margin: 0; }
+  .modGroup h3 button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 100%; height: 40px; padding: 0 .3em; font-size: .78em; letter-spacing: .08em; text-transform: uppercase; color: #ffe6bd; opacity: .85; cursor: pointer; }
+  .modGroup h3 button svg { width: 20px; height: 20px; transition: transform .15s; } .modGroup.shut h3 button svg { transform: rotate(-90deg); }
+  .modGroup h3 button:focus-visible { outline: 2px solid #ffd9a0; border-radius: 8px; }
+  .modGroup.shut .rows { display: none; }
+  .modRow { box-sizing: border-box; margin: 0 0 4px; padding: 2px 6px 2px 4px; border: 1px solid #ffd9a033; border-radius: 12px; transition: border-color .15s, background-color .15s; }
+  .modRow.on { border-color: #ffb45a; background: #ffb45a1f; } .modRow.shut { opacity: .55; }
+  .modRow .head { display: flex; align-items: center; height: 36px; gap: 4px; }
+  .knobHead { box-sizing: border-box; display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 44px; margin: -4px 0; padding-right: 4px; border-radius: 8px; cursor: pointer; }
+  .knobHead:focus-visible { outline: 2px solid #ffd9a0; outline-offset: -2px; }
+  .knobHead .ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #ffd9a014; color: #ffd9a0; transition: color .12s; }
+  .knobHead .ic svg { width: 22px; height: 22px; }
+  .knobHead b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: normal; color: #ffd9a0; font-size: .92em; }
+  .modRow.note .knobHead .ic { box-shadow: 0 0 0 2px #ffb45a99; }
+  .modRow .val { flex: none; width: 6.2em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font-size: .8em; color: #ffe6bd; font-variant-numeric: tabular-nums; }
+  .modRow .x { flex: none; width: 4.4em; overflow: hidden; white-space: nowrap; text-align: right; font-size: .74em; opacity: .85; font-variant-numeric: tabular-nums; } .modRow .x s { opacity: .6; }
+  .modRow .modMore { display: none; }
+  .modRow[data-mod]:not(.on):not(.sw) .x:not(:has(s)) { visibility: hidden; } /* a knob at its default pays ×1, which its step already says */
+  .modRow .stepper { display: flex; align-items: center; gap: 2px; height: calc(44px * max(1, var(--tiles, 1))); }
+  #modList .stepper button, #modList .tog, #modList .chip { zoom: var(--tiles, 1); }
+  #modList .stepper button { flex: none; width: calc(44px / min(1, var(--tiles, 1))); min-width: 0; height: calc(44px / min(1, var(--tiles, 1))); min-height: 0; margin: 0; padding: 0; font-size: calc(1.15em / min(1, var(--tiles, 1))); line-height: 1; }
+  .track { position: relative; flex: 1; min-width: 0; height: 44px; --a: 0; --b: 0; --fill: #ffb45a; }
+  .track.easy { --fill: #8fd3ff; }
+  .track::before { content: ''; position: absolute; left: 13px; right: 13px; top: 20px; height: 4px; border-radius: 2px; background: #ffd9a030; }
+  .track::after { content: ''; position: absolute; top: 20px; height: 4px; border-radius: 2px; left: calc(13px + (100% - 26px) * var(--a)); width: calc((100% - 26px) * (var(--b) - var(--a))); background: var(--fill); }
+  .track .ticks { position: absolute; left: 13px; right: 13px; top: 22px; height: 0; }
+  .track .ticks i { position: absolute; width: 2px; height: 8px; margin: -4px 0 0 -1px; border-radius: 1px; background: #ffd9a066; }
+  .track .ticks i.def { width: 4px; height: 18px; margin: -9px 0 0 -2px; background: #ffe6bd; }
+  .track input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 44px; margin: 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: pan-y; cursor: pointer; }
+  .track input::-webkit-slider-runnable-track { height: 44px; background: transparent; border: 0; }
+  .track input::-moz-range-track { height: 44px; background: transparent; border: 0; }
+  .track input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: 9px; border-radius: 50%; background: #ffe6bd; border: 3px solid var(--fill); box-shadow: 0 1px 4px #000a; }
+  .track input::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #ffe6bd; border: 3px solid var(--fill); }
+  .track input:focus-visible { outline: 2px solid #ffd9a0; outline-offset: -2px; border-radius: 22px; } .track input:disabled { cursor: default; opacity: .5; }
+  .modRow.sw { display: flex; align-items: center; gap: 4px; } .modRow.sw .head { flex: 1; min-width: 0; } .modRow.sw .val { display: none; }
+  #modList .tog { flex: none; box-sizing: border-box; width: calc(64px / min(1, var(--tiles, 1))); min-width: 0; height: calc(44px / min(1, var(--tiles, 1))); min-height: 0; margin: 0; padding: 0; font-size: .85em; }
+  #modList .tog[aria-pressed="true"] { color: #2a1606; background: #ffb45a; border-color: #ffb45a; }
+  /* The theme: one row of colour chips (it scrolls sideways when they do not fit); its group needs no heading of its own. */
+  .chips { display: flex; gap: 6px; height: calc(48px * max(1, var(--tiles, 1))); align-items: center; padding: 0 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .modGroup[data-group=theme] h3 { display: none; }
+  #modList .chip { flex: none; box-sizing: border-box; width: calc(44px / min(1, var(--tiles, 1))); min-width: 0; height: calc(44px / min(1, var(--tiles, 1))); min-height: 0; margin: 0; padding: 0; border: 2px solid #ffd9a055; }
+  #modList .chip[aria-pressed="true"] { border: 3px solid #fff; box-shadow: 0 0 0 2px #ffb45a; }
+  /* The tiles layout (modLayout 'tiles'): two knobs a row; the step's name and price on a line of their own, − and + under them. */
+  #modList.tileView .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
+  #modList.tileView .modRow.theme { grid-column: 1 / -1; }
+  #modList.tileView .modRow .head { flex-wrap: wrap; height: 58px; row-gap: 0; align-content: flex-start; }
+  #modList.tileView .modRow .knobHead { flex: 1 0 100%; }
+  #modList.tileView .modRow .val { flex: 1; width: auto; height: 20px; text-align: left; padding-left: 4px; }
+  #modList.tileView .modRow .x { height: 20px; }
+  #modList.tileView .modRow .track { display: none; } #modList.tileView .modRow .stepper { justify-content: space-between; }
+  #modList.tileView .modRow.sw { display: block; } #modList.tileView .modRow.sw .head { height: 36px; } #modList.tileView .modRow.sw .tog { display: block; width: 100%; margin-bottom: 2px; }
+  #modList.tileView .modRow.theme .head, #modList.tileView .modRow.sw .head { flex-wrap: nowrap; height: 36px; }
+  #modInfo { position: absolute; left: .4em; right: .4em; z-index: 4; box-sizing: border-box; max-height: 60dvh; overflow-y: auto; padding: .5em 44px .6em .8em; border: 1px solid #ffd9a088; border-radius: 14px; background: #0b1421f2; box-shadow: 0 6px 24px #000c; font-size: .85em; text-align: left; }
+  #modInfo[hidden] { display: none; } #modInfo #modInfoClose { position: absolute; top: 2px; right: 2px; }
+  #modInfo b { display: block; color: #ffd9a0; margin-bottom: .2em; } #modInfo p { margin: .2em 0; } #modInfo small { display: block; margin: .2em 0; line-height: 1.3; } #modInfo small.why { color: #ffd9a0; } #modInfo .modMore { display: block; }
+  #modInfo .slot { display: flex; align-items: center; gap: 6px; margin: 2px 0; } #modInfo .slotGo { flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 0 .8em; text-align: left; font-variant-numeric: tabular-nums; }
   #nightCard { margin: .4em 0 .6em; padding: .3em .6em; border: 1px solid #ffd9a022; border-radius: 12px; font-size: .8em; }
   #nightCard h3 { margin: 0 0 .2em; font-size: 1em; }
   #ncRows { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .8em; row-gap: 1px; margin: 0; } #ncRows dt { opacity: .8; } #ncRows dd { margin: 0; text-align: right; } #ncRows dd.up { color: #ffd9a0; }
+  #ncRows dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #modes .modBack { display: flex; justify-content: center; gap: .5em; } #modes .modBack button { margin: .3em 0; white-space: nowrap; }
   @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the groups side by side, the night beside them */
     #modes > div { max-width: 52em; width: calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right))); padding-top: max(.4em, env(safe-area-inset-top)); }
     #modList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .6em; }
     #modes h2 { font-size: 1.3em; }
+    /* Round twenty: on its side the short line gives way to its "?" beside the heading, and the total's bar is lower. */
+    #modesWhat { position: absolute; top: max(.2em, env(safe-area-inset-top)); right: 0; } #modesLine { display: none; }
+    #modBar { height: 52px; } #modHeat { height: 48px; } #modTotal { height: 32px; font-size: 24px; line-height: 32px; }
   }
-  .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: #05080f; pointer-events: none; }
+  .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: var(--strip, #05080f); pointer-events: none; }
   body:is([data-bare="1"], [data-bare="2"], [data-bare="3"], [data-bare="4"]) #reedGlow { visibility: hidden; } /* round seventeen: Bare night hides, a screen reader still reads */
   body:is([data-bare="2"], [data-bare="3"], [data-bare="4"]) :is(#say, #warn, #tip) { opacity: 0 !important; }
   body:is([data-bare="3"], [data-bare="4"]) :is(#hearts, #fuelRow, #dawnBar, #modHud) { opacity: 0 !important; }
@@ -315,22 +393,34 @@
   body[data-font=hand], body[data-font=hand] :is(button, input, a) { font-family: 'Comic Sans MS', 'Chalkboard SE', 'Bradley Hand', 'Segoe Print', cursive; }
   body[data-menuflip=on] #menu > div { transform: rotate(180deg); }
   body[data-tint=dawn] .veil { background: #3a1c10e0; } body[data-tint=dawn] #menu.veil { background: #3a1c10a8; }
+  body[data-tint=dawn] { --strip: #321a10; } body[data-tint=sea] { --strip: #04242a; } /* round twenty: the sticky strips (the total, Back) take the veil's colour */
   body[data-tint=sea] .veil { background: #04262ce0; } body[data-tint=sea] #menu.veil { background: #04262ca8; }
+  /* Round twenty: a theme (extras.js THEME) colours the menus' headings and names, and its veil sits behind the cards unless the player set a
+     Tint by hand (data-tint other than x1 wins); the river's part of a theme is its looks (looksApply). */
+  body[data-theme=hearth] :is(#menu h1, .screen h2, .screen h3, .knobHead b, .setting b, #modTotal small) { color: #ffb08a; } body[data-theme=hearth][data-tint=x1] { --strip: #2a120c; } body[data-theme=hearth][data-tint=x1] .veil { background: #2a120ce0; } body[data-theme=hearth][data-tint=x1] #menu.veil { background: #2a120ca8; }
+  body[data-theme=grove] :is(#menu h1, .screen h2, .screen h3, .knobHead b, .setting b, #modTotal small) { color: #c4e89a; } body[data-theme=grove][data-tint=x1] { --strip: #0b1a10; } body[data-theme=grove][data-tint=x1] .veil { background: #0b1a10e0; } body[data-theme=grove][data-tint=x1] #menu.veil { background: #0b1a10a8; }
+  body[data-theme=neon] :is(#menu h1, .screen h2, .screen h3, .knobHead b, .setting b, #modTotal small) { color: #ff8af0; } body[data-theme=neon][data-tint=x1] { --strip: #140a28; } body[data-theme=neon][data-tint=x1] .veil { background: #140a28e0; } body[data-theme=neon][data-tint=x1] #menu.veil { background: #140a28a8; }
+  body[data-theme=ink] :is(#menu h1, .screen h2, .screen h3, .knobHead b, .setting b, #modTotal small) { color: #ece6d8; } body[data-theme=ink][data-tint=x1] { --strip: #111111; } body[data-theme=ink][data-tint=x1] .veil { background: #111111e0; } body[data-theme=ink][data-tint=x1] #menu.veil { background: #111111a8; }
+  body[data-theme=deep] :is(#menu h1, .screen h2, .screen h3, .knobHead b, .setting b, #modTotal small) { color: #8adcff; }
+  body[data-theme=arcade] :is(#menu h1, .screen h2, .screen h3, .knobHead b, .setting b, #modTotal small) { color: #8aff7a; } body[data-theme=arcade][data-tint=x1] { --strip: #020c04; } body[data-theme=arcade][data-tint=x1] .veil { background: #020c04e0; } body[data-theme=arcade][data-tint=x1] #menu.veil { background: #020c04a8; }
   body[data-title=glow] #menu h1 { text-shadow: 0 0 10px #ffb347, 0 0 26px #ff7a1a, 0 0 44px #ff5a00; }
-  #menu .groups, #modList .stepper { zoom: var(--tiles, 1); }
+  #menu .groups { zoom: var(--tiles, 1); }
   /* Round nineteen (a code review: Menu tiles ×0.7 made the steppers' buttons 31 px): below ×1 each button grows by the inverse of the
      zoom, so no tap target falls under 40 px at any tile size. A tile keeps its own height where that is more (--tileFloor; the phone
      check on WebKit, 390x664: a 52 px tile at ×0.7 was 36 px). At ×1 and above nothing changes. */
   #menu .groups { --tileFloor: calc(40px / min(1, var(--tiles, 1))); }
   #menu .groups button { min-height: max(54px, var(--tileFloor)); }
-  #modList .stepper button { min-width: calc(44px / min(1, var(--tiles, 1))); width: calc(44px / min(1, var(--tiles, 1))); min-height: calc(40px / min(1, var(--tiles, 1))); }
-  #weird { all: initial; position: fixed !important; left: max(8px, env(safe-area-inset-left)) !important; bottom: max(8px, env(safe-area-inset-bottom)) !important; z-index: 2147483000 !important; display: block !important; box-sizing: border-box !important; min-height: 44px !important; padding: 0 16px !important; border-radius: 22px !important; font: 15px/44px Georgia, 'Times New Roman', serif !important; color: #1a1006 !important; background: #ffd27a !important; border: 2px solid #1a1006 !important; transform: none !important; filter: none !important; zoom: 1 !important; cursor: pointer !important; white-space: nowrap !important; }
+  #weird { all: initial; position: fixed !important; left: max(8px, env(safe-area-inset-left)) !important; bottom: max(8px, env(safe-area-inset-bottom)) !important; z-index: 2147483000 !important; display: grid !important; place-items: center !important; box-sizing: border-box !important; width: 44px !important; height: 44px !important; padding: 0 !important; border-radius: 50% !important; font: 15px/1 Georgia, 'Times New Roman', serif !important; color: #1a1006 !important; background: #ffd27a !important; border: 2px solid #1a1006 !important; transform: none !important; filter: none !important; zoom: 1 !important; cursor: pointer !important; white-space: nowrap !important; }
   /* Round nineteen (a code review: the reset control sat over the menu's Details and Privacy links with the menu upside down): while it
      shows, every screen keeps a strip at the bottom for it, so no card, button or link scrolls or sits under it. */
-  body.weirdOn .screen { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
-  body.weirdOn .screen > div, body.weirdOn :is(#modes, #controls, #settings, #card, #shop, #dayStart, #mode, #tutor, #credits, #board) > div { max-height: calc(100dvh - 60px - env(safe-area-inset-bottom)); }
+  body.weirdOn .screen:not(#modes) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  body.weirdOn .screen:not(#modes) > div, body.weirdOn :is(#controls, #settings, #card, #shop, #dayStart, #mode, #tutor, #credits, #board) > div { max-height: calc(100dvh - 60px - env(safe-area-inset-bottom)); }
+  /* Round twenty: the Modifiers sheet keeps that strip whenever a weird knob is on the sheet (sheetBuild, .room), so turning one there
+     never resizes the sheet under the player's finger. */
+  #modes.room { padding-bottom: calc(60px + env(safe-area-inset-bottom)); } #modes.room > div { max-height: calc(100dvh - 60px - env(safe-area-inset-bottom)); }
   /* Upside down, the menu's Details and Privacy targets, which grow 28 px up out of the notice, grow down instead. */
   body.weirdOn[data-menuflip=on] #menu { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+  #weird svg { display: block !important; width: 24px !important; height: 24px !important; fill: none !important; stroke: #1a1006 !important; stroke-width: 2.2px !important; filter: none !important; transform: none !important; }
   #weird[hidden] { display: none !important; } #weird:focus-visible { outline: 3px solid #fff !important; outline-offset: 2px !important; }
   #hudOver { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; } /* round six: a rock or ice under the HUD gets its rim drawn again over it */
   #resumeBeat { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: .2em .8em .45em; border-radius: 12px; background: #0b1421d9; color: #ffe6bd; font-size: 20px; text-align: center; pointer-events: none; } /* round seven: the river shows, still, before it moves again */
@@ -590,13 +680,17 @@
   <!-- Round sixteen: the modifier sheet (mods/index.js). Experiments (Tide, Spark and Duet as their own pages) is retired: those three are
        modifiers now. Their old buttons stay in the hidden row below, so ?mode=<id>&old=1 and their code still work (NOTES "Round sixteen"). -->
   <h2 data-i18n="modifiers">Modifiers</h2>
-  <p class="hint" id="modesWhat"></p>
-  <div id="modBar"><p id="modTotal" role="status"></p><p id="modBarCard"></p><button id="modsSurprise" class="small" type="button" data-i18n="modsSurprise">Surprise me</button></div>
+  <!-- Round twenty (owner: "Top description should be shorter or collapsed ... The selected options up top is also too much, delete; just
+       show a color coded multiplication result"): one line and a "?" that opens the rules; a bar with only the total, its gauge and four
+       icon buttons. Every slot has a fixed size, so a change never moves a row (modSync). -->
+  <p class="hint" id="modesWhat"><span id="modesLine"></span><button id="modsHelp" class="ico" type="button" aria-expanded="false"></button></p>
+  <div id="modBar" class="heat-even"><div id="modHeat"><p id="modTotal" role="status"></p><i id="modGauge"><i id="modBurn"></i><b></b></i></div><span id="modTools"><button id="modsSurprise" class="ico" type="button"></button><button id="modsPresets" class="ico" type="button" aria-expanded="false"></button><button id="modsLayout" class="ico" type="button"></button><button id="modsClear" class="ico" type="button"></button></span></div>
   <div id="modList"></div>
+  <div id="modInfo" hidden><button id="modInfoClose" class="ico" type="button"></button><b id="modInfoHead"></b><div id="modInfoBody"></div></div>
   <div id="nightCard"><h3 id="ncHead"></h3><dl id="ncRows"></dl></div>
   <div id="retired" hidden><p class="opt"><button id="tower">Tower climb</button><button id="anew" hidden>New climb from level 1</button></p>
     <p class="opt"><button class="mode" data-mode="tide" data-i18n="modeTide">Lantern Tide</button></p><p class="opt"><button class="mode" data-mode="spark" data-i18n="modeSpark">Lantern Spark</button></p><p class="opt"><button class="mode" data-mode="duet" data-i18n="modeDuet">Lantern Duet</button></p></div>
-  <p class="modBack"><button class="back" data-i18n="back">Back</button><button id="modsClear" class="small" data-i18n="modsClear">Turn all off</button></p>
+  <p class="modBack"><button class="back" data-i18n="back">Back</button></p>
 </div></div>
 <div id="dayStart" class="screen veil"><div>
   <h2 data-i18n="daily">Today's river</h2>
@@ -684,9 +778,11 @@ import { feedback } from '../kit/fx.js';
 import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by link: the same river for a friend, no account (dare below)
 import { readRiver, riverBits } from './dare-river.js?v=13';
 import { drawHazards, poolLead } from './hazards.js?v=12';
-import * as Unlocks from './unlocks.js?v=2'; // round seventeen: the dawn that opens each mode and knob, one table
+import * as Unlocks from './unlocks.js?v=3'; // round seventeen: the dawn that opens each mode and knob, one table
 // Round eighteen-B: looks, sounds, toys and the knobs past the last night (extras.js).
-import * as Extras from './extras.js?v=2';
+import * as Extras from './extras.js?v=3';
+// Round twenty: the Modifiers sheet's icons, the total's heat, saved setups.
+import * as Sheet from './sheet.js?v=1';
 import * as Mods from './mods/index.js?v=6'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
 import { marks as modMarks } from './mods/draw.js?v=6';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
@@ -695,7 +791,7 @@ import { settings } from '../kit/settings.js'; // options with a default, and a 
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=32'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=33'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -1040,7 +1136,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=33'), tide: () => import('./modes/tide.js?v=33'), duet: () => import('./modes/duet.js?v=33'), race: () => import('./modes/race.js?v=33'), flame: () => import('./modes/flame.js?v=27') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=34'), tide: () => import('./modes/tide.js?v=34'), duet: () => import('./modes/duet.js?v=34'), race: () => import('./modes/race.js?v=34'), flame: () => import('./modes/flame.js?v=28') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -1916,7 +2012,7 @@ let modeNew = '';
 function modeNewShow(id = modeNew) {
   modeNew = id; $('modeNew').hidden = !id; if (!id) return;
   if (id.dawn) {
-    const names = id.dawn.filter(r => r.kind !== 'mode').map(r => r.kind === 'cosmetic' ? `${t(`lk_${r.id}`)}: ${r.steps.map(c => lookName(r.id, c)).join(', ')}` : r.kind === 'range' ? `${modName(r.id)} ${r.steps.map(c => stepName(r.id, c)).join(', ')}` : r.kind === 'beyond' ? '' : modName(r.id)).filter(Boolean);
+    const names = id.dawn.filter(r => r.kind !== 'mode').map(r => r.kind === 'cosmetic' || r.kind === 'theme' ? `${t(`lk_${r.id}`)}: ${r.steps.map(c => lookName(r.id, c)).join(', ')}` : r.kind === 'range' ? `${modName(r.id)} ${r.steps.map(c => stepName(r.id, c)).join(', ')}` : r.kind === 'beyond' ? '' : modName(r.id)).filter(Boolean);
     $('modeNewText').textContent = id.dawn.some(r => r.kind === 'beyond') ? t('beyondNew') : t(names.length > 1 ? 'dawnNewSome' : 'dawnNewOne', { list: names.join('; ') });
     $('modeNewGo').textContent = t('dawnTry'); return;
   }
@@ -1929,9 +2025,9 @@ $('modeNewGo').addEventListener('click', () => {
   const id = modeNew; if (!id || playing) return;
   if (Array.isArray(id)) { show('modes'); return; }
   if (id.dawn) { // Round eighteen-B: Try it puts each new look on at its newest step and opens the sheet at the first new row
-    for (const r of id.dawn) if (r.kind === 'cosmetic') opts.set(`look_${r.id}`, r.steps.at(-1));
+    for (const r of id.dawn) if (r.kind === 'cosmetic' || r.kind === 'theme') opts.set(`look_${r.id}`, r.steps.at(-1));
     looksApply(); show('modes');
-    const r = id.dawn.find(q => q.kind !== 'mode'), el = r?.kind === 'beyond' ? $('modGroup-beyond') : r && $('modList').querySelector(r.kind === 'cosmetic' ? `[data-look="${r.id}"]` : `[data-mod="${r.id}"]`);
+    const r = id.dawn.find(q => q.kind !== 'mode'), el = r?.kind === 'beyond' ? $('modGroup-beyond') : r && $('modList').querySelector(r.kind === 'cosmetic' || r.kind === 'theme' ? `[data-look="${r.id}"]` : `[data-mod="${r.id}"]`);
     el?.scrollIntoView({ block: 'center' }); return;
   }
   if (MODES[id]) chooseMode(id); else { show('menu'); modeRow(id)?.click(); } // round fifteen: Endless and Today's river are on the menu
@@ -2026,7 +2122,7 @@ function finish() {
   const newMods = Mods.MODS.filter(m => !modsBefore.includes(m.id) && modOpen(m.id)).map(m => m.id);
   // Round eighteen-B: a dawn that opened a look, a wider range or the beyond group names it in one line, with Try it.
   const rows = story && won ? Unlocks.openedBetween(dawnsBefore, dawnsReached()) : [];
-  modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? (rows.some(r => ['cosmetic', 'range', 'beyond'].includes(r.kind)) ? { dawn: rows } : newMods.length ? newMods : '') : '');
+  modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? (rows.some(r => ['cosmetic', 'range', 'beyond', 'theme'].includes(r.kind)) ? { dawn: rows } : newMods.length ? newMods : '') : '');
   $('sameRiver').textContent = t(won ? 'sameRiver' : 'retryRiver');
   $('sameRiver').hidden = !story || Boolean(nextNight);
   $('riverRetries').hidden = !story || !nextNight;
@@ -2682,6 +2778,7 @@ const opts = settings('lantern', {
   ice: { values: ['shard', 'round'], def: 'shard' }, // round fourteen: a jagged floe reads as a hazard ('round' is the old glossy disc, which a blind player took for a pickup); drawing only
   lamp: { values: ['flame', 'band'], def: 'flame' }, // owner call 5 (2026-12-01): the flame is your light; 'band' is the old light. Its id is not 'light', which the run record already uses
   sound: { values: ['1', '0'], def: '1' }, // round fifteen: the mute button and Settings; '0' silences every sound on every screen (soundSet)
+  modLayout: { values: ['list', 'tiles'], def: 'list' }, // round twenty: the Modifiers sheet as a row a knob with its slider, or two tiles a row
   howto: { values: ['1', '0'], def: () => (newcomer() && read('lantern-howto-seen') === null ? '1' : '0'), live: true }, // round fifteen: on for a newcomer until How to play has shown once (lantern-howto-seen); a player who turns it on sees it at every start
   ...Object.fromEntries(Mods.OLD.map(id => [`mod_${id}`, { values: ['0', '1'], def: '0' }])), // round sixteen: each modifier on or off (lantern:set:mod_<id>)
   // Round seventeen: each knob's step (lantern:set:knob_<id>). A round-sixteen save with the modifier on starts at its old step (legacy);
@@ -2707,12 +2804,14 @@ const toys = Extras.toys();
 let lastPixel = null;
 function looksApply() {
   for (const id of Object.keys(Extras.ALL)) V[id] = plainRun && Extras.BEYOND[id]?.kind !== 'menu' && !['tint', 'polite'].includes(id) ? Extras.ALL[id].def : lookOf(id);
+  // Round twenty: a theme (extras.js THEME) fills the looks the player left at their default; a look set by hand keeps its step.
+  for (const id of Object.keys(Extras.ALL)) if (id !== 'theme') V[id] = Extras.themed(id, V[id], V.theme);
   const f = Extras.filterOf(V.palette, V.colour), tr = Extras.transformOf(V.flip), px = V.pixel !== 'x1';
   for (const el of [canvas, canvas3]) { el.style.filter = f; el.style.transform = tr; el.style.imageRendering = px ? 'pixelated' : ''; }
   // The rims over the HUD (hudRims) are placed against the page's own boxes, so a turned river has none.
   $('hudOver').style.visibility = tr ? 'hidden' : '';
   document.documentElement.style.setProperty('--tiles', String(Extras.num(V.tiles)));
-  const b = document.body.dataset; b.menuflip = V.menuflip; b.font = V.font; b.tint = V.tint; b.title = V.title;
+  const b = document.body.dataset; b.menuflip = V.menuflip; b.font = V.font; b.tint = V.tint; b.title = V.title; b.theme = V.theme;
   if (lastPixel !== null && lastPixel !== V.pixel) { resize(); size3(); }
   lastPixel = V.pixel;
   Mods.setMeta(metaNow());
@@ -2737,10 +2836,14 @@ function lookStep(id, code) {
 }
 // The reset button: every knob that can make the game hard to read or steer, back to its default. It shows on every screen but a run in
 // play (pause brings it back), whenever one of them is away from its default.
+// Round twenty (owner: "Reset the weird stuff is too long and too large and overlaps others. Maybe make it a single icon"): one round
+// icon at the bottom left, its words as its label. A theme is not weird (each stays readable), so only the player's own weird looks count
+// and a reset leaves the theme on.
+const weirdOwn = id => V[id] !== Extras.ALL[id].def && lookOf(id) !== Extras.ALL[id].def;
 function weirdShow() {
-  const want = Extras.WEIRD.some(id => V[id] !== Extras.ALL[id].def) && (screen !== 'play' || paused);
-  if (want !== weirdWas) { weirdWas = want; $('weird').hidden = !want; document.body.classList.toggle('weirdOn', want); }
-  if (want && $('weird').textContent !== t('weirdReset')) $('weird').textContent = t('weirdReset');
+  const want = Extras.WEIRD.some(weirdOwn) && (screen !== 'play' || paused), w = $('weird');
+  if (want !== weirdWas) { weirdWas = want; w.hidden = !want; document.body.classList.toggle('weirdOn', want); }
+  if (want && w.getAttribute('aria-label') !== t('weirdReset')) { w.innerHTML = Sheet.button('weird'); w.setAttribute('aria-label', t('weirdReset')); w.title = t('weirdReset'); }
 }
 $('weird').addEventListener('click', () => {
   for (const id of Extras.WEIRD) opts.set(`look_${id}`, Extras.ALL[id].def);
@@ -2810,6 +2913,7 @@ function stepName(id, code) {
   const m = Mods.byId[id], l = m.label?.(code);
   if (l) return typeof l === 'string' ? fmtX(l) : l[lang()] ?? l.en;
   if (Mods.SWITCH.includes(id)) return t(code === m.def ? 'optOff' : 'optOn');
+  if (code === 'off') return t('optOff');
   return /^x[0-9.]+$/.test(code) ? `×${fmtX(code.slice(1))}` : fmtX(code);
 }
 const pickList = p => Object.entries(p ?? {}).map(([id, code]) => Mods.SWITCH.includes(id) ? modName(id) : `${modName(id)} ${stepName(id, code)}`).join(', ');
@@ -2854,103 +2958,293 @@ function nightRows(n, p) {
     ['ncRewardRow', `×${totalX(c.reward)}`, c.reward !== 1],
   ];
 }
-// Round seventeen: the bar at the top of the sheet (it stays in view as the list scrolls): the pick, the night card in one line, and the
-// embers it banks.
-function modBar(p) {
-  const n = Object.keys(p).length, c = Mods.nightCard(stage, p, {}, cardOpts());
-  $('modTotal').textContent = n ? `${pickList(p)} · ${t('modsTotal', { x: totalX(Mods.reward(p, grant)) })}` : t('modsNone');
-  $('modBarCard').textContent = t('modsBarCard', { n: stage, d: Math.round(c.dawn), f: secs(c.flame), l: `${Math.round(c.sight * 100)}%`, h: c.hearts, x: totalX(c.reward) });
+// Round twenty (owner, 2026-12-04: "reduce prose on modifiers menu, add icons ... Make some of them sliders ... Don't make the page jump as
+// I make changes ... just show a color coded multiplication result that gets dangerous and unstable at high"; NOTES "Round twenty"). The
+// sheet is built once (sheetBuild) and then updated in place (modSync): a change never replaces a row, and every slot that can change (a
+// step's name, its price, a note, the total) has a fixed size, so no row moves and the list keeps its scroll. Each row is an icon, a
+// short name and its control: a stepped slider with − and + at its ends for a ladder of steps, an On/Off switch for two, colour chips for
+// the theme. The rule, the numbers and any reason it is held show only on demand (the icon or the name opens them, modInfo).
+// Layout (a setting, modLayout): 'list', a row a knob with its slider (the default: the slider is the control the owner asked for, and
+// a row shows the step's name and price beside it), or 'tiles', two small tiles a row with − and + (twice the knobs on a screen).
+const SHEET_GROUPS = ['theme', ...Mods.GROUPS.filter(q => q !== 'beyond'), 'looks', 'beyond'];
+const SHUT_KEY = 'lantern-mods-shut', PRESET_KEY = 'lantern-presets';
+const sheetRows = new Map();
+let sheetSig = '', preview = null, infoFor = null, undoPick = null, undoTimer = 0;
+const el = (tag, cls = '') => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+const shutGroups = () => { const v = store.json(SHUT_KEY, []); return new Set(Array.isArray(v) ? v.filter(g => SHEET_GROUPS.includes(g)) : []); };
+// A knob's steps on the sheet, in order: its open steps (a stat step from the first night, the rest from its dawn), with half steps when
+// Finer steps is on; the step it holds always stays (a link or a save may hold a step not yet open).
+function ladderOf(m, code) {
+  const full = modOpen(m.id), easy = Mods.easyCodes(m.id);
+  const cs = Mods.ladder(m.id, full ? Unlocks.stepsOpen(m.id, Mods.codes(m.id), dawnsReached(), [m.def, code]) : Mods.codes(m.id).filter(c => c === m.def || c === code || easy.includes(c)));
+  if (!cs.includes(code) && Mods.halfOf(m.id, code)) cs.splice(cs.indexOf(Mods.halfOf(m.id, code)[0]) + 1, 0, code);
+  return cs;
 }
-// Round eighteen-B: a page knob's row, with the same stepper as a modifier's. Its badge is ×1 unless it changes the run.
-function lookRow(id) {
-  const k = Extras.ALL[id], code = lookOf(id), cs = lookSteps(id), i = cs.indexOf(code), on = code !== k.def;
-  const row = document.createElement('div'), head = document.createElement('div'), b = document.createElement('b'), x = document.createElement('span'), words = document.createElement('div'), rule = document.createElement('small');
-  row.className = `modRow${on ? ' on' : ''}`; row.dataset.look = id; row.dataset.step = code;
-  b.textContent = t(`lk_${id}`); b.id = `lookName-${id}`; x.className = 'x'; x.textContent = Extras.BEYOND[id]?.kind === 'run' ? '' : '×1';
-  head.className = 'head'; head.append(b, x); rule.textContent = t(`lkw_${id}`); words.className = 'modMore'; words.append(rule);
-  const box2 = document.createElement('div'), val = document.createElement('output'); box2.className = 'stepper'; val.textContent = lookName(id, code); val.setAttribute('aria-live', 'off');
-  for (const [dir, sign, key] of [[-1, '−', 'modEasier'], [1, '+', 'modHarder']]) {
-    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = sign; btn.dataset.dir = dir; btn.setAttribute('aria-label', `${t(`lk_${id}`)} ${sign}`);
-    btn.disabled = !cs[i + dir];
-    btn.addEventListener('click', () => { lookStep(id, cs[i + dir]); const q = $('modList').querySelector(`[data-look="${id}"] button[data-dir="${dir}"]`); (q && !q.disabled ? q : $('modList').querySelector(`[data-look="${id}"] button:not(:disabled)`))?.focus({ preventScroll: true }); });
-    if (dir < 0) box2.append(btn, val); else box2.append(btn);
-  }
-  row.append(head, box2, words);
-  return row;
+// A step's price on its row, as round nineteen wrote it: a bought step or a moot one is ×1 with its own factor struck through beside it.
+function priceOn(x, m, code, p) {
+  const own = Mods.price(m.id, code), moot = Mods.moot(p, m.id, code), free = moot ? 1 : Mods.price(m.id, code, grant);
+  const sw = Mods.SWITCH.includes(m.id);
+  x.textContent = moot ? '×1' : `×${fmtX(Mods.price(m.id, sw ? m.legacy : code, grant))}`; x.removeAttribute('aria-label');
+  if (!sw && own !== free) { const del = document.createElement('s'); del.textContent = `×${fmtX(own)}`; x.append(' ', del); x.setAttribute('aria-label', moot ? t('modsMootX', { x: fmtX(own), name: modName('spark') }) : t('modsBought', { x: fmtX(own) })); }
+  return moot ? 1 : sw ? Mods.price(m.id, m.legacy, grant) : free;
 }
-function modSheet() {
-  $('modesWhat').textContent = `${t('modsWhat', { floor: fmtX(Mods.meta().floor), cap: Mods.meta().cap, ease: fmtX(Mods.EASE) })} ${t('modsDawnRule', { cap: Mods.LOST_CAP })} ${t('modsOpenRule', { n: MODS_FROM })}`;
-  const p = modPick(), list = $('modList'), at = Mods.nightCard(stage, {}, {}, cardOpts()).sim; list.textContent = '';
-  // Round eighteen-B: the looks (from dawn 10) and, once night 50 is beaten, the beyond group: Hull and the page knobs (extras.js).
-  for (const grp of [...Mods.GROUPS.filter(q => q !== 'beyond'), 'looks', 'beyond']) {
-    if (grp === 'beyond' && !beyondOpen()) continue;
-    const pages = (grp === 'looks' ? Object.keys(Extras.LOOKS) : grp === 'beyond' ? Object.keys(Extras.BEYOND) : []).filter(id => lookSteps(id).length > 1);
-    if (grp === 'looks' && !pages.length) continue;
-    const box = document.createElement('div'), h = document.createElement('h3'); box.className = 'modGroup'; box.setAttribute('role', 'group');
-    h.id = `modGroup-${grp}`; h.textContent = t(`modGroup_${grp}`); box.setAttribute('aria-labelledby', h.id); box.append(h);
-    if (grp === 'beyond') { const w = document.createElement('small'); w.className = 'beyondWhat'; w.textContent = t('beyondWhat'); box.append(w); }
-    for (const m of Mods.MODS.filter(q => q.group === grp)) {
-      // Round eighteen-A: a knob's stat steps (Mods.easyCodes) are open from the first night, as the shop's stats were; its other steps
-      // open at its dawn.
-      const code = p[m.id] ?? m.def, on = code !== m.def, full = modOpen(m.id), easy = Mods.easyCodes(m.id), open = on || full || easy.length > 0, clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id, p[id])), sw = Mods.SWITCH.includes(m.id);
-      const row = document.createElement('div'), words = document.createElement('div'), b = document.createElement('b'), x = document.createElement('span'), rule = document.createElement('small'), nums = document.createElement('small');
-      row.className = `modRow${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.mod = m.id; row.dataset.step = code;
-      b.textContent = modName(m.id); b.id = `modName-${m.id}`; x.className = 'x'; x.textContent = `×${fmtX(Mods.price(m.id, sw ? m.legacy : code, grant))}`;
-      // Round nineteen: a bought step is ×1, and its own factor shows struck through beside it, so the next harder step's factor reads
-      // as the rise from that factor that it is.
-      // A moot step (a harder Embers step beside Spark) is ×1 the same way.
-      const own = Mods.price(m.id, code), moot = Mods.moot(p, m.id, code), free = moot ? 1 : Mods.price(m.id, code, grant);
-      if (moot) x.textContent = '×1';
-      if (!sw && own !== free) { const del = document.createElement('s'); del.textContent = `×${fmtX(own)}`; x.append(' ', del); x.setAttribute('aria-label', moot ? t('modsMootX', { x: fmtX(own), name: modName('spark') }) : t('modsBought', { x: fmtX(own) })); } rule.textContent = m.rule[lang()] ?? m.rule.en;
-      nums.className = 'nums';
-      const v = Mods.valueOf(m.id, sw ? m.legacy : code);
-      nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(at, v).map(([k, val]) => `${t(k)} ${val}`).join(' · ') : '';
-      const head = document.createElement('div'); head.className = 'head'; head.append(b, x); words.className = 'modMore'; words.append(rule); if (nums.textContent) words.append(nums);
-      const why = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t('modsMoot', { name: modName('spark') }) : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
-      if (why) { const w = document.createElement('small'); w.className = 'why'; w.textContent = why; words.append(w); }
-      row.append(head);
-      if (sw) {
-        const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = t(on ? 'optOn' : 'optOff'); btn.setAttribute('aria-pressed', String(on)); btn.setAttribute('aria-labelledby', b.id); btn.disabled = !open;
-        btn.addEventListener('click', () => { modToggle(m.id); $('modList').querySelector(`[data-mod="${m.id}"] button`)?.focus({ preventScroll: true }); });
-        row.append(btn, words);
-      } else {
-        // A stepper: easier (−) and harder (+), the step between them. The codes run from the easy end to the hard end.
-        // Round eighteen-B: with Finer steps on, a half step sits between each two (Mods.ladder); a half a link set stays in its place.
-        const cs = Mods.ladder(m.id, full ? Unlocks.stepsOpen(m.id, Mods.codes(m.id), dawnsReached(), [m.def, code]) : Mods.codes(m.id).filter(c => c === m.def || c === code || easy.includes(c)));
-        if (!cs.includes(code) && Mods.halfOf(m.id, code)) cs.splice(cs.indexOf(Mods.halfOf(m.id, code)[0]) + 1, 0, code);
-        const i = cs.indexOf(code), box2 = document.createElement('div'), val = document.createElement('output');
-        box2.className = 'stepper'; val.textContent = stepName(m.id, code); val.setAttribute('aria-live', 'off');
-        for (const [dir, sign, key] of [[-1, '−', 'modEasier'], [1, '+', 'modHarder']]) {
-          const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = sign; btn.dataset.dir = dir; btn.setAttribute('aria-label', t(key, { name: modName(m.id) }));
-          btn.disabled = !open || !cs[i + dir];
-          btn.addEventListener('click', () => { modStep(m.id, cs[i + dir]); const q = $('modList').querySelector(`[data-mod="${m.id}"] button[data-dir="${dir}"]`); (q && !q.disabled ? q : $('modList').querySelector(`[data-mod="${m.id}"] button:not(:disabled)`))?.focus({ preventScroll: true }); });
-          if (dir < 0) box2.append(btn, val); else box2.append(btn);
-        }
-        row.append(box2, words);
-      }
-      box.append(row);
+// The icon follows the step under the thumb: cool for a step that pays less, warm to red for one that pays more (a small live preview).
+const heatColour = f => (f < 1 ? '#8fd3ff' : f === 1 ? '' : f < 1.5 ? '#ffc066' : f < 3 ? '#ff8a3d' : '#ff5a3a');
+// The slider: − and + at its ends, the steps as ticks on the track (the default step a taller one), the stretch from the default lit (cool for a step that pays less, warm for one that pays more).
+function slider(name, onPreview, onCommit, labels) {
+  const box = el('div', 'stepper'), wrap = el('span', 'track'), ticks = el('span', 'ticks'), inp = el('input');
+  inp.type = 'range'; inp.min = '0'; inp.step = '1'; inp.setAttribute('aria-label', name);
+  wrap.append(ticks, inp);
+  const btns = [[-1, '−', labels[0]], [1, '+', labels[1]]].map(([dir, sign, label]) => { const b = el('button'); b.type = 'button'; b.textContent = sign; b.dataset.dir = dir; b.setAttribute('aria-label', label); return b; });
+  box.append(btns[0], wrap, btns[1]);
+  let last = -1, held = -1, d = 0, cs = [];
+  const at = () => Number(inp.value);
+  // A drag previews each step it crosses (no save); letting go saves the step once. A drag that ends where it began saves nothing.
+  const settle = () => { if (preview && last === held) { preview = null; onCommit(cs[held]); } };
+  inp.addEventListener('input', () => { const i = at(); if (i !== last) { last = i; onPreview(cs[i], i); } });
+  inp.addEventListener('change', () => { preview = null; onCommit(cs[at()]); });
+  inp.addEventListener('pointerup', () => setTimeout(settle, 0));
+  inp.addEventListener('blur', settle);
+  for (const b of btns) b.addEventListener('click', () => { const c = cs[at() + Number(b.dataset.dir)]; if (c) { onCommit(c); b.focus({ preventScroll: true }); } });
+  box.mark = i => { const n = Math.max(1, cs.length - 1); wrap.style.setProperty('--a', String(Math.min(i, d) / n)); wrap.style.setProperty('--b', String(Math.max(i, d) / n)); };
+  // set(steps, code, def, open): the ladder, the step held, the default (its tick) and whether it can move.
+  box.set = (steps, code, def, open) => {
+    const sig = `${steps.join(' ')}|${def}`;
+    cs = steps; d = Math.max(0, cs.indexOf(def));
+    if (ticks.dataset.sig !== sig) {
+      ticks.dataset.sig = sig; ticks.textContent = '';
+      for (let i = 0; i < cs.length; i++) { const k = el('i', cs[i] === def ? 'def' : ''); k.style.left = `${cs.length > 1 ? 100 * i / (cs.length - 1) : 50}%`; ticks.append(k); }
     }
-    for (const id of pages) box.append(lookRow(id));
+    const i = Math.max(0, cs.indexOf(code));
+    inp.max = String(Math.max(0, cs.length - 1)); inp.value = String(i); last = i; held = i; inp.disabled = !open || cs.length < 2;
+    btns[0].disabled = !open || !cs[i - 1]; btns[1].disabled = !open || !cs[i + 1];
+    box.mark(i);
+  };
+  box.text = v => inp.setAttribute('aria-valuetext', v);
+  return box;
+}
+function knobHead(id, name) {
+  const h = el('span', 'knobHead'), ic = el('span', 'ic'), b = el('b');
+  h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-expanded', 'false'); h.setAttribute('aria-label', t('modsAbout', { name }));
+  ic.innerHTML = Sheet.icon(id); b.textContent = name; h.append(ic, b);
+  return h;
+}
+// A modifier's row (mods/index.js).
+function modRowBuild(m) {
+  const sw = Mods.SWITCH.includes(m.id), row = el('div', `modRow${sw ? ' sw' : ''}`), head = el('div', 'head'), kh = knobHead(m.id, modName(m.id)), val = el('output', 'val'), x = el('span', 'x');
+  const more = el('div', 'modMore'), rule = el('small'), nums = el('small', 'nums'), why = el('small', 'why');
+  row.dataset.mod = m.id; kh.querySelector('b').id = `modName-${m.id}`; val.setAttribute('aria-live', 'off');
+  rule.textContent = m.rule[lang()] ?? m.rule.en; more.append(rule, nums, why); head.append(kh, val, x);
+  let ctl;
+  if (sw) {
+    ctl = el('button', 'tog'); ctl.type = 'button'; ctl.setAttribute('aria-labelledby', `modName-${m.id}`);
+    ctl.addEventListener('click', () => { modToggle(m.id); ctl.focus({ preventScroll: true }); });
+  } else {
+    // A commit to the step already held (a drag let go where it began) only clears the preview.
+    ctl = slider(modName(m.id), (code, i) => { preview = { mod: m.id, code }; stepTick(i); modSync(); }, code => { if (code !== (modPick()[m.id] ?? m.def)) modStep(m.id, code); else modSync(); }, [t('modEasier', { name: modName(m.id) }), t('modHarder', { name: modName(m.id) })]);
+  }
+  row.append(head, ctl, more);
+  const sync = p => {
+    const real = p[m.id] ?? m.def, code = preview?.mod === m.id ? preview.code : real, on = code !== m.def, full = modOpen(m.id), easy = Mods.easyCodes(m.id), open = real !== m.def || full || easy.length > 0;
+    const clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id, p[id])), q = preview?.mod === m.id ? Mods.pick({ ...p, [m.id]: code }) : p, moot = Mods.moot(q, m.id, code);
+    row.className = `modRow${sw ? ' sw' : ''}${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.step = real;
+    const f = priceOn(x, m, code, q);
+    kh.querySelector('.ic').style.color = heatColour(f);
+    row.querySelector('.track')?.classList.toggle('easy', f < 1);
+    const v = Mods.valueOf(m.id, sw ? m.legacy : code);
+    nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(Mods.nightCard(stage, {}, {}, cardOpts()).sim, v).map(([k, w]) => `${t(k)} ${w}`).join(' · ') : '';
+    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t('modsMoot', { name: modName('spark') }) : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
+    row.classList.toggle('note', Boolean(why.textContent));
+    if (sw) { ctl.textContent = t(on ? 'optOn' : 'optOff'); ctl.setAttribute('aria-pressed', String(on)); ctl.disabled = !open; val.textContent = ''; return; }
+    val.textContent = open ? stepName(m.id, code) : t('modLockedShort', { n: MOD_AT[m.id] });
+    if (!preview || preview.mod !== m.id) ctl.set(ladderOf(m, real), real, m.def, open); else ctl.mark(ladderOf(m, real).indexOf(code));
+    ctl.text(`${val.textContent}, ${x.textContent}`);
+  };
+  return { el: row, sync, info: () => [modName(m.id), more] };
+}
+// A page knob's row (extras.js): a look, a sound, a toy, a beyond knob or the theme. Its price is ×1 unless it changes the run.
+function lookRowBuild(id) {
+  const k = Extras.ALL[id], two = k.steps.length === 2 && k.steps.includes('off') && k.steps.includes('on'), kind = id === 'theme' ? 'theme' : two ? 'sw' : 'slide';
+  const row = el('div', `modRow ${kind}`), head = el('div', 'head'), kh = knobHead(id, t(`lk_${id}`)), val = el('output', 'val'), x = el('span', 'x');
+  const more = el('div', 'modMore'), rule = el('small');
+  row.dataset.look = id; kh.querySelector('b').id = `lookName-${id}`; val.setAttribute('aria-live', 'off');
+  x.textContent = Extras.BEYOND[id]?.kind === 'run' ? '' : '×1'; rule.textContent = t(`lkw_${id}`); more.append(rule); head.append(kh, val, x);
+  let ctl;
+  if (kind === 'sw') {
+    ctl = el('button', 'tog'); ctl.type = 'button'; ctl.setAttribute('aria-labelledby', `lookName-${id}`);
+    ctl.addEventListener('click', () => { lookStep(id, lookOf(id) === 'on' ? 'off' : 'on'); ctl.focus({ preventScroll: true }); });
+  } else if (kind === 'theme') {
+    ctl = el('div', 'chips'); ctl.setAttribute('role', 'group'); ctl.setAttribute('aria-labelledby', `lookName-${id}`);
+  } else {
+    ctl = slider(t(`lk_${id}`), (code, i) => { preview = { look: id, code }; stepTick(i); modSync(); }, code => { if (code !== lookOf(id)) lookStep(id, code); else modSync(); }, [`${t(`lk_${id}`)} −`, `${t(`lk_${id}`)} +`]);
+  }
+  row.append(head, ctl, more);
+  const sync = () => {
+    const real = lookOf(id), code = preview?.look === id ? preview.code : real, cs = lookSteps(id);
+    row.className = `modRow ${kind}${code !== k.def ? ' on' : ''}`; row.dataset.step = real;
+    val.textContent = kind === 'sw' ? '' : lookName(id, code);
+    if (kind === 'sw') { ctl.textContent = t(real === 'on' ? 'optOn' : 'optOff'); ctl.setAttribute('aria-pressed', String(real === 'on')); return; }
+    if (kind === 'theme') {
+      if (ctl.dataset.sig !== cs.join(' ')) {
+        ctl.dataset.sig = cs.join(' '); ctl.textContent = '';
+        for (const c of cs) {
+          const b = el('button', 'chip'), sw2 = Extras.THEME[c]?.swatch ?? ['#ffd9a0', '#05080f']; b.type = 'button'; b.dataset.value = c; b.setAttribute('aria-label', lookName(id, c));
+          b.style.background = `linear-gradient(135deg, ${sw2[0]} 0 48%, ${sw2[1]} 52% 100%)`;
+          b.addEventListener('click', () => { lookStep(id, c); b.focus({ preventScroll: true }); });
+          ctl.append(b);
+        }
+      }
+      for (const b of ctl.children) b.setAttribute('aria-pressed', String(b.dataset.value === real));
+      return;
+    }
+    if (preview?.look !== id) ctl.set(cs, real, k.def, cs.length > 1); else ctl.mark(cs.indexOf(code));
+    ctl.text(val.textContent);
+  };
+  return { el: row, sync, info: () => [t(`lk_${id}`), more] };
+}
+// A step tick: a short note that climbs with the step (the page's own tone, so Sound off and Bare night 4 silence it).
+function stepTick(i) { tone(330 * 2 ** (Math.min(i, 24) / 12), 0.04, 0.035, 'triangle'); }
+// The rows a save has now, group by group (only these rebuild the sheet).
+function sheetPlan() {
+  return SHEET_GROUPS.filter(g => g !== 'beyond' || beyondOpen()).map(g => {
+    const pages = (g === 'theme' ? ['theme'] : g === 'looks' ? Object.keys(Extras.LOOKS) : g === 'beyond' ? Object.keys(Extras.BEYOND) : []).filter(id => lookSteps(id).length > 1);
+    return [g, Mods.MODS.filter(q => q.group === g).map(q => q.id), pages];
+  }).filter(([g, mods, pages]) => mods.length || pages.length);
+}
+function sheetBuild(plan) {
+  const list = $('modList'), shut = shutGroups(); list.textContent = ''; sheetRows.clear(); infoClose();
+  list.classList.toggle('tileView', opts.get('modLayout') === 'tiles');
+  for (const [grp, mods, pages] of plan) {
+    const box = el('div', `modGroup${shut.has(grp) ? ' shut' : ''}`), h = el('h3'), hb = el('button'), rows = el('div', 'rows');
+    box.setAttribute('role', 'group'); h.id = `modGroup-${grp}`; box.setAttribute('aria-labelledby', h.id); box.dataset.group = grp;
+    hb.type = 'button'; hb.setAttribute('aria-expanded', String(!shut.has(grp))); hb.textContent = t(`modGroup_${grp}`); hb.insertAdjacentHTML('beforeend', Sheet.button('chevron'));
+    hb.addEventListener('click', () => {
+      const s = shutGroups(), now = !s.has(grp); if (now) s.add(grp); else s.delete(grp);
+      store.set(SHUT_KEY, JSON.stringify([...s])); box.classList.toggle('shut', now); hb.setAttribute('aria-expanded', String(!now)); infoClose(); fitBacks();
+    });
+    h.append(hb); box.append(h, rows);
+    for (const id of mods) { const r = modRowBuild(Mods.byId[id]); sheetRows.set(`mod:${id}`, r); rows.append(r.el); }
+    for (const id of pages) { const r = lookRowBuild(id); sheetRows.set(`look:${id}`, r); rows.append(r.el); }
     list.append(box);
   }
-  modBar(p);
+  // The reset strip at the bottom is kept while any weird knob is open, so a weird knob turned here never resizes the sheet.
+  $('modes').classList.toggle('room', Extras.WEIRD.some(id => lookSteps(id).length > 1));
+  $('modsHelp').innerHTML = Sheet.button('help'); $('modsHelp').setAttribute('aria-label', t('modsHelp'));
+  $('modsSurprise').innerHTML = Sheet.button('dice'); $('modsSurprise').setAttribute('aria-label', t('modsSurprise'));
+  $('modsPresets').innerHTML = Sheet.button('save'); $('modsPresets').setAttribute('aria-label', t('modsPresets'));
+  $('modInfoClose').innerHTML = Sheet.button('close'); $('modInfoClose').setAttribute('aria-label', t('modsInfoClose'));
+}
+// The bar: the total alone, coloured by its heat (sheet.js heat), and where it sits on the gauge; a total under ×0 says it burns embers.
+function modBar(p) {
+  const x = Mods.reward(p, grant), h = Sheet.heat(x, Mods.EASE), cls = `heat-${h}${x >= 5 ? ' danger' : ''}${x < Mods.EASE ? ' burn' : ''}`;
+  const tot = $('modTotal'); tot.textContent = `×${fmtX(x)}`;
+  if (x < 0) { const w = el('small'); w.textContent = ` ${t('modsBurns')}`; tot.append(w); }
+  tot.className = cls; $('modBar').className = cls;
+  $('modGauge').style.setProperty('--at', String(Sheet.gaugeAt(x, { floor: Mods.FLOOR, ease: Mods.EASE, cap: Mods.CAP })));
+  $('modBurn').style.width = `${100 * Sheet.gaugeAt(Mods.EASE, { floor: Mods.FLOOR, ease: Mods.EASE, cap: Mods.CAP })}%`;
+  $('modGauge').setAttribute('aria-hidden', 'true');
+}
+// Everything that a change can touch, in place.
+function modSync() {
+  const p = modPick(), shown = preview?.mod ? Mods.pick({ ...p, [preview.mod]: preview.code }) : p;
+  for (const r of sheetRows.values()) r.sync(p);
+  modBar(shown);
   $('ncHead').textContent = t('ncHead', { n: stage });
   const dl = $('ncRows'); dl.textContent = '';
-  for (const [k, v, up] of nightRows(stage, p).filter(r => r[1] !== '')) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = t(k); dd.textContent = v; dd.classList.toggle('up', up); dl.append(dt, dd); }
-  $('modsClear').hidden = !Object.keys(p).length;
-  $('modsSurprise').hidden = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).length < 2;
+  for (const [k, v, up] of nightRows(stage, p).filter(r => r[1] !== '')) { const dt = el('dt'), dd = el('dd'); dt.textContent = t(k); dd.textContent = v; dd.classList.toggle('up', up); dl.append(dt, dd); }
+  const set = Object.keys(p).length > 0, clear = $('modsClear');
+  clear.innerHTML = Sheet.button(undoPick ? 'undo' : 'clear'); clear.setAttribute('aria-label', t(undoPick ? 'modsUndo' : 'modsClearAll'));
+  clear.disabled = !set && !undoPick;
+  const tiles = opts.get('modLayout') === 'tiles';
+  $('modsLayout').innerHTML = Sheet.button(tiles ? 'list' : 'tiles'); $('modsLayout').setAttribute('aria-label', t(tiles ? 'modsLayoutList' : 'modsLayoutTiles'));
+  $('modsSurprise').style.visibility = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).length < 2 ? 'hidden' : '';
+}
+function modSheet() {
+  $('modesLine').textContent = t('modsLine');
+  const plan = sheetPlan(), sig = JSON.stringify([lang(), opts.get('modLayout'), plan]);
+  if (sig !== sheetSig || !$('modList').firstChild) { sheetSig = sig; sheetBuild(plan); }
+  modSync();
   fitBacks();
 }
-$('modsClear').addEventListener('click', () => { for (const m of Mods.MODS) if (modSet(m.id)) modWrite(m.id, m.def); modTile(); modSheet(); $('modes').querySelector('.back')?.focus({ preventScroll: true }); });
-// Round seventeen: Surprise me. Two or three open knobs (never Bare night), each at a step away from ×1, that go together and whose
-// embers come to between ×0.7 and ×2.5, so a surprise is neither a free ride nor a wall.
+// The text on demand: one box over the list (it covers rows and moves none), under the row or line that opened it.
+function infoClose() {
+  const box = $('modInfo'); if (box.hidden) return;
+  box.hidden = true; infoFor?.setAttribute('aria-expanded', 'false'); infoFor = null;
+}
+function infoOpen(anchor, title, body, under = anchor) {
+  if (infoFor === anchor) { infoClose(); return; }
+  infoClose();
+  const box = $('modInfo'), host = $('modes').firstElementChild;
+  $('modInfoHead').textContent = title; $('modInfoBody').replaceChildren(...body);
+  box.hidden = false; infoFor = anchor; anchor.setAttribute('aria-expanded', 'true');
+  const a = under.getBoundingClientRect(), h = host.getBoundingClientRect();
+  box.style.top = `${a.bottom - h.top + host.scrollTop + 4}px`;
+  box.scrollIntoView({ block: 'nearest' });
+}
+$('modList').addEventListener('click', e => {
+  const kh = e.target.closest('.knobHead'); if (!kh) return;
+  const row = kh.closest('.modRow'), r = sheetRows.get(row.dataset.mod ? `mod:${row.dataset.mod}` : `look:${row.dataset.look}`); if (!r) return;
+  const [title, more] = r.info(), copy = more.cloneNode(true);
+  copy.hidden = false; for (const s of copy.querySelectorAll('small')) if (!s.textContent) s.remove();
+  infoOpen(kh, title, [copy], row);
+});
+$('modList').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('knobHead')) { e.preventDefault(); e.target.click(); } });
+$('modsHelp').addEventListener('click', () => {
+  const lines = [t('modsWhat', { floor: fmtX(Mods.meta().floor), cap: Mods.meta().cap, ease: fmtX(Mods.EASE) }), t('modsDawnRule', { cap: Mods.LOST_CAP }), t('modsOpenRule', { n: MODS_FROM }), ...(beyondOpen() ? [t('beyondWhat')] : [])];
+  infoOpen($('modsHelp'), t('modifiers'), lines.map(l => { const q = el('p'); q.textContent = l; return q; }), $('modesWhat'));
+});
+$('modInfoClose').addEventListener('click', () => { const a = infoFor; infoClose(); a?.focus({ preventScroll: true }); });
+document.addEventListener('pointerdown', e => { if (infoFor && !e.target.closest?.('#modInfo') && !e.target.closest?.('.knobHead, #modsHelp, #modsPresets')) infoClose(); }, { capture: true });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && infoFor) { e.stopImmediatePropagation(); e.preventDefault(); const a = infoFor; infoClose(); a.focus({ preventScroll: true }); } }, { capture: true });
+// All knobs to default, with an undo: the button turns into Undo for UNDO_MS, and a press brings the setup back as it was.
+const UNDO_MS = 8000;
+$('modsClear').addEventListener('click', () => {
+  clearTimeout(undoTimer);
+  if (undoPick) { const was = undoPick; undoPick = null; for (const m of Mods.MODS) modWrite(m.id, was[m.id]); rec.event('modsUndo', {}); }
+  else {
+    if (!Object.keys(modPick()).length) return;
+    undoPick = Object.fromEntries(Mods.MODS.map(m => [m.id, modCode(m.id)]));
+    for (const m of Mods.MODS) if (modSet(m.id)) modWrite(m.id, m.def);
+    undoTimer = setTimeout(() => { undoPick = null; if (screen === 'modes') modSync(); }, UNDO_MS);
+  }
+  modTile(); modSheet(); $('modsClear').focus({ preventScroll: true });
+});
+$('modsLayout').addEventListener('click', () => { opts.set('modLayout', opts.get('modLayout') === 'tiles' ? 'list' : 'tiles'); modSheet(); $('modsLayout').focus({ preventScroll: true }); });
+// Saved setups (lantern-presets, sheet.js): PRESETS slots, each a ?knobs= string and its total. A slot loads only the steps open now.
+function presetBody() {
+  const all = Sheet.presetsOf(read(PRESET_KEY)), out = [];
+  for (let i = 0; i < Sheet.PRESETS; i++) {
+    const line = el('p', 'slot'), go = el('button', 'slotGo'), save = el('button', 'ico');
+    go.type = 'button'; save.type = 'button'; go.dataset.slot = i; save.dataset.save = i;
+    go.textContent = all[i] ? `${i + 1} · ×${fmtX(all[i].x)}` : `${i + 1} · —`; go.disabled = !all[i]; go.setAttribute('aria-label', all[i] ? t('presetLoad', { n: i + 1, x: fmtX(all[i].x) }) : t('presetEmpty', { n: i + 1 }));
+    save.innerHTML = Sheet.button('save'); save.setAttribute('aria-label', t('presetSave', { n: i + 1 }));
+    go.addEventListener('click', () => presetLoad(i));
+    save.addEventListener('click', () => { const p = modPick(); store.set(PRESET_KEY, JSON.stringify(Sheet.presetPut(read(PRESET_KEY), i, Mods.knobs(p), Mods.reward(p, grant)))); rec.event('modsPreset', { slot: i, save: true }); $('modInfoBody').replaceChildren(...presetBody()); $('modInfoBody').querySelector(`[data-save="${i}"]`)?.focus({ preventScroll: true }); });
+    line.append(go, save); out.push(line);
+  }
+  return out;
+}
+function presetLoad(i) {
+  const e = Sheet.presetsOf(read(PRESET_KEY))[i]; if (!e) return;
+  const p = Mods.unknobs(e.k), keep = {};
+  for (const [id, code] of Object.entries(p)) if (ladderOf(Mods.byId[id], Mods.byId[id].def).includes(code) && (modOpen(id) || Mods.grantOf(id, code))) keep[id] = code;
+  for (const m of Mods.MODS) modWrite(m.id, keep[m.id] ?? m.def);
+  rec.event('modsPreset', { slot: i, load: true }); infoClose(); modTile(); modSheet();
+}
+$('modsPresets').addEventListener('click', () => infoOpen($('modsPresets'), t('modsPresets'), presetBody(), $('modBar')));
+// Round seventeen: Surprise me. Two or three open knobs (never Bare night), each at a step away from ×1, that go together. Their total
+// falls between ×0.7 and ×2.5, so a surprise is neither a free ride nor a wall; round twenty: a player whose own total is outside that band
+// gets a roll near it (sheet.js rollBand), with up to four knobs.
 function surprise(rand = Math.random) {
-  const open = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).map(m => m.id);
-  for (let tries = 0; tries < 200; tries++) {
-    const n = Math.min(open.length, 2 + (rand() < 0.5 ? 1 : 0)), ids = [...open].sort(() => rand() - 0.5).slice(0, n), p = {};
-    for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
-    const r = Mods.reward(p);
-    if (Object.keys(Mods.pick(p)).length === n && r >= 0.7 && r <= 2.5) return p;
+  const open = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).map(m => m.id), now = Mods.reward(modPick(), grant);
+  for (const [lo, hi] of [Sheet.rollBand(now), [0.7, 2.5]]) {
+    const wide = lo > 2.5;
+    for (let tries = 0; tries < (wide ? 2000 : 200); tries++) {
+      const n = Math.min(open.length, 2 + (rand() < 0.5 ? 1 : 0) + (wide && rand() < 0.5 ? 1 : 0)), ids = [...open].sort(() => rand() - 0.5).slice(0, n), p = {};
+      for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
+      const r = Mods.reward(p);
+      if (Object.keys(Mods.pick(p)).length === n && r >= lo && r <= hi) return p;
+    }
   }
   return null;
 }

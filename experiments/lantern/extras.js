@@ -47,7 +47,24 @@ export const BEYOND = {
   polite: { kind: 'none', def: 'x1', steps: ['curt', 'x1', 'kind', 'grand'] },
   title: { kind: 'none', def: 'x1', steps: ['x1', 'glow', 'lower', 'backwards'] },
 };
-export const ALL = { ...LOOKS, ...BEYOND };
+// Round twenty (owner: "Add themes or something that are somehow knobs, too"): the Theme knob. Each step dresses the river and the menus
+// as a whole from the looks above (palette, trail, chime, shapes, toys) and two of the beyond knobs (Big pixels, Font), plus the menus'
+// accent and backdrop (index.html body[data-theme]). Free: ×1 on every step. It opens step by step at dawns (unlocks.js theme rows), each
+// at or after the dawn of every look it uses. A theme never writes a look's setting: themed() reads the player's own step first, so a look
+// set by hand wins over the theme, and the theme fills only the looks left at their default.
+export const THEMES = { theme: { def: 'plain', steps: ['plain', 'hearth', 'grove', 'neon', 'ink', 'deep', 'arcade'] } };
+export const THEME = {
+  plain: { looks: {}, accent: null, veil: null },
+  hearth: { looks: { palette: 'dusk', trail: 'sparks', chime: 'bell' }, accent: '#ffb08a', veil: '#2a120ce0', swatch: ['#ff9a5a', '#4a1a0c'] },
+  grove: { looks: { palette: 'moss', trail: 'ribbon', chime: 'pluck', duck: 'on' }, accent: '#c4e89a', veil: '#0b1a10e0', swatch: ['#9fd86a', '#10301a'] },
+  neon: { looks: { palette: 'neon', trail: 'ribbon', chime: 'pluck', shape: 'star', ember: 'star' }, accent: '#ff8af0', veil: '#140a28e0', swatch: ['#ff5ae6', '#2a0a50'] },
+  ink: { looks: { palette: 'ink', trail: 'paint', chime: 'bell', shape: 'moon' }, accent: '#ece6d8', veil: '#111111e8', swatch: ['#f0ece2', '#1a1a1a'] },
+  deep: { looks: { tint: 'sea', whale: 'on', flies: 'on', chime: 'bell', ember: 'heart' }, accent: '#8adcff', veil: null, swatch: ['#5ac8ff', '#04262c'] },
+  arcade: { looks: { palette: 'neon', pixel: 'x4', font: 'mono', trail: 'sparks', shape: 'cube', confetti: 'on' }, accent: '#8aff7a', veil: '#020c04e8', swatch: ['#6aff5a', '#062a08'] },
+};
+export const ALL = { ...LOOKS, ...BEYOND, ...THEMES };
+// The step a look plays at: the player's own when it is off its default, else the theme's, else the default.
+export const themed = (id, own, theme) => (own !== ALL[id]?.def ? own : THEME[theme]?.looks[id] ?? own);
 // Round nineteen (a code review: after a rebirth, More nights reached night 51 and past from night 1): the highest night the menu's
 // arrows reach. Past LAST only while this life has opened night LAST (opened: lantern-night); beyond is lantern-beyond, the highest night
 // past LAST opened, kept across a rebirth; more: More nights is on. bootNight: the night the menu starts on.
