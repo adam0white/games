@@ -708,3 +708,24 @@ wordmark look. Scores out of 10:
 **Owner pick (2026-12-02):** Pocket Picnic / Cep Pikniği replaces the judge's winner, because the owner finds it more inclusive.
 
 No trademark search was made. To swap in a runner-up, change `SITE_NAME` and the root page's static `<title>`.
+
+## Cards and strip (2026-12-04)
+
+The owner: "The animations for these games aren't good. Keep games one line there, so the daily is also above the fold
+on mobile. Populate details of other games, and reduce for lantern so the area below the animation within the game card
+is similar between games."
+
+- Previews: Body Defense and Intern to CEO have new loops (`previews/NOTES.md`).
+- Strip: one row at every width, every pick still 44 px wide (the page check holds that). On a phone the row runs to
+  the screen's edges; nine picks need 396 px, so under that width the row scrolls sideways and the page keeps the
+  game showing in view. A swipe on the picture and the arrows (desktop) turn the games too.
+- Today row: the Trailer's picture now gives up the Today row's height on phones as well (it did only from 700 px),
+  down to a 232 px picture, and is measured again when the row fills in. Measured: at 390 by 844 the whole row is on the
+  first screen (it ended 46 px under it before). At 390 by 664 (a phone browser with its bars showing) and 320 by 568
+  the strip is the last thing on the first screen and the row starts right under it.
+- Details: every game shows two facts and then who plays on a row of its own, so the words under every picture take
+  the same room. Lantern lost its sentence ("the quickest to learn: one thumb steers the boat"); "Start here" is now its
+  first fact. Second facts added by the lead: Quick runs (Ant Promotion), One thumb (Sky Kitchen), Ranked ladder (Haul),
+  Campaign (Cinderhill), 3D adventure (Exile), Three modes (Crumbwar); Body Defense reads Tower defense and Story
+  campaign, Intern to CEO reads Idle game and Seven chapters. The Turkish of the new facts has not been read by a
+  native speaker.

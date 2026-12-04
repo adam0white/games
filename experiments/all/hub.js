@@ -33,15 +33,15 @@ const LARGE = new Set(['lantern']);
 // English until lab-5w7.79). `play`: where the card's Play goes when that is not the catalog address (Crumbwar's picture
 // shows Feast, so Play opens Feast; owner 2026-12-02, lab-1dlc). The catalog address still names the game everywhere else.
 const FACTS = {
-  lantern: { focus: 72, start: true, fact: 'endless', tr: 'Küçük bir tekneyi karanlık nehirde yönet, alevini şafağa kadar yanık tut.' },
-  'ant-promotion': { focus: 50, fact: 'animals52', tr: 'Karınca olarak başla, senden zayıf hayvanları ye ve sırada ne olacağını seç.' },
-  kitchen: { focus: 45, fact: 'cart', tr: 'Düşen yiyecekleri tepsiyle yakala ve misafirlerin siparişleri için pişir.' },
-  cinderhill: { focus: 50, fact: 'rts', enOnly: true, tr: 'Yuva kaz, yiyeceğe koku izleri çiz ve rakip karınca kolonisinden uzun yaşa.' },
-  exile: { focus: 45, fact: 'computer', key: true, enOnly: true, tr: 'Ormanda bir kamp kur, baskını püskürt, sonra kardeşinin kalesine yürü.' },
-  haul: { focus: 40, fact: 'duel45', bot: true, tr: '20 karıncayı krakeri eve çekmekle şeker toplamak arasında böl.' },
-  crumbwar: { focus: 50, fact: 'bots', play: '/crumbwar/feast/', tr: 'Kalabalık bir odada bir koloni yönet: yiyeceği eve taşı, rakipleri ısır, büyü.' },
-  defence: { focus: 50, fact: 'immuneCells', tr: 'Küçük bir bedende beş yeri koru: bağışıklık hücresi havuzları aç, hücreleri büyüt ve onlara sinyal ver.' },
-  intern: { focus: 62, fact: 'chapters7', tr: 'Bir lambayı onar, işini öğret, sonra bir sokağı, bir kasabayı ve bir şirketi yönet.' },
+  lantern: { focus: 72, start: true, facts: ['endless'], tr: 'Küçük bir tekneyi karanlık nehirde yönet, alevini şafağa kadar yanık tut.' },
+  'ant-promotion': { focus: 50, facts: ['animals52', 'quick'], tr: 'Karınca olarak başla, senden zayıf hayvanları ye ve sırada ne olacağını seç.' },
+  kitchen: { focus: 45, facts: ['cart', 'thumb'], tr: 'Düşen yiyecekleri tepsiyle yakala ve misafirlerin siparişleri için pişir.' },
+  cinderhill: { focus: 50, facts: ['rts', 'campaign'], enOnly: true, tr: 'Yuva kaz, yiyeceğe koku izleri çiz ve rakip karınca kolonisinden uzun yaşa.' },
+  exile: { focus: 45, facts: ['computer', 'adventure3d'], key: true, enOnly: true, tr: 'Ormanda bir kamp kur, baskını püskürt, sonra kardeşinin kalesine yürü.' },
+  haul: { focus: 40, facts: ['duel45', 'ranked'], bot: true, tr: '20 karıncayı krakeri eve çekmekle şeker toplamak arasında böl.' },
+  crumbwar: { focus: 50, facts: ['bots', 'modes3'], play: '/crumbwar/feast/', tr: 'Kalabalık bir odada bir koloni yönet: yiyeceği eve taşı, rakipleri ısır, büyü.' },
+  defence: { focus: 42, facts: ['towerDefense', 'storyCampaign'], tr: 'Küçük bir bedende beş yeri koru: bağışıklık hücresi havuzları aç, hücreleri büyüt ve onlara sinyal ver.' },
+  intern: { focus: 34, facts: ['idle', 'chapters7'], tr: 'Bir lambayı onar, işini öğret, sonra bir sokağı, bir kasabayı ve bir şirketi yönet.' },
 };
 const W = words({
   en: {
@@ -51,11 +51,11 @@ const W = words({
     pSolo: 'Solo', pBot: 'vs bot', pPhone: '2 on one phone', pFriends: 'Friends by link', pOnline: 'Online',
     alsoSmall: 'Two-player small games too: {names}.', alsoSmallPlain: 'The small games have two-player games too.',
     trailerLabel: 'The main games, one at a time', prev: 'Previous game', next: 'Next game',
-    play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here', startWhy: 'the quickest to learn: one thumb steers the boat',
+    play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
     small: 'Small games', smallLine: '{n} short games, a few minutes each.', smallOne: 'One short game, a few minutes long.',
     experiments: 'Experiments', expLine: '{n} unfinished ideas you can try.', expLine1: 'One unfinished idea you can try.',
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
-    endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', immuneCells: 'Immune cells', chapters7: 'Seven chapters', enOnly: 'English only',
+    endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', chapters7: 'Seven chapters', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
     about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
     langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
@@ -66,11 +66,11 @@ const W = words({
     pSolo: 'Tek kişilik', pBot: 'Bota karşı', pPhone: 'Tek telefonda 2 kişi', pFriends: 'Davet bağlantısıyla', pOnline: 'Çevrim içi',
     alsoSmall: 'Küçük oyunlarda da iki kişilik oyunlar var: {names}.', alsoSmallPlain: 'Küçük oyunlarda da iki kişilik oyunlar var.',
     trailerLabel: 'Ana oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
-    play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla', startWhy: 'en çabuk öğrenilen: tekneyi tek başparmak yönetir',
+    play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
     small: 'Küçük oyunlar', smallLine: '{n} kısa oyun, her biri birkaç dakika.', smallOne: 'Birkaç dakikalık bir kısa oyun.',
     experiments: 'Denemeler', expLine: 'Deneyebileceğin {n} bitmemiş fikir.', expLine1: 'Deneyebileceğin bir bitmemiş fikir.',
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
-    endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', immuneCells: 'Bağışıklık hücreleri', chapters7: 'Yedi bölüm', enOnly: 'Yalnızca İngilizce',
+    endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', chapters7: 'Yedi bölüm', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
     about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
     langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
   },
@@ -158,10 +158,12 @@ function shot(game, { eager = false, sizes, big = false }) {
 }
 const PERSON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="5" r="3" fill="currentColor"/><path d="M2 15c0-3.6 2.6-5.6 6-5.6s6 2 6 5.6z" fill="currentColor"/></svg>';
 const PEOPLE = '<svg viewBox="0 0 22 16" width="19" height="14" aria-hidden="true"><circle cx="7" cy="5" r="3" fill="currentColor"/><path d="M1 15c0-3.6 2.6-5.6 6-5.6s6 2 6 5.6z" fill="currentColor"/><circle cx="15.5" cy="5.5" r="2.6" fill="currentColor" opacity=".7"/><path d="M14.6 15c0-2.2-.8-4-2-5.1.9-.4 1.9-.5 2.9-.5 3.1 0 5.5 1.9 5.5 5.6z" fill="currentColor" opacity=".7"/></svg>';
-// Under the line: the one fact, then who plays (a quiet line with a small figure, not a button).
+// Under the line: two facts (for the game to start with, "Start here" and one fact), then who plays on a row of its
+// own (a quiet line with a small figure, not a button), so every game's words take the same room (owner, 2026-12-04).
 const meta = game => {
   const p = el('span', 'meta');
-  if (game.fact) p.append(el('span', game.key ? 'fact key' : 'fact', t(game.fact)));
+  if (game.start) p.append(el('span', 'fact key', t('start')));
+  (game.facts || []).forEach((fact, i) => p.append(el('span', game.key && i === 0 ? 'fact key' : 'fact', t(fact))));
   // Each piece stays whole when the line wraps.
   const how = el('span', 'how'), parts = playersOf(game), list = el('span', 'ways'); how.innerHTML = game.players.some(w => w !== 'solo') ? PEOPLE : PERSON;
   parts.forEach((part, i) => list.append(el('span', '', part + (i < parts.length - 1 ? ' ·' : '')), ' ')); how.append(list); p.append(how);
@@ -169,9 +171,7 @@ const meta = game => {
 };
 const words3 = (game, { big = false, lead = false } = {}) => {
   const s = el('span', 'text');
-  // The name comes first, so a screen reader names the link by the game; the stylesheet moves "Start here" above it.
   s.append(el('b', 'name', nameOf(game)));
-  if (lead && game.start) { const b = el('span', 'startHere'); b.append(el('b', '', t('start')), el('span', '', ` · ${t('startWhy')}`)); s.append(b); }
   s.append(el('span', 'line', lineOf(game)), meta(game));
   if (big) s.append(el('span', 'go', t('play')));
   return s;
@@ -311,7 +311,9 @@ const LOOKS = {
     const stage = el('div', 'slidebox'); stage.append(slide(list[at]));
     const said = el('p', 'said'); said.setAttribute('role', 'status');
     const dots = el('div', 'dots'); dots.setAttribute('role', 'group'); dots.setAttribute('aria-label', t('others'));
-    const mark = () => dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; });
+    // The strip scrolls sideways where it is wider than the screen: the pick of the game showing is kept inside it.
+    const reveal = () => { const d = dots.children[at]; if (!d || dots.scrollWidth <= dots.clientWidth) return; const left = d.offsetLeft - dots.offsetLeft; if (left < dots.scrollLeft) dots.scrollLeft = left; else if (left + d.offsetWidth > dots.scrollLeft + dots.clientWidth) dots.scrollLeft = left + d.offsetWidth - dots.clientWidth; };
+    const mark = () => { dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; }); reveal(); };
     const show = (i, manual) => {
       i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { autoTurn = false; dropEarly(); }
       if (i === at) return;
@@ -384,7 +386,7 @@ const LOOKS = {
         wrap.style.setProperty('--text', `${tallest}px`); below = tallest - OVER;
       }
       // From 700 px the Today row under the Trailer (today/strip.js) is on the first screen too: the picture gives up its height.
-      const today = roomy.matches ? document.getElementById('today') : null;
+      const today = document.getElementById('today'); // on a phone too since 2026-12-04, so the dailies start on the first screen
       const todayRoom = today ? today.offsetHeight + parseFloat(getComputedStyle(today).marginTop) + 4 : 0;
       const stripRoom = dots.offsetHeight + parseFloat(getComputedStyle(dots).marginTop) + 4;
       wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
@@ -392,10 +394,12 @@ const LOOKS = {
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
     let refit = 0; const resized = () => { fit(); cancelAnimationFrame(refit); refit = requestAnimationFrame(fit); };
     addEventListener('resize', resized);
+    // The Today row fills in after the page draws (today/strip.js): the picture gives up the row's height when it does.
+    const todayBox = document.getElementById('today'), todaySize = todayBox && 'ResizeObserver' in window ? new ResizeObserver(() => fit()) : null; todaySize?.observe(todayBox);
     // The Today row can grow a line when its pulse arrives or the language changes; the picture follows.
     let todayH = 0; const rowSeen = new ResizeObserver(([e]) => { const h = Math.round(e.contentRect.height); if (h !== todayH) { todayH = h; if (roomy.matches) fit(); } });
     const todayRow = document.getElementById('today'); if (todayRow) rowSeen.observe(todayRow);
-    endTrailer = () => { clearTimeout(timer); dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); rowSeen.disconnect(); };
+    endTrailer = () => { clearTimeout(timer); dropEarly(); cancelAnimationFrame(refit); removeEventListener('resize', resized); todaySize?.disconnect(); rowSeen.disconnect(); };
     wrap.append(stage, arrow('prev', 'prev', -1), arrow('next', 'next', 1), dots, said); box.append(wrap); fit();
   },
 };
