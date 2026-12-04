@@ -5,13 +5,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../experiments/lantern/sim.js?v=24';
-import * as M from '../experiments/lantern/mods/index.js?v=2';
+import * as M from '../experiments/lantern/mods/index.js?v=3';
 
 const story = (n, stats = {}) => S.create(1, n, false, [], stats);
 const within = (got, want, tol, msg) => assert.ok(Math.abs(got - want) <= tol * Math.abs(want), `${msg}: measured ${got}, card ${want}`);
 
 test('registry: ids and bits are unique, each has a group, a priced legacy step, an English and Turkish name and rule', async () => {
-  const { tables } = await import('../experiments/lantern/words.js?v=28');
+  const { tables } = await import('../experiments/lantern/words.js?v=29');
   assert.ok(M.MODS.length >= 8, 'three old modes and at least five new ones');
   for (const id of ['tide', 'spark', 'duet']) assert.ok(M.byId[id], `${id} is a modifier`);
   assert.equal(new Set(M.MODS.map(m => m.id)).size, M.MODS.length);

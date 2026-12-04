@@ -4,7 +4,7 @@
 // second hull is the page's: boatAt in 2D, view3d's twin in 3D). Spark and Moonless darken the river through the flame (s.light), which
 // every view already draws; Restless rocks swing in the sim, so every view draws them.
 import { centre, half } from '../sim.js?v=24';
-import { jet, water } from './tide.js?v=2';
+import { jet, water } from './tide.js?v=3';
 import { gust } from './gale.js?v=2';
 import { frac } from './util.js?v=2';
 
@@ -29,13 +29,18 @@ export function marks(g, r, at, unit, now, { bot, top, dpr = 1 }) {
   if (on('tide')) {
     // The channel: a band of bright water that winds from bank to bank, fading out towards the top; flecks in it run ahead of the boat.
     g.globalCompositeOperation = 'lighter';
-    const edge = (y, side) => at(centre(s, y) + half(s, y) * Math.max(-1, Math.min(1, jet(s, y) + side * 0.3)), y);
+    // Round seventeen: drawn where it acts. The speed ramps from the channel's middle to ±0.5 of the half-width (tide.js water), so the
+    // band is two layers: the whole ±0.5 faintly and the middle ±0.25 (where the rush is past one half) again on top, a soft edge.
+    const edge = (y, side, w) => at(centre(s, y) + half(s, y) * Math.max(-1, Math.min(1, jet(s, y) + side * w)), y);
     const a = at(centre(s, top), top), b = at(centre(s, top), top - 0.6), fade = g.createLinearGradient(a[0], a[1], b[0], b[1]);
-    fade.addColorStop(0, 'rgba(150,215,255,0)'); fade.addColorStop(1, 'rgba(150,215,255,0.16)');
-    g.fillStyle = fade; g.beginPath();
-    for (let y = bot; y <= top + 0.03; y += 0.06) { const p = edge(Math.min(y, top), -1); g.lineTo(p[0], p[1]); }
-    for (let y = top; y >= bot - 0.03; y -= 0.06) { const p = edge(Math.max(y, bot), 1); g.lineTo(p[0], p[1]); }
-    g.closePath(); g.fill();
+    fade.addColorStop(0, 'rgba(150,215,255,0)'); fade.addColorStop(1, 'rgba(150,215,255,0.09)');
+    g.fillStyle = fade;
+    for (const w of [0.5, 0.25]) {
+      g.beginPath();
+      for (let y = bot; y <= top + 0.03; y += 0.06) { const p = edge(Math.min(y, top), -1, w); g.lineTo(p[0], p[1]); }
+      for (let y = top; y >= bot - 0.03; y -= 0.06) { const p = edge(Math.max(y, bot), 1, w); g.lineTo(p[0], p[1]); }
+      g.closePath(); g.fill();
+    }
     g.lineCap = 'round'; g.lineWidth = 2 * dpr; g.strokeStyle = 'rgba(225,245,255,.4)'; g.beginPath();
     for (let i = Math.floor(bot * 9); i < top * 9; i++) for (let lane = -0.18; lane < 0.19; lane += 0.18) {
       const y = i / 9 + ((tt * 0.45 + frac(i) * 0.3) % (1 / 9)), x = centre(s, y) + half(s, y) * (jet(s, y) + lane);

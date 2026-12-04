@@ -19,7 +19,7 @@
 // night easier pays under ×1, a harder one over. A run on no modifiers, or with every knob at its default, steps sim.js exactly as
 // before (stepRun calls step(s, target) and nothing else), so the bots, the parity check and the server's rows are unchanged.
 import { step, create, pace, nightPace, spacingDivisor, swingChance, narrowing, gradeOf, reach, half, GOAL, ICE, ICE_NIGHT2, DT } from '../sim.js?v=24';
-import tide from './tide.js?v=2';
+import tide from './tide.js?v=3';
 import spark from './spark.js?v=2';
 import duet from './duet.js?v=2';
 import gale from './gale.js?v=2';
@@ -32,7 +32,7 @@ import skittish from './skittish.js?v=2';
 import paceKnob from './pace.js?v=1';
 import flame from './flame.js?v=1';
 import bare from './bare.js?v=1';
-import { PRICE } from './prices.js?v=1';
+import { PRICE } from './prices.js?v=2';
 
 export const MODS = [tide, spark, duet, gale, moonless, drought, oneheart, restless, ice, skittish, paceKnob, flame, bare].sort((a, b) => a.bit - b.bit);
 export const FLOOR = 0.2, CAP = 5;
@@ -122,16 +122,17 @@ export function stepRun(r, target) {
 export function nightCard(night, x = {}, stats = {}, { gentle = false, reborn = 0 } = {}) {
   const n = Math.max(1, Math.floor(night) || 1), s = create(1, n, false, [], stats, 1, reborn), p = pick(x), ids = Object.keys(p);
   const q = create(1, n, false, [], stats, 1, reborn); if (gentle) q.gentle = true;
-  const P = pace(s), D = gradeOf(s), speedK = fixed(p, 'speed'), drainK = fixed(p, 'drain'), emberK = fixed(p, 'embers');
+  const P = pace(s), D = gradeOf(s), speedK = fixed(p, 'speed'), drainK = fixed(p, 'drain'), emberK = fixed(p, 'embers'), rockK = fixed(p, 'rocks');
   const start = 0.62 * P * s.calm, end = 1.24 * P * s.calm;
   // Seconds to dawn at the river's own speed (no waterfall, no boost): y = GOAL (e^(0.62 p calm t / GOAL) - 1) reaches GOAL at ln 2.
   const dawn = GOAL * Math.LN2 / (0.62 * P * s.calm * speedK);
   const rows = 10 * spacingDivisor(s, D) / (0.95 - 0.15 + 0.175); // rows per ten units, at the river's middle
+  // Round seventeen: Tide takes out some rocks in its channel; the card counts them as fewer rows (rocks per row stay).
   const burn = 0.04 * P * s.calm * (1 - 0.08 * s.st.wick) * drainK; // flame lost per second at the start, without the warmth of an ember
   const light = fixed(p, 'sight'), swing = p.restless ? valueOf('restless', p.restless) : null, hearts = p.oneheart ? valueOf('oneheart', p.oneheart) : null;
   return {
     night: n, pace: P, speed: [start * speedK, end * speedK], dawn,
-    rows, swing: swing == null ? swingChance(s, D) : swing < 0 ? 0 : Math.min(0.7, swingChance(s, D) + swing), ice: n >= 2 ? (n === 2 ? ICE_NIGHT2 : ICE) : 0,
+    rows: rows * rockK, swing: swing == null ? swingChance(s, D) : swing < 0 ? 0 : Math.min(0.7, swingChance(s, D) + swing), ice: n >= 2 ? (n === 2 ? ICE_NIGHT2 : ICE) : 0,
     width: 2 * half(s, 0), narrowing: narrowing(s),
     burn, flame: burn > 0 ? 1 / burn : Infinity, sight: reach(light) / reach(1), embers: emberK, hearts: hearts ?? (gentle ? Math.max(s.hearts, 2 + s.st.hearts) : s.hearts),
     hazards: hazards(n), pick: p, stack: ids, reward: reward(p), mods: ids.map(id => ({ id, code: p[id], reward: price(id, p[id]), nums: byId[id].nums(s, valueOf(id, p[id])) })), sim: s,

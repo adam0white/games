@@ -2673,7 +2673,7 @@ Before (round sixteen, on/off, cap 3) and after (this round, the legacy step tha
 
 | Knob | Round 16 | Round 17 legacy step | Round 17 easy end .. hard end |
 |---|---|---|---|
-| Tide | 1.1 | x1: 0.9 | x0.5 0.9 .. x2 0.95 |
+| Tide | 1.1 | x1: 0.8 (0.9 before the Tide changes below) | x0.5 0.9 .. x2 0.8 |
 | Spark | 1.6 | on: 1.05 | (switch) |
 | Duet | 1.5 | on: 1.25 | (switch) |
 | Gale | 1.25 | 30%: 1.05 | 15% 1 .. 60% 1.15 |
@@ -2755,6 +2755,37 @@ carry `?knobs=` (two base-36 characters per entry: bit, step); old `?mods=` bitm
 Not done this round: 4 (Moonless still shows a full moon in first person and 3D), 5 (rock outlines over HUD text), 10 (Skittish darting
 not visible), 11 (Duet snag window; proposal: fold rope forgiveness into the Duet knob as steps), 13 (group label and moon overlaps),
 14 (a reload mid-tutorial does not resume).
+
+**Tide after the owner's night-50 runs (coordinator, 2026-12-03).** Owner: "I think the stream speeding up needs to be tuned, like make
+the speed up more gradual so it's not jumpy and have less rocks on it if possible." His eleven runs (night 50, 3D, Tide on in all, every
+one lost by 56%) were read by the coordinator; the causes and what changed, in `mods/tide.js`:
+- The speed factor had no ramp in time (x1.05 to x1.45 in 0.15-0.2 s, 25-36 times a minute). Now it follows the water through a low-pass
+  with time constant LAG 0.5 s, entering and leaving: 90% of a change in about 1.15 s (node test).
+- Each rock threw an undrawn fast "shoulder" ring (up to x1.48, a jolt of up to 0.8 in one tick, 15% of riding time). Removed: only the
+  drawn channel speeds the boat and only the lees slow it.
+- The channel was drawn at ±0.3 of the half-width while it acts out to ±0.5. Now drawn as two layers, ±0.5 faint and ±0.25 again on
+  top, a soft edge that follows the ramp (`mods/draw.js`; paint calls 9, the test allows 25).
+- Rocks ignored the channel (49% of passed rocks in it, 27% in its core). Now half the plain rocks whose centre is in the core (±0.25,
+  read without the channel's slide in time) leave the river at x1 and above, a quarter at x0.5, the same ones on every run of a seed
+  (`thinned()`, a fixed hash as util.thin). Measured share of all plain rocks (40 seeds, x1): night 1 13%, night 10 18%, night 25 17%,
+  night 50 18%; `ROCKS_OUT` = 0.17 (the node test recounts it within 0.04). Tide's row says "Rocks on the river −17%" and the night card
+  counts them as 17% fewer rock rows (rocks per row are unchanged; the row is marked as changed).
+- Peak speed x1.55 stays as the x1 step. My call, not from replays: the jumpiness came from the missing ramp and the shoulder, and the
+  peak is the channel's reward. Unverified against his feel; if it still reads as jumpy, the next lever is GAIN.
+- Tide's prices were refitted after these changes (`mods-fit.mjs --only=tide --write`, 80 seeds a cell): x0.5 0.9, x1 0.8 (was 0.9),
+  x1.5 0.8 (0.9), x2 0.8 (0.95). The bot takes more embers a minute in the faster, emptier channel (x1: 39.2 to 58.2 a minute on nights
+  1-50 against 32.8 to 48.2 plain), which outweighs its lower night-50 clear rate (owner's loadout 69% against 85%). So Tide pays less than
+  a plain night by this method; whether a person finds it easier is unmeasured.
+- Not this round: the night-50 waterfall bump (sim.js line 103, a peak of x1.7 in about 0.6 s). It is the sim's own and every run's, so
+  it needs a sim change and a parity decision. Next round.
+
+**Taps on scrolling lists (same session).** Ten presses on the modifier and shop lists logged a press and no tap: the browser took a few
+pixels of drift as a scroll and cancelled the click. On `#modList` and `#packs` a touch the browser cancelled still presses its button
+when the finger ends within 14 px of where it began, within 600 ms (`tapTolerant`, a `tapKept` lab event). A longer drag stays a scroll.
+The browser still scrolls the list by those few pixels: the scroll threshold itself is the browser's and is not changed. His five Thin ice
+presses in three seconds read as retries after dropped taps; not separately changed. A refused buy-again (his last action, 59 short)
+already said "Not enough embers: you have N, and need M more" under the toggle; it now also scrolls into view, and the phone check asserts
+the number and that it is on screen.
 
 **Taste calls for the owner.** Floor 0.2 and cap 5; the step lists and their ends ("almost break the game" is x0.25 Drought, x0.33 Flame
 life, x2 Pace, 0.8 ice); Pace pricing (slow pays 4x); the unlock night of each item; Bare night's four layers and its hand-set prices;

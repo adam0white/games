@@ -14,7 +14,7 @@
 // (mods/index.js). --write saves the cells and factors to mods-fit.json (read by scripts/lantern-round17.test.mjs) and the factors to
 // mods/prices.js. Steps the bot cannot measure keep a hand price (HAND below), and the NOTES say so.
 import { create, GRACE_PASS, sight, centre, half, speed, GOAL } from './sim.js?v=24';
-import { startRun, stepRun, MODS, byId, pick, codes } from './mods/index.js?v=2';
+import { startRun, stepRun, MODS, byId, pick, codes } from './mods/index.js?v=3';
 import { MIN_GAP } from './mods/duet.js?v=2';
 import { slide } from './mods/ice.js?v=2';
 import { NEAR } from './mods/skittish.js?v=2';
@@ -127,7 +127,7 @@ else if (import.meta.url === `file://${process.argv[1]}`) {
   const n = Number(flag('seeds', 80)), rim = flag('rim', '1') !== '0', only = flag('only', '')?.split(',').filter(Boolean);
   const pickd = STEPS.filter(([id]) => !only.length || only.includes(id)), list = [[null, null], ...pickd, ...(pickd.some(([id]) => LIGHT.includes(id)) ? [[null, null, true], ...pickd.filter(([id]) => LIGHT.includes(id)).map(([id, code]) => [id, code, true])] : [])];
   const t0 = Date.now(), cells = await measureAll(list, n, 1, rim), f = fit(cells);
-  const { PRICE } = await import('./mods/prices.js?v=1');
+  const { PRICE } = await import('./mods/prices.js?v=2');
   console.log(`${n} seeds a cell, rim ${rim ? 'on' : 'off'}, ${list.length} steps, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   console.log('| Knob | Step | clear (new/owner, nights 1, 10, 25, 50) | embers/min at ×1 (new, nights 1-50) | pay | risk | factor | was |');
   console.log('|---|---|---|---|---|---|---|---|');

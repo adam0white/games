@@ -660,15 +660,15 @@ import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by
 import { readRiver, riverBits } from './dare-river.js?v=10';
 import { drawHazards, poolLead } from './hazards.js?v=9';
 import * as Unlocks from './unlocks.js?v=1'; // round seventeen: the dawn that opens each mode and knob, one table
-import * as Mods from './mods/index.js?v=2'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
-import { marks as modMarks } from './mods/draw.js?v=2';
+import * as Mods from './mods/index.js?v=3'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
+import { marks as modMarks } from './mods/draw.js?v=3';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=28'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=29'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -1009,7 +1009,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=29'), tide: () => import('./modes/tide.js?v=29'), duet: () => import('./modes/duet.js?v=29'), race: () => import('./modes/race.js?v=29'), flame: () => import('./modes/flame.js?v=23') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=30'), tide: () => import('./modes/tide.js?v=30'), duet: () => import('./modes/duet.js?v=30'), race: () => import('./modes/race.js?v=30'), flame: () => import('./modes/flame.js?v=24') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -1907,7 +1907,8 @@ let againShort = 0;
 $('againStats').addEventListener('click', () => {
   if (paused || playing) return;
   // Round fifteen (the owner pressed the greyed "Buy the same stats again?" seven times in four seconds): a press with too few embers says why.
-  if (againShort > 0) { const b = $('againStats'); grouped($('againSpend'), t('againWhy', { n: againShort, bank })); $('againSpend').hidden = false; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); rec.event('againRefused', { short: againShort }); return; }
+  // Round seventeen (the owner's last press, 59 embers short): the line also comes into view, under the toggle, wherever the card was scrolled.
+  if (againShort > 0) { const b = $('againStats'); grouped($('againSpend'), t('againWhy', { n: againShort, bank })); $('againSpend').hidden = false; $('againSpend').scrollIntoView?.({ block: 'nearest' }); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); rec.event('againRefused', { short: againShort }); return; }
   againOn = !againOn; againShow(true); rec.event('againToggle', { on: againOn });
 });
 // Called as a restart button starts the next run: pays for the stats and puts them in the save, where begin() takes them as usual.
@@ -2754,7 +2755,7 @@ function nightRows(n, p) {
   return [
     ['ncSpeedRow', t('ncSpeedVal', { a: fmtN(c.speed[0], 2), b: fmtN(c.speed[1], 2) }), c.speed[0] !== base.speed[0]],
     ['ncDawn', t('ncDawnVal', { n: Math.round(c.dawn) }), c.dawn !== base.dawn],
-    ['ncRows', t('ncRowsVal', { n: fmtN(c.rows) }), false],
+    ['ncRows', t('ncRowsVal', { n: fmtN(c.rows) }), c.rows !== base.rows], // round seventeen: Tide takes rocks out of its channel
     ['ncSwingRow', pct(c.swing), c.swing !== base.swing],
     ['ncIceRow', pct(c.ice), false],
     ['ncFlameRow', Number.isFinite(c.flame) ? t('ncFlameVal', { n: Math.round(c.flame) }) : t('ncFlameEndless'), c.flame !== base.flame],
@@ -2831,6 +2832,24 @@ function surprise(rand = Math.random) {
   }
   return null;
 }
+// Round seventeen (the owner's session: ten presses on the modifier and shop lists logged a press and no tap): in a list that scrolls,
+// the browser takes a finger that drifts a few pixels as a scroll and drops the tap. Here a touch the browser took for a scroll still
+// presses its button when the finger ended within SLOP px of where it began, within TAP_MS. A longer drag stays a scroll.
+const SLOP = 14, TAP_MS = 600;
+function tapTolerant(list) {
+  let d = null;
+  list.addEventListener('pointerdown', e => { const b = e.target.closest?.('button'); d = e.pointerType === 'touch' && b ? { b, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, far: false, cancelled: false } : null; }, { passive: true });
+  list.addEventListener('pointercancel', e => { if (d?.id === e.pointerId) d.cancelled = true; }, { passive: true });
+  list.addEventListener('pointerup', e => { if (d?.id === e.pointerId && !d.cancelled) d = null; }, { passive: true }); // an ordinary tap: the browser clicks
+  list.addEventListener('touchmove', e => { const p = e.touches[0]; if (d && p && Math.hypot(p.clientX - d.x, p.clientY - d.y) > SLOP) d.far = true; }, { passive: true });
+  list.addEventListener('touchend', e => {
+    const q = d; d = null; const p = e.changedTouches[0];
+    if (!q?.cancelled || q.far || !p || Math.hypot(p.clientX - q.x, p.clientY - q.y) > SLOP || e.timeStamp - q.t > TAP_MS) return;
+    // An aria-disabled button is pressed too: its click says why it cannot act.
+    if (q.b.isConnected && !q.b.disabled) { q.b.click(); rec.event('tapKept', { id: q.b.id || q.b.closest('[data-mod]')?.dataset.mod || '' }); }
+  }, { passive: true });
+}
+tapTolerant($('modList')); tapTolerant($('packs'));
 $('modsSurprise').addEventListener('click', () => {
   const p = surprise(); if (!p) return;
   for (const m of Mods.MODS) if (modSet(m.id) && !(m.id in p)) modWrite(m.id, m.def);

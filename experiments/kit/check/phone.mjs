@@ -2590,7 +2590,7 @@ const GAMES = {
     // 2. Surprise me: two or three open knobs away from ×1, never Bare night, that go together and pay ×0.7 to ×2.5.
     for (let i = 0; i < 5; i++) {
       await page.click('#modsSurprise');
-      const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=2'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
+      const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=3'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
       assert.ok(p.on.length >= 2 && p.on.length <= 3 && !p.on.includes('bare') && p.x >= 0.7 && p.x <= 2.5 && p.total.endsWith(`×${p.x}`), `a fair surprise (${JSON.stringify(p)})`);
     }
     // 3. The bar stays in view at the top of the sheet as it scrolls, with the night card's numbers and the reward.
@@ -2628,6 +2628,24 @@ const GAMES = {
     const gap = await page.evaluate(() => { const { unit, row } = window.lanternState(); return innerHeight * row - unit * 0.09 - document.getElementById('toSettings').getBoundingClientRect().bottom; });
     assert.ok(gap >= 12, `Settings clears the boat by ${gap.toFixed(1)} px`);
     await page.setViewportSize(size0);
+    // 8. The owner's night-50 runs: Tide takes rocks out of its channel, and the night card and Tide's row say how many.
+    await open({ ...base0, 'lantern-night': '50', 'lantern:set:knob_tide': 'x1' }); await menuUp();
+    await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
+    assert.match(await page.textContent('#modList [data-mod="tide"] .nums'), /Rocks on the river −\d+%/, "Tide's row gives the rock figure");
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('#ncRows dt')].find(dt => /Rock rows/.test(dt.textContent))?.nextElementSibling.classList.contains('up')), 'the night card marks the rock rows as changed');
+    // 9. A finger that drifts a few pixels on a list button still presses it (the browser took it for a scroll: pointercancel, no click);
+    // a long drag stays a scroll. Events are made by hand, as the browser sends them during a scroll.
+    const drift = (sel, dy) => page.evaluate(([sel, dy]) => {
+      const b = document.querySelector(sel), r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const touchAt = (type, yy) => { const e = new Event(type, { bubbles: true }), t = [{ clientX: x, clientY: yy }]; Object.defineProperty(e, type === 'touchend' ? 'changedTouches' : 'touches', { value: t }); if (type === 'touchend') Object.defineProperty(e, 'touches', { value: [] }); return e; };
+      b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 7, clientX: x, clientY: y }));
+      b.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch', pointerId: 7, clientX: x, clientY: y }));
+      b.dispatchEvent(touchAt('touchmove', y + dy)); b.dispatchEvent(touchAt('touchend', y + dy));
+    }, [sel, dy]);
+    await drift('#modList [data-mod="ice"] button[data-dir="1"]', 6);
+    assert.equal(await page.getAttribute('#modList [data-mod="ice"]', 'data-step'), 's0.2', 'a 6 px drift still presses harder');
+    await drift('#modList [data-mod="ice"] button[data-dir="1"]', 40);
+    assert.equal(await page.getAttribute('#modList [data-mod="ice"]', 'data-step'), 's0.2', 'a 40 px drag is a scroll, not a press');
     assert.deepEqual(errors, [], 'no page errors');
   },
   async 'lantern round sixteen'(page) {
@@ -2665,13 +2683,13 @@ const GAMES = {
     const harder = id => page.click(`#modList [data-mod="${id}"] button[data-dir="1"]`), easier = id => page.click(`#modList [data-mod="${id}"] button[data-dir="-1"]`);
     await harder('tide'); await harder('tide'); await harder('gale'); await harder('gale'); // round seventeen: knobs; these are round sixteen's steps
     assert.deepEqual([await key('lantern:set:mod_tide'), await key('lantern:set:mod_gale')], ['1', '1'], 'the stack is saved');
-    const x = await page.evaluate(async () => (await import('./mods/index.js?v=2')).reward(['tide', 'gale']));
+    const x = await page.evaluate(async () => (await import('./mods/index.js?v=3')).reward(['tide', 'gale']));
     assert.equal(await page.textContent('#modTotal'), `Tide ×1, Wind 30% · Embers ×${x}`, 'the total names the stack and its multiplier');
     await page.click('#modList [data-mod="spark"] button'); await easier('moonless'); await harder('moonless'); await harder('moonless');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:mod_moonless')], ['0', '1'], 'Moonless turns Spark off');
     await easier('moonless');
     // 4. The night card: its numbers are Mods.nightCard's, which the node test holds to the sim.
-    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=2'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
+    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=3'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
     assert.ok(nc.dds.length >= 10 && nc.dds[0].includes(nc.speed) && nc.dds.at(-1) === nc.reward && /12/.test(nc.head), `the night card reads the sim (${JSON.stringify(nc)})`);
     // 5. Honest bottoms at five sizes: a sheet that fits shows no cue and no box behind Back; one that scrolls says so until its end.
     for (const [width, height] of [[360, 640], [390, 844], [414, 774], [844, 390], [1280, 800]]) {
@@ -2705,7 +2723,7 @@ const GAMES = {
     await page.evaluate(() => { const s = window.lanternSim(), goal = (s.y + (s.bonus || 0)) / window.lanternState().progress; s.bonus = 0.3 * goal - s.y; s.taken = 40; s.safe = 0; s.hearts = 1; s.shield = 0; s.field = 0; s.x = 5; });
     await until(page, () => window.lanternState().screen === 'card', 'the night ends', 15000);
     assert.ok((await page.textContent('#line')).includes(`Modifiers: Tide ×1, Wind 30%. Embers ×${x}.`), 'the result line names the stack');
-    assert.match(await page.textContent('#bankParts'), new RegExp(`for modifiers ×${x}`), 'the parts show the multiplier'); // round seventeen: Tide x1 with Wind 30% pays ×0.95, so 40 embers (not 10, which rounds to the same) show the part
+    assert.match(await page.textContent('#bankParts'), new RegExp(`for modifiers ×${x}`), 'the parts show the multiplier'); // round seventeen: Tide x1 with Wind 30% pays under ×1, so 40 embers (10 can round to the same) show the part
     for (let i = 0; i < 60 && !labSent(page).slice(from).some(r => r.game === 'lantern' && r.kind === 'run'); i++) await sleep(100);
     const rec = labSent(page).slice(from).find(r => r.game === 'lantern' && r.kind === 'run');
     assert.ok(rec && rec.data.start.mods === 'tide+gale' && rec.data.start.reward === x && rec.data.start.mod_tide === '1', `the record: ${JSON.stringify(rec?.data.start)}`);
@@ -2838,6 +2856,9 @@ const GAMES = {
     await until(page, () => !document.getElementById('againRow').hidden, 'buy again is offered');
     await page.evaluate(() => document.getElementById('againStats').click()); await sleep(200);
     assert.match(await page.textContent('#againSpend'), /Not enough embers/, 'a short buy-again says why');
+    // Round seventeen (the owner's last press was a refusal, 59 embers short): the line says the shortfall and is in view.
+    assert.match(await page.textContent('#againSpend'), /need \d+ more/, 'the refusal says the shortfall');
+    assert.ok(await page.evaluate(() => { const r = document.getElementById('againSpend').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }), 'the refusal is in view');
     // 12. Spark: the near-rock label for every player, with no setting to find. Before, it showed only when no sound ran; here the sound
     // context reports running and the label must still name the rock.
     assert.equal(await page.locator('#settings [data-setting="sparkLabel"]').count(), 0, 'no Spark label setting');

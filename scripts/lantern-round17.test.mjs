@@ -5,9 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as S from '../experiments/lantern/sim.js?v=24';
-import * as M from '../experiments/lantern/mods/index.js?v=2';
-import { PRICE } from '../experiments/lantern/mods/prices.js?v=1';
-import { marks } from '../experiments/lantern/mods/draw.js?v=2';
+import * as M from '../experiments/lantern/mods/index.js?v=3';
+import { PRICE } from '../experiments/lantern/mods/prices.js?v=2';
+import { marks } from '../experiments/lantern/mods/draw.js?v=3';
 import * as F from '../experiments/lantern/mods-fit.mjs';
 import * as U from '../experiments/lantern/unlocks.js?v=1';
 
@@ -151,4 +151,38 @@ test('unlocks: one table of valid rows; the menu reads every dawn from it; a ran
   assert.deepEqual(U.stepsOpen('drought', M.codes('drought'), 20, [], rows), M.codes('drought'));
   assert.deepEqual(U.openedBetween(19, 20, rows).map(r => `${r.kind}:${r.id}`), ['range:drought']);
   assert.deepEqual(U.openedBetween(3, 4).map(r => `${r.kind}:${r.id}`), ['mode:tower', 'knob:pace', 'knob:flame', 'knob:drought']);
+});
+
+// Owner, 2026-12-03, after eleven night-50 runs with Tide on: "make the speed up more gradual so it's not jumpy and have less rocks on it".
+test('Tide: the speed eases in and out (10-90% in about 1.1 s), rocks throw no undrawn shoulder, and the channel core loses rocks', async () => {
+  const T = await import('../experiments/lantern/mods/tide.js?v=3');
+  // The low-pass: a step in the water's speed reaches 90% of it in about 2.2 time constants.
+  const s = story(50), r = M.startRun(s, { tide: 'x1' }), tide = M.byId.tide;
+  r.tide.speed = 1; let ticks = 0; const want = 1.55;
+  const water = T.water; // the boat sits in the channel's middle: rush 1
+  s.x = S.centre(s, s.y) + T.jet(s, s.y) * S.half(s, s.y);
+  assert.ok(water(s, s.x, s.y).rush > 0.99, 'the boat is in the channel');
+  while (tide.factors(r).speed < 1 + 0.9 * (want - 1)) ticks++;
+  const secs = ticks * S.DT; assert.ok(secs > 0.9 && secs < 1.4, `90% of the step in ${secs.toFixed(2)} s`);
+  // Leaving: back out of the channel, it eases down the same way.
+  s.x = s.x + 0.6 * S.half(s, s.y) * (T.jet(s, s.y) > 0 ? -1 : 1);
+  const first = tide.factors(r).speed; assert.ok(first > 1.4, `one tick out it is still fast (${first})`);
+  // No shoulder: next to a rock, outside the channel, the water has no rush.
+  const q = story(10); for (let i = 0; i < 600; i++) S.step(q, q.x);
+  for (const k of q.rocks.filter(k => !k.kind)) {
+    const u = (k.x - S.centre(q, k.y)) / S.half(q, k.y);
+    if (Math.abs(u - T.jet(q, k.y)) < 1.2) continue;
+    assert.equal(water(q, k.x + k.rad + 0.04, k.y - 0.12).rush, 0, 'no rush at a rock\'s shoulder');
+  }
+  // The rocks out of the channel's core: the share ROCKS_OUT says, the same ones on every run of a seed, and the card counts them.
+  let all = 0, out = 0;
+  for (const n of [10, 50]) for (let seed = 1; seed <= 12; seed++) {
+    const b = S.create(seed, n, false, [], {}), run = M.startRun(b, { tide: 'x1' }), seen = new Set();
+    for (let i = 0; i < 60 * 40; i++) { b.hearts = 9; b.over = null; M.stepRun(run, b.x); for (const k of b.rocks) if (!k.kind && !k.opening) seen.add(k); }
+    all += seen.size; out += [...seen].filter(k => k.tideOut).length;
+    assert.ok(![...seen].some(k => k.tideOut && b.rocks.includes(k)), 'a rock taken out is off the river');
+  }
+  assert.ok(Math.abs(out / all - T.ROCKS_OUT) < 0.04, `measured ${(out / all).toFixed(3)} against ROCKS_OUT ${T.ROCKS_OUT}`);
+  assert.ok(Math.abs(M.nightCard(50, { tide: 'x1' }).rows / M.nightCard(50).rows - (1 - T.ROCKS_OUT)) < 1e-9, 'the night card shows fewer rocks');
+  assert.ok(tide.nums(story(50), 1).some(([k, v]) => k === 'ncTideRocks' && v === `−${Math.round(T.ROCKS_OUT * 100)}%`), "Tide's row says so");
 });
