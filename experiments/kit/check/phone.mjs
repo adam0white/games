@@ -4165,6 +4165,7 @@ const GAMES = {
           }
           if (kind === 'returning') assert.ok(await page.isVisible('#less') && await page.isVisible('#more'), `${label}: night arrows`);
           if (kind === 'dare') assert.ok(await page.isVisible('#dareGo') && await page.isVisible('#dareAgain'), `${label}: dare actions`);
+          await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))); // round seventeen: menuRoom drops a line one frame after a layout (More, the river's fetch); measure after it
           const problems = await page.evaluate(() => {
             const problems = [];
             const checkScroll = (name, node) => {
