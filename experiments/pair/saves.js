@@ -8,11 +8,14 @@
 //   pair:hide:v1   { v: 1, seen: bool, pairs: [pair ids] }              a sheet was seen here; pairs whose sheet this phone hides
 //   pair:filled:v1 { v: 1, local: [bool, bool], pairs: { id: details } } details one player filled in for the other
 //   pair:extra:v1  { v: 1, argues: n, clubs: { id: CLUBCODE } }          argue-it-out rounds played; a club per pair
+//   pair:ui:v1     { v: 1, mode: 'one' | 'two' | '' }                   the way played last (the menu offers it first)
+//   pair:table:v1  { v: 1, code, made: bool, hide: bool }  in sessionStorage (this tab only): the table this tab sits at
 // A value of another version, or none, reads as empty: nothing is guessed from it.
 import { cleanDetails, COLOURS } from './sim.js';
 
 export const ME = 'pair:me:v1', LOCAL = 'pair:local:v1', PAIRS = 'pair:pairs:v1', KEYS = 'pair:keys:v1', PREFS = 'pair:prefs';
 export const HIDE = 'pair:hide:v1', FILLED = 'pair:filled:v1', EXTRAS_KEY = 'pair:extra:v1';
+export const UI = 'pair:ui:v1', TAB = 'pair:table:v1';
 export const PAIRS_CAP = 12;
 const name = v => String(v ?? '').trim().slice(0, 14);
 const colour = (v, d) => (COLOURS.includes(v) ? v : d);
@@ -87,4 +90,13 @@ export function readExtra(raw) {
   const clubs = {};
   for (const [id, c] of Object.entries(raw.clubs ?? {})) if (hex(id, 16) && /^[A-HJ-NP-Z2-9]{8}$/.test(c)) clubs[id] = c;
   return { v: 1, argues: Math.max(0, Math.min(1e6, Math.floor(Number(raw.argues) || 0))), clubs };
+}
+
+// The way played last on this phone: the menu puts it first.
+export const readUi = raw => ({ v: 1, mode: raw && typeof raw === 'object' && raw.v === 1 && ['one', 'two'].includes(raw.mode) ? raw.mode : '' });
+// The table this tab sits at (sessionStorage): whether this phone made the code, and the tick beside it. A reload reads
+// it back; another tab, or the same tab at another code, reads nothing.
+export function readTab(raw, code = '') {
+  if (!raw || typeof raw !== 'object' || raw.v !== 1 || !/^[A-Z]{4}$/.test(raw.code) || (code && raw.code !== code)) return null;
+  return { v: 1, code: raw.code, made: !!raw.made, hide: !!raw.hide };
 }

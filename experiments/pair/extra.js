@@ -35,7 +35,7 @@ export async function drawGames(box, trait, onTap) {
   const name = x => x[lang()] ?? x.en, pick = recommend(games, trait);
   const h = document.createElement('h3'); h.textContent = t('recTitle');
   const why = document.createElement('p'); why.className = 'small'; why.textContent = pick.why;
-  const go = linkFor(pick.game, onTap); go.className = 'button main'; go.textContent = t('recPlay', { game: name(pick.game) });
+  const go = linkFor(pick.game, onTap); go.className = 'pickLink'; go.textContent = t('recPlay', { game: name(pick.game) });
   const more = document.createElement('h3'); more.textContent = t('moreGames');
   const ul = document.createElement('ul'); ul.className = 'gameLinks';
   ul.append(...games.filter(x => x !== pick.game).map(x => { const li = document.createElement('li'); li.append(linkFor(x, onTap)); return li; }));
@@ -100,7 +100,7 @@ export async function drawPromo(box, step, trait, k, onTap) {
     const pick = recommend(games, trait); shown = [pick.game];
     const h = document.createElement('h3'); h.textContent = t('recTitle');
     const why = document.createElement('p'); why.className = 'small'; why.textContent = pick.why;
-    const go = linkFor(pick.game, onTap); go.className = 'button main'; go.textContent = t('recPlay', { game: nameOf(pick.game) });
+    const go = linkFor(pick.game, onTap); go.className = 'pickLink'; go.textContent = t('recPlay', { game: nameOf(pick.game) });
     box.append(h, why, go);
   }
   box.hidden = false;

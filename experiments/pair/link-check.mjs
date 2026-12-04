@@ -3,15 +3,22 @@
 // sockets go to the real table (workers/lab-ai Table class and handleTable, with stand-ins for the platform and its
 // storage) through Playwright's WebSocket routing, with a delay each way, as experiments/small/pitch/link-check.mjs does.
 // Local: no deployed server is touched; the club server is mocked. Covers: an old save on phone A (names carried over),
-// A ticking "keep the gift ideas for me" and making a table, joining by link, the same check pictures on both, colours,
+// A (which has never seen a sheet) ticking "keep the gift ideas for me" beside the code it made, B opening the link on a
+// fresh phone (invited: Join the one main button, no Make button, one tap), a third phone at a code nobody is at, the same check pictures on both, colours,
 // a whole game where each phone answers both rows on one screen and A always submits first while B's socket is watched
 // (nothing of A's answer reaches B before B has locked its own), a nudge and an emoji, one stop vote (no stop), a reload
 // of A mid-question, keep going (both), other games a little stronger each set, "argue it out" on both phones (the one
 // who gives way wins), the same end on both, the hidden gift guide (A gets a sheet, B never does), A's details reaching
 // B, "Play with ... again" after both reload, stop early (both), a club made on one phone and joined on the other, Play
-// again, and A going to Paper Pitch with B following to the same pitch table. Screenshots go to $SHOTS.
+// again, and A going to Paper Pitch with B following to the same pitch table. The screen rule (screen-rule.js) is read on
+// the live page at every screenshot. Screenshots go to $SHOTS.
 import assert from 'node:assert/strict';
-import { SHOTS, base, server, chromium, devices, P, shot, until, phone, CLUB } from './check-harness.mjs';
+import { SHOTS, base, server, chromium, devices, P, shot as plainShot, until, phone, CLUB } from './check-harness.mjs';
+// Every screenshot also reads the screen rule on the live page (one main action, three actions, three quiet controls).
+const views = [];
+const audit = page => P(page, async () => (await import('/pair/screen-rule.js')).audit());
+async function shot(page, name) { await plainShot(page, name); if (!name.includes('pitch') && !name.startsWith('fail')) views.push([name, await audit(page)]); }
+const shown = (page, sel) => P(page, sel => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; }, sel);
 // On the ask screen: tap option `k` (the bank's order) in the "you" row and option `m` in the "them" row, then Submit.
 async function answer(page, k, m) {
   await until(page, () => pairState().screen === 'ask', 'the ask screen');
@@ -62,7 +69,7 @@ async function stopBoth() {
 // From the end card through "what we learned" (skipping about-you and the sheet) to the end buttons.
 async function toButtons(X) {
   for (let k = 0; k < 8; k++) {
-    const st = await P(X.page, () => ({ s: pairState().screen, go: !document.getElementById('learnedGo').hidden, again: !document.getElementById('endButtons').hidden }));
+    const st = await P(X.page, () => ({ s: pairState().screen, again: !document.getElementById('endButtons').hidden }));
     if (st.s === 'end' && st.again) return;
     const sel = st.s === 'end' ? '#learnedGo' : { learned: '#learnedNext', about: '#aboutSkip', teaser: '#sheetSkip' }[st.s];
     assert.ok(sel, `${X.name} on ${st.s}`);
@@ -73,10 +80,10 @@ async function toButtons(X) {
 
 let exit = 0, pairTable = null;
 try {
-  // A has played on one phone before this version: only pair:prefs with the two names. A has also seen a gift sheet before,
-  // which is when "keep the gift ideas for me" is offered.
+  // A has played on one phone before this version: only pair:prefs with the two names. A has never seen a gift sheet:
+  // "keep the gift ideas for me" is offered all the same (round 5), beside the code A makes.
   await A.page.goto(`${base}/pair/?lang=en`);
-  await P(A.page, () => { localStorage.clear(); localStorage.setItem('pair:prefs', JSON.stringify({ v: 1, sound: false, games: 2, names: ['Ada', 'Bo'] })); localStorage.setItem('pair:hide:v1', JSON.stringify({ v: 1, seen: true, pairs: [] })); });
+  await P(A.page, () => { localStorage.clear(); localStorage.setItem('pair:prefs', JSON.stringify({ v: 1, sound: false, games: 2, names: ['Ada', 'Bo'] })); });
   await A.page.reload();
   await ok('an old save: the two names carry over to one-phone play and A\'s own name', async () => {
     const s = await P(A.page, () => ({ me: JSON.parse(localStorage.getItem('pair:me:v1')), name0: document.getElementById('name0').value, prefs: JSON.parse(localStorage.getItem('pair:prefs')) }));
@@ -84,12 +91,25 @@ try {
   });
 
   // A makes a table, picks teal and keeps the gift ideas for herself.
+  await shot(A.page, 'a-menu-en');
   await A.page.click('#two');
+  await ok('A has a name: the two-phone screen opens on step 2, make or join, with Make the one main button', async () => {
+    assert.match(await A.page.textContent('#linkStep'), /2/);
+    assert.deepEqual(await P(A.page, () => [...document.querySelectorAll('#link button.main')].filter(b => b.getClientRects().length).map(b => b.id)), ['make']);
+  });
+  await shot(A.page, 'a-way-en');
+  await A.page.click('#whoEdit');
   await A.page.locator('#swMe .swatch').nth(1).click();
-  await shot(A.page, 'a-setup-en');
+  await shot(A.page, 'a-who-en');
+  await A.page.click('#whoNext');
   await A.page.click('#make');
-  await until(A.page, () => /^[A-Z]{4}$/.test(document.getElementById('codeShown').textContent) && !document.getElementById('codeBox').hidden, 'a code');
-  await until(A.page, () => !document.getElementById('hideBox').hidden, 'the hide tick is offered');
+  await until(A.page, () => /^[A-Z]{4}$/.test(document.getElementById('codeShown').textContent) && document.getElementById('codeShown').getClientRects().length > 0, 'a code');
+  await ok('the hide tick is beside the code on a phone that has never seen a sheet, with one line of help', async () => {
+    assert.equal(await P(A.page, () => localStorage.getItem('pair:hide:v1')), null);
+    assert.ok(await shown(A.page, '#hideTick'));
+    assert.ok((await A.page.textContent('#hideBox')).trim().length > 20);
+  });
+  await ok('the maker sees the code and that it waits for the other phone to open the link', async () => assert.match(await A.page.textContent('#shareWait'), /Waiting for the other phone/));
   await A.page.click('#hideTick');
   const code = await P(A.page, () => document.getElementById('codeShown').textContent);
   await A.page.click('#shareGo');
@@ -99,12 +119,36 @@ try {
 
   // B has never opened the page: from the link, B gives a name and also picks teal, then joins.
   await B.page.goto(`${base}/pair/?room=${code}&lang=tr`);
-  await until(B.page, c => pairState().screen === 'link' && document.getElementById('code').value === c, 'B on the join screen with the code', code);
+  await until(B.page, c => pairState().screen === 'link' && document.getElementById('code').value === c, 'B on the invited screen with the code', code);
+  await ok('a fresh phone opening the link is invited: a name is filled in, Join is the only main button, there is no Make button, and it has not joined yet', async () => {
+    const b = await P(B.page, () => ({ mains: [...document.querySelectorAll('#link button.main')].filter(x => x.getClientRects().length).map(x => x.id), name: document.getElementById('myName').value, link: pairState().link?.status ?? 'off' }));
+    assert.deepEqual(b.mains, ['joinGo']); assert.ok(b.name.length > 0); assert.equal(b.link, 'off');
+    assert.equal(await shown(B.page, '#make'), false); assert.equal(await shown(B.page, '#code'), false);
+  });
+  await shot(B.page, 'b-invited-tr-320');
   await B.page.fill('#myName', 'Bo');
   await B.page.locator('#swMe .swatch').nth(1).click();
-  await ok('the hide tick is only on the phone that made the code', async () => assert.equal(await P(B.page, () => document.getElementById('hideBox').hidden), true));
-  await B.page.click('#joinGo');
-  await both(() => !document.getElementById('checkBox').hidden, 'sees the check pictures');
+  await ok('the hide tick is only on the phone that made the code', async () => assert.equal(await shown(B.page, '#hideTick'), false));
+  await B.page.click('#joinGo'); // the one tap
+  await both(() => document.getElementById('startGo').getClientRects().length > 0, 'sees the check pictures');
+  await ok('the tick stays with the maker until Start (it rides in the profile Start sends), and never shows on the joiner', async () => {
+    assert.equal(await shown(A.page, '#hideTick'), true); assert.equal(await P(A.page, () => document.getElementById('hideTick').checked), true);
+    assert.equal(await shown(B.page, '#hideTick'), false);
+  });
+  await shot(A.page, 'a-check-en'); await shot(B.page, 'b-check-tr-320');
+  // A third phone with a code nobody is at (an old or mistyped link): after Join it says so, offers one next step, and
+  // never shows the Make button or "your code".
+  await ok('a code nobody is at: the reason in plain words, one next step, no Make button', async () => {
+    const C = await phone(browser, 'C', devices['Pixel 7']);
+    await C.page.goto(`${base}/pair/?room=QQZZ&lang=en`);
+    await until(C.page, () => pairState().screen === 'link' && document.getElementById('joinGo').getClientRects().length > 0, 'C invited');
+    await C.page.click('#joinGo');
+    await until(C.page, () => /Nobody else is at this code/.test(document.getElementById('linkStatus').textContent) && document.getElementById('linkStatus').getClientRects().length > 0, 'C told nobody is there');
+    assert.equal(await shown(C.page, '#linkOwn'), true); assert.equal(await shown(C.page, '#make'), false); assert.equal(await shown(C.page, '#codeShown'), false);
+    await shot(C.page, 'c-dead-en');
+    assert.deepEqual(C.errors, []);
+    await C.page.context().close();
+  });
   await ok('pairing: both phones show the same two check pictures', async () => {
     const [a, b] = await Promise.all([A, B].map(X => P(X.page, () => document.getElementById('checkIcons').innerHTML)));
     assert.ok(a.includes('<svg') && a === b);
@@ -337,6 +381,10 @@ try {
   await ok('the server never got a name, colour or detail: no frame from either phone holds one in the clear', async () => {
     const all = [...A.net.wire, ...B.net.wire].map(w => w[1]).join('\n');
     for (const w of ['Ada', '"Bo"', 'teal', 'violet', 'cooks']) assert.ok(!all.includes(w), w);
+  });
+  await ok(`the screen rule held on every screen looked at (${views.length} views)`, async () => {
+    const bad = views.filter(([, a]) => a.why).map(([name, a]) => `${name} (${a.screen}${a.step ? '/' + a.step : ''}): ${a.why}`);
+    assert.deepEqual(bad, []); assert.ok(views.length >= 30, `only ${views.length} views`);
   });
   await ok('no page errors on either phone', async () => { assert.deepEqual([...A.errors, ...B.errors], []); });
 } catch (e) {

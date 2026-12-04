@@ -2,8 +2,8 @@
 
 Served at /pair/. A small game since games PR 725 (graduated from the experiments, 2026-12-02); first slice
 2026-11-30, round 2 (two phones, both sides, colours, about you) 2026-12-02, round 4 (owner feedback: one-screen
-answers, keep going, stop early, hidden guide, argue it out, other games, follow, club) 2026-12-03. Design, lab record
-and pass lines: DESIGN.md.
+answers, keep going, stop early, hidden guide, argue it out, other games, follow, club) 2026-12-03, round 5 (owner:
+the invite entry, fewer choices per screen) 2026-12-04. Design, the screen rule, lab record and pass lines: DESIGN.md.
 
 ## Files
 
@@ -23,8 +23,16 @@ and pass lines: DESIGN.md.
 - check.mjs: Node pass lines, each with a known bad. `node experiments/pair/check.mjs`, then
   `--mutate=alwayshit|oneside|nomix|noadapt|leak|unversioned|unversionedpairs|nomigrate|nocolour|peek|nosalt|trideas|giftword|hideleak|onestop|batchpeek|labname|noextra|trkey|pusherwins|promoflat|followshift|clubopen`,
   each must exit 1.
+  Round 5 adds `twomains|passself|stalerematch|lowcontrast` (27 in all).
+- screen-rule.js: the screen rule, one source for check.mjs (index.html) and the browser checks (the live page).
+- check-harness.mjs: the local server, the real Table class in-process, a phone with the lab and club stood in.
 - link-check.mjs: two browser contexts (Pixel 7 EN, 320x568 TR) against the real Table class in-process:
   `SHOTS=<dir> PLAYWRIGHT=<dir with playwright> node experiments/pair/link-check.mjs`.
+- entry-check.mjs: every way of arriving with `?room=CODE`; `MUTATE=inviteasmake` must fail. `OBSERVE=1` prints what
+  each state shows and asserts nothing.
+- page-check.mjs: one phone, every screen, 320x568 TR and Pixel 7 EN; `MUTATE=trace|blindkeep|answern|oneidea|
+  twomains|selfpass|stale|nobadge` must each fail.
+- The machine is shared: one browser check at a time, each under `timeout 600`.
 
 ## Storage (AGENTS.md: keys and formats never change)
 
@@ -36,6 +44,9 @@ and pass lines: DESIGN.md.
 - Round 4, new: `pair:hide:v1` `{ v, seen, pairs: [pair ids whose guide is hidden] }`, `pair:filled:v1` (details this
   phone filled in for the other player), `pair:extra:v1` `{ v, argues, clubs: { pairId: CLUBCODE } }`. The flow setting
   goes through kit/settings.js. kit/club.js keeps its own `kit:clubs`.
+- Round 5, new: `pair:ui:v1` `{ v, mode: 'one'|'two'|'' }` (the way played last), and in sessionStorage
+  `pair:table:v1` `{ v, code, made, hide }` (this tab's table: who made the code and the tick, so a reload keeps them).
+  `pair:hide:v1`: the `seen` field is still written and read, and no longer gates the tick.
 - kit/room.js keeps its seat key per table code as before.
 
 ## Decisions
@@ -61,13 +72,73 @@ and pass lines: DESIGN.md.
 - The club is offered on two phones only (a one-phone pair has no second phone to join from).
 - Pokes are recorded only while a run is open; taps on the end screen are their own between-runs record.
 
+## Round 5 (2026-12-04): what changed
+
+The screen rule (exact, in screen-rule.js): per view, at most 1 main action, at most 3 actions in all (main, plain
+buttons, `a.button`, Nudge where the bar shows), at most 3 quiet controls (`.quiet`, `.link`). Not counted: inside a
+`.more` area, picks (cards, chips, swatches, argue buttons), toggles that stay (language, sound, settings row, emoji
+bar), one-row controls (`.rowCtl`), pause, the notice line, plain text links. Written first (commit e5c06aa5), where it
+failed on the old menu, link, wait, more and end.
+
+Per screen:
+- Menu: one main button (a saved pair, else the way played last, else Play on this phone), the other way second, one
+  "Names, colours, settings" button that unfolds names, colours, the flow setting, sound, About you and the notes.
+- Two phones: numbered steps, one showing (name and colour, make or join, share, check, start). Back at the bottom left.
+- Invite: its own screen, Join the one main button, "Start my own instead" a quiet link, nothing joined before the tap.
+- Wait: Answer the next one is main, with one line of help; the fun question plain; About you a link.
+- More: Keep going main, See how you did plain, Argue it out quiet; the other-games pick is a bold text link.
+- End: score, then What you found out as the one main button; after it Play again main, sheet and share quiet, club
+  and other games under small headings, Menu as Back.
+- Notes: Back bottom left, Delete all quiet beside it, a status line, "Another idea" per pick that has one.
+- Pass: "<name>, keep the phone" when the holder does not change.
+
+Entry with `?room=CODE`, before (old code, seen with `OBSERVE=1` on the old page) and after:
+1. Fresh phone. Before: the setup screen with Make as the main button, Join a small row, no name. After: "You are
+   invited to play", an animal name filled in, Join the only main button, no Make; one tap joins.
+2. A name, no pair. Before: joined with no tap. After: the same invited screen with the phone's own name; one tap.
+3. Paired with the sender. The old link: straight back to the table (unchanged). A new code from the same friend: the
+   invited screen; joining makes a second saved pair (known limit, kept: the wire has no stable partner identity, and
+   merging by name and colour could hand one pair's hide tick, fills or club to another person).
+4. A code nobody is at. Before: Make main on arrival; after Join, "Your code" with Send the link. After: the invited
+   screen; after Join "Nobody else is at this code yet." with "Make my own code"; it keeps waiting.
+   A full table. Before: "That table already has two phones." with Try again, Play here, Back. After: "That code
+   already has two phones." with "Make my own code" (one tap gives a new code at the share step).
+   The sender has left. Before: "Waiting for the other phone…". After: "Your friend's phone has left this code." with
+   "Make my own code"; it pairs when the sender comes back.
+5. Reloads. The maker while waiting, no name. Before: dumped on setup with Make main. After: back at its table, the code
+   shown. Joiner or maker mid-game: back on the question, before and after.
+
+Own small improvements: "Link copied." for 4 s at the share step and a notice on Share the score; "Waiting for the
+other phone to open the link…" with the code still shown; the way played last is the menu's main button; the maker's
+role and tick survive a reload; the hide tick can be unticked; "Waiting for <name> to tap Start."; a version mismatch
+offers Reload; Enter in the name field goes on; "<name> · change" instead of a name field on a phone that has a name.
+
+Tracker items (each fix has a check that fails on the old behaviour):
+- lab-b0zi (a) Keep and Delete reported success when storage refused: fixed (`blindkeep`). (b) No guard on the input
+  trace: fixed, page-check reads every lab record of a finished game, a sheet and a second run (`trace`). (c) Passing
+  the phone to its holder: fixed (`passself`, `selfpass`); not moot, every question after the first starts with the
+  holder of the one before.
+- lab-ecc1 contrast: fixed, dark ink on coral 4.85:1 and a dark coral ring 4.57:1 (`lowcontrast`). "Answer 1..4":
+  fixed, `aria-labelledby` (`answern`). Lab recording: `trace: false` adds no click listener, so nothing reads them.
+- lab-0x9y the unused second idea: fixed, "Another idea" on kept sheets (`oneidea`). 62 options have one.
+- lab-2d20 item 1 fresh rematch: fixed on one phone (`stalerematch`, `stale`); skipped on two phones, where a changed
+  draw would give a cached old client other questions for the same seed. Item 2 role badges: a colour dot on each row
+  label (`nobadge`); the "face-down card" picture was not built. Items 3 and 4: skipped as asked.
+
+Decisions taken (taste, owner may overrule): a phone with a name also gets the invited screen (one tap) and no longer
+joins on arrival; only the most recent pair is on the menu; the privacy line stays on the menu; the other-games pick
+and the club button are no longer main buttons; "Make my own code" on a failed join is a plain button, not main; the
+step line is hidden outside the five steps.
+
 ## Open taste calls (owner)
 
 5. Argue variant words and the reveal's tone ("Plot twist: ... wins").
 6. How fast the other-games pointer grows (line after the first set, a pick from the third set or game) and the made-up
    "picked for you two" mapping from the pair's trait.
 7. The club offer at the end of the second game together (sooner? later?).
-8. The hide tick shown only after a phone has seen a sheet; the emoji set and nudge limits (10 s, 1.5 s).
+8. The emoji set and nudge limits (10 s, 1.5 s). (The hide tick is always on the making phone since round 5.)
+9. Round 5: whether a named phone should join an invite with no tap again; dark ink on the coral buttons (white fails
+   contrast); menu wording "Names, colours, settings".
 
 1. Gender: keep asking it (it steers nothing today), use it for anything, or drop the question?
 2. Pair profile names ("The Daredevils", "blanket fort builder"): tone right, or plainer?
@@ -115,7 +186,10 @@ and pass lines: DESIGN.md.
   goes to the pair's own table: they will not meet. Use "Play with ... again" on both.
 - check.mjs line 5 now passes when the catalog has no `/pair/` line (the game left the experiments catalog); it still
   fails a line that names a gift.
-- games.json and the catalog still describe one phone; the coordinator updates the small-games card.
+- The small-games card (experiments/small/catalog.js) says "Two phones or one"; kit/games.json has no description.
+  Nothing to change there (read 2026-12-04).
+- Round 5: a phone that cleared its storage and opens its own old link is treated as invited (it has no key for the
+  code). Old words `names`, `linkTitle`, `paired`, `option`, `choices` are still in words.js.
 
 ## Not verified
 
@@ -123,13 +197,17 @@ and pass lines: DESIGN.md.
   in the partner's details (all covered by check.mjs only). One phone "all in one go" and argue on one phone were
   driven once in a scratch run (320x568, Turkish): pass screen, ask, reveal, keep going, argue intro/live/reveal fit,
   the pusher lost, no page errors; that run is not kept as a check.
-- Round 4: the deployed table with wire version 2; the real club server (mocked here); Thumb Duel or other games with
+- Round 4: the deployed table with wire version 2 WAS checked live on 2026-12-03 (two rounds and a joint stop, 0 page
+  errors; reported by the coordinator, not rerun here). Still not verified: the real club server (mocked here); Thumb Duel or other games with
   both phones following (only Paper Pitch was tried); WebKit two-phone; real players' timing; the end card at 320x568 scrolls (Playwright reached its buttons; not tried by hand);
   new Turkish lines not read by a native speaker (unsure: "Minik ip ışıklar", "Şipşak makine", "Kar helvası", "Patiş",
   "zula", "Utanır").
 
-- Live two-phone play against the deployed table (needs the lab-ai deploy with `pair` in TABLE.games); real phones on
-  real networks; WebKit in the two-phone check (Chromium only).
+- Round 5 against the deployed table (the round 4 page was, see above); real phones on real networks; WebKit in the
+  two-phone, entry and page checks (Chromium only); a screen reader reading the answer cards (the attribute is
+  checked, not the speech).
+- Round 5 Turkish, written by the builder; least sure of: `stepOf` "Adım {n} / {of}", `pairsMore` "Kayıtlı eşler",
+  `ownGo` "Kendi oyunumu başlatayım", `startWait`, `passKeep` "{name}, telefon sende kalsın", `st_bad` "Olmadı", `away`.
 - The lab wire re-read (round 1 read every record off the wire; round 2 relies on `trace: false` and check line 10).
 - Every bank question at every size (round 1 swept 5 sizes; round 2 looked at 320x568 and the Pixel 7 only).
 - Turkish written by the builder, not read by a native speaker. Time per game is an estimate, not measured.

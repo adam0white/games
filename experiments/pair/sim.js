@@ -77,9 +77,13 @@ export function mixSeed(seed, details) {
   return h;
 }
 
-export function newGame(bank, { seed = 1, first = 0, names = ['', ''], animals = [0, 1], details = [null, null], colours = ['coral', 'teal'], n = N, flow = 'turns' } = {}) {
+// skip (one phone only): the questions of the game before this one. They are left out while the bank can still fill a
+// game without them; otherwise the draw is the plain one. Two phones never pass it: both phones, and a cached older page,
+// must draw the same questions from the same seed.
+export function newGame(bank, { seed = 1, first = 0, names = ['', ''], animals = [0, 1], details = [null, null], colours = ['coral', 'teal'], n = N, flow = 'turns', skip = [] } = {}) {
   const det = details.map(cleanDetails);
-  const qs = draw(bank, mixSeed(seed, det), det, n);
+  let qs = skip.length ? draw(bank, mixSeed(seed, det), det, n, skip) : [];
+  if (qs.length < n) qs = draw(bank, mixSeed(seed, det), det, n);
   return { qs, seed: seed >>> 0, first: first ? 1 : 0, flow: flow === 'batch' ? 'batch' : 'turns', names: names.map(x => String(x ?? '').trim().slice(0, 14)), animals: animals.slice(0, 2),
     details: det, drawDetails: det.map(d => d && { ...d, tags: d.tags.slice() }), colours: colours.slice(),
     picks: qs.map(() => [null, null]), i: 0, step: 0, phase: 'pass', rev: 0, sets: 1, from: 0, stop: [0, 0], stopped: false };
@@ -95,6 +99,9 @@ export function extend(bank, g, n = EXTRA) {
 // Who answers now on one phone. Turns: alternates by question. Batch: the first player, then the other.
 export const turn = (g, i = g.i, step = g.step) => (g.flow === 'batch' ? (g.first + step) % 2 : (g.first + i + step) % 2);
 export const done = g => g.phase === 'done';
+// One phone, taking turns: the player who answers next is the one who answered last (every question after the first
+// starts with the player who ended the one before). The hand-over card then says "keep the phone", not "hand it to".
+export const keeps = g => g.flow === 'turns' && g.phase === 'pass' && g.step === 0 && g.i > 0;
 export const both = (g, i = g.i) => !!(g.picks[i]?.[0] && g.picks[i]?.[1]);
 
 // A player's two answers for round i: { self, guess } (option ids), and how they were given (meta: ms, changes, which
