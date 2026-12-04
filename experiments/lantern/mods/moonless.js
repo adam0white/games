@@ -2,7 +2,7 @@
 // knob sets how much of the flame the lamp gives as light, all night: ×0.25 is round sixteen's Moonless (light reaches 42% as far at a
 // full flame), ×2 makes a half flame light the river like a full one. The flame burns, fills and fades exactly as ever (the sim steps it
 // on its own scale, r.fuel), and the page's flame meter shows r.fuel, so the time left reads true.
-import { reach } from '../sim.js?v=24';
+import { reach } from '../sim.js?v=25';
 export const CAP = 0.25;
 const lamp = (r, fuel) => Math.min(1, r.v.moonless * fuel);
 export default {

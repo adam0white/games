@@ -18,17 +18,17 @@
 // mods-fit.mjs from measured play, NOTES "Round seventeen"), held between FLOOR and CAP and rounded to hundredths: a step that makes the
 // night easier pays under ×1, a harder one over. A run on no modifiers, or with every knob at its default, steps sim.js exactly as
 // before (stepRun calls step(s, target) and nothing else), so the bots, the parity check and the server's rows are unchanged.
-import { step, create, pace, nightPace, spacingDivisor, swingChance, narrowing, gradeOf, reach, half, GOAL, ICE, ICE_NIGHT2, DT } from '../sim.js?v=24';
-import tide from './tide.js?v=3';
-import spark from './spark.js?v=2';
-import duet from './duet.js?v=2';
-import gale from './gale.js?v=2';
-import moonless from './moonless.js?v=2';
-import drought from './drought.js?v=2';
+import { step, create, pace, nightPace, spacingDivisor, swingChance, narrowing, gradeOf, reach, half, GOAL, ICE, ICE_NIGHT2, DT } from '../sim.js?v=25';
+import tide from './tide.js?v=4';
+import spark from './spark.js?v=3';
+import duet from './duet.js?v=3';
+import gale from './gale.js?v=3';
+import moonless from './moonless.js?v=3';
+import drought from './drought.js?v=3';
 import oneheart from './oneheart.js?v=2';
-import restless from './restless.js?v=2';
-import ice from './ice.js?v=2';
-import skittish from './skittish.js?v=2';
+import restless from './restless.js?v=3';
+import ice from './ice.js?v=3';
+import skittish from './skittish.js?v=3';
 import paceKnob from './pace.js?v=1';
 import flame from './flame.js?v=1';
 import bare from './bare.js?v=1';

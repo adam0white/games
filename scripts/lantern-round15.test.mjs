@@ -3,10 +3,10 @@
 // daily dare link that drops its stats). The pins of what did not change were read from origin/main's code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as S from '../experiments/lantern/sim.js?v=24';
-import { start as startSpark } from '../experiments/lantern/modes/spark-sim.js?v=9';
-import * as Spark from '../experiments/lantern/modes/spark-sim.js?v=9';
-import { riverBits, readRiver } from '../experiments/lantern/dare-river.js?v=10';
+import * as S from '../experiments/lantern/sim.js?v=25';
+import { start as startSpark } from '../experiments/lantern/modes/spark-sim.js?v=10';
+import * as Spark from '../experiments/lantern/modes/spark-sim.js?v=10';
+import { riverBits, readRiver } from '../experiments/lantern/dare-river.js?v=11';
 import { lanternBots } from '../workers/lab-ai/src/bots.mjs';
 
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 5e-4, `${msg}: ${a} is not ${b}`);

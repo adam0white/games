@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=24';
-import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=11';
+import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=25';
+import { againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=12';
 import { policies } from './policies.mjs';
 
 function practice(seed = 2026) {

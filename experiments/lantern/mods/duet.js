@@ -3,7 +3,7 @@
 // within SNAG seconds or it costs a heart. On the main river the left boat is Lantern's own boat (the sim moves it, and its rocks, banks
 // and embers count as ever); this module moves the right boat, ties the rope, checks the right hull against rocks and banks, and nets
 // embers between the boats. The river runs at SLOW of its pace so two thumbs have time, as the mode's river did.
-import { centre, half, boat, pace, DT } from '../sim.js?v=24';
+import { centre, half, boat, pace, DT } from '../sim.js?v=25';
 import { blow } from './util.js?v=2';
 
 export const SNAG = 0.5, ROPE = 0.45, MIN_GAP = 0.022 * 2.2, NET_Y = 0.045, NET_X = 0.025, SLOW = 0.85, START_GAP = 0.07;

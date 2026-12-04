@@ -1046,7 +1046,7 @@ const GAMES = {
       await serve({ t: 'roster', ids: [1, 2] }); await serve({ t: 'round', seed: 12345, start: await page.evaluate(() => Date.now() + 1500) });
       await until(page, () => window.lanternState().screen === 'play' && window.lanternMode().phase === 'countdown', 'the round counts down');
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('raceCount')).display), 'grid', 'the countdown shows');
-      const hearts = await page.evaluate(async () => { const { create } = await import('/lantern/sim.js?v=24'), m = window.lanternMode(), s = window.lanternSim(); return [s.hearts, create(m.seed, m.night, false, []).hearts, s.powers.length]; });
+      const hearts = await page.evaluate(async () => { const { create } = await import('/lantern/sim.js?v=25'), m = window.lanternMode(), s = window.lanternSim(); return [s.hearts, create(m.seed, m.night, false, []).hearts, s.powers.length]; });
       assert.deepEqual(hearts.slice(0, 2), [hearts[1], hearts[1]], 'a race starts bare: no stats');
       await until(page, () => window.lanternMode().phase === 'race', 'the race starts', 6000);
       await page.evaluate(() => { const s = window.lanternSim(); s.safe = 1e9; s.rocks = []; s.next = Infinity; });
@@ -1815,7 +1815,7 @@ const GAMES = {
     for (const bad of ['k2j9x.0.1', 'k2j9x.100001.1', 'k2j9x.101.129']) { await page.goto(`${base}/lantern/?lang=en&dare=${bad}`); await until(page, () => window.lanternState, 'load'); assert.ok(await page.isHidden('#dareCard'), `${bad}: a score the mode cannot make shows no dare`); }
     // A tower dare: the same level from the same floor, scored in percent; the player's own climb is untouched.
     await page.evaluate(() => { localStorage.setItem('lantern-tower-at', '4'); localStorage.setItem('lantern-tower-floor', '0'); });
-    const tower = await page.evaluate(async () => { const { riverBits } = await import('/lantern/dare-river.js?v=10'); const { create } = await import('/lantern/sim.js?v=24'); return riverBits(create(99, 2, 'tower', [], {}, 12, 0), 2); });
+    const tower = await page.evaluate(async () => { const { riverBits } = await import('/lantern/dare-river.js?v=10'); const { create } = await import('/lantern/sim.js?v=25'); return riverBits(create(99, 2, 'tower', [], {}, 12, 0), 2); });
     await page.goto(`${base}/lantern/?lang=en&dare=2r.19.${tower}.Sam`);
     await until(page, () => window.lanternState, 'load'); assert.ok(await page.isHidden('#dareCard'), 'a score below the starting floor is invalid');
     await page.goto(`${base}/lantern/?lang=en&dare=2r.40.${tower}.Sam`); await until(page, () => !document.getElementById('dareCard').hidden, 'a tower dare');
@@ -1854,7 +1854,7 @@ const GAMES = {
       finally { Math.random = random; }
     });
     const practice = await page.evaluate(async () => {
-      const { centre, half } = await import('/lantern/sim.js?v=24');
+      const { centre, half } = await import('/lantern/sim.js?v=25');
       const river = window.lanternSim(), firstX = river.x, limit = performance.now() + 65000;
       const keyEvent = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
       let held = '', failure, passed, rockAt;
@@ -3505,7 +3505,7 @@ const GAMES = {
     for (let i = 0; i < 6 && (await page.evaluate(() => window.lanternState().tutor)) === 0; i++) { const key = i % 2 ? 'ArrowRight' : 'ArrowLeft'; await page.keyboard.down(key); await sleep(700); await page.keyboard.up(key); }
     await until(page, () => window.lanternState().tutor === 1, 'the ember step', 10000);
     const still = await page.evaluate(async () => {
-      const S = await import('./sim.js?v=24'), c = document.getElementById('c'), s = window.lanternSim(), unit = window.lanternState().unit, gain = 1.3, end = performance.now() + 30000;
+      const S = await import('./sim.js?v=25'), c = document.getElementById('c'), s = window.lanternSim(), unit = window.lanternState().unit, gain = 1.3, end = performance.now() + 30000;
       const frame = () => new Promise(d => requestAnimationFrame(d));
       const ev = (type, x, id) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: true, clientX: x, clientY: innerHeight * 0.7, bubbles: true, cancelable: true }));
       let fx = innerWidth / 2; ev('pointerdown', fx, 7);
@@ -3769,7 +3769,7 @@ const GAMES = {
     await sleep(800);
     // 8. The HUD and the pause card give the same Dawn %: the progress is moved on just before the pause, with no frame between.
     const dawn = await page.evaluate(async () => {
-      const { progress } = await import('/lantern/sim.js?v=24'), s = window.lanternSim(), goal = (s.y + s.bonus) / progress(s);
+      const { progress } = await import('/lantern/sim.js?v=25'), s = window.lanternSim(), goal = (s.y + s.bonus) / progress(s);
       s.bonus += 0.013 * goal; document.getElementById('pause').dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, cancelable: true }));
       return [document.getElementById('big').textContent, document.getElementById('line').textContent];
     });
@@ -3935,7 +3935,7 @@ const GAMES = {
     assert.equal(await page.evaluate(() => localStorage.getItem('lantern-intro')), '["endless","tower"]');
     // 12. The practice's field rock: a boat carried off its lane without the player's steering is told it drifted (tutorial.js, as the page loads it).
     const why = await page.evaluate(async () => {
-      const T = await import('./tutorial.js?v=11'), S = await import('./sim.js?v=24'), s = S.create(2026, 1, false, []), tutor = T.createTutor(); T.startTutor(s, tutor); const start = s.x;
+      const T = await import('./tutorial.js?v=11'), S = await import('./sim.js?v=25'), s = S.create(2026, 1, false, []), tutor = T.createTutor(); T.startTutor(s, tutor); const start = s.x;
       const aim = () => { if (tutor.at === 0) return start + 0.19; if (!tutor.item) return s.x; const { x, y } = tutor.item, c = S.centre(s, y); return tutor.at === 4 ? c + (x > c ? -1 : 1) * S.half(s, y) * 0.51 : x; }; // as tutorial.test.mjs steers
       for (let i = 0; i < 4000 && !(tutor.at === 5 && tutor.field); i++) { const w = aim(); if (Math.abs(w - s.x) > 0.014) tutor.steering = true; T.stepTutor(s, tutor, w); }
       if (!(tutor.at === 5 && tutor.field)) return 'never reached the field rock';
@@ -4024,7 +4024,7 @@ const GAMES = {
     // 6. A reason in the practice is said once: missing embers again and again said "Missed that one." each time.
     await page.setViewportSize(upright); await open('en'); await page.evaluate(() => document.getElementById('toTutor').click()); await until(page, () => window.lanternState().playing, 'the practice');
     const missed = await page.evaluate(async () => {
-      const { centre, half } = await import('/lantern/sim.js?v=24');
+      const { centre, half } = await import('/lantern/sim.js?v=25');
       const river = window.lanternSim(), firstX = river.x, limit = performance.now() + 40000, said = [], say = document.getElementById('say');
       const keyEvent = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
       let held = '', last = '';

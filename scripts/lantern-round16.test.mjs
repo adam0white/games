@@ -4,8 +4,8 @@
 // links write knobs= (old mods= links still decode). Each change is listed in NOTES "Round seventeen".
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as S from '../experiments/lantern/sim.js?v=24';
-import * as M from '../experiments/lantern/mods/index.js?v=3';
+import * as S from '../experiments/lantern/sim.js?v=25';
+import * as M from '../experiments/lantern/mods/index.js?v=4';
 
 const story = (n, stats = {}) => S.create(1, n, false, [], stats);
 const within = (got, want, tol, msg) => assert.ok(Math.abs(got - want) <= tol * Math.abs(want), `${msg}: measured ${got}, card ${want}`);

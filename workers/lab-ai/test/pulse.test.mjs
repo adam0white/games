@@ -5,8 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleBoard, handlePulse, validateScore, shownName, boardTop, boardPut, boardRemove, boardBots, boardPulse, peopleToday, BOARD, DAILY, LIMITS, DEFAULT_LIMITS, limitsFor, BOT_NAMES, FEED, PULSE_GAMES, PEOPLE, botStamp } from '../src/board.mjs';
 import { existsSync } from 'node:fs';
 import { lanternBots, daySeed, seederFor, BOT_RUN, PROVERS } from '../src/bots.mjs';
-import { create, dailyRiver, dailyLoadout, step, score } from '../../../experiments/lantern/sim.js?v=24';
-import { policies } from '../../../experiments/lantern/policies.mjs?v=4';
+import { create, dailyRiver, dailyLoadout, step, score } from '../../../experiments/lantern/sim.js?v=25';
+import { policies } from '../../../experiments/lantern/policies.mjs?v=5';
 
 // Per-game limits, bot rows, the feed and /lab-api/pulse (2026-11-30). The Board class runs here as it does in the
 // Worker (index.mjs loaded with a stand-in for the platform base class, as table.test.mjs does), on real SQLite.

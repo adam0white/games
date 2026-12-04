@@ -3,7 +3,7 @@
 // share of the lone rocks swing from bank side to bank side from the start (100% is round sixteen's Restless rocks), so no gap stays where
 // you saw it. A rock with a second rock beside it stays put, so a row always keeps a way through, and an ember or power a swinging rock
 // would sweep over is taken out, as sim.js does for its own.
-import { centre, half } from '../sim.js?v=24';
+import { centre, half } from '../sim.js?v=25';
 import { frac } from './util.js?v=2';
 const SEEN = new WeakSet();
 export default {
