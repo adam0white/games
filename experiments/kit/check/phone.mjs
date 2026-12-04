@@ -2679,8 +2679,20 @@ const GAMES = {
     await until(page, () => !document.getElementById('againRow').hidden, 'buy again is offered');
     await page.evaluate(() => document.getElementById('againStats').click()); await sleep(200);
     assert.match(await page.textContent('#againSpend'), /Not enough embers/, 'a short buy-again says why');
-    // 12. Spark: the near-rock label for every player, with no setting to find.
+    // 12. Spark: the near-rock label for every player, with no setting to find. Before, it showed only when no sound ran; here the sound
+    // context reports running and the label must still name the rock.
     assert.equal(await page.$('#settings [data-setting="sparkLabel"]'), null, 'no Spark label setting');
+    const loud = await page.context().browser().newContext({ viewport: size0 });
+    try {
+      await loud.addInitScript(() => { const A = window.AudioContext || window.webkitAudioContext; if (A) Object.defineProperty(A.prototype, 'state', { get: () => 'running', configurable: true }); });
+      await loud.route('**/lab-api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[]}' }));
+      const q = await loud.newPage();
+      await q.goto(`${base}/lantern/?lang=en`); await q.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, returning);
+      await q.goto(`${base}/lantern/?mode=spark&lang=en`); await until(q, () => window.lanternState?.().screen === 'mode' && window.lanternMode(), 'Spark');
+      await q.click('#modePlay'); await until(q, () => window.lanternState().screen === 'play' && window.lanternState().playing, 'a Spark run with its sound running');
+      await q.evaluate(() => { window.__near = setInterval(() => { const e = window.lanternSpark(); if (!e || e.s.over) return; const s = e.s; s.safe = 1e9; s.rocks = [{ x: s.x - 0.1, x0: s.x - 0.1, y: s.y + 0.1, y0: s.y + 0.1, rad: 0.03, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false }]; }, 30); });
+      await until(q, () => /Rock left/.test(document.getElementById('sparkNear')?.textContent ?? ''), 'a near rock is named while the sound runs', 4000);
+    } finally { await loud.close(); }
     // 13. ?daily=1 opens Today's river; from 2026-12-10 everyone races the same boat, and personal stats stay in the save.
     await open({ ...returning, 'lantern-stats': '{"calm":2}' }, '?daily=1&lang=en'); await until(page, () => window.lanternState().screen === 'dayStart', '?daily=1 opens Today\'s river');
     await page.clock.setFixedTime(Date.parse('2026-12-11T12:00:00Z'));
