@@ -389,7 +389,7 @@ const LOOKS = {
       const today = document.getElementById('today'); // on a phone too since 2026-12-04, so the dailies start on the first screen
       const todayRoom = today ? today.offsetHeight + parseFloat(getComputedStyle(today).marginTop) + 4 : 0;
       const stripRoom = dots.offsetHeight + parseFloat(getComputedStyle(dots).marginTop) + 4;
-      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : roomy.matches ? 232 : 200, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
+      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
     let refit = 0; const resized = () => { fit(); cancelAnimationFrame(refit); refit = requestAnimationFrame(fit); };

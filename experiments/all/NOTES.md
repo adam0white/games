@@ -720,7 +720,7 @@ is similar between games."
   the screen's edges; nine picks need 396 px, so under that width the row scrolls sideways and the page keeps the
   game showing in view. A swipe on the picture and the arrows (desktop) turn the games too.
 - Today row: the Trailer's picture now gives up the Today row's height on phones as well (it did only from 700 px),
-  down to a 200 px picture, and is measured again when the row fills in. Measured: at 390 by 844 the whole row is on the
+  down to a 232 px picture, and is measured again when the row fills in. Measured: at 390 by 844 the whole row is on the
   first screen (it ended 46 px under it before). At 390 by 664 (a phone browser with its bars showing) and 320 by 568
   the strip is the last thing on the first screen and the row starts right under it.
 - Details: every game shows two facts and then who plays on a row of its own, so the words under every picture take
