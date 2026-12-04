@@ -2662,8 +2662,8 @@ five plain runs. The factors come from `experiments/lantern/mods-fit.mjs` (commi
   loadout / owner's: night 1 100% / 100%, night 10 25% / 85%, night 25 31% / 88%, night 50 11% / 85%; embers a minute 32.8, 35.0, 44.0,
   48.2 (new). The owner's loadout clearing night 50 is plausible; how close the new-player rates are to people is not measured.
 - 80 seeds a cell; nights 1, 10, 25, 50; a new loadout and the owner's (`hearts 2, calm 3, wick 3, pull 3`); rim on; 57 steps; 93 s.
-- `pay` = geomean over cells of (plain embers a minute / step embers a minute), floored at 0.5. `risk` = geomean of (plain dawn rate /
-  step dawn rate), floored at 0.05. Factor = round to 0.05 of clamp(0.1, 4, pay x risk).
+- `pay` = geomean over cells of (plain embers a minute / step embers a minute), floored at 0.5. `risk` = geomean of (plain progress /
+  step progress), progress being the share of the river ridden, floored at 0.05 (not dawns: clear rates saturate). Factor = round to 0.05 of clamp(0.1, 4, pay x risk).
 - Spark and Moonless change light, which the rim-on bot partly ignores, so their factor is the square root of the rim-on and rim-off
   (`@dark`) products.
 - Bare night is hand-set (1.1, 1.2, 1.35, 1.5): the bot reads no HUD, so it cannot price hiding it.
@@ -2738,7 +2738,8 @@ carry `?knobs=` (two base-36 characters per entry: bit, step); old `?mods=` bitm
   3D plain 3.0/7.2 -> 2.5/6.2. The ms numbers are noisy (the after run shared the machine with bots); the calls are the reliable part.
   The fix: the Tide channel is one polygon with one gradient, the flecks one path, the lees a cached sprite, and wind draws nothing when
   calm. The counted-work check: `lantern-round17.test.mjs` counts paint operations (fill, stroke, drawImage, fillRect, gradients) of the
-  modifier layer on a stub canvas: before 115, now 8, the test allows 25.
+  modifier layer on a stub canvas: before 115, now 9 (8 before the two-layer Tide channel), the test allows 25. The perf.mjs
+  figures above were taken before the Tide water and channel changes.
 - Duet in first person: the run switches to the chase view (not saved) with a one-line notice. Why: at the boat's row the first-person
   view spans about +-0.04 river widths and the rope holds the boats 0.1 to 0.4 apart, so the second boat would be off screen.
 - Compact menu at 360x640, Turkish, dare open: the dare row wraps to two lines; Settings clears the boat by 21.3 px (tr), 19.6 px (en).
@@ -2792,18 +2793,28 @@ life, x2 Pace, 0.8 ice); Pace pricing (slow pays 4x); the unlock night of each i
 Surprise me's 0.7-2.5 range; Duet's chase-view switch over drawing a second first-person boat.
 
 **Test changes.** `scripts/lantern-round16.test.mjs` now reads the knob API: rewards are prices at the legacy step, `reward(all) <= CAP`,
-dare links use `knobs=`. The round-sixteen phone check reads steppers and the new totals text ("Tide x1, Wind 30% · Embers xN").
+dare links use `knobs=`. The round-sixteen phone check reads steppers and the new totals text ("Tide x1, Wind 30% · Embers xN") and
+ends its stacked run with 40 embers (a ×0.84 pick on 10 embers can round to no part). Older phone checks read the new schedule: `lantern`
+(a fresh save holds no `lantern-open-before`), owner calls (flame at dawn 1, race 2, endless 3; night 3 opens all three), round ten
+(13 knobs in group order; Tide's row says dawn 7), round eleven (the first dawn opens Pass the Flame), round fifteen (Modifiers open at
+dawn 4). The compact-menu check now waits two frames before measuring: `menuRoom()` drops a line one frame after a layout change by
+design, and under load the check measured inside that frame (a `riverLine overlaps the boat` failure, passing alone). It still fails
+if a line overlaps after the page has laid out. Round twelve's result now also reports `over`, `same`, `playing` and `screen`.
 
-**Versions.** words.js 28, mods/index.js 2, mods/draw.js 2, changed modules 2, new modules (pace, flame, bare) and prices.js 1.
+**Versions.** words.js 29; mods/index.js 3; mods/draw.js 3; mods/tide.js 3; prices.js 2; other changed modules 2; new modules (pace,
+flame, bare) and unlocks.js 1; modes spark, tide, duet, race 30, flame 24 (their words import changed).
 
 **Unverified.** Prices against people (bot constants are assumptions); phone frame times (desktop headless only); Turkish strings read by a
 native speaker; the dawn card's "now open" line and the Spark button at the end were checked in code and node, not watched on a phone.
 
-**Results (final tree, 2026-12-04).** Node tests 394 pass; lab-ai 163 pass (workers/, sim.js and policies.mjs unchanged against
-bef12156, no lab-ai deploy needed); `npm run check:lane` exit 0; `bots.mjs parity` (P1 0 of 357,452 ticks differ; P2 240 of 240) and
-`bots.mjs 30` exit 0; `first-minute.mjs` and the five mode bots exit 0. Phone `lantern`: WebKit 34 of 34; Chromium 33 of 34, the one
-failure `lantern round twelve` ("no rock under the HUD", under 0). Unresolved: that check's count of rock-frames under the HUD swings
-from 0 to about 290 between runs on this branch and on origin/main bef12156 alike (three origin runs: 30 and 54 at one size each), so it
-is a flaky precondition, not a regression shown here; it passed 3 of 3 alone on this branch. Its result now also reports `over`, `same`,
-`playing` and `screen` so the next failure says whether the run had ended. The new `lantern round seventeen` check fails on origin/main
-(first failure "an old save keeps its step") and passes here.
+**Results (final tree, 2026-12-04, all rerun after the unlock table and Tide commits).** Node tests 394 pass; lab-ai 163 pass
+(workers/, sim.js and policies.mjs unchanged against bef12156, no lab-ai deploy needed); `npm run check:lane` exit 0; `bots.mjs parity`
+(P1 0 of 357,452 ticks differ; P2 240 of 240) and `bots.mjs 30` exit 0; `first-minute.mjs` and the five mode bots exit 0. Phone
+`lantern`: Chromium 34 of 34 (load 3.5 at start); WebKit 34 of 34 on the tree before the last phone-check edits, and `lantern round
+seventeen` passes on WebKit on the final tree. The new `lantern round seventeen` check fails on origin/main (first failure "an old save
+keeps its step").
+Unresolved: `lantern round twelve` failed with "no rock under the HUD" (under 0) in 4 of 6 earlier full Chromium runs on this branch,
+mostly under load 5-11; alone it passed 6 of 6 here (lows of 2 and 3 rock-frames at one size) and 3 of 3 on origin/main (lows 30 and
+54); the final full run passed with 263-289. No failing run was caught with the new diagnostic (`over`, `same`, `playing`, `screen`), so
+whether the run had ended, or the HUD boxes were filtered out, is not known. Bare night's CSS acts only when body `data-bare` is 1-4
+(0 on these runs), but that is read from code, not measured. Not shown to be a flake or a regression.

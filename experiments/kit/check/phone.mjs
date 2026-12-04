@@ -2628,6 +2628,13 @@ const GAMES = {
     const gap = await page.evaluate(() => { const { unit, row } = window.lanternState(); return innerHeight * row - unit * 0.09 - document.getElementById('toSettings').getBoundingClientRect().bottom; });
     assert.ok(gap >= 12, `Settings clears the boat by ${gap.toFixed(1)} px`);
     await page.setViewportSize(size0);
+    // 7b. A round-sixteen save past its first dawn (night 3, no lantern-open-before) keeps every modifier round sixteen had open, though
+    // the new schedule opens Thin ice at dawn 8 and Spark at 9; the list is kept once under lantern-open-before.
+    await open({ ...base0, 'lantern-night': '3' }); await menuUp();
+    const kept = JSON.parse(await key('lantern-open-before') ?? 'null');
+    assert.ok(Array.isArray(kept) && ['mods', 'tide', 'spark', 'duet', 'gale', 'moonless', 'drought', 'oneheart', 'restless', 'ice', 'skittish'].every(id => kept.includes(id)), `the old save's list is kept (${JSON.stringify(kept)})`);
+    await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
+    assert.deepEqual(await page.$$eval('#modList .modRow.shut', rows => rows.map(r => r.dataset.mod).sort()), ['bare', 'flame', 'pace'], 'only the new knobs wait for their dawn');
     // 8. The owner's night-50 runs: Tide takes rocks out of its channel, and the night card and Tide's row say how many.
     await open({ ...base0, 'lantern-night': '50', 'lantern:set:knob_tide': 'x1' }); await menuUp();
     await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
