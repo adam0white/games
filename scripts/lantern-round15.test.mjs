@@ -49,7 +49,9 @@ function fingerprint(s) {
 test('the endless river, today\'s river and later nights keep their rivers', () => {
   assert.equal(fingerprint(S.create(7, 1, true, [], {})), '8 67.658746 null');
   assert.equal(fingerprint(S.dailyRiver(7, [], {})), '8 67.658746 null');
-  assert.equal(fingerprint(S.create(7, 5, false, [], {})), '14 78.007166 dawn');
+  // Round eighteen-A changed story nights from night 5 on (the waterfall and its rock-free stretch; NOTES "Round eighteen-A"): night 5's
+  // river is pinned anew. The endless river and today's river above are unchanged.
+  assert.equal(fingerprint(S.create(7, 5, false, [], {})), '20 78.018794 dawn');
 });
 
 test('Spark\'s speed runs from night 1 to night 6 along the log grade, each step no larger than the one before', () => {

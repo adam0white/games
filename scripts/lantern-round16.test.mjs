@@ -81,7 +81,8 @@ test('the night card\'s embers and sight match the sim: Drought leaves about hal
     let n = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const s = S.create(seed, 10, false, [], {}), r = M.startRun(s, ids), seen = new WeakSet();
-      for (let i = 0; i < 2400 && !s.over; i++) { s.hearts = 9; s.safe = 9; M.stepRun(r, S.centre(s, s.y + 0.3)); for (const e of s.embers) if (e.kind === 'ember' && !seen.has(e)) { seen.add(e); if (s.embers.includes(e)) n++; } }
+      // Round eighteen-A: the flame is held too, so both runs ride the same stretch (a Drought run used to go dark early and count fewer).
+      for (let i = 0; i < 2400 && !s.over; i++) { s.hearts = 9; s.safe = 9; s.light = 1; M.stepRun(r, S.centre(s, s.y + 0.3)); for (const e of s.embers) if (e.kind === 'ember' && !seen.has(e)) { seen.add(e); if (s.embers.includes(e)) n++; } }
     }
     return n;
   };

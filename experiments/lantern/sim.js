@@ -107,11 +107,14 @@ export function half(s, y) {
   if (s.endless) return Math.max(0.16, 0.27 - 0.07 * k - 0.012 * Math.max(0, y / GOAL - 1));
   return 0.27 - 0.07 * k - 0.035 * Math.max(0, (k - 0.88) / 0.12) - narrowing(s);
 }
-// The waterfall: a short stretch of fast water, from night 5 at the halfway mark and every 60 units of the endless river.
+// The waterfall: a short stretch of fast water, from night 5 at the halfway mark and every 60 units of the endless river. fall() is how
+// strong it is here, 0 to 1. Round eighteen-A (owner: "make the speed up more gradual so it's not jumpy"): on a story night it is a raised
+// cosine over the night's fallLen (6 river units), so the speed rises from nothing with no sudden step, to fallPeak (+45%) at its middle.
+// The endless river, Today's river and the tower keep the old half sine over 3 units at +70%, so their rivers and boards are unchanged.
 export function fall(s, y) {
   let d;
   const T = nightRow(s);
-  if (T) { const at = T.falls.findLast(f => y > GOAL * (f - 0.1)) ?? T.falls[0]; if (at === undefined) return 0; d = y - GOAL * at; return d >= 0 && d < T.fallLen ? T.fallPeak / 0.7 * Math.sin(d / T.fallLen * Math.PI) : 0; }
+  if (T) { const at = T.falls.findLast(f => y > GOAL * (f - 0.1)) ?? T.falls[0]; if (at === undefined) return 0; d = y - GOAL * at; return d >= 0 && d < T.fallLen ? Math.sin(d / T.fallLen * Math.PI) ** 2 : 0; }
   if (s.endless) d = (y + 20) % 60; else if (s.stage >= 16 && y > GOAL * 0.7) d = y - GOAL * 0.8; else if (s.stage >= 5) d = y - GOAL * 0.5; else return 0;
   return d >= 0 && d < 3 ? Math.sin(d / 3 * Math.PI) : 0;
 }
@@ -122,7 +125,7 @@ export function pace(s) {
   const T = nightRow(s); if (T) return T.pace * s.hard;
   return storyPace(D) * s.hard;
 }
-const forwardSpeed = (s, p) => (0.62 + 0.62 * Math.min(1, s.y / GOAL)) * p * (1 + 0.7 * fall(s, s.y));
+const forwardSpeed = (s, p) => (0.62 + 0.62 * Math.min(1, s.y / GOAL)) * p * (1 + (nightRow(s)?.fallPeak ?? 0.7) * fall(s, s.y));
 export function speed(s) { return forwardSpeed(s, pace(s)) * (s.boost ? 1.8 : 1) * s.calm; }
 
 // Tabulate the distance of a boat at normal speed, including waterfalls, using the same ticks as step.
