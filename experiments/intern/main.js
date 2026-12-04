@@ -9,7 +9,7 @@ import { read, write } from '../kit/save.js';
 import { SAVE, load, latest, envelope, clock as wallClock } from './save.js';
 import { STOP, TRAY, SURE, LEVEL, FLOOR, words as lineWords, table as lineTable, account as lineAccount, handoffStatus, signed, view as lineView } from './company.js';
 import { lab, agentRun } from '../kit/lab.js';
-import { home } from '../kit/home.js';
+import { home, hubLink } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
 import { sound } from '../kit/audio.js';
 import { feedback } from '../kit/fx.js';
@@ -21,7 +21,8 @@ const BENCH_KEYS = new Set(['open', 'adjust', 'test', 'next']);
 const CHIME = [523, 587, 659, 784, 880, 1047];
 const $ = id => document.getElementById(id);
 const recorder = lab('intern', { lang });
-const rec = home(recorder, { lang, slug: 'intern', back: ['#back'] });
+const rec = home(recorder, { slug: 'intern' });
+hubLink('#back', { lang });
 const options = settings('intern', {
   theme: { values: THEME_IDS, def: 'lamp' },
   look: { values: ['print', 'blueprint'], def: 'print' },

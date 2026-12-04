@@ -17,16 +17,18 @@ Small, original browser games for a phone or a computer. Nothing to install: ope
 | <img src="docs/screenshots/game-cinderhill.webp" width="90" alt="Cinderhill"> | [Cinderhill](https://play.adamwhite.work/cinderhill/) | Dig a nest, draw scent trails to food, and outlast a rival ant colony. | Solo, a friend by link |
 | <img src="docs/screenshots/game-ant-promotion.webp" width="90" alt="Ant Promotion"> | [Ant Promotion](https://play.adamwhite.work/ant-promotion/) | Start as an ant, eat weaker animals, and pick what you become next. | Solo |
 | <img src="docs/screenshots/game-exile.webp" width="90" alt="Exile"> | [Exile](https://play.adamwhite.work/exile/) | Build a forest camp, fend off a raid, then march on your brother's keep. | Solo, on a computer |
+| <img src="experiments/all/previews/defence-s.webp" width="90" alt="Body Defense"> | [Body Defense](https://play.adamwhite.work/defence/) | Hold five places in one small body with immune cells you open, grow and signal. | Solo |
+| <img src="experiments/all/previews/intern-s.webp" width="90" alt="Intern to CEO"> | [Intern to CEO](https://play.adamwhite.work/intern/) | Repair a lamp, teach your job, then run a street, a town and a company. | Solo |
 
 ## Small games
 
-[play.adamwhite.work/small/](https://play.adamwhite.work/small/) holds 26 short games, most of them a few minutes a level, in English and Turkish. Each night the page picks three: a quick one, one to think about and one to end on.
+[play.adamwhite.work/small/](https://play.adamwhite.work/small/) holds 24 short games, most of them a few minutes a level, in English and Turkish. Each night the page picks three: a quick one, one to think about and one to end on.
 
 <img src="docs/screenshots/small.webp" width="640" alt="The small games page with tonight's three games">
 
 - **Quick:** [Night Bells](https://play.adamwhite.work/small/night-bells/), [Pour](https://play.adamwhite.work/small/wild-pour/), [Podwire](https://play.adamwhite.work/small/night-podwire/), [Face Shift](https://play.adamwhite.work/small/wild2-face-shift/), [Fix-It Stall](https://play.adamwhite.work/fixit/), [Follow Me](https://play.adamwhite.work/ducklings/), [Harvest Morning](https://play.adamwhite.work/harvest/), [Thumb Duel](https://play.adamwhite.work/duel/), [Know Each Other](https://play.adamwhite.work/pair/).
-- **Think:** [Night Channels](https://play.adamwhite.work/small/night-channels/), [Night Sand](https://play.adamwhite.work/small/night-sand/), [Splitlight](https://play.adamwhite.work/small/night-splitlight/), [Firefly Ring](https://play.adamwhite.work/small/ring/), [Paper Pitch](https://play.adamwhite.work/small/pitch/), [Alibi](https://play.adamwhite.work/alibi/), [Grapevine](https://play.adamwhite.work/grapevine/), [Borrowed Time](https://play.adamwhite.work/borrowed/), [Night Flock](https://play.adamwhite.work/flock/), [Night Vine](https://play.adamwhite.work/vine/), [Two Advisors](https://play.adamwhite.work/advisors/), [Body Defence](https://play.adamwhite.work/defence/).
-- **Calm:** [Saltplate](https://play.adamwhite.work/small/night-saltplate/), [Carbon Cabinet](https://play.adamwhite.work/small/night-rubbing/), [Thankful Garden](https://play.adamwhite.work/small/thankful/), [Seed Sling](https://play.adamwhite.work/sling/), [Intern to CEO](https://play.adamwhite.work/intern/).
+- **Think:** [Night Channels](https://play.adamwhite.work/small/night-channels/), [Night Sand](https://play.adamwhite.work/small/night-sand/), [Splitlight](https://play.adamwhite.work/small/night-splitlight/), [Firefly Ring](https://play.adamwhite.work/small/ring/), [Paper Pitch](https://play.adamwhite.work/small/pitch/), [Alibi](https://play.adamwhite.work/alibi/), [Grapevine](https://play.adamwhite.work/grapevine/), [Borrowed Time](https://play.adamwhite.work/borrowed/), [Night Flock](https://play.adamwhite.work/flock/), [Night Vine](https://play.adamwhite.work/vine/), [Two Advisors](https://play.adamwhite.work/advisors/).
+- **Calm:** [Saltplate](https://play.adamwhite.work/small/night-saltplate/), [Carbon Cabinet](https://play.adamwhite.work/small/night-rubbing/), [Thankful Garden](https://play.adamwhite.work/small/thankful/), [Seed Sling](https://play.adamwhite.work/sling/).
 
 ## Story games
 

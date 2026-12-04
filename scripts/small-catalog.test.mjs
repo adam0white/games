@@ -40,8 +40,8 @@ const COUNTS = {
   vine: async () => (await top('vine/sim.js')).BEDS,
   sling: async () => (await top('sling/sim.js')).LEVELS,
 };
-// Games without a level total in the catalogue. Body Defence derives its progress from campaign marks in marks.js.
-const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift', 'advisors', 'defence', 'pair', 'intern']);
+// Games without a level total in the catalogue.
+const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift', 'advisors', 'pair']);
 // The ten games that joined on 2026-11-29 and kept their own addresses.
 const ARRIVALS = ['alibi', 'borrowed', 'grapevine', 'fixit', 'ducklings', 'vine', 'flock', 'harvest', 'sling', 'duel'];
 
@@ -207,11 +207,9 @@ const played = {
   pitch: { 'pitch:v1': { played: 1 } },
   ring: { 'ring:v1': { nights: 1 } },
   'wild2-face-shift': { 'wild2-face-shift:booth': { v: 1, runs: 1 } },
-  // the four of 2026-12-02, in the formats their code writes on main that day
+  // The two remaining arrivals of 2026-12-02, using the save formats they wrote that day.
   advisors: { 'advisors:prefs': { v: 1, sound: true, seasons: 1 }, 'advisors:season:v3': { v: 3, seasons: [{ seed: 5, acts: ['w', 'c'], r: 3 }] } },
-  defence: { 'defence:prefs': { v: 1, sound: true, runs: 1, wins: 0, best: 0 } },
   pair: { 'pair:prefs': { v: 1, sound: true, games: 1, names: ['', ''] } },
-  intern: { 'intern:run:v1': { state: { v: 1, seed: 3, stage: 2, done: false, worlds: 0 }, at: 0, revision: 4, theme: 'lamp' } },
 };
 const NO_PROGRESS = {};
 test('every small game has a progress reader in marks.js that sees play in its own saves', () => {
@@ -257,29 +255,29 @@ test('the four of 2026-12-02 count what their saves say was done', () => {
   assert.deepEqual(progress('advisors'), { score: 9, of: null }, 'Two Advisors: a new village keeps the seasons finished before; never Finished');
   seed({ 'advisors:season:v1': { v: 1, seed: 5, acts: ['w', 'c'] } });
   assert.equal(progress('advisors').score, 0, 'Two Advisors: a round-1 save is one season, maybe open');
-  // Body Defence: a legacy win migrated to Held and Whole counts for two campaign marks.
+  // Body Defense: a legacy win migrated to Held and Whole counts for two campaign marks.
   seed({ 'defence:run:v1': { v: 1, wave: 3 } });
-  assert.equal(progress('defence').score, 0, 'Body Defence: a run in progress is not read');
+  assert.equal(progress('defence').score, 0, 'Body Defense: a run in progress is not read');
   seed({ 'defence:prefs': { v: 1, runs: 3, wins: 1, best: 0.9 } });
   assert.deepEqual(progress('defence'), { score: 2, of: 15, finished: false });
   assert.deepEqual(mark('defence'), { cls: 'played', key: 'of', n: 2, of: 15 });
   // Once a campaign save exists it supersedes the round 2 counts.
   seed({ 'defence:campaign:v1': { v: 1, sites: { gut: { held: true, whole: true }, airway: { held: true } }, traits: [], seen: {} }, 'defence:prefs': { v: 1, runs: 30, wins: 9 } });
-  assert.equal(progress('defence').score, 3, 'Body Defence: three marks earned in the campaign');
+  assert.equal(progress('defence').score, 3, 'Body Defense: three marks earned in the campaign');
   // 0.5.0 adds the eye. Earlier saves keep their marks, and places outside the campaign never count.
   const all3 = { held: true, whole: true, third: true };
   const oldSites = { gut: all3, airway: all3, skin: all3, gum: all3 };
   seed({ 'defence:campaign:v1': { v: 1, sites: { gut: all3, airway: all3, skin: all3 }, traits: [], seen: {} } });
-  assert.deepEqual(progress('defence'), { score: 9, of: 15, finished: false }, 'Body Defence: keeps all nine marks from the first three places');
+  assert.deepEqual(progress('defence'), { score: 9, of: 15, finished: false }, 'Body Defense: keeps all nine marks from the first three places');
   seed({ 'defence:campaign:v1': { v: 1, sites: { ...oldSites, tonsil: all3 }, traits: [], seen: {} } });
-  assert.deepEqual(progress('defence'), { score: 12, of: 15, finished: false }, 'Body Defence: keeps twelve marks from 0.4.0 and excludes the unbuilt tonsil');
+  assert.deepEqual(progress('defence'), { score: 12, of: 15, finished: false }, 'Body Defense: keeps twelve marks from 0.4.0 and excludes the unbuilt tonsil');
   seed({ 'defence:campaign:v1': { v: 1, sites: { ...oldSites, eye: all3 }, traits: [], seen: {} } });
-  assert.deepEqual(progress('defence'), { score: 15, of: 15, finished: true }, 'Body Defence: fifteen marks over five places finish it');
+  assert.deepEqual(progress('defence'), { score: 15, of: 15, finished: true }, 'Body Defense: fifteen marks over five places finish it');
   // Resetting the campaign does not restore round 2 wins.
   seed({ 'defence:campaign:v1': { v: 1, sites: {}, traits: [], seen: {} }, 'defence:prefs': { v: 1, runs: 3, wins: 1 } });
-  assert.equal(progress('defence').score, 0, 'Body Defence: the active empty campaign supersedes legacy wins');
+  assert.equal(progress('defence').score, 0, 'Body Defense: the active empty campaign supersedes legacy wins');
   seed({ 'defence:campaign:v1': { v: 1, sites: {}, traits: [], seen: {} } });
-  assert.equal(progress('defence').score, 0, 'Body Defence: a campaign with no mark and no earlier runs is not played');
+  assert.equal(progress('defence').score, 0, 'Body Defense: a campaign with no mark and no earlier runs is not played');
   // Know Each Other: games played to the end
   seed({ 'pair:prefs': { v: 1, sound: true, games: 0, names: ['A', 'B'] } });
   assert.equal(progress('pair').score, 0, 'Know Each Other: names typed, no game ended');
@@ -299,7 +297,7 @@ test('the four of 2026-12-02 count what their saves say was done', () => {
   seed({ 'intern:run:v3': 'not a save', 'intern:run:v2': { state: { stage: 6, done: true }, at: 20, revision: 2 } });
   assert.equal(progress('intern').score, 0, 'Intern to CEO: a v3 save the card cannot read is not an earlier run');
 });
-test('Body Defence preserves the award total after an older writer lowers the campaign', () => {
+test('Body Defense preserves the award total after an older writer lowers the campaign', () => {
   const all3 = { held: true, whole: true, third: true };
   seed({ 'defence:campaign:v1': { v: 1, sites: { gut: all3, airway: all3, skin: all3, gum: all3 }, traits: [], seen: {} } });
   for (const key of ['held', 'whole', 'third']) localStorage.setItem(`defence:campaign:award:v1:eye:${key}`, '1');

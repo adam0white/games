@@ -55,5 +55,21 @@
   "seconds": 3.4,
   "ms": 3383,
   "fps": 10
+ },
+ {
+  "slug": "defence",
+  "still": 13266,
+  "loop": 303392,
+  "seconds": 5.6,
+  "ms": 5600,
+  "fps": 10
+ },
+ {
+  "slug": "intern",
+  "still": 11822,
+  "loop": 133942,
+  "seconds": 5.4,
+  "ms": 5400,
+  "fps": 10
  }
 ]

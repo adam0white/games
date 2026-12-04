@@ -5,7 +5,7 @@ import { words } from '../kit/i18n.js';
 // field guide (keys gd_*).
 export const tables = {
   en: {
-    title: 'Body Defence',
+    title: 'Body Defense',
     tagline: 'One small body, one long day. Hold each place the trouble gets in.',
     begin: 'Play',
     playSite: 'Play · {site}',

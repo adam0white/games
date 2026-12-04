@@ -1,4 +1,4 @@
-# Body Defence: campaign design (round 3, 2026-12-02)
+# Body Defense campaign design (round 3, 2026-12-02)
 
 Rows marked *(builder's)* are provisional: the owner has not spoken on them. The round 1 and 2 design is kept below
 and still describes the cells, the collector and the gut lining.

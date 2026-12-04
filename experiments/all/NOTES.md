@@ -1,5 +1,11 @@
 # The root page (all games)
 
+## 2026-12-04 — Body Defense and Intern to CEO join the main games
+
+The owner said, “I think it's time to move both to root, they were never short or small to begin with.” Both solo games join the end of the main list in English and Turkish, with their own titles and previews. Their addresses stay `/defence/` and `/intern/`. The [small-games notes](../small/NOTES.md) record the December 4 UTC cutover and its effect on the ranked draws.
+
+The two cards still need a browser check at 390 px in Trailer and List.
+
 ## 2026-12-01: sweep of the root, /small/ and /experiments/ (language on Back, layout shift, zoom, names, player words)
 
 Found by playing the three pages in Chromium (Pixel 7) and WebKit (iPhone 13) at 320x568, 390x844, 844x390 and 1920x1080 in both languages, and by Lighthouse 12.6 on a local copy served with the production cache header. Each fix has a check in `kit/check/pages.mjs` that was shown to fail without it.

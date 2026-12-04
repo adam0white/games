@@ -1,5 +1,5 @@
 // The all-games page (served at the site root by src/worker.mjs; its files are in experiments/all/). The main games,
-// each with a still and a short loop of real play (previews/, made by capture.mjs), then the small games, the
+// each with a still and a short loop (previews/), then the small games, the
 // experiments and the story games. The lists are experiments/experiments/catalog.js and experiments/small/catalog.js;
 // nothing here counts by hand.
 //
@@ -22,7 +22,7 @@ import { langAsk } from '/kit/lang.js';
 import { siteName } from './site.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
-const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar']);
+const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'intern']);
 // Games with a 960 px still (previews/<slug>-l.webp, written by capture.mjs only where the capture is that sharp). It is
 // offered to the large pictures only: the lead card and the Trailer slides.
 const LARGE = new Set(['lantern']);
@@ -40,6 +40,8 @@ const FACTS = {
   exile: { focus: 45, fact: 'computer', key: true, enOnly: true, tr: 'Ormanda bir kamp kur, baskını püskürt, sonra kardeşinin kalesine yürü.' },
   haul: { focus: 40, fact: 'duel45', bot: true, tr: '20 karıncayı krakeri eve çekmekle şeker toplamak arasında böl.' },
   crumbwar: { focus: 50, fact: 'bots', play: '/crumbwar/feast/', tr: 'Kalabalık bir odada bir koloni yönet: yiyeceği eve taşı, rakipleri ısır, büyü.' },
+  defence: { focus: 50, fact: 'immuneCells', tr: 'Küçük bir bedende beş yeri koru: bağışıklık hücresi havuzları aç, hücreleri büyüt ve onlara sinyal ver.' },
+  intern: { focus: 62, fact: 'chapters7', tr: 'Bir lambayı onar, işini öğret, sonra bir sokağı, bir kasabayı ve bir şirketi yönet.' },
 };
 const W = words({
   en: {
@@ -53,7 +55,7 @@ const W = words({
     small: 'Small games', smallLine: '{n} short games, a few minutes each.', smallOne: 'One short game, a few minutes long.',
     experiments: 'Experiments', expLine: '{n} unfinished ideas you can try.', expLine1: 'One unfinished idea you can try.',
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
-    endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', enOnly: 'English only',
+    endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', immuneCells: 'Immune cells', chapters7: 'Seven chapters', enOnly: 'English only',
     about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
     langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
@@ -68,7 +70,7 @@ const W = words({
     small: 'Küçük oyunlar', smallLine: '{n} kısa oyun, her biri birkaç dakika.', smallOne: 'Birkaç dakikalık bir kısa oyun.',
     experiments: 'Denemeler', expLine: 'Deneyebileceğin {n} bitmemiş fikir.', expLine1: 'Deneyebileceğin bir bitmemiş fikir.',
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
-    endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', enOnly: 'Yalnızca İngilizce',
+    endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', immuneCells: 'Bağışıklık hücreleri', chapters7: 'Yedi bölüm', enOnly: 'Yalnızca İngilizce',
     about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
     langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
   },
@@ -285,7 +287,6 @@ function card(game, i, sizes, opts) {
 // SLIDE: how long a game shows when its loop's length cannot be read. A loop under TWICE ms plays twice.
 const TRAILER_SIZES = '(min-width: 700px) 512px, 94vw', SLIDE = 5200, TWICE = 4500, AHEAD = 1400;
 const OVER = 64; // on a phone, the height of the Trailer's name and Play row over the bottom of the picture (hub.css)
-const STRIP = 66; // the strip of games under the Trailer, with its margin (hub.css .dots)
 let endTrailer = null; // stops the Trailer look's timer and listeners when the page is drawn again
 let autoTurn = true;
 const LOOKS = {
@@ -385,7 +386,8 @@ const LOOKS = {
       // From 700 px the Today row under the Trailer (today/strip.js) is on the first screen too: the picture gives up its height.
       const today = roomy.matches ? document.getElementById('today') : null;
       const todayRoom = today ? today.offsetHeight + parseFloat(getComputedStyle(today).marginTop) + 4 : 0;
-      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - STRIP - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
+      const stripRoom = dots.offsetHeight + parseFloat(getComputedStyle(dots).marginTop) + 4;
+      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
     let refit = 0; const resized = () => { fit(); cancelAnimationFrame(refit); refit = requestAnimationFrame(fit); };
@@ -414,7 +416,7 @@ function drawWho() {
     box.append(b);
   }
 }
-// The count under the filter, on the screen in every look: "All 7 games", "3 of 7 games". With Lantern in every filter
+// The count under the filter, on the screen in every look. With Lantern in every filter
 // the Trailer's first game does not change, so the count and the strip of games are what show the filter worked.
 function drawCount() { const n = shown().length; $('count').textContent = who === 'all' ? t('countAll', { n }) : t('countSome', { n, all: games.length }); }
 // A short fade of the count and the games after a filter press (none where the device asks for less motion: hub.css).

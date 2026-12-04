@@ -20,7 +20,7 @@ import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
-import { home } from '../kit/home.js';
+import { home, hubLink } from '../kit/home.js';
 
 const VERSION = '0.5.0';
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -165,7 +165,8 @@ const voice = {
 
 // ---------------------------------------------------------------- lab and options
 const labRec = lab('defence', { lang });
-const rec = home(labRec, { slug: 'defence', back: ['#menu > div'], lang });
+const rec = home(labRec, { slug: 'defence' });
+hubLink('#menu > div', { lang });
 const opts = settings('defence', {
   hints: { values: ['on', 'off'], def: 'on' },
   speed: { values: ['1', '1.4', '2'], def: '1' },
