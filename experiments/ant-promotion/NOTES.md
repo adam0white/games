@@ -1037,3 +1037,28 @@ Adam: "The lighter overlay for us, the one like the other animals, is useless di
 - **What went.** The drawing from note #200: the ground outside the player's own sight shape was a little darker, so the shape itself read as a lighter patch around the player, like the hunters' wedges. `dimSight` and its two calls (the flat looks and 3D) are deleted from `index.html`. It is not a setting.
 - **What stays.** Everything else: the hunters' sight wedges and their rock shadows, the dashed ring under the player, the safe ring, rival and old-animal rings, arrows and numbers. `sim.js` never knew about the dimming, so play and balance are the same.
 - **Seen.** Chromium at iPhone 13 size, same seed before and after, in Cartoon and 3D: the patch is gone, the ground is one tone, a hunter's wedge is still drawn, no page errors.
+
+## 2026-12-04: lab round, a clear start and a ring on a missed skill
+
+Adam, after the sight shape went: "well read lab to include improvements and balancing, too". He also called the game "perfect and well-balanced otherwise", so this round changes two small things and leaves the balance numbers alone.
+
+**What the lab records show** (2026-11-22 to 2026-12-04, people only: 34 runs, 22 deaths, 11 device ids, 35 minutes of play, no errors, 59 frames a second). The sample is small and most of it is from November builds, so read these as leads.
+
+- **Half the deaths are quick.** 11 of 22 deaths came within 30 s of a run's start with no promotion; 7 within 12 s. 5 of those 7 started from the menu, the other 2 followed a death (a revive).
+- **A first run ended in 5.9 s.** A device id first seen on 2026-12-04 pressed Play as a level 1 Ant and died to a Mantis 5.9 s later, then again at 23 s, then played 4.5 minutes to level 6.
+- **A ready skill that does nothing gets pressed again and again.** In one session the Wasp's Numbing sting was pressed about 8 times in 15 s while it showed ready. Each press was a miss with a 1 s wait: no stronger animal was within its reach of 130. The words "Nothing is close enough" do not say how close is close enough. Tester t1 said the same of other skills on 2026-11-29 (note #274).
+- **Every traced promotion tap was the Fast card** (11 of 11, the centre card). Reported, not changed: 11 taps from a few devices cannot separate "Fast is best" from "the centre card is nearest the thumb".
+
+**What changed.**
+
+- **Nothing stronger starts within 520 of the player.** `create` placed animals at least 260 away, which is on a phone's screen, with 2.5 s of safe time. A revive already cleared stronger animals to 520. Now `spawn` takes a second distance for stronger animals and `create` passes `START_CLEAR` (520); `revive` uses the same constant. Weaker animals still start from 260, so food is as close as before. The rival and old animals already start over 700 away. Upkeep spawns during play are unchanged.
+- **A missed skill shows its reach.** `powerMiss` carries the player's position and the skill's reach, and the page draws one pale ring out to that reach for 0.45 s, in the flat looks and 3D. It uses the ring that a landed skill already draws, in white. Adam asked for a cleaner screen the same day, so this ring is his call: it shows only on a miss.
+
+**Measured.**
+
+- Stronger animals within 520 at the start, 400 new worlds (levels 1, 6, 12, 17): 931 on main, 0 now. Weaker ones within 520: 8.1 a world on both. `bots.mjs` now asserts both.
+- A bot that chases weaker animals and flees alert stronger ones within 260, 200 seeds, first death under 6 s / under 10 s from a new game: level 1 5% / 17% before and 1% / 8% now; level 4 8% / 24% and 2% / 13%; level 7 11% / 23% and 2% / 18%; level 12 8% / 25% and 3% / 15%; level 16 14% / 31% and 3% / 25%. Deaths under 30 s and under 60 s barely move, so the change removes the unfair start and not the game's danger.
+- `bots.mjs 6 12` (6 seeds, 12 minutes), main and this change side by side: every check passes on both, and the bots' climbs match within the spread of 6 seeds (classic careful strong 10 and 10, sneaky 18 and 18; Wild careful strong 6 and 6, fast 6 and 7, sneaky 13 and 14). At `6 6` the Wild strong bot's median is 6 on main and 5 here, on the check's floor of 6, so that short size fails here; the floor was set for 12 minutes. The default size (20 seeds) takes over 35 minutes and was not run.
+- Seen in Chromium at iPhone 13 size: the ring on a forced Wasp miss in Cartoon and in 3D, no page errors.
+
+**Left alone.** Level 1's mix of hunters, the order of the promotion cards, the chain of demotions after a death, and all speeds and powers.

@@ -179,10 +179,13 @@ function oldSkill(s, m, M, F, d, to, speed, dt) { // one tick of it, while it hu
 // with a hunter behind it when cover first comes on (the page passes it until the device has seen it once).
 // A save of the top animal at full xp is a climb already won and kept going ("Keep roaming"): it starts won, so its first
 // step does not announce the win again (lab-uvb).
+// A game that starts or continues from the menu: no stronger animal starts within START_CLEAR of the player, the distance revive()
+// clears. Before, a hunter could start 260 away, on a phone's screen, with 2.5 s of safe time (NOTES.md, 2026-12-04, has the lab records).
+export const START_CLEAR = 520;
 export function create(seed = 1, stack = [ANT], xp = 0, weights = SPAWN_WEIGHTS, wild = false, nemesis = null, old = [], opts = {}) {
   const s = { wild, huntAt: HUNT_EVERY, hides: 0, hunts: 0, mobEats: 0, tired: 0, zones: [], items: [], powers: 0, rand: rng(seed), nrand: rng((seed ^ 0x5bd1e995) >>> 0), t: 0, tick: 0, weights, mobs: [], events: [], choosing: null, dead: null, won: stack.length >= TOP && xp >= needFor(TOP), eaten: 0, deaths: 0, nextId: 1,
     nemesis: null, player: { x: WORLD / 2, y: WORLD / 2, a: 0, ph: 0, stack: stack.slice(), xp, safe: 2.5, hideAt: 0, busy: 0 } };
-  while (s.mobs.length < MOBS) spawn(s, 260);
+  while (s.mobs.length < MOBS) spawn(s, 260, START_CLEAR); // food may start close; nothing stronger starts closer than a revive allows
   if (nemesis && FORMS[nemesis.f]) placeNemesis(s, nemesis);
   if (old.length) placeOld(s, old);
   if (opts.cover !== false) { s.cover = layout(seed, WORLD); s.cover.teach = !!opts.teach; s.coverLost = 0; }
@@ -261,13 +264,14 @@ export function crown(s, mobId, knobs) {
 // The part of the rival worth saving between visits.
 export const nemesisSave = s => (s.nemesis ? { f: s.nemesis.f, bonus: s.nemesis.bonus, kills: s.nemesis.kills, escapes: s.nemesis.escapes, kin: s.nemesis.kin, knobs: { ...s.nemesis.knobs } } : null);
 
-function spawn(s, minDist) {
+function spawn(s, minDist, strongDist = minDist) {
   const pl = level(s), total = s.weights.reduce((n, w) => n + w[1], 0);
   let roll = s.rand() * total, off = 0;
   for (const [o, w] of s.weights) { if ((roll -= w) < 0) { off = o; break; } }
   const pool = FORMS.filter(f => f.level === clamp(pl + off, 0, TOP)), f = pool[Math.floor(s.rand() * pool.length)];
   let x = 0, y = 0;
-  for (let i = 0; i < 30; i++) { x = 40 + s.rand() * (WORLD - 80); y = 40 + s.rand() * (WORLD - 80); if (Math.hypot(x - s.player.x, y - s.player.y) > minDist) break; }
+  const clear = f.power > me(s).power ? strongDist : minDist;
+  for (let i = 0; i < 30; i++) { x = 40 + s.rand() * (WORLD - 80); y = 40 + s.rand() * (WORLD - 80); if (Math.hypot(x - s.player.x, y - s.player.y) > clear) break; }
   const m = { id: s.nextId++, f: f.id, x, y, a: s.rand() * 6.283, alert: false, lost: 0, timer: 0, want: 0, walk: false, ph: s.rand() * 6 };
   s.mobs.push(m);
   return m;
@@ -527,7 +531,7 @@ export const powerReady = s => !!skillFor(me(s)) && !(s.player.cd > 0) && !s.dea
 function usePower(s) {
   const p = s.player, F = me(s), K = skillFor(F); if (!K || p.cd > 0) return;
   if (!K.kept) {
-    if (!K.use({ s, p, F })) { s.events.push({ t: 'powerMiss', label: K.label }); p.cd = 1; return; } // nothing in reach: try again in a second
+    if (!K.use({ s, p, F })) { s.events.push({ t: 'powerMiss', label: K.label, x: p.x, y: p.y, reach: K.reach || 0 }); p.cd = 1; return; } // nothing in reach: try again in a second
     s.skilled = true; p.cd = K.cd; s.powers++; s.events.push({ t: 'power', kind: 'own', name: K.name, label: K.label, hit: 1, x: p.x, y: p.y, reach: K.reach || 0 }); return;
   }
   const W = { ...powerFor(F), label: K.label, cd: K.cd };
@@ -536,7 +540,7 @@ function usePower(s) {
   if (W.kind === 'sting') {
     let best = null, bd = reach + F.r;
     for (const m of s.mobs) { if (m.guard > 0) continue; const d = Math.hypot(m.x - p.x, m.y - p.y) - FORMS[m.f].r; if (d < bd) { bd = d; best = m; } }
-    if (!best) { s.events.push({ t: 'powerMiss', label: W.label }); p.cd = 1; return; } // nothing in reach: try again in a second
+    if (!best) { s.events.push({ t: 'powerMiss', label: W.label, x: p.x, y: p.y, reach: reach + F.r }); p.cd = 1; return; } // nothing in reach: try again in a second
     best.stun = W.stun; calm(best); hit = 1; s.events.push({ t: 'stun', x: best.x, y: best.y });
   } else if (W.kind === 'roar') {
     for (const m of s.mobs) if (powerOf(m) < F.power && Math.hypot(m.x - p.x, m.y - p.y) < reach) { m.stun = W.stun; calm(m); hit++; s.events.push({ t: 'stun', x: m.x, y: m.y }); }
@@ -562,7 +566,7 @@ export function revive(s, restart) {
   if (restart) { p.stack = [ANT]; s.won = false; } else if (p.stack.length > 1) p.stack.pop();
   p.xp = 0; p.safe = 2.5; p.busy = 0; p.cd = 0; p.boost = 0; p.veil = 0; p.shell = 0; p.slow = 0; clearSkill(p); s.zones = []; s.items = []; p.x = WORLD / 2; p.y = WORLD / 2; s.dead = null;
   const F = me(s);
-  s.mobs = s.mobs.filter(m => m.nem || m.old || powerOf(m) <= F.power || Math.hypot(m.x - p.x, m.y - p.y) > 520);
+  s.mobs = s.mobs.filter(m => m.nem || m.old || powerOf(m) <= F.power || Math.hypot(m.x - p.x, m.y - p.y) > START_CLEAR);
   for (const m of s.mobs) if (m.old && powerOf(m) > F.power) { m.alert = false; m.hunt = 0; if (Math.hypot(m.x - p.x, m.y - p.y) < 650) Object.assign(m, farSpot(s)); }
   if (s.oldAt) s.oldAt = Math.max(s.oldAt, s.t + 20);
   const n = nemesisMob(s); // the rival is not removed; if it is close it is moved away
