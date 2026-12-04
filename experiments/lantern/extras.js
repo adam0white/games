@@ -24,12 +24,15 @@ export const LOOKS = {
 };
 // kind: 'run' changes a run (priced through mods/index.js), 'look' only what is drawn, 'menu' the menus, 'none' nothing at all (the
 // useless knobs, played straight: each says what it does, and its reward is ×1).
+// Round nineteen: Knob stretch goes under ×1 (owner: "Make it go the other way, too"), squeezing every knob towards its default. Reward
+// ceiling and floor moved with the wider totals (mods/index.js FLOOR, CAP): their old steps keep their meaning (a ceiling of 5, a floor
+// of 0.2 to 0.01 that holds the total there), and the new defaults sit among them, with a lower ceiling or a floor under the debt's.
 export const BEYOND = {
   more: { kind: 'run', def: 'off', steps: ['off', '1', '2', '5', '10', '25'] },
-  stretch: { kind: 'run', def: 'x1', steps: ['x1', 'x1.5', 'x2', 'x3'] },
+  stretch: { kind: 'run', def: 'x1', steps: ['x0.25', 'x0.5', 'x0.75', 'x1', 'x1.5', 'x2', 'x3'] },
   fine: { kind: 'run', def: 'off', steps: ['off', 'on'] },
-  cap: { kind: 'run', def: '5', steps: ['5', '10', '25', '100'] },
-  floor: { kind: 'run', def: '0.2', steps: ['0.2', '0.1', '0.05', '0.01'] },
+  cap: { kind: 'run', def: '25', steps: ['5', '10', '25', '100', '1000'] },
+  floor: { kind: 'run', def: '-0.1', steps: ['0.2', '0.1', '0.05', '0.01', '-0.1', '-0.25', '-0.5', '-1'] },
   random: { kind: 'run', def: 'off', steps: ['off', 'on'] },
   colour: { kind: 'look', def: 'x1', steps: ['x1', 'invert', 'hue90', 'hue180', 'hue270'] },
   wire: { kind: 'look', def: 'off', steps: ['off', 'on'] },

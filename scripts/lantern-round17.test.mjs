@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as S from '../experiments/lantern/sim.js?v=27';
 import * as M from '../experiments/lantern/mods/index.js?v=6';
-import { PRICE } from '../experiments/lantern/mods/prices.js?v=4';
+import { PRICE } from '../experiments/lantern/mods/prices.js?v=5';
 import { marks } from '../experiments/lantern/mods/draw.js?v=6';
 import * as F from '../experiments/lantern/mods-fit.mjs';
 import * as U from '../experiments/lantern/unlocks.js?v=2';
@@ -49,11 +49,14 @@ test('a committed cell recomputes exactly (night 1, new stats, Embers ×0.5, 80 
 });
 
 test('stacking: factors multiply, floored at FLOOR and capped at CAP; defaults and conflicts drop out', () => {
-  assert.equal(M.FLOOR, 0.2); assert.equal(M.CAP, 5);
+  // Round nineteen (owner): the totals run from ×-0.1 to ×25; under ×0.2 an easy stack runs into ease debt (mods/index.js totalOf).
+  assert.equal(M.FLOOR, -0.1); assert.equal(M.CAP, 25);
   assert.equal(M.reward({}), 1);
   assert.equal(M.reward({ drought: 'x2', ice: 's0.4' }), Math.round(100 * PRICE.drought.x2 * PRICE.ice['s0.4']) / 100);
-  assert.equal(M.reward({ drought: 'x3', pace: 'x2', oneheart: '6', tide: 'x1' }), M.FLOOR);
-  assert.equal(M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' }), M.CAP);
+  const four = [PRICE.drought.x3, PRICE.pace.x2, PRICE.oneheart['6'], PRICE.tide.x1];
+  assert.equal(M.reward({ drought: 'x3', pace: 'x2', oneheart: '6', tide: 'x1' }), M.totalOf(four));
+  assert.ok(M.totalOf(four) < 0, 'four easy steps burn embers');
+  try { M.setMeta({ cap: 5, floor: 0.2 }); assert.equal(M.reward({ drought: 'x3', pace: 'x2', oneheart: '6', tide: 'x1' }), 0.2); assert.equal(M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' }), 5); } finally { M.setMeta({}); }
   assert.deepEqual(M.pick({ gale: 'x1', drought: 'x1', tide: 'off' }), {});
   assert.deepEqual(Object.keys(M.pick({ spark: 'on', flame: 'x0.5', moonless: 'x0.5' })), ['spark']);
   assert.deepEqual(M.pick({ flame: 'x2' }), { flame: 'x2' }, 'a conflict only counts away from the default');

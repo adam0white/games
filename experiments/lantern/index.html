@@ -319,8 +319,10 @@
   body[data-title=glow] #menu h1 { text-shadow: 0 0 10px #ffb347, 0 0 26px #ff7a1a, 0 0 44px #ff5a00; }
   #menu .groups, #modList .stepper { zoom: var(--tiles, 1); }
   /* Round nineteen (a code review: Menu tiles ×0.7 made the steppers' buttons 31 px): below ×1 each button grows by the inverse of the
-     zoom, so no tap target falls under 40 px at any tile size. */
-  #menu .groups button { min-height: calc(40px / min(1, var(--tiles, 1))); }
+     zoom, so no tap target falls under 40 px at any tile size. A tile keeps its own height where that is more (--tileFloor; the phone
+     check on WebKit, 390x664: a 52 px tile at ×0.7 was 36 px). At ×1 and above nothing changes. */
+  #menu .groups { --tileFloor: calc(40px / min(1, var(--tiles, 1))); }
+  #menu .groups button { min-height: max(54px, var(--tileFloor)); }
   #modList .stepper button { min-width: calc(44px / min(1, var(--tiles, 1))); width: calc(44px / min(1, var(--tiles, 1))); min-height: calc(40px / min(1, var(--tiles, 1))); }
   #weird { all: initial; position: fixed !important; left: max(8px, env(safe-area-inset-left)) !important; bottom: max(8px, env(safe-area-inset-bottom)) !important; z-index: 2147483000 !important; display: block !important; box-sizing: border-box !important; min-height: 44px !important; padding: 0 16px !important; border-radius: 22px !important; font: 15px/44px Georgia, 'Times New Roman', serif !important; color: #1a1006 !important; background: #ffd27a !important; border: 2px solid #1a1006 !important; transform: none !important; filter: none !important; zoom: 1 !important; cursor: pointer !important; white-space: nowrap !important; }
   /* Round nineteen (a code review: the reset control sat over the menu's Details and Privacy links with the menu upside down): while it
@@ -365,7 +367,7 @@
   #storyStart button[aria-disabled="true"] { opacity: .4; }
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   #menu .opt.tile { margin: 0; min-width: 0; opacity: 1; }
-  #menu button.tile { box-sizing: border-box; width: 100%; max-width: none; min-width: 0; min-height: 52px; margin: 0; padding: .2em .5em; border-radius: 16px; background: #ffffff18; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+  #menu button.tile { box-sizing: border-box; width: 100%; max-width: none; min-width: 0; min-height: max(52px, var(--tileFloor, 0px)); margin: 0; padding: .2em .5em; border-radius: 16px; background: #ffffff18; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
   #menu button.tile b { display: block; font-weight: normal; font-size: 1.05em; color: #ffd9a0; }
   @media (max-width: 240px) { #menu button.tile b { font-size: .95em; } #menu button.tile { padding-inline: .3em; } } /* 200% zoom on a small phone: "Experiments" fits its tile (round fifteen) */
   #menu button.tile small { display: block; max-width: none; margin: 0; font-size: .72em; opacity: .8; line-height: 1.2; } #menu button.tile small:empty { display: none; }
@@ -422,7 +424,7 @@
     #menu.expanded #menuContent { padding-top: max(16px, env(safe-area-inset-top)); }
     #menu.expanded h1 { font-size: 2.7em; line-height: 1.3; }
     #menu.expanded p { margin: 6px 0; }
-    #menu.expanded button.tile { min-height: 58px; }
+    #menu.expanded button.tile { min-height: max(58px, var(--tileFloor, 0px)); }
     #menu.expanded #menuTools { gap: 8px; margin-top: 14px; }
   }
   @media (orientation: landscape) and (max-height: 500px) {
@@ -432,7 +434,7 @@
     #menu.expanded h1 { font-size: 1.5em; padding: 0 96px 0 46px; } /* between the notes button and the sound and language buttons */
     #menu.expanded #riverLine { font-size: .74em; margin: 2px 0; }
     #menu.expanded #menuTools { grid-area: 1 / 3; align-self: start; margin: 0; gap: 5px; padding-top: max(4px, env(safe-area-inset-top)); }
-    #menu.expanded button.tile { min-height: 46px; }
+    #menu.expanded button.tile { min-height: max(46px, var(--tileFloor, 0px)); }
     /* round fifteen: the notice goes under the night, on the left; the right column now holds the modes, and a first visit's whole notice covered its last link there */
     #menu.expanded #recordMenu { width: var(--menu-column); justify-self: start; margin-inline: var(--menu-edge) 0; }
     /* the first visit on its side (round five; round six, 667x375): the notice in the left margin and the switch in the right one, each on its
@@ -1845,7 +1847,8 @@ const LEAST = 3;
 // Round nineteen (a code review: a stack built to die fast at Reward ceiling ×75 banked 126 embers a minute): the factor this run banks
 // at. Reward ceiling and floor reach only a run that got to dawn; any other run is held between ×0.2 and ×5 (Mods.paid).
 const runX = () => Mods.paid(s.reward ?? 1, s.over === 'dawn');
-function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.share ?? 1) * runX()); s.banked = Math.max(least, got); s.least = s.banked > got; liveBank(); bank += s.banked; store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
+// Round nineteen: the least a run pays scales with a total under ×1 (a stack near ×0 that sinks in seconds must not bank 3 a run).
+function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.share ?? 1) * runX()); s.leastN = Math.round(least * Math.min(1, runX())); s.banked = runX() < 0 ? got : Math.max(s.leastN, got); s.least = s.banked > got; liveBank(); bank = Math.max(0, bank + s.banked); store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
 // The melody share (embers caught of embers passed, with music on) stays in the lab record but is not shown: it repeated the embers row.
 function resultStats({ riverSeconds, embersCaught, embersPassed, grazes, hearts, beat, bestNightPct, bestDareScore, dayBest }) {
   const rows = {
@@ -1892,7 +1895,7 @@ function bankParts(hide, plainLine, paid, carried = 0) {
     if (boons > Math.round(s.taken * share)) parts.push(t('partReborn', { n: boons - Math.round(s.taken * share) }));
     if (got > boons) parts.push(t('partMods', { n: got - boons, x: fmtX(mult) })); // round sixteen: the modifiers' share, so the parts still add up
     else if (got < boons) parts.push(t('partModsLess', { n: boons - got, x: fmtX(mult) })); // round seventeen: an easier pick banks less
-    if (s.least) parts.push(t('partLeast', { n: s.banked - got, least: LEAST }));
+    if (s.least) parts.push(t('partLeast', { n: s.banked - got, least: s.leastN ?? LEAST }));
   }
   if (unshownLeft > 0) parts.push(t('partLeft', { n: unshownLeft }));
   if (unshown > 0) parts.push(t('partEarlier', { n: unshown }));
@@ -1946,7 +1949,8 @@ function finish() {
   if (!crash) $('hud').style.display = $('big').style.display = $('dawnBar').style.display = 'none';
   $('warn').classList.remove('on');
   const won = s.over === 'dawn', why = !won && t(['dark', 'bank', 'ice', 'log', 'pool', 'geyser', 'isle'].includes(s.over) ? `why_${s.over}` : 'why_rock');
-  const gained = t(s.least ? 'gainedLeast' : s.banked > s.taken ? 'gainedBonus' : s.banked === 1 ? 'gained1' : 'gained', { n: s.banked, taken: s.taken, bank, least: LEAST });
+  // Round nineteen: a stack under ×0 burns embers (Mods.totalOf); the bank never goes under 0 and the least a run pays does not hold.
+  const gained = t(s.banked < 0 ? 'gainedBurn' : s.least ? 'gainedLeast' : s.banked > s.taken ? 'gainedBonus' : s.banked === 1 ? 'gained1' : 'gained', { n: s.banked < 0 ? -s.banked : s.banked, taken: s.taken, bank, least: s.leastN ?? LEAST });
   const story = !mod && !tower && !endless && !s.dare;
   // Round eighteen-B: with More nights on, a dawn on night 50 or later opens the night `more` ahead.
   const nextNight = story && won ? (s.stage < NIGHTS ? s.stage + 1 : moreOn() ? s.stage + Number(V.more) : 0) : 0;
@@ -2017,7 +2021,7 @@ function finish() {
       $('go').textContent = t('playNight', { n: nextNight });
     } else $('go').textContent = t('newRiver');
   }
-  if (!mod && s.mods?.length) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: fmtX(runX()) })}`; // round sixteen: the stack and its multiplier
+  if (!mod && s.mods?.length) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: totalX(runX()) })}`; // round sixteen: the stack and its multiplier
   // Round seventeen: the dawn card names what this dawn opened, a mode or the modifiers (each by name).
   const newMods = Mods.MODS.filter(m => !modsBefore.includes(m.id) && modOpen(m.id)).map(m => m.id);
   // Round eighteen-B: a dawn that opened a look, a wider range or the beyond group names it in one line, with Try it.
@@ -2311,7 +2315,7 @@ function powerTimers() {
 }
 function hud() {
   const flame = Math.max(0, Math.min(100, (runHas('moonless') ? run.fuel : s.light) * 100)); // Moonless: the meter shows the flame, not its dimmed light
-  if (modRun()) { const txt = t('hudMods', { x: fmtX(s.reward) }) + (runHas('spark') ? ` · ${run.tin ? t('sparkLeft', { n: run.tin }) : t('sparkNone')}` : ''); if ($('modHud').textContent !== txt) $('modHud').textContent = txt; }
+  if (modRun()) { const txt = t('hudMods', { x: totalX(s.reward) }) + (runHas('spark') ? ` · ${run.tin ? t('sparkLeft', { n: run.tin }) : t('sparkNone')}` : ''); if ($('modHud').textContent !== txt) $('modHud').textContent = txt; }
   const flamePct = Math.round(flame);
   if (fuel.getAttribute('aria-valuenow') !== String(flamePct)) { fuel.setAttribute('aria-valuenow', flamePct); fuel.setAttribute('aria-valuetext', t('fuelText', { n: flamePct })); } // round ten: "Flame 60%", not a bare number
   fuel.style.setProperty('--level', `${flame}%`);
@@ -2796,6 +2800,8 @@ const modOpen = id => (MOD_AT[id] ?? 0) <= dawnsReached() || keptOpen().has(id) 
 const modName = id => Mods.byId[id].name[lang()] ?? Mods.byId[id].name.en;
 const modList = ids => ids.map(modName).join(', ');
 const fmtX = x => lang() === 'tr' ? String(x).replace('.', ',') : String(x);
+// Round nineteen: a total under ×0 says that it burns embers.
+const totalX = x => `${fmtX(x)}${x < 0 ? ` ${t('modsBurns')}` : ''}`;
 const fmtN = (v, d = 1) => lang() === 'tr' ? v.toFixed(d).replace('.', ',') : v.toFixed(d);
 // A step in words: the knob's own label, or ×v from its code (x1.5 -> ×1.5); a switch's step is its name alone.
 function stepName(id, code) {
@@ -2824,7 +2830,7 @@ const modToggle = (id, on = !modSet(id)) => modStep(id, on ? Mods.byId[id].legac
 function modTile() {
   const p = modPick(), n = Object.keys(p).length, el = $('modesNow');
   // Round eighteen-A: before night 4 only the easy steps are open, so the tile says Preview.
-  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsPreview', { n: MODS_FROM }) : n ? t('modsOn', { n, x: fmtX(Mods.reward(p, grant)) }) : t('modsOff');
+  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsPreview', { n: MODS_FROM }) : n ? t('modsOn', { n, x: totalX(Mods.reward(p, grant)) }) : t('modsOff');
   el.classList.toggle('on', n > 0);
 }
 const cardOpts = () => ({ gentle: riverRule() === 'gentle', reborn, free: grant });
@@ -2845,15 +2851,15 @@ function nightRows(n, p) {
     ['ncEmbersRow', pct(c.embers), c.embers !== base.embers],
     ['ncHeartsRow', String(c.hearts), c.hearts !== base.hearts],
     ['ncHazardsRow', c.hazards.length === 1 ? t('ncHazardsOne') : t('ncHazardsVal', { n: c.hazards.length }), false],
-    ['ncRewardRow', `×${fmtX(c.reward)}`, c.reward !== 1],
+    ['ncRewardRow', `×${totalX(c.reward)}`, c.reward !== 1],
   ];
 }
 // Round seventeen: the bar at the top of the sheet (it stays in view as the list scrolls): the pick, the night card in one line, and the
 // embers it banks.
 function modBar(p) {
   const n = Object.keys(p).length, c = Mods.nightCard(stage, p, {}, cardOpts());
-  $('modTotal').textContent = n ? `${pickList(p)} · ${t('modsTotal', { x: fmtX(Mods.reward(p, grant)) })}` : t('modsNone');
-  $('modBarCard').textContent = t('modsBarCard', { n: stage, d: Math.round(c.dawn), f: secs(c.flame), l: `${Math.round(c.sight * 100)}%`, h: c.hearts, x: fmtX(c.reward) });
+  $('modTotal').textContent = n ? `${pickList(p)} · ${t('modsTotal', { x: totalX(Mods.reward(p, grant)) })}` : t('modsNone');
+  $('modBarCard').textContent = t('modsBarCard', { n: stage, d: Math.round(c.dawn), f: secs(c.flame), l: `${Math.round(c.sight * 100)}%`, h: c.hearts, x: totalX(c.reward) });
 }
 // Round eighteen-B: a page knob's row, with the same stepper as a modifier's. Its badge is ×1 unless it changes the run.
 function lookRow(id) {
@@ -2873,7 +2879,7 @@ function lookRow(id) {
   return row;
 }
 function modSheet() {
-  $('modesWhat').textContent = `${t('modsWhat', { floor: fmtX(Mods.meta().floor), cap: Mods.meta().cap })}${Mods.meta().floor !== Mods.FLOOR || Mods.meta().cap !== Mods.CAP ? ` ${t('modsDawnRule', { floor: fmtX(Mods.FLOOR), cap: Mods.CAP })}` : ''} ${t('modsOpenRule', { n: MODS_FROM })}`;
+  $('modesWhat').textContent = `${t('modsWhat', { floor: fmtX(Mods.meta().floor), cap: Mods.meta().cap, ease: fmtX(Mods.EASE) })} ${t('modsDawnRule', { cap: Mods.LOST_CAP })} ${t('modsOpenRule', { n: MODS_FROM })}`;
   const p = modPick(), list = $('modList'), at = Mods.nightCard(stage, {}, {}, cardOpts()).sim; list.textContent = '';
   // Round eighteen-B: the looks (from dawn 10) and, once night 50 is beaten, the beyond group: Hull and the page knobs (extras.js).
   for (const grp of [...Mods.GROUPS.filter(q => q !== 'beyond'), 'looks', 'beyond']) {
@@ -2889,12 +2895,18 @@ function modSheet() {
       const code = p[m.id] ?? m.def, on = code !== m.def, full = modOpen(m.id), easy = Mods.easyCodes(m.id), open = on || full || easy.length > 0, clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id, p[id])), sw = Mods.SWITCH.includes(m.id);
       const row = document.createElement('div'), words = document.createElement('div'), b = document.createElement('b'), x = document.createElement('span'), rule = document.createElement('small'), nums = document.createElement('small');
       row.className = `modRow${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.mod = m.id; row.dataset.step = code;
-      b.textContent = modName(m.id); b.id = `modName-${m.id}`; x.className = 'x'; x.textContent = `×${fmtX(Mods.price(m.id, sw ? m.legacy : code, grant))}`; rule.textContent = m.rule[lang()] ?? m.rule.en;
+      b.textContent = modName(m.id); b.id = `modName-${m.id}`; x.className = 'x'; x.textContent = `×${fmtX(Mods.price(m.id, sw ? m.legacy : code, grant))}`;
+      // Round nineteen: a bought step is ×1, and its own factor shows struck through beside it, so the next harder step's factor reads
+      // as the rise from that factor that it is.
+      // A moot step (a harder Embers step beside Spark) is ×1 the same way.
+      const own = Mods.price(m.id, code), moot = Mods.moot(p, m.id, code), free = moot ? 1 : Mods.price(m.id, code, grant);
+      if (moot) x.textContent = '×1';
+      if (!sw && own !== free) { const del = document.createElement('s'); del.textContent = `×${fmtX(own)}`; x.append(' ', del); x.setAttribute('aria-label', moot ? t('modsMootX', { x: fmtX(own), name: modName('spark') }) : t('modsBought', { x: fmtX(own) })); } rule.textContent = m.rule[lang()] ?? m.rule.en;
       nums.className = 'nums';
       const v = Mods.valueOf(m.id, sw ? m.legacy : code);
       nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(at, v).map(([k, val]) => `${t(k)} ${val}`).join(' · ') : '';
       const head = document.createElement('div'); head.className = 'head'; head.append(b, x); words.className = 'modMore'; words.append(rule); if (nums.textContent) words.append(nums);
-      const why = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
+      const why = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t('modsMoot', { name: modName('spark') }) : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
       if (why) { const w = document.createElement('small'); w.className = 'why'; w.textContent = why; words.append(w); }
       row.append(head);
       if (sw) {
@@ -3018,7 +3030,7 @@ $('toHome').addEventListener('click', () => { if (screen !== 'card') return; $('
 // Pause: the button, P or Escape, and whenever the page loses the screen (a phone call, another app).
 function pauseText() { // the pause card's words; the language button draws them again
   $('toMenu').textContent = menuLabel(); $('title').textContent = t(pauseWhy === 'turn' ? 'pausedTurn' : V.polite !== 'x1' ? `paused_${V.polite}` : 'paused'); $('line').textContent = mod ? mod.pauseLine() : endless ? t('pauseScore', { n: score(s) }) : tutor ? t('pauseTutor') : tower ? t('pauseTower', { tag: tag(climb), f: towerFloorNow(), of: FLOORS }) : t('pauseNight', { n: s.stage, pct: dawnPct() });
-  if (modRun()) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: fmtX(s.reward) })}${runX() !== s.reward ? ` ${t('modsLostRule', { x: fmtX(runX()) })}` : ''}`; // round sixteen
+  if (modRun()) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: totalX(s.reward) })}${runX() !== s.reward ? ` ${t('modsLostRule', { x: totalX(runX()) })}` : ''}`; // round sixteen
   $('sub').textContent = !mod && desk() ? `${t('touchGoDesk')} ${t(litRun() ? 'keysLine' : 'keysSteer')}` : t(mod ? 'touchGo' : tilting() ? 'touchGoTilt' : dragging() ? 'touchGoSlide' : 'touchGoPress'); // round ten: a computer is told its keys
   $('go').textContent = t('goOn');
 }

@@ -3138,3 +3138,121 @@ part 6 alone: "the practice is offered again").
 
 Unverified: prices and the beyond nights against people; the Turkish strings by a native speaker; frame time on a real phone; the
 streak's look on a real phone (a node test counts its strokes).
+
+## Round nineteen: a code review of rounds eighteen-A and eighteen-B, and the owner's pricing notes (2026-12-04)
+
+Nine findings from a code review, each fixed with a test that fails without the fix (`scripts/lantern-round19.test.mjs`, tests named by
+the finding's number, and the phone check `lantern round nineteen`, which fails on origin/main e67b664e at part 6).
+
+1. **Ember farm through Knob reach and Reward ceiling.** A stretched step is now priced by the reach its value really gets (`reachOf`: ice
+   s1.6 at reach 4 was ×39 while its slide stopped at 2 s), and steps a bound brings together cost about the same. Reward ceiling holds
+   only for a run that reached dawn; any other run banks at most `LOST_CAP` (×5) and never more than its own total (`paid`). Farm test:
+   no stretched stack banks 4× the plain river a minute on nights 1 and 3, except ice+hull at reach 4 (×6.45, 4.06× on night 1, 0 dawns,
+   banked at the ×5 lost-run cap), which the test names and reports. A stack built to die fast at Reward ceiling ×75 banks at most 0.60×.
+   Also: the least a run pays (3 embers) was paid in full on a run that died at once; it now scales with the total below ×1
+   (`s.leastN`), and a total under 0 pays no least.
+2. **More nights after a rebirth.** Nights past 50 open only while this life has opened night 50; the arrows never pass `lantern-night`
+   below it.
+3. **Lost grants.** A stat step (a grant) clashes with nothing (Spark on had dropped a bought Long wick; beside Spark it is kept and costs
+   ×1). A `lantern-stats-free` that is not an object ([], 0, "x") is rebuilt from `lantern-stats`. A granted Hearts step gives the hearts
+   the bought stat gave: one heart a level over the river's own, so step 3 gives 2 hearts on the classic river and 3 on the gentle one.
+4. **Dares carried beyond knobs.** A dare link carries no beyond knob (Hull) and no half step; the page hides the dare after Hull, a half
+   step or a rolled stack. A dare sent back from the menu carries its own knobs, not those of the last run.
+5. **Tunnelling at high pace.** At River speed ×3 on night 50 the boat moved about 0.21 a tick, past a rock it never touched. The sim now
+   sweeps the boat's path each tick against each rock (disc or log capsule), narrowed for smaller rocks. With every knob at its default
+   play is tick-identical: `bots.mjs parity` P1 0 of 353,959 ticks differ; 624 knob cases (1,386,020 ticks) in both trees, 0 runs differ.
+6. **The reset strip covered buttons.** With the menu upside down the reset control sat over Details and Privacy (on origin/main it covers
+   Privacy at y 8,584, 172x48; the phone check fails there). While it shows, the menu keeps those links clear.
+7. **Moonless moon.** The moon was measured against the last step (×0.1 since round eighteen-B), so ×0.25 showed one. Lamp ×0.25 now
+   shows no moon and ×1 a whole one, against a fixed reference.
+8. **Bests past night 50.** Each night past 50 wrote its own `lantern-best-<n>`, without end. They now live in one new key,
+   `lantern-best-beyond`, as `[[night, pct], ...]`, the 20 highest nights; nights 1 to 50 keep their keys. Open: a later life that beats
+   night 49 reaches past 50 again, and its bests share the same 20.
+9. **Tap targets under Menu tiles.** Menu tiles ×0.7 made the steppers' buttons 31 px; below ×1 each button grows by the inverse of the
+   zoom. A tile keeps its own height where that is more (`--tileFloor`): the first version of this fix passed on Chromium (Pixel 7, whose
+   58 px tile rule gives 40.6 px at ×0.7) and failed on WebKit (iPhone 13: the 52 px tile gave 36 px), and at ×1 it had lowered the
+   groups' 54 px floor to 40. At ×1 and above nothing changes now.
+
+**The round ten phone check flake.** "Get in front and wait finishes the ember step" failed 4 times in 39 under load on origin/main: the
+slide began 0.2 s after the catch, 0.1 s before the lesson lays the next ember across from the boat; where the river bent toward the
+boat, the boat crossed the centre in that 0.1 s and the ember was laid on the side it had left. A test-timing fault, not a lesson fault:
+the check now begins the slide at most 0.03 s before the lay, and slides to the laid ember if a slow frame lets the lay come first.
+15 of 15 after, under the same load.
+
+### Pricing (the owner's notes)
+
+Owner: "Allow further range, including the total bounds. X5 is reached too easily. Make each step of each knob matter; I see 4 and 9
+hearts have the same multiplier, and 2 is 0.85 while Yours (whatever that is) is 1". Then: "Allow more than x5 and less than 0.2 or
+slightly negative like x-0.1 as if it's so fun it burns embers to keep playing. Keep the balancing numbers you calculated", and "Maybe we
+should keep [Knob stretch] as the way to get more knob range. Make it go the other way, too".
+
+**A. Every step matters.** Prices are the round seventeen fit with one forward pass along each side of each knob from its default
+(`monotone` in `mods/index.js`; `mods-fit.mjs --reprice` rewrites `mods/prices.js`): a factor moves only as far as it must to be
+strictly above (harder side) or below (easier side) the one before, by 3% and at least 0.02. Moved, before → after: tide x1.5 0.8 → 0.77,
+x2 0.75 → 0.74, x3 0.75 → 0.71; gale calm 1 → 0.97, g15 1 → 1.03, g30 1 → 1.07, g45 1.05 → 1.11; moonless x3 0.95 → 0.89, x2 0.95 → 0.92,
+x0.75 1 → 1.03, x0.5 1.05 → 1.07; drought x0.1 4 → 4.12; hearts 2 0.85 → 1.03, 5 0.75 → 0.72, 6 0.75 → 0.69, 9 0.75 → 0.66; restless 25
+1 → 1.03, 50 1 → 1.07, 100 1.05 → 1.11; skittish d0.15 1 → 1.03; pace x0.35 4 → 4.12, x3 0.75 → 0.63; flame x0.75 1 → 1.03, x0.25 4 → 4.12;
+hull h0.5 0.95 → 0.92, h1.5 1 → 1.03, h2 1.05 → 1.07. Every other factor is the fit's. At every Knob stretch (0.25 to 4) and with half
+steps each knob's ladder is strictly monotone (test A).
+
+Monotone is along each knob's own steps, not in difficulty. River speed, Tide and Embers pay less on the faster or richer side because
+the fit measures embers a minute, and a faster river brings them faster although it is harder. Owner call: keep that, or price those
+three by risk.
+
+"Hearts 2 is 0.85": the fit rides with one heart fewer than the page (`mods-fit.mjs ride()` sets `s.gentle` but not
+`hearts = 2 + stats.hearts`; the page does, `index.html` near line 1737), so 2 hearts measured as easier. Monotone now makes it 1.03,
+which is 3% for a night that, on a new save, is the plain night. A refit with the page's hearts would move every price. Owner call; not
+done. Unresolved.
+
+**B. "Yours".** It is the Hearts knob's default, the boat's own hearts, not a bought step. Renamed "Boat's own" / "Teknenin kendi". A
+bought (granted) step is ×1, and its own factor now shows struck through beside it (`<s>`, read as "×1, bought and free; ×{x} without
+it"), so the next harder step reads as the rise from that factor. Chosen over pricing relative to the bought step, which would have paid
+an owner-type save about 2.17× (1 / (0.75 × 0.85³)) for a plain night with its grants turned off.
+
+**C. Wider bounds, diminishing stacks.** The total runs from ×-0.1 (FLOOR) to ×25 (CAP). Harder factors add as the HARD-norm of their
+logarithms, HARD 1.5: one large factor counts in full, small ones beside it add little, and only several large ones go high (×4.12 with
+×1.15, ×1.1 and ×1.07 makes ×4.35; ×4.12 with ×2.05 makes ×5.69; three ×4.12 make ×19; adding ×2.95 reaches ×25). Easier factors go
+the other way: the easiest counts in full, the next at the power 1 / STACK (0.6), and so on. Under ×0.2 (EASE) a stack runs into ease
+debt, a straight line down to the floor, so a very easy stack burns embers; the page says "burns embers" / "kor yakar" beside a total
+under 0. The bank never goes below 0. A run under ×0 pays no least, and the ×5 lost-run cap holds. Reward ceiling steps 5, 10, 25 (new
+default), 100, 1000; Reward floor steps 0.2, 0.1, 0.05, 0.01, -0.1 (new default), -0.25, -0.5, -1. Old codes keep their meaning, and old
+`?mods=` and `?knobs=` links decode as before (a snapshot of origin's wire in the test). No near-zero or negative stack banks faster than the
+plain river on nights 1, 3 and 10 (drought+pace+moonless ×0.08: 0.48×, 0.92×, 0.23×; negative stacks burn).
+
+Calibration (`mods-fit.mjs ride`, 24 seeds a cell, owner loadout / new loadout). Plain night: 83/13 on night 10, 92/33 on 30, 79/4 on 50.
+For each band every stack of 1 to 4 steps on knobs that go together (316,146 stacks) was priced, the six most likely to reach dawn
+(by single-step rates) were ridden, and the table gives the highest owner rate among them:
+
+| Total | Night 10 | Night 30 | Night 50 |
+|---|---|---|---|
+| ×2 (1.8 to 2.25) | 79% | 100% | 83% |
+| ×5 (4.5 to 5.6) | 25% | 17% | 13% |
+| ×10 (9 to 11.2) | 0% | 0% | 0% |
+| ×25 (22 to 25) | 0% | 0% | 0% |
+
+The new loadout reached dawn on at most 8% of ×5 stacks. Rules tried before HARD 1.5, same method: each harder factor at STACK to the
+power of its place, at 0.6 (×5 up to 83/63/42%; it can never pass ×25.7), 0.5 and 0.4 (×5 within target but the most it can reach is
+×15 and ×10); HARD 1.3 (×5 63/38/38%), 1.4 (25/33/25%), 1.7 and 2 (both within target, heavier). HARD 1.5 is the lightest that met
+"×5 near 25% or lower". The search is not exhaustive: six stacks a band and night, and 24 seeds give about ±9 points at 50%.
+
+**Spark makes fewer embers free.** The calibration found Spark with Embers ×0.25 at 98/96/90% dawn against 56/46/50% without Spark, and
+Embers ×0.1 (×4.12) at 100/96/92% (48 seeds): Spark's flame never runs out, so the lean river costs nothing. A harder Embers step beside
+Spark is now ×1 (`Mods.moot`) and the sheet shows it struck through with "Spark never runs out, so fewer embers cost nothing beside it:
+×1." in English and Turkish. Spark with slow River speed is not moot (×0.5 still 42/44/35%). This was already on origin/main (×4 then).
+
+**D. Knob stretch both ways.** Steps x0.25, x0.5, x0.75 squeeze every step toward its default; prices follow the squeezed value (test D:
+each squeezed step lies between the default and its listed value, its price between ×1 and its listed price). No new extreme steps;
+`unlocks.js` range rows are as they were.
+
+**Sim and Worker.** `sim.js` (v27): only the swept rock test of finding 5; default play tick-identical. `policies.mjs` (v7) and
+`workers/lab-ai`: version strings only. The Worker bundles `sim.js` for Today's river bots, so a Worker deploy is needed for its copy to
+match; it plays the same either way. The Worker uses no `mods/` code. Not deployed.
+
+**Saves.** New keys only: `lantern-best-beyond`. No key renamed or removed; `lantern-stats-free` keeps its format and a bad value is
+rebuilt. Not checked: whether lab-api accepts a negative `banked` in a lantern-bank row.
+
+**Tests changed on purpose.** round16: three ×4 steps now come to `exp(ln 4 × 3^(1/HARD))`. round17: FLOOR -0.1 and CAP 25; the old
+0.2 and 5 hold under `setMeta({ cap: 5, floor: 0.2 })`. round18b: the floor clamp reaches -1 and step names may be negative. Phone
+round six: the page loads tutorial.js v14 (its sim.js import was bumped). Phone `lantern round nineteen` also checks the pricing on the
+page: a very easy stack's total reads "burns embers", Embers ×0.25 beside Spark shows ×1 with ×4 struck through and the reason, and the
+Hearts default reads "Boat's own"; with `moot` switched off that part fails (tried once).

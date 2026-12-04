@@ -2657,6 +2657,20 @@ const GAMES = {
     await page.evaluate(() => { const s = window.lanternSim(); s.taken = 10; });
     await lose('lost on a stretched night');
     assert.equal(await page.evaluate(() => window.lanternSim().banked), Math.round(10 * 5), 'a lost run banks at ×5');
+    // Pricing (owner: "Allow ... slightly negative like x-0.1 as if it's so fun it burns embers"; "Yours (whatever that is)"). A very easy
+    // stack's total is under ×0 and the sheet says it burns embers; a harder Embers step beside Spark shows ×1 with its own factor struck
+    // through and says why; the Hearts default is named "Boat's own".
+    await open({ ...owner, 'lantern:set:knob_tide': 'x3', 'lantern:set:knob_drought': 'x4', 'lantern:set:knob_pace': 'x3', 'lantern:set:knob_flame': 'x3' });
+    await page.click('#toModes'); await screenIs('modes');
+    assert.match(await page.textContent('#modTotal'), /×-0\.\d+ burns embers/, 'a total under ×0 burns embers');
+    await open({ ...owner, 'lantern:set:mod_spark': '1', 'lantern:set:knob_drought': 'x0.25' });
+    await page.click('#toModes'); await screenIs('modes');
+    const row = '#modList [data-mod="drought"]';
+    assert.equal(await page.getAttribute(row, 'data-step'), 'x0.25', 'Embers ×0.25 beside Spark');
+    assert.equal(await page.locator(`${row} .x s`).count(), 1, 'its own factor struck through');
+    assert.match(await page.textContent(`${row} .x`), /^×1 ×4/, '×1 beside its own ×4');
+    assert.match(await page.textContent(`${row} .why`), /Spark never runs out/, 'and why');
+    assert.match(await page.textContent('#modList [data-mod="oneheart"]'), /Boat's own/, 'the Hearts default names itself');
     assert.deepEqual(errors, [], 'no page errors');
   },
   async 'lantern round eighteen-B'(page) {
@@ -4167,7 +4181,7 @@ const GAMES = {
       return 'no retry';
     });
     assert.equal(why, 'drift', 'carried off the lane by the river, not steered');
-    assert.ok(/tutorial\.js\?v=13/.test(await page.content()), 'the page loads that tutorial.js');
+    assert.ok(/tutorial\.js\?v=14/.test(await page.content()), 'the page loads that tutorial.js');
   },
   async 'lantern round four'(page) {
     // The third pair of blind first players (2026-12-01): EN at 390x844 upright, TR at 844x390 on its side. Each fix has a line here.

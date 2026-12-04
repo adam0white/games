@@ -103,7 +103,7 @@ test('knobs for knobs: identity at their defaults, halves between steps, links u
     assert.ok(M.reward(big) <= 100 && M.reward(big) >= 0.01, `reward ${M.reward(big)}`);
     assert.ok(M.ladder('pace').length > M.codes('pace').length, 'Finer steps adds halves to the ladder');
     M.setMeta({ reach: 99, floor: -5, cap: 1e9 });
-    assert.deepEqual({ ...M.meta() }, { reach: 4, fine: false, floor: 0.001, cap: 1e6 }, 'setMeta clamps what it is given');
+    assert.deepEqual({ ...M.meta() }, { reach: 4, fine: false, floor: -1, cap: 1e6 }, 'setMeta clamps what it is given');
   } finally { M.setMeta(M.META_DEF); }
   assert.deepEqual({ ...M.meta() }, { ...M.META_DEF });
 });
@@ -113,7 +113,7 @@ test('page knobs: a valid default, a name and a rule in both languages, a name f
     assert.ok(k.steps.includes(k.def) && new Set(k.steps).size === k.steps.length, `${id} steps`);
     for (const l of ['en', 'tr']) {
       assert.ok(tables[l][`lk_${id}`] && tables[l][`lkw_${id}`], `${l} names ${id}`);
-      for (const c of k.steps) if (!/^(off|on|x[0-9.]+|\d+(\.\d+)?|hue\d+)$/.test(c)) assert.ok(tables[l][`lks_${id}_${c}`], `${l} names ${id}:${c}`);
+      for (const c of k.steps) if (!/^(off|on|x[0-9.]+|-?\d+(\.\d+)?|hue\d+)$/.test(c)) assert.ok(tables[l][`lks_${id}_${c}`], `${l} names ${id}:${c}`);
     }
   }
   for (const id of X.WEIRD) assert.ok(X.ALL[id], `${id} is a knob the reset puts back`);

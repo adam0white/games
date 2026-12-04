@@ -33,7 +33,10 @@ test('stacking: rewards multiply, are capped at CAP and rounded; conflicts are d
   assert.equal(M.reward(['tide', 'gale']), Math.round(100 * M.price('tide', 'x1') * M.price('gale', 'g30')) / 100);
   assert.deepEqual(M.clean(['gale', 'tide', 'tide', 'nope']), ['tide', 'gale']);
   assert.ok(M.reward(M.MODS.map(m => m.id)) <= M.CAP);
-  assert.equal(M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' }), M.CAP);
+  // Round nineteen: harder factors stack as a HARD-norm of their logarithms (mods/index.js totalOf), so three ×4 steps come to under ×25 (CAP).
+  const three = M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' });
+  assert.ok(Math.abs(three - Math.round(100 * Math.exp(Math.log(4) * 3 ** (1 / M.HARD))) / 100) <= 1e-12 && three < M.CAP, `three ×4 steps: ×${three}`);
+  try { M.setMeta({ cap: 10 }); assert.equal(M.reward({ drought: 'x0.25', pace: 'x0.5', flame: 'x0.33' }), 10, 'held at the ceiling'); } finally { M.setMeta({}); }
   assert.equal(M.clean(['spark', 'moonless']).length, 1);
   assert.equal(M.clean(['duet', 'ice']).length, 1);
   assert.ok(M.clash('spark', 'moonless') && !M.clash('tide', 'gale'));
