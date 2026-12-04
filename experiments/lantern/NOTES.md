@@ -2545,3 +2545,77 @@ and spark turn the modifier on; the "a mode played from a link stays open" step 
 sideways sheet (it may scroll, and then says so); the late-module check uses Race, not Spark; every old-page link adds `&old=1`. New:
 `lantern round sixteen` (menu groups, sheet rows, save keys, clash, night card, honest bottoms on Modifiers, Shop, Settings and
 Leaderboard at 360x640, 390x844, 414x774, 844x390 and 1280x800, ?mode=tide, a stacked run's HUD, result, parts, record and dare link).
+
+**First dawn.** The card after a player's first dawn says "Modifiers are open: harder nights that pay more embers." with a "See the
+modifiers" button that opens the sheet (round eleven's check asserts it). An unlock line from `UNLOCK` (Endless, Pass the Flame,
+Race) still wins when both apply.
+
+**Compact menu.** The two bounded groups made the 360x640 dare menu (More pressed) about 40 px taller and the foot row covered the boat.
+Fix: the group heading sits on the border as a legend (no row of its own), group padding .4em 4px 4px, and in portrait under 700 px
+tall `#menuTools` and the groups use 4 px gaps. Settings' bottom is now 452.9 px against the boat's top at 454 px (360x640 tr dare):
+it passes on both engines, with 1 px to spare.
+
+**Balance** (`mods-bots.mjs`, 20 runs a cell, base night difficulty unchanged; "careful" and "greedy" are the two bot policies;
+"/min" is embers banked a minute by the greedy bot, reward included). Without stats:
+
+| Night | Stack | Careful clear | Greedy clear | Banked /min |
+|---|---|---|---|---|
+| 1 | none | 95% | 100% | 33.4 |
+| 1 | tide / spark / duet | | 100% (tide) | 43.5 / 53.2 / 43.2 |
+| 1 | drought / ice / skittish | 30% / 60% / 0% | 90% / 90% / 100% | 36.2 / 46.8 / 40.6 |
+| 1 | gale+ice+skittish | 0% | 30% | 24.5 |
+| 1 | tide+moonless+restless+oneheart | | | 91.4 |
+| 10 | none | 5% | 20% | 36.4 |
+| 10 | tide / spark / moonless | 20% / 55% / 30% | 50% (tide) | 47.0 / 62.5 / 55.2 |
+| 10 | tide+gale | 30% | | 57.9 |
+| 10 | gale+ice+skittish | | | 12.0 |
+| 25 | none | 15% | 10% | 38.5 |
+| 25 | moonless / gale+ice+skittish | 40% / | | 59.8 / 9.6 |
+| 50 | none | 20% | 25% | 43.2 |
+| 50 | tide, spark, duet, gale, moonless | duet 0% | duet 0% | 55.4, 66.6, 46.6, 48.3, 62.4 |
+| 50 | drought, oneheart, restless, ice, skittish | | | 35.9, 50.3, 47.2, 39.6, 52.1 |
+| 50 | tide+gale, drought+restless, moonless+oneheart, spark+restless | | | 69.1, 41.7, 71.2, 77.2 |
+| 50 | gale+ice+skittish / tide+moonless+restless+oneheart | | | 2.6 / 117.6 |
+
+With the owner's kind of save (`--stats`: hearts 2, calm 3, wick 3, pull 3), night 50, careful clear and banked a minute: none 70%,
+48.4; tide 75%, 62.6; spark 95%, 80.5; duet 60%, 62.4; gale 80%, 60.4; moonless 90%, 71.4; drought 20%, 51.0; one heart 0%, 39.5;
+restless 65%, 55.6; thin ice 30%, 68.5; skittish 70%, 58.9; tide+gale 80%, 78.0; drought+restless 20%, 57.0; moonless+oneheart 25%,
+66.7; spark+restless 80%, 92.3; gale+ice+skittish 0%, 52.1; the four-stack 35%, 96.5. Night 1 with stats: almost every cell 100%.
+Reading: most stacks pay 1.1x to 2.0x a minute; the best is about 2.7x (four-stack, no stats), which is not absurd.
+Known artefacts and open tuning (unresolved, measured only by bots):
+- Spark and Moonless read easier to bots than they are: the bots see every rock whatever the light. They are exempt from the
+  clear-rate check (`BLIND` in mods-bots.mjs). Spark's flame also never runs out, which really does make it easier on flame.
+- Tide clears more than no modifier (night 10: 20% against 5%). Raising the slack-water burn (1.6 to 2.0) was considered, not measured,
+  not made.
+- Drought pays less a minute than none at night 50 without stats (35.9 against 43.2); with stats it pays a little more (51.0 against 48.4).
+- One heart with stats clears 0% at night 50; gale+ice+skittish pays little past night 10. Both are honest but harsh.
+
+**Performance** (`perf.mjs`, headless Chromium, 414x774, 6x CPU throttle; rAF work p95 and frame p95, ms; headless frames are vsync
+bound at 66.7 or 100 ms, so frame p95 is coarse). Before (origin): story 2D 2.4 and 2.5, 66.7; story 3D 4.9 and 5.2, 100.1; old Tide
+page 4.7 and 4.1; old Spark page 3.1 and 3.0. After: plain story 2D 4.7 and 5.5 (noise: runs differ), story 3D 2.1 (ended early) and
+5.6, 100.1; stacked tide+gale+restless 2D 6.7 and 2.9, 3D 6.8 and 7.1 with frame p95 116.7 and 133.3. So a stacked 3D run costs about
+1.5 to 2 ms more rAF work at 6x throttle than plain 3D (about 0.3 ms unthrottled). The owner's 25-33 ms p95 on the phone was not
+reproduced here; the stacked run on a phone is unverified.
+
+**Decisions and rejected options.**
+- Factors go through `s.calm` and the Wick stat around the plain `step`, so sim.js stays byte-identical (parity 0 differ) and an empty
+  stack is exactly the main game. Rejected: hooks inside sim.js (would touch every run and need a sim version bump).
+- Moonless darkens the lamp (light = 0.25 of the flame, the meter shows the flame) rather than burning faster; burning faster is Drought's
+  and Spark's ground already.
+- Tide keeps its channel and lees but not its ember thinning (halved the pay, bots).
+- Duet lives in the main sim with a second boat on a rope; it was possible, so the old page stays only behind `&old=1`.
+- Mirrored steering: not built (the brief allowed it only as an accessibility-safe opt-in; no case for it yet).
+- Conflicts instead of nonsense stacks: Spark with Moonless, Duet with Thin ice. Turning one on turns the other off, with a line.
+- Reward cap 3x, product of rewards; rewards were set from the bot table above, not from a formula.
+
+**Taste calls** (for the owner): the "Your nights" heading and the legend-style group borders; the tile line "More risk, more
+embers"; Spark loses the old page's afterglow, stars and fireflies; Duet's input (a finger on the right half steers the right boat); each
+reward value; the night card always open in the sheet rather than behind a button; the first-dawn "Modifiers are open" line.
+
+**Unverified.** Phone frame times for a stacked run (desktop headless only); bots for Spark and Moonless clear rates (bots ignore light);
+Duet with two real thumbs on a phone (checked with keyboard and synthetic touches); the Turkish modifier rules read by a native speaker.
+
+**Results (final tree).** Node tests 384 pass; lab-ai 163 pass (lab-ai unchanged, no deploy needed); `npm run check:lane` exit 0;
+`bots.mjs 30`, parity (P1 0 of 357,452 ticks differ; P2 240 of 240), `first-minute.mjs`, the five mode bots exit 0; the full phone
+`lantern` run passes on Chromium 33 of 33 and WebKit 33 of 33 (5-minute loads 3.3 and 4.3). The new `lantern round sixteen` check
+must fail on origin/main: origin's index.html has no `#ownGroup`, `#modList` or `mod_*` keys (read, not run).
