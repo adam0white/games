@@ -4,7 +4,7 @@
 // pause and the end card. How a mode plugs in is in ../NOTES.md ("How a mode plugs in").
 import { start, tick, view, stars, murmur, rating, reach, centre, half, NIGHTS, TIN_MAX, RING_MAX } from './spark-sim.js?v=10';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
-import { t } from '../words.js?v=29';
+import { t } from '../words.js?v=30';
 import { mark, TINT, stone } from '../looks.js?v=6';
 
 // Save. lantern-mode-spark:save is { v: 1, best: highest night open, stars: { night: 0..3 }, played: runs }.

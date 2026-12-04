@@ -108,7 +108,7 @@ test('words.js names each key once in each language, and both languages have the
     const twice = keys.filter((k, i) => keys.indexOf(k) !== i);
     assert.deepEqual(twice, [], `${name} names these keys twice`);
   }
-  const { tables } = await import('../experiments/lantern/words.js?v=29');
+  const { tables } = await import('../experiments/lantern/words.js?v=30');
   assert.deepEqual(new Set(keysOf(src.slice(en + 1, tr))), new Set(Object.keys(tables.en).filter(k => /^\w+$/.test(k))), 'the scan sees every English key (quoted ones such as gain_1.3 aside)');
   assert.deepEqual(new Set(keysOf(src.slice(tr + 1, end))), new Set(Object.keys(tables.tr).filter(k => /^\w+$/.test(k))), 'the scan sees every Turkish key (quoted ones such as gain_1.3 aside)');
   const a = Object.keys(tables.en), b = Object.keys(tables.tr);

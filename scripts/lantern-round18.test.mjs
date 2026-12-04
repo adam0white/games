@@ -62,3 +62,78 @@ test('the story waterfall eases in: no jump in speed on entry, peak +45% about a
   assert.equal(S.fall(e, 40), Math.sin(d / 3 * Math.PI) > 0 && d < 3 ? Math.sin(d / 3 * Math.PI) : 0, 'the endless river keeps its own fall');
   for (const y of [100, 101, 101.5, 102]) assert.equal(S.fall(e, y), ((y + 20) % 60) < 3 ? Math.sin(((y + 20) % 60) / 3 * Math.PI) : 0);
 });
+
+// Stats as easy steps (round eighteen-A). Owner: "The stats are just more modifiers, no? Are they prepaid modifiers, or should we turn
+// those into ones that discount the earned embers?"
+const M = await import('../experiments/lantern/mods/index.js?v=4');
+const { policies } = await import('../experiments/lantern/policies.mjs?v=5');
+const OWNER = { hearts: 2, calm: 3, wick: 3, pull: 3 }; // the owner's stats in the round-seventeen fit (mods-fit.mjs LOADOUTS.owner)
+const ALL = { hearts: 2, barrier: 2, calm: 3, wick: 3, pull: 3 };
+// Round seventeen's way: the stats go into create() and the run steps the sim alone (a gentle river: two hearts, and one more a level).
+function viaStats(seed, night, stats, x = {}) {
+  const s = S.create(seed, night, false, undefined, stats); s.gentle = true; s.hearts = Math.max(s.hearts, 2 + s.st.hearts);
+  return M.startRun(s, x);
+}
+// Round eighteen-A's way: no stats in create(); the save's grant is a pick of knob steps.
+function viaPick(seed, night, stats, x = {}) {
+  const s = S.create(seed, night, false, undefined, {}); s.gentle = true; s.hearts = Math.max(s.hearts, 2 + s.st.hearts);
+  return M.startRun(s, { ...M.grantPick(stats), ...x });
+}
+function ride(r, policy, ticks = 60 * 120) {
+  const out = [];
+  for (let i = 0; i < ticks && !r.s.over; i++) { M.stepRun(r, policies[policy](r.s)); if (i % 30 === 0) out.push([r.s.x, r.s.y, r.s.light, r.s.taken, r.s.hearts, r.s.field ?? 0].join(' ')); }
+  out.push([r.s.over, r.s.y, r.s.taken, r.s.hearts].join(' '));
+  return out;
+}
+
+test('every stat level is one knob step (grant), the steps open from the first night, and old links keep their steps (wire order)', () => {
+  for (const [stat, top] of Object.entries(S.STATS)) for (let lv = 1; lv <= top; lv++) {
+    const p = M.grantPick({ [stat]: lv }), ids = Object.keys(p);
+    assert.equal(ids.length, 1, `${stat} ${lv} is one step`);
+    assert.deepEqual(M.grantOf(ids[0], p[ids[0]]), [stat, lv]);
+    assert.ok(M.easyCodes(ids[0]).includes(p[ids[0]]));
+  }
+  // A round-seventeen ?knobs= link: each knob's codes in their round-seventeen order (origin/main 100014a6) read the same step.
+  const R17 = { oneheart: ['6', '5', '4', 'x1', '2', '1'], pace: ['x0.5', 'x0.75', 'x1', 'x1.25', 'x1.5', 'x2'], flame: ['x2', 'x1.5', 'x1', 'x0.75', 'x0.5', 'x0.33'] };
+  for (const m of M.MODS) {
+    const old = R17[m.id] ?? (['field', 'reach'].includes(m.id) ? [] : M.codes(m.id).filter(c => !M.grantOf(m.id, c)));
+    old.forEach((code, i) => { if (code !== m.def) assert.deepEqual(M.unknobs(m.bit.toString(36) + i.toString(36)), { [m.id]: code }, `${m.id}:${code}`); });
+    for (const code of M.codes(m.id)) if (code !== m.def) assert.deepEqual(M.unknobs(M.knobs({ [m.id]: code })), { [m.id]: code }, `${m.id}:${code} round trip`);
+  }
+  // Links written by round seventeen's page (its knobs() on these picks), and round sixteen's ?mods= masks.
+  assert.deepEqual(M.unknobs('65a3b4'), { oneheart: '1', pace: 'x1.25', flame: 'x0.5' });
+  assert.deepEqual(M.unknobs('62a0b0'), { oneheart: '4', pace: 'x0.5', flame: 'x2' });
+  assert.deepEqual(M.modsOf('?mods=' + (2 ** 6 + 2 ** 3).toString(36)), { gale: M.byId.gale.legacy, oneheart: '1' });
+  assert.deepEqual(M.modsOf('?knobs=a3'), { pace: 'x1.25' });
+});
+
+test('a night-50 save with bought stats: its steps play tick for tick as the stats did, at ×1 embers, and earn no fewer embers', () => {
+  for (const stats of [OWNER, ALL, { hearts: 1, barrier: 1, calm: 1, wick: 1, pull: 1 }]) for (const night of [50, 10, 2]) for (const seed of [3, 17, 101]) {
+    const a = viaStats(seed, night, stats), b = viaPick(seed, night, stats);
+    assert.deepEqual(ride(b, 'greedy'), ride(a, 'greedy'), `night ${night} seed ${seed} ${JSON.stringify(stats)}`);
+    assert.equal(M.reward(b.pick, stats), 1, 'the granted steps pay no discount');
+    assert.ok(b.s.taken >= a.s.taken);
+  }
+  // A grant is per level: a step above it is priced; and only story nights take a pick at all (index.html begin()).
+  assert.ok(M.reward({ pace: 'c3' }, { calm: 2 }) < 1);
+  assert.equal(M.reward({ pace: 'c2' }, { calm: 2 }), 1);
+});
+
+test('easy stat steps are priced under ×1, and any stack of them with hard knobs stays within the 0.2 to 5 clamp', () => {
+  for (const m of M.MODS) for (const c of M.easyCodes(m.id)) { const x = M.price(m.id, c); assert.ok(x > 0 && x <= 1, `${m.id}:${c} ×${x}`); }
+  const easy = M.grantPick(ALL), hard = { drought: 'x0.25', pace: 'x0.5', flame: 'x0.33', oneheart: '1', ice: 's0.8' };
+  for (const x of [easy, { ...easy, drought: 'x0.25' }, { ...easy, ...hard }, hard, { ...easy, drought: 'x3', tide: 'x1' }]) {
+    const r = M.reward(x); assert.ok(r >= M.FLOOR && r <= M.CAP, `${JSON.stringify(x)} ×${r}`);
+  }
+});
+
+test('the night card reads a stat step as the stat: speed, flame and hearts move; the night\'s own stack is beside the pick', () => {
+  const plainCard = M.nightCard(10, {}, {}, { gentle: true }), calm = M.nightCard(10, { pace: 'c3', flame: 'w3', oneheart: '4' }, {}, { gentle: true });
+  assert.ok(Math.abs(calm.speed[0] / plainCard.speed[0] - 0.88) < 1e-9);
+  assert.ok(calm.flame > plainCard.flame);
+  assert.equal(calm.hearts, 4);
+  assert.deepEqual(M.nightCard(10, M.grantPick(OWNER), {}, { gentle: true, free: OWNER }).reward, 1);
+  const own = M.nightStack(50);
+  assert.equal(own.pace, NIGHT_TABLE[50].pace); assert.equal(own.falls, 2); assert.equal(own.hazards.length, 17);
+  assert.equal(M.nightStack(1).hazards.length, 0); assert.equal(M.nightStack(51), null);
+});

@@ -1,10 +1,15 @@
 // Flame life (round seventeen, a knob). A full flame lasts this share of its usual time without embers, from ×2 to ×0.33. An ember
 // fills it as ever.
+// Round eighteen-A: the shop's Long wick stat is three steps here, between ×1.5 and ×1 (w1 to w3: the burn × (1 - 0.08 × level), so a
+// full flame lasts ×1.09, ×1.19, ×1.32). The sim reads them through s.st.wick, exactly as the stat. They go last in the link order (wire).
 export default {
   id: 'flame', bit: 11, group: 'light', conflicts: ['spark'],
   name: { en: 'Flame life', tr: 'Alev ömrü' },
   rule: { en: 'How long a full flame lasts without an ember.', tr: 'Dolu bir alevin korsuz ne kadar dayandığı.' },
-  steps: [['x2', 2], ['x1.5', 1.5], ['x1', 1], ['x0.75', 0.75], ['x0.5', 0.5], ['x0.33', 1 / 3]], def: 'x1', legacy: 'x0.75',
-  k: v => ({ drain: 1 / v }),
-  nums: (s, v) => [['ncFlameLife', `×${Math.round(v * 100) / 100}`]],
+  steps: [['x2', 2], ['x1.5', 1.5], ['w3', 'w3'], ['w2', 'w2'], ['w1', 'w1'], ['x1', 1], ['x0.75', 0.75], ['x0.5', 0.5], ['x0.33', 1 / 3]], def: 'x1', legacy: 'x0.75',
+  wire: ['x2', 'x1.5', 'x1', 'x0.75', 'x0.5', 'x0.33', 'w1', 'w2', 'w3'],
+  grant: code => (/^w[1-3]$/.test(code) ? ['wick', Number(code[1])] : null),
+  label: code => (/^w[1-3]$/.test(code) ? `×${Math.round(100 / (1 - 0.08 * Number(code[1]))) / 100}` : null),
+  k: v => (typeof v === 'number' ? { drain: 1 / v } : {}),
+  nums: (s, v) => [['ncFlameLife', `×${Math.round((typeof v === 'number' ? v : 1 / (1 - 0.08 * Number(v[1]))) * 100) / 100}`]],
 };
