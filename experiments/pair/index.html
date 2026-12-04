@@ -13,6 +13,7 @@
 <output id="say" aria-live="polite" class="sr"></output>
 <button id="pause" data-i18n-aria="pause"></button>
 <p id="whose" aria-hidden="true"><span class="tone"></span><span id="whoseName"></span></p>
+<p id="strip" role="status" hidden><span class="tone"></span><span id="stripText"></span></p>
 <div id="notice" role="status" hidden><span id="noticeText"></span> <button id="noticeGo" hidden></button></div>
 <div id="pokes" hidden><button id="nudgeGo" data-i18n="nudge"></button><span id="emojiBar" role="group" data-i18n-aria="pokesAria"></span></div>
 <main id="stage">
@@ -79,6 +80,7 @@
 <section id="ask" class="screen play"><div class="card wide">
   <p class="qnum"><span id="askNum"></span> <span class="dots" id="askDots"></span></p>
   <p class="small" id="askWho"></p>
+  <p class="againTag" id="askAgain" data-i18n="againTag" hidden></p>
   <h3 id="askQ"></h3>
   <p class="rowLabel" id="youLabel"></p>
   <div id="choices" class="choices" role="radiogroup" aria-labelledby="youLabel"></div>
@@ -93,34 +95,30 @@
   <div class="lockIcon" aria-hidden="true"></div>
   <h2 data-i18n="waitTitle"></h2>
   <p class="small" id="waitSub"></p>
-  <p class="small" id="waitProgress"></p>
   <p><button id="aheadGo" class="main" data-i18n="aheadGo"></button></p>
   <p class="small" id="waitHint" data-i18n="waitHint"></p>
-  <p><button id="funGo" data-i18n="funGo"></button><button id="aboutGo" class="link" data-i18n="aboutGo"></button></p>
+  <p><button id="funGo" data-i18n="funGo" aria-expanded="false" aria-controls="funPanel"></button><button id="aboutGo" class="link" data-i18n="aboutGo"></button></p>
+  <div class="funSlot" id="funSlotWait">
+  <div id="funPanel" class="more funPanel" hidden>
+    <p class="small" data-i18n="funSub"></p>
+    <h3 id="funQ"></h3>
+    <div id="funRows"></div>
+    <p class="small" id="funLine" role="status"></p>
+    <p class="quietRow"><button id="funNext" class="link" data-i18n="funNext"></button><button id="funBack" class="link" data-i18n="funClose"></button></p>
+  </div>
+  </div>
   <p class="quietRow"><button class="stopGo link" data-i18n="stop"></button></p>
 </div></section>
 <section id="more" data-pokes class="screen play"><div class="card">
-  <h2 id="moreTitle"></h2>
-  <p class="small" id="moreSub"></p>
-  <p class="small" id="moreLine" role="status"></p>
-  <p class="stack"><button id="moreGo" class="main" data-i18n="moreGo"></button><button id="finishGo" data-i18n="seeScore"></button></p>
-  <p class="quietRow"><button id="argueOffer" class="quiet" data-i18n="argueOffer"></button></p>
-  <div id="promoBox" class="games" hidden></div>
-</div></section>
-<section id="argue" class="screen play"><div class="card wide">
-  <h2 id="argueTitle"></h2>
-  <p class="small" id="argueSub"></p>
-  <div class="tugBar" aria-hidden="true"><i id="argueMark"></i></div>
-  <div class="argueSides">
-    <div class="argueSide" id="side0"><p class="argueName" id="argueName0"></p><p class="argueCount" id="argueCount0" aria-live="off">0</p><button id="push0" class="push"></button><button id="give0" class="give"></button></div>
-    <div class="argueSide" id="side1"><p class="argueName" id="argueName1"></p><p class="argueCount" id="argueCount1" aria-live="off">0</p><button id="push1" class="push"></button><button id="give1" class="give"></button></div>
+  <div data-step="choose">
+    <h2 id="moreTitle"></h2>
+    <p class="small" id="moreSub"></p>
+    <p class="stack"><button id="moreGo" class="main" data-i18n="moreGo"></button><button id="finishGo" data-i18n="seeScore"></button></p>
+    <p class="quietRow"><button id="argueOffer" class="quiet" data-i18n="argueOffer"></button><button id="funMore" class="quiet" data-i18n="funGo" aria-controls="funPanel"></button></p>
+    <div class="funSlot" id="funSlotMore"></div>
+    <div id="promoBox" class="games" hidden></div>
   </div>
-  <p class="argueClock" id="argueClock" role="timer"></p>
-  <p id="argueStartRow"><button id="argueStart" class="main" data-i18n="argueStart"></button></p>
-  <div id="argueResult" hidden><p id="argueLoudLine"></p><h2 id="argueRealLine"></h2><p class="small" id="argueFirstLine"></p></div>
-  <p class="small" id="argueWaitLine" role="status"></p>
-  <p><button id="argueBack" data-i18n="argueBack"></button></p>
-  <div id="burst3" aria-hidden="true"></div>
+  <div data-step="argue" id="argueSlotMore" hidden></div>
 </div></section>
 <section id="stop" class="screen play"><div class="card">
   <h2 data-i18n="stopTitle"></h2>
@@ -129,35 +127,56 @@
   <p class="small" id="stopLine" role="status"></p>
   <p><button id="stopBack" class="main" data-i18n="stopBack"></button></p>
 </div></section>
-<section id="fun" data-pokes class="screen play"><div class="card wide">
-  <p class="small" data-i18n="funSub"></p>
-  <h3 id="funQ"></h3>
-  <div id="funChoices" class="choices"></div>
-  <p class="small" id="funLine" role="status"></p>
-  <p><button id="funNext" class="main" data-i18n="funNext"></button></p>
-  <p class="backRow"><button id="funBack" class="quiet back" data-i18n="back"></button></p>
-</div></section>
 <section id="reveal" data-pokes class="screen play"><div class="card wide">
   <p class="qnum"><span id="revNum"></span> <span class="dots" id="revDots"></span></p>
+  <p class="againTag" id="revAgain" data-i18n="againTag" hidden></p>
   <h3 id="revQ"></h3>
   <div class="rows"><div class="row" id="row0"></div><div class="row" id="row1"></div></div>
   <h2 id="verdict"></h2>
-  <p id="revLine"><span id="streakLine"></span> <span id="scoreLine"></span></p>
+  <p class="small" id="againLine"></p>
+  <p id="revLine"><span id="scoreLine"></span> <span id="streakLine"></span></p>
   <p><button id="next" class="main"></button></p>
   <div id="burst" aria-hidden="true"></div>
 </div></section>
 <section id="end" data-pokes class="screen"><div class="card">
-  <p class="bigScore" aria-hidden="true"><b id="countUp">0</b><span id="ofShown">/16</span></p>
-  <h2 id="endTitle"></h2>
-  <p class="playful" id="endFun"></p>
-  <p class="small" id="endEach"></p>
-  <p class="small" id="endStreak"></p>
-  <div data-step="first"><p><button id="learnedGo" class="main" data-i18n="learnedGo"></button></p></div>
-  <div data-step="after" id="endButtons" hidden><p><button id="again" class="main" data-i18n="playAgain"></button></p><p class="quietRow"><button id="sheetLater" class="quiet" data-i18n="sheet_show" hidden></button></p></div>
-  <p class="quietRow"><button id="shareScore" class="link" data-i18n="shareScore"></button></p>
-  <div id="clubBox" class="games" hidden><h3 data-i18n="clubTitle"></h3><p class="small" id="clubLine" role="status"></p><p><button id="clubGo"></button> <a id="clubOpen" class="pickLink" data-i18n="clubOpen" hidden></a></p></div>
-  <div id="gamesBox" class="games" hidden></div>
-  <p class="backRow"><button id="endMenu" class="quiet back" data-i18n="menu"></button></p>
+  <div data-step="hub">
+    <p class="bigScore" aria-hidden="true"><b id="countUp">0</b><span id="ofShown">/16</span></p>
+    <h2 id="endTitle"></h2>
+    <p class="small" id="endEach"></p>
+    <p class="playful" id="endFun"></p>
+    <p class="small bothSaid" id="bothSaid" hidden></p>
+    <div class="hub" id="hubRows">
+      <button id="learnedGo" class="hubRow" data-i18n="learnedGo"></button>
+      <button id="sheetLater" class="hubRow" hidden></button>
+      <button id="argueRow" class="hubRow" data-i18n="hub_argue"></button>
+      <button id="funRow" class="hubRow" data-i18n="hub_fun" aria-controls="funPanel"></button>
+      <button id="fillRow" class="hubRow" hidden></button>
+    </div>
+    <div class="funSlot" id="funSlotEnd"></div>
+    <p><button id="again" data-i18n="playAgain"></button></p>
+    <p class="quietRow"><button id="shareScore" class="link" data-i18n="shareScore"></button></p>
+    <div id="clubBox" class="games" hidden><h3 data-i18n="clubTitle"></h3><p class="small" id="clubLine" role="status"></p><p><button id="clubGo" class="quiet"></button> <a id="clubOpen" class="pickLink" data-i18n="clubOpen" hidden></a></p></div>
+    <div id="gamesBox" class="games" hidden></div>
+    <p class="backRow"><button id="endMenu" class="quiet back" data-i18n="menu"></button></p>
+  </div>
+  <div data-step="argue" id="argueSlotEnd" hidden>
+    <div id="arguePanel">
+      <h2 id="argueTitle"></h2>
+      <p class="small" id="argueSub"></p>
+      <div class="tugBar" aria-hidden="true"><i id="argueMark"></i></div>
+      <div class="argueSides">
+        <div class="argueSide" id="side0"><p class="argueName" id="argueName0"></p><p class="argueCount" id="argueCount0" aria-live="off">0</p><button id="push0" class="push"></button><button id="give0" class="give"></button></div>
+        <div class="argueSide" id="side1"><p class="argueName" id="argueName1"></p><p class="argueCount" id="argueCount1" aria-live="off">0</p><button id="push1" class="push"></button><button id="give1" class="give"></button></div>
+      </div>
+      <p class="small" id="argueHow" data-i18n="argueHow"></p>
+      <p class="argueClock" id="argueClock" role="timer"></p>
+      <p id="argueStartRow"><button id="argueStart" class="main"></button></p>
+      <div id="argueResult" hidden><p id="argueLoudLine"></p><h2 id="argueRealLine"></h2><p class="small" id="argueFirstLine"></p></div>
+      <p class="small" id="argueWaitLine" role="status"></p>
+      <p><button id="argueBack" data-i18n="argueBack"></button><button id="argueCancel" class="link" data-i18n="argueCancel" hidden></button></p>
+      <div id="burst3" aria-hidden="true"></div>
+    </div>
+  </div>
   <div id="burst2" aria-hidden="true"></div>
 </div></section>
 <section id="learned" class="screen"><div class="card">
@@ -168,7 +187,7 @@
     <div class="fact" id="secret0"></div>
     <div class="fact" id="secret1"></div>
   </div>
-  <p><button id="learnedNext" class="main" data-i18n="next"></button></p>
+  <p><button id="learnedNext" class="main" data-i18n="backHub"></button></p>
 </div></section>
 <section id="about" class="screen"><div class="card">
   <h2 id="aboutTitle"></h2>
@@ -179,11 +198,6 @@
   <fieldset><legend data-i18n="tagsLabel"></legend><div class="chips" id="tags"></div></fieldset>
   <p><button id="aboutSkip" data-i18n="aboutSkip"></button> <button id="aboutSave" class="main" data-i18n="aboutSave"></button></p>
   <p><button id="fillGo" class="link" hidden></button></p>
-</div></section>
-<section id="teaser" class="screen"><div class="card">
-  <h2 data-i18n="sheet_teaser"></h2>
-  <p class="small" id="teaserSub"></p>
-  <p><button id="sheetSkip" data-i18n="sheet_skip"></button> <button id="sheetGo" class="main" data-i18n="sheet_show"></button></p>
 </div></section>
 <section id="look" class="screen"><div class="card">
   <div class="handoff" aria-hidden="true"><span class="phoneIcon"></span></div>

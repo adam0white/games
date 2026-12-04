@@ -7,9 +7,13 @@
 //   - a fresh rematch: the same draw again shares no question with the game before it,
 //   - Keep, Delete and Delete all when the phone refuses the write: the screen says so and nothing changes,
 //   - a kept sheet offers the second idea of a pick that has one,
-//   - the lab records carry no input trace (no taps, keys, resizes or focus) across a round, a sheet and a second run.
+//   - the lab records carry no input trace (no taps, keys, resizes or focus) across a round, a sheet and a second run,
+//   - round 6: one name for this phone's player in both ways to play; the reveal in plain lines with the running score
+//     in one place; the end hub (every side trip comes back to it, a tick on what was seen, the next unseen row is the
+//     main button); argue it out inside the hub, where a held button pushes as well as a tapped one; a just-for-fun
+//     question as a panel in the hub, each player's pick told to the lab by id; at most three next-game cards.
 // MUTATE=<name> serves a known bad copy of one file; the check must then fail:
-//   trace, blindkeep, answern, oneidea, twomains, selfpass, stale, nobadge
+//   trace, blindkeep, answern, oneidea, twomains, selfpass, stale, nobadge, funsilent, nohold, othername, hubforget, sixrows
 import assert from 'node:assert/strict';
 import { base, server, chromium, devices, P, shot, until, phone, setRewrite } from './check-harness.mjs';
 import { waitForRuns } from '../kit/check/lab-record.mjs';
@@ -25,6 +29,11 @@ const BAD = {
   selfpass: ['/pair/sim.js', 'export const keeps = g =>', 'export const keeps = g => false &&'],
   stale: ['/pair/main.js', 'skip: lastOne?.qs ?? []', 'skip: []'],
   nobadge: ['/pair/style.css', '.rowLabel::before {', '.rowLabelOff::before {'],
+  funsilent: ['/pair/main.js', "event('fun', funLab(", "(() => 0)('fun', funLab("],
+  nohold: ['/pair/main.js', 'if (a.down[s] && now - a.heldAt[s] >= HOLD_MS)', 'if (false)'],
+  othername: ['/pair/main.js', 'names: [me.name, secondName(local, pairs())], animals, details', "names: ['', ''], animals, details"],
+  hubforget: ['/pair/main.js', 'g.hub.learned = true;', ''],
+  sixrows: ['/pair/', '<button id="fillRow" class="hubRow" hidden></button>', '<button id="fillRow" class="hubRow" hidden></button><button class="hubRow">x</button><button class="hubRow">y</button>'],
 };
 if (MUTATE && !BAD[MUTATE]) { console.log(`unknown mutation ${MUTATE}`); process.exit(2); }
 if (MUTATE) {
@@ -69,12 +78,12 @@ async function run(lang, device, tag) {
     else if (s.screen === 'ask') { await page.locator('#choices .choice[data-n="0"]').click(); await page.locator('#guesses .choice[data-n="1"]').click(); await page.click('#submit'); }
     else if (s.screen === 'reveal') { await until(page, () => !document.getElementById('next').disabled, 'Next is ready'); await page.click('#next'); }
     else if (s.screen === 'more') await page.click('#finishGo');
-    else if (s.screen === 'fun') await page.click('#funNext');
     else throw new Error(`no move on ${s.screen}`);
     await until(page, key => { const s = window.pairState(); return `${s.screen}:${s.i}:${s.step}:${s.phase}` !== key; }, `past ${key}`, key);
   }
   const playTo = async stop => { for (let k = 0; k < 200; k++) { if (stop(await state(page))) return; await move(); } throw new Error('the game never got there'); };
 
+  const labEvents = type => X.lab.sent.filter(r => r.game === 'pair' && r.kind === 'run').flatMap(r => r.data.events ?? []).filter(e => e.type === type);
   await page.goto(`${base}/pair/?lang=${lang}`); await on('menu');
 
   await ok(`${tag} the menu: Play is the one main button; names, colours, settings and notes are folded under "more"`, async () => {
@@ -102,6 +111,18 @@ async function run(lang, device, tag) {
     assert.equal(await P(page, () => window.pairState().link?.status ?? 'off'), 'off', 'looking at the steps joined a table');
   });
 
+  await ok(`${tag} one name for this phone's player: typed under "more", it is player 1 on one phone and "you" on two phones`, async () => {
+    await page.click('#moreButton'); await page.fill('#name0', 'Kai'); await page.click('#moreButton');
+    assert.equal(await P(page, () => window.pairState().me.name), 'Kai');
+    await P(page, () => window.pairCheck.begin(0, 3, 'turns')); await on('pass');
+    assert.equal(await P(page, () => window.pairState().shownNames[0]), 'Kai', 'one phone does not use this phone\'s name');
+    await page.click('#pause'); await until(page, () => window.pairState().paused, 'paused'); await page.click('#toMenu'); await on('menu');
+    await page.click('#two'); await on('link');
+    await until(page, () => document.getElementById('whoEdit').getClientRects().length > 0, 'step 2 at once: the phone has a name');
+    assert.match(await text(page, '#whoEdit'), /Kai/, 'two phones show another name');
+    await page.click('#linkBack'); await on('menu');
+  });
+
   let qs1 = [];
   await ok(`${tag} hand-over: the first card passes the phone, and a holder who answers twice in a row is told to keep it`, async () => {
     await P(page, () => window.pairCheck.begin(0, 7, 'turns')); await on('pass');
@@ -127,22 +148,42 @@ async function run(lang, device, tag) {
     assert.notEqual(o.badges[0], o.badges[1], 'both row labels have the same colour');
   });
 
-  await ok(`${tag} the end: first the score and "what you found out" as the one main button`, async () => {
-    await playTo(s => s.screen === 'end'); await view('end-first');
+  await ok(`${tag} the reveal: two plain lines per player (picked, guessed with right or wrong in words), one verdict, the running score in one place`, async () => {
+    await playTo(s => s.screen === 'reveal'); await until(page, () => !document.getElementById('next').disabled, 'Next is ready'); await view('reveal-lines');
+    const o = await P(page, () => ({ lines: [...document.querySelectorAll('#reveal .rline')].map(l => l.textContent.trim()), marks: [...document.querySelectorAll('#reveal .rline .mark')].map(m => m.textContent.trim()), verdict: document.getElementById('verdict').textContent.trim(), score: document.getElementById('scoreLine').textContent.trim(), fits: document.querySelector('#reveal .card').scrollWidth <= document.querySelector('#reveal .card').clientWidth + 1 }));
+    assert.equal(o.lines.length, 4, `${o.lines.length} lines`);
+    assert.equal(o.marks.length, 2); for (const m of o.marks) assert.match(m, /right|wrong|doğru|yanlış/, `a mark with no word: ${m}`);
+    assert.ok(o.verdict.length > 4, 'no verdict');
+    assert.match(o.score, /\d+.*\d+/, `the running score: ${o.score}`);
+    assert.ok(o.fits, 'the reveal is wider than its card');
+  });
+
+  await ok(`${tag} the end hub: the score in a plain sentence, each player's line, a list of places to go; "what you found out" is the main button`, async () => {
+    await playTo(s => s.screen === 'end'); await view('end-hub');
     assert.deepEqual(await mains(page), ['learnedGo']);
-    assert.equal(await seen(page, '#again'), false, 'Play again shows before the first look');
+    assert.match(await text(page, '#endTitle'), /Out of \d+ guesses, \d+ were right|\d+ tahminden \d+ tanesi doğru/);
+    assert.match(await text(page, '#endEach'), /Kai/);
+    const rows = await P(page, () => [...document.querySelectorAll('#hubRows .hubRow')].filter(b => b.getClientRects().length > 0).map(b => b.id));
+    assert.deepEqual(rows.slice(0, 4), ['learnedGo', 'sheetLater', 'argueRow', 'funRow']);
+    assert.ok(await seen(page, '#again'), 'no Play again on the hub');
+    const cards = await P(page, () => ({ box: document.getElementById('gamesBox').getClientRects().length > 0, n: document.querySelectorAll('#gamesBox .gameCard').length, picks: document.querySelectorAll('#gamesBox .gameCard.pick').length, thumbs: document.querySelectorAll('#gamesBox .gameCard .thumb').length, hooks: [...document.querySelectorAll('#gamesBox .gameCard .hook')].map(h => h.textContent.trim().split(/\s+/).length) }));
+    assert.ok(cards.box && cards.n >= 1 && cards.n <= 3, `${cards.n} next-game cards`);
+    assert.equal(cards.picks, 1, 'not exactly one pick'); assert.equal(cards.thumbs, cards.n, 'a card with no picture');
   });
 
   await ok(`${tag} Keep when the phone refuses the write: the screen says so, Keep stays, nothing is kept; then it works`, async () => {
     await page.click('#learnedGo'); await on('learned'); await view('learned');
-    await page.click('#learnedNext');
-    for (let k = 0; k < 3 && (await until(page, () => ['about', 'teaser'].includes(window.pairState().screen), 'about or teaser'), (await state(page)).screen === 'about'); k++) {
+    // Every side trip comes back to the hub: what was seen has a tick, the next unseen row is the main button.
+    await page.click('#learnedNext'); await on('end'); await view('end-hub-2');
+    assert.ok(await P(page, () => document.getElementById('learnedGo').classList.contains('seen')), 'no tick on a row that was seen');
+    assert.deepEqual(await mains(page), ['sheetLater']);
+    await page.click('#sheetLater');
+    for (let k = 0; k < 3 && (await until(page, () => ['about', 'look'].includes(window.pairState().screen), 'about or look'), (await state(page)).screen === 'about'); k++) {
       if (!k) await view('about');
       const who = await text(page, '#aboutTitle'); await page.click('#aboutSkip');
       await until(page, who => window.pairState().screen !== 'about' || document.getElementById('aboutTitle').textContent.trim() !== who, 'past about', who);
     }
-    await on('teaser'); await view('teaser');
-    await page.click('#sheetGo'); await on('look'); await view('look');
+    await on('look'); await view('look');
     await page.click('#lookGo'); await on('sheet'); await view('sheet');
     assert.ok(await seen(page, '#keep'), 'the sheet has nothing to keep');
     await refuse(true); await page.click('#keep');
@@ -157,7 +198,43 @@ async function run(lang, device, tag) {
     assert.equal(await P(page, () => JSON.parse(localStorage.getItem('pair:notes:v1')).sheets.length), 1);
     await page.click('#sheetNext'); await on('look'); await page.click('#lookGo'); await on('sheet');
     await page.click('#sheetNext'); await on('end'); await view('end-after');
-    assert.deepEqual(await mains(page), ['again']);
+    assert.deepEqual(await mains(page), ['argueRow']);
+  });
+
+  await ok(`${tag} argue it out, inside the hub: a held button pushes as well as a tapped one; Done is back at the hub`, async () => {
+    await page.click('#argueRow'); await until(page, () => window.pairState().argue?.shown, 'the argue card'); await view('end-argue');
+    assert.equal((await state(page)).screen, 'end', 'argue left the end screen');
+    assert.match(await text(page, '#argueHow'), /Hold or tap|Basılı tut ya da dokun/);
+    await page.click('#argueStart'); await until(page, () => window.pairState().argue?.phase === 'live', 'the round is live');
+    // Player 1 holds for a second and a half and never taps again; player 2 taps three times.
+    const b = await page.locator('#push0').boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+    for (let k = 0; k < 3; k++) { await page.locator('#push1').dispatchEvent('pointerdown'); await page.locator('#push1').dispatchEvent('pointerup'); }
+    await page.waitForTimeout(1500); await view('end-argue-live'); await page.mouse.up();
+    const t = await P(page, () => window.pairState().argue.tallies.map(x => x.push));
+    assert.ok(t[0] >= 5, `a button held for 1.5 s pushed ${t[0]} times`);
+    assert.equal(t[1], 3, `three taps pushed ${t[1]} times`);
+    await until(page, () => window.pairState().argue?.phase === 'done', 'the result', null, 15000); await view('end-argue-done');
+    await page.click('#argueBack'); await until(page, () => !window.pairState().argue, 'the hub again');
+    assert.equal((await state(page)).screen, 'end'); assert.ok(await seen(page, '#hubRows'));
+    assert.deepEqual(await mains(page), ['funRow']);
+  });
+
+  await ok(`${tag} just for fun, a panel in the hub: the score stays on screen, each player picks, and the lab hears each pick by id`, async () => {
+    await page.click('#funRow'); await until(page, () => window.pairState().fun.open, 'the fun panel'); await view('end-fun');
+    assert.equal((await state(page)).screen, 'end'); assert.ok(await seen(page, '#endTitle'), 'the score left the screen');
+    const rows = await P(page, () => document.querySelectorAll('#funRows .funRow').length);
+    assert.equal(rows, 2, 'one phone: a row for each player');
+    const q = await P(page, () => window.pairState().fun.q);
+    for (const p of [0, 1]) await page.locator(`#funRows .funRow:nth-child(${p + 1}) .chip`).nth(p + 1).click();
+    const picks = await P(page, () => window.pairState().fun.picks);
+    assert.equal(Object.keys(picks).length, 2);
+    await until(page, () => true, 'a beat'); await page.waitForTimeout(300);
+    const heard = labEvents('fun').filter(e => e.data.q === q);
+    assert.deepEqual(heard.map(e => e.data.p).sort(), [0, 1], `the lab heard ${heard.length} fun picks`);
+    for (const e of heard) { assert.equal(e.data.o, picks[e.data.p]); assert.ok(OPTION.has(e.data.o) || /^fun/.test(e.data.o)); assert.equal(typeof e.data.ms, 'number'); assert.deepEqual(Object.keys(e.data).sort(), ['ch', 'ms', 'o', 'p', 'q']); }
+    await page.click('#funBack'); await until(page, () => !window.pairState().fun.open, 'the panel closed');
+    assert.ok(await P(page, () => document.getElementById('funRow').classList.contains('seen')));
   });
 
   await ok(`${tag} a fresh rematch: the same draw again shares no question with the game before`, async () => {

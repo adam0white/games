@@ -5,19 +5,28 @@
 //   const d = duo({ onChange(state) {}, me: () => ({ name, colour, details, salt }), store: { keys, saveKeys, pairs, savePair } });
 //   d.make() · d.join(code) · d.openPair(pair) · d.answer(round, selfIndex, guessIndex) · d.again() · d.profile() · d.leave()
 //   d.vote('stop' | 'more' | 'finish', value) · d.nudge() · d.emoji(index) · d.fill(details) · d.argue(n, v, tally) · d.club(code) · d.go(game, room)
-//   onPoke(kind, index): the OTHER phone just sent a nudge, an emoji or an argue tally (live moves only, never a replay)
+//   d.status(index) (net.js STATES: what this player is doing) · d.argIn(n) · d.argOut(n) · d.argPush(n, count)
+//   onPoke(kind, index): the OTHER phone just sent a nudge, an emoji, an argue tally, "I'm in" for an argue ('argueAsk')
+//   or "never mind" ('argueCancel'); 'argueStart': both are in (told to BOTH phones as the same move arrives, so both
+//   count down together); 'lock': the other player locked an answer. Live moves only, never a replay.
 //   state: { status, code, seat, pairing, key, pair, game: { code, game, seed }, view, seats, mine }
 import { table, newCode, cleanCode } from '../kit/room.js';
 import * as net from './net.js';
 
 const subtle = () => globalThis.crypto?.subtle;
+export const WIRE = 3; // net.js: wire 3 since round 6. The table tells a page on another version to reload (status 'version').
+// The table closes a socket that sends more than 20 writing frames in 10 s (workers/lab-ai table.mjs). Answers, opens
+// and votes always go; the small talk (what I am doing, my push count) goes only while this phone has sent fewer than
+// CHAT_ROOM frames in the last 10 s, and at most one every CHAT_GAP ms.
+const WINDOW_MS = 10000, CHAT_ROOM = 12, CHAT_GAP = 700;
 const GIVE_UP_MS = 12000; // kit/room.js retries forever; after this long with no table, the page offers one-phone play
 
 export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers = globalThis }) {
   let t = null, code = '', mode = '', key = null, pair = null, seat = null, game = 0, seed = 0, log = [], seats = [null, null];
   let status = 'off', priv = null, pub = null, picks = {}, gen = 1, deriving = false, giveUp = null, ready = false;
-  let votes = { stop: 0, more: 0, finish: 0 }, nudges = 0, emojis = [], fill = null, fillGen = 0, argues = {}, club = null, go = null;
-  const fresh = () => { picks = {}; gen = 1; votes = { stop: 0, more: 0, finish: 0 }; nudges = 0; emojis = []; fillGen = 0; argues = {}; club = null; go = null; };
+  let votes = { stop: 0, more: 0, finish: 0 }, nudges = 0, emojis = [], fill = null, fillGen = 0, argues = {}, club = null, go = null, doing = null, arg = null;
+  let sentAt = [], lastChat = 0, chatTimer = null;
+  const fresh = () => { picks = {}; gen = 1; votes = { stop: 0, more: 0, finish: 0 }; nudges = 0; emojis = []; fillGen = 0; argues = {}; club = null; go = null; arg = null; };
   // After a reload the list holds what this phone already sent: carry on from there.
   const adopt = () => { if (seat === null || !key) return; const v = read(); votes = { ...v.votes[seat] }; nudges = Math.max(nudges, v.nudges[seat]); if (emojis.length < v.emojis[seat]) emojis = Array(v.emojis[seat]).fill(0); fillGen = Math.max(fillGen, v.fillGen[seat]); for (const [n, a] of Object.entries(v.argues)) if (a[seat]) argues[n] ??= a[seat]; club ??= v.club[seat]; };
   const ctx = () => ({ code, game, seed });
@@ -59,8 +68,17 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
     if (key && seat !== null && Object.keys(view.locks).some(r => view.locks[r][seat] && !picks[r])) picks = { ...net.ownPicks(view, { seat, salt: store.salt(), t: ctx() }), ...picks };
     if (key && seat !== null) gen = Math.max(gen, view.gens[seat] || 0, 1);
     if (t && !t.waiting && bothSeated() && status === 'live') {
-      const m = net.nextMove(view, { seat, key, salt: store.salt(), t: ctx(), pub, profile: key && ready && net.toWire(me()), gen, picks, votes, nudges, emojis, fill: fill && { gen: fillGen, details: fill }, argues, club, go });
-      if (m) t.move(m);
+      const mine = { seat, key, salt: store.salt(), t: ctx(), pub, profile: key && ready && net.toWire(me()), past: key && ready && store.past ? store.past(net.pairId(key)) : null, state: doing, arg, gen, picks, votes, nudges, emojis, fill: fill && { gen: fillGen, details: fill }, argues, club, go };
+      const now = Date.now(), isChat = x => !!x && (x[0] === net.STATE || (x[0] === net.ARG && x[2] === net.ARG_PUSH));
+      sentAt = sentAt.filter(at => now - at < WINDOW_MS);
+      let m = net.nextMove(view, mine);
+      if (isChat(m) && (sentAt.length >= CHAT_ROOM || now - lastChat < CHAT_GAP)) {
+        // Not now: send what matters instead (if anything), and come back for the small talk.
+        m = net.nextMove(view, { ...mine, state: null, arg: arg && { ...arg, push: 0 } });
+        if (isChat(m)) m = null;
+        timers.clearTimeout(chatTimer); chatTimer = timers.setTimeout(() => { if (t) step(); }, CHAT_GAP);
+      }
+      if (m) { sentAt.push(now); if (isChat(m)) lastChat = now; t.move(m); }
     }
     changed();
   }
@@ -70,9 +88,19 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
     code = c; log = []; seats = [null, null]; fresh();
     status = 'connecting';
     t = table({
-      game: 'pair', version: 2, name: () => '', // the server sees "Friend": the names go inside the sealed profile
+      game: 'pair', version: WIRE, name: () => '', // the server sees "Friend": the names go inside the sealed profile
       onState(s) { if (s.game !== game || s.seed !== seed) fresh(); seat = s.seat; game = s.game; seed = s.seed; log = s.log.slice(); seats = s.seats; adopt(); step(); },
-      onMove(s, ints) { log.push([s, ...ints]); if (s !== seat && (ints[0] === net.NUDGE || ints[0] === net.EMOJI || ints[0] === net.ARGUE)) onPoke({ [net.NUDGE]: 'nudge', [net.EMOJI]: 'emoji', [net.ARGUE]: 'argue' }[ints[0]], ints[1]); step(); },
+      onMove(s, ints) {
+        const was = ints[0] === net.ARG ? read().args[ints[1]]?.start ?? null : null;
+        log.push([s, ...ints]);
+        step();
+        if (ints[0] === net.ARG) {
+          const a = read().args[ints[1]];
+          if (a && a.start !== null && was === null) onPoke('argueStart', ints[1]);
+          else if (s !== seat && ints[2] === net.ARG_OPEN && a?.open[s] && a.start === null) onPoke('argueAsk', ints[1]);
+          else if (s !== seat && ints[2] === net.ARG_CANCEL && a?.cancelled) onPoke('argueCancel', ints[1]);
+        } else if (s !== seat && [net.NUDGE, net.EMOJI, net.ARGUE, net.LOCK].includes(ints[0])) onPoke({ [net.NUDGE]: 'nudge', [net.EMOJI]: 'emoji', [net.ARGUE]: 'argue', [net.LOCK]: 'lock' }[ints[0]], ints[1]);
+      },
       onSeats(s) { seats = s; step(); },
       onGame(g) { game = g.game; seed = g.seed; log = []; fresh(); step(); },
       onAgain() { changed(); },
@@ -105,7 +133,7 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
     open(net.pairCode(key, p.tries ?? 0));
   }
   function leave(quiet = false) {
-    timers.clearTimeout(giveUp);
+    timers.clearTimeout(giveUp); timers.clearTimeout(chatTimer);
     if (t) { t.leave(); t = null; }
     if (!quiet) { status = 'off'; mode = ''; key = null; pair = null; seat = null; log = []; changed(); }
   }
@@ -125,6 +153,12 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
     fill(details) { fill = details; fillGen = Math.max(fillGen, read().fillGen[seat] ?? 0); step(); },
     // Argue it out: this phone's tally for try n (sim.js cleanTally), sent once.
     argue(n, v, tally) { if (argues[n] || !(n >= 0 && n < net.ARGUE_TRIES)) return false; argues = { ...argues, [n]: { v: v | 0, push: tally.push | 0, give: tally.give | 0 } }; step(); return true; },
+    // What this player is doing now (an index into net.js STATES), for the other phone's status strip.
+    status(i) { if (doing === i) return; doing = i; step(); },
+    // Argue it out in step: "I'm in" for try n, "never mind", and my push count so far while it runs.
+    argIn(n) { arg = { n, cancel: false, push: 0 }; step(); },
+    argOut(n) { if (arg?.n === n) { arg = { n, cancel: true, push: 0 }; step(); } },
+    argPush(n, count) { if (arg?.n === n && !arg.cancel && count > arg.push) { arg = { ...arg, push: count | 0 }; step(); } },
     // A friends' club made for this pair: its code goes to the other phone sealed.
     club(code) { club = code; step(); },
     // This player left for another game (extra.js FOLLOW index), with a room code where that game has one.

@@ -202,3 +202,43 @@ ch}. Never names, free text, colours, the pair id, club or table codes.
 22. page-check.mjs: one phone at 320x568 TR and Pixel 7 EN, the rule on every screen, and the storage refusals, the
     second idea, the answer names, the badges, the rematch and the lab trace. Known bad: `MUTATE=trace|blindkeep|
     answern|oneidea|twomains|selfpass|stale|nobadge`.
+
+## Round 6 (2026-12-04, owner after real play on two phones)
+
+The owner's words and what each became are in NOTES.md ("Round 6"). The parts a later round must keep:
+
+- Wire 3 (link.js `WIRE`, net.js). Three moves added at the end of the list; workers/lab-ai is unchanged.
+  - `STATE [12, index]`: what this player is doing, an index into `STATES` (`answer, wait, fun, reveal, paused, argue,
+    about, more, end`; only add at the end). Sent after everything the other phone waits for; at most 150 a game.
+  - `PAST [13, part, 6 ints]` twice: a sealed bitmap of the bank, one bit per question this phone has played with this
+    pair (bit = the question's place in the bank; the bank only grows at the end). The game is drawn once both are in.
+  - `ARG [14, try, what, value]`: argue it out in step. what 0 "I'm in", 1 "never mind" (only before both are in), 2
+    my push count so far (only while it runs). A try starts at the move that makes both seats "in"; both phones start
+    their countdown from that move. The final tallies still go as ARGUE (round 4), so the result is the same on both.
+  - link.js keeps a send budget: STATE and ARG push counts go only while this phone sent fewer than 12 frames in the
+    last 10 s and at most one every 0.7 s (the table closes a socket above 20 writes in 10 s).
+- The draw: `newGame(bank, { known })` swaps at most one question (two once 16 are known) for one both have played,
+  of the same kind, and names it in `g.again`. With no `known` the draw is the round 5 draw for this bank.
+- The status strip (`#strip`) is the top of every play screen on two phones and shows only the other player.
+- Just for fun and argue it out are panels moved into a slot on the screen they were opened from; they are never a
+  screen. `show()` closes the fun panel when the screen changes.
+- The end hub: `g.hub = { learned, sheet, argue, fun, fill }`; every side trip ends in `toHub()`. Screen rule 4
+  (screen-rule.js): `.hubRow` buttons are rows, at most five on a view; the one with `.main` is the view's main button.
+- Names: `setMyName` and `setMyColour` (main.js) are the only writers; `pair:me:v1` leads and player 1 of
+  `pair:local:v1` follows. Merge once: saves.js `mergeWho`, marked in `pair:who:v1`.
+- Lab, new (ids and numbers only): event `fun` `{ q, o, p, ms, ch }`; event `cues` `{ p, style, clues }` at the end
+  of a game; the round record gains `again` and `was`; the end record gains `again` (how many came back).
+- Options: every question has five real options; the merged opt-out is `<question>.none` (an old `.other` reads as it).
+
+## Round 6 pass lines
+
+23. check.mjs section 16: hub rows (`hubrows`), one name (`nomerge`), again (`manyagain`), the strip's move last
+    (`statefirst`), argue needs both (`solostart`), cues only over "steady" (`socialover`), the pause line
+    (`pausehold`); section 3 `bankProblems` holds the bank rubric.
+24. link-check.mjs: the strip (answering, locked in, fun, away, paused), the fun panel in the wait screen, Submit then
+    Pause (`MUTATE=pausehold`), an older page told to reload, argue (alone starts nothing: `solostart`; both live
+    within 0.5 s: `latestart`; a held button: `nohold`), the hub round trips, filling in for the other from the hub
+    and the wait screen, the question that comes back, argue and fun inside the hub, `fun` and `cues` in the lab
+    (`funsilent`).
+25. page-check.mjs: one name in both ways to play (`othername`), the reveal lines, the hub and its ticks
+    (`hubforget`, `sixrows`), hold and tap (`nohold`), each player's fun pick in the lab (`funsilent`).

@@ -20,9 +20,12 @@ export const GENDERS = ['f', 'm', 'x', 'n'];          // 'n' is "prefer not to s
 export const TAGS = ['parent', 'student', 'works', 'cooks', 'travels', 'pets', 'outdoors', 'creative'];
 export const COLOURS = ['coral', 'teal', 'violet', 'gold', 'green', 'blue'];
 // Light play styles, from picks alone (so both phones agree with nothing more on the wire). None is a judgement.
-export const STYLES = ['free', 'mirror', 'reader', 'explorer', 'steady'];
-// "None of these" and "something else": fixed option ids on most questions (never free text).
-export const EXTRAS = ['none', 'other'];
+// Round 6 adds three that come from how the two played together (g.social: gave way in an argue, sent cheers, answered
+// first), again shared by both phones (all three are read from the table's list). Added at the end; ids never change.
+export const STYLES = ['free', 'mirror', 'reader', 'explorer', 'steady', 'peacemaker', 'cheerer', 'eager'];
+// "None of these": one fixed option id on most questions (never free text). Until round 6 there was a second one,
+// "something else" (`.other`); it is no longer offered, and an old id still reads as "None of these" (words.js).
+export const EXTRAS = ['none'];
 export const isExtra = id => /\.(none|other)$/.test(String(id));
 
 // A small seeded random (mulberry32), so a draw can be repeated in a check and on both phones.
@@ -80,19 +83,35 @@ export function mixSeed(seed, details) {
 // skip (one phone only): the questions of the game before this one. They are left out while the bank can still fill a
 // game without them; otherwise the draw is the plain one. Two phones never pass it: both phones, and a cached older page,
 // must draw the same questions from the same seed.
-export function newGame(bank, { seed = 1, first = 0, names = ['', ''], animals = [0, 1], details = [null, null], colours = ['coral', 'teal'], n = N, flow = 'turns', skip = [] } = {}) {
-  const det = details.map(cleanDetails);
-  let qs = skip.length ? draw(bank, mixSeed(seed, det), det, n, skip) : [];
-  if (qs.length < n) qs = draw(bank, mixSeed(seed, det), det, n);
+// known (round 6): the questions these two have played together before. A fresh game leaves them out while the bank
+// can fill a game without them, and then brings back one of them (two once they have played 16) in the place of a
+// question of the same kind: "Again: have you learned?" (g.again). One phone reads them from this phone's own history;
+// two phones use only what BOTH phones sent over the table (net.js PAST), so both draw the same.
+export const AGAIN_FROM = 16;
+export function newGame(bank, { seed = 1, first = 0, names = ['', ''], animals = [0, 1], details = [null, null], colours = ['coral', 'teal'], n = N, flow = 'turns', skip = [], known = [] } = {}) {
+  const det = details.map(cleanDetails), mixed = mixSeed(seed, det);
+  let qs = skip.length || known.length ? draw(bank, mixed, det, n, [...skip, ...known]) : [];
+  if (qs.length < n && skip.length) qs = draw(bank, mixed, det, n, skip);
+  if (qs.length < n) qs = draw(bank, mixed, det, n);
+  const again = [], r = rng(mixed ^ 0x51ed270b), byId = new Map(bank.map(q => [q.id, q]));
+  const back = shuffle(bank.filter(q => known.includes(q.id) && !skip.includes(q.id) && !qs.includes(q.id) && eligible(q, det)), r);
+  for (const q of back) {
+    if (again.length >= (known.length >= AGAIN_FROM ? 2 : 1)) break;
+    const spots = qs.map((id, k) => k).filter(k => byId.get(qs[k])?.kind === q.kind && !again.includes(qs[k]));
+    if (!spots.length) continue;
+    qs[spots[Math.floor(r() * spots.length)]] = q.id; again.push(q.id);
+  }
   return { qs, seed: seed >>> 0, first: first ? 1 : 0, flow: flow === 'batch' ? 'batch' : 'turns', names: names.map(x => String(x ?? '').trim().slice(0, 14)), animals: animals.slice(0, 2),
     details: det, drawDetails: det.map(d => d && { ...d, tags: d.tags.slice() }), colours: colours.slice(),
-    picks: qs.map(() => [null, null]), i: 0, step: 0, phase: 'pass', rev: 0, sets: 1, from: 0, stop: [0, 0], stopped: false };
+    picks: qs.map(() => [null, null]), i: 0, step: 0, phase: 'pass', rev: 0, sets: 1, from: 0, stop: [0, 0], stopped: false, again, known: known.slice() };
 }
 // Keep going: EXTRA more questions, drawn from what this game has not asked, with the details the game started with
 // (so both phones draw the same, even if a player changed their details meanwhile).
 export const canMore = (bank, g) => !g.stopped && g.sets < MAX_SETS && draw(bank, 1, g.drawDetails, EXTRA, g.qs).length === EXTRA;
 export function extend(bank, g, n = EXTRA) {
-  const more = draw(bank, mixSeed(g.seed + 7919 * g.sets, g.drawDetails), g.drawDetails, n, g.qs);
+  const seed = mixSeed(g.seed + 7919 * g.sets, g.drawDetails);
+  let more = g.known?.length ? draw(bank, seed, g.drawDetails, n, [...g.qs, ...g.known]) : [];
+  if (more.length < n) more = draw(bank, seed, g.drawDetails, n, g.qs);
   g.from = g.qs.length; g.qs.push(...more); g.picks.push(...more.map(() => [null, null])); g.sets++;
   return more.length;
 }
@@ -195,7 +214,10 @@ export function cues(g, s) {
     if (both(g, i) && hits(g, i)[s]) right++;
   });
   const f = x => (n ? x / n : 0);
-  const style = !n ? 'steady' : f(extra) >= 0.25 ? 'free' : f(mirror) >= 0.5 ? 'mirror' : f(right) >= 0.6 ? 'reader' : f(mirror) <= 0.15 ? 'explorer' : 'steady';
+  let style = !n ? 'steady' : f(extra) >= 0.25 ? 'free' : f(mirror) >= 0.5 ? 'mirror' : f(right) >= 0.6 ? 'reader' : f(mirror) <= 0.15 ? 'explorer' : 'steady';
+  // Where the picks alone say nothing much, how the two played together may: kind words only, the same on both phones.
+  const so = g.social?.[s];
+  if (style === 'steady' && so && n) style = so.gave > 0 ? 'peacemaker' : so.cheers >= 3 ? 'cheerer' : so.early >= 0.75 && n >= 6 ? 'eager' : 'steady';
   return { n, style, mirror: +f(mirror).toFixed(2), right: +f(right).toFixed(2), extra: +f(extra).toFixed(2), them: +f(them).toFixed(2), ms: n ? Math.round(ms / n) : 0, ch };
 }
 
@@ -230,16 +252,39 @@ export const aboutIds = (d, by = 'self') => (d ? { age: d.age || '', gender: d.g
 export function labStart(g, { mode, seats = [0, 1], filled = [null, null] }) {
   return { mode, flow: g.flow, n: g.qs.length, about: seats.map(s => aboutIds(g.details[s]) ?? aboutIds(filled[s], 'other')) };
 }
-export function labRound(g, i, s, mode) {
+// again: this question was asked of these two before (g.again); was: whether this player's guess was right that time
+// (true, false, or null when this phone does not know).
+export function labRound(g, i, s, mode, was = null) {
   const p = g.picks[i]?.[s]; if (!p) return null;
   const h = both(g, i) ? hits(g, i)[s] : null;
-  return { q: g.qs[i], k: i, p: s, s: p.self, g: p.guess, hit: h, mirror: p.guess === p.self, ms: p.ms, ch: p.ch, them: p.them, mode, flow: g.flow };
+  return { q: g.qs[i], k: i, p: s, s: p.self, g: p.guess, hit: h, mirror: p.guess === p.self, ms: p.ms, ch: p.ch, them: p.them, mode, flow: g.flow, again: !!g.again?.includes(g.qs[i]), was };
 }
 export function labEnd(g, seats = [0, 1]) {
   const r = result(g);
   return { score: r.score, of: r.of, best: r.best, rounds: r.asked, sets: g.sets, stopped: g.stopped,
+    again: g.again?.filter(id => g.qs.includes(id)).length ?? 0,
     cues: seats.map(s => { const c = cues(g, s); return { p: s, style: c.style, mirror: c.mirror, right: c.right, extra: c.extra, them: c.them, ms: c.ms, ch: c.ch }; }) };
 }
+// Small clues for the cheat sheet about player `about`, from how they answered (round 6). Returns { optionId: clue }:
+//   'again'  they picked the same thing as the last time this question came up (past: { questionId: optionId })
+//   'sure'   picked at once and never changed, on a game where they often took longer (one phone only: on two phones
+//            this phone never learns how long the other took)
+// Clue ids only; the page turns them into a soft line ("Small clue: ..."), never a number.
+export function cluesFor(g, about, past = {}) {
+  const out = {}, mine = g.picks.map(p => p[about]).filter(Boolean), times = mine.map(p => p.ms).filter(x => x > 0).sort((a, b) => a - b);
+  const mid = times.length >= 4 ? times[times.length >> 1] : 0;
+  g.picks.forEach((p, i) => {
+    const m = p[about]; if (!m || isExtra(m.self)) return;
+    if (past[g.qs[i]] && past[g.qs[i]] === m.self) out[m.self] = 'again';
+    else if (mid && m.ms > 0 && m.ms <= 0.6 * mid && !m.ch) out[m.self] = 'sure';
+  });
+  return out;
+}
+export const CLUES = ['again', 'sure'];
+// What the lab hears of a just-for-fun pick (ids, the seat, the time it took, whether it was a change of mind) and of
+// the small cues the end used for seat s (the play style and the clue ids; no words, no times).
+export const funLab = (q, o, p, ms, changed = false) => ({ q, o, p, ms: Math.max(0, Math.round(ms) || 0), ch: !!changed });
+export const cuesLab = (g, s, past = {}) => ({ p: s, style: cues(g, s).style, clues: [...new Set(Object.values(cluesFor(g, s, past)))].sort() });
 // The old summary (score, total, best streak), kept for its readers.
 export const labSummary = g => { const r = result(g); return { score: r.score, of: r.of, best: r.best }; };
 
@@ -248,14 +293,16 @@ export const labSummary = g => { const r = result(g); return { score: r.score, o
 // (the surprises), then the rest of their own picks that carry ideas, then one line for each detail they ticked
 // ('d.<tag>'), then one line from their play style ('c.<style>'), then details the viewer filled in for them that they
 // did not give themself ('f.<tag>', after their own). Option ids, so kept notes follow the language.
-export function sheetFor(g, viewer, option, filled = null) {
+export function sheetFor(g, viewer, option, filled = null, clues = {}) {
   const about = 1 - viewer, missed = [], rest = [];
   g.picks.forEach((p, i) => {
     const mine = p[about]; if (!mine) return;
     const o = option(mine.self); if (!o || !o.ideas?.en?.length) return;
     (p[viewer] && p[viewer].guess !== mine.self ? missed : rest).push(mine.self);
   });
-  const out = [...new Set([...missed, ...rest])];
+  // A pick with a small clue (they chose it again, or at once) comes first within its group.
+  const first = list => [...list.filter(id => clues[id]), ...list.filter(id => !clues[id])];
+  const out = [...new Set([...first(missed), ...first(rest)])];
   const own = tagsOf(g.details[about]);
   for (const t of own) if (option('d.' + t)) out.push('d.' + t);
   if (answered(g, about) && option('c.' + cues(g, about).style)) out.push('c.' + cues(g, about).style);

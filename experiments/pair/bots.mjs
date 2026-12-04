@@ -28,12 +28,13 @@ export async function shared(priv, theirPub) {
 }
 
 // One whole two-phone game, pairing first. Returns what each phone saw and what the server kept.
-export async function pairPlay({ seed = 1, players, answer, probe = () => {}, M = realNet, fns = {}, order = 'random', rounds = N, more = () => ({}) } = {}) {
+// past: per seat, the question ids that phone has played with this partner before (net.js PAST).
+export async function pairPlay({ seed = 1, players, answer, probe = () => {}, M = realNet, fns = {}, order = 'random', rounds = N, more = () => ({}), past = [[], []] } = {}) {
   let r = seed >>> 0; const rand = () => ((r = (Math.imul(r, 1103515245) + 12345) >>> 0) / 4294967296);
   const table = freshTable(TABLE.games.pair.seats, seed, 0);
   const bots = [];
   for (const seat of [0, 1]) {
-    const got = sit(table, { t: 'hi', n: 'Friend', k: `botseatkey${seat}abcdefgh`, v: 2 }, [], seed, 0);
+    const got = sit(table, { t: 'hi', n: 'Friend', k: `botseatkey${seat}abcdefgh`, v: 3 }, [], seed, 0);
     if (got.seat !== seat) throw new Error('seat');
     bots.push({ seat, salt: new TextEncoder().encode(`salt-of-bot-${seat}-${seed}`), ...(await keyPair()), key: null, game: null, picks: {}, view: null, player: players[seat] });
   }
@@ -49,9 +50,9 @@ export async function pairPlay({ seed = 1, players, answer, probe = () => {}, M 
       if (!bot.key && v.pubs[0] && v.pubs[1]) { bot.key = M.pairKey(await shared(bot.priv, v.pubs[1 - seat]), v.pubs[0], v.pubs[1]); bot.view = view(bot); }
       const vv = bot.view;
       // The game starts when both first profiles are in: both phones draw the same questions from them.
-      if (!bot.game && vv.firsts[0] && vv.firsts[1]) {
+      if (!bot.game && vv.firsts[0] && vv.firsts[1] && vv.pasts[0] && vv.pasts[1]) {
         const p = vv.firsts.map(M.fromWire);
-        bot.game = newGame(BANK, { seed: table.seed, details: p.map(x => x.details), names: p.map(x => x.name), colours: colours(p[0].colour, p[1].colour), n: rounds });
+        bot.game = newGame(BANK, { seed: table.seed, details: p.map(x => x.details), names: p.map(x => x.name), colours: colours(p[0].colour, p[1].colour), n: rounds, known: M.knownBoth(BANK, vv) });
       }
       // The phone's own player answers the next question it has not answered yet.
       if (bot.game) {
@@ -69,7 +70,7 @@ export async function pairPlay({ seed = 1, players, answer, probe = () => {}, M 
       // Both agreed to stop: once the questions both locked are open, the game keeps those.
       if (bot.game) applyVotes(BANK, bot.game, vv);
       probe({ bots, table, seat, view: bot.view, t: t() });
-      const m = M.nextMove(bot.view, { seat, key: bot.key, salt: bot.salt, t: t(), pub: bot.pub, profile: M.toWire(bot.player), gen: 1, picks: bot.picks, ...more(seat, bot, step) }, fns);
+      const m = M.nextMove(bot.view, { seat, key: bot.key, salt: bot.salt, t: t(), pub: bot.pub, profile: M.toWire(bot.player), past: M.pastBits(BANK, past[seat]), gen: 1, picks: bot.picks, ...more(seat, bot, step) }, fns);
       if (!m) { idle.push(seat); continue; }
       const result = move(table, seat, { t: 'm', i: table.log.length, m }, step, 'pair');
       if (result !== 'ok') throw new Error(`move ${result}`);

@@ -12,7 +12,7 @@
 //    key, and it cannot be changed later. Only when the list holds BOTH locks for that question does a phone send its
 //    OPEN move (the two answers and the secret, encrypted with the pair key). The other phone checks the open against
 //    the lock. So neither phone can see the other's answers before it has locked its own.
-// 4. Small plain moves: a VOTE (stop early, keep going, see how we did), a NUDGE, an EMOJI (an index into a fixed list),
+// 4. Small plain moves (and, since wire 3, STATE, PAST and ARG: see below): a VOTE (stop early, keep going, see how we did), a NUDGE, an EMOJI (an index into a fixed list),
 //    and a FILL: details one player filled in for the other, encrypted and sealed like a profile.
 //
 // What the table (the server) sees: the four-letter code, two random seat keys, "Friend" as both names, when each move
@@ -23,6 +23,16 @@
 import { COLOURS, AGES, GENDERS, TAGS, cleanDetails } from './sim.js';
 
 export const KEY = 1, PROFILE = 2, LOCK = 3, OPEN = 4, VOTE = 5, NUDGE = 6, EMOJI = 7, FILL = 8, ARGUE = 9, GO = 10, CLUB = 11;
+// Wire 3 (round 6; link.js sits at the table with version 3, so a cached wire-2 page is told to reload and never meets these):
+//   STATE [STATE, index]            what this player is doing now (an index into STATES): the status strip on the other phone
+//   PAST  [PAST, part, 6 ints] x2   which questions this phone has played with this partner before (a 160-bit list by
+//                                   bank position, encrypted and sealed): a question both lists hold may come back
+//   ARG   [ARG, try, what, value]   argue it out, in step: what 0 "I'm in", 1 "never mind" (before both are in),
+//                                   2 my push count so far (the other phone's bar moves with it)
+export const STATE = 12, PAST = 13, ARG = 14;
+// Never reorder; a new state is added at the end.
+export const STATES = ['answer', 'wait', 'fun', 'reveal', 'paused', 'argue', 'about', 'more', 'end'];
+export const STATE_CAP = 150, PAST_BITS = 160, PAST_BYTES = 20, ARG_OPEN = 0, ARG_CANCEL = 1, ARG_PUSH = 2;
 export const ARGUE_TRIES = 20, GO_GAMES = 16;
 export const STOP = 1, MORE = 2, FINISH = 3, EMOJIS = 6, NUDGE_CAP = 30, EMOJI_CAP = 30;
 export const KEY_PARTS = 6, PROFILE_PARTS = 4, PROFILE_BYTES = 48, NAME_BYTES = 29;
@@ -158,10 +168,28 @@ const ROOM_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const roomToInt = code => (/^[A-HJ-NP-Z]{4}$/.test(code ?? '') ? [...code].reduce((n, c) => n * 24 + ROOM_LETTERS.indexOf(c), 0) + 1 : 0);
 export const intToRoom = n => { if (!(n >= 1 && n <= 24 ** 4)) return ''; let x = n - 1, s = ''; for (let i = 0; i < 4; i++) { s = ROOM_LETTERS[x % 24] + s; x = Math.floor(x / 24); } return s; };
 
+// The questions this phone has played with this partner before: 20 bytes (bit k: the bank's k-th question), encrypted,
+// then a 4-byte seal. Two moves of 12 bytes. Both phones send one each game (all zeros when there is nothing).
+const hctx = (t, seat) => `${t.code}|${t.game}|${t.seed}|${seat}|past`;
+export const pastBits = (bank, ids) => { const b = new Uint8Array(PAST_BYTES); bank.forEach((q, k) => { if (k < PAST_BITS && ids.includes(q.id)) b[k >> 3] |= 1 << (k & 7); }); return b; };
+export const pastIds = (bank, bits) => bank.filter((_, k) => k < PAST_BITS && bits[k >> 3] & (1 << (k & 7))).map(q => q.id);
+export function pastMoves(key, t, seat, bits) {
+  const ctx = hctx(t, seat), plain = new Uint8Array(PAST_BYTES); plain.set(bits.slice(0, PAST_BYTES));
+  const box = xor(plain, stream(key, ctx, PAST_BYTES)), all = cat(box, hmac(key, cat(enc(ctx + '|seal|'), box)).slice(0, 4));
+  return [0, 1].map(p => [PAST, p, ...toInts(all.slice(12 * p, 12 * p + 12))]);
+}
+function openPast(key, t, seat, all) {
+  const ctx = hctx(t, seat), box = all.slice(0, PAST_BYTES);
+  if (!same(hmac(key, cat(enc(ctx + '|seal|'), box)).slice(0, 4), all.slice(PAST_BYTES, 24))) return null;
+  return xor(box, stream(key, ctx, PAST_BYTES));
+}
+// The questions both phones have played together before (both lists hold them), as ids; [] until both lists are in.
+export const knownBoth = (bank, view) => (view.pasts[0] && view.pasts[1] ? pastIds(bank, view.pasts[0].map((b, k) => b & view.pasts[1][k])) : []);
+
 // The lock and the open for one question. `secret` is 11 bytes only this phone can work out (lockSecret).
 const qctx = (t, seat, round) => `${t.code}|${t.game}|${t.seed}|${seat}|q|${round}`;
 export const lockSecret = (salt, t, seat, round) => hmac(salt, 'lock|' + qctx(t, seat, round)).slice(0, 11);
-const pack = (self, guess) => ((self & 7) << 3) | (guess & 7); // option indexes 0..5 (four answers, none, something else)
+const pack = (self, guess) => ((self & 7) << 3) | (guess & 7); // option indexes 0..5 (five answers and "None of these")
 export const lockOf = (t, seat, round, self, guess, secret) => sha256(cat(enc(qctx(t, seat, round) + '|lock|'), Uint8Array.of(pack(self, guess)), secret)).slice(0, 12);
 export const lockMove = (t, seat, round, self, guess, secret) => [LOCK, round, ...toInts(lockOf(t, seat, round, self, guess, secret))];
 export function openMove(key, t, seat, round, self, guess, secret) {
@@ -186,6 +214,7 @@ export function readLog(log, t, key) {
   const parts = [[], []], gens = [0, 0], keyCount = [0, 0], locks = {}, opens = {}, lockAt = {}, openAt = {}, bad = [];
   const votes = [{ stop: 0, more: 0, finish: 0 }, { stop: 0, more: 0, finish: 0 }], nudges = [0, 0], emojis = [0, 0], fills = [null, null], fillGen = [0, 0];
   const argues = {}, go = [null, null], club = [null, null];
+  const states = [null, null], stateCount = [0, 0], pasts = [null, null], pastParts = [[], []], args = {};
   let stopK = null, lastEmoji = null;
   const bothLocked = () => { let k = 0; while (locks[k]?.[0] && locks[k]?.[1]) k++; return k; };
   log.forEach((row, at) => {
@@ -226,14 +255,27 @@ export function readLog(log, t, key) {
       if (!argues[n][seat]) argues[n][seat] = { v: ints[0] | 0, push: Math.max(0, ints[1] | 0), give: Math.max(0, ints[2] | 0) };
     } else if (kind === GO) { if (key && n >= 0 && n < GO_GAMES) go[seat] = { game: n, room: intToRoom(ints[0]), at }; }
     else if (kind === CLUB) { if (key) { const c = openClub(key, t, seat, fromInts(ints, 12)); if (c) club[seat] = c; } }
-    else if (kind === FILL) {
+    else if (kind === STATE) { if (key && n >= 0 && n < STATES.length) { states[seat] = n; stateCount[seat]++; } }
+    else if (kind === PAST) {
+      if (!key || pasts[seat] || n * 6 !== pastParts[seat].length || n > 1) return;
+      pastParts[seat].push(...ints.slice(0, 6));
+      if (n === 1) { pasts[seat] = openPast(key, t, seat, fromInts(pastParts[seat], 24)); if (!pasts[seat]) pastParts[seat] = []; }
+    } else if (kind === ARG) {
+      // One try: either seat says "I'm in"; it starts when both have (`start`: where in the list). "Never mind" before
+      // that ends the try unplayed. A try that started is used up, whatever comes after.
+      if (!key || !(n >= 0 && n < ARGUE_TRIES)) return;
+      const a = (args[n] ??= { open: [false, false], start: null, cancelled: false, push: [0, 0] });
+      if (ints[0] === ARG_OPEN && !a.cancelled && a.start === null) { a.open[seat] = true; if (a.open[0] && a.open[1]) a.start = at; }
+      else if (ints[0] === ARG_CANCEL && a.start === null) a.cancelled = true;
+      else if (ints[0] === ARG_PUSH && a.start !== null) a.push[seat] = Math.max(a.push[seat], Math.min(400, ints[1] | 0));
+    } else if (kind === FILL) {
       if (!key || n < fillGen[seat]) return;
       const d = openFill(key, t, seat, n, fromInts(ints, 12));
       if (d) { fills[seat] = d; fillGen[seat] = n + 1; }
     }
   });
-  const partCount = parts.map(p => p.length / 6);
-  return { pubs, keyCount, partCount, profiles, firsts, strangers, gens, locks, opens, lockAt, openAt, bad, votes, stopK, nudges, emojis, lastEmoji, fills, fillGen, argues, go, club };
+  const partCount = parts.map(p => p.length / 6), pastCount = pastParts.map(p => p.length / 6);
+  return { states, stateCount, pasts, pastCount, args, pubs, keyCount, partCount, profiles, firsts, strangers, gens, locks, opens, lockAt, openAt, bad, votes, stopK, nudges, emojis, lastEmoji, fills, fillGen, argues, go, club };
 }
 // The order rule a phone keeps: it sends its OPEN for a question only after the list holds both locks for it.
 export const mayOpen = (view, round) => !!(view.locks[round]?.[0] && view.locks[round]?.[1]);
@@ -247,6 +289,7 @@ export function nextMove(view, me, fns = {}) {
   const { seat } = me, secretOf = fns.lockSecret ?? lockSecret, may = fns.mayOpen ?? mayOpen;
   if (!me.key) return me.pub && view.keyCount[seat] < KEY_PARTS ? keyMoves(me.pub)[view.keyCount[seat]] : null;
   if (view.gens[seat] < (me.gen ?? 1) && me.profile) return profileMoves(me.key, me.t, seat, view.gens[seat], me.profile)[view.partCount[seat]];
+  if (me.past && !view.pasts[seat]) return pastMoves(me.key, me.t, seat, me.past)[view.pastCount[seat] % 2];
   for (const [what, code] of [['stop', STOP], ['more', MORE], ['finish', FINISH]]) {
     const want = me.votes?.[what] ?? 0;
     if (want !== view.votes[seat][what] && (want || view.votes[seat][what])) return [VOTE, code, want];
@@ -258,6 +301,12 @@ export function nextMove(view, me, fns = {}) {
     if (!view.locks[r]?.[seat]) return lockMove(me.t, seat, r, p.self, p.guess, secretOf(me.salt, me.t, seat, r));
     if (may(view, r) && !view.opens[r]?.[seat] && !view.bad.some(([s, n]) => s === seat && n === r)) return openMove(me.key, me.t, seat, r, p.self, p.guess, secretOf(me.salt, me.t, seat, r));
   }
+  if (me.arg) {
+    const a = view.args[me.arg.n];
+    if (me.arg.cancel) { if (a && !a.cancelled && a.start === null && a.open[seat]) return [ARG, me.arg.n, ARG_CANCEL, 0]; }
+    else if (!a || (!a.cancelled && a.start === null && !a.open[seat])) return [ARG, me.arg.n, ARG_OPEN, 0];
+    else if (a.start !== null && (me.arg.push | 0) > a.push[seat] && !view.argues[me.arg.n]?.[seat]) return [ARG, me.arg.n, ARG_PUSH, me.arg.push | 0];
+  }
   for (const [n, a] of Object.entries(me.argues ?? {})) if (!view.argues[n]?.[seat]) return [ARGUE, Number(n), a.v | 0, a.push | 0, a.give | 0];
   if (me.club && view.club[seat] !== me.club) { const m = clubMove(me.key, me.t, seat, me.club); if (m) return m; }
   if (me.go && (view.go[seat]?.game !== me.go.game || view.go[seat]?.room !== (me.go.room || ''))) return [GO, me.go.game, roomToInt(me.go.room)];
@@ -265,6 +314,8 @@ export function nextMove(view, me, fns = {}) {
   if ((me.nudges ?? 0) > view.nudges[seat] && view.nudges[seat] < NUDGE_CAP) return [NUDGE, view.nudges[seat]];
   const e = (me.emojis ?? []).filter(i => Number.isInteger(i) && i >= 0 && i < EMOJIS);
   if (e.length > view.emojis[seat] && view.emojis[seat] < EMOJI_CAP) return [EMOJI, e[view.emojis[seat]]];
+  // Last of all: what this player is doing now. Never ahead of an answer, a vote or anything the other phone waits for.
+  if (Number.isInteger(me.state) && me.state >= 0 && me.state < STATES.length && me.state !== view.states[seat] && view.stateCount[seat] < STATE_CAP) return [STATE, me.state];
   return null;
 }
 // After a reload this phone has lost its own answers for the questions it locked; it finds them again from its own
@@ -278,3 +329,6 @@ export function ownPicks(view, me) {
   }
   return out;
 }
+
+// Argue it out, the try both phones are on: the first one that has neither started nor been called off.
+export function argTry(view) { let n = 0; while (n < ARGUE_TRIES - 1 && (view.args[n]?.start !== null && view.args[n] !== undefined || view.args[n]?.cancelled || view.argues[n]?.[0] || view.argues[n]?.[1])) n++; return n; }

@@ -1,5 +1,6 @@
 import { words } from '../kit/i18n.js';
 import { MORE, FILLER, ANIMALS as ANIMAL_ROWS } from './more.js';
+import { Q, RETIRED } from './bank.js';
 
 // Every string the page shows, English and Turkish (same keys; check.mjs compares them).
 // Keys that start with sheet_ or notes_ are shown only after the end card or on the notes screen. No other key may name a
@@ -16,7 +17,6 @@ export const tables = {
     forget: 'Forget {name}',
     forgetSure: 'Tap again to forget {name}',
     names: 'Names and colours',
-    namesHelp: 'Each of you picks a colour. It fills the screen on your turn.',
     p1: 'Player 1',
     p2: 'Player 2',
     someone: 'Your partner',
@@ -71,14 +71,11 @@ export const tables = {
     choices: 'Answers',
     option: 'Answer {n}',
     waitTitle: 'Locked in',
-    waitSub: 'Waiting for {other}. Neither phone can see the other’s answers until you have both answered.',
     picked: '{name} picked',
     guessed: '{name} guessed',
     right: 'right',
     wrong: 'wrong',
-    v_both: 'Both read right!',
-    v_one: '{name} read it right',
-    v_none: 'Two surprises',
+    
     v_same: 'And you picked the same!',
     streak: '{n} rounds in a row',
     next: 'Next',
@@ -86,8 +83,6 @@ export const tables = {
     score: 'Score {n}',
     // the end
     endTitle: 'You read each other {n}/{of}',
-    endEach: '{a} read {x} of {k}. {b} read {y} of {k}.',
-    endStreak: 'Longest run with both right: {n}',
     title_10: 'Mind readers',
     title_8: 'Two halves of one apple',
     title_6: 'Pretty in sync',
@@ -143,14 +138,10 @@ export const tables = {
     moreTitle: '{n} questions done. Keep going?',
     moreSub: '{k} more, or see how you did.',
     moreGo: 'Keep going',
-    moreWait: 'Waiting for {other} to choose.',
-    moreTheirs: '{other} wants to keep going.',
-    waitProgress: '{other} has answered {n} of {of}.',
     aheadGo: 'Answer the next one',
     funGo: 'Just for fun',
     funSub: 'This one does not count.',
-    funNext: 'Another',
-    funPicked: 'Noted. Nobody will ever know.',
+    
     aboutGo: 'About you',
     nudge: 'Nudge',
     nudged: '{other} nudged you',
@@ -176,12 +167,10 @@ export const tables = {
     fillSub: 'Tick what you know. It is marked as filled in by you, and {other} can change it.',
     filledBy: '{name} filled this in for you. Change anything?',
     promoLine: 'Also for two: {game}',
-    argueOffer: 'Argue it out (8 seconds)',
     argueTitle_tug: 'Tug of war',
     argueTitle_last: 'The last word',
     argueTitle_right: 'Who is right?',
     argueSub: 'Whoever pushes harder wins. Probably.',
-    argueSubTwo: 'Whoever pushes harder wins. Probably. {other} plays on their phone.',
     argueStart: 'Start',
     push_tug: 'Pull!',
     give_tug: 'Let go',
@@ -190,10 +179,8 @@ export const tables = {
     push_right: 'I am right!',
     give_right: 'You might be right',
     argueGave: 'Gave way',
-    argueWait: 'Waiting for {other} to argue back…',
-    argueAsked: '{other} started an argument. Argue back?',
-    argueJoin: 'Argue back',
-    argueBack: 'Back to the game',
+    
+    
     argueLoud: '{name} won the shouting match, {a} to {b}.',
     argueTie: 'Dead even: {a} each.',
     argueTwist: 'Plot twist:',
@@ -287,7 +274,6 @@ export const tables = {
     forget: '{name} kaydını sil',
     forgetSure: '{name} kaydını silmek için yeniden dokun',
     names: 'İsimler ve renkler',
-    namesHelp: 'Her biriniz bir renk seçin. Sıra sizdeyken ekran o renge bürünür.',
     p1: '1. oyuncu',
     p2: '2. oyuncu',
     someone: 'Eşin',
@@ -340,22 +326,17 @@ export const tables = {
     choices: 'Cevaplar',
     option: '{n}. cevap',
     waitTitle: 'Kilitlendi',
-    waitSub: '{other} bekleniyor. İkiniz de cevaplayana kadar hiçbir telefon diğerinin cevabını göremez.',
     picked: '{name} seçti',
     guessed: '{name} tahmini',
     right: 'doğru',
     wrong: 'yanlış',
-    v_both: 'İkiniz de bildiniz!',
-    v_one: '{name} bildi',
-    v_none: 'İki sürpriz',
+    
     v_same: 'Üstelik aynı şeyi seçtiniz!',
     streak: 'Üst üste {n} tur',
     next: 'Sıradaki',
     seeScore: 'Sonuca bak',
     score: 'Skor {n}',
     endTitle: 'Birbirinizi okuma puanı: {n}/{of}',
-    endEach: '{a}: {k} tahminde {x} doğru. {b}: {k} tahminde {y} doğru.',
-    endStreak: 'İkinizin de bildiği en uzun seri: {n}',
     title_10: 'Akıl okuyucular',
     title_8: 'Bir elmanın iki yarısı',
     title_6: 'Epey uyumlusunuz',
@@ -409,14 +390,10 @@ export const tables = {
     moreTitle: '{n} soru bitti. Devam mı?',
     moreSub: '{k} soru daha, ya da sonuçlara bakın.',
     moreGo: 'Devam',
-    moreWait: '{other} seçsin diye bekleniyor.',
-    moreTheirs: '{other} devam etmek istiyor.',
-    waitProgress: '{other}, {of} sorudan {n} tanesini cevapladı.',
     aheadGo: 'Sıradakini cevapla',
     funGo: 'Sırf eğlencesine',
     funSub: 'Bu sayılmaz.',
-    funNext: 'Bir tane daha',
-    funPicked: 'Not edildi. Kimse bilmeyecek.',
+    
     aboutGo: 'Senin hakkında',
     nudge: 'Dürt',
     nudged: '{other} seni dürttü',
@@ -442,12 +419,10 @@ export const tables = {
     fillSub: 'Bildiklerini işaretle. Senin doldurduğun belli olur, {other} değiştirebilir.',
     filledBy: 'Bunu {name} senin için doldurdu. Değiştirmek ister misin?',
     promoLine: 'İki kişilik bir oyun daha: {game}',
-    argueOffer: 'Tartışarak çözün (8 saniye)',
     argueTitle_tug: 'Halat çekme',
     argueTitle_last: 'Son söz',
     argueTitle_right: 'Kim haklı?',
     argueSub: 'Kim daha çok bastırırsa kazanır. Galiba.',
-    argueSubTwo: 'Kim daha çok bastırırsa kazanır. Galiba. {other} kendi telefonunda oynuyor.',
     argueStart: 'Başla',
     push_tug: 'Çek!',
     give_tug: 'Bırak',
@@ -456,10 +431,8 @@ export const tables = {
     push_right: 'Ben haklıyım!',
     give_right: 'Haklı olabilirsin',
     argueGave: 'Geri adım attı',
-    argueWait: '{other} cevap verecek, bekleniyor…',
-    argueAsked: '{other} bir tartışma başlattı. Cevap verecek misin?',
-    argueJoin: 'Cevap ver',
-    argueBack: 'Oyuna dön',
+    
+    
     argueLoud: 'Bağırma yarışını {name} kazandı: {a}-{b}.',
     argueTie: 'Berabere: ikisi de {a}.',
     argueTwist: 'Ama sürpriz:',
@@ -543,336 +516,89 @@ export const tables = {
   },
 };
 
-// The question bank. Each row: [id, kind, English, Turkish, options, traits, flags]. kind 'g' is a taste and 'w' a wish
-// (both feed the cheat sheet), 'l' is just for fun. Option ids never change: kept notes (pair:notes:v1) hold them.
-// Each option: [id, icon, English, Turkish, English ideas, Turkish ideas] (ideas split on ';', empty for 'l').
-// traits: one letter per option for the pair profile (TRAIT below). flags: { boost: tag } comes up more often when a
-// player ticked that tag; { need: tag } is asked only when both did; { grown: true } is not asked of anyone under 18.
-// The prompt is neutral (it reads the same for the one answering and the one guessing); the heading above it says who.
-const Q = [
-  ['dinner', 'g', 'Dinner tonight?', 'Bu akşam yemekte?', [
-    ['ramen', 'bowl', 'Ramen', 'Ramen', 'a ramen night out; a pair of nice noodle bowls', 'dışarıda bir ramen akşamı; iki güzel kase'],
-    ['tacos', 'taco', 'Tacos', 'Taco', 'a taco night at home; a hot sauce sampler', 'evde taco akşamı; acı sos tadım seti'],
-    ['pizza', 'pizza', 'Pizza', 'Pizza', 'a pizza-making class; a pizza stone', 'pizza yapma atölyesi; pizza taşı'],
-    ['fresh', 'leaf', 'Something fresh', 'Hafif bir şey', 'a market morning together; a big wooden salad bowl', 'birlikte semt pazarı gezisi; büyük ahşap salata kasesi'],
-  ], 'fspq'],
-  ['weekend', 'g', 'Dream weekend?', 'Hayal gibi bir hafta sonu?', [
-    ['cabin', 'cabin', 'A cabin', 'Dağ evi', 'a night in a cabin; a cedar candle', 'dağ evinde bir gece; sedir kokulu mum'],
-    ['city', 'city', 'A city', 'Bir şehir', 'a city break with a museum day; a pocket city guide', 'müzeli bir şehir kaçamağı; cep boyu şehir rehberi'],
-    ['beach', 'wave', 'The beach', 'Deniz kenarı', 'a seaside day trip; a really big beach towel', 'denize günübirlik kaçamak; gerçekten büyük bir plaj havlusu'],
-    ['home', 'house', 'At home', 'Evde', 'a lazy home day you plan for them; soft new slippers', 'onun için planlanmış tembel bir ev günü; yumuşacık yeni terlik'],
-  ], 'cuqc'],
-  ['drink', 'g', 'A warm drink?', 'Sıcak bir içecek?', [
-    ['coffee', 'cup', 'Coffee', 'Kahve', 'a pour-over set; beans from a local roaster', 'güzel bir cezve; yerel kavurucudan çekirdek'],
-    ['tea', 'teapot', 'Tea', 'Çay', 'a loose-leaf tea sampler; a pretty teapot', 'dökme çay tadım seti; şık bir çaydanlık ya da ince belli bardak takımı'],
-    ['cocoa', 'mug', 'Hot chocolate', 'Sıcak çikolata', 'good drinking chocolate; a big cosy mug', 'kaliteli sıcak çikolata; kocaman bir kupa'],
-    ['water', 'bottle', 'Just water', 'Sadece su', 'a really good water bottle', 'iyi bir termos su şişesi'],
-  ], 'bqcq'],
-  ['scent', 'g', 'Favourite smell?', 'Favori koku?', [
-    ['forest', 'tree', 'Forest', 'Orman', 'a pine or cedar candle; a forest walk together', 'çam ya da sedir kokulu mum; birlikte orman yürüyüşü'],
-    ['citrus', 'lemon', 'Citrus', 'Narenciye', 'a citrus hand cream; a bowl of fresh clementines', 'narenciyeli el kremi; bir kase taze mandalina'],
-    ['vanilla', 'cake', 'Vanilla and baking', 'Vanilya ve kek', 'a vanilla candle; baking something just for them', 'vanilyalı mum; sadece onun için bir şey pişirmek'],
-    ['flowers', 'flower', 'Flowers', 'Çiçek', 'a small bunch of fresh flowers; a floral soap', 'küçük bir demet taze çiçek; çiçek kokulu sabun'],
-  ], 'bpcq'],
-  ['colour', 'g', 'Colour family?', 'Hangi renkler?', [
-    ['warm', 'swatchWarm', 'Warm reds', 'Sıcak kırmızılar', 'a scarf in rust or red; a warm red mug', 'kiremit ya da kırmızı bir atkı; sıcak kırmızı bir kupa'],
-    ['blue', 'swatchBlue', 'Cool blues', 'Serin maviler', 'something in deep blue; a blue ceramic cup', 'koyu mavi bir şey; mavi seramik fincan'],
-    ['earth', 'swatchGreen', 'Earthy greens', 'Toprak yeşilleri', 'a sage-green throw; a houseplant', 'adaçayı yeşili bir koltuk şalı; bir saksı bitkisi'],
-    ['mono', 'swatchMono', 'Black and white', 'Siyah beyaz', 'a sleek black notebook; something simple and well made', 'şık siyah bir defter; sade ve iyi yapılmış bir şey'],
-  ], 'sqcu'],
-  ['treat', 'g', 'Small treat?', 'Küçük bir keyif?', [
-    ['choc', 'choc', 'Chocolate', 'Çikolata', 'a bar of really good chocolate; a chocolate tasting', 'çok iyi bir tablet çikolata; çikolata tadımı'],
-    ['pastry', 'croissant', 'A pastry', 'Hamur işi', 'a breakfast of fresh pastries; a bakery morning', 'sabah fırından sıcak poğaça ve simit; mahalle fırınında bir sabah'],
-    ['fruit', 'cherry', 'Fruit', 'Meyve', 'a box of the best fruit in season', 'mevsimin en güzel meyvelerinden bir kutu'],
-    ['salty', 'pretzel', 'Something salty', 'Tuzlu bir şey', 'a box of fancy crisps and nuts', 'kuruyemişçiden seçme bir paket'],
-  ], 'cfqp'],
-  ['hobby', 'g', 'A hobby to try?', 'Denenecek bir hobi?', [
-    ['pottery', 'vase', 'Pottery', 'Seramik', 'a pottery class for two', 'iki kişilik seramik atölyesi'],
-    ['climb', 'mountain', 'Climbing', 'Tırmanış', 'a taster session at a climbing gym', 'tırmanış salonunda deneme dersi'],
-    ['paint', 'brush', 'Painting', 'Resim', 'a watercolour starter set', 'sulu boya başlangıç seti'],
-    ['dance', 'note', 'Dancing', 'Dans', 'a dance class together', 'birlikte dans dersi'],
-  ], 'mbms'],
-  ['drive', 'g', 'Music for a long drive?', 'Uzun yolda müzik?', [
-    ['singalong', 'mic', 'Sing-along hits', 'Hep bir ağızdan', 'a karaoke night; a playlist you make for them', 'karaoke gecesi; onun için hazırladığın bir çalma listesi'],
-    ['podcast', 'headphones', 'A podcast', 'Podcast', 'good headphones; a long walk with a podcast', 'iyi bir kulaklık; podcast eşliğinde uzun yürüyüş'],
-    ['calm', 'note', 'Calm music', 'Sakin müzik', 'a calm concert evening; a little speaker', 'sakin bir konser akşamı; küçük bir hoparlör'],
-    ['quiet', 'cloud', 'Quiet, please', 'Sessizlik lütfen', 'a quiet day with no plans at all', 'hiç planı olmayan sakin bir gün'],
-  ], 'suqq'],
-  ['saturday', 'g', 'A free Saturday?', 'Boş bir cumartesi?', [
-    ['sleep', 'bed', 'Sleep in', 'Geç kalkmak', 'breakfast in bed; a silk sleep mask', 'yatakta kahvaltı; ipek uyku maskesi'],
-    ['outside', 'boot', 'Get outside', 'Dışarı çıkmak', 'a day hike you plan; warm walking socks', 'senin planladığın bir doğa yürüyüşü; sıcak yürüyüş çorabı'],
-    ['friends', 'people', 'See friends', 'Arkadaşlarla buluşmak', 'having their friends over for dinner', 'arkadaşlarını yemeğe çağırmak'],
-    ['project', 'hammer', 'A project', 'Bir proje', 'a tool or supply for their current project', 'şu anki projesi için bir alet ya da malzeme'],
-  ], 'cbsm'],
-  ['luxury', 'w', 'A little luxury, rarely bought?', 'Pek kıyılmayan küçük bir lüks?', [
-    ['socks', 'sock', 'Really nice socks', 'Çok güzel çoraplar', 'a few pairs of really nice socks', 'birkaç çift çok güzel çorap'],
-    ['massage', 'hands', 'A massage', 'Masaj', 'a massage booking; a massage from you at home', 'hamamda kese köpük ve masaj; evde senden bir masaj'],
-    ['bouquet', 'flower', 'Fresh flowers', 'Taze çiçek', 'flowers for no reason at all', 'hiçbir sebep yokken çiçek'],
-    ['pen', 'pen', 'A beautiful pen', 'Güzel bir kalem', 'a really good pen; a leather notebook', 'çok iyi bir kalem; deri kaplı defter'],
-  ], 'cqsm'],
-  ['book', 'g', 'Reading tonight?', 'Bu akşam ne okunur?', [
-    ['mystery', 'magnifier', 'A mystery', 'Polisiye', 'a new mystery novel; a murder-mystery puzzle box', 'yeni bir polisiye roman; gizem çözmeli kutu oyunu'],
-    ['scifi', 'rocket', 'Science fiction', 'Bilimkurgu', 'a sci-fi classic; a planetarium visit', 'klasik bir bilimkurgu; planetaryum ziyareti'],
-    ['true', 'book', 'Real stories', 'Gerçek hikâyeler', 'a memoir by someone they admire', 'hayran olduğu birinin anıları'],
-    ['comics', 'bubble', 'Comics', 'Çizgi roman', 'a graphic novel; a trip to a comic shop', 'bir çizgi roman; çizgi roman dükkânı gezisi'],
-  ], 'puum'],
-  ['movie', 'g', 'Film night?', 'Film gecesi?', [
-    ['comedy', 'smile', 'A comedy', 'Komedi', 'tickets to a comedy show', 'bir stand-up gösterisine bilet'],
-    ['thriller', 'bolt', 'A thriller', 'Gerilim', 'an escape room for two', 'iki kişilik kaçış odası'],
-    ['animated', 'star', 'Animation', 'Animasyon', 'an art book from a favourite animated film', 'sevdiği bir animasyon filminin sanat kitabı'],
-    ['docu', 'globe', 'A documentary', 'Belgesel', 'a museum or exhibition day', 'bir müze ya da sergi günü'],
-  ], 'pbmu'],
-  ['kitchen', 'g', 'In the kitchen?', 'Mutfakta?', [
-    ['bake', 'cake', 'Baking', 'Fırında bir şeyler', 'a baking class; a good cake tin', 'pasta yapım atölyesi; iyi bir kek kalıbı'],
-    ['spicy', 'chili', 'Something spicy', 'Acılı bir şey', 'a chilli and spice set; a spice market visit', 'pul biber ve baharat seti; baharat çarşısı gezisi'],
-    ['soup', 'pot', 'Soups and stews', 'Çorba ve güveç', 'a heavy cast-iron pot', 'ağır bir döküm tencere'],
-    ['order', 'phone', 'Ordering in', 'Dışarıdan sipariş', 'dinner from their favourite place, delivered', 'en sevdiği yerden eve yemek'],
-  ], 'mbcp'],
-  ['plants', 'g', 'Plants at home?', 'Evde bitki?', [
-    ['jungle', 'leaf', 'A jungle', 'Bir orman', 'a new plant for the collection', 'koleksiyona yeni bir bitki'],
-    ['cactus', 'cactus', 'One brave cactus', 'Tek bir cesur kaktüs', 'a funny little cactus in a nice pot', 'güzel saksıda komik küçük bir kaktüs'],
-    ['herbs', 'sprout', 'Kitchen herbs', 'Mutfak yeşillikleri', 'a windowsill herb kit', 'pencere önü için fesleğen ve nane seti'],
-    ['dried', 'vase', 'Dried flowers only', 'Sadece kuru çiçek', 'a bunch of dried flowers that never wilt', 'hiç solmayan bir demet kuru çiçek'],
-  ], 'mpfq'],
-  ['comfy', 'g', 'Comfiest outfit?', 'En rahat kıyafet?', [
-    ['hoodie', 'hoodie', 'A hoodie', 'Kapüşonlu', 'a soft hoodie in their colour', 'sevdiği renkte yumuşak bir kapüşonlu'],
-    ['pjs', 'moon', 'Pyjamas', 'Pijama', 'a really nice pyjama set', 'çok güzel bir pijama takımı'],
-    ['blanket', 'blanket', 'Wrapped in a blanket', 'Battaniyeye sarılı', 'a heavy knitted blanket', 'kalın örgü bir battaniye'],
-    ['dressed', 'star', 'Dressed up', 'Şık giyinmiş', 'a reason to dress up: a nice dinner out', 'şık giyinmek için bir sebep: güzel bir akşam yemeği'],
-  ], 'cccs'],
-  ['sport', 'g', 'Sport, to watch or play?', 'İzlemek ya da yapmak: hangi spor?', [
-    ['football', 'ball', 'Football', 'Futbol', 'tickets to a match', 'tuttuğu takımın maçına bilet'],
-    ['racket', 'racket', 'Racket sports', 'Raket sporları', 'a court booking for two', 'iki kişilik kort rezervasyonu'],
-    ['yoga', 'lotus', 'Yoga', 'Yoga', 'a good yoga mat; a class together', 'iyi bir yoga matı; birlikte bir ders'],
-    ['sofa', 'sofa', 'None, thanks', 'Hiçbiri, sağ ol', 'a cosy sofa day with snacks', 'atıştırmalıklı rahat bir kanepe günü'],
-  ], 'sbqc'],
-  ['trip', 'g', 'Next trip?', 'Sıradaki gezi?', [
-    ['mountains', 'mountain', 'Mountains', 'Dağlar', 'a mountain weekend', 'dağda bir hafta sonu'],
-    ['foodtrip', 'fork', 'A food trip', 'Lezzet gezisi', 'a food tour in a new town', 'yeni bir şehirde lezzet turu'],
-    ['oldtown', 'column', 'Old towns', 'Eski şehirler', 'a walking tour of an old town', 'eski bir şehirde yürüyüş turu'],
-    ['road', 'car', 'A road trip', 'Yol gezisi', 'a road-trip kit: snacks and a playlist', 'yol seti: atıştırmalık ve çalma listesi'],
-  ], 'bfup'],
-  ['morning', 'g', 'Best start to the day?', 'Güne en güzel başlangıç?', [
-    ['coffeefirst', 'cup', 'Coffee first', 'Önce kahve', 'a beautiful morning mug', 'güzel bir sabah kupası'],
-    ['run', 'shoe', 'A run', 'Koşu', 'good running socks; a fun run together', 'iyi koşu çorabı; birlikte bir halk koşusu'],
-    ['slow', 'croissant', 'A slow breakfast', 'Uzun bir kahvaltı', 'a long breakfast out together', 'birlikte dışarıda serpme kahvaltı'],
-    ['read', 'paper', 'Reading', 'Okumak', 'a magazine subscription', 'bir dergi aboneliği'],
-  ], 'bbcu'],
-  ['gamenight', 'g', 'Game night?', 'Oyun gecesi?', [
-    ['board', 'dice', 'A board game', 'Kutu oyunu', 'a new board game for two', 'iki kişilik yeni bir kutu oyunu'],
-    ['cards', 'cards', 'Cards', 'İskambil', 'a beautiful deck of cards', 'çok güzel bir iskambil destesi'],
-    ['video', 'gamepad', 'Video games', 'Video oyunu', 'the game they keep looking at', 'gözünü dikip durduğu oyun'],
-    ['puzzle', 'puzzle', 'A jigsaw', 'Yapboz', 'a 1000-piece jigsaw', '1000 parçalık bir yapboz'],
-  ], 'sspq'],
-  ['selfcare', 'g', 'Self-care?', 'Kendine bakım?', [
-    ['bath', 'bath', 'A long bath', 'Uzun bir banyo', 'bath salts; an evening bath you run for them', 'banyo tuzu; onun için hazırladığın akşam banyosu'],
-    ['walk', 'boot', 'A walk', 'Yürüyüş', 'a new walking route together', 'birlikte yeni bir yürüyüş rotası'],
-    ['skin', 'drop', 'Skincare', 'Cilt bakımı', 'a face mask set; a good hand cream', 'yüz maskesi seti; iyi bir el kremi'],
-    ['nap', 'moon', 'A nap', 'Kestirmek', 'a soft eye mask; an afternoon they can nap', 'yumuşak bir uyku maskesi; rahatça uyuyabileceği bir öğleden sonra'],
-  ], 'cbqc'],
-  ['dessert', 'g', 'Dessert?', 'Tatlı?', [
-    ['icecream', 'icecream', 'Ice cream', 'Dondurma', 'a trip to the best ice cream in town', 'şehrin en iyi dondurmacısına gitmek'],
-    ['cake', 'cake', 'Cake', 'Pasta', 'a slice from a fancy bakery', 'iyi bir pastaneden bir dilim'],
-    ['baklava', 'diamond', 'Baklava', 'Baklava', 'a box of fresh baklava', 'bir kutu taze baklava'],
-    ['berries', 'cherry', 'Fresh fruit', 'Taze meyve', 'a bowl of perfect strawberries', 'bir kase kusursuz çilek'],
-  ], 'psfq'],
-  ['cafe', 'g', 'The perfect café?', 'İdeal kafe?', [
-    ['cosy', 'lamp', 'Cosy and quiet', 'Sıcak ve sessiz', 'a slow afternoon in a cosy café', 'sıcak bir kafede ağır bir öğleden sonra'],
-    ['bookcafe', 'book', 'Full of books', 'Kitap dolu', 'an afternoon in a bookshop café', 'kitapçı kafede bir öğleden sonra'],
-    ['garden', 'leaf', 'A garden', 'Bahçeli', 'breakfast in a garden café', 'bahçeli bir kafede kahvaltı'],
-    ['busy', 'people', 'Busy and loud', 'Kalabalık ve canlı', 'a lively market or food hall evening', 'kalabalık bir çarşıda sokak lezzetleri akşamı'],
-  ], 'cuqs'],
-  ['learn', 'g', 'Something to learn?', 'Öğrenilecek bir şey?', [
-    ['language', 'bubble', 'A language', 'Bir dil', 'a course; a trip where they can use it', 'bir kurs; o dili kullanabileceği bir gezi'],
-    ['instrument', 'guitar', 'An instrument', 'Bir enstrüman', 'a first lesson on an instrument', 'bir enstrümanda ilk ders'],
-    ['cuisine', 'pot', 'A new cuisine', 'Yeni bir mutfak', 'a cookbook from that cuisine', 'o mutfaktan bir yemek kitabı'],
-    ['knit', 'yarn', 'Knitting', 'Örgü', 'a beginner knitting kit', 'yeni başlayanlar için örgü seti'],
-  ], 'umfm'],
-  ['animal', 'g', 'Favourite animal?', 'Favori hayvan?', [
-    ['cat', 'cat', 'Cats', 'Kedi', 'a cat-shaped mug; a visit to a cat café', 'kedi biçiminde kupa; kedili bir kafeye gitmek'],
-    ['dog', 'dog', 'Dogs', 'Köpek', 'a day out with a friend’s dog; a dog print', 'bir arkadaşın köpeğiyle gezinti; köpek baskılı bir şey'],
-    ['bird', 'bird', 'Birds', 'Kuşlar', 'a bird feeder for the window; binoculars', 'pencere için kuş yemliği; dürbün'],
-    ['fish', 'fish', 'Sea life', 'Deniz canlıları', 'an aquarium visit', 'akvaryum ziyareti'],
-  ], 'csqu'],
-  ['season', 'g', 'Favourite season?', 'Favori mevsim?', [
-    ['spring', 'flower', 'Spring', 'İlkbahar', 'a spring picnic', 'bahar pikniği'],
-    ['summer', 'sun', 'Summer', 'Yaz', 'a long summer evening outdoors', 'açık havada uzun bir yaz akşamı'],
-    ['autumn', 'leaf', 'Autumn', 'Sonbahar', 'an autumn walk with roasted chestnuts', 'kestane eşliğinde sonbahar yürüyüşü'],
-    ['winter', 'snow', 'Winter', 'Kış', 'warm gloves; a snowy day out', 'sıcak eldiven; karlı bir gün gezintisi'],
-  ], 'pscq'],
-  ['photos', 'g', 'Photos?', 'Fotoğraflar?', [
-    ['framed', 'frame', 'Printed and framed', 'Basılı ve çerçeveli', 'a framed photo of the two of you', 'ikinizin çerçeveli bir fotoğrafı'],
-    ['onphone', 'phone', 'On the phone', 'Telefonda', 'a photo book made from their phone', 'telefonundaki fotoğraflardan bir albüm'],
-    ['camera', 'camera', 'A real camera', 'Gerçek bir fotoğraf makinesi', 'a film camera and a roll of film', 'analog fotoğraf makinesi ve bir rulo film'],
-    ['live', 'eye', 'Just live it', 'Anı yaşamak', 'a day out with both phones away', 'telefonların kenara konduğu bir gün'],
-  ], 'cpmb'],
-  // wishes: things they would love and rarely buy, small pleasures, the kind of surprise that lands (kind 'w')
-  ['nevertreat', 'w', 'Would love, but never buy for themself?', 'Çok ister ama kendine asla almaz?', [
-    ['headphones', 'headphones', 'Great headphones', 'Harika bir kulaklık', 'really good headphones', 'çok iyi bir kulaklık'],
-    ['knit', 'hoodie', 'A soft knit jumper', 'Yumuşacık bir kazak', 'a soft merino or cashmere jumper', 'yumuşacık bir merinos ya da kaşmir kazak'],
-    ['watch', 'clock', 'A good watch', 'İyi bir saat', 'a simple, well-made watch', 'sade ve iyi yapılmış bir kol saati'],
-    ['bag', 'suitcase', 'A really good bag', 'Çok iyi bir çanta', 'a well-made everyday bag', 'her gün taşınacak sağlam, güzel bir çanta'],
-  ], 'mcuc'],
-  ['surprise', 'w', 'Best small surprise?', 'En güzel küçük sürpriz?', [
-    ['note', 'paper', 'A note in a pocket', 'Cepte bir not', 'a handwritten note hidden where they will find it', 'bulacağı bir yere saklanmış el yazısı bir not'],
-    ['breakfast', 'croissant', 'Breakfast brought in', 'Yatağa kahvaltı', 'breakfast in bed on an ordinary day', 'sıradan bir günde yatakta kahvaltı'],
-    ['flowers', 'flower', 'Flowers, no reason', 'Sebepsiz çiçek', 'a few stems from the market, for no reason', 'pazardan birkaç dal çiçek, hiç sebep yokken'],
-    ['plan', 'calendar', 'A day planned for them', 'Onun için planlanmış bir gün', 'a whole day planned: they just turn up', 'baştan sona planlanmış bir gün: o sadece gelsin'],
-  ], 'qcsb'],
-  ['dayoff', 'w', 'A whole free day, alone?', 'Tek başına koca bir boş gün?', [
-    ['spa', 'drop', 'A spa day', 'Spa günü', 'a spa or hamam day', 'bir spa ya da hamam günü'],
-    ['adventure', 'mountain', 'An adventure', 'Bir macera', 'a day trip somewhere new', 'yeni bir yere günübirlik kaçamak'],
-    ['films', 'bed', 'Bed and films', 'Yatak ve film', 'a film marathon with their favourite snacks', 'en sevdiği atıştırmalıklarla film maratonu'],
-    ['make', 'brush', 'Making something', 'Bir şey yapmak', 'supplies for the project they keep putting off', 'hep ertelediği proje için malzeme'],
-  ], 'qbcm'],
-  ['upgrade', 'w', 'One everyday thing to upgrade?', 'Yenilenmesi gereken gündelik bir şey?', [
-    ['pillow', 'bed', 'The pillow', 'Yastık', 'a really good pillow', 'çok iyi bir yastık'],
-    ['mug', 'mug', 'The mug', 'Kupa', 'a handmade ceramic mug', 'el yapımı seramik bir kupa'],
-    ['backpack', 'suitcase', 'The bag', 'Çanta', 'a sturdy, good-looking backpack', 'sağlam ve şık bir sırt çantası'],
-    ['shoes', 'shoe', 'The shoes', 'Ayakkabı', 'comfortable shoes they actually like', 'gerçekten sevdiği rahat ayakkabılar'],
-  ], 'ccub'],
-  ['thingorday', 'w', 'A treat: a thing or a day?', 'Bir jest: bir eşya mı, bir gün mü?', [
-    ['thing', 'star', 'A thing to keep', 'Saklanacak bir eşya', 'something small and lasting to keep', 'saklayabileceği küçük, kalıcı bir şey'],
-    ['day', 'calendar', 'A day out', 'Dışarıda bir gün', 'tickets for a date already in the diary', 'takvime şimdiden yazılmış bir gün için bilet'],
-    ['made', 'heart', 'Something handmade', 'El yapımı bir şey', 'something you made yourself', 'kendi ellerinle yaptığın bir şey'],
-    ['time', 'hands', 'Just time together', 'Sadece birlikte zaman', 'an evening with both phones away', 'iki telefonun da kenara konduğu bir akşam'],
-  ], 'ubms'],
-  ['collect', 'w', 'Could always own one more…', 'Bir tane daha olsa hep sevinir…', [
-    ['mugs', 'mug', 'Mugs', 'Kupa', 'a mug from a local potter', 'yerel bir seramikçiden kupa'],
-    ['books', 'book', 'Books', 'Kitap', 'a book from their wish list', 'okumak istediği listeden bir kitap'],
-    ['plantsc', 'sprout', 'Plants', 'Bitki', 'a new plant for the windowsill', 'pencere önü için yeni bir bitki'],
-    ['pins', 'star', 'Stickers and pins', 'Rozet ve çıkartma', 'a few enamel pins or stickers', 'birkaç rozet ya da çıkartma'],
-  ], 'cumm'],
-  ['wear', 'w', 'Wearing something new?', 'Yeni bir şey giyse?', [
-    ['scarf', 'blanket', 'A soft scarf', 'Yumuşak bir atkı', 'a soft scarf in their colour', 'sevdiği renkte yumuşak bir atkı'],
-    ['trainers', 'shoe', 'Trainers', 'Spor ayakkabı', 'the trainers they keep looking at', 'gözünü dikip durduğu spor ayakkabılar'],
-    ['jewel', 'diamond', 'Small jewellery', 'Küçük bir takı', 'a small, simple piece of jewellery', 'küçük, sade bir takı'],
-    ['hat', 'sun', 'A hat', 'Bir şapka', 'a good hat for the season', 'mevsime uygun güzel bir şapka'],
-  ], 'cbsp'],
-  ['kitchenwish', 'w', 'Kitchen wish?', 'Mutfakta bir dilek?', [
-    ['knife', 'fork', 'A sharp knife', 'Keskin bir bıçak', 'a really good chef’s knife', 'çok iyi bir şef bıçağı'],
-    ['pan', 'pot', 'A heavy pan', 'Ağır bir tava', 'a cast-iron pan', 'döküm bir tava'],
-    ['spices', 'chili', 'Rare spices', 'Nadir baharatlar', 'spices from a spice market', 'baharat çarşısından seçme baharatlar'],
-    ['gadget', 'bolt', 'A fun gadget', 'Eğlenceli bir alet', 'a fun gadget, like a pasta maker', 'makarna makinesi gibi eğlenceli bir alet'],
-  ], 'fcbp', { boost: 'cooks' }],
-  ['travelkit', 'w', 'On every trip, they need…', 'Her yolculukta lazım olan…', [
-    ['neck', 'bed', 'A neck pillow', 'Boyun yastığı', 'a good travel pillow', 'iyi bir boyun yastığı'],
-    ['journal', 'book', 'A travel journal', 'Gezi defteri', 'a travel journal and a good pen', 'bir gezi defteri ve güzel bir kalem'],
-    ['photobook', 'camera', 'Photos', 'Fotoğraflar', 'a printed photo book of the last trip', 'son gezinin fotoğraflarından basılı bir albüm'],
-    ['roadsnacks', 'pretzel', 'Snacks', 'Atıştırmalık', 'a bag of snacks from home for the road', 'yol için evden bir paket atıştırmalık'],
-  ], 'cumf', { boost: 'travels' }],
-  // tastes that come up more often for some players, and a few asked only when both players ticked the same detail
-  ['outdoorkit', 'g', 'Outdoors, they would love…', 'Doğada en çok sevinir…', [
-    ['flask', 'bottle', 'A warm flask', 'Sıcak bir termos', 'a steel flask', 'çelik bir termos'],
-    ['hammock', 'tree', 'A hammock', 'Hamak', 'a light hammock', 'hafif bir hamak'],
-    ['boots', 'boot', 'Good boots', 'İyi botlar', 'warm, waterproof socks', 'sıcak, su geçirmez çoraplar'],
-    ['binoculars', 'eye', 'Binoculars', 'Dürbün', 'small binoculars', 'küçük bir dürbün'],
-  ], 'cqbu', { boost: 'outdoors' }],
-  ['makekit', 'g', 'To make something, they reach for…', 'Bir şey yaparken ilk aldığı…', [
-    ['sketch', 'pen', 'A sketchbook', 'Eskiz defteri', 'a nice sketchbook and pens', 'güzel bir eskiz defteri ve kalemler'],
-    ['clay', 'vase', 'Clay', 'Kil', 'air-dry clay and tools', 'kendiliğinden kuruyan kil ve aletleri'],
-    ['photowalk', 'camera', 'A camera', 'Fotoğraf makinesi', 'a photo walk together', 'birlikte bir fotoğraf yürüyüşü'],
-    ['yarn', 'yarn', 'Yarn', 'Yün', 'beautiful yarn', 'çok güzel bir yumak yün'],
-  ], 'mmbc', { boost: 'creative' }],
-  ['afterwork', 'g', 'After a long week?', 'Uzun bir haftanın sonunda?', [
-    ['takeaway', 'phone', 'Takeaway', 'Paket yemek', 'their favourite takeaway, ordered for them', 'en sevdiği yerden, onun için sipariş edilmiş yemek'],
-    ['hotbath', 'bath', 'A hot bath', 'Sıcak bir banyo', 'bath salts and an evening with no chores', 'banyo tuzu ve hiç iş yapılmayan bir akşam'],
-    ['nightout', 'people', 'A night out', 'Dışarıda bir gece', 'a night out you arrange', 'senin ayarladığın bir gece dışarıda'],
-    ['noplans', 'sofa', 'Sofa, no plans', 'Kanepe, plan yok', 'a blanket and a quiet night in', 'bir battaniye ve sakin bir ev akşamı'],
-  ], 'fqsc', { boost: 'works', grown: true }],
-  ['live', 'g', 'A night out to see…', 'Bir akşam izlemeye…', [
-    ['concert', 'mic', 'A concert', 'Konser', 'tickets to an artist they love', 'sevdiği bir sanatçının konserine bilet'],
-    ['theatre', 'star', 'Theatre', 'Tiyatro', 'theatre tickets', 'tiyatro bileti'],
-    ['standup', 'smile', 'Stand-up', 'Stand-up', 'a stand-up comedy night', 'bir stand-up gecesi'],
-    ['match', 'ball', 'A match', 'Bir maç', 'tickets to a match', 'bir maça bilet'],
-  ], 'smps'],
-  ['studybreak', 'g', 'Best study break?', 'En iyi ders molası?', [
-    ['coffee', 'cup', 'A coffee run', 'Kahve molası', 'a prepaid card for the café near where they study', 'ders çalıştığı yere yakın kafede önceden ödenmiş kahveler'],
-    ['snacks', 'choc', 'Snacks', 'Atıştırmalık', 'an exam-week box of snacks', 'sınav haftası için bir kutu atıştırmalık'],
-    ['walk', 'shoe', 'A walk', 'Yürüyüş', 'a walk together; you plan the route', 'birlikte yürüyüş; rotayı sen planla'],
-    ['nap', 'moon', 'A nap', 'Kestirmek', 'a sleep mask and earplugs', 'uyku maskesi ve kulak tıkacı'],
-  ], 'bfbc', { need: 'student' }],
-  ['kidsasleep', 'g', 'The kids are asleep. Now…', 'Çocuklar uyudu. Şimdi…', [
-    ['film', 'star', 'A film', 'Film', 'a film night: you pick, they rest', 'film gecesi: sen seç, o dinlensin'],
-    ['sleep', 'bed', 'Sleep', 'Uyku', 'a morning off: you take the early shift', 'bir sabah izni: erken nöbeti sen al'],
-    ['talk', 'bubble', 'A real talk', 'Doya doya sohbet', 'a babysitter and a dinner out', 'bir bakıcı ve dışarıda bir akşam yemeği'],
-    ['tea', 'teapot', 'Quiet tea', 'Sessizce çay', 'a quiet hour with tea and a book', 'çay ve kitapla sessiz bir saat'],
-  ], 'pcsq', { need: 'parent' }],
-  ['petspoil', 'g', 'The pet deserves…', 'Evdeki patili hak ediyor…', [
-    ['toy', 'ball', 'A new toy', 'Yeni bir oyuncak', 'a new toy for their pet', 'patili dostu için yeni bir oyuncak'],
-    ['petbed', 'bed', 'A cosy bed', 'Rahat bir yatak', 'a cosy pet bed', 'rahat bir evcil hayvan yatağı'],
-    ['treats', 'heart', 'Treats', 'Ödül mamaları', 'fancy treats for their pet', 'patili dostu için özel ödül mamaları'],
-    ['portrait', 'frame', 'A portrait', 'Bir portre', 'a drawn portrait of their pet', 'evcil hayvanının çizilmiş bir portresi'],
-  ], 'pcfm', { need: 'pets' }],
-  // just for fun
-  ['power', 'l', 'Superpower?', 'Süper güç?', [
-    ['fly', 'bird', 'Flying', 'Uçmak'], ['invisible', 'eye', 'Invisible', 'Görünmezlik'], ['time', 'clock', 'Stop time', 'Zamanı durdurmak'], ['teleport', 'star', 'Teleport', 'Işınlanmak'],
-  ], 'bpqb'],
-  ['alarm', 'l', 'The alarm rings…', 'Alarm çalınca…', [
-    ['up', 'sun', 'Up at once', 'Hemen kalkarım'], ['snooze', 'clock', 'Snooze, once', 'Bir kez ertelerim'], ['snoozes', 'moon', 'Snooze, many times', 'Defalarca ertelerim'], ['what', 'question', 'What alarm?', 'Ne alarmı?'],
-  ], 'bccp'],
-  ['lost', 'l', 'Lost in a new city?', 'Yeni bir şehirde kaybolunca?', [
-    ['map', 'map', 'Map app', 'Harita'], ['ask', 'bubble', 'Ask someone', 'Birine sorarım'], ['wander', 'shoe', 'Just wander', 'Gezinirim'], ['panic', 'bolt', 'Mild panic', 'Hafif panik'],
-  ], 'usbp'],
-  ['karaoke', 'l', 'At karaoke?', 'Karaokede?', [
-    ['centre', 'mic', 'Front and centre', 'Sahnenin ortasında'], ['duet', 'people', 'Duets only', 'Sadece düet'], ['cheer', 'hands', 'Cheering', 'Alkışlarım'], ['hide', 'eye', 'Hiding', 'Saklanırım'],
-  ], 'sspq'],
-  ['pineapple', 'l', 'Pineapple on pizza?', 'Pizzada ananas?', [
-    ['love', 'heart', 'Love it', 'Bayılırım'], ['never', 'cross', 'Never', 'Asla'], ['try', 'question', 'Would try it', 'Denerim'], ['whatever', 'smile', 'Don’t mind', 'Fark etmez'],
-  ], 'bquc'],
-  ['dishes', 'l', 'Doing the dishes?', 'Bulaşık yıkarken?', [
-    ['music', 'note', 'With music', 'Müzikle'], ['fast', 'bolt', 'As a speed run', 'Rekor denemesi gibi'], ['later', 'clock', 'Later', 'Sonra'], ['soak', 'drop', 'Soaking forever', 'Suda bekler, bekler…'],
-  ], 'pbcp'],
-  ['packing', 'l', 'Packing for a trip?', 'Valiz hazırlarken?', [
-    ['early', 'calendar', 'A week early', 'Bir hafta önceden'], ['night', 'moon', 'The night before', 'Önceki gece'], ['minutes', 'clock', 'Ten minutes before', 'On dakika kala'], ['all', 'suitcase', 'Everything I own', 'Neyim varsa'],
-  ], 'uqbc'],
-  ['texting', 'l', 'Texting style?', 'Mesajlaşma tarzı?', [
-    ['emoji', 'smile', 'Emoji', 'Emoji'], ['voice', 'mic', 'Voice notes', 'Sesli mesaj'], ['essay', 'paper', 'Long paragraphs', 'Uzun paragraflar'], ['one', 'bubble', 'One word', 'Tek kelime'],
-  ], 'psuq'],
-  ['queue', 'l', 'In a long queue?', 'Uzun bir kuyrukta?', [
-    ['chat', 'bubble', 'Chat to strangers', 'Sohbete başlarım'], ['scroll', 'phone', 'Phone out', 'Telefona dalarım'], ['watch', 'eye', 'People-watch', 'İnsanları izlerim'], ['leave', 'shoe', 'Leave', 'Çıkıp giderim'],
-  ], 'spub'],
-  ['boardstyle', 'l', 'At a board game?', 'Kutu oyununda?', [
-    ['win', 'star', 'Here to win', 'Kazanmaya geldim'], ['rules', 'book', 'Reads the rules', 'Kuralları okurum'], ['snacks', 'pretzel', 'Here for snacks', 'Cips için geldim'], ['chaos', 'bolt', 'Pure chaos', 'Tam bir kaos'],
-  ], 'bufp'],
-  ['sleeppose', 'l', 'Sleeping style?', 'Uyku tarzı?', [
-    ['starfish', 'star', 'Starfish', 'Deniz yıldızı'], ['curl', 'moon', 'Curled up', 'Kıvrılmış'], ['burrito', 'blanket', 'Blanket burrito', 'Battaniye dürümü'], ['edge', 'bed', 'On the very edge', 'Yatağın en ucunda'],
-  ], 'pccq'],
-  ['temp', 'l', 'The room should be…', 'Oda nasıl olmalı?', [
-    ['warm', 'sun', 'Warm', 'Sıcak'], ['cool', 'snow', 'Cool', 'Serin'], ['window', 'house', 'Window open', 'Pencere açık'], ['layers', 'blanket', 'Three blankets', 'Üç kat battaniye'],
-  ], 'cqbc'],
-  ['filmtalk', 'l', 'During a film?', 'Film izlerken?', [
-    ['silent', 'cross', 'Total silence', 'Tam sessizlik'], ['comments', 'bubble', 'Running commentary', 'Sürekli yorum'], ['phone', 'phone', 'Phone in hand', 'Elde telefon'], ['asleep', 'moon', 'Asleep by the middle', 'Yarısında uyuyakalırım'],
-  ], 'qspc'],
-  ['roadrole', 'l', 'On a road trip, the…', 'Yol gezisinde…', [
-    ['driver', 'car', 'Driver', 'Şoför'], ['dj', 'note', 'DJ', 'DJ'], ['navigator', 'map', 'Navigator', 'Yol tarifçisi'], ['snackkeeper', 'pretzel', 'Snack keeper', 'Atıştırmalık sorumlusu'],
-  ], 'bsuf'],
-  ['holiday', 'l', 'On holiday?', 'Tatilde?', [
-    ['planned', 'calendar', 'Every hour planned', 'Her saat planlı'], ['free', 'sun', 'No plan at all', 'Hiç plan yok'], ['museums', 'column', 'All the museums', 'Bütün müzeler'], ['eat', 'fork', 'Eat everything', 'Her şeyi tatmak'],
-  ], 'uquf'],
-  ['dancefloor', 'l', 'On the dance floor?', 'Dans pistinde?', [
-    ['first', 'star', 'First one on', 'İlk ben çıkarım'], ['pulled', 'hands', 'Pulled on', 'Zorla kaldırırlar'], ['watching', 'eye', 'Watching', 'İzlerim'], ['buffet', 'fork', 'At the buffet', 'Büfedeyim'],
-  ], 'spqf'],
-  ['lastslice', 'l', 'The last slice?', 'Son dilim?', [
-    ['take', 'pizza', 'Mine', 'Benim'], ['split', 'heart', 'Split it', 'Paylaşırız'], ['offer', 'hands', 'Offer it', 'İkram ederim'], ['sneak', 'moon', 'Later, in secret', 'Sonra, gizlice'],
-  ], 'bscp'],
-];
+// Round 6 (2026-12-04): new lines, and older ones reworded (results in plain words, the status strip, argue in step).
+// Kept apart so the round's Turkish can be read in one place; NOTES.md lists the lines a Turkish speaker should check.
+const R6 = {
+  en: {
+    namesHelp: 'You, and the player beside you. Your name and colour are the same on two phones.',
+    waitSub: 'Your answers are locked. Neither phone sees the other’s until both have answered.',
+    awayHint2: '{other}’s phone is not on this page right now. Their answers open when it is back.',
+    v_both: 'Both guessed right!', v_one: 'Only {name} guessed right', v_none: 'Neither guessed right',
+    scoreSoFar: 'Right so far: {n} of {of}',
+    againTag: 'Again: have you learned?',
+    again_up: '{name} missed this last time. Learned!', again_keep: '{name} knew it again.', again_down: '{name} knew this last time…', again_same: '{name} missed it again. Next time!',
+    endPlain: 'Out of {of} guesses, {n} were right.',
+    endEach: '{a}: {x} of {k} right. {b}: {y} of {k} right.',
+    bothSaid: 'You two both said: {pick}',
+    sheet_hub: 'Gift ideas for {other}', sheet_hubOne: 'Gift ideas for each other', hub_argue: 'Argue it out', hub_fun: 'A just-for-fun question',
+    hub_fill: 'Fill in {other}’s details for them', hub_seen: 'seen', backHub: 'Back to the score',
+    strip: '{other} · {what}', stripOf: '{n} of {of}', stripStreak: '{n} in a row',
+    is_answer: 'answering', is_wait: 'locked in, waiting', is_fun: 'on a fun question', is_reveal: 'reading the result', is_paused: 'paused',
+    is_argue: 'at the argue card', is_about: 'filling in details', is_more: 'choosing what is next', is_end: 'looking at the score', is_away: 'away',
+    is_fast: 'flying through', is_slow: 'taking their time', is_wantsMore: 'wants to keep going', is_none: 'here',
+    funPicked: 'Noted. It never counts.', funNext: 'Another one', funFor: '{name}', funClose: 'Close',
+    argueOffer: 'Argue it out', argueAsk: 'Invite {other}', argueAsking: 'Waiting for {other} to say “I’m in”…', argueGone: '{other} does not seem to be there.',
+    argueCancel: 'Never mind', argueInvited: '{other} wants to argue it out. 8 seconds, both at once.', argueIn: 'I’m in', argueCalledOff: '{other} called it off.',
+    argueHow: 'Hold or tap', argueSubTwo: 'Whoever pushes harder wins. Probably. You both start together.', argueAsked: '{other} wants to argue it out.', argueJoin: 'Open',
+    argueBack: 'Done', argueLeft: '{other} left before the end.', argueWait: 'Counting up…',
+    sheet_clue_again: 'Small clue: they picked this again', sheet_clue_sure: 'Small clue: they picked this at once',
+    st_peacemaker: 'Peacemaker', stl_peacemaker: 'gives way first, and wins by it', st_cheerer: 'Cheerleader', stl_cheerer: 'keeps the other going with a cheer',
+    st_eager: 'Quick off the mark', stl_eager: 'answers first and waits kindly',
+    gamesTitle: 'Play next',
+    hook_lantern: 'Keep one flame lit together', hook_duel: 'Two thumbs, one rope', hook_pitch: 'Pencil football for two', hook_fixit: 'Mend it before they leave', hook_cinderhill: 'Raise an ant colony',
+  },
+  tr: {
+    namesHelp: 'Sen ve yanındaki oyuncu. Adın ve rengin iki telefonda da aynı.',
+    waitSub: 'Cevapların kilitlendi. İkiniz de cevaplayana kadar hiçbir telefon diğerininkini göremez.',
+    awayHint2: '{other} şu an bu sayfada değil. Telefonu sayfaya dönünce cevapları açılır.',
+    v_both: 'İkiniz de bildiniz!', v_one: 'Yalnızca {name} bildi', v_none: 'İkiniz de bilemediniz',
+    scoreSoFar: 'Şimdiye kadar doğru: {n}/{of}',
+    againTag: 'Yine: öğrendiniz mi?',
+    again_up: '{name} geçen sefer bilememişti. Öğrenmiş!', again_keep: '{name} yine bildi.', again_down: '{name} geçen sefer bilmişti…', again_same: '{name} yine bilemedi. Bir dahaki sefere!',
+    endPlain: '{of} tahminden {n} tanesi doğru.',
+    endEach: '{a}: {k} tahminde {x} doğru. {b}: {k} tahminde {y} doğru.',
+    bothSaid: 'İkiniz de aynısını dediniz: {pick}',
+    sheet_hub: '{other} için hediye fikirleri', sheet_hubOne: 'Birbiriniz için hediye fikirleri', hub_argue: 'Tartışarak çözün', hub_fun: 'Eğlencelik bir soru',
+    hub_fill: '{other} adına bilgilerini doldur', hub_seen: 'bakıldı', backHub: 'Puana dön',
+    strip: '{other} · {what}', stripOf: '{n}/{of}', stripStreak: 'art arda {n}',
+    is_answer: 'cevaplıyor', is_wait: 'kilitledi, bekliyor', is_fun: 'eğlencelik soruda', is_reveal: 'sonuca bakıyor', is_paused: 'duraklattı',
+    is_argue: 'tartışma kartında', is_about: 'bilgileri dolduruyor', is_more: 'devamına karar veriyor', is_end: 'puana bakıyor', is_away: 'burada değil',
+    is_fast: 'hızlı gidiyor', is_slow: 'acele etmiyor', is_wantsMore: 'devam etmek istiyor', is_none: 'burada',
+    funPicked: 'Not edildi. Puana sayılmaz.', funNext: 'Bir tane daha', funFor: '{name}', funClose: 'Kapat',
+    argueOffer: 'Tartışarak çözün', argueAsk: 'Davet et: {other}', argueAsking: '{other} “varım” desin diye bekleniyor…', argueGone: '{other} orada değil gibi.',
+    argueCancel: 'Boş ver', argueInvited: '{other} tartışmak istiyor. 8 saniye, ikiniz aynı anda.', argueIn: 'Varım', argueCalledOff: '{other} vazgeçti.',
+    argueHow: 'Basılı tut ya da dokun', argueSubTwo: 'Kim daha çok iterse o kazanır. Galiba. İkiniz aynı anda başlarsınız.', argueAsked: '{other} tartışmak istiyor.', argueJoin: 'Aç',
+    argueBack: 'Tamam', argueLeft: '{other} bitmeden ayrıldı.', argueWait: 'Sayılıyor…',
+    sheet_clue_again: 'Küçük ipucu: bunu yine seçti', sheet_clue_sure: 'Küçük ipucu: bunu hiç düşünmeden seçti',
+    st_peacemaker: 'Arabulucu', stl_peacemaker: 'ilk o alttan alır, kazanan da o olur', st_cheerer: 'Tezahüratçı', stl_cheerer: 'karşısındakini alkışla yüreklendirir',
+    st_eager: 'Eli çabuk', stl_eager: 'önce cevaplar, sabırla bekler',
+    gamesTitle: 'Sırada',
+    hook_lantern: 'Tek alevi birlikte koruyun', hook_duel: 'İki başparmak, tek halat', hook_pitch: 'İki kişilik kalem futbolu', hook_fixit: 'Müşteri gitmeden onar', hook_cinderhill: 'Bir karınca kolonisi kur',
+  },
+};
+Object.assign(tables.en, R6.en); Object.assign(tables.tr, R6.tr);
 
 const ideas = s => (s ? s.split(';').map(x => x.trim()).filter(Boolean) : []);
 const TRAIT = { c: 'cosy', b: 'bold', f: 'foodie', s: 'social', m: 'maker', q: 'calm', p: 'playful', u: 'curious' };
 export const TRAITS = Object.values(TRAIT);
-// "None of these" and "something else" on every question that is not `fixed` (a question with only these answers, such
-// as a coin toss). Fixed ids (`<question>.none`, `<question>.other`), never free text; they carry no idea and no trait.
-const EXTRA = [['none', 'cross', 'None of these', 'Hiçbiri'], ['other', 'question', 'Something else', 'Başka bir şey']];
-export const BANK = [...Q, ...MORE].map(([id, kind, en, tr, opts, traits = '', flags = {}]) => ({
+// "None of these": one fixed option (`<question>.none`) at the end of every question that is not `fixed` (a question
+// with only its own answers, such as a coin toss). Never free text; it carries no idea and no trait. Until round 6 there
+// was also `<question>.other` ("Something else"); the two were merged (owner, 2026-12-04). The old id still resolves
+// (OPTION below) so old records read, and is never offered.
+const EXTRA = [['none', 'cross', 'None of these', 'Hiçbiri']];
+const row = ([id, kind, en, tr, opts, traits = '', flags = {}]) => ({
   id, kind, en, tr, ...flags,
   opts: [...opts, ...(flags.fixed ? [] : EXTRA)].map(([o, icon, oen, otr, ien = '', itr = ''], k) => ({ id: `${id}.${o}`, icon, en: oen, tr: otr, trait: TRAIT[traits[k]] ?? '', ideas: { en: ideas(ien), tr: ideas(itr) } })),
-}));
+});
+export const BANK = [...Q, ...MORE].map(row);
+// Questions no longer asked (bank.js RETIRED): their option ids still resolve for kept notes and old records.
+export const OLD = RETIRED.map(row);
 // Just-for-fun questions for whoever finishes first on two phones. Nothing is scored, kept or sent.
 export const FUN = FILLER.map(([id, en, tr, opts]) => ({ id, kind: 'f', en, tr, opts: opts.map(([o, icon, oen, otr]) => ({ id: `${id}.${o}`, icon, en: oen, tr: otr, trait: '', ideas: { en: [], tr: [] } })) }));
 // Friendly animal names for players who leave their name empty, drawn afresh on each visit.
 export const ANIMALS = ANIMAL_ROWS.map(([id, en, tr]) => ({ id, en, tr }));
-export const OPTION = new Map(BANK.flatMap(q => q.opts.map(o => [o.id, { ...o, q }])));
+export const OPTION = new Map([...OLD, ...BANK].flatMap(q => q.opts.map(o => [o.id, { ...o, q }])));
+for (const q of [...OLD, ...BANK]) { const none = OPTION.get(`${q.id}.none`); if (none) OPTION.set(`${q.id}.other`, none); }
 
 // One idea line for each self detail a player ticked (the cheat sheet adds them, id 'd.<tag>'). Same count in both languages.
 export const DETAIL = new Map([
@@ -894,6 +620,9 @@ export const CUE = new Map([
   ['reader', 'note', 'a handwritten note with it: they read you well', 'yanına el yazısı bir not: seni iyi okuyor'],
   ['explorer', 'map', 'a first time for you both: they enjoy how you differ', 'ikiniz için bir ilk: farklılıklarınızdan keyif alıyor'],
   ['steady', 'star', 'a favourite of theirs, a little nicer than usual', 'sevdiği bir şeyin biraz daha güzeli'],
+  ['peacemaker', 'heart', 'a treat to share after a disagreement: they give way first', 'bir anlaşmazlıktan sonra paylaşılacak bir ikram: ilk o alttan alıyor'],
+  ['cheerer', 'note', 'a small thank-you card: they cheer you on', 'küçük bir teşekkür kartı: seni hep yüreklendiriyor'],
+  ['eager', 'star', 'a surprise a little before the day: they never keep you waiting', 'günü gelmeden verilen bir sürpriz: seni hiç bekletmiyor'],
 ].map(([style, icon, en, tr]) => ['c.' + style, { id: 'c.' + style, style, icon, en: '', tr: '', trait: '', ideas: { en: [en], tr: [tr] } }]));
 export const FILLED = new Map([...DETAIL.values()].map(d => ['f.' + d.tag, { ...d, id: 'f.' + d.tag, filled: true }]));
 export const source = id => OPTION.get(id) ?? DETAIL.get(id) ?? CUE.get(id) ?? FILLED.get(id) ?? null;

@@ -27,20 +27,44 @@ export function recommend(games, trait) {
   return { game, why: t('rec_' + (SUITS[trait] ? trait : 'playful')) };
 }
 
-// Draw the end screen's box: the pick first, then the rest as plain links.
+// Draw the end screen's box (round 6: "more enticing ... and recommend less"): the pick for this pair as one card, and at
+// most two more. A card is a small picture, the game's name and a hook of about five words. The pictures are the site's
+// own: a small game's still (experiments/small/art.js, an inline drawing) or a main game's smallest preview (about 4 KB,
+// /all/previews/<slug>-s.webp); a game with neither gets its first letter. Nothing is loaded until the end screen opens.
+const PREVIEWS = ['lantern', 'cinderhill', 'haul'];
+// In this order: Paper Pitch first, since it is the one both phones land in together at one table (FOLLOW, room).
+const HOOKS = ['pitch', 'lantern', 'duel', 'fixit', 'cinderhill'];
+export const OTHERS = 2;
+export function nextGames(games, trait) {
+  const pick = recommend(games, trait); if (!pick) return [];
+  const rest = games.filter(x => x !== pick.game), hooked = rest.filter(x => HOOKS.includes(x.slug)).sort((a, b) => HOOKS.indexOf(a.slug) - HOOKS.indexOf(b.slug));
+  return [pick.game, ...[...hooked, ...rest.filter(x => !hooked.includes(x))].slice(0, OTHERS)];
+}
 export async function drawGames(box, trait, onTap) {
-  const games = await gamesForTwo();
-  box.hidden = !games.length;
-  if (!games.length) return [];
+  const games = await gamesForTwo(), shown = nextGames(games, trait);
+  box.hidden = !shown.length;
+  if (!shown.length) return [];
+  let artOf = null; try { ({ artOf } = await import('../small/art.js')); } catch {}
   const name = x => x[lang()] ?? x.en, pick = recommend(games, trait);
-  const h = document.createElement('h3'); h.textContent = t('recTitle');
-  const why = document.createElement('p'); why.className = 'small'; why.textContent = pick.why;
-  const go = linkFor(pick.game, onTap); go.className = 'pickLink'; go.textContent = t('recPlay', { game: name(pick.game) });
-  const more = document.createElement('h3'); more.textContent = t('moreGames');
-  const ul = document.createElement('ul'); ul.className = 'gameLinks';
-  ul.append(...games.filter(x => x !== pick.game).map(x => { const li = document.createElement('li'); li.append(linkFor(x, onTap)); return li; }));
-  box.replaceChildren(h, why, go, more, ul);
-  return games.map(x => x.slug);
+  const h = document.createElement('h3'); h.textContent = t('gamesTitle');
+  const row = document.createElement('div'); row.className = 'gameCards';
+  row.append(...shown.map((x, k) => {
+    const a = document.createElement('a'); a.href = x.href; a.className = 'gameCard' + (k ? '' : ' pick'); a.dataset.slug = x.slug;
+    const pic = document.createElement('span'); pic.className = 'thumb'; pic.setAttribute('aria-hidden', 'true');
+    const art = artOf?.(x.slug) ?? '';
+    if (PREVIEWS.includes(x.slug)) pic.style.backgroundImage = `url(/all/previews/${x.slug}-s.webp)`;
+    else if (art.includes('<rect') || art.includes('<path')) pic.innerHTML = art;
+    else pic.textContent = name(x).slice(0, 1);
+    const words = document.createElement('span'); words.className = 'gameWords';
+    const b = document.createElement('b'); b.textContent = name(x);
+    const hook = document.createElement('span'); hook.className = 'hook'; hook.textContent = k ? (HOOKS.includes(x.slug) ? t('hook_' + x.slug) : '') : pick.why;
+    words.append(b, hook);
+    if (!k) { const tag = document.createElement('span'); tag.className = 'pickTag'; tag.textContent = t('recTitle'); words.prepend(tag); }
+    a.append(pic, words); a.addEventListener('click', e => onTap?.(e, x));
+    return a;
+  }));
+  box.replaceChildren(h, row);
+  return shown.map(x => x.slug);
 }
 
 // ---------------------------------------------------------------- follow your partner

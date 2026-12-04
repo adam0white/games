@@ -6,14 +6,17 @@
 // (main.js `steps()` shows exactly one). In every view:
 //   1. at most ONE main action (`.main`),
 //   2. at most THREE actions in all (main and plain buttons, `a.button` links, and the Nudge button where the bar shows),
-//   3. at most THREE quiet controls (`.quiet` buttons and `.link` text buttons; "Stop early" is one of them).
+//   3. at most THREE quiet controls (`.quiet` buttons and `.link` text buttons; "Stop early" is one of them),
+//   4. at most FIVE list rows (`.hubRow`, round 6: the end screen is a hub, a tidy list of places to visit and come
+//      back from). A row is not an action: it is counted on its own, so the list cannot grow without limit. The one
+//      row the page marks as next (`.hubRow.main`) is that view's ONE main action.
 // Not counted, because they are not ways forward:
 //   - anything inside a `.more` area (the menu's "Names, colours, settings", folded until asked for, and "Saved partners"),
 //   - picks: answer cards (.choice), chips (.chip), colour swatches (.swatch), the argue buttons (.push, .give),
 //   - toggles that stay on the screen: language (.language), sound (.toggle), a settings row (.opts), the emoji bar (.emoji),
 //   - controls of one row in a list (.rowCtl: forget a saved pair, delete a note, another idea),
 //   - the pause button, the line over the screen (#notice), plain text links (the lab notice, other games' names).
-export const LIMITS = { main: 1, actions: 3, quiet: 3 };
+export const LIMITS = { main: 1, actions: 3, quiet: 3, rows: 5 };
 const PICKS = ['choice', 'chip', 'swatch', 'push', 'give', 'language', 'toggle', 'emoji', 'rowCtl'];
 const has = (el, c) => el.cls.includes(c);
 
@@ -22,18 +25,21 @@ export function kindOf(el, up = []) {
   if (!(el.tag === 'button' || (el.tag === 'a' && has(el, 'button')))) return null;
   if (el.id === 'pause' || PICKS.some(c => has(el, c))) return null;
   if (up.some(x => has(x, 'more') || has(x, 'opts') || x.id === 'notice')) return null;
+  if (has(el, 'hubRow')) return has(el, 'main') ? 'main' : 'row';
   if (has(el, 'link') || has(el, 'quiet')) return 'quiet';
   return has(el, 'main') ? 'main' : 'plain';
 }
 // items: [{ el, up }] of one view. Returns the counts and what breaks the rule ('' when nothing does).
 export function judge(items) {
-  const n = { main: 0, plain: 0, quiet: 0 }, ids = { main: [], plain: [], quiet: [] };
-  for (const { el, up } of items) { const k = kindOf(el, up); if (k) { n[k]++; ids[k].push(el.id || el.cls.join('.') || el.tag); } }
+  const n = { main: 0, plain: 0, quiet: 0, row: 0 }, ids = { main: [], plain: [], quiet: [], row: [] };
+  let rows = 0;
+  for (const { el, up } of items) { const k = kindOf(el, up); if (k) { n[k]++; ids[k].push(el.id || el.cls.join('.') || el.tag); if (has(el, 'hubRow')) rows++; } }
   const why = [];
   if (n.main > LIMITS.main) why.push(`${n.main} main actions (${ids.main.join(', ')})`);
   if (n.main + n.plain > LIMITS.actions) why.push(`${n.main + n.plain} actions (${[...ids.main, ...ids.plain].join(', ')})`);
   if (n.quiet > LIMITS.quiet) why.push(`${n.quiet} quiet controls (${ids.quiet.join(', ')})`);
-  return { main: n.main, actions: n.main + n.plain, quiet: n.quiet, why: why.join('; ') };
+  if (rows > LIMITS.rows) why.push(`${rows} list rows (${[...ids.row, ...ids.main].join(', ')})`);
+  return { main: n.main, actions: n.main + n.plain, quiet: n.quiet, rows, why: why.join('; ') };
 }
 
 // ---------------------------------------------------------------- the live page (runs in the browser)
