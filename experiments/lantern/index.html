@@ -60,7 +60,8 @@
   /* The heading sits on the group's top border, as a fieldset's legend does, so a group costs no more height than its row (360x640 with a
      dare card: a heading line each pushed Settings onto the boat). */
   #menu .tileGroup { position: relative; box-sizing: border-box; margin: .3em 0 0; padding: .4em 4px 4px; border: 1px solid #ffd9a02e; border-radius: 20px; display: flex; flex-direction: column; gap: 5px; }
-  #card.settling button { opacity: .5; transition: none; } #card button { transition: opacity .15s; } /* round eighteen-A: CARD_GUARD shown */
+  /* Round eighteen-A: the result card's buttons are dimmed while CARD_GUARD drops a tap. */
+  #card.settling button { opacity: .5; transition: none; } #card button { transition: opacity .15s; }
   #menu .tileGroup .tilesHead { position: absolute; top: 0; left: 14px; transform: translateY(-55%); margin: 0; padding: 0 .4em; background: #05080f; border-radius: 6px; line-height: 1.2; }
   #menu.expanded #ownGroup .groups { margin: 0; }
   #menu.expanded.preDawn .tileGroup { border-color: #ffd9a01a; }
@@ -3382,8 +3383,13 @@ function draw3(now, dt, dawn, day) {
   if (first && day < 0.5) { // a night sky above the water: stars, and a moon that sets as dawn comes
     const hy = R3.project(s.x, -3.4, 0.1)[1] * k, f = Math.max(0, 1 - dawn) * (fog(s, s.y) ? 0.25 : 1), turn = centre(s, s.y) * W * 0.6;
     for (let i = 0; i < 70; i++) { const q = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1, z = Math.abs(Math.sin(i * 78.233) * 12543.123) % 1; g.fillStyle = `rgba(220,230,255,${f * (0.25 + 0.5 * q) * (0.7 + 0.3 * Math.sin(now / 600 + i))})`; g.fillRect(((q * 3 * W - turn) % W + W) % W, z * (hy - 12 * dpr), (1 + q) * dpr, (1 + q) * dpr); }
-    const mx = W * 0.95 - turn * 0.4, my = hy * (0.32 + 0.6 * progress(s)), mr = 13 * dpr, mg = g.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 4); mg.addColorStop(0, `rgba(230,235,255,${0.25 * f})`); mg.addColorStop(1, 'rgba(230,235,255,0)');
-    g.fillStyle = mg; g.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8); g.fillStyle = `rgba(232,236,250,${0.85 * f})`; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill();
+    // Round eighteen-A (a blind player: Moonless still showed a full moon): the Lamp knob dims the moon with the light, and at ×0.25
+    // (round sixteen's Moonless) there is none.
+    const fm = f * (runHas('moonless') ? Math.max(0, (Math.min(1, run.v.moonless) - Mods.byId.moonless.steps.at(-1)[1]) / (1 - Mods.byId.moonless.steps.at(-1)[1])) : 1);
+    if (fm > 0) {
+      const mx = W * 0.95 - turn * 0.4, my = hy * (0.32 + 0.6 * progress(s)), mr = 13 * dpr, mg = g.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 4); mg.addColorStop(0, `rgba(230,235,255,${0.25 * fm})`); mg.addColorStop(1, 'rgba(230,235,255,0)');
+      g.fillStyle = mg; g.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8); g.fillStyle = `rgba(232,236,250,${0.85 * fm})`; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill();
+    }
   }
   if (markHazards()) drawHazards(g, s, at, dpr);
   if (first && playing && !crash) besideMarks(now, at);
