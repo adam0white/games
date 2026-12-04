@@ -86,7 +86,7 @@ export const UNLOCKS = [
   // these at a save's 50th dawn (index.html beyondOpen: night 50 at 100%, or a rebirth).
   { at: 50, kind: 'beyond', id: 'hull' },
   { at: 50, kind: 'theme', id: 'theme', steps: ['arcade'] }, // Big pixels and Font are beyond knobs
-  ...['more', 'stretch', 'fine', 'cap', 'floor', 'random', 'colour', 'wire', 'pixel', 'flip', 'giant', 'tiles', 'menuflip', 'font', 'boatname', 'stars', 'polite', 'title'].map(id => ({ at: 50, kind: 'beyond', id })),
+  ...['more', 'stretch', 'fine', 'cap', 'floor', 'random', 'wild', 'colour', 'wire', 'pixel', 'flip', 'giant', 'tiles', 'menuflip', 'font', 'boatname', 'stars', 'polite', 'title'].map(id => ({ at: 50, kind: 'beyond', id })),
 ];
 const KNOBLIKE = ['knob', 'meta', 'beyond'];
 // The dawn that opens a mode or a knob (Infinity when no row opens it: then only a save or a link does).

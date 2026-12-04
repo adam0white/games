@@ -63,6 +63,9 @@ export function realLabel(listed, ratio, dec = '.') {
   return listed.slice(0, m.index) + f(Number(m[0].replace(',', '.')) * ratio) + listed.slice(m.index + m[0].length);
 }
 
+// Round twenty-one: a roll's name from its total (words.js roll_<name>): under EASE it burns, then easy water, a coin flip, cursed, doomed.
+export const rollName = (x, ease = 0.2) => (!Number.isFinite(x) ? 'doomed' : x < ease ? 'free' : x < 0.8 ? 'gentle' : x < 1.6 ? 'flip' : x < 5 ? 'cursed' : 'doomed');
+
 // Icons: 24x24 line drawings in the text colour (stroke currentColor), drawn by the page; no font or emoji, so every platform shows the
 // same mark. Each knob has its own; a knob without one gets the dial.
 const P = {
@@ -101,6 +104,7 @@ const P = {
   fine: '<path d="M3 17h18M5 17v-6M9 17v-3M13 17v-6M17 17v-3M21 17v-6"/>',
   cap: '<path d="M4 4h16M12 20V8M7 13l5-5 5 5"/>',
   floor: '<path d="M4 20h16M12 4v12M7 11l5 5 5-5"/>',
+  wild: '<rect x="3" y="7" width="11" height="11" rx="2" transform="rotate(-12 8.5 12.5)"/><rect x="11" y="4" width="10" height="10" rx="2" transform="rotate(14 16 9)"/><circle cx="16" cy="9" r="1.1" fill="currentColor"/><circle cx="8.5" cy="12.5" r="1.1" fill="currentColor"/>',
   random: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/>',
   colour: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>',
   wire: '<path d="M4 4h16v16H4zM4 12h16M12 4v16M4 4l16 16"/>',

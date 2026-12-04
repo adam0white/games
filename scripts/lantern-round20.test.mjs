@@ -4,11 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import * as M from '../experiments/lantern/mods/index.js?v=6';
-import * as X from '../experiments/lantern/extras.js?v=3';
-import * as U from '../experiments/lantern/unlocks.js?v=3';
-import * as Sh from '../experiments/lantern/sheet.js?v=1';
-import { tables } from '../experiments/lantern/words.js?v=33';
+import * as M from '../experiments/lantern/mods/index.js?v=7';
+import * as X from '../experiments/lantern/extras.js?v=4';
+import * as U from '../experiments/lantern/unlocks.js?v=4';
+import * as Sh from '../experiments/lantern/sheet.js?v=2';
+import { tables } from '../experiments/lantern/words.js?v=34';
 
 const page = await readFile(new URL('../experiments/lantern/index.html', import.meta.url), 'utf8');
 const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-12, `${what}: ${a} vs ${b}`);

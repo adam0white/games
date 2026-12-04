@@ -185,6 +185,29 @@ export function stretchOf(id, code) {
   const h = halfOf(id, code), base = h ? h[0] : code, a = numOf(valueOf(id, base)), b = numOf(runValue(id, code));
   return { base, ratio: a && b != null && META.reach !== 1 ? b / a : 1 };
 }
+// Round twenty-one: Random every night (owner: "excuse them and a few other select ones from random"). A roll never touches a look, a
+// theme or a knob for knobs (those are page settings, extras.js, never in a pick), nor ROLL_SKIP: Hull (its big steps make most rolls
+// trivial and its small ones pointless) and Duet (it needs two thumbs or two players). Bare night (it hides the HUD the roll's reveal
+// needs) rolls only at Unhinged. stepsOf(id): the steps open to the save, default included, or none. wild: extras.js wild.
+export const ROLL_SKIP = ['hull', 'duet'];
+export const rollable = (id, wild = 'wild') => Boolean(byId[id]) && !ROLL_SKIP.includes(id) && (id !== 'bare' || wild === 'unhinged');
+export function rollPick(stepsOf, rand = Math.random, wild = 'wild') {
+  const p = {};
+  for (const m of MODS) {
+    if (!rollable(m.id, wild)) continue;
+    let cs = stepsOf(m.id) ?? [];
+    const d = cs.indexOf(m.def);
+    if (wild === 'mild') {
+      if (rand() >= 0.35) continue;
+      cs = cs.filter((c, i) => d < 0 || Math.abs(i - d) <= Math.ceil((i < d ? d : cs.length - 1 - d) / 2));
+    }
+    if (wild === 'unhinged') cs = cs.filter(c => c !== m.def);
+    if (!cs.length) continue;
+    const c = cs[Math.floor(rand() * cs.length)];
+    if (c && c !== m.def && !Object.keys(p).some(id => clash(id, m.id, p[id], c))) p[m.id] = c;
+  }
+  return pick(p);
+}
 // Round nineteen (owner: "Make each step of each knob matter; I see 4 and 9 hearts have the same multiplier"): along each side of a
 // knob's default, going away from ×1, the factors move one way only and no two share a value. A side is one chain in step order, or two
 // when its stat steps (grant) go the other way from its other steps (River speed: Calm water is easier, a slow river harder). A chain's

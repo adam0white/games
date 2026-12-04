@@ -34,6 +34,9 @@ export const BEYOND = {
   cap: { kind: 'run', def: '25', steps: ['5', '10', '25', '100', '1000'] },
   floor: { kind: 'run', def: '-0.1', steps: ['0.2', '0.1', '0.05', '0.01', '-0.1', '-0.25', '-0.5', '-1'] },
   random: { kind: 'run', def: 'off', steps: ['off', 'on'] },
+  // Round twenty-one: how far Random every night goes (mods/index.js rollPick). Mild rolls about a third of the knobs, each within the inner
+  // half of its steps; Wild every knob at any open step (round eighteen-B's roll); Unhinged every knob away from its default, Bare night too.
+  wild: { kind: 'run', def: 'wild', steps: ['mild', 'wild', 'unhinged'] },
   colour: { kind: 'look', def: 'x1', steps: ['x1', 'invert', 'hue90', 'hue180', 'hue270'] },
   wire: { kind: 'look', def: 'off', steps: ['off', 'on'] },
   pixel: { kind: 'look', def: 'x1', steps: ['x1', 'x4', 'x8', 'x16'] },
@@ -90,6 +93,19 @@ export function bestPut(raw, night, v) {
 }
 // The knobs the reset control puts back: every one that can make the game hard to read or to steer.
 export const WEIRD = ['colour', 'wire', 'pixel', 'flip', 'giant', 'tiles', 'menuflip', 'font', 'title', 'palette'];
+// Round twenty-one (owner: "make knob-knobs make that page slightly unstable"): the knobs for knobs, and how far they are pushed. Each
+// counts its distance from its default over the furthest it can go on that side (a switch on counts 1); the sum gives a level, 0 at all
+// defaults, 1 up to one whole knob, 2 up to two and a half, 3 past that. index.html sets it on the sheet (data-unstable).
+export const KNOB_KNOBS = ['more', 'stretch', 'fine', 'cap', 'floor', 'random'];
+export function unstable(get) {
+  let sum = 0;
+  for (const id of KNOB_KNOBS) {
+    const k = BEYOND[id], i = k.steps.indexOf(get(id)), d = k.steps.indexOf(k.def);
+    if (i < 0 || i === d) continue;
+    sum += Math.abs(i - d) / (i > d ? k.steps.length - 1 - d : d);
+  }
+  return sum <= 0 ? 0 : sum <= 1 ? 1 : sum <= 2.5 ? 2 : 3;
+}
 export const num = code => Number(String(code).replace(/^x/, ''));
 
 // The river's CSS filter: a palette look, then the colour knob. A CSS filter runs on the compositor; perf.mjs reports the frame time.

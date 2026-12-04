@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import * as S from '../experiments/lantern/sim.js?v=27';
-import * as M from '../experiments/lantern/mods/index.js?v=6';
-import * as X from '../experiments/lantern/extras.js?v=3';
+import * as M from '../experiments/lantern/mods/index.js?v=7';
+import * as X from '../experiments/lantern/extras.js?v=4';
 import * as F from '../experiments/lantern/mods-fit.mjs';
-import { tables } from '../experiments/lantern/words.js?v=33';
+import { tables } from '../experiments/lantern/words.js?v=34';
 import { PRICE } from '../experiments/lantern/mods/prices.js?v=5';
 
 const near = (a, b, what, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);

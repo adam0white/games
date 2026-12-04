@@ -70,7 +70,7 @@ test('the story waterfall eases in: no jump in speed on entry, peak +45% about a
 
 // Stats as easy steps (round eighteen-A). Owner: "The stats are just more modifiers, no? Are they prepaid modifiers, or should we turn
 // those into ones that discount the earned embers?"
-const M = await import('../experiments/lantern/mods/index.js?v=6');
+const M = await import('../experiments/lantern/mods/index.js?v=7');
 const { policies } = await import('../experiments/lantern/policies.mjs?v=7');
 // The owner's stats in the round-seventeen fit (mods-fit.mjs LOADOUTS.owner).
 const OWNER = { hearts: 2, calm: 3, wick: 3, pull: 3 };
