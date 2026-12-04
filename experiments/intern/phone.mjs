@@ -326,7 +326,11 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       else if (!done.twice && a === 'hands') { done.twice = true; await twice(id); }
       else await tap(page, id);
     }
-    else await tap(page, '#' + key);
+    else {
+      // The street's handoff, offered: the goal gives its room to the button, so the helper under it stays on the screen.
+      if (key === 'handoff' && g.state.stage === 1 && await page.locator('#suggest').isVisible()) { await layout(page, 'the street handoff, offered', ['#handoff', '#suggest'], { still: true, picture: false }); console.log('     the street handoff was measured with the helper on the screen'); }
+      await tap(page, '#' + key);
+    }
     await settle(page);
     // The Grow tab after the player's own purchase or switch: the card just pressed is rewritten, and on a small phone
     // its new words can wrap differently and move the cards under it by a line. That one case is not held here.
