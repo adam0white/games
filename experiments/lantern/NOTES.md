@@ -3254,6 +3254,12 @@ match; it plays the same either way. The Worker uses no `mods/` code. Not deploy
 **Saves.** New keys only: `lantern-best-beyond`. No key renamed or removed; `lantern-stats-free` keeps its format and a bad value is
 rebuilt. Not checked: whether lab-api accepts a negative `banked` in a lantern-bank row.
 
+**Checks.** Node tests 431 pass (`scripts/*.test.mjs` and `tutorial.test.mjs`); lab-ai 163 pass; `check:lane` 410 pass. `bots.mjs 30`,
+`first-minute.mjs`, the five mode bots and `bots-beyond.mjs` (408 runs, every number finite) pass; parity P1 0 of 353,959 ticks differ,
+P2 240 of 240. Phone `lantern` on chromium 37 of 37 after the last change. On webkit the last run, before the tile floor, was 36 of 37:
+`lantern round nineteen` failed at part 9 (two tiles 176x36 at ×0.7). Webkit after the tile floor was not run: the machine's load stayed
+over 5 for an hour (other jobs). Open: run `phone.mjs lantern webkit` on this branch.
+
 **Tests changed on purpose.** round16: three ×4 steps now come to `exp(ln 4 × 3^(1/HARD))`. round17: FLOOR -0.1 and CAP 25; the old
 0.2 and 5 hold under `setMeta({ cap: 5, floor: 0.2 })`. round18b: the floor clamp reaches -1 and step names may be negative. Phone
 round six: the page loads tutorial.js v14 (its sim.js import was bumped). Phone `lantern round nineteen` also checks the pricing on the
