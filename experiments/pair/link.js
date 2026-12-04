@@ -15,12 +15,17 @@ import * as net from './net.js';
 
 const subtle = () => globalThis.crypto?.subtle;
 export const WIRE = 3; // net.js: wire 3 since round 6. The table tells a page on another version to reload (status 'version').
+// The table closes a socket that sends more than 20 writing frames in 10 s (workers/lab-ai table.mjs). Answers, opens
+// and votes always go; the small talk (what I am doing, my push count) goes only while this phone has sent fewer than
+// CHAT_ROOM frames in the last 10 s, and at most one every CHAT_GAP ms.
+const WINDOW_MS = 10000, CHAT_ROOM = 12, CHAT_GAP = 700;
 const GIVE_UP_MS = 12000; // kit/room.js retries forever; after this long with no table, the page offers one-phone play
 
 export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers = globalThis }) {
   let t = null, code = '', mode = '', key = null, pair = null, seat = null, game = 0, seed = 0, log = [], seats = [null, null];
   let status = 'off', priv = null, pub = null, picks = {}, gen = 1, deriving = false, giveUp = null, ready = false;
   let votes = { stop: 0, more: 0, finish: 0 }, nudges = 0, emojis = [], fill = null, fillGen = 0, argues = {}, club = null, go = null, doing = null, arg = null;
+  let sentAt = [], lastChat = 0, chatTimer = null;
   const fresh = () => { picks = {}; gen = 1; votes = { stop: 0, more: 0, finish: 0 }; nudges = 0; emojis = []; fillGen = 0; argues = {}; club = null; go = null; arg = null; };
   // After a reload the list holds what this phone already sent: carry on from there.
   const adopt = () => { if (seat === null || !key) return; const v = read(); votes = { ...v.votes[seat] }; nudges = Math.max(nudges, v.nudges[seat]); if (emojis.length < v.emojis[seat]) emojis = Array(v.emojis[seat]).fill(0); fillGen = Math.max(fillGen, v.fillGen[seat]); for (const [n, a] of Object.entries(v.argues)) if (a[seat]) argues[n] ??= a[seat]; club ??= v.club[seat]; };
@@ -63,8 +68,17 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
     if (key && seat !== null && Object.keys(view.locks).some(r => view.locks[r][seat] && !picks[r])) picks = { ...net.ownPicks(view, { seat, salt: store.salt(), t: ctx() }), ...picks };
     if (key && seat !== null) gen = Math.max(gen, view.gens[seat] || 0, 1);
     if (t && !t.waiting && bothSeated() && status === 'live') {
-      const m = net.nextMove(view, { seat, key, salt: store.salt(), t: ctx(), pub, profile: key && ready && net.toWire(me()), past: key && ready && store.past ? store.past(net.pairId(key)) : null, state: doing, arg, gen, picks, votes, nudges, emojis, fill: fill && { gen: fillGen, details: fill }, argues, club, go });
-      if (m) t.move(m);
+      const mine = { seat, key, salt: store.salt(), t: ctx(), pub, profile: key && ready && net.toWire(me()), past: key && ready && store.past ? store.past(net.pairId(key)) : null, state: doing, arg, gen, picks, votes, nudges, emojis, fill: fill && { gen: fillGen, details: fill }, argues, club, go };
+      const now = Date.now(), isChat = x => !!x && (x[0] === net.STATE || (x[0] === net.ARG && x[2] === net.ARG_PUSH));
+      sentAt = sentAt.filter(at => now - at < WINDOW_MS);
+      let m = net.nextMove(view, mine);
+      if (isChat(m) && (sentAt.length >= CHAT_ROOM || now - lastChat < CHAT_GAP)) {
+        // Not now: send what matters instead (if anything), and come back for the small talk.
+        m = net.nextMove(view, { ...mine, state: null, arg: arg && { ...arg, push: 0 } });
+        if (isChat(m)) m = null;
+        timers.clearTimeout(chatTimer); chatTimer = timers.setTimeout(() => { if (t) step(); }, CHAT_GAP);
+      }
+      if (m) { sentAt.push(now); if (isChat(m)) lastChat = now; t.move(m); }
     }
     changed();
   }
@@ -119,7 +133,7 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
     open(net.pairCode(key, p.tries ?? 0));
   }
   function leave(quiet = false) {
-    timers.clearTimeout(giveUp);
+    timers.clearTimeout(giveUp); timers.clearTimeout(chatTimer);
     if (t) { t.leave(); t = null; }
     if (!quiet) { status = 'off'; mode = ''; key = null; pair = null; seat = null; log = []; changed(); }
   }

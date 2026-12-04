@@ -543,6 +543,8 @@ function roomInAddress(code) {
 const theirs = () => (linkView?.key && linkView.seat !== null ? fromWire(linkView.view.profiles[1 - linkView.seat]) : null);
 function linkChanged(s) {
   linkView = s;
+  // An argue round that started while this phone was not listening (it was reconnecting): join now, late rather than never.
+  if (argue && mode === 'two' && ['asked', 'invited'].includes(argue.phase) && (s.view.args?.[argue.n]?.start ?? null) !== null) argueGo(argue.n);
   roomInAddress(s.status !== 'off' && s.code ? s.code : '');
   tabNote();
   const v = s.view, otherSeat = s.seat === null ? 1 : 1 - s.seat;
@@ -931,7 +933,7 @@ function argueDraw() {
   $('argueStartRow').hidden = !asking;
   put('argueStart', !two ? t('argueStart') : a.phase === 'invited' ? t('argueIn') : t('argueAsk', { other }));
   $('argueHow').hidden = !(asking || a.phase === 'count' || live);
-  $('argueCancel').hidden = a.phase !== 'asked';
+  $('argueCancel').hidden = a.phase !== 'asked'; $('argueBack').hidden = ['asked', 'count', 'live'].includes(a.phase);
   put('argueClock', a.phase === 'count' ? String(a.count) : live ? String(Math.max(0, Math.ceil((ARGUE_MS - (now - a.t0)) / 1000))) : '');
   $('argueResult').hidden = a.phase !== 'done'; $('arguePanel').classList.toggle('done', a.phase === 'done'); // the reveal needs the room on a small phone
   const gone = two && (!linkView?.seats[o]?.on || Date.now() - a.askedAt > GONE_MS);
@@ -939,7 +941,7 @@ function argueDraw() {
 }
 // The countdown and the round run off one clock per phone, started by the same move on both.
 function argueGo(n = null) {
-  if (mode === 'two' && (!argue || argue.n !== n || !argueShown())) { argueOpen(); if (!argue || argue.n !== n) return; }
+  if (mode === 'two' && (!argue || argue.n !== n || !argueShown())) return; // a start for a card this phone does not show (a reload): that try is over here
   const a = argue; if (!a || !['intro', 'asked', 'invited'].includes(a.phase)) return;
   a.phase = 'count'; a.count = 3; a.c0 = performance.now(); argueDraw(); fx('count', () => voice.tick(0), null);
 }
