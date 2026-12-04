@@ -1066,7 +1066,8 @@ function restoreHelpers(data) {
     manualBuys: natural(h?.manualBuys) ? h.manualBuys : 0,
     suggestedBuys: natural(h?.suggestedBuys) ? h.suggestedBuys : 0,
     manualSends: natural(h?.manualSends) ? h.manualSends : 0,
-    legacySuggestion: purchases > 0 && legacy || h?.legacySuggestion === true,
+    // A save from before helpers that already reached the town keeps the button even with nothing bought.
+    legacySuggestion: (purchases > 0 || natural(data.stage) && data.stage >= 2) && legacy || h?.legacySuggestion === true,
     legacyDispatch: natural(data.stage) && data.stage >= 2 && legacy || h?.legacyDispatch === true,
     autoBuyActive: h?.autoBuyActive === true,
   };

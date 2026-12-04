@@ -552,3 +552,6 @@ body[data-co=true][data-tab=work] #goal,body[data-co=true][data-tab=people] #goa
 
 /* The Company cast with trained foremen is long: People there gives the picture room to the list. */
 body[data-co=true][data-mode=manage][data-tab=people] .plate{display:none}
+
+/* While the handoff button is on screen it is the goal: the Now row stays, the rest gives it room. */
+body:has(#handoff) #goal > :not(:first-child){display:none}

@@ -2627,7 +2627,7 @@ const mutations = {
   'r6-jo-unearned': { check: DISPATCH_LADDER, from: 'h.manualSends >= SEND_PRACTICE', to: 'h.manualSends >= 0' },
   'r6-jo-ignores-off': { check: DISPATCH_LADDER, from: 'prefs?.dispatcher !== false', to: 'true' },
   'r6-no-send-in-away-note': { check: DISPATCH_LADDER, from: "    else if (crewState.includes('idle')) waiting.push('send');", to: '' },
-  'r6-legacy-purchase-lost': { check: OLD_HELPERS, from: 'legacySuggestion: purchases > 0', to: 'legacySuggestion: false' },
+  'r6-legacy-purchase-lost': { check: OLD_HELPERS, from: 'legacySuggestion: (purchases > 0 ||', to: 'legacySuggestion: (false ||' },
   'r6-legacy-dispatch-lost': { check: OLD_HELPERS, from: 'natural(data.stage) && data.stage >= 2 && legacy', to: 'false' },
   'r6-paid-suggestion-lost': { check: OLD_HELPERS, from: ' || h.suggestedBuys > 0', to: '' },
   'foreman-two-reads': { check: CO_TEACH, file: './company.js', from: 'export const FOREMAN_READS = 3;', to: 'export const FOREMAN_READS = 2;' },

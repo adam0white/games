@@ -693,6 +693,17 @@ before waiting for the returning-player note, tolerates the dispatcher filling a
 tap, reads the ending's Firsts from the summary line where the page puts it, and sets English where WebKit had
 written Turkish back on unload.
 
+One read-only review (old saves, storage, cards, helper counters) found that a 2.3.1 save already in the
+town with nothing bought lost the suggestion button; such a save now keeps it. One first-time play by an agent
+reached chapter 3, noticed both chapter changes from the cards, and could say what it had done to earn each
+of four helpers. From its notes: the helper card now says the button is at the bottom of the Work tab, the
+district picker no longer says crews choose for themselves before the dispatcher is earned, and the goal
+gives its room to the handoff button so the button under it is not cut off. Left open: Escape does not close
+a story card; a foreman can be earned by pressing Leave on readings the chart had not settled; the auto-buy
+and dispatcher counters can become unreachable in rare end states where nothing is left to buy or send; Jo
+and Inez speak before a card introduces them; a rough fit still says the crew watched you put it right; every
+bench job is the same gauge, so the bench is rote by chapter 3.
+
 Still open: no cold human play, physical touch check, audible sound check or native Turkish review. A fresh
 Town crew waits to be placed by hand until the dispatcher is earned, so time away early in chapter 3 adds
 nothing; that is the intended lesson and it changes idle progress for new players.

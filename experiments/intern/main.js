@@ -651,7 +651,7 @@ function workTab(v) {
     host.append(rows, make('small', { class: 'legend', text: t('legend') }));
   } else if (pickCrew >= 0 && pickCrew < s.crews.length && !v.canHandoff) {
     // The player redirects one crew: the districts, and the way back.
-    put('story', t('sendPick', { n: pickCrew + 1 }));
+    put('story', t(v.helpers?.dispatcher ? 'sendPick' : 'sendPickHand', { n: pickCrew + 1 }));
     const grid = make('div', { class: 'grid districts' });
     for (const site of TOWN) {
       const count = make('small');
