@@ -212,7 +212,9 @@ function tunnel(stack, rad) {
 test('5: a rock straight ahead cannot be passed at pace 6, nor with Hull and Boulders at their smallest', () => {
   try {
     M.setMeta({ reach: 4 });
-    assert.equal(M.startRun(S.create(1, 50, false, [], {}), { pace: 'x3' }).v.pace, 6, 'River speed ×3 stretched ×4 is pace 6');
+    // Round twenty-one: a stretched step bends towards the bound and never meets it (mods/index.js reachOf), so the top pace is under 6.
+    const top = M.startRun(S.create(1, 50, false, [], {}), { pace: 'x3' }).v.pace;
+    assert.ok(top > 5.5 && top <= 6, `River speed ×3 stretched ×4 is pace ${top}, at most the bound 6`);
     assert.deepEqual(tunnel({ pace: 'x3' }, 0.028), [], 'the smallest plain rock, met at every point of a tick');
     assert.deepEqual(tunnel({ pace: 'x3', hull: 'h0.5', boulders: 'x0.4' }, 0.028 * 0.2), [], 'Hull ×0.2 and a rock a fifth the size');
   } finally { M.setMeta({}); }

@@ -142,22 +142,48 @@ export const valueOf = (id, code) => {
   if (h) { const a = valueOf(id, h[0]), b = valueOf(id, h[1]); return a > 0 && b > 0 ? Math.sqrt(a * b) : (a + b) / 2; }
   return (byId[id].steps.find(st => st[0] === code) ?? byId[id].steps.find(st => st[0] === byId[id].def))[1];
 };
-// A run's value: Knob reach pushes it past the listed steps (push in the module), never for a stat level.
-export const runValue = (id, code) => { const v = valueOf(id, code), m = byId[id]; return META.reach !== 1 && m.push && !grantOf(id, code) ? m.push(v, META.reach) : v; };
+// A run's value: Knob reach pushes it past the listed steps (push in the module), never for a stat level. Round twenty-one (owner: "i
+// think the knob-knobs dont work"): each step gets its own reach (reachOf), which bends towards the module's bound and never meets it, so
+// no two steps of a knob run the same river at any stretch, and every stretch step moves every step that can still move.
+export const runValue = (id, code) => { const v = valueOf(id, code), m = byId[id]; return META.reach !== 1 && m.push && !grantOf(id, code) ? m.push(v, reachOf(id, code)) : v; };
 // Round nineteen (a code review: ice s1.6 at Knob reach 4 priced ×39 while its slide had stopped at 2 s): the reach a step's value really
-// gets, the smallest m from 1 to the Knob reach whose push gives what the full reach gives. Once a module's bound holds the value, more
-// reach changes nothing on the river, and so nothing in the price. A value that never meets its bound gets the whole reach.
+// gets, which its price follows (price ** reach). Round twenty-one: a step's saturation s is the least reach at which the module's bound
+// holds it (bisection; 1 when the bound holds it already, as Restless 100%). Up to the knee, 1 + KNEE (s - 1), the step takes the Knob
+// reach itself; past it the reach bends towards s (knee + w t / (1 + t), t the reach past the knee over w = (1 - KNEE) (s - 1)) and never gets there. Before round twenty-one a step past its bound sat on it, so
+// pace x2, x2.5 and x3 all ran x6 at stretch x3. Under 1 (a squeeze) no bound holds, so the whole squeeze counts. A stat level and a knob
+// without push get 1. Stretch x1 is untouched.
+export const KNEE = 0.5;
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const SAT = new Map();
+export function satOf(id, code) {
+  const key = `${id} ${code}`;
+  if (SAT.has(key)) return SAT.get(key);
+  const m = byId[id], v = valueOf(id, code), top = m.push(v, 64);
+  let out = 1;
+  if (!same(m.push(v, 1), top)) {
+    let lo = 1, hi = 64;
+    for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (same(m.push(v, mid), top)) hi = mid; else lo = mid; }
+    out = hi;
+  }
+  SAT.set(key, out); return out;
+}
 export function reachOf(id, code) {
   const R = META.reach, m = byId[id];
-  if (R === 1 || !m?.push || grantOf(id, code)) return 1;
-  const v = valueOf(id, code), top = m.push(v, R);
-  if (same(m.push(v, 1), top)) return 1;
-  // Squeezed towards the default, no bound holds the value: the whole squeeze counts.
+  if (R === 1 || !m?.push || grantOf(id, code) || code === m.def) return 1;
   if (R < 1) return R;
-  let lo = 1, hi = R;
-  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (same(m.push(v, mid), top)) hi = mid; else lo = mid; }
-  return hi;
+  const s = satOf(id, code);
+  if (s <= 1) return 1;
+  const knee = 1 + KNEE * (s - 1), w = (1 - KNEE) * (s - 1);
+  if (R <= knee) return R;
+  const t = (R - knee) / w;
+  return knee + w * t / (1 + t);
+}
+// Round twenty-one: what the sheet's row shows under Knob stretch. { base, ratio }: the whole step whose label the row rewrites (a half
+// step's first step) and its run value over that step's listed value (1 when the stretch leaves it, or it is not a number).
+const numOf = v => (typeof v === 'number' ? v : typeof v?.gale === 'number' ? v.gale : null);
+export function stretchOf(id, code) {
+  const h = halfOf(id, code), base = h ? h[0] : code, a = numOf(valueOf(id, base)), b = numOf(runValue(id, code));
+  return { base, ratio: a && b != null && META.reach !== 1 ? b / a : 1 };
 }
 // Round nineteen (owner: "Make each step of each knob matter; I see 4 and 9 hearts have the same multiplier"): along each side of a
 // knob's default, going away from ×1, the factors move one way only and no two share a value. A side is one chain in step order, or two

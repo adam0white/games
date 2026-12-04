@@ -53,6 +53,16 @@ export function presetPut(raw, slot, k, x) {
 // ×3. A total inside the old band (×0.7 to ×2.5), nothing set, or a total under ×0.3: the old band.
 export const rollBand = x => (Number.isFinite(x) && x >= 0.3 && (x < 0.7 || x > 2.5) ? [Math.round(100 * x / 1.35) / 100, Math.round(100 * x * 1.35) / 100] : [0.7, 2.5]);
 
+// Round twenty-one (owner: "i think the knob-knobs dont work"): a row shows the value the run really uses under Knob stretch. realLabel
+// takes a step's listed label and how far the stretch moved its value (ratio, run / listed): the label's first number times the ratio to
+// three figures, or, for a label with no number (Sure, Tame), the label and the ratio after it. dec: the decimal mark ('.' or ',').
+export const sig = n => String(Number(Number(n).toPrecision(3)));
+export function realLabel(listed, ratio, dec = '.') {
+  const f = n => sig(n).replace('.', dec), m = /\d+(?:[.,]\d+)?/.exec(listed);
+  if (!m) return `${listed} ×${f(ratio)}`;
+  return listed.slice(0, m.index) + f(Number(m[0].replace(',', '.')) * ratio) + listed.slice(m.index + m[0].length);
+}
+
 // Icons: 24x24 line drawings in the text colour (stroke currentColor), drawn by the page; no font or emoji, so every platform shows the
 // same mark. Each knob has its own; a knob without one gets the dial.
 const P = {
