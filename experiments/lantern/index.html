@@ -118,9 +118,10 @@
   .modRow .val { flex: none; width: 6.2em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font-size: .8em; color: #ffe6bd; font-variant-numeric: tabular-nums; }
   .modRow .x { flex: none; width: 4.4em; overflow: hidden; white-space: nowrap; text-align: right; font-size: .74em; opacity: .85; font-variant-numeric: tabular-nums; } .modRow .x s { opacity: .6; }
   .modRow .modMore { display: none; }
+  .modRow[data-mod]:not(.on):not(.sw) .x:not(:has(s)) { visibility: hidden; } /* a knob at its default pays ×1, which its step already says */
   .modRow .stepper { display: flex; align-items: center; gap: 2px; height: calc(44px * max(1, var(--tiles, 1))); }
   #modList .stepper button, #modList .tog, #modList .chip { zoom: var(--tiles, 1); }
-  #modList .stepper button { flex: none; width: calc(44px / min(1, var(--tiles, 1))); min-width: 0; height: calc(44px / min(1, var(--tiles, 1))); min-height: 0; margin: 0; padding: 0; font-size: 1.15em; line-height: 1; }
+  #modList .stepper button { flex: none; width: calc(44px / min(1, var(--tiles, 1))); min-width: 0; height: calc(44px / min(1, var(--tiles, 1))); min-height: 0; margin: 0; padding: 0; font-size: calc(1.15em / min(1, var(--tiles, 1))); line-height: 1; }
   .track { position: relative; flex: 1; min-width: 0; height: 44px; --a: 0; --b: 0; --fill: #ffb45a; }
   .track.easy { --fill: #8fd3ff; }
   .track::before { content: ''; position: absolute; left: 13px; right: 13px; top: 20px; height: 4px; border-radius: 2px; background: #ffd9a030; }
