@@ -102,7 +102,9 @@ test('every stat level is one knob step (grant), the steps open from the first n
   // A round-seventeen ?knobs= link: each knob's codes in their round-seventeen order (origin/main 100014a6) read the same step.
   const R17 = { oneheart: ['6', '5', '4', 'x1', '2', '1'], pace: ['x0.5', 'x0.75', 'x1', 'x1.25', 'x1.5', 'x2'], flame: ['x2', 'x1.5', 'x1', 'x0.75', 'x0.5', 'x0.33'] };
   for (const m of M.MODS) {
-    const old = R17[m.id] ?? (['field', 'reach'].includes(m.id) ? [] : M.codes(m.id).filter(c => !M.grantOf(m.id, c)));
+    // Round eighteen-B's new steps are appended to the wire, so they are not in a round-seventeen link.
+    const R18B = { pace: ['x0.35', 'x2.5', 'x3'], drought: ['x4', 'x0.1'], moonless: ['x3', 'x0.1'], gale: ['g80', 'g100'], ice: ['s1.6'], skittish: ['d1.2'], flame: ['x3', 'x0.25'], tide: ['x3'], oneheart: ['9'] };
+    const old = R17[m.id] ?? (['field', 'reach', 'hull', 'boulders'].includes(m.id) ? [] : M.codes(m.id).filter(c => !M.grantOf(m.id, c) && !R18B[m.id]?.includes(c)));
     old.forEach((code, i) => { if (code !== m.def) assert.deepEqual(M.unknobs(m.bit.toString(36) + i.toString(36)), { [m.id]: code }, `${m.id}:${code}`); });
     for (const code of M.codes(m.id)) if (code !== m.def) assert.deepEqual(M.unknobs(M.knobs({ [m.id]: code })), { [m.id]: code }, `${m.id}:${code} round trip`);
   }

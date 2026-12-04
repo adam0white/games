@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as S from '../experiments/lantern/sim.js?v=26';
 import * as M from '../experiments/lantern/mods/index.js?v=5';
-import { PRICE } from '../experiments/lantern/mods/prices.js?v=3';
+import { PRICE } from '../experiments/lantern/mods/prices.js?v=4';
 import { marks } from '../experiments/lantern/mods/draw.js?v=5';
 import * as F from '../experiments/lantern/mods-fit.mjs';
-import * as U from '../experiments/lantern/unlocks.js?v=1';
+import * as U from '../experiments/lantern/unlocks.js?v=2';
 
 const json = JSON.parse(await readFile(new URL('../experiments/lantern/mods-fit.json', import.meta.url), 'utf8'));
 const story = (n, stats = {}) => S.create(1, n, false, [], stats);
@@ -141,17 +141,18 @@ test('unlocks: one table of valid rows; the menu reads every dawn from it; a ran
   // Round eighteen-A: Force field and Ember reach have only stat steps, open from the first night (index.html modSheet), so no row.
   for (const m of M.MODS) assert.ok(Number.isFinite(U.knobAt(m.id)) || M.easyCodes(m.id).length === M.codes(m.id).length - 1, `${m.id} opens at some dawn`);
   for (const id of UNLOCK) assert.ok(Number.isFinite(U.modeAt(id)), `${id} opens at some dawn`);
-  assert.deepEqual(Object.fromEntries(M.MODS.map(m => [m.id, U.knobAt(m.id)])), { tide: 7, spark: 9, duet: 9, gale: 5, moonless: 6, drought: 4, oneheart: 5, restless: 6, ice: 8, skittish: 7, pace: 4, flame: 4, bare: 11, field: Infinity, reach: Infinity }, 'the round-seventeen schedule');
+  assert.deepEqual(Object.fromEntries(M.MODS.map(m => [m.id, U.knobAt(m.id)])), { tide: 7, spark: 9, duet: 9, gale: 5, moonless: 6, drought: 4, oneheart: 5, restless: 6, ice: 8, skittish: 7, pace: 4, flame: 4, bare: 11, field: Infinity, reach: Infinity, hull: 50, boulders: 14 }, 'the round-seventeen schedule, and round eighteen-B\'s Hull and Boulders');
   assert.equal(U.knobsFrom(), 4);
   assert.ok(!/const (MODE_AT|MOD_AT) = \{/.test(page) && /Unlocks\.modeAt/.test(page) && /Unlocks\.knobAt/.test(page) && /Unlocks\.stepsOpen/.test(page), 'index.html holds no dawn numbers of its own');
-  // No range row yet: every step is open once the knob is.
-  for (const m of M.MODS) assert.deepEqual(U.stepsOpen(m.id, M.codes(m.id), 0), M.codes(m.id));
-  // A range row (as a later round might add) holds Drought's ends back until its dawn; a step a link set stays.
+  // Round eighteen-B added range rows: by night 50 every step is open; before a row's dawn its steps are held back.
+  for (const m of M.MODS) assert.deepEqual(U.stepsOpen(m.id, M.codes(m.id), 50), M.codes(m.id));
+  // A range row holds Drought's ends back until its dawn; a step a link set stays. (Round eighteen-B's own row opens x4 and x0.1 at 22.)
+  const old = M.codes('drought').filter(c => !['x4', 'x0.1'].includes(c));
   const rows = [...U.UNLOCKS, { at: 20, kind: 'range', id: 'drought', steps: ['x3', 'x0.25'] }];
-  assert.deepEqual(U.stepsOpen('drought', M.codes('drought'), 19, [], rows), ['x2', 'x1.5', 'x1', 'x0.75', 'x0.5']);
-  assert.deepEqual(U.stepsOpen('drought', M.codes('drought'), 19, ['x0.25'], rows), ['x2', 'x1.5', 'x1', 'x0.75', 'x0.5', 'x0.25']);
-  assert.deepEqual(U.stepsOpen('drought', M.codes('drought'), 20, [], rows), M.codes('drought'));
-  assert.deepEqual(U.openedBetween(19, 20, rows).map(r => `${r.kind}:${r.id}`), ['range:drought']);
+  assert.deepEqual(U.stepsOpen('drought', old, 19, [], rows), ['x2', 'x1.5', 'x1', 'x0.75', 'x0.5']);
+  assert.deepEqual(U.stepsOpen('drought', old, 19, ['x0.25'], rows), ['x2', 'x1.5', 'x1', 'x0.75', 'x0.5', 'x0.25']);
+  assert.deepEqual(U.stepsOpen('drought', old, 20, [], rows), old);
+  assert.deepEqual(U.openedBetween(19, 20, rows).map(r => `${r.kind}:${r.id}`), ['cosmetic:flies', 'range:drought']);
   assert.deepEqual(U.openedBetween(3, 4).map(r => `${r.kind}:${r.id}`), ['mode:tower', 'knob:pace', 'knob:flame', 'knob:drought']);
 });
 

@@ -96,7 +96,8 @@ export const HAND = {
   // takes 5% (NOTES "Round eighteen-A"). Flame life ×1.5 and ×2 last longer than Long wick 3 (×1.32), so they go on down the same way
   // (round seventeen measured both at ×1, which left a longer flame free).
   pace: { c1: 0.95, c2: 0.9, c3: 0.85 },
-  flame: { w1: 0.95, w2: 0.9, w3: 0.85, 'x1.5': 0.8, x2: 0.75 },
+  // Round eighteen-B: Flame life ×3 lasts longer than ×2, and the bots, which seldom run the flame dry, measured it at ×1; it goes on down.
+  flame: { w1: 0.95, w2: 0.9, w3: 0.85, 'x1.5': 0.8, x2: 0.75, x3: 0.7 },
   field: { b1: 0.95, b2: 0.9 },
 };
 const geo = xs => Math.exp(xs.reduce((a, v) => a + Math.log(v), 0) / xs.length);
@@ -142,7 +143,7 @@ else if (import.meta.url === `file://${process.argv[1]}`) {
   const n = Number(flag('seeds', 80)), rim = flag('rim', '1') !== '0', only = flag('only', '')?.split(',').filter(Boolean);
   const pickd = STEPS.filter(([id]) => !only.length || only.includes(id)), list = [[null, null], ...pickd, ...(pickd.some(([id]) => LIGHT.includes(id)) ? [[null, null, true], ...pickd.filter(([id]) => LIGHT.includes(id)).map(([id, code]) => [id, code, true])] : [])];
   const t0 = Date.now(), cells = await measureAll(list, n, 1, rim), f = fit(cells);
-  const { PRICE } = await import('./mods/prices.js?v=3');
+  const { PRICE } = await import('./mods/prices.js?v=4');
   console.log(`${n} seeds a cell, rim ${rim ? 'on' : 'off'}, ${list.length} steps, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   console.log('| Knob | Step | clear (new/owner, nights 1, 10, 25, 50) | embers/min at ×1 (new, nights 1-50) | pay | risk | factor | was |');
   console.log('|---|---|---|---|---|---|---|---|');

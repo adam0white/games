@@ -4,11 +4,14 @@
 import { centre, half, DT } from '../sim.js?v=26';
 
 export const NEAR = 0.26, DART = 0.3;
+// Round eighteen-B: push(v, m) is the value at Knob reach m (mods/index.js setMeta); fine marks a knob whose neighbouring steps have a
+// half step between them (Finer steps). The steps after round eighteen-A's go last in the link order (wire).
 export default {
   id: 'skittish', bit: 9, group: 'light', conflicts: [],
   name: { en: 'Ember nerve', tr: 'Kor ürkekliği' },
   rule: { en: 'Tame embers drift to you; skittish ones dart away. Cut them off.', tr: 'Uysal korlar sana gelir; ürkekler kaçar. Önlerini kes.' },
-  steps: [['tame', -DART], ['x1', 0], ['d0.15', 0.15], ['d0.3', DART], ['d0.6', 0.6]], def: 'x1', legacy: 'd0.3',
+  steps: [['tame', -DART], ['x1', 0], ['d0.15', 0.15], ['d0.3', DART], ['d0.6', 0.6], ['d1.2', 1.2]], def: 'x1', legacy: 'd0.3',
+  wire: ['tame', 'x1', 'd0.15', 'd0.3', 'd0.6', 'd1.2'], fine: true, push: (v, m) => Math.min(2, Math.max(-0.9, v * m)),
   label: code => code === 'tame' ? { en: 'Tame', tr: 'Uysal' } : code === 'x1' ? null : `×${Math.round(Number(code.slice(1)) / DART * 100) / 100}`,
   k: () => ({}),
   before(r, target) {

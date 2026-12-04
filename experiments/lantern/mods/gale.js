@@ -7,12 +7,15 @@ import { pace, wind, centre, half, boat, DT } from '../sim.js?v=26';
 import { clamp } from './util.js?v=2';
 export const SHARE = 0.3, PERIOD = 7;
 export const gust = (s, t = s.t) => clamp(1.7 * Math.sin(t * 2 * Math.PI / PERIOD + s.p2), -1, 1);
+// Round eighteen-B: push(v, m) is the value at Knob reach m (mods/index.js setMeta); fine marks a knob whose neighbouring steps have a
+// half step between them (Finer steps). The steps after round eighteen-A's go last in the link order (wire).
 export default {
   id: 'gale', bit: 3, group: 'river', conflicts: [],
   name: { en: 'Wind', tr: 'Rüzgâr' },
   rule: { en: 'Still the night\'s wind, or add a crosswind that never stops and turns every few seconds.', tr: 'Gecenin rüzgârını dindir ya da hiç durmayan, birkaç saniyede bir dönen bir yan rüzgâr ekle.' },
   // [code, value]: value.still cancels the night's own wind; value.gale is the crosswind's share of the steering speed.
-  steps: [['calm', { still: true, gale: 0 }], ['x1', { gale: 0 }], ['g15', { gale: 0.15 }], ['g30', { gale: SHARE }], ['g45', { gale: 0.45 }], ['g60', { gale: 0.6 }]], def: 'x1', legacy: 'g30',
+  steps: [['calm', { still: true, gale: 0 }], ['x1', { gale: 0 }], ['g15', { gale: 0.15 }], ['g30', { gale: SHARE }], ['g45', { gale: 0.45 }], ['g60', { gale: 0.6 }], ['g80', { gale: 0.8 }], ['g100', { gale: 1 }]], def: 'x1', legacy: 'g30',
+  wire: ['calm', 'x1', 'g15', 'g30', 'g45', 'g60', 'g80', 'g100'], push: (v, m) => (v.gale ? { ...v, gale: Math.min(1.5, v.gale * m) } : v),
   label: code => ({ calm: { en: 'Calm', tr: 'Durgun' } })[code] ?? (code.startsWith('g') ? `${code.slice(1)}%` : null),
   k: () => ({}),
   before(r, target) { const s = r.s, g = r.v.gale.gale; r.push = 0; if (g) { const w = r.gale = gust(s); r.push = g * 0.95 * pace(s) * w * DT; s.x += r.push; } return target; }, // r.push: the page moves its steering target by it too (round seventeen)
