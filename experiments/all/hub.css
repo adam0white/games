@@ -18,6 +18,9 @@ body { margin: 0; min-height: 100vh; color: var(--paper); font: 17px/1.5 var(--s
 .title p { order: 3; flex-basis: 100%; text-wrap: balance; }
 h1 { margin: 0; font-weight: normal; font-size: clamp(30px, 5.2vw, 46px); line-height: 1.1; letter-spacing: .01em; color: var(--amber); }
 .title p { margin: 0; color: var(--dim); font-size: 16px; line-height: 1.4; }
+/* A phone with its browser bars showing: the brand line and the intro sentence step aside, so the card, the game strip
+   and the Today row (one line here, today/strip.css) share the first screen. The page's <title> still names the site. */
+@media (max-width: 699px) and (min-height: 650px) and (max-height: 840px) { .title p { display: none; } .top { padding-top: max(12px, env(safe-area-inset-top)); } }
 h2 { margin: 0; font: 600 12px/1.2 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
 main { padding-bottom: 56px; }
 .head, #h-more { margin: 24px 0 12px; }

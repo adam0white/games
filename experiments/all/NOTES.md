@@ -729,3 +729,15 @@ is similar between games."
   Campaign (Cinderhill), 3D adventure (Exile), Three modes (Crumbwar); Body Defense reads Tower defense and Story
   campaign, Intern to CEO reads Idle game and Seven chapters. The Turkish of the new facts has not been read by a
   native speaker.
+
+### Short phone screens (2026-12-04, same day)
+
+- Owner: "so the daily is also above the fold on mobile". After the one-row strip the full Today row was on the first
+  screen only from about 841 px of height. A phone browser with its bars showing has about 660 px.
+- From 650 to 840 px of height, under 700 px of width: the brand line, the intro sentence and the count's line step
+  aside (the count stays for a screen reader), the top padding is 12 px, and the Today row is one 44 px line under the
+  strip (today/strip.css). Measured: at 390 by 664 the row ends at 658 (English) and 662 (Turkish); 393 by 659, 412 by
+  780 and 430 by 739 fit; at 360 by 650 the row's last 15 px are under the edge. Under 650 px nothing changes.
+- Built by the thread's own agent, no separate builder. Two other forms were mocked and not built: the page as it
+  was, and the Today row as one line above the card. This one was taken because it is the only one of the three that
+  keeps the order the owner named (card, strip, daily). Held by a check in kit/check/pages.mjs (390 by 664).
