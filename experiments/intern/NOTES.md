@@ -2,7 +2,7 @@
 
 - 2026-12-04. Intern to CEO is now a main-page game. The owner said, “I think it's time to move both to root, they were never short or small to begin with.”
 
-Build 2.3.1 is the current build (see "Build 2.3.0" and "Build 2.3.1" below). Build 2.2.1 came before the Company chapter: 2.2.0 (round 3 part 1, 2026-12-02) plus the closure fixes in "Build 2.2.1" below. For 2.2.0: see "Build 2.2.0 part 1" below for what it changed; where that section differs from the older ones it is the rule. Chapter 4's new design is in DESIGN.md and is not built. Older header: build 2.1.0 (fix round 2.1, 2026-12-02; build 2.0.0 was never published, so its save shape could still gain fields). The design and its target rows are in DESIGN.md. This file holds the pass lines, what was measured, what was tried and dropped, and what nobody has checked.
+Build 2.4.0 adds chapter cards, persistent goals and an unlock ladder. See the round 6 section below and the unlock table in DESIGN.md. Earlier sections describe the build or trial named in their headings.
 
 ## What is in the build
 
@@ -645,3 +645,35 @@ A fourth cold play of 2.3.0 found hints that went stale after a tap and three nu
 ### Not verified in build 2.3.1
 
 Rules of chapters 5 to 7 (frozen round 1 rules). The lagging-hint fixes are covered by tap-driven page checks in `phone.mjs`, not by a fresh cold play at the time of writing.
+
+## Build 2.4.0
+
+- After each handoff, three illustrated cards show the chapter's results, who takes over and the next job. A fresh run gets one opening card. An older save gets one catch-up card. Options replays the story. Chapter results and the current card page survive a reload.
+- The chapter goal shows Now, Why and Next with a progress count and meter. First-use pointers name Grow, Bench, crew placement, Line, Read, orders and launches. Tabs report pending work. The bench keeps Test in its place during the two-second wait. A second tap on a successful hold can queue the next fit. A miss shows the fill and requires another Test after the lock.
+- Three Grow purchases unlock the suggestion button. Three purchases with it and arrival in Business unlock Inez's optional auto-buy. Two manual crew assignments earn Jo's dispatcher. Three accurately read and correctly judged samples per Company workshop earn Ravi's seal. He uses the rule demonstrated at that workshop, with a minimum four active seconds between assisted readings across the Line. The player makes reset and check decisions. All four helpers can be switched off. The setting values are part of the run record.
+- A perfect fit raises the pitch and advances a visible streak. The ledger keeps the best streak, first perfect fit, first crew, first finished district and first measured or proved steady workshop. The optional wildcard tracks exact fits across five job sources. It adds a ledger entry and leaves rewards and handoffs alone.
+- The Company keeps its account before the handoff. Chapters 5 through 7 use the original orders, timers and resources. The added story and goals use the chapter's own progress counts.
+
+### Pass lines before and after
+
+| Line | 2.3.1 | 2.4.0 |
+| --- | --- | --- |
+| Fastest first handoff in the instant-hand fixture | 31.5 s | 31.5 s |
+| Unassigned Town after one hour, seed 1 | 422 more places with automatic routing | 0 until the first assignment. The dispatcher-qualified fixture adds 422. |
+| Customer comparison, switch/local/large, seeds 1 to 3 | 710/722/720, 730/730/726, 736/744/738 s | The prior 1% and 6 s limits apply with the dispatcher available. New-run timings are 726/742/692, 722/732/726, 738/746/714 s. The early assignment sequence changed and the policy formulas stayed in place. |
+| Cold Town quiet/idle-crew seconds/peak coins, seeds 1 to 3 | 10/45/414, 15/45/393, 10/30/385 | 10/60/422, 10/65/457, 10/60/459. The existing limits hold. |
+| Company pace without new automation | 7.69 min mean, 6.8–9.5 min range | 7.69 min mean, 6.8–9.5 min range |
+
+Five direct Company simulations reached the handoff with and without Ravi. The mean fell from 224.4 to 140.6 inputs and from 52.8 to 31.8 hand readings. Mean time was 450.8 s without him and 443.2 s with him. One seed rose from 418 to 528 s. These runs measure the simulation with exact gauge settings and a scripted player who explicitly leaves a steady workshop after reading.
+
+The final Node run passed 67 checks. All 208 mutations were caught. The lane passed 364 checks with one offline skip for the live lab slug lookup. Each of the 12 added acceptance checks failed before its implementation.
+
+### Tried and dropped
+
+- Prioritizing unsent crews in the scripted comparison produced the same fresh-start policy timings. Switching customer policy on different crew counts, trust or open-district counts did not meet all three previous comparison bands. The comparison keeps its dispatcher-qualified setup and the fresh timings are reported separately.
+- The first assisted reading implementation sampled steady shops on the same schedule even when the player had taught Ravi to leave them steady. The landed rules distinguish watching from sampling and use the specific evidence the player demonstrated.
+- The first fit queue followed the existing shortcut for flagged work and could stop after a plain fit. A requested queue now also opens available plain work. An automatic chain still waits for a flagged or returned unit.
+
+### Not verified in a browser
+
+The separate phone suite has new fixtures and checks for story, goals, helper controls and the bench. It still needs to run on WebKit and Chromium. The round has no cold human play, physical touch check, audible sound check or native Turkish review. See INTERN-REPORT.md for the screens to inspect.

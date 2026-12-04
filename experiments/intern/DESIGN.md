@@ -1,5 +1,24 @@
 # Intern to CEO
 
+## Build 2.4.0 unlock ladder
+
+| Chapter | Practice by hand | What opens | Default |
+| --- | --- | --- | --- |
+| 2, Workshop | Complete 3 paid purchases in Grow. | The **Buy the next thing** helper buys the offer shown on its card. The card ranks affordable upgrades by pace gained per unit of cost. | On once earned |
+| 3, Business | Complete 3 paid purchases through the suggestion helper, then reach Business. | **Inez** can buy an affordable suggested upgrade. She tries one purchase on enable and one when a delivery or a hand fit pays into the purse. | Off |
+| 3, Business | Make 2 valid manual crew assignments. | **Jo** sends an unassigned crew or a crew finished at its district. She prefers the least staffed open district and breaks ties by distance, then district order. A crew waiting for bench work stays put. | On once earned |
+| 4, Company | Accurately read and correctly judge 3 fresh samples from the same workshop. A justified reset can confirm several readings together. | **Ravi** earns that workshop's seal. He takes routine readings through the same tray and gauge rules, learns the demonstrated reason to sample or watch, and asks the player to reset or change a check. | On at each sealed workshop |
+
+Options can disable each earned helper. The save records successful practice and Ravi's learned rule. A legacy
+purchase could have come from Grow or the helper, so one paid upgrade is evidence to preserve access to the old
+button. Existing town saves retain dispatch. Old Company readings did not preserve the accuracy and judgment
+needed for a seal. They keep their chart history and train from their next manual reading.
+
+Each handoff has three cards. The first records the player's completed work, the second names who takes over, and
+the third gives the next job. A new run opens with one card. A returning run without chapter history gets one card
+for its current chapter. Options replays the account from the numbers actually saved. During play the goal shows
+the next action, its purpose and progress toward handoff.
+
 ## Growth design (round 2)
 
 Owner, 2026-12-02, after playing: "Intern to CEO is similarly a good start. It should grow to be a great idle game, though make it bigger than just that." Earlier, on the idea: move up through “hired/trained subagents”; the first prestige is to “let your apprentice handle an entire repair by themselves”. He wants the people, methods, parts and relationships kept, a reason to return to the bench, reuse worthwhile in itself, and an observable cause for every result.

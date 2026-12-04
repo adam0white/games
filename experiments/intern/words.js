@@ -1,10 +1,14 @@
 // Words in the player's language and the chosen theme. The kit picks the language; the theme table is asked first,
 // then the shared one. A missing key falls back to English, then to the key itself, so a gap is visible and never throws.
 import { words } from '../kit/i18n.js';
-import { THEME_IDS, THEMES, COMMON } from './themes.js';
+import { THEME_IDS, THEMES, COMMON, STORY_THEME } from './themes.js';
 import { GROWTH, NOUNS } from './growth.js';
+import { STORY_WORDS } from './story.js';
 
-export const SHARED = { en: { ...COMMON.en, ...GROWTH.en }, tr: { ...COMMON.tr, ...GROWTH.tr } };
+export const SHARED = {
+  en: { ...COMMON.en, ...GROWTH.en, ...STORY_WORDS.en },
+  tr: { ...COMMON.tr, ...GROWTH.tr, ...STORY_WORDS.tr },
+};
 const base = words(SHARED);
 export const { lang, setLang } = base;
 let current = THEME_IDS[0];
@@ -19,7 +23,7 @@ export const theme = () => current;
 export function t(key, vars) {
   const table = THEMES[current];
   const all = { ...(NOUNS[current][lang()] ?? NOUNS[current].en), ...vars };
-  const s = table[lang()]?.[key] ?? table.en[key];
+  const s = table[lang()]?.[key] ?? table.en[key] ?? STORY_THEME[current][lang()]?.[key];
   if (s === undefined) return base.t(key, all);
   return String(s).replace(/\{(\w+)\}/g, (m, k) => (k in all ? all[k] : m));
 }

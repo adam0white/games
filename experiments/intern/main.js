@@ -1,13 +1,15 @@
 // The clock and input live here. The simulation receives only a seed, actions and elapsed seconds.
-import { create, restore, migrate, act, advance, view, summary, isOpen, complete, flawRate, BUILD, NEED, LESSONS, SITES, TOWN, SHARE } from './sim.js';
+import { create, restore, migrate, act, advance, view, summary, isOpen, complete, flawRate, BUILD, NEED, LESSONS, SITES, TOWN, SHARE, EXACT_JOBS,
+  SHOP_PRACTICE, SUGGEST_PRACTICE, SEND_PRACTICE } from './sim.js';
 import { renderArt } from './art.js';
 import { renderMap, places } from './map.js';
 import { t, unit, apply, setLang, lang, setTheme, theme } from './words.js';
+import { chapterCards, storyGoal } from './story.js';
 import { THEME_IDS } from './themes.js';
 import { langLabel } from '../kit/lang.js';
 import { read, write } from '../kit/save.js';
 import { SAVE, load, latest, envelope, clock as wallClock } from './save.js';
-import { STOP, TRAY, SURE, LEVEL, FLOOR, words as lineWords, table as lineTable, account as lineAccount, handoffStatus, signed, view as lineView } from './company.js';
+import { STOP, TRAY, SURE, LEVEL, FLOOR, FOREMAN_READS, words as lineWords, table as lineTable, account as lineAccount, handoffStatus, signed, view as lineView } from './company.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { home, hubLink } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
@@ -29,7 +31,16 @@ const options = settings('intern', {
   sound: { values: ['on', 'off'], def: 'on' },
   chime: { values: ['on', 'off'], def: 'on' },
   chart: { values: ['on', 'off'], def: 'on' },     // the Company's wildcard: each workshop's readings drawn as dots
+  suggestion: { values: ['on', 'off'], def: 'on' },
+  autoBuy: { values: ['on', 'off'], def: 'off' },
+  dispatcher: { values: ['on', 'off'], def: 'on' },
+  foreman: { values: ['on', 'off'], def: 'on' },
+  masteryTour: { values: ['on', 'off'], def: 'off' },
 }, { rec });
+const HELPER_OPTIONS = { suggestion: 'helperSuggest', autoBuy: 'helperAutoBuy', dispatcher: 'helperDispatch', foreman: 'helperForeman' };
+const preferences = () => Object.fromEntries(Object.keys(HELPER_OPTIONS).map(key => [key, options.get(key) === 'on']));
+const gameView = s => view(s, preferences());
+const number = n => n.toLocaleString(lang());
 const audio = sound({ on: () => options.get('sound') === 'on' });
 const { fx, bump } = feedback({ canSound: () => options.get('sound') === 'on' });
 rec.notice($('recording'));
@@ -143,7 +154,8 @@ const slipped = (id, x, y) => {
   if (p.was) return inside(p.was, x, y) ? '' : 'moved';
   return p.born && p.over?.some(g => inside(g, x, y)) ? 'fresh' : '';
 };
-let chain = false, lastFit = null, lastLesson = -1, lastSpoken = '';     // the bench: take the next unit after this one; the fit just made
+let chain = false, queuedFit = null, lastFit = null, lastLesson = -1, lastSpoken = '';
+let replay = null, storyKey = '', shownStory = null, pointer = null;
 
 const method = kind => (kind === 0 ? 'kind0' : 'kind1');
 const kinds = () => ({ k0: t('kind0'), k1: t('kind1') });
@@ -173,7 +185,7 @@ function adoptLatest() {
   if (now.kind === 'block') {
     // Another tab wrote a save this build cannot read. It is copied aside; this tab stops and says so.
     blocked = true; state = null; screen = 'menu'; recording = false; awayNote = null; readingLedger = false;
-    for (const id of ['optionsDialog', 'awayDialog', 'accountDialog']) if ($(id).open) $(id).close();
+    for (const id of ['optionsDialog', 'awayDialog', 'accountDialog', 'storyDialog']) if ($(id).open) $(id).close();
     return;
   }
   state = now.state;
@@ -232,7 +244,7 @@ function chirp(event, pitch, el) {
     if (audio.ctx) audio.tone(pitch, .14, .055, 'triangle', 30);
   }, () => { if (el) bump(el); });
 }
-function tick(wall = Date.now()) {
+function tick(wall = Date.now(), prefs = preferences()) {
   if (!state || state.done || wall === at) return;
   // A clock that moved backwards does not stop the run: the save follows it at once (save.js, clock).
   const back = wall < at, step = wallClock({ at, owed }, wall);
@@ -240,7 +252,8 @@ function tick(wall = Date.now()) {
   if (back) { store(); return; }
   if (step.credit <= 0) return;
   const previous = state, gap = step.credit;
-  state = advance(state, gap / 1000, step.away);
+  state = advance(state, gap / 1000, step.away, { ...prefs, foreman: prefs.foreman && !$('storyDialog').open });
+  if (state.co && !state.late) syncTray(state.co.tray);
   if (gap >= 30_000) {
     // A note for the returning player. It lists what happened and what waits; it decides nothing.
     const note = summary(previous, state);
@@ -259,7 +272,7 @@ function afterTransition(previous, input = false) {
       previous.coach?.step !== state.coach?.step) store();
   if (previous.stage !== state.stage) {
     rec.event('prestige', { stage: state.stage });
-    tab = 'work'; pickCrew = -1; chain = false; lastFit = null; shownPlaces = null;
+    tab = 'work'; pickCrew = -1; chain = false; queuedFit = null; lastFit = null; shownPlaces = null;
     if (screen === 'play') chirp('prestige', 660, $('picture'));
   }
   if (state.lit > previous.lit && screen === 'play' && !document.hidden) {
@@ -301,10 +314,13 @@ function begin() {
 function doAction(key, value, extra) {
   const shown = { stage: state.stage, phase: state.bench.phase, n: state.benchN, coach: state.coach?.step };
   const exactTray = (key === 'back' && value >= 0 || key === 'take' && Number.isInteger(extra)) ? coTray : null;
+  const standard = key === 'set' ? state.co?.shops[value] : null;
   return transaction(() => {
     tick();
+    const workshop = standard && state.co?.shops[value];
     // A control drawn for an earlier chapter or an earlier unit cannot act on its successor.
     if (screen !== 'play' || shown.stage !== state.stage ||
+        (standard && (!workshop || workshop.epoch !== standard.epoch || workshop.seen !== standard.seen)) ||
         (exactTray && (exactTray.length !== state.co?.tray.length || exactTray.some((unit, i) => !sameSample(unit, state.co.tray[i])))) ||
         (BENCH_KEYS.has(key) && (shown.phase !== state.bench.phase || shown.n !== state.benchN || shown.coach !== state.coach?.step))) {
       render(true);
@@ -314,15 +330,23 @@ function doAction(key, value, extra) {
     pristine = false;
     help.done();
     const previous = state;
-    state = act(state, key, value, extra);
+    state = act(state, key, value, extra, preferences());
     if (!state.late) syncTrayAction(previous.co, state.co, key, value, extra);
     if (key === 'read' && previous.co?.at && state.co.readsN > previous.co.readsN && previous.co.at.epoch === state.co.shops[previous.co.at.shop].epoch) coShown = previous.co.at.shop;
+    if (key === 'send' && state.helpers.manualSends > previous.helpers.manualSends) seenControl('pointerSend');
+    if (state.co?.pulls > previous.co?.pulls) seenControl('pointerLine');
+    if (state.co?.readsN > previous.co?.readsN) seenControl('pointerRead');
+    if ((key === 'a' || key === 'b') && state.late?.order && !previous.late?.order) seenControl(state.stage === 6 ? 'pointerLaunch' : 'pointerOrder');
     report(key, value, extra, previous);
     if (key === 'adjust') { render(); return; }      // kept in memory while the finger moves; saved when it lifts
     afterTransition(previous, true);
     const b = state.bench;
     const miss = key === 'test' && b.failed && state.hand.misses > previous.hand.misses;
-    chirp(key, miss ? 145 : key === 'test' ? 620 : key === 'handoff' ? 495 : key === 'buy' ? 440 : 310, key === 'buy' ? $('hud') : $('picture'));
+    const exact = (state.journey?.streak ?? 0) > (previous.journey?.streak ?? 0);
+    const sealed = state.co?.shops.some((shop, i) => shop.foreman?.rule && !previous.co?.shops[i]?.foreman?.rule);
+    chirp(key, miss ? 145 : exact ? CHIME[Math.min(CHIME.length - 1, state.journey.streak - 1)] :
+      sealed ? 880 : key === 'test' ? 620 : key === 'handoff' ? 495 : key === 'buy' || key === 'suggest' ? 440 : 310,
+    key === 'buy' || key === 'suggest' ? $('hud') : $('picture'));
     if (miss) bump($('instrument'));
     render(true);
   });
@@ -336,7 +360,7 @@ function report(key, value, extra, previous) {
       rec.event('repair', { src: b.src, quality: b.quality, trait: b.trait, stage: state.stage, cause: b.cause, crew: b.crew + 1 });
       if (b.src === 'guide') rec.event('coach', { unit: previous.coach.unit, moved: b.moved });
     }
-  } else if (key === 'buy') {
+  } else if (key === 'buy' || key === 'suggest') {
     if (state.coins !== previous.coins || state.salvage !== previous.salvage) {
       rec.event('buy', { what: value, crew: value === 'hands' ? extra : 0, level: value === 'hands' ? state.crews[extra].hands : value === 'crew' ? state.crews.length : state[value] });
     }
@@ -448,6 +472,7 @@ const average = () => (state.hand.n ? Math.round(state.hand.sum / state.hand.n) 
 
 function ledger(finished) {
   const L = state.late;
+  const expanded = $('milestones')?.open;
   const list = make('ol');
   if (finished) {
     const read = make('li', { class: 'readback' }, make('b', { text: t('readTitle') }));
@@ -458,7 +483,7 @@ function ledger(finished) {
     ]) read.append(make('small', { text: line }));
     list.append(read);
   }
-  for (const row of L.ledger) {
+  for (const row of L?.ledger ?? []) {
     const li = make('li', {}, make('b', { text: t('delegate' + row.stage) }));
     // The street and the town were played on the round 2 rules: their rows read from those counters.
     const grown = state.recovered + state.bought > 0;
@@ -470,6 +495,21 @@ function ledger(finished) {
     if (row.stage < 6 && L.carried[row.stage]) li.append(make('small', { text: t('carried', { n: L.carried[row.stage] }) }));
     list.append(li);
   }
+  const firsts = state.journey?.firsts ?? {};
+  const entries = Object.entries({ perfect: 'firstPerfect', crew: 'firstCrew', district: 'firstDistrict', steady: 'firstSteady' })
+    .filter(([key]) => Number.isInteger(firsts[key])).map(([key, label]) =>
+      make('small', { text: t(label) + ' · ' + t('stage' + firsts[key]) }));
+  if (state.journey?.bestStreak) entries.push(make('small', { text: t('bestStreak', { n: state.journey.bestStreak }) }));
+  if (options.get('masteryTour') === 'on' && state.journey) entries.push(make('small', { text: t('masteryTourProgress',
+    { n: state.journey.exact.length, m: EXACT_JOBS.length }) }));
+  const trained = [];
+  for (const [i, shop] of (state.co?.shops ?? []).entries()) if (shop.foreman?.rule) {
+    trained.push(make('div', {}, make('b', { text: t('coShop', { n: i + 1 }) + ' · ' + t('helperSeal') }),
+      make('small', { text: t('helperRule_' + shop.foreman.rule) })));
+  }
+  if (entries.length || trained.length) list.prepend(make('li', {}, make('details', { id: 'milestones', open: expanded },
+    make('summary', { text: [entries.length ? t('firsts') : '', trained.length ? t('helperHistory') : ''].filter(Boolean).join(' · ') }),
+    ...entries, ...trained)));
   $('ledger').replaceChildren(list);
   $('ledger').hidden = false;
   if (finished) {
@@ -564,21 +604,27 @@ function board(v, rebuilt) {
     $('rest').style.left = at(b.rest);
     $('rest').dataset.miss = String(b.failed);
   }
-  const testButton = $('test');
   const lasting = open && b.src === 'guide' && coach?.unit === 1 && !b.failed;
-  if (testButton) {
-    testButton.disabled = locked || hold;
-    put2(testButton, locked || hold ? t('benchWait') : lasting ? t(b.moved ? 'exactTest' : 'trustTest') : t('test'));
-  }
-  if (!rebuilt) return;
-  if (s.stage === 0 && v.canHandoff) action('handoff', t(s.coachDone ? 'soloButton' : 'coachButton'), null, true, false, $('lead'));
+  const coachedChoice = b.src === 'guide' && coach?.unit === 1;
+  const testLabel = locked || hold ? t('waitSettle') : lasting ? t(b.moved ? 'exactTest' : 'trustTest') : t('test');
+  const testNote = coachedChoice ? t(b.moved ? 'exactNote' : 'trustNote') : '\u00a0';
+  if (rebuilt && s.stage === 0 && v.canHandoff) action('handoff', t(s.coachDone ? 'soloButton' : 'coachButton'), null, true, false, $('lead'));
   // Mina's near miss: the lasting effect of either answer is on the button before the tap.
-  if (open || hold) action('test', locked || hold ? t('benchWait') : lasting ? t(b.moved ? 'exactTest' : 'trustTest') : t('test'), lasting ? t(b.moved ? 'exactNote' : 'trustNote') : null, true, locked || hold);
-  else if (lit && s.stage === 0) { if (!coach) action('next', t('next'), null, !v.canHandoff); }
-  else if (s.stage === 0) action('open', t('open'), null, !v.canHandoff);
-  // After the first chapter the bench never shows a button that does nothing: the next unit, or the way back.
-  else if (v.source) action(lit ? 'next' : 'open', t(lit ? 'nextUnit' : 'open'), null, true);
-  else action('toWork', t('toWork'), null, false);
+  if (open || hold) {
+    const button = rebuilt ? action('test', testLabel, testNote, true) : $('test');
+    button.disabled = Boolean(v.benchWait && !v.benchWait.queue);
+    put2(button, queuedFit ? t('waitQueued') : testLabel);
+    waitFill(button, v.benchWait?.fill);
+  } else if (rebuilt) {
+    if (lit && s.stage === 0) { if (!coach) action('next', t('next'), null, !v.canHandoff); }
+    else if (s.stage === 0) action('open', t('open'), null, !v.canHandoff);
+    else if (v.source) action(lit ? 'next' : 'open', t(lit ? 'nextUnit' : 'open'), null, true);
+    else action('toWork', t('toWork'), null, false);
+  }
+}
+function waitFill(button, fill) {
+  button.dataset.wait = String(fill !== undefined);
+  button.style.setProperty('--wait-fill', Math.round((fill ?? 0) * 100) + '%');
 }
 function put2(button, label) {
   const name = button.querySelector('.top span');
@@ -630,13 +676,16 @@ function workTab(v) {
     asked = { crew: v.route.crew, site: v.route.sites[0] };      // the button sends what it shows, whatever is asked by the time the finger lands
     action('routeGo', t('routeGo', { crew: v.route.crew + 1, district: t('d' + v.route.sites[0]) }), t('routeGoNote', { n: v.route.waiting[0] }), true, false, lead);
     action('stay', t('routeStay', { crew: v.route.crew + 1, district: districtName(v.route.here) }), null, false, false, lead);
-  } else if (benchWaits(v) > 0) {
+  } else {
     const button = action('goBench', t('goBench'), ' ', true, false, lead), note = button.querySelector('small');
-    live.push(vv => { const text = t('flaggedNote', { n: benchWaits(vv) }); if (note.textContent !== text) note.textContent = text; });
+    live.push(vv => {
+      const count = benchWaits(vv), text = t('badgeBench', { n: count });
+      if (note.textContent !== text) note.textContent = text;
+    });
   }
 }
 // What a purchase changes, in the player's units: places a minute, and comebacks in a hundred.
-const tidy = n => String(Math.round(n * 10) / 10);
+const tidy = n => (Math.round(n * 10) / 10).toLocaleString(lang(), { maximumFractionDigits: 1 });
 function effect(o, short = '') {
   const lines = [];
   if (o.rate[1] !== o.rate[0]) lines.push(t('offerRate' + short, { a: tidy(o.rate[0]), b: tidy(o.rate[1]) }));
@@ -716,7 +765,7 @@ function strip(v) {
   $('stripCrews').replaceChildren();
   $('barB').hidden = s.stage === 0;
   $('stripCrews').hidden = s.stage === 0;
-  $('suggest').hidden = s.stage === 0;
+  $('suggest').hidden = s.stage === 0 || !v.helpers.suggestion || options.get('suggestion') === 'off';
   $('lessonLine').hidden = s.stage !== 2;
   if (s.stage === 0) {
     live.push(() => {
@@ -743,7 +792,7 @@ function strip(v) {
       live.push(vv => {
         const now = state.crews[i], kind = vv.crewState[i];
         if (!now) return;
-        const text = kind === 'walking' ? t('crewWalk', { district: t('d' + now.to) }) : kind === 'stuck' ? t('crewStuck') : kind === 'done' ? t('crewDone') : t('crewAt', { district: t('d' + now.site) });
+        const text = kind === 'idle' ? t('crewAwait') : kind === 'walking' ? t('crewWalk', { district: t('d' + now.to) }) : kind === 'stuck' ? t('crewStuck') : kind === 'done' ? t('crewDone') : t('crewAt', { district: t('d' + now.site) });
         if (where.textContent !== text) where.textContent = text;
         chip.dataset.state = kind;
       });
@@ -756,13 +805,15 @@ function strip(v) {
     else if (vv.discount > 0) bar('barA', t('barPerk', { have: st.trust, d: vv.discount }), vv.discount, 30);
     else bar('barA', t('barAllOpen', { have: st.trust }), 1, 1);
     const tool = vv.offers.find(o => o.what === 'jig') ?? vv.offers.find(o => o.what === 'gauge');
-    if (tool) bar('barB', t('barTool', { tool: t(tool.what === 'jig' ? 'nounJig' : 'nounGauge').toLocaleLowerCase(lang()), have: Math.min(tool.have, tool.cost), need: tool.cost }), tool.have, tool.cost);
+    if (!vv.helpers.suggestion && st.stage === 1) bar('barB', t('helperSuggestProgress', { n: st.helpers.manualBuys, m: SHOP_PRACTICE }), st.helpers.manualBuys, SHOP_PRACTICE);
+    else if (!vv.helpers.dispatcher && st.stage === 2) bar('barB', t('helperDispatchProgress', { n: st.helpers.manualSends, m: SEND_PRACTICE }), st.helpers.manualSends, SEND_PRACTICE);
+    else if (tool) bar('barB', t('barTool', { tool: t(tool.what === 'jig' ? 'nounJig' : 'nounGauge').toLocaleLowerCase(lang()), have: Math.min(tool.have, tool.cost), need: tool.cost }), tool.have, tool.cost);
     else bar('barB', t('barNoTool'), 1, 1);
     // One suggestion: what it is, whom it is for, what it changes, what it costs.
     const o = vv.suggest, button = $('suggest');
     if (o) {
       const pay = o.have >= o.cost;
-      put('suggestName', [offerName(o), offerFor(o)].filter(Boolean).join(' '));
+      put('suggestName', t('helperTag') + ' · ' + [offerName(o), offerFor(o)].filter(Boolean).join(' '));
       // A tap on the greyed card: its note says what is missing for two seconds, in the room the note already has
       // (the price beside the name keeps its width, so the name does not rewrap and the card keeps its height).
       const note = $('suggestNote'), missing = !pay && lacking('suggest');
@@ -771,6 +822,7 @@ function strip(v) {
       put('suggestNote', missing ? short(o) : effect(o).join(' · '));
       put('suggestCost', pay ? t(o.cur, { n: o.cost }) : t(o.cur, { n: t('needMore', { have: o.have, cost: o.cost }) }));
       button.disabled = !pay || justSold('suggest');
+      waitFill(button, !pay ? Math.min(1, o.have / o.cost) : justSold('suggest') ? (performance.now() - soldAt.get('suggest')) / 600 : undefined);
       button.dataset.lack = pay ? '' : String(o.cost - o.have);
       button.dataset.buy = offerId(o);
     } else {
@@ -778,6 +830,7 @@ function strip(v) {
       $('suggestNote').style.minHeight = '';
       button.disabled = true;
       button.dataset.buy = '';
+      waitFill(button);
     }
     if (st.stage === 2) {
       const l = st.lesson;
@@ -798,12 +851,16 @@ function peopleTab() {
   if (s.stage >= 2) { card(t('pJo'), { more: t('pJoLine') }); host.lastChild.classList.add('aside'); }
   // What each crew can do, and what the bench changes about it.
   if (s.co && !s.late) {
-    card(t('pRavi'), { more: t('pRaviLine') }); host.lastChild.classList.add('aside');
+    const foremen = gameView(s).co.shops;
+    const trained = foremen.flatMap((shop, i) => !shop.foreman?.rule ? [] :
+      [t('coShop', { n: i + 1 }) + ' · ' + t('helperStatus_' + shop.foreman.status) + ' · ' +
+        t('helperForemanLast_' + (shop.foreman.last ?? 'none'))]);
+    card(t('pRavi'), ...trained, { more: t('pRaviLine') }); host.lastChild.classList.add('aside');
     card(t('pLine'), t('pLineLine', { ...lineView(s.co).account, a: Math.round(s.co.shops[0].every / 1000), b: Math.round(s.co.shops[1].every / 1000), c: Math.round((s.co.shops[2] ?? s.co.shops[1]).every / 1000) }));
   }
   if (s.stage >= 1 && !s.late && !s.co) card(t('pCrews'), { more: t('pCrewHow') }, ...s.crews.map((c, i) => t('pCrewLine', { n: i + 1, tol: c.tol, flaw: flawRate(s, c).total })));
   card(t('pYou'), t('pYouLine', { n: s.hand.n, avg: average(), misses: s.hand.misses }));
-  if (s.late) foot('chain', t('ledger'));
+  foot('chain', t('ledger'));
 }
 
 // Chapters 4 to 7 keep the round 1 rules: two kinds of order, a timer, a handoff.
@@ -865,6 +922,7 @@ function lineTab(v) {
   }
   v.co.shops.forEach((shop, i) => {
     const now = make('small', { class: 'now' }), check = make('small', { class: 'check' }), flag = make('span', { class: 'flag', id: 'co-flag-' + i });
+    const seal = make('span', { class: 'foremanSeal', id: 'co-seal-' + i, role: 'img', text: ' ◆' });
     const [tighter, looser] = shop.doors;
     const cell = (id, name, off) => {
       const note = make('small');
@@ -876,7 +934,7 @@ function lineTab(v) {
     const [loose, looseNote] = cell('co-band-' + i + '-' + (looser ?? 'x'), looser === undefined ? t('coNone') : looser === 0 ? t('coNone') : t('coLooser', { band: bandName(looser) }), looser === undefined);
     const [pull, pullNote] = cell('co-pull-' + i, t('coPull'), false);
     host.append(make('div', { class: 'shopRow', id: 'shop-' + i },
-      make('div', { class: 'shopHead' }, make('b', {}, t('coShop', { n: i + 1 }), flag), check), now,
+      make('div', { class: 'shopHead' }, make('b', {}, t('coShop', { n: i + 1 }), flag, seal), check), now,
       options.get('chart') === 'on' ? chartOf(shop, i) : null,
       make('div', { class: 'shopKeys' }, tight, loose, pull)));
     live.push(vv => {
@@ -887,6 +945,13 @@ function lineTab(v) {
       set(now, sh.stop > 0 ? t('coStopped', { n: sh.stop }) : !sh.proved ? t('coSince', { made: sh.since[0], back: sh.since[1] }) : t(sh.failure === 'thin' ? 'coNowThin' : 'coNow', { rate: perSecond(sh.rate), back: sh.batch[1], good: sh.good }));
       // The row's flag is read from the one list Jo, the card and the tabs' badges read (company.js `words`).
       set(flag, lineWords(vv.co, t, perSecond).rows[i]);
+      const rule = sh.foreman?.rule;
+      seal.hidden = !rule;
+      if (rule) {
+        const label = [t('helperSeal'), t('helperStatus_' + sh.foreman.status), t('helperRule_' + rule)].join(' · ');
+        seal.setAttribute('aria-label', label);
+        seal.title = label;
+      }
       $('shop-' + i).dataset.need = sh.need ?? '';
       set(tightNote, tighter === undefined ? '' : would(tighter));
       set(looseNote, looser === undefined ? '' : would(looser));
@@ -926,10 +991,10 @@ function coBench(v, rebuilt) {
     $('aim').hidden = false;
     $('aim').style.left = place(50 + at.off);
     $('rest').hidden = true;
-    if (rebuilt) { action('coRead', t('coRead'), t('coReadNote'), true, !at.moved); action('coBackAt', t('coBackAt')); }
+    if (rebuilt) { action('coRead', t('coRead'), t('coReadNote'), true); action('coBackAt', t('coBackAt')); }
     // The note keeps its line when it has nothing to say, so the button does not move under the finger.
     const button = $('coRead'), note = button.querySelector('small'), text = at.moved ? '\u00a0' : t('coReadNote');
-    button.disabled = !at.moved;
+    button.setAttribute('aria-disabled', String(!at.moved));
     if (note.textContent !== text) note.textContent = text;
     return;
   }
@@ -943,9 +1008,9 @@ function coBench(v, rebuilt) {
     const verdict = t('coProp_' + on.key, vars);
     section(kicker, t('coPropTitle', { n, k: co.shops[coShown].fresh }), plan.shift ? verdict + ' ' + t('coUncertainty', on.vars) : verdict);
     // The same buttons, in the same order; which comes first changes with what the list says.
-    if (on.first === 'door') action('coDoor', t('coDoor', vars), t('coDoorNote'), true);
     const waiting = co.shops[coShown].waiting > 0, canMore = co.room > 0 || waiting;
     action('coMore', t(waiting ? 'coMoreWaiting' : 'coMore', { n }), !canMore ? t('coTrayFull') : on.wait ? t('coMoreWait', { k: SURE - plan.got }) : t('coMoreNote', { give: give(shop, plan.n + 1) }), on.first === 'more', !canMore);
+    if (on.first === 'door') action('coDoor', t('coDoor', vars), t('coDoorNote'), true, false, $('lead'));
     if (plan.shift === 0) action('coSet', t('coOnMark'), t('coOnMarkNote'), false, true);
     else action('coSet', t('coSet', { shift: signed(-plan.shift) }), t('coSetNote', { give: plan.give, stop: STOP }), on.first === 'set');
     action('coLeave', t('coLeave'), t('coLeaveNote', { k: co.shops[coShown].fresh }), on.first === 'leave');
@@ -1001,7 +1066,8 @@ function coStrip() {
       const k = said4.badge.tab === name ? said4.badge.n : 0;
       $(id).hidden = k === 0;
       put(id, String(k));
-      const label = k ? t('tabWaiting', { tab: t(key), n: k }) : t(key);
+      const label = k ? t(key) + ' · ' + t(name === 'bench' ? 'badgeSamples' : 'badgeDecisions', { n: k })
+        : name === 'bench' && co.at ? t(key) + ' · ' + t('sampleOnGauge') : t(key);
       if ($(tabId).getAttribute('aria-label') !== label) $(tabId).setAttribute('aria-label', label);
     }
   });
@@ -1010,7 +1076,15 @@ function coSuggest() {
   const [what, shop, band] = ($('suggest').dataset.co || '').split('-');
   if (what === 'handoff') return doAction('handoff');
   if (what === 'pull') return doAction('pull', Number(shop));
-  if (what === 'set') { coShown = -1; return doAction('set', Number(shop)); }
+  if (what === 'set') {
+    const i = Number(shop);
+    if (state.co.shops[i]?.foreman?.rule && options.get('foreman') === 'on') {
+      tab = 'bench'; artKey = ''; coShown = i; rec.event('tab', { to: tab });
+      return render(true);
+    }
+    coShown = -1;
+    return doAction('set', i);
+  }
   if (what === 'band') return doAction('band', Number(shop), Number(band));
   if (what === 'read' || what === 'take') {
     tab = 'bench'; artKey = ''; coShown = -1; rec.event('tab', { to: tab });
@@ -1035,12 +1109,12 @@ function hud(v) {
   const waits = late ? v.piled : benchWaits(v);
   $('benchBadge').hidden = waits === 0;
   put('benchBadge', String(waits));
-  const idle = v.route ? 1 : 0;      // the Work tab's badge: the one routing question
+  const idle = v.route ? 1 : v.sendable.length;
   $('workBadge').hidden = idle === 0;
   put('workBadge', String(idle));
   // The badge is not part of the tab's name: a screen reader hears "Bench, 3 waiting".
   for (const [id, key, n] of [['tab-bench', 'tabBench', waits], ['tab-work', 'tabWork', idle]]) {
-    const name = n ? t('tabWaiting', { tab: t(key), n }) : t(key);
+    const name = n ? t(key) + ' · ' + t(id === 'tab-bench' ? 'badgeBench' : v.route ? 'badgeDecisions' : 'badgeCrews', { n }) : t(key);
     if ($(id).getAttribute('aria-label') !== name) $(id).setAttribute('aria-label', name);
   }
 }
@@ -1103,7 +1177,7 @@ function voice(v) {
 }
 function showAway() {
   const note = awayNote, box = $('awayDialog');
-  if (!note || box.open || $('optionsDialog').open || screen !== 'play') return;
+  if (!note || box.open || $('optionsDialog').open || $('storyDialog').open || screen !== 'play') return;
   const lines = [t('awayTime', { time: span(note.seconds) })];
   if (note.lit || note.coins || note.salvage || note.trust) lines.push(t('awayLine', { lit: note.lit, coins: note.coins, parts: note.salvage, trust: note.trust }));
   if (note.made) lines.push(t('awayMade', { n: note.made }));
@@ -1129,7 +1203,7 @@ function accountLines() {
 function showAccount() {
   const box = $('accountDialog'), due = screen === 'play' && Boolean(state?.co?.closing) && !state.late;
   if (!due) { if (box.open) box.close(); return; }
-  if (!box.open && (awayNote || $('optionsDialog').open || $('awayDialog').open)) return;
+  if (!box.open && (awayNote || $('optionsDialog').open || $('awayDialog').open || $('storyDialog').open)) return;
   // Its words are set on every draw (the language can change while it shows); it opens once.
   const a = lineAccount(lineView(state.co)), lines = [...accountLines(), t('accCompare', a), t('joEnd_' + a.jo, a)];
   if ($('accountBody').dataset.is !== lines.join('|')) {
@@ -1153,8 +1227,147 @@ function picker() {
   for (const id of THEME_IDS) group.append(make('button', { id: 'theme-' + id, type: 'button', 'aria-pressed': String(id === theme()), text: t(id) }));
   $('actions').append(group);
 }
+function helperCard(v) {
+  if (!v || state.late || !state.journey) return null;
+  const { stage, helpers } = state;
+  const seen = state.journey.notices;
+  const card = (id, title, vars, detail) => !Object.hasOwn(seen, id) ? { id, scene: SCENES[stage], title: t(title), text: t(title + 'Text', vars), detail } : null;
+  if (stage === 1 || stage === 2) {
+    if (helpers.manualBuys >= SHOP_PRACTICE) {
+      const suggest = card('helperSuggest', 'helperSuggest', { n: SHOP_PRACTICE });
+      if (suggest) return suggest;
+    }
+    if (stage === 2 && helpers.manualSends >= SEND_PRACTICE) {
+      const send = card('helperDispatch', 'helperDispatch', { n: SEND_PRACTICE });
+      if (send) return send;
+    }
+    if (v.helpers.autoBuy) return card('helperAutoBuy', 'helperAutoBuy', { n: SUGGEST_PRACTICE });
+  }
+  if (v.co) for (const [i, shop] of v.co.shops.entries()) {
+    if (!shop.foreman?.rule) continue;
+    const trained = card('helperForeman' + i, 'helperForeman', { n: FOREMAN_READS, shop: t('coShop', { n: i + 1 }) }, t('helperRule_' + shop.foreman.rule));
+    if (trained) return trained;
+  }
+  return null;
+}
+function cardsFor(kind, stage) {
+  const record = state.journey?.chapters[kind === 'finish' ? stage : stage - 1];
+  return chapterCards(kind, stage, record, t, lang());
+}
+function replayCards() {
+  const cards = cardsFor('opening', 0);
+  for (let stage = 0; stage < state.stage; stage++) if (state.journey.chapters[stage]) cards.push(...cardsFor('handoff', stage + 1));
+  if (state.done && state.journey.chapters[6]) cards.push(...cardsFor('finish', 6));
+  else if (state.stage > 0 && !state.journey.chapters[state.stage - 1]) cards.push(...cardsFor('catchup', state.stage));
+  return cards;
+}
+function showStory(v) {
+  const box = $('storyDialog'), journey = state?.journey;
+  if (!journey || (screen === 'menu' && !replay) || $('optionsDialog').open || $('awayDialog').open || $('accountDialog').open) {
+    if (box.open) box.close();
+    return;
+  }
+  const pending = journey.card, helper = !pending && !replay && screen === 'play' ? helperCard(v) : null;
+  const page = replay ? replay.page : pending?.page ?? 0;
+  const cards = replay ? replayCards() : pending ? cardsFor(pending.kind, pending.stage) : helper ? [helper] : [];
+  const card = cards[page];
+  if (!card) {
+    if (box.open) box.close();
+    storyKey = ''; shownStory = null;
+    return;
+  }
+  shownStory = { replay: Boolean(replay), pending, helper: helper?.id };
+  const key = JSON.stringify([card, page, cards.length, theme(), options.get('look')]);
+  if (key !== storyKey) {
+    storyKey = key;
+    $('cardImage').innerHTML = renderArt({ scene: card.scene, theme: theme(), look: options.get('look'), lit: card.scene === 'planets' ? state.late?.worlds : 0 });
+    put('cardTitle', card.title);
+    put('cardStory', card.text);
+    put('cardDetail', card.detail || '');
+    put('cardNumber', cards.length > 1 ? (page + 1) + ' / ' + cards.length : '');
+    put('cardNext', t(page + 1 < cards.length ? 'storyNext' : 'storyDone'));
+    $('cardImage').classList.remove('newCard');
+    void $('cardImage').offsetWidth;
+    $('cardImage').classList.add('newCard');
+    if (box.open) $('cardNext').focus({ preventScroll: true });
+  }
+  if (!box.open) { box.showModal(); $('cardNext').focus({ preventScroll: true }); }
+}
+function stepStory(skip) {
+  if (!shownStory) return;
+  if (shownStory.replay) {
+    if (skip || replay.page + 1 >= replayCards().length) replay = null;
+    else replay.page++;
+    if (!replay && $('storyDialog').open) $('storyDialog').close();
+    return render(true);
+  }
+  const { pending, helper } = shownStory;
+  return transaction(() => {
+    const card = state?.journey?.card;
+    if (pending && card?.kind === pending.kind && card.stage === pending.stage && card.page === pending.page) {
+      state = act(state, skip ? 'story-skip' : 'story-next');
+      store();
+    } else if (helper && !card && !state.journey.notices[helper]) {
+      state = act(state, 'notice', helper);
+      store();
+    }
+    render(true);
+    showAway();
+  });
+}
+$('cardNext').onclick = () => stepStory(false);
+$('cardImage').onclick = () => stepStory(false);
+$('cardSkip').onclick = () => stepStory(true);
+$('storyDialog').addEventListener('cancel', e => { e.preventDefault(); stepStory(true); });
+
+function printGoal(v) {
+  const goal = storyGoal(state, v, t), notSeen = key => !state.journey?.notices[key];
+  const tip = state.late ? (!state.late.order && !v.canHandoff ? state.stage === 6 ? 'pointerLaunch' : 'pointerOrder' : null)
+    : v.co ? v.co.at ? 'pointerRead' : tab === 'work' && state.co.pulls === 0 ? 'pointerLine' : null
+    : state.stage === 2 && v.sendable.length ? 'pointerSend'
+    : state.stage > 0 && tab !== 'bench' && benchWaits(v) ? 'pointerBench'
+    : state.stage > 0 && tab !== 'shop' && v.offers.some(o => o.have >= o.cost) ? 'pointerGrow' : null;
+  const nextPointer = tip && notSeen(tip) ? tip : null;
+  if (pointer !== nextPointer) {
+    pointer = nextPointer;
+    $('goal').dataset.pointer = String(Boolean(pointer));
+  }
+  let now = goal.now;
+  if (tab === 'bench' && !v.co && !v.canHandoff) {
+    const phase = state.bench.phase;
+    now = t(v.lockEta > 0 ? 'goalSettling' : phase === 'open' ? 'goalFit'
+      : v.source ? phase === 'lit' ? 'goalNextFit' : 'goalOpen' : 'toWork');
+  }
+  if (tab === 'bench' && v.co && !v.co.at && coShown >= 0) {
+    const review = lineTable(v.co, coShown);
+    if (review) now = t(review.first === 'door' ? 'helperBandChoice' : review.first === 'set' ? 'helperResetRule'
+      : review.first === 'leave' ? 'coLeave' : 'coMore', { n: coShown + 1 });
+  }
+  put('goalNow', pointer ? t(pointer) : now);
+  const training = tab === 'bench' && v.co && (v.co.at?.shop ?? coShown) >= 0 ? v.co.shops[v.co.at?.shop ?? coShown] : null;
+  const rule = training?.foreman?.rule;
+  put('goalWhy', rule ? t('helperRule_' + rule) : training ? t('helperForemanProgress',
+    { n: training.foreman?.count ?? 0, m: FOREMAN_READS }) : goal.why);
+  put('goalNext', goal.next);
+  put('goalCount', t('goalProgress', { n: number(goal.value), m: number(goal.max) }));
+  $('goalFill').max = goal.max || 1;
+  $('goalFill').value = goal.value;
+  const streak = (state.stage === 0 || tab === 'bench') && !v.co && state.journey?.streak;
+  const stamp = $('streakStamp'), words = streak ? t('perfectStreak', { n: streak }) : '';
+  stamp.hidden = !streak;
+  if (stamp.textContent !== words) {
+    stamp.classList.remove('fresh');
+    put('streakStamp', words);
+    void stamp.offsetWidth;
+    if (streak) stamp.classList.add('fresh');
+  }
+}
+function seenControl(key) {
+  if (!key || state.journey?.notices[key]) return;
+  state = act(state, 'notice', key);
+}
 function render(force = false) {
-  const v = state && view(state);
+  const v = state && gameView(state);
   const s = state;
   const managing = screen === 'play' && s.stage > 0 && !readingLedger;
   if (managing && s.stage >= 3 && tab === 'shop') tab = 'work';
@@ -1166,9 +1379,11 @@ function render(force = false) {
     s?.late?.order?.start, s?.late?.completed.join(','), s?.late?.worlds, s?.hand.n, s?.bench.moved, v?.canSkip, v?.wear, v?.discount, v?.source?.teach,
     s?.crews.map(c => c.tol).join(','), s && TOWN.filter(site => isOpen(s, site)).length, v && v.pile[1] + v.pile[2] > 0, s?.crews[0]?.w.length,
     v?.offers?.map(o => o.rate.join('>') + '/' + o.back.join('>')).join(','), v?.turn && tab === 'shop' && v.turn.method.join('>') + v.turn.policy.join('>'),
+    managing && Object.keys(HELPER_OPTIONS).map(key => options.get(key)).join(','),
+    s?.journey?.streak, Boolean(queuedFit),
     co && [coShown, options.get('chart'), s.co.readsN, s.co.sets, s.co.changes,
       s.co.tray.map(unit => [unit.shop, unit.epoch, unit.off].join(':')).join(' '), s.co.at?.shop, s.co.at && v.co.at.stale,
-      s.co.shops.map((shop, i) => [shop.band, shop.epoch, ...v.co.shops[i].doors].join(':')).join(','), v.co.done, v.co.canHandoff,
+      s.co.shops.map((shop, i) => [shop.band, shop.epoch, ...v.co.shops[i].doors, tab === 'people' && v.co.shops[i].foreman?.status].join(':')).join(','), v.co.done, v.co.canHandoff,
       tab === 'bench' && coShown >= 0 && !s.co.at ? JSON.stringify(lineTable(v.co, coShown)) : ''].join(',')].join('|');
   if (pressed()) { if (force || pressDue || signature !== lastPage) { pressDue = true; return; } }
   else if (pressDue) { pressDue = false; force = true; }
@@ -1183,6 +1398,8 @@ function render(force = false) {
     $('recording').hidden = screen !== 'menu';
     $('hud').hidden = !managing || co;
     $('tabs').hidden = !managing;
+    $('goal').hidden = screen !== 'play' || readingLedger;
+    $('streakStamp').hidden = true;
     $('tab-shop').hidden = !managing || s.stage >= 3;
     for (const name of ['work', 'bench', 'shop', 'people']) $('tab-' + name).setAttribute('aria-pressed', String(tab === name));
     document.body.dataset.screen = screen;
@@ -1193,7 +1410,7 @@ function render(force = false) {
     const fill = screen === 'play' && (s.stage <= 2 || co) && !readingLedger;
     document.body.dataset.co = String(co);
     $('tab-work').firstElementChild.textContent = t(co ? 'tabLine' : 'tabWork');
-    if (co) syncTray(s.co.tray);
+    if (co) { syncTray(s.co.tray); waitFill($('suggest')); }
     else { delete $('suggest').dataset.co; coShown = -1; syncTray([]); }
     document.body.dataset.fill = String(fill);
     const sub = !fill ? '' : co ? tab : onBench ? (s.solo || (s.coach && s.coach.step < 3) ? 'watch' : 'bench') : tab === 'work' && s.stage === 2 && pickCrew >= 0 ? 'send' : tab;
@@ -1201,6 +1418,7 @@ function render(force = false) {
     document.body.dataset.look = options.get('look');
     document.body.dataset.theme = theme();
   }
+  showStory(v);
   if (screen === 'menu') {
     if (!changed) return;
     $('voice').hidden = true;
@@ -1216,13 +1434,14 @@ function render(force = false) {
     if (!changed) return;
     $('voice').hidden = true;
     const finished = screen === 'finish';
-    art(finished ? 'finish' : SCENES[s.stage], { lit: s.late.worlds });
+    art(finished ? 'finish' : SCENES[s.stage], { lit: s.late?.worlds ?? s.lit });
     section(t('ledger'), t(finished ? 'finishTitle' : 'chain'), finished ? t('finishStory') : '');
     ledger(finished);
     if (!finished) foot('role', t('returnRole'));
     return;
   }
   if (managing && !co) hud(v);
+  printGoal(v);
   voice(v);
   if (changed && s.stage <= 2) strip(v);
   if (changed && co) coStrip();
@@ -1257,19 +1476,25 @@ function render(force = false) {
   // What a screen reader hears is what is on the screen now: the heading, the line under it, and who is speaking.
   const spoken = [$('heading').textContent, $('story').textContent, $('voice').textContent].map(text => text.trim()).filter(Boolean).join(' ');
   if (spoken !== lastSpoken) { lastSpoken = spoken; $('spoken').textContent = spoken; }
+  if (queuedFit && onBench && s.stage === queuedFit.stage && s.benchN === queuedFit.n && s.bench.phase === 'lit' && !document.hidden) {
+    queuedFit = null;
+    chain = false;
+    if (!v.canHandoff) nextUnit(s.bench.quality, true);
+    return;
+  }
   // The player's last test asked for the next unit: when this one has held, it is put away and the next one opened.
   // After a test the next flagged or returned unit comes to the gauge by itself. A plain unit waits for the button.
-  if (chain && onBench && s.stage > 0 && s.bench.phase === 'lit' && !document.hidden) { chain = false; if (flagged(v)) nextUnit(s.bench.quality); }
+  if (chain && onBench && s.stage > 0 && s.bench.phase === 'lit' && !document.hidden) { chain = false; if (flagged(v) && !v.canHandoff) nextUnit(s.bench.quality); }
 }
 // Put the tested unit away and open the next one that waits, as one step.
 const flagged = v => v.source?.src === 'pile' || v.source?.src === 'back';
 const nextOrClose = () => doAction('next').then(() => (state && screen === 'play' && state.bench.phase === 'closed' && flagged(view(state)) ? doAction('open') : null));
-function nextUnit(quality) {
+function nextUnit(quality, requested = false) {
   return doAction('next').then(() => {
     if (!state || screen !== 'play' || state.bench.phase !== 'closed') return null;
     const v = view(state);
     // A crew can take the last flagged unit while this one is put away: a plain unit is never opened by the chain.
-    if (!v.source || (state.stage === 0 && v.canHandoff) || (state.stage > 0 && !flagged(v))) { lastFit = null; return render(true); }
+    if (!v.source || v.canHandoff || (state.stage > 0 && !requested && !flagged(v))) { lastFit = null; return render(true); }
     lastFit = state.stage > 0 ? quality : null;
     return doAction('open');
   });
@@ -1283,21 +1508,38 @@ function refreshWords() {
   $('resume').textContent = t('close');      // the work does not stop while Options is open, so the button does not say Resume
   $('buildLine').textContent = t('build', { v: BUILD });
 }
-const drawOptions = options.panel($('settingRows'), { label: t, name: (_, value) => t(value),
-  onChange(id, value) {
-    if (id === 'theme') {
-      setTheme(value);
-      refreshWords();
-      drawOptions();
-      if (state && !migrated) transaction(() => store());
-    }
-    artKey = '';
-    render(true);
-  } });
+function settingChanged(id, value, from) {
+  if (screen === 'play' && Object.hasOwn(HELPER_OPTIONS, id)) {
+    // Credit time before this click at the old setting, even while Options has been open.
+    const wall = Date.now(), before = { ...preferences(), [id]: from === 'on' };
+    transaction(() => { if (at < wall) tick(wall, before); store(); });
+  }
+  if (id === 'theme') {
+    setTheme(value);
+    refreshWords();
+    drawOptions();
+    if (state && !migrated) transaction(() => store());
+  }
+  artKey = '';
+  render(true);
+}
+const settingLabels = { label: t, name: (_, value) => t(value) };
+const drawOptions = options.panel($('settingRows'), { ...settingLabels, only: ['theme', 'look', 'sound', 'chime', 'chart'], onChange: settingChanged });
+const drawHelpers = options.panel($('helperRows'), { ...settingLabels, only: [...Object.keys(HELPER_OPTIONS), 'masteryTour'], label: id => t(HELPER_OPTIONS[id] ?? id) });
+function updateOptions() {
+  drawHelpers();
+  const unlocked = state ? gameView(state).helpers : {};
+  const foreman = state?.co?.shops.some(shop => shop.foreman?.rule);
+  for (const id of Object.keys(HELPER_OPTIONS)) $('helperRows').dataset[id] = String(Boolean(id === 'foreman' ? foreman : unlocked[id]));
+  $('helperOptions').hidden = false;
+  $('storyReplay').hidden = !state?.journey;
+}
 function openOptions() {
-  if ($('optionsDialog').open || $('awayDialog').open || $('accountDialog').open) return;
+  if ($('optionsDialog').open || $('awayDialog').open || $('accountDialog').open || $('storyDialog').open) return;
   $('resume').textContent = t('close');
   $('toMenu').hidden = screen === 'menu';
+  $('helperOptions').open = false;
+  updateOptions();
   $('optionsDialog').showModal();
 }
 function closeOptions() {
@@ -1307,6 +1549,12 @@ function closeOptions() {
 }
 $('pause').onclick = openOptions;
 $('resume').onclick = closeOptions;
+$('storyReplay').onclick = () => {
+  if (!state?.journey) return;
+  replay = { page: 0 };
+  $('optionsDialog').close();
+  render(true);
+};
 $('toMenu').onclick = () => transaction(() => {
   const leavingPlay = screen === 'play';
   if (leavingPlay) tick();
@@ -1323,7 +1571,7 @@ $('language').onclick = () => {
     history.replaceState(null, '', url);
   } catch {}
   artKey = '';
-  refreshWords(); drawOptions(); rec.retext(); render(true);
+  refreshWords(); drawOptions(); updateOptions(); rec.retext(); render(true);
 };
 $('gauge').oninput = event => doAction('adjust', event.target.valueAsNumber);
 // The gauge is saved when the finger lifts, not on every step of the drag.
@@ -1373,6 +1621,11 @@ $('entry').addEventListener('click', e => {
   }
   if (id.startsWith('tab-')) {
     tab = id.slice(4); readingLedger = false; pickCrew = -1; chain = false; lastFit = null; artKey = ''; coShown = -1; rec.event('tab', { to: tab });
+    queuedFit = null;
+    if (tab === 'shop' || tab === 'bench') {
+      const notice = tab === 'shop' ? 'pointerGrow' : 'pointerBench';
+      if (!state.journey?.notices[notice]) transaction(() => { if (state) { seenControl(notice); store(); } });
+    }
     render(true);
     // The Company's bench takes the next sample from the tray by itself.
     if (state?.co && !state.late) return tab === 'bench' && !state.co.at && state.co.tray.length && coShown < 0 ? doAction('take') : null;
@@ -1393,7 +1646,10 @@ $('entry').addEventListener('click', e => {
   if (id === 'suggest' && state?.co && !state.late) return coSuggest();
   if (id.startsWith('co-pull-')) return doAction('pull', Number(id.slice(8)));
   if (id.startsWith('co-band-')) { const [shop, band] = id.slice(8).split('-').map(Number); return Number.isFinite(band) ? doAction('band', shop, band) : null; }
-  if (id === 'coRead') return doAction('read');
+  if (id === 'coRead') {
+    if (!state.co?.at?.moved) { $('gauge').focus({ preventScroll: true }); bump($('instrument')); return; }
+    return doAction('read');
+  }
   if (id === 'coTake') return doAction('take');
   // A reset keeps the player on the tab they are on. Another sample from a workshop puts that workshop's unit on the gauge.
   if (id === 'coSet') { const shop = coShown; coShown = -1; return doAction('set', shop); }
@@ -1401,8 +1657,8 @@ $('entry').addEventListener('click', e => {
     const co = view(state).co, to = co && lineTable(co, coShown)?.door;
     return to === undefined || to === null ? null : doAction('band', coShown, to);
   }
-  if (id === 'coMore') { const shop = coShown; coShown = -1; return doAction('more', shop); }
-  if (id === 'coLeave') { coShown = -1; return render(true); }
+  if (id === 'coMore') return doAction('more', coShown);
+  if (id === 'coLeave') { const shop = coShown; coShown = -1; return doAction('leave', shop); }
   if (id === 'coBackAt') return doAction('back', -1);
   if (id.startsWith('co-unit-')) {
     const i = coSlots.indexOf(Number(id.slice(8))), unit = coTray[i];
@@ -1415,18 +1671,29 @@ $('entry').addEventListener('click', e => {
   if (id === 'toLine') { tab = 'work'; artKey = ''; rec.event('tab', { to: tab }); return render(true); }
   if (id === 'suggest') {
     const [, what, index] = ($('suggest').dataset.buy || '').split('-');
-    return what ? bought(id, () => doAction('buy', what, what === 'hands' ? Number(index) : undefined)) : null;
+    return what ? bought(id, () => doAction('suggest', what, what === 'hands' ? Number(index) : undefined)) : null;
   }
   if (id === 'routeGo') return asked ? doAction('send', asked.crew, asked.site) : null;
   if (id === 'stay') return doAction('stay');
   if (id === 'next') return nextUnit(state.bench.quality);
-  if (id === 'test') { chain = state.stage > 0 && !state.late; lastFit = null; return doAction('test'); }
+  if (id === 'test') {
+    if (state.bench.phase === 'hold') {
+      if (gameView(state).benchWait?.queue) {
+        queuedFit = { stage: state.stage, n: state.benchN };
+        render();
+      }
+      return;
+    }
+    chain = state.stage > 0 && !state.late; lastFit = null;
+    return doAction('test');
+  }
   if (id === 'goBench') {
+    // After a save this tab cannot read, there is no run to open a unit in.
+    if (!state) return null;
     // Straight to the unit that waits: a result still on the bench is put away and the next one opened.
     tab = 'bench'; artKey = ''; chain = false; lastFit = null; render(true);
-    // After a save this tab cannot read, there is no run to open a unit in.
+    if (!state.journey?.notices.pointerBench) transaction(() => { if (state) { seenControl('pointerBench'); store(); } });
     const fresh = () => (state && state.bench.phase === 'closed' && view(state).source ? doAction('open') : null);
-    if (!state) return null;
     return state.bench.phase === 'lit' && !state.late ? doAction('next').then(fresh) : state.late ? null : fresh();
   }
   if (id === 'role' || id === 'chain') { readingLedger = id === 'chain'; artKey = ''; return render(true); }
@@ -1471,7 +1738,7 @@ setInterval(() => {
 }, 250);
 if (agentRun()) {
   window.internState = () => ({ screen, tab, paused: $('optionsDialog').open, away: $('awayDialog').open, account: $('accountDialog').open, state: structuredClone(state),
-    bench: state?.stage === 0 || tab === 'bench', touched, view: state ? view(state) : null, build: BUILD, blocked, owed, at, key: document.body.dataset.view, shown: coShown, slips, fresh });
+    bench: state?.stage === 0 || tab === 'bench', touched, view: state ? gameView(state) : null, build: BUILD, blocked, owed, at, key: document.body.dataset.view, shown: coShown, slips, fresh, story: $('storyDialog').open });
 }
 refreshWords();
 render(true);

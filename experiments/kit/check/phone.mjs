@@ -1570,6 +1570,12 @@ const GAMES = {
     input: async page => { const s = await page.evaluate(() => window.advisorsState()); const side = s.options?.left?.ok === false ? 'right' : 'left'; await page.mouse.click(s.panels[side].x, s.panels[side].y); await until(page, () => window.advisorsState().acts > 0, 'hint: a tap on a panel chooses', 8000); } }),
   'hint defence': page => hinted(page, { path: '/defence/', play: '#play', resume: '#resume', key: 'defence:hint', delay: 3000, moved: () => window.defenceState().sel !== null, legacy: { 'defence:run:v1': JSON.stringify({ v: 1 }) } }),
   'hint intern': page => hinted(page, { path: '/intern/?lang=en&labRunSource=agent', play: '#play', resume: '#resume', key: 'intern:hint', delay: 3000,
+    async start(page, { until }) {
+      await page.click('#play');
+      await until(page, () => window.internState?.().screen === 'play', 'hint: intern has started');
+      const opening = page.locator('#storyDialog[open] #cardNext');
+      if (await opening.count()) await opening.click();
+    },
     waitHintState: true, async input(page, { until, knob }) {
       const open = page.locator('#open');
       const ghost = await knob.boundingBox(), button = await open.boundingBox();

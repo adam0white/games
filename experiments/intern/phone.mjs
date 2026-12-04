@@ -3,7 +3,7 @@
 // own controls, with the gauge set by a touch on its track. Time passes on the page's clock, two seconds an input.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { view, BUILD, LOCK } from './sim.js';
+import { view, BUILD, HOLD, LOCK, SHOP_PRACTICE, SUGGEST_PRACTICE, SEND_PRACTICE } from './sim.js';
 import * as old from './sim-v1.js';
 import { choose } from './bots.mjs';
 import * as company from './company.js';
@@ -37,10 +37,10 @@ const settle = page => page.evaluate(key => (navigator.locks?.request ? navigato
 
 // Spare height wanted under the last control on the smallest phone: CI's fonts set wider and taller than this Mac's.
 const SPARE = 24;
-async function layout(page, where, controls = [], { still = false, spare = 0, picture = true } = {}) {
+async function layout(page, where, controls = [], { still = false, spare = 0, picture = true, card = false } = {}) {
   const size = page.viewportSize();
-  const fit = await page.evaluate(selectors => {
-    const paper = document.querySelector('#picture svg');
+  const fit = await page.evaluate(({ selectors, card }) => {
+    const paper = document.querySelector(card ? '#cardImage svg' : '#picture svg');
     const image = paper?.getBoundingClientRect();
     const controls = selectors.map(selector => {
       const r = document.querySelector(selector)?.getBoundingClientRect();
@@ -54,12 +54,15 @@ async function layout(page, where, controls = [], { still = false, spare = 0, pi
       cut: document.body.dataset.co === 'true' ? [...document.querySelectorAll('.shopKeys .cell b, .shopKeys .cell small, .shopHead small, .shopRow .now, .bar small, #suggest small, #suggest b')]
         .filter(el => el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).map(el => el.textContent) : [],
       clip: (voice => (!voice.hidden && getComputedStyle(voice).display !== 'none' && getComputedStyle(voice).whiteSpace !== 'nowrap' ? voice.scrollHeight - voice.clientHeight : 0))(document.getElementById('voice')),
+      clipped: [...document.querySelectorAll(card ? '#storyDialog, #cardTitle, #cardStory, #cardDetail' : '#goal, #goal > div')]
+        .filter(el => el.getClientRects().length && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)).map(el => el.id || el.textContent),
       // In chapters 1 to 3 the controls sit at the bottom and a spring above them holds the slack: its height is the room.
       // Elsewhere, room under the lowest thing drawn in the play column: what a wider or taller font may use before a control leaves the screen.
       room: document.body.dataset.fill === 'true' ? document.getElementById('spring').getBoundingClientRect().height : innerHeight - Math.max(0, ...[...document.querySelectorAll('#entry *')].map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => r.bottom)) };
-  }, controls);
+  }, { selectors: controls, card });
   if (picture) assert.equal(fit.picture, true, `${where}: missing illustration`);
   assert.deepEqual(fit.cut, [], `${where}: words cut short with an ellipsis`);
+  assert.deepEqual(fit.clipped, [], `${where}: the goal or chapter card clips text`);
   assert.equal(fit.width, size.width, `${where}: the layout widened the viewport`);
   assert.ok(fit.scrollWidth <= size.width + 1, `${where}: sideways scroll at ${fit.scrollWidth}px`);
   if (process.env.INTERN_SHOT && fit.controls.some(c => !c.fits)) { await page.screenshot({ path: process.env.INTERN_SHOT }); console.log(await page.evaluate(() => JSON.stringify([window.internState?.().tab, document.body.dataset.tab, [...document.querySelectorAll('#entry button')].map(b => b.id)]))); }
@@ -115,7 +118,8 @@ const SHAPES = {
   slip: { fresh: [0, 1, 2] },
   lack: { card: [0, 1] },
 };
-const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], chart: ['on', 'off'], theme: THEME_IDS };
+const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], chart: ['on', 'off'], theme: THEME_IDS,
+  suggestion: ['on', 'off'], autoBuy: ['on', 'off'], dispatcher: ['on', 'off'], foreman: ['on', 'off'], masteryTour: ['on', 'off'] };
 
 function checkLab(records, { redirected }) {
   const events = [], starts = [];
@@ -126,11 +130,11 @@ function checkLab(records, { redirected }) {
     for (const part of [data, data.sofar].filter(Boolean)) {
       if (part.start) {
         starts.push(part.start);
-        assert.deepEqual(Object.keys(part.start).sort(), ['build', 'chart', 'chime', 'lang', 'look', 'sound', 'stage', 'theme']);
+        assert.deepEqual(Object.keys(part.start).sort(), [...Object.keys(SETTINGS), 'build', 'lang', 'stage'].sort());
         assert.equal(part.start.build, BUILD, 'the start record names the build');
         assert.ok(THEME_IDS.includes(part.start.theme));
         assert.ok(['en', 'tr'].includes(part.start.lang));
-        for (const name of ['look', 'sound', 'chime', 'chart']) assert.ok(SETTINGS[name].includes(part.start[name]));
+        for (const name of Object.keys(SETTINGS)) assert.ok(SETTINGS[name].includes(part.start[name]));
         assert.ok(Number.isInteger(part.start.stage) && part.start.stage >= 0 && part.start.stage <= 6);
       }
       for (const event of part.events) {
@@ -161,7 +165,7 @@ function checkLab(records, { redirected }) {
     }
   }
   const has = (type, test = () => true) => events.some(e => e.type === type && test(e.data));
-  for (const [name, to] of [['look', 'blueprint'], ['sound', 'off'], ['chime', 'off'], ['theme', 'garden']]) {
+  for (const [name, to] of [['look', 'blueprint'], ['sound', 'off'], ['chime', 'off'], ['theme', 'garden'], ['masteryTour', 'on']]) {
     assert.ok(has('setting', d => d.name === name && d.to === to), `no record of ${name} set to ${to}`);
   }
   assert.deepEqual([...new Set(events.filter(e => e.type === 'prestige').map(e => e.data.stage))].sort(), [1, 2, 3, 4, 5, 6]);
@@ -209,6 +213,35 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   const waitScreen = (screen, label = screen) => until(page, screen => window.internState?.().screen === screen, label, 8000, screen);
   const waitOptions = open => until(page, open => window.internState().paused === open, open ? 'options open' : 'options closed', 8000, open);
   const title = () => text(page, '#heading');
+  const storyOpen = () => page.locator('#storyDialog[open]').count().then(Boolean);
+  async function dismissStory(where, { pages, all = false } = {}) {
+    let visited = 0;
+    while (await storyOpen()) {
+      if (++visited > 40) throw new Error(`${where}: chapter cards did not close`);
+      await filled(where);
+      await layout(page, where, ['#storyDialog', '#cardNext', '#cardSkip'], { still: true, card: true });
+      assert.ok((await text(page, '#cardTitle')).trim() && (await text(page, '#cardStory')).trim(), `${where}: a story card is blank`);
+      await tap(page, all ? '#cardNext' : '#cardSkip');
+      await settle(page);
+    }
+    if (pages !== undefined) assert.equal(visited, pages, `${where}: unexpected number of story cards`);
+    return visited;
+  }
+  async function playFromCover(where, story) {
+    await tap(page, '#play');
+    await settle(page);
+    await dismissStory(where, story);
+  }
+  async function goal(where) {
+    const shown = await page.evaluate(() => {
+      const meter = document.getElementById('goalFill');
+      return { text: ['goalNow', 'goalWhy', 'goalNext', 'goalCount'].map(id => document.getElementById(id).textContent.trim()),
+        visible: !document.getElementById('goal').hidden, value: meter.value, max: meter.max };
+    });
+    assert.ok(shown.visible && shown.text.every(Boolean), `${where}: the goal is incomplete`);
+    assert.ok(shown.value >= 0 && shown.value <= shown.max, `${where}: the goal has invalid progress`);
+    return shown;
+  }
   // Time on the page's clock. Jumps stay under the half minute that counts as having been away; in the Company a
   // jump over five seconds is time away (save.js), so its waits are taken two seconds at a time.
   async function skip(seconds, step = 20000) {
@@ -402,7 +435,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     const tops = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#entry button[id]')].map(b => { let y = 0; for (let at = b; at; at = at.offsetParent) y += at.offsetTop; return [b.id, y + '+' + b.offsetHeight]; })));
     for (const [tabName, pick, line] of [['shop', '.shop .cell:disabled[data-lack]:not([data-lack=""])', 'i'], ['work', '#suggest:disabled[data-lack]:not([data-lack=""])', '#suggestNote']]) {
       await tap(page, '#tab-' + tabName); await settle(page);
-      const card = page.locator(pick).first();
+      const card = page.locator(pick + ':visible').first();
       if (!(await card.count())) { assert.notEqual(tabName, 'shop', 'an offer the player cannot pay for is not greyed'); continue; }
       const words = () => card.locator(line).innerText();
       const before = await words(), where = await tops(), box = await card.boundingBox();
@@ -587,6 +620,15 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   }
   async function drive(stop, what) {
     for (let i = 0; i < 3000; i++) {
+      if (await storyOpen()) {
+        seen = null;
+        const card = (await snapshot(page)).state.journey.card;
+        if (card?.kind === 'handoff' || card?.kind === 'finish') {
+          assert.match(await text(page, '#cardDetail'), /\d/, `${what}: chapter results are missing`);
+          await dismissStory(what, { pages: 3, all: true });
+        } else await dismissStory(what);
+        continue;
+      }
       if (!done.lack) { const at = await snapshot(page); if (at.screen === 'play' && at.state?.stage === 1 && at.state.bench.phase !== 'open' && !at.state.solo && !at.state.coach && at.view.offers.some(o => o.have < o.cost)) done.lack = await greyed(); }
       const g = await snapshot(page);
       await unmoved(what);
@@ -619,6 +661,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
         await layout(page, `320px ${label} ${name}, ${language}`, ['#language', '#pause', '#tab-work', '#tab-bench', '#tab-people', ...(controls[name] ?? [])],
           // On a short phone the offers and the people take the picture's place in chapters 2 and 3.
           { still: true, spare: SPARE, picture: !(await page.evaluate(() => document.body.dataset.fill === 'true')) || !(['shop', 'people'].includes(name) || label === 'company') });
+        await goal(`${label} ${name}, ${language}`);
       }
     }
     await tap(page, '#tab-work');
@@ -636,7 +679,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       }, [SAVE, { ...start, state }]);
       await page.reload();
       await waitScreen('menu', 'cover over a round 5 Company fixture');
-      await tap(page, '#play'); await settle(page);
+      await playFromCover('round 5 Company catch-up');
       await waitScreen('play', 'round 5 Company fixture in play');
     }
     const touch = async selector => { await tap(page, selector); await settle(page); };
@@ -659,9 +702,13 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     await touch('#coRead');
     assert.equal(await badge(), 2, 'Bench badge did not fall to two after one reading');
     const waiting = (await snapshot(page)).state.co;
+    const moreAt = await page.locator('#coMore').boundingBox();
     await touch('#coMore');
     const taken = (await snapshot(page)).state.co;
     assert.deepEqual([taken.pulls, taken.at?.shop, taken.at?.off], [waiting.pulls, waiting.tray[0].shop, waiting.tray[0].off], 'Pull another bypassed a waiting sample of its workshop');
+    const readAt = await page.locator('#coRead').boundingBox();
+    assert.ok(moreAt && readAt && Math.abs(moreAt.x - readAt.x) <= 1 && Math.abs(moreAt.y - readAt.y) <= 1,
+      'Gauge a sample moved the Read button under the finger');
     await setGauge(page, 50);
     await touch('#coRead');
     assert.equal(await badge(), 1, 'Bench badge did not fall to one after two readings');
@@ -744,9 +791,184 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     await page.setViewportSize(phoneSize);
   }
 
+  async function roundSixPhone(street, town, line) {
+    async function open(save, change, { story = 0, theme = 'garden' } = {}) {
+      const state = structuredClone(save.state);
+      change(state);
+      await page.evaluate(([key, save, theme]) => {
+        localStorage.clear();
+        localStorage.setItem(key, JSON.stringify({ ...save, theme, at: Date.now() }));
+      }, [SAVE, { ...save, state }, theme]);
+      await page.reload();
+      await waitScreen('menu');
+      await playFromCover('round 6 fixture', { pages: story });
+      await waitScreen('play');
+    }
+    async function touch(id) { await tap(page, id); await settle(page); }
+    async function toggleHelper(name, value, expected) {
+      await touch('#pause');
+      await waitOptions(true);
+      if (await page.locator('#helperOptions').getAttribute('open') === null) await touch('#helperOptions summary');
+      const choice = pick => page.locator(`[data-setting="${name}"] [data-value="${pick}"]`);
+      assert.equal(await choice(expected).getAttribute('aria-pressed'), 'true', `${name}: expected setting ${expected}`);
+      await touch(`[data-setting="${name}"] [data-value="${value}"]`);
+      assert.equal(await choice(value).getAttribute('aria-pressed'), 'true', `${name}: tapping did not change the setting`);
+      await touch('#resume');
+      await waitOptions(false);
+    }
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(street, state => { state.coins = 2200; state.salvage = 150; state.journey.card = { kind: 'handoff', stage: 1, page: 1 }; }, { story: 1 });
+    assert.equal((await saved(page)).state.journey.card, null, 'skipping a partially read handoff did not save the dismissal');
+    assert.equal(await page.locator('#suggest').isVisible(), false, 'the purchase helper is already on the street');
+    await touch('#tab-shop');
+    for (let n = 1; n <= SHOP_PRACTICE; n++) {
+      await touch('#buy-hands-0');
+      assert.equal((await snapshot(page)).state.helpers.manualBuys, n, 'Grow did not count the hand purchase');
+      assert.equal(await storyOpen(), n === SHOP_PRACTICE, 'the purchase helper arrived at the wrong count');
+      await page.clock.runFor(700); await settle(page);
+    }
+    assert.match(await text(page, '#cardStory'), /bought 3 upgrades/);
+    await shot(page, 'intern-buy-helper');
+    await dismissStory('purchase helper earned', { pages: 1, all: true });
+    await touch('#tab-work');
+    assert.match(await text(page, '#suggestName'), /helper/i);
+    for (let n = 1; n <= SUGGEST_PRACTICE; n++) {
+      await touch('#suggest');
+      assert.equal((await snapshot(page)).state.helpers.suggestedBuys, n, 'the purchase helper did not record a successful purchase');
+      if (n < SUGGEST_PRACTICE) {
+        assert.equal(await page.locator('#suggest').getAttribute('data-wait'), 'true', 'a just-used suggestion gives no wait feedback');
+        await page.clock.runFor(700); await settle(page);
+      }
+    }
+    await toggleHelper('suggestion', 'off', 'on');
+    assert.equal(await page.locator('#suggest').isVisible(), false, 'a switched-off purchase helper is still present');
+
+    // An ordinary fit at the Allotment still has an unambiguous next unit if tapped during its hold.
+    await open(street, state => { state.crews[0].site = -1; state.crews[0].w.forEach(worker => { worker.task = 0; worker.end = 0; }); });
+    await touch('#tab-bench');
+    if ((await snapshot(page)).state.bench.phase === 'closed') await touch('#open');
+    const beforeFit = (await snapshot(page)).state;
+    await setGauge(page, beforeFit.bench.target + beforeFit.bench.spring);
+    await touch('#test');
+    assert.equal((await snapshot(page)).state.bench.phase, 'hold', 'a fit did not enter its hold');
+    const held = await page.locator('#test').boundingBox();
+    await touch('#test');
+    const queued = await page.locator('#test').boundingBox();
+    assert.ok(Math.abs(held.y - queued.y) <= 1, 'the waiting Test button moved after the second tap');
+    assert.match(await text(page, '#test'), /queued/i, 'the second Test tap did not acknowledge its queue');
+    await skip(HOLD / 1000 + 0.5);
+    const afterFit = (await snapshot(page)).state;
+    assert.equal(afterFit.bench.phase, 'open', 'the queued next unit never opened');
+    assert.equal(afterFit.benchN, beforeFit.benchN + 1, 'the queued tap changed more than one unit');
+    assert.match(await text(page, '#streakStamp'), /1 perfect in a row/, 'the exact fit has no visible streak');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(town, state => {
+      state.coins = 2400;
+      Object.assign(state.helpers, { manualBuys: SHOP_PRACTICE, suggestedBuys: SUGGEST_PRACTICE, manualSends: 0, legacyDispatch: false });
+      state.journey.notices.helperSuggest = true;
+    }, { story: 1, theme: 'kitchen' });
+    await touch('#crew-0');
+    await touch('#site-1');
+    assert.equal((await snapshot(page)).state.helpers.manualSends, 1, 'the first hand send was missed');
+    assert.equal(await storyOpen(), false, 'a single hand send unlocked dispatch');
+    await touch('#crew-0');
+    await touch('#site-2');
+    assert.equal((await snapshot(page)).state.helpers.manualSends, SEND_PRACTICE, 'the second hand send was missed');
+    assert.match(await text(page, '#cardTitle'), /Jo.*Dispatcher/);
+    await dismissStory('dispatcher earned', { pages: 1, all: true });
+    await toggleHelper('dispatcher', 'off', 'on');
+    const beforeAuto = owned((await snapshot(page)).state);
+    await toggleHelper('autoBuy', 'on', 'off');
+    await skip(0.8, 400);
+    assert.notEqual(owned((await snapshot(page)).state), beforeAuto, 'Inez did not make an affordable purchase when switched on');
+    await toggleHelper('autoBuy', 'off', 'on');
+
+    // One last hand reading and a correct Leave teach a real workshop. When the line returns held at that
+    // workshop, its needed dot comes from Ravi while the player's hand count holds.
+    await open(line, state => {
+      state.journey.card = null;
+      const shop = state.co.shops[0];
+      Object.assign(shop, { lg: 39_000, lb: 1000, ls: 24, held: true, foreman: { count: 2, pending: 0, rule: null, reads: 0, last: null } });
+      state.co.at = { shop: 0, epoch: shop.epoch, off: 0, gauge: 0, moved: false };
+    }, { story: 0 });
+    await touch('#tab-bench');
+    const readButton = page.locator('#coRead'), readAt = await readButton.boundingBox();
+    const prior = (await snapshot(page)).state.co.readsN;
+    await page.touchscreen.tap(readAt.x + readAt.width / 2, readAt.y + readAt.height / 2);
+    await settle(page);
+    assert.equal((await snapshot(page)).state.co.readsN, prior, 'an untouched Company sample was accepted');
+    assert.equal(await readButton.getAttribute('aria-disabled'), 'true', 'Read gives no indication of its unmet gauge requirement');
+    await setGauge(page, 50);
+    assert.equal(await readButton.getAttribute('aria-disabled'), 'false', 'moving the gauge did not enable Read');
+    assert.equal((await readButton.boundingBox()).y, readAt.y, 'the Read button moved when its gauge note changed');
+    await touch('#coRead');
+    await touch('#coLeave');
+    assert.match(await text(page, '#cardTitle'), /Ravi.*Foreman/);
+    assert.match(await text(page, '#cardDetail'), /steady garden/);
+    await dismissStory('foreman earned', { pages: 1, all: true });
+    await touch('#tab-work');
+    assert.equal(await page.locator('#co-seal-0').isVisible(), true, 'a trained workshop has no seal');
+    for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      for (const language of ['tr', 'en']) {
+        await touch('#language');
+        await layout(page, `foreman seal, ${size.width}px, ${language}`, ['#co-seal-0', '#co-pull-0', '#tab-bench'], { still: true, picture: false });
+        await goal(`trained line, ${language}`);
+      }
+    }
+    await shot(page, 'intern-foreman');
+    const trained = await saved(page);
+    await open(trained, state => { state.co.shops[0].away = true; });
+    const handReads = (await snapshot(page)).state.journey.current.reads;
+    await skip(4.5, 1000);
+    const automated = (await snapshot(page)).state, delegated = automated.co;
+    assert.ok(delegated.shops[0].foreman.reads >= 1, 'Ravi did not take the needed reading');
+    assert.equal(automated.journey.current.reads, handReads, 'a foreman reading counted as a hand reading');
+    await toggleHelper('foreman', 'off', 'on');
+    await skip(4.5, 1000);
+    assert.equal((await snapshot(page)).state.co.shops[0].foreman.reads, delegated.shops[0].foreman.reads, 'the switched-off foreman kept reading');
+
+    // A confirmed sign is a player choice on a sealed workshop. Inspect both choices before touching either.
+    await open(trained, state => {
+      for (const [i, shop] of state.co.shops.entries()) {
+        Object.assign(shop, { held: true, lg: 39_000, lb: 1000, ls: 24,
+          foreman: { count: company.FOREMAN_READS, pending: 0, rule: i === 0 ? 'leave' : i === 1 ? 'out' : 'count', reads: 1, last: 'sample' } });
+        state.journey.notices['helperForeman' + i] = true;
+      }
+      Object.assign(state.co.shops[0], { reads: [18, 14, 14], fresh: 3, seen: 3, centre: 14_000, lg: 32_000, lb: 8000 });
+    });
+    const beforeDecision = (await snapshot(page)).state.co;
+    assert.equal(await page.locator('#suggest').getAttribute('data-co'), 'set-0-', 'the trained workshop has no confirmed reset choice');
+    await touch('#suggest');
+    assert.equal((await snapshot(page)).tab, 'bench', 'the sealed reset did not open the decision on the Bench');
+    assert.equal((await snapshot(page)).state.co.sets, beforeDecision.sets, 'opening the sealed decision reset the tool');
+    assert.ok(await page.locator('#coSet').isEnabled() && await page.locator('#coLeave').isEnabled(), 'the sealed decision does not offer both Reset and Leave');
+    await layout(page, 'foreman asks Reset or Leave', ['#coSet', '#coLeave'], { still: true, picture: false });
+    await shot(page, 'intern-foreman-decision');
+    await touch('#coLeave');
+    const left = (await snapshot(page)).state.co;
+    assert.equal(left.sets, beforeDecision.sets, 'Leave reset a sealed workshop');
+    assert.equal(left.shops[0].foreman.leaveSeen, beforeDecision.shops[0].seen, 'the foreman forgot the player’s Leave decision');
+    await touch('#tab-people');
+    for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      for (const language of ['tr', 'en']) {
+        await touch('#language');
+        const cast = await text(page, '#panel');
+        for (const i of [1, 2, 3]) assert.ok(cast.includes((language === 'tr' ? 'Bahçe ' : 'Garden ') + i), 'People omits a delegated garden');
+        await layout(page, `all three foremen in People, ${size.width}px, ${language}`, ['#tab-people', '#chain'], { still: true, picture: false });
+      }
+    }
+    await page.setViewportSize(phoneSize);
+  }
+
   await page.addInitScript(() => {
     if (location.pathname === '/intern/') localStorage.setItem('hf-lab-send-localhost', '1');
   });
+  // Keep the original whole-run trace fully manual in the Company. The trained foreman gets its own fixture below.
+  await page.goto(`${base}/notes/button.js`);
+  await page.evaluate(() => localStorage.setItem('intern:set:foreman', 'off'));
   // One known run on a clock that moves only when this script moves it: the seed is pinned through the page's test
   // hook, and the clock is paused once the page has loaded. INTERN_SEED plays another run.
   const seed = Number(process.env.INTERN_SEED) || 1;
@@ -794,6 +1016,19 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await tap(page, '#play');
   await waitScreen('play');
   await settle(page);
+  assert.ok(await storyOpen(), 'a new run starts with its opening card');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await layout(page, '320px opening card, reduced motion', ['#cardNext', '#cardSkip'], { still: true, card: true });
+  assert.equal(await page.locator('#storyDialog').evaluate(el => el.getAnimations({ subtree: true }).length), 0, 'the opening card animates with reduced motion');
+  await shot(page, 'intern-opening-320');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await layout(page, '390px opening card', ['#cardNext', '#cardSkip'], { still: true, card: true });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await tap(page, '#cardImage'); await settle(page);
+  assert.equal(await storyOpen(), false, 'a tap on the opening card art did not advance it');
+  const initialGoal = await goal('first unit');
+  assert.deepEqual([initialGoal.value, initialGoal.max], [0, 7], 'opening progress starts before four fits, two coaching turns, and a solo');
   assert.equal(await page.locator('.themes').count(), 0, 'the theme picker stays on the cover');
   assert.equal(await page.locator('#tabs').isVisible(), false, 'the first chapter is the bench alone');
   await layout(page, '320px first unit', ['#open'], { still: true });
@@ -802,6 +1037,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await settle(page);
   const first = (await snapshot(page)).state.bench;
   assert.equal(first.phase, 'open');
+  assert.notEqual((await goal('open unit')).text[0], initialGoal.text[0], 'the goal still says to open the unit');
   await layout(page, '320px open unit', ['#gauge', '#test'], { still: true, spare: SPARE });
   // A finger that starts on the gauge's label and drags up over the words selects nothing.
   const from = await page.locator('#gaugeValue').boundingBox(), to = await page.locator('#heading').boundingBox();
@@ -815,10 +1051,12 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   let run = (await snapshot(page)).state;
   assert.deepEqual([run.bench.failed, run.hand.n, run.hand.misses, run.hand.blind], [true, 0, 1, 1], 'an untouched test is a miss');
   assert.equal(await page.locator('#test').isDisabled(), true, 'the bench pauses after a miss');
+  assert.equal(await page.locator('#test').getAttribute('data-wait'), 'true', 'the stopped Test button does not show its wait fill');
   await layout(page, '320px missed fit', ['#gauge', '#test'], { still: true, spare: SPARE });
   await skip(LOCK / 1000 + 0.1);
   assert.equal(await page.locator('#test').isDisabled(), false, 'the pause ends');
   run = await drive(s => s.hand.n === 1 && s.bench.phase === 'lit', 'the first fit');
+  assert.equal((await goal('first fit')).value, 1, 'a fit did not advance chapter progress');
   assert.equal(await page.locator('#handoff').count(), 0, 'one fit does not offer the handoff');
   run = await drive(s => Boolean(s.coach), 'coaching starts');
   assert.deepEqual([run.hand.n, run.stage], [4, 0], 'coaching starts after four shown fits');
@@ -835,7 +1073,9 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.ok(run.marks[1] >= 50000 && run.marks[1] <= 120000, `the first handoff came at ${run.marks[1] / 1000} s`);
 
   // Chapter 2: the street.
+  const streetStart = await saved(page);
   assert.equal(await page.locator('#tabs').isVisible(), true);
+  assert.equal(await page.locator('#suggest').isVisible(), false, 'the purchase helper appeared before three hand purchases');
   await compact('street', ['work', 'bench', 'shop', 'people'], { shop: ['#buy-hands-0', '#method'] });
   await shot(page, 'intern-street');
   run = await drive(s => s.crews[0].hands >= 1, 'a hired hand');
@@ -843,6 +1083,15 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
 
   // The cover does not end the run; a reload continues it exactly.
   await tap(page, '#pause');
+  await waitOptions(true);
+  await tap(page, '#storyReplay');
+  await settle(page);
+  assert.ok(await storyOpen(), 'the story does not replay from Options');
+  assert.equal(await text(page, '#cardTitle'), THEMES.lamp.en.stage0, 'the story replay did not start at the bench');
+  await tap(page, '#cardNext'); await settle(page);
+  assert.equal(await text(page, '#cardTitle'), 'Chapter 1 complete', 'story replay skipped the first handoff');
+  await dismissStory('story replay with first handoff');
+  if (!(await snapshot(page)).paused) await tap(page, '#pause');
   await waitOptions(true);
   await tap(page, '#toMenu');
   await waitScreen('menu');
@@ -867,7 +1116,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await stale.goto(page.url());
   await until(stale, () => window.internState?.().screen === 'menu', 'second loaded cover');
   await page.bringToFront();
-  await tap(page, '#play');
+  await playFromCover('saved street resumes');
   await waitScreen('play');
   await settle(page);
   const hands = run.crews[0].hands;
@@ -881,6 +1130,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   if ((await snapshot(page)).paused) { await tap(page, '#resume'); await waitOptions(false); }
 
   run = await drive(s => s.stage === 2, 'the second handoff');
+  const townStart = await saved(page);
   assert.ok(run.hand.piled > 0 && run.learn[1] === 6, 'the street was handed over with its flagged work done by hand');
 
   // Chapter 3: the town. Options change the look, the sound and the theme of a running game.
@@ -889,6 +1139,9 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await tap(page, '[data-setting="look"] [data-value="blueprint"]');
   await tap(page, '[data-setting="sound"] [data-value="off"]');
   await tap(page, '[data-setting="chime"] [data-value="off"]');
+  await tap(page, '#helperOptions summary');
+  await tap(page, '[data-setting="masteryTour"] [data-value="on"]');
+  await tap(page, '#helperOptions summary');
   assert.equal(await page.locator('body').getAttribute('data-look'), 'blueprint');
   for (const id of ['garden', 'kitchen']) {
     await tap(page, `[data-setting="theme"] [data-value="${id}"]`);
@@ -944,6 +1197,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await settle(page);
 
   run = await drive(s => s.stage === 3, 'the third handoff');
+  const lineStart = await saved(page);
   assert.equal(run.lit, 1500, 'the whole town was done at the third handoff');
   assert.ok(run.marks[3] > run.marks[2] && run.marks[2] > run.marks[1]);
 
@@ -960,7 +1214,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   // Seconds played at the page are saved as played: a reload with no press since the handoff loses none of them.
   await page.reload();
   await waitScreen('menu', 'cover inside the Company');
-  await tap(page, '#play');
+  await playFromCover('the Company after a reload');
   await waitScreen('play', 'the Company after a reload');
   const again = (await snapshot(page)).state;
   assert.ok(again.co.count >= run.co.count && again.co.told, `a reload took the line back from ${run.co.count} to ${again.co.count}`);
@@ -1094,11 +1348,14 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     assert.equal(await page.locator('#chipLit').isVisible(), false, 'the Lit counter stayed visible after a chapter 5 delivery'); }
   run = await drive(s => s.stage === 6, 'the last handoff');
   await layout(page, 'planets', ['#a', '#b'], { still: true });
+  await goal('planets');
   await drive(s => s.done, 'the ending');
   await waitScreen('finish', 'the ending is shown');
   run = (await snapshot(page)).state;
   assert.deepEqual([run.late.worlds, run.lit, run.done], [3, 1500, true]);
-  assert.equal(await page.locator('#ledger > ol > li').count(), 8, 'the ending reads back the run and names all seven');
+  const ledgerHeads = await page.locator('#ledger > ol > li > b').allTextContents();
+  for (const delegate of ['Mina', 'Jo', 'Inez', 'Ravi', 'Ada', 'Nico', THEMES.lamp.en.delegate6]) assert.ok(ledgerHeads.includes(delegate), `the ending omits ${delegate}`);
+  assert.ok(ledgerHeads.includes('Firsts'), 'the ending does not show the earned firsts');
   assert.match(await text(page, '#ledger .readback'), new RegExp(`\\b${run.hand.n}\\b`), 'the read-back counts the hand repairs');
   await layout(page, 'ending', [], { still: true });
   await shot(page, 'intern-finish');
@@ -1110,7 +1367,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.equal(terminal.state.done, true);
   await page.reload();
   await waitScreen('menu', 'cover after finishing');
-  await tap(page, '#play');
+  await playFromCover('saved ending resumes');
   await waitScreen('finish', 'the saved ending opens again');
   await skip(30);
   assert.deepEqual(await saved(page), terminal);
@@ -1130,7 +1387,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await waitScreen('menu', 'cover over a round 1 save');
   assert.equal(await page.evaluate(() => document.body.dataset.theme), 'garden', 'the old save keeps its theme');
   assert.equal(await page.evaluate(key => localStorage.getItem(key), SAVE), null, 'loading wrote before the player pressed anything');
-  await tap(page, '#play');
+  await playFromCover('round 1 catch-up', { pages: 1, all: true });
   await waitScreen('play');
   await settle(page);
   run = (await snapshot(page)).state;
@@ -1153,7 +1410,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await page.reload();
   await waitScreen('menu', 'cover after the clock moved back');
   await page.clock.fastForward(1_800_000);
-  await tap(page, '#play');
+  await playFromCover('migrated run resumes', { pages: 0 });
   await waitScreen('play');
   await settle(page);
   const returned = await snapshot(page);
@@ -1180,7 +1437,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.equal(await raw(SAVE), unread, 'the unreadable save was replaced');
   assert.equal(await raw('intern:run:v3:kept'), unread, 'the unreadable save was not copied aside');
   assert.equal(await raw(OLD), oldText, 'the round 1 save was changed');
-  await tap(page, '#play');
+  await playFromCover('clean start after unreadable save', { pages: 1, all: true });
   await waitScreen('play');
   await settle(page);
   assert.equal((await saved(page)).state.stage, 0, 'starting again did not begin a new run');
@@ -1217,7 +1474,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     await page.reload();
     await waitScreen('menu', `cover over the fixture “${name}”`);
     assert.equal((await snapshot(page)).blocked, false, `fixture “${name}” was not read by the page`);
-    await tap(page, '#play');
+    await playFromCover(`fixture “${name}” catch-up`);
     await waitScreen('play', `fixture “${name}” in play`);
     await settle(page);
     // A Company fixture with a healthy line and the count not met was left in the past: the line ran untouched to
@@ -1258,6 +1515,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       await page.clock.fastForward(700); await settle(page);
       await tap(page, '#accountOk'); await settle(page);
       assert.equal((await snapshot(page)).state.stage, 4, `fixture “${name}”: the account's button did not open chapter 5`);
+      await dismissStory(`fixture “${name}” Company handoff`);
     }
     // Every tab, in both languages: it draws, and nothing on it is a placeholder.
     if (got.state.stage > 0) for (const language of ['tr', 'en']) {
@@ -1273,4 +1531,5 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.ok(heldSeen >= 1 && offered >= 1, `no fixture showed the line held at a first sign (${heldSeen}) with that workshop offered first (${offered})`);
   console.log(`     ${Object.keys(fixtures).length} fixtures of 2.3.0 opened in the page; ${heldSeen} with a healthy line came back held at a workshop; ${accounts} opened on the account; ${scans} tabs read in both languages with nothing unfilled`);
   await roundFivePhone(fixtures['company, just handed over']);
+  await roundSixPhone(streetStart, townStart, lineStart);
 }

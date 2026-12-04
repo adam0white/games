@@ -794,3 +794,73 @@ const garden = {
 };
 
 export const THEMES = { lamp, kitchen, garden };
+
+// The job on arrival in each chapter. Keep it in the vocabulary of the current theme.
+export const STORY_THEME = {
+  lamp: {
+    en: {
+      goalOpen: 'Open the lamp.',
+      storyArrive0: 'Open a lamp and show Mina how to fit its contact so it lights.',
+      storyArrive1: 'Finish the street by growing the crew and teaching it the repairs it flags.',
+      storyArrive2: 'Send repair crews across the town and earn the trust that opens more districts.',
+      storyArrive3: 'Run the repair line by reading samples and changing the checks that keep faulty lamps from shipping.',
+      storyArrive4: 'Choose orders that link your repair shops through stores or freight routes.',
+      storyArrive5: 'Build depots or prepare kits so lamps can reach farther away.',
+      storyArrive6: 'Deliver lamps to three settlements by flying directly or installing a relay to speed later flights.',
+    },
+    tr: {
+      goalOpen: 'Lambayı aç.',
+      storyArrive0: 'Bir lambayı aç ve yanması için kontağın nasıl ayarlandığını Mina’ya göster.',
+      storyArrive1: 'Ekibi büyütüp ayırdığı onarımları öğreterek sokağın işlerini bitir.',
+      storyArrive2: 'Onarım ekiplerini kasabanın dört yanına gönder ve yeni semtleri açacak güveni kazan.',
+      storyArrive3: 'Numuneleri ölçüp kusurlu lambaların gönderilmesini önleyen kontrolleri değiştirerek hattı yönet.',
+      storyArrive4: 'Onarım atölyelerini mağazalar veya yük rotalarıyla birbirine bağlayan siparişleri seç.',
+      storyArrive5: 'Lambaları daha uzağa ulaştırmak için depolar kur veya kitler hazırla.',
+      storyArrive6: 'Doğrudan uçarak veya sonraki uçuşları hızlandıran bir aktarma noktası kurarak üç yerleşime lamba götür.',
+    },
+  },
+  kitchen: {
+    en: {
+      goalOpen: 'Lift the lid.',
+      storyArrive0: 'Lift the lid and show Mina how to season the first pot to taste.',
+      storyArrive1: 'Fill local orders by growing the kitchen crew and teaching it the dishes it flags.',
+      storyArrive2: 'Send kitchen crews across the town and earn the trust that opens more districts.',
+      storyArrive3: 'Run the restaurant line by tasting samples and deciding which checks keep each kitchen consistent.',
+      storyArrive4: 'Choose orders that link your kitchens through pantries or delivery routes.',
+      storyArrive5: 'Prepare pantries or meal kits so the kitchens can supply places farther away.',
+      storyArrive6: 'Deliver food to three settlements by flying directly or building a supply station to speed later flights.',
+    },
+    tr: {
+      goalOpen: 'Kapağı kaldır.',
+      storyArrive0: 'Kapağı kaldır ve Mina’ya ilk tencerenin tadını nasıl ayarlayacağını göster.',
+      storyArrive1: 'Mutfak ekibini büyütüp ayırdığı yemekleri öğreterek yerel siparişleri tamamla.',
+      storyArrive2: 'Mutfak ekiplerini kasabanın dört yanına gönder ve yeni semtleri açacak güveni kazan.',
+      storyArrive3: 'Numuneleri tadıp her mutfağın aynı sonucu vermesini sağlayacak kontrolleri seçerek hattı yönet.',
+      storyArrive4: 'Mutfakları kilerler veya teslimat rotalarıyla birbirine bağlayan siparişleri seç.',
+      storyArrive5: 'Mutfakların daha uzağa yemek götürebilmesi için kilerler kur veya yemek kitleri hazırla.',
+      storyArrive6: 'Doğrudan uçarak veya sonraki uçuşları hızlandıran bir ikmal istasyonu kurarak üç yerleşime yemek götür.',
+    },
+  },
+  garden: {
+    en: {
+      goalOpen: 'Dig a hole.',
+      storyArrive0: 'Dig the first hole and show Mina the planting depth a seed needs to grow.',
+      storyArrive1: 'Fill the local plots by growing the crew and teaching it to plant the seeds it flags.',
+      storyArrive2: 'Send planting crews across the town and earn the trust that opens more districts.',
+      storyArrive3: 'Run the co-op by reading samples and deciding which depth checks keep planting consistent.',
+      storyArrive4: 'Choose orders that link growers through seed libraries or shared transport.',
+      storyArrive5: 'Build nurseries or prepare seed kits so growers can plant farther away.',
+      storyArrive6: 'Carry seeds to three worlds by flying directly or installing a seed station to speed later flights.',
+    },
+    tr: {
+      goalOpen: 'Bir çukur kaz.',
+      storyArrive0: 'İlk çukuru kaz ve Mina’ya tohumun büyümesi için gereken ekim derinliğini göster.',
+      storyArrive1: 'Ekibi büyütüp ayırdığı tohumları ekmeyi öğreterek yerel bostanları tamamla.',
+      storyArrive2: 'Ekim ekiplerini kasabanın dört yanına gönder ve yeni semtleri açacak güveni kazan.',
+      storyArrive3: 'Numuneleri ölçüp ekim derinliğini sabit tutacak kontrolleri seçerek kooperatifi yönet.',
+      storyArrive4: 'Yetiştiricileri tohum kütüphaneleri veya ortak taşıma yoluyla birbirine bağlayan siparişleri seç.',
+      storyArrive5: 'Daha uzakta ekim yapabilmek için fidanlıklar kur veya tohum kitleri hazırla.',
+      storyArrive6: 'Doğrudan uçarak veya sonraki uçuşları hızlandıran bir tohum istasyonu kurarak üç dünyaya tohum götür.',
+    },
+  },
+};
