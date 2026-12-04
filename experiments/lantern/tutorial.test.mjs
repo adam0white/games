@@ -320,7 +320,7 @@ test('a slide toward the next ember that ends before it is laid still counts: "g
 test('round ten words: the Turkish fixes, one name for the settings toggle, a reed line without colour, keys and readouts in both languages', async () => {
   const { tables: words } = await import('./words.js?v=26');
   const tr = words.tr, en = words.en;
-  assert.equal(tr.goalStat.replace('{low}', 'can'), 'sonraki gece ya da kule için +1 can');
+  assert.equal(tr.goalStat.replace('{low}', 'can'), 'sonraki gece için +1 can');
   assert.ok(tr.riverWhat_gentle.includes('yedek bir canla') && !/kalp/.test(tr.riverWhat_gentle));
   assert.deepEqual([tr.hit_pass, tr.hit_short], ['Uzun koruma', 'Kısa koruma']);
   assert.equal(tr.pack_crash, 'Çarpışma efektleri');

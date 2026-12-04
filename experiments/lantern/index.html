@@ -340,7 +340,8 @@
   #menu.expanded p { margin: 3px 0; line-height: 1.2; }
   #menu.expanded #storyStart button { min-width: 44px; min-height: 44px; margin: 0; padding: .22em .6em; line-height: 1.15; }
   #menu.expanded button.main { font-size: 1.1em; }
-  #menu.expanded #storyStart { display: flex; justify-content: center; align-items: center; gap: 10px; } #menu.expanded #play { min-width: 9.5em; } /* as wide for every night, so the arrows stay put */
+  #menu.expanded #storyStart { display: flex; justify-content: center; align-items: center; gap: 10px; } #menu.expanded #storyStart #play { min-width: min(9.5em, 100vw - 140px); }
+  /* Play is as wide for every night, so the arrows stay put; round fifteen: the selector outranks the 44 px rule above, and the cap keeps the row on a 206 px screen. */
   /* Round eight: before the first dawn, Play is the one lit action and the other entries step back (dimmer, no fill). Nothing is hidden or
      locked by this, and no size changes. */
   #menu.expanded.preDawn #play { box-shadow: 0 0 0 3px #ffcf7055, 0 0 28px #ffb84a88; font-weight: bold; }
@@ -352,6 +353,8 @@
   #menu.expanded #dareText { overflow-wrap: anywhere; font-size: .9em; }
   #menu.expanded .dareActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
   #menu.expanded .dareActions > * { flex: 1; min-width: 0; justify-content: center; font-size: .9em; overflow-wrap: anywhere; }
+  /* Round fifteen: the dare buttons' own padding made them 94 px tall, which pushed the menu's foot row onto the boat at 360x640. */
+  #menu.expanded .dareActions > .main { padding: .3em .45em; line-height: 1.15; }
   #menu.expanded #menuDareAsk #dareAsk { display: flex; align-items: center; gap: .4em; margin-bottom: 3px; font-size: .88em; }
   #menu.expanded #menuDareAsk #dareAsk br { display: none; }
   #menu.expanded .lab-notice { font-size: 11px !important; margin: 0 !important; }
@@ -505,12 +508,13 @@
   <p id="tagline" data-i18n="tagline">Carry the light down the river to dawn.</p>
   <p id="storyStart"><button id="less" class="small menuOption" aria-label="Earlier night" data-i18n-aria="earlier"><span aria-hidden="true">&lsaquo;</span></button><button id="play" class="main">Play</button><button id="more" class="small menuOption" aria-label="Later night" data-i18n-aria="later"><span aria-hidden="true">&rsaquo;</span></button></p>
   <p id="nightWhy" class="hint menuOption" role="status"></p>
+  <!-- Round fifteen: the one-time 3D offer sits under Play, so the night lines below it never move its buttons. -->
+  <p id="sideOffer" class="menuOption" hidden><span data-i18n="side3d"></span> <button id="side3dYes" class="small" data-i18n="side3dYes">Try 3D</button> <button id="side3dNo" class="small" data-i18n="side3dNo">Keep 2D</button></p>
   <div id="dareCard" hidden><p id="dareText"></p><div id="menuDareAsk"></div><div class="dareActions"><button id="dareGo" class="main"></button><button id="dareAgain" class="main" hidden data-i18n="dareAgain">Play the dare again</button><a id="ordinaryPlay" href="./" data-i18n="ordinaryPlay">Play Lantern</a></div><div id="menuDareShare"></div></div>
   <p id="moreRow"><button id="moreOptions" aria-controls="menuTools" aria-expanded="false" data-i18n="moreOptions">More</button></p>
   <p id="about" class="menuOption"></p>
   <p id="ready" class="menuOption"></p>
   <p id="riverLine" class="menuOption" hidden></p>
-  <p id="sideOffer" class="menuOption" hidden><span data-i18n="side3d"></span> <button id="side3dYes" class="small" data-i18n="side3dYes">Try 3D</button> <button id="side3dNo" class="small" data-i18n="side3dNo">Keep 2D</button></p>
   </div><div id="menuTools" class="menuOption">
   <div id="menuModes">
     <div class="tiles">
@@ -1163,10 +1167,14 @@ function menu() {
 // never move. Measured after layout, so any language, width and save fits.
 function menuRoom() {
   const lines = ['riverLine', 'about', 'ready'].map($); for (const el of lines) el.classList.remove('squeezed');
-  if (sideways || screen !== 'menu') return;
+  if (screen !== 'menu') return;
   requestAnimationFrame(() => {
-    const boatTop = innerHeight * row - (unit / dpr) * 0.09 - 4, low = () => Math.max(0, ...[$('menuTools'), ...lines].filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().bottom));
-    for (const el of lines) if (low() > boatTop && el.getClientRects().length && el.getBoundingClientRect().bottom > boatTop) el.classList.add('squeezed');
+    // Upright the limit is the boat's top; on its side the left column ends at the recording notice, whose Details and Privacy targets
+    // reach 28 px above it. The lines go in this order until the column's lowest entry is clear; each one taken lifts what follows it.
+    const shown = el => el && el.getClientRects().length, box = el => el.getBoundingClientRect();
+    const limit = sideways ? Math.min(innerHeight, ...[$('recordMenu'), ...$('recordMenu').querySelectorAll('button, a')].filter(shown).map(el => box(el).top)) - 4 : innerHeight * row - (unit / dpr) * 0.09 - 4;
+    const low = () => Math.max(0, ...[sideways ? $('sideOffer') : $('menuTools'), ...lines].filter(shown).map(el => box(el).bottom));
+    for (const el of lines) if (low() > limit && shown(el)) el.classList.add('squeezed');
   });
 }
 addEventListener('resize', () => menuRoom());
