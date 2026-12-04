@@ -3,7 +3,7 @@
 // slide(s, v) is how long the boat takes to reach the way you steer (to 63%): v seconds on night 1, shorter as the river quickens, so the
 // slide costs the same share of a row on every night. Slide 0.4 s is round sixteen's Thin ice. Sure grip, the easy end: the boat steers
 // half as fast again as Lantern's own.
-import { pace, DT } from '../sim.js?v=26';
+import { pace, DT } from '../sim.js?v=27';
 export const SLIDE = 0.4, QUICK = 0.5;
 export const slide = (s, v = SLIDE) => v / pace(s);
 // Round eighteen-B: push(v, m) is the value at Knob reach m (mods/index.js setMeta); fine marks a knob whose neighbouring steps have a

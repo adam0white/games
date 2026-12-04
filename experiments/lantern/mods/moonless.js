@@ -2,8 +2,11 @@
 // knob sets how much of the flame the lamp gives as light, all night: ×0.25 is round sixteen's Moonless (light reaches 42% as far at a
 // full flame), ×2 makes a half flame light the river like a full one. The flame burns, fills and fades exactly as ever (the sim steps it
 // on its own scale, r.fuel), and the page's flame meter shows r.fuel, so the time left reads true.
-import { reach } from '../sim.js?v=26';
+import { reach } from '../sim.js?v=27';
 export const CAP = 0.25;
+// Round nineteen (a code review: the moon was measured against the last step, ×0.1 since round eighteen-B, so ×0.25 showed one): how
+// much of the moon a lamp value shows, 0 at round sixteen's Moonless (CAP) or darker, 1 at ×1 or brighter.
+export const moonShow = v => Math.max(0, (Math.min(1, v) - CAP) / (1 - CAP));
 const lamp = (r, fuel) => Math.min(1, r.v.moonless * fuel);
 // Round eighteen-B: push(v, m) is the value at Knob reach m (mods/index.js setMeta); fine marks a knob whose neighbouring steps have a
 // half step between them (Finer steps). The steps after round eighteen-A's go last in the link order (wire).

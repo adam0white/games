@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=26';
-import { LESSON_CAP, againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=13';
+import { ABILITIES, centre, create, DT, half, step, whole, cleanStats, STATS } from './sim.js?v=27';
+import { LESSON_CAP, againKey, createTutor, startTutor, steerProgress, stepTutor, tutorCanSkip, WHY, whyKey } from './tutorial.js?v=14';
 import { policies } from './policies.mjs';
 
 function practice(seed = 2026) {
@@ -195,7 +195,7 @@ test('the first missed ember is a miss the page can name, and each repeat has it
 });
 
 test('every retry and miss names a cause the page has words for', async () => {
-  const { tables: words } = await import('./words.js?v=31');
+  const { tables: words } = await import('./words.js?v=32');
   for (const lang of Object.keys(words)) for (const why of WHY) assert.ok(words[lang][whyKey(why)], `${lang} ${whyKey(why)}`);
   for (const lang of Object.keys(words)) for (const key of ['tutSteerAgain', 'tutSteerMouseAgain', 'tutSteerKeysAgain', 'tutTiltAgain', 'tutPressAgain', 'tutEmberAgain', 'tutFadeAgain', 'tutHeartAgain', 'tutRockAgain', 'tutFieldAgain']) {
     const lines = [1, 2, 3].map(n => words[lang][againKey(key, n)]);
@@ -207,7 +207,7 @@ test('every retry and miss names a cause the page has words for', async () => {
 // Third blind pair, 2026-12-01, the native reader's review: one Turkish name for the force field, and Lantern's own Turkish wording of the
 // recording switch and notice. English keeps the kit's words; the kit itself is unchanged, since other games word their switch their own way.
 test('Turkish names the force field one way and words the recording switch as Lantern does', async () => {
-  const { tables: words } = await import('./words.js?v=31'), { WORDS: LAB } = await import('../kit/lab.js');
+  const { tables: words } = await import('./words.js?v=32'), { WORDS: LAB } = await import('../kit/lab.js');
   const tr = Object.values(words.tr).filter(v => typeof v === 'string');
   assert.deepEqual(tr.filter(v => /koruma alan/i.test(v)), [], 'no "koruma alanı" left');
   assert.equal(words.tr.powerName_field, 'Kalkan');
@@ -318,7 +318,7 @@ test('a slide toward the next ember that ends before it is laid still counts: "g
 });
 
 test('round ten words: the Turkish fixes, one name for the settings toggle, a reed line without colour, keys and readouts in both languages', async () => {
-  const { tables: words } = await import('./words.js?v=31');
+  const { tables: words } = await import('./words.js?v=32');
   const tr = words.tr, en = words.en;
   assert.equal(tr.goalStat.replace('{low}', 'can'), 'sonraki gece için +1 can');
   assert.ok(tr.riverWhat_gentle.includes('yedek bir canla') && !/kalp/.test(tr.riverWhat_gentle));
@@ -367,7 +367,7 @@ test('round eighteen-A: a lesson failed LESSON_CAP times counts as done (the for
 // Round eighteen-B (a reload mid-practice resumes at the lesson reached, index.html lantern-tutor-at): a practice that starts cold at any
 // later lesson runs to its end with no repeat, so no lesson needs state an earlier one left behind.
 test('a practice started at any later lesson runs to the end', async () => {
-  const { TUTOR } = await import('./tutorial.js?v=13');
+  const { TUTOR } = await import('./tutorial.js?v=14');
   for (let at = 1; at < TUTOR.length; at++) for (const seed of [1, 2026]) {
     const s = create(seed, 1, false, []), tutor = createTutor(); tutor.at = at; startTutor(s, tutor);
     const run = { s, tutor, start: s.x };

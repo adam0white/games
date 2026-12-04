@@ -3,7 +3,7 @@
 // night, it is held near empty between sparks (the lamp lights only a small circle round the boat), a strike fills it, and it fades
 // back over GLOW seconds. The 2D, 3D and first-person views all draw their light from the flame, so all three go dark the same way. Sparks
 // are kept in a tin: TIN at the start, one more for each ember, one less for a wisp.
-import { DT } from '../sim.js?v=26';
+import { DT } from '../sim.js?v=27';
 
 export const TIN = 8, TIN_MAX = 20, GLOW = 2.2, FLOOR = 0.02;
 export default {

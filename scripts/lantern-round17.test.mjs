@@ -4,10 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import * as S from '../experiments/lantern/sim.js?v=26';
-import * as M from '../experiments/lantern/mods/index.js?v=5';
+import * as S from '../experiments/lantern/sim.js?v=27';
+import * as M from '../experiments/lantern/mods/index.js?v=6';
 import { PRICE } from '../experiments/lantern/mods/prices.js?v=4';
-import { marks } from '../experiments/lantern/mods/draw.js?v=5';
+import { marks } from '../experiments/lantern/mods/draw.js?v=6';
 import * as F from '../experiments/lantern/mods-fit.mjs';
 import * as U from '../experiments/lantern/unlocks.js?v=2';
 
@@ -95,7 +95,8 @@ test('the night card shows the speed, flame burn, hearts and light the sim uses,
 test('dare links: every single step and a full stack round-trip through ?knobs=; round sixteen\'s ?mods= still opens', () => {
   for (const m of M.MODS) for (const code of M.codes(m.id)) {
     const p = M.pick({ [m.id]: code }), href = M.linkMods('https://example.test/lantern/?dare=abc', p);
-    assert.deepEqual(M.modsOf(new URL(href).search), p, `${m.id}:${code}`);
+    // Round nineteen: a knob of the beyond group (Hull) stays out of dare links (mods/index.js dareSafe).
+    assert.deepEqual(M.modsOf(new URL(href).search), m.group === 'beyond' ? {} : p, `${m.id}:${code}`);
   }
   const big = { tide: 'x2', gale: 'g60', moonless: 'x0.25', drought: 'x3', oneheart: '1', restless: '100', ice: 's0.8', skittish: 'd0.6', pace: 'x2', flame: 'x0.33', bare: '4' };
   assert.deepEqual(M.modsOf(new URL(M.linkMods('https://example.test/?d=1', big)).search), M.pick(big));
@@ -158,7 +159,7 @@ test('unlocks: one table of valid rows; the menu reads every dawn from it; a ran
 
 // Owner, 2026-12-03, after eleven night-50 runs with Tide on: "make the speed up more gradual so it's not jumpy and have less rocks on it".
 test('Tide: the speed eases in and out (10-90% in about 1.1 s), rocks throw no undrawn shoulder, and the channel core loses rocks', async () => {
-  const T = await import('../experiments/lantern/mods/tide.js?v=5');
+  const T = await import('../experiments/lantern/mods/tide.js?v=6');
   // The low-pass: a step in the water's speed reaches 90% of it in about 2.2 time constants.
   const s = story(50), r = M.startRun(s, { tide: 'x1' }), tide = M.byId.tide;
   r.tide.speed = 1; let ticks = 0; const want = 1.55;

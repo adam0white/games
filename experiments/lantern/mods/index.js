@@ -25,24 +25,25 @@
 // mods-fit.mjs from measured play, NOTES "Round seventeen"), held between FLOOR and CAP and rounded to hundredths: a step that makes the
 // night easier pays under ×1, a harder one over. A run on no modifiers, or with every knob at its default, steps sim.js exactly as
 // before (stepRun calls step(s, target) and nothing else), so the bots, the parity check and the server's rows are unchanged.
-import { step, create, pace, nightPace, spacingDivisor, swingChance, narrowing, gradeOf, reach, half, GOAL, ICE, ICE_NIGHT2, DT } from '../sim.js?v=26';
-import tide from './tide.js?v=5';
-import spark from './spark.js?v=4';
-import duet from './duet.js?v=4';
-import gale from './gale.js?v=4';
-import moonless from './moonless.js?v=4';
-import drought from './drought.js?v=4';
-import oneheart from './oneheart.js?v=4';
-import restless from './restless.js?v=4';
-import ice from './ice.js?v=4';
-import skittish from './skittish.js?v=4';
+import { step, create, pace, nightPace, spacingDivisor, swingChance, narrowing, gradeOf, reach, half, GOAL, ICE, ICE_NIGHT2, DT } from '../sim.js?v=27';
+import tide from './tide.js?v=6';
+import spark from './spark.js?v=5';
+import duet from './duet.js?v=5';
+import gale from './gale.js?v=5';
+import moonless, { moonShow } from './moonless.js?v=5';
+export { moonShow };
+import drought from './drought.js?v=5';
+import oneheart from './oneheart.js?v=5';
+import restless from './restless.js?v=5';
+import ice from './ice.js?v=5';
+import skittish from './skittish.js?v=5';
 import paceKnob from './pace.js?v=3';
 import flame from './flame.js?v=3';
 import bare from './bare.js?v=1';
-import field from './field.js?v=2';
+import field from './field.js?v=3';
 import reachKnob from './reach.js?v=1';
 import hull from './hull.js?v=1';
-import boulders from './boulders.js?v=1';
+import boulders from './boulders.js?v=2';
 import { PRICE } from './prices.js?v=4';
 import { nightAt } from '../nights.js?v=2';
 
@@ -109,6 +110,16 @@ export function grantPick(free) {
   for (const [stat, lv] of Object.entries(free ?? {})) for (const m of MODS) { const c = codes(m.id).find(q => String(grantOf(m.id, q)) === `${stat},${lv}`); if (c) { out[m.id] = c; break; } }
   return pick(out);
 }
+// Round nineteen (a code review: lantern-stats-free holding [] or 0 lost a bought grant for good): a save's grant from lantern-stats-free
+// (kept, parsed JSON or null) and lantern-stats (stats, parsed JSON), each cleaned by clean (sim.js cleanStats). A kept value that is not a
+// plain object counts as absent: the grant is rebuilt from lantern-stats. write: the JSON to store in lantern-stats-free, or null.
+// lantern-stats-paid holds what was paid, not levels, so it cannot rebuild one.
+const object = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+export function freeOf(kept, stats, clean) {
+  if (object(kept)) return { grant: clean(kept), write: null };
+  const grant = clean(object(stats) ? stats : {});
+  return { grant, write: Object.values(grant).some(n => n > 0) ? JSON.stringify(grant) : null };
+}
 // The easy steps a knob has that are stat levels: open from the first night, as the shop was.
 export const easyCodes = id => codes(id).filter(c => grantOf(id, c));
 export const valueOf = (id, code) => {
@@ -118,6 +129,19 @@ export const valueOf = (id, code) => {
 };
 // A run's value: Knob reach pushes it past the listed steps (push in the module), never for a stat level.
 export const runValue = (id, code) => { const v = valueOf(id, code), m = byId[id]; return META.reach !== 1 && m.push && !grantOf(id, code) ? m.push(v, META.reach) : v; };
+// Round nineteen (a code review: ice s1.6 at Knob reach 4 priced ×39 while its slide had stopped at 2 s): the reach a step's value really
+// gets, the smallest m from 1 to the Knob reach whose push gives what the full reach gives. Once a module's bound holds the value, more
+// reach changes nothing on the river, and so nothing in the price. A value that never meets its bound gets the whole reach.
+const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+export function reachOf(id, code) {
+  const R = META.reach, m = byId[id];
+  if (R === 1 || !m?.push || grantOf(id, code)) return 1;
+  const v = valueOf(id, code), top = m.push(v, R);
+  if (same(m.push(v, 1), top)) return 1;
+  let lo = 1, hi = R;
+  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (same(m.push(v, mid), top)) hi = mid; else lo = mid; }
+  return hi;
+}
 // A step's factor on the reward (1 at the default).
 // free: the stats a save bought before round eighteen-A ({ stat: level }); a stat step at or under that level is ×1.
 export function price(id, code, free = null) {
@@ -126,7 +150,8 @@ export function price(id, code, free = null) {
   if (h) return Math.round(100 * Math.sqrt(price(id, h[0], free) * price(id, h[1], free))) / 100;
   const g = free && grantOf(id, code);
   const p = g && (free[g[0]] ?? 0) >= g[1] ? 1 : PRICE[id]?.[code] ?? 1;
-  return META.reach !== 1 && byId[id]?.push && !grantOf(id, code) ? Math.round(100 * p ** META.reach) / 100 : p;
+  const m = reachOf(id, code);
+  return m !== 1 ? Math.round(100 * p ** m) / 100 : p;
 }
 // A clean pick: known ids, known codes, defaults dropped, in bit order; a modifier that conflicts with one before it is dropped. Takes a
 // pick ({ id: code }), or a list of ids (each at its legacy step, as round sixteen's stacks were) or of 'id:code'.
@@ -137,14 +162,22 @@ export function pick(x) {
   const out = {};
   for (const m of MODS) {
     const code = raw[m.id]; if (code == null || code === m.def || !allCodes(m.id).includes(code)) continue;
-    if (Object.keys(out).some(id => m.conflicts.includes(id) || byId[id].conflicts.includes(m.id))) continue;
+    if (Object.keys(out).some(id => clash(id, m.id, out[id], code))) continue;
     out[m.id] = code;
   }
   return out;
 }
 export const clean = x => Object.keys(pick(x));
-export const clash = (a, b) => byId[a]?.conflicts.includes(b) || byId[b]?.conflicts.includes(a);
-export function reward(x, free = null) { const p = pick(x); return Math.round(100 * Math.min(META.cap, Math.max(META.floor, Object.entries(p).reduce((a, [id, code]) => a * price(id, code, free), 1)))) / 100; }
+// Round nineteen (a code review: Spark on dropped a bought Long wick): a stat step (grant) clashes with nothing, as a bought stat went
+// with any modifier. Pass the codes to ask about two steps; without them, two knobs (a stat step's knob still clashes at its other steps).
+export const clash = (a, b, ca = null, cb = null) => !(ca && grantOf(a, ca)) && !(cb && grantOf(b, cb)) && Boolean(byId[a]?.conflicts.includes(b) || byId[b]?.conflicts.includes(a));
+// Round nineteen (a code review: a stack that dies fast at Reward ceiling ×75 banked 126 embers a minute against 30.8): the factor a run
+// banks at. Reward ceiling and floor hold only for a run that reached dawn; any other run is held between FLOOR and CAP, as with the knobs
+// at their defaults.
+export const paid = (x, dawn) => (dawn ? x : Math.round(100 * Math.min(CAP, Math.max(FLOOR, x))) / 100);
+// A stat step beside a knob its own knob clashes with (Long wick under Spark, which needs no wick) changes nothing, so it is ×1.
+const idle = (p, id, code) => Boolean(grantOf(id, code)) && Object.keys(p).some(o => o !== id && clash(o, id));
+export function reward(x, free = null) { const p = pick(x); return Math.round(100 * Math.min(META.cap, Math.max(META.floor, Object.entries(p).reduce((a, [id, code]) => a * (idle(p, id, code) ? 1 : price(id, code, free)), 1)))) / 100; }
 // A pick in words for the run record: 'none', or each id (at its legacy step) or 'id:code', joined by '+'. Round sixteen's records
 // ('tide+gale') read the same.
 export const label = x => Object.entries(pick(x)).map(([id, code]) => code === byId[id].legacy ? id : `${id}:${code}`).join('+') || 'none';
@@ -165,8 +198,12 @@ export function unknobs(text) {
   return pick(raw);
 }
 // A dare link (kit/dare.js) carries the river; the pick rides beside it as ?knobs=, so the link's own format is unchanged.
-export function linkMods(href, x) { const p = pick(x); if (!href || !Object.keys(p).length) return href; const u = new URL(href); u.searchParams.delete('mods'); u.searchParams.set('knobs', knobs(p)); return u.href; }
-export const modsOf = search => { const q = new URLSearchParams(search); return q.has('knobs') ? unknobs(q.get('knobs')) : decode(q.get('mods') ?? ''); };
+// Round nineteen (a code review: a dare link carried Hull, which the friend's page may not have open): what a dare may carry. A knob of
+// the beyond group and a half step (Finer steps, a beyond knob) stay at home; the page hides the dare when the run had either (dareable).
+export const dareSafe = x => Object.fromEntries(Object.entries(pick(x)).filter(([id, code]) => byId[id].group !== 'beyond' && !halfOf(id, code)));
+export const dareable = x => Object.keys(dareSafe(x)).length === Object.keys(pick(x)).length;
+export function linkMods(href, x) { const p = dareSafe(x); if (!href || !Object.keys(p).length) return href; const u = new URL(href); u.searchParams.delete('mods'); u.searchParams.set('knobs', knobs(p)); return u.href; }
+export const modsOf = search => { const q = new URLSearchParams(search); return dareSafe(q.has('knobs') ? unknobs(q.get('knobs')) : decode(q.get('mods') ?? '')); };
 const fixed = (p, key) => Object.entries(p).reduce((a, [id, code]) => a * (byId[id].k(runValue(id, code))?.[key] ?? 1), 1);
 
 // A run: the sim state plus each modifier's own state. Call after the page has set what it sets on s (gentle, grace, pass).
@@ -222,7 +259,7 @@ export function nightCard(night, x = {}, stats = {}, { gentle = false, reborn = 
   const rows = 10 * spacingDivisor(s, D) / (0.95 - 0.15 + 0.175); // rows per ten units, at the river's middle
   // Round seventeen: Tide takes out some rocks in its channel; the card counts them as fewer rows (rocks per row stay).
   const burn = 0.04 * P * s.calm * (1 - 0.08 * s.st.wick) * drainK; // flame lost per second at the start, without the warmth of an ember
-  const light = fixed(p, 'sight'), swing = p.restless ? runValue('restless', p.restless) : null, hearts = p.oneheart ? runValue('oneheart', p.oneheart) : null;
+  const light = fixed(p, 'sight'), swing = p.restless ? runValue('restless', p.restless) : null, hearts = p.oneheart && !grantOf('oneheart', p.oneheart) ? runValue('oneheart', p.oneheart) : null;
   return {
     night: n, pace: P, speed: [start * speedK, end * speedK], dawn,
     rows: rows * rockK, swing: swing == null ? swingChance(s, D) : swing < 0 ? 0 : Math.min(0.7, swingChance(s, D) + swing), ice: nightAt(n) ? (nightAt(n).has.ice ? nightAt(n).ice : 0) : n >= 2 ? (n === 2 ? ICE_NIGHT2 : ICE) : 0,

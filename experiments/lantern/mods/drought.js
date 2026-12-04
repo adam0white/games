@@ -2,7 +2,7 @@
 // the same half on every run of a river. ×0.25 to ×3: fewer or more of Lantern's own embers (copies lie a little further down the river).
 // The flame burns as ever, so on a lean river every ember left is one you must reach.
 import { thin, enrich } from './util.js?v=2';
-import { centre, half } from '../sim.js?v=26';
+import { centre, half } from '../sim.js?v=27';
 export const KEEP = 0.5;
 // Round eighteen-B: push(v, m) is the value at Knob reach m (mods/index.js setMeta); fine marks a knob whose neighbouring steps have a
 // half step between them (Finer steps). The steps after round eighteen-A's go last in the link order (wire).
