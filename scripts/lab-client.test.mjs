@@ -494,3 +494,28 @@ test('for a player without the debug flag a send failure is quiet and still queu
     assert.deepEqual(warnings(body2), ['Lab not recording: privacy-signal (tick the switch once to record in every lab game on this device)']);
   } finally { console.warn = warnBefore; }
 });
+
+test('records between runs past BETWEEN_MAX are counted, and the count goes out once when it grows (2026-12-04)', async () => {
+  page();
+  assert.equal(SOURCE.split('BETWEEN_MAX = 500').length, 2, 'the cap is 500 in lab.js');
+  const { lab } = await load(SOURCE.replace('BETWEEN_MAX = 500', 'BETWEEN_MAX = 3'));
+  const up = slowLab(1);
+  const rec = lab('lantern', { fetch: up.fetch });
+  rec.notice(document.createElement('div'));
+  for (let i = 0; i < 8; i++) rec.event('setting', { name: `k${i}`, from: '0', to: '1' });
+  const between = () => up.seen.filter(r => r.data?.outcome === 'between-runs');
+  await settle(() => between().length >= 3);
+  assert.equal(between().length, 3, 'three sent, five dropped');
+  rec.start({}); rec.end('left', {});
+  await settle(() => between().length >= 4);
+  const notes = between().filter(r => r.data.events[0].type === 'between-dropped');
+  assert.equal(notes.length, 1, 'one record names the drop');
+  assert.deepEqual(notes[0].data.events[0].data, { n: 5 });
+  rec.start({}); rec.end('left', {});
+  rec.event('setting', { name: 'k9', from: '0', to: '1' });
+  rec.start({}); rec.end('left', {});
+  await settle(() => between().filter(r => r.data.events[0].type === 'between-dropped').length >= 2);
+  const again = between().filter(r => r.data.events[0].type === 'between-dropped');
+  assert.equal(again.length, 2, 'a start with no new drop sends nothing; a new drop sends the new total');
+  assert.deepEqual(again[1].data.events[0].data, { n: 6 });
+});
