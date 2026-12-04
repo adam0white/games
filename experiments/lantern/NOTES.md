@@ -3018,7 +3018,7 @@ knobs for knobs and menus and graphics and even useless ones or without a gamepl
 things to unlock, though keep some empty as ideas for future or to keep the surprise element, and skip boring ideas." Branch
 `lantern-round18b` from origin/main c5e90b7d.
 
-**A. The unlock table (`unlocks.js`), dawn by dawn.** 37 of dawns 1 to 50 open something; 13 are `reserved` rows (15, 19, 21, 23, 27,
+**A. The unlock table (`unlocks.js`), dawn by dawn.** 37 of dawns 1 to 50 open something (38 counting dawn 0); 13 are `reserved` rows (15, 19, 21, 23, 27,
 31, 34, 37, 40, 42, 43, 46, 48) that open nothing and are never named (`openedBetween` leaves them out, so the dawn card is silent).
 Dawns 0 to 9 are as before (modes and knobs only; the first four stay simple). New kinds: `cosmetic` (a look's steps, `extras.js
 LOOKS`), `range` (wider steps of an open knob), `beyond` (night 50).
@@ -3102,9 +3102,12 @@ on origin/main too (mods-fit run in an origin/main worktree): round 18-A's ember
 
 **Sim.** `sim.js` v26: `nightRow` reads `nightAt` (rows past 50 only) and `boat()` multiplies by `s.hull ?? 1`. With every knob at its
 default nights 1 to 50 are tick-identical: `bots.mjs parity` P1 0 of 353,959 ticks differ, P2 240 of 240. Every origin/main knob step
-on nights 1, 25 and 50, two loadouts, four seeds (1560 `ride()` runs): identical output in both trees. Weekly river: the fastest honest
-run past 50 (boost at every place, five rebirths, night 1000: 41.6 m/s) is still inside RIVER.perSecond 40 + slack 250 over a whole run
-(the river test's method); the margin is thin.
+on nights 1, 25 and 50, two loadouts, four seeds (1560 `ride()` runs): identical output in both trees. Story nights post nothing to the
+shared board (only the endless river and Today's river do), so nights past 50 never reach it. Weekly river (the river test's method: no
+hazards, a boost at every place, `workers/lab-ai/test/river.test.mjs`): with no knobs, night 1000 after five rebirths runs 41.6 m/s over
+the whole river and is still counted (perSecond 40 + slack 250). With River speed up the server refuses the whole run (422, adds
+nothing; not capped): x1.5 after five rebirths (56.7 m/s) and x2 (58.6 m/s) already did on origin/main; x2.5, x3 and Knob stretch only add
+more such runs. Not guarded on the page; a run refused this way changes nothing else.
 
 **`bots-beyond.mjs`** (new): 408 runs (132 on nights 51 to MAX_SAFE_INTEGER, 36 corner stacks at reach 1 and 4, 240 random stacks with
 random knobs for knobs) in 3 s: all 408 end, every number finite; slowest 991 s of river. Bots past 50 (24 seeds, owner loadout / new):
@@ -3112,22 +3115,25 @@ night 51 22/2, 75 19/6, 150 18/2, 1000 16/1, 100000 15/1; bots overstate a human
 
 **Frame time** (`perf.mjs`, 414x774, CPU x6, 2D, median rAF ms): none 2.8 to 3.0; wire 3.1; invert+ink 3.3; pixel x16 3.2; turned 2.7;
 giant x4 3.1; stars 2000 4.2 (four batched paths; 4.4 before); flies+paint+whale+duck 3.3; wire+invert+pixel x4+turned+giant x4 3.2;
-everything at once 5.1 (p95 7.6). Only Stars 2000 and everything-at-once pass +1 ms. CSS filter and transform run in the compositor
-and are not in rAF time. The frame interval is 66.7 ms in every cell, so it does not tell the stacks apart.
+everything at once 5.1 (p95 7.6), +2.1 to +2.3 ms: at or just over the "about 2 ms" line. Stars 2000 is +1.2 to +1.4. CSS filter and
+transform (Colours, Flip, Pixels' upscale) run in the compositor: not in rAF time, and not measured. The frame interval is 66.7 ms in every cell, so it does not tell the stacks apart.
 
 **D. A blind player's leftovers.**
 1. Skittish darting is now visible: `mods/draw.js` draws, for each ember within NEAR of the bow that has moved since it came in, a
    streak from where it came in and a chevron the way it goes (looks only; a WeakMap in draw.js, nothing in the river).
 2. "Multiplayer" and "Your nights" on their box borders: kept. They are round sixteen's fieldset legends, which save a line at 360x640.
-3. The faint orange streak at the left edge near y≈297 (Settings, Board, Shop): not reproduced at 360x640 in Chromium on a fresh save;
-   not fixed. Open.
+3. The faint orange streak at the left edge near y≈297 (Settings, Board, Shop): not reproduced; looked for at 360x640 in Chromium on a
+   fresh save, by eye on the full screen and a 60x80 crop at the left edge; then on a Pixel 7 profile after a played run (night 5, out of
+   light), scanning the left 8 px of each screen for orange pixels: none. Not fixed. Open.
 4. A reload mid-tutorial now resumes: each lesson reached is kept in `lantern-tutor-at`; a reload offers How to play again ("Pick up the
-   practice where you left it?") and Yes starts at that lesson. Ending, skipping or No sets it back to 0.
+   practice where you left it?") and Yes starts at that lesson. Ending, Skip, No, Escape on that card, or Menu from the paused practice
+   set it back to 0. `tutorial.test.mjs` starts a practice cold at each lesson 1 to 5 (two seeds) and runs it to the end with no repeat.
 
 **Tests changed on purpose.** round16: GROUPS gains 'beyond'. round17: the schedule adds hull 50 and boulders 14; "no range row yet"
 became "by night 50 every step is open"; the drought range test (its own row at dawn 20) uses the codes without x4 and x0.1, and
 its dawn 20 now also names Fireflies. round18: the R17-link test leaves out round 18-B's steps, Hull and Boulders. Phone round seventeen: 14
-steppers (Boulders). New phone check `lantern round eighteen-B` fails on origin/main c5e90b7d ("night 50 beaten: the beyond group";
+steppers (Boulders), and Boulders waits for dawn 14 on a night-3 save; round sixteen: five groups on that save (Looks); round ten: the
+group order has Boulders after River speed; round six: the page loads tutorial.js v13 (its sim.js import was bumped). New phone check `lantern round eighteen-B` fails on origin/main c5e90b7d ("night 50 beaten: the beyond group";
 part 6 alone: "the practice is offered again").
 
 Unverified: prices and the beyond nights against people; the Turkish strings by a native speaker; frame time on a real phone; the
