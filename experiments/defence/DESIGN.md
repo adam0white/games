@@ -75,11 +75,26 @@ of traits, one slot (a second at five marks). Pick before any site; change freel
 Supply: each mark on the site before sends +1 starting protein (at most +3). Nothing else carries: protein, pools and
 in-run memory start fresh at every site. The baseline (no trait, no supply) must hold every site.
 
-## Story *(builder's)*
+## Story (Round 7)
 
-One child, Mira, on one day: a plum eaten unwashed off a market stall (gut), a sneeze at the next desk (airway), a fall
-from a mulberry tree (skin). The voice is the oldest memory cell in the marrow. Two short lines sit over the top of the
-field during the first calm of a site (they never block a tap), one line on the end card. No advice, no diagnosis.
+Mira spends one day moving from the market to school, the mulberry tree, dinner and bed. Five opening cards show Mira
+and the plum, introduce the oldest cell in her bone marrow and the memory the player directs, then show the vessel at
+the end of each path and what a leak costs. The last opening card moves into the gut lining.
+
+| Place | Before play | After a hold |
+|---|---|---|
+| Gut lining | Germs from the plum have two paths and leave protein the collector can bring home. | The first attackers leave something useful. Mira's classmate draws a breath. |
+| Airway | A sneeze brings coated germs. Mira's breath changes their speed. | The cells find places to work through the breathing cycle. School lets out. |
+| Scraped knee | A branch breaks. The scrape has three openings that close from the edges. | The cells hold the remaining opening as the edges draw closer. A tooth moves at dinner. |
+| Gum | Mira loses her tooth. Germs shelter under a thin film an Eater can peel. | The gum holds. Mira puts the tooth in a cup beside her bed. |
+| Eye | A speck gets into her eye. Tears can change a germ's path. A Marker can keep it on its route. | The cells hold both paths and Mira can leave her eye alone. |
+
+A loss gets one short card that gives the player time to try again. The final hold continues into Mira falling asleep.
+Her knee still needs time to heal. The player keeps the day's memory for her cells. Both languages follow the same
+sequence. Story cards can be skipped or turned off. Story on the map and in the field guide can replay the opening.
+
+The field guide adds a short memory of Mira's day to selected cells and germs after the player meets them. It uses the
+guide's existing discovery state and adds no unlocks or campaign fields of its own.
 
 ## Wildcard: a second chance
 

@@ -7,6 +7,37 @@ Built 2026-11-30 on branch exp/defence from DESIGN.md. Address: /defence/. Liste
 (`fresh`) and in experiments/experiments/catalog.js (EXPERIMENTS), not in the small games. First playable slice: one
 rung (the gut lining), 8 waves, a win, a loss, and a locked next rung (organ) on the end card.
 
+## Round 7 (0.6.0)
+
+Mira’s day now opens on five illustrated cards and continues before and after each place. A loss gets a short
+card, and holding all five places closes the day. The map and field guide replay the opening. Story Cards
+defaults to On. Guide entries for ten met cells and pathogens add a line from the story.
+
+The first Gut run teaches with the actual field and tray controls. Guided Training defaults to Auto, which
+offers the course until Gut is held. Every step can be skipped and expires. The Signal lesson stays visible
+with hints off or a different pool selected. A small pool still gets an invitation by wave 3, and the first
+invitation holds play for at most 12 seconds. Later invitations leave waves running. The course continues
+with affordable counter-pools and Grow choices so someone who fills the whole board can use what they learned.
+
+Guard is called Shield in the tray. The first unlock points out the end of the path and says how long the
+shield lasts and what it stops. The vessel draws the active countdown and shows a block or expiry. The
+button fills to show remaining cooldown. The body map illustrates all five places in campaign order.
+The field adds layered tissue, clearer silhouettes, hit and eating feedback, and wave and result banners.
+
+The pass lines live in `check.mjs` as `r7a` through `r7f`. The hands-on opener filled all eight spots
+and held all tissue on seeds 3, 17 and 41. It gathered, grew and signalled by wave 3 on every seed.
+The 0.5.0 fixture preserved Gut marks, the Airway checkpoint and its results. All 243 Node checks passed.
+The mutation run caught all 212 variants. Both 40-seed bot runs returned the same complete output, including all
+five tables and the same 33 advisory OPEN lines. The simulation uses its original actions and rules throughout training.
+
+Tried one Marker correction plus growth on the all-Rusher filler board. It held 26 of 40 seeds. Pointing
+out a second Eater by the right tissue cell and continuing affordable growth held 45 of 45 in a separate
+controller sweep. A separate codex gave way to short notes in the existing guide.
+
+Nobody has viewed the Round 7 implementation in a browser. The lead’s walk covers the new cards, the
+map’s tap targets, training, and the shield states in both languages. The 8 ms field budget still needs a
+trace from a phone. See [the handoff report](../../DEFENSE-REPORT.md) for the screen list.
+
 ## Round 6 (2026-12-03, version 0.5.0)
 
 ### 1. Vessel guard

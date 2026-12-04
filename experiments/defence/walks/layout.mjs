@@ -1,12 +1,15 @@
 // Fix round for 0.4.0, cold play 8: what a phone showed cut or run together, measured in a real browser. The top bar's
 // captions (none over another, none under the pause button, none cut, "known" still there at 320 wide), the Signal
 // button's two lines inside the button, the Guard slot, the Mend button, the film counter on the gum, the pause panel's
-// last row on the screen, and the map's lines for the place just held. Runs are built with the game's own sim and stored the way the page stores them. Not run in CI.
-//   PLAYWRIGHT=<folder with playwright in node_modules> VW=320 VH=568 [LOC=tr-TR] [BROWSER=webkit] node layout.mjs <path to experiments> <shots dir> <tag>
+// last row on the screen, and the map's lines for the place just held. Round 7 adds the story, body map taps,
+// hands-on exercises, and vessel shield. Runs are built with the game's own sim and stored the way the page stores them. Not run in CI.
+//   PLAYWRIGHT=<folder with playwright in node_modules> VW=320 VH=568 [LOC=tr-TR] [BROWSER=webkit] [MOTION=reduce] node layout.mjs <path to experiments> <shots dir> <tag>
 // Prints one JSON result, an `errors [...]` line and a `failed [...]` line; exits 1 when anything is listed. One walk at a time.
 import { createServer } from 'node:http'; import { readFile } from 'node:fs/promises'; import { join, normalize } from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 const root = process.argv[2], out = process.argv[3], tag = process.argv[4] ?? 'a';
 const sim = await import(pathToFileURL(join(root, 'defence/sim.js'))), camp = await import(pathToFileURL(join(root, 'defence/campaign.js')));
+const { BODY_AT } = await import(pathToFileURL(join(root, 'defence/art.js')));
+const story = await import(pathToFileURL(join(root, 'defence/story.js')));
 const { newRun, act, step, toSave } = sim;
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', svg: 'image/svg+xml' };
 const server = createServer(async (req, res) => { let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)); if (p.endsWith('/')) p += 'index.html'; try { const b = await readFile(join(root, p)); res.writeHead(200, { 'content-type': types[p.split('.').pop()] ?? 'application/octet-stream', 'cache-control': 'no-store' }); res.end(b); } catch { res.writeHead(404); res.end(); } });
@@ -20,13 +23,27 @@ const held = ids => { const c = camp.fresh(); for (const id of ids) camp.record(
 // a full grown board at `wave`, every kind this place sends already known, signals burned: the widest the top bar gets
 const full = (id, wave, burned = 0) => { const s = newRun(3, {}, id), kinds = ['rush', 'mark', 'eat']; s.prot = 999; for (let n = 0; n < s.pools.length; n++) { act(s, { t: 'open', n, kind: kinds[n % 3] }); act(s, { t: 'grow', n, br: 'a' }); act(s, { t: 'grow', n, br: 'a' }); } while (s.wave < wave && s.phase !== 'lost' && s.phase !== 'won') step(s); for (const k of sim.SITES[id].foes) s.mem[k] = Math.max(s.mem[k] ?? 0, 3); if (burned) { s.stats.burned = burned; s.stats.signals = 3; s.vit -= burned; } s.prot = 137; s.ev.length = 0; return s; };
 try {
-  const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: 2, hasTouch: true, locale: process.env.LOC ?? 'en-US' });
+  const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: 2, hasTouch: true, locale: process.env.LOC ?? 'en-US', reducedMotion: process.env.MOTION === 'reduce' ? 'reduce' : 'no-preference' });
   const page = await ctx.newPage(); page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/404|ERR_|Failed to load resource/.test(m.text())) errs.push(m.text()); });
   await page.route('**/lab/**', r => r.fulfill({ status: 204, body: '' }));
   const shot = n => page.screenshot({ path: `${out}/${tag}-${n}.png` }), wait = ms => page.waitForTimeout(ms);
   const menu = () => page.waitForFunction(() => window.defenceState?.()?.screen === 'menu', null, { timeout: 30000 });
-  const start = async (store = {}) => { await page.goto(`${base}/defence/?test`); await page.evaluate(v => { localStorage.clear(); for (const [k, x] of Object.entries(v)) localStorage.setItem(k, x); }, store); await page.reload(); await menu(); await wait(400); };
+  const settings = { 'defence:set:story': 'off', 'defence:set:training': 'off' };
+  const storyOn = { 'defence:set:story': 'on' }, trainingOn = { 'defence:set:training': 'auto', 'defence:set:hints': 'off' };
+  const start = async (store = {}) => { await page.goto(`${base}/defence/?test`); await page.evaluate(v => { localStorage.clear(); for (const [k, x] of Object.entries(v)) localStorage.setItem(k, x); }, { ...settings, ...store }); await page.reload(); await menu(); await wait(400); };
   const run = s => ({ [sim.RUN_KEY]: JSON.stringify(toSave(s)) }), C = c => ({ [camp.CAMPAIGN_KEY]: JSON.stringify(c) });
+  const state = () => page.evaluate(() => window.defenceState());
+  const openScreen = name => page.waitForFunction(screen => window.defenceState().screen === screen, name);
+  const advance = (who, seconds) => page.evaluate(([bot, time]) => window.defenceAdvance(bot, time), [who, seconds]);
+  const playSeeded = async () => {
+    await page.evaluate(() => {
+      const { now } = Date, { random } = Math;
+      Date.now = () => 3;
+      Math.random = () => 0;
+      document.getElementById('play').addEventListener('click', () => { Date.now = now; Math.random = random; }, { once: true });
+    });
+    await page.tap('#play');
+  };
   // The top bar: every caption that shows, with its box; a caption is cut when its text is wider than its box or its
   // box leaves its stat's row; two collide when their boxes overlap; none may reach under the pause button.
   const bar = () => page.evaluate(() => {
@@ -78,6 +95,7 @@ try {
   must(await fits('#guard') === '', 'B: Guard and Signal do not fit together');
   await page.tap('#guard'); await wait(120);
   must(await page.$eval('#guardLabel', e => { const range = document.createRange(); range.selectNodeContents(e); return range.getClientRects().length === 1 && /14/.test(e.textContent); }), 'B: the active Guard timer wraps or is missing');
+  await shot('B-shield-active');
   // C. the pause panel: its last row is on the screen (or the panel scrolls to it)
   await page.touchscreen.tap(v.ox + 5, v.oy + 300 * v.s); await wait(200); await page.tap('#pause'); await wait(400);
   const lastRow = await page.evaluate(() => { const p = document.querySelector('#paused > div'), rows = [...p.querySelectorAll('button')].filter(e => !e.hidden && e.getBoundingClientRect().width > 0); const off = rows.filter(e => { const r = e.getBoundingClientRect(); const q = p.getBoundingClientRect(); return r.bottom > Math.min(innerHeight, q.bottom) - 2 || r.top < Math.max(0, q.top) - 0.5 || r.left < q.left - 0.5 || r.right > q.right + 0.5; }).map(e => e.id || e.className); return { n: rows.length, off, scrolls: p.scrollHeight > p.clientHeight + 1 }; });
@@ -92,6 +110,246 @@ try {
   await start(C(held(['gut']))); await page.tap('#mapButton'); await wait(500);
   res.mapBeat = await page.$$eval('#siteCard .beat.was', es => es.filter(e => getComputedStyle(e).display !== 'none').map(e => e.textContent)); must(res.mapBeat.length === (VH <= 620 ? 1 : 2), `E: the map shows ${res.mapBeat.length} lines of the place just held`);
   must(await page.$eval('#mapPlay', e => { const r = e.getBoundingClientRect(), q = document.querySelector('#map > div').getBoundingClientRect(); return r.width > 0 && r.bottom <= Math.min(innerHeight, q.bottom) + 0.5; }), 'E: Play on the map is cut off'); await shot('E-map');
+
+  const body = await page.locator('#bodyMap').boundingBox();
+  const bodyScale = Math.min(body.width / 200, body.height / 300);
+  res.bodyParts = [];
+  for (const id of sim.ORDER) {
+    const [x, y] = BODY_AT[id];
+    await page.touchscreen.tap(body.x + (body.width - 200 * bodyScale) / 2 + x * bodyScale,
+      body.y + (body.height - 300 * bodyScale) / 2 + y * bodyScale);
+    const selected = (await state()).mapSelected;
+    must(selected === id, `E: tapping ${id} on the body selected ${selected}`);
+    res.bodyParts.push(selected);
+  }
+
+  const textFits = selector => page.$eval(selector, el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height || !el.textContent.trim()) return 'missing text';
+    const clip = [...range.getClientRects()].some(r => r.width &&
+      (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5));
+    return clip || el.scrollWidth > el.clientWidth + 1 ? 'text outside its box' : '';
+  });
+  const storyCard = async (key, shotName) => {
+    await openScreen('story');
+    const scene = (await state()).story;
+    must(scene.key === key, `${shotName}: ${scene.key} instead of ${key}`);
+    for (const selector of ['#storyTitle', '#storyBody', '#storyProgress', '#storySkip', '#storyNext']) {
+      const problem = await textFits(selector);
+      must(!problem, `${shotName}: ${selector}: ${problem}`);
+    }
+    for (const selector of ['#storySkip', '#storyNext']) {
+      const b = await page.locator(selector).boundingBox();
+      must(b?.width >= 44 && b?.height >= 44 && b.x >= -0.5 && b.y + b.height <= VH + 0.5, `${shotName}: ${selector} outside its tap target`);
+    }
+    const image = await page.locator('#storyArt').boundingBox();
+    must(image?.height > 0 && image.y >= -0.5 && image.y + image.height < VH, `${shotName}: illustration not fully visible`);
+    await shot(shotName);
+  };
+
+  // F. Story replay still works with automatic cards switched off.
+  await page.tap('#mapStory');
+  await storyCard('story_open_1', 'F-map-replay');
+  await page.keyboard.press('ArrowRight');
+  must((await state()).story?.key === 'story_open_2', 'F: arrow key did not advance the story');
+  await page.tap('#storySkip');
+  await openScreen('map');
+  const met = held(['gut']);
+  camp.see(met, ['eat', 'bac']);
+  await start({ ...C(met), ...storyOn });
+  await page.tap('#guideButton');
+  must(await page.locator('#guideList .fieldNote').count() > 0, 'F: the met Eater lacks its story annotation');
+  await shot('F-guide-memory');
+  await page.tap('#guideStory');
+  await storyCard('story_open_1', 'F-guide-replay');
+  await page.tap('#storySkip');
+  await openScreen('guide');
+  await page.tap('#guideBack');
+  await page.tap('#optsButton');
+  for (const name of ['story', 'training']) {
+    const row = page.locator(`#menuOpts [data-setting="${name}"]`);
+    await row.scrollIntoViewIfNeeded();
+    must(await row.locator('button').count() === (name === 'story' ? 2 : 3), `F: ${name} missing options`);
+  }
+  await shot('F-story-training-options');
+
+  // G. The opening, transitions, loss, and closing. The completed chapters use actual wave and result events.
+  await start(storyOn);
+  await playSeeded();
+  for (const [i, card] of story.opening().entries()) {
+    await storyCard(card.key, `G-opening-${i + 1}`);
+    must((await state()).story?.total === 6, 'G: opening progress omitted the Gut card');
+    await page.tap(i === 1 ? '#storyArt' : '#storyNext');
+  }
+  for (const [i, id] of sim.ORDER.entries()) {
+    if (i > 0) {
+      await start({ ...C(held(sim.ORDER.slice(0, i))), ...storyOn, [story.OPENING_KEY]: '1' });
+      await playSeeded();
+    }
+    await storyCard(story.before(id)[0].key, `G-before-${id}`);
+    await page.tap('#storyNext');
+    await openScreen('play');
+    const end = await advance('sensible', 900);
+    must(end.result?.won === true, `G: sensible play failed to hold ${id}`);
+    if (!end.result?.won) continue;
+    if (process.env.MOTION !== 'reduce') await shot(`G-moment-held-${id}`);
+    const after = story.after(id, true, i === sim.ORDER.length - 1);
+    for (const [n, card] of after.entries()) {
+      await storyCard(card.key, n ? 'G-ending' : `G-after-${id}`);
+      await page.tap('#storyNext');
+    }
+    await openScreen('end');
+  }
+  await start({ ...storyOn, [story.OPENING_KEY]: '1' });
+  await playSeeded();
+  await openScreen('story');
+  await page.tap('#storySkip');
+  await openScreen('play');
+  const lost = await advance('tapone', 900);
+  must(lost.result?.won === false, 'G: the loss fixture did not lose');
+  if (process.env.MOTION !== 'reduce') await shot('G-moment-lost');
+  await storyCard(story.after('gut', false)[0].key, 'G-loss');
+  await page.tap('#storyNext');
+  await openScreen('end');
+
+  // H. Follow the first-run exercises by touch. Advance the game's clock only while waiting for waves and collection.
+  const tapPoint = ({ x, y }) => page.touchscreen.tap(x, y);
+  const choose = async n => {
+    const s = await state();
+    if (s.sel !== n && s.niches[n]) await tapPoint(s.niches[n]);
+  };
+  const clear = async () => {
+    const s = await state();
+    if (s.sel !== null) await tapPoint(s.niches[s.sel]);
+  };
+  const pressTwice = async id => { await page.tap(`#${id}`); await page.tap(`#${id}`); };
+  const lessonFit = async (name, button = null, point = false) => {
+    const problem = await textFits('#trainingText');
+    must(!problem, `${name}: training text ${problem}`);
+    must(await fits('#trainingSkip') === '', `${name}: Skip training is cut off`);
+    const s = await state();
+    const p = point ? s.trainingPoint : await page.locator(button ?? '#trainingSkip').boundingBox();
+    must(!!p, `${name}: missing marked control`);
+    if (!p) return;
+    const target = point ? p : { x: p.x + p.width / 2, y: p.y + p.height / 2 };
+    const covers = await page.evaluate(({ x, y, point, button }) => {
+      const hits = document.elementsFromPoint(x, y);
+      if (point && hits.some(el => ['trainingNote', 'card', 'toast'].includes(el.id))) return true;
+      return point ? hits[0]?.id !== 'c' : !hits[0]?.closest(button);
+    }, { ...target, point, button: button ?? '#trainingSkip' });
+    must(!covers, `${name}: a card covers the marked control`);
+    await shot(name);
+  };
+  const waitLesson = async (goal, captureWave = false) => {
+    for (let i = 0; i < 120; i++) {
+      const s = await state();
+      if (goal(s.training)) return s.training;
+      if (s.screen !== 'play') throw new Error('training run ended before the requested step');
+      const a = s.training?.action;
+      if (a?.t === 'grow') { await choose(a.n); await pressTwice('p_grow'); }
+      else if (a?.t === 'open') { await choose(a.n); await pressTwice('p_' + a.kind); }
+      else if (a?.t === 'swap') {
+        await choose(a.n); await page.tap('#p_swap'); await pressTwice('p_' + a.kind);
+      } else if (s.wave > 0 && !a && s.prot >= sim.COST.rush && s.training?.key !== 'watch') {
+        const free = s.pools.findIndex(p => p === null);
+        if (free >= 0) { await choose(free); await pressTwice('p_rush'); }
+      }
+      const next = await advance('idle', 1);
+      if (captureWave && s.wave === 0 && next.wave === 1) await shot('H-wave-start');
+      await wait(30);
+    }
+    throw new Error('the requested training step never appeared');
+  };
+  const action = t => lesson => lesson?.action?.t === t;
+  const teaching = key => lesson => lesson?.key === key;
+
+  await start(trainingOn);
+  await playSeeded();
+  await openScreen('play');
+  const first = await waitLesson(action('open'));
+  await lessonFit('H-open-spot', null, true);
+  await choose(first.action.n);
+  await lessonFit('H-open-control', '#p_eat');
+  await pressTwice('p_eat');
+  await waitLesson(teaching('watch'));
+  await lessonFit('H-watch', null, true);
+  await waitLesson(action('aim'), true);
+  await clear();
+  await lessonFit('H-collector', null, true);
+  await tapPoint((await state()).trainingPoint);
+  await page.waitForFunction(() => window.defenceState().training?.key === 'gather');
+  await lessonFit('H-gather', null, true);
+  const growing = await waitLesson(action('grow'));
+  await choose(growing.action.n);
+  await lessonFit('H-grow', '#p_grow');
+  await pressTwice('p_grow');
+  const signal = await waitLesson(action('signal'));
+  await choose(signal.action.n);
+  await lessonFit('H-signal', '#p_signal');
+  const holdButton = await page.locator('#p_signal').boundingBox();
+  await page.mouse.move(holdButton.x + holdButton.width / 2, holdButton.y + holdButton.height / 2);
+  await page.mouse.down();
+  await wait(1000);
+  await page.mouse.up();
+  const signalled = await state();
+  must(signalled.zones > 0 && signalled.wave < 6, 'H: holding Signal did not turn it on before wave 6');
+  await waitLesson(action('preview'));
+  await lessonFit('H-preview', '#wavePreview');
+  await page.tap('#wavePreview');
+  await lessonFit('H-preview-read', '#wavePreview');
+  await page.tap('#wavePreview');
+  await waitLesson(action('call'));
+  await clear();
+  await wait(550); // the tray returns the status control with a short tap-through guard
+  await lessonFit('H-call', '#status');
+  const calledFrom = (await state()).wave;
+  await page.tap('#status');
+  await lessonFit('H-call-confirm', '#status');
+  await page.tap('#status');
+  await page.waitForFunction(wave => window.defenceState().wave > wave, calledFrom);
+  await page.waitForFunction(() => localStorage.getItem('defence:training:done:v1') === '1');
+
+  await start(trainingOn);
+  await playSeeded();
+  await openScreen('play');
+  await choose((await waitLesson(action('open'))).action.n);
+  const beforeSkip = await page.locator('#p_eat').boundingBox();
+  await page.tap('#trainingSkip');
+  const afterSkip = await page.locator('#p_eat').boundingBox();
+  must(!(await state()).training && JSON.stringify(beforeSkip) === JSON.stringify(afterSkip), 'H: skipping training moved the build control or left a lesson open');
+
+  // I. Shield unlock, block, and expiry. A spawned capsule starts a few seconds before the vessel.
+  const trained = full('gut', 8);
+  await start({ ...run(trained), ...trainingOn, 'defence:training:run:v1': JSON.stringify({ seed: trained.seed, status: 'active' }) });
+  await page.tap('#play');
+  await openScreen('play');
+  await page.waitForFunction(() => window.defenceState().training?.key === 'guard');
+  await lessonFit('I-shield-unlock', '#guard');
+  const vessel = (await state()).trainingPoint;
+  must(vessel !== null && vessel.y > VH / 2 && vessel.y < VH - 96, 'I: the training ring misses the visible vessel');
+  const block = full('airway', 4);
+  sim.spawnFoe(block, 'cap', 0, sim.laneLength(0, 'airway') - 52);
+  const blockFixture = structuredClone(block);
+  must(act(blockFixture, { t: 'guard' }), 'I: the block fixture cannot shield the vessel');
+  for (let i = 0; i < 10 * sim.TPS && !blockFixture.guard?.used; i++) step(blockFixture);
+  must(blockFixture.guard?.used, 'I: the capsule cannot reach this fixture’s shield');
+  await start({ ...C(held(['gut'])), ...run(block) });
+  await page.tap('#play');
+  await openScreen('play');
+  await page.tap('#guard');
+  await page.waitForFunction(() => /(?:blocked|önledi|durdurdu)/i.test(document.getElementById('guardNotice').textContent));
+  await shot('I-shield-blocked');
+
+  const expires = full('airway', 4);
+  await start({ ...C(held(['gut'])), ...run(expires) });
+  await page.tap('#play');
+  await openScreen('play');
+  await page.tap('#guard');
+  await advance('idle', sim.GUARD.secs);
+  await page.waitForFunction(() => /(?:faded|söndü)/i.test(document.getElementById('guardNotice').textContent));
+  await shot('I-shield-expired');
 } catch (e) { bad.push(`the walk broke: ${e.message.split('\n')[0]}`); }
 await browser.close(); server.close();
 console.log(JSON.stringify(res, null, 1)); console.log('errors', JSON.stringify(errs)); console.log('failed', JSON.stringify(bad));
