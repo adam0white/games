@@ -1873,7 +1873,7 @@ function begin({ replay, challenge = null } = {}) {
   const metaWas = Mods.meta(); if (challenge) Mods.setMeta(Mods.META_DEF);
   // Round twenty-one: a roll is checked by the bot on this river's seed first (roll.js); Same roll (a replay of a rolled run) keeps it.
   const roll = story && !challenge && !replay && beyondOpen() && V.random === 'on' ? rollNight(runSeed, runNight, abilities) : null, rolled = roll?.pick ?? null;
-  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : rolled ?? modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.rolled = Boolean(rolled) || Boolean(replay?.rolled); s.rollTries = roll?.tries ?? 0; s.reward = Mods.reward(run.pick, story && !challenge ? grant : null);
+  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : rolled ?? modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.rolled = Boolean(rolled) || Boolean(replay?.rolled); s.rollTries = roll?.tries ?? 0; s.reward = Mods.reward(run.pick, story && !challenge ? grant : null, story ? runNight : null);
   // round seventeen: a pick of knob steps
   s.pushed = story && !metaPlain(Mods.meta()); if (challenge) Mods.setMeta(metaWas); toys.paint.length = toys.trail.length = 0; toys.duck = null;
   duetFingers.clear(); $('modSpark').hidden = !run.ids.includes('spark'); $('modHud').hidden = !run.ids.length;
@@ -1979,7 +1979,8 @@ const LEAST = 3;
 // at. Reward ceiling and floor reach only a run that got to dawn; any other run is held between ×0.2 and ×5 (Mods.paid).
 const runX = () => Mods.paid(s.reward ?? 1, s.over === 'dawn');
 // Round nineteen: the least a run pays scales with a total under ×1 (a stack near ×0 that sinks in seconds must not bank 3 a run).
-function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.share ?? 1) * runX()); s.leastN = Math.round(least * Math.min(1, runX())); s.banked = runX() < 0 ? got : Math.max(s.leastN, got); s.least = s.banked > got; liveBank(); bank = Math.max(0, bank + s.banked); store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
+// Round twenty-one: a run with a pick needs progress for the least (Mods.banked: none under a tenth of the river, all of it from half).
+function bankRun(least = 0) { const b = Mods.banked(s.taken * boon() * (mod?.share ?? 1), s.reward ?? 1, s.over === 'dawn', progress(s), least, Object.keys(s.pick ?? {}).length > 0); s.leastN = b.leastN; s.banked = b.banked; s.least = b.least; liveBank(); bank = Math.max(0, bank + s.banked); store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
 // The melody share (embers caught of embers passed, with music on) stays in the lab record but is not shown: it repeated the embers row.
 function resultStats({ riverSeconds, embersCaught, embersPassed, grazes, hearts, beat, bestNightPct, bestDareScore, dayBest }) {
   const rows = {
@@ -2081,7 +2082,8 @@ function finish() {
   $('warn').classList.remove('on');
   const won = s.over === 'dawn', why = !won && t(['dark', 'bank', 'ice', 'log', 'pool', 'geyser', 'isle'].includes(s.over) ? `why_${s.over}` : 'why_rock');
   // Round nineteen: a stack under ×0 burns embers (Mods.totalOf); the bank never goes under 0 and the least a run pays does not hold.
-  const gained = t(s.banked < 0 ? 'gainedBurn' : s.least ? 'gainedLeast' : s.banked > s.taken ? 'gainedBonus' : s.banked === 1 ? 'gained1' : 'gained', { n: s.banked < 0 ? -s.banked : s.banked, taken: s.taken, bank, least: s.leastN ?? LEAST });
+  // Round twenty-one: the card says why a night burned (all it caught if it sank, half at dawn).
+  const gained = t(s.banked < 0 ? 'gainedBurn' : s.least ? 'gainedLeast' : s.banked > s.taken ? 'gainedBonus' : s.banked === 1 ? 'gained1' : 'gained', { n: s.banked < 0 ? -s.banked : s.banked, taken: s.taken, bank, least: s.leastN ?? LEAST }) + (s.banked < 0 ? ` ${t('modsBurnRule')}` : '');
   const story = !mod && !tower && !endless && !s.dare;
   // Round eighteen-B: with More nights on, a dawn on night 50 or later opens the night `more` ahead.
   const nextNight = story && won ? (s.stage < NIGHTS ? s.stage + 1 : moreOn() ? s.stage + Number(V.more) : 0) : 0;
@@ -2999,7 +3001,7 @@ const modToggle = (id, on = !modSet(id)) => modStep(id, on ? Mods.byId[id].legac
 function modTile() {
   const p = modPick(), n = Object.keys(p).length, el = $('modesNow');
   // Round eighteen-A: before night 4 only the easy steps are open, so the tile says Preview.
-  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsPreview', { n: MODS_FROM }) : n ? t('modsOn', { n, x: totalX(Mods.reward(p, grant)) }) : t('modsOff');
+  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsPreview', { n: MODS_FROM }) : n ? `${t('modsOn', { n, x: totalX(Mods.reward(p, grant, stage)) })}${Mods.reward(p, grant, stage) < 0 ? ` ${t('modsBurnRule')}` : ''}` : t('modsOff');
   el.classList.toggle('on', n > 0);
 }
 const cardOpts = () => ({ gentle: riverRule() === 'gentle', reborn, free: grant });
@@ -3047,12 +3049,17 @@ function ladderOf(m, code) {
   return cs;
 }
 // A step's price on its row, as round nineteen wrote it: a bought step or a moot one is ×1 with its own factor struck through beside it.
+// Round twenty-one: a step can be moot beside Grip or on night 1 too (Mods.mootBy), and Flame life beside a faster river costs less
+// (Mods.priceIn); the row says which, on the night the sheet shows.
 function priceOn(x, m, code, p) {
-  const own = Mods.price(m.id, code), moot = Mods.moot(p, m.id, code), free = moot ? 1 : Mods.price(m.id, code, grant);
+  const own = Mods.price(m.id, code), by = Mods.mootBy(p, m.id, code, stage), free = by ? 1 : Mods.price(m.id, code, grant), inPick = by ? 1 : Mods.priceIn(p, m.id, code, grant, stage);
   const sw = Mods.SWITCH.includes(m.id);
-  x.textContent = moot ? '×1' : `×${fmtX(Mods.price(m.id, sw ? m.legacy : code, grant))}`; x.removeAttribute('aria-label');
-  if (!sw && own !== free) { const del = document.createElement('s'); del.textContent = `×${fmtX(own)}`; x.append(' ', del); x.setAttribute('aria-label', moot ? t('modsMootX', { x: fmtX(own), name: modName('spark') }) : t('modsBought', { x: fmtX(own) })); }
-  return moot ? 1 : sw ? Mods.price(m.id, m.legacy, grant) : free;
+  x.textContent = by ? '×1' : `×${fmtX(sw ? Mods.price(m.id, m.legacy, grant) : inPick)}`; x.removeAttribute('aria-label');
+  if (!sw && own !== inPick) {
+    const del = document.createElement('s'); del.textContent = `×${fmtX(own)}`; x.append(' ', del);
+    x.setAttribute('aria-label', by === 'night' ? t('modsMootNightX', { x: fmtX(own) }) : by ? t('modsMootX', { x: fmtX(own), name: modName(by) }) : inPick !== free ? t('modsBeside', { y: fmtX(inPick), x: fmtX(own), name: modName('pace') }) : t('modsBought', { x: fmtX(own) }));
+  }
+  return by ? 1 : sw ? Mods.price(m.id, m.legacy, grant) : inPick;
 }
 // The icon follows the step under the thumb: cool for a step that pays less, warm to red for one that pays more (a small live preview).
 const heatColour = f => (f < 1 ? '#8fd3ff' : f === 1 ? '' : f < 1.5 ? '#ffc066' : f < 3 ? '#ff8a3d' : '#ff5a3a');
@@ -3112,14 +3119,14 @@ function modRowBuild(m) {
   row.append(head, ctl, more);
   const sync = p => {
     const real = p[m.id] ?? m.def, code = preview?.mod === m.id ? preview.code : real, on = code !== m.def, full = modOpen(m.id), easy = Mods.easyCodes(m.id), open = real !== m.def || full || easy.length > 0;
-    const clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id, p[id])), q = preview?.mod === m.id ? Mods.pick({ ...p, [m.id]: code }) : p, moot = Mods.moot(q, m.id, code);
+    const clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id, p[id])), q = preview?.mod === m.id ? Mods.pick({ ...p, [m.id]: code }) : p, by = Mods.mootBy(q, m.id, code, stage), moot = Boolean(by);
     row.className = `modRow${sw ? ' sw' : ''}${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.step = real;
     const f = priceOn(x, m, code, q);
     kh.querySelector('.ic').style.color = heatColour(f);
     row.querySelector('.track')?.classList.toggle('easy', f < 1);
     const v = Mods.valueOf(m.id, sw ? m.legacy : code);
     nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(Mods.nightCard(stage, {}, {}, cardOpts()).sim, v).map(([k, w]) => `${t(k)} ${w}`).join(' · ') : '';
-    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t('modsMoot', { name: modName('spark') }) : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
+    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t(by === 'ice' ? 'modsMootIce' : by === 'night' ? 'modsMootNight' : 'modsMoot', { name: modName('spark') }) : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
     row.classList.toggle('note', Boolean(why.textContent));
     if (sw) { ctl.textContent = t(on ? 'optOn' : 'optOff'); ctl.setAttribute('aria-pressed', String(on)); ctl.disabled = !open; val.textContent = ''; return; }
     // Round twenty-one: under Knob stretch the row shows the value the run uses, the listed step struck through before it.
@@ -3207,7 +3214,7 @@ function sheetBuild(plan) {
 }
 // The bar: the total alone, coloured by its heat (sheet.js heat), and where it sits on the gauge; a total under ×0 says it burns embers.
 function modBar(p) {
-  const x = Mods.reward(p, grant), h = Sheet.heat(x, Mods.EASE), cls = `heat-${h}${x >= 5 ? ' danger' : ''}${x < Mods.EASE ? ' burn' : ''}`;
+  const x = Mods.reward(p, grant, stage), h = Sheet.heat(x, Mods.EASE), cls = `heat-${h}${x >= 5 ? ' danger' : ''}${x < Mods.EASE ? ' burn' : ''}`;
   const tot = $('modTotal'); tot.textContent = `×${fmtX(x)}`;
   if (x < 0) { const w = el('small'); w.textContent = ` ${t('modsBurns')}`; tot.append(w); }
   tot.className = cls; $('modBar').className = cls;
@@ -3320,13 +3327,13 @@ $('modsPresets').addEventListener('click', () => infoOpen($('modsPresets'), t('m
 // falls between ×0.7 and ×2.5, so a surprise is neither a free ride nor a wall; round twenty: a player whose own total is outside that band
 // gets a roll near it (sheet.js rollBand), with up to four knobs.
 function surprise(rand = Math.random) {
-  const open = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).map(m => m.id), now = Mods.reward(modPick(), grant);
+  const open = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).map(m => m.id), now = Mods.reward(modPick(), grant, stage);
   for (const [lo, hi] of [Sheet.rollBand(now), [0.7, 2.5]]) {
     const wide = lo > 2.5;
     for (let tries = 0; tries < (wide ? 2000 : 200); tries++) {
       const n = Math.min(open.length, 2 + (rand() < 0.5 ? 1 : 0) + (wide && rand() < 0.5 ? 1 : 0)), ids = [...open].sort(() => rand() - 0.5).slice(0, n), p = {};
       for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
-      const r = Mods.reward(p, grant);
+      const r = Mods.reward(p, grant, stage);
       if (Object.keys(Mods.pick(p)).length === n && r >= lo && r <= hi) return p;
     }
   }

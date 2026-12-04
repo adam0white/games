@@ -60,22 +60,25 @@ test('1: a stretched step is priced by the value it really gets; steps a bound b
 
 test('1: Reward ceiling reaches only a run that got to dawn; any other run banks at most ×5, and never more than its total', () => {
   assert.equal(typeof M.paid, 'function', 'mods/index.js paid');
-  assert.equal(M.paid(75, false), 5); assert.equal(M.paid(75, true), 75); assert.equal(M.LOST_CAP, 5);
+  // Round twenty-one: LOST_CAP is ×1 (a run that ends before dawn banks what it caught), and a dawn under ×0 burns half (NOTES.md).
+  assert.equal(M.paid(75, false), 1); assert.equal(M.paid(75, true), 75); assert.equal(M.LOST_CAP, 1);
   assert.equal(M.paid(0.01, false), 0.01); assert.equal(M.paid(0.01, true), 0.01);
-  assert.equal(M.paid(-0.1, false), -0.1); assert.equal(M.paid(-0.1, true), -0.1);
-  assert.equal(M.paid(1.7, false), 1.7);
+  assert.equal(M.paid(-0.1, false), -0.1); assert.equal(M.paid(-0.1, true), -0.05);
+  assert.equal(M.paid(1.7, false), 1);
   assert.match(page, /const runX = \(\) => Mods\.paid\(s\.reward \?\? 1, s\.over === 'dawn'\);/, 'the page banks at runX');
-  assert.match(page, /function bankRun\(least = 0\) \{ const got = Math\.round\(s\.taken \* boon\(\) \* \(mod\?\.share \?\? 1\) \* runX\(\)\);/);
+  assert.match(page, /function bankRun\(least = 0\) \{ const b = Mods\.banked\(s\.taken \* boon\(\) \* \(mod\?\.share \?\? 1\), s\.reward \?\? 1, s\.over === 'dawn', progress\(s\), least, Object\.keys\(s\.pick \?\? \{\}\)\.length > 0\);/);
   for (const lang of ['en', 'tr']) for (const k of ['modsLostRule', 'modsDawnRule']) assert.ok(tables[lang][k], `${k} in ${lang}`);
 });
 
 // The farm: banked embers a minute (embers caught times the factor paid; the page's LEAST floor of 3 a run is left out) by the competent
 // bot of mods-fit.mjs, pooled over seeds as sums, against the plain river on the same seeds.
+// Round twenty-one: banked as the page banks (Mods.banked, the least of 3 included), at the pick's total on that night (Mods.reward's
+// night: a shorter Flame life is moot on night 1).
 const SEEDS = 6;
 function rate(night, x, meta) {
   try {
-    M.setMeta(meta); const X0 = M.reward(x); let t = 0, b = 0, dawns = 0;
-    for (let i = 0; i < SEEDS; i++) { const o = F.ride(1 + i * 7919 + night, night, x, {}); t += o.t; b += o.taken * paid(X0, o.dawn); dawns += o.dawn; }
+    M.setMeta(meta); const X0 = M.reward(x, null, night), picked = Object.keys(M.pick(x)).length > 0; let t = 0, b = 0, dawns = 0;
+    for (let i = 0; i < SEEDS; i++) { const o = F.ride(1 + i * 7919 + night, night, x, {}); t += o.t; b += M.banked(o.taken, X0, o.dawn, o.progress, 3, picked).banked; dawns += o.dawn; }
     return { x: X0, perMin: b / (t / 60), dawns };
   } finally { M.setMeta({}); }
 }
@@ -88,7 +91,8 @@ const STRETCHED = {
 // Stacks over 4× that this round leaves as they are, each reported in NOTES "Round nineteen": ice+hull on night 1, which the bot never
 // takes to dawn but which catches embers fast before it sinks, so the lost-run ceiling of ×5 pays it about 4.1×. At ×1 stretch Flame life
 // ×0.33 banks 4.0× on night 1 (round seventeen's fit: the competent bot seldom runs the flame dry).
-const KNOWN = new Set(['1 ice+hull']);
+// Round twenty-one: with LOST_CAP at ×1 ice+hull banks 0.81× on night 1, so the list is empty.
+const KNOWN = new Set();
 test('1: no stretched stack banks 4× the plain river a minute on nights 1 and 3, but those reported', t => {
   const over = [];
   for (const night of [1, 3]) {
@@ -102,7 +106,8 @@ test('1: no stretched stack banks 4× the plain river a minute on nights 1 and 3
   assert.deepEqual(over.filter(o => !KNOWN.has(o)), [], 'stacks over 4× the plain rate');
 });
 
-// The reviewer's fast-death farm: a stack the bot never takes to dawn, at Reward ceiling ×75. Such a run now pays at most ×5.
+// The reviewer's fast-death farm: a stack the bot never takes to dawn, at Reward ceiling ×75. Such a run now pays at most ×5 (round
+// twenty-one: ×1).
 test('1: a stack that dies before dawn at Reward ceiling ×75 banks under 4× the plain river a minute', t => {
   for (const night of [1, 3]) {
     const base = rate(night, {}, {}).perMin;
@@ -326,7 +331,8 @@ test('D: Knob stretch under ×1 squeezes every step towards its default; prices 
 
 // B: a bought (granted) step is ×1, with its own factor struck through beside it; Hearts' default says what it is.
 test('B: a bought step shows ×1 and its own factor struck through; the Hearts default names itself in both languages', () => {
-  assert.match(page, /const own = Mods\.price\(m\.id, code\), moot = Mods\.moot\(p, m\.id, code\), free = moot \? 1 : Mods\.price\(m\.id, code, grant\);/);
+  // Round twenty-one: a step can also be moot beside Grip or on night 1, and Flame life costs less beside a faster river (Mods.mootBy, priceIn).
+  assert.match(page, /const own = Mods\.price\(m\.id, code\), by = Mods\.mootBy\(p, m\.id, code, stage\), free = by \? 1 : Mods\.price\(m\.id, code, grant\)/);
   assert.match(page, /document\.createElement\('s'\)/);
   for (const l of ['en', 'tr']) assert.ok(tables[l].modsBought.includes('{x}'), `modsBought in ${l}`);
   const label = M.byId.oneheart.label('x1');
@@ -337,7 +343,7 @@ test('B: a bought step shows ×1 and its own factor struck through; the Hearts d
 // C. "X5 is reached too easily" and "Allow more than x5 and less than 0.2 or slightly negative like x-0.1": harder factors stack with less
 // weight each, totals run from ×-0.1 to ×25, and under ×0.2 an easy stack runs into ease debt and burns embers.
 test('C: totals stack harder factors with less weight, run from ×-0.1 to ×25, and burn embers under ×0', () => {
-  assert.deepEqual([M.FLOOR, M.CAP, M.EASE, M.LOST_CAP], [-0.1, 25, 0.2, 5]);
+  assert.deepEqual([M.FLOOR, M.CAP, M.EASE, M.LOST_CAP], [-0.1, 25, 0.2, 1]);
   assert.equal(M.totalOf([]), 1); near(M.totalOf([3]), 3, 'one harder factor'); near(M.totalOf([0.5]), 0.5, 'one easier factor');
   const norm = fs => Math.exp(fs.reduce((a, f) => a + Math.log(f) ** M.HARD, 0) ** (1 / M.HARD));
   near(M.totalOf([2, 3]), Math.round(100 * norm([2, 3])) / 100, 'harder factors add as a HARD-norm of their logarithms', 1e-12);
@@ -358,7 +364,9 @@ test('C: totals stack harder factors with less weight, run from ×-0.1 to ×25, 
   assert.deepEqual(X.BEYOND.floor, { kind: 'run', def: '-0.1', steps: ['0.2', '0.1', '0.05', '0.01', '-0.1', '-0.25', '-0.5', '-1'] }, 'old floors keep their steps');
   // The page: a total under ×0 says it burns embers; the bank never goes under 0, and the least a run pays does not hold.
   assert.match(page, /const totalX = x => `\$\{fmtX\(x\)\}\$\{x < 0 \? ` \$\{t\('modsBurns'\)\}` : ''\}`;/);
-  assert.match(page, /s\.leastN = Math\.round\(least \* Math\.min\(1, runX\(\)\)\); s\.banked = runX\(\) < 0 \? got : Math\.max\(s\.leastN, got\);/);
+  // Round twenty-one: the page banks through Mods.banked, which keeps this rule and adds that a pick needs progress for the least.
+  assert.match(page, /s\.leastN = b\.leastN; s\.banked = b\.banked;/);
+  assert.equal(M.banked(40, -0.05, false, 1, 3).banked, -2, 'a total under 0 burns and the least does not hold');
   assert.match(page, /bank = Math\.max\(0, bank \+ s\.banked\);/);
   for (const l of ['en', 'tr']) for (const k of ['modsBurns', 'gainedBurn']) assert.ok(tables[l][k], `${k} in ${l}`);
 });
@@ -384,9 +392,10 @@ test('C: no near-zero or negative stack banks faster than the plain river', t =>
     for (let i = 0; i < SEEDS; i++) { const o = F.ride(1 + i * 7919 + night, night, {}, {}); bt += o.t; bb += Math.max(3, o.taken); }
     const base = bb / (bt / 60);
     for (const [name, x] of Object.entries(EASY)) {
+      // Round twenty-one: banked as the page banks (Mods.banked).
       const X0 = M.reward(x); let tt = 0, b = 0;
       assert.ok(X0 < M.EASE, `${name}: ×${X0}`);
-      for (let i = 0; i < SEEDS; i++) { const o = F.ride(1 + i * 7919 + night, night, x, {}); tt += o.t; const got = Math.round(o.taken * M.paid(X0, o.dawn)); b += X0 < 0 ? got : Math.max(Math.round(3 * Math.min(1, X0)), got); }
+      for (let i = 0; i < SEEDS; i++) { const o = F.ride(1 + i * 7919 + night, night, x, {}); tt += o.t; b += M.banked(o.taken, X0, o.dawn, o.progress, 3).banked; }
       const k = b / (tt / 60) / base;
       t.diagnostic(`night ${night} ${name}: ×${X0}, ${(b / (tt / 60)).toFixed(1)} a minute against ${base.toFixed(1)} (${k.toFixed(2)}×)`);
       assert.ok(k < 1, `${name} on night ${night}: ${k.toFixed(2)}× the plain river`);
@@ -403,6 +412,7 @@ test('C: a harder Embers step beside Spark is moot and pays ×1', () => {
   near(M.reward({ drought: 'x0.1' }), M.price('drought', 'x0.1'), 'without Spark it pays as ever');
   assert.ok(M.reward({ spark: 'on', drought: 'x4' }) < M.reward({ spark: 'on' }), 'more embers beside Spark still pay less');
   assert.ok(!M.moot(M.pick({ spark: 'on', drought: 'x4' }), 'drought', 'x4') && !M.moot(M.pick({ drought: 'x0.1' }), 'drought', 'x0.1'));
-  assert.match(page, /moot = Mods\.moot\(p, m\.id, code\)/); assert.match(page, /moot \? t\('modsMoot'/);
+  // Round twenty-one: Mods.mootBy names the knob that makes a step moot.
+  assert.match(page, /by = Mods\.mootBy\(p, m\.id, code, stage\)/); assert.match(page, /moot \? t\(by === 'ice' \? 'modsMootIce' : by === 'night' \? 'modsMootNight' : 'modsMoot'/);
   for (const k of ['modsMoot', 'modsMootX']) for (const l of ['en', 'tr']) assert.match(tables[l][k] ?? '', /\{name\}/, `${l} ${k}`);
 });
