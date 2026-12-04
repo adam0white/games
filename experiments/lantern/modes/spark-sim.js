@@ -8,7 +8,8 @@
 // (the run cannot end 'dark'); and on the short early nights `s.over` is set to 'dawn' when the boat has come the night's
 // share of the river (config().length). Everything else is Lantern's own step. The layer never draws from Lantern's random streams
 // (s.r, s.q), so a seed gives the same river here as in Lantern.
-import { create, step, centre, half, boat, progress, nightPace, GOAL, DT } from '../sim.js?v=23';
+import { create, step, centre, half, boat, progress, nightPace, GOAL, DT } from '../sim.js?v=24';
+import { grade } from '../../kit/curve.js?v=1';
 export { centre, half, boat, progress, GOAL, DT };
 
 export const NIGHTS = 6;
@@ -28,6 +29,11 @@ const STAR = 0.07;              // star cell size in river units; one star a cel
 const BANK = 0.05;              // bank sample spacing
 const FLARE = 0.65;             // how far a Flare lights round the boat
 
+// Speed (round fifteen, owner-approved review F19: the steps between nights grew from 0.078 to 0.092): the river's speed factor
+// (story pace times flow, before Spark's calm) runs from SPEED_FIRST on night 1 to SPEED_LAST on night 6 along the kit's log grade, so
+// each step is a little smaller than the one before. The ends are the old nights 1 and 6; the hazards each night brings are unchanged.
+export const SPEED_FIRST = 0.75, SPEED_LAST = 1.175, SPEED_HALF = 5;
+export const sparkSpeed = n => SPEED_FIRST + (SPEED_LAST - SPEED_FIRST) * grade(n - 1, SPEED_HALF) / grade(NIGHTS - 1, SPEED_HALF);
 // The ramp: Lantern's river gets busier; early flow is slower, fireflies thin out, stars thin out
 // (more empty cells, so a hole is less surely a rock), thunder comes less often, and the spare hearts go.
 export function config(n) {
@@ -37,7 +43,7 @@ export function config(n) {
     n, stage: STAGE[n],
     hearts: n <= 5 ? 2 : 1,   // Lantern's 'hearts' stat: spare lives (3 lives on nights 1–5, then 2)
     length: [0, 0.5, 0.55, 0.6, 0.65, 0.75, 0.9][n], // share of Lantern's river before dawn: the first nights are short
-    flow: 0.75 + 0.25 * k,                  // keep the first night long without entering its moving-rock section
+    flow: sparkSpeed(n) / (1 + 0.035 * (n - 1)), // the speed factor above over the old story pace; night 1 stays 0.75, long without its moving-rock section
     calm: 3,                               // Lantern's base calm stat: 12% slower, before the flow multiplier
     fly: 0.55 + 0.2 * k,                   // river units between firefly rows
     empty: 0.5 + 0.1 * k,                 // share of star cells with no star

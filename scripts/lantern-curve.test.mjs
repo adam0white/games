@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import {
   centre, climbPace, create, DT, GOAL, gradeOf, half, level, narrowing, nightPace, pace,
   spacingDivisor, step, swingChance, towerStage,
-} from '../experiments/lantern/sim.js?v=23';
-import { create as createDuet, speed as duetSpeed } from '../experiments/lantern/modes/duet-sim.js?v=8';
-import { start as startSpark, tick as tickSpark } from '../experiments/lantern/modes/spark-sim.js?v=8';
+} from '../experiments/lantern/sim.js?v=24';
+import { create as createDuet, speed as duetSpeed } from '../experiments/lantern/modes/duet-sim.js?v=9';
+import { start as startSpark, tick as tickSpark } from '../experiments/lantern/modes/spark-sim.js?v=9';
 
 const story = n => create(1, n);
 const tower = climb => ({ ...create(1, towerStage(climb), 'tower', undefined, {}, climb), climb });

@@ -7,7 +7,7 @@
 //
 // Everything read from a link reaches the page as text only (textContent, canvas fillText, an input's value); nothing from it is
 // ever parsed as HTML or put in an attribute that is run.
-import { create, GOAL, DT } from '../sim.js?v=23';
+import { create, GOAL, DT } from '../sim.js?v=24';
 import { drag } from '../../kit/drag.js?v=2';
 import { hint } from '../../kit/hint.js?v=4';
 import { read, write } from '../../kit/save.js';
@@ -15,7 +15,7 @@ import { settings } from '../../kit/settings.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
 import { langLabel } from '../../kit/lang.js';
-import { t, lang } from '../words.js?v=25';
+import { t, lang } from '../words.js?v=26';
 import * as link from './flame-link.js';
 import { createRun, step, newChain, followEmbers, PACES, DIFFICULTIES } from './flame-sim.js';
 import { createView } from './flame-top.js';

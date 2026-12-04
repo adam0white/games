@@ -2,9 +2,9 @@
 // unchanged) under the spark layer (./spark-sim.js); this file draws the dark river, plays the spark sounds, reads the spark input
 // and keeps Spark's own save. index.html owns the run: steering, hearts, embers and the bank, the boat's looks, crashes, victories,
 // pause and the end card. How a mode plugs in is in ../NOTES.md ("How a mode plugs in").
-import { start, tick, view, stars, murmur, rating, reach, centre, half, NIGHTS, TIN_MAX, RING_MAX } from './spark-sim.js?v=8';
+import { start, tick, view, stars, murmur, rating, reach, centre, half, NIGHTS, TIN_MAX, RING_MAX } from './spark-sim.js?v=9';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
-import { t } from '../words.js?v=25';
+import { t } from '../words.js?v=26';
 import { mark, TINT, stone } from '../looks.js?v=6';
 
 // Save. lantern-mode-spark:save is { v: 1, best: highest night open, stars: { night: 0..3 }, played: runs }.
@@ -61,7 +61,7 @@ export function mode(page) {
   const css = document.createElement('style'); css.textContent = STYLE; document.head.append(css);
   const btn = document.createElement('button'); btn.id = 'sparkBtn'; btn.style.setProperty('--fire', '255,180,90'); btn.innerHTML = STAR_SVG + '<b>8</b>'; document.body.append(btn);
   const badge = btn.querySelector('b');
-  // Round thirteen (a11y F19): the near-rock murmur tells side and distance by sound only. With no running sound, a still label
+  // Round thirteen (a11y F19): the near-rock murmur tells side and distance by sound only. A still label (round fifteen: always, sound or not)
   // above the button says Rock left, ahead or right at the level that makes the button call (0.5), and a screen reader hears it.
   const near = document.createElement('div'); near.id = 'sparkNear'; near.setAttribute('role', 'status'); document.body.append(near);
   let nearSide = '';
@@ -144,6 +144,8 @@ export function mode(page) {
   }
   function react(ev) { // the page has already played its own sound for the event; these are Spark's
     const s = e.s;
+    // Round fifteen (the lab had no Spark events): a spark, an empty tin and a tin topped up go in the run's record, with the tin and the reach.
+    if (ev === 'spark' || ev === 'empty' || ev === 'ember') { try { page.rec?.event(`spark_${ev}`, { tin: e.tin, used: e.used, reach: Math.round(reach(e) * 100) }); } catch { /* recording never breaks a game */ } }
     if (ev === 'spark') { page.tone(1900, 0.09, 0.07, 'square', 900); page.noise(0.09, 0.22, 4200); setTimeout(() => page.tone(1318.5, 0.6, 0.05, 'triangle'), 30); burst(s.x, s.y, 22, fire(), 0.9); squash = 1; }
     if (ev === 'empty') { page.tone(140, 0.12, 0.12, 'square'); page.say(t('sparkEmpty'), 1300); }
     if (ev === 'ember') { burst(s.x, s.y, 14, '255,160,70', 0.5); page.say(e.tin >= TIN_MAX ? t('sparkFull') : t('sparkPlus'), 900); }
@@ -167,7 +169,7 @@ export function mode(page) {
   function frame(dt, now, playing) {
     squash = Math.max(0, squash - dt * 5); shake = Math.max(0, shake - dt * 2.5); red = Math.max(0, red - dt * 2.5);
     for (const p of bits) { p.x += p.vx * dt * 0.25; p.y += p.vy * dt * 0.25; p.vx *= 0.96; p.vy *= 0.96; p.life -= dt; } bits = bits.filter(p => p.life > 0);
-    const ac = page.ctx(); nearShow(playing && e && ac?.state !== 'running' ? murmur(e) : null);
+    const ac = page.ctx(); nearShow(playing && e ? murmur(e) : null); // round fifteen (owner): the label shows to every player, sound or not
     if (!ac || !e) return;
     if (!murmurGain) { // water on rocks: looping noise, band-passed, panned toward the nearest rock and louder as it nears
       const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);

@@ -2306,7 +2306,7 @@ it is written and read back. No key was renamed, removed or reformatted. kit fil
 
 **lab-ai.** Not changed: it imports `sim.js?v=23` and `sim.js` is unchanged. Parity: P1 0 of 359,887 ticks differ; P2 240 of 240.
 
-**Versions.** `words.js?v=25` (index.html, tutorial.test.mjs, the five modes); `tutorial.js?v=10` (index.html, tutorial.test.mjs,
+**Versions.** `words.js?v=25` (round fifteen: now `?v=26`, see "Round fifteen" below) (index.html, tutorial.test.mjs, the five modes); `tutorial.js?v=10` (index.html, tutorial.test.mjs,
 phone.mjs's in-page import and round six's pin); modes spark, tide, duet, race `?v=27`, flame `?v=21`. `sim.js` stays `?v=23`.
 
 **Checks.** New `lantern round fourteen` (in `WITH.lantern`). Run on origin/main with each assertion caught separately, every part fails:
@@ -2336,3 +2336,137 @@ the jagged ice in 3D and first person (the setting draws 2D only); the tester's 
 likely one; Turkish strings added this round await a native reader.
 
 **Seen, not changed.** The 2D floe's points reach 6% past its hitbox; the hitbox is unchanged.
+
+## Round fifteen: the owner's play-through (2026-12-03)
+
+Source: Adam's words after playing (the brief for this round), and his recorded play (414x774, 3D, night 50). Tide, Spark and Duet become
+modifiers in a later round, not this one.
+
+**Items.**
+1. Stats on a win. A story night that reaches dawn on bought stats puts them back in `lantern-stats` for the next night, free; the dawn
+   card's goal line says so (`statsBack`, `#nextGoal.back`, event `statsBack`). A loss is as before (quick-death refund, buy again).
+   What the waiting stats cost is now kept, `lantern-stats-paid` (a number; '' for not known): before, it lived only in memory, so after
+   a reload free stats were priced at the shop price and a quick death refunded half of it, which a player could farm. `begin()` also
+   caps the refund base at the stats' shop value.
+2. The Light button (pulse) is gone: no button, no tip, no key, no lesson; the sim no longer spends light on it. `lantern-pulsed` is still
+   read (`lanternState().pulsed`), never written or removed; the run record keeps `start.pulse` as 0 and the summary has no `pulses`.
+   lab-ai: `workers/lab-ai/src/bots.mjs` and `test/pulse.test.mjs` changed (the daily loadout, item 7). Parity: P1 40 of 332,004 ticks
+   differ, all in the stage-2 case (night 2 is eased, item 9), by design; P2 240 of 240.
+3. Menu. Play is the main button; Endless and Today's river are tiles on the menu; Multiplayer (Race, Pass the Flame) is a second row;
+   Shop and Experiments (Tide, Spark, Duet; it replaces "Game mode") are tiles; Leaderboard, Settings and How to play are a foot row; the
+   mute button sits beside the language button and the music button left. Unlock rules are as before; a locked tile says what opens it.
+   Deep links (`?daily=1`, race rooms, dares, `?mode=`) are unchanged. The alternate is `?menu=b`: the same entries as one column of rows,
+   each with its state on the right. It fits at 360x640, 390x844, 844x390, 1280x800 and 414x774 (both layouts, no scroll, every button
+   44 px or more and uncovered). The old `lantern compact menu and results` failure at 844x390 (menu 462 > 390, the 3D offer off screen)
+   is fixed by the new layout; the 3D offer's buttons are now 44 px.
+   Retired, code and keys kept: Tower climb and "New climb from level 1" (`#tower`, `#anew`, `lantern-tower-*`). They sit in a hidden
+   `#retired` row on the Experiments screen and `RETIRED = new Set(['tower'])` keeps Tower out of the counts. To restore: move the row's
+   `<p class="opt">` into `#modes .more` and drop 'tower' from `RETIRED`. The checks reach them by unhiding the row (`RETIRED_ROW`).
+4. Settings is one page: Light, Outlines, Music, Sound, Vibration, "Show How to play at start", then Back and Credits. River, After a lost
+   heart and Ice look are no longer offered; a run uses their defaults (`riverRule`, `hitRule` read `opts.defaults()`; ice is always
+   jagged) and the saved `lantern:set:river`, `lantern:set:hit`, `lantern:set:ice` are left in place, unread. Steering feel (`gain`) is on
+   View and controls (`#ctlRows`). The bottom is honest: `.fits` (no box under Back) only when the content fits, else the card scrolls to
+   Back; checked at the five sizes including 414x774.
+5. Newcomers. A player with no save opens on How to play (the card, not an auto-started run); Skip or Escape leaves it, and it never shows
+   again unless the Settings row is on. The row's default is live (`def` asked on each read, nothing kept): on for a newcomer until
+   `lantern-howto-seen` is written. Writing the setting itself would have marked it as changed for every newcomer in the settings stats.
+6. Sound. (a) Music off stops the menu loop; the new mute (`lantern:set:sound`, also a Settings row) sets a master gain that carries every
+   sound to 0 and suspends the context, on every screen, and holds after a reload. Cause of the static: the menu bed was a noise source;
+   that was confirmed by reading the old score, not by a spectrum of the old output. (b) `menu-music.js`: sine pads and soft bells, no
+   noise source; `scripts/lantern-menu-music.test.mjs` renders it offline and checks no noise nodes, peak 0.137 under `MENU_PEAK` 0.140,
+   and that mute gives gain 0.
+7. Daily. From 2026-12-10 (`DAILY_SET.from`) Today's river is one boat for everyone and the bots: hearts 1, calm 1, pull 1 and every
+   ability (`dailyLoadout(day)`, null before that day). The dare link and seed carry it (`dare-river.js` daily stats bits). The start card
+   says "Everyone races the same boat today"; personal shop stats wait in the save. Today's river is now recorded as mode `daily` (was
+   `endless`); `scripts/lab-mine.mjs` counts modes by name, so it shows as its own row. Bots: `workers/lab-ai/src/bots.mjs` uses the
+   loadout from that day; earlier days keep their rows. lab-ai must be deployed before 2026-12-10 or its bots race a different boat.
+8. Spark's near-rock label shows for every player; no setting. Ice is always jagged; the round look's key is kept.
+9. Tuning. Night 2 only, half-way along its gradient: pace 1.0872 -> 1.0446, row spacing 1.0323 -> 1.0165, narrowing 0.00080 -> 0.00041,
+   swing 0.1616 -> 0.0896, ice chance 0.3 -> 0.18 (measured share 0.208 -> 0.131). Bot dawns on night 2, 600 seeds: careful 70 -> 69,
+   greedy 12 -> 26. Rivers that change: story night 2, Spark night 2, Tide stages 5-6, Duet night 2. Spark's speed now follows the kit's
+   log grade: `0.75 + 0.425 * grade(n-1, 5) / grade(5, 5)`; nights 1-6 were 0.75, 0.828, 0.910, 0.995, 1.083, 1.175 and are 0.75,
+   0.862, 0.956, 1.038, 1.110, 1.175.
+10. Adjacent fixes. A new `nightLast` key in words.js silently replaced an older one of the same name (the later key wins); renamed
+    `nightCap`, and a node test now fails on any key named twice. Later night at the last night (50) says "Night 50 is the last night."
+    and a locked one says what opens it (`#nightWhy`). Shop buttons short of embers are `aria-disabled`, not dead: a press says how many
+    more on the purchase line (event `buyRefused`); buy again on the card does the same (`againRefused`). The statsPaid farm in item 1.
+
+**Lab events added** (no new personal data): `spark_spark`, `spark_empty`, `spark_ember` (tin, used, reach), `againBuy`, `againToggle`,
+`againRefused`, `buyRefused`, `statsBack`, `menuEnd`.
+
+**Decisions.** Menu A (tiles) is the default; B (rows) is `?menu=b`. The bank count moved into the Shop tile. A dare link's compact menu
+keeps its More button; everyone else sees the whole menu. How to play for a newcomer is the card, where the recording notice also shows.
+`nightCap` rather than reusing `nightLast`. On its side the recording notice sits under Play in the left column in both menus (on the right, a first visit's
+whole notice covered "More games"). The week's co-op river line waits for a player's first run (it overlapped the boat at 360x640 now
+that a newcomer sees the whole menu). At 206 px wide the tile titles are 5% smaller so "Experiments" fits. Upright, the title starts after the notes button and stops before the
+sound and language buttons (left-aligned, at most 8.2vw): centred, it ran under them from 320 to 414 px wide. `menuRoom()` drops the
+week's river line, then the night line, then the stats line, in that order, while the column's lowest entry reaches the boat (upright) or
+the recording notice's Details and Privacy targets, which reach 28 px above the notice (on its side). Measured after layout: with every
+entry on the menu, a long returning save's lines reached the boat at 360x640, 390x844 and 414x774. The one-time 3D offer on its side
+sits under Play, above those lines, so a night change never moves its buttons ("one layout every time", owner 2026-11-29). Play keeps one
+width for every night again: its 9.5em floor had lost to the new 44 px rule on the Play row (specificity), so a night change moved the
+arrows by a pixel in Turkish. The dare buttons on the menu are shorter (they were 94 px tall and pushed the foot row onto the boat at
+360x640). The stat lines no longer say "or tower climb" (`statsReady`, `statsWarn`, `gotTap`, `statsWait`, Turkish `statBought` and
+`goalStat`); the tower's own lines stay for its runs. Light outlines' note says "on a gentle river", not "On Gentle" (no River
+setting to name). The daily preset is the same for all from a dated switch, so old dares and boards keep their
+meaning.
+
+**Saves.** New keys: `lantern:set:sound` ('1' or '0'), `lantern-howto-seen` ('1'), `lantern-stats-paid` (a number or ''). Settings go
+through kit/settings.js; no kit file changed. No key renamed, removed or reformatted; `lantern-pulsed`, `lantern:set:river`,
+`lantern:set:hit`, `lantern:set:ice`, `lantern-tower-*` are kept and ignored where the feature left.
+
+**Versions.** `words.js?v=26` (index.html, tutorial.test.mjs, the five modes); `sim.js?v=24`; `tutorial.js?v=11`; `dare-river.js?v=10`;
+ripples, hazards, ripples-gl `?v=9`; policies `?v=4`; mode sims `?v=9`; `view3d.js?v=15`; modes spark, tide, duet, race `?v=28`, flame
+`?v=22`; `menu-music.js?v=1`.
+
+**Changed checks** (old assertions that encoded removed behaviour, in phone.mjs). Endless and Today's river are clicked on the menu (no
+`#toModes` first, 15 places); Tower and New climb unhide `#retired` first (8 places). `lantern`: the music switch is in Settings and the
+menu has no music button; the stat-run heart count follows the river in use (its save picks Classic, which is no longer read, so the
+run is gentle and has the spare heart: 3, not 2). `old links`, `lantern blocked storage`: a newcomer lands on How to play, Escape to the menu. `lantern first
+screen`: newcomer on How to play; tools `#toBoard #toTutor #toSettings #mute`; outline and haptics through `#setRows`. `lantern first
+run`, `round five`, `hazard round`, `round four`, `compact menu and results` ('first'): seed `lantern-howto-seen`. `lantern tutorial
+retry`: no More. `lantern owner calls`: a saved hit 'short' is ignored; no hit row; mode list without Tower, "0 of 3 open"; the pulse
+button parts become "no #pulseBtn"; the record has `start.pulse` 0 and no `summary.pulses`. `round fourteen`: Tower through the retired
+row; the ice part asserts no ice row and the key kept. `round twelve`: no pulse button in 2D, 3D, first person; the press-arrows corner
+assertion dropped. `round eleven`: astray without the pulse button; the back-row lock text; buy again reads `aria-disabled`; the pulse
+tip part becomes "no #pulseTip". `round ten`: clash on the screen only; Settings page 1 only; Experiments order tide, spark, duet.
+`round nine`: the pulse lesson and taps become "no pulse button, no key named". `round eight`: no mode-list rules; the race card opened
+directly. `round seven`: Steering feel read in `#ctlRows` through Settings and Controls. `round six`: Credits through Settings; the tool
+lines selector. `review fixes`: music through the card and Settings. `compact menu and results`: the control list and the mute button in
+place of music. `cards fit sideways`: Settings may scroll (one page is taller than a 390 px screen), and its `fit()` skips buttons
+scrolled out of a card that scrolls. `first run` (the 320 px part) and `controls`: a new player past How to play. `round five`: the first
+visit's notice on its side is one panel under Play on the left (it was a strip split across both margins, from the newcomer's compact
+menu, which is gone); `sideBySide` becomes `left`. `round thirteen`: "nothing is affordable" counts buttons neither disabled nor
+aria-disabled. `round six`: pins `tutorial.js?v=11`. `hazard round`: the gentle river comes from `lantern:set:river~def`, as a saved
+River choice is no longer read. `controls`: the new player at its end leaves How to play with Escape before
+opening Settings. `lantern` and `hazard round`: the stat lines read "next night only" and "your next night". Fixed in passing: in `first run` a trailing comment had swallowed the 320 px part's reload (the cause of its 320x200 failure).
+Assertions that an element is absent use `locator(...).count()`, not `page.$(...)` against null: see the results.
+
+**Checks.** New phone check `lantern round fifteen` (in `WITH.lantern`): menu fit in both layouts at five sizes, Experiments, mute and
+reload, Music off, one-page Settings and its bottom at five sizes, newcomer How to play, no Light button, Later night at 50 and locked,
+the shop's short press, stats back and no refund after a reload, buy again short, the daily boat with the clock pinned to 2026-12-11.
+New node tests in `scripts/lantern-round15.test.mjs` (night 2 values, ice share, unchanged rivers, Spark speeds, daily loadout, bots,
+dare bits, words keys once each, Light button gone) and `scripts/lantern-menu-music.test.mjs`.
+**Results** (2026-12-03, local, Node 26.12.0). `node --test scripts/*.test.mjs experiments/lantern/tutorial.test.mjs` 377 of 377;
+`workers/lab-ai/test` 163 of 163; `npm run check:lane` 358 of 358. Phone, `lantern` on chromium: 31 of 32 in the full run; the one
+failure (`lantern`: its crash part ran on a gentle river) was fixed and `lantern` then passed alone (`PHONE_QUICK=1`). On webkit: 30 of
+32; `lantern` (the same fixes) then passed alone, and `round twelve` (0 rock-frames under the HUD at 360x640 in 240 frames, the sampling
+flake origin/main also shows on chromium) passed on a rerun. On origin/main each part of `lantern round fifteen` was run on its own
+(a try per part): all 13 parts fail there. Part 7 (no Light button) first ended the check
+process with SIGKILL (exit 137) on origin, with the machine's load at 33 to 42: its `assert.equal(await page.$('#pulseBtn'), null)` failed
+and Node formatted the element handle in the failure message. Every absent-element assertion now counts a locator; run so, part 7 fails cleanly on origin and the load stayed at 2.3. Parity: P1 40 of 332,004 ticks differ, all stage 2 at tick 0 (night
+2 eased, by design); P2 240 of 240. `bots.mjs 30`, `first-minute.mjs` and the five mode bots (Duet, Flame, Race, Spark 47 s, Tide) pass.
+
+**Seen, not changed.** At 320x568 the kit's "More games" link and, on a dare link, the foot row, and at 206x458 the first tiles, sit
+over the boat; in `?menu=b` some rows do at 320 to 414 px wide. The old boat check covers only the default menu at 360x640.
+
+**Lesson.** Lab records are sent from localhost only when the save holds `hf-lab-send-localhost`; without it a check sees no records,
+which is why the daily part reads `lanternSim().st`. Comments go on their own line: a trailing `//` twice swallowed check code this
+round.
+
+**For the next round.** The owner's recording showed 2D side mode at 25 to 33 ms p95 frame time against 8 to 17 ms in 3D; not
+investigated or changed here.
+
+**Not verified.** A real phone and real speakers (the menu loop was judged by the offline render and its numbers, not by ear); a screen
+reader on the new menu; the daily boat on the live board after 2026-12-10 (lab-ai not deployed by this round); Turkish strings added this
+round await a native reader; that the old static came from the noise bed was read from the code, not measured.

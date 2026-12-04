@@ -2,9 +2,11 @@
 // river with the three measured policies from experiments/lantern/policies.mjs, and the scores they reach become rows
 // labelled as bots. The river and the run are made exactly as the page makes a daily endless run (experiments/lantern/
 // index.html: daySeed, then dailyRiver(seed, abilities, {}), which has the calm opening), with no abilities: a player who has bought nothing.
+// From DAILY_SET.from (sim.js, round fifteen) every player and these bots ride today's river with one loadout (dailyLoadout); days before
+// it keep no abilities and no stats, so their rows do not change.
 // The sim is bundled into this Worker at deploy time, so a change to sim.js reaches the bots only with a lab-ai deploy.
-import { dailyRiver, step, score } from '../../../experiments/lantern/sim.js?v=23';
-import { policies } from '../../../experiments/lantern/policies.mjs?v=3';
+import { dailyRiver, dailyLoadout, step, score } from '../../../experiments/lantern/sim.js?v=24';
+import { policies } from '../../../experiments/lantern/policies.mjs?v=4';
 import { daily as slingDaily, dailyRoute as slingRoute, solve as slingSolve, keepDaily, score as slingScore } from '../../../experiments/sling/sim.js';
 import { play as slingPlay } from '../../../experiments/sling/policies.mjs';
 import { judge as slingJudge, readProof as slingRead, PROOF as SLING_PROOF } from '../../../experiments/sling/proof.mjs';
@@ -19,9 +21,9 @@ export const BOT_RUN = { steps: 30_000 };
 
 /** The bot rows for a day: [{ id: 'bot:<policy>', n, s }]. Pure: the same day gives the same rows everywhere. */
 export function lanternBots(day) {
-  const seed = daySeed(day), rows = [];
+  const seed = daySeed(day), rows = [], set = dailyLoadout(day);
   for (const [policy, steer] of Object.entries(policies)) {
-    const s = dailyRiver(seed, [], {});
+    const s = dailyRiver(seed, set ? set.powers : [], set ? set.stats : {});
     let i = 0;
     while (!s.over && i < BOT_RUN.steps) { step(s, steer(s)); i++; }
     if (s.over && score(s) >= 1) rows.push({ id: `bot:${policy}`, n: BOT_NAMES[policy], s: score(s) });
