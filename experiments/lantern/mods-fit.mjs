@@ -13,14 +13,18 @@
 // "Roughly" is the owner's word: one fit, no pair terms. A pick's reward is the product of its steps' factors, between FLOOR and CAP
 // (mods/index.js). --write saves the cells and factors to mods-fit.json (read by scripts/lantern-round17.test.mjs) and the factors to
 // mods/prices.js. Steps the bot cannot measure keep a hand price (HAND below), and the NOTES say so.
-import { create, GRACE_PASS, sight, centre, half, speed, GOAL } from './sim.js?v=24';
-import { startRun, stepRun, MODS, byId, pick, codes } from './mods/index.js?v=3';
-import { MIN_GAP } from './mods/duet.js?v=2';
-import { slide } from './mods/ice.js?v=2';
-import { NEAR } from './mods/skittish.js?v=2';
+import { create, GRACE_PASS, sight, centre, half, speed, GOAL } from './sim.js?v=25';
+import { startRun, stepRun, MODS, byId, pick, codes, grantOf } from './mods/index.js?v=4';
+import { MIN_GAP } from './mods/duet.js?v=3';
+import { slide } from './mods/ice.js?v=3';
+import { NEAR } from './mods/skittish.js?v=3';
 
 export const NIGHTS = [1, 10, 25, 50];
 export const LOADOUTS = { new: {}, owner: { hearts: 2, calm: 3, wick: 3, pull: 3 } };
+// Round eighteen-A: a step that is a stat level (mods/index.js grant) the owner's loadout already holds is measured on the new player's
+// loadout only: on the owner's it changes nothing and would pull its factor towards ×1. Hearts steps set the hearts outright (oneheart
+// start), so they are measured on both.
+export const loadoutsOf = (id, code) => { const g = id && grantOf(id, code); return g && g[0] !== 'hearts' && (LOADOUTS.owner[g[0]] ?? 0) >= g[1] ? ['new'] : Object.keys(LOADOUTS); };
 // The light-limited player. What the page shows (index.html draw(), view3d.js): a stone inside the lamp's circle is lit; with hazard
 // outlines on (the default) a stone outside it still shows a glinting rim, dimmer; embers glow through the dark everywhere on screen.
 // So this player reacts to a stone REACT seconds after it first comes into the lamp's circle, or RIM_REACT seconds after it first shows
@@ -84,22 +88,33 @@ export function cell(night, x, loadout, n, from = 1, rim = true) {
 export const perMin = c => c.taken / (c.t / 60);
 export const reach = c => Math.max(0.05, c.progress / c.n);
 // Hand prices: the meta knob (the bots read the sim, not the screen, so hiding help costs them nothing).
-export const HAND = { bare: { 1: 1.1, 2: 1.2, 3: 1.35, 4: 1.5 } };
+export const HAND = {
+  bare: { 1: 1.1, 2: 1.2, 3: 1.35, 4: 1.5 },
+  // Round eighteen-A: three stat steps the bots cannot price. Calm water slows the river and the flame together, so a night lasts longer
+  // and the bots bank fewer embers a minute (c2 measured ×1.1) while they reach dawn more often (night 50: 39% against 15%); Long wick
+  // (×1.00: these bots seldom run the flame dry) and Long field (×0.95-1.00) barely move them. Each is an easy step, so each level
+  // takes 5% (NOTES "Round eighteen-A"). Flame life ×1.5 and ×2 last longer than Long wick 3 (×1.32), so they go on down the same way
+  // (round seventeen measured both at ×1, which left a longer flame free).
+  pace: { c1: 0.95, c2: 0.9, c3: 0.85 },
+  flame: { w1: 0.95, w2: 0.9, w3: 0.85, 'x1.5': 0.8, x2: 0.75 },
+  field: { b1: 0.95, b2: 0.9 },
+};
 const geo = xs => Math.exp(xs.reduce((a, v) => a + Math.log(v), 0) / xs.length);
 const round = v => Math.min(4, Math.max(0.1, Math.round(v / 0.05) * 0.05));
 // Every step to measure: [id, code], each away from its knob's default.
-export const STEPS = MODS.flatMap(m => HAND[m.id] ? [] : codes(m.id).filter(c => c !== m.def).map(c => [m.id, c]));
+export const STEPS = MODS.flatMap(m => codes(m.id).filter(c => c !== m.def && HAND[m.id]?.[c] == null).map(c => [m.id, c]));
 export const keyOf = (id, code, dark = false) => (code ? `${id}:${code}` : 'none') + (dark ? '@dark' : '');
 // The light knobs darken the river. With hazard outlines on (the default) a stone still glints outside the light, so the bot prices them
 // both ways, with rims and without (a player who turned outlines off, or Bare night), and a step's factor is the geometric mean of the two.
 export const LIGHT = ['spark', 'moonless'];
 // The fit, from measured cells { [key]: { [night]: { [loadout]: cell } } }.
 export function fit(cells) {
-  const each = fn => NIGHTS.flatMap(n => Object.keys(LOADOUTS).map(l => fn(n, l)));
   const out = {};
+  let each;
   const one = (c, b) => [geo(each((n, l) => perMin(b[n][l]) / Math.max(0.5, perMin(c[n][l])))), geo(each((n, l) => reach(b[n][l]) / reach(c[n][l])))];
   for (const [id, code] of STEPS) {
     const c = cells[keyOf(id, code)]; if (!c) continue;
+    each = fn => NIGHTS.flatMap(n => loadoutsOf(id, code).map(l => fn(n, l)));
     const [pay, risk] = one(c, cells.none), dark = LIGHT.includes(id) && cells[keyOf(id, code, true)] ? one(cells[keyOf(id, code, true)], cells['none@dark']) : null;
     (out[id] ??= {})[code] = { pay: +pay.toFixed(3), risk: +risk.toFixed(3), ...(dark ? { dark: +(dark[0] * dark[1]).toFixed(3) } : {}), factor: +round(dark ? Math.sqrt(pay * risk * dark[0] * dark[1]) : pay * risk).toFixed(2) };
   }
@@ -109,7 +124,7 @@ export const prices = f => { const p = structuredClone(HAND); for (const [id, st
 
 async function measureAll(list, n, from, rim) {
   const { Worker } = await import('node:worker_threads');
-  const jobs = list.flatMap(([id, code, dark]) => NIGHTS.flatMap(night => Object.keys(LOADOUTS).map(l => [id, code, night, l, dark])));
+  const jobs = list.flatMap(([id, code, dark]) => NIGHTS.flatMap(night => loadoutsOf(id, code).map(l => [id, code, night, l, dark])));
   const out = {}, threads = Math.max(1, Math.min(4, Number(process.env.FIT_THREADS ?? 3)));
   let next = 0;
   await Promise.all(Array.from({ length: threads }, () => new Promise((done, fail) => {
@@ -127,11 +142,11 @@ else if (import.meta.url === `file://${process.argv[1]}`) {
   const n = Number(flag('seeds', 80)), rim = flag('rim', '1') !== '0', only = flag('only', '')?.split(',').filter(Boolean);
   const pickd = STEPS.filter(([id]) => !only.length || only.includes(id)), list = [[null, null], ...pickd, ...(pickd.some(([id]) => LIGHT.includes(id)) ? [[null, null, true], ...pickd.filter(([id]) => LIGHT.includes(id)).map(([id, code]) => [id, code, true])] : [])];
   const t0 = Date.now(), cells = await measureAll(list, n, 1, rim), f = fit(cells);
-  const { PRICE } = await import('./mods/prices.js?v=2');
+  const { PRICE } = await import('./mods/prices.js?v=3');
   console.log(`${n} seeds a cell, rim ${rim ? 'on' : 'off'}, ${list.length} steps, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   console.log('| Knob | Step | clear (new/owner, nights 1, 10, 25, 50) | embers/min at ×1 (new, nights 1-50) | pay | risk | factor | was |');
   console.log('|---|---|---|---|---|---|---|---|');
-  const row = c => NIGHTS.map(x => `${Math.round(100 * c[x].new.clear / c[x].new.n)}/${Math.round(100 * c[x].owner.clear / c[x].owner.n)}`).join(' ');
+  const row = c => NIGHTS.map(x => `${Math.round(100 * c[x].new.clear / c[x].new.n)}/${c[x].owner ? Math.round(100 * c[x].owner.clear / c[x].owner.n) : '-'}`).join(' ');
   console.log(`| none | | ${row(cells.none)} | ${NIGHTS.map(x => perMin(cells.none[x].new).toFixed(1)).join(' ')} | | | 1 | |`);
   for (const [id, code] of pickd) { const c = cells[keyOf(id, code)], v = f[id][code]; console.log(`| ${id} | ${code} | ${row(c)} | ${NIGHTS.map(x => perMin(c[x].new).toFixed(1)).join(' ')} | ${v.pay} | ${v.risk}${v.dark ? ` (no rims: ${v.dark})` : ''} | ${v.factor} | ${PRICE[id]?.[code] ?? ''} |`); }
   if (process.argv.includes('--write')) {

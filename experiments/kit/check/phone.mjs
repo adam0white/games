@@ -545,27 +545,18 @@ const GAMES = {
     assert.equal(labRuns(page, 'lantern').length, 3, 'nothing is sent while recording is off');
     await page.reload(); await page.click('#play'); await finger(page, '#pause', [['pointerdown', 0, 0]]);
     assert.equal(await page.isChecked('.lab-toggle input'), false, 'the switch stays off after a reload');
-    // Stats last one run (2026-11-23): bought for the next run, shown on the menu, used up when it starts. lantern-stats keeps its format.
+    // Round eighteen-A: stats are easy steps on the Modifiers sheet, so the shop sells none and points there. lantern-stats keeps its format.
     await page.click('#toMenu'); await page.click('#toShop');
-    assert.match(await page.textContent('#packs'), /stats last one run/i, 'the shop warns that stats last one run');
+    assert.match(await page.textContent('#packs'), /Stats are on the Modifiers sheet now/, 'the shop says where the stats went');
+    assert.equal(await page.locator('#packs [data-stat]').count(), 0, 'the shop sells no stat');
     // Tester tools show only where the notes button is (a tester's browser).
     const bank0 = (await state()).bank; await page.click('[data-test="embers"]'); assert.equal((await state()).bank, bank0 + 500, 'tester tool adds embers');
-    await page.click('[data-stat="hearts"]'); st = await state(); assert.equal(st.bank, bank0 + 500 - 10, 'a stat level costs 10 (owner calls, 2026-12-01)'); assert.equal(JSON.parse((await saved())['lantern-stats']).hearts, 1);
     // An ability switched off stays owned and is kept out of the river; the choice is saved under lantern-off.
     await pick(page, 'boost'); assert.equal((await saved())['lantern-off'], '["boost"]'); assert.ok((await state()).owned.includes('boost'), 'switched off, still owned');
-    await page.click('.back'); assert.match(await page.textContent('#ready'), /Hearts 1/, 'the menu shows the stats ready for the next run');
-    // No stats on the endless river (notes #119 and #120): an endless run neither uses them nor spends them, and the shop and menu say so.
-    assert.match(await page.textContent('#ready'), /next night only:/); assert.match(await page.textContent('#packs'), /never work on the endless river/);
-    await page.click('#endless'); st = await state(); assert.ok(st.endless && st.playing); assert.equal(st.hearts, 1, 'no stats on the endless river');
-    assert.equal(JSON.parse((await saved())['lantern-stats']).hearts, 1, 'the endless river does not spend stats');
-    await page.evaluate(() => { const s = window.lanternSim(); s.t = -1; s.extra = 0; s.light = 0.0001; s.warm = 0; }); // a score of 0 stays off the leaderboard
-    await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'endless run without stats ends'); await page.click('#toMenu');
-    assert.match(await page.textContent('#ready'), /Hearts 1/, 'the stat still waits after an endless run');
-    await page.click('#play'); st = await state(); assert.equal(st.hearts, (await page.evaluate(() => window.lanternSet().gentle)) ? 3 : 2, 'the stat is on for this run (a gentle river adds its spare heart; round fifteen: the saved River choice is no longer read)'); assert.ok(!st.on.includes('boost'), 'a switched-off ability is not in the river');
-    assert.equal((await saved())['lantern-stats'], '{}', 'the stat is used up when the run starts');
-    await page.evaluate(() => { window.lanternSim().light = 0.0001; }); await until(page, () => !window.lanternState().playing, 'stat run ends');
+    await page.click('.back'); assert.equal(await page.textContent('#ready'), '', 'no bought stats wait on the menu');
+    await page.click('#play'); st = await state(); assert.ok(!st.on.includes('boost'), 'a switched-off ability is not in the river');
+    await page.evaluate(() => { window.lanternSim().light = 0.0001; }); await until(page, () => !window.lanternState().playing, 'run ends');
     await until(page, () => window.lanternState().screen === 'card', 'end card'); await page.click('#toMenu');
-    assert.equal(await page.textContent('#ready'), '', 'no stats left after the run');
     // Tower of 50 levels (2026-11-23): after a level, climb on or stop; the best level is kept under lantern-best-level.
     // The next climb goes on where the last left off, saved under lantern-tower-at (note #73); a new climb from level 1 is one tap.
     await page.click('#toModes'); await page.evaluate(RETIRED_ROW); assert.equal(await page.isVisible('#tower'), true); assert.equal(await page.isVisible('#anew'), false); await page.click('#tower'); assert.equal((await state()).climb, 1, 'a first climb starts at level 1');
@@ -1047,7 +1038,7 @@ const GAMES = {
       await serve({ t: 'roster', ids: [1, 2] }); await serve({ t: 'round', seed: 12345, start: await page.evaluate(() => Date.now() + 1500) });
       await until(page, () => window.lanternState().screen === 'play' && window.lanternMode().phase === 'countdown', 'the round counts down');
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('raceCount')).display), 'grid', 'the countdown shows');
-      const hearts = await page.evaluate(async () => { const { create } = await import('/lantern/sim.js?v=24'), m = window.lanternMode(), s = window.lanternSim(); return [s.hearts, create(m.seed, m.night, false, []).hearts, s.powers.length]; });
+      const hearts = await page.evaluate(async () => { const { create } = await import('/lantern/sim.js?v=25'), m = window.lanternMode(), s = window.lanternSim(); return [s.hearts, create(m.seed, m.night, false, []).hearts, s.powers.length]; });
       assert.deepEqual(hearts.slice(0, 2), [hearts[1], hearts[1]], 'a race starts bare: no stats');
       await until(page, () => window.lanternMode().phase === 'race', 'the race starts', 6000);
       await page.evaluate(() => { const s = window.lanternSim(); s.safe = 1e9; s.rocks = []; s.next = Infinity; });
@@ -1824,7 +1815,7 @@ const GAMES = {
     for (const bad of ['k2j9x.0.1', 'k2j9x.100001.1', 'k2j9x.101.129']) { await page.goto(`${base}/lantern/?lang=en&dare=${bad}`); await until(page, () => window.lanternState, 'load'); assert.ok(await page.isHidden('#dareCard'), `${bad}: a score the mode cannot make shows no dare`); }
     // A tower dare: the same level from the same floor, scored in percent; the player's own climb is untouched.
     await page.evaluate(() => { localStorage.setItem('lantern-tower-at', '4'); localStorage.setItem('lantern-tower-floor', '0'); });
-    const tower = await page.evaluate(async () => { const { riverBits } = await import('/lantern/dare-river.js?v=10'); const { create } = await import('/lantern/sim.js?v=24'); return riverBits(create(99, 2, 'tower', [], {}, 12, 0), 2); });
+    const tower = await page.evaluate(async () => { const { riverBits } = await import('/lantern/dare-river.js?v=10'); const { create } = await import('/lantern/sim.js?v=25'); return riverBits(create(99, 2, 'tower', [], {}, 12, 0), 2); });
     await page.goto(`${base}/lantern/?lang=en&dare=2r.19.${tower}.Sam`);
     await until(page, () => window.lanternState, 'load'); assert.ok(await page.isHidden('#dareCard'), 'a score below the starting floor is invalid');
     await page.goto(`${base}/lantern/?lang=en&dare=2r.40.${tower}.Sam`); await until(page, () => !document.getElementById('dareCard').hidden, 'a tower dare');
@@ -1863,7 +1854,7 @@ const GAMES = {
       finally { Math.random = random; }
     });
     const practice = await page.evaluate(async () => {
-      const { centre, half } = await import('/lantern/sim.js?v=24');
+      const { centre, half } = await import('/lantern/sim.js?v=25');
       const river = window.lanternSim(), firstX = river.x, limit = performance.now() + 65000;
       const keyEvent = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
       let held = '', failure, passed, rockAt;
@@ -2481,28 +2472,12 @@ const GAMES = {
     assert.ok(posts.some(u => u.includes('/lab-api/board/lantern')), 'and takes a board ticket with the flame light');
     await open(off); await page.click('#daily'); await page.click('#dayStartGo'); await until(page, () => window.lanternState().playing && window.lanternState().daily, "today's run");
     assert.deepEqual(await page.evaluate(() => [window.lanternSim().pass, window.lanternState().lit]), [true, true], "today's river plays the fixed rule");
-    // 2. Stats: 10 embers a level; a night lost before 20% of the river gives half back; the card offers the same stats again at half
-    // (this river) or three quarters (a new river), off until asked.
-    await open({ ...returning, 'lantern-bank': '200' }); await page.click('#toShop'); await page.click('[data-stat="hearts"]');
-    assert.equal((await state()).bank, 190, 'a stat level costs 10'); await page.click('#shop .back');
-    await play(); assert.equal((await state()).hearts, 2); await lose();
+    // 2. Round eighteen-A replaced item 2: stats are easy knob steps with no price up front, so a quick death refunds nothing and the
+    // card offers no "same stats again".
+    await open({ ...returning, 'lantern-bank': '200' }); await play(); await lose();
     const quick = await page.evaluate(() => ({ bank: window.lanternState().bank, banked: window.lanternSim().banked, parts: document.getElementById('bankParts').textContent }));
-    assert.equal(quick.bank, 190 + quick.banked + 5, `a quick death gives 5 of the 10 back (${JSON.stringify(quick)})`); assert.match(quick.parts, /\+5 back for your stats: the run ended before 20% of the river/);
-    assert.ok(await page.isVisible('#againRow') && await page.getAttribute('#againStats', 'aria-pressed') === 'false', 'the same stats are offered, off');
-    assert.equal(await page.textContent('#againPrices'), 'Shop price 10 embers: you save 5 on this river, 2 on a new river. Paid as the next run starts.'); // round nine: the shop price first; round fourteen: each restart's price is on the toggle itself
-    assert.match(await page.textContent('#againStats'), /^Same stats again \(.+\): 5 embers here, 8 on a new river$/, 'the toggle names what it buys and both prices');
-    const words = [await page.textContent('#sameRiver'), await page.textContent('#go')]; assert.ok(words.every(x => !x.includes('·')), `no price on the buttons until asked (${words})`);
-    await page.click('#againStats'); assert.equal(await page.getAttribute('#againStats', 'aria-pressed'), 'true');
-    assert.deepEqual([await page.textContent('#sameRiver'), await page.textContent('#go')], [words[0] + ' · 5 embers', words[1] + ' · 8 embers'], 'both restart buttons name their price');
-    await page.click('#sameRiver'); await until(page, () => window.lanternState().playing, 'the same river again'); await calm();
-    assert.deepEqual(await page.evaluate(() => [window.lanternState().hearts, window.lanternState().bank]), [2, quick.bank - 5], 'the same river with Hearts +1 for 5 embers');
-    // A run past a fifth of the river gives nothing back.
-    await until(page, () => window.lanternState().progress > 0.002, 'the boat moves', 5000);
-    await page.evaluate(() => { const s = window.lanternSim(), goal = (s.y + (s.bonus || 0)) / window.lanternState().progress; s.bonus = 0.3 * goal - s.y; });
-    assert.ok(Math.abs((await state()).progress - 0.3) < 0.02, 'the run is at 30% of the river');
-    const before = (await state()).bank; await lose();
-    const late = await page.evaluate(() => ({ bank: window.lanternState().bank, banked: window.lanternSim().banked, parts: document.getElementById('bankParts').textContent }));
-    assert.ok(late.bank === before + late.banked && !/back for your stats/.test(late.parts), `no refund past a fifth (${JSON.stringify(late)})`);
+    assert.ok(quick.bank === 200 + quick.banked && !/back for your stats/.test(quick.parts), `a quick death banks the run and nothing more (${JSON.stringify(quick)})`);
+    assert.equal(await page.locator('#againRow, #againStats').count(), 0, 'no same-stats row on the card');
     // 4. A new player sees Today's river open and the rest locked with the dawn that opens each; a save with dawns keeps its modes.
     // Round fifteen: Endless, Today's river, Race and Pass the Flame are tiles on the menu, and a locked tile says its dawn inside itself.
     // Tower climb is retired from the UI. Round sixteen: Tide, Spark and Duet are modifiers (the Modifiers tile, all open from the first
@@ -2510,7 +2485,7 @@ const GAMES = {
     const modes = () => page.evaluate(() => [...document.querySelectorAll('#menuTools .opt')].map(o => { const b = o.querySelector('button'); return [b.id || b.dataset.mode, o.classList.contains('locked') ? (o.querySelector('small.lock') ?? b.querySelector('small')).textContent : 'open']; }));
     await open({ 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-music': '0' });
     assert.deepEqual(Object.fromEntries(await modes()), { daily: 'open', endless: 'Locked. Opens when you reach dawn on night 3.', flame: 'Opens next, when you reach dawn on night 1.', race: 'Locked. Opens when you reach dawn on night 2.' }, 'one mode open, the rest say their dawn (round seventeen: multiplayer first)');
-    assert.equal(await page.textContent('#modesNow'), 'Opens when you reach dawn on night 4', 'the Modifiers tile says when it opens (round seventeen: dawn 4)');
+    assert.equal(await page.textContent('#modesNow'), 'Preview: easy steps now, the rest from dawn on night 4', 'the Modifiers tile says Preview and when the rest opens (round eighteen-A)');
     await open({ ...returning, 'lantern-best-endless': '40', 'lantern-mode-duet:save': '{}' });
     assert.deepEqual((await modes()).filter(([, v]) => v === 'open').map(([id]) => id).sort(), ['daily', 'endless', 'flame', 'race'], 'night 3 opens Endless (round seventeen: and Pass the Flame and Race, from dawns 1 and 2)');
     // Links into a mode work for a new player.
@@ -2569,6 +2544,58 @@ const GAMES = {
     await open({ ...returning, 'lantern:set:lamp': 'band' }, '&light=flame'); await play();
     assert.ok((await at(1)).lit, '?light=flame still lights by the flame');
   },
+  async 'lantern round eighteen'(page) {
+    // Round eighteen-A (NOTES.md, "Round eighteen-A"). Owner: "The stats are just more modifiers, no? ... should we turn those into ones
+    // that discount the earned embers?". The shop sells no stat; a save that bought stats keeps them for good under lantern-stats-free,
+    // its knobs start on those steps, and they cost no embers. Each part fails on origin/main 100014a6 (no lantern-stats-free, a stat
+    // shop, a stat goal on results, no Preview, no dimmed buttons).
+    const base0 = { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern-name': 'Ada', 'lantern:set:howto': '0' };
+    const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.route('**/lab-api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' }));
+    const open = async (entries, query = '?lang=en') => {
+      await page.goto(`${base}/lantern/?lang=en`); await page.waitForLoadState('networkidle');
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/${query}`); await until(page, () => window.lanternState?.().screen, 'the page'); await page.waitForLoadState('networkidle');
+    };
+    const menuUp = () => until(page, () => window.lanternState?.().screen === 'menu', 'menu');
+    const key = k => page.evaluate(k => localStorage.getItem(k), k);
+    const lose = async () => { await page.evaluate(() => { const s = window.lanternSim(); Object.assign(s, { safe: 600, rocks: [] }); s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the result card', 15000); };
+    // 1. A night-50 save with Hearts 2 and Calm 2 waiting: the grant is written once, the knobs start on those steps, and they pay ×1.
+    const owner = { ...base0, 'lantern-night': '50', 'lantern-stats': '{"hearts":2,"calm":2}', 'lantern-stats-paid': '20' };
+    await open(owner); await menuUp();
+    assert.deepEqual(JSON.parse(await key('lantern-stats-free') ?? 'null'), { hearts: 2, calm: 2 }, 'the bought stats are kept for good');
+    assert.equal(await key('lantern-stats'), owner['lantern-stats'], 'lantern-stats is left as it was');
+    assert.deepEqual([await key('lantern:set:knob_oneheart'), await key('lantern:set:knob_pace')], ['4', 'c2'], 'Hearts and River speed start on the bought steps');
+    assert.equal(await page.textContent('#modesNow'), '2 on · embers ×1', 'the bought steps cost no embers');
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a night with the grant');
+    const run = await page.evaluate(() => { const s = window.lanternSim(); return { hearts: s.st.hearts, calm: s.st.calm, reward: s.reward }; });
+    assert.deepEqual(run, { hearts: 2, calm: 2, reward: 1 }, 'the night rides the bought stats at ×1');
+    // A step the player moves off stays off: the grant sets the knobs once.
+    await page.evaluate(() => localStorage.setItem('lantern:set:knob_pace', 'x1')); await page.goto(`${base}/lantern/?lang=en`); await menuUp();
+    assert.equal(await key('lantern:set:knob_pace'), 'x1', 'a later visit leaves the knob where the player put it');
+    // 2. The shop sells no stat and points to Modifiers.
+    await page.click('#toShop'); await until(page, () => window.lanternState().screen === 'shop', 'the shop');
+    assert.equal(await page.locator('#packs [data-stat]').count(), 0, 'no stat for sale');
+    assert.match(await page.textContent('#packs'), /The stats you bought are yours for good/, 'a save with bought stats is told they are kept');
+    await page.click('#statsToModes'); await until(page, () => window.lanternState().screen === 'modes', 'Open Modifiers goes to Modifiers');
+    // 3. A new player: the Modifiers tile says Preview, and the easy steps are open before night 4.
+    await open({ ...base0, 'lantern-night': '1' }); await menuUp();
+    assert.equal(await key('lantern-stats-free'), null, 'no grant without bought stats');
+    assert.equal(await page.textContent('#modesNow'), 'Preview: easy steps now, the rest from dawn on night 4', 'the tile says Preview');
+    await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
+    const rows = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#modList .modRow')].map(r => [r.dataset.mod, !r.classList.contains('shut') && Boolean(r.querySelector('.stepper'))])));
+    assert.ok(['oneheart', 'pace', 'flame', 'field', 'reach'].every(id => rows[id]) && rows.gale === false, `the five stat knobs are open on night 1 and Gale is not (${JSON.stringify(rows)})`);
+    // 4. Today's river: its result names no stat to buy, and its run takes no grant.
+    await open({ ...owner, 'lantern-intro': '["daily"]' }); await menuUp();
+    await page.click('#daily'); await page.click('#dayStartGo'); await until(page, () => window.lanternState().playing && window.lanternState().daily, "today's run");
+    assert.equal(await page.evaluate(() => window.lanternSim().reward), 1, "today's river pays ×1");
+    await lose();
+    assert.doesNotMatch(await page.textContent('#card'), /for your next run|Hearts \+1/, "today's result advertises no stat");
+    // 5. The result card dims its buttons while a tap would be dropped, then lights them.
+    assert.equal(await page.locator('#card.settling').count(), 1, 'the buttons are dimmed at first');
+    await sleep(700); assert.equal(await page.locator('#card.settling').count(), 0, 'and lit once a tap counts');
+    assert.deepEqual(errors, [], 'no page errors');
+  },
   async 'lantern round seventeen'(page) {
     // Round seventeen (NOTES.md, "Round seventeen"). Owner: "Make most of the knobs, with default being x1.0 and it going both extremes",
     // "Multiplayer should be an early unlock, but difficulty modifiers and experiments can come later", a meta knob unlocked late; and a
@@ -2595,7 +2622,7 @@ const GAMES = {
     assert.deepEqual([await key('lantern:set:knob_tide'), await key('lantern:set:mod_tide')], ['off', '0'], 'turned off');
     await page.reload(); await menuUp(); await page.click('#toModes');
     assert.equal(await page.getAttribute('#modList [data-mod="tide"]', 'data-step'), 'off', 'off stays off after a reload');
-    assert.equal(await page.locator('#modList .stepper').count(), 11, 'eleven knobs have a stepper; Spark and Duet keep On/Off');
+    assert.equal(await page.locator('#modList .stepper').count(), 13, 'thirteen knobs have a stepper (round eighteen-A added Force field and Ember reach); Spark and Duet keep On/Off');
     // 2. Surprise me: two or three open knobs away from ×1, never Bare night, that go together and pay ×0.7 to ×2.5.
     for (let i = 0; i < 5; i++) {
       await page.click('#modsSurprise');
@@ -2611,7 +2638,7 @@ const GAMES = {
     // row says its own dawn, and a tap on a locked row says what opens it. A save that had something open keeps it (part 1).
     await open({ ...base0, 'lantern-night': '3', 'lantern-best-1': '100', 'lantern-best-2': '100', 'lantern-open-before': '[]' }); await menuUp();
     const locks = await page.evaluate(() => ({ race: document.querySelector('[data-mode="race"]').disabled, flame: document.querySelector('[data-mode="flame"]').disabled, endless: document.getElementById('endless').closest('.opt').textContent, tile: document.getElementById('modesNow').textContent }));
-    assert.deepEqual([locks.race, locks.flame, /night 3/.test(locks.endless), locks.tile], [false, false, true, 'Opens when you reach dawn on night 4'], `unlocks by dawn (${JSON.stringify(locks)})`);
+    assert.deepEqual([locks.race, locks.flame, /night 3/.test(locks.endless), locks.tile], [false, false, true, 'Preview: easy steps now, the rest from dawn on night 4'], `unlocks by dawn (round eighteen-A: Preview) (${JSON.stringify(locks)})`);
     const box = await page.evaluate(() => { const r = document.getElementById('endless').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
     await page.mouse.click(...box); await until(page, () => /night 3/.test(document.getElementById('say').textContent), 'a locked row says what opens it');
     await page.click('#toModes'); assert.match(await page.textContent('#modList [data-mod="ice"] .why'), /Opens at dawn on night 8/);
@@ -2643,7 +2670,7 @@ const GAMES = {
     const kept = JSON.parse(await key('lantern-open-before') ?? 'null');
     assert.ok(Array.isArray(kept) && ['mods', 'tide', 'spark', 'duet', 'gale', 'moonless', 'drought', 'oneheart', 'restless', 'ice', 'skittish'].every(id => kept.includes(id)), `the old save's list is kept (${JSON.stringify(kept)})`);
     await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
-    assert.deepEqual(await page.$$eval('#modList .modRow.shut', rows => rows.map(r => r.dataset.mod).sort()), ['bare', 'flame', 'pace'], 'only the new knobs wait for their dawn');
+    assert.deepEqual(await page.$$eval('#modList .modRow.shut', rows => rows.map(r => r.dataset.mod).sort()), ['bare'], 'only the new knobs wait for their dawn (round eighteen-A: River speed and Flame life open their easy steps)');
     // 8. The owner's night-50 runs: Tide takes rocks out of its channel, and the night card and Tide's row say how many.
     await open({ ...base0, 'lantern-night': '50', 'lantern:set:knob_tide': 'x1' }); await menuUp();
     await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
@@ -2706,7 +2733,7 @@ const GAMES = {
     await easier('moonless');
     // 4. The night card: its numbers are Mods.nightCard's, which the node test holds to the sim.
     const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=3'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
-    assert.ok(nc.dds.length >= 10 && nc.dds[0].includes(nc.speed) && nc.dds.at(-1) === nc.reward && /12/.test(nc.head), `the night card reads the sim (${JSON.stringify(nc)})`);
+    assert.ok(nc.dds.length >= 10 && /of night 1/.test(nc.dds[0]) && nc.dds[1].includes(nc.speed) && nc.dds.at(-1) === nc.reward && /12/.test(nc.head), `the night card reads the sim (${JSON.stringify(nc)})`);
     // 5. Honest bottoms at five sizes: a sheet that fits shows no cue and no box behind Back; one that scrolls says so until its end.
     for (const [width, height] of [[360, 640], [390, 844], [414, 774], [844, 390], [1280, 800]]) {
       await page.setViewportSize({ width, height }); await open(); await menuUp();
@@ -2800,7 +2827,7 @@ const GAMES = {
     await open({ ...returning, 'lantern-night': '1' }); await menuUp(); await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
     const exp = await page.evaluate(() => [...document.querySelectorAll('#modList [data-mod]')].filter(b => b.getClientRects().length).map(b => b.dataset.mod));
     assert.ok(['tide', 'spark', 'duet'].every(id => exp.includes(id)), `Modifiers holds Tide, Spark and Duet (${exp})`);
-    assert.equal(await page.textContent('#modesNow'), 'Opens when you reach dawn on night 4', 'the Modifiers tile says when they open (round seventeen: dawn 4)');
+    assert.equal(await page.textContent('#modesNow'), 'Preview: easy steps now, the rest from dawn on night 4', 'the Modifiers tile says Preview and when the rest opens (round eighteen-A)');
     // 3. Mute: one press silences every sound (the master gain to 0), is kept under lantern:set:sound, holds after a reload; a second press
     // brings it back.
     await open(); await menuUp(); await page.click('h1'); await sleep(300);
@@ -2853,28 +2880,9 @@ const GAMES = {
     await page.click('#more', { force: true }); assert.equal(await page.textContent('#nightWhy'), 'Reach dawn on night 3 to open night 4.', 'a locked Later night says what opens it');
     // 9. The shop: a buy without the embers says how many more.
     await open({ ...returning, 'lantern-bank': '0' }); await menuUp(); await page.click('#toShop'); await until(page, () => window.lanternState().screen === 'shop', 'the shop');
-    await page.evaluate(() => document.querySelector('[data-stat="hearts"]').click()); await sleep(200);
-    assert.match(await page.textContent('#got'), /Not enough embers/, 'a short buy says why');
-    // 10. Stats bought for a night that reaches dawn come back free; a quick death on them, even after a reload, refunds nothing.
-    const won = { ...returning, 'lantern-night': '1', 'lantern-stats': '{"hearts":1}', 'lantern-bank': '100' };
-    await open(won); await menuUp(); await page.click('#play'); await until(page, () => window.lanternState().playing, 'a night with stats');
-    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 99; s.bonus = 1000; }); await until(page, () => window.lanternState().screen === 'card', 'dawn', 15000); await sleep(400);
-    assert.ok(await page.evaluate(() => document.getElementById('nextGoal').classList.contains('back') && /come back/.test(document.getElementById('nextGoal').textContent)), 'the dawn card says the stats come back');
-    assert.equal(JSON.parse(await key('lantern-stats')).hearts, 1, 'the stats wait in the save'); assert.equal(await key('lantern-stats-paid'), '0', 'they cost nothing');
-    await page.goto(`${base}/lantern/?lang=en`); await menuUp(); await page.click('#play'); await until(page, () => window.lanternState().playing, 'the next night');
-    await sleep(300); await page.evaluate(() => { const s = window.lanternSim(); Object.assign(s, { light: 0.0001, warm: 0, hearts: 0, extra: 30, safe: 0, taken: 0 }); s.y += 1; });
-    await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'a quick death', 20000); await sleep(300);
-    assert.doesNotMatch(await page.textContent('#bankParts'), /back for your stats/, 'free stats refund nothing after a reload');
-    // 11. Buy again without the embers says why on the card.
-    await open({ ...returning, 'lantern-night': '1', 'lantern-stats': '{"hearts":1,"calm":1}', 'lantern-bank': '0' }); await menuUp(); await page.click('#play'); await until(page, () => window.lanternState().playing, 'a night with stats');
-    await sleep(300); await page.evaluate(() => { const s = window.lanternSim(); s.y += 30; Object.assign(s, { light: 0.0001, warm: 0, hearts: 0, extra: 30, safe: 0, taken: 0 }); });
-    await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'a loss', 20000); await sleep(300);
-    await until(page, () => !document.getElementById('againRow').hidden, 'buy again is offered');
-    await page.evaluate(() => document.getElementById('againStats').click()); await sleep(200);
-    assert.match(await page.textContent('#againSpend'), /Not enough embers/, 'a short buy-again says why');
-    // Round seventeen (the owner's last press was a refusal, 59 embers short): the line says the shortfall and is in view.
-    assert.match(await page.textContent('#againSpend'), /need \d+ more/, 'the refusal says the shortfall');
-    assert.ok(await page.evaluate(() => { const r = document.getElementById('againSpend').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }), 'the refusal is in view');
+    await page.evaluate(() => document.querySelector('#packs [data-pack]').click()); await sleep(200);
+    assert.match(await page.textContent('#got'), /Not enough embers/, 'a short buy says why (round eighteen-A: a pack, as the shop sells no stat)');
+    // 10 and 11 (stats that come back after a dawn, buying the same stats again) went with the stat shop in round eighteen-A; 'lantern round eighteen' checks the grant.
     // 12. Spark: the near-rock label for every player, with no setting to find. Before, it showed only when no sound ran; here the sound
     // context reports running and the label must still name the rock.
     assert.equal(await page.locator('#settings [data-setting="sparkLabel"]').count(), 0, 'no Spark label setting');
@@ -3126,9 +3134,9 @@ const GAMES = {
     const tab = await page.context().newPage(); await tab.goto(`${base}/lantern/`); await tab.evaluate(() => localStorage.setItem('lantern-bank', '5')); await tab.close();
     await until(page, () => document.getElementById('bank2').textContent === '5', 'the shop shows the other tab\'s bank');
     // Round fifteen: short buttons are aria-disabled, so a press can say why.
-    assert.equal(await page.locator('[data-stat]:not([disabled]):not([aria-disabled="true"])').count(), 0, 'nothing is affordable at 5');
-    await page.evaluate(() => { localStorage.setItem('lantern-bank', '12'); document.querySelector('[data-stat]').disabled = false; document.querySelector('[data-stat]').click(); });
-    assert.equal(await page.evaluate(() => localStorage.getItem('lantern-bank')), '2', 'a buy takes 10 from the saved 12, not from the 5 the shop last drew');
+    assert.equal(await page.locator('#packs [data-pack]:not([disabled]):not([aria-disabled="true"])').count(), 0, 'nothing is affordable at 5');
+    await page.evaluate(() => { localStorage.setItem('lantern-bank', '57'); const b = document.querySelector('#packs [data-pack]:not([disabled])'); b.removeAttribute('aria-disabled'); b.click(); });
+    assert.equal(await page.evaluate(() => localStorage.getItem('lantern-bank')), '7', 'a pack takes 50 from the saved 57, not from the 5 the shop last drew (round eighteen-A: a pack, as the shop sells no stat)');
     // 6. F22 and F24: the relay's settings close on Escape and give focus back; its language button names a language.
     await open(page, returning, '?mode=flame&lang=en'); await until(page, () => window.lanternState?.().screen === 'mode' && window.lanternMode()?.id === 'flame', 'the relay');
     await until(page, () => document.getElementById('flameGear')?.getClientRects().length, 'the relay\'s settings button');
@@ -3244,6 +3252,9 @@ const GAMES = {
       const big = document.getElementById('big'), range = document.createRange(); range.selectNodeContents(big); const bb = range.getBoundingClientRect(), hb = document.getElementById('hud').getBoundingClientRect(), fb = document.getElementById('fuelRow').getBoundingClientRect();
       const spots = [[bb.left + bb.width / 2, bb.top + bb.height / 2], [Math.min(hb.right - 6, fb.right + 8), hb.bottom - 6]];
       const pinned = s.rocks.filter(k => k.kind !== 'hidden').sort((a, b) => b.y - a.y).slice(0, spots.length);
+      // Round eighteen-A: early in a run the river may hold one rock or none ahead (a seed's rows, fewer frames under load), and a lone rock
+      // went to the see-through "Dawn %" spot only, so no rock was counted under the HUD. Plain rocks are added until every spot has one.
+      while (pinned.length < spots.length) pinned.push({ x: 0.5, x0: 0.5, y: s.y + 1, y0: s.y + 1, rad: 0.035, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false });
       let n = 0, under = 0; const out = [];
       for (let f = 0; f < frames && !s.over; f++) {
         pinned.forEach((k, i) => { const [x, y] = spots[i], q = window.lanternAt(0.5, s.y); k.x = k.x0 = 0.5 + (x - q[0]) / ux; k.y = k.y0 = s.y + (q[1] - y) / uy; k.a = 0; if (!s.rocks.includes(k)) s.rocks.push(k); });
@@ -3427,12 +3438,7 @@ const GAMES = {
     await open('en', { ...returning, 'lantern-best-endless': '1' }); await page.click('#endless');
     await until(page, () => window.lanternState().playing, 'an endless run'); await calm(); await sleep(300); await lose(); await sleep(700);
     assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), 'INPUT', 'no text field takes focus on the endless result');
-    // 5. Too few embers for the same stats: the toggle is off and disabled, and says how many more it needs.
-    await open('en', { ...returning, 'lantern-bank': '30' }); await page.click('#toShop'); await page.click('[data-stat="hearts"]'); await page.click('[data-stat="hearts"]'); await page.click('#shop .back');
-    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run with stats'); await calm();
-    await page.evaluate(() => { window.lanternSim().bonus = 30; }); await sleep(300); await lose(); // past 20% of the river: no half back
-    const again = await page.evaluate(() => { const b = document.getElementById('againStats'); return { shown: !document.getElementById('againRow').hidden, disabled: b.getAttribute('aria-disabled') === 'true', pressed: b.getAttribute('aria-pressed'), text: b.textContent }; });
-    assert.ok(again.shown && again.disabled && again.pressed === 'false' && /You have \d+ embers: \d+ more needed\.$/.test(again.text), `the same stats cannot be bought (${JSON.stringify(again)})`);
+    // 5. (Too few embers for the same stats: the toggle left with the stat shop in round eighteen-A.)
     // 10. (The light button's tip: the button and its tip left in round fifteen.)
     assert.equal(await page.locator('#pulseTip').count(), 0, 'no light button tip');
     await page.setViewportSize(first);
@@ -3489,7 +3495,7 @@ const GAMES = {
     await open('en', { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-music': '0' }); await page.click('#toModes');
     assert.equal(await focused(), 'modes h2');
     const order = await page.evaluate(() => [...document.querySelectorAll('#modList [data-mod]')].filter(b => b.getClientRects().length).map(b => b.dataset.mod));
-    assert.deepEqual(order, ['tide', 'gale', 'restless', 'pace', 'spark', 'moonless', 'drought', 'skittish', 'flame', 'duet', 'oneheart', 'ice', 'bare'], `group order (${order})`); // round seventeen: Pace, Flame life, Bare night
+    assert.deepEqual(order, ['tide', 'gale', 'restless', 'pace', 'spark', 'moonless', 'drought', 'skittish', 'flame', 'reach', 'duet', 'oneheart', 'ice', 'field', 'bare'], `group order (${order}; round seventeen added Pace, Flame life and Bare night, round eighteen-A Ember reach and Force field)`);
     assert.equal(await page.textContent('#modList [data-mod="tide"] small.why'), 'Opens at dawn on night 7'); // round seventeen: each knob its own dawn // round fourteen: a shut row says what opens it
     // 3. Today's river: the result card shows today's best and the best ever (new key lantern-daily-best), and so do Game mode, the start
     // card and the Leaderboard's This phone tab. A save from before has no lantern-daily-best and starts it from today's best.
@@ -3511,7 +3517,7 @@ const GAMES = {
     for (let i = 0; i < 6 && (await page.evaluate(() => window.lanternState().tutor)) === 0; i++) { const key = i % 2 ? 'ArrowRight' : 'ArrowLeft'; await page.keyboard.down(key); await sleep(700); await page.keyboard.up(key); }
     await until(page, () => window.lanternState().tutor === 1, 'the ember step', 10000);
     const still = await page.evaluate(async () => {
-      const S = await import('./sim.js?v=24'), c = document.getElementById('c'), s = window.lanternSim(), unit = window.lanternState().unit, gain = 1.3, end = performance.now() + 30000;
+      const S = await import('./sim.js?v=25'), c = document.getElementById('c'), s = window.lanternSim(), unit = window.lanternState().unit, gain = 1.3, end = performance.now() + 30000;
       const frame = () => new Promise(d => requestAnimationFrame(d));
       const ev = (type, x, id) => c.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: true, clientX: x, clientY: innerHeight * 0.7, bubbles: true, cancelable: true }));
       let fx = innerWidth / 2; ev('pointerdown', fx, 7);
@@ -3547,19 +3553,15 @@ const GAMES = {
     const box = sel => page.evaluate(sel => { const b = document.querySelector(sel).getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; }, sel);
     await page.setViewportSize({ width: 390, height: 844 });
     // 2. A finger's tap on a restart button in the first 600 ms of a result card does nothing; a mouse click and a later tap still work.
-    await open('en'); await page.click('#toShop'); await page.click('[data-stat="hearts"]'); await page.click('#shop .back');
-    assert.equal((await state()).bank, 30, 'Hearts level 1 costs 10');
+    await open('en');
     await run(); await lose(); const had = (await state()).bank;
+    assert.equal(await page.locator('#card.settling').count(), 1, 'the buttons are dimmed while a tap would be dropped (round eighteen-A)');
     await page.tap('#sameRiver');
     assert.deepEqual(await page.evaluate(() => [window.lanternState().screen, window.lanternState().playing, window.lanternState().bank]), ['card', false, had], 'a finger tap just after the card shows starts nothing and spends nothing');
-    // 3. Same stats: the restart's price is on the button before the tap, the sum is on the card, and the next card shows the spend as its own line.
-    await sleep(650); await page.click('#againStats');
-    const price = await page.evaluate(() => Number(document.getElementById('sameRiver').textContent.match(/· (\d+) embers$/)?.[1]));
-    assert.equal(price, 5, 'Same river shows its price on the button (half the shop price of 10)');
-    assert.match(await page.textContent('#againPrices'), /^Shop price 10 embers: you save 5 on this river, 2 on a new river\. Paid as the next run starts\.$/);
-    assert.equal(await page.textContent('#againSpend'), `This river: ${had} − 5 = ${had - 5} left. New river: ${had} − 8 = ${had - 8} left.`);
+    // 3. Round eighteen-A: the same-stats toggle left with the stat shop; once the guard ends the buttons are lit and a tap restarts.
+    await sleep(650); assert.equal(await page.locator('#card.settling').count(), 0, 'the buttons are lit once a tap counts');
     await page.tap('#sameRiver'); await until(page, () => window.lanternState().playing, 'the retried river');
-    assert.equal((await state()).bank, had - 5, 'the tap paid 5');
+    assert.equal((await state()).bank, had, 'a retry costs nothing');
     // 1. The pause card during the retried run leads with Go on and never offers the stats again.
     await sleep(300); await pauseNow(); await until(page, () => window.lanternState().paused, 'paused');
     const pauseButtons = await shown('#resultActions button');
@@ -3568,7 +3570,6 @@ const GAMES = {
     await page.evaluate(() => document.getElementById('go').click()); await until(page, () => !window.lanternState().paused, 'go on', 3000);
     await page.evaluate(() => { Object.assign(window.lanternSim(), { safe: 600, rocks: [], next: Infinity }); }); await lose();
     const parts = await page.textContent('#bankParts'), head = (await page.textContent('#sub')).match(/([+−])(\d+) embers?/), net = (head[1] === '−' ? -1 : 1) * Number(head[2]); // round fourteen: the headline is the bank's change since the last card, the spend and any refund included
-    assert.ok(parts.includes(`−5 for the same stats when this run started (${had} → ${had - 5})`), `the spend is its own line: ${parts}`);
     const total = Number((await page.textContent('#sub')).match(/(\d+) total/)[1]);
     assert.deepEqual([total, (await state()).bank], [had + net, had + net], `the lines add up: ${had} ${net < 0 ? '−' : '+'} ${Math.abs(net)} = the total (${parts})`);
     // 6. An ability that is on is only chosen by a tap; the Switch off button under its pack turns it off.
@@ -3576,7 +3577,6 @@ const GAMES = {
     await page.click('[data-item="flare"]');
     assert.ok(!JSON.parse(await page.evaluate(() => localStorage.getItem('lantern-off') || '[]')).includes('flare'), 'tapping Flare while it is on does not switch it off');
     assert.equal(await page.textContent('#got'), 'Flare is on. Switch off is the button under its pack. Choose it again to see it.');
-    assert.match(await page.$eval('[data-stat="hearts"]', b => b.closest('.stat').textContent), /Level prices: 10 · 20 embers/, 'each stat row shows its level prices');
     await page.click('#shop .back');
     // 7 and 8. (The light button's lesson and its taps: the button left in round fifteen.) No key is named to a finger.
     await open('en', { ...returning, 'lantern-pulsed': '' }); await page.evaluate(() => localStorage.removeItem('lantern-pulsed'));
@@ -3597,7 +3597,7 @@ const GAMES = {
     await page.click('#shop .back'); await page.click('#toBoard'); await sleep(300);
     const rows = await box('#rows'), back = await box('#board .back');
     assert.match(await page.textContent('#rows'), /^Henüz/); assert.ok(rows.bottom <= back.top || rows.right <= back.left || rows.left >= back.right, `"Henüz tur yok" is clear of Back (${JSON.stringify({ rows, back })})`);
-    await page.click('#board .back'); await page.click('#toShop'); await page.click('[data-stat="hearts"]'); await page.click('[data-stat="calm"]'); await page.click('#shop .back');
+    await page.click('#board .back');
     await run(); await sleep(2500); await lose(); await sleep(650);
     await page.click('#dareSend'); await until(page, () => !document.getElementById('dareAsk').hidden, 'the name box');
     const more = await page.evaluate(() => { const a = [...document.querySelectorAll('#resultActions a.kit-home')].find(a => a.getClientRects().length)?.getBoundingClientRect(); return a && { top: a.top, bottom: a.bottom }; });
@@ -3701,11 +3701,11 @@ const GAMES = {
     // 5 and 10. Result buttons are named by where they go; the result names one next thing in the shop from the embers banked.
     await open('en', { ...returning, 'lantern-bank': '5' }); await run(); await lose();
     assert.equal(await page.textContent('#toMenu'), 'Menu');
-    const need = 10 - await page.evaluate(() => window.lanternState().bank);
-    assert.equal(await page.textContent('#nextGoal'), `Next in the shop: Hearts +1 for your next run, ${need} more embers.`, 'the next goal counts what is missing');
+    const need = 50 - await page.evaluate(() => window.lanternState().bank);
+    assert.equal(await page.textContent('#nextGoal'), `Next in the shop: a pack with a surprise, ${need} more embers.`, 'the next goal counts what is missing (round eighteen-A: the shop sells no stat, so a pack)');
     await page.click('#toMenu'); assert.equal(await page.evaluate(() => window.lanternState().screen), 'menu');
-    await open('en'); await run(); await lose();
-    assert.equal(await page.textContent('#nextGoal'), 'In the shop now: Hearts +1 for your next run, 10 embers.', 'with the embers in hand, it says so');
+    await open('en', { ...returning, 'lantern-bank': '60' }); await run(); await lose();
+    assert.equal(await page.textContent('#nextGoal'), 'In the shop now: a pack with a surprise, 50 embers.', 'with the embers in hand, it says so');
     await page.goto(`${base}/lantern/?mode=spark&old=1&lang=en`); await until(page, () => window.lanternState().screen === 'mode' && window.lanternMode(), 'Spark');
     assert.match(await page.textContent('#modeRule'), /^Three hearts on nights 1 to 5, then two\./);
     await page.click('#modePlay'); await until(page, () => window.lanternState().screen === 'play' && window.lanternState().playing, 'a Spark run');
@@ -3715,7 +3715,7 @@ const GAMES = {
     // 7, 8 and 9. The shop opens at the top with an empty purchase line; a tap where Boats was opens Boats; a find turns over in a card that takes no tap.
     await open('en', { ...returning, 'lantern-bank': '400' }); await page.click('#toShop'); await until(page, () => window.lanternState().screen === 'shop', 'shop');
     const at = await page.evaluate(() => { const r = document.querySelector('[data-pack="boat"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-    await page.click('[data-stat="hearts"]'); assert.notEqual(await page.textContent('#got'), '');
+    await page.click('[data-pack="water"]'); await until(page, () => /^You found: .+!/.test(document.getElementById('got').textContent), 'a find writes the purchase line', 9000);
     await page.evaluate(() => { const l = document.getElementById('shopList'); l.scrollTop = l.scrollHeight; }); await sleep(100);
     await page.click('#shop .back'); await page.click('#toShop'); await until(page, () => window.lanternState().screen === 'shop', 'shop again');
     assert.deepEqual(await page.evaluate(() => [document.getElementById('shopList').scrollTop, document.getElementById('got').textContent]), [0, ''], 'the shop opens at the top, with no old line');
@@ -3775,7 +3775,7 @@ const GAMES = {
     await sleep(800);
     // 8. The HUD and the pause card give the same Dawn %: the progress is moved on just before the pause, with no frame between.
     const dawn = await page.evaluate(async () => {
-      const { progress } = await import('/lantern/sim.js?v=24'), s = window.lanternSim(), goal = (s.y + s.bonus) / progress(s);
+      const { progress } = await import('/lantern/sim.js?v=25'), s = window.lanternSim(), goal = (s.y + s.bonus) / progress(s);
       s.bonus += 0.013 * goal; document.getElementById('pause').dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, cancelable: true }));
       return [document.getElementById('big').textContent, document.getElementById('line').textContent];
     });
@@ -3911,7 +3911,7 @@ const GAMES = {
     assert.ok(closed.got <= 60, `the empty purchase line keeps two lines of room, no more (${closed.got} px; it was 72)`);
     await page.click('#shopHow'); const opened = await shopNow();
     assert.ok(opened.intro !== null && opened.intro <= opened.list + 1, `How it works ends above the list (${opened.intro} <= ${opened.list})`);
-    assert.equal(opened.text.split('\n').length, 3, 'How it works is three lines'); assert.match(opened.text, /tek tur sürer/, 'and says a stat lasts one run');
+    assert.equal(opened.text.split('\n').length, 3, 'How it works is three lines'); assert.match(opened.text, /Değiştiriciler sayfasında/, 'and says where the stats are (round eighteen-A)');
     const head = await page.evaluate(() => { const b = document.querySelector('#shopHead h2').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     if (page.context().browser().browserType().name() === 'webkit') await page.evaluate(() => document.querySelector('#shopHead h2').dispatchEvent(new WheelEvent('wheel', { deltaY: 240, bubbles: true }))); // mobile WebKit has no wheel to send
     else { await page.mouse.move(...head); await page.mouse.wheel(0, 240); }
@@ -3941,7 +3941,7 @@ const GAMES = {
     assert.equal(await page.evaluate(() => localStorage.getItem('lantern-intro')), '["endless","tower"]');
     // 12. The practice's field rock: a boat carried off its lane without the player's steering is told it drifted (tutorial.js, as the page loads it).
     const why = await page.evaluate(async () => {
-      const T = await import('./tutorial.js?v=11'), S = await import('./sim.js?v=24'), s = S.create(2026, 1, false, []), tutor = T.createTutor(); T.startTutor(s, tutor); const start = s.x;
+      const T = await import('./tutorial.js?v=12'), S = await import('./sim.js?v=25'), s = S.create(2026, 1, false, []), tutor = T.createTutor(); T.startTutor(s, tutor); const start = s.x;
       const aim = () => { if (tutor.at === 0) return start + 0.19; if (!tutor.item) return s.x; const { x, y } = tutor.item, c = S.centre(s, y); return tutor.at === 4 ? c + (x > c ? -1 : 1) * S.half(s, y) * 0.51 : x; }; // as tutorial.test.mjs steers
       for (let i = 0; i < 4000 && !(tutor.at === 5 && tutor.field); i++) { const w = aim(); if (Math.abs(w - s.x) > 0.014) tutor.steering = true; T.stepTutor(s, tutor, w); }
       if (!(tutor.at === 5 && tutor.field)) return 'never reached the field rock';
@@ -3950,7 +3950,7 @@ const GAMES = {
       return 'no retry';
     });
     assert.equal(why, 'drift', 'carried off the lane by the river, not steered');
-    assert.ok(/tutorial\.js\?v=11/.test(await page.content()), 'the page loads that tutorial.js');
+    assert.ok(/tutorial\.js\?v=12/.test(await page.content()), 'the page loads that tutorial.js');
   },
   async 'lantern round four'(page) {
     // The third pair of blind first players (2026-12-01): EN at 390x844 upright, TR at 844x390 on its side. Each fix has a line here.
@@ -3986,15 +3986,10 @@ const GAMES = {
     assert.ok(tall > 1.1 && wide >= tall, `the lit river ahead on its side is at least as long as upright (${wide.toFixed(2)} against ${tall.toFixed(2)} river widths)`);
     assert.deepEqual({ ...sideRock, top: sideRock.top >= 100 }, { onScreen: true, top: true, over: [] }, `a rock 1.1 river widths ahead on its side, past where the old layout's light ended (0.89): on screen, lit (brightest ${sideRock.top}), under no line or HUD`);
     await page.setViewportSize(upright);
-    // 3. Stats on retry, as the shop says: a stat is used up when the next night starts, and Same river does not bring it back.
-    await open('en', { ...returning, 'lantern-stats': '{"hearts":1}' }); await play();
-    const first = await page.evaluate(() => [window.lanternState().hearts, document.getElementById('say').textContent, localStorage.getItem('lantern-stats')]);
-    assert.ok(first[1].includes('Your stats are on for this run') && first[2] === '{}', `the bought heart is on and used up (${first})`);
-    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 600; s.rocks = []; s.warm = 0; s.light = 0.0001; });
+    // 3. (Stats on retry: a bought stat was used up when the next night started. Round eighteen-A made stats knob steps that stay set.)
+    await open('en'); await play(); await page.evaluate(() => { const s = window.lanternSim(); s.safe = 600; s.rocks = []; s.warm = 0; s.light = 0.0001; });
     await until(page, () => window.lanternState().screen === 'card', 'the flame goes out', 15000);
     await page.click('#sameRiver'); await until(page, () => window.lanternState().playing, 'Same river');
-    const again = await page.evaluate(() => [window.lanternState().hearts, document.getElementById('say').textContent, localStorage.getItem('lantern-stats')]);
-    assert.deepEqual([again[0], again[1].includes('stats'), again[2]], [first[0] - 1, false, '{}'], 'Same river runs without the spent stat and says nothing about stats');
     // 6. A spoken line never shows behind a card.
     await page.evaluate(() => { const say = document.getElementById('say'); say.textContent = 'Missed that one.'; say.style.opacity = '1'; }); await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused');
     assert.equal(await page.evaluate(() => document.getElementById('say').style.opacity), '0', 'the pause card hides the spoken line');
@@ -4030,7 +4025,7 @@ const GAMES = {
     // 6. A reason in the practice is said once: missing embers again and again said "Missed that one." each time.
     await page.setViewportSize(upright); await open('en'); await page.evaluate(() => document.getElementById('toTutor').click()); await until(page, () => window.lanternState().playing, 'the practice');
     const missed = await page.evaluate(async () => {
-      const { centre, half } = await import('/lantern/sim.js?v=24');
+      const { centre, half } = await import('/lantern/sim.js?v=25');
       const river = window.lanternSim(), firstX = river.x, limit = performance.now() + 40000, said = [], say = document.getElementById('say');
       const keyEvent = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
       let held = '', last = '';
@@ -4129,9 +4124,7 @@ const GAMES = {
     assert.deepEqual(st.board.map(r => r.n), ['Ok'], 'a board row whose name is not text is skipped');
     assert.match(await page.textContent('#about'), /Best 100%\./, 'a night best reads at most 100%'); assert.match(await page.textContent('#tower'), /levels cleared: all of sector 1 and 50 of 50 in sector 2$/, 'the best level stays in range');
     assert.equal(await page.evaluate(() => localStorage.getItem('lantern-stats')), damaged['lantern-stats'], 'reading does not rewrite the save');
-    await page.click('#toShop'); const dots = await page.$$eval('#packs .stat span', spans => spans.map(s => s.firstChild.textContent.replace(/[^●○]/g, '')));
-    assert.deepEqual(dots, ['○○', '●●', '○○○', '○○○', '●●○'], 'the shop draws each stat in range');
-    await page.click('#shop .back');
+    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('lantern-stats-free'))), { hearts: 0, barrier: 2, calm: 0, wick: 0, pull: 2 }, 'the grant keeps the clamped levels (round eighteen-A)');
     // A mode chosen while its module is still loading does not open over a run started meanwhile, and two quick taps build it once.
     // Round sixteen: Spark is a modifier, so the mode is Race, on the menu (night 8 opens it).
     await seed({ 'lantern-bank': '500', 'lantern-night': '8' }); await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'menu');
@@ -4347,11 +4340,10 @@ const GAMES = {
     assert.equal(await page.textContent('#hearts'), '♥♥♥');
     // The shop: a purchase writes its line without moving a button.
     await open({ ...returning, 'lantern-bank': '500' }); await page.click('#toShop');
-    const tops = () => page.evaluate(() => { const box = document.getElementById('shopList'), at = box.getBoundingClientRect().top - box.scrollTop; return [...document.querySelectorAll('#shop [data-stat], #shop [data-pack]')].map(b => Math.round(b.getBoundingClientRect().top - at)).concat(Math.round(document.querySelector('#shop .back').getBoundingClientRect().top), Math.round(box.getBoundingClientRect().top)); }); // the packs within their scrolling list; Back and the list's top on the screen
+    const tops = () => page.evaluate(() => { const box = document.getElementById('shopList'), at = box.getBoundingClientRect().top - box.scrollTop; return [...document.querySelectorAll('#shop [data-pack]')].map(b => Math.round(b.getBoundingClientRect().top - at)).concat(Math.round(document.querySelector('#shop .back').getBoundingClientRect().top), Math.round(box.getBoundingClientRect().top)); }); // the packs within their scrolling list; Back and the list's top on the screen
     const before = await tops();
-    await page.click('[data-stat="hearts"]'); assert.match(await page.textContent('#got'), /^Hearts 1 of/); assert.deepEqual(await tops(), before, 'a stat purchase moves no button');
     await page.click('[data-pack="boat"]'); await until(page, () => /^You found: .+!/.test(document.getElementById('got').textContent), 'the find', 9000);
-    const after = await tops(); assert.deepEqual(after, before, 'a pack purchase after a stat purchase moves no button');
+    const after = await tops(); assert.deepEqual(after, before, 'a pack purchase moves no button');
     // Third blind pair, 2026-12-01: the things to find come first, the purchase line sits above the scrolling packs and never over a row,
     // the tap hint is said once, and How it works folds the rules away and opens them over the packs without moving a button.
     const shopLayout = () => page.evaluate(() => { const got = document.getElementById('got').getBoundingClientRect(), list = document.getElementById('shopList').getBoundingClientRect(), first = document.querySelector('#packs > .pack');
@@ -4362,7 +4354,7 @@ const GAMES = {
     assert.equal(await page.isVisible('#shopIntro'), false, 'the rules start folded');
     assert.equal(await page.getAttribute('#shopHow', 'aria-expanded'), 'false');
     await page.click('#shopHow'); assert.equal(await page.isVisible('#shopIntro'), true, 'How it works opens the rules'); assert.equal(await page.getAttribute('#shopHow', 'aria-expanded'), 'true');
-    assert.match(await page.textContent('#shopIntro'), /^A pack: 50 embers for one random thing\. Crashes \(how a wreck looks\) and victories \(the show at dawn\) are only for show\.\nA stat lasts one run, your next night: buy it for a night you keep losing\.\n/, 'the rules in three short lines (round six; they were one long paragraph)');
+    assert.match(await page.textContent('#shopIntro'), /^A pack: 50 embers for one random thing\. Crashes \(how a wreck looks\) and victories \(the show at dawn\) are only for show\.\nStats are easy steps on the Modifiers sheet now: no price up front, a night on them banks fewer embers\.\n/, 'the rules in three short lines (round six; they were one long paragraph)');
     assert.deepEqual((await tops()).slice(0, -1), before.slice(0, -1), 'opening the rules moves no pack within the list and not Back (round six: the rules open above the list, which starts lower)');
     await page.click('#shopHow'); assert.equal(await page.isVisible('#shopIntro'), false, 'a second tap folds them');
     // The record notice: in full on a first visit; one line, Details, Privacy and the switch for a returning player, with the full text kept.
@@ -4510,7 +4502,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';

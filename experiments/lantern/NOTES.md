@@ -2818,3 +2818,195 @@ mostly under load 5-11; alone it passed 6 of 6 here (lows of 2 and 3 rock-frames
 54); the final full run passed with 263-289. No failing run was caught with the new diagnostic (`over`, `same`, `playing`, `screen`), so
 whether the run had ended, or the HUD boxes were filtered out, is not known. Bare night's CSS acts only when body `data-bare` is 1-4
 (0 on these runs), but that is read from code, not measured. Not shown to be a flake or a regression.
+
+## Round eighteen-A: nights as required stacks, stats as easy knob steps, a gradual waterfall (2026-12-04)
+
+Owner, 2026-12-04: "The stats are just more modifiers, no? Are they prepaid modifiers, or should we turn those into ones that discount
+the earned embers?"; "Turn the nights' increasing difficulty are just required modifiers, too, no?"; "Slight retuning is fine to do.";
+"make the speed up more gradual so it's not jumpy and have less rocks on it if possible" (the night-50 waterfall). Commits on
+`lantern-round18a`, in order: the round-twelve check fix, the night table (no behaviour change), the waterfall, stats as knob steps,
+more embers on nights 16-50, then the phone checks and blind-player fixes.
+
+**A. Nights as required stacks.** `nights.js` holds `NIGHT_TABLE`, one row per story night 1-50: grade, pace, spacing, narrow, swing,
+ice, ember chance, burn, waterfall starts, `fallLen`, `fallPeak`, hazards. `sim.js` reads a story night only through `nightRow(s)` and
+`has(s, lv, at, name)`; the endless river, Today's river and the tower keep their own formulas. The first commit wrote the old formulas'
+own numbers into the table: `bots.mjs parity` P1 0 of 357,452 ticks differ, and a wider replay (`par.mjs`, every night, three seeds) 0
+of 3,214,349. `Mods.nightStack(n)` reads the table as a stack against night 1 (river pace, rock rows, narrowing, swing, waterfalls,
+hazards); the night card's first row, "This night", shows it next to the player's own picks ("river ×1.65 and rocks ×1.24 of night 1;
+waterfalls: 1; hazards: 10" on night 12). A night's stack is not a knob the player can turn down: it is shown, not offered.
+
+**C. The waterfall (retune, second commit).** Story nights only: a raised cosine over 6 river units at +45% (was a half sine over 3 units
+at +70%). Night 50, seed 3, a boat held in the centre:
+
+| Fall at | Before: peak, time to peak, fast water, largest acceleration | After |
+|---|---|---|
+| 0.5 of the river | ×1.70 at 0.52 s, 0.95 s, 4.0 units/s² | ×1.45 at 1.17 s, 1.98 s, 1.4 units/s² |
+| 0.8 of the river | ×1.70 at 0.42 s, 0.80 s, 5.7 units/s² | ×1.45 at 0.97 s, 1.67 s, 2.0 units/s² |
+
+The after curve every 0.2 s from the start of the fast water: 1.00 1.02 1.09 1.20 1.32 1.42 1.45 1.38 1.26 1.13 1.04 1.00. There is no
+step in speed on entry. The rock-free stretch is the fall's length, so the longer fall carries fewer rocks ("less rocks on it"): about
+4% fewer rows on nights 5-15 and 9-10% on 16-50. The ember chance rises to put back the embers those rows carried: 0.645 on nights 5-15,
+and on 16-50 a ramp `0.68 + (n-16)/34 * 0.08` (0.68 on night 16 to 0.76 on 50; the ramp is the last commit, after the owner-save
+comparison below came out short at a flat 0.675). Endless, Today's river and the tower: 0 of 191,873 ticks differ against origin/main.
+Per night (`scratchpad curve.mjs table`: seed-averaged, a centre-held boat that never breaks, so seconds are the river's length, not a
+player's time):
+
+| Night | Seconds to dawn (before / after) | Rocks laid | Embers laid |
+|---|---|---|---|
+| 1 | 87.2 / 87.2 | 100.1 / 100.1 | 50.9 / 50.9 |
+| 2 | 83.5 / 83.5 | 93.8 / 93.8 | 47.1 / 47.1 |
+| 3 | 74.8 / 74.8 | 95.7 / 95.7 | 45.9 / 45.9 |
+| 4 | 70.4 / 70.4 | 94.8 / 94.8 | 44.2 / 44.2 |
+| 5 | 66.1 / 66.0 | 90.9 / 86.8 | 43.9 / 46.3 |
+| 6 | 63.2 / 63.1 | 92.6 / 88.4 | 49.1 / 45.3 |
+| 7 | 60.7 / 60.6 | 95.2 / 91.3 | 49.5 / 47.7 |
+| 8 | 58.5 / 58.4 | 95.5 / 90.7 | 50.8 / 50.5 |
+| 9 | 56.7 / 56.6 | 97.2 / 93.4 | 51.0 / 49.2 |
+| 10 | 55.0 / 54.9 | 99.1 / 93.4 | 52.6 / 48.2 |
+| 11 | 53.6 / 53.5 | 104.1 / 100.3 | 53.7 / 51.6 |
+| 12 | 52.3 / 52.2 | 100.9 / 96.4 | 52.6 / 50.7 |
+| 13 | 51.2 / 51.1 | 104.1 / 99.6 | 52.3 / 48.4 |
+| 14 | 50.1 / 50.1 | 104.5 / 98.6 | 48.2 / 47.8 |
+| 15 | 49.2 / 49.1 | 104.6 / 100.0 | 51.7 / 47.8 |
+| 16 | 47.9 / 47.8 | 101.0 / 91.0 | 45.1 / 45.4 |
+| 17 | 47.2 / 47.0 | 107.0 / 97.9 | 47.2 / 45.2 |
+| 18 | 46.4 / 46.3 | 102.2 / 92.5 | 45.9 / 45.9 |
+| 19 | 45.8 / 45.7 | 105.2 / 96.3 | 46.0 / 46.4 |
+| 20 | 45.2 / 45.1 | 102.3 / 92.5 | 46.7 / 48.7 |
+| 21 | 44.6 / 44.5 | 104.3 / 93.6 | 48.2 / 48.0 |
+| 22 | 44.1 / 44.0 | 103.6 / 94.7 | 50.2 / 48.5 |
+| 23 | 43.7 / 43.5 | 112.6 / 101.5 | 48.9 / 45.2 |
+| 24 | 43.2 / 43.1 | 105.8 / 96.9 | 49.4 / 47.7 |
+| 25 | 42.8 / 42.7 | 106.2 / 95.8 | 50.1 / 46.9 |
+| 26 | 42.4 / 42.3 | 117.1 / 105.6 | 53.2 / 51.1 |
+| 27 | 42.0 / 41.9 | 107.2 / 96.5 | 51.1 / 47.2 |
+| 28 | 41.7 / 41.6 | 105.3 / 97.0 | 50.9 / 52.5 |
+| 29 | 41.4 / 41.2 | 107.3 / 97.4 | 50.3 / 49.5 |
+| 30 | 41.0 / 40.9 | 108.0 / 99.4 | 49.2 / 52.6 |
+| 31 | 40.8 / 40.6 | 118.0 / 107.9 | 49.3 / 51.5 |
+| 32 | 40.5 / 40.4 | 109.5 / 99.7 | 49.6 / 53.7 |
+| 33 | 40.2 / 40.1 | 109.3 / 101.0 | 49.2 / 52.4 |
+| 34 | 40.0 / 39.8 | 119.0 / 109.0 | 54.9 / 54.8 |
+| 35 | 39.7 / 39.6 | 111.5 / 100.1 | 53.0 / 51.3 |
+| 36 | 39.5 / 39.4 | 110.9 / 100.0 | 54.9 / 53.3 |
+| 37 | 39.3 / 39.2 | 111.2 / 101.5 | 52.1 / 52.4 |
+| 38 | 39.1 / 39.0 | 110.3 / 100.4 | 49.3 / 49.8 |
+| 39 | 38.9 / 38.8 | 119.3 / 109.6 | 49.1 / 52.4 |
+| 40 | 38.7 / 38.6 | 112.7 / 102.7 | 51.7 / 55.2 |
+| 41 | 38.5 / 38.4 | 112.0 / 102.3 | 49.7 / 52.8 |
+| 42 | 38.3 / 38.2 | 121.8 / 110.0 | 55.2 / 54.1 |
+| 43 | 38.2 / 38.1 | 113.3 / 102.0 | 50.1 / 54.4 |
+| 44 | 38.0 / 37.9 | 112.3 / 101.4 | 54.5 / 51.8 |
+| 45 | 37.9 / 37.7 | 113.5 / 102.9 | 50.0 / 55.9 |
+| 46 | 37.7 / 37.6 | 113.5 / 103.0 | 54.7 / 56.3 |
+| 47 | 37.6 / 37.5 | 121.3 / 111.0 | 50.6 / 57.4 |
+| 48 | 37.4 / 37.3 | 114.4 / 103.6 | 53.8 / 55.9 |
+| 49 | 37.3 / 37.2 | 114.5 / 104.1 | 48.8 / 58.2 |
+| 50 | 37.2 / 37.1 | 123.3 / 110.9 | 54.7 / 56.6 |
+
+Embers laid over nights 1-50: 2,511.1 before, 2,522.6 after (+0.46%).
+
+**B. Stats are easy knob steps that lower the embers a night earns.** The shop no longer sells stats. Each is folded into a knob:
+
+| Stat (old shop top) | Knob | Easy steps (price) |
+|---|---|---|
+| Hearts (2) | Hearts / One heart | 3 (×0.8, = Hearts 1), 4 (×0.75, = Hearts 2), 5 and 6 (×0.75) |
+| Calm (3) | River speed (Pace) | Calm 1, 2, 3 (×0.95, ×0.9, ×0.85): the old calm, ×(1 − 0.04n) on the river |
+| Wick (3) | Flame life | w1, w2, w3 (×0.95, ×0.9, ×0.85): the old wick, drain ×(1 − 0.08n) |
+| Force field (2) | Force field (new, boat) | b1, b2 (×0.95, ×0.9): field time ×1.38, ×1.75 |
+| Pull (3) | Ember reach (new, light) | p1, p2, p3 (×0.95, ×0.9, ×0.85; measured) |
+
+A stat step sets `s.st` exactly as a bought stat did (`grant(code)` in the knob's module; `startRun` recomputes `calm` and `take`), so a
+night with Hearts 2 + Calm 2 by knobs is tick-identical to the same night with those stats bought on origin (node test: owner, all
+stats, all-but-one; nights 2, 10, 50; seeds 3, 17, 101). Old link codes keep their meaning: each module's `wire` list keeps the old order
+and new codes are appended (`?mods=`, round-seventeen `knobs=` links `65a3b4` and `62a0b0` decode as before; node test). Easy steps of
+every knob are open from night 1; the rest still open at their dawn, and the Modifiers tile says "Preview: easy steps now, the rest from
+dawn on night 4" before then. Force field and Ember reach have no hard steps, so they have no unlock row and the dawn card does not
+announce them.
+
+Prices: `mods-fit.mjs` refit at 80 seeds (69 steps, 97 s). The fit priced Calm 2/3 above ×1 (it normalises per minute, and a slower
+river is longer) and Wick at ×1, so Calm, Wick and Force field are priced by hand at ×0.95 per level step (the comment in
+`mods-fit.mjs` HAND says why), and Flame life ×1.5/×2 by hand at 0.8/0.75 to keep the order. Hearts is measured on both loadouts. Prices
+that moved, before → after: tide x2 .8→.75; duet 1.25→1.2; gale g30 1.05→1; moonless x0.5 1.1→1.05, x0.25 1.3→1.25; drought x0.75
+1.4→1.35, x0.5 2.2→2.05; oneheart 4 .8→.75; ice s0.4 1.3→1.25, s0.8 1.65→1.6; skittish tame 1→.95, d0.15 1.05→1, d0.6 1.3→1.25; pace
+x0.75 1.55→1.45, x1.5 .8→.75; flame x2 1→.75, x1.5 1→.8, x0.75 1.05→1, x0.5 1.55→1.45. Easy + hard stacks: every easy step is ≤ ×1,
+all five stat knobs at their top together come to about ×0.41 raw, a stack of easy and hard steps can pay over ×1, and the 0.2-5 clamp
+holds (node test).
+
+The worked night-2 example (the coordinator's cost cliff). Before: Hearts 2 + Calm 2 cost 10+20 + 10+20 = 60 embers up front, for one
+run; a failed night-2 run banks 3-15, so a bank of 118 went to 58 and then to about 61-73, and the "same stats again" toggle asked
+again. Now the same pick costs nothing up front: Hearts 4 (×0.75) × Calm 2 (×0.9) = ×0.68 on what the night earns, so a 10-ember run
+banks 7 and a 15-ember run banks 10. The bank never goes down for a stat, and the pick stays set until the player changes it.
+
+**Bought stats are kept for good.** On the first visit of this build, a save whose `lantern-stats` holds any level gets
+`lantern-stats-free` (the same JSON levels); the knobs are set once to the matching steps; steps at or under those levels price at ×1
+for story nights (`Mods.reward(pick, free)`). `lantern-stats` and `lantern-stats-paid` are left as they were and are no longer written;
+no key is renamed or removed. Reset (all `lantern-*` keys) clears the grant; a rebirth does not. Known gap: a save whose last run spent
+its stats has nothing waiting in `lantern-stats`, so it gets no grant (origin spent stats as a run started, so their last purchase is
+not recoverable from the save).
+
+Fixture (`scripts/lantern-round18.test.mjs`, the owner's night-50 save, Hearts 2 Calm 3 Wick 3 Pull 3 bought, gentle river): it
+plays tick for tick as the bought stats did, pays ×1, and with the same setup earns no fewer embers than origin/main 100014a6 (`simAt`):
+28.48 against 26.86 a run (careful and greedy bots, 40 seeds each). A wider scratch run (80 seeds): greedy 33.06 against 32.26, careful
+23.84 against 22.35. The phone check `lantern round eighteen` loads such a save in the page: the grant is written, the knobs start on
+the bought steps, the tile and the run say ×1. On night 25 greedy is 34.73 against 35.64 (−2.6%): under, and not part of the
+rule's fixture; noted, not fixed. Greedy dawns on night 50 went from 58 to 49 of 80 seeds (the waterfall moves where rocks fall).
+
+**Decisions that shaped the result.**
+- Easy steps sit on existing knobs (Hearts, River speed, Flame life) where one fits; Force field and Ember reach are new knobs because no
+  knob held them.
+- A knob takes one step, so a granted Calm or Wick is displaced while the player picks a hard River speed or Flame life step; Spark
+  conflicts with Flame life, so Spark drops a granted Wick. The grant is still kept and comes back with the step.
+- The "same stats again" row is removed: stats are a setting now, so a retry keeps them for free (answers the coordinator's item 2).
+- Tower climbs: a new player no longer brings stats; a granted save gets its stats free on every climb.
+- Today's river and its preset boat take no knobs and no discount (`reward` ×1, unchanged boat). Dares carry the pick in their link and
+  pay no grant.
+- The shop's stats pack says where the stats went ("Open Modifiers"), and says "yours for good" on a granted save. The result card
+  names only the next pack (no stat goal, on Today's river or anywhere).
+- The grant's one-time knob set writes the settings the normal way, so it shows as a 'setting' event on that first visit.
+
+**What embers buy: variants (proposal).**
+1. Shipped (simplest): embers buy packs (looks, abilities, crashes, victories); difficulty is free to set and priced in what a night
+   earns.
+2. Embers buy a stat for good: a one-time price per level (e.g. 10 × level) adds it to `lantern-stats-free`, so that easy step stops
+   lowering the night's embers. Keeps an ember sink tied to strength; same mechanism as the grant.
+3. Embers open a knob's hard steps before their dawn (a price per knob), for players who want the harder river sooner.
+4. Embers buy cosmetic proof: a badge per night cleared at ×2 or more, or a share card frame. No strength.
+Not built: content after night 50.
+
+**Blind-player and coordinator items.**
+- Result card: the 600 ms tap guard stays; the card's buttons are dimmed (opacity 0.5, `#card.settling`) until a tap counts.
+- The daily result no longer names a stat to buy.
+- Modifiers tile: "Preview: ..." before night 4.
+- The tutorial's force-field lesson looped: a lesson after the first (steering is exempt) completes after `LESSON_CAP` = 6 retries
+  (`tutorial.js`, node test).
+- Moonless in first person: the moon is dimmed by the Lamp knob (gone at Moonless ×0.25). The 3D route wash is unchanged.
+- Rock outlines and pickup rings over the HUD: left as they are. Round seven and round twelve drew rims over the HUD on purpose (a rock
+  under the words took a last heart); hiding them is a taste call for the owner.
+- The two 404s on every local load: `/notes/button.js` (the testers' notes button, served by `workers/feedback` in production) and
+  `/lab-api/river` (the weekly co-op total, `workers/lab-ai`). A plain static server has neither; on play.adamwhite.work both answer 200
+  (checked 2026-12-04). Local only; not changed.
+- Not done: skittish darting visibility, group labels on their borders, the orange streak at the left edge, tutorial resume after a reload.
+
+**Round twelve's phone check (classified).** The "no rock under the HUD" failure was the check's own: `hidden()` placed rocks that did not
+cover every HUD spot at every size, so under load a frame could land with no rock under a spot. The check now adds plain rocks until
+every spot is pinned. Unpatched (bef12156) it failed 3 of 10 and on origin/main 1 of 10; patched 10 of 10; a mutation that stops the rim
+drawing over the HUD still fails it. A check flake, not a game regression.
+
+**Sim and Worker impact.** Changed: `experiments/lantern/sim.js` (story nights read `nights.js`; the stat steps go through `create`'s
+stats as before), `experiments/lantern/nights.js` (new), `policies.mjs` (only its `?v=`), and under `workers/lab-ai` only `?v=` strings
+in `src/bots.mjs` and `test/pulse.test.mjs`. lab-ai imports `sim.js` for Today's river bots only (`dailyRiver`, `dailyLoadout`, `step`,
+`score`); Today's river, endless and the tower are tick-identical to origin/main, and lab-ai has no allow-list of mod or knob ids. No
+Worker deploy is needed, and there is no harmful window between the static site and a Worker deploy. `BOTS.version` is not raised: no
+bot row changes. Lab records go to the HF lab API as before, with one new start field, `granted` (e.g. `hearts2+calm3`); that the HF
+side keeps it is assumed, not checked.
+
+**Results (final tree, 2026-12-04).** Node tests (`scripts/*.test.mjs` and `tutorial.test.mjs`) 404 of 404; lab-ai 163 of 163;
+`npm run check:lane` exit 0; `bots.mjs 30` exit 0; `first-minute.mjs` and the five mode bots (duet, flame, race, spark, tide) exit 0.
+`bots.mjs parity` exits 1 by design: P1 has 87 differing runs, all on story stages 5-50 (the waterfall and the ember chance; stages 5:
+18, 6: 4, 8: 3, 12: 6, 20: 12, 30: 19, 50: 25), none on stages 1-4; P2 240 of 240. The table commit alone was 0 of 357,452 ticks, and
+endless, Today's river and the tower 0 of 191,873 after the waterfall. Phone `lantern` (all its checks): Chromium 35 of 35 (two fixed
+checks rerun alone after the full run), WebKit 35 of 35. The new `lantern round eighteen` check fails on origin/main 100014a6 ("the
+bought stats are kept for good").
+Unverified: prices against people (bot constants are assumptions); the Turkish strings by a native speaker; that the HF lab API keeps
+the new `granted` start field; the night-25 greedy shortfall (−2.6%) is measured, not fixed.

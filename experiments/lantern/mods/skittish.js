@@ -1,7 +1,7 @@
 // Ember nerve (round sixteen's Skittish embers; a knob since round seventeen). Embers have come alive: one the boat comes near darts
 // away across the water (0.3 is round sixteen's), never past the reeds, so you catch them by cutting them off. Tame, the easy end: they
 // drift toward the boat instead. A Magnet still pulls them in, and while it is on they keep still.
-import { centre, half, DT } from '../sim.js?v=24';
+import { centre, half, DT } from '../sim.js?v=25';
 
 export const NEAR = 0.26, DART = 0.3;
 export default {

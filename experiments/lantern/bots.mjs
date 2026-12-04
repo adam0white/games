@@ -7,8 +7,8 @@
 //   node experiments/lantern/bots.mjs duet [--mutate]   Duet's claims (modes/duet-bots.mjs)
 //   node experiments/lantern/bots.mjs race [--mutate]   Race's claims (modes/race-bots.mjs)
 //   node experiments/lantern/bots.mjs flame [--mutate]   Pass the Flame's link and leg (modes/flame-bots.mjs)
-import { create, step, centre, half, score, progress, towerStage, GOAL, BOAT, DT } from './sim.js?v=24';
-import { policies, steer } from './policies.mjs?v=4'; // drift, careful, greedy
+import { create, step, centre, half, score, progress, towerStage, GOAL, BOAT, DT } from './sim.js?v=25';
+import { policies, steer } from './policies.mjs?v=5'; // drift, careful, greedy
 if (process.argv[2] === 'ripples') { // the 3D view's water: its own claims (ripple-bots.mjs), in its own process
   const { spawnSync } = await import('node:child_process');
   process.exit(spawnSync(process.execPath, [new URL('./ripple-bots.mjs', import.meta.url).pathname, ...process.argv.slice(3)], { stdio: 'inherit' }).status ?? 1);
@@ -94,7 +94,7 @@ if (!SUB && process.argv[3] === 'audit') for (const stage of (process.argv[4] ? 
 // --mutate nudges one boat by 1e-12 of a river width in one run; the check must catch it and fail.
 if (SUB === 'parity') {
   const { simAt } = await import('./sim-at.mjs?v=1');
-  const main = await simAt('origin/main'), now = await import('./sim.js?v=24');
+  const main = await simAt('origin/main'), now = await import('./sim.js?v=25');
   const seeds = Number(process.argv.find((a, i) => i > 2 && /^\d+$/.test(a)) ?? 40), mutated = flags.includes('--mutate'); // flags were taken out of argv above
   const cases = [[1], [2], [3], [4], [5], [6], [12], [20], [30], [50], [0], [-101], [-151], [3, ['boost', 'slow', 'heart']], [8, ['size', 'magnet', 'flare', 'shield']], [5, undefined, { hearts: 2, calm: 3, pull: 2 }]];
   const build = (sim, seed, [stage, set, stats]) => stage <= -100 ? sim.create(seed, sim.towerStage(-stage - 100), 'tower', set, stats, -stage - 100) : sim.create(seed, stage || 1, !stage, set, stats);
@@ -110,7 +110,7 @@ if (SUB === 'parity') {
   }
   const ok1 = bad === 0;
   console.log(`${ok1 ? 'ok ' : 'FAIL'}  P1. this sim.js plays as origin/main's on ${cases.length} cases x ${seeds} seeds, ${ticks} ticks compared state by state: ${bad} differ`);
-  const { start, tick } = await import('./modes/spark-sim.js?v=9');
+  const { start, tick } = await import('./modes/spark-sim.js?v=10');
   let same = 0, runs = 0;
   for (let n = 1; n <= 6; n++) for (let seed = 1; seed <= seeds; seed++) {
     const lay = powers => { // each rock and ember as it is laid down, run to dawn; a rock by its x and kind (ice drifts in y)

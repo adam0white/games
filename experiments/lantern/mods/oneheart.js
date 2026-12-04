@@ -1,11 +1,16 @@
 // Hearts (round sixteen's One heart; a knob since round seventeen). 1 is round sixteen's One heart: no spare hull, the first rock, bank
 // or floe ends the night, and heart pickups are set aside. 2 to 6: the night starts with that many hearts (pickups as ever); the default
 // is the hearts your save gives. Bought Hearts are set aside for a night with a number set (a force field still works).
+// Round eighteen-A: the shop's Hearts stat is a step here. On the gentle river (the page's default: two hearts) Hearts +1 was three
+// hearts and Hearts +2 four, so steps 3 and 4 are those stat levels (grant): a save that bought them uses them at ×1. Step 3 is new and
+// goes last in the link order (wire), so a round-seventeen ?knobs= link reads the same step.
 export default {
   id: 'oneheart', bit: 6, group: 'boat', conflicts: [],
   name: { en: 'Hearts', tr: 'Canlar' },
   rule: { en: 'Start the night with this many hearts. One: the first blow ends it.', tr: 'Geceye bu kadar canla başla. Bir: ilk darbe geceyi bitirir.' },
-  steps: [['6', 6], ['5', 5], ['4', 4], ['x1', 0], ['2', 2], ['1', 1]], def: 'x1', legacy: '1',
+  steps: [['6', 6], ['5', 5], ['4', 4], ['3', 3], ['x1', 0], ['2', 2], ['1', 1]], def: 'x1', legacy: '1',
+  wire: ['6', '5', '4', 'x1', '2', '1', '3'],
+  grant: code => (code === '3' ? ['hearts', 1] : code === '4' ? ['hearts', 2] : null),
   label: code => code === 'x1' ? { en: 'Yours', tr: 'Seninki' } : code,
   k: v => (v ? { hearts: v } : {}),
   start(r) { r.s.hearts = r.v.oneheart; },

@@ -60,6 +60,8 @@
   /* The heading sits on the group's top border, as a fieldset's legend does, so a group costs no more height than its row (360x640 with a
      dare card: a heading line each pushed Settings onto the boat). */
   #menu .tileGroup { position: relative; box-sizing: border-box; margin: .3em 0 0; padding: .4em 4px 4px; border: 1px solid #ffd9a02e; border-radius: 20px; display: flex; flex-direction: column; gap: 5px; }
+  /* Round eighteen-A: the result card's buttons are dimmed while CARD_GUARD drops a tap. */
+  #card.settling button { opacity: .5; transition: none; } #card button { transition: opacity .15s; }
   #menu .tileGroup .tilesHead { position: absolute; top: 0; left: 14px; transform: translateY(-55%); margin: 0; padding: 0 .4em; background: #05080f; border-radius: 6px; line-height: 1.2; }
   #menu.expanded #ownGroup .groups { margin: 0; }
   #menu.expanded.preDawn .tileGroup { border-color: #ffd9a01a; }
@@ -486,8 +488,7 @@
   /* A short tip (the light button's lesson, a power's note) and a mode-opened line on the dawn card. */
   #modeNew { margin: .35em 0 .1em; color: #ffe6bd; font-size: .9em; line-height: 1.25; } #modeNew button { margin: .2em 0 0 .4em; padding: .25em .9em; min-height: 44px; font-size: 1em; } /* compact: the dawn card had no room to spare sideways */
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  #againStats:disabled, #againStats[aria-disabled="true"] { opacity: .7; }
-  #againStats.no, #storyStart button.no, #packs button.no { animation: refuse .32s; } #packs button[aria-disabled="true"] { opacity: .45; } @keyframes refuse { 25% { translate: -5px 0; } 75% { translate: 5px 0; } } /* round fifteen: a press that cannot work shakes and says why */
+  #storyStart button.no, #packs button.no { animation: refuse .32s; } #packs button[aria-disabled="true"] { opacity: .45; } @keyframes refuse { 25% { translate: -5px 0; } 75% { translate: 5px 0; } } /* round fifteen: a press that cannot work shakes and says why */
   @media (forced-colors: active) { /* round eleven: the globe vanished and the light button's tip was grey on grey */
     .language svg { forced-color-adjust: none; stroke: ButtonText; }
     #fedNote, #heartLoss, #tip.ember, #resumeBeat { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 1px solid CanvasText; text-shadow: none; }
@@ -637,13 +638,12 @@
   </ul></div><div id="resultActions">
   <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button></p>
   <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button></p>
-  <p id="againRow" hidden><button id="againStats" type="button" aria-pressed="false" aria-describedby="againPrices"></button><br><small id="againPrices" class="hint"></small><br><small id="againSpend" class="hint" hidden></small></p>
   <p id="dareRow" hidden><span id="resultDareAsk"></span><span id="dareAsk" hidden><label for="dareName" data-i18n="dareYou">Your name (optional)</label><br><input id="dareName" maxlength="16" autocomplete="nickname" enterkeyhint="send"><br></span><button id="dareSend" aria-describedby="dareSame">Dare a friend</button><br><span class="hint" id="dareSame" data-i18n="dareSame">Same river, same hearts.</span><br><span id="resultDareShare"></span><span class="hint" id="dareNote" aria-live="polite"></span><input id="dareUrl" readonly hidden aria-label="Dare link" data-i18n-aria="dareLinkLabel"></p>
   <div id="ask" hidden><p id="askText" data-i18n="ask"></p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote" role="status"></p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
   <p><button id="toMenu">Menu</button><button id="toHome" hidden data-i18n="menu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
 <script type="module">
-import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf, whole, cleanStats, dailyRiver, dailyLoadout, GRACE, GRACE_PASS } from './sim.js?v=24';
-import { TUTOR, rock, createTutor, startTutor, stepTutor, steerProgress, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=11';
+import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf, whole, cleanStats, dailyRiver, dailyLoadout, GRACE, GRACE_PASS } from './sim.js?v=25';
+import { TUTOR, rock, createTutor, startTutor, stepTutor, steerProgress, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=12';
 import { read, readNumber, readJson, write } from '../kit/save.js';
 import { clubScore, clubForget } from '../kit/club.js';
 import { sound } from '../kit/audio.js';
@@ -657,18 +657,18 @@ import { tiltSteer } from '../kit/tilt.js';
 import { hint } from '../kit/hint.js?v=4';
 import { feedback } from '../kit/fx.js';
 import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by link: the same river for a friend, no account (dare below)
-import { readRiver, riverBits } from './dare-river.js?v=10';
-import { drawHazards, poolLead } from './hazards.js?v=9';
+import { readRiver, riverBits } from './dare-river.js?v=11';
+import { drawHazards, poolLead } from './hazards.js?v=10';
 import * as Unlocks from './unlocks.js?v=1'; // round seventeen: the dawn that opens each mode and knob, one table
-import * as Mods from './mods/index.js?v=3'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
-import { marks as modMarks } from './mods/draw.js?v=3';
+import * as Mods from './mods/index.js?v=4'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
+import { marks as modMarks } from './mods/draw.js?v=4';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=29'; // every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=30'; // every word the player sees, in English and Turkish
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -828,24 +828,23 @@ const REBIRTHS = 999;
 let reborn = whole(store.get('lantern-rebirths'), 0, REBIRTHS);
 const boon = () => 1 + 0.25 * reborn, ALL = PACKS.reduce((n, p) => n + p.items.length, 0);
 const found = () => PACKS.reduce((n, p) => n + p.items.filter(i => owned.has(i[0])).length, 0), ripe = () => found() >= ALL && opened >= NIGHTS;
-// Stats: bought a level at a time for the next run only, then used up when that run starts (tester t1, 2026-11-23). They change the run itself, where packs change only its looks.
-// The save keeps its format: lantern-stats holds the levels ready for the next run.
-const STAT = ['hearts', 'barrier', 'calm', 'wick', 'pull']; // names and what each does: stat_<id> and statWhat_<id> in words.js
-const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}); // a damaged save must not stop the game
-let stats = cleanStats(plain(store.json('lantern-stats', {}))); // each stat from 0 to its top, read only: the stored text is not rewritten here
-// Owner calls (2026-12-01): stats stay one run, at a lower price. STAT_PRICE a level times the level (was 15): a careful bot run banks
-// about 8-11 embers and a greedy one 13-16 on nights 1-12 (bots.mjs), so one ordinary run buys a first level.
-const STAT_PRICE = 10, statCost = id => STAT_PRICE * ((stats[id] || 0) + 1);
-const statsValue = st => STAT.reduce((n, id) => { const lv = whole(st?.[id], 0, STATS[id]); return n + STAT_PRICE * lv * (lv + 1) / 2; }, 0); // what these levels cost in the shop now
-// A quick death (a story night lost before QUICK of its river) gives back REFUND of what this run's stats cost, as paid (discounts included).
-// On the result card the same stats can be bought again for the next run: AGAIN_SAME of the shop price on the same river, AGAIN_NEW on a new one.
-const QUICK = 0.2, REFUND = 0.5, AGAIN_SAME = 0.5, AGAIN_NEW = 0.75;
-// spentNext, runSpent: what a restart with the same stats took from the bank ({ n, from }), said on that run's card (round nine)
-let statsPaid = null, runPaid = 0, runBought = null, againOn = false, refunded = 0, spentNext = null, runSpent = null; // statsPaid: what the waiting stats cost (null: not known, the shop price)
-// Round fifteen: statsPaid is kept under lantern-stats-paid (a number of embers; '' for not known), so stats a dawn gave back free stay
-// free after a reload: a quick death on them refunds nothing. Before this key every visit started at null.
-{ const p = read('lantern-stats-paid'); if (p !== null && p !== '' && Number.isFinite(Number(p))) statsPaid = Math.max(0, Number(p)); }
-const paidKeep = () => write('lantern-stats-paid', statsPaid === null ? '' : String(statsPaid));
+// Stats (round eighteen-A; owner, 2026-12-04: "The stats are just more modifiers, no? ... should we turn those into ones that discount
+// the earned embers?"). The shop no longer sells them: each is an easy step on a Modifiers knob (mods/index.js grant) and, like any step,
+// changes the embers a night earns. A save that bought stats keeps them for good as a grant: lantern-stats-free (JSON levels) is written
+// once, at the first visit of this round, from lantern-stats (the levels that save had waiting), and steps at or under those levels cost
+// nothing (Mods.reward(pick, grant)). lantern-stats and lantern-stats-paid stay as they were and are no longer written. A save with no
+// stats waiting gets no new key (lantern-stats is never written again, so reading it on a later visit gives the same nothing).
+// STAT: the stats' names (stat_<id> in words.js); today's river's preset boat still names them. plain: a damaged save must not stop the
+// game. grantFirst: true on the visit that wrote lantern-stats-free, when the granted steps are set on the knobs once.
+const STAT = ['hearts', 'barrier', 'calm', 'wick', 'pull'];
+const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+let grantFirst = false;
+const grant = (() => {
+  const kept = store.json('lantern-stats-free', null); if (kept !== null) return cleanStats(plain(kept));
+  const v = cleanStats(plain(store.json('lantern-stats', {})));
+  if (Object.values(v).some(n => n > 0)) { store.set('lantern-stats-free', JSON.stringify(v)); grantFirst = true; }
+  return v;
+})();
 // The first ability (tester t1, note #122): a new player, and every rebirth, starts with one ability picked at random, not always Boost.
 // lantern-start: the id of that ability, text. It is not in lantern-owned, as the starting boat is not. A save from before this key
 // (any of the keys below) started with Boost, so it keeps Boost.
@@ -857,11 +856,10 @@ let owned = new Set([...BASE(), ...[].concat(store.json('lantern-owned', []) ?? 
 // Round thirteen (review F9): two tabs each kept their own bank, so the last one to write won and embers were made or lost.
 // Every bank write first takes the saved balance; blocked storage keeps the one in memory. Found things are joined, never dropped.
 function liveBank() { bank = whole(readNumber('lantern-bank', bank), 0, Number.MAX_SAFE_INTEGER); return bank; }
-function liveStats() { const v = store.json('lantern-stats', null); if (v !== null) stats = cleanStats(plain(v)); return stats; }
 function liveOwned() { for (const x of [].concat(store.json('lantern-owned', []) ?? [])) if (typeof x === 'string') owned.add(x); return owned; }
 addEventListener('storage', e => {
-  if (e.key !== null && e.key !== 'lantern-bank' && e.key !== 'lantern-owned' && e.key !== 'lantern-stats') return;
-  liveBank(); liveOwned(); if (!playing) liveStats();
+  if (e.key !== null && e.key !== 'lantern-bank' && e.key !== 'lantern-owned') return;
+  liveBank(); liveOwned();
   if (screen === 'shop') shop(); else if (screen === 'menu') $('bank').textContent = bank;
 });
 let worn = { boat: 'oak', water: 'blue', flame: 'amber', ...plain(store.json('lantern-worn', {})) };
@@ -939,7 +937,7 @@ let resumeAt = 0, resumeTimer = 0, popOwn = 0; // the look at the river after a 
 let run = null; // round sixteen: the run's modifiers (mods/index.js startRun); run.s is the s it was started on
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
 const sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit;
-window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, resuming: resumeAt > 0, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues], steerProgress: steerProgress(tutor), lit: litRun(), litAhead, pulsed });
+window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, resuming: resumeAt > 0, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats: { ...grant }, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues], steerProgress: steerProgress(tutor), lit: litRun(), litAhead, pulsed });
 window.lanternCentre = () => centre(s, s.y);
 if (agentRun()) window.lanternGain = () => gainBox; // where the last ember's gain label was drawn (round seven)
 window.lanternTicks = plan => { // the checks steer some ticks by real presses, [ticks, side] each: how far the boat went from the middle, its last tick's move, hearts lost
@@ -967,7 +965,7 @@ const SETTLE = 350, NEAR = 48;
 // not a tap, so the guard above does not see it. For CARD_GUARD ms after a result card shows, a finger's click on any of its buttons is
 // dropped, wherever it lands. As above, a mouse click, a key or a script always goes through.
 const CARD_GUARD = 600;
-let lastTap = null, changeTap = null, byFinger = false, resultAt = -1e9;
+let lastTap = null, changeTap = null, byFinger = false, resultAt = -1e9, settleTimer = 0;
 // Round eleven (206x458: Pause fires on the finger's touch-down, the card came up under the finger, and the click that followed its lift
 // landed on the card's language button, 3 of 3): a click whose press began before the screen it lands on was shown is not for that
 // screen, so it is dropped, however long the press was held. This covers every card that opens under a finger (pause, a result, a
@@ -1009,7 +1007,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=30'), tide: () => import('./modes/tide.js?v=30'), duet: () => import('./modes/duet.js?v=30'), race: () => import('./modes/race.js?v=30'), flame: () => import('./modes/flame.js?v=24') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=31'), tide: () => import('./modes/tide.js?v=31'), duet: () => import('./modes/duet.js?v=31'), race: () => import('./modes/race.js?v=31'), flame: () => import('./modes/flame.js?v=25') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -1038,6 +1036,9 @@ function show(name) {
   if (name !== 'play' && name !== 'look') { clearTimeout(sayTimer); $('say').style.opacity = 0; } // a spoken line never shows behind a card or menu (third blind pair, 2026-12-01)
   if (name !== screen) { const now = performance.now(); shownAt = now; changeTap = lastTap && now - lastTap.t < 100 ? { ...lastTap, t: now } : null; lastTap = null; } // only the tap that made this change, once
   if (name === 'card' && !paused && screen !== 'card') resultAt = performance.now(); // round nine: the result card's input guard (CARD_GUARD)
+  // Round eighteen-A (a blind player's tap 300 ms in did nothing and the button looked live): the buttons are dimmed while the guard lasts.
+  if (name === 'card' && !paused && screen !== 'card') { const c = $('card'); c.classList.add('settling'); clearTimeout(settleTimer); settleTimer = setTimeout(() => c.classList.remove('settling'), CARD_GUARD); }
+  else if (name !== 'card' || paused) { clearTimeout(settleTimer); $('card').classList.remove('settling'); }
   const from = screen;
   screen = name;
   cards(name);
@@ -1156,7 +1157,7 @@ async function setView(v, keep = true) {
   if (!VIEWS.includes(v)) v = '2d';
   if (keep) noteView('');
   if (v !== '2d' && !R3) {
-    loading3 ??= import('./view3d.js?v=16').then(m => m.createRenderer(canvas3)).catch(() => null);
+    loading3 ??= import('./view3d.js?v=17').then(m => m.createRenderer(canvas3)).catch(() => null);
     const made = await loading3;
     if (pick !== viewPick) return;
     if (!made || made.errors.length) { loading3 = null; noteView('viewNoStart'); return; }
@@ -1205,7 +1206,7 @@ function menu() {
   if (!nightSaid) $('nightWhy').textContent = '';
   const best = whole(store.get(`lantern-best-${stage}`), 0, 100), top = whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER);
   $('about').textContent = [reborn ? t('rebornNight', { pct: Math.round(REBORN_PACE * Math.min(5, reborn) * 100), k: 10 * Math.min(5, reborn) }) : '', ahead(stage), best ? t('bestPct', { n: best }) : ''].filter(Boolean).join(' ');
-  const ready = STAT.filter(id => stats[id] > 0).map(id => t('statLevel', { label: t(`stat_${id}`), n: stats[id] })); $('ready').textContent = ready.length ? t('statsReady', { list: ready.join(', ') }) : '';
+  $('ready').textContent = '';
   $('endlessNow').textContent = top ? t('bestN', { n: top }) : ''; $('endlessNow').hidden = !top;
   const high = whole(store.get('lantern-best-level'), 0, TOP), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: levelsCleared(high) }) : t('tower');
   $('anew').hidden = at <= 1 && !fl; $('anew').dataset.sure = ''; $('anew').textContent = t('anew');
@@ -1252,24 +1253,10 @@ function shop(text) {
   const had = box.contains(document.activeElement) ? document.activeElement : null, packAt = had ? [...box.children].indexOf(had.closest('.pack')) : -1;
   const sel = had && (['stat', 'pack', 'item', 'switch', 'test'].map(k => had.dataset[k] !== undefined ? `[data-${k}="${had.dataset[k]}"]` : '').find(Boolean) || (had.id ? `#${had.id}` : ''));
   box.textContent = '';
-  const sdiv = document.createElement('div'); sdiv.className = 'pack'; const sname = document.createElement('b'); sname.textContent = t('statsHead'); const warn = document.createElement('small'); warn.className = 'once'; warn.textContent = t('statsWarn'); sdiv.append(sname, warn);
-  for (const id of STAT) {
-    const label = t(`stat_${id}`), what = t(`statWhat_${id}`);
-    const top = STATS[id], lv = whole(stats[id], 0, top), row = document.createElement('div'); row.className = 'stat';
-    const txt = document.createElement('span'); txt.textContent = `${label} ${'●'.repeat(lv)}${'○'.repeat(top - lv)}`; const sm = document.createElement('small'); sm.textContent = what; const lad = document.createElement('small'); lad.className = 'ladder'; lad.textContent = t('statLevels', { list: Array.from({ length: top }, (_, i) => `${STAT_PRICE * (i + 1)}${i < lv ? ' ✓' : ''}`).join(' · ') }); txt.append(sm, lad); // round nine: each level's price, so 10 + 20 = 30 reads on the row
-    const b = document.createElement('button'); b.className = 'small'; b.dataset.stat = id; b.textContent = lv >= top ? t('full') : `+1 · ${statCost(id)}`; b.disabled = lv >= top; b.setAttribute('aria-label', t('statAria', { label, what }));
-    if (lv < top && bank < statCost(id)) b.setAttribute('aria-disabled', 'true'); // round fifteen: too few embers is said on a press, not a dead button
-    b.addEventListener('click', () => {
-      liveBank(); liveStats(); const cost = statCost(id); if (!busy && bank < cost && (stats[id] || 0) < top) { shortPress(b, cost, { stat: id }); return; }
-      if (busy || bank < cost || (stats[id] || 0) >= top) return;
-      statsPaid = (statsPaid ?? statsValue(stats)) + cost; paidKeep();
-      bank -= cost; store.set('lantern-bank', bank); stats[id] = (stats[id] || 0) + 1; store.set('lantern-stats', JSON.stringify(stats));
-      audio(); tone(523.25, 0.3, 0.1, 'triangle'); setTimeout(() => tone(783.99, 0.5, 0.1, 'triangle'), 100);
-      rec.event('stat', { stat: id, level: stats[id], bank });
-      shop(t('statBought', { label, n: stats[id], top, what }));
-    });
-    row.append(txt, b); sdiv.append(row);
-  }
+  // Round eighteen-A: stats are easy steps on the Modifiers sheet now; the shop says where they went and opens it.
+  const sdiv = document.createElement('div'); sdiv.className = 'pack'; const sname = document.createElement('b'); sname.textContent = t('statsHead'); const moved = document.createElement('small'); moved.textContent = t(Object.values(grant).some(v => v > 0) ? 'statsMovedKept' : 'statsMoved');
+  const go = document.createElement('button'); go.className = 'small'; go.id = 'statsToModes'; go.textContent = t('statsMovedGo'); go.addEventListener('click', () => { if (!busy) show('modes'); });
+  sdiv.append(sname, moved, go);
   box.append(sdiv);
   { // rebirth: shown as a goal until it is open, then as a button that asks twice
     const r = document.createElement('div'); r.className = 'pack reborn'; const rn = document.createElement('b'); rn.textContent = reborn ? t('rebirthHeadStars', { stars: '★'.repeat(Math.min(5, reborn)) }) : t('rebirthHead'); const rs = document.createElement('small'); r.append(rn, rs);
@@ -1283,7 +1270,7 @@ function shop(text) {
         reborn++; store.set('lantern-rebirths', reborn);
         bank = 0; store.set('lantern-bank', 0); start = pickStart(); store.set('lantern-start', start); owned = new Set(BASE()); store.set('lantern-owned', '[]');
         worn = { boat: 'oak', water: 'blue', flame: 'amber' }; store.set('lantern-worn', JSON.stringify(worn)); off = new Set(); store.set('lantern-off', '[]'); crashOn = []; store.set('lantern-crash', '[]'); winOn = []; store.set('lantern-win', '[]');
-        stats = {}; store.set('lantern-stats', '{}'); opened = stage = 1; store.set('lantern-night', 1); store.set('lantern-tower-at', 1); store.set('lantern-tower-floor', 0);
+        opened = stage = 1; store.set('lantern-night', 1); store.set('lantern-tower-at', 1); store.set('lantern-tower-floor', 0);
         rec.event('rebirth', { rebirths: reborn });
         const fl = $('flash'); fl.style.transition = 'none'; fl.style.background = '#ffe08a'; fl.style.opacity = 1; void fl.offsetWidth; fl.style.transition = 'opacity 1.8s ease-out'; fl.style.opacity = 0;
         audio(); [392, 523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => setTimeout(() => tone(f, 1.2, 0.08, 'triangle'), i * 110));
@@ -1663,17 +1650,12 @@ function introLine() {
 }
 function begin({ replay, challenge = null } = {}) {
   audio(); // a tower level holds the things of the nights up to towerStage(level); see sim.js
-  // A story run (new river or Same river) or a new climb uses the stats waiting in the save and uses them up, as the shop says: "used up
-  // when your next night or tower climb starts" (third blind pair, 2026-12-01: Same river reused spent stats and said so, against the shop). A dare
-  // uses the stats its link carries. Nothing in the save changes shape.
+  // Round eighteen-A: a story night's stats are steps in its pick (mods/index.js grant), so a story run starts with none here. A climb
+  // (the tower takes no modifiers) starts with the save's granted stats; a dare uses the stats its link carries.
   const fresh = !tutor && (!tower || !onward);
   onward = false;
   if (tutor || challenge) runStats = challenge?.stats ?? {};
-  else if (fresh) {
-    runStats = endless || mod ? {} : stats;
-    if (!endless && !mod) { runPaid = Object.values(stats).some(v => v > 0) ? Math.min(statsPaid ?? statsValue(stats), statsValue(stats)) : 0; statsPaid = null; paidKeep(); stats = {}; store.set('lantern-stats', '{}'); }
-  }
-  const waiting = (endless || mod) && !challenge && Object.values(stats).some(v => v > 0);
+  else if (fresh) runStats = tower ? { ...grant } : {};
   if (mod) setView('2d', false);
   const runSeed = challenge?.seed ?? replay?.seed ?? (daily && endless ? daySeed(ranDay = today()) : (Math.random() * 2 ** 31) | 0);
   const runNight = tower ? towerStage(climb) : endless || tutor ? 1 : challenge?.night ?? stage;
@@ -1698,21 +1680,19 @@ function begin({ replay, challenge = null } = {}) {
   drawRival();
   practiceFinished = false;
   $('card').classList.remove('story-loss', 'won');
-  $('sameRiver').hidden = $('riverRetries').hidden = $('dareRow').hidden = $('againRow').hidden = true; // round nine: the pause card never carries the last card's offer
+  $('sameRiver').hidden = $('riverRetries').hidden = $('dareRow').hidden = true; // round nine: the pause card never carries the last card's offer
   if (!tower) fromFloor = 0; else if (fromFloor) startAt(s, fromFloor); // part-way up the level (note #142)
   song?.start(s.seed); // a new tune for each river; today's river has the same tune for everyone
   if (endless && !tower && !challenge) boardTicket(); else ticket = null; // a dare never takes a board ticket
   riverTicket();
   const boosted = fresh && Object.values(runStats).some(v => v > 0);
-  runSpent = spentNext; spentNext = null;
-  runBought = boosted && !challenge && !tower && !endless && !mod ? { ...runStats } : null; if (!runBought) runPaid = 0; refunded = 0; // a story night's bought stats: refund and buy-again read these
   target = s.x; crash = null; victory = null; playing = true; paused = false; acc = 0; streak = 0; sparks = []; lastLevel = 1; size = 1; fire0 = flame(); nearFall = false; weather = ''; steer.reset(); pads.drop(); snap3 = true; slide = 0; tilt.zero();
   if (tutor) startTutor(s, tutor);
   if (challenge?.gentle ?? (replay ? Boolean(replay.gentle) : gentleRun())) { s.gentle = true; s.hearts = Math.max(s.hearts, 2 + s.st.hearts); } // a gentle river gives a spare heart, and a bought Hearts +1 still adds one (blind first player, 2026-12-01: it showed 2 after buying)
   s.lesson = Boolean(s.gentle && s.stage === 1 && !challenge && !mod && (replay ? replay.lesson : lessonRun())); // a replay keeps its river, lesson ember included
   // Round sixteen: a story night (and its dare and Same river) plays the stack: a dare's own, a replay's own, else the one chosen.
   const story = !tutor && !mod && !endless && !tower;
-  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.reward = Mods.reward(run.pick); // round seventeen: a pick of knob steps
+  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.reward = Mods.reward(run.pick, story && !challenge ? grant : null); // round seventeen: a pick of knob steps
   duetFingers.clear(); $('modSpark').hidden = !run.ids.includes('spark'); $('modHud').hidden = !run.ids.length;
   // Round seventeen: in first person the second boat sits beside the eye, outside the view (at the boat's row the view spans about
   // ±0.04 river units; the rope holds the boats 0.1 to 0.4 apart), so a Duet run plays in the 3D chase view and says so. The saved view
@@ -1732,12 +1712,12 @@ function begin({ replay, challenge = null } = {}) {
   if (s.lesson && lessonRun()) say(t('lessonFeed'), 2600); // as the boat starts; the first ember is already ahead of the bow. Said until the first catch, not on every retry
   else if (s.gentle && s.stage === 1 && !introDone) $('say').style.opacity = 0;
   else {
-    const intro = introLine(), rule = introRule, stats = boosted && !challenge ? t('statsOn') : waiting ? t('statsWait') : '';
-    say((mod ? mod.hello() : (tower ? t(climb > LEVELS ? (fromFloor ? 'saySectorFloor' : 'saySector') : (fromFloor ? 'sayTowerFloor' : 'sayTower'), { n: climb > LEVELS ? climb - LEVELS : climb, of: LEVELS, f: fromFloor }) : endless ? t(daily && !challenge ? 'daily' : 'endless') : t('sayNight', { n: runNight }))).replace(/\.?$/, intro ? '. ' + intro : '$&') + (rule ? '. ' : stats ? '. ' + stats : ''), rule ? 6500 : intro ? 5200 : waiting ? 2800 : 1800, rule, stats);
+    const intro = introLine(), rule = introRule, stats = boosted && !challenge ? t('statsOn') : '';
+    say((mod ? mod.hello() : (tower ? t(climb > LEVELS ? (fromFloor ? 'saySectorFloor' : 'saySector') : (fromFloor ? 'sayTowerFloor' : 'sayTower'), { n: climb > LEVELS ? climb - LEVELS : climb, of: LEVELS, f: fromFloor }) : endless ? t(daily && !challenge ? 'daily' : 'endless') : t('sayNight', { n: runNight }))).replace(/\.?$/, intro ? '. ' + intro : '$&') + (rule ? '. ' : stats ? '. ' + stats : ''), rule ? 6500 : intro ? 5200 : 1800, rule, stats);
   }
   floor = fromFloor;
   const river = challenge || replay ? (s.gentle ? 'gentle' : 'classic') : riverRule();
-  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), mods: Mods.label(s.pick), reward: s.reward, light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); // the rule this run used (a fixed-rule run can differ from the settings)
+  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), mods: Mods.label(s.pick), reward: s.reward, ...(story && Object.values(grant).some(v => v > 0) ? { granted: STAT.filter(id => grant[id] > 0).map(id => `${id}${grant[id]}`).join('+') } : {}), light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); // the rule this run used (a fixed-rule run can differ from the settings)
 }
 // The gentle river (the lab's own change, 2026-11-27; NOTES.md): play records showed new players ending their first runs on the bank
 // within seconds. On story nights a gentle river's banks push the boat back and dim the flame a little; rocks, ice and the dark are as
@@ -1843,9 +1823,9 @@ function grouped(el, text) {
   words.forEach((w, i) => { if (!glue[i]) flush(); run.push(w); });
   flush();
 }
-// Round fourteen (a blind player read "+3 embers" over parts that summed to 4): what the bank gained outside this run (a stats refund, a
-// restart's price, a run left at the pause card, an earlier unlisted run) is in the headline's number too, so the parts add up to it.
-const carriedNow = () => refunded - (runSpent?.n ?? 0) + unshownLeft + unshown;
+// Round fourteen (a blind player read "+3 embers" over parts that summed to 4): what the bank gained outside this run (a run left at the
+// pause card, an earlier unlisted run) is in the headline's number too, so the parts add up to it.
+const carriedNow = () => unshownLeft + unshown;
 function bankParts(hide, plainLine, paid, carried = 0) {
   const el = $('bankParts');
   if (hide) { unshown += s.banked; el.textContent = ''; el.hidden = true; return; }
@@ -1859,65 +1839,16 @@ function bankParts(hide, plainLine, paid, carried = 0) {
     else if (got < boons) parts.push(t('partModsLess', { n: boons - got, x: fmtX(mult) })); // round seventeen: an easier pick banks less
     if (s.least) parts.push(t('partLeast', { n: s.banked - got, least: LEAST }));
   }
-  if (refunded > 0) parts.push(t('partRefund', { n: refunded, pct: Math.round(QUICK * 100) }));
-  if (runSpent) { parts.push(t('partSpent', { n: runSpent.n, from: runSpent.from, left: runSpent.from - runSpent.n })); runSpent = null; } // round nine: the restart's price, so the total adds up
   if (unshownLeft > 0) parts.push(t('partLeft', { n: unshownLeft }));
   if (unshown > 0) parts.push(t('partEarlier', { n: unshown }));
   unshown = unshownLeft = 0;
   grouped(el, parts.join(' · ')); el.hidden = !parts.length;
 }
-// Round eight (a casual blind player ended runs not knowing what embers buy): a result names one thing the bank buys next, the cheapest
-// stat or a pack, and how many embers it still needs. Words only: prices and what stats do are unchanged. On a tie a stat comes first,
-// in the shop's order (Hearts first). A stat is for the next story night or climb, as the shop says, so the line says "next night".
+// Round eight (a casual blind player ended runs not knowing what embers buy): a result names one thing the bank buys next and how many
+// embers it still needs. Round eighteen-A: the shop sells no stats, so it is the next pack (today's river advertised stats it never used).
 function nextGoal() {
-  const things = STAT.filter(id => whole(stats[id], 0, STATS[id]) < STATS[id]).map(id => ({ cost: statCost(id), what: t('goalStat', { label: t(`stat_${id}`), low: t(`stat_${id}`).toLocaleLowerCase(lang()) }) }));
-  if (PACKS.some(p => p.items.some(i => !owned.has(i[0])))) things.push({ cost: COST, what: t('goalPack') });
-  if (!things.length) return '';
-  const next = things.reduce((a, b) => b.cost < a.cost ? b : a);
-  return bank >= next.cost ? t('goalReady', { what: next.what, n: next.cost }) : t('goalMore', { what: next.what, n: next.cost - bank });
-}
-// The same stats again (owner, 2026-12-01: "the option to restart the run should offer to restart with the same stats for a discount, and
-// maybe more discount if you restart the same river"). Off until the player turns it on; then each restart button names its price.
-const AGAIN_BUTTONS = [['sameRiver', true], ['wonSameRiver', true], ['wonNewRiver', false], ['go', false]];
-const againPrice = same => Math.max(1, Math.ceil(statsValue(runBought) * (same ? AGAIN_SAME : AGAIN_NEW)));
-function againShow(story, fresh = false) { // fresh: the card has just set the buttons' own words
-  const row = $('againRow'), on = Boolean(story && runBought);
-  if (fresh) { againOn = false; for (const [id] of AGAIN_BUTTONS) $(id).dataset.plain = $(id).textContent; } // off on every new card: nothing is spent without a tap there
-  row.hidden = !on; if (!on) return;
-  const list = STAT.filter(id => runBought[id] > 0).map(id => t('statLevel', { label: t(`stat_${id}`), n: runBought[id] })).join(', ');
-  const full = statsValue(runBought), same = againPrice(true), other = againPrice(false);
-  // Round eleven (6 embers, price 20: the toggle showed ✓ and then every button read "needs 20"): with too few embers for either restart
-  // the toggle is off and disabled, and says how many more it needs.
-  const short = Math.min(same, other) - bank; if (short > 0) againOn = false;
-  $('againStats').setAttribute('aria-disabled', String(short > 0)); againShort = Math.max(0, short); // round fifteen: not disabled, so a press can say why
-  const newWhat = t($('card').classList.contains('won') ? 'againNewWon' : 'againNewLost');
-  $('againStats').textContent = short > 0 ? t('againNeed', { list, n: short, bank }) : t(againOn ? 'againOn' : 'againOff', { list, same, other, newWhat });
-  $('againStats').setAttribute('aria-pressed', String(againOn)); $('againStats').classList.toggle('on', againOn);
-  // Round nine (2026-12-01, a blind pair could not read the old line): what the stats cost in the shop, what each restart costs here and
-  // the saving; when on, the sum the restart makes, so the total adds up before the tap (the run's own embers are the line above).
-  grouped($('againPrices'), t('againPrices', { same, saveSame: full - same, other, saveOther: full - other, full, newWhat }));
-  const sum = n => bank >= n ? t('againSum', { bank, n, left: bank - n }) : t('againSumShort', { bank, n });
-  grouped($('againSpend'), againOn ? t('againSpend', { same: sum(same), other: sum(other) }) : ''); $('againSpend').hidden = !againOn;
-  for (const [id, sameRiver] of AGAIN_BUTTONS) {
-    const b = $(id), price = againPrice(sameRiver);
-    b.textContent = b.dataset.plain + (againOn ? ' · ' + t(bank >= price ? 'againTag' : 'againShort', { n: price }) : '');
-  }
-}
-let againShort = 0;
-$('againStats').addEventListener('click', () => {
-  if (paused || playing) return;
-  // Round fifteen (the owner pressed the greyed "Buy the same stats again?" seven times in four seconds): a press with too few embers says why.
-  // Round seventeen (the owner's last press, 59 embers short): the line also comes into view, under the toggle, wherever the card was scrolled.
-  if (againShort > 0) { const b = $('againStats'); grouped($('againSpend'), t('againWhy', { n: againShort, bank })); $('againSpend').hidden = false; $('againSpend').scrollIntoView?.({ block: 'nearest' }); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); rec.event('againRefused', { short: againShort }); return; }
-  againOn = !againOn; againShow(true); rec.event('againToggle', { on: againOn });
-});
-// Called as a restart button starts the next run: pays for the stats and puts them in the save, where begin() takes them as usual.
-function againApply(sameRiver) {
-  if (!againOn || !runBought || $('againRow').hidden) return;
-  const price = againPrice(sameRiver); if (liveBank() < price) return;
-  spentNext = { n: price, from: bank }; bank -= price; store.set('lantern-bank', bank); rec.event('againBuy', { price, same: Boolean(sameRiver) }); // round fifteen: a rebuy is in the lab record
-  for (const id of STAT) stats[id] = Math.max(whole(stats[id], 0, STATS[id]), whole(runBought[id], 0, STATS[id]));
-  store.set('lantern-stats', JSON.stringify(stats)); statsPaid = price; paidKeep();
+  if (!PACKS.some(p => p.items.some(i => !owned.has(i[0])))) return '';
+  return bank >= COST ? t('goalReady', { what: t('goalPack'), n: COST }) : t('goalMore', { what: t('goalPack'), n: COST - bank });
 }
 // Round eleven (a blind player never learned that a dawn had opened a mode): the dawn card names the mode a dawn opened, with a button to
 // play it. Worked out from the save as it is (modeOpen before and after the card's writes); no new key.
@@ -1941,14 +1872,6 @@ function finish() {
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
   playing = false; ended = performance.now(); steer.drop(); pads.drop();
   if (mod?.started?.() === false) s.banked = 0; else bankRun(LEAST);
-  if (runBought && runPaid > 0 && s.over !== 'dawn' && !mod && !tower && !endless && !s.dare && progress(s) < QUICK) { refunded = Math.floor(runPaid * REFUND); liveBank(); bank += refunded; store.set('lantern-bank', bank); } // a quick death: half the stats' price back
-  // Round fifteen (owner: "Award stats when winning a level using stats"): a story night won with bought stats gives them back, waiting in
-  // the save for the next night at no cost (statsPaid 0: a quick death there refunds nothing, as nothing was paid). A loss is as before.
-  let statsBack = null;
-  if (runBought && s.over === 'dawn' && !mod && !tower && !endless && !s.dare) {
-    liveStats(); for (const id of STAT) stats[id] = Math.max(whole(stats[id], 0, STATS[id]), whole(runBought[id], 0, STATS[id]));
-    store.set('lantern-stats', JSON.stringify(stats)); statsPaid = 0; paidKeep(); statsBack = { ...runBought }; rec.event('statsBack', { ...runBought });
-  }
   riverSend();
   $('rival').hidden = true;
   const summary = { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), score: endless ? score(s) : null, embers: s.taken, hearts: s.hearts, bank, ...(mod?.summary?.() ?? {}) };
@@ -2032,7 +1955,6 @@ function finish() {
   $('sameRiver').textContent = t(won ? 'sameRiver' : 'retryRiver');
   $('sameRiver').hidden = !story || Boolean(nextNight);
   $('riverRetries').hidden = !story || !nextNight;
-  againShow(story && !statsBack, true); // stats that came back need no buying again
   // A dare on every card a link can carry (story nights, today's river, the tower, the endless river), and none for a result its reader would refuse (dare-river.js).
   $('dareRow').hidden = Boolean(mod || PORTAL === 'strict' || !readRiver({ score: dareResult(s), extra: riverBits(s, s.fromFloor) })); $('dareAsk').hidden = true;
   $('dareSend').textContent = t(resultDareLabel());
@@ -2040,8 +1962,8 @@ function finish() {
   const hideSub = firstRun && endless && !s.dare, carried = hideSub ? 0 : carriedNow(), net = s.banked + carried, plainLine = story || s.banked === 0 || carried !== 0;
   grouped($('sub'), hideSub ? '' : plainLine ? t(net < 0 ? 'bankLineLess' : net === 1 ? 'bankLine1' : 'bankLine', { n: Math.abs(net), bank }) : gained);
   bankParts(hideSub, plainLine, paid, carried);
-  const back = statsBack ? t(nextNight ? 'statsBack' : 'statsBackLater', { list: STAT.filter(id => statsBack[id] > 0).map(id => t('statLevel', { label: t(`stat_${id}`), n: statsBack[id] })).join(', '), n: nextNight }) : '';
-  const goal = back || (hideSub || modeNew ? '' : nextGoal()); $('nextGoal').textContent = goal; $('nextGoal').hidden = !goal; $('nextGoal').classList.toggle('back', Boolean(back)); // round eleven: a new mode is the next goal; round fifteen: stats that came back say so first
+  // Round eleven: a new mode is the next goal.
+  const goal = hideSub || modeNew ? '' : nextGoal(); $('nextGoal').textContent = goal; $('nextGoal').hidden = !goal; $('nextGoal').classList.remove('back');
   const tune = song?.melody;
   const melodyPct = musicOn && tune && tune.played + tune.missed >= 4 ? Math.round(tune.share * 100) : null;
   const extra = mod ? {} : { riverSeconds: Math.max(0, Math.floor(s.t)), embersCaught, embersPassed: embersCaught + s.embersMissed, grazes: s.grazes, melodyPct, personalBest, bestNightPct, bestDareScore };
@@ -2636,13 +2558,11 @@ $('go').addEventListener('click', () => {
   if (practiceFinished && dare) { playDare(); return; }
   if (s.dare) { playDare(s.dare); return; }
   if (mod?.go?.()) return;
-  if ($('card').classList.contains('won')) againApply(false); // the next night, with the same stats if bought here
   if (tower) { onward = s.over === 'dawn' && climbNext > climb; climb = climbNext; fromFloor = towerFloor(); }
   begin();
 });
 function retryStory(same) {
   if (screen !== 'card' || paused) return;
-  againApply(same);
   stage = s.stage;
   begin(same ? { replay: s } : undefined);
 }
@@ -2690,6 +2610,10 @@ const opts = settings('lantern', {
   ...Object.fromEntries(Mods.MODS.filter(m => !Mods.SWITCH.includes(m.id)).map(m => [`knob_${m.id}`, { values: Mods.codes(m.id), def: () => (Mods.OLD.includes(m.id) && read(`lantern:set:mod_${m.id}`) === '1' ? m.legacy : m.def) }])),
 }, { rec });
 steering = opts.get('steering');
+// Round eighteen-A: on the visit that wrote the grant, each granted stat is set on its knob at its level, so the next night plays as the
+// stats that save bought would have (at no cost). A knob already away from its default keeps its step. This is the one setting the game
+// writes itself; the lab sees it as a 'setting' event on that first visit.
+if (grantFirst) for (const [id, code] of Object.entries(Mods.grantPick(grant))) if (opts.get(`knob_${id}`) === Mods.byId[id].def) opts.set(`knob_${id}`, code);
 if (!Number(query.get('gain'))) gain = Number(opts.get('gain')) || 1.3;
 const setWords = {
   label: id => t(`set_${id}`),
@@ -2744,15 +2668,18 @@ function modStep(id, code) {
 const modToggle = (id, on = !modSet(id)) => modStep(id, on ? Mods.byId[id].legacy : Mods.byId[id].def);
 function modTile() {
   const p = modPick(), n = Object.keys(p).length, el = $('modesNow');
-  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsLocked', { n: MODS_FROM }) : n ? t('modsOn', { n, x: fmtX(Mods.reward(p)) }) : t('modsOff');
+  // Round eighteen-A: before night 4 only the easy steps are open, so the tile says Preview.
+  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsPreview', { n: MODS_FROM }) : n ? t('modsOn', { n, x: fmtX(Mods.reward(p, grant)) }) : t('modsOff');
   el.classList.toggle('on', n > 0);
 }
-const cardOpts = () => ({ gentle: riverRule() === 'gentle', reborn });
+const cardOpts = () => ({ gentle: riverRule() === 'gentle', reborn, free: grant });
 const secs = v => Number.isFinite(v) ? `${Math.round(v)} ${t('secShort')}` : '∞';
 // The night in numbers: each row from Mods.nightCard, which reads sim.js; a row a modifier changes is lit.
 function nightRows(n, p) {
-  const c = Mods.nightCard(n, p, stats, cardOpts()), base = Mods.nightCard(n, {}, stats, cardOpts()), pct = v => `${Math.round(v * 100)}%`;
+  const c = Mods.nightCard(n, p, {}, cardOpts()), base = Mods.nightCard(n, {}, {}, cardOpts()), pct = v => `${Math.round(v * 100)}%`;
+  // Round eighteen-A: the first row is the night's own stack against night 1 (nights.js, Mods.nightStack).
   return [
+    ['ncOwnRow', c.own ? t(c.own.falls ? 'ncOwnValFalls' : 'ncOwnVal', { pace: fmtN(c.own.pace, 2), rows: fmtN(c.own.rows, 2), falls: c.own.falls, n: c.own.hazards.length }) : '', false],
     ['ncSpeedRow', t('ncSpeedVal', { a: fmtN(c.speed[0], 2), b: fmtN(c.speed[1], 2) }), c.speed[0] !== base.speed[0]],
     ['ncDawn', t('ncDawnVal', { n: Math.round(c.dawn) }), c.dawn !== base.dawn],
     ['ncRows', t('ncRowsVal', { n: fmtN(c.rows) }), c.rows !== base.rows], // round seventeen: Tide takes rocks out of its channel
@@ -2769,26 +2696,28 @@ function nightRows(n, p) {
 // Round seventeen: the bar at the top of the sheet (it stays in view as the list scrolls): the pick, the night card in one line, and the
 // embers it banks.
 function modBar(p) {
-  const n = Object.keys(p).length, c = Mods.nightCard(stage, p, stats, cardOpts());
-  $('modTotal').textContent = n ? `${pickList(p)} · ${t('modsTotal', { x: fmtX(Mods.reward(p)) })}` : t('modsNone');
+  const n = Object.keys(p).length, c = Mods.nightCard(stage, p, {}, cardOpts());
+  $('modTotal').textContent = n ? `${pickList(p)} · ${t('modsTotal', { x: fmtX(Mods.reward(p, grant)) })}` : t('modsNone');
   $('modBarCard').textContent = t('modsBarCard', { n: stage, d: Math.round(c.dawn), f: secs(c.flame), l: `${Math.round(c.sight * 100)}%`, h: c.hearts, x: fmtX(c.reward) });
 }
 function modSheet() {
   $('modesWhat').textContent = `${t('modsWhat', { floor: fmtX(Mods.FLOOR), cap: Mods.CAP })} ${t('modsOpenRule', { n: MODS_FROM })}`;
-  const p = modPick(), list = $('modList'), at = Mods.nightCard(stage, {}, stats, cardOpts()).sim; list.textContent = '';
+  const p = modPick(), list = $('modList'), at = Mods.nightCard(stage, {}, {}, cardOpts()).sim; list.textContent = '';
   for (const grp of Mods.GROUPS) {
     const box = document.createElement('div'), h = document.createElement('h3'); box.className = 'modGroup'; box.setAttribute('role', 'group');
     h.id = `modGroup-${grp}`; h.textContent = t(`modGroup_${grp}`); box.setAttribute('aria-labelledby', h.id); box.append(h);
     for (const m of Mods.MODS.filter(q => q.group === grp)) {
-      const code = p[m.id] ?? m.def, on = code !== m.def, open = on || modOpen(m.id), clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id)), sw = Mods.SWITCH.includes(m.id);
+      // Round eighteen-A: a knob's stat steps (Mods.easyCodes) are open from the first night, as the shop's stats were; its other steps
+      // open at its dawn.
+      const code = p[m.id] ?? m.def, on = code !== m.def, full = modOpen(m.id), easy = Mods.easyCodes(m.id), open = on || full || easy.length > 0, clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id)), sw = Mods.SWITCH.includes(m.id);
       const row = document.createElement('div'), words = document.createElement('div'), b = document.createElement('b'), x = document.createElement('span'), rule = document.createElement('small'), nums = document.createElement('small');
       row.className = `modRow${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.mod = m.id; row.dataset.step = code;
-      b.textContent = modName(m.id); b.id = `modName-${m.id}`; x.className = 'x'; x.textContent = `×${fmtX(Mods.price(m.id, sw ? m.legacy : code))}`; rule.textContent = m.rule[lang()] ?? m.rule.en;
+      b.textContent = modName(m.id); b.id = `modName-${m.id}`; x.className = 'x'; x.textContent = `×${fmtX(Mods.price(m.id, sw ? m.legacy : code, grant))}`; rule.textContent = m.rule[lang()] ?? m.rule.en;
       nums.className = 'nums';
       const v = Mods.valueOf(m.id, sw ? m.legacy : code);
       nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(at, v).map(([k, val]) => `${t(k)} ${val}`).join(' · ') : '';
       const head = document.createElement('div'); head.className = 'head'; head.append(b, x); words.className = 'modMore'; words.append(rule); if (nums.textContent) words.append(nums);
-      const why = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : '';
+      const why = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
       if (why) { const w = document.createElement('small'); w.className = 'why'; w.textContent = why; words.append(w); }
       row.append(head);
       if (sw) {
@@ -2797,7 +2726,7 @@ function modSheet() {
         row.append(btn, words);
       } else {
         // A stepper: easier (−) and harder (+), the step between them. The codes run from the easy end to the hard end.
-        const cs = Unlocks.stepsOpen(m.id, Mods.codes(m.id), dawnsReached(), [m.def, code]), i = cs.indexOf(code), box2 = document.createElement('div'), val = document.createElement('output');
+        const cs = full ? Unlocks.stepsOpen(m.id, Mods.codes(m.id), dawnsReached(), [m.def, code]) : Mods.codes(m.id).filter(c => c === m.def || c === code || easy.includes(c)), i = cs.indexOf(code), box2 = document.createElement('div'), val = document.createElement('output');
         box2.className = 'stepper'; val.textContent = stepName(m.id, code); val.setAttribute('aria-live', 'off');
         for (const [dir, sign, key] of [[-1, '−', 'modEasier'], [1, '+', 'modHarder']]) {
           const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = sign; btn.dataset.dir = dir; btn.setAttribute('aria-label', t(key, { name: modName(m.id) }));
@@ -2814,7 +2743,7 @@ function modSheet() {
   modBar(p);
   $('ncHead').textContent = t('ncHead', { n: stage });
   const dl = $('ncRows'); dl.textContent = '';
-  for (const [k, v, up] of nightRows(stage, p)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = t(k); dd.textContent = v; dd.classList.toggle('up', up); dl.append(dt, dd); }
+  for (const [k, v, up] of nightRows(stage, p).filter(r => r[1] !== '')) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = t(k); dd.textContent = v; dd.classList.toggle('up', up); dl.append(dt, dd); }
   $('modsClear').hidden = !Object.keys(p).length;
   $('modsSurprise').hidden = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).length < 2;
   fitBacks();
@@ -2920,7 +2849,7 @@ function pause(why) { // why: 'button', 'key', 'back' (the browser's Back), 'tur
   $('card').classList.remove('story-loss', 'won');
   paused = true; steer.drop(); pads.drop(); keys.clear(); $('pauseControls').hidden = !!mod;
   shown = ''; hud(); pauseText(); // the HUD and the card show the same dawn % (round seven)
-  $('ask').hidden = $('againRow').hidden = true; $('say').style.opacity = 0; show('card'); snd.hold();
+  $('ask').hidden = true; $('say').style.opacity = 0; show('card'); snd.hold();
 }
 // Round seven (2026-12-01, a blind player resumed into a rock the opaque card had hidden): Go on takes the card away and shows the river,
 // still frozen, for RESUME_LOOK ms with a draining bar under "Ready"; then the river moves. A pause in that time brings the card back.
@@ -3454,8 +3383,13 @@ function draw3(now, dt, dawn, day) {
   if (first && day < 0.5) { // a night sky above the water: stars, and a moon that sets as dawn comes
     const hy = R3.project(s.x, -3.4, 0.1)[1] * k, f = Math.max(0, 1 - dawn) * (fog(s, s.y) ? 0.25 : 1), turn = centre(s, s.y) * W * 0.6;
     for (let i = 0; i < 70; i++) { const q = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1, z = Math.abs(Math.sin(i * 78.233) * 12543.123) % 1; g.fillStyle = `rgba(220,230,255,${f * (0.25 + 0.5 * q) * (0.7 + 0.3 * Math.sin(now / 600 + i))})`; g.fillRect(((q * 3 * W - turn) % W + W) % W, z * (hy - 12 * dpr), (1 + q) * dpr, (1 + q) * dpr); }
-    const mx = W * 0.95 - turn * 0.4, my = hy * (0.32 + 0.6 * progress(s)), mr = 13 * dpr, mg = g.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 4); mg.addColorStop(0, `rgba(230,235,255,${0.25 * f})`); mg.addColorStop(1, 'rgba(230,235,255,0)');
-    g.fillStyle = mg; g.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8); g.fillStyle = `rgba(232,236,250,${0.85 * f})`; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill();
+    // Round eighteen-A (a blind player: Moonless still showed a full moon): the Lamp knob dims the moon with the light, and at ×0.25
+    // (round sixteen's Moonless) there is none.
+    const fm = f * (runHas('moonless') ? Math.max(0, (Math.min(1, run.v.moonless) - Mods.byId.moonless.steps.at(-1)[1]) / (1 - Mods.byId.moonless.steps.at(-1)[1])) : 1);
+    if (fm > 0) {
+      const mx = W * 0.95 - turn * 0.4, my = hy * (0.32 + 0.6 * progress(s)), mr = 13 * dpr, mg = g.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 4); mg.addColorStop(0, `rgba(230,235,255,${0.25 * fm})`); mg.addColorStop(1, 'rgba(230,235,255,0)');
+      g.fillStyle = mg; g.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8); g.fillStyle = `rgba(232,236,250,${0.85 * fm})`; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill();
+    }
   }
   if (markHazards()) drawHazards(g, s, at, dpr);
   if (first && playing && !crash) besideMarks(now, at);

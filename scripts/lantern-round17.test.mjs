@@ -4,10 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import * as S from '../experiments/lantern/sim.js?v=24';
-import * as M from '../experiments/lantern/mods/index.js?v=3';
-import { PRICE } from '../experiments/lantern/mods/prices.js?v=2';
-import { marks } from '../experiments/lantern/mods/draw.js?v=3';
+import * as S from '../experiments/lantern/sim.js?v=25';
+import * as M from '../experiments/lantern/mods/index.js?v=4';
+import { PRICE } from '../experiments/lantern/mods/prices.js?v=3';
+import { marks } from '../experiments/lantern/mods/draw.js?v=4';
 import * as F from '../experiments/lantern/mods-fit.mjs';
 import * as U from '../experiments/lantern/unlocks.js?v=1';
 
@@ -20,7 +20,8 @@ test('every knob: ×1 (its default) in the middle of its steps, easier steps bef
     const cs = M.codes(m.id);
     assert.ok(cs.includes(m.def) && cs.includes(m.legacy) && m.legacy !== m.def, `${m.id} default and legacy`);
     if (M.SWITCH.includes(m.id)) { assert.deepEqual(cs, ['off', 'on']); continue; }
-    assert.ok(cs.length >= 4, `${m.id} has steps on the way to both ends or to one end with several steps`);
+    // Round eighteen-A: Force field and Ember reach are the shop's stats as knobs, an easy side only (two and three stat levels).
+    assert.ok(cs.length >= (M.easyCodes(m.id).length === cs.length - 1 ? 3 : 4), `${m.id} has steps on the way to both ends or to one end with several steps`);
     for (const c of cs) assert.ok(c === m.def || PRICE[m.id]?.[c] > 0, `${m.id}:${c} has a price`);
   }
   assert.equal(new Set(M.MODS.map(m => m.bit)).size, M.MODS.length);
@@ -137,9 +138,10 @@ test('unlocks: one table of valid rows; the menu reads every dawn from it; a ran
     if (r.kind === 'range') assert.ok(r.steps.length && r.steps.every(c => M.codes(r.id).includes(c) && c !== M.byId[r.id].def), `range ${r.id}`);
     const k = `${r.kind}:${r.id}:${r.steps ?? ''}`; assert.ok(!seen.has(k), `one row for ${k}`); seen.add(k);
   }
-  for (const m of M.MODS) assert.ok(Number.isFinite(U.knobAt(m.id)), `${m.id} opens at some dawn`);
+  // Round eighteen-A: Force field and Ember reach have only stat steps, open from the first night (index.html modSheet), so no row.
+  for (const m of M.MODS) assert.ok(Number.isFinite(U.knobAt(m.id)) || M.easyCodes(m.id).length === M.codes(m.id).length - 1, `${m.id} opens at some dawn`);
   for (const id of UNLOCK) assert.ok(Number.isFinite(U.modeAt(id)), `${id} opens at some dawn`);
-  assert.deepEqual(Object.fromEntries(M.MODS.map(m => [m.id, U.knobAt(m.id)])), { tide: 7, spark: 9, duet: 9, gale: 5, moonless: 6, drought: 4, oneheart: 5, restless: 6, ice: 8, skittish: 7, pace: 4, flame: 4, bare: 11 }, 'the round-seventeen schedule');
+  assert.deepEqual(Object.fromEntries(M.MODS.map(m => [m.id, U.knobAt(m.id)])), { tide: 7, spark: 9, duet: 9, gale: 5, moonless: 6, drought: 4, oneheart: 5, restless: 6, ice: 8, skittish: 7, pace: 4, flame: 4, bare: 11, field: Infinity, reach: Infinity }, 'the round-seventeen schedule');
   assert.equal(U.knobsFrom(), 4);
   assert.ok(!/const (MODE_AT|MOD_AT) = \{/.test(page) && /Unlocks\.modeAt/.test(page) && /Unlocks\.knobAt/.test(page) && /Unlocks\.stepsOpen/.test(page), 'index.html holds no dawn numbers of its own');
   // No range row yet: every step is open once the knob is.
@@ -155,7 +157,7 @@ test('unlocks: one table of valid rows; the menu reads every dawn from it; a ran
 
 // Owner, 2026-12-03, after eleven night-50 runs with Tide on: "make the speed up more gradual so it's not jumpy and have less rocks on it".
 test('Tide: the speed eases in and out (10-90% in about 1.1 s), rocks throw no undrawn shoulder, and the channel core loses rocks', async () => {
-  const T = await import('../experiments/lantern/mods/tide.js?v=3');
+  const T = await import('../experiments/lantern/mods/tide.js?v=4');
   // The low-pass: a step in the water's speed reaches 90% of it in about 2.2 time constants.
   const s = story(50), r = M.startRun(s, { tide: 'x1' }), tide = M.byId.tide;
   r.tide.speed = 1; let ticks = 0; const want = 1.55;

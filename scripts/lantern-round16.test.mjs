@@ -4,14 +4,14 @@
 // links write knobs= (old mods= links still decode). Each change is listed in NOTES "Round seventeen".
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as S from '../experiments/lantern/sim.js?v=24';
-import * as M from '../experiments/lantern/mods/index.js?v=3';
+import * as S from '../experiments/lantern/sim.js?v=25';
+import * as M from '../experiments/lantern/mods/index.js?v=4';
 
 const story = (n, stats = {}) => S.create(1, n, false, [], stats);
 const within = (got, want, tol, msg) => assert.ok(Math.abs(got - want) <= tol * Math.abs(want), `${msg}: measured ${got}, card ${want}`);
 
 test('registry: ids and bits are unique, each has a group, a priced legacy step, an English and Turkish name and rule', async () => {
-  const { tables } = await import('../experiments/lantern/words.js?v=29');
+  const { tables } = await import('../experiments/lantern/words.js?v=30');
   assert.ok(M.MODS.length >= 8, 'three old modes and at least five new ones');
   for (const id of ['tide', 'spark', 'duet']) assert.ok(M.byId[id], `${id} is a modifier`);
   assert.equal(new Set(M.MODS.map(m => m.id)).size, M.MODS.length);
@@ -81,7 +81,8 @@ test('the night card\'s embers and sight match the sim: Drought leaves about hal
     let n = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const s = S.create(seed, 10, false, [], {}), r = M.startRun(s, ids), seen = new WeakSet();
-      for (let i = 0; i < 2400 && !s.over; i++) { s.hearts = 9; s.safe = 9; M.stepRun(r, S.centre(s, s.y + 0.3)); for (const e of s.embers) if (e.kind === 'ember' && !seen.has(e)) { seen.add(e); if (s.embers.includes(e)) n++; } }
+      // Round eighteen-A: the flame is held too, so both runs ride the same stretch (a Drought run used to go dark early and count fewer).
+      for (let i = 0; i < 2400 && !s.over; i++) { s.hearts = 9; s.safe = 9; s.light = 1; M.stepRun(r, S.centre(s, s.y + 0.3)); for (const e of s.embers) if (e.kind === 'ember' && !seen.has(e)) { seen.add(e); if (s.embers.includes(e)) n++; } }
     }
     return n;
   };
