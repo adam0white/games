@@ -2629,7 +2629,7 @@ const GAMES = {
     // row says its own dawn, and a tap on a locked row says what opens it. A save that had something open keeps it (part 1).
     await open({ ...base0, 'lantern-night': '3', 'lantern-best-1': '100', 'lantern-best-2': '100', 'lantern-open-before': '[]' }); await menuUp();
     const locks = await page.evaluate(() => ({ race: document.querySelector('[data-mode="race"]').disabled, flame: document.querySelector('[data-mode="flame"]').disabled, endless: document.getElementById('endless').closest('.opt').textContent, tile: document.getElementById('modesNow').textContent }));
-    assert.deepEqual([locks.race, locks.flame, /night 3/.test(locks.endless), locks.tile], [false, false, true, 'Opens when you reach dawn on night 4'], `unlocks by dawn (${JSON.stringify(locks)})`);
+    assert.deepEqual([locks.race, locks.flame, /night 3/.test(locks.endless), locks.tile], [false, false, true, 'Preview: easy steps now, the rest from dawn on night 4'], `unlocks by dawn (round eighteen-A: Preview) (${JSON.stringify(locks)})`);
     const box = await page.evaluate(() => { const r = document.getElementById('endless').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
     await page.mouse.click(...box); await until(page, () => /night 3/.test(document.getElementById('say').textContent), 'a locked row says what opens it');
     await page.click('#toModes'); assert.match(await page.textContent('#modList [data-mod="ice"] .why'), /Opens at dawn on night 8/);
@@ -3932,7 +3932,7 @@ const GAMES = {
     assert.equal(await page.evaluate(() => localStorage.getItem('lantern-intro')), '["endless","tower"]');
     // 12. The practice's field rock: a boat carried off its lane without the player's steering is told it drifted (tutorial.js, as the page loads it).
     const why = await page.evaluate(async () => {
-      const T = await import('./tutorial.js?v=11'), S = await import('./sim.js?v=25'), s = S.create(2026, 1, false, []), tutor = T.createTutor(); T.startTutor(s, tutor); const start = s.x;
+      const T = await import('./tutorial.js?v=12'), S = await import('./sim.js?v=25'), s = S.create(2026, 1, false, []), tutor = T.createTutor(); T.startTutor(s, tutor); const start = s.x;
       const aim = () => { if (tutor.at === 0) return start + 0.19; if (!tutor.item) return s.x; const { x, y } = tutor.item, c = S.centre(s, y); return tutor.at === 4 ? c + (x > c ? -1 : 1) * S.half(s, y) * 0.51 : x; }; // as tutorial.test.mjs steers
       for (let i = 0; i < 4000 && !(tutor.at === 5 && tutor.field); i++) { const w = aim(); if (Math.abs(w - s.x) > 0.014) tutor.steering = true; T.stepTutor(s, tutor, w); }
       if (!(tutor.at === 5 && tutor.field)) return 'never reached the field rock';
@@ -3941,7 +3941,7 @@ const GAMES = {
       return 'no retry';
     });
     assert.equal(why, 'drift', 'carried off the lane by the river, not steered');
-    assert.ok(/tutorial\.js\?v=11/.test(await page.content()), 'the page loads that tutorial.js');
+    assert.ok(/tutorial\.js\?v=12/.test(await page.content()), 'the page loads that tutorial.js');
   },
   async 'lantern round four'(page) {
     // The third pair of blind first players (2026-12-01): EN at 390x844 upright, TR at 844x390 on its side. Each fix has a line here.
