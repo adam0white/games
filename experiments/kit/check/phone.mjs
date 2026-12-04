@@ -3235,6 +3235,9 @@ const GAMES = {
       const big = document.getElementById('big'), range = document.createRange(); range.selectNodeContents(big); const bb = range.getBoundingClientRect(), hb = document.getElementById('hud').getBoundingClientRect(), fb = document.getElementById('fuelRow').getBoundingClientRect();
       const spots = [[bb.left + bb.width / 2, bb.top + bb.height / 2], [Math.min(hb.right - 6, fb.right + 8), hb.bottom - 6]];
       const pinned = s.rocks.filter(k => k.kind !== 'hidden').sort((a, b) => b.y - a.y).slice(0, spots.length);
+      // Round eighteen-A: early in a run the river may hold one rock or none ahead (a seed's rows, fewer frames under load), and a lone rock
+      // went to the see-through "Dawn %" spot only, so no rock was counted under the HUD. Plain rocks are added until every spot has one.
+      while (pinned.length < spots.length) pinned.push({ x: 0.5, x0: 0.5, y: s.y + 1, y0: s.y + 1, rad: 0.035, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false });
       let n = 0, under = 0; const out = [];
       for (let f = 0; f < frames && !s.over; f++) {
         pinned.forEach((k, i) => { const [x, y] = spots[i], q = window.lanternAt(0.5, s.y); k.x = k.x0 = 0.5 + (x - q[0]) / ux; k.y = k.y0 = s.y + (q[1] - y) / uy; k.a = 0; if (!s.rocks.includes(k)) s.rocks.push(k); });
