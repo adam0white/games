@@ -711,13 +711,15 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     await touch('#coRead');
     assert.equal(await badge(), 2, 'Bench badge did not fall to two after one reading');
     const waiting = (await snapshot(page)).state.co;
+    const lay = () => page.evaluate(() => [...document.querySelectorAll('main *')].filter(e => e.offsetParent && e.id).map(e => { const r = e.getBoundingClientRect(); return [e.id, Math.round(r.top), Math.round(r.height)]; }));
+    const layBefore = await lay();
     const moreAt = await page.locator('#coMore').boundingBox();
     await touch('#coMore');
     const taken = (await snapshot(page)).state.co;
     assert.deepEqual([taken.pulls, taken.at?.shop, taken.at?.off], [waiting.pulls, waiting.tray[0].shop, waiting.tray[0].off], 'Pull another bypassed a waiting sample of its workshop');
     const readAt = await page.locator('#coRead').boundingBox();
     assert.ok(moreAt && readAt && Math.abs(moreAt.x - readAt.x) <= 1 && Math.abs(moreAt.y - readAt.y) <= 1,
-      'Gauge a sample moved the Read button under the finger');
+      `Gauge a sample moved the Read button under the finger: ${JSON.stringify(moreAt)} to ${JSON.stringify(readAt)}; changed ${JSON.stringify((await lay()).filter(([id, top, h]) => !layBefore.some(b => b[0] === id && b[1] === top && b[2] === h)))}; before ${JSON.stringify(layBefore)}`);
     await setGauge(page, 50);
     await touch('#coRead');
     assert.equal(await badge(), 1, 'Bench badge did not fall to one after two readings');
