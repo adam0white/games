@@ -234,3 +234,5 @@ step line is hidden outside the five steps.
 - The lab wire re-read (round 1 read every record off the wire; round 2 relies on `trace: false` and check line 10).
 - Every bank question at every size (round 1 swept 5 sizes; round 2 looked at 320x568 and the Pixel 7 only).
 - Turkish written by the builder, not read by a native speaker. Time per game is an estimate, not measured.
+
+- Round 5 addendum: the menu's long 'what stays private' paragraph sits behind a 'What stays private?' line (one tap); the lab's own recording notice stays visible. Turkish 'Neler gizli kalır?' unread by a native speaker.
