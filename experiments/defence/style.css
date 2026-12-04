@@ -397,3 +397,6 @@ body.side #trainingNote { left: 8px; transform: none; width: min(205px, calc((10
 
 /* The shield label wraps instead of running past the round button on a narrow phone. */
 #guard b { white-space: normal; display: block; text-wrap: balance; }
+
+/* On a tall phone the body figure is as tall as the list of places beside it. */
+@media (min-height: 700px) { #bodyMap { width: 150px; height: 225px; } }
