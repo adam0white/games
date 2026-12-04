@@ -2629,8 +2629,13 @@ const GAMES = {
     await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen === 'tutor', 'the practice is offered again');
     assert.equal(await page.textContent('#tutor h2'), 'Pick up the practice where you left it?', 'it says where');
     await page.click('#tutorYes'); await until(page, () => window.lanternState().playing && window.lanternState().tutor === 2, 'the practice starts at lesson 3');
-    await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen, 'the page');
-    await page.evaluate(() => localStorage.setItem('lantern-tutor-at', '0'));
+    await page.click('#pause'); await until(page, () => window.lanternState().paused, 'the practice paused');
+    await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'Menu leaves the practice');
+    assert.equal(await page.evaluate(() => localStorage.getItem('lantern-tutor-at')), '0', 'leaving it for the menu lets the lesson go');
+    await page.evaluate(() => localStorage.setItem('lantern-tutor-at', '3'));
+    await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen === 'tutor', 'offered again');
+    await page.keyboard.press('Escape'); await until(page, () => window.lanternState().screen === 'menu', 'Escape goes on');
+    assert.equal(await page.evaluate(() => localStorage.getItem('lantern-tutor-at')), '0', 'and lets it go');
     await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen === 'menu', 'with nothing kept, the menu');
     assert.deepEqual(errors, [], 'no page errors');
   },
@@ -2760,7 +2765,7 @@ const GAMES = {
     const kept = JSON.parse(await key('lantern-open-before') ?? 'null');
     assert.ok(Array.isArray(kept) && ['mods', 'tide', 'spark', 'duet', 'gale', 'moonless', 'drought', 'oneheart', 'restless', 'ice', 'skittish'].every(id => kept.includes(id)), `the old save's list is kept (${JSON.stringify(kept)})`);
     await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
-    assert.deepEqual(await page.$$eval('#modList .modRow.shut', rows => rows.map(r => r.dataset.mod).sort()), ['bare'], 'only the new knobs wait for their dawn (round eighteen-A: River speed and Flame life open their easy steps)');
+    assert.deepEqual(await page.$$eval('#modList .modRow.shut', rows => rows.map(r => r.dataset.mod).sort()), ['bare', 'boulders'], 'only the new knobs wait for their dawn (round eighteen-A: River speed and Flame life open their easy steps; round eighteen-B: Boulders at 14)');
     // 8. The owner's night-50 runs: Tide takes rocks out of its channel, and the night card and Tide's row say how many.
     await open({ ...base0, 'lantern-night': '50', 'lantern:set:knob_tide': 'x1' }); await menuUp();
     await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
@@ -2809,7 +2814,8 @@ const GAMES = {
     // 2. The sheet: three groups; every row has its name, its multiplier, a one-line rule, its numbers and an On/Off button.
     await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers');
     // Round seventeen: four groups (What you see, Bare night, is the fourth); a knob has a stepper, a switch (Spark, Duet) an On/Off button.
-    assert.equal(await page.locator('#modList .modGroup').count(), 4, 'four groups');
+    // Round eighteen-B: this save is past dawn 10, so Looks is the fifth (the beyond group waits for night 50).
+    assert.equal(await page.locator('#modList .modGroup').count(), 5, 'five groups');
     const rows = await page.$$eval('#modList .modRow', rs => rs.map(r => ({ id: r.dataset.mod, rule: (r.querySelector('small:not(.nums):not(.why)')?.textContent ?? '').length > 10, x: /^×\d/.test(r.querySelector('.x')?.textContent ?? ''), btn: r.querySelector('.stepper') ? r.querySelectorAll('.stepper button').length === 2 : r.querySelector('button')?.textContent === 'Off' })));
     assert.ok(rows.length >= 8 && rows.every(r => r.rule && r.x && r.btn), `every row has its rule and its control (${JSON.stringify(rows)})`);
     // 3. A press saves lantern:set:mod_<id>; a clashing modifier turns the other off; the total multiplies.
@@ -3585,7 +3591,7 @@ const GAMES = {
     await open('en', { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-music': '0' }); await page.click('#toModes');
     assert.equal(await focused(), 'modes h2');
     const order = await page.evaluate(() => [...document.querySelectorAll('#modList [data-mod]')].filter(b => b.getClientRects().length).map(b => b.dataset.mod));
-    assert.deepEqual(order, ['tide', 'gale', 'restless', 'pace', 'spark', 'moonless', 'drought', 'skittish', 'flame', 'reach', 'duet', 'oneheart', 'ice', 'field', 'bare'], `group order (${order}; round seventeen added Pace, Flame life and Bare night, round eighteen-A Ember reach and Force field)`);
+    assert.deepEqual(order, ['tide', 'gale', 'restless', 'pace', 'boulders', 'spark', 'moonless', 'drought', 'skittish', 'flame', 'reach', 'duet', 'oneheart', 'ice', 'field', 'bare'], `group order (${order}; round seventeen added Pace, Flame life and Bare night, round eighteen-A Ember reach and Force field, round eighteen-B Boulders)`);
     assert.equal(await page.textContent('#modList [data-mod="tide"] small.why'), 'Opens at dawn on night 7'); // round seventeen: each knob its own dawn // round fourteen: a shut row says what opens it
     // 3. Today's river: the result card shows today's best and the best ever (new key lantern-daily-best), and so do Game mode, the start
     // card and the Leaderboard's This phone tab. A save from before has no lantern-daily-best and starts it from today's best.
@@ -4040,7 +4046,7 @@ const GAMES = {
       return 'no retry';
     });
     assert.equal(why, 'drift', 'carried off the lane by the river, not steered');
-    assert.ok(/tutorial\.js\?v=12/.test(await page.content()), 'the page loads that tutorial.js');
+    assert.ok(/tutorial\.js\?v=13/.test(await page.content()), 'the page loads that tutorial.js');
   },
   async 'lantern round four'(page) {
     // The third pair of blind first players (2026-12-01): EN at 390x844 upright, TR at 844x390 on its side. Each fix has a line here.

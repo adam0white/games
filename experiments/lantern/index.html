@@ -2992,6 +2992,8 @@ $('toMenu').addEventListener('click', () => {
     if (!tutor && mod?.started?.() !== false) { bankRun(); unshownLeft += s.banked; }
     snd.release();
   }
+  // Round eighteen-B: leaving the practice for the menu is a choice, so a reload does not offer it again (lantern-tutor-at).
+  if (tutor) write('lantern-tutor-at', '0');
   clearTutorHelp(); tutor = null; $('tip').textContent = ''; show(mod ? 'mode' : 'menu');
 });
 
@@ -3103,7 +3105,8 @@ const KEY_SIDE = new Map([['arrowleft', -1], ['a', -1], ['arrowright', 1], ['d',
 addEventListener('keydown', e => {
   if (looking) { e.preventDefault(); unlook(); return; } // so Enter does not also press the shop button that has focus
   if (screen === 'controls') { if (isPauseKey(e)) closeControls(); return; }
-  if (e.key === 'Escape' && screen === 'tutor') { e.preventDefault(); show('menu'); return; } // round fifteen: the first screen's How to play is skipped with one key
+  // round fifteen: the first screen's How to play is skipped with one key (round eighteen-B: and a kept lesson is let go)
+  if (e.key === 'Escape' && screen === 'tutor') { e.preventDefault(); write('lantern-tutor-at', '0'); show('menu'); return; }
   if (e.key === 'Escape' && !paused && BACKABLE.includes(screen)) { // round six: Escape leaves a menu screen the way its Back button does (the shop's rules close first)
     e.preventDefault(); if (screen === 'shop' && !$('shopIntro').hidden) howShown(false); else document.querySelector(`#${screen} .back`)?.click(); return;
   }

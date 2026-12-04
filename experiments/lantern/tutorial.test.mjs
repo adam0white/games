@@ -363,3 +363,15 @@ test('round eighteen-A: a lesson failed LESSON_CAP times counts as done (the for
   until(first, () => t0.repeats[0] === LESSON_CAP + 1, stopped, 60 * 25);
   assert.equal(t0.at, 0, 'steering is never skipped by the cap');
 });
+
+// Round eighteen-B (a reload mid-practice resumes at the lesson reached, index.html lantern-tutor-at): a practice that starts cold at any
+// later lesson runs to its end with no repeat, so no lesson needs state an earlier one left behind.
+test('a practice started at any later lesson runs to the end', async () => {
+  const { TUTOR } = await import('./tutorial.js?v=13');
+  for (let at = 1; at < TUTOR.length; at++) for (const seed of [1, 2026]) {
+    const s = create(seed, 1, false, []), tutor = createTutor(); tutor.at = at; startTutor(s, tutor);
+    const run = { s, tutor, start: s.x };
+    until(run, () => tutor.at >= TUTOR.length);
+    assert.deepEqual(tutor.repeats, TUTOR.map(() => 0), `from lesson ${at} seed ${seed}: no repeat`);
+  }
+});
