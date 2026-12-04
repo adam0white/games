@@ -67,7 +67,7 @@ async function layout(page, where, controls = [], { still = false, spare = 0, pi
   assert.ok(fit.scrollWidth <= size.width + 1, `${where}: sideways scroll at ${fit.scrollWidth}px`);
   if (process.env.INTERN_SHOT && fit.controls.some(c => !c.fits)) { await page.screenshot({ path: process.env.INTERN_SHOT }); console.log(await page.evaluate(() => JSON.stringify([window.internState?.().tab, document.body.dataset.tab, [...document.querySelectorAll('#entry button')].map(b => b.id)]))); }
   assert.deepEqual(fit.controls.filter(control => !control.fits).map(control => control.selector), [],
-    `${where}: controls do not fit on the screen`);
+    `${where}: controls do not fit on the screen${fit.controls.some(c => !c.fits) ? ' ' + JSON.stringify(fit.controls) + ' ' + await page.evaluate(() => JSON.stringify([innerHeight, document.body.dataset.mode, ...[...document.querySelectorAll('main *')].filter(e => e.offsetParent && e.id).map(e => { const r = e.getBoundingClientRect(); return [e.id, Math.round(r.top), Math.round(r.height)]; })])) : ''}`);
   if (still && process.env.INTERN_SHOT && fit.tall > 1) await page.screenshot({ path: process.env.INTERN_SHOT, fullPage: true });
   if (still) assert.ok(fit.tall <= 1, `${where}: the page scrolls ${fit.tall}px during play`);
   assert.ok(fit.clip <= 1, `${where}: the words of whoever is speaking are cut off by ${fit.clip}px`);
