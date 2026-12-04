@@ -7,6 +7,12 @@ import { centre, half } from '../sim.js?v=26';
 import { jet, water } from './tide.js?v=5';
 import { gust } from './gale.js?v=4';
 import { frac } from './util.js?v=2';
+import { NEAR } from './skittish.js?v=4';
+
+// Round eighteen-B (a blind player: "Skittish ember darting is not visible"): an ember moves at most a few hundredths of a river width
+// while the boat closes in, so each darting (or drifting) ember near the bow draws where it came from as a streak, and a chevron the way it
+// goes, sized by how hard it is running. Where it entered the boat's reach is kept per ember (FROM), not in the river.
+const FROM = new WeakMap();
 
 // Round seventeen: the work a frame does here is counted (scripts/lantern-round17.test.mjs): the channel is one polygon with one
 // gradient, the flecks and the wind streaks are one path each, and each lee is one drawImage of a sprite made once.
@@ -72,6 +78,19 @@ export function marks(g, r, at, unit, now, { bot, top, dpr = 1 }) {
       g.moveTo(h1[0], h1[1]); g.lineTo(b[0], b[1]); g.lineTo(h2[0], h2[1]);
     }
     g.stroke();
+  }
+  if (on('skittish') && r.v.skittish && !s.magnet) {
+    g.lineCap = 'round';
+    for (const e of s.embers) {
+      if (e.got || e.kind !== 'ember' || e.opening) continue;
+      const dy = e.y - s.y; if (dy < 0.03 || dy > NEAR) { FROM.delete(e); continue; }
+      if (!FROM.has(e)) FROM.set(e, e.x);
+      const x0 = FROM.get(e), moved = e.x - x0; if (Math.abs(moved) < 0.002) continue;
+      const [X, Y] = at(e.x, e.y), [X0] = at(x0, e.y), dir = Math.sign(moved), k = 1 - dy / NEAR, u = 0.025 * unit;
+      g.strokeStyle = `rgba(255,190,110,${0.35 + 0.45 * k})`; g.lineWidth = 3 * dpr; g.beginPath(); g.moveTo(X0 - dir * u, Y); g.lineTo(X - dir * u * 0.6, Y); g.stroke();
+      g.lineWidth = 2 * dpr; g.beginPath(); g.moveTo(X + dir * u * 0.9, Y - u * 0.7); g.lineTo(X + dir * u * (1.5 + k), Y); g.lineTo(X + dir * u * 0.9, Y + u * 0.7); g.stroke();
+    }
+    g.lineCap = 'butt';
   }
   if (on('duet') && r.x2 != null) {
     // The rope between the boats: a warm line, red and shaking while a rock snags it.

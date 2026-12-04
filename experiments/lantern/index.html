@@ -939,7 +939,8 @@ const $ = id => document.getElementById(id);
 let W = 0, H = 0, unit = 1, left = 0, dpr = 1, row = 0.76, reach = 0.21, sideways = false;
 // Round eighteen-B: the page knobs' steps (look_<id> settings), read once a change and on every frame from here (looksApply).
 const V = {};
-let weirdWas = null;
+// plainRun: a run compared with someone else's (today's river, the endless river, a dare) or a mode's page plays every look at its default.
+let weirdWas = null, plainRun = false;
 function resize() {
   // Big pixels: the river's canvas has this many times fewer pixels, drawn back up square (image-rendering, looksApply).
   dpr = Math.min(2, devicePixelRatio || 1) / (V.pixel ? Extras.num(V.pixel) || 1 : 1);
@@ -1062,6 +1063,7 @@ function show(name) {
   const from = screen;
   screen = name;
   cards(name);
+  if (name === 'menu' && plainRun) { plainRun = false; looksApply(); }
   weirdShow();
   $('skipCrash').hidden = true;
   $('card').classList.toggle('result', name === 'card' && !paused);
@@ -1590,9 +1592,13 @@ let tutorHelp = null;
 function clearTutorHelp() { tutorHelp?.dispose(); tutorHelp = null; }
 function tutorFinger() { write('lantern-tutor-hint', '0'); tutorHelp = hint(canvas, { kind: 'hand-drag', once: true, key: 'lantern-tutor-hint', delay: 100, reach: 35, bottom: demoBottom, played: false, when: () => playing && !paused && tutor?.at === 0 && dragging() }); }
 const tutorSaid = new Set(); // the reasons said in this practice
+// Round eighteen-B (a blind player: "A reload mid-tutorial does not resume"): each lesson reached is kept in lantern-tutor-at (a new key,
+// set back to 0 when the practice ends or is skipped). A page opened with it set offers How to play again, and its Yes starts at that lesson.
+const tutorSaved = () => { const n = readNumber('lantern-tutor-at', 0); return Number.isInteger(n) && n > 0 && n < TUTOR.length ? n : 0; };
 function tutorial() {
   store.set('lantern-tutorial', '1'); endless = tower = daily = false;
-  tutor = createTutor(); tutorSaid.clear();
+  tutor = createTutor(); tutor.at = tutorSaved(); tutorSaid.clear();
+  $('tutor').querySelector('h2').textContent = t('tutorAsk');
   begin();
 }
 // A repeated lesson says a new line on each of its first three repeats: what to do differently and the help the river now gives.
@@ -1615,6 +1621,7 @@ function tutorTick(lesson) {
     setTimeout(() => tone(990, 0.4, 0.09, 'triangle'), 110);
   }
   if (lesson === 'done') { tutorEnd(); return; }
+  if (lesson === 'next') write('lantern-tutor-at', String(tutor.at));
   const cueAfter = tutor.repeats[0] ? 1 : 6;
   if (tutor.at === 0 && s.t - tutor.began > cueAfter && !tutorHelp && dragging() && !steerHint.shown) tutorFinger();
   const skip = tutorCanSkip(s, tutor);
@@ -1642,6 +1649,7 @@ function tutorEnd(why = 'done') {
   if (paused) snd.release();
   paused = false; keys.clear(); clearTutorHelp();
   rec.end(why, { mode: 'tutorial', night: 0, repeats: [...tutor.repeats] });
+  write('lantern-tutor-at', '0');
   playing = false; ended = performance.now(); tutor = null; steer.drop(); pads.drop(); $('tip').textContent = ''; $('tutSkip').hidden = true; $('tutMeter').hidden = true;
   $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true; $('title').textContent = t(why === 'skip' ? 'tutSkipped' : 'tutDone'); // a skipped practice does not say "You know the river" (round five)
   $('line').textContent = t(dare ? 'tutDoneDare' : why === 'skip' ? 'tutSkippedLine' : 'tutDoneLine'); $('sub').textContent = ''; $('bankParts').hidden = $('nextGoal').hidden = true;
@@ -1698,6 +1706,9 @@ function begin({ replay, challenge = null } = {}) {
   // and the flame light. Each setting off is weakly harder (a shorter grace; a light never longer than the flame's, litEnd), so a story
   // run played with them off can still dare a friend, who plays the default.
   const fixedRule = !mod && (endless || Boolean(challenge));
+  // Round eighteen-B: today's river, the endless river, dares and the mode pages take no look, toy or beyond knob (owner: "Today's river and
+  // dares take none of this").
+  if (plainRun !== (fixedRule || Boolean(mod))) { plainRun = fixedRule || Boolean(mod); looksApply(); }
   if (!mod) { s.pass = fixedRule || hitRule() === 'pass'; s.grace = s.pass ? GRACE_PASS : GRACE; }
   s.lit = !mod && !tutor && (fixedRule || LIT_LINK || opts.get('lamp') === 'flame');
   s.fromFloor = tower ? fromFloor : 0; rivalPassed = false; $('tutSkip').hidden = true;
@@ -2528,7 +2539,7 @@ $('ordinaryPlay').addEventListener('click', e => {
 $('moreOptions').addEventListener('click', () => { landingMore = true; menu(); $('toModes').focus({ preventScroll: true }); });
 $('toTutor').addEventListener('click', () => tutorial());
 $('tutorYes').addEventListener('click', () => tutorial());
-$('tutorNo').addEventListener('click', () => { if (dare) playDare(); else playStory(); });
+$('tutorNo').addEventListener('click', () => { write('lantern-tutor-at', '0'); if (dare) playDare(); else playStory(); });
 $('endless').addEventListener('click', () => { endless = true; tower = daily = false; begin(); });
 // Today's river opens on a card that says what it is and how to steer (first-visitor review, 2026-11-30: from /today/ the run
 // began at once and a rock ended it in about three seconds). Start begins the run; Play again on its result card does not come back here.
@@ -2540,8 +2551,10 @@ $('tower').addEventListener('click', () => { tower = true; endless = daily = fal
 $('anew').addEventListener('click', () => { // two taps: the first only asks, so a stray tap does not lose the climb
   const b = $('anew'); if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('anewSure'); return; }
   tower = true; endless = daily = false; climb = 1; fromFloor = 0; store.set('lantern-tower-at', 1); store.set('lantern-tower-floor', 0); begin(); });
-$('less').addEventListener('click', () => { if (nightSay('less')) return; nightSaid = false; stage = Math.max(1, stage - 1); menu(); });
-$('more').addEventListener('click', () => { if (nightSay('more')) return; nightSaid = false; stage = Math.min(topNight(), stage + 1); menu(); }); // round fifteen: an arrow at its end keeps focus and says why (it was disabled, and handed focus to Play)
+// Round eighteen-B: past night 50 with More nights on, the arrows step by its stride.
+const stride = () => (moreOn() && stage >= NIGHTS ? Number(V.more) : 1);
+$('less').addEventListener('click', () => { if (nightSay('less')) return; nightSaid = false; stage = stage > NIGHTS ? Math.max(NIGHTS, stage - stride()) : Math.max(1, stage - 1); menu(); });
+$('more').addEventListener('click', () => { if (nightSay('more')) return; nightSaid = false; stage = Math.min(topNight(), stage + stride()); menu(); }); // round fifteen: an arrow at its end keeps focus and says why (it was disabled, and handed focus to Play)
 for (const b of $('views').querySelectorAll('button')) b.addEventListener('click', () => setView(b.dataset.view));
 $('toSettings').addEventListener('click', () => show('settings'));
 $('toModes').addEventListener('click', () => show('modes'));
@@ -2672,7 +2685,7 @@ const metaPlain = m => m.reach === 1 && !m.fine && m.floor === Mods.FLOOR && m.c
 const toys = Extras.toys();
 let lastPixel = null;
 function looksApply() {
-  for (const id of Object.keys(Extras.ALL)) V[id] = lookOf(id);
+  for (const id of Object.keys(Extras.ALL)) V[id] = plainRun && Extras.BEYOND[id]?.kind !== 'menu' && !['tint', 'polite'].includes(id) ? Extras.ALL[id].def : lookOf(id);
   const f = Extras.filterOf(V.palette, V.colour), tr = Extras.transformOf(V.flip), px = V.pixel !== 'x1';
   for (const el of [canvas, canvas3]) { el.style.filter = f; el.style.transform = tr; el.style.imageRendering = px ? 'pixelated' : ''; }
   // The rims over the HUD (hudRims) are placed against the page's own boxes, so a turned river has none.
@@ -2729,6 +2742,7 @@ let beyondTop = whole(store.get('lantern-beyond'), 0, Number.MAX_SAFE_INTEGER);
 const moreOn = () => beyondOpen() && V.more !== 'off';
 const topNight = () => (moreOn() ? Math.max(NIGHTS + 1, beyondTop) : opened);
 looksApply();
+if (moreOn() && beyondTop > NIGHTS && !query.get('night')) stage = beyondTop;
 // Round eighteen-A: on the visit that wrote the grant, each granted stat is set on its knob at its level, so the next night plays as the
 // stats that save bought would have (at no cost). A knob already away from its default keeps its step. This is the one setting the game
 // writes itself; the lab sees it as a 'setting' event on that first visit.
@@ -3640,8 +3654,8 @@ function litDark(top, dark, now, fire, edge) {
 }
 function draw(now) {
   const step3 = Math.min(0.1, (now - lastDraw) / 1000 || 0); lastDraw = now;
-  // Round eighteen-B: Wireframe swaps the river's fills for outlines (extras.js wire), so each frame starts from a clear canvas.
-  const wired = V.wire === 'on' && !looking; Extras.wire(g, wired, dpr); if (wired) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); }
+  // Round eighteen-B: Wireframe swaps the river's fills for outlines (extras.js wire); the dark around the light stays filled.
+  Extras.wire(g, V.wire === 'on' && !looking, dpr);
   const dawn = looking === 'win' ? 1 : s.endless ? 0 : Math.max(0, (progress(s) - 0.86) / 0.14), day = looking === 'win' ? 0.7 : s.over === 'dawn' ? Math.max(0, Math.min(1, (now - ended) / 2500)) : 0; // a frame's time can be a little older than ended, and a day below 0 gave the dawn light a negative radius
   if (mod && !looking) canvas3.hidden = true; // a mode is drawn flat
   if (mod?.draw && !looking) { mod.draw(now, day); return; } // a mode that draws its own river (Spark); one without draw() (Tide) draws on the page's river through water()
@@ -3959,6 +3973,7 @@ if (query.get('daily') === '1' && !dare && !PORTAL && !Object.hasOwn(MODES, aske
 // the lab notice and its switch on it (nothing is recorded before they are seen). One tap starts the practice; Skip, or Escape, goes on.
 // It shows once: the Settings row (howto) turns off here and the player may turn it on again. Never over a dare, a mode's link or a portal copy.
 if (screen === 'menu' && !dare && !PORTAL && !Object.hasOwn(MODES, askedMode) && opts.get('howto') === '1') { write('lantern-howto-seen', '1'); show('tutor'); }
+else if (screen === 'menu' && !dare && !PORTAL && !Object.hasOwn(MODES, askedMode) && tutorSaved()) { $('tutor').querySelector('h2').textContent = t('tutorBack'); show('tutor'); }
 booting = false; menuSeen = screen === 'menu' && !(Object.hasOwn(MODES, askedMode) && !dare && askedMode !== 'flame'); // a mode's link shows its card once the mode has loaded
 if (screen === 'menu') screenFocus('menu', ''); // round fourteen: the first screen starts on Play (show('menu') above was from 'menu' to itself)
 requestAnimationFrame(frame);

@@ -2614,6 +2614,24 @@ const GAMES = {
       assert.deepEqual(back, { set: ['x1', 'off', 'x1', 'x1', 'x1', 'x1', 'off', 'x1', 'x1', 'x1'], flip: 'off', filter: '', transform: '', hidden: true }, `the reset button puts them back (${at})`);
     }
     await page.setViewportSize(size0);
+    // 5. Today's river takes none of it: with every weird knob at its extreme the river is drawn plain, and the menu has them back after.
+    await open({ ...owner, ...extreme, 'lantern-intro': '["daily"]' });
+    await page.click('#daily'); await page.click('#dayStartGo'); await until(page, () => window.lanternState().playing && window.lanternState().daily, "today's run");
+    const plain = () => page.evaluate(() => [document.getElementById('c').style.filter, document.getElementById('c').style.transform]);
+    assert.deepEqual(await plain(), ['', ''], "today's river is drawn plain");
+    await page.evaluate(() => { const s = window.lanternSim(); Object.assign(s, { safe: 600, rocks: [] }); s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, "today's run ends", 15000);
+    await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+    assert.deepEqual(await plain(), ['invert(1) hue-rotate(180deg)', 'rotate(180deg)'].map((v, i) => i ? v : 'grayscale(1) contrast(1.5) invert(1) hue-rotate(180deg)'), 'the menu has the looks back');
+    // 6. A blind player: "A reload mid-tutorial does not resume". A lesson reached is kept; a reload offers the practice again and Yes starts
+    // at that lesson. Finishing or skipping clears it.
+    await page.goto(`${base}/lantern/?lang=en`); await page.waitForLoadState('networkidle');
+    await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, { ...base0, 'lantern-tutor-at': '2' });
+    await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen === 'tutor', 'the practice is offered again');
+    assert.equal(await page.textContent('#tutor h2'), 'Pick up the practice where you left it?', 'it says where');
+    await page.click('#tutorYes'); await until(page, () => window.lanternState().playing && window.lanternState().tutor === 2, 'the practice starts at lesson 3');
+    await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen, 'the page');
+    await page.evaluate(() => localStorage.setItem('lantern-tutor-at', '0'));
+    await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen === 'menu', 'with nothing kept, the menu');
     assert.deepEqual(errors, [], 'no page errors');
   },
   async 'lantern round eighteen'(page) {
@@ -2694,7 +2712,7 @@ const GAMES = {
     assert.deepEqual([await key('lantern:set:knob_tide'), await key('lantern:set:mod_tide')], ['off', '0'], 'turned off');
     await page.reload(); await menuUp(); await page.click('#toModes');
     assert.equal(await page.getAttribute('#modList [data-mod="tide"]', 'data-step'), 'off', 'off stays off after a reload');
-    assert.equal(await page.locator('#modList .stepper').count(), 13, 'thirteen knobs have a stepper (round eighteen-A added Force field and Ember reach); Spark and Duet keep On/Off');
+    assert.equal(await page.locator('#modList [data-mod] .stepper').count(), 14, 'fourteen knobs have a stepper (round eighteen-A added Force field and Ember reach, eighteen-B Boulders); Spark and Duet keep On/Off');
     // 2. Surprise me: two or three open knobs away from ×1, never Bare night, that go together and pay ×0.7 to ×2.5.
     for (let i = 0; i < 5; i++) {
       await page.click('#modsSurprise');

@@ -58,14 +58,15 @@ export const transformOf = flip => ({ mirror: 'scaleX(-1)', upside: 'scaleY(-1)'
 export const flipX = flip => flip === 'mirror' || flip === 'turned';
 
 // Wireframe: the 2D river drawn as outlines. fill() strokes its path in the fill's colour, fillRect() strokes its rectangle; text is left
-// as it is. wire(g, on) swaps the context's own methods in and out, once a frame.
+// as it is. A rectangle as wide as the canvas is filled as before: the banks, the dark around the light, fog and the dawn are such
+// rectangles, so the wireframe never shows more of the river than the light does. wire(g, on) swaps the methods in and out, once a frame.
 const OWN = new WeakMap();
 export function wire(g, on, dpr = 1) {
   if (!OWN.has(g)) OWN.set(g, { fill: g.fill, fillRect: g.fillRect });
   const own = OWN.get(g);
   if (!on) { if (g.fill !== own.fill) { g.fill = own.fill; g.fillRect = own.fillRect; } return; }
   g.fill = function (...a) { const was = this.strokeStyle, w = this.lineWidth; this.strokeStyle = this.fillStyle; this.lineWidth = Math.max(1, dpr); this.stroke(...a.filter(v => typeof v !== 'string')); this.strokeStyle = was; this.lineWidth = w; };
-  g.fillRect = function (x, y, w, h) { if (w > this.canvas.width * 0.9 && h > this.canvas.height * 0.9) return; const was = this.strokeStyle, lw = this.lineWidth; this.strokeStyle = this.fillStyle; this.lineWidth = Math.max(1, dpr); this.strokeRect(x, y, w, h); this.strokeStyle = was; this.lineWidth = lw; };
+  g.fillRect = function (x, y, w, h) { if (w > this.canvas.width * 0.9) return own.fillRect.call(this, x, y, w, h); const was = this.strokeStyle, lw = this.lineWidth; this.strokeStyle = this.fillStyle; this.lineWidth = Math.max(1, dpr); this.strokeRect(x, y, w, h); this.strokeStyle = was; this.lineWidth = lw; };
 }
 
 // A fixed hash, 0 to 1 (the same stars and flies on every frame).
@@ -89,13 +90,16 @@ export function under(T, v, c) {
     }
   }
   const stars = Number(v.stars) || 0;
-  if (stars > 0) { // stars on the banks: points fixed to the river, so they scroll with it
+  if (stars > 0) { // stars on the banks, spread over the river in view; four twinkle phases, one path each (2000 stars cost four fills)
     g.fillStyle = '#e8ecff';
     const span = (c.top - c.bot), each = span / Math.max(1, stars);
-    for (let i = 0; i < stars; i++) {
-      const y = c.bot + ((i + 0.5) * each), side = hash(i * 7.1) < 0.5 ? -1 : 1, off = 0.03 + hash(i * 3.3) * 0.5, x = c.centre(y) + side * (c.half(y) + off);
-      const tw = 0.5 + 0.5 * Math.sin(now / 400 + i), r = (0.8 + 1.2 * hash(i * 1.7)) * dpr;
-      g.globalAlpha = 0.35 + 0.6 * tw; g.fillRect(sx(x) - r / 2, sy(y) - r / 2, r, r);
+    for (let p = 0; p < 4; p++) {
+      g.globalAlpha = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(now / 400 + p * 1.6)); g.beginPath();
+      for (let i = p; i < stars; i += 4) {
+        const y = c.bot + ((i + 0.5) * each), side = hash(i * 7.1) < 0.5 ? -1 : 1, off = 0.03 + hash(i * 3.3) * 0.5, x = c.centre(y) + side * (c.half(y) + off), r = (0.8 + 1.2 * hash(i * 1.7)) * dpr;
+        g.rect(sx(x) - r / 2, sy(y) - r / 2, r, r);
+      }
+      g.fill();
     }
     g.globalAlpha = 1;
   }
