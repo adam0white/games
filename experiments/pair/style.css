@@ -74,7 +74,7 @@ details.more:not([open]) { border-top: 0; }
 .twoFirst #two { order: -1; }
 #pass.stay .phoneIcon { animation: none; }
 .who { display: flex; gap: 8px; justify-content: center; align-items: center; margin: .3em 0; flex-wrap: wrap; }
-.who input, .joinRow input { font: inherit; font-size: 16px; width: 9em; min-width: 0; flex: 1 1 0; max-width: 11em; padding: .45em .7em; border-radius: 14px; border: 2px solid #f0c3b5; background: #fff; color: var(--ink); -webkit-user-select: text; user-select: text; }
+.who input, .joinRow input { font: inherit; font-size: 16px; width: 9em; min-width: 0; flex: 1 1 7em; max-width: 11em; padding: .45em .7em; border-radius: 14px; border: 2px solid #f0c3b5; background: #fff; color: var(--ink); -webkit-user-select: text; user-select: text; }
 
 .stack { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .stack button { min-width: 12em; }
@@ -251,6 +251,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
   #menu .card { column-count: 2; column-gap: 20px; }
   #menu .card > * { break-inside: avoid; }
   #menu .card > :nth-child(6) { break-before: column; }
+  #menu .card.naming { columns: auto; max-width: 30em; } #menu .card.naming > :nth-child(6) { break-before: auto; }
   .ideas { grid-template-columns: 1fr 1fr; }
   .bigScore b { font-size: 2.4em; }
 }

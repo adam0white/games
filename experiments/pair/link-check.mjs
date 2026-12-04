@@ -296,6 +296,13 @@ try {
     assert.ok(!bScreens.some(s => ['teaser', 'look', 'sheet'].includes(s)), `B saw ${bScreens}`);
   });
   await shot(B.page, 'b-end-after-tr-320');
+  await ok('the end at 320x568: Play again and Menu can be reached under the nudge bar (scrolled into view, nothing covers them)', async () => {
+    for (const id of ['again', 'endMenu']) {
+      const top = await P(B.page, id => { const el = document.getElementById(id); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return at === el || el.contains(at) ? '' : `${at?.id || at?.className || at?.localName} is over #${id}`; }, id);
+      assert.equal(top, '');
+    }
+    await plainShot(B.page, 'b-end-bottom-tr-320');
+  });
 
   // Both leave, reload, and play again by one tap.
   await A.page.click('#sheetNext'); await until(A.page, () => pairState().screen === 'end', 'A end');

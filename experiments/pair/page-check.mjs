@@ -21,7 +21,7 @@ const BAD = {
   blindkeep: ['/pair/main.js', 'if (!writeJson(NOTES_KEY, next)) return false;', 'writeJson(NOTES_KEY, next);'],
   answern: ['/pair/main.js', "c.setAttribute('aria-labelledby', words.id);", "c.setAttribute('aria-label', t('option', { n: n + 1 }));"],
   oneidea: ['/pair/main.js', 'ideaItems(s.picks, true)', 'ideaItems(s.picks)'],
-  twomains: ['/pair/index.html', 'id="moreButton" class="quiet"', 'id="moreButton" class="main"'],
+  twomains: ['/pair/', 'id="moreButton" class="quiet"', 'id="moreButton" class="main"'],
   selfpass: ['/pair/sim.js', 'export const keeps = g =>', 'export const keeps = g => false &&'],
   stale: ['/pair/main.js', 'skip: lastOne?.qs ?? []', 'skip: []'],
   nobadge: ['/pair/style.css', '.rowLabel::before {', '.rowLabelOff::before {'],
@@ -161,10 +161,13 @@ async function run(lang, device, tag) {
   });
 
   await ok(`${tag} a fresh rematch: the same draw again shares no question with the game before`, async () => {
-    await P(page, () => window.pairCheck.begin(0, 7, 'turns')); await on('pass');
+    // Twice the same seed, one after the other (the draw also mixes in the details, which the end of game 1 may have set).
+    await P(page, () => window.pairCheck.begin(0, 9, 'turns')); await on('pass');
+    const qsA = (await state(page)).qs.slice();
+    await P(page, () => window.pairCheck.begin(0, 9, 'turns'));
     const qs2 = (await state(page)).qs;
     assert.equal(qs2.length, qs1.length);
-    assert.deepEqual(qs2.filter(q => qs1.includes(q)), [], 'questions asked again');
+    assert.deepEqual(qs2.filter(q => qsA.includes(q)), [], 'questions asked again');
     await playTo(s => s.screen === 'reveal'); // a second run, one round in, for the lab records
     await page.click('#pause'); await until(page, () => window.pairState().paused, 'paused'); await view('paused');
     await page.click('#toMenu'); await until(page, () => !window.pairState().paused && window.pairState().screen === 'menu', 'the menu');

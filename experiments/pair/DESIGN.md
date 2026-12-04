@@ -123,7 +123,7 @@ off (`trace: false`); answer cards are still `role="radio"`, labelled "Answer n"
   Two phones: each plays blind; the tallies meet over the table (plain push/give counts, not secret) and both phones show
   the same reveal.
 - Other games for two: the keep-going card shows a pointer that grows with play (k = sets in this game + games finished
-  on this phone, at most 2): nothing, one line, a card of three, then "picked for you two" with a big button. Once per
+  on this phone, at most 2): nothing, one line, a card of three, then "picked for you two" with a bold text link (round 5; a big button before). Once per
   set, never in the way. The end screen lists all of them with a playful pick from the pair's trait (made up, not
   measured).
 - Follow: on two phones a tap on another game sends [GO, game index, room] to the partner, who gets "Ada went to Paper

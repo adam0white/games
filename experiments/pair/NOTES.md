@@ -179,6 +179,27 @@ step line is hidden outside the five steps.
   empty), a kit/lab.js test this branch does not touch; the file alone passes 21 of 21. Unexplained; looks like timing
   under load. `node --test scripts/small-catalog.test.mjs`: 12 pass.
 
+## Verified (2026-12-04, round 5, local only)
+
+- `node experiments/pair/check.mjs`: 74 lines pass; each of the 27 `--mutate=` rules exits 1.
+- `link-check.mjs` (Chromium, Pixel 7 EN and 320x568 TR, real Table class in-process, club server mocked): 37 lines
+  pass, the screen rule read on 32 views. New lines: step 2 with Make the one main button, the hide tick beside the code
+  on a phone that never saw a sheet, the maker's waiting line, a fresh invite (Join the only main button, no Make, not
+  joined before the tap), the tick staying with the maker, a code nobody is at, Play again and Menu reachable under
+  the nudge bar at 320x568.
+- `entry-check.mjs`: 9 lines pass (states 1 to 5 and no page errors; after a real join both phones hold mode `two` in
+  `pair:ui:v1`); `MUTATE=inviteasmake` fails (3 pass).
+- `page-check.mjs`: 22 lines pass (11 per phone, 21 views each under the rule); each of the 8 `MUTATE=` cases exits 1
+  (`trace` puts 374 input items in the records).
+- `node experiments/kit/check/phone.mjs pair` (WebKit, Chromium): 4 ok. `npm run check:lane`: 365 pass, 0 fail.
+- Screenshots looked at: every one-phone screen at 320x568 TR and Pixel 7 EN; menu, menu with settings open, steps 1
+  and 2, ask and end also at 320x568 EN and Pixel 7 TR; on two phones at 320x568 TR the share step with the tick, the
+  check step, "waiting for Start", wait, the fun question, the menu with a saved pair, the end and its bottom; the
+  invited screen at 320x568 TR and EN; the landscape menu (740x360), folded and open. Found and fixed: the name field
+  squeezed to four letters beside the colours on a Pixel 7; the landscape menu with settings open ran off to the right.
+- Not looked at: the two-phone screens (share, check, wait, more, argue) at Pixel 7 in Turkish and at 320x568 in English
+  beyond the invited and check screens; notes and paused at Pixel 7.
+
 ## Known limits
 
 - An already-paired friend who joins by a new code makes a second pair entry for the same person (forget one).
@@ -188,6 +209,8 @@ step line is hidden outside the five steps.
   fails a line that names a gift.
 - The small-games card (experiments/small/catalog.js) says "Two phones or one"; kit/games.json has no description.
   Nothing to change there (read 2026-12-04).
+- Kept sheets are headed "About Player 2" when the players kept their animal names (the sheet stores only a typed
+  name; older than round 5).
 - Round 5: a phone that cleared its storage and opens its own old link is treated as invited (it has no key for the
   code). Old words `names`, `linkTitle`, `paired`, `option`, `choices` are still in words.js.
 

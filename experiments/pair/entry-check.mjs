@@ -81,6 +81,8 @@ try {
     await join(J);
     await startBoth(M, J);
     want((await look(J.page)).pairs === 1, 'one saved pair');
+    // Both phones remember that they played on two phones (the menu's main button next time).
+    for (const X of [M, J]) want(await P(X.page, () => JSON.parse(localStorage.getItem('pair:ui:v1') ?? '{}').mode) === 'two', `${X.name} did not remember the two-phone way`);
   });
 
   // ---------------------------------------------------------------- 2. a name, no saved pair
