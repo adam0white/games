@@ -22,13 +22,17 @@ const OLD = {
 const AFTER = { ember: n => (n < 5 ? 0.62 : n < 16 ? 0.645 : Math.round(1e4 * (0.68 + (n - 16) / 34 * 0.08)) / 1e4), fallLen: () => 6, fallPeak: () => 0.45 };
 const HAZ = [[2, 'ice'], [4, 'bob'], [5, 'fall'], [6, 'log'], [7, 'fog'], [8, 'pool'], [9, 'wind'], [10, 'wisp'], [11, 'gate'], [12, 'chaser'], [13, 'rain'], [14, 'slide'], [15, 'hidden'], [17, 'spinner'], [18, 'geyser'], [19, 'flash'], [20, 'isle']];
 
-test('the night table holds nights 1 to 50; its stack values are the old formulas exactly (Object.is, every night) but for the retuned ones', () => {
+// The table holds literals, so the sim is the same on every machine. The formulas go through Math.log, whose last bit differs between
+// platforms (macOS arm64 against Linux x64 in CI), so the comparison allows 1e-12 and not Object.is.
+const near = (a, b) => Object.is(a, b) || Math.abs(a - b) <= 1e-12;
+
+test('the night table holds nights 1 to 50; its stack values are the old formulas (to 1e-12, every night) but for the retuned ones', () => {
   assert.equal(NIGHT_TABLE.length, S.NIGHTS + 1);
   for (let n = 1; n <= S.NIGHTS; n++) {
     const r = NIGHT_TABLE[n];
     assert.equal(r.n, n);
-    assert.ok(Object.is(r.grade, D(n)), `night ${n} grade`);
-    for (const [k, f] of Object.entries({ ...OLD, ...AFTER })) assert.ok(Object.is(r[k], f(n)), `night ${n} ${k}: ${r[k]} against ${f(n)}`);
+    assert.ok(near(r.grade, D(n)), `night ${n} grade: ${r.grade} against ${D(n)}`);
+    for (const [k, f] of Object.entries({ ...OLD, ...AFTER })) assert.ok(near(r[k], f(n)), `night ${n} ${k}: ${r[k]} against ${f(n)}`);
     assert.deepEqual(r.hazards.split(' ').filter(Boolean), HAZ.filter(h => n >= h[0]).map(h => h[1]), `night ${n} hazards`);
     assert.deepEqual([...r.falls], n >= 16 ? [0.5, 0.8] : n >= 5 ? [0.5] : [], `night ${n} waterfalls`);
   }
