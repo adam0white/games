@@ -10,7 +10,7 @@ export const SNAG = 0.5, ROPE = 0.45, MIN_GAP = 0.022 * 2.2, NET_Y = 0.045, NET_
 export const ropeMax = s => ROPE * 2 * half(s, s.y);
 export default {
   id: 'duet', bit: 2, group: 'boat', reward: 1.5, conflicts: ['ice'],
-  name: { en: 'Duet', tr: 'İkili' },
+  name: { en: 'Duet', tr: 'Düet' },
   rule: { en: 'Two boats on one rope, a thumb each. The rope nets embers; a rock between the boats snags it.', tr: 'Bir ipe bağlı iki tekne, her birine bir başparmak. İp kor toplar; teknelerin arasına giren kaya ipe takılır.' },
   k: { speed: SLOW },
   start(r) { const s = r.s; s.x -= START_GAP / 2; r.x2 = s.x + START_GAP; r.target2 = null; r.snag = null; r.snags = 0; r.netted = 0; },

@@ -1,4 +1,4 @@
-// Round sixteen: the modifiers measured (node experiments/lantern/mods-bots.mjs [runs] [nights] [--stats]). For each modifier and some
+// Round sixteen: the modifiers measured (node experiments/lantern/mods-bots.mjs [runs] [nights] [--stats] [--only=id,id]). For each modifier and some
 // common stacks on nights 1, 10, 25 and 50, the careful and greedy bots ride the same seeds with the stack on, and the table prints
 // clear rate, seconds per run, embers per run and embers banked per minute (embers × the stack's reward / minutes ridden). --stats gives
 // the boat a bought loadout (Hearts 2, Calm 3, Wick 3, Pull 3), as the owner's at night 50. Exits non-zero when a modifier makes the
@@ -11,7 +11,12 @@ import { MIN_GAP } from './mods/duet.js?v=1';
 const args = process.argv.slice(2).filter(a => !a.startsWith('--')), flags = process.argv.filter(a => a.startsWith('--'));
 const runs = Number(args[0] ?? 40), nights = (args[1] ?? '1,10,25,50').split(',').map(Number);
 const stats = flags.includes('--stats') ? { hearts: 2, calm: 3, wick: 3, pull: 3 } : {};
-export const STACKS = [[], ...MODS.map(m => [m.id]), ['tide', 'gale'], ['drought', 'restless'], ['moonless', 'oneheart'], ['spark', 'restless'], ['gale', 'ice', 'skittish'], ['tide', 'moonless', 'restless', 'oneheart']];
+const only = flags.find(f => f.startsWith('--only='))?.slice(7).split(',');
+// The bots see every rock and ember whatever the light, so Spark's and Moonless's darkness costs them nothing: those stacks are measured
+// for pay, not held to the clear-rate check.
+const BLIND = ['spark', 'moonless'];
+const ALL = [[], ...MODS.map(m => [m.id]), ['tide', 'gale'], ['drought', 'restless'], ['moonless', 'oneheart'], ['spark', 'restless'], ['gale', 'ice', 'skittish'], ['tide', 'moonless', 'restless', 'oneheart']];
+export const STACKS = ALL.filter(s => !only || !s.length || s.some(id => only.includes(id)));
 export function ride(seed, night, stack, policy, loadout = stats) {
   const s = create(seed, night, false, undefined, loadout);
   s.gentle = true; s.grace = GRACE_PASS; s.pass = true; // as the page sets every story night
@@ -39,7 +44,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const stack of STACKS) {
       const c = stack.length ? measure(night, stack, 'careful') : base, g = measure(night, stack, 'greedy');
       console.log(`${night} | ${stack.join('+') || 'none'} | ×${reward(stack)} | ${(100 * c.clear).toFixed(0)}% | ${(100 * g.clear).toFixed(0)}% | ${g.t.toFixed(0)} | ${g.embers.toFixed(1)} | ${g.perMin.toFixed(1)}`);
-      if (stack.length && c.clear > base.clear + 0.15) { bad++; console.error(`  ${stack.join('+')} night ${night}: careful clears ${(100 * c.clear).toFixed(0)}%, more than none ${(100 * base.clear).toFixed(0)}%`); }
+      if (stack.length && !stack.some(id => BLIND.includes(id)) && c.clear > base.clear + 0.15) { bad++; console.error(`  ${stack.join('+')} night ${night}: careful clears ${(100 * c.clear).toFixed(0)}%, more than none ${(100 * base.clear).toFixed(0)}%`); }
     }
   }
   if (bad) process.exitCode = 1;

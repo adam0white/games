@@ -57,8 +57,10 @@
   .screen > div.fits > p:has(> .back) { background: none; box-shadow: none; }
   /* Round sixteen (owner: "Separate shop and that from multiplayer"): Multiplayer and Your nights (Shop, Modifiers) are each a bounded group
      with its own heading. */
-  #menu .tileGroup { box-sizing: border-box; margin: 0; padding: 2px 5px 5px; border: 1px solid #ffd9a02e; border-radius: 20px; display: flex; flex-direction: column; gap: 5px; }
-  #menu .tileGroup .tilesHead { margin: 1px 0 -2px; }
+  /* The heading sits on the group's top border, as a fieldset's legend does, so a group costs no more height than its row (360x640 with a
+     dare card: a heading line each pushed Settings onto the boat). */
+  #menu .tileGroup { position: relative; box-sizing: border-box; margin: .3em 0 0; padding: .4em 4px 4px; border: 1px solid #ffd9a02e; border-radius: 20px; display: flex; flex-direction: column; gap: 5px; }
+  #menu .tileGroup .tilesHead { position: absolute; top: 0; left: 14px; transform: translateY(-55%); margin: 0; padding: 0 .4em; background: #05080f; border-radius: 6px; line-height: 1.2; }
   #menu.expanded #ownGroup .groups { margin: 0; }
   #menu.expanded.preDawn .tileGroup { border-color: #ffd9a01a; }
   #menu #modesNow.on { color: #ffd9a0; opacity: 1; }
@@ -79,13 +81,13 @@
   #nightCard { margin: .4em 0 .6em; padding: .3em .6em; border: 1px solid #ffd9a022; border-radius: 12px; font-size: .8em; }
   #nightCard h3 { margin: 0 0 .2em; font-size: 1em; }
   #ncRows { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .8em; row-gap: 1px; margin: 0; } #ncRows dt { opacity: .8; } #ncRows dd { margin: 0; text-align: right; } #ncRows dd.up { color: #ffd9a0; }
-  #modes .modBack { display: flex; justify-content: center; gap: .5em; } #modes .modBack button { margin: .3em 0; }
+  #modes .modBack { display: flex; justify-content: center; gap: .5em; } #modes .modBack button { margin: .3em 0; white-space: nowrap; }
   @media (orientation: landscape) and (max-height: 500px) { /* a phone on its side: the groups side by side, the night beside them */
     #modes > div { max-width: 52em; width: calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right))); padding-top: max(.4em, env(safe-area-inset-top)); }
     #modList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .6em; }
     #modes h2 { font-size: 1.3em; }
   }
-  .screen > div.below > p:has(> .back)::before { content: attr(data-more); display: block; margin: 0 0 .2em; font-size: .75em; color: #ffd9a0; text-align: center; }
+  .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: #05080f; pointer-events: none; }
   #modHud { flex-basis: 100%; font-size: .72em; color: #ffd9a0; opacity: .9; } #modHud[hidden] { display: none; }
   #modSpark { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; min-width: 96px; min-height: 52px; border-radius: 26px; background: #ffb45a33; border-color: #ffb45a; touch-action: none; }
   body:not(:has(#hud[style*="block"])) #modSpark { display: none; }
@@ -381,7 +383,7 @@
   #menu.expanded #menuDareAsk #dareAsk br { display: none; }
   #menu.expanded .lab-notice { font-size: 11px !important; margin: 0 !important; }
   /* A short phone (360x640): smaller lines about the night. */
-  @media (orientation: portrait) and (max-height: 700px) { #menu.expanded :is(#about, #ready, #riverLine) { font-size: .74em; } #menu.expanded p { margin: 2px 0; } #menu.expanded #tagline { font-size: .9em; } }
+  @media (orientation: portrait) and (max-height: 700px) { #menu.expanded :is(#about, #ready, #riverLine) { font-size: .74em; } #menu.expanded p { margin: 2px 0; } #menu.expanded #tagline { font-size: .9em; } #menu.expanded #menuTools { gap: 4px; margin: 4px 0 2px; } #menu.expanded .tileGroup { gap: 4px; } }
   @media (orientation: portrait) and (max-width: 400px) { #menu.expanded .foot button { padding-inline: .25em; font-size: .8em; white-space: nowrap; } } /* round six (360x640): "Emeği geçenler" wrapped to two lines */
   @media (max-width: 300px) { #menu h1 { margin-top: 40px; } #menu.expanded .foot { flex-wrap: wrap; } #menu.expanded .foot button { flex-basis: calc((100% - 6px) / 2); white-space: normal; } } /* round seven, 206x458 */
   @media (orientation: portrait) and (min-height: 760px) { /* a tall phone has room: a larger title and more air, the same order */
@@ -1883,16 +1885,18 @@ const MODE_WORDS = { daily: ['daily', 'dailyWhat'], endless: ['endless', 'endles
 let modeNew = '';
 function modeNewShow(id = modeNew) {
   modeNew = id; $('modeNew').hidden = !id; if (!id) return;
+  if (id === 'mods') { $('modeNewText').textContent = t('modsNew'); $('modeNewGo').textContent = t('modsNewGo'); return; }
   const [name, what] = MODE_WORDS[id];
   $('modeNewText').textContent = t('modeNew', { mode: t(name), what: t(what).match(/^.*?[.!?](?=\s|$)/u)?.[0] ?? t(what) }); // its first sentence: the dawn card has little room
   $('modeNewGo').textContent = t('modeNewGo', { mode: t(name) });
 }
 $('modeNewGo').addEventListener('click', () => {
   const id = modeNew; if (!id || playing) return;
+  if (id === 'mods') { show('modes'); return; }
   if (MODES[id]) chooseMode(id); else { show('menu'); modeRow(id)?.click(); } // round fifteen: Endless and Today's river are on the menu
 });
 function finish() {
-  const embersCaught = s.taken, openBefore = UNLOCK.filter(id => modeRow(id) && modeOpen(id));
+  const embersCaught = s.taken, openBefore = UNLOCK.filter(id => modeRow(id) && modeOpen(id)), modsBefore = dawnsReached() >= 1;
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
   playing = false; ended = performance.now(); steer.drop(); pads.drop();
   if (mod?.started?.() === false) s.banked = 0; else bankRun(LEAST);
@@ -1980,7 +1984,7 @@ function finish() {
     } else $('go').textContent = t('newRiver');
   }
   if (!mod && s.mods?.length) $('line').textContent += ` ${t('pauseMods', { list: modList(s.mods), x: fmtX(s.reward) })}`; // round sixteen: the stack and its multiplier
-  modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? '' : '');
+  modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? (!modsBefore && dawnsReached() >= 1 ? 'mods' : '') : ''); // round sixteen: the first dawn opens the modifiers
   $('sameRiver').textContent = t(won ? 'sameRiver' : 'retryRiver');
   $('sameRiver').hidden = !story || Boolean(nextNight);
   $('riverRetries').hidden = !story || !nextNight;
@@ -2635,8 +2639,8 @@ const opts = settings('lantern', {
   ice: { values: ['shard', 'round'], def: 'shard' }, // round fourteen: a jagged floe reads as a hazard ('round' is the old glossy disc, which a blind player took for a pickup); drawing only
   lamp: { values: ['flame', 'band'], def: 'flame' }, // owner call 5 (2026-12-01): the flame is your light; 'band' is the old light. Its id is not 'light', which the run record already uses
   sound: { values: ['1', '0'], def: '1' }, // round fifteen: the mute button and Settings; '0' silences every sound on every screen (soundSet)
-  howto: { values: ['1', '0'], def: () => (newcomer() && read('lantern-howto-seen') === null ? '1' : '0'), live: true },
-  ...Object.fromEntries(Mods.MODS.map(m => [`mod_${m.id}`, { values: ['0', '1'], def: '0' }])), // round sixteen: each modifier on or off (lantern:set:mod_<id>) // round fifteen: on for a newcomer until How to play has shown once (lantern-howto-seen); a player who turns it on sees it at every start
+  howto: { values: ['1', '0'], def: () => (newcomer() && read('lantern-howto-seen') === null ? '1' : '0'), live: true }, // round fifteen: on for a newcomer until How to play has shown once (lantern-howto-seen); a player who turns it on sees it at every start
+  ...Object.fromEntries(Mods.MODS.map(m => [`mod_${m.id}`, { values: ['0', '1'], def: '0' }])), // round sixteen: each modifier on or off (lantern:set:mod_<id>)
 }, { rec });
 steering = opts.get('steering');
 if (!Number(query.get('gain'))) gain = Number(opts.get('gain')) || 1.3;

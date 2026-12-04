@@ -2470,3 +2470,78 @@ investigated or changed here.
 **Not verified.** A real phone and real speakers (the menu loop was judged by the offline render and its numbers, not by ear); a screen
 reader on the new menu; the daily boat on the live board after 2026-12-10 (lab-ai not deployed by this round); Turkish strings added this
 round await a native reader; that the old static came from the noise bed was read from the code, not measured.
+
+## Round sixteen: modifiers on the main river (2026-12-03)
+
+Source: the owner's words for this round: "Keep these game modes, but make them on par with the main game as if they're just light
+addons on top (and would be smart to keep the code that way, too): Tide, Spark, Duet. Maybe we can offer these as difficulty modifiers
+that compound or something?" and "We can add more difficulty modifiers and quantify the existing ones per night." Then, mid-round: "A is
+cool, thanks. Organize the experiments menu better, and also fix its look like scrolling. Separate shop and that from multiplayer."
+
+**Design.** `mods/index.js` is the registry; each modifier is one small file in `mods/` (about 15 to 60 lines). A module declares `id`,
+`bit` (its place in a dare link's mask, append only), `name` and `rule` (en, tr, one line), `group` (river, light, boat), `reward`,
+`conflicts`, `k` (fixed factors against Lantern's own numbers: speed, drain, embers, hearts, sight) and optional hooks `start`, `factors`
+(a speed or drain that changes per tick), `before` (may change the steering target), `after`, `nums` (what the sheet and night card show).
+`sim.js` is unchanged. `stepRun` applies a stack around the plain `step`: speed and drain factors go in through `s.calm` (which scales
+both) and the Wick stat (drain only) and are put back after the step; hooks run in bit order; an empty stack calls `step(s, target)` and
+nothing else (node test: byte-identical state on nights 1, 10 and 50).
+Stacking: effects compose (factors multiply, hooks chain); reward(stack) = min(3, product of rewards), rounded to hundredths. Conflicts:
+Spark with Moonless (both own the light), Duet with Thin ice (both own the steering). A stack applies to story nights, their dares and Same
+river only; the endless river, Today's river, the tutorial, Race and Pass the Flame ignore personal modifiers.
+Persistence: each modifier is a kit/settings.js option, `lantern:set:mod_<id>` ('0' or '1', default '0'), so a change is a lab 'setting'
+event and the run's start record carries every `mod_<id>` plus `mods` ('tide+gale' or 'none') and `reward`. No new personal data.
+Dare links: `?mods=<base 36 mask>` beside the kit's dare parameter (kit/dare.js and its format unchanged); unknown bits are ignored.
+Unlock: all open from the first dawn (the rule is written on the sheet); a player who had opened Tide, Spark or Duet as a mode has that
+one open already; a link turns one on regardless.
+
+**The modifiers** (numbers as shown on the sheet; reward in brackets):
+- Tide [x1.1], river. How the old mode's idea is kept: the same moving bright channel and lees (`jet`, `water`, ported from
+  `modes/tide-sim.js`). In the channel the boat runs up to +55% and the flame burns x0.15; in slack water it burns x1.6; a lee relights
+  it. The old mode's ember thinning was dropped (it halved the pay; bots).
+- Spark [x1.6], light. The lantern is out; the light is the spark's glow (2.2 s, floor 2%). 8 sparks to start, at most 20; an ember
+  gives one, a wisp takes one. Strike: the Spark button, w or the up arrow. The flame never runs out. Kept from the old mode: dark river,
+  spending sparks, embers as sparks; not kept: its afterglow, stars and fireflies.
+- Duet [x1.5], boat. Two boats on one rope (gap 4.8% to 45% of the river's width each side); a finger on the right half of the river
+  steers the right boat (j and l on a keyboard), the page's own steering moves the left; with no second finger the right boat follows at
+  its rope's length. The rope nets embers between the boats; a rock between them snags it, and 0.5 s snagged costs a heart. River x0.85
+  as fast. It runs on the main sim, HUD, 2D, 3D (a second boat model) and first person (the twin is not drawn in first person).
+- Gale [x1.25], river. A crosswind of 30% of your steering speed, turning every 7 s.
+- Moonless [x1.3], light. The lamp lights a quarter of the flame: light reaches 42% as far at a full flame; the flame burns as ever
+  (the meter shows the true flame).
+- Drought [x2.2], light. Half the embers are gone, the same half on every run of a river.
+- One heart [x1.35], boat. One heart, no heart pickups; a force field still works.
+- Restless rocks [x1.2], river. Every lone plain rock swings (amplitude up to 0.09, 1.4 to 2.6 rad/s); an ember or power it would
+  sweep over is removed, as sim.js does for its own swinging rocks.
+- Thin ice [x1.5], boat, wildcard. The boat slides: it reaches its steering speed in 0.4 s / pace and drifts after you stop.
+- Skittish embers [x1.25], light, wildcard. Embers from 0.03 to 0.26 ahead dart sideways away from the boat (0.3 of steering speed),
+  inside the banks; not while the magnet is on.
+Mirrored steering was not built.
+
+**Night card.** In the sheet, for the selected night and stack: river speed (start to end, river widths/s), seconds to dawn at the
+river's own speed, rock rows per 10 widths, swinging rocks, ice floes, how long a full flame lasts without embers, how far the light
+reaches, embers, hearts, hazards and the reward. Every number is `Mods.nightCard`, read from sim.js's own functions (pace, gradeOf,
+spacingDivisor, swingChance, half, reach) and each module's `k`. `scripts/lantern-round16.test.mjs` steps the real sim with each stack on
+nights 3, 10, 25 and 50 and checks speed and burn within 0.5% (a 2% perturbation fails), hearts exactly, dawn time within 1% (nights 1 and
+3), Drought's ember share and Moonless's reach. Tide's moving factors are shown as its own numbers, not folded into the speed row.
+
+**Menu and sheets.** Menu B and `?menu=b` are removed (the parameter is ignored). Multiplayer (Race, Pass the Flame) is a bounded group
+with its heading; Shop and Modifiers are a second bounded group, "Your nights". The Modifiers tile says "More risk, more embers", or
+"2 on · embers x1.38", or before the first dawn "Opens at your first dawn". The sheet lists the three groups, each row with name,
+multiplier, rule, numbers and an On/Off button, then the night card, then Back and "Turn all off". Honest bottom, on every card
+(`fitBacks`): a card that fits has no box or cue behind Back; one that scrolls shows "More below" above Back until its end is reached.
+The HUD shows "Embers xN" (and sparks left); the pause line, the result line and the bank parts name the stack and the multiplier.
+
+**Retired, and how to restore.** The Experiments rows for Tide, Spark and Duet are in the hidden `#retired` row with Tower climb
+(`RETIRED` holds all four). `?mode=tide|spark|duet` now opens the main river's menu with that modifier on; `?mode=<id>&old=1` opens
+the old page, which still works (its saves, `lantern-mode-<id>:*`, are read as before). To restore one: drop it from `RETIRED` and move its
+button out of `#retired`. Dead code: the `experiments*` word keys (kept, unused), the menu B CSS and `MENU_B` (deleted). Live but only
+behind `&old=1`: `modes/tide.js`, `spark.js`, `duet.js` and their sims and bots. Race, Pass the Flame, Endless and Today's river are
+unchanged.
+
+**Checks changed** (each encoded removed behaviour): `lantern owner calls` part 4 (the unlock list without Tide/Spark/Duet; ?mode=tide
+and spark turn the modifier on; the "a mode played from a link stays open" step dropped); `lantern round fifteen` parts 1 and 2 (no
+`?menu=b`; the tile is Modifiers; the sheet holds Tide, Spark and Duet); the Turkish erase check (modifier names, not mode buttons); the
+360x640 Back row (the night card's last line, not Duet's lock line); the sheet order check (group order, the shut row's line); the
+sideways sheet (it may scroll, and then says so); the late-module check uses Race, not Spark; every old-page link adds `&old=1`. New:
+`lantern round sixteen` (menu groups, sheet rows, save keys, clash, night card, honest bottoms on Modifiers, Shop, Settings and
+Leaderboard at 360x640, 390x844, 414x774, 844x390 and 1280x800, ?mode=tide, a stacked run's HUD, result, parts, record and dare link).
