@@ -1,4 +1,6 @@
 :root { --ink: #4a2338; --soft: #7a4a5c; --paper: #fffaf3; --coral: #ff6f61; --coralDark: #c9463b; --gold: #ffb347; }
+/* Contrast (check.mjs line 15 measures these): words on a coral fill are --ink (4.85:1), never white (2.73:1); the focus
+   ring and the chosen ring are --coralDark (4.57:1 on the paper), never --coral (2.63:1). */
 html, body { margin: 0; height: 100%; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 body { background: radial-gradient(120% 90% at 30% 10%, #ffeede 0%, #ffd2bd 55%, #f7b3a6 100%); font: 17px/1.35 ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -30,7 +32,7 @@ p { margin: .35em 0; }
 .dots i.hit { background: var(--coral); } .dots i.miss { background: #b9a4ab; } .dots i.now { background: var(--gold); transform: scale(1.3); }
 
 button { font: inherit; font-weight: 700; color: var(--ink); background: #fff; border: 2px solid #f0c3b5; border-radius: 999px; padding: .35em 1.1em; margin: .2em; min-width: 6em; min-height: 46px; cursor: pointer; touch-action: manipulation; }
-button.main { background: var(--coral); color: #fff; border-color: var(--coral); font-size: 1.12em; min-width: 9em; box-shadow: 0 4px 0 var(--coralDark); }
+button.main { background: var(--coral); color: var(--ink); border-color: var(--coral); font-size: 1.12em; min-width: 9em; box-shadow: 0 4px 0 var(--coralDark); }
 button.main:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--coralDark); }
 button:disabled { opacity: .45; }
 button[hidden], [hidden] { display: none !important; }
@@ -45,16 +47,34 @@ button.link { background: none; border: none; font-size: .8em; font-weight: 600;
 .globe::after { width: 100%; border-top: 1px solid; }
 .opts .setting { margin: .25em 0; font-size: .9em; }
 .opts .setting button { min-width: 0; min-height: 44px; padding: 0 .8em; margin: .1em; font-size: .92em; }
-.opts .setting button.on { background: var(--coral); color: #fff; border-color: var(--coral); }
+.opts .setting button.on { background: var(--coral); color: var(--ink); border-color: var(--coral); }
 .lab-notice { font-size: .7em !important; line-height: 1.3 !important; color: var(--soft); margin: .3em auto !important; max-width: 28em; }
 .lab-notice a { display: inline-grid; min-width: 52px; min-height: 44px; place-items: center; color: var(--coralDark); }
 .lab-toggle { font-size: .85em; }
 .kit-home { color: var(--coralDark); font-size: .85em; }
 .quietRow { margin: 0; }
-.naming #blurb { display: none; } /* the names take the blurb's place */
-#namesBox { margin: .2em 0 .4em; }
+.naming #blurb, .naming .tagline { display: none; } /* the folded area takes their place */
+/* a folded area: the menu's names, colours and settings; saved partners. What is inside is not a way forward. */
+.more { margin: .3em 0; padding-top: .2em; border-top: 2px dashed #f0c3b5; }
+.more > summary { list-style: none; cursor: pointer; font-size: .82em; font-weight: 700; color: var(--soft); min-height: 44px; display: grid; place-items: center; text-decoration: underline; }
+.more > summary::-webkit-details-marker { display: none; }
+details.more:not([open]) { border-top: 0; }
+.toggle { min-width: 0; }
+/* Back sits in one place on every screen: the bottom left of the card. */
+.backRow { display: flex; justify-content: space-between; align-items: center; margin: .2em 0 0; }
+.backRow button { margin: 0; min-width: 0; }
+.back::before { content: '‹ '; }
+/* two phones, step by step */
+.stepLine { margin: 0; font-size: .74em; font-weight: 800; letter-spacing: .04em; color: var(--soft); }
+.waitLine { font-weight: 700; margin: .3em 0; }
+.waitLine:not(:empty)::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--coralDark); animation: waiting 1.2s ease-in-out infinite alternate; }
+@keyframes waiting { to { opacity: .2; transform: scale(.7); } }
+#shareLine { min-height: 1.3em; margin: 0; font-weight: 700; color: var(--ink); }
+.pickLink { color: var(--coralDark); font-weight: 800; display: inline-grid; place-items: center; min-height: 44px; padding: 0 .4em; }
+.twoFirst #two { order: -1; }
+#pass.stay .phoneIcon { animation: none; }
 .who { display: flex; gap: 8px; justify-content: center; align-items: center; margin: .3em 0; flex-wrap: wrap; }
-.who input, .joinRow input { font: inherit; font-size: 16px; width: 9em; min-width: 0; flex: 1 1 0; max-width: 11em; padding: .45em .7em; border-radius: 14px; border: 2px solid #f0c3b5; background: #fff; color: var(--ink); -webkit-user-select: text; user-select: text; }
+.who input, .joinRow input { font: inherit; font-size: 16px; width: 9em; min-width: 0; flex: 1 1 7em; max-width: 11em; padding: .45em .7em; border-radius: 14px; border: 2px solid #f0c3b5; background: #fff; color: var(--ink); -webkit-user-select: text; user-select: text; }
 
 .stack { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .stack button { min-width: 12em; }
@@ -96,7 +116,7 @@ fieldset { border: 0; padding: 0; margin: .3em 0; }
 legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .chip { min-width: 0; min-height: 44px; margin: 0; padding: 0 .8em; font-size: .88em; }
-.chips .chip.on { background: var(--coral); color: #fff; border-color: var(--coral); }
+.chips .chip.on { background: var(--coral); color: var(--ink); border-color: var(--coral); }
 
 #about .card > p:last-child { position: sticky; bottom: -14px; margin: 0 -16px -14px; padding: 6px 0 10px; background: var(--paper); } /* Save stays in reach on a short phone */
 /* what you found out */
@@ -131,7 +151,9 @@ legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
 /* two rows of the same six answers: You (your own) and Them (your guess); compact so both fit a small phone */
 .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: .15em; }
 #funChoices { grid-template-columns: 1fr 1fr; }
-.rowLabel { font-weight: 800; font-size: .88em; text-align: left; margin: .35em 0 0; }
+.rowLabel { font-weight: 800; font-size: .88em; text-align: left; margin: .35em 0 0; display: flex; align-items: center; gap: 6px; }
+/* a badge in the colour of the player the row is about: you, then the other one */
+.rowLabel::before { content: ''; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--c, transparent); box-shadow: 0 0 0 2px #fff, 0 0 0 3px #0000002e; }
 #askQ { margin: .1em 0 .2em; font-size: 1.12em; }
 #ask .choice { min-height: 64px; padding: 4px 3px 5px; border-radius: 14px; }
 #ask .choice svg { width: 30px; height: 30px; }
@@ -144,8 +166,9 @@ legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
 .choice svg .a { fill: #ffffffaa; }
 .choice .w { font-weight: 700; font-size: .95em; line-height: 1.15; }
 .choice:active { transform: scale(.96); }
-.choice:focus-visible { outline: 3px solid var(--coral); }
-.choice.chosen { transform: scale(1.06); box-shadow: 0 0 0 4px var(--coral), 0 6px 0 #0000001a; }
+.choice:focus-visible { outline: 3px solid var(--coralDark); }
+.choice.chosen { transform: scale(1.06); box-shadow: 0 0 0 4px var(--coralDark), 0 6px 0 #0000001a; }
+button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--coralDark); outline-offset: 2px; }
 .choice.faded { opacity: .35; }
 @keyframes pop { from { transform: scale(.7); opacity: 0; } }
 
@@ -194,6 +217,7 @@ legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
 .ideas .why { font-size: .74em; color: var(--soft); }
 .note { border-top: 2px dashed #f0c3b5; padding-top: .3em; margin-top: .3em; }
 .note .del { font-size: .8em; }
+.ideas .another { justify-self: start; padding: 0; min-height: 44px; }
 
 #sheet .card, #notes .card { display: flex; flex-direction: column; }
 #notesList { overflow-y: auto; min-height: 0; flex: 0 1 auto; touch-action: manipulation; }
@@ -227,6 +251,7 @@ legend { font-weight: 700; font-size: .9em; margin: 0 auto .2em; }
   #menu .card { column-count: 2; column-gap: 20px; }
   #menu .card > * { break-inside: avoid; }
   #menu .card > :nth-child(6) { break-before: column; }
+  #menu .card.naming { columns: auto; max-width: 30em; } #menu .card.naming > :nth-child(6) { break-before: auto; }
   .ideas { grid-template-columns: 1fr 1fr; }
   .bigScore b { font-size: 2.4em; }
 }
@@ -250,9 +275,9 @@ body.shake .card { animation: shake .45s; }
 .floatEmoji { position: fixed; left: 50%; bottom: 80px; font-size: 3em; font-style: normal; z-index: 7; pointer-events: none; animation: floatUp 1.5s ease-out forwards; }
 @keyframes floatUp { to { transform: translate(-50%, -260px) scale(1.4); opacity: 0; } }
 /* stop early, keep going */
-#stop .stack button[aria-pressed="true"], #stop .stack button.on { background: var(--coral); color: #fff; border-color: var(--coral); }
+#stop .stack button[aria-pressed="true"], #stop .stack button.on { background: var(--coral); color: var(--ink); border-color: var(--coral); }
 /* the hidden sheet tick, the filled-in note */
-.tick { display: flex; gap: 8px; align-items: flex-start; text-align: left; margin: .4em auto; max-width: 22em; font-size: .9em; font-weight: 700; cursor: pointer; }
+.tick { display: flex; gap: 8px; align-items: flex-start; text-align: left; margin: .3em auto 0; max-width: 22em; font-size: .82em; font-weight: 600; color: var(--soft); cursor: pointer; }
 .tick input { width: 24px; height: 24px; flex: none; margin-top: 2px; accent-color: var(--coral); }
 .note { background: #fff0e6; border-radius: 12px; padding: 4px 8px; }
 /* the end: other games for two */
@@ -260,7 +285,7 @@ body.shake .card { animation: shake .45s; }
 .games h3 { font-size: 1em; margin: .3em 0 .1em; }
 .gameLinks { list-style: none; padding: 0; margin: .2em 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; }
 .gameLinks a, a.button { color: var(--coralDark); font-weight: 700; display: inline-grid; place-items: center; min-height: 44px; }
-a.button.main { background: var(--coral); color: #fff; border-radius: 999px; padding: 0 1.1em; text-decoration: none; box-shadow: 0 4px 0 var(--coralDark); margin: .2em; }
+a.button.main { background: var(--coral); color: var(--ink); border-radius: 999px; padding: 0 1.1em; text-decoration: none; box-shadow: 0 4px 0 var(--coralDark); margin: .2em; }
 @media (prefers-reduced-motion: reduce) { body.shake .card, .floatEmoji { animation: none; } }
 
 /* argue it out: the bar follows the pushes (the facade); each side has push and give way */

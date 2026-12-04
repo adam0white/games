@@ -2,7 +2,8 @@
 // The pass lines from DESIGN.md that can be checked without a browser. Each "known bad" line runs a broken rule beside the
 // real one and must see the line break. With --mutate=NAME the whole check runs against that broken rule and must exit 1.
 // NAME: alwayshit oneside nomix noadapt leak unversioned unversionedpairs nomigrate nocolour peek nosalt trideas giftword
-//       hideleak onestop batchpeek labname noextra trkey pusherwins promoflat followshift clubopen
+//       hideleak onestop batchpeek labname noextra trkey pusherwins promoflat followshift clubopen twomains passself
+//       stalerematch lowcontrast
 // The two-phone browser check (two pages, the real table code) is link-check.mjs; layout and the lab wire are in NOTES.md.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,8 +14,9 @@ import { tables, BANK as REAL_BANK, OPTION, DETAIL, CUE, FILLED, FUN, ANIMALS, s
 import { ICONS } from './art.js';
 import { pairPlay, CODE } from './bots.mjs';
 import * as realExtra from './extra.js';
+import { staticViews, judge, kindOf, LIMITS } from './screen-rule.js';
 
-export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey', 'pusherwins', 'promoflat', 'followshift', 'clubopen'];
+export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey', 'pusherwins', 'promoflat', 'followshift', 'clubopen', 'twomains', 'passself', 'stalerematch', 'lowcontrast'];
 const mutate = (process.argv.find(a => a.startsWith('--mutate=')) ?? '').split('=')[1] ?? '';
 if (mutate && !MUTATIONS.includes(mutate)) { console.log(`unknown mutation ${mutate}`); process.exit(2); }
 let failed = 0, passed = 0;
@@ -50,6 +52,10 @@ const BAD = {
   batchpeek: { ...real, dotsFor: g => g.qs.map((_, i) => (real.both(g, i) || g.picks[i][0] || g.picks[i][1] ? (real.hits(g, i)[0] ? 'hit' : 'miss') : '')), askView: g => ({ ...real.askView(g), self: g.picks[g.i][1 - real.turn(g)]?.guess ?? null }) },
   // the lab hears the names
   labname: { ...real, labEnd: (g, seats) => ({ ...real.labEnd(g, seats), names: g.names }) },
+  // the hand-over card never says "keep the phone": it tells the holder to hand the phone to themself
+  passself: { ...real, keeps: () => false },
+  // Play again draws with no memory of the game before it
+  stalerematch: { ...real, newGame: (bank, o = {}) => real.newGame(bank, { ...o, skip: [] }) },
   // argue it out: the loudest one wins (no reversal)
   pusherwins: { ...real, argueResult: ts => { const r = real.argueResult(ts); if (!r || r.loud === null) return r; const win = [false, false]; win[r.loud] = true; return { ...r, win, kind: 'one' }; } },
 };
@@ -674,6 +680,122 @@ await line('13. the page: argue, follow and club go only through these paths (on
   assert.match(main, /link\.argue\(a\.n, ARGUES\.indexOf\(a\.v\), cleanTally\(a\.tallies\[seat\]\)\)/);
   assert.match(main, /link\.go\(f, room\); href = followHref\(f, room\);\n\s*await until\(\(\) => link\.state\.view\.go\[seat\]\?\.game === f, \d+\);/);
   assert.ok(!/event\([^;]*club\.code|event\([^;]*code\b/.test(main), 'a code goes to the lab');
+});
+
+// ---------------------------------------------------------------- 14. the screen rule (owner, 2026-12-03: less to take in, clear what is next)
+// screen-rule.js holds the rule and what is not counted. Here: every view index.html can show. The browser checks
+// (page-check.mjs, entry-check.mjs, link-check.mjs) run the same rule on the live page, with the buttons made at run time.
+const TWO_MAINS = html => html.replace('<button id="two" ', '<button id="two" class="main" ');
+const screenProblems = html => staticViews(html).filter(v => v.why).map(v => `${v.screen}${v.step ? '/' + v.step : ''}: ${v.why}`);
+await line(`14. every view of every screen: at most ${LIMITS.main} main action, ${LIMITS.actions} actions, ${LIMITS.quiet} quiet controls`, () => {
+  const html = mutate === 'twomains' ? TWO_MAINS(file('./index.html')) : file('./index.html');
+  const views = staticViews(html), p = screenProblems(html);
+  assert.ok(views.length >= 18 && ['menu', 'link', 'wait', 'more', 'end'].every(s => views.some(v => v.screen === s)), `only ${views.length} views read`);
+  assert.deepEqual(p, [], p.join(' | '));
+});
+await line('14. known bad: a second main button on the menu, a fourth action, and a fourth quiet link are each caught', () => {
+  assert.ok(screenProblems(TWO_MAINS(file('./index.html'))).some(x => x.startsWith('menu')), 'two mains passed');
+  const b = (cls, id) => ({ el: { tag: 'button', id, cls }, up: [] });
+  assert.ok(judge([b(['main'], 'a'), b([], 'b'), b([], 'c'), b([], 'd')]).why, 'four actions passed');
+  assert.ok(judge([b(['link'], 'a'), b(['quiet'], 'b'), b(['link'], 'c'), b(['link'], 'd')]).why, 'four quiet controls passed');
+  assert.equal(judge([b(['main'], 'a'), b([], 'b'), b([], 'c'), b(['link'], 'd'), b(['choice'], 'e')]).why, '');
+  assert.equal(kindOf({ tag: 'button', id: '', cls: ['main'] }, [{ tag: 'div', id: '', cls: ['more'] }]), null, 'a button in the folded area counted');
+});
+
+// ---------------------------------------------------------------- 15. round 5: the hand-over, a fresh rematch, contrast, names of answers
+// The browser side of these (a write the phone refuses, the lab's input trace, the radios' names, "Another idea") is
+// page-check.mjs.
+// One phone, a whole game with every hand-over card: who held the phone last, who answers next, and what keeps() says.
+function handovers(sim, flow) {
+  const out = [];
+  for (let seed = 1; seed <= 12; seed++) {
+    const g = sim.newGame(REAL_BANK, { seed, first: seed % 2, flow });
+    let holder = null, guard = 0;
+    while (!sim.done(g) && guard++ < 400) {
+      if (g.phase === 'pass') { out.push({ same: holder === sim.turn(g), keeps: sim.keeps(g), at: `${flow} seed ${seed} q${g.i} step ${g.step}` }); sim.act(g, { t: 'ready' }); }
+      else if (g.phase === 'answer') { const q = Q.get(g.qs[g.i]); holder = sim.turn(g); sim.act(g, { t: 'submit', self: q.opts[0].id, guess: q.opts[1].id }, REAL_BANK); }
+      else if (g.phase === 'reveal') sim.act(g, { t: 'next' }, REAL_BANK);
+      else if (g.phase === 'more') sim.act(g, { t: g.sets < 2 ? 'more' : 'finish' }, REAL_BANK);
+    }
+  }
+  return out;
+}
+const handoverProblems = sim => ['turns', 'batch'].flatMap(f => handovers(sim, f)).filter(x => x.same !== x.keeps).map(x => `${x.at}: the holder ${x.same ? 'stays' : 'changes'}, the card says ${x.keeps ? 'keep' : 'hand over'}`);
+await line('15. hand-over: the card says "keep the phone" exactly when the next to answer is the one who just answered (taking turns: every question after the first)', () => {
+  const p = handoverProblems(G), all = ['turns', 'batch'].flatMap(f => handovers(G, f));
+  assert.deepEqual(p, [], p.slice(0, 2).join('; '));
+  assert.ok(all.filter(x => x.same).length >= 100 && all.filter(x => !x.same).length >= 100, 'both kinds of hand-over were not seen');
+  assert.match(file('./main.js'), /const stay = keeps\(g\);[\s\S]{0,200}t\(stay \? 'passKeep' : 'passTo'/);
+  for (const l of ['en', 'tr']) assert.ok(tables[l].passKeep.includes('{name}') && tables[l].passKeepSub.includes('{other}'), `${l} keep-the-phone words`);
+});
+await line('15. known bad: a card that tells the holder to hand the phone to themself is caught', () => assert.ok(handoverProblems(BAD.passself).length > 0));
+// Play again on one phone: the game after shares no question with the game before it, while the bank can fill one.
+function rematchProblems(sim) {
+  const out = [];
+  for (let seed = 1; seed <= 60; seed++) {
+    const a = sim.newGame(REAL_BANK, { seed }), b = sim.newGame(REAL_BANK, { seed: seed * 7919 + 1, skip: a.qs });
+    const again = b.qs.filter(id => a.qs.includes(id));
+    if (again.length) out.push(`seed ${seed}: ${again.join(', ')} asked again`);
+    if (b.qs.length !== real.N || new Set(b.qs).size !== real.N) out.push(`seed ${seed}: ${b.qs.length} questions`);
+    const mix = qs => qs.map(kind).sort().join('');
+    if (mix(b.qs) !== mix(a.qs)) out.push(`seed ${seed}: the mix changed (${mix(a.qs)} to ${mix(b.qs)})`);
+  }
+  return out;
+}
+await line('15. a fresh rematch on one phone: Play again shares no question with the game before it and keeps the mix; with nothing left to draw it falls back to the plain draw; two phones never skip (both phones, and an older cached page, draw from the seed alone)', () => {
+  const p = rematchProblems(G); assert.deepEqual(p, [], p.slice(0, 2).join('; '));
+  const all = REAL_BANK.map(q => q.id), g = G.newGame(REAL_BANK, { seed: 5, skip: all });
+  assert.equal(g.qs.length, real.N, 'no game when everything was asked before');
+  assert.deepEqual(G.newGame(REAL_BANK, { seed: 5 }).qs, real.draw(REAL_BANK, real.mixSeed(5, [null, null]), [null, null], real.N), 'the draw with no skip changed (two phones would disagree with a cached page)');
+  const main = file('./main.js');
+  assert.match(main, /flow, skip: lastOne\?\.qs \?\? \[\] \}\)/);
+  const two = main.match(/g = newGame\(BANK, \{ seed: s\.game\.seed[^\n]*/)?.[0] ?? '';
+  assert.ok(two && !two.includes('skip'), 'the two-phone game skips questions');
+});
+await line('15. known bad: a rematch that draws with no memory repeats a question and is caught', () => assert.ok(rematchProblems(BAD.stalerematch).length > 0));
+// Contrast (lab-ecc1): words on a coral fill, and the focus and chosen rings, at 4.5:1 or more.
+const LOW_CONTRAST = css => css.replace('\nbutton.main { background: var(--coral); color: var(--ink);', '\nbutton.main { background: var(--coral); color: #fff;').replaceAll('solid var(--coralDark)', 'solid var(--coral)');
+function contrastProblems(css) {
+  const vars = Object.fromEntries([...css.matchAll(/--(\w+): (#[0-9a-f]{6})/g)].map(m => [m[1], m[2]]));
+  const hex = v => { v = (v ?? '').trim(); const m = v.match(/^var\(--(\w+)\)$/); if (m) return vars[m[1]]; if (/^#[0-9a-f]{3}$/.test(v)) return '#' + [...v.slice(1)].map(c => c + c).join(''); return /^#[0-9a-f]{6}$/.test(v) ? v : null; };
+  const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const out = [], rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
+  let fills = 0, rings = 0, main = false;
+  for (const [sel, body] of rules) {
+    const prop = name => body.match(new RegExp(`(?:^|;|\\s)${name}:\\s*([^;]+)`))?.[1];
+    if (/^var\(--coral\)/.test((prop('background') ?? '').trim()) && prop('color')) {
+      fills++; if (/(^|\n)button\.main$/.test(sel)) main = true;
+      const c = hex(prop('color')), r = c ? ratio(c, vars.coral) : 0;
+      if (r < 4.5) out.push(`${sel}: words ${prop('color').trim()} on coral ${r.toFixed(2)}:1`);
+    }
+    if (/:focus-visible/.test(sel) && prop('outline')) {
+      rings++;
+      const c = hex(prop('outline').trim().split(/\s+/).pop()), r = c ? ratio(c, vars.paper) : 0;
+      if (r < 4.5) out.push(`${sel}: focus ring ${r.toFixed(2)}:1 on the paper`);
+    }
+    if (sel === '.choice.chosen') { const c = hex(body.match(/0 0 0 4px (var\(--\w+\)|#[0-9a-f]{3,6})/)?.[1]), r = c ? ratio(c, vars.paper) : 0; if (r < 4.5) out.push(`.choice.chosen: ring ${r.toFixed(2)}:1`); }
+  }
+  if (!main || fills < 4) out.push(`only ${fills} coral fills read${main ? '' : ', and no main button'}`);
+  if (rings < 2 || !rules.some(([sel, body]) => /(^|,\s*)button:focus-visible/.test(sel) && /outline/.test(body))) out.push('no focus ring on buttons');
+  return out;
+}
+await line('15. contrast: words on a coral fill (the main button, a chosen chip, setting or stop vote) and the focus and chosen rings are at least 4.5:1', () => {
+  const css = file('./style.css'), p = contrastProblems(mutate === 'lowcontrast' ? LOW_CONTRAST(css) : css);
+  assert.deepEqual(p, [], p.join(' | '));
+});
+await line('15. known bad: white words on the coral main button (2.73:1) and a coral focus ring (2.63:1) are each caught', () => {
+  const p = contrastProblems(LOW_CONTRAST(file('./style.css')));
+  assert.ok(p.some(x => x.includes('button.main')) && p.some(x => x.includes('focus ring')), p.join(' | '));
+});
+await line('15. the page: an answer card is named by its own words, not "Answer n"; no input trace; a kept note offers the second idea; Keep and Delete write first', () => {
+  const main = file('./main.js');
+  assert.match(main, /c\.setAttribute\('aria-labelledby', words\.id\)/); assert.ok(!/t\('option'/.test(main), '"Answer n" is back');
+  assert.match(main, /lab\('pair', \{ lang, trace: false \}\)/);
+  assert.match(main, /ideaItems\(s\.picks, true\)/);
+  assert.ok([...OPTION.keys()].filter(id => (source(id)?.ideas?.en?.length ?? 0) > 1).length >= 43, 'the second ideas are gone');
+  assert.match(main, /const changeNotes = f => \{ const next = f\(latestNotes\(\)\); if \(!writeJson\(NOTES_KEY, next\)\) return false; notes = next; return true; \};/);
+  for (const l of ['en', 'tr']) for (const k of ['sheet_failed', 'notes_failed', 'notes_another']) assert.ok(tables[l][k], `${l}.${k}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);

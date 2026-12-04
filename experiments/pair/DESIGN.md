@@ -1,4 +1,4 @@
-# Know Each Other: design (round 2, 2026-12-02; round 4, 2026-12-03 below)
+# Know Each Other: design (round 2, 2026-12-02; round 4, 2026-12-03; round 5, 2026-12-04 below)
 
 A quick, light game for two: "How well do you know each other?" On one phone (pass and play) or on two phones. About
 seven minutes on one phone, under six on two.
@@ -108,8 +108,8 @@ off (`trace: false`); answer cards are still `role="radio"`, labelled "Answer n"
   agree (on two phones a stop vote is a move; the other phone gets a line with a button).
 - While waiting on two phones: answer ahead, a just-for-fun question nobody scores or keeps (16), About you, a nudge
   (vibrate and shake, at most one per 10 s) and six emojis (sent as an index, at most one per 1.5 s).
-- Hidden gift guide: the phone that makes the code may tick "keep the gift ideas for me" (offered only on a phone that
-  has seen a sheet). The tick rides in its sealed profile and is remembered for that pair. The other phone then never
+- Hidden gift guide: the phone that makes the code may tick "keep the gift ideas for me" (round 5: always offered on
+  the making phone, beside the code, with one line of help; it can be unticked). The tick rides in its sealed profile and is remembered for that pair. The other phone then never
   builds, offers or shows a sheet. Limit: it is the same static code on both phones; a partner who reads the source or
   the storage can find out a sheet exists. Nothing of A's sheet ever goes to B's phone.
 - Fill for a lazy partner: About ... can be filled for the other player (one phone: for the other player; two phones:
@@ -123,7 +123,7 @@ off (`trace: false`); answer cards are still `role="radio"`, labelled "Answer n"
   Two phones: each plays blind; the tallies meet over the table (plain push/give counts, not secret) and both phones show
   the same reveal.
 - Other games for two: the keep-going card shows a pointer that grows with play (k = sets in this game + games finished
-  on this phone, at most 2): nothing, one line, a card of three, then "picked for you two" with a big button. Once per
+  on this phone, at most 2): nothing, one line, a card of three, then "picked for you two" with a bold text link (round 5; a big button before). Once per
   set, never in the way. The end screen lists all of them with a playful pick from the pair's trait (made up, not
   measured).
 - Follow: on two phones a tap on another game sends [GO, game index, room] to the partner, who gets "Ada went to Paper
@@ -151,3 +151,54 @@ ch}. Never names, free text, colours, the pair id, club or table codes.
 17. Argue: over 2000 random tallies the one who pushed more and never gave way never wins. Known bad: `pusherwins`.
 18. Other games grow none, line, card, pick. Known bad: `promoflat`. Follow indexes fixed, unknown ignored, room only
     for pitch: `followshift`. The club code travels sealed: `clubopen`.
+
+## Round 5 (2026-12-04, owner: "make a room shouldn't be the easy option there ... less cognitive load")
+
+- The screen rule (screen-rule.js, the one source; check.mjs section 14 reads index.html with it, the browser checks
+  read the live page). A view is one screen in one state (at most one `[data-step]` group showing). In every view: at
+  most ONE main action (`.main`); at most THREE actions in all (main and plain buttons, `a.button`, and Nudge where the
+  bar shows); at most THREE quiet controls (`.quiet`, `.link`; "Stop early" is one). Not counted: anything inside a
+  `.more` area, picks (answer cards, chips, swatches, the argue buttons), toggles that stay (language, sound, a settings
+  row, the emoji bar), controls of one list row (`.rowCtl`), the pause button, the notice line, plain text links.
+- Button order: in a stack the main action is on top; side by side it is on the right. Back is a quiet button at the
+  bottom left of the card (`.backRow`), on every screen that has one.
+- Menu: one main button. A saved pair: "Play with <name> again" (the most recent pair only; the others are under
+  "Saved partners" in step 2 of the two-phone screen). No pair: the way played last (`pair:ui:v1`), else "Play on this
+  phone". Names, colours, the flow setting, sound, About you and the notes are folded under one "Names, colours,
+  settings" button.
+- Two phones, five numbered steps, one showing: 1 your name and colour (skipped on a phone that has a name), 2 make a
+  code or type one, 3 share the code (it stays on screen with "Waiting for the other phone to open the link"), 4 both
+  check the pictures, 5 Start (after the tap: "Waiting for <name> to tap Start"). The step line is hidden for an
+  invite, a remembered pair, Play again and errors.
+- An invite (`?room=CODE` on a phone that has no seat key, no pairing key and no saved pair for that code): "You are
+  invited to play", the name and colour row with an animal name filled in, Join as the one main button, a quiet "Start
+  my own instead". Nothing is joined before the tap. A phone that does know the code (a reload, an old link) goes
+  straight back to its table as before.
+- A join that cannot work says why and offers one next step: nobody else at the code ("Make my own code", and it keeps
+  waiting), the sender has left (same), two phones already there (same), another version (Reload), no connection (Try
+  again). "Play on this phone" stays as a quiet link.
+- Wait: "Answer the next one" is the main button with one line of help; the fun question is a plain button, About you a
+  link. End: the score, then "What you found out" as the one main button; after it Play again is main, the sheet and
+  share are quiet, the club and other games sit under small headings, Menu is the Back button.
+- Hand-over on one phone: a holder who answers twice in a row (every question after the first) reads "<name>, keep the
+  phone", and the hand-over picture stays still (sim.js `keeps`).
+- Answer cards are named by their own words (`aria-labelledby`), not "Answer n". Each row label carries a dot in that
+  player's colour. Main buttons are dark ink on coral (4.85:1; white was 2.73:1); the focus ring is dark coral (4.57:1).
+- Kept sheets: a pick with a second idea gets "Another idea" (62 options have one).
+- Keep, Delete and Delete all write first; when the phone refuses, the screen says so and nothing changes on it.
+- A fresh rematch on one phone: the next game draws none of the questions of the game before it while the bank can
+  fill a game without them (sim.js `newGame` `skip`). Two phones keep the old draw: a seed must give the same questions
+  on a cached old client.
+- Wire version stays 2. New storage: `pair:ui:v1` `{ v, mode }` (localStorage), `pair:table:v1` `{ v, code, made, hide }`
+  (sessionStorage: the maker's role and tick survive a reload of that tab).
+
+## Round 5 pass lines
+
+19. check.mjs section 14: the screen rule on every view index.html can show. Known bad: `twomains`.
+20. check.mjs section 15: hand-over never passes the phone to its holder (`passself`); a rematch repeats no question
+    (`stalerematch`); main buttons and the focus ring reach 4.5:1 (`lowcontrast`); the page statics.
+21. entry-check.mjs: every way of arriving with a code (fresh, named, paired, dead, full, stale, reloads). Known bad:
+    `MUTATE=inviteasmake`.
+22. page-check.mjs: one phone at 320x568 TR and Pixel 7 EN, the rule on every screen, and the storage refusals, the
+    second idea, the answer names, the badges, the rematch and the lab trace. Known bad: `MUTATE=trace|blindkeep|
+    answern|oneidea|twomains|selfpass|stale|nobadge`.

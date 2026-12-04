@@ -3,106 +3,23 @@
 // sockets go to the real table (workers/lab-ai Table class and handleTable, with stand-ins for the platform and its
 // storage) through Playwright's WebSocket routing, with a delay each way, as experiments/small/pitch/link-check.mjs does.
 // Local: no deployed server is touched; the club server is mocked. Covers: an old save on phone A (names carried over),
-// A ticking "keep the gift ideas for me" and making a table, joining by link, the same check pictures on both, colours,
+// A (which has never seen a sheet) ticking "keep the gift ideas for me" beside the code it made, B opening the link on a
+// fresh phone (invited: Join the one main button, no Make button, one tap), a third phone at a code nobody is at, the same check pictures on both, colours,
 // a whole game where each phone answers both rows on one screen and A always submits first while B's socket is watched
 // (nothing of A's answer reaches B before B has locked its own), a nudge and an emoji, one stop vote (no stop), a reload
 // of A mid-question, keep going (both), other games a little stronger each set, "argue it out" on both phones (the one
 // who gives way wins), the same end on both, the hidden gift guide (A gets a sheet, B never does), A's details reaching
 // B, "Play with ... again" after both reload, stop early (both), a club made on one phone and joined on the other, Play
-// again, and A going to Paper Pitch with B following to the same pitch table. Screenshots go to $SHOTS.
-import { createServer } from 'node:http';
-import { readFile, mkdir } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { dirname, extname, join, normalize, resolve } from 'node:path';
+// again, and A going to Paper Pitch with B following to the same pitch table. The screen rule (screen-rule.js) is read on
+// the live page at every screenshot. Screenshots go to $SHOTS.
 import assert from 'node:assert/strict';
-import { answerLab, allowLocalSend } from '../kit/check/lab-record.mjs';
-
-const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..'), worker = resolve(root, '../workers/lab-ai/src');
-const SHOTS = process.env.SHOTS || join(process.env.TMPDIR || '/tmp', 'pair-link-shots');
-await mkdir(SHOTS, { recursive: true });
-
-// ---------------------------------------------------------------- the real table, off the platform (as in workers/lab-ai/test/table.test.mjs)
-let source = await readFile(join(worker, 'index.mjs'), 'utf8');
-source = source.replace("import { DurableObject } from 'cloudflare:workers';", 'class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }')
-  .replace(/from '(\.\/[^']+)'/g, (_, p) => `from '${new URL(p, 'file://' + worker + '/').href}'`);
-const { Table, handleTable } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-const NativeResponse = globalThis.Response;
-globalThis.Response = class { constructor(body, init) { return init?.status === 101 ? { ...init, body } : new NativeResponse(body, init); } };
-class ServerSocket {
-  constructor() { this.readyState = 1; this.attachment = null; this.out = []; this.to = null; }
-  accept() {}
-  send(q) { if (this.readyState !== 1) throw new Error('closed'); this.to ? this.to.message(q) : this.out.push(['m', q]); }
-  close(code) { if (this.readyState === 3) return; this.readyState = 3; this.to ? this.to.close(code) : this.out.push(['c', code]); }
-  attach(to) { this.to = to; for (const [kind, v] of this.out.splice(0)) kind === 'm' ? to.message(v) : to.close(v); }
-  serializeAttachment(c) { this.attachment = structuredClone(c); }
-  deserializeAttachment() { return structuredClone(this.attachment); }
-}
-globalThis.WebSocketPair = class { constructor() { this[0] = { server: null }; this[1] = new ServerSocket(); this[0].server = this[1]; } };
-const tables = new Map();
-function ctxFor() {
-  const kept = new Map();
-  return { sockets: [], getWebSockets() { return this.sockets.filter(s => s.readyState === 1); }, acceptWebSocket(ws) { this.sockets.push(ws); },
-    blockConcurrencyWhile: fn => fn(),
-    storage: { get: async k => structuredClone(kept.get(k)), put: async (k, v) => { kept.set(k, structuredClone(v)); }, deleteAll: async () => { kept.clear(); }, setAlarm: async () => {} } };
-}
-const env = { TABLE_JOIN: { limit: async () => ({ success: true }) }, TABLE: { idFromName: n => n, get: n => { if (!tables.has(n)) { const t = new Table(ctxFor(), {}); t.queue = Promise.resolve(); tables.set(n, t); } return tables.get(n); } } };
-const inOrder = (t, fn) => (t.queue = t.queue.then(fn).catch(e => console.error(e)));
-
-// One page's line to the table, `latency` ms each way plus up to `jitter`, in order. Every frame each way is written to
-// net.wire in the order this phone sent or got it: that is what the peek line reads.
-function line(net) {
-  return async ws => {
-    const url = new URL(ws.url()), held = [];
-    let server = null, table = null, lastIn = 0, lastOut = 0, open = true;
-    const later = (dir, fn) => { const t = Date.now(), at = Math.max(dir === 'in' ? lastIn : lastOut, t + net.latency + Math.random() * net.jitter); if (dir === 'in') lastIn = at; else lastOut = at; setTimeout(fn, at - t); };
-    ws.onMessage(text => { net.wire.push(['sent', text]); server ? later('in', () => server.readyState === 1 && inOrder(table, () => table.webSocketMessage(server, text))) : held.push(text); });
-    ws.onClose(() => { open = false; if (server) later('in', () => { if (server.readyState === 1) { server.readyState = 3; inOrder(table, () => table.webSocketClose(server, 1000, '')); } }); });
-    const res = await handleTable(new Request(`https://play.adamwhite.work${url.pathname}`, { headers: { Origin: 'https://play.adamwhite.work', Upgrade: 'websocket', 'CF-Connecting-IP': '203.0.113.9' } }), env);
-    if (res.status !== 101) { ws.close({ code: 1011 }); return; }
-    server = res.webSocket.server; table = tables.get(url.pathname.split('/').slice(-2).join('/'));
-    server.attach({ message: q => later('out', () => { if (!open) return; net.wire.push(['got', q]); ws.send(q); }), close: code => later('out', () => { open = false; ws.close({ code }).catch(() => {}); }) });
-    for (const text of held.splice(0)) inOrder(table, () => table.webSocketMessage(server, text));
-  };
-}
-
-// ---------------------------------------------------------------- pages
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
-const server = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  let file = normalize(join(root, decodeURIComponent(url.pathname)));
-  if (url.pathname.endsWith('/')) file = join(file, 'index.html');
-  try { if (!file.startsWith(root)) throw 0; const body = await readFile(file); res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' }); res.end(body); }
-  catch { res.writeHead(404); res.end('not found'); }
-});
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-const base = `http://127.0.0.1:${server.address().port}`;
-const require = createRequire(import.meta.url);
-const { chromium, devices } = (process.env.PLAYWRIGHT ? createRequire(join(resolve(process.env.PLAYWRIGHT), 'package.json')) : require)('playwright');
-const P = (page, fn, arg) => page.evaluate(fn, arg);
-const shot = async (page, name) => { await page.waitForTimeout(450); return page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: 60000 }); };
-async function until(page, fn, what, arg, ms = 20000) {
-  try { await page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }); }
-  catch { throw new Error(`timed out waiting for: ${what}; state=${JSON.stringify(await P(page, () => { const s = window.pairState?.(); return s && { screen: s.screen, phase: s.phase, i: s.i, link: s.link }; }).catch(() => null))}`); }
-}
-async function phone(browser, name, device) {
-  const context = await browser.newContext({ ...device }), page = await context.newPage(), errors = [], net = { latency: 40, jitter: 30, wire: [] };
-  await context.addInitScript(() => { Object.defineProperty(navigator, 'share', { configurable: true, value: async d => { window.__sharedLink = d; } }); });
-  await context.route('**/*', route => { const u = route.request().url(); return u.startsWith(base) || u.startsWith('data:') || u.startsWith('blob:') ? route.continue() : route.abort(); });
-  const lab = await answerLab(context, base), club = [];
-  await allowLocalSend(context);
-  await context.routeWebSocket(/\/lab-api\/table\//, line(net));
-  // The club server is stood in for (mocked): a new club gets one fixed code, a join answers two members.
-  await context.route(/\/lab-api\/club\//, route => {
-    const r = route.request(), path = new URL(r.url()).pathname.split('/').pop(), body = r.postDataJSON?.() ?? null;
-    club.push({ path, body });
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(path === 'new' ? { code: CLUB, name: body?.name ?? '' } : { name: 'x', members: 2 }) });
-  });
-  page.on('pageerror', e => errors.push(String(e)));
-  page.on('console', m => { if (m.type() === 'error' && !(m.text().startsWith('Failed to load resource') && /\/notes\//.test(m.location()?.url ?? ''))) errors.push(`${m.text()} ${m.location()?.url ?? ''}`); }); // /notes/ is the site's feedback button, not served here
-  page.on('response', r => { if (r.status() >= 400 && !r.url().includes('/notes/')) errors.push(`${r.status()} ${r.url()}`); });
-  return { name, context, page, errors, net, lab, club };
-}// On the ask screen: tap option `k` (the bank's order) in the "you" row and option `m` in the "them" row, then Submit.
+import { SHOTS, base, server, chromium, devices, P, shot as plainShot, until, phone, CLUB } from './check-harness.mjs';
+// Every screenshot also reads the screen rule on the live page (one main action, three actions, three quiet controls).
+const views = [];
+const audit = page => P(page, async () => (await import('/pair/screen-rule.js')).audit());
+async function shot(page, name) { await plainShot(page, name); if (!name.includes('pitch') && !name.startsWith('fail')) views.push([name, await audit(page)]); }
+const shown = (page, sel) => P(page, sel => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; }, sel);
+// On the ask screen: tap option `k` (the bank's order) in the "you" row and option `m` in the "them" row, then Submit.
 async function answer(page, k, m) {
   await until(page, () => pairState().screen === 'ask', 'the ask screen');
   const i = await P(page, () => pairState().i);
@@ -116,7 +33,6 @@ async function answer(page, k, m) {
 // Round r: A picks r%4 for herself and guesses B right on even rounds; B picks (r+1)%4 and always guesses A right.
 const A_SELF = r => r % 4, A_GUESS = r => (r % 2 ? r + 2 : r + 1) % 4, B_SELF = r => (r + 1) % 4, B_GUESS = r => r % 4;
 const expected = n => n + Math.ceil(n / 2);
-const CLUB = 'ABCD2345';
 const wait = ms => new Promise(res => setTimeout(res, ms));
 
 const results = [];
@@ -153,7 +69,7 @@ async function stopBoth() {
 // From the end card through "what we learned" (skipping about-you and the sheet) to the end buttons.
 async function toButtons(X) {
   for (let k = 0; k < 8; k++) {
-    const st = await P(X.page, () => ({ s: pairState().screen, go: !document.getElementById('learnedGo').hidden, again: !document.getElementById('endButtons').hidden }));
+    const st = await P(X.page, () => ({ s: pairState().screen, again: !document.getElementById('endButtons').hidden }));
     if (st.s === 'end' && st.again) return;
     const sel = st.s === 'end' ? '#learnedGo' : { learned: '#learnedNext', about: '#aboutSkip', teaser: '#sheetSkip' }[st.s];
     assert.ok(sel, `${X.name} on ${st.s}`);
@@ -164,10 +80,10 @@ async function toButtons(X) {
 
 let exit = 0, pairTable = null;
 try {
-  // A has played on one phone before this version: only pair:prefs with the two names. A has also seen a gift sheet before,
-  // which is when "keep the gift ideas for me" is offered.
+  // A has played on one phone before this version: only pair:prefs with the two names. A has never seen a gift sheet:
+  // "keep the gift ideas for me" is offered all the same (round 5), beside the code A makes.
   await A.page.goto(`${base}/pair/?lang=en`);
-  await P(A.page, () => { localStorage.clear(); localStorage.setItem('pair:prefs', JSON.stringify({ v: 1, sound: false, games: 2, names: ['Ada', 'Bo'] })); localStorage.setItem('pair:hide:v1', JSON.stringify({ v: 1, seen: true, pairs: [] })); });
+  await P(A.page, () => { localStorage.clear(); localStorage.setItem('pair:prefs', JSON.stringify({ v: 1, sound: false, games: 2, names: ['Ada', 'Bo'] })); });
   await A.page.reload();
   await ok('an old save: the two names carry over to one-phone play and A\'s own name', async () => {
     const s = await P(A.page, () => ({ me: JSON.parse(localStorage.getItem('pair:me:v1')), name0: document.getElementById('name0').value, prefs: JSON.parse(localStorage.getItem('pair:prefs')) }));
@@ -175,12 +91,25 @@ try {
   });
 
   // A makes a table, picks teal and keeps the gift ideas for herself.
+  await shot(A.page, 'a-menu-en');
   await A.page.click('#two');
+  await ok('A has a name: the two-phone screen opens on step 2, make or join, with Make the one main button', async () => {
+    assert.match(await A.page.textContent('#linkStep'), /2/);
+    assert.deepEqual(await P(A.page, () => [...document.querySelectorAll('#link button.main')].filter(b => b.getClientRects().length).map(b => b.id)), ['make']);
+  });
+  await shot(A.page, 'a-way-en');
+  await A.page.click('#whoEdit');
   await A.page.locator('#swMe .swatch').nth(1).click();
-  await shot(A.page, 'a-setup-en');
+  await shot(A.page, 'a-who-en');
+  await A.page.click('#whoNext');
   await A.page.click('#make');
-  await until(A.page, () => /^[A-Z]{4}$/.test(document.getElementById('codeShown').textContent) && !document.getElementById('codeBox').hidden, 'a code');
-  await until(A.page, () => !document.getElementById('hideBox').hidden, 'the hide tick is offered');
+  await until(A.page, () => /^[A-Z]{4}$/.test(document.getElementById('codeShown').textContent) && document.getElementById('codeShown').getClientRects().length > 0, 'a code');
+  await ok('the hide tick is beside the code on a phone that has never seen a sheet, with one line of help', async () => {
+    assert.equal(await P(A.page, () => localStorage.getItem('pair:hide:v1')), null);
+    assert.ok(await shown(A.page, '#hideTick'));
+    assert.ok((await A.page.textContent('#hideBox')).trim().length > 20);
+  });
+  await ok('the maker sees the code and that it waits for the other phone to open the link', async () => assert.match(await A.page.textContent('#shareWait'), /Waiting for the other phone/));
   await A.page.click('#hideTick');
   const code = await P(A.page, () => document.getElementById('codeShown').textContent);
   await A.page.click('#shareGo');
@@ -190,12 +119,36 @@ try {
 
   // B has never opened the page: from the link, B gives a name and also picks teal, then joins.
   await B.page.goto(`${base}/pair/?room=${code}&lang=tr`);
-  await until(B.page, c => pairState().screen === 'link' && document.getElementById('code').value === c, 'B on the join screen with the code', code);
+  await until(B.page, c => pairState().screen === 'link' && document.getElementById('code').value === c, 'B on the invited screen with the code', code);
+  await ok('a fresh phone opening the link is invited: a name is filled in, Join is the only main button, there is no Make button, and it has not joined yet', async () => {
+    const b = await P(B.page, () => ({ mains: [...document.querySelectorAll('#link button.main')].filter(x => x.getClientRects().length).map(x => x.id), name: document.getElementById('myName').value, link: pairState().link?.status ?? 'off' }));
+    assert.deepEqual(b.mains, ['joinGo']); assert.ok(b.name.length > 0); assert.equal(b.link, 'off');
+    assert.equal(await shown(B.page, '#make'), false); assert.equal(await shown(B.page, '#code'), false);
+  });
+  await shot(B.page, 'b-invited-tr-320');
   await B.page.fill('#myName', 'Bo');
   await B.page.locator('#swMe .swatch').nth(1).click();
-  await ok('the hide tick is only on the phone that made the code', async () => assert.equal(await P(B.page, () => document.getElementById('hideBox').hidden), true));
-  await B.page.click('#joinGo');
-  await both(() => !document.getElementById('checkBox').hidden, 'sees the check pictures');
+  await ok('the hide tick is only on the phone that made the code', async () => assert.equal(await shown(B.page, '#hideTick'), false));
+  await B.page.click('#joinGo'); // the one tap
+  await both(() => document.getElementById('startGo').getClientRects().length > 0, 'sees the check pictures');
+  await ok('the tick stays with the maker until Start (it rides in the profile Start sends), and never shows on the joiner', async () => {
+    assert.equal(await shown(A.page, '#hideTick'), true); assert.equal(await P(A.page, () => document.getElementById('hideTick').checked), true);
+    assert.equal(await shown(B.page, '#hideTick'), false);
+  });
+  await shot(A.page, 'a-check-en'); await shot(B.page, 'b-check-tr-320');
+  // A third phone with a code nobody is at (an old or mistyped link): after Join it says so, offers one next step, and
+  // never shows the Make button or "your code".
+  await ok('a code nobody is at: the reason in plain words, one next step, no Make button', async () => {
+    const C = await phone(browser, 'C', devices['Pixel 7']);
+    await C.page.goto(`${base}/pair/?room=QQZZ&lang=en`);
+    await until(C.page, () => pairState().screen === 'link' && document.getElementById('joinGo').getClientRects().length > 0, 'C invited');
+    await C.page.click('#joinGo');
+    await until(C.page, () => /Nobody else is at this code/.test(document.getElementById('linkStatus').textContent) && document.getElementById('linkStatus').getClientRects().length > 0, 'C told nobody is there');
+    assert.equal(await shown(C.page, '#linkOwn'), true); assert.equal(await shown(C.page, '#make'), false); assert.equal(await shown(C.page, '#codeShown'), false);
+    await shot(C.page, 'c-dead-en');
+    assert.deepEqual(C.errors, []);
+    await C.page.context().close();
+  });
   await ok('pairing: both phones show the same two check pictures', async () => {
     const [a, b] = await Promise.all([A, B].map(X => P(X.page, () => document.getElementById('checkIcons').innerHTML)));
     assert.ok(a.includes('<svg') && a === b);
@@ -343,6 +296,13 @@ try {
     assert.ok(!bScreens.some(s => ['teaser', 'look', 'sheet'].includes(s)), `B saw ${bScreens}`);
   });
   await shot(B.page, 'b-end-after-tr-320');
+  await ok('the end at 320x568: Play again and Menu can be reached under the nudge bar (scrolled into view, nothing covers them)', async () => {
+    for (const id of ['again', 'endMenu']) {
+      const top = await P(B.page, id => { const el = document.getElementById(id); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return at === el || el.contains(at) ? '' : `${at?.id || at?.className || at?.localName} is over #${id}`; }, id);
+      assert.equal(top, '');
+    }
+    await plainShot(B.page, 'b-end-bottom-tr-320');
+  });
 
   // Both leave, reload, and play again by one tap.
   await A.page.click('#sheetNext'); await until(A.page, () => pairState().screen === 'end', 'A end');
@@ -428,6 +388,10 @@ try {
   await ok('the server never got a name, colour or detail: no frame from either phone holds one in the clear', async () => {
     const all = [...A.net.wire, ...B.net.wire].map(w => w[1]).join('\n');
     for (const w of ['Ada', '"Bo"', 'teal', 'violet', 'cooks']) assert.ok(!all.includes(w), w);
+  });
+  await ok(`the screen rule held on every screen looked at (${views.length} views)`, async () => {
+    const bad = views.filter(([, a]) => a.why).map(([name, a]) => `${name} (${a.screen}${a.step ? '/' + a.step : ''}): ${a.why}`);
+    assert.deepEqual(bad, []); assert.ok(views.length >= 30, `only ${views.length} views`);
   });
   await ok('no page errors on either phone', async () => { assert.deepEqual([...A.errors, ...B.errors], []); });
 } catch (e) {
