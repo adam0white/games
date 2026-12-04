@@ -674,6 +674,25 @@ The final Node run passed 67 checks. All 208 mutations were caught. The lane pas
 - The first assisted reading implementation sampled steady shops on the same schedule even when the player had taught Ravi to leave them steady. The landed rules distinguish watching from sampling and use the specific evidence the player demonstrated.
 - The first fit queue followed the existing shortcut for flagged work and could stop after a plain fit. A requested queue now also opens available plain work. An automatic chain still waits for a flagged or returned unit.
 
-### Not verified in a browser
+### Browser check by the lead
 
-The separate phone suite has new fixtures and checks for story, goals, helper controls and the bench. It still needs to run on WebKit and Chromium. The round has no cold human play, physical touch check, audible sound check or native Turkish review. See INTERN-REPORT.md for the screens to inspect.
+The phone suite (`phone.mjs`) now passes from the first unit to the ending on Chromium and WebKit. It did not
+pass as built. The goal block took the slack the layout relies on, so controls moved or the page scrolled. What
+changed in the page:
+
+- The opening card's title has more line height, so its serif descenders are not cut at 320 wide.
+- The two progress bars keep one height on short phones, so the bench button under them does not move.
+- The goal shows Now, Why and Next in chapter 1. After chapter 1 the bench shows the Now row alone and the
+  unit's line keeps room for three lines. Under 700 px of height the goal is the Now row and its meter.
+- In the Company the Line and People tabs hide the goal: the suggestion under the workshops already says what
+  to do and why, and those screens had no spare height. People in the Company also gives the picture's room
+  to the cast list once foremen are trained.
+
+These are layout decisions by the lead, not owner picks. What changed in the suite: it dismisses a helper card
+before waiting for the returning-player note, tolerates the dispatcher filling a district between decision and
+tap, reads the ending's Firsts from the summary line where the page puts it, and sets English where WebKit had
+written Turkish back on unload.
+
+Still open: no cold human play, physical touch check, audible sound check or native Turkish review. A fresh
+Town crew waits to be placed by hand until the dispatcher is earned, so time away early in chapter 3 adds
+nothing; that is the intended lesson and it changes idle progress for new players.

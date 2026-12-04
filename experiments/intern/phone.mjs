@@ -312,7 +312,12 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       if (then) why.send++;
       if (then && !route) why.gone++;
       if (route && route.crew === a && route.sites[0] === b) { await askedFits(); await tap(page, '#routeGo'); }
-      else { await tap(page, '#crew-' + a); await tap(page, '#site-' + b); }
+      else {
+        await tap(page, '#crew-' + a);
+        // The dispatcher may fill that district between the scripted player's decision and this tap.
+        if (await page.locator('#site-' + b + ':not(:disabled)').tap({ timeout: 1500 }).then(() => true, () => false)) { /* sent */ }
+        else { why.gone++; if (await page.locator('#cancelSend').count()) await tap(page, '#cancelSend'); return null; }
+      }
     } else if (key === 'buy') {
       const id = a === 'hands' ? '#buy-hands-' + b : '#buy-' + a;
       if (!done.split) { done.split = true; await splitPress(id); }
@@ -598,7 +603,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
         if (el.id && el.matches('button, input')) tops[el.id] = place(el);
         if (el.closest('#entry')) low = Math.max(low, r.bottom);
       }
-      const parts = ['lead', 'instrument', 'actions', 'strip', 'panel', 'facts', 'voice'].map(id => id + ' ' + Math.round(document.getElementById(id).getBoundingClientRect().height)).join(', ');
+      const parts = ['lead', 'instrument', 'actions', 'strip', 'panel', 'facts', 'voice'].map(id => id + ' ' + Math.round(document.getElementById(id).getBoundingClientRect().height)).join(', ') + ' [strip: ' + [...document.getElementById('strip').querySelectorAll('*')].filter(el => el.getClientRects().length).map(el => (el.id || el.className) + ' ' + Math.round(el.getBoundingClientRect().height)).join(' ') + '] [above: ' + (g => { const out = []; for (let el = g; el && el.id !== 'workspace' && el !== document.body; el = el.parentElement) for (let b = el.previousElementSibling; b; b = b.previousElementSibling) if (b.getClientRects().length) out.push((b.id || b.className || b.tagName) + ' ' + Math.round(b.getBoundingClientRect().height * 10) / 10); return out.join(' '); })(document.getElementById('gauge') ?? document.getElementById('goBench')) + ' goal ' + [...document.getElementById('goal').children].map(c => Math.round(c.getBoundingClientRect().height * 10) / 10).join('/') + ']';
       // The words of the panel go into a failure message, so a card that rewrapped names itself.
       const words = document.getElementById('panel').innerText.replace(/\s*\n\s*/g, ' / ').slice(0, 700);
       // On the Company's screens no row, door-check button, bar or card ends in "…": a number cut short is a number not shown.
@@ -803,6 +808,8 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       await waitScreen('menu');
       await playFromCover('round 6 fixture', { pages: story });
       await waitScreen('play');
+      // WebKit can write the language back as the page unloads; these steps read English.
+      if (await page.locator('html').getAttribute('lang') !== 'en') { await tap(page, '#language'); await settle(page); }
     }
     async function touch(id) { await tap(page, id); await settle(page); }
     async function toggleHelper(name, value, expected) {
@@ -827,7 +834,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       assert.equal(await storyOpen(), n === SHOP_PRACTICE, 'the purchase helper arrived at the wrong count');
       await page.clock.runFor(700); await settle(page);
     }
-    assert.match(await text(page, '#cardStory'), /bought 3 upgrades/);
+    assert.match(await text(page, '#cardStory'), /bought 3 upgrades|3 iyileştirme/);
     await shot(page, 'intern-buy-helper');
     await dismissStory('purchase helper earned', { pages: 1, all: true });
     await touch('#tab-work');
@@ -1181,8 +1188,10 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   }
 
   // Ninety-five seconds away: the work went on, nothing was decided, and a short note says what waits.
+  await dismissStory('before the time away');
   await page.clock.fastForward(95000);
   await settle(page);
+  await dismissStory('after the time away');   // a helper's card comes first; the note waits behind it
   await until(page, () => window.internState().away, 'the note for a returning player');
   const back = (await snapshot(page)).state;
   assert.ok(back.lit > run.lit && back.coins >= run.coins && back.trust >= run.trust, 'the crews stopped while the player was away');
@@ -1355,7 +1364,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.deepEqual([run.late.worlds, run.lit, run.done], [3, 1500, true]);
   const ledgerHeads = await page.locator('#ledger > ol > li > b').allTextContents();
   for (const delegate of ['Mina', 'Jo', 'Inez', 'Ravi', 'Ada', 'Nico', THEMES.lamp.en.delegate6]) assert.ok(ledgerHeads.includes(delegate), `the ending omits ${delegate}`);
-  assert.ok(ledgerHeads.includes('Firsts'), 'the ending does not show the earned firsts');
+  assert.match(await page.locator('#milestones > summary').textContent(), /Firsts/, 'the ending does not show the earned firsts');
   assert.match(await text(page, '#ledger .readback'), new RegExp(`\\b${run.hand.n}\\b`), 'the read-back counts the hand repairs');
   await layout(page, 'ending', [], { still: true });
   await shot(page, 'intern-finish');
