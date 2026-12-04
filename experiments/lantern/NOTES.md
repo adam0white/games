@@ -3342,3 +3342,12 @@ format changed. Dare links (`?mods=`, `?knobs=`) are as before: only the run's p
 round seventeen`: the bar stays at the top (its night line is gone). Phone `lantern round eighteen-B`: the reset's words are its
 `aria-label` and a tap on it hits its icon. Node `lantern-round19.test.mjs` 9: the − and + rule is now 44 px both ways with the zoom on
 the buttons (the slider is not zoomed, so the track keeps its full width).
+
+**Also fixed.** Tide's first step showed its code "off" in every language (as on main); it now reads Off / Kapalı.
+
+**Checks (2026-12-04, load 6 to 8 throughout, so the phone engines ran one at a time).** Node `scripts/*.test.mjs` and the
+tutorial 438 pass; lab-ai 163 pass; `check:lane` 417 pass; parity P1 0 of 353,959 ticks differ; bots 30, first-minute, the five mode
+bots and bots-beyond pass. Phone `lantern` on chromium 38 ok and on webkit 38 ok. The new check `lantern round twenty` fails on
+origin/main ("no night line in the bar"), and fails when the sheet is rebuilt on every change (the slider loses focus, so a second
+ArrowLeft does nothing). `?v=` bumps: words 33, extras 3, unlocks 3, sheet 1 (new), modes spark/tide/duet/race 34, flame 28.
+`sim.js` and `workers/lab-ai/src` are unchanged.
