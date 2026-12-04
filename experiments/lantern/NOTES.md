@@ -2983,6 +2983,9 @@ Not built: content after night 50.
 - Moonless in first person: the moon is dimmed by the Lamp knob (gone at Moonless ×0.25). The 3D route wash is unchanged.
 - Rock outlines and pickup rings over the HUD: left as they are. Round seven and round twelve drew rims over the HUD on purpose (a rock
   under the words took a last heart); hiding them is a taste call for the owner.
+- The two 404s on every local load: `/notes/button.js` (the testers' notes button, served by `workers/feedback` in production) and
+  `/lab-api/river` (the weekly co-op total, `workers/lab-ai`). A plain static server has neither; on play.adamwhite.work both answer 200
+  (checked 2026-12-04). Local only; not changed.
 - Not done: skittish darting visibility, group labels on their borders, the orange streak at the left edge, tutorial resume after a reload.
 
 **Round twelve's phone check (classified).** The "no rock under the HUD" failure was the check's own: `hidden()` placed rocks that did not
@@ -2997,3 +3000,13 @@ in `src/bots.mjs` and `test/pulse.test.mjs`. lab-ai imports `sim.js` for Today's
 Worker deploy is needed, and there is no harmful window between the static site and a Worker deploy. `BOTS.version` is not raised: no
 bot row changes. Lab records go to the HF lab API as before, with one new start field, `granted` (e.g. `hearts2+calm3`); that the HF
 side keeps it is assumed, not checked.
+
+**Results (final tree, 2026-12-04).** Node tests (`scripts/*.test.mjs` and `tutorial.test.mjs`) 404 of 404; lab-ai 163 of 163;
+`npm run check:lane` exit 0; `bots.mjs 30` exit 0; `first-minute.mjs` and the five mode bots (duet, flame, race, spark, tide) exit 0.
+`bots.mjs parity` exits 1 by design: P1 has 87 differing runs, all on story stages 5-50 (the waterfall and the ember chance; stages 5:
+18, 6: 4, 8: 3, 12: 6, 20: 12, 30: 19, 50: 25), none on stages 1-4; P2 240 of 240. The table commit alone was 0 of 357,452 ticks, and
+endless, Today's river and the tower 0 of 191,873 after the waterfall. Phone `lantern` (all its checks): Chromium 35 of 35 (two fixed
+checks rerun alone after the full run), WebKit 35 of 35. The new `lantern round eighteen` check fails on origin/main 100014a6 ("the
+bought stats are kept for good").
+Unverified: prices against people (bot constants are assumptions); the Turkish strings by a native speaker; that the HF lab API keeps
+the new `granted` start field; the night-25 greedy shortfall (−2.6%) is measured, not fixed.
