@@ -13,9 +13,12 @@ export default {
   steps: [['9', 9], ['6', 6], ['5', 5], ['4', 4], ['3', 3], ['x1', 0], ['2', 2], ['1', 1]], def: 'x1', legacy: '1',
   wire: ['6', '5', '4', 'x1', '2', '1', '3', '9'],
   grant: code => (code === '3' ? ['hearts', 1] : code === '4' ? ['hearts', 2] : null),
-  label: code => code === 'x1' ? { en: 'Yours', tr: 'Seninki' } : code,
+  // Round nineteen (owner: "Yours (whatever that is)"): the default is the hearts the boat has (the river's own and any bought).
+  label: code => code === 'x1' ? { en: "Boat's own", tr: 'Teknenin kendi' } : code,
   k: v => (v ? { hearts: v } : {}),
-  start(r) { r.s.hearts = r.v.oneheart; },
+  // Round nineteen (a code review): a stat step gives what the bought stat gave, one heart a level over the river's own (two on the gentle
+  // river, one on the classic one, where step 3 had given three hearts against Hearts +1's two).
+  start(r) { r.s.hearts = this.grant(r.pick.oneheart) ? Math.max(r.s.hearts, (r.s.gentle ? 2 : 1) + r.s.st.hearts) : r.v.oneheart; },
   after(r) {
     const s = r.s; if (r.v.oneheart !== 1) return;
     if (s.hearts > 1) s.hearts = 1;

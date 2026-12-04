@@ -3,7 +3,7 @@
 // stops: it pushes the boat sideways by a share of the boat's own steering speed and swings round every PERIOD seconds, so you lean into
 // it the whole night (Gale 30% is round sixteen's Gale). The push is a share of the boat's steering speed, so it is the same fight on
 // every night.
-import { pace, wind, centre, half, boat, DT } from '../sim.js?v=26';
+import { pace, wind, centre, half, boat, DT } from '../sim.js?v=27';
 import { clamp } from './util.js?v=2';
 export const SHARE = 0.3, PERIOD = 7;
 export const gust = (s, t = s.t) => clamp(1.7 * Math.sin(t * 2 * Math.PI / PERIOD + s.p2), -1, 1);

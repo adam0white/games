@@ -13,11 +13,11 @@
 // "Roughly" is the owner's word: one fit, no pair terms. A pick's reward is the product of its steps' factors, between FLOOR and CAP
 // (mods/index.js). --write saves the cells and factors to mods-fit.json (read by scripts/lantern-round17.test.mjs) and the factors to
 // mods/prices.js. Steps the bot cannot measure keep a hand price (HAND below), and the NOTES say so.
-import { create, GRACE_PASS, sight, centre, half, speed, GOAL } from './sim.js?v=26';
-import { startRun, stepRun, MODS, byId, pick, codes, grantOf } from './mods/index.js?v=5';
-import { MIN_GAP } from './mods/duet.js?v=4';
-import { slide } from './mods/ice.js?v=4';
-import { NEAR } from './mods/skittish.js?v=4';
+import { create, GRACE_PASS, sight, centre, half, speed, GOAL } from './sim.js?v=27';
+import { startRun, stepRun, MODS, byId, pick, codes, grantOf, monotone } from './mods/index.js?v=6';
+import { MIN_GAP } from './mods/duet.js?v=5';
+import { slide } from './mods/ice.js?v=5';
+import { NEAR } from './mods/skittish.js?v=5';
 
 export const NIGHTS = [1, 10, 25, 50];
 export const LOADOUTS = { new: {}, owner: { hearts: 2, calm: 3, wick: 3, pull: 3 } };
@@ -121,7 +121,19 @@ export function fit(cells) {
   }
   return out;
 }
-export const prices = f => { const p = structuredClone(HAND); for (const [id, steps] of Object.entries(f)) for (const [code, v] of Object.entries(steps)) (p[id] ??= {})[code] = v.factor; return p; };
+// Round nineteen (owner: "Make each step of each knob matter"; "Keep the balancing numbers you calculated, but still make knobs and their
+// levels make sense"): the fitted factors (fitted) then move only as far as needed for each side of a knob to run one way, each step at
+// least 3% and 0.02 further from ×1 than the one before (mods/index.js monotone).
+export const fitted = f => { const p = structuredClone(HAND); for (const [id, steps] of Object.entries(f)) for (const [code, v] of Object.entries(steps)) (p[id] ??= {})[code] = v.factor; return p; };
+export const prices = f => {
+  const p = fitted(f), out = {};
+  for (const m of MODS) {
+    if (!p[m.id]) continue;
+    const list = codes(m.id), raw = Object.fromEntries(list.map(c => [c, c === m.def ? 1 : p[m.id][c] ?? 1])), mono = monotone(m.id, list, raw);
+    out[m.id] = Object.fromEntries(Object.keys(p[m.id]).map(c => [c, mono[c]]));
+  }
+  return out;
+};
 
 async function measureAll(list, n, from, rim) {
   const { Worker } = await import('node:worker_threads');
@@ -140,10 +152,18 @@ const { isMainThread, parentPort, workerData } = await import('node:worker_threa
 if (!isMainThread) parentPort.on('message', ([id, code, night, l, dark]) => parentPort.postMessage([id, code, night, l, dark, cell(night, id ? { [id]: code } : {}, l, workerData.n, workerData.from, workerData.rim && !dark)]));
 else if (import.meta.url === `file://${process.argv[1]}`) {
   const flag = (k, d) => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
+  if (process.argv.includes('--reprice')) {
+    // Round nineteen: write mods/prices.js from the cells in mods-fit.json without riding again, and list each factor the monotone pass moved.
+    const { writeFile, readFile } = await import('node:fs/promises');
+    const all = JSON.parse(await readFile(new URL('./mods-fit.json', import.meta.url), 'utf8')), f = fit(all.cells), was = fitted(f), now = prices(f);
+    for (const id of Object.keys(now)) for (const c of Object.keys(now[id])) if (now[id][c] !== was[id][c]) console.log(`${id} ${c}: ${was[id][c]} -> ${now[id][c]}`);
+    await writeFile(new URL('./mods/prices.js', import.meta.url), `// Each knob step's factor on a night's embers. Written by mods-fit.mjs from measured play (round seventeen); hand-set where the bots\n// cannot measure (HAND in mods-fit.mjs). Do not edit by hand: run node experiments/lantern/mods-fit.mjs --write.\nexport const PRICE = ${JSON.stringify(now)};\n`);
+    process.exit(0);
+  }
   const n = Number(flag('seeds', 80)), rim = flag('rim', '1') !== '0', only = flag('only', '')?.split(',').filter(Boolean);
   const pickd = STEPS.filter(([id]) => !only.length || only.includes(id)), list = [[null, null], ...pickd, ...(pickd.some(([id]) => LIGHT.includes(id)) ? [[null, null, true], ...pickd.filter(([id]) => LIGHT.includes(id)).map(([id, code]) => [id, code, true])] : [])];
   const t0 = Date.now(), cells = await measureAll(list, n, 1, rim), f = fit(cells);
-  const { PRICE } = await import('./mods/prices.js?v=4');
+  const { PRICE } = await import('./mods/prices.js?v=5');
   console.log(`${n} seeds a cell, rim ${rim ? 'on' : 'off'}, ${list.length} steps, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   console.log('| Knob | Step | clear (new/owner, nights 1, 10, 25, 50) | embers/min at ×1 (new, nights 1-50) | pay | risk | factor | was |');
   console.log('|---|---|---|---|---|---|---|---|');

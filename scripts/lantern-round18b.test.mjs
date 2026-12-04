@@ -5,12 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import * as S from '../experiments/lantern/sim.js?v=26';
+import * as S from '../experiments/lantern/sim.js?v=27';
 import { nightAt, NIGHT_TABLE } from '../experiments/lantern/nights.js?v=2';
-import * as M from '../experiments/lantern/mods/index.js?v=5';
+import * as M from '../experiments/lantern/mods/index.js?v=6';
 import * as U from '../experiments/lantern/unlocks.js?v=2';
-import * as X from '../experiments/lantern/extras.js?v=1';
-import { tables } from '../experiments/lantern/words.js?v=31';
+import * as X from '../experiments/lantern/extras.js?v=2';
+import { tables } from '../experiments/lantern/words.js?v=32';
 
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
 
@@ -103,7 +103,7 @@ test('knobs for knobs: identity at their defaults, halves between steps, links u
     assert.ok(M.reward(big) <= 100 && M.reward(big) >= 0.01, `reward ${M.reward(big)}`);
     assert.ok(M.ladder('pace').length > M.codes('pace').length, 'Finer steps adds halves to the ladder');
     M.setMeta({ reach: 99, floor: -5, cap: 1e9 });
-    assert.deepEqual({ ...M.meta() }, { reach: 4, fine: false, floor: 0.001, cap: 1e6 }, 'setMeta clamps what it is given');
+    assert.deepEqual({ ...M.meta() }, { reach: 4, fine: false, floor: -1, cap: 1e6 }, 'setMeta clamps what it is given');
   } finally { M.setMeta(M.META_DEF); }
   assert.deepEqual({ ...M.meta() }, { ...M.META_DEF });
 });
@@ -113,7 +113,7 @@ test('page knobs: a valid default, a name and a rule in both languages, a name f
     assert.ok(k.steps.includes(k.def) && new Set(k.steps).size === k.steps.length, `${id} steps`);
     for (const l of ['en', 'tr']) {
       assert.ok(tables[l][`lk_${id}`] && tables[l][`lkw_${id}`], `${l} names ${id}`);
-      for (const c of k.steps) if (!/^(off|on|x[0-9.]+|\d+(\.\d+)?|hue\d+)$/.test(c)) assert.ok(tables[l][`lks_${id}_${c}`], `${l} names ${id}:${c}`);
+      for (const c of k.steps) if (!/^(off|on|x[0-9.]+|-?\d+(\.\d+)?|hue\d+)$/.test(c)) assert.ok(tables[l][`lks_${id}_${c}`], `${l} names ${id}:${c}`);
     }
   }
   for (const id of X.WEIRD) assert.ok(X.ALL[id], `${id} is a knob the reset puts back`);
@@ -126,7 +126,7 @@ test('page knobs: a valid default, a name and a rule in both languages, a name f
 // streak from where it was and a chevron the way it goes, two strokes; one that has not moved draws nothing more. Looks only: draw.js keeps
 // where each ember came in (a WeakMap), never in the river.
 test('Skittish: a darting ember draws its streak and chevron; a still one does not', async () => {
-  const { marks } = await import('../experiments/lantern/mods/draw.js?v=5');
+  const { marks } = await import('../experiments/lantern/mods/draw.js?v=6');
   globalThis.OffscreenCanvas ??= class { getContext() { return new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true }); } };
   const strokes = r => { let n = 0; const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (...a) => { if (k === 'stroke') n++; return k.startsWith('create') ? { addColorStop() {} } : undefined; }), set: (o, k, v) => { o[k] = v; return true; } }); marks(g, r, (x, y) => [x * 400, 800 - (y - r.s.y) * 400], 400, 1000, { bot: r.s.y - 0.3, top: r.s.y + 1.8, dpr: 2 }); return n; };
   const s = S.create(1, 12, false, [], {}), r = M.startRun(s, { skittish: 'd0.6' });

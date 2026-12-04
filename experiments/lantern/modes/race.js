@@ -5,13 +5,13 @@
 // main.js moved inside Lantern: the page draws the river and the player's boat, steers, plays the music and keeps the HUD; this
 // file runs the room, the lobby and the countdown, the bots and the results, and draws the other boats through the dark.
 // How a mode plugs in is in ../NOTES.md ("How a mode plugs in"); why Race is built this way is under "Race is a mode inside Lantern".
-import { create, step, progress, DT } from '../sim.js?v=26';
+import { create, step, progress, DT } from '../sim.js?v=27';
 import { hull } from '../looks.js?v=6';
-import { DISTANCE, SEND_MS, clamp, cleanName, roomCode, makeCode, dailySeed, countdown, decodeRoomFrame, position, ranking, places, ghostTrack, interpolate, nightForSeed, botControl, bytes } from './race-sim.js?v=11';
+import { DISTANCE, SEND_MS, clamp, cleanName, roomCode, makeCode, dailySeed, countdown, decodeRoomFrame, position, ranking, places, ghostTrack, interpolate, nightForSeed, botControl, bytes } from './race-sim.js?v=12';
 import { read, readJson, writeJson } from '../../kit/save.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
-import { t } from '../words.js?v=31';
+import { t } from '../words.js?v=32';
 
 // Save. lantern-mode-race:save is { v: 1, best: 0..100000 (the farthest crossing), name: the boat's name, played: races finished }.
 // The lab page's keys (lantern-race-best, lantern-race-name, lantern-race-played) are read once, and never written.

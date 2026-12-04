@@ -24,12 +24,15 @@ export const LOOKS = {
 };
 // kind: 'run' changes a run (priced through mods/index.js), 'look' only what is drawn, 'menu' the menus, 'none' nothing at all (the
 // useless knobs, played straight: each says what it does, and its reward is ×1).
+// Round nineteen: Knob stretch goes under ×1 (owner: "Make it go the other way, too"), squeezing every knob towards its default. Reward
+// ceiling and floor moved with the wider totals (mods/index.js FLOOR, CAP): their old steps keep their meaning (a ceiling of 5, a floor
+// of 0.2 to 0.01 that holds the total there), and the new defaults sit among them, with a lower ceiling or a floor under the debt's.
 export const BEYOND = {
   more: { kind: 'run', def: 'off', steps: ['off', '1', '2', '5', '10', '25'] },
-  stretch: { kind: 'run', def: 'x1', steps: ['x1', 'x1.5', 'x2', 'x3'] },
+  stretch: { kind: 'run', def: 'x1', steps: ['x0.25', 'x0.5', 'x0.75', 'x1', 'x1.5', 'x2', 'x3'] },
   fine: { kind: 'run', def: 'off', steps: ['off', 'on'] },
-  cap: { kind: 'run', def: '5', steps: ['5', '10', '25', '100'] },
-  floor: { kind: 'run', def: '0.2', steps: ['0.2', '0.1', '0.05', '0.01'] },
+  cap: { kind: 'run', def: '25', steps: ['5', '10', '25', '100', '1000'] },
+  floor: { kind: 'run', def: '-0.1', steps: ['0.2', '0.1', '0.05', '0.01', '-0.1', '-0.25', '-0.5', '-1'] },
   random: { kind: 'run', def: 'off', steps: ['off', 'on'] },
   colour: { kind: 'look', def: 'x1', steps: ['x1', 'invert', 'hue90', 'hue180', 'hue270'] },
   wire: { kind: 'look', def: 'off', steps: ['off', 'on'] },
@@ -45,6 +48,29 @@ export const BEYOND = {
   title: { kind: 'none', def: 'x1', steps: ['x1', 'glow', 'lower', 'backwards'] },
 };
 export const ALL = { ...LOOKS, ...BEYOND };
+// Round nineteen (a code review: after a rebirth, More nights reached night 51 and past from night 1): the highest night the menu's
+// arrows reach. Past LAST only while this life has opened night LAST (opened: lantern-night); beyond is lantern-beyond, the highest night
+// past LAST opened, kept across a rebirth; more: More nights is on. bootNight: the night the menu starts on.
+export const LAST = 50;
+export const topNight = (opened, beyond, more) => (more && opened >= LAST ? Math.max(LAST + 1, beyond) : opened);
+export const bootNight = (stage, opened, beyond, more) => (more && opened >= LAST && beyond > LAST ? beyond : stage);
+// Round nineteen (a code review: each night past 50 wrote its own lantern-best-<n>, without end): the bests of nights past LAST live in
+// one key, lantern-best-beyond, JSON [[night, percent], ...], the BEST_KEEP highest nights. Nights 1 to LAST keep lantern-best-<n>. A best a
+// save wrote before this round under lantern-best-<n> (old) is still read, and never removed.
+export const BEST_KEEP = 20;
+const pct = v => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(100, Math.floor(Number(v)))) : 0);
+export function bestList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const m = new Map();
+  for (const e of raw) if (Array.isArray(e) && Number.isSafeInteger(e[0]) && e[0] > LAST) m.set(e[0], Math.max(m.get(e[0]) ?? 0, pct(e[1])));
+  return [...m].sort((a, b) => b[0] - a[0]).slice(0, BEST_KEEP);
+}
+export const bestGet = (raw, night, old = 0) => Math.max(pct(old), bestList(raw).find(e => e[0] === night)?.[1] ?? 0);
+export function bestPut(raw, night, v) {
+  const list = bestList(raw), at = list.findIndex(e => e[0] === night);
+  if (at >= 0) list[at] = [night, Math.max(list[at][1], pct(v))]; else list.push([night, pct(v)]);
+  return bestList(list);
+}
 // The knobs the reset control puts back: every one that can make the game hard to read or to steer.
 export const WEIRD = ['colour', 'wire', 'pixel', 'flip', 'giant', 'tiles', 'menuflip', 'font', 'title', 'palette'];
 export const num = code => Number(String(code).replace(/^x/, ''));

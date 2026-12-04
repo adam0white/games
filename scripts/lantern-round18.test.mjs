@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { grade, toward } from '../experiments/kit/curve.js?v=1';
-import * as S from '../experiments/lantern/sim.js?v=26';
+import * as S from '../experiments/lantern/sim.js?v=27';
 import { NIGHT_TABLE } from '../experiments/lantern/nights.js?v=2';
 
 // The formulas sim.js used for story nights before the table (origin/main 100014a6), copied here so the table can be checked without git.
@@ -70,8 +70,8 @@ test('the story waterfall eases in: no jump in speed on entry, peak +45% about a
 
 // Stats as easy steps (round eighteen-A). Owner: "The stats are just more modifiers, no? Are they prepaid modifiers, or should we turn
 // those into ones that discount the earned embers?"
-const M = await import('../experiments/lantern/mods/index.js?v=5');
-const { policies } = await import('../experiments/lantern/policies.mjs?v=6');
+const M = await import('../experiments/lantern/mods/index.js?v=6');
+const { policies } = await import('../experiments/lantern/policies.mjs?v=7');
 // The owner's stats in the round-seventeen fit (mods-fit.mjs LOADOUTS.owner).
 const OWNER = { hearts: 2, calm: 3, wick: 3, pull: 3 };
 const ALL = { hearts: 2, barrier: 2, calm: 3, wick: 3, pull: 3 };
@@ -119,12 +119,12 @@ test('a night-50 save with bought stats: its steps play tick for tick as the sta
   for (const stats of [OWNER, ALL, { hearts: 1, barrier: 1, calm: 1, wick: 1, pull: 1 }]) for (const night of [50, 10, 2]) for (const seed of [3, 17, 101]) {
     const a = viaStats(seed, night, stats), b = viaPick(seed, night, stats);
     assert.deepEqual(ride(b, 'greedy'), ride(a, 'greedy'), `night ${night} seed ${seed} ${JSON.stringify(stats)}`);
-    assert.equal(M.reward(b.pick, stats), 1, 'the granted steps pay no discount');
+    assert.ok(near(M.reward(b.pick, stats), 1), 'the granted steps pay no discount');
     assert.ok(b.s.taken >= a.s.taken);
   }
   // A grant is per level: a step above it is priced; and only story nights take a pick at all (index.html begin()).
   assert.ok(M.reward({ pace: 'c3' }, { calm: 2 }) < 1);
-  assert.equal(M.reward({ pace: 'c2' }, { calm: 2 }), 1);
+  assert.ok(near(M.reward({ pace: 'c2' }, { calm: 2 }), 1), 'a granted step');
 });
 
 test('easy stat steps are priced under ×1, and any stack of them with hard knobs stays within the 0.2 to 5 clamp', () => {

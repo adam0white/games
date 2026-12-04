@@ -10,6 +10,8 @@ export default {
   steps: [['x0.4', 0.4], ['x0.6', 0.6], ['x0.8', 0.8], ['x1', 1], ['x1.25', 1.25], ['x1.5', 1.5], ['x2', 2]], def: 'x1', legacy: 'x1.5',
   fine: true, push: (v, m) => Math.min(3, Math.max(0.2, v ** m)),
   k: () => ({}),
+  // Round nineteen: the sim narrows its sweep for smaller rocks (sim.js step, s.rockSize).
+  start(r) { r.s.rockSize = r.v.boulders; },
   after(r) {
     const s = r.s, v = r.v.boulders;
     let grown = false;

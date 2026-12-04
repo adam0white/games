@@ -386,6 +386,17 @@ function blow(s, cause, x, y) {
   s.hearts = 0; s.over = cause; s.events.push('hit'); return true;
 }
 
+// Round nineteen: the point of the boat's path this tick, from (x0, y0) to (x1, y1), that came nearest rock k (a disc, or a log's capsule
+// of half length k.len). The distance along the path is convex, so a ternary search finds it.
+// SWEEP is the narrowest plain window: twice the smallest rock's radius (0.028) plus the boat's (BOAT 0.022).
+export const SWEEP = 0.1;
+function nearest(k, x0, y0, x1, y1) {
+  const far = t => { const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t; return Math.hypot(Math.max(0, Math.abs(k.x - x) - k.len), k.y - y); };
+  let a = 0, b = 1;
+  for (let i = 0; i < 40; i++) { const m1 = a + (b - a) / 3, m2 = b - (b - a) / 3; if (far(m1) <= far(m2)) b = m2; else a = m1; }
+  const t = (a + b) / 2;
+  return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+}
 // A dim flame below the floor must stay dim.
 const dim = (light, loss, floor) => Math.min(light, Math.max(floor, light - loss));
 
@@ -397,6 +408,8 @@ export function step(s, target) {
   spawn(s);
   s.t += DT;
   const sl = s.slow ? 0.5 : 1, flow = sl * (s.boost ? 1.8 : 1) * s.calm, v = speed(s) * DT; // flow: how fast the river passes, against its usual pace
+  // Where the boat was before this tick moved it (the sweep below).
+  const x0 = s.x, y0 = s.y;
   s.y += v * sl; s.bonus += v * (1 - sl); if (s.boost) s.extra += 8 * DT;
   const max = 0.95 * pace(s) * DT, dx = Math.max(0, Math.min(1, target)) - s.x;
   s.x += Math.max(-max, Math.min(max, dx)) + wind(s, s.y) * 0.22 * DT;
@@ -429,6 +442,11 @@ export function step(s, target) {
       s.events.push('ember');
     }
   }
+  // Round nineteen (a code review: at River speed ×3 on night 50 the boat moved about 0.21 a tick, past a rock it never touched): on a tick
+  // that moves the boat further than SWEEP and could land a blow, each rock is met where the boat's path came nearest it (nearest). A
+  // smaller boat (s.hull, the Hull knob) or smaller rocks (s.rockSize, the Boulders knob) narrow the window, and the gate with it. Every
+  // other tick measures at the boat's end point, exactly as before.
+  const sweep = !s.safe && !s.field && Math.hypot(s.x - x0, s.y - y0) > SWEEP * Math.min(1, s.hull ?? 1, s.rockSize ?? 1);
   for (const k of s.rocks) {
     if (k.vy) k.y0 += k.vy * DT * flow; // ice drifts by the stretch of river passed, so the river laid down ahead never depends on powers taken
     if (k.a) k.x = k.x0 + k.a * Math.sin(s.t * k.w + k.ph);
@@ -439,10 +457,12 @@ export function step(s, target) {
       if (k.kind === 'geyser') k.on = Math.sin(s.t * 2.4 + k.ph) > -0.2;
       if (k.kind === 'pool' && Math.hypot(k.x - s.x, k.y - s.y) < 0.16) s.x += Math.sign(k.x - s.x) * 0.3 * DT;
     }
-    const d = Math.hypot(Math.max(0, Math.abs(k.x - s.x) - k.len), k.y - s.y) - k.rad - boat(s);
+    let bx = s.x, by = s.y;
+    if (sweep && k.on) [bx, by] = nearest(k, x0, y0, s.x, s.y);
+    const d = Math.hypot(Math.max(0, Math.abs(k.x - bx) - k.len), k.y - by) - k.rad - boat(s);
     if (!k.on) continue;
     if (s.field && d < 0.012) { // the force field shoves the rock sideways, out of the boat's way, and keeps it inside the river
-      const c = centre(s, k.y0), h = half(s, k.y0), dir = Math.sign(k.x - s.x) || (k.x0 < c ? -1 : 1), move = 0.012 - d;
+      const c = centre(s, k.y0), h = half(s, k.y0), dir = Math.sign(k.x - bx) || (k.x0 < c ? -1 : 1), move = 0.012 - d;
       k.x0 = Math.max(c - h, Math.min(c + h, k.x0 + dir * move)); k.x = k.a ? k.x0 + k.a * Math.sin(s.t * k.w + k.ph) : k.x0;
       const free = e => e.got || Math.hypot(Math.max(0, Math.abs(e.x - k.x0) - k.len - k.a), e.y - k.y0) > k.rad + k.b + 0.048; // a pickup the rock is shoved onto is lost
       s.embers = s.embers.filter(free); s.powers = s.powers.filter(free);
@@ -453,10 +473,10 @@ export function step(s, target) {
       k.grazed = true; // A rock the hull touches cannot award a near miss.
       if (d < 0 && s.safe && s.pass) k.spent = true;
       if (d < 0 && !s.safe && !k.spent) {
-        const x = Math.max(k.x - k.len, Math.min(k.x + k.len, s.x));
-        const r = Math.hypot(s.x - x, s.y - k.y);
-        const atX = r ? x + (s.x - x) * k.rad / r : x;
-        const atY = r ? k.y + (s.y - k.y) * k.rad / r : k.y - k.rad;
+        const x = Math.max(k.x - k.len, Math.min(k.x + k.len, bx));
+        const r = Math.hypot(bx - x, by - k.y);
+        const atX = r ? x + (bx - x) * k.rad / r : x;
+        const atY = r ? k.y + (by - k.y) * k.rad / r : k.y - k.rad;
         if (s.pass) k.spent = true;
         if (blow(s, k.ice ? 'ice' : k.kind || 'rock', atX, atY)) return s;
       }
