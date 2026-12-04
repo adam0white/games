@@ -939,7 +939,7 @@ function frame(now) {
         if (e.t === 'snack') { floats.push({ x: e.x, y: e.y - 14, text: '+' + e.gain, age: 0 }); crunch(0.05, 0.1, 1800); save.xp = s.player.xp; hud(); }
         if (e.t === 'tongue') bits.push({ x: e.x, y: e.y, r: 16, c: '#ff7aa0', age: 0, life: 0.3, ring: true });
         if (e.t === 'life') { say(t('lifeSaved')); blip(660, 0.4, 'triangle', 0.12, 990); buzz(60); }
-        if (e.t === 'powerMiss') { say(t('nothingClose')); blip(160, 0.12, 'sine', 0.06); }
+        if (e.t === 'powerMiss') { say(t('nothingClose')); blip(160, 0.12, 'sine', 0.06); if (e.reach) bits.push({ x: e.x, y: e.y, r: e.reach / 2.6, c: '#ffffff', age: 0, life: 0.45, ring: true }); } // a pale ring out to the skill's reach: how close is close enough
         if (e.t === 'stun') { if (e.shell) { floats.push({ x: e.x, y: e.y - 24, text: t('ouch'), age: 0, c: '#cfe8ff' }); blip(180, 0.15, 'square', 0.08, 90); } bits.push({ x: e.x, y: e.y, r: 14, c: '#cfe8ff', age: 0, life: 0.5, ring: true }); }
         if (e.t === 'tired') { floats.push({ x: e.x, y: e.y - 20, text: t('phew'), age: 0, c: '#cfe8ff', big: 1.1 }); say(t('gotTired', nameVars(e.name))); blip(520, 0.25, 'sine', 0.08, 780); }
         if (e.t === 'pounce') { floats.push({ x: e.x, y: e.y - 18, text: t('pounce'), age: 0, c: '#ff8a3a', big: 1.3 }); burst(e.x, e.y, ['#e8d8a8', '#c8b070'], 8, 120, 4); blip(240, 0.18, 'sawtooth', 0.1, 420); buzz(30); }

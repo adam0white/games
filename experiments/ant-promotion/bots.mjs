@@ -15,7 +15,7 @@ import './rig-bots.mjs';
 import './cover-bots.mjs';
 import './rival-bots.mjs'; // rival wear and the eaten-animal turn
 import './evolve-bots.mjs'; // the evolving meadow (meadow.js); --mutate=meadow breaks its bounds, runs only its checks and fails
-import { SPAWN_WEIGHTS, HIDE_S, hideReady, SAME_FAST, FAST_CAP, crown, powerOf, nemesisMob, nemesisSave, cleanKnobs, TEMPERAMENT_NAMES, NEM_STEP, NEM_MAX_BONUS, NEM_PRIZE, nemWear, MOBS,
+import { START_CLEAR, SPAWN_WEIGHTS, HIDE_S, hideReady, SAME_FAST, FAST_CAP, crown, powerOf, nemesisMob, nemesisSave, cleanKnobs, TEMPERAMENT_NAMES, NEM_STEP, NEM_MAX_BONUS, NEM_PRIZE, nemWear, MOBS,
   FORMS, ANT, TOP, CONE, encounter, create, step, choose, revive, me, level, catchable, optionsFor, article, chasePace, PACE_UP, PREY, TIRE, POWER, powerFor, powerReady, POUNCE, pounces, sightOf, placeOld, OLD_EVERY, OLD_HUNT, OLD_WEAK, OLD_PRIZE, OLD_SKILL, WORLD } from './sim.js';
 const args = process.argv.slice(2).filter(a => !a.startsWith('--')), seeds = Number(args[0] ?? 20), minutes = Number(args[1] ?? 12);
 
@@ -113,6 +113,19 @@ for (const pick of [0, 1, 2]) {
 }
 assert.ok(result['wild reckless/0'].hides > 0, 'wild: strong picks use the hide');
 assert.equal(result['wild reckless/1'].hides + result['wild reckless/2'].hides, 0, 'wild: only strong picks have a hide');
+{ // a game that starts or continues: nothing stronger within START_CLEAR of the player (the distance a revive clears), and food still starts close
+  let near = 0, food = 0;
+  for (const L of [1, 6, 12, 17]) {
+    const stack = [ANT]; for (let l = 2; l <= L; l++) stack.push(FORMS.find(f => f.level === l).id);
+    for (let seed = 1; seed <= 100; seed++) {
+      const s = create(seed * 7919 + L, stack), p = s.player, F = me(s);
+      for (const m of s.mobs) { const d = Math.hypot(m.x - p.x, m.y - p.y); if (powerOf(m) > F.power && d <= START_CLEAR) near++; if (powerOf(m) < F.power && d <= START_CLEAR) food++; }
+    }
+  }
+  assert.equal(near, 0, `${near} stronger animals start within ${START_CLEAR} of the player`);
+  assert.ok(food > 400 * 4, `only ${food} weaker animals start within ${START_CLEAR} in 400 worlds`);
+  console.log(`start: 0 stronger animals within ${START_CLEAR} in 400 new worlds; ${(food / 400).toFixed(1)} weaker ones a world`);
+}
 { // one bite on a hide: alive, thrown clear, hide not ready until HIDE_S has passed
   const brute = optionsFor(1)[0], s = create(1, [ANT, brute.id], 0, SPAWN_WEIGHTS, true), big = FORMS.find(f => f.power > brute.power && f.level === 3);
   s.player.safe = 0; s.mobs.length = 0; s.mobs.push({ id: 1, f: big.id, x: s.player.x + 5, y: s.player.y, a: 0, alert: false, lost: 0, timer: 9, want: 0, walk: false, ph: 0 });
