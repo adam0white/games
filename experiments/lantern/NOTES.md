@@ -2407,7 +2407,8 @@ sits under Play, above those lines, so a night change never moves its buttons ("
 width for every night again: its 9.5em floor had lost to the new 44 px rule on the Play row (specificity), so a night change moved the
 arrows by a pixel in Turkish. The dare buttons on the menu are shorter (they were 94 px tall and pushed the foot row onto the boat at
 360x640). The stat lines no longer say "or tower climb" (`statsReady`, `statsWarn`, `gotTap`, `statsWait`, Turkish `statBought` and
-`goalStat`); the tower's own lines stay for its runs. The daily preset is the same for all from a dated switch, so old dares and boards keep their
+`goalStat`); the tower's own lines stay for its runs. Light outlines' note says "on a gentle river", not "On Gentle" (no River
+setting to name). The daily preset is the same for all from a dated switch, so old dares and boards keep their
 meaning.
 
 **Saves.** New keys: `lantern:set:sound` ('1' or '0'), `lantern-howto-seen` ('1'), `lantern-stats-paid` (a number or ''). Settings go
@@ -2438,7 +2439,8 @@ visit's notice on its side is one panel under Play on the left (it was a strip s
 menu, which is gone); `sideBySide` becomes `left`. `round thirteen`: "nothing is affordable" counts buttons neither disabled nor
 aria-disabled. `round six`: pins `tutorial.js?v=11`. `hazard round`: the gentle river comes from `lantern:set:river~def`, as a saved
 River choice is no longer read. `controls`: the new player at its end leaves How to play with Escape before
-opening Settings. `lantern` and `hazard round`: the stat lines read "next night only" and "your next night". Fixed in passing: in `first run` a trailing comment had swallowed the 320 px part's reload.
+opening Settings. `lantern` and `hazard round`: the stat lines read "next night only" and "your next night". Fixed in passing: in `first run` a trailing comment had swallowed the 320 px part's reload (the cause of its 320x200 failure).
+Assertions that an element is absent use `locator(...).count()`, not `page.$(...)` against null: see the results.
 
 **Checks.** New phone check `lantern round fifteen` (in `WITH.lantern`): menu fit in both layouts at five sizes, Experiments, mute and
 reload, Music off, one-page Settings and its bottom at five sizes, newcomer How to play, no Light button, Later night at 50 and locked,
@@ -2450,9 +2452,9 @@ dare bits, words keys once each, Light button gone) and `scripts/lantern-menu-mu
 failure (`lantern`: its crash part ran on a gentle river) was fixed and `lantern` then passed alone (`PHONE_QUICK=1`). On webkit: 30 of
 32; `lantern` (the same fixes) then passed alone, and `round twelve` (0 rock-frames under the HUD at 360x640 in 240 frames, the sampling
 flake origin/main also shows on chromium) passed on a rerun. On origin/main each part of `lantern round fifteen` was run on its own
-(a try per part): parts 1 to 6 and 8 to 13 fail there. Part 7 (no Light button) is
-shown from origin's source, which builds `#pulseBtn`: running it there ended the check process with SIGKILL twice, each time with the
-machine's load at 33 to 42 from other work; the cause is unresolved. Parity: P1 40 of 332,004 ticks differ, all stage 2 at tick 0 (night
+(a try per part): parts 1 to 6 and 8 to 13 fail there. Part 7 (no Light button) first ended the check
+process with SIGKILL (exit 137) on origin, with the machine's load at 33 to 42: its `assert.equal(await page.$('#pulseBtn'), null)` failed
+and Node formatted the element handle in the failure message. Every absent-element assertion now counts a locator; PART7 Parity: P1 40 of 332,004 ticks differ, all stage 2 at tick 0 (night
 2 eased, by design); P2 240 of 240. `bots.mjs 30`, `first-minute.mjs` and the five mode bots (Duet, Flame, Race, Spark 47 s, Tide) pass.
 
 **Seen, not changed.** At 320x568 the kit's "More games" link and, on a dare link, the foot row, and at 206x458 the first tiles, sit

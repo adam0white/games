@@ -755,7 +755,7 @@ const GAMES = {
     // The Music switch (the score from the lab's Lantern Song): on at first, kept when turned off, and the same setting in Settings and on the
     // card. Round fifteen moved it off the menu (owner: "Move the music button out of the main menu").
     const musicRow = v => `#setRows [data-setting="music"] [data-value="${v}"]`;
-    assert.equal((await state()).music, true); assert.equal(await page.$('#menu button.music'), null, 'no music button on the menu');
+    assert.equal((await state()).music, true); assert.equal(await page.locator('#menu button.music').count(), 0, 'no music button on the menu');
     await page.click('#toSettings'); await page.click(musicRow('0')); assert.equal((await state()).music, false); assert.equal((await saved())['lantern-music'], '0'); assert.equal(await page.textContent('#card button.music'), 'Music: off'); await page.click('#settings .back');
     await page.reload(); assert.equal((await state()).music, false, 'off is kept'); await page.click('#toSettings'); await page.click(musicRow('1')); assert.equal((await saved())['lantern-music'], '1'); assert.equal((await state()).music, true); await page.click('#settings .back');
     // The ember melody (kit/music.js, 2026-11-24): with the music on, each ember plays the next note of the night's melody, on the score's
@@ -2526,7 +2526,7 @@ const GAMES = {
         const r = await at(f), secs = (r.ahead - 0.06) / 0.65;
         assert.ok(r.lit && secs >= MAIN[`${w}x${h}`][f] - 0.02 && (f < 1 || secs > MAIN[`${w}x${h}`][f] + 0.1), `${w}x${h} at ${f * 100}% flame: ${secs.toFixed(2)} s of warning against main's ${MAIN[`${w}x${h}`][f]} s`);
       }
-      assert.equal(await page.$('#pulseBtn'), null, `${w}x${h}: no light button (removed in round fifteen)`);
+      assert.equal(await page.locator('#pulseBtn').count(), 0, `${w}x${h}: no light button (removed in round fifteen)`);
     }
     await page.setViewportSize({ width: 390, height: 844 });
     // Past the light's edge a stone keeps its glinting rim: at 20% flame a rock 1.25 widths ahead shows a bright edge in the dark.
@@ -2629,7 +2629,7 @@ const GAMES = {
     // 5. Settings is one page: no River, After a lost heart, Ice look or More settings; Credits is in it; Steering feel is on Controls.
     const rows = await page.evaluate(() => [...document.querySelectorAll('#settings [data-setting]')].map(p => p.dataset.setting));
     assert.deepEqual(rows, ['lamp', 'outline', 'music', 'sound', 'haptics', 'howto'], 'the Settings rows');
-    assert.equal(await page.$('#setMore'), null, 'no More settings'); assert.ok(await page.isVisible('#toCredits'), 'Credits is in Settings');
+    assert.equal(await page.locator('#setMore').count(), 0, 'no More settings'); assert.ok(await page.isVisible('#toCredits'), 'Credits is in Settings');
     await page.click('#toView'); await until(page, () => window.lanternState().screen === 'controls', 'Controls');
     assert.ok(await page.isVisible('#ctlRows [data-setting="gain"]'), 'Steering feel is on Controls');
     // The bottom is honest at each size: no fade over content that fits, and content that does not fit scrolls to Back.
@@ -2652,7 +2652,7 @@ const GAMES = {
     await page.click('#toSettings'); await page.click('#setRows [data-setting="howto"] [data-value="1"]'); await page.reload(); await until(page, () => window.lanternState().screen === 'tutor', 'the setting brings How to play back');
     // 7. No Light button in a run.
     await open(); await menuUp(); await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run');
-    assert.equal(await page.$('#pulseBtn'), null, 'no Light button in a run');
+    assert.equal(await page.locator('#pulseBtn').count(), 0, 'no Light button in a run');
     // 8. Later night at the last night, and at the last open one, says why.
     await open({ ...returning, 'lantern-night': String(50) }); await menuUp(); await page.evaluate(() => { while (document.getElementById('more').getAttribute('aria-disabled') !== 'true' && !document.getElementById('more').disabled) document.getElementById('more').click(); });
     await page.click('#more', { force: true }); assert.equal(await page.textContent('#nightWhy'), 'Night 50 is the last night.', 'Later night at night 50 says why');
@@ -2681,7 +2681,7 @@ const GAMES = {
     assert.match(await page.textContent('#againSpend'), /Not enough embers/, 'a short buy-again says why');
     // 12. Spark: the near-rock label for every player, with no setting to find. Before, it showed only when no sound ran; here the sound
     // context reports running and the label must still name the rock.
-    assert.equal(await page.$('#settings [data-setting="sparkLabel"]'), null, 'no Spark label setting');
+    assert.equal(await page.locator('#settings [data-setting="sparkLabel"]').count(), 0, 'no Spark label setting');
     const loud = await page.context().browser().newContext({ viewport: size0 });
     try {
       await loud.addInitScript(() => { const A = window.AudioContext || window.webkitAudioContext; if (A) Object.defineProperty(A.prototype, 'state', { get: () => 'running', configurable: true }); });
@@ -3090,7 +3090,7 @@ const GAMES = {
     // 14. (The light button's corner and name: the button left in round fifteen.)
     for (const view of ['2d', '3d', 'first']) {
       await open(page, 'en', { ...returning, 'lantern-view': view, 'lantern-steer': 'press', 'lantern-steer-independent': '1', 'lantern-pulsed': '' }); await play(page); await safe(page); await sleep(800);
-      assert.equal(await page.$('#pulseBtn'), null, `${view}: no light button (round fifteen)`);
+      assert.equal(await page.locator('#pulseBtn').count(), 0, `${view}: no light button (round fifteen)`);
       if (view === 'first') { // 19. A stone that can still touch the hull but is off the first-person screen shows as a wedge at the edge.
         const marks = await page.evaluate(async () => { const s = window.lanternSim(), k = s.rocks.find(k => !k.ice && !k.kind) ?? s.rocks[0]; let m = []; for (let i = 0; i < 20; i++) { k.x = k.x0 = s.x - 0.09; k.y = k.y0 = s.y + 0.02; k.a = 0; if (!s.rocks.includes(k)) s.rocks.push(k); await new Promise(d => requestAnimationFrame(d)); m = window.lanternBeside ?? null; } return m; });
         assert.ok(Array.isArray(marks) && marks.length >= 1 && marks[0][0] < 40, `first person: a stone beside the hull shows as a wedge at the left edge (${JSON.stringify(marks)})`);
@@ -3235,7 +3235,7 @@ const GAMES = {
     const again = await page.evaluate(() => { const b = document.getElementById('againStats'); return { shown: !document.getElementById('againRow').hidden, disabled: b.getAttribute('aria-disabled') === 'true', pressed: b.getAttribute('aria-pressed'), text: b.textContent }; });
     assert.ok(again.shown && again.disabled && again.pressed === 'false' && /You have \d+ embers: \d+ more needed\.$/.test(again.text), `the same stats cannot be bought (${JSON.stringify(again)})`);
     // 10. (The light button's tip: the button and its tip left in round fifteen.)
-    assert.equal(await page.$('#pulseTip'), null, 'no light button tip');
+    assert.equal(await page.locator('#pulseTip').count(), 0, 'no light button tip');
     await page.setViewportSize(first);
   },
   async 'lantern round ten'(page) {

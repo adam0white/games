@@ -27,7 +27,7 @@ export const tables = {
     hapticsWhat: 'A short vibration when the boat takes a hit, where supported.',
     set_outline: 'Hazard outlines',
     set_ice: 'Ice look', ice_shard: 'Jagged', ice_round: 'Round', iceWhat: 'How ice floes are drawn. Both hit the boat the same.',
-    outlineWhat: 'Rocks and ice get a pale rim. On Gentle, water breaks warn of rocks and reeds ahead.',
+    outlineWhat: 'Rocks and ice get a pale rim. On a gentle river, water breaks warn of rocks and reeds ahead.',
     fade: 'Flame low. Catch an ember.',
     litHello: 'Your flame lights the river ahead. Catch embers to see farther.', // the flame-light experiment (?light=flame), NOTES 2026-12-01
     set_hit: 'After a lost heart', hit_pass: 'Pass through', hit_short: 'Short', // owner calls, 2026-12-01
