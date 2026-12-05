@@ -31,8 +31,12 @@ const TREE = [
   [['Yeti', 'quad', '#e9f1f7', '#b0c2d0', '#7fb0d6', { wide: 1, arms: 1, mane: 1 }], ['Griffin', 'bird', '#c99a3a', '#8a6218', '#f6f6f0', { four: 1, whiteHead: 1, longTail: 1 }], ['Basilisk', 'snake', '#3aa87a', '#1c6a48', '#f2d63a', { crest: 1, long: 1 }]],
   [['Dragon', 'bird', '#c0271f', '#7a120e', '#f2b63a', { membrane: 1, horns: 1, longTail: 1 }], ['Thunderbird', 'bird', '#2a6fd9', '#163f8a', '#f2e23a', { crest: 1, longTail: 1 }], ['Hydra', 'snake', '#6a44c0', '#3a2278', '#c6f23a', { heads: 3, long: 1 }]],
 ];
+// The top is flatter (owner, 2026-12-05: "got harder since I last played"; he now plays levels 15 to 17). An animal's sight and the
+// bites a promotion needs both grew with every level, in a meadow that stays the same size. Both now stop growing at level 12.
+// Animals of level 12 and below are unchanged, so a player below level 10 meets nothing different.
+export const SIGHT_TOP = 12, NEED_TOP = 12;
 const form = (level, name, kind, c, d, e, f, power, speed, stealth, trait, role) =>
-  ({ level, name, kind, c, d, e, f, power, speed: SPEED[speed], pace: speed, stealth, trait, role, r: level ? 9 + level * 1.2 : 6.5, range: level ? 110 + 4 * level : 70 });
+  ({ level, name, kind, c, d, e, f, power, speed: SPEED[speed], pace: speed, stealth, trait, role, r: level ? 9 + level * 1.2 : 6.5, range: level ? 110 + 4 * Math.min(level, SIGHT_TOP) : 70 });
 export const FORMS = [
   form(0, 'Aphid', 'bug', '#a8d66a', '#6a9a34', '#e6f2c6', { fat: 1 }, 3, 'slow', 1, '', 'food'),
   form(0, 'Mite', 'bug', '#d66a6a', '#8a2c2c', '#f2c6c6', { legs: 8, fat: 1, bare: 1 }, 5, 'fast', 1, '', 'food'),
@@ -46,7 +50,7 @@ TREE.forEach((row, i) => row.forEach((t, j) => {
 }));
 FORMS.forEach((f, i) => { f.id = i; });
 export const optionsFor = level => FORMS.filter(f => f.level === level + 1);
-export const needFor = level => 8 + level;
+export const needFor = level => 8 + Math.min(level, NEED_TOP); // flat from level 12 (2026-12-05): the last levels asked for up to 26 bites in lives that last about 50 s
 export const article = name => (/^[AEIOU]/.test(name) ? 'an ' : 'a ') + name;
 
 // The contact rule, as the owner wrote it. `alert` means the mob has noticed the player.
@@ -213,6 +217,11 @@ export const pounces = (M, F) => F.role === 'runner' && M.pace !== 'slow';
 // keeps its prey in mind once it has turned away and gives up later. It then stays full for 70 s, so the meadow is not
 // emptied of the player's food: shorter rests (10 to 40 s) gave 50 to 95 kills a minute and cut careful bots' levels.
 export const PREY = { run: 1, lunge: 1.3, close: 2.5, sight: 1, give: 8, fed: 70 };
+// Hunters get hunted (owner, 2026-12-05: "when someone is hunting you, it should be likely for someone else to hunt your hunter").
+// An animal that is chasing the player is prey to any stronger animal near it: from further away (box and sight), from any side,
+// at any level gap, and even when that animal has just eaten. The hunter then runs from it and forgets the player for `rest` seconds.
+// The rival and old animals take no part, as with all animal-on-animal hunting. No random numbers are used.
+export const RESCUE = { box: 330, sight: 1.5, rest: 3, keep: 6 }; // keep: how long the stronger animal stays on a hunter that has broken off
 // A hunter tires (owner, 2026-11-23: Wild "makes things impossible"; a hunter should slow down with time or stop after you run a while).
 // A stronger animal chases the player at full pace for `fresh` seconds, slows evenly to `slow` of its pace by `spent` seconds, then
 // gives up and cannot notice the player for `rest` seconds. Time not spent chasing wins the breath back. The rival does not tire:
@@ -348,7 +357,7 @@ export function step(s, input) {
     const T = m.nem ? TEMPERAMENTS[N.knobs.temperament] : null, power = powerOf(m);
     const [far, half] = sightOf(M), range = M.range * far * (T ? T.sight : 1) * (m.old && !(m.hunt > 0) && !m.alert && power > F.power ? OLD_DIM : 1), cone = Math.min(Math.PI, half * (T ? T.cone : 1));
     if (m.fx && (m.fx.t -= dt * (M.shake || 1)) <= 0) m.fx = null; // meadow: M.shake also wears off a skill sooner
-    if (m.winded > 0) m.winded -= dt;
+    if (m.winded > 0) m.winded -= dt; if (m.hunted > 0) m.hunted -= dt;
     if (m.spring > 0) m.spring -= dt; if (m.pounce > 0) m.pounce -= dt;
     if (m.stun > 0) m.stun -= dt * (M.shake || 1); // meadow: an evolved animal shakes off a stun sooner
     const hid = C && (m.alert || m.hunt > 0 || d < range * F.stealth + F.r) && hidden(C, m, p, (M.r + F.r) * (M.look || 1)); // meadow: M.look, it looks into grass. cover: a rock between, or creeping in grass
@@ -367,9 +376,14 @@ export function step(s, input) {
       const was = m.chase; m.chase = m.fear = null; let bc = Infinity, bf = Infinity;
       if (M.level >= 1) for (const o of s.mobs) {
         if (o === m || o.gone || o.nem || o.old) continue; const O = FORMS[o.f], op = powerOf(o); if (op === power || O.level < 1) continue;
-        const ex = o.x - m.x, ey = o.y - m.y; if (ex > 220 || ex < -220 || ey > 220 || ey < -220) continue; const e = Math.hypot(ex, ey);
+        const hot = RESCUE.box > 0 && op < power && (o.hunted > 0 || o.alert && op > F.power), box = hot || o.chase === m ? Math.max(220, RESCUE.box) : 220; // hot: o is hunting the player
+        const ex = o.x - m.x, ey = o.y - m.y; if (ex > box || ex < -box || ey > box || ey < -box) continue; const e = Math.hypot(ex, ey);
         if (op > power) { if (o.chase === m && e < bf) { bf = e; m.fear = o; } }
-        else if (!(m.fed > 0) && M.level - O.level <= 2 && e < M.range * PREY.sight && e < bc && (o === was || Math.abs(wrap(Math.atan2(ey, ex) - m.a)) < CONE) && !(C && hidden(C, m, { x: o.x, y: o.y, v: o.v, speed: O.speed }, M.r + O.r))) { bc = e; m.chase = o; }
+        else if ((hot ? e < M.range * RESCUE.sight : !(m.fed > 0) && M.level - O.level <= 2 && e < M.range * PREY.sight && (o === was || Math.abs(wrap(Math.atan2(ey, ex) - m.a)) < CONE)) && e < bc && !(C && hidden(C, m, { x: o.x, y: o.y, v: o.v, speed: O.speed }, M.r + O.r))) { bc = e; m.chase = o; }
+      }
+      if (m.fear && m.alert && power > F.power) { // a hunter that is hunted itself breaks off the player
+        if (!(m.hunted > 0)) { s.rescued = (s.rescued || 0) + 1; s.events.push({ t: 'rescue', id: m.id, name: M.name, by: FORMS[m.fear.f].name, x: m.x, y: m.y }); }
+        m.alert = false; m.hunt = 0; m.pounce = 0; m.winded = Math.max(m.winded || 0, RESCUE.rest); m.hunted = RESCUE.keep;
       }
       m.chaseFor = m.chase && m.chase === was ? (m.chaseFor || 0) + 0.2 : 0;
       if (m.chaseFor > PREY.give) { m.chase = null; m.fed = 5; } // gives up on prey it cannot catch

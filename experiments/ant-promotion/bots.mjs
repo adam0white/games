@@ -330,6 +330,30 @@ console.log('powers: every promoted animal has one; sting, leap, shell, roar, di
   console.log(`stronger animals keep up with a boosted runner (fast ones ${Math.round((PACE_UP - 1) * 100)}% faster); hunters run at full speed`);
 }
 
+// 2026-12-05: hunters get hunted (RESCUE). An animal chasing the player is prey to a stronger animal near it, from any side,
+// at any level gap and even when that animal has just eaten; it then drops the player. Old animals are left alone.
+// The same scene with the rule switched off (box 0) must leave the hunter on the player: that is the known bad case.
+{
+  const { RESCUE } = await import('./sim.js');
+  const scene = (edit = () => {}) => {
+    let st = [ANT]; for (let l = 1; l < 9; l++) st = [...st, optionsFor(l)[2].id];
+    const s = create(3, st, 0, SPAWN_WEIGHTS, false, null, [], { cover: false }), p = s.player, F = me(s); p.x = 1000; p.y = 1000; p.safe = 0;
+    const H = FORMS.find(f => f.level === 10 && f.role === 'sneak'), R = FORMS.find(f => f.level === 14 && f.role === 'brute'), blank = { lost: 0, timer: 99, want: 0, walk: false, ph: 0 };
+    const hunter = { ...blank, id: 1, f: H.id, x: 1200, y: 1000, a: Math.PI, alert: true }, saver = { ...blank, id: 2, f: R.id, x: 1200, y: 1000 + 150, a: Math.PI / 2, alert: false, fed: 50 }; // the saver looks away and has just eaten
+    assert.ok(H.power > F.power && R.power > H.power && R.level - H.level > 2 && saver.fed > 0, 'the scene: behind the saver, past the old level gap, and the saver is full');
+    s.mobs = [hunter, saver]; s.tick = (12 - saver.id % 12) % 12; edit(hunter, saver); const seen = []; // the saver looks first
+    for (let i = 0; i < 30 && !s.dead; i++) { step(s, null); seen.push(...s.events.filter(e => e.t === 'rescue')); s.events.length = 0; }
+    return { s, hunter, saver, seen };
+  };
+  const on = scene(); assert.ok(!on.s.dead && !on.hunter.alert && on.saver.chase === on.hunter && on.hunter.fear === on.saver, 'a stronger animal takes the hunter, and the hunter drops the player');
+  assert.equal(on.seen.length, 1, 'the page is told once'); assert.equal(on.seen[0].by, FORMS[on.saver.f].name); assert.equal(on.s.rescued, 1);
+  const box = RESCUE.box; RESCUE.box = 0; const off = scene(); RESCUE.box = box;
+  assert.ok(off.hunter.alert && !off.saver.chase && !off.seen.length, 'with the rule off the hunter stays on the player (the old behaviour)');
+  const old = scene(h => { h.old = true; }); assert.ok(old.hunter.alert && !old.saver.chase, 'an old animal is never taken');
+  const calm = scene(h => { h.alert = false; h.a = 0; h.winded = 99; }); assert.ok(!calm.saver.chase && !calm.seen.length, 'an animal that is not hunting the player is prey only under the old rules');
+  console.log('hunters get hunted: a stronger animal near an animal that is chasing the player takes it; off, old and calm cases hold');
+}
+
 { // each species has its own sight (note #148): who notices the player at a given angle and share of the plain sight distance
   const notices = (name, angle, share, f = FORMS.find(f => f.name === name)) => {
     const s = create(1, stackTo(FORMS.find(f => f.level === Math.max(1, FORMS.find(f => f.name === name).level - 1)))), p = s.player, F = me(s), d = (f.range * F.stealth) * share; p.safe = 0;

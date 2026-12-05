@@ -29,11 +29,11 @@ export const SKILLS = {
   'Fire Ant': { label: 'Colony', cd: 13, reach: 180, use: c => within(c, 180, weak(c)).length && mine(c, 2.5), tick(c, dt) { for (const m of within(c, 180, weak(c))) shove(m, c.p.x, c.p.y, -Math.min(110 * dt, Math.hypot(m.x - c.p.x, m.y - c.p.y))); } },
   Spider: { label: 'Web', cd: 13, use: c => zone(c, 'web', 100, 8) },
   // level 3
-  Scorpion: { label: 'Sting', cd: 14, reach: 140, use(c) { const m = nearest(c, 140, strong(c)); return m && put(m, { t: 7, sap: 25 }); } },
-  Wasp: { label: 'Numbing sting', cd: 11, reach: 130, use(c) { const m = nearest(c, 130, strong(c)); return m && put(m, { t: 5, harmless: 1, k: 0.5 }); } },
+  Scorpion: { label: 'Sting', cd: 14, reach: 190, use(c) { const m = nearest(c, 190, strong(c)); return m && put(m, { t: 7, sap: 25 }); } },
+  Wasp: { label: 'Numbing sting', cd: 11, reach: 190, use(c) { const m = nearest(c, 190, strong(c)); return m && put(m, { t: 5, harmless: 1, k: 0.5 }); } },
   Mantis: { label: 'Ambush', cd: 13, use: c => mine(c, 5, { eatUp: 10, when: 'still', hidden: 'still' }) },
   // level 4
-  Crab: { label: 'Pinch', cd: 12, reach: 110, use(c) { const m = nearest(c, 110, strong(c)); if (!m) return 0; put(m, { t: 3, harmless: 1, blind: 1, held: 1 }); return mine(c, 3, { at: m }); },
+  Crab: { label: 'Pinch', cd: 12, reach: 150, use(c) { const m = nearest(c, 150, strong(c)); if (!m) return 0; put(m, { t: 3, harmless: 1, blind: 1, held: 1 }); return mine(c, 3, { at: m }); },
     tick(c) { const m = c.p.fx.at, d = (FORMS[m.f].r + c.F.r) * 0.95; if (m.gone || !m.fx) return; m.x = clamp(c.p.x - Math.cos(c.p.a) * d, 0, WORLD); m.y = clamp(c.p.y - Math.sin(c.p.a) * d, 0, WORLD); } },
   Mouse: { label: 'Crumb', cd: 12, reach: 280, use(c) { const it = item(c, 'crumb', 6); all(within(c, 280, weak(c)), { t: 6, go: 'to', at: it, blind: 1, k: 0.8 }); return 1; } },
   Frog: { label: 'Tongue', cd: 7, reach: 150, use(c) { const m = nearest(c, 150, m => weak(c)(m) && ahead(c, 0.9)(m)); if (!m) return 0; c.s.events.push({ t: 'tongue', x: m.x, y: m.y }); eatMob(c.s, m); return 1; } },
@@ -84,11 +84,11 @@ export const SKILLS = {
   // level 16
   'T-Rex': { label: 'Quake', cd: 13, reach: 340, use: c => all(within(c, 340), { t: 3, noturn: 1 }) },
   Raptor: { label: 'Turn the herd', cd: 13, reach: 380, use: c => all(within(c, 380, m => weak(c)(m) && m.alert), { t: 3.5, go: 'to', at: c.p, k: 0.9 }) },
-  Pterodactyl: { label: 'Carry off', cd: 14, reach: 140, use(c) { const m = nearest(c, 140, strong(c)); if (!m) return 0; const a = Math.atan2(WORLD / 2 - c.p.y, WORLD / 2 - c.p.x); move(m, Math.cos(a) * 750, Math.sin(a) * 750); return put(m, { t: 1, blind: 1 }); } },
+  Pterodactyl: { label: 'Carry off', cd: 14, reach: 220, use(c) { const m = nearest(c, 220, strong(c)); if (!m) return 0; const a = Math.atan2(WORLD / 2 - c.p.y, WORLD / 2 - c.p.x); move(m, Math.cos(a) * 750, Math.sin(a) * 750); return put(m, { t: 1, blind: 1 }); } },
   // level 17
   Yeti: { label: 'Bitter cold', cd: 15, reach: 260, use(c) { const list = within(c, 260, m => strong(c)(m) && !m.nem); for (const m of list) { m.alert = false; m.hunt = 0; m.tire = TIRE.fresh; m.winded = 4; } return list.length; } },
   Griffin: { label: 'Glide', cd: 15, use: c => mine(c, 4, { untouch: 1 }) },
-  Basilisk: { label: 'Dread stare', cd: 13, reach: 280, use(c) { const list = within(c, 280, m => strong(c)(m) && ahead(c, 0.8)(m)); for (const m of list) m.want = m.a = Math.atan2(m.y - c.p.y, m.x - c.p.x); return all(list, { t: 3, noturn: 1, k: 0.3, blind: 1 }); } },
+  Basilisk: { label: 'Dread stare', cd: 13, reach: 280, use(c) { const list = within(c, 280, strong(c)); for (const m of list) m.want = m.a = Math.atan2(m.y - c.p.y, m.x - c.p.x); return all(list, { t: 3, noturn: 1, k: 0.3, blind: 1 }); } }, // all round since 2026-12-05: a player running from a hunter has it behind, so 'ahead' missed
   // level 18
   Dragon: { label: 'Fire breath', cd: 15, reach: 200, use(c) { const list = within(c, 200, m => weak(c)(m) && ahead(c, 0.55)(m) && !m.nem && !m.old).slice(0, 3); for (const m of list) cook(c.s, m); return list.length; } },
   Thunderbird: { label: 'Whirlwind', cd: 14, reach: 250, use: c => within(c, 250, weak(c)).length && mine(c, 4),
