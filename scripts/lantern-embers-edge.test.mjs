@@ -78,13 +78,14 @@ test('E2: the sim never takes out an ember once it is drawn: no ghost at all, ex
 
 // Boulders still takes out a few shown embers near the boat (about 2 a minute at ×2.94 on night 5): its after() checks every rock where
 // it is now, so a swinging rock can cover an old ember when a new rock grows (mods/boulders.js; the views fade those out as ghosts).
-test('E3: Boulders near its ceiling (×2.94 at Knob stretch ×4) takes out no drawn ember when a row is laid', () => {
-  M.setMeta({ reach: 4, fine: false });
+// Round twenty-two: Knob stretch ×3 adds Boulders ×2.9 (it no longer stretches ×2 to ×2.94).
+test('E3: Boulders near its ceiling (×2.9 at Knob stretch ×3) takes out no drawn ember when a row is laid', () => {
+  M.setMeta({ reach: 3, fine: false });
   try {
     for (const night of [5, 50]) for (const seed of [1, 2, 3, 4]) {
-      const s = create(seed, night, false, [], {}), r = M.startRun(s, { boulders: 'x2' });
-      assert.ok(r.v.boulders > 2.9, `Boulders ×2 stretched near its ceiling: ${r.v.boulders}`);
-      const w = watch(seed, night, { boulders: 'x2' });
+      const s = create(seed, night, false, [], {}), r = M.startRun(s, { boulders: 'x2.9' });
+      assert.ok(r.v.boulders > 2.85, `Boulders near its ceiling: ${r.v.boulders}`);
+      const w = watch(seed, night, { boulders: 'x2.9' });
       assert.deepEqual(w.blinks, [], `night ${night} seed ${seed}`);
       assert.deepEqual(w.byRow, [], `night ${night} seed ${seed}: shown embers a new row took out (dy)`);
     }

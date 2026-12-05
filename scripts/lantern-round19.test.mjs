@@ -20,39 +20,17 @@ const paid = M.paid ?? (x => x);
 // s1.6 at stretch 4 priced ×39.06 with its slide stopped at 2 s. The price now follows the value after the bound.
 // Round nineteen's pricing work then made steps that a bound brings to one value the same night: they take the lowest of their factors,
 // held a hundredth apart (mods/index.js ladderPrices).
-test('1: a stretched step is priced by the value it really gets; steps a bound brings together cost about the same', () => {
+// Round twenty-two (owner: "extending the knobs actually extended them instead of multiplying their existing values"): Knob stretch no
+// longer moves a listed step. Each listed step plays its own value at its ×1 price at every stretch; stretch adds or removes end steps
+// (scripts/lantern-round22.test.mjs). This replaces the round-nineteen test of stretched values and prices, changed on purpose.
+test('1: a listed step plays its own value at its ×1 price at every Knob stretch step', () => {
   try {
-    M.setMeta({ reach: 4 });
-    assert.ok(M.price('ice', 's1.6') < 4, `ice s1.6 at stretch 4: ×${M.price('ice', 's1.6')}`);
-    // Hull ×1.5 to ×3 all stop at ×4 size at stretch 4: they cost what h3 costs to get there, a hundredth apart.
-    assert.ok(Math.abs(M.price('hull', 'h3') - Math.round(100 * PRICE.hull.h3 ** (Math.log(4) / Math.log(3))) / 100) <= 0.05 + 1e-9, `hull h3 stops at ×4 size: ×${M.price('hull', 'h3')}`);
+    const at1 = Object.fromEntries(M.MODS.map(m => [m.id, Object.fromEntries(M.codes(m.id).map(c => [c, [JSON.stringify(M.runValue(m.id, c)), M.price(m.id, c)]]))]));
     for (const R of [0.25, 0.5, 0.75, 1.5, 2, 3, 4]) {
       M.setMeta({ reach: R });
-      for (const m of M.MODS) {
-        const list = M.codes(m.id).filter(c => c !== m.def && !M.grantOf(m.id, c));
-        for (const a of list) for (const b of list) if (a < b && JSON.stringify(M.runValue(m.id, a)) === JSON.stringify(M.runValue(m.id, b))) {
-          // A hundredth a step apart, half steps (Finer steps) counted.
-          const gap = Math.abs(list.indexOf(a) - list.indexOf(b)) * 0.02 + 1e-9;
-          assert.ok(Math.abs(M.price(m.id, a) - M.price(m.id, b)) <= gap, `${m.id} ${a} and ${b} play the same at stretch ${R}: ×${M.price(m.id, a)} and ×${M.price(m.id, b)}`);
-        }
-        // Each takes the factor of the step that plays the same with the least stretch (want), moved only as far as the steps nearer the
-        // default push it, give or take the hundredths that hold them apart: never further from ×1 than the furthest want so far.
-        const want = {};
-        for (const c of list) {
-          const same = list.filter(q => JSON.stringify(M.runValue(m.id, q)) === JSON.stringify(M.runValue(m.id, c)));
-          const q = same.reduce((a, b) => (Math.abs(Math.log(M.reachOf(m.id, b))) < Math.abs(Math.log(M.reachOf(m.id, a))) - 1e-12 ? b : a));
-          want[c] = Math.round(100 * PRICE[m.id][q] ** M.reachOf(m.id, q)) / 100;
-        }
-        const all = M.codes(m.id);
-        for (const [chain, up] of M.chains(m.id, all, Object.fromEntries(all.map(c => [c, c === m.def ? 1 : M.price(m.id, c)])), true)) {
-          let edge = 1;
-          for (const c of chain) {
-            if (!(c in want)) continue;
-            edge = up ? Math.max(edge, want[c]) : Math.min(edge, want[c]);
-            const p = M.price(m.id, c), tol = 0.02 * list.length + 1e-9;
-            assert.ok(up ? p <= edge + tol && p >= want[c] - tol : p >= edge - tol && p <= want[c] + tol, `${m.id}:${c} at stretch ${R}: ×${p} against ×${want[c]} (edge ×${edge})`);
-          }
-        }
+      for (const m of M.MODS) for (const c of M.codes(m.id)) {
+        assert.equal(JSON.stringify(M.runValue(m.id, c)), at1[m.id][c][0], `${m.id}:${c} value at stretch ${R}`);
+        assert.equal(M.price(m.id, c), at1[m.id][c][1], `${m.id}:${c} price at stretch ${R}`);
       }
     }
   } finally { M.setMeta({}); }
@@ -111,8 +89,9 @@ test('1: no stretched stack banks 4× the plain river a minute on nights 1 and 3
 test('1: a stack that dies before dawn at Reward ceiling ×75 banks under 4× the plain river a minute', t => {
   for (const night of [1, 3]) {
     const base = rate(night, {}, {}).perMin;
-    for (const [name, x] of Object.entries({ 'flame+drought': { flame: 'x0.25', drought: 'x0.1' }, 'pace x0.5': { pace: 'x0.5' }, 'ice+hull+drought': { ice: 's1.6', hull: 'h3', drought: 'x0.25' } })) {
-      const r = rate(night, x, { reach: 4, cap: 75 }), k = r.perMin / base;
+    // Round twenty-two: stretch no longer raises a listed step's price; the steps it adds at ×3 carry the high prices.
+    for (const [name, x] of Object.entries({ 'flame+drought': { flame: 'x0.12', drought: 'x0.024' }, 'pace x0.16': { pace: 'x0.16' }, 'ice+hull+drought': { ice: 's1.95', hull: 'h3.9', drought: 'x0.045' } })) {
+      const r = rate(night, x, { reach: 3, cap: 75 }), k = r.perMin / base;
       t.diagnostic(`night ${night} ${name}: ×${r.x}, ${r.perMin.toFixed(1)} a minute (${k.toFixed(2)}×), ${r.dawns}/${SEEDS} dawns`);
       assert.equal(r.dawns, 0, `${name} on night ${night} never reaches dawn`);
       assert.ok(r.x > 5, `${name} is priced over ×5 (×${r.x})`);
@@ -216,12 +195,12 @@ function tunnel(stack, rad) {
 }
 test('5: a rock straight ahead cannot be passed at pace 6, nor with Hull and Boulders at their smallest', () => {
   try {
-    M.setMeta({ reach: 4 });
-    // Round twenty-one: a stretched step bends towards the bound and never meets it (mods/index.js reachOf), so the top pace is under 6.
-    const top = M.startRun(S.create(1, 50, false, [], {}), { pace: 'x3' }).v.pace;
-    assert.ok(top > 5.5 && top <= 6, `River speed ×3 stretched ×4 is pace ${top}, at most the bound 6`);
-    assert.deepEqual(tunnel({ pace: 'x3' }, 0.028), [], 'the smallest plain rock, met at every point of a tick');
-    assert.deepEqual(tunnel({ pace: 'x3', hull: 'h0.5', boulders: 'x0.4' }, 0.028 * 0.2), [], 'Hull ×0.2 and a rock a fifth the size');
+    M.setMeta({ reach: 3 });
+    // Round twenty-two: the fastest step Knob stretch adds (×4.5, inside the bound 6) and the smallest Hull and rocks it adds.
+    const top = M.startRun(S.create(1, 50, false, [], {}), { pace: 'x4.5' }).v.pace;
+    assert.ok(top >= 4.5 - 1e-12 && top < 6, `River speed ×4.5 is pace ${top}, under the bound 6`);
+    assert.deepEqual(tunnel({ pace: 'x4.5' }, 0.028), [], 'the smallest plain rock, met at every point of a tick');
+    assert.deepEqual(tunnel({ pace: 'x4.5', hull: 'h0.23', boulders: 'x0.22' }, 0.028 * 0.22), [], 'Hull ×0.23 and rocks ×0.22');
   } finally { M.setMeta({}); }
 });
 
@@ -299,7 +278,7 @@ test('A: every knob is strictly monotone, at every Knob stretch and with half st
       M.setMeta({ reach, fine });
       for (const m of M.MODS) {
         if (!PRICE[m.id]) continue;
-        const list = M.ladder(m.id, M.allCodes(m.id).filter(c => !M.halfOf(m.id, c))), raw = Object.fromEntries(list.map(c => [c, M.price(m.id, c)]));
+        const list = M.ladder(m.id, M.fullCodes(m.id)), raw = Object.fromEntries(list.map(c => [c, M.price(m.id, c)]));
         for (const [chain, up] of M.chains(m.id, list, raw, reach !== 1)) {
           let prev = 1;
           for (const c of chain) {
@@ -312,31 +291,33 @@ test('A: every knob is strictly monotone, at every Knob stretch and with half st
   } finally { M.setMeta({}); }
 });
 
-// D (owner: "Make it go the other way, too"): Knob stretch under ×1 squeezes each step towards its default and never across it.
-test('D: Knob stretch under ×1 squeezes every step towards its default; prices follow the value', () => {
+// D (owner: "Make it go the other way, too"): Knob stretch under ×1 takes steps away. Round twenty-two (changed on purpose): it no longer
+// squeezes values; it drops each knob's outer steps, one a side at ×0.75, two at ×0.5, three at ×0.25, never ×1 or a bought stat's step.
+test('D: Knob stretch under ×1 drops end steps and keeps ×1; every kept step plays its own value', () => {
   assert.deepEqual(X.BEYOND.stretch.steps, ['x0.25', 'x0.5', 'x0.75', 'x1', 'x1.5', 'x2', 'x3']);
   try {
-    for (const reach of [0.25, 0.5, 0.75]) {
+    let prev = null;
+    for (const reach of [1, 0.75, 0.5, 0.25]) {
       M.setMeta({ reach }); assert.equal(M.meta().reach, reach);
-      for (const m of M.MODS) if (m.push) for (const c of M.codes(m.id)) {
-        if (c === m.def || M.grantOf(m.id, c)) continue;
-        const v0 = M.valueOf(m.id, c), v = M.runValue(m.id, c), d = M.valueOf(m.id, m.def), p0 = PRICE[m.id][c], p = M.price(m.id, c);
-        if (typeof v0 === 'number' && typeof d === 'number') {
-          const at = typeof d === 'number' && d > 0 && v0 > 0 ? Math.log(v / d) / Math.log(v0 / d) : (v - d) / (v0 - d);
-          assert.ok(at >= -1e-9 && at <= 1 + 1e-9, `${m.id}:${c} at stretch ${reach} plays ${v}, between ${d} and ${v0}`);
-        }
-        assert.ok(p0 > 1 ? p > 1 && p <= p0 : p < 1 && p >= p0, `${m.id}:${c} at stretch ${reach}: ×${p}, between ×1 and ×${p0}`);
+      const now = Object.fromEntries(M.MODS.map(m => [m.id, M.steps(m.id)]));
+      for (const m of M.MODS) {
+        assert.ok(now[m.id].includes(m.def), `${m.id} keeps ×1 at stretch ${reach}`);
+        for (const c of now[m.id]) assert.ok(M.codes(m.id).includes(c), `${m.id}:${c} at stretch ${reach} is a listed step`);
+        if (prev) for (const c of now[m.id]) assert.ok(prev[m.id].includes(c), `${m.id}: stretch ${reach} only takes steps away`);
       }
+      prev = now;
     }
   } finally { M.setMeta({}); }
 });
 
 // B: a bought (granted) step is ×1, with its own factor struck through beside it; Hearts' default says what it is.
-test('B: a bought step shows ×1 and its own factor struck through; the Hearts default names itself in both languages', () => {
+// Round twenty-two (owner: a row "reads wrong" with two numbers, one struck): the row shows one factor; why it differs goes in the knob's
+// info (priceOn's why). Changed on purpose: no struck number.
+test('B: a bought step shows ×1, with its own factor in the info; the Hearts default names itself in both languages', () => {
   // Round twenty-one: a step can also be moot beside Grip or on night 1, and Flame life costs less beside a faster river (Mods.mootBy, priceIn).
   assert.match(page, /const own = Mods\.price\(m\.id, code\), by = Mods\.mootBy\(p, m\.id, code, stage\), free = by \? 1 : Mods\.price\(m\.id, code, grant\)/);
-  assert.match(page, /document\.createElement\('s'\)/);
-  for (const l of ['en', 'tr']) assert.ok(tables[l].modsBought.includes('{x}'), `modsBought in ${l}`);
+  assert.doesNotMatch(page, /document\.createElement\('s'\)/);
+  for (const l of ['en', 'tr']) for (const k of ['modsBought', 'modsBoughtWhy']) assert.ok(tables[l][k].includes('{x}'), `${k} in ${l}`);
   const label = M.byId.oneheart.label('x1');
   assert.deepEqual([label.en, label.tr], ["Boat's own", 'Teknenin kendi']);
   assert.equal(M.price('oneheart', '4', { hearts: 2 }), 1); assert.equal(M.price('oneheart', '4'), PRICE.oneheart['4']);
@@ -376,7 +357,8 @@ test('C: totals stack harder factors with less weight, run from ×-0.1 to ×25, 
 // Old links still decode: no knob gained or lost a step, so each knob's link order is origin/main's (written there, 2026-12-04).
 const WIRE = {"tide":"off x0.5 x1 x1.5 x2 x3 off~x0.5 x0.5~x1 x1~x1.5 x1.5~x2 x2~x3","spark":"off on","duet":"off on","gale":"calm x1 g15 g30 g45 g60 g80 g100","moonless":"x2 x1.5 x1 x0.75 x0.5 x0.25 x3 x0.1 x3~x2 x2~x1.5 x1.5~x1 x1~x0.75 x0.75~x0.5 x0.5~x0.25 x0.25~x0.1","drought":"x3 x2 x1.5 x1 x0.75 x0.5 x0.25 x4 x0.1 x4~x3 x3~x2 x2~x1.5 x1.5~x1 x1~x0.75 x0.75~x0.5 x0.5~x0.25 x0.25~x0.1","oneheart":"6 5 4 x1 2 1 3 9","restless":"still x1 25 50 100 x1~25 25~50 50~100","ice":"sure x1 s0.2 s0.4 s0.8 s1.6 sure~x1 x1~s0.2 s0.2~s0.4 s0.4~s0.8 s0.8~s1.6","skittish":"tame x1 d0.15 d0.3 d0.6 d1.2 tame~x1 x1~d0.15 d0.15~d0.3 d0.3~d0.6 d0.6~d1.2","pace":"x0.5 x0.75 x1 x1.25 x1.5 x2 c1 c2 c3 x0.35 x2.5 x3 x0.35~x0.5 x0.5~x0.75 x1~x1.25 x1.25~x1.5 x1.5~x2 x2~x2.5 x2.5~x3","flame":"x2 x1.5 x1 x0.75 x0.5 x0.33 w1 w2 w3 x3 x0.25 x3~x2 x2~x1.5 x1~x0.75 x0.75~x0.5 x0.5~x0.33 x0.33~x0.25","bare":"0 1 2 3 4","field":"b2 b1 x1","reach":"p3 p2 p1 x1","hull":"h0.5 h0.75 x1 h1.5 h2 h3 h0.5~h0.75 h0.75~x1 x1~h1.5 h1.5~h2 h2~h3","boulders":"x0.4 x0.6 x0.8 x1 x1.25 x1.5 x2 x0.4~x0.6 x0.6~x0.8 x0.8~x1 x1~x1.25 x1.25~x1.5 x1.5~x2"};
 test('C: old ?mods= and ?knobs= links read as before', () => {
-  for (const m of M.MODS) assert.equal(M.wireOf(m.id).join(' '), WIRE[m.id], `${m.id} link order`);
+  // Round twenty-two: the steps Knob stretch adds go after these on the wire, so every old link keeps its digits.
+  for (const m of M.MODS) assert.equal(M.wireOf(m.id).slice(0, WIRE[m.id].split(' ').length).join(' '), WIRE[m.id], `${m.id} link order`);
   assert.deepEqual(M.unknobs('5866a5b7f5'), { drought: 'x0.1', oneheart: '3', pace: 'x2', flame: 'w2', hull: 'h3' }, 'a ?knobs= link made on origin/main');
   assert.deepEqual(M.decode('21'), M.pick(['tide', 'gale', 'oneheart']), 'a round sixteen ?mods= link');
 });

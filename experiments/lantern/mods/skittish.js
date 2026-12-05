@@ -13,7 +13,8 @@ export default {
   steps: [['tame', -DART], ['x1', 0], ['d0.15', 0.15], ['d0.3', DART], ['d0.6', 0.6], ['d1.2', 1.2]], def: 'x1', legacy: 'd0.3',
   wire: ['tame', 'x1', 'd0.15', 'd0.3', 'd0.6', 'd1.2'], fine: true, grow: 'add', bound: [-0.9, 2],
   ext: { lo: [['tame2', -0.6], ['tame3', -0.75], ['tame4', -0.82]], hi: [['d1.6', 1.6], ['d1.8', 1.8], ['d1.9', 1.9]] },
-  label: code => /^tame[2-4]?$/.test(code) ? { en: `Tame${'+'.repeat(Number(code[4] ?? 1) - 1)}`, tr: `Uysal${'+'.repeat(Number(code[4] ?? 1) - 1)}` } : code === 'x1' ? null : `×${Math.round(Number(code.slice(1)) / DART * 100) / 100}`,
+  // Round twenty-two: the default (no darting) reads Off; as ×1 it read the same as d0.3, which is ×1 of DART.
+  label: code => /^tame[2-4]?$/.test(code) ? { en: `Tame${'+'.repeat(Number(code[4] ?? 1) - 1)}`, tr: `Uysal${'+'.repeat(Number(code[4] ?? 1) - 1)}` } : code === 'x1' ? { en: 'Off', tr: 'Kapalı' } : `×${Math.round(Number(code.slice(1)) / DART * 100) / 100}`,
   k: () => ({}),
   before(r, target) {
     const s = r.s, d = r.v.skittish; if (s.magnet) return target;
