@@ -67,6 +67,17 @@ export function stepName(M, id, code, lang, t) {
   return /^x[0-9.]+$/.test(code) ? `×${fmt(code.slice(1))}` : fmt(code);
 }
 
+// Round twenty-two (owner: "the list of modifiers (end screen or elsewhere) is just a text blurb, change that"): a pick as chips. items:
+// [{ id, code, f }] (f the step's factor in the pick). The most extreme max steps show, furthest from ×1 first; the rest wait behind +N.
+export function chipsPlan(items, max = 4) {
+  const by = [...items].sort((a, b) => Math.abs(Math.log(b.f)) - Math.abs(Math.log(a.f)) || 0);
+  return by.length <= max + 1 ? { shown: by, rest: [] } : { shown: by.slice(0, max), rest: by.slice(max) };
+}
+export const chipTone = f => (f < 1 ? 'easy' : f > 1 ? 'hard' : 'even');
+// The honest mark of a roll (finding C: every random roll at high nights totalled under ×0, and all 14 rolls at ×5 or more sank in
+// seconds): burns (a total under ×0), long shot (the bot's check lasted under roll.js LONG_S), else pays. null when nothing is known.
+export const rollMark = (x, lasted, longS = 8) => (!Number.isFinite(x) ? null : x < 0 ? 'burns' : Number.isFinite(lasted) && lasted < longS ? 'long' : 'pays');
+
 // Round twenty-one: a roll's name from its total (words.js roll_<name>): under EASE it burns, then easy water, a coin flip, cursed, doomed.
 export const rollName = (x, ease = 0.2) => (!Number.isFinite(x) ? 'doomed' : x < ease ? 'free' : x < 0.8 ? 'gentle' : x < 1.6 ? 'flip' : x < 5 ? 'cursed' : 'doomed');
 
@@ -137,6 +148,11 @@ const B = {
   weird: '<path d="M4 20L15 9"/><path d="M15 3v3M18.5 4.5l-2 2M21 9h-3M18.5 13.5l-2-2M12 4.5l2 2"/><path d="M20 20h-6"/>',
   chevron: '<path d="M6 9l6 6 6-6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  burns: '<path d="M12 21c-4 0-6-3-6-6 0-4 4-6 4-11 3 2 4 5 4 7 1-1 2-2 2-4 2 2 2 5 2 8 0 3-2 6-6 6z"/><path d="M4 20L20 4"/>',
+  pays: '<path d="M12 3l5 9-5 9-5-9z"/><path d="M17 5h4M19 3v4"/>',
+  long: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
+  sink: '<path d="M3 15c3 2 6 2 9 0s6-2 9 0"/><path d="M12 3v8M8 8l4 4 4-4"/>',
 };
 const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
 export const icon = id => svg(P[id] ?? P.dial);

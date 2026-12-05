@@ -3221,8 +3221,9 @@ const GAMES = {
     // 2. The shop sells no stat and points to Modifiers.
     await page.click('#toShop'); await until(page, () => window.lanternState().screen === 'shop', 'the shop');
     assert.equal(await page.locator('#packs [data-stat]').count(), 0, 'no stat for sale');
-    assert.match(await page.textContent('#packs'), /The stats you bought are yours for good/, 'a save with bought stats is told they are kept');
-    await page.click('#statsToModes'); await until(page, () => window.lanternState().screen === 'modes', 'Open Modifiers goes to Modifiers');
+    // Round twenty-two (owner: "Remove the stats notice in shop and from How it works"): the shop no longer carries it.
+    assert.equal(await page.locator('#statsToModes').count(), 0, 'no stats notice in the shop');
+    assert.doesNotMatch(await page.textContent('#packs'), /Stats are|The stats you bought/, 'the shop does not talk about stats');
     // 3. A new player: the Modifiers tile says Preview, and the easy steps are open before night 4.
     await open({ ...base0, 'lantern-night': '1' }); await menuUp();
     assert.equal(await key('lantern-stats-free'), null, 'no grant without bought stats');

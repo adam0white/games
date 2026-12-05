@@ -230,6 +230,24 @@ export function rollPick(stepsOf, rand = Math.random, wild = 'wild') {
   }
   return pick(p);
 }
+// Round twenty-two (owner: "allow for same roll, slightly easier or harder"): a roll nudged one way. Two or three of the pick's knobs
+// (three when rand says so and the pick has them) each move one step along stepsOf(id) to the neighbour that pays less (easier, dir -1) or
+// more (harder, dir 1); a knob with no such neighbour is passed over for another. keep: ids that never move (a bought stat step).
+// Returns { pick, moved: [id] }.
+export function nudge(x, dir, stepsOf, rand = Math.random, keep = []) {
+  const p = pick(x), ids = Object.keys(p).filter(id => !keep.includes(id) && !SWITCH.includes(id)), want = Math.min(ids.length, rand() < 0.5 ? 2 : 3), out = { ...p }, moved = [];
+  for (const id of [...ids].sort(() => rand() - 0.5)) {
+    if (moved.length >= want) break;
+    const cs = stepsOf(id) ?? [], i = cs.indexOf(p[id]), f = price(id, p[id]);
+    const next = [cs[i - 1], cs[i + 1]].filter(c => c != null && i >= 0 && (dir < 0 ? price(id, c) < f : price(id, c) > f));
+    if (!next.length) continue;
+    const c = next.sort((a, b) => Math.abs(price(id, a) - f) - Math.abs(price(id, b) - f))[0];
+    const q = pick({ ...out, [id]: c });
+    if ((q[id] ?? byId[id].def) !== c || Object.keys(out).some(o => o !== id && !(o in q))) continue;
+    out[id] = c; moved.push(id);
+  }
+  return { pick: pick(out), moved };
+}
 // Round nineteen (owner: "Make each step of each knob matter; I see 4 and 9 hearts have the same multiplier"): along each side of a
 // knob's default, going away from ×1, the factors move one way only and no two share a value. A side is one chain in step order, or two
 // when its stat steps (grant) go the other way from its other steps (River speed: Calm water is easier, a slow river harder). A chain's

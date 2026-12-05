@@ -180,8 +180,21 @@
   /* Round twenty-one: a random roll shown before its river, over the frozen river: its name, total and wildest knobs. */
   #rollShow { position: fixed; left: 50%; top: calc(max(26%, 150px) + env(safe-area-inset-top)); z-index: 9; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 14px; background: #0b1421e6; border: 1px solid #ffb45a; color: #ffe6bd; pointer-events: none; max-width: calc(100vw - 32px); box-sizing: border-box; }
   #rollShow[hidden] { display: none; } #rollShow b { font-size: 22px; } #rollShow .name { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: .9; }
-  #rollShow ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
-  #rollShow li { display: flex; align-items: center; gap: 3px; white-space: nowrap; } #rollShow li svg { width: 20px; height: 20px; }
+  /* Round twenty-two: a pick as chips (chipRow): icon and step, cool for a step that pays less, warm for one that pays more, the total
+     an honest mark, and the total last; +N opens the rest (the theme's colour .chips are another thing). */
+  .kchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: .25em 0 0; font-size: 13px; line-height: 1; }
+  .kchip { display: inline-flex; align-items: center; gap: 2px; padding: 3px 7px 3px 4px; border-radius: 11px; border: 1px solid #ffd9a044; background: #ffd9a010; color: #ffe6bd; white-space: nowrap; font: inherit; }
+  .kchip svg { flex: none; width: 15px; height: 15px; }
+  .kchip.easy { color: #8fd3ff; border-color: #8fd3ff66; background: #8fd3ff14; } .kchip.hard { color: #ffb45a; border-color: #ffb45a77; background: #ffb45a14; }
+  .kchip.total { font-weight: 600; padding-inline: 7px; } .kchip.total.hard { color: #ff8a3d; }
+  .kchip.moved { box-shadow: 0 0 0 2px #ffe6bd; }
+  .kchip.mark { border-style: dashed; } .kchip.mark.burns { color: #8fd3ff; } .kchip.mark.long, .kchip.mark.sink { color: #ff8a3d; } .kchip.mark.pays { color: #ffd36b; }
+  button.kchip.more { min-width: 36px; min-height: 26px; justify-content: center; cursor: pointer; position: relative; }
+  button.kchip.more::after { content: ''; position: absolute; inset: -9px -4px; }
+  #runChips { margin: .3em 0 0; } #runChips .rollWhat { display: block; font-size: .78em; opacity: .8; margin-bottom: 2px; }
+  #rollNudges:not([hidden]) { display: flex; justify-content: center; } #rollNudges button { min-width: 0; padding-inline: .8em; }
+  #lastRolls .kchips { justify-content: center; }
+  #modTotal .sink { display: inline-flex; align-items: center; gap: 2px; color: #ff8a3d; font-size: .72em; } #modTotal .sink svg { width: 14px; height: 14px; }
   #rollShow.burn { border-color: #8fd3ff; } #rollShow.hot b { color: #ff8a3d; }
   #lastRolls { font-size: .8em; opacity: .85; margin: .2em 0 0; } #lastRolls:empty { display: none; }
   .modRow[data-mod]:not(.on):not(.sw) .x:not(.linked) { visibility: hidden; } /* a knob at its default pays ×1, which its step already says */
@@ -238,6 +251,15 @@
     #modBar { height: 52px; } #modHeat { height: 48px; } #modTotal { height: 32px; font-size: 24px; line-height: 32px; }
   }
   .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: var(--strip, #05080f); pointer-events: none; }
+  /* Round twenty-two (owner: "Push the back button further down, move the More Below indicator, so we have a longer menu"): More below
+     rides inside Back's row on every card instead of a line of its own above it. On the long sheets (Modifiers, Settings; the shop's Back is at its top) Back sits on
+     the safe area's bottom edge: the 60 px strip kept for the weird reset (.room, body.weirdOn) is gone there, and the reset sits in
+     Back's row at its left, so More below goes to the right. */
+  .screen > div.below > p:has(> .back)::before { top: 0; bottom: 0; right: auto; display: flex; align-items: center; max-width: calc(50% - 3.4em); padding: 0 .3em; text-align: left; line-height: 1.1; background: none; }
+  :is(#modes, #settings) > div { padding-bottom: 0; }
+  :is(#modes, #settings) > div > p:has(> .back) { box-sizing: border-box; min-height: calc(56px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: center; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #modes .modBack button { margin: 0; }
+  :is(#modes, #settings) > div.below > p:has(> .back)::before { left: auto; right: 0; justify-content: flex-end; text-align: right; }
   body:is([data-bare="1"], [data-bare="2"], [data-bare="3"], [data-bare="4"]) #reedGlow { visibility: hidden; } /* round seventeen: Bare night hides, a screen reader still reads */
   body:is([data-bare="2"], [data-bare="3"], [data-bare="4"]) :is(#say, #warn, #tip) { opacity: 0 !important; }
   body:is([data-bare="3"], [data-bare="4"]) :is(#hearts, #fuelRow, #dawnBar, #modHud) { opacity: 0 !important; }
@@ -487,6 +509,8 @@
   /* Round twenty: the Modifiers sheet keeps that strip whenever a weird knob is on the sheet (sheetBuild, .room), so turning one there
      never resizes the sheet under the player's finger. */
   #modes.room { padding-bottom: calc(60px + env(safe-area-inset-bottom)); } #modes.room > div { max-height: calc(100dvh - 60px - env(safe-area-inset-bottom)); }
+  /* Round twenty-two: the strip goes on the two long sheets; the reset sits in Back's row there (above, near the top of this style). */
+  #modes.room, body.weirdOn #settings { padding-bottom: 0; } #modes.room > div, body.weirdOn #settings > div { max-height: 100dvh; }
   /* Upside down, the menu's Details and Privacy targets, which grow 28 px up out of the notice, grow down instead. */
   body.weirdOn[data-menuflip=on] #menu { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
   #weird svg { display: block !important; width: 24px !important; height: 24px !important; fill: none !important; stroke: #1a1006 !important; stroke-width: 2.2px !important; filter: none !important; transform: none !important; }
@@ -705,7 +729,7 @@
 <div id="steerWords" hidden></div>
 <div id="flash"></div>
 <div id="reveal" aria-hidden="true"><i></i><b></b></div>
-<div id="rollShow" role="status" hidden><span class="name"></span><b></b><ul></ul></div>
+<div id="rollShow" role="status" hidden><span class="name"></span><b></b><span class="kchips"></span></div>
 <div id="look" aria-label="Tap to go back to the shop" data-i18n-aria="lookBack"></div>
 <button id="pause" aria-label="Pause" data-i18n-aria="pause"></button><canvas id="hudOver" aria-hidden="true"></canvas>
 <button id="weird" type="button" hidden></button>
@@ -719,7 +743,7 @@
   <p id="nightWhy" class="hint menuOption" role="status"></p>
   <!-- Round fifteen: the one-time 3D offer sits under Play, so the night lines below it never move its buttons. -->
   <p id="sideOffer" class="menuOption" hidden><span data-i18n="side3d"></span> <button id="side3dYes" class="small" data-i18n="side3dYes">Try 3D</button> <button id="side3dNo" class="small" data-i18n="side3dNo">Keep 2D</button></p>
-  <div id="dareCard" hidden><p id="dareText"></p><div id="menuDareAsk"></div><div class="dareActions"><button id="dareGo" class="main"></button><button id="dareAgain" class="main" hidden data-i18n="dareAgain">Play the dare again</button><a id="ordinaryPlay" href="./" data-i18n="ordinaryPlay">Play Lantern</a></div><div id="menuDareShare"></div></div>
+  <div id="dareCard" hidden><p id="dareText"></p><p id="dareChips" hidden></p><div id="menuDareAsk"></div><div class="dareActions"><button id="dareGo" class="main"></button><button id="dareAgain" class="main" hidden data-i18n="dareAgain">Play the dare again</button><a id="ordinaryPlay" href="./" data-i18n="ordinaryPlay">Play Lantern</a></div><div id="menuDareShare"></div></div>
   <p id="moreRow"><button id="moreOptions" aria-controls="menuTools" aria-expanded="false" data-i18n="moreOptions">More</button></p>
   <p id="about" class="menuOption"></p>
   <p id="ready" class="menuOption"></p>
@@ -825,13 +849,13 @@
   <p><button id="boardPlay" class="main">Play the endless river</button></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
-<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="sub"></p><p id="bankParts" class="hint" hidden></p><p id="nextGoal" class="hint" hidden></p><p id="modeNew" hidden><span id="modeNewText"></span><button id="modeNewGo" type="button"></button></p>
+<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="runChips" hidden></p><p id="sub"></p><p id="bankParts" class="hint" hidden></p><p id="nextGoal" class="hint" hidden></p><p id="modeNew" hidden><span id="modeNewText"></span><button id="modeNewGo" type="button"></button></p>
   <ul id="resultDetails" hidden data-i18n-aria="resultDetails">
     <li id="resultTime"></li><li id="resultEmbers"></li><li id="resultGrazes"></li>
     <li id="resultHearts"></li><li id="resultBest"></li>
   </ul></div><div id="resultActions">
   <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button></p>
-  <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button><button id="keepRoll" type="button" hidden data-i18n="keepRoll">Keep this roll</button></p><p id="lastRolls" aria-label=""></p>
+  <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button><button id="keepRoll" type="button" hidden data-i18n="keepRoll">Keep this roll</button></p><p id="rollNudges" hidden><button id="rollEasier" type="button" data-i18n="rollEasier">Slightly easier</button><button id="rollHarder" type="button" data-i18n="rollHarder">Slightly harder</button></p><p id="lastRolls" aria-label=""></p>
   <p id="dareRow" hidden><span id="resultDareAsk"></span><span id="dareAsk" hidden><label for="dareName" data-i18n="dareYou">Your name (optional)</label><br><input id="dareName" maxlength="16" autocomplete="nickname" enterkeyhint="send"><br></span><button id="dareSend" aria-describedby="dareSame">Dare a friend</button><br><span class="hint" id="dareSame" data-i18n="dareSame">Same river, same hearts.</span><br><span id="resultDareShare"></span><span class="hint" id="dareNote" aria-live="polite"></span><input id="dareUrl" readonly hidden aria-label="Dare link" data-i18n-aria="dareLinkLabel"></p>
   <div id="ask" hidden><p id="askText" data-i18n="ask"></p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote" role="status"></p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
   <p><button id="toMenu">Menu</button><button id="toHome" hidden data-i18n="menu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
@@ -1407,6 +1431,7 @@ function menu() {
     $('dareGo').textContent = done ? t('dareSendBack') : dareT('darePlayNamed', dare);
     $('dareGo').setAttribute('aria-label', done ? t('dareSendBack') : t(dawnTarget(dare) ? 'dareAriaMatch' : pctDare(dare) ? 'dareAriaNight' : 'dareAria', { n: dare.score }));
     $('dareText').textContent = [dareCaption(dare), !done && dawnTarget(dare) ? dareT('dareMatch', dare) : '', done ? ownDareScore(done.n, dare) + ' ' + dareGap(done.n, dare) : ''].filter(Boolean).join(' ');
+    { const dc = $('dareChips'), has = Object.keys(dare.mods ?? {}).length > 0; dc.hidden = !has; dc.replaceChildren(...(has ? [chipRow(dare.mods, Mods.reward(dare.mods, null, dare.night ?? null))] : [])); } // round twenty-two: a dare's knobs as chips
     $('dareAgain').hidden = !done;
   }
   $('rival').hidden = $('tutSkip').hidden = true;
@@ -1470,11 +1495,7 @@ function shop(text) {
   const had = box.contains(document.activeElement) ? document.activeElement : null, packAt = had ? [...box.children].indexOf(had.closest('.pack')) : -1;
   const sel = had && (['stat', 'pack', 'item', 'switch', 'test'].map(k => had.dataset[k] !== undefined ? `[data-${k}="${had.dataset[k]}"]` : '').find(Boolean) || (had.id ? `#${had.id}` : ''));
   box.textContent = '';
-  // Round eighteen-A: stats are easy steps on the Modifiers sheet now; the shop says where they went and opens it.
-  const sdiv = document.createElement('div'); sdiv.className = 'pack'; const sname = document.createElement('b'); sname.textContent = t('statsHead'); const moved = document.createElement('small'); moved.textContent = t(Object.values(grant).some(v => v > 0) ? 'statsMovedKept' : 'statsMoved');
-  const go = document.createElement('button'); go.className = 'small'; go.id = 'statsToModes'; go.textContent = t('statsMovedGo'); go.addEventListener('click', () => { if (!busy) show('modes'); });
-  sdiv.append(sname, moved, go);
-  box.append(sdiv);
+  // Round twenty-two (owner: "Remove the stats notice in shop and from How it works"): the shop no longer says where the stats went.
   { // rebirth: shown as a goal until it is open, then as a button that asks twice
     const r = document.createElement('div'); r.className = 'pack reborn'; const rn = document.createElement('b'); rn.textContent = reborn ? t('rebirthHeadStars', { stars: '★'.repeat(Math.min(5, reborn)) }) : t('rebirthHead'); const rs = document.createElement('small'); r.append(rn, rs);
     if (!ripe()) rs.textContent = t('rebirthGoal', { found: found(), all: ALL, nights: NIGHTS, opened }) + (reborn ? ' ' + t('rebirthNow', { n: 25 * reborn }) : '');
@@ -1906,7 +1927,7 @@ function begin({ replay, challenge = null } = {}) {
   drawRival();
   practiceFinished = false;
   $('card').classList.remove('story-loss', 'won');
-  $('sameRiver').hidden = $('riverRetries').hidden = $('dareRow').hidden = true; // round nine: the pause card never carries the last card's offer
+  $('sameRiver').hidden = $('riverRetries').hidden = $('dareRow').hidden = $('runChips').hidden = true; // round nine: the pause card never carries the last card's offer
   if (!tower) fromFloor = 0; else if (fromFloor) startAt(s, fromFloor); // part-way up the level (note #142)
   song?.start(s.seed); // a new tune for each river; today's river has the same tune for everyone
   if (endless && !tower && !challenge) boardTicket(); else ticket = null; // a dare never takes a board ticket
@@ -1921,8 +1942,11 @@ function begin({ replay, challenge = null } = {}) {
   // Round eighteen-B: a dare plays the knobs for knobs at their defaults; Random every night draws a new stack for a story night.
   const metaWas = Mods.meta(); if (challenge) Mods.setMeta(Mods.META_DEF);
   // Round twenty-one: a roll is checked by the bot on this river's seed first (roll.js); Same roll (a replay of a rolled run) keeps it.
-  const roll = story && !challenge && !replay && beyondOpen() && V.random === 'on' ? rollNight(runSeed, runNight, abilities) : null, rolled = roll?.pick ?? null;
-  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : rolled ?? modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.rolled = Boolean(rolled) || Boolean(replay?.rolled); s.rollTries = roll?.tries ?? 0; s.reward = Mods.reward(run.pick, story && !challenge ? grant : null, story ? runNight : null);
+  // Round twenty-two (owner: "save the current roll so it doesn't reset upon going back to the menu"): the night's roll is kept
+  // (lantern-roll) until New roll or dawn, so the menu and a reload play it again.
+  const roll = story && !challenge && !replay && beyondOpen() && V.random === 'on' ? rollKept(runNight) ?? rollNight(runSeed, runNight, abilities, rollRule()) : null, rolled = roll?.pick ?? null;
+  if (roll && !roll.kept) rollKeep(runNight, roll.pick);
+  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : rolled ?? modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.rolled = Boolean(rolled) || Boolean(replay?.rolled); s.rollTries = roll?.tries ?? 0; s.moved = replay?.moved ?? []; s.rollLasted = s.rolled ? Roll.survives(s.seed, runNight, run.pick, Roll.LONG_S, abilities, rollRule()) : null; s.reward = Mods.reward(run.pick, story && !challenge ? grant : null, story ? runNight : null);
   // round seventeen: a pick of knob steps
   s.pushed = story && !metaPlain(Mods.meta()); if (challenge) Mods.setMeta(metaWas); toys.paint.length = toys.trail.length = 0; toys.duck = null;
   duetFingers.clear(); $('modSpark').hidden = !run.ids.includes('spark'); $('modHud').hidden = !run.ids.length;
@@ -2204,7 +2228,7 @@ function finish() {
       $('go').textContent = t('playNight', { n: nextNight });
     } else $('go').textContent = t('newRiver');
   }
-  if (!mod && s.mods?.length) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: totalX(runX()) })}`; // round sixteen: the stack and its multiplier
+  runChipsShow(!mod && s.mods?.length, runX(), rollMarkOf(s)); // round twenty-two: the stack and its multiplier as chips
   // Round seventeen: the dawn card names what this dawn opened, a mode or the modifiers (each by name).
   const newMods = Mods.MODS.filter(m => !modsBefore.includes(m.id) && modOpen(m.id)).map(m => m.id);
   // Round eighteen-B: a dawn that opened a look, a wider range or the beyond group names it in one line, with Try it.
@@ -2217,7 +2241,8 @@ function finish() {
   $('wonNewRiver').textContent = t(s.rolled ? 'rollNew' : 'newRiver'); $('wonSameRiver').textContent = t(s.rolled ? 'rollSame' : 'sameRiver');
   // Without a next night the card's main button is New roll, so the row holds Same roll and Keep this roll.
   $('wonNewRiver').hidden = Boolean(s.rolled && !nextNight); if (story && s.rolled && !nextNight) $('go').textContent = t('rollNew');
-  $('keepRoll').hidden = !s.rolled || !story; keepRollShow();
+  $('keepRoll').hidden = !s.rolled || !story; keepRollShow(); $('rollNudges').hidden = !s.rolled || !story || Boolean(nextNight);
+  if (story && s.rolled && won) rollForget();
   if (story && s.rolled && !s.rollLogged) { s.rollLogged = true; rollLog(s); }
   lastRollsShow(story && s.rolled);
   // A dare on every card a link can carry (story nights, today's river, the tower, the endless river), and none for a result its reader would refuse (dare-river.js).
@@ -2833,11 +2858,34 @@ $('go').addEventListener('click', () => {
 function retryStory(same) {
   if (screen !== 'card' || paused) return;
   stage = s.stage;
+  if (!same && s.rolled) rollForget();
   begin(same ? { replay: s } : undefined);
+}
+// Round twenty-two: the night's kept roll (lantern-roll, new key: JSON { night, knobs, at }, knobs a ?knobs= text so a roll made under
+// other unlocks or another Knob stretch still reads). A kept roll for another night is not used; a stat step the save holds stays in.
+const ROLL_KEY = 'lantern-roll';
+function rollKept(night) {
+  const v = store.json(ROLL_KEY, null);
+  if (!v || typeof v !== 'object' || Number(v.night) !== night || typeof v.knobs !== 'string') return null;
+  const pick = Mods.pick({ ...Mods.unknobs(v.knobs), ...heldStats() });
+  return Object.keys(pick).length ? { pick, tries: 0, kept: true } : null;
+}
+const rollKeep = (night, pick) => store.set(ROLL_KEY, JSON.stringify({ night, knobs: Mods.knobs(pick), at: Date.now() }));
+const rollForget = () => store.set(ROLL_KEY, 'null');
+// Slightly easier or harder: the same river with two or three of the roll's knobs one step easier or harder (Mods.nudge); the reveal
+// lights the chips that moved. The nudged roll becomes the night's kept roll.
+function rollNudge(dir) {
+  if (screen !== 'card' || paused || !s.rolled) return;
+  const held = heldStats(), n = Mods.nudge(s.pick, dir, id => rollSteps(id), Math.random, Object.keys(held));
+  stage = s.stage; rollKeep(s.stage, n.pick);
+  rec.event('rollNudge', { dir, pick: Mods.label(n.pick), moved: n.moved.join('+') });
+  begin({ replay: { ...s, pick: n.pick, rolled: true, moved: n.moved } });
 }
 $('sameRiver').addEventListener('click', () => retryStory(true));
 $('wonSameRiver').addEventListener('click', () => retryStory(true));
 $('wonNewRiver').addEventListener('click', () => retryStory(false));
+$('rollEasier').addEventListener('click', () => rollNudge(-1));
+$('rollHarder').addEventListener('click', () => rollNudge(1));
 // Round twenty-one: Keep this roll saves the roll into the first empty saved setup; with none empty it says so and saves nothing.
 const freeSlot = () => Sheet.presetsOf(read(PRESET_KEY)).findIndex(e => !e);
 function keepRollShow() { const b = $('keepRoll'), i = freeSlot(); if (b.dataset.kept === String(s.seed)) return; delete b.dataset.kept; b.disabled = i < 0; b.textContent = t(i < 0 ? 'keepRollFull' : 'keepRoll'); }
@@ -2852,7 +2900,11 @@ const rollsOf = () => { const v = store.json(ROLLS_KEY, []); return Array.isArra
 function rollLog(st) { store.set(ROLLS_KEY, JSON.stringify([{ x: Math.round(100 * st.reward) / 100, dawn: st.over === 'dawn' }, ...rollsOf()].slice(0, 5))); }
 function lastRollsShow(on) {
   const p = $('lastRolls'), rows = on ? rollsOf() : [];
-  p.textContent = rows.length ? `${t('lastRolls')} ${rows.map(e => `×${fmtX(e.x)}${e.dawn ? ' ☀' : ' ✕'}`).join('  ')}` : '';
+  // Round twenty-two: each roll a chip, its total and whether it reached dawn (sun) or sank (a cross).
+  p.textContent = ''; if (!rows.length) return;
+  const box = el('span', 'kchips'), w = el('small'); w.textContent = t('lastRolls');
+  for (const e of rows) { const c = el('span', `kchip total ${Sheet.chipTone(Number(e.x) <= 0 ? 0.5 : Number(e.x))}`); c.textContent = `×${fmtX(e.x)} ${e.dawn ? '☀\uFE0E' : '✕'}`; c.setAttribute('aria-label', `×${fmtX(e.x)}, ${t(e.dawn ? 'rollDawn' : 'rollSank')}`); box.append(c); }
+  p.append(w, box);
 }
 $('skipCrash').addEventListener('click', () => {
   if (screen !== 'play' || playing || $('skipCrash').hidden || !(crash || s.over === 'dawn')) return;
@@ -2969,14 +3021,16 @@ function rollSteps(id) {
   return Mods.ladder(id, full ? Unlocks.stepsOpen(id, Mods.steps(id), dawnsReached()) : Mods.codes(id).filter(c => c === m.def || easy.includes(c)));
 }
 // Round twenty-one: a stat step this save bought (free, ×1); Surprise me keeps it, and the roll reveal leaves it out.
-const boughtStep = (id, code) => { const g = Mods.grantOf(id, code); return !!g && (grant?.[g[0]] ?? 0) >= g[1]; };
+function boughtStep(id, code) { const g = Mods.grantOf(id, code); return !!g && (grant?.[g[0]] ?? 0) >= g[1]; }
 const heldStats = () => Object.fromEntries(Mods.MODS.filter(m => Mods.grantOf(m.id, modCode(m.id))).map(m => [m.id, modCode(m.id)]));
 function randomPick(rand = Math.random) {
   const held = heldStats();
   return Mods.pick({ ...Mods.rollPick(id => (held[id] ? [] : rollSteps(id)), rand, V.wild), ...held });
 }
-function rollNight(seed, night, abilities) {
-  const held = heldStats(), r = Roll.rollNight(seed, night, id => (held[id] ? [] : rollSteps(id)), Math.random, V.wild, abilities, grant);
+// Round twenty-two: the roll's check rides the river this run has (classic or gentle, its grace, its stats and rebirths; roll.js).
+const rollRule = () => ({ gentle: Boolean(s.gentle), pass: Boolean(s.pass), grace: s.grace, stats: runStats, reborn });
+function rollNight(seed, night, abilities, rule = rollRule()) {
+  const held = heldStats(), r = Roll.rollNight(seed, night, id => (held[id] ? [] : rollSteps(id)), Math.random, V.wild, abilities, grant, rule);
   const pick = Mods.pick({ ...r.pick, ...held });
   return { ...r, pick };
 }
@@ -3029,8 +3083,7 @@ const totalX = x => `${fmtX(x)}${x < 0 ? ` ${t('modsBurns')}` : ''}`;
 const fmtN = (v, d = 1) => lang() === 'tr' ? v.toFixed(d).replace('.', ',') : v.toFixed(d);
 // A step in words: the knob's own label, or ×v from its code (x1.5 -> ×1.5); a switch's step is its name alone.
 // Round twenty-two: a step's name lives in sheet.js (stepName) so the node test reads every label the sheet can show.
-const stepName = (id, code) => Sheet.stepName(Mods, id, code, lang(), t);
-const pickList = p => Object.entries(p ?? {}).map(([id, code]) => Mods.SWITCH.includes(id) ? modName(id) : `${modName(id)} ${stepName(id, code)}`).join(', ');
+function stepName(id, code) { return Sheet.stepName(Mods, id, code, lang(), t); }
 const modRun = () => !mod && !tutor && run?.s === s && run.ids.length > 0;
 const runHas = id => run?.s === s && run.ids.includes(id);
 // Round twenty-two (lab data: each Surprise me sent about 20 setting records, and the 500 a page load allowed filled): a change of many
@@ -3272,6 +3325,7 @@ function modBar(p) {
   const x = Mods.reward(p, grant, stage), h = Sheet.heat(x, Mods.EASE), cls = `heat-${h}${x >= 5 ? ' danger' : ''}${x < Mods.EASE ? ' burn' : ''}`;
   const tot = $('modTotal'); tot.textContent = `×${fmtX(x)}`;
   if (x < 0) { const w = el('small'); w.textContent = ` ${t('modsBurns')}`; tot.append(w); }
+  sinkMark(tot, p);
   tot.className = cls; $('modBar').className = cls;
   // Round twenty-one: the gauge spans the default floor and ceiling, or further when Reward floor or ceiling go past them; their marks
   // (with values) sit where they are, so a change of either moves its mark and the total's place at once.
@@ -3280,6 +3334,22 @@ function modBar(p) {
   $('modBurn').style.width = `${100 * Sheet.gaugeAt(Mods.EASE, span)}%`;
   for (const [id, v] of [['modFloorMark', mt.floor], ['modCapMark', mt.cap]]) { const mk = $(id); mk.style.setProperty('--p', String(v <= span.floor ? 0 : Sheet.gaugeAt(v, span))); mk.firstChild.textContent = `×${fmtX(v)}`; mk.dataset.v = v; }
   $('modGauge').setAttribute('aria-hidden', 'true');
+}
+// Round twenty-two (finding D: Lamp ×0.1 with Flame life ×0.33 was priced ×22.82 and cannot last a second): the pinned total says sinks
+// at once when the roll's bot check (roll.js, this river's rule, three seeds) ends the stack under SINK_S on two of them. It runs a
+// quarter second after the last change, off the slider's path, and is kept for the pick it measured.
+let sinkFor = { key: '', sinks: false }, sinkTimer = 0;
+function sinkMark(tot, p) {
+  const key = `${stage}|${riverRule()}|${hitRule()}|${Mods.knobs(p)}`;
+  if (sinkFor.key === key) { if (sinkFor.sinks) { const w = el('small', 'sink'); w.innerHTML = Sheet.button('sink'); w.append(` ${t('mark_sink')}`); tot.append(w); } return; }
+  clearTimeout(sinkTimer);
+  if (!Object.keys(p).length) { sinkFor = { key, sinks: false }; return; }
+  sinkTimer = setTimeout(() => {
+    const rule = { gentle: riverRule() === 'gentle', pass: hitRule() === 'pass', grace: hitRule() === 'pass' ? GRACE_PASS : GRACE, stats: {}, reborn };
+    const ts = Roll.times(1, stage, p, undefined, rule, Roll.SINK_S);
+    sinkFor = { key, sinks: ts.filter(q => q < Roll.SINK_S).length >= 2 };
+    if (screen === 'modes' && sinkFor.sinks) modBar(preview?.mod ? Mods.pick({ ...modPick(), [preview.mod]: preview.code }) : modPick());
+  }, 250);
 }
 // Everything that a change can touch, in place.
 function modSync() {
@@ -3476,7 +3546,7 @@ $('toHome').addEventListener('click', () => { if (screen !== 'card') return; $('
 // Pause: the button, P or Escape, and whenever the page loses the screen (a phone call, another app).
 function pauseText() { // the pause card's words; the language button draws them again
   $('toMenu').textContent = menuLabel(); $('title').textContent = t(pauseWhy === 'turn' ? 'pausedTurn' : V.polite !== 'x1' ? `paused_${V.polite}` : 'paused'); $('line').textContent = mod ? mod.pauseLine() : endless ? t('pauseScore', { n: score(s) }) : tutor ? t('pauseTutor') : tower ? t('pauseTower', { tag: tag(climb), f: towerFloorNow(), of: FLOORS }) : t('pauseNight', { n: s.stage, pct: dawnPct() });
-  if (modRun()) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: totalX(s.reward) })}${runX() !== s.reward ? ` ${t('modsLostRule', { x: totalX(runX()) })}` : ''}`; // round sixteen
+  runChipsShow(modRun(), s.reward, rollMarkOf(s)); if (modRun() && runX() !== s.reward) $('line').textContent += ` ${t('modsLostRule', { x: totalX(runX()) })}`; // round sixteen; round twenty-two: chips
   $('sub').textContent = !mod && desk() ? `${t('touchGoDesk')} ${t(litRun() ? 'keysLine' : 'keysSteer')}` : t(mod ? 'touchGo' : tilting() ? 'touchGoTilt' : dragging() ? 'touchGoSlide' : 'touchGoPress'); // round ten: a computer is told its keys
   $('go').textContent = t('goOn');
 }
@@ -3529,15 +3599,43 @@ function resume() {
 // Round twenty-one: a rolled night shows its roll over the frozen river for ROLL_LOOK ms (the Ready bar under it), then the river moves;
 // a slide or a key ends the look sooner, as after a pause. Only a rolled run waits, so every other run starts on the same tick as before.
 const ROLL_LOOK = 1400;
-function rollShow(p, x) {
-  const box = $('rollShow'), top = Object.entries(p).filter(([id, c]) => !boughtStep(id, c)).map(([id, c]) => [id, c, Math.abs(Math.log(Mods.price(id, c)))]).sort((a, b) => b[2] - a[2]).slice(0, 4);
+// Round twenty-two: the reveal shows the roll as chips (chipRow): its steps, its total and its honest mark; a nudged roll lights the
+// chips it moved (moved: ids).
+function rollShow(p, x, moved = []) {
+  const box = $('rollShow');
   box.querySelector('.name').textContent = t(`roll_${Sheet.rollName(x)}`);
   box.querySelector('b').textContent = `×${totalX(x)}`;
-  box.querySelector('ul').replaceChildren(...top.map(([id, c]) => { const li = el('li'), st = Mods.stretchOf(id, c); li.innerHTML = Sheet.icon(id); li.append(st.ratio !== 1 ? Sheet.realLabel(stepName(id, st.base), st.ratio, lang() === 'tr' ? ',' : '.') : stepName(id, c)); li.title = modName(id); return li; }));
+  box.querySelector('.kchips').replaceWith(chipRow(p, null, { mark: rollMarkOf(s), moved, max: 12 }));
   box.className = x < Mods.EASE ? 'burn' : x >= 5 ? 'hot' : ''; box.hidden = false;
 }
+// Chips (sheet.js chipsPlan): a pick's steps, each its knob's icon and step, cool for one that pays less and warm for one that pays more;
+// the total last (x; null leaves it out), and a mark (burns, pays, long shot, sinks at once). A long pick shows its most extreme steps
+// and +N, which opens the rest. The share text stays text.
+function chipRow(p, x, { mark = null, moved = [], max = 4, night = stage } = {}) {
+  const box = el('span', 'kchips'), q = Mods.pick(p ?? {}), items = Object.entries(q).filter(([id, c]) => !boughtStep(id, c)).map(([id, code]) => ({ id, code, f: Mods.priceIn(q, id, code, grant, night) }));
+  const { shown, rest } = Sheet.chipsPlan(items, max);
+  const chip = ({ id, code, f }) => { const c = el('span', `kchip ${Sheet.chipTone(f)}${moved.includes(id) ? ' moved' : ''}`), name = Mods.SWITCH.includes(id) ? '' : stepName(id, code); c.innerHTML = Sheet.icon(id); c.append(name || modName(id)); c.setAttribute('aria-label', name ? `${modName(id)} ${name}` : modName(id)); c.title = modName(id); return c; };
+  box.append(...shown.map(chip));
+  if (rest.length) {
+    const more = el('button', 'kchip more'); more.type = 'button'; more.textContent = `+${rest.length}`; more.setAttribute('aria-label', t('chipsMore', { n: rest.length }));
+    more.addEventListener('click', e => { e.stopPropagation(); more.replaceWith(...rest.map(chip)); });
+    box.append(more);
+  }
+  if (mark) { const m = el('span', `kchip mark ${mark}`); m.innerHTML = Sheet.button(mark); m.append(t(`mark_${mark}`)); box.append(m); }
+  if (x != null) { const tot = el('b', `kchip total ${Sheet.chipTone(x <= 0 ? 0.5 : x)}`); tot.textContent = `×${fmtX(x)}`; tot.setAttribute('aria-label', t('hudMods', { x: fmtX(x) })); box.append(tot); }
+  return box;
+}
+// A run's honest mark (finding C): burns, long shot or pays, from its total and how long the bot's check lasted (s.rollLasted).
+const rollMarkOf = st => (st?.rolled ? Sheet.rollMark(st.reward, st.rollLasted, Roll.LONG_S) : null);
+// The card's chips (pause and result): a rolled run says first that the river was rolled, in one short line before them.
+function runChipsShow(on, x, mark) {
+  const p = $('runChips'); p.hidden = !on; p.textContent = '';
+  if (!on) return;
+  if (s.rolled) { const w = el('small', 'rollWhat'); w.textContent = t('rollWhat'); p.append(w); }
+  p.append(chipRow(s.pick, x, { mark, moved: s.moved ?? [], night: s.stage }));
+}
 function rollLook() {
-  rollShow(s.pick, s.reward);
+  rollShow(s.pick, s.reward, s.moved ?? []);
   paused = true; resumeAt = performance.now() + ROLL_LOOK; target = s.x; slide = 0;
   const beat = $('resumeBeat'); beat.hidden = false; beat.querySelector('i').getAnimations?.().forEach(a => a.cancel()); beat.style.setProperty('--look', `${ROLL_LOOK}ms`); beat.classList.remove('run'); void beat.offsetWidth; beat.classList.add('run');
   resumeTimer = setTimeout(goOn, ROLL_LOOK);
