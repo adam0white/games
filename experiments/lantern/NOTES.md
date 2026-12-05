@@ -3493,9 +3493,9 @@ ladder, value and price is what it was (pinned in `scripts/lantern-round22.test.
 price. The info overlay says why in one sentence (`modsFlamePace`, EN and TR). No struck second number.
 
 **4. Chips.** A pick reads as icon plus short value, cool for easier and warm for harder, the total last (`chipRow`, `Sheet.chipsPlan`,
-`Sheet.chipName`). On the result card, pause card, dare screens, roll reveal and the last five rolls. A list over five collapses to the
-most extreme four plus +N, which opens the rest (the reveal shows up to twelve; it takes no taps). The night card before a run has no
-chips: its pick is the Modifiers total line, which already shows it. Share text stays text.
+`Sheet.chipName`). On the result card, pause card, the sheet's night card, dare screens, roll reveal, the menu's kept roll and the last five rolls. A list over five collapses to the
+most extreme four plus +N, which opens the rest (the reveal shows up to twelve; it takes no taps). The sheet's night card shows the
+stack as chips above its rows (its Reward row is the total). Share text stays text.
 
 **5. Longer Modifiers sheet.** Back sits on the safe-area bottom; More below shares its row. Whole knob rows (chromium, `rows.mjs`):
 360x640 top 2 -> 3, mid-sheet 5 -> 6; 414x774 top 3 -> 4, mid-sheet 6 -> 7. Settings and the shop keep main's layout: Settings' Back

@@ -239,6 +239,7 @@
   #modInfo .slot { display: flex; align-items: center; gap: 6px; margin: 2px 0; } #modInfo .slotGo { flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 0 .8em; text-align: left; font-variant-numeric: tabular-nums; }
   #nightCard { margin: .4em 0 .6em; padding: .3em .6em; border: 1px solid #ffd9a022; border-radius: 12px; font-size: .8em; }
   #nightCard h3 { margin: 0 0 .2em; font-size: 1em; }
+  #ncChips { margin: 0 0 .3em; } #ncChips:empty { display: none; }
   #ncRows { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .8em; row-gap: 1px; margin: 0; } #ncRows dt { opacity: .8; } #ncRows dd { margin: 0; text-align: right; } #ncRows dd.up { color: #ffd9a0; }
   #ncRows dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #modes .modBack { display: flex; justify-content: center; gap: .5em; } #modes .modBack button { margin: .3em 0; white-space: nowrap; }
@@ -785,7 +786,7 @@
   <div id="modBar" class="heat-even"><div id="modHeat"><p id="modTotal" role="status"></p><i id="modGauge"><i id="modBurn"></i><i id="modFloorMark" class="lim"><em></em></i><i id="modCapMark" class="lim"><em></em></i><b></b></i></div><span id="modTools"><button id="modsSurprise" class="ico" type="button"></button><button id="modsPresets" class="ico" type="button" aria-expanded="false"></button><button id="modsLayout" class="ico" type="button"></button><button id="modsClear" class="ico" type="button"></button></span></div>
   <div id="modList"></div>
   <div id="modInfo" hidden><button id="modInfoClose" class="ico" type="button"></button><b id="modInfoHead"></b><div id="modInfoBody"></div></div>
-  <div id="nightCard"><h3 id="ncHead"></h3><dl id="ncRows"></dl></div>
+  <div id="nightCard"><h3 id="ncHead"></h3><p id="ncChips"></p><dl id="ncRows"></dl></div>
   <div id="retired" hidden><p class="opt"><button id="tower">Tower climb</button><button id="anew" hidden>New climb from level 1</button></p>
     <p class="opt"><button class="mode" data-mode="tide" data-i18n="modeTide">Lantern Tide</button></p><p class="opt"><button class="mode" data-mode="spark" data-i18n="modeSpark">Lantern Spark</button></p><p class="opt"><button class="mode" data-mode="duet" data-i18n="modeDuet">Lantern Duet</button></p></div>
   <p class="modBack"><button class="back" data-i18n="back">Back</button></p>
@@ -3376,6 +3377,8 @@ function modSync() {
   const dl = $('ncRows'); dl.textContent = '';
   for (const [k, v, up] of nightRows(stage, p).filter(r => r[1] !== '')) { const dt = el('dt'), dd = el('dd'); dt.textContent = t(k); dd.textContent = v; dd.classList.toggle('up', up); dl.append(dt, dd); }
   const set = Object.keys(p).length > 0, clear = $('modsClear');
+  // Round twenty-two: the night card names the stack as chips; its Reward row below is the total.
+  $('ncChips').replaceChildren(...(set ? [chipRow(p, null, { night: stage })] : []));
   clear.innerHTML = Sheet.button(undoPick ? 'undo' : 'clear'); clear.setAttribute('aria-label', t(undoPick ? 'modsUndo' : 'modsClearAll'));
   clear.disabled = !set && !undoPick;
   const tiles = opts.get('modLayout') === 'tiles';

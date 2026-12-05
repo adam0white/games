@@ -1211,6 +1211,7 @@ const GAMES = {
       // Grip's added step names itself without a multiplier; the night's kept roll (lantern-roll) plays again after a reload.
       await open22({ ...seed, 'lantern:set:look_stretch': 'x3', 'lantern:set:knob_pace': 'x4.5', 'lantern:set:knob_ice': 'sure4' }); await sheet22();
       assert.deepEqual([await page.textContent('#modList [data-mod="pace"] .val'), await page.textContent('#modList [data-mod="ice"] .val')], ['×4.5', 'Sure+++']);
+      assert.equal(await page.locator('#ncChips .kchip').count(), 2, 'the night card names the stack as chips (River speed and Grip)');
       assert.equal(await page.locator('#modList [data-mod="pace"] .ticks i.new').count(), 12, 'River speed at ×3 with Finer steps on: six added steps and the six halves beside them are marked new');
       await open22({ ...seed, 'lantern:set:look_stretch': 'x1', 'lantern:set:knob_pace': 'x4.5' }); await sheet22();
       assert.equal(await page.textContent('#modList [data-mod="pace"] .val'), '×3', 'at ×1 the stored x4.5 plays the last listed step');
