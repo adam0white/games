@@ -3497,7 +3497,7 @@ price. The info overlay says why in one sentence (`modsFlamePace`, EN and TR). N
 most extreme four plus +N, which opens the rest (the reveal shows up to twelve; it takes no taps). The sheet's night card shows the
 stack and its total as chips on one line that scrolls sideways, so a change never changes its height (round twenty's no-jump rule). Share text stays text.
 
-**5. Longer Modifiers sheet.** Back sits on the safe-area bottom; More below shares its row. Whole knob rows (chromium, `rows.mjs`):
+**5. Longer Modifiers sheet.** Back sits on the safe-area bottom; More below shares its row. Whole knob rows (chromium and webkit alike, `rows.mjs`):
 360x640 top 2 -> 3, mid-sheet 5 -> 6; 414x774 top 3 -> 4, mid-sheet 6 -> 7. Settings and the shop keep main's layout: Settings' Back
 row holds Credits, which More below would overlap (seen in TR); the shop's Back is at its top.
 
