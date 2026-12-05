@@ -247,6 +247,10 @@ For whoever builds Echo Pond:
 4. Rewards should be things the past-self idea can use: pond skins, ripple colours, a hat for the echo, and at the top a cosmetic trail for the past self. Keep them cosmetic so the puzzles stay the same for everyone.
 5. A small shelf on the level map shows what has been found, so the boxes add up to a goal beyond passing the level.
 
+### Answer, 2026-12-05 (tester t1, note #335, on the lab's ask #330)
+
+Asked what the best finds in the box should be, t1 picked looks: pond skins, ripple colours and hats for your past self. This confirms item 4 of the proposal above. Rewards stay cosmetic. Small helps for hard levels, leaderboard points and the lab's own shelf idea were not picked. Item 5 (the shelf) stays a proposal to try, not a request. Echo Pond's source is not in this repository, so nothing was built in this run. Recorded only.
+
 ## 2026-12-05: Firefly Ring needs new pieces every few levels (tester t1, note #327)
 
 On Firefly Ring, a Games for Change Playground entry hosted on Google Playground (link in the lab's ask before #308), t1 (a second owner of the games) says:
@@ -266,6 +270,12 @@ For whoever builds Firefly Ring:
 3. A level-map marker on the level where each new piece arrives, so the player can see more is coming.
 4. A guide in the pause menu that lists every piece met so far with its one line.
 
+### Answer, 2026-12-05 (tester t1, note #334, on the lab's ask #332)
+
+Asked what the card for a new piece should show, t1 picked the fullest choice: a short moving demo of the piece, then a level where you must use it. This replaces "a first level built so the new rule is needed once" in item 2 with a firmer rule. The piece's first level cannot be cleared without using the piece. A builder checks that with a bot that ignores the piece and must fail that level. The demo plays on the card before the level, and the card waits for a tap.
+
+Firefly Ring's Playground entry is not in this repository, so nothing was built in this run. The repository has a separate game with the same name at `experiments/small/ring/` (`/small/ring/`). It already adds one new idea per level across three nights and names it on a short banner that does not stop play. Whether the Playground entry came from it is not recorded here. That game was not changed, because t1 plays the Playground build. If the entry's builder wants to reuse that game's rules, its sim and bots are in `experiments/small/ring/`.
+
 ## 2026-12-05: Hold That Smile needs a revamp or should be dropped (tester t1, note #333)
 
 On Hold That Smile, a Games for Change Playground entry hosted on Google Playground (link in the lab's ask #307), t1 (a second owner of the games) says the points below. The challenge deadline is Sunday 2026-12-06, 11:59 PM Pacific, so a revamp-or-withdraw call must be made before then.
@@ -284,3 +294,7 @@ For whoever builds Hold That Smile, if it is kept:
 2. Nothing the player needs should be learned only by failing: show every rule or hazard once, safely, before it can end a run.
 3. Raise difficulty slowly after a first win, and give a visible reason to keep playing (a score to beat, something new every few levels), since t1 also found it boring.
 4. Measure it: a cold player's first attempt should end in a win most of the time; if not, it is still too hard.
+
+### Answer, 2026-12-05 (tester t1, note #337, on the lab's ask #336)
+
+Asked what made them lose on the first try, t1 wrote: "I did not know what to do until I lost." So the first loss came from missing instructions, not from speed or strictness. Items 1 and 2 of the proposal above come first. The game shows what to do before anything can be lost, and the first level cannot be lost until the player has done the core action once. t1 did not pick "add a practice round you cannot lose". A first level that teaches by playing would do the same job. Hold That Smile's source is not in this repository, so nothing was built in this run. Keeping, revamping or withdrawing the entry before the 2026-12-06 deadline is the owner's decision. Recorded only.
