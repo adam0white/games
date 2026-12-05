@@ -120,7 +120,12 @@
   .modRow .modMore { display: none; }
   /* Round twenty-one: a stretched step shows the value the run uses, its listed step struck through and small before it. A change of a
      knob for knobs pulses every row it moved. */
-  .modRow .val s { font-size: .82em; opacity: .55; margin-right: .25em; }
+  /* Round twenty-two: a knob's row reads name, step, price: the step sits beside the name, the price at the right after the ember mark,
+     with a link mark when another knob or the night changes it (the row's info says why). A tick Knob stretch added is a small round dot. */
+  .modRow[data-mod]:not(.sw) .knobHead { flex: 0 1 auto; }
+  .modRow[data-mod]:not(.sw) .val { flex: 1 1 auto; width: auto; min-width: 3.2em; text-align: left; padding-left: .2em; }
+  .modRow .x { display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px; }
+  .modRow .x svg { flex: none; width: 11px; height: 11px; opacity: .75; } .modRow .x svg:last-child:not(:first-child) { width: 13px; height: 13px; margin-left: 2px; color: #8fd3ff; opacity: 1; }
   .modRow.pulse > .head { animation: row-pulse .8s ease-out; }
   @keyframes row-pulse { 0% { background: #ffd9a066; } 100% { background: transparent; } }
   /* Round twenty-one (owner: "make knob-knobs make that page slightly unstable"): #modes[data-unstable] 1 to 3 (extras.js unstable). Each
@@ -149,7 +154,7 @@
   #rollShow li { display: flex; align-items: center; gap: 3px; white-space: nowrap; } #rollShow li svg { width: 20px; height: 20px; }
   #rollShow.burn { border-color: #8fd3ff; } #rollShow.hot b { color: #ff8a3d; }
   #lastRolls { font-size: .8em; opacity: .85; margin: .2em 0 0; } #lastRolls:empty { display: none; }
-  .modRow[data-mod]:not(.on):not(.sw) .x:not(:has(s)) { visibility: hidden; } /* a knob at its default pays ×1, which its step already says */
+  .modRow[data-mod]:not(.on):not(.sw) .x:not(.linked) { visibility: hidden; } /* a knob at its default pays ×1, which its step already says */
   .modRow .stepper { display: flex; align-items: center; gap: 2px; height: calc(44px * max(1, var(--tiles, 1))); }
   #modList .stepper button, #modList .tog, #modList .chip { zoom: var(--tiles, 1); }
   #modList .stepper button { flex: none; width: calc(44px / min(1, var(--tiles, 1))); min-width: 0; height: calc(44px / min(1, var(--tiles, 1))); min-height: 0; margin: 0; padding: 0; font-size: calc(1.15em / min(1, var(--tiles, 1))); line-height: 1; }
@@ -159,6 +164,7 @@
   .track::after { content: ''; position: absolute; top: 20px; height: 4px; border-radius: 2px; left: calc(13px + (100% - 26px) * var(--a)); width: calc((100% - 26px) * (var(--b) - var(--a))); background: var(--fill); }
   .track .ticks { position: absolute; left: 13px; right: 13px; top: 22px; height: 0; }
   .track .ticks i { position: absolute; width: 2px; height: 8px; margin: -4px 0 0 -1px; border-radius: 1px; background: #ffd9a066; }
+  .track .ticks i.new { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #8fd3ff; }
   .track .ticks i.def { width: 4px; height: 18px; margin: -9px 0 0 -2px; background: #ffe6bd; }
   .track input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 44px; margin: 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: pan-y; cursor: pointer; }
   .track input::-webkit-slider-runnable-track { height: 44px; background: transparent; border: 0; }
@@ -2926,7 +2932,7 @@ $('weird').addEventListener('click', () => {
 // step the player holds (a bought level) stays in every roll, and the roll goes round it.
 function rollSteps(id) {
   const m = Mods.byId[id], full = modOpen(id), easy = Mods.easyCodes(id); if (!full && !easy.length) return [];
-  return Mods.ladder(id, full ? Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()) : Mods.codes(id).filter(c => c === m.def || easy.includes(c)));
+  return Mods.ladder(id, full ? Unlocks.stepsOpen(id, Mods.steps(id), dawnsReached()) : Mods.codes(id).filter(c => c === m.def || easy.includes(c)));
 }
 // Round twenty-one: a stat step this save bought (free, ×1); Surprise me keeps it, and the roll reveal leaves it out.
 const boughtStep = (id, code) => { const g = Mods.grantOf(id, code); return !!g && (grant?.[g[0]] ?? 0) >= g[1]; };
@@ -2974,7 +2980,9 @@ const ctlDraw = opts.panel($('ctlRows'), { ...setWords, only: ['gain'] });
 // Round seventeen: most are knobs (a step each, ×1 the plain night; knob_<id>), Spark and Duet stay switches (mod_<id>); they open a few
 // a dawn (MOD_AT); one a save had open keeps open (keptOpen); a link turns one on.
 const knobKey = id => Mods.SWITCH.includes(id) ? `mod_${id}` : `knob_${id}`;
-const modCode = id => { const m = Mods.byId[id]; return Mods.SWITCH.includes(id) ? (opts.get(`mod_${id}`) === '1' ? m.legacy : m.def) : opts.get(`knob_${id}`); };
+// Round twenty-two: a held step Knob stretch no longer offers plays the furthest step it does offer on that side (Mods.openCode); the
+// save keeps the held code.
+const modCode = id => { const m = Mods.byId[id]; return Mods.SWITCH.includes(id) ? (opts.get(`mod_${id}`) === '1' ? m.legacy : m.def) : Mods.openCode(id, opts.get(`knob_${id}`)); };
 const modSet = id => modCode(id) !== Mods.byId[id].def;
 const modPick = () => Mods.pick(Object.fromEntries(Mods.MODS.map(m => [m.id, modCode(m.id)])));
 const modStack = () => Object.keys(modPick());
@@ -2986,15 +2994,8 @@ const fmtX = x => lang() === 'tr' ? String(x).replace('.', ',') : String(x);
 const totalX = x => `${fmtX(x)}${x < 0 ? ` ${t('modsBurns')}` : ''}`;
 const fmtN = (v, d = 1) => lang() === 'tr' ? v.toFixed(d).replace('.', ',') : v.toFixed(d);
 // A step in words: the knob's own label, or ×v from its code (x1.5 -> ×1.5); a switch's step is its name alone.
-function stepName(id, code) {
-  // Round eighteen-B: a half step (Finer steps) is named by the two it sits between.
-  const h = Mods.halfOf(id, code); if (h) return t('halfStep', { a: stepName(id, h[0]), b: stepName(id, h[1]) });
-  const m = Mods.byId[id], l = m.label?.(code);
-  if (l) return typeof l === 'string' ? fmtX(l) : l[lang()] ?? l.en;
-  if (Mods.SWITCH.includes(id)) return t(code === m.def ? 'optOff' : 'optOn');
-  if (code === 'off') return t('optOff');
-  return /^x[0-9.]+$/.test(code) ? `×${fmtX(code.slice(1))}` : fmtX(code);
-}
+// Round twenty-two: a step's name lives in sheet.js (stepName) so the node test reads every label the sheet can show.
+const stepName = (id, code) => Sheet.stepName(Mods, id, code, lang(), t);
 const pickList = p => Object.entries(p ?? {}).map(([id, code]) => Mods.SWITCH.includes(id) ? modName(id) : `${modName(id)} ${stepName(id, code)}`).join(', ');
 const modRun = () => !mod && !tutor && run?.s === s && run.ids.length > 0;
 const runHas = id => run?.s === s && run.ids.includes(id);
@@ -3054,24 +3055,28 @@ const el = (tag, cls = '') => { const e = document.createElement(tag); if (cls) 
 const shutGroups = () => { const v = store.json(SHUT_KEY, []); return new Set(Array.isArray(v) ? v.filter(g => SHEET_GROUPS.includes(g)) : []); };
 // A knob's steps on the sheet, in order: its open steps (a stat step from the first night, the rest from its dawn), with half steps when
 // Finer steps is on; the step it holds always stays (a link or a save may hold a step not yet open).
+// Round twenty-two: a squeeze never takes the step the player holds (keepIn puts a held whole step back in its place).
+const keepIn = (id, list, code) => { const all = Mods.fullCodes(id); if (!all.includes(code) || list.includes(code)) return list; const out = [...list, code]; return out.sort((a, b) => all.indexOf(a) - all.indexOf(b)); };
 function ladderOf(m, code) {
   const full = modOpen(m.id), easy = Mods.easyCodes(m.id);
-  const cs = Mods.ladder(m.id, full ? Unlocks.stepsOpen(m.id, Mods.codes(m.id), dawnsReached(), [m.def, code]) : Mods.codes(m.id).filter(c => c === m.def || c === code || easy.includes(c)));
+  const cs = Mods.ladder(m.id, full ? Unlocks.stepsOpen(m.id, keepIn(m.id, Mods.steps(m.id), code), dawnsReached(), [m.def, code]) : Mods.codes(m.id).filter(c => c === m.def || c === code || easy.includes(c)));
   if (!cs.includes(code) && Mods.halfOf(m.id, code)) cs.splice(cs.indexOf(Mods.halfOf(m.id, code)[0]) + 1, 0, code);
   return cs;
 }
-// A step's price on its row, as round nineteen wrote it: a bought step or a moot one is ×1 with its own factor struck through beside it.
-// Round twenty-one: a step can be moot beside Grip or on night 1 too (Mods.mootBy), and Flame life beside a faster river costs less
-// (Mods.priceIn); the row says which, on the night the sheet shows.
+// A step's price on its row. Round twenty-two (owner: "It reads wrong, the flame light, now extended"): one number, the factor the step
+// has in this pick, after the ember mark; when another knob or the night changes it (a bought step, a moot one, Flame life beside a faster
+// river) a link mark follows and the row's info says why in one sentence (the why line). Returns { f, why }.
 function priceOn(x, m, code, p) {
   const own = Mods.price(m.id, code), by = Mods.mootBy(p, m.id, code, stage), free = by ? 1 : Mods.price(m.id, code, grant), inPick = by ? 1 : Mods.priceIn(p, m.id, code, grant, stage);
-  const sw = Mods.SWITCH.includes(m.id);
-  x.textContent = by ? '×1' : `×${fmtX(sw ? Mods.price(m.id, m.legacy, grant) : inPick)}`; x.removeAttribute('aria-label');
-  if (!sw && own !== inPick) {
-    const del = document.createElement('s'); del.textContent = `×${fmtX(own)}`; x.append(' ', del);
+  const sw = Mods.SWITCH.includes(m.id), f = by ? 1 : sw ? Mods.price(m.id, m.legacy, grant) : inPick, linked = !sw && own !== inPick;
+  x.innerHTML = Sheet.icon('ember'); x.append(`×${fmtX(f)}`); x.classList.toggle('linked', linked); x.removeAttribute('aria-label');
+  let why = '';
+  if (linked) {
+    x.insertAdjacentHTML('beforeend', Sheet.button('link'));
     x.setAttribute('aria-label', by === 'night' ? t('modsMootNightX', { x: fmtX(own) }) : by ? t('modsMootX', { x: fmtX(own), name: modName(by) }) : inPick !== free ? t('modsBeside', { y: fmtX(inPick), x: fmtX(own), name: modName('pace') }) : t('modsBought', { x: fmtX(own) }));
+    why = by ? '' : inPick !== free ? t('modsFlamePace', { y: fmtX(inPick), x: fmtX(own) }) : t('modsBoughtWhy', { x: fmtX(own) });
   }
-  return by ? 1 : sw ? Mods.price(m.id, m.legacy, grant) : inPick;
+  return { f, why };
 }
 // The icon follows the step under the thumb: cool for a step that pays less, warm to red for one that pays more (a small live preview).
 const heatColour = f => (f < 1 ? '#8fd3ff' : f === 1 ? '' : f < 1.5 ? '#ffc066' : f < 3 ? '#ff8a3d' : '#ff5a3a');
@@ -3093,12 +3098,13 @@ function slider(name, onPreview, onCommit, labels) {
   for (const b of btns) b.addEventListener('click', () => { const c = cs[at() + Number(b.dataset.dir)]; if (c) { onCommit(c); b.focus({ preventScroll: true }); } });
   box.mark = i => { const n = Math.max(1, cs.length - 1); wrap.style.setProperty('--a', String(Math.min(i, d) / n)); wrap.style.setProperty('--b', String(Math.max(i, d) / n)); };
   // set(steps, code, def, open): the ladder, the step held, the default (its tick) and whether it can move.
-  box.set = (steps, code, def, open) => {
+  // Round twenty-two: fresh(code) marks a tick Knob stretch added (class new).
+  box.set = (steps, code, def, open, fresh = () => false) => {
     const sig = `${steps.join(' ')}|${def}`;
     cs = steps; d = Math.max(0, cs.indexOf(def));
     if (ticks.dataset.sig !== sig) {
       ticks.dataset.sig = sig; ticks.textContent = '';
-      for (let i = 0; i < cs.length; i++) { const k = el('i', cs[i] === def ? 'def' : ''); k.style.left = `${cs.length > 1 ? 100 * i / (cs.length - 1) : 50}%`; ticks.append(k); }
+      for (let i = 0; i < cs.length; i++) { const k = el('i', cs[i] === def ? 'def' : fresh(cs[i]) ? 'new' : ''); k.style.left = `${cs.length > 1 ? 100 * i / (cs.length - 1) : 50}%`; ticks.append(k); }
     }
     const i = Math.max(0, cs.indexOf(code));
     inp.max = String(Math.max(0, cs.length - 1)); inp.value = String(i); last = i; held = i; inp.disabled = !open || cs.length < 2;
@@ -3133,22 +3139,18 @@ function modRowBuild(m) {
     const real = p[m.id] ?? m.def, code = preview?.mod === m.id ? preview.code : real, on = code !== m.def, full = modOpen(m.id), easy = Mods.easyCodes(m.id), open = real !== m.def || full || easy.length > 0;
     const clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id, p[id])), q = preview?.mod === m.id ? Mods.pick({ ...p, [m.id]: code }) : p, by = Mods.mootBy(q, m.id, code, stage), moot = Boolean(by);
     row.className = `modRow${sw ? ' sw' : ''}${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.step = real;
-    const f = priceOn(x, m, code, q);
+    const { f, why: priceWhy } = priceOn(x, m, code, q);
     kh.querySelector('.ic').style.color = heatColour(f);
     row.querySelector('.track')?.classList.toggle('easy', f < 1);
     const v = Mods.valueOf(m.id, sw ? m.legacy : code);
     nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(Mods.nightCard(stage, {}, {}, cardOpts()).sim, v).map(([k, w]) => `${t(k)} ${w}`).join(' · ') : '';
-    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t(by === 'ice' ? 'modsMootIce' : by === 'night' ? 'modsMootNight' : 'modsMoot', { name: modName('spark') }) : on && m.id === 'pace' && Number(Mods.runValue('pace', code)) > 1 ? t('modsPaceNote') : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
+    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t(by === 'ice' ? 'modsMootIce' : by === 'night' ? 'modsMootNight' : 'modsMoot', { name: modName('spark') }) : priceWhy ? priceWhy : on && m.id === 'pace' && Number(Mods.runValue('pace', code)) > 1 ? t('modsPaceNote') : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
     row.classList.toggle('note', Boolean(why.textContent));
     if (sw) { ctl.textContent = t(on ? 'optOn' : 'optOff'); ctl.setAttribute('aria-pressed', String(on)); ctl.disabled = !open; val.textContent = ''; return; }
-    // Round twenty-one: under Knob stretch the row shows the value the run uses, the listed step struck through before it.
-    const st = open && code !== m.def ? Mods.stretchOf(m.id, code) : { ratio: 1 }, listed = open ? stepName(m.id, code) : t('modLockedShort', { n: MOD_AT[m.id] });
-    if (st.ratio !== 1) {
-      const real = Sheet.realLabel(stepName(m.id, st.base), st.ratio, lang() === 'tr' ? ',' : '.'), del = el('s');
-      del.textContent = listed; val.replaceChildren(del, real); val.dataset.real = real;
-      ctl.text(`${real} (${t('modListed', { v: listed })}), ${x.textContent}`);
-    } else { val.textContent = listed; delete val.dataset.real; ctl.text(`${listed}, ${x.textContent}`); }
-    if (!preview || preview.mod !== m.id) ctl.set(ladderOf(m, real), real, m.def, open); else ctl.mark(ladderOf(m, real).indexOf(code));
+    // Round twenty-two: the row names the step and nothing else (the run plays the step's own value at every Knob stretch).
+    const listed = open ? stepName(m.id, code) : t('modLockedShort', { n: MOD_AT[m.id] });
+    val.textContent = listed; ctl.text(`${listed}, ${x.textContent}`);
+    if (!preview || preview.mod !== m.id) ctl.set(ladderOf(m, real), real, m.def, open, c => Mods.tierNeed(m.id, c) > 0); else ctl.mark(ladderOf(m, real).indexOf(code));
   };
   return { el: row, sync, info: () => [modName(m.id), more] };
 }
@@ -3344,7 +3346,7 @@ function surprise(rand = Math.random) {
     const wide = lo > 2.5;
     for (let tries = 0; tries < (wide ? 2000 : 200); tries++) {
       const n = Math.min(open.length, 2 + (rand() < 0.5 ? 1 : 0) + (wide && rand() < 0.5 ? 1 : 0)), ids = [...open].sort(() => rand() - 0.5).slice(0, n), p = {};
-      for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
+      for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.steps(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
       const r = Mods.reward(p, grant, stage);
       if (Object.keys(Mods.pick(p)).length === n && r >= lo && r <= hi) return p;
     }

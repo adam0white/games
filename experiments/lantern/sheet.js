@@ -53,14 +53,18 @@ export function presetPut(raw, slot, k, x) {
 // ×3. A total inside the old band (×0.7 to ×2.5), nothing set, or a total under ×0.3: the old band.
 export const rollBand = x => (Number.isFinite(x) && x >= 0.3 && (x < 0.7 || x > 2.5) ? [Math.round(100 * x / 1.35) / 100, Math.round(100 * x * 1.35) / 100] : [0.7, 2.5]);
 
-// Round twenty-one (owner: "i think the knob-knobs dont work"): a row shows the value the run really uses under Knob stretch. realLabel
-// takes a step's listed label and how far the stretch moved its value (ratio, run / listed): the label's first number times the ratio to
-// three figures, or, for a label with no number (Sure, Tame), the label and the ratio after it. dec: the decimal mark ('.' or ',').
-export const sig = n => String(Number(Number(n).toPrecision(3)));
-export function realLabel(listed, ratio, dec = '.') {
-  const f = n => sig(n).replace('.', dec), m = /\d+(?:[.,]\d+)?/.exec(listed);
-  if (!m) return `${listed} ×${f(ratio)}`;
-  return listed.slice(0, m.index) + f(Number(m[0].replace(',', '.')) * ratio) + listed.slice(m.index + m[0].length);
+// A step's name on the sheet, the night card and the chips (M: mods/index.js; t: words.js t in lang). A half step (Finer steps) is named
+// by the two it sits between; else the module's label, a switch's on or off, ×n for an x code. Round twenty-two (owner: "Grip's Sure shows
+// \"Sure x ...\" which is useless"): a name is never followed by a multiplier; a step Knob stretch adds past a named end is named with
+// pluses (Sure+, Tame++).
+export function stepName(M, id, code, lang, t) {
+  const fmt = v => (lang === 'tr' ? String(v).replace('.', ',') : String(v));
+  const h = M.halfOf(id, code); if (h) return t('halfStep', { a: stepName(M, id, h[0], lang, t), b: stepName(M, id, h[1], lang, t) });
+  const m = M.byId[id], l = m.label?.(code);
+  if (l) return typeof l === 'string' ? fmt(l) : l[lang] ?? l.en;
+  if (M.SWITCH.includes(id)) return t(code === m.def ? 'optOff' : 'optOn');
+  if (code === 'off') return t('optOff');
+  return /^x[0-9.]+$/.test(code) ? `×${fmt(code.slice(1))}` : fmt(code);
 }
 
 // Round twenty-one: a roll's name from its total (words.js roll_<name>): under EASE it burns, then easy water, a coin flip, cursed, doomed.

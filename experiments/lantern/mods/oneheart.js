@@ -4,7 +4,7 @@
 // Round eighteen-A: the shop's Hearts stat is a step here. On the gentle river (the page's default: two hearts) Hearts +1 was three
 // hearts and Hearts +2 four, so steps 3 and 4 are those stat levels (grant): a save that bought them uses them at ×1. Step 3 is new and
 // goes last in the link order (wire), so a round-seventeen ?knobs= link reads the same step.
-// Round eighteen-B: push(v, m) is the value at Knob reach m (mods/index.js setMeta); fine marks a knob whose neighbouring steps have a
+// Round twenty-two: ext lists the steps Knob stretch adds past each end (mods/index.js steps); fine marks a knob whose neighbouring steps have a
 // half step between them (Finer steps). The steps after round eighteen-A's go last in the link order (wire).
 export default {
   id: 'oneheart', bit: 6, group: 'boat', conflicts: [],

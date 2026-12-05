@@ -6,15 +6,16 @@
 import { pace, DT } from '../sim.js?v=27';
 export const SLIDE = 0.4, QUICK = 0.5;
 export const slide = (s, v = SLIDE) => v / pace(s);
-// Round eighteen-B: push(v, m) is the value at Knob reach m (mods/index.js setMeta); fine marks a knob whose neighbouring steps have a
+// Round twenty-two: ext lists the steps Knob stretch adds past each end (mods/index.js steps); fine marks a knob whose neighbouring steps have a
 // half step between them (Finer steps). The steps after round eighteen-A's go last in the link order (wire).
 export default {
   id: 'ice', bit: 8, group: 'boat', conflicts: ['duet'],
   name: { en: 'Grip', tr: 'Tutuş' },
   rule: { en: 'Sure grip steers quicker; on ice the boat slides and keeps drifting after you stop.', tr: 'Sıkı tutuş daha çabuk döner; buzda tekne kayar, sen durunca da kaymayı sürdürür.' },
   steps: [['sure', -QUICK], ['x1', 0], ['s0.2', 0.2], ['s0.4', SLIDE], ['s0.8', 0.8], ['s1.6', 1.6]], def: 'x1', legacy: 's0.4',
-  wire: ['sure', 'x1', 's0.2', 's0.4', 's0.8', 's1.6'], fine: true, push: (v, m) => Math.min(2, Math.max(-0.9, v * m)),
-  label: code => code === 'sure' ? { en: 'Sure', tr: 'Sıkı' } : code === 'x1' ? null : { en: `Slide ${code.slice(1)} s`, tr: `Kayma ${code.slice(1).replace('.', ',')} sn` },
+  wire: ['sure', 'x1', 's0.2', 's0.4', 's0.8', 's1.6'], fine: true, grow: 'add', bound: [-0.9, 2],
+  ext: { lo: [['sure2', -0.7], ['sure3', -0.8], ['sure4', -0.85]], hi: [['s1.8', 1.8], ['s1.9', 1.9], ['s1.95', 1.95]] },
+  label: code => /^sure[2-4]?$/.test(code) ? { en: `Sure${'+'.repeat(Number(code[4] ?? 1) - 1)}`, tr: `Sıkı${'+'.repeat(Number(code[4] ?? 1) - 1)}` } : code === 'x1' ? null : { en: `Slide ${code.slice(1)} s`, tr: `Kayma ${code.slice(1).replace('.', ',')} sn` },
   k: () => ({}),
   start(r) { r.vx = 0; },
   before(r, target) {
