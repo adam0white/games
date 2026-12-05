@@ -3543,7 +3543,8 @@ twenty-two`):
 | Night 1 after a rebirth with Random every night | not checked | plays and keeps a night-1 roll |
 
 **12. Own picks.** The menu shows the night's kept roll as chips on its spare line (`#ready`, dropped by `menuRoom` when there is no
-room). Slightly easier and Slightly harder are disabled when no knob of the roll has a step that way left.
+room): three steps, a plain +N chip (not a button, so the menu gets no small target) and the total, one line at 360x640 and 414x774 in
+EN and TR. The sheet's night card names the stack as chips. Slightly easier and Slightly harder are disabled when no knob of the roll has a step that way left.
 
 **Findings A to H.** A: the roll pre-check runs on the run's own river rule, grace and loadout plus an idle-boat check over the first
 1.5 s; node test: `{ice s0.8, gale g60}` on night 10 passes under gentle and fails under classic. C: marks burns (total under ×0),
@@ -3563,8 +3564,14 @@ ends; tile floor 44 px), `lantern-round21.test.mjs` (one no-duplicates test over
 (labels through `Sh.stepName`), `lantern-embers-edge.test.mjs` E3 (boulders x2.9 at reach 3), `lab-client.test.mjs` (cap per gap).
 Phone: `lantern round twenty-one` pace row and run, base `lantern` shop rules (two lines; the stats line is gone).
 
+**Seen, not changed.** On the roll reveal "Ready" and "Night 50" overlap mid-fade; main does the same (360x640 TR, compared on
+origin/main). On a lost rolled run the card's total chip is what the run banked (×1 at most), while Last rolls shows the roll's total.
+The reveal takes no taps, so it shows up to twelve chips and no +N.
+
 **Found while checking.** Slightly harder once lit no chip: a nudge could step a knob onto its default, which takes it out of the
-roll. A nudge now skips that step (`Mods.nudge`); the node test fails without it ("drought stepped onto its default").
+roll. A nudge now skips that step (`Mods.nudge`); the node test fails without it ("drought stepped onto its default"). A moved
+step that the save already owns as a stat also keeps its chip (`chipRow`). That this was the failing run's cause is assumed: the run
+was a random roll and its pick was not logged.
 
 **Checks (2026-12-05).** Node `scripts/*.test.mjs` and the tutorial 460 pass; lab-ai 163 pass; `check:lane` 439 pass; parity P1 0 of
 353,959 ticks differ, P2 240 of 240; bots 30, first-minute, the five mode bots and bots-beyond pass. `lantern-round22.test.mjs` fails 8

@@ -1219,6 +1219,7 @@ const GAMES = {
       for (let i = 0; i < 2; i++) {
         await open22(kept22);
         assert.deepEqual(await page.$$eval('#ready .kchip', cs => cs.map(c => c.classList.contains('total'))), [false, true], 'the menu shows the kept roll: its one knob, then its total');
+        assert.equal(await page.locator('#ready button').count(), 0, 'and puts no small button on the menu');
         await page.click('#play'); await until(page, () => window.lanternState().playing, 'the kept roll');
         const kr = await page.evaluate(() => window.lanternState().modRun);
         assert.ok(kr.rolled && kr.tries === 0 && Object.keys(kr.pick).length === 1, `the kept roll plays (${JSON.stringify(kr.pick)})`);

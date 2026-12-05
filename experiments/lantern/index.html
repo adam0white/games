@@ -189,6 +189,7 @@
   .kchip.total { font-weight: 600; padding-inline: 7px; } .kchip.total.hard { color: #ff8a3d; }
   .kchip.moved { box-shadow: 0 0 0 2px #ffe6bd; }
   .kchip.mark { border-style: dashed; } .kchip.mark.burns { color: #8fd3ff; } .kchip.mark.long, .kchip.mark.sink { color: #ff8a3d; } .kchip.mark.pays { color: #ffd36b; }
+  span.kchip.more { margin: 0; }
   button.kchip.more, #card.result button.kchip.more { box-sizing: border-box; min-width: 36px; min-height: 0; height: 23px; margin: 0; padding: 0 8px; justify-content: center; cursor: pointer; position: relative; }
   button.kchip.more::after { content: ''; position: absolute; inset: -9px -4px; }
   #runChips { margin: .3em 0 0; } #runChips .rollWhat { display: block; font-size: .78em; opacity: .8; margin-bottom: 2px; }
@@ -1447,7 +1448,7 @@ function menu() {
   const best = bestOf(stage), top = whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER);
   $('about').textContent = [reborn ? t('rebornNight', { pct: Math.round(REBORN_PACE * Math.min(5, reborn) * 100), k: 10 * Math.min(5, reborn) }) : '', stage > NIGHTS ? t('nightBeyond') : ahead(stage), best ? t('bestPct', { n: best }) : ''].filter(Boolean).join(' ');
   // Round twenty-two: with Random every night on, the night's kept roll waits here as chips, so the menu shows what Play will play.
-  { const k = beyondOpen() && V.random === 'on' ? rollKept(stage) : null; $('ready').replaceChildren(...(k ? [chipRow(k.pick, Mods.reward(k.pick, grant, stage), { night: stage })] : [])); }
+  { const k = beyondOpen() && V.random === 'on' ? rollKept(stage) : null; $('ready').replaceChildren(...(k ? [chipRow(k.pick, Mods.reward(k.pick, grant, stage), { night: stage, opens: false, max: 3 })] : [])); }
   $('endlessNow').textContent = top ? t('bestN', { n: top }) : ''; $('endlessNow').hidden = !top;
   const high = whole(store.get('lantern-best-level'), 0, TOP), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: levelsCleared(high) }) : t('tower');
   $('anew').hidden = at <= 1 && !fl; $('anew').dataset.sure = ''; $('anew').textContent = t('anew');
@@ -3623,12 +3624,14 @@ function rollShow(p, x, moved = []) {
 // Chips (sheet.js chipsPlan): a pick's steps, each its knob's icon and step, cool for one that pays less and warm for one that pays more;
 // the total last (x; null leaves it out), and a mark (burns, pays, long shot, sinks at once). A long pick shows its most extreme steps
 // and +N, which opens the rest. The share text stays text.
-function chipRow(p, x, { mark = null, moved = [], max = 4, night = stage } = {}) {
-  const box = el('span', 'kchips'), q = Mods.pick(p ?? {}), items = Object.entries(q).filter(([id, c]) => !boughtStep(id, c)).map(([id, code]) => ({ id, code, f: Mods.priceIn(q, id, code, grant, night) }));
+function chipRow(p, x, { mark = null, moved = [], max = 4, night = stage, opens = true } = {}) {
+  const box = el('span', 'kchips'), q = Mods.pick(p ?? {}), items = Object.entries(q).filter(([id, c]) => moved.includes(id) || !boughtStep(id, c)).map(([id, code]) => ({ id, code, f: Mods.priceIn(q, id, code, grant, night) }));
   const { shown, rest } = Sheet.chipsPlan(items, max, moved);
   const chip = ({ id, code, f }) => { const c = el('span', `kchip ${Sheet.chipTone(f)}${moved.includes(id) ? ' moved' : ''}`), name = Mods.SWITCH.includes(id) ? '' : Sheet.chipName(Mods, id, code, lang(), t); c.innerHTML = Sheet.icon(id); c.append(name || modName(id)); c.setAttribute('aria-label', name ? `${modName(id)} ${name}` : modName(id)); c.title = modName(id); return c; };
   box.append(...shown.map(chip));
-  if (rest.length) {
+  // opens: false (the menu's kept roll) draws +N as a plain chip, so the menu gets no small target.
+  if (rest.length && !opens) { const more = el('span', 'kchip more'); more.textContent = `+${rest.length}`; more.setAttribute('aria-label', t('chipsMore', { n: rest.length })); box.append(more); }
+  else if (rest.length) {
     const more = el('button', 'kchip more'); more.type = 'button'; more.textContent = `+${rest.length}`; more.setAttribute('aria-label', t('chipsMore', { n: rest.length }));
     more.addEventListener('click', e => { e.stopPropagation(); more.replaceWith(...rest.map(chip)); });
     box.append(more);
