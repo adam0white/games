@@ -222,3 +222,23 @@ For whoever builds Fracture Grid:
 4. Make it play offline: cache the page and its assets on first load, and keep the Daily Mission playable without a connection, sending the score when the connection returns.
 5. Keep the look and sound calm: soft colours, short gentle sounds, no timer outside the ranked mode.
 6. Fix the bugs t1 names in answer to the lab's question.
+
+## 2026-12-05: Echo Pond needs a reward at the end of each level (tester t1, note #324)
+
+On Echo Pond, a Games for Change Playground entry hosted on Google Playground (link in the lab's ask before #308), t1 (a second owner of the games) says:
+
+- The idea is really good. t1 likes the past-self system and how simple the game is to understand. It "has a lot of potential", and t1 does not want it spoiled.
+- Its one flaw: the only goal is passing the level.
+- t1 wants a reward at the end of each level: a box to open, with six results listed from worst to best (nothing, OK, decent, good, great, amazing), each rarer than the one below by a constant factor ("exponentially lowered by each rarity").
+
+Echo Pond's source is not in this repository, so this run changed nothing in the game. Recorded only.
+
+### Left as a proposal (2026-12-05, note #324)
+
+For whoever builds Echo Pond:
+
+1. One box after every cleared level, earned only by play. Never sold. Show its odds on the box (principles §8 and the variable-rewards row: random finds from play, no paid boxes, no hidden odds).
+2. Six tiers with each tier half as likely as the one below, weights 32:16:8:4:2:1 out of 63: nothing 50.8%, OK 25.4%, decent 12.7%, good 6.3%, great 3.2%, amazing 1.6%. Halving is a starting value; tune it from play.
+3. With a flat 1.6%, a player can open 100 boxes without an amazing one about one time in five. Use the kit's fair luck (`fairChance` in `experiments/kit/econ.js`) for the top tier so a long dry run cannot happen.
+4. Rewards should be things the past-self idea can use: pond skins, ripple colours, a hat for the echo, and at the top a cosmetic trail for the past self. Keep them cosmetic so the puzzles stay the same for everyone.
+5. A small shelf on the level map shows what has been found, so the boxes add up to a goal beyond passing the level.
