@@ -2787,8 +2787,9 @@ const GAMES = {
     const heat = () => page.evaluate(() => { const t = document.getElementById('modTotal'), cs = getComputedStyle(t); return { cls: t.className, bar: document.getElementById('modBar').className, anim: cs.animationName, text: t.textContent, burnW: document.getElementById('modBurn').getBoundingClientRect().width }; });
     await open(owner); await sheet();
     let h = await heat(); assert.ok(/heat-even/.test(h.cls) && h.anim === 'none' && h.burnW > 4, `×1 is even and still, the burn range is marked (${JSON.stringify(h)})`);
-    await open({ ...owner, 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_moonless': 'x0.1', 'lantern:set:knob_ice': 's1.6' }); await sheet();
-    h = await heat(); assert.ok(/\bheat-danger\b/.test(h.cls) && /\bdanger\b/.test(h.bar) && h.anim !== 'none', `×5.34 is dangerous and flickers (${JSON.stringify(h)})`);
+    // Round twenty-one: Wind 100% and Ice 1.6 are cheaper (×3.64 for the three), so Embers ×0.25 joins to stay in ×5 to ×10.
+    await open({ ...owner, 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_moonless': 'x0.1', 'lantern:set:knob_ice': 's1.6', 'lantern:set:knob_drought': 'x0.25' }); await sheet();
+    h = await heat(); assert.ok(/\bheat-danger\b/.test(h.cls) && /\bdanger\b/.test(h.bar) && h.anim !== 'none' && h.text === '×8.39', `×8.39 is dangerous and flickers (${JSON.stringify(h)})`);
     const wild = { ...owner, 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_moonless': 'x0.1', 'lantern:set:knob_drought': 'x0.1', 'lantern:set:knob_ice': 's1.6', 'lantern:set:knob_skittish': 'd1.2', 'lantern:set:knob_pace': 'x0.35', 'lantern:set:knob_flame': 'x0.25' };
     await open(wild); await sheet();
     h = await heat(); assert.ok(/\bheat-wild\b/.test(h.cls) && h.anim.includes('heat-jitter') && h.text === '×25', `×25 is wild and shakes (${JSON.stringify(h)})`);
@@ -2984,16 +2985,16 @@ const GAMES = {
     await page.click('#toModes'); await screenIs('modes');
     await page.click('#modList [data-mod="spark"] button');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:knob_flame')], ['1', 'w2'], 'Spark on keeps Long wick 2');
-    // 1. A run that ends before dawn at Reward ceiling ×100 banks at ×5 at most, and the pause card says so.
+    // 1. A run that ends before dawn at Reward ceiling ×100 banks at ×1 at most (round twenty-one: was ×5), and the pause card says so.
     await open({ ...owner, 'lantern:set:look_cap': '100', 'lantern:set:look_stretch': 'x3', 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_drought': 'x0.5' });
     await page.click('#play'); await until(page, () => window.lanternState().playing, 'a stretched night');
     const x = await page.evaluate(() => window.lanternSim().reward); assert.ok(x > 5, `the stack is priced over ×5 (×${x})`);
     await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
-    assert.match(await page.textContent('#line'), /Left before dawn, this run banks ×5\./, 'the pause card names what a lost run banks');
+    assert.match(await page.textContent('#line'), /Left before dawn, this run banks ×1\./, 'the pause card names what a lost run banks');
     await page.click('#go'); await until(page, () => window.lanternState().playing && !window.lanternState().paused, 'on again');
     await page.evaluate(() => { const s = window.lanternSim(); s.taken = 10; });
     await lose('lost on a stretched night');
-    assert.equal(await page.evaluate(() => window.lanternSim().banked), Math.round(10 * 5), 'a lost run banks at ×5');
+    assert.equal(await page.evaluate(() => window.lanternSim().banked), Math.round(10 * 1), 'a lost run banks at ×1');
     // Pricing (owner: "Allow ... slightly negative like x-0.1 as if it's so fun it burns embers"; "Yours (whatever that is)"). A very easy
     // stack's total is under ×0 and the sheet says it burns embers; a harder Embers step beside Spark shows ×1 with its own factor struck
     // through and says why; the Hearts default is named "Boat's own".
@@ -3034,7 +3035,7 @@ const GAMES = {
     await open(owner); await sheet();
     assert.equal(await page.locator('#modGroup-beyond').count(), 1, 'night 50 beaten: the beyond group');
     assert.equal(await page.locator('#modList [data-mod="hull"] .stepper').count(), 1, 'Hull has a stepper');
-    assert.equal(await page.locator('#modList [role=group]:has(#modGroup-beyond) [data-look]').count(), 18, 'eighteen page knobs past the last night');
+    assert.equal(await page.locator('#modList [role=group]:has(#modGroup-beyond) [data-look]').count(), 19, 'nineteen page knobs past the last night (round twenty-one: Roll wildness)');
     assert.equal(await page.locator('#modList [role=group]:has(#modGroup-looks) [data-look]').count(), 12, 'every look of dawns 10 to 49');
     // A useless knob says ×1 and does what it says: Stars on the banks.
     await page.click('#modList [data-look="stars"] button[data-dir="1"]');

@@ -3450,6 +3450,11 @@ ladder with Long wick and must stay monotone; fast River speed is underpriced by
 price is unverified by bots; Surprise me never draws Field or Reach (not looked into); a non-gentle night 1 is assumed to moot the
 flame as Gentle does.
 
+**Tests changed on purpose.** Phone `lantern round twenty`: the ×5 to ×10 "danger" stack adds Embers ×0.25 (Wind 100% and Ice 1.6
+are cheaper, so the old three total ×3.64). Phone `lantern round nineteen`: a lost run banks at ×1, not ×5. Phone `lantern round
+eighteen-B`: nineteen page knobs past the last night (Roll wildness). Node `lantern-round19.test.mjs`: the paid pins, LOST_CAP 1 and
+the bankRun shape. Node `lantern-round18.test.mjs`: the stat product pin is under 0.55 (was 0.5; the Hearts refit).
+
 **Checks (2026-12-04).** See the round's report for the table. `sim.js` and `workers/lab-ai/src` are unchanged; parity P1 0 of
 353,959 ticks differ. `?v=` bumps: mods/index 7, words 34, prices 6, sheet 2, extras 4, unlocks 4, roll 1 (new), mods/bot 1 (new),
 modes spark/tide/duet/race and flame bumped for words. kit/lab.js has no `?v=` on its importers, as before.
