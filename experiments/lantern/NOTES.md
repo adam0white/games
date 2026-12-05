@@ -3429,7 +3429,9 @@ The pre-check costs a median 1.3 ms (p90 4.4, max 15.3) in node; on a phone it i
 The reveal sits under the HUD's "Embers ×" line (it covered it at 360x640), and on a Spark night "Ready" sits above the Spark button
 on an upright phone (they overlapped after any pause on main too; a rolled Spark night showed it at every start).
 
-**D. Surprise me** gets the same 8 s Undo as the resets and never touches the knob-knobs.
+**D. Surprise me** gets the same 8 s Undo as the resets and never touches the knob-knobs. It keeps a stat step the save bought
+(free, ×1: `lantern-stats-free`) instead of resetting it; any other knob outside its pick goes to default, as before. No check covers
+the bought case yet.
 
 **E. Ideas of my own:** the last five rolls on a rolled night's card (numbers and a mark each); the struck listed value beside the
 real one; "Keep this roll". None adds a sentence to the sheet. The moot reasons (B) and the burn rule are sentences, as the brief's

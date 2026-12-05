@@ -2926,6 +2926,8 @@ function rollSteps(id) {
   const m = Mods.byId[id], full = modOpen(id), easy = Mods.easyCodes(id); if (!full && !easy.length) return [];
   return Mods.ladder(id, full ? Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()) : Mods.codes(id).filter(c => c === m.def || easy.includes(c)));
 }
+// Round twenty-one: a stat step this save bought (free, ×1); Surprise me keeps it, and the roll reveal leaves it out.
+const boughtStep = (id, code) => { const g = Mods.grantOf(id, code); return !!g && (grant?.[g[0]] ?? 0) >= g[1]; };
 const heldStats = () => Object.fromEntries(Mods.MODS.filter(m => Mods.grantOf(m.id, modCode(m.id))).map(m => [m.id, modCode(m.id)]));
 function randomPick(rand = Math.random) {
   const held = heldStats();
@@ -3371,7 +3373,7 @@ $('modsSurprise').addEventListener('click', () => {
   const p = surprise(); if (!p) return;
   clearTimeout(undoTimer);
   undoPick = Object.fromEntries(Mods.MODS.map(m => [m.id, modCode(m.id)]));
-  for (const m of Mods.MODS) if (modSet(m.id) && !(m.id in p) && !Mods.grantOf(m.id, modCode(m.id))) modWrite(m.id, m.def);
+  for (const m of Mods.MODS) if (modSet(m.id) && !(m.id in p) && !boughtStep(m.id, modCode(m.id))) modWrite(m.id, m.def);
   for (const [id, code] of Object.entries(p)) modWrite(id, code);
   undoTimer = setTimeout(() => { undoPick = null; if (screen === 'modes') modSync(); }, UNDO_MS);
   rec.event('modsSurprise', {}); modTile(); modSheet();
@@ -3482,7 +3484,7 @@ function resume() {
 // a slide or a key ends the look sooner, as after a pause. Only a rolled run waits, so every other run starts on the same tick as before.
 const ROLL_LOOK = 1400;
 function rollShow(p, x) {
-  const box = $('rollShow'), top = Object.entries(p).filter(([id, c]) => !Mods.grantOf(id, c)).map(([id, c]) => [id, c, Math.abs(Math.log(Mods.price(id, c)))]).sort((a, b) => b[2] - a[2]).slice(0, 4);
+  const box = $('rollShow'), top = Object.entries(p).filter(([id, c]) => !boughtStep(id, c)).map(([id, c]) => [id, c, Math.abs(Math.log(Mods.price(id, c)))]).sort((a, b) => b[2] - a[2]).slice(0, 4);
   box.querySelector('.name').textContent = t(`roll_${Sheet.rollName(x)}`);
   box.querySelector('b').textContent = `×${totalX(x)}`;
   box.querySelector('ul').replaceChildren(...top.map(([id, c]) => { const li = el('li'), st = Mods.stretchOf(id, c); li.innerHTML = Sheet.icon(id); li.append(st.ratio !== 1 ? Sheet.realLabel(stepName(id, st.base), st.ratio, lang() === 'tr' ? ',' : '.') : stepName(id, c)); li.title = modName(id); return li; }));
