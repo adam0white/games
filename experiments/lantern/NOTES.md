@@ -3463,6 +3463,11 @@ are cheaper, so the old three total ×3.64). Phone `lantern round nineteen`: a l
 eighteen-B`: nineteen page knobs past the last night (Roll wildness). Node `lantern-round19.test.mjs`: the paid pins, LOST_CAP 1 and
 the bankRun shape. Node `lantern-round18.test.mjs`: the stat product pin is under 0.55 (was 0.5; the Hearts refit).
 
-**Checks (2026-12-04).** See the round's report for the table. `sim.js` and `workers/lab-ai/src` are unchanged; parity P1 0 of
+**Checks (2026-12-04, code at 4b71a781).** Node `scripts/*.test.mjs` and the tutorial 449 pass; lab-ai 163 pass; `check:lane` 428
+pass; bots 30, parity (P1 0 of 353,959 ticks differ), first-minute, the five mode bots and bots-beyond pass (on the pay and price code,
+unchanged since); phone `lantern` 39 ok on chromium and 39 ok on webkit. `lantern round twenty-one` fails on origin/main, when Knob
+stretch never reaches the run, and when the ceiling never reaches it; `lantern-round21.test.mjs` fails with LOST_CAP 5, without the
+night-1 flame rule, and when a roll writes storage. The new phone check is a `WITH` extra, so `PHONE_QUICK` pull-request runs skip it;
+it runs nightly and by hand. `sim.js` and `workers/lab-ai/src` are unchanged; parity P1 0 of
 353,959 ticks differ. `?v=` bumps: mods/index 7, words 34, prices 6, sheet 2, extras 4, unlocks 4, roll 1 (new), mods/bot 1 (new),
 modes spark/tide/duet/race and flame bumped for words. kit/lab.js has no `?v=` on its importers, as before.
