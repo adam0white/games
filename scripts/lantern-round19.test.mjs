@@ -52,6 +52,8 @@ test('1: Reward ceiling reaches only a run that got to dawn; any other run banks
 // bot of mods-fit.mjs, pooled over seeds as sums, against the plain river on the same seeds.
 // Round twenty-one: banked as the page banks (Mods.banked, the least of 3 included), at the pick's total on that night (Mods.reward's
 // night: a shorter Flame life is moot on night 1).
+// Round twenty-two (the owner: "it's nice to have some ways to farm"): 4× is a tripwire for a runaway price, not a balance target.
+// Some farming is welcome; only an unbounded farm, or one over about 8× the plain river a minute, calls for a change.
 const SEEDS = 6;
 function rate(night, x, meta) {
   try {

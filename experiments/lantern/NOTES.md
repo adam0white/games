@@ -3471,3 +3471,94 @@ night-1 flame rule, and when a roll writes storage. The new phone check is a `WI
 it runs nightly and by hand. `sim.js` and `workers/lab-ai/src` are unchanged; parity P1 0 of
 353,959 ticks differ. `?v=` bumps: mods/index 7, words 34, prices 6, sheet 2, extras 4, unlocks 4, roll 1 (new), mods/bot 1 (new),
 modes spark/tide/duet/race and flame bumped for words. kit/lab.js has no `?v=` on its importers, as before.
+
+## Round twenty-two: Knob stretch adds steps, chips, the kept roll, a visible wobble (2026-12-05)
+
+From the owner's play notes (2026-12-05, phone 414x774, 3D, a save past night 50) and the coordinator's lab-data findings A to H.
+
+**1. Knob stretch extends the ladder.** Above ×1 it adds steps past each end of a knob, out to its bound: one a side at ×1.5, two at
+×2, three at ×3 (`tierOf`). Under ×1 it drops end steps, one a side at ×0.75, two at ×0.5, three at ×0.25 (`squeezeOf`); the default
+and the held step always stay, and a held step that falls outside snaps to the nearest kept step (the row pulses). Added values are
+geometric for ratio knobs and linear for counts, strictly inside the bound, no ties (`fullCodes`, `extOf`). Their prices extend the
+fitted curve monotonically along each chain (`chains`). Finer steps adds halves between added steps too. Added ticks are marked
+(`.ticks i.new`). A row shows only the real value. Stored added steps decode at any stretch; at a lower stretch the run plays the
+nearest kept step and the save keeps the stored code. `?mods=` and `?knobs=` decode as before; a link that carries an added step is
+honoured for that run even at ×1 (the link chose it). Random every night and Surprise me draw from the extended ladder. At ×1 every
+ladder, value and price is what it was (pinned in `scripts/lantern-round22.test.mjs`).
+
+**2. Labels.** No label is a name plus a multiplier: Grip's added steps read Sure+, Sure++, Sure+++; Ember nerve's default reads Off
+(it read ×1, the same as d0.3). The node test walks every knob at every stretch, fine on and off, in EN and TR.
+
+**3. Flame row.** Value beside the name, price at the right with the ember icon, a link icon when River speed or night 1 changes the
+price. The info overlay says why in one sentence (`modsFlamePace`, EN and TR). No struck second number.
+
+**4. Chips.** A pick reads as icon plus short value, cool for easier and warm for harder, the total last (`chipRow`, `Sheet.chipsPlan`,
+`Sheet.chipName`). On the result card, pause card, dare screens, roll reveal and the last five rolls. A list over five collapses to the
+most extreme four plus +N, which opens the rest (the reveal shows up to twelve; it takes no taps). The night card before a run has no
+chips: its pick is the Modifiers total line, which already shows it. Share text stays text.
+
+**5. Longer Modifiers sheet.** Back sits on the safe-area bottom; More below shares its row. Whole knob rows (chromium, `rows.mjs`):
+360x640 top 2 -> 3, mid-sheet 5 -> 6; 414x774 top 3 -> 4, mid-sheet 6 -> 7. Settings and the shop keep main's layout: Settings' Back
+row holds Credits, which More below would overlap (seen in TR); the shop's Back is at its top.
+
+**6.** The stats notice is gone from the shop and from How it works, with its strings in both languages.
+
+**7. Wobble (F).** Cause: on main only the row text (`.modRow > .head`) moved, at most 1.8 deg and 2 px over 5 to 7 s, inside a frame
+that stood still, so it read as no motion; reduced motion showed one static 1.8 deg tilt; on touch the hover pause stayed on after a
+tap. Now each row's frame tilts and drifts: 1.2 deg and 2 px at level 1, 2.4 and 4 at level 2, 4 deg and 7 px at level 3. Every fourth
+row slips and settles; the text sways, ticks jitter, the gauge trembles. Buttons, tap areas and scroll stay put; a focused or pressed
+row pauses. Reduced motion shows a static version with rows at differing angles and a cracked gauge. The base phone check samples a
+frame's transform (at least 1 deg of turn in 1.2 s). Mutation `animation: none !important` fails it.
+
+**8. The roll on the result card.** The card says the river was rolled, then the chips. Actions: New roll (default), Same roll,
+Slightly easier, Slightly harder (`Mods.nudge`: two or three of the roll's knobs one step by price; the moved chips light). Keep this
+roll stays. New key `lantern-roll`, JSON `{ night, knobs, at }`, knobs as `?knobs=` text so a roll made under other unlocks or another
+stretch still decodes. It holds until New roll or a rolled dawn; a roll for another night is ignored; a rebirth forgets it.
+
+**9. Embers at the top edge (B).** Cause: the sim takes out embers that a newly laid row covers (sim.js cover, Swinging rocks,
+Boulders), 2.06 to 2.66 ahead of the boat, which is inside the visible top in 3D. `seen.js` shows an ember only once it lies 0.45 before
+`s.next`, where no later row can reach it, fades it in over 0.2 s, and fades a ghost out for any other removal. Both views use it; the
+sim is untouched. `scripts/lantern-embers-edge.test.mjs`.
+
+**10. Farms.** Pay not tightened. The 4× farm test is a tripwire for a runaway price, not a balance target (comment in
+`lantern-round19.test.mjs`); some farming is welcome, and only an unbounded farm or one over about 8× the plain river a minute calls
+for a change. Probe with the added steps' prices (six seeds, competent bot, reach 3, nights 1, 3, 10): no stack reached 2× plain;
+highest River speed ×4.5 at 1.68× (night 1). The owner's farm (Lamp ×0.1, Hearts 9, Restless, Ice sure, Tame, Field, Reach, Hull h3,
+×1.36 for +52) banks 1.05×, 1.21×, 1.35× on nights 1, 3, 10: mild, left alone. The hard ends die: River speed ×0.16 at 0.13×, Embers
+×0.024 at 0.10×.
+
+**Open (G), not plugged.** River speed ×2.5 at stretch, with Embers ×2 and Tame, reached dawn in 3 s with 41 embers at total −0.96
+(the lab record). The probe's stack {pace ×2.5, drought ×2, tame} banks 1.08× plain a minute, under the line above. Unexplained:
+whether a negative total paying 41 embers is the LEAST floor or a bank path; not traced.
+
+**11. Rebirth walk** (a seeded night-50 save with knob-knobs, a kept roll, saved setups, a theme, granted stats; phone `lantern round
+twenty-two`):
+
+| | Before | After |
+|---|---|---|
+| Shop after the round's WIP | threw (`sdiv` undefined) | opens |
+| Kept night-50 roll after a rebirth | stayed in the save | forgotten (`rollForget`) |
+| Kept roll with a bad code | not covered | rolls again, no error |
+| Knob-knobs, saved setups, theme, granted stats | not checked | kept |
+| Night 1 after a rebirth with Random every night | not checked | plays and keeps a night-1 roll |
+
+**12. Own picks.** The menu shows the night's kept roll as chips on its spare line (`#ready`, dropped by `menuRoom` when there is no
+room). Slightly easier and Slightly harder are disabled when no knob of the roll has a step that way left.
+
+**Findings A to H.** A: the roll pre-check runs on the run's own river rule, grace and loadout plus an idle-boat check over the first
+1.5 s; node test: `{ice s0.8, gale g60}` on night 10 passes under gentle and fails under classic. C: marks burns (total under ×0),
+pays, long shot (the bot lasts under 8 s); prices unchanged. D: "sinks at once" on the pinned total when the pre-check ends the stack
+under 1 s on two of three seeds, 250 ms after the last change, cached by pick. E: Surprise me, Undo, All to default, a setup load and
+the weird reset send one record each (`kit/settings.js` `quiet()`); the 500 cap between runs starts over at each run start; the run
+start record carries seed, roll tries (rolled runs), unstable level and `prefers-reduced-motion`. The last is a display fact of the
+client like the viewport, not a new kind of personal data. H: Menu tiles keep a 44 px floor and a 6 px gap at every step (at ×0.7 they
+were 40 to 41 px and 4 px apart). 2D profile (414x774, CPU 4×): median frame 3.1 ms plain, 3.5 ms with Paint trail and 300 stars;
+`getBoundingClientRect` is about 29% of main-thread time; the 33 ms frames are likely raster or GPU (unverified). No fix.
+
+**Saves.** New keys: `lantern-roll`. No key renamed or removed, no format changed. Phone assertions: a stored x4.5 at stretch ×3 reads
+×4.5 and plays ×3 at ×1; `lantern-roll` plays after a reload and stays; a bad one rolls again.
+
+**Tests changed on purpose.** Node `lantern-round19.test.mjs` (stretched values are added steps now; fast-death stacks use the added
+ends; tile floor 44 px), `lantern-round21.test.mjs` (one no-duplicates test over the extended ladders), `lantern-round20.test.mjs`
+(labels through `Sh.stepName`), `lantern-embers-edge.test.mjs` E3 (boulders x2.9 at reach 3), `lab-client.test.mjs` (cap per gap).
+Phone: `lantern round twenty-one` pace row and run, base `lantern` shop rules (two lines; the stats line is gone).
