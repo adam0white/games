@@ -233,8 +233,9 @@ export function rollPick(stepsOf, rand = Math.random, wild = 'wild') {
 // Round twenty-two (owner: "allow for same roll, slightly easier or harder"): a roll nudged one way. Two or three of the pick's knobs
 // (three when rand says so and the pick has them) each move one step along stepsOf(id) to the neighbour that pays less (easier, dir -1) or
 // more (harder, dir 1); a knob with no such neighbour is passed over for another. keep: ids that never move (a bought stat step).
-// Returns { pick, moved: [id] }.
-export function nudge(x, dir, stepsOf, rand = Math.random, keep = []) {
+// worth(pick) is the total the card shows; a step that leaves it where it was or moves it the other way (a knob that is idle or moot
+// beside another, priced ×1) is passed over too. Returns { pick, moved: [id] }.
+export function nudge(x, dir, stepsOf, rand = Math.random, keep = [], worth = q => reward(q)) {
   const p = pick(x), ids = Object.keys(p).filter(id => !keep.includes(id) && !SWITCH.includes(id)), want = Math.min(ids.length, rand() < 0.5 ? 2 : 3), out = { ...p }, moved = [];
   for (const id of [...ids].sort(() => rand() - 0.5)) {
     if (moved.length >= want) break;
@@ -246,6 +247,7 @@ export function nudge(x, dir, stepsOf, rand = Math.random, keep = []) {
     if (c === byId[id].def) continue;
     const q = pick({ ...out, [id]: c });
     if ((q[id] ?? byId[id].def) !== c || Object.keys(out).some(o => o !== id && !(o in q))) continue;
+    if (dir < 0 ? !(worth(q) < worth(out)) : !(worth(q) > worth(out))) continue;
     out[id] = c; moved.push(id);
   }
   return { pick: pick(out), moved };

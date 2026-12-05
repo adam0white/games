@@ -2250,7 +2250,7 @@ function finish() {
   $('wonNewRiver').hidden = Boolean(s.rolled && !nextNight); if (story && s.rolled && !nextNight) $('go').textContent = t('rollNew');
   $('keepRoll').hidden = !s.rolled || !story; keepRollShow(); $('rollNudges').hidden = !s.rolled || !story || Boolean(nextNight);
   // Round twenty-two: Slightly easier or harder is off when no knob of the roll has a step that way left.
-  if (s.rolled) for (const [id, dir] of [['rollEasier', -1], ['rollHarder', 1]]) $(id).disabled = !Mods.nudge(s.pick, dir, rollSteps, () => 0.9, Object.keys(heldStats())).moved.length;
+  if (s.rolled) for (const [id, dir] of [['rollEasier', -1], ['rollHarder', 1]]) $(id).disabled = !Mods.nudge(s.pick, dir, rollSteps, () => 0.9, Object.keys(heldStats()), q => Mods.reward(q, grant, s.stage)).moved.length;
   if (story && s.rolled && won) rollForget();
   if (story && s.rolled && !s.rollLogged) { s.rollLogged = true; rollLog(s); }
   lastRollsShow(story && s.rolled);
@@ -2885,7 +2885,7 @@ const rollForget = () => store.set(ROLL_KEY, 'null');
 // lights the chips that moved. The nudged roll becomes the night's kept roll.
 function rollNudge(dir) {
   if (screen !== 'card' || paused || !s.rolled) return;
-  const held = heldStats(), n = Mods.nudge(s.pick, dir, id => rollSteps(id), Math.random, Object.keys(held));
+  const held = heldStats(), n = Mods.nudge(s.pick, dir, id => rollSteps(id), Math.random, Object.keys(held), q => Mods.reward(q, grant, s.stage));
   stage = s.stage; rollKeep(s.stage, n.pick);
   rec.event('rollNudge', { dir, pick: Mods.label(n.pick), moved: n.moved.join('+') });
   begin({ replay: { ...s, pick: n.pick, rolled: true, moved: n.moved } });

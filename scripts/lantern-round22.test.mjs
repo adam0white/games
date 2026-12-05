@@ -153,6 +153,16 @@ test('8: Slightly easier and Slightly harder move two or three knobs one step ea
     const near = { pace: 'x1.25', drought: 'x0.75', gale: 'g45', ice: 's0.8' }, { pick, moved } = M.nudge(near, dir, stepsOf, rand);
     for (const id of moved) assert.ok(id in pick, `${id} stepped onto its default (${dir})`);
   }
+  // Random rolls, the total the card shows on night 50: whenever a knob moves, that total moves the asked way. A knob priced ×1 beside
+  // another (Drought beside Spark) can step harder on its own price and leave the total where it was; the phone check met ×-0.08 twice.
+  const worth = q => M.reward(q, null, 50);
+  for (let k = 0; k < 400; k++) {
+    const r = M.rollPick(stepsOf, rand);
+    for (const dir of [-1, 1]) {
+      const { pick, moved } = M.nudge(r, dir, stepsOf, rand, [], worth);
+      if (moved.length) assert.ok(dir < 0 ? worth(pick) < worth(r) : worth(pick) > worth(r), `${M.knobs(r)} ${dir}: ×${worth(r)} to ×${worth(pick)} (${moved})`);
+    }
+  }
   // The kept roll: its own save key, cleared on a new roll and at dawn, asserted by the phone check.
   assert.match(page, /const ROLL_KEY = 'lantern-roll';/);
   assert.match(phone, /lantern-roll/);
