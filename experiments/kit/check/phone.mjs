@@ -1170,11 +1170,14 @@ const GAMES = {
       assert.deepEqual([typeof start.seed, start.unstable, start.reducedMotion], ['number', 3, 0], 'the run start has seed, unstable 3 and reducedMotion 0');
       // Surprise me is one record: the whole pick and every change, not one record per key.
       await sheet22();
-      const b0 = labSent(page).length;
+      const b0 = labSent(page).length, sets0 = await page.evaluate(() => window.lanternSet());
       await page.click('#modsSurprise'); await sleep(600);
+      const sets1 = await page.evaluate(() => window.lanternSet()), diff = Object.keys(sets1.defaults).filter(k => sets0[k] !== sets1[k]).sort();
       const between = labSent(page).slice(b0).filter(r => r.game === 'lantern' && r.data?.outcome === 'between-runs').flatMap(r => r.data.events);
       assert.deepEqual(between.map(e => e.type), ['modsSurprise'], 'Surprise me sends one record');
-      assert.ok(between[0].data.pick && Object.keys(between[0].data.changed ?? {}).length > 0, 'the record holds the pick and what changed');
+      assert.ok(between[0].data.pick && diff.length > 0, 'the record holds the pick');
+      assert.deepEqual(Object.keys(between[0].data.changed ?? {}).sort(), diff, 'the record names every setting Surprise me changed, and only those');
+      assert.deepEqual(diff.map(k => between[0].data.changed[k][1]), diff.map(k => String(sets1[k])), 'with the values it set');
       await page.click('#modsClear'); await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
       // Reduced motion: a clear static version, rows turned by differing angles.
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1183,6 +1186,16 @@ const GAMES = {
       assert.ok(Math.max(...r0.map(f => Math.abs(f.deg))) >= 2.5, 'reduced motion still shows rows turned 2.5 deg or more');
       assert.ok(new Set(r0.map(f => f.deg.toFixed(1))).size >= 2, 'reduced motion rows lean different ways');
       assert.deepEqual(r1.map(f => f.deg.toFixed(2)), r0.map(f => f.deg.toFixed(2)), 'reduced motion rows stand still');
+      // A run under reduced motion: its start carries the reduced-motion flag and the pick (mods).
+      await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      const n1 = labSent(page).length;
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run');
+      await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      let start2 = null;
+      for (let i = 0; i < 60 && !start2; i++) { start2 = labSent(page).slice(n1).map(r => r.data?.start).find(x => x && 'unstable' in x) ?? null; if (!start2) await sleep(100); }
+      assert.ok(start2, 'the reduced-motion run reaches the lab');
+      assert.deepEqual([start2.reducedMotion, start2.unstable, typeof start2.mods], [1, 3, 'string'], 'its start has reducedMotion 1, unstable 3 and the pick');
       await page.emulateMedia({ reducedMotion: null });
       // Menu tiles x0.7: every menu target stays 44 px and 6 px apart.
       await open22({ ...seed, 'lantern:set:look_tiles': 'x0.7' });
