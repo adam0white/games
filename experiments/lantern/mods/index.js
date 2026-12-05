@@ -206,7 +206,10 @@ export function rollPick(stepsOf, rand = Math.random, wild = 'wild') {
     }
     if (wild === 'unhinged') cs = cs.filter(c => c !== m.def);
     if (!cs.length) continue;
-    const c = cs[Math.floor(rand() * cs.length)];
+    // Round twenty-one (the owner's session replayed: 58% of rolls totalled under ×0): a knob first draws a side, its default, an easier
+    // step or a harder one, each as likely as the others where it has them, then a step on that side.
+    const sides = [cs.filter(c => c === m.def), cs.filter(c => c !== m.def && price(m.id, c) < 1), cs.filter(c => c !== m.def && price(m.id, c) >= 1)].filter(q => q.length);
+    const side = sides[Math.floor(rand() * sides.length)], c = side[Math.floor(rand() * side.length)];
     if (c && c !== m.def && !Object.keys(p).some(id => clash(id, m.id, p[id], c))) p[m.id] = c;
   }
   return pick(p);

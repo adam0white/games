@@ -158,3 +158,22 @@ test('B: a hard step beside easy ones counts; picks of one side total as before;
   prev = Infinity;
   for (let e = 0.99; e > 0.05; e -= 0.01) { const v = M.totalOf([3, 2, 0.7, e]); assert.ok(v <= prev, `falls at ${e}`); prev = v; }
 });
+
+// G. Random never rolls a knob for knobs, a look or theme (page settings, never in a pick), Hull, Duet, or Bare night below Unhinged.
+test('G: 2,000 rolls at each wildness never touch an excused knob; each knob draws its default, an easier or a harder step', () => {
+  let a = 7; const rand = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  const all = id => M.ladder(id, M.codes(id));
+  for (const wild of ['mild', 'wild', 'unhinged']) {
+    const seen = new Set(), sides = { easy: 0, hard: 0 };
+    for (let i = 0; i < 2000; i++) {
+      const p = M.rollPick(all, rand, wild);
+      for (const [id, c] of Object.entries(p)) { seen.add(id); sides[M.price(id, c) < 1 ? 'easy' : 'hard']++; }
+      assert.ok(!('hull' in p) && !('duet' in p), `${wild}: ${JSON.stringify(p)}`);
+      if (wild !== 'unhinged') assert.ok(!('bare' in p), `${wild}: Bare night`);
+      for (const id of Object.keys(p)) assert.ok(M.byId[id], `${id} is a knob`);
+    }
+    assert.ok(wild !== 'unhinged' || seen.has('bare'), 'Bare night rolls at Unhinged');
+    // Both sides drawn about as often (the owner's session on main: 58% of rolls under ×0).
+    assert.ok(sides.easy > 0.6 * sides.hard && sides.hard > 0.6 * sides.easy, `${wild}: ${JSON.stringify(sides)}`);
+  }
+});

@@ -25,7 +25,7 @@ export function rollNight(seed, night, stepsOf, rand = Math.random, wild = 'wild
   for (let i = 1; i <= TRIES; i++) {
     const pick = rollPick(stepsOf, rand, wild), ts = times(seed, night, pick, abilities), worst = Math.min(ts[0], ...ts.slice(1).sort((a, b) => b - a).slice(0, 1));
     if (!best || worst > best.worst) best = { pick, times: ts, worst, tries: i };
-    if (fine(ts)) return { pick, x: reward(pick, free), times: ts, tries: i };
+    if (fine(ts)) return { pick, x: reward(pick, free, night), times: ts, tries: i };
   }
-  return { pick: best.pick, x: reward(best.pick, free), times: best.times, tries: TRIES };
+  return { pick: best.pick, x: reward(best.pick, free, night), times: best.times, tries: TRIES };
 }
