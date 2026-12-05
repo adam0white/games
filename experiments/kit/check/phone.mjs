@@ -547,7 +547,8 @@ const GAMES = {
     assert.equal(await page.isChecked('.lab-toggle input'), false, 'the switch stays off after a reload');
     // Round eighteen-A: stats are easy steps on the Modifiers sheet, so the shop sells none and points there. lantern-stats keeps its format.
     await page.click('#toMenu'); await page.click('#toShop');
-    assert.match(await page.textContent('#packs'), /Stats are on the Modifiers sheet now/, 'the shop says where the stats went');
+    // Round twenty-two (changed on purpose; owner: "Remove the stats notice in shop and from How it works"): no word of stats there.
+    assert.doesNotMatch(await page.textContent('#packs'), /Stats are on the Modifiers sheet now/, 'the shop no longer says where the stats went');
     assert.equal(await page.locator('#packs [data-stat]').count(), 0, 'the shop sells no stat');
     // Tester tools show only where the notes button is (a tester's browser).
     const bank0 = (await state()).bank; await page.click('[data-test="embers"]'); assert.equal((await state()).bank, bank0 + 500, 'tester tool adds embers');
@@ -1206,6 +1207,23 @@ const GAMES = {
       });
       assert.ok(small.min >= 43.5, `Menu tiles x0.7 keeps every target 44 px (smallest ${small.min.toFixed(1)} px)`);
       assert.ok(small.gap >= 5.5, `Menu tiles x0.7 keeps targets 6 px apart (closest ${small.gap.toFixed(1)} px)`);
+      // Round twenty-two, on pull requests too: a stored added step (x4.5, Knob stretch ×3) reads as itself at ×3 and plays ×3 at ×1;
+      // Grip's added step names itself without a multiplier; the night's kept roll (lantern-roll) plays again after a reload.
+      await open22({ ...seed, 'lantern:set:look_stretch': 'x3', 'lantern:set:knob_pace': 'x4.5', 'lantern:set:knob_ice': 'sure4' }); await sheet22();
+      assert.deepEqual([await page.textContent('#modList [data-mod="pace"] .val'), await page.textContent('#modList [data-mod="ice"] .val')], ['×4.5', 'Sure+++']);
+      assert.equal(await page.locator('#modList [data-mod="pace"] .ticks i.new').count(), 12, 'River speed at ×3 with Finer steps on: six added steps and the six halves beside them are marked new');
+      await open22({ ...seed, 'lantern:set:look_stretch': 'x1', 'lantern:set:knob_pace': 'x4.5' }); await sheet22();
+      assert.equal(await page.textContent('#modList [data-mod="pace"] .val'), '×3', 'at ×1 the stored x4.5 plays the last listed step');
+      const kept22 = { ...seed, 'lantern:set:look_random': 'on', 'lantern-roll': JSON.stringify({ night: 50, knobs: '01', at: 1 }) };
+      for (let i = 0; i < 2; i++) {
+        await open22(kept22);
+        await page.click('#play'); await until(page, () => window.lanternState().playing, 'the kept roll');
+        const kr = await page.evaluate(() => window.lanternState().modRun);
+        assert.ok(kr.rolled && kr.tries === 0 && Object.keys(kr.pick).length === 1, `the kept roll plays (${JSON.stringify(kr.pick)})`);
+        assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('lantern-roll'))).knobs, '01', 'and stays kept');
+        await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
+        await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      }
       await page.setViewportSize(size0);
       await page.evaluate(k => { localStorage.clear(); for (const [a, b] of Object.entries(k)) localStorage.setItem(a, b); }, kept);
       await page.goto(`${base}/lantern/?lang=en&labRunSource=agent`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
@@ -5138,7 +5156,7 @@ const GAMES = {
     assert.equal(await page.isVisible('#shopIntro'), false, 'the rules start folded');
     assert.equal(await page.getAttribute('#shopHow', 'aria-expanded'), 'false');
     await page.click('#shopHow'); assert.equal(await page.isVisible('#shopIntro'), true, 'How it works opens the rules'); assert.equal(await page.getAttribute('#shopHow', 'aria-expanded'), 'true');
-    assert.match(await page.textContent('#shopIntro'), /^A pack: 50 embers for one random thing\. Crashes \(how a wreck looks\) and victories \(the show at dawn\) are only for show\.\nStats are easy steps on the Modifiers sheet now: no price up front, a night on them banks fewer embers\.\n/, 'the rules in three short lines (round six; they were one long paragraph)');
+    assert.match(await page.textContent('#shopIntro'), /^A pack: 50 embers for one random thing\. Crashes \(how a wreck looks\) and victories \(the show at dawn\) are only for show\.\nTap a thing you own/, 'the rules in two short lines (round twenty-two changed on purpose: the stats line is gone; round six made them short lines)');
     assert.deepEqual((await tops()).slice(0, -1), before.slice(0, -1), 'opening the rules moves no pack within the list and not Back (round six: the rules open above the list, which starts lower)');
     await page.click('#shopHow'); assert.equal(await page.isVisible('#shopIntro'), false, 'a second tap folds them');
     // The record notice: in full on a first visit; one line, Details, Privacy and the switch for a returning player, with the full text kept.
