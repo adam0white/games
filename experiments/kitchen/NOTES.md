@@ -1379,3 +1379,15 @@ An outside review of the game found six places where coins or progress did not m
 **Pass.** `node bots.mjs` all ok, with new checks that the action alone does not pay, serving another guest does not pay, serving that guest does, and a day that fed nobody is not tidy. `npm test` 287 pass, 0 fail. New walk `walks/staff.mjs` (en and tr): the shop lists the hired cook with 26/day, Let go removes them, and the free-shift cook stays saved.
 
 **Not verified.** No person has played these. The tray edge and blender changes were not walked in a browser.
+
+## 2026-12-05: "All options" (tester t1, note #312, answering #305)
+
+Asked which idea to build first (famous chef with a heartbeat, robbers, dishes thrown back off the green, or our own idea of a rival chef across the street who steals your guests), the tester answered "All options". The first three are live since PR 672 (above). The rival chef is not built.
+
+### Left as a proposal (2026-12-05): a rival chef across the street
+
+The tester wants it; this run did not build it, because it changes who comes to the counter, and that is a seeded draw. A first design:
+- From the Diner, a rival stall opens across the street on some Story days (shown on the day card). While it is open, a guest whose patience falls below a third walks across the street instead of leaving, and the rival's queue on screen grows.
+- Ways to answer it: a "Fresh!" shout from the Wheel that pulls the nearest waiting guest back, a lower price for a day, or beating the rival's daily count for a bonus at day end.
+- Rule for players' days: the rival's chance must come from its own seed stream (for example the day seed mixed with a fixed salt), or from a dated switch, so days already played do not change (`AGENTS.md`, Consistency for players). Guests and dishes keep their current draws.
+- Measure it with `node bots.mjs` and `measure.mjs` against coins a day before tuning, as for the famous chef.
