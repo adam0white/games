@@ -3581,13 +3581,15 @@ twice more on random rolls (the card never came: a refilled light; a click on a 
 step now plays a pinned kept roll (`lantern-roll`, four mild knobs), asserts the button is on, and ends a run by setting the end again
 every 300 ms, flare included, until the card shows. With Slightly harder wired to easier it fails ("harder: ×0.84 after ×0.99").
 
-**Checks (2026-12-05).** Node `scripts/*.test.mjs` and the tutorial 460 pass; lab-ai 163 pass; `check:lane` 439 pass; parity P1 0 of
+**Checks (2026-12-05).** Node `scripts/*.test.mjs` and the tutorial 460 pass; lab-ai 163 pass; parity P1 0 of
 353,959 ticks differ, P2 240 of 240; bots 30, first-minute, the five mode bots and bots-beyond pass. `lantern-round22.test.mjs` fails 8
 of 8 on origin/main; mutations: `tierOf` giving 1 at ×1 fails the pins, a "Sure ×N" label fails the label test. Phone `lantern round
 twenty-two` fails on origin/main (Back's row ends at 564 of 640) and with `rollKeep` a no-op. The base `lantern` check (pull
 requests, `PHONE_QUICK`) carries: a stored x4.5 reads ×4.5 at ×3 and plays ×3 at ×1, Sure+++, twelve new ticks with Finer steps,
 the night card's chips, the menu's kept roll, a kept roll that plays twice, the wobble sample, run start fields and tiles at ×0.7.
-Phone `lantern` (every WITH extra): 40 ok on chromium and 40 ok on webkit, code at 283940cc.
+Phone `lantern` (every WITH extra), code at cd9e926e, run one engine at a time: 40 ok on webkit; chromium 39 of 40 on the first run (`lantern
+round fourteen`, "the spark run ends": its run end is set once, like the one fixed above; 4 of 4 alone) and 40 of 40 on the next.
+`check:lane` (the node suites) 439 pass at the same code.
 `sim.js`, `policies.mjs` and `workers/` are unchanged against origin/main.
 `?v=` bumps: mods/index 8, words 35, sheet 3, roll 2, mods/draw 7, mods/bot 2, each knob module one up (tide 7; gale, moonless,
 drought, oneheart, restless, ice, skittish 6; pace 4; flame 4; hull 2; boulders 3), view3d 20, seen.js 1 (new); modes duet, flame, race,
