@@ -199,3 +199,26 @@ For whoever builds Patch Zero:
 ### Answer, 2026-12-05 (tester t1, note #321, on the lab's ask #320)
 
 Asked which Patch Zero fix would help most (short choice cards with a gain and a cost; a first level that teaches by playing; both; or drop the report-or-hide choice), t1 answered "Both of those": short choice cards and a teaching first level. The report-or-hide choice stays. This makes items 1 and 2 of the proposal above the agreed next step for Patch Zero, with neither ahead of the other. Patch Zero's source is still not in this repository, so nothing was built in this run. Recorded only.
+
+## 2026-12-05: Fracture Grid is good but its abilities need explaining (tester t1, note #323)
+
+On Fracture Grid, the match-3 hosted on Google Playground that the lab asked about in #308, t1 (a second owner of the games) says:
+
+- The concept is good and t1 likes the game.
+- There are bugs. The note does not say which.
+- The abilities cannot be understood or used unless someone explains them. The game must explain them itself.
+- Every ability should be easy to understand and easy to use. A first-time player should feel they already know how to play.
+- It should feel calm and familiar: a small game in the spirit of Block Blast that works with or without Wi-Fi, any time.
+
+Fracture Grid's source is not in this repository, so this run changed nothing in the game. Recorded only. The lab asked t1 which bugs they hit.
+
+### Left as a proposal (2026-12-05, note #323)
+
+For whoever builds Fracture Grid:
+
+1. Teach each ability by playing. When an ability first unlocks, pause, show one line ("Bomb: clears a 3×3. Drag it onto the board."), and make the player use it once on a board set up for it.
+2. Use one gesture for every ability, the same as the basic move (drag or tap), with a visible ready state and a highlighted target area while it is held.
+3. A long press on any ability shows its one-line card again, at any time.
+4. Make it play offline: cache the page and its assets on first load, and keep the Daily Mission playable without a connection, sending the score when the connection returns.
+5. Keep the look and sound calm: soft colours, short gentle sounds, no timer outside the ranked mode.
+6. Fix the bugs t1 names in answer to the lab's question.
