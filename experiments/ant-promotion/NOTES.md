@@ -1062,3 +1062,14 @@ Adam, after the sight shape went: "well read lab to include improvements and bal
 - Seen in Chromium at iPhone 13 size: the ring on a forced Wasp miss in Cartoon and in 3D, no page errors.
 
 **Left alone.** Level 1's mix of hunters, the order of the promotion cards, the chain of demotions after a death, and all speeds and powers.
+
+## 2026-12-05: a new game clears the rival, Wild rules on the menu, the menu in groups
+
+Owner, 2026-12-05: "New game as an ant should reset rival. Rules wild isn't explained. ... Organize the menu better." This section is the page-only half of that round; the rule changes are in the next section.
+
+- **A new game as an Ant starts with no rival.** `start(fresh)` (New game, and Start again from the win card) and `back(restart)` (Start again as an Ant from the death card) clear `save.nem`, the sim's `nemesis` and its mob. Before, the rival stayed with its bonus and hunted the Ant. Try again (one animal back) keeps the rival, as before. The menu shows "New game as an Ant" to an Ant too when it has a rival.
+- **Old animals are not changed.** A new game as an Ant after a win still brings the retired animals back (`winOld` says so on the win card).
+- **The Rules button is explained where it is.** One line under the settings says what the current setting does (`rulesNoteWild`, `rulesNoteClassic`). How to play already had the long form.
+- **The menu is in groups:** Play, then Learn (How to play, Practice meadow), Your meadow (Animal book, Field guide, Ant skins), Settings (Look, Sound, Rules, language). On an iPhone 13 the old menu was 786 px tall in a 664 px window, with Look and Sound under the recording notice and Rules below the fold. Now every button and the rules line sit above the notice (English and Turkish). Button ids did not change.
+
+Checked in a browser against the build before this change: after Start again as an Ant and after New game as an Ant the rival is gone from the save, the stored save, the sim and the mob list; on the old build it is still in all four. Try again keeps it on both.
