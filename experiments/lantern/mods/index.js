@@ -45,7 +45,7 @@ import field from './field.js?v=3';
 import reachKnob from './reach.js?v=1';
 import hull from './hull.js?v=1';
 import boulders from './boulders.js?v=2';
-import { PRICE } from './prices.js?v=5';
+import { PRICE } from './prices.js?v=6';
 import { nightAt } from '../nights.js?v=2';
 
 export const MODS = [tide, spark, duet, gale, moonless, drought, oneheart, restless, ice, skittish, paceKnob, flame, bare, field, reachKnob, hull, boulders].sort((a, b) => a.bit - b.bit);

@@ -3126,7 +3126,7 @@ function modRowBuild(m) {
     row.querySelector('.track')?.classList.toggle('easy', f < 1);
     const v = Mods.valueOf(m.id, sw ? m.legacy : code);
     nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(Mods.nightCard(stage, {}, {}, cardOpts()).sim, v).map(([k, w]) => `${t(k)} ${w}`).join(' · ') : '';
-    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t(by === 'ice' ? 'modsMootIce' : by === 'night' ? 'modsMootNight' : 'modsMoot', { name: modName('spark') }) : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
+    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t(by === 'ice' ? 'modsMootIce' : by === 'night' ? 'modsMootNight' : 'modsMoot', { name: modName('spark') }) : on && m.id === 'pace' && Number(Mods.runValue('pace', code)) > 1 ? t('modsPaceNote') : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
     row.classList.toggle('note', Boolean(why.textContent));
     if (sw) { ctl.textContent = t(on ? 'optOn' : 'optOff'); ctl.setAttribute('aria-pressed', String(on)); ctl.disabled = !open; val.textContent = ''; return; }
     // Round twenty-one: under Knob stretch the row shows the value the run uses, the listed step struck through before it.

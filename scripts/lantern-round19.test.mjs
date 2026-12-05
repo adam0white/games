@@ -9,7 +9,7 @@ import * as M from '../experiments/lantern/mods/index.js?v=7';
 import * as X from '../experiments/lantern/extras.js?v=4';
 import * as F from '../experiments/lantern/mods-fit.mjs';
 import { tables } from '../experiments/lantern/words.js?v=34';
-import { PRICE } from '../experiments/lantern/mods/prices.js?v=5';
+import { PRICE } from '../experiments/lantern/mods/prices.js?v=6';
 
 const near = (a, b, what, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
 const page = await readFile(new URL('../experiments/lantern/index.html', import.meta.url), 'utf8');

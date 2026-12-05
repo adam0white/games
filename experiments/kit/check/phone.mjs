@@ -2601,7 +2601,8 @@ const GAMES = {
     assert.notEqual(await page.textContent('#modTotal'), total0, 'and the total follows it');
     await page.mouse.move(xAt(track.max), track.y, { steps: 4 }); await page.mouse.up();
     await until(page, () => localStorage.getItem('lantern:set:knob_gale') === 'g100', 'the drag saves where it let go');
-    assert.match(await page.textContent(`${gale} .x`), /^×2\.95/, 'Wind 100% is ×2.95');
+    // Round twenty-one: Wind 100% was refit from ×2.95 to ×2.3 (NOTES.md, "Round twenty-one").
+    assert.match(await page.textContent(`${gale} .x`), /^×2\.3/, 'Wind 100% is ×2.3');
     // − and +: 44 px each way.
     const pm = await page.locator(`${gale} .stepper button`).evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }));
     assert.ok(pm.length === 2 && pm.every(([w, h]) => w >= 43.5 && h >= 43.5), `− and + are 44 px (${JSON.stringify(pm)})`);
@@ -3058,7 +3059,7 @@ const GAMES = {
     // 2. Surprise me: two or three open knobs away from ×1, never Bare night, that go together and pay ×0.7 to ×2.5.
     for (let i = 0; i < 5; i++) {
       await page.click('#modsSurprise');
-      const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=3'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
+      const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=7'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
       assert.ok(p.on.length >= 2 && p.on.length <= 3 && !p.on.includes('bare') && p.x >= 0.7 && p.x <= 2.5 && p.total.endsWith(`×${p.x}`), `a fair surprise (${JSON.stringify(p)})`);
     }
     // 3. The bar stays in view at the top of the sheet as it scrolls. Round twenty (owner: "The selected options up top is also too much,
@@ -3160,14 +3161,14 @@ const GAMES = {
     const harder = id => page.click(`#modList [data-mod="${id}"] button[data-dir="1"]`), easier = id => page.click(`#modList [data-mod="${id}"] button[data-dir="-1"]`);
     await harder('tide'); await harder('tide'); await harder('gale'); await harder('gale'); // round seventeen: knobs; these are round sixteen's steps
     assert.deepEqual([await key('lantern:set:mod_tide'), await key('lantern:set:mod_gale')], ['1', '1'], 'the stack is saved');
-    const x = await page.evaluate(async () => (await import('./mods/index.js?v=3')).reward(['tide', 'gale']));
+    const x = await page.evaluate(async () => (await import('./mods/index.js?v=7')).reward(['tide', 'gale']));
     // Round twenty: the bar shows the multiplier alone (the owner: "The selected options up top is also too much, delete").
     assert.equal(await page.textContent('#modTotal'), `×${x}`, 'the total shows the multiplier');
     await page.click('#modList [data-mod="spark"] button'); await easier('moonless'); await harder('moonless'); await harder('moonless');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:mod_moonless')], ['0', '1'], 'Moonless turns Spark off');
     await easier('moonless');
     // 4. The night card: its numbers are Mods.nightCard's, which the node test holds to the sim.
-    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=3'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
+    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=7'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
     assert.ok(nc.dds.length >= 10 && /of night 1/.test(nc.dds[0]) && nc.dds[1].includes(nc.speed) && nc.dds.at(-1) === nc.reward && /12/.test(nc.head), `the night card reads the sim (${JSON.stringify(nc)})`);
     // 5. Honest bottoms at five sizes: a sheet that fits shows no cue and no box behind Back; one that scrolls says so until its end.
     for (const [width, height] of [[360, 640], [390, 844], [414, 774], [844, 390], [1280, 800]]) {

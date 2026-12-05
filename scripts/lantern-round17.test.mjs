@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as S from '../experiments/lantern/sim.js?v=27';
 import * as M from '../experiments/lantern/mods/index.js?v=7';
-import { PRICE } from '../experiments/lantern/mods/prices.js?v=5';
+import { PRICE } from '../experiments/lantern/mods/prices.js?v=6';
 import { marks } from '../experiments/lantern/mods/draw.js?v=6';
 import * as F from '../experiments/lantern/mods-fit.mjs';
 import * as U from '../experiments/lantern/unlocks.js?v=4';
