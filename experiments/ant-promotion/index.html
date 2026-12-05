@@ -101,6 +101,16 @@
   .mtrack::before { content: ''; position: absolute; left: var(--zero); top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #fff8e6; }
   .mtrack span { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
   #meadowReset { font-size: .85em; }
+  /* the menu in groups (owner, 2026-12-05: "organize the menu better"): play, then learn, your meadow, settings; it fits a phone without scrolling */
+  #menu h1 { margin: 0; } #menu h1 + p { margin: .1em 0; } #menu > div > p { margin: .3em 0; }
+  .group { margin: .45em 0 0; }
+  .group h3 { margin: 0 0 .15em; font-size: .7em; letter-spacing: .12em; text-transform: uppercase; opacity: .7; font-weight: bold; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .3em; }
+  .tiles.three { grid-template-columns: 1fr 1fr 1fr; }
+  .tiles button { margin: 0; min-width: 0; min-height: 44px; padding: .25em .4em; font-size: .88em; line-height: 1.15; }
+  .tiles.three button { font-size: .8em; }
+  .tiles .pair { display: flex; gap: .3em; min-width: 0; } .tiles .pair > :first-child { flex: 1; } /* the kit adds its small + (ask for a language) after the language button */
+  #rulesNote { margin: .35em 0 0; line-height: 1.25; }
 </style>
 </head>
 <body>
@@ -114,18 +124,21 @@
 <div id="menu" class="screen on"><div>
   <h1 data-i18n="title">Ant Promotion</h1>
   <p data-i18n="tagline">Eat. Grow. Get promoted.</p>
-  <canvas id="hero" width="240" height="150" style="width:160px;height:100px"></canvas>
+  <canvas id="hero" width="240" height="150" style="width:112px;height:70px"></canvas>
   <div id="menuRival" class="small"></div>
   <div id="trophies" class="small"></div>
   <div id="menuLearned" class="learned" style="display:none"></div>
   <p><button id="continue" class="main"></button></p>
   <p><button id="fresh"></button></p>
-  <p><button id="toSkins" data-i18n="toSkins">Ant skins</button><button id="toHow" data-i18n="howToPlay">How to play</button></p>
-  <p><button id="toBook"></button></p>
-  <p><button id="toMeadow"></button></p>
-  <p><button id="toPractice" data-i18n="practice.button">Practice meadow</button></p>
-  <p><button id="look" style="min-width:0"></button><button id="sound" style="min-width:0"></button></p>
-  <p><button id="rules" style="min-width:0"></button><span style="white-space:nowrap"><button id="langMenu" class="language"></button></span></p>
+  <div class="group"><h3 data-i18n="menuLearn">Learn</h3><div class="tiles">
+    <button id="toHow" data-i18n="howToPlay">How to play</button><button id="toPractice" data-i18n="practice.button">Practice meadow</button>
+  </div></div>
+  <div class="group"><h3 data-i18n="menuYours">Your meadow</h3><div class="tiles three">
+    <button id="toBook"></button><button id="toMeadow"></button><button id="toSkins" data-i18n="toSkins">Ant skins</button>
+  </div></div>
+  <div class="group"><h3 data-i18n="menuSettings">Settings</h3><div class="tiles">
+    <button id="look"></button><button id="sound"></button><button id="rules"></button><span class="pair"><button id="langMenu" class="language"></button></span>
+  </div><p id="rulesNote" class="small"></p></div>
 </div></div>
 
 <div id="skins" class="screen"><div>
@@ -178,7 +191,7 @@
     <li>Your rival does not go away. It stays in the world, comes looking for you now and then, and each time it kills you it gets 10 stronger (up to 30) and gets a scar. Each time you get away from it, it loses some power, so in the end you can always beat it.</li>
     <li>Rivals act differently. Some wait still and see far. Some follow you and strike while you are eating. Some charge and chase for a long time. Some are bullies that run once you are nearly as strong.</li>
     <li>When your number is bigger than your rival's, eat it for a big bonus. The next animal that kills you becomes your new rival.</li>
-    <li>If you die you go back one animal, or you can start again as an ant.</li>
+    <li>If you die you go back one animal, or you can start again as an ant. Starting again as an ant, or a new game as an ant, also clears your rival.</li>
   </ul>
   <p><button class="main back" data-i18n="gotIt">Got it</button></p>
 </div></div>
@@ -351,10 +364,10 @@ function show(name) {
 function menu() {
   const F = FORMS[save.stack.at(-1)], going = save.stack.length > 1;
   $('continue').textContent = going ? t('continueAs', nameVars(F.name)) : t('play');
-  $('fresh').style.display = going ? '' : 'none'; $('fresh').textContent = t('newGame');
+  $('fresh').style.display = going || save.nem ? '' : 'none'; $('fresh').textContent = t('newGame'); // an Ant with a rival can still start clean
   $('sound').textContent = t(save.sound ? 'soundOn' : 'soundOff');
   $('look').textContent = t('look', { look: tx('look.', LOOKS[save.look]) });
-  $('rules').textContent = t(save.wild ? 'rulesWild' : 'rulesClassic');
+  $('rules').textContent = t(save.wild ? 'rulesWild' : 'rulesClassic'); $('rulesNote').textContent = t(save.wild ? 'rulesNoteWild' : 'rulesNoteClassic');
   $('toBook').textContent = t('bookButton', { n: save.seen.length, m: PLAYABLE.length });
   const r = $('menuRival'), n = save.nem, won = save.trophies;
   r.textContent = n ? t('menuRival', { name: rivalName(n.persona.name), title: titleOf(n.persona.title), k: n.sim.kills, times: t(n.sim.kills === 1 ? 'time' : 'times') }) : '';
@@ -386,7 +399,7 @@ function retire(stack) { if (stack.length < TOP) return false; save.old = topThr
 function start(fresh) {
   refreshProgress();
   const retired = fresh && retire(save.stack);
-  if (fresh) { save.stack = [ANT]; save.xp = 0; store(); } // the rival stays: it remembers you
+  if (fresh) { save.stack = [ANT]; save.xp = 0; save.nem = null; store(); } // a new game as an Ant starts with no rival (owner, 2026-12-05); before, it stayed and hunted the Ant
   // cover (cover.js): rocks and tall grass from level 4. The first rock is taught once per device (its own key, so the save is untouched); ?cover=0 turns it off.
   s = create(Number(query.get('seed')) || (Math.random() * 1e9 | 0), save.stack, save.xp, SPAWN_WEIGHTS, !!save.wild, save.nem?.sim, save.old, { cover: query.get('cover') !== '0', teach: !readJson(COVER_KEY, null)?.taught, meadow: mp.world() });
   if (save.nem && !s.nemesis) { save.nem = null; store(); }
@@ -453,6 +466,7 @@ function died() {
 }
 function back(restart) {
   const retired = restart && retire(s.player.stack);
+  if (restart) { s.mobs = s.mobs.filter(m => !m.nem); s.nemesis = null; save.nem = null; riseNow = false; } // starting again as an Ant drops the rival, the one just made too (owner, 2026-12-05)
   revive(s, restart); if (retired) placeOld(s, save.old); save.stack = s.player.stack.slice(); save.xp = 0; keepNem(); store(); hud(); show('play'); say(retired ? t('oldStart') : t('youAre', nameVars(me(s).name)));
   if (riseNow && save.nem) speakLine(save.nem.persona.lines.rise, 'rise', 4500);
   riseNow = false;
