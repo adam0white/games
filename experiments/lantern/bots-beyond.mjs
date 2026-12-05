@@ -5,7 +5,7 @@
 // included) with Knob reach, Finer steps and the reward's floor and ceiling drawn too; a fixed set of corner stacks goes first.
 // Exit code 1 on any failure. NOTES.md "Round eighteen-B" has the last counts.
 import { create, GRACE_PASS, GOAL } from './sim.js?v=27';
-import * as M from './mods/index.js?v=6';
+import * as M from './mods/index.js?v=7';
 import { competent } from './mods-fit.mjs';
 import { MIN_GAP } from './mods/duet.js?v=5';
 

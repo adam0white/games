@@ -118,6 +118,37 @@
   .modRow .val { flex: none; width: 6.2em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font-size: .8em; color: #ffe6bd; font-variant-numeric: tabular-nums; }
   .modRow .x { flex: none; width: 4.4em; overflow: hidden; white-space: nowrap; text-align: right; font-size: .74em; opacity: .85; font-variant-numeric: tabular-nums; } .modRow .x s { opacity: .6; }
   .modRow .modMore { display: none; }
+  /* Round twenty-one: a stretched step shows the value the run uses, its listed step struck through and small before it. A change of a
+     knob for knobs pulses every row it moved. */
+  .modRow .val s { font-size: .82em; opacity: .55; margin-right: .25em; }
+  .modRow.pulse > .head { animation: row-pulse .8s ease-out; }
+  @keyframes row-pulse { 0% { background: #ffd9a066; } 100% { background: transparent; } }
+  /* Round twenty-one (owner: "make knob-knobs make that page slightly unstable"): #modes[data-unstable] 1 to 3 (extras.js unstable). Each
+     row's head line tilts and drifts slowly (transform only, so no box moves); a row under a finger or the focus holds still; ticks sit a
+     little off; at 3 the gauge flickers. Reduced motion: the rows stay tilted, still. */
+  #modes[data-unstable="1"] { --tilt: .5deg; --drift: 0px; } #modes[data-unstable="2"] { --tilt: 1deg; --drift: 1px; } #modes[data-unstable="3"] { --tilt: 1.8deg; --drift: 2px; }
+  #modes[data-unstable] .modRow > .head { animation: row-wobble 7s ease-in-out infinite alternate; }
+  #modes[data-unstable] .modRow:nth-child(3n+1) > .head { animation-duration: 5.3s; animation-delay: -1.7s; }
+  #modes[data-unstable] .modRow:nth-child(3n+2) > .head { animation-duration: 6.1s; animation-delay: -3.1s; animation-direction: alternate-reverse; }
+  #modes[data-unstable] .modRow:hover > .head, #modes[data-unstable] .modRow:focus-within > .head, #modes[data-unstable] .modRow:active > .head { animation-play-state: paused; }
+  @keyframes row-wobble { from { transform: rotate(calc(-1 * var(--tilt))) translateX(calc(-1 * var(--drift))); } to { transform: rotate(var(--tilt)) translateX(var(--drift)); } }
+  #modes[data-unstable="2"] .track .ticks i:nth-child(odd), #modes[data-unstable="3"] .track .ticks i:nth-child(odd) { transform: translateY(2px); }
+  #modes[data-unstable="3"] .track .ticks i:nth-child(3n) { transform: translateX(2px); }
+  #modes[data-unstable="3"] #modGauge { animation: gauge-flicker 2.3s steps(2) infinite; }
+  @keyframes gauge-flicker { 50% { opacity: .6; } }
+  @media (prefers-reduced-motion: reduce) { #modes[data-unstable] .modRow > .head, #modes[data-unstable="3"] #modGauge { animation: none; } #modes[data-unstable] .modRow:nth-child(odd) > .head { transform: rotate(var(--tilt)); } #modes[data-unstable] .modRow:nth-child(even) > .head { transform: rotate(calc(-1 * var(--tilt))); } }
+  /* Round twenty-one: the reward's floor and ceiling as marks on the gauge, each with its value; they move with Reward floor and ceiling. */
+  #modGauge > .lim { position: absolute; top: -4px; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: #ffe6bd; left: calc(var(--p, 0) * 100%); transition: left .2s; }
+  #modGauge > .lim > em { position: absolute; top: 13px; font: 600 9px/1 system-ui, sans-serif; font-style: normal; color: #ffe6bd; white-space: nowrap; }
+  #modGauge > #modFloorMark > em { left: 0; } #modGauge > #modCapMark > em { right: 0; }
+  @media (prefers-reduced-motion: reduce) { #modGauge > .lim { transition: none; } }
+  /* Round twenty-one: a random roll shown before its river, over the frozen river: its name, total and wildest knobs. */
+  #rollShow { position: fixed; left: 50%; top: calc(max(26%, 150px) + env(safe-area-inset-top)); z-index: 9; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 14px; background: #0b1421e6; border: 1px solid #ffb45a; color: #ffe6bd; pointer-events: none; max-width: calc(100vw - 32px); box-sizing: border-box; }
+  #rollShow[hidden] { display: none; } #rollShow b { font-size: 22px; } #rollShow .name { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: .9; }
+  #rollShow ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+  #rollShow li { display: flex; align-items: center; gap: 3px; white-space: nowrap; } #rollShow li svg { width: 20px; height: 20px; }
+  #rollShow.burn { border-color: #8fd3ff; } #rollShow.hot b { color: #ff8a3d; }
+  #lastRolls { font-size: .8em; opacity: .85; margin: .2em 0 0; } #lastRolls:empty { display: none; }
   .modRow[data-mod]:not(.on):not(.sw) .x:not(:has(s)) { visibility: hidden; } /* a knob at its default pays ×1, which its step already says */
   .modRow .stepper { display: flex; align-items: center; gap: 2px; height: calc(44px * max(1, var(--tiles, 1))); }
   #modList .stepper button, #modList .tog, #modList .chip { zoom: var(--tiles, 1); }
@@ -424,6 +455,9 @@
   #weird[hidden] { display: none !important; } #weird:focus-visible { outline: 3px solid #fff !important; outline-offset: 2px !important; }
   #hudOver { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; } /* round six: a rock or ice under the HUD gets its rim drawn again over it */
   #resumeBeat { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: .2em .8em .45em; border-radius: 12px; background: #0b1421d9; color: #ffe6bd; font-size: 20px; text-align: center; pointer-events: none; } /* round seven: the river shows, still, before it moves again */
+  /* Round twenty-one: a rolled Spark night opens on "Ready" over the river, and the Spark button sits where Ready does; on an upright phone
+     Ready goes up above the button. */
+  @media not ((orientation: landscape) and (max-height: 500px)) { body:has(#modSpark:not([hidden])) #resumeBeat { bottom: calc(84px + env(safe-area-inset-bottom)); } }
   #resumeBeat[hidden] { display: none; } #resumeBeat i { display: block; height: 4px; margin-top: .25em; border-radius: 2px; background: #ffd9a0; transform-origin: left; } #resumeBeat.run i { animation: resume-look var(--look, 1s) linear forwards; }
   @media (orientation: landscape) and (max-height: 500px) { #resumeBeat { left: calc(50vw + 31vh + 12px); right: auto; top: 50%; bottom: auto; transform: translateY(-50%); } } /* round nine (844x390): Ready sat on the boat; on its side it goes in the right margin, off the river */
   /* Round twelve (844x390, first person: "Ready" and the magnet and reed lines sat mid-right on the river, since that margin is the 2D
@@ -631,6 +665,7 @@
 <div id="steerWords" hidden></div>
 <div id="flash"></div>
 <div id="reveal" aria-hidden="true"><i></i><b></b></div>
+<div id="rollShow" role="status" hidden><span class="name"></span><b></b><ul></ul></div>
 <div id="look" aria-label="Tap to go back to the shop" data-i18n-aria="lookBack"></div>
 <button id="pause" aria-label="Pause" data-i18n-aria="pause"></button><canvas id="hudOver" aria-hidden="true"></canvas>
 <button id="weird" type="button" hidden></button>
@@ -684,7 +719,7 @@
        show a color coded multiplication result"): one line and a "?" that opens the rules; a bar with only the total, its gauge and four
        icon buttons. Every slot has a fixed size, so a change never moves a row (modSync). -->
   <p class="hint" id="modesWhat"><span id="modesLine"></span><button id="modsHelp" class="ico" type="button" aria-expanded="false"></button></p>
-  <div id="modBar" class="heat-even"><div id="modHeat"><p id="modTotal" role="status"></p><i id="modGauge"><i id="modBurn"></i><b></b></i></div><span id="modTools"><button id="modsSurprise" class="ico" type="button"></button><button id="modsPresets" class="ico" type="button" aria-expanded="false"></button><button id="modsLayout" class="ico" type="button"></button><button id="modsClear" class="ico" type="button"></button></span></div>
+  <div id="modBar" class="heat-even"><div id="modHeat"><p id="modTotal" role="status"></p><i id="modGauge"><i id="modBurn"></i><i id="modFloorMark" class="lim"><em></em></i><i id="modCapMark" class="lim"><em></em></i><b></b></i></div><span id="modTools"><button id="modsSurprise" class="ico" type="button"></button><button id="modsPresets" class="ico" type="button" aria-expanded="false"></button><button id="modsLayout" class="ico" type="button"></button><button id="modsClear" class="ico" type="button"></button></span></div>
   <div id="modList"></div>
   <div id="modInfo" hidden><button id="modInfoClose" class="ico" type="button"></button><b id="modInfoHead"></b><div id="modInfoBody"></div></div>
   <div id="nightCard"><h3 id="ncHead"></h3><dl id="ncRows"></dl></div>
@@ -756,7 +791,7 @@
     <li id="resultHearts"></li><li id="resultBest"></li>
   </ul></div><div id="resultActions">
   <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button></p>
-  <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button></p>
+  <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button><button id="keepRoll" type="button" hidden data-i18n="keepRoll">Keep this roll</button></p><p id="lastRolls" aria-label=""></p>
   <p id="dareRow" hidden><span id="resultDareAsk"></span><span id="dareAsk" hidden><label for="dareName" data-i18n="dareYou">Your name (optional)</label><br><input id="dareName" maxlength="16" autocomplete="nickname" enterkeyhint="send"><br></span><button id="dareSend" aria-describedby="dareSame">Dare a friend</button><br><span class="hint" id="dareSame" data-i18n="dareSame">Same river, same hearts.</span><br><span id="resultDareShare"></span><span class="hint" id="dareNote" aria-live="polite"></span><input id="dareUrl" readonly hidden aria-label="Dare link" data-i18n-aria="dareLinkLabel"></p>
   <div id="ask" hidden><p id="askText" data-i18n="ask"></p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote" role="status"></p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
   <p><button id="toMenu">Menu</button><button id="toHome" hidden data-i18n="menu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
@@ -778,12 +813,16 @@ import { feedback } from '../kit/fx.js';
 import { dareLink, dareRead, shareLink } from '../kit/dare.js?v=4'; // a dare by link: the same river for a friend, no account (dare below)
 import { readRiver, riverBits } from './dare-river.js?v=13';
 import { drawHazards, poolLead } from './hazards.js?v=12';
-import * as Unlocks from './unlocks.js?v=3'; // round seventeen: the dawn that opens each mode and knob, one table
+// round seventeen: the dawn that opens each mode and knob, one table
+import * as Unlocks from './unlocks.js?v=4';
 // Round eighteen-B: looks, sounds, toys and the knobs past the last night (extras.js).
-import * as Extras from './extras.js?v=3';
+import * as Extras from './extras.js?v=4';
 // Round twenty: the Modifiers sheet's icons, the total's heat, saved setups.
-import * as Sheet from './sheet.js?v=1';
-import * as Mods from './mods/index.js?v=6'; // round sixteen: modifiers on story nights (NOTES "Round sixteen")
+import * as Sheet from './sheet.js?v=2';
+// round twenty-one: a roll of Random every night is checked by the bot before its river
+import * as Roll from './roll.js?v=1';
+// round sixteen: modifiers on story nights (NOTES "Round sixteen")
+import * as Mods from './mods/index.js?v=7';
 import { marks as modMarks } from './mods/draw.js?v=6';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
@@ -791,7 +830,8 @@ import { settings } from '../kit/settings.js'; // options with a default, and a 
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
-import { t, lang, setLang, apply, langs } from './words.js?v=33'; // every word the player sees, in English and Turkish
+// every word the player sees, in English and Turkish
+import { t, lang, setLang, apply, langs } from './words.js?v=34';
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -1066,7 +1106,7 @@ let resumeAt = 0, resumeTimer = 0, popOwn = 0; // the look at the river after a 
 let run = null; // round sixteen: the run's modifiers (mods/index.js startRun); run.s is the s it was started on
 let s = create(1, stage), playing = false, paused = false, target = 0.5, acc = 0, last = 0, shake = 0, glow = 0, sparks = [], ended = -1e9, screen = 'menu', lastLevel = 1, nearFall = false, sayTimer = 0, shown = '', weather = '';
 const sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit;
-window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, resuming: resumeAt > 0, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats: { ...grant }, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues], steerProgress: steerProgress(tutor), lit: litRun(), litAhead, pulsed });
+window.lanternState = () => ({ tutor: tutor ? tutor.at : -1, tutorRepeats: tutor ? [...tutor.repeats] : [], steering, activeSteering: activeSteering(), pressing: steering === 'press', tilting: tilting(), lean: tilt.lean(), slide, music: musicOn, songStep: song ? song.step : -1, daily, view, viewReady: !!R3, sharing, tab, asked, shared: shared ? shared.length : -1, x: s.x, y: s.y, t: s.t, over: s.over, target, playing, paused, resuming: resumeAt > 0, stage, opened, endless, tower, climb, screen, hearts: s.hearts, shield: s.shield, light: s.light, taken: s.taken, stats: { ...grant }, on: s.on, busy, boost: s.boost, slow: s.slow, size: s.size, big: s.big, progress: progress(s), score: score(s), bank, owned: [...owned], worn, looking, towerAt: towerAt(), reborn, peek: peek && peek[0], field: s.field, crashOn, crash: crash && crash.how, winOn, win: victory && victory.how, name: playerName(), board, unit: unit / dpr, row, reach, start, magnet: s.magnet, flare: s.flare, scene: scene && scene.kind, modeBuilds, lesson: Boolean(s.lesson), lessonY: s.lessonY ?? null, fedOnce, flameCues: [...flameCues], steerProgress: steerProgress(tutor), lit: litRun(), litAhead, pulsed, modRun: run?.s === s ? { pick: { ...s.pick }, v: JSON.parse(JSON.stringify(run.v ?? {})), meta: { ...Mods.meta() }, reward: s.reward, rolled: Boolean(s.rolled), tries: s.rollTries ?? 0 } : null, unstable: Number($('modes').dataset.unstable ?? 0) });
 window.lanternCentre = () => centre(s, s.y);
 if (agentRun()) window.lanternGain = () => gainBox; // where the last ember's gain label was drawn (round seven)
 window.lanternTicks = plan => { // the checks steer some ticks by real presses, [ticks, side] each: how far the boat went from the middle, its last tick's move, hearts lost
@@ -1136,7 +1176,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=34'), tide: () => import('./modes/tide.js?v=34'), duet: () => import('./modes/duet.js?v=34'), race: () => import('./modes/race.js?v=34'), flame: () => import('./modes/flame.js?v=28') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=35'), tide: () => import('./modes/tide.js?v=35'), duet: () => import('./modes/duet.js?v=35'), race: () => import('./modes/race.js?v=35'), flame: () => import('./modes/flame.js?v=29') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -1838,8 +1878,9 @@ function begin({ replay, challenge = null } = {}) {
   const story = !tutor && !mod && !endless && !tower;
   // Round eighteen-B: a dare plays the knobs for knobs at their defaults; Random every night draws a new stack for a story night.
   const metaWas = Mods.meta(); if (challenge) Mods.setMeta(Mods.META_DEF);
-  const rolled = story && !challenge && !replay && beyondOpen() && V.random === 'on' ? randomPick() : null;
-  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : rolled ?? modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.rolled = Boolean(rolled); s.reward = Mods.reward(run.pick, story && !challenge ? grant : null);
+  // Round twenty-one: a roll is checked by the bot on this river's seed first (roll.js); Same roll (a replay of a rolled run) keeps it.
+  const roll = story && !challenge && !replay && beyondOpen() && V.random === 'on' ? rollNight(runSeed, runNight, abilities) : null, rolled = roll?.pick ?? null;
+  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : rolled ?? modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.rolled = Boolean(rolled) || Boolean(replay?.rolled); s.rollTries = roll?.tries ?? 0; s.reward = Mods.reward(run.pick, story && !challenge ? grant : null, story ? runNight : null);
   // round seventeen: a pick of knob steps
   s.pushed = story && !metaPlain(Mods.meta()); if (challenge) Mods.setMeta(metaWas); toys.paint.length = toys.trail.length = 0; toys.duck = null;
   duetFingers.clear(); $('modSpark').hidden = !run.ids.includes('spark'); $('modHud').hidden = !run.ids.length;
@@ -1855,6 +1896,7 @@ function begin({ replay, challenge = null } = {}) {
   impactFx = pickupFx = null; maxHearts = s.hearts; keys.clear();
   fuel.style.setProperty('--restored-alpha', 0);
   $('tip').textContent = ''; shown = ''; show('play'); hud(); pushRun();
+  if (s.rolled) rollLook();
   const grade = Number(gradeOf(mod?.id === 'duet' ? { stage: s.night } : s).toFixed(3));
   if (tutor) { floor = 0; rec.start({ ...opts.snapshot(), view, mode: 'tutorial', night: 0, grade, light: 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); return; }
   if (run.ids.includes('duet')) setTimeout(() => { if (playing && runHas('duet') && s.t < 5) say(duetChase ? `${t('duetChase')} ${t('duetHelp')}` : t('duetHelp'), duetChase ? 6500 : 4500); }, 2000); // round sixteen
@@ -1944,7 +1986,9 @@ const LEAST = 3;
 // at. Reward ceiling and floor reach only a run that got to dawn; any other run is held between ×0.2 and ×5 (Mods.paid).
 const runX = () => Mods.paid(s.reward ?? 1, s.over === 'dawn');
 // Round nineteen: the least a run pays scales with a total under ×1 (a stack near ×0 that sinks in seconds must not bank 3 a run).
-function bankRun(least = 0) { const got = Math.round(s.taken * boon() * (mod?.share ?? 1) * runX()); s.leastN = Math.round(least * Math.min(1, runX())); s.banked = runX() < 0 ? got : Math.max(s.leastN, got); s.least = s.banked > got; liveBank(); bank = Math.max(0, bank + s.banked); store.set('lantern-bank', bank); } // a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
+// Round twenty-one: a run with a pick needs progress for the least (Mods.banked: none under a tenth of the river, all of it from half).
+// a rebirth's bonus is added as the run banks; a mode can bank a share (Duet's rope takes about twice a night's embers)
+function bankRun(least = 0) { const b = Mods.banked(s.taken * boon() * (mod?.share ?? 1), s.reward ?? 1, s.over === 'dawn', progress(s), least, Object.keys(s.pick ?? {}).length > 0); s.leastN = b.leastN; s.banked = b.banked; s.least = b.least; liveBank(); bank = Math.max(0, bank + s.banked); store.set('lantern-bank', bank); }
 // The melody share (embers caught of embers passed, with music on) stays in the lab record but is not shown: it repeated the embers row.
 function resultStats({ riverSeconds, embersCaught, embersPassed, grazes, hearts, beat, bestNightPct, bestDareScore, dayBest }) {
   const rows = {
@@ -2046,7 +2090,8 @@ function finish() {
   $('warn').classList.remove('on');
   const won = s.over === 'dawn', why = !won && t(['dark', 'bank', 'ice', 'log', 'pool', 'geyser', 'isle'].includes(s.over) ? `why_${s.over}` : 'why_rock');
   // Round nineteen: a stack under ×0 burns embers (Mods.totalOf); the bank never goes under 0 and the least a run pays does not hold.
-  const gained = t(s.banked < 0 ? 'gainedBurn' : s.least ? 'gainedLeast' : s.banked > s.taken ? 'gainedBonus' : s.banked === 1 ? 'gained1' : 'gained', { n: s.banked < 0 ? -s.banked : s.banked, taken: s.taken, bank, least: s.leastN ?? LEAST });
+  // Round twenty-one: the card says why a night burned (all it caught if it sank, half at dawn).
+  const gained = t(s.banked < 0 ? 'gainedBurn' : s.least ? 'gainedLeast' : s.banked > s.taken ? 'gainedBonus' : s.banked === 1 ? 'gained1' : 'gained', { n: s.banked < 0 ? -s.banked : s.banked, taken: s.taken, bank, least: s.leastN ?? LEAST }) + (s.banked < 0 ? ` ${t('modsBurnRule')}` : '');
   const story = !mod && !tower && !endless && !s.dare;
   // Round eighteen-B: with More nights on, a dawn on night 50 or later opens the night `more` ahead.
   const nextNight = story && won ? (s.stage < NIGHTS ? s.stage + 1 : moreOn() ? s.stage + Number(V.more) : 0) : 0;
@@ -2124,8 +2169,15 @@ function finish() {
   const rows = story && won ? Unlocks.openedBetween(dawnsBefore, dawnsReached()) : [];
   modeNewShow(story && won ? UNLOCK.find(id => !RETIRED.has(id) && modeRow(id) && !openBefore.includes(id) && modeOpen(id)) ?? (rows.some(r => ['cosmetic', 'range', 'beyond', 'theme'].includes(r.kind)) ? { dawn: rows } : newMods.length ? newMods : '') : '');
   $('sameRiver').textContent = t(won ? 'sameRiver' : 'retryRiver');
-  $('sameRiver').hidden = !story || Boolean(nextNight);
-  $('riverRetries').hidden = !story || !nextNight;
+  $('sameRiver').hidden = !story || Boolean(nextNight) || s.rolled;
+  $('riverRetries').hidden = !story || (!nextNight && !s.rolled);
+  // Round twenty-one: a rolled night offers New roll (first, the default) and Same roll, and Keep this roll (a saved setup slot).
+  $('wonNewRiver').textContent = t(s.rolled ? 'rollNew' : 'newRiver'); $('wonSameRiver').textContent = t(s.rolled ? 'rollSame' : 'sameRiver');
+  // Without a next night the card's main button is New roll, so the row holds Same roll and Keep this roll.
+  $('wonNewRiver').hidden = Boolean(s.rolled && !nextNight); if (story && s.rolled && !nextNight) $('go').textContent = t('rollNew');
+  $('keepRoll').hidden = !s.rolled || !story; keepRollShow();
+  if (story && s.rolled && !s.rollLogged) { s.rollLogged = true; rollLog(s); }
+  lastRollsShow(story && s.rolled);
   // A dare on every card a link can carry (story nights, today's river, the tower, the endless river), and none for a result its reader would refuse (dare-river.js).
   // Round eighteen-B: no dare from a night past 50 (a link names nights up to 50) or from a run Knob reach pushed (its friend plays ×1).
   $('dareRow').hidden = Boolean(mod || PORTAL === 'strict' || (story && (s.stage > NIGHTS || s.pushed || s.rolled || !Mods.dareable(s.pick))) || !readRiver({ score: dareResult(s), extra: riverBits(s, s.fromFloor) })); $('dareAsk').hidden = true;
@@ -2744,6 +2796,22 @@ function retryStory(same) {
 $('sameRiver').addEventListener('click', () => retryStory(true));
 $('wonSameRiver').addEventListener('click', () => retryStory(true));
 $('wonNewRiver').addEventListener('click', () => retryStory(false));
+// Round twenty-one: Keep this roll saves the roll into the first empty saved setup; with none empty it says so and saves nothing.
+const freeSlot = () => Sheet.presetsOf(read(PRESET_KEY)).findIndex(e => !e);
+function keepRollShow() { const b = $('keepRoll'), i = freeSlot(); if (b.dataset.kept === String(s.seed)) return; delete b.dataset.kept; b.disabled = i < 0; b.textContent = t(i < 0 ? 'keepRollFull' : 'keepRoll'); }
+$('keepRoll').addEventListener('click', () => {
+  const i = freeSlot(), b = $('keepRoll'); if (i < 0 || !s.rolled) return;
+  store.set(PRESET_KEY, JSON.stringify(Sheet.presetPut(read(PRESET_KEY), i, Mods.knobs(s.pick), Mods.reward(s.pick, grant))));
+  rec.event('modsPreset', { slot: i, save: true, roll: true }); b.dataset.kept = String(s.seed); b.disabled = true; b.textContent = t('keepRollDone', { n: i + 1 });
+});
+// Round twenty-one: the last five rolls (lantern-rolls, new key: JSON [{ x, dawn }], newest first), shown under a rolled night's card.
+const ROLLS_KEY = 'lantern-rolls';
+const rollsOf = () => { const v = store.json(ROLLS_KEY, []); return Array.isArray(v) ? v.filter(e => e && Number.isFinite(Number(e.x))).slice(0, 5) : []; };
+function rollLog(st) { store.set(ROLLS_KEY, JSON.stringify([{ x: Math.round(100 * st.reward) / 100, dawn: st.over === 'dawn' }, ...rollsOf()].slice(0, 5))); }
+function lastRollsShow(on) {
+  const p = $('lastRolls'), rows = on ? rollsOf() : [];
+  p.textContent = rows.length ? `${t('lastRolls')} ${rows.map(e => `×${fmtX(e.x)}${e.dawn ? ' ☀' : ' ✕'}`).join('  ')}` : '';
+}
 $('skipCrash').addEventListener('click', () => {
   if (screen !== 'play' || playing || $('skipCrash').hidden || !(crash || s.over === 'dawn')) return;
   if (crash) crash.t0 = performance.now() - 1300;
@@ -2830,6 +2898,7 @@ function lookName(id, code) {
   return t(`lks_${id}_${code}`);
 }
 function lookStep(id, code) {
+  if (Extras.BEYOND[id]?.kind === 'run') pulseNext = true;
   opts.set(`look_${id}`, code); looksApply(); modTile();
   if (screen === 'modes') modSheet();
   if (screen === 'menu') menu();
@@ -2851,15 +2920,23 @@ $('weird').addEventListener('click', () => {
   if (screen === 'modes') modSheet(); else if (screen === 'menu') menu();
 });
 // Random every night: each open knob at one of its open steps (its default among them), knobs that clash with one already drawn left out.
+// Round twenty-one: Mods.rollPick (which knobs never roll, and Roll wildness), and the bot's check before the river (roll.js). A stat
+// step the player holds (a bought level) stays in every roll, and the roll goes round it.
+function rollSteps(id) {
+  const m = Mods.byId[id], full = modOpen(id), easy = Mods.easyCodes(id); if (!full && !easy.length) return [];
+  return Mods.ladder(id, full ? Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()) : Mods.codes(id).filter(c => c === m.def || easy.includes(c)));
+}
+// Round twenty-one: a stat step this save bought (free, ×1); Surprise me keeps it, and the roll reveal leaves it out.
+const boughtStep = (id, code) => { const g = Mods.grantOf(id, code); return !!g && (grant?.[g[0]] ?? 0) >= g[1]; };
+const heldStats = () => Object.fromEntries(Mods.MODS.filter(m => Mods.grantOf(m.id, modCode(m.id))).map(m => [m.id, modCode(m.id)]));
 function randomPick(rand = Math.random) {
-  const p = {};
-  for (const m of Mods.MODS) {
-    const full = modOpen(m.id), easy = Mods.easyCodes(m.id); if (!full && !easy.length) continue;
-    const cs = Mods.ladder(m.id, full ? Unlocks.stepsOpen(m.id, Mods.codes(m.id), dawnsReached()) : Mods.codes(m.id).filter(c => c === m.def || easy.includes(c)));
-    const c = cs[Math.floor(rand() * cs.length)];
-    if (c && c !== m.def && !Object.keys(p).some(id => Mods.clash(id, m.id, p[id], c))) p[m.id] = c;
-  }
-  return Mods.pick(p);
+  const held = heldStats();
+  return Mods.pick({ ...Mods.rollPick(id => (held[id] ? [] : rollSteps(id)), rand, V.wild), ...held });
+}
+function rollNight(seed, night, abilities) {
+  const held = heldStats(), r = Roll.rollNight(seed, night, id => (held[id] ? [] : rollSteps(id)), Math.random, V.wild, abilities, grant);
+  const pick = Mods.pick({ ...r.pick, ...held });
+  return { ...r, pick };
 }
 // More nights: past night 50 a dawn opens the night `more` ahead (lantern-beyond holds the highest opened; lantern-night stays at 50).
 let beyondTop = whole(store.get('lantern-beyond'), 0, Number.MAX_SAFE_INTEGER);
@@ -2934,7 +3011,7 @@ const modToggle = (id, on = !modSet(id)) => modStep(id, on ? Mods.byId[id].legac
 function modTile() {
   const p = modPick(), n = Object.keys(p).length, el = $('modesNow');
   // Round eighteen-A: before night 4 only the easy steps are open, so the tile says Preview.
-  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsPreview', { n: MODS_FROM }) : n ? t('modsOn', { n, x: totalX(Mods.reward(p, grant)) }) : t('modsOff');
+  el.textContent = !Mods.MODS.some(m => modOpen(m.id)) && !n ? t('modsPreview', { n: MODS_FROM }) : n ? `${t('modsOn', { n, x: totalX(Mods.reward(p, grant, stage)) })}${Mods.reward(p, grant, stage) < 0 ? ` ${t('modsBurnRule')}` : ''}` : t('modsOff');
   el.classList.toggle('on', n > 0);
 }
 const cardOpts = () => ({ gentle: riverRule() === 'gentle', reborn, free: grant });
@@ -2969,7 +3046,8 @@ function nightRows(n, p) {
 const SHEET_GROUPS = ['theme', ...Mods.GROUPS.filter(q => q !== 'beyond'), 'looks', 'beyond'];
 const SHUT_KEY = 'lantern-mods-shut', PRESET_KEY = 'lantern-presets';
 const sheetRows = new Map();
-let sheetSig = '', preview = null, infoFor = null, undoPick = null, undoTimer = 0;
+let sheetSig = '', preview = null, infoFor = null, undoPick = null, undoTimer = 0, pulseNext = false;
+const rowSigs = new Map();
 const el = (tag, cls = '') => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
 const shutGroups = () => { const v = store.json(SHUT_KEY, []); return new Set(Array.isArray(v) ? v.filter(g => SHEET_GROUPS.includes(g)) : []); };
 // A knob's steps on the sheet, in order: its open steps (a stat step from the first night, the rest from its dawn), with half steps when
@@ -2981,12 +3059,17 @@ function ladderOf(m, code) {
   return cs;
 }
 // A step's price on its row, as round nineteen wrote it: a bought step or a moot one is ×1 with its own factor struck through beside it.
+// Round twenty-one: a step can be moot beside Grip or on night 1 too (Mods.mootBy), and Flame life beside a faster river costs less
+// (Mods.priceIn); the row says which, on the night the sheet shows.
 function priceOn(x, m, code, p) {
-  const own = Mods.price(m.id, code), moot = Mods.moot(p, m.id, code), free = moot ? 1 : Mods.price(m.id, code, grant);
+  const own = Mods.price(m.id, code), by = Mods.mootBy(p, m.id, code, stage), free = by ? 1 : Mods.price(m.id, code, grant), inPick = by ? 1 : Mods.priceIn(p, m.id, code, grant, stage);
   const sw = Mods.SWITCH.includes(m.id);
-  x.textContent = moot ? '×1' : `×${fmtX(Mods.price(m.id, sw ? m.legacy : code, grant))}`; x.removeAttribute('aria-label');
-  if (!sw && own !== free) { const del = document.createElement('s'); del.textContent = `×${fmtX(own)}`; x.append(' ', del); x.setAttribute('aria-label', moot ? t('modsMootX', { x: fmtX(own), name: modName('spark') }) : t('modsBought', { x: fmtX(own) })); }
-  return moot ? 1 : sw ? Mods.price(m.id, m.legacy, grant) : free;
+  x.textContent = by ? '×1' : `×${fmtX(sw ? Mods.price(m.id, m.legacy, grant) : inPick)}`; x.removeAttribute('aria-label');
+  if (!sw && own !== inPick) {
+    const del = document.createElement('s'); del.textContent = `×${fmtX(own)}`; x.append(' ', del);
+    x.setAttribute('aria-label', by === 'night' ? t('modsMootNightX', { x: fmtX(own) }) : by ? t('modsMootX', { x: fmtX(own), name: modName(by) }) : inPick !== free ? t('modsBeside', { y: fmtX(inPick), x: fmtX(own), name: modName('pace') }) : t('modsBought', { x: fmtX(own) }));
+  }
+  return by ? 1 : sw ? Mods.price(m.id, m.legacy, grant) : inPick;
 }
 // The icon follows the step under the thumb: cool for a step that pays less, warm to red for one that pays more (a small live preview).
 const heatColour = f => (f < 1 ? '#8fd3ff' : f === 1 ? '' : f < 1.5 ? '#ffc066' : f < 3 ? '#ff8a3d' : '#ff5a3a');
@@ -3046,19 +3129,24 @@ function modRowBuild(m) {
   row.append(head, ctl, more);
   const sync = p => {
     const real = p[m.id] ?? m.def, code = preview?.mod === m.id ? preview.code : real, on = code !== m.def, full = modOpen(m.id), easy = Mods.easyCodes(m.id), open = real !== m.def || full || easy.length > 0;
-    const clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id, p[id])), q = preview?.mod === m.id ? Mods.pick({ ...p, [m.id]: code }) : p, moot = Mods.moot(q, m.id, code);
+    const clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id, p[id])), q = preview?.mod === m.id ? Mods.pick({ ...p, [m.id]: code }) : p, by = Mods.mootBy(q, m.id, code, stage), moot = Boolean(by);
     row.className = `modRow${sw ? ' sw' : ''}${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.step = real;
     const f = priceOn(x, m, code, q);
     kh.querySelector('.ic').style.color = heatColour(f);
     row.querySelector('.track')?.classList.toggle('easy', f < 1);
     const v = Mods.valueOf(m.id, sw ? m.legacy : code);
     nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(Mods.nightCard(stage, {}, {}, cardOpts()).sim, v).map(([k, w]) => `${t(k)} ${w}`).join(' · ') : '';
-    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t('modsMoot', { name: modName('spark') }) : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
+    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t(by === 'ice' ? 'modsMootIce' : by === 'night' ? 'modsMootNight' : 'modsMoot', { name: modName('spark') }) : on && m.id === 'pace' && Number(Mods.runValue('pace', code)) > 1 ? t('modsPaceNote') : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
     row.classList.toggle('note', Boolean(why.textContent));
     if (sw) { ctl.textContent = t(on ? 'optOn' : 'optOff'); ctl.setAttribute('aria-pressed', String(on)); ctl.disabled = !open; val.textContent = ''; return; }
-    val.textContent = open ? stepName(m.id, code) : t('modLockedShort', { n: MOD_AT[m.id] });
+    // Round twenty-one: under Knob stretch the row shows the value the run uses, the listed step struck through before it.
+    const st = open && code !== m.def ? Mods.stretchOf(m.id, code) : { ratio: 1 }, listed = open ? stepName(m.id, code) : t('modLockedShort', { n: MOD_AT[m.id] });
+    if (st.ratio !== 1) {
+      const real = Sheet.realLabel(stepName(m.id, st.base), st.ratio, lang() === 'tr' ? ',' : '.'), del = el('s');
+      del.textContent = listed; val.replaceChildren(del, real); val.dataset.real = real;
+      ctl.text(`${real} (${t('modListed', { v: listed })}), ${x.textContent}`);
+    } else { val.textContent = listed; delete val.dataset.real; ctl.text(`${listed}, ${x.textContent}`); }
     if (!preview || preview.mod !== m.id) ctl.set(ladderOf(m, real), real, m.def, open); else ctl.mark(ladderOf(m, real).indexOf(code));
-    ctl.text(`${val.textContent}, ${x.textContent}`);
   };
   return { el: row, sync, info: () => [modName(m.id), more] };
 }
@@ -3112,7 +3200,7 @@ function sheetPlan() {
   }).filter(([g, mods, pages]) => mods.length || pages.length);
 }
 function sheetBuild(plan) {
-  const list = $('modList'), shut = shutGroups(); list.textContent = ''; sheetRows.clear(); infoClose();
+  const list = $('modList'), shut = shutGroups(); list.textContent = ''; sheetRows.clear(); rowSigs.clear(); infoClose();
   list.classList.toggle('tileView', opts.get('modLayout') === 'tiles');
   for (const [grp, mods, pages] of plan) {
     const box = el('div', `modGroup${shut.has(grp) ? ' shut' : ''}`), h = el('h3'), hb = el('button'), rows = el('div', 'rows');
@@ -3136,18 +3224,31 @@ function sheetBuild(plan) {
 }
 // The bar: the total alone, coloured by its heat (sheet.js heat), and where it sits on the gauge; a total under ×0 says it burns embers.
 function modBar(p) {
-  const x = Mods.reward(p, grant), h = Sheet.heat(x, Mods.EASE), cls = `heat-${h}${x >= 5 ? ' danger' : ''}${x < Mods.EASE ? ' burn' : ''}`;
+  const x = Mods.reward(p, grant, stage), h = Sheet.heat(x, Mods.EASE), cls = `heat-${h}${x >= 5 ? ' danger' : ''}${x < Mods.EASE ? ' burn' : ''}`;
   const tot = $('modTotal'); tot.textContent = `×${fmtX(x)}`;
   if (x < 0) { const w = el('small'); w.textContent = ` ${t('modsBurns')}`; tot.append(w); }
   tot.className = cls; $('modBar').className = cls;
-  $('modGauge').style.setProperty('--at', String(Sheet.gaugeAt(x, { floor: Mods.FLOOR, ease: Mods.EASE, cap: Mods.CAP })));
-  $('modBurn').style.width = `${100 * Sheet.gaugeAt(Mods.EASE, { floor: Mods.FLOOR, ease: Mods.EASE, cap: Mods.CAP })}%`;
+  // Round twenty-one: the gauge spans the default floor and ceiling, or further when Reward floor or ceiling go past them; their marks
+  // (with values) sit where they are, so a change of either moves its mark and the total's place at once.
+  const mt = Mods.meta(), span = { floor: Math.min(mt.floor, Mods.FLOOR), ease: Mods.EASE, cap: Math.max(mt.cap, Mods.CAP) };
+  $('modGauge').style.setProperty('--at', String(Sheet.gaugeAt(x, span)));
+  $('modBurn').style.width = `${100 * Sheet.gaugeAt(Mods.EASE, span)}%`;
+  for (const [id, v] of [['modFloorMark', mt.floor], ['modCapMark', mt.cap]]) { const mk = $(id); mk.style.setProperty('--p', String(v <= span.floor ? 0 : Sheet.gaugeAt(v, span))); mk.firstChild.textContent = `×${fmtX(v)}`; mk.dataset.v = v; }
   $('modGauge').setAttribute('aria-hidden', 'true');
 }
 // Everything that a change can touch, in place.
 function modSync() {
   const p = modPick(), shown = preview?.mod ? Mods.pick({ ...p, [preview.mod]: preview.code }) : p;
-  for (const r of sheetRows.values()) r.sync(p);
+  for (const [key, r] of sheetRows) {
+    r.sync(p);
+    // Round twenty-one: a change of a knob for knobs pulses each row whose value or price it moved.
+    const sig = r.el.querySelector('.val')?.textContent + '|' + r.el.querySelector('.x')?.textContent;
+    if (pulseNext && rowSigs.has(key) && rowSigs.get(key) !== sig) { r.el.classList.remove('pulse'); void r.el.offsetWidth; r.el.classList.add('pulse'); }
+    rowSigs.set(key, sig);
+  }
+  pulseNext = false;
+  const level = beyondOpen() ? Extras.unstable(lookOf) : 0;
+  if (level) $('modes').dataset.unstable = String(level); else delete $('modes').dataset.unstable;
   modBar(shown);
   $('ncHead').textContent = t('ncHead', { n: stage });
   const dl = $('ncRows'); dl.textContent = '';
@@ -3236,13 +3337,13 @@ $('modsPresets').addEventListener('click', () => infoOpen($('modsPresets'), t('m
 // falls between ×0.7 and ×2.5, so a surprise is neither a free ride nor a wall; round twenty: a player whose own total is outside that band
 // gets a roll near it (sheet.js rollBand), with up to four knobs.
 function surprise(rand = Math.random) {
-  const open = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).map(m => m.id), now = Mods.reward(modPick(), grant);
+  const open = Mods.MODS.filter(m => m.id !== 'bare' && modOpen(m.id)).map(m => m.id), now = Mods.reward(modPick(), grant, stage);
   for (const [lo, hi] of [Sheet.rollBand(now), [0.7, 2.5]]) {
     const wide = lo > 2.5;
     for (let tries = 0; tries < (wide ? 2000 : 200); tries++) {
       const n = Math.min(open.length, 2 + (rand() < 0.5 ? 1 : 0) + (wide && rand() < 0.5 ? 1 : 0)), ids = [...open].sort(() => rand() - 0.5).slice(0, n), p = {};
       for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
-      const r = Mods.reward(p);
+      const r = Mods.reward(p, grant, stage);
       if (Object.keys(Mods.pick(p)).length === n && r >= lo && r <= hi) return p;
     }
   }
@@ -3266,11 +3367,16 @@ function tapTolerant(list) {
   }, { passive: true });
 }
 tapTolerant($('modList')); tapTolerant($('packs'));
+// Round twenty-one: Surprise me has the same Undo as All to default (UNDO_MS), and keeps a stat step the save holds (a bought level);
+// it writes knob steps only, never a look or a knob for knobs.
 $('modsSurprise').addEventListener('click', () => {
   const p = surprise(); if (!p) return;
-  for (const m of Mods.MODS) if (modSet(m.id) && !(m.id in p)) modWrite(m.id, m.def);
+  clearTimeout(undoTimer);
+  undoPick = Object.fromEntries(Mods.MODS.map(m => [m.id, modCode(m.id)]));
+  for (const m of Mods.MODS) if (modSet(m.id) && !(m.id in p) && !boughtStep(m.id, modCode(m.id))) modWrite(m.id, m.def);
   for (const [id, code] of Object.entries(p)) modWrite(id, code);
-  modTile(); modSheet();
+  undoTimer = setTimeout(() => { undoPick = null; if (screen === 'modes') modSync(); }, UNDO_MS);
+  rec.event('modsSurprise', {}); modTile(); modSheet();
 });
 // Spark's button and key (w or the up arrow): strike a spark. Duet's second thumb: a finger that lands on the right half of the river
 // steers the right boat (it slides, as the page's own steering does); with none down, the right boat keeps its rope's length.
@@ -3333,7 +3439,8 @@ let pauseWhy = '';
 function pause(why) { // why: 'button', 'key', 'back' (the browser's Back), 'turn' (the phone turned), or nothing (the page lost the screen)
   if (!playing || (paused && !resumeAt)) return;
   pauseWhy = why ?? '';
-  if (resumeAt) { clearTimeout(resumeTimer); resumeAt = 0; $('resumeBeat').hidden = true; } // a pause during the look at the river: the card comes back, nothing ran
+  // a pause during the look at the river: the card comes back, nothing ran
+  if (resumeAt) { clearTimeout(resumeTimer); resumeAt = 0; $('resumeBeat').hidden = true; $('rollShow').hidden = true; }
   else if (mod?.pause?.(why)) return; // a mode may take the pause (Race: a live race cannot stop its clock, so the boat retires)
   $('card').classList.remove('story-loss', 'won');
   paused = true; steer.drop(); pads.drop(); keys.clear(); $('pauseControls').hidden = !!mod;
@@ -3373,8 +3480,24 @@ function resume() {
   const beat = $('resumeBeat'); beat.hidden = false; beat.querySelector('i').getAnimations?.().forEach(a => a.cancel()); beat.style.setProperty('--look', `${RESUME_LOOK}ms`); beat.classList.remove('run'); void beat.offsetWidth; beat.classList.add('run');
   resumeTimer = setTimeout(goOn, RESUME_LOOK);
 }
+// Round twenty-one: a rolled night shows its roll over the frozen river for ROLL_LOOK ms (the Ready bar under it), then the river moves;
+// a slide or a key ends the look sooner, as after a pause. Only a rolled run waits, so every other run starts on the same tick as before.
+const ROLL_LOOK = 1400;
+function rollShow(p, x) {
+  const box = $('rollShow'), top = Object.entries(p).filter(([id, c]) => !boughtStep(id, c)).map(([id, c]) => [id, c, Math.abs(Math.log(Mods.price(id, c)))]).sort((a, b) => b[2] - a[2]).slice(0, 4);
+  box.querySelector('.name').textContent = t(`roll_${Sheet.rollName(x)}`);
+  box.querySelector('b').textContent = `×${totalX(x)}`;
+  box.querySelector('ul').replaceChildren(...top.map(([id, c]) => { const li = el('li'), st = Mods.stretchOf(id, c); li.innerHTML = Sheet.icon(id); li.append(st.ratio !== 1 ? Sheet.realLabel(stepName(id, st.base), st.ratio, lang() === 'tr' ? ',' : '.') : stepName(id, c)); li.title = modName(id); return li; }));
+  box.className = x < Mods.EASE ? 'burn' : x >= 5 ? 'hot' : ''; box.hidden = false;
+}
+function rollLook() {
+  rollShow(s.pick, s.reward);
+  paused = true; resumeAt = performance.now() + ROLL_LOOK; target = s.x; slide = 0;
+  const beat = $('resumeBeat'); beat.hidden = false; beat.querySelector('i').getAnimations?.().forEach(a => a.cancel()); beat.style.setProperty('--look', `${ROLL_LOOK}ms`); beat.classList.remove('run'); void beat.offsetWidth; beat.classList.add('run');
+  resumeTimer = setTimeout(goOn, ROLL_LOOK);
+}
 function goOn() {
-  clearTimeout(resumeTimer); resumeAt = 0; $('resumeBeat').hidden = true;
+  clearTimeout(resumeTimer); resumeAt = 0; $('resumeBeat').hidden = true; $('rollShow').hidden = true;
   if (!paused) return; paused = false; acc = 0; snap3 = true; last = performance.now(); target = s.x; slide = 0; tilt.zero(); steer.rebase();
   show('play'); snd.release(); pushRun();
 }

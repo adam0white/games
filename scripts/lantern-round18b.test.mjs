@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as S from '../experiments/lantern/sim.js?v=27';
 import { nightAt, NIGHT_TABLE } from '../experiments/lantern/nights.js?v=2';
-import * as M from '../experiments/lantern/mods/index.js?v=6';
-import * as U from '../experiments/lantern/unlocks.js?v=3';
-import * as X from '../experiments/lantern/extras.js?v=3';
-import { tables } from '../experiments/lantern/words.js?v=33';
+import * as M from '../experiments/lantern/mods/index.js?v=7';
+import * as U from '../experiments/lantern/unlocks.js?v=4';
+import * as X from '../experiments/lantern/extras.js?v=4';
+import { tables } from '../experiments/lantern/words.js?v=34';
 
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
 
@@ -46,7 +46,7 @@ test('a night-50 save sees all of it at once, and its saved steps stay valid', a
   const dawns = Number(save['lantern-best-50']) >= 100 ? 50 : Number(save['lantern-night']) - 1;
   assert.equal(dawns, 50);
   const opened = U.openedBetween(0, dawns);
-  assert.ok(opened.some(r => r.kind === 'beyond' && r.id === 'hull') && opened.filter(r => r.kind === 'beyond').length === 19, 'the beyond group');
+  assert.ok(opened.some(r => r.kind === 'beyond' && r.id === 'hull') && opened.filter(r => r.kind === 'beyond').length === 20, 'the beyond group (round twenty-one added Roll wildness)');
   for (const m of M.MODS) assert.deepEqual(U.stepsOpen(m.id, M.codes(m.id), dawns), M.codes(m.id), `every step of ${m.id}`);
   for (const [id, k] of Object.entries(X.LOOKS)) assert.deepEqual(U.looksOpen(id, k.def, dawns), k.steps, `every step of ${id}`);
   // Saves never break: every code a knob had stays a valid value of its setting (index.html opts: knob_<id> takes Mods.allCodes).

@@ -88,6 +88,12 @@ const OVERRIDE_ALL = 'hf-lab-privacy-override';
 // JSON; a run sends at most MAX_PARTS parts (about 7 MB), then keeps only its game events. PRE_ITEMS bounds input kept
 // from outside a run. FINAL_BYTES keeps the last part well under the lab's 512 KB inflated limit.
 export const MAX_EVENTS = 300, MAX_BYTES = 96 * 1024;
+// Records between runs (a shop, a setting) a page load sends, at most. Each is one small record (about 0.3-0.5 KB gzipped), so
+// 500 is at most about 250 KB a page load; it was 100 until 2026-12-04, when a player tuning Lantern's Modifiers sheet passed 100 in
+// under three minutes and every later setting change was dropped without a trace. Past the cap the events are counted, and the
+// count goes out as one more record (type 'between-dropped', data { n }, the total so far) when the next run starts and when the
+// page is hidden, only when it has grown; the last such record of a session holds the total.
+export const BETWEEN_MAX = 500;
 export const PART_BYTES = 64 * 1024, MAX_PARTS = 120, PRE_ITEMS = 600, MAX_GAME_EVENTS = 20000, FINAL_BYTES = 384 * 1024;
 export const QUEUE_MAX = 60, QUEUE_BYTES = 1024 * 1024, QUEUE_DAYS = 30, QUEUE_TRIES = 20;
 
@@ -151,7 +157,7 @@ export function lab(game, options = {}) {
   // A browser driven by automation (navigator.webdriver: Playwright, WebDriver) is an agent run even without the query (lab-vy3).
   let agent = false, driven = false; try { agent = new URLSearchParams(location.search).get('labRunSource') === 'agent'; driven = globalThis.navigator?.webdriver === true; } catch {}
   const eventsOff = `hf-lab-events-off:${game}`, overrideKey = `hf-lab-privacy-override:${game}`;
-  let noticed = false, run = null, between = 0;
+  let noticed = false, run = null, between = 0, betweenDropped = 0, droppedSent = 0;
   const self = { sent: 0 };
   // Words: the page's language when it passed one (only 'en' and 'tr' have tables), English otherwise.
   // A styled notice (below) without options.lang follows the page's <html lang>, so a page that translates itself still gets its words.
@@ -447,6 +453,7 @@ export function lab(game, options = {}) {
     addEventListener('unhandledrejection', e => { const r = e?.reason; oops('rejection', kind(r), framesOf(r?.stack)); }, opt);
     document.addEventListener?.('visibilitychange', () => { try {
       const hidden = document.visibilityState === 'hidden';
+      if (hidden) dropNote();
       put(hidden ? 'hide' : 'show');
       // A run still open when the page is put away keeps what it has so far as a part in the queue. It is posted when the
       // page is shown again, or by the next kit page: a post made as the page goes away is cancelled when it unloads.
@@ -582,6 +589,7 @@ export function lab(game, options = {}) {
     new MutationObserver(() => self.retext()).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   } catch {} }
   self.start = (info) => { try {
+    dropNote();
     if (open()) { run.outcome = 'left'; part(true); }
     // A run that starts while the player has recording off (or under a privacy signal with no tick) stays dark: nothing of
     // it is kept or sent, even if recording comes back on before it ends. Switching off marks the open run dark too. The
@@ -598,8 +606,12 @@ export function lab(game, options = {}) {
     if (open()) { if (on()) add({ t: Date.now() - run.started, type: String(type).slice(0, 40), ...(data === undefined ? {} : { data: clean(data) }) }, true); return; }
     // Between runs (a shop, a skin): sent at once as its own small record, so a reload cannot lose it.
     const e = { t: 0, type: String(type).slice(0, 40), ...(data === undefined ? {} : { data: clean(data) }) };
-    if (on() && between++ < 100) record('run', hex(), { format: 'kit-lab/1', started: Date.now(), ended: Date.now(), outcome: 'between-runs', summary: null, start: null, events: [e] });
+    if (!on()) return;
+    if (between < BETWEEN_MAX) { between++; betweenRecord([e]); } else betweenDropped++;
   } catch {} };
+  const betweenRecord = events => record('run', hex(), { format: 'kit-lab/1', started: Date.now(), ended: Date.now(), outcome: 'between-runs', summary: null, start: null, events });
+  // The count of events dropped past BETWEEN_MAX, sent when it has grown (not counted against the cap).
+  const dropNote = () => { try { if (betweenDropped > droppedSent && on()) { droppedSent = betweenDropped; betweenRecord([{ t: 0, type: 'between-dropped', data: { n: betweenDropped } }]); } } catch {} };
   self.end = (outcome, summary) => { try {
     if (!open()) return;
     run.outcome = String(outcome ?? 'end').slice(0, 40); run.summary = clean(summary); part(true);

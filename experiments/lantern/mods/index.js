@@ -45,14 +45,17 @@ import field from './field.js?v=3';
 import reachKnob from './reach.js?v=1';
 import hull from './hull.js?v=1';
 import boulders from './boulders.js?v=2';
-import { PRICE } from './prices.js?v=5';
+import { PRICE } from './prices.js?v=6';
 import { nightAt } from '../nights.js?v=2';
 
 export const MODS = [tide, spark, duet, gale, moonless, drought, oneheart, restless, ice, skittish, paceKnob, flame, bare, field, reachKnob, hull, boulders].sort((a, b) => a.bit - b.bit);
 // Round nineteen (owner: "Allow more than x5 and less than 0.2 or slightly negative like x-0.1 as if it's so fun it burns embers to keep
 // playing"): a pick's total runs from FLOOR to CAP; below EASE an easy stack runs into ease debt and the total goes under zero (totalOf).
 // A run that ends before dawn banks at most LOST_CAP (round nineteen, finding 1: a stack that dies fast must not farm a raised ceiling).
-export const FLOOR = -0.1, CAP = 25, EASE = 0.2, LOST_CAP = 5;
+// Round twenty-one (a sweep of about 390,000 bot runs: Flame life ×0.33 died on purpose banked 109 embers a minute on night 3 against
+// about 30 plain): LOST_CAP is ×1, so a run that ends before dawn banks what it caught and no more. Reward ceiling still starts at ×5
+// (CAP_LEAST).
+export const FLOOR = -0.1, CAP = 25, EASE = 0.2, LOST_CAP = 1, CAP_LEAST = 5;
 // Round nineteen (owner: "X5 is reached too easily"): the harder factors add up as a HARD-norm of their logarithms, so one large factor
 // counts in full, small ones beside it add little, and only several large ones reach a high total (one ×4 step and three small ones make
 // about ×5; three ×4 steps and a ×3 make ×25). Calibrated on the fit bot (NOTES.md, round nineteen): at HARD 1.5 the owner loadout reaches
@@ -75,7 +78,7 @@ const LADDERS = new Map();
 export const meta = () => META;
 export function setMeta(m = {}) {
   const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
-  META = Object.freeze({ reach: num(m.reach, 1, 0.25, 4), fine: m.fine === true, floor: num(m.floor, FLOOR, -1, EASE), cap: num(m.cap, CAP, LOST_CAP, 1e6) });
+  META = Object.freeze({ reach: num(m.reach, 1, 0.25, 4), fine: m.fine === true, floor: num(m.floor, FLOOR, -1, EASE), cap: num(m.cap, CAP, CAP_LEAST, 1e6) });
   LADDERS.clear();
   return META;
 }
@@ -142,22 +145,74 @@ export const valueOf = (id, code) => {
   if (h) { const a = valueOf(id, h[0]), b = valueOf(id, h[1]); return a > 0 && b > 0 ? Math.sqrt(a * b) : (a + b) / 2; }
   return (byId[id].steps.find(st => st[0] === code) ?? byId[id].steps.find(st => st[0] === byId[id].def))[1];
 };
-// A run's value: Knob reach pushes it past the listed steps (push in the module), never for a stat level.
-export const runValue = (id, code) => { const v = valueOf(id, code), m = byId[id]; return META.reach !== 1 && m.push && !grantOf(id, code) ? m.push(v, META.reach) : v; };
+// A run's value: Knob reach pushes it past the listed steps (push in the module), never for a stat level. Round twenty-one (owner: "i
+// think the knob-knobs dont work"): each step gets its own reach (reachOf), which bends towards the module's bound and never meets it, so
+// no two steps of a knob run the same river at any stretch, and every stretch step moves every step that can still move.
+export const runValue = (id, code) => { const v = valueOf(id, code), m = byId[id]; return META.reach !== 1 && m.push && !grantOf(id, code) ? m.push(v, reachOf(id, code)) : v; };
 // Round nineteen (a code review: ice s1.6 at Knob reach 4 priced ×39 while its slide had stopped at 2 s): the reach a step's value really
-// gets, the smallest m from 1 to the Knob reach whose push gives what the full reach gives. Once a module's bound holds the value, more
-// reach changes nothing on the river, and so nothing in the price. A value that never meets its bound gets the whole reach.
+// gets, which its price follows (price ** reach). Round twenty-one: a step's saturation s is the least reach at which the module's bound
+// holds it (bisection; 1 when the bound holds it already, as Restless 100%). Up to the knee, 1 + KNEE (s - 1), the step takes the Knob
+// reach itself; past it the reach bends towards s (knee + w t / (1 + t), t the reach past the knee over w = (1 - KNEE) (s - 1)) and never gets there. Before round twenty-one a step past its bound sat on it, so
+// pace x2, x2.5 and x3 all ran x6 at stretch x3. Under 1 (a squeeze) no bound holds, so the whole squeeze counts. A stat level and a knob
+// without push get 1. Stretch x1 is untouched.
+export const KNEE = 0.5;
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const SAT = new Map();
+export function satOf(id, code) {
+  const key = `${id} ${code}`;
+  if (SAT.has(key)) return SAT.get(key);
+  const m = byId[id], v = valueOf(id, code), top = m.push(v, 64);
+  let out = 1;
+  if (!same(m.push(v, 1), top)) {
+    let lo = 1, hi = 64;
+    for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (same(m.push(v, mid), top)) hi = mid; else lo = mid; }
+    out = hi;
+  }
+  SAT.set(key, out); return out;
+}
 export function reachOf(id, code) {
   const R = META.reach, m = byId[id];
-  if (R === 1 || !m?.push || grantOf(id, code)) return 1;
-  const v = valueOf(id, code), top = m.push(v, R);
-  if (same(m.push(v, 1), top)) return 1;
-  // Squeezed towards the default, no bound holds the value: the whole squeeze counts.
+  if (R === 1 || !m?.push || grantOf(id, code) || code === m.def) return 1;
   if (R < 1) return R;
-  let lo = 1, hi = R;
-  for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (same(m.push(v, mid), top)) hi = mid; else lo = mid; }
-  return hi;
+  const s = satOf(id, code);
+  if (s <= 1) return 1;
+  const knee = 1 + KNEE * (s - 1), w = (1 - KNEE) * (s - 1);
+  if (R <= knee) return R;
+  const t = (R - knee) / w;
+  return knee + w * t / (1 + t);
+}
+// Round twenty-one: what the sheet's row shows under Knob stretch. { base, ratio }: the whole step whose label the row rewrites (a half
+// step's first step) and its run value over that step's listed value (1 when the stretch leaves it, or it is not a number).
+const numOf = v => (typeof v === 'number' ? v : typeof v?.gale === 'number' ? v.gale : null);
+export function stretchOf(id, code) {
+  const h = halfOf(id, code), base = h ? h[0] : code, a = numOf(valueOf(id, base)), b = numOf(runValue(id, code));
+  return { base, ratio: a && b != null && META.reach !== 1 ? b / a : 1 };
+}
+// Round twenty-one: Random every night (owner: "excuse them and a few other select ones from random"). A roll never touches a look, a
+// theme or a knob for knobs (those are page settings, extras.js, never in a pick), nor ROLL_SKIP: Hull (its big steps make most rolls
+// trivial and its small ones pointless) and Duet (it needs two thumbs or two players). Bare night (it hides the HUD the roll's reveal
+// needs) rolls only at Unhinged. stepsOf(id): the steps open to the save, default included, or none. wild: extras.js wild.
+export const ROLL_SKIP = ['hull', 'duet'];
+export const rollable = (id, wild = 'wild') => Boolean(byId[id]) && !ROLL_SKIP.includes(id) && (id !== 'bare' || wild === 'unhinged');
+export function rollPick(stepsOf, rand = Math.random, wild = 'wild') {
+  const p = {};
+  for (const m of MODS) {
+    if (!rollable(m.id, wild)) continue;
+    let cs = stepsOf(m.id) ?? [];
+    const d = cs.indexOf(m.def);
+    if (wild === 'mild') {
+      if (rand() >= 0.35) continue;
+      cs = cs.filter((c, i) => d < 0 || Math.abs(i - d) <= Math.ceil((i < d ? d : cs.length - 1 - d) / 2));
+    }
+    if (wild === 'unhinged') cs = cs.filter(c => c !== m.def);
+    if (!cs.length) continue;
+    // Round twenty-one (the owner's session replayed: 58% of rolls totalled under ×0): a knob first draws a side, its default, an easier
+    // step or a harder one, each as likely as the others where it has them, then a step on that side.
+    const sides = [cs.filter(c => c === m.def), cs.filter(c => c !== m.def && price(m.id, c) < 1), cs.filter(c => c !== m.def && price(m.id, c) >= 1)].filter(q => q.length);
+    const side = sides[Math.floor(rand() * sides.length)], c = side[Math.floor(rand() * side.length)];
+    if (c && c !== m.def && !Object.keys(p).some(id => clash(id, m.id, p[id], c))) p[m.id] = c;
+  }
+  return pick(p);
 }
 // Round nineteen (owner: "Make each step of each knob matter; I see 4 and 9 hearts have the same multiplier"): along each side of a
 // knob's default, going away from ×1, the factors move one way only and no two share a value. A side is one chain in step order, or two
@@ -240,15 +295,36 @@ export const clash = (a, b, ca = null, cb = null) => !(ca && grantOf(a, ca)) && 
 // Round nineteen (a code review: a stack that dies fast at Reward ceiling ×75 banked 126 embers a minute against 30.8): the factor a run
 // banks at. Reward ceiling holds only for a run that reached dawn; any other run banks at most LOST_CAP, and never more than its own total
 // (an easy stack's ease debt holds).
-export const paid = (x, dawn) => (dawn ? x : Math.round(100 * Math.min(LOST_CAP, x)) / 100);
+// Round twenty-one (owner: "losing paid and winning cost"): a total under ×0 burns in full on a run that ends before dawn and half on a
+// dawn, so reaching dawn never costs more than sinking.
+export const paid = (x, dawn) => Math.round(100 * (dawn ? (x < 0 ? x / 2 : x) : Math.min(LOST_CAP, x))) / 100;
+// Round twenty-one: the least a run banks needs progress. Nothing under LEAST_FROM of the river, all of it from LEAST_FULL, a straight line
+// between. A plain run (no pick) keeps round nineteen's rule: the least from the first stroke.
+export const LEAST_FROM = 0.1, LEAST_FULL = 0.5;
+export const leastShare = progress => Math.min(1, Math.max(0, (progress - LEAST_FROM) / (LEAST_FULL - LEAST_FROM)));
+// What a run banks, as index.html bankRun banks it, so the farm tests and the replays bank exactly as the page: got0 is the embers caught
+// with the page's own boons (rebirth, a mode's share) before the factor; x the pick's total; least the page's LEAST.
+export function banked(got0, x, dawn, progress, least = 0, picked = true) {
+  const mult = paid(x, dawn), got = Math.round(got0 * mult), leastN = Math.round(least * Math.min(1, mult) * (picked ? leastShare(progress) : 1));
+  const out = mult < 0 ? got : Math.max(leastN, got);
+  return { mult, got, leastN, banked: out, least: out > got };
+}
 // A pick's total from its factors: the harder ones as the HARD-norm of their logarithms; the easier ones, easiest first, at 1 / STACK to
 // the power of their place.
 // Under EASE the product runs into ease debt, a straight line from EASE down to the floor at a product of 0, so a very easy stack burns
 // embers (a total under 0). A floor of 0 or more holds the total there instead, as before round nineteen. Rounded to hundredths.
+// Round twenty-one (the sweep: a random roll's median total was ×0.08 to ×0.14, and a hard knob beside easy ones barely counted): when a
+// pick has both, the easy side moves from that steep stacking towards the same HARD-norm as the hard side, the more so the harder the
+// hard side (MIX: half way at a hard side of ×1.5). A pick with only easy or only hard steps totals exactly as before.
+export const MIX = Math.log(1.5);
+const normOf = ls => ls.reduce((a, l) => a + Math.abs(l) ** HARD, 0) ** (1 / HARD);
 export function totalOf(fs, floor = META.floor, cap = META.cap) {
   const hard = fs.filter(f => f > 1).sort((a, b) => b - a);
   const easy = fs.filter(f => f < 1).sort((a, b) => a - b);
-  const p = easy.reduce((a, f, i) => a * f ** (STACK ** -i), 1) * Math.exp(hard.reduce((a, f) => a + Math.log(f) ** HARD, 0) ** (1 / HARD));
+  const steep = easy.reduce((a, f, i) => a + Math.log(f) * STACK ** -i, 0), h = normOf(hard.map(Math.log));
+  let p;
+  if (!hard.length || !easy.length) p = easy.reduce((a, f, i) => a * f ** (STACK ** -i), 1) * Math.exp(hard.reduce((a, f) => a + Math.log(f) ** HARD, 0) ** (1 / HARD));
+  else { const k = h / (h + MIX); p = Math.exp(h + (1 - k) * steep - k * normOf(easy.map(Math.log))); }
   const t = floor < 0 && p < EASE ? p + (p - EASE) * -floor / EASE : Math.max(floor, p);
   return Math.round(100 * Math.min(cap, t)) / 100;
 }
@@ -256,8 +332,41 @@ export function totalOf(fs, floor = META.floor, cap = META.cap) {
 const idle = (p, id, code) => Boolean(grantOf(id, code)) && Object.keys(p).some(o => o !== id && clash(o, id));
 // Round nineteen (calibration: Spark with Embers ×0.1, priced ×4.12, reached dawn on 100% of the owner's night 10 runs against 90% plain):
 // Spark's flame never runs out, so fewer embers cost it nothing, and a harder Embers step beside Spark is ×1 (moot).
-export const moot = (p, id, code) => id === 'drought' && Boolean(p.spark) && price(id, code) > 1;
-export function reward(x, free = null) { const p = pick(x); return totalOf(Object.entries(p).map(([id, code]) => (idle(p, id, code) || moot(p, id, code) ? 1 : price(id, code, free)))); }
+// Round twenty-one, measured with the competent bot (NOTES.md, "Round twenty-one"): two more harder steps change nothing, so each is ×1.
+// Grip sure with any Gale step (Gale ×100% with sure grip reached dawn as often as the plain river on nights 1, 10 and 25), and a shorter
+// Flame life on night 1 (Flame life ×0.33 stretched ×4, a flame of 6.5%, reached dawn on 6 of 6 seeds and caught as many embers as plain;
+// from night 2 it sank every time). mootBy names what makes the step moot: a knob's id, or 'night' for night 1. night is the run's night,
+// or null where no night is known (then night 1 is not assumed).
+export function mootBy(p, id, code, night = null) {
+  if (price(id, code) <= 1) return null;
+  if (id === 'drought' && p.spark) return 'spark';
+  if (id === 'gale' && p.ice === 'sure') return 'ice';
+  if (id === 'flame' && night === 1) return 'night';
+  return null;
+}
+export const moot = (p, id, code, night = null) => Boolean(mootBy(p, id, code, night));
+// Round twenty-one (the sweep: Flame life ×0.33 with River speed ×2 played as River speed ×2 alone, and banked 6.0× the plain river a
+// minute): a faster river carries the boat further on one flame, so beside a River speed step over ×1 a shorter Flame life is priced as the
+// flame times the speed, read off Flame life's own steps (between two steps, a straight line in logarithms; ×1 from the default up).
+function flameAt(v) {
+  const pts = codes('flame').map(c => [runValue('flame', c), c]).filter(([w]) => typeof w === 'number').map(([w, c]) => [Math.log(w), Math.log(price('flame', c))]).sort((a, b) => a[0] - b[0]);
+  const l = Math.log(v);
+  if (l >= 0) return 1;
+  if (l <= pts[0][0]) return Math.exp(pts[0][1]);
+  const i = pts.findIndex(q => q[0] >= l), [a, b] = [pts[i - 1], pts[i]];
+  return Math.round(100 * Math.exp(a[1] + (b[1] - a[1]) * (l - a[0]) / (b[0] - a[0]))) / 100;
+}
+// A step's factor inside a pick: ×1 when idle or moot; Flame life beside a faster river as above; else its own price.
+export function priceIn(p, id, code, free = null, night = null) {
+  if (idle(p, id, code) || moot(p, id, code, night)) return 1;
+  const own = price(id, code, free);
+  if (id === 'flame' && own > 1 && p.pace) {
+    const sp = runValue('pace', p.pace), f = runValue('flame', code);
+    if (typeof sp === 'number' && sp > 1 && typeof f === 'number') return Math.min(own, flameAt(f * sp));
+  }
+  return own;
+}
+export function reward(x, free = null, night = null) { const p = pick(x); return totalOf(Object.entries(p).map(([id, code]) => priceIn(p, id, code, free, night))); }
 // A pick in words for the run record: 'none', or each id (at its legacy step) or 'id:code', joined by '+'. Round sixteen's records
 // ('tide+gale') read the same.
 export const label = x => Object.entries(pick(x)).map(([id, code]) => code === byId[id].legacy ? id : `${id}:${code}`).join('+') || 'none';

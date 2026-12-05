@@ -2544,6 +2544,138 @@ const GAMES = {
     await open({ ...returning, 'lantern:set:lamp': 'band' }, '&light=flame'); await play();
     assert.ok((await at(1)).lit, '?light=flame still lights by the flame');
   },
+  async 'lantern round twenty-one'(page) {
+    // Round twenty-one (NOTES.md, "Round twenty-one"). Owner: "i think the knob-knobs dont work"; "make knob-knobs make that page slightly
+    // unstable. and excuse them and a few other select ones from random". Fails on origin/main 314aea27 (no real values on the rows, no
+    // gauge marks, no data-unstable, no roll reveal, no Roll wildness, Surprise me without Undo).
+    const base0 = { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '400', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern-name': 'Ada', 'lantern:set:howto': '0', 'lantern-dare-asked': '1', 'hf-lab-send-localhost': '1' };
+    const owner = { ...base0, 'lantern-night': '50', 'lantern-best-50': '100', 'lantern-best-49': '100', 'lantern:set:knob_gale': 'g60', 'lantern:set:knob_pace': 'x2', 'lantern:set:knob_ice': 's0.8', 'lantern:set:mod_gale': '1', 'lantern:set:mod_ice': '1' };
+    const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.route('**/lab-api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' }));
+    const open = async (entries, query = '?lang=en&labRunSource=agent') => {
+      await page.goto(`${base}/lantern/?lang=en`); await page.waitForLoadState('networkidle');
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/${query}`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+    };
+    const key = k => page.evaluate(k => localStorage.getItem(k), k);
+    // Every setting's value as the page reads it (kit/settings.js: a key never written reads as its default).
+    const sets = () => page.evaluate(() => { const v = window.lanternSet(); return Object.fromEntries(Object.keys(v.defaults).sort().map(k => [k, v[k]])); });
+    const sheet = async () => { await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers'); };
+    const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    const touch = sel => (coarse ? page.tap(sel) : page.click(sel));
+    const row = id => `#modList [data-look="${id}"]`;
+    // Every setting a press changed reaches the lab as a setting event, through the page's own recorder (kit/lab.js, kit/settings.js).
+    const settingNames = () => labSent(page).filter(r => r.game === 'lantern' && r.kind === 'run' && r.data?.outcome === 'between-runs').flatMap(r => r.data.events).filter(e => e.type === 'setting').map(e => e.data.name);
+    const recorded = async (what, act) => {
+      const before = await sets(), n0 = settingNames().length; await act(); const after = await sets();
+      const changed = Object.keys(after).filter(k => before[k] !== after[k]);
+      assert.ok(changed.length > 0, `${what} changes a setting`);
+      for (let i = 0; i < 60 && changed.some(k => !settingNames().slice(n0).includes(k)); i++) await sleep(100);
+      assert.deepEqual(changed.filter(k => !settingNames().slice(n0).includes(k)), [], `${what}: every changed key is recorded`);
+      return { before, after, changed };
+    };
+    const size0 = page.viewportSize() ?? { width: 390, height: 844 };
+    await page.setViewportSize({ width: 414, height: 774 });
+    await open(owner); await sheet();
+    // F. Calm at every default: level 0 and no motion.
+    assert.equal(await page.evaluate(() => window.lanternState().unstable), 0, 'knob-knobs at their defaults: a calm sheet');
+    assert.equal(await page.locator('#modes[data-unstable]').count(), 0, 'no level on a calm sheet');
+    const val0 = await page.textContent('#modList [data-mod="pace"] .val'), x0 = await page.textContent('#modList [data-mod="pace"] .x');
+    // A. Every knob for knobs moves by touch and by keyboard, and each step saves; the rows show real values.
+    const steps = {};
+    for (const id of ['more', 'stretch', 'cap', 'floor', 'wild']) {
+      const k = `lantern:set:look_${id}`, v0 = await key(k);
+      // Roll wildness starts at Wild, one step under its top: a tap on − first.
+      await touch(`${row(id)} button[data-dir="${id === 'wild' ? -1 : 1}"]`); const v1 = await key(k);
+      assert.ok(v1 && v1 !== v0, `${id}: a tap saves the next step (${v0} to ${v1})`);
+      await page.focus(`${row(id)} input[type=range]`); await page.keyboard.press('ArrowRight'); const v2 = await key(k);
+      assert.ok(v2 && v2 !== v1, `${id}: ArrowRight saves the next step (${v1} to ${v2})`);
+      steps[id] = v2;
+    }
+    for (const id of ['fine', 'random']) {
+      const k = `lantern:set:look_${id}`, v0 = await key(k);
+      await touch(`${row(id)} button.tog`); const v1 = await key(k); assert.ok(v1 && v1 !== v0, `${id}: a tap switches it (${v0} to ${v1})`);
+      await page.focus(`${row(id)} button.tog`); await page.keyboard.press('Enter'); const v2 = await key(k); assert.ok(v2 !== v1, `${id}: Enter switches it back`);
+    }
+    assert.equal(steps.stretch, 'x2', 'Knob reach ×1 to ×1.5 to ×2');
+    // The stretched pace row: its listed step struck through, the real value beside it and in the label; the price moved with it.
+    const pace = await page.$eval('#modList [data-mod="pace"]', r => ({ val: r.querySelector('.val').textContent, struck: r.querySelector('.val s')?.textContent ?? '', real: r.querySelector('.val').dataset.real ?? '', text: r.querySelector('input[type=range]')?.getAttribute('aria-valuetext') ?? '', x: r.querySelector('.x').textContent }));
+    assert.ok(pace.struck === '×2' && pace.real && pace.real !== '×2' && pace.val !== val0, `pace shows its real value (${JSON.stringify(pace)})`);
+    assert.ok(pace.text.includes(pace.real) && /listed/.test(pace.text), `and says it (${pace.text})`);
+    assert.notEqual(pace.x, x0, 'its price follows the real value');
+    // F. Pushed knob-knobs: the sheet is unstable, the more so the further; rows keep their boxes.
+    const lv = await page.evaluate(() => window.lanternState().unstable);
+    assert.ok(lv >= 1 && lv <= 3 && (await page.getAttribute('#modes', 'data-unstable')) === String(lv), `unstable level ${lv}`);
+    // The motion is on the row heads only: no tap target moves, and with reduced motion nothing moves at all.
+    const motion = () => page.evaluate(() => ({ head: getComputedStyle(document.querySelector('#modList .modRow > .head')).animationName, buttons: [...document.querySelectorAll('#modList .stepper button, #modList button.tog')].filter(b => getComputedStyle(b).transform !== 'none' || getComputedStyle(b).animationName !== 'none').length }));
+    const moving = await motion();
+    assert.ok(moving.head !== 'none' && moving.buttons === 0, `the heads move, the buttons stay (${JSON.stringify(moving)})`);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal((await motion()).head, 'none', 'reduced motion: no motion');
+    await page.emulateMedia({ reducedMotion: null });
+    // The gauge marks show the floor and the ceiling, and move with them.
+    const marks = await page.evaluate(() => ['#modFloorMark', '#modCapMark'].map(s => ({ p: getComputedStyle(document.querySelector(s)).getPropertyValue('--p').trim(), t: document.querySelector(s).textContent })));
+    assert.ok(marks.every(m => m.p !== '' && /×/.test(m.t)), `marks ${JSON.stringify(marks)}`);
+    assert.ok(marks[1].t.includes(steps.cap.replace(/^x/, '')) || /1000|100\b/.test(marks[1].t), `the ceiling mark reads the ceiling (${marks[1].t}, ${steps.cap})`);
+    // A run on these settings plays the real values (lanternState().modRun), random off.
+    if ((await key('lantern:set:look_random')) === 'on') await touch(`${row('random')} button.tog`);
+    await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a stretched night');
+    const run = await page.evaluate(async () => { const M = await import('./mods/index.js?v=7'), r = window.lanternState().modRun; return { r, want: Object.fromEntries(Object.keys(r.pick).map(id => [id, M.runValue(id, r.pick[id])])), listed: Object.fromEntries(Object.keys(r.pick).map(id => [id, M.valueOf(id, r.pick[id])])) }; });
+    assert.equal(run.r.meta.reach, 2, 'the run is stretched ×2');
+    assert.deepEqual(Object.keys(run.r.pick).sort(), ['gale', 'ice', 'pace']);
+    assert.ok(Math.abs(run.want.pace - run.listed.pace ** 2) <= 1e-12 || run.want.pace !== run.listed.pace, `pace runs ${run.want.pace}, listed ${run.listed.pace}`);
+    assert.notEqual(JSON.stringify(run.want.pace), JSON.stringify(run.listed.pace), 'the stretched value is not the listed one');
+    // What the run plays (run.v), not what the module would say: a knob-knob that never reaches the run fails here.
+    assert.ok(Math.abs(Number(run.r.v.pace) - Number(run.want.pace)) <= 1e-12 && Math.abs(Number(run.r.v.pace) - Number(run.listed.pace)) > 1e-12, `the run plays pace ${run.r.v.pace} (listed ${run.listed.pace})`);
+    assert.deepEqual([run.r.meta.cap, run.r.meta.floor, run.r.meta.fine], [Number(steps.cap), Number(steps.floor), false], 'the run plays the ceiling and floor set');
+    await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
+    await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+    // D and A4. Surprise me keeps every look and knob for knobs, offers Undo for 8 s; each press is recorded key by key.
+    await sheet();
+    const s1 = await recorded('Surprise me', () => page.click('#modsSurprise'));
+    assert.deepEqual(s1.changed.filter(k => !k.startsWith('knob_') && !k.startsWith('mod_')), [], 'Surprise me writes knob steps only');
+    assert.match(await page.getAttribute('#modsClear', 'aria-label'), /^Undo/, 'Surprise me can be undone');
+    const s2 = await recorded('Undo', () => page.click('#modsClear'));
+    assert.deepEqual(s2.after, s1.before, 'Undo brings every setting back');
+    await recorded('All to default', () => page.click('#modsClear'));
+    await page.click('#modsClear');
+    // A saved setup: save the current pick in slot 1, clear, then recall it.
+    await page.click('#modsPresets'); await page.click('#modInfoBody [data-save="0"]'); await page.click('#modInfoClose');
+    await page.click('#modsClear');
+    await page.click('#modsPresets'); await recorded('a saved setup', () => page.click('#modInfoBody button.slotGo[data-slot="0"]'));
+    if (await page.isVisible('#modInfo')) await page.click('#modInfoClose');
+    // A theme and the weird reset.
+    await recorded('a theme', () => touch(`${row('theme')} button[data-value="neon"]`));
+    await page.evaluate(() => localStorage.setItem('lantern:set:look_flip', 'mirror'));
+    await page.click('#modes .back'); await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+    await recorded('the weird reset', () => page.click('#weird'));
+    // C and G. Random every night: the roll shows before the river, keeps every stored setting, and the card offers a new roll, the same
+    // roll and keeping it in a free slot.
+    const slot0 = { k: '5866', x: 2 };
+    await open({ ...owner, 'lantern:set:look_random': 'on', 'lantern-presets': JSON.stringify([slot0]) });
+    const before = await sets();
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a rolled night');
+    await until(page, () => !document.querySelector('#rollShow').hidden, 'the roll shows');
+    const shown = await page.evaluate(() => ({ items: document.querySelectorAll('#rollShow li svg').length, name: document.querySelector('#rollShow .name').textContent, x: document.querySelector('#rollShow b').textContent, run: window.lanternState().modRun }));
+    assert.ok(shown.items >= 1 && shown.name && /×/.test(shown.x) && shown.run.rolled, `the roll before the river (${JSON.stringify(shown)})`);
+    assert.ok(!('hull' in shown.run.pick) && !('duet' in shown.run.pick) && !('bare' in shown.run.pick), 'no excused knob rolled at Wild');
+    assert.deepEqual(await sets(), before, 'a roll changes no stored setting');
+    await until(page, () => document.querySelector('#rollShow').hidden && !window.lanternState().paused, 'the river goes on');
+    // A rolled pick may hold Spark (a flame that never runs out), so the run ends at dawn.
+    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 99; s.bonus = 1000; });
+    await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the card', 15000);
+    assert.ok(await page.isVisible('#keepRoll') && await page.isVisible('#riverRetries'), 'the card offers the rolls');
+    const rolls = JSON.parse(await key('lantern-rolls') ?? '[]');
+    assert.ok(Array.isArray(rolls) && rolls.length === 1 && typeof rolls[0].x === 'number', `lantern-rolls ${JSON.stringify(rolls)}`);
+    await page.click('#keepRoll');
+    const presets = JSON.parse(await key('lantern-presets') ?? 'null');
+    assert.ok(Array.isArray(presets) && presets[1]?.k, `keep this roll saves into the first free slot (${JSON.stringify(presets)})`);
+    assert.deepEqual(presets[0], slot0, 'and leaves a filled slot as it was');
+    assert.equal(await key('lantern:set:look_wild'), null, 'Roll wildness stays at its default (Wild) until set');
+    assert.deepEqual(errors, []);
+    await page.setViewportSize(size0);
+  },
   async 'lantern round twenty'(page) {
     // Round twenty (NOTES.md, "Round twenty"). Owner: "reduce prose on modifiers menu, add icons ... Make some of them sliders ... Don't make
     // the page jump as I make changes ... just show a color coded multiplication result that gets dangerous and unstable at high. Reset
@@ -2601,7 +2733,8 @@ const GAMES = {
     assert.notEqual(await page.textContent('#modTotal'), total0, 'and the total follows it');
     await page.mouse.move(xAt(track.max), track.y, { steps: 4 }); await page.mouse.up();
     await until(page, () => localStorage.getItem('lantern:set:knob_gale') === 'g100', 'the drag saves where it let go');
-    assert.match(await page.textContent(`${gale} .x`), /^×2\.95/, 'Wind 100% is ×2.95');
+    // Round twenty-one: Wind 100% was refit from ×2.95 to ×2.3 (NOTES.md, "Round twenty-one").
+    assert.match(await page.textContent(`${gale} .x`), /^×2\.3/, 'Wind 100% is ×2.3');
     // − and +: 44 px each way.
     const pm = await page.locator(`${gale} .stepper button`).evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return [r.width, r.height]; }));
     assert.ok(pm.length === 2 && pm.every(([w, h]) => w >= 43.5 && h >= 43.5), `− and + are 44 px (${JSON.stringify(pm)})`);
@@ -2657,8 +2790,9 @@ const GAMES = {
     const heat = () => page.evaluate(() => { const t = document.getElementById('modTotal'), cs = getComputedStyle(t); return { cls: t.className, bar: document.getElementById('modBar').className, anim: cs.animationName, text: t.textContent, burnW: document.getElementById('modBurn').getBoundingClientRect().width }; });
     await open(owner); await sheet();
     let h = await heat(); assert.ok(/heat-even/.test(h.cls) && h.anim === 'none' && h.burnW > 4, `×1 is even and still, the burn range is marked (${JSON.stringify(h)})`);
-    await open({ ...owner, 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_moonless': 'x0.1', 'lantern:set:knob_ice': 's1.6' }); await sheet();
-    h = await heat(); assert.ok(/\bheat-danger\b/.test(h.cls) && /\bdanger\b/.test(h.bar) && h.anim !== 'none', `×5.34 is dangerous and flickers (${JSON.stringify(h)})`);
+    // Round twenty-one: Wind 100% and Ice 1.6 are cheaper (×3.64 for the three), so Embers ×0.25 joins to stay in ×5 to ×10.
+    await open({ ...owner, 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_moonless': 'x0.1', 'lantern:set:knob_ice': 's1.6', 'lantern:set:knob_drought': 'x0.25' }); await sheet();
+    h = await heat(); assert.ok(/\bheat-danger\b/.test(h.cls) && /\bdanger\b/.test(h.bar) && h.anim !== 'none' && h.text === '×8.39', `×8.39 is dangerous and flickers (${JSON.stringify(h)})`);
     const wild = { ...owner, 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_moonless': 'x0.1', 'lantern:set:knob_drought': 'x0.1', 'lantern:set:knob_ice': 's1.6', 'lantern:set:knob_skittish': 'd1.2', 'lantern:set:knob_pace': 'x0.35', 'lantern:set:knob_flame': 'x0.25' };
     await open(wild); await sheet();
     h = await heat(); assert.ok(/\bheat-wild\b/.test(h.cls) && h.anim.includes('heat-jitter') && h.text === '×25', `×25 is wild and shakes (${JSON.stringify(h)})`);
@@ -2854,16 +2988,16 @@ const GAMES = {
     await page.click('#toModes'); await screenIs('modes');
     await page.click('#modList [data-mod="spark"] button');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:knob_flame')], ['1', 'w2'], 'Spark on keeps Long wick 2');
-    // 1. A run that ends before dawn at Reward ceiling ×100 banks at ×5 at most, and the pause card says so.
+    // 1. A run that ends before dawn at Reward ceiling ×100 banks at ×1 at most (round twenty-one: was ×5), and the pause card says so.
     await open({ ...owner, 'lantern:set:look_cap': '100', 'lantern:set:look_stretch': 'x3', 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_drought': 'x0.5' });
     await page.click('#play'); await until(page, () => window.lanternState().playing, 'a stretched night');
     const x = await page.evaluate(() => window.lanternSim().reward); assert.ok(x > 5, `the stack is priced over ×5 (×${x})`);
     await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
-    assert.match(await page.textContent('#line'), /Left before dawn, this run banks ×5\./, 'the pause card names what a lost run banks');
+    assert.match(await page.textContent('#line'), /Left before dawn, this run banks ×1\./, 'the pause card names what a lost run banks');
     await page.click('#go'); await until(page, () => window.lanternState().playing && !window.lanternState().paused, 'on again');
     await page.evaluate(() => { const s = window.lanternSim(); s.taken = 10; });
     await lose('lost on a stretched night');
-    assert.equal(await page.evaluate(() => window.lanternSim().banked), Math.round(10 * 5), 'a lost run banks at ×5');
+    assert.equal(await page.evaluate(() => window.lanternSim().banked), Math.round(10 * 1), 'a lost run banks at ×1');
     // Pricing (owner: "Allow ... slightly negative like x-0.1 as if it's so fun it burns embers"; "Yours (whatever that is)"). A very easy
     // stack's total is under ×0 and the sheet says it burns embers; a harder Embers step beside Spark shows ×1 with its own factor struck
     // through and says why; the Hearts default is named "Boat's own".
@@ -2904,7 +3038,7 @@ const GAMES = {
     await open(owner); await sheet();
     assert.equal(await page.locator('#modGroup-beyond').count(), 1, 'night 50 beaten: the beyond group');
     assert.equal(await page.locator('#modList [data-mod="hull"] .stepper').count(), 1, 'Hull has a stepper');
-    assert.equal(await page.locator('#modList [role=group]:has(#modGroup-beyond) [data-look]').count(), 18, 'eighteen page knobs past the last night');
+    assert.equal(await page.locator('#modList [role=group]:has(#modGroup-beyond) [data-look]').count(), 19, 'nineteen page knobs past the last night (round twenty-one: Roll wildness)');
     assert.equal(await page.locator('#modList [role=group]:has(#modGroup-looks) [data-look]').count(), 12, 'every look of dawns 10 to 49');
     // A useless knob says ×1 and does what it says: Stars on the banks.
     await page.click('#modList [data-look="stars"] button[data-dir="1"]');
@@ -3058,7 +3192,7 @@ const GAMES = {
     // 2. Surprise me: two or three open knobs away from ×1, never Bare night, that go together and pay ×0.7 to ×2.5.
     for (let i = 0; i < 5; i++) {
       await page.click('#modsSurprise');
-      const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=3'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
+      const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=7'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
       assert.ok(p.on.length >= 2 && p.on.length <= 3 && !p.on.includes('bare') && p.x >= 0.7 && p.x <= 2.5 && p.total.endsWith(`×${p.x}`), `a fair surprise (${JSON.stringify(p)})`);
     }
     // 3. The bar stays in view at the top of the sheet as it scrolls. Round twenty (owner: "The selected options up top is also too much,
@@ -3160,14 +3294,14 @@ const GAMES = {
     const harder = id => page.click(`#modList [data-mod="${id}"] button[data-dir="1"]`), easier = id => page.click(`#modList [data-mod="${id}"] button[data-dir="-1"]`);
     await harder('tide'); await harder('tide'); await harder('gale'); await harder('gale'); // round seventeen: knobs; these are round sixteen's steps
     assert.deepEqual([await key('lantern:set:mod_tide'), await key('lantern:set:mod_gale')], ['1', '1'], 'the stack is saved');
-    const x = await page.evaluate(async () => (await import('./mods/index.js?v=3')).reward(['tide', 'gale']));
+    const x = await page.evaluate(async () => (await import('./mods/index.js?v=7')).reward(['tide', 'gale']));
     // Round twenty: the bar shows the multiplier alone (the owner: "The selected options up top is also too much, delete").
     assert.equal(await page.textContent('#modTotal'), `×${x}`, 'the total shows the multiplier');
     await page.click('#modList [data-mod="spark"] button'); await easier('moonless'); await harder('moonless'); await harder('moonless');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:mod_moonless')], ['0', '1'], 'Moonless turns Spark off');
     await easier('moonless');
     // 4. The night card: its numbers are Mods.nightCard's, which the node test holds to the sim.
-    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=3'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
+    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=7'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
     assert.ok(nc.dds.length >= 10 && /of night 1/.test(nc.dds[0]) && nc.dds[1].includes(nc.speed) && nc.dds.at(-1) === nc.reward && /12/.test(nc.head), `the night card reads the sim (${JSON.stringify(nc)})`);
     // 5. Honest bottoms at five sizes: a sheet that fits shows no cue and no box behind Back; one that scrolls says so until its end.
     for (const [width, height] of [[360, 640], [390, 844], [414, 774], [844, 390], [1280, 800]]) {
@@ -4943,7 +5077,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';

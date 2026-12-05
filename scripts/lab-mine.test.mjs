@@ -81,6 +81,6 @@ test('silentPresses: a button press with no click after it is counted; a press t
 
 test('afterEnd: a choice between runs is tied to the run of its session that ended just before', () => {
   const runs = [{ session: 's', data: { ended: 100, outcome: 'rock' } }, { session: 's', data: { ended: 500, outcome: 'dawn' } }, { session: 't', data: { ended: 50, outcome: 'bank' } }];
-  const between = [{ session: 's', at: 600, data: { events: [{ type: 'share' }] } }, { session: 's', at: 200, data: { events: [{ type: 'retry' }] } }, { session: 'u', at: 1, data: { events: [{ type: 'menu' }] } }];
+  const between = [{ session: 's', at: 600, data: { events: [{ type: 'share' }] } }, { session: 's', at: 200, data: { events: [{ type: 'retry' }] } }, { session: 'u', at: 1, data: { events: [{ type: 'menu' }] } }, { session: 's', at: 700, data: { events: [{ type: 'between-dropped', data: { n: 3 } }] } }];
   assert.deepEqual(afterEnd(runs, between).sort(), [['dawn → share', 1], ['rock → retry', 1]]);
 });

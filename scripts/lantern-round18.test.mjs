@@ -70,7 +70,7 @@ test('the story waterfall eases in: no jump in speed on entry, peak +45% about a
 
 // Stats as easy steps (round eighteen-A). Owner: "The stats are just more modifiers, no? Are they prepaid modifiers, or should we turn
 // those into ones that discount the earned embers?"
-const M = await import('../experiments/lantern/mods/index.js?v=6');
+const M = await import('../experiments/lantern/mods/index.js?v=7');
 const { policies } = await import('../experiments/lantern/policies.mjs?v=7');
 // The owner's stats in the round-seventeen fit (mods-fit.mjs LOADOUTS.owner).
 const OWNER = { hearts: 2, calm: 3, wick: 3, pull: 3 };
@@ -133,7 +133,8 @@ test('easy stat steps are priced under ×1, and any stack of them with hard knob
   // The raw product, before the clamp: every stat step at its top comes to about ×0.41, above the floor, so the easy side alone never
   // reaches the clamp; a hard stack with them still pays over ×1.
   const raw = x => Object.entries(M.pick(x)).reduce((a, [id, code]) => a * M.price(id, code), 1);
-  assert.ok(raw(easy) > M.FLOOR && raw(easy) < 0.5, `all stat steps ×${raw(easy)}`);
+  // Round twenty-one: the Hearts steps were refit nearer ×1 (×0.83 to ×0.95), so the product is about ×0.51.
+  assert.ok(raw(easy) > M.FLOOR && raw(easy) < 0.55, `all stat steps ×${raw(easy)}`);
   assert.ok(raw({ ...easy, ...hard }) > 1, 'easy stats with the hardest steps still pay over ×1');
   for (const x of [easy, { ...easy, drought: 'x0.25' }, { ...easy, ...hard }, hard, { ...easy, drought: 'x3', tide: 'x1' }]) {
     const r = M.reward(x); assert.ok(r >= M.FLOOR && r <= M.CAP, `${JSON.stringify(x)} ×${r}`);

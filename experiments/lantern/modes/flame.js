@@ -15,7 +15,7 @@ import { settings } from '../../kit/settings.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
 import { langLabel } from '../../kit/lang.js';
-import { t, lang } from '../words.js?v=33';
+import { t, lang } from '../words.js?v=34';
 import * as link from './flame-link.js';
 import { createRun, step, newChain, followEmbers, PACES, DIFFICULTIES } from './flame-sim.js';
 import { createView } from './flame-top.js';
