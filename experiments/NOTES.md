@@ -223,6 +223,10 @@ For whoever builds Fracture Grid:
 5. Keep the look and sound calm: soft colours, short gentle sounds, no timer outside the ranked mode.
 6. Fix the bugs t1 names in answer to the lab's question.
 
+### Answer, 2026-12-05 (tester t1, note #328, on the lab's ask #326)
+
+Asked which bug got in the way most, t1 wrote that they did not understand what the abilities did, nor what the glitches did. So the blocker is explanation, not a broken control. This puts items 1 to 3 of the proposal above first, and adds the glitches to them: each glitch, like each ability, gets a one-line card the first time it appears, and the player sees its effect once on a set-up board. Fracture Grid's source is not in this repository, so nothing was built in this run. Recorded only.
+
 ## 2026-12-05: Echo Pond needs a reward at the end of each level (tester t1, note #324)
 
 On Echo Pond, a Games for Change Playground entry hosted on Google Playground (link in the lab's ask before #308), t1 (a second owner of the games) says:
@@ -242,3 +246,22 @@ For whoever builds Echo Pond:
 3. With a flat 1.6%, a player can open 100 boxes without an amazing one about one time in five. Use the kit's fair luck (`fairChance` in `experiments/kit/econ.js`) for the top tier so a long dry run cannot happen.
 4. Rewards should be things the past-self idea can use: pond skins, ripple colours, a hat for the echo, and at the top a cosmetic trail for the past self. Keep them cosmetic so the puzzles stay the same for everyone.
 5. A small shelf on the level map shows what has been found, so the boxes add up to a goal beyond passing the level.
+
+## 2026-12-05: Firefly Ring needs new pieces every few levels (tester t1, note #327)
+
+On Firefly Ring, a Games for Change Playground entry hosted on Google Playground (link in the lab's ask before #308), t1 (a second owner of the games) says:
+
+- The game is very good, but it needs more to it, and the game should explain how it grows more complex from level to level.
+- About every five levels, add a new piece. t1's example: red orbs that explode when combined with yellow ones and give double points when combined with blue ones.
+- Each time a new piece arrives, cover the screen with a card that says what it does.
+
+Firefly Ring's source is not in this repository, so this run changed nothing in the game. Recorded only.
+
+### Left as a proposal (2026-12-05, note #327)
+
+For whoever builds Firefly Ring:
+
+1. A new piece every five levels, each with one rule that interacts with what is already there. Start with t1's red orb: red with yellow explodes (clears nearby orbs), red with blue doubles the points of that match.
+2. When a piece first appears, a full-screen card with its picture, one line on what it does and a short looping demo, then a first level built so the new rule is needed once.
+3. A level-map marker on the level where each new piece arrives, so the player can see more is coming.
+4. A guide in the pause menu that lists every piece met so far with its one line.
