@@ -9,7 +9,7 @@ const L = pathToFileURL(resolve(root, 'experiments/lantern')).href;
 const fit = await import(`${L}/mods-fit.mjs`);
 const ver = (await import('node:fs')).readFileSync(new URL(`${L}/mods-fit.mjs`), 'utf8').match(/mods\/index\.js\?v=(\d+)/)[1];
 const M = await import(`${L}/mods/index.js?v=${ver}`);
-const R = which === 'branch' ? await import(`${L}/roll.js?v=1`) : null;
+const R = which === 'branch' ? await import(`${L}/roll.js?v=2`) : null;
 let a = 0x9e3779b9; const rand = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 M.setMeta({ reach: 3, fine: true, floor: -1, cap: 1000 });
 const stepsOf = id => M.ladder(id, M.codes(id));

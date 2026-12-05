@@ -1,8 +1,8 @@
 // The light-limited bot of mods-fit.mjs (round seventeen), moved here in round twenty-one unchanged so the page can load it (roll.js):
 // mods-fit.mjs loads node's worker threads. Pure: it reads the river and a run (mods/index.js startRun) and returns where to steer.
 import { sight, centre, half, speed } from '../sim.js?v=27';
-import { slide } from './ice.js?v=5';
-import { NEAR } from './skittish.js?v=5';
+import { slide } from './ice.js?v=6';
+import { NEAR } from './skittish.js?v=6';
 
 // The light-limited player. What the page shows (index.html draw(), view3d.js): a stone inside the lamp's circle is lit; with hazard
 // outlines on (the default) a stone outside it still shows a glinting rim, dimmer; embers glow through the dark everywhere on screen.

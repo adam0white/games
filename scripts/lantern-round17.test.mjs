@@ -5,9 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as S from '../experiments/lantern/sim.js?v=27';
-import * as M from '../experiments/lantern/mods/index.js?v=7';
+import * as M from '../experiments/lantern/mods/index.js?v=8';
 import { PRICE } from '../experiments/lantern/mods/prices.js?v=6';
-import { marks } from '../experiments/lantern/mods/draw.js?v=6';
+import { marks } from '../experiments/lantern/mods/draw.js?v=7';
 import * as F from '../experiments/lantern/mods-fit.mjs';
 import * as U from '../experiments/lantern/unlocks.js?v=4';
 
@@ -164,7 +164,7 @@ test('unlocks: one table of valid rows; the menu reads every dawn from it; a ran
 
 // Owner, 2026-12-03, after eleven night-50 runs with Tide on: "make the speed up more gradual so it's not jumpy and have less rocks on it".
 test('Tide: the speed eases in and out (10-90% in about 1.1 s), rocks throw no undrawn shoulder, and the channel core loses rocks', async () => {
-  const T = await import('../experiments/lantern/mods/tide.js?v=6');
+  const T = await import('../experiments/lantern/mods/tide.js?v=7');
   // The low-pass: a step in the water's speed reaches 90% of it in about 2.2 time constants.
   const s = story(50), r = M.startRun(s, { tide: 'x1' }), tide = M.byId.tide;
   r.tide.speed = 1; let ticks = 0; const want = 1.55;

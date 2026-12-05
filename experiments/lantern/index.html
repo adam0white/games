@@ -881,12 +881,12 @@ import * as Unlocks from './unlocks.js?v=4';
 // Round eighteen-B: looks, sounds, toys and the knobs past the last night (extras.js).
 import * as Extras from './extras.js?v=4';
 // Round twenty: the Modifiers sheet's icons, the total's heat, saved setups.
-import * as Sheet from './sheet.js?v=2';
+import * as Sheet from './sheet.js?v=3';
 // round twenty-one: a roll of Random every night is checked by the bot before its river
-import * as Roll from './roll.js?v=1';
+import * as Roll from './roll.js?v=2';
 // round sixteen: modifiers on story nights (NOTES "Round sixteen")
-import * as Mods from './mods/index.js?v=7';
-import { marks as modMarks } from './mods/draw.js?v=6';
+import * as Mods from './mods/index.js?v=8';
+import { marks as modMarks } from './mods/draw.js?v=7';
 import { seenTracker } from './seen.js?v=1';
 const seen2d = seenTracker();
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
@@ -896,7 +896,7 @@ import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
 // every word the player sees, in English and Turkish
-import { t, lang, setLang, apply, langs } from './words.js?v=34';
+import { t, lang, setLang, apply, langs } from './words.js?v=35';
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);

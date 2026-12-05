@@ -4,10 +4,10 @@
 // second hull is the page's: boatAt in 2D, view3d's twin in 3D). Spark and Moonless darken the river through the flame (s.light), which
 // every view already draws; Restless rocks swing in the sim, so every view draws them.
 import { centre, half } from '../sim.js?v=27';
-import { jet, water } from './tide.js?v=6';
-import { gust } from './gale.js?v=5';
+import { jet, water } from './tide.js?v=7';
+import { gust } from './gale.js?v=6';
 import { frac } from './util.js?v=2';
-import { NEAR } from './skittish.js?v=5';
+import { NEAR } from './skittish.js?v=6';
 
 // Round eighteen-B (a blind player: "Skittish ember darting is not visible"): an ember moves at most a few hundredths of a river width
 // while the boat closes in, so each darting (or drifting) ember near the bow draws where it came from as a streak, and a chevron the way it

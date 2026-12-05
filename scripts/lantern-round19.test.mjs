@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import * as S from '../experiments/lantern/sim.js?v=27';
-import * as M from '../experiments/lantern/mods/index.js?v=7';
+import * as M from '../experiments/lantern/mods/index.js?v=8';
 import * as X from '../experiments/lantern/extras.js?v=4';
 import * as F from '../experiments/lantern/mods-fit.mjs';
-import { tables } from '../experiments/lantern/words.js?v=34';
+import { tables } from '../experiments/lantern/words.js?v=35';
 import { PRICE } from '../experiments/lantern/mods/prices.js?v=6';
 
 const near = (a, b, what, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
@@ -227,7 +227,7 @@ test('5: a rock straight ahead cannot be passed at pace 6, nor with Hull and Bou
 
 // 7. The moon was measured against the Lamp knob's last step (×0.1 since round eighteen-B), so Moonless ×0.25 still showed one.
 test('7: Lamp ×0.25 shows no moon, ×1 a whole one, against a fixed reference', async () => {
-  const L = await import('../experiments/lantern/mods/moonless.js?v=5');
+  const L = await import('../experiments/lantern/mods/moonless.js?v=6');
   assert.equal(typeof M.moonShow, 'function', 'mods/index.js moonShow');
   assert.equal(M.moonShow(M.valueOf('moonless', 'x0.25')), 0, '×0.25: no moon');
   assert.equal(M.moonShow(M.valueOf('moonless', 'x0.1')), 0);

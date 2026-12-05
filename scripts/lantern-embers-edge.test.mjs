@@ -7,8 +7,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { create, GRACE_PASS, DT } from '../experiments/lantern/sim.js?v=27';
-import * as M from '../experiments/lantern/mods/index.js?v=7';
-import { competent } from '../experiments/lantern/mods/bot.js?v=1';
+import * as M from '../experiments/lantern/mods/index.js?v=8';
+import { competent } from '../experiments/lantern/mods/bot.js?v=2';
 
 const S = await import(process.env.LANTERN_SEEN ? pathToFileURL(process.env.LANTERN_SEEN).href : '../experiments/lantern/seen.js?v=1');
 

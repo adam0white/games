@@ -2,8 +2,8 @@
 // origin/main 314aea27.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as M from '../experiments/lantern/mods/index.js?v=7';
-import * as Sh from '../experiments/lantern/sheet.js?v=2';
+import * as M from '../experiments/lantern/mods/index.js?v=8';
+import * as Sh from '../experiments/lantern/sheet.js?v=3';
 
 // The Knob stretch steps the page offers (extras.js BEYOND stretch), and the top setMeta takes.
 const REACH = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];

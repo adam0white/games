@@ -4,8 +4,8 @@
 // is rolled again, up to TRIES times, and then the roll that lasted longest is kept. A roll still breaks the night: it only has to give
 // the player a few seconds. Pure: no page, no Math.random but the roll's own rand.
 import { create, GRACE, GRACE_PASS } from './sim.js?v=27';
-import { startRun, stepRun, rollPick, reward } from './mods/index.js?v=7';
-import { competent } from './mods/bot.js?v=1';
+import { startRun, stepRun, rollPick, reward } from './mods/index.js?v=8';
+import { competent } from './mods/bot.js?v=2';
 
 // Round twenty-two (the owner's lab records: he plays the classic river, where a bank hit is a blow, and 24 of his 49 rolls ended in under
 // 3 s; 10 of 27 early ends came before his first touch): the check rides the run's own river rule (rule: gentle, pass and grace as the

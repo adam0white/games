@@ -27,24 +27,24 @@
 // night easier pays under ×1, a harder one over. A run on no modifiers, or with every knob at its default, steps sim.js exactly as
 // before (stepRun calls step(s, target) and nothing else), so the bots, the parity check and the server's rows are unchanged.
 import { step, create, pace, nightPace, spacingDivisor, swingChance, narrowing, gradeOf, reach, half, GOAL, ICE, ICE_NIGHT2, DT } from '../sim.js?v=27';
-import tide from './tide.js?v=6';
+import tide from './tide.js?v=7';
 import spark from './spark.js?v=5';
 import duet from './duet.js?v=5';
-import gale from './gale.js?v=5';
-import moonless, { moonShow } from './moonless.js?v=5';
+import gale from './gale.js?v=6';
+import moonless, { moonShow } from './moonless.js?v=6';
 export { moonShow };
-import drought from './drought.js?v=5';
-import oneheart from './oneheart.js?v=5';
-import restless from './restless.js?v=5';
-import ice from './ice.js?v=5';
-import skittish from './skittish.js?v=5';
-import paceKnob from './pace.js?v=3';
-import flame from './flame.js?v=3';
+import drought from './drought.js?v=6';
+import oneheart from './oneheart.js?v=6';
+import restless from './restless.js?v=6';
+import ice from './ice.js?v=6';
+import skittish from './skittish.js?v=6';
+import paceKnob from './pace.js?v=4';
+import flame from './flame.js?v=4';
 import bare from './bare.js?v=1';
 import field from './field.js?v=3';
 import reachKnob from './reach.js?v=1';
-import hull from './hull.js?v=1';
-import boulders from './boulders.js?v=2';
+import hull from './hull.js?v=2';
+import boulders from './boulders.js?v=3';
 import { PRICE } from './prices.js?v=6';
 import { nightAt } from '../nights.js?v=2';
 
