@@ -276,6 +276,18 @@ Asked what the card for a new piece should show, t1 picked the fullest choice: a
 
 Firefly Ring's Playground entry is not in this repository, so nothing was built in this run. The repository has a separate game with the same name at `experiments/small/ring/` (`/small/ring/`). It already adds one new idea per level across three nights and names it on a short banner that does not stop play. Whether the Playground entry came from it is not recorded here. That game was not changed, because t1 plays the Playground build. If the entry's builder wants to reuse that game's rules, its sim and bots are in `experiments/small/ring/`.
 
+### Answer, 2026-12-05 (tester t1, note #341, on the lab's ask #340)
+
+Asked which new piece should come first, t1 picked their own red orb: red with yellow explodes, red with blue doubles the points. The lab's three ideas (a sleepy firefly that only counts when it glows, a big firefly that counts as two, a thorn bush that cuts the line) were not picked; they stay available for later pieces. So the first new piece is the red orb, with the card and must-use level from #334.
+
+A first rule for the builder to start from (assumed by the lab, not said by t1; the lab asked t1 whether the explosion should help or hurt):
+
+1. A ring with a red orb and blue fireflies only scores double its usual points.
+2. A ring with a red orb and any yellow firefly explodes. The explosion catches every firefly within a set radius of the ring, so it helps.
+3. The red orb's first level has jars that only a doubled or exploding ring can fill in time. A bot that ignores the red orb must fail that level.
+
+Firefly Ring's Playground entry is still not in this repository, so nothing was built in this run. The challenge deadline is Sunday 2026-12-06, 11:59 PM Pacific. The repository's own `experiments/small/ring/` was not changed: its fireflies are orange, mint and pink, so it has no yellow or blue for this rule, and t1 plays the Playground build.
+
 ## 2026-12-05: Hold That Smile needs a revamp or should be dropped (tester t1, note #333)
 
 On Hold That Smile, a Games for Change Playground entry hosted on Google Playground (link in the lab's ask #307), t1 (a second owner of the games) says the points below. The challenge deadline is Sunday 2026-12-06, 11:59 PM Pacific, so a revamp-or-withdraw call must be made before then.
