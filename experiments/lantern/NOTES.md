@@ -3511,7 +3511,8 @@ row pauses. Reduced motion shows a static version with rows at differing angles 
 frame's transform (at least 1 deg of turn in 1.2 s). Mutation `animation: none !important` fails it.
 
 **8. The roll on the result card.** The card says the river was rolled, then the chips. Actions: New roll (default), Same roll,
-Slightly easier, Slightly harder (`Mods.nudge`: two or three of the roll's knobs one step by price; the moved chips light). Keep this
+Slightly easier, Slightly harder (`Mods.nudge`: two or three of the roll's knobs one step each, kept only when the card's total moves
+the asked way; the moved chips light). Keep this
 roll stays. New key `lantern-roll`, JSON `{ night, knobs, at }`, knobs as `?knobs=` text so a roll made under other unlocks or another
 stretch still decodes. It holds until New roll or a rolled dawn; a roll for another night is ignored; a rebirth forgets it.
 
@@ -3544,7 +3545,7 @@ twenty-two`):
 
 **12. Own picks.** The menu shows the night's kept roll as chips on its spare line (`#ready`, dropped by `menuRoom` when there is no
 room): three steps, a plain +N chip (not a button, so the menu gets no small target) and the total, one line at 360x640 and 414x774 in
-EN and TR. The sheet's night card names the stack as chips. Slightly easier and Slightly harder are disabled when no knob of the roll has a step that way left.
+EN and TR. The sheet's night card names the stack as chips. Slightly easier and Slightly harder are disabled when no knob of the roll has a step left that moves the total that way.
 
 **Findings A to H.** A: the roll pre-check runs on the run's own river rule, grace and loadout plus an idle-boat check over the first
 1.5 s; node test: `{ice s0.8, gale g60}` on night 10 passes under gentle and fails under classic. C: marks burns (total under ×0),
@@ -3573,11 +3574,13 @@ roll. A nudge now skips that step (`Mods.nudge`); the node test fails without it
 step that the save already owns as a stat also keeps its chip (`chipRow`). That this was the failing run's cause is assumed: the run
 was a random roll and its pick was not logged.
 A later full run failed `lantern round twenty-two` with "harder: ×-0.08 after ×-0.08": a nudge weighed each knob by its own price, but
-the card's total prices a knob ×1 when it is idle or moot beside another (Drought beside Spark), so a step could be harder on its own
-price and leave the total where it was. `Mods.nudge` now takes the card's total (`worth`, default `reward`) and passes over a step
+the card's total is not the product of those prices (a knob idle or moot beside another is ×1; the stack rule; rounding to hundredths),
+so a step could be harder on its own price and leave the total where it was. Which of these that run met is assumed: its pick was not
+logged; the one case reproduced in node was an easier step on Boulders and One heart at ×-0.09. `Mods.nudge` now takes the card's total (`worth`, default `reward`) and passes over a step
 that does not move it the asked way; the page passes `Mods.reward(pick, grant, night)`. The node test rolls 400 random picks and
 checks both ways; without the new line it fails ("×-0.09 to ×-0.09", an easier step on a roll under ×0). The phone check then failed
-twice more on random rolls (the card never came: a refilled light; a click on a Slightly harder that was off for that roll). Its harder
+twice more on random rolls: the card never came, and a click timed out. The causes are assumed, not observed (a light refilled by
+an ember, a graze or a flare; a Slightly harder that was off for that roll): the diagnostic never caught a failing run. Its harder
 step now plays a pinned kept roll (`lantern-roll`, four mild knobs), asserts the button is on, and ends a run by setting the end again
 every 300 ms, flare included, until the card shows. With Slightly harder wired to easier it fails ("harder: ×0.84 after ×0.99").
 
@@ -3589,7 +3592,9 @@ requests, `PHONE_QUICK`) carries: a stored x4.5 reads ×4.5 at ×3 and plays ×3
 the night card's chips, the menu's kept roll, a kept roll that plays twice, the wobble sample, run start fields and tiles at ×0.7.
 Phone `lantern` (every WITH extra), code at cd9e926e, run one engine at a time: 40 ok on webkit; chromium 39 of 40 on the first run (`lantern
 round fourteen`, "the spark run ends": its run end is set once, like the one fixed above; 4 of 4 alone) and 40 of 40 on the next.
-`check:lane` (the node suites) 439 pass at the same code.
+`check:lane` (the node suites) 439 pass at 9e005033.
+Over 1000 random rolls at night 50, Slightly harder now moves no knob on 16 (6 before this check) and Slightly easier on 29 (4
+before); the button is off then. One knob moves on 59 and 57 (30 and 27 before).
 `sim.js`, `policies.mjs` and `workers/` are unchanged against origin/main.
 `?v=` bumps: mods/index 8, words 35, sheet 3, roll 2, mods/draw 7, mods/bot 2, each knob module one up (tide 7; gale, moonless,
 drought, oneheart, restless, ice, skittish 6; pace 4; flame 4; hull 2; boulders 3), view3d 20, seen.js 1 (new); modes duet, flame, race,
