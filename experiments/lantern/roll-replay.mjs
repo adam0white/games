@@ -4,9 +4,10 @@
 // where <tree> is a checkout (for main, e.g. git archive 314aea27 experiments | tar -x -C <dir>). main rolls as origin/main did
 // (each knob uniform over its steps, no check); branch through roll.js. Prints one JSON line.
 const [root, which, N = '200'] = process.argv.slice(2);
-const L = `${root}/experiments/lantern`;
+const { resolve } = await import('node:path'), { pathToFileURL } = await import('node:url');
+const L = pathToFileURL(resolve(root, 'experiments/lantern')).href;
 const fit = await import(`${L}/mods-fit.mjs`);
-const ver = (await import('node:fs')).readFileSync(`${L}/mods-fit.mjs`, 'utf8').match(/mods\/index\.js\?v=(\d+)/)[1];
+const ver = (await import('node:fs')).readFileSync(new URL(`${L}/mods-fit.mjs`), 'utf8').match(/mods\/index\.js\?v=(\d+)/)[1];
 const M = await import(`${L}/mods/index.js?v=${ver}`);
 const R = which === 'branch' ? await import(`${L}/roll.js?v=1`) : null;
 let a = 0x9e3779b9; const rand = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
