@@ -1,7 +1,8 @@
 // Lantern round twenty-two, item 9 (the owner: "Towards the visible upper edge of the map, I see embers appear and disappear, fix that.").
 // The sim takes out embers ahead of the boat when it lays a row (sim.js cover; Swinging rocks and Boulders after()). The views draw only
 // the embers seen.js picks; these tests step the sim with the competent bot and ask seen.js each tick, as the views do each frame.
-// LANTERN_SEEN=<path> runs them against another copy of seen.js (the mutation check in NOTES.md: SAFE = 0 fails them).
+// LANTERN_SEEN=<path> runs them against another copy of seen.js. Checked so (round twenty-two): SAFE = 0 fails E2 and E3; SAFE = 0.3
+// fails E2 (Embers ×4, night 5); the views before this round (every ember not got, at full brightness) fail E1 and E3.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
