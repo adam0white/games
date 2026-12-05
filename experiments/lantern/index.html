@@ -124,7 +124,7 @@
      with a link mark when another knob or the night changes it (the row's info says why). A tick Knob stretch added is a small round dot. */
   .modRow[data-mod]:not(.sw) .knobHead { flex: 0 1 auto; }
   .modRow[data-mod]:not(.sw) .val { flex: 1 1 auto; width: auto; min-width: 3.2em; text-align: left; padding-left: .2em; }
-  .modRow .x { display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px; }
+  .modRow .x { display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px; width: auto; min-width: 4.4em; overflow: visible; } /* the ember and link icons beside ×1.45 need more than 4.4em */
   .modRow .x svg { flex: none; width: 11px; height: 11px; opacity: .75; } .modRow .x svg:last-child:not(:first-child) { width: 13px; height: 13px; margin-left: 2px; color: #8fd3ff; opacity: 1; }
   .modRow.pulse > .head { animation: row-pulse .8s ease-out; }
   @keyframes row-pulse { 0% { background: #ffd9a066; } 100% { background: transparent; } }
@@ -182,14 +182,14 @@
   #rollShow[hidden] { display: none; } #rollShow b { font-size: 22px; } #rollShow .name { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: .9; }
   /* Round twenty-two: a pick as chips (chipRow): icon and step, cool for a step that pays less, warm for one that pays more, the total
      an honest mark, and the total last; +N opens the rest (the theme's colour .chips are another thing). */
-  .kchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: .25em 0 0; font-size: 13px; line-height: 1; }
+  .kchips { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; margin: .25em 0 0; font-size: 13px; line-height: 1; }
   .kchip { display: inline-flex; align-items: center; gap: 2px; padding: 3px 7px 3px 4px; border-radius: 11px; border: 1px solid #ffd9a044; background: #ffd9a010; color: #ffe6bd; white-space: nowrap; font: inherit; }
   .kchip svg { flex: none; width: 15px; height: 15px; }
   .kchip.easy { color: #8fd3ff; border-color: #8fd3ff66; background: #8fd3ff14; } .kchip.hard { color: #ffb45a; border-color: #ffb45a77; background: #ffb45a14; }
   .kchip.total { font-weight: 600; padding-inline: 7px; } .kchip.total.hard { color: #ff8a3d; }
   .kchip.moved { box-shadow: 0 0 0 2px #ffe6bd; }
   .kchip.mark { border-style: dashed; } .kchip.mark.burns { color: #8fd3ff; } .kchip.mark.long, .kchip.mark.sink { color: #ff8a3d; } .kchip.mark.pays { color: #ffd36b; }
-  button.kchip.more { min-width: 36px; min-height: 26px; justify-content: center; cursor: pointer; position: relative; }
+  button.kchip.more { box-sizing: border-box; min-width: 36px; min-height: 0; height: 23px; margin: 0; padding: 0 8px; justify-content: center; cursor: pointer; position: relative; }
   button.kchip.more::after { content: ''; position: absolute; inset: -9px -4px; }
   #runChips { margin: .3em 0 0; } #runChips .rollWhat { display: block; font-size: .78em; opacity: .8; margin-bottom: 2px; }
   #rollNudges:not([hidden]) { display: flex; justify-content: center; } #rollNudges button { min-width: 0; padding-inline: .8em; }
@@ -251,15 +251,14 @@
     #modBar { height: 52px; } #modHeat { height: 48px; } #modTotal { height: 32px; font-size: 24px; line-height: 32px; }
   }
   .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: var(--strip, #05080f); pointer-events: none; }
-  /* Round twenty-two (owner: "Push the back button further down, move the More Below indicator, so we have a longer menu"): More below
-     rides inside Back's row on every card instead of a line of its own above it. On the long sheets (Modifiers, Settings; the shop's Back is at its top) Back sits on
-     the safe area's bottom edge: the 60 px strip kept for the weird reset (.room, body.weirdOn) is gone there, and the reset sits in
-     Back's row at its left, so More below goes to the right. */
-  .screen > div.below > p:has(> .back)::before { top: 0; bottom: 0; right: auto; display: flex; align-items: center; max-width: calc(50% - 3.4em); padding: 0 .3em; text-align: left; line-height: 1.1; background: none; }
-  :is(#modes, #settings) > div { padding-bottom: 0; }
-  :is(#modes, #settings) > div > p:has(> .back) { box-sizing: border-box; min-height: calc(56px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: center; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  /* Round twenty-two (owner: "Push the back button further down, move the More Below indicator, so we have a longer menu"): on the
+     Modifiers sheet Back sits on the safe area's bottom edge, and More below rides inside Back's row, at its right, instead of a line of
+     its own above it. The 60 px strip kept for the weird reset (.room) is gone there: the reset sits in Back's row at its left. Other
+     cards keep the line above Back: their Back rows hold two buttons (Settings: Back and Credits), with no room beside them. */
+  #modes > div { padding-bottom: 0; }
+  #modes > div > p:has(> .back) { box-sizing: border-box; min-height: calc(56px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: center; padding-bottom: env(safe-area-inset-bottom, 0px); }
   #modes .modBack button { margin: 0; }
-  :is(#modes, #settings) > div.below > p:has(> .back)::before { left: auto; right: 0; justify-content: flex-end; text-align: right; }
+  #modes > div.below > p:has(> .back)::before { top: 0; bottom: 0; left: auto; right: 0; display: flex; align-items: center; justify-content: flex-end; max-width: calc(50% - 3.4em); padding: 0 .3em; text-align: right; line-height: 1.1; background: none; }
   body:is([data-bare="1"], [data-bare="2"], [data-bare="3"], [data-bare="4"]) #reedGlow { visibility: hidden; } /* round seventeen: Bare night hides, a screen reader still reads */
   body:is([data-bare="2"], [data-bare="3"], [data-bare="4"]) :is(#say, #warn, #tip) { opacity: 0 !important; }
   body:is([data-bare="3"], [data-bare="4"]) :is(#hearts, #fuelRow, #dawnBar, #modHud) { opacity: 0 !important; }
@@ -509,8 +508,8 @@
   /* Round twenty: the Modifiers sheet keeps that strip whenever a weird knob is on the sheet (sheetBuild, .room), so turning one there
      never resizes the sheet under the player's finger. */
   #modes.room { padding-bottom: calc(60px + env(safe-area-inset-bottom)); } #modes.room > div { max-height: calc(100dvh - 60px - env(safe-area-inset-bottom)); }
-  /* Round twenty-two: the strip goes on the two long sheets; the reset sits in Back's row there (above, near the top of this style). */
-  #modes.room, body.weirdOn #settings { padding-bottom: 0; } #modes.room > div, body.weirdOn #settings > div { max-height: 100dvh; }
+  /* Round twenty-two: the strip goes on the Modifiers sheet; the reset sits in Back's row there (near the top of this style). */
+  #modes.room { padding-bottom: 0; } #modes.room > div { max-height: 100dvh; }
   /* Upside down, the menu's Details and Privacy targets, which grow 28 px up out of the notice, grow down instead. */
   body.weirdOn[data-menuflip=on] #menu { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
   #weird svg { display: block !important; width: 24px !important; height: 24px !important; fill: none !important; stroke: #1a1006 !important; stroke-width: 2.2px !important; filter: none !important; transform: none !important; }
@@ -2903,7 +2902,7 @@ function lastRollsShow(on) {
   // Round twenty-two: each roll a chip, its total and whether it reached dawn (sun) or sank (a cross).
   p.textContent = ''; if (!rows.length) return;
   const box = el('span', 'kchips'), w = el('small'); w.textContent = t('lastRolls');
-  for (const e of rows) { const c = el('span', `kchip total ${Sheet.chipTone(Number(e.x) <= 0 ? 0.5 : Number(e.x))}`); c.textContent = `×${fmtX(e.x)} ${e.dawn ? '☀\uFE0E' : '✕'}`; c.setAttribute('aria-label', `×${fmtX(e.x)}, ${t(e.dawn ? 'rollDawn' : 'rollSank')}`); box.append(c); }
+  for (const e of rows) { const c = el('span', `kchip total ${Sheet.chipTone(Number(e.x) <= 0 ? 0.5 : Number(e.x))}`); c.textContent = `×${fmtX(e.x)}`; c.insertAdjacentHTML('beforeend', Sheet.button(e.dawn ? 'dawn' : 'close')); c.setAttribute('aria-label', `×${fmtX(e.x)}, ${t(e.dawn ? 'rollDawn' : 'rollSank')}`); box.append(c); }
   p.append(w, box);
 }
 $('skipCrash').addEventListener('click', () => {
@@ -3613,8 +3612,8 @@ function rollShow(p, x, moved = []) {
 // and +N, which opens the rest. The share text stays text.
 function chipRow(p, x, { mark = null, moved = [], max = 4, night = stage } = {}) {
   const box = el('span', 'kchips'), q = Mods.pick(p ?? {}), items = Object.entries(q).filter(([id, c]) => !boughtStep(id, c)).map(([id, code]) => ({ id, code, f: Mods.priceIn(q, id, code, grant, night) }));
-  const { shown, rest } = Sheet.chipsPlan(items, max);
-  const chip = ({ id, code, f }) => { const c = el('span', `kchip ${Sheet.chipTone(f)}${moved.includes(id) ? ' moved' : ''}`), name = Mods.SWITCH.includes(id) ? '' : stepName(id, code); c.innerHTML = Sheet.icon(id); c.append(name || modName(id)); c.setAttribute('aria-label', name ? `${modName(id)} ${name}` : modName(id)); c.title = modName(id); return c; };
+  const { shown, rest } = Sheet.chipsPlan(items, max, moved);
+  const chip = ({ id, code, f }) => { const c = el('span', `kchip ${Sheet.chipTone(f)}${moved.includes(id) ? ' moved' : ''}`), name = Mods.SWITCH.includes(id) ? '' : Sheet.chipName(Mods, id, code, lang(), t); c.innerHTML = Sheet.icon(id); c.append(name || modName(id)); c.setAttribute('aria-label', name ? `${modName(id)} ${name}` : modName(id)); c.title = modName(id); return c; };
   box.append(...shown.map(chip));
   if (rest.length) {
     const more = el('button', 'kchip more'); more.type = 'button'; more.textContent = `+${rest.length}`; more.setAttribute('aria-label', t('chipsMore', { n: rest.length }));

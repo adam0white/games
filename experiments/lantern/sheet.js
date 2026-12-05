@@ -69,9 +69,19 @@ export function stepName(M, id, code, lang, t) {
 
 // Round twenty-two (owner: "the list of modifiers (end screen or elsewhere) is just a text blurb, change that"): a pick as chips. items:
 // [{ id, code, f }] (f the step's factor in the pick). The most extreme max steps show, furthest from ×1 first; the rest wait behind +N.
-export function chipsPlan(items, max = 4) {
-  const by = [...items].sort((a, b) => Math.abs(Math.log(b.f)) - Math.abs(Math.log(a.f)) || 0);
-  return by.length <= max + 1 ? { shown: by, rest: [] } : { shown: by.slice(0, max), rest: by.slice(max) };
+// pin: ids that always show (a nudged roll's moved knobs), ahead of the rest.
+export function chipsPlan(items, max = 4, pin = []) {
+  const far = (a, b) => Math.abs(Math.log(b.f)) - Math.abs(Math.log(a.f));
+  const by = [...items].sort((a, b) => Number(pin.includes(b.id)) - Number(pin.includes(a.id)) || far(a, b));
+  const cut = Math.max(max, by.filter(i => pin.includes(i.id)).length);
+  return by.length <= cut + 1 ? { shown: by, rest: [] } : { shown: by.slice(0, cut), rest: by.slice(cut) };
+}
+// A step's short name for a chip: a half step as its two ends with one dash (×5.7–5.4, Sure–Sure+), not the row's "{a} to {b}".
+export function chipName(M, id, code, lang, t) {
+  const h = M.halfOf(id, code);
+  if (!h) return stepName(M, id, code, lang, t);
+  const a = stepName(M, id, h[0], lang, t), b = stepName(M, id, h[1], lang, t);
+  return `${a}–${a.startsWith('×') ? b.replace(/^×/, '') : b}`;
 }
 export const chipTone = f => (f < 1 ? 'easy' : f > 1 ? 'hard' : 'even');
 // The honest mark of a roll (finding C: every random roll at high nights totalled under ×0, and all 14 rolls at ×5 or more sank in
@@ -152,6 +162,7 @@ const B = {
   burns: '<path d="M12 21c-4 0-6-3-6-6 0-4 4-6 4-11 3 2 4 5 4 7 1-1 2-2 2-4 2 2 2 5 2 8 0 3-2 6-6 6z"/><path d="M4 20L20 4"/>',
   pays: '<path d="M12 3l5 9-5 9-5-9z"/><path d="M17 5h4M19 3v4"/>',
   long: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
+  dawn: '<path d="M3 18h18M7 18a5 5 0 0 1 10 0"/><path d="M12 6v3M5.6 10.6l2 2M18.4 10.6l-2 2"/>',
   sink: '<path d="M3 15c3 2 6 2 9 0s6-2 9 0"/><path d="M12 3v8M8 8l4 4 4-4"/>',
 };
 const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
