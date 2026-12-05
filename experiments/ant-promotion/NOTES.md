@@ -1073,3 +1073,58 @@ Owner, 2026-12-05: "New game as an ant should reset rival. Rules wild isn't expl
 - **The menu is in groups:** Play, then Learn (How to play, Practice meadow), Your meadow (Animal book, Field guide, Ant skins), Settings (Look, Sound, Rules, language). On an iPhone 13 the old menu was 786 px tall in a 664 px window, with Look and Sound under the recording notice and Rules below the fold. Now every button and the rules line sit above the notice (English and Turkish). Button ids did not change.
 
 Checked in a browser against the build before this change: after Start again as an Ant and after New game as an Ant the rival is gone from the save, the stored save, the sim and the mob list; on the old build it is still in all four. Try again keeps it on both.
+
+## 2026-12-05: hunters get hunted, a flatter top, further skill reach
+
+Owner, 2026-12-05: "Ant promotion got harder since I last played. Check lab data to balance it further. Maybe add that when someone is hunting you, it should be likely for someone else to hunt your hunter. ... Some skills need further balancing."
+
+### What the records say
+
+Lab records from 2026-11-22 to 2026-12-05: 41 runs (29 ended in a death), 43 minutes of play, no errors, no tester notes. The newest play is at levels 15 to 17, on Wild rules, with lives of 40 s to 120 s; lives that start at level 15 reach level 16 and end there. Across the records, Dread stare, Carry off and Numbing sting are the skills pressed most often with nothing in reach.
+
+### Is it harder than before?
+
+Not from the 2026-12-04 start change. A careful bot that presses its skill (60 seeds a level, Fast picks, Wild rules, a rival one level up) promotes before its first death about as often with and without that change at every level (differences inside the seed noise).
+
+The cause is the level. The same bot on main, 120 seeds: it promotes before its first death in 94% of lives at level 2, 61% at level 5, 60% at level 9, 23% at level 13, and 8%, 4% and 1% at levels 15, 16 and 17. Classic rules show the same drop, so the timed hunt is not the cause. The mix of weaker and stronger animals is the same at every level (about 34 weaker and 25 stronger for a Fast pick). Two things grew with each level in a meadow of fixed size: how far animals see (`110 + 4 * level`) and how many bites a promotion needs (`8 + level`).
+
+### Changes
+
+1. **Hunters get hunted** (`RESCUE` in `sim.js`). An animal chasing the player is prey to any stronger animal near it: from any side, at any level gap, further than normal sight (1.5 times), and even when that animal has just eaten. The hunter runs from it, cannot notice the player for 3 s, and stays that animal's prey for 6 s. The page says "{animal} is hunting your hunter". The rival and old animals take no part, as with all animal-on-animal hunting. No random numbers are used, so worlds are the same until the first such event.
+2. **The top is flatter** (`SIGHT_TOP`, `NEED_TOP`, both 12). Sight and bites stop growing at level 12: level 13 to 18 animals see 158 where they saw 162 to 182, and a promotion needs 20 bites where it needed 21 to 26. Animals of level 12 and below are unchanged, so a player below level 10 meets nothing different from this change.
+3. **Skills that missed reach further.** Sting 140 to 190, Numbing sting 130 to 190, Pinch 110 to 150, Carry off 140 to 220. Dread stare works all round at a reach of 200 (it reached 280 but needed the hunter in front, and a player running from a hunter has it behind).
+4. **Old saves.** A won climb is still saved as the top animal with 26 bites (`WON_XP`), so a save from before this change that holds the top animal with 20 to 25 bites is not read as already won: it wins on its first step, with the win event. A level 13 to 17 save with 20 or more bites gets its promotion cards on its first step.
+
+### Measured (same bot, 120 seeds, main against this change)
+
+| Level | Promoted before first death | Median life | Lives under 30 s |
+| --- | --- | --- | --- |
+| 2 | 94% to 97% | 100 s to 142 s | 0% to 0% |
+| 5 | 61% to 63% | 71 s to 79 s | 2% to 2% |
+| 9 | 60% to 68% | 74 s to 95 s | 1% to 1% |
+| 13 | 23% to 49% | 53 s to 59 s | 7% to 3% |
+| 15 | 8% to 24% | 49 s to 52 s | 14% to 7% |
+| 16 | 4% to 29% | 40 s to 47 s | 28% to 9% |
+| 17 | 1% to 18% | 46 s to 52 s | 23% to 7% |
+| 18 (win) | 20% to 52% | 48 s to 50 s | 11% to 8% |
+
+The aim set before the change was 20% or more at levels 15 to 17 with levels 2 to 9 moving by 15 points or less. Level 17 is at 18%, inside the noise of 120 seeds; the rest is met. A hunter is taken about 0.4 times a minute at level 2 and about 1 time a minute at levels 15 to 17. Food is not eaten faster by other animals (animal-eats-animal per minute is level with main or lower).
+
+Five variants were measured at 60 seeds before choosing: hunters-get-hunted alone lengthens lives at levels 9 and 13 (62 s to 93 s, 51 s to 80 s) but leaves levels 15 to 17 at 2% to 10%; a wider reach for it (2.2 times sight) doubles life at level 9 (128 s), which is more change to the middle of the game than was asked for; capping sight helps the top more than capping bites; both together are what shipped.
+
+Strong and Sneaky picks, 60 seeds: Strong picks are level with main or better at every level (level 13: 25% to 45%; levels 15 to 17: 2%, 5%, 5% to 8%, 10%, 12%). Sneaky picks were already high on main for this bot (87% at levels 15 and 16, 52% at level 17) and are 95%, 95% and 98% now. At level 17 the caps and hunters-get-hunted take it from 54% to 82% and the all-round Dread stare from 82% to 98%, at reach 200 as at 280, so the bot cannot tell the two reaches apart; 200 shipped as the smaller change.
+
+`bots.mjs 10 12` on main and on this change, Wild rules, careful bot, median highest level in 12 minutes: Strong 6 and 6, Fast 9 and 12, Sneaky 13 and 14.
+
+### Limits
+
+- The bot is a proxy: recorded play does better than it at level 15 and worse than it with Sneaky picks at the top. Read the tables as a direction and a size.
+- Median life at levels 15 to 18 stays near 50 s. Deaths there are not explained by sight, bites or the timed hunt; body size (which still grows with level) and the rival are the next things to measure.
+- One record shows a death at level 3 to a Dragon. Ordinary animals spawn at most two levels above the player, so it was the rival or an old animal; the record does not say which. A new game now clears the rival (previous section). Old animals are unchanged.
+- All traced promotion taps are still the Fast card.
+
+### Checks
+
+`bots.mjs 6 12` stopped on "wild: careful bot still climbs (pick 0)" (median 5, floor 6) as it can on main at that size; at 10 seeds both give 6. One fixed-seed scene ("the rival met the player in both runs") moved from seed 7 to seed 10: the rival never meets that bot in 4 minutes on about a third of seeds, before and after. The practice meadow's staging removed the Komodo's prey once high-level sight was capped (the hunter was placed within 120 of it); staged animals are now kept.
+
+`bots.mjs` has a new block for hunters-get-hunted: a level 14 animal that is full and looking away takes a level 10 animal that is chasing the player, the hunter drops the player, and the page is told once. With `RESCUE.box = 0` the same scene leaves the hunter on the player. An old animal is never taken, and an animal that is not hunting the player is prey only under the old rules.

@@ -32,7 +32,7 @@ export function practiceStage(s, F) {
   const weak = FORMS.find(f => f.level === F.level - 1 && f.power < F.power);
   const strong = FORMS.find(f => f.level > F.level && f.level <= F.level + 2 && f.power > F.power) || FORMS.find(f => f.level === F.level && f.power > F.power);
   const put = (M, dx, dy, a, more) => { if (!M) return; const x = Math.max(40, Math.min(WORLD - 40, p.x + dx)), y = Math.max(40, Math.min(WORLD - 40, p.y + dy));
-    s.mobs = s.mobs.filter(m => Math.hypot(m.x - x, m.y - y) > 120); s.mobs.push({ id: s.nextId++, f: M.id, x, y, a, alert: false, lost: 0, timer: 0, want: a, walk: false, ph: 0, ...more }); };
+    s.mobs = s.mobs.filter(m => m.staged || Math.hypot(m.x - x, m.y - y) > 120); s.mobs.push({ id: s.nextId++, f: M.id, x, y, a, alert: false, lost: 0, timer: 0, want: a, walk: false, ph: 0, staged: true, ...more }); }; // staged: placing the hunter never removes the staged prey (it did for the Komodo once high-level sight was capped, 2026-12-05)
   // The meadow's own hunters start well away, so the staged one is the first to come (they caught a still player within 5 s
   // in about one start in eight before).
   s.mobs = s.mobs.filter(m => !(FORMS[m.f].power > F.power && Math.hypot(m.x - p.x, m.y - p.y) < 900));
