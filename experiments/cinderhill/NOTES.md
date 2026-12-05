@@ -1573,3 +1573,16 @@ Page only: the sim, rooms, hashes and saves are unchanged (the rival is held by 
 **Checked.** Phone check (`PHONE_QUICK=1 node experiments/kit/check/phone.mjs cinderhill chromium`) passes before and after, with a new `after` step: without the key the menu says Start the tutorial and hides the mission list; in play the card is on step 1, no Skip, rival held, key not written. Known bad case: Skip left visible fails that step. A walk at 412×915 (Pixel 7, Chromium) with the machine playing the seat and the Nest opened by the test hook went through all six steps: the key was written, the rival woke, the Done button showed, and after a reload the normal menu came back. No page errors.
 
 **Not checked.** A person doing the tutorial by hand; a phone (WebKit was not run for the new step); whether eight minutes to dusk is enough for a slow first player. If dusk comes first the tutorial is not kept, and the menu offers it again from step 1.
+
+## 2026-12-05: the "too hard or confusing" answer was Cinderhill (tester t1, note #315, answering #313)
+
+On 1 December the tester answered "Too hard or confusing (I'll say where)" to a question about Exile (#300), then said it was the wrong game (#309). Asked which game it was (#313), they answered "Cinderhill" (#315). So it is the same complaint as #299 ("I did not know what to do first"), and the forced tutorial shipped earlier today answers it. #315 carries no build id, so nothing shows the tester has played the tutorial yet. Nothing in the rules or the difficulty changed on this answer; the lab asked one question about the tutorial.
+
+Found while checking the tutorial's open gap (a slow first player reaching dusk before the six steps):
+
+- **Dusk in an unfinished tutorial read as a campaign win.** A player who did nothing until dusk saw "The crossing is yours / At dusk you stood 16 to 16" (a tie goes to you), The Crossing was written to the campaign as won, and the card offered "Choose a third caste", which then led back to the tutorial menu. Now a game that ends before the sixth step does not count: no campaign result, no road, no kept nest, no deeds. The card says "Tutorial / Dusk came first / You did N of 6 steps. This game does not count…" and offers only **Try the tutorial again**. Lab event `tutorial {end: 'dusk', at, steps}`. Page only; sim, saves, keys and formats unchanged.
+- **`hidden` did not hide the big and plain buttons.** `.big` and `.plain` set `display: block`, which beat the `hidden` attribute, so "New campaign" showed on a fresh save and rooms still showed Play again and the rival button. One CSS line fixes all of them.
+
+**Checked.** `kit/check/pages.mjs` cinderhill `after` step now runs the tutorial to dusk and asserts the card, that the campaign key is unchanged, and that Try again restarts at step 1 with the rival held. Phone check passes on Chromium (Pixel 7) and WebKit (iPhone 13). Known bad case: with the fix switched off the step fails ("tutorial: dusk first says the tutorial is not done"). Screenshot read at 412×915.
+
+**Not checked.** A person doing the tutorial by hand on a phone; whether eight minutes is enough for a slow first player (now a failed tutorial costs them nothing but the time).

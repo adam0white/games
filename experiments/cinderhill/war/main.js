@@ -891,16 +891,20 @@ function finish(w, reason) {
   const s = summary(), T = (t, k) => g(t, k);
   rec.end(w ? 'won' : 'lost', { ...s, reason });
   const text = TEXT[missionId];
-  if (!NET) {
+  // The tutorial ended (by dusk, or a queen) before its six steps were done: the rival was held still, so nothing here
+  // counts. No campaign win, no road, no kept nest, no deeds; the card says so and offers the tutorial again.
+  const practice = !NET && teaching && teach;
+  if (practice) rec.event('tutorial', { end: 'dusk', at: sim.tick, steps: guideDid.filter(Boolean).length });
+  if (!NET && !practice) {
     const was = camp.done[missionId];
     camp.done[missionId] = { won: w || !!was?.won, best: Math.max(was?.best ?? 0, w ? s.adults : 0) };
     saveCamp();
   }
-  if (!NET && ROAD.pair.includes(missionId) && !camp.forks.road && !camp.done[ROAD.pair.find(x => x !== missionId)]) { camp.forks.road = missionId; saveCamp(); rec.event('road', { first: missionId }); }
-  if (!NET && set.get('home') === 'carried' && (sim.mission.from || Object.values(MISSIONS).some(x => x.from === missionId))) { hills.after[missionId] = { nests: sim.nests() }; saveHills(); doors.after[missionId] = [0, 1].map(t => (sim.side[t] >= 0 ? sim.side[t] % L0.sw : -1)); saveDoors(); }
+  if (!NET && !practice && ROAD.pair.includes(missionId) && !camp.forks.road && !camp.done[ROAD.pair.find(x => x !== missionId)]) { camp.forks.road = missionId; saveCamp(); rec.event('road', { first: missionId }); }
+  if (!NET && !practice && set.get('home') === 'carried' && (sim.mission.from || Object.values(MISSIONS).some(x => x.from === missionId))) { hills.after[missionId] = { nests: sim.nests() }; saveHills(); doors.after[missionId] = [0, 1].map(t => (sim.side[t] >= 0 ? sim.side[t] % L0.sw : -1)); saveDoors(); }
   // Deeds: the sim judges them; the page only keeps which were done, and which are new this time.
   const did = sim.deeds(ME), fresh = [];
-  if (!NET) sim.mission.deeds.forEach((d, i) => { const key = `${missionId}.${d.id}`; if (did[i] && !line.deeds[key]) { const had = hasNode(d.opens); line.deeds[key] = 1; fresh.push(d.id); rec.event('deed', { deed: key, opens: had ? 'had' : d.opens }); } });
+  if (!NET && !practice) sim.mission.deeds.forEach((d, i) => { const key = `${missionId}.${d.id}`; if (did[i] && !line.deeds[key]) { const had = hasNode(d.opens); line.deeds[key] = 1; fresh.push(d.id); rec.event('deed', { deed: key, opens: had ? 'had' : d.opens }); } });
   if (fresh.length) saveLine();
   renderDeeds($('overDeeds'), missionId, fresh);
   /* What goes with you: the campaign so far, the nest if this hill is kept, what the deeds opened, and what comes next. */
@@ -927,7 +931,14 @@ function finish(w, reason) {
   rows.forEach((r, i) => r.forEach((v, j) => { const el = document.createElement(j ? 'b' : 'span'); el.textContent = v; if (!i) el.className = 'h'; if (j === 2) el.classList.add('foe'); $('tally').append(el); }));
   const v = set.get('rival');
   $('harder').textContent = w ? (v === 'bold' ? 'Play the bold rival again' : `Play a ${v === 'timid' ? 'steady' : 'bold'} rival`) : v === 'timid' ? 'Play the timid rival again' : `Play a ${v === 'bold' ? 'steady' : 'timid'} rival`;
+  $('again').textContent = 'Play again'; $('again').hidden = $('harder').hidden = $('overDeeds').hidden = false;
   if (NET) { $('next').textContent = 'A new room'; $('again').hidden = $('harder').hidden = true; }
+  if (practice) {
+    const n = guideDid.filter(Boolean).length;
+    $('overKicker').textContent = 'Tutorial'; $('overTitle').textContent = text.end === 'dusk' && reason !== REASON.QUEEN ? 'Dusk came first' : 'The tutorial is not done'; $('overTitle').classList.remove('lost');
+    $('overWhy').textContent = `You did ${n} of ${GUIDE.length} steps. This game does not count, win or lose: the rival hill was waiting for you. The tutorial starts again from step 1, and the whole game opens when all six are done.`;
+    $('again').textContent = 'Try the tutorial again'; $('next').hidden = $('harder').hidden = $('overDeeds').hidden = $('carry').hidden = true;
+  }
   running = false; dropTouches(); if (nestOpen) setNest(false);
   const mine = host;
   setTimeout(() => { if (host !== mine) return; setScreen('over'); (w ? [523, 659, 784, 1047] : [392, 330, 262, 196]).forEach((f, i) => setTimeout(() => tone(f, 0.5, 0.06, 'triangle'), i * 160)); }, 900);
