@@ -1555,3 +1555,21 @@ on chromium and webkit.
 Asked to play the first mission for five minutes and say where they stopped, the tester chose "I did not know what to do first". The six-step "First steps" card has been on since 28 November, so this is evidence that it did not reach this player. It is not a missing feature. Recorded; the lab asked back which screen they were on when they stopped (2026-12-01).
 
 Left as a proposal (2026-12-01): a first-play check of the opening by a person who has not seen it, looking for why the card's first step is not read. For example, it may sit under the score where the eye does not go, or the first step may not say which finger move draws a trail. A see-through finger drawing the first trail (`kit/hint.js`, as Lantern and Ant Promotion use it) would show the move without words.
+
+## 2026-12-05: a tutorial on first start, not optional (tester t1, notes #310, #311)
+
+Asked what would have helped most with "I did not know what to do first" (#304), the tester chose "Something else" (#310) and wrote (#311), in my words: a tutorial game when you first open the game, and it should not be optional.
+
+| Decision | Taken | Why |
+| --- | --- | --- |
+| What "tutorial" is | The six First steps in The Crossing, made a mode: the menu shows only "Tutorial", one line and **Start the tutorial** (mission list, Lineage, rooms and New campaign hidden); the card says "Tutorial." on each step, is larger and lit, and has no Skip; the rival hill gives no orders until the sixth step is done, then wakes ("Tutorial done. The rival hill wakes now."). In the second step the ghost finger draws to the nearest meat. | The card alone was on since 28 November and did not reach this player (#299). A mode the player cannot pass by, with the rival held still, is the "tutorial game" asked for, built from the steps that already tick from sim state. |
+| Who gets it | Everyone without the new key `cinderhill:war:taught`, set only when all six steps are done. So every current player, the tester included, sees it once on their next visit, whatever their campaign. | t1 directs the games and asked for it not to be optional. `cinderhill:war:guided` (set on skip too) is unchanged. |
+| The `guide` setting | Ignored until the tutorial is done; after that it governs the card as before. | "Not optional", and the owner's options-as-settings rule still holds for every later game. |
+| Ways out | Pause still has Leave to missions and Start again (the menu then offers the tutorial again). Rooms (`?room=`) and `?mission=` links skip it; `?tutorial=1` forces it, `?tutorial=0` turns it off (checks). | Never trap a player in a page; links friends share still work. |
+| Recording | Lab event `tutorial {end: 'done', at}`; the `guide` events stay as they were. | To see how many finish. |
+
+Page only: the sim, rooms, hashes and saves are unchanged (the rival is held by leaving `host.ai[FOE]` empty, which `host.js` already allows).
+
+**Checked.** Phone check (`PHONE_QUICK=1 node experiments/kit/check/phone.mjs cinderhill chromium`) passes before and after, with a new `after` step: without the key the menu says Start the tutorial and hides the mission list; in play the card is on step 1, no Skip, rival held, key not written. Known bad case: Skip left visible fails that step. A walk at 412×915 (Pixel 7, Chromium) with the machine playing the seat and the Nest opened by the test hook went through all six steps: the key was written, the rival woke, the Done button showed, and after a reload the normal menu came back. No page errors.
+
+**Not checked.** A person doing the tutorial by hand; a phone (WebKit was not run for the new step); whether eight minutes to dusk is enough for a slow first player. If dusk comes first the tutorial is not kept, and the menu offers it again from step 1.

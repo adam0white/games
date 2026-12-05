@@ -350,7 +350,7 @@ export const pages = {
   // Cinderhill, the game (experiments/cinderhill/war/, served at /cinderhill/). Settings are kit/settings.js keys, the
   // campaign has its own key; the Nest button is a touch that reaches the game, and a drag on the ground must not throw.
   cinderhill: {
-    seeds: { 'cinderhill:war:view': 'top', 'cinderhill:war:size': '1', 'cinderhill:war:guided': '1', 'cinderhill:war:campaign': JSON.stringify({ v: 1, done: { crossing: 1 }, forks: {} }) },
+    seeds: { 'cinderhill:war:view': 'top', 'cinderhill:war:size': '1', 'cinderhill:war:guided': '1', 'cinderhill:war:taught': '1', 'cinderhill:war:campaign': JSON.stringify({ v: 1, done: { crossing: 1 }, forks: {} }) },
     zoom: 'canvas', // menus zoom, the hill does not (kit/zoom.js playZoom)
     soundKey: 'cinderhill:war:sound', soundOff: 'off', sound: '#settings [data-setting="sound"] button[data-value="off"]', menu: '#toMenu',
     state: () => { const s = window.game?.state(); return s && { screen: s.screen, t: s.t, paused: s.screen === 'paused' }; },
@@ -361,6 +361,15 @@ export const pages = {
       await finger(page, '#c', [['pointerdown', w / 2, h / 2], ['pointermove', w / 2 + 20, h / 2 - 40], ['pointermove', w / 2 + 40, h / 2 - 90], ['pointerup', w / 2 + 40, h / 2 - 90]]);
       await page.click('#nestBtn'); await until(page, () => window.game.state().nest === true, 'the Nest opens on a tap');
       await page.click('#nestBtn'); await until(page, () => window.game.state().nest === false, 'the Nest closes on a tap');
+    },
+    // The tutorial (2026-12-05): without `cinderhill:war:taught` the menu offers only the tutorial; it has no Skip and the rival waits.
+    async after(page, { until }) {
+      await page.evaluate(() => localStorage.removeItem('cinderhill:war:taught')); await page.reload(); await until(page, () => window.game?.tutorial, 'game script');
+      assert.equal(await page.textContent('#play'), 'Start the tutorial', 'tutorial: the only start on the menu');
+      assert.equal(await page.isVisible('#path'), false, 'tutorial: the mission list waits');
+      await page.click('#play'); await until(page, () => window.game.state().screen === 'play', 'tutorial: play');
+      assert.deepEqual(await page.evaluate(() => { const t = window.game.tutorial(); return [t.teaching, t.step, t.rival, t.skip]; }), [true, 0, false, false], 'tutorial: step 1, no Skip, the rival held');
+      assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:taught')), null, 'tutorial: not kept before the sixth step');
     },
   },
   // Cinderhill's trail painter: one finger on the canvas draws a trail; it becomes an order when the finger lifts.

@@ -97,3 +97,7 @@ For whoever resumes Exile. In the tester's order, in my words:
 - **#301:** "did not play on mobile". So the Block question (does the shield stay up while the left thumb moves) is still unanswered on a phone.
 
 Nothing changed in Exile in this run.
+
+## 2026-12-05: "Wrong game" (tester t1, note #309, answering #303)
+
+Asked where Exile was too hard or confusing, the tester answered "Wrong game". So the "Too hard or confusing (I'll say where)" answer of 2026-12-01 (#300) was not about Exile; there is no known Exile difficulty problem from it. The lab asked back which game it was (2026-12-05). The Block question (#290) on a phone is still unanswered. Nothing changed in Exile.

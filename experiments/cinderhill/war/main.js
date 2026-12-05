@@ -120,6 +120,13 @@ function isOpen(id) { if (id === query.get('mission')) return true; if (SIDE.inc
 const firstOpen = () => { let last = STEPS[0]; for (const id of STEPS) { if (!isOpen(id)) break; last = id; if (!camp.done[id]) break; } return last; };
 const qMission = query.get('mission');
 let missionId = MISSIONS[qMission] ? qMission : firstOpen();
+// The tutorial (tester t1, 2026-12-05: "a tutorial when you first start the game, not optional"). Until the six First
+// steps have been done once to the end, the menu offers only the tutorial: The Crossing with the card, no Skip, and the
+// rival hill held still until the sixth step. Its own key, new on 2026-12-05; `cinderhill:war:guided` is unchanged.
+const TAUGHT_KEY = 'cinderhill:war:taught';
+let teach = !NET && !qMission && query.get('tutorial') !== '0' && (() => { try { return localStorage.getItem(TAUGHT_KEY) !== '1'; } catch { return false; } })();
+if (query.get('tutorial') === '1' && !NET) teach = true;
+if (teach) missionId = STEPS[0];
 const rivalMind = () => { const mood = MOOD[set.get('rival')], m = { mood }; if (set.get('manners') !== 'sharp') m.natural = true; if (!mood) return m.natural ? m : mood; if (camp.caste) m.pick = camp.caste === 'spitter' ? CASTE.WARDEN : CASTE.SPITTER; if (hasNode('door') && (MISSIONS[missionId].from || Object.values(MISSIONS).some(x => x.from === missionId))) m.outpost = 24; /* only on a hill that is kept: elsewhere the dig is never paid back */ return m.pick || m.outpost || m.natural ? m : mood; };
 // A mission lost costs the next one some of its first workers: the colony carries on smaller.
 const roadBefore = id => { const [a, b] = ROAD.pair, r = camp.forks.road; if (id === a || id === b) return r && r !== id ? r : before(a); const p = before(id); return (p === a || p === b) && r ? (r === a ? b : a) : p; };
@@ -289,11 +296,12 @@ function growPane() {
 function startRun() {
   rec.start({ ...set.snapshot(), caste: camp.caste ?? 'none', way: camp.forks.way ?? 'none', craft: camp.forks.craft ?? 'none', nodes: nodesNow().join('+') || 'none', mode: NET ? 'room' : 'war', mission: missionId, ants: sim.cfg.antsBy?.[ME] ?? sim.cfg.ants, road: late(missionId) ? 'late' : camp.forks.road === missionId ? 'first' : 'none', hill: hillOf(missionId)?.from ?? 'new', dug: sim.cfg.nests ? sim.cfg.nests[ME].length / 3 : 0, look: `war:${set.get('view')}/${set.get('light')}/${set.get('style')}`, seed, v: 1 });
   if (!NET) { host.ai[FOE] = rivalMind(); pickCaste(); } // a room's rules come from its link, not this page's campaign
-  running = true; opening(); guideStart();
+  running = true; opening(); guideStart(); if (teaching) host.ai[FOE] = null; /* the rival waits for the tutorial */
 }
 function play() { snd.unlock(); startSong(); if (NET) { if (host.started) { setScreen('play'); lastT = 0; snd.release(); } else host.begin(); return; } if (!isOpen(missionId)) return; if (!running) restart(false); else { setScreen('play'); lastT = 0; snd.release(); } }
 // The menu: the campaign's missions in order, the fork between them, and what the chosen mission asks.
 function renderPath() {
+  if (teach) missionId = STEPS[0]; // the tutorial is always The Crossing
   const el = $('path'); el.textContent = '';
   let n = 0, shut = false, more = 0; // after the first locked mission, the rest of the road is one line, not rows of "Locked"
   for (const s of CAMPAIGN) {
@@ -331,6 +339,8 @@ function renderPath() {
   $('play').textContent = running && host.sim.mission.id === missionId ? 'Resume' : 'Play'; $('play').disabled = !isOpen(missionId);
   $('fresh').hidden = !Object.keys(camp.done).length; $('fresh').textContent = 'New campaign'; freshArmed = false;
   renderDeeds($('mDeeds'), missionId, []); renderTree();
+  document.body.classList.toggle('teach', teach);
+  if (teach) { $('mKicker').textContent = 'Tutorial'; $('mSub').textContent = 'Learn the hill first: six steps in The Crossing, one at a time. The rival hill waits until you are done.'; $('play').textContent = running ? 'Back to the tutorial' : 'Start the tutorial'; $('play').disabled = false; }
 }
 /** A mission's two deeds: done or not, and the node each opens. `fresh`: the ids done just now, for the result card. */
 function renderDeeds(el, id, fresh) {
@@ -716,15 +726,21 @@ const GUIDE = [
   { say: '<b>Raise soldiers.</b> In the Nest, on Young, tap 1 in 4. A young soldier eats 3 meat.', done: () => g(ME, CG.DIET) > 0 },
   { say: '<b>Take a ford.</b> On the surface, tap Raid, then drag from your hill to a ford. Your soldiers stand there.', done: () => myTrails(KIND.RAID) > 0 },
 ];
-let guideStep = -1, guideCap = 0, guideEnd = 0, guideDid = [];
+let guideStep = -1, guideCap = 0, guideEnd = 0, guideDid = [], teaching = false;
 function guideStart() {
   let seen = false; try { seen = !!localStorage.getItem(GUIDE_KEY); } catch { /* no storage */ }
-  const v = set.get('guide'); guideStep = !NET && missionId === STEPS[0] && v !== 'off' && (v === 'always' || !seen) ? 0 : -1; guideCap = g(ME, CG.CAP_FOOD); guideEnd = 0; guideDid = []; guideShow();
+  const v = set.get('guide'); teaching = teach && !NET && missionId === STEPS[0]; guideStep = teaching || (!NET && missionId === STEPS[0] && v !== 'off' && (v === 'always' || !seen)) ? 0 : -1; guideCap = g(ME, CG.CAP_FOOD); guideEnd = 0; guideDid = []; guideShow();
 }
 function guideShow() {
-  const el = $('guide'), on = guideStep >= 0; el.hidden = !on; document.body.classList.toggle('guided', on); if (!on) return;
-  $('guideText').innerHTML = guideStep < GUIDE.length ? GUIDE[guideStep].say : '<b>That is the whole hill:</b> feed, dig, raise, raid. Have more ants at dusk, or kill the rival queen.';
-  $('guideN').textContent = guideStep < GUIDE.length ? `${Math.min(GUIDE.length, guideDid.filter(Boolean).length + 1)} of ${GUIDE.length}` : ''; $('guideSkip').textContent = guideStep < GUIDE.length ? 'Skip' : 'Done';
+  const el = $('guide'), on = guideStep >= 0; el.hidden = !on; document.body.classList.toggle('guided', on); document.body.classList.toggle('teaching', on && teaching); if (!on) return;
+  $('guideText').innerHTML = guideStep < GUIDE.length ? (teaching ? '<i>Tutorial.</i> ' : '') + GUIDE[guideStep].say : teaching ? '<b>Tutorial done.</b> The rival hill wakes now. Have more ants at dusk, or kill the rival queen.' : '<b>That is the whole hill:</b> feed, dig, raise, raid. Have more ants at dusk, or kill the rival queen.';
+  $('guideN').textContent = guideStep < GUIDE.length ? `${Math.min(GUIDE.length, guideDid.filter(Boolean).length + 1)} of ${GUIDE.length}` : ''; $('guideSkip').textContent = guideStep < GUIDE.length ? 'Skip' : 'Done'; $('guideSkip').hidden = teaching && guideStep < GUIDE.length;
+}
+/** All six steps done in the tutorial: kept, the rival wakes, and the menu shows the whole campaign from now on. */
+function teachDone() {
+  try { localStorage.setItem(TAUGHT_KEY, '1'); } catch { /* no storage: the tutorial comes again next time */ }
+  teach = false; document.body.classList.remove('teach'); rec.event('tutorial', { end: 'done', at: sim.tick });
+  if (!NET && !sim.result) host.ai[FOE] = rivalMind();
 }
 function guideStop(why) { if (guideStep < 0) return; rec.event('guide', { step: guideStep, at: sim.tick, end: why }); try { localStorage.setItem(GUIDE_KEY, '1'); } catch { /* no storage */ } guideStep = -1; guideShow(); }
 $('guideSkip').addEventListener('click', () => guideStop(guideStep >= GUIDE.length ? 'done' : 'skip'));
@@ -759,7 +775,7 @@ function guideTick() {
   if (guideStep >= GUIDE.length) { if (performance.now() > guideEnd) guideStop('done'); return; }
   /* a step done out of turn counts: the card always shows the first thing not yet done */
   let moved = false; GUIDE.forEach((st, i) => { if (!guideDid[i] && st.done()) { guideDid[i] = true; moved = true; rec.event('guide', { step: i, at: sim.tick }); } }); while (guideStep < GUIDE.length && guideDid[guideStep]) { guideStep++; moved = true; }
-  if (moved) { if (guideStep >= GUIDE.length) guideEnd = performance.now() + 7000; tone(740, 0.08, 0.03, 'triangle', 120); guideShow(); }
+  if (moved) { if (guideStep >= GUIDE.length) { guideEnd = performance.now() + 7000; if (teaching) teachDone(); } tone(740, 0.08, 0.03, 'triangle', 120); guideShow(); }
 }
 let heard = []; // cells a colony opened in the other's ground, lately: drawn as rings in the nest view
 $('toast').addEventListener('click', () => { const f = toastAct; if (!f) return; toastAct = null; $('toast').classList.remove('on', 'tap'); f(); });
@@ -1117,7 +1133,7 @@ function drawOverlay(now) {
     }
     if (rallyAt && now - rallyAt.at < 30000 && g(ME, CG.RALLY_HOLD) > 0) { const p = toScreen(rallyAt.x, rallyAt.y, 0), k = (now / 900) % 1; ctx.strokeStyle = `rgba(255, 90, 60, ${1 - k})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * (1 + 2.5 * k), p.s * (1 + 2.5 * k) * Math.max(0.3, eye.cos), 0, 0, 7); ctx.stroke(); }
     // Food off screen near home: an arrow at the edge until the first trail is laid.
-    if (!firstTrail) drawGhost(now); drawIdle(now);
+    if (!firstTrail) drawGhost(now); else if (teaching && guideStep === 1) drawGhost(now, 1); drawIdle(now);
   }
   for (const f of floats) {
     const k = (now - f.at) / 1100; if (k > 1) continue;
@@ -1137,10 +1153,10 @@ function drawOverlay(now) {
 }
 /** Until the first trail: a ghost finger draws from the door to the nearest food. */
 let ghostT0 = 0;
-function drawGhost(now) {
+function drawGhost(now, kind = -1) { // kind 1: only meat (the tutorial's second step)
   if (tool !== 'trail' || nestOpen || preview || camGoal) { ghostT0 = 0; return; }
   const e = doorXY(ME); let best = -1, bd = Infinity;
-  for (let p = 0; p < MAX_PILES; p++) { if (sim.pileAmount[p] <= 0) continue; const c = sim.pileCell[p], d = (c % L0.sw - e.x) ** 2 + (Math.floor(c / L0.sw) - e.y) ** 2; if (d < bd) { bd = d; best = c; } }
+  for (let p = 0; p < MAX_PILES; p++) { if (sim.pileAmount[p] <= 0 || (kind >= 0 && !sim.pileKind[p] !== !kind)) continue; const c = sim.pileCell[p], d = (c % L0.sw - e.x) ** 2 + (Math.floor(c / L0.sw) - e.y) ** 2; if (d < bd) { bd = d; best = c; } }
   if (best < 0) return;
   if (!ghostT0) ghostT0 = now + 600; if (now < ghostT0) return;
   const t = ((now - ghostT0) % 2600) / 2600, bx = best % L0.sw + 0.5, by = Math.floor(best / L0.sw) + 0.5, dx = bx - e.x, dy = by - e.y, Ln = Math.hypot(dx, dy) || 1, cx = (e.x + bx) / 2 - dy / Ln * Ln * 0.22, cy = (e.y + by) / 2 + dx / Ln * Ln * 0.22;
@@ -1297,6 +1313,7 @@ window.game = {
   run: n => { host.run(n); }, // tests: run the sim ahead
   traits: () => sim.cfg.traits,
   ends: t => { const o = []; for (let k = 0; k < TRAILS; k++) { const q = t * TRAILS + k; if (sim.trLive[q]) { const c = sim.trPath[q * PATH_MAX + sim.trLen[q] - 1]; o.push([c % L0.sw, Math.floor(c / L0.sw)]); } } return o; }, seeds: () => g(ME, CG.SUGAR), nestCam: () => ({ ...nestCam }), homeChip: () => homeChip, idle: () => ({ ...idle }), bare: (x, y) => sim.bare[y * L0.nw + x], roomAt: (x, y) => sim.room[y * L0.nw + x], // tests
+  tutorial: () => ({ teach, teaching, step: guideStep, rival: host.ai[FOE] != null, skip: !$('guideSkip').hidden }),
   auto: mood => { host.ai[ME] = mood; }, // tests: the rival's mind plays your seat too
   modes: () => Array.from(sim.trMode.subarray(ME * TRAILS, ME * TRAILS + TRAILS)), select: k => { sel = k; showRoute(); hud(); },
   linked: () => sim.linked, strike: (x, y) => strikeAt(x, y), queen: t => { const q = sim.queen[t] - L0.nestBase; return [q % L0.nw, Math.floor(q / L0.nw)]; },

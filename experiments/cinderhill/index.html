@@ -90,6 +90,9 @@
   #roomBox { display: none; } body.room #roomBox { display: block; } body.room #friends, body.room #path, body.room #fresh, body.room #treeBtn, body.room #tree, body.room #mDeeds { display: none; } #friends p, #roomBox p { margin: 2px 0 6px; font-size: 13px; }
 #guide { position: fixed; z-index: 6; left: 8px; right: 8px; top: calc(136px + env(safe-area-inset-top)); padding: 8px 10px; display: none; gap: 10px; align-items: center; font-size: 13.5px; line-height: 1.3; border-radius: 14px; border: 1px solid rgba(255, 190, 110, 0.55); }
 body.playing #guide:not([hidden]) { display: flex; } #guide b { color: #ffcf7a; } #guideText { flex: 1; } #guideSide { display: flex; flex-direction: column; align-items: center; gap: 4px; } #guideN { opacity: 0.7; font-size: 11px; white-space: nowrap; }
+body.teach #menu :is(#mGoals, #mDeeds, #path, #treeBtn, #tree, #fresh, #friends) { display: none; }
+body.teaching #guide { font-size: 15px; border-width: 2px; border-color: #ffcf7a; box-shadow: 0 0 18px rgba(255, 170, 70, 0.45); } #guide i { font-style: normal; color: #ffcf7a; opacity: 0.8; }
+#guideSkip[hidden] { display: none; }
 #guideSkip { font: inherit; font-size: 12px; color: inherit; background: rgba(255, 255, 255, 0.1); border: 0; border-radius: 10px; padding: 7px 10px; }
 body.guided[data-nest="full"] #nestWrap { top: calc(204px + env(safe-area-inset-top)); }
 body.room #restart, body.room #again, body.room #harder, body.room #overDeeds, body.room #speed { display: none !important; }
