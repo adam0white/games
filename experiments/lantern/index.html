@@ -1445,7 +1445,8 @@ function menu() {
   if (!nightSaid) $('nightWhy').textContent = '';
   const best = bestOf(stage), top = whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER);
   $('about').textContent = [reborn ? t('rebornNight', { pct: Math.round(REBORN_PACE * Math.min(5, reborn) * 100), k: 10 * Math.min(5, reborn) }) : '', stage > NIGHTS ? t('nightBeyond') : ahead(stage), best ? t('bestPct', { n: best }) : ''].filter(Boolean).join(' ');
-  $('ready').textContent = '';
+  // Round twenty-two: with Random every night on, the night's kept roll waits here as chips, so the menu shows what Play will play.
+  { const k = beyondOpen() && V.random === 'on' ? rollKept(stage) : null; $('ready').replaceChildren(...(k ? [chipRow(k.pick, Mods.reward(k.pick, grant, stage), { night: stage })] : [])); }
   $('endlessNow').textContent = top ? t('bestN', { n: top }) : ''; $('endlessNow').hidden = !top;
   const high = whole(store.get('lantern-best-level'), 0, TOP), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: levelsCleared(high) }) : t('tower');
   $('anew').hidden = at <= 1 && !fl; $('anew').dataset.sure = ''; $('anew').textContent = t('anew');
@@ -2246,6 +2247,8 @@ function finish() {
   // Without a next night the card's main button is New roll, so the row holds Same roll and Keep this roll.
   $('wonNewRiver').hidden = Boolean(s.rolled && !nextNight); if (story && s.rolled && !nextNight) $('go').textContent = t('rollNew');
   $('keepRoll').hidden = !s.rolled || !story; keepRollShow(); $('rollNudges').hidden = !s.rolled || !story || Boolean(nextNight);
+  // Round twenty-two: Slightly easier or harder is off when no knob of the roll has a step that way left.
+  if (s.rolled) for (const [id, dir] of [['rollEasier', -1], ['rollHarder', 1]]) $(id).disabled = !Mods.nudge(s.pick, dir, rollSteps, () => 0.9, Object.keys(heldStats())).moved.length;
   if (story && s.rolled && won) rollForget();
   if (story && s.rolled && !s.rollLogged) { s.rollLogged = true; rollLog(s); }
   lastRollsShow(story && s.rolled);

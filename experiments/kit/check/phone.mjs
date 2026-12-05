@@ -1217,6 +1217,7 @@ const GAMES = {
       const kept22 = { ...seed, 'lantern:set:look_random': 'on', 'lantern-roll': JSON.stringify({ night: 50, knobs: '01', at: 1 }) };
       for (let i = 0; i < 2; i++) {
         await open22(kept22);
+        assert.deepEqual(await page.$$eval('#ready .kchip', cs => cs.map(c => c.classList.contains('total'))), [false, true], 'the menu shows the kept roll: its one knob, then its total');
         await page.click('#play'); await until(page, () => window.lanternState().playing, 'the kept roll');
         const kr = await page.evaluate(() => window.lanternState().modRun);
         assert.ok(kr.rolled && kr.tries === 0 && Object.keys(kr.pick).length === 1, `the kept roll plays (${JSON.stringify(kr.pick)})`);
