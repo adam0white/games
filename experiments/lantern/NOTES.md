@@ -3572,6 +3572,7 @@ of 8 on origin/main; mutations: `tierOf` giving 1 at ×1 fails the pins, a "Sure
 twenty-two` fails on origin/main (Back's row ends at 564 of 640) and with `rollKeep` a no-op. The base `lantern` check (pull
 requests, `PHONE_QUICK`) carries: a stored x4.5 reads ×4.5 at ×3 and plays ×3 at ×1, Sure+++, twelve new ticks with Finer steps,
 the night card's chips, the menu's kept roll, a kept roll that plays twice, the wobble sample, run start fields and tiles at ×0.7.
+Phone `lantern` (every WITH extra): 40 ok on chromium and 40 ok on webkit, code at 283940cc.
 `sim.js`, `policies.mjs` and `workers/` are unchanged against origin/main.
 `?v=` bumps: mods/index 8, words 35, sheet 3, roll 2, mods/draw 7, mods/bot 2, each knob module one up (tide 7; gale, moonless,
 drought, oneheart, restless, ice, skittish 6; pace 4; flame 4; hull 2; boulders 3), view3d 20, seen.js 1 (new); modes duet, flame, race,
