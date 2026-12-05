@@ -176,3 +176,22 @@ Asked which of Night Flock and Night Vine they would keep playing, the tester ch
 
 - **Haul, #292 answering #282 ("what was unclear in your first game with Coach?"):** "Why I won or lost". The end of a Haul game does not explain the result well enough. Haul's page is in `workers/crumbwar/public/haul/`, outside `experiments/` and `games/`, so a tester note does not change it. Recorded only. Left as a proposal: an end card that says the deciding moment in one line ("You lost the middle at 0:31 and never got it back"), and points by phase.
 - **Crumbwar, #297 answering #287 ("does the field still feel empty?"):** "the game just feels bad with bad graphics and bad animations and no thrill". This follows "boring" (#135) and the fuller-field change. Recorded only, for the same reason (`workers/crumbwar/`). Whether to keep, rework or drop Crumbwar is the owner's decision; nothing was changed.
+
+## 2026-12-05: Patch Zero is too much reading (tester t1, note #318, on the lab's ask #308)
+
+The lab asked t1 to judge Fracture Grid and Patch Zero, two games hosted on Google Playground, not in this repository. On Patch Zero, t1 (a second owner of the games) says:
+
+- The game is "currently horrible" as it stands. Each choice comes with long text, and players will not read it.
+- The difference between reporting a bug and keeping it secret is not clear. The tester could not tell what either choice does.
+- Each option should say in short words what it gains and what it costs.
+- At minimum, the game needs a tutorial level that shows what everything does. A full rewrite of the wording would be better.
+
+Patch Zero's source is not in this repository, so this run changed nothing in the game. Recorded only.
+
+### Left as a proposal (2026-12-05, note #318)
+
+For whoever builds Patch Zero:
+
+1. Cut every choice to one line plus a gain/cost pair, for example "Report: +score now, the bug is fixed / Keep secret: use it later, risk being caught". Put the long text behind a "more" tap.
+2. Make the first level a tutorial. It should have one bug, one report-or-keep choice, and show the result right after the choice.
+3. If reporting and keeping still feel alike after (1) and (2), merge them into one choice or make their results visibly different on screen.
