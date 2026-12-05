@@ -53,15 +53,40 @@ export function presetPut(raw, slot, k, x) {
 // ×3. A total inside the old band (×0.7 to ×2.5), nothing set, or a total under ×0.3: the old band.
 export const rollBand = x => (Number.isFinite(x) && x >= 0.3 && (x < 0.7 || x > 2.5) ? [Math.round(100 * x / 1.35) / 100, Math.round(100 * x * 1.35) / 100] : [0.7, 2.5]);
 
-// Round twenty-one (owner: "i think the knob-knobs dont work"): a row shows the value the run really uses under Knob stretch. realLabel
-// takes a step's listed label and how far the stretch moved its value (ratio, run / listed): the label's first number times the ratio to
-// three figures, or, for a label with no number (Sure, Tame), the label and the ratio after it. dec: the decimal mark ('.' or ',').
-export const sig = n => String(Number(Number(n).toPrecision(3)));
-export function realLabel(listed, ratio, dec = '.') {
-  const f = n => sig(n).replace('.', dec), m = /\d+(?:[.,]\d+)?/.exec(listed);
-  if (!m) return `${listed} ×${f(ratio)}`;
-  return listed.slice(0, m.index) + f(Number(m[0].replace(',', '.')) * ratio) + listed.slice(m.index + m[0].length);
+// A step's name on the sheet, the night card and the chips (M: mods/index.js; t: words.js t in lang). A half step (Finer steps) is named
+// by the two it sits between; else the module's label, a switch's on or off, ×n for an x code. Round twenty-two (owner: "Grip's Sure shows
+// \"Sure x ...\" which is useless"): a name is never followed by a multiplier; a step Knob stretch adds past a named end is named with
+// pluses (Sure+, Tame++).
+export function stepName(M, id, code, lang, t) {
+  const fmt = v => (lang === 'tr' ? String(v).replace('.', ',') : String(v));
+  const h = M.halfOf(id, code); if (h) return t('halfStep', { a: stepName(M, id, h[0], lang, t), b: stepName(M, id, h[1], lang, t) });
+  const m = M.byId[id], l = m.label?.(code);
+  if (l) return typeof l === 'string' ? fmt(l) : l[lang] ?? l.en;
+  if (M.SWITCH.includes(id)) return t(code === m.def ? 'optOff' : 'optOn');
+  if (code === 'off') return t('optOff');
+  return /^x[0-9.]+$/.test(code) ? `×${fmt(code.slice(1))}` : fmt(code);
 }
+
+// Round twenty-two (owner: "the list of modifiers (end screen or elsewhere) is just a text blurb, change that"): a pick as chips. items:
+// [{ id, code, f }] (f the step's factor in the pick). The most extreme max steps show, furthest from ×1 first; the rest wait behind +N.
+// pin: ids that always show (a nudged roll's moved knobs), ahead of the rest.
+export function chipsPlan(items, max = 4, pin = []) {
+  const far = (a, b) => Math.abs(Math.log(b.f)) - Math.abs(Math.log(a.f));
+  const by = [...items].sort((a, b) => Number(pin.includes(b.id)) - Number(pin.includes(a.id)) || far(a, b));
+  const cut = Math.max(max, by.filter(i => pin.includes(i.id)).length);
+  return by.length <= cut + 1 ? { shown: by, rest: [] } : { shown: by.slice(0, cut), rest: by.slice(cut) };
+}
+// A step's short name for a chip: a half step as its two ends with one dash (×5.7–5.4, Sure–Sure+), not the row's "{a} to {b}".
+export function chipName(M, id, code, lang, t) {
+  const h = M.halfOf(id, code);
+  if (!h) return stepName(M, id, code, lang, t);
+  const a = stepName(M, id, h[0], lang, t), b = stepName(M, id, h[1], lang, t);
+  return `${a}–${a.startsWith('×') ? b.replace(/^×/, '') : b}`;
+}
+export const chipTone = f => (f < 1 ? 'easy' : f > 1 ? 'hard' : 'even');
+// The honest mark of a roll (finding C: every random roll at high nights totalled under ×0, and all 14 rolls at ×5 or more sank in
+// seconds): burns (a total under ×0), long shot (the bot's check lasted under roll.js LONG_S), else pays. null when nothing is known.
+export const rollMark = (x, lasted, longS = 8) => (!Number.isFinite(x) ? null : x < 0 ? 'burns' : Number.isFinite(lasted) && lasted < longS ? 'long' : 'pays');
 
 // Round twenty-one: a roll's name from its total (words.js roll_<name>): under EASE it burns, then easy water, a coin flip, cursed, doomed.
 export const rollName = (x, ease = 0.2) => (!Number.isFinite(x) ? 'doomed' : x < ease ? 'free' : x < 0.8 ? 'gentle' : x < 1.6 ? 'flip' : x < 5 ? 'cursed' : 'doomed');
@@ -133,6 +158,12 @@ const B = {
   weird: '<path d="M4 20L15 9"/><path d="M15 3v3M18.5 4.5l-2 2M21 9h-3M18.5 13.5l-2-2M12 4.5l2 2"/><path d="M20 20h-6"/>',
   chevron: '<path d="M6 9l6 6 6-6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  burns: '<path d="M12 21c-4 0-6-3-6-6 0-4 4-6 4-11 3 2 4 5 4 7 1-1 2-2 2-4 2 2 2 5 2 8 0 3-2 6-6 6z"/><path d="M4 20L20 4"/>',
+  pays: '<path d="M12 3l5 9-5 9-5-9z"/><path d="M17 5h4M19 3v4"/>',
+  long: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
+  dawn: '<path d="M3 18h18M7 18a5 5 0 0 1 10 0"/><path d="M12 6v3M5.6 10.6l2 2M18.4 10.6l-2 2"/>',
+  sink: '<path d="M3 15c3 2 6 2 9 0s6-2 9 0"/><path d="M12 3v8M8 8l4 4 4-4"/>',
 };
 const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
 export const icon = id => svg(P[id] ?? P.dial);

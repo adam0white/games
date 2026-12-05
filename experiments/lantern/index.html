@@ -120,23 +120,58 @@
   .modRow .modMore { display: none; }
   /* Round twenty-one: a stretched step shows the value the run uses, its listed step struck through and small before it. A change of a
      knob for knobs pulses every row it moved. */
-  .modRow .val s { font-size: .82em; opacity: .55; margin-right: .25em; }
+  /* Round twenty-two: a knob's row reads name, step, price: the step sits beside the name, the price at the right after the ember mark,
+     with a link mark when another knob or the night changes it (the row's info says why). A tick Knob stretch added is a small round dot. */
+  .modRow[data-mod]:not(.sw) .knobHead { flex: 0 1 auto; }
+  .modRow[data-mod]:not(.sw) .val { flex: 1 1 auto; width: auto; min-width: 3.2em; text-align: left; padding-left: .2em; }
+  .modRow .x { display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px; width: auto; min-width: 4.4em; overflow: visible; } /* the ember and link icons beside ×1.45 need more than 4.4em */
+  .modRow .x svg { flex: none; width: 11px; height: 11px; opacity: .75; } .modRow .x svg:last-child:not(:first-child) { width: 13px; height: 13px; margin-left: 2px; color: #8fd3ff; opacity: 1; }
   .modRow.pulse > .head { animation: row-pulse .8s ease-out; }
   @keyframes row-pulse { 0% { background: #ffd9a066; } 100% { background: transparent; } }
-  /* Round twenty-one (owner: "make knob-knobs make that page slightly unstable"): #modes[data-unstable] 1 to 3 (extras.js unstable). Each
-     row's head line tilts and drifts slowly (transform only, so no box moves); a row under a finger or the focus holds still; ticks sit a
-     little off; at 3 the gauge flickers. Reduced motion: the rows stay tilted, still. */
-  #modes[data-unstable="1"] { --tilt: .5deg; --drift: 0px; } #modes[data-unstable="2"] { --tilt: 1deg; --drift: 1px; } #modes[data-unstable="3"] { --tilt: 1.8deg; --drift: 2px; }
-  #modes[data-unstable] .modRow > .head { animation: row-wobble 7s ease-in-out infinite alternate; }
-  #modes[data-unstable] .modRow:nth-child(3n+1) > .head { animation-duration: 5.3s; animation-delay: -1.7s; }
-  #modes[data-unstable] .modRow:nth-child(3n+2) > .head { animation-duration: 6.1s; animation-delay: -3.1s; animation-direction: alternate-reverse; }
-  #modes[data-unstable] .modRow:hover > .head, #modes[data-unstable] .modRow:focus-within > .head, #modes[data-unstable] .modRow:active > .head { animation-play-state: paused; }
-  @keyframes row-wobble { from { transform: rotate(calc(-1 * var(--tilt))) translateX(calc(-1 * var(--drift))); } to { transform: rotate(var(--tilt)) translateX(var(--drift)); } }
+  /* Round twenty-one (owner: "make knob-knobs make that page slightly unstable"): #modes[data-unstable] 1 to 3 (extras.js unstable).
+     Round twenty-two (owner: "I don't see wobbling"): round twenty-one tilted only each row's head line, at most 1.8 degrees and 2 px over
+     5 to 7 s, inside a row frame that stood still, so the sheet read as still. Now each row's frame (its border and fill, drawn by
+     ::before, which takes no taps) tilts and drifts plainly, and some rows slip and settle now and then; the head line sways from its left
+     end, so the knob's name (the info button) moves least and the − and + buttons and the slider do not move at all. A row under a finger
+     or the focus holds still. The ticks jitter, the gauge trembles. Reduced motion: no movement, but the frames sit askew at different
+     angles, the head lines sit tilted and the gauge sits cracked and offset, so the sheet still looks unsteady. */
+  #modes[data-unstable="1"] { --tilt: 1.2deg; --drift: 2px; --sway: .8deg; --sdrift: 1px; --slip: 3px; --jit: .6px; --tremble: .6px; }
+  #modes[data-unstable="2"] { --tilt: 2.4deg; --drift: 4px; --sway: 1.6deg; --sdrift: 2px; --slip: 6px; --jit: 1.2px; --tremble: 1.2px; }
+  #modes[data-unstable="3"] { --tilt: 4deg; --drift: 7px; --sway: 2.6deg; --sdrift: 4px; --slip: 10px; --jit: 2px; --tremble: 2px; }
+  #modes[data-unstable] #modList { overflow-x: clip; }
+  #modes[data-unstable] .modRow { position: relative; isolation: isolate; border-color: transparent; background: transparent; }
+  #modes[data-unstable] .modRow::before { content: ''; position: absolute; inset: -1px; z-index: -1; border: 1px solid #ffd9a055; border-radius: 12px; pointer-events: none; animation: row-wobble 3.4s ease-in-out infinite alternate; }
+  #modes[data-unstable] .modRow.on::before { border-color: #ffb45a; background: #ffb45a1f; }
+  #modes[data-unstable] .modRow:nth-child(3n+1)::before { animation-duration: 2.9s; animation-delay: -1.1s; }
+  #modes[data-unstable] .modRow:nth-child(3n+2)::before { animation-duration: 3.8s; animation-delay: -2.3s; animation-direction: alternate-reverse; }
+  #modes[data-unstable] .modRow:nth-child(4n+3)::before { animation: row-slip 6.5s ease-out infinite; }
+  #modes[data-unstable] .modRow:nth-child(8n+7)::before { animation-duration: 8.3s; animation-delay: -3.7s; }
+  #modes[data-unstable] .modRow > .head { transform-origin: 0 50%; animation: head-sway 2.7s ease-in-out infinite alternate; }
+  #modes[data-unstable] .modRow:nth-child(odd) > .head { animation-duration: 3.3s; animation-delay: -1.4s; animation-direction: alternate-reverse; }
+  #modes[data-unstable] .modRow:focus-within::before, #modes[data-unstable] .modRow:active::before, #modes[data-unstable] .modRow:focus-within > .head, #modes[data-unstable] .modRow:active > .head { animation-play-state: paused; }
+  @media (hover: hover) { #modes[data-unstable] .modRow:hover::before, #modes[data-unstable] .modRow:hover > .head { animation-play-state: paused; } }
+  @keyframes row-wobble { from { transform: rotate(calc(-1 * var(--tilt))) translate(calc(-1 * var(--drift)), 1px); } to { transform: rotate(var(--tilt)) translate(var(--drift), -1px); } }
+  @keyframes row-slip { 0%, 70% { transform: rotate(calc(-.4 * var(--tilt))); } 74% { transform: rotate(calc(1.5 * var(--tilt))) translate(var(--drift), var(--slip)); } 82% { transform: rotate(calc(-.6 * var(--tilt))) translateY(calc(-.3 * var(--slip))); } 90%, 100% { transform: rotate(calc(-.4 * var(--tilt))); } }
+  @keyframes head-sway { from { transform: rotate(calc(-1 * var(--sway))) translateX(calc(-1 * var(--sdrift))); } to { transform: rotate(var(--sway)) translateX(var(--sdrift)); } }
+  #modes[data-unstable] .track .ticks { animation: tick-jitter .45s steps(2, jump-none) infinite; }
+  #modes[data-unstable] .modRow:nth-child(even) .track .ticks { animation-duration: .6s; animation-direction: reverse; }
+  @keyframes tick-jitter { 0% { transform: translate(calc(-1 * var(--jit)), var(--jit)); } 100% { transform: translate(var(--jit), calc(-1 * var(--jit))); } }
   #modes[data-unstable="2"] .track .ticks i:nth-child(odd), #modes[data-unstable="3"] .track .ticks i:nth-child(odd) { transform: translateY(2px); }
   #modes[data-unstable="3"] .track .ticks i:nth-child(3n) { transform: translateX(2px); }
-  #modes[data-unstable="3"] #modGauge { animation: gauge-flicker 2.3s steps(2) infinite; }
+  #modes[data-unstable] #modGauge { animation: gauge-tremble .32s steps(3, jump-none) infinite; }
+  #modes[data-unstable="3"] #modGauge { animation: gauge-tremble .2s steps(3, jump-none) infinite, gauge-flicker 2.3s steps(2) infinite; }
+  @keyframes gauge-tremble { 0% { transform: translate(calc(-1 * var(--tremble)), 0) rotate(-.4deg); } 50% { transform: translate(var(--tremble), calc(-.5 * var(--tremble))); } 100% { transform: translate(0, var(--tremble)) rotate(.4deg); } }
   @keyframes gauge-flicker { 50% { opacity: .6; } }
-  @media (prefers-reduced-motion: reduce) { #modes[data-unstable] .modRow > .head, #modes[data-unstable="3"] #modGauge { animation: none; } #modes[data-unstable] .modRow:nth-child(odd) > .head { transform: rotate(var(--tilt)); } #modes[data-unstable] .modRow:nth-child(even) > .head { transform: rotate(calc(-1 * var(--tilt))); } }
+  @media (prefers-reduced-motion: reduce) {
+    #modes[data-unstable] .modRow::before, #modes[data-unstable] .modRow > .head, #modes[data-unstable] .track .ticks, #modes[data-unstable] #modGauge { animation: none !important; }
+    #modes[data-unstable] .modRow:nth-child(4n+1)::before { transform: rotate(var(--tilt)) translateX(var(--sdrift)); }
+    #modes[data-unstable] .modRow:nth-child(4n+2)::before { transform: rotate(calc(-.6 * var(--tilt))); }
+    #modes[data-unstable] .modRow:nth-child(4n+3)::before { transform: rotate(calc(.4 * var(--tilt))) translateY(var(--sdrift)); }
+    #modes[data-unstable] .modRow:nth-child(4n)::before { transform: rotate(calc(-1 * var(--tilt))) translateX(calc(-1 * var(--sdrift))); }
+    #modes[data-unstable] .modRow:nth-child(odd) > .head { transform-origin: 0 50%; transform: rotate(var(--sway)); }
+    #modes[data-unstable] .modRow:nth-child(even) > .head { transform-origin: 0 50%; transform: rotate(calc(-.7 * var(--sway))); }
+    #modes[data-unstable] #modGauge { transform: rotate(-.8deg) translateY(var(--tremble)); clip-path: polygon(-2% -300%, 47% -300%, 47% 0, 49% 70%, 52% 0, 52% -300%, 102% -300%, 102% 400%, 53% 400%, 53% 100%, 50% 30%, 48% 100%, 48% 400%, -2% 400%); }
+  }
   /* Round twenty-one: the reward's floor and ceiling as marks on the gauge, each with its value; they move with Reward floor and ceiling. */
   #modGauge > .lim { position: absolute; top: -4px; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: #ffe6bd; left: calc(var(--p, 0) * 100%); transition: left .2s; }
   #modGauge > .lim > em { position: absolute; top: 13px; font: 600 9px/1 system-ui, sans-serif; font-style: normal; color: #ffe6bd; white-space: nowrap; }
@@ -145,11 +180,25 @@
   /* Round twenty-one: a random roll shown before its river, over the frozen river: its name, total and wildest knobs. */
   #rollShow { position: fixed; left: 50%; top: calc(max(26%, 150px) + env(safe-area-inset-top)); z-index: 9; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 14px; background: #0b1421e6; border: 1px solid #ffb45a; color: #ffe6bd; pointer-events: none; max-width: calc(100vw - 32px); box-sizing: border-box; }
   #rollShow[hidden] { display: none; } #rollShow b { font-size: 22px; } #rollShow .name { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: .9; }
-  #rollShow ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
-  #rollShow li { display: flex; align-items: center; gap: 3px; white-space: nowrap; } #rollShow li svg { width: 20px; height: 20px; }
+  /* Round twenty-two: a pick as chips (chipRow): icon and step, cool for a step that pays less, warm for one that pays more, the total
+     an honest mark, and the total last; +N opens the rest (the theme's colour .chips are another thing). */
+  .kchips { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; margin: .25em 0 0; font-size: 13px; line-height: 1; }
+  .kchip { display: inline-flex; align-items: center; gap: 2px; padding: 3px 7px 3px 4px; border-radius: 11px; border: 1px solid #ffd9a044; background: #ffd9a010; color: #ffe6bd; white-space: nowrap; font: inherit; }
+  .kchip svg { flex: none; width: 15px; height: 15px; }
+  .kchip.easy { color: #8fd3ff; border-color: #8fd3ff66; background: #8fd3ff14; } .kchip.hard { color: #ffb45a; border-color: #ffb45a77; background: #ffb45a14; }
+  .kchip.total { font-weight: 600; padding-inline: 7px; } .kchip.total.hard { color: #ff8a3d; }
+  .kchip.moved { box-shadow: 0 0 0 2px #ffe6bd; }
+  .kchip.mark { border-style: dashed; } .kchip.mark.burns { color: #8fd3ff; } .kchip.mark.long, .kchip.mark.sink { color: #ff8a3d; } .kchip.mark.pays { color: #ffd36b; }
+  span.kchip.more { margin: 0; }
+  button.kchip.more, #card.result button.kchip.more { box-sizing: border-box; min-width: 36px; min-height: 0; height: 23px; margin: 0; padding: 0 8px; justify-content: center; cursor: pointer; position: relative; }
+  button.kchip.more::after { content: ''; position: absolute; inset: -9px -4px; }
+  #runChips { margin: .3em 0 0; } #runChips .rollWhat { display: block; font-size: .78em; opacity: .8; margin-bottom: 2px; }
+  #rollNudges:not([hidden]) { display: flex; justify-content: center; } #rollNudges button { min-width: 0; padding-inline: .8em; }
+  #lastRolls .kchips { justify-content: center; }
+  #modTotal .sink { display: inline-flex; align-items: center; gap: 2px; color: #ff8a3d; font-size: .72em; } #modTotal .sink svg { width: 14px; height: 14px; }
   #rollShow.burn { border-color: #8fd3ff; } #rollShow.hot b { color: #ff8a3d; }
   #lastRolls { font-size: .8em; opacity: .85; margin: .2em 0 0; } #lastRolls:empty { display: none; }
-  .modRow[data-mod]:not(.on):not(.sw) .x:not(:has(s)) { visibility: hidden; } /* a knob at its default pays ×1, which its step already says */
+  .modRow[data-mod]:not(.on):not(.sw) .x:not(.linked) { visibility: hidden; } /* a knob at its default pays ×1, which its step already says */
   .modRow .stepper { display: flex; align-items: center; gap: 2px; height: calc(44px * max(1, var(--tiles, 1))); }
   #modList .stepper button, #modList .tog, #modList .chip { zoom: var(--tiles, 1); }
   #modList .stepper button { flex: none; width: calc(44px / min(1, var(--tiles, 1))); min-width: 0; height: calc(44px / min(1, var(--tiles, 1))); min-height: 0; margin: 0; padding: 0; font-size: calc(1.15em / min(1, var(--tiles, 1))); line-height: 1; }
@@ -159,6 +208,7 @@
   .track::after { content: ''; position: absolute; top: 20px; height: 4px; border-radius: 2px; left: calc(13px + (100% - 26px) * var(--a)); width: calc((100% - 26px) * (var(--b) - var(--a))); background: var(--fill); }
   .track .ticks { position: absolute; left: 13px; right: 13px; top: 22px; height: 0; }
   .track .ticks i { position: absolute; width: 2px; height: 8px; margin: -4px 0 0 -1px; border-radius: 1px; background: #ffd9a066; }
+  .track .ticks i.new { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #8fd3ff; }
   .track .ticks i.def { width: 4px; height: 18px; margin: -9px 0 0 -2px; background: #ffe6bd; }
   .track input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 44px; margin: 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: pan-y; cursor: pointer; }
   .track input::-webkit-slider-runnable-track { height: 44px; background: transparent; border: 0; }
@@ -190,6 +240,7 @@
   #modInfo .slot { display: flex; align-items: center; gap: 6px; margin: 2px 0; } #modInfo .slotGo { flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 0 .8em; text-align: left; font-variant-numeric: tabular-nums; }
   #nightCard { margin: .4em 0 .6em; padding: .3em .6em; border: 1px solid #ffd9a022; border-radius: 12px; font-size: .8em; }
   #nightCard h3 { margin: 0 0 .2em; font-size: 1em; }
+  #ncChips { margin: 0 0 .3em; } #ncChips .kchips { box-sizing: border-box; height: 28px; flex-wrap: nowrap; justify-content: flex-start; overflow: auto hidden; scrollbar-width: none; } #ncChips .kchip { flex: none; }
   #ncRows { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .8em; row-gap: 1px; margin: 0; } #ncRows dt { opacity: .8; } #ncRows dd { margin: 0; text-align: right; } #ncRows dd.up { color: #ffd9a0; }
   #ncRows dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #modes .modBack { display: flex; justify-content: center; gap: .5em; } #modes .modBack button { margin: .3em 0; white-space: nowrap; }
@@ -202,6 +253,14 @@
     #modBar { height: 52px; } #modHeat { height: 48px; } #modTotal { height: 32px; font-size: 24px; line-height: 32px; }
   }
   .screen > div.below > p:has(> .back)::before { content: attr(data-more); position: absolute; left: 0; right: 0; bottom: 100%; padding: .15em 0; font-size: .75em; color: #ffd9a0; text-align: center; background: var(--strip, #05080f); pointer-events: none; }
+  /* Round twenty-two (owner: "Push the back button further down, move the More Below indicator, so we have a longer menu"): on the
+     Modifiers sheet Back sits on the safe area's bottom edge, and More below rides inside Back's row, at its right, instead of a line of
+     its own above it. The 60 px strip kept for the weird reset (.room) is gone there: the reset sits in Back's row at its left. Other
+     cards keep the line above Back: their Back rows hold two buttons (Settings: Back and Credits), with no room beside them. */
+  #modes > div { padding-bottom: 0; }
+  #modes > div > p:has(> .back) { box-sizing: border-box; min-height: calc(56px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: center; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #modes .modBack button { margin: 0; }
+  #modes > div.below > p:has(> .back)::before { top: 0; bottom: 0; left: auto; right: 0; display: flex; align-items: center; justify-content: flex-end; max-width: calc(50% - 3.4em); padding: 0 .3em; text-align: right; line-height: 1.1; background: none; }
   body:is([data-bare="1"], [data-bare="2"], [data-bare="3"], [data-bare="4"]) #reedGlow { visibility: hidden; } /* round seventeen: Bare night hides, a screen reader still reads */
   body:is([data-bare="2"], [data-bare="3"], [data-bare="4"]) :is(#say, #warn, #tip) { opacity: 0 !important; }
   body:is([data-bare="3"], [data-bare="4"]) :is(#hearts, #fuelRow, #dawnBar, #modHud) { opacity: 0 !important; }
@@ -439,7 +498,9 @@
   /* Round nineteen (a code review: Menu tiles ×0.7 made the steppers' buttons 31 px): below ×1 each button grows by the inverse of the
      zoom, so no tap target falls under 40 px at any tile size. A tile keeps its own height where that is more (--tileFloor; the phone
      check on WebKit, 390x664: a 52 px tile at ×0.7 was 36 px). At ×1 and above nothing changes. */
-  #menu .groups { --tileFloor: calc(40px / min(1, var(--tiles, 1))); }
+  #menu .groups { --tileFloor: calc(44px / min(1, var(--tiles, 1))); }
+  /* Round twenty-two (lab data: a tap meant for the menu landed on How to play with Menu tiles at ×0.7): every target stays 44 px at any tile
+     size, and the gap between tiles 6 px (below). */
   #menu .groups button { min-height: max(54px, var(--tileFloor)); }
   #weird { all: initial; position: fixed !important; left: max(8px, env(safe-area-inset-left)) !important; bottom: max(8px, env(safe-area-inset-bottom)) !important; z-index: 2147483000 !important; display: grid !important; place-items: center !important; box-sizing: border-box !important; width: 44px !important; height: 44px !important; padding: 0 !important; border-radius: 50% !important; font: 15px/1 Georgia, 'Times New Roman', serif !important; color: #1a1006 !important; background: #ffd27a !important; border: 2px solid #1a1006 !important; transform: none !important; filter: none !important; zoom: 1 !important; cursor: pointer !important; white-space: nowrap !important; }
   /* Round nineteen (a code review: the reset control sat over the menu's Details and Privacy links with the menu upside down): while it
@@ -449,6 +510,8 @@
   /* Round twenty: the Modifiers sheet keeps that strip whenever a weird knob is on the sheet (sheetBuild, .room), so turning one there
      never resizes the sheet under the player's finger. */
   #modes.room { padding-bottom: calc(60px + env(safe-area-inset-bottom)); } #modes.room > div { max-height: calc(100dvh - 60px - env(safe-area-inset-bottom)); }
+  /* Round twenty-two: the strip goes on the Modifiers sheet; the reset sits in Back's row there (near the top of this style). */
+  #modes.room { padding-bottom: 0; } #modes.room > div { max-height: 100dvh; }
   /* Upside down, the menu's Details and Privacy targets, which grow 28 px up out of the notice, grow down instead. */
   body.weirdOn[data-menuflip=on] #menu { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
   #weird svg { display: block !important; width: 24px !important; height: 24px !important; fill: none !important; stroke: #1a1006 !important; stroke-width: 2.2px !important; filter: none !important; transform: none !important; }
@@ -502,6 +565,8 @@
   #menu.expanded #menuTools { order: 1; display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
   #menu.expanded :is(#about, #ready) { order: 2; }
   #menu.expanded .groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 0; margin: 0; }
+  /* Round twenty-two: the menu tiles' gap (6 px, 8 px on the short menu) holds at any Menu tiles step (the gap grows by the inverse of the zoom). */
+  #menu.expanded .groups { gap: calc(6px / min(1, var(--tiles, 1))); } #menu:not(.expanded) .groups { gap: calc(8px / min(1, var(--tiles, 1))); }
   #menu.expanded .foot { display: flex; gap: 6px; margin: 0; }
   #menu.expanded .foot button { flex: 1 1 0; box-sizing: border-box; min-width: 0; min-height: 44px; margin: 0; padding: .2em .4em; font-size: .85em; line-height: 1.15; border-color: #ffd9a044; }
   #menu.expanded #viewNote { margin: 0; }
@@ -665,7 +730,7 @@
 <div id="steerWords" hidden></div>
 <div id="flash"></div>
 <div id="reveal" aria-hidden="true"><i></i><b></b></div>
-<div id="rollShow" role="status" hidden><span class="name"></span><b></b><ul></ul></div>
+<div id="rollShow" role="status" hidden><span class="name"></span><b></b><span class="kchips"></span></div>
 <div id="look" aria-label="Tap to go back to the shop" data-i18n-aria="lookBack"></div>
 <button id="pause" aria-label="Pause" data-i18n-aria="pause"></button><canvas id="hudOver" aria-hidden="true"></canvas>
 <button id="weird" type="button" hidden></button>
@@ -679,7 +744,7 @@
   <p id="nightWhy" class="hint menuOption" role="status"></p>
   <!-- Round fifteen: the one-time 3D offer sits under Play, so the night lines below it never move its buttons. -->
   <p id="sideOffer" class="menuOption" hidden><span data-i18n="side3d"></span> <button id="side3dYes" class="small" data-i18n="side3dYes">Try 3D</button> <button id="side3dNo" class="small" data-i18n="side3dNo">Keep 2D</button></p>
-  <div id="dareCard" hidden><p id="dareText"></p><div id="menuDareAsk"></div><div class="dareActions"><button id="dareGo" class="main"></button><button id="dareAgain" class="main" hidden data-i18n="dareAgain">Play the dare again</button><a id="ordinaryPlay" href="./" data-i18n="ordinaryPlay">Play Lantern</a></div><div id="menuDareShare"></div></div>
+  <div id="dareCard" hidden><p id="dareText"></p><p id="dareChips" hidden></p><div id="menuDareAsk"></div><div class="dareActions"><button id="dareGo" class="main"></button><button id="dareAgain" class="main" hidden data-i18n="dareAgain">Play the dare again</button><a id="ordinaryPlay" href="./" data-i18n="ordinaryPlay">Play Lantern</a></div><div id="menuDareShare"></div></div>
   <p id="moreRow"><button id="moreOptions" aria-controls="menuTools" aria-expanded="false" data-i18n="moreOptions">More</button></p>
   <p id="about" class="menuOption"></p>
   <p id="ready" class="menuOption"></p>
@@ -722,7 +787,7 @@
   <div id="modBar" class="heat-even"><div id="modHeat"><p id="modTotal" role="status"></p><i id="modGauge"><i id="modBurn"></i><i id="modFloorMark" class="lim"><em></em></i><i id="modCapMark" class="lim"><em></em></i><b></b></i></div><span id="modTools"><button id="modsSurprise" class="ico" type="button"></button><button id="modsPresets" class="ico" type="button" aria-expanded="false"></button><button id="modsLayout" class="ico" type="button"></button><button id="modsClear" class="ico" type="button"></button></span></div>
   <div id="modList"></div>
   <div id="modInfo" hidden><button id="modInfoClose" class="ico" type="button"></button><b id="modInfoHead"></b><div id="modInfoBody"></div></div>
-  <div id="nightCard"><h3 id="ncHead"></h3><dl id="ncRows"></dl></div>
+  <div id="nightCard"><h3 id="ncHead"></h3><p id="ncChips"></p><dl id="ncRows"></dl></div>
   <div id="retired" hidden><p class="opt"><button id="tower">Tower climb</button><button id="anew" hidden>New climb from level 1</button></p>
     <p class="opt"><button class="mode" data-mode="tide" data-i18n="modeTide">Lantern Tide</button></p><p class="opt"><button class="mode" data-mode="spark" data-i18n="modeSpark">Lantern Spark</button></p><p class="opt"><button class="mode" data-mode="duet" data-i18n="modeDuet">Lantern Duet</button></p></div>
   <p class="modBack"><button class="back" data-i18n="back">Back</button></p>
@@ -785,13 +850,13 @@
   <p><button id="boardPlay" class="main">Play the endless river</button></p>
   <p><button class="back" data-i18n="back">Back</button></p>
 </div></div>
-<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="sub"></p><p id="bankParts" class="hint" hidden></p><p id="nextGoal" class="hint" hidden></p><p id="modeNew" hidden><span id="modeNewText"></span><button id="modeNewGo" type="button"></button></p>
+<div id="card" class="screen"><div><button id="pauseLanguage" class="language" hidden></button><div id="resultInfo"><h1 id="title"></h1><p id="line"></p><p id="runChips" hidden></p><p id="sub"></p><p id="bankParts" class="hint" hidden></p><p id="nextGoal" class="hint" hidden></p><p id="modeNew" hidden><span id="modeNewText"></span><button id="modeNewGo" type="button"></button></p>
   <ul id="resultDetails" hidden data-i18n-aria="resultDetails">
     <li id="resultTime"></li><li id="resultEmbers"></li><li id="resultGrazes"></li>
     <li id="resultHearts"></li><li id="resultBest"></li>
   </ul></div><div id="resultActions">
   <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button></p>
-  <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button><button id="keepRoll" type="button" hidden data-i18n="keepRoll">Keep this roll</button></p><p id="lastRolls" aria-label=""></p>
+  <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button><button id="keepRoll" type="button" hidden data-i18n="keepRoll">Keep this roll</button></p><p id="rollNudges" hidden><button id="rollEasier" type="button" data-i18n="rollEasier">Slightly easier</button><button id="rollHarder" type="button" data-i18n="rollHarder">Slightly harder</button></p><p id="lastRolls" aria-label=""></p>
   <p id="dareRow" hidden><span id="resultDareAsk"></span><span id="dareAsk" hidden><label for="dareName" data-i18n="dareYou">Your name (optional)</label><br><input id="dareName" maxlength="16" autocomplete="nickname" enterkeyhint="send"><br></span><button id="dareSend" aria-describedby="dareSame">Dare a friend</button><br><span class="hint" id="dareSame" data-i18n="dareSame">Same river, same hearts.</span><br><span id="resultDareShare"></span><span class="hint" id="dareNote" aria-live="polite"></span><input id="dareUrl" readonly hidden aria-label="Dare link" data-i18n-aria="dareLinkLabel"></p>
   <div id="ask" hidden><p id="askText" data-i18n="ask"></p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote" role="status"></p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
   <p><button id="toMenu">Menu</button><button id="toHome" hidden data-i18n="menu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
@@ -818,12 +883,14 @@ import * as Unlocks from './unlocks.js?v=4';
 // Round eighteen-B: looks, sounds, toys and the knobs past the last night (extras.js).
 import * as Extras from './extras.js?v=4';
 // Round twenty: the Modifiers sheet's icons, the total's heat, saved setups.
-import * as Sheet from './sheet.js?v=2';
+import * as Sheet from './sheet.js?v=3';
 // round twenty-one: a roll of Random every night is checked by the bot before its river
-import * as Roll from './roll.js?v=1';
+import * as Roll from './roll.js?v=2';
 // round sixteen: modifiers on story nights (NOTES "Round sixteen")
-import * as Mods from './mods/index.js?v=7';
-import { marks as modMarks } from './mods/draw.js?v=6';
+import * as Mods from './mods/index.js?v=8';
+import { marks as modMarks } from './mods/draw.js?v=7';
+import { seenTracker } from './seen.js?v=1';
+const seen2d = seenTracker();
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
@@ -831,7 +898,7 @@ import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
 // every word the player sees, in English and Turkish
-import { t, lang, setLang, apply, langs } from './words.js?v=34';
+import { t, lang, setLang, apply, langs } from './words.js?v=35';
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -1328,7 +1395,7 @@ async function setView(v, keep = true) {
   if (!VIEWS.includes(v)) v = '2d';
   if (keep) noteView('');
   if (v !== '2d' && !R3) {
-    loading3 ??= import('./view3d.js?v=19').then(m => m.createRenderer(canvas3)).catch(() => null);
+    loading3 ??= import('./view3d.js?v=20').then(m => m.createRenderer(canvas3)).catch(() => null);
     const made = await loading3;
     if (pick !== viewPick) return;
     if (!made || made.errors.length) { loading3 = null; noteView('viewNoStart'); return; }
@@ -1365,6 +1432,8 @@ function menu() {
     $('dareGo').textContent = done ? t('dareSendBack') : dareT('darePlayNamed', dare);
     $('dareGo').setAttribute('aria-label', done ? t('dareSendBack') : t(dawnTarget(dare) ? 'dareAriaMatch' : pctDare(dare) ? 'dareAriaNight' : 'dareAria', { n: dare.score }));
     $('dareText').textContent = [dareCaption(dare), !done && dawnTarget(dare) ? dareT('dareMatch', dare) : '', done ? ownDareScore(done.n, dare) + ' ' + dareGap(done.n, dare) : ''].filter(Boolean).join(' ');
+    // Round twenty-two: a dare's knobs as chips.
+    { const dc = $('dareChips'), has = Object.keys(dare.mods ?? {}).length > 0; dc.hidden = !has; dc.replaceChildren(...(has ? [chipRow(dare.mods, Mods.reward(dare.mods, null, dare.night ?? null))] : [])); }
     $('dareAgain').hidden = !done;
   }
   $('rival').hidden = $('tutSkip').hidden = true;
@@ -1378,7 +1447,8 @@ function menu() {
   if (!nightSaid) $('nightWhy').textContent = '';
   const best = bestOf(stage), top = whole(store.get('lantern-best-endless'), 0, Number.MAX_SAFE_INTEGER);
   $('about').textContent = [reborn ? t('rebornNight', { pct: Math.round(REBORN_PACE * Math.min(5, reborn) * 100), k: 10 * Math.min(5, reborn) }) : '', stage > NIGHTS ? t('nightBeyond') : ahead(stage), best ? t('bestPct', { n: best }) : ''].filter(Boolean).join(' ');
-  $('ready').textContent = '';
+  // Round twenty-two: with Random every night on, the night's kept roll waits here as chips, so the menu shows what Play will play.
+  { const k = beyondOpen() && V.random === 'on' ? rollKept(stage) : null; $('ready').replaceChildren(...(k ? [chipRow(k.pick, Mods.reward(k.pick, grant, stage), { night: stage, opens: false, max: 3 })] : [])); }
   $('endlessNow').textContent = top ? t('bestN', { n: top }) : ''; $('endlessNow').hidden = !top;
   const high = whole(store.get('lantern-best-level'), 0, TOP), at = towerAt(); const fl = towerFloor(); $('tower').textContent = at > 1 || fl ? t(fl ? 'towerGoOnFloor' : 'towerGoOn', { tag: tag(at), f: fl }) : high ? t('towerBest', { what: levelsCleared(high) }) : t('tower');
   $('anew').hidden = at <= 1 && !fl; $('anew').dataset.sure = ''; $('anew').textContent = t('anew');
@@ -1428,11 +1498,7 @@ function shop(text) {
   const had = box.contains(document.activeElement) ? document.activeElement : null, packAt = had ? [...box.children].indexOf(had.closest('.pack')) : -1;
   const sel = had && (['stat', 'pack', 'item', 'switch', 'test'].map(k => had.dataset[k] !== undefined ? `[data-${k}="${had.dataset[k]}"]` : '').find(Boolean) || (had.id ? `#${had.id}` : ''));
   box.textContent = '';
-  // Round eighteen-A: stats are easy steps on the Modifiers sheet now; the shop says where they went and opens it.
-  const sdiv = document.createElement('div'); sdiv.className = 'pack'; const sname = document.createElement('b'); sname.textContent = t('statsHead'); const moved = document.createElement('small'); moved.textContent = t(Object.values(grant).some(v => v > 0) ? 'statsMovedKept' : 'statsMoved');
-  const go = document.createElement('button'); go.className = 'small'; go.id = 'statsToModes'; go.textContent = t('statsMovedGo'); go.addEventListener('click', () => { if (!busy) show('modes'); });
-  sdiv.append(sname, moved, go);
-  box.append(sdiv);
+  // Round twenty-two (owner: "Remove the stats notice in shop and from How it works"): the shop no longer says where the stats went.
   { // rebirth: shown as a goal until it is open, then as a button that asks twice
     const r = document.createElement('div'); r.className = 'pack reborn'; const rn = document.createElement('b'); rn.textContent = reborn ? t('rebirthHeadStars', { stars: '★'.repeat(Math.min(5, reborn)) }) : t('rebirthHead'); const rs = document.createElement('small'); r.append(rn, rs);
     if (!ripe()) rs.textContent = t('rebirthGoal', { found: found(), all: ALL, nights: NIGHTS, opened }) + (reborn ? ' ' + t('rebirthNow', { n: 25 * reborn }) : '');
@@ -1446,6 +1512,8 @@ function shop(text) {
         bank = 0; store.set('lantern-bank', 0); start = pickStart(); store.set('lantern-start', start); owned = new Set(BASE()); store.set('lantern-owned', '[]');
         worn = { boat: 'oak', water: 'blue', flame: 'amber' }; store.set('lantern-worn', JSON.stringify(worn)); off = new Set(); store.set('lantern-off', '[]'); crashOn = []; store.set('lantern-crash', '[]'); winOn = []; store.set('lantern-win', '[]');
         opened = stage = 1; store.set('lantern-night', 1); store.set('lantern-tower-at', 1); store.set('lantern-tower-floor', 0);
+        // Round twenty-two: a kept roll is for the night it was rolled on; after a rebirth it would wait for that night again.
+        rollForget();
         rec.event('rebirth', { rebirths: reborn });
         const fl = $('flash'); fl.style.transition = 'none'; fl.style.background = '#ffe08a'; fl.style.opacity = 1; void fl.offsetWidth; fl.style.transition = 'opacity 1.8s ease-out'; fl.style.opacity = 0;
         audio(); [392, 523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => setTimeout(() => tone(f, 1.2, 0.08, 'triangle'), i * 110));
@@ -1503,7 +1571,8 @@ function shop(text) {
     hinted ||= owns;
     div.append(name, row, pick, ...again ? [again] : [], buy); box.append(div);
   }
-  box.append(sdiv, box.querySelector('.pack.reborn')); // the things to find come first, then stats and rebirth (third blind pair, 2026-12-01)
+  // The things to find come first, then rebirth (third blind pair, 2026-12-01; round twenty-two: the stats notice that stood between is gone).
+  box.append(box.querySelector('.pack.reborn'));
   if (document.getElementById('notes-button')) { // tester tools: only in a browser that opened a tester's private link; to be removed before launch
     const tools = document.createElement('div'); tools.className = 'pack test'; const tn = document.createElement('b'); tn.textContent = t('testHead'); const tw = document.createElement('small'); tw.className = 'once'; tw.textContent = t('testWarn'); tools.append(tn, tw);
     for (const [id, label, act] of [['embers', t('testEmbers'), () => { liveBank(); bank += 500; store.set('lantern-bank', bank); return t('testEmbersDone'); }],
@@ -1864,7 +1933,7 @@ function begin({ replay, challenge = null } = {}) {
   drawRival();
   practiceFinished = false;
   $('card').classList.remove('story-loss', 'won');
-  $('sameRiver').hidden = $('riverRetries').hidden = $('dareRow').hidden = true; // round nine: the pause card never carries the last card's offer
+  $('sameRiver').hidden = $('riverRetries').hidden = $('dareRow').hidden = $('runChips').hidden = true; // round nine: the pause card never carries the last card's offer
   if (!tower) fromFloor = 0; else if (fromFloor) startAt(s, fromFloor); // part-way up the level (note #142)
   song?.start(s.seed); // a new tune for each river; today's river has the same tune for everyone
   if (endless && !tower && !challenge) boardTicket(); else ticket = null; // a dare never takes a board ticket
@@ -1879,8 +1948,11 @@ function begin({ replay, challenge = null } = {}) {
   // Round eighteen-B: a dare plays the knobs for knobs at their defaults; Random every night draws a new stack for a story night.
   const metaWas = Mods.meta(); if (challenge) Mods.setMeta(Mods.META_DEF);
   // Round twenty-one: a roll is checked by the bot on this river's seed first (roll.js); Same roll (a replay of a rolled run) keeps it.
-  const roll = story && !challenge && !replay && beyondOpen() && V.random === 'on' ? rollNight(runSeed, runNight, abilities) : null, rolled = roll?.pick ?? null;
-  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : rolled ?? modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.rolled = Boolean(rolled) || Boolean(replay?.rolled); s.rollTries = roll?.tries ?? 0; s.reward = Mods.reward(run.pick, story && !challenge ? grant : null, story ? runNight : null);
+  // Round twenty-two (owner: "save the current roll so it doesn't reset upon going back to the menu"): the night's roll is kept
+  // (lantern-roll) until New roll or dawn, so the menu and a reload play it again.
+  const roll = story && !challenge && !replay && beyondOpen() && V.random === 'on' ? rollKept(runNight) ?? rollNight(runSeed, runNight, abilities, rollRule()) : null, rolled = roll?.pick ?? null;
+  if (roll && !roll.kept) rollKeep(runNight, roll.pick);
+  run = Mods.startRun(s, story ? (challenge ? challenge.mods ?? {} : replay ? replay.pick ?? replay.mods ?? {} : rolled ?? modPick()) : {}); s.mods = run.ids; s.pick = run.pick; s.rolled = Boolean(rolled) || Boolean(replay?.rolled); s.rollTries = roll?.tries ?? 0; s.moved = replay?.moved ?? []; s.rollLasted = s.rolled ? Roll.survives(s.seed, runNight, run.pick, Roll.LONG_S, abilities, rollRule()) : null; s.reward = Mods.reward(run.pick, story && !challenge ? grant : null, story ? runNight : null);
   // round seventeen: a pick of knob steps
   s.pushed = story && !metaPlain(Mods.meta()); if (challenge) Mods.setMeta(metaWas); toys.paint.length = toys.trail.length = 0; toys.duck = null;
   duetFingers.clear(); $('modSpark').hidden = !run.ids.includes('spark'); $('modHud').hidden = !run.ids.length;
@@ -1908,7 +1980,7 @@ function begin({ replay, challenge = null } = {}) {
   }
   floor = fromFloor;
   const river = challenge || replay ? (s.gentle ? 'gentle' : 'classic') : riverRule();
-  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), mods: Mods.label(s.pick), reward: s.reward, ...(story && Object.values(grant).some(v => v > 0) ? { granted: STAT.filter(id => grant[id] > 0).map(id => `${id}${grant[id]}`).join('+') } : {}), light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short' }); // the rule this run used (a fixed-rule run can differ from the settings)
+  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), mods: Mods.label(s.pick), reward: s.reward, ...(story && Object.values(grant).some(v => v > 0) ? { granted: STAT.filter(id => grant[id] > 0).map(id => `${id}${grant[id]}`).join('+') } : {}), light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short', ...runFacts(runSeed) }); // the rule this run used (a fixed-rule run can differ from the settings)
 }
 // The gentle river (the lab's own change, 2026-11-27; NOTES.md): play records showed new players ending their first runs on the bank
 // within seconds. On story nights a gentle river's banks push the boat back and dim the flame a little; rocks, ice and the dark are as
@@ -2162,7 +2234,8 @@ function finish() {
       $('go').textContent = t('playNight', { n: nextNight });
     } else $('go').textContent = t('newRiver');
   }
-  if (!mod && s.mods?.length) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: totalX(runX()) })}`; // round sixteen: the stack and its multiplier
+  // Round twenty-two: the stack and its multiplier as chips.
+  runChipsShow(!mod && s.mods?.length, runX(), rollMarkOf(s));
   // Round seventeen: the dawn card names what this dawn opened, a mode or the modifiers (each by name).
   const newMods = Mods.MODS.filter(m => !modsBefore.includes(m.id) && modOpen(m.id)).map(m => m.id);
   // Round eighteen-B: a dawn that opened a look, a wider range or the beyond group names it in one line, with Try it.
@@ -2175,7 +2248,10 @@ function finish() {
   $('wonNewRiver').textContent = t(s.rolled ? 'rollNew' : 'newRiver'); $('wonSameRiver').textContent = t(s.rolled ? 'rollSame' : 'sameRiver');
   // Without a next night the card's main button is New roll, so the row holds Same roll and Keep this roll.
   $('wonNewRiver').hidden = Boolean(s.rolled && !nextNight); if (story && s.rolled && !nextNight) $('go').textContent = t('rollNew');
-  $('keepRoll').hidden = !s.rolled || !story; keepRollShow();
+  $('keepRoll').hidden = !s.rolled || !story; keepRollShow(); $('rollNudges').hidden = !s.rolled || !story || Boolean(nextNight);
+  // Round twenty-two: Slightly easier or harder is off when no knob of the roll has a step that way left.
+  if (s.rolled) for (const [id, dir] of [['rollEasier', -1], ['rollHarder', 1]]) $(id).disabled = !Mods.nudge(s.pick, dir, rollSteps, () => 0.9, Object.keys(heldStats()), q => Mods.reward(q, grant, s.stage)).moved.length;
+  if (story && s.rolled && won) rollForget();
   if (story && s.rolled && !s.rollLogged) { s.rollLogged = true; rollLog(s); }
   lastRollsShow(story && s.rolled);
   // A dare on every card a link can carry (story nights, today's river, the tower, the endless river), and none for a result its reader would refuse (dare-river.js).
@@ -2791,11 +2867,34 @@ $('go').addEventListener('click', () => {
 function retryStory(same) {
   if (screen !== 'card' || paused) return;
   stage = s.stage;
+  if (!same && s.rolled) rollForget();
   begin(same ? { replay: s } : undefined);
+}
+// Round twenty-two: the night's kept roll (lantern-roll, new key: JSON { night, knobs, at }, knobs a ?knobs= text so a roll made under
+// other unlocks or another Knob stretch still reads). A kept roll for another night is not used; a stat step the save holds stays in.
+const ROLL_KEY = 'lantern-roll';
+function rollKept(night) {
+  const v = store.json(ROLL_KEY, null);
+  if (!v || typeof v !== 'object' || Number(v.night) !== night || typeof v.knobs !== 'string') return null;
+  const pick = Mods.pick({ ...Mods.unknobs(v.knobs), ...heldStats() });
+  return Object.keys(pick).length ? { pick, tries: 0, kept: true } : null;
+}
+const rollKeep = (night, pick) => store.set(ROLL_KEY, JSON.stringify({ night, knobs: Mods.knobs(pick), at: Date.now() }));
+const rollForget = () => store.set(ROLL_KEY, 'null');
+// Slightly easier or harder: the same river with two or three of the roll's knobs one step easier or harder (Mods.nudge); the reveal
+// lights the chips that moved. The nudged roll becomes the night's kept roll.
+function rollNudge(dir) {
+  if (screen !== 'card' || paused || !s.rolled) return;
+  const held = heldStats(), n = Mods.nudge(s.pick, dir, id => rollSteps(id), Math.random, Object.keys(held), q => Mods.reward(q, grant, s.stage));
+  stage = s.stage; rollKeep(s.stage, n.pick);
+  rec.event('rollNudge', { dir, pick: Mods.label(n.pick), moved: n.moved.join('+') });
+  begin({ replay: { ...s, pick: n.pick, rolled: true, moved: n.moved } });
 }
 $('sameRiver').addEventListener('click', () => retryStory(true));
 $('wonSameRiver').addEventListener('click', () => retryStory(true));
 $('wonNewRiver').addEventListener('click', () => retryStory(false));
+$('rollEasier').addEventListener('click', () => rollNudge(-1));
+$('rollHarder').addEventListener('click', () => rollNudge(1));
 // Round twenty-one: Keep this roll saves the roll into the first empty saved setup; with none empty it says so and saves nothing.
 const freeSlot = () => Sheet.presetsOf(read(PRESET_KEY)).findIndex(e => !e);
 function keepRollShow() { const b = $('keepRoll'), i = freeSlot(); if (b.dataset.kept === String(s.seed)) return; delete b.dataset.kept; b.disabled = i < 0; b.textContent = t(i < 0 ? 'keepRollFull' : 'keepRoll'); }
@@ -2810,7 +2909,11 @@ const rollsOf = () => { const v = store.json(ROLLS_KEY, []); return Array.isArra
 function rollLog(st) { store.set(ROLLS_KEY, JSON.stringify([{ x: Math.round(100 * st.reward) / 100, dawn: st.over === 'dawn' }, ...rollsOf()].slice(0, 5))); }
 function lastRollsShow(on) {
   const p = $('lastRolls'), rows = on ? rollsOf() : [];
-  p.textContent = rows.length ? `${t('lastRolls')} ${rows.map(e => `×${fmtX(e.x)}${e.dawn ? ' ☀' : ' ✕'}`).join('  ')}` : '';
+  // Round twenty-two: each roll a chip, its total and whether it reached dawn (sun) or sank (a cross).
+  p.textContent = ''; if (!rows.length) return;
+  const box = el('span', 'kchips'), w = el('small'); w.textContent = t('lastRolls');
+  for (const e of rows) { const c = el('span', `kchip total ${Sheet.chipTone(Number(e.x) <= 0 ? 0.5 : Number(e.x))}`); c.textContent = `×${fmtX(e.x)}`; c.insertAdjacentHTML('beforeend', Sheet.button(e.dawn ? 'dawn' : 'close')); c.setAttribute('aria-label', `×${fmtX(e.x)}, ${t(e.dawn ? 'rollDawn' : 'rollSank')}`); box.append(c); }
+  p.append(w, box);
 }
 $('skipCrash').addEventListener('click', () => {
   if (screen !== 'play' || playing || $('skipCrash').hidden || !(crash || s.over === 'dawn')) return;
@@ -2915,8 +3018,8 @@ function weirdShow() {
   if (want && w.getAttribute('aria-label') !== t('weirdReset')) { w.innerHTML = Sheet.button('weird'); w.setAttribute('aria-label', t('weirdReset')); w.title = t('weirdReset'); }
 }
 $('weird').addEventListener('click', () => {
-  for (const id of Extras.WEIRD) opts.set(`look_${id}`, Extras.ALL[id].def);
-  looksApply(); weirdShow(); rec.event('weirdReset', {});
+  bulk('weirdReset', {}, () => { for (const id of Extras.WEIRD) opts.set(`look_${id}`, Extras.ALL[id].def); });
+  looksApply(); weirdShow();
   if (screen === 'modes') modSheet(); else if (screen === 'menu') menu();
 });
 // Random every night: each open knob at one of its open steps (its default among them), knobs that clash with one already drawn left out.
@@ -2924,17 +3027,19 @@ $('weird').addEventListener('click', () => {
 // step the player holds (a bought level) stays in every roll, and the roll goes round it.
 function rollSteps(id) {
   const m = Mods.byId[id], full = modOpen(id), easy = Mods.easyCodes(id); if (!full && !easy.length) return [];
-  return Mods.ladder(id, full ? Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()) : Mods.codes(id).filter(c => c === m.def || easy.includes(c)));
+  return Mods.ladder(id, full ? Unlocks.stepsOpen(id, Mods.steps(id), dawnsReached()) : Mods.codes(id).filter(c => c === m.def || easy.includes(c)));
 }
 // Round twenty-one: a stat step this save bought (free, ×1); Surprise me keeps it, and the roll reveal leaves it out.
-const boughtStep = (id, code) => { const g = Mods.grantOf(id, code); return !!g && (grant?.[g[0]] ?? 0) >= g[1]; };
+function boughtStep(id, code) { const g = Mods.grantOf(id, code); return !!g && (grant?.[g[0]] ?? 0) >= g[1]; }
 const heldStats = () => Object.fromEntries(Mods.MODS.filter(m => Mods.grantOf(m.id, modCode(m.id))).map(m => [m.id, modCode(m.id)]));
 function randomPick(rand = Math.random) {
   const held = heldStats();
   return Mods.pick({ ...Mods.rollPick(id => (held[id] ? [] : rollSteps(id)), rand, V.wild), ...held });
 }
-function rollNight(seed, night, abilities) {
-  const held = heldStats(), r = Roll.rollNight(seed, night, id => (held[id] ? [] : rollSteps(id)), Math.random, V.wild, abilities, grant);
+// Round twenty-two: the roll's check rides the river this run has (classic or gentle, its grace, its stats and rebirths; roll.js).
+const rollRule = () => ({ gentle: Boolean(s.gentle), pass: Boolean(s.pass), grace: s.grace, stats: runStats, reborn });
+function rollNight(seed, night, abilities, rule = rollRule()) {
+  const held = heldStats(), r = Roll.rollNight(seed, night, id => (held[id] ? [] : rollSteps(id)), Math.random, V.wild, abilities, grant, rule);
   const pick = Mods.pick({ ...r.pick, ...held });
   return { ...r, pick };
 }
@@ -2972,7 +3077,9 @@ const ctlDraw = opts.panel($('ctlRows'), { ...setWords, only: ['gain'] });
 // Round seventeen: most are knobs (a step each, ×1 the plain night; knob_<id>), Spark and Duet stay switches (mod_<id>); they open a few
 // a dawn (MOD_AT); one a save had open keeps open (keptOpen); a link turns one on.
 const knobKey = id => Mods.SWITCH.includes(id) ? `mod_${id}` : `knob_${id}`;
-const modCode = id => { const m = Mods.byId[id]; return Mods.SWITCH.includes(id) ? (opts.get(`mod_${id}`) === '1' ? m.legacy : m.def) : opts.get(`knob_${id}`); };
+// Round twenty-two: a held step Knob stretch no longer offers plays the furthest step it does offer on that side (Mods.openCode); the
+// save keeps the held code.
+const modCode = id => { const m = Mods.byId[id]; return Mods.SWITCH.includes(id) ? (opts.get(`mod_${id}`) === '1' ? m.legacy : m.def) : Mods.openCode(id, opts.get(`knob_${id}`)); };
 const modSet = id => modCode(id) !== Mods.byId[id].def;
 const modPick = () => Mods.pick(Object.fromEntries(Mods.MODS.map(m => [m.id, modCode(m.id)])));
 const modStack = () => Object.keys(modPick());
@@ -2984,18 +3091,17 @@ const fmtX = x => lang() === 'tr' ? String(x).replace('.', ',') : String(x);
 const totalX = x => `${fmtX(x)}${x < 0 ? ` ${t('modsBurns')}` : ''}`;
 const fmtN = (v, d = 1) => lang() === 'tr' ? v.toFixed(d).replace('.', ',') : v.toFixed(d);
 // A step in words: the knob's own label, or ×v from its code (x1.5 -> ×1.5); a switch's step is its name alone.
-function stepName(id, code) {
-  // Round eighteen-B: a half step (Finer steps) is named by the two it sits between.
-  const h = Mods.halfOf(id, code); if (h) return t('halfStep', { a: stepName(id, h[0]), b: stepName(id, h[1]) });
-  const m = Mods.byId[id], l = m.label?.(code);
-  if (l) return typeof l === 'string' ? fmtX(l) : l[lang()] ?? l.en;
-  if (Mods.SWITCH.includes(id)) return t(code === m.def ? 'optOff' : 'optOn');
-  if (code === 'off') return t('optOff');
-  return /^x[0-9.]+$/.test(code) ? `×${fmtX(code.slice(1))}` : fmtX(code);
-}
-const pickList = p => Object.entries(p ?? {}).map(([id, code]) => Mods.SWITCH.includes(id) ? modName(id) : `${modName(id)} ${stepName(id, code)}`).join(', ');
+// Round twenty-two: a step's name lives in sheet.js (stepName) so the node test reads every label the sheet can show.
+function stepName(id, code) { return Sheet.stepName(Mods, id, code, lang(), t); }
 const modRun = () => !mod && !tutor && run?.s === s && run.ids.length > 0;
 const runHas = id => run?.s === s && run.ids.includes(id);
+// Round twenty-two (lab data: each Surprise me sent about 20 setting records, and the 500 a page load allowed filled): a change of many
+// settings at once (Surprise me, All to default, Undo, a saved setup, the weird reset) goes to the lab as one record, its type the
+// action's, with the whole pick after it (pick, Mods.label) and every setting it changed (changed: { name: [from, to] }).
+// Round twenty-two: what a run's start record adds for reading the lab: the run's seed, a rolled night's tries (roll.js), the sheet's
+// unstable level (0 to 3) and whether the device asks for reduced motion (a display preference the browser reports, as the view is).
+const runFacts = seed => ({ seed, ...(s.rolled ? { rollTries: s.rollTries ?? 0 } : {}), unstable: beyondOpen() ? Extras.unstable(lookOf) : 0, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0 });
+function bulk(type, data, fn) { const changed = opts.quiet(fn); rec.event(type, { ...data, pick: Mods.label(modPick()), changed }); }
 function modWrite(id, code) {
   const m = Mods.byId[id];
   if (!Mods.SWITCH.includes(id)) opts.set(`knob_${id}`, code);
@@ -3052,24 +3158,28 @@ const el = (tag, cls = '') => { const e = document.createElement(tag); if (cls) 
 const shutGroups = () => { const v = store.json(SHUT_KEY, []); return new Set(Array.isArray(v) ? v.filter(g => SHEET_GROUPS.includes(g)) : []); };
 // A knob's steps on the sheet, in order: its open steps (a stat step from the first night, the rest from its dawn), with half steps when
 // Finer steps is on; the step it holds always stays (a link or a save may hold a step not yet open).
+// Round twenty-two: a squeeze never takes the step the player holds (keepIn puts a held whole step back in its place).
+const keepIn = (id, list, code) => { const all = Mods.fullCodes(id); if (!all.includes(code) || list.includes(code)) return list; const out = [...list, code]; return out.sort((a, b) => all.indexOf(a) - all.indexOf(b)); };
 function ladderOf(m, code) {
   const full = modOpen(m.id), easy = Mods.easyCodes(m.id);
-  const cs = Mods.ladder(m.id, full ? Unlocks.stepsOpen(m.id, Mods.codes(m.id), dawnsReached(), [m.def, code]) : Mods.codes(m.id).filter(c => c === m.def || c === code || easy.includes(c)));
+  const cs = Mods.ladder(m.id, full ? Unlocks.stepsOpen(m.id, keepIn(m.id, Mods.steps(m.id), code), dawnsReached(), [m.def, code]) : Mods.codes(m.id).filter(c => c === m.def || c === code || easy.includes(c)));
   if (!cs.includes(code) && Mods.halfOf(m.id, code)) cs.splice(cs.indexOf(Mods.halfOf(m.id, code)[0]) + 1, 0, code);
   return cs;
 }
-// A step's price on its row, as round nineteen wrote it: a bought step or a moot one is ×1 with its own factor struck through beside it.
-// Round twenty-one: a step can be moot beside Grip or on night 1 too (Mods.mootBy), and Flame life beside a faster river costs less
-// (Mods.priceIn); the row says which, on the night the sheet shows.
+// A step's price on its row. Round twenty-two (owner: "It reads wrong, the flame light, now extended"): one number, the factor the step
+// has in this pick, after the ember mark; when another knob or the night changes it (a bought step, a moot one, Flame life beside a faster
+// river) a link mark follows and the row's info says why in one sentence (the why line). Returns { f, why }.
 function priceOn(x, m, code, p) {
   const own = Mods.price(m.id, code), by = Mods.mootBy(p, m.id, code, stage), free = by ? 1 : Mods.price(m.id, code, grant), inPick = by ? 1 : Mods.priceIn(p, m.id, code, grant, stage);
-  const sw = Mods.SWITCH.includes(m.id);
-  x.textContent = by ? '×1' : `×${fmtX(sw ? Mods.price(m.id, m.legacy, grant) : inPick)}`; x.removeAttribute('aria-label');
-  if (!sw && own !== inPick) {
-    const del = document.createElement('s'); del.textContent = `×${fmtX(own)}`; x.append(' ', del);
+  const sw = Mods.SWITCH.includes(m.id), f = by ? 1 : sw ? Mods.price(m.id, m.legacy, grant) : inPick, linked = !sw && own !== inPick;
+  x.innerHTML = Sheet.icon('ember'); x.append(`×${fmtX(f)}`); x.classList.toggle('linked', linked); x.removeAttribute('aria-label');
+  let why = '';
+  if (linked) {
+    x.insertAdjacentHTML('beforeend', Sheet.button('link'));
     x.setAttribute('aria-label', by === 'night' ? t('modsMootNightX', { x: fmtX(own) }) : by ? t('modsMootX', { x: fmtX(own), name: modName(by) }) : inPick !== free ? t('modsBeside', { y: fmtX(inPick), x: fmtX(own), name: modName('pace') }) : t('modsBought', { x: fmtX(own) }));
+    why = by ? '' : inPick !== free ? t('modsFlamePace', { y: fmtX(inPick), x: fmtX(own) }) : t('modsBoughtWhy', { x: fmtX(own) });
   }
-  return by ? 1 : sw ? Mods.price(m.id, m.legacy, grant) : inPick;
+  return { f, why };
 }
 // The icon follows the step under the thumb: cool for a step that pays less, warm to red for one that pays more (a small live preview).
 const heatColour = f => (f < 1 ? '#8fd3ff' : f === 1 ? '' : f < 1.5 ? '#ffc066' : f < 3 ? '#ff8a3d' : '#ff5a3a');
@@ -3091,12 +3201,13 @@ function slider(name, onPreview, onCommit, labels) {
   for (const b of btns) b.addEventListener('click', () => { const c = cs[at() + Number(b.dataset.dir)]; if (c) { onCommit(c); b.focus({ preventScroll: true }); } });
   box.mark = i => { const n = Math.max(1, cs.length - 1); wrap.style.setProperty('--a', String(Math.min(i, d) / n)); wrap.style.setProperty('--b', String(Math.max(i, d) / n)); };
   // set(steps, code, def, open): the ladder, the step held, the default (its tick) and whether it can move.
-  box.set = (steps, code, def, open) => {
+  // Round twenty-two: fresh(code) marks a tick Knob stretch added (class new).
+  box.set = (steps, code, def, open, fresh = () => false) => {
     const sig = `${steps.join(' ')}|${def}`;
     cs = steps; d = Math.max(0, cs.indexOf(def));
     if (ticks.dataset.sig !== sig) {
       ticks.dataset.sig = sig; ticks.textContent = '';
-      for (let i = 0; i < cs.length; i++) { const k = el('i', cs[i] === def ? 'def' : ''); k.style.left = `${cs.length > 1 ? 100 * i / (cs.length - 1) : 50}%`; ticks.append(k); }
+      for (let i = 0; i < cs.length; i++) { const k = el('i', cs[i] === def ? 'def' : fresh(cs[i]) ? 'new' : ''); k.style.left = `${cs.length > 1 ? 100 * i / (cs.length - 1) : 50}%`; ticks.append(k); }
     }
     const i = Math.max(0, cs.indexOf(code));
     inp.max = String(Math.max(0, cs.length - 1)); inp.value = String(i); last = i; held = i; inp.disabled = !open || cs.length < 2;
@@ -3131,22 +3242,18 @@ function modRowBuild(m) {
     const real = p[m.id] ?? m.def, code = preview?.mod === m.id ? preview.code : real, on = code !== m.def, full = modOpen(m.id), easy = Mods.easyCodes(m.id), open = real !== m.def || full || easy.length > 0;
     const clash = Object.keys(p).find(id => id !== m.id && Mods.clash(id, m.id, p[id])), q = preview?.mod === m.id ? Mods.pick({ ...p, [m.id]: code }) : p, by = Mods.mootBy(q, m.id, code, stage), moot = Boolean(by);
     row.className = `modRow${sw ? ' sw' : ''}${on ? ' on' : ''}${open ? '' : ' shut'}`; row.dataset.step = real;
-    const f = priceOn(x, m, code, q);
+    const { f, why: priceWhy } = priceOn(x, m, code, q);
     kh.querySelector('.ic').style.color = heatColour(f);
     row.querySelector('.track')?.classList.toggle('easy', f < 1);
     const v = Mods.valueOf(m.id, sw ? m.legacy : code);
     nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(Mods.nightCard(stage, {}, {}, cardOpts()).sim, v).map(([k, w]) => `${t(k)} ${w}`).join(' · ') : '';
-    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t(by === 'ice' ? 'modsMootIce' : by === 'night' ? 'modsMootNight' : 'modsMoot', { name: modName('spark') }) : on && m.id === 'pace' && Number(Mods.runValue('pace', code)) > 1 ? t('modsPaceNote') : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
+    why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t(by === 'ice' ? 'modsMootIce' : by === 'night' ? 'modsMootNight' : 'modsMoot', { name: modName('spark') }) : priceWhy ? priceWhy : on && m.id === 'pace' && Number(Mods.runValue('pace', code)) > 1 ? t('modsPaceNote') : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
     row.classList.toggle('note', Boolean(why.textContent));
     if (sw) { ctl.textContent = t(on ? 'optOn' : 'optOff'); ctl.setAttribute('aria-pressed', String(on)); ctl.disabled = !open; val.textContent = ''; return; }
-    // Round twenty-one: under Knob stretch the row shows the value the run uses, the listed step struck through before it.
-    const st = open && code !== m.def ? Mods.stretchOf(m.id, code) : { ratio: 1 }, listed = open ? stepName(m.id, code) : t('modLockedShort', { n: MOD_AT[m.id] });
-    if (st.ratio !== 1) {
-      const real = Sheet.realLabel(stepName(m.id, st.base), st.ratio, lang() === 'tr' ? ',' : '.'), del = el('s');
-      del.textContent = listed; val.replaceChildren(del, real); val.dataset.real = real;
-      ctl.text(`${real} (${t('modListed', { v: listed })}), ${x.textContent}`);
-    } else { val.textContent = listed; delete val.dataset.real; ctl.text(`${listed}, ${x.textContent}`); }
-    if (!preview || preview.mod !== m.id) ctl.set(ladderOf(m, real), real, m.def, open); else ctl.mark(ladderOf(m, real).indexOf(code));
+    // Round twenty-two: the row names the step and nothing else (the run plays the step's own value at every Knob stretch).
+    const listed = open ? stepName(m.id, code) : t('modLockedShort', { n: MOD_AT[m.id] });
+    val.textContent = listed; ctl.text(`${listed}, ${x.textContent}`);
+    if (!preview || preview.mod !== m.id) ctl.set(ladderOf(m, real), real, m.def, open, c => Mods.tierNeed(m.id, c) > 0); else ctl.mark(ladderOf(m, real).indexOf(code));
   };
   return { el: row, sync, info: () => [modName(m.id), more] };
 }
@@ -3227,6 +3334,7 @@ function modBar(p) {
   const x = Mods.reward(p, grant, stage), h = Sheet.heat(x, Mods.EASE), cls = `heat-${h}${x >= 5 ? ' danger' : ''}${x < Mods.EASE ? ' burn' : ''}`;
   const tot = $('modTotal'); tot.textContent = `×${fmtX(x)}`;
   if (x < 0) { const w = el('small'); w.textContent = ` ${t('modsBurns')}`; tot.append(w); }
+  sinkMark(tot, p);
   tot.className = cls; $('modBar').className = cls;
   // Round twenty-one: the gauge spans the default floor and ceiling, or further when Reward floor or ceiling go past them; their marks
   // (with values) sit where they are, so a change of either moves its mark and the total's place at once.
@@ -3235,6 +3343,22 @@ function modBar(p) {
   $('modBurn').style.width = `${100 * Sheet.gaugeAt(Mods.EASE, span)}%`;
   for (const [id, v] of [['modFloorMark', mt.floor], ['modCapMark', mt.cap]]) { const mk = $(id); mk.style.setProperty('--p', String(v <= span.floor ? 0 : Sheet.gaugeAt(v, span))); mk.firstChild.textContent = `×${fmtX(v)}`; mk.dataset.v = v; }
   $('modGauge').setAttribute('aria-hidden', 'true');
+}
+// Round twenty-two (finding D: Lamp ×0.1 with Flame life ×0.33 was priced ×22.82 and cannot last a second): the pinned total says sinks
+// at once when the roll's bot check (roll.js, this river's rule, three seeds) ends the stack under SINK_S on two of them. It runs a
+// quarter second after the last change, off the slider's path, and is kept for the pick it measured.
+let sinkFor = { key: '', sinks: false }, sinkTimer = 0;
+function sinkMark(tot, p) {
+  const key = `${stage}|${riverRule()}|${hitRule()}|${Mods.knobs(p)}`;
+  if (sinkFor.key === key) { if (sinkFor.sinks) { const w = el('small', 'sink'); w.innerHTML = Sheet.button('sink'); w.append(` ${t('mark_sink')}`); tot.append(w); } return; }
+  clearTimeout(sinkTimer);
+  if (!Object.keys(p).length) { sinkFor = { key, sinks: false }; return; }
+  sinkTimer = setTimeout(() => {
+    const rule = { gentle: riverRule() === 'gentle', pass: hitRule() === 'pass', grace: hitRule() === 'pass' ? GRACE_PASS : GRACE, stats: {}, reborn };
+    const ts = Roll.times(1, stage, p, undefined, rule, Roll.SINK_S);
+    sinkFor = { key, sinks: ts.filter(q => q < Roll.SINK_S).length >= 2 };
+    if (screen === 'modes' && sinkFor.sinks) modBar(preview?.mod ? Mods.pick({ ...modPick(), [preview.mod]: preview.code }) : modPick());
+  }, 250);
 }
 // Everything that a change can touch, in place.
 function modSync() {
@@ -3254,6 +3378,9 @@ function modSync() {
   const dl = $('ncRows'); dl.textContent = '';
   for (const [k, v, up] of nightRows(stage, p).filter(r => r[1] !== '')) { const dt = el('dt'), dd = el('dd'); dt.textContent = t(k); dd.textContent = v; dd.classList.toggle('up', up); dl.append(dt, dd); }
   const set = Object.keys(p).length > 0, clear = $('modsClear');
+  // Round twenty-two: the night card names the stack as chips and its total, on one line that scrolls sideways, so a change never
+  // changes the card's height (round twenty: no page jump).
+  $('ncChips').replaceChildren(chipRow(p, Mods.reward(p, grant, stage), { night: stage, max: 99 }));
   clear.innerHTML = Sheet.button(undoPick ? 'undo' : 'clear'); clear.setAttribute('aria-label', t(undoPick ? 'modsUndo' : 'modsClearAll'));
   clear.disabled = !set && !undoPick;
   const tiles = opts.get('modLayout') === 'tiles';
@@ -3301,11 +3428,11 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && infoFor) {
 const UNDO_MS = 8000;
 $('modsClear').addEventListener('click', () => {
   clearTimeout(undoTimer);
-  if (undoPick) { const was = undoPick; undoPick = null; for (const m of Mods.MODS) modWrite(m.id, was[m.id]); rec.event('modsUndo', {}); }
+  if (undoPick) { const was = undoPick; undoPick = null; bulk('modsUndo', {}, () => { for (const m of Mods.MODS) modWrite(m.id, was[m.id]); }); }
   else {
     if (!Object.keys(modPick()).length) return;
     undoPick = Object.fromEntries(Mods.MODS.map(m => [m.id, modCode(m.id)]));
-    for (const m of Mods.MODS) if (modSet(m.id)) modWrite(m.id, m.def);
+    bulk('modsClear', {}, () => { for (const m of Mods.MODS) if (modSet(m.id)) modWrite(m.id, m.def); });
     undoTimer = setTimeout(() => { undoPick = null; if (screen === 'modes') modSync(); }, UNDO_MS);
   }
   modTile(); modSheet(); $('modsClear').focus({ preventScroll: true });
@@ -3329,8 +3456,7 @@ function presetLoad(i) {
   const e = Sheet.presetsOf(read(PRESET_KEY))[i]; if (!e) return;
   const p = Mods.unknobs(e.k), keep = {};
   for (const [id, code] of Object.entries(p)) if (ladderOf(Mods.byId[id], Mods.byId[id].def).includes(code) && (modOpen(id) || Mods.grantOf(id, code))) keep[id] = code;
-  for (const m of Mods.MODS) modWrite(m.id, keep[m.id] ?? m.def);
-  rec.event('modsPreset', { slot: i, load: true }); infoClose(); modTile(); modSheet();
+  bulk('modsPreset', { slot: i, load: true }, () => { for (const m of Mods.MODS) modWrite(m.id, keep[m.id] ?? m.def); }); infoClose(); modTile(); modSheet();
 }
 $('modsPresets').addEventListener('click', () => infoOpen($('modsPresets'), t('modsPresets'), presetBody(), $('modBar')));
 // Round seventeen: Surprise me. Two or three open knobs (never Bare night), each at a step away from ×1, that go together. Their total
@@ -3342,7 +3468,7 @@ function surprise(rand = Math.random) {
     const wide = lo > 2.5;
     for (let tries = 0; tries < (wide ? 2000 : 200); tries++) {
       const n = Math.min(open.length, 2 + (rand() < 0.5 ? 1 : 0) + (wide && rand() < 0.5 ? 1 : 0)), ids = [...open].sort(() => rand() - 0.5).slice(0, n), p = {};
-      for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.codes(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
+      for (const id of ids) { const cs = Unlocks.stepsOpen(id, Mods.steps(id), dawnsReached()).filter(c => c !== Mods.byId[id].def); p[id] = cs[Math.floor(rand() * cs.length)]; }
       const r = Mods.reward(p, grant, stage);
       if (Object.keys(Mods.pick(p)).length === n && r >= lo && r <= hi) return p;
     }
@@ -3373,10 +3499,12 @@ $('modsSurprise').addEventListener('click', () => {
   const p = surprise(); if (!p) return;
   clearTimeout(undoTimer);
   undoPick = Object.fromEntries(Mods.MODS.map(m => [m.id, modCode(m.id)]));
-  for (const m of Mods.MODS) if (modSet(m.id) && !(m.id in p) && !boughtStep(m.id, modCode(m.id))) modWrite(m.id, m.def);
-  for (const [id, code] of Object.entries(p)) modWrite(id, code);
+  bulk('modsSurprise', {}, () => {
+    for (const m of Mods.MODS) if (modSet(m.id) && !(m.id in p) && !boughtStep(m.id, modCode(m.id))) modWrite(m.id, m.def);
+    for (const [id, code] of Object.entries(p)) modWrite(id, code);
+  });
   undoTimer = setTimeout(() => { undoPick = null; if (screen === 'modes') modSync(); }, UNDO_MS);
-  rec.event('modsSurprise', {}); modTile(); modSheet();
+  modTile(); modSheet();
 });
 // Spark's button and key (w or the up arrow): strike a spark. Duet's second thumb: a finger that lands on the right half of the river
 // steers the right boat (it slides, as the page's own steering does); with none down, the right boat keeps its rope's length.
@@ -3430,7 +3558,8 @@ $('toHome').addEventListener('click', () => { if (screen !== 'card') return; $('
 // Pause: the button, P or Escape, and whenever the page loses the screen (a phone call, another app).
 function pauseText() { // the pause card's words; the language button draws them again
   $('toMenu').textContent = menuLabel(); $('title').textContent = t(pauseWhy === 'turn' ? 'pausedTurn' : V.polite !== 'x1' ? `paused_${V.polite}` : 'paused'); $('line').textContent = mod ? mod.pauseLine() : endless ? t('pauseScore', { n: score(s) }) : tutor ? t('pauseTutor') : tower ? t('pauseTower', { tag: tag(climb), f: towerFloorNow(), of: FLOORS }) : t('pauseNight', { n: s.stage, pct: dawnPct() });
-  if (modRun()) $('line').textContent += ` ${t('pauseMods', { list: pickList(s.pick), x: totalX(s.reward) })}${runX() !== s.reward ? ` ${t('modsLostRule', { x: totalX(runX()) })}` : ''}`; // round sixteen
+  // Round sixteen; round twenty-two: chips.
+  runChipsShow(modRun(), s.reward, rollMarkOf(s)); if (modRun() && runX() !== s.reward) $('line').textContent += ` ${t('modsLostRule', { x: totalX(runX()) })}`;
   $('sub').textContent = !mod && desk() ? `${t('touchGoDesk')} ${t(litRun() ? 'keysLine' : 'keysSteer')}` : t(mod ? 'touchGo' : tilting() ? 'touchGoTilt' : dragging() ? 'touchGoSlide' : 'touchGoPress'); // round ten: a computer is told its keys
   $('go').textContent = t('goOn');
 }
@@ -3483,15 +3612,45 @@ function resume() {
 // Round twenty-one: a rolled night shows its roll over the frozen river for ROLL_LOOK ms (the Ready bar under it), then the river moves;
 // a slide or a key ends the look sooner, as after a pause. Only a rolled run waits, so every other run starts on the same tick as before.
 const ROLL_LOOK = 1400;
-function rollShow(p, x) {
-  const box = $('rollShow'), top = Object.entries(p).filter(([id, c]) => !boughtStep(id, c)).map(([id, c]) => [id, c, Math.abs(Math.log(Mods.price(id, c)))]).sort((a, b) => b[2] - a[2]).slice(0, 4);
+// Round twenty-two: the reveal shows the roll as chips (chipRow): its steps, its total and its honest mark; a nudged roll lights the
+// chips it moved (moved: ids).
+function rollShow(p, x, moved = []) {
+  const box = $('rollShow');
   box.querySelector('.name').textContent = t(`roll_${Sheet.rollName(x)}`);
   box.querySelector('b').textContent = `×${totalX(x)}`;
-  box.querySelector('ul').replaceChildren(...top.map(([id, c]) => { const li = el('li'), st = Mods.stretchOf(id, c); li.innerHTML = Sheet.icon(id); li.append(st.ratio !== 1 ? Sheet.realLabel(stepName(id, st.base), st.ratio, lang() === 'tr' ? ',' : '.') : stepName(id, c)); li.title = modName(id); return li; }));
+  box.querySelector('.kchips').replaceWith(chipRow(p, null, { mark: rollMarkOf(s), moved, max: 12 }));
   box.className = x < Mods.EASE ? 'burn' : x >= 5 ? 'hot' : ''; box.hidden = false;
 }
+// Chips (sheet.js chipsPlan): a pick's steps, each its knob's icon and step, cool for one that pays less and warm for one that pays more;
+// the total last (x; null leaves it out), and a mark (burns, pays, long shot, sinks at once). A long pick shows its most extreme steps
+// and +N, which opens the rest. The share text stays text.
+function chipRow(p, x, { mark = null, moved = [], max = 4, night = stage, opens = true } = {}) {
+  const box = el('span', 'kchips'), q = Mods.pick(p ?? {}), items = Object.entries(q).filter(([id, c]) => moved.includes(id) || !boughtStep(id, c)).map(([id, code]) => ({ id, code, f: Mods.priceIn(q, id, code, grant, night) }));
+  const { shown, rest } = Sheet.chipsPlan(items, max, moved);
+  const chip = ({ id, code, f }) => { const c = el('span', `kchip ${Sheet.chipTone(f)}${moved.includes(id) ? ' moved' : ''}`), name = Mods.SWITCH.includes(id) ? '' : Sheet.chipName(Mods, id, code, lang(), t); c.innerHTML = Sheet.icon(id); c.append(name || modName(id)); c.setAttribute('aria-label', name ? `${modName(id)} ${name}` : modName(id)); c.title = modName(id); return c; };
+  box.append(...shown.map(chip));
+  // opens: false (the menu's kept roll) draws +N as a plain chip, so the menu gets no small target.
+  if (rest.length && !opens) { const more = el('span', 'kchip more'); more.textContent = `+${rest.length}`; more.setAttribute('aria-label', t('chipsMore', { n: rest.length })); box.append(more); }
+  else if (rest.length) {
+    const more = el('button', 'kchip more'); more.type = 'button'; more.textContent = `+${rest.length}`; more.setAttribute('aria-label', t('chipsMore', { n: rest.length }));
+    more.addEventListener('click', e => { e.stopPropagation(); more.replaceWith(...rest.map(chip)); });
+    box.append(more);
+  }
+  if (mark) { const m = el('span', `kchip mark ${mark}`); m.innerHTML = Sheet.button(mark); m.append(t(`mark_${mark}`)); box.append(m); }
+  if (x != null) { const tot = el('b', `kchip total ${Sheet.chipTone(x <= 0 ? 0.5 : x)}`); tot.textContent = `×${fmtX(x)}`; tot.setAttribute('aria-label', t('hudMods', { x: fmtX(x) })); box.append(tot); }
+  return box;
+}
+// A run's honest mark (finding C): burns, long shot or pays, from its total and how long the bot's check lasted (s.rollLasted).
+const rollMarkOf = st => (st?.rolled ? Sheet.rollMark(st.reward, st.rollLasted, Roll.LONG_S) : null);
+// The card's chips (pause and result): a rolled run says first that the river was rolled, in one short line before them.
+function runChipsShow(on, x, mark) {
+  const p = $('runChips'); p.hidden = !on; p.textContent = '';
+  if (!on) return;
+  if (s.rolled) { const w = el('small', 'rollWhat'); w.textContent = t('rollWhat'); p.append(w); }
+  p.append(chipRow(s.pick, x, { mark, moved: s.moved ?? [], night: s.stage }));
+}
 function rollLook() {
-  rollShow(s.pick, s.reward);
+  rollShow(s.pick, s.reward, s.moved ?? []);
   paused = true; resumeAt = performance.now() + ROLL_LOOK; target = s.x; slide = 0;
   const beat = $('resumeBeat'); beat.hidden = false; beat.querySelector('i').getAnimations?.().forEach(a => a.cancel()); beat.style.setProperty('--look', `${ROLL_LOOK}ms`); beat.classList.remove('run'); void beat.offsetWidth; beat.classList.add('run');
   resumeTimer = setTimeout(goOn, ROLL_LOOK);
@@ -4268,7 +4427,9 @@ function draw(now) {
   g.fillStyle = w; g.fillRect(bx - r, ly - r, r * 2, r * 2);
   if (!s.tower) reeds(g, edge, sy, unit, s.y + lead - sight(s) - 0.1, s.y + lead + sight(s) + 0.2, now / 1000, { x: bx, y: ly, r, rgb: fire, a: dark }); // the lantern lights the reed tips
   // embers show through the dark: you can see where light is before you can see what guards it
-  for (const e of s.embers) if (!e.got) {
+  // Round twenty-two (the owner: embers appeared and disappeared at the top of the river): seen.js picks which embers draw and how brightly.
+  for (const { e, a } of seen2d(s, now / 1000)) {
+    g.globalAlpha = a;
     const ex = sx(e.x), ey = sy(e.y) + Math.sin(now / 300 + e.y * 9) * 2 * dpr, er = e.opening ? 12 * dpr : 0.05 * unit;
     if (s.magnet && e.pulled && e.kind === 'ember' && Math.hypot(s.x - e.x, s.y - e.y) < 0.32) { // the magnet's pull (round six: a blind player saw none): a pink thread from the ember to the boat
       const px = sx(s.x), py = sy(s.y), pull = g.createLinearGradient(ex, ey, px, py);
@@ -4289,6 +4450,7 @@ function draw(now) {
     shine(g, ex, ey, unit, e.kind === 'wisp' ? '150,235,110' : e.kind === 'heart' ? '255,60,80' : e.kind === 'shield' ? '90,170,255' : '255,150,60', e.kind === 'wisp' ? 0.25 : 0.45, now / 1000, e.y); // its light lies on the water
     if (e.kind === 'heart') { g.fillStyle = '#ff4d5e'; g.font = `${0.05 * unit}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♥', ex, ey); }
   }
+  g.globalAlpha = 1;
   if (!looking) clearHud(now, (x, y) => [sx(x), sy(y)]);
   hudRims(looking ? [] : drawn);
   if (mod && !looking) mod.top?.(now); // a mode's things that show through the dark, as embers do (Race's other boats and their names)

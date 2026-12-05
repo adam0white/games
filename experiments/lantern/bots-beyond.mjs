@@ -5,7 +5,7 @@
 // included) with Knob reach, Finer steps and the reward's floor and ceiling drawn too; a fixed set of corner stacks goes first.
 // Exit code 1 on any failure. NOTES.md "Round eighteen-B" has the last counts.
 import { create, GRACE_PASS, GOAL } from './sim.js?v=27';
-import * as M from './mods/index.js?v=7';
+import * as M from './mods/index.js?v=8';
 import { competent } from './mods-fit.mjs';
 import { MIN_GAP } from './mods/duet.js?v=5';
 
@@ -42,10 +42,11 @@ const t0 = Date.now();
 const NIGHTS_PAST = [51, 52, 60, 75, 100, 150, 300, 1000, 1e5, 1e9, Number.MAX_SAFE_INTEGER];
 for (const night of NIGHTS_PAST) for (const [li, lo] of LOADOUTS.entries()) for (let k = 1; k <= SEEDS; k++) run(`night ${night} loadout ${li} seed ${k}`, k * 7919 + li, night, {}, lo);
 const pastRuns = seen.runs;
-// 2. Corner stacks at full reach: every knob at its hardest and its easiest step, with Hull at both ends.
-const hardest = Object.fromEntries(M.MODS.map(m => [m.id, M.codes(m.id).at(-1)])), easiest = Object.fromEntries(M.MODS.map(m => [m.id, M.codes(m.id)[0]]));
+// 2. Corner stacks: every knob at its hardest and its easiest step, with Hull at both ends. Round twenty-two: the ends are the furthest
+// steps Knob stretch ×3 adds (mods/index.js fullCodes), played at reach 1 (as a link carrying them is) and at ×3.
+const hardest = Object.fromEntries(M.MODS.map(m => [m.id, M.fullCodes(m.id).at(-1)])), easiest = Object.fromEntries(M.MODS.map(m => [m.id, M.fullCodes(m.id)[0]]));
 const corners = [hardest, easiest, { ...hardest, hull: 'h3' }, { ...easiest, hull: 'h0.5' }, { pace: 'x3', boulders: 'x2', hull: 'h3', gale: 'g100' }, { pace: 'x0.35', flame: 'x3', spark: 'on' }];
-for (const [ci, c] of corners.entries()) for (const reach of [1, 4]) for (const night of [1, 50, 1000]) {
+for (const [ci, c] of corners.entries()) for (const reach of [1, 3]) for (const night of [1, 50, 1000]) {
   M.setMeta({ reach, fine: true });
   run(`corner ${ci} reach ${reach} night ${night}: ${JSON.stringify(M.pick(c))}`, 31 + ci, night, c, LOADOUTS[ci % 2]);
 }
@@ -53,7 +54,7 @@ for (const [ci, c] of corners.entries()) for (const reach of [1, 4]) for (const 
 const rand = rng(20261204);
 const any = list => list[Math.floor(rand() * list.length)];
 for (let i = 0; i < STACKS; i++) {
-  const meta = { reach: any([1, 1, 1.5, 2, 3, 4]), fine: rand() < 0.5, floor: any([0.2, 0.1, 0.05, 0.01]), cap: any([5, 10, 25, 100]) };
+  const meta = { reach: any([0.25, 0.5, 1, 1, 1.5, 2, 3]), fine: rand() < 0.5, floor: any([0.2, 0.1, 0.05, 0.01]), cap: any([5, 10, 25, 100]) };
   M.setMeta(meta);
   const p = {}; for (const m of M.MODS) if (rand() < 0.5) p[m.id] = any(M.allCodes(m.id));
   const night = rand() < 0.34 ? any(NIGHTS_PAST) : 1 + Math.floor(rand() * 50), pick = M.pick(p), x = M.reward(pick);

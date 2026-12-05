@@ -6,14 +6,14 @@
 import { centre, half } from '../sim.js?v=27';
 import { frac } from './util.js?v=2';
 const SEEN = new WeakSet();
-// Round eighteen-B: push(v, m) is the value at Knob reach m (mods/index.js setMeta); fine marks a knob whose neighbouring steps have a
+// Round twenty-two: ext lists the steps Knob stretch adds past each end (mods/index.js steps); fine marks a knob whose neighbouring steps have a
 // half step between them (Finer steps). The steps after round eighteen-A's go last in the link order (wire).
 export default {
   id: 'restless', bit: 7, group: 'river', conflicts: [],
   name: { en: 'Swinging rocks', tr: 'Sallanan kayalar' },
   rule: { en: 'Still every rock, or set a share of the lone rocks swinging from side to side.', tr: 'Her kayayı durdur ya da yalnız kayaların bir kısmını iki yana salla.' },
   steps: [['still', -1], ['x1', 0], ['25', 0.25], ['50', 0.5], ['100', 1]], def: 'x1', legacy: '100',
-  fine: (a, b) => a >= 0 && b >= 0, push: (v, m) => (v > 0 ? Math.min(1, v * m) : v),
+  fine: (a, b) => a >= 0 && b >= 0,
   label: code => code === 'still' ? { en: 'Still', tr: 'Durgun' } : code === 'x1' ? null : `${code}%`,
   k: v => ({ swing: v }),
   after(r) {

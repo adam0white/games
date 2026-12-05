@@ -8,7 +8,8 @@ export default {
   name: { en: 'Boulders', tr: 'Kaya boyu' },
   rule: { en: 'Every rock is smaller or bigger. The rows are laid where they were.', tr: 'Her kaya küçülür ya da büyür. Sıralar yerinde kalır.' },
   steps: [['x0.4', 0.4], ['x0.6', 0.6], ['x0.8', 0.8], ['x1', 1], ['x1.25', 1.25], ['x1.5', 1.5], ['x2', 2]], def: 'x1', legacy: 'x1.5',
-  fine: true, push: (v, m) => Math.min(3, Math.max(0.2, v ** m)),
+  fine: true, grow: 'ratio', bound: [0.2, 3],
+  ext: { lo: [['x0.28', 0.28], ['x0.24', 0.24], ['x0.22', 0.22]], hi: [['x2.4', 2.4], ['x2.7', 2.7], ['x2.9', 2.9]] },
   k: () => ({}),
   // Round nineteen: the sim narrows its sweep for smaller rocks (sim.js step, s.rockSize).
   start(r) { r.s.rockSize = r.v.boulders; },

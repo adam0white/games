@@ -27,24 +27,24 @@
 // night easier pays under ×1, a harder one over. A run on no modifiers, or with every knob at its default, steps sim.js exactly as
 // before (stepRun calls step(s, target) and nothing else), so the bots, the parity check and the server's rows are unchanged.
 import { step, create, pace, nightPace, spacingDivisor, swingChance, narrowing, gradeOf, reach, half, GOAL, ICE, ICE_NIGHT2, DT } from '../sim.js?v=27';
-import tide from './tide.js?v=6';
+import tide from './tide.js?v=7';
 import spark from './spark.js?v=5';
 import duet from './duet.js?v=5';
-import gale from './gale.js?v=5';
-import moonless, { moonShow } from './moonless.js?v=5';
+import gale from './gale.js?v=6';
+import moonless, { moonShow } from './moonless.js?v=6';
 export { moonShow };
-import drought from './drought.js?v=5';
-import oneheart from './oneheart.js?v=5';
-import restless from './restless.js?v=5';
-import ice from './ice.js?v=5';
-import skittish from './skittish.js?v=5';
-import paceKnob from './pace.js?v=3';
-import flame from './flame.js?v=3';
+import drought from './drought.js?v=6';
+import oneheart from './oneheart.js?v=6';
+import restless from './restless.js?v=6';
+import ice from './ice.js?v=6';
+import skittish from './skittish.js?v=6';
+import paceKnob from './pace.js?v=4';
+import flame from './flame.js?v=4';
 import bare from './bare.js?v=1';
 import field from './field.js?v=3';
 import reachKnob from './reach.js?v=1';
-import hull from './hull.js?v=1';
-import boulders from './boulders.js?v=2';
+import hull from './hull.js?v=2';
+import boulders from './boulders.js?v=3';
 import { PRICE } from './prices.js?v=6';
 import { nightAt } from '../nights.js?v=2';
 
@@ -66,9 +66,10 @@ export const HARD = 1.5, STACK = 0.6;
 // Round eighteen-B (owner: "knobs for knobs"): four knobs about the knobs, open once night 50 is beaten. The page sets them (setMeta) from
 // its settings; at their defaults (here) every function below answers as before, so the bots, the fit and the parity check, which never
 // call setMeta, are unchanged.
-//   reach   Knob reach: each numeric step's distance from ×1 is raised to this power (push(v, m) in each module, bounded there so the sim
-//           still steps), and its price with it (price ** reach). Round nineteen (owner: "Make it go the other way, too"): under 1 it
-//           squeezes every step towards its default.
+//   reach   Knob stretch. Round twenty-two (owner: "I'd like it better if extending the knobs actually extended them instead of
+//           multiplying their existing values"): over ×1 it adds steps past each end of a knob (the module's ext, one a side at ×1.5, two
+//           at ×2, three at ×3), under ×1 it takes steps off each end (one at ×0.75, two at ×0.5, three at ×0.25; never the default or a
+//           stat level). A step's code means one value and one price at every stretch; only the steps offered change (steps).
 //   fine    Finer steps: the sheet shows the half steps between neighbouring steps (fineOf); a pick and a link accept them always
 //   floor, cap   where the reward is held (-0.1 and 25 by default since round nineteen). A floor of 0 or more holds the total there as
 //           before round nineteen (the old Reward floor steps); a floor under 0 is the deepest an easy stack's ease debt goes.
@@ -91,25 +92,78 @@ export const SWITCH = ['spark', 'duet'];
 // The old side modes that are now modifiers; a link with ?mode=<id> opens the main river with that one on.
 export const FROM_MODE = ['tide', 'spark', 'duet'];
 export const codes = id => byId[id].steps.map(st => st[0]);
+// Round twenty-two: the steps Knob stretch adds (the module's ext: lo past the first listed step, hi past the last, nearest first), each
+// [code, value, side, tier] with tier 1 to 3 the least stretch tier that offers it. Values run on past the last listed step (a geometric
+// run for a ratio, a straight one for a share) and stop inside the module's bound.
+const EXT = new Map();
+export function extOf(id) {
+  if (EXT.has(id)) return EXT.get(id);
+  const e = byId[id]?.ext ?? {}, out = [];
+  for (const side of ['lo', 'hi']) (e[side] ?? []).forEach(([c, v], i) => out.push([c, v, side, i + 1]));
+  EXT.set(id, out); return out;
+}
+// Every whole step of a knob in order, the added ones included: [[code, value]].
+const FULL = new Map();
+function fullSteps(id) {
+  if (FULL.has(id)) return FULL.get(id);
+  const m = byId[id], x = extOf(id), out = [...x.filter(q => q[2] === 'lo').reverse().map(q => [q[0], q[1]]), ...m.steps, ...x.filter(q => q[2] === 'hi').map(q => [q[0], q[1]])];
+  FULL.set(id, out); return out;
+}
+export const fullCodes = id => fullSteps(id).map(st => st[0]);
 // Round eighteen-B: Finer steps. A half step 'a~b' sits between neighbouring steps a and b (both numbers, neither a stat level); its value
 // is their geometric mean (both above 0) or their mean, its price the geometric mean of theirs. A module opts in with fine (true, or a
-// test of the two values). Halves go last in the link order, after the module's own wire.
+// test of the two values). Halves go last in the link order, after the module's own wire. Round twenty-two: the halves beside an added
+// step come after the listed ones, so every old half keeps its place.
 const HALF = new Map();
 export function fineOf(id) {
   if (HALF.has(id)) return HALF.get(id);
-  const m = byId[id], out = [];
-  if (m?.fine) for (let i = 0; i + 1 < m.steps.length; i++) {
-    const [a, va] = m.steps[i], [b, vb] = m.steps[i + 1];
+  const m = byId[id], st = m ? fullSteps(id) : [], added = new Set(extOf(id).map(q => q[0])), out = [], late = [];
+  if (m?.fine) for (let i = 0; i + 1 < st.length; i++) {
+    const [a, va] = st[i], [b, vb] = st[i + 1];
     if (typeof va !== 'number' || typeof vb !== 'number' || m.grant?.(a) || m.grant?.(b)) continue;
     if (typeof m.fine === 'function' && !m.fine(va, vb)) continue;
-    out.push(`${a}~${b}`);
+    (added.has(a) || added.has(b) ? late : out).push(`${a}~${b}`);
   }
+  out.push(...late);
   HALF.set(id, out); return out;
 }
-export const allCodes = id => [...codes(id), ...fineOf(id)];
-export const wireOf = id => [...(byId[id].wire ?? codes(id)), ...fineOf(id)];
+const addedCodes = id => extOf(id).map(q => q[0]);
+const addedHalves = id => fineOf(id).filter(h => h.split('~').some(c => addedCodes(id).includes(c)));
+const listedHalves = id => fineOf(id).filter(h => !addedHalves(id).includes(h));
+export const allCodes = id => [...codes(id), ...listedHalves(id), ...addedCodes(id), ...addedHalves(id)];
+export const wireOf = id => [...(byId[id].wire ?? codes(id)), ...listedHalves(id), ...addedCodes(id), ...addedHalves(id)];
 // The step a half sits between, in the knob's order ([a, b]), or null for a whole step.
 export const halfOf = (id, code) => (fineOf(id).includes(code) ? code.split('~') : null);
+// Round twenty-two: the stretch tier (steps added a side) and squeeze (listed steps taken off a side) of a Knob stretch.
+export const tierOf = (r = META.reach) => (r >= 3 ? 3 : r >= 2 ? 2 : r >= 1.5 ? 1 : 0);
+export const squeezeOf = (r = META.reach) => (r <= 0.25 ? 3 : r <= 0.5 ? 2 : r <= 0.75 ? 1 : 0);
+// The tier a step needs (0 for a listed step; a half needs its further end's).
+export const tierNeed = (id, code) => Math.max(0, ...(halfOf(id, code) ?? [code]).map(c => extOf(id).find(q => q[0] === c)?.[3] ?? 0));
+// The listed steps a squeeze takes off: from each end inwards, n steps that are neither the default nor a stat level.
+function squeezed(id, n) {
+  const m = byId[id], cs = codes(id), d = cs.indexOf(m.def), out = new Set();
+  for (const side of [cs.slice(0, Math.max(0, d)), cs.slice(d + 1).reverse()]) {
+    let k = 0;
+    for (const c of side) { if (k >= n) break; if (!grantOf(id, c)) { out.add(c); k++; } }
+  }
+  return out;
+}
+// Round twenty-two: the whole steps a knob offers at the current Knob stretch, in order (the page adds halves with ladder). A switch and a
+// knob without ext offer their listed steps, less a squeeze.
+export function steps(id) {
+  const t = tierOf(), gone = squeezed(id, squeezeOf());
+  return fullCodes(id).filter(c => (extOf(id).find(q => q[0] === c)?.[3] ?? 0) <= t && !gone.has(c));
+}
+// Round twenty-two: the step a held code plays at the current Knob stretch. A listed step plays itself (a squeeze never takes the held
+// step); an added step past the stretch's tier plays the furthest offered whole step on its side (the save keeps the code, so raising the
+// stretch again brings it back). A link's step is not snapped (the page asks only for the held setting).
+export function openCode(id, code) {
+  if (!byId[id] || tierNeed(id, code) <= tierOf()) return code;
+  const all = fullCodes(id), at = c => all.indexOf(c), d = at(byId[id].def);
+  const i = (halfOf(id, code) ?? [code]).map(at).sort((a, b) => Math.abs(a - d) - Math.abs(b - d))[0];
+  const lo = Math.min(i, d), hi = Math.max(i, d), open = steps(id).filter(c => at(c) >= lo && at(c) <= hi);
+  return open.sort((a, b) => Math.abs(at(b) - d) - Math.abs(at(a) - d))[0] ?? byId[id].def;
+}
 // The steps the sheet offers in order: the knob's own, with each half between its two when Finer steps is on.
 export function ladder(id, list = codes(id)) {
   if (!META.fine) return list;
@@ -143,51 +197,13 @@ export const easyCodes = id => codes(id).filter(c => grantOf(id, c));
 export const valueOf = (id, code) => {
   const h = halfOf(id, code);
   if (h) { const a = valueOf(id, h[0]), b = valueOf(id, h[1]); return a > 0 && b > 0 ? Math.sqrt(a * b) : (a + b) / 2; }
-  return (byId[id].steps.find(st => st[0] === code) ?? byId[id].steps.find(st => st[0] === byId[id].def))[1];
+  const st = fullSteps(id);
+  return (st.find(q => q[0] === code) ?? st.find(q => q[0] === byId[id].def))[1];
 };
-// A run's value: Knob reach pushes it past the listed steps (push in the module), never for a stat level. Round twenty-one (owner: "i
-// think the knob-knobs dont work"): each step gets its own reach (reachOf), which bends towards the module's bound and never meets it, so
-// no two steps of a knob run the same river at any stretch, and every stretch step moves every step that can still move.
-export const runValue = (id, code) => { const v = valueOf(id, code), m = byId[id]; return META.reach !== 1 && m.push && !grantOf(id, code) ? m.push(v, reachOf(id, code)) : v; };
-// Round nineteen (a code review: ice s1.6 at Knob reach 4 priced ×39 while its slide had stopped at 2 s): the reach a step's value really
-// gets, which its price follows (price ** reach). Round twenty-one: a step's saturation s is the least reach at which the module's bound
-// holds it (bisection; 1 when the bound holds it already, as Restless 100%). Up to the knee, 1 + KNEE (s - 1), the step takes the Knob
-// reach itself; past it the reach bends towards s (knee + w t / (1 + t), t the reach past the knee over w = (1 - KNEE) (s - 1)) and never gets there. Before round twenty-one a step past its bound sat on it, so
-// pace x2, x2.5 and x3 all ran x6 at stretch x3. Under 1 (a squeeze) no bound holds, so the whole squeeze counts. A stat level and a knob
-// without push get 1. Stretch x1 is untouched.
-export const KNEE = 0.5;
-const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
-const SAT = new Map();
-export function satOf(id, code) {
-  const key = `${id} ${code}`;
-  if (SAT.has(key)) return SAT.get(key);
-  const m = byId[id], v = valueOf(id, code), top = m.push(v, 64);
-  let out = 1;
-  if (!same(m.push(v, 1), top)) {
-    let lo = 1, hi = 64;
-    for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (same(m.push(v, mid), top)) hi = mid; else lo = mid; }
-    out = hi;
-  }
-  SAT.set(key, out); return out;
-}
-export function reachOf(id, code) {
-  const R = META.reach, m = byId[id];
-  if (R === 1 || !m?.push || grantOf(id, code) || code === m.def) return 1;
-  if (R < 1) return R;
-  const s = satOf(id, code);
-  if (s <= 1) return 1;
-  const knee = 1 + KNEE * (s - 1), w = (1 - KNEE) * (s - 1);
-  if (R <= knee) return R;
-  const t = (R - knee) / w;
-  return knee + w * t / (1 + t);
-}
-// Round twenty-one: what the sheet's row shows under Knob stretch. { base, ratio }: the whole step whose label the row rewrites (a half
-// step's first step) and its run value over that step's listed value (1 when the stretch leaves it, or it is not a number).
+// A run's value. Round twenty-two: the step's own value at every Knob stretch (until round twenty-one the stretch pushed each listed step
+// towards the module's bound; now it offers more steps instead, steps).
+export const runValue = (id, code) => valueOf(id, code);
 const numOf = v => (typeof v === 'number' ? v : typeof v?.gale === 'number' ? v.gale : null);
-export function stretchOf(id, code) {
-  const h = halfOf(id, code), base = h ? h[0] : code, a = numOf(valueOf(id, base)), b = numOf(runValue(id, code));
-  return { base, ratio: a && b != null && META.reach !== 1 ? b / a : 1 };
-}
 // Round twenty-one: Random every night (owner: "excuse them and a few other select ones from random"). A roll never touches a look, a
 // theme or a knob for knobs (those are page settings, extras.js, never in a pick), nor ROLL_SKIP: Hull (its big steps make most rolls
 // trivial and its small ones pointless) and Duet (it needs two thumbs or two players). Bare night (it hides the HUD the roll's reveal
@@ -213,6 +229,28 @@ export function rollPick(stepsOf, rand = Math.random, wild = 'wild') {
     if (c && c !== m.def && !Object.keys(p).some(id => clash(id, m.id, p[id], c))) p[m.id] = c;
   }
   return pick(p);
+}
+// Round twenty-two (owner: "allow for same roll, slightly easier or harder"): a roll nudged one way. Two or three of the pick's knobs
+// (three when rand says so and the pick has them) each move one step along stepsOf(id) to the neighbour that pays less (easier, dir -1) or
+// more (harder, dir 1); a knob with no such neighbour is passed over for another. keep: ids that never move (a bought stat step).
+// worth(pick) is the total the card shows; a step that leaves it where it was or moves it the other way (a knob that is idle or moot
+// beside another, priced ×1) is passed over too. Returns { pick, moved: [id] }.
+export function nudge(x, dir, stepsOf, rand = Math.random, keep = [], worth = q => reward(q)) {
+  const p = pick(x), ids = Object.keys(p).filter(id => !keep.includes(id) && !SWITCH.includes(id)), want = Math.min(ids.length, rand() < 0.5 ? 2 : 3), out = { ...p }, moved = [];
+  for (const id of [...ids].sort(() => rand() - 0.5)) {
+    if (moved.length >= want) break;
+    const cs = stepsOf(id) ?? [], i = cs.indexOf(p[id]), f = price(id, p[id]);
+    const next = [cs[i - 1], cs[i + 1]].filter(c => c != null && i >= 0 && (dir < 0 ? price(id, c) < f : price(id, c) > f));
+    if (!next.length) continue;
+    const c = next.sort((a, b) => Math.abs(price(id, a) - f) - Math.abs(price(id, b) - f))[0];
+    // A step onto the default would take the knob out of the roll, and its chip with it; the card must show what changed.
+    if (c === byId[id].def) continue;
+    const q = pick({ ...out, [id]: c });
+    if ((q[id] ?? byId[id].def) !== c || Object.keys(out).some(o => o !== id && !(o in q))) continue;
+    if (dir < 0 ? !(worth(q) < worth(out)) : !(worth(q) > worth(out))) continue;
+    out[id] = c; moved.push(id);
+  }
+  return { pick: pick(out), moved };
 }
 // Round nineteen (owner: "Make each step of each knob matter; I see 4 and 9 hearts have the same multiplier"): along each side of a
 // knob's default, going away from ×1, the factors move one way only and no two share a value. A side is one chain in step order, or two
@@ -245,25 +283,32 @@ export function monotone(id, list, raw, gap = 0.03, step = 0.02, split = false) 
   }
   return out;
 }
-// A knob's factors at the current Knob reach, half steps included: PRICE (already monotone, mods-fit.mjs) raised to each step's reach
-// (reachOf), a half the geometric mean of its two. Steps a bound brings to the same value are the same night, so each takes the factor
-// of the one that gets there with the least stretch (the least guessed from the fit; the lowest factor among equals). Then the steps are
-// held strictly apart (a hundredth).
+// A knob's factors, half steps included: PRICE (already monotone, mods-fit.mjs) for a listed step, a half the geometric mean of its two.
+// Two steps that play the same value take the lower factor. Then the steps are held strictly apart (a hundredth). Round twenty-two: the
+// factors no longer depend on Knob stretch. A step Knob stretch adds is priced as round twenty-one priced a stretched step (price **
+// reach): the last listed step's factor raised to the added step's distance from the default over that step's (logarithms for a ratio,
+// grow 'ratio'; plain differences for a share, grow 'add'), so its factor carries on the fitted curve the way its value carries on.
 function ladderPrices(id) {
   if (LADDERS.has(id)) return LADDERS.get(id);
-  const list = [], raw = {}, best = new Map();
-  for (const c of codes(id)) { list.push(c); const h = fineOf(id).find(q => q.startsWith(`${c}~`)); if (h) list.push(h); }
-  const whole = c => { if (c === byId[id].def) return 1; const p = PRICE[id]?.[c] ?? 1, m = reachOf(id, c); return m !== 1 ? Math.round(100 * p ** m) / 100 : p; };
-  const key = c => (c === byId[id].def || grantOf(id, c) ? `step ${c}` : JSON.stringify(runValue(id, c)));
-  const far = c => { const h = halfOf(id, c); return Math.max(...(h ?? [c]).map(q => Math.abs(Math.log(reachOf(id, q))))); };
-  const join = cs => { best.clear(); for (const c of cs) { const b = best.get(key(c)), f = far(c); if (!b || f < b[0] - 1e-12 || (Math.abs(f - b[0]) <= 1e-12 && raw[c] < b[1])) best.set(key(c), [f, raw[c]]); } for (const c of cs) raw[c] = best.get(key(c))[1]; };
+  const m = byId[id], list = [], raw = {}, best = new Map(), cs = codes(id), halves = fineOf(id);
+  for (const c of fullCodes(id)) { list.push(c); const h = halves.find(q => q.startsWith(`${c}~`)); if (h) list.push(h); }
+  const dist = c => { const v = numOf(valueOf(id, c)), d = numOf(valueOf(id, m.def)); return m.grow === 'add' ? v - d : Math.log(v); };
+  const whole = c => {
+    if (c === m.def) return 1;
+    const x = extOf(id).find(q => q[0] === c);
+    if (!x) return PRICE[id]?.[c] ?? 1;
+    const last = x[2] === 'lo' ? cs[0] : cs[cs.length - 1], p = PRICE[id]?.[last] ?? 1;
+    return Math.round(100 * p ** (dist(c) / dist(last))) / 100;
+  };
+  const key = c => (c === m.def || grantOf(id, c) ? `step ${c}` : JSON.stringify(valueOf(id, c)));
+  const join = q => { best.clear(); for (const c of q) { const b = best.get(key(c)); if (b == null || raw[c] < b) best.set(key(c), raw[c]); } for (const c of q) raw[c] = best.get(key(c)); };
   // The whole steps first, then each half from its two, then all together (a half can play what a whole step plays).
   const wholes = list.filter(c => !halfOf(id, c));
   for (const c of wholes) raw[c] = whole(c);
   join(wholes);
   for (const c of list) { const h = halfOf(id, c); if (h) raw[c] = Math.round(100 * Math.sqrt(raw[h[0]] * raw[h[1]])) / 100; }
   join(list);
-  const out = monotone(id, list, raw, 0, 0.01, META.reach !== 1);
+  const out = monotone(id, list, raw, 0, 0.01, false);
   LADDERS.set(id, out); return out;
 }
 // A step's factor on the reward (1 at the default).
@@ -349,7 +394,7 @@ export const moot = (p, id, code, night = null) => Boolean(mootBy(p, id, code, n
 // minute): a faster river carries the boat further on one flame, so beside a River speed step over ×1 a shorter Flame life is priced as the
 // flame times the speed, read off Flame life's own steps (between two steps, a straight line in logarithms; ×1 from the default up).
 function flameAt(v) {
-  const pts = codes('flame').map(c => [runValue('flame', c), c]).filter(([w]) => typeof w === 'number').map(([w, c]) => [Math.log(w), Math.log(price('flame', c))]).sort((a, b) => a[0] - b[0]);
+  const pts = fullCodes('flame').map(c => [valueOf('flame', c), c]).filter(([w]) => typeof w === 'number').map(([w, c]) => [Math.log(w), Math.log(price('flame', c))]).sort((a, b) => a[0] - b[0]);
   const l = Math.log(v);
   if (l >= 0) return 1;
   if (l <= pts[0][0]) return Math.exp(pts[0][1]);

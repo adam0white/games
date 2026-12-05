@@ -5,6 +5,7 @@ import { centre, half, fall, fog, wind, rain, sight, dazzle, boat, BOAT, DT } fr
 import { poolLead } from './hazards.js?v=12';
 import { disturb, solids, riverOf, SPONGE } from './ripples.js?v=12';
 import { createWaterGL } from './ripples-gl.js?v=12';
+import { seenTracker } from './seen.js?v=1';
 
 const ROWS = 256, DY = 0.05, BEHIND = 40; // river table: 256 rows, 0.05 apart, from 2 units behind the boat
 const NEAR = -1.2, FAR = 4.2, ROW_STEP = 0.025; // ground mesh rows, boat-relative
@@ -642,6 +643,8 @@ function boatMesh() {
 export const LAMP = [0, 0.0755, 0.018]; // the flame, in boat space
 
 export function createRenderer(canvas) {
+  // Round twenty-two: which embers draw, and how brightly (seen.js: none that a row laid later can take out, a fade in, a ghost out)
+  const seen = seenTracker();
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const errors = [];
@@ -889,8 +892,9 @@ export function createRenderer(canvas) {
     // pickups light the water near them
     const pt = new Float32Array(32), ptCol = new Float32Array(24);
     const glowCol = e => e.kind === 'wisp' ? [0.35, 0.95, 0.3] : e.kind === 'heart' ? [1.0, 0.2, 0.3] : e.kind === 'shield' ? [0.3, 0.6, 1.0] : [1.0, 0.55, 0.2];
-    const near = s.embers.filter(e => !e.got && e.y > s.y - 0.6 && e.y < s.y + 2.6).sort((a, b) => Math.abs(a.y - s.y) - Math.abs(b.y - s.y)).slice(0, 8);
-    near.forEach((e, i) => { pt.set([e.x, 0.05, -(e.y - s.y), 0.2], i * 4); ptCol.set(glowCol(e).map(v => v * 0.55), i * 3); });
+    const shownE = seen(s, f.now / 1000);
+    const near = shownE.filter(({ e }) => e.y > s.y - 0.6 && e.y < s.y + 2.6).sort((a, b) => Math.abs(a.e.y - s.y) - Math.abs(b.e.y - s.y)).slice(0, 8);
+    near.forEach(({ e, a }, i) => { pt.set([e.x, 0.05, -(e.y - s.y), 0.2], i * 4); ptCol.set(glowCol(e).map(v => v * 0.55 * a), i * 3); });
 
     const c = { far: f.far ?? 1, edge: f.edge ?? 0, eye, route: Math.min(1, s.light * 3) * (1 - morning * 0.65), outline: f.outline ? 1 : 0, sy: s.y, yb, time, lamp, lampCol, poolLead: poolLead(s), R, pt, ptCol, npt: near.length, amb, horizon, dawnHaze: morning * 0.8, expo: 1.6 + morning * 0.4, wet: f.wet || [0.04, 0.075, 0.09], tint: f.tint, haze: own ? 1 - morning : 0, reedK: first ? 0.6 : 1, stone: own && s.tower ? (s.climb > 50 ? 2 : 1) : 0 };
 
@@ -953,8 +957,7 @@ export function createRenderer(canvas) {
     // Round twelve (a blind tester in first person: a pickup close to the eye filled a quarter of the screen and glared): within 0.35 river
     // units of the eye a pickup's glow shrinks and dims, down to 0.55 of its size and 0.6 of its brightness. Where it is does not change.
     const closeK = (x, h, z) => Math.min(1, Math.hypot(x - eye[0], h - eye[1], z - eye[2]) / 0.35);
-    for (const e of s.embers) {
-      if (e.got) continue;
+    for (const { e, a } of shownE) {
       const dy = e.y - s.y; if (dy < -1.4 || dy > 4.3) continue;
       const z = -dy, h = 0.045 + bob2(e.y), size = 0.05 * (1 + 0.12 * Math.max(0, dy));
       let col = glowCol(e), kind = 0;
@@ -963,8 +966,8 @@ export function createRenderer(canvas) {
       else if (e.kind === 'shield') { col = [0.45, 0.8, 1.6]; kind = 4; }
       else col = [1.7, 0.95, 0.4];
       const ck = closeK(e.x, h, z);
-      spr(e.x, h, z, size * (0.55 + 0.45 * ck), col.map(v => v * (0.6 + 0.4 * ck)), kind);
-      dec(e.x, e.y - 0.07, 0.03, 0.07, 7, 0.01, 0, [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5, 0]);
+      spr(e.x, h, z, size * (0.55 + 0.45 * ck) * (0.6 + 0.4 * a), col.map(v => v * (0.6 + 0.4 * ck) * a), kind);
+      dec(e.x, e.y - 0.07, 0.03, 0.07, 7, 0.01, 0, [col[0] * 0.5 * a, col[1] * 0.5 * a, col[2] * 0.5 * a, 0]);
     }
     // abilities: one colour each, larger than an ember, with a slow pulse
     for (const e of s.powers || []) {

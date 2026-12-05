@@ -4,11 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import * as M from '../experiments/lantern/mods/index.js?v=7';
+import * as M from '../experiments/lantern/mods/index.js?v=8';
 import * as X from '../experiments/lantern/extras.js?v=4';
 import * as U from '../experiments/lantern/unlocks.js?v=4';
-import * as Sh from '../experiments/lantern/sheet.js?v=2';
-import { tables } from '../experiments/lantern/words.js?v=34';
+import * as Sh from '../experiments/lantern/sheet.js?v=3';
+import { tables } from '../experiments/lantern/words.js?v=35';
 
 const page = await readFile(new URL('../experiments/lantern/index.html', import.meta.url), 'utf8');
 const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-12, `${what}: ${a} vs ${b}`);
@@ -106,6 +106,7 @@ test('every knob has its own icon, and every new word is in English and Turkish'
   assert.doesNotMatch(Object.values({ a: Sh.icon('tide') }).join(), /[\u{1F300}-\u{1FAFF}]/u, 'no emoji');
   const keys = ['modsLine', 'modsHelp', 'modsAbout', 'modsInfoClose', 'modsPresets', 'presetSave', 'presetLoad', 'presetEmpty', 'modsLayoutList', 'modsLayoutTiles', 'modsClearAll', 'modsUndo', 'modLockedShort', 'modGroup_theme', 'lk_theme', 'lkw_theme'];
   for (const l of ['en', 'tr']) for (const k of keys) assert.ok(tables[l][k], `${k} in ${l}`);
-  assert.match(page, /if \(code === 'off'\) return t\('optOff'\);/, 'a ladder that starts at off (Tide) names it in the player\'s language');
+  // Round twenty-two: the page's stepName is sheet.js stepName now (changed on purpose).
+  assert.equal(Sh.stepName(M, 'tide', 'off', 'tr', k => tables.tr[k]), tables.tr.optOff, 'a ladder that starts at off (Tide) names it in the player\'s language');
   for (const k of keys) for (const v of ['{n}', '{x}', '{name}']) assert.equal(tables.en[k].includes(v), tables.tr[k].includes(v), `${k}: the same blanks in both`);
 });

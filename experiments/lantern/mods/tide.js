@@ -41,14 +41,15 @@ const F = { speed: 1, drain: 1 }, EASE = 1 - Math.exp(-DT / LAG);
 // A plain rock (not the opening's, not a log, geyser, spinner or other kind) whose centre is in the core of the channel as it lies at t = 0.
 export const core = (s, y) => 0.46 * Math.sin(y * 0.72 + s.p1);
 export const thinned = (s, k, share) => !k.kind && !k.opening && Math.abs((k.x0 - centre(s, k.y0)) / half(s, k.y0) - core(s, k.y0)) < CORE && frac(k.x0 * 7919 + k.y0 * 104729) < share;
-// Round eighteen-B: push(v, m) is the value at Knob reach m (mods/index.js setMeta); fine marks a knob whose neighbouring steps have a
+// Round twenty-two: ext lists the steps Knob stretch adds past each end (mods/index.js steps); fine marks a knob whose neighbouring steps have a
 // half step between them (Finer steps). The steps after round eighteen-A's go last in the link order (wire).
 export default {
   id: 'tide', bit: 0, group: 'river', conflicts: [],
   name: { en: 'Tide', tr: 'Gelgit' },
   rule: { en: 'Ride the bright current: fast, and the flame barely burns. Slack water burns it.', tr: 'Parlak akıntıya bin: hızlısın, alev zor yanar. Durgun su alevi yakar.' },
   steps: [['off', 0], ['x0.5', 0.5], ['x1', 1], ['x1.5', 1.5], ['x2', 2], ['x3', 3]], def: 'off', legacy: 'x1',
-  wire: ['off', 'x0.5', 'x1', 'x1.5', 'x2', 'x3'], fine: true, push: (v, m) => Math.min(6, v * m),
+  wire: ['off', 'x0.5', 'x1', 'x1.5', 'x2', 'x3'], fine: true, grow: 'add', bound: [0, 6],
+  ext: { hi: [['x4.2', 4.2], ['x5', 5], ['x5.5', 5.5]] },
   k: g => ({ rocks: 1 - ROCKS_OUT * Math.min(1, g) }), // the night card's rock rows (mods/index.js nightCard)
   start(r) { r.tide = { rush: 0, lee: 0, speed: 1, judged: new WeakSet() }; },
   // Per tick: speed and flame drain against Lantern's own, from the water under the boat. The speed eases towards the water's (LAG).

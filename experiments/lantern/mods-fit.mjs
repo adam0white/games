@@ -14,7 +14,7 @@
 // (mods/index.js). --write saves the cells and factors to mods-fit.json (read by scripts/lantern-round17.test.mjs) and the factors to
 // mods/prices.js. Steps the bot cannot measure keep a hand price (HAND below), and the NOTES say so.
 import { create, GRACE_PASS, GOAL } from './sim.js?v=27';
-import { startRun, stepRun, MODS, byId, pick, codes, grantOf, monotone } from './mods/index.js?v=7';
+import { startRun, stepRun, MODS, byId, pick, codes, grantOf, monotone } from './mods/index.js?v=8';
 import { MIN_GAP } from './mods/duet.js?v=5';
 
 export const NIGHTS = [1, 10, 25, 50];
@@ -24,8 +24,8 @@ export const LOADOUTS = { new: {}, owner: { hearts: 2, calm: 3, wick: 3, pull: 3
 // start), so they are measured on both.
 export const loadoutsOf = (id, code) => { const g = id && grantOf(id, code); return g && g[0] !== 'hearts' && (LOADOUTS.owner[g[0]] ?? 0) >= g[1] ? ['new'] : Object.keys(LOADOUTS); };
 // The light-limited player (competent) lives in mods/bot.js since round twenty-one, so the page's roll check (roll.js) can use it.
-export { REACT, RIM_REACT, AHEAD, ICE_LEAD, ICE_GAIN, competent } from './mods/bot.js?v=1';
-import { competent } from './mods/bot.js?v=1';
+export { REACT, RIM_REACT, AHEAD, ICE_LEAD, ICE_GAIN, competent } from './mods/bot.js?v=2';
+import { competent } from './mods/bot.js?v=2';
 export function ride(seed, night, x, loadout, rim = true) {
   const s = create(seed, night, false, undefined, loadout);
   s.gentle = true; s.grace = GRACE_PASS; s.pass = true; // as the page sets every story night

@@ -547,7 +547,8 @@ const GAMES = {
     assert.equal(await page.isChecked('.lab-toggle input'), false, 'the switch stays off after a reload');
     // Round eighteen-A: stats are easy steps on the Modifiers sheet, so the shop sells none and points there. lantern-stats keeps its format.
     await page.click('#toMenu'); await page.click('#toShop');
-    assert.match(await page.textContent('#packs'), /Stats are on the Modifiers sheet now/, 'the shop says where the stats went');
+    // Round twenty-two (changed on purpose; owner: "Remove the stats notice in shop and from How it works"): no word of stats there.
+    assert.doesNotMatch(await page.textContent('#packs'), /Stats are on the Modifiers sheet now/, 'the shop no longer says where the stats went');
     assert.equal(await page.locator('#packs [data-stat]').count(), 0, 'the shop sells no stat');
     // Tester tools show only where the notes button is (a tester's browser).
     const bank0 = (await state()).bank; await page.click('[data-test="embers"]'); assert.equal((await state()).bank, bank0 + 500, 'tester tool adds embers');
@@ -1131,6 +1132,105 @@ const GAMES = {
       await page.click('#go'); await startedAtOnce(page);
       await page.evaluate(() => { for (const k of ['lantern-bank', 'lantern-night', 'lantern-tutorial']) localStorage.removeItem(k); }); await page.reload(); await page.click('#play'); await startedAtOnce(page); assert.equal((await saved())['lantern-tutorial'], undefined, 'night 1 is not the tutorial');
       await page.reload(); await page.click('#play'); assert.equal((await state()).playing, true, 'and again after a reload'); await page.evaluate(k => { localStorage.clear(); for (const [a, b] of Object.entries(k)) localStorage.setItem(a, b); }, kept); await page.reload(); }
+    // Round twenty-two (NOTES.md, "Round twenty-two"). Owner: the knob-knobs page "does not visibly wobble" at level 3. On add341cf only
+    // the row's text tilted (1.8 deg at most, over 5 to 7 s) inside a frame that stood still, and with reduced motion one 1.8 deg tilt
+    // was all. Now each row's frame (.modRow::before) tilts and drifts, while the buttons and the scroll stay put.
+    {
+      const seed = { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '400', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern:set:howto': '0', 'lantern-dare-asked': '1', 'hf-lab-send-localhost': '1', 'lantern-night': '50', 'lantern-best-50': '100', 'lantern-best-49': '100', 'lantern:set:look_stretch': 'x3', 'lantern:set:look_fine': 'on', 'lantern:set:look_floor': '-1', 'lantern:set:look_cap': '1000' };
+      const kept = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
+      const size0 = page.viewportSize() ?? { width: 390, height: 844 };
+      await page.setViewportSize({ width: 414, height: 774 });
+      const open22 = async entries => {
+        await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+        await page.goto(`${base}/lantern/?lang=en&labRunSource=agent`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+      };
+      const sheet22 = async () => { await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers'); await sleep(250); };
+      // Each row frame's angle (deg) and sideways shift (px), and every stepper button's box.
+      const frames = () => page.evaluate(() => [...document.querySelectorAll('#modList .modRow')].slice(0, 8).map(r => {
+        const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(r, '::before').transform), [a, b, , , e] = m ? m[1].split(',').map(Number) : [1, 0, 0, 0, 0];
+        return { deg: Math.atan2(b, a) * 180 / Math.PI, dx: e, buttons: [...r.querySelectorAll('.stepper button')].map(x => { const q = x.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top)]; }) };
+      }));
+      await open22(seed); await sheet22();
+      assert.equal(await page.getAttribute('#modes', 'data-unstable'), '3', 'the seeded save is unstable level 3');
+      const w0 = await frames(); await sleep(1200); const w1 = await frames();
+      const moved = Math.max(...w0.map((f, i) => Math.abs(f.deg - w1[i].deg))), reach = Math.max(...[...w0, ...w1].map(f => Math.abs(f.deg)));
+      // Stated minimums: some frame turns by 1 deg or more in 1.2 s, and some frame stands 2.5 deg or more off level (add341cf: 0 and 0).
+      assert.ok(moved >= 1, `level 3 row frames visibly move (largest turn in 1.2 s: ${moved.toFixed(2)} deg, want at least 1)`);
+      assert.ok(reach >= 2.5, `level 3 row frames tilt well past 1.8 deg (largest: ${reach.toFixed(2)} deg, want at least 2.5)`);
+      assert.deepEqual(w1.map(f => f.buttons), w0.map(f => f.buttons), 'the steppers do not move while the rows wobble');
+      assert.deepEqual(await page.evaluate(() => { const d = document.querySelector('#modes > div'); return d.scrollWidth <= d.clientWidth; }), true, 'the wobble adds no sideways scroll');
+      await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      // The run start record carries the seed, the unstable level and the reduced-motion flag.
+      const n0 = labSent(page).length;
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run');
+      await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      let start = null;
+      for (let i = 0; i < 60 && !start; i++) { start = labSent(page).slice(n0).map(r => r.data?.start).find(x => x && 'unstable' in x) ?? null; if (!start) await sleep(100); }
+      assert.ok(start, 'the run reaches the lab with its start facts');
+      assert.deepEqual([typeof start.seed, start.unstable, start.reducedMotion], ['number', 3, 0], 'the run start has seed, unstable 3 and reducedMotion 0');
+      // Surprise me is one record: the whole pick and every change, not one record per key.
+      await sheet22();
+      const b0 = labSent(page).length, sets0 = await page.evaluate(() => window.lanternSet());
+      await page.click('#modsSurprise'); await sleep(600);
+      const sets1 = await page.evaluate(() => window.lanternSet()), diff = Object.keys(sets1.defaults).filter(k => sets0[k] !== sets1[k]).sort();
+      const between = labSent(page).slice(b0).filter(r => r.game === 'lantern' && r.data?.outcome === 'between-runs').flatMap(r => r.data.events);
+      assert.deepEqual(between.map(e => e.type), ['modsSurprise'], 'Surprise me sends one record');
+      assert.ok(between[0].data.pick && diff.length > 0, 'the record holds the pick');
+      assert.deepEqual(Object.keys(between[0].data.changed ?? {}).sort(), diff, 'the record names every setting Surprise me changed, and only those');
+      assert.deepEqual(diff.map(k => between[0].data.changed[k][1]), diff.map(k => String(sets1[k])), 'with the values it set');
+      await page.click('#modsClear'); await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      // Reduced motion: a clear static version, rows turned by differing angles.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await open22(seed); await sheet22();
+      const r0 = await frames(); await sleep(600); const r1 = await frames();
+      assert.ok(Math.max(...r0.map(f => Math.abs(f.deg))) >= 2.5, 'reduced motion still shows rows turned 2.5 deg or more');
+      assert.ok(new Set(r0.map(f => f.deg.toFixed(1))).size >= 2, 'reduced motion rows lean different ways');
+      assert.deepEqual(r1.map(f => f.deg.toFixed(2)), r0.map(f => f.deg.toFixed(2)), 'reduced motion rows stand still');
+      // A run under reduced motion: its start carries the reduced-motion flag and the pick (mods).
+      await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      const n1 = labSent(page).length;
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run');
+      await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      let start2 = null;
+      for (let i = 0; i < 60 && !start2; i++) { start2 = labSent(page).slice(n1).map(r => r.data?.start).find(x => x && 'unstable' in x) ?? null; if (!start2) await sleep(100); }
+      assert.ok(start2, 'the reduced-motion run reaches the lab');
+      assert.deepEqual([start2.reducedMotion, start2.unstable, typeof start2.mods], [1, 3, 'string'], 'its start has reducedMotion 1, unstable 3 and the pick');
+      await page.emulateMedia({ reducedMotion: null });
+      // Menu tiles x0.7: every menu target stays 44 px and 6 px apart.
+      await open22({ ...seed, 'lantern:set:look_tiles': 'x0.7' });
+      const small = await page.evaluate(() => {
+        const bs = [...document.querySelectorAll('#menu button')].filter(b => b.offsetParent && b.getBoundingClientRect().width > 0).map(b => b.getBoundingClientRect());
+        let gap = Infinity; for (const a of bs) for (const b of bs) if (a !== b) gap = Math.min(gap, Math.max(Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right)), Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom))));
+        return { min: Math.min(...bs.map(r => Math.min(r.width, r.height))), gap };
+      });
+      assert.ok(small.min >= 43.5, `Menu tiles x0.7 keeps every target 44 px (smallest ${small.min.toFixed(1)} px)`);
+      assert.ok(small.gap >= 5.5, `Menu tiles x0.7 keeps targets 6 px apart (closest ${small.gap.toFixed(1)} px)`);
+      // Round twenty-two, on pull requests too: a stored added step (x4.5, Knob stretch ×3) reads as itself at ×3 and plays ×3 at ×1;
+      // Grip's added step names itself without a multiplier; the night's kept roll (lantern-roll) plays again after a reload.
+      await open22({ ...seed, 'lantern:set:look_stretch': 'x3', 'lantern:set:knob_pace': 'x4.5', 'lantern:set:knob_ice': 'sure4' }); await sheet22();
+      assert.deepEqual([await page.textContent('#modList [data-mod="pace"] .val'), await page.textContent('#modList [data-mod="ice"] .val')], ['×4.5', 'Sure+++']);
+      assert.deepEqual(await page.$$eval('#ncChips .kchip', cs => cs.map(c => c.classList.contains('total'))), [false, false, true], 'the night card names the stack as chips (River speed, Grip), then its total');
+      assert.equal(await page.locator('#modList [data-mod="pace"] .ticks i.new').count(), 12, 'River speed at ×3 with Finer steps on: six added steps and the six halves beside them are marked new');
+      await open22({ ...seed, 'lantern:set:look_stretch': 'x1', 'lantern:set:knob_pace': 'x4.5' }); await sheet22();
+      assert.equal(await page.textContent('#modList [data-mod="pace"] .val'), '×3', 'at ×1 the stored x4.5 plays the last listed step');
+      const kept22 = { ...seed, 'lantern:set:look_random': 'on', 'lantern-roll': JSON.stringify({ night: 50, knobs: '01', at: 1 }) };
+      for (let i = 0; i < 2; i++) {
+        await open22(kept22);
+        assert.deepEqual(await page.$$eval('#ready .kchip', cs => cs.map(c => c.classList.contains('total'))), [false, true], 'the menu shows the kept roll: its one knob, then its total');
+        assert.equal(await page.locator('#ready button').count(), 0, 'and puts no small button on the menu');
+        await page.click('#play'); await until(page, () => window.lanternState().playing, 'the kept roll');
+        const kr = await page.evaluate(() => window.lanternState().modRun);
+        assert.ok(kr.rolled && kr.tries === 0 && Object.keys(kr.pick).length === 1, `the kept roll plays (${JSON.stringify(kr.pick)})`);
+        assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('lantern-roll'))).knobs, '01', 'and stays kept');
+        await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
+        await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      }
+      await page.setViewportSize(size0);
+      await page.evaluate(k => { localStorage.clear(); for (const [a, b] of Object.entries(k)) localStorage.setItem(a, b); }, kept);
+      await page.goto(`${base}/lantern/?lang=en&labRunSource=agent`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+    }
     await page.evaluate(() => localStorage.removeItem('kit:lang'));
   },
   async 'ant-promotion'(page) {
@@ -2544,6 +2644,148 @@ const GAMES = {
     await open({ ...returning, 'lantern:set:lamp': 'band' }, '&light=flame'); await play();
     assert.ok((await at(1)).lit, '?light=flame still lights by the flame');
   },
+  async 'lantern round twenty-two'(page) {
+    // Round twenty-two (NOTES.md, "Round twenty-two"). Owner: "extending the knobs actually extended them"; "Grip's Sure shows "Sure x ..."";
+    // "the list of modifiers ... is just a text blurb"; "Push the back button further down"; the Flame row "reads wrong"; "Explain the
+    // "roll" on end screen, allow for same roll, slightly easier or harder. And also to save the current roll". Fails on origin/main
+    // 819fc2ac (no added steps, no chips, no Slightly easier, no lantern-roll, the 60 px strip under Back).
+    const base0 = { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '400', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern-name': 'Ada', 'lantern:set:howto': '0', 'lantern-dare-asked': '1', 'hf-lab-send-localhost': '1' };
+    const owner = { ...base0, 'lantern-night': '50', 'lantern-best-50': '100', 'lantern-best-49': '100', 'lantern:set:look_stretch': 'x3', 'lantern:set:knob_pace': 'x2', 'lantern:set:knob_flame': 'x0.25', 'lantern:set:knob_ice': 'sure3' };
+    const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.route('**/lab-api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' }));
+    const open = async (entries, query = '?lang=en&labRunSource=agent') => {
+      await page.goto(`${base}/lantern/?lang=en&labRunSource=agent`); await page.waitForLoadState('networkidle');
+      await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await page.goto(`${base}/lantern/${query}`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+    };
+    const key = k => page.evaluate(k => localStorage.getItem(k), k);
+    const sheet = async () => { await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers'); };
+    const size0 = page.viewportSize() ?? { width: 390, height: 844 };
+    try {
+      // 5. A longer sheet: Back on the bottom edge, More below inside its row, one more whole knob row than origin/main at the top of
+      // the sheet (main: 2 at 360x640, 3 at 414x774, measured 2026-12-05 on chromium).
+      for (const [w, h, main] of [[360, 640, 2], [414, 774, 3]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await open({ ...base0, 'lantern-night': '50', 'lantern-best-50': '100' }); await sheet(); await sleep(300);
+        const m = await page.evaluate(() => {
+          const row = document.querySelector('#modes .back').closest('p'), r = row.getBoundingClientRect(), more = getComputedStyle(row, '::before');
+          const rows = [...document.querySelectorAll('#modList .modRow[data-mod]')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect());
+          return { bottom: r.bottom, top: r.top, h: innerHeight, full: rows.filter(q => q.top >= 0 && q.bottom <= r.top + 0.5).length, more: more.content, moreTop: more.top, moreBottom: more.bottom, pad: getComputedStyle(document.querySelector('#modes')).paddingBottom };
+        });
+        assert.ok(Math.abs(m.bottom - m.h) <= 1, `${w}x${h}: Back's row ends at the bottom edge (${m.bottom} of ${m.h})`);
+        assert.ok(m.full >= main + 1, `${w}x${h}: ${m.full} whole knob rows over Back (main ${main})`);
+        assert.ok(m.more !== 'none' && m.moreBottom !== 'auto' && m.moreTop === '0px', `More below sits in Back's row (${JSON.stringify(m)})`);
+      }
+      // A weird look on: the reset sits in Back's row, clear of Back and of More below.
+      await page.setViewportSize({ width: 360, height: 640 });
+      await open({ ...base0, 'lantern-night': '50', 'lantern-best-50': '100', 'lantern:set:look_font': 'mono' }); await sheet(); await sleep(300);
+      const wr = await page.evaluate(() => { const w = document.querySelector('#weird').getBoundingClientRect(), b = document.querySelector('#modes .back').getBoundingClientRect(), row = document.querySelector('#modes .back').closest('p').getBoundingClientRect(); return { w: [w.left, w.right, w.top, w.bottom], b: [b.left, b.right], row: [row.top, row.bottom], pad: getComputedStyle(document.querySelector('#modes')).paddingBottom }; });
+      assert.ok(wr.w[1] > 0 && wr.w[1] <= wr.b[0] && wr.w[2] >= wr.row[0] - 1, `the reset left of Back, in its row (${JSON.stringify(wr)})`);
+      assert.equal(wr.pad, '0px', 'no 60 px strip under the sheet');
+
+      // 1 and 2. Knob stretch ×3: six new ticks on River speed, marked; Grip reads Sure++; a tap past the old end saves the new step.
+      await page.setViewportSize({ width: 414, height: 774 });
+      await open(owner); await sheet();
+      const pace = await page.$eval('#modList [data-mod="pace"]', r => ({ val: r.querySelector('.val').textContent, fresh: r.querySelectorAll('.ticks i.new').length, struck: r.querySelectorAll('s').length }));
+      assert.deepEqual(pace, { val: '×2', fresh: 6, struck: 0 }, `River speed at stretch ×3 (${JSON.stringify(pace)})`);
+      assert.equal(await page.textContent('#modList [data-mod="ice"] .val'), 'Sure++', 'Grip names its step, no multiplier');
+      for (let i = 0; i < 12 && (await key('lantern:set:knob_pace')) !== 'x4.5'; i++) await page.click('#modList [data-mod="pace"] button[data-dir="1"]', { force: true });
+      assert.equal(await key('lantern:set:knob_pace'), 'x4.5', 'the far new step saves');
+      assert.equal(await page.textContent('#modList [data-mod="pace"] .val'), '×4.5');
+      // 3. The Flame row beside a fast river: one number, a link icon, and the sentence why in its info.
+      const flame = await page.$eval('#modList [data-mod="flame"]', r => ({ val: r.querySelector('.val').textContent, x: r.querySelector('.x').textContent, linked: r.querySelector('.x').classList.contains('linked'), icons: r.querySelectorAll('.x svg').length }));
+      assert.ok(flame.val === '×0.25' && flame.linked && flame.icons === 2 && /^×[0-9.]+$/.test(flame.x.trim()), `Flame row ${JSON.stringify(flame)}`);
+      await page.click('#modList [data-mod="flame"] .knobHead', { force: true });
+      await until(page, () => !document.querySelector('#modInfo').hidden, 'the Flame info');
+      assert.match(await page.textContent('#modInfo'), /A fast river carries the boat further on one flame/);
+      await page.click('#modInfoClose');
+      // Stretch back to ×1: the row plays the furthest step still offered, the save keeps x4.5.
+      for (let i = 0; i < 3; i++) await page.click('#modList [data-look="stretch"] button[data-dir="-1"]', { force: true });
+      assert.equal(await key('lantern:set:look_stretch'), 'x1');
+      assert.equal(await page.textContent('#modList [data-mod="pace"] .val'), '×3', 'x4.5 plays ×3 at stretch ×1');
+      assert.equal(await key('lantern:set:knob_pace'), 'x4.5', 'and the save keeps x4.5');
+      assert.equal(await page.locator('#modList .ticks i.new').count(), 0, 'no new ticks at ×1');
+
+      // 4 and 8. A random roll: chips on the reveal and the card, an honest mark, the four roll actions, the roll kept across the menu
+      // and a reload until New roll.
+      await open({ ...owner, 'lantern:set:look_random': 'on', 'lantern:set:knob_pace': 'x1', 'lantern:set:knob_flame': 'x1', 'lantern:set:knob_ice': 'x1' });
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'a rolled night');
+      await until(page, () => !document.querySelector('#rollShow').hidden, 'the reveal');
+      assert.ok(await page.locator('#rollShow .kchip').count() >= 2, 'the reveal shows the roll as chips');
+      const roll0 = JSON.parse(await key('lantern-roll'));
+      const st0 = await page.evaluate(() => window.lanternState().modRun);
+      assert.equal(roll0.night, 50); assert.ok(st0.rolled && st0.tries >= 1, 'a rolled run, its tries counted');
+      // Ending a run: an ember, a graze or a flare can light the boat again, so the end is set again until the card shows.
+      const die = async () => { await page.evaluate(() => { window.__die = setInterval(() => { const s = window.lanternSim(); if (!s || window.lanternState().screen === 'card') return clearInterval(window.__die); s.hearts = 1; s.shield = 0; s.flare = 0; s.light = 0.0001; s.warm = 0; }, 300); }); try { await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the card', 20000); } finally { await page.evaluate(() => clearInterval(window.__die)); } };
+      await sleep(1600); await die();
+      // The run's record reaches the lab with its start facts, the roll's tries among them (finding E).
+      let start = null;
+      for (let i = 0; i < 60 && !start; i++) { start = labSent(page).map(r => r.data?.start).find(x => x && 'rollTries' in x) ?? null; if (!start) await sleep(100); }
+      assert.ok(start && start.rollTries === st0.tries && Number.isFinite(start.seed) && 'unstable' in start && 'reducedMotion' in start, `the run start carries the roll tries (${JSON.stringify(start)})`);
+      const card = await page.evaluate(() => ({ chips: document.querySelectorAll('#runChips .kchip').length, last: document.querySelector('#runChips .kchips')?.lastElementChild?.className ?? '', what: document.querySelector('#runChips .rollWhat')?.textContent ?? '', acts: ['wonNewRiver', 'wonSameRiver', 'rollEasier', 'rollHarder', 'keepRoll', 'go'].map(id => { const b = document.getElementById(id); return b && b.offsetParent ? b.textContent.trim() : ''; }) }));
+      assert.ok(card.chips >= 2 && /total/.test(card.last), `chips, the total last (${JSON.stringify(card)})`);
+      assert.match(card.what, /rolled/);
+      for (const want of ['Same roll', 'Slightly easier', 'Slightly harder', 'Keep this roll', 'New roll']) assert.ok(card.acts.includes(want), `${want} on the card (${card.acts})`);
+      // The roll is kept: the menu and a reload play it again.
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu after a reload');
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'the kept roll');
+      const st1 = await page.evaluate(() => window.lanternState().modRun);
+      assert.deepEqual(st1.pick, st0.pick, 'the menu and a reload keep the roll'); assert.equal(st1.tries, 0, 'no new roll was made');
+      await sleep(1600); await die();
+      // Slightly harder: the same river, two or three chips lit, the total higher, and that roll kept. The roll is pinned here (a kept
+      // roll of four mild knobs, each with a harder step), so a random roll's shape cannot leave the button off or the run hard to end.
+      const pinned = await page.evaluate(async () => (await import('./mods/index.js?v=8')).knobs({ pace: 'x1.25', drought: 'x0.75', gale: 'g45', boulders: 'x1.5' }));
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      await page.evaluate(k => localStorage.setItem('lantern-roll', JSON.stringify({ night: 50, knobs: k, at: Date.now() })), pinned);
+      await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu after a reload');
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'the pinned roll');
+      const stP = await page.evaluate(() => window.lanternState().modRun);
+      assert.equal(await page.evaluate(async p => (await import('./mods/index.js?v=8')).knobs(p), stP.pick), pinned, 'the pinned roll plays');
+      await sleep(1600); await die();
+      assert.equal(await page.isDisabled('#rollHarder'), false, 'Slightly harder is on for the pinned roll');
+      const x0 = stP.reward;
+      await page.click('#rollHarder'); await until(page, () => window.lanternState().playing, 'the harder roll');
+      const st2 = await page.evaluate(() => window.lanternState().modRun);
+      const lit = await page.locator('#rollShow .kchip.moved').count();
+      assert.ok(lit >= 1 && lit <= 3, `${lit} chips lit`); assert.ok(st2.reward > x0, `harder: ×${st2.reward} after ×${x0}`);
+      assert.equal(JSON.parse(await key('lantern-roll')).knobs, await page.evaluate(async p => (await import('./mods/index.js?v=8')).knobs(p), st2.pick), 'the harder roll is the kept one');
+      await sleep(1600); await die();
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu after a reload');
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'the harder roll again');
+      assert.deepEqual((await page.evaluate(() => window.lanternState().modRun)).pick, st2.pick, 'a reload plays the harder roll');
+      await sleep(1600); await die();
+      // New roll forgets it.
+      const newBtn = (await page.isVisible('#wonNewRiver')) ? '#wonNewRiver' : '#go';
+      await page.click(newBtn); await until(page, () => window.lanternState().playing, 'a new roll');
+      const st3 = await page.evaluate(() => window.lanternState().modRun);
+      assert.ok(st3.tries >= 1, 'New roll rolls again');
+      assert.equal(JSON.parse(await key('lantern-roll')).knobs, await page.evaluate(async p => (await import('./mods/index.js?v=8')).knobs(p), st3.pick), 'and keeps the new one');
+      await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
+      assert.ok(await page.locator('#runChips .kchip').count() >= 1, 'the pause card shows chips');
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+
+      // 11. Rebirth from a night-50 save with knob-knobs, a kept roll, saved setups, a theme and bought stats: the kept roll goes, the
+      // knob-knobs and setups stay, and night 1 plays.
+      await open({ ...owner, 'lantern:set:look_random': 'on', 'lantern:set:look_more': '2', 'lantern-beyond': '52', 'lantern:set:look_theme': 'moss', 'lantern-stats': '{"hearts":1,"calm":2}', 'lantern-roll': JSON.stringify({ night: 50, knobs: 'zz', at: 1 }), 'lantern-presets': JSON.stringify([{ k: '22', x: 1.5 }, null, null]) });
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'night 50 with a bad kept roll');
+      assert.ok((await page.evaluate(() => window.lanternState().modRun)).tries >= 1, 'a kept roll that does not decode is rolled again');
+      await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused'); await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      await page.click('#toShop'); await page.click('[data-test="all"]'); await page.click('[data-test="nights"]');
+      await page.click('#rebirth'); await page.click('#rebirth');
+      assert.equal((await page.evaluate(() => window.lanternState())).reborn, 1, 'reborn');
+      assert.equal(await key('lantern-roll'), 'null', 'the kept roll goes at a rebirth');
+      assert.equal(await key('lantern:set:look_stretch'), 'x3', 'knob-knobs stay'); assert.match(await key('lantern-presets'), /"22"/, 'saved setups stay');
+      await page.click('#shop .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      await sheet(); assert.ok(await page.locator('#modList [data-look="stretch"]').count() === 1, 'the knob-knobs are still on the sheet');
+      await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'night 1 after a rebirth');
+      const reb = await page.evaluate(() => ({ stage: window.lanternState().stage, run: window.lanternState().modRun }));
+      assert.equal(reb.stage, 1); assert.equal(JSON.parse(await key('lantern-roll')).night, 1, 'night 1 keeps its own roll');
+      assert.deepEqual(errors, []);
+    } finally { await page.setViewportSize(size0); }
+  },
   async 'lantern round twenty-one'(page) {
     // Round twenty-one (NOTES.md, "Round twenty-one"). Owner: "i think the knob-knobs dont work"; "make knob-knobs make that page slightly
     // unstable. and excuse them and a few other select ones from random". Fails on origin/main 314aea27 (no real values on the rows, no
@@ -2565,7 +2807,7 @@ const GAMES = {
     const touch = sel => (coarse ? page.tap(sel) : page.click(sel));
     const row = id => `#modList [data-look="${id}"]`;
     // Every setting a press changed reaches the lab as a setting event, through the page's own recorder (kit/lab.js, kit/settings.js).
-    const settingNames = () => labSent(page).filter(r => r.game === 'lantern' && r.kind === 'run' && r.data?.outcome === 'between-runs').flatMap(r => r.data.events).filter(e => e.type === 'setting').map(e => e.data.name);
+    const settingNames = () => labSent(page).filter(r => r.game === 'lantern' && r.kind === 'run' && r.data?.outcome === 'between-runs').flatMap(r => r.data.events).flatMap(e => e.type === 'setting' ? [e.data.name] : Object.keys(e.data?.changed ?? {}));
     const recorded = async (what, act) => {
       const before = await sets(), n0 = settingNames().length; await act(); const after = await sets();
       const changed = Object.keys(after).filter(k => before[k] !== after[k]);
@@ -2598,11 +2840,11 @@ const GAMES = {
       await page.focus(`${row(id)} button.tog`); await page.keyboard.press('Enter'); const v2 = await key(k); assert.ok(v2 !== v1, `${id}: Enter switches it back`);
     }
     assert.equal(steps.stretch, 'x2', 'Knob reach ×1 to ×1.5 to ×2');
-    // The stretched pace row: its listed step struck through, the real value beside it and in the label; the price moved with it.
-    const pace = await page.$eval('#modList [data-mod="pace"]', r => ({ val: r.querySelector('.val').textContent, struck: r.querySelector('.val s')?.textContent ?? '', real: r.querySelector('.val').dataset.real ?? '', text: r.querySelector('input[type=range]')?.getAttribute('aria-valuetext') ?? '', x: r.querySelector('.x').textContent }));
-    assert.ok(pace.struck === '×2' && pace.real && pace.real !== '×2' && pace.val !== val0, `pace shows its real value (${JSON.stringify(pace)})`);
-    assert.ok(pace.text.includes(pace.real) && /listed/.test(pace.text), `and says it (${pace.text})`);
-    assert.notEqual(pace.x, x0, 'its price follows the real value');
+    // Round twenty-two (changed on purpose; owner: "extending the knobs actually extended them instead of multiplying their existing
+    // values"): at Knob reach ×2 the pace row still reads ×2 at its ×1 price, with no struck number, and its ladder has two new steps a side.
+    const pace = await page.$eval('#modList [data-mod="pace"]', r => ({ val: r.querySelector('.val').textContent, struck: r.querySelectorAll('.val s').length, x: r.querySelector('.x').textContent, fresh: r.querySelectorAll('.ticks i.new').length }));
+    assert.ok(pace.val === val0 && pace.struck === 0 && pace.x === x0, `pace reads as before (${JSON.stringify(pace)}, was ${val0} ${x0})`);
+    assert.equal(pace.fresh, 4, 'two new steps a side, marked');
     // F. Pushed knob-knobs: the sheet is unstable, the more so the further; rows keep their boxes.
     const lv = await page.evaluate(() => window.lanternState().unstable);
     assert.ok(lv >= 1 && lv <= 3 && (await page.getAttribute('#modes', 'data-unstable')) === String(lv), `unstable level ${lv}`);
@@ -2621,13 +2863,11 @@ const GAMES = {
     if ((await key('lantern:set:look_random')) === 'on') await touch(`${row('random')} button.tog`);
     await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
     await page.click('#play'); await until(page, () => window.lanternState().playing, 'a stretched night');
-    const run = await page.evaluate(async () => { const M = await import('./mods/index.js?v=7'), r = window.lanternState().modRun; return { r, want: Object.fromEntries(Object.keys(r.pick).map(id => [id, M.runValue(id, r.pick[id])])), listed: Object.fromEntries(Object.keys(r.pick).map(id => [id, M.valueOf(id, r.pick[id])])) }; });
+    const run = await page.evaluate(async () => { const M = await import('./mods/index.js?v=8'), r = window.lanternState().modRun; return { r, want: Object.fromEntries(Object.keys(r.pick).map(id => [id, M.runValue(id, r.pick[id])])), listed: Object.fromEntries(Object.keys(r.pick).map(id => [id, M.valueOf(id, r.pick[id])])) }; });
     assert.equal(run.r.meta.reach, 2, 'the run is stretched ×2');
     assert.deepEqual(Object.keys(run.r.pick).sort(), ['gale', 'ice', 'pace']);
-    assert.ok(Math.abs(run.want.pace - run.listed.pace ** 2) <= 1e-12 || run.want.pace !== run.listed.pace, `pace runs ${run.want.pace}, listed ${run.listed.pace}`);
-    assert.notEqual(JSON.stringify(run.want.pace), JSON.stringify(run.listed.pace), 'the stretched value is not the listed one');
-    // What the run plays (run.v), not what the module would say: a knob-knob that never reaches the run fails here.
-    assert.ok(Math.abs(Number(run.r.v.pace) - Number(run.want.pace)) <= 1e-12 && Math.abs(Number(run.r.v.pace) - Number(run.listed.pace)) > 1e-12, `the run plays pace ${run.r.v.pace} (listed ${run.listed.pace})`);
+    // Round twenty-two: a listed step plays its own value at any stretch (run.v, what the run plays).
+    assert.ok(Math.abs(Number(run.r.v.pace) - Number(run.listed.pace)) <= 1e-12, `the run plays pace ${run.r.v.pace} (listed ${run.listed.pace})`);
     assert.deepEqual([run.r.meta.cap, run.r.meta.floor, run.r.meta.fine], [Number(steps.cap), Number(steps.floor), false], 'the run plays the ceiling and floor set');
     await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
     await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
@@ -2650,6 +2890,7 @@ const GAMES = {
     await page.evaluate(() => localStorage.setItem('lantern:set:look_flip', 'mirror'));
     await page.click('#modes .back'); await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
     await recorded('the weird reset', () => page.click('#weird'));
+    // Round twenty-two (changed on purpose): the reveal's knobs are chips (.kchip), not list items.
     // C and G. Random every night: the roll shows before the river, keeps every stored setting, and the card offers a new roll, the same
     // roll and keeping it in a free slot.
     const slot0 = { k: '5866', x: 2 };
@@ -2657,7 +2898,7 @@ const GAMES = {
     const before = await sets();
     await page.click('#play'); await until(page, () => window.lanternState().playing, 'a rolled night');
     await until(page, () => !document.querySelector('#rollShow').hidden, 'the roll shows');
-    const shown = await page.evaluate(() => ({ items: document.querySelectorAll('#rollShow li svg').length, name: document.querySelector('#rollShow .name').textContent, x: document.querySelector('#rollShow b').textContent, run: window.lanternState().modRun }));
+    const shown = await page.evaluate(() => ({ items: document.querySelectorAll('#rollShow .kchip:not(.total):not(.mark) svg').length, name: document.querySelector('#rollShow .name').textContent, x: document.querySelector('#rollShow b').textContent, run: window.lanternState().modRun }));
     assert.ok(shown.items >= 1 && shown.name && /×/.test(shown.x) && shown.run.rolled, `the roll before the river (${JSON.stringify(shown)})`);
     assert.ok(!('hull' in shown.run.pick) && !('duet' in shown.run.pick) && !('bare' in shown.run.pick), 'no excused knob rolled at Wild');
     assert.deepEqual(await sets(), before, 'a roll changes no stored setting');
@@ -2814,6 +3055,9 @@ const GAMES = {
           if (!el.getClientRects().length || el.closest('[hidden]') || getComputedStyle(el).visibility === 'hidden') continue;
           let b = el.getBoundingClientRect(); const clip = el.closest('.screen.on > div')?.getBoundingClientRect();
           if (clip) b = { left: b.left, right: b.right, top: Math.max(b.top, clip.top), bottom: Math.min(b.bottom, clip.bottom) };
+          // Round twenty-two (changed on purpose): Modifiers' Back row sits on the bottom edge under the reset; what scrolls under that
+          // opaque sticky strip is hidden by it, so a target outside the strip counts only above the strip's top.
+          for (const strip of document.querySelectorAll('.screen.on > div:not(.fits) > p:has(> .back)')) { const q = strip.getBoundingClientRect(); if (!strip.contains(el) && q.top < r.bottom && q.bottom > r.top) b = { ...b, bottom: Math.min(b.bottom, q.top) }; }
           const x = Math.min(r.right, b.right) - Math.max(r.left, b.left), y = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
           if (x > 0.5 && y > 0.5) out.push(el.id || el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20));
         }
@@ -2919,6 +3163,9 @@ const GAMES = {
           // What shows of the target: its box clipped by each ancestor that scrolls or clips.
           const clip = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
           for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p); if (o.overflowY !== 'visible' || o.overflowX !== 'visible') { const q = p.getBoundingClientRect(); clip.left = Math.max(clip.left, q.left); clip.top = Math.max(clip.top, q.top); clip.right = Math.min(clip.right, q.right); clip.bottom = Math.min(clip.bottom, q.bottom); } }
+          // Round twenty-two (changed on purpose): Modifiers' Back row now sits on the bottom edge, so the reset lies over that opaque sticky
+          // strip; what scrolls under the strip is hidden by it, so a target outside the strip counts only above the strip's top.
+          for (const strip of document.querySelectorAll('.screen.on > div:not(.fits) > p:has(> .back)')) { const q = strip.getBoundingClientRect(); if (!strip.contains(el) && q.top < r.bottom && q.bottom > r.top) clip.bottom = Math.min(clip.bottom, q.top); }
           for (const b0 of el.getClientRects()) {
             const b = { left: Math.max(b0.left, clip.left), top: Math.max(b0.top, clip.top), right: Math.min(b0.right, clip.right), bottom: Math.min(b0.bottom, clip.bottom), width: b0.width, height: b0.height };
             const x = Math.min(r.right, b.right) - Math.max(r.left, b.left), y = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
@@ -2989,7 +3236,8 @@ const GAMES = {
     await page.click('#modList [data-mod="spark"] button');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:knob_flame')], ['1', 'w2'], 'Spark on keeps Long wick 2');
     // 1. A run that ends before dawn at Reward ceiling ×100 banks at ×1 at most (round twenty-one: was ×5), and the pause card says so.
-    await open({ ...owner, 'lantern:set:look_cap': '100', 'lantern:set:look_stretch': 'x3', 'lantern:set:knob_gale': 'g100', 'lantern:set:knob_drought': 'x0.5' });
+    // Round twenty-two (changed on purpose): Knob stretch no longer pushes g100 and x0.5 further; the stack takes the added ends instead.
+    await open({ ...owner, 'lantern:set:look_cap': '100', 'lantern:set:look_stretch': 'x3', 'lantern:set:knob_gale': 'g140', 'lantern:set:knob_drought': 'x0.045' });
     await page.click('#play'); await until(page, () => window.lanternState().playing, 'a stretched night');
     const x = await page.evaluate(() => window.lanternSim().reward); assert.ok(x > 5, `the stack is priced over ×5 (×${x})`);
     await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
@@ -3008,8 +3256,10 @@ const GAMES = {
     await page.click('#toModes'); await screenIs('modes');
     const row = '#modList [data-mod="drought"]';
     assert.equal(await page.getAttribute(row, 'data-step'), 'x0.25', 'Embers ×0.25 beside Spark');
-    assert.equal(await page.locator(`${row} .x s`).count(), 1, 'its own factor struck through');
-    assert.match(await page.textContent(`${row} .x`), /^×1 ×4/, '×1 beside its own ×4');
+    // Round twenty-two (changed on purpose): one number and a link mark; its own ×4 is in the mark's label, not struck through.
+    assert.equal(await page.locator(`${row} .x s`).count(), 0, 'no struck second number');
+    assert.equal(await page.textContent(`${row} .x`), '×1', 'the row shows the ×1 it plays at');
+    assert.match(await page.getAttribute(`${row} .x`, 'aria-label'), /×4/, 'and its own ×4 is in the link mark\'s label');
     assert.match(await page.textContent(`${row} .why`), /Spark never runs out/, 'and why');
     assert.match(await page.textContent('#modList [data-mod="oneheart"]'), /Boat's own/, 'the Hearts default names itself');
     assert.deepEqual(errors, [], 'no page errors');
@@ -3142,8 +3392,9 @@ const GAMES = {
     // 2. The shop sells no stat and points to Modifiers.
     await page.click('#toShop'); await until(page, () => window.lanternState().screen === 'shop', 'the shop');
     assert.equal(await page.locator('#packs [data-stat]').count(), 0, 'no stat for sale');
-    assert.match(await page.textContent('#packs'), /The stats you bought are yours for good/, 'a save with bought stats is told they are kept');
-    await page.click('#statsToModes'); await until(page, () => window.lanternState().screen === 'modes', 'Open Modifiers goes to Modifiers');
+    // Round twenty-two (owner: "Remove the stats notice in shop and from How it works"): the shop no longer carries it.
+    assert.equal(await page.locator('#statsToModes').count(), 0, 'no stats notice in the shop');
+    assert.doesNotMatch(await page.textContent('#packs'), /Stats are|The stats you bought/, 'the shop does not talk about stats');
     // 3. A new player: the Modifiers tile says Preview, and the easy steps are open before night 4.
     await open({ ...base0, 'lantern-night': '1' }); await menuUp();
     assert.equal(await key('lantern-stats-free'), null, 'no grant without bought stats');
@@ -3192,7 +3443,7 @@ const GAMES = {
     // 2. Surprise me: two or three open knobs away from ×1, never Bare night, that go together and pay ×0.7 to ×2.5.
     for (let i = 0; i < 5; i++) {
       await page.click('#modsSurprise');
-      const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=7'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
+      const p = await page.evaluate(async () => { const M = await import('./mods/index.js?v=8'), on = [...document.querySelectorAll('#modList .modRow.on')].map(r => r.dataset.mod); return { on, x: M.reward(Object.fromEntries(on.map(id => [id, document.querySelector(`[data-mod="${id}"]`).dataset.step]))), total: document.getElementById('modTotal').textContent }; });
       assert.ok(p.on.length >= 2 && p.on.length <= 3 && !p.on.includes('bare') && p.x >= 0.7 && p.x <= 2.5 && p.total.endsWith(`×${p.x}`), `a fair surprise (${JSON.stringify(p)})`);
     }
     // 3. The bar stays in view at the top of the sheet as it scrolls. Round twenty (owner: "The selected options up top is also too much,
@@ -3294,14 +3545,14 @@ const GAMES = {
     const harder = id => page.click(`#modList [data-mod="${id}"] button[data-dir="1"]`), easier = id => page.click(`#modList [data-mod="${id}"] button[data-dir="-1"]`);
     await harder('tide'); await harder('tide'); await harder('gale'); await harder('gale'); // round seventeen: knobs; these are round sixteen's steps
     assert.deepEqual([await key('lantern:set:mod_tide'), await key('lantern:set:mod_gale')], ['1', '1'], 'the stack is saved');
-    const x = await page.evaluate(async () => (await import('./mods/index.js?v=7')).reward(['tide', 'gale']));
+    const x = await page.evaluate(async () => (await import('./mods/index.js?v=8')).reward(['tide', 'gale']));
     // Round twenty: the bar shows the multiplier alone (the owner: "The selected options up top is also too much, delete").
     assert.equal(await page.textContent('#modTotal'), `×${x}`, 'the total shows the multiplier');
     await page.click('#modList [data-mod="spark"] button'); await easier('moonless'); await harder('moonless'); await harder('moonless');
     assert.deepEqual([await key('lantern:set:mod_spark'), await key('lantern:set:mod_moonless')], ['0', '1'], 'Moonless turns Spark off');
     await easier('moonless');
     // 4. The night card: its numbers are Mods.nightCard's, which the node test holds to the sim.
-    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=7'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
+    const nc = await page.evaluate(async () => { const M = await import('./mods/index.js?v=8'), c = M.nightCard(12, ['tide', 'gale'], window.lanternState().stats); return { speed: c.speed[0].toFixed(2), reward: `×${c.reward}`, dds: [...document.querySelectorAll('#ncRows dd')].map(d => d.textContent), head: document.getElementById('ncHead').textContent }; });
     assert.ok(nc.dds.length >= 10 && /of night 1/.test(nc.dds[0]) && nc.dds[1].includes(nc.speed) && nc.dds.at(-1) === nc.reward && /12/.test(nc.head), `the night card reads the sim (${JSON.stringify(nc)})`);
     // 5. Honest bottoms at five sizes: a sheet that fits shows no cue and no box behind Back; one that scrolls says so until its end.
     for (const [width, height] of [[360, 640], [390, 844], [414, 774], [844, 390], [1280, 800]]) {
@@ -3334,7 +3585,8 @@ const GAMES = {
     await until(page, () => window.lanternState().progress > 0.002, 'the boat moves', 5000);
     await page.evaluate(() => { const s = window.lanternSim(), goal = (s.y + (s.bonus || 0)) / window.lanternState().progress; s.bonus = 0.3 * goal - s.y; s.taken = 40; s.safe = 0; s.hearts = 1; s.shield = 0; s.field = 0; s.x = 5; });
     await until(page, () => window.lanternState().screen === 'card', 'the night ends', 15000);
-    assert.ok((await page.textContent('#line')).includes(`Modifiers: Tide ×1, Wind 30%. Embers ×${x}.`), 'the result line names the stack');
+    // Round twenty-two (changed on purpose): the stack shows as chips (#runChips), not as words in the result line.
+    assert.deepEqual(await page.$$eval('#runChips:not([hidden]) .kchip', cs => cs.map(c => c.classList.contains('total') ? c.textContent : 'knob')), ['knob', 'knob', `×${x}`], 'the result card names the stack as chips, its total last');
     assert.match(await page.textContent('#bankParts'), new RegExp(`for modifiers ×${x}`), 'the parts show the multiplier'); // round seventeen: Tide x1 with Wind 30% pays under ×1, so 40 embers (10 can round to the same) show the part
     for (let i = 0; i < 60 && !labSent(page).slice(from).some(r => r.game === 'lantern' && r.kind === 'run'); i++) await sleep(100);
     const rec = labSent(page).slice(from).find(r => r.game === 'lantern' && r.kind === 'run');
@@ -4486,7 +4738,7 @@ const GAMES = {
     assert.ok(closed.got <= 60, `the empty purchase line keeps two lines of room, no more (${closed.got} px; it was 72)`);
     await page.click('#shopHow'); const opened = await shopNow();
     assert.ok(opened.intro !== null && opened.intro <= opened.list + 1, `How it works ends above the list (${opened.intro} <= ${opened.list})`);
-    assert.equal(opened.text.split('\n').length, 3, 'How it works is three lines'); assert.match(opened.text, /Değiştiriciler sayfasında/, 'and says where the stats are (round eighteen-A)');
+    assert.equal(opened.text.split('\n').length, 2, 'How it works is two lines (round twenty-two, changed on purpose: the stats line is gone)'); assert.doesNotMatch(opened.text, /Değiştiriciler sayfasında/, 'and no longer says where the stats are (round twenty-two)');
     const head = await page.evaluate(() => { const b = document.querySelector('#shopHead h2').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     if (page.context().browser().browserType().name() === 'webkit') await page.evaluate(() => document.querySelector('#shopHead h2').dispatchEvent(new WheelEvent('wheel', { deltaY: 240, bubbles: true }))); // mobile WebKit has no wheel to send
     else { await page.mouse.move(...head); await page.mouse.wheel(0, 240); }
@@ -4929,7 +5181,7 @@ const GAMES = {
     assert.equal(await page.isVisible('#shopIntro'), false, 'the rules start folded');
     assert.equal(await page.getAttribute('#shopHow', 'aria-expanded'), 'false');
     await page.click('#shopHow'); assert.equal(await page.isVisible('#shopIntro'), true, 'How it works opens the rules'); assert.equal(await page.getAttribute('#shopHow', 'aria-expanded'), 'true');
-    assert.match(await page.textContent('#shopIntro'), /^A pack: 50 embers for one random thing\. Crashes \(how a wreck looks\) and victories \(the show at dawn\) are only for show\.\nStats are easy steps on the Modifiers sheet now: no price up front, a night on them banks fewer embers\.\n/, 'the rules in three short lines (round six; they were one long paragraph)');
+    assert.match(await page.textContent('#shopIntro'), /^A pack: 50 embers for one random thing\. Crashes \(how a wreck looks\) and victories \(the show at dawn\) are only for show\.\nTap a thing you own/, 'the rules in two short lines (round twenty-two changed on purpose: the stats line is gone; round six made them short lines)');
     assert.deepEqual((await tops()).slice(0, -1), before.slice(0, -1), 'opening the rules moves no pack within the list and not Back (round six: the rules open above the list, which starts lower)');
     await page.click('#shopHow'); assert.equal(await page.isVisible('#shopIntro'), false, 'a second tap folds them');
     // The record notice: in full on a first visit; one line, Details, Privacy and the switch for a returning player, with the full text kept.
@@ -5077,7 +5329,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
