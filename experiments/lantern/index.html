@@ -824,6 +824,8 @@ import * as Roll from './roll.js?v=1';
 // round sixteen: modifiers on story nights (NOTES "Round sixteen")
 import * as Mods from './mods/index.js?v=7';
 import { marks as modMarks } from './mods/draw.js?v=6';
+import { seenTracker } from './seen.js?v=1';
+const seen2d = seenTracker();
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
@@ -1328,7 +1330,7 @@ async function setView(v, keep = true) {
   if (!VIEWS.includes(v)) v = '2d';
   if (keep) noteView('');
   if (v !== '2d' && !R3) {
-    loading3 ??= import('./view3d.js?v=19').then(m => m.createRenderer(canvas3)).catch(() => null);
+    loading3 ??= import('./view3d.js?v=20').then(m => m.createRenderer(canvas3)).catch(() => null);
     const made = await loading3;
     if (pick !== viewPick) return;
     if (!made || made.errors.length) { loading3 = null; noteView('viewNoStart'); return; }
@@ -4268,7 +4270,9 @@ function draw(now) {
   g.fillStyle = w; g.fillRect(bx - r, ly - r, r * 2, r * 2);
   if (!s.tower) reeds(g, edge, sy, unit, s.y + lead - sight(s) - 0.1, s.y + lead + sight(s) + 0.2, now / 1000, { x: bx, y: ly, r, rgb: fire, a: dark }); // the lantern lights the reed tips
   // embers show through the dark: you can see where light is before you can see what guards it
-  for (const e of s.embers) if (!e.got) {
+  // Round twenty-two (the owner: embers appeared and disappeared at the top of the river): seen.js picks which embers draw and how brightly.
+  for (const { e, a } of seen2d(s, now / 1000)) {
+    g.globalAlpha = a;
     const ex = sx(e.x), ey = sy(e.y) + Math.sin(now / 300 + e.y * 9) * 2 * dpr, er = e.opening ? 12 * dpr : 0.05 * unit;
     if (s.magnet && e.pulled && e.kind === 'ember' && Math.hypot(s.x - e.x, s.y - e.y) < 0.32) { // the magnet's pull (round six: a blind player saw none): a pink thread from the ember to the boat
       const px = sx(s.x), py = sy(s.y), pull = g.createLinearGradient(ex, ey, px, py);
@@ -4289,6 +4293,7 @@ function draw(now) {
     shine(g, ex, ey, unit, e.kind === 'wisp' ? '150,235,110' : e.kind === 'heart' ? '255,60,80' : e.kind === 'shield' ? '90,170,255' : '255,150,60', e.kind === 'wisp' ? 0.25 : 0.45, now / 1000, e.y); // its light lies on the water
     if (e.kind === 'heart') { g.fillStyle = '#ff4d5e'; g.font = `${0.05 * unit}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('♥', ex, ey); }
   }
+  g.globalAlpha = 1;
   if (!looking) clearHud(now, (x, y) => [sx(x), sy(y)]);
   hudRims(looking ? [] : drawn);
   if (mod && !looking) mod.top?.(now); // a mode's things that show through the dark, as embers do (Race's other boats and their names)
