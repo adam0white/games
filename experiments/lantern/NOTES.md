@@ -3409,7 +3409,8 @@ a burst of setting changes stays one record per key (about 211 bytes gzipped eac
 **C. Random every night.** Each knob first draws a side (default, easier, harder) evenly among the sides it has, then a step on that
 side; Roll wildness (`lantern:set:look_wild`, Mild/Wild/Unhinged, default Wild, `kit/settings.js`): Mild rolls about a third of
 the knobs within the inner half of their steps, Wild every open knob, Unhinged every knob off its default and Bare too. A roll is
-tried against a quick bot (`mods/bot.js`) and redrawn, at most five times, when it would sink in under 3 s. Same roll or new roll, new
+tried against a quick bot (`mods/bot.js`) and redrawn when it would sink in under 3 s (up to `TRIES` 40;
+the longest-lasting is kept; the replay never needed more than 5). Same roll or new roll, new
 by default. The roll shows before the river; "Keep this roll" saves it to the first empty setup slot (and says so
 when none is empty). The card lists the last five rolls (`lantern-rolls`, JSON `[{ x, dawn }]`, newest first). Owner-session replay (`roll-replay.mjs`, 200 rolls, nights 50 to 55, stretch ×3, fine, floor −1, cap 1000, Wild):
 
@@ -3425,10 +3426,14 @@ when none is empty). The card lists the last five rolls (`lantern-rolls`, JSON `
 
 The pre-check costs a median 1.3 ms (p90 4.4, max 15.3) in node; on a phone it is assumed slower and not measured.
 
+The reveal sits under the HUD's "Embers ×" line (it covered it at 360x640), and on a Spark night "Ready" sits above the Spark button
+on an upright phone (they overlapped after any pause on main too; a rolled Spark night showed it at every start).
+
 **D. Surprise me** gets the same 8 s Undo as the resets and never touches the knob-knobs.
 
-**E. Ideas of my own:** a moot step's reason on its row (Spark, sure grip, night 1); the last five rolls on a rolled night's card;
-the struck listed value beside the real one. Each is a word or a number, not added prose.
+**E. Ideas of my own:** the last five rolls on a rolled night's card (numbers and a mark each); the struck listed value beside the
+real one; "Keep this roll". None adds a sentence to the sheet. The moot reasons (B) and the burn rule are sentences, as the brief's
+"the card says why" asks.
 
 **F. Unstable page.** While any knob-knob is off its default, `#modes[data-unstable]` holds a level 1 to 3 and each row's head (an
 inner element) wobbles by transform; buttons, row boxes and scroll do not move. Reduced motion shows a static tilt instead. At all
@@ -3440,7 +3445,8 @@ defaults the attribute is absent.
 - Hull: its big steps make the river trivial and its small ones are pointless in a roll.
 - Duet: needs two thumbs; a solo player cannot be dropped into it.
 - Bare: hides the HUD the roll reveal relies on; rolls only at Unhinged.
-A test draws 2,000 rolls at each wildness and checks no excused knob moves and no stored setting changes.
+A node test draws 2,000 rolls at each wildness: no excused knob moves, and a storage trap shows no roll writes a setting. The
+phone check rolls a night and compares every stored setting before and after.
 
 **Saves.** New keys: `lantern:set:look_wild` (`kit/settings.js`), `lantern-rolls` (JSON list); phone assertions cover both. No key
 renamed or removed, no format changed; `?mods=` and `?knobs=` links decode as before (the snapshot test).

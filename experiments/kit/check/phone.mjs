@@ -2626,6 +2626,9 @@ const GAMES = {
     assert.deepEqual(Object.keys(run.r.pick).sort(), ['gale', 'ice', 'pace']);
     assert.ok(Math.abs(run.want.pace - run.listed.pace ** 2) <= 1e-12 || run.want.pace !== run.listed.pace, `pace runs ${run.want.pace}, listed ${run.listed.pace}`);
     assert.notEqual(JSON.stringify(run.want.pace), JSON.stringify(run.listed.pace), 'the stretched value is not the listed one');
+    // What the run plays (run.v), not what the module would say: a knob-knob that never reaches the run fails here.
+    assert.ok(Math.abs(Number(run.r.v.pace) - Number(run.want.pace)) <= 1e-12 && Math.abs(Number(run.r.v.pace) - Number(run.listed.pace)) > 1e-12, `the run plays pace ${run.r.v.pace} (listed ${run.listed.pace})`);
+    assert.deepEqual([run.r.meta.cap, run.r.meta.floor, run.r.meta.fine], [Number(steps.cap), Number(steps.floor), false], 'the run plays the ceiling and floor set');
     await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
     await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
     // D and A4. Surprise me keeps every look and knob for knobs, offers Undo for 8 s; each press is recorded key by key.

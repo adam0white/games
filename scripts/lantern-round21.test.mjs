@@ -160,9 +160,13 @@ test('B: a hard step beside easy ones counts; picks of one side total as before;
 });
 
 // G. Random never rolls a knob for knobs, a look or theme (page settings, never in a pick), Hull, Duet, or Bare night below Unhinged.
-test('G: 2,000 rolls at each wildness never touch an excused knob; each knob draws its default, an easier or a harder step', () => {
+test('G: 2,000 rolls at each wildness never touch an excused knob or stored setting; each knob draws its default, an easier or a harder step', () => {
   let a = 7; const rand = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
   const all = id => M.ladder(id, M.codes(id));
+  // A roll never writes a stored setting: any write to storage during the 6,000 rolls throws.
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage'), no = () => { throw new Error('a roll wrote storage'); };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null, setItem: no, removeItem: no, clear: no } });
+  try {
   for (const wild of ['mild', 'wild', 'unhinged']) {
     const seen = new Set(), sides = { easy: 0, hard: 0 };
     for (let i = 0; i < 2000; i++) {
@@ -176,4 +180,5 @@ test('G: 2,000 rolls at each wildness never touch an excused knob; each knob dra
     // Both sides drawn about as often (the owner's session on main: 58% of rolls under ×0).
     assert.ok(sides.easy > 0.6 * sides.hard && sides.hard > 0.6 * sides.easy, `${wild}: ${JSON.stringify(sides)}`);
   }
+  } finally { if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage; }
 });
