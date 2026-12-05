@@ -265,3 +265,22 @@ For whoever builds Firefly Ring:
 2. When a piece first appears, a full-screen card with its picture, one line on what it does and a short looping demo, then a first level built so the new rule is needed once.
 3. A level-map marker on the level where each new piece arrives, so the player can see more is coming.
 4. A guide in the pause menu that lists every piece met so far with its one line.
+
+## 2026-12-05: Hold That Smile needs a revamp or should be dropped (tester t1, note #333)
+
+On Hold That Smile, a Games for Change Playground entry hosted on Google Playground (link in the lab's ask #307), t1 (a second owner of the games) says the points below. The challenge deadline is Sunday 2026-12-06, 11:59 PM Pacific, so a revamp-or-withdraw call must be made before then.
+
+- t1 hated every minute of it and found it boring; they do not think anyone would enjoy it.
+- The main fault: you cannot win on a first attempt. The only way to succeed is to lose first and try again.
+- Either give up on the game, or revamp it so that a player can win without losing once.
+
+Hold That Smile's source is not in this repository, so this run changed nothing in the game. Dropping or withdrawing an entry is the owner's decision; recorded, not acted on. The lab asked t1 what made them lose on the first try (ask #336).
+
+### Left as a proposal (2026-12-05, note #333)
+
+For whoever builds Hold That Smile, if it is kept:
+
+1. A first attempt must be winnable. The first level teaches by playing, with no way to fail until the player has done the core action once and seen it succeed.
+2. Nothing the player needs should be learned only by failing: show every rule or hazard once, safely, before it can end a run.
+3. Raise difficulty slowly after a first win, and give a visible reason to keep playing (a score to beat, something new every few levels), since t1 also found it boring.
+4. Measure it: a cold player's first attempt should end in a win most of the time; if not, it is still too hard.
