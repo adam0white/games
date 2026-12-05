@@ -3354,3 +3354,102 @@ and fails at "Spark on (Embers turns moot): scrollTop stays" (2136 against 2040)
 no-jump assertion itself is seen to fire. Keeping the reset strip only while the icon shows is not a jump (the sheet shrinks from the
 bottom; scrollTop and every row stay), so the check does not count it as one. `?v=` bumps: words 33, extras 3, unlocks 3, sheet 1 (new), modes spark/tide/duet/race 34, flame 28.
 `sim.js` and `workers/lab-ai/src` are unchanged.
+
+## Round twenty-one: balance, and the knob-knobs visibly work (2026-12-04)
+
+The owner: the knob-knobs did not seem to work; random "breaks all at once" is loved and stays; allow totals past ×5 and under ×0.2,
+down to slightly negative; make each step of each knob matter; make the knob-knobs make the page slightly unstable; excuse them and a
+few other knobs from random. Broken in a fun way stays; broken in a dull, unfair or confusing way is fixed.
+
+**A. Knob-knobs visibly work.** Under Knob stretch a step runs `listed ** reachOf(id, code)`, bent at a knee of 0.5 of the way to the
+module's bound (`satOf`), so no two steps of a knob run the same value at any stretch, with Finer steps on or off, and stretch ×1 runs
+every listed value exactly (node A1 tests). Each row shows its real value, with the listed one struck, in the label and in
+`aria-valuetext`. The gauge shows floor and ceiling marks; a changed row pulses; the total updates. Ladders that cannot move: Gale Calm,
+Restless Still and Restless 100% are already the module's bound at ×1 (no wind, no drift, every rock drifting); a test pins that list.
+Surprise me, a saved setup, Undo, All to default, the weird reset and a theme change each record a setting event for every key they
+change, through kit/lab.js (phone `lantern round twenty-one`). kit/lab.js: the between-runs records cap is 500 (was 100)
+and it records a `between-dropped` count when it overflows; `scripts/lab-mine.mjs` skips that record after a run's end. Not coalesced:
+a burst of setting changes stays one record per key (about 211 bytes gzipped each), so the lab sees each change.
+
+**B. Pay follows what happened.**
+- A sinking run is paid at most ×1 (`LOST_CAP`; was ×5), so a hard stack cannot be farmed by dying on purpose.
+- Least pay needs progress: none under a tenth of the river, all of it from half the river, linear between (`leastShare`). A run with no
+  pick keeps its least from the first stroke, as before.
+- A dawn under ×0 burns half of what a sinking run burns (`paid(x, dawn)`), so finishing never costs more than sinking. Alternatives
+  weighed: dawn burns in full (finishing is then a penalty against quitting early) or dawn never burns (the owner asked for ×−0.1 to
+  burn). The menu line and the card both say "a dawn burns half" when the total is under ×0.
+- A hard step beside easy ones counts: a mixed pick totals by `k = h/(h+ln 1.5)`, between the hard steps' own product and the easy
+  steps' stacked discount; picks of one side total exactly as before; the total rises with each factor (test).
+- Moots: Embers' thinning beside Spark, Wind beside sure grip, and a shorter flame on night 1 (the flame does nothing there) price ×1,
+  and the row says why. A short flame beside a fast river is priced as the flame at `flame × speed` (`priceIn`), because bot runs show
+  flame ×0.33 with speed ×2 plays as speed ×2 alone.
+- Refit from bot play (`mods-fit.mjs` REFIT, `--reprice`):
+
+| Knob | Step | Before | After |
+|---|---|---|---|
+| Wind | 80% | 1.3 | 1.2 |
+| Wind | 100% | 2.95 | 2.3 |
+| Embers | ×0.75 | 1.35 | 1.05 |
+| Embers | ×0.5 | 2.05 | 1.3 |
+| Hearts | 1 | 1.45 | 1.8 |
+| Hearts | 3 / 4 / 5 / 6 / 9 | 0.8 / 0.75 / 0.72 / 0.69 / 0.66 | 0.95 / 0.92 / 0.89 / 0.86 / 0.83 |
+| Ice | grip 0.4 / 0.8 / 1.6 | 1.25 / 1.6 / 2.5 | 1.15 / 1.35 / 1.95 |
+| Skittish | 1.2 | 1.6 | 1.4 |
+| River speed | ×0.75 | 1.45 | 1.1 |
+| Hull | ×3 | 2.55 | 1.95 |
+
+- River speed: slow ×0.75 cheaper (above); fast ×1.25 to ×3 unchanged (0.8 to 0.63). Bot pay grows with speed (×1.95 the plain pay a
+  minute at ×2, ×2.83 at ×3), so its price cannot rise above about 0.85 without the farm test failing, yet the bots find it harder than
+  that price says. The row says so: "Bots: harder than priced". Tide: unchanged (x0.5 to x3, 0.9 to 0.71); its measured pay matched.
+  Embers: ×0.75 and ×0.5 were overpriced against the bots (1.35 and 2.05 to 1.05 and 1.3); ×0.25 and ×0.1 unchanged.
+- Farm (round nineteen's rule, banked a minute under 4× the plain river): the worst stack is River speed ×0.5 at stretch ×2 on night 1,
+  2.88×. Both reward knobs at every step (cap 5 to 1000, floor 0.2 to −1) and every stretch: none reaches 4×. Quick deaths on the
+  hardest stacks (drought ×0.1, flame+drought, speed ×0.35, Wind 100%) bank 0 to 0.2× the plain river a minute.
+
+**C. Random every night.** Each knob first draws a side (default, easier, harder) evenly among the sides it has, then a step on that
+side; Roll wildness (`lantern:set:look_wild`, Mild/Wild/Unhinged, default Wild, `kit/settings.js`): Mild rolls about a third of
+the knobs within the inner half of their steps, Wild every open knob, Unhinged every knob off its default and Bare too. A roll is
+tried against a quick bot (`mods/bot.js`) and redrawn, at most five times, when it would sink in under 3 s. Same roll or new roll, new
+by default. The roll shows before the river; "Keep this roll" saves it to the first empty setup slot (and says so
+when none is empty). The card lists the last five rolls (`lantern-rolls`, JSON `[{ x, dawn }]`, newest first). Owner-session replay (`roll-replay.mjs`, 200 rolls, nights 50 to 55, stretch ×3, fine, floor −1, cap 1000, Wild):
+
+| Measure | main | branch |
+|---|---|---|
+| Rolls under 3 s | 17.5% | 0% |
+| Under 3 s, fresh seed, new boat | 25% | 2.5% |
+| Dawn | 36% | 34.5% |
+| Total p10 / median / p90 | −1 / −0.62 / 11.08 | −0.42 / 0.97 / 34.98 |
+| Below ×0 / ×1 / above ×1 | 58% / 73% / 26% | 16% / 52% / 48% |
+| Knobs a roll | 12.9 | 7.9 |
+| Embers a minute | −31.5 | 13.0 |
+
+The pre-check costs a median 1.3 ms (p90 4.4, max 15.3) in node; on a phone it is assumed slower and not measured.
+
+**D. Surprise me** gets the same 8 s Undo as the resets and never touches the knob-knobs.
+
+**E. Ideas of my own:** a moot step's reason on its row (Spark, sure grip, night 1); the last five rolls on a rolled night's card;
+the struck listed value beside the real one. Each is a word or a number, not added prose.
+
+**F. Unstable page.** While any knob-knob is off its default, `#modes[data-unstable]` holds a level 1 to 3 and each row's head (an
+inner element) wobbles by transform; buttons, row boxes and scroll do not move. Reduced motion shows a static tilt instead. At all
+defaults the attribute is absent.
+
+**G. Excused from random, with reasons.**
+- Knob stretch, Finer steps, floor, cap and Roll wildness: page settings, not a river's pick.
+- Looks, themes, layout and menu settings (weird looks included): not play.
+- Hull: its big steps make the river trivial and its small ones are pointless in a roll.
+- Duet: needs two thumbs; a solo player cannot be dropped into it.
+- Bare: hides the HUD the roll reveal relies on; rolls only at Unhinged.
+A test draws 2,000 rolls at each wildness and checks no excused knob moves and no stored setting changes.
+
+**Saves.** New keys: `lantern:set:look_wild` (`kit/settings.js`), `lantern-rolls` (JSON list); phone assertions cover both. No key
+renamed or removed, no format changed; `?mods=` and `?knobs=` links decode as before (the snapshot test).
+
+**Open.** Hearts 9 runs as 6 (the sim caps hearts); Moonless ×3 plays as ×2; Flame ×1.5 to ×3 stay at 0.8/0.75/0.7 because they share a
+ladder with Long wick and must stay monotone; fast River speed is underpriced by the bots' measure (row note, not a price); Bare's
+price is unverified by bots; Surprise me never draws Field or Reach (not looked into); a non-gentle night 1 is assumed to moot the
+flame as Gentle does.
+
+**Checks (2026-12-04).** See the round's report for the table. `sim.js` and `workers/lab-ai/src` are unchanged; parity P1 0 of
+353,959 ticks differ. `?v=` bumps: mods/index 7, words 34, prices 6, sheet 2, extras 4, unlocks 4, roll 1 (new), mods/bot 1 (new),
+modes spark/tide/duet/race and flame bumped for words. kit/lab.js has no `?v=` on its importers, as before.
