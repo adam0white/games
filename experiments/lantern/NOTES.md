@@ -3562,3 +3562,17 @@ were 40 to 41 px and 4 px apart). 2D profile (414x774, CPU 4×): median frame 3.
 ends; tile floor 44 px), `lantern-round21.test.mjs` (one no-duplicates test over the extended ladders), `lantern-round20.test.mjs`
 (labels through `Sh.stepName`), `lantern-embers-edge.test.mjs` E3 (boulders x2.9 at reach 3), `lab-client.test.mjs` (cap per gap).
 Phone: `lantern round twenty-one` pace row and run, base `lantern` shop rules (two lines; the stats line is gone).
+
+**Found while checking.** Slightly harder once lit no chip: a nudge could step a knob onto its default, which takes it out of the
+roll. A nudge now skips that step (`Mods.nudge`); the node test fails without it ("drought stepped onto its default").
+
+**Checks (2026-12-05).** Node `scripts/*.test.mjs` and the tutorial 460 pass; lab-ai 163 pass; `check:lane` 439 pass; parity P1 0 of
+353,959 ticks differ, P2 240 of 240; bots 30, first-minute, the five mode bots and bots-beyond pass. `lantern-round22.test.mjs` fails 8
+of 8 on origin/main; mutations: `tierOf` giving 1 at ×1 fails the pins, a "Sure ×N" label fails the label test. Phone `lantern round
+twenty-two` fails on origin/main (Back's row ends at 564 of 640) and with `rollKeep` a no-op. The base `lantern` check (pull
+requests, `PHONE_QUICK`) carries: a stored x4.5 reads ×4.5 at ×3 and plays ×3 at ×1, Sure+++, twelve new ticks with Finer steps,
+the night card's chips, the menu's kept roll, a kept roll that plays twice, the wobble sample, run start fields and tiles at ×0.7.
+`sim.js`, `policies.mjs` and `workers/` are unchanged against origin/main.
+`?v=` bumps: mods/index 8, words 35, sheet 3, roll 2, mods/draw 7, mods/bot 2, each knob module one up (tide 7; gale, moonless,
+drought, oneheart, restless, ice, skittish 6; pace 4; flame 4; hull 2; boulders 3), view3d 20, seen.js 1 (new); modes duet, flame, race,
+spark and tide bumped for words. kit/lab.js and kit/settings.js have no `?v=` on their importers, as before.
