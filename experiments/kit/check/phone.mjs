@@ -2715,7 +2715,8 @@ const GAMES = {
       const roll0 = JSON.parse(await key('lantern-roll'));
       const st0 = await page.evaluate(() => window.lanternState().modRun);
       assert.equal(roll0.night, 50); assert.ok(st0.rolled && st0.tries >= 1, 'a rolled run, its tries counted');
-      const die = async () => { await page.evaluate(() => { const s = window.lanternSim(); s.hearts = 1; s.shield = 0; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the card', 20000); };
+      // Ending a run: an ember, a graze or a flare can light the boat again, so the end is set again until the card shows.
+      const die = async () => { await page.evaluate(() => { window.__die = setInterval(() => { const s = window.lanternSim(); if (!s || window.lanternState().screen === 'card') return clearInterval(window.__die); s.hearts = 1; s.shield = 0; s.flare = 0; s.light = 0.0001; s.warm = 0; }, 300); }); try { await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the card', 20000); } finally { await page.evaluate(() => clearInterval(window.__die)); } };
       await sleep(1600); await die();
       // The run's record reaches the lab with its start facts, the roll's tries among them (finding E).
       let start = null;
@@ -2732,8 +2733,18 @@ const GAMES = {
       const st1 = await page.evaluate(() => window.lanternState().modRun);
       assert.deepEqual(st1.pick, st0.pick, 'the menu and a reload keep the roll'); assert.equal(st1.tries, 0, 'no new roll was made');
       await sleep(1600); await die();
-      // Slightly harder: the same river, two or three chips lit, the total higher, and that roll kept.
-      const x0 = st1.reward;
+      // Slightly harder: the same river, two or three chips lit, the total higher, and that roll kept. The roll is pinned here (a kept
+      // roll of four mild knobs, each with a harder step), so a random roll's shape cannot leave the button off or the run hard to end.
+      const pinned = await page.evaluate(async () => (await import('./mods/index.js?v=8')).knobs({ pace: 'x1.25', drought: 'x0.75', gale: 'g45', boulders: 'x1.5' }));
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      await page.evaluate(k => localStorage.setItem('lantern-roll', JSON.stringify({ night: 50, knobs: k, at: Date.now() })), pinned);
+      await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu after a reload');
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'the pinned roll');
+      const stP = await page.evaluate(() => window.lanternState().modRun);
+      assert.equal(await page.evaluate(async p => (await import('./mods/index.js?v=8')).knobs(p), stP.pick), pinned, 'the pinned roll plays');
+      await sleep(1600); await die();
+      assert.equal(await page.isDisabled('#rollHarder'), false, 'Slightly harder is on for the pinned roll');
+      const x0 = stP.reward;
       await page.click('#rollHarder'); await until(page, () => window.lanternState().playing, 'the harder roll');
       const st2 = await page.evaluate(() => window.lanternState().modRun);
       const lit = await page.locator('#rollShow .kchip.moved').count();

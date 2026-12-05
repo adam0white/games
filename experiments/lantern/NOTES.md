@@ -3572,6 +3572,14 @@ The reveal takes no taps, so it shows up to twelve chips and no +N.
 roll. A nudge now skips that step (`Mods.nudge`); the node test fails without it ("drought stepped onto its default"). A moved
 step that the save already owns as a stat also keeps its chip (`chipRow`). That this was the failing run's cause is assumed: the run
 was a random roll and its pick was not logged.
+A later full run failed `lantern round twenty-two` with "harder: ×-0.08 after ×-0.08": a nudge weighed each knob by its own price, but
+the card's total prices a knob ×1 when it is idle or moot beside another (Drought beside Spark), so a step could be harder on its own
+price and leave the total where it was. `Mods.nudge` now takes the card's total (`worth`, default `reward`) and passes over a step
+that does not move it the asked way; the page passes `Mods.reward(pick, grant, night)`. The node test rolls 400 random picks and
+checks both ways; without the new line it fails ("×-0.09 to ×-0.09", an easier step on a roll under ×0). The phone check then failed
+twice more on random rolls (the card never came: a refilled light; a click on a Slightly harder that was off for that roll). Its harder
+step now plays a pinned kept roll (`lantern-roll`, four mild knobs), asserts the button is on, and ends a run by setting the end again
+every 300 ms, flare included, until the card shows. With Slightly harder wired to easier it fails ("harder: ×0.84 after ×0.99").
 
 **Checks (2026-12-05).** Node `scripts/*.test.mjs` and the tutorial 460 pass; lab-ai 163 pass; `check:lane` 439 pass; parity P1 0 of
 353,959 ticks differ, P2 240 of 240; bots 30, first-minute, the five mode bots and bots-beyond pass. `lantern-round22.test.mjs` fails 8
