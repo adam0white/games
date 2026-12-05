@@ -100,3 +100,15 @@ test('a function default is kept from the first visit; with live: true it follow
   set.set('motion', 'calm'); reduce = false;
   assert.equal(settings('t', motion(true)).get('motion'), 'calm', 'a saved choice wins over the system');
 });
+
+test('quiet(fn) records nothing per setting and returns every change once (round twenty-two)', async () => {
+  page(memory());
+  const { settings } = await import(`../experiments/kit/settings.js?${Math.random()}`);
+  const seen = [], rec = { event: (type, data) => seen.push([type, data]) };
+  const set = settings('t', { a: { values: ['1', '2', '3'], def: '1' }, b: { values: ['x', 'y'], def: 'x' }, c: { values: ['p', 'q'], def: 'p' } }, { rec });
+  const changed = set.quiet(() => { set.set('a', '2'); set.set('a', '3'); set.set('b', 'y'); set.set('c', 'q'); set.set('c', 'p'); set.quiet(() => set.set('b', 'x')); });
+  assert.deepEqual(seen, [], 'nothing is recorded inside quiet');
+  assert.deepEqual(changed, { a: ['1', '3'] }, 'a key changed and changed back, inner quiet included, is left out');
+  set.set('b', 'y');
+  assert.deepEqual(seen.map(([t, d]) => [t, d.name]), [['setting', 'b']], 'outside quiet a change records as before');
+});

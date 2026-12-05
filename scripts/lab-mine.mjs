@@ -134,9 +134,14 @@ const where = run => { const e = lastEvent(run), b = lastTap(run); return [e ? `
 // what). Games send `setting {name, from, to}` events and may put the active values in a run's start. Per setting: how
 // many players changed it, how many changes, each changer's last pick, and runs played under each value.
 export function settings(runs, between) {
-  const evs = [...runs, ...between].flatMap(r => (r.data.events ?? []).filter(e => e.type === 'setting' && (e.data?.id ?? e.data?.name)).map(e => ({ player: r.player, at: (r.data.started ?? r.at) + (e.t ?? 0),
-    // kit/settings.js sends {id, value, from, def}; earlier pages sent {name, from, to}.
-    name: e.data.id ?? e.data.name, to: e.data.value ?? e.data.to })));
+  const evs = [...runs, ...between].flatMap(r => (r.data.events ?? []).flatMap(e => {
+    const at = (r.data.started ?? r.at) + (e.t ?? 0);
+    // kit/settings.js sends {id, value, from, def}; earlier pages sent {name, from, to}. Since 2026-12-05 a page may send many changes
+    // as one event with data.changed { name: [from, to] } (kit/settings.js quiet).
+    if (e.type === 'setting' && (e.data?.id ?? e.data?.name)) return [{ player: r.player, at, name: e.data.id ?? e.data.name, to: e.data.value ?? e.data.to }];
+    const ch = e.data?.changed;
+    return ch && typeof ch === 'object' && !Array.isArray(ch) ? Object.entries(ch).filter(([, v]) => Array.isArray(v)).map(([name, v]) => ({ player: r.player, at, name, to: v[1] })) : [];
+  }));
   const names = [...new Set(evs.map(e => e.name))].sort();
   return names.map(name => {
     const mine = evs.filter(e => e.name === name).sort((a, b) => a.at - b.at), last = new Map();

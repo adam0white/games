@@ -512,7 +512,11 @@ test('records between runs past BETWEEN_MAX are counted, and the count goes out 
   assert.equal(notes.length, 1, 'one record names the drop');
   assert.deepEqual(notes[0].data.events[0].data, { n: 5 });
   rec.start({}); rec.end('left', {});
-  rec.event('setting', { name: 'k9', from: '0', to: '1' });
+  // Round twenty-two: the cap counts per gap between runs, so after a run the next three go out again and the fourth is dropped.
+  const sent0 = between().filter(r => r.data.events[0].type === 'setting').length;
+  for (let i = 9; i < 13; i++) rec.event('setting', { name: `k${i}`, from: '0', to: '1' });
+  await settle(() => between().filter(r => r.data.events[0].type === 'setting').length >= sent0 + 3);
+  assert.equal(between().filter(r => r.data.events[0].type === 'setting').length, sent0 + 3, 'a new gap between runs sends up to the cap again');
   rec.start({}); rec.end('left', {});
   await settle(() => between().filter(r => r.data.events[0].type === 'between-dropped').length >= 2);
   const again = between().filter(r => r.data.events[0].type === 'between-dropped');

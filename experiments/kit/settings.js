@@ -13,6 +13,7 @@
 //   set.track('view', '3d')                        for an option the game saves itself: only the record
 //   set.snapshot()                                 { river: 'gentle', view: '2d', gain: '1.3' } — spread it into rec.start
 //   set.changed()                                  ['view'] — the options that differ from their default
+//   set.quiet(() => { ... })                       { id: [from, to] } — the changes made inside, recorded by the caller as one record
 //   set.panel(el, { label, name, onChange })       a row of buttons per option inside el; returns a redraw function
 //
 // What is saved: values are strings. An option without `key` is kept under '<slug>:set:<id>'. `def` may be a function;
@@ -46,7 +47,17 @@ export function settings(slug, defs, { rec = null } = {}) {
   }
   const defOf = id => { if (!defs[id]?.live) return defaults[id]; const v = String(defs[id].def()); return defs[id].values.map(String).includes(v) ? v : defaults[id]; };
   const get = id => { const v = chosen[id] ?? read(keyOf(id)); return v !== null && defs[id].values.map(String).includes(v) ? v : defOf(id); };
-  const track = (id, value, from = null) => { try { rec?.event('setting', { name: id, from: from === null ? null : String(from), to: String(value), def: defOf(id) ?? null }); } catch { /* recording never breaks a game */ } };
+  // quiet(fn) (opt-in, 2026-12-05): set() inside fn records nothing on its own; quiet returns { id: [from, to] } for every setting fn
+  // changed, so a page that changes many at once (a preset, a random pick, a reset) sends them as one record of its own.
+  let hush = null;
+  const quiet = fn => {
+    const outer = hush, mine = {}; hush = mine;
+    try { fn(); } finally { hush = outer; }
+    const out = Object.fromEntries(Object.entries(mine).filter(([, [a, b]]) => a !== b));
+    if (outer) for (const [id, [a, b]] of Object.entries(out)) outer[id] = [outer[id]?.[0] ?? a, b];
+    return out;
+  };
+  const track = (id, value, from = null) => { try { if (hush) { hush[id] = [hush[id]?.[0] ?? (from === null ? null : String(from)), String(value)]; return; } rec?.event('setting', { name: id, from: from === null ? null : String(from), to: String(value), def: defOf(id) ?? null }); } catch { /* recording never breaks a game */ } };
   function set(id, value) {
     value = String(value);
     if (!defs[id] || !defs[id].values.map(String).includes(value)) return get(id);
@@ -93,5 +104,5 @@ export function settings(slug, defs, { rec = null } = {}) {
     redraws.set(host, id => { if (only.includes(id)) draw(); });
     draw(); return draw;
   }
-  return { get, set, track, snapshot, changed, panel, defaults: () => ({ ...defaults }), ids };
+  return { get, set, track, quiet, snapshot, changed, panel, defaults: () => ({ ...defaults }), ids };
 }

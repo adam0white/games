@@ -88,7 +88,8 @@ const OVERRIDE_ALL = 'hf-lab-privacy-override';
 // JSON; a run sends at most MAX_PARTS parts (about 7 MB), then keeps only its game events. PRE_ITEMS bounds input kept
 // from outside a run. FINAL_BYTES keeps the last part well under the lab's 512 KB inflated limit.
 export const MAX_EVENTS = 300, MAX_BYTES = 96 * 1024;
-// Records between runs (a shop, a setting) a page load sends, at most. Each is one small record (about 0.3-0.5 KB gzipped), so
+// Records between runs (a shop, a setting) a page load sends, at most. Since 2026-12-05 the cap counts afresh in each gap between runs
+// (a run's start resets it), so a long session of tuning before one run cannot silence the gaps after it. Each is one small record (about 0.3-0.5 KB gzipped), so
 // 500 is at most about 250 KB a page load; it was 100 until 2026-12-04, when a player tuning Lantern's Modifiers sheet passed 100 in
 // under three minutes and every later setting change was dropped without a trace. Past the cap the events are counted, and the
 // count goes out as one more record (type 'between-dropped', data { n }, the total so far) when the next run starts and when the
@@ -589,7 +590,7 @@ export function lab(game, options = {}) {
     new MutationObserver(() => self.retext()).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   } catch {} }
   self.start = (info) => { try {
-    dropNote();
+    dropNote(); between = 0;
     if (open()) { run.outcome = 'left'; part(true); }
     // A run that starts while the player has recording off (or under a privacy signal with no tick) stays dark: nothing of
     // it is kept or sent, even if recording comes back on before it ends. Switching off marks the open run dark too. The

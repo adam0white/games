@@ -1131,6 +1131,72 @@ const GAMES = {
       await page.click('#go'); await startedAtOnce(page);
       await page.evaluate(() => { for (const k of ['lantern-bank', 'lantern-night', 'lantern-tutorial']) localStorage.removeItem(k); }); await page.reload(); await page.click('#play'); await startedAtOnce(page); assert.equal((await saved())['lantern-tutorial'], undefined, 'night 1 is not the tutorial');
       await page.reload(); await page.click('#play'); assert.equal((await state()).playing, true, 'and again after a reload'); await page.evaluate(k => { localStorage.clear(); for (const [a, b] of Object.entries(k)) localStorage.setItem(a, b); }, kept); await page.reload(); }
+    // Round twenty-two (NOTES.md, "Round twenty-two"). Owner: the knob-knobs page "does not visibly wobble" at level 3. On add341cf only
+    // the row's text tilted (1.8 deg at most, over 5 to 7 s) inside a frame that stood still, and with reduced motion one 1.8 deg tilt
+    // was all. Now each row's frame (.modRow::before) tilts and drifts, while the buttons and the scroll stay put.
+    {
+      const seed = { 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '400', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-music': '0', 'lantern:set:howto': '0', 'lantern-dare-asked': '1', 'hf-lab-send-localhost': '1', 'lantern-night': '50', 'lantern-best-50': '100', 'lantern-best-49': '100', 'lantern:set:look_stretch': 'x3', 'lantern:set:look_fine': 'on', 'lantern:set:look_floor': '-1', 'lantern:set:look_cap': '1000' };
+      const kept = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
+      const size0 = page.viewportSize() ?? { width: 390, height: 844 };
+      await page.setViewportSize({ width: 414, height: 774 });
+      const open22 = async entries => {
+        await page.evaluate(entries => { localStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+        await page.goto(`${base}/lantern/?lang=en&labRunSource=agent`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+      };
+      const sheet22 = async () => { await page.click('#toModes'); await until(page, () => window.lanternState().screen === 'modes', 'Modifiers'); await sleep(250); };
+      // Each row frame's angle (deg) and sideways shift (px), and every stepper button's box.
+      const frames = () => page.evaluate(() => [...document.querySelectorAll('#modList .modRow')].slice(0, 8).map(r => {
+        const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(r, '::before').transform), [a, b, , , e] = m ? m[1].split(',').map(Number) : [1, 0, 0, 0, 0];
+        return { deg: Math.atan2(b, a) * 180 / Math.PI, dx: e, buttons: [...r.querySelectorAll('.stepper button')].map(x => { const q = x.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.top)]; }) };
+      }));
+      await open22(seed); await sheet22();
+      assert.equal(await page.getAttribute('#modes', 'data-unstable'), '3', 'the seeded save is unstable level 3');
+      const w0 = await frames(); await sleep(1200); const w1 = await frames();
+      const moved = Math.max(...w0.map((f, i) => Math.abs(f.deg - w1[i].deg))), reach = Math.max(...[...w0, ...w1].map(f => Math.abs(f.deg)));
+      // Stated minimums: some frame turns by 1 deg or more in 1.2 s, and some frame stands 2.5 deg or more off level (add341cf: 0 and 0).
+      assert.ok(moved >= 1, `level 3 row frames visibly move (largest turn in 1.2 s: ${moved.toFixed(2)} deg, want at least 1)`);
+      assert.ok(reach >= 2.5, `level 3 row frames tilt well past 1.8 deg (largest: ${reach.toFixed(2)} deg, want at least 2.5)`);
+      assert.deepEqual(w1.map(f => f.buttons), w0.map(f => f.buttons), 'the steppers do not move while the rows wobble');
+      assert.deepEqual(await page.evaluate(() => { const d = document.querySelector('#modes > div'); return d.scrollWidth <= d.clientWidth; }), true, 'the wobble adds no sideways scroll');
+      await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      // The run start record carries the seed, the unstable level and the reduced-motion flag.
+      const n0 = labSent(page).length;
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run');
+      await page.click('#pause'); await until(page, () => window.lanternState().paused, 'paused');
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      let start = null;
+      for (let i = 0; i < 60 && !start; i++) { start = labSent(page).slice(n0).map(r => r.data?.start).find(x => x && 'unstable' in x) ?? null; if (!start) await sleep(100); }
+      assert.ok(start, 'the run reaches the lab with its start facts');
+      assert.deepEqual([typeof start.seed, start.unstable, start.reducedMotion], ['number', 3, 0], 'the run start has seed, unstable 3 and reducedMotion 0');
+      // Surprise me is one record: the whole pick and every change, not one record per key.
+      await sheet22();
+      const b0 = labSent(page).length;
+      await page.click('#modsSurprise'); await sleep(600);
+      const between = labSent(page).slice(b0).filter(r => r.game === 'lantern' && r.data?.outcome === 'between-runs').flatMap(r => r.data.events);
+      assert.deepEqual(between.map(e => e.type), ['modsSurprise'], 'Surprise me sends one record');
+      assert.ok(between[0].data.pick && Object.keys(between[0].data.changed ?? {}).length > 0, 'the record holds the pick and what changed');
+      await page.click('#modsClear'); await page.click('#modes .back'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      // Reduced motion: a clear static version, rows turned by differing angles.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await open22(seed); await sheet22();
+      const r0 = await frames(); await sleep(600); const r1 = await frames();
+      assert.ok(Math.max(...r0.map(f => Math.abs(f.deg))) >= 2.5, 'reduced motion still shows rows turned 2.5 deg or more');
+      assert.ok(new Set(r0.map(f => f.deg.toFixed(1))).size >= 2, 'reduced motion rows lean different ways');
+      assert.deepEqual(r1.map(f => f.deg.toFixed(2)), r0.map(f => f.deg.toFixed(2)), 'reduced motion rows stand still');
+      await page.emulateMedia({ reducedMotion: null });
+      // Menu tiles x0.7: every menu target stays 44 px and 6 px apart.
+      await open22({ ...seed, 'lantern:set:look_tiles': 'x0.7' });
+      const small = await page.evaluate(() => {
+        const bs = [...document.querySelectorAll('#menu button')].filter(b => b.offsetParent && b.getBoundingClientRect().width > 0).map(b => b.getBoundingClientRect());
+        let gap = Infinity; for (const a of bs) for (const b of bs) if (a !== b) gap = Math.min(gap, Math.max(Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right)), Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom))));
+        return { min: Math.min(...bs.map(r => Math.min(r.width, r.height))), gap };
+      });
+      assert.ok(small.min >= 43.5, `Menu tiles x0.7 keeps every target 44 px (smallest ${small.min.toFixed(1)} px)`);
+      assert.ok(small.gap >= 5.5, `Menu tiles x0.7 keeps targets 6 px apart (closest ${small.gap.toFixed(1)} px)`);
+      await page.setViewportSize(size0);
+      await page.evaluate(k => { localStorage.clear(); for (const [a, b] of Object.entries(k)) localStorage.setItem(a, b); }, kept);
+      await page.goto(`${base}/lantern/?lang=en&labRunSource=agent`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+    }
     await page.evaluate(() => localStorage.removeItem('kit:lang'));
   },
   async 'ant-promotion'(page) {
@@ -2565,7 +2631,7 @@ const GAMES = {
     const touch = sel => (coarse ? page.tap(sel) : page.click(sel));
     const row = id => `#modList [data-look="${id}"]`;
     // Every setting a press changed reaches the lab as a setting event, through the page's own recorder (kit/lab.js, kit/settings.js).
-    const settingNames = () => labSent(page).filter(r => r.game === 'lantern' && r.kind === 'run' && r.data?.outcome === 'between-runs').flatMap(r => r.data.events).filter(e => e.type === 'setting').map(e => e.data.name);
+    const settingNames = () => labSent(page).filter(r => r.game === 'lantern' && r.kind === 'run' && r.data?.outcome === 'between-runs').flatMap(r => r.data.events).flatMap(e => e.type === 'setting' ? [e.data.name] : Object.keys(e.data?.changed ?? {}));
     const recorded = async (what, act) => {
       const before = await sets(), n0 = settingNames().length; await act(); const after = await sets();
       const changed = Object.keys(after).filter(k => before[k] !== after[k]);

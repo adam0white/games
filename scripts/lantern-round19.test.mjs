@@ -258,12 +258,14 @@ test('9: below ×1 the tiles and steppers grow their buttons by the inverse of t
   // Round twenty: the slider's − and + are 44 px both ways at every tile size (the zoom moved from the stepper to its buttons).
   assert.match(page, /#modList \.stepper button \{ flex: none; width: calc\(44px \/ min\(1, var\(--tiles, 1\)\)\); min-width: 0; height: calc\(44px \/ min\(1, var\(--tiles, 1\)\)\);/);
   assert.match(page, /#modList \.stepper button, #modList \.tog, #modList \.chip \{ zoom: var\(--tiles, 1\); \}/);
-  assert.match(page, /#menu \.groups \{ --tileFloor: calc\(40px \/ min\(1, var\(--tiles, 1\)\)\); \}/);
+  // Round twenty-two: the floor is 44 px (a 40 px floor let a tap land on the neighbour at ×0.7), and the gap grows with it.
+  assert.match(page, /#menu \.groups \{ --tileFloor: calc\(44px \/ min\(1, var\(--tiles, 1\)\)\); \}/);
+  assert.match(page, /#menu\.expanded \.groups \{ gap: calc\(6px \/ min\(1, var\(--tiles, 1\)\)\); \}/);
   // Each tile rule keeps its own height at ×1 and takes the floor below it (WebKit, 390x664: a 52 px tile at ×0.7 was 36 px).
   assert.match(page, /#menu \.groups button \{ min-height: max\(54px, var\(--tileFloor\)\); \}/);
   for (const h of [52, 58, 46]) assert.match(page, new RegExp(`button\\.tile \\{[^}]*min-height: max\\(${h}px, var\\(--tileFloor, 0px\\)\\)`), `the ${h} px tile`);
   assert.equal((page.match(/button\.tile \{[^}]*min-height: \d+px/g) ?? []).length, 0, 'no tile rule with a bare height');
-  for (const z of X.BEYOND.tiles.steps.map(X.num)) assert.ok(40 / Math.min(1, z) * z >= 40 - 1e-9 && 44 / Math.min(1, z) * z >= 40, `tiles ×${z}`);
+  for (const z of X.BEYOND.tiles.steps.map(X.num)) assert.ok(44 / Math.min(1, z) * z >= 44 - 1e-9, `tiles ×${z}`);
 });
 
 // Round nineteen, the owner's pricing notes (coordinator items A to D; NOTES "Round nineteen", "Pricing").
