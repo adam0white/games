@@ -35,6 +35,9 @@ const TREE = [
 // bites a promotion needs both grew with every level, in a meadow that stays the same size. Both now stop growing at level 12.
 // Animals of level 12 and below are unchanged, so a player below level 10 meets nothing different.
 export const SIGHT_TOP = 12, NEED_TOP = 12;
+// A won climb is saved as the top animal with WON_XP bites, the count a win took before NEED_TOP. It stays the mark of a win,
+// so a save from before that holds the top animal with 20 to 25 bites is not read as won: it wins on its first step, with the win event.
+export const WON_XP = 8 + TOP;
 const form = (level, name, kind, c, d, e, f, power, speed, stealth, trait, role) =>
   ({ level, name, kind, c, d, e, f, power, speed: SPEED[speed], pace: speed, stealth, trait, role, r: level ? 9 + level * 1.2 : 6.5, range: level ? 110 + 4 * Math.min(level, SIGHT_TOP) : 70 });
 export const FORMS = [
@@ -187,7 +190,7 @@ function oldSkill(s, m, M, F, d, to, speed, dt) { // one tick of it, while it hu
 // clears. Before, a hunter could start 260 away, on a phone's screen, with 2.5 s of safe time (NOTES.md, 2026-12-04, has the lab records).
 export const START_CLEAR = 520;
 export function create(seed = 1, stack = [ANT], xp = 0, weights = SPAWN_WEIGHTS, wild = false, nemesis = null, old = [], opts = {}) {
-  const s = { wild, huntAt: HUNT_EVERY, hides: 0, hunts: 0, mobEats: 0, tired: 0, zones: [], items: [], powers: 0, rand: rng(seed), nrand: rng((seed ^ 0x5bd1e995) >>> 0), t: 0, tick: 0, weights, mobs: [], events: [], choosing: null, dead: null, won: stack.length >= TOP && xp >= needFor(TOP), eaten: 0, deaths: 0, nextId: 1,
+  const s = { wild, huntAt: HUNT_EVERY, hides: 0, hunts: 0, mobEats: 0, tired: 0, zones: [], items: [], powers: 0, rand: rng(seed), nrand: rng((seed ^ 0x5bd1e995) >>> 0), t: 0, tick: 0, weights, mobs: [], events: [], choosing: null, dead: null, won: stack.length >= TOP && xp >= WON_XP, eaten: 0, deaths: 0, nextId: 1,
     nemesis: null, player: { x: WORLD / 2, y: WORLD / 2, a: 0, ph: 0, stack: stack.slice(), xp, safe: 2.5, hideAt: 0, busy: 0 } };
   while (s.mobs.length < MOBS) spawn(s, 260, START_CLEAR); // food may start close; nothing stronger starts closer than a revive allows
   if (nemesis && FORMS[nemesis.f]) placeNemesis(s, nemesis);
@@ -485,7 +488,7 @@ export function step(s, input) {
   for (let i = s.mobs.length - 1; i >= 0; i--) if (s.mobs[i].gone) s.mobs.splice(i, 1);
   if (p.xp >= needFor(level(s))) {
     if (level(s) < TOP) { s.choosing = optionsFor(level(s)); s.events.push({ t: 'full' }); }
-    else { p.xp = needFor(TOP); if (!s.won) { s.won = true; s.events.push({ t: 'win' }); } }
+    else { p.xp = WON_XP; if (!s.won) { s.won = true; s.events.push({ t: 'win' }); } }
   }
   if (s.tick % 20 === 0) upkeep(s);
   return s;

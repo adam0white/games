@@ -88,7 +88,7 @@ export const SKILLS = {
   // level 17
   Yeti: { label: 'Bitter cold', cd: 15, reach: 260, use(c) { const list = within(c, 260, m => strong(c)(m) && !m.nem); for (const m of list) { m.alert = false; m.hunt = 0; m.tire = TIRE.fresh; m.winded = 4; } return list.length; } },
   Griffin: { label: 'Glide', cd: 15, use: c => mine(c, 4, { untouch: 1 }) },
-  Basilisk: { label: 'Dread stare', cd: 13, reach: 280, use(c) { const list = within(c, 280, strong(c)); for (const m of list) m.want = m.a = Math.atan2(m.y - c.p.y, m.x - c.p.x); return all(list, { t: 3, noturn: 1, k: 0.3, blind: 1 }); } }, // all round since 2026-12-05: a player running from a hunter has it behind, so 'ahead' missed
+  Basilisk: { label: 'Dread stare', cd: 13, reach: 200, use(c) { const list = within(c, 200, strong(c)); for (const m of list) m.want = m.a = Math.atan2(m.y - c.p.y, m.x - c.p.x); return all(list, { t: 3, noturn: 1, k: 0.3, blind: 1 }); } }, // all round since 2026-12-05: a player running from a hunter has it behind, so 'ahead' missed
   // level 18
   Dragon: { label: 'Fire breath', cd: 15, reach: 200, use(c) { const list = within(c, 200, m => weak(c)(m) && ahead(c, 0.55)(m) && !m.nem && !m.old).slice(0, 3); for (const m of list) cook(c.s, m); return list.length; } },
   Thunderbird: { label: 'Whirlwind', cd: 14, reach: 250, use: c => within(c, 250, weak(c)).length && mine(c, 4),

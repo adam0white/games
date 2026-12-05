@@ -351,6 +351,11 @@ console.log('powers: every promoted animal has one; sting, leap, shell, roar, di
   assert.ok(off.hunter.alert && !off.saver.chase && !off.seen.length, 'with the rule off the hunter stays on the player (the old behaviour)');
   const old = scene(h => { h.old = true; }); assert.ok(old.hunter.alert && !old.saver.chase, 'an old animal is never taken');
   const calm = scene(h => { h.alert = false; h.a = 0; h.winded = 99; }); assert.ok(!calm.saver.chase && !calm.seen.length, 'an animal that is not hunting the player is prey only under the old rules');
+  // old saves and the lower bite count (NEED_TOP): a top animal saved with 22 bites wins on its first step, with the win event; a saved win stays won
+  { const { WON_XP, needFor: need } = await import('./sim.js'); let st = [ANT]; for (let l = 1; l < TOP; l++) st = [...st, optionsFor(l)[2].id];
+    const load = (stack, xp) => { const s = create(5, stack, xp); s.player.safe = 99; const was = s.won; step(s, null); return { was, won: s.won, ev: s.events.map(e => e.t), choosing: !!s.choosing }; };
+    assert.ok(need(TOP) < 22 && 22 < WON_XP); assert.deepEqual(load(st, 22), { was: false, won: true, ev: ['win'], choosing: false }); assert.deepEqual(load(st, WON_XP), { was: true, won: true, ev: [], choosing: false });
+    assert.deepEqual(load(st, need(TOP) - 1), { was: false, won: false, ev: [], choosing: false }); assert.deepEqual(load(st.slice(0, 16), 22), { was: false, won: false, ev: ['full'], choosing: true }); }
   console.log('hunters get hunted: a stronger animal near an animal that is chasing the player takes it; off, old and calm cases hold');
 }
 
@@ -435,8 +440,10 @@ function play(seed, policy, { ticks, knobs, stack, nemesis = null, pick = 0, wil
   s.nrand = () => draws.shift();
   assert.ok(crown(s, m.id));
   assert.deepEqual(nemesisSave(s).knobs, { temperament: 'coward', persistence: 1, territory: 3 });
+  // Seed 10 since 2026-12-05: with hunters-get-hunted the rival never meets this bot on seed 7 in 4 minutes. That happens on about
+  // a third of seeds before and after the change (3 of 12 on main, 4 of 12 now), so the seed is a scene choice, not a rule.
   // the rival is present from the start here, so the two temperaments have time to act (a rival crowned late in a short run may never meet the player)
-  const from = t => play(7, reckless, { ticks: 4 * 3600, stack: levelStack(3), nemesis: { f: optionsFor(4)[0].id, bonus: 0, kills: 1, knobs: KNOBS(t) } });
+  const from = t => play(10, reckless, { ticks: 4 * 3600, stack: levelStack(3), nemesis: { f: optionsFor(4)[0].id, bonus: 0, kills: 1, knobs: KNOBS(t) } });
   const c = from('stalker'), d = from('brute'), e = from('brute');
   assert.equal(snap(d.s), snap(e.s)); assert.ok(c.log.notices > 0 && d.log.notices > 0, 'the rival met the player in both runs');
   assert.notEqual(snap(c.s), snap(d.s), 'different knobs give a different world');
