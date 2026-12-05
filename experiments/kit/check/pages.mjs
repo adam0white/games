@@ -370,6 +370,13 @@ export const pages = {
       await page.click('#play'); await until(page, () => window.game.state().screen === 'play', 'tutorial: play');
       assert.deepEqual(await page.evaluate(() => { const t = window.game.tutorial(); return [t.teaching, t.step, t.rival, t.skip]; }), [true, 0, false, false], 'tutorial: step 1, no Skip, the rival held');
       assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:taught')), null, 'tutorial: not kept before the sixth step');
+      // Dusk before the sixth step (tester t1, note #315): the game does not count, and the card offers the tutorial again.
+      const camp = await page.evaluate(() => localStorage.getItem('cinderhill:war:campaign'));
+      await page.evaluate(() => { for (let i = 0; i < 24 && !window.game.state().result; i++) window.game.run(500); }); await until(page, () => window.game.state().screen === 'over', 'tutorial: dusk', 8000);
+      assert.deepEqual([await page.textContent('#overKicker'), await page.textContent('#again'), await page.isVisible('#next'), await page.isVisible('#harder'), await page.isVisible('#carry')], ['Tutorial', 'Try the tutorial again', false, false, false], 'tutorial: dusk first says the tutorial is not done');
+      assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:campaign')), camp, 'tutorial: an unfinished tutorial writes no campaign result');
+      await page.click('#again'); await until(page, () => window.game.state().screen === 'play', 'tutorial: again');
+      assert.deepEqual(await page.evaluate(() => { const t = window.game.tutorial(); return [t.teaching, t.step, t.rival]; }), [true, 0, false], 'tutorial: again starts at step 1 with the rival held');
     },
   },
   // Cinderhill's trail painter: one finger on the canvas draws a trail; it becomes an order when the finger lifts.
