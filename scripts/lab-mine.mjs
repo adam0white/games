@@ -123,7 +123,8 @@ export function afterEnd(runs, between) {
   for (const b of between) {
     const prev = runs.filter(r => r.session === b.session && r.data.ended <= b.at).sort((a, c) => a.data.ended - c.data.ended).at(-1);
     if (!prev) continue;
-    for (const e of b.data.events ?? []) pairs.push(`${prev.data.outcome ?? 'unfinished'} → ${e.type}`);
+    // kit/lab.js's count of between-runs records a page load dropped (between-dropped) is no choice.
+    for (const e of b.data.events ?? []) if (e.type !== 'between-dropped') pairs.push(`${prev.data.outcome ?? 'unfinished'} → ${e.type}`);
   }
   return count(pairs);
 }
