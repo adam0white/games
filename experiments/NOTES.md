@@ -195,3 +195,7 @@ For whoever builds Patch Zero:
 1. Cut every choice to one line plus a gain/cost pair, for example "Report: +score now, the bug is fixed / Keep secret: use it later, risk being caught". Put the long text behind a "more" tap.
 2. Make the first level a tutorial. It should have one bug, one report-or-keep choice, and show the result right after the choice.
 3. If reporting and keeping still feel alike after (1) and (2), merge them into one choice or make their results visibly different on screen.
+
+### Answer, 2026-12-05 (tester t1, note #321, on the lab's ask #320)
+
+Asked which Patch Zero fix would help most (short choice cards with a gain and a cost; a first level that teaches by playing; both; or drop the report-or-hide choice), t1 answered "Both of those": short choice cards and a teaching first level. The report-or-hide choice stays. This makes items 1 and 2 of the proposal above the agreed next step for Patch Zero, with neither ahead of the other. Patch Zero's source is still not in this repository, so nothing was built in this run. Recorded only.
