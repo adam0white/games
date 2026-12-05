@@ -242,6 +242,8 @@ export function nudge(x, dir, stepsOf, rand = Math.random, keep = []) {
     const next = [cs[i - 1], cs[i + 1]].filter(c => c != null && i >= 0 && (dir < 0 ? price(id, c) < f : price(id, c) > f));
     if (!next.length) continue;
     const c = next.sort((a, b) => Math.abs(price(id, a) - f) - Math.abs(price(id, b) - f))[0];
+    // A step onto the default would take the knob out of the roll, and its chip with it; the card must show what changed.
+    if (c === byId[id].def) continue;
     const q = pick({ ...out, [id]: c });
     if ((q[id] ?? byId[id].def) !== c || Object.keys(out).some(o => o !== id && !(o in q))) continue;
     out[id] = c; moved.push(id);

@@ -144,8 +144,14 @@ test('8: Slightly easier and Slightly harder move two or three knobs one step ea
     const { pick, moved } = M.nudge(start, dir, stepsOf, rand);
     assert.ok(moved.length >= 2 && moved.length <= 3, `${moved.length} moved`);
     for (const id of moved) assert.equal(Math.abs(stepsOf(id).indexOf(pick[id]) - stepsOf(id).indexOf(start[id])), 1, `${id} one step`);
+    for (const id of moved) assert.ok(id in pick, `${id} stays in the roll, so its chip can light`);
     for (const id of Object.keys(start)) if (!moved.includes(id)) assert.equal(pick[id], start[id]);
     assert.ok(dir < 0 ? M.reward(pick) < M.reward(start) : M.reward(pick) > M.reward(start), `the total goes ${dir < 0 ? 'down' : 'up'}`);
+  }
+  // A knob one step from its default never steps onto it (the roll would lose that knob and the card its lit chip).
+  for (const dir of [-1, 1]) for (let k = 0; k < 20; k++) {
+    const near = { pace: 'x1.25', drought: 'x0.75', gale: 'g45', ice: 's0.8' }, { pick, moved } = M.nudge(near, dir, stepsOf, rand);
+    for (const id of moved) assert.ok(id in pick, `${id} stepped onto its default (${dir})`);
   }
   // The kept roll: its own save key, cleared on a new roll and at dawn, asserted by the phone check.
   assert.match(page, /const ROLL_KEY = 'lantern-roll';/);
