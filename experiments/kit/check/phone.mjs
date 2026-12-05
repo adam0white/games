@@ -2606,6 +2606,13 @@ const GAMES = {
     // F. Pushed knob-knobs: the sheet is unstable, the more so the further; rows keep their boxes.
     const lv = await page.evaluate(() => window.lanternState().unstable);
     assert.ok(lv >= 1 && lv <= 3 && (await page.getAttribute('#modes', 'data-unstable')) === String(lv), `unstable level ${lv}`);
+    // The motion is on the row heads only: no tap target moves, and with reduced motion nothing moves at all.
+    const motion = () => page.evaluate(() => ({ head: getComputedStyle(document.querySelector('#modList .modRow > .head')).animationName, buttons: [...document.querySelectorAll('#modList .stepper button, #modList button.tog')].filter(b => getComputedStyle(b).transform !== 'none' || getComputedStyle(b).animationName !== 'none').length }));
+    const moving = await motion();
+    assert.ok(moving.head !== 'none' && moving.buttons === 0, `the heads move, the buttons stay (${JSON.stringify(moving)})`);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal((await motion()).head, 'none', 'reduced motion: no motion');
+    await page.emulateMedia({ reducedMotion: null });
     // The gauge marks show the floor and the ceiling, and move with them.
     const marks = await page.evaluate(() => ['#modFloorMark', '#modCapMark'].map(s => ({ p: getComputedStyle(document.querySelector(s)).getPropertyValue('--p').trim(), t: document.querySelector(s).textContent })));
     assert.ok(marks.every(m => m.p !== '' && /×/.test(m.t)), `marks ${JSON.stringify(marks)}`);
