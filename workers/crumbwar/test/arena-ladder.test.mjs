@@ -177,6 +177,23 @@ test('invites are single-claim, self-claim is refused, retries preserve seats an
   assert.equal(lobby(2, 'claim', invite).status, 409);
 });
 
+test('F4: a late Cancel Invite removes only the invite it names, never a newer ticket or invite', t => {
+  const { lobby } = setup(t);
+  const first = lobby(0, 'invite').invite.token;
+  lobby(0, 'cancel', { invite: first });
+  assert.equal(lobby(0, 'join').queued, true);
+  // Tab B's Cancel Invite for the first invite arrives now.
+  assert.equal(lobby(0, 'cancel', { invite: first }).queued, true);
+  assert.equal(lobby(0, 'cancel', { queue: true }).queued, false);
+  const second = lobby(0, 'invite').invite.token;
+  assert.equal(lobby(0, 'cancel', { invite: first }).invite.token, second);
+  assert.equal(lobby(0, 'cancel', { queue: true }).invite.token, second, 'Leave Queue keeps an invite');
+  assert.equal(lobby(0, 'cancel', { invite: second }).invite, null);
+  // A cached page that names nothing still cancels both, as before.
+  lobby(0, 'invite');
+  assert.equal(lobby(0, 'cancel').invite, null);
+});
+
 test('expired and revoked invites cannot reserve either player', t => {
   const { lobby, advance } = setup(t);
   const expired = lobby(0, 'invite').invite;

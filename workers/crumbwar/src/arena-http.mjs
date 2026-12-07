@@ -132,7 +132,7 @@ export async function arenaFetch(request, env, fetcher = fetch) {
     }));
   }
   let body = {};
-  if (['profile', 'claim', 'challenge'].includes(action) || (action === 'fallback' && request.body)) {
+  if (['profile', 'claim', 'challenge'].includes(action) || (['fallback', 'cancel'].includes(action) && request.body)) {
     body = await readBody(request);
     if (!body) return fail(400, 'Expected a small JSON object.');
   }

@@ -440,7 +440,10 @@ async function act(action, body = {}) {
 }
 
 for (const [button, action] of Object.entries({ ranked: 'join', 'invite-host': 'invite',
-  'cancel-queue': 'cancel', 'cancel-invite': 'cancel', 'new-guest': 'guest' })) $(button).onclick = () => act(action);
+  'new-guest': 'guest' })) $(button).onclick = () => act(action);
+// Each cancel names its resource, so a late press in another tab cannot remove something newer (F4).
+$('cancel-queue').onclick = () => act('cancel', { queue: true });
+$('cancel-invite').onclick = () => act('cancel', { invite: lobby?.invite?.token ?? '' });
 $('fallback').onclick = () => lobby?.offer && act('fallback', terms(lobby.offer));
 $('profile').onsubmit = e => {
   e.preventDefault();

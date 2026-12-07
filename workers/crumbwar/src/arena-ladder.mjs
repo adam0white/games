@@ -431,8 +431,14 @@ export class Arena extends DurableObject {
       return;
     }
     if (action === 'cancel') {
+      // A page names what it cancels, so a late Cancel Invite cannot drop a newer queue ticket or invite (F4).
+      // A cached page that names nothing cancels both, as before.
+      if (typeof body.invite === 'string') {
+        this.sql.exec('DELETE FROM invites WHERE host=? AND claimant IS NULL AND token=?', id, body.invite);
+        return;
+      }
       this.sql.exec('DELETE FROM tickets WHERE player=?', id);
-      this.sql.exec('DELETE FROM invites WHERE host=? AND claimant IS NULL', id);
+      if (body.queue !== true) this.sql.exec('DELETE FROM invites WHERE host=? AND claimant IS NULL', id);
       return;
     }
     if (action === 'claim') {
