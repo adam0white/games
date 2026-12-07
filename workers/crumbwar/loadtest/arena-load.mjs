@@ -40,7 +40,7 @@ async function seed(n, share) {
     await Promise.all(Array.from({ length: Math.min(50, n - i) }, async (_, j) => {
       const g = await call('guest');
       if (g.status !== 200) return;
-      if (Math.random() < share) await call('profile', { cookie: g.cookie, body: { alias: 'Seed ' + (i + j), publicAlias: true } });
+      if (Math.random() < share) await call('profile', { cookie: g.cookie, body: { alias: 'Seed ' + (i + j), publicAlias: true, wasPublic: false } });
       pool.push(g.cookie);
     }));
   }

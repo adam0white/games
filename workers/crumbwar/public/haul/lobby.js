@@ -81,7 +81,8 @@ async function api(action, body, humanCheck) {
       : response.status === 429 ? 'limited'
       : ['fallback', 'challenge'].includes(action) && response.status === 409 ? 'offerChanged'
       : action === 'claim' && response.status === 409 ? 'unavailable'
-      : action === 'profile' && response.status === 400 ? 'invalidAlias' : 'failed';
+      : action === 'profile' && response.status === 400 ? 'invalidAlias'
+      : action === 'profile' && response.status === 409 ? 'profileChanged' : 'failed';
     throw new Error(key);
   }
   return response.json();
@@ -430,7 +431,7 @@ async function act(action, body = {}) {
     if (error.message === 'offerChanged') following = false;
     try {
       lobby = await api('status');
-      message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
+      message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'profileChanged', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
       if (action === 'claim' && (lobby?.match || message === 'unavailable')) clearLink();
       if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) following = true;
       if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
@@ -443,7 +444,8 @@ for (const [button, action] of Object.entries({ ranked: 'join', 'invite-host': '
 $('fallback').onclick = () => lobby?.offer && act('fallback', terms(lobby.offer));
 $('profile').onsubmit = e => {
   e.preventDefault();
-  act('profile', { alias: $('alias').value.trim(), publicAlias: $('public-alias').checked });
+  // The publication state this tab last showed: the server refuses to publish if another tab changed it (F1).
+  act('profile', { alias: $('alias').value.trim(), publicAlias: $('public-alias').checked, wasPublic: lastProfile?.publicAlias });
 };
 $('claim').onclick = () => act('claim', { token: inviteToken });
 $('dismiss').onclick = () => { clearLink(); message = ''; draw(); };

@@ -1,6 +1,6 @@
 import { ARENA_API, LEGACY_ARENA_API, POOL } from './arena-config.mjs';
 import { addrKey } from './addr-key.mjs';
-import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest, UUID, validAdminKey } from './arena-identity.mjs';
+import { guestCookie, LEGACY_COOKIE_PATH, needsRenewal, newGuest, readGuest, UUID, validAdminKey } from './arena-identity.mjs';
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
@@ -141,8 +141,11 @@ export async function arenaFetch(request, env, fetcher = fetch) {
     reply.recent = reply.recent.map(row => row.kind === 'bot' ? { ...row, kind: 'practice' } : row);
   }
   const response = json(reply);
-  if (creating) response.headers.append('Set-Cookie', guestCookie(guest, LEGACY_COOKIE_PATH));
-  if (creating || (legacy && url.searchParams.get('copyGuest') === '1')) {
+  // An active guest's cookie is reissued for the same id, at most once a day, on both paths (F3).
+  const renewing = !creating && needsRenewal(guest);
+  if (renewing) guest = await newGuest(env.ARENA_SECRET, Date.now(), guest.id);
+  if (creating || renewing) response.headers.append('Set-Cookie', guestCookie(guest, LEGACY_COOKIE_PATH));
+  if (creating || renewing || (legacy && url.searchParams.get('copyGuest') === '1')) {
     response.headers.append('Set-Cookie', guestCookie(guest));
   }
   return response;

@@ -423,6 +423,9 @@ export class Arena extends DurableObject {
       }
       // The alias can go on the public board, so the shared boards' rude-name list applies (kit/names.js).
       if (rudeName(alias)) return refused(400, 'Pick another alias.');
+      // A save can arrive late from another tab. Publishing applies only if the page saw the current publication
+      // state, so a stale save cannot republish an alias the player hid. A page that sends no state cannot publish.
+      if (body.publicAlias && body.wasPublic !== Boolean(p.published)) return refused(409, 'Your profile changed. Check it and save again.');
       this.sql.exec('UPDATE players SET alias=?,published=? WHERE id=?', alias, Number(body.publicAlias), id);
       if (p.alias !== alias || p.published !== Number(body.publicAlias)) this.#standingsCache = null;
       return;

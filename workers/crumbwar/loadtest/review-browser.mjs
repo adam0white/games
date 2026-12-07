@@ -211,7 +211,7 @@ try {
       await endActions.first().click();
       await practice.locator('#end').waitFor({ state: 'hidden' });
       const wideAlias = 'W'.repeat(24);
-      for (const [action, body] of [['guest', {}], ['profile', { alias: wideAlias, publicAlias: true }]]) {
+      for (const [action, body] of [['guest', {}], ['profile', { alias: wideAlias, publicAlias: true, wasPublic: false }]]) {
         const response = await rival.request.post(base + '/haul/api/arena/' + action, { headers: { Origin: base }, data: body });
         assert.equal(response.status(), 200);
       }

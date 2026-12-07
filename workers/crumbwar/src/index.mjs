@@ -27,7 +27,8 @@ function same(a, b) { // compares every character, so the time taken does not re
   return d === 0;
 }
 
-// The Haul directory persists short-lived leases. Store only the digest of the normalized key.
+// The Haul directory persists short-lived leases. This digest only travels to it; it stores an HMAC of it under a
+// key held in its memory (directory.mjs, seatKey).
 async function seatDigest(key) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
   return btoa(String.fromCharCode(...new Uint8Array(digest)));

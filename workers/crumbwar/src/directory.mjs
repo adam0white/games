@@ -35,7 +35,20 @@ export class Directory extends DurableObject {
       return { ...row, mode };
     });
   }
+  // `address` arrives as the Worker's transient digest of the address key. Only an HMAC under a random key that
+  // lives in this object's memory is stored, so the rows cannot be matched against a list of addresses.
   assign(prefix, cap, exclude, proto, reservation, address, resumeRoom) {
+    if (address) return this.seatKey(address).then(keyed => this.place(prefix, cap, exclude, proto, reservation, keyed, resumeRoom));
+    return this.place(prefix, cap, exclude, proto, reservation, null, resumeRoom);
+  }
+  async seatKey(digest) {
+    this.hmacKey ??= crypto.subtle.importKey('raw', crypto.getRandomValues(new Uint8Array(32)),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = await crypto.subtle.sign('HMAC', await this.hmacKey, new TextEncoder().encode(digest));
+    return btoa(String.fromCharCode(...new Uint8Array(mac)));
+  }
+  // Synchronous from the count to the insert, so two admissions cannot both pass the cap.
+  place(prefix, cap, exclude, proto, reservation, address, resumeRoom) {
     const now = Date.now();
     if (address) {
       const sql = this.seatStorage();
@@ -59,8 +72,9 @@ export class Directory extends DurableObject {
     room.pending.push({ at: now, id: reservation });
     return 'reserved';
   }
-  // A receipt identifies one admission attempt. The key is a digest of the address prefix.
-  // Neither field is exposed in list(), metrics, or room marks.
+  // A receipt identifies one admission attempt. `address` is the keyed digest above. Neither field is exposed in
+  // list(), metrics, or room marks. Only the per-address count in assign() reads `address`; renewal, release and
+  // cancellation go by room and receipt.
   seatStorage() {
     const sql = this.ctx.storage.sql;
     if (!this.seatsReady) {
@@ -69,6 +83,10 @@ export class Directory extends DurableObject {
       sql.exec('CREATE INDEX IF NOT EXISTS haul_seat_room ON haul_seat(room)');
       sql.exec('CREATE INDEX IF NOT EXISTS haul_seat_expiry ON haul_seat(expires)');
       sql.exec('DELETE FROM haul_seat WHERE expires <= ?', Date.now());
+      // The HMAC key lives in memory, so a new instance has a new key. Rows written under an earlier key (or the plain
+      // digests stored before 2026-12-07) can no longer match any address: blank them. Their seats still renew by
+      // receipt, so nobody is locked out; until they end, the same address can take up to one more full quota.
+      sql.exec("UPDATE haul_seat SET address = '' WHERE address <> ''");
       this.seatsReady = true;
     }
     return sql;

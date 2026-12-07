@@ -22,8 +22,12 @@ function payload(id, expiry) {
   return encoder.encode(`crumbwar-arena-v1:${id}:${expiry}`);
 }
 
-export async function newGuest(secret, now = Date.now()) {
-  const id = crypto.randomUUID(), expiry = Math.floor(now / 1000) + YEAR;
+// A guest's cookie is reissued for the same id once it is a day old, so it lasts a year after the last visit (F3).
+export const RENEW_AFTER = 24 * 60 * 60;
+export const needsRenewal = (guest, now = Date.now()) => Boolean(guest.id) && guest.expiry - Math.floor(now / 1000) < YEAR - RENEW_AFTER;
+
+export async function newGuest(secret, now = Date.now(), id = crypto.randomUUID()) {
+  const expiry = Math.floor(now / 1000) + YEAR;
   const signature = await crypto.subtle.sign('HMAC', await signingKey(secret), payload(id, expiry));
   const hex = Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join('');
   return { id, pair: `${NAME}=${id}.${expiry}.${hex}`, expiry };
