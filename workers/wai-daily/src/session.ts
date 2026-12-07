@@ -169,26 +169,32 @@ export async function playSession(options: SessionOptions): Promise<SessionResul
     const system = systemPrompt(options.protocol, personaBrief(options.panel, session.persona), session);
     let reply = await driver.send({ op: 'open' });
     opened = true;
+    // A page that never loaded has nothing to report on; the model must not be asked to describe it.
+    if (reply.error) throw new Error('TOOL: the assigned page did not open');
     let history: { role: string; content: string }[] = [];
     let closing = false;
     let closingDeadline = 0;
+    let reportRetried = false;
+    let unreported: ModelAnswer | undefined;
+    const startClosing = async () => {
+      await driver.send({
+        op: 'log',
+        kind: 'stop',
+        reason: 'BUDGET',
+        reaction: 'Coordinator ceiling reached; no player verdict inferred.',
+      });
+      closing = true;
+      closingDeadline = Math.min(now() + closingMs, deadline);
+    };
+    const late = () =>
+      (now() - start) / 60_000 >= session.ceiling || now() >= deadline - closingMs;
     for (let turn = 0; turn < 500; turn++) {
       if (utcDay(now()) !== expectedDay) throw new Error('STOP: UTC day ended');
       const elapsed = (now() - start) / 60_000;
-      if (!closing && (elapsed >= session.ceiling || now() >= deadline - closingMs)) {
-        await driver.send({
-          op: 'log',
-          kind: 'stop',
-          reason: 'BUDGET',
-          reaction: 'Coordinator ceiling reached; no player verdict inferred.',
-        });
-        closing = true;
-        closingDeadline = Math.min(now() + closingMs, deadline);
-      }
+      if (!closing && late()) await startClosing();
       if (closing && now() >= closingDeadline) break;
       const user = turnPrompt(elapsed, session, closing, reply);
-      if (!session.control && reply.visible?.trim())
-        liveText.push({ text: reply.visible, timestamp: new Date(now()).toISOString() });
+      const shown = reply.visible?.trim() ? { text: reply.visible, timestamp: new Date(now()).toISOString() } : null;
       const raw = await options.infer(
         session.model,
         [{ role: 'system', content: system }, ...history, { role: 'user', content: user }],
@@ -200,6 +206,8 @@ export async function playSession(options: SessionOptions): Promise<SessionResul
         `turns/${String(turns++).padStart(4, '0')}.json`,
         JSON.stringify({ t: new Date(now()).toISOString(), snapshot: reply, response: raw }),
       );
+      // Only text the model was actually sent, after its request completed, counts as seen.
+      if (!session.control && shown) liveText.push(shown);
       let parsed: ModelAnswer;
       try {
         parsed = answer(raw);
@@ -224,6 +232,12 @@ export async function playSession(options: SessionOptions): Promise<SessionResul
         };
         continue;
       }
+      if (unreported && !(op.op === 'log' && op.kind === 'stop')) {
+        // The report-only retry produced another operation: nothing is executed and the stop stands unreported.
+        stop = unreported;
+        await driver.send(unreported.op as Record<string, unknown>);
+        break;
+      }
       if (op.op === 'log' && op.kind === 'stop') {
         if (!closing && elapsed < session.floor && !['TOOL', 'FINISHED'].includes(op.reason ?? '')) {
           reply = {
@@ -233,9 +247,38 @@ export async function playSession(options: SessionOptions): Promise<SessionResul
           };
           continue;
         }
+        if (!parsed.report && !reportRetried) {
+          // A stop without a usable report (missing, empty or cut off) gets one report-only retry.
+          reportRetried = true;
+          unreported = parsed;
+          reply = {
+            ...reply,
+            coordinator:
+              'Your stop arrived without a complete final report. Reply once more with the same stop operation and your full report as plain text under 300 words. No other operation will be executed.',
+          };
+          continue;
+        }
         stop = parsed;
         await driver.send(op as unknown as Record<string, unknown>);
         break;
+      }
+      // At or past the ceiling only the stop and notes are accepted; the reply may have arrived late.
+      if (closing || (late() && op.op !== 'log')) {
+        if (!closing) await startClosing();
+        if (op.op !== 'log') {
+          reply = {
+            ...reply,
+            coordinator: 'Closing: no more gameplay. Reply with the stop operation and your final report.',
+          };
+          await sleep(1500);
+          continue;
+        }
+      }
+      if (op.op === 'shot') {
+        // This run is text-only: no screenshot is taken or stored.
+        reply = { ...reply, coordinator: 'Screenshots are not available in this run. Choose another operation.' };
+        await sleep(1500);
+        continue;
       }
       // A wait may not carry the session past its ceiling or the run deadline.
       const left = Math.min(start + session.ceiling * 60_000, deadline - closingMs) - now();
@@ -249,6 +292,11 @@ export async function playSession(options: SessionOptions): Promise<SessionResul
         { role: 'assistant', content: JSON.stringify({ op: parsed.op }) },
       ].slice(-8);
       await sleep(1500);
+    }
+    // Time ran out during the report-only retry: the stop stands, without a report.
+    if (!stop && unreported) {
+      stop = unreported;
+      await driver.send(unreported.op as Record<string, unknown>);
     }
   } catch (error) {
     failure = error instanceof Error ? error.message : 'Session failed';

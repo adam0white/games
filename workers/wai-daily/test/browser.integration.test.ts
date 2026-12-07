@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Page } from '../src/instrument/play-page.ts';
+import { guardPage } from '../src/browser.ts';
 import { playSession } from '../src/session.ts';
 import { op, stopOp } from './fakes.ts';
 
@@ -15,7 +16,11 @@ describe.skipIf(!process.env.PLAYWRIGHT_MODULE)('playSession with a real browser
       response.end(`<!doctype html><html lang="en"><body><h1>The well</h1>
         <p id="state">The bucket is empty.</p><p hidden>SECRET-STATE</p>
         <button onclick="document.getElementById('state').textContent = 'The bucket is full.'">Draw water</button>
-        <button disabled>Rest</button></body></html>`);
+        <button disabled>Rest</button>
+        <button onclick="fetch('https://human.adamwhite.work/lab/api/linked', { method: 'POST', body: 'note' })
+          .then(() => { document.getElementById('sent').textContent = 'Feedback sent.'; },
+                () => { document.getElementById('sent').textContent = 'Feedback could not be sent.'; })">Send feedback</button>
+        <p id="sent"></p></body></html>`);
     });
     site.listen(0, '127.0.0.1');
     await once(site, 'listening');
@@ -31,10 +36,20 @@ describe.skipIf(!process.env.PLAYWRIGHT_MODULE)('playSession with a real browser
       op({ op: 'tap', name: 'Rest', reaction: 'Try the disabled one.' }),
       op({ op: 'tap', name: 'button "Draw water"', reaction: 'Role wrapper, as models often send.' }),
       op({ op: 'shot', file: 'after.png', reaction: 'Look.' }),
+      op({ op: 'tap', name: 'Send feedback', reaction: 'Protocol habit.' }),
       stopOp('I drew water.'),
     ];
     try {
-      const page = (await browser.newPage({ viewport: { width: 1280, height: 800 } })) as Page;
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      // Catch-all below the guard: if the guard let a write through, it is counted here and never leaves the machine.
+      const escaped: string[] = [];
+      await context.route('https://human.adamwhite.work/**', (route: { request(): { method(): string }; fulfill(o: object): Promise<void> }) => {
+        escaped.push(route.request().method());
+        return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+      });
+      const raw = await context.newPage();
+      await guardPage(raw);
+      const page = raw as Page;
       const result = await playSession({
         session: {
           model: '@cf/google/gemma-4-26b-a4b-it',
@@ -56,7 +71,7 @@ describe.skipIf(!process.env.PLAYWRIGHT_MODULE)('playSession with a real browser
         store: async (name, body) => void stored.set(name, body),
         sleep: async () => {},
       });
-      expect(result).toMatchObject({ failure: null, stop: { report: 'I drew water.' }, turns: 4 });
+      expect(result).toMatchObject({ failure: null, stop: { report: 'I drew water.' }, turns: 5 });
       expect(seen[0]).toContain('The bucket is empty.');
       expect(seen[0]).toContain('Draw water');
       // The disabled control is refused as game state, and nothing was tapped.
@@ -64,10 +79,14 @@ describe.skipIf(!process.env.PLAYWRIGHT_MODULE)('playSession with a real browser
       expect(seen[1]).toContain('The bucket is empty.');
       expect(seen[2]).toContain('The bucket is full.');
       expect(seen.join('\n')).not.toContain('SECRET-STATE');
-      const png = stored.get('after.png');
-      expect(png instanceof Uint8Array && png[0] === 0x89 && png[1] === 0x50).toBe(true);
+      // The text-only run takes no screenshot (review 2026-12-07 F14).
+      expect(seen[3]).toContain('Screenshots are not available');
+      expect([...stored.keys()].some((key) => key.endsWith('.png'))).toBe(false);
+      // The feedback tap ran, the guard refused the lab write, and the gameplay tap before it still worked (F2, F3).
+      expect(seen[4]).toContain('Feedback could not be sent.');
+      expect(escaped).toEqual([]);
       expect(String(stored.get('wall-clock.jsonl')).trim().split('\n')).toHaveLength(5);
-      expect([...stored.keys()].filter((key) => key.startsWith('turns/'))).toHaveLength(4);
+      expect([...stored.keys()].filter((key) => key.startsWith('turns/'))).toHaveLength(5);
     } finally {
       await browser.close();
       site.close();

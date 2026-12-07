@@ -5,7 +5,8 @@ import { namedTapRoles, type PlayOp, validatePlayOp } from './play-helpers.ts';
 /** Playable games only: a recorded viewer has no decisions to make. */
 export const GAMES = (registry.games as { slug: string; kind?: string }[])
   .filter((game) => game.kind !== 'recorded-viewer')
-  .map((game) => ({ id: game.slug, href: `https://play.adamwhite.work/${game.slug}/` }));
+  // labRunSource=agent labels the run as synthetic in the lab client the games pin.
+  .map((game) => ({ id: game.slug, href: `https://play.adamwhite.work/${game.slug}/?labRunSource=agent` }));
 
 export const PERSONAS = ['Maya Chen', 'Emre Kaya', 'Nia Okafor'];
 // Qwen3 30B and Llama 3.2 3B stopped answering on 2026-11-20 (Cloudflare's deprecation notice of
@@ -126,10 +127,11 @@ export function answer(text: string): ModelAnswer {
   if (op.op === 'shot' && !/^[a-zA-Z0-9_-]+\.png$/u.test(op.file)) throw new Error('Invalid screenshot name');
   if (op.op === 'wait' && (op.s < 1 || op.s > 30)) throw new Error('Wait must be 1–30 seconds');
   const stopping = op.op === 'log' && op.kind === 'stop';
+  // An empty string, object or array is no report.
   const report =
     typeof parsed.report === 'string'
-      ? parsed.report
-      : parsed.report && typeof parsed.report === 'object'
+      ? parsed.report.trim() || undefined
+      : parsed.report && typeof parsed.report === 'object' && Object.keys(parsed.report).length
         ? JSON.stringify(parsed.report)
         : undefined;
   return { op, report: stopping ? report : undefined };
