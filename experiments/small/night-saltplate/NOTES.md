@@ -154,3 +154,7 @@ Not verified: real vibration on an Android phone, whether 26 ticks in a slow swe
 ## Stable daily (2026-12-03)
 
 Owner, 2026-12-03: "not changing the daily selection and data when adding new games". `DAILY_POOL` in `sim.js` is now written out (28 figures, the order it was built from `SHAPES` in), so a new mode in `SHAPES` never moves a day. A new figure goes at the end with a dated step in `POOL_STEPS`. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
+
+## Review fixes (2026-12-07)
+
+From an automated review, each reproduced first. Moving the bow or finger more than 0.12 of the plate shakes settled salt loose, as a retune does: a misplaced finger moved onto the answer used to leave Finger stuck at 33% (new `bots.mjs` check, fails on the old sim). The plate chooser returns to the screen it was opened from (a paused plate stayed paused; a shaken-off plate keeps its retry card). Resume starts a voice switched on while paused. Shaken-off grains fade on the plate's own clock, so the first lost grains on Shaker are seen. `bots.mjs --mutate=…` runs load the kit again and each fails its own claim. Daily rules, the tuner and difficulty are unchanged; the rest is in beads `sweep-2026-12-07`.
