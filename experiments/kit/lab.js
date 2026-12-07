@@ -188,7 +188,8 @@ export function lab(game, options = {}) {
   const visible = p => { try {
     if (!p?.isConnected) return false;
     if (typeof p.checkVisibility === 'function') return p.checkVisibility({ visibilityProperty: true });
-    return typeof p.getClientRects === 'function' && p.getClientRects().length > 0 && globalThis.getComputedStyle?.(p).visibility !== 'hidden';
+    if (typeof p.getClientRects === 'function') return p.getClientRects().length > 0 && globalThis.getComputedStyle?.(p).visibility !== 'hidden';
+    const r = p.getBoundingClientRect?.(); return !!r && (r.width > 0 || r.height > 0); // a page without client rects (a test's page)
   } catch { return false; } };
   const seen = () => noticed && (shown || (shown = made.notices.some(visible)));
   // Looked at once a frame until it is true, so a notice in sight when a Start button hides it has already counted.
