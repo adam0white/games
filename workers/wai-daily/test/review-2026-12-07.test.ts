@@ -56,6 +56,11 @@ it('F2: the tester text sent to the model no longer asks for feedback', () => {
   const sent = testerInstructions(protocol);
   expect(sent).not.toMatch(/Send feedback control/);
   expect(sent).toContain('PROTOCOL');
+  const real = testerInstructions(readFileSync(new URL('../docs/playtester-prompt.md', import.meta.url), 'utf8'));
+  for (const step of ['Send feedback control', 'Feedback name', 'Set the name to exactly', 'Record the player id', 'If feedback is unavailable'])
+    expect(real).not.toContain(step);
+  expect(real).toContain('feedback is DL-13');
+  expect(real).toContain('Leave recording at its default.');
 });
 
 it('F2/F3: the guard aborts lab writes before navigation and lets reads and other hosts through', async () => {

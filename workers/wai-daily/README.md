@@ -31,7 +31,7 @@ Bindings: `AI` (Workers AI), `BROWSER` (Browser Rendering), `LAB` (R2 bucket `hf
 
 ## Copied code
 
-`src/instrument/` and `docs/` are copies from Human Framework at `c2f7d0d` plus its pull request 130. The model receives only the part of `docs/playtester-prompt.md` after its first `---` line (`testerInstructions` in `src/run.ts`, since 2026-12-01); the part before it is the coordinator's and names attributed play records. A copy without that line stops the run before it claims the day. `src/instrument/daily-counter.ts` must stay in step with the translator's `admitDaily` in Human Framework: both write `ai-budget/daily-v1/<date>.json`. The translator must know the `cron` field before this Worker's first run, or the shared 12,000-neuron ceiling undercounts.
+`src/instrument/` and `docs/` are copies from Human Framework at `c2f7d0d` plus its pull request 130. The model receives only the part of `docs/playtester-prompt.md` after its first `---` line (`testerInstructions` in `src/run.ts`, since 2026-12-01); the part before it is the coordinator's. The model is also not shown the protocol's feedback steps (`FEEDBACK_STEPS`). A copy without that line stops the run before it claims the day. `src/instrument/daily-counter.ts` must stay in step with the translator's `admitDaily` in Human Framework: both write `ai-budget/daily-v1/<date>.json`. The translator must know the `cron` field before this Worker's first run, or the shared 12,000-neuron ceiling undercounts.
 
 ## Operating it
 

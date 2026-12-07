@@ -19,7 +19,12 @@ export async function openGuardedPage(launch: typeof Launch, binding: Parameters
   // An idle browser closes after one minute by default; one model call may take that long.
   const browser = await launch(binding, { keep_alive: 180_000 });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light', deviceScaleFactor: 1 });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 },
+      colorScheme: 'light',
+      deviceScaleFactor: 1,
+      // Route handlers do not see requests a service worker answers; the games register one.
+      serviceWorkers: 'block',
+    });
     await guardPage(page as never);
     return { page: page as unknown as Page, close: () => browser.close(), connected: () => browser.isConnected() };
   } catch (error) {

@@ -32,16 +32,25 @@ export const RECEIPT_FAILURE = 'wai-daily: a receipt was not stored';
  * The tester-facing part of the protocol: everything after its first `---` line. The part before it is
  * for the coordinator who dispatches a round, and the model must not see it.
  */
+const FEEDBACK_STEPS = [
+  '- Feedback name:',
+  'At the end of each session, use the game’s normal Send feedback control',
+  'Set the name to exactly',
+  'Keep round and arm in the report and diary metadata, never in the feedback name',
+  'Record the player id if shown',
+  'If feedback is unavailable or blocked',
+  'For an external control without the lab feedback control',
+];
 export function testerInstructions(protocol: string): string {
   const at = protocol.search(/^---$/m);
   if (at < 0) throw new Error('Protocol has no divider before the tester instructions');
-  // The cron sends no feedback (its browser blocks lab writes), so the protocol's feedback steps are left out
-  // rather than contradicted by the appended rules.
+  // The cron sends no feedback (its browser refuses lab writes), so the protocol's feedback steps are left out
+  // rather than contradicted by the appended rules. The clarity id for feedback (DL-13) stays.
   const lines = protocol
     .slice(at + 3)
     .trimStart()
     .split('\n')
-    .filter((line) => !/feedback/iu.test(line));
+    .filter((line) => !FEEDBACK_STEPS.some((step) => line.startsWith(step)));
   return `${lines.join('\n')}\nThis run sends no feedback: the game's feedback controls are not available to you.\n`;
 }
 

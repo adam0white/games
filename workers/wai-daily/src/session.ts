@@ -270,12 +270,14 @@ export async function playSession(options: SessionOptions): Promise<SessionResul
             ...reply,
             coordinator: 'Closing: no more gameplay. Reply with the stop operation and your final report.',
           };
+          await sleep(1500);
           continue;
         }
       }
       if (op.op === 'shot') {
         // This run is text-only: no screenshot is taken or stored.
         reply = { ...reply, coordinator: 'Screenshots are not available in this run. Choose another operation.' };
+        await sleep(1500);
         continue;
       }
       // A wait may not carry the session past its ceiling or the run deadline.
