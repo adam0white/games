@@ -24,7 +24,13 @@ export function textReservation(model: string, body: Record<string, unknown>): n
   if (!rate) throw new Error('Model not allowlisted');
   if (model === '@cf/openai/whisper-large-v3-turbo') throw new Error('Audio is reserved by duration');
   const raw = JSON.stringify(body);
-  const image = raw.includes('image_url') || raw.includes('"image"');
+  // Images are typed content parts (or an image field), never words inside a text message.
+  const parts = Array.isArray(body.messages)
+    ? (body.messages as { content?: unknown }[]).flatMap((m) => (Array.isArray(m?.content) ? m.content : []))
+    : [];
+  const image =
+    body.image !== undefined ||
+    parts.some((part) => ['image_url', 'image'].includes((part as { type?: unknown })?.type as string));
   const input = image ? 128_000 : new TextEncoder().encode(raw).length + 1024;
   const output = model.includes('/clef') || model.includes('/clairic') ? 0 : Number(body.max_tokens);
   if (!Number.isInteger(output) || output < 0 || output > 1024)

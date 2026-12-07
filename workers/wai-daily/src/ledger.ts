@@ -18,7 +18,7 @@ import {
   textReservation,
   usageNeurons,
 } from './instrument/wai-rates.ts';
-import { admitDaily } from './instrument/daily-counter.ts';
+import { admitDaily, recordCronUsage } from './instrument/daily-counter.ts';
 
 import type { Ai, Bucket } from './r2.ts';
 
@@ -43,6 +43,8 @@ export interface Ledger {
   v: 1;
   reservedUSD: number;
   days: Record<string, LedgerDay>;
+  /** Set by an overrun. Only the owner clears it after an audit; a later refund never does. */
+  frozen?: true;
 }
 export interface Receipt {
   model: string;
@@ -61,10 +63,18 @@ function parse(raw: unknown): Ledger {
     value?.v !== 1 ||
     !amount(value.reservedUSD) ||
     value.reservedUSD < SEED_USD - 1e-9 ||
+    (value.frozen !== undefined && value.frozen !== true) ||
     !value.days ||
     typeof value.days !== 'object' ||
-    !Object.values(value.days).every(
-      (day) => day && amount(day.reserved) && amount(day.neurons) && Number.isInteger(day.calls),
+    Array.isArray(value.days) ||
+    !Object.entries(value.days).every(
+      ([date, day]) =>
+        /^\d{4}-\d{2}-\d{2}$/u.test(date) &&
+        day &&
+        amount(day.reserved) &&
+        amount(day.neurons) &&
+        Number.isInteger(day.calls) &&
+        day.calls >= 0,
     )
   )
     throw new Error('Budget state invalid; refusing inference');
@@ -132,8 +142,7 @@ export function createBudget(
       const day = utcDay(now());
       if (expectedDay !== day) throw new Error('STOP: UTC day ended');
       if (model.includes('vision')) throw new Error('Vision models are not supported by the cron Worker');
-      const patience = Math.min(60_000, deadline - now());
-      if (patience < 5_000) throw new Error('STOP: run deadline reached');
+      if (deadline - now() < 5_000) throw new Error('STOP: run deadline reached');
       // Qwen3 on Workers AI ignores a top-level enable_thinking; measured 2026-11-14, only the
       // /no_think soft switch in the user message returns the answer in content without reasoning.
       const last = messages.at(-1);
@@ -155,6 +164,7 @@ export function createBudget(
           throw new Error('STOP: daily neuron cap reached');
         if (ledger.reservedUSD + reserve * USD_PER_NEURON > LOCAL_BUDGET_USD)
           throw new Error('STOP: $4 local experiments allocation exhausted');
+        if (ledger.frozen) throw new Error('STOP: budget frozen pending audit');
         if (!headroomAllowed(phase, null, today.reserved, reserve, ledger.reservedUSD))
           throw new Error(HEADROOM_STOP);
         ledger.reservedUSD += reserve * USD_PER_NEURON;
@@ -171,6 +181,9 @@ export function createBudget(
       }
       if (!admitted || utcDay(now()) !== day)
         throw new Error('STOP: shared daily admission unavailable or capped; reservation retained');
+      // The writes above can be slow: measure the time left again just before dispatch.
+      const patience = Math.min(60_000, deadline - now());
+      if (patience < 5_000) throw new Error('STOP: run deadline reached after admission; reservation retained');
       let result: unknown;
       try {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -190,10 +203,14 @@ export function createBudget(
       if (!result || typeof result !== 'object') throw new Error('Inference failed; reservation retained');
       const neurons = usageNeurons(model, result as Record<string, unknown>);
       if (neurons > reserve) {
-        await mutate(day, (ledger, today) => {
+        const frozen = await mutate(day, (ledger, today) => {
           ledger.reservedUSD = LOCAL_BUDGET_USD;
+          ledger.frozen = true;
           today.neurons += neurons;
+          today.reserved += neurons - reserve;
         });
+        // The shared counter must carry what was actually used, even past its admission cap.
+        await recordCronUsage(env.LAB, day, frozen.days[day]?.reserved ?? neurons).catch(() => {});
         throw new Error('STOP: response exceeded conservative reservation; budget frozen pending audit');
       }
       const refund = reserve - neurons;

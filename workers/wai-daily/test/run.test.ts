@@ -72,7 +72,8 @@ it('does nothing outside the 16:00 Chicago window, in either season', async () =
 
 it('records a stop without a final report as incomplete', async () => {
   const b = bucket();
-  const d = deps(b, [stopOp(''), stopOp('Control report.')]);
+  // The second empty stop answers the report-only retry (review 2026-12-07 F12).
+  const d = deps(b, [stopOp(''), stopOp(''), stopOp('Control report.')]);
   const outcome = await runScheduled(d.value);
   if (outcome.status !== 'ran') throw new Error('unreachable');
   expect(outcome.sessions.map((s) => s.status)).toEqual(['incomplete', 'model-report']);
@@ -277,7 +278,8 @@ it('logs the error when the browser disconnected before the session ended, even 
 it('logs no error for a connected browser, whether the session reported or not', async () => {
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
   const b = bucket();
-  const d = deps(b, [stopOp(''), stopOp('Control report.')]);
+  // The second empty stop answers the report-only retry (review 2026-12-07 F12).
+  const d = deps(b, [stopOp(''), stopOp(''), stopOp('Control report.')]);
   const open = d.value.openPage;
   d.value.openPage = async () => ({ ...(await open()), connected: () => true });
   const outcome = await runScheduled(d.value);

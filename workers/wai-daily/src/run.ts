@@ -4,7 +4,7 @@
  */
 import type { Page } from './instrument/play-page.ts';
 import { dailyPlan, scheduledDue } from './instrument/wai-core.ts';
-import { HEADROOM_STOP } from './instrument/wai-rates.ts';
+import { HEADROOM_STOP, LOCAL_BUDGET_USD } from './instrument/wai-rates.ts';
 import { type Ai, type Bucket, createBudget, utcDay } from './ledger.ts';
 import { playSession } from './session.ts';
 
@@ -35,7 +35,14 @@ export const RECEIPT_FAILURE = 'wai-daily: a receipt was not stored';
 export function testerInstructions(protocol: string): string {
   const at = protocol.search(/^---$/m);
   if (at < 0) throw new Error('Protocol has no divider before the tester instructions');
-  return protocol.slice(at + 3).trimStart();
+  // The cron sends no feedback (its browser blocks lab writes), so the protocol's feedback steps are left out
+  // rather than contradicted by the appended rules.
+  const lines = protocol
+    .slice(at + 3)
+    .trimStart()
+    .split('\n')
+    .filter((line) => !/feedback/iu.test(line));
+  return `${lines.join('\n')}\nThis run sends no feedback: the game's feedback controls are not available to you.\n`;
 }
 
 export interface RunDeps {
@@ -86,7 +93,8 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
     { httpMetadata: { contentType: 'application/json' }, onlyIf: { etagDoesNotMatch: '*' } },
   );
   if (!claimed) return { status: 'already-claimed' };
-  const deadline = now() + RUN_DEADLINE_MS;
+  // Counted from invocation entry: a slow claim write must not lend the run extra time.
+  const deadline = started.getTime() + RUN_DEADLINE_MS;
   const budget = createBudget(deps, now, deadline);
   const jsonl = (rows: unknown[]) => rows.map((row) => `${JSON.stringify(row)}\n`).join('');
   // A killed invocation runs no cleanup, so a receipt that failed to store is at least logged by name.
@@ -114,7 +122,22 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
   const liveText: unknown[] = [];
   let halted = false;
   try {
-    for (const [index, session] of plan.entries()) {
+    // A terminal ledger state stops the day before any browser opens or any page text is captured.
+    const ledger = await budget.summary().catch(() => null);
+    const terminal =
+      !ledger
+        ? 'Budget ledger missing, unreadable or invalid; refusing inference'
+        : ledger.frozen
+          ? 'STOP: budget frozen pending audit'
+          : ledger.reservedUSD >= LOCAL_BUDGET_USD - 1e-9
+            ? 'STOP: $4 local experiments allocation exhausted'
+            : null;
+    if (terminal) {
+      halted = true;
+      skipped.push({ remaining: plan, reason: terminal });
+      for (const session of plan) sessions.push({ game: session.game, status: 'skipped' });
+    }
+    for (const [index, session] of (terminal ? [] : plan).entries()) {
       if (utcDay(now()) !== day) {
         halted = true;
         break;
@@ -172,7 +195,8 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
       if (browserLost)
         console.error(new Error(BROWSER_FAILURE), { game: session.game, status, browser: browserLost });
       for (const entry of result.liveText) liveText.push({ game: session.game, url: session.url, ...entry });
-      await put(
+      // Through keep: a lost report is listed and logged, and the control still runs.
+      await keep(
         `${out}report.json`,
         JSON.stringify(
           {
@@ -180,7 +204,7 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
             stop: result.stop,
             status,
             failure,
-            feedback: 'Not submitted; report retained privately',
+            feedback: 'Not submitted; the cron browser refuses lab writes; report retained privately',
             timing: { started: result.started, ended: result.ended },
             turns: result.turns,
           },
@@ -213,6 +237,9 @@ export async function runScheduled(deps: RunDeps): Promise<RunOutcome> {
           sessions,
           ledgerDay: ledger?.days[day] ?? null,
           reservedUSD: ledger?.reservedUSD ?? null,
+          frozen: ledger?.frozen ?? false,
+          // Receipts lost before this summary was written; the summary itself is reported in the log.
+          lostReceipts: [...lost].sort(),
           note: 'Synthetic evidence only. Incomplete sessions and skipped coverage are not player verdicts. Dollar amounts estimate inference costs, not billed charges.',
         },
         null,
