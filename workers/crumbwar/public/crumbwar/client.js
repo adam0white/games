@@ -351,7 +351,10 @@ function hud() {
       $('summary').textContent = `${win}\n${placing}\n${t('bestRank', { rank: rankName(s.bestRank ?? snap?.bestRank ?? 0) })}\n${plural(s.kills ?? 0, 'ateOne', 'ateOther')} · ${plural(s.deaths ?? 0, 'eatenOne', 'eatenOther')}`;
     } else {
       const order = s.colony.map((v, i) => [v, i]).sort((p, q) => q[0] - p[0]);
-      const win = t(rush ? 'rushWin' : 'roundWin', { colony: colonyOf(order[0][1]), a: order[0][0], b: order[1][0] });
+      // A tied lead has no single winner (F9): name the tie, not the first colony in slot order.
+      const tie = order[0][0] === order[1][0];
+      const win = tie ? t(rush ? 'rushTie' : 'roundTie', { a: order[0][0] })
+        : t(rush ? 'rushWin' : 'roundWin', { colony: colonyOf(order[0][1]), a: order[0][0], b: order[1][0] });
       const team = t('colonyPlace', { colony: colonyOf(me.colony), place: 1 + s.colony.filter(v => v > s.colony[me.colony]).length });
       const lines = [win, team, placing];
       if (rush) {
