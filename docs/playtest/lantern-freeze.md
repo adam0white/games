@@ -1,0 +1,63 @@
+# Freezing Lantern for the stranger playtest
+
+Written 2026-12-07. Strangers' first sessions are compared with one another, so they must all play the same game. This page is
+the procedure the lead follows; it was written before the freeze, which the lead makes once the last planned change has landed.
+
+## Which commit
+
+The freeze commit is the `main` commit that the lead names after all of these are live:
+
+1. the end-of-session question (`experiments/kit/ask.js` and its use in Lantern);
+2. the channel tags in lab records and shared links (`kit/lab.js` `env.src`/`env.via`, `kit/friend.js` `via=`);
+3. any Lantern tuning landing the same day (the retune pass lists Lantern as frozen afterwards).
+
+The freeze commit itself makes one change: Lantern's recorder gets a build label, so every record says which build made it.
+
+```js
+// experiments/lantern/index.html, the line that makes the recorder
+const rec = lab('lantern', { version: 'pt1' }), recording = ...
+```
+
+`kit/lab.js` puts `version` in each record as `build.a` (it accepts letters, digits, `.`, `+` and `-`, up to 20). Before the
+freeze Lantern passed no version, so its records have an empty `build`, and the time of a record was the only way to tell
+builds apart.
+
+After merge, wait for push CI and Deploy on that commit, then record in the log below: the commit, the Deploy run, the time
+Deploy finished (UTC), and a live check that a record from a fresh browser carries `build.a: 'pt1'` (send a run with
+`&labRunSource=agent` and read it with `node scripts/lab-mine.mjs <day> --game=lantern --agent`).
+
+## How the frozen build is named in records and in the gate
+
+- Records: `build.a` is `pt1`, or `pt1.N` after an allowed change (below).
+- Gate: put `"build": "pt1"` in the private gate config. `scripts/playtest-gate.mjs` then counts only first sessions on
+  `pt1` or `pt1.N`, and prints how many new browsers it left out for playing another build.
+- A later playtest (after a rework) is `pt2`, with the gate's `opens` moved to its first invitation.
+
+## What "no changes during the run" excludes and allows
+
+The run lasts from the first invitation to the 29th new browser, or to a stop at 10.
+
+**Not allowed** (each would make early and late strangers play different games):
+
+- anything a player sees or feels in Lantern: tuning, difficulty, nights, unlocks, prices, words, menus, cards, the practice,
+  the first-run lessons, looks, sound;
+- the same through shared code Lantern imports (`experiments/kit/*.js` files listed in Lantern's imports);
+- new review rounds, blind pairs or modes (the stop rule in [README.md](README.md)).
+
+**Allowed**, each with the label raised to `pt1.1`, `pt1.2` ... in the same commit and a line in the log below:
+
+- a fix for a crash, a page error, or a screen a player cannot leave;
+- the one fix the stop rule earns when two people stall at the same place, followed by a retest;
+- a fix to recording or counting that changes nothing on screen (a record refused, a tag lost);
+- a security or privacy fix.
+
+**Not a change to the build** (no new label): other games, docs, scripts, Workers whose answers Lantern does not use, and the
+daily rivers that follow their dated rules (`AGENTS.md`, "Consistency for players").
+
+To undo the freeze after the run, nothing needs reverting: the label stays as the record of what was played.
+
+## Log
+
+| Date (UTC) | Label | Commit | Deploy run | Live check | Why |
+| --- | --- | --- | --- | --- | --- |
+| | pt1 | | | | the freeze |
