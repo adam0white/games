@@ -43,6 +43,19 @@ const server = createServer(async (request, response) => {
 });
 
 const view = page => page.evaluate(() => window.podwireView());
+
+// Review 2026-12-07 F5: on Peony a press on the moving wire inside the peg's padding takes the wire; the peg itself still clamps.
+{
+  const { create, grab, pull, release, tick, at, BASE } = await import('./sim.js');
+  const { pegAt } = await import('./art.js');
+  const s = create(18, 18 * 417);
+  grab(s, 186, BASE + at(s, 186)); pull(s, BASE + 50); release(s);
+  for (let i = 0; i < 24; i++) tick(s);
+  const y = BASE + at(s, 186);
+  assert.ok(Math.abs(y - 304) < 24, 'the wire is inside the peg padding at this moment (' + y.toFixed(2) + ')');
+  assert.equal(pegAt(s, 186, y), -1, 'a press on the drawn wire takes the wire');
+  assert.equal(pegAt(s, 180, 304), 0, 'a press on the drawn peg clamps it');
+}
 const boardRect = page => page.evaluate(() => document.querySelector('#board').getBoundingClientRect().toJSON());
 
 async function wakeDisplay(page) {
@@ -448,7 +461,7 @@ async function run(name, base) {
     await page.tap('#share');
     await page.waitForFunction(() => window.checkShared.length === 2);
     for (const line of await page.evaluate(() => window.checkShared)) {
-      assert.match(line, /^Podwire 2026-12-04 · Sweet pea: 1 pluck, par 1 ◆ http:\/\/[^ ]+\/small\/night-podwire\/\?daily&src=friend$/, 'shared result line: ' + line);
+      assert.match(line, /^Podwire 2026-12-04 · Sweet pea: 1 pluck, par 1 ◆ http:\/\/[^ ]+\/small\/night-podwire\/\?daily&date=2026-12-04&src=friend$/, 'shared result line: ' + line);
     }
     assert.equal(await page.locator('#status').innerText(), 'Copied');
     const daySaved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), dayKey);
@@ -618,6 +631,48 @@ try {
     for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
     await page.waitForFunction(() => podwireView().plucks === 1 && podwireView().grip === null);
   }); console.log('ok   night-podwire by keys'); }
+  // Review 2026-12-07 F1: keys reach Milkweed's second winding (IV) and Wallflower's peg (XVII).
+  if (!selected.includes('webkit')) {
+    for (const [level, check] of [[4, async page => {
+      for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      const grip = (await page.evaluate(() => podwireView().grip));
+      assert.ok(24 + 6 * grip >= 246, 'keys take the second winding on IV (node ' + grip + ')');
+    }], [17, async page => {
+      for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('c');
+      assert.equal((await page.evaluate(() => podwireView().frets[0].on)), true, 'C clamps the peg on XVII');
+    }]]) {
+      await keyPlay(chromium, `${base}/small/night-podwire/`, async page => {
+        await tabTo(page, '#board'); await keyShown(page, '#board');
+        assert.equal((await page.evaluate(() => podwireView().level)), level);
+        await check(page);
+      }, { init: new Function(`localStorage.setItem('${bookKey}', JSON.stringify({ v: 1, reached: ${level}, done: false, best: {} }))`) });
+    }
+    console.log('ok   night-podwire keys reach every winding and peg');
+  }
+  // Review 2026-12-07 F2: a second tab finishing today's plate later is practice; the first score stands.
+  if (!selected.includes('webkit')) {
+    const browser = await chromium.launch();
+    try {
+      const context = await browser.newContext(profiles.chromium[1]);
+      await answerLab(context, base);
+      const [a, b] = [await context.newPage(), await context.newPage()];
+      for (const page of [a, b]) { await page.goto(base + route + '?daily&date=2026-12-04'); await ready(page); }
+      const [handA, handB] = [await finger(a, 'chromium'), await finger(b, 'chromium')];
+      await handA.pull(74, 118); await handA.release();
+      await a.waitForFunction(() => window.podwireView().screen === 'won', null, { timeout: 20_000 });
+      await handB.pull(74, 8); await handB.release();
+      await delay(2500);
+      await b.waitForFunction(() => window.podwireView().grip === null && window.podwireView().screen === 'play');
+      await handB.pull(74, 118); await handB.release();
+      await b.waitForFunction(() => window.podwireView().screen === 'won', null, { timeout: 20_000 });
+      assert.ok((await view(b)).plucks >= 2, 'the second tab took more than one pluck');
+      const saved = await b.evaluate(key => JSON.parse(localStorage.getItem(key)).days['2026-12-04'], dayKey);
+      assert.equal(saved.plucks, 1, 'the first tab\'s score stands');
+    } finally { await browser.close(); }
+    console.log('ok   night-podwire two tabs keep the first daily score');
+  }
 } finally {
   await new Promise(done => server.close(done));
 }

@@ -103,7 +103,10 @@ export const FINDS = [
 ];
 
 // Which finds lie in a plate's matrix: three each, every find in three plates, never twice in one plate.
+// Counted over the first twelve finds only (2026-12-07): a find appended later must not move the finds of a plate or of
+// a past daily, so new finds need their own dated rule before they are drawn.
+export const FINDS_COUNTED = 12;
 export function findsFor(level) {
-  const n = FINDS.length;
+  const n = FINDS_COUNTED;
   return [0, 1, 2].map(k => FINDS[(level * 5 + k * 4) % n]);
 }

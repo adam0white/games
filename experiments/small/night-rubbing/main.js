@@ -54,7 +54,7 @@ const { fx, bump, log: fxLog } = feedback({ canSound: () => soundOn });
 // Play recording for the game lab (kit/lab.js): one run for each plate the player starts to rub, the daily plate too.
 // Opened from the small games' home (?from=small): a way back on the pause card and under the title.
 const rec = home(lab('night-rubbing', { lang }), { back: ['#paused .card', 'header .heading'], lang });
-let runOpen = false;
+let runOpen = false, help = null;
 const kind = () => daily ? daily.spec.kind : kindOf(PLATES[s.level - 1]);
 const leftOfStick = () => Number.isFinite(s.lead) ? Math.max(0, 1 - (s.filedAt ?? s.distance) / s.lead) : 1;
 const dayInfo = () => daily ? { day: daily.day } : {};
@@ -246,6 +246,7 @@ function begin(sheet) {
   try { song?.start(s.seed); } catch { song = null; }
 }
 function open(level, fresh = false) {
+  runEnd('quit'); // before the daily changes: the run being left is described by its own sheet
   fileProof();
   daily = null;
   plateLevel = level;
@@ -259,6 +260,7 @@ function open(level, fresh = false) {
 function openDaily() {
   fileProof();
   const spec = dailyPlateSpec();
+  runEnd('quit');
   daily = { day: today, spec };
   begin(createSheet(spec, spec.seed, 0));
   displayRed = red;
@@ -338,6 +340,7 @@ function stroke(a, b) {
   const parBefore = before <= s.par, lowBefore = leftOfStick() >= 0.25;
   rub(s, a.x, a.y, b.x, b.y);
   if (s.distance === before) return;
+  help?.done();
   if (before === 0) runBegin();
   paper.classList.remove('unused');
   moveTool(b);
@@ -425,7 +428,7 @@ el('next').onclick = () => {
   if (s.spoiled || daily || s.level === PLATES.length) again();
   else open(s.level + 1);
 };
-el('daily').onclick = () => { if (mode !== 'paused') openDaily(); };
+el('daily').onclick = () => { if (mode !== 'paused' && !daily) openDaily(); }; // the next button replays the daily
 el('daily').querySelector('span').textContent = String(Number(today.slice(8)));
 el('daily').setAttribute('aria-label', t('dailyLabel', { day: today }));
 
@@ -469,8 +472,9 @@ addEventListener('keydown', e => {
 
 addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) fileProof(); });
 
-hint(field, { kind: 'drag', key: 'night-rubbing:hint', when: () => mode === 'play',
-  played: unlocked > 1, delay: 2200, reach: 38, label: t('hint') });
+// manual: a hover or a bare tap does not put the help away; the first stroke that marks the paper does (review 2026-12-07 F16).
+help = hint(field, { kind: 'drag', key: 'night-rubbing:hint', when: () => mode === 'play',
+  played: unlocked > 1, delay: 2200, reach: 38, label: t('hint'), manual: true });
 // The recording notice sits on the page under the drawer, so it is on screen from the first look; its switch is on the pause card.
 rec.notice(el('cabinet'));
 rec.toggle(el('paused').firstElementChild);
