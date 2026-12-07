@@ -228,7 +228,7 @@ Owner, 2026-12-03: "not changing the daily selection and data when adding new ga
 An automated review listed 23 findings. Each fix below was reproduced on main first, with a Node script for the rules and a Chromium page at 390 wide.
 
 - Saves merge across tabs. A write keeps the more stars, the higher best and the larger try count from what is on disk. It keeps the other tab's sound and palette unless this tab changed them. Before, a Sound toggle in an old tab erased a Night 1 star won in another tab (on main the star read 0 after a reload; now 3).
-- The daily record is merged with the latest one saved for the same day, and a win outranks any loss. On main, a 153-point loss replaced a 30-point win; now the win stays and plays still counts 2. A tab on an older day no longer writes over a newer day's record.
+- The daily record is merged with the latest one saved for the same day, and a win outranks any loss. On main, a 153-point loss replaced a 30-point win; now the win stays and plays still counts 2. A tab left open past its day (no `?day=` asked) no longer writes over the next day's record, and a record dated ahead of the clock does not block today's save. The saved best is now the best win's score, so it can go down when a win replaces a higher-scoring loss.
 - The first-night hand stays until the first true strike (`manual`). On main, a miss or the X key remembered the hint for good.
 - The burst word names the event: a harmony on the 2026-12-07 daily said CHORD and now says TOGETHER.
 - Music switched on from Pause starts the song when play resumes. On main, no oscillators were created in 3 s; now 5 are.

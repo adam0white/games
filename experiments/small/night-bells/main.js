@@ -185,7 +185,8 @@ function finish() {
   if (s.endless) save.best = Math.max(save.best, Math.floor(s.score));
   else if (isDaily) {
     // The record is merged with the latest one saved for this day, and a win outranks any loss: a loss with more points
-    // no longer replaces a win (review 2026-12-07 F4). A tab still on an older day never writes over a newer day's record.
+    // no longer replaces a win, so the saved best is the best win's score (review 2026-12-07 F4). A tab left open past its
+    // day does not write over the next day's record.
     const disk = readJson(DAILY), valid = disk && disk.v === 1 && typeof disk.day === 'string' && Number.isFinite(disk.best) && Array.isArray(disk.peal);
     if (valid && disk.day === today) {
       const plays = Math.max(daily.plays, Number.isInteger(disk.plays) ? disk.plays : 0);
@@ -196,7 +197,10 @@ function finish() {
     const score = Math.floor(s.score);
     if (better({ won: s.won, best: score }, daily)) Object.assign(daily, { best: score, won: s.won, rings: s.hits, together: s.harmony + s.chords, misses: s.misses,
       peal: strikes.slice(0, 160).map(n => [n.i, Math.round(n.t * 10)]) });
-    if (!(valid && disk.day > today)) writeJson(DAILY, daily);
+    // Only a page whose day has passed (no ?day= asked) holds back from a newer record; a record dated ahead of the clock
+    // never blocks today's save.
+    const stale = !asked && today < new Date().toISOString().slice(0, 10);
+    if (!(valid && stale && disk.day > today)) writeJson(DAILY, daily);
   } else if (s.won) { setStar(s.level, stars); selected = Math.min(LEVELS, s.level + 1); }
   store();
   if (s.won && !s.endless && !isDaily) rec.event('level-complete', { level: s.level, stars, idea: s.idea });
