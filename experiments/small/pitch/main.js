@@ -2,7 +2,7 @@ import { create, clone, legal, apply, xy, target, bounces, botTurn, daily, mulbe
 import { t, lang, apply as applyWords, setLang, dateLabel, rungName } from './words.js';
 import { PUZZLES } from './puzzles.js';
 import { readJson, writeJson } from '../../kit/save.js';
-import { sound } from '../../kit/audio.js';
+import { sound, musicSwitch } from '../../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
 import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -30,7 +30,9 @@ const store = () => writeJson(KEY, save);
 const MORE = 'pitch:more';
 const more = Object.assign({ rung: rungOfLevel(save.level), book: {} }, readJson(MORE, null) || {});
 const storeMore = () => writeJson(MORE, more);
-const snd = sound({ on: () => save.sound });
+// A brisk lantern bed under the table (beads lab-13r); the device-wide Music switch silences it, Sound silences all.
+const snd = sound({ on: () => save.sound, music: { preset: 'lantern', bpm: 86, key: -3, volume: 0.8 } });
+let mus = null;
 const show = screens(['menu', 'friendCard', 'book', 'paused', 'between', 'end'], name => {
   screen = name === 'friendCard' ? 'friend' : name || 'play';
   updateRoomNotice();
@@ -52,8 +54,9 @@ let L = { cell: 40, ox: 0, oy: 0 }, W = innerWidth, H = innerHeight, dpr = 1, sa
 // Play recording for the game lab. One run is a match against the bot, a two-player match, a friend's table match
 // or today's pitch. The data holds modes, levels and results only: never a name, a typed word or a table code.
 const rec = home(lab('pitch', { lang }), { back: ['#menu .card', '#end .card'], lang });
+mus = musicSwitch({ rec, buttons: ['musicMenu', 'musicPause'], words: on => t(on ? 'musicOn' : 'musicOff') });
 let running = false;
-function recStart(info) { recEnd('quit'); running = true; rec.start(info); }
+function recStart(info) { recEnd('quit'); running = true; rec.start({ ...mus.snapshot(), ...info }); }
 function recEnd(outcome) { if (!running) return; running = false; rec.end(outcome, recSummary()); }
 function recSummary() { return { mode, level: mode === 'bot' ? levelOfRung(level) : level, ...(mode === 'bot' ? { rung: level } : {}), goals: score.slice(), games: game + 1, ...(mode === 'daily' && dailyRec ? { tries: dailyRec.used, solved: dailyRec.solved } : {}), ...(mode === 'puzzle' ? { puzzle: PUZZLES[puzzle]?.id, n: puzzle + 1, tries: bookRec()?.tries ?? 0, solved: !!bookRec()?.solved } : {}) }; }
 const paperLayer = document.createElement('canvas'), inkLayer = document.createElement('canvas');
@@ -958,6 +961,7 @@ function refreshMenu() {
   $('bookDone').textContent = `${solvedCount()}/${PUZZLES.length}`;
   $('dailyDots').innerHTML = dotsHtml(rec || { used: 0 }).replace(/^<span class="dots"[^>]*>|<\/span>$/g, '');
   for (const id of ['soundMenu', 'soundPause']) $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff');
+  mus?.draw();
 }
 function toggleSound() { save.sound = !save.sound; store(); refreshMenu(); if (save.sound) { snd.unlock(); snd.tone(660, 0.1, 0.06, 'triangle'); } }
 

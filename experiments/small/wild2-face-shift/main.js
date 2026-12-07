@@ -2,7 +2,7 @@ import {create, step, DT, LEVELS, starsFor} from './sim.js';
 import {createBooth, stepBooth, RUNGS, PARAMS, PART_PARAM, REACH, PHOTO_TIME, NEXT_TIME, MEMORY_TIME, SWING_TIME, ENCORE_LIVES, swingSide, targetNow, portraitVisible, partAt, likeness, errorOf, tolOf, neutral, CUE_SPOT} from './booth.js';
 import {t, lang, setLang, apply} from './words.js';
 import {readJson, writeJson} from '../../kit/save.js';
-import {sound} from '../../kit/audio.js';
+import {sound, musicSwitch} from '../../kit/audio.js';
 import {onLeave, isPauseKey, onControl} from '../../kit/pause.js';
 import {keyBoard, keyFocus, ring} from '../../kit/keys.js';
 import {screens} from '../../kit/screens.js';
@@ -30,7 +30,8 @@ const bo=readJson(BOOTH_KEY), boothSave={v:1,best:nat(bo?.best),runs:nat(bo?.run
 const query=new URLSearchParams(location.search);
 const today=()=>{const d=query.get('day');return d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?d:new Date().toISOString().slice(0,10);};
 const dailyBest=day=>{const d=readJson(DAILY_KEY);return d?.v===1&&d.day===day&&Number.isFinite(d.best)?d.best:null;};
-const snd=sound({on:()=>save.sound}), store=()=>writeJson(KEY,save), storeBooth=()=>writeJson(BOOTH_KEY,boothSave);
+// A quick river bed under the booth (beads lab-13r); the device-wide Music switch silences it, Sound silences all.
+const snd=sound({on:()=>save.sound,music:{preset:'river',bpm:96,key:4,volume:0.8}}), store=()=>writeJson(KEY,save), storeBooth=()=>writeJson(BOOTH_KEY,boothSave);
 // Cold open (2026-11-26): the page opens on the first sitter, and the run starts with the first touch on the face.
 // ?v=b keeps the old menu-first opening.
 const COLD=query.get('v')!=='b';let pending=false;
@@ -54,15 +55,16 @@ let keyTravel={x:0,y:0};
 // Booth and daily: one run from Play (or Daily face) to the photo strip; event 'rung-cleared' for each rung.
 // Opened from the small games' home (?from=small): a way back on the menu and end cards.
 const rec=home(lab('wild2-face-shift',{lang}),{back:['#menu .card','#end .card'],lang});let runOpen=false;
+const mus=musicSwitch({rec,buttons:['music'],words:on=>t(on?'musicOn':'musicOff')}),recStart=info=>rec.start({...mus.snapshot(),...info});
 // Share today (kit/daycard.js): each sitter photographed or missed, in order, and the points; never the faces.
 const dayButton=dayShare($('shareDay'),()=>{if(game!=='daily'||!b||b.phase!=='done')return '';const marks=b.shots.map(x=>x.missed?'miss':'hit');return dayCard({game:'wild2-face-shift',day:b.day,lang:lang(),marks,score:{n:marks.filter(m=>m==='hit').length,of:marks.length},parts:[{n:b.score,unit:'points'}]});},{lang});
 function runEnd(outcome){if(!runOpen)return;runOpen=false;if(game==='classic')rec.end(outcome,{rounds:cleared,round:s?s.level+1:null,score:total,photos:allShots.length,best:save.best,stars:save.stars.reduce((a,n)=>a+n,0)});else rec.end(outcome,{mode:game,rungs:b?b.results.length:0,score:b?b.score:0,photos:b?b.shots.filter(x=>!x.missed).length:0,missed:b?b.missed:0,bestStreak:b?b.bestStreak:0,best:game==='daily'?dailyBest(b?.day)??0:game==='encore'?boothSave.encore??0:boothSave.best});}
 function clearFx(){flash=0;shake=0;particles=[];acc=0;visual={x:0,y:0};springs=null;pull=null;strip=[];}
 function start(kind=game){runEnd('quit');pending=false;coldBar(false);game=kind;tap();snd.release();resetInput();clearFx();allShots=[];total=0;cleared=0;
  const requestedSeed=query.get('seed');const given=requestedSeed!==null&&requestedSeed.trim()!==''&&Number.isFinite(Number(requestedSeed));
- if(game==='classic'){seed=given?Number(requestedSeed):17;s=create(seed,0);b=null;show('play');runOpen=true;rec.start({mode:'classic',seed});return;}
+ if(game==='classic'){seed=given?Number(requestedSeed):17;s=create(seed,0);b=null;show('play');runOpen=true;recStart({mode:'classic',seed});return;}
  s=null;seed=given?Number(requestedSeed):(boothSave.runs*7919+boothSave.photos*31+1);const from=Math.max(0,Math.min(RUNGS.length-1,parseInt(query.get('rung')||'1',10)-1||0));
- b=game==='daily'?createBooth({mode:'daily',day:today()}):game==='encore'?createBooth({mode:'encore',seed}):createBooth({seed,from});show('play');runOpen=true;rec.start(game==='daily'?{mode:'daily',day:b.day}:game==='encore'?{mode:'encore',seed}:{mode:'booth',seed,rung:from+1});}
+ b=game==='daily'?createBooth({mode:'daily',day:today()}):game==='encore'?createBooth({mode:'encore',seed}):createBooth({seed,from});show('play');runOpen=true;recStart(game==='daily'?{mode:'daily',day:b.day}:game==='encore'?{mode:'encore',seed}:{mode:'booth',seed,rung:from+1});}
 // The first sitter, ready before any tap: no sound and no record until the finger lands on the face.
 function coldStart(){game='booth';s=null;clearFx();allShots=[];total=0;cleared=0;const requestedSeed=query.get('seed');const given=requestedSeed!==null&&requestedSeed.trim()!==''&&Number.isFinite(Number(requestedSeed));
  seed=given?Number(requestedSeed):(boothSave.runs*7919+boothSave.photos*31+1);const from=Math.max(0,Math.min(RUNGS.length-1,parseInt(query.get('rung')||'1',10)-1||0));
@@ -76,7 +78,7 @@ function boothEnd(){const photos=b.shots.filter(x=>!x.missed).length;if(game==='
  const won=game!=='encore'&&photos>0;runEnd(won?'won':'lost');resetInput();show('end');endCard(won);if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}}
 $('play').onclick=()=>start('booth');$('encore').onclick=()=>start('encore');$('encoreMenu').onclick=()=>start('encore');$('daily').onclick=()=>start('daily');$('classic').onclick=()=>start('classic');$('again').onclick=()=>start(game==='encore'?'booth':game);$('restart').onclick=()=>start();$('pause').onclick=pause;$('resume').onclick=resume;
 for(const id of ['toMenu','endMenu'])$(id).onclick=()=>{runEnd('quit');pending=false;coldBar(false);snd.release();tap();resetInput();show('menu');};
-function soundText(){$('sound').textContent=t(save.sound?'soundOn':'soundOff');}
+function soundText(){$('sound').textContent=t(save.sound?'soundOn':'soundOff');mus.draw();}
 $('sound').onclick=()=>{save.sound=!save.sound;store();soundText();if(save.sound)tap();};
 function menuText(){$('encoreMenu').hidden=!(boothSave.runs>0||boothSave.encore);$('encoreMenu').textContent=t('encore');const best=dailyBest(today());$('dailyLine').textContent=best===null?t('dailyNone'):t('dailyBest',{n:best});}
 function endCard(won){dayButton.show(game==='daily');const booth=game!=='classic';$('stars').classList.toggle('line',booth);$('end-eyebrow').textContent=t(booth?'strip':'contact');$('end-title').textContent=booth?t(game==='daily'?'dailyDone':game==='encore'?'encoreDone':'boothDone'):t(won?'won':'lost');$('encore').hidden=game==='classic'||game==='daily';$('encore').textContent=t(game==='encore'?'encoreAgain':'encore');$('again').textContent=t(game==='encore'?'boothAgain':'again');
@@ -129,7 +131,7 @@ function tickBooth(){
  if(pad.touch){if(!down||down.id!==pad.touch.id)down={id:pad.touch.id,x:pad.touch.ox,y:pad.touch.oy};if(!down.grab)down.grab=grabAt(down.x,down.y);inp={active:true,part:down.grab.part,face:down.grab.face,dx:(pad.touch.x-down.x)/REACH,dy:(pad.touch.y-down.y)/REACH};}
  else if(keys.size){keyTravel.x+=((keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0))*DT*.8;keyTravel.y+=((keys.has('ArrowDown')?1:0)-(keys.has('ArrowUp')?1:0))*DT*.8;inp={active:true,part:keyOpen().includes(keyPart)?keyPart:'head',face:Math.min(keyFace,b.faces.length-1),dx:keyTravel.x,dy:keyTravel.y};}
  else{keyTravel={x:0,y:0};if(down&&!pad.touch)down=null;}
- if(pending&&inp.active){runOpen=true;rec.start(pending);pending=false;}
+ if(pending&&inp.active){runOpen=true;recStart(pending);pending=false;}
  const before=b;b=stepBooth(b,inp,DT);
  if(b.grab&&b.phase==='play'){lastPart=b.grab.part;let moved=0;for(const k of PARAMS)moved+=Math.abs(b.faces[b.grab.face][k]-before.faces[b.grab.face][k]);
   if(moved>.004&&clock-lastTone>.07){const stretch=PARAMS.reduce((a,k)=>a+Math.abs(b.faces[b.grab.face][k]),0);tone(260+stretch*90+(b.grab.part==='head'?0:120),.07,.02,40,'sine');lastTone=clock;}}

@@ -7,7 +7,7 @@ import { drawJob, drawGhost, stepIcon, person, looks, REGULAR, cat, heart, coin,
 import { read, write } from '../kit/save.js';
 import { shareLink } from '../kit/room.js';
 import { withSrc } from '../kit/friend.js';
-import { sound } from '../kit/audio.js';
+import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { hint as kitHint } from '../kit/hint.js';
@@ -119,6 +119,7 @@ addEventListener('resize', layout); layout();
 
 // ---------- sound: everything synthesized through the kit
 const snd = sound({ on: () => save.sound, music: { preset: 'lantern', bpm: 92, volume: 0.8, on: () => !(playing && has('radio')) } }); // the bought radio plays its own tune in a shift
+let mus = null; // the device-wide Music switch (kit/audio.js musicSwitch, beads lab-13r)
 const tone = (f, d, v, type = 'sine', slide = 0) => { if (snd.ctx) snd.tone(f, d, v, type, slide); };
 const noise = (d, v, hz) => { if (snd.ctx) snd.noise(d, v, hz); };
 const later = (ms, fn) => setTimeout(() => { if (!paused) fn(); }, ms);
@@ -230,6 +231,7 @@ const show = screens(['menu', 'shop', 'paused', 'end'], name => {
 });
 function updateSound() {
   for (const id of ['sound1', 'sound2']) $(id).textContent = translate(save.sound ? 'soundOn' : 'soundOff');
+  mus?.draw();
 }
 let menuHelp = null, mapChapter = null;
 function menu() {
@@ -443,7 +445,7 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
   ripples = []; bits = []; flying = []; confetti = []; shownCoins = 0; wages = []; shownWage = 0; payTags = []; lastPay = null; leaving = []; spots = new Map(); feedback = null; banner = null; recCount = 0; multWas = 1; multPop = 0; finger = null; kb = null; jobKey = null; prev = null; counterReset();
   show('play');
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); // so Space drives the bench, not the last button
-  rec.start({ ...prefs.snapshot(), tea: save.tools.tea, ...runMetadata() });
+  rec.start({ ...prefs.snapshot(), ...mus.snapshot(), tea: save.tools.tea, ...runMetadata() });
   if (s.assisted) {
     save.assists[lvN] = (save.assists[lvN] ?? 0) + 1;
     store();
@@ -897,6 +899,7 @@ for (const type of ['pointerup', 'pointercancel']) cv.addEventListener(type, e =
 
 // ---------- buttons, pause, keys
 const rec = home(lab('fixit', { lang }), { slug: 'fixit', back: ['#menu > .card', '#end > .card'], lang });
+mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => translate(on ? 'musicOn' : 'musicOff') });
 // Options (kit/settings.js), recorded with each run. motion: 'calm' stills shakes, bobbing and most confetti; its default
 // follows the system's reduced-motion choice. callHint: the tapping finger on a hurried customer who can be called.
 const prefs = settings('fixit', {
@@ -1793,7 +1796,7 @@ function restoreAfterReload() {
   layout();
   recCount = s.log.length;
   shownCoins = s.coins;
-  rec.start({ ...prefs.snapshot(), tea: save.tools.tea, ...runMetadata(), resumed: true });
+  rec.start({ ...prefs.snapshot(), ...mus.snapshot(), tea: save.tools.tea, ...runMetadata(), resumed: true });
   renderTickets();
   show(paused ? 'paused' : 'play');
   return true;

@@ -7,7 +7,7 @@ import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
 import { C, side as cols, TAU, rrect, circle, shadow, noShadow, star, critter, beetle, lantern, firefly, seed, paddle, drop, finger } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
-import { sound } from '../kit/audio.js';
+import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
@@ -84,6 +84,7 @@ function withSide(i, fn) { if (i === 0) return fn(); g.save(); g.translate(2 * (
 
 // ---------------------------------------------------------------- sound: all synthesized through the kit
 const snd = sound({ on: () => save.sound, music: { preset: 'lantern', bpm: 100, key: 3, volume: 0.8 } });
+let mus = null; // the device-wide Music switch (kit/audio.js musicSwitch, beads lab-13r)
 const tone = (f, d, v, type = 'sine', slide = 0) => { if (snd.ctx) snd.tone(f, d, v, type, slide); };
 const noise = (d, v, hz) => { if (snd.ctx) snd.noise(d, v, hz); };
 const later = (ms, fn) => setTimeout(() => { if (!paused) fn(); }, ms);
@@ -144,6 +145,7 @@ const show = screens(['menu', 'solo', 'options', 'friend', 'gone', 'paused', 'en
 const rec = home(lab('duel', { lang }), { slug: 'duel', back: ['#menu .card', '#half0'], lang });
 // Options (kit/settings.js): each has a recorded default, and snapshot() goes into every match's record.
 const set = settings('duel', OPTIONS, { rec });
+mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => tr(on ? 'musicOn' : 'musicOff') });
 // Every action names itself in one log as it plays its sound and motion (kit/fx.js), so a check can see each answered.
 const { fx: feel, bump, log: feelLog } = feedback({ canSound: () => save.sound });
 rec.notice($('menu').firstElementChild);
@@ -278,7 +280,7 @@ function start(mode) {
   ready = [false, false]; fx = []; texts = []; confetti = 0; acc = 0; paused = false; lastBeep = -1; banner = null;
   screen = 'play'; show('play');
   snd.unlock(); snd.release();
-  rec.start({ ...set.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
+  rec.start({ ...set.snapshot(), ...mus.snapshot(), solo: !!solo, strength: solo, rank, win, deck: deck.length, only: ONLY, first: s.first, second: s.second });
 }
 function endMatch() {
   const w = s.winner;
@@ -394,7 +396,7 @@ function startLink(go, ls) {
   $('wait').hidden = true;
   screen = 'play'; show('play');
   snd.unlock(); snd.release();
-  rec.start({ solo: false, link: true, only: go.only, first: s.first });
+  rec.start({ ...mus.snapshot(), solo: false, link: true, only: go.only, first: s.first });
 }
 function onTick() { // after each stepped tick, on both phones alike
   for (const e of s.events) handle(e);
@@ -474,6 +476,7 @@ $('waitMenu').addEventListener('click', toMenu);
 // ---------------------------------------------------------------- cards
 function menu() {
   for (const n of [1, 2]) $(`sound${n}`).textContent = tr(save.sound ? 'soundOn' : 'soundOff');
+  mus?.draw();
   const f = save.friend;
   // The first screen shows one short line: the streak once there is one; before that the keyboard line on a
   // computer, the tagline on a phone.

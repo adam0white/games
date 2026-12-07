@@ -2,7 +2,7 @@
 import { DT, RADIUS, LEVELS, KINDS, KIND_IDS, level, daily as dailyGarden, keepDaily, hasDaily, create, select, choose, launch, step, preview, weedPreview, windAt, birdAt, score, starsFor, total, remaining, busy } from './sim.js';
 import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
-import { sound } from '../kit/audio.js';
+import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
@@ -59,6 +59,8 @@ const starSum = () => prog.g.reduce((a, b) => a + b, 0);
 
 const snd = sound({ on: () => save.sound, music: { preset: 'flute', bpm: 76, key: -2, volume: 0.8 } });
 const rec = home(lab('sling', { lang }), { slug: 'sling', back: ['#menu .card', '#done .card'], lang });
+// The device-wide Music switch (kit/audio.js musicSwitch, beads lab-13r): the bed only; Sound stays the master.
+const mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 rec.notice($('menu').firstElementChild); rec.toggle($('paused').firstElementChild);
 const { fx, log: fxLog } = feedback({ canSound: () => save.sound });
 // Choices that could go either way are settings with a recorded default (kit/settings.js).
@@ -108,7 +110,7 @@ function retext() {
   $('name').placeholder = t('namePh');
   $('play').textContent = starSum() || prog.at ? t('playAt', { n: Math.min(LEVELS, prog.at + 1) }) : t('play');
   $('bestLine').textContent = starSum() ? t('stars', { n: starSum(), max: LEVELS * 3 }) + (save.best ? ' · ' + t('best', { n: save.best }) : '') : save.best ? t('best', { n: save.best }) : '';
-  $('sound').textContent = t(save.sound ? 'soundOn' : 'soundOff');
+  $('sound').textContent = t(save.sound ? 'soundOn' : 'soundOff'); mus.draw();
   for (const b of document.querySelectorAll('[data-look]')) b.setAttribute('aria-pressed', String(b.dataset.look === save.look));
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang()));
   document.body.dataset.look = save.look;
@@ -140,7 +142,7 @@ function begin(d = false, index = prog.at) {
   save.runs++; store();
   show('play');
   running = true;
-  rec.start({ ...set.snapshot(), look: save.look, lang: lang(), daily: d, date: d ? date : null, level: d ? null : at + 1, par, given: total(s) });
+  rec.start({ ...set.snapshot(), ...mus.snapshot(), look: save.look, lang: lang(), daily: d, date: d ? date : null, level: d ? null : at + 1, par, given: total(s) });
   if (d) boardTicket();
   updateHud(); pouch();
 }

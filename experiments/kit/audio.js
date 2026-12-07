@@ -16,7 +16,11 @@
 // shown and the sound is not held, fading out otherwise. Its mood drifts slowly: busier and brighter over about four
 // minutes, then quieter again. Any music.js option passes through. `snd.song` is the score (null until the first tap),
 // for a game that wants ember() or chime(n). A game that conducts its own score in `setup` leaves `music` out.
+// One Music switch for every kit game on this device (2026-12-07, beads lab-13r): `musicSwitch()` below. The bed plays
+// only while it is on; Sound stays the master, and the game's own cues keep playing with Music off.
 import { music } from './music.js';
+import { settings } from './settings.js';
+import { read } from './save.js';
 
 const asleep = c => c.state === 'suspended' || c.state === 'interrupted';
 export function sound({ on = () => true, setup = null, floor = 0.0001, music: bed = null } = {}) {
@@ -25,7 +29,7 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
   function conduct() {
     if (!song) return;
     try {
-      const play = on() && (bed.on?.() ?? true) && !held && !document.hidden && ctx.state === 'running';
+      const play = on() && musicOn() && (bed.on?.() ?? true) && !held && !document.hidden && ctx.state === 'running';
       if (play && !playing) song.start(seed); // from the top of a chord: the clock may have run past it while off
       playing = play;
       const t = (performance.now() - since) / 1000, wave = 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 240); // 0 to 1 and back over four minutes
@@ -54,7 +58,7 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
   // With a bed, the first tap anywhere starts it (a tap is the only moment a phone lets audio begin). Only on 'click':
   // it comes after the tapped button's own handler, so a first tap on a Sound switch that turns sound off starts nothing.
   for (const type of ['pointerup', 'touchend', 'click']) addEventListener(type, () => { try { if (bed && !ctx && !held && type === 'click') get(); else if (ctx && asleep(ctx) && !held && on()) wake(); } catch {} });
-  return {
+  const api = {
     get ctx() { return ctx; },
     get song() { return song; },
     unlock: get,
@@ -84,4 +88,38 @@ export function sound({ on = () => true, setup = null, floor = 0.0001, music: be
       } catch {}
     },
   };
+  try { (window.kitAudio ??= []).push(api); } catch {} // for checks: kitAudio[0].tone() is a cue, whatever Music says
+  return api;
+}
+
+// The Music switch (2026-12-07, beads lab-13r). One setting for the device, like 'kit:lang': a player who wants quiet in one
+// game has it in all of them. Kept through settings.js under 'kit:music' ('1' on, the default; '0' off). It silences only the
+// bed (sound({ music })); Sound stays the master switch and the game's cues keep playing.
+//   const mus = musicSwitch({ rec, buttons: ['music', 'music2'], lang: () => lang });
+//   rec.start({ ...mus.snapshot(), ... })      records the value in use with each run; a change is a 'setting' event
+//   mus.draw()                                  after a language change
+// words(on) gives the button text when a game writes its switches its own way ('Music on'); else the kit's words below.
+export const MUSIC_KEY = 'kit:music';
+export const MUSIC_WORDS = { en: { on: 'Music: on', off: 'Music: off' }, tr: { on: 'Müzik: açık', off: 'Müzik: kapalı' } };
+let shared = null;
+const musicSet = () => (shared ??= settings('kit', { music: { values: ['1', '0'], def: '1', key: MUSIC_KEY } }));
+export const musicOn = () => musicSet().get('music') === '1';
+// Another tab, or a page coming back from the back-forward cache, may have changed it: read storage again.
+function fresh() { if (read(MUSIC_KEY) !== null) shared = null; }
+try { addEventListener('storage', e => { if (e.key === MUSIC_KEY) fresh(); }); addEventListener('pageshow', e => { if (e.persisted) fresh(); }); } catch {}
+export function musicSwitch({ rec = null, buttons = [], lang = () => document.documentElement.lang, words = null, onChange = null } = {}) {
+  const els = () => buttons.map(b => (typeof b === 'string' ? document.getElementById(b) : b)).filter(Boolean);
+  const draw = () => {
+    const on = musicOn(), w = MUSIC_WORDS[String(lang() || '').slice(0, 2) === 'tr' ? 'tr' : 'en'];
+    for (const b of els()) { b.textContent = words ? words(on) : on ? w.on : w.off; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('off', !on); }
+  };
+  for (const b of els()) b.addEventListener('click', () => {
+    const from = musicSet().get('music'), to = from === '1' ? '0' : '1';
+    musicSet().set('music', to);
+    try { rec?.event('setting', { name: 'music', from, to, def: '1' }); } catch {} // the shape settings.js records
+    draw(); onChange?.(to === '1');
+  });
+  try { addEventListener('storage', e => { if (e.key === MUSIC_KEY) draw(); }); addEventListener('pageshow', e => { if (e.persisted) draw(); }); } catch {}
+  draw();
+  return { on: musicOn, snapshot: () => ({ music: musicSet().get('music') }), draw };
 }

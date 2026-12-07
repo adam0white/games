@@ -1,4 +1,4 @@
-import { sound } from '../kit/audio.js';
+import { sound, musicSwitch } from '../kit/audio.js';
 import * as save from '../kit/save.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
@@ -87,6 +87,8 @@ const newcomer = () => !validLevel(forceLevel) && save.read(PRACTICE_KEY) === nu
 // a win only as 'won', so a solve is passed on under that word.
 const labRec = lab('alibi', { lang });
 const rec = home(labRec, { slug: 'alibi', back: ['#menu .panel', '#done .panel'], lang });
+// The device-wide Music switch (kit/audio.js musicSwitch, beads lab-13r): the bed only; the clock and stamp cues stay under Sound.
+const mus = musicSwitch({ rec, buttons: ['menuMusic', 'pauseMusic'], words: on => t(on ? 'musicOn' : 'musicOff') });
 rec.end = (outcome, summary) => {
   if (!c.practice) homeResult('alibi', outcome === 'solved' ? 'won' : outcome);
   return labRec.end(outcome, summary);
@@ -294,7 +296,7 @@ function updateMenu() {
     unlock.textContent = t('unlockCase', { n: number(CHAPTER_TWO_END) });
     $('hardDaily').append(unlock);
   }
-  $('menuSound').textContent = $('pauseSound').textContent = t(profile.sound ? 'soundOn' : 'soundOff');
+  $('menuSound').textContent = $('pauseSound').textContent = t(profile.sound ? 'soundOn' : 'soundOff'); mus.draw();
   updateRecordingNotice();
   for (const id of ['menuSound', 'pauseSound']) $(id).setAttribute('aria-pressed', profile.sound);
 }
@@ -434,7 +436,7 @@ function start(isDaily, level = profile.level, isHard = false, dailyDate = dayKe
   falling = null;
   rankAtStart = rank();
   runLabel = runLevel();
-  rec.start({ ...options.snapshot(), level: runLabel });
+  rec.start({ ...options.snapshot(), ...mus.snapshot(), level: runLabel });
   if (!restoredCase) snd.tone(494, .15, .09, 'triangle', 160);
 }
 // The label is fixed at the start: a solved stakeout case moves the counter on before the run ends.

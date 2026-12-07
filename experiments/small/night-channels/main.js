@@ -5,7 +5,7 @@ import { par as findPar, wetNetwork, PARS } from './plan.js';
 import { t, lang, apply, setLang } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { withSrc } from '../../kit/friend.js';
-import { sound } from '../../kit/audio.js';
+import { sound, musicSwitch } from '../../kit/audio.js';
 import { isPauseKey, onLeave, onControl } from '../../kit/pause.js';
 import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -66,7 +66,9 @@ function store(soundChanged = false) {
   if (!soundChanged && !saveFailed) saved.sound = disk.sound;
   reportSave(writeJson(key, saved));
 }
-const audio = sound({ on:() => saved.sound });
+// A slow river bed under the gardens (beads lab-13r); the device-wide Music switch silences it, Sound silences all.
+const audio = sound({ on:() => saved.sound, music: { preset: 'river', bpm: 66, key: -1, volume: 0.9 } });
+let mus = null;
 // Par for each garden and date is worked out once: the fewest cuts of a planned route the rules confirm flowers.
 // A daily's par is found once per date, in a worker so the tap that opens the daily does not stall.
 // Until it answers the par reads "–". Without workers it is found here.
@@ -190,7 +192,7 @@ function words() {
   langLabel(get('lang'), lang());
   document.title = t('title');
   get('title').innerHTML = t('titleHtml');
-  update();
+  update(); mus?.draw();
 }
 function lift() {
   const id = pointer;
@@ -201,6 +203,7 @@ function lift() {
 }
 // Play recording for the game lab: one run is one garden, from the first cut to bloom, replant or leaving it.
 const rec = home(lab('night-channels', { lang }), { back: ['#paused .card', '#selection .card'], lang });
+mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 let running = false;
 function recEnd(outcome) {
   if (!running) return;
@@ -366,7 +369,7 @@ function cut(x,y) {
     return;
   }
   if (what !== 'cut') return;
-  if (!touched && !running) { running = true; rec.start({ garden: level, daily: Boolean(day), budget: state.budget, par: parNow() }); }
+  if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), garden: level, daily: Boolean(day), budget: state.budget, par: parNow() }); }
   touched = true; hintControl.done();
   lastCutTick = state.ticks; lastCutAt = performance.now(); hurry = false;
   connected = state.beds.every(b => wetNetwork(state).has(b));
