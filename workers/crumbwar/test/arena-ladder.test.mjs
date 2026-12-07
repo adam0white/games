@@ -912,7 +912,7 @@ test('ranked and rated bot forfeits count in totals but never establish a guest'
     settleBot(h, challenge(h, bot), 'forfeit', 1);
   }
   const { profile, bots } = h.lobby(0);
-  assert.deepEqual([profile.games, profile.botGames, profile.finishedGames], [5, 5, 10]);
+  assert.deepEqual([profile.games, profile.botGames, profile.finishedGames, profile.horns], [5, 5, 10, 0], 'F13: forfeits are not placement games');
   assert.equal(profile.provisional, true);
   assert.equal(bots.find(bot => bot.id === 'rival').k, 32);
   const c = h.pair(0, 4);

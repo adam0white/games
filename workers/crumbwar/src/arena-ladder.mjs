@@ -318,10 +318,13 @@ export class Arena extends DurableObject {
     const usage = this.#botUsage(id, now);
     const bots = this.#bots(p, usage, now);
     const botGames = usage.reduce((n, row) => n + row.games, 0);
-    const { finishedGames } = this.#rows(`SELECT count(*) AS finishedGames FROM matches
-      WHERE (a=? OR b=?) AND ended IS NOT NULL AND reason <> 'void'`, id, id)[0];
+    // `horns`: rated games that reached the horn, the games placement counts (F13). Forfeits are not among them.
+    const { finishedGames, horns } = this.#rows(`SELECT count(*) AS finishedGames,
+        count(*) FILTER (WHERE m.reason='horn' AND (m.kind='ranked' OR s.k>0)) AS horns
+      FROM matches m LEFT JOIN match_settings s ON s.match=m.id
+      WHERE (m.a=? OR m.b=?) AND m.ended IS NOT NULL AND m.reason <> 'void'`, id, id)[0];
     const profile = { alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
-      games: p.games, botGames, finishedGames, provisional: !p.established };
+      games: p.games, botGames, finishedGames, horns, provisional: !p.established };
     const recent = this.#rows(`SELECT m.id AS matchId,kind,m.reason,ended AS at,s.bot_id AS botId,
         s.elo AS botElo,s.k,s.layout,t.reason AS unratedReason,t.unlocked AS unlockedBot,
         CASE WHEN m.reason='void' THEN 'void' WHEN winner IS NULL THEN 'draw'

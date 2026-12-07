@@ -854,6 +854,9 @@ test('a provisional label never claims the full count while the server says prov
   p.network.guest = true;
   await p.press('reload');
   assert.equal(p.get('rank-label').textContent, tables.en.provisionalCount.replace('{n}', '4').replace('{total}', '5'));
+  Object.assign(p.snap.profile, { horns: 0 }); // F13: four forfeits and no horn
+  await p.press('reload');
+  assert.equal(p.get('rank-label').textContent, tables.en.provisionalCount.replace('{n}', '0').replace('{total}', '5'));
   p.snap.profile.provisional = false;
   await p.press('reload');
   assert.equal(p.get('rank-label').textContent, tables.en.established);

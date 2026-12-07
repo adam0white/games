@@ -140,10 +140,10 @@ function drawStandings() {
   $('profile').hidden = !profile;
   const known = profile || (initialized && !offline);
   $('rating').textContent = known ? myElo() : '—';
-  // The server decides placement (players.established: five rated games that reached the horn). The count below
-  // also includes forfeits, so it is approximate; it stays under the total while the server says provisional.
+  // The server decides placement (players.established: five rated games that reached the horn) and counts those
+  // games in `horns` (F13). An older reply without it falls back to totals that include forfeits.
   $('rank-label').textContent = !known ? '' : profile?.provisional === false ? t('established')
-    : t('provisionalCount', { n: Math.min(PROVISIONAL_GAMES - 1, (profile?.games ?? 0) + (profile?.botGames ?? 0)), total: PROVISIONAL_GAMES });
+    : t('provisionalCount', { n: Math.min(PROVISIONAL_GAMES - 1, profile?.horns ?? (profile?.games ?? 0) + (profile?.botGames ?? 0)), total: PROVISIONAL_GAMES });
   $('published-rank').hidden = home() !== 'climb' || !known;
   let standing = t('unpublished');
   if (profile?.publishedRank) {
