@@ -1304,7 +1304,8 @@ export const pageRuns = {
     let state = await smallState(page);
     assert.equal(state.lang, 'en');
     assert.deepEqual(await page.$eval('#home', a => [a.getAttribute('href'), a.textContent, a.getBoundingClientRect().height >= 24]), ['/', '‹ Pick a game', true], 'a way back to every game at the top (a visitor sent a link to this page has no other)');
-    assert.equal(await page.textContent('#sound'), '♪ Music: on', 'the ♪ switch says it is music (owner, 2026-11-29); phone.mjs \'small music\' checks that it plays');
+    assert.equal(await page.textContent('#music'), '♪ Music: on', 'the ♪ switch says it is music (owner, 2026-11-29) and is the device-wide Music switch (2026-12-07); phone.mjs \'small music\' checks that it plays');
+    assert.equal(await page.textContent('#sound'), 'Sound: on', 'Sound, the master, beside it');
     assert.deepEqual(state.three, ['wild-pour', 'night-sand', 'thankful'], 'tonight is seeded by the day');
     assert.equal(state.pick, 'night-podwire', 'so is the pick');
     assert.deepEqual(state.three.map(slug => SMALL.find(game => game.slug === slug).kind), ['quick', 'think', 'calm'], 'one of each kind');

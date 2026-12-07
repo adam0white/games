@@ -1,4 +1,4 @@
-import { sound } from '../../kit/audio.js';
+import { sound, musicSwitch } from '../../kit/audio.js';
 import { drag } from '../../kit/drag.js?v=2';
 import { hint } from '../../kit/hint.js';
 import { home } from '../../kit/home.js';
@@ -28,7 +28,9 @@ const COUNT = LEVELS.length;
 // The saved plate is the highest unlocked plate, a plain number, as in the first version (1 to 6 then, 1 to 18 now).
 const lastPlate = () => Math.min(COUNT, Math.max(1, Math.trunc(readNumber(key + 'plate', 1))));
 let high = lastPlate(), audible = read(key + 'sound') !== 'off';
-const audio = sound({ on: () => audible });
+// A bright bell bed under the bench (beads lab-13r); the device-wide Music switch silences it, Sound silences all.
+const audio = sound({ on: () => audible, music: { preset: 'bell', bpm: 72, key: 4, volume: 0.85 } });
+let mus = null;
 let level, state, rules, dense, screen, reveal = 0, previous = performance.now(), redraw = true, mode = 'plates';
 let parInfo = { par: 1 }, gesture = null, lastKeyTurn = -Infinity, nextTickSound = 0;
 // Each colour is a pitch of a pentatonic scale on C, red lowest, so any set of receivers sounds as a chord.
@@ -73,6 +75,7 @@ const show = screens(['paused', 'result'], name => {
 // Play recording for the game lab (kit/lab.js): one run for each plate the player starts to turn. kit/home.js adds
 // the way back to /small/ and tells the home how the run ended.
 const rec = home(lab('night-splitlight', { lang: lang.lang }), { back: ['#paused .card', '#result .pair'], lang: lang.lang });
+mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 let runOpen = false;
 function summary() {
   return { level: state.id, mode, day: mode === 'daily' ? today : undefined, captured: litCount(), targets: state.targets.length,
@@ -106,7 +109,7 @@ function texts() {
   el('daily').classList.toggle('done', mode !== 'daily' && dailySave()?.day === current);
   el('dial-label').textContent = controlWord(controlsOf(level)[state.selected]);
   el('sound').textContent = audible ? t('soundOn') : t('soundOff');
-  el('sound').setAttribute('aria-pressed', String(audible));
+  el('sound').setAttribute('aria-pressed', String(audible)); mus?.draw();
   readout();
   fitName();
 }
@@ -195,7 +198,7 @@ function setControl(i, position) {
   advance(performance.now());
   if (state.won) return;
   const changed = setValue(state, i, position);
-  if (!runOpen && state.started) { runOpen = true; rec.start({ level: state.id, mode, day: mode === 'daily' ? today : undefined }); }
+  if (!runOpen && state.started) { runOpen = true; rec.start({ ...mus.snapshot(), level: state.id, mode, day: mode === 'daily' ? today : undefined }); }
   help.done();
   if (!changed) return;
   // A turn is one gesture that moves a part: a press-and-drag or tap on the dial or the bench, or a run of keys.

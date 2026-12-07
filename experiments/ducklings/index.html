@@ -214,7 +214,7 @@
   <section id="map" data-i18n-aria="levelMap"><canvas id="mapPath" aria-hidden="true"></canvas><div id="nodes"></div></section>
   <button id="play" class="main"></button>
   <div class="extras"><button id="endless"></button><button id="daily"></button></div>
-  <div class="extras"><button id="sound"></button><button id="albumOpen"></button><button id="settingsOpen" data-i18n="settings"></button></div>
+  <div class="extras"><button id="sound"></button><button id="music"></button><button id="albumOpen"></button><button id="settingsOpen" data-i18n="settings"></button></div>
   <p id="album" role="img" hidden></p>
 </div></div>
 
@@ -224,7 +224,7 @@
   <p id="pausedLine"></p>
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p class="row"><button id="pauseRetry" data-i18n="retry"></button><button id="pauseMenu" data-i18n="leave"></button></p>
-  <p class="row"><button id="sound2"></button><button id="settings2" data-i18n="settings"></button></p>
+  <p class="row"><button id="sound2"></button><button id="music2"></button><button id="settings2" data-i18n="settings"></button></p>
   <div id="labSwitch"></div>
 </div></div>
 
@@ -259,7 +259,7 @@ import * as art from './art.js?v=6';
 import { icon } from './icons.js';
 import { t, lang, setLang, apply, langs, number } from './words.js';
 import * as save from '../kit/save.js';
-import { sound } from '../kit/audio.js';
+import { sound, musicSwitch } from '../kit/audio.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #quack' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
@@ -299,7 +299,7 @@ const dailySeed = day => { let h = 2166136261; for (const c of day) h = Math.imu
 const dailyBest = () => data.daily?.day === today() ? Number(data.daily.best) || 0 : 0;
 
 // ---------------------------------------------------------------- sound, all made here
-let water = null;
+let water = null, mus = null; // mus: the device-wide Music switch (kit/audio.js musicSwitch, beads lab-13r); the water stays under Sound
 const snd = sound({ on: () => data.sound, music: { preset: 'river', bpm: 80, volume: 0.9 }, setup: ac => {
   // a soft lapping of water under everything
   const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
@@ -362,6 +362,7 @@ let padGain = null;
 let sawCar = false;
 let caller = null, peepUntil = 0;
 const rec = lab('ducklings', { lang });
+mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => t(on ? 'musicOn' : 'musicOff') });
 // Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
 // the home here, with a win as 'won'; the lab keeps its own outcome words ('nest', 'lost-all', 'left').
 home(rec, { back: ['#menu > div', '#end > div'], slug: 'ducklings', lang });
@@ -488,7 +489,7 @@ function drawMap() {
   q.stroke();
 }
 addEventListener('resize', () => { if (screen === 'menu') drawMap(); });
-function soundLabels() { for (const id of ['sound', 'sound2']) $(id).textContent = t(data.sound ? 'soundOn' : 'soundOff'); }
+function soundLabels() { for (const id of ['sound', 'sound2']) $(id).textContent = t(data.sound ? 'soundOn' : 'soundOff'); mus?.draw(); }
 for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => {
   reread(); data.sound = !data.sound; store(); soundLabels();
   if (data.sound) { snd.unlock(); if (!paused) snd.release(); sfx.touch(); } else snd.hold();
@@ -518,7 +519,7 @@ function begin(kind = 'stage') {
     cam = camShown = s.mom.y + .20 * (H - playTop) / u;
   }
   party = 0; wakeT = 0;
-  rec.start({ stage: s.stage, mode, ...set.snapshot() });
+  rec.start({ stage: s.stage, mode, ...set.snapshot(), ...mus.snapshot() });
 }
 let dailyDay = null, party = 0, wakeT = 0;
 const note2 = (type, d) => { if (recCount < 150) { recCount++; rec.event(type, d); } };

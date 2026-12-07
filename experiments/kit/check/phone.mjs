@@ -5308,7 +5308,8 @@ const oscGrowth = async (page, ms) => { const a = await page.evaluate(() => wind
 GAMES['small music'] = async page => {
   await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hub:small:intro', '1'); });
   await page.goto(`${base}/small/?lang=en&day=2026-11-24`); await until(page, () => window.smallState, 'home script');
-  assert.equal(await page.textContent('#sound'), '♪ Music: on', 'the switch says what it switches');
+  assert.equal(await page.textContent('#music'), '♪ Music: on', 'the ♪ switch says what it switches');
+  assert.equal(await page.textContent('#sound'), 'Sound: on', 'beside it, the Sound switch (the master)');
   assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before a touch');
   await page.click('#tonightTitle');
   assert.equal(await page.evaluate(() => window.audioLog.made), 1, 'a touch anywhere starts the audio');
@@ -5317,13 +5318,59 @@ GAMES['small music'] = async page => {
   await page.click('#tonightTitle');
   assert.ok(await page.evaluate(() => window.audioLog.resume) >= 1, 'an interrupted context is resumed on the next touch');
   await page.evaluate(() => { window.audioLog.fake = null; });
-  await page.click('#sound'); assert.equal(await page.textContent('#sound'), '♪ Music: off');
+  await page.click('#music'); assert.equal(await page.textContent('#music'), '♪ Music: off');
   await sleep(800); assert.equal(await oscGrowth(page, 2500), 0, 'Music: off is silent');
+  await page.click('#music'); await page.click('#sound'); assert.equal(await page.textContent('#sound'), 'Sound: off');
+  await sleep(800); assert.equal(await oscGrowth(page, 2500), 0, 'Sound: off (the master) is silent with Music on');
   await page.goto(`${base}/sling/?lang=en`); await until(page, () => window.slingState, 'Seed Sling');
   // Let the page's own module loads finish first: WebKit reports a load the reload cuts off as a page error.
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => { localStorage.setItem('sling:hint', '1'); }); await page.reload(); await until(page, () => window.slingState, 'Seed Sling again');
   await page.click('#play'); assert.ok(await oscGrowth(page, 5000) >= 2, 'Seed Sling plays music after Play');
+};
+// The device-wide Music switch (kit/audio.js musicSwitch, 'kit:music', beads lab-13r, 2026-12-07) on every page with a bed.
+// It asserts on the audio graph (window.audioLog.osc counts oscillators: the bed keeps making them, one per note) and on the
+// switch's own text and key: the bed starts after the first tap, Music off makes no new notes while a cue (kitAudio[0].tone)
+// still sounds, Music on brings the bed back, off survives a reload, and a choice made in one game shows in the next.
+// The switch is pressed through its click handler (some sit on a pause card); 320-wide layout is checked by hand (PR).
+const MUSIC_BEDS = { small: ['/small/', 'music'], fixit: ['/fixit/', 'music1'], ducklings: ['/ducklings/', 'music'], duel: ['/duel/', 'music1'],
+  alibi: ['/alibi/', 'menuMusic'], grapevine: ['/grapevine/', 'music'], borrowed: ['/borrowed/', 'music'], sling: ['/sling/', 'music'],
+  'night-channels': [smallPath('night-channels'), 'music'], 'night-podwire': [smallPath('night-podwire'), 'music'], 'night-splitlight': [smallPath('night-splitlight'), 'music'],
+  pitch: [smallPath('pitch'), 'musicMenu'], 'wild2-face-shift': [smallPath('wild2-face-shift'), 'music'] };
+const musicPrep = async page => {
+  await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hub:small:intro', '1'); });
+  // A tap on plain text: a real gesture (the only moment a phone lets audio start) that presses no button.
+  const tap = async () => { const at = await page.evaluate(() => { for (const el of document.querySelectorAll('h1, h2, h3, p, .eyebrow, .brand, header, main')) { const r = el.getBoundingClientRect(); if (r.width > 4 && r.height > 4 && r.top >= 0 && r.bottom <= innerHeight && !el.closest('a, button, canvas, input, label') && getComputedStyle(el).visibility === 'visible' && document.elementFromPoint(r.left + 2, r.top + 2)?.closest('a, button, canvas, input, label') == null) return [r.left + 2, r.top + 2]; } return [1, 1]; }); await page.mouse.click(...at); };
+  const press = id => page.$eval(`#${id}`, b => b.click());
+  const text = id => page.$eval(`#${id}`, b => b.textContent.trim());
+  const open = async path => { await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}lang=en`); await page.waitForLoadState('networkidle'); await until(page, () => window.kitAudio?.length, 'the kit sound'); };
+  return { tap, press, text, open };
+};
+for (const [slug, [path, id]] of Object.entries(MUSIC_BEDS)) GAMES[`music ${slug}`] = async page => {
+    const { tap, press, text, open } = await musicPrep(page), where = `${slug}: `;
+    await open(path);
+    assert.equal(await page.evaluate(() => window.audioLog.made), 0, where + 'no audio before a tap');
+    assert.match(await text(id), /Music:? on/, where + 'the switch says on at first');
+    await tap();
+    assert.ok(await page.evaluate(() => window.audioLog.made) >= 1, where + 'the first tap starts the audio');
+    assert.ok(await oscGrowth(page, 4000) >= 2, where + 'the bed plays after the first tap');
+    await press(id); assert.match(await text(id), /Music:? off/, where + 'the switch says off');
+    assert.equal(await page.evaluate(() => localStorage.getItem('kit:music')), '0', where + "off is kept under 'kit:music'");
+    await sleep(1200); assert.equal(await oscGrowth(page, 2500), 0, where + 'Music off: the bed makes no notes');
+    const before = await page.evaluate(() => window.audioLog.osc); await page.evaluate(() => window.kitAudio[0].tone(660, 0.1, 0.05));
+    assert.equal(await page.evaluate(() => window.audioLog.osc) - before, 1, where + 'Music off: a cue still sounds');
+    await press(id); assert.match(await text(id), /Music:? on/, where + 'on again');
+    assert.ok(await oscGrowth(page, 4000) >= 2, where + 'Music on: the bed comes back');
+    await press(id); await page.reload(); await page.waitForLoadState('networkidle'); await until(page, () => window.kitAudio?.length, 'the kit sound again');
+    assert.match(await text(id), /Music:? off/, where + 'off survives a reload');
+    await tap(); await sleep(800); assert.equal(await oscGrowth(page, 2500), 0, where + 'after a reload with Music off, a tap starts no bed');
+};
+GAMES['music carries'] = async page => {
+  const { press, text, open } = await musicPrep(page);
+  // One setting for the device: off in the last game is off on the home, and on there is on in a game.
+  await open('/fixit/'); await press('music1');
+  await open('/small/'); assert.equal(await text('music'), '♪ Music: off', 'the home shows the choice made in a game');
+  await press('music'); await open('/sling/'); assert.equal(await text('music'), 'Music on', 'a game shows the choice made on the home');
 };
 const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' reads it: its check must then fail
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
@@ -5337,7 +5384,7 @@ const picked = game => !onlyGame || onlyGame === 'all' || onlyGame.split(',').so
 // A check that never answers becomes a FAIL line naming it, not a job that runs until its time limit.
 const within = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer in ${ms / 1000}s: ${what}`)), ms); })]).finally(() => clearTimeout(t)); };
 let failed = 0;
-WITH.small = ['small live', 'small tried', 'small music']; // the small games' home: its extra checks run with 'small'
+WITH.small = ['small live', 'small tried', 'small music', 'music carries', ...Object.keys(MUSIC_BEDS).map(slug => `music ${slug}`)]; // the small games' home: its extra checks run with 'small'
 // Every named experiment must have its own check, and the phone must be one we have. An unknown name used to skip every
 // case and exit green (small/night-sand, 2026-12-01).
 {

@@ -153,6 +153,7 @@
   <p id="unlockStatus" class="sr-only" role="status"></p>
   <div class="settings">
     <button id="sound"></button>
+    <button id="music"></button>
     <button id="language-menu" class="language"></button>
   </div>
 </div></div>
@@ -164,6 +165,7 @@
   <div id="options"></div>
   <div class="settings">
     <button id="sound2"></button>
+    <button id="music2"></button>
     <button id="language-pause" class="language"></button>
   </div>
 </div></div>
@@ -195,7 +197,7 @@ import { LEVELS, CHAPTERS } from './levels.js';
 import { MAX_HOPS, walk, refuse, hint as hintRoute, stars as starsFor, same, daily, dailySeed, moreVillage, DAILY_TIERS, ONEWAY, isGate, gateOpen, lane, tierFor, fromKey, SHAPES, COLOURS } from './sim.js';
 import { token, villager, badge, bubble, backdrop, lanterns, barrier, look, emblem, sun, change, shape, tapHand, WIDE, BOARD_HALF, COLOUR, INK, CREAM, roundRect, setMarks } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
-import { sound } from '../kit/audio.js';
+import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
@@ -316,6 +318,8 @@ const voice = kind => { // each kind of villager says something as they pass it 
 // Opened from the small games' home (?from=small), the menu and result cards get the way back, and a won village is
 // reported there (kit/home.js).
 const rec = home(lab('grapevine', { lang }), { slug: 'grapevine', back: ['#menu .more-row', '#done .result-actions'], lang });
+// The device-wide Music switch (kit/audio.js musicSwitch, beads lab-13r): the bed only; Sound stays the master.
+const mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => word(on ? 'musicOn' : 'musicOff') });
 // Share today (kit/daycard.js): the daily village's stars; never the route, the hops or the news (the postcard has those).
 // The card links to the game itself: /today/ leaves out Grapevine on a device that has never opened it (2026-12-02).
 const dayButton = dayShare($('shareDay'), () => mode === 'daily' && !practice() && result === 'won' ? dayCard({ game: 'grapevine', day: dailyKey, lang: lang(), marks: starMarks(lastStars), score: { n: lastStars, of: 3 }, link: '/grapevine/' }) : '', { lang });
@@ -485,7 +489,7 @@ function begin(i, how = 'level', day = null) {
   checkpoint();
   // ?seed= and ?tier= (checks) change the board; a run they changed says so, so the lab can tell it from ordinary play.
   const hooks = { ...(mode === 'daily' && !late && urlSeed !== null ? { seed: urlSeed } : {}), ...(urlTier !== null && (mode === 'daily' || mode === 'more') ? { tier: urlTier } : {}) };
-  rec.start({ level: recLevel(), ...(mode === 'more' ? { tier, board: level.seed ?? null } : {}), ...set.snapshot(), ...(Object.keys(hooks).length ? { hooks } : {}) });
+  rec.start({ level: recLevel(), ...(mode === 'more' ? { tier, board: level.seed ?? null } : {}), ...set.snapshot(), ...mus.snapshot(), ...(Object.keys(hooks).length ? { hooks } : {}) });
 }
 // More villages are made on the phone (sim.js moreVillage, tens of milliseconds); the last few are kept for Again.
 const moreBoards = new Map();
@@ -1673,7 +1677,7 @@ function levelGrid() {
   }
   showPrerequisite();
 }
-const soundLabel = () => { $('sound').textContent = $('sound2').textContent = word(save.sound ? 'soundOn' : 'soundOff'); };
+const soundLabel = () => { $('sound').textContent = $('sound2').textContent = word(save.sound ? 'soundOn' : 'soundOff'); mus.draw(); };
 const toggleSound = () => { freshSave(); save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); if (!paused) snd.release(); tone(660, 0.1, 0.06); } else snd.hold(); };
 $('sound').addEventListener('click', toggleSound);
 $('sound2').addEventListener('click', toggleSound);

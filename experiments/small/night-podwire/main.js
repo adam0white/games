@@ -4,7 +4,7 @@ import { parSteps } from './solve.js';
 import { t, lang, setLang, apply, plantName, roman, dateLabel } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { withSrc } from '../../kit/friend.js';
-import { sound } from '../../kit/audio.js';
+import { sound, musicSwitch } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { screens } from '../../kit/screens.js';
 import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
@@ -40,7 +40,10 @@ const save = stored ? { v: 1, next: stored.next, complete: stored.complete === t
 const book = { v: 1, reached: Math.max(storedBook?.reached || 1, save.complete ? SIX + 1 : save.next), done: storedBook?.done === true,
   best: { ...(storedBook?.best || {}) } };
 const days = { v: 1, days: { ...(readDays()?.days || {}) } };
-const audio = sound({ on: () => save.sound });
+// A soft flute bed under the plate (beads lab-13r), kept low so the plucks stay clear; the device-wide Music switch
+// silences it, Sound silences all.
+const audio = sound({ on: () => save.sound, music: { preset: 'flute', bpm: 70, key: 1, volume: 0.7 } });
+let mus = null;
 const query = new URLSearchParams(location.search);
 const look = query.get('look') === 'blueprint' ? 'blueprint' : 'herbarium';
 const today = askedDay(query.get('date'));
@@ -116,13 +119,14 @@ function updateHeading() {
   $('latin').textContent = plates[state.level - 1].latin;
   $('next').textContent = mode === 'daily' ? t('plates') : state.level === TOTAL ? t('again') : t('next');
   $('share').hidden = mode !== 'daily';
-  $('sound').textContent = save.sound ? t('soundOn') : t('soundOff');
+  $('sound').textContent = save.sound ? t('soundOn') : t('soundOff'); mus?.draw();
   document.title = t('brand');
 }
 // Play recording for the game lab: one run is one plate, from the first pull of the wire to all pods open,
 // a restart, or leaving it for another plate. The daily plate is recorded the same way with mode 'daily'.
 // Opened from the small games' home (?from=small): a way back on the pause card and beside Next plate.
 const rec = home(lab('night-podwire', { lang }), { back: ['#paused .sheet', '#won'], lang });
+mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 let running = false;
 function recEnd(outcome) {
   if (!running) return;
@@ -354,7 +358,7 @@ function frame(now) {
     }
     if (!running && winTime === null && state.plucks > 0 && screen === 'play') {
       running = true;
-      rec.start({ plate: state.level, pods: state.pods.length, mode, v: 'a' });
+      rec.start({ ...mus.snapshot(), plate: state.level, pods: state.pods.length, mode, v: 'a' });
     }
     if (state.won && winTime === null) won();
     if (state.won && screen === 'play' && state.time - winTime >= .65) {

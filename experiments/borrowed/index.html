@@ -104,7 +104,7 @@
   <p id="galleryPick" hidden><span id="galleryRole"></span><button id="galleryKeepsake" data-i18n-aria="keepsakeAlbum"><canvas id="keepsakeThumb" aria-hidden="true"></canvas></button></p>
   <p class="small" id="bestLine"></p>
   <div id="menuOpts" class="opts" hidden></div>
-  <p class="controls"><button id="menuAlbum" hidden data-i18n="album"></button><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button type="button" class="language"></button></p>
+  <p class="controls"><button id="menuAlbum" hidden data-i18n="album"></button><button id="optsButton" data-i18n="options" aria-expanded="false"></button><button id="sound"></button><button id="music"></button><button type="button" class="language"></button></p>
 </div></div>
 <div id="paused" class="screen veil"><div>
   <h2 data-i18n="paused"></h2>
@@ -112,7 +112,7 @@
   <p><button id="resume" class="main" data-i18n="resume"></button></p>
   <p><button id="toMenu" data-i18n="menu"></button></p>
   <div id="pauseOpts" class="opts"></div>
-  <p class="controls"><button id="sound2"></button><button type="button" class="language"></button></p>
+  <p class="controls"><button id="sound2"></button><button id="music2"></button><button type="button" class="language"></button></p>
 </div></div>
 <div id="done" class="screen veil"><div>
   <h2 id="doneTitle"></h2>
@@ -150,7 +150,7 @@ import {
 } from './sim.js';
 import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candle, flame, star, hat, tool, roundRect, INK, CREAM, GOLD, ABILITY_COLOUR } from './art.js';
 import { read, readJson, write } from '../kit/save.js';
-import { sound } from '../kit/audio.js';
+import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
@@ -221,6 +221,8 @@ const labRec = lab('borrowed', { lang });
 // Opened from the small-games page: a way back on the menu and end cards, and each finished run reported there
 // (won = a case solved, or a whole life remembered on Daily). The lab keeps its own outcomes.
 const rec = home(labRec, { slug: 'borrowed', back: ['#menu > div', '#done > div'], lang });
+// The device-wide Music switch (kit/audio.js musicSwitch, beads lab-13r): the bed only; Sound stays the master.
+const mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => t(on ? 'musicOn' : 'musicOff') });
 rec.end = (outcome, summary) => {
   const won = outcome !== 'left' && (mode === 'case' ? !!s && solvedRun(s) : outcome === 'remembered');
   homeResult('borrowed', won ? 'won' : outcome);
@@ -360,7 +362,7 @@ function continueRun() {
   if (screen === 'lineup' || screen === 'puzzle') $('pause').style.display = 'grid';
   caseN = s.plan?.case ?? 0;
   if (mode === 'case' && !caseN) mode = 'free';
-  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true, ...opts.snapshot(), ...(caseN ? { case: caseN } : {}) });
+  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), continued: true, ...opts.snapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
   interrupted = null;
 }
 $('continueRun').addEventListener('click', continueRun);
@@ -384,7 +386,7 @@ function begin(kind = 'case', n = 0) {
   hints.ability = {};
   paused = false; snd.release();
   enterChapter();
-  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), ...opts.snapshot(), ...(caseN ? { case: caseN } : {}) });
+  rec.start({ seed, daily: mode === 'daily', islands: s.order.map(i => i + 1).join(''), ...opts.snapshot(), ...mus.snapshot(), ...(caseN ? { case: caseN } : {}) });
 }
 // Fresh island: clear what belongs to the last one.
 function enterChapter() {
@@ -2318,7 +2320,7 @@ function bookRow() {
 }
 // the pause card's scoring line divides by the chapters of this life (one, two or three)
 const scoringLine = () => { $('scoring').textContent = t('scoring', { base: num(SELF_POINTS), years: t('remainingYears'), rate: num(10), count: num(total()) }); };
-const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(save.sound ? 'soundOn' : 'soundOff'); };
+const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(save.sound ? 'soundOn' : 'soundOff'); mus.draw(); };
 
 function localize() {
   apply(); galTip.update();

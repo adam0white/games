@@ -4,7 +4,7 @@ import { words } from '../kit/i18n.js';
 import { shareLink } from '../kit/room.js';
 import { withSrc } from '../kit/friend.js';
 import { lab } from '../kit/lab.js';
-import { sound } from '../kit/audio.js';
+import { sound, musicSwitch, musicOn } from '../kit/audio.js';
 import { read, write } from '../kit/save.js';
 import { SMALL, playersOf } from './catalog.js';
 import { WORDS } from './words.js';
@@ -31,6 +31,7 @@ const homeUrl = () => { const u = new URL(location.href); u.search = ''; u.hash 
 function toast(key, vars) { const el = $('toast'); el.textContent = t(key, vars); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1600); }
 
 const rec = lab('small', { lang: W.lang });
+let mus = null;
 const set = tonightFor(today);
 const pick = pickFor(today);
 // The deck starts on today's pick, then the games this player has not tried yet, then the rest, each in catalogue order
@@ -54,7 +55,9 @@ const order = deckOrder();
 // One switch (hub:small:sound, '0' is off) covers the notes, the music and the phone's buzz where the browser has one.
 // Music (2026-11-29): a quiet bell bed from kit/music.js under the page, from the first touch. Until then the ♪ alone
 // promised music the page did not have (owner: "made me think there's something there I can't hear"). The switch now
-// says what it does in words: "♪ Music: on".
+// says what it does in words: "♪ Music: on". Since 2026-12-07 (beads lab-13r) that ♪ switch is the device-wide Music switch
+// (kit/audio.js musicSwitch, shared by every game with a bed), and the switch beside it is Sound, the master, as the
+// 'hub:small:sound' key always was: a player who switched the old ♪ off stays silent.
 const SOUND = 'hub:small:sound';
 const soundOn = () => read(SOUND) !== '0';
 const snd = sound({ on: soundOn, music: { preset: 'bell', bpm: 60, volume: 0.45 } });
@@ -68,7 +71,8 @@ const sfx = {
   surprise: () => { notes([523.25, 659.25, 783.99, 1046.5], 60, 0.12, 0.05); buzz([8, 40, 8]); },
   tried: () => { notes([783.99, 1046.5, 1318.5], 90, 0.35, 0.05, 'sine'); buzz([10, 50, 10]); },
 };
-function drawSound() { const b = $('sound'); b.classList.toggle('off', !soundOn()); b.setAttribute('aria-pressed', String(soundOn())); b.textContent = t(soundOn() ? 'musicOn' : 'musicOff'); b.setAttribute('aria-label', b.textContent); }
+function drawSound() { const b = $('sound'); b.classList.toggle('off', !soundOn()); b.setAttribute('aria-pressed', String(soundOn())); b.textContent = t(soundOn() ? 'soundOn' : 'soundOff'); b.setAttribute('aria-label', b.textContent); mus?.draw(); }
+mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 $('sound').onclick = () => { write(SOUND, soundOn() ? '0' : '1'); drawSound(); if (soundOn()) { snd.unlock(); sfx.card(at); } };
 
 // ---------- tonight ----------
@@ -77,7 +81,7 @@ function drawTonight() {
   $('date').textContent = dayLabel(today);
   const st = set.map(game => status(game.slug));
   const now = st.findIndex(s => !s), done = now === -1, s = streak(set);
-  if (s.completed) { rec.start({ day: today }); rec.end('night-done', { signs: signs(set), run: s.run }); }
+  if (s.completed) { rec.start({ day: today, ...mus.snapshot() }); rec.end('night-done', { signs: signs(set), run: s.run }); }
   const fresh = !introSeen() && !Object.keys(night().stops).length && !s.best;
   $('intro').hidden = !fresh;
   $('stops').innerHTML = set.map((game, i) => {
@@ -347,7 +351,7 @@ langAddress(); draw(); document.body.dataset.ready = '';
 window.smallPicture = () => new Promise(ok => { const f = picture?.file; if (!f) return ok(null); const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(null); r.readAsDataURL(f); });
 window.smallState = () => ({
   lang: W.lang(), today, pick: pick.slug, three: set.map(game => game.slug), kinds: KINDS, signs: signs(set), at,
-  order: order.map(game => game.slug), tried: order.filter(tried).map(game => game.slug), sound: soundOn(),
+  order: order.map(game => game.slug), tried: order.filter(tried).map(game => game.slug), sound: soundOn(), music: musicOn(),
   intro: !$('intro').hidden, live: [...document.querySelectorAll('canvas.live.on')].map(c => c.dataset.live), result: !!$('result').firstElementChild, picture: !!picture?.file,
   links: [...document.querySelectorAll('a[data-slug]')].map(a => ({ slug: a.dataset.slug, where: a.dataset.where, href: a.getAttribute('href') })),
 });
