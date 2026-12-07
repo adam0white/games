@@ -30,6 +30,8 @@ const DELAY = 2; // ticks ahead an order asks for; the room moves a late one to 
 const TRAILS_PER_SECOND = 8; // a page draws one now and then; a bot may send a trail for every slot (six) at once
 const HASH_EVERY = 20; // the room's (workers/cinderhill/src/protocol.mjs)
 const BOT_IDS = 1 << 28; // orders the machine makes inside the sim loop take ids no seat uses
+const RESEND = 20; // unacknowledged orders sent again at most once a room second, this many at a time: under the room's 40 a second
+const CELLS = 512; // the sim reads the first 256 cells of a stroke (sim.js, DIG and ROOM); the room takes 1400 integers an order
 
 /**
  * A Host for a room. `send(text)` posts to the room; feed `welcome(m)`, `sealed({ through, commands })`, `ack(m)` from it.
@@ -40,7 +42,7 @@ export class NetHost {
   constructor(options, { send, team = 0, bot = null, onStart = () => {}, onSeats = () => {} } = {}) {
     this.inner = new Host(options); this.inner.nextOrder = BOT_IDS;
     this.send = send; this.team = team; this.bot = bot; this.onStart = onStart; this.onSeats = onSeats;
-    this.seat = 0; this.nextId = 1; this.unacked = new Map();
+    this.seat = 0; this.nextId = 1; this.unacked = new Map(); this.sentAt = new Map(); // id -> the room tick it was last sent at
     this.through = -1; this.startAt = -1; this.byTick = new Map(); this.seats = new Map(); this.trailsBy = new Map(); // seat -> team; seat and room second -> trails drawn
     this.acc = 0; this.behind = 0; this.desync = null; this.saidHello = false;
   }
@@ -57,15 +59,20 @@ export class NetHost {
     this.seat = m.seat;
     // After a reload the seat's earlier ids are taken: the room says where this seat's ids go on, and unsent orders move there.
     if (Number.isInteger(m.next) && m.next > this.nextId) {
-      const waiting = [...this.unacked.values()]; this.unacked.clear(); this.nextId = m.next;
-      for (const text of waiting) { const o = JSON.parse(text); o.id = this.nextId++; const t = JSON.stringify(o); this.unacked.set(o.id, t); }
+      const waiting = [...this.unacked.values()]; this.unacked.clear(); this.sentAt.clear(); this.nextId = m.next;
+      for (const text of waiting) { const o = JSON.parse(text); o.id = this.nextId++; const t = JSON.stringify(o); this.unacked.set(o.id, t); this.sentAt.set(o.id, -Infinity); }
     }
-    for (const text of this.unacked.values()) this.send(text); if (!this.saidHello) { this.saidHello = true; this.post([HELLO, this.team, this.bot ? 1 : 0]); } }
-  ack(m) { this.unacked.delete(m.id); }
-  post(ints) { const id = this.nextId++, text = JSON.stringify({ t: 'cmd', id, tick: this.through + 1 + DELAY, cmd: { ints } }); this.unacked.set(id, text); this.send(text); return id; }
+    // The backlog goes out RESEND at a time, the rest a room second apart (resend): the room drops new orders past 40 a
+    // second unacknowledged, and with the socket open nothing sent them again (review 2026-12-07).
+    for (const id of this.sentAt.keys()) this.sentAt.set(id, -Infinity);
+    this.resend(); if (!this.saidHello) { this.saidHello = true; this.post([HELLO, this.team, this.bot ? 1 : 0]); } }
+  ack(m) { this.unacked.delete(m.id); this.sentAt.delete(m.id); }
+  post(ints) { const id = this.nextId++, text = JSON.stringify({ t: 'cmd', id, tick: this.through + 1 + DELAY, cmd: { ints } }); this.unacked.set(id, text); this.sentAt.set(id, this.through); this.send(text); return id; }
+  /** Sends again up to RESEND orders the room has not acknowledged for a room second. The room files each (seat, id) once. */
+  resend() { let n = 0; for (const [id, text] of this.unacked) { if (n >= RESEND) break; if (this.sentAt.get(id) > this.through - HZ) continue; this.sentAt.set(id, this.through); this.send(text); n++; } }
   begin() { if (!this.started) this.post([START]); }
   /** An order from this seat. The id is the one its REJECTED event will carry. */
-  order(o) { const id = this.post(encodeOrder({ ...o, team: this.team })); return id * 4 + this.seat; }
+  order(o) { if (o.cells?.length > CELLS) o = { ...o, cells: o.cells.slice(0, CELLS) }; /* longer, the room refused the whole stroke (review 2026-12-07) */ const id = this.post(encodeOrder({ ...o, team: this.team })); return id * 4 + this.seat; }
 
   sealed(f) {
     let seats = false, began = false; // the page hears of these after the frame is filed, so a fault there loses no order
@@ -80,13 +87,16 @@ export class NetHost {
       if (type === START) { if (this.startAt < 0) { this.startAt = tick; began = true; } continue; }
       if (this.startAt < 0 || tick <= this.startAt) continue; // an order before the match began
       const o = decodeOrder(c, 3); o.id = id * 4 + seat;
-      if (o.team !== this.seats.get(seat)?.team) continue;
+      // A seat with no colony, or an order with no team (the sim reads a missing team as colony 0), is dropped (review 2026-12-07).
+      const own = this.seats.get(seat); if (!own || !Number.isInteger(o.team) || o.team !== own.team) continue;
       // A trail can cost a map-wide search, so a seat draws at most TRAILS_PER_SECOND a room second; the rest are dropped
       // on every page alike (review round 3: a flood of crafted trails stalled every page in the room).
       if (o.type === CMD.TRAIL) { const k = seat * 1e6 + Math.floor(tick / HZ), n = (this.trailsBy.get(k) ?? 0) + 1; this.trailsBy.set(k, n); if (n > TRAILS_PER_SECOND) continue; if (this.trailsBy.size > 64) for (const key of this.trailsBy.keys()) { if (key % 1e6 < Math.floor(tick / HZ) - 1) this.trailsBy.delete(key); } }
       let q = this.byTick.get(tick); if (!q) this.byTick.set(tick, q = []); q.push(o);
     }
+    const second = Math.floor(this.through / HZ);
     if (f.through > this.through) this.through = f.through;
+    if (Math.floor(this.through / HZ) > second) this.resend();
     if (seats) this.onSeats(this.seats);
     if (began) this.onStart();
   }
@@ -145,18 +155,21 @@ export function roomLink({ url, code, seed, host, sim = WIRE, store = null, side
   // other side (one phone playing both) takes its own.
   const key = `cinderhill:war:room:${code}:${side}`; let ws = null, tries = 0, timer = null, wanted = true, status = 'connecting';
   const say = s => { if (s !== status) { status = s; onStatus(s); } };
-  let token = ''; try { token = store?.getItem(key) || ''; } catch { /* no storage */ }
+  let token = '', gen = null; try { token = store?.getItem(key) || ''; } catch { /* no storage */ }
+  // A first join brings a fresh token of its own, so a retry after a lost welcome takes the same seat (review 2026-12-07).
+  if (!/^[0-9a-f]{16}$/.test(token)) token = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
   const net = host();
   function connect() {
     if (!wanted) return;
-    const q = new URLSearchParams({ proto: PROTO, game: 'war', sim, seed, have: host().have, ...(token ? { token } : {}) });
+    // `gen` from this link's last welcome marks a reconnect, not a takeover: the room sends it away if another tab took the seat since.
+    const q = new URLSearchParams({ proto: PROTO, game: 'war', sim, seed, have: host().have, token, ...(gen === null ? {} : { gen }) });
     let mine; try { mine = ws = new Socket(`${url}/room/${code.toLowerCase()}/ws?${q}`); } catch { return retry(); }
     ws.binaryType = 'arraybuffer';
     ws.onmessage = ev => {
       if (mine !== ws) return;
       if (typeof ev.data !== 'string') { host().sealed(decodeSealed(ev.data)); return; }
       let m; try { m = JSON.parse(ev.data); } catch { return; }
-      if (m.t === 'welcome') { tries = 0; token = m.token; try { store?.setItem(key, token); } catch { /* no storage */ } host().welcome(m); say('live'); }
+      if (m.t === 'welcome') { tries = 0; token = m.token; if (Number.isInteger(m.gen) && m.gen > 0) gen = m.gen; try { store?.setItem(key, token); } catch { /* no storage */ } host().welcome(m); say('live'); }
       else if (m.t === 'ack') host().ack(m);
       else if (m.t === 'desync') { host().desync = m.tick; say('drift'); }
       else if (m.t === 'reload') { wanted = false; say('version'); }

@@ -53,14 +53,22 @@ export function cleanWar(cmd, tick, seat, id) {
 
 /** A catch-up as sealed frames that each fit the frame's 16-bit command count and stay under about 1 MiB (review round 2:
  *  past 65,535 orders the count wrapped and a page lost orders). Each frame but the last says it is sealed through the tick
- *  before the next frame's first command, so a tick split across two frames is stepped only after the second arrives. */
+ *  before the next frame's first command. A frame ends at a tick boundary (review 2026-12-07): a page that dropped between
+ *  two frames of one tick had filed the first part, asked for that tick again, and filed that part twice. A single tick
+ *  is never cut, as in a live frame (the rate limit holds one tick to a few thousand orders). */
 export const FRAME_COMMANDS = 60000, FRAME_BYTES = 1 << 20;
 export function catchUp(commands, through) {
   const frames = [];
   let from = 0, bytes = 0;
   for (let k = 0; k < commands.length; k++) {
     const size = 2 + 4 * commands[k].length;
-    if (k > from && (k - from >= FRAME_COMMANDS || bytes + size > FRAME_BYTES)) { frames.push(encodeSealed(commands[k][0] - 1, commands.slice(from, k))); from = k; bytes = 0; }
+    if (k > from && (k - from >= FRAME_COMMANDS || bytes + size > FRAME_BYTES)) {
+      let cut = k; while (cut > from && commands[cut - 1][0] === commands[k][0]) cut--;
+      if (cut === from) cut = k; // one tick larger than a frame: cut inside it, as before
+      frames.push(encodeSealed(commands[cut][0] - 1, commands.slice(from, cut)));
+      bytes = 0; for (let j = cut; j < k; j++) bytes += 2 + 4 * commands[j].length;
+      from = cut;
+    }
     bytes += size;
   }
   frames.push(encodeSealed(through, commands.slice(from)));
@@ -70,7 +78,11 @@ export function catchUp(commands, through) {
 export class Hill {
   constructor(ctx, env, deps = {}) {
     this.ctx = ctx; this.env = env ?? {};
-    this.now = deps.now ?? (() => Date.now());
+    // The room's clock never runs backward: a wall clock stepped back (review 2026-12-07) would hold every tick and
+    // acknowledgement until it caught up, and leave rate-limit times in the future. Forward steps slip (MAX_BATCH).
+    const wall = deps.now ?? (() => Date.now());
+    let last = -Infinity, skew = 0;
+    this.now = () => { const w = wall(); if (w < last) skew += last - w; last = w; return w + skew; };
     this.every = deps.setInterval ?? ((f, ms) => setInterval(f, ms));
     this.stopEvery = deps.clearInterval ?? (h => clearInterval(h));
     this.sql = ctx.storage.sql;
@@ -124,7 +136,9 @@ export class Hill {
       this.cfg = { seed, ants, role };
       this.sql.exec(`INSERT OR REPLACE INTO meta VALUES ('cfg', ?)`, JSON.stringify(this.cfg));
     }
-    // A seat: the token from an earlier join, or the next free seat.
+    // A seat: the token from an earlier join, or the next free seat. A page may bring a fresh token of its own to its first
+    // join; the new seat takes it, so a page whose welcome was lost finds the same seat on its retry (review 2026-12-07:
+    // four lost welcomes filled the room).
     const token = /^[0-9a-f]{16}$/.test(q.get('token') || '') ? q.get('token') : '';
     let seat = token ? this.sql.exec(`SELECT seat FROM seats WHERE token = ?`, token).toArray()[0]?.seat : undefined;
     let mine = token;
@@ -132,8 +146,17 @@ export class Hill {
       const taken = this.sql.exec(`SELECT count(*) AS n FROM seats`).one().n;
       if (taken >= SEATS) return refuse(4001, 'full');
       seat = taken;
-      mine = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+      mine = token || [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
       this.sql.exec(`INSERT INTO seats VALUES (?, ?)`, seat, mine);
+    }
+    // The seat's generation: a join without `gen` (a page load) takes the seat and starts a new one; a page's automatic
+    // reconnect brings the generation its welcome named and is sent away when another tab has taken the seat since
+    // (review 2026-12-07: an old tab's retry took the seat back and sent a stored order again under a new id).
+    let gen = 0;
+    if (war && simWant >= WAR_REPLACEMENT_MIN) {
+      gen = this.sql.exec(`SELECT v FROM meta WHERE k = ?`, `gen:${seat}`).toArray()[0]?.v | 0;
+      if (q.has('gen')) { if (Number(q.get('gen')) !== gen) return refuse(4006, 'seat replaced'); }
+      else this.sql.exec(`INSERT OR REPLACE INTO meta VALUES (?, ?)`, `gen:${seat}`, ++gen);
     }
     if (war && simWant >= WAR_REPLACEMENT_MIN) for (const ws of this.ctx.getWebSockets()) {
       if (ws === server || ws.deserializeAttachment()?.seat !== seat) continue;
@@ -147,7 +170,7 @@ export class Hill {
     // orders for ones it already has and drop them.
     let next = (this.sql.exec(`SELECT coalesce(max(id), 0) AS m FROM orders WHERE seat = ?`, seat).one().m | 0) + 1;
     for (const [, c] of this.pending) if (c[1] === seat && c[2] >= next) next = c[2] + 1;
-    server.send(JSON.stringify({ t: 'welcome', proto: PROTO, sim: SIM_VERSION, ...this.cfg, seat, seats: this.ctx.getWebSockets().length, token: mine, next, sealed: this.sealed, boots: this.boots, version: this.env.VERSION?.id ?? 'local', object: this.ctx.id?.toString?.() ?? '' }));
+    server.send(JSON.stringify({ t: 'welcome', proto: PROTO, sim: SIM_VERSION, ...this.cfg, seat, seats: this.ctx.getWebSockets().length, token: mine, gen, next, sealed: this.sealed, boots: this.boots, version: this.env.VERSION?.id ?? 'local', object: this.ctx.id?.toString?.() ?? '' }));
     // Catch-up: everything sealed from the client's next tick on.
     const have = Math.max(0, Number(q.get('have')) | 0);
     if (this.sealed >= have) {
@@ -190,7 +213,6 @@ export class Hill {
   seal(t) {
     const mine = [], keep = [];
     for (const p of this.pending) (p[0] <= t ? mine : keep).push(p);
-    this.pending = keep;
     const cmds = mine.map(([, c]) => { c[0] = t; return c; }).sort((a, b) => a[1] - b[1] || a[2] - b[2]);
     // The mark is written only when it must move; a command in a tick the mark already covers commits alone.
     if (cmds.length || t > this.mark) {
@@ -203,6 +225,8 @@ export class Hill {
       if (mark !== this.mark) this.stat.markWrites++;
       this.mark = mark;
     }
+    // Only after the commit: a transaction that throws leaves its orders pending for the next try (review 2026-12-07).
+    this.pending = keep;
     this.sealed = t;
     for (const [, c, ws] of mine) { this.pendingKeys.delete(`${c[1]}:${c[2]}`); this.send(ws, JSON.stringify({ t: 'ack', id: c[2], tick: t })); }
     const frame = encodeSealed(t, cmds);
@@ -229,7 +253,8 @@ export class Hill {
     const id = int(m.id);
     if (id === null || id < 1) { this.stat.bad++; return; }
     const key = `${seat}:${id}`;
-    if (this.pendingKeys.has(key)) { this.stat.dups++; return; } // acked when its tick seals
+    // Acked when its tick seals, on the socket that sent it last: a page that reconnected hears it (review 2026-12-07).
+    if (this.pendingKeys.has(key)) { this.stat.dups++; for (const p of this.pending) if (p[1][1] === seat && p[1][2] === id) p[2] = ws; return; }
     const stored = this.stored.get(key);
     if (stored !== undefined) { this.stat.dups++; return this.send(ws, JSON.stringify({ t: 'ack', id, tick: stored, dup: true })); }
     let tick = int(m.tick) ?? 0;

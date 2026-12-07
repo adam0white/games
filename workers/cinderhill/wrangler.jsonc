@@ -17,7 +17,8 @@
   // "1" lets a room's first join pick the role (relay or authority), ant count and seed. Measurement only;
   // deployed with "0" after the spike, so every new room is a relay (it runs no sim).
   "vars": { "DEBUG_ROLES": "0" },
-  // Logs, traces and Issues: see workers/OBSERVABILITY.md. Nothing is logged per tick; room codes and commands are never logged.
+  // Logs, traces and Issues: see workers/OBSERVABILITY.md. Nothing is logged per tick and commands are never logged. Room
+  // codes are in the request path, which invocation logs keep (only the query string is redacted); moving them out is open.
   "upload_source_maps": true,
   "observability": {
     "enabled": true,
