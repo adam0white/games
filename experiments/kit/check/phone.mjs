@@ -2059,6 +2059,60 @@ const GAMES = {
     await page.click('#wonNewRiver'); await until(page, () => window.lanternState().playing, 'a new river'); const fresh = await page.evaluate(() => ({ seed: window.lanternSim().seed, stage: window.lanternSim().stage }));
     assert.notEqual(fresh.seed, seed, 'New river is a new river'); assert.equal(fresh.stage, 2, 'on the same night');
   },
+  async 'lantern stranger question'(page) {
+    // Stranger playtests (2026-12-07, kit/ask.js): a browser that opened with no save gets "What almost made you stop?" once, after its
+    // first session ends (a dawn card, the third run's card, or the menu after a run), never in a run, never after practice, never twice.
+    const ask = '.kit-ask', fresh = async (lang, w, h) => {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(`${base}/lantern/?lang=${lang}`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('kit:ask:agent', '1'); localStorage.setItem('lantern-howto-seen', '1'); });
+      await page.reload(); await until(page, () => window.lanternState, 'load');
+    };
+    const asks = () => labSent(page).filter(r => r.game === 'lantern' && r.kind === 'run').flatMap(r => r.data.events ?? []).filter(e => e.type === 'ask');
+    const fits = () => page.evaluate(() => { const f = document.querySelector('.kit-ask form').getBoundingClientRect(); return f.left >= 0 && f.right <= innerWidth && f.top >= 0 && f.bottom <= innerHeight && [...document.querySelectorAll('.kit-ask button')].every(b => b.getBoundingClientRect().height >= 44); });
+    // English, 390 wide: a run left at the pause card ends on the menu, where the question waits; nothing shows during the run.
+    await fresh('en', 390, 844);
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run'); await sleep(600);
+    assert.equal(await page.locator(ask).count(), 0, 'no question during a run');
+    await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused');
+    assert.equal(await page.locator(ask).count(), 0, 'no question on the pause card');
+    await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+    await until(page, () => document.querySelector('.kit-ask'), 'the question on the menu after the run');
+    assert.equal(await page.textContent('#kitAskQ'), 'What almost made you stop?');
+    assert.ok(await fits(), 'the question fits at 390 with finger-sized buttons');
+    await shot(page, 'stranger-question-en-390');
+    await page.fill('.kit-ask-text', '  The rocks in the dark  ');
+    await page.click('.kit-ask-send'); await until(page, () => !document.querySelector('.kit-ask'), 'it closes after Send', 3000);
+    for (let i = 0; i < 40 && !asks().length; i++) await sleep(100);
+    assert.deepEqual(asks().map(e => e.data), [{ q: 'almostStop', a: 'The rocks in the dark', skipped: false, after: 'menu', lang: 'en' }], 'one ask event, trimmed text');
+    // Never twice: another run and the menu again, then a reload of the same tab.
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a second run');
+    await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused'); await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'menu');
+    await sleep(300); assert.equal(await page.locator(ask).count(), 0, 'not asked a second time');
+    await page.reload(); await until(page, () => window.lanternState, 'reload');
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run after reload');
+    await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused'); await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'menu');
+    await sleep(300); assert.equal(await page.locator(ask).count(), 0, 'not asked after a reload either');
+    // Turkish, 320 wide: a dawn on the first run asks on the dawn card; Skip ends it and is recorded as skipped.
+    labSent(page).length = 0;
+    await fresh('tr', 320, 640);
+    await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run');
+    await page.evaluate(() => { const s = window.lanternSim(); s.safe = 99; s.bonus = 1000; }); await until(page, () => window.lanternState().screen === 'card', 'dawn', 15000);
+    await until(page, () => document.querySelector('.kit-ask'), 'the question on the dawn card');
+    assert.equal(await page.textContent('#kitAskQ'), 'Neredeyse bırakmana ne sebep oldu?');
+    assert.ok(await fits(), 'the Turkish question fits at 320');
+    await shot(page, 'stranger-question-tr-320');
+    await page.click('.kit-ask-skip'); await until(page, () => !document.querySelector('.kit-ask'), 'Skip closes it', 2000);
+    for (let i = 0; i < 40 && !asks().length; i++) await sleep(100);
+    assert.deepEqual(asks().map(e => e.data), [{ q: 'almostStop', a: null, skipped: true, after: 'dawn', lang: 'tr' }], 'a skip is recorded with no text');
+    // A browser with a save is not new: no question. Recording off: no question.
+    for (const [what, key, value] of [['a returning player', 'lantern-night', '2'], ['recording off', 'hf-lab-recording-off', '1']]) {
+      await page.goto(`${base}/lantern/?lang=en`); await page.evaluate(([key, value]) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('kit:ask:agent', '1'); localStorage.setItem('lantern-howto-seen', '1'); localStorage.setItem(key, value); }, [key, value]);
+      await page.reload(); await until(page, () => window.lanternState, 'load');
+      await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run');
+      await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused'); await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'menu');
+      await sleep(300); assert.equal(await page.locator(ask).count(), 0, `no question for ${what}`);
+    }
+  },
   async 'lantern first run'(page) {
     // A first run teaches that embers are fuel and the flame bar is the timer (player notes, 2026-12-01: NOTES.md); a returning player sees none of it.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -5376,7 +5430,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
