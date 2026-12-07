@@ -210,6 +210,43 @@ The first model let centres creep with every unit made. The review measured that
 - **Saves.** Same key. Added to the Company's state: `spare` (resets not needed), each workshop's `proved`, and a pending verdict is now `{ was }`. A save from the first build of 2.3.0 is filled in on load (`saves-2.3.0-first.json` is checked); its count is capped at the new goal.
 - **Open.** In minutes, adapting the door check does not beat leaving it off, and routine samples of a healthy line do not beat waiting for the counts; both differ in comebacks only. NOTES.md, "Build 2.3.0, second fix round".
 
+## Chapter 5, the network (build 2.5.0)
+
+Status: built. Chapter 5 was the round 1 rules (two kinds of order and a timer, about 3 minutes). It now has its own verb. Chapters 6 and 7 still run on the round 1 rules. NOTES.md (Build 2.5.0) has the measured bands.
+
+### Candidate verbs (each must differ from chapters 1 to 4: fit, route crews, buy and teach, read and reset)
+
+- **A. Time the truck.** Branches use stock; the player chooses when to restock and how much. Built and measured first, then dropped: one fixed load (10) beat every forecast-based rule, 7.8 min against 12 or more. Under steady demand one order size is right (the economic order quantity result), so after one minute the verb is rote.
+- **B. Rebalance stock between stores.** Move crates from a store with too many to one with too few. Dropped unbuilt: on a phone it is chapter 3's "send this crew there" with crates in place of crews.
+- **C. A reorder point per branch.** Set the level at which each branch reorders. Dropped unbuilt: a stepper per row is chapter 4's door check again.
+- **D. Combine loads along one road.** Picked. Branches sit along three roads from one depot. The player picks branches, or a whole road with one tap, and sends the truck. A trip runs to the farthest branch picked on each road and back, plus one second per stop. Branches on one road ride together almost free; a second road costs its whole length again. This is the story's own line for the chapter ("combines loads"). It is a tap grid that fits one thumb at 320 wide, and the map shows the rule in the first minute without words: the truck drives the lane out to the farthest pick and back.
+
+### The rules (`network.js`, state `nw`)
+
+- Seven branches on three roads, 3 to 10 seconds out. Roads 1 and 2 are open from the start; road 3 opens at 80 crates. Each branch orders 1 to 3 crates every 8 to 13 s, spread up to 5 s by the seed.
+- A branch whose book holds 6 crates orders nothing more until served. Nothing times out and nothing is lost: waiting costs only the orders a full book did not take.
+- The truck holds 12 crates; at 160 delivered a bigger one holds 18. The goal is 240 crates delivered.
+- The card under the roads names the road with the most crates per second of trip. One tap on a road's row loads that road. Ravi says so once at 15 s if the player has not sent a truck.
+- Idle play stalls: no truck moves without a press. Time away brings the truck home, fills the books, then the network stands. One long step equals the same time in slices, and ten years equals one hour.
+- The handoff ends the round 1 commission for chapter 5 in the frozen rules and opens chapter 6 with what three round 1 orders could give: two thirds of them as pooled shipments when the player mostly combined loads (no more than 1.2 roads a trip on the mean), one third otherwise.
+
+### Pacing
+
+Chapter 4 takes the sensible player 7.69 min on the mean (6.8 to 9.5). Chapter 5 takes it 7.8 to 8.3 min over five seeds, so the chapter is as long as chapter 4 and no harder: no timer, no fail state, no lost order. The skill is which road to combine, not when to send: the sensible player's fill threshold from 0 to 100% moves its time only from 8.4 to 8.8 min. Loading every open branch or filling the truck in list order costs 1.12 times or more; the two nearest branches or one branch a trip cost 1.5 times or more. The whole run is about 5 minutes longer than in 2.4.0.
+
+### The variant (a taste call, so a setting)
+
+- Options, "Chapter 5": "Roads" (default) or "Round 1" (the old orders and timer). The run stamps the rules when it enters chapter 5 (`nw.on`), and the lab record names the rules each chapter 5 was played on and every trip.
+- Switching mid-chapter keeps both sides' progress: the roads' count and trips stay, and the round 1 orders already delivered stay. The handoff counts whichever rules are on.
+
+### Saves
+
+Same key (`intern:run:v3`) and format; `nw` and `nwT` are added fields with defaults, so a 2.4.x save loads unchanged and a 2.5.0 save still loads in 2.4.0. A 2.4.x save in chapter 5 with a round 1 order delivered or running stays on the round 1 rules and keeps its progress; one that has just arrived follows the setting. Nine 2.4.0 saves (`saves-2.4.0.json`, made by `walks/fixtures-2.4.mjs`) are checked to load and reach the ending.
+
+### Cut
+
+No helper unlock and no closing account card in chapter 5. Chapters 6 and 7 are not rebuilt.
+
 ## Round 1 design (kept for the record; the tables above replace its numbers)
 
 The proposed Turkish title is **Stajyerden CEO’ya**. A battery reading lamp on the kitchen table goes dark when someone turns the page. A bent contact has stopped pressing on the battery. By the last shift, people on separate planets can repair their own lamps. The run ends when the last settlement lights up.

@@ -1,12 +1,14 @@
 // Intern to CEO, round 2 rules. The caller supplies a seed, actions and elapsed seconds; nothing here reads a clock.
 // Time is whole milliseconds and every price and factor is a whole number from a table, so a phone, a closed tab
 // and the scripted players settle the same work at the same instant. Chapters 4 to 7 run on the frozen round 1
-// rules (sim-v1.js), carried inside this state as `late`.
+// rules (sim-v1.js), carried inside this state as `late`. Chapter 4 has its own rules (company.js, `co`), and so
+// has chapter 5 (network.js, `nw`) unless the player keeps the round 1 rules for it (Options, `round1`).
 import * as v1 from './sim-v1.js';
 import * as company from './company.js';
-export { company };   // the checks read the Company's rules through the same (possibly edited) module the run uses
+import * as network from './network.js';
+export { company, network };   // the checks read the chapters' rules through the same (possibly edited) modules the run uses
 
-export const BUILD = '2.4.0';
+export const BUILD = '2.5.0';
 export const NEED = 2;            // demonstrations of each shape before Mina tries
 export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
 export const HOLD = 2000;         // a tested unit proves itself for this long before the next
@@ -91,7 +93,7 @@ export function create(seed = 1) {
     lit: 0, coins: 0, salvage: 0, trust: 0, trustAcc: 0, recovered: 0, bought: 0, large: 0, flagged: 0,
     method: 'a', policy: 'a', jig: 0, gauge: 0, learn: [0, 0, 0],
     crews: [], sites: SITES.map(() => ({ next: 0, done: 0, flag: [0, 0, 0], hand: 0 })),
-    marks: [0, 0, 0, 0, 0, 0, 0], said: { k: 'start', a: 0, at: 0 }, late: null, co: null, coT: 0,
+    marks: [0, 0, 0, 0, 0, 0, 0], said: { k: 'start', a: 0, at: 0 }, late: null, co: null, coT: 0, nw: null, nwT: 0,
     journey: newJourney('opening', 0, 0),
     // Build 2.1: units a crew made that do not work wait in `back` to be put right; `made` counts crew units,
     // `flawed` those that came back, `worn` the wear on the jig.
@@ -111,6 +113,17 @@ const crew = (tol = 0) => ({ site: -1, to: -1, walk: 0, hands: 0, tol, learn: [0
 const worker = (skill = 0) => ({ task: 0, end: 0, trait: 0, kind: 0, skill, flag: false, buy: false, via: false, site: -1 });
 const FIRST = 20;   // seconds into the Company before Jo names the first decision
 const say = (s, k, a = 0) => { s.said = { k, a, at: s.t }; };
+// Chapter 5 is played on the trucks (network.js) when the run has them switched on; otherwise on the round 1 orders.
+export const trucks = s => Boolean(s.nw && s.nw.on && s.late && s.stage === 4 && !s.done);
+const NW_FIRST = 15;   // seconds into chapter 5 before Jo points at the first road, if no truck has gone
+// Chapter 5's rules are stamped when the run first stands in it: the trucks, unless the player keeps round 1 rules
+// (`prefs.round1`) or this run already finished or started a round 1 order there (a save from before build 2.5.0).
+function stamp(s, prefs) {
+  if (s.stage !== 4 || s.done || !s.late || s.nw) return;
+  s.nw = network.create(s.seed);
+  s.nw.on = prefs?.round1 !== true && s.late.completed[4] === 0 && !s.late.order;
+  s.nwT = s.t;
+}
 
 const CHAPTER_CARDS = { opening: 1, catchup: 1, handoff: 3, finish: 3 };
 export const EXACT_JOBS = ['lesson', 'street', 'pile', 'back', 'rush'];
@@ -152,6 +165,8 @@ function chapterEnd(s, stage, kind = 'handoff') {
   if (stage === 3 && s.co) {
     row.delivered = Math.floor(s.co.count / 1000);
     row.flaws += Math.floor(s.co.shops.reduce((n, shop) => n + shop.made - shop.good - shop.back, 0) / 1000);
+  } else if (stage === 4 && s.nw?.on) {
+    row.delivered = s.nw.count;
   } else if (stage > 2 && s.late) row.orders = s.late.completed[stage];
   else if (stage === 1) row.delivered = s.sites[0].done;
   else if (stage === 2) row.delivered = TOWN.reduce((n, site) => n + s.sites[site].done, 0);
@@ -424,6 +439,7 @@ const teaches = (s, u) => (u.cause === 1 && Boolean(s.crews[u.crew]) && s.crews[
 function benchSource(s) {
   // What the bench would take next: a flagged house first, then the next house of the place being worked.
   if (s.stage === 0) return s.coach ? null : { src: 'lesson' };
+  if (trucks(s)) return null;
   if (s.late) return s.late.order && s.late.stage < 6 && !s.late.done ? { src: 'rush' } : null;
   const places = s.stage === 1 ? [0] : TOWN;
   for (const site of places) for (const tr of [1, 2]) if (s.sites[site].flag[tr] > 0) return { src: 'pile', site, tr };
@@ -569,6 +585,7 @@ function test(s) {
 
 export function canHandoff(s) {
   if (s.done || s.solo || s.coach) return false;
+  if (trucks(s)) return network.view(s.nw).canHandoff;
   if (s.late) return v1.view(s.late).canHandoff;
   if (s.co) return company.view(s.co).canHandoff;
   if (s.stage === 0) return s.shown[0] >= NEED && s.shown[1] >= NEED && s.bench.phase !== 'open' && s.bench.phase !== 'hold';
@@ -577,8 +594,34 @@ export function canHandoff(s) {
   return TOWN.every(site => complete(s, site));
 }
 
-function handoff(s) {
+// Chapter 5 on the trucks hands on to the frozen chapters as the Company does: the round 1 chapter 5 is entered as
+// done and handed over by its own rules. A round 1 order still on its way (a run that switched rules mid-chapter)
+// lands first. The orders the trucks stand for are the round 1 ones a player of that chapter could have run:
+// pooled freight for trips that kept to one road, coordinated stores for trips that mixed roads.
+function trucksHandoff(s, prefs) {
+  const L = s.late;
+  if (L.order) {
+    for (const [key, n] of Object.entries(L.order.gain)) L[key] += n;
+    for (let role = 0; role < L.stage; role++) if (L.order.support[role]) L.carried[role]++;
+    L.completed[4]++;
+    L.lastChoice = L.order.choice;
+    L.order = null;
+  }
+  const left = Math.max(0, 3 - L.completed[4]), nw = s.nw;
+  const pooled = nw.trips > 0 && nw.roadsRun * 5 <= nw.trips * 6 ? Math.ceil(left * 2 / 3) : Math.floor(left / 3);
+  L.freight += 3 * pooled;
+  L.stores += 2 * (left - pooled);
+  L.completed[4] = Math.max(L.completed[4], 3);
+  if (left) L.lastChoice = pooled * 2 >= left ? 'b' : 'a';
+  s.late = v1.act(L, 'handoff');
+  s.stage = s.late.stage; s.marks[s.stage] = s.t;
+  chapterEnd(s, 4);
+  say(s, 'promoted', s.stage);
+}
+
+function handoff(s, prefs) {
   if (!canHandoff(s)) return;
+  if (trucks(s)) { trucksHandoff(s); return; }
   if (s.late) {
     s.late = v1.act(s.late, 'handoff');
     if (s.late.stage !== s.stage) {
@@ -586,6 +629,7 @@ function handoff(s) {
       s.stage = s.late.stage;
       s.marks[s.stage] = s.t;
       chapterEnd(s, old);
+      stamp(s, prefs);
       say(s, 'promoted', s.stage);
     }
     return;
@@ -603,6 +647,7 @@ function handoff(s) {
     s.late = v1.act(L, 'handoff');
     s.stage = s.late.stage; s.marks[s.stage] = s.t;
     chapterEnd(s, 3);
+    stamp(s, prefs);
     say(s, 'promoted', s.stage);
     return;
   }
@@ -676,9 +721,26 @@ export function act(state, action, value, extra, prefs) {
   if (state.done || (state.solo && action !== 'skip')) return state;
   const s = structuredClone(state);
   const b = s.bench;
+  stamp(s, prefs);
+  if (action === 'rules5') {
+    // Options: which rules chapter 5 is played on. Both keep what was done under them; the switch loses nothing.
+    if (s.stage !== 4 || !s.nw || s.done || (value !== 'round1' && value !== 'roads')) return state;
+    const on = value === 'roads';
+    if (s.nw.on !== on) { s.nw.on = on; s.nwT = s.t; say(s, on ? 'nwRoads' : 'nwRound1'); }
+    return s;
+  }
+  if (trucks(s)) {
+    // The trucks: pick the branches whose orders ride together, send the truck, or hand over.
+    if (action === 'handoff') handoff(s, prefs);
+    else if (['pick', 'road', 'go', 'clear'].includes(action)) {
+      const said = network.act(s.nw, action, value);
+      if (said) say(s, said[0], said[1]);
+    }
+    return s;
+  }
   if (s.co && !s.late) {
     // The line: pull a sample, take it to the gauge (or put it back), read it, reset a workshop's centre from its readings, set its door check.
-    if (action === 'handoff') handoff(s);
+    if (action === 'handoff') handoff(s, prefs);
     else if (['pull', 'take', 'back', 'adjust', 'read', 'set', 'band', 'more', 'leave'].includes(action)) {
       const said = company.act(s.co, action, action === 'adjust' && Number.isFinite(value) ? clamp(Math.round(value), 0, 100) : value, extra);
       const sample = state.co.at;
@@ -713,7 +775,7 @@ export function act(state, action, value, extra, prefs) {
     case 'next':
       if (b.phase === 'lit' && !s.coach) s.bench = unit(s, s.stage === 0 ? 'lesson' : 'street', b.kind, 0);
       break;
-    case 'handoff': handoff(s); break;
+    case 'handoff': handoff(s, prefs); break;
     case 'skip':
       // Watching Mina can always be cut short; her question cannot. Her solo can be left to her too.
       if (s.coach && s.coach.step < 3) { s.coach.step = 2; s.coach.until = s.t + 1; }
@@ -788,6 +850,29 @@ export function advance(state, seconds, away = false, preferences = {}) {
     }
     if (Number.isInteger(s.co.firstSteady)) first(s, 'steady');
   }
+  stamp(s, preferences);
+  if (trucks(s)) {
+    let ticks = Math.floor((until - s.nwT) / 1000);
+    while (ticks > 0) {
+      // Jo points at the first road once, with the player at the page, fifteen seconds in, if no truck has gone.
+      const first = Math.max(0, NW_FIRST - (s.nwT - s.marks[4]) / 1000);
+      if (!away && !s.nw.told && s.nw.trips === 0 && first <= ticks) {
+        if (first > 0) { network.advance(s.nw, first); s.nwT += first * 1000; ticks -= first; }
+        s.nw.told = true;
+        const best = network.view(s.nw).best;
+        say(s, 'nwFirst', best ? best.road + 1 : 1); s.said.at = s.nwT;
+        continue;
+      }
+      // The third road, the bigger truck and the goal are said at the second they come.
+      const [roads, room, done] = network.phase(s.nw);
+      const used = network.advance(s.nw, ticks);
+      s.nwT += used * 1000; ticks -= used;
+      const [roads2, room2, done2] = network.phase(s.nw);
+      if (roads2 > roads) { say(s, 'nwRoad', roads2); s.said.at = s.nwT; }
+      if (room2 > room) { say(s, 'nwBigger', room2); s.said.at = s.nwT; }
+      if (done2 && !done) { say(s, 'nwDone'); s.said.at = s.nwT; }
+    }
+  } else if (s.nw && s.stage === 4) s.nwT = until;
   if (s.late) {
     const stage = s.late.stage;
     s.late = v1.advance(s.late, seconds);
@@ -903,12 +988,15 @@ export function view(s, preferences = {}) {
     if (route) waiting.push('route');
     else if (crewState.includes('idle')) waiting.push('send');
     if (s.coach?.step === 3 && s.bench.phase === 'open') waiting.push('coach');
-    if (late && !s.late.order && !late.canHandoff) waiting.push('order');
+    if (trucks(s)) { if (network.view(s.nw).home && !network.view(s.nw).done) waiting.push('truck'); }
+    else if (late && !s.late.order && !late.canHandoff) waiting.push('order');
   }
   return {
     late, places, pile, piled: pile[1] + pile[2] + s.back.filter(u => teaches(s, u)).length, back: s.back.length, wear: wearOf(s), discount: discount(s),
     flaw: s.crews.map(c => flawRate(s, c)), rate: Math.round(rate * 10) / 10, busy, benches, total, done,
     co: s.co && !s.late ? company.view(s.co, preferences.foreman === true) : null,
+    // Chapter 5: the trucks' view when they are the rules in play; `rules5` says which rules chapter 5 runs on.
+    nw: trucks(s) ? network.view(s.nw) : null, rules5: s.stage === 4 && s.nw ? (s.nw.on ? 'roads' : 'round1') : null,
     canHandoff: canHandoff(s), source, idleCrews, sendable, free, crewsAt, waiting, crewState, route, offers, turn, suggest, unlock, helpers: helperAccess(s),
     crewRate: s.crews.map(c => round1(crewPace(s, c))),
     // How far along each bench is, 0 to 1, for the bars on the page.
@@ -942,16 +1030,18 @@ export function summary(before, after) {
   const v = view(after);
   // Chapters 4 to 7: what each resource moved by, and whether an order is still on its way.
   const late = {};
-  if (after.late && before.late) for (const key of v1Resources) if (after.late[key] !== before.late[key]) late[key] = after.late[key] - before.late[key];
+  if (after.late && before.late && !trucks(after)) for (const key of v1Resources) if (after.late[key] !== before.late[key]) late[key] = after.late[key] - before.late[key];
   return {
     seconds: Math.round((after.t - before.t) / 1000), lit: after.lit - before.lit, coins: after.coins - before.coins,
     salvage: after.salvage - before.salvage, trust: after.trust - before.trust, flagged: after.flagged - before.flagged,
     back: after.back.length,
     orders: after.late && before.late ? after.late.completed.reduce((a, b) => a + b, 0) - before.late.completed.reduce((a, b) => a + b, 0) : 0,
-    late, running: Boolean(after.late?.order), waiting: v.waiting,
+    late, running: Boolean(after.late?.order) && !trucks(after), waiting: v.waiting,
     // The Company: the workshop Jo held the line at during this absence (-1: none), and what the line delivered before that.
     hold: after.co && !after.late && before.co ? after.co.shops.findIndex((shop, i) => company.need(shop) && !company.need(before.co.shops[i])) : -1,
     made: after.co && !after.late && before.co ? Math.floor(after.co.count / 1000) - Math.floor(before.co.count / 1000) : 0,
+    // Chapter 5 on the trucks: crates delivered while away (the truck that was out comes home; none leaves).
+    crates: trucks(after) && before.nw ? after.nw.count - before.nw.count : 0,
   };
 }
 
@@ -1076,7 +1166,7 @@ export function restore(data) {
   if (!data || typeof data !== 'object' || (data.v !== 2 && data.v !== 3)) return null;
   // A save from builds 2.0 to 2.2 (v 2) is this build's state without a Company: one already in the old chapter 4
   // or later keeps `late` and finishes on the frozen rules.
-  data = { co: null, coT: 0, ...upgrade(data), v: 3 };
+  data = { co: null, coT: 0, nw: null, nwT: 0, ...upgrade(data), v: 3 };
   const like = create(1);
   const { bench, crews, coach, solo, late, said, back, ...rest } = data;
   const base = { ...like }; for (const key of ['bench', 'crews', 'coach', 'solo', 'late', 'said', 'back']) delete base[key];
@@ -1109,6 +1199,14 @@ export function restore(data) {
   if (data.stage < 3 ? late !== null || co !== null : data.stage === 3 ? (late === null) === (co === null) : late === null) return null;
   if (late !== null && (!v1.restore(late) || late.stage !== data.stage || late.done !== data.done)) return null;
   if (late === null && data.done) return null;
+  // Chapter 5's trucks (build 2.5.0): only beside the frozen rules, from chapter 5 on; while they are the rules in
+  // play their clock stands within a second of the run's once loaded.
+  const nw = data.nw;
+  if (!natural(data.nwT) || data.nwT > data.t) return null;
+  if (nw !== null && (!network.restore(nw) || data.stage < 4 || late === null)) return null;
+  // Time the trucks did not see (the save was played on by an older build, which runs chapter 5 on the round 1
+  // rules) stays with those rules: the network takes up from now.
+  if (nw !== null && nw.on && data.stage === 4 && !data.done && data.t - data.nwT >= 1000) data.nwT = data.t;
   data.journey = restoreJourney(data);
   return structuredClone(data);
 }

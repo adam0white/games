@@ -2,7 +2,7 @@
 import { create, restore, migrate, act, advance, view, summary, isOpen, complete, flawRate, BUILD, NEED, LESSONS, SITES, TOWN, SHARE, EXACT_JOBS,
   SHOP_PRACTICE, SUGGEST_PRACTICE, SEND_PRACTICE } from './sim.js';
 import { renderArt } from './art.js';
-import { renderMap, places } from './map.js';
+import { renderMap, renderRoads, places } from './map.js';
 import { t, unit, apply, setLang, lang, setTheme, theme } from './words.js';
 import { chapterCards, storyGoal } from './story.js';
 import { THEME_IDS } from './themes.js';
@@ -36,9 +36,11 @@ const options = settings('intern', {
   dispatcher: { values: ['on', 'off'], def: 'on' },
   foreman: { values: ['on', 'off'], def: 'on' },
   masteryTour: { values: ['on', 'off'], def: 'off' },
+  // Chapter 5's rules: the trucks (build 2.5.0, the default) or the round 1 orders, kept so both can be played.
+  chapter5: { values: ['roads', 'round1'], def: 'roads' },
 }, { rec });
 const HELPER_OPTIONS = { suggestion: 'helperSuggest', autoBuy: 'helperAutoBuy', dispatcher: 'helperDispatch', foreman: 'helperForeman' };
-const preferences = () => Object.fromEntries(Object.keys(HELPER_OPTIONS).map(key => [key, options.get(key) === 'on']));
+const preferences = () => ({ ...Object.fromEntries(Object.keys(HELPER_OPTIONS).map(key => [key, options.get(key) === 'on'])), round1: options.get('chapter5') === 'round1' });
 const gameView = s => view(s, preferences());
 const number = n => n.toLocaleString(lang());
 const audio = sound({ on: () => options.get('sound') === 'on' });
@@ -236,6 +238,7 @@ function withDatabaseLock(run) {
 }
 function startRecording() {
   if (recording || state.done) return;
+  syncRules5();
   rec.start({ ...options.snapshot(), stage: state.stage, lang: lang(), build: BUILD });
   recording = true;
 }
@@ -257,7 +260,7 @@ function tick(wall = Date.now(), prefs = preferences()) {
   if (gap >= 30_000) {
     // A note for the returning player. It lists what happened and what waits; it decides nothing.
     const note = summary(previous, state);
-    if (note.lit || note.coins || note.orders || note.flagged || Object.keys(note.late).length || note.waiting.length || note.hold >= 0 || note.made) {
+    if (note.lit || note.coins || note.orders || note.flagged || Object.keys(note.late).length || note.waiting.length || note.hold >= 0 || note.made || note.crates) {
       awayNote = note;
       rec.event('away', { seconds: note.seconds, lit: note.lit, waiting: note.waiting.length });
     }
@@ -271,7 +274,8 @@ function afterTransition(previous, input = false) {
   if (input || previous.stage !== state.stage || previous.done !== state.done || previous.solo?.phase !== state.solo?.phase ||
       previous.coach?.step !== state.coach?.step) store();
   if (previous.stage !== state.stage) {
-    rec.event('prestige', { stage: state.stage });
+    // Leaving chapter 5 says which rules it was played on: the setting says what was chosen, this what was played.
+    rec.event('prestige', previous.stage === 4 && previous.nw ? { stage: state.stage, rules5: previous.nw.on ? 'roads' : 'round1' } : { stage: state.stage });
     tab = 'work'; pickCrew = -1; chain = false; queuedFit = null; lastFit = null; shownPlaces = null;
     if (screen === 'play') chirp('prestige', 660, $('picture'));
   }
@@ -283,6 +287,8 @@ function afterTransition(previous, input = false) {
       audio.tone(CHIME[state.lit % CHIME.length], .1, .02, 'sine', 0);
     }
   }
+  // Chapter 5: each branch the truck reaches rings once, so a combined road is heard as a run of notes.
+  if (state.nw && previous.nw && state.nw.count > previous.nw.count && screen === 'play' && !document.hidden) chirp('drop', 523, null);
   if (state.done && !previous.done) {
     rec.end('won', { worlds: state.late.worlds, lit: state.lit, hand: state.hand.n, misses: state.hand.misses });
     recording = false;
@@ -335,6 +341,7 @@ function doAction(key, value, extra) {
     if (key === 'read' && previous.co?.at && state.co.readsN > previous.co.readsN && previous.co.at.epoch === state.co.shops[previous.co.at.shop].epoch) coShown = previous.co.at.shop;
     if (key === 'send' && state.helpers.manualSends > previous.helpers.manualSends) seenControl('pointerSend');
     if (state.co?.pulls > previous.co?.pulls) seenControl('pointerLine');
+    if (state.nw?.trips > previous.nw?.trips) { seenControl('pointerRoads'); chirp('trip', 392, $('nwGo')); }
     if (state.co?.readsN > previous.co?.readsN) seenControl('pointerRead');
     if ((key === 'a' || key === 'b') && state.late?.order && !previous.late?.order) seenControl(state.stage === 6 ? 'pointerLaunch' : 'pointerOrder');
     report(key, value, extra, previous);
@@ -389,6 +396,11 @@ function report(key, value, extra, previous) {
     if (was && is && (state.co.sets > previous.co.sets || was.band !== is.band)) rec.event('standard', { shop: value + 1, band: is.band, shift: (is.centre - was.centre) / 1000, sign: plan ? ['none', 'out', 'run', 'count'].indexOf(plan.kind) : 0, n: plan ? plan.n : 0 });
   } else if (key === 'a' || key === 'b') {
     if (state.late?.order && !previous.late?.order) rec.event('order', { stage: state.stage, choice: key });
+  } else if (key === 'go') {
+    // A truck sent: how many crates, how many roads it runs, and its seconds there and back.
+    if (state.nw && state.nw.trips > previous.nw.trips) rec.event('trip', { crates: state.nw.carried - previous.nw.carried, roads: state.nw.roadsRun - previous.nw.roadsRun, seconds: state.nw.truck.out });
+  } else if (key === 'rules5') {
+    if (state.nw && previous.nw && state.nw.on !== previous.nw.on) rec.event('rules5', { to: state.nw.on ? 'roads' : 'round1' });
   }
 }
 
@@ -897,6 +909,69 @@ function operation(v, rebuilt) {
   }
 }
 
+// Chapter 5 on the trucks: the roads drawn above; below, one row a road (its name loads the whole road; each branch
+// can be picked alone), then the one button that sends the truck. Every row keeps its height, picked or not.
+function roadsTab(v, rebuilt) {
+  const n = v.nw;
+  drawRoads(n);
+  const chapter = t('chapter', { n: 5 }) + ' / ' + t('stage4');
+  section(chapter, t(n.done ? 'nwTitleDone' : 'nwTitle'), t(n.done ? 'nwStoryDone' : 'nwStory'));
+  meter(t('nwMeter'), n.count + ' / ' + n.goal, n.count, n.goal);
+  if (!rebuilt) return;
+  const host = $('panel');
+  host.hidden = false;
+  for (let r = 0; r < 3; r++) {
+    const row = make('div', { class: 'roadRow', id: 'nw-row-' + r });
+    const open = n.branches.some(b => b.road === r && b.open);
+    const head = make('button', { id: 'nw-r-' + r, type: 'button', class: 'cell road' }, make('b', { text: t('nwRoad', { n: r + 1 }) }), make('small'));
+    head.disabled = !open || !n.home || n.done;
+    row.append(head);
+    const mine = n.branches.map((b, i) => i).filter(i => n.branches[i].road === r);
+    for (const i of mine) {
+      const b = n.branches[i];
+      const cell = make('button', { id: 'nw-b-' + i, type: 'button', class: 'cell', 'aria-pressed': String(b.picked) }, make('b', { text: t('nwAt', { s: b.at }) }), make('small'));
+      cell.disabled = !b.open || !n.home || n.done;
+      row.append(cell);
+    }
+    host.append(row);
+    live.push(vv => {
+      const m = vv.nw, best = m.best?.road === r && m.home && !m.done;
+      const waiting = m.branches.filter(b => b.road === r && b.open).reduce((sum, b) => sum + b.wait, 0);
+      const note = !m.branches.some(b => b.road === r && b.open) ? t('nwShut', { n: ROAD_OPENS[r] }) : t('nwWaiting', { n: waiting });
+      const small = head.querySelector('small');
+      if (small.textContent !== note) small.textContent = note;
+      head.dataset.best = String(best);
+      for (const i of mine) {
+        const b = m.branches[i], el = $('nw-b-' + i);
+        if (!el) continue;
+        const text = b.full ? t('nwFull', { n: b.wait }) : t('nwCrates', { n: b.wait });
+        const sm = el.querySelector('small');
+        if (sm.textContent !== text) sm.textContent = text;
+        el.dataset.full = String(b.full);
+        el.disabled = !b.open || !m.home || m.done || (!b.picked && (b.wait === 0 || m.trip.crates >= m.room));
+      }
+    });
+  }
+  if (v.canHandoff) action('handoff', t('handoff4'), t('nwHandoffNote', { n: n.trips }), true);
+  else {
+    const go = action('nwGo', t('nwGo'), '', true);
+    live.push(vv => {
+      const m = vv.nw, note = !m.home ? t('nwOut', { s: m.out }) : m.trip.crates ? t('nwGoNote', { n: m.trip.crates, room: m.room, s: m.trip.seconds, roads: m.trip.roads })
+        : t('nwPickFirst');
+      const small = go.querySelector('small') ?? go.appendChild(make('small'));
+      if (small.textContent !== note) small.textContent = note;
+      go.disabled = !m.home || m.trip.crates === 0;
+    });
+  }
+}
+const ROAD_OPENS = [0, 0, 80];
+function drawRoads(n) {
+  const svg = renderRoads(n, { theme: theme(), label: t('plate4'), names: [1, 2, 3].map(r => t('nwRoad', { n: r })) });
+  if (svg !== artKey) { $('picture').innerHTML = svg; artKey = svg; }
+  put('plateLabel', t('plate4'));
+  put('plateNo', '05 / 07');
+}
+
 // Chapter 4, the Company: a line of workshops, a bench for samples, one standard.
 const perSecond = n => (n / 1000).toLocaleString(lang(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const bandName = b => '±' + b;
@@ -1153,6 +1228,12 @@ function voice(v) {
       : o && tab !== 'shop' ? t('standGrow', { name: offerName(o), cost: t(o.cur, { n: o.cost }) }) : null;
     if (standing) { stale = false; said = { k: 'stand', a: 0, at: -1 }; }
   }
+  // On the roads a quote that has had its time gives the slot to the road that would come home fastest.
+  if (stale && v.nw && screen === 'play' && !v.nw.done) {
+    const best = v.nw.best;
+    standing = !v.nw.home ? t('standNwOut', { s: v.nw.out }) : best ? t('standNwBest', { n: best.road + 1, c: best.crates, s: best.seconds }) : t('standNwWait');
+    stale = false; said = { k: 'stand', a: 0, at: -1 };
+  }
   const shownLine = standing ?? line;
   const show = shownLine !== key && screen === 'play' && !state.solo && !stale && (atBench || !BENCH_SAID.has(said.k));
   // The slot has one height on every screen, speaking or not, so nothing below it ever moves.
@@ -1181,6 +1262,7 @@ function showAway() {
   const lines = [t('awayTime', { time: span(note.seconds) })];
   if (note.lit || note.coins || note.salvage || note.trust) lines.push(t('awayLine', { lit: note.lit, coins: note.coins, parts: note.salvage, trust: note.trust }));
   if (note.made) lines.push(t('awayMade', { n: note.made }));
+  if (note.crates) lines.push(t('awayCrates', { n: note.crates }));
   if (note.hold >= 0) lines.push(t('awayHold', { n: note.hold + 1 }));
   if (note.flagged) lines.push(t('awayFlag', { n: note.flagged }));
   if (note.orders) lines.push(t('awayOrders', { n: note.orders }));
@@ -1252,7 +1334,7 @@ function helperCard(v) {
 }
 function cardsFor(kind, stage) {
   const record = state.journey?.chapters[kind === 'finish' ? stage : stage - 1];
-  return chapterCards(kind, stage, record, t, lang());
+  return chapterCards(kind, stage, record, t, lang(), Boolean(state.nw?.on));
 }
 function replayCards() {
   const cards = cardsFor('opening', 0);
@@ -1322,7 +1404,8 @@ $('storyDialog').addEventListener('cancel', e => { e.preventDefault(); stepStory
 
 function printGoal(v) {
   const goal = storyGoal(state, v, t), notSeen = key => !state.journey?.notices[key];
-  const tip = state.late ? (!state.late.order && !v.canHandoff ? state.stage === 6 ? 'pointerLaunch' : 'pointerOrder' : null)
+  const tip = v.nw ? (v.nw.home && !v.nw.done && state.nw.trips === 0 ? 'pointerRoads' : null)
+    : state.late ? (!state.late.order && !v.canHandoff ? state.stage === 6 ? 'pointerLaunch' : 'pointerOrder' : null)
     : v.co ? v.co.at ? 'pointerRead' : tab === 'work' && state.co.pulls === 0 ? 'pointerLine' : null
     : state.stage === 2 && v.sendable.length ? 'pointerSend'
     : state.stage > 0 && tab !== 'bench' && benchWaits(v) ? 'pointerBench'
@@ -1384,7 +1467,8 @@ function render(force = false) {
     co && [coShown, options.get('chart'), s.co.readsN, s.co.sets, s.co.changes,
       s.co.tray.map(unit => [unit.shop, unit.epoch, unit.off].join(':')).join(' '), s.co.at?.shop, s.co.at && v.co.at.stale,
       s.co.shops.map((shop, i) => [shop.band, shop.epoch, ...v.co.shops[i].doors, tab === 'people' && v.co.shops[i].foreman?.status].join(':')).join(','), v.co.done, v.co.canHandoff,
-      tab === 'bench' && coShown >= 0 && !s.co.at ? JSON.stringify(lineTable(v.co, coShown)) : ''].join(',')].join('|');
+      tab === 'bench' && coShown >= 0 && !s.co.at ? JSON.stringify(lineTable(v.co, coShown)) : ''].join(','),
+    v?.nw && [v.nw.home, v.nw.done, v.nw.room, v.nw.roadsOpen, v.nw.branches.map(b => b.picked ? 1 : 0).join('')].join(','), v?.rules5].join('|');
   if (pressed()) { if (force || pressDue || signature !== lastPage) { pressDue = true; return; } }
   else if (pressDue) { pressDue = false; force = true; }
   const changed = force || signature !== lastPage;
@@ -1396,7 +1480,7 @@ function render(force = false) {
     for (const id of ['facts', 'instrument', 'playFoot', 'status', 'ledger', 'panel', 'strip']) $(id).hidden = true;
     $('menuLinks').hidden = screen !== 'menu' && screen !== 'finish';
     $('recording').hidden = screen !== 'menu';
-    $('hud').hidden = !managing || co;
+    $('hud').hidden = !managing || co || Boolean(v?.nw);
     $('tabs').hidden = !managing;
     $('goal').hidden = screen !== 'play' || readingLedger;
     $('streakStamp').hidden = true;
@@ -1409,6 +1493,7 @@ function render(force = false) {
     // Chapters 1 to 3 use the whole phone: the words above, the controls and the standing strip at the bottom.
     const fill = screen === 'play' && (s.stage <= 2 || co) && !readingLedger;
     document.body.dataset.co = String(co);
+    document.body.dataset.nw = String(Boolean(screen === 'play' && v?.nw));
     $('tab-work').firstElementChild.textContent = t(co ? 'tabLine' : 'tabWork');
     if (co) { syncTray(s.co.tray); waitFill($('suggest')); }
     else { delete $('suggest').dataset.co; coShown = -1; syncTray([]); }
@@ -1440,7 +1525,7 @@ function render(force = false) {
     if (!finished) foot('role', t('returnRole'));
     return;
   }
-  if (managing && !co) hud(v);
+  if (managing && !co && !v.nw) hud(v);
   printGoal(v);
   voice(v);
   if (changed && s.stage <= 2) strip(v);
@@ -1455,6 +1540,7 @@ function render(force = false) {
       if (tab === 'work') lineTab(v); else peopleTab();
     }
   } else if (onBench) board(v, changed);
+  else if (v.nw && tab === 'work') roadsTab(v, changed);
   else if (s.late && tab === 'work') operation(v, changed);
   else {
     if (s.late) art(SCENES[s.stage], { lit: s.late.worlds }); else drawMap(v);
@@ -1514,6 +1600,11 @@ function settingChanged(id, value, from) {
     const wall = Date.now(), before = { ...preferences(), [id]: from === 'on' };
     transaction(() => { if (at < wall) tick(wall, before); store(); });
   }
+  // Chapter 5's rules switch at once for a run standing in chapter 5; either side keeps what was done under it.
+  if (id === 'chapter5' && screen === 'play' && state?.stage === 4 && !state.done && (!state.nw || state.nw.on !== (value === 'roads'))) {
+    const previous = state;
+    transaction(() => { tick(); state = act(state, 'rules5', value, undefined, preferences()); report('rules5', value, undefined, previous); store(); });
+  }
   if (id === 'theme') {
     setTheme(value);
     refreshWords();
@@ -1524,14 +1615,26 @@ function settingChanged(id, value, from) {
   render(true);
 }
 const settingLabels = { label: t, name: (_, value) => t(value) };
-const drawOptions = options.panel($('settingRows'), { ...settingLabels, only: ['theme', 'look', 'sound', 'chime', 'chart'], onChange: settingChanged });
+const drawOptions = options.panel($('settingRows'), { ...settingLabels, only: ['theme', 'look', 'sound', 'chime', 'chart', 'chapter5'], onChange: settingChanged });
 const drawHelpers = options.panel($('helperRows'), { ...settingLabels, only: [...Object.keys(HELPER_OPTIONS), 'masteryTour'], label: id => t(HELPER_OPTIONS[id] ?? id) });
+// While a run stands in chapter 5, the setting shows the rules it is played on (a 2.4 save already into the round 1
+// orders keeps them), so the row and the lab record say what is in play.
+function syncRules5() {
+  if (!state?.late || state.stage !== 4 || state.done) return;
+  // Not yet stamped (a save from before 2.5.0): the stamp the first tick will make.
+  const on = state.nw ? state.nw.on : !(state.late.completed[4] > 0 || state.late.order) && options.get('chapter5') !== 'round1';
+  const playing = on ? 'roads' : 'round1';
+  if (options.get('chapter5') !== playing) options.quiet(() => options.set('chapter5', playing));
+}
 function updateOptions() {
   drawHelpers();
   const unlocked = state ? gameView(state).helpers : {};
   const foreman = state?.co?.shops.some(shop => shop.foreman?.rule);
   for (const id of Object.keys(HELPER_OPTIONS)) $('helperRows').dataset[id] = String(Boolean(id === 'foreman' ? foreman : unlocked[id]));
   $('helperOptions').hidden = false;
+  // The chapter 5 rules are offered in play from chapter 5 on, where they can be compared by playing.
+  $('settingRows').dataset.chapter5 = String(Boolean(state && screen === 'play' && state.stage >= 4));
+  syncRules5();
   $('storyReplay').hidden = !state?.journey;
 }
 function openOptions() {
@@ -1668,6 +1771,9 @@ $('entry').addEventListener('click', e => {
     const i = coSlots.indexOf(Number(id.slice(8)));
     return i < 0 ? null : doAction('back', i);
   }
+  if (id.startsWith('nw-r-')) return doAction('road', Number(id.slice(5)));
+  if (id.startsWith('nw-b-')) return doAction('pick', Number(id.slice(5)));
+  if (id === 'nwGo') return doAction('go');
   if (id === 'toLine') { tab = 'work'; artKey = ''; rec.event('tab', { to: tab }); return render(true); }
   if (id === 'suggest') {
     const [, what, index] = ($('suggest').dataset.buy || '').split('-');

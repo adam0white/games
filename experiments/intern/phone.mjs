@@ -3,7 +3,7 @@
 // own controls, with the gauge set by a touch on its track. Time passes on the page's clock, two seconds an input.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { view, BUILD, HOLD, LOCK, SHOP_PRACTICE, SUGGEST_PRACTICE, SEND_PRACTICE } from './sim.js';
+import { view, network, BUILD, HOLD, LOCK, SHOP_PRACTICE, SUGGEST_PRACTICE, SEND_PRACTICE } from './sim.js';
 import * as old from './sim-v1.js';
 import { choose } from './bots.mjs';
 import * as company from './company.js';
@@ -117,9 +117,14 @@ const SHAPES = {
   standard: { shop: [1, 2, 3], band: [0, 4, 8, 12, 16], shift: 'z', sign: [0, 1, 2, 3], n: 'n' },
   slip: { fresh: [0, 1, 2] },
   lack: { card: [0, 1] },
+  // Chapter 5, the network.
+  trip: { crates: 'n', roads: 'n', seconds: 'n' },
+  rules5: { to: ['roads', 'round1'] },
 };
+// Leaving chapter 5 also says which rules it was played on.
+const PRESTIGE5 = { stage: [5], rules5: ['roads', 'round1'] };
 const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], chart: ['on', 'off'], theme: THEME_IDS,
-  suggestion: ['on', 'off'], autoBuy: ['on', 'off'], dispatcher: ['on', 'off'], foreman: ['on', 'off'], masteryTour: ['on', 'off'] };
+  suggestion: ['on', 'off'], autoBuy: ['on', 'off'], dispatcher: ['on', 'off'], foreman: ['on', 'off'], masteryTour: ['on', 'off'], chapter5: ['roads', 'round1'] };
 
 function checkLab(records, { redirected }) {
   const events = [], starts = [];
@@ -148,7 +153,7 @@ function checkLab(records, { redirected }) {
           for (const key of ['def', 'from', 'to']) assert.ok(allowed.includes(event.data[key]));
           continue;
         }
-        const shape = SHAPES[event.type];
+        const shape = event.type === 'prestige' && 'rules5' in event.data ? PRESTIGE5 : SHAPES[event.type];
         assert.ok(shape, `an unspecified event was uploaded: ${event.type}`);
         assert.deepEqual(Object.keys(event.data).sort(), Object.keys(shape).sort(), `${event.type} carries other fields`);
         for (const [key, allowed] of Object.entries(shape)) {
@@ -325,6 +330,10 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       else if (!done.touch) { done.touch = true; await splitTouch(id); }
       else if (!done.twice && a === 'hands') { done.twice = true; await twice(id); }
       else await tap(page, id);
+    }
+    else if (key === 'road' || key === 'pick' || key === 'go') {
+      // Chapter 5, the network: a road's row loads it, a branch cell picks it, the truck button sends.
+      await tap(page, key === 'go' ? '#nwGo' : `#nw-${key === 'road' ? 'r' : 'b'}-${a}`);
     }
     else {
       // The street's handoff, offered: the goal gives its room to the button, so the helper under it stays on the screen.
@@ -649,7 +658,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       if (g.screen !== 'play') throw new Error(`${what}: the page left play for ${g.screen} (chapter ${g.state?.stage}, turn ${i})`);
       // In the Company the scripted player does what the strip offers, so every press there is the strip's own button or the bench's.
       const v = view(g.state), action = choose(g.state.co && !g.state.late ? 'line-cold' : 'sensible', g.state, v);
-      if (!action) { await skip(g.state.late?.order ? Math.min(20, v.late.eta + 0.3) : 2); continue; }
+      if (!action) { await skip(v.nw ? (v.nw.home ? 6 : Math.min(20, v.nw.out + 0.3)) : g.state.late?.order ? Math.min(20, v.late.eta + 0.3) : 2); continue; }
       await press(g, action);
       await skip(2);
     }
@@ -1348,10 +1357,25 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.ok(run.late && run.co.count === company.GOAL, 'the Company was handed over before its goal');
   console.log(`     the Company in the page: rows, badge, card and Jo agreed with the one function at ${seenIn.agree} looks (${seenIn.needy} with a workshop in need); reset words and button agreed at ${seenIn.resets}`);
   assert.ok(seenIn.agree >= 100 && seenIn.needy >= 20 && seenIn.resets >= 3 && seenIn.optional >= 5 && seenIn.account === 1, `too few looks at the voices: ${JSON.stringify(seenIn)}`);
-  // Chapters 5 to 7 keep the round 1 rules: two orders, a timer, a handoff.
-  await compact('conglomerate', ['work', 'bench', 'people'], { work: ['#a', '#b'] });
-  // The timer of chapter 5 runs one second a second: an order placed, five seconds on, five seconds less (E).
-  { await tap(page, '#a'); await settle(page);
+  // Chapter 5 is the network: roads, branches, one truck. The round 1 rules stay one setting away.
+  await compact('network', ['work', 'bench', 'people'], { work: ['#nw-r-0', '#nwGo'] });
+  // One tap loads a road, one sends the truck; its time out falls one second a second.
+  { const before = (await snapshot(page)).state.nw;
+    assert.ok(before.on, 'chapter 5 did not open on the roads');
+    await tap(page, '#nw-r-0'); await settle(page);
+    await tap(page, '#nwGo'); await settle(page);
+    const first = (await snapshot(page)).view.nw;
+    assert.ok(first.trips === before.trips + 1 && !first.home, `a road and the truck button did not send a trip (${JSON.stringify([before.trips, first.trips, first.home])})`);
+    await skip(5, 1000);
+    const then = (await snapshot(page)).view.nw;
+    assert.ok(then.out >= first.out - 6 && then.out <= first.out - 4, `the truck read ${first.out} s out and ${then.out} s five seconds later`); }
+  // The round 1 rules, chosen in Options mid-chapter: the old order runs on its timer, then the roads come back with their trips.
+  { const trips = (await snapshot(page)).state.nw.trips;
+    const rules = async value => { await tap(page, '#pause'); await waitOptions(true); await tap(page, `[data-setting="chapter5"] [data-value="${value}"]`); await tap(page, '#resume'); await waitOptions(false); await settle(page); };
+    await rules('round1');
+    assert.equal((await snapshot(page)).state.nw.on, false, 'the round 1 setting did not switch chapter 5');
+    await layout(page, 'phone chapter 5, round 1', ['#a', '#b'], { still: true });
+    await tap(page, '#a'); await settle(page);
     const left = async () => { const [m, sec] = (await text(page, '#statusNumber')).split(/[∶:]/).map(Number); return m * 60 + sec; };
     const first = await left(), eta = (await snapshot(page)).view.late.eta;
     await skip(5, 1000);
@@ -1359,8 +1383,20 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
     assert.ok(Math.abs(first - Math.ceil(eta)) <= 1 && then >= first - 6 && then <= first - 4, `the timer of chapter 5 read ${first} s (the order: ${eta}) and ${then} s five seconds later`);
     const delivered = (await snapshot(page)).state.late.completed[4];
     await skip(then + 1);
-    assert.equal((await snapshot(page)).state.late.completed[4], delivered + 1, 'the chapter 5 phone fixture did not deliver its order');
-    assert.equal(await page.locator('#chipLit').isVisible(), false, 'the Lit counter stayed visible after a chapter 5 delivery'); }
+    assert.equal((await snapshot(page)).state.late.completed[4], delivered + 1, 'the round 1 order of chapter 5 was not delivered');
+    assert.equal(await page.locator('#chipLit').isVisible(), false, 'the Lit counter stayed visible after a chapter 5 delivery');
+    await rules('roads');
+    const back = (await snapshot(page)).state;
+    assert.ok(back.nw.on && back.nw.trips === trips && back.late.completed[4] === delivered + 1, 'switching the rules lost progress on one side'); }
+  // The busiest screens at 320 in both languages: every road open with the books full and the truck home, then the handoff.
+  run = await drive(s => s.stage !== 4 || (s.nw.count >= 100 && s.nw.truck.out === 0), 'chapter 5 with every road open');
+  assert.equal(run.stage, 4, 'chapter 5 ended before every road was open');
+  await skip(60);
+  assert.ok((await snapshot(page)).view.nw.fullBooks >= 3, 'the books did not fill while the truck stood');
+  await compact('network, books full', ['work'], { work: ['#nw-r-2', '#nwGo'] });
+  run = await drive(s => s.stage !== 4 || s.nw.count >= network.GOAL, 'chapter 5 at its goal');
+  assert.equal(run.stage, 4, 'chapter 5 was handed over before the check of its handoff screen');
+  await compact('network, handoff', ['work'], { work: ['#handoff'] });
   run = await drive(s => s.stage === 6, 'the last handoff');
   await layout(page, 'planets', ['#a', '#b'], { still: true });
   await goal('planets');
@@ -1474,6 +1510,11 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   for (const [name, save] of Object.entries(JSON.parse(await readFile(new URL('./saves-2.3.0-first.json', import.meta.url), 'utf8')).saves)) fixtures['first build: ' + name] = save;
   // So do the second fix round's (no co.closing): none of them is shown an account it did not earn.
   for (const [name, save] of Object.entries(JSON.parse(await readFile(new URL('./saves-2.3.0-second.json', import.meta.url), 'utf8')).saves)) if (save.state.co) fixtures['second round: ' + name] = save;
+  // Two 2.4.0 saves in chapter 5: one just arrived plays the trucks, one already into the round 1 orders keeps them,
+  // and Options shows the rules each is played on.
+  const rules24 = { '2.4.0: chapter 5, just handed over': 'roads', '2.4.0: chapter 5, one order done, none running': 'round1' };
+  const saves24 = JSON.parse(await readFile(new URL('./saves-2.4.0.json', import.meta.url), 'utf8')).saves;
+  for (const name of Object.keys(rules24)) { assert.ok(saves24[name.slice(7)], `no 2.4.0 fixture ${name}`); fixtures[name] = saves24[name.slice(7)]; }
   // The scan for text that was never filled in can fail: a placeholder put on the screen by hand is found.
   await page.evaluate(() => { const p = document.createElement('p'); p.id = 'probe'; p.textContent = 'came back: {back}'; document.body.append(p); });
   await assert.rejects(filled('the probe'), /came back/);
@@ -1538,7 +1579,9 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
       for (const tab of ['bench', 'people', 'work']) { await tap(page, '#tab-' + tab); await settle(page); await page.clock.fastForward(600); await settle(page); await filled(`fixture “${name}”, ${tab}, ${language}`); scans++; }
     }
     // The ledger in Options too.
-    await tap(page, '#pause'); await waitOptions(true); await filled(`fixture “${name}”, options`); await tap(page, '#resume'); await waitOptions(false);
+    await tap(page, '#pause'); await waitOptions(true); await filled(`fixture “${name}”, options`);
+    if (rules24[name]) assert.equal(await page.locator(`[data-setting="chapter5"] [data-value="${rules24[name]}"]`).getAttribute('aria-pressed'), 'true', `fixture “${name}”: Options does not show the chapter 5 rules in play`);
+    await tap(page, '#resume'); await waitOptions(false);
     assert.deepEqual(broke, [], `fixture “${name}” threw in the page`);
   }
   page.off('pageerror', onError);
