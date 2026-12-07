@@ -349,13 +349,17 @@ test('a silent Haul room releases its address quota after its headcount goes sta
   assert.equal(await take(), 101);
 });
 
-test('a restarted directory enforces quota while the two practice tables remain live', async t => {
+// lab-k135 (2026-12-07): the address HMAC key lives in the Directory's memory, so a restart restarts the count.
+// The two live tables keep their seats; the address can take at most one more quota until they end.
+test('a restarted directory restarts the address count once while the two practice tables remain live', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100_000 });
   const { join, restartDirectory } = harness(t, 'haul-practice');
   const take = () => join('192.0.2.9', '?mode=haul-practice');
   assert.equal(await take(), 101);
   assert.equal(await take(), 101);
   restartDirectory();
+  assert.equal(await take(), 101);
+  assert.equal(await take(), 101);
   assert.equal(await take(), 4029);
 });
 

@@ -203,7 +203,14 @@ test('the socket route forwards only the authenticated seat, confirmed claim and
   const headers = { Cookie, Upgrade: 'websocket', 'x-arena-player': crypto.randomUUID(), 'x-arena-claim': 'untrusted' };
   assert.equal((await call(path + HAUL_VERSION, 'GET', headers)).status, 404);
   matches.add(match + player);
-  assert.equal((await call(path + (HAUL_VERSION + 1), 'GET', headers)).status, 409);
+  const pair = globalThis.WebSocketPair, BaseResponse = globalThis.Response;
+  globalThis.WebSocketPair = class { constructor() { const peer = this[0] = {}; this[1] = { accept() { peer.accepted = true; }, close(code) { peer.code = code; } }; } };
+  globalThis.Response = class extends BaseResponse { constructor(body, init) { if (init?.status === 101) return { status: 101, webSocket: init.webSocket }; super(body, init); } };
+  try {
+    // F6: an old page hears the update code on an open socket, not a refused upgrade (1006) that it would redial.
+    const stale = await call(path + (HAUL_VERSION + 1), 'GET', headers);
+    assert.deepEqual([stale.status, stale.webSocket.accepted, stale.webSocket.code], [101, true, 4005]);
+  } finally { globalThis.WebSocketPair = pair; globalThis.Response = BaseResponse; }
   assert.equal((await call(path + HAUL_VERSION, 'GET', { ...headers, Origin: 'https://other.test' })).status, 403);
   assert.equal((await call(path + HAUL_VERSION, 'GET', { Cookie })).status, 426);
   const response = await call(path + HAUL_VERSION, 'GET', headers);

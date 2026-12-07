@@ -86,6 +86,14 @@ test('a lost socket retries the same seat, discards old input and stops when ano
   assert.equal(sockets.length, 2);
 });
 
+test('F6: a version mismatch stops redialing at once', t => {
+  const { sockets, faults } = transport(t);
+  sockets[0].onclose({ code: 4005 });
+  t.mock.timers.tick(30000);
+  assert.deepEqual(faults, [4005]);
+  assert.equal(sockets.length, 1);
+});
+
 test('a Practice seat cannot become a ranked recording', t => {
   const { sockets, faults } = transport(t, 'practice');
   sockets[0].receive({ kind: 'welcome', seat: 1, mode: 'ranked' });

@@ -640,7 +640,7 @@ async function enter(match) {
         if (recent) {
           const outcome = { win: 'won', loss: 'lost', draw: 'tie', void: 'void' }[recent.result];
           finish(outcome, outcome === 'void' ? 'voidMatch' : outcome, recent.reason === 'forfeit', settled);
-        } else finish('lost-connection', code === 4001 ? 'replaced' : 'disconnected');
+        } else finish('lost-connection', code === 4001 ? 'replaced' : code === 4005 ? 'updated' : 'disconnected');
       },
     };
     function begin(next) {

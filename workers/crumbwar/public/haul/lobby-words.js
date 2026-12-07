@@ -70,6 +70,7 @@ export const tables = {
     waiting: 'Waiting for both players…', playing: 'Round in play', settling: 'Confirming the result…',
     reconnecting: 'Round paused. Reconnecting…', voidMatch: 'Duel void. Ratings unchanged.',
     tie: 'Draw.', won: 'You won.', lost: 'You lost.', replaced: 'This seat opened in another tab.',
+    updated: 'Haul was updated. Return to the lobby to load it.',
     disconnected: 'Connection ended. Check your recent results.', leave: '‹ Leave duel', back: '‹ Return to lobby',
   },
   tr: {
@@ -143,6 +144,7 @@ export const tables = {
     waiting: 'İki oyuncu da bekleniyor…', playing: 'Maç sürüyor', settling: 'Sonuç onaylanıyor…',
     reconnecting: 'Maç durakladı. Yeniden bağlanılıyor…', voidMatch: 'Maç iptal edildi. Puanlar değişmedi.',
     tie: 'Berabere.', won: 'Kazandın.', lost: 'Kaybettin.', replaced: 'Bu maç başka bir sekmede açıldı.',
+    updated: 'Haul güncellendi. Yüklemek için lobiye dön.',
     disconnected: 'Bağlantı kesildi. Son maç sonuçlarına bak.', leave: '‹ Maçtan çık', back: '‹ Lobiye dön',
   },
 };
