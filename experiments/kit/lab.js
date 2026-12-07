@@ -3,7 +3,7 @@
 // @adam0white/lab-client 0.5.19 sends. Why not the lab client itself: see README.md.
 //
 //   const rec = lab('lantern');
-//   rec.notice(menuCard);          the recording notice; nothing is recorded or sent before it is on the page
+//   rec.notice(menuCard);          the recording notice; nothing is recorded or sent before it has been shown (lab-7rr)
 //   rec.toggle(pauseCard);         the "Record this play" switch the notice points to
 //   lab('lantern', { lang })       optional: the page's own language, e.g. `lang` from kit/i18n.js words(); the notice,
 //                                  the Privacy link and the switch then follow it (English and Turkish, from WORDS below)
@@ -195,7 +195,7 @@ export function lab(game, options = {}) {
   let looking = false;
   const look = () => { try {
     if (seen() || looking || typeof requestAnimationFrame !== 'function') return; looking = true;
-    const again = () => { try { if (seen() || !made.notices.some(n => n.isConnected)) { looking = false; return; } requestAnimationFrame(again); } catch { looking = false; } };
+    const again = () => { try { if (seen()) { looking = false; drain().catch(() => {}); return; } if (!made.notices.some(n => n.isConnected)) { looking = false; return; } requestAnimationFrame(again); } catch { looking = false; } };
     requestAnimationFrame(again);
   } catch {} };
   let style = NOTICE_STYLES.includes(options.notice) ? options.notice : '';
