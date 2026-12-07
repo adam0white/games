@@ -536,7 +536,7 @@ function frame(now) {
   if (intro < 1 || (lit >= 0 && lit < 1.6) || (state.spec.handle === 'damp' && !state.handle)) needsPaint = true;
   if (needsPaint) {
     drawPlate(ctx, state, {
-      look, drive, active: active && screen === 'play', time: now / 1000, saltTime: state.t,
+      look, drive, active: active && screen === 'play', time: now / 1000, saltTime: state.won || state.failed ? state.t + 1 : state.t, // a finished plate ends the last fade
       progress: state.won ? 1 : state.progress, lit: state.won ? Math.max(0, lit) : -1, intro,
     });
     needsPaint = false;
