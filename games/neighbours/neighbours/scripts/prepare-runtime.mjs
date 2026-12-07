@@ -132,7 +132,7 @@ const notices = [
 	],
 	["React (MIT)", resolve(app, "node_modules/react/LICENSE")],
 	["React DOM (MIT)", resolve(app, "node_modules/react-dom/LICENSE")],
-	["Pyodide 314.0.7 (MPL-2.0)", resolve(app, "licenses/pyodide.txt")],
+	["Pyodide 314.0.8 (MPL-2.0)", resolve(app, "licenses/pyodide.txt")],
 	[
 		"CPython 3.14.2 (PSF and incorporated licenses)",
 		resolve(app, "licenses/cpython.txt"),
@@ -147,7 +147,7 @@ const notices = [
 	],
 ];
 const noticeParts = [
-	"Neighbours third-party notices. Unmodified Pyodide source: https://github.com/pyodide/pyodide/tree/314.0.7 . CPython source: https://github.com/python/cpython/tree/v3.14.2 . Concordia source and modifications: https://github.com/adam0white/concordia/tree/neighbours . absl-py source: https://github.com/abseil/abseil-py/tree/v2.5.1 .",
+	"Neighbours third-party notices. Unmodified Pyodide source: https://github.com/pyodide/pyodide/tree/314.0.8 . CPython source: https://github.com/python/cpython/tree/v3.14.2 . Concordia source and modifications: https://github.com/adam0white/concordia/tree/neighbours . absl-py source: https://github.com/abseil/abseil-py/tree/v2.5.1 .",
 ];
 for (const [name, path] of notices)
 	noticeParts.push(`${name}\n${await readFile(path, "utf8")}`);
