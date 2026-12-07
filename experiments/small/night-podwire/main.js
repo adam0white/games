@@ -1,5 +1,5 @@
 import { create, grab, pull, release, tick, cancel, fret, heldShape, pitchOf, partials, daily, podX, TICK, plates, PARS, MAX_PULL, COUNT, at, BASE, SPACING } from './sim.js';
-import { draw, backdrop, PEG_Y, PEG_REACH } from './art.js';
+import { draw, backdrop, PEG_REACH, pegAt } from './art.js';
 import { parSteps } from './solve.js';
 import { t, lang, setLang, apply, plantName, roman, dateLabel } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
@@ -59,6 +59,8 @@ let freeze = 0, slow = 0, shake = 0, bursts = [], pullStep = 0;
 const buzz = pattern => { if (!reduced.matches && save.sound && navigator.userActivation?.hasBeenActive !== false) try { navigator.vibrate?.(pattern); } catch {} };
 const burstInk = look === 'blueprint' ? '#f3d9a0' : '#b0612f';
 let lastPluck = -Infinity, trail = [], frameCount = 0, parJob = null, dayPar = null;
+const burstSeen = new WeakSet();
+let burstAt = [];
 const show = screens(['paused', 'won'], name => {
   screen = name;
   $('pause').disabled = name !== 'play';
@@ -195,7 +197,7 @@ $('share').onclick = async () => {
   const entry = days.days[today], n = entry?.plucks ?? state.plucks, par = entry?.par ?? dayPar ?? '…';
   const marks = '◆'.repeat(Math.min(n, Number(par) || n)) + '◇'.repeat(Math.max(0, n - (Number(par) || n)));
   const text = t(n === 1 ? 'shareLineOne' : 'shareLine', { date: today, plate: plantName(state.level), n, par, marks });
-  const url = withSrc(location.origin + location.pathname + '?daily');
+  const url = withSrc(location.origin + location.pathname + '?daily&date=' + today); // the plate this result is for
   // Without a share sheet the kit copies only the link; copy the result line with it.
   let how;
   if (navigator.share) how = await shareLink(url, text);
@@ -218,12 +220,21 @@ const keyTip = keyBoard(board, () => t('keys'));
 board.addEventListener('blur', () => { if (pointer === KEY) abandonGrip(); });
 function keyWire(e) {
   if (onControl(e) || e.target !== board || screen !== 'play' || (pointer !== null && pointer !== KEY) || e.altKey || e.ctrlKey || e.metaKey) return;
-  if (keyX === null || !state.zones.some(([a, b]) => keyX >= a && keyX <= b)) keyX = (state.zones[0][0] + state.zones[0][1]) / 2;
+  // The ring stops on the windings and on the pegs, and crosses the gaps between them (review 2026-12-07 F1: it used to
+  // jump back to the first winding at a gap, so keys could not reach Milkweed's second winding or Wallflower's peg).
+  const pegs = (state.frets || []).map(f => nodeX(f.i));
+  const useful = x => state.zones.some(([a, b]) => x >= a && x <= b) || pegs.includes(x);
+  if (keyX === null || !useful(keyX)) keyX = (state.zones[0][0] + state.zones[0][1]) / 2;
   const k = arrow(e), g = state.grip;
   if (k) {
     e.preventDefault();
     if (pointer === KEY && g) { if (k[1]) { pull(state, g.y + Math.max(0, Math.min(MAX_PULL, g.depth + k[1] * (e.shiftKey ? 20 : 8))) - g.start); buzz(4); } return; }
-    if (k[0] && pointer === null) keyX = Math.max(state.zones[0][0], Math.min(state.zones.at(-1)[1], keyX + k[0] * SPACING * (e.shiftKey ? 4 : 1)));
+    if (k[0] && pointer === null) {
+      const next = keyX + k[0] * SPACING * (e.shiftKey ? 4 : 1);
+      const ahead = [...state.zones.flat(), ...pegs].filter(x => k[0] > 0 ? x > keyX : x < keyX);
+      if (useful(next)) keyX = next;
+      else if (ahead.length) keyX = k[0] > 0 ? Math.min(...ahead) : Math.max(...ahead);
+    }
   } else if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault(); if (e.repeat) return;
     if (pointer === KEY) { const depth = state.grip.depth, index = state.grip.i; pointer = null; if (release(state)) { lastPluck = state.time; pluckSound(index, depth); buzz(Math.round(10 + depth / MAX_PULL * 22)); } return; }
@@ -242,7 +253,7 @@ board.addEventListener('pointerdown', e => {
   if (screen !== 'play' || pointer !== null || e.button !== 0) return;
   const { x, y } = world(e);
   // A brass peg under the wire clamps the wire above it, or frees it.
-  const k = (state.frets || []).findIndex(f => Math.abs(x - nodeX(f.i)) < PEG_REACH && Math.abs(y - PEG_Y) < PEG_REACH);
+  const k = pegAt(state, x, y);
   if (k >= 0) {
     if (fret(state, k)) {
       audio.unlock();
@@ -325,7 +336,7 @@ function won() {
     if (!(book.best[state.level] <= state.plucks)) book.best[state.level] = state.plucks;
     save.next = Math.max(save.next, Math.min(SIX, state.level + 1));
     save.complete ||= state.level >= SIX;
-  } else if (!days.days[today]) {
+  } else if (!(days.days[today] ??= readDays()?.days?.[today])) { // another tab may have finished today first
     days.days[today] = { plucks: state.plucks, par: dayPar };
   } else {
     store();
@@ -347,11 +358,15 @@ function frame(now) {
     const opened = state.pods.filter(pod => pod.open);
     if (opened.length > knownOpened) {
       knownOpened = opened.length;
-      const pod = opened.at(-1), final = opened.length === state.pods.length;
+      // The pods that opened since the last frame, not the last in plate order (review 2026-12-07 F14).
+      const fresh = opened.filter(pod => !burstSeen.has(pod)), final = opened.length === state.pods.length;
+      for (const pod of fresh) burstSeen.add(pod);
+      const pod = fresh.at(-1) ?? opened.at(-1);
       popSound(pod, knownOpened);
       if (!reduced.matches) {
         freeze = final ? .11 : .06; slow = final ? .5 : 0; shake = final ? 1 : .6;
-        bursts.push({ x: podX(state, pod), y: 250 - (pod.type === 'tuned' ? 66 : pod.height) - 26, age: 0, big: final }); // the husk's middle (art.js hang + half a pod)
+        burstAt = fresh.map(p => Math.round(podX(state, p)));
+        for (const p of fresh) bursts.push({ x: podX(state, p), y: 250 - (p.type === 'tuned' ? 66 : p.height) - 26, age: 0, big: final }); // the husk's middle (art.js hang + half a pod)
       }
       buzz(final ? [30, 40, 70] : 24);
       updateFooter();
@@ -411,7 +426,7 @@ window.podwireView = () => ({
   level: state.level, screen, mode, grip: state.grip?.i ?? null, opened: knownOpened, total: state.pods.length,
   plucks: state.plucks, time: state.time, cue: inWorldCue(), sound: save.sound, wire: state.u.slice(),
   pods: state.pods.map(({ x, height, open, type }) => ({ x, height, open, type })), zones: state.zones.map(z => [...z]),
-  frets: (state.frets || []).map(f => ({ x: nodeX(f.i), on: f.on })), par: parOf(), today, lang: lang(),
+  frets: (state.frets || []).map(f => ({ x: nodeX(f.i), on: f.on })), par: parOf(), today, lang: lang(), burstAt: [...burstAt],
 });
 
 // The notice is under the plate from the first moment (this page has no start card); the switch is on the pause card.

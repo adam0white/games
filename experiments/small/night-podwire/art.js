@@ -1,8 +1,18 @@
 // Procedural two-colour botanical plate. All distances are in board units.
-import { cueOf, cueWait, podX, plates, COUNT, DOUBLE_WINDOW } from './sim.js';
+import { cueOf, cueWait, podX, plates, COUNT, DOUBLE_WINDOW, at, BASE, LEFT, SPACING } from './sim.js';
 
 export const PEG_Y = 304; // brass fret pegs sit under the wire; a tap there clamps the wire above
 export const PEG_REACH = 24;
+// Which peg a press at (x, y) clamps, or -1. A press on the drawn wire takes the wire even inside a peg's padding,
+// unless it is on the drawn peg itself (radius 9) (review 2026-12-07 F5: a grab at Peony's moving wire toggled the fret).
+export function pegAt(s, x, y) {
+  const pegX = f => LEFT + SPACING * f.i;
+  const k = (s.frets || []).findIndex(f => Math.abs(x - pegX(f)) < PEG_REACH && Math.abs(y - PEG_Y) < PEG_REACH);
+  if (k < 0) return -1;
+  const onPeg = Math.hypot(x - pegX(s.frets[k]), y - PEG_Y) <= 12;
+  const onWire = Math.abs(y - BASE - at(s, x)) <= 10 && s.zones.some(([a, b]) => x >= a && x <= b);
+  return onWire && !onPeg ? -1 : k;
+}
 
 const palettes = {
   herbarium: {

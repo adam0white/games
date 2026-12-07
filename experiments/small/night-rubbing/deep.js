@@ -9,7 +9,8 @@
 //                                 paper), complete and untorn.
 // ?v=classic is the page before this change (main.js). Saves: the old keys keep their formats and are still written
 // (unlocks, sound, ink, and a proof when the print would file on the classic page too); the deeper sheet adds
-// night-rubbing:deep and night-rubbing:print:<n>.
+// night-rubbing:deep and night-rubbing:print:<n>. Since 2026-12-07 prints go to night-rubbing:print:<n>:<way>, so that one
+// way's print no longer replaces another's; print:<n> is no longer written and is still read when its way matches.
 import { WIDTH, HEIGHT, PROOFS, pigmentByte } from './sim.js';
 import { createDeep, press, loadDeep, contrast, deepSpec, pressureAt, canFile } from './deep-sim.js';
 import { PLATES, kindOf, dailySpec } from './plates.js';
@@ -43,7 +44,7 @@ document.body.dataset.v = V;
 
 // ---- Saves ----
 const saveKey = 'night-rubbing:save', moreKey = 'night-rubbing:more', deepKey = 'night-rubbing:deep';
-const OLD = 6, proofKey = n => 'night-rubbing:proof:' + n, printKey = n => 'night-rubbing:print:' + n;
+const OLD = 6, proofKey = n => 'night-rubbing:proof:' + n, printKey = n => 'night-rubbing:print:' + n, wayKey = n => printKey(n) + ':' + V;
 const prefs = readJson(saveKey, {}), more = readJson(moreKey, {});
 const plateNumber = n => Number.isInteger(n) && n >= 1 && n <= PLATES.length;
 const oldNumber = n => Number.isInteger(n) && n >= 1 && n <= OLD;
@@ -78,7 +79,8 @@ function saveDeep(change) {
     if (!mine || (Number(r.stars) || 0) > (Number(mine.stars) || 0)) store[way][n] = r;
   }
   store.finds = { ...fresh.finds, ...store.finds };
-  if (fresh.daily && (!store.daily || fresh.daily.day > store.daily.day)) store.daily = fresh.daily;
+  // The stored daily is never older than this tab's for the same day (every change is written at once), so adopt it.
+  if (fresh.daily && (!store.daily || fresh.daily.day >= store.daily.day)) store.daily = fresh.daily;
   change?.(store);
   writeJson(deepKey, store);
 }
@@ -86,7 +88,7 @@ function saveDeep(change) {
 // ---- State ----
 let s, mode = 'play', lastMode = 'play', daily = null, lifted = false, wrong = 0, named = false, runOpen = false;
 let previous = null, lastTime = 0, speed = 180, keyboardPoint = { x: 120, y: 140 }, skating = 0, firstStroke = true;
-let frame = 0, soundAt = -Infinity, buzzAt = -Infinity, shade = null, toastTimer = 0, choices = [];
+let help = null, frame = 0, soundAt = -Infinity, buzzAt = -Infinity, shade = null, toastTimer = 0, choices = [];
 const show = screens(['paused', 'choose', 'shelf'], next => { el('cabinet').inert = ['paused', 'choose', 'shelf'].includes(next); });
 let song = null;
 const audio = sound({ on: () => soundOn, setup: ac => {
@@ -178,7 +180,7 @@ function drawer() {
 function begin(sheet) {
   runEnd('quit');
   s = sheet;
-  lifted = false; named = false; wrong = 0; skating = 0; previous = null; firstStroke = true;
+  lifted = false; named = false; wrong = 0; choices = []; skating = 0; previous = null; firstStroke = true;
   keyboardPoint = { x: 120, y: 140 };
   shade = shading(s);
   tool.style.removeProperty('left'); tool.style.removeProperty('top');
@@ -196,10 +198,10 @@ function shading(sheet, reveal = V !== 'name') {
   return out;
 }
 function loadPrint(level) {
-  for (const key of [printKey(level), proofKey(level)]) {
+  for (const key of [wayKey(level), printKey(level), proofKey(level)]) {
     const proof = readJson(key, null);
     if (!proof || typeof proof.marks !== 'string') continue;
-    if (key === printKey(level) && proof.v !== V) continue;
+    if (key !== proofKey(level) && proof.v !== V) continue;
     try {
       const bytes = atob(proof.marks);
       if (bytes.length !== s.pigment.length) continue;
@@ -211,11 +213,13 @@ function loadPrint(level) {
   return null;
 }
 function open(level, fresh = false) {
+  runEnd('quit'); // before the sheet or the daily changes: the run being left is described by its own sheet
   daily = null;
   plateLevel = level;
   begin(createDeep(deepSpec(plateSpec(level)), 19023 + level * 583, level, V === 'survey' ? findsFor(level) : []));
   const r = store[V][level - 1];
-  const print = fresh ? null : loadPrint(level);
+  // Name starts every attempt blank: a print from another way would show the specimen and spend the touched area.
+  const print = fresh || V === 'name' ? null : loadPrint(level);
   if (print && r && V !== 'name') lifted = true;
   displayRed = print ? print.red : red;
   setMode('play');
@@ -223,6 +227,7 @@ function open(level, fresh = false) {
 }
 function openDaily() {
   const spec = dailySpec(today);
+  runEnd('quit');
   daily = { day: today, spec };
   begin(createDeep(deepSpec(spec), spec.seed, 0, V === 'survey' ? findsFor(PLATES.findIndex(plate => plate.id === spec.plate) + 1) : []));
   displayRed = red;
@@ -264,9 +269,9 @@ function findSlots() {
     box.replaceChildren(...s.finds.map(() => document.createElement('i')));
   }
   s.finds.forEach((f, k) => {
-    const slot = box.children[k], got = s.found[k];
-    if (slot.dataset.got === String(got)) return;
-    slot.dataset.got = String(got);
+    const slot = box.children[k], got = s.found[k], face = got ? f.id : '?';
+    if (slot.dataset.face === face) return; // keyed by the find too: the next plate's slots hold other species
+    slot.dataset.face = face; slot.dataset.got = String(got);
     slot.replaceChildren(got ? silhouette(FINDS.find(x => x.id === f.id).lines, 3.2) : document.createTextNode('?'));
   });
   box.setAttribute('aria-label', t('findsLabel', { n: s.found.filter(Boolean).length, of: s.finds.length }));
@@ -367,6 +372,7 @@ function stroke(a, b, pace) {
   const before = s.distance, wasDone = s.done;
   const out = press(s, a.x, a.y, b.x, b.y, pace);
   if (s.distance === before) return;
+  help?.done();
   if (before === 0 && !lifted) { runBegin(); paper.classList.remove('unused'); }
   moveTool(b, pace);
   const now = performance.now(), P = pressureAt(pace);
@@ -470,7 +476,7 @@ function savePrint() {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 4096) binary += String.fromCharCode(...bytes.subarray(i, i + 4096));
   const proof = { grain: s.seed, marks: btoa(binary), coverage: s.coverage, distance: s.distance, red: displayRed };
-  writeJson(printKey(s.level), { ...proof, v: V });
+  writeJson(wayKey(s.level), { ...proof, v: V });
   // The classic page (and the small games' home) read the old proof: write one when it would file there too.
   if (read(proofKey(s.level)) === null && s.coverage >= plateSpec(s.level).goal) writeJson(proofKey(s.level), proof);
 }
@@ -478,6 +484,7 @@ function finish() {
   lifted = true;
   const got = starsNow(), parts = starParts();
   if (daily) saveDeep(d => {
+    if (d.daily && d.daily.day > today) return; // a tab left open from an earlier day never replaces a newer result
     const was = d.daily?.day === today ? d.daily : { day: today, stars: 0, tries: 0 };
     d.daily = { day: today, v: V, stars: Math.max(was.stars || 0, got), tries: (was.tries || 0) + 1 };
   });
@@ -506,7 +513,8 @@ function openChoices() {
   let n = (s.seed ^ 0x2545f491 ^ wrong) >>> 0;
   const random = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
   if (!choices.length || choices.correct !== right.id) {
-    const others = PLATES.filter(p => p.id !== right.id).sort(() => random() - 0.5).slice(0, 3);
+    // Distractors from the first twelve plates only, so a plate appended later leaves past dailies' choices as they were.
+    const others = PLATES.slice(0, 12).filter(p => p.id !== right.id).sort(() => random() - 0.5).slice(0, 3);
     choices = [right, ...others].sort(() => random() - 0.5);
     choices.correct = right.id;
     choices.out = new Set();
@@ -593,7 +601,7 @@ el('choose-back').onclick = () => { setMode('play'); field.focus({ preventScroll
 el('shelf-open').hidden = false;
 el('shelf-open').onclick = () => { if (mode === 'play') openShelf(); };
 el('shelf-close').onclick = () => { setMode('play'); field.focus({ preventScroll: true }); };
-el('daily').onclick = () => { if (mode === 'play') openDaily(); };
+el('daily').onclick = () => { if (mode === 'play' && !daily) openDaily(); }; // Restart and Rub again make a fresh sheet
 el('daily').querySelector('span').textContent = String(Number(today.slice(8)));
 el('daily').setAttribute('aria-label', t('dailyLabel', { day: today }));
 
@@ -630,7 +638,8 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) savePrint(); });
 
-hint(field, { kind: 'drag', key: 'night-rubbing:hint', when: () => mode === 'play', played: unlocked > 1, delay: 2200, reach: 38, label: t('deep.hint') });
+// manual: a hover or a bare tap does not put the help away; the first stroke that marks the paper does (review 2026-12-07 F16).
+help = hint(field, { kind: 'drag', key: 'night-rubbing:hint', when: () => mode === 'play', played: unlocked > 1, delay: 2200, reach: 38, label: t('deep.hint'), manual: true });
 rec.notice(el('cabinet'));
 rec.toggle(el('paused').firstElementChild);
 window.rubbingState = () => ({ screen: mode, v: V, level: s.level, unlocked, sound: soundOn, coverage: s.coverage, goal: s.goal,

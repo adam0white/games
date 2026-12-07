@@ -11,6 +11,18 @@ import { assertHomeLinks } from '../../kit/check/home-link.mjs';
 import { createPlate, createSheet } from './sim.js';
 import { PLATES, dailySpec } from './plates.js';
 import { plan, play, rate } from './plan.js';
+import { FINDS, findsFor } from './finds.js';
+
+// F9 of the 2026-12-07 review: a find appended later leaves every plate's (and so every past daily's) finds as they were.
+{
+  const pinned = ['belemnite,cone,snail', 'clam,brachiopod,ossicle', 'leaf,coral,vertebra', 'wing,tooth,track', 'snail,belemnite,cone',
+    'ossicle,clam,brachiopod', 'vertebra,leaf,coral', 'track,wing,tooth', 'cone,snail,belemnite', 'brachiopod,ossicle,clam', 'coral,vertebra,leaf', 'tooth,track,wing'];
+  const finds = () => PLATES.slice(0, 12).map((_, i) => findsFor(i + 1).map(f => f.id).join(','));
+  assert.deepEqual(finds(), pinned, 'finds per plate');
+  FINDS.push({ id: 'zz-appended', taxon: '', lines: [] });
+  assert.deepEqual(finds(), pinned, 'an appended find moves nothing');
+  FINDS.pop();
+}
 import { answerLab, allowLocalSend, withAgent, assertNotice, assertRun, assertNoLeak, assertOffSendsNothing, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -30,7 +42,7 @@ await mkdir(shots, { recursive: true });
 function allowed(url) {
   return url === path || url === away || url === notes || url === '/favicon.ico'
     || /^\/small\/night-rubbing\/[\w.-]+$/.test(url)
-    || /^\/kit\/(?:audio|daily|daycard|drag|friend|fx|hint|home|i18n|lab|music|pause|save|screens|seed|share|stick|zoom)\.js$/.test(url);
+    || /^\/kit\/(?:audio|daily|daycard|drag|friend|fx|hint|home|i18n|lab|music|pause|save|screens|seed|settings|share|stick|zoom)\.js$/.test(url);
 }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const server = createServer(async (request, response) => {
@@ -400,6 +412,122 @@ async function deeper({ name, device }, browser) {
   } finally { await context.close(); }
 }
 
+// Review fixes of 2026-12-07 (review games__w2-small-night-rubbing F1, F2, F4, F6, F11, F12, F16).
+async function reviewFixes({ device }, browser) {
+  const context = await browser.newContext(devices[device]);
+  const errors = [];
+  await answerLab(context, origin);
+  await context.addInitScript(() => { localStorage.setItem('kit:lang', 'en'); localStorage.setItem('night-rubbing:hint', '1'); });
+  const open = async q => {
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(origin + path + q);
+    await page.waitForFunction(() => window.rubbingState, null, { timeout: 30000 });
+    return page;
+  };
+  const tap = (page, selector) => page.locator(selector).first().click({ force: true });
+  const rub = async (page, keys = ['ArrowRight', 'ArrowRight']) => { await page.focus('#field'); for (const key of keys) await page.keyboard.press(key); };
+  const reset = async () => { const page = await open(''); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('kit:lang', 'en'); localStorage.setItem('night-rubbing:hint', '1'); }); await page.close(); };
+  // F1: leaving a daily that has been rubbed for plate 1 opens plate 1 without an error, on both pages.
+  for (const q of ['', '?v=classic']) {
+    await reset();
+    const page = await open(q);
+    await tap(page, '#daily'); await rub(page);
+    await tap(page, '#collection button');
+    const s = await state(page);
+    assert.equal(s.daily, null, q + ' the first tap on plate 1 leaves the daily');
+    assert.equal(s.level, 1, q + ' plate 1 is open');
+    await page.close();
+  }
+  // F12: tapping the open daily again keeps the rubbing.
+  await reset();
+  { const page = await open('');
+    await tap(page, '#daily'); await rub(page);
+    const before = (await state(page)).distance;
+    await tap(page, '#daily');
+    assert.ok(before > 0 && (await state(page)).distance === before, 'a second daily tap keeps the sheet');
+    await page.close(); }
+  // F11: a restart in name gives back all four answers.
+  await reset();
+  { const page = await open('?v=name');
+    const right = await page.evaluate(async () => (await import('./words.js')).WORDS.en['plate.scallop']);
+    await rub(page, ['ArrowRight']); await tap(page, '#next');
+    for (let n = 0; n < 3; n++) {
+      const buttons = page.locator('#choices button:not([disabled])');
+      for (let k = 0; k < await buttons.count(); k++) if ((await buttons.nth(k).innerText()).trim().split('\n').pop() !== right) { await buttons.nth(k).click({ force: true }); break; }
+    }
+    await tap(page, '#choose-back'); await tap(page, '#pause'); await tap(page, '#restart');
+    await rub(page, ['ArrowRight']); await tap(page, '#next');
+    assert.equal(await page.locator('#choices button:not([disabled])').count(), 4, 'restart restores every answer');
+    await page.close(); }
+  // F6: a classic proof of plate 1 leaves the name sheet blank.
+  await reset();
+  { const page = await open('');
+    await page.evaluate(() => {
+      const bytes = new Uint8Array(240 * 280).fill(200); let b = '';
+      for (let i = 0; i < bytes.length; i += 4096) b += String.fromCharCode(...bytes.subarray(i, i + 4096));
+      localStorage.setItem('night-rubbing:proof:1', JSON.stringify({ grain: 19606, marks: btoa(b), coverage: 0.8, distance: 900, red: false }));
+      localStorage.setItem('night-rubbing:print:1', JSON.stringify({ grain: 19606, marks: btoa(b), coverage: 0.8, distance: 700, red: false, v: 'survey' }));
+      localStorage.setItem('night-rubbing:print:1:craft', JSON.stringify({ grain: 19606, marks: btoa(b), coverage: 0.8, distance: 500, red: false, v: 'craft' }));
+    });
+    await page.close();
+    const name = await open('?v=name');
+    const s = await state(name);
+    assert.ok(s.distance === 0 && s.touched === 0, 'name starts blank despite a proof');
+    await name.close();
+    // F2: each way reads its own print (survey from the older shared key, craft from its own key).
+    for (const [q, distance] of [['', 700], ['?v=craft', 500]]) {
+      const page = await open(q);
+      assert.equal((await state(page)).distance, distance, (q || 'survey') + ' reopens its own print');
+      await page.close();
+    } }
+  // F4: a second tab finishing the same daily keeps the best and counts every try; an older day never replaces a newer one.
+  // The day is pinned (2026-12-03 is the fern, stable-picks) and answers are matched by their whole label.
+  const day = '2026-12-03';
+  const label = (page, text) => page.locator('#choices button:not([disabled])', { has: page.locator('span:not(.silhouette)', { hasText: new RegExp('^' + text + '$') }) });
+  const nameDaily = async (page, answer, wrongFirst) => {
+    await tap(page, '#daily'); await rub(page, ['ArrowRight']); await tap(page, '#next');
+    for (let n = 0; n < wrongFirst; n++) {
+      const buttons = page.locator('#choices button:not([disabled]) span:not(.silhouette)');
+      for (let k = 0; k < await buttons.count(); k++) if ((await buttons.nth(k).innerText()) !== answer) { await buttons.nth(k).click({ force: true }); break; }
+    }
+    await label(page, answer).first().click({ force: true });
+    await page.waitForFunction(() => window.rubbingState().lifted);
+  };
+  const seedDaily = async daily => { const page = await open(''); await page.evaluate(d => localStorage.setItem('night-rubbing:deep', JSON.stringify({ v: 1, survey: {}, name: {}, craft: {}, finds: {}, daily: d })), daily); await page.close(); };
+  const savedDaily = page => page.evaluate(() => JSON.parse(localStorage.getItem('night-rubbing:deep')).daily);
+  await reset();
+  { await seedDaily({ day, v: 'name', stars: 1, tries: 1 });
+    const [a, b] = [await open('?v=name&date=' + day), await open('?v=name&date=' + day)];
+    const answer = await a.evaluate(async day => (await import('./words.js')).WORDS.en['plate.' + (await import('./plates.js')).dailySpec(day).plate], day);
+    assert.equal(answer, 'Fern frond');
+    await nameDaily(a, answer, 0); await nameDaily(b, answer, 2);
+    const saved = await savedDaily(b);
+    assert.deepEqual([saved.day, saved.stars, saved.tries], [day, 3, 3], 'two tabs: the best result stays and both tries count');
+    await a.close(); await b.close(); }
+  await reset();
+  { await seedDaily({ day: '2026-12-04', v: 'name', stars: 2, tries: 1 });
+    const page = await open('?v=name&date=' + day);
+    await nameDaily(page, 'Fern frond', 0);
+    assert.deepEqual(await savedDaily(page), { day: '2026-12-04', v: 'name', stars: 2, tries: 1 }, 'an older day leaves the newer record');
+    await page.close(); }
+  // F16: a hover over the sheet keeps the first-use help; the first stroke that marks the paper retires it.
+  { const fresh = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await answerLab(fresh, origin);
+    const page = await fresh.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(origin + path + '?lang=en');
+    await page.waitForFunction(() => window.rubbingState, null, { timeout: 30000 });
+    const box = await page.locator('#field').boundingBox();
+    for (let i = 0; i <= 20; i++) await page.mouse.move(box.x + box.width * (0.2 + i * 0.03), box.y + box.height / 2);
+    assert.equal(await page.evaluate(() => localStorage.getItem('night-rubbing:hint')), null, 'a hover keeps the help');
+    await rub(page);
+    assert.equal(await page.evaluate(() => localStorage.getItem('night-rubbing:hint')), '1', 'a stroke retires the help');
+    await fresh.close(); }
+  assert.deepEqual(errors, [], 'no page errors in the review checks');
+  await context.close();
+}
+
 async function run({ name, engine, device }) {
   const browser = await engine.launch({ headless: true });
   try {
@@ -647,6 +775,7 @@ async function run({ name, engine, device }) {
     assert.deepEqual(unexpected, [], 'external requests or recording');
     await recording({ name, engine, device }, browser);
     await deeper({ name, engine, device }, browser);
+    await reviewFixes({ name, engine, device }, browser);
     console.log(JSON.stringify({ device, input: kind, results, firstPrintError, finalPrintError, darkenedHingePixels, retouchError, errorCount: errors.length, unexpectedRequests: unexpected.length }));
   } finally {
     await browser.close();
