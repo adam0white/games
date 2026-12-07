@@ -1,6 +1,6 @@
 // A solver that reads only what the player sees: the traced rays and the receivers on the rail.
 // Used by bots.mjs (every level and many daily benches) and by the page to work out the daily bench's par.
-import { BANDS, controlsOf, distanceAngle, trace } from './bench.js';
+import { BANDS, controlsOf, distanceAngle, fed, trace } from './bench.js';
 
 // How far the rays are from feeding every receiver; 0 means every receiver is fed (a moving receiver counts as fed
 // when the ray lies on its path, since it will pass).
@@ -79,4 +79,24 @@ export function par(level, targets, start, answer = null) {
 function* subsets(list, size, from = 0, acc = []) {
   if (acc.length === size) { yield acc.slice(); return; }
   for (let i = from; i < list.length; i++) { acc.push(list[i]); yield* subsets(list, size, i + 1, acc); acc.pop(); }
+}
+
+// Par as play judges it (2026-12-07 review): `par` searches with 80% of each receiver's window, so a bench that one control
+// can clear at the full window the game accepts showed par 2. This checks each control alone at every dial tick the page
+// offers (0 to 1000), with the play rule, and returns par 1 when one of them feeds every receiver. Receivers that swing
+// keep the solver's answer. The daily uses it from PLAY_PAR_FROM (main.js) so days before keep the par they showed.
+export const TICKS = 1000;
+export function playPar(level, targets, start, answer = null) {
+  const found = par(level, targets, start, answer);
+  if (found.par < 2 || targets.some(target => target.swing)) return found;
+  const n = controlsOf(level).length;
+  for (let c = 0; c < n; c++) {
+    const v = start.slice();
+    for (let tick = 0; tick <= TICKS; tick++) {
+      v[c] = tick / TICKS;
+      const { rays } = trace(level, v);
+      if (targets.every(target => fed(target, rays))) return { par: 1, values: v.slice(), moved: [c] };
+    }
+  }
+  return found;
 }

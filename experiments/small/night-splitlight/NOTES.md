@@ -1,5 +1,21 @@
 # Splitlight
 
+## 2026-12-07 — review fixes
+
+From the 2026-12-07 review. Each was reproduced on main first (headless Chromium at 390 × 844, or Node), then rerun here.
+
+- A tab opened on an earlier day no longer writes over a later day's daily result. Today, pressed after viewing a shared bench, opens the real UTC day at that moment.
+- A lost `:best` or `:done` write on a finished plate now shows the session-only notice, as a lost `:plate` did.
+- A press that moves under 6 px is a tap: it picks a part and moves nothing. A still press no longer starts the clock or the run. A gesture belongs to the pointer that began it, so a second finger lifting does not add a turn.
+- A long frame is exposed in 1/60 s steps (`bench.exposeFor`), so a stall cannot grant or erase plate 16's swinging receiver.
+- Par follows the play rule (`solver.playPar`): a bench that one control clears at the full window the game accepts has par 1. Plate 17 is now par 1. The daily uses it from `PLAY_PAR_FROM` (2026-12-10); earlier days keep the par they showed (2026-12-08 would have changed).
+- The drawing trace uses 16 or 26 lights, which include the six rule colours, so a lit receiver always has a drawn ray in it.
+- The dial's read-aloud value follows the selected part.
+- With reduced motion a still bench or a result card is painted only when something changes (it was 120 paints a second).
+- Share with no share sheet and no clipboard shows the text and link in a box to copy.
+
+`bots.mjs` pins the frame partition, plate 17's par, the 2026-12-08 one-control clear and the drawn ray. Not changed: the bench generator, the 365-day bot run (par 2 by the solver), any daily pick.
+
 ## 2026-11-26 — exposure you can feel, and a reason to go on
 
 - A colour landing on a receiver throws a small spray of sparks in that colour and a short buzz (`navigator.vibrate`, where the phone has it).
