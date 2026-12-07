@@ -582,4 +582,9 @@ window.pourState = (details = true) => {
   return view;
 };
 window.pourPerf = () => ({ intervals: frameSamples.slice(), work: workSamples.slice() });
-if (query.get('daily') === '1') $('daily').click();
+// A daily link starts the daily at once only for a player who has poured here. A first visit stays on the menu with the
+// daily chosen, the switch beside the notice, and the Daily button as its Start (lab-7rr, as Seed Sling since PR 703).
+if (query.get('daily') === '1') {
+  if (save.tries > 0) $('daily').click();
+  else { rec.toggle($('menu').firstElementChild); $('daily').focus({ preventScroll: true }); }
+}

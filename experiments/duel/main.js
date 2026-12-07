@@ -371,6 +371,15 @@ function openFriend(code, role) {
   link.f.open(code);
   friendState(link.f.state);
 }
+let inviteNotice = false;
+function invitedTo(code) {
+  closeLink(); s = null; solo = null;
+  $('fHost').hidden = true; $('fCode').textContent = ''; $('fNote').textContent = ''; $('fStatus').textContent = '';
+  $('fJoin').value = code; $('fFallback').hidden = true;
+  screen = 'friend'; show('friend');
+  if (!inviteNotice) { inviteNotice = true; rec.notice($('fJoinForm')); rec.toggle($('fJoinForm')); }
+  $('fJoinGo').focus({ preventScroll: true });
+}
 function closeLink() {
   if (link) { link.f.leave(); link = null; }
   flip = false; useMath(Math); $('wait').hidden = true;
@@ -1139,5 +1148,8 @@ window.duelState = () => {
 
 applyWords();
 menu();
-{ const code = codeFromLink(); if (code) openFriend(code, 'guest'); } // a friend's link joins their room
+// A friend's link joins their room. A first visit (no match played on this phone) stops on the friend card with the room's
+// code in the Join field, the recording notice and its switch beside it: Join opens the room, and a waiting host's match
+// and the recorder start only after that tap (lab-7rr; before, the guest played without seeing the menu or the notice).
+{ const code = codeFromLink(); if (code) { if (save.matches > 0) openFriend(code, 'guest'); else invitedTo(code); } }
 requestAnimationFrame(frame);

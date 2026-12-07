@@ -19,7 +19,8 @@ function page() {
   const store = (m = new Map()) => ({ getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) });
   const on = {}, docOn = {}, fields = [];
   const el = (tagName = 'DIV', props = {}) => {
-    const e = { tagName, nodeType: 1, style: {}, children: [], attrs: {}, isConnected: true, textContent: '', listeners: {}, parent: null, ...props,
+    const e = { tagName, nodeType: 1, style: {}, children: [], attrs: {}, isConnected: true, textContent: '', listeners: {}, parent: null, hidden: false, ...props,
+      checkVisibility() { for (let x = e; x; x = x.parent) if (x.hidden) return false; return e.isConnected; },
       append(...c) { for (const x of c) { if (x && typeof x === 'object') x.parent = e; e.children.push(x); } }, remove() { e.removed = true; },
       setAttribute(k, v) { e.attrs[k] = v; }, getAttribute(k) { return e.attrs[k] ?? null; },
       addEventListener(t, f) { e.listeners[t] = f; }, querySelector: () => null,
@@ -324,7 +325,7 @@ test('nothing is traced before the notice or while recording is off; a run that 
 });
 
 test('known bad case: a lab.js that keeps a run begun while off fails it', async () => {
-  const broken = mutate('const dark = !allowed();', 'const dark = false;');
+  const broken = mutate('dark = !allowed() || (!unseen && !seen());', 'dark = false;');
   await assert.rejects(async () => { const { seen } = await switching(broken); assert.ok(!JSON.stringify(seen).includes('before_consent_479'), 'not sent'); }, /not sent/);
 });
 

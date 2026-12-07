@@ -1523,5 +1523,7 @@ show('menu');
 // A link with a code (?room=CODE). A phone that has never sat at that table is invited: it sees the invited screen and
 // joins with one tap. A phone that has (a reload, the same link again) goes straight back to its seat.
 const fromLink = codeFromLink();
-if (fromLink && invited(fromLink)) { invite = fromLink; made = false; show('link'); linkScreen(); }
+// The invited screen carries the recording notice and its switch, so a guest sees them before Join (lab-7rr: the guest
+// never sees the menu, where the notice is).
+if (fromLink && invited(fromLink)) { invite = fromLink; made = false; show('link'); linkScreen(); rec.notice($('link').firstElementChild); rec.toggle($('link').firstElementChild); }
 else if (fromLink) { const tab = tabStore.read(fromLink); mode = 'two'; made = tab ? tab.made : null; hideNow = !!tab?.hide; lastMode('two'); show('link'); link.join(fromLink); linkScreen(); }

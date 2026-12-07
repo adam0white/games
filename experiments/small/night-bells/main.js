@@ -37,6 +37,7 @@ if (old && typeof old === 'object') {
   if (Object.hasOwn(palettes,old.look)) save.look = old.look;
 }
 if (Object.hasOwn(palettes,query.get('look'))) save.look = query.get('look');
+const played = save.tries > 0; // read at load: has this device started a run here before
 const more = { v:1, stars:Array(LEVELS - CLASSIC).fill(0) };
 const oldMore = readJson(MORE);
 if (oldMore && Array.isArray(oldMore.stars)) more.stars = more.stars.map((_,i) => starOk(oldMore.stars[i]));
@@ -586,7 +587,12 @@ window.bellsState = () => ({
 if (query.get('test') === '1') window.bellsPicture = async () => { const p = picture || await makePicture(); if (!p) return null; return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(p); }); };
 if (query.get('test') === '1') window.bellsAdvance = seconds => { if (mode === 'play') { for (let i = 0; i < Math.ceil(Math.min(120, Math.max(0, seconds)) / DT) && mode === 'play'; i++) update(); } return window.bellsState(); };
 applyPalette(); menu(); requestAnimationFrame(frame);
-if (query.get('daily') === '1') $('daily').click();
-
 // The notice is on the menu card, seen before Play; the switch is on the pause card.
 rec.notice($('menu').firstElementChild); rec.toggle($('paused').firstElementChild);
+// A daily link (Today, a shared day card) starts the daily at once only for a player who has played here. A first visit
+// stays on the menu with the daily chosen, the switch beside the notice, and the Daily button as its Start: the clock and
+// the recorder start on that tap (lab-7rr; before, the link started play behind the hidden menu and its notice).
+if (query.get('daily') === '1') {
+  if (played) $('daily').click();
+  else { rec.toggle($('menu').firstElementChild); $('daily').classList.add('chosen'); $('daily').focus({ preventScroll: true }); }
+}
