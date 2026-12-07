@@ -21,7 +21,8 @@ import { tmpdir } from 'node:os';
 
 const args = process.argv.slice(2), opt = (n, d) => args.find(a => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const URL0 = args.find(a => /^https?:/.test(a)) ?? 'https://play.adamwhite.work/lantern/?src=fw';
-const OUT = resolve(opt('out', join(tmpdir(), 'playtest-fresh-link'))) // screenshots and a JSON log per browser; outside the repository, ONLY = opt('only', '');
+// Screenshots and a JSON log per browser go outside the repository.
+const OUT = resolve(opt('out', join(tmpdir(), 'playtest-fresh-link'))), ONLY = opt('only', '');
 const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
 const { webkit, chromium } = require('playwright');
 const STALL_MS = 15000, RUN_LIMIT = 12, TIME_LIMIT = 12 * 60e3;
