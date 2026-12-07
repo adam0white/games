@@ -892,6 +892,7 @@ import { marks as modMarks } from './mods/draw.js?v=7';
 import { seenTracker } from './seen.js?v=1';
 const seen2d = seenTracker();
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
+import { askOnce } from '../kit/ask.js'; // the one end-of-session question for a new browser (stranger playtests, 2026-12-07)
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
@@ -1296,6 +1297,8 @@ function show(name) {
   }
   if (name === 'menu' && !booting) menuSeen = true;
   if (name === 'menu') { briefNotice(); sideOffer(); menuRoom(); }
+  if (name === 'card' && !paused && !playing && endedRun && (endedWon || runsEnded >= 3)) stopAsk?.maybe(endedWon ? 'dawn' : 'runs');
+  else if (name === 'menu' && !playing && runsEnded) stopAsk?.maybe('menu');
   if ((name === 'menu' || name === 'mode') && !playing) dropRun(); // a run's history entry goes when its menu comes, so Back from the menu leaves the page
   const menuDare = name === 'menu' && dare;
   if (menuDare) {
@@ -1863,6 +1866,7 @@ function tutorMeter(tip = $('tip')) {
   meter.style.setProperty('--done', `${Math.round(steerProgress(tutor) * 100)}%`);
 }
 function tutorEnd(why = 'done') {
+  endedRun = false;
   if (paused) snd.release();
   paused = false; keys.clear(); clearTutorHelp();
   rec.end(why, { mode: 'tutorial', night: 0, repeats: [...tutor.repeats] });
@@ -1881,6 +1885,9 @@ let practiceFinished = false, firstRun = false;
 // it, and the first catch flies to the flame bar. A returning player (any save) never sees any of it. No new storage key.
 const freshVisit = newcomer();
 let fedOnce = false, reedRuns = 0, reedOn = false, halfArmed = false;
+// Stranger playtests (docs/playtest/README.md): "What almost made you stop?", once, for a browser that opened with no save, after its
+// first session ends: on the card of a dawn, on the third run's card, or on the menu after leaving a run. Never in a run or after practice.
+let stopAsk = null, runsEnded = 0, endedWon = false, endedRun = false;
 const lessonRun = () => freshVisit && !fedOnce;
 const focusQuiet = el => { try { el.focus({ preventScroll: true }); } catch { /* a detached element */ } };
 // A side mode's first start says in one line what it is (round six, 2026-12-01: a blind player met the Tower's banks as a lost heart,
@@ -2152,6 +2159,7 @@ function finish() {
   const embersCaught = s.taken, openBefore = UNLOCK.filter(id => modeRow(id) && modeOpen(id)), modsBefore = Mods.MODS.filter(m => modOpen(m.id)).map(m => m.id), dawnsBefore = dawnsReached();
   const paid = s.over === 'dawn' && !tower && !endless && !mod && !s.dare && reborn ? 10 * Math.min(5, reborn) : 0; s.taken += paid; // a reborn night pays more at dawn
   playing = false; ended = performance.now(); steer.drop(); pads.drop();
+  runsEnded++; endedWon = s.over === 'dawn'; endedRun = true;
   if (mod?.started?.() === false) s.banked = 0; else bankRun(LEAST);
   riverSend();
   $('rival').hidden = true;
@@ -2924,6 +2932,7 @@ $('skipCrash').addEventListener('click', () => {
 });
 // The same recording switch is reachable before play and on the pause card.
 const rec = lab('lantern'), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
+stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
 hubLink('#menuTools', { lang }); hubLink('#resultActions', { lang });
 // Settings (kit/settings.js; owner, 2026-11-27: more options, each with a default, and count who changes them). river: 'gentle' is the
@@ -3544,6 +3553,7 @@ if (recording) { const input = recording.querySelector('input'), copy = document
 $('toMenu').addEventListener('click', () => {
   if (paused) {
     rec.end('quit', { mode: mode(), night: runNightNumber(), reached: Math.floor(pct() * 100), embers: s.taken, hearts: s.hearts, ...(tutor ? { repeats: [...tutor.repeats] } : {}) });
+    if (!tutor) runsEnded++;
     paused = false;
     playing = false;
     if (!tutor && mod?.started?.() !== false) { bankRun(); unshownLeft += s.banked; }
