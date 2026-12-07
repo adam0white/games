@@ -9,7 +9,16 @@ import { humanToken } from './human-check.js';
 
 const $ = id => document.getElementById(id);
 const { t, lang, setLang, apply } = words(tables);
-let lobby = null, publicLobby = {}, pollTimer, generation = 0, busy = false, following = false;
+// `following`: this tab queued, invited or claimed, so it enters the assigned match by itself. Other tabs that see
+// the same ticket show Resume instead (F2). Kept per tab in sessionStorage, so a reload of that tab still follows.
+const FOLLOW_KEY = 'haul:lobby-follow';
+let lobby = null, publicLobby = {}, pollTimer, generation = 0, busy = false, following = (() => {
+  try { return sessionStorage.getItem(FOLLOW_KEY) === '1'; } catch { return false; }
+})();
+function follow(on) {
+  following = on;
+  try { if (on) sessionStorage.setItem(FOLLOW_KEY, '1'); else sessionStorage.removeItem(FOLLOW_KEY); } catch { /* memory only */ }
+}
 let initialized = false, offline = false, entering = false, noticeSeen = false, lastProfile = null;
 let message = '', game, practiceFrame, settingsDraw, settings, recorder;
 let resetProbes = 0, doorPicker = false, arenaFallback = false, tab = '', drawnHome;
@@ -374,7 +383,7 @@ async function refresh() {
     if (generation !== current) return;
     if (message !== 'offerChanged' || !next?.match) message = lobby?.invite && !next?.invite && !next?.match ? 'expired' : '';
     lobby = next; publicLobby = publicState; initialized = true; offline = false;
-    if (next?.queued || next?.invite) following = true;
+    if (!next?.queued && !next?.invite && !next?.match) follow(false);
     draw();
     if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
     else if (arenaFallback && next?.queued && next.offer?.rated && !practiceFrame) {
@@ -405,7 +414,7 @@ async function act(action, body = {}) {
   ++generation;
   busy = true; message = '';
   clearTimeout(pollTimer);
-  if (action === 'cancel') following = false;
+  if (action === 'cancel') follow(false);
   const autoOffer = action === 'fallback' && arenaFallback;
   if (action === 'join') arenaFallback = home() === 'arena';
   else if (action === 'cancel' || action === 'fallback') arenaFallback = false;
@@ -423,17 +432,17 @@ async function act(action, body = {}) {
     }
     if (action === 'profile') message = 'saved';
     if (action === 'claim') clearLink();
-    if (playing) following = true;
+    if (playing) follow(true);
     if (lobby.match && following &&
         (lobby.match.kind !== 'bot' || action === 'challenge' || action === 'fallback')) await enter(lobby.match);
   } catch (error) {
     // A lost response may have created a ticket or match. Read before offering a retry.
-    if (error.message === 'offerChanged') following = false;
+    if (error.message === 'offerChanged') follow(false);
     try {
       lobby = await api('status');
       message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'profileChanged', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
       if (action === 'claim' && (lobby?.match || message === 'unavailable')) clearLink();
-      if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) following = true;
+      if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) follow(true);
       if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
     } catch { offline = true; }
   } finally { busy = false; draw(); schedule(); }
@@ -509,7 +518,7 @@ $('queue-practice').onclick = () => {
   if (practiceFrame) stopQueuePractice();
   else {
     noticeSeen = canRecord() || noticeSeen;
-    following = true;
+    follow(true);
     const url = playURL();
     url.searchParams.set('queued', '1');
     rememberPlayNotice('practice', canRecord());
@@ -668,7 +677,7 @@ async function enter(match) {
       location.reload();
       return;
     }
-    following = entering = false;
+    follow(false); entering = false;
     $('duels').hidden = false;
     message = 'gameError';
     draw(); schedule();

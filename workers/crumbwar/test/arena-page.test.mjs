@@ -161,7 +161,7 @@ const playHTML = readFileSync(new URL('../public/haul/play/index.html', import.m
 const flush = () => new Promise(resolve => setImmediate(resolve));
 let pageCount = 0;
 async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false, board = [], bots,
-  home, now = Date.now(), resetInMs = 1000, saved = {}, recordEvent, turnstile, first = '0' } = {}) {
+  home, now = Date.now(), resetInMs = 1000, saved = {}, recordEvent, turnstile, first = '0', session = new Map() } = {}) {
   const doc = parsePage(lobbyHTML), get = id => doc.querySelector('#' + id);
   doc.documentElement = doc.querySelector('html');
   doc.body = doc.querySelector('body');
@@ -178,7 +178,6 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
   // These tests describe the home every returning guest sees; first: '' gives a brand-new guest's one-button visit.
   if (first) url.searchParams.set('first', first);
   if (incoming) url.hash = '#invite=' + crypto.randomUUID();
-  const session = new Map();
   globals(t, {
     sessionStorage: { setItem: (k, v) => session.set(k, v), getItem: k => session.get(k) ?? null, removeItem: k => session.delete(k) },
     ...(recordEvent && { recordEvent }),
@@ -640,6 +639,35 @@ test('an assigned rival replaces embedded practice after polling a restored tick
   assert.deepEqual(p.get('queue-game').children, []);
   assert.equal(p.sockets.length, 1);
   assert.equal(p.get('duels').hidden, true);
+});
+
+test('F2: a tab that only sees another tab\'s queue shows Resume and does not take the seat', async t => {
+  const p = await page(t, 'en', { reloadQueue: true });
+  p.snap.queued = false;
+  p.snap.match = { kind: 'ranked', id: crypto.randomUUID() };
+  await p.poll();
+  assert.equal(p.sockets.length, 0);
+  assert.deepEqual(p.actions(), [tables.en.resume]);
+  await p.press('resume');
+  assert.equal(p.sockets.length, 1, 'an explicit Resume still enters');
+});
+
+test('F2: pressing Play marks only this tab as the one that follows the queue', async t => {
+  const session = new Map();
+  const p = await page(t, 'en', { session });
+  await p.press('ranked');
+  assert.equal(session.get('haul:lobby-follow'), '1');
+  await p.press('cancel-queue');
+  assert.equal(session.has('haul:lobby-follow'), false);
+  assert.deepEqual(p.bodies.at(-1), ['cancel', { queue: true }]);
+});
+
+test('F2: the tab that queued still enters by itself after a reload', async t => {
+  const p = await page(t, 'en', { reloadQueue: true, session: new Map([['haul:lobby-follow', '1']]) });
+  p.snap.queued = false;
+  p.snap.match = { kind: 'ranked', id: crypto.randomUUID() };
+  await p.poll();
+  assert.equal(p.sockets.length, 1);
 });
 
 test('a profile response cannot open a bot match reserved on another tab', async t => {
