@@ -123,10 +123,18 @@ test('mutation: with the time or seed check taken out of proof.mjs, the forged s
 
 test('replay cost: the longest proof the bounds allow', () => {
   // The route's throws, the last one at the tick cap: about PROOF.ticks sim steps, most of them idle aiming.
-  const t = player(garden, route, 0).p.t, last = t.length - 1, shift = PROOF.ticks - t[last][0];
+  // The shift is whole wind and bird cycles (CYCLE), so the route still wins with the last throw that late.
+  const t = player(garden, route, 0).p.t, last = t.length - 1, shift = Math.floor((PROOF.ticks - t[last][0]) / CYCLE) * CYCLE;
   const s = create(garden, { extra: PROOF.extra }); let worst = 0;
   const long = { d: DAY, t: t.map((x, i) => (i === last ? [x[0] + shift, ...x.slice(1)] : x)) };
-  for (let k = 0; k < 3; k++) { const t0 = performance.now(); judge(garden, long, 1); worst = Math.max(worst, performance.now() - t0); }
+  // The long proof is a real win (review 2026-12-07: the score was 1, so a judge that refused it at once passed the timing).
+  // Each timed judge must finish the whole replay and accept the score that replay earns.
+  const full = replay(garden, long.t);
+  assert.ok(full && full.won && full.ticks >= PROOF.ticks - CYCLE, `the long proof wins at the tick cap (${full?.ticks} ticks, won ${full?.won}, cycle ${CYCLE})`);
+  for (let k = 0; k < 3; k++) {
+    const t0 = performance.now(), out = judge(garden, long, full.best); worst = Math.max(worst, performance.now() - t0);
+    assert.deepEqual(out, { why: '', ticks: full.ticks }, 'the judge replayed all of it and accepted');
+  }
   console.log(`replay of ${PROOF.ticks} ticks: ${worst.toFixed(0)} ms (worst of 3)`);
   assert.ok(worst < 2000, `${worst.toFixed(0)} ms`);
   assert.ok(s.left.d >= 2);

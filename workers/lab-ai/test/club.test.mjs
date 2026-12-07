@@ -51,7 +51,7 @@ const read = (env, code, now = DAY1, opts = {}) => call(env, `/lab-api/club/${co
 let runs = 0;
 async function publicDaily(env, id, n, s, at = DAY1) {
   const r = RUNID(++runs), board = env.BOARD.get('lantern-daily'), day = new Date(at).toISOString().slice(0, 10);
-  assert.equal(board.start(r, at - 600_000).ok, true);
+  assert.equal((await board.start(r, at - 600_000)).ok, true);
   const out = await board.put({ id, n, s, r }, at, true, day, 18, 'lantern-daily');
   assert.equal(out.ok, true, JSON.stringify(out));
   return r;
@@ -282,4 +282,44 @@ test('a failed read during a leave is an error, not an empty club: members, scor
   assert.equal(s.wiped, undefined, 'nothing was deleted'); assert.equal(s.alarm, alarm, 'the expiry alarm stays');
   assert.deepEqual((await read(env, code, DAY1 + 1)).body.members, 2);
   assert.equal(clubExists({ exec: () => { throw new Error('no such table: club_meta'); } }), false, 'an object with no club is still "no club"');
+});
+
+// Review 2026-12-07 F2: a club that fails to take the row away fails the whole removal, so the page keeps the id queued.
+test('stop sharing: a club that fails to remove makes the answer a 503, and the retry clears both clubs', async () => {
+  const env = fakeEnv();
+  const a = (await call(env, '/lab-api/club/new', { name: 'A', k: KEY(1) })).body.code, b = (await call(env, '/lab-api/club/new', { name: 'B', k: KEY(1) })).body.code;
+  const r = await publicDaily(env, ID(1), 'Ada', 500);
+  assert.deepEqual((await score(env, { id: ID(1), n: 'Ada', s: 500, r, c: [[a, KEY(1)], [b, KEY(1)]] })).body.kept, [a, b].sort());
+  const clubB = env.BOARD.get(`club:${b}`), real = clubB.clubRemove;
+  let fail = 1; clubB.clubRemove = async (...args) => { if (fail-- > 0) throw new Error('fixture: one failed removal'); return real.apply(clubB, args); };
+  const first = await call(env, '/lab-api/club/remove', { id: ID(1), c: [a, b] });
+  assert.equal(first.status, 503, 'a failed club removal is not reported as done');
+  assert.deepEqual((await read(env, b)).body.rows.map(x => x.n), ['Ada'], 'the failing club still holds the row');
+  assert.equal((await call(env, '/lab-api/club/remove', { id: ID(1), c: [a, b] })).status, 200, 'the retry succeeds');
+  for (const c of [a, b]) assert.deepEqual((await read(env, c)).body.rows, [], c);
+});
+
+// Review 2026-12-07 F3: a copy the public board vouched for before the player stopped sharing can reach the club after the
+// removal. Both orders must end with the row absent, also when the object is rebuilt from its storage.
+test('stop sharing: a club copy that arrives after the removal does not put the row back', async () => {
+  const env = fakeEnv();
+  const code = (await call(env, '/lab-api/club/new', { name: 'Crew', k: KEY(1) })).body.code, club = env.BOARD.get(`club:${code}`);
+  const r = await publicDaily(env, ID(1), 'Ada', 500);
+  // Hold the copy after the public board vouched for it.
+  const realPut = club.clubPut; let release; const gate = new Promise(done => { release = done; });
+  club.clubPut = async (...args) => { await gate; return realPut.apply(club, args); };
+  const copy = score(env, { id: ID(1), n: 'Ada', s: 500, r, c: [[code, KEY(1)]] });
+  await new Promise(done => setTimeout(done, 10));
+  await env.BOARD.get('lantern-daily').remove(ID(1), DAY1 + 1000, '2026-11-30', 'lantern-daily');
+  assert.equal((await call(env, '/lab-api/club/remove', { id: ID(1), c: [code] }, {}, DAY1 + 1000)).status, 200);
+  release(); await copy;
+  assert.deepEqual((await read(env, code, DAY1 + 2000)).body.rows, [], 'the late copy wrote nothing');
+  // Rebuilt from storage: a fresh object on the same database still refuses the id.
+  const again = new Board({ storage: club.ctx.storage }, {});
+  assert.deepEqual(await again.clubPut({ g: 'lantern-daily', k: KEY(1), id: ID(1), n: 'Ada', s: 500 }, DAY1 + 3000), { ok: false, why: 'gone' });
+  // The record is swept with the day: the removal set an alarm for midnight UTC, and it deletes the id there.
+  assert.equal(club.ctx.storage.alarm, Date.parse('2026-12-01'), 'the removal arms the midnight sweep');
+  const realNow = Date.now;
+  try { Date.now = () => Date.parse('2026-12-01') + 1; await club.alarm(); } finally { Date.now = realNow; }
+  assert.deepEqual(club.ctx.storage.sql.exec('SELECT id FROM club_gone').toArray(), [], 'gone at midnight');
 });

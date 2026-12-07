@@ -69,7 +69,11 @@ function tables(sql) {
 // The storage, run inside the Durable Object against its SQLite. who: the address hash for the day; '' counts it.
 export function langAdd(sql, q, day, who) {
   tables(sql);
-  sql.exec('DELETE FROM lang_day WHERE day <> ?', day);
+  // The day only moves forward (review 2026-12-07): a request stamped before midnight UTC that arrives after the new day's
+  // first one is not counted (the player still sees "Thanks"), and never deletes the new day's limits.
+  const latest = sql.exec('SELECT MAX(day) AS d FROM lang_day').toArray()[0]?.d;
+  if (latest && latest > day) return { ok: true, counted: false };
+  sql.exec('DELETE FROM lang_day WHERE day < ?', day);
   const all = sql.exec("SELECT n FROM lang_day WHERE who = '*'").toArray()[0]?.n ?? 0;
   const mine = sql.exec('SELECT n FROM lang_day WHERE who = ?', who).toArray()[0]?.n ?? 0;
   if (all >= LANGREQ.daily || mine >= LANGREQ.perAddress) return { ok: true, counted: false };

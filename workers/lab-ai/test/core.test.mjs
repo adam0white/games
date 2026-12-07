@@ -205,3 +205,12 @@ test('daily cap: the counter on real SQLite keeps one row per day and drops old 
   assert.deepEqual(takeOne(sql, '2026-11-23', 2), { ok: true, n: 1 });
   assert.deepEqual(sql.exec('SELECT day, n FROM days').toArray().map(r => ({ ...r })), [{ day: '2026-11-23', n: 1 }]);
 });
+
+// Review 2026-12-07 F12: a call stamped before midnight UTC that arrives after the new day's first one.
+test('daily cap: a late call from the day before is counted against the new day, never against a fresh allowance', () => {
+  const sql = fakeSql();
+  assert.equal(takeOne(sql, '2026-11-22', 1).ok, true, 'day A');
+  assert.equal(takeOne(sql, '2026-11-23', 1).ok, true, 'day B');
+  assert.equal(takeOne(sql, '2026-11-22', 1).ok, false, 'a delayed day A call: B is spent, so it is refused');
+  assert.deepEqual(sql.exec('SELECT day, persona FROM calls').toArray().map(r => ({ ...r })), [{ day: '2026-11-23', persona: 1 }], 'one call counted for B');
+});

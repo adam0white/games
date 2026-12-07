@@ -134,6 +134,8 @@ function tables(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS seen (day TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (day, id))');
   // newby: new ids per address hash on this UTC day (BOARD.perAddressNew). Only today's rows are kept.
   sql.exec('CREATE TABLE IF NOT EXISTS newby (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who))');
+  // The ticket tables are swept, evicted and searched by time (review 2026-12-07): without these each ticket read every row.
+  for (const t of ['runs', 'done', 'gone']) sql.exec(`CREATE INDEX IF NOT EXISTS ${t}_t ON ${t} (t)`);
   // A board made before 2026-11-30 has a scores table without b. Add it once; the schema mark makes later calls skip this.
   if ((sql.exec("SELECT v FROM meta WHERE k = 'schema'").toArray()[0]?.v ?? '') !== '2') {
     // A new table has it already. Any other failure is thrown (sweep 2026-12-02): the mark is set only once the column exists.
@@ -210,7 +212,7 @@ export function boardAlarm(sql, seederFor, now = Date.now()) {
 // address hashes and the language requests' (langreq.mjs). On a daily board an older day's people and feed go too; meta.day
 // stays, so roll() still writes the new day's bots. All-time rows (a board's best scores, a club's members) are not touched.
 // day_key: the day's key for stored address values (core.mjs keyedTag); it goes with the day's rows (2026-12-02).
-const BY_DAY = ['seen', 'newby', 'days', 'club_scores', 'club_made', 'club_made_by', 'lang_day', 'day_key'], BY_AGE = ['runs', 'done', 'gone'];
+const BY_DAY = ['seen', 'newby', 'days', 'club_scores', 'club_gone', 'club_made', 'club_made_by', 'lang_day', 'day_key'], BY_AGE = ['runs', 'done', 'gone'];
 /** Delete what is past its keep and return when to look again (ms), or null. Creates no table. A failure throws, so the alarm is retried. */
 export function daySweep(sql, now) {
   const have = new Set(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray().map(r => r.name));
@@ -221,7 +223,8 @@ export function daySweep(sql, now) {
   if (daily && daily < today) { sql.exec('DELETE FROM scores WHERE b = 0'); sql.exec('DELETE FROM feed WHERE b = 0 AND t < ?', start); }
   const any = q => sql.exec(q).toArray().length > 0;
   let next = BY_DAY.some(t => have.has(t) && any(`SELECT 1 FROM ${t} LIMIT 1`)) || (daily && any('SELECT 1 FROM scores WHERE b = 0 LIMIT 1')) ? start + 86400_000 : null;
-  for (const t of ['done', 'gone']) { const first = have.has(t) ? sql.exec(`SELECT MIN(t) AS t FROM ${t}`).toArray()[0]?.t : null; if (first != null) next = Math.min(next ?? Infinity, first + keep + 1); }
+  // runs too (review 2026-12-07): an open ticket nobody used was swept only when something else woke the object.
+  for (const t of BY_AGE) { const first = have.has(t) ? sql.exec(`SELECT MIN(t) AS t FROM ${t}`).toArray()[0]?.t : null; if (first != null) next = Math.min(next ?? Infinity, first + keep + 1); }
   return next;
 }
 /** Sweep, then make sure the alarm comes by the next due time (or later, a club's idle expiry). replace: from the alarm

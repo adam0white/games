@@ -30,8 +30,8 @@ export function langLabel(button, cur, { globe = true } = {}) {
 }
 
 const WORDS = {
-  en: { ask: 'Request another language', title: 'Which language should we add?', field: 'Language', send: 'Send', cancel: 'Close', thanks: 'Thanks, noted.', fail: 'Could not send. Try again later.', hint: 'Only the language is recorded.', discord: 'Want your language? Ask in Discord' },
-  tr: { ask: 'Başka bir dil iste', title: 'Hangi dili ekleyelim?', field: 'Dil', send: 'Gönder', cancel: 'Kapat', thanks: 'Teşekkürler, not edildi.', fail: 'Gönderilemedi. Sonra yeniden dene.', hint: 'Yalnızca dil kaydedilir.', discord: 'Dilini mi istiyorsun? Discord\'da sor' },
+  en: { ask: 'Request another language', title: 'Which language should we add?', field: 'Language', send: 'Send', cancel: 'Close', thanks: 'Thanks, noted.', fail: 'Could not send. Try again later.', hint: 'Only the language is counted, with this page and the language it is in now. To limit repeats, a scrambled form of your address is kept until midnight UTC.', discord: 'Want your language? Ask in Discord' },
+  tr: { ask: 'Başka bir dil iste', title: 'Hangi dili ekleyelim?', field: 'Dil', send: 'Gönder', cancel: 'Kapat', thanks: 'Teşekkürler, not edildi.', fail: 'Gönderilemedi. Sonra yeniden dene.', hint: 'Yalnızca dil, bu sayfa ve sayfanın şu anki diliyle birlikte sayılır. Tekrarları sınırlamak için adresinin karıştırılmış bir biçimi UTC gece yarısına kadar tutulur.', discord: 'Dilini mi istiyorsun? Discord\'da sor' },
 };
 // Suggestions for the field, in the page's language. Any other name may be typed.
 const COMMON = {

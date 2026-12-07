@@ -45,7 +45,8 @@ export function tableMessage(text) {
   // v is the page's rules version; two pages with different rules must not share a table.
   if (q.t === 'hi' && only(['t', 'n', 'k', 'v']) && typeof q.n === 'string' && typeof q.k === 'string' && /^[A-Za-z0-9]{16,40}$/.test(q.k) && int(q.v, 1, 9999)) return { t: 'hi', n: shownName(q.n) || 'Friend', k: q.k, v: q.v };
   // i is the place in the game's move list the sender believes this move takes. m is the move: a few small integers.
-  if (q.t === 'm' && only(['t', 'i', 'm']) && int(q.i, 0, TABLE.moves - 1) && Array.isArray(q.m) && q.m.length >= 1 && q.m.length <= TABLE.ints && q.m.every(x => int(x, -TABLE.span, TABLE.span))) return { t: 'm', i: q.i, m: q.m };
+  // i may be TABLE.moves, one past the last place, so a move past the end gets its refusal (move: 'long') instead of silence.
+  if (q.t === 'm' && only(['t', 'i', 'm']) && int(q.i, 0, TABLE.moves) && Array.isArray(q.m) && q.m.length >= 1 && q.m.length <= TABLE.ints && q.m.every(x => int(x, -TABLE.span, TABLE.span))) return { t: 'm', i: q.i, m: q.m };
   if (q.t === 'again' && only(['t'])) return { t: 'again' };
   return null;
 }
@@ -60,6 +61,9 @@ export function sit(table, hi, on, seed, now) {
   if (table.v && table.v !== hi.v) {
     // A different rules version may not join people who are playing. Alone, it starts the table again on its own version.
     if (others) return { refuse: 'version' };
+    // Only a seat's own key may do that once moves are played (review 2026-12-07): a stranger with the four letters and
+    // another version could otherwise erase a paused game and both seats.
+    if (mine < 0 && (table.log.length || table.game)) return { refuse: 'version' };
     Object.assign(table, freshTable(table.seats.length, seed, now));
   }
   let seat = table.seats.findIndex(s => s && s.k === hi.k);

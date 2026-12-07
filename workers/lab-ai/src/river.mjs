@@ -65,6 +65,10 @@ function tables(sql) {
     try { sql.exec("ALTER TABLE river_runs ADD COLUMN ip TEXT NOT NULL DEFAULT ''"); } catch (error) { if (!/duplicate column/i.test(String(error?.message ?? error))) throw error; }
     setMeta(sql, 'schema', '2');
   }
+  // Swept, evicted and counted by time and address (review 2026-12-07): without these each ticket read every row.
+  sql.exec('CREATE INDEX IF NOT EXISTS river_runs_t ON river_runs (t)');
+  sql.exec('CREATE INDEX IF NOT EXISTS river_runs_ip ON river_runs (ip, t)');
+  sql.exec('CREATE INDEX IF NOT EXISTS river_done_t ON river_done (t)');
 }
 const getMeta = (sql, k) => sql.exec('SELECT v FROM river_meta WHERE k = ?', k).toArray()[0]?.v ?? '';
 const setMeta = (sql, k, v) => sql.exec('INSERT INTO river_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v));
@@ -125,15 +129,17 @@ export function riverAdd(sql, { who, r, m }, now, week) {
 export function riverSweep(sql, now) {
   roll(sql, isoWeek(now));
   expire(sql, now);
-  const first = sql.exec('SELECT MIN(t) AS t FROM (SELECT t FROM river_runs UNION ALL SELECT t FROM river_done)').toArray()[0]?.t;
+  const firsts = ['river_runs', 'river_done'].map(t => sql.exec(`SELECT MIN(t) AS t FROM ${t}`).toArray()[0]?.t).filter(t => t != null);
+  const first = firsts.length ? Math.min(...firsts) : null;
   const d = new Date(now), monday = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - (d.getUTCDay() + 6) % 7 + 7);
   const people = sql.exec('SELECT COUNT(*) AS c FROM river_people').toArray()[0].c;
   const next = [first == null ? null : first + RIVER.hours * 3600_000 + 1, people ? monday : null].filter(t => t !== null);
   return next.length ? Math.min(...next) : null;
 }
 
-// The player's board id is never stored here: only a hash of it with the week, so a row cannot be matched to the board
-// or to another week. 32 hex characters.
+// The player's board id is never stored here: only a hash of it with the week, so a row cannot be matched to another
+// week. It has no secret, so anyone holding the board's stored ids can compute it and match a row to a board name (review
+// 2026-12-07; an independent weekly id needs a Lantern change, deferred). 32 hex characters.
 export async function riverWho(id, week) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`river:${week}:${id}`)));
   return [...bytes.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('');

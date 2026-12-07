@@ -15,6 +15,7 @@ source = source.replace("import { DurableObject } from 'cloudflare:workers';", '
   .replace(/from '(\.\/[^']+)'/g, (_, p) => `from '${new URL('../src/' + p, import.meta.url).href}'`);
 const { Board } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
+const SHIPPED = structuredClone(LIMITS); // the limits as shipped, before this file switches tickets off (review 2026-12-07)
 for (const g of Object.keys(LIMITS)) LIMITS[g].need = false; // posts below carry no ticket; the ticket rules have their own tests
 for (const g of Object.keys(PROVERS)) PROVERS[g] = null; // nor a proof; Sling's proofs have their own tests (sling.test.mjs)
 const ID = n => `player-${String(n).padStart(4, '0')}-0123456789abcdef`;
@@ -60,7 +61,7 @@ function reference(day, make = withLoadout) {
 }
 
 test('limits per game: Lantern has its own line (2026-12-01); an unknown game gets the old shared ones', () => {
-  for (const g of ['lantern', 'lantern-daily']) assert.deepEqual({ ...LIMITS[g], need: true }, { perSecond: 14, max: 100_000, need: true, hours: 3 });
+  for (const g of ['lantern', 'lantern-daily']) assert.deepEqual(SHIPPED[g], { perSecond: 14, max: 100_000, need: true, hours: 3 }, g);
   assert.deepEqual(DEFAULT_LIMITS, { perSecond: 18, max: BOARD.maxScore, need: false, hours: 6 });
   assert.equal(limitsFor('breath'), DEFAULT_LIMITS); assert.equal(limitsFor('toString'), DEFAULT_LIMITS, 'not a property of every object');
   assert.equal(limitsFor('sling').max, 999_000, "Sling's best score is 1,000,000 - 1000 for one seed - 0 seconds");
