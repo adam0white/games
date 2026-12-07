@@ -184,6 +184,19 @@ for (const event of ['blur', 'pagehide', 'visibilitychange']) {
   });
 }
 
+test('F11: releasing the last key restores the resting mouse and stops the ant', async t => {
+  const { win, doc, sockets: [ws], frame } = await page(t);
+  doc.getElementById('view').dispatchEvent(Object.assign(new Event('pointermove'), {
+    pointerType: 'mouse', clientX: win.innerWidth / 2, clientY: win.innerHeight / 2,
+  }));
+  win.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ArrowRight' }));
+  frame(50);
+  assert.equal(ws.sent.at(-1)[4] & 1, 1, 'the key steers');
+  win.dispatchEvent(Object.assign(new Event('keyup'), { code: 'ArrowRight' }));
+  frame(100); frame(150); frame(400);
+  assert.equal(ws.sent.filter(m => m[0] === P.INPUT).at(-1)[4] & 1, 0, 'the mouse rests in the dead zone');
+});
+
 test('reconnect pings acknowledge only the new socket', async t => {
   const { sockets, timers, intervals, w, ant, welcome } = await page(t);
   w.tick = 340;
