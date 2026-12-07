@@ -26,7 +26,7 @@ class ServerSocket { // the server's end; frames wait until the bridge to the pa
 globalThis.WebSocketPair = class { constructor() { this[0] = { server: null }; this[1] = new ServerSocket(); this[0].server = this[1]; } };
 export const rooms = new Map();
 const ctxFor = () => ({ sockets: [], getWebSockets() { return this.sockets.filter(s => s.readyState === 1); }, acceptWebSocket(ws) { this.sockets.push(ws); }, storage: { setAlarm: async () => {} } });
-const env = { PER_IP: { limit: async () => ({ success: true }) }, ROOM: { idFromName: n => n, get: n => { if (!rooms.has(n)) rooms.set(n, new Room(ctxFor(), {})); return rooms.get(n); } } };
+const env = { PER_IP: { limit: async () => ({ success: true }) }, TABLE_JOIN: { limit: async () => ({ success: true }) }, ROOM: { idFromName: n => n, get: n => { if (!rooms.has(n)) rooms.set(n, new Room(ctxFor(), {})); return rooms.get(n); } } };
 
 // One page's line to the room: `latency` ms each way plus up to `jitter`, in order (a socket keeps order).
 export function line(net) {
