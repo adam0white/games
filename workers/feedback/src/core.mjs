@@ -202,7 +202,8 @@ export async function processNote(env, id) {
     const translated = lang === 'en' ? body : await translate(env, body, 'en');
     await env.DB.prepare("UPDATE messages SET translated = ?, status = 'ready', error = NULL WHERE id = ?").bind(translated, id).run();
   } catch (error) {
-    await env.DB.prepare("UPDATE messages SET status = 'failed', error = ? WHERE id = ?").bind(shortError(error), id).run();
+    // Review 2026-12-07: an attempt that fails after a newer one made the note ready leaves it ready.
+    await env.DB.prepare("UPDATE messages SET status = 'failed', error = ? WHERE id = ? AND status <> 'ready'").bind(shortError(error), id).run();
   }
   return env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(id).first();
 }
@@ -237,10 +238,15 @@ async function testerThread(request, env, tester, now) {
   const { results } = await env.DB.prepare('SELECT * FROM messages WHERE tester = ? AND id > ? ORDER BY id LIMIT 500').bind(tester.id, after).all();
   // Only the replies this page returned are marked seen (sweep 2026-12-02): the ids are this tester's, in order, from after.
   const last = results.at(-1)?.id;
-  if (last) await env.DB.prepare("UPDATE messages SET seen_at = ? WHERE tester = ? AND dir = 'out' AND seen_at IS NULL AND id > ? AND id <= ?").bind(now, tester.id, after, last).run();
+  const seen = last ? (await env.DB.prepare("UPDATE messages SET seen_at = ? WHERE tester = ? AND dir = 'out' AND seen_at IS NULL AND id > ? AND id <= ?").bind(now, tester.id, after, last).run()).meta : null;
+  // A page that showed a reply it had not shown before counts as a visit for the email rule (review 2026-12-07):
+  // last_seen otherwise moves at most hourly, and a reply read within that hour kept the next email from going out.
+  if (seen?.changes) await env.DB.prepare('UPDATE testers SET last_seen = ? WHERE id = ?').bind(now, tester.id).run();
+  // Questions withdrawn since, which a forward page does not return again, so the page can drop their answer buttons.
+  const closed = await env.DB.prepare("SELECT id FROM messages WHERE tester = ? AND dir = 'out' AND ask = 1 AND closed_at IS NOT NULL ORDER BY id").bind(tester.id).all();
   const replies = await env.DB.prepare('SELECT DISTINCT reply_to FROM messages WHERE tester = ? AND reply_to IS NOT NULL').bind(tester.id).all();
   const answered = new Set(replies.results.map(row => row.reply_to));
-  return json({ lang: tester.lang, messages: results.map(row => forTester(row, answered)) });
+  return json({ lang: tester.lang, messages: results.map(row => forTester(row, answered)), closed: closed.results.map(row => row.id) });
 }
 
 async function testerImage(request, env, tester) {
@@ -251,11 +257,12 @@ async function testerImage(request, env, tester) {
   return new Response(object.body, { headers: { 'Content-Type': row.image_type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 
-/** The question a note answers, if the id names an open question for this tester. */
+/** The question a note answers, if the id names an open question for this tester. A withdrawn question takes no
+ * answer (review 2026-12-07): the note is kept as an ordinary note. */
 async function question(env, tester, value) {
   const id = Number(value);
   if (!Number.isSafeInteger(id) || id <= 0) return null;
-  return env.DB.prepare("SELECT id, game FROM messages WHERE id = ? AND tester = ? AND dir = 'out' AND ask = 1").bind(id, tester).first();
+  return env.DB.prepare("SELECT id, game FROM messages WHERE id = ? AND tester = ? AND dir = 'out' AND ask = 1 AND closed_at IS NULL").bind(id, tester).first();
 }
 
 async function testerNote(request, env, tester, now) {
@@ -381,7 +388,22 @@ async function staff(request, env, path, now) {
     const email = emailOf(input?.email);
     if (!email) return fail(400, 'bad-tester');
     const { meta } = await env.DB.prepare('UPDATE testers SET removed_at = ? WHERE email = ? AND removed_at IS NULL').bind(now, email).run();
-    return json({ ok: true, removed: meta.changes ?? 0 });
+    if (meta.changes) return json({ ok: true, removed: meta.changes });
+    // An address that never visited gets a removed row of its own (review 2026-12-07), or an Access session it
+    // already holds would add it as a new tester on its first visit.
+    const known = await env.DB.prepare('SELECT 1 FROM testers WHERE email = ?').bind(email).first();
+    if (known) return json({ ok: true, removed: 0 });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        await env.DB.prepare('INSERT INTO testers (id, email, lang, created_at, removed_at) VALUES (?, ?, ?, ?, ?)').bind(newId(), email, 'en', now, now).run();
+        return json({ ok: true, removed: 1 });
+      } catch {
+        // An id clash tries a new id; the address arriving meanwhile is marked by the update.
+        const { meta: again } = await env.DB.prepare('UPDATE testers SET removed_at = ? WHERE email = ? AND removed_at IS NULL').bind(now, email).run();
+        if (again.changes) return json({ ok: true, removed: again.changes });
+      }
+    }
+    throw new Error('Could not record the removal');
   }
   if (path === 'reply') {
     const tester = testerId(input?.tester) ? await knownTester(env, input.tester) : null;
@@ -414,8 +436,10 @@ async function staff(request, env, path, now) {
     try {
       ({ meta } = (await env.DB.batch(steps))[0]);
     } catch (error) {
-      // No row holds the picture, so it goes too, as a failed voice note's audio does.
-      if (imageKey) await env.LAB.delete(imageKey).catch(() => {});
+      // No row holds the picture, so it goes too, as a failed voice note's audio does. A write that committed and then
+      // reported an error keeps it (review 2026-12-07).
+      const landed = imageKey ? await env.DB.prepare('SELECT 1 FROM messages WHERE image_key = ?').bind(imageKey).first().catch(() => true) : true;
+      if (!landed) await env.LAB.delete(imageKey).catch(() => {});
       throw error;
     }
     // After the write, so a failed email leaves the reply in place and a retry of the email never repeats the reply.
@@ -450,9 +474,11 @@ async function staff(request, env, path, now) {
   }
   if (path === 'delete') {
     const { results } = await env.DB.prepare(`SELECT audio_key, image_key FROM messages WHERE id IN (${marks(ids)})`).bind(...ids).all();
-    for (const row of results) for (const key of [row.audio_key, row.image_key]) if (key) await env.LAB.delete(key);
+    // Rows first (review 2026-12-07): a storage failure then leaves an unused file, never a message whose file is gone.
     await env.DB.prepare(`DELETE FROM messages WHERE id IN (${marks(ids)})`).bind(...ids).run();
-    return json({ ok: true });
+    let left = 0;
+    for (const row of results) for (const key of [row.audio_key, row.image_key]) if (key) await env.LAB.delete(key).catch(error => { left++; console.error(error); });
+    return json({ ok: true, warning: left ? `${left} file(s) not deleted` : null });
   }
   return fail(404, 'not-found');
 }
@@ -466,6 +492,8 @@ export async function handleApi(request, env, who, now = Date.now()) {
   const path = new URL(request.url).pathname.replace(/^\/notes\/api\//, '');
   if (!who) return fail(401, 'unauthorized');
   if (path.startsWith('staff/')) {
+    // Only the staff service token passes, never a person who also holds the staff token (review 2026-12-07).
+    if (!who.service || who.email) return fail(401, 'unauthorized');
     if (!await sameSecret(bearer(request), env.STAFF_TOKEN)) return fail(401, 'unauthorized');
     return staff(request, env, path.slice(6), now);
   }

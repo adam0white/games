@@ -115,3 +115,26 @@ test('a successful batch marks only the notes it handled; the rest count as a tr
   assert.equal(readFileSync(join(state, 'fired'), 'utf8'), '12\n14\n');
   assert.equal(readFileSync(join(state, 'failed'), 'utf8'), '13\n15\n16\n17\n18\n');
 });
+
+// Review 2026-12-07: check.sh retried a note that always fails every five minutes, without end. It runs here with
+// its own state folder, a fake node and a fake notifier, so it never touches the live watcher or shows a notification.
+test('a stuck note is retried at most five times, then shown to a person once', () => {
+  const dir = join(root, 'retry-cap');
+  const state = join(dir, 'state');
+  mkdirSync(state, { recursive: true });
+  const calls = join(dir, 'calls.log');
+  const fakeNode = join(dir, 'node');
+  writeFileSync(fakeNode, `#!/bin/bash\necho "$2 $3" >> "${calls}"\n[ "$2" = count ] && echo "open=1 ids=none stuck=7,9"\nexit 0\n`, { mode: 0o755 });
+  const notified = join(dir, 'notified.log');
+  const fakeNotify = join(dir, 'notify');
+  writeFileSync(fakeNotify, `#!/bin/bash\necho "$2" >> "${notified}"\n`, { mode: 0o755 });
+  const check = new URL('../watch/check.sh', import.meta.url).pathname;
+  for (let tick = 0; tick < 8; tick++) {
+    const out = spawnSync('bash', [check], { env: { ...env, GAMES_FEEDBACK_STATE: state, GAMES_FEEDBACK_NODE: fakeNode, GAMES_FEEDBACK_OSASCRIPT: fakeNotify, GAMES_FEEDBACK_DRY_RUN: '1' }, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+  }
+  const lines = readFileSync(calls, 'utf8').trim().split('\n');
+  assert.equal(lines.filter(l => l.startsWith('count')).length, 8);
+  assert.deepEqual(lines.filter(l => l.startsWith('retry')), Array(5).fill('retry 7,9'));
+  assert.equal(readFileSync(notified, 'utf8').trim().split('\n').length, 2, 'one notification per given-up note');
+});

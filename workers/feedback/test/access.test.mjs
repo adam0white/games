@@ -76,6 +76,10 @@ test('an unknown key id refetches the keys once (key rotation), and a failed fet
   // Within a minute of the last fetch an unknown id does not refetch, so junk ids cannot hammer the endpoint.
   assert.equal(await verifyAccess(await sign(rotated, claims()), env, { now: NOW, fetcher }), null);
   assert.equal(fetched.length, 1);
+  // Review 2026-12-07: the same warm cache, a minute and a bit later (inside the five-minute key lifetime), fetches
+  // the list once more for the unknown id and admits the rotated key. Before, a reset hid this path.
+  assert.ok(await verifyAccess(await sign(rotated, claims()), env, { now: NOW + 61 * 1000, fetcher }));
+  assert.equal(fetched.length, 2);
   resetKeys();
   let failures = 0;
   const failing = async () => { failures++; return new Response('down', { status: 500 }); };

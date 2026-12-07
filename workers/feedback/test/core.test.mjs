@@ -227,7 +227,10 @@ test('a typed note is stored with its game and build, translated, and visible on
   assert.equal(staff.messages[0].translated, '[English] Fener çok güzel');
   assert.equal(staff.messages[0].build, 'ab12cd34ef');
   assert.equal(staff.messages[0].tester, 't1');
-  assert.equal(JSON.stringify(staff).includes(TESTER), false);
+  // Review 2026-12-07: this compared against the object TESTER, so it could not fail. No fixture address appears.
+  for (const who of [TESTER, OTHER, NEWCOMER]) assert.equal(JSON.stringify(staff).toLowerCase().includes(who.email.toLowerCase()), false, 'no email in staff notes');
+  assert.deepEqual(Object.keys(staff), ['testers', 'messages']);
+  assert.deepEqual(Object.keys(staff.testers[0]), ['id', 'lang']);
 });
 
 test('bad input is refused', async () => {
@@ -429,7 +432,12 @@ test('a reply whose write fails leaves no reply, no closed note and no stored pi
   const prepare = env.DB.prepare;
   env.DB.prepare = (sql, args) => { const st = prepare(sql, args); if (!/^UPDATE messages SET handled_at/.test(sql)) return st; const bound = st.bind; return { ...st, bind: (...a) => ({ ...bound(...a), run: async () => { throw new Error('D1 down'); } }) }; };
   const png = Buffer.from(new Uint8Array(120).fill(9)).toString('base64');
-  try { await call(env, 'staff/reply', { token: STAFF, method: 'POST', body: { tester: 't1', text: 'Fixed', translate: false, handled: [note], image: { type: 'image/png', data: png } } }); } catch { /* a thrown error is a failed request too */ }
+  const put = env.LAB.put;
+  const stored = [];
+  env.LAB.put = async (key, bytes) => { stored.push(key); return put(key, bytes); };
+  // Review 2026-12-07: the request must reach the write and fail with the injected error, not stop early at a check.
+  await assert.rejects(call(env, 'staff/reply', { token: STAFF, method: 'POST', body: { tester: 't1', text: 'Fixed', translate: false, handled: [note], image: { type: 'image/png', data: png } } }), /D1 down/);
+  assert.equal(stored.filter(k => k.includes('/out-')).length, 1, 'the picture was stored before the write');
   env.DB.prepare = prepare;
   const staff = await (await call(env, 'staff/notes', { token: STAFF })).json();
   assert.deepEqual(staff.messages.map(m => m.dir), ['in']);
@@ -488,4 +496,102 @@ test('a failed email leaves the reply stored, warns without the address, and the
   const bare = await send(6000);
   assert.equal(bare.status, 200);
   assert.equal(bare.emailed, false);
+});
+
+// Review 2026-12-07 (findings F3, F8, F9, F11, F12, F15, F17, F24 of the feedback Worker review).
+
+test('staff paths need the staff service identity: a person with the staff token is refused', async () => {
+  const env = fakeEnv();
+  for (const path of ['staff/notes', 'staff/testers']) assert.equal((await call(env, path, { token: STAFF, who: TESTER })).status, 401);
+  assert.equal((await call(env, 'staff/reply', { token: STAFF, who: TESTER, method: 'POST', body: { tester: 't1', text: 'x' } })).status, 401);
+  assert.equal((await call(env, 'staff/notes', { token: STAFF, who: { ...SERVICE, email: 'one@example.test' } })).status, 401);
+  assert.equal((await call(env, 'staff/notes', { token: STAFF })).status, 200);
+});
+
+test('removing an address that never visited keeps it out when it visits later', async () => {
+  const env = fakeEnv();
+  const removed = await (await call(env, 'staff/tester-remove', { token: STAFF, method: 'POST', body: { email: 'Never@example.test' } })).json();
+  assert.equal(removed.removed, 1);
+  for (const [path, method] of [['thread', 'GET'], ['notes', 'POST']]) {
+    assert.equal((await call(env, path, { token: { email: 'never@example.test' }, method, body: method === 'POST' ? { text: 'hi' } : undefined })).status, 403);
+  }
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM messages").first()).n, 0);
+  // Removing again changes nothing; adding them by name lets them in.
+  assert.equal((await (await call(env, 'staff/tester-remove', { token: STAFF, method: 'POST', body: { email: 'never@example.test' } })).json()).removed, 0);
+  assert.equal((await call(env, 'staff/tester', { token: STAFF, method: 'POST', body: { email: 'never@example.test' } })).status, 200);
+  assert.equal((await call(env, 'thread', { token: { email: 'never@example.test' } })).status, 200);
+});
+
+test('reading a reply on the page rearms the email within the hour; an image fetch alone does not', async () => {
+  const env = fakeEnv();
+  const at = (path, now, opts = {}) => handleApi(new Request(`https://play.adamwhite.work/notes/api/${path}`, {
+    method: opts.body ? 'POST' : 'GET', body: opts.body ? JSON.stringify(opts.body) : undefined,
+    headers: opts.staff ? { Authorization: `Bearer ${STAFF}`, 'Content-Type': 'application/json' } : {},
+  }), env, opts.staff ? SERVICE : TESTER, now).then(r => r.json());
+  const reply = (text, now) => at('staff/reply', now, { staff: true, body: { tester: 't1', text, translate: false } });
+  const MIN = 60 * 1000;
+  await at('thread', 0);
+  assert.equal((await reply('one', 10 * MIN)).emailed, true);
+  const seen = await at('thread', 20 * MIN);
+  assert.equal(seen.messages.at(-1).body, 'one');
+  assert.equal((await reply('two', 30 * MIN)).emailed, true, 'the tester read the first reply, so the second is emailed');
+  await at('image?id=2', 40 * MIN);
+  assert.equal((await reply('three', 50 * MIN)).emailed, false, 'fetching a picture is not reading the new reply');
+  await at('thread?after=2', 55 * MIN);
+  assert.equal((await reply('four', 58 * MIN)).emailed, true);
+});
+
+test('a withdrawn question takes no answer: the note is kept unattached, and the page learns it closed', async () => {
+  const env = fakeEnv();
+  const q = (await (await call(env, 'staff/reply', { token: STAFF, method: 'POST', body: { tester: 't1', text: 'Which?', translate: false, ask: true, choices: ['a', 'b'] } })).json()).message.id;
+  const before = await (await call(env, 'thread')).json();
+  assert.deepEqual(before.closed, []);
+  await call(env, 'staff/close', { token: STAFF, method: 'POST', body: { ids: [q] } });
+  const after = await (await call(env, `thread?after=${q}`)).json();
+  assert.deepEqual(after.closed, [q], 'a forward poll still reports the closed question');
+  const sent = await (await call(env, 'notes', { method: 'POST', body: { text: 'a', reply_to: q, client_id: 'client-late-1' } })).json();
+  assert.equal(sent.message.body, 'a');
+  assert.equal(sent.message.reply_to, null);
+});
+
+test('an older failed attempt does not overwrite a note a newer attempt made ready', async () => {
+  let release;
+  let first = true;
+  const env = fakeEnv({ ai: async (model, input) => {
+    if (first) { first = false; await new Promise(r => { release = r; }); throw new Error('model timeout'); }
+    return defaultAi(model, input);
+  } });
+  const sending = call(env, 'notes', { method: 'POST', body: { text: 'merhaba' } });
+  while (!release) await new Promise(r => setTimeout(r, 1));
+  const retried = await (await call(env, 'staff/retry', { token: STAFF, method: 'POST', body: { ids: [1] } })).json();
+  assert.equal(retried.messages[0].status, 'ready');
+  release();
+  await sending;
+  const row = env.sqlite.prepare('SELECT status, error, translated FROM messages WHERE id = 1').get();
+  assert.deepEqual({ ...row }, { status: 'ready', error: null, translated: '[English] merhaba' });
+});
+
+test('delete removes the rows before their files, so a storage failure leaves no message with a missing file', async () => {
+  const env = fakeEnv();
+  await call(env, 'notes', { method: 'POST', body: audio, type: 'audio/mp4' });
+  await call(env, 'notes', { method: 'POST', body: audio, type: 'audio/mp4' });
+  const del = env.LAB.delete;
+  let n = 0;
+  env.LAB.delete = async key => { if (++n === 2) throw new Error('R2 down'); return del(key); };
+  const response = await call(env, 'staff/delete', { token: STAFF, method: 'POST', body: { ids: [1, 2] } });
+  assert.equal(response.status, 200);
+  assert.match((await response.json()).warning, /not deleted/);
+  assert.equal((await (await call(env, 'thread')).json()).messages.length, 0, 'no message points at a missing file');
+});
+
+test('a reply whose write commits and then reports an error keeps its picture', async () => {
+  const env = fakeEnv();
+  const batch = env.DB.batch;
+  env.DB.batch = async statements => { await batch(statements); throw new Error('network lost after commit'); };
+  const png = Buffer.from(new Uint8Array(120).fill(9)).toString('base64');
+  await assert.rejects(call(env, 'staff/reply', { token: STAFF, method: 'POST', body: { tester: 't1', text: 'Look', translate: false, image: { type: 'image/png', data: png } } }), /after commit/);
+  env.DB.batch = batch;
+  const row = env.sqlite.prepare("SELECT image_key FROM messages WHERE dir = 'out'").get();
+  assert.ok(row?.image_key);
+  assert.ok(env.objects.has(row.image_key), 'the committed reply still has its picture');
 });

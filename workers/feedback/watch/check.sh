@@ -16,7 +16,7 @@ tell() {
   touch "$STATE/told"
   grep -qxF "$1" "$STATE/told" && return
   echo "$1" >> "$STATE/told"
-  osascript -e "display notification \"$2\" with title \"Game notes watcher\"" >/dev/null 2>&1
+  "${GAMES_FEEDBACK_OSASCRIPT:-osascript}" -e "display notification \"$2\" with title \"Game notes watcher\"" >/dev/null 2>&1
 }
 
 # finish_clone, sweep_work and settle_run: when a run's clone may be removed, and which notes a run settled.
@@ -32,9 +32,23 @@ trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 EXCEPT="${GAMES_FEEDBACK_EXCEPT:-t0}"
 line="$("$NODE" "$HERE/../notes.mjs" count --except "$EXCEPT" 2>&1)" || { log "check failed: ${line:0:200}"; tell "check-failed" "The notes check fails (Keychain or Access?). See watch.log."; exit 1; }
-# A note whose transcription stalled is tried again; the output is discarded so nothing is logged.
+# A note whose transcription stalled is tried again; the output is discarded so nothing is logged. Each note is tried
+# at most five times (review 2026-12-07: a note that always fails was retried, and paid for, every five minutes).
 stuck="$(printf '%s' "$line" | sed -n 's/.* stuck=\([0-9,]*\)$/\1/p')"
-[ -n "$stuck" ] && "$NODE" "$HERE/../notes.mjs" retry "$stuck" > /dev/null 2>&1
+touch "$STATE/retried"
+again=""
+for id in ${stuck//,/ }; do
+  if [ "$(grep -cx "$id" "$STATE/retried")" -ge 5 ]; then
+    tell "gave-up-retry-$id" "Note $id still fails to transcribe or translate after five tries. See watch.log."
+    continue
+  fi
+  echo "$id" >> "$STATE/retried"
+  again="$again,$id"
+done
+if [ -n "$again" ]; then
+  "$NODE" "$HERE/../notes.mjs" retry "${again#,}" > /dev/null 2>&1
+  log "retried${again//,/ }"
+fi
 ids="$(printf '%s' "$line" | sed -n 's/.* ids=\([0-9,]*\) .*/\1/p')"
 [ -z "$ids" ] && exit 0
 

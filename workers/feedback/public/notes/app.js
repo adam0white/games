@@ -51,6 +51,9 @@
   // Notes still being transcribed; each poll asks for them again until they settle.
   const waiting = new Set();
   const known = new Map();
+  // What each shown message looked like when it was drawn, so a poll redraws only what changed (review 2026-12-07:
+  // every poll rebuilt every bubble it returned and fetched each picture again).
+  const drawn = new Map();
   let replyTo = null;
   const excerpt = text => (text.length > 70 ? `${text.slice(0, 68)}…` : text);
 
@@ -250,7 +253,9 @@
     $('thread').append(details);
   }
 
-  function show(messages) {
+  // `advance` is false for a send's receipt: only a thread page moves the poll cursor (review 2026-12-07). A receipt
+  // has a newer id than a reply the lab sent just before it, and moving the cursor past it hid that reply.
+  function show(messages, advance = true) {
     const thread = $('thread');
     const nearEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
     const first = !loaded;
@@ -259,8 +264,10 @@
       known.set(message.id, message);
       if (message.reply_to) markAnswered(message.reply_to);
       const old = thread.querySelector(`[data-id="${message.id}"]`);
-      if (old) { if (!first) old.replaceWith(bubble(message)); } else thread.append(bubble(message));
-      lastId = Math.max(lastId, message.id);
+      const look = JSON.stringify(message);
+      if (old) { if (!first && drawn.get(message.id) !== look) old.replaceWith(bubble(message)); } else thread.append(bubble(message));
+      drawn.set(message.id, look);
+      if (advance) lastId = Math.max(lastId, message.id);
       if (message.status === 'pending') waiting.add(message.id); else waiting.delete(message.id);
     }
     const empty = thread.querySelector('.empty');
@@ -284,9 +291,20 @@
       throw new Error('unauthorized');
     }
     if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
-      notice(t.signIn);
-      $('notice').onclick = () => location.reload();
-      $('composer').hidden = true;
+      // A button, not a tappable paragraph, so a keyboard or screen reader can reach it; focus moves there because
+      // the box that had it is hidden (review 2026-12-07).
+      if (!$('notice').querySelector('button')) {
+        const again = document.createElement('button');
+        again.type = 'button';
+        again.textContent = t.signIn;
+        again.addEventListener('click', () => location.reload());
+        $('notice').replaceChildren(again);
+        $('notice').hidden = false;
+        $('notice').onclick = null;
+        const hadFocus = $('composer').contains(document.activeElement);
+        $('composer').hidden = true;
+        if (hadFocus) again.focus();
+      }
       throw new Error('unauthorized');
     }
     if (response.status === 429) { notice(t.limit); throw new Error('limit'); }
@@ -294,13 +312,33 @@
     return response.json();
   }
 
+  // A question the lab withdrew loses its answer buttons; a typed answer stays in the box as an ordinary note.
+  function closeQuestions(ids) {
+    for (const id of ids || []) {
+      const asked = known.get(id);
+      if (!asked || asked.closed) continue;
+      asked.closed = true;
+      $('thread').querySelector(`[data-id="${id}"]`)?.replaceWith(bubble(asked));
+      if (replyTo === id) answer(null);
+    }
+  }
+
   async function refresh() {
     try {
-      const data = await api(`thread?after=${waiting.size ? Math.min(...waiting) - 1 : lastId}`);
+      // The cursor moves forward only. Notes still being transcribed are asked for on their own page, which keeps
+      // only those notes (review 2026-12-07: a pending note held the cursor back, so after 500 newer rows the same
+      // page came back forever).
+      const data = await api(`thread?after=${lastId}`);
       if (data.lang && data.lang !== lang && STRINGS[data.lang]) { lang = data.lang; store.set('notes.lang', lang); applyLanguage(); }
       $('composer').hidden = false;
       if (store.get(KEY) !== 'access') store.set(KEY, 'access');
       show(data.messages);
+      closeQuestions(data.closed);
+      if (waiting.size) {
+        const pending = await api(`thread?after=${Math.min(...waiting) - 1}`);
+        show(pending.messages.filter(message => waiting.has(message.id)), false);
+      }
+      restoreDrafts();
     } catch { /* shown by api(), or a network blip: the next poll retries */ }
   }
 
@@ -352,20 +390,49 @@
         data = await api('notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: draft.text, game: draft.game, build, client_id: id, reply_to: draft.replyTo || undefined }) });
       }
       drafts.delete(id);
+      forget(id);
       node.remove();
       notice('');
-      show([data.message]);
+      show([data.message], false);
     } catch (error) {
       node.classList.add('failed');
       node.querySelector('small:last-of-type').textContent = t.notSent;
       // The sign-in notice reloads the page; keep a typed note so it is waiting in the box afterwards.
-      if (error.message === 'unauthorized' && draft.text) try { sessionStorage.setItem('notes.draft', draft.text); } catch { /* private mode */ }
+      // Every note that failed this way is kept, with its question, game and client id, and sent again once the page
+      // loads signed in (review 2026-12-07: each failure overwrote the last, and an answer lost its question). The
+      // client id makes a resend of a note that did arrive return its receipt instead of a second copy.
+      if (error.message === 'unauthorized' && draft.text) {
+        try {
+          const kept = JSON.parse(sessionStorage.getItem('notes.outbox') || '[]').filter(item => item.id !== id);
+          kept.push({ id, text: draft.text, game: draft.game || '', replyTo: draft.replyTo || null });
+          sessionStorage.setItem('notes.outbox', JSON.stringify(kept.slice(-20)));
+        } catch { /* private mode */ }
+      }
       if (error.message === 'unauthorized' || error.message === 'limit') return;
       const again = document.createElement('button');
       again.type = 'button';
       again.textContent = t.retry;
       again.addEventListener('click', () => deliver(id));
       node.append(again);
+    }
+  }
+
+  function forget(id) {
+    try {
+      const kept = JSON.parse(sessionStorage.getItem('notes.outbox') || '[]');
+      const left = kept.filter(item => item.id !== id);
+      if (left.length !== kept.length) sessionStorage.setItem('notes.outbox', JSON.stringify(left));
+    } catch { /* private mode */ }
+  }
+
+  // Notes that could not be sent because the sign-in had run out go out again after a signed-in load.
+  function restoreDrafts() {
+    let kept = [];
+    try { kept = JSON.parse(sessionStorage.getItem('notes.outbox') || '[]'); } catch { return; }
+    for (const item of Array.isArray(kept) ? kept : []) {
+      if (!item || typeof item.id !== 'string' || typeof item.text !== 'string' || drafts.has(item.id)) continue;
+      drafts.set(item.id, { text: item.text, game: item.game || '', replyTo: item.replyTo || null, node: pendingBubble(item.id, item.text) });
+      deliver(item.id);
     }
   }
 
@@ -415,6 +482,7 @@
 
   applyLanguage();
   try {
+    // The single draft an older copy of this page kept.
     const kept = sessionStorage.getItem('notes.draft');
     if (kept) { $('text').value = kept; sessionStorage.removeItem('notes.draft'); }
   } catch { /* private mode */ }
