@@ -44,7 +44,9 @@ async function pool(items, n, fn) {
   await Promise.all(Array.from({ length: n }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); } }));
   return out;
 }
-export async function fetchRecords({ from, to, hf, out, offline, keep }) {
+// stats (optional): counts are added to it, so a caller can tell a failed download or a record missing from an offline
+// cache from a quiet day (scripts/retune-report.mjs refuses to report on a partial read).
+export async function fetchRecords({ from, to, hf, out, offline, keep, stats = {} }) {
   const cache = join(out, 'cache'); mkdirSync(cache, { recursive: true });
   const rows = [];
   for (const day of days(from, to)) {
@@ -62,14 +64,15 @@ export async function fetchRecords({ from, to, hf, out, offline, keep }) {
   const records = await pool(wanted, 6, async row => {
     const file = join(cache, `${row.id}.json`);
     if (!existsSync(file)) {
-      if (offline) return null;
+      if (offline) { stats.missing = (stats.missing ?? 0) + 1; return null; }
       try { writeFileSync(file, gunzipSync(await wrangler(hf, row.key ?? `linked/${row.player}/${row.id}.json.gz`))); fetched++; }
       catch { failed++; return null; }
       if ((fetched + failed) % 25 === 0) console.error(`  ${fetched + failed} of ${wanted.length} downloaded`);
     }
     try { return { ...JSON.parse(readFileSync(file, 'utf8')), receiptDay: row.day }; } catch { return null; }
   });
-  console.error(`${rows.length} index rows, ${wanted.length} selected, ${fetched} downloaded now${failed ? `, ${failed} failed` : ''}`);
+  for (const [k, n] of [['rows', rows.length], ['fetched', fetched], ['failed', failed]]) stats[k] = (stats[k] ?? 0) + n;
+  if (!stats.quiet) console.error(`${rows.length} index rows, ${wanted.length} selected, ${fetched} downloaded now${failed ? `, ${failed} failed` : ''}`);
   return records.filter(Boolean);
 }
 
