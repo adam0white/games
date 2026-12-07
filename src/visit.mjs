@@ -6,7 +6,7 @@
 
 // Campaign tokens a shared link may carry as ?src=. Anything else is counted as "other" (coordinator, 2026-11-30).
 // Added at the end 2026-12-07: one per stranger-playtest channel (docs/playtest/lantern-links.md): fw forward chain, itch the
-// itch.io page, itb its playtesting board, pmg r/playmygame, wg r/WebGames, dmg r/DestroyMyGame, cg CrazyGames, jam a jam swap.
+// itch.io page, itb its playtesting board, pmg r/playmygame, wg r/WebGames, dmg r/DestroyMyGame, cg the Crazy Games portal, jam a jam swap.
 export const SOURCES = ['hn', 'gt', 'li', 'friend', 'x', 'rd', 'dc', 'wa', 'fw', 'itch', 'itb', 'pmg', 'wg', 'dmg', 'cg', 'jam'];
 const DEVICES = ['phone', 'tablet', 'desktop'];
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|python|curl|wget|httpclient|go-http/i;
