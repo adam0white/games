@@ -52,13 +52,13 @@ const hintTarget=()=>{let best=null,d=Infinity;for(const b of $('tray').children
 const help=extras&&!isDemo?hint($('tray'),{kind:'tap',key:'thankful:hint',label:t('firstTap'),manual:true,when:()=>!card&&count(state,today)===0,played:Object.keys(state.days).length>0,delay:3500,left:()=>{const r=hintTarget();return r?r.left+r.width/2:null;},bottom:()=>{const r=hintTarget()||$('tray').getBoundingClientRect();return Math.max(60,innerHeight-r.top-r.height*.45);}}):null;
 // Another tab may have changed the save since this one read it: read the days again before every change, so a change here
 // never writes back thanks that were cleared there or drops thanks planted there (review 2026-12-07).
-function sync(){if(isDemo)return;state.days=load(readJson(KEY)).days;}
+function sync(){if(isDemo)return;const raw=readJson(KEY);if(raw)state.days=load(raw).days;} // nothing saved (storage blocked or emptied): keep what is on screen
 addEventListener('storage',e=>{if(e.key!==KEY&&e.key!==null||isDemo)return;const s=load(readJson(KEY));state.days=s.days;state.sound=s.sound;update();});
 function persist(){if(!isDemo&&!writeJson(KEY,state))$('status').textContent=t('noSave');}
 // A card is modal: the page behind it is inert (no hidden tray tap plants a thank), focus goes into it, and back to the
-// button that opened it on close. A draft left in the words form is dropped when the form closes without planting.
+// button that opened it on close (on Clear everything? focus starts on Keep it). A draft left in the words form is dropped when the form closes without planting.
 let opener=null;
-function show(name=''){if(card==='words'&&name!=='words')$('word').value='';if(!card&&name)opener=document.activeElement;card=name;cards(name);const el=name&&$(name);for(const x of document.body.children)if(x.tagName!=='SCRIPT')x.inert=!!el&&x!==el&&!x.contains(el);if(name==='words')setTimeout(()=>$('word').focus(),50);else if(el)setTimeout(()=>el.querySelector('button,input')?.focus(),50);else if(opener){const o=opener;opener=null;if(o.isConnected&&!o.disabled)o.focus();}}
+function show(name=''){if(card==='words'&&name!=='words')$('word').value='';if(!card&&name)opener=document.activeElement;card=name;cards(name);const el=name&&$(name);for(const x of document.body.children)if(x.tagName!=='SCRIPT')x.inert=!!el&&x!==el&&!x.contains(el);if(name==='words')setTimeout(()=>$('word').focus(),50);else if(el)setTimeout(()=>el.querySelector(name==='confirm'?'.close':'button,input')?.focus(),50);else if(opener){const o=opener;opener=null;if(o.isConnected&&!o.disabled)o.focus();}}
 // Tomorrow's flowers for the kinds given today: a reason to come back, drawn small under the finished day.
 const nextDay=day=>{const d=new Date(`${day}T12:00:00`);d.setDate(d.getDate()+1);return localDay(d);};
 function drawTomorrow(on){const T=$('tomorrow');T.hidden=!on;if(!on)return;const next=nextDay(today),kinds=[...new Set((state.days[today]||[]).map(i=>ALIAS[i.k]||i.k))];T.querySelector('b').textContent=t('tomorrow');const row=T.querySelector('span');row.textContent='';for(const k of kinds){const f=species(next,k),el=document.createElement('i'),c=document.createElement('canvas');c.width=c.height=56;garden.flower(c.getContext('2d'),f,28,28,56,0,1.3);el.append(c,document.createTextNode(t(f)));el.title=kindName(k);row.append(el);}}

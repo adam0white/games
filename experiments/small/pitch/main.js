@@ -31,6 +31,8 @@ const store = () => {
   const disk = readJson(KEY, null);
   if (disk && typeof disk === 'object') {
     for (const k of ['played', 'wins']) if (Number(disk[k]) > save[k]) save[k] = Number(disk[k]);
+    // The ladder is this tab's only once it has finished a match here; until then the saved place stands.
+    if (!ladderMine) for (const k of ['level', 'lossStreak']) if (Number.isFinite(disk[k])) save[k] = disk[k];
     if (disk.daily && typeof disk.daily === 'object') for (const [day, r] of Object.entries(disk.daily)) {
       if (!r || typeof r !== 'object') continue;
       if (!save.daily[day]) save.daily[day] = { ...r }; else Object.assign(save.daily[day], better(save.daily[day], r)); // same object: dailyRec stays live
@@ -42,8 +44,10 @@ const store = () => {
 // puzzle book ({ <id>: { tries, solved } }). A player with an old save starts on the rung of their old level.
 const MORE = 'pitch:more';
 const more = Object.assign({ rung: rungOfLevel(save.level), book: {} }, readJson(MORE, null) || {});
+let ladderMine = false;
 const storeMore = () => {
-  const book = readJson(MORE, null)?.book;
+  const disk = readJson(MORE, null), book = disk?.book;
+  if (!ladderMine && Number.isInteger(disk?.rung)) more.rung = disk.rung;
   if (book && typeof book === 'object') for (const [id, r] of Object.entries(book)) {
     if (!r || typeof r !== 'object') continue;
     const mine = more.book[id];
@@ -478,7 +482,7 @@ let botSaved = null;
 function botResult() {
   if (botSaved?.s === s) return botSaved.was;
   const winner = score[0] > score[1] ? 0 : 1, was = level;
-  matchRung = level;
+  matchRung = level; ladderMine = true;
   save.played++;
   // A win climbs one rung of the ladder; two losses in a row step down one. The old `level` follows the rung.
   if (winner === 0) { save.wins++; more.rung = Math.min(RUNGS - 1, level + 1); save.lossStreak = 0; }
