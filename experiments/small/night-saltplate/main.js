@@ -309,6 +309,8 @@ function resume() {
   if (screen !== 'paused') return;
   show('play');
   audio.release();
+  // Sound turned on while paused: a plate already ringing starts its voice now, not at the next touch (F17).
+  if (active && audible) { audio.unlock(); ring(); }
   tuner.focus({ preventScroll: true });
 }
 function setDrive(value) {
@@ -404,9 +406,18 @@ byId('resalt').addEventListener('click', () => beginFree());
 byId('picture').addEventListener('click', () => sharePicture());
 byId('number').addEventListener('click', () => { if (mode === 'plates') openChooser(); });
 byId('to-plates').addEventListener('click', () => openChooser());
-byId('chooser-close').addEventListener('click', () => { show(state.won ? 'result' : 'play'); audio.release(); });
+// Close goes back where the chooser was opened from: a paused plate stays paused (its clock and sound held),
+// a printed or shaken-off plate keeps its result card (review 2026-12-07, F5).
+let chooserFrom = 'play';
+byId('chooser-close').addEventListener('click', () => {
+  const back = state.won || state.failed ? 'result' : chooserFrom === 'paused' ? 'paused' : 'play';
+  show(back);
+  if (back === 'paused') byId('to-plates').focus({ preventScroll: true });
+  else audio.release();
+});
 
 function openChooser() {
+  if (screen !== 'chooser') chooserFrom = screen;
   const list = byId('plate-list');
   list.replaceChildren();
   LEVELS.forEach((spec, index) => {
@@ -525,7 +536,7 @@ function frame(now) {
   if (intro < 1 || (lit >= 0 && lit < 1.6) || (state.spec.handle === 'damp' && !state.handle)) needsPaint = true;
   if (needsPaint) {
     drawPlate(ctx, state, {
-      look, drive, active: active && screen === 'play', time: now / 1000,
+      look, drive, active: active && screen === 'play', time: now / 1000, saltTime: state.won || state.failed ? state.t + 1 : state.t, // a finished plate ends the last fade
       progress: state.won ? 1 : state.progress, lit: state.won ? Math.max(0, lit) : -1, intro,
     });
     needsPaint = false;

@@ -256,7 +256,8 @@ export function press(s, x, y) {
   y = clamp(y, 1, H - 2);
   Object.assign(s.hand, { down: true, x, y, board: grips(s, x, y), travel: 0, speed: 0, moved: 0, age: 0, drip: 0 });
   s.started = true;
-  if (s.hand.board) return;
+  // The board follows the hand from where both were at the press, so a drag past an end stop comes back to the same place.
+  if (s.hand.board) { s.hand.fromX = x; s.hand.gateFrom = s.gate.x; return; }
   paint(s, x, y);
   // A finger that lands just above the sand still takes hold of it: reach down to the surface.
   if (s.kind !== 'garden' && !s.scoop.length) {
@@ -277,7 +278,7 @@ export function move(s, x, y) {
   const dy = y - s.hand.y;
   const length = Math.hypot(dx, dy);
   if (s.hand.board) {
-    s.gate.x = clamp(s.gate.x + dx, s.gate.half + 1, W - s.gate.half - 2);
+    s.gate.x = clamp(s.hand.gateFrom + x - s.hand.fromX, s.gate.half + 1, W - s.gate.half - 2);
     s.sleeping = false;
   } else if (length > 0) {
     const n = Math.ceil(length / (s.kind === 'garden' ? 0.75 : 1.5));
@@ -290,10 +291,11 @@ export function move(s, x, y) {
 }
 
 // Put up to `rate` grains into empty cells of a narrow spout at (x, y), searching upward
-// when the spout is buried. Returns how many were placed.
-function spout(s, grains, x, y, rate, below) {
+// when the spout is buried, at most `reach` rows up. Returns how many were placed.
+function spout(s, grains, x, y, rate, below, reach = 24) {
   let placed = 0;
-  for (let row = y + below; row >= 1 && grains.length && placed < rate; row--) {
+  // The first row stays inside the field: a spout below the last row would drop grains into nothing.
+  for (let row = Math.min(H - 2, y + below); row >= 1 && grains.length && placed < rate; row--) {
     for (const j of [0, -1, 1, -2, 2]) {
       if (!grains.length || placed >= rate) break;
       const cx = x + j;
@@ -307,7 +309,7 @@ function spout(s, grains, x, y, rate, below) {
       s.vel[i] = 0;
       placed++;
     }
-    if (row < y - 24) break;
+    if (row < y - reach) break;
   }
   return placed;
 }
@@ -316,7 +318,10 @@ function spout(s, grains, x, y, rate, below) {
 function pour(s) {
   for (let k = s.spill.length - 1; k >= 0; k--) {
     const batch = s.spill[k];
-    spout(s, batch.grains, batch.x, batch.y, 14, 0);
+    // A handful let go deep in the sand whose spout stays choked for a second climbs its column until it
+    // finds air, or it would wait underground for ever (review 2026-12-07, F1).
+    if (spout(s, batch.grains, batch.x, batch.y, 14, 0)) batch.stuck = 0;
+    else if ((batch.stuck = (batch.stuck || 0) + 1) >= 60) spout(s, batch.grains, batch.x, batch.y, 14, 0, H);
     if (!batch.grains.length) s.spill.splice(k, 1);
   }
 }
@@ -594,7 +599,9 @@ function aim(s) {
     if (p) from(p, p.x < g.x ? Math.max(4, p.x - 40) : Math.min(W - 5, p.x + 40), p.y - 26);
   } else if (s.kind === 'seed') {
     const source = g.x > 60 ? 26 : 91;
-    from(highest(s, source - 14, source + 14), g.x, g.y - g.maxDepth - 14);
+    // Buried too deep: take sand off the seed and carry it back to the dune.
+    if (g.depth > g.maxDepth) from(highest(s, g.x - 3, g.x + 3), source, 70);
+    else from(highest(s, source - 14, source + 14), g.x, g.y - g.maxDepth - 14);
   } else if (s.kind === 'sieve') {
     from(highest(s, 2, 41), 70, 64);
   } else if (s.kind === 'pile') {
@@ -608,6 +615,9 @@ function aim(s) {
     const open = Math.abs(s.gate.x - g.x) > s.gate.half - 5;
     const toX = open || s.progress >= 0.9 ? g.x : g.x + 32;
     s.hint = { x: s.gate.x, y: s.gate.y, toX, toY: s.gate.y };
+  } else if (s.kind === 'glass' && b.aim !== undefined) {
+    // The bent stream: from wherever the board is now to where it must stand, either way.
+    s.hint = { x: s.gate.x, y: s.gate.y, toX: b.aim, toY: s.gate.y };
   } else if (s.kind === 'glass' && b.byHand) {
     const left = highest(s, 2, 33), right = highest(s, 87, W - 3);
     const p = !right || (left && left.y <= right.y) ? left : right;

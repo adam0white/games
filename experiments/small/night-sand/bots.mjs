@@ -272,3 +272,61 @@ const replayed = replay(19);
 assert.deepEqual(replay(19), replayed);
 assert.notDeepEqual(replay(20).cells, replayed.cells);
 console.log('Same-seed replay matches every state field; adjacent seed differs.');
+
+// Review 2026-12-07: five sequences that used to strand the player. Each must end as stated.
+{
+  // F1: a handful let go deep in the dune comes back up; the seed is planted without another gesture.
+  const s = create(2, 2495);
+  stroke(s, 26, 87, 26, 158);
+  wait(s, 480);
+  const h = { ...s.hint };
+  stroke(s, h.x, h.y, h.toX, h.toY);
+  wait(s, 600);
+  assert.equal(s.status, 'won', 'a release buried deep in the dune still reaches the air and the seed is planted');
+  assert.equal(mass(s), s.total);
+}
+{
+  // F10: a hand held on the bottom row keeps every grain it pours.
+  const s = create(1, 1524);
+  press(s, 20, 156);
+  move(s, 30, 158);
+  for (let i = 0; i < 5; i++) { step(s); assert.equal(mass(s), s.total, 'a hand on the bottom row loses no sand'); }
+}
+{
+  // F5: a board dragged past its end stop and back returns to where it started, and the timed return wins.
+  const s = create(3, 3466);
+  press(s, 60, 96);
+  move(s, 117, 96);
+  while (s.progress < 0.95 && s.status === 'play') step(s);
+  move(s, 60, 96);
+  release(s);
+  assert.equal(s.gate.x, 60, 'a board dragged past its stop comes back to its start');
+  wait(s, 1500);
+  assert.equal(s.status, 'won', 'the timed return after a drag past the stop fills and shuts the hourglass');
+}
+{
+  // F12: on bed 6 the hint starts on the board wherever it is and leads to the bent stream.
+  const s = create(6, 6379);
+  stroke(s, 21, 96, 64, 96);
+  wait(s, 495);
+  assert.equal(s.hint.x, s.gate.x, 'the bed 6 hint starts on the board');
+  stroke(s, s.hint.x, s.hint.y, s.hint.toX, s.hint.toY);
+  wait(s, 2000);
+  assert.equal(s.status, 'won', 'following the bed 6 hint from a board pushed too far still wins');
+}
+{
+  // F11: following the hints on an overburied seed takes sand off it until it is planted.
+  const s = create(2, 2495);
+  for (let k = 0; k < 12 && !(s.goal.depth > s.goal.maxDepth + 10); k++) {
+    press(s, 26 + (k % 3) * 6, columnTop(s, 26 + (k % 3) * 6) + 3);
+    move(s, s.goal.x, 70);
+    for (let i = 0; i < 80; i++) step(s);
+  }
+  release(s);
+  wait(s, 600);
+  const before = s.goal.depth;
+  for (let k = 0; k < 8 && s.status === 'play'; k++) { const h = { ...s.hint }; stroke(s, h.x, h.y, h.toX, h.toY); wait(s, 150); }
+  assert.ok(before > s.goal.maxDepth);
+  assert.equal(s.status, 'won', 'the hints dig an overburied seed out again');
+}
+console.log('Recoveries: buried release, bottom-row hand, board past its stop, bed 6 hint, overburied seed hints: all hold.');
