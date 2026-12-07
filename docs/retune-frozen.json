@@ -1,0 +1,6 @@
+{
+  "about": "Games a retune pass skips (docs/retune.md). The report still prints their numbers under a FROZEN banner. Remove an entry only when whoever set the freeze lifts it, and log that in docs/retune-log.md.",
+  "frozen": {
+    "lantern": { "since": "2026-12-07", "why": "Build frozen for a stranger playtest. Lift when the playtest lead says it is over." }
+  }
+}

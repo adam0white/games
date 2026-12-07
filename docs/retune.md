@@ -1,0 +1,95 @@
+# Retuning from lab data
+
+The owner, 2026-12-07: "Retuning using lab data continuously is important." This is the repeatable part: a report, a
+rule for when its numbers are enough, a list of what a pass may change, and a log. An agent runs one pass every two days.
+
+## One pass
+
+1. **Report.** From a games checkout on the Mac mini:
+
+   ```sh
+   node scripts/retune-report.mjs --all --days=14 --out="$HOME/lab-mine/retune/report-$(date -u +%F).md"
+   ```
+
+   It reads every lab record since 2026-11-15 (a browser counts as new only against all earlier play), and reports the
+   last 14 UTC days beside the 14 before. Per game: sessions, ids and browsers with the churn caveat, where fresh first
+   sessions end (stage, outcome, length, last button), time to first action, pacing, signs of confusion, settings changed
+   from their default, and an "All games" table. `--game=<slug>` reports one game. Records and the report stay outside
+   the repository (`~/lab-mine/retune/`); they hold private play data.
+   - Exit 0: a report. Exit 2: Wrangler is signed out or a download failed. Exit 2 is never "not enough data": fix the
+     login (`wrangler login` in the human-framework checkout) or run again, and log the failure.
+   - Time: with a warm cache it downloads only the records of the last three days that it does not have yet (about
+     1 minute with nothing new, and a few minutes after two days of play). A cold cache took about 40 minutes for about
+     4,300 records on 2026-12-07.
+2. **Skip frozen games.** `docs/retune-frozen.json` lists games under a freeze (a stranger playtest, a release check).
+   The report still prints their numbers under a FROZEN banner; change nothing in them and log "frozen". Remove the entry
+   only when whoever set the freeze lifts it, and say so in the log.
+3. **Check the sample** (the report applies it and says "Sample: enough to tune" or "Not enough data"):
+   - at least **10 fresh first sessions** in the window (a browser's first session in that game, first run starting at the
+     beginning, not from a carried save; ids made by switching recording back on are left out);
+   - from at least **5 distinct devices** (device class, screen size and pixel ratio: ids churn, so a device signature is
+     the safer unit; two phones of one model count once, which errs on the safe side);
+   - and **no device holds more than 30%** of those first sessions. Never tune from one heavy device, the owner's phone
+     included: on 2026-12-01 one phone made 43% of all runs under five ids.
+
+   Two groups each count as a single device, which errs on the safe side. Runs from before 2026-11-26 carry no device
+   information and form the group "unknown". Touch phones that report pixel ratio 1 form the group "emulated": test
+   browsers report 1, real phones report 2 or more. First sessions on a device listed in the private file
+   `~/lab-mine/retune/known-devices.json` (`{"devices": ["<signature>", ...]}`, the owner's and testers' devices; never
+   commit it) are left out and counted apart.
+
+   The 10 matches the first stage of the stranger gate in `docs/publishing.md`. Below the rule, log the numbers, write
+   "no change, sample too small" and what sample would be enough, and stop for that game.
+4. **Pick at most one or two small changes per game**, each aimed at one number in the report (a drop-off point, a sign
+   of confusion, a pacing gap). Write down before shipping which number should move and by how much in the next window.
+5. **Ship** each game's change in its own PR, with the report's numbers (counts only) in the PR body and the game's
+   NOTES.md. Follow AGENTS.md: game checks, phone check, exact-head green CI, deploy, live check. A game with its own
+   balance check runs it first (Ant Promotion: `node bots.mjs 10 12`, about 35 minutes, CI does not run it).
+6. **Log** the pass in `docs/retune-log.md` (below), merged with the last PR of the pass or on its own.
+7. **Next pass**, read the number each change aimed at. If it did not move after one more window with enough sample,
+   revert the change or leave it with a note; do not stack a second change on the same number (`docs/playable-first.md`:
+   one bounded retune, then ask why).
+
+## What a pass may change
+
+- Where first sessions end: the screen, wording or first-minute flow at the point most first sessions stop.
+- Confusion: a button that is pressed and does nothing, piled-up taps on one spot, help opened and closed at once, quick
+  quits after one screen.
+- Pacing: dead time before the first action, long gaps between decisions caused by the interface (a slow card, a long
+  animation), not by the game's challenge.
+- Teaching: when and how a hint, lesson or rule line appears, its wording, its timing.
+- Wording in every language the game ships (Turkish wording needs a native read noted as owed).
+
+## What a pass may not change
+
+- **Difficulty from lab data alone.** The owner said difficulty is fine. Speeds, densities, damage, curves (`kit/curve.js`)
+  and anything a game's balance bots measure need the owner's word. Ant Promotion's balance is "not settled" in its
+  NOTES; a pass only reports what the data says and asks.
+- Daily picks, list orders, storage keys, save formats (AGENTS.md, "Consistency for players").
+  `scripts/stable-picks.test.mjs` must pass unchanged.
+- A taste choice without a setting. If the data points at a taste choice, ship it as a player setting with the current
+  value as default, or put it to the owner as two to four variants.
+- Anything in a frozen game.
+- More than two changes in one game in one pass.
+
+## How to log
+
+One entry per pass in `docs/retune-log.md`, newest first:
+
+```
+## YYYY-MM-DD (window A to B, previous C to D)
+Command, exit code, run time.
+### <game>
+Numbers: runs, sessions, browsers (top browser share), fresh first sessions from N devices (top device share),
+top drop-off point with n, one confusion number, one pacing number.
+Change: PR <n> (what, which number it should move) | no change: <reason; for a small sample, what would be enough>.
+```
+
+Counts only. No player id, session id, screen size, tester name or anything a player typed: the repository is public.
+
+## Scheduling
+
+The pass is meant for an unattended agent every two days. It needs on the Mac mini: Wrangler signed in under the
+human-framework checkout (`~/code/lab/hf-new`, or `--hf=` / `$HF_DIR`) with read access to the `hf-lab` R2 bucket,
+`fnm` with Node 26.12.0, and the `gh` account that may push and merge here. If Wrangler is signed out the report exits 2;
+the agent logs that and stops rather than guessing.
