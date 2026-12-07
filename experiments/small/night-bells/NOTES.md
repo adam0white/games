@@ -222,3 +222,19 @@ The owner heard no music in the small games. Measured offline (kit/music.js alon
 ## Stable daily (2026-12-03)
 
 Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily peal draws from `DAILY_IDEAS` as counted by `IDEA_STEPS` in `sim.js` (8 ideas). A new idea goes at the end with a dated step. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
+
+## Review fixes (2026-12-07)
+
+An automated review listed 23 findings. Each fix below was reproduced on main first, with a Node script for the rules and a Chromium page at 390 wide.
+
+- Saves merge across tabs. A write keeps the more stars, the higher best and the larger try count from what is on disk. It keeps the other tab's sound and palette unless this tab changed them. Before, a Sound toggle in an old tab erased a Night 1 star won in another tab (on main the star read 0 after a reload; now 3).
+- The daily record is merged with the latest one saved for the same day, and a win outranks any loss. On main, a 153-point loss replaced a 30-point win; now the win stays and plays still counts 2. A tab left open past its day (no `?day=` asked) no longer writes over the next day's record, and a record dated ahead of the clock does not block today's save. The saved best is now the best win's score, so it can go down when a win replaces a higher-scoring loss.
+- The first-night hand stays until the first true strike (`manual`). On main, a miss or the X key remembered the hint for good.
+- The burst word names the event: a harmony on the 2026-12-07 daily said CHORD and now says TOGETHER.
+- Music switched on from Pause starts the song when play resumes. On main, no oscillators were created in 3 s; now 5 are.
+- Gust leaves move the way the push swings the bell (Night 15 seed 4: a positive push moves the bell left).
+- The finale rings the hunt once and then stays in rounds (`loop`, `orderAhead`), and the preview agrees. Before, strikes 19 to 30 read 123123213231.
+- Rule fixes with a dated switch (`RULES_FROM` 2026-12-10). Dailies before that day keep their rules; the campaign and Endless take the fixes now. A full bar holds the clock on the step it fills, so a bar-filling last strike no longer loses on time. Chord windows count whole steps, so equal 72-step triads score alike.
+- `bots.mjs --mutate*` loads again (imports made absolute); `--mutate=hold` removes both hold lines.
+
+Deferred to beads: Night 18's rope change (it comes after the careful bot has already won), Night 20 waking without a strike on the twin, coupling that lets a bell's energy pass 1 (the chain daily uses it, so it needs a dated switch), a timing cue for blind players, the home preview's strike timing, rope lengths at narrow widths, the Endless curve, a separate haptics setting, and a stale share picture (not reproduced). The Today-link recording notice is in lab-7rr. The Small Games home findings were routed to the agent that owns the home.

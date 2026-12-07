@@ -13,12 +13,14 @@ if (MUTATE) {
   const swaps = {
     apex: ['return apexDistance(b) <=', 'return apexDistance(b) >='],
     order: ['if (s.order && nextInOrder(s) !== i) return false;', ''],
-    hold: ['} else if (s.hold && full) s.held += DT;', '}'],
+    hold: [/s\.held \+= DT;/g, 'void 0;'],
   }[MUTATE];
   if (!swaps) throw new Error(`unknown mutation ${MUTATE}`);
   const broken = source.replace(swaps[0], swaps[1]);
   if (source === broken) throw new Error('mutation did not apply');
-  rules = await import(`data:text/javascript;base64,${Buffer.from(broken).toString('base64')}`);
+  // A data: URL has no folder: its imports are made absolute first (review 2026-12-07 F15).
+  const absolute = broken.replace(/from '(\.{1,2}\/[^']+)'/g, (m, path) => `from '${new URL(path, new URL('./sim.js', import.meta.url)).href}'`);
+  rules = await import(`data:text/javascript;base64,${Buffer.from(absolute).toString('base64')}`);
 }
 const { create, step, view, DT, LEVELS, LEGACY, NIGHTS, CHORD, rng, digest, melody, dailySpec, dayNumber, plainHunt, nextInOrder } = rules;
 const SEEDS = 32;
@@ -49,7 +51,9 @@ function legal(s, i, k) {
   const b = s.bells[i];
   if (b.free) return false;
   if (b.side !== undefined && mod2(k) !== b.side) return false;
-  if (s.order && s.order[s.orderAt % s.order.length] !== i) return false;
+  // An order with a loop rings its start once, then repeats from the loop (the finale: hunt, then rounds for good).
+  const o = s.order, at = s.orderAt, rest = s.loop == null ? 0 : o.length - s.loop;
+  if (o && (rest && at >= o.length ? o[s.loop + (at - o.length) % rest] : o[at % o.length]) !== i) return false;
   return true;
 }
 
@@ -338,6 +342,32 @@ const level = idea => NIGHTS.findIndex(n => n.idea === idea) + 1;
   }
   check(JSON.stringify(d1) === JSON.stringify(d2) && kinds.size >= 6 && seeds.size === 60, `daily peal: one spec per day, ${kinds.size} kinds of night over 60 days`);
   check(cleared === 60 && clumsyDaily > 0 && clumsyDaily < 60, `daily peal: careful clears ${cleared}/60 days; delayed response ${clumsyDaily}/60`);
+}
+// Review 2026-12-07. F9: the finale's hunt comes into rounds and stays there, also in the preview.
+{
+  const s = create(24, 9137), seq = [];
+  while (!s.over) { const want = nextInOrder(s), before = s.hits; step(s, view(s, want).ready ? [want] : []); if (s.hits > before) seq.push(s.rung.at(-1) + 1); }
+  const ahead = create(24, 1); ahead.orderAt = 17;
+  check(s.won && s.misses === 0 && seq.slice(18, 30).join('') === '123123123123' && [0, 1, 2, 3, 4, 5, 6].map(k => rules.orderAhead(ahead, k)).join('') === '1012012',
+    `finale: strikes 19-30 ring rounds (${seq.slice(18, 30).join('')}), and the preview agrees`);
+}
+// F11: Night 2, seed 1: 19 strikes, wait to the last step, the 20th strike fills the bar. Before, it lost on time.
+{
+  const s = create(2, 1); let n = 0;
+  while (!s.over && n < 19) { if (view(s, 0).ready) { step(s, [0]); n++; } else step(s, []); }
+  while (!s.over && s.ticks < 7199) step(s, []);
+  step(s, [0]); const full = s.lights >= s.target;
+  check(full && s.why !== 'time', `a strike that fills the bar on the last step holds the clock (${s.lights}/${s.target}, ${s.why || 'playing'})`);
+  check(!create(1, 1, false, dailySpec('2026-12-07')).fixed && create(1, 1, false, dailySpec(rules.RULES_FROM)).fixed && create(2, 1).fixed,
+    `dailies before ${rules.RULES_FROM} keep their rules; later dailies and the campaign take the fixes`);
+}
+// F16: equal 72-step triads score alike from RULES_FROM; the 2026-12-07 daily keeps its played result (1 chord, then 0).
+{
+  const triad = (spec, ticks) => { const s = create(1, dayNumber('2026-12-07'), false, spec), at = { [ticks[0]]: 2, [ticks[1]]: 1, [ticks[2]]: 0 };
+    for (let k = 0; k < 200 && !s.over; k++) step(s, at[s.ticks] !== undefined ? [at[s.ticks]] : []); return [s.hits, s.chords]; };
+  const old = dailySpec('2026-12-07'), now = { ...old, daily: rules.RULES_FROM };
+  const a = triad(now, [20, 75, 92]), b = triad(now, [21, 75, 93]), c = triad(old, [20, 75, 92]), d = triad(old, [21, 75, 93]);
+  check(a.join() === '3,1' && b.join() === '3,1' && c.join() === '3,1' && d.join() === '3,0', `triad windows count steps: ${a} ${b}; the old daily keeps ${c} ${d}`);
 }
 console.log(`${MUTATE ? `mutation ${MUTATE}` : 'normal'}: ${failures} failed checks; careful times ${range(carefulTime)} seconds`);
 process.exitCode = failures ? 1 : 0;
