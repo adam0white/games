@@ -62,6 +62,8 @@ those the script reports "at most" that many recommending players. No player id 
 3. **During the run.** Each day, the lead runs `node scripts/playtest-gate.mjs` and reads the answers to the question
    (`--answers`, private). New invitations are typed into the config's `sent`.
 4. **After the first 10 new browsers.** Read the finish verdict. Stop, or continue to 29, as the gate says.
+5. **When the run ends.** Remove the Lantern entry from `docs/retune-frozen.json` (retune passes skip Lantern while it is
+   there) and log the removal in `docs/retune-log.md`.
 
 ### The stop rule
 
