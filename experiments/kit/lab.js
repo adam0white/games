@@ -29,6 +29,18 @@
 // Storage keys are the lab client's own on this origin, so the off switch is the same switch other lab
 // games on play.adamwhite.work use, and the player id is the one they use.
 export const ENDPOINT = 'https://human.adamwhite.work/lab/api/linked';
+// The channel tags of the link a page was opened with: { src, via } from ?src= and ?via=, each 1-10 letters or ''. The first
+// channel a browser arrives from is kept once in localStorage kit:src (friend.js CHANNEL; first touch, never overwritten): an
+// invite's own tag, or for a friend's link (src=friend) the via it carries. friend.js withSrc adds it to links this browser
+// shares as via=. Here and not in friend.js because this file is loaded alone (scripts/lab-client.test.mjs) and imports nothing.
+export function noteArrival(href = globalThis.location?.href, store = globalThis.localStorage) {
+  const tag = v => { const t = String(v ?? '').toLowerCase(); return /^[a-z]{1,10}$/.test(t) ? t : ''; };
+  let tags = { src: '', via: '' };
+  try { const q = new URL(href).searchParams; tags = { src: tag(q.get('src')), via: tag(q.get('via')) }; } catch { return tags; }
+  const channel = tags.src === 'friend' ? tags.via : tags.src;
+  try { if (channel && channel !== 'friend' && !store.getItem('kit:src')) store.setItem('kit:src', channel); } catch { /* storage blocked */ }
+  return tags;
+}
 // The notice names the switch itself rather than where it is: pages put the switch on a pause card, a settings card
 // or beside the notice, so "in the pause menu" was not true on every page. Every page that shows the notice also
 // calls rec.toggle(). The Turkish has not been read by a native speaker.
@@ -159,6 +171,9 @@ export function lab(game, options = {}) {
   let agent = false, driven = false; try { agent = new URLSearchParams(location.search).get('labRunSource') === 'agent'; driven = globalThis.navigator?.webdriver === true; } catch {}
   const eventsOff = `hf-lab-events-off:${game}`, overrideKey = `hf-lab-privacy-override:${game}`;
   let noticed = false, run = null, between = 0, betweenDropped = 0, droppedSent = 0;
+  // The channel tags of the link this page was opened with (friend.js: ?src= and ?via=, letters only), in every record's env
+  // (stranger playtests, 2026-12-07: the gate counts new browsers by the channel that brought them). Nothing else of the address.
+  let tags = { src: '', via: '' }; try { tags = noteArrival(globalThis.location?.href, storage.localStorage); } catch {}
   const self = { sent: 0 };
   // Words: the page's language when it passed one (only 'en' and 'tr' have tables), English otherwise.
   // A styled notice (below) without options.lang follows the page's <html lang>, so a page that translates itself still gets its words.
@@ -402,7 +417,7 @@ export function lab(game, options = {}) {
   const scrub = (v, n) => String(v ?? '').replace(/(?:blob:)?(?:https?|wss?|file):\/\/[^/\s)'"]*/g, '').replace(/[?#][^\s:)'"]*/g, '').slice(0, n);
   const env = () => { try {
     const w = innerWidth, h = innerHeight, coarse = !!globalThis.matchMedia?.('(pointer: coarse)').matches, short = Math.min(w, h);
-    return { device: coarse ? (short < 600 ? 'phone' : 'tablet') : 'desktop', vp: viewport(), w, h, dpr: Math.round((globalThis.devicePixelRatio || 1) * 4) / 4, touch: (navigator.maxTouchPoints ?? 0) > 0, coarse, ...(get('localStorage', FROM) === 'switch' ? { idFrom: 'switch' } : {}) };
+    return { device: coarse ? (short < 600 ? 'phone' : 'tablet') : 'desktop', vp: viewport(), w, h, dpr: Math.round((globalThis.devicePixelRatio || 1) * 4) / 4, touch: (navigator.maxTouchPoints ?? 0) > 0, coarse, ...(get('localStorage', FROM) === 'switch' ? { idFrom: 'switch' } : {}), ...(tags.src ? { src: tags.src } : {}), ...(tags.via ? { via: tags.via } : {}) };
   } catch { return null; } };
   let tracing = false, looping = false, frames = () => {}, errors = 0;
   const lastMove = new Map();

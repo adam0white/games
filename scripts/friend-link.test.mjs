@@ -98,3 +98,29 @@ test('pages that shared links land on load the visit beacon', () => {
   assert.match(readFileSync(new URL('../workers/crumbwar/public/haul/index.html', import.meta.url), 'utf8'), /src="\/kit\/visit\.js"/);
   assert.match(readFileSync(new URL('../workers/crumbwar/public/haul/lobby.js', import.meta.url), 'utf8'), /url\.searchParams\.set\('src', 'friend'\)/, 'the Haul invite is tagged');
 });
+
+// Stranger playtests (2026-12-07, docs/playtest/README.md): an invite's channel tag is kept once, and a link the player shares
+// carries it as via= beside src=friend, so a friend's arrival is counted for that channel.
+test('a shared link carries the channel the sharer first came from', async () => {
+  const { noteArrival } = await import('../experiments/kit/lab.js');
+  const { CHANNEL, channelOf } = await import('../experiments/kit/friend.js');
+  const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  assert.deepEqual(noteArrival('https://play.adamwhite.work/lantern/', storage), { src: '', via: '' });
+  assert.equal(channelOf(storage), '', 'no tag, no channel');
+  assert.deepEqual(noteArrival('https://play.adamwhite.work/lantern/?src=PMG&lang=en', storage), { src: 'pmg', via: '' });
+  assert.equal(store.get(CHANNEL), 'pmg');
+  noteArrival('https://play.adamwhite.work/lantern/?src=wg', storage);
+  assert.equal(channelOf(storage), 'pmg', 'first touch is kept');
+  assert.deepEqual(noteArrival('https://a.b/?src=x1&via=<b>', storage), { src: '', via: '' }, 'only letters, 1 to 10');
+  assert.equal(withSrc('https://a.b/lantern/?dare=k.4.0', 'friend', channelOf(storage)), 'https://a.b/lantern/?dare=k.4.0&src=friend&via=pmg');
+  assert.equal(withSrc('https://a.b/lantern/?src=friend&via=wg&k=1', 'friend', 'pmg'), 'https://a.b/lantern/?src=friend&k=1&via=pmg', 'one via, the sharer\'s');
+  assert.equal(withSrc('https://a.b/lantern/?src=friend&via=wg', 'friend', ''), 'https://a.b/lantern/?src=friend&via=wg', 'no channel here: the link keeps what it had');
+  const once = withSrc('https://a.b/x/?k=1', 'friend', 'pmg'); assert.equal(withSrc(once, 'friend', 'pmg'), once, 'idempotent');
+  // A friend's friend: the browser that arrived by a friend's link keeps the first channel.
+  const store2 = new Map(), storage2 = { getItem: k => store2.get(k) ?? null, setItem: (k, v) => store2.set(k, String(v)) };
+  noteArrival('https://play.adamwhite.work/lantern/?dare=k.4.0&src=friend&via=pmg', storage2);
+  assert.equal(channelOf(storage2), 'pmg');
+  const store3 = new Map(), storage3 = { getItem: k => store3.get(k) ?? null, setItem: (k, v) => store3.set(k, String(v)) };
+  noteArrival('https://play.adamwhite.work/lantern/?src=friend', storage3);
+  assert.equal(channelOf(storage3), '', 'a friend\'s link with no via gives no channel');
+});
