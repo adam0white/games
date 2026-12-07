@@ -20,7 +20,7 @@
     "@adam0white/lab-kit": "https://github.com/adam0white/human-framework/releases/download/lab-kit-v0.5.36/adam0white-lab-kit-0.5.36.tgz"
   },
   "devDependencies": {
-    "playwright": "1.64.1"
+    "playwright": "1.65.1"
   },
   "releaseMetadata": "release-metadata.json"
 }
