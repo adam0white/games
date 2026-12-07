@@ -1,4 +1,4 @@
-import { create, step, view, LEVELS, CLASSIC, DT, dailySpec, dayNumber } from './sim.js';
+import { create, step, view, LEVELS, CLASSIC, DT, dailySpec, dayNumber, orderAhead } from './sim.js';
 import { W as WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
 import { sound } from '../../kit/audio.js';
@@ -45,8 +45,28 @@ const asked = query.get('day'), today = askedDay(asked);
 const freshDaily = () => ({ v:1, day:today, plays:0, best:0, won:false, rings:0, together:0, misses:0, peal:[] });
 let daily = readJson(DAILY);
 if (!daily || daily.v !== 1 || daily.day !== today || !Number.isFinite(daily.best) || !Array.isArray(daily.peal)) daily = freshDaily();
-const store = () => writeJson(KEY, save);
-const storeMore = () => writeJson(MORE, more);
+// Another tab may have saved since this one loaded. A write keeps the more stars, the higher best and the larger count
+// from both, and the other tab's sound and palette unless this tab changed them (review 2026-12-07 F1: a Sound toggle
+// in an old tab erased a Night 1 star won in another).
+const mine = new Set(Object.hasOwn(palettes, query.get('look')) ? ['look'] : []);
+function store(changed) {
+  if (changed) mine.add(changed);
+  const disk = readJson(KEY);
+  if (disk && typeof disk === 'object') {
+    if (Array.isArray(disk.stars)) save.stars = save.stars.map((v, i) => Math.max(v, starOk(disk.stars[i])));
+    if (Number.isFinite(disk.best)) save.best = Math.max(save.best, Math.floor(disk.best));
+    if (Number.isFinite(disk.tries)) save.tries = Math.max(save.tries, Math.floor(disk.tries));
+  }
+  const keep = { ...save };
+  if (!mine.has('sound') && typeof disk?.sound === 'boolean') keep.sound = disk.sound;
+  if (!mine.has('look') && Object.hasOwn(palettes, disk?.look)) keep.look = disk.look;
+  return writeJson(KEY, keep);
+}
+function storeMore() {
+  const disk = readJson(MORE);
+  if (disk && Array.isArray(disk.stars)) more.stars = more.stars.map((v, i) => Math.max(v, starOk(disk.stars[i])));
+  return writeJson(MORE, more);
+}
 const star = n => n <= CLASSIC ? save.stars[n - 1] : more.stars[n - CLASSIC - 1];
 function setStar(n, v) { if (n <= CLASSIC) save.stars[n - 1] = Math.max(save.stars[n - 1], v); else { more.stars[n - CLASSIC - 1] = Math.max(more.stars[n - CLASSIC - 1], v); storeMore(); } }
 const unlocked = () => { let n = 1; while (n < LEVELS && star(n)) n++; return n; };
@@ -61,7 +81,7 @@ function measureMenu() {
   const first = [...document.querySelectorAll('#menu .card > *')].find(e => e.offsetHeight);
   menuTop = first ? first.getBoundingClientRect().top : Infinity;
 }
-let accumulator = 0, last = performance.now(), queue = [], activePointer = null, burst = 0, ringTime = 0;
+let accumulator = 0, last = performance.now(), queue = [], activePointer = null, burst = 0, burstWord = 'together', burstTick = -1, ringTime = 0;
 let pads = [], positions = [], markers = [], gallery = {}, fx = [], winPos = [], pops = new Float32Array(88), cueKey = '';
 let strikes = [], replay = null, replayFlash = [0, 0, 0], ropeFlash = 0, songAt = 0;
 const costs = new Float32Array(240); let costAt = 0;
@@ -125,9 +145,10 @@ function drawMenu() {
   labels();
 }
 function rank(i) { return s.bells.filter(b => b.length > s.bells[i].length).length; } // the longest bell is the lowest note
+let songRun = null; // the run whose song has started: a run begun with Music off starts it when Music comes on (F13)
 function startSong() {
   const on = save.sound && musicOn;
-  if (song) { if (on) { song.start(s.seed); songAt = 0; } song.set({ on, progress: 0, danger: 0, light: 1 }); }
+  if (song) { if (on) { song.start(s.seed); songAt = 0; songRun = s; } song.set({ on, progress: 0, danger: 0, light: 1 }); }
 }
 function start(level, endless, isDaily = false) {
   recEnd('quit'); stopReplay();
@@ -139,7 +160,10 @@ function start(level, endless, isDaily = false) {
   recStart(s.level, !!endless); show('play'); layout();
 }
 function pause() { if (mode !== 'play') return; queue = []; activePointer = null; accumulator = 0; snd.hold(); show('paused'); }
-function resume() { if (mode !== 'paused') return; queue = []; last = performance.now(); accumulator = 0; snd.unlock(); snd.release(); show('play'); }
+function resume() {
+  if (mode !== 'paused') return; queue = []; last = performance.now(); accumulator = 0; snd.unlock(); snd.release(); show('play');
+  if (save.sound && musicOn && songRun !== s) startSong();
+}
 const ideaKey = () => s.daily && s.idea === 'handstroke' ? 'idea_handstroke3' : 'idea_' + s.idea;
 function cue() {
   let key = '';
@@ -152,16 +176,27 @@ function cue() {
   cueKey = key; objective.hidden = !key;
   objective.textContent = !key ? '' : (s.daily && key.startsWith('idea_') ? t('daily_lead') : '') + t(key);
 }
+// A daily result a ranks above b: a win above a loss, then more points (an equal score replaces, as before).
+const better = (a, b) => (!!a.won !== !!b.won) ? !!a.won : Math.floor(a.best) >= Math.floor(b.best);
 function finish() {
   queue = []; activePointer = null; song?.set({ on: false });
   const isDaily = !!s.daily;
   const stars = s.won && !s.endless && !isDaily ? (s.misses === 0 ? 3 : s.misses < 4 ? 2 : 1) : 0;
   if (s.endless) save.best = Math.max(save.best, Math.floor(s.score));
   else if (isDaily) {
+    // The record is merged with the latest one saved for this day, and a win outranks any loss: a loss with more points
+    // no longer replaces a win (review 2026-12-07 F4). A tab still on an older day never writes over a newer day's record.
+    const disk = readJson(DAILY), valid = disk && disk.v === 1 && typeof disk.day === 'string' && Number.isFinite(disk.best) && Array.isArray(disk.peal);
+    if (valid && disk.day === today) {
+      const plays = Math.max(daily.plays, Number.isInteger(disk.plays) ? disk.plays : 0);
+      if (better(disk, daily)) Object.assign(daily, disk);
+      daily.plays = plays;
+    }
     daily.plays++;
-    if (Math.floor(s.score) >= daily.best) Object.assign(daily, { best: Math.floor(s.score), won: s.won, rings: s.hits, together: s.harmony + s.chords, misses: s.misses,
+    const score = Math.floor(s.score);
+    if (better({ won: s.won, best: score }, daily)) Object.assign(daily, { best: score, won: s.won, rings: s.hits, together: s.harmony + s.chords, misses: s.misses,
       peal: strikes.slice(0, 160).map(n => [n.i, Math.round(n.t * 10)]) });
-    writeJson(DAILY, daily);
+    if (!(valid && disk.day > today)) writeJson(DAILY, daily);
   } else if (s.won) { setStar(s.level, stars); selected = Math.min(LEVELS, s.level + 1); }
   store();
   if (s.won && !s.endless && !isDaily) rec.event('level-complete', { level: s.level, stars, idea: s.idea });
@@ -259,7 +294,7 @@ async function shareDaily() {
 }
 
 for (const id of ['sound1','sound2']) $(id).onclick = () => {
-  save.sound = !save.sound; store(); labels();
+  save.sound = !save.sound; store('sound'); labels();
   if (save.sound) { snd.unlock(); if (mode !== 'paused') snd.release(); if (mode === 'play') startSong(); chime(0); }
   else { song?.set({ on: false }); snd.hold(); }
 };
@@ -274,10 +309,10 @@ $('retry').onclick = again;
 $('next').onclick = () => s.won && !s.endless && !s.daily ? (s.level < LEVELS ? start(s.level + 1, false) : start(1, true)) : again();
 $('replay').onclick = () => { snd.unlock(); snd.release(); playTune(); };
 $('share').onclick = shareDaily;
-for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store(); };
+for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => { save.look = b.dataset.look; applyPalette(); store('look'); };
 onLeave(pause);
 const learning = () => mode === 'play' && !s.endless && !s.daily && s.level === 1;
-function tap(i) { if (mode !== 'play' || i >= s.bells.length || s.bells[i].free || queue.length) return; queue.push(i); if (learning()) help.done(); snd.unlock(); }
+function tap(i) { if (mode !== 'play' || i >= s.bells.length || s.bells[i].free || queue.length) return; queue.push(i); snd.unlock(); }
 for (let i = 0; i < 3; i++) {
   $('pad'+i).addEventListener('pointerdown', e => { e.preventDefault(); if (!e.isPrimary || activePointer !== null) return; activePointer = e.pointerId; tap(i); });
   $('pad'+i).addEventListener('click', e => { if (e.detail === 0) tap(i); });
@@ -295,7 +330,8 @@ addEventListener('keydown', e => {
   const i = Number(e.key) - 1; if (i >= 0 && i < 3) { e.preventDefault(); tap(i); }
   if (e.code === 'Space' && mode === 'play' && s.bells.filter(b => !b.free).length === 1) { e.preventDefault(); tap(s.bells.findIndex(b => !b.free)); }
 });
-const help = hint($('pad0'), { kind:'tap', key:'night-bells:hint', when:learning, played:save.stars[0] > 0, delay:1600, label:t('hint') });
+// The hand stays until Night 1's first bell rings true: a miss or another key does not put it away (review 2026-12-07 F6).
+const help = hint($('pad0'), { kind:'tap', key:'night-bells:hint', when:learning, played:save.stars[0] > 0, delay:1600, label:t('hint'), manual:true });
 function layout() {
   W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const cs = getComputedStyle($('probe')); top = parseFloat(cs.paddingTop) || 0; bottom = parseFloat(cs.paddingBottom) || 0;
@@ -322,13 +358,19 @@ function update() {
   step(s, queue.splice(0, 1));
   for (const e of s.events) {
     if (e.type === 'hit') {
+      if (learning()) help.done();
       voice = 'silent'; const f = chime(e.index); strikes.push({ i: e.index, t: s.t, f, voice });
       const p = positions[e.index]; if (p && !reduced) fx.push({ kind: 'ring', x: p.x, y: p.y, t: 0, life: .8, c: palette.bells[e.index] });
       spark(e.index, Math.round(litShare() * 88) - 1); ringTime = s.t;
       const word = grade(e.quality);
       if (p && word !== 'edge') fx.push({ kind: 'word', x: p.x, y: p.y - 34, t: 0, life: .7, c: palette.bells[e.index], text: t(word) + (s.combo >= 3 ? ' ×' + s.combo : '') });
       buzz(word === 'perfect' ? 14 : 8);
-    } else if (e.type === 'harmony' || e.type === 'chord' || e.type === 'woke') { burst = 1; chime(-1); buzz([18, 40, 18]); }
+    } else if (e.type === 'harmony' || e.type === 'chord' || e.type === 'woke') {
+      // The word names what happened; a chord on the same step wins (review 2026-12-07 F12: a harmony said "CHORD").
+      if (e.type === 'chord' || burstTick !== s.ticks) burstWord = e.type === 'harmony' ? 'together' : e.type === 'chord' ? 'chord' : s.harmony || s.chords ? 'together' : 'woke';
+      burstTick = s.ticks;
+      burst = 1; chime(-1); buzz([18, 40, 18]);
+    }
     else if (e.type === 'miss') { if (save.sound) snd.tone(130, .08, .015, 'triangle', -45); song?.miss(); buzz(35); }
     else if (e.type === 'rope' || e.type === 'gust') ropeFlash = 1.2;
   }
@@ -428,7 +470,7 @@ function tower() {
   if (gust && mode === 'play') {
     const lead = gust.at - s.t, cx = left + span * (gust.bell + .5) / n;
     if (lead > 0 && lead < 1.2) for (let k = 0; k < 5; k++) {
-      const p = 1 - lead / 1.2, dir = gust.push > 0 ? 1 : -1, x = cx - dir * 70 + dir * p * 140 + k * 9 * dir, y = roof + 30 + k * 14 + Math.sin(p * 9 + k) * 5;
+      const p = 1 - lead / 1.2, dir = gust.push > 0 ? -1 : 1, /* a positive push swings the bell left (F17) */ x = cx - dir * 70 + dir * p * 140 + k * 9 * dir, y = roof + 30 + k * 14 + Math.sin(p * 9 + k) * 5;
       g.save(); g.translate(x, y); g.rotate(p * 6 + k); g.fillStyle = palette.accent + 'cc'; g.beginPath(); g.ellipse(0, 0, 5, 2.4, 0, 0, Math.PI * 2); g.fill(); g.restore();
     }
   }
@@ -439,7 +481,7 @@ function controls() {
   if (ordered && pads[0]) {
     const y = pads[0].y - pads[0].r - 34; g.textAlign = 'center';
     for (let k = 0; k < 6; k++) {
-      const i = s.order[(s.orderAt + k) % s.order.length];
+      const i = orderAhead(s, k);
       g.font = k ? '15px Georgia' : 'bold 22px Georgia'; g.fillStyle = k ? palette.bells[i] + '99' : palette.bells[i];
       g.fillText(String(i + 1), W / 2 - 50 + k * 22 - (k ? 0 : 6), y);
     }
@@ -497,7 +539,7 @@ function draw() {
       g.restore(); if (ready) circle(p.x, p.y, p.r - 5, null, palette.ink, 2);
     }
     if (burst > .1 && mode === 'play') {
-      const word = s.woke && !s.harmony && !s.chords ? 'woke' : s.chordNeed ? 'chord' : 'together';
+      const word = burstWord;
       g.textAlign = 'center'; g.font = '14px Georgia'; g.fillStyle = palette.ink; g.fillText(s.bells.length > 1 ? t(word) : '✦', W / 2, H * .58);
     }
     if (ropeFlash > 0 && s.shorten?.done && mode === 'play') { g.textAlign = 'center'; g.font = '13px system-ui'; g.fillStyle = palette.accent; g.globalAlpha = Math.min(1, ropeFlash); g.fillText(t('rope'), W / 2, H * .62); g.globalAlpha = 1; }

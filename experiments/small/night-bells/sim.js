@@ -9,6 +9,10 @@ export const DT = 1 / 120;
 const TAU = Math.PI * 2;
 export const CHORD = .32; // seconds between two strikes that ring as one chord
 export const TRIAD = .6;  // three strikes by one thumb, at least 140 ms apart, ring as one chord within this
+// Rule fixes from the 2026-12-07 review apply to the campaign, Endless and dailies from this UTC day on; earlier
+// dailies keep the rules they were played with. F11: a full bar holds the clock on the tick it fills, before the time
+// limit is read. F16: chord windows count whole steps, so equal gaps always score alike.
+export const RULES_FROM = '2026-12-10';
 
 // main's eight nights, unchanged: [bells, target, half-window, damping, time limit]
 const OLD = [
@@ -58,7 +62,7 @@ export const NIGHTS = [
   { n: 3, target: 26, window: .265, decay: .015, time: 80, penalty: .75, canFade: true, hold: true, couple: .08, recentLong: true, idea: 'chain' },
   { n: 3, target: 26, window: .265, decay: .015, time: 80, penalty: .75, canFade: true, hold: true, heavy: [1, 1, .55], lengths: [58, 70, 100], recentLong: true, idea: 'heavy' },
   { n: 3, target: 28, window: .275, decay: .016, time: 82, penalty: .75, canFade: true, hold: true, sync: .35, harmony: 3, recentLong: true, idea: 'huygens' },
-  { n: 3, target: 30, window: .27, decay: .010, time: 96, penalty: .75, canFade: true, hold: true, order: [...plainHunt(3, 6), 0, 1, 2], gust: { every: 7, push: .26 }, harmony: 0, idea: 'peal' },
+  { n: 3, target: 30, window: .27, decay: .010, time: 96, penalty: .75, canFade: true, hold: true, order: [...plainHunt(3, 6), 0, 1, 2], loop: 18, gust: { every: 7, push: .26 }, harmony: 0, idea: 'peal' },
 ];
 export const LEVELS = NIGHTS.length;
 export const CLASSIC = 8; // the nights main had; their stars live in the old save
@@ -103,7 +107,7 @@ export function create(level = 1, seed = 1, endless = false, spec = null) {
     // rules a night may add; absent means main's rule
     penalty: endless ? .5 : L.penalty, canFade: !endless && !!L.canFade, recentLong: !endless && !!L.recentLong,
     fade: L.fade ?? .16, need: endless ? 0 : L.harmony ?? 1, hold: !endless && !!L.hold, held: 0,
-    order: endless ? null : L.order ?? null, orderAt: 0, chords: 0, chordNeed: endless ? 0 : L.chords ?? 0, triad: !!L.triad,
+    order: endless ? null : L.order ?? null, loop: endless ? null : L.loop ?? null, orderAt: 0, fixed: !L.daily || L.daily >= RULES_FROM, chords: 0, chordNeed: endless ? 0 : L.chords ?? 0, triad: !!L.triad,
     couple: endless ? 0 : L.couple ?? 0, sync: endless ? 0 : L.sync ?? 0, nonlinear: !endless && !!L.nonlinear, amp: endless ? .68 : L.amp ?? .68,
     gusts: [], gustAt: 0, shorten: endless ? null : L.shorten ? { ...L.shorten, done: false } : null,
     wake: endless ? 0 : L.wake ?? 0, woke: false, idea: endless ? 'endless' : L.idea ?? '', daily: L.daily ?? '', rung: [],
@@ -139,8 +143,15 @@ function apexDistance(b) { return Math.abs(b.phase - Math.round(b.phase / Math.P
 function halfWindow(s) { return s.window / Math.sqrt(s.difficulty); }
 function near(s, b) { return apexDistance(b) <= halfWindow(s) * b.omega * s.difficulty + 1e-10; }
 const mod2 = k => ((k % 2) + 2) % 2;
+// The k-th bell the order asks for from now. An order with `loop` rings its start once, then repeats from `loop`:
+// the finale's hunt comes into rounds and stays there (review 2026-12-07 F9; before, it went back to the hunt).
+export function orderAhead(s, k = 0) {
+  const at = s.orderAt + k, o = s.order;
+  if (s.loop == null || at < o.length) return o[at % o.length];
+  return o[s.loop + (at - s.loop) % (o.length - s.loop)];
+}
 // Which bell the order asks for now, or -1 when any may ring.
-export function nextInOrder(s) { return s.order ? s.order[s.orderAt % s.order.length] : -1; }
+export function nextInOrder(s) { return s.order ? orderAhead(s) : -1; }
 // The rules of the night allow this bell now (order, handstroke), whatever the timing.
 function allowed(s, i) {
   const b = s.bells[i];
@@ -242,17 +253,21 @@ export function step(s, taps = []) {
   const full = s.lights >= s.target;
   if (!s.endless && full && s.harmony >= s.need && s.chords >= s.chordNeed && (!s.wake || s.woke)) {
     s.over = true; s.won = true; s.why = 'lit'; s.events.push({ type: 'win' });
-  } else if ((s.endless || s.canFade) && s.t > s.grace &&
-    (s.bells.some(b => !b.free && b.energy < s.fade) || (s.timeLimit && s.t - s.held >= s.timeLimit))) {
-    s.over = true; s.why = s.timeLimit && s.t - s.held >= s.timeLimit ? 'time' : 'faded'; s.events.push({ type: 'lose' });
-    s.faded = s.bells.findIndex(b => !b.free && b.energy < s.fade);
-  } else if (s.hold && full) s.held += DT; // the bar is full: the clock waits while the bells come together
+  } else {
+    if (s.hold && full && s.fixed) s.held += DT; // the bar is full: the clock waits while the bells come together (F11)
+    if ((s.endless || s.canFade) && s.t > s.grace &&
+      (s.bells.some(b => !b.free && b.energy < s.fade) || (s.timeLimit && s.t - s.held >= s.timeLimit))) {
+      s.over = true; s.why = s.timeLimit && s.t - s.held >= s.timeLimit ? 'time' : 'faded'; s.events.push({ type: 'lose' });
+      s.faded = s.bells.findIndex(b => !b.free && b.energy < s.fade);
+    } else if (s.hold && full && !s.fixed) s.held += DT; // dailies before RULES_FROM: after the clock is read
+  }
   return s;
 }
 // Two or three bells struck at their tops within CHORD seconds ring one chord (a triad night needs every bell).
 function chord(s, index) {
   const span = s.triad ? TRIAD : CHORD;
-  const with_ = s.bells.map((b, i) => i).filter(i => i !== index && !s.bells[i].free && s.t - s.bells[i].lastGood <= span && s.bells[i].chordAt !== s.bells[i].lastGood);
+  const within = i => s.fixed ? Math.round((s.t - s.bells[i].lastGood) / DT) <= Math.round(span / DT) : s.t - s.bells[i].lastGood <= span;
+  const with_ = s.bells.map((b, i) => i).filter(i => i !== index && !s.bells[i].free && within(i) && s.bells[i].chordAt !== s.bells[i].lastGood);
   const needed = s.triad ? s.bells.filter(ringable).length - 1 : 1;
   if (with_.length < needed) return;
   for (const i of [index, ...with_]) s.bells[i].chordAt = s.bells[i].lastGood;
