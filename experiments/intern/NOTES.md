@@ -744,8 +744,13 @@ A page script tapped the road the card marks, then Send, one look every 1.5 s:
 | 320 x 568 | Kitchen, Turkish | 7 min 19 s | 43 | 21 | 61 px, fixed (below) |
 
 - **Rote stretch.** The marked road is close to the best choice, so following it finishes in about 7.3 min. That is the same rote stretch as following chapter 4's card: 21 trips of two taps each. Thinking beats the mark only a little. Whether the mark should be earned the way Ravi's seal is earned in chapter 4 is an open owner call.
-- **Turkish fix.** At 320 x 568 in Turkish the title took two lines and each branch cell wrapped, which pushed Send under the fold. The title and the cell labels ("full", "opens at") are shorter now. The road cells are tighter under 700 px of height. Send now ends 29 px above the bottom in Turkish and 42 px in English. The phone suite measures the chapter start, a busy screen (every road open, books full) and the handoff, in both languages.
-- **The three plays ran before the layout, sound and Options fixes.** Their times stand, because the rules did not change. The fit was measured again afterwards on single screens and in the phone suite.
+- **Short-phone fix.** At 320 x 568 in Turkish the title took two lines and each branch cell wrapped, which pushed Send under the fold. On the CI runners' fonts, English left only 14 px under Send, where the suite wants 24. The fixes:
+  - The title and the cell labels ("3 s", "full", "Opens 80") are shorter.
+  - The road cells are tighter under 700 px of height, and a road's name does not wrap.
+  - On the Work tab under 700 px the story paragraph is hidden. The rule is still on the arrival card, and the Send button shows each trip's seconds and roads.
+  - Send now ends about 80 px above the bottom at 320 x 568, in both languages and with Verdana standing in for the runners' wider fonts.
+  - The phone suite measures the chapter start, a busy screen (every road open, books full) and the handoff, in both languages.
+- **The three plays ran before the layout, sound and Options fixes.** Their times stand, because the rules did not change. A fourth play ran after the fixes, at 320 x 568 in Kitchen and Turkish: 7 min 15 s, 43 taps, 21 trips and no scroll. The story paragraph was hidden only after that play.
 - **Options.** The Chapter 5 row shows in play from chapter 5 on; on earlier screens it pushed Close off a 320 x 568 screen. While a run is in chapter 5, the row shows the rules in play. A 2.4 save already into the round 1 orders shows Round 1, so the lab start record names the rules too. Before this fix, Options showed Roads for such a save.
 
 ### Checks

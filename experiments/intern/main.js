@@ -1493,6 +1493,7 @@ function render(force = false) {
     // Chapters 1 to 3 use the whole phone: the words above, the controls and the standing strip at the bottom.
     const fill = screen === 'play' && (s.stage <= 2 || co) && !readingLedger;
     document.body.dataset.co = String(co);
+    document.body.dataset.nw = String(Boolean(screen === 'play' && v?.nw));
     $('tab-work').firstElementChild.textContent = t(co ? 'tabLine' : 'tabWork');
     if (co) { syncTray(s.co.tray); waitFill($('suggest')); }
     else { delete $('suggest').dataset.co; coShown = -1; syncTray([]); }

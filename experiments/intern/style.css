@@ -576,5 +576,6 @@ body[data-co=true][data-mode=manage][data-tab=people] #voice{margin-top:2px;padd
 .roadRow .cell.road{border-style:solid;border-width:1px 1px 1px 5px}
 .roadRow .cell.road[data-best=true]{border-color:var(--accent)}
 .roadRow .cell[data-full=true] small{color:var(--accent);font-weight:650}
-/* Chapter 5 on a short phone: the three roads and Send fit under the story. */
-@media (max-height:700px) and (orientation:portrait){.roadRow{gap:3px;margin-top:2px}.roadRow .cell{padding:2px 6px;min-height:36px}}
+/* Chapter 5 on a short phone: the rule is on the arrival card and in the Send button's numbers (seconds, roads), so the
+   story paragraph gives its room to the three roads and Send. */
+@media (max-height:700px) and (orientation:portrait){.roadRow{gap:3px;margin-top:2px}.roadRow .cell{padding:2px 6px;min-height:36px}body[data-nw=true][data-tab=work] #story{display:none}.roadRow .cell b{white-space:nowrap}}
