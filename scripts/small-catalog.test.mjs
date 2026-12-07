@@ -306,3 +306,17 @@ test('Body Defense preserves the award total after an older writer lowers the ca
   assert.deepEqual(mark('defence'), { cls: 'finished', key: 'finished' });
   assert.deepEqual([...store], before);
 });
+
+// Review 2026-12-07: ?day=2026-99-99 threw in dayBefore() and left the home empty; a tab from an earlier UTC day wrote
+// its old night over the new one.
+test('only a real calendar day overrides the home, and an older night never replaces a newer one', async () => {
+  const { calendarDay, openStop, keepTonight, today } = await import('../experiments/small/marks.js');
+  for (const day of ['2026-12-07', '2028-02-29']) assert.equal(calendarDay(day), true, day);
+  for (const day of ['2026-99-99', '2026-02-30', '2027-02-29', '2026-13-01', 'yesterday', '', null]) assert.equal(calendarDay(day), false, String(day));
+  const later = '9999-12-31', night = JSON.stringify({ day: later, stops: { pitch: { before: 0, at: 1 } } }), three = JSON.stringify({ day: later, three: ['a', 'b', 'c'] });
+  localStorage.setItem('hub:c:night', night); localStorage.setItem('hub:small:three', three);
+  openStop('thankful'); keepTonight(today, [{ slug: 'x' }, { slug: 'y' }, { slug: 'z' }]);
+  assert.equal(localStorage.getItem('hub:c:night'), night);
+  assert.equal(localStorage.getItem('hub:small:three'), three);
+  localStorage.removeItem('hub:c:night'); localStorage.removeItem('hub:small:three');
+});

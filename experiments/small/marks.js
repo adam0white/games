@@ -16,9 +16,12 @@ import { ORDER } from '../defence/sites.js';
 
 // ---------- days ----------
 // Seeded by the UTC date so everyone has the same pick and the same three; ?day=YYYY-MM-DD for checks.
+// An override that is not a real calendar day (2026-02-30, 2026-99-99) is ignored: the home shows the real day.
 let asked = null;
 try { asked = new URLSearchParams(location.search).get('day'); } catch { /* not a page */ }
-export const today = askedDay(asked);
+export const calendarDay = day => { const at = Date.parse(day + 'T12:00:00Z'); return /^\d{4}-\d{2}-\d{2}$/.test(day || '') && Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === day; };
+export const dayAsked = calendarDay(asked);
+export const today = askedDay(dayAsked ? asked : null);
 export const dayBefore = day => new Date(Date.parse(day + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export { seeded }; // FNV-1a hash into mulberry32 (kit/seed.js)
@@ -161,7 +164,11 @@ const NIGHT = 'hub:c:night', STREAK = 'hub:c:streak';
 export const night = () => { const n = readJson(NIGHT, null); return n && n.day === today && n.stops && typeof n.stops === 'object' ? n : { day: today, stops: {} }; };
 export function markOpened(slug) { const o = readJson('hub:opened', {}) || {}; o[slug] = today; writeJson('hub:opened', o); }
 // The player opens a stop: remember the game's progress now, once per night.
+// A tab left open since an earlier UTC day never writes over a later night's record (another tab's, or this one's after
+// midnight): the page reloads instead (main.js), and these writes refuse.
+const later = key => { const kept = readJson(key, null); return typeof kept?.day === 'string' && kept.day > today; };
 export function openStop(slug) {
+  if (later(NIGHT)) return;
   const n = night();
   if (!n.stops[slug]) n.stops[slug] = { before: progress(slug).score, at: Date.now() };
   writeJson(NIGHT, n); markOpened(slug);
@@ -197,6 +204,6 @@ export function tonightFor(day) {
   if (!kept || kept.day !== day || !Array.isArray(kept.three) || kept.three.length !== KINDS.length) return drawn;
   return kept.three.map((slug, i) => SMALL.find(game => game.slug === slug && game.kind === KINDS[i]) ?? drawn[i]);
 }
-export function keepTonight(day, set) { const kept = readJson(THREE, null); if (kept?.day !== day) writeJson(THREE, { day, three: set.map(game => game.slug) }); }
+export function keepTonight(day, set) { const kept = readJson(THREE, null); if (kept?.day !== day && !(typeof kept?.day === 'string' && kept.day > day)) writeJson(THREE, { day, three: set.map(game => game.slug) }); }
 export const introSeen = () => read('hub:small:intro') === '1';
 export const seeIntro = () => write('hub:small:intro', '1');

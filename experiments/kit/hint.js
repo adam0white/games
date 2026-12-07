@@ -16,6 +16,8 @@
 //   reach   the stick's reach in px, so the copy is the size of the stick the game draws (55)
 //   bottom  px from the bottom of the screen (above the safe area) to the middle of the copy (120); keep it clear of the player.
 //           A function is asked again each time the copy appears, for a game whose clear spot moves.
+//   left    optional px from the left of the screen to the middle of the copy (a number or a function, asked as bottom is);
+//           left out, the copy stays centred. For a tap that must land on one control among several (2026-12-07).
 //   help.shown   true while it is on screen
 //   help.done()  put it away for good and remember the player (the game saw input some other way)
 //   help.dispose()  cancel its frame and input listeners without changing the save
@@ -188,7 +190,7 @@ function style() {
   const st = document.createElement('style'); st.id = 'kit-hint-css'; st.textContent = CSS; document.head.append(st);
 }
 
-export function hint(el, { kind = 'stick', key, when, played = false, delay = 3000, look = 'hand', label, reach = 55, bottom = 120, manual = false, follow, once = false, travel = false }) {
+export function hint(el, { kind = 'stick', key, when, played = false, delay = 3000, look = 'hand', label, reach = 55, bottom = 120, left = null, manual = false, follow, once = false, travel = false }) {
   const asked = new URLSearchParams(location.search).get('hint'), forced = asked === 'hand' || asked === 'ring';
   if (forced) look = asked;
   if (kind === 'fingertip') look = 'ring';
@@ -210,7 +212,7 @@ export function hint(el, { kind = 'stick', key, when, played = false, delay = 30
     const dt = Math.min(now - last, 250); last = now; // a slow phone still counts real time; a page put away and back does not jump
     const on = when() && (idle += dt) >= delay;
     if (on !== box.classList.contains('on')) {
-      if (on) box.style.setProperty('--kit-hint-bottom', `${typeof bottom === 'function' ? bottom() : bottom}px`);
+      if (on) { box.style.setProperty('--kit-hint-bottom', `${typeof bottom === 'function' ? bottom() : bottom}px`); const x = typeof left === 'function' ? left() : left; box.style.left = Number.isFinite(x) ? `${x}px` : ''; }
       box.classList.toggle('on', on); from = now;
     }
     if (on) {

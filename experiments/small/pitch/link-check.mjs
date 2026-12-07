@@ -151,6 +151,9 @@ async function run(hostEngine, guestEngine) {
 
     // The friend opens the link in Turkish and both are seated.
     await B.page.goto(link.replace(/^https?:\/\/[^/]+/, base) + '&lang=tr');
+    // A table this phone has no seat at waits for Join, so nothing (not even a saved name) is sent first (review 2026-12-07).
+    await B.page.waitForFunction(() => __pitch.screen === 'friend' && document.querySelector('#joinCode').value.length === 4 && __pitch.room === null, null, { timeout: 25000 });
+    await B.page.click('#joinTable');
     await Promise.all(pages.map((p, seat) => until(p.page, seat => __pitch.room?.seat === seat && __pitch.room.status === 'live' && document.querySelectorAll('#score .seat-light.on').length === 2, `${p.name} seated`, 25000, seat)));
     assert.match(await B.page.textContent('#turnText'), /^Sıra/, 'the guest plays in Turkish');
     await shot(B.page, `${tag}-guest-start`);

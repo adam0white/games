@@ -2,6 +2,7 @@
 // What it saves is in marks.js; what it shows is in catalog.js, art.js and words.js.
 import { words } from '../kit/i18n.js';
 import { shareLink } from '../kit/room.js';
+import { shareText } from '../kit/share.js';
 import { withSrc } from '../kit/friend.js';
 import { lab } from '../kit/lab.js';
 import { sound, musicSwitch, musicOn } from '../kit/audio.js';
@@ -9,7 +10,7 @@ import { read, write } from '../kit/save.js';
 import { SMALL, playersOf } from './catalog.js';
 import { WORDS } from './words.js';
 import { artOf, svgOf, liveOf, groundOf } from './art.js';
-import { today, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, introSeen, seeIntro, night } from './marks.js';
+import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, introSeen, seeIntro, night } from './marks.js';
 
 const W = words(WORDS), t = W.t;
 const $ = id => document.getElementById(id);
@@ -41,10 +42,21 @@ const tried = game => mark(game.slug).cls !== 'new';
 function deckOrder() {
   try {
     const o = JSON.parse(sessionStorage.getItem('hub:small:order'));
-    const games = o?.day === today && Array.isArray(o.slugs) ? o.slugs.map(slug => SMALL.find(game => game.slug === slug)) : [];
-    if (games.length === SMALL.length && games.every(Boolean) && new Set(games).size === SMALL.length && games[0] === pick) return games;
+    // The games still in the catalogue keep their places; a game added since goes at the end, so a card the player
+    // was on does not move.
+    const kept = o?.day === today && Array.isArray(o.slugs) ? o.slugs.map(slug => SMALL.find(game => game.slug === slug)).filter(Boolean) : [];
+    if (kept[0] === pick && new Set(kept).size === kept.length) {
+      if (kept.length === SMALL.length) return kept;
+      return keepOrder([...kept, ...built().filter(game => !kept.includes(game))]);
+    }
   } catch {}
-  const fresh = ring.slice(1).filter(game => !tried(game)), games = [pick, ...fresh, ...ring.slice(1).filter(game => !fresh.includes(game))];
+  return keepOrder(built());
+}
+function built() {
+  const fresh = ring.slice(1).filter(game => !tried(game));
+  return [pick, ...fresh, ...ring.slice(1).filter(game => !fresh.includes(game))];
+}
+function keepOrder(games) {
   try { sessionStorage.setItem('hub:small:order', JSON.stringify({ day: today, slugs: games.map(game => game.slug) })); } catch {}
   return games;
 }
@@ -149,7 +161,8 @@ async function shareTonight(text) {
   try {
     if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: `${text}\n${withSrc(homeUrl())}` }); return; }
   } catch (e) { if (e?.name === 'AbortError') return; }
-  if (await shareLink(homeUrl(), text) === 'copied') toast('copied');
+  // Text with the link inside it, so a copy keeps the date and the marks (shareLink copied the bare address).
+  if (await shareText(`${text}\n${withSrc(homeUrl())}`) === 'copied') toast('copied');
 }
 
 // ---------- the deck ----------
@@ -301,6 +314,7 @@ document.addEventListener('click', e => {
   const card = e.target.closest('.card');
   if (card && (Number(card.dataset.i) !== at || performance.now() - broughtIn < 500)) { e.preventDefault(); return; }
   const a = e.target.closest('a[data-slug]'); if (!a) return;
+  if (stale()) { e.preventDefault(); location.reload(); return; }
   const pointer = e.detail > 0 && down;
   if (pointer && (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || (card && Math.abs(deck.scrollLeft - down.left) > 4))) { e.preventDefault(); return; }
   const slug = a.dataset.slug, where = a.dataset.where, fresh = !tried(SMALL.find(game => game.slug === slug));
@@ -339,8 +353,12 @@ function draw() {
 // Coming back from a game with the back button can restore this page from the back-forward cache, and a game left
 // open in another tab can change its save: read everything again whenever the page is shown.
 // A language chosen meanwhile on another page (kit:lang) is shown too, as a fresh load would show it.
-addEventListener('pageshow', e => { if (!e.persisted) return; const saved = read('kit:lang'); if (saved && saved !== W.lang()) { W.setLang(saved); langAddress(); } draw(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') draw(); });
+// A page from an earlier UTC day (a tab left open, or one restored from the back-forward cache) loads again for the new
+// day before it shows or writes anything, so it cannot write the old night over the new one.
+const stale = () => !dayAsked && new Date().toISOString().slice(0, 10) !== today;
+const reloadIfStale = () => { if (!stale()) return false; location.reload(); return true; };
+addEventListener('pageshow', e => { if (!e.persisted || reloadIfStale()) return; const saved = read('kit:lang'); if (saved && saved !== W.lang()) { W.setLang(saved); langAddress(); } draw(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !reloadIfStale()) draw(); });
 addEventListener('resize', () => show(at, false));
 try { const s = Number(sessionStorage.getItem('hub:small:at')); if (Number.isInteger(s) && s >= 0 && s < order.length) at = s; } catch {}
 // The notice goes on the page first: lab.js records nothing before it is shown.

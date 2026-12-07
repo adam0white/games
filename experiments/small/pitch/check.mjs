@@ -76,6 +76,12 @@ async function tapPoint(page, x, y) {
   }
 }
 let usedMouse = 0, betweenCheck = null;
+// A link to a table this phone has no seat at opens the friend card with the code filled in and sends nothing (not even
+// the saved name) until Join (review 2026-12-07).
+async function joinLink(page, code) {
+  await page.waitForFunction(code => __pitch.screen === 'friend' && document.querySelector('#joinCode').value === code && __pitch.room === null, code, { timeout: 25000 });
+  await page.click('#joinTable');
+}
 async function tapDir(page, d) {
   await until(page, () => __pitch.canTap, 'input open before a tap');
   const t = (await P(page, () => __pitch.legal)).find(m => m.d === d);
@@ -270,6 +276,7 @@ async function playFriend(browser, device, phone) {
     const link = await P(a, () => window.__sharedLink);
     assert.deepEqual(link, { text: 'Play Paper Pitch with me', url: `${base}/small/pitch/?room=${code}&src=friend` }, 'the link carries the code and counts as a friend\'s link');
     await b.goto(link.url);
+    await joinLink(b, code);
 
     async function bothSeated() {
       await Promise.all(pages.map((page, seat) => page.waitForFunction(seat =>
@@ -393,6 +400,7 @@ async function playFriend(browser, device, phone) {
 
     const { page: c } = await friendPage();
     await c.goto(link.url);
+    await joinLink(c, code);
     await until(c, () => __pitch.room?.status === 'full' && document.querySelector('#lobbyStatus').textContent.includes('This table is full'), 'third visitor is refused');
     assert.ok(await c.isVisible('#lobbyStatus'), 'the full-table message is visible');
 
@@ -571,6 +579,21 @@ async function run(test, phone) {
   assert.deepEqual(pageState.log, puzzle.state.log.map(e => e.slice()), 'page and Node generate the same puzzle');
   assert.equal(await page.locator('#tag .dots i').count(), 3, 'three attempt dots');
   await shot(page, phone, '4-daily');
+  // A tap on a point next to the ball that is not legal draws nothing and spends no try, even with a legal point within
+  // reach of the finger (review 2026-12-07: it drew the nearest legal line and spent a try).
+  {
+    const ball = await P(page, () => __pitch.ball), L = await P(page, () => __pitch.legal), m = L[0];
+    const other = L.find(o => o.x !== m.x), cell = Math.abs((other.sx - m.sx) / (other.x - m.x));
+    const sign = Math.sign((m.sx - other.sx) / (m.x - other.x)), bx = m.sx - (m.x - ball.x) * cell * sign, by = m.sy - (m.y - ball.y) * cell * sign;
+    const blocked = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].find(([dx, dy]) => !L.some(o => o.x === ball.x + dx && o.y === ball.y + dy));
+    if (blocked) {
+      const before = await P(page, () => __pitch.segments);
+      await page.touchscreen.tap(bx + blocked[0] * cell * sign, by + blocked[1] * cell * sign);
+      await page.waitForTimeout(500);
+      assert.equal(await P(page, () => __pitch.segments), before, 'a tap on a blocked point draws nothing');
+      assert.equal(await P(page, () => __pitch.daily.used), 0, 'a tap on a blocked point spends no try');
+    } else console.log('note: no blocked point next to the ball at the daily start');
+  }
   for (let i = 0; i < 40; i++) {
     await until(page, () => __pitch.canTap, 'daily input opens');
     const st = await P(page, () => ({ used: __pitch.daily.used, at: __pitch.segments, start: __pitch.daily.attemptStart, canTap: __pitch.canTap }));
@@ -987,9 +1010,11 @@ async function turkish(browser, device, phone, tag) {
     await b.page.goto(TR);
     await P(b.page, () => localStorage.setItem('pitch:v1', JSON.stringify({ name: 'Ben' })));
     await b.page.goto(`${link.url}&lang=tr`);
+    await joinLink(b.page, new URL(link.url).searchParams.get('room'));
     await Promise.all([a, b].map(({ page: pg }, seat) => pg.waitForFunction(seat => __pitch.room?.seat === seat && __pitch.room.status === 'live' && document.querySelectorAll('#score .seat-light.on').length === 2, seat, { timeout: 25000 })));
     assert.equal(await text(a.page, '#turnText').then(x => x.startsWith('Sıra')), true, 'the table turn line is Turkish');
     await c.page.goto(`${link.url}&lang=tr`);
+    await joinLink(c.page, new URL(link.url).searchParams.get('room'));
     await until(c.page, () => __pitch.room?.status === 'full' && document.querySelector('#lobbyStatus').textContent === 'Bu masa dolu', 'Turkish full table');
     await fitsCard(c.page, `${tag} Turkish full table`);
     await shotTr(c.page, '11-friend-full');
