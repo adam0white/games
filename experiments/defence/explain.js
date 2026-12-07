@@ -207,6 +207,19 @@ export function need(s) {
   return null;
 }
 
+// 0.6.1: a player who leaves a spot empty. Cold plays of 0.5.0 sat 70 s and 220 s on the gut with a spot empty and
+// protein to fill it, and nothing on the page asked. After NUDGE.after seconds of play without an action, with protein
+// for the cheapest pool, the page softly lights one empty spot: the one nearest a path that stays open (lowest on the
+// board among equals). No countdown is shown. Off with the Nudge setting. Returns a spot or null.
+export const NUDGE = { after: 15 };
+export function nudgeSpot(s, quietSecs) {
+  if (!s || done(s) || s.wave < 1 || quietSecs < NUDGE.after) return null;
+  const site = SITES[s.site], empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]);
+  if (!empty.length || s.prot < Math.min(...site.kinds.map(k => COST[k]))) return null;
+  const lanes = site.lanes.map((_, i) => i).filter(l => stays(s, l)), d = n => Math.min(...lanes.map(l => nearLane(s.site, l, ...site.niches[n])));
+  return empty.sort((a, b) => d(a) - d(b) || site.niches[b][1] - site.niches[a][1] || a - b)[0];
+}
+
 // 0.3.3. The board is full and a kind of pathogen in sight (on the board, or in the next two waves) has no pool of its
 // answering kind anywhere: which pool to change. The one that costs least to change, among the kind that stands most
 // often; { why, kind, n, swap: true, cost } or null. Null for a run that cannot sell (rounds 1 and 2).

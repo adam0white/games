@@ -4,6 +4,12 @@
 // entry that has gone stale shows as "not caught", never as a pass.
 // NOT_HERE: names no line can hold, each with the reason; --mutate=all prints them and does not run them.
 export const MUTANT_LINES = {
+  shieldignored: 'r8a,r8b',
+  shieldwaveearly: 'r8a',
+  shieldjunkrule: 'r8b',
+  nonudge: 'r8d',
+  norunrule: 'r8d,r8e',
+  shieldhiddenearly: 'r8e',
   r7noaim: 'r7a',
   r7heldintro: 'r7b',
   r7repeatintro: 'r7b',
@@ -219,6 +225,9 @@ export const MUTANT_LINES = {
 };
 
 export const COLD_PAGE_MUTATIONS = {
+  nonudge: [["const n = opts.get('nudge') === 'on' &&", "const n = false &&"]],
+  norunrule: [[", shield: opts.get('shield') }, id);", " }, id);"]],
+  shieldhiddenearly: [["rule === 'one' ? s.pools.some(Boolean) : s.wave >= 1);", "s.pools.every(Boolean));"]],
   r7noaim: [["if (trainingActive()) training.input({ t: 'aim', x, y });", '']],
   r7heldintro: [['story.shouldOpen(C,', 'story.shouldOpen(camp.fresh(),']],
   r7repeatintro: [["openingSeen ? '1' : read(story.OPENING_KEY)", 'null']],
@@ -275,6 +284,9 @@ export const COLD_FILE_MUTATIONS = {
 
 // Run the selected pure sim with one source change in memory. This keeps test switches out of live save validation.
 export const SIM_MUTATIONS = {
+  shieldignored: [["export const shieldRule = s => SHIELD_RULES.includes(s.opts?.shield) ? s.opts.shield : 'full';", "export const shieldRule = s => 'full';"]],
+  shieldwaveearly: [['export const SHIELD_WAVE = 3;', 'export const SHIELD_WAVE = 2;']],
+  shieldjunkrule: [["    || (rules.shield !== undefined && !SHIELD_RULES.includes(rules.shield))\n", ""]],
   restoreslowfoe: [['num(f.speed) && f.speed >= slowestFoe', 'num(f.speed) && f.speed >= 0']],
   restorebadholder: [['&& heldByEater(f)', '']],
   restoredistantgrip: [['&& Math.hypot(c.x - f.x, c.y - f.y) <= FOES[f.k].r + EATER_GRIP + 1e-6', '']],
