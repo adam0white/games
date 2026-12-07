@@ -24,12 +24,34 @@ const $ = id => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
 const loaded = readJson(KEY, null);
 const save = Object.assign({ played: 0, level: 0, lossStreak: 0, wins: 0, sound: true, daily: {}, name: '' }, loaded || {});
-const store = () => writeJson(KEY, save);
+// Another tab may have written since this one read: merge what it saved instead of writing over it (review 2026-12-07).
+// A day's tries and a result only grow; counts keep the larger; settings are this tab's.
+const better = (a, b) => ({ ...a, used: Math.max(Number(a.used) || 0, Number(b.used) || 0), solved: !!(a.solved || b.solved), ...(a.solved ? {} : b.solved ? { path: b.path } : {}) });
+const store = () => {
+  const disk = readJson(KEY, null);
+  if (disk && typeof disk === 'object') {
+    for (const k of ['played', 'wins']) if (Number(disk[k]) > save[k]) save[k] = Number(disk[k]);
+    if (disk.daily && typeof disk.daily === 'object') for (const [day, r] of Object.entries(disk.daily)) {
+      if (!r || typeof r !== 'object') continue;
+      if (!save.daily[day]) save.daily[day] = { ...r }; else Object.assign(save.daily[day], better(save.daily[day], r)); // same object: dailyRec stays live
+    }
+  }
+  return writeJson(KEY, save);
+};
 // New state since 2026-11-24, under its own key so the old save keeps its format: the ladder rung (0 to 7) and the
 // puzzle book ({ <id>: { tries, solved } }). A player with an old save starts on the rung of their old level.
 const MORE = 'pitch:more';
 const more = Object.assign({ rung: rungOfLevel(save.level), book: {} }, readJson(MORE, null) || {});
-const storeMore = () => writeJson(MORE, more);
+const storeMore = () => {
+  const book = readJson(MORE, null)?.book;
+  if (book && typeof book === 'object') for (const [id, r] of Object.entries(book)) {
+    if (!r || typeof r !== 'object') continue;
+    const mine = more.book[id];
+    if (!mine) more.book[id] = { ...r };
+    else { mine.tries = Math.max(Number(mine.tries) || 0, Number(r.tries) || 0); if (r.solved && !mine.solved) Object.assign(mine, { ...r, tries: mine.tries }); }
+  }
+  return writeJson(MORE, more);
+};
 // A brisk lantern bed under the table (beads lab-13r); the device-wide Music switch silences it, Sound silences all.
 const snd = sound({ on: () => save.sound, music: { preset: 'lantern', bpm: 86, key: -3, volume: 0.8 } });
 let mus = null;
@@ -183,7 +205,8 @@ function layout() {
   safe = { top: parseFloat(probe.paddingTop) || 0, bottom: parseFloat(probe.paddingBottom) || 0 };
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   const st = s || create(8, 10), top = safe.top + (mode === 'table' ? 128 : 64), bottom = safe.bottom + (mode === 'table' ? 72 : 60), availH = H - top - bottom;
-  const cell = Math.floor(Math.min((W - 48) / st.w, availH / (st.h + 2), 64));
+  // At least 4 px: a window shorter than the HUD gave a cell of -2 and the paper's grid loop never ended (review 2026-12-07).
+  const cell = Math.max(4, Math.floor(Math.min((W - 48) / st.w, availH / (st.h + 2), 64)));
   L = { cell, ox: Math.round((W - st.w * cell) / 2), oy: Math.round(top + (availH - (st.h + 2) * cell) / 2 + cell) };
   for (const layer of [paperLayer, inkLayer]) { layer.width = canvas.width; layer.height = canvas.height; }
   const pc = paperLayer.getContext('2d'); pc.setTransform(dpr, 0, 0, dpr, 0, 0); drawPaper(pc, W, H, L);
@@ -346,6 +369,9 @@ function startSegment(d, dur) {
   if (inked !== s.log.length - 1) redrawInk();
   fx(isBot(player) ? 'botDraw' : 'draw', () => scratch(dur));
   if (mode === 'daily' && s.log.length === attemptStart + 1) { dailyRec.used++; store(); }
+  // The goal is saved as the sim accepts it, not after the line is drawn: a reload in between kept a lost day.
+  if (mode === 'daily' && s.winner === 0 && s.how === 'goal' && !dailyRec.solved) { dailyRec.solved = true; dailyRec.path = s.log.slice(attemptStart).map(e => [e[0], e[1]]); store(); }
+  if (mode !== 'demo' && !isBot(player)) help.done();
   if (mode === 'puzzle' && s.log.length === attemptStart + 1) { bookRec().tries++; storeMore(); }
   if (mode !== 'demo' && s.winner < 0) updateHud();
 }
@@ -397,6 +423,8 @@ function gameOver() {
   if (mode === 'daily') return dailyEnd();
   if (mode === 'puzzle') return puzzleEnd();
   if (mode !== 'table') score[scorer]++;
+  // The deciding point of a bot match is saved now, before the end card: Menu in the pause between used to drop it as a quit.
+  if (mode === 'bot' && Math.max(...score) >= 2) botResult();
   rec.event('goal', { by: mode === 'table' ? (scorer === roomSeat ? 'you' : 'friend') : scorer, how });
   if (how === 'stuck') fx('stuck', () => snd.tone(196, 0.4, 0.08, 'sine', -60), () => bump('#c'));
   else if (how === 'own') fx('ownGoal', () => { snd.tone(392, 0.3, 0.08, 'sawtooth', -120); snd.noise(0.25, 0.05, 900); });
@@ -425,14 +453,7 @@ function matchOver() {
   const winner = score[0] > score[1] ? 0 : 1, names = playerNames();
   let line = '';
   if (mode === 'bot') {
-    matchRung = level;
-    save.played++;
-    const was = level;
-    // A win climbs one rung of the ladder; two losses in a row step down one. The old `level` follows the rung.
-    if (winner === 0) { save.wins++; more.rung = Math.min(RUNGS - 1, level + 1); save.lossStreak = 0; }
-    else { more.rung = level; save.lossStreak++; if (save.lossStreak >= 2) { more.rung = Math.max(0, level - 1); save.lossStreak = 0; } }
-    save.level = levelOfRung(more.rung);
-    store(); storeMore();
+    const was = botResult();
     line = more.rung !== was ? t('nextUp', { level: rungName(more.rung) }) : t('nextUpAgain', { level: rungName(more.rung) });
     if (first) line = t(winner === 0 ? 'nowFullPitchRung' : 'nextFullPitch');
     fx(more.rung > was ? 'levelUp' : more.rung < was ? 'levelDown' : 'matchEnd', () => (winner === 0 ? [659, 880] : [330, 262]).forEach((f, i) => setTimeout(() => snd.tone(f, 0.18, 0.06, 'triangle'), 700 + i * 140)));
@@ -451,6 +472,22 @@ function matchOver() {
   recEnd(mode === 'two' ? 'finished' : winner === (mode === 'table' ? roomSeat : 0) ? 'won' : 'lost');
   showEnd(`${score[0]} – ${score[1]}`);
   if (mode === 'table') updateRoomEnd();
+}
+// Saves a finished bot match once (ladder, counts, the recorded run) and gives the rung it was played on.
+let botSaved = null;
+function botResult() {
+  if (botSaved?.s === s) return botSaved.was;
+  const winner = score[0] > score[1] ? 0 : 1, was = level;
+  matchRung = level;
+  save.played++;
+  // A win climbs one rung of the ladder; two losses in a row step down one. The old `level` follows the rung.
+  if (winner === 0) { save.wins++; more.rung = Math.min(RUNGS - 1, level + 1); save.lossStreak = 0; }
+  else { more.rung = level; save.lossStreak++; if (save.lossStreak >= 2) { more.rung = Math.max(0, level - 1); save.lossStreak = 0; } }
+  save.level = levelOfRung(more.rung);
+  store(); storeMore();
+  recEnd(winner === 0 ? 'won' : 'lost');
+  botSaved = { s, was };
+  return was;
 }
 function playerNames() {
   if (mode === 'table') return [roomSeats[0]?.n ?? t('blue'), roomSeats[1]?.n ?? t('red')];
@@ -558,7 +595,7 @@ function receiveRoomSeats(nextSeats) {
     $('hud').classList.add('on'); $('turn').classList.add('on');
     show(null);
     rec.event('table-joined', { seat: roomSeat, rematch: screen === 'end' });
-    recStart({ mode: 'table', seat: roomSeat });
+    if (!ended) recStart({ mode: 'table', seat: roomSeat }); // a reload of a finished table shows its result, not a new match
   }
   updateRoomView();
 }
@@ -883,13 +920,16 @@ function aimFrom(dx, dy) {
   }
   return best;
 }
+// The tap goes to the nearest of the eight points round the ball, and only counts if that point is legal: a tap on a
+// blocked point is a miss, never the legal point beside it (review 2026-12-07).
 function nearest(x, y) {
+  const b = viewBall(s.ball), k = viewSign() * L.cell;
   let best = -1, bestDist = Math.max(44, L.cell * 1.3);
-  for (const d of legal(s)) {
-    const p = viewBall(target(s, d)), dist = Math.hypot(p.x - x, p.y - y);
+  for (let d = 0; d < 8; d++) {
+    const dist = Math.hypot(b.x + DX[d] * k - x, b.y + DY[d] * k - y);
     if (dist < bestDist) { bestDist = dist; best = d; }
   }
-  return best;
+  return legal(s).includes(best) ? best : -1;
 }
 canvas.addEventListener('pointerdown', e => {
   if (!canTap()) return;
@@ -1015,16 +1055,19 @@ onLeave(() => {
   else drag = null;
 });
 
-hint(canvas, {
-  kind: 'tap', label: t('hintLabel'), key: 'pitch:hint', played: !!loaded && (loaded.played > 0 || Object.keys(loaded.daily || {}).length > 0),
+const hintPoint = () => {
+  if (!s) return null;
+  // In a daily or a puzzle the finger shows the first line of a chain that scores; elsewhere the legal point nearest the middle.
+  if ((mode === 'daily' || mode === 'puzzle') && s.log.length === attemptStart) { const way = solve(s, 7); if (way?.length) return viewBall(target(s, way[0])); }
+  let best = null;
+  for (const d of legal(s)) { const p = viewBall(target(s, d)); if (!best || Math.abs(p.x - W / 2) < Math.abs(best.x - W / 2)) best = p; }
+  return best;
+};
+const help = hint(canvas, {
+  kind: 'tap', label: t('hintLabel'), key: 'pitch:hint', manual: true, left: () => hintPoint()?.x ?? null, played: !!loaded && (loaded.played > 0 || Object.keys(loaded.daily || {}).length > 0),
   when: () => canTap(),
-  // Over the legal point nearest the middle column, so the finger taps where a line can go.
-  bottom: () => {
-    if (!s) return 120;
-    let best = null;
-    for (const d of legal(s)) { const p = viewBall(target(s, d)); if (!best || Math.abs(p.x - W / 2) < Math.abs(best.x - W / 2)) best = p; }
-    return best ? Math.max(40, H - best.y - safe.bottom) : 120;
-  },
+  // On a legal point, so the finger taps where a line can go; it goes once a line is drawn, not on any touch.
+  bottom: () => { const p = hintPoint(); return p ? Math.max(40, H - p.y - safe.bottom) : 120; },
 });
 
 // Every visible word again after the language changes: static markup, then text the page sets from code.
@@ -1082,9 +1125,12 @@ window.__pitch = Object.freeze({
 });
 
 retext();
+// A link to a table this phone has not sat at opens the friend card with the code filled in, so the player sees the
+// optional name before anything is sent; a table it already has a seat at reconnects at once (review 2026-12-07).
 const linkedRoom = codeFromLink();
-if (linkedRoom) openRoom(linkedRoom, false);
-else kickOff();
+const seated = code => { try { return !!localStorage.getItem(`kit-room:pitch:${code}`); } catch { return false; } };
+if (linkedRoom && seated(linkedRoom)) openRoom(linkedRoom, false);
+else { kickOff(); if (linkedRoom) { friendCard(); $('joinCode').value = linkedRoom; } }
 requestAnimationFrame(frame);
 
 // The notice is on the menu card, which is on screen before Play; the switch is on the pause card (the table menu at a table).
