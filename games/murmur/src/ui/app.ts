@@ -116,8 +116,21 @@ const startupReady = new Promise<void>((resolve) => {
 });
 let fast = false;
 let pacing: 'automatic' | 'slow' | 'steady' | 'fast' = 'automatic';
-let tutorial: 'choice' | 'result' | 'off' = localStorage.getItem('murmur-tutorial-done') ? 'off' : 'choice';
-let muted = localStorage.getItem('murmur-warning-muted') === '1';
+// Preferences must not stop startup when the browser blocks site storage; play continues and saving reports its own failure.
+function readPref(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writePref(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
+let tutorial: 'choice' | 'result' | 'off' = readPref('murmur-tutorial-done') ? 'off' : 'choice';
+let muted = readPref('murmur-warning-muted') === '1';
 let sound: AudioContext | null = null;
 let warnedCard = '';
 // Create or resume audio only after a real user gesture, as browsers require.
@@ -1253,7 +1266,7 @@ function hush(): Answer | null {
 
 function finishTutorial() {
   tutorial = 'off';
-  localStorage.setItem('murmur-tutorial-done', '1');
+  writePref('murmur-tutorial-done', '1');
   drawn.sheet = '';
   drawDay();
 }
@@ -1535,7 +1548,7 @@ function backPage() {
   });
   el.querySelector('#bp-sound')?.addEventListener('click', (event) => {
     muted = !muted;
-    localStorage.setItem('murmur-warning-muted', muted ? '1' : '0');
+    writePref('murmur-warning-muted', muted ? '1' : '0');
     (event.currentTarget as HTMLElement).setAttribute('aria-pressed', String(muted));
   });
   el.querySelector('#bp-send')?.addEventListener('click', () => {
