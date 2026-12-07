@@ -198,3 +198,19 @@ Main gained the small-games home (`/small/`, `kit/home.js`, `experiments/small/c
 ## 2026-11-25 — the way back to the small games home
 
 Already wired to the home. The way back and the recording notice and switch now follow the page's language when it changes (`lang` passed to `kit/home.js` and `kit/lab.js`). The home shows this game's progress out of the count in `experiments/small/catalog.js`, which `scripts/small-catalog.test.mjs` keeps equal to the game's own.
+
+## 2026-12-07 — review fixes
+
+An automated review listed 22 findings; each was reproduced on main before a fix (Node for the rules, a Chromium page at 390 and 320 wide for the page).
+
+- Two tabs no longer erase a best: both merges keep the fewer cuts per garden (`lowest`). Before, Garden 1's 3-cut best went back to 4.
+- A win whose unlock write fails now shows the storage warning, and a load opens the garden after any garden with a saved best.
+- Opening the garden list no longer ends the run as a quit; Back returns to the same run and a later win is recorded as `won`. Choosing another garden still ends it (in `start`).
+- "Too little water reaches a bed · Replant" waits until the hillside has settled (`plan.js` `thirstWatch`: under 0.1 of water gained in 3 s). Across 30 par gardens and 365 dailies (par and cheapest routes, 760 runs) false warnings fell from 52 to 3; the 2029-05-27 starving route is still told, at 49 s instead of 25 s. Garden 22's par route and the 2026-12-07 daily no longer are.
+- After a cut, a garden that can no longer join every bed in the cuts left says "Isolated bed · Replant" at once (`cutsNeeded`, a lower bound). Garden 22 after two off-route taps: before, nothing for 15 more cuts.
+- A stroke through an exact cell corner crosses the upper cell in either direction (`stroke.js` `crossed`).
+- The ribbons on a face follow that face's head difference, as the rules' flux does; on six gardens 800 of 18,147 face samples pointed against the water before, 6 after.
+- Petals play on each bed as it flowers. "Copied" shows only when the clipboard took the line ("Copy failed" otherwise) and only then is `daily-shared` recorded. The cards carry `hidden` while off, so the kit hands focus to the board after a key press. A language switch updates a `?lang=` address.
+- `bots.mjs --mutate` loads again (imports made absolute) and must be killed by the mass check.
+
+Deferred to beads: Garden 12's dry route costs 10 of 5 cuts (a map change), the daily par planner that stops at the first terrace (needs a dated switch), cell inspection for screen readers, palette and water pace as settings, the shared daily link that opens the campaign, the redraw of a settled reduced-motion garden, and the late-campaign clear rate (the owner said difficulty is fine). The Small Games home findings went to the home's owner.

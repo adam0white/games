@@ -291,7 +291,9 @@ function water(ctx,s,time,p) {
       if ((horizontal && i%cols===cols-1) || next>=cells.length) continue;
       const other=radius(cells[next]);
       if (other<.075) continue;
-      const drift=horizontal ? c.flowX : c.flowY;
+      // Along a face, the water goes from the higher free surface to the lower one, as in the rules' flux. The cell's
+      // summed flow can point the other way at a fork (review 2026-12-07 F7).
+      const n=cells[next], drift=(c.height+c.water-n.height-n.water)*.23;
       const sign=drift<0 ? -1 : 1;
       const phase=(time*(.23+Math.min(1.5,8*Math.abs(drift)))+hash(i,next))%1;
       ctx.save();ctx.translate(cx,cy);if(!horizontal)ctx.rotate(Math.PI/2);
