@@ -40,6 +40,23 @@ const reach = (sim, stage, seed = 1) => {
   assert.equal(state.stage, stage, `the scripted player did not reach chapter ${stage + 1}`);
   return state;
 };
+// The start of chapter 5 for a seed, played once per rules module.
+const fives = new WeakMap();
+function five(sim, seed) {
+  if (!fives.has(sim)) fives.set(sim, new Map());
+  const memo = fives.get(sim);
+  if (!memo.has(seed)) memo.set(seed, reach(sim, 4, seed));
+  return structuredClone(memo.get(seed));
+}
+// Minutes from the start of chapter 5 to its handoff for one bot, or null for a stall in an hour.
+function chapter5(sim, name, seed, opts = {}) {
+  const from = five(sim, seed);
+  const { state } = play(name, { sim, from, maxSeconds: HOUR, until: s => s.stage === 5, ...opts });
+  return state.stage === 5 ? (state.t - from.t) / 60000 : null;
+}
+const NW_SEEDS = [1, 2, 3, 4, 5];
+const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+
 // Positions along one whole run, a few inputs apart, so every kind of moment is represented.
 function samples(sim, seed = 1, every = 9) {
   const out = [];
@@ -125,7 +142,6 @@ function companyPosition(sim) {
   for (const shop of co.shops) Object.assign(shop, { lg: 39_000, lb: 1000, ls: 24 });
   return { ...sim.create(1), stage: 3, co, coach: null, solo: null };
 }
-const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
 // The Company from the third handoff: five real handoffs (`starts`), and twenty runs from them that differ in the
 // draw of samples (`runs`). stats: what a bot made of each run (minutes are Infinity when an hour is not enough).
 const companyCache = new WeakMap();
@@ -179,8 +195,157 @@ const R6_WAIT = 'round 6: the Test control fills for a hold or miss; only a hold
 const GROW_LADDER = 'round 6 Grow: three paid hand purchases earn the suggestion; three paid uses and Town earn auto-buy';
 const DISPATCH_LADDER = 'round 6 Dispatch: two valid hand assignments earn Jo and the setting can leave an idle crew to the player';
 const OLD_HELPERS = 'round 6 Saves: old purchases and town routing keep their helpers and new practice survives reload';
+const NW_PACE = 'chapter 5, the trucks: a second road costs its whole length again; the sensible player hands over in 6.5 to 9.5 min (7 to 9 on the mean); loading every branch at once or filling the truck in list order take at least 1.12 times as long, the two nearest or one branch a trip at least 1.5 times; nothing, a tapped Send or a tapped branch stalls';
+const NW_COLD = 'chapter 5, the trucks: the card always names the road that brings crates home fastest; Ravi names a road inside 20 s; a first-time player who loads the road the card names and sends it (one input every 5 s) finishes within 1.2 times the sensible mean';
+const NW_AWAY = 'chapter 5, the trucks: one long step equals the same time in slices; an hour and ten years away leave the same network and never lower the count; every state reached loads';
+const NW_SAVES = 'chapter 5 saves: every 2.4.0 save loads; one already into the round 1 orders keeps them and reaches the ending; one just arrived plays the trucks and reaches the ending; a 2.5.0 save played on by 2.4.0 loads with its trucks kept';
+const NW_RULES = 'chapter 5 rules: the round 1 setting stamps the orders; switching either way keeps both sides\' progress; handing over (also with a round 1 order in flight) opens chapter 6 with what three round 1 orders could give, and the frozen rules reach the ending';
+const NW_PAGE = 'chapter 5 on the page: Options offers the rules, the page sends what it runs on to the rules, and the lab record says which rules each chapter 5 was played on and each trip';
 
 const checks = {
+  [NW_PACE]({ sim }) {
+    const sensible = NW_SEEDS.map(seed => chapter5(sim, 'sensible', seed));
+    assert.ok(sensible.every(m => m !== null && m >= 6.5 && m <= 9.5), `sensible minutes ${sensible.map(m => m?.toFixed(1)).join(', ')}`);
+    const ref = mean(sensible);
+    assert.ok(ref >= 7 && ref <= 9, `sensible mean ${ref.toFixed(2)} min`);
+    // The rule itself: branches on one road share the trip, a second road costs its whole length again.
+    { const nw = structuredClone(five(sim, 1).nw); for (const b of [0, 1, 3]) nw.branches[b].wait = 1;
+      const { STOP: stop, ROADS: roads } = sim.network, at = (r, k) => roads[r].branches[k].at;
+      assert.equal(sim.network.tripOf(nw, [0, 1]).seconds, 2 * at(0, 1) + 2 * stop, 'one road: out to the farthest pick and back');
+      assert.equal(sim.network.tripOf(nw, [0, 3]).seconds, 2 * at(0, 0) + 2 * at(1, 0) + 2 * stop, 'two roads: each costs its whole length'); }
+    for (const [name, least] of [['roads-all', 1.12], ['roads-full', 1.12], ['roads-near', 1.5], ['roads-one', 1.5]]) {
+      const got = NW_SEEDS.map(seed => chapter5(sim, name, seed));
+      const m = got.every(x => x !== null) ? mean(got) : Infinity;
+      assert.ok(m >= least * ref, `${name}: ${m.toFixed(2)} min against ${ref.toFixed(2)} (needs ${least} x)`);
+    }
+    for (const seed of [1, 2]) {
+      assert.equal(chapter5(sim, 'roads-idle', seed), null, 'doing nothing finished chapter 5');
+      for (const tap of ['tap-go', 'tap-pick', 'tap-handoff']) {
+        const from = five(sim, seed);
+        const { state } = play(null, { sim, from, tap, maxSeconds: HOUR, until: s => s.stage === 5 });
+        assert.equal(state.stage, 4, `${tap} pressed again and again finished chapter 5`);
+        assert.ok(!state.nw || state.nw.count <= 3, `${tap} delivered ${state.nw?.count}`);
+      }
+    }
+  },
+  [NW_COLD]({ sim }) {
+    const from = five(sim, 1);
+    const heard = sim.advance(from, 20);
+    assert.equal(heard.said.k, 'nwFirst', `after 20 s with no truck sent Ravi said ${heard.said.k}`);
+    assert.ok(heard.said.a >= 1 && heard.said.a <= 2, 'Ravi named no open road');
+    // The card names the road whose waiting crates come home fastest a second, at every home stop of a run.
+    let looks = 0;
+    play('sensible', { sim, from: five(sim, 2), maxSeconds: HOUR, until: x => {
+      const v = x.stage === 4 && x.nw?.on ? sim.network.view(x.nw) : null;
+      if (v?.best) {
+        looks++;
+        for (let road = 0; road < sim.network.ROADS.length; road++) {
+          const pick = sim.network.roadPick(x.nw, road), tr = pick.length ? sim.network.tripOf(x.nw, pick) : null;
+          if (tr) assert.ok(v.best.crates * tr.seconds >= tr.crates * v.best.seconds, `the card names road ${v.best.road + 1} where road ${road + 1} brings crates home faster`);
+        }
+      }
+      return x.stage === 5;
+    } });
+    assert.ok(looks >= 20, `too few looks at the card (${looks})`);
+    const ref = mean(NW_SEEDS.map(seed => chapter5(sim, 'sensible', seed)));
+    const cold = NW_SEEDS.map(seed => chapter5(sim, 'roads-cold', seed, { pace: 5 }));
+    assert.ok(cold.every(m => m !== null), 'the card follower stalled');
+    assert.ok(mean(cold) <= 1.2 * ref, `card follower ${mean(cold).toFixed(2)} min against ${ref.toFixed(2)}`);
+  },
+  [NW_AWAY]({ sim }) {
+    let s = five(sim, 2);
+    s = sim.advance(s, 30);
+    s = sim.act(sim.act(s, 'road', 0), 'go');
+    assert.ok(s.nw.trips === 1 && s.nw.truck.out > 0, 'the truck did not leave');
+    const long = sim.advance(s, 47);
+    let sliced = s;
+    for (let k = 0; k < 47 * 4; k++) sliced = sim.advance(sliced, 0.25);
+    assert.deepEqual(sliced.nw, long.nw, 'slices and one step disagree');
+    // Also while the truck is still out and every branch is still ordering (nothing stands yet).
+    let part = s; for (let k = 0; k < 12; k++) part = sim.advance(part, 1);
+    assert.deepEqual(part.nw, sim.advance(s, 12).nw, 'twelve seconds in one step and in seconds disagree');
+    const hour = sim.advance(s, HOUR, true), ten = sim.advance(s, 10 * 365 * 86400, true);
+    assert.deepEqual(ten.nw, hour.nw, 'ten years away differ from an hour');
+    assert.ok(hour.nw.count >= s.nw.count && hour.nw.truck.out === 0 && hour.nw.trips === s.nw.trips, 'time away sent a truck or lost a delivery');
+    assert.ok(hour.nw.count - s.nw.count <= s.nw.truck.drops.reduce((n, d) => n + d[2], 0), 'time away delivered more than the truck carried');
+    for (const x of [s, long, hour, ten]) assert.ok(sim.restore(JSON.parse(JSON.stringify(x))), 'a state reached does not load');
+    let n = 0;
+    play('sensible', { sim, from: five(sim, 3), maxSeconds: HOUR, until: x => { if (n++ % 7 === 0) assert.ok(sim.restore(JSON.parse(JSON.stringify(x))), `a chapter 5 state does not load at ${x.t}`); return x.stage === 5; } });
+  },
+  [NW_SAVES]({ sim }) {
+    const fx = JSON.parse(readFileSync(new URL('./saves-2.4.0.json', import.meta.url), 'utf8')).saves;
+    let kept = 0, fresh = 0;
+    for (const [name, save] of Object.entries(fx)) {
+      const state = sim.restore(JSON.parse(JSON.stringify(save.state)));
+      assert.ok(state, `${name}: a 2.4.0 save does not load`);
+      assert.equal(state.nw, null, `${name}: a 2.4.0 save was given trucks on load`);
+      const next = sim.advance(state, 1);
+      if (state.stage === 4) {
+        const started = state.late.completed[4] > 0 || Boolean(state.late.order);
+        assert.equal(next.nw.on, !started, `${name}: ${started ? 'round 1 progress was put aside' : 'a fresh chapter 5 did not get the trucks'}`);
+        if (started) kept++; else fresh++;
+        if (started) assert.equal(next.late.completed[4], state.late.completed[4], `${name}: round 1 progress changed on load`);
+      } else assert.equal(next.nw, null, `${name}: trucks outside chapter 5`);
+      const end = play('sensible', { sim, from: state, maxSeconds: 3 * HOUR }).state;
+      assert.ok(end.done, `${name}: did not reach the ending`);
+    }
+    assert.ok(kept >= 3 && fresh >= 1, `too few cases (${kept} kept on round 1, ${fresh} fresh)`);
+    // A 2.5.0 save played on by 2.4.0 (a rollback): its run clock is ahead of the trucks'. It loads, the trucks keep
+    // their count and take up from now, and the round 1 progress made meanwhile stays.
+    const mid = sim.advance(five(sim, 1), 60), ahead = { ...mid, t: mid.t + 30000, nwT: mid.nwT };
+    const back = sim.restore(JSON.parse(JSON.stringify(ahead)));
+    assert.ok(back && back.nw.count === mid.nw.count && back.nwT === back.t, 'a 2.5.0 save played on by 2.4.0 does not load, or its trucks caught up time they did not see');
+  },
+  [NW_RULES]({ sim }) {
+    const base = five(sim, 4);
+    // The round 1 setting stamps chapter 5 when it is entered.
+    const before = play('sensible', { sim, seed: 4, until: s => s.stage === 3 && sim.canHandoff(s) && s.co.closing }).state;
+    const kept = sim.act(before, 'handoff', undefined, undefined, { round1: true });
+    assert.ok(kept.stage === 4 && kept.nw && kept.nw.on === false, 'the round 1 setting did not keep the orders');
+    assert.ok(sim.act(before, 'handoff').nw.on, 'the default did not give the trucks');
+    // Switching keeps both sides.
+    let s = sim.advance(base, 20);
+    s = sim.act(sim.act(s, 'road', 0), 'go');
+    s = sim.advance(s, 40);
+    const count = s.nw.count;
+    s = sim.act(s, 'rules5', 'round1');
+    assert.equal(s.nw.on, false, 'the switch to round 1 did not take');
+    s = sim.act(s, 'a');
+    assert.ok(s.late.order, 'no round 1 order could be chosen after the switch');
+    s = sim.advance(s, 10);
+    s = sim.act(s, 'rules5', 'roads');
+    assert.ok(s.nw.on && s.nw.count === count, 'switching back lost deliveries');
+    assert.ok(s.late.order, 'switching back lost the round 1 order');
+    // Finish on the trucks with the round 1 order still out: it lands, and chapter 6 opens from round 1 numbers.
+    const done = play('sensible', { sim, from: s, maxSeconds: HOUR, until: x => x.stage === 5 }).state;
+    assert.equal(done.stage, 5, 'the handoff with a round 1 order in flight did not open chapter 6');
+    assert.ok(old.restore(done.late), 'chapter 6 does not stand on valid round 1 rules');
+    assert.ok(done.late.completed[4] === 3 && done.late.stores <= 30 && done.late.freight <= 30, `chapter 5 gave ${done.late.stores} stores and ${done.late.freight} freight`);
+    const rich = s.late.stores + s.late.freight + 9;
+    assert.ok(done.late.stores + done.late.freight <= rich, 'the trucks gave more than three round 1 orders could');
+    // A round 1 order placed at the last moment and still out at the handoff lands then: counted, its gain in the books.
+    let ready = play('sensible', { sim, from: five(sim, 4), maxSeconds: HOUR, until: x => x.stage === 4 && sim.canHandoff(x) }).state;
+    ready = sim.act(sim.act(sim.act(ready, 'rules5', 'round1'), 'a'), 'rules5', 'roads');
+    const order = ready.late.order;
+    assert.ok(order && ready.nw.on, 'no round 1 order out at the handoff');
+    const after = sim.act(ready, 'handoff');
+    assert.ok(after.stage === 5 && after.late.order === null && after.late.completed[4] === 3, 'the round 1 order out at the handoff was not landed');
+    for (const [key, n] of Object.entries(order.gain)) if (typeof n === 'number' && n > 0) assert.ok(after.late[key] >= ready.late[key] + n, `the order's ${key} was not paid`);
+    for (const seed of NW_SEEDS) {
+      const end = play('sensible', { sim, from: five(sim, seed), maxSeconds: 3 * HOUR }).state;
+      assert.ok(end.done, `seed ${seed}: the frozen rules did not reach the ending after the trucks`);
+      const row = end.journey.chapters[4];
+      assert.ok(row && row.delivered === 240, `seed ${seed}: chapter 5's record says ${row?.delivered} delivered`);
+    }
+  },
+  [NW_PAGE]({ page }) {
+    assert.match(page, /chapter5: \{ values: \['roads', 'round1'\], def: 'roads' \}/, 'Options has no chapter 5 rules setting with the trucks as default');
+    assert.match(page, /only: \[[^\]]*'chapter5'[^\]]*\], onChange: settingChanged/, 'the chapter 5 setting is not drawn in Options');
+    assert.match(page, /round1: options\.get\('chapter5'\) === 'round1'/, 'the page does not send the setting to the rules');
+    assert.match(page, /act\(state, 'rules5', value/, 'changing the setting in chapter 5 does not switch the run');
+    assert.match(page, /rules5: previous\.nw\.on \? 'roads' : 'round1'/, 'the prestige event does not say which rules chapter 5 was played on');
+    assert.match(page, /rec\.event\('trip', \{ crates:/, 'trips are not recorded');
+  },
   [GROW_LADDER]({ sim }) {
     let s = reach(sim, 1);
     s.coins = s.salvage = 1000;
@@ -330,7 +495,7 @@ const checks = {
   async [STORY_CARDS](ctx) {
     const { chapterCards } = ctx.story ?? await import('./story.js');
     const { setTheme, setLang, t } = await import('./words.js');
-    const entries = ['goalOpen', ...STAGES.map((_, i) => 'storyArrive' + i)].sort();
+    const entries = ['goalOpen', ...STAGES.map((_, i) => 'storyArrive' + i), 'storyArrive4roads'].sort();
     for (const skin of ctx.themes.THEME_IDS) for (const language of LANGS) {
       assert.deepEqual(Object.keys(ctx.themes.STORY_THEME[skin][language]).sort(), entries, `${skin}/${language}: missing arrival copy`);
     }
@@ -354,6 +519,9 @@ const checks = {
         for (const card of cards) { copy(card.title); copy(card.text); }
         for (const number of ['11', '97', '2:03', '9']) assert.ok(cards[0].detail?.includes(number), `missing player result ${number}`);
       }
+      // Chapter 5 on the trucks has its own arrival and record; its words are complete in every theme.
+      for (const [kind, stage] of [['catchup', 4], ['handoff', 4], ['handoff', 5]]) for (const card of chapterCards(kind, stage, kind === 'handoff' ? { delivered: 240 } : undefined, t, language, true)) { copy(card.title); copy(card.text); }
+      assert.ok(chapterCards('handoff', 5, { delivered: 240 }, t, language, true).some(card => card.text === t('storyMastery4roads')), 'the trucks record is not told');
       const older = chapterCards('handoff', 3, undefined, t);
       assert.equal(older[0].detail, undefined, 'legacy story invents a result');
     }
@@ -371,7 +539,12 @@ const checks = {
         const v = sim.view(state), goal = storyGoal(state, v, t);
         for (const key of ['now', 'why', 'next']) assert.ok(goal[key]?.trim() && !goal[key].includes('{'), `${skin}/${language} ch${state.stage + 1} ${key}`);
         assert.ok(goal.max > 0 && goal.value >= 0 && goal.value <= goal.max, `${skin}/${language} ch${state.stage + 1} progress`);
-        if (state.late) {
+        if (v.nw) {
+          // Chapter 5 on the trucks counts crates against the network's goal, and a sent truck changes the action.
+          assert.ok(goal.value === state.nw.count && goal.max === sim.network.GOAL, 'the trucks goal must count delivered crates');
+          const sent = sim.act(sim.act(state, 'road', 0), 'go');
+          assert.notEqual(storyGoal(sent, sim.view(sent), t).now, goal.now, 'sending the truck must change the immediate action');
+        } else if (state.late) {
           assert.equal(goal.value, state.late.completed[state.stage], 'late progress must use completed orders');
           assert.equal(goal.max, v.late.goal, 'late goal must use the order quota');
           const shipping = sim.act(state, 'a');
@@ -2621,6 +2794,22 @@ const checks = {
 };
 
 const mutations = {
+  'nw-roads-free': { check: NW_PACE, file: './network.js', from: 'for (const far of roads.values()) seconds += 2 * far;', to: 'for (const far of roads.values()) seconds = Math.max(seconds, 2 * far);' },
+  'nw-idle-delivers': { check: NW_PACE, file: './network.js', from: "    if (--br.next > 0) return;\n", to: "    if (br.wait > 0) { br.wait--; nw.count = Math.min(GOAL, nw.count + 1); }\n    if (--br.next > 0) return;\n" },
+  'nw-one-trip-cheap': { check: NW_PACE, file: './network.js', from: 'export const STOP = 1; ', to: 'export const STOP = -4; ' },
+  'nw-card-worst': { check: NW_COLD, file: './network.js', from: 'if (!best || tr.crates * best.seconds > best.crates * tr.seconds)', to: 'if (!best || tr.crates * best.seconds < best.crates * tr.seconds)' },
+  'nw-silent': { check: NW_COLD, from: "if (!away && !s.nw.told && s.nw.trips === 0 && first <= ticks) {", to: "if (false) {" },
+  'nw-slices': { check: NW_AWAY, file: './network.js', from: 'for (let k = 0; k < ticks; k++) {', to: 'for (let k = 0; k < ticks + (ticks > 5 ? 1 : 0); k++) {' },
+  'nw-books-unbounded': { check: NW_AWAY, file: './network.js', from: 'if (br.wait + LIST[b].size > BOOK) { br.full++; return; }', to: '' },
+  'nw-old-progress-lost': { check: NW_SAVES, from: 's.nw.on = prefs?.round1 !== true && s.late.completed[4] === 0 && !s.late.order;', to: 's.nw.on = prefs?.round1 !== true;' },
+  'nw-rollback-refused': { check: NW_SAVES, from: "data.t - data.nwT >= 1000) data.nwT = data.t;", to: "data.t - data.nwT >= 1000) return null;" },
+  'nw-stamped-on-load': { check: NW_SAVES, from: "  data = { co: null, coT: 0, nw: null, nwT: 0, ...upgrade(data), v: 3 };", to: "  data = { co: null, coT: 0, nw: null, nwT: 0, ...upgrade(data), v: 3 };\n  if (data.stage === 4 && !data.nw && data.late) { data.nw = network.create(data.seed); data.nwT = data.t; }" },
+  'nw-pref-ignored': { check: NW_RULES, from: 's.nw.on = prefs?.round1 !== true && ', to: 's.nw.on = ' },
+  'nw-order-not-landed': { check: NW_RULES, from: '  if (L.order) {\n    for (const [key, n] of Object.entries(L.order.gain)) L[key] += n;', to: '  if (false) {\n    for (const [key, n] of Object.entries(L.order.gain)) L[key] += n;' },
+  'nw-too-rich': { check: NW_RULES, from: 'L.freight += 3 * pooled;', to: 'L.freight += 30 * pooled;' },
+  'nw-switch-resets': { check: NW_RULES, from: "if (s.nw.on !== on) { s.nw.on = on;", to: "if (s.nw.on !== on) { if (on) s.nw = network.create(s.seed); s.nw.on = on;" },
+  'nw-page-no-variant': { check: NW_PAGE, file: './main.js', from: "previous.stage === 4 && previous.nw ? { stage: state.stage, rules5: previous.nw.on ? 'roads' : 'round1' } : { stage: state.stage }", to: "{ stage: state.stage }" },
+  'nw-page-no-option': { check: NW_PAGE, file: './main.js', from: "only: ['theme', 'look', 'sound', 'chime', 'chart', 'chapter5'], onChange", to: "only: ['theme', 'look', 'sound', 'chime', 'chart'], onChange" },
   'r6-grow-unearned': { check: GROW_LADDER, from: 'h.manualBuys >= SHOP_PRACTICE', to: 'h.manualBuys >= 0' },
   'r6-buy-default': { check: GROW_LADDER, from: 'preferences?.autoBuy === true', to: 'preferences?.autoBuy !== false' },
   'r6-buy-ignores-hand-income': { check: GROW_LADDER, from: 's.salvage > state.salvage && autoBuyEnabled(s, prefs)', to: 'false' },
@@ -2758,7 +2947,7 @@ const mutations = {
   'co-negative-zero': { check: 'a save loads exactly, and a damaged one is refused', file: './company.js', from: '-MARK, MARK) + 0 });', to: '-MARK, MARK) });' },
   'co-tray-overfull': { check: 'a tab never blocks on a save it wrote: every state along 200 fuzzed runs loads again, blind tests on springy and rush units included', file: './company.js', from: 'if (co.tray.length + (co.at ? 1 : 0) >= TRAY) {', to: 'if (co.tray.length > TRAY) {' },
   'co-v2-skipped': { check: 'which save a tab plays: v3, else v2, else round 1; an unreadable save is kept and never replaced, and a tab on an earlier build cannot roll a played run back', file: './save.js', from: "if (!state || !whole(save.at)) return { kind: 'bad', text };\n    return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: whole(save.owed)", to: "if (!state || !whole(save.at)) return { kind: 'none' };\n    return { kind: 'run', state, at: save.at, revision, theme: save.theme ?? null, owed: whole(save.owed)" },
-  'co-old-four-moved': { check: 'a save loads exactly, and a damaged one is refused', from: "data = { co: null, coT: 0, ...upgrade(data), v: 3 };", to: "data = { co: null, coT: 0, ...upgrade(data), v: 3 }; if (data.stage === 3 && data.late && !data.co) { data.co = company.create(data.seed); data.coT = data.t; data.late = null; }" },
+  'co-old-four-moved': { check: 'a save loads exactly, and a damaged one is refused', from: "data = { co: null, coT: 0, nw: null, nwT: 0, ...upgrade(data), v: 3 };", to: "data = { co: null, coT: 0, nw: null, nwT: 0, ...upgrade(data), v: 3 }; if (data.stage === 3 && data.late && !data.co) { data.co = company.create(data.seed); data.coT = data.t; data.late = null; }" },
   'missing-line': { check: 'every theme has the same complete word tables in English and Turkish', file: './growth.js',
     from: "say_town: 'Jo: “Ekibe dokun", to: "say_townx: 'Jo: “Ekibe dokun" },
   'lost-placeholder': { check: 'every theme has the same complete word tables in English and Turkish', file: './growth.js',
@@ -2865,7 +3054,7 @@ const mutations = {
   'free-rewind': { check: 'a clock that moves backwards does not freeze the run, and the rewound time is not credited twice', file: './save.js',
     from: 'credit: gap - used, away: true };', to: 'credit: gap, away: true };' },
   'quiet-late': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
-    from: 'if (after.late && before.late) for (const key of v1Resources)', to: 'if (false) for (const key of v1Resources)' },
+    from: 'if (after.late && before.late && !trucks(after)) for (const key of v1Resources)', to: 'if (false) for (const key of v1Resources)' },
   'stuck-crew': { check: 'the away note in chapters 4 to 7 lists the orders that finished and what changed; a crew with nothing it can do is idle',
     from: 'c.to < 0 && c.w.every(w => w.task === 0) ? i : -1', to: 'c.to < 0 && (c.site < 0 || complete(s, c.site)) ? i : -1' },
   'loose-restore': { check: 'a save loads exactly, and a damaged one is refused',
@@ -2905,9 +3094,10 @@ const pageSource = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 // an edit to company.js is sim.js loaded over the edited company.js.
 async function loadEdits(tag, edits) {
   const files = [...new Set(edits.map(e => e.file ?? './sim.js'))];
-  const inner = files.includes('./company.js');
+  const inner = files.includes('./company.js'), innerNw = files.includes('./network.js');
   const simUrl = new URL(`./sim.js?edit=${tag}`, import.meta.url).href, coUrl = new URL(`./company.js?edit=${tag}`, import.meta.url).href;
-  const other = files.find(f => f !== './sim.js' && f !== './company.js');
+  const nwUrl = new URL(`./network.js?edit=${tag}`, import.meta.url).href;
+  const other = files.find(f => f !== './sim.js' && f !== './company.js' && f !== './network.js');
   const otherUrl = other ? new URL(`${other}?edit=${tag}`, import.meta.url).href : null;
   const apply = (source, file) => edits.filter(e => (e.file ?? './sim.js') === file).reduce((text, e) => {
     assert.equal(text.split(e.from).length, 2, `${tag} must edit one occurrence of its rule (${e.from.slice(0, 40)})`);
@@ -2916,8 +3106,14 @@ async function loadEdits(tag, edits) {
   const hook = registerHooks({
     load(url, context, nextLoad) {
       const loaded = nextLoad(url, context);
-      if (url === simUrl) { const text = apply(String(loaded.source), './sim.js'); return { ...loaded, source: inner ? text.replace("from './company.js'", `from './company.js?edit=${tag}'`) : text }; }
+      if (url === simUrl) {
+        let text = apply(String(loaded.source), './sim.js');
+        if (inner) text = text.replace("from './company.js'", `from './company.js?edit=${tag}'`);
+        if (innerNw) text = text.replace("from './network.js'", `from './network.js?edit=${tag}'`);
+        return { ...loaded, source: text };
+      }
       if (url === coUrl) return { ...loaded, source: apply(String(loaded.source), './company.js') };
+      if (url === nwUrl) return { ...loaded, source: apply(String(loaded.source), './network.js') };
       if (url === otherUrl) return { ...loaded, source: apply(String(loaded.source), other) };
       return loaded;
     },
@@ -2943,7 +3139,7 @@ async function variantOf(name) {
 async function changed(name) {
   const variant = await variantOf(name);
   const file = mutations[name].file ?? './sim.js';
-  const ruled = file === './sim.js' || file === './company.js';
+  const ruled = file === './sim.js' || file === './company.js' || file === './network.js';
   return { sim: ruled ? variant : rules, sim0: ruled && mutations[name].from !== NO_STOP.from ? await loadEdits(name + '-0', [mutations[name], NO_STOP]) : await loadEdits('stop-0', [NO_STOP]), themes: file === './themes.js' ? variant : skins, growth: file === './growth.js' ? variant : growth,
     story: file === './story.js' ? variant : undefined,
     map: file === './map.js' ? variant : maps, save: file === './save.js' ? variant : saves, marks: file === '../small/marks.js' ? variant : cards,

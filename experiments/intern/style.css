@@ -493,6 +493,7 @@ body[data-co=true] #aim{top:-4px;width:16px;height:14px;border-radius:0 0 8px 8p
 #helperRows[data-auto-buy=false] [data-setting=autoBuy],
 #helperRows[data-dispatcher=false] [data-setting=dispatcher],
 #helperRows[data-foreman=false] [data-setting=foreman]{display:none}
+#settingRows[data-chapter5=false] [data-setting=chapter5]{display:none}
 
 #goal{margin:5px 0 1px;color:var(--muted);font-size:12px;line-height:1.2;min-width:0}
 #goal > div{min-height:1.2em}
@@ -558,3 +559,22 @@ body:has(#handoff) #goal{display:none}
 body[data-co=true][data-mode=manage][data-tab=people] #voice{margin-top:2px;padding-block:0;height:calc(var(--say)*var(--lh)*1em)}
 #coSet,#coLeave,#coBackAt{height:65px;padding:3px 8px;line-height:1.15;overflow:hidden}
 @media (max-height:600px){body[data-co=true][data-tab=people] #strip{display:none}}
+/* Chapter 5: the roads, the depot, the crates and the truck. */
+.map .lane{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.map .lane.shut{stroke-dasharray:4 6;opacity:.4}
+.map .rn{font:700 11px var(--sans);fill:var(--ink)}
+.map .depot{fill:var(--pale);stroke:var(--ink);stroke-width:2}.map .depotLine{stroke:var(--ink);stroke-width:1.2}
+.map .crate{fill:var(--accent);stroke:var(--ink);stroke-width:.6}.map .crate.on{fill:var(--green)}
+.map .h.picked .body,.map .h.picked .soil{stroke:var(--green);stroke-width:2.5}
+.map .h.full .body,.map .h.full .soil{stroke:var(--accent);stroke-dasharray:3 2}
+.map .h.shut{opacity:.25}
+.map .truck .tbody,.map .truck .tcab{fill:var(--pale);stroke:var(--ink);stroke-width:1.4}.map .truck.go .tbody{fill:var(--green)}
+.map .truck .wheel{fill:var(--ink)}.map .truck .tbar{stroke:var(--ink);stroke-width:2}
+@media (prefers-reduced-motion:no-preference){.map .truck{transition:transform .9s linear}}
+.roadRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:4px}
+.roadRow .cell[aria-pressed=true]{border-width:2px;border-color:var(--green);background:color-mix(in srgb,var(--green) 22%,transparent)}
+.roadRow .cell.road{border-style:solid;border-width:1px 1px 1px 5px}
+.roadRow .cell.road[data-best=true]{border-color:var(--accent)}
+.roadRow .cell[data-full=true] small{color:var(--accent);font-weight:650}
+/* Chapter 5 on a short phone: the three roads and Send fit under the story. */
+@media (max-height:700px) and (orientation:portrait){.roadRow{gap:3px;margin-top:2px}.roadRow .cell{padding:2px 6px;min-height:36px}}

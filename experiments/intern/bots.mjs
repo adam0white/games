@@ -27,6 +27,11 @@ const BASE = {
   // 'never'. err: how far off every reading is taken. bands: set each workshop's door check to the best its
   // readings predict. fixed: one band everywhere. follow: do what the strip suggests, nothing else.
   line: { sample: 'routine', reset: 'sign', need: 'sure', err: 0, bands: true, fixed: null, byCount: false, follow: false, endTight: false },
+  // Chapter 5's trucks. 'road': the road whose waiting crates come home fastest a second, sent once it fills `fill`
+  // of the truck or a branch on it has a full book. 'all': every branch with an order, at once. 'one': the first
+  // branch with an order, alone. 'full': branches in list order until the truck is full. 'near': the two nearest.
+  // round1: keep the round 1 orders for chapter 5 (the Options switch).
+  roads: { pick: 'road', fill: 0.75 }, round1: false,
 };
 export const BOTS = {
   idle: null,
@@ -80,6 +85,15 @@ export const BOTS = {
   'line-wait': { line: { sample: 'wait' } },                  // samples only a workshop the line says needs it: no routine sample
   'wait-bare': { line: { sample: 'wait', bands: false } },      // the same, and no door checks
   'end-tight': { line: { endTight: true } },                  // at the count, checks every door to 4
+  // Chapter 5 (the trucks). Each changes how `sensible` loads the truck.
+  'roads-now': { roads: { pick: 'road', fill: 0 } },          // the best road as soon as the truck is home
+  'roads-all': { roads: { pick: 'all' } },
+  'roads-full': { roads: { pick: 'full' } },
+  'roads-near': { roads: { pick: 'near' } },
+  'roads-one': { roads: { pick: 'one' } },
+  'roads-cold': { roads: { pick: 'follow' } },                // does what the card says, nothing else
+  'roads-idle': { roads: { pick: 'none' } },
+  'round-one': { round1: true },                              // chapter 5 on the round 1 orders
 };
 // One control, pressed again and again from the start of a chapter. None of them may move the chapter on.
 export const TAPS = {
@@ -97,6 +111,8 @@ export const TAPS = {
   'tap-order': () => ['a'],
   'tap-pull': () => ['pull', 0],
   'tap-band': s => ['band', 0, s.co?.shops[0].band === 4 ? 8 : 4],
+  'tap-go': () => ['go'],
+  'tap-pick': () => ['pick', 0],
 };
 
 function benchOr(p, state, view) {
@@ -138,6 +154,33 @@ export function line(q, co, v) {
   if (q.sample === 'wait' || (v.done && v.steady)) return null;
   return ['pull', ids.sort((x, y) => v.shops[x].seen - v.shops[y].seen || x - y)[0]];
 }
+// The trucks. `v` is the network's view. One input at a time: a pick (or an unpick) per input, then the send.
+export function roads(q, v) {
+  if (!v.home || v.done) return null;
+  const open = v.branches.map((b, i) => i).filter(i => v.branches[i].open && v.branches[i].wait > 0);
+  let want = null;
+  if (q.pick === 'none') return null;
+  if (q.pick === 'road' || q.pick === 'follow') {
+    const b = v.best;
+    if (!b) return null;
+    if (q.pick === 'road' && b.crates < q.fill * v.room && !b.pick.some(i => v.branches[i].full)) return null;
+    want = b.pick;
+  } else if (q.pick === 'all') want = open;
+  else if (q.pick === 'one') want = open.slice(0, 1);
+  else if (q.pick === 'near') want = open.sort((x, y) => v.branches[x].at - v.branches[y].at).slice(0, 2);
+  else if (q.pick === 'full') {
+    let left = v.room; want = [];
+    for (const i of open) { if (left <= 0) break; want.push(i); left -= v.branches[i].wait; }
+    if (left > 0) return null;
+  }
+  if (!want.length) return null;
+  // The card loads its road in one tap.
+  if (q.pick === 'follow' && !want.every(i => v.branches[i].picked)) return ['road', v.best.road];
+  const off = v.branches.findIndex((b, i) => b.picked && !want.includes(i));
+  if (off >= 0) return ['pick', off];
+  for (const i of want) if (!v.branches[i].picked && v.trip.crates < v.room) return ['pick', i];
+  return ['go'];
+}
 function decide(p, state, view) {
   if (state.solo) return p.skip === 'all' && state.solo.phase < 2 ? ['skip'] : null;
   const b = state.bench;
@@ -150,6 +193,8 @@ function decide(p, state, view) {
   if (view.canHandoff && p.handoff) return ['handoff'];
   if (state.co && !state.late) return line({ ...BASE.line, ...p.line }, state.co, view.co);
   if (state.stage === 0) return benchStep(state, p.aim);
+  if (p.round1 && view.rules5 === 'roads') return ['rules5', 'round1'];
+  if (view.nw) return roads({ ...BASE.roads, ...p.roads }, view.nw);
   if (state.late) {
     if (p.rush && view.source) return benchStep(state, p.aim);
     if (!p.orders || state.late.order) return null;
@@ -205,7 +250,7 @@ export function choose(name, state, view) {
   return BOTS[name] === null ? null : decide({ ...BASE, ...BOTS[name] }, state, view);
 }
 
-const DECISION = new Set(['handoff', 'buy', 'send', 'stay', 'method', 'policy', 'a', 'b', 'skip', 'pull', 'take', 'back', 'read', 'set', 'band']);
+const DECISION = new Set(['handoff', 'buy', 'send', 'stay', 'method', 'policy', 'a', 'b', 'skip', 'pull', 'take', 'back', 'read', 'set', 'band', 'go']);
 
 // Play one policy. `from` is a state to start from (a chapter's first moment); `off` breaks a rule on purpose.
 export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = null, until = () => false, pace = 2, off = null, tap = null } = {}) {
@@ -217,7 +262,8 @@ export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = nu
   const startT = state.t;
   const inputs = [], decisions = [], marks = [];
   let seen = state.stage;
-  const wait = step => { state = sim.advance(state, step); };
+  const prefs = p?.round1 ? { round1: true } : {};
+  const wait = step => { state = sim.advance(state, step, false, prefs); };
   while ((state.t - startT) / 1000 < maxSeconds && !state.done && !until(state)) {
     if (off === 'bench' && (state.worn > 0 || state.crews.some(c => c.tol < 100))) state = benchOff(state);
     wait(pace);
@@ -233,7 +279,7 @@ export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = nu
       if (purse < cost * 4) continue;
     }
     const before = state;
-    state = sim.act(state, ...action);
+    state = sim.act(state, action[0], action[1], action[2], prefs);
     if (state.stage !== seen) { marks[state.stage] = state.t / 1000; seen = state.stage; }
     const at = state.t / 1000;
     inputs.push({ at, stage: before.stage, action });

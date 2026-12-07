@@ -2,7 +2,7 @@
 
 - 2026-12-04. Intern to CEO is now a main-page game. The owner said, “I think it's time to move both to root, they were never short or small to begin with.”
 
-Build 2.4.0 adds chapter cards, persistent goals and an unlock ladder. See the round 6 section below and the unlock table in DESIGN.md. Earlier sections describe the build or trial named in their headings.
+Build 2.5.0 gives chapter 5 its own verb, combining loads along one road; see "Build 2.5.0" at the end and the chapter 5 section in DESIGN.md. Build 2.4.0 adds chapter cards, persistent goals and an unlock ladder. See the round 6 section below and the unlock table in DESIGN.md. Earlier sections describe the build or trial named in their headings.
 
 ## What is in the build
 
@@ -707,3 +707,54 @@ bench job is the same gauge, so the bench is rote by chapter 3.
 Still open: no cold human play, physical touch check, audible sound check or native Turkish review. A fresh
 Town crew waits to be placed by hand until the dispatcher is earned, so time away early in chapter 3 adds
 nothing; that is the intended lesson and it changes idle progress for new players.
+
+## Build 2.5.0: chapter 5, the network (2026-12-07)
+
+Chapter 5 was the round 1 orders and timer (about 3 minutes, no decision that mattered). It now has a verb of its own: pick the branches a truck serves and send it; branches on one road ride together, a second road costs its whole length again. DESIGN.md has the candidates, the rules and the variant. Chapters 6 and 7 still run on the round 1 rules. Claude built this round.
+
+### Pass lines (written before the trials) and what was measured
+
+Scripted players from a chapter 5 start, seeds 1 to 5, one input every 2 s (the card follower every 5 s). Minutes to the handoff.
+
+| Player | Pass line | Measured |
+| --- | --- | --- |
+| Sensible (loads the best road when it is 3/4 full or a book is full) | 6.5 to 9.5 min, mean 7 to 9 (chapter 4: 7.69 mean, 6.8 to 9.5) | 8.3, 8.1, 8.0, 8.1, 7.8 |
+| Sends the best road at once | none | 8.0, 7.7, 8.0, 7.9, 7.8 |
+| First-time player: loads the road the card names, one input every 5 s | within 1.2 times the sensible mean | 8.9, 8.5, 8.7, 8.6, 8.6 |
+| Every open branch each trip | at least 1.12 times | 9.3, 9.3, 9.6, 9.9, 9.4 |
+| Fills the truck in list order | at least 1.12 times | 9.6, 9.4, 9.8, 9.2, 9.8 |
+| The two nearest branches | at least 1.5 times | about 17 |
+| One branch a trip | at least 1.5 times | about 26.5 |
+| Nothing; a tapped Send; a tapped branch | stall | stall |
+| Round 1 setting | the old chapter | 3.2 |
+
+- **What the measurements say.** The skill is which road to combine, not when to send. The sensible player's fill threshold from 0 to 100% moves its time only from 8.4 to 8.8 min.
+- **Pacing.** The chapter is as long as chapter 4. It is not harder: no timer, no fail state and no lost order. The whole run is about 5 minutes longer than in 2.4.0.
+- **Away.** One long step equals the same time in slices; an hour and ten years leave the same network. Ten years away takes 9 ms to compute.
+- **Saves.** All nine 2.4.0 fixtures (`saves-2.4.0.json`) load and reach the ending. The four already into the round 1 orders stay on them; the one just arrived plays the trucks. A 2.5.0 save loads in 2.4.0's `restore` (checked against origin's sim.js), and a 2.5.0 save played on by 2.4.0 loads back with its trucks kept.
+
+### Real-browser play (Chromium, touch, a 2.4.0 save just handed over, real time)
+
+A page script tapped the road the card marks, then Send, one look every 1.5 s:
+
+| Screen | Theme, language | Time to the handoff | Taps | Trips | Page scroll |
+| --- | --- | --- | --- | --- | --- |
+| 390 x 844 | Lamp, English | 7 min 20 s | 43 | 21 | none |
+| 320 x 568 | Garden, English | 7 min 18 s | 43 | 21 | none |
+| 320 x 568 | Kitchen, Turkish | 7 min 19 s | 43 | 21 | 61 px, fixed (below) |
+
+- **Rote stretch.** The marked road is close to the best choice, so following it finishes in about 7.3 min. That is the same rote stretch as following chapter 4's card: 21 trips of two taps each. Thinking beats the mark only a little. Whether the mark should be earned the way Ravi's seal is earned in chapter 4 is an open owner call.
+- **Turkish fix.** At 320 x 568 in Turkish the title took two lines and each branch cell wrapped, which pushed Send under the fold. The title and the cell labels ("full", "opens at") are shorter now. The road cells are tighter under 700 px of height. Send now ends 29 px above the bottom in Turkish and 42 px in English. The phone suite measures the chapter start, a busy screen (every road open, books full) and the handoff, in both languages.
+- **The three plays ran before the layout, sound and Options fixes.** Their times stand, because the rules did not change. The fit was measured again afterwards on single screens and in the phone suite.
+- **Options.** The Chapter 5 row shows in play from chapter 5 on; on earlier screens it pushed Close off a 320 x 568 screen. While a run is in chapter 5, the row shows the rules in play. A 2.4 save already into the round 1 orders shows Round 1, so the lab start record names the rules too. Before this fix, Options showed Roads for such a save.
+
+### Checks
+
+`check.mjs` adds six chapter 5 checks and extends the two story checks to the trucks' cards and goal. It also adds 16 mutations. The full `--mutate=all` run caught 220 of 224. The four it missed edited a rule that no check measured directly: the trip length over two roads, which road the card names, one step against seconds while the truck is out, and an order landing at the handoff. Each now has a direct check, and each of the four mutations fails it. `phone.mjs` (Chromium and WebKit, about 140 s each) now plays the trucks through the page. It loads a road, sends the truck and watches its time out fall. It switches to the round 1 rules in Options mid-chapter, delivers one round 1 order on its timer, switches back, and checks that both sides kept their progress. It opens two 2.4.0 saves in chapter 5 and checks the rules Options shows. The lab record's shapes gain `trip` and `rules5`. `walks/walk.mjs` stops at the Company because the story card covers its button. It stops the same way on build 2.4.0, so this build did not cause it.
+
+### Not verified
+
+- No person has played chapter 5.
+- The Turkish has not been read by a native speaker.
+- Sound: sending the truck plays one note and each branch it reaches plays a higher one (the kit's `fx` and `audio`). No person has listened to it.
+

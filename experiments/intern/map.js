@@ -99,3 +99,37 @@ export function renderMap(s, v, { theme = 'lamp', names = [], selected = 0, labe
   const body = s.stage === 1 ? street(s, theme, fresh) : town(s, v, theme, names, selected, lock);
   return `<svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
 }
+
+// Chapter 5: the depot where the roads meet, each road's branches at their distance, the crates each waits for, and
+// the truck. Drawn from the network's view alone. The theme gives the branch (house, table, plot) and the truck's
+// shape (a van, or a cart in the garden).
+const ROAD_Y = [44, 104, 164], DEPOT = 40, PER = 37;
+function vehicle(x, y, theme, picked) {
+  const cls = picked ? 'truck go' : 'truck';
+  if (theme === 'garden') return `<g class="${cls}"><path d="M${x - 13} ${y - 9}h20l4 9h-24z" class="tbody"/><circle cx="${x - 7}" cy="${y + 2}" r="4" class="wheel"/><path d="M${x + 11} ${y - 2}l8 -6" class="tbar"/></g>`;
+  return `<g class="${cls}"><rect x="${x - 14}" y="${y - 12}" width="18" height="12" rx="2" class="tbody"/><path d="M${x + 4} ${y - 9}h6l4 5v4h-10z" class="tcab"/><circle cx="${x - 8}" cy="${y + 1}" r="3.2" class="wheel"/><circle cx="${x + 8}" cy="${y + 1}" r="3.2" class="wheel"/></g>`;
+}
+export function renderRoads(v, { theme = 'lamp', label = '', names = [] } = {}) {
+  let out = '';
+  const far = [9, 8, 10];
+  [0, 1, 2].forEach(r => {
+    const y = ROAD_Y[r], open = v.branches.some(b => b.road === r && b.open);
+    out += `<path d="M${DEPOT} 104 L${DEPOT + 20} ${y} H${DEPOT + 30 + far[r] * PER}" class="lane${open ? '' : ' shut'}"/>`;
+    out += `<text x="${DEPOT + 26}" y="${y + 15}" class="rn">${names[r] ?? r + 1}</text>`;
+  });
+  out += `<rect x="${DEPOT - 30}" y="86" width="40" height="36" rx="4" class="depot"/><path d="M${DEPOT - 26} 104h32M${DEPOT - 26} 112h32" class="depotLine"/>`;
+  v.branches.forEach((b, i) => {
+    const x = DEPOT + 30 + b.at * PER, y = ROAD_Y[b.road];
+    out += house(x - 11, y - 30, 22, 26, b.open ? (b.wait ? 'dark' : 'lit') : 'dark', theme, (b.picked ? ' picked' : '') + (b.full ? ' full' : '') + (b.open ? '' : ' shut'));
+    for (let k = 0; k < b.wait; k++) out += `<rect x="${x - 11 + (k % 3) * 8}" y="${y + 3 + Math.floor(k / 3) * 7}" width="6" height="5" class="crate${b.picked ? ' on' : ''}"/>`;
+  });
+  // The truck: at the depot when home; else on the road it is serving, by the time left to its next stop or home.
+  let tx = DEPOT + 4, ty = 104;
+  if (!v.home) {
+    const next = v.drops[0];
+    if (next) { const b = v.branches[next.branch]; ty = ROAD_Y[b.road]; tx = DEPOT + 30 + Math.max(0, b.at - next.in) * PER; }
+    else { ty = ROAD_Y[v.road]; tx = DEPOT + 30 + Math.max(0, v.out) * PER; }
+  }
+  out += vehicle(tx, ty + 2, theme, v.trip.crates > 0);
+  return `<svg class="map roads" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}" preserveAspectRatio="xMidYMid meet">${out}</svg>`;
+}

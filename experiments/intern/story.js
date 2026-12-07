@@ -15,6 +15,7 @@ export const STORY_WORDS = {
     storyMastery2: 'You finished every district by assigning crews and handling the jobs that needed your hand.',
     storyMastery3: 'You brought a whole line up to standard while it kept delivering.',
     storyMastery4: 'You completed orders that linked the local groups into one network.',
+    storyMastery4roads: 'You kept every branch supplied by loading the truck along one road at a time.',
     storyMastery5: 'You completed orders that prepared a network for longer journeys.',
     storyMastery6: 'Your deliveries reached all three distant settlements.',
     storyTake0: '{who} takes the bench and starts filling local orders using the fits you showed her.',
@@ -37,6 +38,7 @@ export const STORY_WORDS = {
     goalCoSet: 'Review the reset · {shop}', goalCoBand: 'Change the check · {shop}', goalCoAccount: 'Review the account.',
     goalOrder: 'Choose an order in Work.', goalOrderWait: 'Let the order finish.', goalLaunch: 'Choose a route in Work.',
     goalFlight: 'Wait for arrival.', goalWhy4: 'Connect the local groups.',
+    goalNwPick: 'Load one road: tap its name.', goalNwGo: 'Send the load.', goalNwOut: 'Let the trip finish.',
     goalWhy5: 'Prepare supplies for longer routes.', goalWhy6: 'Reach all three settlements.', goalEnd: 'Read your ledger.',
     helpers: 'Helpers', helperHistory: 'Helpers trained', helperProgress: 'Training', helperTag: 'Helper',
     helperSuggest: 'Helper · Buy the next thing', helperAutoBuy: 'Inez · Auto-buy',
@@ -61,7 +63,7 @@ export const STORY_WORDS = {
     masteryTour: 'Bench challenge', masteryTourProgress: '{n}/{m} different jobs fitted exactly',
     pointerGrow: 'Grow buys tools and trains hands.', pointerBench: 'The Bench has jobs only you can do.',
     pointerSend: 'Pick a crew, then a district to send it.', pointerLine: 'Pull samples from the Line.',
-    pointerRead: 'On the Bench, gauge the sample and tap Read it.', pointerOrder: 'Choose an order in Work to set the crew’s next job.',
+    pointerRead: 'On the Bench, gauge the sample and tap Read it.', pointerOrder: 'Choose an order in Work to set the crew’s next job.', pointerRoads: 'Tap a road’s name to load it, then send.',
     pointerLaunch: 'Choose a route in Work to reach the next settlement.',
     badgeSamples: '{n} samples', badgeCrews: '{n} crews to send', badgeBench: '{n} bench jobs', badgeDecisions: '{n} decisions',
     waitSettle: 'Settling…', waitQueued: 'Next fit queued', waitSample: 'Sample on the way…', waitPurchase: 'Saving up', sampleOnGauge: 'On the gauge',
@@ -78,6 +80,7 @@ export const STORY_WORDS = {
     storyMastery2: 'Ekipleri yönlendirip el becerisi isteyen işleri üstlenerek bütün semtleri bitirdin.',
     storyMastery3: 'Hat teslimata devam ederken bütün üretimi istenen düzeye getirdin.',
     storyMastery4: 'Yerel grupları tek ağda buluşturan siparişleri tamamladın.',
+    storyMastery4roads: 'Aracı her seferinde tek yol boyunca doldurarak bütün şubelerin ihtiyacını karşıladın.',
     storyMastery5: 'Ağı daha uzun yolculuklara hazırlayan siparişleri tamamladın.',
     storyMastery6: 'Teslimatların uzaktaki üç yerleşime de ulaştı.',
     storyTake0: '{who} tezgâhı devralıyor ve gösterdiğin ayarlarla yerel siparişleri yapmaya başlıyor.',
@@ -100,6 +103,7 @@ export const STORY_WORDS = {
     goalCoSet: 'Yeniden ayarı değerlendir · {shop}', goalCoBand: 'Kontrolü değiştir · {shop}', goalCoAccount: 'Hesabı incele.',
     goalOrder: 'İş sekmesinden sipariş seç.', goalOrderWait: 'Siparişin tamamlanmasını bekle.', goalLaunch: 'İş sekmesinden rota seç.',
     goalFlight: 'Varışı bekle.', goalWhy4: 'Yerel gruplar bağlansın.',
+    goalNwPick: 'Bir yolu yükle: adına dokun.', goalNwGo: 'Yükü gönder.', goalNwOut: 'Seferin bitmesini bekle.',
     goalWhy5: 'Daha uzun rotaların malzemesi hazırlansın.', goalWhy6: 'Üç yerleşime de ulaşılsın.', goalEnd: 'Defterini oku.',
     helpers: 'Yardımcılar', helperHistory: 'Eğitilen yardımcılar', helperProgress: 'Eğitim', helperTag: 'Yardımcı',
     helperSuggest: 'Yardımcı · Sıradakini al', helperAutoBuy: 'Inez · Otomatik alım',
@@ -124,7 +128,7 @@ export const STORY_WORDS = {
     masteryTour: 'Tezgâh hedefi', masteryTourProgress: '{n}/{m} farklı işte kusursuz ayar',
     pointerGrow: 'Büyüt’ten araç alabilir ve ekipleri eğitebilirsin.', pointerBench: 'Yalnızca senin yapabileceğin işler Tezgâhta.',
     pointerSend: 'Bir ekip, ardından gideceği semti seç.', pointerLine: 'Hat sekmesinden numune al.',
-    pointerRead: 'Tezgâhta ölçeği kaydır ve Oku’ya dokun.', pointerOrder: 'Ekibin yeni işi için İş sekmesinden sipariş seç.',
+    pointerRead: 'Tezgâhta ölçeği kaydır ve Oku’ya dokun.', pointerOrder: 'Ekibin yeni işi için İş sekmesinden sipariş seç.', pointerRoads: 'Yüklemek için bir yolun adına dokun, sonra gönder.',
     pointerLaunch: 'Sıradaki yerleşime ulaşmak için İş sekmesinden rota seç.',
     badgeSamples: '{n} numune', badgeCrews: '{n} boş ekip', badgeBench: '{n} tezgâh işi', badgeDecisions: '{n} karar',
     waitSettle: 'Oturuyor…', waitQueued: 'Sonraki ayar sırada', waitSample: 'Numune geliyor…', waitPurchase: 'Birikiyor', sampleOnGauge: 'Ölçüde',
@@ -145,8 +149,9 @@ function details(stats, t, locale) {
 }
 
 // Store the numbers, not the text, so the story follows the theme and language selected when it is read.
-export function chapterCards(kind, stage, stats, t, locale = 'en') {
-  const arrive = { scene: SCENES[stage], title: t('stage' + stage), text: t('storyArrive' + stage) };
+// roads: chapter 5 is (or was) played on the trucks, not the round 1 orders.
+export function chapterCards(kind, stage, stats, t, locale = 'en', roads = false) {
+  const arrive = { scene: SCENES[stage], title: t('stage' + stage), text: t('storyArrive' + stage + (roads && stage === 4 ? 'roads' : '')) };
   if (kind === 'opening') return [arrive];
   if (kind === 'catchup') return [{ ...arrive, detail: t('storyYouAreHere') }];
 
@@ -154,7 +159,7 @@ export function chapterCards(kind, stage, stats, t, locale = 'en') {
   const scene = SCENES[leaving];
   const who = t('delegate' + leaving);
   const statsLine = stats && details(stats, t, locale);
-  const record = { scene, title: t('storyCompleted', { n: leaving + 1 }), text: t('storyMastery' + leaving), detail: statsLine };
+  const record = { scene, title: t('storyCompleted', { n: leaving + 1 }), text: t('storyMastery' + leaving + (roads && leaving === 4 ? 'roads' : '')), detail: statsLine };
   const handoff = { scene, title: who, text: t('storyTake' + leaving, { who }) };
   if (kind === 'finish') return [record, handoff, { scene: 'finish', title: t('finishTitle'), text: t('finishStory') }];
   return [record, handoff, arrive];
@@ -163,7 +168,11 @@ export function chapterCards(kind, stage, stats, t, locale = 'en') {
 export function storyGoal(s, v, t) {
   const next = s.stage === 6 ? t('ledger') : t('stage' + (s.stage + 1));
   let now, why = t('goalWhy' + s.stage), value, max;
-  if (s.late) {
+  if (v.nw) {
+    value = v.nw.count;
+    max = v.nw.goal;
+    now = t(v.canHandoff ? 'goalHandoff' : !v.nw.home ? 'goalNwOut' : v.nw.trip.crates ? 'goalNwGo' : 'goalNwPick');
+  } else if (s.late) {
     value = s.late.completed[s.stage];
     max = v.late.goal;
     now = t(s.done ? 'goalEnd' : v.canHandoff ? 'goalHandoff' : s.late.order ? (s.stage === 6 ? 'goalFlight' : 'goalOrderWait') : s.stage === 6 ? 'goalLaunch' : 'goalOrder');
