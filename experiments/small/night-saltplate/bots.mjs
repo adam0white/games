@@ -21,6 +21,9 @@ async function loadSimulation() {
     assert(source.includes(normal), 'mutation must replace the actual code: ' + normal);
     source = source.replaceAll(normal, broken);
   }
+  // A data: module cannot resolve relative imports: point them at the real files next to sim.js.
+  const here = new URL('./sim.js', import.meta.url);
+  source = source.replace(/(from\s+['"])(\.{1,2}\/[^'"]+)(['"])/g, (_, a, path, b) => a + new URL(path, here).href + b);
   return import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 }
 
@@ -382,6 +385,19 @@ for (const spec of MODAL) {
   check(cleared >= GROUP_SIZE - 1, `${spec.name}: settling on a wrong pitch, then retuning, still prints (${cleared}/${GROUP_SIZE})`);
 }
 console.log(`Wrong pitch, then retune: ${retunes.join(', ')}.`);
+
+// A wrong finger, then the right one, at the right pitch all along: moving the handle far shakes the settled salt
+// loose, so the print re-forms without a detour off the pitch (review 2026-12-07, F2).
+for (const spec of MODAL.filter(spec => spec.handle)) {
+  const answer = answerHandle(spec);
+  const wrongPlace = [answer[0] > 0.5 ? answer[0] - 0.3 : answer[0] + 0.3, answer[1] > 0.5 ? answer[1] - 0.3 : answer[1] + 0.3];
+  const state = createPlate(spec, 0x5517 + spec.level * 177);
+  setHandle(state, ...wrongPlace);
+  for (let frame = 0; frame < 150; frame++) tick(state, spec.target);
+  setHandle(state, ...answer);
+  for (let frame = 0; frame < 600 && !state.won && !state.failed; frame++) tick(state, spec.target);
+  check(state.won, `${spec.name}: a misplaced handle moved onto the answer prints at the held pitch`);
+}
 
 // The daily figure: the same for everyone on a day, different across days, and always printable.
 check(dailySpec('2026-11-24').mode === dailySpec('2026-11-24').mode && dailySpec('2026-11-24').seed === dailySpec('2026-11-24').seed, 'one daily figure per date');

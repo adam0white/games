@@ -401,6 +401,7 @@ function atlasFor(palette, powder) {
 // Grains: salt crystals, and the fine orange powder on plates that carry it. Before the first touch
 // the salt is still falling onto the plate (intro below 1); after a print every grain hops (hop 0..1).
 function salt(ctx, grains, palette, shape, { intro = 1, hop = -1, time = 0 } = {}) {
+  // time here is the plate's own clock (state.t), the one goneAt is stamped with.
   const pixels = CRYSTAL_CELL * CRYSTAL_SCALE;
   const saltAtlas = atlasFor(palette, false);
   const powderAtlas = atlasFor(palette, true);
@@ -496,7 +497,7 @@ function fingertip(ctx, x, y, palette) {
 
 // options: look, active, time, progress (0..1, the print taking hold), lit (seconds since the print,
 // or -1), intro (0..1 while the salt first falls)
-export function drawPlate(ctx, state, { look = 'steel', active = false, time = 0, progress = 0, lit = -1, intro = 1 } = {}) {
+export function drawPlate(ctx, state, { look = 'steel', active = false, time = 0, progress = 0, lit = -1, intro = 1, saltTime = state.t ?? 0 } = {}) {
   const { width, height } = ctx.canvas;
   const palette = look === 'oxide' ? PALETTES.oxide : PALETTES.steel;
   const spec = state.spec;
@@ -531,7 +532,7 @@ export function drawPlate(ctx, state, { look = 'steel', active = false, time = 0
     }
     ctx.globalAlpha = 1;
   }
-  salt(ctx, state.grains, palette, spec.shape, { intro, hop: lit >= 0 ? lit / 0.9 : -1, time });
+  salt(ctx, state.grains, palette, spec.shape, { intro, hop: lit >= 0 ? lit / 0.9 : -1, time: saltTime });
   handle(ctx, state, palette, time, active);
 
   // A sweep of light across the plate when the print is taken.

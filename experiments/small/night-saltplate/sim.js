@@ -741,8 +741,14 @@ function tickModal(state, drive) {
   }
   state.lastDrive = drive;
   if (state.lastStirDrive === null) state.lastStirDrive = drive;
-  if (Math.abs(drive - state.lastStirDrive) >= 0.065) {
+  // Moving the bow or the finger far changes the field as much as a retune does: it shakes the settled salt
+  // loose too, or a print set in the wrong place could never re-form (review 2026-12-07, F2).
+  const h = spec.handle ? state.handle : null;
+  if (h && !state.lastStirHandle) state.lastStirHandle = [...h];
+  const moved = h ? Math.hypot(h[0] - state.lastStirHandle[0], h[1] - state.lastStirHandle[1]) >= 0.12 : false;
+  if (Math.abs(drive - state.lastStirDrive) >= 0.065 || moved) {
     state.lastStirDrive = drive;
+    if (h) state.lastStirHandle = [...h];
     state.stirring = 24;
     for (const grain of state.grains) {
       const angle = random(state) * Math.PI * 2;

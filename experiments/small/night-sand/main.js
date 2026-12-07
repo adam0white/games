@@ -37,6 +37,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
 let bed, screen, fromBook, pointer = null, keyboard = false, keyboardFocus = false, started, previousTime, debt = 0;
 let elapsed, endAt, releasedAt, lastPaint, lastMeter, mouseStart, mouseGate, frameCost = 0, wonAt = null;
+let settled = false;
 let inkFlow = 0, soundAt = 0, crunchAt = 0, lastLifted = 0, noiseGain, noiseFilter, gritGain, gritFilter;
 // ?v=b keeps the old constant one-cell-a-tick fall; the default lets grains speed up as they drop.
 const GRAVITY = new URLSearchParams(location.search).get('v') !== 'b';
@@ -154,7 +155,9 @@ function show(name) {
 }
 function draw() {
   // The moving hint shows before the first touch, and again after a long idle spell without progress.
-  const idle = !bed.hand.down && bed.progress < .1 && elapsed - releasedAt > (bed.level === 1 ? 1 : 8);
+  // On bed 8 the cue moves to the blue heap once the ochre is in: show it again then (review 2026-12-07, F13).
+  const fresh = bed.progress < .1 || (bed.kind === 'layers' && bed.goal.ochre >= bed.goal.need && bed.goal.blue < bed.goal.need * .1);
+  const idle = !bed.hand.down && fresh && elapsed - releasedAt > (bed.level === 1 ? 1 : 8);
   paint(bed, { look:save.look, intro:(!started || idle) && !keyboardFocus && bed.level > 0,
     focused:keyboardFocus && document.activeElement === field, time:reduce.matches ? 0 : elapsed,
     glow: wonAt === null || reduce.matches ? 0 : Math.max(0, 1 - (elapsed - wonAt) / 1.1) });
@@ -185,6 +188,7 @@ function start(level) {
   elapsed = 0;
   endAt = null;
   wonAt = null;
+  settled = false;
   releasedAt = 0;
   lastLifted = 0;
   lastPaint = -Infinity;
@@ -221,18 +225,29 @@ function positionResult() {
   el('result').style.setProperty('--result-bottom', Math.max(0,innerHeight - table.bottom - 14) + 'px');
 }
 window.addEventListener('resize', () => { if (screen === 'result') positionResult(); });
-function finish() {
-  drop();
-  hush();
+// A new canvas size clears it: paint the finished bed again under the result card (review 2026-12-07, F21).
+// This observer is made after the renderer's, so it runs after the renderer has resized the canvas.
+new ResizeObserver(() => { if (screen === 'result') draw(); }).observe(field);
+// The clear is kept the moment the bed is won, not when the result card shows: leaving for the garden or
+// another bed during the glow must not lose it (review 2026-12-07, F2).
+function settle() {
+  if (settled || bed.status === 'play') return;
+  settled = true;
   const won = bed.status === 'won';
   if (won) {
     save.completed = Math.max(save.completed, bed.level);
     save.level = Math.min(10, bed.level + 1);
     save.unlocked = Math.max(save.unlocked, save.level);
     store();
+    rec.event('bed-cleared', { level: bed.level, kind: bed.kind });
   }
-  if (won) rec.event('bed-cleared', { level: bed.level, kind: bed.kind });
   runEnd(won ? 'won' : 'lost');
+}
+function finish() {
+  drop();
+  hush();
+  const won = bed.status === 'won';
+  settle();
   audio.hold();
   el('next').hidden = !won;
   setText('advance', t(bed.level === 10 ? 'enterGarden' : 'next'));
@@ -275,9 +290,11 @@ for (const code of langs) {
   // Both languages side by side, the one in use pressed. Each is named by the code it shows, then in full (kit/lang.js).
   button.setAttribute('aria-label', `${code.toUpperCase()} · ${NAMES[code] ?? code}`);
   button.lang = code;
-  button.onclick = () => { setLang(code); words(); };
+  button.onclick = () => { setLang(code); words(); langAddress(); };
   el('langs').append(button);
 }
+// An address that names a language follows the player's choice, so a reload keeps it (review 2026-12-07, F24).
+function langAddress() { try { const u = new URL(location.href); if (u.searchParams.has('lang') && u.searchParams.get('lang') !== lang()) { u.searchParams.set('lang', lang()); history.replaceState(history.state, '', u); } } catch { /* the language still holds for this visit */ } }
 el('pause').onclick = pause;
 el('resume').onclick = resume;
 el('restart').onclick = el('retry').onclick = () => start(bed.level);
@@ -300,7 +317,7 @@ onLeave(pause);
 
 // The raked garden as a picture: the bed itself, with its score and the game's name under it.
 // The picture goes out through the kit's image share (kit/share.js).
-async function gardenImage() {
+async function gardenImage(score) {
   const scale = 6, foot = 96;
   const out = document.createElement('canvas');
   out.width = W * scale; out.height = H * scale + foot;
@@ -314,15 +331,17 @@ async function gardenImage() {
   c.fillText(t('title'), 26, H * scale + 62);
   c.font = '600 30px ui-monospace, monospace';
   c.textAlign = 'right';
-  c.fillText(t('percent', { n: bed.score }), W * scale - 26, H * scale + 60);
+  c.fillText(t('percent', { n: score }), W * scale - 26, H * scale + 60);
   return new Promise(resolve => out.toBlob(resolve, 'image/png'));
 }
 async function shareGarden() {
-  const blob = await gardenImage();
+  // One score for the picture, its caption and the record, taken when Share is pressed (review 2026-12-07, F22).
+  const score = bed.score;
+  const blob = await gardenImage(score);
   if (!blob) return;
-  const how = await shareImage(blob, { name: 'night-sand-garden.png', text: t('shareCaption', { n: bed.score }) });
-  if (how === 'shared') rec.event('garden-shared', { score: bed.score });
-  if (how === 'saved') rec.event('garden-saved', { score: bed.score });
+  const how = await shareImage(blob, { name: 'night-sand-garden.png', text: t('shareCaption', { n: score }) });
+  if (how === 'shared') rec.event('garden-shared', { score });
+  if (how === 'saved') rec.event('garden-saved', { score });
 }
 
 function locationInBed(e) {
@@ -413,6 +432,7 @@ function frame(now) {
     }
     if (bed.status !== 'play' && endAt === null) {
       endAt = elapsed + (reduce.matches ? .4 : 1.15);
+      settle();
       hush();
       if (bed.status === 'won') {
         wonAt = elapsed;
