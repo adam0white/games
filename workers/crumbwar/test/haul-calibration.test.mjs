@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
-import { fitRatings, releaseChecks } from '../haul-calibration.mjs';
+import { evidenceComplete, fitRatings, releaseChecks } from '../haul-calibration.mjs';
+import frozen from '../calibration/haul-bots-4.json' with { type: 'json' };
 
 test('paired draws have equal fitted Elo and Practice fixes the origin', () => {
   const row = Array(15).fill(2);
@@ -58,4 +59,18 @@ test('layout warnings identify the stronger bot without failing its pooled gate'
   ]);
   matchup.layoutScores = [.45, .85];
   assert.ok(releaseChecks(report)[0].perLayout.every(row => !row.level));
+});
+
+test('F21: the quick gate refuses frozen evidence with a missing, duplicated or empty band or counter', () => {
+  assert.equal(evidenceComplete(frozen), true);
+  assert.ok(releaseChecks(frozen).every(c => c.pass));
+  const copy = () => structuredClone(frozen);
+  const emptied = copy(); emptied.adjacent = []; emptied.counters = [];
+  assert.ok(releaseChecks(emptied).every(c => c.pass), 'the band checks alone accept no evidence');
+  assert.equal(evidenceComplete(emptied), false);
+  const cases = [
+    r => r.adjacent.pop(), r => r.counters.pop(), r => { r.adjacent[1] = r.adjacent[0]; },
+    r => { r.counters[2] = r.counters[1]; }, r => { r.adjacent[0].interval = [.61, NaN]; }, r => { r.counters = []; },
+  ];
+  for (const change of cases) { const r = copy(); change(r); assert.equal(evidenceComplete(r), false, String(change)); }
 });

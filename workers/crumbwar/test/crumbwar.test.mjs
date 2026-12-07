@@ -301,12 +301,13 @@ test('bots fill the room, keep the colonies even, and leave as people join', () 
 // server has inside the client's square, and must hold nothing from outside it.
 test('a client rebuilt from deltas matches the server, and sees nothing beyond its square', () => {
   const w = createWorld(9); balance(w);
-  const me = addAnt(w, 0, true, 1, 2), view = net.newView(), ants = new Map(), food = new Map();
-  let bytes = 0, snaps = 0, sawFar = 0;
+  const me = addAnt(w, 0, true, 1, 2), view = net.newView(), ants = new Map(), food = new Map(), gens = new Map();
+  let bytes = 0, snaps = 0, sawFar = 0, checkedFood = 0;
   for (let t = 0; t < 1600; t++) {
     if (t === 800) { const o = w.ants.find(a => a && a !== me); removeAnt(w, o); addAnt(w, o.colony, true, 3, 4); } // an id is reused between two snapshots
     run(w, 1);
     if (t % C.SNAP_EVERY) continue;
+    const before = new Map(food);
     const msg = net.snapshot(w, me, view, 0), r = new P.Reader(msg);
     assert.equal(r.u8(), P.SNAP);
     const s = P.readSnap(r, ants, food, C.POS_Q, C.OWN_Q);
@@ -323,9 +324,21 @@ test('a client rebuilt from deltas matches the server, and sees nothing beyond i
       if (got && (!o.alive || Math.abs(o.x - me.x) > C.VIEW_LEAVE || Math.abs(o.y - me.y) > C.VIEW_LEAVE)) sawFar++;
     }
     for (const [id, f] of food) assert.ok(w.fkind[id] === f.kind && Math.abs(w.fx[id] - me.x) <= C.VIEW_LEAVE + 1, 'known food exists and is near');
-    for (let id = 0; id < C.MAX_FOOD; id++) if (w.fkind[id] && Math.abs(w.fx[id] - me.x) <= C.VIEW && Math.abs(w.fy[id] - me.y) <= C.VIEW && view.food[id] === w.fgen[id]) assert.ok(food.has(id));
+    // F22: expected food comes from the world and the client's previous holdings, never from the encoder's own
+    // bookkeeping. A reused id the client held at an older generation may be absent for one snapshot.
+    for (const id of food.keys()) if (!before.has(id)) gens.set(id, w.fgen[id]);
+    for (const id of before.keys()) if (!food.has(id)) gens.delete(id);
+    for (let id = 0; id < C.MAX_FOOD; id++) {
+      if (!w.fkind[id] || Math.abs(w.fx[id] - me.x) > C.VIEW || Math.abs(w.fy[id] - me.y) > C.VIEW) continue;
+      if (before.has(id) && gens.get(id) !== w.fgen[id] && !food.has(id)) continue;
+      const got = food.get(id);
+      assert.ok(got, `food ${id} is in the square at tick ${w.tick}`);
+      assert.deepEqual([got.kind, got.x, got.y, gens.get(id)], [w.fkind[id], Math.round(w.fx[id] * C.POS_Q) / C.POS_Q, Math.round(w.fy[id] * C.POS_Q) / C.POS_Q, w.fgen[id]]);
+      checkedFood++;
+    }
   }
   assert.equal(sawFar, 0, 'no ant outside the square is ever known to the client');
+  assert.ok(checkedFood > 100, `${checkedFood} food checks`);
   assert.ok(ants.size < w.count - 1, 'the square is smaller than the room');
   assert.ok(bytes / snaps < 400, `mean snapshot ${Math.round(bytes / snaps)} bytes`);
 });

@@ -310,7 +310,7 @@ test('cached pre-bot lobbies cannot enter a bot or throw while reading history',
 // cookie, so board reads are limited per address on their own key. Match sockets are not: a dropped page redials
 // every 500 ms for 22 s, and a refused redial would cost an honest player a forfeit.
 test('anti-cheat: board reads are limited per address before they reach the ladder; match redials are not', async () => {
-  const { call, enroll, env } = harness();
+  const { call, enroll, env, calls, matches } = harness();
   const counts = new Map();
   env.JOIN_LIMIT = { limit: async ({ key }) => {
     counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -324,11 +324,15 @@ test('anti-cheat: board reads are limited per address before they reach the ladd
   assert.equal(statuses.at(-1), 429);
   assert.equal(boards, 60);
   const Cookie = await enroll();
-  const id = crypto.randomUUID();
+  const id = crypto.randomUUID(), player = calls[0].player;
+  matches.add(id + player); // F20: a seated guest, so each redial must reach the match, not stop at 404
   const socket = { ...ip, Cookie, Upgrade: 'websocket' };
   const plays = [];
-  for (let n = 0; n < 45; n++) plays.push((await call('play?match=' + id + '&v=' + HAUL_VERSION, 'GET', socket)).status);
-  assert.ok(plays.every(status => status !== 429), 'a 22 s redial burst is never refused by the limiter');
+  for (let n = 0; n < 45; n++) plays.push(await (await call('play?match=' + id + '&v=' + HAUL_VERSION, 'GET', socket)).text());
+  assert.deepEqual(new Set(plays), new Set(['socket']), 'a 22 s redial burst is never refused by the limiter');
+  const forwarded = calls.filter(c => c.req);
+  assert.equal(forwarded.length, 45);
+  assert.ok(forwarded.every(c => c.id === id && c.req.headers.get('x-arena-player') === player));
   env.JOIN_LIMIT = { limit: async () => { throw new Error('limiter down'); } };
   assert.equal((await call('board', 'GET', ip)).status, 200, 'a limiter outage leaves the board readable');
 });
