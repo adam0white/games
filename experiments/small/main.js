@@ -344,8 +344,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 addEventListener('resize', () => show(at, false));
 try { const s = Number(sessionStorage.getItem('hub:small:at')); if (Number.isInteger(s) && s >= 0 && s < order.length) at = s; } catch {}
 // The notice goes on the page first: lab.js records nothing before it is shown.
+// Ready before draw(), in the same task (nothing is painted between): a finished night's run starts in draw(), and the
+// notice in the footer must be shown by then, not hidden by the not-ready style (lab-7rr).
 rec.notice($('foot')); rec.toggle($('foot'));
-langAddress(); draw(); document.body.dataset.ready = '';
+document.body.dataset.ready = ''; langAddress(); draw();
 
 // For the page checks: the state on screen, and tonight's share picture as a data address.
 window.smallPicture = () => new Promise(ok => { const f = picture?.file; if (!f) return ok(null); const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(null); r.readAsDataURL(f); });
