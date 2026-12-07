@@ -352,6 +352,17 @@ export function releaseChecks(report) {
   ];
 }
 
+// releaseChecks judges only the rows it is given, and every() of no rows is true. The gate first requires each
+// adjacent pair and each bot's counter family exactly once, with finite numbers (F21).
+export function evidenceComplete(report) {
+  const finite = interval => Array.isArray(interval) && interval.length === 2 && interval.every(Number.isFinite);
+  const adjacent = report.adjacent ?? [], counters = report.counters ?? [];
+  return adjacent.length === ids.length - 1 && adjacent.every((row, i) => row.pair?.length === 2 &&
+      row.pair[0] === ids[i] && row.pair[1] === ids[i + 1] && Number.isFinite(row.gap) && finite(row.interval)) &&
+    counters.length === ids.length && new Set(counters.map(c => c.family)).size === ids.length &&
+    counters.every(c => typeof c.family === 'string' && finite(c.interval));
+}
+
 function toManifest(report, quickDigest) {
   return {version:report.version, ruleset:report.ruleset, policyDigest:report.policyDigest,quickDigest,
     anchor:report.anchor,humanValidated:report.humanValidated,bots:report.bots};
@@ -366,7 +377,7 @@ export function runCalibration(args) {
     JSON.stringify(manifest,null,2)+';\n';
   const evidence = JSON.stringify(report,null,2)+'\n';
   if (args.includes('--write-anchors')) {
-    const failed = releaseChecks(report).filter(check => !check.pass);
+    const failed = [...releaseChecks(report), {check: 'complete evidence', pass: evidenceComplete(report)}].filter(check => !check.pass);
     if (failed.length) throw new Error('Calibration failed: ' + failed.map(check => check.check).join(', '));
     // Each artifact is immutable once it exists. Change the policy version and
     // evidence filename together for a refit; keep outstanding claims pinned.
@@ -383,6 +394,7 @@ export function runCalibration(args) {
   console.log(JSON.stringify(report));
   if (args.includes('--check')) {
     const checks = releaseChecks(report);
+    checks.push({check:'complete evidence', pass:evidenceComplete(report)});
     checks.push({check:'frozen anchor measurements and policy digest match',
       pass:readFileSync(manifestUrl,'utf8')===manifestSource && readFileSync(evidenceUrl,'utf8')===evidence});
     for (const c of checks) console.log(JSON.stringify(c));
@@ -394,6 +406,7 @@ export function ladderRegressions(check) {
   const digest = quickDigest();
   const evidence = JSON.parse(readFileSync(evidenceUrl, 'utf8'));
   const checks = releaseChecks(evidence);
+  check('frozen evidence has every adjacent band and paired counter once', evidenceComplete(evidence));
   check('all frozen adjacent bands and paired counters passed', checks.every(c => c.pass),
     checks.flatMap(c => c.perLayout ?? []));
   check('lobby ratings, intervals and version match frozen measurements',

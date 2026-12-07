@@ -9,7 +9,16 @@ import { humanToken } from './human-check.js';
 
 const $ = id => document.getElementById(id);
 const { t, lang, setLang, apply } = words(tables);
-let lobby = null, publicLobby = {}, pollTimer, generation = 0, busy = false, following = false;
+// `following`: this tab queued, invited or claimed, so it enters the assigned match by itself. Other tabs that see
+// the same ticket show Resume instead (F2). Kept per tab in sessionStorage, so a reload of that tab still follows.
+const FOLLOW_KEY = 'haul:lobby-follow';
+let lobby = null, publicLobby = {}, pollTimer, generation = 0, busy = false, following = (() => {
+  try { return sessionStorage.getItem(FOLLOW_KEY) === '1'; } catch { return false; }
+})();
+function follow(on) {
+  following = on;
+  try { if (on) sessionStorage.setItem(FOLLOW_KEY, '1'); else sessionStorage.removeItem(FOLLOW_KEY); } catch { /* memory only */ }
+}
 let initialized = false, offline = false, entering = false, noticeSeen = false, lastProfile = null;
 let message = '', game, practiceFrame, settingsDraw, settings, recorder;
 let resetProbes = 0, doorPicker = false, arenaFallback = false, tab = '', drawnHome;
@@ -81,7 +90,8 @@ async function api(action, body, humanCheck) {
       : response.status === 429 ? 'limited'
       : ['fallback', 'challenge'].includes(action) && response.status === 409 ? 'offerChanged'
       : action === 'claim' && response.status === 409 ? 'unavailable'
-      : action === 'profile' && response.status === 400 ? 'invalidAlias' : 'failed';
+      : action === 'profile' && response.status === 400 ? 'invalidAlias'
+      : action === 'profile' && response.status === 409 ? 'profileChanged' : 'failed';
     throw new Error(key);
   }
   return response.json();
@@ -130,10 +140,10 @@ function drawStandings() {
   $('profile').hidden = !profile;
   const known = profile || (initialized && !offline);
   $('rating').textContent = known ? myElo() : '—';
-  // The server decides placement (players.established: five rated games that reached the horn). The count below
-  // also includes forfeits, so it is approximate; it stays under the total while the server says provisional.
+  // The server decides placement (players.established: five rated games that reached the horn) and counts those
+  // games in `horns` (F13). An older reply without it falls back to totals that include forfeits.
   $('rank-label').textContent = !known ? '' : profile?.provisional === false ? t('established')
-    : t('provisionalCount', { n: Math.min(PROVISIONAL_GAMES - 1, (profile?.games ?? 0) + (profile?.botGames ?? 0)), total: PROVISIONAL_GAMES });
+    : t('provisionalCount', { n: Math.min(PROVISIONAL_GAMES - 1, profile?.horns ?? (profile?.games ?? 0) + (profile?.botGames ?? 0)), total: PROVISIONAL_GAMES });
   $('published-rank').hidden = home() !== 'climb' || !known;
   let standing = t('unpublished');
   if (profile?.publishedRank) {
@@ -373,7 +383,7 @@ async function refresh() {
     if (generation !== current) return;
     if (message !== 'offerChanged' || !next?.match) message = lobby?.invite && !next?.invite && !next?.match ? 'expired' : '';
     lobby = next; publicLobby = publicState; initialized = true; offline = false;
-    if (next?.queued || next?.invite) following = true;
+    if (!next?.queued && !next?.invite && !next?.match) follow(false);
     draw();
     if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
     else if (arenaFallback && next?.queued && next.offer?.rated && !practiceFrame) {
@@ -389,7 +399,13 @@ async function refresh() {
 // A new guest passes the human check once. The Arena answers a guest request without a token with the sitekey,
 // or makes the guest at once while the check is not configured. Each try uses a fresh token.
 const humanCheckMessages = ['humanCheck', 'humanCheckBusy', 'humanCheckBlocked'];
-async function makeGuest() {
+// Two first-time tabs would each get a new guest, and the last cookie would strand the first guest's invite (F5).
+// Enroll under a lock shared by this site's tabs, and reread status inside it: a guest made by another tab wins.
+function makeGuest() {
+  if (!navigator.locks?.request) return createGuest();
+  return navigator.locks.request('haul:guest', async () => (await api('status')) ?? createGuest());
+}
+async function createGuest() {
   try { return await api('guest', {}); } catch (error) {
     if (!error.sitekey) throw error;
     const token = await humanToken({ container: $('human-check'), sitekey: error.sitekey, language: lang(),
@@ -404,7 +420,7 @@ async function act(action, body = {}) {
   ++generation;
   busy = true; message = '';
   clearTimeout(pollTimer);
-  if (action === 'cancel') following = false;
+  if (action === 'cancel') follow(false);
   const autoOffer = action === 'fallback' && arenaFallback;
   if (action === 'join') arenaFallback = home() === 'arena';
   else if (action === 'cancel' || action === 'fallback') arenaFallback = false;
@@ -422,28 +438,32 @@ async function act(action, body = {}) {
     }
     if (action === 'profile') message = 'saved';
     if (action === 'claim') clearLink();
-    if (playing) following = true;
+    if (playing) follow(true);
     if (lobby.match && following &&
         (lobby.match.kind !== 'bot' || action === 'challenge' || action === 'fallback')) await enter(lobby.match);
   } catch (error) {
     // A lost response may have created a ticket or match. Read before offering a retry.
-    if (error.message === 'offerChanged') following = false;
+    if (error.message === 'offerChanged') follow(false);
     try {
       lobby = await api('status');
-      message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
+      message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'profileChanged', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
       if (action === 'claim' && (lobby?.match || message === 'unavailable')) clearLink();
-      if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) following = true;
+      if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) follow(true);
       if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
     } catch { offline = true; }
   } finally { busy = false; draw(); schedule(); }
 }
 
 for (const [button, action] of Object.entries({ ranked: 'join', 'invite-host': 'invite',
-  'cancel-queue': 'cancel', 'cancel-invite': 'cancel', 'new-guest': 'guest' })) $(button).onclick = () => act(action);
+  'new-guest': 'guest' })) $(button).onclick = () => act(action);
+// Each cancel names its resource, so a late press in another tab cannot remove something newer (F4).
+$('cancel-queue').onclick = () => act('cancel', { queue: true });
+$('cancel-invite').onclick = () => act('cancel', { invite: lobby?.invite?.token ?? '' });
 $('fallback').onclick = () => lobby?.offer && act('fallback', terms(lobby.offer));
 $('profile').onsubmit = e => {
   e.preventDefault();
-  act('profile', { alias: $('alias').value.trim(), publicAlias: $('public-alias').checked });
+  // The publication state this tab last showed: the server refuses to publish if another tab changed it (F1).
+  act('profile', { alias: $('alias').value.trim(), publicAlias: $('public-alias').checked, wasPublic: lastProfile?.publicAlias });
 };
 $('claim').onclick = () => act('claim', { token: inviteToken });
 $('dismiss').onclick = () => { clearLink(); message = ''; draw(); };
@@ -504,7 +524,7 @@ $('queue-practice').onclick = () => {
   if (practiceFrame) stopQueuePractice();
   else {
     noticeSeen = canRecord() || noticeSeen;
-    following = true;
+    follow(true);
     const url = playURL();
     url.searchParams.set('queued', '1');
     rememberPlayNotice('practice', canRecord());
@@ -638,7 +658,7 @@ async function enter(match) {
         if (recent) {
           const outcome = { win: 'won', loss: 'lost', draw: 'tie', void: 'void' }[recent.result];
           finish(outcome, outcome === 'void' ? 'voidMatch' : outcome, recent.reason === 'forfeit', settled);
-        } else finish('lost-connection', code === 4001 ? 'replaced' : 'disconnected');
+        } else finish('lost-connection', code === 4001 ? 'replaced' : code === 4005 ? 'updated' : 'disconnected');
       },
     };
     function begin(next) {
@@ -663,7 +683,7 @@ async function enter(match) {
       location.reload();
       return;
     }
-    following = entering = false;
+    follow(false); entering = false;
     $('duels').hidden = false;
     message = 'gameError';
     draw(); schedule();

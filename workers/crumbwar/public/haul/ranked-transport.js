@@ -1,5 +1,6 @@
 import { ANTS } from './play/rules.js';
 import { HAUL_VERSION, unpackFrame } from './play/wire.js';
+import { UPDATE_CODE } from '../crumbwar/shared/version.js';
 
 export const apiBase = '/haul/api/arena/';
 
@@ -40,7 +41,8 @@ export function connectDuel(match, { onState, onEvent, onStatus }, { phase, resu
     // The match owns the grace period. A longer client deadline allows time to
     // receive a committed forfeit or void, even after a missed acknowledgment.
     deadline ??= Date.now() + 22000;
-    if ([4001, 1008].includes(code) || Date.now() >= deadline) {
+    // 4005: this page runs older rules than the Worker. Redialing cannot help (F6).
+    if ([4001, 1008, UPDATE_CODE].includes(code) || Date.now() >= deadline) {
       closed = true;
       lost(code);
     } else retryTimer = setTimeout(dial, 500);

@@ -349,13 +349,17 @@ test('a silent Haul room releases its address quota after its headcount goes sta
   assert.equal(await take(), 101);
 });
 
-test('a restarted directory enforces quota while the two practice tables remain live', async t => {
+// lab-k135 (2026-12-07): the address HMAC key lives in the Directory's memory, so a restart restarts the count.
+// The two live tables keep their seats; the address can take at most one more quota until they end.
+test('a restarted directory restarts the address count once while the two practice tables remain live', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100_000 });
   const { join, restartDirectory } = harness(t, 'haul-practice');
   const take = () => join('192.0.2.9', '?mode=haul-practice');
   assert.equal(await take(), 101);
   assert.equal(await take(), 101);
   restartDirectory();
+  assert.equal(await take(), 101);
+  assert.equal(await take(), 101);
   assert.equal(await take(), 4029);
 });
 
@@ -397,8 +401,10 @@ test('Haul quotas survive a pending join, renew active seats and purge expired r
   const client = room.haul.clients.values().next().value;
   const row = db.prepare('SELECT * FROM haul_seat').get();
   assert.equal(row.address === ip || row.receipt === client.token, false);
+  const digest = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip)))));
+  assert.notEqual(row.address, digest, 'the stored value is keyed, not the plain digest');
   const pending = crypto.randomUUID();
-  assert.equal(directory.assign('enam', 1, [], HAUL_VERSION, pending, row.address), 'enam-1');
+  assert.equal(await directory.assign('enam', 1, [], HAUL_VERSION, pending, digest), 'enam-1');
   directory.report('enam-1', 0, HAUL_VERSION, null, null, 0, true, []);
   assert.equal(await join(ip, query), 4029);
   now += 30_000;
@@ -487,6 +493,35 @@ test('the address cap accepts the upgrade and sends a distinct close frame', asy
   assert.equal(refused.status, 101);
   assert.equal(refused.webSocket.accepted, true);
   assert.equal(refused.webSocket.code, 4029);
+});
+
+test('lab-k135: a restarted Directory keys addresses afresh; held seats still renew and nobody is locked out', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 100_000;
+  t.mock.method(Date, 'now', () => now);
+  const { rooms, join, db, ctx, restartDirectory } = harness(t, 'haul-practice');
+  const ip = '192.0.2.7', query = '?mode=haul-practice';
+  assert.equal(await join(ip, query), 101);
+  assert.equal(await join(ip, query), 101);
+  assert.equal(await join(ip, query), 4029, 'the cap of two holds under one key');
+  const stored = db.prepare('SELECT address FROM haul_seat').all().map(row => row.address);
+  assert.equal(new Set(stored).size, 1);
+  // Simulate the stored form before this change for one row: a plain SHA-256 digest of the address key.
+  const plain = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip)))));
+  assert.notEqual(stored[0], plain);
+  db.prepare('UPDATE haul_seat SET address = ? WHERE rowid = (SELECT min(rowid) FROM haul_seat)').run(plain);
+  restartDirectory(); // eviction or deploy: the in-memory key is gone
+  const tasks = [];
+  ctx.waitUntil = p => tasks.push(p);
+  now += 15_000;
+  for (const room of rooms.values()) { room.directory = null; room.report(); }
+  await Promise.all(tasks.splice(0));
+  assert.equal(db.prepare("SELECT count(*) AS n FROM haul_seat WHERE address = ''").get().n, 2, 'old digests, plain or keyed, are blanked');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM haul_seat WHERE live = 1 AND expires > ?').get(now + 30_000).n, 2, 'held seats renew by receipt');
+  for (const room of rooms.values()) assert.equal(room.people(), 1, 'no seated player loses a seat');
+  assert.equal(await join(ip, query), 101, 'the address is admitted again under the new key');
+  assert.equal(await join(ip, query), 101);
+  assert.equal(await join(ip, query), 4029, 'the count restarts at most once per lost key');
 });
 
 test('a thrown Haul room admission releases its unconfirmed address slot before retry', async t => {

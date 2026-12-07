@@ -6,7 +6,7 @@ import { addrKey } from './addr-key.mjs';
 import { getMode, snapshotEvery } from '../public/crumbwar/shared/modes.js';
 import * as C from '../public/crumbwar/shared/config.js';
 import * as P from '../public/crumbwar/shared/proto.js';
-import { createWorld, step, addAnt, removeAnt, addFood, setInput } from './sim.mjs';
+import { createWorld, step, addAnt, removeAnt, addFood, setInput, standings } from './sim.mjs';
 import { think, balance, pickColony } from './bots.mjs';
 import * as net from './net.mjs';
 import { lagCloseCode, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
@@ -278,7 +278,7 @@ export class Room extends DurableObject {
       c.sentTicks[tick % c.sentTicks.length] = tick;
     }
     if (tick % C.TICK_HZ === 0) {
-      const ranked = w.ants.filter(Boolean).sort((p, q) => q.score - p.score), people = this.people();
+      const ranked = standings(w), people = this.people();
       const bots = w.count - people - this.ghosts.size;
       for (const c of [...this.clients.values()]) {
         if (tick - c.changed > IDLE_TICKS) this.kick(c, 4003, 'idle', 'kickIdle');

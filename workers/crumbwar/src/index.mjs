@@ -5,7 +5,7 @@ export { Directory } from './directory.mjs';
 export { Arena } from './arena-ladder.mjs';
 export { ArenaMatch } from './arena-match.mjs';
 import { ARENA_API, LEGACY_ARENA_API } from './arena-config.mjs';
-import { arenaFetch } from './arena-http.mjs';
+import { arenaFetch, closeWith } from './arena-http.mjs';
 import { RESERVATION_MS } from './assign.mjs';
 import { addrKey } from './addr-key.mjs';
 import { getMode } from '../public/crumbwar/shared/modes.js';
@@ -27,7 +27,8 @@ function same(a, b) { // compares every character, so the time taken does not re
   return d === 0;
 }
 
-// The Haul directory persists short-lived leases. Store only the digest of the normalized key.
+// The Haul directory persists short-lived leases. This digest only travels to it; it stores an HMAC of it under a
+// key held in its memory (directory.mjs, seatKey).
 async function seatDigest(key) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
@@ -59,12 +60,6 @@ function flush(env, ctx) {
   held.clear();
 }
 
-// Browsers expose a refused upgrade as 1006. Send actionable refusals on the open socket.
-function closeWith(code, why) {
-  const pair = new WebSocketPair();
-  pair[1].accept(); pair[1].close(code, why);
-  return new Response(null, { status: 101, webSocket: pair[0] });
-}
 
 function moved(url, pathname, headers) {
   url.pathname = pathname;

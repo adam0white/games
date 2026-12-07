@@ -86,6 +86,14 @@ test('a lost socket retries the same seat, discards old input and stops when ano
   assert.equal(sockets.length, 2);
 });
 
+test('F6: a version mismatch stops redialing at once', t => {
+  const { sockets, faults } = transport(t);
+  sockets[0].onclose({ code: 4005 });
+  t.mock.timers.tick(30000);
+  assert.deepEqual(faults, [4005]);
+  assert.equal(sockets.length, 1);
+});
+
 test('a Practice seat cannot become a ranked recording', t => {
   const { sockets, faults } = transport(t, 'practice');
   sockets[0].receive({ kind: 'welcome', seat: 1, mode: 'ranked' });
@@ -153,7 +161,7 @@ const playHTML = readFileSync(new URL('../public/haul/play/index.html', import.m
 const flush = () => new Promise(resolve => setImmediate(resolve));
 let pageCount = 0;
 async function page(t, lang, { match = null, incoming = false, reloadQueue = false, offline = false, board = [], bots,
-  home, now = Date.now(), resetInMs = 1000, saved = {}, recordEvent, turnstile, first = '0' } = {}) {
+  home, now = Date.now(), resetInMs = 1000, saved = {}, recordEvent, turnstile, first = '0', session = new Map() } = {}) {
   const doc = parsePage(lobbyHTML), get = id => doc.querySelector('#' + id);
   doc.documentElement = doc.querySelector('html');
   doc.body = doc.querySelector('body');
@@ -170,7 +178,6 @@ async function page(t, lang, { match = null, incoming = false, reloadQueue = fal
   // These tests describe the home every returning guest sees; first: '' gives a brand-new guest's one-button visit.
   if (first) url.searchParams.set('first', first);
   if (incoming) url.hash = '#invite=' + crypto.randomUUID();
-  const session = new Map();
   globals(t, {
     sessionStorage: { setItem: (k, v) => session.set(k, v), getItem: k => session.get(k) ?? null, removeItem: k => session.delete(k) },
     ...(recordEvent && { recordEvent }),
@@ -634,6 +641,43 @@ test('an assigned rival replaces embedded practice after polling a restored tick
   assert.equal(p.get('duels').hidden, true);
 });
 
+test('F2: a tab that only sees another tab\'s queue shows Resume and does not take the seat', async t => {
+  const p = await page(t, 'en', { reloadQueue: true });
+  p.snap.queued = false;
+  p.snap.match = { kind: 'ranked', id: crypto.randomUUID() };
+  await p.poll();
+  assert.equal(p.sockets.length, 0);
+  assert.deepEqual(p.actions(), [tables.en.resume]);
+  await p.press('resume');
+  assert.equal(p.sockets.length, 1, 'an explicit Resume still enters');
+});
+
+test('F2: pressing Play marks only this tab as the one that follows the queue', async t => {
+  const session = new Map();
+  const p = await page(t, 'en', { session });
+  await p.press('ranked');
+  assert.equal(session.get('haul:lobby-follow'), '1');
+  await p.press('cancel-queue');
+  assert.equal(session.has('haul:lobby-follow'), false);
+  assert.deepEqual(p.bodies.at(-1), ['cancel', { queue: true }]);
+});
+
+test('F2: the tab that queued still enters by itself after a reload', async t => {
+  const p = await page(t, 'en', { reloadQueue: true, session: new Map([['haul:lobby-follow', '1']]) });
+  p.snap.queued = false;
+  p.snap.match = { kind: 'ranked', id: crypto.randomUUID() };
+  await p.poll();
+  assert.equal(p.sockets.length, 1);
+});
+
+test('F5: a first-time tab reuses the guest another tab just made instead of making a second', async t => {
+  const p = await page(t, 'en');
+  assert.deepEqual(p.calls, [['GET', 'status'], ['GET', 'board']]);
+  p.network.guest = true; // another tab finished enrolling; this browser now has its cookie
+  await p.press('ranked');
+  assert.deepEqual(p.calls.slice(2), [['GET', 'status'], ['POST', 'join']]);
+});
+
 test('a profile response cannot open a bot match reserved on another tab', async t => {
   const p = await page(t, 'en', { reloadQueue: true });
   p.snap.queued = false;
@@ -810,6 +854,9 @@ test('a provisional label never claims the full count while the server says prov
   p.network.guest = true;
   await p.press('reload');
   assert.equal(p.get('rank-label').textContent, tables.en.provisionalCount.replace('{n}', '4').replace('{total}', '5'));
+  Object.assign(p.snap.profile, { horns: 0 }); // F13: four forfeits and no horn
+  await p.press('reload');
+  assert.equal(p.get('rank-label').textContent, tables.en.provisionalCount.replace('{n}', '0').replace('{total}', '5'));
   p.snap.profile.provisional = false;
   await p.press('reload');
   assert.equal(p.get('rank-label').textContent, tables.en.established);

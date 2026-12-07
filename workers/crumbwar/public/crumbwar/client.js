@@ -351,7 +351,10 @@ function hud() {
       $('summary').textContent = `${win}\n${placing}\n${t('bestRank', { rank: rankName(s.bestRank ?? snap?.bestRank ?? 0) })}\n${plural(s.kills ?? 0, 'ateOne', 'ateOther')} · ${plural(s.deaths ?? 0, 'eatenOne', 'eatenOther')}`;
     } else {
       const order = s.colony.map((v, i) => [v, i]).sort((p, q) => q[0] - p[0]);
-      const win = t(rush ? 'rushWin' : 'roundWin', { colony: colonyOf(order[0][1]), a: order[0][0], b: order[1][0] });
+      // A tied lead has no single winner (F9): name the tie, not the first colony in slot order.
+      const tie = order[0][0] === order[1][0];
+      const win = tie ? t(rush ? 'rushTie' : 'roundTie', { a: order[0][0] })
+        : t(rush ? 'rushWin' : 'roundWin', { colony: colonyOf(order[0][1]), a: order[0][0], b: order[1][0] });
       const team = t('colonyPlace', { colony: colonyOf(me.colony), place: 1 + s.colony.filter(v => v > s.colony[me.colony]).length });
       const lines = [win, team, placing];
       if (rush) {
@@ -372,7 +375,14 @@ setInterval(() => {
 // Input. Touch: a stick that starts wherever the finger lands. Mouse: the ant walks toward the pointer.
 const maySteer = () => playing && me && !me.inBreak;
 const KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
-function readKeys() { let x = 0, y = 0; for (const k of input.keys) if (KEYS[k]) { x += KEYS[k][0]; y += KEYS[k][1]; } if (x || y) { input.angle = byteOf(Math.atan2(y, x)); input.move = true; } else if (!input.stick && !input.pointer) input.move = false; }
+// With no key held, steering returns to what the mouse or stick says now, including a resting mouse (F11).
+function readKeys() {
+  let x = 0, y = 0; for (const k of input.keys) if (KEYS[k]) { x += KEYS[k][0]; y += KEYS[k][1]; }
+  const rest = input.stick ? { move: Math.hypot(input.stick.cx - input.stick.x, input.stick.cy - input.stick.y) > 10,
+    angle: byteOf(Math.atan2(input.stick.cy - input.stick.y, input.stick.cx - input.stick.x)) } : input.pointer || { move: false };
+  if (x || y) { input.angle = byteOf(Math.atan2(y, x)); input.move = true; }
+  else { input.move = rest.move; if (rest.move) input.angle = rest.angle; }
+}
 addEventListener('keydown', e => { if (!maySteer()) return; if (e.code === 'Space') { input.sprint = true; e.preventDefault(); } else if (KEYS[e.code]) { input.keys.add(e.code); readKeys(); e.preventDefault(); } });
 addEventListener('keyup', e => { if (e.code === 'Space') input.sprint = false; else if (KEYS[e.code]) { input.keys.delete(e.code); readKeys(); } });
 canvas.addEventListener('pointerdown', e => {
@@ -384,7 +394,8 @@ canvas.addEventListener('pointermove', e => {
   if (!maySteer()) return;
   if (e.pointerType === 'mouse') {
     const dx = e.clientX - innerWidth / 2, dy = e.clientY - innerHeight / 2;
-    input.pointer = true; input.move = Math.hypot(dx, dy) > 28; if (input.move) input.angle = byteOf(Math.atan2(dy, dx));
+    input.pointer = { move: Math.hypot(dx, dy) > 28, angle: byteOf(Math.atan2(dy, dx)) };
+    input.move = input.pointer.move; if (input.move) input.angle = input.pointer.angle;
   } else if (input.stick?.id === e.pointerId) {
     const s = input.stick; s.cx = e.clientX; s.cy = e.clientY;
     const dx = s.cx - s.x, dy = s.cy - s.y;

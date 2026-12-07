@@ -318,10 +318,13 @@ export class Arena extends DurableObject {
     const usage = this.#botUsage(id, now);
     const bots = this.#bots(p, usage, now);
     const botGames = usage.reduce((n, row) => n + row.games, 0);
-    const { finishedGames } = this.#rows(`SELECT count(*) AS finishedGames FROM matches
-      WHERE (a=? OR b=?) AND ended IS NOT NULL AND reason <> 'void'`, id, id)[0];
+    // `horns`: rated games that reached the horn, the games placement counts (F13). Forfeits are not among them.
+    const { finishedGames, horns } = this.#rows(`SELECT count(*) AS finishedGames,
+        count(*) FILTER (WHERE m.reason='horn' AND (m.kind='ranked' OR s.k>0)) AS horns
+      FROM matches m LEFT JOIN match_settings s ON s.match=m.id
+      WHERE (m.a=? OR m.b=?) AND m.ended IS NOT NULL AND m.reason <> 'void'`, id, id)[0];
     const profile = { alias: p.alias, publicAlias: Boolean(p.published), rating: p.rating,
-      games: p.games, botGames, finishedGames, provisional: !p.established };
+      games: p.games, botGames, finishedGames, horns, provisional: !p.established };
     const recent = this.#rows(`SELECT m.id AS matchId,kind,m.reason,ended AS at,s.bot_id AS botId,
         s.elo AS botElo,s.k,s.layout,t.reason AS unratedReason,t.unlocked AS unlockedBot,
         CASE WHEN m.reason='void' THEN 'void' WHEN winner IS NULL THEN 'draw'
@@ -423,13 +426,22 @@ export class Arena extends DurableObject {
       }
       // The alias can go on the public board, so the shared boards' rude-name list applies (kit/names.js).
       if (rudeName(alias)) return refused(400, 'Pick another alias.');
+      // A save can arrive late from another tab. Publishing applies only if the page saw the current publication
+      // state, so a stale save cannot republish an alias the player hid. A page that sends no state cannot publish.
+      if (body.publicAlias && body.wasPublic !== Boolean(p.published)) return refused(409, 'Your profile changed. Check it and save again.');
       this.sql.exec('UPDATE players SET alias=?,published=? WHERE id=?', alias, Number(body.publicAlias), id);
       if (p.alias !== alias || p.published !== Number(body.publicAlias)) this.#standingsCache = null;
       return;
     }
     if (action === 'cancel') {
+      // A page names what it cancels, so a late Cancel Invite cannot drop a newer queue ticket or invite (F4).
+      // A cached page that names nothing cancels both, as before.
+      if (typeof body.invite === 'string') {
+        this.sql.exec('DELETE FROM invites WHERE host=? AND claimant IS NULL AND token=?', id, body.invite);
+        return;
+      }
       this.sql.exec('DELETE FROM tickets WHERE player=?', id);
-      this.sql.exec('DELETE FROM invites WHERE host=? AND claimant IS NULL', id);
+      if (body.queue !== true) this.sql.exec('DELETE FROM invites WHERE host=? AND claimant IS NULL', id);
       return;
     }
     if (action === 'claim') {

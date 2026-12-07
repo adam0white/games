@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, addAnt, removeAnt, addFood, foodNear, step } from '../src/sim.mjs';
+import { createWorld, addAnt, removeAnt, addFood, foodNear, step, standings } from '../src/sim.mjs';
 import { scores } from '../src/net.mjs';
 import { NESTS } from '../public/crumbwar/shared/config.js';
 import { SCORES, Reader, readScores } from '../public/crumbwar/shared/proto.js';
 
 function board(w, me) {
-  const ranked = w.ants.filter(Boolean).sort((a, b) => b.score - a.score);
-  const r = new Reader(scores(w, ranked, me, 2));
+  const r = new Reader(scores(w, standings(w), me, 2));
   assert.equal(r.u8(), SCORES);
   const s = readScores(r);
   assert.equal(r.n, r.v.byteLength);
@@ -58,6 +57,8 @@ test('Feast break results retain the exact-mass winner across departure and seat
   step(w);
   assert.equal(w.lastWinner, b.id);
   assert.deepEqual(board(w, b).winner, { nameA: 2, nameB: 2, bot: false, you: true, score: 30 });
+  assert.equal(board(w, b).rank, 1, 'F10: the winner is first in the placement too');
+  assert.equal(board(w, a).rank, 2);
   removeAnt(w, b);
   const replacement = addAnt(w, 0, false, 2, 2);
   assert.equal(replacement.id, b.id);
@@ -66,6 +67,18 @@ test('Feast break results retain the exact-mass winner across departure and seat
   w.tick = w.breakUntil - 1;
   step(w);
   assert.equal(board(w, a).winner, undefined);
+});
+
+test('F9: a tied colony lead has no single winner at the horn', () => {
+  for (const [mode, banks, winner] of [['rush', [143, 126, 143, 143], 255], ['classic', [5, 9, 9, 1], 255],
+    ['rush', [143, 126, 140, 143], 255], ['classic', [5, 9, 8, 1], 1], ['rush', [3, 3, 3, 3], 255]]) {
+    const w = createWorld(1, mode);
+    w.colonyScore = [...banks];
+    w.tick = w.roundEnd - 1;
+    step(w);
+    assert.equal(w.lastWinner, winner, mode + ' ' + banks);
+    assert.deepEqual(w.events.find(e => e[0] === 2), [2, winner, 0]);
+  }
 });
 
 test('Rush award counts and holders survive departure and duplicate names', () => {

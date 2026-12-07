@@ -1,10 +1,11 @@
 import { ARENA_API, LEGACY_ARENA_API, POOL } from './arena-config.mjs';
 import { addrKey } from './addr-key.mjs';
-import { guestCookie, LEGACY_COOKIE_PATH, newGuest, readGuest, UUID, validAdminKey } from './arena-identity.mjs';
+import { guestCookie, LEGACY_COOKIE_PATH, needsRenewal, newGuest, readGuest, UUID, validAdminKey } from './arena-identity.mjs';
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
 import { checkNewGuest } from './turnstile.mjs';
+import { UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 
 const reads = new Set(['status', 'board', 'play']);
 const writes = new Set(['guest', 'profile', 'join', 'cancel', 'challenge', 'practice', 'fallback', 'invite', 'claim', 'tester-unlock']);
@@ -24,6 +25,12 @@ const json = (value, status = 200, headers) => Response.json(value, {
   status, headers: { 'Cache-Control': 'private, no-store', ...headers },
 });
 const fail = (status, error, headers) => json({ error }, status, headers);
+// Browsers expose a refused upgrade as 1006. Send actionable refusals on the open socket.
+export function closeWith(code, why) {
+  const pair = new WebSocketPair();
+  pair[1].accept(); pair[1].close(code, why);
+  return new Response(null, { status: 101, webSocket: pair[0] });
+}
 
 async function readBody(request) {
   // Bound chunked requests too.
@@ -114,7 +121,8 @@ export async function arenaFetch(request, env, fetcher = fetch) {
   }
   if (action === 'play') {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return fail(426, 'WebSocket upgrade required.');
-    if (url.searchParams.get('v') !== String(HAUL_VERSION)) return fail(409, 'Reload for the current Haul rules.');
+    // A refused upgrade reads as 1006 and the page would redial past its reservation. Close with the update code (F6).
+    if (url.searchParams.get('v') !== String(HAUL_VERSION)) return closeWith(UPDATE_CODE, 'game updated');
     const id = url.searchParams.get('match');
     if (!UUID.test(id)) return fail(404, 'Match unavailable.');
     const claim = await ladder.roster(id, guest.id);
@@ -124,7 +132,7 @@ export async function arenaFetch(request, env, fetcher = fetch) {
     }));
   }
   let body = {};
-  if (['profile', 'claim', 'challenge'].includes(action) || (action === 'fallback' && request.body)) {
+  if (['profile', 'claim', 'challenge'].includes(action) || (['fallback', 'cancel'].includes(action) && request.body)) {
     body = await readBody(request);
     if (!body) return fail(400, 'Expected a small JSON object.');
   }
@@ -141,8 +149,11 @@ export async function arenaFetch(request, env, fetcher = fetch) {
     reply.recent = reply.recent.map(row => row.kind === 'bot' ? { ...row, kind: 'practice' } : row);
   }
   const response = json(reply);
-  if (creating) response.headers.append('Set-Cookie', guestCookie(guest, LEGACY_COOKIE_PATH));
-  if (creating || (legacy && url.searchParams.get('copyGuest') === '1')) {
+  // An active guest's cookie is reissued for the same id, at most once a day, on both paths (F3).
+  const renewing = !creating && needsRenewal(guest);
+  if (renewing) guest = await newGuest(env.ARENA_SECRET, Date.now(), guest.id);
+  if (creating || renewing) response.headers.append('Set-Cookie', guestCookie(guest, LEGACY_COOKIE_PATH));
+  if (creating || renewing || (legacy && url.searchParams.get('copyGuest') === '1')) {
     response.headers.append('Set-Cookie', guestCookie(guest));
   }
   return response;

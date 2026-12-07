@@ -173,6 +173,13 @@ function newRound(w) {
   w.events.push([3, 0, 0]);
 }
 
+// The order the scoreboard ranks ants in. Feast's winner is the largest exact mass, so equal floored scores order by
+// mass; the sort is stable, so equal masses keep slot order, as the winner choice does (F10).
+export function standings(w) {
+  const feast = w.rules.name === 'feast';
+  return w.ants.filter(Boolean).sort((p, q) => q.score - p.score || (feast ? q.mass - p.mass : 0));
+}
+
 export function step(w) {
   w.tick++; w.events.length = 0;
   let inBreak = w.breakUntil > 0;
@@ -181,7 +188,9 @@ export function step(w) {
     inBreak = true;
     w.breakUntil = w.tick + w.rules.breakSeconds * C.TICK_HZ;
     if (w.rules.colonies) {
-      w.lastWinner = w.colonyScore.indexOf(Math.max(...w.colonyScore));
+      // A tied lead has no single winner (F9). 255 already means "no winner" on the wire.
+      const top = Math.max(...w.colonyScore);
+      w.lastWinner = w.colonyScore.filter(v => v === top).length > 1 ? 255 : w.colonyScore.indexOf(top);
       if (w.rules.name === 'rush') w.rushAwards = rushAwards(w);
     } else {
       const winner = w.ants.reduce((best, a) => a && (!best || a.mass > best.mass) ? a : best, null);

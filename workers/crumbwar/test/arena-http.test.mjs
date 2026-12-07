@@ -66,7 +66,7 @@ test('status shows a published opponent alias and drops it once unpublished', as
   env.ARENA.getByName = () => arena;
   const host = await enroll(), visitor = await enroll();
   const profile = publicAlias => call('profile', 'POST', { Cookie: host, 'Content-Type': 'application/json' },
-    JSON.stringify({ alias: 'Scout', publicAlias }));
+    JSON.stringify({ alias: 'Scout', publicAlias, wasPublic: !publicAlias }));
   const status = async Cookie => (await (await call('status', 'GET', { Cookie })).json()).match;
   assert.equal((await profile(true)).status, 200);
   await call('join', 'POST', { Cookie: host });
@@ -80,6 +80,36 @@ test('status shows a published opponent alias and drops it once unpublished', as
   assert.ok(!('opponent' in await status(visitor)));
 });
 
+test('F3: an active guest keeps control of a published profile past the first cookie anniversary', async t => {
+  const day = 86_400_000;
+  const { arena, advance } = setup(t, Date.now());
+  const { env, call, enroll } = harness();
+  env.ARENA.getByName = () => arena;
+  const original = await enroll();
+  const json = { 'Content-Type': 'application/json' };
+  assert.equal((await call('profile', 'POST', { ...json, Cookie: original }, JSON.stringify({ alias: 'Oak', publicAlias: true, wasPublic: false }))).status, 200);
+  const fresh = await call('status', 'GET', { Cookie: original });
+  assert.equal(fresh.headers.get('Set-Cookie'), null, 'a cookie under a day old is not reissued');
+  advance(360 * day);
+  const visit = await call('status', 'GET', { Cookie: original });
+  const renewed = visit.headers.getSetCookie();
+  assert.deepEqual(renewed.map(c => c.match(/Path=([^;]+)/)[1]).sort(), [ARENA_API, LEGACY_COOKIE_PATH].sort());
+  const cookie = cookiePair(renewed.find(c => c.includes('Path=' + ARENA_API)));
+  const [before, after] = [await readGuest(original, env.ARENA_SECRET), await readGuest(cookie, env.ARENA_SECRET)];
+  assert.equal(after.id, before.id);
+  assert.ok(after.expiry > before.expiry + 359 * 86_400);
+  assert.equal((await call('status', 'GET', { Cookie: cookie })).headers.get('Set-Cookie'), null, 'once a day at most');
+  advance(10 * day);
+  assert.equal((await call('status', 'GET', { Cookie: original })).status, 401, 'the original credential expires');
+  const status = await (await call('status', 'GET', { Cookie: cookie })).json();
+  assert.equal(status.profile.alias, 'Oak');
+  assert.equal((await call('profile', 'POST', { ...json, Cookie: cookie }, JSON.stringify({ alias: 'Oak', publicAlias: false, wasPublic: true }))).status, 200);
+  assert.deepEqual(arena.board(), []);
+  advance(2 * day);
+  const upgrade = await call('play?match=' + crypto.randomUUID() + '&v=' + HAUL_VERSION, 'GET', { Cookie: cookie, Upgrade: 'websocket' });
+  assert.equal(upgrade.headers.get('Set-Cookie'), null, 'a socket request never reissues the cookie');
+});
+
 test('admin unpublish requires the load-test key and immediately removes the exact alias', async t => {
   const { arena } = setup(t, Date.now());
   const { env, call, enroll } = harness();
@@ -88,7 +118,7 @@ test('admin unpublish requires the load-test key and immediately removes the exa
   const alias = 'Gölge';
   const body = JSON.stringify({ alias });
   const headers = { 'Content-Type': 'application/json', Cookie };
-  await call('profile', 'POST', headers, JSON.stringify({ alias, publicAlias: true }));
+  await call('profile', 'POST', headers, JSON.stringify({ alias, publicAlias: true, wasPublic: false }));
   const board = async () => (await (await call('board')).json()).board;
   const key = crypto.randomUUID();
   const admin = (token, method = 'POST', payload = body) =>
@@ -173,7 +203,14 @@ test('the socket route forwards only the authenticated seat, confirmed claim and
   const headers = { Cookie, Upgrade: 'websocket', 'x-arena-player': crypto.randomUUID(), 'x-arena-claim': 'untrusted' };
   assert.equal((await call(path + HAUL_VERSION, 'GET', headers)).status, 404);
   matches.add(match + player);
-  assert.equal((await call(path + (HAUL_VERSION + 1), 'GET', headers)).status, 409);
+  const pair = globalThis.WebSocketPair, BaseResponse = globalThis.Response;
+  globalThis.WebSocketPair = class { constructor() { const peer = this[0] = {}; this[1] = { accept() { peer.accepted = true; }, close(code) { peer.code = code; } }; } };
+  globalThis.Response = class extends BaseResponse { constructor(body, init) { if (init?.status === 101) return { status: 101, webSocket: init.webSocket }; super(body, init); } };
+  try {
+    // F6: an old page hears the update code on an open socket, not a refused upgrade (1006) that it would redial.
+    const stale = await call(path + (HAUL_VERSION + 1), 'GET', headers);
+    assert.deepEqual([stale.status, stale.webSocket.accepted, stale.webSocket.code], [101, true, 4005]);
+  } finally { globalThis.WebSocketPair = pair; globalThis.Response = BaseResponse; }
   assert.equal((await call(path + HAUL_VERSION, 'GET', { ...headers, Origin: 'https://other.test' })).status, 403);
   assert.equal((await call(path + HAUL_VERSION, 'GET', { Cookie })).status, 426);
   const response = await call(path + HAUL_VERSION, 'GET', headers);
@@ -273,7 +310,7 @@ test('cached pre-bot lobbies cannot enter a bot or throw while reading history',
 // cookie, so board reads are limited per address on their own key. Match sockets are not: a dropped page redials
 // every 500 ms for 22 s, and a refused redial would cost an honest player a forfeit.
 test('anti-cheat: board reads are limited per address before they reach the ladder; match redials are not', async () => {
-  const { call, enroll, env } = harness();
+  const { call, enroll, env, calls, matches } = harness();
   const counts = new Map();
   env.JOIN_LIMIT = { limit: async ({ key }) => {
     counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -287,11 +324,15 @@ test('anti-cheat: board reads are limited per address before they reach the ladd
   assert.equal(statuses.at(-1), 429);
   assert.equal(boards, 60);
   const Cookie = await enroll();
-  const id = crypto.randomUUID();
+  const id = crypto.randomUUID(), player = calls[0].player;
+  matches.add(id + player); // F20: a seated guest, so each redial must reach the match, not stop at 404
   const socket = { ...ip, Cookie, Upgrade: 'websocket' };
   const plays = [];
-  for (let n = 0; n < 45; n++) plays.push((await call('play?match=' + id + '&v=' + HAUL_VERSION, 'GET', socket)).status);
-  assert.ok(plays.every(status => status !== 429), 'a 22 s redial burst is never refused by the limiter');
+  for (let n = 0; n < 45; n++) plays.push(await (await call('play?match=' + id + '&v=' + HAUL_VERSION, 'GET', socket)).text());
+  assert.deepEqual(new Set(plays), new Set(['socket']), 'a 22 s redial burst is never refused by the limiter');
+  const forwarded = calls.filter(c => c.req);
+  assert.equal(forwarded.length, 45);
+  assert.ok(forwarded.every(c => c.id === id && c.req.headers.get('x-arena-player') === player));
   env.JOIN_LIMIT = { limit: async () => { throw new Error('limiter down'); } };
   assert.equal((await call('board', 'GET', ip)).status, 200, 'a limiter outage leaves the board readable');
 });

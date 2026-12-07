@@ -177,6 +177,23 @@ test('invites are single-claim, self-claim is refused, retries preserve seats an
   assert.equal(lobby(2, 'claim', invite).status, 409);
 });
 
+test('F4: a late Cancel Invite removes only the invite it names, never a newer ticket or invite', t => {
+  const { lobby } = setup(t);
+  const first = lobby(0, 'invite').invite.token;
+  lobby(0, 'cancel', { invite: first });
+  assert.equal(lobby(0, 'join').queued, true);
+  // Tab B's Cancel Invite for the first invite arrives now.
+  assert.equal(lobby(0, 'cancel', { invite: first }).queued, true);
+  assert.equal(lobby(0, 'cancel', { queue: true }).queued, false);
+  const second = lobby(0, 'invite').invite.token;
+  assert.equal(lobby(0, 'cancel', { invite: first }).invite.token, second);
+  assert.equal(lobby(0, 'cancel', { queue: true }).invite.token, second, 'Leave Queue keeps an invite');
+  assert.equal(lobby(0, 'cancel', { invite: second }).invite, null);
+  // A cached page that names nothing still cancels both, as before.
+  lobby(0, 'invite');
+  assert.equal(lobby(0, 'cancel').invite, null);
+});
+
 test('expired and revoked invites cannot reserve either player', t => {
   const { lobby, advance } = setup(t);
   const expired = lobby(0, 'invite').invite;
@@ -235,13 +252,13 @@ test('public board requires opt-in, hides identity, and removal takes effect imm
   assert.deepEqual(arena.board(), []);
   // Real names that hold a listed word inside them are not refused (lab-b7o).
   for (const alias of ['Nazim', 'Nazik', 'Nazif', 'Scunthorpe', 'Penistone']) assert.equal(lobby(0, 'profile', { alias, publicAlias: false }).profile.alias, alias, alias);
-  const body = { alias: 'Gölge-7', publicAlias: true };
+  const body = { alias: 'Gölge-7', publicAlias: true, wasPublic: false };
   const published = lobby(0, 'profile', body);
   assert.deepEqual(published.board, [{ alias: body.alias, rating: 1500, games: 0, botGames: 0, provisional: true }]);
   assert.ok(!JSON.stringify(published).includes(ids[0]));
   assert.equal(published.profile.publishedRank, 1);
   assert.equal(published.profile.publishedTotal, 1);
-  lobby(1, 'profile', { alias: 'Ash', publicAlias: true });
+  lobby(1, 'profile', { alias: 'Ash', publicAlias: true, wasPublic: false });
   assert.equal(lobby(0).profile.publishedRank, 2);
   assert.equal(lobby(0).profile.publishedTotal, 2);
   lobby(1, 'profile', { alias: 'Ash', publicAlias: false });
@@ -250,10 +267,30 @@ test('public board requires opt-in, hides identity, and removal takes effect imm
   assert.deepEqual(arena.board(), []);
 });
 
+test('F1: a late save from another tab cannot republish an alias the player hid', t => {
+  const { arena, lobby } = setup(t);
+  lobby(0, 'profile', { alias: 'Ash', publicAlias: true, wasPublic: false });
+  // Tab B unpublishes. Tab A, which still shows the alias as public, then delivers an alias edit.
+  assert.equal(lobby(0, 'profile', { alias: 'Ash', publicAlias: false, wasPublic: true }).profile.publicAlias, false);
+  const stale = lobby(0, 'profile', { alias: 'Ash 2', publicAlias: true, wasPublic: true });
+  assert.equal(stale.status, 409);
+  assert.deepEqual(arena.board(), []);
+  assert.equal(lobby(0).profile.publicAlias, false);
+  // The other order: the stale edit lands first, then the unpublish. Both apply and the alias ends hidden.
+  lobby(1, 'profile', { alias: 'Birch', publicAlias: true, wasPublic: false });
+  assert.equal(lobby(1, 'profile', { alias: 'Birch 2', publicAlias: true, wasPublic: true }).profile.alias, 'Birch 2');
+  assert.equal(lobby(1, 'profile', { alias: 'Birch', publicAlias: false, wasPublic: true }).profile.publicAlias, false);
+  assert.deepEqual(arena.board(), []);
+  // A cached page that sends no publication state can hide an alias but never publish one.
+  assert.equal(lobby(2, 'profile', { alias: 'Cedar', publicAlias: true }).status, 409);
+  assert.equal(lobby(2, 'profile', { alias: 'Cedar', publicAlias: false }).profile.alias, 'Cedar');
+  assert.deepEqual(arena.board(), []);
+});
+
 test('polls share the board and reuse each published rank for five seconds', t => {
   const { arena, lobby, advance, sql } = setup(t);
-  lobby(0, 'profile', { alias: 'Ash', publicAlias: true });
-  lobby(1, 'profile', { alias: 'Birch', publicAlias: true });
+  lobby(0, 'profile', { alias: 'Ash', publicAlias: true, wasPublic: false });
+  lobby(1, 'profile', { alias: 'Birch', publicAlias: true, wasPublic: false });
   advance(6_250);
   const queries = t.mock.method(sql, 'exec');
   const scans = () => {
@@ -277,8 +314,8 @@ test('polls share the board and reuse each published rank for five seconds', t =
 
 test('settling a match immediately updates the cached board and both cached ranks', t => {
   const h = setup(t);
-  h.lobby(0, 'profile', { alias: 'Ash', publicAlias: true });
-  h.lobby(1, 'profile', { alias: 'Birch', publicAlias: true });
+  h.lobby(0, 'profile', { alias: 'Ash', publicAlias: true, wasPublic: false });
+  h.lobby(1, 'profile', { alias: 'Birch', publicAlias: true, wasPublic: false });
   const c = h.pair(0, 1);
   assert.equal(h.lobby(0).profile.publishedRank, 1);
   assert.equal(h.lobby(1).profile.publishedRank, 2);
@@ -293,7 +330,7 @@ test('a published player outside the first 50 sees their rank among all publishe
   const { db, lobby } = setup(t);
   const other = db.prepare('INSERT INTO players(id,alias,rating,published) VALUES(?,?,1600,1)');
   for (let i = 0; i < 50; i++) other.run(crypto.randomUUID(), 'Scout ' + i);
-  const { profile, board } = lobby(0, 'profile', { alias: 'Spruce', publicAlias: true });
+  const { profile, board } = lobby(0, 'profile', { alias: 'Spruce', publicAlias: true, wasPublic: false });
   assert.equal(board.length, 50);
   assert.equal(profile.publishedRank, 51);
   assert.equal(profile.publishedTotal, 51);
@@ -663,7 +700,7 @@ test('a guest can play nine rated bot games in one day across three bots', t => 
     }
     h.advance(76_000);
   }
-  const status = h.lobby(0, 'profile', { alias: 'Clover', publicAlias: true });
+  const status = h.lobby(0, 'profile', { alias: 'Clover', publicAlias: true, wasPublic: false });
   assert.deepEqual(status.board[0], { alias: 'Clover', rating: status.profile.rating, games: 0, botGames: 9, provisional: false });
   assert.equal(status.profile.provisional, false);
 });
@@ -741,7 +778,7 @@ test('the daily alarm prunes only private, idle guests with zero games and no ac
   const h = setup(t), day = 86_400_000;
   const remaining = () => h.db.prepare('SELECT id FROM players ORDER BY rowid').all().map(row => row.id);
   h.lobby(0);
-  h.lobby(1, 'profile', { alias: 'Scout', publicAlias: true });
+  h.lobby(1, 'profile', { alias: 'Scout', publicAlias: true, wasPublic: false });
   const match = h.lobby(2, 'practice').match;
   assert.ok(h.arena.start(h.arena.roster(match.id, h.ids[2])));
   const claim = h.pair(3, 4);
@@ -875,7 +912,7 @@ test('ranked and rated bot forfeits count in totals but never establish a guest'
     settleBot(h, challenge(h, bot), 'forfeit', 1);
   }
   const { profile, bots } = h.lobby(0);
-  assert.deepEqual([profile.games, profile.botGames, profile.finishedGames], [5, 5, 10]);
+  assert.deepEqual([profile.games, profile.botGames, profile.finishedGames, profile.horns], [5, 5, 10, 0], 'F13: forfeits are not placement games');
   assert.equal(profile.provisional, true);
   assert.equal(bots.find(bot => bot.id === 'rival').k, 32);
   const c = h.pair(0, 4);
