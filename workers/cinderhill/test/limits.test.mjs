@@ -100,6 +100,15 @@ test('stats reads count against the join limit, so they cannot create rooms with
   assert.equal(calls, 1);
 });
 
+test('a Worker deployed without its limiter binding refuses joins and stats reads (fails closed)', async () => {
+  const bare = env(async () => ({ success: true })); delete bare.JOIN_LIMIT;
+  const err = console.error; console.error = () => {};
+  try {
+    assert.equal((await worker.fetch(ws('https://play.adamwhite.work'), bare)).status, 429);
+    assert.equal((await worker.fetch(new Request('https://h/room/zzzz9/stats'), bare)).status, 429);
+  } finally { console.error = err; }
+});
+
 test('an IPv6 /64 is one limiter key, however its low bits or spelling change', async () => {
   const { addressKey } = await import('../src/index.mjs');
   const keys = ['2001:db8::1', '2001:db8:0:0:ffff::9', '2001:0db8:0000:0000:1:2:3:4', '::ffff:2001:db8'].map(addressKey);

@@ -83,10 +83,12 @@ test('two machine players in a room stay identical for five minutes, and a late 
   const late = page(hill, { team: 0 }); advance(3000 * 50);
   const s = hill.stats();
   assert.ok(a.net.sim.tick > 5900, `ran ${a.net.sim.tick}`);
-  assert.ok(a.net.log.length + 0 >= 0 && s.cmds > 20, `orders through the room: ${s.cmds}`);
+  // The orders each page applied from the wire, not only the ones the room received (review 2026-12-07: `log.length >= 0`).
+  const applied = net => net.log.map(o => `${o.tick}:${o.id}:${o.type}`);
+  assert.ok(s.cmds > 20 && a.net.log.length > 20, `orders through the room: ${s.cmds}, applied: ${a.net.log.length}`);
+  assert.deepEqual(applied(a.net), applied(b.net)); assert.deepEqual(applied(late.net), applied(a.net));
   assert.equal(s.mismatches, 0); assert.ok(s.compared > 200, `hashes compared: ${s.compared}`);
   assert.equal(a.net.sim.hash(), b.net.sim.hash()); assert.equal(late.net.sim.tick, a.net.sim.tick); assert.equal(late.net.sim.hash(), a.net.sim.hash());
-  assert.ok(a.net.sim.g(0, 2) + a.net.sim.g(1, 2) >= 0);
 });
 
 test('a page that loses one order is told it has drifted', () => {
@@ -301,4 +303,12 @@ test('a flood of trail orders from one seat is cut to TRAILS_PER_SECOND a room s
   advance(2000);
   assert.ok(Date.now() - t0 < 2500, `applying the flood took ${Date.now() - t0} ms`);
   assert.equal(a.net.sim.hash(), b.net.sim.hash());
+  // The cap itself, with trails the sim would take (the crafted ones above are refused as too long by the sim anyway;
+  // review 2026-12-07): 20 in one room second reach the sim at most 8 at a time, on both pages.
+  const trails = net => net.log.filter(o => o.type === CMD.TRAIL && o.team === 1).length, before = trails(a.net);
+  for (let k = 0; k < 20; k++) b.net.order({ type: CMD.TRAIL, kind: 1, level: 2, points: [d[1] % sw, Math.floor(d[1] / sw) + 1] });
+  advance(1000);
+  const sent = trails(a.net) - before;
+  assert.ok(sent >= 1 && sent <= 2 * 8, `trails that reached the sim: ${sent}`); // the 20 can straddle two room seconds
+  assert.equal(trails(b.net), trails(a.net)); assert.equal(a.net.sim.hash(), b.net.sim.hash());
 });

@@ -21,9 +21,10 @@ export function addressKey(ip) {
   } catch { return 'unknown'; }
 }
 
-/** The join limiter, keyed per address (an IPv6 /64 is one key). A limiter error refuses: it fails closed. */
+/** The join limiter, keyed per address (an IPv6 /64 is one key). A limiter error, or a missing binding, refuses: it fails
+ *  closed (review 2026-12-07: a deploy without the binding let every join through). Joins and stats reads count separately. */
 async function limited(env, request, kind) {
-  if (!env.JOIN_LIMIT) return false;
+  if (!env.JOIN_LIMIT) { console.error(new Error('JOIN_LIMIT binding missing')); return true; }
   try { return !(await env.JOIN_LIMIT.limit({ key: kind + addressKey(request.headers.get('cf-connecting-ip') || 'unknown') })).success; } catch (e) { console.error(e); return true; }
 }
 const busy = () => new Response('too many joins, wait a minute', { status: 429, headers: { 'Retry-After': '30' } });

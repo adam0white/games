@@ -39,8 +39,11 @@ Deployed as the Worker `games-cinderhill` at `https://games-cinderhill.adamwhite
 node --test workers/cinderhill/test/        # Node tests, then the workerd restart test (WRANGLER=<command> picks the wrangler)
 cd workers/cinderhill
 npx wrangler deploy                          # DEBUG_ROLES "0": every room a relay; no /log, no /bench
-npx wrangler deploy --var DEBUG_ROLES:1      # measurement: authority rooms, /log and /bench
-node loadtest/run.mjs --url=wss://games-cinderhill.adamwhite.workers.dev --room=<code> --role=authority --ants=5000 --seconds=600 --name=<label>
+# Measurement: authority rooms, /log and /bench. Never on games-cinderhill itself: /log and /bench have no credential, and
+# there they would read players' rooms (review 2026-12-07). A Worker of its own name has its own rooms; delete it after.
+npx wrangler deploy --name games-cinderhill-measure --var DEBUG_ROLES:1
+node loadtest/run.mjs --url=wss://games-cinderhill-measure.adamwhite.workers.dev --room=<code> --role=authority --ants=5000 --seconds=600 --name=<label>
+npx wrangler delete --name games-cinderhill-measure
 node loadtest/cpu.mjs loadtest/results/<label>.json   # some minutes later: Cloudflare's analytics lag
 ```
 
@@ -58,7 +61,7 @@ Full tables, method and caveats: `experiments/cinderhill/sim/SPIKES.md`, "S1 dep
 
 - Cost is from https://developers.cloudflare.com/durable-objects/platform/pricing/ (read 2026-11-25): duration (wall time, 128 MB) $0.0058 a room-hour, rows written $0.014, requests $0.0002. CPU is not billed, so the roles cost the same. The first schema wrote 37,000 rows an hour ($0.043 a room-hour); the current one 14,300 (about 3,400 of those are not explained by the room's own counts).
 - Hashes: 0 differences in every deployed run, in the room and in an offline Node replay of each room's log.
-- A deploy reaches an occupied room up to 300 s later (Cloudflare holds the old version while sockets are open); the players were back on the new version 2.6 s after the cut, at the same tick, with each order stored once.
+- A deploy reaches an occupied room up to 300 s later (Cloudflare holds the old version while sockets are open); the players were back on the new version 2.6 s after the cut, at the same tick. No order was stored twice, but the receipt does not show every order stored: 992 sent, 989 acknowledged, 991 in the log (corrected 2026-12-07; the runner stops at its deadline without draining acknowledgements, so the fate of the last order is unknown).
 - Unexplained: 8 of 11 authority rooms lost their sockets once, 25 to 71 s after first starting, same version, no exception; recovery 2.0 to 3.3 s with no hash difference. No relay room did.
 - **Recommendation: relay.** Same cost, 25 times less CPU, no replay on restart, no reset seen. Authority stays behind `DEBUG_ROLES` until join snapshots for an empty room or refusing a forged state need a server copy.
 - **Idle:** deployed with `DEBUG_ROLES` "0" (version 68d70086, 2026-11-26, sim version 2; a 30 s two-player relay check on it held 20.0 ticks a second with 0 hash differences). An empty room stops its clock after 5 s and is evicted, so no duration is billed while idle. What remains is SQLite storage of the test rooms (command logs and checkpoints, well under 1 MB in all), inside the 5 GB included; $0.20 per GB-month beyond it.
@@ -78,7 +81,7 @@ A join with `game=war` makes the room a relay for the war build (`experiments/ci
 
 The page is public and can be edited, so the room trusts nothing it sends beyond its own seat number. Enforced:
 
-- **Who joins.** A WebSocket upgrade carrying an `Origin` other than `https://play.adamwhite.work` or localhost is refused with 403 (Node clients send none and pass). Joins and `/stats` reads share `JOIN_LIMIT` (60 a minute per address; an IPv6 address counts as its /64). A limiter error now refuses (it failed open before).
+- **Who joins.** A WebSocket upgrade carrying an `Origin` other than `https://play.adamwhite.work` or localhost is refused with 403 (Node clients send none and pass). Joins and `/stats` reads are counted by `JOIN_LIMIT`, each with its own 60 a minute per address (stats keys carry a `stats:` prefix; an IPv6 address counts as its /64). A limiter error refuses (it failed open before), and since 2026-12-07 so does a missing binding.
 - **What a seat can make the room store.** At most `CMD_PER_SECOND` (40) new orders per seat in a rolling second, and at most `ROOM_BYTES` (16 MiB) of stored orders per room. An order past either is dropped unacknowledged and counted in `stats.limited`. Repeats of a stored or pending order do not count, so a reconnect that resends its unacknowledged orders passes. Before this, one edited page could write unbounded rows (each a billed row write, kept forever) and grow the room's in-memory repeat map. Tests: `test/limits.test.mjs` (failed before the fix: 1000 orders in a second were all stored).
 - **What is checked.** Orders are bounded integer arrays; the room does not know the war rules, so it cannot refuse an illegal move. Hash comparison detects a desync and reports it; it does not decide who cheated.
 
@@ -91,3 +94,15 @@ Round 2 (2026-12-01), tests in `test/round2.test.mjs`, each failing before its f
 Accepted after round 2: lockstep sends every order and the seed to every page, so each page holds the whole state (no fog of war can be private); the sim checks each order against its own state (`Sim.apply`), and a page can only lie about its own view. Room codes are 4 letters (331,776) from `Math.random` in `experiments/kit/room.js`, and anyone with a code may take a free seat, also after the match began; a stranger who joins can play beside the colony they name. Longer or random codes, and closing seats at START, are an owner decision (kit and player-visible). `/stats` and a refused join still create an empty room's tables.
 
 Accepted residual risk: rooms are never deleted (a code's four seats stay taken); `/stats` is public and shows the seed and counters (no seat tokens); a seat can send unlimited hashes and malformed frames (CPU only, nothing stored); limits count per Cloudflare location. No address or other PII is stored. No secrets in `wrangler.jsonc`. Deploy: `cd workers/cinderhill && npx wrangler deploy` (see "How to run" above).
+
+## Review 2026-12-07 (reconnects, seats, sealing)
+
+Tests in `test/review5.test.mjs` and two in `test/war.test.mjs`, each failing on the code before its fix. No wire revision: an honest page's sealed log plays the same on revision 3 pages before and after, and every change works with an older page or an older Worker on the other end.
+
+- **Catch-up frames end at a tick boundary** (`catchUp`). A page that dropped between two frames of one tick filed the first part twice and drifted. A single tick is never cut, as in a live frame.
+- **A page brings its own seat token to its first join** (`roomLink`), and the room gives a new seat that token. A page whose welcome was lost took a new seat on each retry; four filled the room.
+- **Seat generation.** The welcome names the seat's `gen`; a page's automatic reconnect sends it back, and the room closes it with 4006 when another tab took the seat since (a join without `gen` takes the seat and starts a new generation, kept in `meta` as `gen:<seat>`). Before, an old tab's retry took the seat back and renumbered an order the room had already stored, so it was applied twice. Older pages send no `gen` and behave as before.
+- **Sealing.** Due orders leave `pending` only after their transaction commits; a failed commit had lost them while the room kept answering their resends as pending. A pending order resent on a new socket is acknowledged there.
+- **Resend.** A page sends its backlog 20 at a time and again each room second until acknowledged (`NetHost.resend`); the room drops new orders past 40 a second unacknowledged, and nothing sent them again while the socket stayed open.
+- **Pages.** A seat with no colony, or an order with no team, is dropped (the sim reads a missing team as colony 0). A nest stroke is cut to the 256 cells the sim reads; a longer one was refused whole by the room.
+- **Clock.** The room's clock never runs backward; a wall clock stepped back held every tick until it caught up.
