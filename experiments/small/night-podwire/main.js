@@ -60,6 +60,7 @@ const buzz = pattern => { if (!reduced.matches && save.sound && navigator.userAc
 const burstInk = look === 'blueprint' ? '#f3d9a0' : '#b0612f';
 let lastPluck = -Infinity, trail = [], frameCount = 0, parJob = null, dayPar = null;
 const burstSeen = new WeakSet();
+let burstAt = [];
 const show = screens(['paused', 'won'], name => {
   screen = name;
   $('pause').disabled = name !== 'play';
@@ -364,6 +365,7 @@ function frame(now) {
       popSound(pod, knownOpened);
       if (!reduced.matches) {
         freeze = final ? .11 : .06; slow = final ? .5 : 0; shake = final ? 1 : .6;
+        burstAt = fresh.map(p => Math.round(podX(state, p)));
         for (const p of fresh) bursts.push({ x: podX(state, p), y: 250 - (p.type === 'tuned' ? 66 : p.height) - 26, age: 0, big: final }); // the husk's middle (art.js hang + half a pod)
       }
       buzz(final ? [30, 40, 70] : 24);
@@ -424,7 +426,7 @@ window.podwireView = () => ({
   level: state.level, screen, mode, grip: state.grip?.i ?? null, opened: knownOpened, total: state.pods.length,
   plucks: state.plucks, time: state.time, cue: inWorldCue(), sound: save.sound, wire: state.u.slice(),
   pods: state.pods.map(({ x, height, open, type }) => ({ x, height, open, type })), zones: state.zones.map(z => [...z]),
-  frets: (state.frets || []).map(f => ({ x: nodeX(f.i), on: f.on })), par: parOf(), today, lang: lang(),
+  frets: (state.frets || []).map(f => ({ x: nodeX(f.i), on: f.on })), par: parOf(), today, lang: lang(), burstAt: [...burstAt],
 });
 
 // The notice is under the plate from the first moment (this page has no start card); the switch is on the pause card.

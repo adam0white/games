@@ -87,6 +87,12 @@ function saveStars(level, got) {
 // pigment is not (one stored print a day would fill the phone's storage).
 const query = new URLSearchParams(location.search);
 const today = askedDay(query.get('date'));
+// A tab left open from an earlier day never writes over a newer day's record (review 2026-12-07 F4).
+function writeDaily(record) {
+  const saved = readJson(dailyKey, null);
+  if (saved && typeof saved.day === 'string' && saved.day > record.day) return;
+  writeJson(dailyKey, record);
+}
 function dailyRecord() {
   const saved = readJson(dailyKey, null);
   return saved && saved.day === today ? saved : { v: 1, day: today, stars: 0, distance: null, tries: 0 };
@@ -312,7 +318,7 @@ function file() {
     if (got > record.stars || (got === record.stars && (record.distance === null || s.filedAt < record.distance))) {
       record.stars = got; record.distance = Math.round(s.filedAt);
     }
-    writeJson(dailyKey, record);
+    writeDaily(record);
   } else {
     unlocked = Math.max(unlocked, Math.min(PLATES.length, s.level + 1));
     fileProof();
@@ -328,7 +334,7 @@ function file() {
   setMode('result', true);
 }
 function spoil() {
-  if (daily) { const record = dailyRecord(); record.tries++; writeJson(dailyKey, record); }
+  if (daily) { const record = dailyRecord(); record.tries++; writeDaily(record); }
   fx('spoiled-' + s.spoiled, () => audio.tone(146, 0.4, 0.07, 'sawtooth', 98), () => bump('#paper'));
   rec.event('plate-spoiled', { level: s.level, why: s.spoiled, ...dayInfo() });
   runEnd('lost');

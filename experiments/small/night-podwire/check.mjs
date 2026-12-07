@@ -673,6 +673,28 @@ try {
     } finally { await browser.close(); }
     console.log('ok   night-podwire two tabs keep the first daily score');
   }
+  // Review 2026-12-07 F14: on IV the far-side pluck opens the right pod first; the later burst marks the left pod, not the right.
+  if (!selected.includes('webkit')) {
+    const browser = await chromium.launch();
+    try {
+      const context = await browser.newContext(profiles.chromium[1]);
+      await answerLab(context, base);
+      await context.addInitScript(key => localStorage.setItem(key, JSON.stringify({ v: 1, reached: 4, done: false, best: {} })), bookKey);
+      const page = await context.newPage();
+      await page.goto(base + route); await ready(page);
+      assert.equal((await view(page)).level, 4);
+      const hand = await finger(page, 'chromium');
+      await hand.pull(93, 86); await hand.release();
+      await page.waitForFunction(() => window.podwireView().opened === 1, null, { timeout: 20_000 });
+      const first = (await view(page)).pods.find(pod => pod.open).x;
+      await delay(3000);
+      const other = (await view(page)).pods.find(pod => !pod.open).x;
+      await hand.pull(other < 180 ? 267 : 93, 86); await hand.release();
+      await page.waitForFunction(() => window.podwireView().opened === 2, null, { timeout: 20_000 });
+      assert.deepEqual((await view(page)).burstAt, [Math.round(other)], 'the burst marks the pod that just opened (first ' + first + ', then ' + other + ')');
+    } finally { await browser.close(); }
+    console.log('ok   night-podwire bursts mark the pod that opened');
+  }
 } finally {
   await new Promise(done => server.close(done));
 }

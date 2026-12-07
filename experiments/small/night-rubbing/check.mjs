@@ -454,7 +454,7 @@ async function reviewFixes({ device }, browser) {
     await rub(page, ['ArrowRight']); await tap(page, '#next');
     for (let n = 0; n < 3; n++) {
       const buttons = page.locator('#choices button:not([disabled])');
-      for (let k = 0; k < await buttons.count(); k++) if (!(await buttons.nth(k).innerText()).includes(right)) { await buttons.nth(k).click({ force: true }); break; }
+      for (let k = 0; k < await buttons.count(); k++) if ((await buttons.nth(k).innerText()).trim().split('\n').pop() !== right) { await buttons.nth(k).click({ force: true }); break; }
     }
     await tap(page, '#choose-back'); await tap(page, '#pause'); await tap(page, '#restart');
     await rub(page, ['ArrowRight']); await tap(page, '#next');
@@ -481,29 +481,36 @@ async function reviewFixes({ device }, browser) {
       assert.equal((await state(page)).distance, distance, (q || 'survey') + ' reopens its own print');
       await page.close();
     } }
-  // F4: a second tab finishing the same daily keeps the best and counts every try.
+  // F4: a second tab finishing the same daily keeps the best and counts every try; an older day never replaces a newer one.
+  // The day is pinned (2026-12-03 is the fern, stable-picks) and answers are matched by their whole label.
+  const day = '2026-12-03';
+  const label = (page, text) => page.locator('#choices button:not([disabled])', { has: page.locator('span:not(.silhouette)', { hasText: new RegExp('^' + text + '$') }) });
+  const nameDaily = async (page, answer, wrongFirst) => {
+    await tap(page, '#daily'); await rub(page, ['ArrowRight']); await tap(page, '#next');
+    for (let n = 0; n < wrongFirst; n++) {
+      const buttons = page.locator('#choices button:not([disabled]) span:not(.silhouette)');
+      for (let k = 0; k < await buttons.count(); k++) if ((await buttons.nth(k).innerText()) !== answer) { await buttons.nth(k).click({ force: true }); break; }
+    }
+    await label(page, answer).first().click({ force: true });
+    await page.waitForFunction(() => window.rubbingState().lifted);
+  };
+  const seedDaily = async daily => { const page = await open(''); await page.evaluate(d => localStorage.setItem('night-rubbing:deep', JSON.stringify({ v: 1, survey: {}, name: {}, craft: {}, finds: {}, daily: d })), daily); await page.close(); };
+  const savedDaily = page => page.evaluate(() => JSON.parse(localStorage.getItem('night-rubbing:deep')).daily);
   await reset();
-  { const today = new Date().toISOString().slice(0, 10);
-    const seed = await open('');
-    await seed.evaluate(day => localStorage.setItem('night-rubbing:deep', JSON.stringify({ v: 1, survey: {}, name: {}, craft: {}, finds: {}, daily: { day, v: 'name', stars: 1, tries: 1 } })), today);
-    await seed.close();
-    const [a, b] = [await open('?v=name'), await open('?v=name')];
-    const answer = await a.evaluate(async () => {
-      const { dailySpec } = await import('./plates.js'), { WORDS } = await import('./words.js');
-      return WORDS.en['plate.' + dailySpec(new Date().toISOString().slice(0, 10)).plate];
-    });
-    const guess = async (page, wrongFirst) => {
-      await tap(page, '#daily'); await rub(page, ['ArrowRight']); await tap(page, '#next');
-      for (let n = 0; n < wrongFirst; n++) {
-        const buttons = page.locator('#choices button:not([disabled])');
-        for (let k = 0; k < await buttons.count(); k++) if (!(await buttons.nth(k).innerText()).includes(answer)) { await buttons.nth(k).click({ force: true }); break; }
-      }
-      await page.locator('#choices button:not([disabled])', { hasText: answer }).first().click({ force: true });
-    };
-    await guess(a, 0); await guess(b, 2);
-    const saved = await b.evaluate(() => JSON.parse(localStorage.getItem('night-rubbing:deep')).daily);
-    assert.deepEqual([saved.stars, saved.tries], [3, 3], 'two tabs: the best result stays and both tries count');
+  { await seedDaily({ day, v: 'name', stars: 1, tries: 1 });
+    const [a, b] = [await open('?v=name&date=' + day), await open('?v=name&date=' + day)];
+    const answer = await a.evaluate(async day => (await import('./words.js')).WORDS.en['plate.' + (await import('./plates.js')).dailySpec(day).plate], day);
+    assert.equal(answer, 'Fern frond');
+    await nameDaily(a, answer, 0); await nameDaily(b, answer, 2);
+    const saved = await savedDaily(b);
+    assert.deepEqual([saved.day, saved.stars, saved.tries], [day, 3, 3], 'two tabs: the best result stays and both tries count');
     await a.close(); await b.close(); }
+  await reset();
+  { await seedDaily({ day: '2026-12-04', v: 'name', stars: 2, tries: 1 });
+    const page = await open('?v=name&date=' + day);
+    await nameDaily(page, 'Fern frond', 0);
+    assert.deepEqual(await savedDaily(page), { day: '2026-12-04', v: 'name', stars: 2, tries: 1 }, 'an older day leaves the newer record');
+    await page.close(); }
   // F16: a hover over the sheet keeps the first-use help; the first stroke that marks the paper retires it.
   { const fresh = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await answerLab(fresh, origin);

@@ -9,8 +9,8 @@
 //                                 paper), complete and untorn.
 // ?v=classic is the page before this change (main.js). Saves: the old keys keep their formats and are still written
 // (unlocks, sound, ink, and a proof when the print would file on the classic page too); the deeper sheet adds
-// night-rubbing:deep and night-rubbing:print:<n>, and since 2026-12-07 night-rubbing:print:<n>:<way> so that one way's
-// print no longer replaces another's (print:<n> is still written and read as a fallback when its way matches).
+// night-rubbing:deep and night-rubbing:print:<n>. Since 2026-12-07 prints go to night-rubbing:print:<n>:<way>, so that one
+// way's print no longer replaces another's; print:<n> is no longer written and is still read when its way matches.
 import { WIDTH, HEIGHT, PROOFS, pigmentByte } from './sim.js';
 import { createDeep, press, loadDeep, contrast, deepSpec, pressureAt, canFile } from './deep-sim.js';
 import { PLATES, kindOf, dailySpec } from './plates.js';
@@ -477,7 +477,6 @@ function savePrint() {
   for (let i = 0; i < bytes.length; i += 4096) binary += String.fromCharCode(...bytes.subarray(i, i + 4096));
   const proof = { grain: s.seed, marks: btoa(binary), coverage: s.coverage, distance: s.distance, red: displayRed };
   writeJson(wayKey(s.level), { ...proof, v: V });
-  writeJson(printKey(s.level), { ...proof, v: V });
   // The classic page (and the small games' home) read the old proof: write one when it would file there too.
   if (read(proofKey(s.level)) === null && s.coverage >= plateSpec(s.level).goal) writeJson(proofKey(s.level), proof);
 }
