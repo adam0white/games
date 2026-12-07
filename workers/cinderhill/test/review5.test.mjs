@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { Hill, catchUp } from '../src/hill.mjs';
-import { PROTO } from '../src/protocol.mjs';
+import { PROTO, decodeSealed as decodeSealedFrame } from '../src/protocol.mjs';
 import { CG, CMD } from '../../../experiments/cinderhill/war/sim.js';
 import { NetHost, START, HELLO, encodeOrder, decodeOrder, roomLink, roomSim } from '../../../experiments/cinderhill/war/wire.js';
 
@@ -50,7 +50,6 @@ function page(hill, { team = 0, token = '' } = {}) {
   p.join();
   return p;
 }
-import { decodeSealed as decodeSealedFrame } from '../src/protocol.mjs';
 
 /** A page's real roomLink on stand-in sockets. `lose(m)` drops a text message from the room before the page sees it. */
 function linked(hill, { store, side = 1, lose = () => false } = {}) {
@@ -148,7 +147,7 @@ test('F8: a sealing transaction that fails loses no order: the retry is stored a
   tx.fail = 1;
   assert.throws(() => advance(200), /storage fault/);
   assert.equal(orders(CMD.DIET).length, 0);
-  a.server.send.call; hill.message(a.server, a.net.unacked.get(id)); // the page resends its unacknowledged order
+  hill.message(a.server, a.net.unacked.get(id)); // the page resends its unacknowledged order
   advance(300);
   assert.equal(orders(CMD.DIET).length, 1, 'stored once');
   assert.ok(!a.net.unacked.has(id), 'acknowledged');
