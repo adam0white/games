@@ -670,6 +670,14 @@ test('F2: the tab that queued still enters by itself after a reload', async t =>
   assert.equal(p.sockets.length, 1);
 });
 
+test('F5: a first-time tab reuses the guest another tab just made instead of making a second', async t => {
+  const p = await page(t, 'en');
+  assert.deepEqual(p.calls, [['GET', 'status'], ['GET', 'board']]);
+  p.network.guest = true; // another tab finished enrolling; this browser now has its cookie
+  await p.press('ranked');
+  assert.deepEqual(p.calls.slice(2), [['GET', 'status'], ['POST', 'join']]);
+});
+
 test('a profile response cannot open a bot match reserved on another tab', async t => {
   const p = await page(t, 'en', { reloadQueue: true });
   p.snap.queued = false;

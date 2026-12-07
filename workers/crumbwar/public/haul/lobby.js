@@ -399,7 +399,13 @@ async function refresh() {
 // A new guest passes the human check once. The Arena answers a guest request without a token with the sitekey,
 // or makes the guest at once while the check is not configured. Each try uses a fresh token.
 const humanCheckMessages = ['humanCheck', 'humanCheckBusy', 'humanCheckBlocked'];
-async function makeGuest() {
+// Two first-time tabs would each get a new guest, and the last cookie would strand the first guest's invite (F5).
+// Enroll under a lock shared by this site's tabs, and reread status inside it: a guest made by another tab wins.
+function makeGuest() {
+  if (!navigator.locks?.request) return createGuest();
+  return navigator.locks.request('haul:guest', async () => (await api('status')) ?? createGuest());
+}
+async function createGuest() {
   try { return await api('guest', {}); } catch (error) {
     if (!error.sitekey) throw error;
     const token = await humanToken({ container: $('human-check'), sitekey: error.sitekey, language: lang(),
