@@ -7,6 +7,127 @@ Built 2026-11-30 on branch exp/defence from DESIGN.md. Address: /defence/. Liste
 (`fresh`) and in experiments/experiments/catalog.js (EXPERIMENTS), not in the small games. First playable slice: one
 rung (the gut lining), 8 waves, a win, a loss, and a locked next rung (organ) on the end card.
 
+## Round 8 (0.6.1): when the Shield unlocks, a nudge for an empty spot, 320 px faults
+
+### Shield unlock rule (lab-n4te)
+
+The Shield unlock rule is now the setting "Shield unlocks" (`shield`, menu only). Each run stores the rule it began with
+as `opts.shield`. A run saved before 0.6.1 has no such field and keeps the old rule. The setting changes when the tool
+arrives. It does not change wave difficulty. The three rules are in `sim.js` `SHIELD_RULES`:
+
+- `full`: every spot has a pool and every pool is fully grown. This was the only rule before 0.6.1.
+- `one`: any one pool is fully grown.
+- `wave`: the Shield unlocks from wave 3 (`SHIELD_WAVE`), whatever the board holds.
+
+With `one` and `wave`, the locked button appears once its rule can be read from the board. It says "Grow any pool twice
+to unlock it" or "Unlocks in wave 3". With `full`, the button behaves as it did in 0.6.0. The first time a pathogen nears
+the vessel while the Shield is usable, the page names the Shield and rings it once. This is the taught first use. The lab
+record writes the rule into `rec.start` and `rec.end` (`shieldRule`) and into the settings snapshot.
+
+`node experiments/defence/shield.mjs 40` ran 40 seeds per place, rule and bot (sim, Node; under heavy machine load, one
+process per place). Each run was paired with the same bot and seed with the Shield off (`noGuard`). Bots that tap the
+Shield whenever the page highlights it:
+
+- `filler-tap`: the round 4 filler.
+- `cold-tap`: the cold bot.
+- `gap-tap`: the filler leaving spot `7*seed mod spots` empty, as the second 0.5.0 cold player did.
+
+`usable` is the share of runs in which the Shield could be bought at least once. `wave` is the median first wave in
+which it was usable. `blocked` is damage stopped per run. Kept and held are shown as Shield on / Shield off.
+
+| Place | Rule | filler-tap usable, wave, blocked, held | gap-tap usable, blocked, held | cold-tap held |
+| --- | --- | --- | --- | --- |
+| Gut | full | 83%, 8, 0.48, 100/100 | 0%, 0, 65/65 | 100/100 |
+| Gut | one | 100%, 4, 4.03, 100/100 | 100%, 4.95, 83/65 | 100/100 |
+| Gut | wave | 100%, 3, 4.42, 100/100 | 100%, 5.10, 80/65 | 100/100 |
+| Airway | full | 98%, 7, 0.25, 85/85 | 0%, 0, 80/80 | 80/78 |
+| Airway | one | 100%, 5, 0.70, 85/85 | 100%, 0.55, 83/80 | 88/78 |
+| Airway | wave | 100%, 3, 0.80, 88/85 | 100%, 0.55, 85/80 | 90/78 |
+| Knee | full | 60%, 9, 0.25, 65/60 | 0%, 0, 35/35 | 83/80 |
+| Knee | one | 98%, 6, 1.78, 65/60 | 80%, 1.78, 30/35 | 83/80 |
+| Knee | wave | 100%, 3, 3.73, **45/60** | 100%, 3.90, 33/35 | 85/80 |
+| Gum | full | 15%, 8, 0, 78/78 | 0%, 0, 43/43 | 80/80 |
+| Gum | one | 98%, 7, 0.98, 88/78 | 95%, 1.15, 43/43 | 78/80 |
+| Gum | wave | 100%, 3, 1.48, 85/78 | 100%, 2.08, 40/43 | 78/80 |
+| Eye | full | 93%, 9, 0.30, 75/68 | 0%, 0, 50/50 | 75/68 |
+| Eye | one | 100%, 5, 1.47, 78/68 | 98%, 1.30, 75/50 | 78/68 |
+| Eye | wave | 100%, 3, 1.60, 80/68 | 100%, 1.43, 78/50 | 80/68 |
+
+Mean tissue kept with the Shield on was 0 to 10 points higher than with it off for every pair except two `wave` pairs
+on the Knee (16% against 17%, and 7% against 8%). The bots' complete output is in the PR description.
+
+**Default: `one`.** Under `full`, a player who leaves a spot empty never gets the Shield. Players who fill the board
+usually get it only in the last wave, and on the Gum in only 15% of runs. That matches both cold plays. Under `one`,
+the Shield is usable in 80% to 100% of runs from waves 4 to 7. It still follows growth, so building and growing come
+first and the Shield arrives after them. Under `wave`, it is usable even earlier. It also tempts a filler to spend
+early protein on the Shield when that protein should build pools. On the Knee this cut `filler-tap`'s holds from 60%
+to 45%. `one` changed holds by -5 to +25 points against the same bot with the Shield off. The largest gains were 25
+points for gap-tap on the Eye and 18 points for gap-tap on the Gut. Those gains come from more tissue protected and
+from no wave change. They still make the game easier for a weak player, so they are recorded here. The lab can compare
+the rules with `shieldRule` in its run records and the `shield` setting events.
+
+The bands in `bots.mjs` are unchanged. Its bots start runs without `opts.shield`, so they play the `full` rule. Their
+10-seed output was byte-identical before and after this round.
+
+### Idle measure and the nudge (lab-n4te)
+
+The earlier bot idle band counted only time with nothing affordable, so it missed a player who leaves a spot empty.
+`shield.mjs` now adds that player, `gap-tap`, which leaves one spot unseen until something lights it. It measures:
+
+- `no action`: the longest stretch after wave 1 without any action.
+- `empty`: the longest stretch with an empty spot and enough protein for a pool, but no action.
+
+The page records the same two measures at the end of each run as `idleQuiet` and `idleEmpty`. It also records
+`nudges` and a `nudge` event. Neither measure is saved.
+
+| Place | Nudge off: no action, empty (median/worst s), held | Nudge on: no action, empty, held |
+| --- | --- | --- |
+| Gut | 64/163, 55/156, 65% | 42/60, 12/21, 100% |
+| Airway | 66/84, 66/84, 80% | 30/48, 14/25, **63%** |
+| Knee | 36/65, 30/65, 35% | 32/54, 16/30, 68% |
+| Gum | 42/78, 35/78, 43% | 36/60, 13/19, 85% |
+| Eye | 51/72, 48/72, 50% | 36/54, 9/22, 80% |
+
+With the nudge off, the gap player idled with an empty spot for 30 to 66 s at the median. The worst case was 156 s on
+the Gut. That is in the range of the cold plays (70 s and 220 s). **Nudge: added, default on**, as the setting "Light an
+empty spot" (`nudge`, menu only). After 15 s of play without an action (`explain.NUDGE.after`), with protein for the
+cheapest pool, the page softly pulses one empty spot. It is the one nearest a path that stays open. The status line
+then says the spot is still empty. Nothing counts down and the game does not stop. On the Airway, the nudged gap player
+held less often (63% against 80%). The spot it filled took protein that growth would have used. The nudge only lights
+the spot, and the player still chooses. Only a person's play will show whether this matters. The second number in each
+pair, `empty`, is the stretch the nudge shortens.
+
+### Browser (lab-8hkg)
+
+`walks/moments.mjs` (Chromium, 390x844 and 320x568, English and Turkish, all four passed) reached the moments no walk
+had shown through the `?test` hooks. It adds no public cheat.
+
+- **Eye diversion:** the tears turned a bacterium right at the fork. The dashed arrow, the "Tears sent a microbe right"
+  note and the "Swept right: 1 / 20" counter all appeared. The note covered the counter while it was up.
+- **Challenge win and diamond:** the plan held the Gut challenge on seed 1. The end card showed "Gut lining ·
+  challenge held" with "Challenge diamond · New mark". The diamond was stored and shows beside the Gut's stars on the
+  map. The ordinary marks stayed at 2 of 15.
+
+The walk also covers the 320 faults:
+
+- **Protein and wave:** the numbers sat 4 px apart ("137 4/8"). The wave stat now has an 8 px margin, so they are 12 to
+  19 px apart.
+- **Signal in the pool bar:** a small pool with two growths, Change, Signal and the Shield did not fit at 320. Signal
+  and Change were cut. At 360 px wide or less, that tray now drops the Shield slot while such a pool is chosen. The
+  Shield returns when nothing is chosen. The walk checks that every button's text stays inside its button.
+- **Eater reach:** intended. Tapping an Eater chooses it, and choosing it draws its reach. The walk screenshot shows
+  this at 320. A tissue cell's card also says whether an Eater reaches it. Drawing every reach all the time would cover
+  the paths. A mouse over a pool now draws its reach too, because a mouse has no tap to choose with.
+- **`experiments/small/marks.js` and award keys:** this was already fixed in the 0.5.0 fix round (`camp.readProgress`
+  reads the award keys). Check `r6cycardaward` and its mutation `ignorecardawards` pin it. A direct probe confirmed it:
+  15 earned awards, then an older writer storing a fresh campaign, and the card still reads 15 of 15. No code changed.
+
+`walks/layout.mjs` at 320x568 also passed after the round. The pause panel keeps its old rows, because two more rows
+did not fit at 568 px. The two new settings appear in the menu only.
+
+Checks: `r8a` to `r8e` in `check.mjs`. The mutations `shieldignored`, `shieldwaveearly`, `shieldjunkrule`, `nonudge`,
+`norunrule` and `shieldhiddenearly` are all caught.
+
 ## Round 7 (0.6.0)
 
 Mira’s day now opens on five illustrated cards and continues before and after each place. A loss gets a short

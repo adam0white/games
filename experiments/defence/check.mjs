@@ -561,7 +561,7 @@ function page(initial, { old = null, conf = {}, store = {}, failWrite = () => fa
     art: new Proxy({ view: (w, h, box) => ({ s: 1, ox: 0, oy: box.y, w: 360, h: box.h }), C: {}, BODY_AT: {} }, { get: (o, k) => (k in o ? o[k] : noop) }), t: key => key, lang: () => 'en',
     apply: noop, setLang: noop, langLabel: noop, sound: () => ({}), playZoom: noop,
     screens: () => noop, lab: () => ({}), home: () => rec, hubLink: noop,
-    settings: () => ({ get: id => set[id], snapshot: () => ({ ...set }), panel: () => noop }), feedback: () => ({ fx: noop, bump: noop, log: () => [] }),
+    settings: () => ({ get: id => set[id], ids: Object.keys(set), snapshot: () => ({ ...set }), panel: () => noop }), feedback: () => ({ fx: noop, bump: noop, log: () => [] }),
     hint: () => ({ done: noop }), requestAnimationFrame: noop, setTimeout: fn => { timers.push(fn); }, structuredClone,
   };
   const run = code => runInNewContext(code, globals);
@@ -703,7 +703,7 @@ line('r7d. the vessel shield names its location, effect and sim duration in both
   assert.match(p.run("$('guard').getAttribute('aria-label')"), detail);
   assert.match(tables.tr.guardDetail, /yolun sonundaki damarı.*\{n\}.*ulaşan ilk/i);
 });
-line('r7e. the 0.5.0 campaign and mid-wave checkpoint load unchanged in 0.6.0', () => {
+line('r7e. the 0.5.0 campaign and mid-wave checkpoint load unchanged in 0.6.0 and later', () => {
   const saved = JSON.parse(R3('r60-before-round7'));
   const raw = JSON.stringify(saved.run), progress = JSON.stringify(saved.campaign);
   const p = page(null, { conf: { story: 'on', training: 'auto' }, store: { [RUN_KEY]: raw, [camp.CAMPAIGN_KEY]: progress } });
@@ -712,7 +712,7 @@ line('r7e. the 0.5.0 campaign and mid-wave checkpoint load unchanged in 0.6.0', 
   assert.equal(p.state().training ?? null, null);
   assert.equal(p.data.get(RUN_KEY), raw); assert.equal(p.data.get(camp.CAMPAIGN_KEY), progress);
   assert.deepEqual(JSON.parse(p.run('JSON.stringify(result(s))')), saved.result);
-  assert.equal(p.state().version, '0.6.0');
+  assert.equal(p.state().version, '0.6.1');
 });
 line('r7f. a small pool still gets Signal, one timed hold releases, and Skip survives a reload', () => {
   const guide = createTraining(), ungrown = going('gut', 3);
@@ -3187,6 +3187,69 @@ line('r6ccall. a visible send-ahead confirmation still accepts the second tap un
   assert.equal(p.text('callAction'), 'callSure');
   p.fire('status:click');
   assert.equal(p.state().prot, before + sim.PILE, 'the displayed second tap silently re-armed the call');
+});
+
+// ---------------------------------------------------------------- round 8 (0.6.1): Shield unlock rule, idle, nudge
+const t8 = testedSim;
+const boardOf = (rule, lv, filled = 8) => { const s = t8.newRun(5, rule ? { shield: rule } : {}, 'gut'); s.prot = 999; for (let n = 0; n < filled; n++) { t8.act(s, { t: 'open', n, kind: 'rush' }); for (let g = 0; g < lv; g++) t8.act(s, { t: 'grow', n }); } s.ev.length = 0; return s; };
+const toWave = (s, w) => { while (s.wave < w && !t8.done(s)) t8.step(s); s.ev.length = 0; s.prot = 50; return s; };
+line('r8a. the Shield unlock rule: full (and every run without the field) needs every spot fully grown; one needs one pool; wave needs wave 3', () => {
+  assert.deepEqual(t8.SHIELD_RULES, ['full', 'one', 'wave']);
+  for (const rule of [undefined, 'full']) {
+    assert.equal(t8.guardReady(toWave(boardOf(rule, 2, 7), 1)), false, `${rule}: 7 of 8 fully grown unlocked it`);
+    assert.equal(t8.guardReady(toWave(boardOf(rule, 2), 1)), true, `${rule}: a full grown board stayed locked`);
+  }
+  const one = toWave(boardOf('one', 1), 1); assert.equal(t8.guardReady(one), false, 'one: no pool fully grown, yet unlocked');
+  t8.act(one, { t: 'grow', n: 0 }); assert.equal(t8.guardReady(one), true, 'one: a fully grown pool left it locked');
+  const wave = boardOf('wave', 0, 1); toWave(wave, 2); assert.equal(t8.guardReady(wave), false, 'wave: open in wave 2');
+  toWave(wave, 3); assert.equal(t8.guardReady(wave), true, 'wave: locked in wave 3');
+  assert.equal(t8.canGuard(wave), true); assert.equal(t8.act(wave, { t: 'guard' }), true, 'wave: the Shield could not be bought');
+});
+line('r8b. the rule is stored with the run: saves keep it, older saves read as full, a challenge with a rule loads and a junk rule does not', () => {
+  const s = toWave(boardOf('one', 2, 1), 1), back = t8.fromSave(JSON.parse(JSON.stringify(t8.toSave(s))));
+  assert.equal(t8.shieldRule(back), 'one'); assert.equal(t8.guardReady(back), true);
+  const old = t8.toSave(toWave(boardOf(undefined, 2, 1), 1)); assert.equal(t8.shieldRule(t8.fromSave(JSON.parse(JSON.stringify(old)))), 'full');
+  const wild = t8.newRun(2, { wild: true, shield: 'wave' }, 'gut');
+  assert.ok(t8.fromSave(JSON.parse(JSON.stringify(t8.toSave(wild)))), 'a challenge run with a Shield rule did not load');
+  const junk = JSON.parse(JSON.stringify(t8.toSave(t8.newRun(2, { wild: true, shield: 'never' }, 'gut'))));
+  assert.equal(t8.fromSave(junk), null, 'a challenge run with an unknown Shield rule loaded');
+});
+line('r8c. the nudge lights one empty spot after 15 s without an action, only with protein for a pool, never with every spot taken', () => {
+  const s = toWave(boardOf('full', 2, 7), 1);
+  assert.equal(explain.nudgeSpot(s, explain.NUDGE.after - 1), null, 'lit before the quiet stretch');
+  assert.equal(explain.nudgeSpot(s, explain.NUDGE.after), 7, 'the one empty spot was not lit');
+  s.prot = Math.min(...SITES.gut.kinds.map(k => COST[k])) - 1; assert.equal(explain.nudgeSpot(s, 60), null, 'lit without protein for a pool');
+  assert.equal(explain.nudgeSpot(toWave(boardOf('full', 2), 1), 60), null, 'lit with every spot taken');
+  assert.equal(explain.nudgeSpot(boardOf('full', 2, 7), 60), null, 'lit before the first wave');
+});
+const quietPage = conf => {
+  const p = page(null, { conf: { story: 'off', training: 'off', ...conf } }); p.fire('play:click');
+  p.run(`s.prot = 999; for (let n = 0; n < 7; n++) { act(s, { t: 'open', n, kind: 'rush' }); act(s, { t: 'grow', n }); act(s, { t: 'grow', n }); } for (const e of s.ev) handle(e); s.ev.length = 0;
+    while (s.wave < 1) { step(s); s.ev.length = 0; } s.prot = 20; for (let i = 0; i < 16 * TPS && !done(s); i++) { step(s); s.ev.length = 0; s.prot = 20; idleTick(); } lastHud = ''; hud();`);
+  return p;
+};
+line('r8d. the page: a new run takes the Shield setting; the nudge lights the empty spot and says so, and the run record holds the rule and the idle measure', () => {
+  const on = quietPage({ shield: 'wave', nudge: 'on' });
+  assert.equal(on.run('s.opts.shield'), 'wave', 'the new run did not take the setting');
+  assert.equal(on.run('nudgeNow'), 7, 'the nudge did not light the empty spot');
+  assert.equal(on.text('statusLine'), 'nudgeSay');
+  assert.ok(on.recs.some(r => r[0] === 'event' && r[1] === 'nudge'), 'no nudge event in the record');
+  assert.equal(on.recs.find(r => r[0] === 'start').at(-1).shieldRule, 'wave');
+  lose(on); const end = on.recs.find(r => r[0] === 'end').at(-1);
+  assert.equal(end.shieldRule, 'wave'); assert.ok(end.idleEmpty >= 15 && end.idleQuiet >= 15 && end.nudges >= 1, `idle measure ${JSON.stringify([end.idleEmpty, end.idleQuiet, end.nudges])}`);
+  const off = quietPage({ shield: 'one', nudge: 'off' });
+  assert.equal(off.run('nudgeNow'), null, 'the nudge lit with the setting off');
+  assert.notEqual(off.text('statusLine'), 'nudgeSay');
+});
+line('r8e. the page: the Shield button shows and unlocks by the run\'s own rule', () => {
+  const one = quietPage({ shield: 'one', nudge: 'off' });
+  assert.equal(one.shown('guard'), true, 'one: the Shield is hidden'); assert.equal(one.run("$('guard').disabled"), false, 'one: unlocked Shield is disabled');
+  const full = quietPage({ shield: 'full', nudge: 'off' });
+  assert.equal(full.shown('guard'), false, 'full: the Shield shows with a spot empty');
+  const wave = page(null, { conf: { story: 'off', training: 'off', shield: 'wave' } }); wave.fire('play:click');
+  wave.run('s.prot = 99; act(s, { t: "open", n: 0, kind: "rush" }); s.ev.length = 0; while (s.wave < 1) { step(s); s.ev.length = 0; } lastHud = ""; hud();');
+  assert.equal(wave.shown('guard'), true, 'wave: the locked Shield is hidden in wave 1'); assert.equal(wave.run("$('guard').disabled"), true);
+  assert.equal(wave.text('guardDetail'), 'guardWave');
 });
 
 console.log(`\n${passed} passed, ${failed} failed${mutate ? ` (mutation: ${mutate})` : ''}`);

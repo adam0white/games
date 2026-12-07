@@ -86,7 +86,17 @@ function settle(s, quiet = false) { const n = owedOf(s); if (n > 0) { s.vit += n
 export const canMend = (s, h) => mendable(s, h) && s.prot >= mendCost(s);
 // A fully grown board can spend on a short patrol at the vessel. The patrol can prevent one point of leak damage.
 export const GUARD = { cost: 4, secs: 14, cooldown: 20 };
-export const guardReady = s => modern(s) && !s.opts.noGuard && s.phase === 'wave' && s.pools.every(p => p?.lv === 2);
+// 0.6.1: when the Shield unlocks is a setting, stored in the run as opts.shield so a run keeps the rule it began with.
+// `full` (and a run without the field, every run before 0.6.1): every spot has a pool and every pool is fully grown.
+// `one`: any one pool is fully grown. `wave`: from wave SHIELD_WAVE on, whatever stands.
+export const SHIELD_RULES = ['full', 'one', 'wave'];
+export const SHIELD_WAVE = 3;
+export const shieldRule = s => SHIELD_RULES.includes(s.opts?.shield) ? s.opts.shield : 'full';
+export const shieldUnlocked = s => {
+  const rule = shieldRule(s);
+  return rule === 'wave' ? s.wave >= SHIELD_WAVE : rule === 'one' ? s.pools.some(p => p?.lv === 2) : s.pools.every(p => p?.lv === 2);
+};
+export const guardReady = s => modern(s) && !s.opts.noGuard && s.phase === 'wave' && shieldUnlocked(s);
 export const guardWait = s => s.guard ? Math.max(0, (s.guard.at + GUARD.cooldown * TPS - s.tick) / TPS) : 0;
 export const guardLeft = s => s.guard && !s.guard.used ? Math.max(0, (s.guard.at + GUARD.secs * TPS - s.tick) / TPS) : 0;
 export const canGuard = s => guardReady(s) && !guardWait(s) && s.prot >= GUARD.cost;
@@ -751,11 +761,12 @@ function challengeProof(o) {
 export function incompatibleChallengeSave(o) {
   const rules = o?.opts;
   if (!obj(rules) || (rules.wild !== true && !Object.hasOwn(rules, 'ruleProof'))) return false;
-  const allowed = ['wild', 'traits', 'supply', 'sent', 'ruleProof'];
+  const allowed = ['wild', 'traits', 'supply', 'sent', 'shield', 'ruleProof'];
   const smallInt = (n, max) => n === undefined || (Number.isInteger(n) && n >= 0 && n <= max);
   const traits = rules.traits;
   if (rules.wild !== true || !Object.hasOwn(WILD_SITES, o.site) || Object.keys(rules).some(key => !allowed.includes(key))
     || !smallInt(rules.supply, 3) || !smallInt(rules.sent, SENT_MAX) || o.cp != null
+    || (rules.shield !== undefined && !SHIELD_RULES.includes(rules.shield))
     || (traits !== undefined && (!Array.isArray(traits) || traits.length > 2 || !traits.every(tr => TRAITS.includes(tr)) || new Set(traits).size !== traits.length))) return true;
   try { return rules.ruleProof !== challengeProof(o); } catch { return true; }
 }
@@ -786,10 +797,11 @@ function paidCalmCall(o) {
 function guardSaveLimit(o) {
   const { guard, stats: st } = o, spots = o.pools.length;
   const firstWave = num(st.waveAt?.[0]) ? st.waveAt[0] : 0;
+  const rule = shieldRule(o), need = rule === 'full' ? spots : rule === 'one' ? 1 : 0;
   if (!guard || o.wave < 1 || o.opts.noGuard || guard.at < firstWave
-    || !(st.opened >= spots && st.grown >= 2 * spots) || !num(st.spent)) return 0;
+    || !(st.opened >= need && st.grown >= 2 * need) || !num(st.spent)) return 0;
   // A later Guard overwrites the last one, so older blocks are bounded by cooldown time and total spend.
-  const boardCost = spots * Math.min(...siteFor(o).kinds.map(kind => worth({ kind, lv: 2 })));
+  const boardCost = need * Math.min(...siteFor(o).kinds.map(kind => worth({ kind, lv: 2 })));
   const paid = Math.floor((st.spent - boardCost) / GUARD.cost);
   const previous = Math.floor((guard.at - firstWave) / (GUARD.cooldown * TPS));
   return Math.max(0, Math.min(paid, previous + Number(guard.used && guard.at < o.tick)));

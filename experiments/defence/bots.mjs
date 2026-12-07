@@ -5,7 +5,7 @@
 // the campaign's pass lines (DESIGN.md L1 to L12); exits non-zero when one fails. With --mutate=<rule> the whole run
 // uses that known-bad rule and must exit 1.
 import { zonesNow, newRun, step, act, done, result, retry, canRetry, hopeless, canOpen, canGrow, canSignal, canCall, callBonus, canSwap, swapCost, signalOpen, siteFor, SITES, ORDER, RANGE, HOME, TPS, COLLECTOR, KINDS, TRAITS, VERSUS, COST, nextWave, carryOf, waveCount, mendable, mendCost, feedOf, canGuard, laneLength } from './sim.js';
-import { need, filmNeed, tearNeed, advise, nearLane, guide, pickSwap, branchFor, sinceTry, mendHint } from './explain.js';
+import { need, filmNeed, tearNeed, advise, nearLane, guide, pickSwap, branchFor, sinceTry, mendHint, nudgeSpot } from './explain.js';
 import { sendOf } from './campaign.js';
 
 // Each site's careful plan. ['open', spot, kind] or ['grow', spot, branch].
@@ -196,11 +196,19 @@ function cold(id, every, learn = false, lesson = null) {
 // a loss card); anywhere else it puts the kind whose card says "for" the most of what is on the board or in the wave
 // preview, Eater left out. It fills every spot, then grows everything to full as it can afford it. It never sells. It
 // leaves the collector alone. It signals only after a loss card told it to (`cards`: the advice of its earlier tries).
-function filler(id, every = 6, cards = [], glowKind = false, guard = () => null) {
+// `gap` (0.6.1): the cold players of 0.5.0 who left a spot empty. { skip, nudge }: the bot does not see spot `skip`
+// (nor a glow on it) until the page's nudge lights it (explain.nudgeSpot, when `nudge` is on); then it fills it.
+function filler(id, every = 6, cards = [], glowKind = false, guard = () => null, gap = null) {
   const site = SITES[id], plan = lessonPlan(cards.flat());
+  const inner = fillerDecide(site, id, every, plan, glowKind, guard, gap);
   return {
     collect: false, teach: true,
-    decide(s, r) {
+    decide(s, r) { if (gap?.nudge && !s.botSeen && nudgeSpot(s, (s.tick - (s.botLast ?? 0)) / TPS) === gap.skip) s.botSeen = true; const a = inner(s, r); if (a) s.botLast = s.tick; return a; },
+  };
+}
+function fillerDecide(site, id, every, plan, glowKind, guard, gap) {
+  const hidden = (s, n) => !!gap && n === gap.skip && !s.botSeen;
+  return function decide(s, r) {
       const sec = Math.floor(s.tick / TPS);
       // 0.3.3: the page rings a pool and holds the game for the one guided signal; it does that one
       const g = s.opts.noGuide ? null : guide(s); if (g !== null && s.site === 'gut') return { t: 'signal', n: g };
@@ -212,7 +220,7 @@ function filler(id, every = 6, cards = [], glowKind = false, guard = () => null)
       // airway after the guided one). `oldHabit` keeps the step 1 habit; bots.mjs prints that filler as an OPEN line.
       const knows = plan.signal || (!s.opts.noGuide && !s.opts.oldHabit && (s.site !== 'gut' || s.stats.signals > 0)); // oldHabit: the step 1 player, who signals only after a loss card
       if (knows && signalOpen(s) && !zonesNow(s).length) for (let n = 0; n < s.pools.length; n++) if (canSignal(s, n)) { const fs = inRange(s, n); if (fs.length >= plan.crowd || (plan.fungus && fs.some(f => f.k === 'fun'))) return { t: 'signal', n }; }
-      const empty = site.niches.map((_, n) => n).filter(n => !s.pools[n]), stand = s.pools.filter(Boolean).length;
+      const empty = site.niches.map((_, n) => n).filter(n => !s.pools[n] && !hidden(s, n)), stand = s.pools.filter(Boolean).length;
       const plain = () => { // the kind its card says is for the most of what is in sight; never an Eater
         const seen = new Map(); for (const f of s.foes) seen.set(f.k, (seen.get(f.k) ?? 0) + 1); for (const e of nextWave(s) ?? []) seen.set(e.k, (seen.get(e.k) ?? 0) + e.n);
         let kind = 'rush', top = -1;
@@ -223,7 +231,8 @@ function filler(id, every = 6, cards = [], glowKind = false, guard = () => null)
       const done0 = s.botSwaps ?? 0;
       if (done0 < plan.swap.length && stand) { const kind = plan.swap[done0], n = pickSwap(s, kind); if (n === null) { s.botSwaps = done0 + 1; return null; } if (!canSwap(s, n, kind)) return null; s.botSwaps = done0 + 1; return { t: 'swap', n, kind }; }
       // the glowing spot. Its words name a kind (0.3.2: the "later" glow had none, `mute`).
-      const w = !stand ? ((!s.opts.noEase && (tearNeed(s) ?? filmNeed(s))) || { n: site.crossing[1], kind: 'rush' }) : s.opts.noEase ? null : need(s);
+      let w = !stand ? ((!s.opts.noEase && (tearNeed(s) ?? filmNeed(s))) || { n: site.crossing[1], kind: 'rush' }) : s.opts.noEase ? null : need(s);
+      if (w && !w.swap && hidden(s, w.n)) w = null;
       if (w?.swap) return canSwap(s, w.n, w.kind) ? { t: 'swap', n: w.n, kind: w.kind } : guard(s); // 0.3.3: a ringed pool, "change it to ..."
       if (empty.length) {
         const told = plan.open.find(k => !s.pools.some(p => p && p.kind === k)); // a loss card said this kind was missing
@@ -237,7 +246,6 @@ function filler(id, every = 6, cards = [], glowKind = false, guard = () => null)
       if (!mine.length) return mendIdle(s) ?? guard(s);
       const n = mine[Math.floor(r() * mine.length)], any = r() < 0.5 ? 'a' : 'b';
       return { t: 'grow', n, br: any }; // it does not read the growth panel: either second growth, as it comes
-    },
   };
 }
 // The filler's three tries on a place, as the person took them: the run; where it is lost, the second chance on that
@@ -278,6 +286,11 @@ export function guardBot(name, site) {
   const bot = botFor(name, site);
   return { ...bot, decide: (s, r) => bot.decide(s, r) ?? guardNear(s) };
 }
+// 0.6.1 Shield unlock trial (shield.mjs). `shieldFirst`: a player who taps the Shield whenever the page highlights it
+// (a pathogen near the vessel, the Shield usable), before anything else, every second. `gapFiller`: the filler that
+// leaves spot `skip` empty until the nudge lights it (nudge on) or for good (nudge off).
+export const shieldFirst = bot => ({ ...bot, decide: (s, r) => { const g = guardNear(s); if (g) { s.botLast = s.tick; return g; } return bot.decide(s, r); } });
+export const gapFiller = (site, skip, nudge = false, guard = guardNear) => filler(site, 6, [], false, guard, { skip, nudge });
 export function idleRich(name, seeds, opts = {}, site = 'airway', round6 = false) {
   const worst = [], bot = round6 ? guardBot(name, site) : name;
   for (let seed = 1; seed <= seeds; seed++) {

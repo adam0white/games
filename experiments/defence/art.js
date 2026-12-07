@@ -329,7 +329,7 @@ export function hosts(g, s, t) {
 
 // The pools and the empty spots. `ghost` previews a pool before it is paid for: { n, kind, lv }. `heat` previews a
 // signal at spot n: the ring it would light and the tissue cells it would burn.
-export function niches(g, s, t, sel, pulse, ghost = null, heat = null) {
+export function niches(g, s, t, sel, pulse, ghost = null, heat = null, hover = null) {
   const site = siteFor(s);
   // helpers first: a soft line to every pool a helper speeds
   for (const h of s.pools) if (h && h.kind === 'help') for (const [n, p] of s.pools.entries()) if (p && p !== h && helpAt(s, n) > 1 && Math.hypot(p.x - h.x, p.y - h.y) <= rangeOf(h)) {
@@ -347,6 +347,8 @@ export function niches(g, s, t, sel, pulse, ghost = null, heat = null) {
     } else {
       const hot = p.hot > s.tick, col = C[p.kind], b = p.lv >= 2 && p.br === 'b';
       // Reach rings: the chosen pool's bright; the others faint, and only while some spot is chosen.
+      // 0.6.1: a pool under the mouse with nothing chosen shows its own ring, softer than a chosen one
+      if (sel === null && hover === n) { g.strokeStyle = col + '99'; g.lineWidth = 2; g.setLineDash([6, 6]); g.beginPath(); g.arc(x, y, rangeOf(p), 0, TAU); g.stroke(); g.setLineDash([]); }
       if (sel !== null) {
         g.strokeStyle = sel === n ? (hot ? '#ff8a5aee' : col + 'dd') : col + '33'; g.lineWidth = sel === n ? 2 + p.lv : 1.2; g.setLineDash([6, 6]);
         g.beginPath(); g.arc(x, y, rangeOf(p), 0, TAU); g.stroke(); g.setLineDash([]);

@@ -400,3 +400,8 @@ body.side #trainingNote { left: 8px; transform: none; width: min(205px, calc((10
 
 /* On a tall phone the body figure is as tall as the list of places beside it. */
 @media (min-height: 700px) { #bodyMap { width: 150px; height: 225px; } }
+
+/* 0.6.1 (320 px faults): the protein and wave numbers stay apart; a small pool with two growths chosen on a narrow
+   screen gives the tray to the pool's five choices (the Shield is back when nothing is chosen) */
+#hud .stat:has(#waveHud) { margin-left: 8px; }
+@media (max-width: 360px) { #tray:has(#p_growb:not([hidden])) #guardSlot { display: none; } }

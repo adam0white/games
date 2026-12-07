@@ -5,6 +5,7 @@ import {
   zonesNow, siteFor, waveCount, branching, nextWave, nextByLane, openLanes, foeRadius, breathAt, waiting, ringOf, carryOf, signalFree, rangeOf, scarIn, SCAR_COST, laneLength,
   COST, GROW, ALL_KINDS, TPS, DT, SAVE_KEY, RUN_KEY, SIGNAL, HOME, COLLECTOR, ORDER, SITES, signalRate, canSell, canSwap, sellFor, swapCost, signalCost,
   mendable, mendCost, mendGain, owedOf, MEND, filmsOf, filmDue, peelers, FILM, GUARD, guardReady, guardLeft, guardWait, canGuard, TEARS, wildRun, eaterForHost,
+  SHIELD_RULES, SHIELD_WAVE, shieldRule, shieldUnlocked,
 } from './sim.js';
 import * as camp from './campaign.js';
 import * as explain from './explain.js';
@@ -24,7 +25,7 @@ import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home, hubLink } from '../kit/home.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -175,6 +176,8 @@ const voice = {
 const labRec = lab('defence', { lang });
 const rec = home(labRec, { slug: 'defence' });
 hubLink('#menu > div', { lang });
+// 0.6.1: the Shield's unlock rule for new runs (NOTES.md, round 8, for the trial behind this default).
+const SHIELD_DEFAULT = 'one';
 const opts = settings('defence', {
   hints: { values: ['on', 'off'], def: 'on' },
   speed: { values: ['1', '1.4', '2'], def: '1' },
@@ -183,6 +186,8 @@ const opts = settings('defence', {
   retry: { values: ['on', 'off'], def: 'on' },              // a lost wave can be tried again in the campaign
   story: { values: ['on', 'off'], def: 'on' },
   training: { values: ['auto', 'on', 'off'], def: 'auto' },
+  shield: { values: SHIELD_RULES, def: SHIELD_DEFAULT },     // 0.6.1: when the Shield unlocks (a new run keeps its rule)
+  nudge: { values: ['on', 'off'], def: 'on' },               // 0.6.1: light an empty spot after a quiet stretch
 }, { rec: labRec });
 const hintsOn = () => opts.get('hints') === 'on';
 const speed = () => Number(opts.get('speed')) || 1;
@@ -380,7 +385,7 @@ function beginRun(id = camp.nextSite(C), wild = false) {
   if (resetPending()) { refreshRun(); return; }
   if (wild && !camp.held(C, id)) return;
   if (!wild && !camp.open(C, id)) id = camp.nextSite(C);
-  s = newRun((Date.now() ^ (Math.random() * 1e9)) >>> 0, { traits: camp.chosen(C), supply: camp.supplyFor(C, id), ...(camp.sentFor(C, id) ? { sent: camp.sentFor(C, id) } : {}), ...(wild ? { wild: true } : C.seen.signal ? {} : { teach: true }) }, id);
+  s = newRun((Date.now() ^ (Math.random() * 1e9)) >>> 0, { traits: camp.chosen(C), supply: camp.supplyFor(C, id), ...(camp.sentFor(C, id) ? { sent: camp.sentFor(C, id) } : {}), ...(wild ? { wild: true } : C.seen.signal ? {} : { teach: true }), shield: opts.get('shield') }, id);
   runRefused = false; // the player starts new: this is the one write over a refused run
   storeCamp(); dropOld(); writeCheckpoint(s); prepareTraining(true);
   const opening = !wild && story.shouldOpen(C, openingSeen ? '1' : read(story.OPENING_KEY), opts.get('story'));
@@ -439,10 +444,11 @@ function enterPlay(fresh) {
   if (camp.see(C, ['col', 'tissue', ...(here.rule === 'breath' ? ['breath'] : []), ...(tear() ? ['tear'] : [])])) storeCamp();
   show('play'); ringAt = null;
   guardMoment = null; fieldMoment = null; guardExplained = false; guardCueUntil = 0;
+  quietFrom = s.tick; idle = { quiet: 0, empty: 0, emptyRun: 0, nudges: 0 }; nudgeNow = null;
   updateTraining(); trainingLabels();
   // 0.3.2: each place says its own tissue as its own, so a smaller number does not read as damage carried over
   if (fresh && !s.opts.classic) toast(wildRun(s) ? t('wildRule_' + s.site) : t('ownTissue', { site: t('site_' + s.site), n: here.vit }));
-  rec.start({ ...opts.snapshot(), v: VERSION, seed: s.seed, wave: s.wave, fresh: !!fresh, lang: lang(), site: s.site, traits: (s.opts.traits ?? []).join('+'), supply: s.opts.supply ?? 0, sent: s.opts.sent ?? 0, classic: !!s.opts.classic, wild: wildRun(s), retries: s.stats.retries ?? 0 });
+  rec.start({ ...opts.snapshot(), v: VERSION, seed: s.seed, wave: s.wave, fresh: !!fresh, lang: lang(), site: s.site, traits: (s.opts.traits ?? []).join('+'), supply: s.opts.supply ?? 0, sent: s.opts.sent ?? 0, classic: !!s.opts.classic, wild: wildRun(s), retries: s.stats.retries ?? 0, shieldRule: shieldRule(s) });
   fx('enter', fresh ? voice.wave : voice.button, () => bump('#statusLine'));
 }
 
@@ -459,12 +465,27 @@ function showGuardNotice(key, vars, ms = 3600) {
   const note = $('guardNotice'); note.textContent = t(key, vars); note.hidden = false;
   guardNoticeUntil = performance.now() + ms; say(note.textContent);
 }
-let guardMoment = null, fieldMoment = null, guardExplained = false;
+let guardMoment = null, fieldMoment = null, guardExplained = false, guardTaught = false;
+// 0.6.1 idle measure (the run record's idleQuiet, idleEmpty, nudges) and the nudge. Game seconds after wave 1 began:
+// the longest stretch without an action, and the longest with an empty spot and protein for a pool but no action.
+// The same measure as shield.mjs `idle`, so lab records and bots can be compared. Session only, not saved.
+let quietFrom = 0, idle = { quiet: 0, empty: 0, emptyRun: 0, nudges: 0 }, nudgeNow = null;
+const ACTS = new Set(['open', 'grow', 'swap', 'sell', 'signal', 'mend', 'guard', 'call']);
+function idleTick() {
+  if (s.wave < 1 || done(s)) { quietFrom = s.tick; return; }
+  idle.quiet = Math.max(idle.quiet, (s.tick - quietFrom) / TPS);
+  const cheapest = Math.min(...site().kinds.map(k => COST[k]));
+  if (s.pools.some(p => !p) && s.prot >= cheapest) idle.empty = Math.max(idle.empty, ++idle.emptyRun / TPS); else idle.emptyRun = 0;
+  const n = opts.get('nudge') === 'on' && !lesson && !trainingActive() ? explain.nudgeSpot(s, (s.tick - quietFrom) / TPS) : null;
+  if (n !== null && n !== nudgeNow) { idle.nudges++; rec.event('nudge', { n, wave: s.wave, quiet: Math.round((s.tick - quietFrom) / TPS) }); }
+  nudgeNow = n;
+}
 let guardCueUntil = 0;
 
 function handle(e) {
   const at = (x, y, col, r0 = 4, r1 = 18, life = 0.5, style) => { if (!reduced) sparks.push({ x, y, col, r0, r1, life, style, t0: now() }); };
   const spot = n => site().niches[n];
+  if (ACTS.has(e.e)) { quietFrom = s.tick; idle.emptyRun = 0; nudgeNow = null; }
   switch (e.e) {
     case 'open': { const [x, y] = spot(e.n); fx('open', () => voice.open(e.kind), () => { at(x, y, art.C[e.kind], 10, 40, 0.7); bump('#prot'); }); rec.event('open', { n: e.n, kind: e.kind, wave: s.wave, t: s.tick }); if (firstOpenAt === null) firstOpenAt = performance.now(); help.done(); meet([e.kind], true); break; }
     case 'grow': {
@@ -543,7 +564,7 @@ function finish() {
   for (const m of gained) rec.event('mark', { site: r.site, mark: m === 'third' ? site().third : m });
   if (r.won && !r.wild && ORDER[ORDER.indexOf(r.site) + 1]) rec.event('sent', { site: r.site, n: camp.sendOf(r.prot), unspent: Math.floor(r.prot) });
   const { pools, ...flat } = r;
-  rec.end(r.won ? 'won' : 'lost', { ...flat, v: VERSION, marks: camp.MARKS.filter(m => r.marks[m]).length, gained: gained.length, advice: advice.map(a => a.key).join('+'), seed: s.seed, seconds: Math.round(r.seconds), played: Math.round((performance.now() - (playAt ?? loadAt)) / 1000) });
+  rec.end(r.won ? 'won' : 'lost', { ...flat, v: VERSION, marks: camp.MARKS.filter(m => r.marks[m]).length, gained: gained.length, advice: advice.map(a => a.key).join('+'), seed: s.seed, shieldRule: shieldRule(s), idleQuiet: Math.round(idle.quiet), idleEmpty: Math.round(idle.empty), nudges: idle.nudges, seconds: Math.round(r.seconds), played: Math.round((performance.now() - (playAt ?? loadAt)) / 1000) });
   // a lost run that still has its second chance stays stored (phase lost), so a reload on the end card keeps the offer
   if (canRetry(s) && opts.get('retry') === 'on' && ownsCheckpoint()) writeCheckpoint(s); else forget();
   fx(r.won ? 'won' : 'lost', r.won ? voice.won : voice.lost, null);
@@ -615,7 +636,7 @@ function frame() {
     // the guided signal: the game stands still while its card is up
     if (lesson?.hold) acc = 0;
     else if (guided()) { guideHeld += dt; acc = 0; } else acc += dt * speed();
-    try { while (acc >= DT && !done(s)) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; acc -= DT; } }
+    try { while (acc >= DT && !done(s)) { step(s); for (const e of s.ev) handle(e); s.ev.length = 0; acc -= DT; idleTick(); } }
     catch (err) { console.error(err); forget(); s = null; show('menu'); }
   }
   if (playing() && hold) {
@@ -654,7 +675,7 @@ function draw(tn) {
   art.zones(g, s, tt);
   art.hosts(g, s, tt);
   const w = w0, tp = teachPool();
-  art.niches(g, s, tt, sel, w && !w.swap ? w.n : null, ghost, hold ? hold.n : null);
+  art.niches(g, s, tt, sel, w && !w.swap ? w.n : sel === null && playing() ? nudgeNow : null, ghost, hold ? hold.n : null, sel === null ? hoverPool : null);
   art.drops(g, s, tt);
   art.cells(g, s, tt);
   art.foes(g, s, tt);
@@ -844,7 +865,7 @@ function hud() {
   const prompt = w?.why === 'tears' ? t('need_tears') : filmSay && (holds || tp === null) ? filmSay : holds ? t('placeFirst', { kind: t('open_' + (w?.kind ?? 'rush')), foe: foeWord(w?.why ?? 'bac') }) : tp !== null ? t(guided() ? 'teachWait' : 'teachSignal')
     : w && !w.first && !w.mute ? (w.why === 'host' ? t('need_host') : w.swap ? t(s.prot >= w.cost ? 'need_swap' : 'need_swap_short', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: w.cost, miss: w.cost - s.prot })
       : w.later ? t('need_later', { foe: foeWord(w.why), kind: t('open_' + w.kind), n: explain.brief(s.site).find(b => b.foe === w.why)?.wave ?? s.wave + 1 }) : t((w.edge ? 'need_foe_edge' : 'need_foe') + whereThreat, { foe: foeWord(w.why), kind: t('open_' + w.kind) }))
-    : mh?.can ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare() ? spareSay() : '';
+    : mh?.can ? t('mendHint', { n: mh.cost, g: loose(mh.gain) }) : spare() ? spareSay() : nudgeNow !== null && sel === null ? t('nudgeSay') : '';
   if (mh?.can) once('mend', t('tellMend', { cap: MEND.cap, scar: SCAR_COST, one: MEND.gain }));
   if (callArmed() && (performance.now() > callArm || !canCall(s) || sel !== null)) callArm = -1;
   const confirming = callArmed();
@@ -859,6 +880,8 @@ function hud() {
   }
   $('guard').style.setProperty('--guardFill', `${100 * guardWait(s) / GUARD.cooldown}%`);
   const imminent = canGuard(s) && s.foes.some(f => !f.dead && !f.gone && (!f.held || (f.k === 'fun' && !f.grip)) && laneLength(f.lane, s.site) - f.d <= 80);
+  // 0.6.1: the first time the Shield could stop something, the page says so once (the taught first use)
+  if (imminent && !guardTaught && guardExplained && performance.now() > guardNoticeUntil) { guardTaught = true; guardCueUntil = now() + 5; showGuardNotice('guardTeach', { n: GUARD.secs }, 5000); }
   const key = [vit, burning, canCall(s), s.prot, s.wave, s.phase, sel, ma, quick, crowd, mendCost(s), JSON.stringify(pending), status, lang(), secs, holds, tp, left, wait, imminent, s.stats.swept, loose(s.stats.burned), Math.floor(s.stats.filmSecs ?? 0), w?.n, w?.kind, w?.swap, guided(), ...s.pools.map(p => p ? p.kind + p.lv + (p.cd > s.tick ? Math.ceil((p.cd - s.tick) / TPS) : 0) : '-'), Object.values(s.mem).map(m => m > 0).join()].join('|');
   if (key === lastHud) return; lastHud = key;
   // the bar is the number: the pale part is the tissue shown, the red part what signals have burned so far (the
@@ -895,15 +918,17 @@ function hud() {
   $('quickSignal').textContent = t('crowdSignal');
   const guard = $('guard');
   const guardEnabled = !s.opts.classic && !s.opts.noGuard;
-  const boardFilled = guardEnabled && s.pools.every(Boolean);
+  const rule = shieldRule(s), unlocked = shieldUnlocked(s);
+  // 0.6.1: the locked button shows once its rule can be read off the board (rule `full`: as before 0.6.1)
+  const shown = guardEnabled && (rule === 'full' ? s.pools.every(Boolean) : rule === 'one' ? s.pools.some(Boolean) : s.wave >= 1);
   $('guardSlot').hidden = changing() || (!guardEnabled && !left);
-  guard.hidden = changing() || (!boardFilled && !left);
+  guard.hidden = changing() || (!shown && !left);
   guard.disabled = !canGuard(s);
   guard.classList.toggle('imminent', imminent);
   const grown = s.pools.filter(p => p?.lv === 2).length;
-  $('guardLabel').textContent = t(left ? 'guardOn' : wait ? 'guardWait' : grown < s.pools.length ? 'guardLocked' : 'guardBuy', { n: left || wait || GUARD.cost });
+  $('guardLabel').textContent = t(left ? 'guardOn' : wait ? 'guardWait' : !unlocked ? 'guardLocked' : 'guardBuy', { n: left || wait || GUARD.cost });
   $('guardDetail').textContent = !left && !wait && !ready
-    ? t(grown < s.pools.length ? 'guardGrow' : 'guardBetween', { n: grown, of: s.pools.length })
+    ? t(unlocked ? 'guardBetween' : rule === 'one' ? 'guardGrowOne' : rule === 'wave' ? 'guardWave' : 'guardGrow', { n: grown, of: s.pools.length, w: SHIELD_WAVE })
     : t('guardTrayDetail', { n: GUARD.secs, m: mendCost(s), g: MEND.gain });
   const guardWhere = t('guardDetail', { n: GUARD.secs });
   guard.setAttribute('title', guardWhere);
@@ -991,13 +1016,16 @@ canvas.addEventListener('pointerdown', e => {
   press = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now() };
   fx('aim', null, () => { if (!reduced) sparks.push({ x: w.x, y: w.y, col: art.C.col, r0: 2, r1: 12, life: 0.35, t0: now() }); });
 });
+// 0.6.1: a mouse over a pool shows its reach (a tap chooses the pool, which shows it too); touch has no hover
+let hoverPool = null;
 canvas.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse' && dragging === null && s && V) hoverPool = poolNear(e.clientX, e.clientY);
   if (dragging !== e.pointerId || paused || !s) return;
   if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) press = null;
   const w = toWorld(e.clientX, e.clientY); aimCollector(w.x, w.y);
 });
 const stopDrag = e => { if (e.pointerId === dragging) { dragging = null; press = null; } };
-canvas.addEventListener('pointerup', stopDrag); canvas.addEventListener('pointercancel', stopDrag);
+canvas.addEventListener('pointerup', stopDrag); canvas.addEventListener('pointercancel', stopDrag); canvas.addEventListener('pointerleave', () => { hoverPool = null; });
 function aimCollector(x, y) {
   if (!act(s, { t: 'aim', x, y })) return;
   aimed = true;
@@ -1301,7 +1329,8 @@ $('endRetry').addEventListener('click', () => {
 $('endMenu').addEventListener('click', () => { fx('menu', voice.button, null); forget(); s = null; show('menu'); });
 $('optsButton').addEventListener('click', () => { const open = $('menuOpts').hidden; $('menuOpts').hidden = !open; $('campaignReset').hidden = !open; $('campaignWarn').hidden = true; armed = null; $('version').hidden = !open; $('optsButton').setAttribute('aria-expanded', String(open)); fx('options', voice.button, () => bump('#optsButton')); });
 const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v.replace('.', '_')) };
-const redraws = [opts.panel($('menuOpts'), optWords), opts.panel($('pauseOpts'), optWords)];
+// 0.6.1: the Shield rule and the nudge are set from the menu; the pause panel keeps its rows (it has no room at 568 px)
+const redraws = [opts.panel($('menuOpts'), optWords), opts.panel($('pauseOpts'), { ...optWords, only: opts.ids.filter(id => id !== 'shield' && id !== 'nudge') })];
 function redrawOpts() { for (const r of redraws) r(); }
 function pause() {
   if (screen !== 'play' || paused) return;
