@@ -6,7 +6,16 @@ if (process.argv.includes('--mutate')) {
   const original = await readFile(rules,'utf8');
   const broken = original.replace('cells[b].water+=q;', 'cells[b].water+=q*0.5;');
   assert.notEqual(original,broken,'target face transfer exists');
-  rules = 'data:text/javascript;base64,' + Buffer.from(broken).toString('base64');
+  // A data: URL has no folder, so its imports are made absolute first (review 2026-12-07 F15).
+  const absolute = broken.replace(/from '(\.{1,2}\/[^']+)'/g, (m, path) => "from '" + new URL(path, rules).href + "'");
+  rules = 'data:text/javascript;base64,' + Buffer.from(absolute).toString('base64');
+  // The mutant must fail on the mass check, not on anything before it.
+  process.on('exit', code => { if (code === 0) { console.error('mutant survived'); process.exitCode = 1; } });
+  process.on('uncaughtException', error => {
+    const mass = /surface, soil, percolation and spring mass/.test(error.message);
+    console.log(mass ? 'mutant killed by the mass check' : 'mutant failed elsewhere: ' + error.message);
+    process.exit(mass ? 3 : 1);
+  });
 }
 const {create,dig,tick,GARDENS} = await import(rules);
 // Mutations of the new parts: --mutate=stroke lets a stroke dig on past a stone; --mutate=par takes the cheapest
@@ -211,6 +220,45 @@ function digest(text) { let h=2166136261; for (let i=0;i<text.length;i++) h=Math
   assert.equal(s.budget-s.remaining,0,'a drag through a stone cuts nothing past it');
   const tap=strokeOn(s);
   assert.equal(tap.enter(22),'cut','a new stroke can start below the stone');
+}
+
+// Review 2026-12-07. F5: a stroke through an exact corner and its reverse cross the same cells. Garden 1's corner at
+// (2,1): before, the forward stroke went through stone 8 and the reverse dug 9, 2 and 1.
+{
+  const {crossed}=await import('./stroke.js');
+  const ids=(a,b)=>crossed(a,b).map(([x,y])=>y*7+x);
+  assert.deepEqual(ids({x:1.5,y:.5},{x:2.5,y:1.5}),[1,2,9]);
+  assert.deepEqual(ids({x:2.5,y:1.5},{x:1.5,y:.5}),[9,2,1]);
+  assert.deepEqual(ids({x:2.5,y:.5},{x:1.5,y:1.5}).reverse(),ids({x:1.5,y:1.5},{x:2.5,y:.5}));
+  for (const [a,b] of [[{x:.2,y:.3},{x:4.7,y:6.1}],[{x:3.5,y:3.5},{x:.5,y:.5}],[{x:6.9,y:.1},{x:.1,y:8.9}]])
+    assert.deepEqual(new Set(ids(a,b)),new Set(ids(b,a)),'reverse strokes cross the same cells');
+}
+// F8: two off-route taps leave garden 22 15 cuts for a bed that needs 16; one leaves 16 for 16.
+{
+  const s=create(22); dig(s,62);
+  assert.equal(plan.cutsNeeded(s),16); assert.equal(s.remaining,16);
+  dig(s,61);
+  assert.ok(plan.cutsNeeded(s)>s.remaining,'garden 22 is lost after two off-route cuts');
+  const fresh=create(1); assert.equal(plan.cutsNeeded(fresh),3);
+  for (const i of [24,31,38]) dig(fresh,i);
+  assert.equal(plan.cutsNeeded(fresh),0);
+}
+// F3: "too little water" waits until the hillside has settled. Garden 22's par route and the 2026-12-07 daily flower
+// late and are never told to replant; the 2029-05-27 cheapest route starves two beds and is told.
+{
+  const watch=(s,drags)=>{
+    const w=plan.thirstWatch(); let last=0, warned=null;
+    for (const d of drags) for (const i of d) if (dig(s,i)) { last=s.ticks; for (let k=0;k<3;k++) tick(s); }
+    const joined=s.beds.every(b=>plan.wetNetwork(s).has(b));
+    for (let k=0; k<2700 && !s.won; k++) { tick(s); if (warned===null && w.check(s,joined,last)) warned=s.ticks; }
+    return {won:s.won, warned};
+  };
+  const late=watch(create(22),parOf(22).drags);
+  assert.ok(late.won && late.warned===null,'garden 22 par flowers without a replant warning');
+  const today=watch(create(10,'2026-12-07'),parOf(10,'2026-12-07').drags);
+  assert.ok(today.won && today.warned===null,'the 2026-12-07 daily flowers without a replant warning');
+  const starving=watch(create(1,'2029-05-27'),plan.routes(create(1,'2029-05-27')).drags);
+  assert.ok(!starving.won && starving.warned!==null,'a starving route is still told to replant');
 }
 
 // Par: the fewest cuts of a planned route that the rules confirm flowers every bed.

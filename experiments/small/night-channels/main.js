@@ -1,7 +1,7 @@
 import { create, dig, tick, GARDENS } from './sim.js';
 import { render, geometry } from './render.js';
-import { stroke } from './stroke.js';
-import { par as findPar, wetNetwork, PARS } from './plan.js';
+import { stroke, crossed } from './stroke.js';
+import { par as findPar, wetNetwork, PARS, cutsNeeded, thirstWatch } from './plan.js';
 import { t, lang, apply, setLang } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { withSrc } from '../../kit/friend.js';
@@ -35,7 +35,9 @@ function today() {
 function load() {
   const raw = readJson(key, null);
   const completed = raw?.completed === true;
-  const unlocked = Number.isInteger(raw?.unlocked) ? Math.max(1, Math.min(GARDENS, raw.unlocked)) : 1;
+  let unlocked = Number.isInteger(raw?.unlocked) ? Math.max(1, Math.min(GARDENS, raw.unlocked)) : 1;
+  // A garden with a saved best was won, so the one after it is open even if the unlock write failed (review F9).
+  for (const n of Object.keys(readBests()).map(Number)) if (Number.isInteger(n) && n >= 1 && n <= GARDENS) unlocked = Math.max(unlocked, Math.min(GARDENS, n + 1));
   return { unlocked: completed ? Math.max(unlocked, 11) : unlocked, completed, sound: raw?.sound !== false };
 }
 let saved = load();
@@ -46,6 +48,12 @@ function readBests() {
   const raw = readJson(bestKey, {});
   const out = {};
   for (const [k, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) if (Number.isInteger(v) && v >= 0) out[k] = v;
+  return out;
+}
+// Two tabs each hold their own copy: merging keeps the fewer cuts per garden from both, so neither erases the other.
+function lowest(...all) {
+  const out = {};
+  for (const bests of all) for (const [k, v] of Object.entries(bests)) out[k] = Math.min(v, out[k] ?? Infinity);
   return out;
 }
 function bestOn(date) {
@@ -64,7 +72,9 @@ function store(soundChanged = false) {
   saved.unlocked = Math.max(saved.unlocked, disk.unlocked);
   saved.completed ||= disk.completed;
   if (!soundChanged && !saveFailed) saved.sound = disk.sound;
-  reportSave(writeJson(key, saved));
+  const ok = writeJson(key, saved);
+  reportSave(ok);
+  return ok;
 }
 // A slow river bed under the gardens (beads lab-13r); the device-wide Music switch silences it, Sound silences all.
 const audio = sound({ on:() => saved.sound, music: { preset: 'river', bpm: 66, key: -1, volume: 0.9 } });
@@ -92,11 +102,13 @@ let level = saved.unlocked, day = null, state = create(level), screen = 'play';
 let pointer = null, previous = null, lastSound = -Infinity, line = null;
 let elapsed = 0, carry = 0, lastFrame = null, blooms = 0, clock = 0;
 let touched = false, connected = false, lastCutTick = 0, lastCutAt = -Infinity, hurry = false;
-let wet = new Set(), effects = [], shared = '', status = '', wonAt = null;
+let wet = new Set(), bloomed = new Set(), effects = [], shared = '', status = '', wonAt = null;
 // A short buzz where the phone has one (Android); silent elsewhere.
 const buzz = pattern => { try { if (!reduced.matches) navigator.vibrate?.(pattern); } catch {} };
 const show = screens(['paused','selection'], name => {
   screen = name;
+  // hidden follows the cards, so the kit sees no open dialog and hands focus to the board after a key press (review F16).
+  get('paused').hidden = name !== 'paused'; get('selection').hidden = name !== 'selection';
   const modal = name === 'paused' || name === 'selection';
   document.querySelector('main').inert = modal;
   get('pause').hidden = name === 'won';
@@ -166,7 +178,7 @@ function update() {
   result.classList.toggle('won', state.won);
   if (state.won) result.textContent = p === null ? t('wonPar', { n: spent, par: '–' })
     : spent < p ? t('underPar', { n: spent, d: p - spent }) : t('wonPar', { n: spent, par: p });
-  else if (state.remaining === 0 && isolatedBed()) result.textContent = t('isolated');
+  else if (state.remaining === 0 ? isolatedBed() : touched && cutsNeeded(state) > state.remaining) result.textContent = t('isolated');
   else if (said && performance.now() < saidUntil) result.textContent = t(said);
   else if (thirsty()) result.textContent = t('thirsty');
   else if (state.remaining === 0 && !hurry) result.textContent = t('waitOrReplant');
@@ -184,8 +196,10 @@ function say(word) {
   setTimeout(() => { if (performance.now() >= saidUntil) update(); }, 1650);
 }
 // Every bed is joined to a spring and 25 seconds of game time passed after the last cut, yet a bed never started.
+// Once water has stopped spreading (plan.js thirstWatch), not while it still runs down a long channel.
+const thirst = thirstWatch();
 function thirsty() {
-  return connected && !state.won && state.ticks - lastCutTick > 30 * 25 && state.beds.some(i => state.cells[i].growth === 0);
+  return thirst.check(state, connected, lastCutTick);
 }
 function words() {
   apply(); keyTip.update();
@@ -215,7 +229,7 @@ function start(n, date = null) {
   lift();
   level = n; day = date; state = create(n,date); touched = false; blooms = 0;
   elapsed = carry = 0; lastFrame = null; connected = false; lastCutTick = 0; lastCutAt = -Infinity; hurry = false;
-  wet = new Set(); effects = []; shared = ''; wonAt = null;
+  wet = new Set(); bloomed = new Set(); effects = []; shared = ''; wonAt = null; thirst.reset();
   connected = state.beds.every(i => wetNetwork(state).has(i));
   show('play'); audio.release(); audio.unlock();
   if (!reduced.matches) { canvas.classList.remove('fresh'); void canvas.offsetWidth; canvas.classList.add('fresh'); }
@@ -232,10 +246,10 @@ function win() {
   } else {
     saved.unlocked = Math.max(saved.unlocked, Math.min(GARDENS, level + 1));
     if (level === 10) saved.completed = true;
-    store();
-    gardenBests = { ...readBests(), ...gardenBests };
+    const unlockSaved = store();
+    gardenBests = lowest(readBests(), gardenBests);
     gardenBests[level] = Math.min(spent, gardenBests[level] ?? Infinity);
-    reportSave(writeJson(bestKey, gardenBests));
+    reportSave(writeJson(bestKey, gardenBests) && unlockSaved);
   }
   rec.event('garden-complete', { garden: level, daily: Boolean(day), cuts: spent, budget: state.budget, par: parNow() });
   if (day) rec.event('daily-finished', { cuts: spent, par: parNow() });
@@ -254,10 +268,10 @@ function back() {
   show(state.won ? 'won' : 'play'); audio.release(); audio.unlock(); update();
   get(state.won ? 'next' : 'pause').focus({preventScroll:true});
 }
+// Looking at the list leaves the run open: Back returns to it, and start() ends it when another garden opens (review F4).
 function choose() {
-  recEnd(state.won ? 'won' : state.remaining === 0 ? 'lost' : 'quit');
   lift(); audio.hold();
-  gardenBests = { ...readBests(), ...gardenBests };
+  gardenBests = lowest(readBests(), gardenBests);
   const list = get('levels');
   list.replaceChildren();
   for (let i=1; i<=GARDENS; i++) {
@@ -295,10 +309,11 @@ async function share() {
       return;
     }
   } catch (e) { if (e?.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(text); } catch { /* The line is still in window.lastShare for the check. */ }
-  shared = t('copied');
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch { /* The line is still in window.lastShare for the check. */ }
+  shared = t(copied ? 'copied' : 'copyFailed');
   update();
-  rec.event('daily-shared', { cuts: state.budget - state.remaining, copied: true });
+  if (copied) rec.event('daily-shared', { cuts: state.budget - state.remaining, copied: true });
 }
 const tap = fn => () => { feel.button(); fn(); };
 get('daily').onclick = get('pickDaily').onclick = tap(() => start(10,today()));
@@ -312,7 +327,11 @@ get('sound').onclick = () => {
   saved.sound = !saved.sound;
   store(true); update(); feel.button();
 };
-get('lang').onclick = () => { setLang(lang() === 'tr' ? 'en' : 'tr'); words(); feel.button(); };
+get('lang').onclick = () => {
+  setLang(lang() === 'tr' ? 'en' : 'tr'); words(); feel.button();
+  // An address that names a language names the one on screen, so a reload keeps the switch (review F22).
+  try { const u = new URL(location.href); if (u.searchParams.has('lang')) { u.searchParams.set('lang', lang()); history.replaceState(history.state, '', u); } } catch {}
+};
 onLeave(pause);
 addEventListener('keydown', e => {
   if (!isPauseKey(e)) { keyDig(e); return; }
@@ -381,19 +400,7 @@ function trace(event) {
   const segment = clippedStroke(previous || point, point);
   previous = point;
   if (!segment) return;
-  const [from,to] = segment;
-  let x = Math.floor(from.x), y = Math.floor(from.y);
-  const endX = Math.floor(to.x), endY = Math.floor(to.y);
-  const dx = to.x - from.x, dy = to.y - from.y;
-  const sx = Math.sign(dx), sy = Math.sign(dy);
-  cut(x,y);
-  while (x !== endX || y !== endY) {
-    const crossX = x === endX ? Infinity : (x + (sx > 0 ? 1 : 0) - from.x) / dx;
-    const crossY = y === endY ? Infinity : (y + (sy > 0 ? 1 : 0) - from.y) / dy;
-    if (crossX < crossY) x += sx;
-    else y += sy;
-    cut(x,y);
-  }
+  for (const [x,y] of crossed(...segment)) cut(x,y);
 }
 canvas.addEventListener('pointerdown', e => {
   if (screen !== 'play' || pointer !== null || e.button !== 0 || !inside(position(e))) return;
@@ -483,7 +490,8 @@ function frame(now) {
     const open = state.beds.filter(i => state.cells[i].growth >= 1);
     if (open.length > blooms) {
       blooms = open.length;
-      if (touched) feel.bloom(open.at(-1));
+      // Petals on each bed that has just flowered, not the last open bed in board order (review F18).
+      for (const i of open) if (!bloomed.has(i)) { bloomed.add(i); if (touched) feel.bloom(i); }
       update();
     } else {
       const next = hurry + '|' + thirsty();

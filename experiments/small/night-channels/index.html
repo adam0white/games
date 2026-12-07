@@ -36,14 +36,14 @@
     <small id="saveStatus" role="status"></small>
   </footer>
 </main>
-<div class="screen" id="paused" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+<div class="screen" id="paused" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
   <section class="card">
     <div class="card-mark" aria-hidden="true">❧</div><h2 id="pauseTitle" data-i18n="paused">Paused</h2>
     <button class="primary" id="resume"><span data-i18n="resume">Resume</span> <span aria-hidden="true">▷</span></button>
     <div class="secondary"><button id="gardens" data-i18n="gardens">Gardens</button><button id="sound" aria-pressed="true">Sound on</button><button id="music" aria-pressed="true">Music on</button><button id="lang"></button></div>
   </section>
 </div>
-<div class="screen" id="selection" role="dialog" aria-modal="true" aria-labelledby="listTitle">
+<div class="screen" id="selection" hidden role="dialog" aria-modal="true" aria-labelledby="listTitle">
   <section class="card">
     <div class="card-mark" aria-hidden="true">❧</div><h2 id="listTitle" data-i18n="theGardens">The gardens</h2>
     <div id="levels" aria-label="Select a garden" data-i18n-aria="selectGarden"></div>

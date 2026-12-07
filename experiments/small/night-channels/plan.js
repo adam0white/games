@@ -14,6 +14,43 @@ export function wetNetwork(s) {
   for (const i of seen) for (const n of neighbours(s, i)) if (open(s.cells[n])) seen.add(n);
   return seen;
 }
+// Fewest new cuts that could still join every bed: the largest, over the beds, of the cheapest path from the wet
+// network (a shared trench is counted once, so this is a lower bound). Infinity when stone walls a bed off.
+export function cutsNeeded(s) {
+  const cost = Array(s.cells.length).fill(Infinity), queue = [];
+  for (const i of wetNetwork(s)) { cost[i] = 0; queue.push(i); }
+  while (queue.length) {
+    const i = queue.shift();
+    for (const m of neighbours(s, i)) {
+      const c = s.cells[m];
+      if (c.kind === 'rock') continue;
+      const step = open(c) ? 0 : 1;
+      if (cost[i] + step >= cost[m]) continue;
+      cost[m] = cost[i] + step;
+      if (step) queue.push(m); else queue.unshift(m);
+    }
+  }
+  return Math.max(0, ...s.beds.map(b => cost[b]));
+}
+// Water stored on the hillside, in the channels and in the soil.
+export const stored = s => s.cells.reduce((v, c) => v + c.water + c.moisture, 0);
+// "Too little water reaches a bed" only once that is shown: every bed is joined, 25 s passed since the last cut, a bed
+// has not started, and the hillside has settled (it gained under 0.1 of water in the last 3 s). Water still running
+// down a long channel keeps the store growing, so a slow route that will flower is not told to replant (review
+// 2026-12-07 F3: garden 22's par route and the 2026-12-07 daily were told to replant and then flowered).
+export function thirstWatch() {
+  let log = [];
+  return {
+    reset() { log = []; },
+    check(s, connected, lastCutTick) {
+      const m = stored(s);
+      if (!log.length || log.at(-1).t !== s.ticks) log.push({ t: s.ticks, m });
+      while (log.length > 1 && s.ticks - log[1].t >= 90) log.shift();
+      const settled = s.ticks - log[0].t >= 90 && m - log[0].m < .1;
+      return connected && !s.won && s.ticks - lastCutTick > 30 * 25 && settled && s.beds.some(i => s.cells[i].growth === 0);
+    },
+  };
+}
 // Cheapest path (in new cuts) from the spring network to each unserved bed, nearest first.
 // climb: extra cost for a step uphill. Returns drags: each starts on the network and ends on a bed.
 export function routes(s, { climb = 2 } = {}) {
