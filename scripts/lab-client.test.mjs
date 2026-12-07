@@ -8,8 +8,10 @@ import { readFileSync } from 'node:fs';
 function page() {
   const store = (m = new Map()) => ({ getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), m });
   const el = () => {
-    const e = { style: {}, children: [], attrs: {}, isConnected: true, textContent: '', listeners: {},
-      append(...c) { e.children.push(...c); }, remove() { e.removed = true; }, setAttribute(k, v) { e.attrs[k] = v; },
+    // checkVisibility: shown unless it or a card around it has hidden set (kit/lab.js records only once a notice was shown).
+    const e = { style: {}, children: [], attrs: {}, isConnected: true, textContent: '', listeners: {}, hidden: false, parent: null,
+      checkVisibility() { for (let x = e; x; x = x.parent) if (x.hidden) return false; return e.isConnected; },
+      append(...c) { for (const x of c) if (x && typeof x === 'object') x.parent = e; e.children.push(...c); }, remove() { e.removed = true; }, setAttribute(k, v) { e.attrs[k] = v; },
       addEventListener(t, f) { e.listeners[t] = f; }, querySelector: () => null };
     return e;
   };
@@ -522,4 +524,44 @@ test('records between runs past BETWEEN_MAX are counted, and the count goes out 
   const again = between().filter(r => r.data.events[0].type === 'between-dropped');
   assert.equal(again.length, 2, 'a start with no new drop sends nothing; a new drop sends the new total');
   assert.deepEqual(again[1].data.events[0].data, { n: 6 });
+});
+
+// lab-7rr (2026-12-02): a daily link started play and hid the menu, then the notice went onto the hidden menu; the run
+// was recorded with no notice in sight. Recording now waits until a notice has been shown (laid out and not hidden).
+test('nothing is recorded while the notice has never been shown; a run begun behind it stays dark (lab-7rr)', async () => {
+  page();
+  const { lab } = await load();
+  const up = await server(() => [200]);
+  const queue = () => JSON.parse(localStorage.getItem('hf-lab-kit-queue') ?? '[]');
+  // Night Bells before the fix: play starts at load, then the notice goes onto the menu card, which is hidden.
+  const bells = lab('night-bells', { fetch: up.fetch }), menu = document.createElement('div');
+  bells.start({ daily: 'd' }); menu.hidden = true; bells.notice(menu);
+  bells.event('daily-finished', { score: 3 }); bells.end('lost', { score: 3 });
+  assert.equal(bells.on, false, 'not on while the notice was never shown');
+  // The player is back on the menu: the notice is shown now, but the run begun behind it is still not sent.
+  menu.hidden = false; assert.equal(bells.on, true, 'on once the notice is shown');
+  bells.start({ daily: 'd' }); bells.end('won', { score: 9 });
+  await settle(() => up.seen.length >= 2);
+  assert.deepEqual(up.seen.map(r => r.kind).sort(), ['events', 'run']);
+  assert.equal(up.seen.find(r => r.kind === 'run').data.summary.score, 9, 'only the run started after the notice was shown');
+  assert.equal(queue().length, 0);
+  // Shown once, it stays shown for the page load: a run started from the menu, which hides it, records.
+  menu.hidden = true; bells.start({}); bells.end('won', { score: 1 });
+  await settle(() => up.seen.length >= 4);
+  assert.equal(up.seen.filter(r => r.kind === 'run').length, 2);
+});
+
+test('a game that starts play before its notice records when the notice is in sight, not when it is hidden (lab-7rr)', async () => {
+  page();
+  const { lab } = await load();
+  const up = await server(() => [200]);
+  // Podwire and Splitlight start at load and put the notice in their footer, which is shown during play.
+  const shown = lab('night-podwire', { fetch: up.fetch });
+  shown.start({ plate: 1 }); shown.notice(document.createElement('div')); shown.end('won', {});
+  await settle(() => up.seen.length >= 2);
+  assert.deepEqual(up.seen.map(r => r.game + ':' + r.kind).sort(), ['night-podwire:events', 'night-podwire:run']);
+  const hidden = lab('night-bells', { fetch: up.fetch }), card = document.createElement('div'); card.hidden = true;
+  hidden.start({}); hidden.notice(card); card.hidden = false; hidden.end('won', {});
+  await new Promise(done => setTimeout(done, 300));
+  assert.equal(up.seen.filter(r => r.game === 'night-bells').length, 0, 'started behind a hidden notice: dark to its end');
 });

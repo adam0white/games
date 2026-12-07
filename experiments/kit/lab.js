@@ -170,7 +170,7 @@ export function lab(game, options = {}) {
   // A browser driven by automation (navigator.webdriver: Playwright, WebDriver) is an agent run even without the query (lab-vy3).
   let agent = false, driven = false; try { agent = new URLSearchParams(location.search).get('labRunSource') === 'agent'; driven = globalThis.navigator?.webdriver === true; } catch {}
   const eventsOff = `hf-lab-events-off:${game}`, overrideKey = `hf-lab-privacy-override:${game}`;
-  let noticed = false, run = null, between = 0, betweenDropped = 0, droppedSent = 0;
+  let noticed = false, shown = false, run = null, between = 0, betweenDropped = 0, droppedSent = 0;
   // The channel tags of the link this page was opened with (friend.js: ?src= and ?via=, letters only), in every record's env
   // (stranger playtests, 2026-12-07: the gate counts new browsers by the channel that brought them). Nothing else of the address.
   let tags = { src: '', via: '' }; try { tags = noteArrival(globalThis.location?.href, storage.localStorage); } catch {}
@@ -179,16 +179,35 @@ export function lab(game, options = {}) {
   // A styled notice (below) without options.lang follows the page's <html lang>, so a page that translates itself still gets its words.
   const say = key => { let l = 'en'; try { if (typeof options.lang === 'function') l = String(options.lang() || '').slice(0, 2).toLowerCase(); else if (style || quiet) l = String(document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); } catch {} return (WORDS[l] ?? WORDS.en)[key] ?? (STYLE_WORDS[l] ?? STYLE_WORDS.en)[key]; };
   const made = { notices: [], toggles: [], styled: [] };
+  // The notice has been shown: one of this page's notices was laid out and not hidden (display: none on it or a card
+  // around it, visibility: hidden) at some moment since notice(). On the page is not enough (lab-7rr, 2026-12-02: a daily
+  // link started play and hid the menu, then the notice went onto the hidden menu and the run was recorded with no notice
+  // in sight). Once true it stays true for the page load, so a menu hidden for play keeps recording on. Layout is read
+  // only until then. A notice that was laid out and hidden again in the same task (never painted) still counts: a page
+  // that starts play from a link for a returning player does that (Sling, Flock), and its first visit stops on the menu.
+  const visible = p => { try {
+    if (!p?.isConnected) return false;
+    if (typeof p.checkVisibility === 'function') return p.checkVisibility({ visibilityProperty: true });
+    return typeof p.getClientRects === 'function' && p.getClientRects().length > 0 && globalThis.getComputedStyle?.(p).visibility !== 'hidden';
+  } catch { return false; } };
+  const seen = () => noticed && (shown || (shown = made.notices.some(visible)));
+  // Looked at once a frame until it is true, so a notice in sight when a Start button hides it has already counted.
+  let looking = false;
+  const look = () => { try {
+    if (seen() || looking || typeof requestAnimationFrame !== 'function') return; looking = true;
+    const again = () => { try { if (seen() || !made.notices.some(n => n.isConnected)) { looking = false; return; } requestAnimationFrame(again); } catch { looking = false; } };
+    requestAnimationFrame(again);
+  } catch {} };
   let style = NOTICE_STYLES.includes(options.notice) ? options.notice : '';
   let quiet = false, counted = false;
   try { const q = new URLSearchParams(location.search).get('notice'); if (q === '0') { style = ''; counted = true; } else if (q === 'quiet') { quiet = counted = true; } else if (NOTICE_STYLES.includes(q)) { style = q; counted = true; } } catch {}
 
-  // Recording is on when the notice is on the page, nobody switched it off, the browser sends no
+  // Recording is on when the notice has been shown on the page (seen(), below), nobody switched it off, the browser sends no
   // Do Not Track or Global Privacy Control signal (unless the player switched recording on here),
   // and the page is not a local development copy (a check can allow that with hf-lab-send-localhost).
   const override = () => get('localStorage', OVERRIDE_ALL) === '1' || get('localStorage', overrideKey) === '1';
   const on = () => { try {
-    return noticed && allowed() &&
+    return seen() && allowed() &&
       (!local() || options.fetch !== undefined || get('localStorage', 'hf-lab-send-localhost') === '1');
   } catch { return false; } };
   const player = () => { const old = get('localStorage', PLAYER); if (isHex(old)) return old; const id = hex(); set('localStorage', PLAYER, id); return isHex(get('localStorage', PLAYER)) ? id : null; };
@@ -572,7 +591,11 @@ export function lab(game, options = {}) {
         background: 'rgba(16,16,16,.86)', color: '#fff', opacity: '1', zIndex: '2147483000', textAlign: 'left', boxShadow: '0 2px 10px rgba(0,0,0,.35)' });
       made.styled.push(p); syncs.add(() => drawStyled(p));
     } else p.append(say('notice') + ' ', privacyLink());
-    parent.append(p); noticed = p.isConnected; made.notices.push(p); watch(); if (noticed) trace(); signalOnly(); drain().catch(() => {}); return p;
+    parent.append(p); made.notices.push(p); noticed = p.isConnected;
+    // A run the page started before its first notice (a game that starts play at load) keeps recording only if the
+    // notice is in sight now; one started behind a hidden notice stays dark to its end.
+    if (open() && run.unseen) { run.unseen = false; if (!seen()) { run.dark = true; run.info = null; run.events = []; run.trace = []; run.eventBytes = 0; run.traceBytes = 0; } }
+    look(); watch(); if (noticed) trace(); signalOnly(); drain().catch(() => {}); return p;
   } catch { return null; } };
   self.toggle = parent => { try {
     const label = document.createElement('label'), input = document.createElement('input');
@@ -610,8 +633,10 @@ export function lab(game, options = {}) {
     // A run that starts while the player has recording off (or under a privacy signal with no tick) stays dark: nothing of
     // it is kept or sent, even if recording comes back on before it ends. Switching off marks the open run dark too. The
     // next start() records again.
-    const dark = !allowed();
-    run = { id: hex(), dark, started: Date.now(), info: dark ? null : clean(info), events: [], trace: pre, eventBytes: 0, traceBytes: size(pre), spill: false, part: 0, eventCount: 0, outcome: null, summary: null, capped: false, dropped: { events: 0, trace: preDropped } };
+    // A run that starts while the page has a notice the player has not been shown is dark too (lab-7rr); one that starts
+    // before any notice() is decided when the first notice is put on the page.
+    const unseen = !made.notices.length, dark = !allowed() || (!unseen && !seen());
+    run = { id: hex(), dark, unseen, started: Date.now(), info: dark ? null : clean(info), events: [], trace: pre, eventBytes: 0, traceBytes: size(pre), spill: false, part: 0, eventCount: 0, outcome: null, summary: null, capped: false, dropped: { events: 0, trace: preDropped } };
     pre = []; preDropped = 0;
     if (dark) { run.trace = []; run.traceBytes = 0; }
     if (run.traceBytes > PART_BYTES) part(false);

@@ -330,10 +330,14 @@ function drawAlbum(){const c=$('album'),q=c.getContext('2d');c.width=640;c.heigh
   text(q,String(sh.points),0,64,22,'#d35f51');q.restore();});}
 // Paint after the first surface is ready, including a fresh WebKit context.
 requestAnimationFrame(drawHero);
-if(COLD)coldStart();
+// A first visit by a daily link opens on the menu with the daily chosen (below), not on the cold-start booth (lab-7rr).
+const firstDaily=query.get('daily')==='1'&&!(save.runs>0||boothSave.runs>0);
+if(COLD&&!firstDaily)coldStart();
 function frame(now){const dt=Math.min((now-last)/1000,.1);last=now;if(mode==='play'){clock+=dt;acc+=dt;while(acc>=DT){tick();acc-=DT;}}if(game!=='classic')springStep(dt);flash=Math.max(0,flash-dt*3.5);shake=Math.max(0,shake-dt*20);particles=particles.filter(p=>{p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=190*dt;return p.life>0;});draw();requestAnimationFrame(frame);}requestAnimationFrame(frame);
 // Read-only snapshots for browser assertions; no state setters or shortcuts. In the booth, `state.x`/`state.y` are
 // the head's width and opening (the first face) and `state.elapsed` its play clock, as in the classic rounds.
 function boothView(){if(!b)return null;const v=structuredClone(b);delete v.rungs;return {...v,x:b.faces[0].w,y:b.faces[0].o,elapsed:b.elapsed,likeness:likeness(b),target:targetNow(b,0),visible:portraitVisible(b)};}
 window.faceShiftState=()=>({mode,game,state:game==='classic'?(s?structuredClone(s):null):boothView(),score:game==='classic'?total:b?.score??0,cleared,shots:game==='classic'?allShots.length:b?.shots.filter(x=>!x.missed).length??0,reach:85,center:{x:cx,y:cy+75*unit},faces:b?faceSpots().map(f=>({...f})):null,dragging:!!pad.touch,effects:{flash,shake,particles:particles.length},hint:help.shown,audio:!!snd.ctx,saved:structuredClone(save),booth:structuredClone(boothSave),daily:readJson(DAILY_KEY),lang:lang(),day:today()});
-if(query.get('daily')==='1')$('daily').click();
+// A daily link starts the daily at once only for a player who has played here. A first visit stays on the menu with the
+// daily chosen, the switch beside the notice, and the Daily button as its Start (lab-7rr, as Seed Sling since PR 703).
+if(firstDaily){rec.toggle($('menu').firstElementChild);$('daily').focus({preventScroll:true});}else if(query.get('daily')==='1')$('daily').click();
