@@ -73,3 +73,13 @@ test('refused: a foreign or missing Origin on POST, a wrong type, a long body, b
   assert.equal((await call(env, req(null, { method: 'DELETE' }))).status, 405);
   assert.equal((await read(env)).body.total, 1);
 });
+
+// Review 2026-12-07 F12: a request stamped before midnight UTC that arrives after the new day's first one.
+test('a late request from the day before neither counts nor erases the new day\'s limits', () => {
+  const sql = fakeSql(), q = { code: 'de', page: '/', cur: 'en' };
+  for (let i = 0; i < LANGREQ.perAddress; i++) assert.equal(langAdd(sql, q, '2026-12-02', 'who1').counted, true);
+  assert.equal(langAdd(sql, q, '2026-12-02', 'who1').counted, false, 'B is full for this address');
+  assert.equal(langAdd(sql, q, '2026-12-01', 'who1').counted, false, 'a delayed day A request is not counted');
+  assert.equal(langAdd(sql, q, '2026-12-02', 'who1').counted, false, 'and B is still full afterwards');
+  assert.equal(langRead(sql).total, LANGREQ.perAddress);
+});

@@ -78,8 +78,9 @@ Guards:
   address cannot spend the day's 2000. Over it: 429 `{ error: 'busy' }`. For this count the board keeps, with a number,
   for that UTC day only, an HMAC-SHA-256 (128 bits, `core.mjs keyedTag`) of the SHA-256 of `board:<game>:<day>:<address
   key>` under a random key the board makes for that day (`day_key`) and deletes at midnight UTC with the day's rows.
-  Without the key the stored value cannot be matched to an address by trying addresses (owner decision 2026-12-02,
-  lab-0wh0; until then it was the plain SHA-256, which could). Every stored address value below is keyed the same way.
+  Once the key is deleted the stored value cannot be matched to an address by trying addresses (owner decision 2026-12-02,
+  lab-0wh0; until then it was the plain SHA-256, which could). On the same day the key is in the same storage, so a copy
+  of that storage can still test an address: a short-lived pseudonym, not protection against a database leak (review 2026-12-07). Every stored address value below is keyed the same way.
 - Retention (2026-12-02). Rows kept "for that UTC day only" (`seen`, `newby`, a daily board's people and feed, a club's
   scores, `club:count`'s and `lang-requests`' address hashes, and since 2026-12-02 each object's `day_key`) are deleted by the object's alarm at midnight UTC, and used
   tickets and removed ids (`done`, `gone`) after `RUN.hours`, with no further traffic (`board.mjs daySweep`, `armDays`).
@@ -148,8 +149,9 @@ Sockets present when a round is created are its participants; arrivals during a 
 positions, and join the next round. Departures leave the participant set.
 
 Guards: Origin must be the game site or allowed localhost Origin, including on upgrades. Non-GET
-gets 405; a GET without WebSocket Upgrade gets 426. `PER_IP` limits upgrades to 6 per minute per
-address per Cloudflare location, using `room:<address>` apart from model and board keys. A limiter
+gets 405; a GET without WebSocket Upgrade gets 426. `TABLE_JOIN` limits upgrades to 60 per minute per
+address per Cloudflare location, using `room:<address>` apart from table keys (until 2026-12-07 it was `PER_IP`'s 6, so the
+seventh phone on one Wi-Fi was refused from an eight-seat race; each room still caps its own sockets). A limiter
 failure refuses with 429; an unavailable room gives 503. A ninth socket upgrades then closes with
 code 4001. Since 2026-12-01 (security review: eight silent sockets filled Quick Race), a race
 socket that has not sent `hi` within 15 s is closed with 1008 at the next arrival or Ready alarm (not by a timer of its
@@ -176,7 +178,7 @@ never echoed. Race frames are ignored in a relay room; relay frames are ignored 
 30 frames (the race keeps 12); the 31st closes the socket with 1008. `k` is a 16-40 character seat key from the page's
 sessionStorage: a new socket with the key of a connected one closes the old one with 4003 and takes its slot, so a phone
 whose old socket has not timed out is not refused as full. The key lives only in the socket attachment and disappears
-with the socket. The same `PER_IP` limit (6 upgrades a minute, `room:<address>`), Origin check, `you`/`join`/`leave`
+with the socket. The same `TABLE_JOIN` limit (60 upgrades a minute, `room:<address>`), Origin check, `you`/`join`/`leave`
 frames and observability apply. Nothing is written to SQLite or logged; the frames are game inputs (integers), not text.
 Tests: `test/relay.test.mjs`, including a full Thumb Duel match through the class with a cut and a stale-seat return.
 
@@ -237,14 +239,15 @@ A club is a small private board for a group of friends on a daily game, shared b
 | `GET /lab-api/club/<CODE>` | `{ name, members, day, rows: [{ g, n, s }] }`: today's best per member per game. No keys, no ids |
 | `POST /lab-api/club/<CODE>` `{ join: k }` or `{ leave: k }` | join (409 when full, 404 when no such club) or leave |
 | `POST /lab-api/club/score` `{ g, id, n, s, r, c: [[CODE, k], ...] }` | `{ kept, gone }`: copies one public daily score to the player's clubs |
-| `POST /lab-api/club/remove` `{ id, c: [CODE, ...] }` | takes that public board id's rows off those clubs |
+| `POST /lab-api/club/remove` `{ id, c: [CODE, ...] }` | takes that public board id's rows off those clubs; 503 if any club did not answer (since 2026-12-07; the page keeps the id and asks again) |
 
 **Storage.** Each club is one `Board` Durable Object named `club:<CODE>`, with its own tables (`club_meta`, `club_members`,
 `club_scores`); no new class, so no migration. A board name cannot contain `:`, so `/lab-api/board/` never reaches a club,
 and the board functions never run on one. Stored: the club name as typed (tidied as board names, 24 characters, a rude
 name becomes "Friends"), each member's random key (made on the device; it is the only thing that lets that device post,
 and it is never returned), and for today only each member's best score per game with the name they shared and their public
-board id (kept so that "stop sharing" can take the row away). No address. One more object, `club:count`, counts clubs
+board id (kept so that "stop sharing" can take the row away), and the public board ids that stopped sharing today
+(`club_gone`, since 2026-12-07, deleted at midnight UTC), so a copy vouched for before the removal cannot put the row back. No address. One more object, `club:count`, counts clubs
 made per UTC day, and per address: a keyed hash of `club:<day>:<address key>` (as on boards) with a number, for that UTC day only.
 
 **Where a score comes from.** A score reaches a club only after the same run was accepted on the game's public daily
@@ -374,7 +377,8 @@ bots on the river), no new paid service (one more instance of an existing Durabl
 - Stored, in the `DailyCounter` class's instance named `river` (no migration): the week and its total; per player a
   SHA-256 of `river:<week>:<board id>` (cut to 128 bits) with their metres and last time, deleted when the week turns;
   tickets (a run id, a time and a keyed hash of `river:<day>:<address key>`, as on boards) for 2 hours (6 until
-  2026-12-01). No name, no address, no board id. The object's alarm (`riverSweep`) deletes tickets when their two hours
+  2026-12-01). No name, no address, no board id. The hash has no secret: whoever holds both the river's and the board's
+  storage can match a river row to a board row (review 2026-12-07; an independent id needs a Lantern change). The object's alarm (`riverSweep`) deletes tickets when their two hours
   are up, the week's rows when it turns and the past day's key at midnight UTC (`daySweep`), also when nobody plays (until 2026-12-01 they went only at the next start, read or post).
 - Per address (2026-12-01): one address holds at most 4 open tickets (`RIVER.perAddress`); a fifth start drops that
   address's oldest. A board id is made on the phone, so the no-overlap rule per player does not bound a sender with many

@@ -24,8 +24,11 @@ const GIVE_UP_MS = 12000; // kit/room.js retries forever; after this long with n
 export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers = globalThis }) {
   let t = null, code = '', mode = '', key = null, pair = null, seat = null, game = 0, seed = 0, log = [], seats = [null, null];
   let status = 'off', priv = null, pub = null, picks = {}, gen = 1, deriving = false, giveUp = null, ready = false;
-  let votes = { stop: 0, more: 0, finish: 0 }, nudges = 0, emojis = [], fill = null, fillGen = 0, argues = {}, club = null, go = null, doing = null, arg = null;
+  let votes = { stop: 0, more: 0, finish: 0 }, nudges = 0, emojis = [], fill = null, fillFor = '', fillGen = 0, argues = {}, club = null, go = null, doing = null, arg = null;
   let sentAt = [], lastChat = 0, chatTimer = null;
+  // session: raised at each table opened. A key exchange that awaits WebCrypto writes nothing once the phone has moved to
+  // another table (review 2026-12-07: it could save the old pair under the new code and delete the new table's half).
+  let session = 0;
   const fresh = () => { picks = {}; gen = 1; votes = { stop: 0, more: 0, finish: 0 }; nudges = 0; emojis = []; fillGen = 0; argues = {}; club = null; go = null; arg = null; };
   // After a reload the list holds what this phone already sent: carry on from there.
   const adopt = () => { if (seat === null || !key) return; const v = read(); votes = { ...v.votes[seat] }; nudges = Math.max(nudges, v.nudges[seat]); if (emojis.length < v.emojis[seat]) emojis = Array(v.emojis[seat]).fill(0); fillGen = Math.max(fillGen, v.fillGen[seat]); for (const [n, a] of Object.entries(v.argues)) if (a[seat]) argues[n] ??= a[seat]; club ??= v.club[seat]; };
@@ -37,23 +40,29 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
 
   // Pairing: this phone's half of the key exchange, kept per table code so a reload can finish the exchange.
   async function half() {
-    const kept = store.keys().keys[code];
+    const mine = session, c = code, kept = store.keys().keys[c];
     let kp = null;
     if (kept) try { const p = await subtle().importKey('jwk', kept.jwk, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']); const j = { ...kept.jwk }; delete j.d; j.key_ops = []; const q = await subtle().importKey('jwk', j, { name: 'ECDH', namedCurve: 'P-256' }, true, []); kp = { privateKey: p, publicKey: q }; } catch { kp = null; }
     if (!kp) {
       kp = await subtle().generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
-      store.saveKeys(code, await subtle().exportKey('jwk', kp.privateKey));
+      const jwk = await subtle().exportKey('jwk', kp.privateKey);
+      if (mine !== session) return;
+      store.saveKeys(c, jwk);
     }
-    priv = kp.privateKey; pub = new Uint8Array(await subtle().exportKey('raw', kp.publicKey)).slice(1);
+    const raw = new Uint8Array(await subtle().exportKey('raw', kp.publicKey)).slice(1);
+    if (mine !== session) return;
+    priv = kp.privateKey; pub = raw;
   }
   async function derive(view) {
     if (deriving || key) return; deriving = true;
+    const mine = session, c = code;
     try {
       const theirs = await subtle().importKey('raw', Uint8Array.of(4, ...view.pubs[1 - seat]), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
       const shared = new Uint8Array(await subtle().deriveBits({ name: 'ECDH', public: theirs }, priv, 256));
+      if (mine !== session) return;
       key = net.pairKey(shared, view.pubs[0], view.pubs[1]);
-      pair = store.savePair({ id: net.pairId(key), key: net.toHex(key), code, at: Date.now() });
-      store.saveKeys(code, null);
+      pair = store.savePair({ id: net.pairId(key), key: net.toHex(key), code: c, at: Date.now() });
+      store.saveKeys(c, null);
       mode = 'pair';
     } catch { status = 'failed'; } finally { deriving = false; }
     step();
@@ -68,7 +77,7 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
     if (key && seat !== null && Object.keys(view.locks).some(r => view.locks[r][seat] && !picks[r])) picks = { ...net.ownPicks(view, { seat, salt: store.salt(), t: ctx() }), ...picks };
     if (key && seat !== null) gen = Math.max(gen, view.gens[seat] || 0, 1);
     if (t && !t.waiting && bothSeated() && status === 'live') {
-      const mine = { seat, key, salt: store.salt(), t: ctx(), pub, profile: key && ready && net.toWire(me()), past: key && ready && store.past ? store.past(net.pairId(key)) : null, state: doing, arg, gen, picks, votes, nudges, emojis, fill: fill && { gen: fillGen, details: fill }, argues, club, go };
+      const mine = { seat, key, salt: store.salt(), t: ctx(), pub, profile: key && ready && net.toWire(me()), past: key && ready && store.past ? store.past(net.pairId(key)) : null, state: doing, arg, gen, picks, votes, nudges, emojis, fill: fill && key && fillFor === net.toHex(key) && { gen: fillGen, details: fill }, argues, club, go };
       const now = Date.now(), isChat = x => !!x && (x[0] === net.STATE || (x[0] === net.ARG && x[2] === net.ARG_PUSH));
       sentAt = sentAt.filter(at => now - at < WINDOW_MS);
       let m = net.nextMove(view, mine);
@@ -84,7 +93,7 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
   }
 
   function open(c) {
-    leave(true);
+    leave(true); session++;
     code = c; log = []; seats = [null, null]; fresh();
     status = 'connecting';
     t = table({
@@ -150,7 +159,8 @@ export function duo({ onChange = () => {}, onPoke = () => {}, me, store, timers 
     nudge() { if (nudges >= net.NUDGE_CAP) return false; nudges++; step(); return true; },
     emoji(i) { if (emojis.length >= net.EMOJI_CAP || !(i >= 0 && i < net.EMOJIS)) return false; emojis = [...emojis, i | 0]; step(); return true; },
     // Details this player filled in for the other one (sealed; the other phone shows them as "filled in by").
-    fill(details) { fill = details; fillGen = Math.max(fillGen, read().fillGen[seat] ?? 0); step(); },
+    // The details belong to this pair's key (review 2026-12-07): after a switch to another pairing they are never sent there.
+    fill(details) { if (!key) return; fill = details; fillFor = net.toHex(key); fillGen = Math.max(fillGen, read().fillGen[seat] ?? 0); step(); },
     // Argue it out: this phone's tally for try n (sim.js cleanTally), sent once.
     argue(n, v, tally) { if (argues[n] || !(n >= 0 && n < net.ARGUE_TRIES)) return false; argues = { ...argues, [n]: { v: v | 0, push: tally.push | 0, give: tally.give | 0 } }; step(); return true; },
     // What this player is doing now (an index into net.js STATES), for the other phone's status strip.

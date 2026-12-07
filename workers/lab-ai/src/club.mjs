@@ -9,7 +9,8 @@
 //
 // What is stored: the club's name as typed (tidied), each member's random key (made on the device, never returned), and
 // for today only, each member's best score per game with the name they shared and their public board id (kept only so a
-// "stop sharing" can take the row away). No address and nothing else; a club nobody touches for CLUB.idleMs is deleted.
+// "stop sharing" can take the row away), and the public board ids that stopped sharing today (club_gone, so a late copy
+// cannot put a row back). No address and nothing else; a club nobody touches for CLUB.idleMs is deleted.
 // The count object 'club:count' keeps, for today only, a hash of (day, address) with how many clubs it made (CLUB.perAddressNew).
 //
 // A score reaches a club only after the same run was accepted on the game's public daily board: the public object's `done`
@@ -93,6 +94,8 @@ function clubTables(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS club_members (k TEXT PRIMARY KEY, t INTEGER NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS club_scores (g TEXT NOT NULL, day TEXT NOT NULL, k TEXT NOT NULL, id TEXT NOT NULL, n TEXT NOT NULL, s INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (g, day, k))');
 }
+// club_gone: a public board id that stopped sharing, with the UTC day it did; swept at midnight (board.mjs BY_DAY).
+const goneTable = sql => sql.exec('CREATE TABLE IF NOT EXISTS club_gone (id TEXT PRIMARY KEY, day TEXT NOT NULL)');
 const meta = (sql, k) => sql.exec('SELECT v FROM club_meta WHERE k = ?', k).toArray()[0]?.v ?? '';
 const setMeta = (sql, k, v) => sql.exec('INSERT INTO club_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v));
 const touch = (sql, now) => { setMeta(sql, 'touched', now); sql.exec('DELETE FROM club_scores WHERE day < ?', utcDay(now)); };
@@ -133,6 +136,8 @@ export function clubPut(sql, { g, k, id, n, s }, now) {
   if (!clubExists(sql)) return { ok: false, why: 'none' };
   if (!sql.exec('SELECT 1 FROM club_members WHERE k = ?', k).toArray().length) return { ok: false, why: 'member' };
   const day = utcDay(now);
+  goneTable(sql);
+  if (sql.exec('SELECT 1 FROM club_gone WHERE id = ? AND day >= ?', id, day).toArray().length) return { ok: false, why: 'gone' };
   touch(sql, now);
   const old = sql.exec('SELECT s FROM club_scores WHERE g = ? AND day = ? AND k = ?', g, day, k).toArray()[0];
   if (!old) sql.exec('INSERT INTO club_scores (g, day, k, id, n, s, t) VALUES (?, ?, ?, ?, ?, ?, ?)', g, day, k, id, n, s, now);
@@ -140,10 +145,14 @@ export function clubPut(sql, { g, k, id, n, s }, now) {
   else sql.exec('UPDATE club_scores SET id = ?, n = ? WHERE g = ? AND day = ? AND k = ?', id, n, g, day, k);
   return { ok: true };
 }
-/** Take a public board id's rows off this club (the player stopped sharing). Membership stays. */
-export function clubRemove(sql, id) {
+/** Take a public board id's rows off this club (the player stopped sharing). Membership stays. The id is also kept in
+ * club_gone for the rest of the UTC day (review 2026-12-07): a copy the public board vouched for before the removal can
+ * reach the club after it, and clubPut refuses that id. A copy is only ever for today, so today is long enough. */
+export function clubRemove(sql, id, now = Date.now()) {
   if (!clubExists(sql)) return { ok: true };
   sql.exec('DELETE FROM club_scores WHERE id = ?', id);
+  goneTable(sql);
+  sql.exec('INSERT INTO club_gone (id, day) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET day = excluded.day', id, utcDay(now));
   return { ok: true };
 }
 /** For the alarm: 'none' (not a club: leave the object alone), 'drop' (idle too long) or the time to look again. */
@@ -255,8 +264,11 @@ export async function handleClub(request, env, ctx = { waitUntil() {} }, deps = 
       forget(kept);
       return json(200, { kept: kept.sort(), gone: gone.sort() }, origin);
     }
-    await Promise.all(q.c.map(async c => { try { await clubObject(env, c).clubRemove(q.id); } catch (error) { console.error(error); } }));
+    // Any club that did not answer makes the whole removal a 503 (review 2026-12-07): the page keeps the id queued and asks
+    // again (Lantern's boardForget), and asking a club again is harmless.
+    let failed = 0;
+    await Promise.all(q.c.map(async c => { try { await clubObject(env, c).clubRemove(q.id, now); } catch (error) { console.error(error); failed++; } }));
     forget(q.c);
-    return json(200, { ok: true }, origin);
+    return failed ? json(503, { error: 'club' }, origin) : json(200, { ok: true }, origin);
   } catch (error) { console.error(error); return json(503, { error: 'club' }, origin); }
 }

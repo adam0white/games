@@ -81,7 +81,7 @@ test('frames: exact fields, small integers, cleaned names, a byte limit', () => 
   assert.deepEqual(tableMessage(JSON.stringify({ t: 'm', i: 0, m: [1, -2, 3] })), { t: 'm', i: 0, m: [1, -2, 3] });
   assert.deepEqual(tableMessage('{"t":"again"}'), { t: 'again' });
   for (const bad of [{ t: 'hi', n: 'A', k: 'short', v: 1 }, { t: 'hi', n: 'A', k: key('a'), v: 0 }, { t: 'hi', n: 'A', k: key('a') + '!', v: 1 }, { t: 'hi', n: 'A', k: key('a'), v: 1, x: 1 },
-    { t: 'm', i: -1, m: [1] }, { t: 'm', i: 0, m: [] }, { t: 'm', i: 0, m: [1.5] }, { t: 'm', i: 0, m: ['1'] }, { t: 'm', i: 0, m: Array(TABLE.ints + 1).fill(1) }, { t: 'm', i: TABLE.moves, m: [1] }, { t: 'm', i: 0, m: [TABLE.span + 1] },
+    { t: 'm', i: -1, m: [1] }, { t: 'm', i: 0, m: [] }, { t: 'm', i: 0, m: [1.5] }, { t: 'm', i: 0, m: ['1'] }, { t: 'm', i: 0, m: Array(TABLE.ints + 1).fill(1) }, { t: 'm', i: TABLE.moves + 1, m: [1] }, { t: 'm', i: 0, m: [TABLE.span + 1] },
     { t: 'again', x: 1 }, { t: 'other' }, [], null]) assert.equal(tableMessage(JSON.stringify(bad)), null, JSON.stringify(bad));
   assert.equal(tableMessage('not json'), null);
   assert.equal(tableMessage(JSON.stringify({ t: 'hi', n: 'é'.repeat(140), k: key('a'), v: 1 })), null, 'over the byte limit');
@@ -354,4 +354,35 @@ test('silent sockets past the hello deadline give their places up; a seated sock
   assert.equal(seated.closed, undefined, 'the seated socket stays');
   await say(room, friend, { t: 'hi', n: 'Bo', k: key('b'), v: 1 });
   assert.equal(friend.frames[0].t, 'you'); assert.equal(friend.frames[0].seat, 1);
+});
+
+// Review 2026-12-07 F15: after TABLE.moves moves the next place is TABLE.moves; the page's move there was dropped by the
+// parser, so the page waited for it forever and sent it again on every reconnect.
+test('a move past the move limit is refused once, and the page can go on', async () => {
+  ctx = context();
+  ctx.kept.set('table', { ...freshTable(2, 7, Date.now()), v: 1, seats: [{ k: key('a'), n: 'Ada' }, { k: key('b'), n: 'Ben' }], log: Array.from({ length: TABLE.moves }, (_, i) => [i % 2, 1]) });
+  const room = new Table(ctx, {}); await room.ready;
+  const Socket = socketsFor(room);
+  const ada = player(room, Socket, { getItem: () => key('a'), setItem() {} }, 'Ada');
+  ada.t.open('ABCD'); for (let i = 0; i < 4; i++) await settle();
+  assert.equal(ada.seen.states.at(-1)?.log.length, TABLE.moves, 'the page has the whole list');
+  assert.equal(ada.t.move([1]), true); for (let i = 0; i < 6; i++) await settle();
+  const refused = ctx.sockets.flatMap(ws => ws.frames).filter(f => f.t === 'refused');
+  assert.deepEqual(refused, [{ t: 'refused', i: TABLE.moves }], 'one explicit refusal');
+  assert.equal(ada.t.waiting, false, 'the page is not left waiting');
+  assert.equal(room.table.log.length, TABLE.moves);
+});
+
+// Review 2026-12-07 F4 (part): with no seat online, a page on another version may start the table again only with a seat's
+// own key once moves are played; a stranger with the code may not erase the paused game.
+test('a stranger on another version cannot erase a paused game; a seat\'s own key still can', () => {
+  const t = freshTable(2, 7, 1000);
+  sit(t, { n: 'Ada', k: key('a'), v: 1 }, [], 9, 1001); sit(t, { n: 'Ben', k: key('b'), v: 1 }, [0], 9, 1002);
+  assert.equal(move(t, 0, { i: 0, m: [5] }, 1003), 'ok');
+  assert.deepEqual(sit(t, { n: 'Cy', k: key('c'), v: 2 }, [], 55, 1004), { refuse: 'version' });
+  assert.deepEqual([t.v, t.seed, t.log, t.seats.map(s => s.n)], [1, 7, [[0, 5]], ['Ada', 'Ben']], 'the game and both seats stay');
+  assert.deepEqual(sit(t, { n: 'Ben', k: key('b'), v: 2 }, [], 55, 1005), { seat: 0 }, 'a seat holder on the new version starts it again, as before');
+  // A table with seats but no moves yet: a newer page may still take it over (a friend who reloaded after a deploy).
+  const u = freshTable(2, 7, 1000); sit(u, { n: 'Ada', k: key('a'), v: 1 }, [], 9, 1001);
+  assert.deepEqual(sit(u, { n: 'Ben', k: key('b'), v: 2 }, [], 55, 1002), { seat: 0 });
 });

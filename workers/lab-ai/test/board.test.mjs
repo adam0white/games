@@ -7,6 +7,7 @@ import { handleBoard, validateScore, tidyName, rudeName, shownName, boardTop, bo
 // The shipped setting refuses Lantern scores without a ticket. The older tests below post without one, so they run with
 // the list empty; the ticket tests put a game back in to show the refusal.
 // Since 2026-11-30 the setting is per game (LIMITS[game].need); needs(on) switches it for the games that ship with it on.
+const SHIPPED_NEED = Object.fromEntries(Object.entries(LIMITS).map(([g, l]) => [g, l.need])); // as shipped (review 2026-12-07)
 const NEED = Object.keys(LIMITS).filter(g => LIMITS[g].need), needs = on => { for (const g of NEED) LIMITS[g].need = on; }; needs(false);
 const ID = n => `player-${String(n).padStart(4, '0')}-0123456789abcdef`;
 // A stand-in for ctx.storage.sql (exec returning a cursor with toArray) over a real SQLite database.
@@ -298,8 +299,10 @@ test('review 2026-11-24: a repeated post, a removed id, an old ticket, and the d
 });
 
 test('review 2026-11-24, the endpoint as shipped: both Lantern boards need tickets; a removed id answers 410', async () => {
-  needs(true);
+  for (const [g, on] of Object.entries(SHIPPED_NEED)) LIMITS[g].need = on;
   try {
+    // Each Lantern board with its shipped setting refuses a score without a ticket (review 2026-12-07: only the daily was asked).
+    for (const path of ['/lab-api/board/lantern', '/lab-api/board/lantern-daily']) assert.equal((await handleBoard(req({ id: ID(7), n: 'Ada', s: 9 }, { path }), fakeEnv(), ctx(), { now: () => Date.UTC(2026, 10, 24, 12) })).status, 422, `${path}: no ticket`);
     const env = fakeEnv(), R = n => `run-${String(n).padStart(20, '0')}`, path = '/lab-api/board/lantern-daily';
     let now = Date.UTC(2026, 10, 24, 23, 59, 30); const deps = { now: () => now };
     assert.equal((await handleBoard(req({ id: ID(1), n: 'Ada', s: 9 }, { path }), env, ctx(), deps)).status, 422, 'no ticket');

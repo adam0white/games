@@ -198,15 +198,15 @@ test('class: room full, invalid frames ignored, rate survives wake, failed socke
 
 test('routing: origin, upgrade, per-IP guard, distinct objects, namespace failures', async () => {
   const names = [], keys = [], forwarded = [];
-  const env = { PER_IP: { limit: async ({ key }) => { keys.push(key); return { success: true }; } }, ROOM: { idFromName: n => { names.push(n); return n; }, get: name => ({ fetch: async request => { forwarded.push(request); return new NativeResponse(name); } }) } };
+  const env = { TABLE_JOIN: { limit: async ({ key }) => { keys.push(key); return { success: true }; } }, ROOM: { idFromName: n => { names.push(n); return n; }, get: name => ({ fetch: async request => { forwarded.push(request); return new NativeResponse(name); } }) } };
   for (const [request, code] of [[req('/lab-api/room/no/open'), 404], [req(undefined, { origin: null }), 403], [req(undefined, { origin: 'https://evil.example' }), 403], [req(undefined, { origin: 'http://localhost.evil.example' }), 403], [req(undefined, { method: 'POST' }), 405], [req(undefined, { upgrade: null }), 426]]) assert.equal((await handleRoom(request, env)).status, code);
   assert.equal(names.length, 0); assert.equal(keys.length, 0, 'invalid upgrades do not touch limiters or objects');
   for (const code of ['open', 'ABCD']) assert.equal((await handleRoom(req(`/lab-api/room/lantern-race/${code}`, { origin: 'http://localhost:8787' }), env)).status, 200);
   assert.deepEqual(names, ['lantern-race/open', 'lantern-race/ABCD']); assert.deepEqual(keys, ['room:203.0.113.2', 'room:203.0.113.2']);
   assert.equal(forwarded.length, 2);
-  env.PER_IP.limit = async () => ({ success: false }); assert.equal((await handleRoom(req(), env)).status, 429);
-  env.PER_IP.limit = async () => { throw new Error('down'); }; assert.equal((await handleRoom(req(), env)).status, 429);
-  env.PER_IP.limit = async () => ({ success: true }); env.ROOM.get = () => { throw new Error('down'); };
+  env.TABLE_JOIN.limit = async () => ({ success: false }); assert.equal((await handleRoom(req(), env)).status, 429);
+  env.TABLE_JOIN.limit = async () => { throw new Error('down'); }; assert.equal((await handleRoom(req(), env)).status, 429);
+  env.TABLE_JOIN.limit = async () => ({ success: true }); env.ROOM.get = () => { throw new Error('down'); };
   assert.equal((await handleRoom(req(), env)).status, 503);
   assert.equal((await worker.fetch(req(), env, {})).status, 503, 'front door dispatches to room');
 });
@@ -258,4 +258,16 @@ test('review 2026-12-01: a race socket that never says hi is closed after 15 s; 
   // Nothing derived from the address reaches a socket attachment.
   assert.ok(!JSON.stringify(sockets[0].deserializeAttachment()).includes('203.0.113'));
   assert.deepEqual(Object.keys(sockets[0].deserializeAttachment()).sort(), ['done', 'hiBy', 'id', 'inRound', 'n', 'readyBy', 'round', 'times']);
+});
+
+// Review 2026-12-07 F17: eight friends on one Wi-Fi (one address) join one race room in a minute, with the limits as
+// configured in wrangler.jsonc. Before, room upgrades used PER_IP (6 a minute) and the seventh phone was refused.
+test('eight phones on one address can join one race room within a minute', async () => {
+  const config = await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  const limitOf = name => Number(new RegExp(`"name": "${name}"[^}]*"limit": (\\d+)`).exec(config)[1]);
+  const counting = max => { const n = {}; return { limit: async ({ key }) => ({ success: (n[key] = (n[key] || 0) + 1) <= max }) }; };
+  const env = { PER_IP: counting(limitOf('PER_IP')), TABLE_JOIN: counting(limitOf('TABLE_JOIN')), ROOM: { idFromName: n => n, get: () => ({ fetch: async () => new NativeResponse('ok') }) } };
+  const statuses = [];
+  for (let i = 0; i < 8; i++) statuses.push((await handleRoom(req('/lab-api/room/lantern-race/ABCD'), env)).status);
+  assert.deepEqual(statuses, Array(8).fill(200));
 });

@@ -37,7 +37,9 @@ export async function addressTag(scope, day, request) {
 // What an object stores for an address (owner decision 2026-12-02, lab-0wh0): HMAC-SHA-256 of the addressTag under a key
 // of 32 random bytes that the object makes on its first use each UTC day and keeps in its own day_key table, cut to 32
 // hex characters. The midnight sweep deletes a past day's key with that day's rows (board.mjs daySweep, BY_DAY), so a
-// stored value cannot be turned back into an address by trying addresses, even with the storage in hand. One object,
+// past day's stored value cannot be turned back into an address by trying addresses. On the same day the key sits in the
+// same storage, so a copy of that storage can still test an address: the values are short-lived pseudonyms, not a
+// protection against someone who holds the whole database (review 2026-12-07). One object,
 // one day, one address: one value, so per-address limits work as before. The key is never logged or sent.
 // The key is read or made before the first await, so two calls on one day cannot make two keys. '' and null pass through.
 export async function keyedTag(sql, day, tag) {
@@ -185,6 +187,10 @@ export function readSpend(sql, day) {
 export function takeOne(sql, day, cap, endpoint = 'persona') {
   if (!['persona', 'quest'].includes(endpoint)) throw new Error('endpoint');
   counterTables(sql);
+  // The day only moves forward (review 2026-12-07): a call stamped before midnight UTC that arrives after the new day's first
+  // one is counted against the new day, not against a fresh allowance for a day already deleted.
+  const latest = sql.exec('SELECT MAX(day) AS d FROM days').toArray()[0]?.d;
+  if (latest && latest > day) day = latest;
   const n = sql.exec('SELECT n FROM days WHERE day = ?', day).toArray()[0]?.n ?? 0;
   if (n >= cap) return { ok: false, n };
   sql.exec('INSERT INTO days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', day);

@@ -47,7 +47,9 @@ export class Board extends DurableObject {
   async top(limit, day, game, now) { const rows = boardTop(this.ctx.storage.sql, limit, day, this.bots(game)); if (now) await armQuietly(this.ctx.storage, now); return rows; }
   async put(q, now, need, day, perSecond, game, who = null, hours = undefined) { who = await keyedTag(this.ctx.storage.sql, utcDay(now), who); const out = boardPut(this.ctx.storage.sql, q, now, undefined, need, day, { perSecond, hours, bots: this.bots(game), prove: proverFor(game), who }); await armQuietly(this.ctx.storage, now); return out; }
   async remove(id, now, day, game) { const out = boardRemove(this.ctx.storage.sql, id, now, day, this.bots(game)); await armQuietly(this.ctx.storage, now); return out; }
-  start(r, now) { return boardStart(this.ctx.storage.sql, r, now); }
+  // A ticket arms the sweep too (review 2026-12-07), so an abandoned one goes after RUN.hours with no other request; an
+  // earlier alarm (bot seeding) is kept.
+  async start(r, now) { const out = boardStart(this.ctx.storage.sql, r, now); await armQuietly(this.ctx.storage, now); return out; }
   async pulse(day, game, now) { const out = boardPulse(this.ctx.storage.sql, day, this.bots(game), now); if (now) await armQuietly(this.ctx.storage, now); return out; }
   // The board's seeder, given a way to finish outside the request: later() notes the day and sets the alarm (now), and the
   // alarm writes the rows (Sling's bots wait for their garden this way; bots.mjs slingBots).
@@ -67,7 +69,8 @@ export class Board extends DurableObject {
   // A club made past a cap (another make won the race) is taken back whole.
   async clubDrop() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
   async clubRead(day) { const out = clubRead(this.ctx.storage.sql, day); if (out.ok) await armQuietly(this.ctx.storage, Date.parse(day)); return out; }
-  clubRemove(id) { return clubRemove(this.ctx.storage.sql, id); }
+  // A removal leaves the id in club_gone for the day, so it sets the alarm that sweeps it (and keeps the idle expiry).
+  async clubRemove(id, now = Date.now()) { const out = clubRemove(this.ctx.storage.sql, id, now), at = clubExpiry(this.ctx.storage.sql, now); if (typeof at === 'number') await armDays(this.ctx.storage, now, at, true); return out; }
   clubMake(name, k, now) { return this.clubKept(clubMake(this.ctx.storage.sql, name, k, now), now); }
   clubJoin(k, now) { return this.clubKept(clubJoin(this.ctx.storage.sql, k, now), now); }
   clubPut(q, now) { return this.clubKept(clubPut(this.ctx.storage.sql, q, now), now); }
@@ -266,8 +269,9 @@ export class Table extends DurableObject {
       if (result === 'ok') { await this.keep(now); this.broadcast({ t: 'm', i: q.i, s: c.seat, m: q.m }); }
       // A page that is behind, or ahead of the table, gets the whole list again and replaces what it has.
       // A move the referee refuses is answered with its place: the page (kit/room.js) forgets it instead of sending it again.
-      else if (result === 'illegal') this.send(ws, { t: 'refused', i: q.i });
-      else if (result === 'stale' || result === 'long') { const t = this.table; this.send(ws, { t: 'you', seat: c.seat, v: t.v, game: t.game, seed: t.seed, seats: shown(t, this.on()), log: t.log, again: t.again }); }
+      // A move past TABLE.moves is refused the same way (review 2026-12-07): sending the list again made the page resend it.
+      else if (result === 'illegal' || result === 'long') this.send(ws, { t: 'refused', i: q.i });
+      else if (result === 'stale') { const t = this.table; this.send(ws, { t: 'you', seat: c.seat, v: t.v, game: t.game, seed: t.seed, seats: shown(t, this.on()), log: t.log, again: t.again }); }
     } else if (q.t === 'again') {
       const started = again(this.table, c.seat, this.seed(), now);
       await this.keep(now);
@@ -316,8 +320,10 @@ export async function handleRoom(request, env) {
   if (!originAllowed(request.headers.get('Origin'))) return new Response('origin', { status: 403 });
   if (request.method !== 'GET') return new Response('method', { status: 405 });
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('websocket required', { status: 426 });
+  // TABLE_JOIN, as tables have (review 2026-12-07): a race room has eight seats, and with PER_IP's 6 a minute the seventh friend
+  // on one Wi-Fi was refused and raced offline. Each room still takes at most its own number of sockets (ROOM, RELAY).
   const ip = clientKey(request);
-  try { if (!(await env.PER_IP.limit({ key: `room:${ip}` })).success) return new Response('busy', { status: 429 }); } catch (error) { console.error('limiter', error); return new Response('busy', { status: 429 }); }
+  try { if (!(await env.TABLE_JOIN.limit({ key: `room:${ip}` })).success) return new Response('busy', { status: 429 }); } catch (error) { console.error('limiter', error); return new Response('busy', { status: 429 }); }
   try { return await env.ROOM.get(env.ROOM.idFromName(name)).fetch(request); } catch { return new Response('room', { status: 503 }); }
 }
 

@@ -163,3 +163,18 @@ test('the sweep creates nothing in an empty object', () => {
   assert.equal(daySweep(s.sql, T), null);
   assert.equal(s.db.prepare('SELECT COUNT(*) AS c FROM sqlite_master').get().c, 0);
 });
+
+// Review 2026-12-07 F19: a ticket nobody used is deleted after RUN.hours by the alarm alone, with no read, score or second
+// ticket, on a board that has nothing else (an all-time board) and on a daily board.
+test('an abandoned run ticket goes after RUN.hours by the alarm alone', async () => {
+  for (const game of ['lantern', 'lantern-daily']) {
+    const s = storage(), board = new Board({ storage: s }, {}), at = Date.parse(`${DAY}T10:00:00Z`);
+    await board.start(R(1), at);
+    assert.equal(count(s, 'runs'), 1);
+    assert.ok(s.alarm !== null && s.alarm <= at + RUN.hours * 3600_000 + 1, `${game}: the ticket arms an alarm by its expiry (${s.alarm})`);
+    // Deliver alarms as the platform would (a delivered alarm is no longer set), with no request in between, until none is set.
+    for (let i = 0; i < 5 && s.alarm !== null; i++) { const due = s.alarm; s.alarm = null; await fire(board, due); }
+    assert.equal(count(s, 'runs'), 0, `${game}: the ticket is gone`);
+    assert.equal(s.alarm, null, `${game}: and nothing is left to wake for`);
+  }
+});

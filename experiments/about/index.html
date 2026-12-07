@@ -80,7 +80,7 @@ version of what it says for these games. <a href="#gizlilik" hreflang="tr" lang=
   every request. Request logs are on for this site (play.adamwhite.work) and for the lab: each request's log can hold the
   time, the path, the status, the IP address and other request headers such as the user agent. Cloudflare keeps these
   logs for at most seven days. The privacy page describes the lab's logs.</li>
-  <li>For the shared boards, friends' clubs, Lantern's shared river, "Request another language" and Haul's limit on seats per address, the server keeps a scrambled form of your IP address that cannot be turned back into the address, only to limit abuse, and deletes it within a day.</li>
+  <li>For the shared boards, friends' clubs, Lantern's shared river, "Request another language" and Haul's limit on seats per address, the server keeps a scrambled form of your IP address (a keyed hash), only to limit abuse, and deletes it within a day. For the boards, clubs, river and language requests the key is stored beside the scrambled forms until midnight UTC, so until then someone holding that stored data could check whether a given address made one.</li>
   <li>Cloudflare, which hosts the site, also counts page views and load times with its Web Analytics, which sets no cookie.</li>
   <li>The tester notes page has its own notice on that page.</li>
   <li>To ask for a name or your play records to be removed, send a private report on GitHub: open the

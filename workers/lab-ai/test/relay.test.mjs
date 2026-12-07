@@ -89,7 +89,7 @@ test('class: more than 30 frames in a second closes a duel socket; 30 do not', t
 
 test('routing: duel codes reach their own object through the same limiter; open and other games do not', async () => {
   const names = [], keys = [];
-  const env = { PER_IP: { limit: async ({ key }) => { keys.push(key); return { success: true }; } }, ROOM: { idFromName: n => { names.push(n); return n; }, get: name => ({ fetch: async () => new NativeResponse(name) }) } };
+  const env = { TABLE_JOIN: { limit: async ({ key }) => { keys.push(key); return { success: true }; } }, ROOM: { idFromName: n => { names.push(n); return n; }, get: name => ({ fetch: async () => new NativeResponse(name) }) } };
   assert.equal((await handleRoom(req('/lab-api/room/duel/open'), env)).status, 404);
   assert.equal((await handleRoom(req(undefined, { origin: 'https://evil.example' }), env)).status, 403);
   assert.equal((await handleRoom(req(undefined, { k: 'a'.repeat(18) }), env)).status, 200);
