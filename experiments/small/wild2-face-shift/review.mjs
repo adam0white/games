@@ -9,7 +9,9 @@ import {fileURLToPath} from 'node:url';
 const here=dirname(fileURLToPath(import.meta.url)), root=resolve(here,'../..');
 const shots=resolve(here,'.review-artifacts');
 await mkdir(shots,{recursive:true});
-const captureFix="canvas.addEventListener('lostpointercapture',e=>{if(pad.touch?.id===e.pointerId)pad.drop();});";
+// The capture-loss fix lives in the kit stick (the page has no copy of it since 2026-12-07), so its mutation edits
+// the served stick.js; the effects mutation edits the served main.js.
+const captureFix="for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])",captureBroken="for (const type of ['pointerup', 'pointercancel'])";
 const effectsFix='flash=0;shake=0;particles=[];';
 const server=createServer(async(req,res)=>{
   try {
@@ -22,12 +24,8 @@ const server=createServer(async(req,res)=>{
     if(url.pathname.endsWith('/'))path=join(path,'index.html');
     let data=await readFile(path);
     // Reintroduce one known fault only in the served test copy, never on disk.
-    if(path===join(here,'main.js')){
-      let source=data.toString();
-      for(const [flag,fix] of [['--mutate-capture',captureFix],['--mutate-effects',effectsFix]]){
-        if(process.argv.includes(flag)){assert.ok(source.includes(fix),'Mutation must match its source');source=source.replace(fix,'');}
-      }
-      data=source;
+    for(const [file,flag,fix,broken] of [[join(root,'kit','stick.js'),'--mutate-capture',captureFix,captureBroken],[join(here,'main.js'),'--mutate-effects',effectsFix,'']]){
+      if(path===file&&process.argv.includes(flag)){const source=data.toString();assert.ok(source.includes(fix),'Mutation must match its source');data=source.replace(fix,broken);}
     }
     res.writeHead(200,{'content-type':{'.html':'text/html','.js':'text/javascript'}[extname(path)]||'application/octet-stream'});
     res.end(data);
