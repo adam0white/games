@@ -2,7 +2,7 @@
 
 Worker `games-wai-daily` replaces the Mac LaunchAgent `work.adamwhite.lab-wai-play`. **Status, 2026-11-14: deployed; the first scheduled run worked as infrastructure but produced no model report (see Operating it).** It is a separate Worker from `games-static`; the static site keeps no server bindings.
 
-Each day at 16:00 America/Chicago it plays one rotating game and the A Dark Room control with a Workers AI model, under [Protocol 2](docs/playtester-prompt.md). The model receives only the page's visible text and accessible controls. This is synthetic playtest evidence; see [the instrument's limits](https://github.com/adam0white/human-framework/blob/main/docs/lab/wai-playtesters.md). The games come from the root `games.json`; a `recorded-viewer` entry is not played.
+Each day at 16:00 America/Chicago it plays one rotating game and the A Dark Room control with a Workers AI model, under [Protocol 2](docs/playtester-prompt.md). The model receives only the page's visible text and accessible controls. This is synthetic playtest evidence; see [the instrument's limits](https://github.com/adam0white/human-framework/blob/main/docs/lab/wai-playtesters.md). The games come from the root `games.json`; a `recorded-viewer` entry is not played. Days before 2026-12-22 (UTC) draw from the ten games the registry held on 2026-12-08, frozen in `wai-core.ts` so that archiving a game moves no past pick; from 2026-12-22 smallworks and neighbours, archived that day, leave the rotation (owner, 2026-12-08). `test/rotation-2026-12-22.test.ts` pins every plan before the switch byte for byte.
 
 ## How it runs
 

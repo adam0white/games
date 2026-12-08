@@ -2,11 +2,24 @@
 import registry from '../../../../games.json' with { type: 'json' };
 import { namedTapRoles, type PlayOp, validatePlayOp } from './play-helpers.ts';
 
+// labRunSource=agent labels the run as synthetic in the lab client the games pin.
+const entry = (slug: string) => ({ id: slug, href: `https://play.adamwhite.work/${slug}/?labRunSource=agent` });
 /** Playable games only: a recorded viewer has no decisions to make. */
 export const GAMES = (registry.games as { slug: string; kind?: string }[])
   .filter((game) => game.kind !== 'recorded-viewer')
-  // labRunSource=agent labels the run as synthetic in the lab client the games pin.
-  .map((game) => ({ id: game.slug, href: `https://play.adamwhite.work/${game.slug}/?labRunSource=agent` }));
+  .map((game) => entry(game.slug));
+
+/**
+ * Days before ROTATION_SWITCH draw from the registry exactly as it stood until then (frozen here, so archiving
+ * a game does not move a past pick). From that UTC day on, the archived games leave the rotation (owner,
+ * 2026-12-08: smallworks and neighbours are archived on 2026-12-22 and drop out of the AI player's games).
+ */
+export const ROTATION_SWITCH = Date.parse('2026-12-22T00:00:00Z');
+const ROTATION_BEFORE = ['rope', 'glance', 'smallworks', 'murmur', 'stairwell', 'pass', 'warren', 'neighbours', 'lefthand', 'word'].map(entry);
+export const ROTATION_ARCHIVED = new Set(['smallworks', 'neighbours']);
+export function rotation(date: Date) {
+  return date.getTime() < ROTATION_SWITCH ? ROTATION_BEFORE : GAMES.filter((game) => !ROTATION_ARCHIVED.has(game.id));
+}
 
 export const PERSONAS = ['Maya Chen', 'Emre Kaya', 'Nia Okafor'];
 // Qwen3 30B and Llama 3.2 3B stopped answering on 2026-11-20 (Cloudflare's deprecation notice of
@@ -56,10 +69,11 @@ export function normalizeTapName(op: PlayOp, controls: string): PlayOp {
   if (matches.length !== 1 || !matches[0]) return op;
   return { ...op, name: matches[0].name };
 }
-/** The focused game rotates over the registry by UTC day; the persona rotates independently. */
+/** The focused game rotates over the registry by UTC day (see rotation); the persona rotates independently. */
 export function dailyPlan(date: Date, ceilings: { focused: number; control: number }) {
   const day = Math.floor(date.getTime() / 86_400_000);
-  const game = GAMES[day % GAMES.length];
+  const games = rotation(date);
+  const game = games[day % games.length];
   if (!game) throw new Error('Empty games registry');
   const persona = PERSONAS[day % PERSONAS.length] ?? PERSONAS[0];
   const model = MODELS[0] ?? '';
