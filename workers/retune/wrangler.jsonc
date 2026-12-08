@@ -14,7 +14,7 @@
   // 09:23 UTC on odd days of the month (03:23 US Central in winter, 04:23 in summer). Off-peak, not 00:00. A 31-day
   // month runs on the 31st and the 1st.
   // 10:47 UTC on Tuesdays (04:47 US Central in winter): the weekly aggregates (src/index.mjs AGG_CRON must match).
-  "triggers": { "crons": ["23 9 */2 * *", "47 10 * * 2"] },
+  "triggers": { "crons": ["23 9 */2 * *", "47 10 * * TUE"] },
   // "off": aggregates go to private/retune/agg-dry/ (expire at 180 days). "on" only after the owner approves the privacy
   // wording that says aggregates are kept without a time limit (bead lab-qrhk; docs/retune.md, "Aggregates").
   "vars": { "AGG_LONG_TERM": "off" },

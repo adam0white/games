@@ -194,7 +194,7 @@ export async function runRetune({ bucket, now = Date.now(), days = 14, frozenSou
 // read with the same history start, while it is in its settle window or the code's ALGO went up. A period whose raw
 // days have expired is never overwritten: its history start has moved, so the rule refuses it.
 // Must match wrangler.jsonc triggers.crons (scripts/agg.test.mjs checks).
-export const AGG_CRON = '47 10 * * 2';
+export const AGG_CRON = '47 10 * * TUE';
 export const AGG_PREFIX = { on: 'stats/v1/', dry: `${PREFIX}agg-dry/v1/` };
 export function shouldWrite(old, doc, last) {
   if (!old) return 'new';

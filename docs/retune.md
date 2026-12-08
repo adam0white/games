@@ -171,31 +171,35 @@ how many retries, how fast the first input comes, which outcomes and stages are 
 frame rate, who comes back after 1, 7 and 28 days, which settings move off their default, how often the end question is
 answered or skipped, and how each of these differs between builds and channels.
 
-- **What:** `scripts/agg-core.mjs`, schema `lab-stats/1`. One JSON object per game and period, ISO week
-  (`<game>/week/2026-W49.json`) and calendar month (`<game>/month/2026-12.json`, which holds the distinct browser and
-  device counts that weeks cannot add). Each has a `total` and `cells` by build label (`build.a`) and channel (`env.src`).
-  A cell holds counts (browsers, devices, sessions, runs, finished runs, first sessions, fresh first sessions, one-run
-  first sessions), outcome counts, where fresh first sessions end (stage and outcome) and their length band, the six signs
-  of confusion, settings off default, fixed-bin histograms (run length, session length, runs per session, time to first
-  input, median input gap and play-event gap per run, frame rate, furthest stage reached, time from a first session to each
-  outcome), outcome counts per stage, came-back counts, and end-question answered/skipped counts by question and moment.
-  Histograms, never medians alone: any percentile can be read to a bin later.
+- **What:** `scripts/agg-core.mjs`, schema `lab-stats/1`. One JSON object per game and ISO week
+  (`<game>/week/2026-W49.json`) with a `total` and `cells` by build label (`build.a`) and channel (`env.src`). A cell holds
+  counts (browsers, devices, sessions, runs, finished runs, first, fresh first and one-run first sessions), outcome counts,
+  outcome counts per stage, the six signs of confusion, and per-run fixed-bin histograms (run length, session length, runs
+  per session, median input gap and play-event gap per run, frame rate). The total also holds, when the subgroup reaches
+  k: about fresh first sessions (`freshDetail`: outcomes reached, where they end and their length band, time to first
+  input, furthest stage reached, time to each outcome, came back after 1, 7 and 28 days), settings changed from their
+  default, and end-question answered/skipped counts by question and moment. One object per game and calendar month
+  (`<game>/month/2026-12.json`) holds only distinct browsers and devices, the counts weeks cannot add; anything additive
+  there would let a suppressed week be read off as the month minus its published weeks. Histograms, never medians alone.
 - **De-identified:** no player, device, session or run id; no run-level row or trace; no free text (the end question's
-  typed answer is counted as "answered", never kept); nothing derived from an IP address; no time finer than the period.
-  Strings from records (outcomes, stage names, setting values, build labels) pass only as short labels of game vocabulary;
-  anything id-shaped, long or odd becomes `(other)`. `validate()` is an allowlist of every field: the job writes nothing if
-  one field falls outside it (`scripts/agg.test.mjs` injects ids and typed text into every record string to prove it).
-  Owner and tester devices (`known-devices.json`), emulated phones and agent runs are left out before anything is counted.
+  typed answer is counted as "answered", never kept); nothing derived from an IP address; no time finer than the week.
+  Strings from records pass only as labels: one token (no spaces, at most 24 characters), a stage as the report writes it
+  ("endless wave 5"), or a stage and outcome ("night 3, dawn"); anything else, or id-shaped, becomes `(other)`. A setting
+  value picked by fewer than k browsers becomes `(other)` too (one game has a boat-name setting). `validate()` is an
+  allowlist of every field and the job writes nothing if one falls outside it; `scripts/agg.test.mjs` injects ids and
+  typed sentences into every record string. Owner and tester devices (`known-devices.json`), emulated phones and agent
+  runs are left out before anything is counted.
 - **Minimum group, k = 5:** a total or cell is written only when at least 5 distinct browsers and 5 distinct device
   signatures played in it. Browsers overcount people (ids churn), signatures undercount them, so both must reach it. 5 is
   the retune rule's device minimum and a usual small-cell threshold; 3 is too close to one person's phone, tablet and
   laptop. Cells under k merge into one `(other)` cell; if `(other)` would still be under k, the smallest published cell
-  joins it, so no small group can be read off by subtracting published cells from the total. A period whose total is
-  under k is not written. At 2026-12-08's volume (most play is the owner's and testers' devices, left out) k = 5 keeps 2
-  of 29 game-weeks (13% of the remaining runs) and k = 3 keeps 8 (61%); `node scripts/agg-report.mjs --survival` prints
-  the current table from the local cache. k can be lowered later for any period whose raw records still exist (bump
-  `ALGO`), never for one whose records have expired.
-- **When:** 10:47 UTC on Tuesdays (`47 10 * * 2`; 04:47 US Central in winter), in the same Worker (`AGG_CRON` in
+  joins it, so no cell under k can be read off by subtracting published cells from the total. Subgroup details (above)
+  are in the total only, so they cannot be differenced between cells. A period whose total is under k is not written.
+  At 2026-12-08's volume (most play is the owner's and testers' devices, left out) k = 5 keeps 2 of 29 game-weeks (13% of
+  the remaining runs; first-session detail in 1) and k = 3 keeps 8 (61%; detail in 5); `node scripts/agg-report.mjs
+  --survival` prints the current table from the local cache. k can be lowered later only for periods whose raw records
+  still exist (bump `ALGO`): decide before the first kit-era records expire, about 2027-05-14.
+- **When:** 10:47 UTC on Tuesdays (`47 10 * * TUE`; 04:47 US Central in winter), in the same Worker (`AGG_CRON` in
   `workers/retune/src/run.mjs`). It reads the same digests and recent records as the report (no extra downloads after the
   first run) and writes only periods that ended at least three days ago.
 - **Idempotent, never emptier:** `index.json` beside the objects records each period's source index rows, history start
@@ -213,7 +217,7 @@ answered or skipped, and how each of these differs between builds and channels.
   alone; `--dir=<folder>` reads a local copy. The bucket's `README.md` beside the objects says what they are.
 - **Cost per run:** the report's reads (under 1,000), one index read, and at most one write per game and changed period
   plus two (index, README): under 100 writes at today's play.
-- **Not covered:** records before 2026-11-15 (the pre-kit format, 2026-10-22 on, partly untagged agent traffic) are not
+- **Not covered (a decision):** records before 2026-11-15 (the pre-kit format, 2026-10-22 on, partly untagged agent traffic) are not
   aggregated: the report does not read them, and their counts were already summarised in the 2026-12-01 analysis. They are
   the first records to expire (from about 2027-04-20; the oldest objects in the bucket, under `runs/`, from 2027-04-17).
 

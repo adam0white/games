@@ -76,7 +76,11 @@ export function quantileBin(name, h, p) {
 // A string from a record reaches an aggregate only as a short label of game vocabulary ("night 3, dawn", "look", "ink").
 // Anything else (an id, typed text, a long string) becomes "(other)". Maps are capped, the rest summed into "(other)".
 export const OTHER = '(other)';
-const LABEL = /^[\p{L}\p{N}-][\p{L}\p{N} ,.:_+-]{0,47}$/u;
+// A label is one token (letters, digits, . _ + -; no spaces, at most 24 characters), a stage as the retune report writes
+// it ("night 3", "endless wave 5", "-"), or a stage and an outcome ("night 3, dawn"). Typed sentences never fit.
+const TOKEN = '[\\p{L}\\p{N}][\\p{L}\\p{N}._+-]{0,23}';
+const STAGE = `(?:-|${TOKEN}|(?:${TOKEN} )?(?:night|level|wave|floor|day|tier|stage|round|step) \\d{1,5})`;
+const LABEL = new RegExp(`^(?:${STAGE}|${STAGE}, ${TOKEN})$`, 'u');
 const IDLIKE = /[a-f0-9]{12,}|[A-Za-z0-9_-]{24,}|@|\d{6,}/;
 export const label = s => (s === null || s === undefined ? 'none' : typeof s !== 'string' && typeof s !== 'number' && typeof s !== 'boolean' ? OTHER
   : LABEL.test(String(s)) && !IDLIKE.test(String(s)) ? String(s) : OTHER);
@@ -142,6 +146,7 @@ export function cellStats(sub, from, to, until) {
     ask[q] ??= {}; ask[q][after] ??= { answered: 0, skipped: 0 }; ask[q][after][a]++;
   }
   return {
+    freshBrowsers: new Set(fresh.map(s => s.browser)).size, freshDevices: new Set(fresh.map(s => s.sig ?? 'unknown')).size,
     browsers: st.browsers, devices: st.devices, runs: st.runs, sessions: st.sessions, first: st.first, fresh: st.fresh, freshOneRun: st.freshOneRun,
     finished: runs.filter(finished).length,
     outcomes: capMap(runs.map(r => [r.data.outcome ?? 'unfinished', 1]), 12),
@@ -168,6 +173,28 @@ export function cellStats(sub, from, to, until) {
     ask,
   };
 }
+
+// ---- what is published -------------------------------------------------------------------------------------------
+// A cell (build x channel) holds counts and per-run histograms only. Numbers about a subgroup of the people in a group
+// (fresh first sessions, those who changed a setting, those who met the end question) are published only in the total,
+// and only when that subgroup itself reaches k; in a cell they could be recovered for a small subgroup by subtraction.
+const CELL_FIELDS = ['browsers', 'devices', 'runs', 'sessions', 'first', 'fresh', 'freshOneRun', 'finished', 'outcomes', 'confusion', 'stageOutcomes'];
+const RUN_HISTS = ['runLength', 'sessionLength', 'runsPerSession', 'inputGap', 'eventGap', 'fps'];
+export function publish(c, { total = false, k = K } = {}) {
+  const out = Object.fromEntries(CELL_FIELDS.map(f => [f, c[f]]));
+  out.hist = Object.fromEntries(RUN_HISTS.map(h => [h, c.hist[h]]));
+  if (!total) return out;
+  out.freshDetail = Math.min(c.freshBrowsers, c.freshDevices) >= k ? { outcomesReached: c.outcomesReached, endAt: c.endAt, endLength: c.endLength,
+    firstInput: c.hist.firstInput, reachedStage: c.reachedStage, timeToOutcome: c.timeToOutcome, returned: c.returned } : null;
+  // A pick made by fewer than k browsers is merged into "(other)": a setting may hold a typed name (a boat's name).
+  const picks = m => { const o = {}; for (const [v, n] of Object.entries(m)) { const key = n >= k && v !== OTHER ? v : OTHER; o[key] = (o[key] ?? 0) + n; } return o; };
+  out.settings = Object.fromEntries(Object.entries(c.settings).filter(([, v]) => v.browsers >= k).map(([name, v]) => [name, { ...v, picks: picks(v.picks) }]));
+  out.ask = Object.fromEntries(Object.entries(c.ask).filter(([, m]) => Object.values(m).reduce((a, x) => a + x.answered + x.skipped, 0) >= k));
+  return out;
+}
+// A month: distinct browsers and devices only. Anything that adds up over weeks would let a suppressed week be read off
+// as the month minus the published weeks.
+const monthOnly = c => ({ browsers: c.browsers, devices: c.devices });
 
 // ---- a game's period, cut by build and channel -------------------------------------------------------------------
 const contributors = c => Math.min(c.browsers, c.devices);
@@ -216,16 +243,16 @@ export function aggregate({ records, known = new Set(), since, last, k = K, rows
       const total = cellStats(subOf(g, touching), from, to, until);
       if (!total.runs && !total.sessions) continue;
       if (contributors(total) < k) { left.push({ game, period: p, runs: total.runs, sessions: total.sessions, fresh: total.fresh }); continue; }
+      const head = { schema: SCHEMA, algo: ALGO, game, kind: p.kind, period: p.id, from: p.from, to: p.to, k, partial: p.from < since };
+      const days = []; for (let d = p.from; d <= p.to; d = addDays(d, 1)) days.push(d);
+      const source = { rows: days.reduce((a, d) => a + (rowsByDay.get(d) ?? 0), 0), historyFrom: since, observedUntil: isoWeek(last).id };
+      if (p.kind === 'month') { docs.push({ ...head, source, total: monthOnly(total) }); continue; }
       const cells = new Map();
       for (const s of touching) { const r = s.runs[0], key = `${buildOf(r)}\u0000${srcOf(r)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(s); }
       const { pub, other } = suppress(g, cells, from, to, until, k);
-      const days = []; for (let d = p.from; d <= p.to; d = addDays(d, 1)) days.push(d);
-      docs.push({
-        schema: SCHEMA, algo: ALGO, game, kind: p.kind, period: p.id, from: p.from, to: p.to, k, partial: p.from < since,
-        source: { rows: days.reduce((a, d) => a + (rowsByDay.get(d) ?? 0), 0), historyFrom: since, observedUntil: isoWeek(last).id },
-        total,
-        cells: [...pub.sort((a, b) => a.key.localeCompare(b.key)).map(x => { const [build, src] = x.key.split('\u0000'); return { build, src, ...x.c }; }),
-          ...(other ? [{ build: OTHER, src: OTHER, ...other }] : [])],
+      docs.push({ ...head, source, total: publish(total, { total: true, k }),
+        cells: [...pub.sort((a, b) => a.key.localeCompare(b.key)).map(x => { const [build, src] = x.key.split('\u0000'); return { build, src, ...publish(x.c) }; }),
+          ...(other ? [{ build: OTHER, src: OTHER, ...publish(other) }] : [])],
       });
     }
   }
@@ -237,28 +264,32 @@ export const keyOf = (prefix, d) => `${prefix}${d.game}/${d.kind}/${d.period}.js
 // 'n' a count (non-negative integer), 'n?' a count or null, 's' a label, 's?' a label or null, 'b' true/false,
 // { '*': x } a map whose keys are labels, [x] a list; any other field fails validate(). Histogram keys must be bin names.
 const N = 'n', HISTOF = name => ({ '#bins': name });
-const TOTAL = {
+const RUNHIST = Object.fromEntries(RUN_HISTS.map(n => [n, HISTOF(n)]));
+const CELL_BASE = {
   browsers: N, devices: N, runs: N, sessions: N, first: N, fresh: N, freshOneRun: N, finished: N,
-  outcomes: { '*': N }, outcomesReached: { '*': N }, endAt: { '*': N }, endLength: { '#keys': BUCKETS.map(([, l]) => l) },
-  confusion: { helpSess: N, rage: N, silent: N, quickRestarts: N, quickQuits: N, shortSessions: N },
+  outcomes: { '*': N }, confusion: { helpSess: N, rage: N, silent: N, quickRestarts: N, quickQuits: N, shortSessions: N },
+  stageOutcomes: { '*': { '*': N } }, hist: RUNHIST,
+};
+const TOTAL = {
+  ...CELL_BASE,
+  freshDetail: { '?': { outcomesReached: { '*': N }, endAt: { '*': N }, endLength: { '#keys': BUCKETS.map(([, l]) => l) }, firstInput: HISTOF('firstInput'),
+    reachedStage: HISTOF('reachedStage'), timeToOutcome: { '*': HISTOF('timeToOutcome') }, returned: { after1d: N, after7d: N, after28d: N } } },
   settings: { '*': { browsers: N, offDefault: 'n?', def: 's?', picks: { '*': N } } },
-  hist: Object.fromEntries(['runLength', 'sessionLength', 'runsPerSession', 'firstInput', 'inputGap', 'eventGap', 'fps'].map(n => [n, HISTOF(n)])),
-  reachedStage: HISTOF('reachedStage'), stageOutcomes: { '*': { '*': N } }, timeToOutcome: { '*': HISTOF('timeToOutcome') },
-  returned: { after1d: N, after7d: N, after28d: N }, ask: { '*': { '*': { answered: N, skipped: N } } },
+  ask: { '*': { '*': { answered: N, skipped: N } } },
 };
-const CELL = { build: 's', src: 's', ...TOTAL };
-export const DOC = {
-  schema: 's', algo: N, game: 's', kind: 's', period: 's', from: 's', to: 's', k: N, partial: 'b',
-  source: { rows: N, historyFrom: 's', observedUntil: 's' }, total: TOTAL, cells: [CELL],
-};
+const CELL = { build: 's', src: 's', ...CELL_BASE };
+const HEAD = { schema: 's', algo: N, game: 's', kind: 's', period: 's', from: 's', to: 's', k: N, partial: 'b', source: { rows: N, historyFrom: 's', observedUntil: 's' } };
+export const WEEK = { ...HEAD, total: TOTAL, cells: [CELL] };
+export const MONTH = { ...HEAD, total: { browsers: N, devices: N } };
 const isLabel = s => typeof s === 'string' && (s === OTHER || s === 'none' || s === SCHEMA || /^\d{4}-(W\d{2}|\d{2})(-\d{2})?$/.test(s) || (LABEL.test(s) && !IDLIKE.test(s)));
 // Throws on the first field the schema does not allow. The Worker calls it before every write.
-export function validate(x, spec = DOC, path = '$') {
+export function validate(x, spec = x?.kind === 'month' ? MONTH : WEEK, path = '$') {
   const fail = why => { throw new Error(`aggregate schema: ${path} ${why}`); };
   if (spec === 'n' || spec === 'n?') { if (spec === 'n?' && x === null) return; if (!Number.isInteger(x) || x < 0) fail('is not a count'); return; }
   if (spec === 's' || spec === 's?') { if (spec === 's?' && x === null) return; if (!isLabel(x)) fail('is not a label'); return; }
   if (spec === 'b') { if (typeof x !== 'boolean') fail('is not true/false'); return; }
   if (Array.isArray(spec)) { if (!Array.isArray(x)) fail('is not a list'); x.forEach((v, i) => validate(v, spec[0], `${path}[${i}]`)); return; }
+  if (spec['?']) { if (x === null) return; return validate(x, spec['?'], path); }
   if (!x || typeof x !== 'object' || Array.isArray(x)) fail('is not an object');
   if (spec['#bins']) { const ok = new Set(BINS[spec['#bins']].map(([, l]) => l)); for (const [k, v] of Object.entries(x)) { if (!ok.has(k)) fail(`has bin "${k}"`); validate(v, N, `${path}.${k}`); } return; }
   if (spec['#keys']) { for (const [k, v] of Object.entries(x)) { if (!spec['#keys'].includes(k)) fail(`has key "${k}"`); validate(v, N, `${path}.${k}`); } return; }
@@ -272,13 +303,15 @@ export const README = `# Lab play statistics (${SCHEMA})
 De-identified aggregates of the game lab's play records, kept after the raw records expire at 180 days.
 Written by the games-retune Worker (games repository, workers/retune, docs/retune.md "Aggregates").
 
-- One JSON object per game and period: <game>/week/<ISO week>.json and <game>/month/<YYYY-MM>.json.
-- Each holds a total and cells by build label and channel (src): counts, fixed-bin histograms, outcome counts,
-  answer counts of the end question (answered or skipped, never the text).
+- One JSON object per game and ISO week (<game>/week/<id>.json): a total and cells by build label and channel (src)
+  with counts, per-run fixed-bin histograms and outcome counts. Details about a subgroup (fresh first sessions, settings
+  changed, end-question answered or skipped, never the text) are in the total only, and only when that subgroup reaches k.
+- One per game and calendar month (<game>/month/<id>.json): distinct browsers and devices only.
 - No player, device, session or run id; no run-level rows; no free text; nothing from IP addresses; no time finer
   than the period. Owner and tester devices, emulated phones and agent runs are left out before counting.
 - Minimum group: a total or cell is kept only when at least k (5) distinct browsers and k distinct device signatures
-  played in it; smaller cells are merged into "(other)", and a period whose total is below k is not written.
+  played in it; smaller cells are merged into "(other)" (which is itself at least k, or merged further), and a period
+  whose total is below k is not written.
 - index.json lists what was written, with the source row count, used to refuse overwriting a period with less data.
 - Reader: node scripts/agg-report.mjs (games repository).
 `;

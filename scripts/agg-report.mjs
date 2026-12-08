@@ -25,10 +25,16 @@ const add = (a = {}, b = {}) => { const o = { ...a }; for (const [k, v] of Objec
 export function summarize(docs) {
   const s = { weeks: docs.length, runs: 0, sessions: 0, first: 0, fresh: 0, freshOneRun: 0, finished: 0, outcomes: {}, outcomesReached: {}, endAt: {}, endLength: {},
     confusion: {}, hist: {}, reachedStage: {}, returned: {}, partial: docs.some(d => d.partial) };
+  s.freshDetailWeeks = 0;
   for (const { total: t } of docs) {
     for (const k of ['runs', 'sessions', 'first', 'fresh', 'freshOneRun', 'finished']) s[k] += t[k];
-    for (const k of ['outcomes', 'outcomesReached', 'endAt', 'endLength', 'confusion', 'reachedStage', 'returned']) s[k] = add(s[k], t[k]);
+    for (const k of ['outcomes', 'confusion']) s[k] = add(s[k], t[k]);
     for (const [h, v] of Object.entries(t.hist)) s.hist[h] = add(s.hist[h], v);
+    // Fresh-first-session details are left out of a week whose fresh first sessions are under k.
+    const f = t.freshDetail; if (!f) continue;
+    s.freshDetailWeeks++;
+    for (const k of ['outcomesReached', 'endAt', 'endLength', 'reachedStage', 'returned']) s[k] = add(s[k], f[k]);
+    s.hist.firstInput = add(s.hist.firstInput, f.firstInput);
   }
   return s;
 }
@@ -36,7 +42,7 @@ const top = (m, n = 3) => Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].l
 const bin = (name, h, p = 0.5) => quantileBin(name, h, p) ?? '-';
 export function table(byGame) {
   const head = ['game', 'weeks', 'runs', 'sessions', 'fresh first sessions', 'played one run', 'most common end (n)', 'median run length', 'median first input', 'came back after 1 day'];
-  const rows = [...byGame].map(([game, s]) => [game, s.weeks + (s.partial ? '*' : ''), s.runs, s.sessions, s.fresh, s.freshOneRun,
+  const rows = [...byGame].map(([game, s]) => [game, `${s.weeks}${s.partial ? '*' : ''}${s.freshDetailWeeks < s.weeks ? ` (${s.freshDetailWeeks} with first-session detail)` : ''}`, s.runs, s.sessions, s.fresh, s.freshOneRun,
     top(s.endAt, 1).map(([k, n]) => `${k} (${n})`)[0] ?? '-', bin('runLength', s.hist.runLength), bin('firstInput', s.hist.firstInput), s.returned.after1d ?? 0]);
   rows.sort((a, b) => b[4] - a[4] || b[2] - a[2]);
   return [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map(r => `| ${r.join(' | ')} |`)].join('\n')
@@ -60,15 +66,17 @@ async function survival({ cache, to }) {
   let known = new Set();
   try { known = new Set(JSON.parse(readFileSync(join(cache, 'known-devices.json'), 'utf8')).devices ?? []); } catch { console.error('no known-devices.json: owner devices are not left out'); }
   const all = aggregate({ records, known, since, last, k: 1, rowsByDay });
-  const lines = ['| k | period | game-periods with play | written (total >= k) | runs kept in written totals | runs kept in build x channel cells (not "(other)") |', '|---|---|---|---|---|---|'];
+  const lines = ['| k | period | game-periods with play | written (total >= k) | runs kept in written totals | runs kept in build x channel cells (not "(other)") | weeks with first-session detail |', '|---|---|---|---|---|---|---|'];
   for (const k of [5, 3]) {
     const { docs } = aggregate({ records, known, since, last, k, rowsByDay });
     for (const kind of ['week', 'month']) {
       const base = all.docs.filter(d => d.kind === kind), got = docs.filter(d => d.kind === kind);
       const runs = base.reduce((a, d) => a + d.total.runs, 0), kept = got.reduce((a, d) => a + d.total.runs, 0);
-      const inCells = got.reduce((a, d) => a + d.cells.filter(c => c.build !== OTHER).reduce((x, c) => x + c.runs, 0), 0);
+      const inCells = got.reduce((a, d) => a + (d.cells ?? []).filter(c => c.build !== OTHER).reduce((x, c) => x + c.runs, 0), 0);
+      const fresh = got.filter(d => d.total.freshDetail).length;
       const pc = x => (runs ? `${Math.round((100 * x) / runs)}%` : '-');
-      lines.push(`| ${k} | ${kind} | ${base.length} | ${got.length} | ${kept} of ${runs} (${pc(kept)}) | ${inCells} (${pc(inCells)}) |`);
+      lines.push(kind === 'week' ? `| ${k} | ${kind} | ${base.length} | ${got.length} | ${kept} of ${runs} (${pc(kept)}) | ${inCells} (${pc(inCells)}) | ${fresh} |`
+        : `| ${k} | ${kind} | ${base.length} | ${got.length} | distinct counts only | - | - |`);
     }
   }
   return `Aggregates from the retune cache, ${since} to ${last} (finished days), owner/tester devices, emulated phones and agent runs left out.\n\n${lines.join('\n')}`;

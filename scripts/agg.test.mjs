@@ -75,7 +75,10 @@ test('sufficiency: the retune numbers that need no id are rebuilt from week aggr
   assert.equal(nov.total.browsers, wantNov.browsers);
   assert.equal(nov.total.devices, wantNov.devices);
   // Came back: the fixture has players returning eight days later.
-  assert.ok(docs.some(d => d.kind === 'week' && d.total.returned.after7d > 0));
+  assert.ok(docs.some(d => d.kind === 'week' && d.total.freshDetail.returned.after7d > 0));
+  // A month holds distinct counts only: nothing that adds up over weeks.
+  assert.deepEqual(Object.keys(nov.total).sort(), ['browsers', 'devices']);
+  assert.equal(nov.cells, undefined);
 });
 
 test('suppression: cells under k merge into "(other)", which is never left under k', () => {
@@ -107,6 +110,10 @@ test('no id, free text or field outside the schema reaches an aggregate', () => 
   records.push(run(77, 77, MON + 15 * DAYMS, 'lantern', { outcome: ID, build: ID.slice(0, 20), src: 'abc', night: 1,
     events: [{ type: 'setting', t: 0, data: { id: ID, value: FREE, def: 'paper' } }, { type: 'ask', t: 1, data: { q: ID, a: FREE, after: ID } }] }));
   records.at(-1).data.start = { mode: ID, night: 1 };
+  // Typed-looking text in fields that are otherwise valid: a real setting name, an outcome, a mode, an end-question moment.
+  records.push(run(78, 78, MON + 15 * DAYMS, 'lantern', { outcome: FREE, night: 1,
+    events: [{ type: 'setting', t: 0, data: { id: 'nickname', value: FREE, def: 'none' } }, { type: 'ask', t: 1, data: { q: 'almostStop', a: FREE, after: FREE } }] }));
+  records.at(-1).data.start = { mode: FREE, night: 2 };
   const { docs } = aggregate({ records, known: KNOWN, since: '2026-11-15', last: '2026-12-06', k: 1 });
   assert.ok(docs.length > 4);
   const all = JSON.stringify(docs);
@@ -118,10 +125,12 @@ test('no id, free text or field outside the schema reaches an aggregate', () => 
   for (const d of docs) validate(d);
 
   // The schema is an allowlist: a field it does not name fails, wherever it is.
-  const d = structuredClone(docs.find(x => x.game === 'lantern'));
+  const d = structuredClone(docs.find(x => x.game === 'lantern' && x.kind === 'week' && x.total.freshDetail));
+  validate(d);
   const bad = [
     x => { x.player = ID; }, x => { x.total.session = 'a'; }, x => { x.cells[0].runIds = []; },
-    x => { x.total.hist.runLength['<3s'] = 1; }, x => { x.total.outcomes[ID] = 1; }, x => { x.total.endAt['x'.repeat(60)] = 1; },
+    x => { x.total.hist.runLength['<3s'] = 1; }, x => { x.total.outcomes[ID] = 1; }, x => { x.total.freshDetail.endAt['x'.repeat(60)] = 1; }, x => { x.total.outcomes[FREE] = 1; },
+    x => { x.cells[0].freshDetail = null; }, x => { x.total.freshDetail.returned.who = 1; }, x => { x.total.browsers = undefined; },
     x => { x.source.at = 1765000000000; }, x => { x.total.runs = 1.5; }, x => { x.total.settings.look = { browsers: 1, offDefault: 0, def: 'a', picks: {}, value: FREE }; },
   ];
   for (const f of bad) { const x = structuredClone(d); f(x); assert.throws(() => validate(x), /aggregate schema/); }
@@ -208,4 +217,21 @@ test('the aggregate cron is wired and the long-term switch ships off', () => {
   assert.doesNotMatch(cron, /^\d+ 0 /, 'not at midnight UTC');
   assert.ok(!cfg.includes(`"${cron}"]`) || cfg.includes('"23 9 */2 * *"'), 'the retune cron stays');
   assert.match(cfg, /"AGG_LONG_TERM": "off"/);
+});
+
+test('subgroup details: fresh first sessions, settings and end-question answers appear only in the total, at k or more', () => {
+  next = 1;
+  const t = Date.parse('2026-11-24T10:00:00Z'), recs = [];
+  // Eight browsers on eight phones; only two are fresh first sessions (the rest carry a save: night 3).
+  for (let i = 0; i < 8; i++) recs.push(run(600 + i, 600 + i, t + i * 60000, 'lantern', { w: 300 + i, night: i < 2 ? 1 : 3,
+    events: i < 3 ? [{ type: 'setting', t: 0, data: { id: 'look', value: 'ink', def: 'paper' } }] : [] }));
+  const { docs } = aggregate({ records: recs, since: '2026-11-15', last: '2026-11-30', k: 5 });
+  const week = docs.find(d => d.kind === 'week');
+  assert.equal(week.total.fresh, 2);
+  assert.equal(week.total.freshDetail, null, 'two fresh first sessions: no detail about them');
+  assert.deepEqual(week.total.settings, {}, 'three browsers changed a setting: under k');
+  for (const c of week.cells) assert.equal(c.freshDetail, undefined);
+  validate(week);
+  const lower = aggregate({ records: recs, since: '2026-11-15', last: '2026-11-30', k: 2 }).docs.find(d => d.kind === 'week');
+  assert.ok(lower.total.freshDetail && lower.total.settings.look.browsers === 3);
 });
