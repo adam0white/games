@@ -2301,7 +2301,9 @@ function onBoard(pts) {
 // id made here. After that yes, every endless run is sent by itself (note #155). lantern-share is '1' while sharing, '' after a no and
 // absent before the player has chosen; lantern-board-id holds the id. Any bad answer (no server, an error, a slow network, not JSON) gives null, and the screen
 // stays the phone's own board, with no tabs and no tick. The server allows fewer characters in a name than this phone does.
-const BOARD_URL = '/lab-api/board/lantern', BOARD_WAIT = 4000, BOARD_RETRY = 6000;
+// BOARD_MAX: both Lantern boards refuse a score over 100,000 (workers/lab-ai/src/board.mjs LANTERN.max), so a longer run goes up as
+// 100,000 instead of not at all (review 2026-12-07, lab-ai F20); the card and the phone's own board keep the whole score.
+const BOARD_URL = '/lab-api/board/lantern', BOARD_WAIT = 4000, BOARD_RETRY = 6000, BOARD_MAX = 100000;
 // Today's river: one river a day, the same for every player, from a seed made of the UTC date. It has its own shared board
 // (lantern-daily on the server), which starts empty each UTC day. A run on it stays off the endless boards, because a river
 // that can be learned is a different contest. lantern-daily holds this phone's best of the day: { d, s }.
@@ -2377,7 +2379,7 @@ async function boardSend(pts, run) {
   // ran: the run this score is from. The ticket goes along even when its own answer was lost: the server may hold it all the same.
   const sent = boardId, ran = s, day = daily, k = ++sends[+day], r = run ? run.r : null; if (run) await run.ok;
   if (!stillShares(sent)) return;
-  const body = { id: boardId, n: playerName(), s: Math.min(Math.floor(pts), 1000000), ...(r ? { r } : {}) }, url = day ? DAY_URL : BOARD_URL;
+  const body = { id: boardId, n: playerName(), s: Math.min(Math.floor(pts), BOARD_MAX), ...(r ? { r } : {}) }, url = day ? DAY_URL : BOARD_URL;
   let out = await boardCall(body, url);
   // One more try after a bad answer (a slow network, or too many posts in a minute): the ticket is still good, and without this the run would never go up.
   if (!out && stillShares(sent)) { await new Promise(done => setTimeout(done, BOARD_RETRY)); if (stillShares(sent)) out = await boardCall(body, url); }
@@ -2401,10 +2403,15 @@ function riverTicket() {
 }
 async function riverSend() {
   const run = riverRun; riverRun = null; if (!run || !stillShares(boardId)) return;
-  const m = Math.min(RIVER_PER_RUN, Math.floor((s.y - run.y0) * RIVER_M)), id = boardId; if (!(m > 0) || !(await run.ok) || !stillShares(id)) return; // round thirteen: asked again after the wait
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), BOARD_WAIT);
-  try { const res = await fetch(RIVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, r: run.r, m }), signal: stop.signal, keepalive: true }); if (res.ok) { riverNow = riverModel(await res.json()) ?? riverNow; riverAt = Date.now(); if (screen === 'menu') riverMenu(); } }
-  catch {} finally { clearTimeout(timer); }
+  // Review 2026-12-07 (lab-ai F18): the metres go even when the ticket's own answer was lost (the server may hold the ticket all the
+  // same, as boardSend does), and once more after a failed try; the server adds a run once, so a repeat adds nothing.
+  const m = Math.min(RIVER_PER_RUN, Math.floor((s.y - run.y0) * RIVER_M)), id = boardId; if (!(m > 0)) return; await run.ok; if (!stillShares(id)) return; // round thirteen: asked again after the wait
+  const post = async () => {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), BOARD_WAIT);
+    try { const res = await fetch(RIVER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, r: run.r, m }), signal: stop.signal, keepalive: true }); if (res.ok) { riverNow = riverModel(await res.json()) ?? riverNow; riverAt = Date.now(); if (screen === 'menu') riverMenu(); } return res.ok; }
+    catch { return false; } finally { clearTimeout(timer); }
+  };
+  if (!(await post()) && stillShares(id)) { await new Promise(done => setTimeout(done, BOARD_RETRY)); if (stillShares(id)) await post(); }
 }
 // The menu's line: asked again at most once a minute; with no answer (no server, a portal copy) the line stays hidden.
 function riverMenu() {

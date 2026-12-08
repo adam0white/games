@@ -91,7 +91,7 @@ async function run(name) {
       note('question', `"${v.lines[0]}" after ${runs} runs`);
       await shot('question');
       await page.fill('.kit-ask-text', 'fresh-link agent run, not a person').catch(() => {});
-      await page.click('.kit-ask-skip').catch(() => {});
+      await page.tap('.kit-ask-skip').catch(() => page.click('.kit-ask-skip')).catch(() => {}); // a finger, as on a phone (a mouse click made the page say "Move the mouse")
       await sleep(800); continue;
     }
     if (dawn) { note('dawn', `reached a dawn after ${runs} runs, ${Math.round((Date.now() - t0) / 1000)} s from the invite link`); await shot('dawn'); await sleep(1500); const q = await look(page).catch(() => null); if (q?.screen === 'question') continue; break; }
@@ -101,7 +101,8 @@ async function run(name) {
       if (Date.now() - since > STALL_MS) {
         const main = v.buttons.find(b => /main/.test(b.cls)) ?? v.buttons[0];
         note('unclear', `no button with a plain go-ahead word on screen "${v.screen}"; visible: ${v.buttons.map(b => b.text).join(' · ') || 'none'}${main ? `; pressing "${main.text}"` : ''}`, { lines: v.lines });
-        if (main) await page.locator('button:visible', { hasText: main.text }).first().click({ timeout: 3000 }).catch(() => {});
+        // A tap, as below: a mouse click here made the page's next line say "Move the mouse" until the first touch (2026-12-07).
+        if (main) { const loc = page.locator('button:visible', { hasText: main.text }).first(); await loc.tap({ timeout: 3000 }).catch(() => loc.click({ timeout: 3000 })).catch(() => {}); }
         since = Date.now();
       }
       await sleep(500); continue;
