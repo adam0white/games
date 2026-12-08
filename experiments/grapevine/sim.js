@@ -511,9 +511,9 @@ export function dailySeed(y, m, d) {
 }
 // The daily village. If no seed in the search meets the spec, a looser spec is tried, then a lower tier,
 // then a fixed level.
-export function daily(seed, fallback = null, tier = 0) {
+export function daily(seed, fallback = null, tier = 0, keep = null) {
   for (let t = Math.min(tier, DAILY_TIERS.length - 1); t >= 0; t--) {
-    const spec = DAILY_TIERS[t];
+    const spec = keep ? { ...DAILY_TIERS[t], keep } : DAILY_TIERS[t];
     const lv = generate(seed, spec, 300) ?? generate(seed, { ...spec, hops: [4, 9], maxMin: 0, straight: false, must: null }, 300);
     if (lv) return t === tier ? lv : { ...lv, tier: t };
   }
@@ -535,21 +535,25 @@ export function moreSpec(n, tier = 0) {
   const lo = Math.max(7, Math.round(toward(7, 10, D, 1)));
   const villagers = Math.max(9, Math.min(11, Math.round(toward(9, 12, D, 1))));
   const randomCap = toward(0.08, 0.02, D, 1);
+  const withinCap = lv => wanderRate(lv, 7, 40) <= randomCap;
   const plain = lv => !decoys(lv).length && !filler(lv) && greedyRate(lv, 7, 40) === 0;
   return {
     ...DAILY_TIERS[Math.min(tier, DAILY_TIERS.length - 1)], rows: [5, 5], villagers: [villagers, villagers], hops: [lo, lo + 1],
-    maxMin: Math.max(2, Math.round(toward(4, 1, D, 1.5))), D, randomCap, plain,
-    keep: lv => plain(lv) && wanderRate(lv, 7, 40) <= randomCap,
+    maxMin: Math.max(2, Math.round(toward(4, 1, D, 1.5))), D, randomCap, plain, withinCap,
+    keep: lv => plain(lv) && withinCap(lv),
   };
 }
-// Village n at a tier. If no seed in the search meets the spec, the random-router cap is dropped, then the
-// shortest route may be one hop shorter or longer (never under 7), then the daily village for the same seed is
-// used (which itself falls back to `fallback`).
+// Seed 24 on the limiting tier-0 spec has an 11-hop solution and 0 random wins in 40 tries.
+const MORE_RESERVE_SPEC = moreSpec(Infinity, 0);
+// Widen the hop range first. Keep the old daily fallback if it meets the cap, or screen its replacements
+// using the same win-rate, decoy and filler checks as the other More villages.
 export function moreVillage(n, tier = 0, fallback = null) {
   const seed = moreSeed(n, tier), spec = moreSpec(n, tier);
-  const lv = generate(seed, spec, 200) ?? generate(seed, { ...spec, keep: spec.plain }, 200)
-    ?? generate(seed, { ...spec, keep: spec.plain, hops: [Math.max(7, spec.hops[0] - 1), spec.hops[1] + 1] }, 300);
+  const wide = { ...spec, hops: [Math.max(7, spec.hops[0] - 1), spec.hops[1] + 1] };
+  const lv = generate(seed, spec, 200) ?? generate(seed, wide, 300);
   if (lv) return { ...lv, more: n, tier };
-  const d = daily(seed, fallback, tier);
-  return d && { ...d, more: n, tier: d.tier ?? tier, fallback: true };
+  const original = daily(seed, fallback, tier);
+  const d = original && spec.withinCap(original) ? original : daily(seed, null, tier, spec.keep);
+  if (d) return { ...d, more: n, tier: d.tier ?? tier, fallback: true };
+  return { ...build(24, MORE_RESERVE_SPEC), more: n, tier: 0, fallback: true };
 }

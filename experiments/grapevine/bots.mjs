@@ -44,7 +44,7 @@ const check = (ok, text) => { if (!ok) fail(text); };
   const tab = () => ({ readJson: (_, fallback) => structuredClone(saved ?? fallback), structuredClone,
     writeJson: (_, value) => { if (failWrite) { failWrite = false; return false; } saved = structuredClone(value); return true; }, $, snd, tone: noop, word: x => x, paused: false });
   const saveCode = part("const KEY = 'grapevine-save'", '// More villages, the endless run');
-  const staleSoundTab = tab();
+  const staleSoundTab = { ...tab(), mus: { draw: noop } };
   runInNewContext(saveCode + part('const soundLabel', "$('sound2').addEventListener"), staleSoundTab);
   const outcomes = [];
   let frames = 0, sendsAfterWin = 0;
@@ -70,13 +70,34 @@ const check = (ok, text) => { if (!ok) fail(text); };
   runInNewContext('index = 1; win();', state);
   runInNewContext('index = 2; win(); index = 0;', state);
   check(saved.best[2] === 3 && saved.best[3] === 3 && saved.opened === 4, 'a failed write keeps its win for the next save: ' + JSON.stringify(saved));
-  // A ?seed= daily is practice: it leaves today's stars, fewest hops and streak alone; today's own board still records.
-  saved = { sound: false, best: { 1: 3 }, opened: 2, daily: {}, dailyHops: {}, dailyLate: {} };
-  state.streak = () => 1;
-  runInNewContext("var urlSeed = 1; mode = 'daily'; late = false; dailyKey = '2026-12-02'; win();", state);
-  check(saved.dailyHops?.['2026-12-02'] === undefined && saved.daily?.['2026-12-02'] === undefined, 'a ?seed= daily sets no record: ' + JSON.stringify(saved));
-  runInNewContext("urlSeed = null; win(); mode = 'level';", state);
-  check(saved.dailyHops?.['2026-12-02'] === runInNewContext('sentRoute.length - 1', state) && saved.daily?.['2026-12-02'] >= 1, 'today\'s own board records its hops: ' + JSON.stringify(saved));
+  // Open and win a daily on a fresh tab. Practice must leave even an older campaign save untouched.
+  for (const [day, late, seed, tierOverride, practice] of [
+    ['2026-12-11', false, 0, null, true], ['2026-12-11', true, null, 3, false],
+    ['2026-12-12', false, null, 0, true], ['2026-12-12', true, null, 3, true],
+    ['2026-12-12', false, 1, 2, true], ['2026-12-12', false, 0, null, true],
+    ['2026-12-12', false, null, null, false],
+  ]) {
+    saved = { best: { 1: 1 }, opened: 31, daily: {} };
+    if (seed === null && tierOverride === null) saved.dailyTier = { [day]: 3 };
+    const before = JSON.stringify(saved);
+    const ctx = { ...state, day, playedLate: late, urlSeed: seed, urlTier: tierOverride, tierFor, streak: () => 1 };
+    const openedTier = runInNewContext(saveCode + part('const DT =', 'const next =')
+      + part('function dailyTier(', 'function begin(') + part('function win()', 'function miss(')
+      + "\nmode = 'daily'; dailyKey = day; late = playedLate; tier = dailyTier(day); sentRoute = winningRoute; win(); tier;", ctx);
+    check(openedTier === (tierOverride ?? (seed === null ? 3 : 0)), 'a URL override or saved pin opens the expected tier');
+    if (day === '2026-12-11' && seed !== null) {
+      check(saved.dailyTier?.[day] === 0 && saved.daily[day] === undefined && saved.dailyHops[day] === undefined
+        && saved.best[1] === 1 && saved.bestStreak === 0, 'an older seeded visit only pins the official tier');
+      saved.opened = 32; // another tab unlocks tier 1 before the first official play
+      ctx.urlSeed = null;
+      check(runInNewContext('dailyTier(day)', ctx) === 0, 'the older official board keeps tier 0 after campaign progress');
+    } else if (practice) {
+      check(JSON.stringify(saved) === before, `practice preserves the whole save (day ${day}, late ${late}, seed ${seed}, tier ${tierOverride}): ${JSON.stringify(saved)}`);
+    } else {
+      check(saved[late ? 'dailyLate' : 'daily'][day] === 3 && saved.dailyHops[day] === state.winningRoute.length - 1
+        && (late || (saved.bestStreak === 1 && saved.dailyTier[day] === 3)), `an official solve records its stars and hops on ${day}`);
+    }
+  }
   outcomes.splice(1); // keep the first win's record for the exit check below
   state.tryLateSend();
   check(sendsAfterWin === 0, 'a late pointer release cannot send a second delivery after winning');
@@ -402,7 +423,7 @@ console.log(`random routing over levels 4 to 60: ${(100 * randomMean).toFixed(0)
 // 11. More villages. Village n at each tier, n = 1..MORE_N, then a few far along. A village is "plain" when the
 //     solver wins it with 3 stars, the do-nothing bot and every straight path lose, and the one-step player
 //     (greedy, 200 tries) wins at most MORE_GREEDY of the time. At most MORE_FALLBACK of villages fall back to the
-//     daily village (which only needs to be solvable). The curve rises: in blocks of 20 the mean shortest route never falls (give or
+//     daily village, which must meet the random-router cap. The curve rises: in blocks of 20 the mean shortest route never falls (give or
 //     take 0.25 hops) and the last block is at least MORE_RISE hops longer than the first; the random player's mean win rate in the last block is below
 //     the first; village 1 to 10 is no shorter on average than level 60. The same test on a flat generator (village
 //     1's spec for every n) must fail, so the test can tell.
@@ -414,13 +435,31 @@ const rises = (mins, rand) => {
   return blocks.every((b, i) => i === 0 || b[0] >= blocks[i - 1][0] - 0.25) && blocks.at(-1)[0] >= blocks[0][0] + MORE_RISE && blocks.at(-1)[1] < blocks[0][1];
 };
 const LAST = LEVELS[LEVELS.length - 1];
+// Exhaust all searches: honest villagers cannot produce different news.
+// The supplied first campaign village also exceeds the cap, so the final reserve must be playable.
+const originalTier = DAILY_TIERS[0];
+try {
+  DAILY_TIERS[0] = { ...originalTier, kinds: [['honest', 1]] };
+  const reserve = moreVillage(100000, 0, LEVELS[0]);
+  check(reserve.fallback && reserve.tier === 0 && walk(reserve, solve(reserve).best).correct,
+    'the More reserve has a winning route when every search fails');
+  check(wanderRate(reserve, 7, 40) <= 0.02, 'the More reserve meets the limiting 2% cap');
+} finally {
+  DAILY_TIERS[0] = originalTier;
+}
 let moreSlow = 0, moreIdle = 0;
 for (let tier = 0; tier < DAILY_TIERS.length; tier++) {
   const mins = [], rand = [], flatMins = [], flatRand = [], boards = new Set();
   let ok = 0, fallback = 0;
+  const checkCap = (village, n) => {
+    const rate = wanderRate(village, 7, 40), cap = moreSpec(n, tier).randomCap;
+    check(rate <= cap, `more village ${n} tier ${tier}: random wins ${rate * 40}/40 exceed the cap ${(cap * 100).toFixed(1)}%`);
+  };
   for (let n = 1; n <= MORE_N; n++) {
     const t = Date.now(), a = moreVillage(n, tier, LAST); moreSlow = Math.max(moreSlow, Date.now() - t);
     const b = moreVillage(n, tier, LAST);
+    checkCap(a, n);
+    if (tier === 1 && n === 1) check(greedyRate(a, n, 200) <= MORE_GREEDY, 'the replacement for tier 1 village 1 still needs a plan');
     if (a.fallback) fallback++;
     const sol = solve(a), w = sol.solvable && walk(a, sol.best);
     if (walk(a, [a.from]).correct) moreIdle++;
@@ -435,7 +474,10 @@ for (let tier = 0; tier < DAILY_TIERS.length; tier++) {
   }
   check(fallback <= MORE_N * MORE_FALLBACK, `more villages tier ${tier}: ${fallback} of ${MORE_N} fall back to the daily village`);
   const far = [500, 2000, 100000].map(n => moreVillage(n, tier, LAST));
-  for (const lv of far) boards.add(JSON.stringify([lv.nodes, lv.edges, lv.want]));
+  for (const lv of far) {
+    checkCap(lv, lv.more);
+    boards.add(JSON.stringify([lv.nodes, lv.edges, lv.want]));
+  }
   check(boards.size === MORE_N + far.length, `more villages tier ${tier}: ${boards.size} different boards in ${MORE_N + far.length} villages`);
   check(far.every(lv => solve(lv).solvable && lv.min >= avg(mins.slice(-MORE_BLOCK)) - 1), `more villages tier ${tier}: villages 500, 2000 and 100000 are solvable and as long as 41 to 60`);
   check(avg(mins.slice(0, 10)) >= LAST.min, `more villages tier ${tier}: villages 1 to 10 average ${avg(mins.slice(0, 10)).toFixed(1)} hops, no shorter than level 60 (${LAST.min})`);

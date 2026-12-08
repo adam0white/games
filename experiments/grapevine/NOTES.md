@@ -83,7 +83,7 @@ The idea comes from the archived game Hearsay. In Hearsay, news changes each tim
   - "Round again" (L9) and "Lantern night" (L30) require a loop.
   - From 8 seeds per level, the curator keeps the one whose random-walker win rate (`wanderRate`) is closest to the target `0.75 − 0.6·(n − 4)/26`. The target falls from 75% at L4 to 15% at L30.
 - **Save.** One key `grapevine-save`: `{v, sound, best: {level: stars}, opened, daily: {date: stars}}`. Round 3 added three fields to the same blob, with defaults, so old saves load unchanged: `dailyHops: {date: fewest hops}`, `dailyTier: {date: tier}` and `bestStreak`.
-- **URL parameters.** `?level=n` opens level n, even if it is locked. `?seed=n` replaces the daily seed. `?tier=n` (0–3) picks the daily tier without pinning it, for checks.
+- **URL parameters.** `?level=n` opens level n, even if it is locked. `?seed=n` plays today's village with a practice seed. Earlier days ignore the seed override. `?tier=n` (0–3) picks a tier without pinning it. From the December 12, 2026 village onward, a tier override makes that village practice, including when played late. Practice awards no campaign or daily record.
 
 ## Bot results (`fnm exec --using=26.12.0 node bots.mjs`, exit 0, 0.1 s)
 
@@ -928,8 +928,8 @@ The owner asked for more content: 60 fixed villages and one daily a day run out 
   `D = grade(n, 20)` from kit/curve.js. The shortest route moves from 7 toward 10 hops (`hops: [lo, lo+1]`), the
   villagers from 9 toward 11 on a 3x5 board, the slack (`maxMin`) from 4 to 1, and the random-router cap from 8% to 2%,
   all with `toward`. Every village is tight (no decoys, no forced filler) and the one-step player (40 tries) never wins
-  in the search. If no seed meets the spec, the random cap is dropped, then the hop range widens by one each side
-  (never under 7), then the daily village for that seed.
+  in the search. The original search dropped the random cap, then widened the hop range by one on each side
+  (never under 7), then tried the daily village for that seed. The December 8 revision below keeps the cap.
 - **index.html** mode `more`: an "∞ More villages" button under Play and the daily (locked with a padlock and 25
   like the daily; it shows the next village number and the run with 🔥). The lantern on the board shows the village
   number. The end card shows the run (🔥) and, when it is lower, the best run (🏅); Next goes to the next village,
@@ -981,8 +981,14 @@ Left, with reasons:
 - After all 180 stars the menu's Play button still points at the campaign; making More the primary button is a taste
   call for the owner.
 - Again on a solved village is practice only: it cannot repair a run. Kept on purpose (otherwise the run is free).
-- A fallback village (random cap dropped) can be easier than the curve: tier 1 village 1 is won by the random
-  player 22.5% of the time. Fallbacks are under 5% per tier (bots).
+- Before the December 8 fix, tier 1 village 1 dropped the cap. The random player won 45/200 attempts there. After the fix it won 14/200.
 - bots.mjs section 11 passed a generator that returned one board for every village past 60. Added: villages 1 to 60
   and the three far ones are all different boards, per tier.
 - In Turkish at 320x568 the last lines of the kit's recording notice need a small scroll (26 px); English fits.
+
+## 2026-12-08 — Practice records and More villages (lab-9ejd)
+
+- **Daily records.** On the December 12 board, a player with tier 1 pinned needs eight hops. Before the change, solving `?tier=0` set a five-hop record on that date, including on a late replay. Now both practice solves make zero writes to `grapevine-save`. The official eight-hop solve still earns three stars. An on-time `?seed=5` solve with no pin previously made two writes and awarded three stars to campaign village 1. It now makes zero writes. The result and postcard say “Practice” or “Alıştırma.”
+- **Cutover.** The tier rule starts with the December 12 local board, which first opens at 10:00 UTC on December 11. Earlier boards keep their tier rules. A seed override opened on December 11 still pins the official tier across later campaign progress.
+- **More villages.** The search measures random-router wins in 40 three-send trials with seed 7. It keeps the cap when widening the hop range and when checking the usual daily fallback. An over-cap fallback triggers a search for a replacement that also passes the one-step, decoy and filler checks. If all searches fail, tier-0 seed 24 provides an 11-hop village with 0/40 wins.
+- **Balance check.** Across villages 1–60, 500, 2000 and 100000 at each tier, 15 of 252 exceeded their cap before and zero did afterward. The other 237 boards stayed byte-identical. Tier 2 village 19 went from 28/40 to 1/40 wins in the search and from 118/200 to 9/200 with a separate seed. Across villages 1–60 at all four tiers, the separate 200-trial samples averaged 2.93% wins before and 2.29% afterward. In those independent samples, 31 boards exceeded the threshold before and 21 afterward.

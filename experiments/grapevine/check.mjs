@@ -46,6 +46,7 @@ const finger = (page, sel, steps) => page.evaluate(([sel, steps]) => {
   for (const [type, x, y] of steps) el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, pressure: type === 'pointerup' ? 0 : 0.5, bubbles: true, cancelable: true }));
 }, [sel, steps]);
 const state = page => page.evaluate(() => window.grapevineState());
+const day = k => { const d = new Date(); d.setDate(d.getDate() - k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 // A drag through villagers in order: down on the first, moves in small steps, up on the last (unless hold).
 function dragSteps(nodes, route, hold = false) {
   const steps = [['pointerdown', nodes[route[0]].x, nodes[route[0]].y]];
@@ -188,7 +189,12 @@ async function chapters(page, phone) {
   await page.click('#play'); await sleep(400); await shot(page, phone, 'c10-level60-autumn');
 
   // The daily village at the newest tier: hops, streak and share.
-  await page.goto(`${base}/grapevine/?tier=3`); await until(page, () => window.grapevineState, 'state hook');
+  await page.evaluate(key => {
+    const save = JSON.parse(localStorage.getItem('grapevine-save'));
+    save.dailyTier = { ...save.dailyTier, [key]: 3 };
+    localStorage.setItem('grapevine-save', JSON.stringify(save));
+  }, day(0));
+  await page.goto(`${base}/grapevine/`); await until(page, () => window.grapevineState, 'state hook');
   await page.click('#daily'); st = await state(page); lv = await levelNow(page); best = solve(lv).best;
   assert.equal(st.tier, 3); assert.equal(st.chapter, lv.tier !== undefined ? [1, 2, 2, 3][lv.tier] : 3);
   await sleep(300); await shot(page, phone, 'c11-daily-tier3');
@@ -258,12 +264,11 @@ async function chapters(page, phone) {
   await page.click('#backToResult');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'share', 'back returns focus to result');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('grapevine-save')));
-  assert.equal(saved.dailyTier[Object.keys(saved.dailyHops)[0]], undefined, '?tier= does not pin');
+  assert.equal(saved.dailyTier[day(0)], 3, 'the official village keeps its pinned tier');
   assert.ok(saved.opened >= 31, 'progress kept'); assert.equal(saved.daily['2026-11-20'], 2, 'an old daily entry kept');
   assert.equal(saved.best[1], 3, 'old stars kept');
 
   // Streaks: two solved days before today show on the menu; a gap breaks the run.
-  const day = k => { const d = new Date(); d.setDate(d.getDate() - k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   await page.evaluate(([a, b, c]) => { const s = JSON.parse(localStorage.getItem('grapevine-save')); s.daily = { [a]: 3, [b]: 1, [c]: 2 }; localStorage.setItem('grapevine-save', JSON.stringify(s)); }, [day(1), day(2), day(4)]);
   await page.goto(`${base}/grapevine/`); await until(page, () => window.grapevineState, 'state hook');
   assert.equal((await state(page)).streak, 2, 'yesterday and the day before: a streak of 2');
@@ -964,7 +969,6 @@ async function openItems(page) {
   const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   let visit = 0; // a fresh address each time, so a reload does not bring back the last route
   const open = async (query, button = '#play') => { await page.goto(`${base}/grapevine/?${query}&visit=${++visit}`); await until(page, () => window.grapevineState, 'state hook'); await page.click(button); };
-  const day = k => { const d = new Date(); d.setDate(d.getDate() - k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
   // 1. A tap against a one-way lane: 0.7 s later the lane still has its red no-entry sign.
   await open('level=31');
@@ -1087,7 +1091,7 @@ async function openItems(page) {
   // stars and leaves the streak alone. 6. Next stays at one height on every result card.
   await page.goto(`${base}/grapevine/`);
   const before = await page.evaluate(() => localStorage.getItem('grapevine-save'));
-  await page.evaluate(([d3]) => localStorage.setItem('grapevine-save', JSON.stringify({ v: 1, sound: true, best: { 1: 3 }, opened: 61, daily: { [d3]: 2 }, dailyHops: {}, dailyTier: {}, bestStreak: 4 })), [day(3)]);
+  await page.evaluate(([d0, d1, d3]) => localStorage.setItem('grapevine-save', JSON.stringify({ v: 1, sound: true, best: { 1: 3 }, opened: 61, daily: { [d3]: 2 }, dailyHops: {}, dailyTier: { [d0]: 1, [d1]: 1 }, bestStreak: 4 })), [day(0), day(1), day(3)]);
   const nextY = {};
   const solveHere = async what => {
     const s = await state(page), l = await levelNow(page);
@@ -1096,7 +1100,7 @@ async function openItems(page) {
     await sleep(900);
     nextY[what] = Math.round((await page.locator('#next').boundingBox()).y);
   };
-  await open('tier=1', '#daily');
+  await open('', '#daily');
   await solveHere('daily today');
   expect(await page.locator('#week').isVisible(), 'the daily result shows the week');
   expect(await page.locator('#week button').count() === 7, 'seven days in the week');
@@ -1372,7 +1376,7 @@ async function localizedScreens(browser, device, phone) {
         save.opened = 60;
         localStorage.setItem('grapevine-save', JSON.stringify(save));
       });
-      await go({ tier: '3', hint: '0' });
+      await go({ hint: '0' });
       await take('unlocked-autumn');
       await page.locator('#tabs button').nth(1).tap();
       await take('unlocked-winter');
@@ -1425,6 +1429,16 @@ async function localizedScreens(browser, device, phone) {
       assert.ok(/26/.test(start.text) && /★/.test(start.daily), `${lang}: the menu shows village 26 beside a solved daily (${JSON.stringify(start)})`);
       assert.ok(start.lines === 1 && start.fits, `${phone} ${lang}: the start button is one line (${JSON.stringify(start)})`);
       await take('menu-26-daily-solved');
+
+      // A tier override can still share its own postcard without claiming a daily score.
+      const beforePractice = await page.evaluate(() => localStorage.getItem('grapevine-save'));
+      await page.clock.setFixedTime(new Date(2026, 11, 12, 12));
+      await go({ daily: '1', tier: '1', hint: '0' });
+      await finish(solve(await levelNow(page)).best, await state(page));
+      assert.equal(await page.evaluate(() => localStorage.getItem('grapevine-save')), beforePractice);
+      assert.ok((await page.textContent('#doneLine')).includes(tables[lang].practice));
+      assert.equal(await page.locator('#shareDay').isVisible(), false, 'practice offers no daily card');
+      assert.ok((await state(page)).shareText.includes(tables[lang].practice), 'the postcard names practice');
       assert.deepEqual(errors, [], `${lang}: page errors`);
     } finally {
       await context.close();
