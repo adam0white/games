@@ -1,0 +1,4 @@
+body { margin: 0; background: #f4efe6; color: #24211d; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 36rem; margin: 0 auto; padding: 0 0 24px; }
+main > h1, main > p { padding: 0 16px; }
+a { color: inherit; }

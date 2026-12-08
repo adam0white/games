@@ -1,0 +1,75 @@
+// The save export for closing games (experiments/kit/save-export.js): the value encoding and key choice run here;
+// the browser run with real IndexedDB, the download and the import is experiments/kit/check/save-export.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { encode, decode, localKeys, fileName, records, FORMAT } from '../experiments/kit/save-export.js';
+import { SPEC as SMALLWORKS } from '../games/smallworks/public/saves/spec.js';
+import { SPEC as NEIGHBOURS } from '../games/neighbours/neighbours/public/saves/spec.js';
+
+const roundTrip = async value => decode(JSON.parse(JSON.stringify(await encode(value))));
+
+test('every structured-clone shape the games store survives JSON', async () => {
+  const value = {
+    text: 'çay', n: 3.5, no: null, yes: true, none: undefined, nan: NaN, inf: -Infinity, negZero: -0, big: 12345678901234567890n,
+    when: new Date('2026-12-08T10:00:00Z'), list: [1, 'two', { three: 3 }],
+    bytes: new Uint8Array([0, 1, 254, 255]).buffer, floats: new Float32Array([1.5, -2]),
+    map: new Map([['a', 1], [2, { b: new Set([1, 2]) }]]), dollar: { $: 'not a tag', v: 1 },
+    blob: new Blob(['hello'], { type: 'text/plain' }),
+  };
+  const back = await roundTrip(value);
+  assert.equal(back.text, 'çay'); assert.equal(back.n, 3.5); assert.equal(back.no, null); assert.equal(back.yes, true);
+  assert.ok(Object.hasOwn(back, 'none') && back.none === undefined);
+  assert.ok(Number.isNaN(back.nan)); assert.equal(back.inf, -Infinity); assert.ok(Object.is(back.negZero, -0));
+  assert.equal(back.big, 12345678901234567890n);
+  assert.equal(back.when.toISOString(), '2026-12-08T10:00:00.000Z');
+  assert.deepEqual(back.list, [1, 'two', { three: 3 }]);
+  assert.deepEqual([...new Uint8Array(back.bytes)], [0, 1, 254, 255]);
+  assert.ok(back.floats instanceof Float32Array); assert.deepEqual([...back.floats], [1.5, -2]);
+  assert.ok(back.map instanceof Map); assert.equal(back.map.get('a'), 1); assert.deepEqual([...back.map.get(2).b], [1, 2]);
+  assert.deepEqual(back.dollar, { $: 'not a tag', v: 1 });
+  assert.equal(await back.blob.text(), 'hello'); assert.equal(back.blob.type, 'text/plain');
+});
+
+test('plain JSON is stored as is, so the file stays readable', async () => {
+  const save = { day: 4, people: [{ id: 'p1', name: 'Ece' }] };
+  assert.deepEqual(await encode(save), save);
+});
+
+const storage = keys => ({ length: keys.length, key: i => keys[i] ?? null });
+
+test('Small Works exports its own keys only, without the feedback name', () => {
+  const keys = ['small-works-cast-local-v2', 'small-works-cast-outcomes-v1', 'small-works-source-journal-v2', 'small-works-canonical-intro-7',
+    'small-works-hf-lab-feedback-name', 'hf-lab-recording-off', 'kit:music', 'lantern:best', 'small-worksX'];
+  assert.deepEqual(localKeys(storage(keys), SMALLWORKS), ['small-works-canonical-intro-7', 'small-works-cast-local-v2', 'small-works-cast-outcomes-v1', 'small-works-source-journal-v2']);
+  assert.deepEqual(SMALLWORKS.dbs, ['small-works-saves-hf4']);
+});
+
+test('Neighbours exports its own keys only, without the feedback name', () => {
+  const keys = ['alder-follow', 'neighbours-guide-skipped', 'neighbours-hf-lab-feedback-name', 'alder-follow-x', 'hf-lab-recording-off'];
+  assert.deepEqual(localKeys(storage(keys), NEIGHBOURS), ['alder-follow', 'neighbours-guide-skipped']);
+  assert.deepEqual(NEIGHBOURS.dbs, ['alder-quay', 'neighbours-hf4-prepared']);
+});
+
+test('the specs name the keys and databases the games actually use', () => {
+  const store = readFileSync('games/smallworks/src/workshop-storage.ts', 'utf8');
+  for (const name of ['small-works-cast-local-v2', 'small-works-cast-outcomes-v1', 'small-works-source-journal-v2', 'small-works-saves-hf4']) assert.ok(store.includes(`'${name}'`), name);
+  const persistence = readFileSync('games/neighbours/neighbours/src/ui/persistence.ts', 'utf8');
+  assert.match(persistence, /const DATABASE = "alder-quay";/);
+  assert.match(readFileSync('games/neighbours/neighbours/src/prepared-town-store.ts', 'utf8'), /indexedDB\.open\("neighbours-hf4-prepared", 1\)/);
+  assert.match(readFileSync('games/neighbours/neighbours/src/App.tsx', 'utf8'), /"neighbours-guide-skipped"/);
+  assert.match(readFileSync('games/neighbours/neighbours/src/ui/useVisitorSession.ts', 'utf8'), /"alder-follow"/);
+});
+
+test('both games show the notice and close on the same day', () => {
+  for (const [spec, html] of [[SMALLWORKS, 'games/smallworks/index.html'], [NEIGHBOURS, 'games/neighbours/neighbours/index.html']]) {
+    assert.equal(spec.closes, '2026-12-22');
+    assert.match(readFileSync(html, 'utf8'), /<script type="module" src="\/saves\/notice\.js"><\/script>/);
+  }
+});
+
+test('file name and record count', () => {
+  assert.equal(fileName('smallworks', new Date('2026-12-08T23:30:00Z')), 'smallworks-save-2026-12-08.json');
+  const envelope = { format: FORMAT, localStorage: { a: '1', b: '2' }, indexedDB: { db: { version: 1, stores: { s: { records: [[1, 2], [3, 4], [5, 6]] }, t: { records: [] } } } } };
+  assert.equal(records(envelope), 5);
+});
