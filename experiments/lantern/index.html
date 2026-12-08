@@ -689,6 +689,10 @@
     #controls > div > p:last-child { grid-area: 6 / 1 / 7 / -1; }
   }
   #dareSame, #resultDareShare { display: block; }
+  /* The site's mark under "More games" on the result card (2026-12-08, the root page's "night picnic" wordmark, smaller); not on the pause card. */
+  #card.result #resultActions > #siteMark { margin: .35em 0 0; font: italic 400 17px/1.2 Georgia, 'Times New Roman', serif; color: #ffb347; text-transform: lowercase; }
+  #siteMark::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: .12em; border-radius: 50%; background: radial-gradient(circle, #fff6d8 0 30%, #ffb347 60%, #ffb34700 100%); box-shadow: 0 0 8px #ffb347aa; }
+  #card:not(.result) #siteMark { display: none; }
   /* Round eleven (a tenth blind pair, 2026-12-01). */
   /* (Round eleven's solid Back row on the Game mode card went with Experiments in round sixteen; the modifier sheet uses the rule every card uses.) */
   /* 400% zoom (320x256) and 200% zoom (206x458): too narrow for two columns, so the pause and result cards, Settings and Controls are one
@@ -2960,10 +2964,13 @@ $('skipCrash').addEventListener('click', () => {
   show('card');
 });
 // The same recording switch is reachable before play and on the pause card.
-const rec = lab('lantern', { version: 'pt1' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
+const rec = lab('lantern', { version: 'pt1.1' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
 stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
-hubLink('#menuTools', { lang }); hubLink('#resultActions', { lang });
+hubLink('#menuTools', { lang });
+// The site's mark at the foot of the result card, under "More games" (owner's pick of the "night picnic" look, 2026-12-08). Plain text, not a
+// second link to the same page. The name is experiments/all/site.js SITE_NAME; it is written again in redraw() when the language changes.
+if (hubLink('#resultActions', { lang })) $('resultActions').append(Object.assign(document.createElement('p'), { id: 'siteMark', textContent: lang() === 'tr' ? 'Cep Pikniği' : 'Pocket Picnic' }));
 homeAsk = homeOffer('lantern', { rec, lang, name: () => t('title') });
 // Settings (kit/settings.js; owner, 2026-11-27: more options, each with a default, and count who changes them). river: 'gentle' is the
 // default for a player with no save, 'classic' for one who has played before, decided once.
@@ -4601,6 +4608,7 @@ function redraw() {
   fuel.removeAttribute('aria-valuenow'); // so hud() writes "Flame N%" again in the new language (round eleven); Dawn % is written with the HUD below
   shown = ''; timersShown = ''; if (playing) { hud(); powerTimers(); }
   if (paused) pauseText(); if (screen === 'mode') mod?.card($('modePanel'));
+  const mark = document.getElementById('siteMark'); if (mark) mark.textContent = lang() === 'tr' ? 'Cep Pikniği' : 'Pocket Picnic';
 }
 for (const id of ['menuLanguage', 'pauseLanguage']) $(id).addEventListener('click', () => {
   setLang(langTarget());
