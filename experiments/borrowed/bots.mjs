@@ -17,12 +17,13 @@
 // It also reports spending and puzzle decisions a run, and run length in seconds.
 // It drives the same newRun / walkTo / use / step / pickLie / showMe / later / guess / nextChapter the page ticks.
 import {
-  newRun, step, walkTo, use, ready, guess, nextChapter, consistent, tileOf, route, hamming, ABILITIES, COST, LOCK_ABILITY,
+  newRun, step, use, ready, guess, nextChapter, consistent, tileOf, route, hamming, ABILITIES, COST, LOCK_ABILITY,
   LIFE, BURN, SPEED, FACES, WRONG, PICK, SHOW, CHAPTERS, roleId, score, solvePuzzle, liarFor, fits, pickLie, showMe, later, rng,
-  ISLANDS, NEAR,
+  ISLANDS, NEAR, previewDims, years,
 } from './sim.js';
+import { ticks, boulderNear, visitMemory } from './visit.js';
 import { createHash } from 'node:crypto';
-import { CASES, CURVE, planOf, caseSeed, starsOf, solvedRun, NEVER_FROM, PAR } from './cases.js';
+import { CASES, CURVE, planOf, caseSeed, starsOf, solvedRun, NEVER_FROM, PAR, starTargets, proofRoute } from './cases.js';
 
 const t0 = Date.now(), cpu0 = process.cpuUsage();
 let failures = 0;
@@ -36,26 +37,11 @@ const HUMAN = { person: { think: 3, puzzle: 8, lineup: 8 }, slow: { puzzle: 12, 
 // ---------------------------------------------------------------- driving the sim
 // opts.slow: walk at half speed (every other tick stands still); opts.think: seconds of standing still before each choice.
 // opts.puzzle: how the bot answers a puzzle (see answer()). opts.want: the memory the bot set out for.
-function ticks(s, n) { for (let i = 0; i < n && s.status === 'play' && !s.open; i++) step(s); }
 function think(s, opts) {
   if (!opts.think) return;
   const path = s.path; s.path = [];
   ticks(s, Math.round(opts.think * 60));
   s.path = path;
-}
-function walk(s, x, y, opts, until = () => false) {
-  for (let tries = 0; tries < 8 && s.status === 'play'; tries++) {
-    walkTo(s, x, y);
-    let guard = 0;
-    while (s.status === 'play' && !s.open && (s.path.length || s.anim) && !until()) {
-      if (opts.slow && guard % 2) { const p = s.path; s.path = []; step(s); s.path = p; } else step(s);
-      if (++guard > MAX_TICKS) throw new Error('walk never ended');
-    }
-    if (!s.open) return;
-    const done = s.open === opts.want;
-    answer(s, opts);
-    if (done || until()) return;
-  }
 }
 // The bot's answer to the open puzzle.
 //  careful  tap the lie when what it knows settles it; otherwise pay to be shown, but only for the memory it came for
@@ -98,30 +84,9 @@ function answer(s, opts) {
   }
   showMe(s);
 }
-// Fetch one memory: walk, use the ability its lock needs, walk on.
 function fetch(s, spot, opts, greedy = false) {
-  opts = { ...opts, want: spot };
-  const lock = spot.lock;
-  if (lock === 'push') {
-    const b = boulderNear(s, spot);
-    if (b) { walk(s, b.x, b.y, opts); if (s.status !== 'play') return; use(s, 'push'); }
-  } else if (lock === 'leap' && !s.bridge) {
-    const here = tileOf(s);
-    if (!(here.x === s.landing.x && here.y === s.landing.y)) { walk(s, s.pad.x, s.pad.y, opts); if (s.status !== 'play') return; use(s, 'leap'); ticks(s, 40); }
-  }
-  if (s.status !== 'play') return;
-  if (lock === 'rewind') { walk(s, spot.x, spot.y, opts, () => ready(s, 'rewind')); if (s.status === 'play' && !spot.taken) { use(s, 'rewind'); if (s.open) answer(s, opts); } }
-  else if (lock === 'dark') { walk(s, spot.x, spot.y, opts); if (s.status === 'play' && !spot.open) use(s, 'glow'); ticks(s, 2); if (s.open) answer(s, opts); }
-  else walk(s, spot.x, spot.y, opts, greedy ? () => greedyUse(s) : undefined);
-  ticks(s, 1);
-  if (s.open) answer(s, opts);
-}
-function boulderNear(s, spot) {
-  for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
-    const x = spot.x + dx, y = spot.y + dy;
-    if (s.grid[y * s.w + x] === 'B') return { x, y };
-  }
-  return null;
+  const policy = { ...opts, want: spot };
+  visitMemory(s, spot, { slow: opts.slow, onPuzzle: () => answer(s, policy), onApproach: greedy ? () => greedyUse(s) : undefined });
 }
 // Uses every ability that opens something the moment it is ready (it does not leap back from the island).
 const greedyUse = s => {
@@ -816,12 +781,67 @@ const own = {
     return r.ok ? null : r.why;
   },
 };
+// Only the pre-entry picture is available to this observer. A single matching print gives away the pair.
+const iconKey = dims => [...dims].sort().join(',');
+let previews = 0, shownMatches = 0, hiddenMatches = 0;
+function checkPreview(p) {
+  if (!p.puzzle.frags.some(f => f.never)) return;
+  previews++;
+  const givesAway = dims => {
+    const matches = p.puzzle.frags.map(f => iconKey(f.dims) === iconKey(dims));
+    return matches.filter(Boolean).length === 1 && matches[1 - p.puzzle.liar];
+  };
+  if (givesAway(previewDims(p, 'shown'))) shownMatches++;
+  const hidden = previewDims(p, 'hidden');
+  if (givesAway(hidden)) hiddenMatches++;
+  const other = p.puzzle.frags[p.puzzle.liar];
+  check(hidden.length === 0 && previewDims({ ...p, dims: other.dims }, 'hidden').length === 0, 'swapping the true print cannot change a hidden preview');
+  check(previewDims({ ...p, taken: true }, 'hidden') === p.dims, 'collecting the memory reveals the actual reward');
+}
+// The three cheapest sufficient sets of locks cost 10, 29 and 26 on this reported deal, before walking.
+const fixture = newRun(caseSeed(7, 15), { plan: planOf(7) });
+const oldTargets = s => PAR.map(f => Math.ceil(f * s.plan.life));
+check(starTargets(fixture)[1] <= 61, `case 7 deal 15: its three-star goal ${starTargets(fixture)[1]} must fit inside 61 years before travel`);
+// Replay the advertised proof on the playable simulator, paying each ability and Reveal and ticking travel.
+let proofDeals = 0, originalMet = 0, adjusted = 0, minPar = Infinity, minMargin = Infinity;
+for (let n = 1; n <= CASES; n++) for (let a = 0; a < 120; a++) {
+  const run = newRun(caseSeed(n, a), { plan: planOf(n) });
+  const before = starTargets(run), original = oldTargets(run);
+  if (before[1] !== original[1]) adjusted++;
+  replayProof(run);
+  if (solvedRun(run) && years(run) >= original[1]) originalMet++;
+  check(starsOf(run) === 3 && before[0] > 0 && before[0] < before[1], `case ${n} deal ${a}: proof route earns every advertised tier`);
+  check(before[1] === Math.min(original[1], years(run)), 'a reachable original three-star target stays in force');
+  minMargin = Math.min(minMargin, years(run) - before[1]);
+  minPar = Math.min(minPar, before[1]);
+  if (n === 7 && a === 15) {
+    check(starTargets(JSON.parse(JSON.stringify(run))).join() === before.join(), 'a restored case keeps both original deal targets');
+    console.log(`case 7 deal 15: proof finishes with ${years(run)} years, original goal ${original[1]}, deal goal ${before[1]}`);
+  }
+  proofDeals++;
+}
+const holdout = newRun(caseSeed(11, 103012), { plan: planOf(11, { pace: 'relaxed' }) });
+replayProof(holdout);
+check(starsOf(holdout) === 3, 'case 11 deal 103012: the relaxed pace route earns three stars including walking');
+function replayProof(run) {
+  do {
+    for (const lock of proofRoute(run).locks) {
+      const spot = run.spots.find(p => p.lock === lock);
+      if (!spot.taken) fetch(run, spot, {});
+    }
+    const faces = consistent(run.faces, run.known);
+    if (faces.length !== 1) break;
+    guess(run, faces[0]);
+  } while (nextChapter(run));
+}
+console.log(`case proof routes: ${originalMet}/${proofDeals} met the original goal; ${adjusted} goals adjusted, lowest ${minPar}, minimum margin ${minMargin} years`);
 const deals = [];
 let caseDeals = 0, caseBad = 0, neverSeen = 0, neverLies = 0;
 for (let n = 1; n <= CASES + 2; n++) for (let attempt = 0; attempt < 120; attempt++) {
   const s = newRun(caseSeed(n, attempt), { plan: planOf(n) });
   for (;;) {
     caseDeals++;
+    if (n <= CASES) s.spots.forEach(checkPreview);
     const bad = own.check(s);
     if (bad && caseBad++ < 3) fail(`case ${n} attempt ${attempt} chapter ${s.chapter}: ${bad}`);
     for (const p of s.spots) for (const fr of p.puzzle.frags) if (fr.never) { neverSeen++; if (fr === p.puzzle.frags[p.puzzle.liar]) neverLies++; }
@@ -830,6 +850,8 @@ for (let n = 1; n <= CASES + 2; n++) for (let attempt = 0; attempt < 120; attemp
     s.status = 'named'; nextChapter(s);
   }
 }
+console.log(`"never" pairs identifiable by preview: shown ${shownMatches}/${previews}, hidden ${hiddenMatches}/${previews}`);
+check(previews === 6840 && shownMatches === 6793 && hiddenMatches === 0, 'hidden preview never identifies the true print; shown keeps the original preview');
 check(caseBad === 0, `every case deal has exactly one answer and settles with no paid help (${caseBad} of ${caseDeals} did not)`);
 check(neverSeen > 0 && neverLies > 0 && neverLies < neverSeen, `"never" photos are dealt, as lies and as true photos (${neverSeen}, ${neverLies} lies)`);
 check(planOf(1).never === 0 && planOf(NEVER_FROM - 1).never === 0 && planOf(NEVER_FROM).never > 0, '"never" photos join at case ' + NEVER_FROM);

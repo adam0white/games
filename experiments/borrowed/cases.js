@@ -9,7 +9,9 @@
 //
 // Every number difficulty touches reads one gradient (kit/curve.js) at progress = case - 1.
 import { gradient } from '../kit/curve.js';
-import { CHAPTERS, LIFE, years } from './sim.js';
+import { visitMemory } from './visit.js';
+import { CHAPTERS, LIFE, years, newRun, nextChapter, guess, consistent, tileOf,
+  SPEED, LOCK_ABILITY, COST, SHOW, solvePuzzle } from './sim.js';
 
 export const CASES = 12; // the book; after case 12 Play replays the case with the fewest stars
 export const PER_CHAPTER = 45; // the classic candle is 135 years for three chapters
@@ -48,15 +50,66 @@ export function planOf(n, { pace = 'normal' } = {}) {
 
 // Stars. Solved (one star) needs every self named right AND proven: the memories found left only that face. A lucky
 // right name does not solve a case, so guessing never moves the book on. Two and three stars: years left at the end,
-// as a share of the case's candle.
+// as a share of the case's candle, capped at a proven remainder for the deal.
 export const PAR = [0.3, 0.5];
+// Order the locks by the cost of proving the face, including paid answers. Straight-line walking
+// distance breaks close choices. The award uses the actual trip through the island below.
+export function proofRoute(s) {
+  let best = { cost: Infinity, locks: [] };
+  function search(from, known, seals, left, cost, locks) {
+    if (cost >= best.cost) return;
+    if (consistent(s.faces, known).length === 1) { best = { cost, locks }; return; }
+    for (const p of left) {
+      const z = p.puzzle;
+      const next = [...known];
+      p.dims.forEach(d => { next[d] = s.faces[s.answer][d]; });
+      // A Reveal is a legal five-year expense if these photographs cannot yet be deduced.
+      const reveal = z && solvePuzzle(s.faces, known, z, seals) < 0 ? SHOW : 0;
+      const seal = z?.frags[z.liar].seal;
+      const travel = Math.hypot(from.x - p.x, from.y - p.y) / SPEED * s.burn;
+      const price = COST[LOCK_ABILITY[p.lock]] ?? 0;
+      search(p, next, seal === undefined ? seals : [...seals, seal], left.filter(q => q !== p),
+        cost + price + reveal + travel, [...locks, p.lock]);
+    }
+  }
+  search(tileOf(s), s.known, [], s.spots, 0, []);
+  return best;
+}
+
+const targetsByRun = new WeakMap();
+export function starTargets(s) {
+  if (targetsByRun.has(s)) return targetsByRun.get(s);
+  const full = s.plan?.life ?? LIFE;
+  const standard = PAR.map(share => Math.ceil(share * full));
+  if (!s.plan) return standard;
+  // Regenerate from the original deal, including for checkpoints. What the player did never sets their par.
+  let targets = standard;
+  try {
+    // Copies: the replay must not touch the player's run, whose order, lies and plan it shares otherwise.
+    const fresh = newRun(s.seed, structuredClone({ ...s.opts, order: s.order, lies: s.lies, plan: s.plan }));
+    do {
+      for (const lock of proofRoute(fresh).locks) {
+        const spot = fresh.spots.find(p => p.lock === lock);
+        if (!spot.taken) visitMemory(fresh, spot);
+      }
+      const [face] = consistent(fresh.faces, fresh.known);
+      guess(fresh, face);
+    } while (nextChapter(fresh));
+    // A reference route that fails to prove every self keeps the standard goals.
+    if (solvedRun(fresh) && years(fresh) > 1) {
+      const three = Math.min(standard[1], years(fresh));
+      targets = [Math.min(standard[0], three - 1), three];
+    }
+  } catch { /* the standard goals stand */ }
+  targetsByRun.set(s, targets);
+  return targets;
+}
 export function solvedRun(s) {
   return s.status === 'remembered' && s.chapters.length === (s.last ?? CHAPTERS.length - 1) + 1 && s.chapters.every(c => c.right && c.proven);
 }
 export function starsOf(s) {
   if (!solvedRun(s)) return 0;
-  const full = s.plan?.life ?? LIFE;
-  return 1 + PAR.filter(share => years(s) >= Math.ceil(share * full)).length;
+  return 1 + starTargets(s).filter(target => years(s) >= target).length;
 }
 // The next case Play deals: the first unsolved one; when all are solved, the lowest with fewer than three stars,
 // else the last.

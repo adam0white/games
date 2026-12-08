@@ -1,5 +1,12 @@
 # Borrowed Time
 
+## 2026-12-08 · Case difficulty (lab-039)
+
+- **F3.** The icon setting for crossed-out photographs defaults to Shown. Hidden leaves the unopened orb and mirror unlabelled and hides the corresponding offscreen icon. Collecting the memory shows its real reward. Across the first 120 deals in cases 4–12, matching the preview to just one print identified the true print in 6,793 of 6,840 puzzles before and with Shown, and in 0 with Hidden. Classic lives and Dailies have no crossed-out prints.
+- **F5.** Each case keeps the 30% and 50% star goals up to the years a legal proof route retains. The route planner knows the deal when it chooses which memories to visit. The replay pays for walking, abilities and any Reveal needed to prove each name. In case 7, deal 15, even free travel leaves at most 61 years against the original 63. A replay collects Free and Push, Leap and Push, then Leap and Light, finishing with 49 against the new target of 49. Across the first 120 deals per case, this route earned three stars on 1,372 of 1,440 deals before and 1,440 after. Only those 68 goals moved. The smallest three-star goal was 34. A further 3,600 deals on a separate sequence reached their targets using the prior movement and puzzle driver, at both paces, with and without puzzles. The score and end card use the same targets.
+- Review, 2026-12-08: if the reference route ever fails to prove every self or throws, the case keeps the standard 30% and 50% goals, so a failed replay can never hand out free stars. The icon setting is on the menu's Options only: a fourth row in the pause panel overflowed a 360 × 640 screen. A look, pace or hints change from the pause panel now also takes effect at once.
+- The local November 24–December 7 play report contained five runs and two fresh sessions on one device. The targets above use replay data. Player preference for the new preview is unmeasured. The existing setting events and run-start records include the preview choice.
+
 ## 2026-11-28 · Graduation to small games: the case book
 
 ### Why
