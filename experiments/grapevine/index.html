@@ -418,10 +418,9 @@ let HOP = PACE[set.get('pace')] ?? 18; // ticks per hop of the message (the `pac
 let screen = 'menu', paused = false, t = 0, acc = 0, last = performance.now();
 let moreClean = false; // the last More win added to the run
 let mode = 'level', index = 0, dailyKey = null, moreN = 0; // index: 0-based level; moreN: the More village
-// The level name the play records use: a number, daily-<date> or more-<village>.
-// ?seed= makes another board on today's date: practice, so it writes no stars, hops or streak and offers no day card
-// (2026-12-02: a ?seed= board left a 5-hop record on a day whose own board needs 8).
-const practice = () => mode === 'daily' && !late && urlSeed !== null;
+// The seed override only applies to today's board. The tier override also applies to earlier days in the week.
+const TIER_PRACTICE_FROM = '2026-12-12'; // First local board date that starts on or after December 11 UTC everywhere.
+const practice = () => mode === 'daily' && ((!late && urlSeed !== null) || (dailyKey >= TIER_PRACTICE_FROM && urlTier !== null));
 const recLevel = () => mode === 'daily' ? `daily-${dailyKey}` : mode === 'more' ? `more-${moreN}` : index + 1;
 let route = [], trail = null, sends = 0, fails = 0, asked = false, hints = 0, hintAt = 0, hintShown = [], touched = false, startT = 0;
 let sending = null, result = null, wrong = null, lastStars = 0;
@@ -451,8 +450,11 @@ const nowMemo = () => sending ? sending.memos[sending.i] : trail.state.memo;
 function dailyTier(key) {
   if (urlTier !== null) return urlTier;
   freshSave();
-  if (save.dailyTier[key] === undefined) { save.dailyTier[key] = save.daily[key] ? 0 : tierFor(save.opened); store(); }
-  return save.dailyTier[key];
+  if (save.dailyTier[key] !== undefined) return save.dailyTier[key];
+  const t = save.daily[key] ? 0 : tierFor(save.opened);
+  // Older seed-only visits pinned this date before a player could unlock the next tier.
+  if (key < TIER_PRACTICE_FROM || !practice()) { save.dailyTier[key] = t; store(); }
+  return t;
 }
 
 function begin(i, how = 'level', day = null) {
@@ -684,13 +686,13 @@ function win() {
       moreSave.at = moreN + 1;
     }
     storeMore(); // grapevine-save is not written: More villages never change it
-  } else {
+  } else if (mode === 'level') {
     payoff = CHAPTERS.findIndex(([, b]) => b === index + 1) + 1; // the last level of a chapter
     save.best[index + 1] = Math.max(save.best[index + 1] || 0, lastStars);
     save.opened = Math.max(save.opened, Math.min(LEVELS.length, index + 2));
     if (index + 1 >= LEVELS.length) save.opened = LEVELS.length + 1;
   }
-  if (mode !== 'more') store();
+  if (mode !== 'more' && !practice()) store();
   rec.end('won', { level: recLevel(), stars: lastStars, sends, hints, ...(mode === 'more' ? { run: moreClean } : {}) });
   endTimer = 70;
 }
@@ -1392,8 +1394,9 @@ function resultWords() {
   const best = mode === 'daily' ? dayStars(dailyKey) : mode === 'more' ? 0 : save.best[index + 1];
   const hopScore = hops === level.min ? `${n} ✓` : `${n} / ${min}`;
   const lines = [labelledPicture(`👣 ${hopScore}`, word(hops === level.min ? 'shortest' : 'hops', { n, min }))];
-  if (best > lastStars) lines.push(labelledPicture(`🏅 ${'★'.repeat(best)}`, word('bestStars', { stars: '★'.repeat(best) })));
-  if (mode === 'daily') {
+  if (!practice() && best > lastStars) lines.push(labelledPicture(`🏅 ${'★'.repeat(best)}`, word('bestStars', { stars: '★'.repeat(best) })));
+  if (practice()) lines.push(word('practice'));
+  else if (mode === 'daily') {
     const fewest = number(save.dailyHops[dailyKey]), days = number(streak());
     lines.push(labelledPicture(`🏅 ${fewest}`, late ? word('fewestOn', { n: fewest, date: date(dailyKey) }) : word('fewestToday', { n: fewest })));
     if (!late) lines.push(labelledPicture(`🔥 ${days}`, word(streak() === 1 ? 'streakOne' : 'streak', { n: days })));
@@ -1437,7 +1440,7 @@ function resultWords() {
 
   // Draw the picture before the Share tap. The plain-text copy includes the same route and result.
   const run = walk(level, sentRoute);
-  const where = word(mode === 'daily' ? 'dailyDate' : mode === 'more' ? 'moreVillage' : 'level', { n: number(mode === 'more' ? moreN : index + 1), date: dailyKey ? date(dailyKey) : '' });
+  const where = practice() ? word('practice') : word(mode === 'daily' ? 'dailyDate' : mode === 'more' ? 'moreVillage' : 'level', { n: number(mode === 'more' ? moreN : index + 1), date: dailyKey ? date(dailyKey) : '' });
   const title = word('shareTitle', { title: word('title'), where, stars: '★'.repeat(lastStars) });
   const comic = sentRoute.map((_, k) => word(receiptKey(k, run.msgs, run.changes))).join(' → ');
   const ending = word('shareHops', { from: messageText(run.msgs[0]), to: messageText(run.msgs.at(-1)), n });
