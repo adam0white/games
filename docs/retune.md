@@ -103,12 +103,20 @@ It only writes the report. It changes no game, opens no PR and decides nothing; 
   (CDT). A 31-day month runs on the 31st and again on the 1st.
 - **What it does:** the same as `node scripts/retune-report.mjs --all --days=14` with `--to` set to the run's UTC day.
   Both import `scripts/retune-core.mjs`; `scripts/retune-cloud.test.mjs` checks that they print the same report from the
-  same records. The Worker keeps no cache: each run reads every day index from 2026-11-15 (or the last 180 days, once
-  that is later) and every record they list, from the private bucket `hf-lab` through its R2 binding. It lists nothing.
-  It keeps the body only of kit-lab run records; other bodies (saves) are dropped as they are read.
+  same records. It reads from the private bucket `hf-lab` through its R2 binding, from 2026-11-15 (or the last 178
+  days, once that is later), and lists nothing. It keeps the body only of kit-lab run records; other bodies (saves) are
+  dropped as they are read.
+- **Day digests:** a receipt day more than three days old is finished. The first run that reads it stores what the
+  report needs from that day (records in index order, saves without their bodies) as `private/retune/days/<day>.json.gz`.
+  Later runs read that one object instead of the day's index and records, so a run downloads about three days of
+  records. Without digests every run would read every record, and on Cloudflare a run served about 17 records a second
+  (4.8 minutes for 5,035 records on 2026-12-08), so about 180 days of play would pass the 15-minute cron limit.
+  A digest holds player and session ids: it is deleted by key at 178 days, before the records it copies leave at 180,
+  and the run never reads further back.
 - **Where the report lives:** `private/retune/reports/<day>.md` in `hf-lab`, counts only, never public. The last run's
-  result is `private/retune/status.json` (`ok`, counts, the error if it failed, where the frozen list came from; no
-  ids). Read them with the owner's Wrangler login, from any checkout:
+  result is `private/retune/status.json` (`ok`, `state`: running, done or failed, counts, the error if it failed,
+  where the frozen list came from; no ids). Each run writes `"state": "running"` before its first read, so a run the
+  platform kills (time, CPU or memory) leaves `"ok": false` behind rather than the last success. Read them with the owner's Wrangler login, from any checkout:
 
   ```sh
   npx wrangler r2 object get hf-lab/private/retune/status.json --remote --pipe
@@ -124,15 +132,18 @@ It only writes the report. It changes no game, opens no PR and decides nothing; 
   redeploy. If GitHub cannot be read, the copy bundled at the last deploy is used and `status.json` says
   `"frozenFrom": "bundled at deploy"`.
 - **Failure:** no report is written when the known devices are missing, no index row is read, any listed record cannot
-  be read, or there are more than 60,000 rows. The run then writes `status.json` with `"ok": false` and the cause,
+  be read, or more than 12,000 records would be downloaded one by one (about 12 minutes; a first run, or one after
+  digests were lost, can hit it; that run still downloads the oldest finished days up to the cap and stores their
+  digests, so the next run gets further). The run then writes `status.json` with `"ok": false` and the cause,
   logs it with `console.error` (Cloudflare Issues picks it up), and the invocation ends as an exception. The previous
   report stays. As with exit 2 locally, a failed run is never "not enough data".
-- **Retention:** records leave the bucket at 180 days, so the run never reads further back. Each run deletes reports
-  older than 180 days by key.
-- **Cost per run** (2026-12-08): 23 day indexes and 5,035 records read (about 5,060 R2 reads, Class B), 2 writes
-  (Class A), 1 delete; one Worker invocation; about 2.5 minutes of wall time, mostly waiting on R2. Every two days that is
-  about 76,000 Class B reads a month, inside R2's monthly free 10 million. Reads grow with history up to 180 days
-  (about 40,000 at today's traffic); `limits.subrequests` is 70,000 and `limits.cpu_ms` 300,000.
+- **Retention:** each run deletes, by key, digests 178 to 187 days old and reports 180 to 189 days old.
+- **Cost per run:** the first run with digests (2026-12-08) reads 23 indexes and 5,035 records and writes about 20
+  digests. After that a run reads one digest per day kept (at most 178), the last three days' indexes and their records
+  (about 700 at today's traffic), and writes one or two digests, the report and the status twice: under 1,000 R2 reads
+  (Class B) and about 6 writes (Class A), one delete call, one invocation, about a minute. Every two days that is about
+  15,000 reads and 90 writes a month, inside R2's monthly free 10 million and 1 million. `limits.subrequests` is
+  70,000 and `limits.cpu_ms` 300,000.
 - **Logs:** one JSON line per run with counts (`{"retune":"ok",...}`); never ids or report text. R2 trace spans hold
   object keys, which contain player ids, as the human-framework Worker's traces already do (kept seven days).
 - **Deploy:** `cd workers/retune && npx wrangler deploy` from a clean checkout of `main`. Roll back with
@@ -141,5 +152,6 @@ It only writes the report. It changes no game, opens no PR and decides nothing; 
   add `"remote": true` to the R2 binding, run `npx wrangler dev -c <copy> --test-scheduled` and open
   `/__scheduled?cron=23+9+*/2+*+*`; delete the copy after.
 
-The Mac scheduled task stays until the cloud run has produced a report on its own schedule; after that, a pass can
-start from the cloud report instead of step 1.
+The Mac scheduled task stays until the cloud run has produced a report on its own schedule (first due 2026-12-09
+09:23 UTC; a one-off run on 2026-12-08 08:41 UTC matched the local report); after that, a pass can start from the
+cloud report instead of step 1.

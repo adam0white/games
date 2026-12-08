@@ -13,8 +13,8 @@
   // 09:23 UTC on odd days of the month (03:23 US Central in winter, 04:23 in summer). Off-peak, not 00:00. A 31-day
   // month runs on the 31st and the 1st.
   "triggers": { "crons": ["23 9 */2 * *"] },
-  // One run reads every index and record since 2026-11-15, or the last 180 days (about 5,000 R2 reads on 2026-12-08).
-  // run.mjs stops at 60,000 rows; the subrequest limit leaves room for that, and CPU is bounded at 5 minutes.
+  // A run reads one digest per finished day (at most 178) and the records of the last three days; a first run read
+  // 5,035 records on 2026-12-08. run.mjs stops above 12,000 downloads; CPU is bounded at 5 minutes.
   "limits": { "subrequests": 70000, "cpu_ms": 300000 },
   // Logs, traces and Issues: see workers/OBSERVABILITY.md. The code logs counts only, never ids or report text.
   // R2 trace spans hold object keys, which contain player ids, as the human-framework Worker's own traces do.
