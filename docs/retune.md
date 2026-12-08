@@ -130,7 +130,7 @@ It only writes the report. It changes no game, opens no PR and decides nothing; 
 - **Retention:** records leave the bucket at 180 days, so the run never reads further back. Each run deletes reports
   older than 180 days by key.
 - **Cost per run** (2026-12-08): 23 day indexes and 5,035 records read (about 5,060 R2 reads, Class B), 2 writes
-  (Class A), 1 delete; one Worker invocation; about 2.5 minutes of wall time, mostly waiting on R2. Every two days that is
+  (Class A), 1 delete; one Worker invocation; 2.5 minutes of wall time in local workerd and 4.8 minutes on Cloudflare, mostly waiting on R2 (cron wall time is capped at 15 minutes). Every two days that is
   about 76,000 Class B reads a month, inside R2's monthly free 10 million. Reads grow with history up to 180 days
   (about 40,000 at today's traffic); `limits.subrequests` is 70,000 and `limits.cpu_ms` 300,000.
 - **Logs:** one JSON line per run with counts (`{"retune":"ok",...}`); never ids or report text. R2 trace spans hold
@@ -141,5 +141,5 @@ It only writes the report. It changes no game, opens no PR and decides nothing; 
   add `"remote": true` to the R2 binding, run `npx wrangler dev -c <copy> --test-scheduled` and open
   `/__scheduled?cron=23+9+*/2+*+*`; delete the copy after.
 
-The Mac scheduled task stays until the cloud run has produced a report on its own schedule; after that, a pass can
+The Mac scheduled task stays until the cloud run has produced a report on its own schedule (first due 2026-12-09 09:23 UTC; a one-off run on 2026-12-08 08:41 UTC matched the local report); after that, a pass can
 start from the cloud report instead of step 1.
