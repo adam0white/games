@@ -1,5 +1,5 @@
 // "Your clubs" on /today/: small private boards for friends, joined by link (kit/club.js, workers/lab-ai/src/club.mjs).
-// Each club shows who played today's river among its members and their scores, with no places: friends, not a ladder
+// Each club shows the scores its members shared on today's river, with no places: friends, not a ladder
 // (owner rule, 2026-11-30: social play yes, compulsion loops no). Opening /today/?club=CODE shows that club's name with a
 // Join button (2026-12-01); only a tap joins, and Join or Not now drops the parameter. Names arrive cleaned by the server
 // and still go in as text only.

@@ -197,6 +197,36 @@ async function run(lang, device, tag) {
     await until(page, () => document.getElementById('keptLine').getClientRects().length > 0, 'Kept');
     assert.equal(await P(page, () => JSON.parse(localStorage.getItem('pair:notes:v1')).sheets.length), 1);
     await page.click('#sheetNext'); await on('look'); await page.click('#lookGo'); await on('sheet');
+  });
+
+  await ok(`${tag} full notes: cancel keeps all 30; a stale choice, a refused write and a retry replace only the chosen sheet`, async () => {
+    const key = 'pair:notes:v1', saved = await P(page, k => localStorage.getItem(k), key);
+    const full = Array.from({ length: 30 }, (_, i) => ({ id: 's' + i, at: 30000 - i * 1000, about: '', picks: [TWO_IDEAS] }));
+    const write = sheets => P(page, ([key, sheets]) => localStorage.setItem(key, JSON.stringify({ v: 1, sheets })), [key, sheets]);
+    const read = () => P(page, k => JSON.parse(localStorage.getItem(k)).sheets, key);
+    await write(full);
+    await page.click('#keep');
+    const picker = page.locator('#replaceSheet');
+    assert.equal(await picker.locator('option').count(), 30);
+    assert.equal(await picker.inputValue(), 's29');
+    await picker.selectOption('s8'); await page.click('#cancelReplace');
+    assert.equal(await picker.isVisible(), false);
+    assert.deepEqual(await read(), full);
+    await page.click('#keep'); await picker.selectOption('s8');
+    full[8] = { ...full[8], id: 'from-other-tab' };
+    await write(full); await page.click('#keep');
+    assert.deepEqual(await read(), full);
+    assert.equal(await picker.locator('option[value="s8"]').count(), 0);
+    await picker.selectOption('s12'); await refuse(true); await page.click('#keep');
+    assert.deepEqual(await read(), full);
+    assert.equal(await picker.inputValue(), 's12');
+    assert.match(await text(page, '#fullLine'), /Not kept|Saklanamadı/);
+    await refuse(false); await page.click('#keep');
+    assert.ok(await seen(page, '#keptLine'));
+    const after = await read();
+    assert.equal(after.length, 30);
+    assert.deepEqual(after.slice(1), full.filter(s => s.id !== 's12'));
+    await P(page, ([k, v]) => localStorage.setItem(k, v), [key, saved]);
     await page.click('#sheetNext'); await on('end'); await view('end-after');
     assert.deepEqual(await mains(page), ['argueRow']);
   });

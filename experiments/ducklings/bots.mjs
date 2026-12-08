@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { create, step, stars, LAST_STAGE, DT, SPEED, GAP, R_MOM, R_DUCK, LINE_MAX, QUACK_TIME, QUACK_SQUEEZE, TRAITS,
   hitAny, moveMom, pathAt, stepDelay, duskRate, WAIT_APART, SETTLE, endlessAhead } from './sim.js';
-import { bands, routeCheck } from './route.mjs';
+import { bands, checkpointsReached, routeCheck } from './route.mjs';
 import { LEVELS } from './levels.js';
 import { G, stageRows } from './difficulty.js';
 import { roamX } from './sim.js';
@@ -445,6 +445,27 @@ function nestDropOff() {
   assert.equal(doomed.why, 'short', 'a level that can no longer be won ends as short at once');
 }
 
+// Let the game decide the sunset tick. Move a pad under the stationary flock on each scheduled tick.
+function checkRouteSunlight() {
+  function simulate(arrivals) {
+    const s = create({ endless: true, seed: 202 });
+    let tick = 0, reached = 0;
+    while (!s.over) {
+      tick++;
+      if (arrivals.includes(tick)) s.checkpoints.push({ y: s.mom.y - 0.01, got: false });
+      step(s, null);
+      reached += s.events.filter(e => e.type === 'check').length;
+    }
+    assert.equal(s.why, 'dusk');
+    return { tick, reached };
+  }
+  const last = simulate([]).tick;
+  const extended = simulate([last]).tick;
+  for (const arrivals of [[last], [last + 1], [last, extended], [last, extended + 1]]) {
+    assert.equal(checkpointsReached(arrivals, 2), simulate(arrivals).reached, `route sunlight on ticks ${arrivals}`);
+  }
+}
+
 function endless() {
   const table = [], totals = { competent: [], average: [] };
   const times = [25, 50, 75, 100], cuts = Object.fromEntries(times.map(t => [t, [0, 0]]));
@@ -485,7 +506,14 @@ function endless() {
     assert.ok(runs.every(s => s.t >= lo && s.t <= hi), `${label}: all 12 runs inside the duration range`);
   }
   assert.ok(totals.competent.filter((s, i) => s.score > totals.average[i].score).length >= 9);
-  assert.ok(routeCheck(202, { yEnd: 15, n: 10 }).ok, 'full-flock route on the double-log regression seed');
+  const route = routeCheck(202, { yEnd: 15, n: 10 });
+  assert.ok(route.ok, 'full-flock route on the double-log regression seed');
+  assert.equal(route.checkpoints, 1, 'only the first of four pads can refill this route');
+  assert.equal(route.dusk, 6.66, 'the second pad is beyond dusk');
+  for (const yEnd of [10.13, 15]) {
+    assert.equal(routeCheck(202, { yEnd, n: 6 }).checkpoints, 3, 'the wait at the next band cannot delay the third pad');
+  }
+  checkRouteSunlight();
   removals();
 }
 

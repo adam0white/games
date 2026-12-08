@@ -102,10 +102,10 @@ if (musicOnly) {
 
 // ---------- The rules
 // One gardener on one bed. kind: a name from gardener.js WHO, or 'name:option=value'.
-function play(rules, level, seed, kind, mode = 'bed', pace = 'brisk', hand = seed + level) {
+function play(rules, level, seed, kind, mode = 'bed', pace = 'brisk', { hand = seed + level, rest } = {}) {
   const [name, ...kv] = typeof kind === 'string' ? kind.split(':') : [kind];
   const spec = typeof kind !== 'string' ? kind : kv.length ? { ...WHO[name], ...Object.fromEntries(kv.map(x => x.split('=')).map(([a, b]) => [a, Number(b)])) } : name;
-  const s = rules.createBed(level, seed, mode, { pace }), step = gardener(spec, hand);
+  const s = rules.createBed(level, seed, mode, { pace, rest }), step = gardener(spec, hand);
   while (s.status === 'growing' && s.time < 200) {
     const a = step(s);
     if (a?.aim) rules.aim(s, a.aim.x, a.aim.y); else if (a?.cut) rules.prune(s, a.cut.from.x, a.cut.from.y, a.cut.to.x, a.cut.to.y);
@@ -113,9 +113,9 @@ function play(rules, level, seed, kind, mode = 'bed', pace = 'brisk', hand = see
   }
   return s;
 }
-function row(kind, { rules = sim, mode = 'bed', pace = 'brisk', levels = BEDS } = {}) {
+function row(kind, { rules = sim, mode = 'bed', pace = 'brisk', levels = BEDS, rest } = {}) {
   return Array.from({ length: levels }, (_, i) => {
-    const runs = seeds.map(seed => play(rules, i + 1, seed, kind, mode, pace)), won = runs.filter(s => s.status === 'won');
+    const runs = seeds.map(seed => play(rules, i + 1, seed, kind, mode, pace, { rest })), won = runs.filter(s => s.status === 'won');
     return { level: i + 1, wins: won.length, opens: runs.filter(s => rules.stars(s) >= 2).length, stars: runs.reduce((a, s) => a + rules.stars(s), 0) / runs.length,
       time: won.length ? won.reduce((a, s) => a + s.time, 0) / won.length : null, night: runs[0].night,
       cuts: runs.reduce((a, s) => a + s.weedCuts, 0) / runs.length, why: [...new Set(runs.filter(s => s.status !== 'won').map(s => s.status))].join('+') };
@@ -171,6 +171,35 @@ const tame = row('skilled:guard=999', { rules: await load('anger') });
 for (const level of twoRoots) assert.ok(tame[level - 1].wins >= N - 1, `with no anger, cutting at once wins bed ${level} (${tame[level - 1].wins})`);
 say('  same, anger off', tame);
 
+// A bed's first six cuts take anger from its initial value to its cap. Inspect actual regrowth after each cut.
+for (const [mode, day, rest, minimum] of [
+  ['bed', null, 'classic', 0.6], ['bed', null, 'long', 0.9],
+  ['daily', '2026-12-11', 'long', 1.925 / 3], ['daily', '2026-12-12', 'long', 0.9],
+]) {
+  const s = createBed(15, 68229, mode, { day, rest });
+  const step = gardener({ ...WHO.skilled, guard: 999 });
+  let shortest = Infinity;
+  while (s.status === 'growing' && s.weedCuts < 6) {
+    const action = step(s);
+    if (action?.aim) aim(s, action.aim.x, action.aim.y);
+    if (action?.cut) {
+      const before = new Set(s.tips);
+      prune(s, action.cut.from.x, action.cut.from.y, action.cut.to.x, action.cut.to.y);
+      for (const tip of s.tips) {
+        if (!tip.weed || before.has(tip)) continue;
+        if (s.weedCuts === 1) assert.equal(tip.sleep, s.tune.regrow / 1.22, 'the first cut still buys the full rest');
+        shortest = Math.min(shortest, tip.sleep);
+      }
+    }
+    tick(s);
+  }
+  assert.equal(s.weedCuts, 6);
+  assert.equal(shortest, minimum, `${mode} ${day ?? ''} ${rest}: shortest bindweed rest after six cuts`);
+}
+const longRest = row('skilled:guard=999', { rest: 'long' });
+for (const level of twoRoots) assert.equal(longRest[level - 1].wins, N, `with the 0.9 s rest, cutting at once wins bed ${level}`);
+say('  same, 0.9 s minimum', longRest);
+
 // 7. Choice: grapes or the window. A dash for the window alone finishes sooner and earns one star; the bunches and
 // flowers are the second star, and the third needs them and the moon's mark.
 const dasher = row('dasher');
@@ -206,7 +235,7 @@ say('casual, long night', calm);
 // (sim.js bedSeed), so that exact bed is held to its own line. (The first table of seeds failed this: on bed 15's page
 // seed the skilled gardener lost a flower every time.)
 {
-  const one = (level, kind, seed, pace) => { const s = play(sim, level, sim.bedSeed(level), kind, 'bed', pace, seed); return s.status === 'won' ? stars(s) : 0; };
+  const one = (level, kind, seed, pace) => { const s = play(sim, level, sim.bedSeed(level), kind, 'bed', pace, { hand: seed }); return s.status === 'won' ? stars(s) : 0; };
   const opens = [];
   for (let level = 1; level <= BEDS; level++) {
     for (const every of [0.2, 0.3, 0.45]) for (const pace of ['brisk', 'calm'])

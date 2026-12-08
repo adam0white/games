@@ -290,3 +290,9 @@ The owner heard no music in the small games. Measured offline (kit/music.js alon
 ## 2026-12-03: the daily bed must also pass the casual gardener
 
 The owner called the daily bed impossible: the bindweed reaches the window before the vine can. Measured: on the bed of 2026-12-03 uncut bindweed chokes the window at 4 to 7 s (par 16.4 s); the skilled gardener takes three stars, the casual gardener wins 0 of 12. Over 40 daily beds the casual gardener won 0 of 6 on 13. `fairSeed` asked only the skilled gardener. From local date 2026-12-04 (`DAILY_FAIR_FROM`) the daily bed must also give the casual gardener 3 wins of 4 at the brisk pace (`DAILY_CASUAL`, `dailyBedSeed`). On 60 days, with 10 fresh casual runs each: no day under 2 wins, 45 days at 7 or more. Picking the bed took at most 283 ms in Node. Earlier dates keep their bed. Not changed: the bindweed's speed in the daily (progress 9) and the teaching of the cut.
+
+## 2026-12-08 · Bindweed rest after a cut
+
+The pause menu offers a minimum rest of 0.9 s after each cut. Standard regrowth remains the default. On bed 15 the first cut buys 1.475 s in both settings. After six cuts the rest is 0.60 s on Standard and 0.90 s with the minimum. On beds 9, 13, 14 and 15, cutting as soon as a shoot can be cut won 0/12 on each bed before the change. It still wins 0/12 on Standard and wins 12/12 on each with the minimum (`bots.mjs`). The skilled gardener earned three stars in all 90 runs on each setting across 15 planted beds, two paces and three reaction speeds.
+
+The choice takes effect when a bed starts. The daily uses Standard through the local glasshouse dated 2026-12-11. The option opens on the 2026-12-12 glasshouse, after 2026-12-11 00:00 UTC in every time zone. Both settings draw the same bed. A run records its effective rest setting.

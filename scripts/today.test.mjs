@@ -126,6 +126,11 @@ test('every word is in English and Turkish', () => {
   assert.deepEqual(Object.keys(TABLES.tr).sort(), Object.keys(TABLES.en).sort());
 });
 
+test('the daily status describes a missing result even when the player has played', () => {
+  assert.equal(TABLES.en.notYet, 'No result saved today');
+  assert.equal(TABLES.tr.notYet, 'Bugün sonuç kaydedilmedi');
+});
+
 test('each daily reads its game’s own save format', () => {
   const now = new Date('2026-11-30T23:30:00Z'), utc = '2026-11-30';
   const local = (() => { const d = now; return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();

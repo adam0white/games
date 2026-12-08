@@ -6,6 +6,16 @@ answers, keep going, stop early, hidden guide, argue it out, other games, follow
 the invite entry, fewer choices per screen) 2026-12-04, round 6 (owner, after real play on two phones: results, status
 strip, pause, end hub, argue in step, one name, question bank) 2026-12-04. Design, the screen rule, lab record and pass lines: DESIGN.md.
 
+## Full notes (2026-12-08, lab-1ewu)
+
+At 30 saved sheets, Keep offers a list with the oldest sheet selected. Each entry shows the person and the time saved.
+Cancel returns to the new sheet. Replace saves it in place of the selected sheet. If another tab has replaced that sheet
+and the notes are still full, the list opens again. A refused write keeps the selection for a retry.
+
+Of 30 requested replacements, the previous save rule removed the requested sheet in 1 case (the oldest).
+The new rule removed it in all 30 and preserved the other 29 in order. In both languages, cancelling kept all 30.
+The two-phone simulation and game checks passed before and after (90 of 90).
+
 ## Files
 
 - sim.js (was game.js): the rules, no page: draw by details, phases, both-sides picks, score, streak, the end facts,

@@ -1021,6 +1021,7 @@ export const pageRuns = {
     assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'Today\'s river is the featured daily');
     assert.equal(await page.$eval('.feat img', i => i.complete && i.naturalWidth > 0), true, 'with its art');
     assert.equal(await page.textContent('.daily.done .status'), 'Done today · Your best today: 75 wheat');
+    assert.equal(await page.textContent('[data-slug="vine"] .status'), 'No result saved today');
     const links = await page.$$eval('.dailies .daily', ds => ds.map(d => [d.querySelector('a').getAttribute('href'), !!d.querySelector('.play'), d.classList.contains('locked')]));
     assert.ok(links.every(([href, play, locked]) => locked ? !play && !href.includes('daily=1') : play && href.endsWith('?daily=1')), 'each open daily links to its own daily; a locked one shows no Play');
     // Polish after the second visitor review (2026-12-01): a first visit sees no locked daily (Grapevine has no save here;
@@ -1090,6 +1091,7 @@ export const pageRuns = {
     await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
     // In Turkish Lantern is Fener, as the game calls itself: the featured daily, the tables and the river's button.
     assert.equal(await page.textContent('.feat .game'), 'Fener'); assert.equal(await page.textContent('#river .river-go'), "Fener'i oyna");
+    assert.equal(await page.textContent('[data-slug="vine"] .status'), 'Bugün sonuç kaydedilmedi');
     assert.deepEqual(await page.$$eval('.board h3', h => h.map(x => x.textContent)), ['Fener · Günün nehri', 'Tohum Sapanı · Bugünün bahçesi', 'Fener · sonsuz nehir']);
     assert.doesNotMatch(await page.textContent('main'), /Lantern/, 'no "Lantern" on the Turkish page');
     // Turkish: the bots' names in Turkish with their tag on the same line, and every link keeps ?lang=tr.
@@ -1168,7 +1170,7 @@ export const pageRuns = {
       await page.setViewportSize(size); }
     // Friends' clubs: a stand-in server. Opening /today/?club=CODE shows the club's name and asks; only Join joins on this
     // device and drops the parameter (2026-12-01); Not now drops it and sends nothing; a club
-    // shows who played today with no places; a hostile name stays text; Make adds a club; Invite copies its link; Leave
+    // shows who shared a score today with no places; a hostile name stays text; Make adds a club; Invite copies its link; Leave
     // forgets it here and tells the server; a full club says so.
     const clubSent = [], clubRows = [{ g: 'lantern-daily', n: '<img src=x onerror=alert(1)>', s: 1500 }, { g: 'lantern-daily', n: 'Mira', s: 1240 }];
     const clubs = { RAVEN234: { name: 'River crew', members: 2 }, FULLFULL: { name: 'Packed', members: 30 }, SKYP2345: { name: 'Not for me', members: 4 } };
@@ -1204,7 +1206,7 @@ export const pageRuns = {
     const joined = clubSent.find(x => x.body?.join);
     assert.match(joined.body.join, /^[a-z0-9]{24}$/, 'a join sends only a new member key');
     assert.equal(await page.textContent('.club .club-name'), 'River crew');
-    assert.equal(await page.textContent('.club .club-who'), "Lantern · Today's river · 2 of 3 played today");
+    assert.equal(await page.textContent('.club .club-who'), "Lantern · Today's river · 2 of 3 shared a score today");
     assert.deepEqual(await page.$$eval('.club .club-row', rows => rows.map(r => r.textContent)), ['<img src=x onerror=alert(1)>1,500', 'Mira1,240']);
     assert.equal(await page.$('.club img, .club .place'), null, 'no element from a name, and no places');
     assert.equal(await page.textContent('#clubNote'), 'You joined River crew.');
@@ -1218,7 +1220,7 @@ export const pageRuns = {
     await until(page, () => window.copied, 'Invite copies the link');
     assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345&src=friend`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with clubs');
-    await page.click('#lang'); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi oynadı/); await page.click('#lang');
+    await page.click('#lang'); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi puan paylaştı/); await page.click('#lang');
     // Leave asks for a second tap, in place: the first sends nothing.
     await page.click('.club[data-code="RAVEN234"] .club-leave');
     assert.equal(await page.textContent('.club[data-code="RAVEN234"] .club-leave'), 'Tap again to leave');

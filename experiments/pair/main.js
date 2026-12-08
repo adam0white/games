@@ -1,7 +1,7 @@
 // Know Each Other: the page. sim.js holds the rules, net.js the two-phone wire, link.js the line to the table, saves.js
 // what this phone keeps, extra.js the other games for two; this file shows, listens, sounds and saves.
-import { newGame, act, done, turn, both, pick, hits, keeps, result, labSummary, labStart, labRound, labEnd, sheetFor, readNotes, keepSheet, dropSheet, aboutSeat, full, colours, cleanDetails,
-  dotsFor, askView, streakAt, twoStep, applyVotes, canMore, animalPair, guideShown, isExtra, argueOf, argueResult, argueLab, cleanTally, cluesFor, funLab, cuesLab, ARGUES, ARGUE_MS, N, EXTRA, NOTES_KEY, NOTES_CAP, COLOURS, AGES, GENDERS, TAGS } from './sim.js';
+import { newGame, act, done, turn, both, pick, hits, keeps, result, labSummary, labStart, labRound, labEnd, sheetFor, readNotes, keepSheet, dropSheet, aboutSeat, colours, cleanDetails,
+  dotsFor, askView, streakAt, twoStep, applyVotes, canMore, animalPair, guideShown, isExtra, argueOf, argueResult, argueLab, cleanTally, cluesFor, funLab, cuesLab, ARGUES, ARGUE_MS, N, EXTRA, NOTES_KEY, COLOURS, AGES, GENDERS, TAGS } from './sim.js';
 import { BANK, OPTION, FUN, ANIMALS, source, t, lang, apply, setLang, say as sayIn } from './words.js';
 import { icon, HUES, ICONS } from './art.js';
 import { checkIcons, fromHex, fromWire, EMOJIS, STATES, argTry, knownBoth, pastBits } from './net.js';
@@ -61,7 +61,7 @@ const latestNotes = () => readNotes(readJson(NOTES_KEY, null), id => !!source(id
 let notes = latestNotes();
 // Keep and Delete start from what is stored now, not from this tab's copy, so another tab's change is not undone.
 // The write comes first: when the phone refuses it (storage full or blocked) nothing changes and the answer is false.
-const changeNotes = f => { const next = f(latestNotes()); if (!writeJson(NOTES_KEY, next)) return false; notes = next; return true; };
+const storeNotes = next => { if (!writeJson(NOTES_KEY, next)) return false; notes = next; return true; };
 // The mode played last on this phone ('one' or 'two'): the menu offers it first.
 const ui = readUi(readJson(UI, null));
 const lastMode = m => { if (ui.mode !== m) { ui.mode = m; writeJson(UI, ui); } };
@@ -1311,7 +1311,26 @@ function ideaItems(picks, another = false, clues = {}) {
   }
   return out;
 }
-let sheetPicks = [], fullAsked = false;
+let sheetPicks = [];
+const sheetHeading = s => t('notes_about', { name: s.about || t(aboutSeat(s.id) === 0 ? 'p1' : 'p2') });
+function closeReplacement() {
+  $('replaceBox').hidden = true; $('fullLine').hidden = true;
+  $('keep').textContent = t('sheet_keep');
+}
+function chooseReplacement(current) {
+  const options = current.sheets.map(s => {
+    const option = document.createElement('option');
+    option.value = s.id;
+    option.textContent = `${sheetHeading(s)} · ${new Date(s.at).toLocaleString(lang())}`;
+    return option;
+  });
+  $('replaceSheet').replaceChildren(...options);
+  $('replaceSheet').selectedIndex = options.length - 1; // the oldest, as on the previous Keep prompt
+  $('replaceLabel').textContent = t('sheet_full', { n: current.sheets.length });
+  $('replaceBox').hidden = false; $('fullLine').hidden = true; $('keep').textContent = t('sheet_replace');
+  $('replaceSheet').focus();
+  fx('full', voice.button, () => bump('#replaceLabel'));
+}
 // A sheet fits the phone without scrolling: the surprises first, then tastes, then up to two lines from details and play.
 function sheetCard() {
   const all = sheetIds(), side = id => /^[dfc]\./.test(id), small = innerHeight < 640, extras = all.filter(side).slice(0, small ? 1 : 2);
@@ -1321,7 +1340,7 @@ function sheetCard() {
   if (!items.length) { const li = document.createElement('li'); li.textContent = t('sheet_empty'); items.push(li); }
   $('ideas').replaceChildren(...items);
   $('keep').hidden = !sheetPicks.length || keptThis; $('keptLine').hidden = !keptThis;
-  fullAsked = false; $('fullLine').hidden = true;
+  closeReplacement();
   $('sheetNext').textContent = t(mode === 'one' && viewer === 0 ? 'sheet_passOn' : 'sheet_done');
 }
 function openSheet() {
@@ -1331,16 +1350,16 @@ function openSheet() {
 const firstViewer = () => (mode === 'two' ? seat : 0);
 $('sheetLater').addEventListener('click', () => { if (!g || !mayShowSheet()) return; fx('sheetGo', voice.button, null); g.hub.sheet = true; sheetFlow(); });
 $('lookGo').addEventListener('click', () => openSheet());
+$('cancelReplace').addEventListener('click', () => { closeReplacement(); $('keep').focus(); });
 $('keep').addEventListener('click', () => {
-  if (!g || !sheetPicks.length) return;
-  // Full notes: the first tap says the oldest sheet would go; a second tap keeps this one in its place.
-  if (full(latestNotes()) && !fullAsked) { fullAsked = true; $('fullLine').textContent = t('sheet_full', { n: NOTES_CAP }); $('fullLine').hidden = false; fx('full', voice.button, () => bump('#fullLine')); return; }
-  $('fullLine').hidden = true;
-  // The phone refused the write: nothing is kept, the screen says so and Keep stays for another try.
-  if (!changeNotes(n => keepSheet(n, { id: `${Date.now().toString(36)}-${gameNo}-${viewer}`, at: Date.now(), about: (g.names[1 - viewer] || '').trim(), picks: sheetPicks }))) {
+  if (!g || !sheetPicks.length || keptThis) return;
+  const current = latestNotes(), target = $('replaceBox').hidden ? undefined : $('replaceSheet').value;
+  const next = keepSheet(current, { id: `${Date.now().toString(36)}-${gameNo}-${viewer}`, at: Date.now(), about: (g.names[1 - viewer] || '').trim(), picks: sheetPicks }, target);
+  if (!next) return chooseReplacement(current);
+  if (!storeNotes(next)) {
     $('fullLine').textContent = t('sheet_failed'); $('fullLine').hidden = false; fx('keepFail', voice.miss, () => bump('#fullLine')); return;
   }
-  keptThis = true;
+  keptThis = true; closeReplacement();
   $('keep').hidden = true; $('keptLine').hidden = false;
   fx('keep', voice.keep, () => bump('#keptLine'));
 });
@@ -1357,12 +1376,12 @@ function notesCard() {
   notes = latestNotes(); sure = false; $('deleteAll').textContent = t('notes_deleteAll'); $('notesLine').hidden = true;
   const list = notes.sheets.map(s => {
     const box = document.createElement('div'); box.className = 'note';
-    const h = document.createElement('h3'); h.textContent = t('notes_about', { name: s.about || t(aboutSeat(s.id) === 0 ? 'p1' : 'p2') });
+    const h = document.createElement('h3'); h.textContent = sheetHeading(s);
     const when = document.createElement('p'); when.className = 'small'; when.textContent = new Date(s.at).toLocaleDateString(lang());
     const ul = document.createElement('ul'); ul.className = 'ideas'; ul.append(...ideaItems(s.picks, true));
     const del = document.createElement('button'); del.className = 'quiet del rowCtl'; del.textContent = t('notes_delete');
     // Deleted only once the phone has taken the write; otherwise the sheet stays on screen with a line that says so.
-    del.addEventListener('click', () => { if (!changeNotes(n => dropSheet(n, s.id))) return notesFail(); fx('drop', voice.drop, null); notesCard(); });
+    del.addEventListener('click', () => { if (!storeNotes(dropSheet(latestNotes(), s.id))) return notesFail(); fx('drop', voice.drop, null); notesCard(); });
     box.append(h, when, ul, del); return box;
   });
   if (!list.length) { const p = document.createElement('p'); p.textContent = t('notes_none'); list.push(p); }

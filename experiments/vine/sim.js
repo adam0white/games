@@ -10,18 +10,20 @@ export const WARM = 32;          // a lamp this near a tip thaws frost for it
 export const BEDS = 15;
 const INTERNODE = 11;
 const FROST = 0.2;               // growth through an unwarmed frosted pane
+const LONG_REST = 0.9;           // minimum seconds after a cut with the longer rest setting
+const DAILY_REST_FROM = '2026-12-12';  // first local glasshouse with the option, after 2026-12-11 00:00 UTC worldwide
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clampAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // One gradient for every scalar difficulty touches (kit/curve.js). progress = bed number - 1; the endless arbour
 // keeps counting. The bounds are promises: a night is never shorter than 1.08 times the bed's par (the time a
-// direct, well-lit route takes), bindweed never outgrows the fastest plant in light, a cut always buys 0.9 s.
+// direct, well-lit route takes), bindweed never outgrows the fastest plant in light.
 export const CURVE = gradient({ half: 3 }, {
   slack: { start: 2.4, limit: 1.12, hard: [1.08, 3.4] },   // night length as a multiple of par
   weed: { start: 0.6, limit: 0.9, hard: [0, 1.2] },      // bindweed speed in full light, as a share of 35 units/s
   creep: { start: 0.42, limit: 0.56, hard: [0, 0.8] },    // the share of that speed it keeps in the dark
-  regrow: { start: 3.2, limit: 1.5, hard: [0.9, 4] },     // seconds a cut bindweed waits before it shoots again
+  regrow: { start: 3.2, limit: 1.5, hard: [LONG_REST, 4] }, // base seconds before anger shortens the rest
   wilt: { start: 11, limit: 5.5, hard: [5, 12] },         // seconds of full shade a flower survives
 });
 export const PACE = { calm: { slack: 1.3, weed: 0.85 }, brisk: {} };   // a setting (kit/settings.js): multiplies values
@@ -116,10 +118,12 @@ function parFor(s) {
 const PLANTED = [9002, 9273, 9544, 9815, 10086, 10357, 10628, 121765, 11170, 90631, 11712, 11983, 28092, 12525, 68229];
 export const bedSeed = level => PLANTED[level - 1] ?? 8731 + level * 271;
 
-export function createBed(level = 1, seed = 1, mode = 'bed', { pace = 'brisk' } = {}) {
+export function createBed(level = 1, seed = 1, mode = 'bed', { pace = 'brisk', rest = 'classic', day = '' } = {}) {
   if (mode === true) mode = 'endless'; else if (!mode) mode = 'bed';
   level = Math.max(1, Math.trunc(level) || 1);
+  const restLocked = mode === 'daily' && day < DAILY_REST_FROM;
   const s = { level, seed: seed >>> 0, random: seed >>> 0, mode, endless: mode === 'endless', pace, time: 0, status: 'growing',
+    restLocked, rest: restLocked ? 'classic' : rest,
     nodes: [], tips: [], lamp: { x: 150, y: 300 }, window: null, arms: [], flowers: [], frost: [], anger: 1, weedCuts: 0, grown: 0 };
   const progress = mode === 'bed' ? Math.min(level, BEDS) - 1 : mode === 'daily' ? 9 : level + 1;
   s.progress = progress;
@@ -354,7 +358,8 @@ export function prune(s, x1, y1, x2, y2) {
   if (angered) {
     // Every cut makes the bindweed angrier: it rests for less time and runs faster, up to three times its speed.
     s.weedCuts++; s.anger = Math.min(3, s.anger * 1.22);
-    for (const t of s.tips) if (t.weed && t.count === 0 && t.sleep <= 0 && t.length === 0) t.sleep = s.tune.regrow / s.anger;
+    const rest = Math.max(s.rest === 'long' ? LONG_REST : 0, s.tune.regrow / s.anger);
+    for (const t of s.tips) if (t.weed && t.count === 0 && t.sleep <= 0 && t.length === 0) t.sleep = rest;
   }
   for (const arm of s.arms) {
     if (arm.grip >= 0 && !s.nodes[arm.grip].alive) Object.assign(arm, { grip: -1, fruit: 0, ripe: false });
