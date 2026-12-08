@@ -65,8 +65,8 @@ Also keyed to the first host (not changed; listed for the owner, bead lab-j1iv):
 - Cloudflare Access application "Game notes" (`/notes`, `/notes/*`, policy "Play testers", plus "Notes staff CLI") and the
   bypass application for `/notes/button.js`: on `play.adamwhite.work` only.
 - The Turnstile widget for Haul guests (`workers/crumbwar/src/turnstile.mjs` checks `play.adamwhite.work`).
-- WAF custom rule `lab_scanner_probe_paths` is on zone `adamwhite.work`; zone `pocketpicnic.party` has no such rule, so a
-  scanner's probe there reaches this Worker, gets its 404 (`src/probe.mjs`) and can open a low-risk Cloudflare Issue.
+- WAF custom rule `lab_scanner_probe_paths`: since 2026-12-08 zone `pocketpicnic.party` has its own copy with the same
+  expression and its own host clause (`workers/OBSERVABILITY.md` "Scanner probes"), so probes there get 403 before this Worker.
 - `games-cinderhill` accepts WebSocket upgrades only from `https://play.adamwhite.work`, so Cinderhill multiplayer is
   refused on the second host.
 - The HF lab client (`human-framework` `packages/lab-client`) keys the recording notice, cross-game continuity and the
