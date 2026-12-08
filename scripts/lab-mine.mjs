@@ -23,6 +23,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { joinRuns } from './lab-join.mjs';
+import { count, freshStart, silentPresses } from './lab-measure.mjs';
+
+export { freshStart, silentPresses };
 
 const HEX = /^[a-f0-9]{32}$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
 const QUIT = /^(left|quit|quitted|abandon(ed)?|exit|menu|gave-?up|restart(ed)?)$/i;
@@ -78,7 +81,6 @@ export async function fetchRecords({ from, to, hf, out, offline, keep, stats = {
 
 // ---- numbers ----------------------------------------------------------------------------------------------------
 const q = (xs, p) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
-const count = (xs, f = x => x) => { const m = new Map(); for (const x of xs) { const k = f(x); if (k === undefined || k === null) continue; m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
 const secs = ms => ms === null || ms === undefined ? '-' : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${(ms / 60000).toFixed(1)} min`;
 const short = (v, n = 60) => { if (v === undefined) return ''; let s; try { s = JSON.stringify(v); } catch { s = String(v); } return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '-');
@@ -109,16 +111,6 @@ function idleGaps(run) {
 }
 const lastEvent = run => (run.data.events ?? []).at(-1);
 const lastTap = run => (run.data.trace ?? []).filter(x => (x[1] === 'b' || x[1] === 'p') && x[0] >= 0).at(-1);
-// Button presses (trace 'p', since 2026-12-01) that no click on the same button followed within 1.5 s: the button was
-// disabled, or it acts on pointerdown. Either way the trace said nothing about it before (lab-fsf).
-export function silentPresses(runs) {
-  const out = [];
-  for (const r of runs) {
-    const tr = r.data.trace ?? [];
-    for (const [i, x] of tr.entries()) if (x[1] === 'p' && !tr.slice(i + 1).some(y => y[1] === 'b' && y[2] === x[2] && y[0] - x[0] <= 1500)) out.push(x[2]);
-  }
-  return count(out);
-}
 // The choice made after a run ended (retry, menu, share...): each between-runs record of a session is tied to the run of
 // that session that ended last before it (lab-fsf).
 export function afterEnd(runs, between) {
@@ -161,8 +153,6 @@ export function settings(runs, between) {
 // can hold several ids when recording is switched off and on, or storage is lost), so they are merged before taking
 // the first session; and a first run that starts past the beginning (night, level, day or tier above 1, carried over
 // from a save) is not a newcomer's first session, so `fresh` counts only first sessions whose first run starts at 1.
-const CARRY = ['night', 'level', 'day', 'tier'];
-export const freshStart = start => !CARRY.some(k => Number.isFinite(Number(start?.[k])) && Number(start[k]) > 1);
 export function firstSessions(sessions, sessionIds = null) {
   const root = new Map(), find = x => { while (root.get(x) !== x) { root.set(x, root.get(root.get(x))); x = root.get(x); } return x; };
   const add = x => { if (!root.has(x)) root.set(x, x); };
