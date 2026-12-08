@@ -8,11 +8,16 @@
   "compatibility_date": "2026-11-05",
   "workers_dev": false,
   "preview_urls": false,
-  // The lab's private bucket: reads private/linked-index/ and linked/, reads and writes private/retune/ only.
+  // The lab's private bucket: reads private/linked-index/ and linked/, reads and writes private/retune/. With
+  // AGG_LONG_TERM "on" it also writes stats/v1/ (de-identified aggregates, no expiry rule; docs/retune.md "Aggregates").
   "r2_buckets": [{ "binding": "LAB", "bucket_name": "hf-lab" }],
   // 09:23 UTC on odd days of the month (03:23 US Central in winter, 04:23 in summer). Off-peak, not 00:00. A 31-day
   // month runs on the 31st and the 1st.
-  "triggers": { "crons": ["23 9 */2 * *"] },
+  // 10:47 UTC on Tuesdays (04:47 US Central in winter): the weekly aggregates (src/index.mjs AGG_CRON must match).
+  "triggers": { "crons": ["23 9 */2 * *", "47 10 * * TUE"] },
+  // "off": aggregates go to private/retune/agg-dry/ (expire at 180 days). "on" only after the owner approves the privacy
+  // wording that says aggregates are kept without a time limit (bead lab-qrhk; docs/retune.md, "Aggregates").
+  "vars": { "AGG_LONG_TERM": "off" },
   // A run reads one digest per finished day (at most 178) and the records of the last three days; a first run read
   // 5,035 records on 2026-12-08. run.mjs stops above 12,000 downloads; CPU is bounded at 5 minutes.
   "limits": { "subrequests": 70000, "cpu_ms": 300000 },

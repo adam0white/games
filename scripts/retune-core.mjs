@@ -52,13 +52,13 @@ export function stageOf(run) {
   }
   return mode ? String(mode) : '-';
 }
-const BUCKETS = [[30e3, 'under 30 s'], [120e3, '30 s to 2 min'], [300e3, '2 to 5 min'], [900e3, '5 to 15 min'], [Infinity, '15 min or more']];
+export const BUCKETS = [[30e3, 'under 30 s'], [120e3, '30 s to 2 min'], [300e3, '2 to 5 min'], [900e3, '5 to 15 min'], [Infinity, '15 min or more']];
 export const bucket = ms => BUCKETS.find(([lim]) => ms < lim)[1];
-const QUIT = /^(left|quit|quitted|abandon(ed)?|exit|menu|gave-?up|restart(ed)?)$/i;
+export const QUIT = /^(left|quit|quitted|abandon(ed)?|exit|menu|gave-?up|restart(ed)?)$/i;
 const HELP = /help|how to|how it works|how to play|rules|tutorial|lesson|guide|\?|nasıl|yardım|kural|ders/i;
 const HELP_EVENT = /help|howto|how-to|tutorial|lesson|hint|guide|rules/i;
-const isInput = x => x[1] === 'd' || x[1] === 'k';
-const playEvent = e => e && e.type !== 'setting' && !/^(ms|between-dropped)$/.test(e.type);
+export const isInput = x => x[1] === 'd' || x[1] === 'k';
+export const playEvent = e => e && e.type !== 'setting' && !/^(ms|between-dropped)$/.test(e.type);
 
 // Taps that pile up on a button: three or more presses on buttons within 1 s, all within 50 thousandths of the screen of the first.
 export function rageTaps(trace) {
