@@ -60,7 +60,11 @@ To undo the freeze after the run, nothing needs reverting: the label stays as th
 
 | Date (UTC) | Label | Commit | Deploy run | Live check | Why |
 | --- | --- | --- | --- | --- | --- |
-| | pt1 | | | | the freeze |
+| 2026-12-08 | pt1 | 0a7af949 (PR 815) | 48030675082 | Live page carries the label at 09:36 UTC. A fresh WebKit phone browser reached a dawn in 172 s from the invite link with 0 lost runs; its agent-marked records read back with `build.a: pt1`. | the freeze |
+
+Live at the freeze, for reference: `games-lab-ai` version 932e17df (deployed 2026-12-08 07:05 UTC; a race room now admits a 7th and
+8th friend on the same Wi-Fi), the result-card line about when the river changes and the home-screen support of PR 812. The iPhone
+simulator was not available on the build machine (no full Xcode), so phone checks ran on Playwright WebKit and Chromium.
 
 Known limits of the frozen build:
 
