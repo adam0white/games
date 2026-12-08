@@ -39,7 +39,9 @@ Read in human-framework `apps/site/worker/lab.ts` and `wrangler.jsonc` at origin
   e4224204 on 2026-11-30): past the cap an `events` record is stored and answered 200, and only its batch is left out of the
   public tally. **Changed 2026-12-01 (human-framework #177): from receipt day 2026-12-02 (UTC) on, one SQLite Durable
   Object per day keeps the counter and index, and the cap is 100,000 records a day.** The two bullets below describe days
-  up to 2026-12-01; see "Day ledger" below for the measurements.
+  up to 2026-12-01; see "Day ledger" below for the measurements. **Changed 2026-12-08 (human-framework #203): on
+  ledger days the 600-a-minute limit, the 100,000-a-day count and a failed index step no longer refuse; the record is
+  stored and answered 200 `queued: true`. See "Queued records" below.**
 
 - **Global serialization, confirmed in code.** Every new record does an R2 read and conditional write on the day's
   capacity counter (`private/linked-capacity/<day>.json`), then on the day's index object, the directory and the event
@@ -141,6 +143,17 @@ the ledger. Production latency is not measured. Cost at a sustained 100,000 reco
 above the Workers Paid fee (Durable Object requests about $1, SQLite storage about $0.40, R2 writes about $9.50; R2
 prices from memory). The next limits are the 600-a-minute per-location rate limit (`EVENTS_ALL`) and the 1,000-a-day
 event-batch tally bound, both unchanged.
+
+### Queued records (human-framework #203, live 2026-12-08)
+
+On ledger days, a valid record that hits the 600-a-minute `EVENTS_ALL` limit, the 100,000-a-day count, a failed ledger
+call or a failed index step after its payload is written is no longer refused. The Worker writes the payload to R2 and
+answers 200 `{ok:true,id,queued:true}` (the kit accepts any 200). The day's Durable Object alarm indexes it within
+seconds. Still refused: 30 a minute per address (429), 256 MB a day of payloads plus index (429 until UTC midnight), a
+new hard cap of 200,000 records a day (429), malformed or oversized records, and any record whose R2 write fails. A
+queued `events` record may be missing from the public tally. The ledger logs one numbers-only `Lab linked capacity`
+error at 50 % and 80 % of the count and byte budgets and for a queue older than an hour. Retention is unchanged at
+180 days. Details and local load runs: human-framework `docs/lab/recording-capacity.md`.
 
 ### Worker invocations, revised (assumed plan)
 
