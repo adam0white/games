@@ -2,7 +2,7 @@
 // of the screen, with a finger showing how to use it. It goes on the first real input and does not come back.
 //   const help = hint(canvas, { kind: 'stick', key: 'ant-promotion:hint', when: () => mode === 'play', played: readJson(KEY) !== null });
 //   kind    'stick' (a floating joystick: the finger presses and circles the knob), 'drag' (relative steering: the finger
-//           slides side to side), 'tap' (the finger taps a spot twice), 'hold-and-move' (the finger presses, holds, and moves
+//           slides side to side), 'tip' (the finger presses, slides one way, holds, then lifts), 'tap' (the finger taps a spot twice), 'hold-and-move' (the finger presses, holds, and moves
 //           slowly along a curve), 'path' (the finger drags through a row of dots), or 'fingertip' (a single contact without a rail).
 //           A new kind is a new entry in KINDS below;
 //           callers do not change.
@@ -110,6 +110,22 @@ const KINDS = {
         if (still) return { x: span * 0.6, y: 0, press: 1 };
         const press = t < 250 ? ease(t / 250) : t > 2350 ? 1 - ease((t - 2350) / 250) : 1;
         return { x: span * Math.sin(2 * Math.PI * ease(Math.min(1, t / 2350))), y: 0, press };
+      } };
+    },
+  },
+  // A control that acts while held: the finger presses at -reach, slides to +reach, holds there, lifts and goes back
+  // (Pour's jug pours while the finger is held away from where it pressed; 2026-12-08).
+  tip: {
+    label: 'Press, slide sideways and hold; let go to stop',
+    build(box, { reach }) {
+      const track = document.createElement('div'); track.className = 'track';
+      Object.assign(track.style, { left: `${-reach - 22}px`, width: `${2 * reach + 44}px` });
+      box.prepend(track);
+      return { cycle: 3400, labelAt: -58, place(t, still) {
+        if (still) return { x: reach * 0.6, y: 0, press: 1 };
+        const press = t < 250 ? ease(t / 250) : t < 2600 ? 1 : t < 2850 ? 1 - ease((t - 2600) / 250) : 0;
+        const x = t < 2850 ? -reach + 2 * reach * ease((t - 250) / 900) : reach - 2 * reach * ease((t - 2850) / 550);
+        return { x, y: 0, press, lift: 26 * (1 - press) };
       } };
     },
   },

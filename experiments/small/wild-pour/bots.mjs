@@ -56,7 +56,7 @@ export function planner() {
 }
 
 export function play(n, seed, policy, opts = {}) {
-  const s = create(n, seed, { mutate: MUTATE, ...opts });
+  const s = create(n, seed, { mutate: MUTATE, settle: true, ...opts }); // the page plays every level with settle (sim.js)
   for (let i = 0; i < 60 * 60 && !s.over; i++) step(s, policy(s));
   return s;
 }

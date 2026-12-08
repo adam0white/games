@@ -82,8 +82,9 @@ async function scriptedRun() {
   const out = [];
   for (const n of [1, 5, 7]) {
     const s = sim.create(n, dailyPour(new Date('2026-11-24T12:00:00Z')).seed);
-    for (let i = 0; i < 60 * 40 && !s.over; i++) sim.step(s, i % 200 < 110 ? 1.4 + (i % 37) / 60 : 0);
-    out.push(sim.digest(s));
+    // run to the verdict (the level-five fixture ends on step 2401) and compare it too (review 2026-12-07 F15)
+    for (let i = 0; i < 60 * (s.L.time + 10) && !s.over; i++) sim.step(s, i % 200 < 110 ? 1.4 + (i % 37) / 60 : 0);
+    out.push(s.over ? `${sim.digest(s)}:${s.why}` : 'unfinished');
   }
   return out.join(' ');
 }
@@ -92,8 +93,9 @@ const nodeDigest = await (async () => {
   const out = [];
   for (const n of [1, 5, 7]) {
     const s = sim.create(n, dailyPour(new Date('2026-11-24T12:00:00Z')).seed);
-    for (let i = 0; i < 60 * 40 && !s.over; i++) sim.step(s, i % 200 < 110 ? 1.4 + (i % 37) / 60 : 0);
-    out.push(sim.digest(s));
+    // run to the verdict (the level-five fixture ends on step 2401) and compare it too (review 2026-12-07 F15)
+    for (let i = 0; i < 60 * (s.L.time + 10) && !s.over; i++) sim.step(s, i % 200 < 110 ? 1.4 + (i % 37) / 60 : 0);
+    out.push(s.over ? `${sim.digest(s)}:${s.why}` : 'unfinished');
   }
   return out.join(' ');
 })();
@@ -129,6 +131,7 @@ async function run(name) {
   await page.screenshot({ path: join(SHOTS, `${name}-1-menu.png`) });
   // The same seed and thumb give the same pour here as in Node (the daily pour is the same for everyone).
   const browserDigest = await page.evaluate(scriptedRun);
+  assert.ok(!nodeDigest.includes('unfinished'), `every scripted pour reaches its verdict: ${nodeDigest}`);
   assert.equal(browserDigest, nodeDigest, `${name} runs the scripted pour to the same end state as Node`);
   console.log(`${name}: scripted pour digest ${browserDigest} matches Node`);
   await assertNotice(page, '#play');

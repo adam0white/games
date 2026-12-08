@@ -194,7 +194,14 @@ export const labPages = {
     verify: () => ({ stars: window.pourState().saved, tries: JSON.parse(localStorage.getItem('wild-pour:save')).tries, sound: document.querySelector('#sound1').textContent, daily: document.querySelector('#dailyBest').textContent }),
     expect: { stars: saves.pour.stars, tries: 3, sound: 'Sound: on', daily: `${utcDay} UTC · Best on this device: 1 from the line · 2 spilled` },
     touch: dragTouch(() => window.pourState().angle, n => window.pourState().angle > n + .02, [[140, 430], [200, 430]]),
-    hint: { before: () => window.pourState().angle, moved: n => window.pourState().angle > n + .02 },
+    // The hint ('tip') goes only when the player's own pour lets a drop go: press where it shows, slide and hold (2026-12-08).
+    hint: { before: () => window.pourState().angle, moved: n => window.pourState().angle > n + .02,
+      input: async (page, { until, knob }) => {
+        const { x, y, W } = await knob.evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, W: innerWidth }; });
+        await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 0.8 * Math.max(120, Math.min(W, 520) * 0.55), y, { steps: 8 });
+        await until(page, () => window.pourState().inJug < 80, 'hint: a held slide pours', 8000);
+        await page.mouse.up();
+      } },
   }, { 'wild-pour:daily': json({ v: 1, day: utcDay, off: 1, spilled: 2 }) }),
   'small/night-bells': pageEntry('night-bells:save', saves.bells, 'night-bells:hint', {
     zoom: '#c, .pad', // menus zoom, the play surface does not (kit/zoom.js playZoom)
