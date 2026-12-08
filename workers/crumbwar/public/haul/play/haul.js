@@ -628,6 +628,15 @@ export function start(mode, duel) {
   const card = $("welcome").querySelector(".card").getBoundingClientRect();
   armed = duel ? Boolean(record && duel.noticeSeen) : Boolean(record && bounds && bounds.height > 0 && bounds.top >= Math.max(0, card.top)
     && bounds.bottom <= Math.min(innerHeight, card.bottom));
+  // The kit records only once one of its notices has been laid out on this page (lab-7rr), and the capture notice
+  // used to go onto the welcome card after this hides it, so no Haul round was recorded. An armed visit is one where
+  // the player had the notice in view: on this card, or in the lobby (duel.noticeSeen, a lobby match or a link from
+  // it). Lay the capture notice out here, before the card is hidden, in the same task.
+  if (armed && record && !captureAttached) {
+    const welcome = $("welcome"), was = welcome.hidden;
+    welcome.hidden = false;
+    try { mountNotice(true); } finally { welcome.hidden = was; }
+  }
   pendingRematch = false;
   admittedFrame = false;
   gapTick = null;
