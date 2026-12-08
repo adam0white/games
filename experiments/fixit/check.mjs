@@ -12,7 +12,7 @@ import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { plan, SKILLS } from './moves.js';
 import { KINDS, THREAD_EYE } from './sim.js';
-import { COUNT, levelReward } from './levels.js';
+import { COUNT, levelDef, levelReward } from './levels.js';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'fixit-shots'); // the build brief sets SHOTS to a scratch folder
@@ -655,6 +655,48 @@ async function checkPhoneMenus(browser, device) {
   }
 }
 
+async function checkNightPace(browser, device) {
+  const { context, page, errors } = await open(browser, device);
+  try {
+    await page.goto(`${base}/fixit/?level=42&lang=tr&labRunSource=agent`);
+    await setSave(page, { levels: levelsUpTo(41), sound: false });
+    await page.reload();
+    await page.click('#optsMenu');
+    const row = page.getByRole('group', { name: 'Gece pazarı zorluğu' });
+    assert.equal(await row.getByRole('button', { name: 'Standart' }).getAttribute('aria-pressed'), 'true');
+
+    const patience = () => page.evaluate(() => window.fixitSim().lv.patience);
+    await page.click('#play');
+    assert.equal(await patience(), levelDef(42).patience);
+    await leave(page);
+    if (!(await row.isVisible())) await page.click('#optsMenu');
+    const choice = () => runs(context, 'between-runs').flatMap(r => r.data.events).find(e => e.type === 'setting' && e.data?.name === 'nightPace')?.data;
+    const recorded = page.waitForResponse(r => r.url().endsWith('/lab/api/linked') && !!choice());
+    await row.getByRole('button', { name: 'Artan' }).click();
+    await recorded;
+    assert.deepEqual([choice().from, choice().to], ['standard', 'rising']);
+    await page.reload();
+    await page.click('#optsMenu');
+    assert.equal(await row.getByRole('button', { name: 'Artan' }).getAttribute('aria-pressed'), 'true');
+    await page.click('#play');
+    const risingPatience = levelDef(42, 'rising').patience;
+    assert.equal(await patience(), risingPatience);
+
+    await page.click('#pause');
+    await page.evaluate(() => localStorage.setItem('fixit:set:nightPace', 'standard'));
+    await page.reload();
+    assert.equal((await state(page)).screen, 'paused');
+    assert.equal(await patience(), risingPatience, 'a resumed level keeps its original pace after the stored choice changes');
+    const settled = page.waitForResponse(r => r.url().endsWith('/lab/api/linked') && runs(context, 'left').some(run => run.data.start?.resumed));
+    await page.click('#quit');
+    await settled;
+    assert.deepEqual(runs(context, 'left').map(r => r.data.start.nightPace), ['standard', 'rising']);
+    assert.deepEqual(errors, [], 'Night market difficulty has no page errors');
+  } finally {
+    await context.close();
+  }
+}
+
 // A small screen, 360 x 640: the map, a goal card, each new job, a cleared card and a failed card.
 async function small(browser) {
   const { context, page, errors } = await open(browser, { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -1244,6 +1286,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   const t0 = Date.now();
   try {
     await checkPhoneMenus(browser, phone === 'chromium' ? { ...device, viewport: { width: 360, height: 640 } } : device);
+    await checkNightPace(browser, device);
     const audit = await open(browser, { ...device });
     await openingAndReload(audit.page);
     assert.deepEqual(audit.errors, [], 'reload recovery page errors');

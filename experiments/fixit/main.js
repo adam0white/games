@@ -416,7 +416,13 @@ function hooks() {
   }
   return Object.keys(h).length ? { hooks: h } : {};
 }
-const runMetadata = () => ({ ...(mode === 'level' ? { mode: 'level', level: lvN, goal: goalLine(s.lv.goal), ...(racing ? { race: true } : {}) } : daily ? { mode: 'daily', date: today } : { mode: 'day', unlocked: save.unlocked.length, shift: save.shifts + 1, only }), ...hooks() });
+const runMetadata = () => ({
+  ...(mode === 'level' ? { mode: 'level', level: lvN, goal: goalLine(s.lv.goal), ...(racing ? { race: true } : {}) }
+    : daily ? { mode: 'daily', date: today } : { mode: 'day', unlocked: save.unlocked.length, shift: save.shifts + 1, only }),
+  // A resumed Night market level keeps its saved patience. Rising starts with less patience on every level.
+  ...(mode === 'level' && lvN > BUSY_END ? { nightPace: s.lv.patience < levelDef(lvN).patience ? 'rising' : 'standard' } : {}),
+  ...hooks(),
+});
 function begin(how = 'level', n = null, assisted = false, ghost = null) {
   syncSave();
   snd.unlock(); racing = how === 'level' && !only ? ghost : null; rivalSays = null;
@@ -425,7 +431,7 @@ function begin(how = 'level', n = null, assisted = false, ghost = null) {
   card = 0; cardFade = 0;
   if (mode === 'level') {
     lvN = n ?? nextLevel();
-    s = create({ lv: levelDef(lvN), hearts, assisted: assisted && canAssist(save.attempts[lvN]), ghost: racing, tools: racing ? {} : { ...save.tools } });
+    s = create({ lv: levelDef(lvN, racing ? 'standard' : prefs.get('nightPace')), hearts, assisted: assisted && canAssist(save.attempts[lvN]), ghost: racing, tools: racing ? {} : { ...save.tools } }); // a friend race is the same level for both
     card = 1;
     newJob = null;
   } else {
@@ -905,9 +911,11 @@ mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => translate(o
 const prefs = settings('fixit', {
   motion: { values: ['full', 'calm'], def: () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full', live: true }, // follows a changed system setting until the player picks
   callHint: { values: ['first', 'always', 'off'], def: 'first' },
+  nightPace: { values: ['standard', 'rising'], def: 'standard' },
 }, { rec });
 calm = prefs.get('motion') === 'calm';
 const prefsPanels = ['prefsMenu', 'prefsPause'].map(id => prefs.panel($(id), {
+  only: id === 'prefsMenu' ? prefs.ids : prefs.ids.filter(name => name !== 'nightPace'),
   label: id => translate('opt_' + id), name: (id, v) => translate(`opt_${id}_${v}`),
   onChange: (id, v) => { if (id === 'motion') calm = v === 'calm'; for (const d of prefsPanels) d?.(); },
 }));

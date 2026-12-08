@@ -1,6 +1,7 @@
 // Proves the rules of Fix-It Stall: node experiments/fixit/bots.mjs
 // Bots play through the same input interface the page uses (down/move/up in object-local units), one step per tick,
 // with finger speeds capped at what a thumb can do (moves.js SKILLS). Exits non-zero when a claim fails.
+import { isDeepStrictEqual } from 'node:util';
 import { create, step, input, guide, rand, stars, chooseTicket, selectLane, callNext, HURRY_WAIT, HURRY_TIP, SKIP_COST, goalState, DT, KINDS, TUTOR, PATIENCE, LEVELS, HIT, RAMP, TWO_PATIENCE, THREAD_UP, THREAD_EYE, COIN, SEAM_POINTS } from './sim.js';
 import { ghost, plan, SKILLS, THUMB_MAX } from './moves.js';
 import { drawGhost } from './art.js';
@@ -431,6 +432,7 @@ claim(fastest <= THUMB_MAX + 1, `no bot finger moved faster than ${THUMB_MAX} un
 }
 
 levels();
+nightPace();
 queueChoice();
 
 // Sweep checks (2026-12-02): hearts end at zero, a failed repair logs the time it took, a fast first pin keeps its link.
@@ -496,6 +498,44 @@ function withRetries(def, makePolicy) {
     if (run.cleared || used) return { ...run, failures, used };
     failures++;
   } while (true);
+}
+
+function nightPace() {
+  const standard = MAP.slice(BUSY_END);
+  const rising = standard.map(d => levelDef(d.n, 'rising'));
+  const allowances = [rising.filter(d => d.rule !== 'rush'), rising.filter(d => d.rule === 'rush')];
+  claim(MAP.slice(0, BUSY_END).every(d => isDeepStrictEqual(d, levelDef(d.n, 'rising'))),
+    'rising pace applies only to the Night market');
+  claim(standard.every(d => isDeepStrictEqual(d, levelDef(d.n, 'standard'))),
+    'the explicit Standard setting matches the default chapter');
+  const busyEnd = MAP[BUSY_END - 1];
+  claim(rising[0].patience === busyEnd.patience && rising.every((d, i) => d.patience < standard[i].patience && d.ramp === busyEnd.ramp),
+    'rising pace starts at the last Busy street patience, shortens every Night market base allowance, and keeps the dent ramp');
+  claim(allowances.every(defs => defs.every((d, i) => i === 0 || d.patience < defs[i - 1].patience)),
+    'rising pace shortens single-lane and rush base allowances as levels advance');
+
+  const tries = 7;
+  const rows = rising.map(def => {
+    const row = { n: def.n, rule: def.rule, slow: 0, retries: 0, competent: 0, expertThree: 0 };
+    for (let seed = 0; seed < tries; seed++) {
+      const policy = skill => seed ? noisy(SKILLS[skill], seed) : skilled(SKILLS[skill]);
+      const slow = withRetries(def, () => policy('slow'));
+      row.slow += Number(!slow.used);
+      row.retries += Number(slow.cleared);
+      row.competent += Number(level(def, policy('competent')).cleared);
+      row.expertThree += Number(level(def, policy('expert')).stars === 3);
+    }
+    return row;
+  });
+  const count = rows.length * tries;
+  const sum = (key, group = rows) => group.reduce((total, row) => total + row[key], 0);
+  const slow = sum('slow'), retries = sum('retries'), competent = sum('competent'), expertThree = sum('expertThree');
+  const first = sum('slow', rows.slice(0, 4)), last = sum('slow', rows.slice(-4));
+  claim(last < first, `rising pace: slow unaided clears fall from ${first}/${4 * tries} in levels 33–36 to ${last}/${4 * tries} in 41–44 (${slow}/${count} overall)`);
+  claim(retries === count && competent === count && expertThree === count,
+    `rising pace: slow with retries ${retries}/${count}, competent clears ${competent}/${count}, expert three-stars ${expertThree}/${count}`);
+  const rush = rows.filter(r => r.rule === 'rush');
+  claim(rush.every(r => r.slow >= 5), `rising pace: slow unaided rush clears (${rush.map(r => `${r.n}: ${r.slow}/${tries}`).join(', ')})`);
 }
 
 function levels() {

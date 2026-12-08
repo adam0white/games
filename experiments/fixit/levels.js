@@ -13,6 +13,8 @@
 // Stars come from how fast the level was cleared: 3 at or under stars[0] seconds, 2 at or under stars[1], else 1.
 // The time limits, coin targets and star times in TUNE were measured with `node bots.mjs --calibrate` (see NOTES.md).
 
+import { grade, toward } from '../kit/curve.js';
+
 export const ORDER = ['screw', 'pin', 'dent', 'wheel', 'oil', 'rub', 'clock', 'zip', 'chain', 'glue', 'spring', 'sharpen', 'sew', 'thread', 'pump'];
 export const INTRO = ORDER.length; // levels 1..15 each bring in one job
 
@@ -153,6 +155,7 @@ function pace(n) {
     regular: true,
   };
 }
+const busyEndPace = pace(BUSY_END);
 
 // The pool of jobs a level's customers bring.
 function poolOf(n) {
@@ -174,17 +177,21 @@ function listOf(n, len, pool, intro) {
   return out;
 }
 
-export function levelDef(n) {
+export function levelDef(n, nightPace = 'standard') {
   if (!Number.isInteger(n) || n < 1 || n > COUNT) return null;
   const night = NIGHT[n - BUSY_END - 1];
   if (night) {
     const { rule, tickets, intro = null } = night;
-    const band = Math.floor((n - BUSY_END - 1) / 4);
-    const patience = rule === 'rush' ? [23, 20, 17][band] : 12 - band;
+    const progress = n - BUSY_END - 1;
+    const band = Math.floor(progress / 4);
+    const rising = nightPace === 'rising';
+    const standard = rule === 'rush' ? [23, 20, 17][band] : 12 - band;
+    // Start at the last Busy street allowance. Rush needs time for two simultaneous repairs.
+    const patience = rising ? toward(busyEndPace.patience, 4, grade(progress, 7)) * (rule === 'rush' ? 3 : 1) : standard;
     return {
       n, intro, pool: OPEN_ORDER, tickets, rule,
       goal: { [rule]: tickets.length, safe: true },
-      seed: 1000 + n * 7919, shape: {}, patience, two: 0, golden: 0, regular: false, ramp: 3 + band,
+      seed: 1000 + n * 7919, shape: {}, patience, two: 0, golden: 0, regular: false, ramp: rising ? busyEndPace.ramp : 3 + band,
       stars: TUNE[n]?.stars ?? [32, 48],
     };
   }
