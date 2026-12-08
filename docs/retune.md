@@ -5,7 +5,7 @@ rule for when its numbers are enough, a list of what a pass may change, and a lo
 
 ## One pass
 
-1. **Report.** From a games checkout on the Mac mini:
+1. **Report.** From a games checkout on the Mac mini (or read the cloud run's report, below under "Cloud run"):
 
    ```sh
    node scripts/retune-report.mjs --all --days=14 --out="$HOME/lab-mine/retune/report-$(date -u +%F).md"
@@ -93,3 +93,53 @@ The pass is meant for an unattended agent every two days. It needs on the Mac mi
 human-framework checkout (`~/code/lab/hf-new`, or `--hf=` / `$HF_DIR`) with read access to the `hf-lab` R2 bucket,
 `fnm` with Node 26.12.0, and the `gh` account that may push and merge here. If Wrangler is signed out the report exits 2;
 the agent logs that and stops rather than guessing.
+
+## Cloud run
+
+The report (step 1) is also made in the cloud with no Mac involved, by the Worker `games-retune` (`workers/retune/`).
+It only writes the report. It changes no game, opens no PR and decides nothing; steps 2 to 7 stay with whoever reads it.
+
+- **When:** 09:23 UTC on odd days of the month (`23 9 */2 * *`): 03:23 US Central in winter (CST), 04:23 in summer
+  (CDT). A 31-day month runs on the 31st and again on the 1st.
+- **What it does:** the same as `node scripts/retune-report.mjs --all --days=14` with `--to` set to the run's UTC day.
+  Both import `scripts/retune-core.mjs`; `scripts/retune-cloud.test.mjs` checks that they print the same report from the
+  same records. The Worker keeps no cache: each run reads every day index from 2026-11-15 (or the last 180 days, once
+  that is later) and every record they list, from the private bucket `hf-lab` through its R2 binding. It lists nothing.
+  It keeps the body only of kit-lab run records; other bodies (saves) are dropped as they are read.
+- **Where the report lives:** `private/retune/reports/<day>.md` in `hf-lab`, counts only, never public. The last run's
+  result is `private/retune/status.json` (`ok`, counts, the error if it failed, where the frozen list came from; no
+  ids). Read them with the owner's Wrangler login, from any checkout:
+
+  ```sh
+  npx wrangler r2 object get hf-lab/private/retune/status.json --remote --pipe
+  npx wrangler r2 object get hf-lab/private/retune/reports/2026-12-09.md --remote --pipe > ~/lab-mine/retune/cloud-2026-12-09.md
+  ```
+
+  Keep the copy outside this repository, as with the local report.
+- **Known devices:** the Worker reads `private/retune/known-devices.json` from the bucket, a copy of
+  `~/lab-mine/retune/known-devices.json`. It is never committed. After changing the local file, upload it again:
+  `npx wrangler r2 object put hf-lab/private/retune/known-devices.json --file ~/lab-mine/retune/known-devices.json --content-type application/json --remote`.
+  Without it the run fails rather than count the owner's devices as new players.
+- **Frozen list:** read at run time from `docs/retune-frozen.json` on `main` (raw GitHub), so a freeze needs no
+  redeploy. If GitHub cannot be read, the copy bundled at the last deploy is used and `status.json` says
+  `"frozenFrom": "bundled at deploy"`.
+- **Failure:** no report is written when the known devices are missing, no index row is read, any listed record cannot
+  be read, or there are more than 60,000 rows. The run then writes `status.json` with `"ok": false` and the cause,
+  logs it with `console.error` (Cloudflare Issues picks it up), and the invocation ends as an exception. The previous
+  report stays. As with exit 2 locally, a failed run is never "not enough data".
+- **Retention:** records leave the bucket at 180 days, so the run never reads further back. Each run deletes reports
+  older than 180 days by key.
+- **Cost per run** (2026-12-08): 23 day indexes and 5,035 records read (about 5,060 R2 reads, Class B), 2 writes
+  (Class A), 1 delete; one Worker invocation; about 2.5 minutes of wall time, mostly waiting on R2. Every two days that is
+  about 76,000 Class B reads a month, inside R2's monthly free 10 million. Reads grow with history up to 180 days
+  (about 40,000 at today's traffic); `limits.subrequests` is 70,000 and `limits.cpu_ms` 300,000.
+- **Logs:** one JSON line per run with counts (`{"retune":"ok",...}`); never ids or report text. R2 trace spans hold
+  object keys, which contain player ids, as the human-framework Worker's traces already do (kept seven days).
+- **Deploy:** `cd workers/retune && npx wrangler deploy` from a clean checkout of `main`. Roll back with
+  `npx wrangler rollback <version-id>`. A one-off real run: deploy with `--triggers "<minute> <hour> * * *"` a few
+  minutes ahead, wait for it, then deploy again without the flag. Locally against the real bucket: copy `wrangler.jsonc`,
+  add `"remote": true` to the R2 binding, run `npx wrangler dev -c <copy> --test-scheduled` and open
+  `/__scheduled?cron=23+9+*/2+*+*`; delete the copy after.
+
+The Mac scheduled task stays until the cloud run has produced a report on its own schedule; after that, a pass can
+start from the cloud report instead of step 1.
