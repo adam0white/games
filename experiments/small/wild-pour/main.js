@@ -2,7 +2,7 @@
 import { create, step, band, forecast, levelY, toWorld, jugAngle, jugSurface, pourShare, JUG, FLOOR, LEVELS, MAX_TILT, DT, SPOUT, R } from './sim.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { sound } from '../../kit/audio.js';
-import { onLeave, isPauseKey } from '../../kit/pause.js';
+import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
 import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
@@ -29,7 +29,16 @@ const save = { v: 1, stars: Array(LEVELS).fill(0), sound: true, tries: 0 };
   if (old && typeof old.sound === 'boolean') save.sound = old.sound;
   if (old && Number.isFinite(old.tries)) save.tries = old.tries;
 }
-const store = () => writeJson(KEY, save);
+// Every write merges what is on disk now, so a second tab's stars, tries and sound survive (review 2026-12-07 F2):
+// stars by the higher per level, tries counted on top of the larger total, and sound only from the tab that changed it.
+function store({ tries = 0, sound = false } = {}) {
+  const disk = readJson(KEY, null);
+  if (disk && Array.isArray(disk.stars)) for (let i = 0; i < LEVELS; i++) save.stars[i] = Math.max(save.stars[i], Math.max(0, Math.min(3, disk.stars[i] | 0)));
+  if (disk && Number.isFinite(disk.tries)) save.tries = Math.max(save.tries, disk.tries);
+  if (!sound && disk && typeof disk.sound === 'boolean') save.sound = disk.sound;
+  save.tries += tries;
+  return writeJson(KEY, save);
+}
 let daily = null;
 const bestLabel = best => best ? t('best', { off: best.off, spilled: best.spilled }) : t('bestNone');
 function dailyLabel() { const d = dailyPour(); $('dailyBest').textContent = `${d.day} UTC · ${bestLabel(validBest(readJson(DAILY_KEY), d.day))}`; }
@@ -129,9 +138,9 @@ function runEnd(outcome) {
 function start(n, challenge = null) {
   runEnd('quit');
   daily = challenge;
-  lvl = n; save.tries++; store();
+  lvl = n; store({ tries: 1 });
   const seed = daily ? daily.seed : query.has('seed') ? +query.get('seed') : save.tries * 101 + n;
-  s = create(n, seed, { target: daily?.target }); finger = null; keyDown = false; keyTilt = 0; want = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0;
+  s = create(n, seed, { target: daily?.target, settle: !daily || daily.settle }); finger = null; keyDown = false; keyTilt = 0; want = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0;
   waves = s.glasses.map(gl => ({ h: new Float32Array(16), v: new Float32Array(16), x: [gl.x, gl.x] }));
   mode = 'play'; paused = false; show('play'); snd.release(); heading = 'low'; told = false;
   runOpen = true; rec.start({ level: n, daily: !!daily, v: 'a', forecast: forecastOn() });
@@ -139,7 +148,8 @@ function start(n, challenge = null) {
   tone(520, 0.12, 0.08, 'triangle', 200);
 }
 function banner(text, ms = 2600) { $('banner').textContent = text; $('banner').classList.add('on'); bannerUntil = performance.now() + ms; }
-function pause() { if (mode !== 'play' || paused) return; paused = true; finger = null; snd.hold(); show('paused'); }
+// A key let go in another app never sends its keyup here: pausing drops the held key, so Resume does not pour (F10).
+function pause() { if (mode !== 'play' || paused) return; paused = true; finger = null; keyDown = false; keyTilt = 0; snd.hold(); show('paused'); }
 function resume() { paused = false; snd.release(); show('play'); last = performance.now(); }
 onLeave(pause);
 
@@ -165,6 +175,7 @@ cv.addEventListener('pointerdown', e => {
   if (mode === 'play' && !paused && s?.over && !s.won) { e.preventDefault(); again(); return; }
   if (mode !== 'play' || paused) return;
   e.preventDefault();
+  if (finger && finger.id !== e.pointerId) return; // one finger pours; a second one neither takes over nor ends it (F16)
   try { cv.setPointerCapture(e.pointerId); } catch {}
   const reach = Math.max(1, e.clientX, W - 1 - e.clientX);
   const span = Math.min(reach, Math.max(120, Math.min(W, 520) * 0.55));
@@ -173,9 +184,11 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.id) finger.x = e.clientX; });
 const up = e => { if (finger && e.pointerId === finger.id) finger = null; };
-cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
 addEventListener('keydown', e => {
+  if (onControl(e)) return; // Space on a focused button or the recording checkbox is that control's (F11)
   if (isPauseKey(e)) { if (mode === 'play') paused ? resume() : pause(); return; }
+  if (mode !== 'play' || paused) return;
   if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown') { keyDown = true; e.preventDefault(); }
 });
 addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowDown') keyDown = false; });
@@ -196,8 +209,9 @@ function frame(now) {
   const elapsed = now - (last || now);
   const dt = Math.min(0.1, elapsed / 1000); last = now;
   if (mode === 'play' && !paused && s && !s.over) {
-    want = target(); acc += dt;
-    while (acc >= DT && !s.over) { step(s, want); acc -= DT; react(); }
+    acc += dt;
+    // The target is read every step, so a held key tips at the same rate whatever the frame rate (F6).
+    while (acc >= DT && !s.over) { want = target(); step(s, want); acc -= DT; react(); }
     if (s.over) finish();
   } else if (mode === 'play' && !paused && s && s.over && endAt && now > endAt) { endAt = 0; showEnd(); }
   if (mode === 'play' && !paused && s) surfaces(dt);
@@ -233,6 +247,7 @@ function react() {
       heading = h;
     }
   }
+  if (s.events.includes('out') && (finger || keyDown || (useSensor && sensor !== null))) help.done(); // the player poured: lesson learned
   for (const e of s.events) {
     if (e === 'drip' && now - lastDrip > 110) { lastDrip = now; ripple(); const f = 600 + s.inGlass / s.L.target * 700; tone(f, 0.05, 0.025, 'sine', 120); }
     if (e === 'line') { lineFlash = 1; buzz(20); [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.25, 0.07, 'triangle'), i * 70)); }
@@ -294,7 +309,10 @@ function finish() {
   } else { tone(330, 0.25, 0.08, 'sawtooth', -150); shake = 6; buzz([60, 40, 60]); }
 }
 function offText(st) {
-  const worst = st.glasses.reduce((a, gl) => Math.abs(gl.n - st.L.target) > Math.abs(a - st.L.target) ? gl.n : a, st.glasses[0].n);
+  // The glass that decided the verdict: an overfill names the fullest, an underfill the emptiest (F13).
+  const ns = st.glasses.map(gl => gl.n);
+  const worst = st.why === 'over' ? Math.max(...ns) : st.why === 'under' ? Math.min(...ns)
+    : ns.reduce((a, n) => Math.abs(n - st.L.target) > Math.abs(a - st.L.target) ? n : a, ns[0]);
   const off = worst - st.L.target;
   return off === 0 ? t('onLine') : off > 0 ? t('offOver', { n: off }) : t('offUnder', { n: -off });
 }
@@ -302,7 +320,8 @@ function showEnd() {
   mode = 'end'; show('end'); endShownAt = performance.now();
   const title = s.won ? t('win' + s.stars) : t(s.why === 'over' ? 'over' : s.why === 'spill' ? 'spill' : 'under');
   $('endTitle').textContent = title;
-  $('endStars').innerHTML = [1, 2, 3].map(i => `<span class="${s.won && s.stars >= i ? '' : 'off'}">★</span>`).join('');
+  $('endStars').innerHTML = [1, 2, 3].map(i => `<span aria-hidden="true" class="${s.won && s.stars >= i ? '' : 'off'}">★</span>`).join('');
+  $('endStars').setAttribute('aria-label', t('starsOf', { n: s.won ? s.stars : 0 })); // the colour alone said which were earned (F17)
   $('endLine').textContent = s.glasses.map(gl => `${gl.n} / ${s.L.target}`).join(' · ') + (daily ? ` · ${daily.day} UTC · ${bestLabel(validBest(readJson(DAILY_KEY), daily.day))}` : '');
   $('endSub').textContent = s.why === 'spill' ? t('spilled', { n: s.spilled }) : offText(s) + (s.won ? '' : ` · ${t('againTap')}`);
   $('next').style.display = !daily && s.won && lvl < LEVELS ? '' : 'none';
@@ -532,13 +551,13 @@ function levelsCard() {
   for (let i = 1; i <= LEVELS; i++) {
     const b = document.createElement('button'); b.className = 'small' + (i === lvl ? ' cur' : '');
     b.innerHTML = `${i}<small>${'★'.repeat(save.stars[i - 1])}</small>`; b.disabled = i > u;
-    b.setAttribute('aria-label', t('level', { n: i }));
+    b.setAttribute('aria-label', t('levelStars', { n: i, s: save.stars[i - 1] })); b.setAttribute('aria-pressed', String(i === lvl));
     b.addEventListener('click', () => { lvl = i; levelsCard(); tone(500 + i * 40, 0.06, 0.06); });
     box.appendChild(b);
   }
 }
 function soundLabel() { for (const id of ['sound1', 'sound2']) $(id).textContent = save.sound ? t('soundOn') : t('soundOff'); }
-for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store(); soundLabel(); if (save.sound) { snd.unlock(); tone(660, 0.1, 0.07); } });
+for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store({ sound: true }); soundLabel(); if (save.sound) { snd.unlock(); tone(660, 0.1, 0.07); } });
 $('play').addEventListener('click', () => { snd.unlock(); askSensor(); start(lvl); });
 $('daily').addEventListener('click', () => { snd.unlock(); askSensor(); const d = dailyPour(); start(d.level, d); });
 $('pause').addEventListener('click', pause);
@@ -556,7 +575,11 @@ levelsCard(); soundLabel();
 // Refresh a menu left open across UTC midnight; an in-progress run keeps its date.
 setInterval(() => { if (mode === 'menu') dailyLabel(); }, 60000);
 
-hint(cv, { kind: 'drag', key: 'wild-pour:hint', when: () => mode === 'play' && !paused && !!s && !s.over, played: save.tries > 0, bottom: () => Math.max(120, H - Y(100)) }); // in the gap between the jug and the glass, clear of the line
+// The lesson is a press that slides and holds (kit 'tip'): its slide asks for 1.9 rad from where it pressed, so the jug pours
+// about ten drops and stops when the hand lifts (the old 'drag' swing asked for under 0.95 rad, where nothing runs; F7). It
+// retires only when the player's own input lets a drop go, not on a tap or a mouse hover (F8).
+const hintReach = Math.round(0.4 * Math.max(120, Math.min(W, 520) * 0.55));
+const help = hint(cv, { kind: 'tip', reach: hintReach, manual: true, key: 'wild-pour:hint', when: () => mode === 'play' && !paused && !!s && !s.over && !finger && !keyDown, played: save.tries > 0, bottom: () => Math.max(120, H - Y(100)) }); // in the gap between the jug and the glass, clear of the line
 
 // ---------- for the phone check
 window.pourState = (details = true) => {

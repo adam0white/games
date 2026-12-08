@@ -8,10 +8,14 @@ export const DAILY_KEY = 'wild-pour:daily';
 // 57-58/60 wins). Days before TARGETS_FROM keep level 1's own line, so pours already played stay the same.
 // A new line goes at the end of TARGETS with a step in TARGET_STEPS (kit/daily.js), so days before it keep their line.
 export const TARGETS = [27, 34, 41], TARGETS_FROM = '2026-12-03', TARGET_STEPS = [['', 3]];
+// From RULES_FROM the daily plays sim.js's `settle` rules (review 2026-12-07 F4, F14): at the deadline the drops already
+// falling land before the verdict, and an empty jug held tipped stops counting as pouring. Earlier days keep the old end.
+export const RULES_FROM = '2026-12-10';
 export function dailyPour(now = new Date()) {
   const day = now.toISOString().slice(0, 10), seed = fnv1a(day);
   const pour = { day, seed, level: 1 };
   if (day >= TARGETS_FROM) { const lines = onDay(TARGETS, TARGET_STEPS, day); pour.target = lines[fnv1a(day + ':line') % lines.length]; }
+  if (day >= RULES_FROM) pour.settle = true;
   return pour;
 }
 export function validBest(value, day) {

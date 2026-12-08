@@ -80,6 +80,10 @@ export function create(n, seed = 1, opts = {}) {
     inGlass: 0, inJug: L.drops, spilled: 0, flying: 0, calm: 0, poured: false,
     over: false, won: false, stars: 0, why: '', events: [],
   };
+  // settle (2026-12-08 review): at the deadline the jug stands up and lets nothing more go, the drops already falling
+  // land (up to SETTLE s) before the verdict, and an empty jug held tipped no longer counts as pouring. The page asks for
+  // it on every level and on dailies from RULES_FROM (daily.js); without it a state has no `settle` key and plays as before.
+  if (opts.settle) s.settle = 1;
   const phase = rand() * Math.PI * 2;
   for (let i = 0; i < L.glasses; i++)
     s.glasses.push({ x0: SPOUT.x + L.gx + i * GAP, x: 0, w: L.gw, top: 108, bottom: FLOOR - 2, phase, n: 0, foam: 0 });
@@ -151,7 +155,7 @@ export function pourShare(a) {
 export function step(s, tilt) {
   if (s.over) return s;
   s.events.length = 0;
-  const want = Math.max(0, Math.min(MAX_TILT, +tilt || 0));
+  const want = closed(s) ? 0 : Math.max(0, Math.min(MAX_TILT, +tilt || 0));
   const d = want - s.angle, maxd = (d < 0 ? SETDOWN : TURN) * DT;
   s.angle += Math.max(-maxd, Math.min(maxd, d));
   s.t += DT;
@@ -176,7 +180,10 @@ export function step(s, tilt) {
 }
 
 // The flow follows the thumb with the liquid's lag; whole drops leave the spout.
+const SETTLE = 2;
+const closed = s => !!s.settle && s.t > s.L.time;
 function pour(s) {
+  if (closed(s)) { s.flow = 0; s.acc = 0; return; }
   const liq = s.liq, share = pourShare(s.angle);
   const q = s.inJug > 0 ? liq.flow * s.L.pace * share * (0.85 + 0.15 * s.inJug / s.L.drops) : 0;
   s.flow += (q - s.flow) * Math.min(1, DT / liq.lag);
@@ -340,13 +347,13 @@ export function levelY(s, n, g = s.glass) { return g.bottom - n * AREA / (2 * g.
 
 function judge(s) {
   const [lo, hi] = band(s), last = s.glass === s.glasses[s.glasses.length - 1];
-  const pouring = s.flow > 0 || s.angle >= POUR_FROM;
+  const pouring = s.flow > 0 || (s.angle >= POUR_FROM && (!s.settle || s.inJug > 0));
   const frothy = s.glasses.some(g => g.foam > 0.5);
   s.calm = (s.flying === 0 && !pouring && !frothy && !s.beltMoving) ? s.calm + DT : 0;
   if (s.spilled > s.L.spill) return end(s, false, 'spill');
   if (s.glasses.some(g => g.n > hi) && s.calm > 0.4) return end(s, false, 'over');
   if (last && s.poured && s.calm > 1.0 && (s.inGlass >= lo || s.inJug === 0)) return verdict(s);
-  if (s.t > s.L.time) return verdict(s);
+  if (s.t > s.L.time && (!s.settle || s.flying === 0 || s.t > s.L.time + SETTLE)) return verdict(s);
 }
 function verdict(s) {
   const [lo, hi] = band(s);

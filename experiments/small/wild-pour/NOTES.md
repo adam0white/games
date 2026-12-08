@@ -394,3 +394,19 @@ Opened from `/small/` (`?from=small`), the page shows "‹ Small games" ("‹ K�
 ## Stable daily (2026-12-03)
 
 Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily line draws from `TARGETS` as counted by `TARGET_STEPS` in `daily.js` (3 lines). A new line goes at the end with a dated step. Level 1 is the daily's pour, so a change to level 1 needs a dated switch, as `TARGETS_FROM` is. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
+
+## 2026-12-08 — review fixes (review of 2026-12-07)
+
+Each was shown failing on main first (Chromium at 390 x 844, or Node on the sim), then passing.
+
+- Saves merge with disk on every write: stars by the higher per level, tries on top of the larger total, sound only from the tab that changed it. Before, a second tab's Sound toggle or start wrote eight zero stars over a win from another tab.
+- `settle` rules (`sim.js`): at the deadline the jug stands up, emits nothing, and the drops already falling land (up to 2 s) before the verdict; an empty jug held tipped no longer counts as pouring (a dry overfill ended at 30.0 s, now 11.5 s). Every campaign level plays them; the daily from `RULES_FROM` = 2026-12-10 (`daily.js`), earlier days keep the old end. A state without `settle` has no new key, so `stable-picks` pins are unchanged. `daily.test.mjs` pins both directions (2 drops in flight: lost 24 now won 26; an overpour in the air: won 43 now lost 45) and that holding past the deadline adds nothing.
+- The first-play hint is the kit's new `tip` kind (press, slide, hold, lift), sized so its slide asks for 1.9 rad: replayed through the finger mapping it pours about ten drops and stops on the lift at 320, 390 and 412 px. The old `drag` swing asked for 0.95, 0.95 and 0.90 rad and poured nothing. It is manual: a tap or a mouse hover no longer retires it; the first drop the player lets go does. A save with `tries > 0` still counts as a returning player (the kit's rule), so an abandoned first start still hides it on the next load.
+- A held key tips per sim step, not per frame: the same 5 s hold now gives 32 drops at 30, 60, 120 and 144 Hz (was 20, 32, 37, 38).
+- Pausing drops a held key, so Resume after a key released in another app does not pour. Space on a focused button or the recording checkbox is that control's (kit `onControl`); pour keys work only in play.
+- A second finger neither takes over nor ends the first finger's pour.
+- The end card's reason names the glass that decided it (level 7: "11 over", was "24 under" from the untouched glass).
+- Stars are read out: the result says "N of 3 stars", each level button "Level n, s of 3 stars", with `aria-pressed` on the chosen one.
+- `check.mjs` runs the determinism fixtures to their verdict (level 5 ended on step 2401, after the old 2400 cap) and compares the reason too.
+
+Not changed: the forecast still counts a falling drop already below the rim twice. Removing that drops the forecast-watching naive bot on level 6 from 82.5% to 77% (under `naive.mjs`'s 80% floor), so it needs the honey lag term recalibrated first (bead). Tilt control still turns itself on at the first sensor reading (a taste call, bead).
