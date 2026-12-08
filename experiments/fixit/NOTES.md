@@ -794,3 +794,26 @@ The owner took the first option of each call. Four are built, one is a question.
 ## Stable daily (2026-12-03)
 
 Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily stall's seed and jobs are `dailySeed` and `dailyJobs(date)` in `sim.js`: every job in `KINDS` as counted by `DAILY_JOBS` (18). A new job (in `KINDS` or `REPAIRS`) joins the daily only by a dated step. Sim changes on 2026-12-02 (13:03 UTC) changed the customers of earlier dailies; the test pins the run from 2026-12-03. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
+
+## 2026-12-08 — Night market difficulty (lab-jj6s)
+
+The campaign menu offers Standard (default) and Rising for levels 33–44. Rising starts ordinary base patience
+at the last Busy street level's 7.5 s and uses `toward(7.5, 4, grade(level - 33, 7))`, giving 5.36 s by level 44.
+Rush triples the base because two customers wait at once. At levels 34, 38 and 42 the base goes from 23, 20 and
+17 s in Standard to 21.19, 18.13 and 16.59 s in Rising. Rising keeps the last Busy street dent count (five).
+The introductory customer still gets the teaching allowance. The choice is recorded in lab setting events and
+run starts. A resumed level records the setting it started with. The daily stall uses its own pace.
+
+| Final-chapter bot check, seven input profiles per level | Standard | Rising |
+| --- | ---: | ---: |
+| Slow unaided, levels 33–44 | 84/84 | 46/84 |
+| Slow unaided, levels 33–36 | 28/28 | 28/28 |
+| Slow unaided, levels 41–44 | 28/28 | 6/28 |
+| Slow unaided, rush levels 34, 38 and 42 | 7/7, 7/7, 7/7 | 7/7, 5/7, 6/7 |
+| Slow with retries and the slower clock when offered | 84/84 | 84/84 |
+| Competent clears | 84/84 | 84/84 |
+| Expert three-star clears | 84/84 | 84/84 |
+
+The middle chapter remains at 27/119 slow unaided clears. The Rising measurements come from simulated input.
+Rising has no human touch playtest yet. A friend race always plays Standard, so both racers get the same level.
+The friend-race rounding bug (versioned tick links) is not part of this change.
