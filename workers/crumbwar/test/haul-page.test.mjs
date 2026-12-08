@@ -115,6 +115,11 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
       if (this.id === "field") return { top: 0, bottom: 216, height: 216, width: 366 };
       return { top: 0, bottom: 100, height: 100, width: 300 };
     }
+    // The kit records only after its notice was laid out (lab-7rr): a node inside a hidden card is not.
+    checkVisibility() {
+      for (let e = this; e; e = e.parentElement) if (e.hidden) return false;
+      return this.isConnected;
+    }
     scrollIntoView() {}
     click() {
       if (!this.disabled) {
@@ -186,6 +191,8 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
   doc.documentElement = {};
   doc.body = new Element("body");
   doc.body.append(...elements.values());
+  // As in play/index.html: the notice host sits on the welcome card, which is hidden during play.
+  doc.getElementById("welcome").append(doc.getElementById("lab"));
   doc.visibilityState = "visible";
   doc.hidden = false;
   // Use the mounted game shell for manual-entry tests. Direct play URLs exercise
