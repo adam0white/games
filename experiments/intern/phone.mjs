@@ -123,8 +123,10 @@ const SHAPES = {
 };
 // Leaving chapter 5 also says which rules it was played on.
 const PRESTIGE5 = { stage: [5], rules5: ['roads', 'round1'] };
+const COMPANY_HANDOFF = { stage: [3, 4], comebackTiming: ['immediate', 'nextBatch'] };
 const SETTINGS = { look: ['print', 'blueprint'], sound: ['on', 'off'], chime: ['on', 'off'], chart: ['on', 'off'], theme: THEME_IDS,
-  suggestion: ['on', 'off'], autoBuy: ['on', 'off'], dispatcher: ['on', 'off'], foreman: ['on', 'off'], masteryTour: ['on', 'off'], chapter5: ['roads', 'round1'] };
+  suggestion: ['on', 'off'], autoBuy: ['on', 'off'], dispatcher: ['on', 'off'], foreman: ['on', 'off'], masteryTour: ['on', 'off'], chapter5: ['roads', 'round1'],
+  comebackTiming: ['immediate', 'nextBatch'] };
 
 function checkLab(records, { redirected }) {
   const events = [], starts = [];
@@ -153,7 +155,8 @@ function checkLab(records, { redirected }) {
           for (const key of ['def', 'from', 'to']) assert.ok(allowed.includes(event.data[key]));
           continue;
         }
-        const shape = event.type === 'prestige' && 'rules5' in event.data ? PRESTIGE5 : SHAPES[event.type];
+        const shape = event.type === 'prestige' && 'comebackTiming' in event.data ? COMPANY_HANDOFF :
+          event.type === 'prestige' && 'rules5' in event.data ? PRESTIGE5 : SHAPES[event.type];
         assert.ok(shape, `an unspecified event was uploaded: ${event.type}`);
         assert.deepEqual(Object.keys(event.data).sort(), Object.keys(shape).sort(), `${event.type} carries other fields`);
         for (const [key, allowed] of Object.entries(shape)) {
@@ -174,6 +177,9 @@ function checkLab(records, { redirected }) {
     assert.ok(has('setting', d => d.name === name && d.to === to), `no record of ${name} set to ${to}`);
   }
   assert.deepEqual([...new Set(events.filter(e => e.type === 'prestige').map(e => e.data.stage))].sort(), [1, 2, 3, 4, 5, 6]);
+  assert.ok(has('setting', d => d.name === 'comebackTiming' && d.from === 'immediate' && d.to === 'nextBatch'));
+  assert.ok(starts.some(s => s.stage === 3 && s.comebackTiming === 'immediate'), 'resuming records the running Company’s timing');
+  for (const stage of [3, 4]) assert.ok(has('prestige', d => d.stage === stage && d.comebackTiming === 'immediate'), 'the handoff records the timing actually played');
   assert.ok(has('miss', d => d.blind && d.src === 'lesson'), 'the blind test was not recorded as a miss');
   assert.ok(has('repair', d => d.src === 'lesson') && has('repair', d => d.src === 'pile'), 'lessons and flagged repairs are recorded');
   assert.ok(has('coach', d => d.unit === 0) && has('coach', d => d.unit === 1), 'both coaching answers are recorded');
@@ -1012,7 +1018,7 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   await tap(page, '#pause');
   await waitOptions(true);
   assert.equal(await text(page, '#optionsTitle'), 'Options');
-  for (const [name, value] of [['look', 'print'], ['sound', 'on'], ['chime', 'on']]) {
+  for (const [name, value] of [['look', 'print'], ['sound', 'on'], ['chime', 'on'], ['comebackTiming', 'immediate']]) {
     assert.equal(await page.locator(`[data-setting="${name}"] [data-value="${value}"]`).getAttribute('aria-pressed'), 'true', `${name} starts at ${value}`);
   }
   assert.ok((await text(page, '#buildLine')).includes(BUILD), 'Options shows the build');
@@ -1235,12 +1241,18 @@ export async function checkInternPhone(page, { base, shot, labSent, until }) {
   assert.ok(run.co.count > 60_000 && run.co.pulls === 0, 'the line did not run by itself after the handoff');
   assert.equal(run.said.k, 'coFirst', 'Jo did not name the first decision');
   assert.match(await text(page, '#voice'), /Jo/);
+  // Set the timing for the next Company run. The current run keeps its rules, including after a reload.
+  await tap(page, '#pause'); await waitOptions(true);
+  await tap(page, '[data-setting="comebackTiming"] [data-value="nextBatch"]');
+  await tap(page, '#resume'); await waitOptions(false);
+  assert.equal((await snapshot(page)).view.co.lateComebacks, false);
   // Seconds played at the page are saved as played: a reload with no press since the handoff loses none of them.
   await page.reload();
   await waitScreen('menu', 'cover inside the Company');
   await playFromCover('the Company after a reload');
   await waitScreen('play', 'the Company after a reload');
   const again = (await snapshot(page)).state;
+  assert.equal((await snapshot(page)).view.co.lateComebacks, false);
   assert.ok(again.co.count >= run.co.count && again.co.told, `a reload took the line back from ${run.co.count} to ${again.co.count}`);
   run = again;
   // A workshop already needs the player here (Jo has named it): fifteen minutes away move nothing on the line.

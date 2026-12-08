@@ -96,6 +96,11 @@ export const GROWTH = {
     awayOk: 'Carry on',
     // Chapter 5 on the trucks (build 2.5.0).
     chapter5: 'Chapter 5 rules', roads: 'Roads and {van} (new)', round1: 'Orders (round 1)',
+    comebackTiming: 'Returns next Company run', immediate: 'Immediate', nextBatch: 'One batch later',
+    coLateReturns: 'Customers report returns after the next batch of 40. Your {shop} then reworks them. A sample can reveal a shift sooner.',
+    coReported: '{rate} good/s · last report: {good} good, {back} back', coWaitingReport: 'Awaiting report',
+    coRework: 'Reworking returns · {n} s left', coGoalRework: 'Count met · reworking returns',
+    coDoNote_provingLate: 'Waiting for its batch report', jo_provingLate: 'Jo: “We’re waiting for the report from {Shop} {n}. Optional: sample it to see how it is doing now.”',
     nwTitle: 'Load the {van} along one road', nwTitleDone: 'Every {br} is supplied',
     nwStory: 'Each trip runs out to the farthest {br} picked on each road and back. {Brs} on one road ride together; a second road costs its whole length again.',
     nwStoryDone: 'The order book is met. Ada can take the roads from here.',
@@ -432,6 +437,11 @@ export const GROWTH = {
     awayOk: 'Devam',
     // Bölüm 5, yollar (sürüm 2.5.0).
     chapter5: 'Bölüm 5 kuralları', roads: 'Yollar ve {van} (yeni)', round1: 'Siparişler (1. tur)',
+    comebackTiming: 'Sonraki Şirket turunda iadeler', immediate: 'Hemen', nextBatch: 'Bir parti sonra',
+    coLateReturns: 'Müşteri iadeleri 40 işlik bir sonraki partiden sonra bildirir. {Shop} o zaman iade edilen işleri yeniden yapar. Bir numune kaymayı daha erken gösterebilir.',
+    coReported: '{rate} iyi/sn · son rapor: {good} iyi, {back} iade', coWaitingReport: 'Rapor bekleniyor',
+    coRework: 'İadeler yeniden yapılıyor · {n} sn kaldı', coGoalRework: 'Hedef tamam · iadeler işleniyor',
+    coDoNote_provingLate: 'Parti raporu bekleniyor', jo_provingLate: 'Jo: “{Shop} {n} için raporu bekliyoruz. İsteğe bağlı: bir numune alıp şu anki durumu görebilirsin.”',
     nwTitle: 'Yükü tek yolda birleştir', nwTitleDone: 'Bütün {brs} ihtiyacı karşılandı',
     nwStory: 'Her sefer her yolda seçilen en uzak noktaya kadar gidip döner. Aynı yoldakiler birlikte gider; ikinci bir yol bütün uzunluğuna yeniden mal olur.',
     nwStoryDone: 'Sipariş defteri tamam. Yolları bundan sonra Ada alabilir.',

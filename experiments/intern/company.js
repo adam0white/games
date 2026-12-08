@@ -63,7 +63,7 @@ export const scatter = shop => Math.round(2 * shop.spread / 1000);   // the char
 const side = shop => (shop.centre > 0 ? 1 : shop.centre < 0 ? -1 : shop.lean);
 const step = (shop, by) => { shop.centre = clamp(shop.centre + side(shop) * by, -CAP, CAP); };
 
-export function create(seed, shops = 3) {
+export function create(seed, shops = 3, lateComebacks = false) {
   return {
     count: 0, changes: 0, pulls: 0, seed: seed >>> 0, tray: [], at: null, sets: 0, spare: 0, readsN: 0, told: false, signs: false, closing: false,
     shops: SHOPS.slice(0, shops).map(d => {
@@ -72,6 +72,7 @@ export function create(seed, shops = 3) {
       // The batch "before the handoff": what this workshop was doing when the line was handed over.
       const [made, good, back] = second(shop);
       shop.ls = Math.ceil(BATCH / made); shop.lg = good * shop.ls; shop.lb = back * shop.ls;
+      if (lateComebacks) shop.returns = { pending: null, mixed: false, work: 0, credit: 0, lastMade: made * shop.ls };
       return shop;
     }),
   };
@@ -104,9 +105,9 @@ export function shares(centre, spread, eye, band) {
   return got;
 }
 // What one second makes at a workshop: [attempted, good, came back] in thousandths of a unit.
-export function second(shop, band = shop.band, centre = shop.centre) {
+export function second(shop, band = shop.band, centre = shop.centre, capacity = shop.rate, returnCost = COST) {
   const [g, q] = shares(centre, shop.spread, shop.eye, band);
-  const made = Math.floor(shop.rate * 1000 / (1000 + (band ? LOOK : 0) + COST * q + REDO * (1000 - g - q)));
+  const made = Math.floor(capacity * 1000 / (1000 + (band ? LOOK : 0) + returnCost * q + REDO * (1000 - g - q)));
   return [made, Math.floor(made * g / 1000), Math.floor(made * q / 1000)];
 }
 
@@ -114,12 +115,70 @@ export function second(shop, band = shop.band, centre = shop.centre) {
 // travel (nothing is left to move).
 const wears = (shop, open) => open && Math.abs(shop.centre) < CAP;
 const limit = co => (co.changes < METHODS.length ? METHODS[co.changes].at : GOAL);
+function judgeBatch(co, shop, i, batch, said) {
+  // The first 40 since a reset are its verdict: how many of them went out good, against how many did before.
+  // "Helped" is said only of a workshop these 40 show steady; one still failing is told so, better or not.
+  // One unit either way in 40 is no change.
+  if (!shop.proved && shop.judge) {
+    const now = Math.round(40 * shop.lg / batch), was = shop.judge.was;      // the just-finished batch can run a little past 40
+    const fine = Math.round(shop.lb / 1000) < LEVEL && Math.round(shop.lg / 1000) >= FLOOR;
+    said.push([now <= was - 2 ? 'coHurt' : !fine ? 'coShort' : now >= was + 2 ? 'coHelped' : 'coSame', (i + 1) * 10000 + now * 100 + was]);
+    shop.judge = null;
+  }
+  const firstProof = !shop.proved;
+  shop.proved = true;
+  if (firstProof && co.firstSteady === undefined && steady(shop)) co.firstSteady = i;
+}
+
+// A change invalidates evidence about the old standard. It cannot recall a shipment.
+function newStandard(shop) {
+  shop.proved = false;
+  if (shop.returns) {
+    shop.returns.mixed = shop.bm > 0;
+    if (shop.returns.pending) shop.returns.pending.current = false;
+  } else {
+    shop.bm = shop.bg = shop.bb = shop.bs = 0;
+  }
+}
+
+// Close a physical lot at the first second with at least 40 made. The customer reports
+// the preceding lot. Only a whole lot made under the current standard can judge it.
+function lateSecond(co, shop, i, made, good, back, said) {
+  const r = shop.returns;
+  const owed = r.work;
+  if (!shop.stop) r.work = Math.max(0, owed - shop.rate);
+  // Difference of whole totals keeps partial seconds of rework independent of tick size.
+  const returnWear = owed ? Math.floor(owed * HARD / COST) - Math.floor(r.work * HARD / COST) : 0;
+  const wear = made + HARD * (shop.band ? made - good - back : 0) + returnWear;
+  shop.made += made;
+  shop.bm += made; shop.bg += good; shop.bb += back; shop.bs++;
+  if (shop.bm >= BATCH) {
+    const p = r.pending;
+    if (p) {
+      shop.good += p.good; shop.back += p.back;
+      r.work = COST * p.back;
+      r.credit += p.good;
+      if (p.current) {
+        shop.lg = p.good; shop.lb = p.back; shop.ls = p.seconds; r.lastMade = p.made;
+        judgeBatch(co, shop, i, p.made, said);
+      }
+    }
+    r.pending = { made: shop.bm, good: shop.bg, back: shop.bb, seconds: shop.bs, current: !r.mixed };
+    shop.bm = shop.bg = shop.bb = shop.bs = 0;
+    r.mixed = false;
+  }
+  const delivered = r.work ? 0 : r.credit;
+  r.credit -= delivered;
+  return { delivered, wear };
+}
+
 function methodChange(co) {
   while (co.changes < METHODS.length && co.count >= METHODS[co.changes].at) {
     const m = METHODS[co.changes++], shop = co.shops[m.shop];
     if (!shop) continue;
     step(shop, m.jump);
-    Object.assign(shop, { spread: m.spread, eye: m.eye, wear: m.wear, every: m.every, worn: 0, fresh: 0, held: false, judge: null, epoch: shop.epoch + 1, proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
+    Object.assign(shop, { spread: m.spread, eye: m.eye, wear: m.wear, every: m.every, worn: 0, fresh: 0, held: false, judge: null, epoch: shop.epoch + 1 });
+    newStandard(shop);
     discardProof(shop);
   }
 }
@@ -134,13 +193,18 @@ function methodChange(co) {
 // change of method is seen by the caller in `co.changes`): the caller says so at that second and calls again.
 export function advance(co, ticks, away = false, said = [], foremanEnabled = false) {
   let left = ticks;
+  const late = Boolean(co.shops[0].returns);
   if (co.closing) return ticks;          // the account of the chapter is on the table: the line stands until it is read
   while (left > 0) {
     const open = co.count < GOAL;
     const working = co.shops;
     if (away && (!open || working.some(shop => need(shop)))) return ticks;
-    const each = working.map(shop => (shop.stop > 0 ? [0, 0, 0] : second(shop)));
-    if (away && working.every((shop, i) => shop.stop === 0 && each[i][0] === 0)) return ticks;   // nothing is being made: nothing can change
+    const each = working.map(shop => {
+      if (shop.stop > 0) return [0, 0, 0];
+      if (late) return second(shop, shop.band, shop.centre, Math.max(0, shop.rate - shop.returns.work), 0);
+      return second(shop);
+    });
+    if (away && working.every((shop, i) => shop.stop === 0 && !shop.returns?.work && each[i][0] === 0)) return ticks;   // nothing is being made: nothing can change
     const gain = each.reduce((sum, one) => sum + one[1], 0);
     // A stretch in which nothing changes is taken at once: up to the second before a threshold of the count, a
     // workshop's next wear, the end of its batch, or the end of a reset. Those seconds are taken singly.
@@ -156,46 +220,46 @@ export function advance(co, ticks, away = false, said = [], foremanEnabled = fal
       else if (wears(shop, open)) n = Math.min(n, Math.floor((shop.every - 1 - shop.worn) / (each[i][0] + HARD * (each[i][0] - each[i][1]))));
       if (shop.stop === 0 && each[i][0] > 0 && !shop.proved) n = Math.min(n, Math.ceil((BATCH - shop.bm) / each[i][0]) - 1);
     });
-    n = away ? 1 : Math.max(1, n);     // away, the hold is looked for every second
+    n = away || late ? 1 : Math.max(1, n);     // away, the hold is looked for every second
+    let delivered = late ? 0 : n * gain;
     working.forEach((shop, i) => {
       const [made, good, back] = each[i];
-      shop.made += n * made; shop.good += n * good; shop.back += n * back;
-      if (shop.stop > 0) shop.stop--;
-      // The numbers the line shows are counted, not foreseen: they change when a batch is finished. A stretch may
-      // finish several: the open one after `first` seconds, then whole ones of `whole` seconds each.
-      const first = made > 0 ? Math.ceil((BATCH - shop.bm) / made) : Infinity;
-      if (n < first) { shop.bm += n * made; shop.bg += n * good; shop.bb += n * back; shop.bs += n; }
-      else {
-        const whole = Math.ceil(BATCH / made), full = Math.floor((n - first) / whole), rest = n - first - full * whole;
-        const batch = full > 0 ? made * whole : shop.bm + first * made;      // what the finished batch made: 40, and up to a second's work more
-        if (full > 0) { shop.lg = good * whole; shop.lb = back * whole; shop.ls = whole; }
-        else { shop.lg = shop.bg + first * good; shop.lb = shop.bb + first * back; shop.ls = shop.bs + first; }
-        shop.bm = rest * made; shop.bg = rest * good; shop.bb = rest * back; shop.bs = rest;
-        // The first 40 since a reset are its verdict: how many of them went out good, against how many did before.
-        // "Helped" is said only of a workshop these 40 show steady; one still failing is told so, better or not.
-        // One unit either way in 40 is no change.
-        if (!shop.proved && shop.judge) {
-          const now = Math.round(40 * shop.lg / batch), was = shop.judge.was;      // the just-finished batch can run a little past 40
-          const fine = Math.round(shop.lb / 1000) < LEVEL && Math.round(shop.lg / 1000) >= FLOOR;
-          said.push([now <= was - 2 ? 'coHurt' : !fine ? 'coShort' : now >= was + 2 ? 'coHelped' : 'coSame', (i + 1) * 10000 + now * 100 + was]);
-          shop.judge = null;
+      let wear = n * (made + HARD * (made - good));
+      if (late) {
+        const result = lateSecond(co, shop, i, made, good, back, said);
+        delivered += result.delivered;
+        wear = result.wear;
+      } else {
+        shop.made += n * made; shop.good += n * good; shop.back += n * back;
+        // The numbers the line shows are counted, not foreseen: they change when a batch is finished. A stretch may
+        // finish several: the open one after `first` seconds, then whole ones of `whole` seconds each.
+        const first = made > 0 ? Math.ceil((BATCH - shop.bm) / made) : Infinity;
+        if (n < first) { shop.bm += n * made; shop.bg += n * good; shop.bb += n * back; shop.bs += n; }
+        else {
+          const whole = Math.ceil(BATCH / made), full = Math.floor((n - first) / whole), rest = n - first - full * whole;
+          const batch = full > 0 ? made * whole : shop.bm + first * made;      // what the finished batch made: 40, and up to a second's work more
+          if (full > 0) { shop.lg = good * whole; shop.lb = back * whole; shop.ls = whole; }
+          else { shop.lg = shop.bg + first * good; shop.lb = shop.bb + first * back; shop.ls = shop.bs + first; }
+          shop.bm = rest * made; shop.bg = rest * good; shop.bb = rest * back; shop.bs = rest;
+          judgeBatch(co, shop, i, batch, said);
         }
-        const firstProof = !shop.proved;
-        shop.proved = true;
-        if (firstProof && co.firstSteady === undefined && steady(shop)) co.firstSteady = i;
       }
+      if (shop.stop > 0) shop.stop--;
       if (wears(shop, open)) {
-        shop.worn += n * (made + HARD * (made - good));
+        shop.worn += wear;
         if (shop.worn >= shop.every) { shop.worn = 0; step(shop, shop.wear); if (away) shop.away = true; }
       }
     });
     if (open) {
-      co.count = Math.min(GOAL, co.count + n * gain);
+      co.count = Math.min(GOAL, co.count + delivered);
       if (co.count >= GOAL) {
         const next = view(co).todo[0];
         said.push(next?.shop >= 0 ? ['coCount', (next.shop + 1) * 1000] : ['coCountOk', 0]);
       }
     }
+    // Delayed returns: once the met count first finds every workshop steady with no rework left, the handoff stays
+    // offered. Reports keep arriving after the count, and each would otherwise take the offer away again for seconds.
+    if (late && !co.cleared && co.count >= GOAL && co.shops.every(shop => !shop.returns.work && steady(shop))) co.cleared = true;
     const before = co.changes;
     methodChange(co);
     if (foremanDue) {
@@ -258,7 +322,7 @@ function countFailure(shop) {
   // On its first 40 since a reset or a change: failing as soon as LEVEL of them have come back (no later one can undo that).
   // (The counts are rounded as the row shows them, so the row and the flag beside it cannot disagree.)
   const n = thousandths => Math.round(thousandths / 1000);
-  if (!shop.proved) return n(shop.bb) >= LEVEL ? 'back' : null;
+  if (!shop.proved) return !shop.returns && n(shop.bb) >= LEVEL ? 'back' : null;
   return n(shop.lb) >= LEVEL ? 'back' : n(shop.lg) < FLOOR ? 'thin' : null;
 }
 export function need(shop) {
@@ -369,7 +433,7 @@ export function act(co, key, a, b, assisted = false) {
       if (!offered && 40 * back < LEVEL * made && 40 * good >= FLOOR * made) co.spare++;
       shop.centre = clamp(shop.centre - plan.shift * 1000, -CAP, CAP);
       shop.judge = { was: Math.min(40, batchGood(shop)) };
-      Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
+      newStandard(shop);
       shop.fresh = 0; shop.held = true; shop.away = false; shop.stop = STOP; shop.epoch++; co.sets++;   // the chart keeps its dots
       if (shop.foreman) delete shop.foreman.leaveSeen;
       return ['coSet', (a + 1) * 1000 + 500 - plan.shift];      // the reset as applied, signed: 500 is none
@@ -381,7 +445,7 @@ export function act(co, key, a, b, assisted = false) {
       if (shop.foreman) delete shop.foreman.leaveSeen;
       // Its counts so far were made under the old door check: the first 40 under the new one are counted afresh, and
       // until they are in nothing is forecast for it and the line is not called steady.
-      Object.assign(shop, { proved: false, bm: 0, bg: 0, bb: 0, bs: 0 });
+      newStandard(shop);
       return [b ? 'coBand' : 'coNoCheck', (a + 1) * 1000 + b];
     case 'leave':
       if (shop && steady(shop)) teach(shop, 'leave');
@@ -447,7 +511,15 @@ const per100 = (good, back) => (good + back > 0 ? Math.round(100 * back / (good 
 function counted(shop) {
   const run = Math.floor(shop.lg / shop.ls);
   let lo = 0, hi = CAP;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (second(shop, shop.band, Math.round(mid / 250) * 250)[1] <= run) hi = mid; else lo = mid + 1; }
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1, centre = Math.round(mid / 250) * 250;
+    // A late report's duration can include rework from another lot. Infer this
+    // lot's centre from the fraction accepted, independent of that other work.
+    const atCount = shop.returns
+      ? shares(centre, shop.spread, shop.eye, shop.band)[0] * shop.returns.lastMade <= shop.lg * 1000
+      : second(shop, shop.band, centre)[1] <= run;
+    if (atCount) hi = mid; else lo = mid + 1;
+  }
   return Math.round(lo / 250) * 250;
 }
 // Everything the line shows is counted from finished batches or worked from the player's own readings. No number
@@ -455,7 +527,7 @@ function counted(shop) {
 export function view(co, foremanEnabled = false) {
   const done = co.count >= GOAL;
   const shops = co.shops.map((shop, i) => {
-    const plan = proposal(shop), run = Math.floor(shop.lg / shop.ls), now = shop.bs > 0 ? Math.floor(shop.bg / shop.bs) : 0;
+    const plan = proposal(shop), run = Math.floor(shop.lg / shop.ls), now = !shop.returns && shop.bs > 0 ? Math.floor(shop.bg / shop.bs) : 0;
     const guess = shop.proved ? counted(shop) : 0;
     // What each door check would do, from where the last batch's count puts the centre: per second good, and
     // how many of 40 made would come back. Nothing is foreseen for a workshop still on its first 40.
@@ -467,10 +539,10 @@ export function view(co, foremanEnabled = false) {
     const row = {
       // rate: what it shipped a second over its last batch; since a reset or a change of method, over what it has
       // made since (nothing while its centre is being reset).
-      rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run, back: per100(shop.lg, shop.lb), batch: shop.proved ? shipment(shop.lg, shop.lb) : shipment(shop.bg, shop.bb),
-      good: shop.proved ? batchGood(shop) : Math.round(shop.bg / 1000),
-      proved: shop.proved, away: shop.away, since: [Math.round(shop.bm / 1000), Math.round(shop.bb / 1000)], need: need(shop), steady: steady(shop), failure: countFailure(shop),
-      stop: shop.stop, band: shop.band, held: shop.held, reads: shop.reads, fresh: Math.min(shop.fresh, shop.reads.length), scatter: scatter(shop), seen: shop.seen,
+      rate: shop.stop > 0 ? 0 : shop.proved ? run : now, run, back: per100(shop.lg, shop.lb), batch: shop.proved ? shipment(shop.lg, shop.lb) : shipment(shop.returns ? 0 : shop.bg, shop.returns ? 0 : shop.bb),
+      good: shop.proved ? batchGood(shop) : shop.returns ? 0 : Math.round(shop.bg / 1000),
+      proved: shop.proved, away: shop.away, since: [Math.round(shop.bm / 1000), shop.returns ? 0 : Math.round(shop.bb / 1000)], need: need(shop), steady: steady(shop), failure: countFailure(shop),
+      rework: Math.ceil((shop.returns?.work ?? 0) / shop.rate), stop: shop.stop, band: shop.band, held: shop.held, reads: shop.reads, fresh: Math.min(shop.fresh, shop.reads.length), scatter: scatter(shop), seen: shop.seen,
       sign: plan && plan.kind !== 'none' ? plan.kind : null, proposal: plan, tool: Math.round(shop.every / 1000),
       bands, better,
       waiting: co.tray.filter(unit => unit.shop === i && !stale(co, unit)).length + (co.at?.shop === i && !stale(co, co.at) ? 1 : 0),
@@ -496,7 +568,8 @@ export function view(co, foremanEnabled = false) {
   const tray = co.tray.map(unit => ({ shop: unit.shop, stale: stale(co, unit) }));
   const room = TRAY - co.tray.length - (co.at ? 1 : 0) + (tray.some(unit => unit.stale) ? 1 : 0);
   const line = shops.every(shop => shop.steady);
-  const list = todo(co, shops, tray, room, done, line);
+  const rework = !co.cleared && shops.some(shop => shop.rework > 0);
+  const list = done && line && rework ? [] : todo(co, shops, tray, room, done, line);
   const awaitingForeman = i => ['sampling', 'watching'].includes(shops[i]?.foreman?.status);
   const available = list.filter(item => {
     if (!awaitingForeman(item.shop)) return true;
@@ -513,10 +586,10 @@ export function view(co, foremanEnabled = false) {
     shop.doors = doors;
   });
   const good = co.shops.reduce((sum, shop) => sum + shop.good, 0), back = co.shops.reduce((sum, shop) => sum + shop.back, 0);
-  return { goal: GOAL, count: co.count, done, shops, tray, room, at: co.at ? { ...co.at, stale: stale(co, co.at) } : null,
+  return { lateComebacks: Boolean(co.shops[0].returns), rework, goal: GOAL, count: co.count, done, shops, tray, room, at: co.at ? { ...co.at, stale: stale(co, co.at) } : null,
     // Use each workshop's last finished batch throughout a pause or while its next batch is filling.
-    rate: shops.reduce((sum, shop) => sum + shop.run, 0), todo: available, suggest: available[0] ?? { what: 'none', shop: -1, why: 'none' }, need: available.find(item => item.need)?.shop ?? -1, steady: line, canHandoff: done && line, closing: co.closing,
-    account: { back: Math.round(back / 1000), per: good + back > 0 ? per100(good, back) : 0, sets: co.sets, spare: co.spare, reads: co.readsN, made: Math.round(co.count / 1000) } };
+    rate: shops.reduce((sum, shop) => sum + shop.run, 0), todo: available, suggest: available[0] ?? { what: 'none', shop: -1, why: 'none' }, need: available.find(item => item.need)?.shop ?? -1, steady: line, canHandoff: done && line && !rework, closing: co.closing,
+    account: { back: Math.round(back / 1000), per: good + back > 0 ? per100(good, back) : 0, sets: co.sets, spare: co.spare, reads: co.readsN, made: Math.round((co.shops[0].returns ? good + back : co.count) / 1000) } };
 }
 
 // The one list: everything worth doing on the line now, in order, each with its workshop and its reason. Jo, the
@@ -617,7 +690,8 @@ function worded(v, item, t, rate) {
   };
   // The count is met and something still stands between the line and the handoff: Jo says so first.
   const lead = v.done && !item.optional && item.what !== 'handoff' && kind !== 'none' ? t('joMet') + ' ' : '';
-  return { kind, vars, lead, note: kind === 'sign' ? 'coDoNote_sign_' + sh.sign : 'coDoNote_' + kind };
+  const wording = kind === 'proving' && v.lateComebacks ? 'provingLate' : kind;
+  return { kind, wording, vars, lead, note: kind === 'sign' ? 'coDoNote_sign_' + sh.sign : 'coDoNote_' + wording };
 }
 export function words(v, t, rate, focus = -1, said = null) {
   const got = voices(v, focus, said), item = got.card, card = worded(v, item, t, rate), jo = got.jo.event ? null : worded(v, got.jo.item, t, rate);
@@ -625,13 +699,14 @@ export function words(v, t, rate, focus = -1, said = null) {
     rows: got.rows.map((need, i) => (need ? t('coFlag_' + (need === 'new' && v.shops[i].away ? 'held' : need), { level: LEVEL, floor: FLOOR }) : '')),
     badge: got.badge,
     card: { name: t('coDo_' + card.kind, card.vars), note: t(card.note, card.vars), act: item.what === 'none' ? '' : item.what === 'handoff' ? 'handoff' : [item.what, item.shop, item.band ?? ''].join('-'), why: item.why, optional: Boolean(item.optional) },
-    jo: jo ? t('jo_' + jo.kind, { ...jo.vars, lead: jo.lead }) : null,
+    jo: jo ? t('jo_' + jo.wording, { ...jo.vars, lead: jo.lead }) : null,
     event: got.jo.event ? got.jo : null, kind: jo ? jo.kind : card.kind, item: jo ? got.jo.item : item,
   };
 }
 
 export function handoffStatus(v, t) {
   const m = v.goal / 1000;
+  if (v.steady && v.rework) return t('coGoalRework');
   if (v.steady) return t('coGoalSteady', { m, level: LEVEL, floor: FLOOR });
   const failing = v.todo.find(item => v.shops[item.shop]?.failure)?.shop;
   const planned = v.todo[0]?.shop;
@@ -673,6 +748,7 @@ export function restore(co) {
   if (co && typeof co === 'object' && Array.isArray(co.shops)) {
     if (co.spare === undefined) { co.spare = 0; if (Number.isSafeInteger(co.count) && co.count > GOAL) co.count = GOAL; }   // the first build's order was longer
     if (typeof co.closing !== 'boolean') co.closing = false;      // the third fix round's one field: absent or spoiled, the account is not showing
+    if (co.cleared !== undefined && (co.cleared !== true || co.shops[0]?.returns === undefined)) delete co.cleared;   // 2.5.1, delayed returns only
     for (const s of co.shops) if (s && typeof s === 'object') { if (s.proved === undefined) s.proved = true; if (s.away === undefined) s.away = false; if (s.judge && typeof s.judge === 'object' && 'left' in s.judge) s.judge = null; }
   }
   // A counter that only grows is refused near the largest whole number: one more unit would write a save no boot can read.
@@ -682,6 +758,19 @@ export function restore(co) {
   const unit = u => u && natural(u.shop) && u.shop < co.shops.length && natural(u.epoch) && whole(u.off) && Math.abs(u.off) <= MARK;
   if (!Array.isArray(co.shops) || co.shops.length < 2 || co.shops.length > SHOPS.length) return false;
   const bounded = (n, max) => natural(n) && n <= max;
+  const late = co.shops[0]?.returns !== undefined;
+  const validReturns = shop => {
+    const r = shop?.returns;
+    if (!late) return r === undefined;
+    if (!r || typeof r !== 'object' || typeof r.mixed !== 'boolean') return false;
+    const maxLot = BATCH + shop.rate - 1;
+    if (!bounded(shop.bm, BATCH - 1) || !bounded(shop.bb + shop.bg, shop.bm) ||
+        !bounded(r.work, COST * maxLot) || !bounded(r.credit, maxLot) || (!r.work && r.credit !== 0) ||
+        !bounded(r.lastMade, maxLot) || r.lastMade < BATCH) return false;
+    const p = r.pending;
+    return p === null || (p && bounded(p.made, maxLot) && p.made >= BATCH && bounded(p.good, p.made) &&
+      bounded(p.back, p.made - p.good) && tally(p.seconds) && p.seconds > 0 && typeof p.current === 'boolean');
+  };
   if (!bounded(co.foremanTicks, FOREMAN_INTERVAL - 1)) delete co.foremanTicks;
   if (!bounded(co.firstSteady, co.shops.length - 1)) delete co.firstSteady;
   for (const shop of co.shops) {
@@ -706,6 +795,7 @@ export function restore(co) {
     typeof s.held === 'boolean' && typeof s.away === 'boolean' && typeof s.proved === 'boolean' && natural(s.stop) && s.stop <= STOP && Array.isArray(s.reads) && s.reads.length <= CHART && s.reads.every(r => whole(r) && Math.abs(r) <= MARK));
   // The account is on the table only over a line that can be handed over: on any other line the flag would stop
   // every press and the clock, so a save that carries it there loses the flag, not the run.
-  if (sound && co.closing && !view(co).canHandoff) co.closing = false;
-  return sound;
+  if (!sound || !co.shops.every(validReturns)) return false;
+  if (co.closing && !view(co).canHandoff) co.closing = false;
+  return true;
 }

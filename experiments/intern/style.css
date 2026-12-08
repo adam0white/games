@@ -494,6 +494,7 @@ body[data-co=true] #aim{top:-4px;width:16px;height:14px;border-radius:0 0 8px 8p
 #helperRows[data-dispatcher=false] [data-setting=dispatcher],
 #helperRows[data-foreman=false] [data-setting=foreman]{display:none}
 #settingRows[data-chapter5=false] [data-setting=chapter5]{display:none}
+#settingRows[data-company=false] [data-setting=comebackTiming]{display:none}
 
 #goal{margin:5px 0 1px;color:var(--muted);font-size:12px;line-height:1.2;min-width:0}
 #goal > div{min-height:1.2em}

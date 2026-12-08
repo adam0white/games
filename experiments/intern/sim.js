@@ -8,7 +8,7 @@ import * as company from './company.js';
 import * as network from './network.js';
 export { company, network };   // the checks read the chapters' rules through the same (possibly edited) modules the run uses
 
-export const BUILD = '2.5.0';
+export const BUILD = '2.5.1';
 export const NEED = 2;            // demonstrations of each shape before Mina tries
 export const LESSONS = 6;         // lessons on a wrinkle before a lead does it alone
 export const HOLD = 2000;         // a tested unit proves itself for this long before the next
@@ -668,7 +668,7 @@ function handoff(s, prefs) {
   } else {
     s.crews = s.crews.map(c => ({ ...c, site: -1, to: -1, walk: 0, w: c.w.map(w => worker(w.skill)) }));
     // Chapter 4 is the Company: the line of workshops, on its own rules (company.js), from this second on.
-    s.co = company.create(s.seed);
+    s.co = company.create(s.seed, 3, prefs?.lateComebacks === true);
     s.coT = s.t;
     say(s, 'promoted', 3);
   }
