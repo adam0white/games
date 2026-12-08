@@ -1,4 +1,4 @@
-// The all-games page (the site root, built from experiments/all/; /lab/ until 2026-11-28) and the experiments page (/experiments/) show the lists in experiments/experiments/catalog.js.
+// The all-games page (the site root, built from experiments/all/) shows MAIN in experiments/experiments/catalog.js.
 // The small games' home lists its own games in experiments/small/catalog.js (SMALL); since 2026-11-29 ten of them live
 // at top-level addresses (/alibi/ and so on), so a top-level folder may be listed there instead, by its href.
 // This test fails when a served folder is on no list (Exile was left off the lab page until 2026-11-28), when a
@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { MAIN, EXPERIMENTS, TRIALS, SMALL_HOME, EXPERIMENTS_HOME } from '../experiments/experiments/catalog.js';
+import { MAIN, EXPERIMENTS, TRIALS, SMALL_HOME } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { reservedPaths } from '../worker-settings.mjs';
 
@@ -19,8 +19,8 @@ const everywhere = [...listed, ...smallTop];
 // Each top-level folder's place: which lists name its address.
 const placesOf = (href, lists = { MAIN, EXPERIMENTS, TRIALS, SMALL: SMALL.map(game => [game.href]) }) =>
   Object.entries(lists).flatMap(([name, list]) => list.filter(([address]) => address === href).map(() => name));
-// Folders that are pages of the site itself, not games: shared code, the all-games page, the about page (terms, privacy, credits), the today page (dailies, boards, news) and the two homes.
-const OWN = ['kit', 'all', 'about', 'today', SMALL_HOME.replaceAll('/', ''), EXPERIMENTS_HOME.replaceAll('/', '')];
+// Site pages and shared assets, including the catalogue directory at the retired experiments address.
+const OWN = ['kit', 'all', 'about', 'today', SMALL_HOME.replaceAll('/', ''), 'experiments'];
 
 test('every experiment folder is on exactly one list: MAIN, EXPERIMENTS, TRIALS or the small games', () => {
   const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href));

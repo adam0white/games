@@ -39,6 +39,24 @@ test('play root is the all-games page and game paths reach assets', async () => 
   for (const path of ['/all/NOTES.md', '/all-x/', '/alley/']) assert.equal(await (await get(`https://play.adamwhite.work${path}`)).text(), 'asset', path);
   assert.equal(await (await get('https://play.adamwhite.work/rope/')).text(), 'asset');
 });
+test('the retired experiments page goes to the root and keeps the query', async () => {
+  const play = 'https://play.adamwhite.work';
+  const live = createHandler(games, [], ['all', 'experiments', 'rope']);
+  const seen = [];
+  const env = { ASSETS: { fetch: request => { seen.push(new URL(request.url).pathname); return new Response('asset'); } } };
+  for (const [path, target] of Object.entries({
+    '/experiments': '/', '/experiments/': '/', '/experiments/?lang=tr&src=friend': '/?lang=tr&src=friend',
+    '/experiments/index.html?lang=en': '/?lang=en',
+  })) {
+    const response = await live.fetch(new Request(play + path), env);
+    assert.equal(response.status, 302, path);
+    assert.equal(response.headers.get('location'), play + target, path);
+  }
+  assert.deepEqual(seen, [], 'the old page is never served from assets');
+  assert.equal(await (await live.fetch(new Request(`${play}/experiments/catalog.js`), env)).text(), 'asset');
+  assert.deepEqual(seen, ['/experiments/catalog.js']);
+  assert.equal((await get('https://rope.adamwhite.work/experiments/')).headers.get('location'), `${play}/rope/experiments/`);
+});
 test('icons a browser asks for at the root are the root page\'s icons', async () => {
   // dist/ has no files at its top level, so with the real top-level list these were 404s (seen live, 2026-12-01).
   const live = createHandler(games, [], ['all', 'rope']), seen = [];

@@ -8,6 +8,7 @@ import { MAIN, EXPERIMENTS } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { SITE_NAME } from '../experiments/all/site.js';
 import { listedPaths, NOINDEX } from '../src/notfound.mjs';
+import { rootRedirects } from '../worker-settings.mjs';
 
 const PLAY = 'https://play.adamwhite.work';
 const top = ['all', 'small', 'experiments', 'today', 'about', 'kit', 'lantern', 'rope'];
@@ -85,11 +86,12 @@ test('/sitemap.xml lists the root, the homes, every main game, experiment and sm
   assert.match(body, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www.sitemaps.org\/schemas\/sitemap\/0.9">/);
   const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
   assert.equal(locs[0], `${PLAY}/`);
-  const want = ['/', '/small/', '/experiments/', '/today/', '/about/', ...MAIN.map(e => e[0]), ...EXPERIMENTS.map(e => e[0]), ...SMALL.map(g => g.href)].filter(p => !NOINDEX.includes(p));
+  const want = ['/', '/small/', '/today/', '/about/', ...MAIN.map(e => e[0]), ...EXPERIMENTS.map(e => e[0]), ...SMALL.map(g => g.href)].filter(p => !NOINDEX.includes(p));
   assert.deepEqual(new Set(locs), new Set(want.map(p => PLAY + p)));
   assert.equal(locs.length, new Set(locs).size, 'no duplicates');
   for (const loc of locs) {
     const path = loc.slice(PLAY.length);
+    assert.ok(!rootRedirects.includes(path), `${path} is not a root redirect`);
     assert.equal(experimentPath(path) ?? labPath(path) ?? foldedPath(path), null, `${path} is not a redirect`);
   }
   assert.equal((await call('/sitemap.xml', { method: 'POST' })).res.status, 405);

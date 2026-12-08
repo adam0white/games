@@ -31,6 +31,8 @@ export const archivedRoutes = archivedHosts.map(host => `${host}/*`);
 // /lab/ was retired on 2026-11-28: its index is the site root now (labHome; it was /all/ for a day) and nothing is
 // served under it. The page's files are in experiments/all/; src/worker.mjs serves them at the root.
 export const labHome = '/';
+// Retired home pages. The files beside them, including /experiments/catalog.js, are still assets.
+export const rootRedirects = ['/all', '/all/', '/experiments', '/experiments/', '/experiments/index.html'];
 // Lab pages that left /lab/ (experiments/all/NOTES.md, archive/README.md): the name under /lab/ and where its
 // old address goes. src/worker.mjs answers /lab/<name> and anything under it with a 302 that keeps the query, so
 // an entry can be changed or removed later. A page folded into a game points at that game; an archived page
@@ -119,9 +121,8 @@ export const pageMoved = {
 // name no file: /sw.js is listed for repair.adamwhite.work/sw.js, and archivedHosts must stay empty (the test fails
 // otherwise; with an archived host, go back to runWorkerFirst: true).
 export const workerFirst = [
-  // The site root is the all-games page from /all/; /all and /all/ redirect to it. The page's own files under /all/
-  // (hub.js, previews) are plain assets.
-  '/', '/all', '/all/',
+  // The site root is the all-games page from /all/. Old home page addresses redirect to it.
+  '/', ...rootRedirects,
   // The anonymous visit count (src/visit.mjs).
   '/r',
   // repair.adamwhite.work/sw.js answers with an unregistering service worker (legacyRoutes).

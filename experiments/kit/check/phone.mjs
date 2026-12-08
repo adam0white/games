@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { experimentPath, ROOT_ICONS } from '../../../src/worker.mjs';
+import { rootRedirects } from '../../../worker-settings.mjs';
 import { experimentRoots } from '../../../scripts/experiments.mjs';
 import { scopedHeaders } from '../../../scripts/lib.mjs';
 import { pages, pageRuns, smallPath } from './pages.mjs';
@@ -24,11 +25,11 @@ import { pinClock } from './clock.mjs';
 import { checkInternPhone } from '../../intern/phone.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-// The notes page builds its games menu and game picker from kit/games.json, so every experiment has to be in it (not the shared code, the about page: terms, privacy, credits, or the today page).
+// The notes page builds its games menu and picker from kit/games.json. Exclude the site's own pages and shared assets.
 {
   const listed = new Set(JSON.parse(readFileSync(join(root, 'experiments/kit/games.json'), 'utf8')).games.map(game => game.slug));
   const missing = readdirSync(join(root, 'experiments'), { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && !['kit', 'lab', 'about', 'today'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
+    .filter(entry => entry.isDirectory() && !['kit', 'lab', 'about', 'today', 'experiments'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
     .map(entry => entry.name);
   assert.deepEqual(missing, [], `add these experiments to experiments/kit/games.json so testers can find them: ${missing.join(', ')}`);
 }
@@ -55,8 +56,7 @@ function headersFor(dir, path) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), moved = experimentPath(url.pathname);
   if (moved) { res.writeHead(301, { location: `${base}${moved}${url.search}` }); return res.end(); } // as src/worker.mjs does
-  // The all-games page is served at the root from experiments/all/, and /all/ goes there (as src/worker.mjs does).
-  if (url.pathname === '/all' || url.pathname === '/all/') { res.writeHead(302, { location: `${base}/${url.search}` }); return res.end(); }
+  if (rootRedirects.includes(url.pathname)) { res.writeHead(302, { location: `${base}/${url.search}` }); return res.end(); }
   let path = url.pathname === '/' ? '/all/' : Object.hasOwn(ROOT_ICONS, url.pathname) ? `/all/${ROOT_ICONS[url.pathname]}` : normalize(decodeURIComponent(url.pathname));
   const dir = experimentRoots.find(dir => existsSync(join(root, dir, path.split('/')[1] || '.', 'index.html')));
   let file = path === '/notes/button.js' ? join(root, 'workers/feedback/public/notes/button.js') : dir ? join(root, dir, path) : null;

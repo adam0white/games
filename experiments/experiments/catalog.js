@@ -1,7 +1,7 @@
-// The one list of what the all-games page (the site root, files in experiments/all/) and the experiments page (/experiments/) show. Small games have their
-// own list (experiments/small/catalog.js); the story games are listed on the Human Framework site.
+// The all-games page (the site root, files in experiments/all/) shows MAIN. The small games have their own list
+// (experiments/small/catalog.js). EXPERIMENTS and TRIALS track pages by category. The old index at /experiments/ redirects to /.
 // One entry per game: [address, title, one line]. scripts/lab-catalog.test.mjs fails when a folder in experiments/
-// is on none of these lists and not in SMALL (by its href), or on two, so a new game cannot be left off. That page was /lab/ until 2026-11-28, and the trials were /lab/<name>/.
+// is on none of these lists and not in SMALL (by its href), or on two, so a new game cannot be left off.
 // When a game is archived or folded, take its line out. When an experiment graduates to the small games, move it
 // to experiments/small/catalog.js (its href can stay a top-level address, as the ten of 2026-11-29 did).
 
@@ -39,5 +39,4 @@ export const TRIALS = [
 // The all-games page's address, and the other pages it links to as one card each.
 export const ALL_HOME = '/';
 export const SMALL_HOME = '/small/';
-export const EXPERIMENTS_HOME = '/experiments/';
 export const STORY_HOME = 'https://human.adamwhite.work/games/';

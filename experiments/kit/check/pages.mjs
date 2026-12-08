@@ -1,4 +1,4 @@
-import { MAIN, EXPERIMENTS, TRIALS } from '../../experiments/catalog.js';
+import { MAIN } from '../../experiments/catalog.js';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { SMALL } from '../../small/catalog.js';
@@ -433,21 +433,16 @@ async function smallGo(page, until, base, query = `?lang=en&day=${DAY}`) { await
 const TITLE = { en: 'Pick a game', tr: 'Bir oyun seç' };
 // The site's name, one constant (experiments/all/site.js); the heading stays "Pick a game".
 export const pageRuns = {
-  // The all-games page (the site root, files in experiments/all/) and the experiments page (/experiments/) it links to.
-  // The root: every main game is a card with a sized picture in the default look, the filter by how a game is played
-  // shows what the catalog says, each of the three looks lays out without a sideways scroll, at most one loop plays,
-  // a visitor who asks for less motion gets stills only, and the small-games and experiments cards count from the
-  // catalogs. The experiments page: every card leads to a page that answers, an opened card is marked and counted and
-  // the filter hides it; with both lists empty it says so and links onward.
+  // The all-games page: cards, filters, layout, motion, language and the redirect from the retired experiments page.
   async experiments(page, { base, until }) {
-    const waiting = EXPERIMENTS.length + TRIALS.length;
     const hubState = () => page.evaluate(() => window.hubState());
     const ready = async () => { await page.waitForSelector('#main a.card'); };
     // The page as it arrives, before any script: a plain link to every main game, real addresses on the other cards,
     // the language, list and motion buttons hidden (empty without the script), and a preload of the first main game's picture.
     const raw = await (await page.request.get(`${base}/all/index.html`)).text();
     assert.deepEqual([...raw.match(/<ul class="plain">.*?<\/ul>/s)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1]), MAIN.map(([href]) => href), 'without the script the page still links every main game, in the catalog order');
-    for (const href of ['/small/', '/experiments/', 'https://human.adamwhite.work/games/']) assert.ok(raw.includes(`href="${href}"`), `without the script the page still links ${href}`);
+    for (const href of ['/small/', 'https://human.adamwhite.work/games/']) assert.ok(raw.includes(`href="${href}"`), `without the script the page still links ${href}`);
+    assert.doesNotMatch(raw, /href="\/experiments\/"/, 'the fallback omits the retired experiments page');
     for (const id of ['lang', 'view', 'motion']) assert.match(raw, new RegExp(`<button [^>]*id="${id}"[^>]* hidden>`), `without the script #${id} is hidden, not an empty button`);
     assert.ok(raw.includes(`const p = '/all/previews${MAIN[0][0].replace(/\/$/, '')}'`), 'the preloaded picture is the first main game');
     // The Wall look is gone (owner, 2026-11-29: "Delete Wall"): not in the page, the script or the stylesheet, and no footer look switch.
@@ -492,11 +487,9 @@ export const pageRuns = {
     // In List every game shows: its picture, name, line and who plays.
     const lab = await page.$$eval('a.card:not([hidden])', cards => cards.map(a => a.getAttribute('href')));
     for (const href of [...MAIN.map(([href]) => played(href)), '/small/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
-    assert.equal(lab.includes('/experiments/'), waiting > 0, 'the experiments card is there only while something waits');
-    assert.equal((await hubState()).experiments, waiting > 0);
-    assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and experiments are one card each on the all-games page');
+    assert.equal(lab.includes('/experiments/'), false, 'the retired experiments page has no card');
+    assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and small games have one card each on the all-games page');
     assert.match(await page.textContent('#smallLine'), new RegExp(`^${SMALL.length} `), 'the small games are counted from their catalog');
-    if (waiting) assert.match(await page.textContent('#experimentsLine'), new RegExp(`^(${waiting}|One) `), 'the experiments are counted from the catalog');
     assert.doesNotMatch(await page.textContent('#story'), /other site|another site|leaves this site/i, 'the story card says what is there, not that it is another site');
     const pics = await page.$$eval('#main a.card img:not(.loop)', imgs => imgs.map(i => [i.getAttribute('width'), i.getAttribute('height'), i.alt, new URL(i.src).pathname]));
     assert.equal(pics.length, MAIN.length, 'each main game has a picture');
@@ -546,8 +539,9 @@ export const pageRuns = {
     await page.click('#lang'); await until(page, () => window.smallState().lang === 'en', 'English chosen on the small games');
     await page.goBack(); await ready();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, localStorage.getItem('kit:lang'), new URL(location.href).searchParams.get('lang')]), ['en', 'en', null], 'Back keeps the language chosen on the other page');
-    // A page that does not correct its own address (here /experiments/, as any game): kit/i18n.js does, so a reload keeps English.
-    await page.goto(`${base}/experiments/?lang=tr`); await page.goto(`${base}/small/`); await until(page, () => window.smallState?.().lang === 'tr', 'Turkish from the address');
+    // Harvest uses the shared language code to correct its address, so a reload keeps English.
+    await page.goto(`${base}/harvest/?lang=tr`); await until(page, () => document.documentElement.lang === 'tr', 'Harvest in Turkish');
+    await page.goto(`${base}/small/`); await until(page, () => window.smallState?.().lang === 'tr', 'Turkish from the address');
     await page.click('#lang'); await until(page, () => window.smallState().lang === 'en', 'English on the small games');
     await page.goBack(); await page.reload();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, new URL(location.href).searchParams.get('lang')]), ['en', 'en'], 'Back then reload keeps the language chosen on the other page');
@@ -739,46 +733,15 @@ export const pageRuns = {
     assert.equal(await page.textContent('#brand'), SITE_NAME.en, 'the site\'s name above the heading');
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('all:set:') && k !== 'kit:lang').join()), '', 'the all-games page writes only its own keys and the language');
 
-    await page.goto(`${base}/experiments/`); await until(page, () => window.experimentsState, 'the experiments page script');
-    if (!waiting) {
-      for (const href of lab) if (href.startsWith('/') && !href.startsWith('/crumbwar/') && href !== '/haul/') assert.equal(await page.evaluate(async href => (await fetch(href)).status, href), 200, `${href} answers`); // Worker routes the check server does not serve
-      assert.equal(await page.isVisible('#none'), true, 'nothing waiting: the page says so');
-      await page.goto(`${base}/experiments/?lang=tr`); await until(page, () => window.experimentsState, 'the experiments page script');
-      assert.match(await page.textContent('#none'), /bekleyen deneme yok/, 'and says so in Turkish'); await page.goto(`${base}/experiments/?lang=en`); await until(page, () => window.experimentsState, 'the experiments page script');
-      assert.deepEqual(await page.$$eval('#none a', links => links.map(a => a.getAttribute('href'))), ['/small/', '/'], 'and links to the small games and the main games');
-      assert.equal(await page.isHidden('#next') && await page.isHidden('#only') && await page.isHidden('#count') && await page.isHidden('#h-own') && await page.isHidden('#h-trials'), true, 'no controls or headings for an empty list');
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
-      return;
+    for (const href of lab) {
+      if (!href.startsWith('/') || href.startsWith('/crumbwar/') || href === '/haul/') continue;
+      assert.equal(await page.evaluate(async href => (await fetch(href)).status, href), 200, `${href} answers`);
     }
-    assert.equal(await page.isHidden('#none'), true);
-    assert.equal(await page.isVisible('#h-own'), EXPERIMENTS.length > 0, 'a heading only over a list with something in it'); assert.equal(await page.isVisible('#h-trials'), TRIALS.length > 0, 'a heading only over a list with something in it');
-    assert.doesNotMatch(await page.innerText('main'), /\b0 (trials|games|experiments)\b/i, 'nothing is counted as zero');
-    const cards = await page.$$eval('a.card', cards => cards.map(a => a.getAttribute('href')));
-    assert.ok(cards.length >= 1 && new Set(cards).size === cards.length, 'cards, no address twice');
-    for (const href of [...lab, ...cards]) {
-      if (!href.startsWith('/') || href.startsWith('/crumbwar/') || href === '/haul/') continue; // another site, and Worker routes the check server does not serve
-      const status = await page.evaluate(async href => (await fetch(href)).status, href);
-      assert.equal(status, 200, `${href} answers`);
-    }
-    assert.equal(await page.textContent('#count'), `Opened 0 of ${cards.length} on this device.`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
-    const first = cards[0];
-    await page.evaluate(() => document.querySelector('main a.card').addEventListener('click', e => e.preventDefault())); // stay on the page
-    await page.click('main a.card');
-    assert.deepEqual(Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem('exp:opened')))), [first]);
-    await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-    await until(page, () => document.querySelector('main a.card').classList.contains('seen'), 'the opened card is marked after coming back');
-    assert.equal(await page.textContent('#count'), cards.length === 1 ? 'All 1 opened on this device.' : `Opened 1 of ${cards.length} on this device.`);
-    await page.click('#only');
-    assert.equal(await page.isHidden('main a.card'), true, 'the filter hides an opened card');
-    await page.reload(); await page.waitForSelector('main a.card', { state: 'attached' });
-    assert.equal(await page.getAttribute('#only', 'aria-pressed'), 'true', 'the filter is remembered');
-    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('exp:') && !k.startsWith('all:set:') && k !== 'kit:lang').join()), '', 'the page writes only its own keys');
-    // In Turkish an experiment shows the name it has in Turkish, and a Turkish line.
-    if (EXPERIMENTS.some(([href]) => href === '/advisors/')) {
-      await page.goto(`${base}/experiments/?lang=tr`); await until(page, () => window.experimentsState, 'the experiments page script');
-      assert.deepEqual(await page.$eval('a.card[data-href="/advisors/"]', a => [a.querySelector('b').textContent, /Twelve|voices/.test(a.textContent)]), ['İki Danışman', false], 'Two Advisors in Turkish');
-    }
+    const old = '/experiments/?lang=tr&src=friend';
+    const response = await page.goto(base + old); await ready();
+    assert.equal(response.request().redirectedFrom()?.url(), base + old, 'the old address redirects');
+    assert.equal(page.url(), base + '/?lang=tr&src=friend', 'the redirect keeps the query');
+    assert.equal(await page.textContent('h1'), TITLE.tr, 'the destination uses the requested language');
   },
   // Cinderhill's determinism check: the browser runs a short fixed game and must reach the hash Node computes
   // (experiments/cinderhill/quick.js). Then the long run a phone player sends as one line (S2's 12,000 ticks).

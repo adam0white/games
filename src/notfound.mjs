@@ -5,7 +5,7 @@
 //                      read from the catalogs so a new or removed game changes it with no edit here; noindex pages left out
 //   robots()           /robots.txt: everything may be crawled; names the sitemap
 import { SITE_NAME } from '../experiments/all/site.js';
-import { ALL_HOME, EXPERIMENTS, EXPERIMENTS_HOME, MAIN, SMALL_HOME } from '../experiments/experiments/catalog.js';
+import { ALL_HOME, EXPERIMENTS, MAIN, SMALL_HOME } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 
 const PLAY = 'https://play.adamwhite.work';
@@ -93,7 +93,7 @@ export const NOINDEX = Object.freeze(['/cinderhill/', '/exile/', '/crumbwar/']);
 
 // Every page the site lists, root first. Small games are all listed: an archived game leaves the catalog (archive/).
 export function listedPaths() {
-  const paths = [ALL_HOME, SMALL_HOME, EXPERIMENTS_HOME, '/today/', '/about/', ...MAIN.map(([href]) => href), ...EXPERIMENTS.map(([href]) => href), ...SMALL.map(game => game.href)];
+  const paths = [ALL_HOME, SMALL_HOME, '/today/', '/about/', ...MAIN.map(([href]) => href), ...EXPERIMENTS.map(([href]) => href), ...SMALL.map(game => game.href)];
   return [...new Set(paths.filter(path => /^\/(?:[a-z0-9-]+\/)*$/.test(path)))];
 }
 export function sitemapPaths() {
