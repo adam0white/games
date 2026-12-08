@@ -2,7 +2,7 @@ import { assertSourceHistory } from './history.mjs';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { registry, run, head, clean } from './context.mjs';
-import { manifest, packageReleaseMetadata, scopedHeaders, scopedRedirects } from './lib.mjs';
+import { manifest, packageReleaseMetadata, scopedHeaders, scopedRedirects, secondHostHeaders } from './lib.mjs';
 import { validateGame } from './game.mjs';
 import { isProbe } from '../src/probe.mjs';
 import { planExperiments } from './experiments.mjs';
@@ -74,6 +74,9 @@ for (const entry of readdirSync('dist', { recursive: true, withFileTypes: true }
   if (isProbe(path.split('/').map(encodeURIComponent).join('/'), topLevel)) throw new Error(`${path}: the Worker refuses this path (src/probe.mjs)`);
 }
 if (existsSync('dist/sw.js')) throw new Error('Root service worker forbidden');
+// The second host's noindex rule (worker-settings.mjs secondHostNoindex) covers the static files, which never reach the
+// Worker. It is a host rule, so play.adamwhite.work is untouched.
+headers.push(...secondHostHeaders());
 if (headers.length) writeFileSync('dist/_headers', headers.join('\n'));
 if (redirects.length) writeFileSync('dist/_redirects', redirects.join('\n'));
 if (head() !== commit || !clean()) throw new Error('Source changed while building');

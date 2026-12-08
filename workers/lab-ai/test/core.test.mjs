@@ -92,14 +92,20 @@ test('no client text reaches the prompt; the previous name is checked and droppe
   assert.ok(b.includes('Hydra') && b.includes('Dragon'));
 });
 
-test('the origin check: only the game site and localhost', async () => {
-  for (const origin of [null, 'https://evil.example', 'https://play.adamwhite.work.evil.example', 'http://play.adamwhite.work', 'https://adamwhite.work', 'http://localhost.evil.example']) {
+test('the origin check: only the game site\'s two hosts and localhost', async () => {
+  for (const origin of [null, 'https://evil.example', 'https://play.adamwhite.work.evil.example', 'http://play.adamwhite.work', 'https://adamwhite.work', 'http://localhost.evil.example',
+    'https://pocketpicnic.party.evil.example', 'http://pocketpicnic.party', 'https://evil-pocketpicnic.party', 'https://www.pocketpicnic.party', 'https://pocketpicnic.party:8443', 'https://pocketpicnic.partyy', 'https://POCKETPICNIC.PARTY']) {
     const env = fakeEnv(), res = await handle(post(GOOD, { origin }), env, ctx());
     assert.equal(res.status, 403, String(origin));
     assert.equal(res.headers.get('Access-Control-Allow-Origin'), null);
     assert.equal(env.calls.length, 0);
   }
   for (const origin of ['http://localhost:8139', 'http://127.0.0.1:8787', 'http://localhost']) assert.equal((await handle(post(GOOD, { origin }), fakeEnv(), ctx())).status, 200, origin);
+  // Both hosts of the game site, each as itself (the second host since 2026-12-08).
+  for (const origin of ['https://play.adamwhite.work', 'https://pocketpicnic.party']) {
+    const res = await handle(post(GOOD, { origin }), fakeEnv(), ctx());
+    assert.equal(res.status, 200, origin); assert.equal(res.headers.get('Access-Control-Allow-Origin'), origin);
+  }
   const pre = await handle(new Request('https://play.adamwhite.work/lab-api/persona', { method: 'OPTIONS', headers: { Origin: 'http://localhost:8139' } }), fakeEnv(), ctx());
   assert.equal(pre.status, 204); assert.equal(pre.headers.get('Access-Control-Allow-Origin'), 'http://localhost:8139');
 });

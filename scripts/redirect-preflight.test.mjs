@@ -9,7 +9,10 @@ import { manifest } from './lib.mjs';
 
 const OLD = 'https://rope.adamwhite.work';
 const PLAY = 'https://play.adamwhite.work';
-const routes = [{ pattern: 'play.adamwhite.work', custom_domain: true }, { pattern: 'rope.adamwhite.work/*', zone_name: 'adamwhite.work' }];
+// The site's two custom domains (worker-settings.mjs siteHosts), then the legacy zone route.
+const SITE = [{ pattern: 'play.adamwhite.work', custom_domain: true }, { pattern: 'pocketpicnic.party', custom_domain: true }];
+const routes = [...SITE, { pattern: 'rope.adamwhite.work/*', zone_name: 'adamwhite.work' }];
+const ROPE = routes.length - 1;
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'redirect-preflight-test-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -46,24 +49,29 @@ test('initial activation requires direct verified live release and exact configu
   assert.equal(f.fetches.length, 1);
   assert.equal(f.fetches[0].url, `${PLAY}/rope/release.json`);
   assert.equal(f.fetches[0].options.redirect, 'manual');
-  await verifyRedirects({ ...f.args(), routes: [routes[0], { ...routes[1], custom_domain: false }] });
+  await verifyRedirects({ ...f.args(), routes: [...SITE, { ...routes[ROPE], custom_domain: false }] });
   for (const invalid of [
     { pattern: 'rope.adamwhite.work', custom_domain: true },
-    { ...routes[1], custom_domain: true },
-    { ...routes[1], zone_name: 'other.work' },
+    { ...routes[ROPE], custom_domain: true },
+    { ...routes[ROPE], zone_name: 'other.work' },
     { pattern: 'rope.adamwhite.work/*' },
-    { ...routes[1], pattern: '*.adamwhite.work/*' },
-    { ...routes[1], pattern: 'rope.adamwhite.work/only/*' },
+    { ...routes[ROPE], pattern: '*.adamwhite.work/*' },
+    { ...routes[ROPE], pattern: 'rope.adamwhite.work/only/*' },
   ]) {
-    await assert.rejects(verifyRedirects({ ...f.args(), routes: [routes[0], invalid] }), /route/i);
+    await assert.rejects(verifyRedirects({ ...f.args(), routes: [...SITE, invalid] }), /route/i);
   }
-  await assert.rejects(verifyRedirects({ ...f.args(), routes: [{ pattern: 'play.adamwhite.work/*', zone_name: 'adamwhite.work' }, routes[1]] }), /route/i);
-  await assert.rejects(verifyRedirects({ ...f.args(), routes: routes.slice(0, 1) }), /route/i);
+  await assert.rejects(verifyRedirects({ ...f.args(), routes: [{ pattern: 'play.adamwhite.work/*', zone_name: 'adamwhite.work' }, SITE[1], routes[ROPE]] }), /route/i);
+  await assert.rejects(verifyRedirects({ ...f.args(), routes: SITE }), /route/i);
   await assert.rejects(verifyRedirects({ ...f.args(), routes: [...routes, { pattern: '*.adamwhite.work', custom_domain: true }] }), /route/i);
+  // Both site hosts are required, each as a plain custom domain; a lookalike or a zone route for one is refused.
+  await assert.rejects(verifyRedirects({ ...f.args(), routes: [SITE[0], routes[ROPE]] }), /route/i);
+  for (const second of [{ pattern: 'pocketpicnic.party/*', zone_name: 'pocketpicnic.party' }, { pattern: 'evil-pocketpicnic.party', custom_domain: true }, { pattern: 'pocketpicnic.party', custom_domain: true, zone_name: 'pocketpicnic.party' }]) {
+    await assert.rejects(verifyRedirects({ ...f.args(), routes: [SITE[0], second, routes[ROPE]] }), /route/i, JSON.stringify(second));
+  }
 });
 test('inactive aliases never fetch and cannot have live routes', async t => {
   const f = fixture(t); f.game.redirectEnabled = false;
-  await verifyRedirects({ ...f.args(), routes: routes.slice(0, 1) });
+  await verifyRedirects({ ...f.args(), routes: SITE });
   assert.equal(f.fetches.length, 0);
   await assert.rejects(verifyRedirects(f.args()), /route/i);
 });
@@ -133,11 +141,11 @@ test('historical release reads exact public SDK pins and rejects ambiguous URLs'
 test('zone redirects require live evidence and only an exact worker retirement route', async t => {
   const f = fixture(t);
   f.game.redirectMode = 'zone'; f.setHead(f.commit());
-  const retirement = [routes[0], { ...routes[1], pattern: 'rope.adamwhite.work/sw.js' }];
+  const retirement = [...SITE, { ...routes[ROPE], pattern: 'rope.adamwhite.work/sw.js' }];
   await verifyRedirects({ ...f.args(), routes: retirement });
   assert.equal(f.fetches.length, 1);
   await assert.rejects(verifyRedirects(f.args()), /route/i);
-  await assert.rejects(verifyRedirects({ ...f.args(), routes: routes.slice(0, 1) }), /route/i);
+  await assert.rejects(verifyRedirects({ ...f.args(), routes: SITE }), /route/i);
   f.live.dirty = true;
   await assert.rejects(verifyRedirects({ ...f.args(), routes: retirement }), /clean/i);
 });

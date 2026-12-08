@@ -16,7 +16,12 @@
 // The card is at most 280 UTF-16 units (one post); scripts/daycard.test.mjs checks the worst case of every game.
 // Pure: no window, no document. The page side (share sheet, else clipboard, the button) is dayShare in share.js.
 import { withSrc } from './friend.js';
-export const SITE = 'https://play.adamwhite.work';
+// The card's link names the host the player is on: play.adamwhite.work, or pocketpicnic.party, the same site on a second
+// host (docs/infrastructure.md, "Second host"). Only those two exact origins; anything else (a portal, a local copy,
+// Node) gets the first host.
+export const SITES = ['https://play.adamwhite.work', 'https://pocketpicnic.party'];
+export const siteOf = (origin = globalThis.location?.origin) => SITES.includes(origin) ? origin : SITES[0];
+export const SITE = SITES[0];
 export const MAX_MARKS = 16, MAX_CARD = 280;
 // Blue and yellow, as Wordle's high-contrast colours, so the marks read without red against green.
 export const MARKS = { hit: '🟦', near: '🟨', miss: '⬜', star: '⭐', nostar: '☆' };
@@ -73,5 +78,5 @@ export function dayCard({ game, day, lang = 'en', marks = [], score = null, part
   const second = [[row, tally].filter(Boolean).join(' '), ...extra].filter(Boolean).join(' · ');
   const path = /^\/[a-z0-9/-]{0,60}$/.test(String(link)) && !String(link).includes('//') ? link : '/today/';
   // The link ends in ?src=friend (friend.js): the visit count tells a shared card's readers from other visitors.
-  return [`${g.icon} ${g[tongue(lang)]} · ${when}`, second, withSrc(SITE + path)].filter(Boolean).join('\n');
+  return [`${g.icon} ${g[tongue(lang)]} · ${when}`, second, withSrc(siteOf() + path)].filter(Boolean).join('\n');
 }

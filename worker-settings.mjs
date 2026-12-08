@@ -2,8 +2,31 @@
 // run before dependencies are installed.
 export const name = 'games-static';
 export const compatibilityDate = '2026-11-05';
-export const domains = ['play.adamwhite.work'];
+// The site's hosts. play.adamwhite.work is the first and canonical host; pocketpicnic.party serves the same site
+// alongside it since 2026-12-08 (games bead lab-j1iv). It is not a move: browser storage is per origin, so a redirect
+// from the first host would drop every save, setting and lab browser id. The redirect waits for save carry-over
+// (docs/infrastructure.md, "Second host"). Both are custom domains of this Worker.
+export const playHost = 'play.adamwhite.work';
+export const secondHost = 'pocketpicnic.party';
+export const siteHosts = [playHost, secondHost];
+export const domains = siteHosts;
+// The zone of the legacy routes below (repair.adamwhite.work/sw.js). Custom domains need no zone.
 export const zone = 'adamwhite.work';
+// The noindex switch for the second host: while true, every answer on it carries X-Robots-Tag: noindex (src/worker.mjs
+// for the Worker's answers, a host rule that scripts/build.mjs adds to dist/_headers for the static files) and its
+// robots.txt names no sitemap. Turn it off only after the owner's clearance answer (bead lab-f83 is the posting gate).
+export const secondHostNoindex = true;
+// The guard for the second host. These paths are other Workers' routes on play.adamwhite.work, protected there by
+// settings keyed to that host or its zone: /notes/ is behind Cloudflare Access ("Game notes", policy "Play testers"),
+// /haul/ uses a Turnstile widget whose hostname is play.adamwhite.work, and /crumbwar/ shares that Worker. Nothing on
+// the second host routes them to those Workers, so this Worker refuses them there: notesPaths get 404 (a page
+// navigation gets a 302 to the same address on the first host, where Access still asks); playOnlyPaths get a 302 to
+// the first host that keeps the query. scripts/second-host.test.mjs fails when another Worker gains a route on the
+// first host that is not listed here or in secondHostRoutes.
+export const notesPaths = ['notes'];
+export const playOnlyPaths = ['crumbwar', 'haul'];
+// Other Workers' routes that exist on both hosts (workers/lab-ai/wrangler.jsonc routes pocketpicnic.party/lab-api/*).
+export const secondHostRoutes = ['lab-api'];
 // Logs, traces and Issues for games-static. cloudflare.config.ts (the cf deploy) reads this; wrangler.jsonc (the
 // rollback deploy) repeats it, and scripts/observability.test.mjs keeps the two equal. See workers/OBSERVABILITY.md.
 export const observability = {
@@ -131,6 +154,9 @@ export const workerFirst = [
   '/proto', '/proto/*', '/lab', '/lab/*',
   // Lefthand's engine: the Worker serves game-*.wasm from the stored .wasm.gz.
   '/lefthand/engine/*',
+  // The second-host guard (above), so a future file under these names cannot bypass it. On play.adamwhite.work the
+  // other Workers' routes take these paths first, so this changes nothing there.
+  ...[...notesPaths, ...playOnlyPaths].flatMap(name => [`/${name}`, `/${name}/*`]),
   // Pages folded into a game (pageMoved above): /<name> and anything under it.
   ...Object.keys(pageMoved).flatMap(name => [`/${name}`, `/${name}/*`]),
 ];

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dayCard, dayLabel, starMarks, CARD_GAMES, MARKS, UNITS, MAX_MARKS, MAX_CARD, SITE, cardWords } from '../experiments/kit/daycard.js';
+import { dayCard, dayLabel, starMarks, CARD_GAMES, MARKS, UNITS, MAX_MARKS, MAX_CARD, SITE, cardWords, siteOf } from '../experiments/kit/daycard.js';
 import { shareText, dayShare } from '../experiments/kit/share.js';
 
 const GAMES = Object.keys(CARD_GAMES);
@@ -16,6 +16,20 @@ test('the card from the brief: name and day, the marks and the tally, the link',
     '🐑 Night Flock · Daily evening · Nov 30\n☆☆☆ X/3\nhttps://play.adamwhite.work/today/?src=friend');
   assert.equal(dayCard({ game: 'night-bells', day: '2026-11-24', marks: ['hit'], parts: [{ n: 12, unit: 'rings' }, { n: 4, unit: 'together' }] }),
     '🔔 Night Bells · Daily peal · Nov 24\n🟦 · 12 rings · 4 together\nhttps://play.adamwhite.work/today/?src=friend');
+});
+
+test('a card made on the second host links to the second host; any other origin gets the first host', () => {
+  assert.equal(siteOf('https://pocketpicnic.party'), 'https://pocketpicnic.party');
+  assert.equal(siteOf('https://play.adamwhite.work'), SITE);
+  for (const other of [undefined, 'null', 'http://pocketpicnic.party', 'https://pocketpicnic.party.evil.com', 'https://evil-pocketpicnic.party', 'https://www.pocketpicnic.party', 'https://html-classic.itch.zone', 'http://localhost:8080'])
+    assert.equal(siteOf(other), SITE, String(other));
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  try {
+    Object.defineProperty(globalThis, 'location', { value: { origin: 'https://pocketpicnic.party' }, configurable: true, writable: true });
+    assert.equal(dayCard({ game: 'wild-pour', day: '2026-12-01', marks: ['hit'], score: { n: 1, of: 4 } }), '🥛 Pour · Daily pour · Dec 1\n🟦 1/4\nhttps://pocketpicnic.party/today/?src=friend');
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'location', had); else delete globalThis.location;
+  }
 });
 
 test('Turkish: the title, the day and the units', () => {

@@ -3,7 +3,7 @@
 //   notFound(request)  the "not here" page: the root page's look (/all/hub.css), English or Turkish, status 404, noindex
 //   sitemap()          /sitemap.xml: the root, the homes, /today/, /about/, every main game, experiment and small game,
 //                      read from the catalogs so a new or removed game changes it with no edit here; noindex pages left out
-//   robots()           /robots.txt: everything may be crawled; names the sitemap
+//   robots(site)       /robots.txt: everything may be crawled; names the sitemap (none on the unannounced second host)
 import { SITE_NAME } from '../experiments/all/site.js';
 import { ALL_HOME, EXPERIMENTS, MAIN, SMALL_HOME } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
@@ -109,6 +109,8 @@ ${sitemapPaths().map(path => `  <url><loc>${PLAY}${path}</loc></url>`).join('\n'
 `;
 }
 
-export function robots() {
-  return `User-agent: *\nAllow: /\n\nSitemap: ${PLAY}/sitemap.xml\n`;
+// site: the origin whose sitemap to name, or null for none (the second host while it is unannounced: crawling stays
+// allowed so a crawler can read its X-Robots-Tag: noindex, and nothing points it at a list of pages).
+export function robots(site = PLAY) {
+  return site ? `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n` : 'User-agent: *\nAllow: /\n';
 }
