@@ -5567,7 +5567,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   for (const [game, run] of Object.entries(GAMES)) {
     if (!picked(game)) continue;
     const context = await browser.newContext({ ...device }), page = await context.newPage(), errors = [];
-    context.checkName = `${phone}-${game.replaceAll(/[^a-z0-9-]/gi, '-')}`; context.setDefaultTimeout(30000); // TEMP diagnostic, to be reverted
+    context.checkName = `${phone}-${game.replaceAll(/[^a-z0-9-]/gi, '-')}`;
     // Answer the lab endpoint here, so no check ever reaches it. Records are kept for the assertions.
     context.labSent = []; context.labTried = 0;
     await context.route('https://human.adamwhite.work/**', async route => {
