@@ -1,12 +1,12 @@
 # SDK adoption candidate — 2026-10-29
 
-Remaining: root verifies this candidate, reviews and qualifies its exact source and CI, then owns integration and normal deployment. Live delivery and Adam's acceptance remain separate. This is partial shared-people readiness, not a completed shared journey.
+Remaining: root verifies this candidate, reviews and qualifies its exact source and CI, then owns integration and normal deployment. Live delivery and the owner's acceptance remain separate. This is partial shared-people readiness, not a completed shared journey.
 
 The candidate retains host HF 4.10.0 and adopts immutable client 0.5.12 and kit 0.5.29. The client resolves its own HF 4.12.0 and legacy 3.0.0; no host core upgrade is inferred. The published catalog removes Well as a blocker for Maryam and Tariq. All six roles remain blocked by their actual missing Valley, Watch or Lefthand peers; source-history guards still govern publication. Recheck peer certification on 2026-10-30. No certification, shared source or write permission is implied.
 
 # Resident voices and HF 4.10 — 2026-10-29
 
-Remaining: exact CI, merge and clean deployment. Adam accepts feel by playing.
+Remaining: exact CI, merge and clean deployment. The owner accepts feel by playing.
 
 The focused voice/protocol tests pass (5/5). The headless control proves exact complete game/HF replay, pending-boundary identity, active continuation and read-only preview. The 360×690 browser control uses public Begin, bell and download, then verifies the complete simulation state and input log; it reports no page errors. See `docs/playtests/hf410-voice-*-2026-10-29.json` and `scripts/voice-control.ts`.
 
@@ -19,7 +19,7 @@ HF’s closed narration catalog has no reason slot in suggestion.resolved. The h
 **What done means.** The first increment ends with a public playable build at
 https://warren.adamwhite.work, a playtest export that replays, at least two
 playtest-and-fix rounds recorded verbatim in `docs/playtests/`, and an entry at
-https://human.adamwhite.work/games/. Adam accepts it by playing. Technical delivery
+https://human.adamwhite.work/games/. The owner accepts it by playing. Technical delivery
 and acceptance are separate. Later work belongs in Deferred with a date.
 
 ## Imported duties and individual arrival — 2026-10-28
@@ -42,7 +42,7 @@ The published compatible graph is HF 4.8.0, client 0.5.5 and kit 0.5.23. Client 
 
 **Remaining:** finish the restored HF4 candidate, prove complete game export/replay
 and the existing ten-millisecond simulation/frame budget, then deliver through
-review, exact CI and a clean verified deployment. Adam accepts feel separately.
+review, exact CI and a clean verified deployment. The owner accepts feel separately.
 The historical candidate targeted HF 4.7.0 with client 0.5.3 / kit 0.5.21; see the current safety entry above.
 The public menu opens `/file/`. A file must replay exactly before play. File play does not open native storage or claim shared people. It cannot replace the native hill.
 Production remains on HF3 until delivery. Profile-only portable v1 refuses explicitly; it cannot stand in for retained v2 runtime history. No HF or vendor source is patched.
@@ -87,7 +87,7 @@ a shoulder mark. These are display cues from HF state, not another resident's
 knowledge, a diagnosis, or a promise of safety. Historical journal injuries remain
 explicitly historical. No body model, gameplay switch, simulation or replay rule is
 added. This restores the pre-port signs under the owner's 2026-10-28 brief and
-supersedes the earlier decision to hide host condition readings. Adam accepts
+supersedes the earlier decision to hide host condition readings. The owner accepts
 feel separately from technical delivery.
 
 ## Source and public rules
@@ -405,7 +405,7 @@ Lines 42–49, chars 4674–6113 exclusive:
 > - **111.522 s — stop, BORED, engagement 3:** “I am stopping after seeing the door test. I would come back another evening, but I would not leave the game running.”
 
 
-Current-only policy: unsupported configurations must be kept as originals and refused with a start-fresh choice. Root still owns peer/source review, exact CI, integration, deployment and live verification. Peer certification remains blocked by the specific Valley, Watch and Lefthand dependencies above; source replay and receipt checks do not authenticate independently rewritten histories. Adam's 2026-11-03 play and camera decision remain separate; no player or shared journey is claimed.
+Current-only policy: unsupported configurations must be kept as originals and refused with a start-fresh choice. Root still owns peer/source review, exact CI, integration, deployment and live verification. Peer certification remains blocked by the specific Valley, Watch and Lefthand dependencies above; source replay and receipt checks do not authenticate independently rewritten histories. The owner's 2026-11-03 play and camera decision remain separate; no player or shared journey is claimed.
 
 
 The original117 plus18 R2 register preserves literal asks, source hashes, return
@@ -421,9 +421,9 @@ a compound ask. GDI089 now has the finite autonomous opportunity below as well a
 keeper-initiated encounter and heard reply. Neither guarantees a quarrel or
 establishes a motive or reconciliation. No fabricated game end or unsupported onward route.
 
-F199 automatic widening versus the fixed working camera remains Adam's actual
+F199 automatic widening versus the fixed working camera remains the owner's actual
 2026-11-03 decision. Feel, food pressure, losses, goals, pacing and readability also
-need Adam's play. No player/panel/retest is authorized by engineering checks.
+need the owner's play. No player/panel/retest is authorized by engineering checks.
 Friends' playtests and Show HN remain paused. Decision-cost profiling and generic
 reach APIs belong to HF; no host reimplementation. The no-server guardrail remains;
 owner-approved action/real-time approaches do not remove it. A worker-simulation
@@ -440,7 +440,7 @@ See [HANDOFF](../HANDOFF.md) for this candidate's remaining delivery gates.
 
 Remaining: focused/full and production-bundle proof, signed rebased source, one
 coordinator review via ROOT and exact CI, then root integration/deployment/live/cleanup. This
-is not delivery or Adam’s acceptance. The original117+18 and328 inventory aliases
+is not delivery or the owner’s acceptance. The original117+18 and328 inventory aliases
 are reconciled externally in recovery-warren-remainder-rowmap.json; root owns
 canonical inventory/ledger edits. No previous evidence was overwritten.
 
@@ -491,7 +491,7 @@ Actual Ada and the unidentified injured worker still need authoritative identiti
 and maintained backstory/agency/outcome contracts from central cast/release, target
 2026-10-29/check2026-10-30. No substitute person is invented. Generic peer/custody
 and HF reach/performance contracts remain separate. They do not block these local
-experiments. Camera widening and taste/return acceptance require Adam’s actual
+experiments. Camera widening and taste/return acceptance require the owner’s actual
 Nov3 choice/play. Player/panel/friends/ShowHN remain paused.
 
 ## Watch care admission candidate — 2026-10-29

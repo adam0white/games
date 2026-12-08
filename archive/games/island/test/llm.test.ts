@@ -19,7 +19,7 @@ vi.mock('node:child_process', async (original) => ({
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof import('node:fs')>();
   const redirect = (path: string) =>
-    path.replace('/Users/abdul/code/human-framework/scratch/island/', join(tmpdir(), 'island-test/'));
+    path.replace('~/code/human-framework/scratch/island/', join(tmpdir(), 'island-test/'));
   return {
     ...fs,
     mkdirSync: (path: string) => fs.mkdirSync(redirect(path), { recursive: true }),

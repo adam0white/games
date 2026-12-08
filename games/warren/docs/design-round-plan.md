@@ -2,7 +2,7 @@
 
 Goal: let the keeper judge a sleeping place before ringing, read a continuing call and door task, and learn from a first raid without injuries.
 
-Spec: design change supplied 2026-10-20; common brief in the Human Framework design-round scratch directory. Adam accepts by playing. Fresh source-unread testing remains separate from builder checks.
+Spec: design change supplied 2026-10-20; common brief in the Human Framework design-round scratch directory. The owner accepts by playing. Fresh source-unread testing remains separate from builder checks.
 
 Architecture: UI safety reads the existing rider-search geometry without changing state. New runs use edition 0.3.0. Missing edition means legacy 0.2.0; legacy states acquire no new fields. Exports and replay carry the edition explicitly. HF remains exactly 2.8.0.
 
@@ -16,11 +16,11 @@ Review focus: unversioned exports replay legacy; closed doors cannot promise pro
 
 Revert: set DEFAULT_EDITION in src/sim/game.ts to '0.2.0' for new runs; existing 0.3.0 runs stay on their edition. Revert UI files for the read-only cues separately.
 
-Execution: the supplied design authorized implementation and shipping. Two independent reviews found false single-door protection, forgotten bell history, whole-part healing copy and an injury metric label; regression tests and the comparison report address these. Final release and CI receipts live in the requested external round report. Adam’s acceptance and the fresh player retest remain outstanding.
+Execution: the supplied design authorized implementation and shipping. Two independent reviews found false single-door protection, forgotten bell history, whole-part healing copy and an injury metric label; regression tests and the comparison report address these. Final release and CI receipts live in the requested external round report. The owner’s acceptance and the fresh player retest remain outstanding.
 
 ## Follow-up b — UI only
 
-Spec: lead designer review in `brief-warren-b.md`. Implementation and independent review complete. Shipping receipts are recorded in the external worker report after deployment. Adam's acceptance play and a fresh source-unread retest remain owner/lead acceptance work.
+Spec: lead designer review in `brief-warren-b.md`. Implementation and independent review complete. Shipping receipts are recorded in the external worker report after deployment. The owner's acceptance play and a fresh source-unread retest remain owner/lead acceptance work.
 
 - [x] Make the current entrance/shaft exposure pale and legible at default phone zoom, fading by existing route depth and stopping at shut doors. Keep protected passages still and darker; historical tracks never imply current exposure. Test canvas geometry and contrast in both themes.
 - [x] Dock room/door readings in the existing status space, retaining the map and tool positions. Freeze automatic framing during inspection. Test room visibility, scrolling, close/focus and transitions to other sheets on phone and desktop.
@@ -33,7 +33,7 @@ Ruling: reuse the status area for inspection rather than shrink the map when the
 
 ## Follow-up c — live retest, UI only
 
-Acceptance: Adam and the lead designer. Shipping status and receipts are maintained in the external round report. Done means the three requested UI changes, regression checks, real phone/desktop renders, exact legacy/current replay, a signed pushed commit with Codex trailer, deployed HEAD/clean release and green CI. Adam and the lead designer accept the experience; fresh source-unread play remains separate.
+Acceptance: the owner and the lead designer. Shipping status and receipts are maintained in the external round report. Done means the three requested UI changes, regression checks, real phone/desktop renders, exact legacy/current replay, a signed pushed commit with Codex trailer, deployed HEAD/clean release and green CI. The owner and the lead designer accept the experience; fresh source-unread play remains separate.
 
 - [x] Read fresh Kofi retest and common rules. No fun-warren.md existed at task start.
 - [x] Render held chalk/bed safety and rough capacity; inspect committed unbuilt plans without changing the simulation.
@@ -46,7 +46,7 @@ No simulation or dependency changes. Revert the follow-up UI commit's UI/test ed
 
 ## Follow-up d — edition 0.4.0
 
-Spec: `fun-warren.md`, section 5, ranked changes 1–3, explicitly authorized with main/push/deploy. Done means the three rules ship as new-run edition 0.4.0 with exact 0.2.0/0.3.0 live hashes, tests, measurements, phone/desktop renders, signed commit, clean live HEAD and green CI. Adam and the lead designer accept by playing; retention remains unmeasured.
+Spec: `fun-warren.md`, section 5, ranked changes 1–3, explicitly authorized with main/push/deploy. Done means the three rules ship as new-run edition 0.4.0 with exact 0.2.0/0.3.0 live hashes, tests, measurements, phone/desktop renders, signed commit, clean live HEAD and green CI. The owner and the lead designer accept by playing; retention remains unmeasured.
 
 - [x] Capture the actual f9550e8 live bundle and exports for both prior editions, seeds 1/7/19, plain/watch logs, checkpoint/continuation/end before editing simulation sources.
 - [x] Write failing acceptance tests for a smoke-time call through all-clear, rejected renewal without interrupts, continued personal refusals, quiet false alarms, and door cost. Implement the edition branch and edition-aware call words.

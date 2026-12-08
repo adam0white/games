@@ -23,7 +23,7 @@ export const WORKERS_PRICES: Record<string, readonly [number, number]> = {
 const MAX_OUTPUT = 1024 * 1024;
 const TIMEOUT = 60_000;
 const PATH = `/opt/homebrew/bin:${process.env.PATH ?? ''}`;
-const scratch = '/Users/abdul/code/human-framework/scratch/island/claude-cwd';
+const scratch = '~/code/human-framework/scratch/island/claude-cwd';
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))

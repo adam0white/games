@@ -46,7 +46,7 @@ const require = createRequire(
   join(
     resolve(
       process.env.PLAYWRIGHT ||
-        "/Users/abdul/code/human-framework/node_modules",
+        "~/code/human-framework/node_modules",
     ),
     "x.js",
   ),

@@ -1,6 +1,6 @@
 # Week-two flatbread control — 2026-11-03
 
-Remaining: Sonia's historical flatbread observation has not been reproduced. Whole-week finances, general success and player acceptance remain open. Player rounds are paused; games-deferred and Adam recheck those limits on 2026-11-10. This technical control does not close F-2510's whole return condition.
+Remaining: Sonia's historical flatbread observation has not been reproduced. Whole-week finances, general success and player acceptance remain open. Player rounds are paused; games-deferred and the owner recheck those limits on 2026-11-10. This technical control does not close F-2510's whole return condition.
 
 A fixed-seed author control on source `ec91243815b1750240ecd09d131bd27437b34134`, pass@20 and HF 4.12.0 reached the first week-two service, night 7. At minute 14012 it asked Selim once to work at the oven, without insistence. Selim assented. At minute 14039 one real flatbread portion completed. The selected cook contributed positive work in that interval; stock fell by one, used stock rose by one, heat and gas checks passed, and six-work-per-portion conservation matched. This is a contribution witness, not exclusive attribution or a counterfactual benefit of the ask.
 

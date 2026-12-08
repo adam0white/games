@@ -34,7 +34,7 @@ Commands, run from the repository root:
 ```
 node experiments/matchmaker/bots.mjs
 node experiments/matchmaker/bots.mjs --mutate
-PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/matchmaker/check.mjs
+PLAYWRIGHT=~/code/human-framework/node_modules node experiments/matchmaker/check.mjs
 ```
 
 The normal bot run exits 0. The mutation run is required to exit nonzero.
@@ -87,7 +87,7 @@ The server roots at `experiments/`, with a local stub for the feedback button. B
 
 ### Shared kit check
 
-Ran `PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/kit/check/phone.mjs` before and after. The before run exited 1: Chromium Lantern 3D navigation/hint timeouts and several existing hint timing assertions failed. The after run also failed in the untouched WebKit Lantern 3D hint case, with shader compilation/link errors. After recording that failure and completing the game-specific checks, I stopped the remaining shared suite. Its full run is **not green**. No kit or other game files were changed. Matchmaker is not yet listed in that suite; its own check above is the direct evidence for this game.
+Ran `PLAYWRIGHT=~/code/human-framework/node_modules node experiments/kit/check/phone.mjs` before and after. The before run exited 1: Chromium Lantern 3D navigation/hint timeouts and several existing hint timing assertions failed. The after run also failed in the untouched WebKit Lantern 3D hint case, with shader compilation/link errors. After recording that failure and completing the game-specific checks, I stopped the remaining shared suite. Its full run is **not green**. No kit or other game files were changed. Matchmaker is not yet listed in that suite; its own check above is the direct evidence for this game.
 
 ## Review and operational lessons
 
@@ -134,8 +134,8 @@ Verification:
 
 - `fnm exec --using=26.12.0 node experiments/matchmaker/bots.mjs`: exit 0; 0 failures; careful solver 10,000/10,000 perfect; unique true optimum 10,000/10,000; compatible worlds 640/640; sequential campaign 20/20 perfect with 18 returning appearances. Rules and scoring were not changed.
 - `fnm exec --using=26.12.0 node experiments/matchmaker/bots.mjs --mutate`: exit 1; 10,172 failed assertions; careful solver 500/10,000; compatible worlds 0/640; sequential campaign 1/20. No check was disabled.
-- Final Chromium Pixel 7 game run: `PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules fnm exec --using=26.12.0 node experiments/matchmaker/check.mjs chromium`, exit 0, **5/5 profiles passed**. Includes core play, second finger, landscape, 360×640 and 1280×800 keyboard play. Core play has **0 page errors, 0 console errors and 0 failed requests**; opacity writes remain in range.
-- Final WebKit iPhone 13 game run: `MATCHMAKER_HEADED=1 PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules fnm exec --using=26.12.0 node experiments/matchmaker/check.mjs webkit`, exit 0, **3/3 profiles passed in one uninterrupted run**, with **0 page errors, 0 console errors, 0 failed requests and 0 invalid opacity writes** in core play. The visible test browser uses the same device emulation and assertions. Before this successful fresh-browser run, the core profile passed but the next profile timed out in a reused browser; isolated touch and layout retries also passed.
+- Final Chromium Pixel 7 game run: `PLAYWRIGHT=~/code/human-framework/node_modules fnm exec --using=26.12.0 node experiments/matchmaker/check.mjs chromium`, exit 0, **5/5 profiles passed**. Includes core play, second finger, landscape, 360×640 and 1280×800 keyboard play. Core play has **0 page errors, 0 console errors and 0 failed requests**; opacity writes remain in range.
+- Final WebKit iPhone 13 game run: `MATCHMAKER_HEADED=1 PLAYWRIGHT=~/code/human-framework/node_modules fnm exec --using=26.12.0 node experiments/matchmaker/check.mjs webkit`, exit 0, **3/3 profiles passed in one uninterrupted run**, with **0 page errors, 0 console errors, 0 failed requests and 0 invalid opacity writes** in core play. The visible test browser uses the same device emulation and assertions. Before this successful fresh-browser run, the core profile passed but the next profile timed out in a reused browser; isolated touch and layout retries also passed.
 - Together the final Chromium and WebKit runs pass **8/8 profiles**, including **12 landscape layouts and 6 landscape pointer wins**, **46 px door/card separation**, **4 paused try-out rotation round trips**, frozen arrival frames and visible 2-star/3-star summaries. Chromium's complete log is `/private/tmp/night-r2-matchmaker-chromium-final2.log`; WebKit's is `/private/tmp/night-r2-matchmaker-webkit-complete.log`. This does not claim an uninterrupted headless WebKit pass on this host.
 - I opened the current menu, zero-budget street, portrait/landscape try-out, five-helper play, entry, celebration, partial-score and perfect-score screenshots. Current WebKit and Chromium arrival images show helpers gone after entry; the landscape summary shows all three earned stars and `3 / 3 stars` without scrolling.
 - Earlier attempts hit headless WebKit screenshot timeouts at 30 and 90 seconds. A separate Chromium attempt reported an AudioContext device/renderer console error; the next Chromium run passed the unchanged zero-error assertion. Those failures were retained as failures, rather than filtered from the checks.

@@ -1,6 +1,6 @@
 # Received plans and comparisons
 
-Adam renews autonomous development on 17 October: push HF and Concordia, improve comparisons and other evidence UI, consult and independently test. Technical done is a reviewed public increment with a useful bounded capability, reproducible causal controls and clear comparisons. Adam accepts feel. Beads `nbh-01z.39` owns execution; this document specifies the design rather than maintaining another task list.
+The owner renews autonomous development on 17 October: push HF and Concordia, improve comparisons and other evidence UI, consult and independently test. Technical done is a reviewed public increment with a useful bounded capability, reproducible causal controls and clear comparisons. The owner accepts feel. Beads `nbh-01z.39` owns execution; this document specifies the design rather than maintaining another task list.
 
 ## Chosen direction
 

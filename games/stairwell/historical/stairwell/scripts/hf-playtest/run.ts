@@ -4,7 +4,7 @@
  *   node scripts/hf-playtest/run.ts run [seeds=3] [personas=all|base|edge|<id,id>] [minutes=<cap>] [out=<file.json>]
  *   node scripts/hf-playtest/run.ts session [persona=commuter] [seed=1]
  *
- * Needs the human-framework checkout at /Users/abdul/code/human-framework with packages/human built.
+ * Needs the human-framework checkout at ~/code/human-framework with packages/human built.
  */
 import { writeFileSync } from 'node:fs';
 import {
@@ -14,7 +14,7 @@ import {
   playSession,
   readSession,
   runCohort,
-} from '/Users/abdul/code/human-framework/packages/playtester/src/index.ts';
+} from '~/code/human-framework/packages/playtester/src/index.ts';
 import { make } from './adapter.ts';
 
 const [cmd, ...rest] = process.argv.slice(2);

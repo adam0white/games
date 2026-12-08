@@ -5,7 +5,7 @@
 You lead five Human Framework (HF) people up a mountain and back. Every one of them can say no.
 
 - Start a resumed task with [HANDOFF.md](HANDOFF.md), then [docs/design.md](docs/design.md).
-- **Done means (owner, 2026-10-18):** every player input gets a visible, person-voiced answer within a few seconds of game time at normal speed; each climb's debrief attributes at least one outcome to one input; Adam climbs with a party he recognises and says the people were the point. Adam accepts feel.
+- **Done means (owner, 2026-10-18):** every player input gets a visible, person-voiced answer within a few seconds of game time at normal speed; each climb's debrief attributes at least one outcome to one input; the owner climbs with a party he recognises and says the people were the point. The owner accepts feel.
 - **First acceptance test:** within ten minutes the player makes a plan, meets a reasonable objection, changes something concrete and sees a consequence they care about.
 
 ## Rules

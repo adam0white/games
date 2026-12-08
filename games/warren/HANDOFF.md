@@ -1,6 +1,6 @@
 # HF 4.17 and first steps candidate — 2026-11-05
 
-Remaining: normal lane, signed commit, exact hosted review and green CI, normal merge and clean deployment verification. Adam accepts game feel separately. This combined local candidate adopts HF 4.17.0 and current dependencies and adds an optional first-action guide to the real chalk controls. It waits for an accepted mark, offers skip and menu replay, and restarts unfinished guidance on resume. Desktop and phone action scripts and six focused port/guide tests passed. The rules and difficulty are unchanged. The authentic HF 4.10 test-only alias replays the immutable old fixtures; current HF refuses them. No human retest, merge or deployment is claimed.
+Remaining: normal lane, signed commit, exact hosted review and green CI, normal merge and clean deployment verification. The owner accepts game feel separately. This combined local candidate adopts HF 4.17.0 and current dependencies and adds an optional first-action guide to the real chalk controls. It waits for an accepted mark, offers skip and menu replay, and restarts unfinished guidance on resume. Desktop and phone action scripts and six focused port/guide tests passed. The rules and difficulty are unchanged. The authentic HF 4.10 test-only alias replays the immutable old fixtures; current HF refuses them. No human retest, merge or deployment is claimed.
 
 # Upkeep candidate — 2026-11-05
 
@@ -8,21 +8,21 @@ Remaining: run the full lane and review the 4.17 wording and replay results; int
 
 # Second-cycle dated Deferred candidate — 2026-10-31
 
-Remaining: root retains this tree for independent Code and future exact Opus review, then owns any integration and proof. Inspect F-2761–F-2775 on 2026-11-03. The second cycle was collected; this documentation candidate is unmerged and unreviewed. No third ordinary panel or automatic new gameplay fix cycle follows. The two-iteration rule does not establish technical proof, canonical HF import, owner acceptance or a bug-free game. Adam's play remains the acceptance of game feel.
+Remaining: root retains this tree for independent Code and future exact Opus review, then owns any integration and proof. Inspect F-2761–F-2775 on 2026-11-03. The second cycle was collected; this documentation candidate is unmerged and unreviewed. No third ordinary panel or automatic new gameplay fix cycle follows. The two-iteration rule does not establish technical proof, canonical HF import, owner acceptance or a bug-free game. The owner's play remains the acceptance of game feel.
 
 Runtime remains ea36aec / HF 4.10.0 / app 0.7.0; this candidate changes documentation only. The exact build archive is missing. Current asset filenames and hashes do not establish equality to that exact build. Root's private packet seal is not canonical HF import or game delivery. The earlier accepted partial R2 FREE and separate CONT, missing CONT bodies, and selected own-history limits remain. Rosa's 26 retained lines are unverified, not proven unread. Recording and consent stayed at defaults; feedback labels were selected without Submit. Causes remain unknown where the reports do not establish them; riders were unseen, work remained unfinished, and no game ended. F-2767 is a lab-driver investigation: phone selection of Meryem timed out twice, no quiet request was sent, and the cause is unknown. The other fourteen routes are Warren inspection leads. Full literal asks, qualifications and separate return passages are in the Deferred list.
 
 # Watch care admission candidate — 2026-10-29
 
-Remaining: root review, exact CI, integration, deployment and live verification. Adam accepts feel separately. This change admits a validated Watch care record with Kian at a fresh hill opening. The HF4 Watch record uses minutes for the agreement, completion and dependent clock; only the copied HF commitment uses milliseconds. Warren converts only that commitment before validation. The earlier PR19 conversion of dependent fields was wrong and was stopped before deployment. HF millisecond boundaries may fall between whole game minutes; capture and completed-care times retain those exact fractions, with finite-time validation rather than rounding. The portable calendar uses milliseconds. Validation checks continuing pending duties; HF retains the completed care and pending return duties. Missing or invalid care for a pending Ada return skips Kian and keeps his shelf head. Other people can continue. The controls use a retained HF4.15 projection from an authored Watch fixture. Its care record uses the actual projected source values; the source’s finite-time guard still needs the site fix. This is not an ordinary or live journey. Published peer certification still gates shared writes.
+Remaining: root review, exact CI, integration, deployment and live verification. The owner accepts feel separately. This change admits a validated Watch care record with Kian at a fresh hill opening. The HF4 Watch record uses minutes for the agreement, completion and dependent clock; only the copied HF commitment uses milliseconds. Warren converts only that commitment before validation. The earlier PR19 conversion of dependent fields was wrong and was stopped before deployment. HF millisecond boundaries may fall between whole game minutes; capture and completed-care times retain those exact fractions, with finite-time validation rather than rounding. The portable calendar uses milliseconds. Validation checks continuing pending duties; HF retains the completed care and pending return duties. Missing or invalid care for a pending Ada return skips Kian and keeps his shelf head. Other people can continue. The controls use a retained HF4.15 projection from an authored Watch fixture. Its care record uses the actual projected source values; the source’s finite-time guard still needs the site fix. This is not an ordinary or live journey. Published peer certification still gates shared writes.
 
 # Current-only policy candidate — 2026-10-29
 
-Remaining: root review, exact CI, integration, deployment and live verification; Adam accepts feel separately. Only rest/2 is admitted. Older, missing and unknown configurations are kept as original evidence and refused with a start-fresh choice. The historical entries below describe their time and are superseded where they claim legacy playability.
+Remaining: root review, exact CI, integration, deployment and live verification; the owner accepts feel separately. Only rest/2 is admitted. Older, missing and unknown configurations are kept as original evidence and refused with a start-fresh choice. The historical entries below describe their time and are superseded where they claim legacy playability.
 
 # SDK adoption candidate — 2026-10-29
 
-Remaining: root verifies this candidate, reviews and qualifies its exact source and CI, then owns integration and normal deployment. Live delivery and Adam's acceptance remain separate. This is partial shared-people readiness, not a completed shared journey.
+Remaining: root verifies this candidate, reviews and qualifies its exact source and CI, then owns integration and normal deployment. Live delivery and the owner's acceptance remain separate. This is partial shared-people readiness, not a completed shared journey.
 
 The candidate retains host HF 4.10.0 and adopts immutable client 0.5.12 and kit 0.5.29. The client resolves its own HF 4.12.0 and legacy 3.0.0; no host core upgrade is inferred. The published catalog removes Well as a blocker for Maryam and Tariq. All six roles remain blocked by their actual missing Valley, Watch or Lefthand peers; source-history guards still govern publication. Recheck peer certification on 2026-10-30. No certification, shared source or write permission is implied.
 
@@ -86,7 +86,7 @@ certification and owner Nov3 play/camera remain separate, not blanket blockers.
 
 # Resident voices and HF 4.10 — 2026-10-29
 
-Remaining: exact CI, merge and clean deployment. Adam accepts feel by playing.
+Remaining: exact CI, merge and clean deployment. The owner accepts feel by playing.
 
 The focused voice/protocol tests pass (5/5). The headless control proves exact complete game/HF replay, pending-boundary identity, active continuation and read-only preview. The 360×690 browser control uses public Begin, bell and download, then verifies the complete simulation state and input log; it reports no page errors. See `docs/playtests/hf410-voice-*-2026-10-29.json` and `scripts/voice-control.ts`.
 
@@ -101,7 +101,7 @@ Codex request. Then the author transfers source/PR/tree ownership to root. Root
 owns exact source CI, further hosted findings, fail-fast expected-head/unresolved-
 thread guards, merge, exact main CI, fresh clean managed normal deployment, live
 SHA/dirty:false/assets/controls and merged tree/ref cleanup. This is not delivered.
-Adam accepts feel separately; no new player round ran.
+The owner accepts feel separately; no new player round ran.
 
 Actual generated family members can receive finite voluntary hearth visits and one
 optional look at visible open ground. HF may keep ordinary work, rest or another
@@ -124,13 +124,13 @@ stays conditional on understanding stalled digging.
 
 # Condition signs restored — 2026-10-28
 
-Remaining: one hosted review, exact source and merged CI, deployment, live clean-release verification and worktree cleanup. Adam accepts game feel separately.
+Remaining: one hosted review, exact source and merged CI, deployment, live clean-release verification and worktree cleanup. The owner accepts game feel separately.
 
 The person panel again uses HF host-inspected body state and perceived needs, with an explicit approximate-reading label and Warren's pre-port phrases. Fatigue and sleepiness affect lean and stride; active injuries add the shoulder mark. Journal injury evidence stays historical. No numbers, narration fallback, gameplay switch, dependency or simulation/replay change is added. The design decision supersedes the earlier unavailable-condition policy under the owner's voice-restoration brief.
 
 # Held follow-through composed on HF4 — 2026-10-28
 
-Remaining: final normal lane, signed source, one hosted Codex review, exact source and merged CI, normal deployment, live release/assets and phone/wide verification, then cleanup. Adam accepts game feel separately. This entry describes the candidate, not a completed delivery.
+Remaining: final normal lane, signed source, one hosted Codex review, exact source and merged CI, normal deployment, live release/assets and phone/wide verification, then cleanup. The owner accepts game feel separately. This entry describes the candidate, not a completed delivery.
 
 Maryam’s retained wooden-ring offer now leads to one optional exercise. HF chooses whether she participates. Actual travel and a full half hour at the hearth precede one crossing becoming slack or cinched. The ring stays threaded on the closed loop. No gift, skill, duty, expertise or agreement is awarded. Danger or withdrawal can interrupt it. Public attended observation establishes that she observed the result. The exercise remains in complete native and downloaded files and replays; shared publication refuses because the published portable contract cannot carry the prop.
 
@@ -142,7 +142,7 @@ Missing input, owner and checkpoint: meeting Ada needs a maintained shared cast 
 
 # HF4 taste fixes — 2026-10-28
 
-Remaining: signed source, one hosted review, exact source and merged CI, deployment, live release verification and cleanup. Adam accepts game feel separately.
+Remaining: signed source, one hosted review, exact source and merged CI, deployment, live release verification and cleanup. The owner accepts game feel separately.
 
 Old hills stay downloadable from the title before the existing replacement confirmation. The download preserves the stored object without loading, migrating or adding current-version fields. File refusals use plain English, with diagnostic detail in collapsed Debug.
 
@@ -154,15 +154,15 @@ Browser controls cover a six-person shelf, old-save refusal, exact old-object do
 
 # Shared people readiness — 2026-10-28
 
-The current published graph is HF 4.8.1, client 0.5.7 and kit 0.5.24. Each shared claim, checkpoint and terminal write checks the client peer gate before any projection or write. All six Warren roles are currently blocked because no peer is certified; fresh hills name skipped people and start locally without changing their shared heads. Eligible roles use the retained bridge and shelf CAS. Recheck peer certification by 2026-11-03. Saves from another HF version are refused and preserved. Adam accepts feel separately.
+The current published graph is HF 4.8.1, client 0.5.7 and kit 0.5.24. Each shared claim, checkpoint and terminal write checks the client peer gate before any projection or write. All six Warren roles are currently blocked because no peer is certified; fresh hills name skipped people and start locally without changing their shared heads. Eligible roles use the retained bridge and shelf CAS. Recheck peer certification by 2026-11-03. Saves from another HF version are refused and preserved. The owner accepts feel separately.
 
 # Shared people safety — 2026-10-28
 
-HF 4.8.0, client 0.5.5 and kit 0.5.23 form the current compatible graph. Client 0.5.6 supplies the per-person write gate but kit 0.5.23 excludes it. Until a compatible kit is published and integrated, nonempty shelves refuse new hills, empty shelves start local hills without claims, and checkpoints cannot write. Existing local hills and shelf records are preserved; saves from another HF version are refused rather than migrated. Revisit on 2026-10-29 or earlier on release; recheck peer certification by 2026-11-03. Adam accepts feel separately.
+HF 4.8.0, client 0.5.5 and kit 0.5.23 form the current compatible graph. Client 0.5.6 supplies the per-person write gate but kit 0.5.23 excludes it. Until a compatible kit is published and integrated, nonempty shelves refuse new hills, empty shelves start local hills without claims, and checkpoints cannot write. Existing local hills and shelf records are preserved; saves from another HF version are refused rather than migrated. Revisit on 2026-10-29 or earlier on release; recheck peer certification by 2026-11-03. The owner accepts feel separately.
 
 # HF4 candidate resumed — 2026-10-28
 
-Remaining: full lane, signed source, one hosted review, exact source and merged CI, deployment and cleanup. Adam accepts feel separately.
+Remaining: full lane, signed source, one hosted review, exact source and merged CI, deployment and cleanup. The owner accepts feel separately.
 
 The historical target was published HF 4.7.0 with immutable client 0.5.3 / kit 0.5.21; the entry above supersedes it. Release SHA256 values were verified. Production remains HF3 until delivery.
 
@@ -182,7 +182,7 @@ One public HF call runs per simulation frame. Atomic overruns remain possible; t
 
 # Public gameplay audit — 2026-10-27
 
-Remaining: final lane, signed commit, PR and exact CI; merge, deploy and live release verification remain separate. Adam accepts game feel by playing.
+Remaining: final lane, signed commit, PR and exact CI; merge, deploy and live release verification remain separate. The owner accepts game feel by playing.
 
 The ordinary game menu offers Download this run. It is disabled when no hill is active; it does not silently load a saved hill. Debug remains collapsed beside Lab privacy and contains status. Feedback has its own collapsed Debug beside privacy. Fresh hills claim supported shared people automatically; local resumes retain their recorded people. Cast controls remain on the central shelf. Begin uses rules 0.7.0 with warren-rest/2.
 
@@ -229,7 +229,7 @@ candidate. Then run the normal lane immediately before the signed source commit,
 open the PR, verify exact source CI and wait for root to merge. A fresh clean
 main worktree must verify exact main CI, deploy normally, check live release and
 assets at 360×690 and 1280×800, then clean up. This candidate is not deployed.
-Adam accepts game feel by playing; readiness review is targeted for 2026-11-03.
+The owner accepts game feel by playing; readiness review is targeted for 2026-11-03.
 No whole Warren completion or player acceptance is claimed.
 
 ## Source authority
@@ -290,7 +290,7 @@ continuation F1189; real newcomer exchanges and Ada's actual actor contract
 F649/F655/F1200; contextual replies to heard refusals; Yusuf's stopping-line
 planning context F1193; invitation-answer notice F1192; other actual event-watch
 coverage F1199; all remaining uncovered clauses. These remain engineering work.
-F199 automatic widening versus fixed working camera remains Adam's actual
+F199 automatic widening versus fixed working camera remains the owner's actual
 2026-11-03 decision; the fixed view and deliberate Fit hill remain.
 
 No player round, panel, retest, provider/model call or owner browser action belongs

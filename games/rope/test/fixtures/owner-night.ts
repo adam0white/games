@@ -1,4 +1,4 @@
-// Minimal input log from owner run r-4sha5x28jz. The private export stays outside this repo.
+// Minimal input log from owner run rope-owner-run-1. The private export stays outside this repo.
 import type { Input } from '../../src/sim/climb.ts';
 
 export const ownerNight = {

@@ -1,6 +1,6 @@
 # Owner improvements, 2026-10-20
 
-Scope: owner run `r-yzbd6wq2da`; acceptance is the three requested changes deployed at the pushed commit with `dirty: false`. Adam accepts the game by playing it (see design.md). Work stays on the current branch as requested.
+Scope: owner run `warren-owner-run-1`; acceptance is the three requested changes deployed at the pushed commit with `dirty: false`. The owner accepts the game by playing it (see design.md). Work stays on the current branch as requested.
 
 1. Reproduce the private replay with `replay(seed, inputs, minute)` and compare its fingerprint. Capture the existing layout at 360×780, 412×891 and 1440×900.
 2. Add failing regression tests for viewport fit with privacy controls closed and open, camera growth and manual control, and truthful progress guidance.

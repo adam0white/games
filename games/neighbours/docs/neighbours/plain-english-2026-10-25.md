@@ -1,6 +1,6 @@
 # Plain-English source rewrite, 25 October 2026
 
-Remaining: Adam accepts the game's feel. Published HF narration and shared package text are separate work. Before the feedback-package rebase, a localhost ordinary fresh-entry attempt timed out; the successful rendered session explicitly selected local mode. This is not evidence that shared cast admission succeeds.
+Remaining: the owner accepts the game's feel. Published HF narration and shared package text are separate work. Before the feedback-package rebase, a localhost ordinary fresh-entry attempt timed out; the successful rendered session explicitly selected local mode. This is not evidence that shared cast admission succeeds.
 
 The owner requested the same source rewrite used in the Pass pilot. The game keeps Alder Quay, its names, circumstances, quantities and difficulty. Source prose replaces fragments, compressed idioms and unexplained work terms with complete, literal sentences. Short labels remain short. No dependency, physical rule, action ID, event kind, policy or quantity changed.
 
@@ -26,7 +26,7 @@ One independent Codex reviewer checked mechanics, string comparisons, every lega
 
 A real 600.005-second Python/WASM browser session produced 497 distinct rendered/accessible lines and completed a paid hour with Nora's actual two-coin receipt. It used ordinary controls after explicitly disabling cross-game continuity in the lab setup. No browser clock mocking was used. The 175 DOM captures (not screenshots) and final targeted checks kept document dimensions equal to 360×690 and 1280×800. They found no horizontal text/control overflow or page errors. Only the final phone/desktop screenshot pair is retained. Final status-sentence punctuation was rechecked after the session found doubled periods. Distinct event lines from all three complete headless runs are retained alongside the screen dump.
 
-The automated reading scan is a source heuristic, not a reading-grade or player-acceptance measure. Source review and actual rendered reading are the acceptance evidence for this bounded rewrite; Adam's feel acceptance remains separate.
+The automated reading scan is a source heuristic, not a reading-grade or player-acceptance measure. Source review and actual rendered reading are the acceptance evidence for this bounded rewrite; the owner's feel acceptance remains separate.
 
 ## Recorded evidence
 

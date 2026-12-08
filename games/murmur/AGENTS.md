@@ -2,7 +2,7 @@
 
 # Murmur delivery
 
-Current upkeep, 2026-11-05: HF 4.17 source and replay shipped in PR19; live release 7ab344bf is clean. Adam’s fiction acceptance remains open; recheck on 2026-11-12 because his play and judgment have not been recorded. Cross-game transfer is outside this upkeep scope. Earlier dated delivery directions below remain historical.
+Current upkeep, 2026-11-05: HF 4.17 source and replay shipped in PR19; live release 7ab344bf is clean. The owner’s fiction acceptance remains open; recheck on 2026-11-12 because his play and judgment have not been recorded. Cross-game transfer is outside this upkeep scope. Earlier dated delivery directions below remain historical.
 
 Use shared Node 26.12.0 from `.node-version` / `.nvmrc` and pnpm 12.16.1 with /opt/homebrew/bin first on PATH. Work in one managed isolated worktree. Before each commit run `npm run check:lane` directly. Deploy through the monorepo root `pnpm deploy` command. These commands do not acquire the shared suite lock. Sign commits and include `Co-Authored-By: Codex <noreply@openai.com>`.
 
@@ -12,7 +12,7 @@ The pre-existing third-week and separate outcomes story routes use these same cu
 
 Recording links play automatically under the single menu recording switch (owner2026-10-23). Do not restore per-person recording consent or recording-epoch publication RPCs. Character analysis keeps its separate opt-in. Preserve first-visit notice layout, DNT/GPC switch behavior and optional feedback sharing.
 
-Done means signed main, exact green CI, normal deployment, matching clean live release, one independent correctness/game-design review and genuine cross-origin source→target proof at360×690 and 1280×800. Adam accepts the fiction by playing; owner acceptance remains open; recheck 2026-11-12 because his play and judgment have not been recorded (the prior 2026-11-03 target passed). Current delivery receipts and remaining acceptance are in ~/code/.lab-scratch/cast/murmur.md. Ledger proposals go murmur-ledger.md there; do not edit the central HF ledger.
+Done means signed main, exact green CI, normal deployment, matching clean live release, one independent correctness/game-design review and genuine cross-origin source→target proof at360×690 and 1280×800. The owner accepts the fiction by playing; owner acceptance remains open; recheck 2026-11-12 because his play and judgment have not been recorded (the prior 2026-11-03 target passed). Current delivery receipts and remaining acceptance are in ~/code/.lab-scratch/cast/murmur.md. Ledger proposals go murmur-ledger.md there; do not edit the central HF ledger.
 
 Follow [the plain-English rules](docs/lab/plain-english.md) for player-facing copy. Display rewrites must preserve simulation data and deterministic replay. Every gameplay feature is public. Cross-game people carry over automatically through the central shelf, which owns cast controls. Only diagnostics belong in the collapsed Debug item beside Lab privacy. No query-string feature flags.
 

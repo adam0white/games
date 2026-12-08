@@ -8,4 +8,4 @@ Keep diagnostic controls behind exactly `?lab=1`. Recording is one menu switch. 
 
 The frozen reading checker flags source strings, including retained replay narration, internal messages and projection match keys. Counts are heuristics, not a reading grade or a rendered-text score. Review scenes, alternate replies and error paths as well.
 
-Technical verification ends this delivery task. Adam separately accepts the game's feel and readiness. Friends' playtests and Show HN remain paused. No new playtest round is part of this change.
+Technical verification ends this delivery task. The owner separately accepts the game's feel and readiness. Friends' playtests and Show HN remain paused. No new playtest round is part of this change.

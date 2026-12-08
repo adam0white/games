@@ -6,17 +6,17 @@ Remaining: finish and pass current game and shared checks, review the source and
 
 ## Upkeep follow-up — 2026-11-05
 
-Remaining: integrate open Clarity work, qualify HF 4.17 replay and release, and obtain Adam's readiness judgment. Recheck F-2509 on 2026-11-12: the delivered bathroom drawing did not reproduce Sonia's historical phone-label cause or establish her judgment. Recheck the current public modified-learner verdict and same-tester return on 2026-11-12: neither was observed in the bounded controls and player rounds remain paused. Recheck shared attention and obligation contracts on 2026-11-12: their generic HF owner must establish the missing authority-bound evidence and reassignment semantics. F-2510 retains its 2026-11-10 recheck. Dates are engineering follow-ups, not appointments. Historical receipts below remain unchanged.
+Remaining: integrate open Clarity work, qualify HF 4.17 replay and release, and obtain the owner's readiness judgment. Recheck F-2509 on 2026-11-12: the delivered bathroom drawing did not reproduce Sonia's historical phone-label cause or establish her judgment. Recheck the current public modified-learner verdict and same-tester return on 2026-11-12: neither was observed in the bounded controls and player rounds remain paused. Recheck shared attention and obligation contracts on 2026-11-12: their generic HF owner must establish the missing authority-bound evidence and reassignment semantics. F-2510 retains its 2026-11-10 recheck. Dates are engineering follow-ups, not appointments. Historical receipts below remain unchanged.
 
 # Week-two production evidence — 2026-11-03
 
-Remaining: F-2510’s historical cause, whole-week success and player acceptance remain open, with a 2026-11-10 recheck while player rounds are paused. Other Pass Deferred asks and Adam’s readiness acceptance remain separate.
+Remaining: F-2510’s historical cause, whole-week success and player acceptance remain open, with a 2026-11-10 recheck while player rounds are paused. Other Pass Deferred asks and the owner’s readiness acceptance remain separate.
 
 [The fixed-seed technical control](docs/lab/week-two-control-2026-11-03.md) records a real first-week-two flatbread portion after one noninsistent Selim oven ask and actual assent. Complete host replay and native verification of all 7,177 transactions passed. All 61 inputs and a bounded receipt are archived; the complete private exports remain preserved. This documentation changes no gameplay, dependency or deployment. Older checkpoints below are historical; the bathroom drawing is already delivered as ec912438.
 
 # Bathroom drawing qualification — 2026-11-03
 
-Remaining: signed source, exact independent Codex review, green CI, integration, normal deployment and live checks. Adam accepts readiness. F-2509 remains open for Sonia's historical phone-label cause and player judgment, target2026-11-03.
+Remaining: signed source, exact independent Codex review, green CI, integration, normal deployment and live checks. The owner accepts readiness. F-2509 remains open for Sonia's historical phone-label cause and player judgment, target2026-11-03.
 
 Only current pass@20 rendering changes. A labelled bathroom has its own drawing position between the storeroom and back door. The figure and short speech bubbles share one pure position lookup. Toilet figures use x250; the yard/back door stays x318. Other editions keep their existing coordinates and drawing branches. The existing Said at prefix is unchanged. No simulation, saved words, native activity, time, faith or difficulty changed. The early candidate left bubbles on the old lookup; source review found and corrected that before qualification. The actual cut has no short speech bubble, so this is not a runtime bubble witness.
 
@@ -26,7 +26,7 @@ Past-speech PR23 already delivered signed096ede55ffc3365c544b7245551ce63556a4086
 
 # Past-speech caption qualification — 2026-11-03
 
-Remaining: signed commit, exact independent Codex review, green CI, integration, normal deployment and live checks. Adam accepts readiness. F-2509 remains open for historical cause, diagram placement and player judgment, target 2026-11-03.
+Remaining: signed commit, exact independent Codex review, green CI, integration, normal deployment and live checks. The owner accepts readiness. F-2509 remains open for historical cause, diagram placement and player judgment, target 2026-11-03.
 
 Current pass@20 actor captions now say “Said at” before the existing speech time. Actual words, narrator captions, other editions and all simulation behavior remain unchanged. A current public-export trace found native, accepted host and projected activity IDs agree at Dilek’s 18:21 explanation and 18:34 bathroom activity. At 18:34 a staffing card takes priority over a pending phone request. This does not reproduce Sonia’s historical seed or prove a phone-label bug fixed.
 
@@ -36,7 +36,7 @@ Earlier candidates below are historical. Flatbread PR22 delivered signed32c8f79 
 
 # Flatbread stock wording — 2026-11-03
 
-Remaining: signed commit, exact independent review, green CI, integration, normal deployment and live checks. Adam accepts readiness. F-2510 flatbread wording is qualified locally; it is not delivered yet.
+Remaining: signed commit, exact independent review, green CI, integration, normal deployment and live checks. The owner accepts readiness. F-2510 flatbread wording is qualified locally; it is not delivered yet.
 
 Only current pass@20 service copy changes. The stock panel explains flatbread is food baked in the oven for tables and labels the value as portions left to prepare. Other editions retain their exact prior string. The value is oven ingredient stock; zero does not count ready food. Week 1 has no oven menu; week 2 introduces it. No simulation, timing, faith or legacy behavior changed.
 
@@ -44,7 +44,7 @@ Normal Node26 check:lane and build passed. A private automated project smoke use
 
 ## What remains — 2026-11-02
 
-Other Deferred asks remain open. The coupled prayer and running ordinary review witness remains open, with a target of 2026-11-03. Player judgment and Adam's acceptance of game readiness remain. Friends' playtests and Show HN remain paused. No new player round was run.
+Other Deferred asks remain open. The coupled prayer and running ordinary review witness remains open, with a target of 2026-11-03. Player judgment and the owner's acceptance of game readiness remain. Friends' playtests and Show HN remain paused. No new player round was run.
 
 ## F-2507 interval and rush wording delivered — 2026-11-02
 
@@ -60,13 +60,13 @@ Signed source [b61b555737f71f40acee43d6e55f564c20a17427](https://github.com/adam
 
 The automated project live smoke passed in 16.564 seconds with zero page errors. It covered a native mobile tap at 360 x 690 and desktop at 1280 x 800: fresh New game, saved pause, full native Replay, download, reload and Resume, native Replay, public Debug import through the file chooser and confirmation, and native Replay again. Two current exports were 1,003,118 and 1,003,146 bytes; root verified their hashes. Root also verified that all 14 sampled IDs were gone and all 270 source hashes matched. The smoke used fresh fictional test profiles, DNT 1, no POST or Feedback, and no screenshots. The first harness attempt blocked a functional identity frame GET. Allowing the source-backed public GET to the identity endpoint and assets let New game pass; no production patch or authentication bypass was used. The existing default Chrome extension inventory did not return, so no interactive check is claimed.
 
-The smoke covers opening, saving and replay, not a full Sunday or service journey. The earlier 17 native controls and nine save and wording cases retain their prior runtime bindings. Green current full native CI is not a new playtest. The one Monday recovery comparison remains a single technical scenario: 240 in actual till receipts and 6 served versus 200 and 5. It does not establish general success, undo, or override of refusal. Unknown same-opening collisions still fail closed and leave the game unsaved. There is no cross-tab, eviction or external backup guarantee. Current new games use the single 4.x behavior without an opt-in. Faith and game behavior remain intact. Adam accepts feel separately from these technical checks.
+The smoke covers opening, saving and replay, not a full Sunday or service journey. The earlier 17 native controls and nine save and wording cases retain their prior runtime bindings. Green current full native CI is not a new playtest. The one Monday recovery comparison remains a single technical scenario: 240 in actual till receipts and 6 served versus 200 and 5. It does not establish general success, undo, or override of refusal. Unknown same-opening collisions still fail closed and leave the game unsaved. There is no cross-tab, eviction or external backup guarantee. Current new games use the single 4.x behavior without an opt-in. Faith and game behavior remain intact. The owner accepts feel separately from these technical checks.
 
 The candidate checkpoints immediately below are historical. This documentation-only update does not require an app redeploy.
 
 ## Save custody correction — 2026-11-02 (historical candidate)
 
-Remaining: normal lane/build, signed follow-up, independent review at its exact SHA, green source/target CI, deployment and live checks. Adam accepts readiness. The existing managed worktree stays under RESUME.
+Remaining: normal lane/build, signed follow-up, independent review at its exact SHA, green source/target CI, deployment and live checks. The owner accepts readiness. The existing managed worktree stays under RESUME.
 
 Review of signed2a4b313 found that failed-Resume custody was lost after another reload. The causal browser control reproduced loss of the original raw journal after a confirmed different-lineage New game. Custody now defaults to retaining an unknown stored head. Only an exact lineage/digest/ordinal/time head successfully resumed or atomically committed in this page may be replaced without retention. Failed reads and failed Resume clear that validation. The opaque journal cursor and storage schema are unchanged.
 
@@ -76,7 +76,7 @@ The blanket-retention intermediate candidate was rejected because it blocked val
 
 ## Combined candidate — 2026-11-02 (historical)
 
-Remaining: signed follow-up source, exact independent Codex review, green source/target CI, normal deployment and live checks. Adam accepts readiness. Friends and Show HN remain paused. The RESUME instruction retains the existing managed worktree.
+Remaining: signed follow-up source, exact independent Codex review, green source/target CI, normal deployment and live checks. The owner accepts readiness. Friends and Show HN remain paused. The RESUME instruction retains the existing managed worktree.
 
 Application files remain byte-identical to signed7564955550483820757835a3fd7240e45c104516. The follow-up corrects native test premises and records their scope. The normal lane passes with24 existing lint warnings; all17 focused controls pass on the current candidate. The prior ten save/wording/full-night browser controls cover the unchanged application bytes; no new browser result is claimed here.
 
@@ -90,7 +90,7 @@ The recovery guidance still has one preregistered Monday comparison:6 served/240
 
 ## Earlier correction checkpoint — 2026-11-02 (historical)
 
-Remaining: prove a physical F-2502 recovery route, implement only supported UI, run the combined normal lane and exact independent review, obtain signed source/target CI and deployment/live checks. Adam accepts readiness. Current candidates are uncommitted.
+Remaining: prove a physical F-2502 recovery route, implement only supported UI, run the combined normal lane and exact independent review, obtain signed source/target CI and deployment/live checks. The owner accepts readiness. Current candidates are uncommitted.
 
 F-2500 now passes three prepared browser controls: a journal read failure blocks replacement; a failed Resume preserves the original journal and raw chunks across confirmed replacement; an aborted replacement transaction preserves both stores. The read-error path does not treat an unknown save as empty. The existing atomic transaction and collision refusal remain. Equal-opening collision may leave a fresh game unsaved; that is not a proven usable new-save outcome. F-2505's earlier six controls and lane pass remain separate and preserved.
 
@@ -116,23 +116,23 @@ Second retest asks F-2496–F-2510 (panel on 288b2fda, 2026-10-31) are recorded 
 
 Dated follow-up, 2026-10-31 (coordinator ruling 09:24Z): the Deferred section also records an unranked entry for Maya's phone "talk another time" button ("does nothing I could see"; no F number, not rated blocking), moves F-2500 and F-2502 to 2026-11-03, gives F-2497 a reason for 2026-11-10, and puts F-2505 first in line for 2026-11-03. Fifteen asks stay. This is still not a no-new-blocker finding, a fix or owner acceptance. Chronology: PR16 merged as 9879d70 before the required Opus or coordinator clearance of that exact commit. A later Opus read and green main CI do not undo that. Documentation only: nothing here is bundled into the app (`public/release.json` stamps only the commit hash at build time), so no deployment is required for this text.
 
-The retest used the deployed clean288b2fda/HF4.12 build. The earlier release checkpoint below records the pre-delivery state; its old live pin and pending gates are historical. Technical runtime proofs and Adam's readiness decision stay separate from this player-loop record.
+The retest used the deployed clean288b2fda/HF4.12 build. The earlier release checkpoint below records the pre-delivery state; its old live pin and pending gates are historical. Technical runtime proofs and the owner's readiness decision stay separate from this player-loop record.
 
 ## Earlier release checkpoint — 2026-10-31 (historical)
 
-Remaining: final exact-source clearance and hosted CI, exact merged-main CI, normal deployment, live checks and same-player retest. Adam decides pacing and absence on 2026-11-03. Live remains b6e919a; the later source changes are not deployed.
+Remaining: final exact-source clearance and hosted CI, exact merged-main CI, normal deployment, live checks and same-player retest. The owner decides pacing and absence on 2026-11-03. Live remains b6e919a; the later source changes are not deployed.
 
 PR13 source65cfe9454e38cbd2c014e8a00e18718363feb27d had exact Codex/Opus clearance and green source CI, then merged768adae57a3bfc2242b618a9fa86eb5ff48b125e. Main CI timed out twice. PR14 final source713da9d9370a24e9eff7455beffdce3fc7550c65 had exact Codex/Opus clearance and green source CI41161646232, then merged92ab3b5452824d87211169772cf46b287e731111. Its main CI41162697999 failed because the historical-native grill test ran120296ms against its120000ms cap. No retry was used for that failure.
 
 Under the owner's2026-10-31 ruling allowing redundant tests to be cut, signedfc4ad998e754e2ce5b970a8ac508469f6f9be3a5 keeps one genuine historical cold restore, the same two ordinary requests, six steps, every no-credit behavior assertion and one final full-prefix-plus-suffix HF verification. The duplicate restore, duplicate steps, historical twin-state equality and duplicate initial/twin verifies were removed. The dedicated current replay/cold-restore control is unchanged. The historical unit is not a current public modified witness; that witness remains unobserved, review2026-11-03. The120000ms cap, fixtures, shards and product code are unchanged. Exact shrink bodies have independent Codex CLEAR and Opus CLEAR atfc4ad998; local focused7/7 and lane0 do not establish hosted CI or delivery. This successor changes only this release checkpoint; its exact clearance and CI remain gates.
 
-Earlier candidate notes below record the state when written. Their unsigned/uncommitted status does not describe later signed or merged work. Technical delivery, same-player retest and Adam's readiness acceptance are separate.
+Earlier candidate notes below record the state when written. Their unsigned/uncommitted status does not describe later signed or merged work. Technical delivery, same-player retest and the owner's readiness acceptance are separate.
 
 ## Earlier candidate notes (historical)
 
 ## LIGHT fixes candidate — 2026-10-30 (uncommitted)
 
-Branch `gd-pass-light-fixes1030` on b6e919a, HF4.12.0, client 0.5.12 / kit 0.5.29. Candidate only: not signed, not delivered. It covers F-2166 (partly), F-2167, F-2168, F-2169, F-2172 (note) and F-2175 (CSS, unverified visually). It makes pass@20 the only new-game edition; pass@19 refuses clearly and originals stay stored. The per-ask status, owners and dates are in the “LIGHT retest asks” section of `docs/design.md`. This candidate changes pacing: the five-minute review keeps a cook’s own running activity, and bathroom and prayer visits are no longer cut. One bounded comparison (seeds 7, 42, 99, Monday, every question answered “leave it empty”) showed more served, fewer walkouts and fewer empty minutes than b6e919a; see `docs/design.md`. Difficulty is not claimed unchanged; Adam decides on 2026-11-03. Follow-up 2026-10-31: the status line keeps other empty stations alongside a left-empty answer, the early-table warning names the time the station actually empties, and CI runs three native shards. Open engineering: live checks for F-2173, F-2174, F-2175, F-2176 and the F-2166/F-2167/F-2168/F-2172 displays. F-2166 question counts are not closure and Adam decides the absence policy on 2026-11-03. Independent body review of the 41 bodies is CLEAR; the signed SHA, Opus CLEAR, exact CI, deployment and owner-size browser checks remain. Evidence: `~/code/.lab-scratch/games-deferred/pass-light-fixes/`.
+Branch `gd-pass-light-fixes1030` on b6e919a, HF4.12.0, client 0.5.12 / kit 0.5.29. Candidate only: not signed, not delivered. It covers F-2166 (partly), F-2167, F-2168, F-2169, F-2172 (note) and F-2175 (CSS, unverified visually). It makes pass@20 the only new-game edition; pass@19 refuses clearly and originals stay stored. The per-ask status, owners and dates are in the “LIGHT retest asks” section of `docs/design.md`. This candidate changes pacing: the five-minute review keeps a cook’s own running activity, and bathroom and prayer visits are no longer cut. One bounded comparison (seeds 7, 42, 99, Monday, every question answered “leave it empty”) showed more served, fewer walkouts and fewer empty minutes than b6e919a; see `docs/design.md`. Difficulty is not claimed unchanged; the owner decides on 2026-11-03. Follow-up 2026-10-31: the status line keeps other empty stations alongside a left-empty answer, the early-table warning names the time the station actually empties, and CI runs three native shards. Open engineering: live checks for F-2173, F-2174, F-2175, F-2176 and the F-2166/F-2167/F-2168/F-2172 displays. F-2166 question counts are not closure and the owner decides the absence policy on 2026-11-03. Independent body review of the 41 bodies is CLEAR; the signed SHA, Opus CLEAR, exact CI, deployment and owner-size browser checks remain. Evidence: `~/code/.lab-scratch/games-deferred/pass-light-fixes/`.
 
 ## Current-file comparator repair candidate — 2026-10-30
 
@@ -150,7 +150,7 @@ Uncommitted candidate in `gd-reader-pass1030`; director owns review/integration/
 
 ## Remaining panel source — 2026-10-29
 
-What remains: independent recheck, exact source CI and ROOT integration/main CI/normal fresh managed deployment/live controls/cleanup. Adam/eligible player acceptance and the same-tester retest remain paused, review 2026-11-03. This source increment runs no player rounds or screenshots.
+What remains: independent recheck, exact source CI and ROOT integration/main CI/normal fresh managed deployment/live controls/cleanup. The owner/eligible player acceptance and the same-tester retest remain paused, review 2026-11-03. This source increment runs no player rounds or screenshots.
 
 ROOT delivered the prior bounded host batch in f34b437 (PR7); exact source CI40829839136 attempt2 passed473 tests, exact main CI40838774222 and normal deploy dc6740ba have the parent receipt in `~/code/.lab-scratch/games-deferred/recovery-pass-delivery-report.md`. Its local full cold/native proof and eight actual direct live pointer/export cases are separate scopes. That delivery did not disposition every literal panel clause; the one-PR target was missed and disclosed.
 
@@ -158,14 +158,14 @@ Current remainder source covers F1960–65/1969: actual station-gap warnings and
 
 F1966 Feedback prefill/edit/change/clear and F1967 native Resume already exist. F1968 has actual private invitation/heard-source/room/clearing routes; availability cannot establish Tessa’s satisfaction. Earlier Deferred resignation, guest replies, wedding supply failure and hire voice are implemented mechanisms in the current kitchen; old opt-in candidate headings below are historical, not a second current engine. Original tester reports remain verbatim. Complete literal GDI/GDR/GDL/panel and ranked-ask/conditional-return dispositions, contracts and dates are recorded in `recovery-pass-remainder-literal-rowmap.json` in the scratch directory. Root alone changes canonical inventory/ledger.
 
-A source-gated three-minute Selim grill-guidance request now uses existing cooks, actual waiting food and separate ordinary learner job choices. Completion and actual food work record bounded practice; this does not complete the whole-station horizon or award competence. Current 4.12 controls observed a deferred learner decision without food credit. The modified-learner case is covered only by a labelled historical-native unit test; the current public modified verdict is unobserved (review 2026-11-03). An actual refused verdict was not observed in the bounded controls; Adam’s readiness and the same-tester retest remain separate, review 2026-11-03.
+A source-gated three-minute Selim grill-guidance request now uses existing cooks, actual waiting food and separate ordinary learner job choices. Completion and actual food work record bounded practice; this does not complete the whole-station horizon or award competence. Current 4.12 controls observed a deferred learner decision without food credit. The modified-learner case is covered only by a labelled historical-native unit test; the current public modified verdict is unobserved (review 2026-11-03). An actual refused verdict was not observed in the bounded controls; the owner’s readiness and the same-tester retest remain separate, review 2026-11-03.
 
 Voice evidence API availability is real, but authority-bound public experienced-felt/outcome-to-request data remains unavailable. All/HF4 director owns that contract; Pass owns stable host linkage/adoption, check2026-10-30. Shared obligation/satisfier/reassignment and generic attention semantics remain All/HF4 dependencies, check2026-11-03; preserve last-cook convention and no arbitrary click cap. HF 4.12 is adopted in this integration. No body/mood/grant/words/private-state inference supplies felt. Current graph is 4.12.0/0.5.12/0.5.29 with one HF4 public behavior and original-preserving clear refusal for unsupported saves.
 
 
 ## HF 4.12 adoption — 2026-10-29
 
-This adoption was delivered at dc3; the current panel integration still needs its own gates. Adam accepts game readiness separately. Delivery receipt: `~/code/.lab-scratch/codex/pass-hf412.md`.
+This adoption was delivered at dc3; the current panel integration still needs its own gates. The owner accepts game readiness separately. Delivery receipt: `~/code/.lab-scratch/codex/pass-hf412.md`.
 
 Current graph: published HF 4.12.0, immutable client 0.5.12 and kit 0.5.29. Read upstream CHANGELOG from the actual current pin 4.8.1 through 4.12.0. New runs remain pass@19. Accepted history inspection uses `readRunHistory`; full native exports remain complete archive format 7. Native autosave uses HF's append-only journal with a matching host snapshot, chunks and committed head in one IndexedDB transaction. The cursor advances only after storage succeeds. Recovery executes the full journal. Each write appends only new chunks. Recovery still reads and executes the full history; no constant-cost recovery is claimed. An aborted transaction preserves the previous save and can retry from its committed cursor.
 
@@ -180,7 +180,7 @@ Hosted review is waived by coordinator ruling 2026-10-29T09:25Z. This task runs 
 
 ## Current host follow-through — 2026-10-29
 
-Historical source-freeze note: this bounded batch was subsequently delivered by ROOT in f34b437; the new remainder above has its own outstanding gates. Source controls are not delivery. Adam accepts readiness separately; owner/player retests remain paused, review 2026-11-03. No player round, friends' playtest or Show HN was run.
+Historical source-freeze note: this bounded batch was subsequently delivered by ROOT in f34b437; the new remainder above has its own outstanding gates. Source controls are not delivery. The owner accepts readiness separately; owner/player retests remain paused, review 2026-11-03. No player round, friends' playtest or Show HN was run.
 
 This historical batch used HF4.8.1, client0.5.7 and kit0.5.24. Current 4.12 saves use the journal and older engine saves refuse while their originals remain stored. Historical engines remain replay-test dependencies, not an alternate current engine or public selector.
 
@@ -197,7 +197,7 @@ Plan and current source/QA/review/delivery receipts: `~/code/.lab-scratch/games-
 
 The `pass@19` source uses HF 4.7.0, lab-client 0.5.3 and lab-kit 0.5.21. A none-policy game reached an ending and its complete export matched both cold restore and host replay; HF replay verified the archive. Earlier editions retain the HF 3 runtime. HF 3 shelf passports refuse before claim and remain available as source files. Ordinary request answers do not create promise evidence or directly adjust advising-voice trust in the new edition.
 
-Delivery requires the lane, review, signed source, exact CI and deployment. Adam accepts game readiness separately. A real cross-game shelf journey remains unverified.
+Delivery requires the lane, review, signed source, exact CI and deployment. The owner accepts game readiness separately. A real cross-game shelf journey remains unverified.
 
 ## Early-service retest fix — 2026-10-27
 
@@ -213,13 +213,13 @@ service; the focused controls take an offer and verify its retained answer.
 
 Technical done for this increment is focused simulation/replay tests, headless Monday
 zero-input control, independent review, signed source, exact green CI, clean managed
-deployment and live release verification. Adam accepts readiness at the 2026-11-03
+deployment and live release verification. The owner accepts readiness at the 2026-11-03
 retest. Delivery evidence: `~/code/.lab-scratch/codex/pass-1956.md`.
 
 
 ## Panel fix cycle — 2026-10-27
 
-What remains: the owner deferred new playtests and panel runs. A same-tester retest and Adam’s game-readiness acceptance remain open for review on 2026-11-03. Smaller panel asks F-1960–F-1969 keep their dates in docs/design.md.
+What remains: the owner deferred new playtests and panel runs. A same-tester retest and the owner’s game-readiness acceptance remain open for review on 2026-11-03. Smaller panel asks F-1960–F-1969 keep their dates in docs/design.md.
 
 The technical delivery artifact is pass@17 deployed from signed source, exact green CI and a clean release manifest. New ordinary games use pass@17 with automatic cast carryover. Earlier notebooks replay their own edition. F-1953–F-1959 cover visible private answers and disabled reasons, closing choice/outcome accounts, a seeded first-night request around 18:30, actual order payments as earned, no-cover pacing, individual cook replies and explicit cover choices. Weekly targets and normal patience remain unchanged.
 
@@ -231,7 +231,7 @@ The dependency configuration uses pnpm 12.14.0 and shared Node 26.12.0. Install 
 
 ## What remains — 2026-10-25
 
-Adam accepts game readiness and the cast’s effect on play. Owner review is scheduled for 2026-11-03. Technical delivery does not establish that acceptance. Games-deferred owns design, People and Information gameplay panels, and finite receiver work. Friends’ playtests and Show HN stay paused. Director-run lab-panel rounds on HF3 builds are allowed; this documentation task runs no rounds.
+The owner accepts game readiness and the cast’s effect on play. Owner review is scheduled for 2026-11-03. Technical delivery does not establish that acceptance. Games-deferred owns design, People and Information gameplay panels, and finite receiver work. Friends’ playtests and Show HN stay paused. Director-run lab-panel rounds on HF3 builds are allowed; this documentation task runs no rounds.
 
 ## Current SDK source — 2026-10-26
 
@@ -258,7 +258,7 @@ mirror process and task tabs were cleaned up; the viewport was reset.
 The original 120/121 UI result and partly unexplained 354px scroll remain historical.
 The final test fixture used fixed seed 7 and waited for fonts to be ready. That fixture
 correction was not a product font fix and proves no all-seed result. Actual recording-on
-chunks, a real server receipt, network persistence, human ownership and Adam’s
+chunks, a real server receipt, network persistence, human ownership and the owner’s
 readiness acceptance remain unproved. This root-docs update requires its own signed
 commit and exact CI, with no app deployment.
 
@@ -300,7 +300,7 @@ The following body records earlier checkpoints and instructions. Its version pin
 
 ## What remains
 
-Adam’s play accepts the cast and whether recurrence adds attachment. Owner review is2026-11-03. The delivery artifact is the current deployed kitchen edition, exact current replay and native source-to-target browser receipts. Dynamic CI/deployment/journey status and limitations live in `<lab-scratch>/cast/pass.md`; ledger proposals are in `pass-ledger.md`. Agent controls and telemetry do not establish human recognition or owner acceptance.
+The owner’s play accepts the cast and whether recurrence adds attachment. Owner review is2026-11-03. The delivery artifact is the current deployed kitchen edition, exact current replay and native source-to-target browser receipts. Dynamic CI/deployment/journey status and limitations live in `<lab-scratch>/cast/pass.md`; ledger proposals are in `pass-ledger.md`. Agent controls and telemetry do not establish human recognition or owner acceptance.
 
 ## Current kitchen
 
@@ -329,7 +329,7 @@ Pass now enables fictional continuity automatically. Ordinary menus offer Resume
 
 ## 2026-10-24 simplify stopped at disk threshold
 
-Goal: finish the owner's15-game simplify direction in `<lab-scratch>/simplify/owner-request.md`. Technical done is reviewed source, signed/rebased commits, exact green CI, fresh clean deployment and both-engine four-size live checks; Adam accepts game readiness.
+Goal: finish the owner's15-game simplify direction in `<lab-scratch>/simplify/owner-request.md`. Technical done is reviewed source, signed/rebased commits, exact green CI, fresh clean deployment and both-engine four-size live checks; the owner accepts game readiness.
 
 ### Done and verified
 
@@ -366,7 +366,7 @@ All player-visible English in `src/sim` and `src/ui` was rewritten in place into
 
 HF is pinned exactly to 2.21.0, including the lab client's dependency through a host override. Every current fresh kitchen, chef and canonical actor opts into persisted plain narration. Saves/exports pin the host narration choice; absence preserves historical narration. Historical edition simulations retain their old default. Loaded chapter actors retain their pinned lexicon. No new faculty is enabled.
 
-The 42-run before/after proof preserves semantic line history, RNG and mechanical state. Only identified narration fields and version/opt-in metadata are excluded; `missed` intention sentinels and action labels remain exact. Focused upgrade fixtures and replay tests live in `test/hf-plain.test.ts`. Delivery, review, CI and live evidence: `<lab-scratch>/hfadopt/pass-report.md`. Adam still accepts readiness; no new player playtest was run.
+The 42-run before/after proof preserves semantic line history, RNG and mechanical state. Only identified narration fields and version/opt-in metadata are excluded; `missed` intention sentinels and action labels remain exact. Focused upgrade fixtures and replay tests live in `test/hf-plain.test.ts`. Delivery, review, CI and live evidence: `<lab-scratch>/hfadopt/pass-report.md`. The owner still accepts readiness; no new player playtest was run.
 
 The pre-delivery coordinator audit found current outgoing 2.21.0 envelopes rejected by historical-only native gates. Four real current projection regressions reproduced the failure. The finite adapters now admit exactly 2.17.0 and 2.21.0 with all existing map/rules/identity/duty checks. Snapshot validation remains in HF. Final commit/CI/live receipts supersede the first adoption commit in the external report.
 

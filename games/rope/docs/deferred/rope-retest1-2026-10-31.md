@@ -2,11 +2,11 @@
 
 Source: sealed packet `playtest/light-1030/source-packets/rope-retest1` (build `99a4227`, HF 4.15.0; five testers, two devices each). Packet rows F-2581–F-2600 are the only rows; F-2601–F-2610 stay unused. Quotes are copied verbatim from the packet `ask-ledger.json` (`words`), which was cut from the producer reports; Nia's section 3 diary is the producer's reconstruction, not word-for-word, and her raw reactions are kept separate in the packet.
 
-Owner: the Rope source owner (this tree) for engineering status; Adam for feel and acceptance. Status is that of the uncommitted retest 2 candidate in `docs/plans/2026-10-31-retest2.md`: **candidates, not fixed, no Commit marker.** Nothing here is acceptance.
+Owner: the Rope source owner (this tree) for engineering status; the owner for feel and acceptance. Status is that of the uncommitted retest 2 candidate in `docs/plans/2026-10-31-retest2.md`: **candidates, not fixed, no Commit marker.** Nothing here is acceptance.
 
 ## Remaining
 
-- Same-tester ordinary second retest of the candidate (not a booked phone appointment) and Adam's feel check on **2026-11-03**.
+- Same-tester ordinary second retest of the candidate (not a booked phone appointment) and the owner's feel check on **2026-11-03**.
 - Items dated 2026-11-10 wait on that result (calibration C14, content, Feedback note).
 - Review, CI and deploy of the candidate are separate.
 
@@ -72,7 +72,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
     - Later wording (section 5) confusing: “On desktop, the clock stayed at 05:03 after I tapped lead on. I do not know whether my first tap worked or the second one did.”
     - Later wording (section 4) lost me: “The desktop clock stuck at 05:03 ("Time slows for reading") until I tapped lead on a second time.”
     - Later wording (section 3) desktop 78.285 s: “The clock is stuck at 05:03 and says Time slows for reading. I close the note with the x to see if the climb moves.”
-    - 2026-11-03 retest watch: Farah said “While I read the warning, time kept going and Nell went from level to below me, so my click missed. Time slows for reading is not time stops.” and “"Time slows for reading" still let time pass, so a label changed under my click.” Adam must judge this opposing experience; no retune or human proof is claimed.
+    - 2026-11-03 retest watch: Farah said “While I read the warning, time kept going and Nell went from level to below me, so my click missed. Time slows for reading is not time stops.” and “"Time slows for reading" still let time pass, so a label changed under my click.” the owner must judge this opposing experience; no retune or human proof is claimed.
     - Status: Cause unknown. Reading no longer stops the clock (at most 0.25; Slow 0.15), which may or may not touch this; not claimed as a fix and no default clock bug is proved.
   - **auto-filled-feedback-note** — producer-new-blocker, date 2026-11-10. Verbatim:
     - Later wording (section 9) new this time: “The note box fills with "I'm stopping" when I press that verdict. I typed nothing, but a reader might think they must send it.”
@@ -111,8 +111,8 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Words (verbatim, `ask-ledger.json` `words`, sha256 `55f2cdea42fe07ea…`): "Keep the group within earshot after they say yes, and say what "stay with them" does. On desktop all five drifted below me. On the phone Oskar, then Wren, "cannot hear you" even after I pressed it." Later wording (section 8): "Keep the group within earshot after they say yes, and say what "stay with them" does." Later wording (section 5) desktop: "After everyone said yes on desktop, all five were "Not walking, below you", while the text said "Everyone, will you keep climbing?". Asking gently with "Climb on" brought most of them back." Later wording (section 5) phone: "On the phone, "stay with them" gave the best result at 05:11, with everyone above me. A few minutes later Oskar "cannot hear you". I pressed it again and the tag went away, then came back at 09:52. I do not know what the button does. I am guessing about cause." Later wording (section 3) phone diary 184.3 s: "Oskar no longer says he cannot hear me after stay with them. Visible improvement on my old second ask, though I cannot prove the cause." Later wording (section 9): "But the group still drifted after saying yes on desktop. On the phone, "cannot hear you" appeared for Oskar and then Wren. Nothing on the page says what "stay with them" does." Later wording (section 9) new blocker: "Two of five still "cannot hear you" on the phone at 09:57, with no way I could see to fix it."
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/pavel/report.md`. Verdict: mixed.
 - Status: Candidate, not fixed. The Stay with them note now states the real rule (moves you toward the person in the middle by height, stops you when close or level, each person chooses) and names who cannot hear you; chips say what the person is visibly doing. Drift after a yes is NOT changed: nobody is made to follow. Native browser behaviour on desktop and phone is unproved.
-- Reason and limits: Retest of the candidate on the same testers' devices; Adam feel check.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Reason and limits: Retest of the candidate on the same testers' devices; the owner feel check.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2587 — Pavel Novak, rank 2
 
@@ -120,8 +120,8 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/pavel/report.md`. Verdict: mixed.
 - Status: Candidate, not fixed. Reading now slows time to the attention rate (0.25; slow 0.15) instead of stopping it, and the pace line says Skip returns after the reading time. Default clock, Pace speeds, Skip rate and quiet-stretch length are untouched. Desktop 'fast' showing no difference is not reproduced or explained.
 - Reason and limits: Calibration C14 only: any default-speed or Skip-reach change waits for a human-speed comparison. Taste, not a proven defect.
-- 2026-11-03 retest watch: Farah said “While I read the warning, time kept going and Nell went from level to below me, so my click missed. Time slows for reading is not time stops.” and “"Time slows for reading" still let time pass, so a label changed under my click.” Adam must judge this opposing experience; no retune or human proof is claimed.
-- Date: **2026-11-10**. Owner: Rope source owner; Adam for feel. Calibration C14.
+- 2026-11-03 retest watch: Farah said “While I read the warning, time kept going and Nell went from level to below me, so my click missed. Time slows for reading is not time stops.” and “"Time slows for reading" still let time pass, so a label changed under my click.” the owner must judge this opposing experience; no retune or human proof is claimed.
+- Date: **2026-11-10**. Owner: Rope source owner; the owner for feel. Calibration C14.
 
 ### F-2588 — Pavel Novak, rank 3
 
@@ -129,7 +129,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/pavel/report.md`. Verdict: mixed.
 - Status: Not reached in this round and not changed. The hurt-climber and turn-back-promise paths are neither proved fixed nor proved broken.
 - Reason and limits: Verify in the retest if reached. C14 applies only if a change would force an earlier arrival by changing the clock; this is not a general recovery gate and no early event or shorter day is added.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2589 — Tessa Williams, rank 1
 
@@ -137,15 +137,15 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/tessa/report.md`. Verdict: mixed.
 - Status: Not fixed. The stock yes and the hut-path line are HF phrasebook output (docs/hf-requests.md item 7); no host rewrite. Only the wait-deferral sentence changed. Source inspection of the repeated lines is pending.
 - Reason and limits: Do not turn an HF answer into a new assent or invent history. Wren and Bilal were better; Tamar, Nell and Oskar were not.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2590 — Tessa Williams, rank 2
 
 - Words (verbatim, `ask-ledger.json` `words`, sha256 `47b2b5bcb008ac1f…`): "Give me something to do while the group walks. I kept waiting on the clock or pressing Skip." Later wording (section 8): "Give me something to do while the group walks. I kept waiting or pressing Skip." Later wording (section 3) laptop pulse 182.97 s: "Still, most yeses are one shape, and I walk off alone and have to wait for them." Later wording (section 4) lost me, group waiting: "Everyone was stopped, waiting for me, after I walked ahead on the laptop." Later wording (section 5) unclear, skipped section: "I did not see what a skipped section does while I am ahead. The group stopped and I waited for them." Later wording (section 9) new blocker: "The group stopped and waited for me on the laptop after I walked ahead. Bilal stopped on his own with no reason shown."
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/tessa/report.md`. Verdict: mixed.
-- Status: New content, not built. Something to do while the group walks is a buildable design choice, not an owner-permission gate. It is deferred to 2026-11-10 because 2026-11-03 is spent on the Adam feel check and the same-tester second retest of this candidate; adding content before that would blur which change the retest measured.
+- Status: New content, not built. Something to do while the group walks is a buildable design choice, not an owner-permission gate. It is deferred to 2026-11-10 because 2026-11-03 is spent on the the owner feel check and the same-tester second retest of this candidate; adding content before that would blur which change the retest measured.
 - Reason and limits: Faithful to the cast and rules. No manufactured events, no forced compliance, no difficulty or clock change. Existing difficulty and agency are preserved.
-- Date: **2026-11-10**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-10**. Owner: Rope source owner; the owner for feel.
 
 ### F-2591 — Tessa Williams, rank 3
 
@@ -153,7 +153,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/tessa/report.md`. Verdict: mixed.
 - Status: Not changed. Overlapping labels near the hut are a source lead on font and geometry from one 1280x800 capture; not checked on the phone and not browser-verified. The earlier map-label work is not claimed to cover it.
 - Reason and limits: Needs a browser check. No C14 gate.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2592 — Nia Okafor, rank 1
 
@@ -161,7 +161,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/nia/report.md`. Verdict: mixed.
 - Status: Not fixed. The generic first line is HF's recorded assent and the real topic answer arrives when the talk completes. The only change is a request-bound 'may be added to the journal at about HH:MM' line while that talk is running. No instant answer is forced and no fact is invented.
 - Reason and limits: Source inspection of the pending and completed meaning of the interim line.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2593 — Nia Okafor, rank 2
 
@@ -169,7 +169,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/nia/report.md`. Verdict: mixed.
 - Status: Not fixed. The reproduced seed-7 rope case no longer ends in a cause-less 'unavailable' after a deferral. Oskar's error-voice refusal and identical lines across people are unchanged.
 - Reason and limits: Source the actual known reason only. Keep refusal, agency and private need.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2594 — Nia Okafor, rank 3
 
@@ -177,7 +177,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/nia/report.md`. Verdict: mixed.
 - Status: Not changed. The default clock is untouched.
 - Reason and limits: Calibration C14 only: human-speed comparison before any clock retune. Phone Automatic and desktop Fast are confounded with device, order and learning.
-- Date: **2026-11-10**. Owner: Rope source owner; Adam for feel. Calibration C14.
+- Date: **2026-11-10**. Owner: Rope source owner; the owner for feel. Calibration C14.
 
 ### F-2595 — Rosa Alvarez, rank 1
 
@@ -185,8 +185,8 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/rosa/report.md`. Verdict: mixed.
 - Status: Candidate, not fixed. The pace line now says Skip returns after this reading time if nothing else needs attention. Skip still hides while a note holds or someone needs you. How far Skip jumps is not stated: no future event time is guessed or guaranteed.
 - Reason and limits: Legitimate unavailability stays. Missing at 66.874 s (phone) and 148.206 s (desktop).
-- 2026-11-03 retest watch: Farah said “While I read the warning, time kept going and Nell went from level to below me, so my click missed. Time slows for reading is not time stops.” and “"Time slows for reading" still let time pass, so a label changed under my click.” Adam must judge this opposing experience; no retune or human proof is claimed.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- 2026-11-03 retest watch: Farah said “While I read the warning, time kept going and Nell went from level to below me, so my click missed. Time slows for reading is not time stops.” and “"Time slows for reading" still let time pass, so a label changed under my click.” the owner must judge this opposing experience; no retune or human proof is claimed.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2596 — Rosa Alvarez, rank 2
 
@@ -194,7 +194,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/rosa/report.md`. Verdict: mixed.
 - Status: Candidate, not fixed. The Lead on note now names the end of a stretch, people still out, and wind shortening hearing distance.
 - Reason and limits: Use existing visible landmarks and the actual supported meaning only; no private-state leak. Only this sentence needed a reread, only on desktop.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2597 — Rosa Alvarez, rank 3
 
@@ -202,7 +202,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/rosa/report.md`. Verdict: mixed.
 - Status: Not changed. The reading pace line changed, but no general 'waiting for X, you can do Y' statement was added; the phone already names who she is waiting for.
 - Reason and limits: No forced new tasks.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2598 — Farah Bensaid, rank 1
 
@@ -210,7 +210,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/farah/report.md`. Verdict: mixed.
 - Status: Partly covered, not fixed. The deferred rope offer now gets a second HF answer instead of a cause-less unavailable; that answer may be another deferral; the wait sentence and partner picker (near, far, tied) are plainer. What 'something I need for that is missing' means is not diagnosed from play. Pack, gather, scout and escort deferrals are unproved and not claimed closed.
 - Reason and limits: Actual known facts only: no invented inventory, no claim of who holds what, no private knowledge, no mandatory compliance.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2599 — Farah Bensaid, rank 2
 
@@ -218,7 +218,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/farah/report.md`. Verdict: mixed.
 - Status: Candidate only. Two CSS candidates (sticky Feedback action bar; wrap between words on request buttons) are source-local and unverified in a browser. Fewer stacked tutorial notes is not changed.
 - Reason and limits: Submit is not proven unreachable (scrolling untested). If a shared Feedback cause is reproduced it routes to all games. No Submit or consent change. No C14 layout gate.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ### F-2600 — Farah Bensaid, rank 3
 
@@ -226,7 +226,7 @@ Each is the tester's own stated condition, `mixed`; not a vote or population est
 - Source: `docs/lab/reviews/light-2026-10-30/rope-retest1/farah/report.md`. Verdict: mixed.
 - Status: Candidate, not fixed. Same Stay with them note as F-2586. It explains; it does not keep anyone beside the group.
 - Reason and limits: Distinct literal row with the same agency guardrails as F-2586.
-- Date: **2026-11-03**. Owner: Rope source owner; Adam for feel.
+- Date: **2026-11-03**. Owner: Rope source owner; the owner for feel.
 
 ## Explicit gaps (not proved, not claimed closed)
 

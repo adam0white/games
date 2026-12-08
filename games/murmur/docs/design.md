@@ -24,7 +24,7 @@ Historical HF4.8 port evidence (the sizes and source identity below do not descr
 
 A later normal-gate repair corrected a real host-validator defect: it added an absent ownership field and dropped explicit false metadata. The validator now preserves captured field presence and values exactly. A fast strict complete-snapshot regression failed before that fix and passed afterward; the actual current week-two Debug replay case also passed afterward. This is a changed validator path, separate from the unchanged HF/gameplay payload behind the earlier whole-game proofs.
 
-Limits: both WebKit probes accepted a second complete compressed notebook, correcting the earlier quota-exceeded hypothesis; maximum quota is unmeasured. Highest observed WebKit RSS was 4,458,688 KiB (~4.57 GB decimal / 4.25 GiB), not an instrumented absolute peak. The full browser check took 961.21 seconds; responsiveness and low-memory behavior are unproved. No whole-game0.9.2 outcomes proof is claimed. Exact CI/deployment receipts are delivery work; the root verified central deployment `6f88bd0a5aa5118ae7457689fd491c34d42ec80b` with HF 4.7.0 and dirty:false (`hf-unblock-b-published/receipt.json`). A genuine cross-origin journey and Adam's 2026-11-03 fiction acceptance remain separate.
+Limits: both WebKit probes accepted a second complete compressed notebook, correcting the earlier quota-exceeded hypothesis; maximum quota is unmeasured. Highest observed WebKit RSS was 4,458,688 KiB (~4.57 GB decimal / 4.25 GiB), not an instrumented absolute peak. The full browser check took 961.21 seconds; responsiveness and low-memory behavior are unproved. No whole-game0.9.2 outcomes proof is claimed. Exact CI/deployment receipts are delivery work; the root verified central deployment `6f88bd0a5aa5118ae7457689fd491c34d42ec80b` with HF 4.7.0 and dirty:false (`hf-unblock-b-published/receipt.json`). A genuine cross-origin journey and the owner's 2026-11-03 fiction acceptance remain separate.
 
 ### Historical HF 4.5.1 contract probe — superseded
 
@@ -32,7 +32,7 @@ The following block records the original4.5.1 findings and then-current pins. Th
 
 #### Original HF 4 port probe — 2026-10-28
 
-Remaining: HF needs runtime inputs for learning prompting responses and changing review style, plus supported fast practice decay, before this game can move from HF 3.0.0. Recheck the published contracts on **2026-11-17**. Adam accepts fiction and feel separately.
+Remaining: HF needs runtime inputs for learning prompting responses and changing review style, plus supported fast practice decay, before this game can move from HF 3.0.0. Recheck the published contracts on **2026-11-17**. The owner accepts fiction and feel separately.
 
 The target checked is published HF 4.5.1. Matching client 0.5.2 retains its intentional HF 4.4.0 portable bridge dependency. Neither is adopted here: the game retains HF 3.0.0 / client 0.4.15 / kit 0.5.17.
 
@@ -166,16 +166,16 @@ Cost and risk: more uncertainty makes her less predictable. Retained words add r
 
 The full original clause map and current mechanisms are in [the remainder record](remainder-2026-10-29.md). Historical reports below retain their original source versions. New behavior is opt-in with exact legacy continuation. Served HF4.9 editions0.9.0/.1/.2 retain397 rules and opening catalogs; old books must resume and replay. Optional0.10.0/.1/.2 carry the remainder changes with source rules0.10.0. The default stays0.9.0. See [HF4.9 edition boundaries](hf49-editions.md).
 
-- Week-two difficulty: the default keeps the costly attention, arrival and bedtime promises and the existing weekly standing threshold. The0.6.1 measurements below are historical; they are not current-HF4 odds. Adam accepts difficulty and feel on2026-11-03.
+- Week-two difficulty: the default keeps the costly attention, arrival and bedtime promises and the existing weekly standing threshold. The0.6.1 measurements below are historical; they are not current-HF4 odds. The owner accepts difficulty and feel on2026-11-03.
 - Friday coffee: the explicit0.10 opt-in offers checking the handover sheet versus coffee and Dilan’s own red board. Dilan makes the ordinary HF choice. Joint checking is narrated only after Ece independently chooses and completes it; being busy, choosing her own time or interruption establishes no joint result. The Monday lesson and Thursday walk remain. Player interest/conditional return remains untested, owner2026-11-03.
-- More campaigns: the public three-week checkbox starts0.9.1 with fresh local people; days15–20 carry the complete earlier run. The separate outcomes checkbox starts0.9.2. These routes already exist; no proposal-only engineering gate remains. Adam accepts whether the campaign earns its length,2026-11-03. A Sunday aim remains conditional on the actual Saturday2 player finding, not an unconditional new-week requirement.
-- Ece is already a canonical person. Mum remains background. Adam must decide any finite foreground allocation change,2026-11-03; this batch adds no person.
+- More campaigns: the public three-week checkbox starts0.9.1 with fresh local people; days15–20 carry the complete earlier run. The separate outcomes checkbox starts0.9.2. These routes already exist; no proposal-only engineering gate remains. The owner accepts whether the campaign earns its length,2026-11-03. A Sunday aim remains conditional on the actual Saturday2 player finding, not an unconditional new-week requirement.
+- Ece is already a canonical person. Mum remains background. The owner must decide any finite foreground allocation change,2026-11-03; this batch adds no person.
 - DL27: complete current snapshots and saved-location text already exist. The reproduced missing fractional answer clock is now saved locally in both synchronous and compressed saves. Resume validates full state and hash; no latest heads are loaded. Unsupported/malformed originals remain untouched.
 - DL28: automatic run/save recording and explicit Feedback receive lossless complete notebooks, including in-progress native host/HF/RNG. Local file export retains the complete native JSON. Synthetic production transport and actual horizon-size controls are technical proof only; a note receipt does not prove optional run delivery. No history is pruned or private compact kernel introduced.
 - Deniz’s conditional renewal-reading request: every current route now offers reading before deciding. Reading takes ten actual HF action minutes. A later signature choice requires completed reading; signing is never automatic. No tenancy terms, private motives or prior reading are invented. Weekday-specific bus/bed suggestions also apply in every current route.
 - Phrase practice: current HF4 owns cue matching, learning and continuous3.106-day decay through public inputs/tuning. Every current learned morning remains an HF choice; the old optional-route host override is removed. Old min-maxer/HF2.8 observations remain historical, not current difficulty results.
 - Genuine cross-origin reading/custody/formal retirement/re-entry still needs the released SDK/peer owners’ supported reader and custody contract. On2026-10-29 client0.5.8 has no certified portable readers for the blocked peers. Whole-cast refusal and exactCAS remain mandatory. Recheck2026-11-03; no forged certification or partial cast is allowed.
-- Follow-up b, pinned answers, pacing/Skip, recording linkage, plain English and tablet readability have current mechanisms. Their actual source-unread/Adam acceptance remains2026-11-03. No new player round is authorized. Player/friends/ShowHN remain paused.
+- Follow-up b, pinned answers, pacing/Skip, recording linkage, plain English and tablet readability have current mechanisms. Their actual source-unread/the owner acceptance remains2026-11-03. No new player round is authorized. Player/friends/ShowHN remain paused.
 
 ### Follow-up b (2026-10-20; owner may veto)
 
@@ -318,7 +318,7 @@ The owner's two-week run is recorded verbatim in [the intake](playtests/owner-20
 
 ## Historical optional third-week candidate — 2026-10-26
 
-Historical candidate status follows. It is superseded by the current public0.9.1 route above; the old pending-delivery wording is not a current engineering deferral. Genuine source→target custody and Adam fiction acceptance remain separate.
+Historical candidate status follows. It is superseded by the current public0.9.1 route above; the old pending-delivery wording is not a current engineering deferral. Genuine source→target custody and the owner fiction acceptance remain separate.
 
 The widened owner instruction authorizes the remaining campaign engineering. It supersedes the old proposal-only sequencing; owner taste is still an input. Default0.6.0 retains its two-week story and exact rules. Selecting the three-week edition starts0.7.0 with fresh local canonical people. It never migrates a loaded0.6 notebook or silently claims latest browser heads.
 
@@ -332,11 +332,11 @@ Client0.4.11 and kit0.5.12 use the exact verified immutable release artifacts on
 
 GDI702 is a separate explicit murmur-cast/2 / murmur-calendar/2 source projection from supported0.6 Aylin only. It maps the last eight actual source episodes, preserves source references and declares a zero producer clock offset. It archives and discloses omitted episode IDs and unsupported stores. The actual92cdebd source has200episodes and empty beliefs/commitments/debt; nonempty transport is not proved. Oldv1 is unchanged. No source reference awards trust, acquaintance, skills, work or public knowledge. The original92cdebd notebook/build remains historical; a later signed producer commit implements this dialect. The offline export script requires that signed clean producer. Good Hands receiver work and genuine cross-origin proof remain separate.
 
-Deferred reconciliation: a second week and canonical Ece already exist. Do not build them again. Mum remains an unnamed background parent; there is no41st maintained person. Foreground allocation and real owner/player taste remain Adam's inputs for2026-11-03. GDI027/028/030/031/032/574/575/576/689/702 are implemented in this candidate pending review/delivery; this does not close their delivery or taste acceptance. No new player/model round, outreach, service or allocation change occurred.
+Deferred reconciliation: a second week and canonical Ece already exist. Do not build them again. Mum remains an unnamed background parent; there is no41st maintained person. Foreground allocation and real owner/player taste remain the owner's inputs for2026-11-03. GDI027/028/030/031/032/574/575/576/689/702 are implemented in this candidate pending review/delivery; this does not close their delivery or taste acceptance. No new player/model round, outreach, service or allocation change occurred.
 
 ## Week-two promises (edition 0.6.1, 2026-10-27)
 
-Technical done: signed main, exact green CI, normal guarded deployment and a matching clean live release. Adam accepts feel; his 2026-11-03 acceptance stays separate. HF remains pinned to 3.0.0. No playtest is part of this change.
+Technical done: signed main, exact green CI, normal guarded deployment and a matching clean live release. The owner accepts feel; his 2026-11-03 acceptance stays separate. HF remains pinned to 3.0.0. No playtest is part of this change.
 
 The coordinator's 75–92.5% and 5/20 figures describe **weeks that slipped**, not individual missed promises (`~/code/.lab-scratch/claude-builds/pmg-followups.md`). The standing reader slips a week when no more than 55% of its promises were kept. This edition leaves that threshold and week one's rules intact.
 
@@ -378,23 +378,23 @@ Built (display words only; corrected 2026-10-31 after independent review): the I
 
 Per-ask disposition (owner · date · reason). “Words” means buildable plain cues from existing public eligibility; a literal meter, new scenes and difficulty are owner choices.
 - F2316 · OPEN: canonical promotion of the later private native-hold returns · lab/director · 2026-11-03 · the private driver ability question is answered; the original reports stay un-held.
-- F2317 · owner/player scene preference · Adam · 2026-11-10 · only Tuesday’s alarm was seen; new-device Mondays repeat by method; any new scene is Adam’s call.
+- F2317 · owner/player scene preference · the owner · 2026-11-10 · only Tuesday’s alarm was seen; new-device Mondays repeat by method; any new scene is the owner’s call.
 - F2318 · partial · Murmur writer + lead designer · 2026-11-03 · first-card and Info cost/eligibility words built; per-choice reasons through existing cues stay active.
 - F2319 · partial · Murmur writer · 2026-11-03 · hold meaning and conditional cost built; never a guaranteed assent or fixed deduction.
-- F2320 · owner/player preference · Adam · 2026-11-10 · a kind first option may not mean universal willingness; refusal and tradeoffs stay.
+- F2320 · owner/player preference · the owner · 2026-11-10 · a kind first option may not mean universal willingness; refusal and tradeoffs stay.
 - F2321 · partial · Murmur writer + root UI owner · 2026-11-03 · expiry and pace scope stated; discoverability and fit at 360×690 and 1280×800 unmeasured.
-- F2322 · owner/player scene preference · Adam · 2026-11-10 · Tuesday alarm only; no whole-week repetition established.
+- F2322 · owner/player scene preference · the owner · 2026-11-10 · Tuesday alarm only; no whole-week repetition established.
 - F2323 · instrument-qualified, open · lab/director · 2026-11-03 · taps stalled about 31.5 s; the source formula is not a human-speed measurement; no speed change.
 - F2324 · open diagnosis · root UI owner + Murmur writer · 2026-11-03 · long journal and repeated refusal differ; no faded/plain duplicate reproduced.
 - F2325 · partial · Murmur writer · 2026-11-03 · handwriting and weak-hold explanation built; zero/budget/reset guesses not adopted.
 - F2326 · partial · Murmur writer + root UI owner · 2026-11-03 · label meanings corrected; “later” means no uptake now, not a future promise; layout unverified.
 - F2327 · built, verification open · root UI owner · 2026-11-03 · Skip runs to the next choice or day end; fit unmeasured.
-- F2328 · literal number/bar is an owner decision · Adam + lead designer · 2026-11-03 · qualitative cues (handwriting, labels, weak-hold note) stay active for the writer.
+- F2328 · literal number/bar is an owner decision · the owner + lead designer · 2026-11-03 · qualitative cues (handwriting, labels, weak-hold note) stay active for the writer.
 - F2329 · partial · Murmur writer · 2026-11-03 · deferral kept distinct from refusal; Tuesday observations are stall-qualified.
 - F2330 · open diagnosis · root UI owner + Murmur writer · 2026-11-03 · only the stored refusal repeat reproduced and was varied; no DOM duplicate shown.
 - F2333 · partial · Murmur writer + lead designer · 2026-11-03 · below-line note built; qualitative readiness cues from public eligibility remain; no recovery promise.
-- F2334 · built, feel open · Murmur writer + Adam · 2026-11-03 · refusal wording counts recorded holds and the chosen action; no new acts.
-- F2335 · owner/player scene preference · Adam · 2026-11-10 · second device required a NEW Monday; the coffee memory was noticed.
+- F2334 · built, feel open · Murmur writer + the owner · 2026-11-03 · refusal wording counts recorded holds and the chosen action; no new acts.
+- F2335 · owner/player scene preference · the owner · 2026-11-10 · second device required a NEW Monday; the coffee memory was noticed.
 - F2336 · partial · Murmur writer + lead designer · 2026-11-03 · two paths do not prove a budget; current eligibility cue buildable.
 - F2337 · partial, NOT fully fixed · Murmur writer + root UI owner · 2026-11-03 · first-card and Info cost words built; fit of the longer card is unverified.
 - F2338 · built, UI verification open · Murmur writer + root UI owner · 2026-11-03 · the result line follows the recorded verdict and option id.
@@ -406,7 +406,7 @@ Root adopted the completed read-only investigation on source9e. This candidate a
 
 The two reached complied holds, lunch-1/outside and slump-1/walk, receive contextual display protests only when recorded speech is absent. Actual speech and weak-hold/refused/deferred/modified/silence/timeout branches remain. The journal is the actual consumer; the gap panel contains only next-choice/Skip text. Tuesday's late question may recall Monday truth only from retained completed native action outcomes. The derived context is not a saved flag or a notebook schema change. Prior-lie and no-completed-truth branches remain.
 
-All nineteen literal routes, quotes, reasons, owners, dates and open candidate dispositions are retained in [Deferred](Deferred.md). F2708 has no geometry or wording change; scroll/phone proof at360×690 and1280×800 is UNRUN. No trust meter, forecast or timer tuning is added. Exact Opus review at signed SHA is required and HELD. Root owns later delivery and Adam owns fiction acceptance; neither is established by focused controls.
+All nineteen literal routes, quotes, reasons, owners, dates and open candidate dispositions are retained in [Deferred](Deferred.md). F2708 has no geometry or wording change; scroll/phone proof at360×690 and1280×800 is UNRUN. No trust meter, forecast or timer tuning is added. Exact Opus review at signed SHA is required and HELD. Root owns later delivery and the owner owns fiction acceptance; neither is established by focused controls.
 
 
 ### Bounded correction1 after independent review — 2026-10-31
@@ -422,4 +422,4 @@ The prior three non-reading cases retain30s each: their aggregate possible allow
 
 The two-iteration panel record is qualified with limits; [Deferred](Deferred.md) contains all fourteen literal F2971–F2984 asks, sources, routes, dates and return intentions.
 
-F2974 and F2977 have 2026-11-03 checkpoints; the other twelve have 2026-11-10 checkpoints. Buildable engineering remains active. No third ordinary panel or bulk fixed designation follows. At 2026-11-01 19:00 UTC, HF 4.15.1 migration source has merged in PR17 at dd56d905c99b5145d2b173a6b0a8060a0a29a901 after exact independent CLEAR review and green source CI. The earlier failed CI and measured diagnostic remain historical evidence; they establish neither CI cause nor an uninstrumented speedup. Target CI, normal deployment, clean live release, cross-origin proof at both required sizes, and Adam’s fiction acceptance remain pending at this checkpoint. This documentation change has its own exact review, CI and integration gates.
+F2974 and F2977 have 2026-11-03 checkpoints; the other twelve have 2026-11-10 checkpoints. Buildable engineering remains active. No third ordinary panel or bulk fixed designation follows. At 2026-11-01 19:00 UTC, HF 4.15.1 migration source has merged in PR17 at dd56d905c99b5145d2b173a6b0a8060a0a29a901 after exact independent CLEAR review and green source CI. The earlier failed CI and measured diagnostic remain historical evidence; they establish neither CI cause nor an uninstrumented speedup. Target CI, normal deployment, clean live release, cross-origin proof at both required sizes, and the owner’s fiction acceptance remain pending at this checkpoint. This documentation change has its own exact review, CI and integration gates.

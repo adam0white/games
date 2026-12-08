@@ -79,8 +79,8 @@ Independent invariants:
 ## Browser evidence
 
 ```sh
-PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/breath/check.mjs
-PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/kit/check/phone.mjs kit
+PLAYWRIGHT=~/code/human-framework/node_modules node experiments/breath/check.mjs
+PLAYWRIGHT=~/code/human-framework/node_modules node experiments/kit/check/phone.mjs kit
 ```
 
 `check.mjs` serves `experiments/` itself on an ephemeral loopback port. It plays an unshortened level with real Playwright browser pointer presses/releases on WebKit iPhone 13 and Chromium Pixel 7. A separate synthetic touch sequence checks the touch branch. The advisor chooses only the next input; it does not change progress, breath, rules, time or outcomes. The diagnostic snapshot has no policy side effects. The separate advisor retains its own policy target fields in the run state.

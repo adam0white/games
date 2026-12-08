@@ -1,5 +1,5 @@
 // Phone check for Paper Boat. Serves experiments/ itself; plays by real pointer input; no external request leaves the machine.
-// PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/boat/check.mjs [webkit|chromium]
+// PLAYWRIGHT=~/code/human-framework/node_modules node experiments/boat/check.mjs [webkit|chromium]
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -24,7 +24,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
-const require = createRequire(join(resolve(process.env.PLAYWRIGHT || '/Users/abdul/code/human-framework/node_modules'), 'x.js'));
+const require = createRequire(join(resolve(process.env.PLAYWRIGHT || '~/code/human-framework/node_modules'), 'x.js'));
 const { webkit, chromium, devices } = require('playwright');
 const state = (page) => page.evaluate(() => window.boatState());
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));

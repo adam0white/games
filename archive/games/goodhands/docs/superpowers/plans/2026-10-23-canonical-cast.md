@@ -2,7 +2,7 @@
 
 Goal: deliver the seven-person canonical edition and released browser-life transport at goodhands.adamwhite.work. Technical delivery ends with exact green CI, verified live release and two viewport journeys; the owner reviews afterwards.
 
-Spec: /Users/abdul/code/.lab-scratch/cast/goodhands-brief.md and game-common-brief.md; HF docs/lab/cast-registry.md and one-cast-host-contract.md.
+Spec: ~/code/.lab-scratch/cast/goodhands-brief.md and game-common-brief.md; HF docs/lab/cast-registry.md and one-cast-host-contract.md.
 
 Architecture: keep the agency loop and its evidence mechanics. Retire old recognizable biographies in the current edition, retain frozen editions as historical source. Use bounded unnamed work episodes for the wider roster. Canonical people keep fixed complete profiles. Discoveries require recorded choices after an encounter. Integrate only the released shared canonical/life API when platform-ready.md exists.
 

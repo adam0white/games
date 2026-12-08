@@ -1,6 +1,6 @@
 # One physical-capacity pair
 
-Scope: source-author experiment under existing nbh-01z.37 / .10. Independent review, integration, CI and delivery follow separately. Adam accepts feel. No new gameplay capability is proposed.
+Scope: source-author experiment under existing nbh-01z.37 / .10. Independent review, integration, CI and delivery follow separately. The owner accepts feel. No new gameplay capability is proposed.
 
 Protocol fixed before execution, 2026-10-27:
 
@@ -57,4 +57,4 @@ Normal `PATH=/opt/homebrew/bin:$PATH pnpm run check:lane` passed595 tests/88file
 
 Exact commands, source/package byte hashes, actual packet, both full arm initial/final states, complete event/activity traces, detailed timing table, earlier failed harnesses and logs are retained in the external frozen archive. `result.json`'s `nextActivityByGuest` is the first recorded activity after the checkpoint; use `laterByEvening` for activities after each evening. The compact result makes that distinction explicit.
 
-Remaining under .37/.10: independent source review and technical delivery; a watchable current-cast consequence and source-unread/player evidence remain separate. Adam accepts feel. This bounded source experiment does not close either issue, .19 service infrastructure, .53 interrupted-tab cause or upstream cast/source contracts. Engineering review target remains2026-10-29; no tracker mutation or new issue.
+Remaining under .37/.10: independent source review and technical delivery; a watchable current-cast consequence and source-unread/player evidence remain separate. The owner accepts feel. This bounded source experiment does not close either issue, .19 service infrastructure, .53 interrupted-tab cause or upstream cast/source contracts. Engineering review target remains2026-10-29; no tracker mutation or new issue.

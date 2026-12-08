@@ -1,6 +1,6 @@
 # Lab artifact adoption, 2026-10-27
 
-This maintenance scope ends at client 0.4.15 and kit 0.5.17 deployed from a signed commit with exact green CI and a matching clean release stamp. Adam requested deployment. Playtests and owner feel acceptance remain separate.
+This maintenance scope ends at client 0.4.15 and kit 0.5.17 deployed from a signed commit with exact green CI and a matching clean release stamp. The owner requested deployment. Playtests and owner feel acceptance remain separate.
 
 Before vendoring, both downloaded release tarballs matched the GitHub release asset digest, `SHA256SUMS` and `artifact-manifest.json` from `adam0white/human-framework`:
 

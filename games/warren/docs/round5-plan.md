@@ -1,6 +1,6 @@
 # Round 5
 
-Remaining: Adam’s acceptance play and a fresh source-unread retest after shipping. The three fixes are implemented with test and review evidence recorded in the round report. Adam accepts by playing; a fresh source-unread retest remains separate from builder verification.
+Remaining: the owner’s acceptance play and a fresh source-unread retest after shipping. The three fixes are implemented with test and review evidence recorded in the round report. The owner accepts by playing; a fresh source-unread retest remains separate from builder verification.
 
 - Keep the working location stable after selecting a building tool. Reserve prompt space. Add labelled zoom and Fit hill controls; preserve the view centre on zoom. Test actual cell placement and prompt changes at 360×690 and 1280×800.
 - Explain completed and unfinished doors through one UI helper, used by Look and Door. Verify the existing alarm/adult/reach prerequisites without changing simulation.

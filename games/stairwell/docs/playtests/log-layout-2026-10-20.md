@@ -1,6 +1,6 @@
 # Owner log layout follow-up, 2026-10-20
 
-Request: [owner run `r-9m8bdyfbac`](owner-2026-10-20.md). Done for this change means more vertical log space at 360×780, 412×891 and 1440×900 CSS pixels, visible main controls, regression tests, and a clean deployed release matching the pushed commit. The owner accepts feel separately.
+Request: [owner run `stairwell-owner-run-1`](owner-2026-10-20.md). Done for this change means more vertical log space at 360×780, 412×891 and 1440×900 CSS pixels, visible main controls, regression tests, and a clean deployed release matching the pushed commit. The owner accepts feel separately.
 
 Reproduced the private replay through the headless simulation: 93 inputs, minute 1260, night phase, matching saved reports. Imported the same notebook through the browser's replay file input, stopping at minute 1254 to inspect its last conversation. The replay itself remains outside this repo and is not committed. No HANDOFF file existed when this task started; README and design.md supplied the repo context.
 

@@ -1,6 +1,6 @@
 # Independent source-unread watch — 2026-10-20 finish3
 
-Scope: browser UI at http://127.0.0.1:5287/ only. Before and during watching I did not read application source, tests, HANDOFF, or previous visitor reports. I used the served town, not experiment tapes. This is independent visitor evidence, not Adam's feel acceptance. Root identified the served build as source 9148a96 / HF 2.8.0 after the watch had begun; I did not independently derive that identity from UI.
+Scope: browser UI at http://127.0.0.1:5287/ only. Before and during watching I did not read application source, tests, HANDOFF, or previous visitor reports. I used the served town, not experiment tapes. This is independent visitor evidence, not the owner's feel acceptance. Root identified the served build as source 9148a96 / HF 2.8.0 after the watch had begun; I did not independently derive that identity from UI.
 
 ## Actions and observed outcomes
 

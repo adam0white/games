@@ -5,7 +5,7 @@ Date: 2026-10-18. Scope: Neighbours host physics only. The files are `neighbours
 "prop and air the hall timber" work is in `player.ts`. HF decides every resident's choice from the same legal
 offers. The published HF package is unchanged.
 
-**For Adam's feel acceptance.** Without the player, the UI-default town (seed 42) now reopens the hall on day 7
+**For the owner's feel acceptance.** Without the player, the UI-default town (seed 42) now reopens the hall on day 7
 instead of day 2. When the player repairs and airs the timber, it reopens on day 4. Every measured seed reopens
 within 25 days without the player, and the player's work brings reopening forward by 1–9 days.
 
@@ -169,7 +169,7 @@ somewhere else. Phase C had 4,188 drinks in place and 9,638 at home in 10 days, 
   - that every workplace and gathering place has drinking water;
   - that work under protest goes wrong 40% of the time.
 - **Not measured:** how a human player spends their two hours, and whether the slower hall feels right. That is
-  Adam's feel acceptance.
+  The owner's feel acceptance.
 
 ## Regenerated controls (2026-10-18)
 

@@ -88,7 +88,7 @@ all checks passed in 308.3 s (the phone check was running beside it)
 
 `--mutate` makes the queen take no damage (`hurtQueen` in `sim.js`). With 60 runs: clumsy wins 73.3% against careful 93.3% (fails "clearly fewer"), the clumsy late-wave clear rate is 91.2% (fails "difficulty rises"), and 20 runs hit the 2-minute wave cap (fails "no run timed out"). 3 checks fail, exit code 1.
 
-`PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules fnm exec --using=26.12.0 node check.mjs` plays on WebKit iPhone 13 and Chromium Pixel 7 with touch pointer events sent to the canvas (the method `fixit/check.mjs` uses) and real taps on buttons and cards:
+`PLAYWRIGHT=~/code/human-framework/node_modules fnm exec --using=26.12.0 node check.mjs` plays on WebKit iPhone 13 and Chromium Pixel 7 with touch pointer events sent to the canvas (the method `fixit/check.mjs` uses) and real taps on buttons and cards:
 
 - Run A (`?waves=1`): menu, the beginner hint after 3 s without a touch, the hint leaves on the first touch, the flag follows the finger, frame rate above 25 a second while fighting, the win card.
 - Run B (`?waves=3&hp=8`): clear wave 1, the draft shows 3 different cards (icon first, at most five words, text 14 px or more, inside the screen), tap one, hold the finger in a corner so the weak queen falls, the loss card shows the held card with its level, Again starts wave 1 with no card between, pause and resume.

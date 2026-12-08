@@ -115,7 +115,7 @@ The run exits 1 with 6 failures:
 
 ## Initial browser check
 
-Command: `PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node check.mjs`.
+Command: `PLAYWRIGHT=~/code/human-framework/node_modules node check.mjs`.
 
 Engines: WebKit as an iPhone 13 and Chromium as a Pixel 7. Chromium also runs at 360x640 and on desktop.
 

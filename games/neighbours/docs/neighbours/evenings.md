@@ -25,7 +25,7 @@ cd neighbours
 node scripts/profile-evenings.ts --seeds 42,73,9,101 --population 208 --days 25 --output /tmp/evenings.json
 ```
 
-These experiments demonstrate specific causal mechanisms. They do not prove general planning, HF superiority, sustained entertainment or Adam's acceptance of feel. Current measured outcomes and deployment evidence belong in the repository handoff and Beads.
+These experiments demonstrate specific causal mechanisms. They do not prove general planning, HF superiority, sustained entertainment or the owner's acceptance of feel. Current measured outcomes and deployment evidence belong in the repository handoff and Beads.
 
 ## The workshop bench
 

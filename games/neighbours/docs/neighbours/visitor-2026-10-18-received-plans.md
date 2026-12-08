@@ -1,6 +1,6 @@
 # Received plans: visitor evidence and delivery
 
-Status: public delivery verified at clean build `e21b02d7c56ce6e1a3e7acd7b56203e8d2d2eaaf`; hosted CI passed with no failed steps. Adam accepts feel; the checks and visitors below do not accept the game for him.
+Status: public delivery verified at clean build `e21b02d7c56ce6e1a3e7acd7b56203e8d2d2eaaf`; hosted CI passed with no failed steps. The owner accepts feel; the checks and visitors below do not accept the game for him.
 
 ## What changed
 

@@ -49,7 +49,7 @@ Run `node experiments/lab/ant-quests/bots.mjs --mutate`. The mutation doubles th
 Run:
 
 ```sh
-PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/lab/ant-quests/check.mjs
+PLAYWRIGHT=~/code/human-framework/node_modules node experiments/lab/ant-quests/check.mjs
 ```
 
 The test serves `experiments/` itself, stubs only the notes-button script, and intercepts the quest endpoint. Movement uses touch PointerEvents through the real kit stick on animation frames; it never teleports or edits rule state. Each profile plays two full twelve-quest runs: a real four-second request cancellation and immediate model responses containing markup and overlong secrets. WebKit uses iPhone 13; Chromium uses Pixel 7. Each full run must win, cover all five kinds, respect the eight-request cap and have zero page and console errors. Screenshots include menu, play, end and book for each scenario.

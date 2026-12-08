@@ -19,7 +19,7 @@
  * newspaper-swap pranks, telling one resident the opposite of what another was told, and telling the same resident the opposite of what you told them before. Every number here is a
  * playtesting premise, not a measurement of the game.
  */
-/** @typedef {import('/Users/abdul/code/human-framework/packages/playtester/src/index.ts').GameAdapter} GameAdapter */
+/** @typedef {import('~/code/human-framework/packages/playtester/src/index.ts').GameAdapter} GameAdapter */
 import {
   act,
   clockOf,

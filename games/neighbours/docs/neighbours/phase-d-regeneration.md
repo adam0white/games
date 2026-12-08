@@ -1,6 +1,6 @@
 # Phase D: genuine evidence regeneration (2026-10-20)
 
-Remaining: Adam's feel acceptance and the existing gameplay follow-ups. Technical publication is complete. Adam accepts feel separately. The owner authorized Claude CLI for this regeneration, with about ten calls and an immediate stop on a usage-limit error.
+Remaining: the owner's feel acceptance and the existing gameplay follow-ups. Technical publication is complete. The owner accepts feel separately. The owner authorized Claude CLI for this regeneration, with about ten calls and an immediate stop on a usage-limit error.
 
 ## Sources and provider budget
 

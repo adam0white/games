@@ -1,6 +1,6 @@
 # Comparison setup and remaining execution cost — 2026-11-01
 
-The live-branch candidate reduces comparison setup. The final uninstrumented original comparison report case still fails its unchanged60-second wait. HF3 stays live. Independent exact-SHA Codex clearance, green CI, all unchanged performance/native/parity/file/stress gates and Adam's feel acceptance remain required. This record does not clear a game milestone.
+The live-branch candidate reduces comparison setup. The final uninstrumented original comparison report case still fails its unchanged60-second wait. HF3 stays live. Independent exact-SHA Codex clearance, green CI, all unchanged performance/native/parity/file/stress gates and the owner's feel acceptance remain required. This record does not clear a game milestone.
 
 The source uses published HF4.15.0 on the PR8 port rebased onto presentation merge f6a0dcc. The original comparison-history case retains its24-round baseline and24-round treatment,206 people and60-second report wait. No time cap, difficulty, actor, history, polling, assertion or clock changed. The source-bound raw worker receipt retains failed traces, DOM, CPU samples, complete packets and every actual public step input/output used by the isolated reproducer.
 

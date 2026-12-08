@@ -27,7 +27,7 @@ explicit. No broader investigation mechanic is implied.
 At 390 pixels, document width remained exactly 390 and the sticky Play button
 stayed visible after scrolling. The visitor considered the welcome, folded
 situation, source labels and current-status wording understandable. This is
-independent usability evidence, not Adam's acceptance of enjoyment.
+independent usability evidence, not the owner's acceptance of enjoyment.
 
 ## Public verification
 

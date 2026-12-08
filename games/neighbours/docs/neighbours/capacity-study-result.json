@@ -9,7 +9,7 @@
   "node": "v26.12.0",
   "framework": "3.0.0",
   "engine": "2.23.0",
-  "command": "PATH=/opt/homebrew/bin:$PATH node scripts/capacity-study.ts /Users/abdul/code/.lab-scratch/gd-resume-neighbours-capacity-study/final-run /Users/abdul/code/.lab-scratch/gd-resume-neighbours-capacity-study/run/selection-history.json.gz",
+  "command": "PATH=/opt/homebrew/bin:$PATH node scripts/capacity-study.ts ~/code/.lab-scratch/gd-resume-neighbours-capacity-study/final-run ~/code/.lab-scratch/gd-resume-neighbours-capacity-study/run/selection-history.json.gz",
   "population": {
     "total": 206,
     "named": [

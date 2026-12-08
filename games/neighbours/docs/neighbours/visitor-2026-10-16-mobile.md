@@ -1,10 +1,10 @@
 # Mobile focus: independent visitors and delivery evidence
 
-Adam requested less text and redundancy, lower cognitive load, mobile support and independent players with conflicting agendas. This increment changes presentation and feedback. It does not add a resident capability or tune HF to force a successful evening. Adam accepts game feel by playing.
+The owner requested less text and redundancy, lower cognitive load, mobile support and independent players with conflicting agendas. This increment changes presentation and feedback. It does not add a resident capability or tune HF to force a successful evening. The owner accepts game feel by playing.
 
 ## Source-unread play
 
-Each visitor used an isolated Chromium browser. They did not read application source. Later hall checks imported a genuine public synthetic eight-person checkpoint through the save UI. They did not import Adam's checkpoint or inject successful outcomes.
+Each visitor used an isolated Chromium browser. They did not read application source. Later hall checks imported a genuine public synthetic eight-person checkpoint through the save UI. They did not import the owner's checkpoint or inject successful outcomes.
 
 | Agenda | Observed problem | Change and retest |
 | --- | --- | --- |

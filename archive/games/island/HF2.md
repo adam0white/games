@@ -2,7 +2,7 @@
 
 Done means: corrected HF2 arms plus hf3 with received consequences, ten seeds per requested arm, byte-identical prior recordings, a reproducible exact comparison with per-seed values and action composition, passing checks, and a signed local commit. The requester accepts the code and recorded evidence. No remote or publication is part of this work.
 
-Run the comparison with `node src/compare.ts`. Run an arm with `node src/run.ts --mind hf2 --seed 1 --out /absolute/path/run.json`. The CLI regenerates the index beside its output. Scratch results are in `/Users/abdul/code/human-framework/scratch/island2/`. No LLM calls were made. HF remains pinned to 2.9.0.
+Run the comparison with `node src/compare.ts`. Run an arm with `node src/run.ts --mind hf2 --seed 1 --out /absolute/path/run.json`. The CLI regenerates the index beside its output. Scratch results are in `~/code/human-framework/scratch/island2/`. No LLM calls were made. HF remains pinned to 2.9.0.
 
 ## Adapter
 
