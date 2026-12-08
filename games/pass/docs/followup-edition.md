@@ -39,4 +39,4 @@ Published prompting/chronicle/review-cause adoption (GDI568/569/642) remains sep
 The package pins, cast, faith rules and default difficulty controls are unchanged.
 
 The candidate requires independent parent review before any commit or release.
-Adam accepts game readiness separately. No new playtest was run for this source.
+The owner accepts game readiness separately. No new playtest was run for this source.

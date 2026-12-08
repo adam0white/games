@@ -14,24 +14,24 @@ The old PR #8 remains open until a combined successor passes; it is not a releas
 
 # Source-only port reconciliation — 2026-11-02
 
-Remaining: root-controlled frozen install, normal/native/browser/performance/replay gates, exact-source review, CI and delivery. Adam accepts feel. The retained uncommitted tree composes the complete original HF4 port, its parked 4.15.1 overlay, and current HF3 presentation/retest records. No execution gate was run for this composition. Earlier results below keep their historical source bindings. Old private helpers require separate source rebinding, review and admission.
+Remaining: root-controlled frozen install, normal/native/browser/performance/replay gates, exact-source review, CI and delivery. The owner accepts feel. The retained uncommitted tree composes the complete original HF4 port, its parked 4.15.1 overlay, and current HF3 presentation/retest records. No execution gate was run for this composition. Earlier results below keep their historical source bindings. Old private helpers require separate source rebinding, review and admission.
 
 # Final ordinary retest record — 2026-11-02
 
-Remaining: HF4 port and engineering gates, the separate pending canonical HF packet import, and Adam's acceptance of feel. The closing dated Deferred record preserves ten qualified asks and five complete return statements; the two-iteration cap does not establish acceptance or request a third ordinary panel. Earlier asks remain open.
+Remaining: HF4 port and engineering gates, the separate pending canonical HF packet import, and the owner's acceptance of feel. The closing dated Deferred record preserves ten qualified asks and five complete return statements; the two-iteration cap does not establish acceptance or request a third ordinary panel. Earlier asks remain open.
 
-HF3 clarity at `6077ea23f5307ca02da1001c0f840bdb6826eee6` was delivered. The historical delivery receipt is `games-deferred/neighbours10-delivery1102.md` and its JSON companion outside this repository: source review and target CI are root-reported; corrected live proof observed the matching clean release, assets and two opening sizes, with the original failed proof retained. That proof does not establish simulation behavior or Adam's feel acceptance. The parked HF4 port is separate from this record.
+HF3 clarity at `6077ea23f5307ca02da1001c0f840bdb6826eee6` was delivered. The historical delivery receipt is `games-deferred/neighbours10-delivery1102.md` and its JSON companion outside this repository: source review and target CI are root-reported; corrected live proof observed the matching clean release, assets and two opening sizes, with the original failed proof retained. That proof does not establish simulation behavior or the owner's feel acceptance. The parked HF4 port is separate from this record.
 
 # HF3 clarity corrected-layout verification — 2026-11-01 20:47 UTC
 
-Remaining: signed successor, same-reviewer exact CLEAR and green source/target CI, normal deployment and live proof. No panel is admitted. HF4 port gates and Adam's acceptance remain separate.
+Remaining: signed successor, same-reviewer exact CLEAR and green source/target CI, normal deployment and live proof. No panel is admitted. HF4 port gates and the owner's acceptance remain separate.
 
 Source12813d47 CI41346070321 failed four real viewport assertions: Who is around and the people list were outside the viewport at360 and1280. The new work content preceded those elements. Source now puts work after all existing place content, restoring the prior heading/list/description order. The unchanged full normal lane passed614 tests/91 files, lint, three typechecks,45 clean-HEAD imports and build. All four original failed viewport cases then passed at360/1280, including the real covered-hour receipt. Node process.version was26.12.0 at the explicit Homebrew executable. Whole42.468seconds within600;107 observed process identities absent and source unchanged. Eight original screenshots stayed within the10-file allowance; root inspected the actual phone and desktop hall frames. Assertions, cases,30-second expectations,120-second test caps and the45-second helping trajectory are unchanged. This is local technical proof, not a live or player result. The old source review applies only to12813d47; the successor requires review. Historical failures are retained.
 
 
 # HF3 clarity verification — 2026-11-01 20:16 UTC
 
-Remaining: signed source, exact-commit Codex CLEAR, source and target CI, normal deployment, clean live two-size verification and cleanup. The paired final synthetic retest and Adam's acceptance remain separate. HF4 composition and port gates remain open.
+Remaining: signed source, exact-commit Codex CLEAR, source and target CI, normal deployment, clean live two-size verification and cleanup. The paired final synthetic retest and the owner's acceptance remain separate. HF4 composition and port gates remain open.
 
 Normal frozen install passed. The unchanged full `check:lane` passed: lint, three typechecks,614 tests in91 files, node-import check and build. The final guarded run returned0 in25.941seconds;104 observed process identities were absent and source was unchanged. Earlier lint/layout and two offered/released guidance failures remain preserved outside the repo. Corrected guidance exposes Start only for an open pledge; tests cover offered and released absence plus open presence without changing pledge or action semantics. Browser/live checks are unrun. No core, Python, dependency, schema or engine changes; this remains a3.x presentation patch with exact native continuation controls retained.
 
@@ -42,7 +42,7 @@ The source-only checkpoint below records the earlier proposal; this verification
 Remaining: root-controlled focused checks, full normal/native/replay/save continuation
 checks, independent exact-source review, signing, CI, integration and delivery.
 Then the final fixed retest uses the same four returning testers and one new cold
-tester, without resetting the cap. Adam accepts feel. HF4 composition remains open.
+tester, without resetting the cap. The owner accepts feel. HF4 composition remains open.
 
 The uncommitted proposal against f6a0dcc addresses F3031/F3032/F3034/F3040/F3042/F3043.
 Acceptance uses an actual correlated public Journal record. Notices name their
@@ -77,7 +77,7 @@ Client 0.5.15 and kit 0.5.32 are published release artifacts; the client now def
 
 # Published4.15 exact current adoption — 2026-10-30
 
-Remaining: original browser timing gates, exact final source CI/root assessment/integration/live, full96/2700s and whole-host file/later recording fit, full parity/30day, six-role/custody contracts and Adam's feel acceptance. Players/friends/Show HN remain paused. Engineering/shared dependencies target October30; Adam accepts feel November3. This is a source candidate, not a release or performance-gate pass. Earlier entries below retain their original heads and facts.
+Remaining: original browser timing gates, exact final source CI/root assessment/integration/live, full96/2700s and whole-host file/later recording fit, full parity/30day, six-role/custody contracts and the owner's feel acceptance. Players/friends/Show HN remain paused. Engineering/shared dependencies target October30; the owner accepts feel November3. This is a source candidate, not a release or performance-gate pass. Earlier entries below retain their original heads and facts.
 
 The candidate pins actual published HF4.15.0/client0.5.14/kit0.5.31. Official core197/client33/kit35 package bodies and tar hashes match the release receipt, and all current consumers resolve one physical4.15 core. The official historical3 bridge remains isolated in the SDK, with no game legacy continuation. Hot reads use exact frozen public current with journal-prefix/authoring freshness and a separate complete-export cursor. All206 fields, native windows, host/native/history/RNG exports, strict replay, comparison/rollback, intervention refusal equality, atomic checkpoint pairs, persistence and privacy guards remain. See docs/neighbours/hf4-port.md for scope.
 
@@ -87,7 +87,7 @@ The first exact six-browser attempt on4.15 failed all six under unchanged origin
 
 # Exact8dc browser source diagnosis — 2026-10-29
 
-Remaining: exact source CI and root review/integration/live; original full96/day2700s, complete later file/recording fit, full parity/30day, cheap complete current reads, six roles/custody and Adam's feel acceptance. Shared dependencies target October30; Adam accepts feel November3. Players/friends/Show HN remain paused. This is a source candidate, not a release or a performance-gate pass.
+Remaining: exact source CI and root review/integration/live; original full96/day2700s, complete later file/recording fit, full parity/30day, cheap complete current reads, six roles/custody and the owner's feel acceptance. Shared dependencies target October30; the owner accepts feel November3. Players/friends/Show HN remain paused. This is a source candidate, not a release or a performance-gate pass.
 
 CI40914520720 ran all four original browser shards:28failed,46passed,3existing conditional skips and18not run. Membership26/22/29/18 lists95 cases; it does not establish95 executions. Quality's unit check passed. The30day206seed42 step began16:46:58Z and the job was canceled17:30:09Z at its45-minute job limit. No specific phase deadline failure or later native/parity/custody/build/audit completion follows from that cancellation.
 
@@ -137,7 +137,7 @@ The source320 physical skill/private-location/exact-one-minute corrections remai
 
 # Existing automatic review corrections — 2026-10-29
 
-Remaining: exact new source CI/coordinator review, existing file P1/later-recording P2, whole96/2700s day/file fit, full parity/30day, complete cheap owner reads, six roles/custody and root integration/live. Player/friends/Show HN stay paused; Adam accepts feel separately. Same PR8, no new review request or model call.
+Remaining: exact new source CI/coordinator review, existing file P1/later-recording P2, whole96/2700s day/file fit, full parity/30day, complete cheap owner reads, six roles/custody and root integration/live. Player/friends/Show HN stay paused; the owner accepts feel separately. Same PR8, no new review request or model call.
 
 The host now retains the public native skill demand when projecting a selected physical job, so continuing repair/handcart work retains its authored difficulty. Both private alternatives use the resident's actual physical presence, including an arrived job whose departure remains in r.place. A current arrived-job regression also exposed repeated requests one millisecond before a newly admitted private activity's end; completion now follows that activity's public endsAt, preserving its exact60000ms duration and all wall-clock deadlines. No choice/assent is authored by the host.
 
@@ -147,7 +147,7 @@ Root receives the new signed source/proofs/CI snapshot and verified unique backu
 
 # Published HF4.10 local journal file candidate — 2026-10-29
 
-Remaining: exact source CI/review, original96-round/45-minute day, full parity,30-day stress, complete linked recording, six-role/custody contracts and root integration/live. Player/friends/Show HN stay paused. Adam accepts feel separately. This candidate is not a release.
+Remaining: exact source CI/review, original96-round/45-minute day, full parity,30-day stress, complete linked recording, six-role/custody contracts and root integration/live. Player/friends/Show HN stay paused. The owner accepts feel separately. This candidate is not a release.
 
 Pins are actual published HF4.10.0/client0.5.9/kit0.5.26 from source11ad834f8b161d2fb27f31f129d7028ff1beed5d. Registry/GitHub197core files, official SDK artifacts and the one physical current consumer graph were verified. Historical SDK3.x readers remain historical.
 
@@ -161,7 +161,7 @@ Root receives the signed source, actual CI status, precise bounded proof scope a
 
 # Published HF4.9 local adoption — 2026-10-29
 
-Remaining: public delivery is blocked. The original 206-person96-round day failed its unchanged45-minute gate at36/96 rounds, physical minute1020. A faithful public replay of its600 completed native requests reproduces every complete response, but the native Run alone is66,588,274 bytes, above the unchanged50MiB file bound and16MiB linked limit. Its cold restore aborted near the default4GiB JavaScript heap limit before equality. The existing hosted P1 file-bound finding remains unresolved. Full12-round parity,30-day stress, six-person shared roles/custody, exact CI and root integration/live remain open. Player/friends/Show HN stay paused; Adam accepts feel on the separate November3 readiness date.
+Remaining: public delivery is blocked. The original 206-person96-round day failed its unchanged45-minute gate at36/96 rounds, physical minute1020. A faithful public replay of its600 completed native requests reproduces every complete response, but the native Run alone is66,588,274 bytes, above the unchanged50MiB file bound and16MiB linked limit. Its cold restore aborted near the default4GiB JavaScript heap limit before equality. The existing hosted P1 file-bound finding remains unresolved. Full12-round parity,30-day stress, six-person shared roles/custody, exact CI and root integration/live remain open. Player/friends/Show HN stay paused; the owner accepts feel on the separate November3 readiness date.
 
 Current pins are actual published HF4.9.0/client0.5.8/kit0.5.25. The direct host and client resolve one physical current HF package; SDK historical3.x validators remain historical. The host owner, public transport, native Python engine, worker, generation/transfer guards and original actors/faculties/history/deadlines remain. Format7 test readers use public readRunHistory. The new80-observation control preserves attendance/time maps beyond the64-event exported window through the published complete-inspect index; no host archive-window index or private kernel read was introduced.
 
@@ -175,16 +175,16 @@ Remaining: day/stress/full parity and exact CI/integration/deploy; no release. P
 
 # HF4 recovery follow-through — 2026-10-29
 
-Remaining: exact-head browser/CI, full12-round parity and30-day stress, integration/deploy/live. One PR8 contains all recovered source. The sole hosted Codex response on36e3825 reported no major issues; no second request or local review. The real HF4.8.1 full96 hit its original45-minute bound after33 rounds, last native975.000183333. This failed gate is distinct from the prior voluntary HF4.8.0 stop780. No final day/cold/stress proof exists. Current42 Python controls,206 first15/cold, bounded0/1-round complete browser/native equality and one genuine current GM call/zero-call replay passed on their recorded source. Published pins remain HF4.8.1/client0.5.7/kit0.5.24. Missing Neighbours roles and complete efficient export/reading are shared dependencies, target2026-10-29 in DESIGN Deferred. Explicit local startup avoids unrelated shared handshake/preparation storage; worker validation and device saving remain. Source and raw proof receipts are recorded in the director recovery report, not duplicated here. Player/friends/Show HN stay paused; Adam accepts feel.
+Remaining: exact-head browser/CI, full12-round parity and30-day stress, integration/deploy/live. One PR8 contains all recovered source. The sole hosted Codex response on36e3825 reported no major issues; no second request or local review. The real HF4.8.1 full96 hit its original45-minute bound after33 rounds, last native975.000183333. This failed gate is distinct from the prior voluntary HF4.8.0 stop780. No final day/cold/stress proof exists. Current42 Python controls,206 first15/cold, bounded0/1-round complete browser/native equality and one genuine current GM call/zero-call replay passed on their recorded source. Published pins remain HF4.8.1/client0.5.7/kit0.5.24. Missing Neighbours roles and complete efficient export/reading are shared dependencies, target2026-10-29 in DESIGN Deferred. Explicit local startup avoids unrelated shared handshake/preparation storage; worker validation and device saving remain. Source and raw proof receipts are recorded in the director recovery report, not duplicated here. Player/friends/Show HN stay paused; the owner accepts feel.
 
 # HF4 recovery candidate — 2026-10-28
 
-Remaining: final lane, actual current native/Pyodide and206day/thirty-day stress results, one hosted review, signed PR/exact CI/deploy/live and cleanup. This section supersedes the historical review/signing workflow below. Owner directs one combined PR and one hosted Codex review, no extra local reviews. The surviving candidate and every prior untracked source file are retained. Published HF4.8.1 is always on; client0.5.7/kit0.5.24 is the current compatible pair. Shared six-person Neighbours bindings are absent in published SDK; nonempty shared admission refuses before writes. DESIGN Deferred records exact dependencies and dated targets. The old full96 run stopped voluntarily at780 native minutes, not a deadline failure or completed day. Its original evidence remains immutable. Current model auth succeeded; an actual current six-person checkpoint produced one genuine GM proposal and zero-call exact replay, with no host application. See [the port boundary](docs/neighbours/hf4-port.md). Player/friends/Show HN stay paused; Adam accepts feel.
+Remaining: final lane, actual current native/Pyodide and206day/thirty-day stress results, one hosted review, signed PR/exact CI/deploy/live and cleanup. This section supersedes the historical review/signing workflow below. Owner directs one combined PR and one hosted Codex review, no extra local reviews. The surviving candidate and every prior untracked source file are retained. Published HF4.8.1 is always on; client0.5.7/kit0.5.24 is the current compatible pair. Shared six-person Neighbours bindings are absent in published SDK; nonempty shared admission refuses before writes. DESIGN Deferred records exact dependencies and dated targets. The old full96 run stopped voluntarily at780 native minutes, not a deadline failure or completed day. Its original evidence remains immutable. Current model auth succeeded; an actual current six-person checkpoint produced one genuine GM proposal and zero-call exact replay, with no host application. See [the port boundary](docs/neighbours/hf4-port.md). Player/friends/Show HN stay paused; the owner accepts feel.
 # Presentation candidate verification checkpoint — 2026-11-01 UTC
 
 Remaining: signed source commit, exact commit review and CI, required exact-SHA
 Opus clearance, integration, deployment and live verification. All fifteen initial
-player asks remain open. Adam accepts feel. This candidate is not delivered.
+player asks remain open. The owner accepts feel. This candidate is not delivered.
 
 The bounded presentation changes received independent Codex source clearance.
 The normal lane passed lint, three TypeScript scopes, 608 tests in 91 files,
@@ -216,7 +216,7 @@ its wording change does not establish a mounted public-screen change.
 
 Remaining: independent exact-source review and all normal, native, causal/replay,
 layout and live gates. This candidate is UNRUN and undelivered. No dependencies
-were installed. Adam's reading and feel acceptance remain separate.
+were installed. The owner's reading and feel acceptance remain separate.
 
 The bounded source plan is presentation only: keep desktop title artwork in
 normal flow; share current promise guidance across the App, map and player
@@ -236,17 +236,17 @@ investigations for 2026-11-10. No player ask is marked fixed or accepted here.
 
 # Local UI trace and service specification — 2026-10-28
 
-Remaining: director's ONE independent review of the exact frozen combined candidate, signed source, exact CI, integration and clean deployment/live checks if the App changes. No source commit, delivery or whole-issue acceptance is claimed. Root alone owns STATUS. Broader `.37`/`.10` contexts remain2026-10-29; original `.53` cause remains unknown. Player/source-unread/Adam feel stay paused to2026-11-03.
+Remaining: director's ONE independent review of the exact frozen combined candidate, signed source, exact CI, integration and clean deployment/live checks if the App changes. No source commit, delivery or whole-issue acceptance is claimed. Root alone owns STATUS. Broader `.37`/`.10` contexts remain2026-10-29; original `.53` cause remains unknown. Player/source-unread/the owner feel stay paused to2026-11-03.
 
 The preceding evening reader is parent-delivered at8b9138c (source44b41f3, integration CI40644014728, cleanHF3, CF2de9004a-c245-4360-ae68-68a4af96fae8). Final parent receipt: unmodified serialized lane597/89files/lint/types/45imports/build; original594/3timeouts retained with cause unproven;47 archive files fully read;29 non-HTML exact plus2 canonical HTML asset references. No live viewport in that delivery batch; prior reviewed App at both sizes is fallback only. Capacity research is delivered at387c05d/e1d5093 with CI40626846923/40630915577: hypothetical10/14, class0/0, supper9/7, next-class4/9 endpoint-censored. It is not a played lower arm or consistent capacity benefit. Historical candidate notes below remain history, not current delivery status.
 
 Existing diagnostics did not retain the missing original lifecycle/command chronology. This candidate adds one UI-only128-entry ring under existing collapsed Debug: command dispatch, reply arrival, FIFO terminal acknowledgement/duration, menu drain stages, visibility/pagehide/pageshow/resize and numeric map layout. No new worker/native protocol, simulation/clock/choice, save/compact schema, sourceDigest, cache, dependency, Python, policy input, telemetry or network/storage-write path. Existing errors/loading keep their authority. Old trace producers refuse after replacement. Read/export is explicit; the loaded module path is an asset observation and build commit stays unknown here. Reload loses the trace and a permanently stuck menu prevents its read. [Scope and limits](docs/neighbours/local-ui-trace.md).
 
-The [`.19` specification](docs/neighbours/shared-service-spec.md) records the exact no-server rule/lab-only exception and missing actual public spending limit. Its architecture and admission proposals grant zero authority until Adam lifts the guardrail and approves numeric budgets/expiry plus operator/privacy boundaries, target2026-11-03. No backend or provider call is implemented. Browser live, Native Recorded and Native actual LLM stay distinct. Current cast and native/replay/source authority remain literal. The frozen author proof records final checks, source identities, archive and cleanup; director owns review and delivery.
+The [`.19` specification](docs/neighbours/shared-service-spec.md) records the exact no-server rule/lab-only exception and missing actual public spending limit. Its architecture and admission proposals grant zero authority until the owner lifts the guardrail and approves numeric budgets/expiry plus operator/privacy boundaries, target2026-11-03. No backend or provider call is implemented. Browser live, Native Recorded and Native actual LLM stay distinct. Current cast and native/replay/source authority remain literal. The frozen author proof records final checks, source identities, archive and cleanup; director owns review and delivery.
 
 # Current-cast evening reading R2 — same-reviewer correction, 2026-10-28
 
-Remaining: SAME reviewer01a180e1-5d01-71d2-bbb4-f67fc01931a6 must assess the exact frozen R2 successor. R1 was NOTCLEAR; no source commit exists. No commit/push/merge/deploy/release before successor CLEAR. Root owns STATUS and subsequent signed source/exact CI/integration/clean live verification. This candidate is not live. .37/.10 wider contexts remain2026-10-29; source-unread/player/Adam readiness paused to2026-11-03. .19services, .53unknown interrupted-tab cause, source/cast/carry authority stay separate.
+Remaining: SAME reviewer01a180e1-5d01-71d2-bbb4-f67fc01931a6 must assess the exact frozen R2 successor. R1 was NOTCLEAR; no source commit exists. No commit/push/merge/deploy/release before successor CLEAR. Root owns STATUS and subsequent signed source/exact CI/integration/clean live verification. This candidate is not live. .37/.10 wider contexts remain2026-10-29; source-unread/player/the owner readiness paused to2026-11-03. .19services, .53unknown interrupted-tab cause, source/cast/carry authority stay separate.
 
 Correction of the R1 handoff: unchanged report/tape bytes and passing normal lane did NOT establish source-evidence compatibility. R1's contracts.ts/core/stories.ts changes invalidated four current reports and made the mixed replay reject source before bridge/model use. The original NOTCLEAR report, archives and aliases remain immutable. R2 restores BOTH pinned files literally to basee1d50935ef5cb7ee4cff019688e43f2b05acefb6 and preserves every other pinned simulation/report/replay input. No digest rewrite/exemption, relaxed check, provider regeneration or service call.
 
@@ -258,11 +258,11 @@ Immutable proof reused: the independently checked actual source runtimeSHAb5baa8
 
 R2 executes the exact source gate and zero-call mixed replay, plus existing GM/bench replay gates and current evidence/reader controls. The available existing native virtual environment is read-only; its actual package/interpreter versions and any missing-dependency attempts are recorded separately from CI/runtime validation. Initial default-python missing absl was not a pass; after preparing the existing pinned wheel the exact mixed command reached and reproduced R1's source failure. Literal restoration makes it pass. Final checks/counts, raw capture purity/stale controls, local App geometry, retained failures and full source identities are bound by the R2 frozen receipt. No screenshot, owner Chrome/storage/preferences, Submit or player/taste claim. One initial browser harness had assumed a newly imported file was already playing; it now resumes via the ordinary menu. A browser attempt overlapped a deliberate UI mutant control and is not counted as final-source proof; the final browser rebuild is serialized after restoration.
 
-The capacity study at e1d5093 is research-delivered with source CI40626846923 and integration CI40630915577 green, verified by root. App3a9254b is unchanged. Hypothetical10/14 arms remain research, never admitted/played towns: first-class0/0, supper9/7, next-class4/9endpoint-censored. Capacity does not consistently increase attendance. This reader does not complete the wider learning/social/physical contexts or source-unread/Adam acceptance.
+The capacity study at e1d5093 is research-delivered with source CI40626846923 and integration CI40630915577 green, verified by root. App3a9254b is unchanged. Hypothetical10/14 arms remain research, never admitted/played towns: first-class0/0, supper9/7, next-class4/9endpoint-censored. Capacity does not consistently increase attendance. This reader does not complete the wider learning/social/physical contexts or source-unread/the owner acceptance.
 
 # R1 current-cast evening reading — rejected source boundary, retained history
 
-Remaining: root's ONE independent exact-source review, any same-author/same-reviewer corrections, signed source/exact CI, root integration and clean live verification. This candidate is not live. Wider .37/.10 learning/social/physical contexts remain open; select the next bounded context from actual evidence by2026-10-29. Source-unread player reading and Adam's feel remain paused, next readiness review2026-11-03. Source/cast contracts, public LLM service/budgets and .53's unknown interrupted-tab cause remain separate.
+Remaining: root's ONE independent exact-source review, any same-author/same-reviewer corrections, signed source/exact CI, root integration and clean live verification. This candidate is not live. Wider .37/.10 learning/social/physical contexts remain open; select the next bounded context from actual evidence by2026-10-29. Source-unread player reading and the owner's feel remain paused, next readiness review2026-11-03. Source/cast contracts, public LLM service/budgets and .53's unknown interrupted-tab cause remain separate.
 
 The ordinary Journal's existing evening story offers “Invitation, attendance and afterwards”. Opening that disclosure is the deliberate public reading choice. It projects actual notice/reply records, awake overlap and explicit delivery; known residents retain current identities, while background guests use counts. Starting an attendance activity is not arrival. Overlap confirms presence without inventing an arrival time. Closed no-delivery and still-open unknown outcomes remain visible. Lesson attendance grants no claimed method acquisition. First retained later starts/completions are dated observations, not inferred motives or a claim that no earlier activity existed. No new story detector, repeated tick story, pacing hold, Save field, simulation rule, Person, RNG, physical setting or dependency changes.
 
@@ -278,7 +278,7 @@ Study evidence is separate: research source387c05d has one independent CLEAR and
 
 # Named device copies — 2026-10-27
 
-Remaining: independent review and source delivery of this documentation reconciliation; Adam’s player acceptance and the engineering items below remain. The earlier matched-comparison-open label was stale: `.21` recorded the matched seven-day comparison delivered on 2026-10-16, and named slots were subsequently merged at `e0bcb61`. Richer learning/social contexts in `.37` / `.10` remain engineering; public LLM budgets/abuse protection in `.19` stay outside this batch. Adam’s physical-device/player feel acceptance stays paused to 2026-11-03.
+Remaining: independent review and source delivery of this documentation reconciliation; the owner’s player acceptance and the engineering items below remain. The earlier matched-comparison-open label was stale: `.21` recorded the matched seven-day comparison delivered on 2026-10-16, and named slots were subsequently merged at `e0bcb61`. Richer learning/social contexts in `.37` / `.10` remain engineering; public LLM budgets/abuse protection in `.19` stay outside this batch. The owner’s physical-device/player feel acceptance stays paused to 2026-11-03.
 
 The ordinary Game menu exposes Saved towns: save a named copy, list copies and explicitly confirm a load. Names and timestamps sit outside complete native packets. Copies use opaque namespaced keys in the existing IndexedDB store; duplicate names create independent records. Existing revision/source CAS and optional notifications are retained. Load validates through the production codec, cast guards and detached Python runtime before one transaction backs up the settled current packet to previous and changes latest/revision. It adopts that prepared runtime after commit. Retired runtime callbacks and queued writes cannot replace the accepted town. The named source packet stays unchanged; loading grants no fresh shelf claim and retains stale-head/terminal guards. File sessions have no device-save access.
 
@@ -288,11 +288,11 @@ Current release baseline is exact `4670fa8ba9382b9cff3e4e7cd38c37991748dd62`, `d
 
 # Mill Bridge presentation rename — 2026-10-26
 
-Remaining: parent independent review, integration, delivery and Adam’s feel acceptance. Presentation copy names the existing town Mill Bridge. The exact authored player introduction is mapped at display through `ui/plain-english.ts`; its one raw literal in `core/player.ts` remains unchanged for native signatures, saved logs and exact legacy replay. Internal IDs, file format, Worker target and historical provenance are unchanged. No browser or all-screen verification is claimed. `nbh-01z.53` remains open: the interrupted-tab actual cause is unknown. Review target: 2026-10-27.
+Remaining: parent independent review, integration, delivery and the owner’s feel acceptance. Presentation copy names the existing town Mill Bridge. The exact authored player introduction is mapped at display through `ui/plain-english.ts`; its one raw literal in `core/player.ts` remains unchanged for native signatures, saved logs and exact legacy replay. Internal IDs, file format, Worker target and historical provenance are unchanged. No browser or all-screen verification is claimed. `nbh-01z.53` remains open: the interrupted-tab actual cause is unknown. Review target: 2026-10-27.
 
 # Current technical receipt — 2026-10-26
 
-Remaining: Adam accepts reading, timing and feel, target **2026-11-03**.
+Remaining: the owner accepts reading, timing and feel, target **2026-11-03**.
 Authorized lab-panel rounds remain under the playtest director; this receipt is
 not a player round. Friends’ playtests and Show HN remain paused.
 
@@ -328,7 +328,7 @@ prefix does not advance the live app release.
 
 ## Canonical preserving file entry candidate — 2026-10-27
 
-Remaining: one director-supplied independent review of the exact READY candidate, signed source and exact `Neighbours` / `verify` source CI, root merge to `neighbours`, exact integration CI and fresh clean deployment/live hashes. No source commit or delivery is claimed by this candidate note. Adam accepts feel separately.
+Remaining: one director-supplied independent review of the exact READY candidate, signed source and exact `Neighbours` / `verify` source CI, root merge to `neighbours`, exact integration CI and fresh clean deployment/live hashes. No source commit or delivery is claimed by this candidate note. The owner accepts feel separately.
 
 `/file/` is the public memory-file entry. A pure dispatcher runs before the App/Lab/native import. One legacy `?file=1` redirects to `/file/` while retaining other attribution parameters and the fragment. Duplicate or invalid values refuse without importing the application. The build emits literal `file/index.html`; static serving does not require an SPA fallback. The ordinary entry still owns native startup; the public Other ways in link uses `/file/`. App and Shelf construction use that same canonical path. No current source registers a service worker. An active legacy service worker and occupied owner profile remain UNKNOWN; no cache or storage is cleared.
 
@@ -367,7 +367,7 @@ signed Rafi artifact remains unchanged.
 The initialbbfb9b5 source/CI-repair phase is historical; it is not the final release
 receipt. GD reports its release tree, branch, tabs and server cleaned. The next source
 window belongs explicitly to v3 for prepared Python maintenance and actual
-native/WASM/parity checks; that future upgrade is not part of9645d11. Adam’s timing,
+native/WASM/parity checks; that future upgrade is not part of9645d11. The owner’s timing,
 reading and feel acceptance remains2026-11-03. Final authority:
 `~/code/.lab-scratch/games-deferred/neighbours-report.md` and `neighbours-STATUS`.
 
@@ -378,7 +378,7 @@ record that earlier snapshot, not the new SDK delivery. Owner/history records re
 
 ## Current state — 2026-10-25
 
-Remaining: Adam’s reading, timing and feel acceptance, target **2026-11-03**. Existing F-465 receiving-journey and F-491 owner retests remain separate. The project done definition in AGENTS.md still applies.
+Remaining: the owner’s reading, timing and feel acceptance, target **2026-11-03**. Existing F-465 receiving-journey and F-491 owner retests remain separate. The project done definition in AGENTS.md still applies.
 
 Current source baseline and last verified app release: `0e822944663f4922a95fa7e606bbbff4f7b2527b` on `origin/neighbours`; exact green [CI 40239981482](https://github.com/adam0white/concordia/actions/runs/40239981482). Live `/release.json` was re-read for this documentation pass: that exact commit, HF **3.0.0**, `dirty:false`, app schema `neighbours@1`. The npm app version is **0.1.0**. Source-only documentation delivery can advance the branch without advancing the live app.
 
@@ -398,7 +398,7 @@ The sections below retain their original receipts, owner quotes and limitations.
 
 ## HF3 maintenance (2026-10-25)
 
-Remaining: Adam's reading, timing and feel acceptance, including F-492 readiness, target2026-11-03. Existing broader enlarged-text/Journal work and shared-lab identity/receipt routes retain their recorded owners. The exact branch CI and current public release.json identify publication; local checks alone are not delivery.
+Remaining: the owner's reading, timing and feel acceptance, including F-492 readiness, target2026-11-03. Existing broader enlarged-text/Journal work and shared-lab identity/receipt routes retain their recorded owners. The exact branch CI and current public release.json identify publication; local checks alone are not delivery.
 
 The host consumes exact published HF3.0.0 (Person engine2.23.0) and verified immutable lab-client0.4.10/lab-kit0.5.11. One dependency graph replaces the obsolete client HF2.21 override. Current dependencies and the Worker date advance, with explicit compatible Cloudflare beta/Undici exceptions and2026-11-03 review. Source stamps use ENGINE_VERSION, finite registered maps admit known2.23, and unknown source tuples still refuse. Actual current HF2.21 saves and historical decision evidence remain accepted; only named version stamps migrate. Actor RNG and physical controls remain, and current exports replay without hash normalization.
 
@@ -408,7 +408,7 @@ Final local check:573 tests across85 files, strict lint, three typechecks,45 pla
 
 ## Second plain-English pass (2026-10-25)
 
-Remaining: Adam's reading and feel acceptance. The existing reflow follow-up `nbh-01z.45`, target 2026-11-03, now also records oversized map markers after a phone conversation is resized to desktop. Fresh desktop entry and the requested 360×690 text/control checks pass; this text pass does not claim the resize path is fixed.
+Remaining: the owner's reading and feel acceptance. The existing reflow follow-up `nbh-01z.45`, target 2026-11-03, now also records oversized map markers after a phone conversation is resized to desktop. Fresh desktop entry and the requested 360×690 text/control checks pass; this text pass does not claim the resize path is fixed.
 
 Current person narration names one resident without assuming gender. Action phrases handle terminal punctuation and the released HF plain-deferral task wrapper. Replies name the speaker first. Invitations, interruptions, journal replies, promises and meal outcomes use complete sentences. A cancelled journey says the task had not started. Promise help preserves the actual later-action binding condition. Delivery nouns agree with a count of one. The later public-controls delivery changed access to diagnostics; retain plain LLM/table/random labels, recorded-AI origin, actual causal facts and stopped/reached goal outcomes. HF stays at exact published 2.21.0 with its current narration choice; labels, IDs and physical rules are unchanged.
 
@@ -417,13 +417,13 @@ One independent Codex review found the journey and pledge wording defects; both 
 
 ## Published plain-English HF adoption (2026-10-25)
 
-Remaining: exact signed source, CI and live receipts are in the adoption task report; Adam accepts feel separately. Fresh towns, including fresh canonical admissions, persist `lexicon.plainEnglish:true` with exact published HF2.21.0. Loaded narration choices stay saved. Lab-client resolves the same exact published framework through a scoped dependency override. Historical2.17 and exact current2.21 source stamps are accepted only through the existing finite native maps; unknown versions, identities, maps and unsupported obligations still refuse.
+Remaining: exact signed source, CI and live receipts are in the adoption task report; the owner accepts feel separately. Fresh towns, including fresh canonical admissions, persist `lexicon.plainEnglish:true` with exact published HF2.21.0. Loaded narration choices stay saved. Lab-client resolves the same exact published framework through a scoped dependency override. Historical2.17 and exact current2.21 source stamps are accepted only through the existing finite native maps; unknown versions, identities, maps and unsupported obligations still refuse.
 
 The host keeps historical offer grammar projections needed by its own menu labels. Exact complete released deferred and modified replies pass through, and duplicate refusal glosses disappear only where the released sentence already states the same reason. Old recorded speech stays exact. The upgrade regression covers fresh population, saved true/false/absent narration choices and exact exported continuation. See [the adoption record](docs/neighbours/hf-plain-english-2026-10-25.md).
 
 ## Plain-English source rewrite (2026-10-25)
 
-Remaining: Adam accepts feel. Released HF narration and shared package copy remain separate package work. Before the feedback-package rebase, ordinary fresh cast admission timed out in the local rendered check; the successful ten-minute session explicitly selected local mode, so it does not establish shared cast admission.
+Remaining: the owner accepts feel. Released HF narration and shared package copy remain separate package work. Before the feedback-package rebase, ordinary fresh cast admission timed out in the local rendered check; the successful ten-minute session explicitly selected local mode, so it does not establish shared cast admission.
 
 Host story, event, person, request, instruction, menu, tooltip and accessible text now use literal English at their source. Redundant display lookup entries are removed. Host action IDs, rules, quantities and the exact published HF dependency stay unchanged. The source review corrected grammar for every cast job and admitted prayer/tea action, promise binding after a later decision, and two condition-specific claims. The rendered check corrected repeated punctuation and agreement in repair counts. Current exports replay exactly; some older active-job exports can be refused, with a plain start-new-game explanation that preserves the current town.
 
@@ -435,7 +435,7 @@ Owner 2026-10-23: recorded play links across games on this device automatically.
 
 ## Canonical cast edition 1 (2026-10-24)
 
-Remaining: exact release and live receipts are recorded in the task report; Adam accepts feel after technical delivery. This section supersedes the historical eight-person/HF 2.8 authority below. Public fresh towns contain Nora28, Derya44, Sam18, Bilal41, Rafi19 and Ece24 plus200 generated residents (206 total). Generated names, constructor seeds, ages, sex, occupations and opening wealth remain anchored to their prior background ordinals; retiring two foreground arcs does not reseed the crowd. Lea and Musa are retired foreground arcs. Internal actor IDs are stable host keys, not portable identity. Nora teaches bounded repair practice; Rafi remains a learner. No player kinship or false familiarity is seeded.
+Remaining: exact release and live receipts are recorded in the task report; the owner accepts feel after technical delivery. This section supersedes the historical eight-person/HF 2.8 authority below. Public fresh towns contain Nora28, Derya44, Sam18, Bilal41, Rafi19 and Ece24 plus200 generated residents (206 total). Generated names, constructor seeds, ages, sex, occupations and opening wealth remain anchored to their prior background ordinals; retiring two foreground arcs does not reseed the crowd. Lea and Musa are retired foreground arcs. Internal actor IDs are stable host keys, not portable identity. Nora teaches bounded repair practice; Rafi remains a learner. No player kinship or false familiarity is seeded.
 
 Runtime pins published HF2.18.0 (engine2.17.0), lab-client0.4.4 and lab-kit0.5.4 (the immutable urgent feedback patches). Whole allocated cast admission is one atomic batch, with complete initial people, exact parent envelopes, life inputs and accepted claims pinned in the saved chapter. The finite Hearsay edition6 native calendar adapter supports Derya/Ece; the finite SmallWorks edition2 native workshop adapter supports Nora/Sam/Rafi. Both preserve or refuse actual obligations. A public profile is not portable history. Pure current-version restore uses the pinned chapter; it never reads newer shelf state into the simulation. Imported files remain file-origin. Explicit fresh-local recovery preserves the previous town and does not alter global preferences.
 
@@ -447,7 +447,7 @@ Each canonical person has a voluntary, choice-dependent private conversation. Th
 
 ## F-468 conversation labels (2026-10-23)
 
-Remaining: publication verification and Adam's feel acceptance are separate. The bounded label fix lets conversation choices wrap into the existing vertically scrolling sheet. The former horizontal strips cut action names at 360×690 and inside the desktop sheet. No action, deadline, cost, outcome, runtime or difficulty changes. A focused browser regression first failed on horizontal overflow at both 360×690 and 1280×800, then passed with every option fitting and an actual submitted response. Five existing conversation tests and 37 native controls pass. One independent Codex correctness/game-design review found no blocker. Beads `nbh-ag6` owns delivery; the exact hosted CI and live `/release.json` establish publication. F-468's separate commitment-wording route remains open.
+Remaining: publication verification and the owner's feel acceptance are separate. The bounded label fix lets conversation choices wrap into the existing vertically scrolling sheet. The former horizontal strips cut action names at 360×690 and inside the desktop sheet. No action, deadline, cost, outcome, runtime or difficulty changes. A focused browser regression first failed on horizontal overflow at both 360×690 and 1280×800, then passed with every option fitting and an actual submitted response. Five existing conversation tests and 37 native controls pass. One independent Codex correctness/game-design review found no blocker. Beads `nbh-ag6` owns delivery; the exact hosted CI and live `/release.json` establish publication. F-468's separate commitment-wording route remains open.
 
 The first hosted browser sweep passed 71 cases and rejected two old Round 4 assertions that expected the deadline in the initial viewport. Complete wrapped choices use vertical space. The Round 4 test now scrolls to the deadline before asserting full visibility; its actual covered-hour completion and pointer-target checks remain.
 
@@ -457,28 +457,28 @@ The five deterministic studies were genuinely regenerated from clean signed sour
 
 ## Approved UI grammar (2026-10-22)
 
-Adam accepts feel separately. This section records the source implementation; hosted CI and the live release manifest establish publication. Implementation `7839c5f` replaces the older controls below with automatic pacing, optional menu pace choices and Skip ⏩. It puts the map first, pins context actions, moves saves to the title, studies to the menu, and adds named Send word. Simulation, Python, published HF 2.8.0, contracts and replay/save formats are unchanged. Independent review fixes and regenerated-source evidence are recorded in [UI grammar delivery](docs/neighbours/ui-grammar-2026-10-22.md). Local validation covers 517 unit tests, all 67 browser cases across the full sweep and focused retests, 37 native controls, actual 208-person native/WASM parity, three exact zero-call tape replays and regenerated source provenance. The live `/release.json` remains authoritative.
+The owner accepts feel separately. This section records the source implementation; hosted CI and the live release manifest establish publication. Implementation `7839c5f` replaces the older controls below with automatic pacing, optional menu pace choices and Skip ⏩. It puts the map first, pins context actions, moves saves to the title, studies to the menu, and adds named Send word. Simulation, Python, published HF 2.8.0, contracts and replay/save formats are unchanged. Independent review fixes and regenerated-source evidence are recorded in [UI grammar delivery](docs/neighbours/ui-grammar-2026-10-22.md). Local validation covers 517 unit tests, all 67 browser cases across the full sweep and focused retests, 37 native controls, actual 208-person native/WASM parity, three exact zero-call tape replays and regenerated source provenance. The live `/release.json` remains authoritative.
 
 ## Player clock controls (2026-10-22)
 
-Remaining: Adam accepts feel. Play/pause, one-round Step and the four previous playback speeds return. Step waits while busy or a conversation is open. Opening a conversation still holds time; active work retains its minimum interval and new stories retain reading time. Game menu preserves both a running and a player-paused clock. Unsafe Next controls remain absent. Native information help, simulation rules, HF pin, saves and replay stay unchanged.
+Remaining: the owner accepts feel. Play/pause, one-round Step and the four previous playback speeds return. Step waits while busy or a conversation is open. Opening a conversation still holds time; active work retains its minimum interval and new stories retain reading time. Game menu preserves both a running and a player-paused clock. Unsafe Next controls remain absent. Native information help, simulation rules, HF pin, saves and replay stay unchanged.
 
 
 ## Automatic clock and native help (2026-10-21)
 
-Remaining: Adam's feel acceptance and the existing dated gameplay/reflow follow-ups. The town now advances automatically, holds an explicitly opened conversation, and gives each new story or received player notice a bounded reading interval. Game menu blocks the timer immediately and appears after in-flight commands and checkpoint writes settle. It preserves remaining reading time. Gameplay clock buttons, rate choices and incomplete Next skips are removed. Comparison/study diagnostics remain. One native welcome information popover preserves both helper explanations. Host/Python/HF rules, protocols, saves and scenario versions are unchanged. The current public `/release.json` remains the delivery authority.
+Remaining: the owner's feel acceptance and the existing dated gameplay/reflow follow-ups. The town now advances automatically, holds an explicitly opened conversation, and gives each new story or received player notice a bounded reading interval. Game menu blocks the timer immediately and appears after in-flight commands and checkpoint writes settle. It preserves remaining reading time. Gameplay clock buttons, rate choices and incomplete Next skips are removed. Comparison/study diagnostics remain. One native welcome information popover preserves both helper explanations. Host/Python/HF rules, protocols, saves and scenario versions are unchanged. The current public `/release.json` remains the delivery authority.
 
 Validation: final `npm run check` passes 501 units, lint, three typechecks, 42 plain-Node imports and build. All 58 actual browser cases are covered locally: 56 passed the full run and five focused retests cover corrected cross-tab and startup-recovery expectations plus menu/story and next-day continuation. Native controls pass 37/37 with no skips; actual native/WASM parity, cancellation, restore and two old-save continuations pass. The recorded-source gate remains green. One independent Codex review found no remaining blocker. Hosted CI and clean release receipts follow on the exact branch commit.
 
 ## CI repair (2026-10-20)
 
-Remaining: Adam's feel acceptance and the existing gameplay/reflow follow-ups. The Round 4 phone test enumerated three hall buttons at 09:15 before its sixth queued Step rendered; the 09:30 reply removed Lea while the indexed assertions ran. It now waits for every rendered round and asserts the final time and Ada/Noor roster. All existing viewport, hit-target, scroll and completed-help assertions remain. Final `npm run check` passes 501 units, lint, three typechecks, 42 Node imports and build. The full actual browser suite passes 63/63 on Node 26.12.0; native controls pass 37/37, with no skips. Two independent reviewers, including a wildcard, found no code blocker; the wildcard corrected the regeneration note's assertion wording.
+Remaining: the owner's feel acceptance and the existing gameplay/reflow follow-ups. The Round 4 phone test enumerated three hall buttons at 09:15 before its sixth queued Step rendered; the 09:30 reply removed Lea while the indexed assertions ran. It now waits for every rendered round and asserts the final time and Ada/Noor roster. All existing viewport, hit-target, scroll and completed-help assertions remain. Final `npm run check` passes 501 units, lint, three typechecks, 42 Node imports and build. The full actual browser suite passes 63/63 on Node 26.12.0; native controls pass 37/37, with no skips. Two independent reviewers, including a wildcard, found no code blocker; the wildcard corrected the regeneration note's assertion wording.
 
 The provenance and native replay gates correctly rejected stale dependency and Round 4 source identities. Five deterministic studies and three native model studies were genuinely rerun at runtime source `b6d3821`, on released HF 2.8.0 and lab client 0.1.2. All five source checks pass, all three native tapes replay exactly with zero model calls, and historical assistance remains byte-pinned. Generation used ten genuine model calls. No simulation, dependency, checker, timeout or retry policy was changed. No recorded digest was rewritten by hand. Negative bench results remain. Commands, limitations and source receipts are in [the regeneration record](docs/neighbours/ci-provenance-regeneration-2026-10-20.md). Hosted GitHub Actions and the live `/release.json` identify the final CI and publication receipts.
 
 ## Round 4: first personal help (2026-10-20)
 
-Remaining: the driver’s cold timing/taste retest and Adam’s feel acceptance in `nbh-01z.40`, target 2026-11-03. A fresh source-unread visitor completed Ada’s real covered shift and saw her two-coin acknowledgement at raw 142 seconds; three 30-second locator timeouts and a mid-visit dock-space correction limit timing claims. The final synchronous pending cue has builder regression evidence, not a second cold visit. Existing provenance regeneration `nbh-01z.43` remains due 2026-10-21, with review deadline 2026-11-03; enlarged-text/Journal work remains in `nbh-01z.45`.
+Remaining: the driver’s cold timing/taste retest and the owner’s feel acceptance in `nbh-01z.40`, target 2026-11-03. A fresh source-unread visitor completed Ada’s real covered shift and saw her two-coin acknowledgement at raw 142 seconds; three 30-second locator timeouts and a mid-visit dock-space correction limit timing claims. The final synchronous pending cue has builder regression evidence, not a second cold visit. Existing provenance regeneration `nbh-01z.43` remains due 2026-10-21, with review deadline 2026-11-03; enlarged-text/Journal work remains in `nbh-01z.45`.
 
 Walk and help taps immediately show “Requesting your action…” while the worker responds. Accepted jobs say to press Play beside the explicit clock control and in the selected sheet. The playback feedback shares the existing clock-rate row and reserves its space, preserving the compact dock. Duplicate player inputs are guarded; success, error and accepted world replacement clear pending state. The clock rule is unchanged. Both immediate Hall responses fit the actual 360×690 touch render without scrolling the sheet. Ada’s conversation carries her actual recorded inspector question; general requests sit under a named disclosure. Its complete offer remains readable; opening it scrolls synchronously, so arriving prediction text cannot move Promise. New replies and actual completion receipts come into view.
 
@@ -488,7 +488,7 @@ Two independent source reviewers, including a wildcard, found fabricated offer d
 
 ## F-241 place and conversation follow-up (2026-10-20)
 
-Remaining: the driver’s taste retest and Adam’s broader feel acceptance. The final source-unread phone visitor reached Ada, received an inspector-first refusal, and completed no personal help within 121 seconds; independent cold first-help success is not established. Follow-up `nbh-01z.40` and the design Deferred entry target 2026-11-03. Existing provenance regeneration `nbh-01z.43` remains due 2026-10-21, with the 2026-11-03 review deadline; enlarged-text/Journal work remains in `nbh-01z.45`.
+Remaining: the driver’s taste retest and the owner’s broader feel acceptance. The final source-unread phone visitor reached Ada, received an inspector-first refusal, and completed no personal help within 121 seconds; independent cold first-help success is not established. Follow-up `nbh-01z.40` and the design Deferred entry target 2026-11-03. Existing provenance regeneration `nbh-01z.43` remains due 2026-10-21, with the 2026-11-03 review deadline; enlarged-text/Journal work remains in `nbh-01z.45`.
 
 Building and Hall-strip inputs now select the place and open one compact sheet with a visible ink outline, real walk estimate and actual familiar company. An explicit Talk action opens a host-present resident’s conversation directly. The complete offer, deadline, Promise button and commitment meaning fit 360×690. Ask/Urge remain available under a labelled disclosure. Bound hours and actual answers precede another offer. Loading reserves form geometry; a departing listener keeps the mounted/open conversation. Accepted town replacement resets local choices. A pending conversation slows only the UI timer to one simulated minute per real second; one indicator gives the rate and reason. Submission/closing restores the selected rate; fresh form focus rearms reading time.
 
@@ -502,7 +502,7 @@ Technical correction `nbh-01z.47` closes after signed source `4fcee0c8ee8e61889d
 
 ## F-214 resident retest follow-up (2026-10-20)
 
-Remaining: the driver's taste retest and Adam's broader feel acceptance; genuine recorded-study regeneration in `nbh-01z.43` (execution milestone 2026-10-21, review follow-up deadline 2026-11-03); existing enlarged-text masthead/dock and Journal reflow in `nbh-01z.45` (2026-11-03). This is a bounded phone correction, not a whole-page DL-25 pass.
+Remaining: the driver's taste retest and the owner's broader feel acceptance; genuine recorded-study regeneration in `nbh-01z.43` (execution milestone 2026-10-21, review follow-up deadline 2026-11-03); existing enlarged-text masthead/dock and Journal reflow in `nbh-01z.45` (2026-11-03). This is a bounded phone correction, not a whole-page DL-25 pass.
 
 The resident name now precedes a direct response: talk when together, or an actual walk to the resident's current place with the host's travel estimate. Location and generic walking controls follow it. Only the compact response pins; expanded conversation scrolls and places its actual Ask before pledge inputs and descriptive reads. Held replies and promises remain reachable after a resident leaves. On the town map and compact list, the same literal Needs help cue marks the hall's known open repair/inspection need and clears when it opens. No private HF need value is treated as player knowledge. No ranking or deadline is inferred.
 
@@ -516,7 +516,7 @@ Implementation is signed `456079c160ceb334d5cec998fbf380500dca8aba`. Its first d
 
 ## F-214 adversarial follow-up (2026-10-20)
 
-Remaining: genuine recorded-study regeneration in `nbh-01z.43` (execution milestone 2026-10-21, review follow-up deadline 2026-11-03), existing enlarged-text masthead/playback reflow and Journal way-back work in `nbh-01z.45` (2026-11-03), and the driver's taste review. Adam still accepts the broader game's feel. The design's Deferred section records the reasons. This is not a whole-page DL-25 pass.
+Remaining: genuine recorded-study regeneration in `nbh-01z.43` (execution milestone 2026-10-21, review follow-up deadline 2026-11-03), existing enlarged-text masthead/playback reflow and Journal way-back work in `nbh-01z.45` (2026-11-03), and the driver's taste review. The owner still accepts the broader game's feel. The design's Deferred section records the reasons. This is not a whole-page DL-25 pass.
 
 The new resident-action regression is corrected: actual action and drawer sizes determine whether the action stays pinned. Compact actions remain pinned; oversized text or expanded controls scroll in document order, leaving resident details reachable. Resident selection uses ink and weight rather than the task accent. The map walking response, header collection link and Playtest privacy disclosure have non-overlapping hit areas of at least 44×44 px in the measured layouts. No simulation, Python engine, save format, dependency pin or recorded fixture changed.
 
@@ -526,7 +526,7 @@ Implementation delivery was verified at signed source `d08564b4daf1a76ad4732a2c5
 
 ## First-minute clarity F-214 (2026-10-20)
 
-Remaining: provenance/hosted-CI repair in nbh-01z.43 (21 October) and Opus driver's final taste review of this bounded increment; Adam still accepts the broader game's feel. The three ledger fixes are UI-only. Entry precedes the introduction (127 → 21 rendered opening words); the introduction remains under More about Alder Quay. The resident sheet pins the current action, actual location and walking control above the description. One Game menu contains saves, import, Download this run, send, story settings and playtest privacy. Selected tabs use ink rather than the task accent. Published HF 2.8.0, the simulation, Python orchestration and save schema are unchanged.
+Remaining: provenance/hosted-CI repair in nbh-01z.43 (21 October) and Opus driver's final taste review of this bounded increment; the owner still accepts the broader game's feel. The three ledger fixes are UI-only. Entry precedes the introduction (127 → 21 rendered opening words); the introduction remains under More about Alder Quay. The resident sheet pins the current action, actual location and walking control above the description. One Game menu contains saves, import, Download this run, send, story settings and playtest privacy. Selected tabs use ink rather than the task accent. Published HF 2.8.0, the simulation, Python orchestration and save schema are unchanged.
 
 Two independent source reviewers found no blocker. Review corrected completed-goal wording and download-label consistency. Render inspection caught text bleeding around the sticky header; it now spans the sheet. The broader browser gate caught a lost Journal walking-disclosure default; its earlier automatic opening is preserved. Unit runs under concurrent machine load timed out in unchanged simulation tests; the bounded single-worker check subsequently passed all 472 units plus lint, typechecks, import controls and build. Actual native bridge controls pass 37/37; the complete Chromium/WASM browser suite passes 41/41. A pre-existing provenance gate failure remains: the lab-client 0.1.2 upgrade changed package/lock bytes recorded in five studies. The exact mismatch also exists at starting source 6e2c1a8; this UI increment leaves both dependency files untouched. Hosted CI includes this failing gate. Dated follow-up nbh-01z.43 owns genuine study regeneration by 21 October; no digest was rewritten. Tests and builder screenshots do not establish cold-player feel or sustained fun. The current live release stamp is authoritative.
 
@@ -534,7 +534,7 @@ Implementation delivery was verified at signed source `cda8dc39923ede135e7a0dc68
 
 ## Phase D delivery (2026-10-20)
 
-Remaining: Adam's feel acceptance and the broader gameplay work in `nbh-01z.37`. The technical publication gate is cleared. All local gates and [hosted CI 39373059475](https://github.com/adam0white/concordia/actions/runs/39373059475) passed on signed release source `ff72917017d5b0b2904df2b4b99ed0ac5abd79d1`: 469 unit tests, 39 browser regressions plus four final-study retests, 37 native controls, 35 late-checkpoint parity controls, 30-day stress, provenance, build and audit.
+Remaining: the owner's feel acceptance and the broader gameplay work in `nbh-01z.37`. The technical publication gate is cleared. All local gates and [hosted CI 39373059475](https://github.com/adam0white/concordia/actions/runs/39373059475) passed on signed release source `ff72917017d5b0b2904df2b4b99ed0ac5abd79d1`: 469 unit tests, 39 browser regressions plus four final-study retests, 37 native controls, 35 late-checkpoint parity controls, 30-day stress, provenance, build and audit.
 
 The first Phase D public delivery was verified at `ff72917`, `dirty: false`, published HF 2.8.0 and lab client 0.1.1; Cloudflare version `4a07e94d-874e-4783-ab27-bd6cfdf60604`. Served HTML loads the new bundle, and fourteen served bundle/runtime/report files exactly match the clean build. This first receipt is retained as provenance. The current [live release stamp](https://neighbours.adamwhite.work/release.json) is authoritative after documentation follow-ups. No runtime or evidence change follows the verified source.
 
@@ -554,7 +554,7 @@ Phase B (branch `phase-b`, 2026-10-18, not yet committed or deployed): behaviour
 
 Phase C (same branch, 2026-10-18, not yet committed or deployed) answers the overhaul playtest ([relay](docs/neighbours/visitor-2026-10-18-overhaul.md)). The speech panel shows a vague read of the person instead of their predicted reply. An urge is an insisted ask, so it can be given in to under protest. It costs trust through HF's own paths, and work done under protest can go wrong. A promise binds the player only once the person takes up the request, and the player chooses the hour. A broken promise visibly lowers trust. The mood read is worded from HF needs, affect and commitments. Hall timber now dries slowly, a repair can slip on damp timber, and the player can air the timber; people drink where they are. Repeated stories collapse into one story with a count. Several journal, map and reload bugs are fixed. Physics, measurements and regenerated controls: [Phase C physics](docs/neighbours/phase-c-physics.md). Not done: the background town still finishes its repairs on day 2; the lever is the owner decision for `nbh-01z.37`. The bench study keeps seeds 42 and 73 (six cases) and records seed 101 as having no natural case in 40 days under Phase C physics (Ada was at her shift in 1 of 24 bench-window rounds, against 12 under legacy); no seed was substituted. All six cases still choose the side bench; the confounded proposal contrast now differs in cart return: in the no-proposal arm Ravi reaches Jo 15 minutes later, as her quay shift ends, and the handover fails (mechanism not isolated), recorded there. Saves without `timber` keep the legacy timber physics. Their behaviour continues identically, but the voiced completion text means their state hashes differ.
 
-Remaining: Adam's play review. Technical increment `nbh-01z.39` is complete: [hosted CI39101273839](https://github.com/adam0white/concordia/actions/runs/39101273839) passed with no failed steps, and public/local delivery and independent retests are verified. Adam accepts feel separately. The public iteration is verified at https://neighbours.adamwhite.work: clean build `e21b02d7c56ce6e1a3e7acd7b56203e8d2d2eaaf`, Cloudflare version `d8662f70-e884-46e0-93df-fdd0339fff4c`, exact published HF2.3.0. Physical recordings were generated at clean source `77385505c358db8e450db64c3627f8d401deb756`; subsequent browser fixes leave their hashed physical sources unchanged.
+Remaining: the owner's play review. Technical increment `nbh-01z.39` is complete: [hosted CI39101273839](https://github.com/adam0white/concordia/actions/runs/39101273839) passed with no failed steps, and public/local delivery and independent retests are verified. The owner accepts feel separately. The public iteration is verified at https://neighbours.adamwhite.work: clean build `e21b02d7c56ce6e1a3e7acd7b56203e8d2d2eaaf`, Cloudflare version `d8662f70-e884-46e0-93df-fdd0339fff4c`, exact published HF2.3.0. Physical recordings were generated at clean source `77385505c358db8e450db64c3627f8d401deb756`; subsequent browser fixes leave their hashed physical sources unchanged.
 
 Current design: [received plans](docs/neighbours/received-plans.md). Execution and tests: [implementation checkpoint](docs/neighbours/received-plans-implementation.md). Independent source-unread agendas, retests, negative evidence and delivery receipt: [visitor evidence](docs/neighbours/visitor-2026-10-18-received-plans.md).
 
@@ -568,7 +568,7 @@ Local gates pass371 units/54 files,36 native controls,33 actual-WASM browser tes
 
 Public Chromium passes320/390/844×390/desktop, including new recorded studies and actual recorded-GM application/export/reload. All24 served non-HTML assets byte-match; current HTML asset references are checked separately. Firefox Nightly160.0a1 passes fresh-profile native save/import/cancel/keyboard controls and an additional short landscape window; actual320/390 CSS iframe checks are local keyboard coverage, not touch-device claims. No owner browser profile/settings were changed.
 
-Four fresh agendas included adversarial misuse, speedrunning, meaningful entertainment and a sceptical journalist. Two independently found the missed Musa outcome and retests confirmed the fix. The opening still feels automatic; later annex and weekly funding produced more agency. HF overdue promise settlement and a stronger personal event trail remain dated follow-up `nbh-01z.37` for20October. Do not turn missed attendance into invented blame or claim that a funded slot guarantees attendance. Technical checks do not accept sustained fun for Adam.
+Four fresh agendas included adversarial misuse, speedrunning, meaningful entertainment and a sceptical journalist. Two independently found the missed Musa outcome and retests confirmed the fix. The opening still feels automatic; later annex and weekly funding produced more agency. HF overdue promise settlement and a stronger personal event trail remain dated follow-up `nbh-01z.37` for20October. Do not turn missed attendance into invented blame or claim that a funded slot guarantees attendance. Technical checks do not accept sustained fun for the owner.
 
 ## CI changes (2026-10-18)
 
@@ -580,7 +580,7 @@ The owner allowed removing old or useless tests from Neighbours CI. **No gate wa
 
 ## Previous delivery: mobile focus
 
-Remaining: Adam's play review of the deployed mobile-focus increment. Task `nbh-01z.38` is technically complete: independent reviews and agenda retests, local gates, actual public Chromium/Nightly, source-bound evidence, asset/shell checks and hosted CI pass. Adam accepts feel. The broader gameplay follow-up remains deferred to 20 October as `nbh-01z.37`.
+Remaining: the owner's play review of the deployed mobile-focus increment. Task `nbh-01z.38` is technically complete: independent reviews and agenda retests, local gates, actual public Chromium/Nightly, source-bound evidence, asset/shell checks and hosted CI pass. The owner accepts feel. The broader gameplay follow-up remains deferred to 20 October as `nbh-01z.37`.
 
 Public town: https://neighbours.adamwhite.work. Clean build `17dec9264435fdb582d138063d5e699bda77351e`, Cloudflare version `c6eab565-c4a5-4309-8426-e021b9090d97`. Implementation is `ca5879bb063bc01bd0465d32e6e05aaf41661eb5`. [Mobile design](docs/neighbours/mobile-focus.md) and [independent visitors and verification](docs/neighbours/visitor-2026-10-16-mobile.md) own this increment's evidence.
 
@@ -601,7 +601,7 @@ The public browser runs Python Concordia and actual published HF choices. Native
 
 ## Simplify source work (2026-10-24)
 
-Remaining: signed source/evidence receipts, origin/neighbours push and exact CI, fresh latest-origin/neighbours deployment and eight live cases. Adam accepts feel separately. Friends’ playtests and Show HN remain paused; this work runs functional regressions, not new playtest rounds.
+Remaining: signed source/evidence receipts, origin/neighbours push and exact CI, fresh latest-origin/neighbours deployment and eight live cases. The owner accepts feel separately. Friends’ playtests and Show HN remain paused; this work runs functional regressions, not new playtest rounds.
 
 The ordinary menu has Resume, Feedback, Full screen, All games, Recording and New game with an inline confirmation. Continuity is automatic through client0.4.6 and compact-footer kit0.5.7. Final public package/CI/live receipts remain separate. The later public-controls delivery changed access to seed/import/export, pace choices, recorded studies and diagnostics. Meaningful comparisons stay under Help the town and their contextual actions. The actual SDK notice node lives in a stable footer. Feedback remains one page with note-only submission and one optional sharing checkbox.
 
@@ -615,7 +615,7 @@ One independent Codex review completed. Its three findings were fixed: an extra 
 
 Eight local Chromium/WebKit town cases cover all four required sizes, actual comparisons, ordinary/lab controls and Feedback. Important tablet reading text measures 18.1–20 px. Phone footer is 28.9 px. Reduced keyboard viewport and 32 px root-font Feedback checks retain actual Submit hits and full scrolling. These tests use explicit local saves and do not prove real shared admission. Twelve earlier screenshots are retained outside the source tree; further verification uses DOM measurements.
 
-The five package-bound deterministic studies were genuinely regenerated, and the unchanged evidence checker passes. Negative outcomes remain: some seeds never begin hall evenings; the bench studies still choose the side bench without creating main-bench requests. Historical assistance remains byte-pinned. Clean-source bench/received-route receipts follow the signed source commit. Source/CI/live delivery and Adam’s feel acceptance remain separate. Friends’ playtests and Show HN remain paused.
+The five package-bound deterministic studies were genuinely regenerated, and the unchanged evidence checker passes. Negative outcomes remain: some seeds never begin hall evenings; the bench studies still choose the side bench without creating main-bench requests. Historical assistance remains byte-pinned. Clean-source bench/received-route receipts follow the signed source commit. Source/CI/live delivery and the owner’s feel acceptance remain separate. Friends’ playtests and Show HN remain paused.
 
 Clean-source receipts were genuinely rerun from signed source `f2d014cab5074af5f12b599ef851811dd668b149`: the bench report records `sourceWorktreeClean:true`, and all eighteen received-route arms record `dirty:false`. Outputs were kept outside the clean tree until both probes finished. Bench cases and source fingerprint match the first regeneration exactly. The unchanged five-study provenance gate passes; no digest or case was manually rewritten. Final exact CI and the clean live release remain the delivery authority.
 
@@ -631,7 +631,7 @@ This host boundary does not establish occupied-owner Chrome preservation, accept
 
 ## Owner-directed deployment and lab maintenance (2026-10-27)
 
-Remaining: final signed merge into `neighbours`, exact green CI and clean live receipt for the maintenance changes. Adam accepts feel separately; no panel or playtest is part of this task.
+Remaining: final signed merge into `neighbours`, exact green CI and clean live receipt for the maintenance changes. The owner accepts feel separately; no panel or playtest is part of this task.
 
 The clean-tree deployment of `ae15c028a951a92d5136dacbe7767480c8ef0c85` is verified at the public `/release.json` with `dirty:false`, after exact successful CI 40444617629. The failed coordinator attempt had no app dependencies installed. The repository root has no package manifest; install and build inside `neighbours/`.
 

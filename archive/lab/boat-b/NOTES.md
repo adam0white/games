@@ -49,7 +49,7 @@ Run `node experiments/lab/boat-b/bots.mjs --mutate`. It deliberately replaces th
 
 ## Browser checks
 
-Command: `PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/lab/boat-b/check.mjs`.
+Command: `PLAYWRIGHT=~/code/human-framework/node_modules node experiments/lab/boat-b/check.mjs`.
 
 The check serves `experiments/` itself. It loads actual kit modules and stubs the separately hosted notes script. It aborts unexpected external requests and fails on page errors, console errors, failed requests, or HTTP errors. It uses normal simulation time and no state setters.
 
@@ -70,7 +70,7 @@ The required shared kit baseline was also run. It exits 1 on two pre-existing Ch
 
 The optional full browser journey also passes:
 
-`PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/lab/boat-b/check.mjs --journey`
+`PLAYWRIGHT=~/code/human-framework/node_modules node experiments/lab/boat-b/check.mjs --journey`
 
 Chromium plays all six streets through actual pointer input and Next buttons. It saves **18/18 stars**, delivers **12 passengers**, takes **zero hits**, and records best **2992**, with **zero page, console, HTTP or request errors**. Street travel times are 17.73, 18.77, 19.77, 20.85, 21.62 and 22.45 seconds: **121.19 seconds total**. The browser's stroke timing includes small forward components, so its travel times differ from the purely horizontal Node controller. Screenshots `journey-street-3.png`, `journey-street-4.png`, and `journey-street-6-end.png` were inspected.
 

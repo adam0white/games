@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript 7.0.2, published HF 4.16.0, Node 26.12.0, pnpm 12.14.0, Vitest 5.0.5, existing Playwright 1.64.1 harness.
 
-**Spec:** `docs/design.md`, `docs/hf4151-port-status.md`; director's 2026-11-02 correction brief; `/Users/abdul/code/.lab-scratch/games-deferred/child-source-review1102.md`, `child-review-clarification1102.md`, `child-method-contract-options1102.md` and its JSON. The offers-first live prescription is WITHDRAWN.
+**Spec:** `docs/design.md`, `docs/hf4151-port-status.md`; director's 2026-11-02 correction brief; `~/code/.lab-scratch/games-deferred/child-source-review1102.md`, `child-review-clarification1102.md`, `child-method-contract-options1102.md` and its JSON. The offers-first live prescription is WITHDRAWN.
 
 ## Global Constraints
 

@@ -11,7 +11,7 @@ import { chromium } from 'playwright-core';
 import { DAY } from '../src/sim/calendar.ts';
 import { advance, fingerprint, type Input, load, replay, type Saved } from '../src/sim/game.ts';
 
-const scratch = process.argv[2] ?? '/Users/abdul/code/.lab-scratch/design-round/warren-d';
+const scratch = process.argv[2] ?? '~/code/.lab-scratch/design-round/warren-d';
 const origin = 'https://warren.adamwhite.work';
 const expectedSha256 = '4cf2d742aee6b5a850ecc88572cddc2fb93385b6207409e1d4c2c97b674d713a';
 mkdirSync(scratch, { recursive: true });
@@ -61,7 +61,7 @@ try {
     await page.goto(origin);
     await page.locator('#new').click();
     await page.clock.runFor(200);
-    const shots = '/Users/abdul/code/.lab-scratch/design-round/warren-shots';
+    const shots = '~/code/.lab-scratch/design-round/warren-shots';
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: join(shots, `before-${width}x${height}-d.png`) });
     await page.close();

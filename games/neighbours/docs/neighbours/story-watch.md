@@ -1,6 +1,6 @@
 # Retained stories and optional pauses
 
-Task: `nbh-01z.34`. Technical acceptance is a retained, dated observer history with checked restore/continuation, ordinary continuous playback, optional single story stops, accessible older records, independent review and public delivery. Adam accepts feel separately.
+Task: `nbh-01z.34`. Technical acceptance is a retained, dated observer history with checked restore/continuation, ordinary continuous playback, optional single story stops, accessible older records, independent review and public delivery. The owner accepts feel separately.
 
 The core retains a bounded journal of actual consequential events. It supplies existing story records with their original time and optional canonical direct actor. The UI uses those records; it does not classify new events or infer past events from current state. Canonical actor metadata can survive pruned source details. A received bulletin or causal ancestor does not establish participation.
 

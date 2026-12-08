@@ -2,7 +2,7 @@
 
 Status: specification for `nbh-01z.19`, not an implemented or authorized service.
 Owner guardrail and public budget review target: **2026-11-03**. Neighbours
-engineering owns the specification; Adam owns the infrastructure exception and
+engineering owns the specification; the owner owns the infrastructure exception and
 spending limit. The current public game remains per-device Browser live.
 
 ## Authority and proposed architecture
@@ -119,7 +119,7 @@ retention change or existing telemetry change occurs through this specification.
 
 ## Acceptance and delivery gates
 
-1. Adam explicitly lifts the game-service infrastructure guardrail and approves
+1. The owner explicitly lifts the game-service infrastructure guardrail and approves
    numeric budgets, expiry, operator, provider and privacy/retention boundaries.
    Record both decisions; absent either, retain unavailable/zero-authority status.
 2. Implement only an agreed bounded unit. Test quota races across instances,
@@ -140,5 +140,5 @@ Local contract basis: [architecture and current cast](DESIGN.md),
 `neighbours/src/runtime-client.ts`, `neighbours/src/ui/useVisitorSession.ts`,
 `neighbours/scripts/run-mixed-town.py` and its exact replay/source checks.
 No new external technical assertion or vendor capability is required by this
-proposal. Broader `.37`/`.10` learning, original `.53` cause and Adam's feel remain
+proposal. Broader `.37`/`.10` learning, original `.53` cause and the owner's feel remain
 separate; this specification closes none of those acceptance gates.

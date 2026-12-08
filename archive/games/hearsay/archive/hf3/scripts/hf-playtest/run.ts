@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { make } from './adapter.ts';
 
 const hfPath =
-  process.env.HF_PLAYTESTER ?? '/Users/abdul/code/human-framework/packages/playtester/src/index.ts';
+  process.env.HF_PLAYTESTER ?? '~/code/human-framework/packages/playtester/src/index.ts';
 const { PERSONAS, playSession, readSession, runCohort } = await import(pathToFileURL(hfPath).href);
 const [command = 'run', ...args] = process.argv.slice(2);
 const arg = (key: string, fallback: string) =>

@@ -63,7 +63,7 @@ The screenshot operation timeout is 90 seconds rather than Playwright's default 
 
 ### Browser evidence
 
-Command: `PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules fnm exec --using=26.12.0 node experiments/lab/night-lamp-keeper/check.mjs` (optional final argument `webkit` or `chromium`).
+Command: `PLAYWRIGHT=~/code/human-framework/node_modules fnm exec --using=26.12.0 node experiments/lab/night-lamp-keeper/check.mjs` (optional final argument `webkit` or `chromium`).
 
 Final combined check: exit **0** on both profiles. Recorded results:
 

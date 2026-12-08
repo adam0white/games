@@ -166,7 +166,7 @@ Current source targets HF3.0.0/engine2.23.0, client0.4.10, kit0.5.11 and noteboo
 
 ## Explicit ordinary work option — 2026-10-26
 
-Remaining: parent ONE review, actual Chrome QA, normal source integration and permitted delivery. Adam accepts feel separately. This source does not close the six Maya asks.
+Remaining: parent ONE review, actual Chrome QA, normal source integration and permitted delivery. The owner accepts feel separately. This source does not close the six Maya asks.
 
 The default remains week9. The original unchecked month option remains month11. A separate unchecked title option starts month13 without earlier character history. It uses month11 rules and adds a task-specific Start work button for an eligible ordinary job at your current place. The click starts the authored work interval and fatigue cost. Completion and any payment still require the ordinary worked-minute boundary. It does not walk, submit another input or complete the job on click.
 
@@ -327,6 +327,6 @@ Remaining, in order:
 2. Normal lane and the full suite (not rerun here after the corrections), exact source and main CI, normal deploy, and a matching clean live `/release.json`.
 3. Phone 360×690 and desktop 1280×800 in the existing Chrome profile: title and checkboxes, desktop clock wrap, long notebook/orders/Tell/conversation text, Skip and prank notes, pointer use, hold-expiry display, save text.
 4. The standing player's retests, tapping the unchanged Skip, Swap and Gate names and the new Tell names.
-5. Adam: feel, and the three design questions (reply meaning, witnessed-deed reaction, other people's feeling and trust cue). Date 2026-11-03.
+5. The owner: feel, and the three design questions (reply meaning, witnessed-deed reaction, other people's feeling and trust cue). Date 2026-11-03.
 
 Known limits: a save that re-collected a left parcel will refuse replay and offer a fresh start. Reply wording and the "<Name> says …" claim attribution are display-only (conversation panel, journal and overlay for replies); stored text is unchanged. The three design questions are open choices with the reasons in `docs/design.md`, not blanket impossibilities. Geometry is unverified. No player or owner acceptance is claimed.

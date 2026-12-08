@@ -19,7 +19,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`;
-const require = createRequire(join(process.env.PLAYWRIGHT || '/Users/abdul/code/human-framework/node_modules', 'x.js'));
+const require = createRequire(join(process.env.PLAYWRIGHT || '~/code/human-framework/node_modules', 'x.js'));
 const { webkit, chromium, devices } = require('playwright');
 const state = page => page.evaluate(() => window.lampState());
 const shot = (page, name) => page.screenshot({ path: join(shots, name + '.png'), timeout: 90000 });

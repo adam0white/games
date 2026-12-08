@@ -4,7 +4,7 @@ import type { Input } from '../src/legacy/types.ts';
 import { doneLine, journalLines } from '../src/legacy/ui/journal.ts';
 
 // Minimal Tuesday prefixes from the owner's runs; private replay files are not fixtures.
-// r-1hc66srngy
+// murmur-owner-run-1
 const run1 = {
   seed: 1664725615,
   inputs: [
@@ -23,7 +23,7 @@ const run1 = {
     { kind: 'say', option: 'sit', insist: true, at: 578201 },
   ] satisfies Input[],
 };
-// r-s3kb1atjbk
+// murmur-owner-run-2
 const run2 = {
   seed: 2036190023,
   inputs: [

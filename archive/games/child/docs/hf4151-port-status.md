@@ -179,7 +179,7 @@ Month targets now use the original authored chapter calendar boundary, not the l
 
 Conditional preview uses the caller's newly authored hypothetical timestamps and an endpoint covering them. It never changes the live run or repairs input timestamps. The focused source control replaces the candidate's invented exact-time-zero assertion with consecutive public actions, monotonic native time, a stable civil day, exact request receipts, parsed native restore/replay, whole-host cold continuation and a closed-clock conditional preview. A separate arithmetic control covers all 180 month targets without simulating elapsed years. All five tests are **UNRUN**. No runtime/import, install, lint, typecheck, test, build, browser, commit, push or deployment was performed in this correction.
 
-Ingress timing intentionally changes future native archives and may change faculty outcomes through real elapsed milliseconds. No measured hashes were repinned. Runtime admission, learning/recency behavior, care adequacy, exact continuation, performance and mortality remain unverified. See `/Users/abdul/code/.lab-scratch/games-deferred/child-public-ordering1101-result.md` and its JSON for source custody and full backups. Root retains this unmerged tree.
+Ingress timing intentionally changes future native archives and may change faculty outcomes through real elapsed milliseconds. No measured hashes were repinned. Runtime admission, learning/recency behavior, care adequacy, exact continuation, performance and mortality remain unverified. See `~/code/.lab-scratch/games-deferred/child-public-ordering1101-result.md` and its JSON for source custody and full backups. Root retains this unmerged tree.
 
 ## Evidence commands after root's grant
 

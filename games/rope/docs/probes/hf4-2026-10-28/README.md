@@ -2,7 +2,7 @@ Current 4.8.1 controls: `rope-hf481-control.jsonl` and `rope-hf481-field-control
 
 # HF4 technical controls, 2026-10-28
 
-Candidate evidence, not production delivery, a new player round or Adam's feel acceptance. The historical candidate pinned HF4.6.0 with client0.5.2/kit0.5.19. Current source pins HF4.8.1 with client0.5.7/kit0.5.24. Run `node scripts/hf4-control.ts` to reproduce the complete control; `--frames-only` stops after the climbing control.
+Candidate evidence, not production delivery, a new player round or the owner's feel acceptance. The historical candidate pinned HF4.6.0 with client0.5.2/kit0.5.19. Current source pins HF4.8.1 with client0.5.7/kit0.5.24. Run `node scripts/hf4-control.ts` to reproduce the complete control; `--frames-only` stops after the climbing control.
 
 `rope-hf46-final-control.jsonl` is the current control. It records110 actual climbing minutes after public inputs, a completed hut-path crossing to the meadow, exact outer game replay, the same Run through four real calendar days in the valley, then three actual minutes of the next authored mountain opening. Both outer input tapes and the full HF archive replay exactly. Final HF full hash: `5b6bbaf783ac3cd50e075367c69669e391349e8f8b18880f38bec2de334863a1`. The current default three-minute game golden is in test/hf-upgrade.test.ts. This is not a complete played three-climb season.
 

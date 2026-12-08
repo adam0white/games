@@ -65,7 +65,7 @@ Commands (Node 26.12.0):
 ```
 node experiments/lab/ant-swarm/bots.mjs
 node experiments/lab/ant-swarm/bots.mjs --mutate
-PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/lab/ant-swarm/check.mjs
+PLAYWRIGHT=~/code/human-framework/node_modules node experiments/lab/ant-swarm/check.mjs
 ```
 
 The mutation disables only the nest delivery transition. It leaves movement, pickup, and scent intact. The same one-crumb nest-delivery assertion fails with a nonzero exit. It is a test-only option passed to the pure simulation, not a changed source file.

@@ -24,7 +24,7 @@ The operator exited 1 after 3.650635 seconds. Root physical return was 7.594880 
 
 ## Current checkpoint — 2026-11-03
 
-Remaining: the original five prerequisites, 206-person 96-round/2700-second day, 30-day stress, general 50 MiB file gate, pending-target full save, latency and Adam's feel acceptance remain open. Engineering recheck: **2026-11-05**. Player and friends' playtests and Show HN remain paused.
+Remaining: the original five prerequisites, 206-person 96-round/2700-second day, 30-day stress, general 50 MiB file gate, pending-target full save, latency and the owner's feel acceptance remain open. Engineering recheck: **2026-11-05**. Player and friends' playtests and Show HN remain paused.
 
 On 2026-11-03 local time (2026-11-04 UTC), a bounded ordinary opening-promise control used seed 42, six people and published HF 4.15.1. Jo (`jo`, displayed as Bilal) accepted supply; the physical action started and completed at native times 28,800,003 and 32,400,003 ms. Market stock and production each rose by 5, wealth stayed unchanged, and material outcome was 0. One promise transitioned from pending to kept as a consequence. The stable opening, active and terminal cuts were rounds 0, 1 and 5; full same-next was round 6. Public JSON cold restore, independent host replay, native cold verified replay and same-next passed for this control.
 
@@ -119,7 +119,7 @@ HF4.8.1, client0.5.7 and kit0.5.24 were published while recovery checks ran. Bot
 
 The20-round performance profile belongs to HF4.8.0 and its exact captured source. It is not relabelled as4.8.1 proof. The published4.8.1 export/current-read API is unchanged. DESIGN Deferred records the measured export cost and50 MiB file limitation, the missing complete public reading/compaction contract and an October29 target. Full current day/stress gates remain unchanged.
 
-Actual browser recovery found that loading an imported town from the device cleared its file provenance flag. `CastSession.load` now preserves that flag. The regression keeps exact complete packet equality through gzip import, export and device reload. Test-only clock expectations follow the existing logical fifteen-minute grid; native initialization's two milliseconds remain unchanged. Title geometry checks exercise360×690 and1280×800. These engineering controls are separate from Adam's feel acceptance.
+Actual browser recovery found that loading an imported town from the device cleared its file provenance flag. `CastSession.load` now preserves that flag. The regression keeps exact complete packet equality through gzip import, export and device reload. Test-only clock expectations follow the existing logical fifteen-minute grid; native initialization's two milliseconds remain unchanged. Title geometry checks exercise360×690 and1280×800. These engineering controls are separate from the owner's feel acceptance.
 
 ## Measured recovery limits, 2026-10-29
 
@@ -129,7 +129,7 @@ Current42 mandatory Python controls and206 first15/native cold continuation pass
 
 Explicit local creation no longer waits for a shared-person handshake or duplicates incoming-person preparation storage. It creates a complete authored runtime; the worker still validates the full packet and ordinary device saving persists the accepted town. Shared and file admission rules remain strict. Browser test entry now waits for actual readiness within its existing timeout before advancing virtual time. A targeted test first failed with an unavailable incoming preparation store, then passed with full native cold equality and no incoming write or shared claim.
 
-PR8 received the sole requested hosted Codex review on36e3825 with no major issues. Later fixes are not claimed reviewed by that earlier response. Exact-head CI must pass before integration and deployment. Player/friends/Show HN and Adam's feel acceptance remain separate.
+PR8 received the sole requested hosted Codex review on36e3825 with no major issues. Later fixes are not claimed reviewed by that earlier response. Exact-head CI must pass before integration and deployment. Player/friends/Show HN and the owner's feel acceptance remain separate.
 
 
 ## Published4.9 follow-through — 2026-10-29
@@ -205,7 +205,7 @@ native, browser or performance result is claimed. The supplied correction-only
 404-test result predates these additions. The original 206-person/seed42 town, 96-round/2700-second
 day, 30-day stress at 96 rounds/day, zero deaths, eight-round cold continuation,
 50 MiB file bound, recording limits and browser deadlines remain unchanged. Historical failures and archived raw bytes remain
-historical. Engineering acceptance and Adam's feel acceptance remain separate.
+historical. Engineering acceptance and the owner's feel acceptance remain separate.
 
 
 ### Source-only test-helper and observation repair — 2026-11-02
@@ -257,7 +257,7 @@ Root's next own lane follows actual CPU return. This source-only preparation
 executes none of it. All14 new controls and the original404 remain, with only
 the explicit inspection premise corrected. Production/native/cold/next/purity
 guards,206 people,96 rounds/2700s,30 days,50MiB and all existing caps remain.
-Engineering acceptance and Adam's feel acceptance remain separate.
+Engineering acceptance and the owner's feel acceptance remain separate.
 
 
 UNRUN source-only speech evidence follow-up (2026-11-02): only ASK assent uses the preregistered Nora/ada + keep-closed pair and only URGE refusal uses Nora/ada + open-section, each at the unchanged seed42 six-person hall checkpoint. Her authored repair-designer role, retained inspection method and opening-hall-inspection goal ground the proposals, not a forecast. Actual presence, a legal noncurrent offer and the required actual verdict must all hold; absence or mismatch fails without alternatives. Other cases retain their declared max-six trials, complete fork purity and actual exact matching. The modified-counter status and both 16-round waits receive diagnostics only: actual native-step input IDs/kinds/acceptance/dispositions, clocks, offers/revisions, request links/status, choices/suggestions/voice IDs, activities and root causes; a few full cuts go only to private capped failure files, with bounded JSON references. The original replaced assertion and waiting predicates remain. Physical diagnostics retain partial verbose rows with omission counts and add mandatory complete actor/action counts, all finish summaries/overlaps and initial/final body primitives/conditions, wealth, location, hall, stock and reservations; the complete rollup fails on overflow rather than truncating. No new per-step full export, inspection or HF query is added to physical observation. All14 cases, existing player/native proof assertions, positive physical assertions, 16-round arms, production and original206/96/2700s/30-day/50MiB/timeouts remain unchanged. The retained410/418 lane and its missing taught-only, grow-only and both-meal finishes remain historical failures. Runtime, qualification and any production repair remain with root after actual handback.

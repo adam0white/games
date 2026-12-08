@@ -36,4 +36,4 @@ At `9f17680`, `company.test.ts` passed four controls in 8.99 s with the same 30 
 
 The earlier `9f` documentation checks first failed formatting, then a separate full check timed out in `native-file-session.test.ts` while its status remained Loading. The subsequent Node 26 full check passed 223 tests in 47 files; those earlier failures remain in the `recovery-rope-9f-docs-check*.log` receipts and do not establish a current failure.
 
-Reproduce the historical sample from its measured source with the existing scripts and focused tests. These checks establish neither an owner profile, a live shared journey, human accessibility nor whether Adam finds the people compelling. Camp inference remains off; no model or player round ran.
+Reproduce the historical sample from its measured source with the existing scripts and focused tests. These checks establish neither an owner profile, a live shared journey, human accessibility nor whether the owner finds the people compelling. Camp inference remains off; no model or player round ran.

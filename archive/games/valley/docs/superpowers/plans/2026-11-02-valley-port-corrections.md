@@ -8,7 +8,7 @@
 
 **Tech Stack:** Valley 0.4.0; published HF 4.15.1; released lab-client 0.5.15 and lab-kit 0.5.32; TypeScript 7.0.2; Vitest 5.0.5; shared Node 26.12.0 and pnpm 12.14.0; DOM/Canvas 2D.
 
-**Spec:** `docs/design.md` (current HF4 composition plus visits, public terms and source boundaries); `AGENTS.md`; `HANDOFF.md`; `docs/hf4-port-plan.md`; root's November 2 prefix in `docs/hf4-port-status.md`; private `valley-source-review1102.md` and `.json` under `/Users/abdul/code/.lab-scratch/games-deferred/`.
+**Spec:** `docs/design.md` (current HF4 composition plus visits, public terms and source boundaries); `AGENTS.md`; `HANDOFF.md`; `docs/hf4-port-plan.md`; root's November 2 prefix in `docs/hf4-port-status.md`; private `valley-source-review1102.md` and `.json` under `~/code/.lab-scratch/games-deferred/`.
 
 ## Global Constraints
 

@@ -1,14 +1,14 @@
 ## Upkeep follow-up — 2026-11-05
 
-Remaining: integrate the open Clarity work, qualify HF 4.17 replay and the exact release, and obtain Adam's fiction acceptance. Recheck on 2026-11-12 because acceptance and current consumer proof are not recorded; this is a follow-up date, not an appointment. The dated delivery receipts below remain historical.
+Remaining: integrate the open Clarity work, qualify HF 4.17 replay and the exact release, and obtain the owner's fiction acceptance. Recheck on 2026-11-12 because acceptance and current consumer proof are not recorded; this is a follow-up date, not an appointment. The dated delivery receipts below remain historical.
 
 # LIGHT correction 1 — 2026-10-31
 
-Independent review R1–R5 corrected: Info no longer promises protest for every hold; trust cost is conditional; failed-hold line follows verdict and option id; 21 distinct dispositions in docs/design.md; pkill correction in restart-murmur-light-correction1.md. Still open: UI check at both sizes, reviews at an exact SHA, CI, deploy, live proof, Adam's play.
+Independent review R1–R5 corrected: Info no longer promises protest for every hold; trust cost is conditional; failed-hold line follows verdict and option id; 21 distinct dispositions in docs/design.md; pkill correction in restart-murmur-light-correction1.md. Still open: UI check at both sizes, reviews at an exact SHA, CI, deploy, live proof, the owner's play.
 
 # LIGHT display words — 2026-10-31 (uncommitted source, not delivered)
 
-Display-only changes for the LIGHT asks F2316–F2338: Information page labels, trust, timer and Skip words; first-card hint; “later” label; pressure note also when a hold is below her trust line; “It did not work.” after a failed hold; varied refusal words counted from recorded holds; a reply when a hold made her comply. `answer.says` and all simulation output are unchanged (same full-state hash as 6a5ce8f for the same inputs). Remaining: root UI check at 360×690 and 1280×800 (no browser was run), exact signed source, CI, deploy, live proof and Adam's play. The per-ask owner/date plan is the last section of docs/design.md.
+Display-only changes for the LIGHT asks F2316–F2338: Information page labels, trust, timer and Skip words; first-card hint; “later” label; pressure note also when a hold is below her trust line; “It did not work.” after a failed hold; varied refusal words counted from recorded holds; a reply when a hold made her comply. `answer.says` and all simulation output are unchanged (same full-state hash as 6a5ce8f for the same inputs). Remaining: root UI check at 360×690 and 1280×800 (no browser was run), exact signed source, CI, deploy, live proof and the owner's play. The per-ask owner/date plan is the last section of docs/design.md.
 
 # Attribution correction — 2026-10-30
 
@@ -16,11 +16,11 @@ Merge `3db188f3dd153e666976fbdbec0d4f5ae81555aa` contains the co-author text, bu
 
 # Reader authority and notices — 2026-10-30
 
-Shared openings preserve every requested head and individual refusal. The public notice names people whose histories could not continue. Native and file replay retain explicit authority; missing older authority permits local reading but grants no publication or fork rights. Malformed metadata refuses before recording, save or activation. HF4.9/client0.5.8/kit0.5.25 and gameplay stay unchanged. Exact source/main CI, normal deployment and a matching clean live release establish technical delivery; receipts are in `~/code/.lab-scratch/games-deferred/resume-murmur-reader-delivery-report.md`. Genuine custody, source retirement and Adam's November 3 acceptance remain separate.
+Shared openings preserve every requested head and individual refusal. The public notice names people whose histories could not continue. Native and file replay retain explicit authority; missing older authority permits local reading but grants no publication or fork rights. Malformed metadata refuses before recording, save or activation. HF4.9/client0.5.8/kit0.5.25 and gameplay stay unchanged. Exact source/main CI, normal deployment and a matching clean live release establish technical delivery; receipts are in `~/code/.lab-scratch/games-deferred/resume-murmur-reader-delivery-report.md`. Genuine custody, source retirement and the owner's November 3 acceptance remain separate.
 
 # Remainder source batch —2026-10-29
 
-Remaining: final qualified signed source/draftPR packet and root-owned review, exact CI, integration/deployment/live verification. Adam/player acceptanceNov3 and genuine SDK/peer custody remain open. No new hosted request, merge or deploy is authorized for this worker. See docs/remainder-2026-10-29.md and ~/code/.lab-scratch/games-deferred/recovery-murmur-remainder-report.md.
+Remaining: final qualified signed source/draftPR packet and root-owned review, exact CI, integration/deployment/live verification. The owner/player acceptanceNov3 and genuine SDK/peer custody remain open. No new hosted request, merge or deploy is authorized for this worker. See docs/remainder-2026-10-29.md and ~/code/.lab-scratch/games-deferred/recovery-murmur-remainder-report.md.
 
 Current source keeps HF4.9.0/client0.5.8/kit0.5.25, complete four-person native archives, lazy lab initialization/own-property proxy and production startup regression. Explicit optional0.10.x editions offer the remainder changes: Friday handover, keep joint Ece work conditional on actual native completion, remove synthetic dinner calls and optional forced mornings, retain the fractional local answer clock across Resume, and offer native reading before a later signature decision. New0.10.x bus/bed suggestions use their weekday-specific words. Served0.9.0/.1/.2 retain exact397 opening catalogs, choices, learned-morning behavior and stored copy. The0.9.0 default remains. New source rules are0.10.0; old source rules remain0.9.0. The known historical0.9.1 handover wording is preserved, not presented as a newly established fact. See docs/hf49-editions.md. Whole-cast admission, exactCAS, shared guards and file ownership are unchanged. Historical sections below keep their source-attributed receipts and are not new pending work.
 
@@ -28,7 +28,7 @@ Current source keeps HF4.9.0/client0.5.8/kit0.5.25, complete four-person native 
 
 Application0.9.3 pins published HF4.9.0/client0.5.8/kit0.5.25. Simulation editions0.9.0/0.9.1/0.9.2 and the HF3 legacy alias remain unchanged. Murmur supplies action forms and Dilan templates through the opening lexicon; HF owns seeded selection and the two-choice repeat window. Complete history reads use the public decoder.
 
-HF archive format7 is a deliberate documented format bump for retained history and narration RNG. HF4.8 notebooks fail closed through the existing restore error; start a fresh current notebook. Historical HF3 replay remains separate. Canonical replay-hash tests are retained. Technical proof and remaining delivery are recorded in the NARRATION report at ~/code/.lab-scratch/codex/narration.md. The dated receipts below describe earlier source. Cross-origin custody and Adam fiction acceptance are separate.
+HF archive format7 is a deliberate documented format bump for retained history and narration RNG. HF4.8 notebooks fail closed through the existing restore error; start a fresh current notebook. Historical HF3 replay remains separate. Canonical replay-hash tests are retained. Technical proof and remaining delivery are recorded in the NARRATION report at ~/code/.lab-scratch/codex/narration.md. The dated receipts below describe earlier source. Cross-origin custody and the owner fiction acceptance are separate.
 
 # HF 4 release 0.9.0 —2026-10-28
 
@@ -36,7 +36,7 @@ Current source uses official HF 4.8.0, client 0.5.4 and kit 0.5.22. Default simu
 
 Full default two-week and optional 0.9.1 three-week controls and full three-week WebKit save/normal Resume/source readback at360×690 and 1280×800 passed on the byte-identical reviewed HF/client artifacts. The source transport was deliberately rejected. That evidence does not establish shared-shelf acceptance or a genuine cross-origin journey. Native transaction abort preserved the previous complete source/save and prevented publication. Highest observed browser RSS was 4,458,688 KiB; full browser validation took 961.21 seconds. No whole 0.9.2 outcome proof or responsiveness claim.
 
-The prior HF 4.7.0, client 0.5.3 and kit 0.5.21 installed payload identity and short installed-package control passed. A later host-validator repair preserves absent/explicit-false ownership metadata exactly; fast full-snapshot and actual current week-two Debug regressions passed. The earlier whole-game proofs cover the unchanged HF/gameplay payload, not an unchanged validator. Remaining technical delivery: normal gate, exact final-head review/CI, merge and clean live-release receipt belong to this delivery session. Their final receipts are recorded at `~/code/.lab-scratch/codex/murmur-delivery-final.md`. The root verified central deployment 6f88bd0a5aa5118ae7457689fd491c34d42ec80b with dirty:false and HF 4.7.0; its receipt is `hf-unblock-b-published/receipt.json`. A genuine source-to-target cross-origin journey remains separate. Adam accepts fiction and feel on 2026-11-03. No acceptance is inferred from the technical checks.
+The prior HF 4.7.0, client 0.5.3 and kit 0.5.21 installed payload identity and short installed-package control passed. A later host-validator repair preserves absent/explicit-false ownership metadata exactly; fast full-snapshot and actual current week-two Debug regressions passed. The earlier whole-game proofs cover the unchanged HF/gameplay payload, not an unchanged validator. Remaining technical delivery: normal gate, exact final-head review/CI, merge and clean live-release receipt belong to this delivery session. Their final receipts are recorded at `~/code/.lab-scratch/codex/murmur-delivery-final.md`. The root verified central deployment 6f88bd0a5aa5118ae7457689fd491c34d42ec80b with dirty:false and HF 4.7.0; its receipt is `hf-unblock-b-published/receipt.json`. A genuine source-to-target cross-origin journey remains separate. The owner accepts fiction and feel on 2026-11-03. No acceptance is inferred from the technical checks.
 
 ## No flags — 2026-10-27
 
@@ -46,7 +46,7 @@ cast introduction are public. Debug starts collapsed beside Lab privacy and hold
 seed, provenance, run loading, replay verification and the last failure detail.
 Cast controls live on the central shelf. Ordinary new games retain automatic atomic
 cast admission; imports retain their pinned inputs and file origin. This supersedes
-historical lab-only UI notes below. Adam’s fiction acceptance remains due 2026-11-03.
+historical lab-only UI notes below. The owner’s fiction acceptance remains due 2026-11-03.
 Eligible completed shared chapters publish automatically without pausing purposes or
 forking parent conflicts. The central shelf still needs a host-action protocol for
 explicit selected-person pauses; unsupported unfinished purposes retain their source
@@ -61,7 +61,7 @@ HF stays at 3.0.0. Fresh runs use 0.6.1; existing editions keep their replay rul
 
 Twenty paired seeds per policy and edition: week-one careless/careful slipped weeks remain 16/20 and 0/20; week-two careless rises from 3/20 to 18/20, careful stays 0/20. All forty paired first-week full-state hashes match after normalizing only the edition. Careless misses 57.7% of individual second-week promises; careful keeps 77.3%. The coordinator's original percentages describe slipped weeks, not individual promises.
 
-See `docs/design.md` for rules, sampler definitions, measurements and Deferred status. Delivery receipts and remaining work are recorded in `~/code/.lab-scratch/codex/murmur-week2.md`. Adam's acceptance of feel remains 2026-11-03. This task runs no playtests and changes neither HF packages nor the central site.
+See `docs/design.md` for rules, sampler definitions, measurements and Deferred status. Delivery receipts and remaining work are recorded in `~/code/.lab-scratch/codex/murmur-week2.md`. The owner's acceptance of feel remains 2026-11-03. This task runs no playtests and changes neither HF packages nor the central site.
 
 ## Dependency installation — 2026-10-26
 
@@ -111,7 +111,7 @@ signed artifacts, owner/faith and Deferred records remain evidence.
 
 - Games-deferred owns the future richer eight-episode life mapping and SDK client 0.4.11 / kit 0.5.12 adoption. Neither is shipped in the source below. The host still pins client 0.4.10 / kit 0.5.11.
 - Games-deferred/plain4 own gameplay, design and Deferred work, including repeated Friday coffee and phrase practice. This documentation pass does not close those asks.
-- Adam accepts the fiction by playing. Owner acceptance remains 2026-11-03. Lab-panel rounds on HF3 builds are allowed under the playtest director; this docs worker runs no rounds. Friends’ playtests and Show HN remain paused.
+- The owner accepts the fiction by playing. Owner acceptance remains 2026-11-03. Lab-panel rounds on HF3 builds are allowed under the playtest director; this docs worker runs no rounds. Friends’ playtests and Show HN remain paused.
 
 ## Current source and delivered receipt — 2026-10-25
 
@@ -155,7 +155,7 @@ A local accepted-batch journal preserves a recoverable owning chapter if selecti
 
 F491: the first-visit notice covers recording and linking across games. One recording switch controls both, including DNT/GPC opt-in. Recording-off feedback has one unticked share checkbox; unchecked sends only the note. Character analysis stays separate. No recording-epoch/person consent RPC gates publication.
 
-Technical delivery receipts, exact versions/hashes, review findings, CI/deployment and browser status are in ~/code/.lab-scratch/cast/murmur.md. Owner acceptance remains Adam’s play, due2026-11-03.
+Technical delivery receipts, exact versions/hashes, review findings, CI/deployment and browser status are in ~/code/.lab-scratch/cast/murmur.md. Owner acceptance remains the owner’s play, due2026-11-03.
 
 ## 2026-10-24 simplification
 
@@ -166,7 +166,7 @@ Ordinary failed-start/load messages preserve the saved week and offer visible Tr
 
 ## 2026-10-24 simplify stopped at disk threshold
 
-Goal: finish the owner's15-game simplify direction in `<lab-scratch>/simplify/owner-request.md`. Technical done is reviewed source, signed/rebased commits, exact green CI, fresh clean deployment and both-engine four-size live checks; Adam accepts game readiness.
+Goal: finish the owner's15-game simplify direction in `<lab-scratch>/simplify/owner-request.md`. Technical done is reviewed source, signed/rebased commits, exact green CI, fresh clean deployment and both-engine four-size live checks; the owner accepts game readiness.
 
 ### Done and verified
 
@@ -194,24 +194,24 @@ Technical delivery is still pending: the exact signed follow-up, lane/CI results
 
 The owner asked for the Pass pilot’s source rewrite across Murmur. Player story, result, suggestion, remembered-phrase, response, help, status, metadata and legacy visit text now use plain English at their authored sources. The display-only replacement table is removed. IDs, HF action labels, numeric parameters and simulation conditions remain unchanged. Current exports still require exact replay validation. Older exports with different recorded prose may refuse; the import error explains how to start fresh.
 
-Technical done for this task is the signed main commit, exact green CI, the normal deployment script and a matching clean live release. Adam accepts the fiction by playing; the existing 2026-11-03 owner acceptance remains. The report and before/after seeded rules evidence are in `~/code/.lab-scratch/plain2/murmur-report.md`. Human Framework narration is outside this game rewrite; examples are listed in the report. No new tracker item is needed.
+Technical done for this task is the signed main commit, exact green CI, the normal deployment script and a matching clean live release. The owner accepts the fiction by playing; the existing 2026-11-03 owner acceptance remains. The report and before/after seeded rules evidence are in `~/code/.lab-scratch/plain2/murmur-report.md`. Human Framework narration is outside this game rewrite; examples are listed in the report. No new tracker item is needed.
 
 ## 2026-10-25 published plain narration adoption
 
 Fresh people use published HF2.21.0 with persisted `lexicon.plainEnglish:true`; client0.4.7 and kit0.5.8 remain exact. Replay keeps the saved narration choice and pinned chapter inputs. Journal reconstruction reads a native return's inherited source records once, then its receiving suffix. Current exports still require exact pinned-state replay; older files may refuse with the existing plain start-fresh message. The dependency override dedupes the client's older packaged HF dependency.
 
-Rules, replay, rendered text, review and delivery receipts are in `~/code/.lab-scratch/hfadopt/murmur-report.md`. Adam's fiction acceptance remains2026-11-03. See `docs/lab/plain-english.md` for the replay lesson and regression.
+Rules, replay, rendered text, review and delivery receipts are in `~/code/.lab-scratch/hfadopt/murmur-report.md`. The owner's fiction acceptance remains2026-11-03. See `docs/lab/plain-english.md` for the replay lesson and regression.
 
 ## 2026-10-25 plain-English second reading pass
 
 Replies and thoughts now use punctuated speech tags. Story sources clarify delivery work, returned parcels, family calls and retained advice. The birthday reflection no longer contradicts Aylin’s canonical age. Evening prose describes the structured kept/missed actions; talking to Mum covers phone calls and in-person dinner. Semantic action and commitment labels remain stable.
 
-Technical done is signed main, exact green CI, normal deployment and a matching clean live release. Adam’s fiction acceptance remains 2026-11-03. Seeded rules, current-export replay, ten-minute rendered capture, phone layout and independent Codex review receipts are in `~/code/.lab-scratch/plain3/murmur-report.md`.
+Technical done is signed main, exact green CI, normal deployment and a matching clean live release. The owner’s fiction acceptance remains 2026-11-03. Seeded rules, current-export replay, ten-minute rendered capture, phone layout and independent Codex review receipts are in `~/code/.lab-scratch/plain3/murmur-report.md`.
 
 
 ## 2026-10-29 — murmur-hf4-fix
 
-Remaining: exact CI, deployment receipt and final cleanup are recorded in `~/code/.lab-scratch/codex/murmur-hf4-fix.md`. Adam accepts the fiction by playing; target remains 2026-11-03. Cross-origin source→target proof remains gated by the pinned SDK's empty verified-live portable-reader registry. Synthetic admission controls do not certify live peers.
+Remaining: exact CI, deployment receipt and final cleanup are recorded in `~/code/.lab-scratch/codex/murmur-hf4-fix.md`. The owner accepts the fiction by playing; target remains 2026-11-03. Cross-origin source→target proof remains gated by the pinned SDK's empty verified-live portable-reader registry. Synthetic admission controls do not certify live peers.
 
 The 0.10 handover, letter-reading and HF learned-morning rules now apply to every fresh run. The app refuses older saves and imports with a plain start-fresh message and offers a download of the refused browser notebook. Removed rules-397 and the tests/fixtures for exact 0.9 continuation. The app dispatcher and notebook validator no longer continue HF3 notebooks. Archival HF3 source/tests remain isolated from playable dispatch.
 
@@ -221,7 +221,7 @@ Friday copy describes the wrong-sheet parcel, the actual joint or solo check, an
 
 Replay identity: preserved every archival fixed hash. `next-legacy.test.ts` now imports the archival implementation directly because the app dispatcher refuses old editions. Added a current fixed complete-state hash after seed17's first answered card and next opening: `efb8ac0bfe116b22c1d7a803f271ce43402a0e392cdd9c06477f9de47fea009d`; cold continuation and replay must match. No existing pin was updated for behavior drift.
 
-Campaign decision is dated in `docs/hf49-editions.md`: the pre-existing third-week and outcomes story routes already use current rules; their combined chronological placement/pacing is targeted to Adam's 2026-11-03 fiction pass. This fix removes the 0.10 rules opt-in.
+Campaign decision is dated in `docs/hf49-editions.md`: the pre-existing third-week and outcomes story routes already use current rules; their combined chronological placement/pacing is targeted to the owner's 2026-11-03 fiction pass. This fix removes the 0.10 rules opt-in.
 
 Hosted review is waived by coordinator ruling 2026-10-29T09:25Z. No hosted @codex request, Opus read, or second review was made for this fix. The supplied Opus read of merged PR8 is the findings source.
 
@@ -230,4 +230,4 @@ Hosted review is waived by coordinator ruling 2026-10-29T09:25Z. No hosted @code
 
 The two-iteration panel record is qualified with limits; [Deferred](docs/Deferred.md) contains all fourteen literal F2971–F2984 asks, sources, routes, dates and return intentions.
 
-F2974 and F2977 have 2026-11-03 checkpoints; the other twelve have 2026-11-10 checkpoints. Buildable engineering remains active. No third ordinary panel or bulk fixed designation follows. At 2026-11-01 19:00 UTC, HF 4.15.1 migration source has merged in PR17 at dd56d905c99b5145d2b173a6b0a8060a0a29a901 after exact independent CLEAR review and green source CI. The earlier failed CI and measured diagnostic remain historical evidence; they establish neither CI cause nor an uninstrumented speedup. Target CI, normal deployment, clean live release, cross-origin proof at both required sizes, and Adam’s fiction acceptance remain pending at this checkpoint. This documentation change has its own exact review, CI and integration gates.
+F2974 and F2977 have 2026-11-03 checkpoints; the other twelve have 2026-11-10 checkpoints. Buildable engineering remains active. No third ordinary panel or bulk fixed designation follows. At 2026-11-01 19:00 UTC, HF 4.15.1 migration source has merged in PR17 at dd56d905c99b5145d2b173a6b0a8060a0a29a901 after exact independent CLEAR review and green source CI. The earlier failed CI and measured diagnostic remain historical evidence; they establish neither CI cause nor an uninstrumented speedup. Target CI, normal deployment, clean live release, cross-origin proof at both required sizes, and the owner’s fiction acceptance remain pending at this checkpoint. This documentation change has its own exact review, CI and integration gates.

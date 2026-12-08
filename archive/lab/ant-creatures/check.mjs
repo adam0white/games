@@ -1,7 +1,7 @@
 // Real-input check on two phones: WebKit iPhone 13 and Chromium Pixel 7. It serves experiments/ itself and plays by
 // Playwright's mouse sends real pointer events to the page's stick. The separate regression section injects
 // one level-18 win fixture and synthetic pointer IDs; the normal play route never steps or sets the sim.
-//   PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node experiments/lab/ant-creatures/check.mjs [webkit|chromium]
+//   PLAYWRIGHT=~/code/human-framework/node_modules node experiments/lab/ant-creatures/check.mjs [webkit|chromium]
 // Screenshots go to /private/tmp/night-ant-creatures/ (SHOTS to change it).
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -28,7 +28,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = `http://127.0.0.1:${server.address().port}`, PAGE = `${base}/lab/ant-creatures/`;
-const require = createRequire(join(resolve(process.env.PLAYWRIGHT || '/Users/abdul/code/human-framework/node_modules'), 'x.js'));
+const require = createRequire(join(resolve(process.env.PLAYWRIGHT || '~/code/human-framework/node_modules'), 'x.js'));
 const { webkit, chromium, devices } = require('playwright');
 const PHONES = { webkit: [webkit, devices['iPhone 13']], chromium: [chromium, devices['Pixel 7']] };
 const sleep = ms => new Promise(done => setTimeout(done, ms));

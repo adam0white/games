@@ -4,7 +4,7 @@
  * Vite serves 4310; driver listens on 4311. Separate instances use separate port pairs.
  * Commands: node scripts/browser-drive.ts 4310 text
  *   ... 4310 shot opening | tap 'New month' | speed Gallop | wait 5 | export scratch/run.json | quit
- * Omit the port for commands to use 4310. Screenshots: /Users/abdul/code/scratch-intake2/goodhands-browser/<port>/<name>.png.
+ * Omit the port for commands to use 4310. Screenshots: ~/code/scratch-intake2/goodhands-browser/<port>/<name>.png.
  */
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';

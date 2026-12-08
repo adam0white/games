@@ -68,7 +68,7 @@ input matters). `--mutate=nobite` and `--mutate=nosplit` also exist; their effec
 
 ## Phone check (`check.mjs`)
 
-`PLAYWRIGHT=/Users/abdul/code/human-framework/node_modules node check.mjs` passes on WebKit iPhone 13 and Chromium
+`PLAYWRIGHT=~/code/human-framework/node_modules node check.mjs` passes on WebKit iPhone 13 and Chromium
 Pixel 7 with zero page and console errors (2026-11-24). It checks: menu buttons >= 48 px; Play starts wave 1; the finger
 hint appears after 3 s without touch and goes on the first touch; the rally point follows touch pointer events; pause
 freezes the rules and Go on resumes; a whole run at `?speed=6` driven by a pointer thumb, taking a card at every draft

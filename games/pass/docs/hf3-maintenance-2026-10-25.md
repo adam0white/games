@@ -1,6 +1,6 @@
 # HF3 host maintenance
 
-The technical delivery ends with signed source, exact green CI, a clean managed deployment, live source/version/byte checks and ordinary phone, desktop and tablet controls. Adam accepts readiness separately. The bounded host worker exits after delivery and cleanup. Follow-on mechanics and design work remain with games-deferred; later HF releases belong to all. This increment does not run a new player panel or publish to itch or Show HN.
+The technical delivery ends with signed source, exact green CI, a clean managed deployment, live source/version/byte checks and ordinary phone, desktop and tablet controls. The owner accepts readiness separately. The bounded host worker exits after delivery and cleanup. Follow-on mechanics and design work remain with games-deferred; later HF releases belong to all. This increment does not run a new player panel or publish to itch or Show HN.
 
 ## Versions and migration
 
@@ -28,7 +28,7 @@ Only these finite2.23 game/rules/passport/role routes and their exact Pass-stamp
 
 F-471/F-472 now have optional check-in and acknowledgment controls in the cook sheet. Acknowledgment quotes an actual current remark. Contact takes no simulation time, changes no Person, trust, RNG or work assignment, and grants no reward. Availability follows the same in-kitchen rule as the simulation. Only an accepted exchange consumes its topic for that cook and night. The accepted-contact history is retained in replay state. Private disclosures retain their idle/once-only controls. The UI protects reading time after contact.
 
-F-494/F-495 were already implemented by76abcb9: keep the situation below cooks, highlight new log entries briefly, suppress redundant accepted-reassignment gap decisions, retain promise-panel scroll and dismiss answered cards. Their regressions remain. F-492/F-493 preserve the setting, names, common English and tablet reading; readiness remains Adam's decision. F-431/F-433/F-434/F-438/F-465/F-491/F-496 retests remain owner-controlled for2026-11-03.
+F-494/F-495 were already implemented by76abcb9: keep the situation below cooks, highlight new log entries briefly, suppress redundant accepted-reassignment gap decisions, retain promise-panel scroll and dismiss answered cards. Their regressions remain. F-492/F-493 preserve the setting, names, common English and tablet reading; readiness remains the owner's decision. F-431/F-433/F-434/F-438/F-465/F-491/F-496 retests remain owner-controlled for2026-11-03.
 
 F-277's hands-on requests and F-399's simultaneous manual screen are obsolete for the current people-run service; their legacy controls remain. F-284 is superseded by F-430, so no food-manipulation mechanic is built. The repeated-service decision F-401 remains. No deferred implementation item is closed by changing a date.
 

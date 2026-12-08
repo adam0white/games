@@ -11,8 +11,8 @@ PATH=/opt/homebrew/bin:$PATH pnpm install --frozen-lockfile
 # After adding the exact npm alias:
 PATH=/opt/homebrew/bin:$PATH pnpm install --lockfile-only
 PATH=/opt/homebrew/bin:$PATH pnpm exec vitest run test/hf4.test.ts
-PATH=/opt/homebrew/bin:$PATH npm run rerun:hf4 -- /Users/abdul/code/.lab-scratch/codex/island-rerun
-PATH=/opt/homebrew/bin:$PATH node /Users/abdul/code/human-framework/scripts/suite-lock.ts -- npm run check
+PATH=/opt/homebrew/bin:$PATH npm run rerun:hf4 -- ~/code/.lab-scratch/codex/island-rerun
+PATH=/opt/homebrew/bin:$PATH node ~/code/human-framework/scripts/suite-lock.ts -- npm run check
 PATH=/opt/homebrew/bin:$PATH npm run check:lane
 ```
 
@@ -92,14 +92,14 @@ All 2,400 HF4 actions and 2,400 random-control actions physically replayed with 
 | 9 | `445c369fc06d4d2e8097532c4c9a98abd407a447d7da7a06755453f972bd04bd` | `ff046196a7d57d4c15dbb0815634cf29a626550e42e1459b3b406a85bcb4b176` |
 | 10 | `50548de2fef46a436c9bd9b504b5df66444932f9f3ce396e11153940e0c0b139` | `01c27c5cc17414093727e3a911ae07c32a3dedf59b28c501431f20c533a6c1e0` |
 
-Seed-1 independent repeat recording hash is `58b9fcf86894f327b32f962a1be28cf92f9a8f8bd56b3fd80ae48fb27f32be0d`. The old adapters, 83 retained viewer recordings and fixture bytes remain unchanged; the existing legacy replay-hash test remains. The batch stores only new evidence in `/Users/abdul/code/.lab-scratch/codex/island-rerun`. No dev server or browser was started.
+Seed-1 independent repeat recording hash is `58b9fcf86894f327b32f962a1be28cf92f9a8f8bd56b3fd80ae48fb27f32be0d`. The old adapters, 83 retained viewer recordings and fixture bytes remain unchanged; the existing legacy replay-hash test remains. The batch stores only new evidence in `~/code/.lab-scratch/codex/island-rerun`. No dev server or browser was started.
 
 The initial statistics postprocessor read missing extra metrics from legacy-shaped random records as zero. It was corrected to recompute metrics from frames before reporting; no actor recording changed. Reproduce analysis alone with:
 
 ```sh
-PATH=/opt/homebrew/bin:$PATH npm run rerun:hf4 -- /Users/abdul/code/.lab-scratch/codex/island-rerun --summarize
+PATH=/opt/homebrew/bin:$PATH npm run rerun:hf4 -- ~/code/.lab-scratch/codex/island-rerun --summarize
 ```
 
 Focused tests: 5 passed. Full check and hosted-review outcome are recorded in the PR and coordinator report. No app deploy or `/release.json` gate applies to this CLI repository.
 
-The one hosted Codex review found P2: the global Spire landmark had been mistaken for observed contents outside object sight. The fix omits unknown prospect progress and corresponding outcome progress. The corrected ten-seed batch above supersedes the initial batch (`2026-10-28T05:46:31.220Z`–`2026-10-28T05:49:14.149Z`), retained at `/Users/abdul/code/.lab-scratch/codex/island-rerun-initial/summary.json` with its original recording/archive hashes. Every recording hash and reported statistic stayed unchanged; every HF archive hash changed because the corrected input logs omit false zero evidence. The superseded seed-1 archive hash was `20ffc21f3c3eb7b8879d8194976404d842923f8f8863993459a2a5de27549047`. The new sight-boundary regression verifies unknown at distance 5, observed 0.1 after look, observed zero at an empty nearby cell, and omission from actual outcome progress. No second review was requested.
+The one hosted Codex review found P2: the global Spire landmark had been mistaken for observed contents outside object sight. The fix omits unknown prospect progress and corresponding outcome progress. The corrected ten-seed batch above supersedes the initial batch (`2026-10-28T05:46:31.220Z`–`2026-10-28T05:49:14.149Z`), retained at `~/code/.lab-scratch/codex/island-rerun-initial/summary.json` with its original recording/archive hashes. Every recording hash and reported statistic stayed unchanged; every HF archive hash changed because the corrected input logs omit false zero evidence. The superseded seed-1 archive hash was `20ffc21f3c3eb7b8879d8194976404d842923f8f8863993459a2a5de27549047`. The new sight-boundary regression verifies unknown at distance 5, observed 0.1 after look, observed zero at an empty nearby cell, and omission from actual outcome progress. No second review was requested.

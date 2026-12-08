@@ -10,21 +10,21 @@ Remaining: full suite, review, integration of current Clarity work and exact CI 
 
 # RETEST2 correction 1 — 2026-10-31
 
-Remaining: future exact-source Opus CLEAR, review, CI, deploy, phone retest and Adam feel acceptance. All edition 1 in-progress saves and exports are refused by this candidate; pin `99a4227` to replay the old round. No migration.
+Remaining: future exact-source Opus CLEAR, review, CI, deploy, phone retest and the owner feel acceptance. All edition 1 in-progress saves and exports are refused by this candidate; pin `99a4227` to replay the old round. No migration.
 
 # RETEST2 sealed packet reconciled 2026-10-31 (docs only)
 
-Remaining: ordinary same-tester second retest of the candidate and Adam's feel check on 2026-11-03 (not a booked phone appointment); 2026-11-10 items wait on it. Engineering status: uncommitted candidates on `99a4227`, focused tests and lint/typecheck only; nothing fixed, no Commit marker, no acceptance claim. All 15 ranked asks, 5 logical returns and 9 folded clauses of the sealed packet are in `docs/deferred/rope-retest1-2026-10-31.md` with verbatim quotes, source, owner, reason and date. Not covered: pack/gather/scout/escort, later-climb packet, native browser, map labels, tutorial stacking, Submit reachability. C14 only on F-2587/F-2594 (F-2588 conditional); F-2590 new content is dated 2026-11-10.
+Remaining: ordinary same-tester second retest of the candidate and the owner's feel check on 2026-11-03 (not a booked phone appointment); 2026-11-10 items wait on it. Engineering status: uncommitted candidates on `99a4227`, focused tests and lint/typecheck only; nothing fixed, no Commit marker, no acceptance claim. All 15 ranked asks, 5 logical returns and 9 folded clauses of the sealed packet are in `docs/deferred/rope-retest1-2026-10-31.md` with verbatim quotes, source, owner, reason and date. Not covered: pack/gather/scout/escort, later-climb packet, native browser, map labels, tutorial stacking, Submit reachability. C14 only on F-2587/F-2594 (F-2588 conditional); F-2590 new content is dated 2026-11-10.
 
 # RETEST2 2026-10-31 candidate (plan summary, written before code)
 
-Remaining: Code and Opus review at the exact signed source, lane and CI, deploy, same-standing phone retest. Adam accepts feel 2026-11-03; broad pace (C14) untouched; sealed F2581–2600 packet reconciled in the deferred record. Source candidate on `99a4227`; nothing committed or deployed; no browser, network, model call or spend.
+Remaining: Code and Opus review at the exact signed source, lane and CI, deploy, same-standing phone retest. The owner accepts feel 2026-11-03; broad pace (C14) untouched; sealed F2581–2600 packet reconciled in the deferred record. Source candidate on `99a4227`; nothing committed or deployed; no browser, network, model call or spend.
 
 Spec: `docs/plans/2026-10-31-retest2.md`. Summary: cast edition `rope-hf4-2` refuses older saves with start-new copy before the regenerated-start comparison (no opt-in, no migration, old bytes kept); deferred offers stay askable until HF resolves again; partner, activity, request-result, Stay and talk-ETA wording from public records only; reading slows time to the attention rate instead of stopping it. Real pre-bump packets are in `test/fixtures/rope-hf4-1-*`; the later-climb packet is an explicit gap. Pack/gather/scout/escort deferral cases are not claimed closed. Layout (P9) is unverified without a browser.
 
 # LIGHT 2026-10-30 candidate (F-2226–F-2234, F-2237)
 
-Remaining: independent code review, an Opus CLEAR at the exact signed SHA, normal lane and exact green CI, deploy, clean live handback, then a same-standing retest on a real phone. This is a source candidate on `30fc93b`; nothing here is committed, merged or deployed, and no browser, server, model call or spend was used. Adam accepts feel on 2026-11-03 (pace taste F-2235 on 2026-11-10).
+Remaining: independent code review, an Opus CLEAR at the exact signed SHA, normal lane and exact green CI, deploy, clean live handback, then a same-standing retest on a real phone. This is a source candidate on `30fc93b`; nothing here is committed, merged or deployed, and no browser, server, model call or spend was used. The owner accepts feel on 2026-11-03 (pace taste F-2235 on 2026-11-10).
 
 FIX3 (player-copy, on `b266cde`, uncommitted): the Skip stop reason now carries one "Skip stopped:" prefix with past-tense or "can (no longer) hear you" wording; the Skip help names only the two people asked to rope up and someone turning back; the Lead on note says it also waits at a place on the path. Copy only. Remaining: Code review and independent Opus review at the exact SHA, CI, deploy; geometry check still pending at root; no browser claim.
 
@@ -36,7 +36,7 @@ Changes are in `src/ui` only (see `docs/design.md`, "LIGHT 2026-10-30 candidate"
 
 # Refusal text follow-up — 2026-10-30 candidate
 
-Remaining: coordinator CLEAR at the signed source, exact source and merge CI, deployment and live clean release verification. This bounded follow-up changes only displayed text. Unopenable saved seasons are described as unable to open in this version, with New game offered. The same existing refusal path also covers malformed current saves and unknown future versions, so it does not establish an earlier version. The file chooser displays known readable refusal messages or a fixed recovery sentence. Raw file errors appear only in collapsed Debug under exact `?lab=1`. History permission failures do not claim the file is older, because that is not established by that failure. All validators, ownership checks, simulation, replay and difficulty stay unchanged. Adam retains feel acceptance.
+Remaining: coordinator CLEAR at the signed source, exact source and merge CI, deployment and live clean release verification. This bounded follow-up changes only displayed text. Unopenable saved seasons are described as unable to open in this version, with New game offered. The same existing refusal path also covers malformed current saves and unknown future versions, so it does not establish an earlier version. The file chooser displays known readable refusal messages or a fixed recovery sentence. Raw file errors appear only in collapsed Debug under exact `?lab=1`. History permission failures do not claim the file is older, because that is not established by that failure. All validators, ownership checks, simulation, replay and difficulty stay unchanged. The owner retains feel acceptance.
 
 One new focused regression covers the title notice and file refusal/diagnostic gate. Existing technical refusal assertions now read the lab diagnostic surface; replay-hash tests remain unchanged.
 
@@ -64,7 +64,7 @@ The earlier report incorrectly treated absent copies of skipped envelopes in run
 
 # HF4.12 phrasebook adoption — 2026-10-29
 
-Remaining: source integration, the authorized hosted review, merged CI, deployment and live verification. Adam accepts feel separately. This worktree is a candidate, not a release.
+Remaining: source integration, the authorized hosted review, merged CI, deployment and live verification. The owner accepts feel separately. This worktree is a candidate, not a release.
 
 Rope uses published HF4.12.0 and immutable client0.5.12/kit0.5.29. The five climbers provide six reply meanings and reason sentences through HF `lexicon.voices`. HF records and renders the selected fragments; the host reads the public event narration. Deferred and modified replies quote the recorded alternative label. The host index adapter is removed. Older engine archives keep the existing start-fresh boundary. Prior HF4.10 work was delivered and is not reapplied.
 
@@ -72,7 +72,7 @@ The removed plain-English assertions called the retired adapter directly. The re
 
 # Historical: HF4.10 voice adapter — 2026-10-29
 
-Remaining: one PR, exact green source and merged CI, deployment and live dirty:false verification. Adam accepts feel separately. Hosted review is waived by the owner because capacity is exhausted; no extra review.
+Remaining: one PR, exact green source and merged CI, deployment and live dirty:false verification. The owner accepts feel separately. Hosted review is waived by the owner because capacity is exhausted; no extra review.
 
 The coordinator ruling at 2026-10-29T12:30Z in `~/code/.lab-scratch/hfroad/V3-COORDINATION.md` selects option 1. Rope retains AFTER/INSTEAD/NO/CANNOT/YES/GRUDGING, four lines per climber per meaning. `suggestion-resolved.wording.index` selects the Rope line. HF owns the seeded event-time choice, mood/trust context and recent-choice window; reading and replay do not select again. The host maps the actual verdict/reason and selected offer to Rope’s words. Raw HF narration and unknown reason codes never become player text.
 
@@ -84,7 +84,7 @@ Current pins: HF4.10.0/client0.5.9/kit0.5.26. Public pooled history reads, stabl
 
 # HF4 port — 2026-10-28, candidate
 
-Remaining: finish current-pin checks, the one hosted Codex review, signed merge, exact merged CI, deployment and live release verification. Adam retains gameplay feel acceptance. This candidate is not the deployed game.
+Remaining: finish current-pin checks, the one hosted Codex review, signed merge, exact merged CI, deployment and live release verification. The owner retains gameplay feel acceptance. This candidate is not the deployed game.
 
 Current source uses published HF4.8.1, immutable Lab client0.5.7/kit0.5.24 and current HF portable-person v2. Old saves and exports are refused with a start-fresh message; historical fixtures are retained unchanged under docs/history. The full current HF Run archive, public input log and exact in-progress host phase are saved and exported. Native storage uses IndexedDB because a complete saved season plus full HF/source archives exceeds the localStorage budget (current four-day host checkpoint4.54MB before its season wrapper). File play stays in memory and never opens native storage or publishes people.
 
@@ -96,7 +96,7 @@ No framework source was changed. Public world facts register real places/groups 
 
 # Public gameplay audit (2026-10-27)
 
-Remaining: independent review, signed merge, exact green CI, deploy and live release verification; Adam accepts feel on 2026-11-03. The menu exposes run export, file entry and title alongside public pacing. Debug contains version diagnostics and starts collapsed beside Lab privacy. Existing automatic shelf preparation remains in place. The development-only window reference is diagnostic; CAMP_AI controls optional narration, not gameplay.
+Remaining: independent review, signed merge, exact green CI, deploy and live release verification; the owner accepts feel on 2026-11-03. The menu exposes run export, file entry and title alongside public pacing. Debug contains version diagnostics and starts collapsed beside Lab privacy. Existing automatic shelf preparation remains in place. The development-only window reference is diagnostic; CAMP_AI controls optional narration, not gameplay.
 
 Legacy URLs containing a `file` parameter redirect to `/file/` before loading the game or Lab SDK. The destination path alone selects preservation. Even malformed or repeated old parameters go to the protected route, avoiding accidental native-session startup. Other parameters and the fragment remain on the destination.
 
@@ -106,7 +106,7 @@ This source increment repairs the two reproduced host gaps: complete inherited p
 
 The exact causal RED/GREEN and actual built-App reject/retry, full retained run/source, compact JSON-wrapper roundtrip, last-line reachability and normal/root32 controls are under `~/code/.lab-scratch/games-deferred/gd-resume-goodhands-rope-closeout-rope-`. The `-repair-plan.json` records the director’s bounded assignment and exact paths; `-runtime-green.json`, `-layout-green.json` and the subsequent READY/review/source/CI/live receipts keep source checks separate from delivery. No source check alone is a deployed repair or live journey. Good Hands is a separately frozen docs-only unit.
 
-Adam accepts feel/readiness, named journeys and the core-fun gate on2026-11-03. No new panel/retest/player round is authorized. Camp inference stays off; this work spends $0 on inference. Historical spend estimates below remain historical estimates. The original navigation sequence for `r-4sha5x28jz` is still absent: the export records simulation inputs, not page navigation. Ending/journal-return controls do not reconstruct that missing input.
+The owner accepts feel/readiness, named journeys and the core-fun gate on2026-11-03. No new panel/retest/player round is authorized. Camp inference stays off; this work spends $0 on inference. Historical spend estimates below remain historical estimates. The original navigation sequence for `rope-owner-run-1` is still absent: the export records simulation inputs, not page navigation. Ending/journal-return controls do not reconstruct that missing input.
 
 Current product source and observed clean live manifest are `ba0cbc4e980b667e2cc0f206c06ef3f4aed2c883`, HF3.0.0/engine2.23.0, app0.1.0, `dirty:false`; immutable client0.4.15/kit0.5.17. Existing old inputs, raw histories, native source bytes, capacities and replay behavior remain. Ordinary hut starts record field rules and bodily needs; gameplay/pacing are public, Debug is collapsed beside Lab privacy and cast controls live on the central shelf. Older optional/query-gated descriptions below are historical.
 
@@ -136,7 +136,7 @@ The dependency configuration uses pnpm 12.14.0 and shared Node 26.12.0. Install 
 
 # Current source and delivery (2026-10-26)
 
-Remaining: Adam accepts feel on 2026-11-03. GD owns design/ledger reconciliation. Named owner journeys and broader follow-ups remain open in the design Deferred list. Technical delivery does not establish owner acceptance.
+Remaining: the owner accepts feel on 2026-11-03. GD owns design/ledger reconciliation. Named owner journeys and broader follow-ups remain open in the design Deferred list. Technical delivery does not establish owner acceptance.
 
 - Current application source: `23fd3b11820708e3dcb09685741786341d4a2c53`; exact CI `40250936771` succeeded. Normal deployment `ad628bd1-de34-4d63-817a-fee10bce709a` is recorded in `~/code/.lab-scratch/v3/rope-feedback/report.md`. This docs pass independently fetched live `/release.json`: that exact source, framework `3.0.0`, app `0.1.0`, `dirty:false`. A later docs-only commit does not change that deployed application receipt.
 - The host now adopts immutable lab-client `0.4.11` / kit `0.5.12`. Shared quiet **I'm stopping** / **I'm confused** choices prefill ordinary Feedback notes. Selection sends nothing. Changing or clearing a choice retains edited text. Ordinary **Submit**, verdicts, privacy link, optional unchecked recording-off sharing and saved-note receipt semantics remain unchanged. SDK npm publication remains excluded by the owner's release-artifact guardrail.
@@ -149,7 +149,7 @@ The following snapshot predates SDK adoption. Its application receipt and unadop
 
 # Current source and delivery (2026-10-25)
 
-Remaining: Adam accepts feel on 2026-11-03. Named owner journeys and broader follow-ups remain open in the design Deferred list. Technical delivery does not establish owner acceptance.
+Remaining: the owner accepts feel on 2026-11-03. Named owner journeys and broader follow-ups remain open in the design Deferred list. Technical delivery does not establish owner acceptance.
 
 - Final mechanics source and deployed application: `745b0656b1ef9b45324237646d4a30bc00a1a15d`; exact CI `40243016594` succeeded. Live `/release.json` independently fetched during this docs delta matches that commit, framework `3.0.0`, app `0.1.0`, `dirty:false`. Final delivery report: `~/code/.lab-scratch/games-deferred/rope-report.md`, including director completion at 23:18 and cleanup at 23:20. The older candidate handoff is routing only.
 - Hut **New mountain plans** has two unchecked options. Either logs explicit field rules; the second also enables HF bladder needs. Field rules add real scout crossings, timestamped reports delivered within hearing distance, guarded escort meetings, terrain/uncertain-weather notices and HF voice-promise responses. README gives literal controls and limits. Old starts/inputs keep rules 2 and raw histories; no chapter-version migration is implied.
@@ -164,7 +164,7 @@ The following snapshot predates the final mechanics delivery. Its source and liv
 
 # Current source and delivery (2026-10-25)
 
-Remaining: Adam accepts feel and readiness. The named owner journeys and broader game follow-ups remain open; see the design Deferred list and the dated dispositions in `~/code/.lab-scratch/v3/rope/report.md`. This documentation update does not establish owner acceptance.
+Remaining: the owner accepts feel and readiness. The named owner journeys and broader game follow-ups remain open; see the design Deferred list and the dated dispositions in `~/code/.lab-scratch/v3/rope/report.md`. This documentation update does not establish owner acceptance.
 
 - Independently fetched `origin/main` and live `/release.json` during the documentation pass: both identify `dde3e7481b8746602e7fc5e236d629cd0a61ac0d`. Live reports framework `3.0.0`, app `0.1.0` and `dirty:false`. This is the deployed application baseline; a later docs-only commit does not require deployment.
 - Current exact npm HF pin and override: `3.0.0`; package engine: `2.23.0`. Fresh simulation rules remain `2`. Native Rope history uses dialect `rope-cast/1`, rules stamp `rope-cast-1` and mapping `rope-calendar/1`. These values describe different contracts. Lab client `0.4.10` and kit `0.5.11` remain immutable vendored artifacts.
@@ -179,7 +179,7 @@ The dated sections below retain their original version claims, owner words and e
 
 ## HF plain narration adoption (2026-10-25)
 
-Remaining: Adam accepts feel. Technical delivery receipts are in `<lab-scratch>/hfadopt/rope-report.md`.
+Remaining: the owner accepts feel. Technical delivery receipts are in `<lab-scratch>/hfadopt/rope-report.md`.
 
 HF is pinned exactly to published 2.21.0, including lab-client's dependency. Every fresh canonical party persists `lexicon.plainEnglish: true`; loaded runs retain their saved choice. The two commitment-label display mappings remain because they preserve cast wording and are not patches for clipped HF decisions. Incoming native Rope/Commonstead mapping and identity checks admit exactly historical 2.17.0 and current 2.21.0 dialects. Outgoing Rope source stamps use 2.21.0.
 
@@ -191,7 +191,7 @@ Immutable client0.4.4 and kit0.5.4 implement this direction. The owner directs a
 
 # Canonical cast and browser continuity (2026-10-24)
 
-Remaining: Adam accepts feel. Technical delivery evidence and any live journey limitations are in `<lab-scratch>/cast/rope.md` and `rope-ledger.md`.
+Remaining: the owner accepts feel. Technical delivery evidence and any live journey limitations are in `<lab-scratch>/cast/rope.md` and `rope-ledger.md`.
 
 The five foreground people are Tamar Vale52, Oskar34, Nell23, Bilal41 and Wren29, constructed from the released canonical cast artifact. HF is exactly2.18.0 (engine2.17.0); lab-client0.4.4 and lab-kit0.5.4 are the current immutable feedback artifacts. Ezra remains absent remembered background; Nell’s mother remains incidental family. Tamar Vale is not Tamar of the Wall.
 
@@ -207,7 +207,7 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 
 # UI sweep (2026-10-22)
 
-- Remaining: Adam accepts feel after retesting the approved UI. The implementation follows the lab spec and grammar addenda: automatic default, optional menu pacing, Skip ⏩, one top bar, daylight/promise bar, pinned leader actions, call takeovers, and named Send word.
+- Remaining: the owner accepts feel after retesting the approved UI. The implementation follows the lab spec and grammar addenda: automatic default, optional menu pacing, Skip ⏩, one top bar, daylight/promise bar, pinned leader actions, call takeovers, and named Send word.
 - Exact released tarballs: lab-client 0.2.1 and lab-kit 0.3.1, vendored with exact file pins. HF remains 2.8.0. No simulation, save format, replay fixture, or Worker changes.
 - Independent Codex review found and fixed journal return bypassing the unresolved hut decision and the optional name input missing its touch sizing. A new regression reproduced the journal issue before the fix.
 - Local production browser checks cover title, hut, climb, pressure, info, menu, feedback, turnback/company/hurt calls, read-back and season at 360×690 and 1280×800. No page scroll and no visible targets below 44×44 in those screens. Pressure, menu and info hold the clock for 3.1 seconds.
@@ -219,33 +219,33 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 
 ## Plain English at source (2026-10-25)
 
-- Remaining: Adam accepts feel. HF package narration remains outside this rewrite and is assigned separately by the owner.
+- Remaining: the owner accepts feel. HF package narration remains outside this rewrite and is assigned separately by the owner.
 - Game-authored story, dialogue, facts, outcomes, controls, status and errors now use plain English at their source. Route-name help explains retained climbing place names. Only two display mappings remain for immutable HF commitment labels. HF stays exactly 2.18.0; no model calls were made.
 - Thirty full climbs (all mountains, three seeds and three policies, plus one three-climb season) match baseline b1b73bc after blanking only explicit dialogue/journal/season-note prose. Complete HF state and checkpoint hash chains match separately. Current exports replay exactly. Old exports whose full state differs receive a plain start-fresh error.
 - Baseline-derived rules hashes and current full-state replay remain in tests. Independent Codex review corrected pack-transfer wording and bounded the debrief claim to selected inputs. Evidence, browser self-check, delivery and cleanup: `<lab-scratch>/plain2/rope-report.md`; raw text: `rope-onscreen.txt` beside it.
 
 ## Hint clipping bug hunt (2026-10-23)
 
-- Remaining: fixed-case browser screenshot and two-minute live play/menu/save/reload smoke at 360×690 and 1280×800. Existing Chrome disconnected after the before screenshot; no isolated browser fallback was launched. Adam still accepts feel.
+- Remaining: fixed-case browser screenshot and two-minute live play/menu/save/reload smoke at 360×690 and 1280×800. Existing Chrome disconnected after the before screenshot; no isolated browser fallback was launched. The owner still accepts feel.
 - The flagging tutorial was cut by a two-line clamp and a 60 px note height cap. Both constraints are removed so the full instruction wraps. Hint wording, simulation, difficulty, cast and HF remain unchanged.
 - `test/notes.test.ts` first failed on the 60 px cap, then passed. `npm run check:lane` passed: 26 files, 100 tests. Before screenshot and red/green/check/review/delivery receipts are in `~/code/.lab-scratch/bugs/rope-receipts/` and `~/code/.lab-scratch/bugs/rope.md`. The browser reproduction used live CSS in a dedicated localhost test origin with ingestion blocked; no feedback was sent.
 
 ## Owner automatic pacing update (2026-10-21)
 
-- Remaining: Adam accepts feel. Playback is automatic: brisk quiet travel, reading time for each new answer, injury, arrival, promise or tutorial, and slow response time for active calls. Choosing and menu/inspection pages hold time.
+- Remaining: the owner accepts feel. Playback is automatic: brisk quiet travel, reading time for each new answer, injury, arrival, promise or tutorial, and slow response time for active calls. Choosing and menu/inspection pages hold time.
 - The former nightfall shortcut is “Until something happens”, available only after reading in a quiet walk down. Every unchanged simulation minute runs, and the first delivered event or new reading stops the batch and clears carry. Menu visits preserve reading, bubbles and presentation deadlines, including the ending transition.
 - The title and hut retain their background behind native information buttons. Recorded-answer disclosures remain. The menu has no tally preference; finished climbs and the closed season compute their recorded-outcome arithmetic and offer “See tally”.
 - No HF pin, simulation, save format, replay or scenario changes. Old owner/full-state replay and continuation controls remain in the suite. No Workers AI calls are needed for this change.
 
 ## F-414 / F-415: notebook reckoning (2026-10-21)
 
-- Remaining: Adam accepts feel. Turn-time promises, named mountains and terrain routes already use the fiction; their labels and all inputs stay unchanged. No difficulty presets exist.
+- Remaining: the owner accepts feel. Turn-time promises, named mountains and terrain routes already use the fiction; their labels and all inputs stay unchanged. No difficulty presets exist.
 - Game menu offers “Count the day in the notebook”, off by default for each visit. It is UI state only. Finished-climb read-backs and the closed season show an optional total: twice the recorded home-by-dark count plus recorded summit visits. Each display gives the components and says this is the game’s reckoning, not a measure of people. No live totals or faith measures.
 - Focused DOM tests cover default-off, unchanged choices/state/save, immediate ending toggles, reopening, next-climb hiding and history-only season totals. Phone browser verification mocks camp networking. No HF, simulation, replay, lab-client or Worker changes.
 
 ## Round 4: readable replies and reaching people (2026-10-20)
 
-- Remaining: Adam accepts feel. A fresh source-unread retest of this round remains unrun. None of the three requested fixes is deferred.
+- Remaining: the owner accepts feel. A fresh source-unread retest of this round remains unrun. None of the three requested fixes is deferred.
 - Opening promises retain all five exact HF replies in the same readable result panel as later requests. Bubbles that cannot fit without overlap give way to those recorded answers. Expanded answers survive movement/status refreshes.
 - Individual walks now use explicit `lead near`, reaching helping distance. A visible physical status names the active person, approximate distance and game-time ETA, with a moving-target caveat. Old saved `with` inputs keep their exact earshot behavior and are labelled accordingly.
 - A distance-blocked rope request offers **Close up**. Both named people answer through HF; accepted plans travel to a fixed meeting point and wait for a finite time. Refusals remain refusals. The result names acceptance and observed arrival; roping remains a separate request. Connected routes handle both forks and the summit without corrupting the return path.
@@ -254,14 +254,14 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 
 ## F-230 phone and request results (2026-10-20)
 
-- Remaining: Adam accepts feel. A fresh source-unread retest remains unrun.
+- Remaining: the owner accepts feel. A fresh source-unread retest remains unrun.
 - Help fits its full reserved strip at 360×690. An empty strip releases space to the mountain. Primary requests and movement stay on the main sheet; extra abilities live in “more actions”, with matching disclosure words and highlights. Outstanding company/hurt/turnback calls have a visible labelled button; opening it shows their original responses.
 - Latest-request results sit below controls. Rest names what was accepted. “We all turn” reports the leader’s descent and new urge, actual downhill movement, and the latest HF refusal with its reason. Recorded answers remain available on request; no simulation or replay changes.
 - Five new DOM regressions plus touch Chromium renders cover requests, movement, safe areas, pair selection, rest answers and renewed turnaround refusals. Report, screenshots, checks and live release identity: `<human-framework-root>/scratch/followups/rope-report.md`. No Workers AI calls were made.
 
 ## F-209 review follow-up (2026-10-20)
 
-- Remaining: Adam accepts feel. Cold-player understanding and the first-action timing protocol remain untested; Rope has no HF-character adapter.
+- Remaining: the owner accepts feel. Cold-player understanding and the first-action timing protocol remain untested; Rope has no HF-character adapter.
 - Rope request feedback now retains both partners’ HF answers, including either refusal, for either pair orientation. A different pair does not inherit their answers. Empty rations no longer disable eating at the hut; the UI cache follows hut availability.
 - Speed, journal and note-dismiss buttons have 44×44 minimum hit boxes. Continue names the saved climb, mountain and time.
 - Legacy narration is versioned separately from host decisions. Use `replayExport` to reconstruct an old export at its saved minute. The two unchanged owner exports now have full-state equality tests. Unversioned starts alone cannot distinguish releases; see docs/design.md. Current rules-2 replay and the owner-night hash stay unchanged.
@@ -269,7 +269,7 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 
 ## F-209 first-minute clarity (2026-10-20)
 
-- Remaining: Adam's feel acceptance stays with Adam. This round implements only the three filed clarity fixes; no HF-character playtest was requested because Rope has no adapter.
+- Remaining: the owner's feel acceptance stays with the owner. This round implements only the three filed clarity fixes; no HF-character playtest was requested because Rope has no adapter.
 - Disabled verbs now show adjacent, readable circumstances, not hover titles. Recorded HF answers persist by request and person, with refusals ahead of grudging yeses. The first actual objection immediately unlocks the existing insist disclosure. Ration, proximity and follow changes invalidate the UI cache.
 - Phone request panels show only the target, request and commitment controls. The person strip has an explicit swipe cue and preserves its scroll position. The phone sheet reserves space for replies and safe-area padding; desktop keeps its prior height. Selected chips and speed use ink outlines; the request choices own the accent.
 - Mandatory opening story before the first meaningful choice: 136 → 27 words across title and hut. The cut story remains in “More about the season” and “At the hut”. The turnback choices and simulation inputs are unchanged.
@@ -279,7 +279,7 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 
 ## Owner night transition (2026-10-20)
 
-- Remaining: confirm the exact screen the owner saw in run `r-4sha5x28jz`; the export does not record page navigation. See docs/playtests/owner-2026-10-20.md.
+- Remaining: confirm the exact screen the owner saw in run `rope-owner-run-1`; the export does not record page navigation. See docs/playtests/owner-2026-10-20.md.
 - The owner replay reconstructs the entire saved state byte for byte at 23:00, `over: true`. No simulation or host-rule change; HF stays pinned at 2.8.0.
 - Fixed a journal return path that exposed a stopped, finished map. All finished-climb journal returns now open the read-back; a closed season returns to the season page. Returning during the ending stamp cancels its timer before the next climb starts.
 - Added DOM integration coverage for normal speed, fast speed, the actual nightfall button, journal returns, the pending-timer race and season closure. The minimal owner input log and full-state SHA-256 are in test/fixtures/owner-night.ts; the private export was not copied.
@@ -354,11 +354,11 @@ Workers AI behavior, caps, fallback and spend are unchanged; no model calls made
 
 ## Player speed controls (2026-10-22)
 
-Remaining: Adam accepts feel. Slow, normal and fast are available again. They change playback only; reading, choosing, menu and inspection holds remain. “Until something happens” still stops at the first delivered event. Native information popovers and end-only tallies remain. Simulation, HF pin, saves and replay are unchanged.
+Remaining: the owner accepts feel. Slow, normal and fast are available again. They change playback only; reading, choosing, menu and inspection holds remain. “Until something happens” still stops at the first delivered event. Native information popovers and end-only tallies remain. Simulation, HF pin, saves and replay are unchanged.
 
 ## Owner simplify delivery (2026-10-24)
 
-Remaining: final lane, signed/rebased source push, exact green CI, fresh latest-origin deployment, and eight live browser cases. Adam separately accepts feel and readiness. No new playtest round was run; friends and Show HN remain paused.
+Remaining: final lane, signed/rebased source push, exact green CI, fresh latest-origin deployment, and eight live browser cases. The owner separately accepts feel and readiness. No new playtest round was run; friends and Show HN remain paused.
 
 The owner explicitly lifted Rope’s freeze for this bounded change. Ordinary menus now contain Resume, Feedback, Full screen, All games, one Recording switch and New game with inline confirmation. Journal stays in play. Private conversations and departure requests moved into gameplay. Automatic continuity uses immutable client 0.4.6 / kit 0.5.7. Diagnostic continuity, local fresh alternative, import/export and speed controls require exactly `?lab=1`. The SDK’s actual notice node sits in a stable footer. Feedback is one page with an optional sharing checkbox when Recording is off.
 
@@ -370,11 +370,11 @@ External evidence: `<lab-scratch>/simplify/workers/rope.md`, paired frozen-check
 
 The one independent review found six issues. The completed-climb page now preserves the departure request and displays the actual HF acceptance or refusal. The uncertain historical-account sentence again disclaims knowledge. All fifteen deferred voice variants are covered, camp fallback hides internal verdict/reason tokens, and initial disabled reasons are sentences. Debrief outcomes use fluid body text. The original SDK notice node retains its message and asynchronous suppression; kit 0.5.7 supplies its compact sentence with no Dismiss button. Failure tests now exercise nonempty ownership after preparation and after an accepted claim whose transport reply is lost, including later save/reload. No fallback cast is silently started. A dedicated DOM test checks a non-null SDK node and its stable parent.
 
-Source receipts and final CI/deployment status remain in the external worker report. The source phase is followed by exact-CI gating and deployment from a fresh latest-origin managed tree. Task-created clean source and deployment trees are removed under the owner’s disk-headroom override. Adam’s feel acceptance remains separate.
+Source receipts and final CI/deployment status remain in the external worker report. The source phase is followed by exact-CI gating and deployment from a fresh latest-origin managed tree. Task-created clean source and deployment trees are removed under the owner’s disk-headroom override. The owner’s feel acceptance remains separate.
 
 ### Simplify pause for shared-suite priority (2026-10-24, 18:44 CDT)
 
-Goal: finish the owner’s bounded simplify scope, then verify delivery. Adam separately accepts feel/readiness; no new playtest round.
+Goal: finish the owner’s bounded simplify scope, then verify delivery. The owner separately accepts feel/readiness; no new playtest round.
 
 - **Done and verified:** source/copy/layout and the six findings from exactly one independent review are fixed. Client0.4.6 / compact kit0.5.7 are adopted with exact hashes. Current focused tests and production build pass. Chromium and WebKit pass12 local cases at360×690,820×1180,1180×820,1280×800,768×1024,1366×1024; final kit phone footer54.78px. Four preliminary screenshots retained; final reruns were DOM-only. No simulation source changed. Frozen source flags173/555/25 →208/693/26; these include old replay strings and display match keys, not rendered reading grades.
 - **Implemented but awaiting full validation:** final staged source has NOT completed its required full lane. The earlier129-test lane passed on the preceding candidate. The final queued lane was interrupted before it acquired the lock, at the director’s explicit `PRIORITY-HF.md` instruction. Do not call that run passing. No new signed commit or push exists; HEAD remains baseline `9ded1174c17ad84917727603c65ba21311fd9382` on branch `simplify-20261024`.
@@ -390,7 +390,7 @@ Remaining: required source lane/sign/push/exact CI and fresh delivery; owner acc
 
 ## Plain-English second reading pass (2026-10-25)
 
-Remaining: Adam accepts feel. This pass addresses reading audit 2, not a new acceptance playtest.
+Remaining: the owner accepts feel. This pass addresses reading audit 2, not a new acceptance playtest.
 
 Mountain data now declares reader-facing route names separately from immutable HF route labels. Journals, map labels, route controls and alerts use the reader-facing names. A finite, token-bounded display projection covers old text and route labels inside HF replies. Original route identities remain in HF offers, memories, input locations and debrief facts. Private-conversation refusal reports only that no discussion occurred; it does not assign unwillingness to physical inability. Single-person requests and debriefs use known pronouns or names. Overnight outcomes use literal wording.
 
@@ -398,7 +398,7 @@ Focused regressions cover route-label token boundaries and capitalization, origi
 
 ## HF3 adoption and routine requests (2026-10-25)
 
-Remaining: signed source, exact green CI, clean deployment and live viewport verification. Adam accepts feel and readiness separately. External current evidence: `~/code/.lab-scratch/v3/rope/report.md`.
+Remaining: signed source, exact green CI, clean deployment and live viewport verification. The owner accepts feel and readiness separately. External current evidence: `~/code/.lab-scratch/v3/rope/report.md`.
 
 HF is exactly3.0.0 (engine2.23.0), with immutable client0.4.10/kit0.5.11 and one framework graph. All direct dependencies and explicit overrides were checked against current stable releases. Miniflare retains compatible Undici7.30.1. The Worker compatibility date is2026-10-25. Rope uses no removed API form, routine driver or mutable tuning.
 
@@ -408,7 +408,7 @@ The unchanged historical Commonstead Oskar fixture remains admitted. The new act
 
 ## GDI1326 host native file candidate (2026-10-26)
 
-Remaining: parent-owned independent review, normal integration/signature/exact CI/deployment, then separate SDK/SW/marker/runtime admission. Adam retains feel acceptance. Source candidate only; no browser or owner-profile receipt.
+Remaining: parent-owned independent review, normal integration/signature/exact CI/deployment, then separate SDK/SW/marker/runtime admission. The owner retains feel acceptance. Source candidate only; no browser or owner-profile receipt.
 
 Use exactly `?file=1` before startup to choose a Rope file. Unknown, empty or repeated `file` parameters refuse before native startup. No parameter retains the existing native route. File mode constructs no Shelf, reads/writes/removes no `rope.save.cast.v1`, publishes no people, and retains no active heads. Progress stays in memory. Download before closing. Reload returns to the chooser; another file must validate completely before replacing the current file. The file menu offers download, another chooser and Resume current file, with no new native season or ownership transition.
 
@@ -422,4 +422,4 @@ Independent review found a second Debug disclosure on the season-start error pag
 
 ## HF4 delivery correction, 2026-10-28
 
-A sub-minute world-required boundary exposed a closed-time error when ordinary observations were queued at the boundary timestamp. The adapter now queues ordinary inputs after the current HF cursor; `test/hf4-observation-boundary.test.ts` reproduced the failure before the fix and passes afterward. `scripts/hf4-full-climb-control.ts` retains the real complete-climb, export and replay proof independently of the small telemetry-name test. Shared-person compatibility is gated per person before admission, projection and terminal closure; local climbs remain available while peers have not certified their readers. Adam's feel acceptance remains outstanding.
+A sub-minute world-required boundary exposed a closed-time error when ordinary observations were queued at the boundary timestamp. The adapter now queues ordinary inputs after the current HF cursor; `test/hf4-observation-boundary.test.ts` reproduced the failure before the fix and passes afterward. `scripts/hf4-full-climb-control.ts` retains the real complete-climb, export and replay proof independently of the small telemetry-name test. Shared-person compatibility is gated per person before admission, projection and terminal closure; local climbs remain available while peers have not certified their readers. The owner's feel acceptance remains outstanding.
