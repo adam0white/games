@@ -31,6 +31,14 @@ Each link opens the menu of a new player: the short practice offer, then night 1
 
 Only the channel tag travels in a link. No player id, name or time is added.
 
+## Not a channel: `src=home`
+
+Since 2026-12-08 Lantern has a web app manifest (`experiments/lantern/manifest.webmanifest`) whose `start_url` is
+`/lantern/?src=home`, so a launch from a home-screen icon is recorded as `env.src: 'home'` and counted as `home` by the visit
+count. It is a player coming back, not a way in: `kit/lab.js` never keeps `home` as the browser's first channel (`kit:src`), so it
+never travels as `via=`, and `scripts/playtest-gate.mjs` never counts a browser whose first record says `home` as new. Both are
+tested (`scripts/friend-link.test.mjs`, `scripts/playtest-gate.test.mjs`).
+
 ## Channels that cannot feed the gate
 
 - **CrazyGames.** It runs the `strict` copy from `node scripts/portal-zip.mjs lantern --portal=strict`, and a portal copy

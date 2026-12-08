@@ -10,7 +10,7 @@ import { nightAt, NIGHT_TABLE } from '../experiments/lantern/nights.js?v=2';
 import * as M from '../experiments/lantern/mods/index.js?v=8';
 import * as U from '../experiments/lantern/unlocks.js?v=4';
 import * as X from '../experiments/lantern/extras.js?v=4';
-import { tables } from '../experiments/lantern/words.js?v=35';
+import { tables } from '../experiments/lantern/words.js?v=36';
 
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
 

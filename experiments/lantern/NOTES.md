@@ -3599,3 +3599,27 @@ before); the button is off then. One knob moves on 59 and 57 (30 and 27 before).
 `?v=` bumps: mods/index 8, words 35, sheet 3, roll 2, mods/draw 7, mods/bot 2, each knob module one up (tide 7; gale, moonless,
 drought, oneheart, restless, ice, skittish 6; pace 4; flame 4; hull 2; boulders 3), view3d 20, seen.js 1 (new); modes duet, flame, race,
 spark and tide bumped for words. kit/lab.js and kit/settings.js have no `?v=` on their importers, as before.
+
+## Before the freeze: when the river changes, and the home screen (2026-12-08)
+
+The owner: "I kinda wanna not lose players when we get them, earn their revisit, so maybe we can address some hub and branding tasks
+early before the public sharing." The last feature change before the playtest freeze (docs/playtest/lantern-freeze.md). Nothing in
+play, difficulty, the daily river's pick, a storage key or a list order changed.
+
+- **The line.** On a result card after a finished run (not the pause card, not after the practice), under the run's words:
+  "Today's river changes tomorrow at 3:00 AM." or, west of UTC in the evening, "Today's river changes later today, at 6:00 PM."
+  The moment is midnight UTC (`today()`), named in the player's own clock (`toLocaleTimeString`; `tr-TR` in Turkish). No streak,
+  no countdown, nothing stored. The existing "More games" link to `/` stays where it was. It sits in the run's column because the
+  action column of a landscape card (844x390) had 4 px to spare. Measured on Chromium against origin/main, English and Turkish,
+  daily and night cards, 390x844, 320x568 and 844x390: every element that was on screen before still is (Play again, Dare a
+  friend, the board question, More games); Dare a friend moves down 10 to 37 px.
+- **Manifest.** `manifest.webmanifest` (scope and id `/lantern/`, standalone, `#05080f`), `icon.svg` with 192, 512 (also maskable)
+  and 180 (`apple-touch-icon.png`) PNGs drawn from it, and the Apple meta tags. `start_url` is `/lantern/?src=home`: recorded as
+  `env.src: 'home'`, never kept as a channel, never counted as a new browser (docs/playtest/lantern-links.md). No service worker.
+  A portal copy drops the manifest (`scripts/portal-zip.mjs`).
+- **The offer** (`kit/homescreen.js`): "Keep Lantern on your home screen." with Add and Not now, once per device, only where the
+  browser fires `beforeinstallprompt`, on a result card after a dawn or a second finished run, never beside the end-of-session
+  question. No iOS hint: the coordinator turned it off on 2026-12-08 because a home-screen app on iOS starts with empty storage
+  (lantern-freeze.md, known limits).
+- Versions: `words.js?v=36`; modes spark, tide, duet, race `?v=36`, flame `?v=30`.
+- Check: phone `lantern revisit` (a WITH extra of `lantern`).

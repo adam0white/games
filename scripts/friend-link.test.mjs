@@ -123,4 +123,11 @@ test('a shared link carries the channel the sharer first came from', async () =>
   const store3 = new Map(), storage3 = { getItem: k => store3.get(k) ?? null, setItem: (k, v) => store3.set(k, String(v)) };
   noteArrival('https://play.adamwhite.work/lantern/?src=friend', storage3);
   assert.equal(channelOf(storage3), '', 'a friend\'s link with no via gives no channel');
+  // A launch from the home screen (the manifest's start_url, 2026-12-08) is recorded as src=home but is never a channel.
+  const store4 = new Map(), storage4 = { getItem: k => store4.get(k) ?? null, setItem: (k, v) => store4.set(k, String(v)) };
+  assert.deepEqual(noteArrival('https://play.adamwhite.work/lantern/?src=home', storage4), { src: 'home', via: '' }, 'the record still says home');
+  assert.equal(channelOf(storage4), '', 'home is not kept as the first channel');
+  noteArrival('https://play.adamwhite.work/lantern/?src=pmg', storage4);
+  assert.equal(channelOf(storage4), 'pmg', 'a channel after a home launch is still kept');
+  assert.ok(SOURCES.includes('home') && sourceOf('home') === 'home', 'home is on the visit count list');
 });

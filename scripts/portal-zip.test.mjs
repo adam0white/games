@@ -18,6 +18,8 @@ test('a portal copy of lantern loads from its own folder and asks this site for 
     const page = readFileSync(join(made.out, 'index.html'), 'utf8');
     assert.match(page, /<script>window\.PORTAL = "itch";<\/script>\n<script type="module">/, 'PORTAL is set before the page script');
     assert.doesNotMatch(page, /\/notes\/button\.js/, 'no tester notes script');
+    assert.doesNotMatch(page, /rel="manifest"/, 'no web app manifest: a copy is no app (2026-12-08)'); assert.ok(!existsSync(join(made.out, 'manifest.webmanifest')));
+    assert.match(page, /<link rel="apple-touch-icon" href="\.\/apple-touch-icon\.png">/, 'the game\'s own icon, relative');
     assert.doesNotMatch(page, /from '\.\.\/kit\//, 'kit imports point inside the copy');
     assert.match(page, /from '\.\/kit\/save\.js'/);
     assert.match(readFileSync(join(made.out, 'modes', 'race.js'), 'utf8'), /from '\.\.\/kit\//);

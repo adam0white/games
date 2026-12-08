@@ -8,7 +8,7 @@
 // Do Not Track or Global Privacy Control, in a copy on another site (window.PORTAL), on a local development host, or
 // in an automated browser. src/visit.mjs writes the count; scripts/referrals.mjs reads it.
 // The Worker's list (SOURCES in src/visit.mjs); scripts/visit-client.test.mjs keeps the two equal.
-const SOURCES = ['hn', 'gt', 'li', 'friend', 'x', 'rd', 'dc', 'wa', 'fw', 'itch', 'itb', 'pmg', 'wg', 'dmg', 'cg', 'jam'];
+const SOURCES = ['hn', 'gt', 'li', 'friend', 'x', 'rd', 'dc', 'wa', 'fw', 'itch', 'itb', 'pmg', 'wg', 'dmg', 'cg', 'jam', 'home'];
 const send = () => {
   try {
     if (navigator.globalPrivacyControl === true || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;

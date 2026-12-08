@@ -111,7 +111,7 @@ test('a visit from another site, an oversized body or a busy address writes noth
 });
 
 test('visit labels are bounded', () => {
-  assert.deepEqual(SOURCES, ['hn', 'gt', 'li', 'friend', 'x', 'rd', 'dc', 'wa', 'fw', 'itch', 'itb', 'pmg', 'wg', 'dmg', 'cg', 'jam']);
+  assert.deepEqual(SOURCES, ['hn', 'gt', 'li', 'friend', 'x', 'rd', 'dc', 'wa', 'fw', 'itch', 'itb', 'pmg', 'wg', 'dmg', 'cg', 'jam', 'home']);
   assert.equal(sourceOf('friend'), 'friend');
   assert.equal(sourceOf('newsletter'), 'other');
   assert.equal(sourceOf(''), '');

@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
 import * as M from '../experiments/lantern/mods/index.js?v=8';
 import * as Sh from '../experiments/lantern/sheet.js?v=3';
 import * as Roll from '../experiments/lantern/roll.js?v=2';
-import { tables } from '../experiments/lantern/words.js?v=35';
+import { tables } from '../experiments/lantern/words.js?v=36';
 import { GRACE_PASS } from '../experiments/lantern/sim.js?v=27';
 
 const pins = JSON.parse(await readFile(new URL('./lantern-round22.pins.json', import.meta.url), 'utf8'));

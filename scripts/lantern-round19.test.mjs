@@ -8,7 +8,7 @@ import * as S from '../experiments/lantern/sim.js?v=27';
 import * as M from '../experiments/lantern/mods/index.js?v=8';
 import * as X from '../experiments/lantern/extras.js?v=4';
 import * as F from '../experiments/lantern/mods-fit.mjs';
-import { tables } from '../experiments/lantern/words.js?v=35';
+import { tables } from '../experiments/lantern/words.js?v=36';
 import { PRICE } from '../experiments/lantern/mods/prices.js?v=6';
 
 const near = (a, b, what, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${what}: ${a} against ${b}`);
