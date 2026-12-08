@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: '17 10 * * *'
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Run only the checks whose path contains one of these, comma-separated (empty: all)'
+        required: false
+        default: ''
 concurrency:
   group: game-checks
   cancel-in-progress: false
@@ -38,7 +43,8 @@ jobs:
         env:
           PREFIX: ${{ runner.temp }}/playwright
       # PLAYWRIGHT names the node_modules folder: every check resolves playwright from it, and grapevine joins onto it.
-      - run: node scripts/nightly-checks.mjs --shard="$SHARD" --timeout=600
+      - run: node scripts/nightly-checks.mjs --shard="$SHARD" --only="$ONLY" --timeout=600
         env:
           SHARD: ${{ matrix.shard }}
+          ONLY: ${{ inputs.only }}
           PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules

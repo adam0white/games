@@ -84,6 +84,9 @@
   @media (max-height: 720px) { #menu:has(#continueRun:not([hidden])) #hero { height: 52px; } }
   /* Once the Album button joins the controls they take two rows; a shorter gallery keeps the menu on one screen */
   @media (max-height: 700px) { #menu:has(#menuAlbum:not([hidden])) #gallery { height: 58px; } }
+  /* Options, Sound, Music and the language button on one row on a narrow phone: Music joined them on 2026-12-07 and took
+     the row to two, so the menu scrolled at 360 x 640 */
+  @media (max-width: 400px) { #menu .controls { gap: 3px; } #menu .controls button { font-size: 13px; } #menu .controls button:not(.language) { padding-inline: 7px; } #menu .controls .language { min-width: 50px; padding-inline: 6px; } }
   @media (max-height: 600px) { #menu:has(#menuAlbum:not([hidden])) #gallery { height: 44px; } }
   .lab-notice { max-width: 26em; margin-left: auto !important; margin-right: auto !important; }
   @media (max-height: 700px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 132px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }

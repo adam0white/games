@@ -79,6 +79,9 @@
   .prefs .setting button { min-height: 44px; min-width: 0; padding: .18em .8em; font-size: .87em; margin: .15em .25em 0 0; }
   .prefs .setting button.on { outline: 3px solid currentColor; }
   #menu .utility button { margin-block: .1em; min-height: 44px; min-width: 0; padding: .18em .7em; font-size: .87em; }
+  /* Shop, Sound, Music and Options on one row on a narrow phone: Music joined the row on 2026-12-07 and took it to two,
+     so the menu ran past a 360 x 640 screen */
+  @media (max-width: 400px) { #menu .utility button { margin-inline: 2px; } #menu .utility button:not(.opts) { padding-inline: .35em; font-size: .76em; } #menu .utility button.opts { min-width: 44px; padding-inline: 0; } }
   #menu .lab-notice { line-height: 1.24 !important; margin: .2em 0 0 !important; }
   #menu .lab-notice > span { min-width: 0; }
   #end .stats { gap: 4px 7px; }

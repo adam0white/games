@@ -376,6 +376,10 @@ async function checkFirstPlay(page, url) {
   await page.locator('#play').evaluate(button => button.click());
   await scrub(page, createCase({ level: 22, seed }).blackoutBeat);
   expect(await cue() === 'blackout', 'blackout cues its visual sound evidence');
+  // The music bed makes its own notes, so one can land inside the touch and read as an extra tone (nightly 2026-12-05):
+  // the bed is switched off for this count (the kit's device-wide Music setting) and back on after it.
+  const music = await page.evaluate(() => { const was = localStorage.getItem('kit:music'); localStorage.setItem('kit:music', '0'); return was; });
+  await page.waitForTimeout(1500); // a beat at 62 bpm is about 1 s: notes already scheduled have sounded
   await page.evaluate(() => {
     window.testTones = 0;
     const create = AudioContext.prototype.createOscillator;
@@ -387,6 +391,7 @@ async function checkFirstPlay(page, url) {
   const current = await state(page);
   await touchAt(current.points.clock.ticks[current.frame]);
   expect(await page.evaluate(() => !window.testTones), 'an unchanged clock mark has no extra tone');
+  await page.evaluate(was => { if (was === null) localStorage.removeItem('kit:music'); else localStorage.setItem('kit:music', was); }, music);
   const regular = new URL(url);
   regular.searchParams.delete('seed');
   await page.goto(regular.href);

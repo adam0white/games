@@ -320,3 +320,46 @@ test('only a real calendar day overrides the home, and an older night never repl
   assert.equal(localStorage.getItem('hub:small:three'), three);
   localStorage.removeItem('hub:c:night'); localStorage.removeItem('hub:small:three');
 });
+
+// Review 2026-12-07 (hub): progress the home showed short or took back.
+test('the home counts each plate, day and garden score once, and never takes progress back', async () => {
+  const { batch } = await import('../experiments/small/marks.js');
+  // Night Rubbing: plates 1-11 in Classic and plate 12 in Name are twelve plates (old saves: proofs and unlocked; new: deep by way).
+  seed({ ...Object.fromEntries(ones(11).map((_, i) => ['night-rubbing:proof:' + (i + 1), { marks: '' }])), 'night-rubbing:deep': { v: 1, survey: {}, name: { 11: { stars: 1 } }, craft: {}, finds: {} } });
+  assert.deepEqual(progress('night-rubbing'), { score: 12, of: 12, finished: true }, 'Carbon Cabinet: eleven filed on the classic page and the last named finish it');
+  seed({ 'night-rubbing:save': { level: 3, unlocked: 3 }, 'night-rubbing:deep': { v: 1, survey: {}, name: { 4: { stars: 1 } }, craft: {}, finds: {} }, 'night-rubbing:proof:1': { marks: '' } });
+  assert.equal(progress('night-rubbing').score, 3, 'Carbon Cabinet: plates 1, 2 and 5, plate 1 counted once');
+  seed({ 'night-rubbing:print:7:name': { v: 'name' }, 'night-rubbing:print:8': { marks: '' } });
+  assert.equal(progress('night-rubbing').score, 0, 'Carbon Cabinet: a print alone, old key or per way, is no plate');
+  // Thankful: the score does not fall when the local day turns with no flower taken.
+  const realDate = globalThis.Date, at = iso => class extends realDate { constructor(...a) { super(...(a.length ? a : [iso])); } static now() { return new realDate(iso).getTime(); } };
+  try {
+    globalThis.Date = at('2026-12-07T23:55:00');
+    seed({ 'thankful:v1': { v: 1, days: { '2026-12-06': [{ k: 'a' }], '2026-12-07': [{ k: 'a' }, { k: 'b' }] } } });
+    const before = progress('thankful').score;
+    assert.equal(before, 8, 'Thankful: the same number as before on the day of the last flower');
+    globalThis.Date = at('2026-12-08T00:05:00');
+    assert.equal(progress('thankful').score, before, 'Thankful: past local midnight the score holds');
+    seed({ 'thankful:v1': { v: 1, days: { '2026-12-06': [{ k: 'a' }], '2026-12-07': [{ k: 'a' }, { k: 'b' }, { k: 'c' }], '2026-12-08': [{ k: 'a' }] } } });
+    assert.ok(progress('thankful').score > before, 'Thankful: a flower on the new day still moves it');
+  } finally { globalThis.Date = realDate; }
+  // Night Sand: a garden score is play, not a bed.
+  seed({ 'night-sand:save': { completed: 0, best: 41 } });
+  assert.deepEqual([progress('night-sand').score, mark('night-sand').key], [0, 'played'], 'Night Sand: a garden score reads Played, not Opened');
+  seed({ 'night-sand:save': { completed: 2, best: 41 } });
+  assert.equal(mark('night-sand').n, 2, 'Night Sand: the count stays the beds cleared');
+  // Splitlight: a record on the last plate is a clear when :done did not save.
+  const of = SMALL.find(g => g.slug === 'night-splitlight').of;
+  seed({ 'night-splitlight:plate': of, 'night-splitlight:best': { [of]: 9 } });
+  assert.deepEqual(progress('night-splitlight'), { score: of, of, finished: true }, 'Splitlight: the last plate\'s best finishes it');
+  seed({ 'night-splitlight:plate': of, 'night-splitlight:best': { [of - 1]: 9 } });
+  assert.equal(progress('night-splitlight').score, of - 1, 'Splitlight: last plate open, not cleared');
+  // One redraw reads the shared records once.
+  seed({});
+  const reads = new Map(), get = localStorage.getItem;
+  localStorage.getItem = k => { reads.set(k, (reads.get(k) || 0) + 1); return get(k); };
+  try { batch(() => { for (const g of SMALL) { mark(g.slug); mark(g.slug); } }); } finally { localStorage.getItem = get; }
+  for (const k of ['hub:opened', 'hub:results']) assert.equal(reads.get(k), 1, `${k} read once in a redraw`);
+  localStorage.setItem('hub:opened', JSON.stringify({ pitch: '2026-12-08' }));
+  assert.equal(mark('pitch').key, 'opened', 'outside a redraw a mark reads the save fresh');
+});

@@ -317,8 +317,13 @@ async function extras({ name, engine, device }) {
     await page.evaluate(() => { window.splitlightCheckTones.length = 0; });
     const won = await solveByAnswer(page);
     assert.ok(won.won && won.turns === 2, 'the daily bench is solved in two turns: ' + won.turns);
-    await waitUntil(() => page.evaluate(() => window.splitlightChord), chord => chord?.length >= 2, 'waiting for the chord');
+    // One note per receiver's colour, three for a white one: two receivers of one colour sound one note (the bench is
+    // today's, so some days it has a single note; the nightly failed on 2026-12-06 and 12-07 when it asked for two).
+    await waitUntil(() => page.evaluate(() => window.splitlightChord), chord => chord?.length >= 1, 'waiting for the chord');
     const chord = await page.evaluate(() => window.splitlightChord);
+    const PITCH = [261.63, 293.66, 329.63, 392, 440, 523.25], WHITE = [261.63, 392, 523.25];
+    const wanted = [...new Set(won.targets.flatMap(t => (t.band < 0 ? WHITE : [PITCH[t.band]])))].sort((a, b) => a - b);
+    assert.deepEqual(chord, wanted, 'the chord is every receiver\'s note, once each');
     const tones = await page.evaluate(() => window.splitlightCheckTones);
     for (const f of chord) assert.ok(tones.some(t => Math.abs(t - f) < .01), `the chord plays ${f} Hz`);
     assert.ok(await page.locator('#share').isVisible(), 'the daily result offers sharing');

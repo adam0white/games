@@ -10,7 +10,7 @@ import { read, write } from '../kit/save.js';
 import { SMALL, playersOf } from './catalog.js';
 import { WORDS } from './words.js';
 import { artOf, svgOf, liveOf, groundOf } from './art.js';
-import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, introSeen, seeIntro, night } from './marks.js';
+import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, introSeen, seeIntro, night, batch } from './marks.js';
 
 const W = words(WORDS), t = W.t;
 const $ = id => document.getElementById(id);
@@ -39,6 +39,7 @@ const pick = pickFor(today);
 // from the pick. Kept for the session (hub:small:order), so the deck does not reshuffle when a game is tried mid-visit.
 const ring = SMALL.map((_, i) => SMALL[(SMALL.indexOf(pick) + i) % SMALL.length]);
 const tried = game => mark(game.slug).cls !== 'new';
+let orderKept = false; // the deck is the one this tab already had today, so its saved position still names the same card
 function deckOrder() {
   try {
     const o = JSON.parse(sessionStorage.getItem('hub:small:order'));
@@ -46,6 +47,7 @@ function deckOrder() {
     // was on does not move.
     const kept = o?.day === today && Array.isArray(o.slugs) ? o.slugs.map(slug => SMALL.find(game => game.slug === slug)).filter(Boolean) : [];
     if (kept[0] === pick && new Set(kept).size === kept.length) {
+      orderKept = true;
       if (kept.length === SMALL.length) return kept;
       return keepOrder([...kept, ...built().filter(game => !kept.includes(game))]);
     }
@@ -71,7 +73,11 @@ const order = deckOrder();
 // (kit/audio.js musicSwitch, shared by every game with a bed), and the switch beside it is Sound, the master, as the
 // 'hub:small:sound' key always was: a player who switched the old ♪ off stays silent.
 const SOUND = 'hub:small:sound';
-const soundOn = () => read(SOUND) !== '0';
+// The switch's state lives in the page and is saved when it can be: with storage blocked a press still turns sound off
+// (reading the failed write back said "on", and the press played a note). A shown page takes the saved one again (draw).
+let soundPref = read(SOUND) !== '0';
+const soundOn = () => soundPref;
+const soundSaved = () => { const v = read(SOUND); if (v !== null) soundPref = v !== '0'; };
 const snd = sound({ on: soundOn, music: { preset: 'bell', bpm: 60, volume: 0.45 } });
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 // Only after the player has touched the page: Chromium logs a warning for a buzz before that.
@@ -85,7 +91,7 @@ const sfx = {
 };
 function drawSound() { const b = $('sound'); b.classList.toggle('off', !soundOn()); b.setAttribute('aria-pressed', String(soundOn())); b.textContent = t(soundOn() ? 'soundOn' : 'soundOff'); b.setAttribute('aria-label', b.textContent); mus?.draw(); }
 mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
-$('sound').onclick = () => { write(SOUND, soundOn() ? '0' : '1'); drawSound(); if (soundOn()) { snd.unlock(); sfx.card(at); } };
+$('sound').onclick = () => { soundPref = !soundPref; write(SOUND, soundPref ? '1' : '0'); drawSound(); if (soundOn()) { snd.unlock(); sfx.card(at); } };
 
 // ---------- tonight ----------
 let picture = null; // the share picture for tonight, made when the result card first shows
@@ -162,7 +168,10 @@ async function shareTonight(text) {
     if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: `${text}\n${withSrc(homeUrl())}` }); return; }
   } catch (e) { if (e?.name === 'AbortError') return; }
   // Text with the link inside it, so a copy keeps the date and the marks (shareLink copied the bare address).
-  if (await shareText(`${text}\n${withSrc(homeUrl())}`) === 'copied') toast('copied');
+  const card = `${text}\n${withSrc(homeUrl())}`, how = await shareText(card);
+  if (how === 'copied') toast('copied');
+  // No share sheet and no clipboard: the same text on the card, selectable, so it can still be copied by hand.
+  else if (how === 'failed') { const box = $('result').querySelector('.result'); if (box && !box.querySelector('.copyText')) box.insertAdjacentHTML('beforeend', `<p class="copyText">${esc(card)}</p>`); }
 }
 
 // ---------- the deck ----------
@@ -341,7 +350,7 @@ function draw() {
   W.apply(); document.title = t('docTitle');
   // The name starts with the code on the button ("TR"), so a voice command that says what it sees finds it.
   $('lang').textContent = t('langOther'); $('lang').setAttribute('aria-label', `${t('langOther')} · ${t('langName')}`);
-  drawTonight(); drawDeck(); drawSound(); startLive();
+  soundSaved(); batch(() => { drawTonight(); drawDeck(); }); drawSound(); startLive();
   let back = null;
   try { const o = JSON.parse(sessionStorage.getItem('hub:small:open')); sessionStorage.removeItem('hub:small:open'); if (o?.slug) { rec.event('open', o); back = o; } } catch {}
   // Back from a game tried for the first time: its tile lights up, with a note.
@@ -360,7 +369,8 @@ const reloadIfStale = () => { if (!stale()) return false; location.reload(); ret
 addEventListener('pageshow', e => { if (!e.persisted || reloadIfStale()) return; const saved = read('kit:lang'); if (saved && saved !== W.lang()) { W.setLang(saved); langAddress(); } draw(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !reloadIfStale()) draw(); });
 addEventListener('resize', () => show(at, false));
-try { const s = Number(sessionStorage.getItem('hub:small:at')); if (Number.isInteger(s) && s >= 0 && s < order.length) at = s; } catch {}
+// Only on the deck this tab already had today: a position saved on another day's deck names a different card.
+try { const s = Number(sessionStorage.getItem('hub:small:at')); if (orderKept && Number.isInteger(s) && s >= 0 && s < order.length) at = s; } catch {}
 // The notice goes on the page first: lab.js records nothing before it is shown.
 // Ready before draw(), in the same task (nothing is painted between): a finished night's run starts in draw(), and the
 // notice in the footer must be shown by then, not hidden by the not-ready style (lab-7rr).
