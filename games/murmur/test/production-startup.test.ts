@@ -61,6 +61,39 @@ for (const engine of [chromium, webkit])
       }
     }, 60_000);
 
+it('opens, plays and reports unsaved choices when the browser blocks site storage', async () => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 360, height: 690 } });
+    await context.route('https://human.adamwhite.work/**', (route) => route.abort());
+    // Browsers that block site data throw SecurityError from the localStorage getter itself.
+    await context.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('Site storage is blocked.', 'SecurityError');
+        },
+      });
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(origin);
+    await expect(page.locator('body').innerText()).resolves.toContain('Two Voices');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.locator('#hush').waitFor({ timeout: 30_000 });
+    await page.locator('[data-tutorial-skip]').first().click();
+    await expect.poll(() => page.locator('[data-tutorial-skip]').count()).toBe(0);
+    await page.locator('#hush').click();
+    await expect
+      .poll(() => page.locator('body').innerText(), { timeout: 10_000 })
+      .toContain('could not be saved');
+    expect(errors).toEqual([]);
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
+
 /** Synthetic linked receipts exercise the two actual production getters; nothing reaches the lab service. */
 it('sends complete in-progress native notebooks through automatic recording and explicit Feedback', async () => {
   const { gunzipSync } = await import('node:zlib');
