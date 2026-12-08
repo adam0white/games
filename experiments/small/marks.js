@@ -64,7 +64,13 @@ export function threeFor(day) {
 // ---------- progress, read-only ----------
 // { score, of, finished, today }: score only grows with play, so the home compares it before and after a visit.
 // A key that exists says little (some games write defaults on load), so it is never read as "played".
-const J = k => readJson(k, null);
+// A redraw reads each key once (batch, below): every card, tile and row count asks for the same few records.
+let memo = null;
+const once = (k, f) => { if (!memo) return f(); if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
+const R = k => once('r ' + k, () => read(k));
+const J = k => once('j ' + k, () => readJson(k, null));
+// Runs fn with each key read at most once; the reads come fresh again for the next call.
+export function batch(fn) { const outer = memo; memo ??= new Map(); try { return fn(); } finally { memo = outer; } }
 const count = a => (Array.isArray(a) ? a.filter(n => Number(n) > 0).length : 0);
 const num = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.trunc(v))) : 0);
 // Totals come from the catalogue (`of`), which a test keeps equal to each game's own level count.
@@ -73,18 +79,23 @@ const OF = Object.fromEntries(SMALL.filter(game => game.of).map(game => [game.sl
 const won = (saved, of, ok = v => Number(v) > 0, from = 1) => { let k = 0; if (saved && typeof saved === 'object') for (let n = from; n < from + of; n++) if (ok(saved[n])) k++; return k; };
 const levels = (slug, n) => { const of = OF[slug]; const score = num(n, of); return { score, of, finished: score >= of }; };
 const P = {
-  thankful() { const d = J('thankful:v1')?.days || {}; const n = Object.keys(d).filter(k => Array.isArray(d[k]) && d[k].length).length; const now = d[localDay()]?.length || 0; return { score: n * 3 + Math.min(3, now), today: now >= 3 }; },
+  // Three for each day with flowers, plus the flowers of the last such day (three at most). On the day of the
+  // last flower that is the same number as before 2026-12-08 (when it counted the local day's flowers, so the score fell
+  // at local midnight and a stop opened before it read as unmoved), and it never falls without a flower taken away.
+  thankful() { const d = J('thankful:v1')?.days || {}; const days = Object.keys(d).filter(k => Array.isArray(d[k]) && d[k].length).sort(); const last = days.length ? d[days[days.length - 1]].length : 0; const now = d[localDay()]?.length || 0; return { score: days.length * 3 + Math.min(3, last), today: now >= 3 }; },
   pitch() { const s = J('pitch:v1') || {}; return { score: num(s.played, 1e6) + Object.keys(s.daily || {}).length }; },
   // `completed` (garden 10 flowered, from before gardens 11-30), the next garden open, and the fewest cuts kept per garden
   'night-channels'() { const of = OF['night-channels'], s = J('night-channels:save') || {}, g = J('night-channels:gardens') || {}; const n = Math.max(s.completed === true ? 10 : 0, num(s.unlocked, of) - 1, Object.keys(g).length); const done = g[of] !== undefined; return { score: done ? of : Math.min(of, n), of, finished: done }; },
   ring() { const s = J('ring:v1') || {}; return { score: num(s.nights, 1e6), finished: num(s.dawns, 1e6) > 0 }; },
-  'night-sand'() { return levels('night-sand', J('night-sand:save')?.completed); },
+  // A garden score (best) is play too, but not a bed: the count stays the beds cleared.
+  'night-sand'() { const s = J('night-sand:save'); return { ...levels('night-sand', s?.completed), ...(Number(s?.best) > 0 ? { played: true } : {}) }; },
   // nights 1-8 keep their stars in night-bells:save, nights 9 on in night-bells:more (2026-11-24)
   'night-bells'() { return levels('night-bells', count(J('night-bells:save')?.stars) + count(J('night-bells:more')?.stars)); },
   'night-podwire'() { const of = OF['night-podwire'], s = J('night-podwire:progress') || {}, b = J('night-podwire:book') || {}; const six = s.complete === true ? 6 : Math.max(0, num(s.next, 6) - 1); return levels('night-podwire', b.done === true ? of : Math.max(six, num(b.reached, of) - 1)); },
   'night-saltplate'() { return levels('night-saltplate', J('night-saltplate:save')?.cleared); },
-  // the highest plate reached, a plain number; since 2026-11-24 the last plate's clear writes night-splitlight:done
-  'night-splitlight'() { const of = OF['night-splitlight']; return levels('night-splitlight', read('night-splitlight:done') === '1' ? of : Math.max(0, num(readNumber('night-splitlight:plate', 1), of) - 1)); },
+  // the highest plate reached, a plain number; since 2026-11-24 the last plate's clear writes night-splitlight:done. A
+  // fewest-turns record for the last plate (night-splitlight:best { <plate>: turns }) is a clear too, when :done failed to save.
+  'night-splitlight'() { const of = OF['night-splitlight'], last = Number(J('night-splitlight:best')?.[of]) > 0; return levels('night-splitlight', R('night-splitlight:done') === '1' || last ? of : Math.max(0, num(once('n night-splitlight:plate', () => readNumber('night-splitlight:plate', 1)), of) - 1)); },
   'wild-pour'() { return levels('wild-pour', count(J('wild-pour:save')?.stars)); },
   // classic rounds keep wild2-face-shift:save; booth runs (the default game since 2026-11-24) count in wild2-face-shift:booth
   'wild2-face-shift'() { const s = J('wild2-face-shift:save') || {}, b = J('wild2-face-shift:booth') || {}; return { score: num(s.runs, 1e6) + num(b.runs, 1e6), finished: count(s.stars) >= 4 }; },
@@ -93,10 +104,14 @@ const P = {
   // night-rubbing:more, and keeps each lifted plate in night-rubbing:deep by way (survey, name, craft), counted from 0;
   // it writes a proof only when the print would file on the classic page too.
   'night-rubbing'() {
-    const of = OF['night-rubbing']; let filed = 0; for (let n = 1; n <= of; n++) if (read('night-rubbing:proof:' + n) !== null) filed++;
-    const d = J('night-rubbing:deep'), lifted = new Set();
-    if (d && typeof d === 'object') for (const way of ['survey', 'name', 'craft']) for (const k of Object.keys(d[way] && typeof d[way] === 'object' ? d[way] : {})) { const n = Number(k); if (Number.isInteger(n) && n >= 0 && n < of) lifted.add(n); }
-    return levels('night-rubbing', Math.max(filed, lifted.size, num(J('night-rubbing:save')?.unlocked, of) - 1, num(J('night-rubbing:more')?.unlocked, of) - 1));
+    // The plates done, as one set of plate numbers 1..of, whichever way each was done: a filed proof, a plate lifted in
+    // any way, or the plates below the one open. Prints (night-rubbing:print:<n>[:<way>]) are pictures, not progress.
+    const of = OF['night-rubbing'], done = new Set(); for (let n = 1; n <= of; n++) if (R('night-rubbing:proof:' + n) !== null) done.add(n);
+    const d = J('night-rubbing:deep');
+    if (d && typeof d === 'object') for (const way of ['survey', 'name', 'craft']) for (const k of Object.keys(d[way] && typeof d[way] === 'object' ? d[way] : {})) { const n = Number(k); if (Number.isInteger(n) && n >= 0 && n < of) done.add(n + 1); }
+    const open = Math.max(num(J('night-rubbing:save')?.unlocked, of), num(J('night-rubbing:more')?.unlocked, of)) - 1;
+    for (let n = 1; n <= open; n++) done.add(n);
+    return levels('night-rubbing', done.size);
   },
   // The ten that joined on 2026-11-29, read 2026-11-29 from each game's code. A level counts when it was won, never
   // when it is only open. Stars are 1..3 per level number unless said otherwise.
@@ -145,8 +160,8 @@ const P = {
   intern() { const st = J(['intern:run:v3', 'intern:run:v2', 'intern:run:v1'].find(key => read(key) !== null) ?? 'intern:run:v1')?.state || {}, done = st.done === true; return { score: num(st.stage, 6) + (done ? 1 : 0), finished: done }; },
 };
 export function progress(slug) { try { return { score: 0, of: null, ...P[slug]?.() }; } catch { return { score: 0, of: null }; } }
-export const results = () => { const r = readJson('hub:results', {}); return r && typeof r === 'object' ? r : {}; };
-export const openedOn = slug => (readJson('hub:opened', {}) || {})[slug] || null;
+export const results = () => { const r = J('hub:results'); return r && typeof r === 'object' ? r : {}; };
+export const openedOn = slug => (J('hub:opened') || {})[slug] || null;
 
 // A card's mark: { cls: new | opened | played | finished, key, n?, of? } (key is a word in words.js)
 export function mark(slug) {
@@ -154,7 +169,7 @@ export function mark(slug) {
   if (p.today) return { cls: 'finished', key: 'todayDone' };
   if (p.finished) return { cls: 'finished', key: 'finished' };
   if (p.score > 0 && p.of) return { cls: 'played', key: 'of', n: p.score, of: p.of };
-  if (p.score > 0 || r?.runs > 0) return { cls: 'played', key: 'played' };
+  if (p.score > 0 || p.played || r?.runs > 0) return { cls: 'played', key: 'played' };
   if (openedOn(slug)) return { cls: 'opened', key: 'opened' };
   return { cls: 'new', key: 'new' };
 }
