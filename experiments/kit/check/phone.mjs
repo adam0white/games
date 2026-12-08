@@ -2598,6 +2598,90 @@ const GAMES = {
   },
   // The flame-light experiment (2026-12-01, lantern NOTES "Experiment: the flame is your light"), only by link: ?light=flame makes the
   // lit route end where the flame's light ends, &pulse=1 adds a button that spends flame to light far ahead. Without the link nothing changes.
+  async 'lantern revisit'(page) {
+    // Before the stranger playtest (2026-12-08): one calm line on the result card says when today's river changes, in the player's
+    // own clock (midnight UTC); the page has a web app manifest whose start_url is tagged src=home; where the browser offers an install
+    // (beforeinstallprompt), a quiet offer shows once per device on a result card after a dawn or a second run (kit/homescreen.js).
+    const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '120', 'lantern-music': '0', 'notes.k': 'check', 'hf-lab-send-localhost': '1' };
+    const seed = async (p, q = '', entries = returning) => {
+      const url = `${base}/lantern/${q}`;
+      await p.goto(url); await p.waitForLoadState('networkidle'); await p.evaluate(e => { localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(e)) localStorage.setItem(k, v); }, entries);
+      await p.goto(url); await until(p, () => window.lanternState?.().screen === 'menu', 'the menu'); await p.waitForLoadState('networkidle');
+    };
+    const runAndLose = async p => {
+      await p.click('#play'); await until(p, () => window.lanternState().playing, 'a run'); await until(p, () => window.lanternState().progress > 0.012, 'some way down the river', 12000); // a run that went nowhere offers no dare
+      await p.evaluate(() => { const s = window.lanternSim(); s.taken = 3; s.light = 0.0001; s.warm = 0; });
+      await until(p, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the result card', 15000);
+    };
+    const inView = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return s === '#dareSend' ? 'not offered' : false; const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }, sel);
+    // 1. The manifest: scoped to /lantern/, standalone, start_url tagged src=home, icons that load; the page links it and its own icon.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seed(page, '?lang=en');
+    const head = await page.evaluate(() => ({ manifest: document.querySelector('link[rel="manifest"]')?.getAttribute('href'), touch: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href'), capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.content, title: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.content }));
+    assert.deepEqual(head, { manifest: '/lantern/manifest.webmanifest', touch: '/lantern/apple-touch-icon.png', capable: 'yes', title: 'Lantern' });
+    const man = await page.evaluate(async () => (await fetch('/lantern/manifest.webmanifest')).json());
+    assert.equal(man.start_url, '/lantern/?src=home'); assert.equal(man.scope, '/lantern/'); assert.equal(man.display, 'standalone'); assert.equal(man.name, 'Lantern');
+    assert.ok(man.icons.some(i => i.sizes === '192x192') && man.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'), 'a 192 and a maskable 512 icon');
+    for (const src of [...new Set([...man.icons.map(i => i.src), head.touch])]) assert.equal(await page.evaluate(async u => (await fetch(u)).status, src), 200, `${src} loads`);
+    // 2. The line on the result card, under the run's words; Play again, Dare and "More games" stay where they were. Nothing on the menu.
+    assert.equal(await page.isVisible('#nextRiver'), false, 'no line on the menu');
+    await runAndLose(page);
+    assert.match(await page.textContent('#nextRiver'), /^Today's river changes (tomorrow|later today,) at .+\.$/);
+    for (const sel of ['#go', '#dareSend', '#resultActions > .kit-home']) assert.ok(await inView(page, sel), `${sel} on screen at 390x844`);
+    assert.equal(await inView(page, '#dareSend'), true, 'this card offers a dare');
+    assert.equal(await page.locator('.kit-homescreen').count(), 0, 'no install offer without the browser\'s event');
+    await page.click('#go'); await until(page, () => window.lanternState().playing, 'the next run'); assert.equal(await page.isVisible('#nextRiver'), false, 'no line in play');
+    await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused'); assert.equal(await page.isVisible('#nextRiver'), false, 'no line on the pause card');
+    // The moment it names, in two time zones and both languages. At a fixed noon UTC it is 6 AM in Chicago, so the change (6 PM there)
+    // is later today; in Istanbul it is 3 PM, so the change (3 AM there) is tomorrow.
+    for (const [tz, lang, want] of [['America/Chicago', 'en', "Today's river changes later today, at 6:00 PM."], ['Europe/Istanbul', 'en', "Today's river changes tomorrow at 3:00 AM."], ['Europe/Istanbul', 'tr', 'Günün nehri yarın, saat 03:00 itibarıyla değişir.'], ['America/Chicago', 'tr', 'Günün nehri bugün, saat 18:00 itibarıyla değişir.']]) {
+      const ctx = await page.context().browser().newContext({ viewport: { width: 320, height: 568 }, timezoneId: tz, locale: 'en-US' });
+      try {
+        await ctx.route('https://human.adamwhite.work/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+        await ctx.route('**/lab-api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"rows":[]}' }));
+        const p = await ctx.newPage(); await p.clock.setFixedTime(Date.parse('2026-12-10T12:00:00Z'));
+        await seed(p, `?lang=${lang}`); await runAndLose(p);
+        assert.equal(await p.textContent('#nextRiver'), want, `${tz} ${lang}`);
+        for (const sel of ['#go', '#dareSend']) assert.ok(await inView(p, sel), `${sel} on screen at 320x568 (${lang})`);
+        if (tz === 'Europe/Istanbul' && lang === 'tr') await shot(p, 'revisit-line-tr-320');
+      } finally { await ctx.close(); }
+    }
+    // 3. The install offer (kit/homescreen.js), with the browser's event made here: not on the first card, then once on the second
+    // run's card; Add asks the browser; recorded as 'home' events; never again, also after a reload.
+    labSent(page).length = 0;
+    await seed(page, '?lang=en', { ...returning, 'kit:home:agent': '1' });
+    const offerEvent = () => page.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = async () => { window.__prompted = (window.__prompted ?? 0) + 1; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); dispatchEvent(e); return e.defaultPrevented; });
+    assert.equal(await offerEvent(), true, 'the browser\'s own banner is held back');
+    assert.equal(await page.locator('.kit-homescreen').count(), 0, 'never on the first screen');
+    await runAndLose(page); assert.equal(await page.locator('.kit-homescreen').count(), 0, 'not after one lost run');
+    await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'menu');
+    await runAndLose(page); await until(page, () => document.querySelector('.kit-homescreen'), 'the offer on the second run\'s card');
+    assert.equal(await page.textContent('.kit-homescreen span'), 'Keep Lantern on your home screen.');
+    for (const sel of ['#go', '#dareSend']) assert.ok(await inView(page, sel), `${sel} still on screen with the offer`);
+    assert.ok(await page.$$eval('.kit-homescreen button', bs => bs.every(b => b.getBoundingClientRect().height >= 44)), 'finger-sized buttons');
+    await shot(page, 'revisit-offer-en-390');
+    await page.click('.kit-homescreen-add'); await until(page, () => window.__prompted === 1 && !document.querySelector('.kit-homescreen'), 'Add asks the browser and the line goes');
+    const homes = () => labSent(page).filter(r => r.game === 'lantern' && r.kind === 'run').flatMap(r => r.data.events ?? []).filter(e => e.type === 'home').map(e => e.data.a);
+    for (let i = 0; i < 40 && homes().length < 2; i++) await sleep(100);
+    assert.deepEqual(homes(), ['shown', 'accepted']);
+    assert.ok(await page.evaluate(() => localStorage.getItem('kit:home:done:lantern') !== null));
+    await offerEvent(); await page.click('#toMenu'); await runAndLose(page); await sleep(300);
+    assert.equal(await page.locator('.kit-homescreen').count(), 0, 'once per device');
+    await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'reload'); await offerEvent();
+    await runAndLose(page); await page.click('#toMenu'); await runAndLose(page); await sleep(300);
+    assert.equal(await page.locator('.kit-homescreen').count(), 0, 'not after a reload either');
+    // 4. Recording: a start from the home screen (?src=home) is recorded as src=home and never kept as the browser's channel; an ordinary
+    // start carries no tag.
+    labSent(page).length = 0;
+    await seed(page, '?src=home&lang=en'); await runAndLose(page);
+    for (let i = 0; i < 40 && !labRuns(page, 'lantern').length; i++) await sleep(100);
+    assert.equal(labRuns(page, 'lantern')[0]?.data.env.src, 'home', 'a home-screen start says so in its record');
+    assert.equal(await page.evaluate(() => localStorage.getItem('kit:src')), null, 'home is not a channel');
+    labSent(page).length = 0;
+    await seed(page, '?lang=en'); await runAndLose(page);
+    for (let i = 0; i < 40 && !labRuns(page, 'lantern').length; i++) await sleep(100);
+    const plain = labRuns(page, 'lantern')[0]; assert.ok(plain, 'an ordinary start is recorded'); assert.equal(plain.data.env.src, undefined);
+  },
   async 'lantern owner calls'(page) {
     // Owner calls (2026-12-01), NOTES.md "Owner calls (2026-12-01)": item 1 the grace after a lost heart, item 2 stat prices, the quick-death
     // refund and the same stats again, item 4 modes opening one per dawn, item 5 the flame light and its pulse for everyone. Replaces
@@ -5448,7 +5532,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern revisit', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';

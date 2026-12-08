@@ -6,7 +6,7 @@
 //   node scripts/portal-zip.mjs lantern --no-zip          the folder only
 //
 // What it does: copies experiments/<slug>/ (code and pictures only) to the root and experiments/kit/*.js to kit/, rewrites
-// the '../kit/' imports to match, drops the tester notes script, the canonical link and this site's icons, and sets
+// the '../kit/' imports to match, drops the tester notes script, the canonical link, the web app manifest and this site's icons, and sets
 // window.PORTAL before the page's first module script (inline or loaded by src; modules run in order).
 // The page and kit/lab.js read window.PORTAL and switch off everything that needs this site (docs/publishing.md).
 // It fails when a relative import in the copy points at a file that is not there, or when an address of this site's
@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const KEEP = new Set(['.html', '.js', '.css', '.json', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif', '.mp3', '.ogg', '.wav', '.woff2', '.glb', '.ktx2', '.txt', '.gz']); // .gz: Sky Kitchen's .glb.gz models, which art.js asks for first
-const SKIP = /(^|\/)(NOTES\.md|share\.jpg|bots\.mjs|.*\.mjs|.*\.test\.js|check)(\/|$)/;
+const SKIP = /(^|\/)(NOTES\.md|share\.jpg|manifest\.webmanifest|bots\.mjs|.*\.mjs|.*\.test\.js|check)(\/|$)/;
 export const PORTALS = ['itch', 'strict'];
 
 function files(dir, base = dir) {
@@ -57,6 +57,7 @@ export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToP
         if (first < 0) throw new Error('index.html has no module script to set PORTAL before');
         text = `${text.slice(0, first)}<script>window.PORTAL = ${JSON.stringify(portal)};</script>\n${text.slice(first)}`;
         text = text.replace(/^<link rel="canonical"[^>]*>\n?/m, '');
+        text = text.replace(/^<link rel="manifest"[^>]*>\n?/m, ''); // the web app manifest names this site's addresses (/lantern/?src=home); a copy is no app
         // This site's icons are not in the copy and go; a game's own icon (/<slug>/...) is in it and becomes relative.
         text = text.replace(/^(<link rel="(?:icon|apple-touch-icon)" href=")\/([^"]*)("[^>]*>)\n?/gm, (line, a, path, b) =>
           path.startsWith(`${slug}/`) && existsSync(join(from, path.slice(slug.length + 1))) ? `${a}./${path.slice(slug.length + 1)}${b}\n` : '');

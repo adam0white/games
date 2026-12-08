@@ -33,12 +33,15 @@ export const ENDPOINT = 'https://human.adamwhite.work/lab/api/linked';
 // channel a browser arrives from is kept once in localStorage kit:src (friend.js CHANNEL; first touch, never overwritten): an
 // invite's own tag, or for a friend's link (src=friend) the via it carries. friend.js withSrc adds it to links this browser
 // shares as via=. Here and not in friend.js because this file is loaded alone (scripts/lab-client.test.mjs) and imports nothing.
+// HOME_SRC ('home', 2026-12-08) is the start_url tag of a game's web app manifest: a launch from the home screen. It is recorded in env.src
+// like any tag, but it is not a channel, so it is never kept as the browser's first channel and never travels as via=.
+export const HOME_SRC = 'home';
 export function noteArrival(href = globalThis.location?.href, store = globalThis.localStorage) {
   const tag = v => { const t = String(v ?? '').toLowerCase(); return /^[a-z]{1,10}$/.test(t) ? t : ''; };
   let tags = { src: '', via: '' };
   try { const q = new URL(href).searchParams; tags = { src: tag(q.get('src')), via: tag(q.get('via')) }; } catch { return tags; }
   const channel = tags.src === 'friend' ? tags.via : tags.src;
-  try { if (channel && channel !== 'friend' && !store.getItem('kit:src')) store.setItem('kit:src', channel); } catch { /* storage blocked */ }
+  try { if (channel && channel !== 'friend' && channel !== HOME_SRC && !store.getItem('kit:src')) store.setItem('kit:src', channel); } catch { /* storage blocked */ }
   return tags;
 }
 // The notice names the switch itself rather than where it is: pages put the switch on a pause card, a settings card

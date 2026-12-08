@@ -22,6 +22,7 @@
 //     stay out even when their ids churn (lab-data analysis 2026-12-01: one phone made five ids);
 //   - ids seen in one tab session are one browser (as lab-mine.mjs firstSessions), and that browser's first record is the
 //     earliest of any of its ids, so an id that churned in a known tab is not new;
+//   - a first record tagged src=home (a launch from the home screen, kit/lab.js HOME_SRC) is a returning player: not counted;
 //   - not an agent run (runSource 'agent': any automated browser, or ?labRunSource=agent), not an id made by switching
 //     recording back on (env.idFrom 'switch'), not in `exclude`;
 //   - arrivals by a friend's link (src=friend) are recommendations, counted for the channel in their via, not as starts;
@@ -42,6 +43,7 @@ import { join } from 'node:path';
 import { fetchRecords, freshStart } from './lab-mine.mjs';
 import { joinRuns } from './lab-join.mjs';
 
+export const HOME_SRC = 'home'; // kit/lab.js HOME_SRC: the manifest's start_url tag
 export const CHANNELS = ['fw', 'itch', 'itb', 'pmg', 'wg', 'dmg', 'cg', 'jam'];
 const WEEK = 7 * 864e5, SHARES = new Set(['dare_send', 'pass_send']);
 
@@ -64,7 +66,7 @@ export function gate(records, { opens, sent = {}, exclude = [], build = '' }) {
   for (const [b, list] of runsOf) {
     const first = list[0], env = first.data.env ?? {}, start = first.data.start ?? {};
     if ([...ids.get(b)].some(id => skip.has(id))) continue;
-    if (firstSeen.get(b) < opensAt || env.idFrom === 'switch' || !env.src) continue;
+    if (firstSeen.get(b) < opensAt || env.idFrom === 'switch' || !env.src || env.src === HOME_SRC) continue; // a home-screen launch is a player coming back, never a channel's new browser
     if (build && first.build?.a !== build && !String(first.build?.a ?? '').startsWith(`${build}.`)) { otherBuild++; continue; } // a first session on another build than the frozen one
     const friend = env.src === 'friend', channel = friend ? env.via ?? '' : env.src;
     const session = list.filter(r => r.session === first.session);

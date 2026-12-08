@@ -33,12 +33,15 @@ test('new browsers are counted per channel; untagged, old, excluded, switched an
   play(r, { player: P('b'), at: T0 + 9 * 24 * H, src: 'friend', via: 'pmg' });
   // A night-4 save carried into a tagged visit is not a fresh start.
   play(r, { player: P('c'), at: T0 + 6 * H, src: 'fw', night: 4 });
+  // A launch from the home screen with fresh storage (a new id whose first record says src=home): a returning player, not new.
+  play(r, { player: P('d'), at: T0 + 7 * H, src: 'home', outcome: 'dawn' });
   const g = gate(r, { opens: '2026-12-15T00:00:00Z', sent: { pmg: 1, fw: 3 }, exclude: [P('6')] });
   const pmg = g.rows.find(x => x.channel === 'pmg'), fw = g.rows.find(x => x.channel === 'fw'), wg = g.rows.find(x => x.channel === 'wg');
   assert.deepEqual(pmg, { channel: 'pmg', sent: 1, starts: 2, dawn1: 1, dares: 0, shares: 1, recs: 1, recBy: 1, recByUpper: false, asked: 1 });
   assert.deepEqual(fw, { channel: 'fw', sent: 3, starts: 1, dawn1: 1, dares: 0, shares: 0, recs: 0, recBy: 0, recByUpper: false, asked: 0 });
   assert.equal(wg.starts, 0, 'an id that churned in a tab seen before the gate is not new');
   assert.equal(g.total.starts, 3);
+  assert.ok(!g.rows.some(x => x.channel === 'home'), 'home is never a channel');
   assert.deepEqual(g.answers, [{ channel: 'pmg', after: 'dawn', a: 'rocks' }]);
   assert.match(g.verdict.finish, /^waiting: 3 of 10/);
   assert.match(table([...g.rows, g.total]), /^channel\s+sent\s+starts\s+dawn1/);

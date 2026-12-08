@@ -1,0 +1,17 @@
+{
+  "name": "Lantern",
+  "short_name": "Lantern",
+  "description": "Carry a small flame down a dark river to dawn. One thumb, no account.",
+  "id": "/lantern/",
+  "start_url": "/lantern/?src=home",
+  "scope": "/lantern/",
+  "display": "standalone",
+  "background_color": "#05080f",
+  "theme_color": "#05080f",
+  "icons": [
+    { "src": "/lantern/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/lantern/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/lantern/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/lantern/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

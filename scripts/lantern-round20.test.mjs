@@ -8,7 +8,7 @@ import * as M from '../experiments/lantern/mods/index.js?v=8';
 import * as X from '../experiments/lantern/extras.js?v=4';
 import * as U from '../experiments/lantern/unlocks.js?v=4';
 import * as Sh from '../experiments/lantern/sheet.js?v=3';
-import { tables } from '../experiments/lantern/words.js?v=35';
+import { tables } from '../experiments/lantern/words.js?v=36';
 
 const page = await readFile(new URL('../experiments/lantern/index.html', import.meta.url), 'utf8');
 const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-12, `${what}: ${a} vs ${b}`);

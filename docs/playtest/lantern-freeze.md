@@ -62,6 +62,15 @@ To undo the freeze after the run, nothing needs reverting: the label stays as th
 | --- | --- | --- | --- | --- | --- |
 | | pt1 | | | | the freeze |
 
+Known limits of the frozen build:
+
+- 2026-12-08: iOS keeps a home-screen web app's storage apart from Safari's (from documentation read from memory; not checked
+  on a real iPhone). A player who adds Lantern to the home screen by hand from Safari's share menu opens the icon to an empty
+  save: night 1, no embers, the first-run practice again, a new player id and no channel tag. So the game offers the home screen
+  only where the browser itself offers an install (Chromium, `kit/homescreen.js`), and never on iOS. A home-screen launch is
+  recorded as `src=home`, which the gate never counts as a new browser. Todo item: "iOS home-screen save carry-over" (label
+  `playtest`).
+
 Observations to read in the playtest (not changes):
 
 - 2026-12-08: the first screen still offers two choices, "Show me how" and "Skip, just play". Kept as is on purpose; watch how

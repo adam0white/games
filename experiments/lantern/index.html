@@ -18,7 +18,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://play.adamwhite.work/lantern/">
 <link rel="icon" href="/all/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/lantern/apple-touch-icon.png">
+<link rel="manifest" href="/lantern/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lantern">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
   html, body { margin: 0; height: 100%; background: #05080f; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   body { font: 16px/1.5 Georgia, 'Times New Roman', serif; color: #f3e6cf; }
@@ -645,6 +650,7 @@
   #card.result p { margin: .2em 0; }
   #card.result button { min-width: 0; min-height: 44px; margin: .12em; padding: .25em .85em; }
   #card.result #ask { font-size: .88em; }
+  #nextRiver { font-size: .85em; margin: .3em 0 0; } /* 2026-12-08: the last line of the run's words; in a landscape card that column has room, so "More games" stays on screen */
   #resultDetails { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2em .6em; margin: .45em 0; padding: .4em .55em; border-block: 1px solid #ffd9a033; list-style: none; color: #e7cba9; font-size: .86em; font-variant-numeric: tabular-nums; }
   #dareRow > br { display: none; }
   #resultActions p:has(> #pauseControls[hidden]) { display: none; } /* round nine: the row of a hidden Controls button took a line of the result card */
@@ -854,7 +860,7 @@
   <ul id="resultDetails" hidden data-i18n-aria="resultDetails">
     <li id="resultTime"></li><li id="resultEmbers"></li><li id="resultGrazes"></li>
     <li id="resultHearts"></li><li id="resultBest"></li>
-  </ul></div><div id="resultActions">
+  </ul><p id="nextRiver" class="hint" hidden></p></div><div id="resultActions">
   <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button></p>
   <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button><button id="keepRoll" type="button" hidden data-i18n="keepRoll">Keep this roll</button></p><p id="rollNudges" hidden><button id="rollEasier" type="button" data-i18n="rollEasier">Slightly easier</button><button id="rollHarder" type="button" data-i18n="rollHarder">Slightly harder</button></p><p id="lastRolls" aria-label=""></p>
   <p id="dareRow" hidden><span id="resultDareAsk"></span><span id="dareAsk" hidden><label for="dareName" data-i18n="dareYou">Your name (optional)</label><br><input id="dareName" maxlength="16" autocomplete="nickname" enterkeyhint="send"><br></span><button id="dareSend" aria-describedby="dareSame">Dare a friend</button><br><span class="hint" id="dareSame" data-i18n="dareSame">Same river, same hearts.</span><br><span id="resultDareShare"></span><span class="hint" id="dareNote" aria-live="polite"></span><input id="dareUrl" readonly hidden aria-label="Dare link" data-i18n-aria="dareLinkLabel"></p>
@@ -892,6 +898,7 @@ import { marks as modMarks } from './mods/draw.js?v=7';
 import { seenTracker } from './seen.js?v=1';
 const seen2d = seenTracker();
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
+import { homeOffer } from '../kit/homescreen.js'; // the one quiet add-to-home-screen offer, where the browser offers an install (2026-12-08)
 import { askOnce } from '../kit/ask.js'; // the one end-of-session question for a new browser (stranger playtests, 2026-12-07)
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
@@ -899,7 +906,7 @@ import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
 // every word the player sees, in English and Turkish
-import { t, lang, setLang, apply, langs } from './words.js?v=35';
+import { t, lang, setLang, apply, langs } from './words.js?v=36';
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -1244,7 +1251,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=35'), tide: () => import('./modes/tide.js?v=35'), duet: () => import('./modes/duet.js?v=35'), race: () => import('./modes/race.js?v=35'), flame: () => import('./modes/flame.js?v=29') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=36'), tide: () => import('./modes/tide.js?v=36'), duet: () => import('./modes/duet.js?v=36'), race: () => import('./modes/race.js?v=36'), flame: () => import('./modes/flame.js?v=30') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -1299,6 +1306,13 @@ function show(name) {
   if (name === 'menu') { briefNotice(); sideOffer(); menuRoom(); }
   if (name === 'card' && !paused && !playing && endedRun && (endedWon || runsEnded >= 3)) stopAsk?.maybe(endedWon ? 'dawn' : 'runs');
   else if (name === 'menu' && !playing && runsEnded) stopAsk?.maybe('menu');
+  // 2026-12-08, before the stranger playtest: after a finished run the card says, in one line, when today's river changes (no streak,
+  // no countdown), and once per device where the browser offers an install, a quiet "keep it on your home screen" (kit/homescreen.js),
+  // never beside the end-of-session question and never before a dawn or a second run.
+  const after = name === 'card' && !paused && !playing && endedRun;
+  nextRiverLine(after);
+  if (!after) homeAsk?.drop();
+  else if ((endedWon || runsEnded >= 2) && !stopAsk?.open) homeAsk?.maybe($('resultActions'));
   if ((name === 'menu' || name === 'mode') && !playing) dropRun(); // a run's history entry goes when its menu comes, so Back from the menu leaves the page
   const menuDare = name === 'menu' && dare;
   if (menuDare) {
@@ -1887,7 +1901,7 @@ const freshVisit = newcomer();
 let fedOnce = false, reedRuns = 0, reedOn = false, halfArmed = false;
 // Stranger playtests (docs/playtest/README.md): "What almost made you stop?", once, for a browser that opened with no save, after its
 // first session ends: on the card of a dawn, on the third run's card, or on the menu after leaving a run. Never in a run or after practice.
-let stopAsk = null, runsEnded = 0, endedWon = false, endedRun = false;
+let stopAsk = null, homeAsk = null, runsEnded = 0, endedWon = false, endedRun = false;
 const lessonRun = () => freshVisit && !fedOnce;
 const focusQuiet = el => { try { el.focus({ preventScroll: true }); } catch { /* a detached element */ } };
 // A side mode's first start says in one line what it is (round six, 2026-12-01: a blind player met the Tower's banks as a lost heart,
@@ -2311,6 +2325,14 @@ const DAY_URL = '/lab-api/board/lantern-daily', today = () => new Date().toISOSt
 // Round ten (a blind player found their score on today's river nowhere after the card): this phone's best today (lantern-daily, as before)
 // and its best on any day (lantern-daily-best, a number, new; a save from before starts it from today's best) show under Today's river
 // in Game mode, on its start card, on the result card and on the Leaderboard's This phone tab.
+// The daily river changes at midnight UTC (today() above). The line names that moment in the player's own clock: "later today" west of UTC
+// in the evening, "tomorrow" otherwise. Nothing counts down and nothing is stored.
+function nextRiverLine(on) {
+  const el = $('nextRiver'); el.hidden = !on; if (!on) return;
+  const now = new Date(), next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  let time = ''; try { time = lang() === 'tr' ? next.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : next.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); } catch { time = ''; }
+  el.textContent = t(next.toDateString() === now.toDateString() ? 'nextRiverToday' : 'nextRiverTomorrow', { time: time || '00:00 UTC' });
+}
 function dayMine() { const was = plain(store.json('lantern-daily', {})); return was.d === new Date().toISOString().slice(0, 10) ? whole(was.s, 0, Number.MAX_SAFE_INTEGER) : 0; } // functions, not consts: the menu draws before this line runs
 function dayEver() { return Math.max(whole(store.get('lantern-daily-best'), 0, Number.MAX_SAFE_INTEGER), dayMine()); }
 function dayText() { const n = dayMine(), ever = dayEver(); return ever ? t(n ? 'dayMine' : 'dayMineEver', { today: n, ever }) : ''; }
@@ -2942,6 +2964,7 @@ const rec = lab('lantern'), recording = rec.toggle($('recordMenu')), notice = re
 stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
 hubLink('#menuTools', { lang }); hubLink('#resultActions', { lang });
+homeAsk = homeOffer('lantern', { rec, lang, name: () => t('title') });
 // Settings (kit/settings.js; owner, 2026-11-27: more options, each with a default, and count who changes them). river: 'gentle' is the
 // default for a player with no save, 'classic' for one who has played before, decided once.
 // Old flat views always slid. First person used its saved steering or defaulted to tilt.
