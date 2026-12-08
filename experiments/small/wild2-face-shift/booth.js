@@ -295,7 +295,8 @@ export function stepBooth(state, input = {}, dt = DT) {
     if (next.phaseTime + EPSILON >= NEXT_TIME) {
       if (state.ri + 1 >= state.rungs.length) return { ...next, phase: 'done' };
       next = enterRung({ ...next, ri: state.ri + 1 });
-      if (input.active && state.grab) next.grab = { ...state.grab, rebase: true };
+      // A finger held across rungs keeps working, on a face the new rung has (twins to one face: the first).
+      if (input.active && state.grab) next.grab = { ...state.grab, face: Math.min(state.grab.face, next.faces.length - 1), rebase: true };
     }
     return next;
   }
@@ -343,7 +344,7 @@ export function stepBooth(state, input = {}, dt = DT) {
   }
   if (next.age + EPSILON >= state.rung.patience) {
     return { ...next, phase: 'leave', phaseTime: 0, held: 0, streak: 0, missed: state.missed + 1,
-      shots: [...state.shots, { rung: state.rung.id, index: state.index, missed: true, faces: next.faces.map(f => ({ ...f })) }] };
+      shots: [...state.shots, { rung: state.rung.id, ri: state.ri, index: state.index, missed: true, faces: next.faces.map(f => ({ ...f })) }] };
   }
   return next;
 }
@@ -362,8 +363,9 @@ function snap(state, quality) {
   const quick = state.age < state.rung.patience * 0.6;
   const streak = quick ? state.streak + 1 : 0;
   const t = state.targets[state.index];
-  const shot = { rung: state.rung.id, index: state.index, name: t.name, mod: t.mod, points, quality: +quality.toFixed(3), age: +state.age.toFixed(3),
-    faces: state.faces.map(f => ({ ...f })), target: { ...(t.mod === 'swing' ? targetNow(state) : t.p) }, ...(t.p2 ? { target2: { ...t.p2 } } : {}) };
+  const shot = { rung: state.rung.id, ri: state.ri, index: state.index, name: t.name, mod: t.mod, points, quality: +quality.toFixed(3), age: +state.age.toFixed(3),
+    faces: state.faces.map(f => ({ ...f })), target: { ...targetNow(state) }, ...(t.p2 ? { target2: { ...targetNow(state, 1) } } : {}) };
+  // target: the pose the sitter showed at the shutter (a moving or swinging sitter's live pose), as the contact sheet draws it.
   return { ...state, phase: 'photo', phaseTime: 0, score: state.score + points, rungScore: state.rungScore + points, rungPhotos: state.rungPhotos + 1,
     streak, bestStreak: Math.max(state.bestStreak, streak), shots: [...state.shots, shot] };
 }

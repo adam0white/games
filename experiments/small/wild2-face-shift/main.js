@@ -28,10 +28,20 @@ const nat=v=>Number.isFinite(v)&&v>=0?Math.floor(v):0;
 const bo=readJson(BOOTH_KEY), boothSave={v:1,best:nat(bo?.best),runs:nat(bo?.runs),bestStreak:nat(bo?.bestStreak),photos:nat(bo?.photos),...(nat(bo?.encore)?{encore:nat(bo.encore)}:{})};
 // Encore (2026-11-26) adds `encore`, the best encore score, to the booth save once there is one.
 const query=new URLSearchParams(location.search);
-const today=()=>{const d=query.get('day');return d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?d:new Date().toISOString().slice(0,10);};
+// ?day= must be a real calendar day no later than today (UTC); anything else plays today (review 2026-12-07 F4).
+const realDay=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const d=query.get('day');if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d))return realDay();const t=new Date(d+'T00:00:00Z');return !isNaN(t)&&t.toISOString().slice(0,10)===d&&d<=realDay()?d:realDay();};
 const dailyBest=day=>{const d=readJson(DAILY_KEY);return d?.v===1&&d.day===day&&Number.isFinite(d.best)?d.best:null;};
 // A quick river bed under the booth (beads lab-13r); the device-wide Music switch silences it, Sound silences all.
-const snd=sound({on:()=>save.sound,music:{preset:'river',bpm:96,key:4,volume:0.8}}), store=()=>writeJson(KEY,save), storeBooth=()=>writeJson(BOOTH_KEY,boothSave);
+// Another tab may have written since this one loaded (review 2026-12-07 F2): every write merges with the disk first.
+// Bests and stars keep the larger, counters add this tab's own increments, and Sound is written only by the tab that changed it.
+let soundSet=false;const base={runs:save.runs,boothRuns:boothSave.runs,photos:boothSave.photos};
+const natOr=(v,f)=>Number.isFinite(v)&&v>=0?Math.floor(v):f;
+function store(){const d=readJson(KEY);if(d&&typeof d==='object'){save.best=Math.max(save.best,natOr(d.best,0));save.runs=natOr(d.runs,base.runs)+save.runs-base.runs;if(Array.isArray(d.stars))save.stars=save.stars.map((v,i)=>Math.max(v,Math.min(3,Math.max(0,Math.floor(Number(d.stars[i])||0)))));if(!soundSet&&typeof d.sound==='boolean'&&d.sound!==save.sound){save.sound=d.sound;soundText();}}
+ soundSet=false;base.runs=save.runs;return writeJson(KEY,save);}
+function storeBooth(){const d=readJson(BOOTH_KEY);if(d&&typeof d==='object'){for(const k of ['best','bestStreak'])boothSave[k]=Math.max(boothSave[k],nat(d[k]));if(nat(d.encore)||boothSave.encore)boothSave.encore=Math.max(boothSave.encore??0,nat(d.encore));boothSave.runs=natOr(d.runs,base.boothRuns)+boothSave.runs-base.boothRuns;boothSave.photos=natOr(d.photos,base.photos)+boothSave.photos-base.photos;}
+ base.boothRuns=boothSave.runs;base.photos=boothSave.photos;return writeJson(BOOTH_KEY,boothSave);}
+const snd=sound({on:()=>save.sound,music:{preset:'river',bpm:96,key:4,volume:0.8}});
 // Cold open (2026-11-26): the page opens on the first sitter, and the run starts with the first touch on the face.
 // ?v=b keeps the old menu-first opening.
 const COLD=query.get('v')!=='b';let pending=false;
@@ -44,8 +54,7 @@ addEventListener('resize',layout);layout();
 const pad=stick(canvas,{when:()=>mode==='play'&&!pad.touch,reach:85,leash:130,dead:0});
 // Where the finger first landed: the booth picks the grabbed part from it (the stick's leash may move its centre later).
 let down=null;
-canvas.addEventListener('pointerdown',e=>{if(mode==='play'&&pad.touch?.id===e.pointerId)down={id:e.pointerId,x:e.clientX,y:e.clientY};});
-canvas.addEventListener('lostpointercapture',e=>{if(pad.touch?.id===e.pointerId)pad.drop();});
+canvas.addEventListener('pointerdown',e=>{if(mode==='play'&&pad.touch?.id===e.pointerId)down={id:e.pointerId,joy:pad.touch,x:e.clientX,y:e.clientY};});
 const show=screens(['menu','paused','end'],name=>{mode=name;$('pause').style.display=name==='play'?'block':'none';if(name==='menu')menuText();});
 const tone=(f=420,d=.09,v=.045,slide=0,type='triangle')=>snd.tone(f,d,v,type,slide);
 const tap=()=>{snd.unlock();tone();};
@@ -74,15 +83,15 @@ function pause(){if(mode!=='play')return;resetInput();if(s&&s.phase==='play')s={
 function resume(){tap();snd.release();resetInput();acc=0;show('play');}
 function end(won){allShots.push(...s.shots);total+=s.score;save.runs++;save.best=Math.max(save.best,total);store();runEnd(won?'won':'lost');resetInput();show('end');endCard(won);if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}else tone(180,.24,.05,-60);}
 function success(){cleared++;rec.event('round-cleared',{round:s.level+1,stars:starsFor(s)});save.stars[s.level]=Math.max(save.stars[s.level],starsFor(s));store();if(s.level===LEVELS.length-1){end(true);return;}allShots.push(...s.shots);total+=s.score;s=create(seed,s.level+1);visual={x:0,y:0};tone(660,.2,.06,220);}
-function boothEnd(){const photos=b.shots.filter(x=>!x.missed).length;if(game==='daily'){const prev=readJson(DAILY_KEY);const keep=prev?.v===1&&typeof prev.day==='string'&&prev.day>b.day?prev:{v:1,day:b.day,best:Math.max(dailyBest(b.day)??0,b.score)};writeJson(DAILY_KEY,keep);}else if(game==='encore'){boothSave.encore=Math.max(boothSave.encore??0,b.score);boothSave.photos+=photos;storeBooth();}else{boothSave.runs++;boothSave.best=Math.max(boothSave.best,b.score);boothSave.bestStreak=Math.max(boothSave.bestStreak,b.bestStreak);boothSave.photos+=photos;storeBooth();}
- const won=game!=='encore'&&photos>0;runEnd(won?'won':'lost');resetInput();show('end');endCard(won);if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}}
+function boothEnd(){const photos=b.shots.filter(x=>!x.missed).length;if(game==='daily'){const prev=readJson(DAILY_KEY);const keep=prev?.v===1&&typeof prev.day==='string'&&prev.day>b.day&&prev.day<=realDay()?prev:{v:1,day:b.day,best:Math.max(dailyBest(b.day)??0,b.score)};writeJson(DAILY_KEY,keep);}else if(game==='encore'){boothSave.encore=Math.max(boothSave.encore??0,b.score);boothSave.photos+=photos;storeBooth();}else{boothSave.runs++;boothSave.best=Math.max(boothSave.best,b.score);boothSave.bestStreak=Math.max(boothSave.bestStreak,b.bestStreak);boothSave.photos+=photos;storeBooth();}
+const won=game==='encore'?b.missed<ENCORE_LIVES:photos>0;runEnd(won?'won':'lost');resetInput();show('end');endCard(won);if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}}
 $('play').onclick=()=>start('booth');$('encore').onclick=()=>start('encore');$('encoreMenu').onclick=()=>start('encore');$('daily').onclick=()=>start('daily');$('classic').onclick=()=>start('classic');$('again').onclick=()=>start(game==='encore'?'booth':game);$('restart').onclick=()=>start();$('pause').onclick=pause;$('resume').onclick=resume;
 for(const id of ['toMenu','endMenu'])$(id).onclick=()=>{runEnd('quit');pending=false;coldBar(false);snd.release();tap();resetInput();show('menu');};
 function soundText(){$('sound').textContent=t(save.sound?'soundOn':'soundOff');mus.draw();}
-$('sound').onclick=()=>{save.sound=!save.sound;store();soundText();if(save.sound)tap();};
+$('sound').onclick=()=>{save.sound=!save.sound;soundSet=true;store();soundText();if(save.sound)tap();};
 function menuText(){$('encoreMenu').hidden=!(boothSave.runs>0||boothSave.encore);$('encoreMenu').textContent=t('encore');const best=dailyBest(today());$('dailyLine').textContent=best===null?t('dailyNone'):t('dailyBest',{n:best});}
 function endCard(won){dayButton.show(game==='daily');const booth=game!=='classic';$('stars').classList.toggle('line',booth);$('end-eyebrow').textContent=t(booth?'strip':'contact');$('end-title').textContent=booth?t(game==='daily'?'dailyDone':game==='encore'?'encoreDone':'boothDone'):t(won?'won':'lost');$('encore').hidden=game==='classic'||game==='daily';$('encore').textContent=t(game==='encore'?'encoreAgain':'encore');$('again').textContent=t(game==='encore'?'boothAgain':'again');
- if(booth){$('end-score').textContent=String(b.score);$('stats').textContent=game==='encore'?t('statsEncore',{n:b.shots.filter(x=>!x.missed).length,b:boothSave.encore??b.score}):t('statsBooth',{n:b.shots.filter(x=>!x.missed).length,miss:b.missed,b:game==='daily'?dailyBest(b.day)??b.score:boothSave.best});$('stars').textContent=t('streak',{n:b.bestStreak});}
+ if(booth){$('end-score').textContent=String(b.score);$('stats').textContent=game==='encore'?t(b.missed<ENCORE_LIVES?'statsEncoreClear':'statsEncore',{n:b.shots.filter(x=>!x.missed).length,b:boothSave.encore??b.score}):t('statsBooth',{n:b.shots.filter(x=>!x.missed).length,miss:b.missed,b:game==='daily'?dailyBest(b.day)??b.score:boothSave.best});$('stars').textContent=t('streak',{n:b.bestStreak});}
  else{$('end-score').textContent=String(total);$('stats').textContent=t('statsClassic',{n:allShots.length,b:save.best});$('stars').textContent=save.stars.map(n=>'★'.repeat(n)+'☆'.repeat(3-n)).join('  ');}
  drawAlbum();}
 // Every word on the page and the canvas comes from words.js; switching redraws the card in view.
@@ -95,7 +104,7 @@ rec.notice($('menu').firstElementChild);if(COLD)rec.notice($('coldNote'));rec.to
 onLeave(pause);
 canvas.addEventListener('pointerdown',()=>{if(mode==='play'){snd.unlock();tone(240,.12,.05,130);}});
 canvas.addEventListener('pointerup',()=>{if(mode==='play'){if(game==='classic')tone(280,.09,.035,-80);else boing();}});
-const help=hint(canvas,{kind:'stick',key:'wild2-face-shift:hint',when:()=>mode==='play'&&(game==='classic'?s?.phase==='play':b?.phase==='play'),played:save.runs>0||boothSave.runs>0,delay:1600,bottom:()=>Math.max(95,H-(cy+150*unit)),reach:55,label:t('hint')});
+const help=hint(canvas,{kind:'stick',key:'wild2-face-shift:hint',when:()=>mode==='play'&&(game==='classic'?s?.phase==='play':b?.phase==='play'),played:save.runs>0||boothSave.runs>0,travel:true,delay:1600,bottom:()=>Math.max(95,H-(cy+150*unit)),reach:55,label:t('hint')});
 addEventListener('keydown',e=>{if(isPauseKey(e)){e.preventDefault();if(mode==='play')pause();else if(mode==='paused')resume();return;}if(onControl(e)||keyPick(e))return;if(mode==='play'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();if(mode==='play'){keys.add(e.key);keyUsed=true;snd.unlock();help.done();}else if(e.key===' '&&mode==='menu')start();}});
 addEventListener('keyup',e=>keys.delete(e.key));
 // Keys in the booth: C steps through the parts open on this rung (H, B, E, M and N go straight to head, brow, eyes, mouth
@@ -124,16 +133,27 @@ function faceSpots(state=b){const twins=state?.faces.length===2;const fy=cy+75*u
 const shapeOf=p=>({wide:1+p.w*.3,tall:1-p.w*.2});
 // A client point in a face's own frame (the unstretched head is about 100 from centre to cheek).
 function local(px,py,spot,p){const {wide,tall}=shapeOf(p);return {x:(px-spot.x)/(spot.r/100)/wide,y:(py-spot.y)/(spot.r/100)/tall};}
-function grabAt(px,py){const spots=faceSpots();const face=spots.length===2&&px>cx?1:0;const v=springs?.[face]?.p??b.faces[face];const q=local(px,py,spots[face],v);return {face,part:partAt(q.x,q.y,b.open)};}
-let springs=null,pull=null,lastPart=null,strip=[],leftAt=-9,laughAt=-9,sneezeAt=-9,swungAt=-9;
+// The brow is grabbed where it is drawn: knitted or raised it leaves its fixed band (review 2026-12-07 F7), and the
+// visible stroke wins over the eyes or the head under it.
+function browNear(q,v){const base=-44-v.o*12-v.b*13,mid=base-3+(v.b<0?-v.b*6:0),ax=Math.abs(q.x);return ax>=12&&ax<=52&&Math.abs(q.y-mid)<=10;}
+function grabAt(px,py){const spots=faceSpots();const face=spots.length===2&&px>cx?1:0;const v=springs?.[face]?.p??b.faces[face];const q=local(px,py,spots[face],v);const part=b.open.includes('b')&&browNear(q,v)?'brow':partAt(q.x,q.y,b.open);return {face,part};}
+const COLD_MOVE=10;let grabJoy=null,springs=null,pull=null,lastPart=null,strip=[],leftAt=-9,laughAt=-9,sneezeAt=-9,swungAt=-9;
 function tickBooth(){
  let inp={active:false};
- if(pad.touch){if(!down||down.id!==pad.touch.id)down={id:pad.touch.id,x:pad.touch.ox,y:pad.touch.oy};if(!down.grab)down.grab=grabAt(down.x,down.y);inp={active:true,part:down.grab.part,face:down.grab.face,dx:(pad.touch.x-down.x)/REACH,dy:(pad.touch.y-down.y)/REACH};}
+ // A press is a new grab even when a release and a press fall between two ticks (review 2026-12-07 F8).
+ if(pad.touch!==grabJoy){if(grabJoy&&b.grab)b={...b,grab:null};grabJoy=pad.touch;}
+ if(pad.touch){if(!down||down.id!==pad.touch.id||down.joy!==pad.touch)down={id:pad.touch.id,joy:pad.touch,x:pad.touch.ox,y:pad.touch.oy};if(!down.grab)down.grab=grabAt(down.x,down.y);inp={active:true,part:down.grab.part,face:down.grab.face,dx:(pad.touch.x-down.x)/REACH,dy:(pad.touch.y-down.y)/REACH};}
  else if(keys.size){keyTravel.x+=((keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0))*DT*.8;keyTravel.y+=((keys.has('ArrowDown')?1:0)-(keys.has('ArrowUp')?1:0))*DT*.8;inp={active:true,part:keyOpen().includes(keyPart)?keyPart:'head',face:Math.min(keyFace,b.faces.length-1),dx:keyTravel.x,dy:keyTravel.y};}
  else{keyTravel={x:0,y:0};if(down&&!pad.touch)down=null;}
+ // Cold open: a bare tap is not a move. The first sitter waits for a press that travels COLD_MOVE px, or an arrow key.
+ if(pending&&inp.active&&pad.touch&&Math.hypot(pad.touch.x-down.x,pad.touch.y-down.y)<COLD_MOVE)inp={active:false};
  if(pending&&inp.active){runOpen=true;recStart(pending);pending=false;}
  const before=b;b=stepBooth(b,inp,DT);
- if(b.grab&&b.phase==='play'){lastPart=b.grab.part;let moved=0;for(const k of PARAMS)moved+=Math.abs(b.faces[b.grab.face][k]-before.faces[b.grab.face][k]);
+ // Twins to one face (or back): the held finger belonged to a face that is gone, so the gesture ends (review 2026-12-07 F1).
+ if(b.faces.length!==before.faces.length){pad.drop();down=null;pull=null;b={...b,grab:null};}
+ // Keys: travel stops at the face's limits, so a reversal moves the face at once (F9).
+ if(!pad.touch&&keys.size&&b.grab&&b.phase==='play')keyLimit(b);
+ if(b.grab&&b.phase==='play'&&b.faces.length===before.faces.length){lastPart=b.grab.part;let moved=0;for(const k of PARAMS)moved+=Math.abs(b.faces[b.grab.face][k]-before.faces[b.grab.face][k]);
   if(moved>.004&&clock-lastTone>.07){const stretch=PARAMS.reduce((a,k)=>a+Math.abs(b.faces[b.grab.face][k]),0);tone(260+stretch*90+(b.grab.part==='head'?0:120),.07,.02,40,'sine');lastTone=clock;}}
  const shot=b.shots.length>before.shots.length?b.shots[b.shots.length-1]:null;
  if(!before.sneezed&&b.sneezed&&b.phase==='play'){sneezeAt=clock;shake=calm?0:9;buzz(60);snd.noise(.22,.09,1400);tone(620,.12,.04,-380,'sine');const sp=faceSpots(b);spray(cx,sp[0].y-sp[0].r*1.15);rec.event('sneeze',{rung:b.ri+1});}
@@ -144,6 +164,10 @@ function tickBooth(){
  if(b.results.length>before.results.length){const r=b.results[b.results.length-1];rec.event('rung-cleared',{rung:b.ri+1,kind:r.rung,photos:r.photos,of:r.of,score:r.score});}
  if(b.phase==='done')boothEnd();
 }
+function keyLimit(st){const gr=st.grab,mir=st.targets[st.index]?.mod==='mirror'?-1:1;
+ const lim=(v0,sign,from,cur)=>{const a=from+(-1-v0)/(sign*mir),c=from+(1-v0)/(sign*mir);return clamp(cur,Math.min(a,c),Math.max(a,c));};
+ if(gr.part==='head'){keyTravel.x=lim(gr.from.w,1,gr.dx,keyTravel.x);keyTravel.y=lim(gr.from.o,1,gr.dy,keyTravel.y);}
+ else{const k=PART_PARAM[gr.part];if(st.open.includes(k))keyTravel.y=lim(gr.from[k],gr.part==='nose'?1:-1,gr.dy,keyTravel.y);keyTravel.x=gr.dx;}}
 function boing(v=1){if(game==='classic'||mode!=='play')return;tone(180,.22,.05*v,260,'sine');}
 function tick(){if(mode!=='play')return;if(game==='classic')tickClassic();else tickBooth();}
 
@@ -252,7 +276,8 @@ function drawClassic(){const config=LEVELS[s.level],target=s.targets[Math.min(s.
  if(pad.touch){const p=pad.touch;g.strokeStyle='#fff5';g.lineWidth=2;g.beginPath();g.arc(p.ox,p.oy,30,0,Math.PI*2);g.stroke();g.beginPath();g.moveTo(p.ox,p.oy);g.lineTo(p.x,p.y);g.stroke();ellipse(g,p.x,p.y,12,12,'#fff8');}
 }
 // Springs give the rubber its wobble: the drawn face chases the rules' face and overshoots. Drawing only.
-function springStep(dt){if(!b)return;if(!springs||springs.length!==b.faces.length)springs=b.faces.map(f=>({p:{...f},v:neutral()}));
+function springStep(dt){const n=Math.max(1,Math.ceil(dt*60-1e-9));for(let i=0;i<n;i++)springSub(dt/n);} // steps of at most 1/60 s (review 2026-12-07 F3)
+function springSub(dt){if(!b)return;if(!springs||springs.length!==b.faces.length)springs=b.faces.map(f=>({p:{...f},v:neutral()}));
  springs.forEach((sp,i)=>{for(const k of PARAMS){const goal=b.faces[i][k];if(calm){sp.p[k]=goal;sp.v[k]=0;continue;}const a=(goal-sp.p[k])*190-sp.v[k]*11;sp.v[k]+=a*dt;sp.p[k]+=sp.v[k]*dt;}});
  // The grabbed part bulges toward the finger and springs back with a wobble when let go.
  const grabbing=b.grab&&pad.touch&&down?.grab;if(!pull)pull={part:null,x:0,y:0,vx:0,vy:0,face:0};
@@ -263,7 +288,7 @@ function drawBooth(){const state=b,ri=state.ri,rung=state.rung,color=rungColor(r
  if(game==='encore')for(let i=0;i<ENCORE_LIVES;i++){const lost=ENCORE_LIVES-1-i<state.missed;heart(g,cx+66*unit+i*20,top+30,lost?'#ffffff26':'#f68e7f');}text(g,hud,cx-145*unit,top+30,14,'#bcd4cf','left');text(g,String(state.score),cx-145*unit,top+54,20,'#fff6e4','left');
  if(state.streak>1){const sx=cx-145*unit+g.measureText(String(state.score)).width+14;rounded(g,sx,top+43,46,22,11,'#d9f681');text(g,`×${(1+.25*Math.min(state.streak,4)).toFixed(2).replace(/0$/,'').replace(/\.0$/,'')}`,sx+23,top+54,13,'#19343b');}
  // Sitter dots: taken, missed, now, to come.
- for(let i=0;i<state.targets.length;i++){const r0=state.shots.filter(x=>x.rung===rung.id&&x.index===i);const sh=r0[r0.length-1];const dx=cx+60*unit+i*16;ellipse(g,dx,top+54,5,5,sh?(sh.missed?'#f68e7f':'#d9f681'):i===state.index?'#fff6e4':'#ffffff22');}
+ for(let i=0;i<state.targets.length;i++){const r0=state.shots.filter(x=>x.ri===state.ri&&x.rung===rung.id&&x.index===i);const sh=r0[r0.length-1];const dx=cx+60*unit+i*16;ellipse(g,dx,top+54,5,5,sh?(sh.missed?'#f68e7f':'#d9f681'):i===state.index?'#fff6e4':'#ffffff22');}
  const py=top+80+70*unit,pw=(twins?92:112)*unit,ph=(twins?110:132)*unit;
  const patience=state.phase==='play'?clamp(1-state.age/rung.patience,0,1):1;const fidget=patience<.35&&!calm?Math.sin(clock*18)*.04*(1-patience/.35):0;
  if(state.phase==='next'){drawIntro(state);return;}

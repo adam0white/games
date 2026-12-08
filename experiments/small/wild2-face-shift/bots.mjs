@@ -18,10 +18,16 @@ import { create, step, DT, LEVELS, MIN_POSE_TIME, PHOTO_TIME, starsFor } from '.
   runInNewContext(end + '\nboothEnd();', {
     b, game: 'encore', boothSave: { photos: 0 }, storeBooth() {}, resetInput() {},
     runEnd: outcome => outcomes.push(outcome), show: screen => screens.push(screen),
-    endCard() {}, burst() {}, cx: 0, cy: 0, setTimeout() {},
+    endCard() {}, burst() {}, cx: 0, cy: 0, setTimeout() {}, ENCORE_LIVES: 3,
   });
   assert.deepEqual(outcomes, ['lost']);
   assert.deepEqual(screens, ['end']);
+  // An encore that reaches the end of its ladder with lives left is a win (review 2026-12-07 F16).
+  runInNewContext(end + '\nboothEnd();', {
+    b: { ...b, missed: 0 }, game: 'encore', boothSave: { photos: 0 }, storeBooth() {}, resetInput() {},
+    runEnd: outcome => outcomes.push(outcome), show() {}, endCard() {}, burst() {}, cx: 0, cy: 0, setTimeout() {}, ENCORE_LIVES: 3,
+  });
+  assert.deepEqual(outcomes, ['lost', 'won']);
 }
 
 const mutate = process.argv.includes('--mutate');
