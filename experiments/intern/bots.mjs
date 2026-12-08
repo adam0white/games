@@ -253,7 +253,7 @@ export function choose(name, state, view) {
 const DECISION = new Set(['handoff', 'buy', 'send', 'stay', 'method', 'policy', 'a', 'b', 'skip', 'pull', 'take', 'back', 'read', 'set', 'band', 'go']);
 
 // Play one policy. `from` is a state to start from (a chapter's first moment); `off` breaks a rule on purpose.
-export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = null, until = () => false, pace = 2, off = null, tap = null } = {}) {
+export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = null, until = () => false, pace = 2, off = null, tap = null, preferences = {} } = {}) {
   const p = tap ? null : BOTS[name] === null ? null : { ...BASE, ...BOTS[name] };
   if (!tap && !(name in BOTS)) throw new Error(`Unknown bot ${name}`);
   let state = from ?? sim.create(seed);
@@ -262,14 +262,14 @@ export function play(name, { seed = 1, maxSeconds = 3600, sim = rules, from = nu
   const startT = state.t;
   const inputs = [], decisions = [], marks = [];
   let seen = state.stage;
-  const prefs = p?.round1 ? { round1: true } : {};
+  const prefs = p?.round1 ? { ...preferences, round1: true } : preferences;
   const wait = step => { state = sim.advance(state, step, false, prefs); };
   while ((state.t - startT) / 1000 < maxSeconds && !state.done && !until(state)) {
     if (off === 'bench' && (state.worn > 0 || state.crews.some(c => c.tol < 100))) state = benchOff(state);
     wait(pace);
     if (state.stage !== seen) { marks[state.stage] = state.t / 1000; seen = state.stage; }
     if (state.done || until(state)) break;
-    const view = sim.view(state);
+    const view = sim.view(state, prefs);
     let action = tap ? TAPS[tap](state, view) : p && decide(p, state, view);
     if (!action) continue;
     if (off === 'prices' && action[0] === 'buy') {

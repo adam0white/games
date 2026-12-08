@@ -763,3 +763,43 @@ A page script tapped the road the card marks, then Send, one look every 1.5 s:
 - The Turkish has not been read by a native speaker.
 - Sound: sending the truck plays one note and each branch it reaches plays a higher one (the kit's `fx` and `audio`). No person has listened to it.
 
+
+## Build 2.5.1 · Company returns, 2026-12-08 (lab-kmu6)
+
+Options offers immediate returns (the existing default) or returns one batch later, from the town on. The third handoff fixes the timing for that Company chapter. A Company save from an earlier build keeps immediate returns.
+
+With the delay, finishing a batch of 40 brings back the customer report for the preceding batch from that workshop. Each returned unit still costs eight units of work. Its extra tool wear accrues as the workshop does that work. The workshop pays that work before it earns delivery credit for the accepted units. Changing the door, resetting the centre or changing method preserves work already shipped. Only a report from a complete batch under the current standard can judge that standard. Samples can show a shift while the customer still has the batch. Away play holds at the first actionable report or other existing hold.
+
+Handoff requires 1,600 credited units, steady workshops and all reported rework paid. The account counts reported shipments. Unreported work transfers with the line and earns no credit toward this handoff.
+
+### Measured choices
+
+Twenty matched sample seeds per policy (7,919 times 1 through 20), one input every two seconds. Each cell gives mean minutes to handoff / mean returns per 100 reported units. The existing check rounds each run to a tenth of a minute before averaging. All runs reached handoff. The comparison is in `check.mjs`, under “a door check to 12 everywhere”.
+
+| Door and sampling policy | Foremen on, immediate | Foremen on, delayed | Foremen off, immediate | Foremen off, delayed |
+| --- | ---: | ---: | ---: | ---: |
+| Adaptive door, routine sampling | 7.71 / 3.6 | 14.46 / 8.1 | 7.69 / 3.8 | 14.35 / 8.9 |
+| No door check, routine sampling | 7.92 / 4.5 | 15.82 / 8.5 | 7.43 / 4.3 | 14.06 / 9.3 |
+| Adaptive door, wait for a flag | 7.85 / 3.6 | 14.20 / 8.9 | 7.33 / 3.7 | 15.12 / 9.3 |
+| No door check, wait for a flag | 8.15 / 4.5 | 13.34 / 9.5 | 7.24 / 4.1 | 14.81 / 9.8 |
+| Fixed ±12 door, routine sampling | 8.36 / 1.1 | 10.48 / 1.4 | 8.25 / 1.2 | 10.13 / 1.5 |
+
+With foremen on, the fixed ±12 door took 0.44 minutes longer than no check under immediate returns. With the delay it saved 5.34 minutes and reduced returns from 8.5 to 1.4 per 100. At an adaptive door, routine sampling already saved about eight seconds on immediate timing. Under the delay it reduced returns from 8.9 to 8.1 per 100 but took 15 seconds longer. The target of fewer returns **and** a faster handoff for routine samples was met only with foremen off, where sampling saved 46 seconds. A first implementation charged tool wear at shipment. Moving that wear to actual rework changed this comparison.
+
+Following the card every five seconds with foremen on took 9.11 minutes under immediate returns and 15.43 with the delay. The slowest of 20 went from 11.42 to 23.42 minutes.
+
+One controlled shift shows what a player can find early. In seed 3, a workshop shifted +8. A routine sample and two confirmations justified a reset at six seconds, before the first report. At 126 seconds that workshop had 5.708 units returned after correction versus 16.872 left alone.
+
+### Human replay decision
+
+The keep decision is open. Neither timing has a measured human replay rate in this comparison. For a playtest, give people on both timings the same opportunity to replay at the Company handoff. Compare the share of first-time entrants who choose a second Company run within the same observation period, grouped by their first timing. Also report how many finished their first run: the longer chapter may lose players before the offer. Keep the delay if the replay share rises. This build has no chapter restart control. The playtest needs to provide the same fresh chapter start to both groups.
+
+For recorded play, each actual Company entry and exit carries its timing on the existing handoff event (`prestige`, stage 3 and 4). Count one voluntary re-entry after a completed chapter per anonymous participant. Exclude page reloads, resumed saves, replayed story cards and automated play. A setting change records the preference for the next chapter.
+
+### Review fix: the handoff stays offered (delayed returns only)
+
+Reports keep arriving after the count is met, so each new report reopened rework and took the handoff away again. Measured on the sensible bot with foremen on, idling 300 s after the count (seeds 1 to 6): seed 1 offered the handoff in five windows of 2 to 16 s (10 flips), seed 5 in windows of 1 to 18 s (31 flips). Now, once the met count first finds every workshop steady with no rework left, the offer stays (`co.cleared`, written only on a delayed line); a workshop that goes unsteady still shuts it. After: one window each (243 s and 241 s, one flip). On the other four seeds the line waits on a reset or a reading that the card names, under both timings. `check.mjs` holds it (CO_LATE: no second of 300 on a steady line without the offer; mutation `co-late-handoff-flickers`). Bot minutes moved by at most 0.02 (the table above is from before; for example 14.35 to 14.34 with foremen off).
+
+Review checks, 2026-12-08: all 56 bot policies on seeds 1 to 10, foremen off and on (1,120 runs), played to the same state, inputs and decisions as build 2.5.0 with immediate returns. A delayed Company was played on the page in WebKit and Chromium at 390 × 844 and 320 × 568, English and Turkish: the rework countdown and report lines fit without sideways scrolling, a reload keeps delayed returns, the handoff and the account work, and the lab records carry `comebackTiming: nextBatch`. A 10-hour `advance` of a delayed line takes 28 ms.
+
+The 75 game checks and the standalone policies passed offline. Four new mutations were caught. Immediate timing matched the previous rules at 2,844 seconds and 1,422 actions across six Company runs. The unchanged daily checks passed 43/43. The repo phone check (`kit/check/phone.mjs intern`, WebKit and Chromium run apart as CI runs them) passed in review after one fix: the new Options row pushed Resume off a 320 × 568 screen, so the row now shows from the town on (stage 2, the chapter before the Company), as the chapter 5 row shows from chapter 5. Run in one process, the Chromium check counts a WebKit retap of `#crew-0` (seen on main too), so it fails there only.

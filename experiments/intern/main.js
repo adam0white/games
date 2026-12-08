@@ -38,9 +38,11 @@ const options = settings('intern', {
   masteryTour: { values: ['on', 'off'], def: 'off' },
   // Chapter 5's rules: the trucks (build 2.5.0, the default) or the round 1 orders, kept so both can be played.
   chapter5: { values: ['roads', 'round1'], def: 'roads' },
+  comebackTiming: { values: ['immediate', 'nextBatch'], def: 'immediate' },
 }, { rec });
 const HELPER_OPTIONS = { suggestion: 'helperSuggest', autoBuy: 'helperAutoBuy', dispatcher: 'helperDispatch', foreman: 'helperForeman' };
-const preferences = () => ({ ...Object.fromEntries(Object.keys(HELPER_OPTIONS).map(key => [key, options.get(key) === 'on'])), round1: options.get('chapter5') === 'round1' });
+const preferences = () => ({ ...Object.fromEntries(Object.keys(HELPER_OPTIONS).map(key => [key, options.get(key) === 'on'])),
+  round1: options.get('chapter5') === 'round1', lateComebacks: options.get('comebackTiming') === 'nextBatch' });
 const gameView = s => view(s, preferences());
 const number = n => n.toLocaleString(lang());
 const audio = sound({ on: () => options.get('sound') === 'on' });
@@ -236,10 +238,15 @@ function withDatabaseLock(run) {
     });
   });
 }
+function companyTiming(co) {
+  return co.shops[0].returns ? 'nextBatch' : 'immediate';
+}
 function startRecording() {
   if (recording || state.done) return;
   syncRules5();
-  rec.start({ ...options.snapshot(), stage: state.stage, lang: lang(), build: BUILD });
+  const snapshot = options.snapshot();
+  if (state.stage === 3 && state.co) snapshot.comebackTiming = companyTiming(state.co);
+  rec.start({ ...snapshot, stage: state.stage, lang: lang(), build: BUILD });
   recording = true;
 }
 function chirp(event, pitch, el) {
@@ -274,8 +281,10 @@ function afterTransition(previous, input = false) {
   if (input || previous.stage !== state.stage || previous.done !== state.done || previous.solo?.phase !== state.solo?.phase ||
       previous.coach?.step !== state.coach?.step) store();
   if (previous.stage !== state.stage) {
-    // Leaving chapter 5 says which rules it was played on: the setting says what was chosen, this what was played.
-    rec.event('prestige', previous.stage === 4 && previous.nw ? { stage: state.stage, rules5: previous.nw.on ? 'roads' : 'round1' } : { stage: state.stage });
+    const handoff = previous.stage === 4 && previous.nw ? { stage: state.stage, rules5: previous.nw.on ? 'roads' : 'round1' } : { stage: state.stage };
+    // Count a Company entry or exit only at the handoff, using the rules this line was given.
+    if (state.co && (state.stage === 3 || previous.stage === 3)) handoff.comebackTiming = companyTiming(state.co);
+    rec.event('prestige', handoff);
     tab = 'work'; pickCrew = -1; chain = false; queuedFit = null; lastFit = null; shownPlaces = null;
     if (screen === 'play') chirp('prestige', 660, $('picture'));
   }
@@ -1014,10 +1023,14 @@ function lineTab(v) {
       make('div', { class: 'shopKeys' }, tight, loose, pull)));
     live.push(vv => {
       // The forecast is in the row's own unit and window: good a second, and how many of 40 made would come back.
-      const sh = vv.co.shops[i], would = b => { const o = sh.bands.find(x => x.band === b); return o ? t('coWould', { rate: perSecond(o.rate), back: o.of40 }) : t('coWouldWait'); };
+      const sh = vv.co.shops[i], would = b => { const o = sh.bands.find(x => x.band === b); return o ? t('coWould', { rate: perSecond(o.rate), back: o.of40 }) : t(vv.co.lateComebacks ? 'coWaitingReport' : 'coWouldWait'); };
       const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
       set(check, sh.band ? t('coCheck', { band: bandName(sh.band) }) : t('coCheck0'));
-      set(now, sh.stop > 0 ? t('coStopped', { n: sh.stop }) : !sh.proved ? t('coSince', { made: sh.since[0], back: sh.since[1] }) : t(sh.failure === 'thin' ? 'coNowThin' : 'coNow', { rate: perSecond(sh.rate), back: sh.batch[1], good: sh.good }));
+      const counts = { rate: perSecond(sh.rate), back: sh.batch[1], good: sh.good };
+      if (sh.stop > 0) set(now, t('coStopped', { n: sh.stop }));
+      else if (sh.rework > 0) set(now, t('coRework', { n: sh.rework }));
+      else if (vv.co.lateComebacks) set(now, t(sh.proved ? 'coReported' : 'coWaitingReport', counts));
+      else set(now, !sh.proved ? t('coSince', { made: sh.since[0], back: sh.since[1] }) : t(sh.failure === 'thin' ? 'coNowThin' : 'coNow', counts));
       // The row's flag is read from the one list Jo, the card and the tabs' badges read (company.js `words`).
       set(flag, lineWords(vv.co, t, perSecond).rows[i]);
       const rule = sh.foreman?.rule;
@@ -1287,7 +1300,9 @@ function showAccount() {
   if (!due) { if (box.open) box.close(); return; }
   if (!box.open && (awayNote || $('optionsDialog').open || $('awayDialog').open || $('storyDialog').open)) return;
   // Its words are set on every draw (the language can change while it shows); it opens once.
-  const a = lineAccount(lineView(state.co)), lines = [...accountLines(), t('accCompare', a), t('joEnd_' + a.jo, a)];
+  const line = lineView(state.co), a = lineAccount(line), lines = accountLines();
+  if (!line.lateComebacks) lines.push(t('accCompare', a));
+  lines.push(t('joEnd_' + a.jo, a));
   if ($('accountBody').dataset.is !== lines.join('|')) {
     $('accountBody').dataset.is = lines.join('|');
     $('accountBody').replaceChildren(...lines.map((text, i) => make('p', i === lines.length - 1 ? { class: 'jo', text } : { text })));
@@ -1334,7 +1349,12 @@ function helperCard(v) {
 }
 function cardsFor(kind, stage) {
   const record = state.journey?.chapters[kind === 'finish' ? stage : stage - 1];
-  return chapterCards(kind, stage, record, t, lang(), Boolean(state.nw?.on));
+  const cards = chapterCards(kind, stage, record, t, lang(), Boolean(state.nw?.on));
+  if (stage === 3 && state.co?.shops[0].returns) {
+    const arrival = cards.at(-1);
+    arrival.detail = [arrival.detail, t('coLateReturns')].filter(Boolean).join(' ');
+  }
+  return cards;
 }
 function replayCards() {
   const cards = cardsFor('opening', 0);
@@ -1615,7 +1635,7 @@ function settingChanged(id, value, from) {
   render(true);
 }
 const settingLabels = { label: t, name: (_, value) => t(value) };
-const drawOptions = options.panel($('settingRows'), { ...settingLabels, only: ['theme', 'look', 'sound', 'chime', 'chart', 'chapter5'], onChange: settingChanged });
+const drawOptions = options.panel($('settingRows'), { ...settingLabels, only: ['theme', 'look', 'sound', 'chime', 'chart', 'chapter5', 'comebackTiming'], onChange: settingChanged });
 const drawHelpers = options.panel($('helperRows'), { ...settingLabels, only: [...Object.keys(HELPER_OPTIONS), 'masteryTour'], label: id => t(HELPER_OPTIONS[id] ?? id) });
 // While a run stands in chapter 5, the setting shows the rules it is played on (a 2.4 save already into the round 1
 // orders keeps them), so the row and the lab record say what is in play.
@@ -1634,6 +1654,8 @@ function updateOptions() {
   $('helperOptions').hidden = false;
   // The chapter 5 rules are offered in play from chapter 5 on, where they can be compared by playing.
   $('settingRows').dataset.chapter5 = String(Boolean(state && screen === 'play' && state.stage >= 4));
+  // The Company's return timing is offered from the town on, the chapter before the Company, where it takes effect.
+  $('settingRows').dataset.company = String(Boolean(state && state.stage >= 2));
   syncRules5();
   $('storyReplay').hidden = !state?.journey;
 }
