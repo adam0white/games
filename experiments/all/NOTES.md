@@ -1,5 +1,19 @@
 # The root page (all games)
 
+## 2026-12-08 — Experiments index retired (lab-y99)
+
+The old `/experiments/` page and its two aliases send a 302 to `/` with the query intact. The catalogue stays at `/experiments/catalog.js`. The root and feedback menu drop their links to the retired page. A static fallback sends visitors to the root when the site runs without the redirect handler.
+
+| Offline measure | Before | After |
+|---|---:|---:|
+| `/experiments/` HTTP status | 200 | 302 |
+| Root fallback links to `/experiments/` | 1 | 0 |
+| Sitemap entries for `/experiments/` | 1 (35 total URLs) | 0 (34 total URLs) |
+| Feedback menu entries for `/experiments/` | 1 | 0 |
+| Stand-alone experiments and trials | 0 and 0 | 0 and 0 |
+
+The routing tests cover the slashless address, the directory address and `index.html`. The asset router was checked with a stub asset store. The phone check (`experiments`, `kit`, `small`, `ant-promotion`) passed on Chromium and WebKit, including the redirect from `/experiments/?lang=tr&src=friend` to `/?lang=tr&src=friend`. This change has no game simulation to measure.
+
 ## 2026-12-04 — Body Defense and Intern to CEO join the main games
 
 The owner said, “I think it's time to move both to root, they were never short or small to begin with.” Both solo games join the end of the main list in English and Turkish, with their own titles and previews. Their addresses stay `/defence/` and `/intern/`. The [small-games notes](../small/NOTES.md) record the December 4 UTC cutover and its effect on the ranked draws.

@@ -103,8 +103,17 @@ test('Save-Data aborts the next loop request unless Motion was explicitly enable
   assert.equal(p.requests[1].signal.aborted, false);
 });
 
-test('the fallback Experiments link is visible', () => {
-  const link = read('./index.html').match(/<a\b[^>]*\bid="experiments"[^>]*>/)?.[0];
-  assert.match(link, /href="\/experiments\/"/);
-  assert.doesNotMatch(link, /\bhidden\b/);
+test('the root fallback omits the retired experiments page', () => {
+  assert.equal([...read('./index.html').matchAll(/href="\/experiments\/"/g)].length, 0);
+});
+
+test('the feedback menu omits the retired experiments page', () => {
+  const { games } = JSON.parse(read('../kit/games.json'));
+  assert.ok(games.every(game => game.slug !== 'experiments'));
+});
+
+test('the static experiments index falls back to the root', () => {
+  const html = read('../experiments/index.html');
+  assert.match(html, /<meta http-equiv="refresh" content="0; url=\/">/);
+  assert.doesNotMatch(html, /experimentsState/);
 });

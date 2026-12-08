@@ -1,6 +1,6 @@
 // The all-games page (served at the site root by src/worker.mjs; its files are in experiments/all/). The main games,
-// each with a still and a short loop (previews/), then the small games, the
-// experiments and the story games. The lists are experiments/experiments/catalog.js and experiments/small/catalog.js;
+// each with a still and a short loop (previews/), then the small games and story games. The lists are
+// experiments/experiments/catalog.js and experiments/small/catalog.js;
 // nothing here counts by hand.
 //
 // Two settings (kit/settings.js): the look (key all:set:look), Trailer (the default) or List, switched by the List
@@ -14,7 +14,7 @@
 // 700 ms; the List look on
 // a phone plays none. A visitor who asks for less motion or less data (prefers-reduced-motion, Save-Data, prefers-reduced-data)
 // gets stills by default and no loop is fetched, but Motion still works: a press plays the loops, and the choice is kept.
-import { MAIN, EXPERIMENTS, TRIALS, SMALL_HOME, EXPERIMENTS_HOME, STORY_HOME } from '/experiments/catalog.js';
+import { MAIN, SMALL_HOME, STORY_HOME } from '/experiments/catalog.js';
 import { SMALL } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
@@ -53,7 +53,6 @@ const W = words({
     trailerLabel: 'The main games, one at a time', prev: 'Previous game', next: 'Next game',
     play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
     small: 'Small games', smallLine: '{n} short games, a few minutes each.', smallOne: 'One short game, a few minutes long.',
-    experiments: 'Experiments', expLine: '{n} unfinished ideas you can try.', expLine1: 'One unfinished idea you can try.',
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', chapters7: 'Seven chapters', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
     about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
@@ -68,7 +67,6 @@ const W = words({
     trailerLabel: 'Ana oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
     small: 'Küçük oyunlar', smallLine: '{n} kısa oyun, her biri birkaç dakika.', smallOne: 'Birkaç dakikalık bir kısa oyun.',
-    experiments: 'Denemeler', expLine: 'Deneyebileceğin {n} bitmemiş fikir.', expLine1: 'Deneyebileceğin bir bitmemiş fikir.',
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', chapters7: 'Yedi bölüm', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
     about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
@@ -443,13 +441,8 @@ function draw() {
 
 // ---------- the other cards ----------
 function more() {
-  $('small').href = SMALL_HOME + langQuery(); $('story').href = STORY_HOME; $('experiments').href = EXPERIMENTS_HOME + langQuery();
+  $('small').href = SMALL_HOME + langQuery(); $('story').href = STORY_HOME;
   $('smallLine').textContent = SMALL.length === 1 ? t('smallOne') : t('smallLine', { n: SMALL.length });
-  // With nothing waiting, the experiments card is left out; /experiments/ itself still answers and says so.
-  const n = EXPERIMENTS.length + TRIALS.length;
-  $('experiments').hidden = n === 0;
-  $('experimentsLine').textContent = n === 1 ? t('expLine1') : t('expLine', { n });
-  $('more').dataset.cards = String(n === 0 ? 2 : 3);
 }
 // A strip of the small games' own drawings. The drawings are 36 KB of SVG, so they are fetched once the card is near
 // the screen; the strip's height is fixed, so nothing moves when they arrive.
@@ -510,4 +503,4 @@ addEventListener('pageshow', e => {
   if (saved && saved !== W.lang() && W.setLang(saved) === saved) { address(); text(); }
 });
 // For the checks: what the page is showing.
-window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), experiments: !$('experiments').hidden });
+window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug) });

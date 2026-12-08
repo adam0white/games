@@ -1,5 +1,4 @@
-# Safety headers (client audit 2026-11-30), lifted under /experiments/ by scripts/build.mjs. The page has inline scripts, so the
-# policy does not limit scripts; it stops framing by other sites, plugins and <base> rewrites.
+# Safety headers for the catalogue and fallback redirect under /experiments/.
 /*
   Content-Security-Policy: object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
   X-Frame-Options: SAMEORIGIN

@@ -1,6 +1,6 @@
 import registry from '../games.json' with { type: 'json' };
 import { validateRegistry } from '../scripts/lib.mjs';
-import { archivedHosts, labHome, labMoved, pageMoved } from '../worker-settings.mjs';
+import { archivedHosts, labHome, labMoved, pageMoved, rootRedirects } from '../worker-settings.mjs';
 import { isProbe } from './probe.mjs';
 import { notFound, robots, sitemap, SITEMAP_TYPE, wantsPage } from './notfound.mjs';
 import { atom, FEED_TYPE } from '../experiments/today/feed.js';
@@ -56,7 +56,7 @@ export function createHandler(games, archived = archivedHosts, topLevel = null) 
         // experiments/all/, so the root is answered with that asset, and the address it held for a day goes to the root.
         if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL(`${HUB}${url.search}`, url), request));
         if (Object.hasOwn(ROOT_ICONS, url.pathname)) return env.ASSETS.fetch(new Request(new URL(`${HUB}${ROOT_ICONS[url.pathname]}`, url), request));
-        if (url.pathname === '/all' || url.pathname === HUB) return Response.redirect(`${PLAY}/${url.search}`, 302);
+        if (rootRedirects.includes(url.pathname)) return Response.redirect(`${PLAY}/${url.search}`, 302);
         const moved = experimentPath(url.pathname);
         if (moved) return Response.redirect(`${PLAY}${moved}${url.search}`, 301);
         const left = labPath(url.pathname) ?? foldedPath(url.pathname);

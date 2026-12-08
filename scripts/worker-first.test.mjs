@@ -19,7 +19,7 @@ const ASSET = 'plain asset';
 const env = { ASSETS: { fetch: () => new Response(ASSET) }, VISITS: { writeDataPoint() {} } };
 
 test('every path the Worker answers itself is on the worker-first list', async () => {
-  const paths = ['/', '/?x=1', '/all', '/all/', '/r', '/proto', '/proto/', '/proto/lantern/', '/lab', '/lab/', '/lab/unknown/',
+  const paths = ['/', '/?x=1', '/all', '/all/', '/experiments', '/experiments/', '/experiments/index.html', '/r', '/proto', '/proto/', '/proto/lantern/', '/lab', '/lab/', '/lab/unknown/',
     '/lefthand/engine/game-0123abcd.wasm'];
   for (const name of Object.keys(labMoved)) paths.push(`/lab/${name}`, `/lab/${name}/`, `/lab/${name}/index.html`);
   for (const name of Object.keys(pageMoved)) paths.push(`/${name}`, `/${name}/`, `/${name}/index.html`);
@@ -34,7 +34,7 @@ test('every path the Worker answers itself is on the worker-first list', async (
 });
 
 test('plain game and kit files are served by the assets alone', () => {
-  for (const path of ['/lantern/', '/lantern/index.html', '/kit/lab.js', '/kit/visit.js', '/all/hub.js', '/all/previews/a.png', '/small/', '/rope/assets/x.js', '/lefthand/', '/alley/', '/r/x', '/rope']) {
+  for (const path of ['/lantern/', '/lantern/index.html', '/kit/lab.js', '/kit/visit.js', '/all/hub.js', '/all/previews/a.png', '/experiments/catalog.js', '/small/', '/rope/assets/x.js', '/lefthand/', '/alley/', '/r/x', '/rope']) {
     assert.ok(!first(path), `${path} should not invoke the Worker`);
   }
 });

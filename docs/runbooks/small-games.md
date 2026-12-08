@@ -45,7 +45,7 @@ Only if it applies:
 1. Remove its line from `SMALL`.
 2. Remove its hook (both languages), still, live preview and `P` reader, and its fixture and any `UNCOUNTED` or `NO_PROGRESS` entry in the test. The test fails on a live preview for a slug not in `SMALL`.
 3. Remove its README link and lower the count.
-4. If it goes back to the experiments page, add it to `EXPERIMENTS`. If it is archived, move it under `archive/` and list it in `archive/README.md` (see `AGENTS.md`).
+4. If it returns to stand-alone testing, add it to `EXPERIMENTS` in `experiments/experiments/catalog.js`. If it is archived, move it under `archive/` and list it in `archive/README.md` (see `AGENTS.md`).
 5. If its address stops serving, add a redirect (next section).
 6. Plan for the days it was drawn (AGENTS.md, "Consistency for players"). From the day it goes, the days it would have won go to the next-ranked game; no other day changes. Remove it at the start of a UTC day on which it is neither the pick nor one of tonight's three (`node --input-type=module -e "globalThis.localStorage={getItem:()=>null};const m=await import('./experiments/small/marks.js');for(const d of ['YYYY-MM-DD'])console.log(d,m.pickFor(d).slug,m.threeFor(d).map(g=>g.slug))"`), and take it out of `KNOWN_SMALL` in `stable-picks.test.mjs`. A game's `kind` changing counts as leaving one kind and joining another. Write a dated NOTES section.
 
@@ -92,5 +92,5 @@ Deploy runs after green CI on `main` (see `docs/development.md`). Then:
 
 1. Open `https://play.adamwhite.work/small/` on a phone. Find the card: name, hook, preview moving, tile picture.
 2. Play one round, return to `/small/`, and check the card shows Played, a count or Finished.
-3. Open `https://play.adamwhite.work/` and check the small games card, and that the game is gone from `/experiments/` if it graduated.
+3. Open `https://play.adamwhite.work/` and check the small games card.
 4. Fetch the live `small/catalog.js` and confirm it holds the slug: `curl -s https://play.adamwhite.work/small/catalog.js | grep -c "'<slug>'"`.
