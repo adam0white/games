@@ -741,6 +741,24 @@ const GAMES = {
     for (let i = 0; i < 40 && cposts.length < 2; i++) await sleep(50);
     assert.deepEqual(cposts[1], { path: '/lab-api/club/remove', body: { id: dposts[d0].id, c: ['RAVEN234'] } }, 'and off the club');
     await page.unroute('**/lab-api/club/**'); await page.evaluate(() => localStorage.removeItem('kit:clubs'));
+    // Review 2026-12-07 (lab-ai F20, F18): a run over the boards' 100,000 ceiling goes up as 100,000, not refused; and a river ticket
+    // whose answer was lost (the stand-in keeps it, then drops the answer), then a first finish that fails, still adds the metres once.
+    {
+      const lost = [], tries = [];
+      const riverLoss = route => { const r = route.request(); if (r.method() !== 'POST') return route.fallback(); const b = r.postDataJSON(); if (b.start) { lost.push(b.r); return route.abort('aborted'); } tries.push(b); return tries.length === 1 ? route.abort('aborted') : route.fallback(); };
+      await page.route('**/lab-api/river', riverLoss);
+      const sent0 = posts.length, rivers0 = rivers.length;
+      await openBoard(); await page.check('#share'); await page.click('#tabAll'); await page.click('#boardPlay'); await until(page, () => window.lanternState().playing && !window.lanternState().daily, 'an endless run starts');
+      for (let i = 0; i < 40 && lost.length < 1; i++) await sleep(50);
+      await page.evaluate(() => { const s = window.lanternSim(); s.extra = 150000; s.light = 0.0001; s.warm = 0; s.y += 2; });
+      await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the long endless run ends');
+      for (let i = 0; i < 300 && (posts.length === sent0 || rivers.length === rivers0); i++) await sleep(50);
+      assert.equal(posts.length, sent0 + 1); assert.equal(posts[sent0].s, 100000, 'over 100,000 goes up as 100,000');
+      assert.equal(lost.length, 1); assert.equal(tries.length, 2, 'the finish is sent though the ticket\'s answer was lost, and once more after a failed try');
+      assert.deepEqual(rivers.slice(rivers0).map(b => b.r), [lost[0]], 'the metres reach the river once, with the ticket');
+      await page.unroute('**/lab-api/river', riverLoss); await page.click('#toMenu');
+      await openBoard(); await page.uncheck('#share'); for (let i = 0; i < 40 && posts.length < sent0 + 2; i++) await sleep(50); assert.equal(posts[sent0 + 1].remove, true); await page.click('#board .back');
+    }
     dkept.delete('day'); await openBoard(); await page.click('#tabDay'); await until(page, () => /No one yet today\. Beat the bots\./.test(document.querySelector('#rows').textContent), 'only bots on today\'s board: the note'); assert.match(await page.textContent('#rows'), /Careful bot/); await page.click('#board .back');
     await page.unroute('**/lab-api/board/lantern-daily');
     await page.unroute('**/lab-api/board/lantern');
@@ -764,7 +782,7 @@ const GAMES = {
     await page.evaluate(() => { const s = window.lanternSim(); s.safe = 0; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'end card after the melody');
     // The melody share repeated the embers row and players could not read it (2026-12-01): the card no longer shows it; the lab record keeps melodyPct.
     assert.equal(await page.locator('#resultMelody').count(), 0, 'no melody row on the card'); assert.doesNotMatch(await page.textContent('#resultDetails'), /Melody/); await page.click('#toMenu');
-    await sleep(400); await page.reload(); st = await state(); assert.equal(st.name, 'Rio <b>river</b'); assert.equal(st.board.length, 5, 'the board is kept');
+    await sleep(400); await page.reload(); st = await state(); assert.equal(st.name, 'Rio <b>river</b'); assert.equal(st.board.length, 6, 'the board is kept') // 6 with the long run of the F20 check above;
     await page.evaluate(() => localStorage.setItem('hf-lab-recording-off', '1')); await page.reload(); // recording off again, as the steps below expect
     // Views (notes #158, #159): 2D, 3D and first person, saved under lantern-view.
     assert.equal((await state()).view, '2d', 'a save without lantern-view is 2D'); assert.equal((await saved())['lantern-view'], undefined);

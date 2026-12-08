@@ -61,3 +61,10 @@ To undo the freeze after the run, nothing needs reverting: the label stays as th
 | Date (UTC) | Label | Commit | Deploy run | Live check | Why |
 | --- | --- | --- | --- | --- | --- |
 | | pt1 | | | | the freeze |
+
+Observations to read in the playtest (not changes):
+
+- 2026-12-08: the first screen still offers two choices, "Show me how" and "Skip, just play". Kept as is on purpose; watch how
+  many strangers take each and whether either group reaches a dawn less often.
+- 2026-12-08: the force-field practice repeats when the player steers away from the rock. That is the lesson (hit the rock with
+  the field), not a bug; it is capped at six tries, with Skip from the third (`experiments/lantern/tutorial.js` `LESSON_CAP`).
