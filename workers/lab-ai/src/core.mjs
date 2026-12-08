@@ -11,9 +11,11 @@ export const EVENTS = ['rise', 'kill'];
 export const TEMPERAMENTS = ['ambusher', 'stalker', 'brute', 'coward'];
 const TONES = ['grumpy and gruff', 'boastful and showy', 'sly and quiet', 'dramatic and theatrical'];
 export const LIMITS = { body: 2048, kills: [1, 9], escapes: [0, 20], kin: [0, 20], variant: [0, 3], name: 24, title: 32, line: 60, maxTokens: 220, timeoutMs: 6000, cacheSeconds: 3600 };
-const ALLOWED_ORIGIN = 'https://play.adamwhite.work';
+// The game site's two hosts, exact origins only: play.adamwhite.work and pocketpicnic.party, the same site on a second
+// host since 2026-12-08 (games docs/infrastructure.md, "Second host").
+const ALLOWED_ORIGINS = new Set(['https://play.adamwhite.work', 'https://pocketpicnic.party']);
 const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
-export const originAllowed = origin => origin === ALLOWED_ORIGIN || DEV_ORIGIN.test(origin || '');
+export const originAllowed = origin => ALLOWED_ORIGINS.has(origin) || DEV_ORIGIN.test(origin || '');
 // A rate-limit key for an address: an IPv6 address counts as its /64, one subscriber's usual allocation, so rotating the
 // low bits does not give a sender new keys (security review 2026-11-30). IPv4 is unchanged. The key is never stored.
 export function addressKey(ip) {

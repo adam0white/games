@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import { validateRegistry, manifest, assertNoLabDependencies, packageReleaseMetadata } from './lib.mjs';
+import { siteHosts } from '../worker-settings.mjs';
 
 const PLAY = 'https://play.adamwhite.work';
 const SHA = /^[0-9a-f]{40}$/;
@@ -59,7 +60,8 @@ export async function verifyRedirects({ registry, routes, head, expected, archiv
   legacyPatterns.push(...archived.map(host => `${host}/*`));
   const matchesRoute = route => {
     if (!route || typeof route !== 'object') return false;
-    if (route.pattern === 'play.adamwhite.work') {
+    // The site's hosts (worker-settings.mjs siteHosts): exactly these custom domains, nothing more.
+    if (siteHosts.includes(route.pattern)) {
       return route.custom_domain === true && Object.keys(route).every(key => ['pattern', 'custom_domain'].includes(key));
     }
     return legacyPatterns.includes(route.pattern)
@@ -67,7 +69,7 @@ export async function verifyRedirects({ registry, routes, head, expected, archiv
       && (route.custom_domain === undefined || route.custom_domain === false)
       && Object.keys(route).every(key => ['pattern', 'zone_name', 'custom_domain'].includes(key));
   };
-  if (!Array.isArray(routes) || routes.length !== legacyPatterns.length + 1 || !routes.every(matchesRoute) || new Set(routes.map(route => route.pattern)).size !== routes.length) throw new Error('Worker routes must be the play custom domain and exact enabled legacy zone routes');
+  if (!Array.isArray(routes) || routes.length !== legacyPatterns.length + siteHosts.length || !routes.every(matchesRoute) || new Set(routes.map(route => route.pattern)).size !== routes.length) throw new Error('Worker routes must be the site custom domains and exact enabled legacy zone routes');
   for (const game of enabled) {
     if (!evidence.ancestor(game.verifiedRelease, head)) throw new Error(`${game.slug}: recorded verification commit is not a known ancestor`);
     const url = `${PLAY}/${game.slug}/release.json`;

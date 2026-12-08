@@ -1,5 +1,5 @@
 import { neighboursSource } from './history.mjs';
-import { archivedHosts, reservedPaths } from '../worker-settings.mjs';
+import { archivedHosts, reservedPaths, secondHost, secondHostNoindex } from '../worker-settings.mjs';
 const sha = /^[0-9a-f]{40}$/;
 // `archived` is the archived-host list a legacy origin may not use; a historical registry is read with none.
 export function validateRegistry(registry, archived = archivedHosts) {
@@ -154,4 +154,10 @@ export function assertNoLabDependencies(pkg) {
         || /(?:lab-(?:client|kit)-v|adam0white-lab-(?:client|kit)-).*\.tgz(?:$|[?#])/.test(String(value))) throw new Error('Recorded viewer must not declare an unused Lab client');
     }
   }
+}
+
+// The _headers rule that marks every static file on the second host noindex while the switch is on (worker-settings.mjs
+// secondHostNoindex). A rule that names a host applies to that host only; the Worker marks its own answers.
+export function secondHostHeaders(noindex = secondHostNoindex, host = secondHost) {
+  return noindex ? [`https://${host}/*\n  X-Robots-Tag: noindex\n`] : [];
 }

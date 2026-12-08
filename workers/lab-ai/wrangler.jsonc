@@ -8,7 +8,9 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
-    { "pattern": "play.adamwhite.work/lab-api/*", "zone_name": "adamwhite.work" }
+    { "pattern": "play.adamwhite.work/lab-api/*", "zone_name": "adamwhite.work" },
+    // The same site on its second host (games docs/infrastructure.md, "Second host"). Live only after a hand deploy.
+    { "pattern": "pocketpicnic.party/lab-api/*", "zone_name": "pocketpicnic.party" }
   ],
   // Inference is authenticated by the binding.
   "ai": { "binding": "AI" },

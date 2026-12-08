@@ -13,6 +13,10 @@
       "custom_domain": true
     },
     {
+      "pattern": "pocketpicnic.party",
+      "custom_domain": true
+    },
+    {
       "pattern": "repair.adamwhite.work/sw.js",
       "zone_name": "adamwhite.work"
     }
@@ -34,6 +38,12 @@
       "/lab",
       "/lab/*",
       "/lefthand/engine/*",
+      "/notes",
+      "/notes/*",
+      "/crumbwar",
+      "/crumbwar/*",
+      "/haul",
+      "/haul/*",
       "/cinderhill-battle",
       "/cinderhill-battle/*",
       "/cinderhill-tournament",
