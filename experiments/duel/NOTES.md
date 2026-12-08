@@ -406,3 +406,21 @@ The owner took the first option of each call ("good recommendations and tiny dec
   nothing; the opening recipient still wins 200/200 between an 18-tick and a 12-tick catcher) and the opening Balloon
   (the rank-0 bot reaches the red in 4 of 200 openings, so stopping at eleven wins 200/200; which duel goes second is a
   taste call). Questions are in lab-e7ml.
+
+## 2026-12-08 — verification of the selected rules (lab-e7ml)
+
+The linked deck excludes Quick Draw at protocol version 5, Seed Launch uses the local hold clock, the Hot Seed bot
+acts once per observed possession, No mashing excludes Balloon, and Gentle climbs at half pace. In the offline
+suite, releasing at the local Seed Launch mark scored 98 per shot at both 6 and 15 ticks of delay, up from 72 and
+39 on the delayed meter. Hot Seed throws on the landing tick or the next fell from 45/2323 to 0/1220.
+Gentle reaction times at ranks 0–7 went from 829, 829, 652, 465, 375, 325, 295 and 275 ms to 829, 652, 540,
+465, 413, 375, 347 and 325 ms. All 160 simulated linked matches agreed through the last tick and on replay.
+
+- Firefly Catch already randomizes the opening recipient. Across seeds 1–200, the bottom seat opened 97 times and
+  the top 103 times. With catchers responding after 18 ticks on the bottom and 12 on top, the opener won 200/200.
+- Replacing the second duel in the opening match still needs a choice of duel. In fresh Mixed rank-0 matches for
+  seeds 1–200 with normal countdown and result durations, Balloon was second in 200/200. The rank-0 bot played both
+  duels. The player tapped every eighth match tick during Tug and Balloon and stopped at eleven pumps per Balloon
+  round. This won 200/200 Balloon duels. The bot reached the red in 3/200.
+- Open: the two points above and whether Hot Seed rewards enough skill (careful beats clumsy 56%/63%) are owner
+  questions in lab-xysk. Option (a) for Firefly Catch is in place but does not remove the opener's edge.
