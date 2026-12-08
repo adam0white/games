@@ -2682,6 +2682,53 @@ const GAMES = {
     for (let i = 0; i < 40 && !labRuns(page, 'lantern').length; i++) await sleep(100);
     const plain = labRuns(page, 'lantern')[0]; assert.ok(plain, 'an ordinary start is recorded'); assert.equal(plain.data.env.src, undefined);
   },
+  async 'lantern site mark'(page) {
+    // The site's mark under "More games" on the result card (owner's pick, 2026-12-08): the name in both languages, not on the pause card,
+    // and the card's buttons, the river-change line, the dare's name box and the end question stay on screen with it, upright and on its side.
+    const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '120', 'lantern-music': '0', 'notes.k': 'check', 'hf-lab-send-localhost': '1' };
+    const fresh = { 'hf-lab-send-localhost': '1', 'kit:ask:agent': '1', 'lantern-howto-seen': '1' };
+    const open = async (lang, entries) => {
+      await page.goto(`${base}/lantern/?lang=${lang}`); await page.evaluate(e => { localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(e)) localStorage.setItem(k, v); }, entries);
+      await page.reload(); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu');
+    };
+    const play = async () => { await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run'); await until(page, () => window.lanternState().progress > 0.012, 'some way down the river', 12000); };
+    const lose = async () => { await page.evaluate(() => { const s = window.lanternSim(); s.taken = 3; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the result card', 15000); await sleep(700); };
+    const seen = sels => page.evaluate(sels => Object.fromEntries(sels.map(s => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return [s, 'absent']; const b = e.getBoundingClientRect(); return [s, b.top >= -0.5 && b.bottom <= innerHeight + 0.5 && b.left >= -0.5 && b.right <= innerWidth + 0.5]; })), sels);
+    const wide = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('#card *')].some(e => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 0.5));
+    const all = ['#go', '#nextRiver', '#dareSend', '#resultActions > .kit-home', '#siteMark'];
+    for (const [w, h] of [[390, 844], [844, 390], [320, 568], [568, 320]]) for (const lang of ['en', 'tr']) {
+      const at = `${w}x${h} ${lang}`, roomy = (w === 390 && h === 844) || (w === 844 && h === 390);
+      await page.setViewportSize({ width: w, height: h });
+      // A lost run: the mark sits last, under "More games", in the page's language, lowercase gold italic.
+      await open(lang, returning); await play(); await lose();
+      const mark = await page.evaluate(() => { const m = document.getElementById('siteMark'), k = document.querySelector('#resultActions > .kit-home'); return { text: m.textContent, last: m === m.parentElement.lastElementChild, below: m.getBoundingClientRect().top >= k.getBoundingClientRect().bottom - 0.5, look: getComputedStyle(m).textTransform + ' ' + getComputedStyle(m).fontStyle }; });
+      assert.deepEqual(mark, { text: lang === 'tr' ? 'Cep Pikniği' : 'Pocket Picnic', last: true, below: true, look: 'lowercase italic' }, `the mark on the card (${at})`);
+      assert.equal(await wide(), false, `nothing on the card is wider than the screen (${at})`);
+      const lost = await seen(all);
+      // Every card keeps Play again, the river line and the dare on screen; where "More games" fits (the roomy sizes), the mark fits too.
+      for (const s of ['#go', '#nextRiver', '#dareSend']) assert.notEqual(lost[s], false, `${s} on screen (${at}, ${JSON.stringify(lost)})`);
+      if (roomy) assert.deepEqual([lost['#resultActions > .kit-home'], lost['#siteMark']], [true, true], `"More games" and the mark on screen (${at})`);
+      if (w === 390 && lang === 'en') await shot(page, 'site-mark-390');
+      // The dare's name box open: the box and Send stay on screen.
+      if (lost['#dareSend'] === true) {
+        await page.click('#dareSend'); await until(page, () => !document.getElementById('dareAsk').hidden, 'the name box');
+        const named = await seen(['#dareName', '#dareSend', '#go', '#resultActions > .kit-home']);
+        for (const s of ['#dareName', '#dareSend']) assert.equal(named[s], true, `${s} on screen with the name box open (${at}, ${JSON.stringify(named)})`);
+        if (roomy) assert.equal(named['#resultActions > .kit-home'], true, `"More games" on screen with the name box open (${at})`);
+      }
+      // The pause card shares the buttons' box; the mark is not on it.
+      await page.click('#go'); await until(page, () => window.lanternState().playing, 'the next run');
+      await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused');
+      assert.equal(await page.isVisible('#siteMark'), false, `no mark on the pause card (${at})`);
+      // A new browser's dawn card asks the end question: it fits on screen with the mark on the card.
+      await open(lang, fresh); await page.click('#play'); await until(page, () => window.lanternState().playing, 'a run');
+      await page.evaluate(() => { const s = window.lanternSim(); s.safe = 99; s.bonus = 1000; }); await until(page, () => window.lanternState().screen === 'card', 'dawn', 15000);
+      await until(page, () => document.querySelector('.kit-ask'), 'the question on the dawn card');
+      const asked = await page.evaluate(() => { const f = document.querySelector('.kit-ask form').getBoundingClientRect(); return { fits: f.left >= 0 && f.right <= innerWidth && f.top >= 0 && f.bottom <= innerHeight, mark: !!document.getElementById('siteMark')?.getClientRects().length }; });
+      assert.equal(asked.fits, true, `the end question fits with the mark on the card (${at})`);
+      if (w === 320 && lang === 'tr') await shot(page, 'site-mark-ask-tr-320');
+    }
+  },
   async 'lantern owner calls'(page) {
     // Owner calls (2026-12-01), NOTES.md "Owner calls (2026-12-01)": item 1 the grace after a lost heart, item 2 stat prices, the quick-death
     // refund and the same stats again, item 4 modes opening one per dawn, item 5 the flame light and its pulse for everyone. Replaces
@@ -5532,7 +5579,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern revisit', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern revisit', 'lantern site mark', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
