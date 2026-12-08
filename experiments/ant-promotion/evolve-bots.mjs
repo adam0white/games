@@ -31,7 +31,7 @@ const input = (i, seed) => ({ x: Math.sin(i / 50 + seed), y: Math.cos(i / 70), p
 const T = Object.fromEntries(MW.TRAITS.map((t, i) => [t.k, i]));
 const fill = (vals, runs = MW.GRACE) => { const M = MW.newMeadow(); M.runs = runs; for (const f of FORMS) if (f.level >= 1) { M.sp[f.name] = MW.TRAITS.map(t => vals[t.k] ?? 0); M.shown[f.name] = MW.TRAITS.map(() => 0); } return M; };
 const WORST = { grass: 1, stay: 1, lead: 1, shake: 1, wary: 1, bold: 0 }; // every trait at the bound that is hardest on the player (bold helps the player; wary cuts both ways)
-const HUNTERS = { grass: 1, stay: 1, lead: 1, shake: 1 }; // the hunters at their hardest, the prey as it was
+const HUNTERS = { grass: 1, stay: 1, lead: 1, shake: 1 }; // hunter traits at their bounds; shake also applies to prey
 
 {
   const runs = (M, n, tally) => {
@@ -81,9 +81,17 @@ function scene(L, vals, extra = {}) {
 }
 const hunterFor = F => FORMS.find(f => f.level === F.level + 1 && f.power > F.power && f.speed <= F.speed) || FORMS.find(f => f.level === F.level + 1 && f.power > F.power);
 const put = (s, f, x, y, a = Math.PI) => { const m = { id: s.nextId++, f: f.id, x, y, a, alert: false, lost: 0, timer: 9, want: a, walk: false, ph: 0 }; s.mobs.push(m); return m; };
-{ // grass: a creeper in a patch 2.6 radii from a hunter's eye is hidden from a plain hunter and seen by one that looks into grass
+{ // grass: a creeper in a patch 3.2 radii from a hunter's eye is hidden from a plain hunter and seen by one that looks into grass
   const seenBy = g => { const { s, p, F } = scene(7, { grass: g }), H = hunterFor(F); s.cover.grass.push({ x: 1000, y: 1000, r: 80, k: 0 }); const m = put(s, H, 1000 + (H.r + F.r) * 3.2, 1000); for (let i = 0; i < 30; i++) step(s, { x: 0.1, y: 0 }); return m.alert; };
   claim(!seenBy(0) && seenBy(1), 'grass: a creeper in grass at 3.2 radii is hidden from a plain hunter and seen by one that looks into grass');
+  const seenInOpen = g => {
+    const { s, F } = scene(7, { grass: g }), H = hunterFor(F);
+    const reach = H.range * sightOf(H)[0] * F.stealth + F.r;
+    const m = put(s, H, 1000 + reach * 0.95, 1000);
+    step(s, {});
+    return m.alert;
+  };
+  claim(seenInOpen(0) && seenInOpen(1), 'grass: a hunter that looks into grass sees a player at 95% of its ordinary range');
 }
 { // stay: seconds of chase before it tires
   const tiredAt = v => { const { s, p, F } = scene(7, { stay: v }); const m = put(s, hunterFor(F), 1100, 1000); m.alert = true; let t = 0; for (; t < 40 * 60 && !s.events.some(e => e.t === 'tired'); t++) { m.x = 1100; m.y = 1000; m.a = Math.PI; step(s, {}); } return t / 60; };
@@ -227,10 +235,8 @@ const BAND = [0.75, 1.15]; // stated before any evolved run was measured
   console.log(`     competent bot, highest level reached from an Ant in ${SESSION} min, mean of ${N * BLOCKS.length} seeds (deaths cost a level): plain ${base.per.toFixed(2)} (${base.died} deaths), its own meadow after ${RUNS} runs ${own.per.toFixed(2)} (${own.died}), every trait at its bound ${worst.per.toFixed(2)} (${worst.died}), hunters' traits at their bounds ${hunters.per.toFixed(2)} (${hunters.died})`);
   const k = r => r.per / base.per, inBand = r => k(r) >= BAND[0] && k(r) <= BAND[1];
   claim([own, worst].every(inBand), `clear rate stays within ${BAND[0]} to ${BAND[1]} of the plain meadow's (own: ${k(own).toFixed(2)}, every trait at its bound: ${k(worst).toFixed(2)})`);
-  // Known exception, open for the owner (lab-zuib): pooled, hunters at their bounds sit above the band (about 1.2 on main before the
-  // eaten-mob skip, 1.17 after). The band is not widened; this line reports it and fails only if it moves further out.
-  console.log(`${inBand(hunters) ? 'ok  ' : 'KNOWN'} hunters at their bounds: ${k(hunters).toFixed(2)} of the plain meadow's (band ${BAND[0]} to ${BAND[1]}; out of band is lab-zuib)`);
-  if (!quick) claim(k(hunters) <= 1.3, `hunters at their bounds stay at most 1.3 of the plain meadow's while lab-zuib is open (${k(hunters).toFixed(2)})`);
+  // Gate hunters on the pooled sample. The four-seed quick run is too noisy.
+  if (!quick) claim(inBand(hunters), `hunters at their bounds stay within ${BAND[0]} to ${BAND[1]} of the plain meadow's (${k(hunters).toFixed(2)})`);
   let least = Infinity; for (const L of [2, 6, 10, 14, 18]) for (let seed = 1; seed <= 5; seed++) least = Math.min(least, catchable(create(seed, stackAt(L), 0, SPAWN_WEIGHTS, false, null, [], { meadow: MW.makeMeadow(fill(WORST, 99)) })).length);
   claim(least >= 8, `food at the strongest corner: at least ${least} catchable animals in a fresh world (bots.mjs asks for 8)`);
 }

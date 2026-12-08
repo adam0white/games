@@ -1028,7 +1028,7 @@ Owner, 2026-12-02, on "how a top-form rival can be beaten, and whether to accept
 
 - Block-to-block spread of the hunters ratio on main alone: 1.13, 1.38, 1.14. With the skip: 1.16, 1.21, 1.14.
 - The old gate used one block (9100). It passed on main by luck and failed with the skip by 0.009. It now pools the three blocks. Own and every-trait must stay in the band (0.75 to 1.15), which was not changed.
-- **Known finding, open for the owner (lab-zuib):** pooled, hunters at their bounds let the bot climb about 1.2 times as high as the plain meadow. That is above the band, on main too. The gate prints it as KNOWN, and fails only if it passes 1.3 while lab-zuib is open.
+- **Finding (lab-zuib).** In this sweep, hunters at their bounds let the bot climb about 1.2 times as high as the plain meadow. The gate reported the exception and failed above 1.3 pending the [December 8 retune](#2026-12-08--grass-trained-hunters-see-farther).
 
 ## 2026-12-04: the player's own sight shape is removed
 
@@ -1128,3 +1128,22 @@ Strong and Sneaky picks, 60 seeds: Strong picks are level with main or better at
 `bots.mjs 6 12` stopped on "wild: careful bot still climbs (pick 0)" (median 5, floor 6) as it can on main at that size; at 10 seeds both give 6. One fixed-seed scene ("the rival met the player in both runs") moved from seed 7 to seed 10: the rival never meets that bot in 4 minutes on about a third of seeds, before and after. The practice meadow's staging removed the Komodo's prey once high-level sight was capped (the hunter was placed within 120 of it); staged animals are now kept.
 
 `bots.mjs` has a new block for hunters-get-hunted: a level 14 animal that is full and looking away takes a level 10 animal that is chasing the player, the hunter drops the player, and the page is told once. With `RESCUE.box = 0` the same scene leaves the hunter on the player. An old animal is never taken, and an animal that is not hunting the player is prey only under the old rules.
+
+## 2026-12-08 — Grass-trained hunters see farther
+
+The grass trait's maximum ordinary sight penalty fell from 12% to 2.5%. The trait still multiplies the distance at which tall grass stops hiding the player by up to 2.6. A staged hunter at 95% of ordinary sight range missed the player before and sees them now. The existing tall-grass scene still passes.
+
+The competent bot started as an Ant in Wild rules and played eight minutes per seed, reviving after each death. The pooled result uses ten seeds each from 9100, 9500 and 9900.
+
+| Meadow | Mean top level before | Mean top level after | Deaths before | Deaths after |
+| --- | --- | --- | --- | --- |
+| Plain | 8.13 | 8.13 | 39 | 39 |
+| Its own meadow after 30 runs | 8.93 | 8.93 | 42 | 42 |
+| Every trait at its bound | 8.53 | 8.60 | 53 | 51 |
+| Hunters' traits at their bounds | 9.63 | 9.10 | 45 | 44 |
+
+The hunters' ratio fell from 1.18 to 1.12. Ratios by block went from 1.07, 1.19, 1.32 to 1.01, 1.17, 1.20. The pooled hunters check now enforces the original 0.75–1.15 band. On 30 held-out seeds (blocks 11300, 11700, 12100), the plain mean was 9.50 and the hunters went from 9.77 to 10.27 (1.03 to 1.08). Hunter-cohort deaths on those seeds went from 56 to 45.
+
+The four-seed quick run's every-trait ratio was 1.00 before. Removing the penalty entirely put it at 1.22. At a 2.5% penalty it is 0.96. The quick hunters ratio went from 1.04 to 1.22. The hunters gate uses the 30-seed sample.
+
+The cached December 8 retune report matched before and after the change. It covers 35 runs in 10 sessions and four fresh first sessions from four devices, below the threshold of ten from five. The cached records predate this change. Player difficulty after the retune is unmeasured.
