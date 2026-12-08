@@ -100,7 +100,12 @@ test('suppression: cells under k merge into "(other)", which is never left under
   // Several ids on one phone are one device: below k however many ids it made.
   const onePhone = Array.from({ length: 8 }, (_, i) => run(400 + i, 400 + i, t + i * 60000, 'lantern', { w: 390 }));
   assert.equal(aggregate({ records: onePhone, since: '2026-11-15', last: '2026-11-30', k: 5 }).docs.length, 0);
-  assert.equal(K, 5);
+  assert.equal(K, 3);
+  // The default k: three browsers on three phones are kept, two are not, and three ids on one phone are not.
+  const three = Array.from({ length: 3 }, (_, i) => run(500 + i, 500 + i, t + i * 60000, 'lantern', { w: 500 + i }));
+  assert.ok(aggregate({ records: three, since: '2026-11-15', last: '2026-11-30' }).docs.some(d => d.kind === 'week'));
+  assert.equal(aggregate({ records: three.slice(0, 2), since: '2026-11-15', last: '2026-11-30' }).docs.length, 0);
+  assert.equal(aggregate({ records: onePhone.slice(0, 3), since: '2026-11-15', last: '2026-11-30' }).docs.length, 0);
 });
 
 test('no id, free text or field outside the schema reaches an aggregate', () => {
@@ -209,14 +214,14 @@ test('known devices: a loud warning before they expire, and a failure that says 
   assert.ok(![...gone.store.keys()].some(k => k.includes('agg-dry/v1/lantern')));
 });
 
-test('the aggregate cron is wired and the long-term switch ships off', () => {
+test('the aggregate cron is wired and keeping is on (the owner approved the privacy wording, 2026-12-08)', () => {
   const cfg = readFileSync(new URL('../workers/retune/wrangler.jsonc', import.meta.url), 'utf8');
   const src = readFileSync(new URL('../workers/retune/src/run.mjs', import.meta.url), 'utf8');
   const cron = /AGG_CRON = '([^']+)'/.exec(src)[1];
   assert.ok(cfg.includes(`"${cron}"`), 'AGG_CRON is a configured trigger');
   assert.doesNotMatch(cron, /^\d+ 0 /, 'not at midnight UTC');
   assert.ok(!cfg.includes(`"${cron}"]`) || cfg.includes('"23 9 */2 * *"'), 'the retune cron stays');
-  assert.match(cfg, /"AGG_LONG_TERM": "off"/);
+  assert.match(cfg, /"AGG_LONG_TERM": "on"/);
 });
 
 test('subgroup details: fresh first sessions, settings and end-question answers appear only in the total, at k or more', () => {

@@ -15,9 +15,9 @@
   // month runs on the 31st and the 1st.
   // 10:47 UTC on Tuesdays (04:47 US Central in winter): the weekly aggregates (src/index.mjs AGG_CRON must match).
   "triggers": { "crons": ["23 9 */2 * *", "47 10 * * TUE"] },
-  // "off": aggregates go to private/retune/agg-dry/ (expire at 180 days). "on" only after the owner approves the privacy
-  // wording that says aggregates are kept without a time limit (bead lab-qrhk; docs/retune.md, "Aggregates").
-  "vars": { "AGG_LONG_TERM": "off" },
+  // "on" (since 2026-12-08, after the owner approved the privacy wording; bead lab-qrhk): aggregates go to stats/v1/,
+  // kept without a time limit. "off" writes a dry run to private/retune/agg-dry/ (expires at 180 days) instead.
+  "vars": { "AGG_LONG_TERM": "on" },
   // A run reads one digest per finished day (at most 178) and the records of the last three days; a first run read
   // 5,035 records on 2026-12-08. run.mjs stops above 12,000 downloads; CPU is bounded at 5 minutes.
   "limits": { "subrequests": 70000, "cpu_ms": 300000 },
