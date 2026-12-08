@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { BANDS, CENTER, distanceAngle, expose, makePlate, optics, PLATES, RAIL, transmit, turn } from './sim.js';
 import * as bench from './bench.js';
 import { LEVELS } from './levels.js';
-import { par, search } from './solver.js';
+import { par, playPar, search } from './solver.js';
 import { dailyLevel, valid } from './daily.js';
 
 // Part 1 checks the frozen version 1 rules in sim.js, unchanged. Part 2 (after it) checks the bench the page now plays.
@@ -334,4 +334,26 @@ for (const level of LEVELS) {
 }
 assert.deepEqual(LEVELS.filter(l => !swept.includes(l.id)).map(l => l.id), [8, 11, 12, 16, 18], 'plates that resist a blind sweep');
 console.log('Blind sweep clears', swept.length, 'of', LEVELS.length, 'plates; resisted by 8, 11, 12, 16, 18');
+// Review fixes (2026-12-07).
+// A long frame is cut into 1/60 s steps: one 1.5 s or 2 s frame ends as 150 or 200 small frames do (plate 16's swing).
+for (const total of [1.5, 2]) {
+  const run = dts => { const s = bench.makeBench(LEVELS[15]); bench.setValue(s, 0, .715); const f = bench.trace(LEVELS[15], s.values);
+    for (const dt of dts) { bench.exposeFor(s, f, dt); if (s.won) break; } return [s.won, Math.round(s.charge * 1e6), Math.round(s.elapsed * 1e6)]; };
+  const one = run([total]), sixtieths = run(Array.from({ length: Math.round(total * 60) }, () => 1 / 60)), hundredths = run(Array.from({ length: Math.round(total * 100) }, () => .01));
+  assert.deepEqual(one, sixtieths, `one ${total} s frame plays as ${total * 60} frames of 1/60 s`);
+  assert.equal(one[0], hundredths[0], `one ${total} s frame and ${total * 100} frames of .01 s agree on the win`);
+  assert.ok(Math.abs(one[1] - hundredths[1]) < 3e4 && Math.abs(one[2] - hundredths[2]) < 2e4, 'and on the charge and the clock');
+}
+// Par as play judges it: plate 17 clears with the mirror alone (at .290, the grating untouched), so its par is 1.
+{ const s = bench.makeBench(LEVELS[16]); assert.equal(par(LEVELS[16], s.targets, s.start, LEVELS[16].answer).par, 2);
+  const p = playPar(LEVELS[16], s.targets, s.start, LEVELS[16].answer); assert.equal(p.par, 1, 'plate 17 is a one-turn plate');
+  const t = bench.makeBench(LEVELS[16]); p.values.forEach((v, c) => bench.setValue(t, c, v)); const f = bench.trace(LEVELS[16], t.values);
+  for (let i = 0; i < 40 && !t.won; i++) bench.expose(t, f, 1 / 60); assert.ok(t.won, 'the one-control answer wins'); }
+{ const d = dailyLevel('2026-12-08'), s = bench.makeBench(d); assert.equal(playPar(d, s.targets, s.start, d.answer).par, 1, '2026-12-08 clears with the mirror alone'); }
+// Every receiver the rules feed has a drawn ray of its colour inside it (the page draws 16 lights on a grating bench).
+{ const d = dailyLevel('2026-11-28'), s = bench.makeBench(d), v = [.2, .03];
+  const rules = bench.trace(d, v), drawn = bench.trace(d, v, bench.denseLights(16), 240);
+  const fedTargets = s.targets.filter(t => bench.fed(t, rules.rays));
+  assert.ok(fedTargets.length > 0);
+  for (const t of fedTargets) assert.ok(drawn.rays.some(r => r.angle !== null && r.band === t.band && bench.distanceAngle(r.angle, t.angle) <= t.width), 'a drawn ray reaches a fed receiver'); }
 console.log('Part 2 passed', fault ? '(fault ' + fault + ' did not break it)' : '');

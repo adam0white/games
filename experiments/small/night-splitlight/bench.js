@@ -244,3 +244,8 @@ export function expose(state, field, dt) {
     for (const target of state.targets) target.lit = true;
   }
 }
+// The page's frame step: a long frame (a stall, a slow phone) is cut into steps of at most 1/60 s, so a moving receiver
+// is checked where it is during the frame, not only where it ends, and the win is found at the step it happens in.
+export function exposeFor(state, field, dt, step = 1 / 60) {
+  while (dt > 1e-9 && state.started && !state.won) { const d = Math.min(step, dt); expose(state, field, d); dt -= d; }
+}

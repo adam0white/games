@@ -10,11 +10,16 @@ import { read, readJson, readNumber, write, writeJson } from '../../kit/save.js'
 import { screens } from '../../kit/screens.js';
 import { playZoom } from '../../kit/zoom.js';
 import { bandColour, draw, effects, receiverPoint } from './art.js';
-import { controlsOf, denseLights, expose, fed, makeBench, setValue, trace } from './bench.js';
+import { controlsOf, denseLights, exposeFor, fed, makeBench, setValue, trace } from './bench.js';
 import { current, dailyLevel, today } from './daily.js';
-const pastDay = today !== current;
+// The day of the bench on screen. A shared link (?daily&day=) opens its day; Today from the plates opens the real UTC
+// day at the moment it is pressed, so a tab left open past midnight or a shared bench never stands in for today.
+const nowDay = () => new Date().toISOString().slice(0, 10);
+let benchDay = today, pastDay = today !== current;
+// From this day the daily's par is the play rule's (solver.js playPar); days before keep the par they showed.
+const PLAY_PAR_FROM = '2026-12-10';
 import { LEVELS } from './levels.js';
-import { par as parOf } from './solver.js';
+import { par as solverPar, playPar } from './solver.js';
 import { lang } from './words.js';
 
 const { t } = lang;
@@ -78,7 +83,7 @@ const rec = home(lab('night-splitlight', { lang: lang.lang }), { back: ['#paused
 mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 let runOpen = false;
 function summary() {
-  return { level: state.id, mode, day: mode === 'daily' ? today : undefined, captured: litCount(), targets: state.targets.length,
+  return { level: state.id, mode, day: mode === 'daily' ? benchDay : undefined, captured: litCount(), targets: state.targets.length,
     seconds: Math.round(state.elapsed * 10) / 10, plate: high, turns: state.turns, par: parInfo.par };
 }
 function runEnd(outcome) {
@@ -95,7 +100,7 @@ const controlWord = ([p, dof]) => {
   if (part.kind === 'prism' && part.cut.length === 3 && part.cut[1] - part.cut[0] === 90 && level.parts.length > 1) return t('turnGlass');
   return t(CONTROL_WORD[part.kind]?.[dof] || 'turnPrism');
 };
-const dayLabel = () => { try { return new Date(today + 'T12:00:00Z').toLocaleDateString(lang.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch { return today; } };
+const dayLabel = () => { try { return new Date(benchDay + 'T12:00:00Z').toLocaleDateString(lang.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch { return benchDay; } };
 function texts() {
   lang.apply();
   document.title = t('title');
@@ -106,7 +111,7 @@ function texts() {
   el('plate-name').textContent = mode === 'daily' ? t(pastDay ? 'sharedName' : 'dailyName') : t(level.key);
   el('daily').textContent = mode === 'daily' ? t('plates') : t('today');
   el('daily').setAttribute('aria-label', el('daily').textContent);
-  el('daily').classList.toggle('done', mode !== 'daily' && dailySave()?.day === current);
+  el('daily').classList.toggle('done', mode !== 'daily' && dailySave()?.day === nowDay());
   el('dial-label').textContent = controlWord(controlsOf(level)[state.selected]);
   el('sound').textContent = audible ? t('soundOn') : t('soundOff');
   el('sound').setAttribute('aria-pressed', String(audible)); mus?.draw();
@@ -161,7 +166,7 @@ function select(i) {
   state.selected = i;
   lastKeyTurn = -1e9; // moving another part is another turn
   if (controlsOf(level).length > 1) write(key + 'parts', '1');
-  slider.value = Math.round(state.values[i] * 1000);
+  syncDial();
   el('dial-label').textContent = controlWord(controlsOf(level)[i]);
   markChips();
   redraw = true;
@@ -169,19 +174,22 @@ function select(i) {
 
 // ---------- plates ----------
 function dailySave() { const d = readJson(key + 'daily', null); return d && typeof d === 'object' ? d : null; }
-function open(next, nextMode = 'plates') {
+function open(next, nextMode = 'plates', day = nowDay()) {
   if (state) runEnd('quit');
   steering.reset();
-  gesture = null; lastKeyTurn = -Infinity;
+  gesture = null; lastKeyTurn = -Infinity; downAt = null;
   mode = nextMode;
-  level = mode === 'daily' ? dailyLevel(today) : LEVELS[next - 1];
+  if (mode === 'daily') { benchDay = day; pastDay = day !== nowDay(); }
+  level = mode === 'daily' ? dailyLevel(benchDay) : LEVELS[next - 1];
   state = makeBench(level);
   fx.sparks = []; fx.rings = []; fx.flash = 0;
-  parInfo = parOf(level, state.targets, state.start, level.answer);
+  const parRule = mode === 'daily' && benchDay < PLAY_PAR_FROM ? solverPar : playPar;
+  parInfo = parRule(level, state.targets, state.start, level.answer);
   retrace();
   reveal = 0;
   redraw = true;
-  slider.value = Math.round(state.values[0] * 1000);
+  syncDial();
+  if (el('share-text')) el('share-text').hidden = true;
   document.body.classList.toggle('guide', mode === 'plates' && state.id === 1);
   document.body.classList.toggle('daily', mode === 'daily');
   chips();
@@ -191,14 +199,18 @@ function open(next, nextMode = 'plates') {
 }
 function retrace() {
   rules = trace(level, state.values);
-  dense = trace(level, state.values, denseLights(level.parts.some(p => p.kind === 'grating') ? 15 : 25), 240);
+  // 16 and 26 lights put a drawn ray on each of the six rule bands (5k + 1 evenly spaced), so a receiver the rules feed
+  // always has a drawn ray reaching it (2026-12-07 review: with 15 a grating's blue could light a receiver unseen).
+  dense = trace(level, state.values, denseLights(level.parts.some(p => p.kind === 'grating') ? 16 : 26), 240);
 }
 function setControl(i, position) {
   if (screen !== 'play' || state.won) return;
   advance(performance.now());
-  if (state.won) return;
+  if (state.won || !Number.isFinite(position)) return;
+  // A press that moves nothing (a still mouse button, a tap at the dial's end) neither starts the clock nor the run.
+  if (state.values[i] === Math.max(0, Math.min(1, position))) return;
   const changed = setValue(state, i, position);
-  if (!runOpen && state.started) { runOpen = true; rec.start({ ...mus.snapshot(), level: state.id, mode, day: mode === 'daily' ? today : undefined }); }
+  if (!runOpen && state.started) { runOpen = true; rec.start({ ...mus.snapshot(), level: state.id, mode, day: mode === 'daily' ? benchDay : undefined }); }
   help.done();
   if (!changed) return;
   // A turn is one gesture that moves a part: a press-and-drag or tap on the dial or the bench, or a run of keys.
@@ -220,10 +232,14 @@ function setControl(i, position) {
     }
   }
   redraw = true;
-  slider.value = Math.round(state.values[state.selected] * 1000);
-  slider.setAttribute('aria-valuetext', Math.round(state.values[state.selected] * 100) + '%');
+  syncDial();
   document.body.classList.toggle('guide', mode === 'plates' && state.id === 1 && state.values[0] < .3);
   readout();
+}
+// The dial shows the selected part: its native value and the value read aloud change together.
+function syncDial() {
+  slider.value = Math.round(state.values[state.selected] * 1000);
+  slider.setAttribute('aria-valuetext', Math.round(state.values[state.selected] * 100) + '%');
 }
 const fedNow = (target, field) => fed(target, field.rays, state.elapsed);
 function tone(band, dur, vol) {
@@ -263,14 +279,14 @@ addEventListener('keydown', event => {
   event.preventDefault();
   if (screen === 'paused') resume(); else pause();
 });
-function restart(n, nextMode = mode) { open(n, nextMode); audio.unlock(); }
+function restart(n, nextMode = mode, day = benchDay) { open(n, nextMode, day); audio.unlock(); }
 el('restart').onclick = el('again').onclick = () => restart(state.id, mode);
 el('next').onclick = () => {
   if (mode === 'daily') return restart(high, 'plates');
   restart(state.id === COUNT ? 1 : state.id + 1, 'plates');
 };
 el('first').onclick = () => restart(1, 'plates');
-el('daily').onclick = () => { if (screen === 'play') restart(high, mode === 'daily' ? 'plates' : 'daily'); };
+el('daily').onclick = () => { if (screen === 'play') restart(high, mode === 'daily' ? 'plates' : 'daily', nowDay()); };
 el('sound').onclick = () => {
   audible = !audible;
   write(key + 'sound', audible ? 'on' : 'off');
@@ -280,9 +296,11 @@ el('lang').onclick = () => { lang.setLang(lang.lang() === 'tr' ? 'en' : 'tr'); t
 el('share').onclick = shareResult;
 
 // ---------- input ----------
-const openGesture = () => { gesture = { counted: false }; };
-const closeGesture = () => { gesture = null; };
-slider.addEventListener('pointerdown', () => { audio.unlock(); openGesture(); });
+// A gesture belongs to the pointer that began it: a second finger lifting does not end it (and so cannot make the
+// first finger's next movement a second turn).
+const openGesture = event => { gesture = { counted: false, id: event.pointerId }; };
+const closeGesture = event => { if (gesture && event.pointerId === gesture.id) gesture = null; };
+slider.addEventListener('pointerdown', event => { audio.unlock(); openGesture(event); });
 addEventListener('pointerup', closeGesture);
 addEventListener('pointercancel', closeGesture);
 slider.addEventListener('input', () => { audio.unlock(); setControl(state.selected, Number(slider.value) / 1000); });
@@ -310,23 +328,32 @@ canvas.addEventListener('pointerdown', event => {
   if (screen !== 'play' || !event.isPrimary || event.button !== 0) { event.stopImmediatePropagation(); return; }
   canvas.setPointerCapture(event.pointerId);
   mouseX = event.clientX;
-  downAt = { x: event.clientX, y: event.clientY, moved: false };
-  openGesture();
+  downAt = { x: event.clientX, y: event.clientY, moved: false, id: event.pointerId };
+  openGesture(event);
   audio.unlock();
 });
-canvas.addEventListener('pointermove', event => { if (downAt && Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > 6) downAt.moved = true; });
-canvas.addEventListener('pointerup', event => { if (downAt && !downAt.moved && controlsOf(level).length > 1) pickPart(event); downAt = null; });
+// The bench steers only after the press has moved past the tap distance (6 px); below it the press is a tap that picks a
+// part, and moving nothing (2026-12-07 review: a 4 px tap on the prism moved the mirror and spent a turn).
+const TAP = 6;
+canvas.addEventListener('pointermove', event => {
+  if (downAt && event.pointerId === downAt.id && !downAt.moved && Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > TAP) {
+    downAt.moved = true; // a mouse then steers from where it was pressed, a finger from its last move (aim below)
+  }
+}, true);
+canvas.addEventListener('pointerup', event => { if (downAt && event.pointerId === downAt.id) { if (!downAt.moved && controlsOf(level).length > 1) pickPart(event); downAt = null; } });
+canvas.addEventListener('pointercancel', event => { if (downAt && event.pointerId === downAt.id) downAt = null; });
 canvas.addEventListener('lostpointercapture', event => { if (event.isPrimary) steering.drop(); });
 const steering = drag(canvas, {
   playing: () => screen === 'play' && !state.won, paused: () => false, resume,
   from: () => state.values[state.selected], travel: dx => dx / (canvas.clientWidth * .7),
   aim: position => {
+    if (!downAt?.moved) { steering.rebase(); return; }
     setControl(state.selected, position);
     if (position < 0 || position > 1) steering.rebase();
   },
   settle: 0,
   mouse: event => {
-    if ((event.buttons & 1) && mouseX !== null) {
+    if ((event.buttons & 1) && mouseX !== null && downAt?.moved) {
       setControl(state.selected, state.values[state.selected] + (event.clientX - mouseX) / (canvas.clientWidth * .7));
       mouseX = event.clientX;
     }
@@ -341,6 +368,7 @@ const help = hint(document.querySelector('.cue'), {
 // ---------- drawing ----------
 new ResizeObserver(() => { redraw = true; }).observe(canvas);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+reducedMotion.addEventListener?.('change', () => { redraw = true; });
 function paint(time) {
   const scale = Math.min(devicePixelRatio || 1, 2) * canvas.clientWidth / 360;
   const w = Math.round(360 * scale), h = Math.round(400 * scale);
@@ -361,24 +389,30 @@ function finishPlate() {
   let saved = true;
   if (mode === 'daily' && !pastDay) {
     const was = dailySave();
-    const mine = { day: today, turns: state.turns, par: parInfo.par, seconds: Math.round(state.elapsed * 10) / 10 };
-    const same = was?.day === today;
-    const keep = same && was.turns <= mine.turns ? { ...was } : { ...mine };
-    keep.first = same && was.first ? was.first : same ? { turns: was.turns, seconds: was.seconds } : { turns: mine.turns, seconds: mine.seconds };
-    saved = writeJson(key + 'daily', keep);
+    const mine = { day: benchDay, turns: state.turns, par: parInfo.par, seconds: Math.round(state.elapsed * 10) / 10 };
+    const same = was?.day === benchDay;
+    // A tab opened on an earlier day never writes over a later day's result (2026-12-07 review: an old tab finished after
+    // midnight put yesterday back). A record dated after the real day (a clock set ahead) does not block today.
+    const newer = typeof was?.day === 'string' && was.day > benchDay && was.day <= nowDay();
+    if (!newer) {
+      const keep = same && was.turns <= mine.turns ? { ...was } : { ...mine };
+      keep.first = same && was.first ? was.first : same ? { turns: was.turns, seconds: was.seconds } : { turns: mine.turns, seconds: mine.seconds };
+      saved = writeJson(key + 'daily', keep);
+    }
   } else if (mode !== 'daily') {
     high = Math.max(high, lastPlate(), Math.min(COUNT, state.id + 1));
     saved = write(key + 'plate', high);
     const b = best();
-    if (!(b[state.id] > 0 && b[state.id] <= state.turns)) { b[state.id] = state.turns; writeJson(key + 'best', b); }
-    if (state.id === COUNT) write(key + 'done', '1');
+    // Every write the campaign needs counts: a lost best or a lost finish is a session-only result too (2026-12-07 review).
+    if (!(b[state.id] > 0 && b[state.id] <= state.turns)) { b[state.id] = state.turns; saved = writeJson(key + 'best', b) && saved; }
+    if (state.id === COUNT) saved = write(key + 'done', '1') && saved;
   }
   runEnd('won');
   const secs = (Math.round(state.elapsed * 10) / 10).toFixed(1);
   let line = t('resultLine', { turns: turnWords(state.turns), par: parInfo.par, secs });
   if (state.turns <= parInfo.par) line += ' · ' + t('atPar');
   const parts = [line + '.'];
-  const ds = dailySave(), bestToday = ds?.day === today ? ds.turns : undefined;
+  const ds = dailySave(), bestToday = ds?.day === benchDay ? ds.turns : undefined;
   if (mode === 'daily' && bestToday < state.turns) parts.push(t('dailyBest', { turns: turnWords(bestToday) }));
   if (!saved) parts.push(t('savedSession'));
   el('result-line').textContent = parts.join(' ');
@@ -418,12 +452,12 @@ function pips() {
 // the daily used to share the best run's turns with the replay's seconds.
 function shared() {
   const d = dailySave();
-  return d?.day === today && Number.isFinite(d.seconds) ? { turns: d.turns, secs: d.seconds } : { turns: state.turns, secs: Math.round(state.elapsed * 10) / 10 };
+  return d?.day === benchDay && Number.isFinite(d.seconds) ? { turns: d.turns, secs: d.seconds } : { turns: state.turns, secs: Math.round(state.elapsed * 10) / 10 };
 }
 function shareLine() {
   const { turns, secs } = shared();
   const bar = state.targets.map(target => target.band < 0 ? '⬜' : ['🟥', '🟧', '🟨', '🟩', '🟦', '🟪'][target.band]).join('');
-  return `${t('shareText', { day: today, turns: turnWords(turns), par: parInfo.par, secs: secs.toFixed(1) })} ${bar}`;
+  return `${t('shareText', { day: benchDay, turns: turnWords(turns), par: parInfo.par, secs: secs.toFixed(1) })} ${bar}`;
 }
 // The share picture: the solved bench as it looks now, with the day and the result under it (1080 × 1350).
 function picture() {
@@ -437,23 +471,36 @@ function picture() {
     g.fillStyle = '#f5ebd9'; g.font = '64px Georgia, serif'; g.fillText('Splitlight', 70, 1250);
     g.font = '36px ui-monospace, monospace'; g.fillStyle = '#e8c493';
     const { turns, secs } = shared();
-    g.fillText(`${today} · ${t('resultLine', { turns: turnWords(turns), par: parInfo.par, secs: secs.toFixed(1) })}`, 70, 1310);
+    g.fillText(`${benchDay} · ${t('resultLine', { turns: turnWords(turns), par: parInfo.par, secs: secs.toFixed(1) })}`, 70, 1310);
     state.targets.forEach((target, i) => { g.fillStyle = bandColour(target.band); g.beginPath(); g.arc(760 + i * 44, 1236, 16, 0, Math.PI * 2); g.fill(); });
     return new Promise(ok => c.toBlob(blob => ok(blob), 'image/png'));
   } catch { return Promise.resolve(null); }
 }
 // The link opens the same day's bench for whoever receives it.
-const shareUrl = () => withSrc(location.origin + location.pathname + '?daily&day=' + today);
+const shareUrl = () => withSrc(location.origin + location.pathname + '?daily&day=' + benchDay);
 window.splitlightShareUrl = () => shareUrl();
 async function shareResult() {
   const text = shareLine(), url = shareUrl();
-  rec.event('share', { mode, day: today });
+  rec.event('share', { mode, day: benchDay });
   try {
     const blob = await picture();
-    const file = blob && new File([blob], `splitlight-${today}.png`, { type: 'image/png' });
+    const file = blob && new File([blob], `splitlight-${benchDay}.png`, { type: 'image/png' });
     if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: `${text}\n${url}` }); return; }
   } catch (e) { if (e?.name === 'AbortError') return; }
-  if (await shareLink(url, text) === 'copied') { el('share').textContent = t('copied'); setTimeout(() => { el('share').textContent = t('share'); }, 1600); }
+  const how = await shareLink(url, text);
+  if (how === 'copied') { el('share').textContent = t('copied'); setTimeout(() => { el('share').textContent = t('share'); }, 1600); }
+  // No share sheet and no clipboard: show the text and link to copy by hand (kit/room.js answers 'shown' and shows nothing).
+  else if (how === 'shown' && !navigator.share) showShare(`${text}\n${withSrc(url)}`);
+}
+function showShare(words) {
+  let box = el('share-text');
+  if (!box) {
+    box = Object.assign(document.createElement('textarea'), { id: 'share-text', readOnly: true, rows: 3 });
+    box.style.cssText = 'display:block;width:100%;margin-top:.5em;font:inherit;font-size:.8em;background:transparent;color:inherit;border:1px solid currentColor;border-radius:4px;padding:.3em';
+    box.setAttribute('aria-label', t('share'));
+    el('result-line').after(box);
+  }
+  box.value = words; box.hidden = false; box.focus(); box.select();
 }
 
 // Integrate dwell at the previous setting before a gesture changes the optics.
@@ -468,7 +515,7 @@ function advance(now) {
   }
   if (!state.started) return;
   const before = state.targets.map(target => target.fed).join() + state.charge;
-  expose(state, rules, dt);
+  exposeFor(state, rules, dt);
   if (before !== state.targets.map(target => target.fed).join() + state.charge) { redraw = true; readout(); }
   if (state.won) finishPlate();
 }
@@ -476,17 +523,18 @@ let fxLast = performance.now();
 function frame(now) {
   stepFx(Math.min(.05, Math.max(0, (now - fxLast) / 1000))); fxLast = now;
   advance(now);
-  if (redraw || moving() || glowing()) paint(now / 1000);
+  // With reduced motion the bench is drawn at a fixed time, so a still bench is painted only when something changed.
+  if (redraw || moving() || (!reducedMotion.matches && glowing())) paint(now / 1000);
   requestAnimationFrame(frame);
 }
 // The recording notice is on the page from the first look; its switch is on the pause card.
 rec.notice(document.querySelector('.instrument'));
 rec.toggle(document.querySelector('#paused .card'));
 texts();
-open(high, new URLSearchParams(location.search).has('daily') ? 'daily' : 'plates');
+open(high, new URLSearchParams(location.search).has('daily') ? 'daily' : 'plates', today);
 paint(0);
 window.splitlightState = () => ({
-  level: state.id, mode, day: mode === 'daily' ? today : null, position: state.values[state.selected], values: state.values.slice(), selected: state.selected,
+  level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: state.values[state.selected], values: state.values.slice(), selected: state.selected,
   elapsed: state.elapsed, started: state.started, won: state.won, screen, sound: audible, turns: state.turns, par: parInfo.par, charge: state.charge,
   targets: state.targets.map(target => ({ ...target })),
 });
