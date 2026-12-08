@@ -330,13 +330,17 @@ export function readNotes(raw, known = () => true) {
     .map(s => ({ id: s.id, at: Number(s.at) || 0, about: String(s.about ?? '').slice(0, 14), picks: s.picks.filter(p => typeof p === 'string' && known(p)) }));
   return { v: NOTES_VERSION, sheets };
 }
-// The notes hold NOTES_CAP sheets; keeping one more drops the oldest. The page asks before it does (full()).
+// At the cap, only a sheet the player selected may be removed. A stale selection asks the page to offer the list again.
 export const NOTES_CAP = 30;
 export const full = notes => notes.sheets.length >= NOTES_CAP;
-export function keepSheet(notes, { id, at, about, picks }) {
+export function keepSheet(notes, { id, at, about, picks }, replaceId) {
   const sheets = notes.sheets.filter(s => s.id !== id);
-  sheets.unshift({ id, at, about, picks: picks.slice() });
-  return { v: NOTES_VERSION, sheets: sheets.slice(0, NOTES_CAP) };
+  if (sheets.length >= NOTES_CAP) {
+    const target = sheets.findIndex(s => s.id === replaceId);
+    if (target < 0) return null;
+    sheets.splice(target, 1);
+  }
+  return { v: NOTES_VERSION, sheets: [{ id, at, about, picks: picks.slice() }, ...sheets] };
 }
 // Whose sheet a kept one is about (0 or 1), for a heading when no name was given: the id ends in the viewer's seat.
 export const aboutSeat = id => { const m = /-([01])$/.exec(String(id)); return m ? 1 - Number(m[1]) : null; };

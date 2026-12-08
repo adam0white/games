@@ -306,14 +306,18 @@ await line('6. notes kept before this version still read: every old option id is
   const gone = ids.filter(id => !OPTION.get(id)?.ideas.en.length);
   assert.deepEqual(gone, []);
 });
-await line('6. full notes: Keep asks before the oldest sheet goes, and a second Keep replaces only the oldest', () => {
-  let n = real.readNotes(null);
-  for (let i = 0; i < real.NOTES_CAP; i++) n = real.keepSheet(n, { id: 's' + i, at: i, about: '', picks: ['x'] });
-  assert.ok(real.full(n) && !real.full(real.dropSheet(n, 's3')), 'full at the cap only');
-  const after = real.keepSheet(n, { id: 'new', at: 99, about: '', picks: ['x'] }).sheets.map(s => s.id);
-  assert.deepEqual([after.length, after[0], after.includes('s0'), after.includes('s1')], [real.NOTES_CAP, 'new', false, true]);
-  const main = file('./main.js'), keep = main.slice(main.indexOf("$('keep').addEventListener"), main.indexOf("$('sheetNext').addEventListener"));
-  assert.ok(/full\(latestNotes\(\)\)[^\n]*return;[\s\S]*keepSheet/.test(keep), 'the Keep button checks full() and returns before keepSheet');
+await line('6. full notes: only the selected sheet is replaced and a missing selection changes nothing', () => {
+  let notes = real.readNotes(null);
+  for (let i = 0; i < real.NOTES_CAP; i++) notes = real.keepSheet(notes, { id: 's' + i, at: i, about: '', picks: ['x'] });
+  const sheet = { id: 'new', at: 99, about: '', picks: ['x'] };
+  assert.ok(real.full(notes) && !real.full(real.dropSheet(notes, 's3')), 'full at the cap only');
+  assert.equal(real.keepSheet(notes, sheet), null, 'no replacement was selected');
+  assert.equal(real.keepSheet(notes, sheet, 'gone'), null, 'another tab already replaced the selection');
+  for (const target of notes.sheets) {
+    assert.deepEqual(real.keepSheet(notes, sheet, target.id).sheets, [sheet, ...notes.sheets.filter(s => s !== target)]);
+  }
+  const withRoom = real.dropSheet(notes, 's3');
+  assert.deepEqual(real.keepSheet(withRoom, sheet, 's2').sheets, [sheet, ...withRoom.sheets], 'room since selection: keep both');
 });
 await line('6. a kept sheet with no name is headed by the right player: the id ends in the viewer\'s seat', () => {
   assert.equal(real.aboutSeat('m1-3-0'), 1); assert.equal(real.aboutSeat('m1-3-1'), 0); assert.equal(real.aboutSeat('old'), null);
@@ -835,11 +839,13 @@ await line('15. known bad: white words on the coral main button (2.73:1) and a c
 });
 await line('15. the page: an answer card is named by its own words, not "Answer n"; no input trace; a kept note offers the second idea; Keep and Delete write first', () => {
   const main = file('./main.js');
-  assert.match(main, /c\.setAttribute\('aria-labelledby', words\.id\)/); assert.ok(!/t\('option'/.test(main), '"Answer n" is back');
+  assert.match(main, /c\.setAttribute\('aria-labelledby', words\.id\)/); assert.doesNotMatch(main, /\bt\(['"]option['"]/, '"Answer n" is back');
   assert.match(main, /lab\('pair', \{ lang, trace: false \}\)/);
   assert.match(main, /ideaItems\(s\.picks, true\)/);
   assert.ok([...OPTION.keys()].filter(id => (source(id)?.ideas?.en?.length ?? 0) > 1).length >= 43, 'the second ideas are gone');
-  assert.match(main, /const changeNotes = f => \{ const next = f\(latestNotes\(\)\); if \(!writeJson\(NOTES_KEY, next\)\) return false; notes = next; return true; \};/);
+  assert.match(main, /const storeNotes = next => \{ if \(!writeJson\(NOTES_KEY, next\)\) return false; notes = next; return true; \};/);
+  assert.match(main, /const current = latestNotes\(\)[\s\S]*?const next = keepSheet\(current,[\s\S]*?if \(!storeNotes\(next\)\)/);
+  assert.match(main, /if \(!storeNotes\(dropSheet\(latestNotes\(\), s\.id\)\)\) return notesFail\(\)/);
   for (const l of ['en', 'tr']) for (const k of ['sheet_failed', 'notes_failed', 'notes_another']) assert.ok(tables[l][k], `${l}.${k}`);
 });
 

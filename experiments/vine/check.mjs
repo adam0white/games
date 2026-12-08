@@ -132,7 +132,7 @@ try {
     await page.waitForFunction(() => window.vineState().screen === 'pause');
     const card = await page.locator('#pause .card').boundingBox();
     assert.ok(card.x >= 0 && card.x + card.width <= width + 1, `${label}: the pause card is inside the screen`);
-    for (const id of ['resume', 'restart', 'campaign', 'daily', 'endless', 'pace', 'guide', 'ink', 'sound', 'music', 'langPause']) {
+    for (const id of ['resume', 'restart', 'campaign', 'daily', 'endless', 'pace', 'guide', 'rest', 'ink', 'sound', 'music', 'langPause']) {
       const b = await page.locator('#' + id).boundingBox();
       assert.ok(b && b.height >= 43.5 && b.width >= 43.5, `${label}: #${id} is a 44 px target (${b && Math.round(b.width)}x${b && Math.round(b.height)})`);
     }
@@ -315,10 +315,16 @@ try {
     assert.ok(kept[0].unlocked === 10 && kept[0].level === 10 && kept[0].sound === false && kept[0].best === 7, 'the old key stays within its ten beds');
     assert.ok(kept[1].unlocked === 11 && kept[1].level === 11 && kept[1].stars[10] === won.stars, 'bed 11 and the stars are in the new key');
     await page.click('#next');
-    await page.click('#pauseButton'); await page.click('#pace'); await page.click('#guide'); await page.click('#daily');
+    await page.click('#pauseButton'); await page.click('#pace'); await page.click('#guide'); await page.click('#rest');
+    await page.clock.setFixedTime(new Date('2026-12-11T12:00:00'));
+    await page.click('#daily');
     await page.waitForFunction(() => window.vineState().mode === 'daily');
     s = await state(page);
-    assert.deepEqual(s.settings, { pace: 'calm', guide: 'always' }, 'the settings changed');
+    assert.deepEqual(s.settings, { pace: 'calm', guide: 'always', rest: 'long' }, 'the settings changed');
+    await page.click('#pauseButton');
+    assert.equal(await page.isDisabled('#rest'), true, 'issued dailies keep standard regrowth');
+    assert.equal(await page.textContent('#rest'), tables.en.restLocked);
+    await page.click('#resume');
     assert.ok(s.night / s.par > 1.3, 'the long night applies to the next bed');
     const day = await playBed(page, 'skilled', 5);
     await page.waitForFunction(() => window.vineState().screen === 'result');
@@ -331,7 +337,7 @@ try {
     await page.reload();
     await page.waitForFunction(() => window.vineState?.().screen === 'play');
     s = await state(page);
-    assert.deepEqual([s.level, s.unlocked, s.settings.pace, s.settings.guide], [11, 11, 'calm', 'always'], 'bed, pace and guide come back after a reload');
+    assert.deepEqual([s.level, s.unlocked, s.settings], [11, 11, { pace: 'calm', guide: 'always', rest: 'long' }], 'bed and settings come back after a reload');
     assert.equal(s.garden.stars[10], won.stars, 'stars come back after a reload');
     if (day.status === 'won') assert.equal(s.garden.daily.stars, day.stars, "tonight's stars come back after a reload");
     await page.click('#pauseButton'); await page.click('#campaign');
@@ -373,6 +379,9 @@ try {
     await page.click('#pauseButton');
     left.push(...await leftovers('pause'));
     assert.equal(await page.textContent('#pace'), tables.tr.paceBrisk);
+    assert.equal(await page.textContent('#rest'), tables.tr.restClassic);
+    await page.click('#rest');
+    assert.equal(await page.textContent('#rest'), tables.tr.restLong);
     await shot(page, 'tr-pause');
     await page.click('#resume');
     await playBed(page, 'skilled', 2);
@@ -406,7 +415,7 @@ try {
     assert.equal(await besides(), 2, 'a press on the footer is answered');
     let s = await state(page);
     assert.ok(!s.started && s.time === 0, 'presses beside the bed do not start the night');
-    await page.click('#pauseButton'); await page.mouse.click(196, 4); await page.click('#resume');
+    await page.click('#pauseButton'); await page.mouse.click(196, 4); await page.click('#rest'); await page.click('#resume');
     assert.equal(await besides(), 2, 'the pause button and the pause card are not beside the bed');
     await tap(page, { x: 180, y: 380 });
     s = await state(page);
@@ -421,6 +430,9 @@ try {
     assert.equal(run.runSource ?? run.data.runSource, 'agent', 'the check run is marked as an agent run');
     const text = JSON.stringify(run);
     assert.ok(/"pace":"brisk"/.test(text) && /"guide":"teach"/.test(text), 'the run carries the pace and guide settings');
+    assert.equal(run.data.start.rest, 'classic', 'the run started with standard regrowth');
+    assert.deepEqual(run.data.events.find(e => e.type === 'setting' && e.data.name === 'rest')?.data,
+      { name: 'rest', from: 'classic', to: 'long', def: 'classic' }, 'changing the rest records the choice for the next bed');
     assert.ok(JSON.stringify(lab.sent).includes('"beside"'), 'the press beside the bed is in the record');
     said.push(`record: beside answered twice and recorded; one won run sent to the stand-in recorder with pace and guide on it (${lab.sent.length} records)`);
     await context.close();

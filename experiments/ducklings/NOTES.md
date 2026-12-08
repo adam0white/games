@@ -403,3 +403,15 @@ Left, with reasons: the straggler on 26 can be met by waiting in the middle of i
 ### Not verified
 
 No person has played stages 25–40, today's pond, the settings or the star gates. The final postcard after stage 40 is checked by the bots' planner only (no scripted browser route reaches it). Real-phone touch, audio and performance remain unverified.
+
+
+## Endless route verification, 2026-12-08
+
+The route check records the tick when the mother passes each pad. It applies the same 60 Hz sunlight drain and refill order as the game. A pad reached on the last tick counts. Later pads give no sunlight. `ok` still reports whether the flock can cross every hazard band.
+
+| Seed 202, through y = 15 | Pads counted before → after | First missed pad before → after |
+| --- | --- | --- |
+| 10 ducklings | 4 → 1 | second → second |
+| 6 ducklings | 4 → 3 | third → fourth |
+
+The old estimate charged the mother's third pad for time the flock spent at the next band. The six-duckling route reaches that pad on both sides of the band search limit (y = 10.13 and 15). In a stationary two-duckling simulation, a refill on tick 2022 extends play through tick 2188. A refill one tick after either deadline is too late. All 24 endless bot runs kept their durations and scores.

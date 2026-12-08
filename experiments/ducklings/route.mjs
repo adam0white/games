@@ -5,7 +5,7 @@
 // duckling on her trail at its delay) stays clear until the last duckling is above the band.
 // The forward pass also keeps a clock: the earliest moment each band is cleared, so a caller can compare
 // it with the time the checkpoints give.
-import { create, endlessAhead, hitAny, moveMom, DT, GAP, R_MOM, R_DUCK, SPEED, checkGain, duskRate, ENDLESS_TIME, DUSK_ONSET } from './sim.js';
+import { create, endlessAhead, hitAny, moveMom, DT, GAP, R_MOM, R_DUCK, SPEED, checkGain, duskRate, ENDLESS_TIME } from './sim.js';
 
 const LANES = []; for (let x = 0.1; x <= 0.9001; x += 0.05) LANES.push(+x.toFixed(2));
 const PAD = 0.04; // a hazard's reach beyond its bounds: the largest hit radius plus a body, beyond what bounds() already adds
@@ -45,46 +45,66 @@ function cross(world, x, ya, yb, t0, delays) {
       if (p.y < yb) allOver = false;
       if (hitAny(world, t, p.x, p.y, R_DUCK, true)) return null;
     }
-    if (allOver) return { done: t, x: m.x };
+    if (allOver) return { done: t, x: m.x, t0, trail };
   }
   return null;
 }
 
-// Walk the pond from the start to yEnd. Returns { ok, bands: [...], fails: [...], clock } where clock is the
-// earliest time a careful player is past yEnd if they always take the first crossing that works.
+// A pad on the last tick refills before the simulation checks for dusk. A later tick never runs.
+export function checkpointsReached(arrivalTicks, n) {
+  let tick = 0, t = 0, deadline = ENDLESS_TIME, reached = 0;
+  for (const arrival of arrivalTicks) {
+    while (tick < arrival) {
+      if (t >= deadline) return reached;
+      tick++;
+      t += DT;
+      deadline -= (duskRate(t) - 1) * DT;
+    }
+    deadline += checkGain(n);
+    reached++;
+  }
+  return reached;
+}
+
+// `ok` checks the hazard bands. `checkpoints` counts pads this route can refill before dusk.
+// `dusk` is the y of the first pad missed for lack of sunlight.
 export function routeCheck(seed, { yEnd = 60, n = 6, wait = 15, step = 0.1 } = {}) {
   const s = create({ endless: true, seed });
   // grow the pond as if she swam up with a line of 4 (the generator places waiting ducklings by room left)
   while (s.top < yEnd + 2) { s.mom.y = s.top - 3; endlessAhead(s); }
   const delays = []; for (let i = 1; i <= n; i++) delays.push(i * GAP);
   const list = bands(s, 0.4, yEnd);
-  let clock = 0, x = 0.5, y = 0.35; const fails = [], times = [];
+  const cps = s.checkpoints.filter(c => c.y < yEnd), arrivalTicks = [], fails = [];
+  let clock = 0, x = 0.5, y = 0.35;
+  function crossFreeWater(untilY) {
+    while (!fails.length && cps[arrivalTicks.length]?.y < untilY) {
+      const at = clock + (cps[arrivalTicks.length].y - y) / SPEED;
+      arrivalTicks.push(Math.floor(at / DT) + 1); // the mother must be strictly past the pad
+    }
+  }
   for (const b of list) {
     const ya = b.a - 0.01, yb = b.b + 0.01;
     const world = { hazards: b.hz, rocks: s.rocks.filter(r => r.y > ya - 0.2 && r.y < yb + 0.2), reeds: s.reeds.filter(r => r.y > ya - 0.2 && r.y < yb + 0.2), gusts: b.hz.filter(h => h.kind === 'gust'), nest: null };
     // swim to the band in free water
+    crossFreeWater(ya);
     clock += Math.max(0, ya - y) / SPEED;
     let found = null;
     const lanes = [...LANES].sort((p, q) => Math.abs(p - x) - Math.abs(q - x));
     for (let dt = 0; dt <= wait && !found; dt += step) for (const lx of lanes) {
       const t0 = clock + Math.abs(lx - x) / SPEED + dt;
       const r = cross(world, lx, ya, yb, t0, delays);
-      if (r) { found = { ...r, wait: dt, lane: lx }; break; }
+      if (r) { found = r; break; }
     }
     if (!found) { fails.push({ a: +b.a.toFixed(2), b: +b.b.toFixed(2), kinds: b.hz.map(h => h.kind).join('+') }); clock += wait; y = yb; continue; }
-    times.push({ y: yb, at: found.done, wait: found.wait });
+    while (!fails.length && cps[arrivalTicks.length]?.y < yb) {
+      const pad = cps[arrivalTicks.length];
+      const firstPast = found.trail.findIndex(p => p.y > pad.y);
+      arrivalTicks.push(Math.ceil(found.t0 / DT) + firstPast);
+    }
     clock = found.done; x = found.x; y = yb;
   }
-  // time budget: does the clock stay ahead of dusk at every checkpoint with a line of n?
-  let time = ENDLESS_TIME, dusk = null; const gain = checkGain(n);
-  const cps = s.checkpoints.filter(c => c.y < yEnd);
-  for (const c of cps) {
-    const at = times.find(q => q.y >= c.y)?.at ?? clock; // first band cleared past the checkpoint: an upper bound
-    const reached = at - Math.max(0, (times.find(q => q.y >= c.y)?.y ?? c.y) - c.y) / SPEED;
-    // Integral of duskRate: ordinary seconds, then accelerating sunset after the opening.
-    const spent = reached + Math.max(0, reached - DUSK_ONSET) * (duskRate(reached) - 1) / 2;
-    if (spent > time && dusk === null) dusk = c.y;
-    time += gain;
-  }
-  return { ok: fails.length === 0, fails, bands: list.length, clock, dusk, checkpoints: cps.length };
+  crossFreeWater(yEnd);
+  const checkpoints = checkpointsReached(arrivalTicks, n);
+  const dusk = checkpoints < arrivalTicks.length ? cps[checkpoints].y : null;
+  return { ok: fails.length === 0, fails, bands: list.length, clock, dusk, checkpoints };
 }

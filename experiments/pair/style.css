@@ -35,6 +35,7 @@ button { font: inherit; font-weight: 700; color: var(--ink); background: #fff; b
 button.main { background: var(--coral); color: var(--ink); border-color: var(--coral); font-size: 1.12em; min-width: 9em; box-shadow: 0 4px 0 var(--coralDark); }
 button.main:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--coralDark); }
 button:disabled { opacity: .45; }
+#replaceSheet { display: block; font: inherit; max-width: 100%; min-height: 44px; margin: .35em auto; }
 button[hidden], [hidden] { display: none !important; }
 button.quiet { background: transparent; border-color: #f0c3b5; font-size: .88em; min-height: 44px; }
 button.link { background: none; border: none; font-size: .8em; font-weight: 600; color: var(--soft); text-decoration: underline; min-width: 0; min-height: 44px; padding: 0 .6em; }

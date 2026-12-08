@@ -83,6 +83,7 @@ const dayButton = dayShare(el('shareDay'), () => {
 const set = settings('vine', {
   pace: { values: ['brisk', 'calm'], def: 'brisk' },       // the night's length: calm is 1.3 times longer, bindweed slower
   guide: { values: ['teach', 'always', 'off'], def: 'teach' },   // the finger: while a rule is new, always, or never
+  rest: { values: ['classic', 'long'], def: 'classic' },
 }, { rec });
 let tally = null;
 const pad = stick(field, { when: () => screen === 'play' && s.status === 'growing', reach: 50, leash: 70, dead: 0.1 });
@@ -140,13 +141,13 @@ function begin(level, how = 'bed') {
   if (mode === 'endless') seed = fairSeed(sim, level, (arbourSeed + Math.imul(level, 65537)) >>> 0, mode, pace);
   // A daily keeps the day it began on: one won after midnight is still that night's glasshouse, saved and shared as it.
   if (mode === 'daily') { playDay = today(); seed = dailyBedSeed(sim, playDay); }
-  s = createBed(level, seed, mode, { pace });
+  s = createBed(level, seed, mode, { pace, rest: set.get('rest'), day: playDay });
   started = false; cuts = 0; snip = null; reveal = 0; debt = 0; lastDraw = -1;
   shown = null; g = timing(); wonAt = 0; stepsKey = ''; cueKey = '';
   lampAt = { ...s.lamp }; bits = []; trauma = 0; seen = watch();
   tally = { grips: 0, ripe: 0 };
   heardFrom = counts(s, 0);
-  rec.start({ ...set.snapshot(), look: saved.look, sound: saved.sound ? 'on' : 'off', music: musicOn ? 'on' : 'off', level, mode, endless: mode === 'endless', seed, lang: lang() });
+  rec.start({ ...set.snapshot(), rest: s.rest, look: saved.look, sound: saved.sound ? 'on' : 'off', music: musicOn ? 'on' : 'off', level, mode, endless: mode === 'endless', seed, lang: lang() });
   if (mode === 'bed' && garden.level !== level) { garden.level = level; saved.level = Math.min(level, saved.unlocked); save(); }
   const first = cue(s)?.to ?? s.window;
   el('frame').style.setProperty('--hint-left', first.x / 360 * 100 + '%');
@@ -234,6 +235,8 @@ function buttons() {
   el('music').setAttribute('aria-pressed', String(musicOn));
   setText('pace', t(set.get('pace') === 'calm' ? 'paceCalm' : 'paceBrisk'));
   setText('guide', t({ teach: 'guideTeach', always: 'guideAlways', off: 'guideOff' }[set.get('guide')]));
+  el('rest').disabled = !!s?.restLocked;
+  setText('rest', t(s?.restLocked ? 'restLocked' : set.get('rest') === 'long' ? 'restLong' : 'restClassic'));
   for (const b of el('beds').children) {
     const n = Number(b.dataset.level);
     b.disabled = n > garden.unlocked;
@@ -285,8 +288,9 @@ el('music').onclick = () => {
   write(musicKey, musicOn ? '1' : '0');
   buttons();
 };
-// A change of pace applies from the next bed; the bed in play keeps the night it started with.
+// Changes to pace and regrowth apply from the next bed.
 el('pace').onclick = () => { set.set('pace', set.get('pace') === 'brisk' ? 'calm' : 'brisk'); buttons(); };
+el('rest').onclick = () => { set.set('rest', set.get('rest') === 'classic' ? 'long' : 'classic'); buttons(); };
 el('guide').onclick = () => { const v = ['teach', 'always', 'off']; set.set('guide', v[(v.indexOf(set.get('guide')) + 1) % 3]); buttons(); };
 el('next').onclick = () => {
   if (!through()) { if (mode === 'endless') endless(); else begin(s.level, mode); }

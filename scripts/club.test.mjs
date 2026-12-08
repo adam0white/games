@@ -93,22 +93,22 @@ const words = lang => (key, vars) => { const s = TABLES[lang][key] ?? key; retur
 const ctx = { t: words('en'), num: n => new Intl.NumberFormat('en').format(n) };
 const club = { c: 'ABCDEFGH', k: KEY, n: 'Crew' };
 
-test('the card: who played, their scores best first, no places, a gentle line; names stay text', () => {
+test('the card counts members who shared a score, shows scores best first and keeps names as text', () => {
   const nasty = '<img src=x onerror=alert(1)>';
   const box = renderClub(doc, club, { name: 'River crew', members: 4, rows: [{ g: 'lantern-daily', n: 'Bo', s: 900 }, { g: 'lantern-daily', n: nasty, s: 1200 }, { g: 'sling', n: 'Zed', s: 5 }] }, ctx);
   assert.equal(byClass(box, 'club-name')[0].textContent, 'River crew');
-  assert.equal(byClass(box, 'club-who')[0].textContent, "Lantern · Today's river · 2 of 4 played today");
+  assert.equal(byClass(box, 'club-who')[0].textContent, "Lantern · Today's river · 2 of 4 shared a score today");
   assert.deepEqual(byClass(box, 'club-row').map(r => r.textContent), [`${nasty}1,200`, 'Bo900'], 'a name with markup is its own text; another game\'s rows are not shown yet');
   assert.equal(byClass(box, 'place').length, 0, 'no numbered places');
   assert.equal(byClass(box, 'club-line')[0].textContent, TABLES.en.clubSome);
   const line = info => byClass(renderClub(doc, club, info, ctx), 'club-line')[0].textContent;
   assert.equal(line({ name: 'x', members: 1, rows: [] }), TABLES.en.clubAlone);
-  assert.equal(line({ name: 'x', members: 3, rows: [] }), TABLES.en.clubNobody);
-  assert.equal(line({ name: 'x', members: 2, rows: [{ g: 'lantern-daily', n: 'A', s: 1 }, { g: 'lantern-daily', n: 'B', s: 2 }] }), TABLES.en.clubEveryone);
-  assert.equal(line({ error: 'none' }), TABLES.en.clubGone); assert.equal(line({ error: 'net' }), TABLES.en.clubOff); assert.equal(line(undefined), TABLES.en.clubOff);
+  assert.equal(line({ name: 'x', members: 3, rows: [] }), 'Nobody here has shared a score today. Everyone gets the same river.');
+  assert.equal(line({ name: 'x', members: 2, rows: [{ g: 'lantern-daily', n: 'A', s: 1 }, { g: 'lantern-daily', n: 'B', s: 2 }] }), 'Everyone here shared a score today.');
+  assert.equal(line({ error: 'none' }), 'This club has closed.'); assert.equal(line({ error: 'net' }), TABLES.en.clubOff); assert.equal(line(undefined), TABLES.en.clubOff);
   assert.equal(byClass(renderClub(doc, club, { error: 'net' }, ctx), 'club-name')[0].textContent, 'Crew', 'offline, the name this device kept');
   const tr = renderClub(doc, club, { name: 'x', members: 3, rows: [{ g: 'lantern-daily', n: 'A', s: 1 }] }, { ...ctx, t: words('tr') });
-  assert.equal(byClass(tr, 'club-who')[0].textContent, 'Fener · Günün nehri · Bugün 3 kişiden 1 kişi oynadı');
+  assert.equal(byClass(tr, 'club-who')[0].textContent, 'Fener · Günün nehri · Bugün 3 kişiden 1 kişi puan paylaştı');
 });
 
 test('a club link asks first (2026-12-01): the club\'s name as text, Join and Not now, in both languages', () => {
