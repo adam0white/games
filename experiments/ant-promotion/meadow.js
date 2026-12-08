@@ -36,7 +36,7 @@ export const TRAITS = [
 const I = Object.fromEntries(TRAITS.map((T, i) => [T.k, i]));
 // What a trait at 1 (or -1 for stay) does. The page's words and the field guide are written from these numbers.
 export const EFFECT = {
-  grass: { near: 1.6, sight: 0.12 }, // grass-hiding fails within (1 + 1.6 v) x the usual distance; sight x (1 - 0.12 v)
+  grass: { near: 1.6, sight: 0.025 }, // grass-hiding fails within (1 + 1.6 v) x the usual distance; sight x (1 - 0.025 v)
   stay: { longer: 0.5, rest: 0.8, sooner: 0.6, back: 0.4 }, // v > 0: tires 1 / (1 + 0.5 v) as fast, rests (1 + 0.8 v) as long; v < 0: tires (1 + 0.6 |v|) as fast, rests (1 - 0.4 |v|)
   lead: { secs: 0.55, close: 45 }, // aims where you will be in 0.55 v s; not within 45 of you
   shake: { faster: 0.9, slow: 0.03 }, // a stun wears off (1 + 0.9 v) as fast; speed x (1 - 0.03 v)
