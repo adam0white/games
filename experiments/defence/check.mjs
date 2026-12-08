@@ -418,6 +418,53 @@ line('12. the difficulty gradient has no problems out to wave 8 and far past it'
   assert.deepEqual(GRADE.problems([0, 1, 2, 3, 4, 5, 6, 7]), []);
   assert.deepEqual(GRADE.problems([0, 1, 2, 4, 8, 16, 32]), []);
 });
+
+// [total scheduled HP, most HP arriving in ten seconds], by wave. See NOTES.md for the sample and margin.
+const gutWaveLimits = {
+  classic:   [[80, 70], [470, 280], [340, 330], [1430, 980], [640, 490], [1590, 960], [1360, 1180], [2580, 1920]],
+  campaign:  [[80, 70], [470, 280], [320, 300], [820, 640], [570, 420], [1060, 750], [1050, 960], [1780, 1500]],
+  challenge: [[80, 70], [1530, 880], [960, 830], [2760, 2000], [1720, 1150], [3390, 2200], [2530, 2180], [3950, 2950]],
+};
+function scheduledArrivals(s) {
+  const wave = s.wave + 1;
+  s.stats.opened = 1;
+  s.next = s.tick + 1;
+  step(s);
+  assert.equal(s.wave, wave);
+  const arrivals = [...s.foes.map(f => ({ at: s.tick, hp: f.max })), ...s.queue];
+  assert.ok(arrivals.length, `wave ${wave} scheduled no arrivals`);
+  return arrivals;
+}
+function checkWaveLoad(arrivals, [maxTotal, maxPeak], label) {
+  let total = 0, peak = 0, inWindow = 0, first = 0;
+  for (const { at, hp } of arrivals) {
+    total += hp;
+    inWindow += hp;
+    while (arrivals[first].at <= at - 10 * TPS) inWindow -= arrivals[first++].hp;
+    peak = Math.max(peak, inWindow);
+  }
+  assert.ok(total <= maxTotal, `${label}: ${total.toFixed(1)} total HP exceeds ${maxTotal}`);
+  assert.ok(peak <= maxPeak, `${label}: ${peak.toFixed(1)} HP in ten seconds exceeds ${maxPeak}`);
+}
+line('12load. every Gut wave stays within its scheduled HP and ten-second arrival limits', () => {
+  for (const [mode, limits] of Object.entries(gutWaveLimits)) {
+    const rules = { classic: mode === 'classic', wild: mode === 'challenge' };
+    assert.equal(limits.length, sim.waveCount(newRun(1, rules)));
+    for (let seed = 1; seed <= 100; seed++) for (const [wave, limit] of limits.entries()) {
+      const s = newRun(seed, rules);
+      s.wave = wave;
+      checkWaveLoad(scheduledArrivals(s), limit, `${mode} Gut, wave ${wave + 1}, seed ${seed}`);
+    }
+  }
+});
+line('12load. known bad: tenfold counts breach the total cap and simultaneous arrivals breach the peak cap', () => {
+  const classic = newRun(1, { classic: true }), campaign = newRun(1);
+  classic.wave = campaign.wave = 7;
+  const tenfold = scheduledArrivals(classic).flatMap(foe => Array(10).fill(foe));
+  const simultaneous = scheduledArrivals(campaign).map(foe => ({ ...foe, at: 1 }));
+  assert.throws(() => checkWaveLoad(tenfold, gutWaveLimits.classic[7], 'classic wave 8'), /total HP exceeds/);
+  assert.throws(() => checkWaveLoad(simultaneous, gutWaveLimits.campaign[7], 'campaign wave 8'), /HP in ten seconds exceeds/);
+});
 line('12. rules and visuals agree: a pathogen is drawn smaller as its health falls', () => {
   for (const k of Object.keys(FOES)) { const f = { k, hp: FOES[k].hp, max: FOES[k].hp }, sizes = [1, 0.75, 0.5, 0.25].map(u => foeRadius({ ...f, hp: f.max * u })); for (let i = 1; i < sizes.length; i++) assert.ok(sizes[i] < sizes[i - 1], `${k} did not shrink`); }
 });

@@ -310,6 +310,12 @@ export function solvePuzzle(faces, known, puzzle, exposed = []) {
   return signed >= 0 ? signed : solveLie(faces, known, puzzle.frags, puzzle.tried);
 }
 
+// Before collection a crossed-out print can reveal the answer through its reward icons.
+export function previewDims(spot, preview = 'shown') {
+  if (preview === 'hidden' && !spot.taken && spot.puzzle?.frags.some(f => f.never)) return [];
+  return spot.dims;
+}
+
 const KINDS = [0, 1, 2, 3];
 const otherValue = (r, value) => shuffle(r, KINDS.filter(v => v !== value))[0];
 

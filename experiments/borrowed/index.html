@@ -149,7 +149,7 @@
 <script type="module">
 import {
   newRun, step, walkTo, use, ready, guess, nextChapter, consistent, tileOf, dailySeed, roleId,
-  ABILITIES, COST, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle, years,
+  ABILITIES, COST, LIFE, LEAP_TICKS, DT, FACES, wrongCost, CHAPTERS, SELF_POINTS, PICK, SHOW, pickLie, showMe, later, keepsake, solvePuzzle, years, previewDims,
 } from './sim.js';
 import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candle, flame, star, hat, tool, roundRect, INK, CREAM, GOLD, ABILITY_COLOUR } from './art.js';
 import { read, readJson, write } from '../kit/save.js';
@@ -164,7 +164,7 @@ import { langLabel } from '../kit/lang.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { settings } from '../kit/settings.js';
 import { home, homeResult } from '../kit/home.js';
-import { CASES, planOf, caseSeed, starsOf, solvedRun, nextCase, PAR } from './cases.js';
+import { CASES, planOf, caseSeed, starsOf, solvedRun, nextCase, starTargets } from './cases.js';
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -231,14 +231,19 @@ rec.end = (outcome, summary) => {
   homeResult('borrowed', won ? 'won' : outcome);
   return labRec.end(outcome, summary);
 };
-// Options (kit/settings.js): the look, the pace of a case, and pointing hands.
+// Case options and visual hints share the menu and pause panels.
 const opts = settings('borrowed', {
   look: { values: ['rain', 'clear'], def: 'rain' },
   pace: { values: ['normal', 'relaxed'], def: 'normal' },
   hints: { values: ['on', 'off'], def: 'on' },
+  preview: { values: ['shown', 'hidden'], def: 'shown' },
 }, { rec: labRec });
-const applyLook = () => { GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain'; };
-applyLook();
+let preview;
+const applyOptions = () => {
+  GLOOM = query.get('gloom') !== '0' && opts.get('look') === 'rain';
+  preview = opts.get('preview');
+};
+applyOptions();
 const hintsOn = () => opts.get('hints') === 'on';
 const notice = rec.notice($('menu').firstElementChild);
 const recordingNotice = notice?.dataset.style ? null : notice;
@@ -511,7 +516,8 @@ function powerCue(time) {
       }
     } else if (icon === 'memory') {
       g.beginPath(); g.arc(rawX, y, 11, 0, TAU); g.strokeStyle = GOOD; g.stroke();
-      kindIcon(g, s.spots.find(p => p.x === at.x && p.y === at.y).dims[0], rawX, y, 7, GOOD);
+      const dims = previewDims(at, preview);
+      if (dims.length) kindIcon(g, dims[0], rawX, y, 7, GOOD);
     } else if (icon === 'mirror') {
       abilityIcon(g, 'who', rawX, y, 15, color);
       g.beginPath(); g.moveTo(rawX + 4, y - 10); g.lineTo(rawX - 3, y - 1); g.lineTo(rawX + 2, y + 5);
@@ -1254,8 +1260,9 @@ function showEnd() {
   $('doneArt').style.height = total() === 1 ? '96px' : total() === 2 ? '150px' : '';
   $('doneStars').replaceChildren(...[0, 1, 2].map(k => { const e = document.createElement('span'); e.textContent = '★'; if (k >= stars) e.className = 'off'; return e; }));
   $('doneStars').setAttribute('aria-label', t('starsLine', { n: num(stars) }));
-  const parLine = t('parLine', { a: num(Math.ceil(PAR[0] * fullLife())), b: num(Math.ceil(PAR[1] * fullLife())) });
   if (mode === 'case') {
+    const [two, three] = starTargets(s);
+    const parLine = t('parLine', { a: num(two), b: num(three) });
     $('doneTitle').textContent = t(solvedRun(s) ? 'solved' : 'unsolved', { n: num(caseN) });
     if (lucky && s.status === 'remembered') $('doneChose').textContent = t('guessed');
     $('doneBest').textContent = details(t('caseOf', { n: num(caseN), total: num(CASES) }), parLine);
@@ -1600,7 +1607,7 @@ function orb(p, time, alpha) {
   glow.addColorStop(0, 'rgba(255,233,168,.55)'); glow.addColorStop(1, 'rgba(255,233,168,0)');
   g.fillStyle = glow; g.beginPath(); g.arc(X, Y, r * 2, 0, TAU); g.fill();
   g.beginPath(); g.arc(X, Y, r, 0, TAU); g.fillStyle = 'rgba(60,40,110,.85)'; g.fill(); g.strokeStyle = '#ffe9a8'; g.lineWidth = 2.5; g.stroke();
-  kinds(p.dims, X, Y, r * 0.95, time);
+  kinds(previewDims(p, preview), X, Y, r * 0.95, time);
   g.beginPath(); g.arc(X - r * 0.35, Y - r * 0.4, r * 0.18, 0, TAU); g.fillStyle = 'rgba(255,255,255,.5)'; g.fill();
   if (waiting(p)) unsolved(X + r * 0.85, Y - r * 0.8, time);
   g.restore();
@@ -1641,9 +1648,10 @@ function mirror(p, time) {
   if (p.taken) { g.globalAlpha = k; kinds(p.dims, X, Y, rw * 0.95, time); g.globalAlpha = 1; }
   g.restore();
   if (!p.taken) {
-    const by = Y - rh - T * 0.3, n = p.dims.length, kr = n > 2 ? T * 0.26 : T * 0.3, bw = kr * 1.05 * (n - 1) + T * 0.5;
+    const dims = previewDims(p, preview);
+    const by = Y - rh - T * 0.3, n = Math.max(1, dims.length), kr = n > 2 ? T * 0.26 : T * 0.3, bw = kr * 1.05 * (n - 1) + T * 0.5;
     g.beginPath(); roundRect(g, X - bw / 2, by - T * 0.19, bw, T * 0.38, T * 0.19); g.fillStyle = 'rgba(60,40,110,.92)'; g.fill(); g.strokeStyle = '#c39bff'; g.lineWidth = 2; g.stroke();
-    kinds(p.dims, X, by, kr, time);
+    kinds(dims, X, by, kr, time);
     if (waiting(p)) unsolved(X + bw / 2, by - T * 0.15, time);
     else badge('rewind', p.x + 0.85, p.y + 0.55, time);
   }
@@ -2363,7 +2371,7 @@ $('optsButton').addEventListener('click', () => {
   if (!open) drawGallery();
 });
 const optWords = { label: id => t('set_' + id), name: (id, v) => t('set_' + id + '_' + v), what: id => id === 'pace' ? t('paceNote') : null };
-const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: () => { applyLook(); redrawAll(); } }), opts.panel($('pauseOpts'), optWords)];
+const redraw = [opts.panel($('menuOpts'), { ...optWords, onChange: () => { applyOptions(); redrawAll(); } }), opts.panel($('pauseOpts'), { ...optWords, only: ['look', 'pace', 'hints'], onChange: () => { applyOptions(); redrawAll(); } })];
 function redrawAll() { for (const r of redraw) r(); }
 let pausedFrom = 'play';
 function pause() {
@@ -2439,7 +2447,7 @@ window.borrowedState = () => ({
   life: s ? s.life : null, years: s ? Math.max(0, Math.ceil(s.life)) : null, status: s ? s.status : null, score: s ? s.score : 0, best: save.best,
   found: s ? s.found : 0, known: s ? [...s.known] : [], memoryShowing: !!vignette,
   player: s ? { ...pt(s.px, s.py), tx: tileOf(s).x, ty: tileOf(s).y, moving: s.path.length > 0 || !!s.anim } : null,
-  spots: s ? s.spots.map(p => ({ lock: p.lock, dims: p.dims, taken: p.taken, open: p.open, tx: p.x, ty: p.y, ...pt(p.x + 0.5, p.y + 0.5) })) : [],
+  spots: s ? s.spots.map(p => ({ lock: p.lock, dims: previewDims(p, preview), taken: p.taken, open: p.open, tx: p.x, ty: p.y, ...pt(p.x + 0.5, p.y + 0.5) })) : [],
   pad: s?.pad ? { tx: s.pad.x, ty: s.pad.y, ...pt(s.pad.x + 0.5, s.pad.y + 0.5) } : null,
   ready: s ? Object.fromEntries(ABILITIES.map(a => [a.id, ready(s, a.id)])) : {},
   buttons: Object.fromEntries(bar.map(b => [b.id, centre(b)])),

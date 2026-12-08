@@ -1,5 +1,23 @@
 # Body Defense notes
 
+## Gut wave checks, 2026-12-08 (lab-039)
+
+- **F14, wave workload.** The Gut checks now cap both total starting HP and peak starting HP scheduled in any ten
+  seconds, using the actual arrivals for all eight waves in classic, campaign and challenge (check `12load`). Each cap
+  allows 5% above the largest value observed on seeds 1–50, rounded up to the next ten HP; seeds 1–100 pass. The
+  authored campaign ten-second peaks (rounded HP) are 60, 264, 286, 607, 394, 708, 906 and 1,425. Known bad cases fail:
+  classic wave 8 with ten times its counts breaks the total cap (24,482 > 2,580), and campaign wave 8 compressed into
+  ten seconds breaks the peak cap (1,688 > 1,500). No rule changed.
+- **F6, first pool.** Already done: the old Gut Marker advice had been replaced (the tutorial asks for an Eater at spot
+  2; the opening hint points to Rushers at spot 5). Over seeds 1–100 the Eater lost one or two tissue and Rushers none.
+- **F4, lower outer spots: not changed.** Fresh Rushers and Markers at Gut spots 6 and 7 sit 73.955 from the path at
+  range 72 and never fire (0/200). A trial at range 76 fixed that (200/200 hits) and left every bot's hold rate the same
+  at 40 seeds, but it made the Gut easier for unplanned play: the spread plan kept 53% of tissue instead of 44% and
+  earned Whole on 25% of seeds instead of 8% (band L2 allows 35%); at 10 seeds L2 (Whole 50%) and L11 failed, which
+  passed before. Left for the owner as a design question (lab bead), since the band says the spot is meant to be
+  weak for those kinds. Human difficulty remains unmeasured; the November 24–December 7 lab window had six runs and
+  no fresh first sessions.
+
 - 2026-12-04. The English display name is “Body Defense” from today. The slug stays `defence`. The owner said, “Body defence is pretty much ready. I think American English is defense.”
 - 2026-12-04. Body Defense is now a main-page game. The owner said, “I think it's time to move both to root, they were never short or small to begin with.”
 
