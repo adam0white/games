@@ -8,7 +8,7 @@
 //        read index.json and the week objects with Wrangler (the owner's login, in a human-framework checkout:
 //        --hf=<dir> or $HF_DIR, default ~/code/lab/hf-new). --dry reads the dry run under private/retune/agg-dry/v1/.
 //   node scripts/agg-report.mjs --survival [--cache=~/lab-mine/retune] [--to=YYYY-MM-DD]
-//        local only: build the aggregates from the retune cache at k=5 and k=3 and print how much of today's play each
+//        local only: build the aggregates from the retune cache at k=5 and k=3 (the code uses k=3) and print how much of today's play each
 //        keeps (counts only). Reads ~/lab-mine/retune/known-devices.json.
 //
 // Weeks add up for every count that is per run or per session (runs, sessions, fresh first sessions, where they end,

@@ -189,16 +189,16 @@ answered or skipped, and how each of these differs between builds and channels.
   allowlist of every field and the job writes nothing if one falls outside it; `scripts/agg.test.mjs` injects ids and
   typed sentences into every record string. Owner and tester devices (`known-devices.json`), emulated phones and agent
   runs are left out before anything is counted.
-- **Minimum group, k = 5:** a total or cell is written only when at least 5 distinct browsers and 5 distinct device
-  signatures played in it. Browsers overcount people (ids churn), signatures undercount them, so both must reach it. 5 is
-  the retune rule's device minimum and a usual small-cell threshold; 3 is too close to one person's phone, tablet and
-  laptop. Cells under k merge into one `(other)` cell; if `(other)` would still be under k, the smallest published cell
+- **Minimum group, k = 3:** a total or cell is written only when at least 3 distinct browsers and 3 distinct device
+  signatures played in it. Browsers overcount people (ids churn), signatures undercount them, so both must reach it. The
+  owner chose 3 on 2026-12-08 ("3 is fine"), after the survival numbers below; the privacy page says three browsers on
+  three devices. 5 (the retune rule's device minimum) was the drafted default. Cells under k merge into one `(other)` cell; if `(other)` would still be under k, the smallest published cell
   joins it, so no cell under k can be read off by subtracting published cells from the total. Subgroup details (above)
   are in the total only, so they cannot be differenced between cells. A period whose total is under k is not written.
   At 2026-12-08's volume (most play is the owner's and testers' devices, left out) k = 5 keeps 2 of 29 game-weeks (13% of
   the remaining runs; first-session detail in 1) and k = 3 keeps 8 (61%; detail in 5); `node scripts/agg-report.mjs
-  --survival` prints the current table from the local cache. k can be lowered later only for periods whose raw records
-  still exist (bump `ALGO`): decide before the first kit-era records expire, about 2027-05-14.
+  --survival` prints the current table from the local cache. k can be changed later only for periods whose raw records
+  still exist (bump `ALGO`; the change to 3 is `ALGO` 2).
 - **When:** 10:47 UTC on Tuesdays (`47 10 * * TUE`; 04:47 US Central in winter), in the same Worker (`AGG_CRON` in
   `workers/retune/src/run.mjs`). It reads the same digests and recent records as the report (no extra downloads after the
   first run) and writes only periods that ended at least three days ago.
@@ -206,13 +206,16 @@ answered or skipped, and how each of these differs between builds and channels.
   and the week it was observed to. A period is rewritten only from at least as many rows with the same history start: when
   rows grew, when `ALGO` went up, or during its 35-day settle window (late records, "came back after 28 days"). After the
   raw history has moved (records expiring), the history start differs and old periods are never rewritten.
-- **Where, and the switch:** the Worker variable `AGG_LONG_TERM` (`wrangler.jsonc` `vars`). It ships `"off"`: the job
+- **Where, and the switch:** the Worker variable `AGG_LONG_TERM` (`wrangler.jsonc` `vars`). It shipped `"off"`: the job
   writes a dry run to `private/retune/agg-dry/v1/` (expires at 180 days like the rest of `private/`) and its status to
   `private/retune/agg-status.json`. `"on"` writes `stats/v1/` in `hf-lab`, a prefix with no lifecycle rule (not `agg/`,
-  which human-framework uses for its own day counts). Switch it on only after the owner has approved, and human-framework
-  has deployed, privacy wording that says aggregates are kept without a time limit (human-framework PR, bead
-  lab-qrhk): set `"on"`, deploy from `main`, and check `agg-status.json` after the next Tuesday.
-  The first "on" run backfills every period whose records are still in the bucket.
+  which human-framework uses for its own day counts).
+  **Keeping is on since 2026-12-08:** the owner approved the privacy wording (aggregates kept without a time limit,
+  groups of at least three browsers on three devices; human-framework PR 204, live on /lab/privacy/ the same day; bead
+  lab-qrhk) and `"on"` was deployed from `main` that day. The first "on" run is the scheduled one on 2026-12-15 10:47
+  UTC; it backfills every period whose records are still in the bucket. Check `agg-status.json` (mode `on`, ok `true`)
+  and `node scripts/agg-report.mjs --remote` after it. Setting `"off"` again stops new writes; it does not delete
+  `stats/v1/`.
 - **Read them:** `node scripts/agg-report.mjs --remote` (or `--remote --dry`) prints a retune-style table from aggregates
   alone; `--dir=<folder>` reads a local copy. The bucket's `README.md` beside the objects says what they are.
 - **Cost per run:** the report's reads (under 1,000), one index read, and at most one write per game and changed period

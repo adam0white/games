@@ -12,11 +12,12 @@ import { BUCKETS, QUIT, addDays, dayOf, isInput, model, playEvent, stageOf, wind
 
 export const SCHEMA = 'lab-stats/1';
 // Bump when the numbers a given set of records produces change; a higher ALGO may rewrite a period (never with fewer rows).
-export const ALGO = 1;
-// The minimum group: 5 distinct browsers and 5 distinct device signatures. Browsers overcount people (ids churn) and
-// signatures undercount them (two phones of one model are one), so both must reach it. 5 matches the retune rule's
-// MIN_DEVICES and is the usual small-cell threshold; 3 is too close to one person's own phone, tablet and laptop.
-export const K = 5;
+// 2: k went from 5 to 3 (the owner, 2026-12-08).
+export const ALGO = 2;
+// The minimum group: 3 distinct browsers and 3 distinct device signatures. Browsers overcount people (ids churn) and
+// signatures undercount them (two phones of one model are one), so both must reach it. The owner chose 3 on 2026-12-08
+// ("3 is fine") over 5, which kept 2 of 29 game-weeks at that day's volume against 8 at 3.
+export const K = 3;
 // A period's numbers may still change for this many days after it ends: late records, and "came back after 28 days".
 export const SETTLE_DAYS = 35;
 
@@ -309,7 +310,7 @@ Written by the games-retune Worker (games repository, workers/retune, docs/retun
 - One per game and calendar month (<game>/month/<id>.json): distinct browsers and devices only.
 - No player, device, session or run id; no run-level rows; no free text; nothing from IP addresses; no time finer
   than the period. Owner and tester devices, emulated phones and agent runs are left out before counting.
-- Minimum group: a total or cell is kept only when at least k (5) distinct browsers and k distinct device signatures
+- Minimum group: a total or cell is kept only when at least k (3) distinct browsers and k distinct device signatures
   played in it; smaller cells are merged into "(other)" (which is itself at least k, or merged further), and a period
   whose total is below k is not written.
 - index.json lists what was written, with the source row count, used to refuse overwriting a period with less data.
