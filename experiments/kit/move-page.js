@@ -133,5 +133,12 @@ function manual() {
   status.after(button);
 }
 
-if (isOld(location.origin)) onOld().catch(error => { console.error(error); go(NEW + '/'); });
-else if (isNew(location.origin)) onNew().catch(error => { console.error(error); say(T.failed); });
+// Any failure still lands the player on the page they asked for, with their query, carrying nothing.
+const fallback = () => {
+  const h = hash();
+  if (h.has('to')) return safeTarget(h.get('to'));
+  try { const state = JSON.parse(sessionStorage.getItem(PULL) ?? 'null'); if (state?.to) return safeTarget(state.to); } catch { /* none */ }
+  return location.pathname === MOVE_PATH ? '/' : safeTarget(location.pathname + location.search + location.hash);
+};
+if (isOld(location.origin)) { const to = fallback(); onOld().catch(error => { console.error(error); go(NEW + to); }); }
+else if (isNew(location.origin)) { const to = fallback(); onNew().catch(error => { console.error(error); say(T.failed); land(NEW + to, 2500); }); }

@@ -10,7 +10,7 @@
 //   archiveNotice({ ...spec, title, closes })   the closing notice with Export and Import, at the top of the page
 //
 // The file: { format: FORMAT, game, origin, exportedAt, localStorage: { key: text }, indexedDB: { name: { version,
-// stores: { store: { keyPath, autoIncrement, records: [[key, value]] } } } } }. IndexedDB keys and values go
+// stores: { store: { keyPath, autoIncrement, indexes?: [{ name, keyPath, unique, multiEntry }], records: [[key, value]] } } } } }. IndexedDB keys and values go
 // through encode(): JSON as is, and a tagged object for what JSON cannot hold (undefined, NaN, dates, bytes, Map, Set).
 export const FORMAT = 'play-save-export/1';
 
@@ -96,11 +96,14 @@ export async function readDatabase(name) {
     const out = { version: db.version, stores: {} };
     for (const store of db.objectStoreNames) {
       const tx = db.transaction(store, 'readonly'), os = tx.objectStore(store);
+      // Indexes too (read while the transaction is open), so a database written back on another origin has the shape
+      // its game created (Unity's IDBFS indexes by timestamp).
+      const indexes = [...os.indexNames].map(name => { const ix = os.index(name); return { name, keyPath: ix.keyPath, unique: ix.unique, multiEntry: ix.multiEntry }; });
       const [keys, values] = await Promise.all([done(os.getAllKeys()), done(os.getAll())]);
       await settled(tx);
       const records = [];
       for (let i = 0; i < keys.length; i++) records.push([await encode(keys[i]), await encode(values[i])]);
-      out.stores[store] = { keyPath: os.keyPath, autoIncrement: os.autoIncrement, records };
+      out.stores[store] = { keyPath: os.keyPath, autoIncrement: os.autoIncrement, ...(indexes.length ? { indexes } : {}), records };
     }
     return out;
   } finally { db.close(); }
@@ -169,8 +172,10 @@ export async function writeDatabase(name, db) {
   const existing = await openExisting(name), at = existing?.version ?? 0; existing?.close();
   const open = indexedDB.open(name, Math.max(db.version, at) || 1);
   open.onupgradeneeded = () => {
-    for (const [store, shape] of Object.entries(db.stores))
-      if (!open.result.objectStoreNames.contains(store)) open.result.createObjectStore(store, { keyPath: shape.keyPath ?? undefined, autoIncrement: shape.autoIncrement });
+    for (const [store, shape] of Object.entries(db.stores)) {
+      const os = open.result.objectStoreNames.contains(store) ? open.transaction.objectStore(store) : open.result.createObjectStore(store, { keyPath: shape.keyPath ?? undefined, autoIncrement: shape.autoIncrement });
+      for (const ix of shape.indexes ?? []) if (!os.indexNames.contains(ix.name)) os.createIndex(ix.name, ix.keyPath, { unique: ix.unique, multiEntry: ix.multiEntry });
+    }
   };
   const handle = await done(open);
   try {

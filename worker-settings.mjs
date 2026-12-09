@@ -159,7 +159,7 @@ export const pageMoved = {
 // and xml/html. Cloudflare accepts at most 100 entries; wrangler.jsonc repeats the list and
 // scripts/worker-first.test.mjs keeps the two equal and checks each route.
 export const fileTypes = ['js', 'mjs', 'css', 'json', 'png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg', 'ico', 'glb', 'gltf', 'bin', 'gz', 'br',
-  'unityweb', 'data', 'mp3', 'ogg', 'wav', 'm4a', 'woff', 'woff2', 'ttf', 'otf', 'txt', 'webmanifest', 'map', 'mp4', 'webm', 'md', 'csv'];
+  'unityweb', 'data', 'mp3', 'ogg', 'wav', 'm4a', 'woff', 'woff2', 'ttf', 'otf', 'txt', 'webmanifest', 'map', 'mp4', 'webm', 'md', 'csv', 'pck', 'whl', 'zip'];
 export const workerFirst = ['/*', ...fileTypes.map(ext => `!/*/*.${ext}`)];
 export const assets = { notFoundHandling: 'none', runWorkerFirst: workerFirst };
 // The Analytics Engine dataset for the anonymous visit count (src/visit.mjs, scripts/referrals.mjs).

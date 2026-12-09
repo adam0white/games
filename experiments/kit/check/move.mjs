@@ -43,7 +43,7 @@ async function serve(context, phase) {
     if (origin === EVIL && url.pathname.startsWith('/move')) res = await handler.fetch(new Request(`${NEW}/move/`, { headers: req.headers() }), env);
     let body = Buffer.from(await res.arrayBuffer());
     // HTMLRewriter is not in Node: add the notice the way the Worker does.
-    if (origin !== EVIL && wantsNotice(new URL(asUrl), request, res)) body = Buffer.from(body.toString().replace('</body>', `${NOTICE_TAG}</body>`));
+    if (origin !== EVIL && wantsNotice(new URL(asUrl), request, res)) body = Buffer.concat([body, Buffer.from(NOTICE_TAG)]); // as the Worker does: at the end of the document
     const headers = Object.fromEntries(res.headers);
     if (res.status >= 300 && res.status < 400) return route.fulfill({ status: res.status, headers });
     return route.fulfill({ status: res.status, headers, body });
@@ -67,7 +67,7 @@ async function seedOld(page, extra = {}) {
       'hf-lab-kit-queue': '[{"game":"vine","t":1}]', 'notes.k': 'tester-link', 'hf-lab-feedback-name:glance': 'A Name', ...extra,
     };
     for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
-    await new Promise((res, rej) => { const o = indexedDB.open('small-works-saves-hf4', 1); o.onupgradeneeded = () => o.result.createObjectStore('saves'); o.onsuccess = () => { const tx = o.result.transaction('saves', 'readwrite'); tx.objectStore('saves').put({ cast: 'x', turn: 12 }, 'slot-1'); tx.oncomplete = () => { o.result.close(); res(); }; tx.onerror = rej; }; });
+    await new Promise((res, rej) => { const o = indexedDB.open('small-works-saves-hf4', 1); o.onupgradeneeded = () => o.result.createObjectStore('saves').createIndex('turn', 'turn'); o.onsuccess = () => { const tx = o.result.transaction('saves', 'readwrite'); tx.objectStore('saves').put({ cast: 'x', turn: 12 }, 'slot-1'); tx.oncomplete = () => { o.result.close(); res(); }; tx.onerror = rej; }; });
   }, extra);
 }
 const waitFor = async (page, origin, path, timeout = 20000) => page.waitForURL(u => u.origin === origin && u.pathname === path, { timeout });
@@ -99,6 +99,7 @@ async function run(name, browserType) {
     step('the setting holds', after.ls['kit:music'] === '0' && after.ls['lantern:set:river'] === 'classic');
     step('the lab browser id and channel tag are the same', after.ls['hf-lab-player'] === '0123456789abcdef0123456789abcdef' && after.ls['kit:src'] === 't1');
     step('the IndexedDB save arrived', after.dbs['small-works-saves-hf4']?.saves?.[0]?.turn === 12);
+    step('with its index', await page.evaluate(() => new Promise(res => { const o = indexedDB.open('small-works-saves-hf4'); o.onsuccess = () => { const ok = [...o.result.transaction('saves').objectStore('saves').indexNames].includes('turn'); o.result.close(); res(ok); }; })));
     step('the unsent lab record moved once', JSON.parse(after.ls['hf-lab-kit-queue']).length === 1);
     step('the tester link and the typed feedback name stayed behind', !('notes.k' in after.ls) && !('hf-lab-feedback-name:glance' in after.ls));
     const done = JSON.parse(after.ls['kit:move:done']);
@@ -128,6 +129,12 @@ async function run(name, browserType) {
     await at(page, `${NEW}/move/#nonce=${'f'.repeat(32)}&i=0&n=1&d=${craftedDigest}&to=%2F&c=${crafted}`);
     await page.waitForTimeout(800);
     step('an answer without this page\'s nonce writes nothing', !(await storage(page)).ls['sling-save'] && page.url() === `${NEW}/move/`);
+    // A broken answer to this browser's own request (bad digest) still lands on the page asked for, carrying nothing.
+    await at(page, `${NEW}/kit/move.js`);
+    await page.evaluate(() => sessionStorage.setItem('kit:move:pull', JSON.stringify({ nonce: 'a'.repeat(32), to: '/vine/?src=t9', parts: [] })));
+    await at(page, `${NEW}/move/#nonce=${'a'.repeat(32)}&i=0&n=1&d=${'0'.repeat(64)}&to=%2Fvine%2F%3Fsrc%3Dt9&c=${crafted}`);
+    await waitFor(page, NEW, '/vine/');
+    step('a failed move still lands on the page asked for, query kept, nothing written', page.url() === `${NEW}/vine/?src=t9` && !(await storage(page)).ls['sling-save']);
     await at(page, `${EVIL}/move/#start=1&to=%2F`);
     await page.waitForTimeout(800);
     step('the move page does nothing on a lookalike host', new URL(page.url()).origin === EVIL);

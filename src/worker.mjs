@@ -105,7 +105,8 @@ export function wantsNotice(url, request, response) {
 export const NOTICE_TAG = '<script type="module" src="/kit/moved.js"></script>';
 function withNotice(url, request, response) {
   if (!wantsNotice(url, request, response) || typeof HTMLRewriter === 'undefined') return response;
-  return new HTMLRewriter().on('body', { element(body) { body.append(NOTICE_TAG, { html: true }); } }).transform(response);
+  // At the end of the document, so a page without a literal <body> tag gets it too (the parser puts it in the body).
+  return new HTMLRewriter().onDocument({ end(end) { end.append(NOTICE_TAG, { html: true }); } }).transform(response);
 }
 
 // topLevel is the list of top-level names in dist/, from vite.config.ts. Null (Wrangler, tests) skips that check.
