@@ -8,10 +8,7 @@ import { createHandler } from '../src/worker.mjs';
 import { hostOf, pageOf, SOURCES, sourceOf, visit } from '../src/visit.mjs';
 import { archivedHosts, assets, labMoved, legacyRoutes, pageMoved, workerFirst } from '../worker-settings.mjs';
 
-// The documented matching: a pattern without * is exact, a trailing * matches the rest of the path (checked against
-// vite preview on 2026-11-30, docs/launch-readiness.md). Negative patterns are not used here.
-const matches = (pattern, path) => pattern.endsWith('*') ? path.startsWith(pattern.slice(0, -1)) : path === pattern;
-const first = path => workerFirst.some(pattern => matches(pattern, path));
+import { first } from './worker-first-match.mjs';
 
 const games = [{ source: { repository: 'https://github.com/adam0white/rope', commit: 'a'.repeat(40) }, saveSchema: 'v1', slug: 'rope', legacyOrigin: 'https://rope.adamwhite.work', redirectEnabled: true, verifiedRelease: 'b'.repeat(40) }];
 const handler = createHandler(games);
@@ -33,10 +30,15 @@ test('every path the Worker answers itself is on the worker-first list', async (
   }
 });
 
-test('plain game and kit files are served by the assets alone', () => {
-  for (const path of ['/lantern/', '/lantern/index.html', '/kit/lab.js', '/kit/visit.js', '/all/hub.js', '/all/previews/a.png', '/experiments/catalog.js', '/small/', '/rope/assets/x.js', '/lefthand/', '/alley/', '/r/x', '/rope']) {
+test('files are served by the assets alone; every page address runs the Worker (the move, bead lab-ad73)', () => {
+  for (const path of ['/kit/lab.js', '/kit/visit.js', '/kit/move.js', '/kit/move-page.js', '/all/hub.js', '/all/previews/a.png', '/experiments/catalog.js', '/rope/assets/x.js',
+    '/lantern/music.js', '/small/ring/main.js', '/lantern/release.json', '/exile/Build/x.data.unityweb', '/rope/fonts/a.woff2', '/lantern/manifest.webmanifest', '/lefthand/engine/game-0123abcd.wasm.gz']) {
     assert.ok(!first(path), `${path} should not invoke the Worker`);
   }
+  for (const path of ['/', '/lantern/', '/lantern/index.html', '/small/', '/small/ring/', '/lefthand/', '/alley/', '/rope', '/move/', '/move', '/feed.xml', '/sw.js', '/r', '/lefthand/engine/game-0123abcd.wasm'])
+    assert.ok(first(path), `${path} should run the Worker`);
+  // A sketch of the matcher's own failure: without the exclusions every file would cost an invocation.
+  assert.ok(first('/kit/lab.js', ['/*']));
 });
 
 test('the list fits the platform and other hostnames cannot be shadowed by an asset', () => {

@@ -27,7 +27,7 @@ To restore a host for the original deployment, attach it as a custom domain on t
 
 It is not a move. Browser storage is per origin, so a player's saves, settings, daily state, lab browser id and channel
 tags on one host are not seen on the other, and a person who opens both is two browsers in the lab records (records carry
-no host field). Nothing redirects from the first host to the second.
+no host field). The move from the first host to the second, with save carry-over, is below ("Moving to the second host").
 
 What the Worker does on the second host (`src/worker.mjs`, tests in `scripts/second-host.test.mjs`):
 
@@ -67,12 +67,79 @@ Also keyed to the first host (not changed; listed for the owner, bead lab-j1iv):
 - The Turnstile widget for Haul guests (`workers/crumbwar/src/turnstile.mjs` checks `play.adamwhite.work`).
 - WAF custom rule `lab_scanner_probe_paths`: since 2026-12-08 zone `pocketpicnic.party` has its own copy with the same
   expression and its own host clause (`workers/OBSERVABILITY.md` "Scanner probes"), so probes there get 403 before this Worker.
-- `games-cinderhill` accepts WebSocket upgrades only from `https://play.adamwhite.work`, so Cinderhill multiplayer is
-  refused on the second host.
-- The HF lab client (`human-framework` `packages/lab-client`) keys the recording notice, cross-game continuity and the
-  release lookup on `*.adamwhite.work` hosts. HF games served under `/<slug>/` on the second host keep working, with the
-  notice local to that host, continuity local to the game and an empty build label. HF's lab accepts records from the
-  second host (`allowedOrigin`, HF PR 208).
+- `games-cinderhill` accepted WebSocket upgrades only from `https://play.adamwhite.work`; since games PR 836 it accepts
+  exactly the two origins.
+- The HF lab client (`human-framework` `packages/lab-client`) keyed the recording notice, cross-game continuity and the
+  release lookup on `*.adamwhite.work` hosts. HF PR 209 adds the second host (exact) to the client and the site's identity
+  bridge; games pick it up with the next lab-client release and pin bump. Until then HF games under `/<slug>/` on the
+  second host keep working, with the notice local to that host, continuity local to the game and an empty build label.
+  HF's lab accepts records from the second host (`allowedOrigin`, HF PR 208).
 
-The later redirect from the first host to the second (a 302 that keeps the path and query) waits for save carry-over
-(`experiments/kit/save-export.js`) and for the end of the Lantern playtest: bead lab-ad73.
+## Moving to the second host (bead lab-ad73)
+
+Owner, 2026-12-09: carry saves over without user action, every old address through the handoff from 2026-12-12, a plain
+redirect from 2027-01-02, the first host removed on 2027-01-16. The code: `experiments/kit/move.js` (rules),
+`kit/move-page.js` (the page), `kit/moved.js` (the notice), `src/worker.mjs` (`movePhase`, `movePage`, the notice), the
+switches `handoffFrom` and `redirectFrom` in `worker-settings.mjs`.
+
+Phases on the first host (the second host is the same in all of them):
+
+| Phase | When | First host |
+| --- | --- | --- |
+| notice | until `handoffFrom` | pages as before, plus a short notice (not on Lantern, frozen) whose button carries the saves and lands on the same page on the second host |
+| handoff | from `handoffFrom` | every page address answers with the move page: it reads this origin's storage and, with no tap, carries it and lands on the same path, query and fragment on the second host; a browser with nothing new goes straight on |
+| redirect | from `redirectFrom` | every address that reaches the Worker gets a 302 to the same path and query on the second host |
+
+`/move/` is served on both hosts in every phase, until the first host is removed: after the redirect it is the only page
+that can still read the first host's storage (a player who has not moved can open `pocketpicnic.party/move/` and tap
+"Bring my saves from the old address"). Other Workers' routes on the first host (`/notes`, `/haul`, `/crumbwar`,
+`/lab-api`) are not this Worker's and are not redirected by it.
+
+**Turning it on.** The handoff is one line in `worker-settings.mjs`, then the normal deploy:
+`export const handoffFrom = '2026-12-12T00:00:00Z';` (a date in the future turns it on by itself at that time). The
+redirect is the same with `redirectFrom = '2027-01-02T00:00:00Z'`. `scripts/move.test.mjs` asserts that both ship as
+`null`; change that assertion in the same commit.
+
+**Transport.** Top-level navigations only. A hidden iframe on the other host would read an empty store in Safari
+(third-party storage is partitioned), so it is not used. The data travels in the URL fragment, which browsers never send
+to a server (no Worker, log or Cloudflare trace sees it), between the two exact origins only, and it is always pulled by
+the second host with a one-time nonce from its own sessionStorage; an answer without that nonce is refused, so a crafted
+link can neither plant data nor send it elsewhere. Sizes (measured 2026-12-09): Chromium and WebKit carry a 1.9 MB
+fragment and drop a 4 MB one, so the payload is deflated, base64url-encoded and sent in parts of 400 000 characters, one
+round trip each, up to 3.5 MB encoded; above that the largest IndexedDB databases stay behind and the page says so.
+Light play of every experiment writes under 300 characters of localStorage per game, and the seeded save formats of the
+phone check total about 1.7 KB, so a typical move is one part; a 1.07 MB test save moved in parts in 1.4 s in WebKit.
+The HF games' IndexedDB saves allow up to tens of MB by their own caps; none was measured from a real player.
+
+**Rules on arrival** (`importSite`): per game, a save already on the second host is kept and named in the report
+("newer" is judged by place: storage has no timestamps); keys a fresh visit writes (`FRESH`) do not count as a save; site
+keys are written only where absent; the lab browser id and first channel tag come from the first host so a moved
+player stays one browser, unless either side opted out of recording, which wins; unsent lab records join the second
+host's queue once each, and the first host drops its copy only after the second host confirms. Never carried: `notes.k`,
+any `*feedback-name*` key, the move's own markers. Idempotent: the first host records the digest it sent
+(`kit:move:sent`) and the second host what it did (`kit:move:done`); a repeat brings nothing new.
+
+**Routing cost.** Asset matching ignores the hostname, so the notice and the handoff need every page address to run
+the Worker on both hosts (`workerFirst` is `/*` minus file types). Files are still served by the assets alone. That is
+one invocation per page view (about as many as the visit count already makes), not one per file.
+
+**A save on both hosts.** localStorage has no times, so "newer" is decided by place: the second host's save is kept.
+The move page then lists each such game with a progress note from both saves (night, day, level, turn, round or floor
+when the save holds one, else its item count) and one button, "use the old address's save". The button pulls again
+and swaps only that game. The choice stays on `/move/` (read from `kit:move:done`) for later visits, until the old host
+is removed (2027-01-16).
+
+**Service workers.** Glance, Murmur, Pass, Rope, Stairwell and Warren register one on the first host. All six fetch
+pages from the network first, so a controlled page still reaches the Worker and the move page. The move page on the first
+host unregisters every service worker there before anything else. Their `sw.js` files are not answered by the Worker
+(files skip it, see `workerFirst`), so an unregistering `sw.js` was not used. Nothing is registered or removed on the
+second host.
+
+**First visits.** `FRESH` in `move.js` lists keys a page writes before any play (they do not count as a save);
+`FIRST_VISIT_SAVES` lists first-visit keys that do. `node experiments/kit/check/move.mjs --first-visit` loads every
+experiment once on the second host in WebKit and Chromium and fails on any other game key (34 pages, none, 2026-12-09).
+
+Checks: `scripts/move.test.mjs` (rules, switch states, routing, the choice), `experiments/kit/check/move.mjs` (WebKit and
+Chromium at 390x844, both real origins routed to this checkout: one-tap and automatic moves, a kept newer save offered
+as a choice and swapped on request, the same browser id, query kept, a second move changing nothing, a crafted answer
+and a lookalike host refused, and in Chromium a page controlled by Glance's real service worker reaching the handoff).
