@@ -755,3 +755,30 @@ is similar between games."
 - Built by the thread's own agent, no separate builder. Two other forms were mocked and not built: the page as it
   was, and the Today row as one line above the card. This one was taken because it is the only one of the three that
   keeps the order the owner named (card, strip, daily). Held by a check in kit/check/pages.mjs (390 by 664).
+
+## The page remembers this browser (2026-12-09, lab-72tc)
+
+No account and no id: everything is read from this browser's storage and nothing is sent.
+
+- **Continue row** (`#since` / `#cont`, hub.js `drawSince`, experiments/all/played.js). Up to four games this browser
+  has played, most recent first, each a link to the game (with `?lang=tr` from the Turkish page). On a phone it is one
+  row of 44 px pills under the title, scrolling sideways; from 700 px it sits beside the title and costs the Trailer no
+  height. A first visit, blocked storage and unreadable saves get the page as before: `#since` is hidden.
+- **Evidence and order.** `hub:results` (kit/home.js, has `at`), `hub:opened` (a time), and each main game's own save
+  (no time, except Intern's). Timed games first, newest first; then games known only by a save, in catalog order.
+  Each reader names the writer's file and line in played.js. Lantern is only read (frozen for its playtest). Exile
+  (Unity, IndexedDB), Haul and Crumbwar (another origin for now) are known only by a press on this page.
+- **Keys.** `hub:opened` already existed: the small games' home writes `{ <slug>: 'YYYY-MM-DD' }` (small/marks.js).
+  The root page adds to the same object and never rewrites other entries: a main game gets the time in ms, a small
+  game the home's own day form. `hub:seen` is `{ at, prev }` (ms): a load more than six hours after `at` moves `at` to
+  `prev`. When NEWS (today/news.js) has entries newer than `prev`, one line names the newest, with "+N more".
+- **Today link.** Under 700 px `#todayTop` reads "Dailies: 2 of 3 done →" once this browser has played a daily,
+  counted over the same chips `pickChips` gives the Today row; a browser that never played one keeps "Today's
+  dailies →". The words are short so the line stays one line at 320 px with a filter on, in both languages.
+- **No streak** (owner, 2026-11-30: no streaks, notifications or attention hooks). Nothing counts visits or days; the
+  only stored times are `hub:seen`'s two and the press times in `hub:opened`.
+- **First screen.** In the phone band (650 to 840 px high) the Trailer's picture floor drops from 232 to 200 px while
+  the row shows, so the Today row stays on the first screen (375 by 667: 204 px picture, Today row bottom 661). The
+  news line, when shown, still pushes the Today row 34 px below there.
+- Checks: scripts/root-return.test.mjs (Node) and `root return` in kit/check/pages.mjs (WebKit and Chromium). The new
+  Turkish (Devam et, Yeni, Bugün: n/m oynandı) has not been read by a native speaker.

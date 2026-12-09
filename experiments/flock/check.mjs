@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { leftEdge, rightEdge } from './sim.js';
 import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
+import { assertTomorrow } from '../kit/check/tomorrow.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const notesButton = resolve(root, '../workers/feedback/public/notes/button.js');
@@ -665,6 +666,7 @@ async function valleyChecks(page, name) {
   await page.waitForFunction(x => Math.abs(window.flockState().game.dog.x - x) > 15, game.dog.x);
 
   const outrunLesson = await finishLesson(page, input);
+  await assertTomorrow(page, false);
   assert.equal(await page.evaluate(() => localStorage.getItem('night-flock-2:hint-outrun')), '1',
     'gathering the bellwether marks the lesson completed');
 
@@ -1272,6 +1274,7 @@ async function run({ name, engine, device }) {
     const dailyResult = await finishLesson(page, await steering(page, name));
     assert.equal(dailyResult.home, daily.game.sheep.length);
     assert.ok(await page.locator('#shareDay').isVisible(), 'Share today on the daily end card');
+    await assertTomorrow(page, true);
     // Each time says what it measures, and each star says what earns it (2026-11-30: "59.5 s / 19 s par" beside a 1∶11 clock).
     const end = (await state(page)).game, took = end.time.toFixed(1), left = Math.max(0, Math.ceil(end.limit - end.time));
     assert.match(await page.locator('#end-score').textContent(), new RegExp(` · Took ${took.replace('.', '\\.')} s · ${Math.floor(left / 60)}∶${String(left % 60).padStart(2, '0')} until dark$`), 'the time taken and the time until dark (the round clock) are named');

@@ -204,6 +204,7 @@ import { screens } from '../kit/screens.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { lab, agentRun } from '../kit/lab.js';
 import { home } from '../kit/home.js';
+import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { langLabel } from '../kit/lang.js';
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
@@ -1408,6 +1409,7 @@ function resultWords() {
   }
   week();
   dayButton.show(mode === 'daily' && !practice());
+  tomorrow('#done .result-body > div', { on: mode === 'daily' && !practice(), zone: 'local', day: dailyKey ?? '', lang });
   $('doneLine').replaceChildren(...lines);
   const pay = $('payoff');
   pay.hidden = !payoff;

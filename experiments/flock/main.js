@@ -12,6 +12,7 @@ import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
 import { lab } from '../kit/lab.js';
 import { home } from '../kit/home.js';
+import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { cue, steerable } from './teach.js';
@@ -314,6 +315,7 @@ function renderEnd() {
   el('next').textContent = t(mode === 'endless' ? 'nextFlock' : mode === 'daily' ? 'toCampaign' : level === LIMIT_LEVEL ? 'endless' : 'next');
   el('retry').textContent = t(mode === 'endless' ? 'newCount' : 'again');
   dayButton.show(mode === 'daily');
+  tomorrow('#end .card', { on: mode === 'daily', zone: 'utc', day: dailyDate, lang });
 }
 function chime(notes, gap = 110) {
   notes.forEach((note, index) => setTimeout(() => { if (screen === 'end') audio.tone(note, .3, .04, 'sine', 12); }, index * gap));

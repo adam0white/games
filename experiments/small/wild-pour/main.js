@@ -8,6 +8,7 @@ import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
+import { tomorrow } from '../../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { dayCard } from '../../kit/daycard.js';
 import { dayShare } from '../../kit/share.js';
 import { liquidSurface } from './liquid.js';
@@ -327,6 +328,7 @@ function showEnd() {
   $('next').style.display = !daily && s.won && lvl < LEVELS ? '' : 'none';
   $('retry').classList.toggle('main', !s.won || lvl === LEVELS);
   dayButton.show(!!daily);
+  tomorrow('#end .card', { on: !!daily, zone: 'utc', day: daily?.day ?? '', lang });
 }
 function again() { start(lvl, daily); }
 

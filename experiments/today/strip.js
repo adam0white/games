@@ -11,7 +11,14 @@ import { today as dailiesNow, dailyDateKey, utcDay, utcDate, withLang } from './
 import { model, fetchPulse, el } from './pulse.js';
 import { artFrame, fillArt } from './art.js';
 
-const { t, lang, setLang } = words(TABLES);
+// The words of the one-line way to /today/ when this browser has played a daily (topLine, below). They live here, not in
+// words.js, because only this row says them. The Turkish has not been read by a native speaker.
+export const TOP = {
+  // Short, so the line stays one line beside the games' count at 320 px with a filter on, in both languages (pages.mjs today).
+  en: { topSome: 'Dailies: {n} of {of} done', topAll: 'Dailies: all done' },
+  tr: { topSome: 'Bugün: {n}/{of} oynandı', topAll: 'Bugün: hepsi oynandı' },
+};
+const { t, lang, setLang } = words({ en: { ...TABLES.en, ...TOP.en }, tr: { ...TABLES.tr, ...TOP.tr } });
 const box = typeof document === 'undefined' ? null : document.getElementById('today');
 // The one-line way to /today/ on a phone's first screen, beside the games' count (all/index.html #todayTop).
 const top = typeof document === 'undefined' ? null : document.getElementById('todayTop');
@@ -23,6 +30,16 @@ export function pickChips(state, n = 3) {
   const first = open.filter(d => d.slug === 'lantern'), played = open.filter(d => d.slug !== 'lantern' && (d.done || d.days.length));
   const rest = open.filter(d => !first.includes(d) && !played.includes(d));
   return [...first, ...played, ...rest].slice(0, n);
+}
+
+// The one-line way to /today/ on a phone's first screen (#todayTop). A browser that has played a daily (done today, or a
+// result on another day) sees how many of the row's dailies it has done today: the same chips pickChips gives the row, so
+// the count matches the ✓ marks. A browser that never played one keeps the plain words. No streak, no day count.
+export function topLine(state, chips, tr) {
+  const ever = state.some(d => d.done || d.days?.length);
+  if (!ever || !chips.length) return tr('dailies') + ' →';
+  const n = chips.filter(d => d.done).length;
+  return (n === chips.length ? tr('topAll') : tr('topSome', { n, of: chips.length })) + ' →';
 }
 
 export function stripLine(p, tr, num) {
@@ -42,7 +59,8 @@ function draw() {
   const date = utcDate(lang(), { weekday: 'short', day: 'numeric', month: 'short' });
   const head = el(document, 'span', 'ts-head'); head.append(el(document, 'b', null, t('title')), el(document, 'span', 'ts-date', date));
   const chips = el(document, 'span', 'ts-chips');
-  for (const d of pickChips(dailiesNow({ json: k => readJson(k, null) }, now))) {
+  const state = dailiesNow({ json: k => readJson(k, null) }, now), picked = pickChips(state);
+  for (const d of picked) {
     const c = el(document, 'span', 'ts-chip' + (d.done ? ' done' : ''));
     // The game's small drawing (today/art.js): a picture only, so the chip's words stay what a screen reader hears.
     c.append(artFrame(document, d.slug, 'chip-art'));
@@ -58,7 +76,7 @@ function draw() {
   box.setAttribute('href', withLang('/today/', lang()));
   // The drawings after the first paint: the Trailer's picture comes first.
   setTimeout(() => fillArt(box), 300);
-  if (top) { top.textContent = t('dailies') + ' →'; top.setAttribute('href', withLang('/today/', lang())); }
+  if (top) { top.textContent = topLine(state, picked, t); top.setAttribute('href', withLang('/today/', lang())); }
 }
 // A page kept open (or brought back) past midnight UTC asks for the new day's pulse.
 function loadPulse() {

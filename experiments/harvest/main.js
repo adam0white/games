@@ -10,6 +10,7 @@ import { t, lang, apply, setLang } from './words.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
+import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
@@ -325,6 +326,7 @@ function endText() {
   $('endTip').textContent = canBuy() ? t('canBuy') : !won && set.get('pace') !== 'calm' && r.why !== 'stopped' ? t('tryCalm') : '';
   $('again').textContent = won ? t('again') : t('tryAgain');
   dayButton.show(daily);
+  tomorrow('#end .card', { on: daily, zone: 'utc', day: today, lang });
 }
 function endCard() {
   const r = s.result, won = r.passed;

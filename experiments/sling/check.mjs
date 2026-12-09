@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { LEVELS, level, daily, solve } from './sim.js';
 import { judge } from './proof.mjs';
 import { ROUTES } from './routes.js';
+import { assertTomorrow } from '../kit/check/tomorrow.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.SHOTS || '/private/tmp/sling-check/screenshots';
@@ -156,7 +157,7 @@ async function run(test, phone) {
   for (const sel of ['#doneTitle', '#stars', '#next', '#again', '#doneMenu']) assert.ok(await fits(page, sel), `${sel} is on screen on the end card`);
   await shot(page, phone, '04-first-won');
   assert.equal(requests.length, 0, 'a garden never touches the daily board');
-  assert.ok(await page.isHidden('#shareDay') && await page.isHidden('#toToday'), 'Share today and Back to Today are for today\'s garden only');
+  assert.ok(await page.isHidden('#shareDay'), 'Share today is for today\'s garden only'); await assertTomorrow(page, false);
 
   // Something new by garden 3: the pod. One seed on it blooms several patches.
   await page.click('#next');
@@ -227,7 +228,8 @@ async function run(test, phone) {
   // Share today (kit/daycard.js): with no share sheet the card is copied; it holds the stars, never the seeds or throws.
   assert.equal(await page.textContent('#doneKicker'), `TODAY · ${DATE}`);
   assert.equal(await page.textContent('#shareDay'), 'Share today'); assert.ok(await fits(page, '#shareDay'), 'Share today is on screen');
-  assert.equal(await page.getAttribute('#toToday', 'href'), '/today/'); assert.equal(await page.textContent('#toToday'), 'Back to Today'); assert.ok(await page.isVisible('#toToday'));
+  // The one way on to /today/ (kit/tomorrow.js), with the time to the next garden; it replaced "Back to Today" on 2026-12-09.
+  await assertTomorrow(page, true);
   await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
   const beforeCard = requests.length;
   await page.click('#shareDay'); await until(page, () => window.copied, 'the day card is copied');

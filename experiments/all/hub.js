@@ -19,7 +19,11 @@ import { SMALL } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
 import { langAsk } from '/kit/lang.js';
+import { read, readJson, writeJson } from '/kit/save.js';
+import { NEWS } from '/today/news.js';
+import { artFrame, fillArt } from '/today/art.js';
 import { siteName } from './site.js';
+import { playedGames, openedNext, seenNext, newsSince, OPENED, SEEN } from './played.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
 const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'intern']);
@@ -56,6 +60,7 @@ const W = words({
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', chapters7: 'Seven chapters', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
     about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
+    cont: 'Continue', contAria: 'Games played on this device', newSince: 'New:', newMore: '+{n} more',
     langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
   tr: {
@@ -70,6 +75,8 @@ const W = words({
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', chapters7: 'Yedi bölüm', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
     about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
+    // The Continue row and the line about what is new (2026-12-09): this Turkish has not been read by a native speaker.
+    cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', newSince: 'Yeni:', newMore: '+{n} daha',
     langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
   },
 });
@@ -204,6 +211,7 @@ let live = null, hot = null, hotBy = null; const seen = new Set();
 // past the cards, with the finger or with a mouse wheel under a still pointer, fetches nothing.
 const KEYS = 200, MOUSE = 200, DWELL = 400, REST = 300;
 const roomy = matchMedia('(min-width: 700px)');
+const band = matchMedia('(max-width: 699px) and (min-height: 650px) and (max-height: 840px)'); // as in hub.css and today/strip.css
 let ask = null; // the loop being fetched: { box, abort }
 function play(box) {
   if (box === live) return;
@@ -387,13 +395,19 @@ const LOOKS = {
       const today = document.getElementById('today'); // on a phone too since 2026-12-04, so the dailies start on the first screen
       const todayRoom = today ? today.offsetHeight + parseFloat(getComputedStyle(today).marginTop) + 4 : 0;
       const stripRoom = dots.offsetHeight + parseFloat(getComputedStyle(dots).marginTop) + 4;
-      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(innerHeight < 500 ? 150 : 232, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
+      // A phone with its browser bars showing (the band where the Today row is one line, today/strip.css) that also shows
+      // the Continue row: a lower floor, 200 px, so the Today row stays on the first screen too (at 375 by 667 the row
+      // needs 22 px of the picture's 232).
+      const floor = innerHeight < 500 ? 150 : band.matches && document.getElementById('since')?.hidden === false ? 200 : 232;
+      wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(floor, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
     let refit = 0; const resized = () => { fit(); cancelAnimationFrame(refit); refit = requestAnimationFrame(fit); };
     addEventListener('resize', resized);
     // The Today row fills in after the page draws (today/strip.js): the picture gives up the row's height when it does.
     const todayBox = document.getElementById('today'), todaySize = todayBox && 'ResizeObserver' in window ? new ResizeObserver(() => fit()) : null; todaySize?.observe(todayBox);
+    // The Continue row above the Trailer comes or goes on a return from a game (drawSince): the picture follows, so Play stays on the first screen.
+    const sinceBox = document.getElementById('since'); if (sinceBox) todaySize?.observe(sinceBox);
     // The Today row can grow a line when its pulse arrives or the language changes; the picture follows.
     let todayH = 0; const rowSeen = new ResizeObserver(([e]) => { const h = Math.round(e.contentRect.height); if (h !== todayH) { todayH = h; if (roomy.matches) fit(); } });
     const todayRow = document.getElementById('today'); if (todayRow) rowSeen.observe(todayRow);
@@ -457,6 +471,62 @@ const mosaic = new IntersectionObserver(async entries => {
   } catch { /* the card reads fine without its drawings */ }
 }, { rootMargin: '300px' });
 
+// ---------- what this browser has played, and what is new since its last visit ----------
+// played.js reads the saves; nothing leaves the browser and there is no account. A fresh browser, and one whose storage
+// is blocked or unreadable, gets the page as it was: #since stays hidden and takes no room. No streak, no visit count
+// and no list of days (owner, 2026-11-30): the page keeps hub:seen { at, prev } and hub:opened, nothing more.
+const store = { text: k => read(k), json: k => readJson(k, null) };
+// Every game the page can name, main games first, then the small games, in catalog order.
+const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug)).map(s => s.slug));
+const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => smallOnly.has(s.slug)).map(s => ({ slug: s.slug }))];
+const knownSlugs = known.map(g => g.slug);
+let visit = {}; // this visit's hub:seen record: { at, prev? }
+function noteVisit() {
+  try { const next = seenNext(readJson(SEEN, null), Date.now()); visit = next.record; if (next.write) writeJson(SEEN, next.record); } catch { visit = {}; }
+}
+// A link to a page that reads ?lang=, from the Turkish page: news hrefs can carry a query already (?daily=1).
+const langHref = href => (tr() ? href + (href.includes('?') ? '&' : '?') + 'lang=tr' : href);
+function drawSince() {
+  const box = $('since'), list = $('contList'), row = $('cont'), news = $('news');
+  if (!box || !list || !row || !news) return; // an index.html from before the row: the page as it was
+  let picked = []; try { picked = playedGames(store, known); } catch { /* reads as a fresh browser */ }
+  list.replaceChildren(); let art = false;
+  for (const { slug } of picked) {
+    const main = games.find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
+    if (!main && !small) continue;
+    // The same address the game's card uses (Crumbwar's Feast), in the page's language.
+    const a = el('a', 'cont-game'); a.dataset.slug = slug; a.href = (main ? main.play || main.href : small.href) + langQuery();
+    let pic;
+    if (main?.has) { pic = el('span', 'cont-pic'); pic.setAttribute('aria-hidden', 'true'); pic.style.backgroundImage = `url(/all/previews/${slug}-s.webp)`; }
+    else { pic = artFrame(document, slug, 'cont-pic'); art = true; } // a small game's own drawing (small/art.js), after the first paint
+    a.append(pic, el('span', 'cont-name', main ? nameOf(main) : (tr() && small.name?.tr) || small.name?.en || slug));
+    list.append(a);
+  }
+  row.hidden = !list.children.length;
+  // One quiet line when something on /today/'s "What changed lately" list is newer than the last visit.
+  const fresh = newsSince(NEWS, visit.prev);
+  news.replaceChildren();
+  if (fresh) {
+    const e = fresh.entry, a = el('a', 'news-link', (tr() && e.title?.tr) || e.title?.en || ''); a.href = langHref(e.href || '/today/');
+    news.append(el('span', 'news-h', t('newSince')), ' ', a);
+    if (fresh.more) { const m = el('a', 'news-more', t('newMore', { n: fresh.more })); m.href = langHref('/today/'); news.append(' · ', m); }
+  }
+  news.hidden = !fresh;
+  box.hidden = row.hidden && news.hidden;
+  if (art) setTimeout(() => fillArt(list), 300);
+}
+// A press on a game link (a card, a Trailer slide, the Continue row) keeps when it was pressed in hub:opened: the only
+// evidence for the games served from another origin (Haul, Crumbwar) and for Exile. A swipe's cancelled click is not a press.
+document.addEventListener('click', e => {
+  if (e.defaultPrevented) return;
+  const a = e.target?.closest?.('a[data-slug]'); if (!a) return;
+  try { const next = openedNext(readJson(OPENED, null), a.dataset.slug, { now: Date.now(), small: smallOnly.has(a.dataset.slug), slugs: knownSlugs }); if (next) writeJson(OPENED, next); } catch { /* storage blocked: nothing kept */ }
+});
+// Back from a game usually brings the page out of the back-forward cache without running this script again; the row and
+// the visit are read again then, and when a tab kept in the background comes back into view.
+const again = () => { noteVisit(); drawSince(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
+
 // ---------- the controls ----------
 // Two switches side by side above the games, in one style: List (pressed: the list; not pressed: the Trailer) and Motion
 // (pressed: the previews move). They are changed in place, so the keyboard keeps its place.
@@ -487,20 +557,22 @@ function text() {
   b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', `${t('langCode')} · ${t('langTo')}`); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
   $('who').setAttribute('aria-label', t('whoLabel'));
   langMore?.relabel();
-  drawView(); drawMotion(); drawWho(); more(); draw();
+  // The Continue row before the games: the Trailer's picture is sized from where the Trailer starts (fit()).
+  drawView(); drawMotion(); drawWho(); more(); drawSince(); draw();
 }
 $('lang').addEventListener('click', () => {
   W.setLang(tr() ? 'en' : 'tr'); address(); text();
 });
 // Beside the language button, a smaller "+": request another language (kit/lang.js). The button itself stays one tap.
 const langMore = langAsk($('lang'), { lang: W.lang });
-text(); mosaic.observe($('small'));
+noteVisit(); text(); mosaic.observe($('small'));
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
 addEventListener('pageshow', e => {
   if (!e.persisted) return;
+  again();
   let saved = null; try { saved = localStorage.getItem('kit:lang'); } catch { /* storage blocked: the language holds */ }
   if (saved && saved !== W.lang() && W.setLang(saved) === saved) { address(); text(); }
 });
 // For the checks: what the page is showing.
-window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug) });
+window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), cont: [...document.querySelectorAll('#cont a')].map(a => a.dataset.slug), news: $('news')?.hidden === false ? $('news').textContent : null, visit: { ...visit } });

@@ -19,6 +19,7 @@ import { gunzipSync } from 'node:zlib';
 import { gardener } from './gardener.js';
 import { answerLab, allowLocalSend, withAgent, waitForRuns } from '../kit/check/lab-record.mjs';
 import { tables } from './words.js';
+import { assertTomorrow } from '../kit/check/tomorrow.mjs';
 
 const experiments = fileURLToPath(new URL('../', import.meta.url));
 const arg = n => process.argv.find(a => a.startsWith('--' + n + '='))?.split('=')[1];
@@ -124,6 +125,7 @@ try {
     await page.waitForFunction(() => window.vineState().screen === 'result');
     await page.waitForTimeout(700);
     await fitsNoScroll(page, label + ' result');
+    await assertTomorrow(page, false);
     assert.equal(await page.locator('#starRow svg.done').count(), done.stars, `${label}: the result shows ${done.stars} stars`);
     await shot(page, `${label}-2-result`);
     await page.click('#next');
@@ -329,6 +331,7 @@ try {
     const day = await playBed(page, 'skilled', 5);
     await page.waitForFunction(() => window.vineState().screen === 'result');
     await shot(page, 'daily-result');
+    await fitsNoScroll(page, 'daily result'); await assertTomorrow(page, true);
     // Share today (kit/daycard.js): on tonight's result, won or lost; the copied card has the day and /today/, not the bed.
     assert.ok(await page.isVisible('#shareDay'), "Share today on tonight's result");
     await page.evaluate(() => { window.__copied = ''; Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { window.__copied = t; } } }); });

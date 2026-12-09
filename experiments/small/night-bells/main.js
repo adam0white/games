@@ -6,6 +6,7 @@ import { music } from '../../kit/music.js';
 import { onLeave, isPauseKey } from '../../kit/pause.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
+import { tomorrow } from '../../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { shareImage, shareText } from '../../kit/share.js';
 import { dayCard } from '../../kit/daycard.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -220,6 +221,7 @@ function finish() {
   $('next').textContent = s.won && !s.endless && !isDaily ? (s.level < LEVELS ? t('next') : t('endlessNext')) : s.won ? t('again') : t('retry');
   $('retry').hidden = !s.won || isDaily;
   $('replay').hidden = !s.won || !strikes.length; $('share').hidden = !isDaily;
+  tomorrow('#end .card', { on: isDaily, zone: 'utc', day: typeof s.daily === 'string' ? s.daily : '', lang: WORDS.lang });
   $('tuneLine').hidden = !s.won || !strikes.length; $('tuneText').textContent = t('tune');
   $('toast').hidden = true;
   if (s.won) { chime(-1); playTune(); buzz([25, 50, 25, 50, 60]); } else buzz([70, 50, 70]);
