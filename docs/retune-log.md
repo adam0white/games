@@ -3,6 +3,56 @@
 One entry per pass, newest first. The procedure and the minimum-sample rule are in [retune.md](retune.md). Counts only:
 no player ids, screen sizes or anything a player typed.
 
+## 2026-12-09 (window 2026-11-26 to 2026-12-09, previous 2026-11-12 to 2026-11-25)
+
+`node scripts/retune-report.mjs --all --days=14`, exit 0, 2 min 46 s (5,401 index rows since 2026-11-15, 278 records
+downloaded now). The first try stopped with "Wrangler is not signed in". Wrangler was signed in. The cause was that the
+human-framework checkout on the Mac had no `node_modules`, so the default command `pnpm exec wrangler` refused to run
+("Run pnpm install"). The run used `LAB_WRANGLER="fnm exec --using=26.12.0 -- npx --yes wrangler"` instead, which left
+that checkout unchanged. The next pass can do the same, or run `pnpm install` there first. The cloud run made its first
+report on its own schedule today (09:23 UTC, `status.json` ok, 5,401 rows, 32 games, 0 with enough sample), and its
+numbers match this report. The Mac's free disk was 8.2 GB at the start, below the 15 GB line. No earlier retune worktree
+was left to remove.
+
+**Result: no change in any game.** No game meets the rule. The largest sample is 6 fresh first sessions (kitchen), and
+no game has 5 devices.
+
+### lantern: frozen, no change
+
+- 212 runs in 21 sessions; 14 browsers (top 81% of runs), 10 device signatures.
+- 9 fresh first sessions from 7 devices (top 33%); 1 more on a known team device left out. 6 of 9 played one run and
+  left, and 5 of 9 lasted under 30 s. They ended on "endless night 0" on a rock (3) or a bank (2), and on night 1 (4).
+- Confusion: 129 restarts within 2 min after a run under 15 s; 8 of 21 sessions were over within 10 s.
+- Pacing: first play event after 3.2 s (12.8 s in the previous window).
+- Change: none. Frozen for the stranger playtest. The sample also fails the rule (9 sessions, top device 33%).
+
+### ant-promotion: no change, sample too small
+
+- 31 runs in 9 sessions; 9 browsers (top 42%), 6 device signatures.
+- 4 fresh first sessions from 4 devices (top 25%); 1 more on a known team device left out. 3 of 4 played one run and
+  left. They ended at level 1 with no final record (2), at level 1 by going to the menu (1), and by dying at level 7 (1).
+- Confusion: 78 piled-up taps and 312 presses with no click after (0 and 0 in the previous window). 3 of 9 sessions
+  opened Learn or the rules. The 2026-12-07 pass found the piled-up taps all on the skill button during its cooldown.
+- Pacing: first play event after 11.7 s.
+- Change: none. Enough sample would be 6 more fresh first sessions and 1 more device, with no device over 30% (10 from
+  5 or more). Balance is still "not settled" and is outside this procedure. `bots.mjs 10 12` was not run, because nothing
+  changed.
+
+### Other games (all below the rule; not changed)
+
+- **kitchen**: 62 runs, 6 fresh first sessions from 4 devices (top 50%). All 6 ended in a run with no final record, and
+  4 lasted over 5 min. 28 piled-up taps; 6 runs quit within 10 s.
+- **cinderhill**: 30 runs, 3 fresh first sessions from 2 devices (top 67%). All 3 played one run and left.
+- **exile**: 13 runs, 3 fresh first sessions from 2 devices (top 67%). All 3 played one run and left. Out of scope for
+  this pass in any case.
+- 27 more games: 2 fresh first sessions or fewer each, from 2 devices or fewer.
+
+What would make these readable is still strangers: about 10 fresh first sessions from 5 devices per game in 14 days.
+That is the job of the stranger playtest (Route A), not of this pass.
+
+Cache prune: "would delete 0 raw record file(s) dated before 2026-06-12 of 9284; oldest record day 2026-10-19".
+Nothing to apply.
+
 ## 2026-12-07 (window 2026-11-24 to 2026-12-07, previous 2026-11-10 to 2026-11-23)
 
 First pass. `node scripts/retune-report.mjs --all --to=2026-12-07`, exit 0. About 1 minute on a warm cache (4,939 index
