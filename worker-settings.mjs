@@ -27,6 +27,20 @@ export const notesPaths = ['notes'];
 export const playOnlyPaths = ['crumbwar', 'haul'];
 // Other Workers' routes that exist on both hosts (workers/lab-ai/wrangler.jsonc routes pocketpicnic.party/lab-api/*).
 export const secondHostRoutes = ['lab-api'];
+// The move from play.adamwhite.work to pocketpicnic.party (bead lab-ad73; docs/infrastructure.md "Moving to the second
+// host"). Three phases on the first host, by date (ISO, UTC); null means not yet:
+//   before handoffFrom: pages as today, plus a short notice that offers to carry the saves over (kit/moved.js), not on
+//     the pages in noticeSkip;
+//   from handoffFrom: every page address answers with the move page (kit/move-page.js), which reads this origin's own
+//     storage, passes it to the second host in top-level navigations and lands on the same path and query there;
+//   from redirectFrom: every address gets a 302 to the same path and query on the second host.
+// The move page itself, /move/, is served on both hosts in every phase until the first host is removed: after the
+// redirect it is the only way left to read the first host's storage.
+export const handoffFrom = null; // owner's date: '2026-12-12T00:00:00Z'
+export const redirectFrom = null; // owner's date: '2027-01-02T00:00:00Z'
+export const movePath = 'move';
+// Lantern is frozen for the stranger playtest (docs/playtest/lantern-freeze.md): no notice there. The handoff still applies.
+export const noticeSkip = ['lantern'];
 // Logs, traces and Issues for games-static. cloudflare.config.ts (the cf deploy) reads this; wrangler.jsonc (the
 // rollback deploy) repeats it, and scripts/observability.test.mjs keeps the two equal. See workers/OBSERVABILITY.md.
 export const observability = {
@@ -39,7 +53,7 @@ export const observability = {
 // Top-level paths on play.adamwhite.work that are not games or experiments: /proto/ and /lab/ redirect old
 // experiment links (src/worker.mjs), /notes/ and /lab-api/ are other Workers' routes (workers/*/wrangler.jsonc), and
 // /cdn-cgi/ is Cloudflare's, /r is the visit count (src/visit.mjs). An experiment or game slug may not take one; scripts/experiments.mjs checks.
-export const reservedPaths = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul', 'r'];
+export const reservedPaths = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul', 'r', 'move'];
 // Legacy per-game origins that still route to this Worker. scripts/check-redirects.mjs verifies this list
 // against games.json before every build and deploy.
 export const legacyRoutes = [
@@ -134,32 +148,19 @@ export const pageMoved = {
   'breath': '/',
   'matchmaker': '/',
 };
-// Which requests run src/worker.mjs before the static assets (launch-scale, 2026-11-30). Every other request that names
-// a file in dist/ is served by the assets alone: such a request costs no Worker invocation and counts toward no daily
-// Worker limit (https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). A request that names
-// no file still reaches the Worker, which answers probes and 404s (src/probe.mjs). A pattern without * is exact; * matches
-// the rest of the path, including nothing. Built below from the redirect tables, so a new entry there is covered;
-// wrangler.jsonc repeats the list and scripts/worker-first.test.mjs keeps the two equal and checks each route.
-// Asset matching ignores the hostname, so legacy and archived hosts (other hostnames) are only safe while their paths
-// name no file: /sw.js is listed for repair.adamwhite.work/sw.js, and archivedHosts must stay empty (the test fails
-// otherwise; with an archived host, go back to runWorkerFirst: true).
-export const workerFirst = [
-  // The site root is the all-games page from /all/. Old home page addresses redirect to it.
-  '/', ...rootRedirects,
-  // The anonymous visit count (src/visit.mjs).
-  '/r',
-  // repair.adamwhite.work/sw.js answers with an unregistering service worker (legacyRoutes).
-  '/sw.js',
-  // Old experiment and lab addresses (experimentPath and labPath in src/worker.mjs; labMoved is all under /lab/).
-  '/proto', '/proto/*', '/lab', '/lab/*',
-  // Lefthand's engine: the Worker serves game-*.wasm from the stored .wasm.gz.
-  '/lefthand/engine/*',
-  // The second-host guard (above), so a future file under these names cannot bypass it. On play.adamwhite.work the
-  // other Workers' routes take these paths first, so this changes nothing there.
-  ...[...notesPaths, ...playOnlyPaths].flatMap(name => [`/${name}`, `/${name}/*`]),
-  // Pages folded into a game (pageMoved above): /<name> and anything under it.
-  ...Object.keys(pageMoved).flatMap(name => [`/${name}`, `/${name}/*`]),
-];
+// Which requests run src/worker.mjs before the static assets. Until 2026-12-09 (launch-scale, 2026-11-30) only the
+// addresses the Worker answers itself did; files were served by the assets alone, at no Worker invocation
+// (https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). Since the move (bead lab-ad73)
+// every page address runs the Worker on both hosts, because asset matching ignores the hostname and the first host must
+// show the move notice and later the move page on every page. Files are still served by the assets alone: a negative
+// pattern wins over '/*', and '*' matches across '/' (checked with wrangler dev on 2026-12-09). Cost: one invocation per
+// page view, not per file. The patterns need a folder ('/*/*.js'), so a top-level name such as /sw.js (the legacy host
+// below) or /feed.xml still reaches the Worker. Not listed: wasm (Lefthand's engine is served by the Worker from .wasm.gz)
+// and xml/html. Cloudflare accepts at most 100 entries; wrangler.jsonc repeats the list and
+// scripts/worker-first.test.mjs keeps the two equal and checks each route.
+export const fileTypes = ['js', 'mjs', 'css', 'json', 'png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg', 'ico', 'glb', 'gltf', 'bin', 'gz', 'br',
+  'unityweb', 'data', 'mp3', 'ogg', 'wav', 'm4a', 'woff', 'woff2', 'ttf', 'otf', 'txt', 'webmanifest', 'map', 'mp4', 'webm', 'md', 'csv'];
+export const workerFirst = ['/*', ...fileTypes.map(ext => `!/*/*.${ext}`)];
 export const assets = { notFoundHandling: 'none', runWorkerFirst: workerFirst };
 // The Analytics Engine dataset for the anonymous visit count (src/visit.mjs, scripts/referrals.mjs).
 export const visitsDataset = 'play_visits';

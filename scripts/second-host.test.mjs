@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createHandler } from '../src/worker.mjs';
 import { secondHostHeaders } from './lib.mjs';
-import { notesPaths, playOnlyPaths, secondHost, secondHostNoindex, secondHostRoutes, siteHosts, workerFirst } from '../worker-settings.mjs';
+import { first } from './worker-first-match.mjs';
+import { notesPaths, playOnlyPaths, secondHost, secondHostNoindex, secondHostRoutes, siteHosts } from '../worker-settings.mjs';
 
 const SECOND = 'https://pocketpicnic.party', PLAY = 'https://play.adamwhite.work';
 const handler = createHandler([]);
@@ -20,7 +21,7 @@ test('the settings name the two hosts, the noindex switch is on, and the guard p
   assert.deepEqual(siteHosts, ['play.adamwhite.work', 'pocketpicnic.party']);
   assert.equal(secondHost, 'pocketpicnic.party');
   assert.equal(secondHostNoindex, true, 'turn this off only after the owner\'s clearance answer (bead lab-f83)');
-  for (const name of [...notesPaths, ...playOnlyPaths]) for (const pattern of [`/${name}`, `/${name}/*`]) assert.ok(workerFirst.includes(pattern), pattern);
+  for (const name of [...notesPaths, ...playOnlyPaths]) for (const path of [`/${name}`, `/${name}/`, `/${name}/index.html`, `/${name}/x/`]) assert.ok(first(path), path);
 });
 
 test('every other Worker route on play.adamwhite.work is guarded on the second host or routed there too', () => {

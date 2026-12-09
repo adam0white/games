@@ -1,0 +1,170 @@
+// Browser runs of the move from play.adamwhite.work to pocketpicnic.party (kit/move.js, kit/move-page.js, kit/moved.js,
+// src/worker.mjs; bead lab-ad73). Both real origins are served from this checkout through the real Worker module
+// (createHandler) with Playwright routing, so origins, storage partitioning and navigations are the browser's own.
+//   PW_WEBKIT=<playwright or playwright-core dir> PW_CHROMIUM=<dir> node experiments/kit/check/move.mjs [webkit|chromium]
+// (PLAYWRIGHT=<dir> serves for both when it has both browsers.) Phone size 390x844.
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { dirname, extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { createHandler, NOTICE_TAG, wantsNotice } from '../../../src/worker.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const require = createRequire(import.meta.url);
+const OLD = 'https://play.adamwhite.work', NEW = 'https://pocketpicnic.party', EVIL = 'https://pocketpicnic.party.evil.example';
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
+const DATES = { handoffFrom: '2026-12-12T00:00:00Z', redirectFrom: '2027-01-02T00:00:00Z' };
+
+// The assets: experiments/<path> as scripts/build.mjs lays them out (the root page from /all/).
+const ASSETS = {
+  async fetch(request) {
+    const url = new URL(request.url);
+    let path = normalize(decodeURIComponent(url.pathname));
+    if (path.endsWith('/')) path += 'index.html';
+    try {
+      const body = await readFile(join(root, 'experiments', path));
+      return new Response(body, { headers: { 'Content-Type': types[extname(path)] ?? 'application/octet-stream' } });
+    } catch { return new Response('Not found', { status: 404 }); }
+  },
+};
+const env = { ASSETS, VISITS: { writeDataPoint() {} } };
+
+async function serve(context, phase) {
+  const handler = createHandler([], [], null, DATES);
+  handler.now = () => Date.parse(phase === 'handoff' ? '2026-12-13T00:00:00Z' : '2026-12-10T00:00:00Z');
+  for (const origin of [OLD, NEW, EVIL]) await context.route(`${origin}/**`, async route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.pathname.startsWith('/lab-api/') || url.pathname === '/r' || url.pathname.startsWith('/notes/')) return route.fulfill({ status: 404, body: '' });
+    // A lookalike host gets the same files, as if it copied the site.
+    const asUrl = origin === EVIL ? `${NEW}${url.pathname}${url.search}` : req.url();
+    const request = new Request(asUrl, { method: req.method(), headers: req.headers() });
+    let res = origin === EVIL ? await ASSETS.fetch(request) : await handler.fetch(request, env);
+    if (origin === EVIL && url.pathname.startsWith('/move')) res = await handler.fetch(new Request(`${NEW}/move/`, { headers: req.headers() }), env);
+    let body = Buffer.from(await res.arrayBuffer());
+    // HTMLRewriter is not in Node: add the notice the way the Worker does.
+    if (origin !== EVIL && wantsNotice(new URL(asUrl), request, res)) body = Buffer.from(body.toString().replace('</body>', `${NOTICE_TAG}</body>`));
+    const headers = Object.fromEntries(res.headers);
+    if (res.status >= 300 && res.status < 400) return route.fulfill({ status: res.status, headers });
+    return route.fulfill({ status: res.status, headers, body });
+  });
+}
+
+const storage = (page, origin) => page.evaluate(async () => {
+  const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
+  const dbs = {};
+  for (const { name } of await indexedDB.databases()) dbs[name] = await new Promise(res => { const o = indexedDB.open(name); o.onsuccess = () => { const db = o.result; const s = [...db.objectStoreNames]; if (!s.length) { db.close(); return res({}); } const tx = db.transaction(s); const out = {}; let left = s.length; for (const n of s) { const r = tx.objectStore(n).getAll(); r.onsuccess = () => { out[n] = r.result; if (!--left) { db.close(); res(out); } }; } }; });
+  return { origin: location.origin, ls, dbs };
+});
+async function at(page, url) { await page.goto(url, { waitUntil: 'domcontentloaded' }); }
+async function seedOld(page, extra = {}) {
+  await at(page, `${OLD}/kit/move.js`); // any old-origin document
+  await page.evaluate(async extra => {
+    const seed = {
+      'hf-lab-player': '0123456789abcdef0123456789abcdef', 'kit:src': 't1', 'kit:music': '0', 'hub:opened': '2026-12-01', 'hub:seen': '["lantern","vine"]',
+      'lantern-night': '6', 'lantern-bank': '240', 'lantern-owned': '["red"]', 'lantern-start': '1', 'lantern:set:river': 'classic',
+      'night-vine:save': '{"day":"2026-12-08","garden":[1,2,3]}', 'kitchen-save': '{"day":3}',
+      'hf-lab-kit-queue': '[{"game":"vine","t":1}]', 'notes.k': 'tester-link', 'hf-lab-feedback-name:glance': 'A Name', ...extra,
+    };
+    for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
+    await new Promise((res, rej) => { const o = indexedDB.open('small-works-saves-hf4', 1); o.onupgradeneeded = () => o.result.createObjectStore('saves'); o.onsuccess = () => { const tx = o.result.transaction('saves', 'readwrite'); tx.objectStore('saves').put({ cast: 'x', turn: 12 }, 'slot-1'); tx.oncomplete = () => { o.result.close(); res(); }; tx.onerror = rej; }; });
+  }, extra);
+}
+const waitFor = async (page, origin, path, timeout = 20000) => page.waitForURL(u => u.origin === origin && u.pathname === path, { timeout });
+
+async function run(name, browserType) {
+  const browser = await browserType.launch();
+  const results = [];
+  const step = (label, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${label}`); assert.ok(ok, label); };
+  const errors = [];
+  const fresh = async phase => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: name !== 'firefox' }); await serve(c, phase); const p = await c.newPage(); p.on('pageerror', e => errors.push(String(e))); return [c, p]; };
+  try {
+    // 1. Notice phase, one tap: saves in two games, a setting, the browser id, the queue and an IndexedDB save move over;
+    //    a newer save on the new address is kept; the path, query and fragment survive.
+    let [ctx, page] = await fresh('notice');
+    await seedOld(page);
+    await at(page, `${NEW}/kit/move.js`);
+    await page.evaluate(() => { localStorage.setItem('kitchen-save', '{"day":9}'); localStorage.setItem('lantern-start', '2'); });
+    const newBefore = await storage(page);
+    await at(page, `${OLD}/vine/?src=t1&labRunSource=agent#f=1`);
+    const notice = page.locator('.kit-moved-notice');
+    await notice.waitFor({ timeout: 10000 });
+    step('the notice shows on the old host', await notice.isVisible());
+    await notice.getByRole('button', { name: 'Take my saves there' }).click();
+    await page.waitForURL(u => u.origin === NEW && u.pathname === '/vine/', { timeout: 30000 });
+    step('lands on the same path, query and fragment on the new host', page.url() === `${NEW}/vine/?src=t1&labRunSource=agent#f=1`);
+    const after = await storage(page);
+    step('Lantern and Vine saves arrived', after.ls['lantern-night'] === '6' && after.ls['lantern-bank'] === '240' && after.ls['night-vine:save'].includes('garden'));
+    step('the newer Kitchen save on the new host was kept', after.ls['kitchen-save'] === '{"day":9}' && newBefore.ls['kitchen-save'] === '{"day":9}');
+    step('the setting holds', after.ls['kit:music'] === '0' && after.ls['lantern:set:river'] === 'classic');
+    step('the lab browser id and channel tag are the same', after.ls['hf-lab-player'] === '0123456789abcdef0123456789abcdef' && after.ls['kit:src'] === 't1');
+    step('the IndexedDB save arrived', after.dbs['small-works-saves-hf4']?.saves?.[0]?.turn === 12);
+    step('the unsent lab record moved once', JSON.parse(after.ls['hf-lab-kit-queue']).length === 1);
+    step('the tester link and the typed feedback name stayed behind', !('notes.k' in after.ls) && !('hf-lab-feedback-name:glance' in after.ls));
+    const done = JSON.parse(after.ls['kit:move:done']);
+    step('the move marked itself done and named what it kept', done.kept.includes('kitchen') && done.brought.includes('lantern'));
+    step('nothing is left in the address bar', !/nonce=|[#&]c=|pull=|ack=/.test(page.url()));
+    await at(page, `${OLD}/kit/move.js`);
+    const oldAfter = await storage(page);
+    step('the old address dropped the records it handed over and noted what it sent', !('hf-lab-kit-queue' in oldAfter.ls) && 'kit:move:sent' in oldAfter.ls && oldAfter.ls['lantern-night'] === '6');
+    // 2. A second carry-over changes nothing, even when it runs in full (the sent marker removed first). Read on a
+    //    plain file, where no game script writes keys of its own.
+    await page.evaluate(() => localStorage.removeItem('kit:move:sent'));
+    await at(page, `${NEW}/kit/move.js`);
+    const before2 = await storage(page);
+    await at(page, `${OLD}/move/#to=${encodeURIComponent('/kit/move.js')}`);
+    await waitFor(page, NEW, '/kit/move.js');
+    const again = await storage(page);
+    const second = JSON.parse(again.ls['kit:move:done']);
+    for (const s of [before2, again]) delete s.ls['kit:move:done'];
+    if (JSON.stringify(again) !== JSON.stringify(before2)) console.log(Object.keys(again.ls).filter(k => again.ls[k] !== before2.ls[k]));
+    step(`a second carry-over changes nothing (it brought ${second.brought.length} games, kept ${second.kept.length})`, JSON.stringify(again) === JSON.stringify(before2) && second.brought.length === 0);
+    // 3. A lookalike origin and a crafted answer are refused.
+    // A well-formed answer with a correct digest: only the nonce is wrong.
+    const [crafted, craftedDigest] = await page.evaluate(async () => { const m = await import('/kit/move.js'); const t = await m.pack({ format: 'play-move/1', from: 'https://play.adamwhite.work', localStorage: { 'sling-save': '{"planted":1}' }, indexedDB: {} }); return [t, await m.digest(t)]; });
+    // A move of this browser's own is waiting (its nonce in sessionStorage) when a crafted answer arrives.
+    await at(page, `${NEW}/kit/move.js`);
+    await page.evaluate(() => sessionStorage.setItem('kit:move:pull', JSON.stringify({ nonce: 'a'.repeat(32), to: '/', parts: [] })));
+    await at(page, `${NEW}/move/#nonce=${'f'.repeat(32)}&i=0&n=1&d=${craftedDigest}&to=%2F&c=${crafted}`);
+    await page.waitForTimeout(800);
+    step('an answer without this page\'s nonce writes nothing', !(await storage(page)).ls['sling-save'] && page.url() === `${NEW}/move/`);
+    await at(page, `${EVIL}/move/#start=1&to=%2F`);
+    await page.waitForTimeout(800);
+    step('the move page does nothing on a lookalike host', new URL(page.url()).origin === EVIL);
+    await at(page, `${OLD}/move/#pull=${'e'.repeat(32)}&i=0&to=${encodeURIComponent('//evil.example/x')}`);
+    await page.waitForURL(u => u.origin === NEW, { timeout: 15000 });
+    step('the old page answers only to the new host, and never to a crafted landing address', new URL(page.url()).origin === NEW && !(await storage(page)).ls['sling-save']);
+    await ctx.close();
+
+    // 4. Handoff phase, no tap: an old link lands on the new host with the saves, query kept.
+    [ctx, page] = await fresh('handoff');
+    await seedOld(page, { 'big-test-blob': Array.from({ length: 100000 }, () => Math.random().toString(36).slice(2)).join('') });
+    const t0 = Date.now();
+    await at(page, `${OLD}/lantern/?src=t1&labRunSource=agent`);
+    await page.waitForURL(u => u.origin === NEW && u.pathname === '/lantern/', { timeout: 60000 });
+    const auto = await storage(page);
+    step(`automatic handoff lands on /lantern/?src=t1 with the saves (${Date.now() - t0} ms, a ${auto.ls['big-test-blob']?.length}-character save in parts)`,
+      page.url() === `${NEW}/lantern/?src=t1&labRunSource=agent` && auto.ls['lantern-night'] === '6' && auto.ls['hf-lab-player'] === '0123456789abcdef0123456789abcdef' && auto.ls['big-test-blob']?.length > 1000000);
+    // A later old link goes straight on: nothing new to carry.
+    await at(page, `${OLD}/vine/?src=t2&labRunSource=agent`);
+    await waitFor(page, NEW, '/vine/');
+    step('a later old link lands directly with its query', page.url() === `${NEW}/vine/?src=t2&labRunSource=agent`);
+    await ctx.close();
+
+    // 5. A browser that never played at the old address goes straight on, and nothing is written.
+    [ctx, page] = await fresh('handoff');
+    await at(page, `${OLD}/small/?src=t3`);
+    await waitFor(page, NEW, '/small/');
+    step('an empty old browser lands directly, query kept, nothing written', page.url() === `${NEW}/small/?src=t3` && !('kit:move:done' in (await storage(page)).ls));
+    await ctx.close();
+    step('no page errors', errors.length === 0 || (console.log(errors), false));
+  } finally {
+    for (const line of results) console.log(line);
+    await browser.close();
+  }
+}
+
+const only = process.argv[2];
+const load = dir => require(dir);
+const sets = [['webkit', process.env.PW_WEBKIT ?? process.env.PLAYWRIGHT], ['chromium', process.env.PW_CHROMIUM ?? process.env.PLAYWRIGHT]];
+for (const [name, dir] of sets) if (!only || only === name) await run(name, load(dir ?? 'playwright')[name]);
