@@ -10,7 +10,12 @@
   "preview_urls": false,
   "routes": [
     { "pattern": "play.adamwhite.work/notes", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/notes/*", "zone_name": "adamwhite.work" }
+    { "pattern": "play.adamwhite.work/notes/*", "zone_name": "adamwhite.work" },
+    // The second host (bead lab-ad73). Access app "Game notes" covers pocketpicnic.party/notes and /notes/* with the
+    // same policies, and "Game notes button (public)" bypasses pocketpicnic.party/notes/button.js, so the Access
+    // audience (ACCESS_AUD) is the same on both hosts.
+    { "pattern": "pocketpicnic.party/notes", "zone_name": "pocketpicnic.party" },
+    { "pattern": "pocketpicnic.party/notes/*", "zone_name": "pocketpicnic.party" }
   ],
   // The page, its script and the in-game button are static. Only /notes/api/* runs code.
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/notes/api/*"], "not_found_handling": "none" },
