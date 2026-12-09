@@ -20,13 +20,14 @@ export const secondHostNoindex = true;
 // settings keyed to that host or its zone: /notes/ is behind Cloudflare Access ("Game notes", policy "Play testers"),
 // /haul/ uses a Turnstile widget whose hostname is play.adamwhite.work, and /crumbwar/ shares that Worker. Nothing on
 // the second host routes them to those Workers, so this Worker refuses them there: notesPaths get 404 (a page
-// navigation gets a 302 to the same address on the first host, where Access still asks); playOnlyPaths get a 302 to
+// navigation gets a 302 to the same address on the first host, where Access still asks); none since 2026-12-09, when
+// the notes Worker gained pocketpicnic.party/notes routes and Access covers them there; playOnlyPaths get a 302 to
 // the first host that keeps the query. scripts/second-host.test.mjs fails when another Worker gains a route on the
 // first host that is not listed here or in secondHostRoutes.
-export const notesPaths = ['notes'];
+export const notesPaths = [];
 export const playOnlyPaths = ['crumbwar', 'haul'];
 // Other Workers' routes that exist on both hosts (workers/lab-ai/wrangler.jsonc routes pocketpicnic.party/lab-api/*).
-export const secondHostRoutes = ['lab-api'];
+export const secondHostRoutes = ['lab-api', 'notes'];
 // The move from play.adamwhite.work to pocketpicnic.party (bead lab-ad73; docs/infrastructure.md "Moving to the second
 // host"). Three phases on the first host, by date (ISO, UTC); null means not yet:
 //   before handoffFrom: pages as today, plus a short notice that offers to carry the saves over (kit/moved.js), not on

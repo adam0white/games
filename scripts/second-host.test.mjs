@@ -39,17 +39,13 @@ test('every other Worker route on play.adamwhite.work is guarded on the second h
   }
 });
 
-test('the notes page is refused on the second host: 404 for files and API calls, a navigation goes to the first host', async () => {
-  for (const path of ['/notes', '/notes/', '/notes/button.js', '/notes/app.js', '/notes/api/notes', '/notes/index.html', '/NOTES/', '/%6eotes/', '/Notes/api/x']) {
-    const response = await get(`${SECOND}${path}`);
-    assert.equal(response.status, 404, path);
-    assert.notEqual(await response.text(), ASSET, path);
-    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex', path);
-  }
-  for (const method of ['POST', 'PUT', 'DELETE']) assert.equal((await handler.fetch(new Request(`${SECOND}/notes/api/notes`, { method, headers: page }), env)).status, 404, method);
+test('the notes page is no longer guarded on the second host: the notes Worker\'s routes and Access take it there', async () => {
+  assert.deepEqual(notesPaths, []);
+  assert.ok(secondHostRoutes.includes('notes'));
+  const notes = readFileSync(new URL('../workers/feedback/wrangler.jsonc', import.meta.url), 'utf8');
+  for (const pattern of ['pocketpicnic.party/notes', 'pocketpicnic.party/notes/*']) assert.ok(notes.includes(`"pattern": "${pattern}", "zone_name": "pocketpicnic.party"`), pattern);
   const nav = await get(`${SECOND}/notes/?game=lantern&src=test`, page);
-  assert.equal(nav.status, 302);
-  assert.equal(nav.headers.get('Location'), `${PLAY}/notes/?game=lantern&src=test`);
+  assert.notEqual(nav.status, 302, 'no redirect to the first host');
 });
 
 test('Haul and Crumbwar on the second host go to the first host with the query (Turnstile and their Worker live there)', async () => {

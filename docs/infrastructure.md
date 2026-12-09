@@ -37,8 +37,10 @@ What the Worker does on the second host (`src/worker.mjs`, tests in `scripts/sec
   host the player is on.
 - **Guard.** Paths that other Workers serve on the first host, behind settings keyed to that host or its zone, are refused
   on the second host whatever files exist (`notesPaths`, `playOnlyPaths`; they are also in `run_worker_first`):
-  - `/notes`, `/notes/*`: 404; a page navigation gets a 302 to the same address on the first host, where Access asks for
-    sign-in. `/notes/button.js` is a 404 there, so the in-game notes button never shows on the second host.
+  - `/notes`, `/notes/*`: no longer guarded since 2026-12-09. The notes Worker (`workers/feedback`) is routed on
+    `pocketpicnic.party/notes` and `/notes/*`; Access app "Game notes" covers both hosts with the same policies and
+    audience, and "Game notes button (public)" bypasses `/notes/button.js` on both. Checked in WebKit: `/notes/` asks for
+    sign-in on both hosts, `button.js` loads without it, game pages raise no page error.
   - `/haul`, `/haul/*`, `/crumbwar`, `/crumbwar/*`: a 302 to the first host that keeps the query. Haul's guest play needs
     the Turnstile widget, whose hostname list names the first host, and both games are the `games-crumbwar` Worker,
     routed on the first host only. The fragment (`#invite=`) is carried by the browser.
