@@ -100,10 +100,15 @@ export function groupOf(key) {
 // visit, and Know Each Other writes pair:me:v1 (the player's own name and colour); both are real save keys too, so they
 // are not listed, and such a visit keeps the new address's save (the conservative side).
 export const FRESH = {
-  lantern: ['lantern-start', 'lantern-howto-seen', 'lantern-intro', 'lantern:set:*'],
+  // WebKit, 2026-12-09: a first visit writes lantern-start and lantern-howto-seen; the first-screen choice adds
+  // lantern-tutorial ("Show me how") or lantern-tutor-at ("Skip, just play"); /today/ writes lantern-intro.
+  lantern: ['lantern-start', 'lantern-howto-seen', 'lantern-intro', 'lantern-tutorial', 'lantern-tutor-at', 'lantern:set:*'],
   'night-rubbing': ['night-rubbing:more'],
 };
-const fresh = (slug, key) => (FRESH[slug] ?? []).some(p => (p.endsWith('*') ? key.startsWith(p.slice(0, -1)) : key === p));
+// Keys a first visit writes that are real saves too, so they count as a save (the conservative side, named here so
+// experiments/kit/check/move.mjs --first-visit can tell a known one from a new one).
+export const FIRST_VISIT_SAVES = { 'night-rubbing': ['night-rubbing:save'], pair: ['pair:local:v1', 'pair:me:v1', 'pair:who:v1'] };
+export const fresh = (slug, key) => (FRESH[slug] ?? []).some(p => (p.endsWith('*') ? key.startsWith(p.slice(0, -1)) : key === p));
 
 const sorted = object => Object.fromEntries(Object.entries(object).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
@@ -171,12 +176,39 @@ async function hasSaveHere(slug, storage, dbNames) {
 }
 
 /**
- * Writes a payload from the old address into this origin under the rules at the top. Returns the report:
- * { brought: [slug], kept: [slug], site: n, id: 'moved' | 'same' | 'off' | 'none', left: [db] }.
+ * A short progress note for a game's saved keys, for the choice between two saves: the first night, day, level, turn
+ * or round number the save holds (a key such as lantern-night, or a field in a JSON save), else how many items it has.
+ * Returns { at: ['night', 6] } or { items: n }.
  */
-export async function importSite(payload, storage = localStorage) {
+export function progressOf(entries) {
+  for (const [key, value] of entries) {
+    const word = /(?:^|[-:_])(night|day|level|turn|round|floor)$/.exec(key)?.[1];
+    if (word && /^\d{1,6}$/.test(value ?? '')) return { at: [word, Number(value)] };
+  }
+  for (const [, value] of entries) {
+    const m = /"(night|day|level|turn|round|floor)"\s*:\s*(\d{1,6})\b/.exec(value ?? '');
+    if (m) return { at: [m[1], Number(m[2])] };
+  }
+  return { items: entries.length };
+}
+const keysOf = (storage, slug) => { const out = []; for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k !== null && groupOf(k) === slug) out.push([k, storage.getItem(k)]); } return out.sort(); };
+
+/** Removes every key and database of a game from this origin (only for a player's own choice of the old save). */
+async function clearGroup(slug, storage) {
+  for (const [key] of keysOf(storage, slug)) storage.removeItem(key);
+  for (const name of await databaseNames()) if (groupOf(name) === slug)
+    await new Promise((resolve, reject) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = resolve; r.onerror = () => reject(r.error); r.onblocked = () => reject(new Error(`The save database ${name} is open in another tab.`)); });
+}
+
+/**
+ * Writes a payload from the old address into this origin under the rules at the top. Returns the report:
+ * { brought: [slug], kept: [slug], keptDetail: [{ slug, here, old }], site: n, id: 'moved' | 'same' | 'off' | 'none',
+ *   queued: n, left: [db] }. `replace` names games whose save here the player chose to swap for the old address's
+ * (the choice on /move/): their keys and databases here are removed first, then the old ones written.
+ */
+export async function importSite(payload, storage = localStorage, { replace = [] } = {}) {
   if (payload?.format !== FORMAT || !isOld(payload.from) || (payload.mode ?? 'same-browser') !== 'same-browser') throw new Error('not a move payload');
-  const report = { brought: [], kept: [], site: 0, id: 'none', queued: 0, left: [] };
+  const report = { brought: [], kept: [], keptDetail: [], replaced: [], site: 0, id: 'none', queued: 0, left: [] };
   const old = payload.localStorage ?? {};
   const groups = new Map();
   const add = (slug, kind, name) => { if (!groups.has(slug)) groups.set(slug, { local: [], dbs: [] }); groups.get(slug)[kind].push(name); };
@@ -185,7 +217,14 @@ export async function importSite(payload, storage = localStorage) {
   const here = await databaseNames();
   for (const [slug, { local, dbs }] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const saved = slug.startsWith('db:') ? recordCount(await readDatabase(slug.slice(3))) > 0 : await hasSaveHere(slug, storage, here);
-    if (saved) { report.kept.push(slug); continue; }
+    if (saved && replace.includes(slug) && !slug.startsWith('db:')) { await clearGroup(slug, storage); report.replaced.push(slug); }
+    else if (saved) {
+      report.kept.push(slug);
+      // Offered as a choice only when the two saves differ (a repeat move finds the same save on both sides).
+      const mine = keysOf(storage, slug).filter(([k]) => !fresh(slug, k)), theirs = local.filter(k => !fresh(slug, k)).map(k => [k, payload.localStorage[k]]).sort();
+      if (!slug.startsWith('db:') && JSON.stringify(mine) !== JSON.stringify(theirs)) report.keptDetail.push({ slug, here: progressOf(mine), old: progressOf(theirs) });
+      continue;
+    }
     for (const name of dbs) await writeDatabase(name, payload.indexedDB[name]);
     for (const key of local) storage.setItem(key, payload.localStorage[key]);
     report.brought.push(slug);
@@ -225,6 +264,8 @@ export async function importSite(payload, storage = localStorage) {
 export function safeTarget(to) {
   if (typeof to !== 'string' || !to.startsWith('/') || to.startsWith('//') || to.startsWith('/\\')) return '/';
   let url; try { url = new URL(to, NEW); } catch { return '/'; }
+  // The move page itself only as a plain address (the choice comes back to it), never with a fragment or query.
+  if (url.pathname === MOVE_PATH && !url.search && !url.hash) return MOVE_PATH;
   if (url.origin !== NEW || url.pathname === '/move' || url.pathname.startsWith(MOVE_PATH)) return '/';
   return url.pathname + url.search + url.hash;
 }

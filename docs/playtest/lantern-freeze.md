@@ -76,6 +76,15 @@ Known limits of the frozen build:
   recorded as `src=home`, which the gate never counts as a new browser. Todo item: "iOS home-screen save carry-over" (label
   `playtest`).
 
+- 2026-12-09 (bead lab-ad73, games PR 837): every page address now runs the games-static Worker first, on both hosts,
+  so Lantern's HTML is a Worker answer that passes the asset through (`env.ASSETS.fetch`). No Lantern file changed and the
+  "we moved" notice is not added on `/lantern/` (`noticeSkip`), so the label stays `pt1.1` (lead's decision, no bump).
+  Checked: on the last Deploy artifact every page the Worker now sees is handed to the assets unchanged (a script over all
+  1008 files); after deploy, live `/lantern/` bytes on the second host equal the artifact's and a fresh WebKit run
+  reaches a dawn with records on `pt1.1` (see the log row's live check below for the result). From the handoff date
+  (`handoffFrom`), Lantern on the first host is replaced by the move page, as every page there is; on the second host it
+  is unchanged.
+
 Observations to read in the playtest (not changes):
 
 - 2026-12-08: the first screen still offers two choices, "Show me how" and "Skip, just play". Kept as is on purpose; watch how

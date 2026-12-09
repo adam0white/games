@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { collectSite, travels, FORMAT, groupOf, importSite, isNew, isOld, never, NEW, OLD, pack, PART, safeTarget, SLUGS, unpack, encodeSite, digest } from '../experiments/kit/move.js';
+import { collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, never, NEW, OLD, pack, PART, safeTarget, SLUGS, unpack, encodeSite, digest } from '../experiments/kit/move.js';
 import { createHandler, isMovePath, MOVE_HEADERS, movePhase, NOTICE_TAG, wantsNotice } from '../src/worker.mjs';
 import { handoffFrom, redirectFrom, reservedPaths } from '../worker-settings.mjs';
 import { first } from './worker-first-match.mjs';
@@ -104,6 +104,25 @@ test('a save already on the new address is kept per game; first-visit keys do no
   assert.equal(here.getItem('kit:lang'), 'en', 'site keys already here stay');
   assert.equal(here.getItem('hf-lab-player'), ID, 'one browser id: the old one');
   assert.equal(report.id, 'moved');
+});
+
+test('a kept save is offered as a choice with a progress note, and choosing the old one swaps only that game', async () => {
+  const here = new Store({ 'kitchen-save': '{"day":9}', 'lantern-night': '2', 'lantern-start': '9' });
+  const report = await importSite(payload(), here);
+  assert.deepEqual(report.kept, ['kitchen', 'lantern']);
+  assert.deepEqual(report.keptDetail, [
+    { slug: 'kitchen', here: { at: ['day', 9] }, old: { at: ['day', 4] } },
+    { slug: 'lantern', here: { at: ['night', 2] }, old: { at: ['night', 7] } },
+  ]);
+  const swap = await importSite(payload(), here, { replace: ['lantern'] });
+  assert.deepEqual(swap.replaced, ['lantern']);
+  assert.equal(here.getItem('lantern-night'), '7');
+  assert.equal(here.getItem('lantern-start'), '1', 'the whole game group is the old one');
+  assert.equal(here.getItem('kitchen-save'), '{"day":9}', 'the other kept game is untouched');
+  assert.deepEqual(swap.keptDetail.map(k => k.slug), ['kitchen']);
+  // The same save on both sides is no choice.
+  assert.deepEqual((await importSite(payload(), new Store(OLD_LOCAL))).keptDetail, []);
+  assert.deepEqual(progressOf([['x-save', '{"a":1}'], ['x:hint', '1']]), { items: 2 });
 });
 
 test('a second carry-over changes nothing', async () => {

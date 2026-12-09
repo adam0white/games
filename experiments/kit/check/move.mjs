@@ -21,6 +21,10 @@ const ASSETS = {
   async fetch(request) {
     const url = new URL(request.url);
     let path = normalize(decodeURIComponent(url.pathname));
+    // Glance's real service worker (network-first for pages), and a page that registers it, for the service worker run.
+    if (path === '/glance/sw.js') return new Response(await readFile(join(root, 'games/glance/public/sw.js')), { headers: { 'Content-Type': 'text/javascript' } });
+    if (path === '/glance/') return new Response('<!doctype html><title>Glance</title><p>glance</p><script>navigator.serviceWorker.register("/glance/sw.js", { scope: "/glance/" })</script>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    if (path.startsWith('/glance/')) return new Response('', { headers: { 'Content-Type': 'application/octet-stream' } }); // its shell files
     if (path.endsWith('/')) path += 'index.html';
     try {
       const body = await readFile(join(root, 'experiments', path));
@@ -31,8 +35,8 @@ const ASSETS = {
 const env = { ASSETS, VISITS: { writeDataPoint() {} } };
 
 async function serve(context, phase) {
-  const handler = createHandler([], [], null, DATES);
-  handler.now = () => Date.parse(phase === 'handoff' ? '2026-12-13T00:00:00Z' : '2026-12-10T00:00:00Z');
+  const handler = createHandler([], [], null, DATES), clock = typeof phase === 'object' ? phase : { phase };
+  handler.now = () => Date.parse(clock.phase === 'handoff' ? '2026-12-13T00:00:00Z' : '2026-12-10T00:00:00Z');
   for (const origin of [OLD, NEW, EVIL]) await context.route(`${origin}/**`, async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.pathname.startsWith('/lab-api/') || url.pathname === '/r' || url.pathname.startsWith('/notes/')) return route.fulfill({ status: 404, body: '' });
@@ -79,6 +83,7 @@ async function run(name, browserType) {
   const errors = [];
   const fresh = async phase => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: name !== 'firefox' }); await serve(c, phase); const p = await c.newPage(); p.on('pageerror', e => errors.push(String(e))); return [c, p]; };
   try {
+    if (!process.env.SW_ONLY) {
     // 1. Notice phase, one tap: saves in two games, a setting, the browser id, the queue and an IndexedDB save move over;
     //    a newer save on the new address is kept; the path, query and fragment survive.
     let [ctx, page] = await fresh('notice');
@@ -91,6 +96,12 @@ async function run(name, browserType) {
     await notice.waitFor({ timeout: 10000 });
     step('the notice shows on the old host', await notice.isVisible());
     await notice.getByRole('button', { name: 'Take my saves there' }).click();
+    // Kitchen has a different save on each side: the move stops on the choice (no timer) until Continue.
+    const choice = page.getByRole('button', { name: "Seed Kitchen: use the old address's save" }).or(page.locator('.move-choices button'));
+    await choice.first().waitFor({ timeout: 30000 });
+    const choiceText = await page.locator('.move-choices').innerText();
+    step('a kept save is offered with both progress notes', /day 9 here, day 3 at the old address/.test(choiceText));
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.waitForURL(u => u.origin === NEW && u.pathname === '/vine/', { timeout: 30000 });
     step('lands on the same path, query and fragment on the new host', page.url() === `${NEW}/vine/?src=t1&labRunSource=agent#f=1`);
     const after = await storage(page);
@@ -114,12 +125,22 @@ async function run(name, browserType) {
     await at(page, `${NEW}/kit/move.js`);
     const before2 = await storage(page);
     await at(page, `${OLD}/move/#to=${encodeURIComponent('/kit/move.js')}`);
+    // Kitchen still differs, so the choice shows again; Continue keeps the save here.
+    await page.getByRole('button', { name: 'Continue' }).click({ timeout: 30000 });
     await waitFor(page, NEW, '/kit/move.js');
     const again = await storage(page);
     const second = JSON.parse(again.ls['kit:move:done']);
     for (const s of [before2, again]) delete s.ls['kit:move:done'];
     if (JSON.stringify(again) !== JSON.stringify(before2)) console.log(Object.keys(again.ls).filter(k => again.ls[k] !== before2.ls[k]));
     step(`a second carry-over changes nothing (it brought ${second.brought.length} games, kept ${second.kept.length})`, JSON.stringify(again) === JSON.stringify(before2) && second.brought.length === 0);
+    // 2b. The choice is still there on a later visit to /move/, and taking the old save swaps only that game.
+    await at(page, `${NEW}/move/`);
+    await page.locator('.move-choices button').first().waitFor({ timeout: 10000 });
+    await page.locator('.move-choices button[data-slug="kitchen"]').click();
+    await page.waitForURL(u => u.origin === NEW && u.pathname === '/move/' && !u.hash, { timeout: 30000 });
+    await page.getByRole('button', { name: 'Bring my saves from the old address' }).waitFor({ timeout: 10000 });
+    const swapped = await storage(page);
+    step('a later visit to /move/ takes the old Kitchen save on request; the choice is then gone', swapped.ls['kitchen-save'] === '{"day":3}' && swapped.ls['lantern-night'] === '6' && (await page.locator('.move-choices').count()) === 0);
     // 3. A lookalike origin and a crafted answer are refused.
     // A well-formed answer with a correct digest: only the nonce is wrong.
     const [crafted, craftedDigest] = await page.evaluate(async () => { const m = await import('/kit/move.js'); const t = await m.pack({ format: 'play-move/1', from: 'https://play.adamwhite.work', localStorage: { 'sling-save': '{"planted":1}' }, indexedDB: {} }); return [t, await m.digest(t)]; });
@@ -164,6 +185,28 @@ async function run(name, browserType) {
     await waitFor(page, NEW, '/small/');
     step('an empty old browser lands directly, query kept, nothing written', page.url() === `${NEW}/small/?src=t3` && !('kit:move:done' in (await storage(page)).ls));
     await ctx.close();
+    }
+    // 6. A returning player whose old page is controlled by a game's service worker still reaches the handoff, and the
+    //    old address's service workers are removed. Playwright routes a service worker's own requests in Chromium only.
+    if (name === 'chromium' || process.env.SW_ONLY) {
+      const clock = { phase: 'notice' };
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'allow' });
+      await serve(ctx, clock); const page = await ctx.newPage(); page.on('pageerror', e => errors.push(String(e)));
+      await seedOld(page);
+      await at(page, `${OLD}/glance/`);
+      await page.evaluate(() => Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 10000))]));
+      await page.reload();
+      step('the old Glance page is controlled by its service worker', await page.evaluate(() => !!navigator.serviceWorker.controller));
+      clock.phase = 'handoff';
+      await at(page, `${OLD}/glance/?src=sw`);
+      await page.waitForURL(u => u.origin === NEW && u.pathname === '/glance/', { timeout: 30000 });
+      const moved = await storage(page);
+      await at(page, `${OLD}/kit/move.js`);
+      const left = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
+      step(`a controlled old page still goes through the handoff (query kept, saves moved) and its service worker is removed (${left} left)`,
+        page.url() && moved.ls['lantern-night'] === '6' && left === 0);
+      await ctx.close();
+    }
     step('no page errors', errors.length === 0 || (console.log(errors), false));
   } finally {
     for (const line of results) console.log(line);
@@ -171,7 +214,34 @@ async function run(name, browserType) {
   }
 }
 
-const only = process.argv[2];
+// --first-visit: every page loaded once in a new browser on the second host. A game key it writes must be in FRESH (not a
+// save) or FIRST_VISIT_SAVES (known, counted as a save); any other key would silently count as a save and block a move.
+async function firstVisit(name, browserType) {
+  const { FIRST_VISIT_SAVES, fresh, groupOf } = await import('../move.js');
+  const { readdirSync, existsSync } = await import('node:fs');
+  const dir = d => readdirSync(join(root, 'experiments', d), { withFileTypes: true }).filter(e => e.isDirectory() && existsSync(join(root, 'experiments', d, e.name, 'index.html'))).map(e => `/${d ? d + '/' : ''}${e.name}/`);
+  const pages = ['/', ...dir(''), ...dir('small')].filter(p => !['/kit/', '/about/', '/experiments/', '/all/'].includes(p));
+  const browser = await browserType.launch(), unknown = [];
+  for (const path of pages) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await serve(ctx, 'notice');
+    const page = await ctx.newPage();
+    try { await page.goto(`${NEW}${path}?labRunSource=agent`, { waitUntil: 'load', timeout: 20000 }); await page.waitForTimeout(2500); } catch { /* read what was written */ }
+    const keys = await page.evaluate(() => Object.keys(localStorage)).catch(() => []);
+    for (const key of keys) { const g = groupOf(key); if (g && g !== 'site' && g !== 'lab' && !fresh(g, key) && !(FIRST_VISIT_SAVES[g] ?? []).includes(key)) unknown.push(`${path} ${key}`); }
+    await ctx.close();
+  }
+  await browser.close();
+  console.log(`${unknown.length ? 'FAIL' : 'ok  '} ${name}: ${pages.length} pages, first-visit game keys outside FRESH and FIRST_VISIT_SAVES: ${unknown.join(', ') || 'none'}`);
+  assert.deepEqual(unknown, []);
+}
+
+const only = process.argv.slice(2).find(a => !a.startsWith('--'));
+if (process.argv.includes('--first-visit')) {
+  for (const [name, dir] of [['webkit', process.env.PW_WEBKIT ?? process.env.PLAYWRIGHT], ['chromium', process.env.PW_CHROMIUM ?? process.env.PLAYWRIGHT]])
+    if (!only || only === name) await firstVisit(name, require(dir ?? 'playwright')[name]);
+  process.exit(0);
+}
 const load = dir => require(dir);
 const sets = [['webkit', process.env.PW_WEBKIT ?? process.env.PLAYWRIGHT], ['chromium', process.env.PW_CHROMIUM ?? process.env.PLAYWRIGHT]];
 for (const [name, dir] of sets) if (!only || only === name) await run(name, load(dir ?? 'playwright')[name]);

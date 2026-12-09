@@ -21,6 +21,10 @@ const T = tr ? {
   failed: 'Kayıtlar taşınamadı. Eski adresteki kayıtların silinmedi.',
   pull: 'Eski adresteki kayıtlarımı getir',
   intro: 'Daha önce play.adamwhite.work adresinde oynadıysan kayıtlarını buraya getirebilirsin.',
+  choose: 'Bu oyunların kaydı iki adreste de var. Buradaki korundu; istersen eskisini seç:',
+  pair: (name, here, old) => `${name}: burada ${here}, eski adreste ${old}.`,
+  useOld: name => `${name}: eski adresteki kaydı kullan`,
+  progress: p => (p.at ? `${{ night: 'gece', day: 'gün', level: 'seviye', turn: 'tur', round: 'tur', floor: 'kat' }[p.at[0]]} ${p.at[1]}` : `${p.items} kayıt`),
 } : {
   moving: 'Moving your saves to pocketpicnic.party…',
   kept: list => `Kept the saves already here for: ${list}.`,
@@ -30,6 +34,10 @@ const T = tr ? {
   failed: 'Your saves could not be moved. Nothing at the old address was deleted.',
   pull: 'Bring my saves from the old address',
   intro: 'If you played at play.adamwhite.work before, you can bring your saves here.',
+  choose: 'These games have a save at both addresses. The one here was kept; you can take the old one instead:',
+  pair: (name, here, old) => `${name}: ${here} here, ${old} at the old address.`,
+  useOld: name => `${name}: use the old address's save`,
+  progress: p => (p.at ? `${p.at[0]} ${p.at[1]}` : `${p.items} saved ${p.items === 1 ? 'item' : 'items'}`),
 };
 const status = document.getElementById('move-status') ?? document.body.appendChild(document.createElement('p'));
 const say = text => { status.textContent = text; };
@@ -37,7 +45,16 @@ const hash = () => new URLSearchParams(location.hash.slice(1));
 const go = url => location.replace(url);
 const enc = encodeURIComponent;
 
+// The old address's service workers (Glance, Murmur, Pass, Rope, Stairwell, Warren) are no use once the player moves:
+// remove them here, so no cached page on the old address can answer instead of this one. Never on the new address.
+async function dropServiceWorkers() {
+  if (!navigator.serviceWorker?.getRegistrations) return;
+  const all = await Promise.race([navigator.serviceWorker.getRegistrations(), new Promise(r => setTimeout(() => r([]), 1000))]);
+  await Promise.race([Promise.allSettled(all.map(r => r.unregister())), new Promise(r => setTimeout(r, 1000))]);
+}
+
 async function onOld() {
+  await dropServiceWorkers().catch(() => {});
   const h = hash();
   const pull = h.get('pull');
   if (pull !== null) {
@@ -76,9 +93,9 @@ async function onOld() {
 }
 
 const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
-const startPull = to => {
+const startPull = (to, replace = []) => {
   const n = nonce();
-  sessionStorage.setItem(PULL, JSON.stringify({ nonce: n, to, parts: [] }));
+  sessionStorage.setItem(PULL, JSON.stringify({ nonce: n, to, parts: [], replace }));
   go(`${OLD}${MOVE_PATH}#pull=${n}&i=0&to=${enc(to)}`);
 };
 
@@ -102,32 +119,55 @@ async function onNew() {
     try {
       if (n > 0) {
         if (await digest(text) !== h.get('d')) throw new Error('move digest differs');
-        report = { ...(await importSite(await unpack(text))), left };
+        report = { ...(await importSite(await unpack(text), localStorage, { replace: state.replace ?? [] })), left };
       }
       localStorage.setItem(DONE, JSON.stringify({ at: new Date().toISOString(), from: OLD, ...report }));
     } catch (error) { console.error(error); say(T.failed); return land(NEW + state.to, 2500); }
     const lines = [], onward = `${OLD}${MOVE_PATH}#ack=${state.nonce}&d=${h.get('d')}&to=${enc(state.to)}`;
     if (report.brought.length) lines.push(T.brought(report.brought.length));
-    if (report.kept.length) lines.push(T.kept(report.kept.join(', ')));
     if (report.left.length) lines.push(T.left);
-    if (!report.kept.length && !report.left.length) return go(onward);
+    if (!report.keptDetail?.length && !report.left.length) return go(onward);
     say(lines.join(' '));
-    return land(onward, 6000);
+    // A save was kept here: the player may take the old one instead (no timer; the same choice stays on /move/).
+    if (report.keptDetail?.length) await choices(report.keptDetail);
+    return land(onward, report.keptDetail?.length ? 0 : 6000);
   }
   return manual();
 }
 
-// Shows a Continue button and goes on to `url` by itself after `wait` ms.
+// Shows a Continue button and goes on to `url` by itself after `wait` ms (0: only on a press).
 function land(url, wait) {
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.go });
   button.addEventListener('click', () => go(url));
-  status.after(button);
-  setTimeout(() => go(url), wait);
+  document.body.append(button);
+  if (wait) setTimeout(() => go(url), wait);
+}
+
+// The games' names, from the list the notes page uses; the slug when a game is not on it.
+async function names() {
+  try { return Object.fromEntries((await (await fetch('/kit/games.json', { credentials: 'omit' })).json()).games.map(g => [g.slug, g.name])); } catch { return {}; }
+}
+// One line and one button per game whose save here was kept. A press pulls again and swaps that game's save.
+async function choices(kept) {
+  const named = await names(), list = document.createElement('div');
+  list.className = 'move-choices';
+  list.append(Object.assign(document.createElement('p'), { textContent: T.choose }));
+  for (const { slug, here, old } of kept) {
+    const name = named[slug] ?? slug;
+    list.append(Object.assign(document.createElement('p'), { textContent: T.pair(name, T.progress(here), T.progress(old)) }));
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.useOld(name) });
+    button.dataset.slug = slug;
+    button.addEventListener('click', () => { say(T.moving); startPull(MOVE_PATH, [slug]); });
+    list.append(button);
+  }
+  document.body.append(list);
 }
 
 // /move/ opened on the new address by hand: the one-tap fallback.
-function manual() {
+async function manual() {
   say(T.intro);
+  let done = null; try { done = JSON.parse(localStorage.getItem(DONE) ?? 'null'); } catch { /* none */ }
+  if (done?.keptDetail?.length) await choices(done.keptDetail);
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.pull });
   button.addEventListener('click', () => startPull('/'));
   status.after(button);

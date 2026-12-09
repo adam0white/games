@@ -123,6 +123,23 @@ any `*feedback-name*` key, the move's own markers. Idempotent: the first host re
 the Worker on both hosts (`workerFirst` is `/*` minus file types). Files are still served by the assets alone. That is
 one invocation per page view (about as many as the visit count already makes), not one per file.
 
-Checks: `scripts/move.test.mjs` (rules, switch states, routing), `experiments/kit/check/move.mjs` (WebKit and Chromium
-at 390x844, both real origins routed to this checkout: one-tap and automatic moves, a kept newer save, the same browser
-id, query kept, a second move changing nothing, a crafted answer and a lookalike host refused).
+**A save on both hosts.** localStorage has no times, so "newer" is decided by place: the second host's save is kept.
+The move page then lists each such game with a progress note from both saves (night, day, level, turn, round or floor
+when the save holds one, else its item count) and one button, "use the old address's save". The button pulls again
+and swaps only that game. The choice stays on `/move/` (read from `kit:move:done`) for later visits, until the old host
+is removed (2027-01-16).
+
+**Service workers.** Glance, Murmur, Pass, Rope, Stairwell and Warren register one on the first host. All six fetch
+pages from the network first, so a controlled page still reaches the Worker and the move page. The move page on the first
+host unregisters every service worker there before anything else. Their `sw.js` files are not answered by the Worker
+(files skip it, see `workerFirst`), so an unregistering `sw.js` was not used. Nothing is registered or removed on the
+second host.
+
+**First visits.** `FRESH` in `move.js` lists keys a page writes before any play (they do not count as a save);
+`FIRST_VISIT_SAVES` lists first-visit keys that do. `node experiments/kit/check/move.mjs --first-visit` loads every
+experiment once on the second host in WebKit and Chromium and fails on any other game key (34 pages, none, 2026-12-09).
+
+Checks: `scripts/move.test.mjs` (rules, switch states, routing, the choice), `experiments/kit/check/move.mjs` (WebKit and
+Chromium at 390x844, both real origins routed to this checkout: one-tap and automatic moves, a kept newer save offered
+as a choice and swapped on request, the same browser id, query kept, a second move changing nothing, a crafted answer
+and a lookalike host refused, and in Chromium a page controlled by Glance's real service worker reaching the handoff).
