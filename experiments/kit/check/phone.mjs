@@ -2500,7 +2500,9 @@ const GAMES = {
     // 1. A won night has its own headline, a line and a sunrise on the card; a lost one keeps its result headline. The card still fits.
     for (const [size, lang, title, line] of [[upright, 'en', 'Dawn! Night 3 cleared', 'You carried the light all the way to morning.'], [sideways, 'tr', 'Şafağa ulaştın! 3. gece tamam', 'Işığı sabaha kadar taşıdın.'], [{ width: 667, height: 375 }, 'tr', 'Şafağa ulaştın! 3. gece tamam', 'Işığı sabaha kadar taşıdın.'], [{ width: 360, height: 640 }, 'en', 'Dawn! Night 3 cleared', 'You carried the light all the way to morning.']]) {
       await page.setViewportSize(size); await open(lang); await play();
-      await page.evaluate(() => { const s = window.lanternSim(); s.y = 77.9; s.safe = 99; }); await until(page, () => window.lanternState().screen === 'card', 'the dawn card', 12000);
+      // pt1.3: the card's height hung on whether an ember had passed before the jump (2026-12-10: 662 or 614 px at 360x640), so the check
+      // failed some nights only. A dawn always shows its time on the river; one ember passed and none caught is the tallest common card.
+      await page.evaluate(() => { const s = window.lanternSim(); s.y = 77.9; s.safe = 99; s.t = Math.max(s.t, 95); s.embersMissed = Math.max(s.embersMissed, 1); }); await until(page, () => window.lanternState().screen === 'card', 'the dawn card', 12000);
       const won = await page.evaluate(() => {
         const card = document.getElementById('card'), box = card.firstElementChild, doc = document.scrollingElement, sun = getComputedStyle(document.getElementById('title'), '::before');
         const buttons = [...box.querySelectorAll('button')].filter(el => el.getClientRects().length).map(el => { const r = el.getBoundingClientRect(); return r.height >= 44 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.left >= 0 && r.right <= innerWidth + 0.5; });
