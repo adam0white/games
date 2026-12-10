@@ -13,7 +13,7 @@ export const WORDS = {
     shareAllText: 'Small games to play on a phone', prev: 'Previous game', next: 'Next game', nOf: 'Game {n} of {of}',
     english: 'In English',
     minLevel: '{n} min a level', minRound: '{n} min a round', minMatch: '{n} min a match', minDay: '{n} min a day',
-    pictureTitle: 'Three tonight', pictureUrl: 'play.adamwhite.work/small',
+    pictureTitle: 'Three tonight', pictureUrl: 'pocketpicnic.party/small',
     // The hook over each game's moving preview: the gesture and what it does, in a few words.
     'hook:night-bells': 'Tap as the ring glows.', 'hook:wild-pour': 'Tip the jug. Stop at the line.', 'hook:night-podwire': 'Pull the wire. Pop the pod.',
     'hook:wild2-face-shift': 'Stretch the face to match.', 'hook:night-channels': 'Dig a path for the water.', 'hook:night-sand': 'Scoop the dune. Find the lamp.',
@@ -42,7 +42,7 @@ export const WORDS = {
     shareAllText: 'Telefonda oynanacak küçük oyunlar', prev: 'Önceki oyun', next: 'Sonraki oyun', nOf: 'Oyun {n} / {of}',
     english: 'İngilizce',
     minLevel: 'Bölümü {n} dk', minRound: 'Turu {n} dk', minMatch: 'Maçı {n} dk', minDay: 'Günde {n} dk',
-    pictureTitle: 'Bu gece üç', pictureUrl: 'play.adamwhite.work/small',
+    pictureTitle: 'Bu gece üç', pictureUrl: 'pocketpicnic.party/small',
     'hook:night-bells': 'Halka parlayınca dokun.', 'hook:wild-pour': 'Sürahiyi eğ, çizgide dur.', 'hook:night-podwire': 'Teli çek, keseyi patlat.',
     'hook:wild2-face-shift': 'Yüzü esnet, modele benzet.', 'hook:night-channels': 'Suya yol kaz.', 'hook:night-sand': 'Kumu kaz, feneri bul.',
     'hook:night-splitlight': 'Prizmayı çevir, her hedefi yak.', 'hook:ring': 'Ateş böceklerini halkaya al.', 'hook:pitch': 'Topu kalemle kaleye çiz.',
