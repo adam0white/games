@@ -55,7 +55,8 @@ export const SAVES = {
     const daily = obj(json(store, 'lantern-daily'));
     const played = text(store, 'lantern-tutorial') !== null || (bank !== null && bank.trim() !== '' && Number.isFinite(Number(bank))) || text(store, 'lantern-night') !== null
       || (daily !== null && typeof daily.d === 'string' && DAY.test(daily.d)) || num(text(store, 'lantern-best-endless')) > 0;
-    return played ? { at: null } : null;
+    // The last daily's day is the one time Lantern's saves hold: the start of that UTC day.
+    return played ? { at: daily !== null ? openedAt(daily.d) : null } : null;
   },
   'ant-promotion'(store) {
     const s = obj(json(store, 'ant-promotion:v1'));
@@ -86,9 +87,14 @@ export function openedAt(v) {
 }
 
 // The games this browser has played, most recent first: those with a time (hub:results.at, hub:opened, Intern's own),
-// newest first; then those with save evidence but no time, in catalog order. games: [{ slug }] in catalog order (MAIN,
-// then SMALL). Gives [{ slug, at }] (at null for a game known only by its save), at most n.
-export function playedGames(store, games, n = ROW) {
+// newest first. A game known only by its save has no time (most main games get one only from a press on the root page,
+// and a player may reach them from /today/, a bookmark or the home screen), so it comes after the games with a time in
+// the last RECENT days and before older ones: an old press never hides a game the player may be playing now. A time
+// ahead of the clock counts as now, so a wrong clock or a bad value cannot pin a game first for good.
+// games: [{ slug }] in catalog order (MAIN, then SMALL). Gives [{ slug, at }] (at null for a game known only by its
+// save), at most n.
+export const RECENT = 14 * 864e5;
+export function playedGames(store, games, n = ROW, now = Date.now()) {
   const results = obj(json(store, RESULTS)) ?? {}, opened = obj(json(store, OPENED)) ?? {};
   const out = [];
   games.forEach((game, i) => {
@@ -100,21 +106,22 @@ export function playedGames(store, games, n = ROW) {
       const own = SAVES[slug]?.(store) ?? null;
       if (own) times.push(own.at);
       const known = times.filter(t => t !== null);
-      if (known.length) out.push({ slug, at: Math.max(...known), i });
+      if (known.length) out.push({ slug, at: Math.min(now, Math.max(...known)), i });
       else if (own || (r && num(r.runs) > 0)) out.push({ slug, at: null, i });
     } catch { /* this game reads as not played */ }
   });
-  out.sort((a, b) => (a.at === null) - (b.at === null) || (b.at ?? 0) - (a.at ?? 0) || a.i - b.i);
+  const band = g => (g.at === null ? 1 : now - g.at <= RECENT ? 0 : 2);
+  out.sort((a, b) => band(a) - band(b) || (b.at ?? 0) - (a.at ?? 0) || a.i - b.i);
   return out.slice(0, n).map(({ slug, at }) => ({ slug, at }));
 }
 
-// hub:opened after a press on the root page: the pressed game's time, every other entry kept as it was. small: the game
-// is a small game, so it gets the small home's form (the UTC day), which small/marks.js reads. slugs: the catalog's
-// slugs; a slug not in it changes nothing (null).
-export function openedNext(raw, slug, { now, small = false, slugs }) {
+// hub:opened after a press on the root page: the pressed game's time in ms, every other entry kept as it was. The small
+// home writes a UTC day for the games opened from it (small/marks.js markOpened) and reads only whether an entry exists
+// (openedOn), so a time is as good to it as a day. slugs: the catalog's slugs; a slug not in it changes nothing (null).
+export function openedNext(raw, slug, { now, slugs }) {
   if (!slugs.includes(slug)) return null;
   const next = { ...(obj(raw) ?? {}) };
-  next[slug] = small ? new Date(now).toISOString().slice(0, 10) : now;
+  next[slug] = now;
   return next;
 }
 

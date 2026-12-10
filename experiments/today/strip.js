@@ -15,8 +15,8 @@ import { artFrame, fillArt } from './art.js';
 // words.js, because only this row says them. The Turkish has not been read by a native speaker.
 export const TOP = {
   // Short, so the line stays one line beside the games' count at 320 px with a filter on, in both languages (pages.mjs today).
-  en: { topSome: 'Dailies: {n} of {of} done', topAll: 'Dailies: all done' },
-  tr: { topSome: 'Bugün: {n}/{of} oynandı', topAll: 'Bugün: hepsi oynandı' },
+  en: { topSome: 'Dailies: {n} done today' },
+  tr: { topSome: 'Bugün {n} günlük oynandı' },
 };
 const { t, lang, setLang } = words({ en: { ...TABLES.en, ...TOP.en }, tr: { ...TABLES.tr, ...TOP.tr } });
 const box = typeof document === 'undefined' ? null : document.getElementById('today');
@@ -32,14 +32,12 @@ export function pickChips(state, n = 3) {
   return [...first, ...played, ...rest].slice(0, n);
 }
 
-// The one-line way to /today/ on a phone's first screen (#todayTop). A browser that has played a daily (done today, or a
-// result on another day) sees how many of the row's dailies it has done today: the same chips pickChips gives the row, so
-// the count matches the ✓ marks. A browser that never played one keeps the plain words. No streak, no day count.
+// The one-line way to /today/ on a phone's first screen (#todayTop). A browser that has done a daily today sees how many:
+// every open daily counts, not only the row's three chips, so a daily just finished always shows (a count "of 3" read
+// "0 of 3" after a fourth daily, and "all done" with five more open). Otherwise the plain words. No streak, no day count.
 export function topLine(state, chips, tr) {
-  const ever = state.some(d => d.done || d.days?.length);
-  if (!ever || !chips.length) return tr('dailies') + ' →';
-  const n = chips.filter(d => d.done).length;
-  return (n === chips.length ? tr('topAll') : tr('topSome', { n, of: chips.length })) + ' →';
+  const n = state.filter(d => !d.locked && d.done).length;
+  return (n ? tr('topSome', { n }) : tr('dailies')) + ' →';
 }
 
 export function stripLine(p, tr, num) {

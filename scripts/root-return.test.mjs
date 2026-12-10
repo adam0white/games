@@ -65,9 +65,9 @@ test('order: the latest time first, then save evidence without a time in catalog
     'hub:opened': J({ haul: NOW - 120e3, 'night-saltplate': '2026-12-01', crumbwar: 'garbage' }),
     'kitchen-save': J({ served: 1 }), 'lantern-bank': '40', 'cinderhill:war:taught': '1',
   });
-  const all = playedGames(store, GAMES, 99);
+  const all = playedGames(store, GAMES, 99, NOW);
   assert.deepEqual(slugs(all), ['night-bells', 'haul', 'ring', 'intern', 'night-saltplate', 'lantern', 'kitchen', 'cinderhill']);
-  assert.deepEqual(slugs(playedGames(store, GAMES)), ['night-bells', 'haul', 'ring', 'intern']);
+  assert.deepEqual(slugs(playedGames(store, GAMES, 4, NOW)), ['night-bells', 'haul', 'ring', 'intern']);
   assert.equal(all.find(g => g.slug === 'night-saltplate').at, Date.parse('2026-12-01T00:00:00Z'), 'the small home\'s day form reads as that day\'s start');
 });
 
@@ -79,12 +79,24 @@ test('corrupt JSON and a throwing store read as a fresh browser and never throw'
   assert.deepEqual(seenNext(undefined, NOW), { record: { at: NOW }, write: true });
 });
 
-test('hub:opened: a press keeps its time, small games in the small home\'s form, every other entry untouched', () => {
+test('order: a save without a time comes before stale times, and a time ahead of the clock counts as now', () => {
+  // Lantern played today from /today/ and Kitchen from a bookmark; four small games opened from /small/ two months ago.
+  const stale = Object.fromEntries(['ring', 'night-bells', 'wild-pour', 'night-saltplate'].map(s => [s, '2026-10-01']));
+  const store = storeOf({ 'hub:opened': J(stale), 'lantern-daily': J({ d: '2026-12-09', s: 5 }), 'kitchen-save': J({ served: 3 }) });
+  assert.deepEqual(slugs(playedGames(store, GAMES, 4, NOW)).slice(0, 2), ['lantern', 'kitchen']);
+  assert.equal(playedGames(store, GAMES, 4, NOW)[0].at, Date.parse('2026-12-09T00:00:00Z'), "Lantern's last daily gives it a day");
+  const ahead = storeOf({ 'hub:results': J({ 'wild-pour': { runs: 1, at: 9e15 } }), 'hub:opened': J({ haul: NOW - 1000 }) });
+  assert.equal(playedGames(ahead, GAMES, 4, NOW)[0].at, NOW, 'no later than now');
+  assert.deepEqual(slugs(playedGames(ahead, GAMES, 4, NOW + 2000)), ['wild-pour', 'haul']);
+  const later = storeOf({ 'hub:results': J({ 'wild-pour': { runs: 1, at: 9e15 } }), 'hub:opened': J({ haul: NOW + 5000 }) });
+  assert.deepEqual(slugs(playedGames(later, GAMES, 4, NOW + 6000)), ['wild-pour', 'haul'], 'a tie at now falls back to catalog order, and the next real press moves ahead');
+});
+test('hub:opened: a press keeps its time, every other entry untouched', () => {
   const old = { 'night-saltplate': '2026-11-20', 'wild-pour': '2026-11-24', gone: 'kept' };
   const main = openedNext(old, 'haul', { now: NOW, slugs: SLUGS });
   assert.deepEqual(main, { ...old, haul: NOW });
   assert.deepEqual(old, { 'night-saltplate': '2026-11-20', 'wild-pour': '2026-11-24', gone: 'kept' }, 'the old object is not changed');
-  assert.deepEqual(openedNext(main, 'wild-pour', { now: NOW, small: true, slugs: SLUGS })['wild-pour'], '2026-12-09');
+  assert.equal(openedNext(main, 'wild-pour', { now: NOW, slugs: SLUGS })['wild-pour'], NOW, 'a small game too: the small home reads only that an entry exists');
   assert.equal(openedNext(old, 'not-a-game', { now: NOW, slugs: SLUGS }), null, 'capped at the catalog\'s slugs');
   assert.deepEqual(openedNext('corrupt', 'exile', { now: NOW, slugs: SLUGS }), { exile: NOW });
   assert.equal(openedAt('2026-13-45'), null); assert.equal(openedAt(-1), null); assert.equal(openedAt('12'), null);
@@ -121,12 +133,14 @@ test('the Today link counts the dailies done today, only for a browser that has 
   const line = (data, lang = 'en') => { const state = dailiesNow(storeOf(data), now); return topLine(state, pickChips(state), tOf(lang)); };
   assert.equal(line({}), "Today's dailies →", 'never played: the words as before');
   assert.equal(line({}, 'tr'), 'Bugünün oyunları →');
-  assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }) }), 'Dailies: 0 of 3 done →', 'played on another day');
-  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }), 'Dailies: 2 of 3 done →');
-  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }, 'tr'), 'Bugün: 2/3 oynandı →');
+  assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }) }), "Today's dailies →", 'played on another day only: the words as before');
+  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }), 'Dailies: 2 done today →');
+  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }, 'tr'), 'Bugün 2 günlük oynandı →');
   const allDone = { 'lantern-daily': J({ d: day, s: 1 }), 'harvest-save': J({ v: 1, daily: { [day]: 7 } }), 'night-flock-2:daily': J({ date: day, stars: 1 }) };
-  assert.equal(line(allDone), 'Dailies: all done →'); assert.equal(line(allDone, 'tr'), 'Bugün: hepsi oynandı →');
-  // The count is over the row's own chips.
+  assert.equal(line(allDone), 'Dailies: 3 done today →');
+  // A daily outside the row's three chips still counts: Night Bells done today after three others on earlier days.
+  assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }), 'harvest-save': J({ v: 1, stars: [1], daily: { '2026-12-01': 7 } }), 'night-flock-2:daily': J({ date: '2026-12-01', stars: 1 }), 'night-bells:daily': J({ v: 1, day, plays: 1, best: 9 }) }), 'Dailies: 1 done today →');
+  // The row's chips, for comparison.
   const state = dailiesNow(storeOf(allDone), now), chips = pickChips(state);
   assert.deepEqual(chips.map(d => [d.slug, d.done]), [['lantern', true], ['harvest', true], ['flock', true]]);
   assert.equal(line({ 'lantern-daily': '{bad', 'harvest-save': 'null' }), "Today's dailies →", 'corrupt saves: as never played');

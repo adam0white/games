@@ -520,7 +520,7 @@ function drawSince() {
 document.addEventListener('click', e => {
   if (e.defaultPrevented) return;
   const a = e.target?.closest?.('a[data-slug]'); if (!a) return;
-  try { const next = openedNext(readJson(OPENED, null), a.dataset.slug, { now: Date.now(), small: smallOnly.has(a.dataset.slug), slugs: knownSlugs }); if (next) writeJson(OPENED, next); } catch { /* storage blocked: nothing kept */ }
+  try { const next = openedNext(readJson(OPENED, null), a.dataset.slug, { now: Date.now(), slugs: knownSlugs }); if (next) writeJson(OPENED, next); } catch { /* storage blocked: nothing kept */ }
 });
 // Back from a game usually brings the page out of the back-forward cache without running this script again; the row and
 // the visit are read again then, and when a tab kept in the background comes back into view.
