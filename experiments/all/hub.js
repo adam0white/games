@@ -18,7 +18,7 @@ import { MAIN, SMALL_HOME, STORY_HOME } from '/experiments/catalog.js';
 import { SMALL } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
-import { langAsk } from '/kit/lang.js';
+import { topBar } from '/all/top.js';
 import { read, readJson, writeJson } from '/kit/save.js';
 import { NEWS } from '/today/news.js';
 import { artFrame, fillArt } from '/today/art.js';
@@ -59,9 +59,8 @@ const W = words({
     small: 'Small games', smallLine: '{n} short games, a few minutes each.', smallOne: 'One short game, a few minutes long.',
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', chapters7: 'Seven chapters', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
-    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)', account: 'Account', accountWaiting: 'Account: newer saves waiting', accountChoice: 'Account: a choice is waiting',
+    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
     cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row', newSince: 'New:', newMore: '+{n} more',
-    langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
   tr: {
     title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç', main: 'Ana oyunlar', more: 'Oynanacak başka şeyler',
@@ -74,14 +73,12 @@ const W = words({
     small: 'Küçük oyunlar', smallLine: '{n} kısa oyun, her biri birkaç dakika.', smallOne: 'Birkaç dakikalık bir kısa oyun.',
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', chapters7: 'Yedi bölüm', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
-    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)', account: 'Hesap', accountWaiting: 'Hesap: yeni kayıtlar bekliyor', accountChoice: 'Hesap: bir seçim bekliyor', // 'Hesap' (account) and these lines: not read by a native speaker
+    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
     // The Continue row and the line about what is new (2026-12-09): this Turkish has not been read by a native speaker.
     cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste', newSince: 'Yeni:', newMore: '+{n} daha',
-    langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
   },
 });
 const t = W.t, $ = id => document.getElementById(id);
-const GLOBE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const slugOf = href => href.replace(/^\/|\/$/g, '');
 
@@ -555,20 +552,14 @@ function text() {
   document.documentElement.lang = W.lang(); W.apply();
   // The site's name (site.js) above the heading and after it in the tab.
   $('brand').textContent = siteName(W.lang()); document.title = `${t('title')} · ${siteName(W.lang())}`;
-  // A globe and the code of the language a press switches to; the name is the button's accessible name and its tooltip.
-  const b = $('lang'); b.hidden = false; b.innerHTML = GLOBE; b.append(el('span', 'code', t('langCode')));
-  // The name starts with the code on the button, so a voice command that says what it sees ("TR") finds it.
-  b.lastChild.setAttribute('aria-hidden', 'true'); b.setAttribute('aria-label', `${t('langCode')} · ${t('langTo')}`); b.title = t('langAria'); b.lang = tr() ? 'en' : 'tr';
+  // Top right: Account and the language menu (all/top.js).
+  header.draw();
   $('who').setAttribute('aria-label', t('whoLabel'));
-  langMore?.relabel();
   // The Continue row before the games: the Trailer's picture is sized from where the Trailer starts (fit()).
   drawView(); drawMotion(); drawWho(); more(); drawSince(); draw();
 }
-$('lang').addEventListener('click', () => {
-  W.setLang(tr() ? 'en' : 'tr'); address(); text();
-});
-// Beside the language button, a smaller "+": request another language (kit/lang.js). The button itself stays one tap.
-const langMore = langAsk($('lang'), { lang: W.lang });
+// The globe opens a small menu: the languages and "Request another language" (all/top.js).
+const header = topBar({ lang: W.lang, pick: code => { W.setLang(code); address(); text(); } });
 noteVisit(); text(); mosaic.observe($('small'));
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
@@ -584,14 +575,12 @@ window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced
 // The optional account (games bead lab-72tc). Only a browser that signed in on /you/ has hub:acct; a guest loads nothing
 // more and makes no request. A signed-in browser sends its changed saves on load and when the page is put away; it never
 // writes the account's copy here (a game tab left open would write its old state back over it): when the account has
-// newer saves, or a game needs the player to pick, the footer link says so and /you/ does it. Failures are silent here
+// newer saves, or a game needs the player to pick, the Account entry top right says so (a dot, and its name) and /you/ does it. Failures are silent here
 // (the account page shows them). The send on the way out is best effort: the next load finishes it.
 let accountSync = null;
 try {
   if (localStorage.getItem('hub:acct') !== null && location.hostname === 'pocketpicnic.party') {
-    const link = document.querySelector('.foot a[href="/you/"]');
-    const label = key => { link.dataset.i18n = key; link.textContent = W.t(key); };
-    const waiting = result => { if (!link) return; if (result?.choices?.length) label('accountChoice'); else if (result?.waiting?.length) label('accountWaiting'); };
+    const waiting = result => { if (result?.choices?.length) header.account('choice'); else if (result?.waiting?.length) header.account('waiting'); };
     const quiet = away => { accountSync ??= import('/kit/account.js').then(a => a.syncAccount({ keepalive: away, sendOnly: true })).then(r => { if (!away) waiting(r); }).catch(() => {}).finally(() => { accountSync = null; }); };
     quiet(false);
     addEventListener('pagehide', () => quiet(true));

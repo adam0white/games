@@ -145,6 +145,7 @@ function server() {
     const slug = path.slice('group/'.length), g = groups.get(slug);
     if (method === 'GET') onGet.get(slug)?.();
     if (method === 'GET') return g ? reply(200, { slug, version: g.version, body: g.body }) : reply(404, { version: 0 });
+    if (method === 'DELETE') { groups.delete(slug); return reply(200, { ok: true }); }
     const { base, body } = JSON.parse(init.body);
     // Another device writes between this device's state read and its write.
     if (race.has(slug)) { race.delete(slug); groups.set(slug, { ...g, version: g.version + 1 }); }
@@ -990,4 +991,75 @@ test('kit/took.js reloads a page only when the game\'s group is in its path: eve
   // The only ones are not storage keys: HTML enterkeyhint values and duel's control map (hockey: 'drag'), which the
   // walk's "name with key in it" pattern reads as keys.
   assert.deepEqual(misses.sort(), ['duel: drag -> misc-drag', 'duel: go -> misc-go', 'pair: done -> misc-done', 'pair: go -> misc-go', 'pair: next -> misc-next']);
+});
+
+// ---- Header and /you/ round (2026-12-10). ----
+
+// Privacy: keys the lab, the tester notes page and live tables write. The about page says the lab's id and records are
+// not part of an account; tester notes and a table seat (an 18-character key that holds a seat) belong to one browser.
+test('lab keys, tester notes keys and table seats never go to the account', () => {
+  for (const key of ['hf-lab-debug', 'hf-lab-send-localhost', 'hf-lab:once:telemetry-notice-v1', 'hf-lab-recording', 'hf-lab-run:glance', 'hf-lab-session:glance',
+    'hf-lab-preference', 'notes.k', 'notes.tried', 'notes.lang', 'notes.outbox', 'kit-room:pitch:QWER12', 'kit-room:ring:ABCD'])
+    assert.equal(accountGroup(key), null, key);
+  // Retired games and pages keep their saves in the account: they are saves, not device keys.
+  assert.equal(accountGroup('matchmaker-save'), 'misc-matchmaker');
+  assert.equal(accountGroup('exp:opened'), 'misc-exp-opened');
+});
+
+// A group whose every key this client now keeps out of the account is deleted from the account on the next pass. Only
+// then: a group with a database, one with a key that still travels (under any group), and the site group stay.
+test('a group the client no longer owns is deleted from the account on the next pass, and only such a group', async () => {
+  const srv = server();
+  const put = async (slug, group) => srv.groups.set(slug, { version: 3, at: 1, body: await encodeBody(group) });
+  await put('misc-hf-lab', { localStorage: { 'hf-lab-debug': '1', 'hf-lab:once:telemetry-notice-v1': 'x' }, indexedDB: {} });
+  await put('misc-kit-room', { localStorage: { 'kit-room:pitch:QWER12': 'abcdefghijklmnopqr' }, indexedDB: {} });
+  await put('misc-notes', { localStorage: { 'notes.tried': 'pitch', 'notes.lang': 'en' }, indexedDB: {} });
+  // Another device's game, a group with one key that still travels, and an empty one: kept.
+  await put('misc-matchmaker', { localStorage: { 'matchmaker-save': '{"a":1}' }, indexedDB: {} });
+  await put('misc-hf-mixed', { localStorage: { 'hf-lab-debug': '1', 'matchmaker-save': '{}' }, indexedDB: {} });
+  await put('misc-empty', { localStorage: {}, indexedDB: {} });
+  await put('misc-hf-db', { localStorage: { 'hf-lab-debug': '1' }, indexedDB: { 'hf-db': { version: 1, stores: {} } } });
+  const store = signedIn({ 'lantern-night': '4' });
+  const out = await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual([...srv.groups.keys()].sort(), ['lantern', 'misc-empty', 'misc-hf-db', 'misc-hf-mixed', 'misc-matchmaker']);
+  assert.deepEqual(srv.log.filter(l => l.startsWith('DELETE')).sort(), ['DELETE group/misc-hf-lab', 'DELETE group/misc-kit-room', 'DELETE group/misc-notes']);
+  for (const slug of ['misc-hf-lab', 'misc-kit-room', 'misc-notes']) { assert.ok(!out.waiting.includes(slug), slug); assert.ok(!(slug in out.groups), slug); }
+  assert.ok(out.waiting.includes('misc-matchmaker'), 'a kept group is still waiting to be brought in');
+  // The next pass reads none of them again: each kept group was checked at its version.
+  srv.log.length = 0; await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual(srv.log.filter(l => !l.startsWith('GET state')), []);
+  // A newer version is checked again.
+  srv.groups.get('misc-matchmaker').version = 4;
+  srv.log.length = 0; await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual(srv.log.filter(l => !l.startsWith('GET state')), ['GET group/misc-matchmaker']);
+});
+
+test('a device that synced a group before the rule changed: the group goes from the account and from its list', async () => {
+  const srv = server();
+  const store = signedIn({ 'lantern-night': '4' });
+  // What an older client sent: the key travelled then.
+  srv.groups.set('misc-hf-lab', { version: 1, at: 1, body: await encodeBody({ localStorage: { 'hf-lab-debug': '1' }, indexedDB: {} }) });
+  store.setItem(RECORD, JSON.stringify({ groups: { 'misc-hf-lab': { v: 1, h: 'old', t: 1 } } }));
+  store.setItem('hf-lab-debug', '1');
+  const out = await sync(store, srv);
+  assert.ok(!srv.groups.has('misc-hf-lab'));
+  assert.ok(!('misc-hf-lab' in out.groups));
+  assert.equal(store.getItem('hf-lab-debug'), '1', 'this browser keeps its own key');
+});
+
+test('a delete that fails does not fail the pass, and is tried again on the next one', async () => {
+  const srv = server();
+  srv.groups.set('misc-kit-room', { version: 1, at: 1, body: await encodeBody({ localStorage: { 'kit-room:pitch:QWER12': 'abcdefghijklmnopqr' }, indexedDB: {} }) });
+  const fetch = async (url, init = {}) => (init.method === 'DELETE' ? new Response('{"error":"failed"}', { status: 500 }) : srv.fetch(url, init));
+  const store = signedIn({ 'lantern-night': '4' });
+  const out = await syncAccount({ storage: store, fetch, sendOnly: true });
+  assert.deepEqual(out.failed, []);
+  assert.ok(out.sent.includes('lantern'));
+  srv.log.length = 0; await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true });
+  assert.ok(!srv.groups.has('misc-kit-room'));
+});
+
+test('readRecord keeps the versions of groups checked for ownership, and drops a malformed list', () => {
+  assert.deepEqual(readRecord(JSON.stringify({ groups: {}, checked: { 'misc-a': 2, 'BAD SLUG': 1, 'misc-b': 'x' } })).checked, { 'misc-a': 2 });
+  assert.equal(readRecord(JSON.stringify({ groups: {}, checked: [] })).checked, undefined);
 });

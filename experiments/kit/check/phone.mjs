@@ -17,7 +17,7 @@ import { experimentPath, ROOT_ICONS } from '../../../src/worker.mjs';
 import { rootRedirects } from '../../../worker-settings.mjs';
 import { experimentRoots } from '../../../scripts/experiments.mjs';
 import { scopedHeaders } from '../../../scripts/lib.mjs';
-import { pages, pageRuns, smallPath } from './pages.mjs';
+import { pages, pageRuns, smallPath, pickLang } from './pages.mjs';
 import { SMALL } from '../../small/catalog.js';
 import { labPages } from './lab-pages.mjs';
 import { NOTICE } from '../lab.js';
@@ -5576,7 +5576,7 @@ GAMES['small tried'] = async page => {
   await page.click('#sound'); assert.equal(await page.evaluate(() => localStorage.getItem('hub:small:sound')), '0');
   await page.reload(); await until(page, () => window.smallState, 'home script again');
   assert.equal((await page.evaluate(() => window.smallState())).sound, false, 'sound off is remembered');
-  await page.click('#lang'); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
+  await pickLang(page); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
   assert.equal(await page.textContent('#triedText'), `${SMALL.length} oyunun 4 tanesini denedin`);
 };
 // Music (2026-11-29, owner: the home's ♪ "made me think there's something there I can't hear"): the switch says it is

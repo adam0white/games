@@ -11,8 +11,9 @@ import { NEWS } from './news.js';
 import { gameName } from './names.js';
 import { startClubs } from './clubs.js';
 import { artFrame, fillArt } from './art.js';
+import { topBar } from '/all/top.js';
 
-const { t, lang, setLang, apply, langs } = words(TABLES);
+const { t, lang, setLang, apply } = words(TABLES);
 const $ = id => document.getElementById(id);
 const store = { json: k => readJson(k, null) };
 let pulse = null, pulseState = 'waiting', state = [], mine = {}, clubs = null;
@@ -124,15 +125,6 @@ function drawNews() {
   $('newsAll').querySelector('summary').textContent = t('newsMore', { n: num(rest.length) });
   more.append(...rest.map(item));
 }
-const GLOBE = ['circle', { cx: 12, cy: 12, r: 9 }, 'ellipse', { cx: 12, cy: 12, rx: 4, ry: 9 }, 'path', { d: 'M3 12h18' }];
-// The root page's language button: a globe and the code of the language a press switches to (hub.js).
-function drawLang() {
-  const b = $('lang'), NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 })) svg.setAttribute(k, v);
-  for (let i = 0; i < GLOBE.length; i += 2) { const s = document.createElementNS(NS, GLOBE[i]); for (const [k, v] of Object.entries(GLOBE[i + 1])) s.setAttribute(k, v); svg.append(s); }
-  const code = el(document, 'span', 'code', t('langCode')); code.setAttribute('aria-hidden', 'true');
-  b.replaceChildren(svg, code); b.setAttribute('aria-label', t('switchLanguage')); b.title = t('langAria'); b.lang = lang() === 'tr' ? 'en' : 'tr'; b.hidden = false;
-}
 // When the dailies change, said once: the UTC midnight, then the listed dailies that follow the phone's own midnight.
 const drawNewAt = () => {
   const { shown, more } = listDailies(state), local = [...shown, ...more].filter(d => d.zone === 'local' && !d.locked).map(d => t('d_' + d.slug));
@@ -148,14 +140,15 @@ function draw() {
   $('date').textContent = dayDate();
   $('date').setAttribute('datetime', utcDay());
   $('home').setAttribute('href', withLang('/', lang()));
-  drawLang(); drawDailies(); drawNewAt(); drawPulse(); drawNews(); drawFollow(); clubs?.draw();
+  header.draw(); drawDailies(); drawNewAt(); drawPulse(); drawNews(); drawFollow(); clubs?.draw();
 }
 
-$('lang').addEventListener('click', () => {
-  setLang(langs[(langs.indexOf(lang()) + 1) % langs.length]);
+// Top right: Account and the language menu (all/top.js).
+const header = topBar({ lang, pick: code => {
+  setLang(code);
   const url = new URL(location.href); if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url); }
   draw();
-});
+} });
 const loadPulse = () => fetchPulse().then(p => { pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawDailies(); drawPulse(); });
 // Back from a game, or the page shown again: the save may have changed, and past midnight UTC the tables are a new day's.
 function refresh() {
