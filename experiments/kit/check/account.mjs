@@ -28,6 +28,9 @@ const ASSETS = {
   },
 };
 const env = { ASSETS, VISITS: { writeDataPoint() {} } };
+// /you/'s own Content-Security-Policy (experiments/you/_headers; the static files carry it in production), so a page
+// that needs more than the policy allows fails here: every violation is a page error below.
+const YOU_CSP = /Content-Security-Policy: (.+)/.exec(await readFile(join(root, 'experiments/you/_headers'), 'utf8'))[1].trim();
 const handler = createHandler([], [], null);
 
 // Every request of a context: the account server's go to wrangler dev with their own headers (Origin, Cookie), the
@@ -50,10 +53,12 @@ async function serve(context) {
     if (url.pathname.startsWith('/lab-api/') || url.pathname === '/r' || url.pathname.startsWith('/notes/')) return route.fulfill({ status: 404, body: '' });
     const res = await handler.fetch(new Request(req.url(), { method: req.method(), headers: req.headers() }), env);
     const headers = Object.fromEntries(res.headers);
+    if (url.pathname.startsWith('/you/')) headers['content-security-policy'] = YOU_CSP;
     if (res.status >= 300 && res.status < 400) return route.fulfill({ status: res.status, headers });
     return route.fulfill({ status: res.status, headers, body: Buffer.from(await res.arrayBuffer()) });
   });
   await context.route('https://human.adamwhite.work/**', route => route.fulfill({ status: 204, body: '' }));
+  await context.addInitScript(() => addEventListener('securitypolicyviolation', e => console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`)));
   await context.route('https://static.cloudflareinsights.com/**', route => route.fulfill({ status: 204, body: '' }));
 }
 
@@ -66,10 +71,21 @@ async function dbCounts() {
   finally { db.close(); }
 }
 
+// Makes every session's last passkey use old, as five minutes passing would (the dev server's clock cannot be moved), so
+// the next delete or passkey change must ask for the passkey again.
+async function staleConfirm() {
+  const dir = join(process.env.ACCOUNT_DB, 'v3/d1/miniflare-D1DatabaseObject');
+  const file = (await readdir(dir)).find(f => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
+  const db = new DatabaseSync(join(dir, file));
+  try { db.prepare('UPDATE sessions SET confirmed_at = 0').run(); } finally { db.close(); }
+}
+
 const storage = page => page.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; });
 const idb = (page, name) => page.evaluate(name => new Promise(res => { const o = indexedDB.open(name); o.onsuccess = () => { const db = o.result; if (!db.objectStoreNames.length) { db.close(); return res(null); } const tx = db.transaction('saves'); const r = tx.objectStore('saves').getAll(); r.onsuccess = () => { db.close(); res(r.result); }; }; }), name);
 const settled = page => page.waitForFunction(() => window.youState && !window.youState().busy && window.youState().view !== 'none', null, { timeout: 20000 });
 async function openYou(page) { await page.goto(`${SITE}/you/`, { waitUntil: 'domcontentloaded' }); await settled(page); return page.evaluate(() => window.youState()); }
+// /you/ only sends on load; the account's newer saves come in when the player presses Bring them in.
+async function bringIn(page) { const s = await openYou(page); if (!(await page.isVisible('#bring'))) return s; await page.click('#bring'); await settled(page); return page.evaluate(() => window.youState()); }
 
 // Two authenticators: Chromium's own virtual authenticator over CDP (the browser's real WebAuthn code), and Playwright's
 // context.credentials (1.64), which stands in for navigator.credentials inside the page. The second is the only one
@@ -104,6 +120,7 @@ async function passkeyRun(name, engine, kind, results) {
     await serve(context);
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(String(e)));
+    page.on('console', m => { if (/CSP violation|Content Security Policy/.test(m.text())) errors.push(m.text()); });
     if (process.env.CHECK_CONSOLE) page.on('console', m => console.log('console:', m.text()));
     return { context, page, auth: await AUTH[kind](context, page) };
   };
@@ -138,9 +155,13 @@ async function passkeyRun(name, engine, kind, results) {
     await seed(B.page, { 'night-vine:save': '{"day":2}', 'lantern-start': '1', 'lantern-howto-seen': '1', 'hf-lab-player': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' });
     step('B starts as a guest', (await openYou(B.page)).view === 'guest' && B.context.accountCalls.length === 0);
     await B.page.click('#signin'); await settled(B.page);
+    const b0 = await B.page.evaluate(() => window.youState());
+    step(`B signed in; no game of the account's is written until B asks, only the site's settings (waiting ${b0.last?.waiting}, taken ${b0.last?.taken})`, b0.view === 'account' && b0.last.taken.every(g => g === 'site') && b0.last.waiting.includes('lantern') && (await storage(B.page))['lantern-night'] === undefined);
+    step('the page asks to close other tabs of those games first', await B.page.isVisible('#waiting') && /Close any other tabs/.test(await B.page.textContent('#waiting')));
+    await B.page.click('#bring'); await settled(B.page);
     const b1 = await B.page.evaluate(() => window.youState());
     const bs = await storage(B.page);
-    step(`B signed in and took A's games (taken ${b1.last?.taken}, conflicts ${b1.last?.conflicts?.length})`, b1.view === 'account' && b1.last.conflicts.length === 0);
+    step(`B brought A's games in (taken ${b1.last?.taken}, conflicts ${b1.last?.conflicts?.length})`, b1.view === 'account' && b1.last.conflicts.length === 0 && b1.last.taken.includes('lantern'));
     step('B has A\'s Lantern night, kitchen save and settings', bs['lantern-night'] === '6' && bs['kitchen-save'] === '{"day":3}' && bs['kit:music'] === '0');
     step('B has A\'s IndexedDB save', JSON.stringify(await idb(B.page, 'small-works-saves-hf4')) === '[{"cast":"a","turn":12}]');
     step('B keeps its own lab id and gets no lab queue', bs['hf-lab-player'] === 'b'.repeat(32) && bs['hf-lab-kit-queue'] === undefined);
@@ -154,30 +175,55 @@ async function passkeyRun(name, engine, kind, results) {
     await A.page.waitForFunction(() => JSON.parse(localStorage.getItem('hub:acct') || '{}').groups?.kitchen?.v >= 2, null, { timeout: 15000 });
     step('the root page synced A quietly (state read, kitchen sent)', A.context.accountCalls.slice(calls).includes('GET /account-api/state'));
     step('the root page shows one Account link in its footer and nothing else about accounts', (await A.page.locator('.foot a[href="/you/"]').count()) === 1 && (await A.page.locator('a[href="/you/"]').count()) === 1);
-    const b2 = await openYou(B.page);
-    const a2 = await openYou(A.page);
+    await A.page.evaluate(() => localStorage.setItem('kit:music', '1'));
+    await openYou(B.page); // B sends its vine day
+    const aCalls = A.context.accountCalls.length;
+    await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await A.page.waitForFunction(() => /newer saves waiting/.test(document.querySelector('.foot a[href="/you/"]').textContent), null, { timeout: 15000 });
+    step('the root page says the account has newer saves, and writes none of them', (await storage(A.page))['night-vine:save'] !== '{"day":3}' && !A.context.accountCalls.slice(aCalls).some(c => c.startsWith('GET /account-api/group/')));
+    await openYou(B.page);
+    step('a setting changed on A reaches B when /you/ loads, with no Bring', (await storage(B.page))['kit:music'] === '1');
+    const b2 = await bringIn(B.page);
+    const a2 = await bringIn(A.page);
     step(`different games on each: no conflict (B ${b2.last.conflicts.length}, A ${a2.last.conflicts.length})`, b2.last.conflicts.length === 0 && a2.last.conflicts.length === 0);
-    step('A has B\'s new vine day; B has A\'s new kitchen day', (await storage(A.page))['night-vine:save'] === '{"day":3}' && (await openYou(B.page), (await storage(B.page))['kitchen-save'] === '{"day":4}'));
+    step('A has B\'s new vine day; B has A\'s new kitchen day', (await storage(A.page))['night-vine:save'] === '{"day":3}' && (await bringIn(B.page), (await storage(B.page))['kitchen-save'] === '{"day":4}'));
+
+    // A newer IndexedDB save comes in while a tab on B holds that database open: the write is in place (never blocked
+    // by the tab, never a delete that lands when the tab closes), and the save is still there after the tab closes.
+    await A.page.evaluate(() => new Promise(res => { const o = indexedDB.open('small-works-saves-hf4'); o.onsuccess = () => { const tx = o.result.transaction('saves', 'readwrite'); tx.objectStore('saves').put({ cast: 'a', turn: 13 }, 'slot-1'); tx.oncomplete = () => { o.result.close(); res(); }; }; }));
+    await openYou(A.page);
+    const holder = await B.context.newPage();
+    await holder.goto(`${SITE}/kit/i18n.js`);
+    await holder.evaluate(() => new Promise(res => { const o = indexedDB.open('small-works-saves-hf4'); o.onsuccess = () => { window.held = o.result; res(); }; }));
+    const bTook = await bringIn(B.page);
+    await holder.close();
+    await B.page.waitForTimeout(300);
+    step(`a newer database save comes in while another tab holds it open, and stays after that tab closes (taken ${bTook.last.taken})`, bTook.last.taken.includes('smallworks') && JSON.stringify(await idb(B.page, 'small-works-saves-hf4')) === '[{"cast":"a","turn":13}]');
 
     // Nothing new on either side, IndexedDB save included: a pass writes nothing.
-    await openYou(A.page); await openYou(B.page);
+    await bringIn(A.page); await bringIn(B.page);
     const puts = () => [...A.context.accountCalls, ...B.context.accountCalls].filter(c => c.startsWith('PUT')).length;
     const p0 = puts();
-    await openYou(A.page); await openYou(B.page); await openYou(A.page);
+    await bringIn(A.page); await bringIn(B.page); await openYou(A.page); await A.page.goto(`${SITE}/`, { waitUntil: 'load' }); await A.page.waitForTimeout(800);
     step(`passes with nothing new send nothing (${puts() - p0} PUTs)`, puts() === p0);
 
     // 4. The same game changed on both: a conflict on the second to sync, both copies intact, each button does what it says.
     for (const [pick, mine, theirs, want] of [['keep', '11', '9', '11'], ['use', '12', '14', '14']]) {
       await A.page.evaluate(n => localStorage.setItem('lantern-night', n), theirs);
       await B.page.evaluate(n => localStorage.setItem('lantern-night', n), mine);
-      await openYou(A.page);
-      const c = await openYou(B.page);
+      const a0 = await bringIn(A.page);
+      if (pick === 'use') {
+        // A took Lantern in the round before, minutes ago: its new night is asked about, not sent.
+        step(`use: A's change just after a take is asked about, not sent (${a0.last.conflicts.map(x => x.slug)})`, a0.last.conflicts.map(x => x.slug).join() === 'lantern' && !A.context.accountCalls.slice(-6).includes('PUT /account-api/group/lantern'));
+        await A.page.locator('.conflict[data-slug="lantern"] button.keep').click(); await settled(A.page);
+      }
+      const c = await bringIn(B.page);
       step(`${pick}: B sees a Lantern conflict and nothing was overwritten`, c.last.conflicts.map(x => x.slug).join() === 'lantern' && (await storage(B.page))['lantern-night'] === mine);
       const card = B.page.locator('.conflict[data-slug="lantern"]');
       step(`${pick}: the conflict card shows both sides`, (await card.locator('.here').textContent()).includes(`night ${mine}`) && (await card.locator('.there').textContent()).includes(`night ${theirs}`));
       await card.locator(pick === 'keep' ? 'button.keep' : 'button.use').click(); await settled(B.page);
       step(`${pick}: B has night ${want} and no conflict`, (await storage(B.page))['lantern-night'] === want && (await B.page.evaluate(() => window.youState().last.conflicts.length)) === 0);
-      const a = await openYou(A.page);
+      const a = await bringIn(A.page);
       step(`${pick}: A syncs to night ${want} with no conflict`, (await storage(A.page))['lantern-night'] === want && a.last.conflicts.length === 0);
     }
 
@@ -188,6 +234,10 @@ async function passkeyRun(name, engine, kind, results) {
     await B.auth.remove(credentials[0]);
     await B.page.click('#add'); await settled(B.page);
     step('B added a second passkey', (await B.page.evaluate(() => window.youState().last.passkeys)) === 2);
+    const keyRows = await B.page.locator('#keys li').allTextContents();
+    step(`the page lists both passkeys by date, with Remove and no ids (${keyRows.length})`, keyRows.length === 2 && keyRows.every(r => /Passkey added/.test(r) && /Remove/.test(r) && !r.includes(credentials[0].id)));
+    await B.page.locator('#keys li').last().locator('button.remove').click(); await settled(B.page);
+    step('B removed the passkey it added; the last one has no Remove', (await B.page.evaluate(() => window.youState().last.passkeys)) === 1 && (await B.page.locator('#keys button.remove').count()) === 0);
     const before = await storage(B.page);
     await B.page.click('#signout'); await settled(B.page);
     const after = await storage(B.page);
@@ -204,7 +254,13 @@ async function passkeyRun(name, engine, kind, results) {
     const aBefore = await storage(A.page);
     await A.page.click('#delete');
     step('delete asks once first', await A.page.isVisible('#confirm'));
+    await staleConfirm();
+    // The passkey was copied to B and used there, so the server's counter is ahead of A's copy (two virtual
+    // authenticators count apart; a synced passkey does not). A's copy is moved ahead, as a real one-device passkey's is.
+    const [mine] = await A.auth.list();
+    await A.auth.remove(mine); await A.auth.add({ ...mine, raw: { ...mine.raw, signCount: 1000 } });
     await A.page.click('#confirmYes'); await settled(A.page);
+    step(`delete with a stale sign-in asks for the passkey again first (428, then confirm) (view ${await A.page.evaluate(() => window.youState().view)}, status "${await A.page.textContent('#status')}", calls ${A.context.accountCalls.slice(-5).join(', ')})`, (await A.page.evaluate(() => window.youState().view)) === 'guest' && A.context.accountCalls.includes('POST /account-api/confirm/verify'));
     const counts = await dbCounts();
     step(`delete: the server keeps nothing (${JSON.stringify(counts)})`, counts.accounts === 0 && counts.credentials === 0 && counts.sessions === 0 && counts.groups === 0);
     const aAfter = await storage(A.page);
@@ -229,6 +285,7 @@ async function guestRun(name, engine, results) {
     await context.route('https://play.adamwhite.work/**', async route => { const req = route.request(); const res = await handler.fetch(new Request(req.url(), { headers: req.headers() }), env); return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) }); });
     const page = await context.newPage();
     const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    page.on('console', m => { if (/CSP violation|Content Security Policy/.test(m.text())) errors.push(m.text()); });
     for (const path of ['/', '/you/', '/kitchen/', '/you/?lang=tr']) { await page.goto(`${SITE}${path}`, { waitUntil: 'load' }); await page.waitForTimeout(800); }
     step('a guest browser asks the account server nothing', context.accountCalls.length === 0);
     step('a guest browser has no cookie', (await context.cookies()).length === 0);

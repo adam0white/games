@@ -11,13 +11,14 @@ const sha256 = data => createHash('sha256').update(data).digest();
 const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
 
 export class Authenticator {
-  constructor() { this.credentials = []; }
+  // idLength: the credential id's size in bytes (16 by default; WebAuthn allows at most 1,023).
+  constructor({ idLength = 16 } = {}) { this.credentials = []; this.idLength = idLength; }
 
   /** The browser's answer to register/options (or passkey/options). */
   create(options, { origin = ORIGIN, rpId = options.rp?.id ?? RP_ID, challenge = options.challenge, type = 'webauthn.create' } = {}) {
     const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
     const jwk = publicKey.export({ format: 'jwk' });
-    const id = randomBytes(16);
+    const id = randomBytes(this.idLength);
     const cose = isoCBOR.encode(new Map([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
     const len = Buffer.alloc(2); len.writeUInt16BE(id.length);
     // Flags: user present, user verified, attested credential data.

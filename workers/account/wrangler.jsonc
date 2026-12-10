@@ -14,11 +14,14 @@
   // Accounts, passkeys' public keys, sessions (token hashes), ceremonies and each game's saved body. Create it with
   // `wrangler d1 create games-account` and put the id it prints here before the first deploy (README.md).
   "d1_databases": [{ "binding": "DB", "database_name": "games-account", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "./migrations" }],
-  // Per address (an IPv6 /64 counts as one, as in workers/lab-ai): new accounts and sign-in attempts. The key is never
-  // stored. Counts are per Cloudflare location and approximate.
+  // Per address (an IPv6 /64 counts as one, as in workers/lab-ai): finished registrations (CREATE), ceremony starts and
+  // sign-in attempts (SIGNIN, keys options: and signin:), and writes of saves (WRITE, per address and per account tag;
+  // a first sync sends every group at once, about 70 at most, so the limit is above that). Keys are never stored.
+  // Counts are per Cloudflare location and approximate.
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "4201", "simple": { "limit": 6, "period": 60 } },
-    { "name": "SIGNIN_LIMIT", "namespace_id": "4202", "simple": { "limit": 20, "period": 60 } }
+    { "name": "SIGNIN_LIMIT", "namespace_id": "4202", "simple": { "limit": 20, "period": 60 } },
+    { "name": "WRITE_LIMIT", "namespace_id": "4203", "simple": { "limit": 200, "period": 60 } }
   ],
   // Readable stack traces in Issues.
   "upload_source_maps": true,

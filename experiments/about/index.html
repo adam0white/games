@@ -107,13 +107,19 @@ version of what it says for these games. <a href="#gizlilik" hreflang="tr" lang=
   <li>For the shared boards, friends' clubs, Lantern's shared river, "Request another language" and Haul's limit on seats per address, the server keeps a scrambled form of your IP address (a keyed hash), only to limit abuse, and deletes it within a day. For the boards, clubs, river and language requests the key is stored beside the scrambled forms until midnight UTC, so until then someone holding that stored data could check whether a given address made one.</li>
   <li id="accounts"><b>Accounts (optional).</b> On pocketpicnic.party you can make an account with a passkey on the
   <a href="/you/">Account page</a>. You never need one to play. An account keeps each game's saves and settings from your
-  browser as the browser stores them (a game's save can hold a name you typed in that game), the site's own settings,
-  your passkey's public key, an id the server makes, and when each was saved. No email, no password and no name. A
+  browser as the browser stores them (a game's save can hold a name you typed in that game), the copy each one replaced
+  (to undo one bad overwrite), the site's own settings, and when each was saved. For each passkey it keeps the public key,
+  the passkey's id, its use counter, the ways the browser said it connects (such as "internal" or "usb"), and when it
+  was added. The account itself is an id the server makes. No email,
+  no password and no name. A
   browser that signed in gets one cookie, <code>__Host-acct</code>: a random sign-in token that lasts 90 days or until you
   sign out (the server keeps only a scrambled form of it). A browser with no account gets no cookie from it and sends
   nothing to the account server. The lab's play-record id and play records are not part of an account and are not linked
   to it. "Delete my account" on that page deletes the account, its passkeys and every save it keeps at once. Signing out
-  or deleting leaves the saves in your browser as they are. If you lose your passkey, only the account's copy is lost.</li>
+  or deleting leaves the saves in your browser as they are. If you lose your passkey, only the account's copy is lost.
+  <!-- Cloudflare D1 Time Travel, https://developers.cloudflare.com/d1/reference/time-travel/ (read 2026-12-09): "any
+       minute within the last 7 days on the Workers Free plan or 30 days on the Workers Paid plan". -->
+  The database's point-in-time recovery (Cloudflare D1 Time Travel) can still hold deleted data for up to 30 days.</li>
   <li>Cloudflare, which hosts the site, also counts page views and load times with its Web Analytics, which sets no cookie.</li>
   <li>The tester notes page has its own notice on that page.</li>
   <li>To ask for a name or your play records to be removed, send a private report on GitHub: open the
@@ -151,13 +157,16 @@ oyunlar için özeti şöyledir.</p>
   <!-- The accounts item (2026-12-09): this Turkish has not been read by a native speaker. -->
   <li><b>Hesap (isteğe bağlı).</b> pocketpicnic.party adresindeki <a href="/you/">Hesap sayfasında</a> geçiş anahtarıyla
   bir hesap açabilirsin; oynamak için hiç gerekmez. Hesap, tarayıcındaki her oyunun kayıtlarını ve ayarlarını (bir oyunun
-  kaydı o oyunda yazdığın bir adı tutabilir), sitenin ayarlarını, geçiş anahtarının açık anahtarını, sunucunun verdiği bir
-  kimliği ve her birinin ne zaman kaydedildiğini tutar. E-posta, şifre ve ad yoktur. Giriş yapan tarayıcı tek bir çerez
+  kaydı o oyunda yazdığın bir adı tutabilir), her birinin yerini aldığı önceki kopyayı (kötü bir üzerine yazmayı geri almak
+  için), sitenin ayarlarını ve her birinin ne zaman kaydedildiğini tutar. Her geçiş anahtarı için açık anahtarını, kimliğini,
+  kullanım sayacını, tarayıcının bildirdiği bağlantı yollarını (“internal” ya da “usb” gibi) ve ne zaman eklendiğini tutar. Hesabın kendisi sunucunun verdiği bir kimliktir. E-posta, şifre ve ad
+  yoktur. Giriş yapan tarayıcı tek bir çerez
   alır, <code>__Host-acct</code>: 90 gün ya da çıkış yapana kadar geçerli rastgele bir giriş anahtarı (sunucu yalnızca
   karıştırılmış biçimini tutar). Hesabı olmayan tarayıcı bu çerezi almaz ve hesap sunucusuna hiçbir şey göndermez.
   Laboratuvarın oyun kaydı kimliği ve oyun kayıtları hesabın parçası değildir ve hesaba bağlanmaz. O sayfadaki
   “Hesabımı sil” düğmesi hesabı, geçiş anahtarlarını ve tuttuğu bütün kayıtları hemen siler. Çıkış yapmak ya da silmek
-  tarayıcındaki kayıtları olduğu gibi bırakır.</li>
+  tarayıcındaki kayıtları olduğu gibi bırakır. Geçiş anahtarını kaybedersen yalnızca hesaptaki kopya kaybolur. Veritabanının
+  zamanda geri dönüş kaydı (Cloudflare D1 Time Travel) silinen verileri 30 güne kadar tutabilir.</li>
   <li>Siteyi barındıran Cloudflare her isteğin IP adresini görür. Sunucular IP adresini yalnızca istek sınırı için kullanır
   ve saklamaz. İstek kayıtları en fazla yedi gün tutulur. Cloudflare Web Analytics çerez kullanmadan sayfa görüntülemelerini
   sayar.</li>

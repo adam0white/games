@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { handle, MAX_BODY, MAX_GROUPS } from '../src/core.mjs';
+import { handle, MAX_BODY, MAX_GROUPS, MAX_TOTAL, MAX_NEW_PER_HOUR, CONFIRM_MS, TRANSPORTS } from '../src/core.mjs';
 import { Authenticator, ORIGIN } from './authenticator.mjs';
 
 const TABLES = ['accounts', 'credentials', 'sessions', 'challenges', 'groups'];
@@ -23,7 +23,7 @@ function fakeEnv(extra = {}) {
   return {
     sqlite,
     DB: { prepare, batch: async statements => { sqlite.exec('BEGIN'); try { const out = []; for (const s of statements) out.push(await s.run()); sqlite.exec('COMMIT'); return out; } catch (e) { sqlite.exec('ROLLBACK'); throw e; } } },
-    CREATE_LIMIT: limiter(), SIGNIN_LIMIT: limiter(),
+    CREATE_LIMIT: limiter(), SIGNIN_LIMIT: limiter(), WRITE_LIMIT: limiter(),
     ...extra,
   };
 }
@@ -262,19 +262,28 @@ test('a signature counter that goes backwards is refused and the stored counter 
 test('account creation and sign-in attempts are rate limited per address (an IPv6 /64 counts as one)', async () => {
   const env = fakeEnv();
   const { passkey } = await register(env);
-  env.CREATE_LIMIT.allow = false; env.SIGNIN_LIMIT.allow = false;
+  // Options (both ceremonies) count on SIGNIN_LIMIT under options:, a new account on CREATE_LIMIT, a sign-in under signin:.
+  env.SIGNIN_LIMIT.allow = false;
   assert.equal((await call(env, 'register/options', { body: {} })).status, 429);
   assert.equal((await call(env, 'signin/options', { body: {} })).status, 429);
   env.SIGNIN_LIMIT.allow = true;
+  const r = await (await call(env, 'register/options', { body: {} })).json();
+  env.CREATE_LIMIT.allow = false;
+  assert.equal((await call(env, 'register/verify', { body: { id: r.id, response: new Authenticator().create(r.options) } })).status, 429);
   const s = await (await call(env, 'signin/options', { body: {} })).json();
   env.SIGNIN_LIMIT.allow = false;
   assert.equal((await call(env, 'signin/verify', { body: { id: s.id, response: passkey.get(s.options) } })).status, 429);
+  env.SIGNIN_LIMIT.allow = true;
   await call(env, 'signin/options', { body: {}, ip: '2001:db8:1:2:aaaa::1' });
   await call(env, 'signin/options', { body: {}, ip: '2001:db8:1:2:bbbb::9' });
   const keys = env.SIGNIN_LIMIT.asked.slice(-2);
   assert.equal(keys[0], keys[1]);
-  assert.ok(env.CREATE_LIMIT.asked.every(k => k.startsWith('create:')) && env.SIGNIN_LIMIT.asked.every(k => k.startsWith('signin:')));
+  assert.ok(env.CREATE_LIMIT.asked.every(k => k.startsWith('create:')));
+  assert.ok(env.SIGNIN_LIMIT.asked.every(k => k.startsWith('options:') || k.startsWith('signin:')));
   assert.equal(count(env, 'accounts'), 1);
+  // The limit is asked before the body is read: a refused request with a body that is not JSON is a 429, not a 400.
+  env.SIGNIN_LIMIT.allow = false;
+  assert.equal((await call(env, 'signin/verify', { raw: '{not json' })).status, 429);
 });
 
 test('a second passkey: only while signed in, bound to that account, and it signs in to the same account', async () => {
@@ -328,11 +337,147 @@ test('a localhost origin works only under the dev variable, with the localhost R
   assert.equal((await call(bad, 'register/options', { body: {}, origin: 'https://evil.example' })).status, 403);
 });
 
-test('the Worker config: one route on pocketpicnic.party, no dev variable, D1 and both limiters, observability on', () => {
+test('the Worker config: one route on pocketpicnic.party, no dev variable, D1 and the three limiters, observability on', () => {
   const text = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
   const patterns = [...text.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(patterns, ['pocketpicnic.party/account-api/*']);
   assert.ok(!text.includes('play.adamwhite.work'), 'never on the first host');
   assert.ok(!/DEV_ORIGIN/.test(text.replace(/\/\/.*$/gm, '')), 'the dev origin is never set in the deployed config');
-  for (const name of ['"binding": "DB"', '"name": "CREATE_LIMIT"', '"name": "SIGNIN_LIMIT"', '"migrations_dir": "./migrations"']) assert.ok(text.includes(name), name);
+  for (const name of ['"binding": "DB"', '"name": "CREATE_LIMIT"', '"name": "SIGNIN_LIMIT"', '"name": "WRITE_LIMIT"', '"migrations_dir": "./migrations"']) assert.ok(text.includes(name), name);
+});
+
+// ---- Review round 2026-12-09 (PR 841). ----
+
+test('writes are limited per account and per address, before the body is read', async () => {
+  const env = fakeEnv();
+  const { cookie } = await register(env);
+  assert.equal((await put(env, cookie, 'vine', 0, 'zA')).status, 200);
+  const asked = env.WRITE_LIMIT.asked.slice(-2);
+  assert.equal(asked.length, 2);
+  assert.ok(asked.some(k => /^write:acct:[a-f0-9]{16}$/.test(k)) && asked.some(k => k.startsWith('write:ip:')), asked.join());
+  const id = env.sqlite.prepare('SELECT id FROM accounts').get().id;
+  assert.ok(asked.every(k => !k.includes(id)), 'the account id itself is not the key');
+  env.WRITE_LIMIT.allow = false;
+  assert.equal((await call(env, 'group/vine', { method: 'PUT', cookie, raw: '{not json' })).status, 429);
+  assert.equal((await put(env, cookie, 'vine', 1, 'zB')).status, 429);
+});
+
+test('an account holds at most MAX_TOTAL bytes, the previous copies included', async () => {
+  const env = fakeEnv();
+  const { cookie } = await register(env);
+  const body = (n, c = 'A') => 'z' + c.repeat(n - 1);
+  const stored = () => env.sqlite.prepare('SELECT COALESCE(SUM(length(body) + COALESCE(length(prev_body), 0)), 0) AS n FROM "groups"').get().n;
+  // x: a group with a previous copy (1,000 + 1,000).
+  assert.equal((await put(env, cookie, 'x', 0, body(1000))).status, 200);
+  assert.equal((await put(env, cookie, 'x', 1, body(1000, 'B'))).status, 200);
+  let i = 0;
+  while (MAX_TOTAL - stored() > MAX_BODY) assert.equal((await put(env, cookie, `g${i++}`, 0, body(MAX_BODY))).status, 200);
+  const room = MAX_TOTAL - stored();
+  const over = await put(env, cookie, 'last', 0, body(room + 1));
+  assert.equal(over.status, 413); assert.equal((await over.json()).error, 'account full');
+  assert.equal((await put(env, cookie, 'last', 0, body(room))).status, 200, 'exactly at the cap is kept');
+  assert.equal(stored(), MAX_TOTAL);
+  // An update counts the body it pushes into prev_body: x replaces 1,000 with 1,000, the same total.
+  assert.equal((await put(env, cookie, 'x', 2, body(1000, 'C'))).status, 200);
+  const grow = await put(env, cookie, 'x', 3, body(1001, 'D'));
+  assert.equal(grow.status, 413); assert.equal((await grow.json()).error, 'account full');
+  assert.equal(stored(), MAX_TOTAL);
+});
+
+test('a passkey record keeps only known transports, at most eight, and a credential id of at most 1,023 bytes', async () => {
+  const env = fakeEnv();
+  const passkey = new Authenticator();
+  const start = await (await call(env, 'register/options', { body: {} })).json();
+  const response = passkey.create(start.options);
+  response.response.transports = ['internal', 'hybrid', 'x'.repeat(5000), 'usb', 'internal', 'nfc', 'ble', 'smart-card', 'cable', 'carrier-pigeon'];
+  assert.equal((await call(env, 'register/verify', { body: { id: start.id, response } })).status, 200);
+  const stored = JSON.parse(env.sqlite.prepare('SELECT transports FROM credentials').get().transports);
+  assert.ok(stored.every(t => TRANSPORTS.includes(t)) && stored.length <= 8 && new Set(stored).size === stored.length, JSON.stringify(stored));
+  const long = new Authenticator({ idLength: 1100 });
+  const s2 = await (await call(env, 'register/options', { body: {} })).json();
+  assert.equal((await call(env, 'register/verify', { body: { id: s2.id, response: long.create(s2.options) } })).status, 400);
+  assert.equal(count(env, 'credentials'), 1);
+});
+
+test('new accounts are capped per hour for the whole site', async () => {
+  const env = fakeEnv();
+  const t = clock;
+  const insert = env.sqlite.prepare('INSERT INTO accounts (id, created_at) VALUES (?, ?)');
+  for (let i = 0; i < MAX_NEW_PER_HOUR; i++) insert.run(`old${i}`, t - 1000);
+  const start = await (await call(env, 'register/options', { body: {} })).json();
+  const refused = await call(env, 'register/verify', { body: { id: start.id, response: new Authenticator().create(start.options) } });
+  assert.equal(refused.status, 429);
+  clock += 3600_000;
+  assert.equal((await register(env)).done.status, 200, 'an hour later');
+});
+
+test('adding a passkey, removing one and deleting the account need this account\'s passkey in the last five minutes', async () => {
+  const env = fakeEnv();
+  const a = await register(env), b = await register(env);
+  // Just registered: the new passkey counts as fresh.
+  assert.equal((await call(env, 'passkey/options', { body: {}, cookie: a.cookie })).status, 200);
+  clock += CONFIRM_MS + 1000;
+  for (const path of ['passkey/options', 'delete']) assert.equal((await call(env, path, { body: {}, cookie: a.cookie })).status, 428, path);
+  // Another account's passkey does not confirm this session.
+  const c1 = await (await call(env, 'confirm/options', { body: {}, cookie: a.cookie })).json();
+  assert.deepEqual(c1.options.allowCredentials.map(x => x.id), [a.passkey.credentials[0].id]);
+  assert.equal((await call(env, 'confirm/verify', { body: { id: c1.id, response: b.passkey.get(c1.options) }, cookie: a.cookie })).status, 401);
+  assert.equal((await call(env, 'passkey/options', { body: {}, cookie: a.cookie })).status, 428);
+  // A confirm challenge cannot be used to sign in, nor a sign-in challenge to confirm.
+  const c2 = await (await call(env, 'confirm/options', { body: {}, cookie: a.cookie })).json();
+  assert.equal((await call(env, 'signin/verify', { body: { id: c2.id, response: a.passkey.get(c2.options) } })).status, 400);
+  // Its own passkey does.
+  const c3 = await (await call(env, 'confirm/options', { body: {}, cookie: a.cookie })).json();
+  assert.equal((await call(env, 'confirm/verify', { body: { id: c3.id, response: a.passkey.get(c3.options) }, cookie: a.cookie })).status, 200);
+  const add = await (await call(env, 'passkey/options', { body: {}, cookie: a.cookie })).json();
+  const second = new Authenticator();
+  assert.equal((await call(env, 'passkey/verify', { body: { id: add.id, response: second.create(add.options) }, cookie: a.cookie })).status, 200);
+  // The list: when each was made, and a reference that is not the credential id.
+  const keys = (await (await call(env, 'state', { method: 'GET', cookie: a.cookie })).json()).keys;
+  assert.equal(keys.length, 2);
+  for (const k of keys) { assert.match(k.ref, /^[a-f0-9]{16}$/); assert.ok(Number.isFinite(k.createdAt)); assert.ok(!a.passkey.credentials[0].id.includes(k.ref) && !second.credentials[0].id.includes(k.ref)); }
+  // Two removes at once, of both passkeys: exactly one passes, and the account keeps one.
+  const results = await Promise.all(keys.map(k => call(env, 'passkey/remove', { body: { ref: k.ref }, cookie: a.cookie })));
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+  assert.equal(count(env, 'credentials', `WHERE account_id = (SELECT account_id FROM sessions WHERE account_id IN (SELECT account_id FROM credentials) LIMIT 1)`) >= 1, true);
+  const left = (await (await call(env, 'state', { method: 'GET', cookie: a.cookie })).json()).keys;
+  assert.equal(left.length, 1);
+  const last = await call(env, 'passkey/remove', { body: { ref: left[0].ref }, cookie: a.cookie });
+  assert.equal(last.status, 409); assert.equal((await last.json()).error, 'last passkey');
+  assert.equal((await call(env, 'passkey/remove', { body: { ref: 'f'.repeat(16) }, cookie: a.cookie })).status, 404);
+  // Stale again: removing and deleting are refused.
+  clock += CONFIRM_MS + 1000;
+  assert.equal((await call(env, 'passkey/remove', { body: { ref: left[0].ref }, cookie: a.cookie })).status, 428);
+  assert.equal(count(env, 'accounts'), 2);
+});
+
+test('rows of a deleted account cannot come back: a late passkey, group or session finds no account', async () => {
+  const env = fakeEnv();
+  const { cookie } = await register(env);
+  const add = await (await call(env, 'passkey/options', { body: {}, cookie })).json();
+  const id = env.sqlite.prepare('SELECT id FROM accounts').get().id;
+  // The delete lands between this request's session check and its insert: simulated by removing the account row only.
+  env.sqlite.prepare('DELETE FROM accounts WHERE id = ?').run(id);
+  assert.equal((await call(env, 'state', { method: 'GET', cookie })).status, 401, 'a session of a deleted account is no session');
+  env.sqlite.prepare('INSERT INTO accounts (id, created_at) VALUES (?, ?)').run(id, clock);
+  const realPrepare = env.DB.prepare;
+  let armed = true;
+  env.DB.prepare = sql => { if (armed && /^INSERT INTO (credentials|"groups")/.test(sql)) { armed = false; env.sqlite.prepare('DELETE FROM accounts WHERE id = ?').run(id); } return realPrepare(sql); };
+  await call(env, 'passkey/verify', { body: { id: add.id, response: new Authenticator().create(add.options) }, cookie });
+  assert.equal(count(env, 'credentials', `WHERE account_id = '${id}'`), 1, 'only the first passkey');
+  env.sqlite.prepare('INSERT INTO accounts (id, created_at) VALUES (?, ?)').run(id, clock);
+  armed = true;
+  await put(env, cookie, 'vine', 0, 'zA');
+  assert.equal(count(env, 'groups'), 0);
+});
+
+test('expired sessions and challenges are cleared a few at a time by the ceremonies', async () => {
+  const env = fakeEnv();
+  const ins = env.sqlite.prepare('INSERT INTO sessions (token_hash, account_id, expires_at, confirmed_at) VALUES (?, ?, ?, 0)');
+  for (let i = 0; i < 30; i++) ins.run(`old${i}`, 'gone', clock - 1);
+  const ch = env.sqlite.prepare('INSERT INTO challenges (id, challenge, kind, account_id, expires_at) VALUES (?, ?, ?, NULL, ?)');
+  for (let i = 0; i < 30; i++) ch.run(`c${i}`, 'x', 'signin', clock - 1);
+  await call(env, 'signin/options', { body: {} });
+  assert.equal(count(env, 'sessions', `WHERE expires_at <= ${clock}`), 0);
+  assert.equal(count(env, 'challenges', `WHERE expires_at <= ${clock}`), 0);
 });

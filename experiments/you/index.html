@@ -47,17 +47,26 @@
       <li data-i18n="stored3">No email and no name, unless a game's save holds a name you typed in that game.</li>
       <li data-i18n="stored4">Not the lab's play records or this browser's play-record id: those stay with this device.</li>
       <li data-i18n="ladders">Haul's and Crumbwar's ladders are separate and not part of an account.</li>
-      <li data-i18n="lost">If you lose your passkey, you lose only the account's copy. The saves on this device are never touched.</li>
+      <li data-i18n="lost">Signing out or losing a passkey never removes saves from this device. Bringing your account's saves in replaces that game's save here, and only when you choose.</li>
     </ul>
     <p class="quiet"><a href="/about/#privacy" data-i18n="privacy">Privacy</a></p>
   </section>
 
   <section id="account" hidden>
     <p id="summary" class="lead"></p>
+    <div id="waiting" class="waiting" hidden>
+      <p id="waitingNames"></p>
+      <p class="quiet" data-i18n="closeTabs">Close any other tabs of these games first, or they may save over what you bring in.</p>
+      <div class="actions"><button type="button" id="bring" class="primary" data-i18n="bring">Bring them in</button></div>
+    </div>
     <div id="conflicts"></div>
     <h2 data-i18n="gamesHead">Kept in your account</h2>
     <ul id="games" class="games"></ul>
     <p id="big" class="quiet" hidden></p>
+    <p id="full" class="quiet" hidden></p>
+    <p id="unity" class="quiet" hidden data-i18n="unity">Not kept in your account: Unity games' saved files (Exile). They stay in this browser.</p>
+    <h2 data-i18n="keysHead">Your passkeys</h2>
+    <ul id="keys" class="games"></ul>
     <div class="actions">
       <button type="button" id="add" data-i18n="add">Add another passkey</button>
       <button type="button" id="signout" data-i18n="signout">Sign out</button>

@@ -23,3 +23,6 @@
 .conflict p { margin: 4px 0; }
 .confirm { margin: 10px 0; padding: 12px 14px; border: 1px solid #e7826f; border-radius: 14px; }
 .status { min-height: 1.5em; color: var(--amber); font: 15px/1.45 var(--sans); }
+.waiting { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.waiting p { margin: 4px 0; }
+.games li { align-items: center; }

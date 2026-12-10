@@ -27,11 +27,26 @@ export const CHALLENGE_MS = 5 * 60_000;
 // (Cloudflare D1 limits page, read 2026-12-09), and a row holds the body and the body it replaced, so each is capped
 // well under half of that.
 export const MAX_BODY = 900_000;
-// Games and the site; the catalogue has under 60, and older names that keys still carry add a few.
-export const MAX_GROUPS = 80;
+// Games, the site, and saves that name no game ('misc-' groups, experiments/kit/account-sync.js): move.js knows 54
+// game names and the key walk in scripts/account-sync.test.mjs finds about 15 misc groups (2026-12-09).
+export const MAX_GROUPS = 120;
+// Every body and previous body of one account together. Measured 2026-12-09: every seeded save the checks use came to
+// 3,305 characters in 14 groups, and a synthetic heavy Lantern history to 7,155; 8 MB is room for that many times over,
+// and bounds what one stranger's account can hold.
+export const MAX_TOTAL = 8_000_000;
+// New accounts for the whole site in one hour. With CREATE_LIMIT this bounds how fast strangers can fill the database
+// (at most MAX_NEW_PER_HOUR * MAX_TOTAL bytes an hour); a full hour refuses new accounts and nothing else.
+export const MAX_NEW_PER_HOUR = 100;
+// Adding or removing a passkey and deleting the account need this account's passkey this recently (a sign-in, the
+// account's creation, or a confirm ceremony), not only the cookie.
+export const CONFIRM_MS = 5 * 60_000;
+// The transports WebAuthn names (AuthenticatorTransport, Level 3); anything else a browser sends is dropped.
+export const TRANSPORTS = ['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-card', 'usb'];
+// A credential id is at most 1,023 bytes (WebAuthn Level 3): 1,364 base64url characters.
+const MAX_CREDENTIAL_ID = 1364;
 export const SLUG = /^[a-z0-9-]{1,40}$/;
 const BODY = /^[zj][A-Za-z0-9_-]+$/;
-const KINDS = ['register', 'signin', 'passkey'];
+const KINDS = ['register', 'signin', 'passkey', 'confirm'];
 const API = '/account-api/';
 
 const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
@@ -71,30 +86,42 @@ async function readJson(request) {
 async function limited(env, binding, key) {
   try { return !(await env[binding].limit({ key })).success; } catch (error) { console.error(error); return true; }
 }
+// The short tag GET state names the account by; also the per-account rate-limit key, so the id itself goes nowhere.
+const tagOf = async account => (await sha256hex(`tag:${account}`)).slice(0, 16);
 
+// A session counts only while its account exists, so a session row a delete raced past opens nothing.
 async function session(request, env, now) {
   const value = (request.headers.get('Cookie') ?? '').split(';').map(s => s.trim()).find(s => s.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) return null;
   const hash = await sha256hex(value);
-  const row = await env.DB.prepare('SELECT account_id, expires_at FROM sessions WHERE token_hash = ?').bind(hash).first();
+  const row = await env.DB.prepare('SELECT s.account_id, s.expires_at, s.confirmed_at FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?').bind(hash).first();
   if (!row) return null;
   if (row.expires_at <= now) { await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(hash).run(); return null; }
-  return { account: row.account_id, hash };
+  return { account: row.account_id, hash, confirmedAt: row.confirmed_at };
 }
 
+// A new session, written only if the account exists; it counts as confirmed now (made by a passkey ceremony).
 async function newSession(env, account, now) {
   const token = b64url(random(32));
-  return { token, statement: env.DB.prepare('INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)').bind(await sha256hex(token), account, now + SESSION_DAYS * 86400_000) };
+  return { token, statement: env.DB.prepare('INSERT INTO sessions (token_hash, account_id, expires_at, confirmed_at) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)').bind(await sha256hex(token), account, now + SESSION_DAYS * 86400_000, now, account) };
 }
+
+// Expired ceremonies and sessions go a few at a time, whenever a ceremony starts, so abandoned rows do not stay and no
+// request does unbounded work.
+const tidy = (env, now) => [
+  env.DB.prepare('DELETE FROM challenges WHERE id IN (SELECT id FROM challenges WHERE expires_at <= ? LIMIT 50)').bind(now),
+  env.DB.prepare('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at <= ? LIMIT 50)').bind(now),
+];
 
 async function newChallenge(env, kind, options, account, now) {
   const id = b64url(random(16));
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM challenges WHERE expires_at <= ?').bind(now),
+    ...tidy(env, now),
     env.DB.prepare('INSERT INTO challenges (id, challenge, kind, account_id, expires_at) VALUES (?, ?, ?, ?, ?)').bind(id, options.challenge, kind, account, now + CHALLENGE_MS),
   ]);
   return json(200, { id, options });
 }
+const fresh = (me, now) => { if (!(me.confirmedAt > now - CONFIRM_MS)) throw new Refused(428, 'confirm'); };
 
 // Single use: one conditional UPDATE marks it used and returns it, so two requests with the same id cannot both pass.
 async function takeChallenge(env, id, kind, now) {
@@ -124,21 +151,50 @@ async function verifyNewPasskey(env, origin, body, expectedChallenge) {
   } catch { throw new Refused(400, 'passkey not accepted'); }
   if (!result.verified) throw new Refused(400, 'passkey not accepted');
   const { credential } = result.registrationInfo;
+  if (typeof credential.id !== 'string' || credential.id.length > MAX_CREDENTIAL_ID) throw new Refused(400, 'passkey not accepted');
   if (await env.DB.prepare('SELECT 1 FROM credentials WHERE credential_id = ?').bind(credential.id).first()) throw new Refused(409, 'passkey already used');
   return credential;
 }
-const credentialRow = (env, credential, account, now) => env.DB.prepare('INSERT INTO credentials (credential_id, account_id, public_key, counter, transports, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-  .bind(credential.id, account, b64url(credential.publicKey), credential.counter, credential.transports?.length ? JSON.stringify(credential.transports) : null, now);
+// Only while the account exists (a delete may land between this request's session check and the insert).
+const credentialRow = (env, credential, account, now) => {
+  const transports = [...new Set((Array.isArray(credential.transports) ? credential.transports : []).filter(t => TRANSPORTS.includes(t)))].slice(0, 8);
+  return env.DB.prepare('INSERT INTO credentials (credential_id, account_id, public_key, counter, transports, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)')
+    .bind(credential.id, account, b64url(credential.publicKey), credential.counter, transports.length ? JSON.stringify(transports) : null, now, account);
+};
+
+// Checks an assertion against a stored passkey (of `account`, when given) and moves its counter. Returns the row.
+async function checkAssertion(env, origin, body, challenge, account = null) {
+  const id = body.response?.id;
+  const row = typeof id === 'string' && id.length <= MAX_CREDENTIAL_ID ? await env.DB.prepare('SELECT account_id, public_key, counter, transports FROM credentials WHERE credential_id = ?').bind(id).first() : null;
+  if (!row || (account !== null && row.account_id !== account)) throw new Refused(401, 'unknown passkey');
+  let result;
+  try {
+    // The library refuses a counter that did not go up (unless both are 0, as passkeys that sync always send).
+    result = await verifyAuthenticationResponse({
+      response: body.response, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpFor(env, origin), requireUserVerification: false,
+      credential: { id, publicKey: unb64url(row.public_key), counter: row.counter, transports: row.transports ? JSON.parse(row.transports) : undefined },
+    });
+  } catch { throw new Refused(401, 'passkey not accepted'); }
+  if (!result.verified) throw new Refused(401, 'passkey not accepted');
+  const { newCounter } = result.authenticationInfo;
+  if (newCounter < row.counter) throw new Refused(401, 'passkey not accepted');
+  // The counter moves only from the value this request read, so two requests with one assertion cannot both pass.
+  const moved = await env.DB.prepare('UPDATE credentials SET counter = ? WHERE credential_id = ? AND counter = ?').bind(newCounter, id, row.counter).run();
+  if (!moved.meta?.changes) throw new Refused(401, 'passkey not accepted');
+  return row;
+}
+const refOf = async credentialId => (await sha256hex(`ref:${credentialId}`)).slice(0, 16);
+const storedBytes = 'SELECT COALESCE(SUM(length(body) + COALESCE(length(prev_body), 0)), 0) FROM "groups" WHERE account_id = ?';
 
 const routes = {
-  async 'POST register/options'({ env, origin, now, ip }) {
-    if (await limited(env, 'CREATE_LIMIT', `create:${ip}`)) throw new Refused(429, 'busy');
+  async 'POST register/options'({ env, origin, now }) {
     const account = b64url(random(16));
     return newChallenge(env, 'register', await creationOptions(env, origin, account), account, now);
   },
-  async 'POST register/verify'({ env, origin, now, body, ip }) {
-    if (await limited(env, 'CREATE_LIMIT', `create:${ip}`)) throw new Refused(429, 'busy');
+  async 'POST register/verify'({ env, origin, now, body }) {
     const { challenge, account_id: account } = await takeChallenge(env, body.id, 'register', now);
+    const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM accounts WHERE created_at > ?').bind(now - 3600_000).first();
+    if (recent.n >= MAX_NEW_PER_HOUR) throw new Refused(429, 'busy');
     const credential = await verifyNewPasskey(env, origin, body, challenge);
     const { token, statement } = await newSession(env, account, now);
     await env.DB.batch([
@@ -148,30 +204,12 @@ const routes = {
     ]);
     return json(200, { ok: true }, { 'Set-Cookie': cookie(token, SESSION_DAYS * 86400) });
   },
-  async 'POST signin/options'({ env, origin, now, ip }) {
-    if (await limited(env, 'SIGNIN_LIMIT', `signin:${ip}`)) throw new Refused(429, 'busy');
+  async 'POST signin/options'({ env, origin, now }) {
     return newChallenge(env, 'signin', await generateAuthenticationOptions({ rpID: rpFor(env, origin), allowCredentials: [], userVerification: 'preferred' }), null, now);
   },
-  async 'POST signin/verify'({ request, env, origin, now, body, ip }) {
-    if (await limited(env, 'SIGNIN_LIMIT', `signin:${ip}`)) throw new Refused(429, 'busy');
+  async 'POST signin/verify'({ request, env, origin, now, body }) {
     const { challenge } = await takeChallenge(env, body.id, 'signin', now);
-    const id = body.response?.id;
-    const row = typeof id === 'string' && id.length <= 1400 ? await env.DB.prepare('SELECT account_id, public_key, counter, transports FROM credentials WHERE credential_id = ?').bind(id).first() : null;
-    if (!row) throw new Refused(401, 'unknown passkey');
-    let result;
-    try {
-      // The library refuses a counter that did not go up (unless both are 0, as passkeys that sync always send).
-      result = await verifyAuthenticationResponse({
-        response: body.response, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpFor(env, origin), requireUserVerification: false,
-        credential: { id, publicKey: unb64url(row.public_key), counter: row.counter, transports: row.transports ? JSON.parse(row.transports) : undefined },
-      });
-    } catch { throw new Refused(401, 'passkey not accepted'); }
-    if (!result.verified) throw new Refused(401, 'passkey not accepted');
-    const { newCounter } = result.authenticationInfo;
-    if (newCounter < row.counter) throw new Refused(401, 'passkey not accepted');
-    // The counter moves only from the value this request read, so two sign-ins with one assertion cannot both pass.
-    const moved = await env.DB.prepare('UPDATE credentials SET counter = ? WHERE credential_id = ? AND counter = ?').bind(newCounter, id, row.counter).run();
-    if (!moved.meta?.changes) throw new Refused(401, 'passkey not accepted');
+    const row = await checkAssertion(env, origin, body, challenge);
     // A new token on every sign-in; a session this browser already had ends.
     const old = await session(request, env, now);
     const { token, statement } = await newSession(env, row.account_id, now);
@@ -186,25 +224,59 @@ const routes = {
     await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(me.hash).run();
     return json(200, { ok: true }, { 'Set-Cookie': clearCookie });
   },
+  // A passkey of this account, asked for again: the session is confirmed for CONFIRM_MS.
+  async 'POST confirm/options'({ env, origin, now, me }) {
+    const { results } = await env.DB.prepare('SELECT credential_id, transports FROM credentials WHERE account_id = ?').bind(me.account).all();
+    const allow = results.map(r => ({ id: r.credential_id, transports: r.transports ? JSON.parse(r.transports) : undefined }));
+    return newChallenge(env, 'confirm', await generateAuthenticationOptions({ rpID: rpFor(env, origin), allowCredentials: allow, userVerification: 'preferred' }), me.account, now);
+  },
+  async 'POST confirm/verify'({ env, origin, now, body, me }) {
+    const { challenge, account_id: account } = await takeChallenge(env, body.id, 'confirm', now);
+    if (account !== me.account) throw new Refused(400, 'bad challenge');
+    await checkAssertion(env, origin, body, challenge, me.account);
+    await env.DB.prepare('UPDATE sessions SET confirmed_at = ? WHERE token_hash = ?').bind(now, me.hash).run();
+    return json(200, { ok: true });
+  },
   async 'POST passkey/options'({ env, origin, now, me }) {
+    fresh(me, now);
     const { results } = await env.DB.prepare('SELECT credential_id, transports FROM credentials WHERE account_id = ?').bind(me.account).all();
     const exclude = results.map(r => ({ id: r.credential_id, transports: r.transports ? JSON.parse(r.transports) : undefined }));
     return newChallenge(env, 'passkey', await creationOptions(env, origin, me.account, exclude), me.account, now);
   },
   async 'POST passkey/verify'({ env, origin, now, body, me }) {
+    fresh(me, now);
     const { challenge, account_id: account } = await takeChallenge(env, body.id, 'passkey', now);
     if (account !== me.account) throw new Refused(400, 'bad challenge');
     const credential = await verifyNewPasskey(env, origin, body, challenge);
-    await credentialRow(env, credential, account, now).run();
+    if (!(await credentialRow(env, credential, account, now).run()).meta?.changes) throw new Refused(401, 'signed out');
+    return json(200, { ok: true });
+  },
+  // One passkey, by the reference GET state lists. The count is checked inside the DELETE, so two removes at once
+  // cannot leave the account with none.
+  async 'POST passkey/remove'({ env, now, body, me }) {
+    fresh(me, now);
+    if (typeof body.ref !== 'string' || !/^[a-f0-9]{16}$/.test(body.ref)) throw new Refused(400, 'bad request');
+    const { results } = await env.DB.prepare('SELECT credential_id FROM credentials WHERE account_id = ?').bind(me.account).all();
+    let id = null; for (const r of results) if (await refOf(r.credential_id) === body.ref) id = r.credential_id;
+    if (!id) throw new Refused(404, 'not found');
+    const gone = await env.DB.prepare('DELETE FROM credentials WHERE credential_id = ? AND account_id = ? AND (SELECT COUNT(*) FROM credentials WHERE account_id = ?) > 1').bind(id, me.account, me.account).run();
+    if (!gone.meta?.changes) throw new Refused(409, 'last passkey');
     return json(200, { ok: true });
   },
   async 'GET state'({ env, me }) {
-    const [groups, passkeys] = await Promise.all([
+    const [groups, keys] = await Promise.all([
       env.DB.prepare('SELECT slug, version, updated_at, length(body) AS size FROM "groups" WHERE account_id = ? ORDER BY slug').bind(me.account).all(),
-      env.DB.prepare('SELECT COUNT(*) AS n FROM credentials WHERE account_id = ?').bind(me.account).first(),
+      env.DB.prepare('SELECT credential_id, created_at FROM credentials WHERE account_id = ? ORDER BY created_at').bind(me.account).all(),
     ]);
     // account: a short tag of the account id (not the id), so a browser can tell a record kept for another account.
-    return json(200, { account: (await sha256hex(`tag:${me.account}`)).slice(0, 16), groups: groups.results.map(g => ({ slug: g.slug, version: g.version, updatedAt: g.updated_at, size: g.size })), passkeys: passkeys.n, maxBody: MAX_BODY, maxGroups: MAX_GROUPS });
+    // keys: each passkey's creation time and a reference to remove it by; never the credential id.
+    return json(200, {
+      account: await tagOf(me.account),
+      groups: groups.results.map(g => ({ slug: g.slug, version: g.version, updatedAt: g.updated_at, size: g.size })),
+      passkeys: keys.results.length,
+      keys: await Promise.all(keys.results.map(async k => ({ ref: await refOf(k.credential_id), createdAt: k.created_at }))),
+      maxBody: MAX_BODY, maxGroups: MAX_GROUPS, maxTotal: MAX_TOTAL,
+    });
   },
   async 'GET group'({ env, me, slug }) {
     const row = await env.DB.prepare('SELECT version, updated_at, body FROM "groups" WHERE account_id = ? AND slug = ?').bind(me.account, slug).first();
@@ -214,23 +286,31 @@ const routes = {
   async 'PUT group'({ env, now, body, me, slug }) {
     const { base, body: text } = body;
     if (!Number.isInteger(base) || base < 0) throw new Refused(400, 'bad version');
+    // ASCII only (BODY), so its length in characters is its size in bytes, and the body is bound once.
     if (typeof text !== 'string' || !BODY.test(text)) throw new Refused(400, 'bad body');
     if (text.length > MAX_BODY) throw new Refused(413, 'too large');
     let changed;
     if (base === 0) {
-      // A new group, only while the account is under its group cap and has no group by that name.
-      changed = await env.DB.prepare('INSERT INTO "groups" (account_id, slug, version, updated_at, body, prev_body) SELECT ?, ?, 1, ?, ?, NULL WHERE (SELECT COUNT(*) FROM "groups" WHERE account_id = ?) < ? ON CONFLICT (account_id, slug) DO NOTHING')
-        .bind(me.account, slug, now, text, me.account, MAX_GROUPS).run();
+      // A new group, only while the account exists, is under its group cap and its byte cap, and has no group by
+      // that name.
+      changed = await env.DB.prepare(`INSERT INTO "groups" (account_id, slug, version, updated_at, body, prev_body) SELECT ?, ?, 1, ?, ?, NULL WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?) AND (SELECT COUNT(*) FROM "groups" WHERE account_id = ?) < ? AND (${storedBytes}) + ? <= ? ON CONFLICT (account_id, slug) DO NOTHING`)
+        .bind(me.account, slug, now, text, me.account, me.account, MAX_GROUPS, me.account, text.length, MAX_TOTAL).run();
     } else {
-      changed = await env.DB.prepare('UPDATE "groups" SET prev_body = body, body = ?, version = version + 1, updated_at = ? WHERE account_id = ? AND slug = ? AND version = ?')
-        .bind(text, now, me.account, slug, base).run();
+      // The body it replaces becomes prev_body and the old prev_body goes, so the total changes by new minus old prev.
+      changed = await env.DB.prepare(`UPDATE "groups" SET prev_body = body, body = ?, version = version + 1, updated_at = ? WHERE account_id = ? AND slug = ? AND version = ? AND (${storedBytes}) - COALESCE(length(prev_body), 0) + ? <= ?`)
+        .bind(text, now, me.account, slug, base, me.account, text.length, MAX_TOTAL).run();
     }
     if (changed.meta?.changes) return json(200, { ok: true, version: base + 1 });
     const current = await env.DB.prepare('SELECT version FROM "groups" WHERE account_id = ? AND slug = ?').bind(me.account, slug).first();
-    if (!current && base === 0) return json(409, { error: 'too many groups', version: 0 });
-    return json(409, { error: 'conflict', version: current?.version ?? 0 });
+    if (current) return current.version === base ? json(413, { error: 'account full' }) : json(409, { error: 'conflict', version: current.version });
+    if (base !== 0) return json(409, { error: 'conflict', version: 0 });
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM "groups" WHERE account_id = ?').bind(me.account).first();
+    if (n.n >= MAX_GROUPS) return json(409, { error: 'too many groups', version: 0 });
+    if (!(await env.DB.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(me.account).first())) return json(401, { error: 'signed out' });
+    return json(413, { error: 'account full' });
   },
-  async 'POST delete'({ env, me }) {
+  async 'POST delete'({ env, now, me }) {
+    fresh(me, now);
     await env.DB.batch(['"groups"', 'sessions', 'credentials', 'challenges'].map(table => env.DB.prepare(`DELETE FROM ${table} WHERE account_id = ?`).bind(me.account))
       .concat(env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(me.account)));
     return json(200, { ok: true }, { 'Set-Cookie': clearCookie });
@@ -238,6 +318,14 @@ const routes = {
 };
 // Routes that work without a session (the ceremonies that make one).
 const OPEN = new Set(['POST register/options', 'POST register/verify', 'POST signin/options', 'POST signin/verify']);
+const LIMITS = {
+  'POST register/options': ip => [['SIGNIN_LIMIT', `options:${ip}`]],
+  'POST signin/options': ip => [['SIGNIN_LIMIT', `options:${ip}`]],
+  'POST confirm/options': ip => [['SIGNIN_LIMIT', `options:${ip}`]],
+  'POST register/verify': ip => [['CREATE_LIMIT', `create:${ip}`]],
+  'POST signin/verify': ip => [['SIGNIN_LIMIT', `signin:${ip}`]],
+  'POST confirm/verify': ip => [['SIGNIN_LIMIT', `signin:${ip}`]],
+};
 
 export async function handle(request, env, { now: clock = Date.now } = {}) {
   const url = new URL(request.url);
@@ -255,10 +343,20 @@ export async function handle(request, env, { now: clock = Date.now } = {}) {
     }
     if (group && !SLUG.test(group[1])) return json(400, { error: 'bad slug' });
     const now = clock();
-    const context = { request, env, origin, now, slug: group?.[1], ip: addressKey(request.headers.get('CF-Connecting-IP') || 'unknown') };
+    const ip = addressKey(request.headers.get('CF-Connecting-IP') || 'unknown');
+    const context = { request, env, origin, now, slug: group?.[1] };
+    // Limits come before the body is read. Options (both ceremonies, and confirm) count per address on SIGNIN_LIMIT,
+    // which bounds the challenge rows a stranger can make; only a finished registration counts on CREATE_LIMIT, so a
+    // cancelled passkey prompt does not use up account creation.
+    for (const [binding, key] of LIMITS[name]?.(ip) ?? []) if (await limited(env, binding, key)) throw new Refused(429, 'busy');
     if (!OPEN.has(name)) {
       context.me = await session(request, env, now);
       if (!context.me) return json(401, { error: 'signed out' }, name === 'POST signout' ? { 'Set-Cookie': clearCookie } : {});
+    }
+    if (name === 'PUT group') {
+      // Per account and per address; both are asked, so neither count is skipped.
+      const refused = await Promise.all([limited(env, 'WRITE_LIMIT', `write:acct:${await tagOf(context.me.account)}`), limited(env, 'WRITE_LIMIT', `write:ip:${ip}`)]);
+      if (refused.some(Boolean)) throw new Refused(429, 'busy');
     }
     if (method !== 'GET') context.body = await readJson(request);
     return await routes[name](context);
