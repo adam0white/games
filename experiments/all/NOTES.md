@@ -774,7 +774,7 @@ No account and no id: everything is read from this browser's storage and nothing
   The root page adds to the same object and never rewrites other entries: the pressed game gets the time in ms (the
   small home reads only that an entry exists). `hub:seen` is `{ at, prev }` (ms): a load more than six hours after `at` moves `at` to
   `prev`. When NEWS (today/news.js) has entries newer than `prev`, one line names the newest, with "+N more".
-- **Today link.** Under 700 px `#todayTop` reads "Dailies: 2 done today →" once this browser has done a daily today,
+- **Today link.** Under 700 px `#todayTop` reads "Dailies: 2 done →" once this browser has done a daily today,
   counted over every open daily (a count over the row's three chips read "0 of 3" after a fourth daily); otherwise
   it keeps "Today's dailies →". The words are short so the line stays one line at 320 px with a filter on, in both languages.
 - **No streak** (owner, 2026-11-30: no streaks, notifications or attention hooks). Nothing counts visits or days; the
@@ -783,4 +783,4 @@ No account and no id: everything is read from this browser's storage and nothing
   the row shows, so the Today row stays on the first screen (375 by 667: 204 px picture, Today row bottom 661). The
   news line, when shown, still pushes the Today row 34 px below there.
 - Checks: scripts/root-return.test.mjs (Node) and `root return` in kit/check/pages.mjs (WebKit and Chromium). The new
-  Turkish (Devam et, Yeni, Bugün n günlük oynandı) has not been read by a native speaker.
+  Turkish (Devam et, Yeni, Bugün: n oynandı) has not been read by a native speaker.

@@ -15,8 +15,8 @@ import { artFrame, fillArt } from './art.js';
 // words.js, because only this row says them. The Turkish has not been read by a native speaker.
 export const TOP = {
   // Short, so the line stays one line beside the games' count at 320 px with a filter on, in both languages (pages.mjs today).
-  en: { topSome: 'Dailies: {n} done today' },
-  tr: { topSome: 'Bugün {n} günlük oynandı' },
+  en: { topSome: 'Dailies: {n} done' },
+  tr: { topSome: 'Bugün: {n} oynandı' },
 };
 const { t, lang, setLang } = words({ en: { ...TABLES.en, ...TOP.en }, tr: { ...TABLES.tr, ...TOP.tr } });
 const box = typeof document === 'undefined' ? null : document.getElementById('today');

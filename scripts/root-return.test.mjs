@@ -134,12 +134,12 @@ test('the Today link counts the dailies done today, only for a browser that has 
   assert.equal(line({}), "Today's dailies →", 'never played: the words as before');
   assert.equal(line({}, 'tr'), 'Bugünün oyunları →');
   assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }) }), "Today's dailies →", 'played on another day only: the words as before');
-  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }), 'Dailies: 2 done today →');
-  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }, 'tr'), 'Bugün 2 günlük oynandı →');
+  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }), 'Dailies: 2 done →');
+  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }, 'tr'), 'Bugün: 2 oynandı →');
   const allDone = { 'lantern-daily': J({ d: day, s: 1 }), 'harvest-save': J({ v: 1, daily: { [day]: 7 } }), 'night-flock-2:daily': J({ date: day, stars: 1 }) };
-  assert.equal(line(allDone), 'Dailies: 3 done today →');
+  assert.equal(line(allDone), 'Dailies: 3 done →');
   // A daily outside the row's three chips still counts: Night Bells done today after three others on earlier days.
-  assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }), 'harvest-save': J({ v: 1, stars: [1], daily: { '2026-12-01': 7 } }), 'night-flock-2:daily': J({ date: '2026-12-01', stars: 1 }), 'night-bells:daily': J({ v: 1, day, plays: 1, best: 9 }) }), 'Dailies: 1 done today →');
+  assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }), 'harvest-save': J({ v: 1, stars: [1], daily: { '2026-12-01': 7 } }), 'night-flock-2:daily': J({ date: '2026-12-01', stars: 1 }), 'night-bells:daily': J({ v: 1, day, plays: 1, best: 9 }) }), 'Dailies: 1 done →');
   // The row's chips, for comparison.
   const state = dailiesNow(storeOf(allDone), now), chips = pickChips(state);
   assert.deepEqual(chips.map(d => [d.slug, d.done]), [['lantern', true], ['harvest', true], ['flock', true]]);

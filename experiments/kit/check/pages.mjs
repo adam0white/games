@@ -774,10 +774,10 @@ export const pageRuns = {
       report.push(`first ${width}x${height} ${JSON.stringify(await screen())}`);
     }
 
-    // Saves as the games write them: a small game's run an hour ago (kit/home.js), Sky Kitchen with a guest served, and
+    // Saves as the games write them: a small game's run a second ago (kit/home.js; Lantern's daily gives it the start of today, so an older run could sort after it just past midnight UTC), Sky Kitchen with a guest served, and
     // today's river and Harvest's field done (the dailies). Then a press of Haul's Play on the Trailer, and Back.
     await page.evaluate(([day, H]) => {
-      localStorage.setItem('hub:results', JSON.stringify({ ring: { runs: 1, wins: 0, last: 'lost', at: Date.now() - H, wonAt: 0 } }));
+      localStorage.setItem('hub:results', JSON.stringify({ ring: { runs: 1, wins: 0, last: 'lost', at: Date.now() - 1000, wonAt: 0 } }));
       localStorage.setItem('kitchen-save', JSON.stringify({ v: 1, coins: 4, tier: 0, day: 1, served: 1, best: 0, tutorial: false, sound: true }));
       localStorage.setItem('lantern-daily', JSON.stringify({ d: day, s: 812 }));
       localStorage.setItem('harvest-save', JSON.stringify({ v: 1, daily: { [day]: 75 } }));
@@ -795,7 +795,7 @@ export const pageRuns = {
     report.push(`back: ${cache ? 'from the back-forward cache (pageshow persisted)' : 'a fresh load (this browser kept no back-forward cache)'}`);
     assert.deepEqual((await hub()).cont, ['haul', 'ring', 'lantern', 'kitchen'], 'Back from the game: the pressed game first');
     assert.deepEqual(await page.$$eval('#cont a', as => as.map(a => [a.getAttribute('href'), a.textContent])), [['/haul/', 'Haul'], ['/small/ring/', 'Firefly Ring'], ['/lantern/', 'Lantern'], ['/kitchen/', 'Sky Kitchen']], 'each a link to its game, by its name');
-    assert.equal(await page.textContent('#todayTop'), 'Dailies: 2 done today →', 'the Today link counts the row\'s dailies done');
+    assert.equal(await page.textContent('#todayTop'), 'Dailies: 2 done →', 'the Today link counts the row\'s dailies done');
     assert.equal(await page.$$eval('#today .ts-chip.done', c => c.length), 2, 'the same two ✓ as the row');
     for (const [width, height] of [[390, 844], [375, 667], [390, 664], [1440, 900]]) {
       await page.setViewportSize({ width, height }); await frames(); await page.waitForTimeout(100);
@@ -832,7 +832,7 @@ export const pageRuns = {
     await page.click('#lang'); await until(page, () => window.hubState().lang === 'tr', 'Turkish');
     assert.deepEqual(await page.$$eval('#cont a', as => as.map(a => [a.getAttribute('href'), a.textContent])), [['/small/ring/?lang=tr', SMALL.find(g => g.slug === 'ring').name.tr], ['/pair/?lang=tr', SMALL.find(g => g.slug === 'pair').name.tr], ['/haul/?lang=tr', 'Haul'], ['/lantern/?lang=tr', 'Fener']], 'Turkish names and links');
     assert.equal(await page.textContent('#cont .cont-h'), 'Devam et');
-    assert.equal(await page.textContent('#todayTop'), 'Bugün 2 günlük oynandı →');
+    assert.equal(await page.textContent('#todayTop'), 'Bugün: 2 oynandı →');
     assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), ['/lantern/?daily=1&lang=tr', '/today/?lang=tr']);
     await page.click('#lang'); await until(page, () => window.hubState().lang === 'en', 'English');
 
@@ -1255,11 +1255,11 @@ export const pageRuns = {
       for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 844 });
         // This browser has today's river and Harvest's field done (seeded above): the link counts the row's three chips.
-        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/', text: 'Dailies: 2 done today →' }, `${width} px: Today on the first screen`);
+        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/', text: 'Dailies: 2 done →' }, `${width} px: Today on the first screen`);
         await page.click('#who button[data-who="online"]');
         assert.equal((await top()).flat, true, `${width} px, a filter on: the line does not grow`);
         await page.click('#lang'); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
-        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/?lang=tr', text: 'Bugün 2 günlük oynandı →' }, `${width} px, Turkish, a filter on`);
+        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/?lang=tr', text: 'Bugün: 2 oynandı →' }, `${width} px, Turkish, a filter on`);
         assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Takip et (akış)');
         await page.click('#who button[data-who="all"]'); assert.equal((await top()).flat, true, `${width} px, Turkish, all games`);
         await page.click('#lang'); await until(page, () => document.documentElement.lang === 'en', 'English');

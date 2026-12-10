@@ -191,10 +191,10 @@ main { padding-bottom: 56px; }
   .top:has(.since:not([hidden])) + main .head { margin-top: 24px; }
 }
 /* One line whatever the width: the entry's title gives way (an ellipsis), the label and "+N more" stay whole. */
-.news { display: flex; align-items: center; gap: 0 6px; min-width: 0; margin: 0; color: var(--dim); font: 500 14px/1.4 var(--sans); white-space: nowrap; }
-.news > * { flex: none; }
-.news a { display: inline-flex; align-items: center; min-height: 44px; color: var(--amber); text-underline-offset: 3px; }
-.news .news-link { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 44px; }
+.since .news { display: flex; align-items: center; gap: 0 6px; min-width: 0; margin: 0; color: var(--dim); font: 500 14px/1.4 var(--sans); white-space: nowrap; }
+.since .news > * { flex: none; }
+.since .news a { display: inline-flex; align-items: center; min-height: 44px; color: var(--amber); text-underline-offset: 3px; }
+.since .news .news-link { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 44px; }
 .cont { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .cont-h { flex: none; font: 600 12px/1.2 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
 .cont-list { display: flex; flex: 1 1 auto; gap: 8px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
