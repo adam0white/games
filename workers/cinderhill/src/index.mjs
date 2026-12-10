@@ -8,7 +8,8 @@ export { HillRoom } from './room.mjs';
 
 const CODE = /^[a-z0-9]{4,24}$/;
 // A browser always sends Origin on a WebSocket upgrade; Node test clients send none. A foreign page may not join.
-const ORIGIN = /^(https:\/\/play\.adamwhite\.work|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/;
+// The site's two hosts (worker-settings.mjs siteHosts), exact match, and a local server.
+const ORIGIN = /^(https:\/\/(play\.adamwhite\.work|pocketpicnic\.party)|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/;
 
 /** An IPv6 address's /64 (one subscriber's usual allocation), so rotating the low bits does not get new keys. */
 export function addressKey(ip) {

@@ -76,6 +76,19 @@ Known limits of the frozen build:
   recorded as `src=home`, which the gate never counts as a new browser. Todo item: "iOS home-screen save carry-over" (label
   `playtest`).
 
+- 2026-12-09 (bead lab-ad73, games PR 837): every page address now runs the games-static Worker first, on both hosts,
+  so Lantern's HTML is a Worker answer that passes the asset through (`env.ASSETS.fetch`). No Lantern file changed and the
+  "we moved" notice is not added on `/lantern/` (`noticeSkip`), so the label stays `pt1.1` (lead's decision, no bump).
+  Checked: on the last Deploy artifact every page the Worker now sees is handed to the assets unchanged (a script over all
+  1008 files); after deploy, live `/lantern/` bytes on the second host equal the artifact's and a fresh WebKit run
+  reaches a dawn with records on `pt1.1`. Live result, 2026-12-09 after Deploy of 8068a898 (games-static
+  a6eeaebb, rollback f3b5e971): `/lantern/` on both hosts equals the Deploy artifact byte for byte apart from Cloudflare's
+  analytics beacon line (as before), and so carries `version: 'pt1.1'`; a fresh WebKit run from
+  `pocketpicnic.party/lantern/?src=fw` reached a dawn in 168 s and from `play.adamwhite.work/lantern/?src=fw` in 164 s,
+  0 lost runs each, 5 agent-marked records sent each (the records were not read back). From the handoff date
+  (`handoffFrom`), Lantern on the first host is replaced by the move page, as every page there is; on the second host it
+  is unchanged.
+
 Observations to read in the playtest (not changes):
 
 - 2026-12-08: the first screen still offers two choices, "Show me how" and "Skip, just play". Kept as is on purpose; watch how

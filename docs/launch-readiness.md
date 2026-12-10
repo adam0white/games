@@ -5,8 +5,13 @@ Written before a traffic spike from Show HN, LinkedIn and chat groups. Each line
 
 ## The one risk that mattered: Worker invocations
 
-- **Plan unknown.** The Workers plan (Free or Paid) could not be read: the Wrangler sign-in gets "Authentication error"
-  on the account's subscriptions API. On Free, Worker invocations above 100,000 a day for the whole account get an
+- **Plan: Workers Paid** (confirmed 2026-12-09 with `cf accounts subscriptions get`: rate plan `workers_paid`, state
+  Paid, 5 a month). Earlier text, kept for the record: the plan could not be read then, because the Wrangler sign-in got
+  "Authentication error" on the account's subscriptions API.
+- **Since 2026-12-09 every page address runs games-static first** (the move to the second host, bead lab-ad73;
+  `worker-settings.mjs` `workerFirst`): one invocation per page view on both hosts, files still free. Measured on the
+  Deploy artifact of ea694895: of 1008 files, the 60 HTML pages and Lefthand's wasm reach the Worker, each handed to the
+  assets unchanged. On Paid this is billed per request inside the included 10 million a month, not refused. On Free, Worker invocations above 100,000 a day for the whole account get an
   error page (Cloudflare docs, from memory; the static-assets billing page says requests that only serve assets are free
   and unlimited: https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/).
 - **Normal load, confirmed** (GraphQL `workersInvocationsAdaptive`, 2026-11-29 UTC): 43,168 invocations on the account;

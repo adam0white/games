@@ -10,7 +10,7 @@
 //   archiveNotice({ ...spec, title, closes })   the closing notice with Export and Import, at the top of the page
 //
 // The file: { format: FORMAT, game, origin, exportedAt, localStorage: { key: text }, indexedDB: { name: { version,
-// stores: { store: { keyPath, autoIncrement, records: [[key, value]] } } } } }. IndexedDB keys and values go
+// stores: { store: { keyPath, autoIncrement, indexes?: [{ name, keyPath, unique, multiEntry }], records: [[key, value]] } } } } }. IndexedDB keys and values go
 // through encode(): JSON as is, and a tagged object for what JSON cannot hold (undefined, NaN, dates, bytes, Map, Set).
 export const FORMAT = 'play-save-export/1';
 
@@ -88,18 +88,22 @@ async function openExisting(name) {
   });
 }
 
-async function readDatabase(name) {
+/** One database as the file holds it ({ version, stores }), or null when the origin has no database by that name. */
+export async function readDatabase(name) {
   const db = await openExisting(name);
   if (!db) return null;
   try {
     const out = { version: db.version, stores: {} };
     for (const store of db.objectStoreNames) {
       const tx = db.transaction(store, 'readonly'), os = tx.objectStore(store);
+      // Indexes too (read while the transaction is open), so a database written back on another origin has the shape
+      // its game created (Unity's IDBFS indexes by timestamp).
+      const indexes = [...os.indexNames].map(name => { const ix = os.index(name); return { name, keyPath: ix.keyPath, unique: ix.unique, multiEntry: ix.multiEntry }; });
       const [keys, values] = await Promise.all([done(os.getAllKeys()), done(os.getAll())]);
       await settled(tx);
       const records = [];
       for (let i = 0; i < keys.length; i++) records.push([await encode(keys[i]), await encode(values[i])]);
-      out.stores[store] = { keyPath: os.keyPath, autoIncrement: os.autoIncrement, records };
+      out.stores[store] = { keyPath: os.keyPath, autoIncrement: os.autoIncrement, ...(indexes.length ? { indexes } : {}), records };
     }
     return out;
   } finally { db.close(); }
@@ -153,29 +157,38 @@ export async function importSave(text, spec) {
   if (envelope?.format !== FORMAT) throw new Error('This file is not a save export.');
   if (envelope.game !== spec.game) throw new Error(`This file holds a save for ${envelope.game}, not this game.`);
   if (await hasSave(spec)) throw new Error('This device already has a save for this game. Nothing was changed.');
-  for (const [name, db] of Object.entries(envelope.indexedDB ?? {})) {
-    if (!(spec.dbs ?? []).includes(name)) continue;
-    const open = indexedDB.open(name, db.version);
-    open.onupgradeneeded = () => {
-      for (const [store, shape] of Object.entries(db.stores))
-        if (!open.result.objectStoreNames.contains(store)) open.result.createObjectStore(store, { keyPath: shape.keyPath ?? undefined, autoIncrement: shape.autoIncrement });
-    };
-    const handle = await done(open);
-    try {
-      const stores = Object.keys(db.stores).filter(store => handle.objectStoreNames.contains(store));
-      if (stores.length) {
-        const tx = handle.transaction(stores, 'readwrite');
-        for (const store of stores) {
-          const os = tx.objectStore(store);
-          for (const [key, value] of db.stores[store].records) os.keyPath === null ? os.put(decode(value), decode(key)) : os.put(decode(value));
-        }
-        await settled(tx);
-      }
-    } finally { handle.close(); }
-  }
+  for (const [name, db] of Object.entries(envelope.indexedDB ?? {})) if ((spec.dbs ?? []).includes(name)) await writeDatabase(name, db);
   for (const [key, value] of Object.entries(envelope.localStorage ?? {}))
     if (localKeys({ length: 1, key: () => key }, spec).length) localStorage.setItem(key, value);
   return records(envelope);
+}
+
+/**
+ * Writes one database as readDatabase() returned it: creates the stores it lacks (at the file's version) and puts
+ * every record. Records already there under the same key are replaced, so callers check for a save first (hasSave,
+ * kit/move.js). A device whose database is at a newer version than the file keeps its version.
+ */
+export async function writeDatabase(name, db) {
+  const existing = await openExisting(name), at = existing?.version ?? 0; existing?.close();
+  const open = indexedDB.open(name, Math.max(db.version, at) || 1);
+  open.onupgradeneeded = () => {
+    for (const [store, shape] of Object.entries(db.stores)) {
+      const os = open.result.objectStoreNames.contains(store) ? open.transaction.objectStore(store) : open.result.createObjectStore(store, { keyPath: shape.keyPath ?? undefined, autoIncrement: shape.autoIncrement });
+      for (const ix of shape.indexes ?? []) if (!os.indexNames.contains(ix.name)) os.createIndex(ix.name, ix.keyPath, { unique: ix.unique, multiEntry: ix.multiEntry });
+    }
+  };
+  const handle = await done(open);
+  try {
+    const stores = Object.keys(db.stores).filter(store => handle.objectStoreNames.contains(store));
+    if (stores.length) {
+      const tx = handle.transaction(stores, 'readwrite');
+      for (const store of stores) {
+        const os = tx.objectStore(store);
+        for (const [key, value] of db.stores[store].records) os.keyPath === null ? os.put(decode(value), decode(key)) : os.put(decode(value));
+      }
+      await settled(tx);
+    }
+  } finally { handle.close(); }
 }
 
 const NOTICE_TEXT = {

@@ -83,7 +83,11 @@ const ws = origin => new Request('https://h/room/abcd/ws', { headers: { Upgrade:
 test('a WebSocket join carrying a foreign Origin is refused; the site, localhost and no Origin (Node clients) pass', async () => {
   const ok = env(async () => ({ success: true }));
   assert.equal((await worker.fetch(ws('https://evil.example'), ok)).status, 403);
-  for (const o of ['https://play.adamwhite.work', 'http://localhost:5173', null]) assert.equal(await (await worker.fetch(ws(o), ok)).text(), 'joined');
+  // Lookalikes of the two hosts are refused (exact match, no suffix, prefix, port, scheme or case variants).
+  for (const o of ['https://pocketpicnic.party.evil.example', 'https://evilpocketpicnic.party', 'https://x.pocketpicnic.party', 'http://pocketpicnic.party',
+    'https://pocketpicnic.party:8443', 'https://pocketpicnic.partyx', 'https://pocketpicnicXparty', 'https://POCKETPICNIC.PARTY', 'https://play.adamwhite.work.evil.example',
+    'https://play-adamwhite.work', 'null']) assert.equal((await worker.fetch(ws(o), ok)).status, 403, o);
+  for (const o of ['https://play.adamwhite.work', 'https://pocketpicnic.party', 'http://localhost:5173', null]) assert.equal(await (await worker.fetch(ws(o), ok)).text(), 'joined');
 });
 
 test('a join limiter error refuses the join (fails closed)', async () => {

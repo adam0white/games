@@ -1,6 +1,6 @@
 import registry from '../games.json' with { type: 'json' };
 import { validateRegistry } from '../scripts/lib.mjs';
-import { archivedHosts, labHome, labMoved, notesPaths, pageMoved, playHost, playOnlyPaths, rootRedirects, secondHost, secondHostNoindex, siteHosts } from '../worker-settings.mjs';
+import { archivedHosts, handoffFrom, labHome, labMoved, movePath, noticeSkip, notesPaths, pageMoved, playHost, playOnlyPaths, redirectFrom, rootRedirects, secondHost, secondHostNoindex, siteHosts } from '../worker-settings.mjs';
 import { isProbe } from './probe.mjs';
 import { notFound, robots, sitemap, SITEMAP_TYPE, wantsPage } from './notfound.mjs';
 import { atom, FEED_TYPE } from '../experiments/today/feed.js';
@@ -67,22 +67,74 @@ function marked(response) {
   return out;
 }
 
+// The move from the first host to the second (worker-settings.mjs handoffFrom, redirectFrom; bead lab-ad73). Which phase
+// the first host is in at `now`: 'notice', 'handoff' or 'redirect'.
+export function movePhase(now = Date.now(), dates = { handoffFrom, redirectFrom }) {
+  if (dates.redirectFrom && now >= Date.parse(dates.redirectFrom)) return 'redirect';
+  if (dates.handoffFrom && now >= Date.parse(dates.handoffFrom)) return 'handoff';
+  return 'notice';
+}
+export const isMovePath = pathname => pathname === `/${movePath}` || pathname.startsWith(`/${movePath}/`);
+const escapeHtml = text => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+// The move page (kit/move-page.js does the work). No store, no referrer, no framing, and only this site's scripts.
+export const MOVE_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex',
+};
+export function movePage(url) {
+  // Without scripts the page still leads on, carrying nothing: to the same address on the second host (from /move/ itself, to its root).
+  const onward = escapeHtml(`${SECOND}${isMovePath(url.pathname) ? '/' : url.pathname + url.search}`);
+  const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Pocket Picnic Party</title></head>
+<body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:12px;padding:24px;box-sizing:border-box;background:#1d1b19;color:#f6f1e7;font:17px/1.45 system-ui,sans-serif;text-align:center">
+<p id="move-status">Moving to pocketpicnic.party…</p><noscript><p><a style="color:inherit" href="${onward}">Continue to pocketpicnic.party</a></p></noscript>
+<script type="module" src="/kit/move-page.js"></script></body></html>`;
+  return new Response(body, { headers: MOVE_HEADERS });
+}
+// The notice on first-host pages before the handoff (kit/moved.js), added to the page as it is served. Not on the move
+// page, not on frozen pages (noticeSkip), and only on HTML that the assets answered with 200.
+export function wantsNotice(url, request, response) {
+  if (url.origin !== PLAY || isMovePath(url.pathname) || !wantsPage(request) || response.status !== 200) return false;
+  if (!/^text\/html\b/.test(response.headers.get('Content-Type') || '')) return false;
+  const first = url.pathname.split('/')[1] ?? '';
+  return !noticeSkip.includes(first);
+}
+export const NOTICE_TAG = '<script type="module" src="/kit/moved.js"></script>';
+function withNotice(url, request, response) {
+  if (!wantsNotice(url, request, response) || typeof HTMLRewriter === 'undefined') return response;
+  // At the end of the document, so a page without a literal <body> tag gets it too (the parser puts it in the body).
+  return new HTMLRewriter().onDocument({ end(end) { end.append(NOTICE_TAG, { html: true }); } }).transform(response);
+}
+
 // topLevel is the list of top-level names in dist/, from vite.config.ts. Null (Wrangler, tests) skips that check.
-export function createHandler(games, archived = archivedHosts, topLevel = null) {
+export function createHandler(games, archived = archivedHosts, topLevel = null, moveDates = { handoffFrom, redirectFrom }) {
   validateRegistry({ hfVersion: '0.0.0', games }, archived);
   // Archived games' old hosts (worker-settings.mjs). A 302, not a 301, so removing a host from the list rolls back.
   const retired = new Set(archived);
   const legacy = new Map(games.filter(game => game.redirectEnabled === true && game.legacyOrigin).map(game => [game.legacyOrigin, game.slug]));
   const zoneManaged = new Set(games.filter(game => game.redirectEnabled === true && game.redirectMode === 'zone').map(game => game.legacyOrigin));
   const handler = {
+    // The clock for movePhase; tests replace it.
+    now: () => Date.now(),
     async fetch(request, env) {
       const url = new URL(request.url);
       if (retired.has(url.hostname)) return Response.redirect(SHELF, 302);
       if (url.origin === SECOND) {
+        if (isMovePath(url.pathname)) return movePage(url);
         const guarded = secondHostGuard(request);
         return marked(guarded ?? await site(request, env, url));
       }
-      if (url.origin === PLAY) return site(request, env, url);
+      if (url.origin === PLAY) {
+        // The move page is served on both hosts in every phase (the guard and the site below never see /move/).
+        if (isMovePath(url.pathname)) return movePage(url);
+        const phase = movePhase(handler.now(), moveDates);
+        if (phase === 'redirect') return Response.redirect(`${SECOND}${url.pathname}${url.search}`, 302);
+        if (phase === 'handoff' && wantsPage(request)) return movePage(url);
+        return withNotice(url, request, await site(request, env, url));
+      }
       return legacyHost(request, url);
     }
   };
