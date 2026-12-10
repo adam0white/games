@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch } from '../experiments/kit/account-sync.js';
-import { syncAccount, resolveConflict, applyGroup, settleConflict } from '../experiments/kit/account.js';
+import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch, keyProgress, TOOK } from '../experiments/kit/account-sync.js';
+import { syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -132,7 +132,7 @@ class Store {
   getItem(k) { return this.map.has(k) ? this.map.get(k) : null; }
   setItem(k, v) { this.map.set(k, String(v)); }
   removeItem(k) { this.map.delete(k); }
-  dump() { return Object.fromEntries([...this.map].filter(([k]) => k !== RECORD).sort()); }
+  dump() { return Object.fromEntries([...this.map].filter(([k]) => k !== RECORD && k !== TOOK).sort()); }
 }
 // The account Worker's group endpoints, in memory, with its version rule (409 with the current version on a mismatch).
 function server() {
@@ -561,7 +561,10 @@ test('kit:clubs merges by club code up to five; hub:results keeps the most runs 
   const merged = mergeSite(ls({ 'kit:clubs': clubs([club('AAAAAAAA'), club('BBBBBBBB')]) }), ls({ 'kit:clubs': clubs([club('AAAAAAAA', 'x'.repeat(20)), club('CCCCCCCC')]) }), base);
   assert.deepEqual(JSON.parse(merged.localStorage['kit:clubs']), { v: 1, list: [club('AAAAAAAA'), club('BBBBBBBB'), club('CCCCCCCC')] }, 'both joined one: both kept, this device\'s key for a club both have');
   const many = mergeSite(ls({ 'kit:clubs': clubs(['AAAAAAAA', 'BBBBBBBB', 'CCCCCCCC'].map(c => club(c))) }), ls({ 'kit:clubs': clubs(['DDDDDDDD', 'EEEEEEEE', 'FFFFFFFF'].map(c => club(c))) }), null);
-  assert.deepEqual(JSON.parse(many.localStorage['kit:clubs']).list.map(x => x.c), ['AAAAAAAA', 'BBBBBBBB', 'CCCCCCCC', 'DDDDDDDD', 'EEEEEEEE'], 'at most five, as club.js keeps');
+  // Six clubs between them, five allowed: dropping one silently would lose it and its member key (review round three
+  // M2), so this device's list stays and the player chooses.
+  assert.deepEqual(JSON.parse(many.localStorage['kit:clubs']).list.map(x => x.c), ['AAAAAAAA', 'BBBBBBBB', 'CCCCCCCC'], 'past the cap: this device\'s list, and a choice');
+  assert.deepEqual(many.clubChoice.account, ['DDDDDDDD', 'EEEEEEEE', 'FFFFFFFF']);
   // Left on one device and unchanged on the other: the leave carries (a per-key change on one side only).
   // Either device merging the same two lists writes the same text.
   const x = ls({ 'kit:clubs': clubs([club('CCCCCCCC'), club('AAAAAAAA')]) }), y = ls({ 'kit:clubs': clubs([club('BBBBBBBB')]) });
@@ -729,4 +732,262 @@ test('no record: a guest browser makes no request', async () => {
   const guest = new Store({ 'lantern-night': '3' });
   assert.deepEqual(await sync(guest, srv), { signedIn: false });
   assert.deepEqual(srv.log, []);
+});
+
+// ---- Review round three 2026-12-10. Key sets are the games' own (read from their code, 2026-12-10). ----
+
+// plan() for one group after a take: the state before it (pre), what was taken, what is here now, when; `had` is whether
+// this device had any key or database of the game before the take (a tab of it could be open).
+async function afterTake(slug, pre, taken, here, when, had = Object.keys(pre).length > 0, dbs = {}) {
+  const d = (ls, db = {}) => describeGroup(slug, { localStorage: ls, indexedDB: db });
+  const now = 10_000_000;
+  const [P, T, H] = [await d(pre, dbs.pre), await d(taken, dbs.taken), await d(here, dbs.here)];
+  return plan({ record: { groups: { [slug]: { v: 2, h: T.h, t: now, ...takeMark(P, T, now, had) } } }, local: { [slug]: { ...H, real: true } }, server: { [slug]: S(2) }, now: now + (when === 'after' ? TAKE_WINDOW + 1000 : 60_000) })[slug];
+}
+
+test('H1: a game opened here before the take needs positive evidence that a change descends from what was taken', async () => {
+  // Grapevine: no night, day or level in its save; opening it writes nothing, a pace setting was chosen here before.
+  const pre = { 'grapevine:set:pace': 'slow' };
+  const taken = { 'grapevine:set:pace': 'slow', 'grapevine-save': '{"v":1,"sound":true,"best":{"1":3,"2":2},"opened":7,"daily":{}}' };
+  const fresh = { 'grapevine:set:pace': 'slow', 'grapevine-save': '{"v":1,"sound":true,"best":{},"opened":1,"daily":{}}' };
+  assert.equal(await afterTake('grapevine', pre, taken, fresh, 'in'), 'ask', 'a tab opened before the take writes its fresh state: asked');
+  assert.equal(await afterTake('grapevine', pre, taken, fresh, 'after'), 'send', 'past the window, today\'s rule');
+  // The device that had nothing of the game: no tab of it could have written (today's rule); listed as the remaining gap
+  // for games that write nothing when opened (kit/took.js reloads such a tab on the take).
+  assert.equal(await afterTake('grapevine', {}, taken, fresh, 'in', false), 'send');
+  // A database game (Small Works) is always one this device had (a copy is written only into the game's own database):
+  // with no progress reader for it, every change within the window is asked about.
+  const db = n => ({ 'small-works-saves-hf4': { version: 1, stores: { saves: { keyPath: null, autoIncrement: false, records: [['small-works-cast-local-v2', `{"day":${n}}`]] } } } });
+  assert.equal(await afterTake('smallworks', {}, {}, {}, 'in', true, { pre: db(1), taken: db(4), here: db(5) }), 'ask');
+});
+
+test('H1: progress is read per key, so Sky Kitchen\'s rush turn cannot hide its day going back to 1', async () => {
+  const pre = { 'kitchen-look': 'warm' };
+  const taken = { 'kitchen-look': 'warm', 'kitchen-save': '{"v":1,"coins":50,"tier":2,"day":9,"served":80}', 'kitchen-rush': '{"plays":4,"turn":30,"rung":2}' };
+  const stale = { 'kitchen-look': 'warm', 'kitchen-save': '{"v":1,"coins":0,"tier":0,"day":1,"served":0}', 'kitchen-rush': '{"plays":5,"turn":40,"rung":2}' };
+  assert.equal(await afterTake('kitchen', pre, taken, stale, 'in'), 'ask');
+  assert.equal(await afterTake('kitchen', {}, taken, stale, 'in', false), 'ask', 'on a device that had nothing too');
+  const on = { 'kitchen-look': 'warm', 'kitchen-save': '{"v":1,"coins":12,"tier":2,"day":10,"served":91}', 'kitchen-rush': '{"plays":4,"turn":30,"rung":2}' };
+  assert.equal(await afterTake('kitchen', pre, taken, on, 'in'), 'send', 'playing on: every progress key at or above the take');
+  const { 'kitchen-rush': _, ...lost } = on;
+  assert.equal(await afterTake('kitchen', pre, taken, lost, 'in'), 'ask', 'a key the taken state has is missing');
+  // A key that was here before the take, which the take left as it was, gone now: no sign the change descends from the
+  // taken state, so asked about (only the rule for a game this device had says so).
+  const gear = '{"own":["tray"]}';
+  const { 'kitchen-gear': __, ...noGear } = { ...on, 'kitchen-gear': gear };
+  assert.equal(await afterTake('kitchen', { ...pre, 'kitchen-gear': gear }, { ...taken, 'kitchen-gear': gear }, noGear, 'in'), 'ask');
+});
+
+test('M1: a "current level" lower than an unlocked one is not going back; settings and Pitch\'s ladder are not progress', async () => {
+  assert.equal(keyProgress('vine', 'night-vine:save', '{"v":1,"unlocked":6,"level":2,"best":40}'), 6);
+  assert.equal(keyProgress('pitch', 'pitch:v1', '{"played":14,"level":0,"lossStreak":0,"wins":5}'), 14);
+  assert.equal(keyProgress('cinderhill', 'cinderhill:war:day', '20'), null);
+  assert.equal(keyProgress('vine', 'night-vine:set:level', '3'), null);
+  assert.equal(keyProgress('lantern', 'lantern-night', '6'), 6);
+  // Vine: choosing a lower bed lowers `level` in both keys.
+  const vt = { 'night-vine:save': '{"v":1,"unlocked":6,"level":6,"best":40,"sound":true}', 'night-vine:garden': '{"v":1,"unlocked":9,"level":9,"stars":{"1":3}}' };
+  const vl = { 'night-vine:save': '{"v":1,"unlocked":6,"level":2,"best":40,"sound":true}', 'night-vine:garden': '{"v":1,"unlocked":9,"level":3,"stars":{"1":3}}' };
+  assert.equal(await afterTake('vine', { 'night-vine:music': '1' }, { ...vt, 'night-vine:music': '1' }, { ...vl, 'night-vine:music': '1' }, 'in'), 'send');
+  assert.equal(await afterTake('vine', {}, vt, vl, 'in', false), 'send');
+  // Night Sand and Night Rubbing: a lower bed or plate.
+  assert.equal(await afterTake('night-sand', {}, { 'night-sand:save': '{"v":1,"unlocked":5,"level":5,"completed":4,"best":30}' }, { 'night-sand:save': '{"v":1,"unlocked":5,"level":2,"completed":4,"best":30}' }, 'in', false), 'send');
+  assert.equal(await afterTake('night-rubbing', {}, { 'night-rubbing:save': '{"level":5,"unlocked":6}', 'night-rubbing:more': '{"v":1,"level":9,"unlocked":11}' }, { 'night-rubbing:save': '{"level":2,"unlocked":6}', 'night-rubbing:more': '{"v":1,"level":2,"unlocked":11}' }, 'in', false), 'send');
+  // Pitch: two losses move the ladder down; the played count still grows. A stale tab's lower count is asked about.
+  const pt = { 'pitch:v1': '{"played":12,"level":1,"lossStreak":1,"wins":5}' };
+  assert.equal(await afterTake('pitch', {}, pt, { 'pitch:v1': '{"played":14,"level":0,"lossStreak":0,"wins":5}' }, 'in', false), 'send');
+  assert.equal(await afterTake('pitch', {}, pt, { 'pitch:v1': '{"played":3,"level":2,"lossStreak":0,"wins":1}' }, 'in', false), 'ask');
+  // Cinderhill: the day-length setting going from 30 to 12 is not progress going back.
+  const ct = { 'cinderhill:war:day': '30', 'cinderhill:war:campaign': '{"v":1,"done":{"m1":{"won":true,"best":3}},"caste":null,"forks":{}}' };
+  assert.equal(await afterTake('cinderhill', {}, ct, { 'cinderhill:war:day': '12', 'cinderhill:war:campaign': '{"v":1,"done":{"m1":{"won":true,"best":3},"m2":{"won":true,"best":1}},"caste":null,"forks":{}}' }, 'in', false), 'send');
+  // Pinned: what asked before still asks (a stale tab's lower night, a key back at its old value, a key gone again).
+  assert.equal(await afterTake('lantern', {}, { 'lantern-night': '4', 'lantern-bank': '90' }, { 'lantern-night': '1', 'lantern-bank': '90' }, 'in', false), 'ask');
+  assert.equal(await afterTake('lantern', { 'lantern-night': '3', 'lantern-bank': '40' }, { 'lantern-night': '4', 'lantern-bank': '90' }, { 'lantern-night': '5', 'lantern-bank': '40' }, 'in'), 'ask');
+  assert.equal(await afterTake('night-vine', {}, vt, { 'night-vine:save': '{"v":1,"unlocked":2,"level":2}', 'night-vine:garden': '{"v":1,"unlocked":9,"level":9,"stars":{"1":3}}' }, 'in', false), 'ask', 'a stale tab\'s lower unlocked');
+});
+
+test('the unproven cases, from the games\' own code: Rope and Small Works move a legacy key into their database; Murmur and Glance clear, then write', async () => {
+  // Rope (games/rope src/ui/store.ts): the record goes into games-rope-v1 first, then the legacy key with the same name
+  // is removed. On a device that had nothing of Rope, that is not a key "gone again".
+  const rope = s => ({ 'games-rope-v1': { version: 1, stores: { pages: { keyPath: null, autoIncrement: false, records: [['games-rope.save.cast.v1', s]] } } } });
+  const legacy = { 'games-rope.save.cast.v1': '{"v":2,"minute":40}' };
+  assert.equal(await afterTake('rope', {}, legacy, {}, 'in', false, { pre: {}, taken: rope('{"v":2,"minute":40}'), here: rope('{"v":2,"minute":41}') }), 'send');
+  // Small Works (src/workshop-storage.ts): the same order for its three slot keys.
+  const sw = s => ({ 'small-works-saves-hf4': { version: 1, stores: { saves: { keyPath: null, autoIncrement: false, records: [['small-works-cast-local-v2', s]] } } } });
+  assert.equal(await afterTake('smallworks', {}, { 'small-works-cast-local-v2': 'x' }, {}, 'in', false, { pre: {}, taken: sw('a'), here: sw('b') }), 'send');
+  // A legacy key gone while the database did not change is still a key gone again.
+  assert.equal(await afterTake('smallworks', {}, { 'small-works-cast-local-v2': 'x' }, {}, 'in', false, { pre: {}, taken: sw('a'), here: sw('a') }), 'ask');
+  // Glance (src/app.ts beginWeek): the save is removed, then the new week written. Read between the two, the key the
+  // take brought is gone: asked about (a pass lands there only by chance). The new week itself starts at night 1: asked
+  // about within the window, as a stale tab's night 1 would be.
+  const g = n => ({ 'glance-cast-local-v3': `{"run":{"state":{"night":${n}}},"runId":"r"}` });
+  assert.equal(await afterTake('glance', {}, g(5), {}, 'in', false), 'ask');
+  assert.equal(await afterTake('glance', {}, g(5), g(1), 'in', false), 'ask');
+  assert.equal(await afterTake('glance', {}, g(5), g(6), 'in', false), 'send');
+  // Murmur (src/ui/app.ts newWeek): the same order; its week counter is "minute" and "day" inside the state.
+  const m = d => ({ 'murmur-save-v1': `{"format":"murmur-save/2","state":{"day":${d},"minute":10}}` });
+  assert.equal(await afterTake('murmur', {}, m(3), m(4), 'in', false), 'send');
+  assert.equal(await afterTake('murmur', {}, m(3), m(1), 'in', false), 'ask');
+});
+
+test('H1: the take records whether the game was here before, and leaves a marker the account never keeps', async () => {
+  const srv = server(), clock = { t: Date.parse('2026-12-10T12:00:00Z') }, p = pages(srv, clock);
+  const a = signedIn({ 'grapevine-save': '{"v":1,"opened":6}' }); await p.bring(a);
+  // B played Grapevine here and synced; A plays on; B brings A's copy in while a Grapevine tab may still be open.
+  const b = signedIn({}); await p.bring(b);
+  clock.t += TAKE_WINDOW + 1000;
+  a.setItem('grapevine-save', '{"v":1,"opened":7}'); await p.root(a);
+  assert.deepEqual((await p.bring(b)).taken, ['grapevine']);
+  const g = readRecord(b.getItem(RECORD)).groups.grapevine;
+  assert.equal(g.had, true);
+  assert.deepEqual(JSON.parse(b.getItem(TOOK)).slug, 'grapevine');
+  assert.equal(accountGroup(TOOK), null, 'the marker never goes to the account');
+  const c = signedIn({}); await p.bring(c);
+  assert.equal(readRecord(c.getItem(RECORD)).groups.grapevine.had, false);
+  // B's open tab writes its fresh state: asked; C plays on with no tab open before: sent.
+  clock.t += 60_000;
+  b.setItem('grapevine-save', '{"v":1,"opened":1}');
+  assert.deepEqual((await p.root(b)).choices, ['grapevine']);
+  c.setItem('grapevine-save', '{"v":1,"opened":8}');
+  assert.deepEqual((await p.root(c)).sent, ['grapevine']);
+  // The record keeps had and the per-key progress through a send in the window, and reads them back.
+  const kept = readRecord(c.getItem(RECORD)).groups.grapevine;
+  assert.equal(kept.had, false); assert.equal(typeof kept.tp, 'object');
+  // A malformed had or tp is a bad group (compare), never a send.
+  assert.equal(readRecord(JSON.stringify({ groups: { x: { v: 1, h: 'a', p: 'b', w: 1, pk: {}, tk: {}, had: 'yes' } } })).groups.x.bad, true);
+  assert.equal(readRecord(JSON.stringify({ groups: { x: { v: 1, h: 'a', p: 'b', w: 1, pk: {}, tk: {}, tp: { k: 'NaN' } } } })).groups.x.bad, true);
+});
+
+test('H1(b): kit/took.js reloads an open page of the game a take wrote, and nothing it writes on the way out lands', async () => {
+  const listeners = {}, writes = [];
+  let reloaded = 0;
+  const proto = { setItem(k, v) { writes.push([k, v]); }, removeItem(k) { writes.push([k, null]); } };
+  globalThis.window = globalThis;
+  globalThis.addEventListener = (type, fn) => { (listeners[type] ??= []).push(fn); };
+  globalThis.Storage = function Storage() {}; globalThis.Storage.prototype = proto;
+  const saved = globalThis.location;
+  globalThis.location = { origin: 'https://pocketpicnic.party', pathname: '/small/pitch/', reload: () => { reloaded++; } };
+  try {
+    const { watchTakes, TOOK: key } = await import('../experiments/kit/took.js');
+    assert.equal(key, TOOK, 'took.js listens for the key account.js writes');
+    watchTakes();
+    const fire = slug => listeners.storage.forEach(fn => fn({ key: TOOK, newValue: JSON.stringify({ slug, at: 1 }) }));
+    fire('kitchen');
+    assert.equal(reloaded, 0, 'another game\'s take leaves this page alone');
+    fire('pitch');
+    assert.equal(reloaded, 1);
+    proto.setItem('pitch:v1', '{"played":1}'); proto.removeItem('pitch:v1');
+    assert.deepEqual(writes, [], 'a write on the way out is dropped');
+    // A tab shown again after a take it missed (suspended, or restored from the back-forward cache) reloads; a marker
+    // from before this page loaded does not.
+    const { watchTakes: again } = await import('../experiments/kit/took.js?shown');
+    const win = { listeners: {}, addEventListener(t, f) { (this.listeners[t] ??= []).push(f); }, performance: { timeOrigin: 1000 }, document: { visibilityState: 'visible' },
+      Storage: { prototype: {} }, location: { pathname: '/kitchen/', reload() { win.reloads++; } }, reloads: 0, mark: null, localStorage: { getItem: () => win.mark } };
+    again(win);
+    win.mark = JSON.stringify({ slug: 'kitchen', at: 500 });
+    win.listeners.pageshow.forEach(f => f()); win.listeners.visibilitychange.forEach(f => f());
+    assert.equal(win.reloads, 0, 'a take before this page loaded');
+    win.mark = JSON.stringify({ slug: 'kitchen', at: 2000 });
+    win.listeners.visibilitychange.forEach(f => f());
+    assert.equal(win.reloads, 1, 'a take it missed while hidden');
+  } finally { globalThis.location = saved; delete globalThis.addEventListener; delete globalThis.Storage; }
+});
+
+test('M2: a club left on one device while the other joined another, or two lists past the cap, is the player\'s choice', async () => {
+  const ls = o => ({ localStorage: o, indexedDB: {} });
+  const club = c => ({ c, k: 'k'.repeat(16) + c[0], n: `Club ${c[0]}` });
+  const clubs = cs => JSON.stringify({ v: 1, list: cs.map(club) });
+  const A = 'AAAAAAAA', B = 'BBBBBBBB', C = 'CCCCCCCC', D = 'DDDDDDDD', E = 'EEEEEEEE', F = 'FFFFFFFF', G = 'GGGGGGGG';
+  const base = keyHashes(ls({ 'kit:clubs': clubs([A, B]) }));
+  // Left B here, joined C there: merging would bring B back.
+  const left = mergeSite(ls({ 'kit:clubs': clubs([A]) }), ls({ 'kit:clubs': clubs([A, B, C]) }), base, { clubsBase: [A, B] });
+  assert.equal(left.localStorage['kit:clubs'], clubs([A]), 'this device\'s list stays');
+  assert.deepEqual(left.clubChoice, { here: ['Club A'], account: ['Club A', 'Club B', 'Club C'] });
+  // Both at the cap with different clubs.
+  const cap = mergeSite(ls({ 'kit:clubs': clubs([A, B, C, D, E]) }), ls({ 'kit:clubs': clubs([A, B, C, D, F]) }), keyHashes(ls({ 'kit:clubs': clubs([A, B, C, D]) })), { clubsBase: [A, B, C, D] });
+  assert.ok(cap.clubChoice);
+  // Both joined one each, under the cap, nothing left: merged as before.
+  const joined = mergeSite(ls({ 'kit:clubs': clubs([A, B, G]) }), ls({ 'kit:clubs': clubs([A, B, C]) }), base, { clubsBase: [A, B] });
+  assert.equal(joined.clubChoice, undefined);
+  assert.deepEqual(JSON.parse(joined.localStorage['kit:clubs']).list.map(x => x.c), [A, B, C, G]);
+  // Through the pages: B left club B, A joined C; B's /you/ shows one card, sends nothing of the site, and each pick
+  // does what it says.
+  for (const [pick, want] of [['keep', [A]], ['use', [A, B, C]]]) {
+    const srv = server(), clock = { t: Date.parse('2026-12-10T12:00:00Z') }, p = pages(srv, clock);
+    const a = signedIn({ 'kit:clubs': clubs([A, B]), 'kit:lang': 'en' }); await p.you(a);
+    const b = signedIn({}); await p.you(b);
+    assert.equal(b.getItem('kit:clubs'), clubs([A, B]));
+    b.setItem('kit:clubs', clubs([A])); a.setItem('kit:clubs', clubs([A, B, C])); a.setItem('kit:lang', 'tr');
+    await p.you(a);
+    srv.log.length = 0;
+    const y = await p.you(b);
+    assert.deepEqual(y.conflicts.map(c => [c.slug, c.kind, c.here, c.account]), [['site', 'clubs', ['Club A'], ['Club A', 'Club B', 'Club C']]]);
+    assert.ok(!srv.log.includes('PUT group/site'), 'the site group is not sent while the clubs wait');
+    assert.equal(b.getItem('kit:lang'), 'tr', 'other settings still came in');
+    assert.equal(b.getItem('kit:clubs'), clubs([A]));
+    await p.pick(b, y.conflicts[0], pick);
+    assert.deepEqual(JSON.parse(b.getItem('kit:clubs')).list.map(x => x.c), want);
+    assert.deepEqual(JSON.parse((await srv.body('site')).localStorage['kit:clubs']).list.map(x => x.c), want);
+    assert.deepEqual((await p.you(b)).conflicts, []);
+    await p.you(a);
+    assert.deepEqual(JSON.parse(a.getItem('kit:clubs')).list.map(x => x.c), want, 'A follows on its next pass');
+  }
+});
+
+test('L5: "Use the account\'s" over an empty copy and a Keep the account cannot hold each say what happened', async () => {
+  const srv = server(), clock = { t: Date.parse('2026-12-10T12:00:00Z') }, p = pages(srv, clock);
+  const a = signedIn({ 'lantern-night': '4' }); await p.bring(a);
+  const b = signedIn({ 'lantern-night': '2' });
+  const c = (await p.bring(b)).conflicts[0];
+  // The account's copy loses its save (another device wrote an empty one).
+  srv.groups.set('lantern', { version: 9, body: await encodeBody({ localStorage: {}, indexedDB: {} }), at: 1 });
+  await assert.rejects(resolveConflict('lantern', 'use', { storage: b, fetch: srv.fetch, version: 9 }), e => e instanceof EmptyCopy);
+  const you = readFileSync(new URL('../experiments/you/you.js', import.meta.url), 'utf8');
+  for (const k of ['empty', 'tooBig']) assert.equal((you.match(new RegExp(`\\b${k}: '`, 'g')) ?? []).length, 2, `${k} in English and Turkish`);
+  assert.match(you, /EmptyCopy/); assert.match(you, /413/);
+  assert.ok(c);
+});
+
+test('the unproven progress fields, from the games\' own modules: Defence, Intern, Ant Promotion and Advisors hold no progress', async () => {
+  const d = await import('../experiments/defence/sim.js'), camp = await import('../experiments/defence/campaign.js');
+  const run = d.newRun(7, {}, 'gut'); const start = JSON.stringify(d.toSave(run));
+  for (let i = 0; i < 6000; i++) d.step(run);
+  for (const [k, v] of [['defence:run:v2', start], ['defence:run:v2', JSON.stringify(d.toSave(run))], ['defence:run:v2', 'null'], ['defence:campaign:v1', JSON.stringify({ ...camp.fresh(), runs: 3 })]]) assert.equal(keyProgress('defence', k, v), null, k);
+  const sim = await import('../experiments/intern/sim.js'), save = await import('../experiments/intern/save.js');
+  let st = sim.create(3); const first = JSON.stringify(save.envelope({ state: st, at: 1, revision: 1, theme: 'lamp' }));
+  for (let i = 0; i < 40; i++) st = sim.advance(st, 60) ?? st;
+  for (const v of [first, JSON.stringify(save.envelope({ state: st, at: 2, revision: 9, theme: 'lamp' }))]) assert.equal(keyProgress('intern', 'intern:run:v3', v), null);
+  // Ant Promotion's rival keeps its temperament's chase turn rate: not progress.
+  const ant = await import('../experiments/ant-promotion/sim.js');
+  const knobs = Object.values(ant.TEMPERAMENTS);
+  assert.ok(knobs.some(k => Number.isInteger(k.turn)), 'a knob a progress scan would misread');
+  assert.equal(keyProgress('ant-promotion', 'ant-promotion:v1', JSON.stringify({ stack: [0, 1], xp: 3, nem: { gen: 1, sim: { f: 2, knobs: knobs[0] } } })), null);
+  // Advisors: seasons of seeds and acts (advisors/sim.js toSave).
+  const adv = await import('../experiments/advisors/sim.js');
+  assert.equal(keyProgress('advisors', 'advisors:season:v3', JSON.stringify(adv.toSave({ chain: [], seed: 4, acts: ['a', 'n'], r: 3 }))), null);
+});
+
+test('kit/took.js reloads a page only when the game\'s group is in its path: every page that loads it, by its literal keys', () => {
+  const call = /\b(?:getItem|setItem|removeItem|readJson|writeJson)\(\s*(['"`])([^'"`$\s]{2,80})\1/g;
+  const named = /\b[A-Za-z_$][\w$]*(?:key|Key|KEY|STORAGE)[\w$]*\s*[:=]\s*(['"`])([^'"`$\s]{2,80})\1/g;
+  const pages = [];
+  for (const top of readdirSync(join(ROOT, 'experiments'))) {
+    for (const dir of top === 'small' ? readdirSync(join(ROOT, 'experiments/small')).map(x => `small/${x}`) : [top]) {
+      const file = join(ROOT, 'experiments', dir, 'index.html');
+      try { if (/<script type="module" src="[./]*kit\/took\.js"><\/script>/.test(readFileSync(file, 'utf8'))) pages.push(dir); } catch { /* not a page */ }
+    }
+  }
+  assert.equal(pages.length, 30);
+  assert.ok(!pages.includes('lantern'));
+  const misses = [];
+  for (const dir of pages) {
+    const keys = new Set();
+    const walk = d => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) { if (!/^(check|test|node_modules)$/.test(n)) walk(p); } else if (/\.(js|html)$/.test(n) && !/(check|test|bots)/.test(n)) { const t = readFileSync(p, 'utf8'); for (const m of t.matchAll(call)) keys.add(m[2]); for (const m of t.matchAll(named)) keys.add(m[2]); } } };
+    walk(join(ROOT, 'experiments', dir));
+    const segments = `/${dir}/`.split('/');
+    for (const k of keys) { const g = accountGroup(k); if (g && g !== 'site' && !segments.includes(g)) misses.push(`${dir}: ${k} -> ${g}`); }
+  }
+  // Keys of these pages whose group is not in the page's path: a take of that group does not reload the page.
+  // The only ones are not storage keys: HTML enterkeyhint values and duel's control map (hockey: 'drag'), which the
+  // walk's "name with key in it" pattern reads as keys.
+  assert.deepEqual(misses.sort(), ['duel: drag -> misc-drag', 'duel: go -> misc-go', 'pair: done -> misc-done', 'pair: go -> misc-go', 'pair: next -> misc-next']);
 });

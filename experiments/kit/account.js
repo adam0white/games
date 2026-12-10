@@ -7,7 +7,8 @@
 // browser is signed in. Only /you/ and the root page call this, never a game page.
 import { collectSite, progressOf, fresh } from './move.js';
 import { readDatabase, decode } from './save-export.js';
-import { RECORD, MAX_BODY, SITE, UNITY_FILES, TAKE_WINDOW, readRecord, accountGroup, databaseGroup, splitBundle, realSave, hashGroup, plan, mergeSite, keyHashes, encodeBody, decodeBody, describeGroup, takeMark, databaseMismatch } from './account-sync.js';
+import { RECORD, MAX_BODY, SITE, UNITY_FILES, TAKE_WINDOW, readRecord, accountGroup, databaseGroup, splitBundle, realSave, hashGroup, plan, mergeSite, keyHashes, encodeBody, decodeBody, describeGroup, takeMark, databaseMismatch, clubCodes, TOOK } from './account-sync.js';
+import { CLUB_KEY } from './club.js';
 
 export const API = '/account-api/';
 /** The one host accounts live on: a passkey belongs to it (its RP ID). */
@@ -200,6 +201,15 @@ async function localGroups(storage) {
   return { info, unity: UNITY_FILES in bundle.indexedDB };
 }
 const EMPTY = { localStorage: {}, indexedDB: {} };
+// The site group's part of the record: a hash per key (the base of its next merge) and its club codes (whether a club
+// was left since, account-sync.js clubsNeedChoice).
+const siteRecord = (slug, group) => (slug === SITE ? { k: keyHashes(group), cc: clubCodes(group?.localStorage?.[CLUB_KEY]) } : {});
+// Tells an open page of the game a take just wrote to reload (kit/took.js), so its old state is not written back. Best
+// effort: storage that refuses it changes nothing else.
+const announceTake = (storage, slug, now) => { try { storage.setItem(TOOK, JSON.stringify({ slug, at: now })); } catch { /* storage full or blocked */ } };
+const hadHere = async (slug, L) => !!L || (await localDatabases()).some(n => databaseGroup(n) === slug);
+/** "Use the account's" where the account's copy holds no save and this browser's does: refused, nothing written. */
+export class EmptyCopy extends Error { constructor() { super('the account copy is empty'); this.empty = true; } }
 
 /**
  * One sync pass under the rule in account-sync.js. Returns { signedIn: false } for a guest (and makes no request), else
@@ -236,8 +246,8 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   // same content, and goes with the first send after the window.
   const keep = (slug, v, h, group, { mark = null, sent = false } = {}) => {
     const R = record.groups[slug];
-    const carried = mark ?? (R?.p !== undefined && !(sent && now - R.w >= TAKE_WINDOW) ? { p: R.p, w: R.w, pk: R.pk, tk: R.tk, ...(R.pg ? { pg: R.pg } : {}) } : null);
-    record.groups[slug] = { v, h, t: now, ...(slug === SITE ? { k: keyHashes(group) } : {}), ...(carried ?? {}) };
+    const carried = mark ?? (R?.p !== undefined && !(sent && now - R.w >= TAKE_WINDOW) ? Object.fromEntries(['p', 'w', 'pk', 'tk', 'pg', 'tp', 'had'].filter(f => f in R).map(f => [f, R[f]])) : null);
+    record.groups[slug] = { v, h, t: now, ...siteRecord(slug, group), ...(carried ?? {}) };
   };
   const fetchBody = async slug => { const r = await api(`group/${slug}`, opts); if (!r.ok) throw new ApiError(r.status, r.data); return { v: r.data.version, group: own(slug, await decodeBody(r.data.body)) }; };
   const send = async (slug, group, base, h) => {
@@ -276,7 +286,8 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
         if (L?.real && !realSave(slug, group)) { conflict(slug, L, group, v); continue; }
         if (!(await unchanged(slug, L))) continue;
         try { await applyGroup(slug, group, storage); } catch (error) { if (!(error instanceof NotWritten)) throw error; (error.reason === 'missing' ? out.openFirst : out.differs).push(slug); continue; }
-        keep(slug, v, await hashGroup(slug, group), group, { mark: takeMark(L ?? await describeGroup(slug, EMPTY), await describeGroup(slug, group), now) }); out.taken.push(slug);
+        keep(slug, v, await hashGroup(slug, group), group, { mark: takeMark(L ?? await describeGroup(slug, EMPTY), await describeGroup(slug, group), now, await hadHere(slug, L)) }); out.taken.push(slug);
+        if (slug !== SITE) announceTake(storage, slug, now);
       } else {
         const { v, group } = await fetchBody(slug);
         const h = await hashGroup(slug, group);
@@ -287,8 +298,12 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
         else if (R && h === R.h) await send(slug, L.group, v, L.h);
         else if (action === 'merge') {
           if (!(await unchanged(slug, L))) continue;
-          const merged = own(slug, mergeSite(L.group, group, R?.k ?? null));
+          const result = mergeSite(L.group, group, R?.k ?? null, { clubsBase: R?.cc ?? null });
+          const merged = own(slug, result);
           await applyGroup(slug, merged, storage);
+          // Friends' clubs the merge would drop or bring back: the other settings came in, this device's clubs stay, and
+          // nothing is sent until the player picks on /you/. The record is not moved on, so each pass asks again.
+          if (result.clubChoice) { out.choices.push(slug); out.conflicts.push({ slug, kind: 'clubs', v, here: result.clubChoice.here, account: result.clubChoice.account, at: server[slug].at }); continue; }
           await send(slug, merged, v, await hashGroup(slug, merged));
         } else conflict(slug, L, group, v);
       }
@@ -316,12 +331,22 @@ export async function resolveConflict(slug, pick, { storage = localStorage, fetc
   if (Number.isInteger(version) && r.data.version !== version) throw new ApiError(409, { error: 'conflict', version: r.data.version });
   const now = clock();
   const here = splitBundle(await collectSite(storage, { mode: 'another-device' }))[slug] ?? EMPTY;
-  const site = group => (slug === SITE ? { k: keyHashes(group) } : {});
-  if (pick === 'use') {
+  const site = group => siteRecord(slug, group);
+  if (slug === SITE) {
+    // The friends' clubs card: the other settings merge as on every pass; the clubs are the side the player picked.
+    if (pick !== 'keep' && pick !== 'use') throw new Error(`unknown pick ${pick}`);
+    const R = record.groups[SITE];
+    const merged = own(SITE, mergeSite(here, own(SITE, await decodeBody(r.data.body)), R?.k ?? null, { clubsBase: R?.cc ?? null, clubs: pick === 'keep' ? 'here' : 'account' }));
+    await applyGroup(SITE, merged, storage);
+    const put = await api(`group/${SITE}`, { ...opts, method: 'PUT', body: { base: r.data.version, body: await encodeBody(merged) } });
+    if (!put.ok) throw new ApiError(put.status, put.data);
+    record.groups[SITE] = { v: put.data.version, h: await hashGroup(SITE, merged), t: now, ...site(merged) };
+  } else if (pick === 'use') {
     const group = own(slug, await decodeBody(r.data.body));
-    if (realSave(slug, here) && !realSave(slug, group)) throw new Error('the account copy is empty');
+    if (realSave(slug, here) && !realSave(slug, group)) throw new EmptyCopy();
     await applyGroup(slug, group, storage);
-    record.groups[slug] = { v: r.data.version, h: await hashGroup(slug, group), t: now, ...site(group), ...takeMark(await describeGroup(slug, here), await describeGroup(slug, group), now) };
+    record.groups[slug] = { v: r.data.version, h: await hashGroup(slug, group), t: now, ...site(group), ...takeMark(await describeGroup(slug, here), await describeGroup(slug, group), now, await hadHere(slug, Object.keys(here.localStorage).length || Object.keys(here.indexedDB).length ? here : null)) };
+    announceTake(storage, slug, now);
   } else if (pick === 'keep') {
     // Over the version the card showed (the server answers 409 if another device wrote since).
     const put = await api(`group/${slug}`, { ...opts, method: 'PUT', body: { base: Number.isInteger(version) ? version : r.data.version, body: await encodeBody(here) } });

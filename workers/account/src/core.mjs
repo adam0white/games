@@ -140,11 +140,13 @@ async function newChallenge(env, kind, options, account, now, sessionHash = null
 
 // What this Worker stores for an address, as workers/lab-ai keyedTag does in a Durable Object: HMAC-SHA-256 of lab-ai's
 // addressTag (SHA-256 of scope, UTC day and address key) under a random key of the day, cut to 32 hex characters. The
-// day's key is made by the first request of the day; INSERT OR IGNORE then SELECT makes two requests agree on one key.
+// day's key is made by the first request of the day. One upsert that returns the stored key makes two requests agree on
+// one key; a separate SELECT could find nothing when another request's tidy step (the next UTC day) deleted the row in
+// between, a 500 after the passkey had verified.
 async function addressHash(env, request, now) {
   const day = utcDay(now);
-  await env.DB.prepare('INSERT OR IGNORE INTO day_keys (day, k) VALUES (?, ?)').bind(day, [...random(32)].map(b => b.toString(16).padStart(2, '0')).join('')).run();
-  const { k } = await env.DB.prepare('SELECT k FROM day_keys WHERE day = ?').bind(day).first();
+  const { results } = await env.DB.prepare('INSERT INTO day_keys (day, k) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET k = k RETURNING k').bind(day, [...random(32)].map(b => b.toString(16).padStart(2, '0')).join('')).run();
+  const { k } = results[0];
   const key = await crypto.subtle.importKey('raw', new Uint8Array(k.match(/../g).map(x => parseInt(x, 16))), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const tag = await addressTag('account', day, request);
   return { day, who: [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(tag))).slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('') };
@@ -239,7 +241,12 @@ const routes = {
       credentialRow(env, credential, account, now),
       statement,
     ]);
-    if (!made.meta?.changes) throw new Refused(429, 'busy');
+    if (!made.meta?.changes) {
+      // The hour filled after this request's own check: the address's slot for the day is given back, as no account
+      // was made with it.
+      await env.DB.prepare('UPDATE made_by SET n = n - 1 WHERE day = ? AND who = ? AND n > 0').bind(day, who).run();
+      throw new Refused(429, 'busy');
+    }
     return json(200, { ok: true }, { 'Set-Cookie': cookie(token, SESSION_DAYS * 86400) });
   },
   async 'POST signin/options'({ env, origin, now }) {

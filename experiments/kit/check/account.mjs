@@ -258,6 +258,76 @@ async function passkeyRun(name, engine, kind, results) {
       step(`${pick}: A syncs to night ${want} with no conflict`, (await storage(A.page))['lantern-night'] === want && a.last.conflicts.length === 0);
     }
 
+    // Review round three (H1). B had Grapevine and Sky Kitchen before (it brought them in earlier); A plays both on; a
+    // Grapevine tab is open on B when B brings them in. kit/took.js reloads that tab. What a tab that did not reload
+    // would write (Grapevine's fresh state) is asked about, not sent; Kitchen played on after the take is sent.
+    await A.page.evaluate(() => { localStorage.setItem('grapevine-save', '{"v":1,"opened":6}'); localStorage.setItem('kitchen-save', '{"day":5}'); });
+    await openYou(A.page);
+    const bg = await bringIn(B.page);
+    step(`round three: B brings Grapevine in for the first time (taken ${bg.last.taken})`, bg.last.taken.includes('grapevine') && (await storage(B.page))['grapevine-save'] === '{"v":1,"opened":6}');
+    await A.page.evaluate(() => { localStorage.setItem('grapevine-save', '{"v":1,"opened":7}'); localStorage.setItem('kitchen-save', '{"day":6}'); });
+    await openYou(A.page);
+    const tab = await B.context.newPage();
+    await tab.goto(`${SITE}/grapevine/`, { waitUntil: 'load' });
+    await tab.evaluate(() => { window.beforeTake = 1; });
+    const reloaded = tab.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
+    const bt = await bringIn(B.page);
+    step(`round three: B takes A's Grapevine and Kitchen while a Grapevine tab is open (taken ${bt.last.taken})`, bt.last.taken.includes('grapevine') && bt.last.taken.includes('kitchen'));
+    step('round three: kit/took.js reloaded the open Grapevine tab', (await reloaded) && (await tab.evaluate(() => window.beforeTake)) === undefined);
+    step('round three: the take is recorded as a game this device had', JSON.parse((await storage(B.page))['hub:acct']).groups.grapevine.had === true);
+    await tab.close();
+    await B.page.evaluate(() => { localStorage.setItem('grapevine-save', '{"v":1,"opened":1}'); localStorage.setItem('kitchen-save', '{"day":7}'); });
+    const rc = B.context.accountCalls.length;
+    await B.page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await B.page.waitForFunction(() => /a choice is waiting/.test(document.querySelector('.foot a[href="/you/"]').textContent), null, { timeout: 15000 });
+    const rcalls = B.context.accountCalls.slice(rc);
+    step(`round three: Kitchen played on is sent; Grapevine's fresh state is not, and the footer says a choice is waiting (${rcalls.join(', ')})`, rcalls.includes('PUT /account-api/group/kitchen') && !rcalls.includes('PUT /account-api/group/grapevine'));
+    const gc = await openYou(B.page);
+    step(`round three: /you/ shows the Grapevine card (${gc.last.conflicts.map(c => c.slug)})`, gc.last.conflicts.map(c => c.slug).join() === 'grapevine');
+    await B.page.locator('.conflict[data-slug="grapevine"] button.use').click(); await settled(B.page);
+    step('round three: Use my account\'s brings A\'s Grapevine back', (await storage(B.page))['grapevine-save'] === '{"v":1,"opened":7}');
+    await bringIn(A.page);
+    step('round three: A has B\'s Kitchen day 7', (await storage(A.page))['kitchen-save'] === '{"day":7}');
+    // The reviewer's literal case: B never had Advisors; an Advisors tab is open on B (opening it writes nothing) when B
+    // brings A's copy in. The tab is reloaded. Had it not been, what it wrote would be sent: this device had nothing of
+    // the game, so the rule has nothing to tell a stale tab by (the remaining gap, account-sync.js).
+    const adv = '{"v":3,"seasons":[{"seed":4,"acts":["a","n","b"],"r":3}]}';
+    await A.page.evaluate(v => localStorage.setItem('advisors:season:v3', v), adv);
+    await openYou(A.page);
+    const atab = await B.context.newPage();
+    await atab.goto(`${SITE}/advisors/`, { waitUntil: 'load' });
+    step('round three: opening Advisors on B wrote no Advisors key', !Object.keys(await storage(B.page)).some(k => k.startsWith('advisors')));
+    await atab.evaluate(() => { window.beforeTake = 1; });
+    const areloaded = atab.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
+    const ba = await bringIn(B.page);
+    step(`round three: a new device brings Advisors in with an Advisors tab open; the take records had false (taken ${ba.last.taken})`, ba.last.taken.includes('advisors') && JSON.parse((await storage(B.page))['hub:acct']).groups.advisors.had === false);
+    step('round three: kit/took.js reloaded the open Advisors tab', (await areloaded) && (await atab.evaluate(() => window.beforeTake)) === undefined);
+    await atab.close();
+    await B.page.evaluate(() => localStorage.setItem('advisors:season:v3', '{"v":3,"seasons":[{"seed":9,"acts":[],"r":3}]}'));
+    const ac = B.context.accountCalls.length;
+    await openYou(B.page);
+    step(`round three, the gap pinned: without the reload, the tab's fresh season would be sent (${B.context.accountCalls.slice(ac).join(', ')})`, B.context.accountCalls.slice(ac).includes('PUT /account-api/group/advisors'));
+    await bringIn(A.page);
+    // Review round three (M2): B leaves a friends' club while A joins another. B's /you/ draws the clubs card with both
+    // lists and sends nothing of the site group; Keep this device's makes B's list the account's.
+    const clubs = cs => JSON.stringify({ v: 1, list: cs.map(c => ({ c, k: `member${c}`, n: `Club ${c[0]}` })) });
+    await A.page.evaluate(v => localStorage.setItem('kit:clubs', v), clubs(['AAAAAAAA', 'BBBBBBBB']));
+    await openYou(A.page); await openYou(B.page);
+    step('clubs: B has A\'s two clubs', (await storage(B.page))['kit:clubs'] === clubs(['AAAAAAAA', 'BBBBBBBB']));
+    await B.page.evaluate(v => localStorage.setItem('kit:clubs', v), clubs(['AAAAAAAA']));
+    await A.page.evaluate(v => localStorage.setItem('kit:clubs', v), clubs(['AAAAAAAA', 'BBBBBBBB', 'CCCCCCCC']));
+    await openYou(A.page);
+    const cc0 = B.context.accountCalls.length;
+    await openYou(B.page);
+    const ccard = B.page.locator('.conflict[data-slug="site"]');
+    step(`clubs: B's /you/ shows the friends' clubs card with both lists, and sends no settings (${B.context.accountCalls.slice(cc0).join(', ')})`,
+      /Friends' clubs/.test(await ccard.locator('h3').textContent()) && (await ccard.locator('.here').textContent()).includes('Club A') && !(await ccard.locator('.here').textContent()).includes('Club B')
+      && (await ccard.locator('.there').textContent()).includes('Club C') && !B.context.accountCalls.slice(cc0).includes('PUT /account-api/group/site'));
+    await ccard.locator('button.keep').click(); await settled(B.page);
+    step('clubs: Keep this device\'s leaves B in one club and no card', (await storage(B.page))['kit:clubs'] === clubs(['AAAAAAAA']) && (await B.page.locator('.conflict').count()) === 0);
+    await openYou(A.page);
+    step('clubs: A follows B\'s pick', (await storage(A.page))['kit:clubs'] === clubs(['AAAAAAAA']));
+
     // 5. A second passkey on B, then B signs out: saves stay, the cookie and the record go, and no further request.
     // The copied passkey is already on B's authenticator, so adding one there is refused, as a passkey manager does.
     // A stale confirmation: the first press asks for the passkey (a confirm) and stops; the second press adds. Safari
