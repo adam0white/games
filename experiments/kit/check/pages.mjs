@@ -733,7 +733,7 @@ export const pageRuns = {
     assert.equal(await page.textContent('#brand'), SITE_NAME.en, 'the site\'s name above the heading');
     // Since 2026-12-09 (lab-72tc) it also keeps hub:seen, the time of this visit and the last (experiments/all/played.js).
     // No card was pressed in this run, so there is no hub:opened.
-    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('all:set:') && k !== 'kit:lang').join()), 'hub:seen', 'the all-games page writes only its own keys and the language');
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('all:set:') && k !== 'kit:lang').sort().join()), 'hub:seen,hub:streak', 'the all-games page writes only its own keys and the language');
 
     for (const href of lab) {
       if (!href.startsWith('/') || href.startsWith('/crumbwar/') || href === '/haul/') continue;
@@ -799,11 +799,11 @@ export const pageRuns = {
     await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
 
     // A first visit: #since hidden and taking no room (the games' section starts where main does), the Today link's
-    // words as before, and only hub:seen written, with no prev.
+    // words as before, and only hub:seen (no prev) and hub:streak (day one, not shown) written.
     for (const [width, height] of [[390, 844], [375, 667]]) {
       await page.setViewportSize({ width, height }); await page.goto(`${base}/?lang=en`); await ready(); await frames();
       const first = await page.evaluate(() => ({ none: getComputedStyle(document.querySelector('#since')).display === 'none', flush: Math.abs(document.querySelector('#games').getBoundingClientRect().top - document.querySelector('main').getBoundingClientRect().top) < 0.5, top: document.querySelector('#todayTop').textContent, keys: Object.keys(localStorage).filter(k => k !== 'kit:lang').sort().join(), seen: Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).join() }));
-      assert.deepEqual(first, { none: true, flush: true, top: "Today's dailies →", keys: 'hub:seen', seen: 'at' }, `${width} by ${height}: a first visit is the page as before`);
+      assert.deepEqual(first, { none: true, flush: true, top: "Today's dailies →", keys: 'hub:seen,hub:streak', seen: 'at' }, `${width} by ${height}: a first visit is the page as before`);
       assert.deepEqual((await hub()).cont, [], 'no Continue row');
       report.push(`first ${width}x${height} ${JSON.stringify(await screen())}`);
     }
@@ -818,6 +818,15 @@ export const pageRuns = {
     }, [day, H]);
     await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`${base}/?lang=en`); await ready();
     assert.deepEqual((await hub()).cont, ['ring', 'lantern', 'kitchen'], 'the timed run first, then saves without a time in catalog order');
+    // The visit streak (owner, 2026-12-09): nothing on day one; with yesterday's record of two days, "3 days in a row"
+    // under the row's label, inside the row's height.
+    assert.equal(await page.isHidden('#contDay'), true, 'day one says nothing');
+    { const rowBottom = (await screen()).cont;
+      await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; localStorage.setItem('hub:streak', JSON.stringify({ last: day, run: 2 })); });
+      await page.reload(); await ready();
+      assert.equal(await page.textContent('#contDay'), '3 days in a row');
+      assert.equal((await screen()).cont, rowBottom, 'the days in a row add no height');
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hub:streak')).run), 3); }
     await page.route('**/haul/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Haul</title><p>Haul</p>' }));
     await page.evaluate(() => { window.backFromCache = false; addEventListener('pageshow', e => { if (e.persisted) window.backFromCache = true; }); });
     await page.click('.trailer .dot[data-slug="haul"]'); await page.click('#main a.card[data-slug="haul"]');

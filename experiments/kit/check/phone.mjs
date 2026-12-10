@@ -22,6 +22,7 @@ import { SMALL } from '../../small/catalog.js';
 import { labPages } from './lab-pages.mjs';
 import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
+import { assertTomorrow } from './tomorrow.mjs';
 import { checkInternPhone } from '../../intern/phone.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -2727,6 +2728,78 @@ const GAMES = {
       const asked = await page.evaluate(() => { const f = document.querySelector('.kit-ask form').getBoundingClientRect(); return { fits: f.left >= 0 && f.right <= innerWidth && f.top >= 0 && f.bottom <= innerHeight, mark: !!document.getElementById('siteMark')?.getClientRects().length }; });
       assert.equal(asked.fits, true, `the end question fits with the mark on the card (${at})`);
       if (w === 320 && lang === 'tr') await shot(page, 'site-mark-ask-tr-320');
+    }
+  },
+  async 'lantern tomorrow'(page) {
+    // The line after Today's river (kit/tomorrow.js, pt1.2): on the daily result card only, in view on a phone without covering "More games",
+    // the buttons or the site mark, which stays last; never on the pause card; gone after a normal run; Turkish keeps ?lang=tr.
+    const returning = { 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '40', 'lantern-music': '0', 'notes.k': 'check', 'lantern-howto-seen': '1', 'lantern-name': 'Ada' };
+    const routeBoards = p => p.route('**/lab-api/board/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: route.request().method() === 'POST' ? '{"ok":true,"place":1,"rows":[]}' : '{"rows":[]}' }));
+    await routeBoards(page);
+    const open = async (p, query, entries = returning) => {
+      await p.goto(`${base}/lantern/${query}`); await p.waitForLoadState('networkidle');
+      await p.evaluate(entries => { localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v); }, entries);
+      await p.goto(`${base}/lantern/${query}`); await until(p, () => window.lanternState?.().screen, 'the page'); await p.waitForLoadState('networkidle');
+    };
+    const end = (p, what) => p.evaluate(() => { const s = window.lanternSim(); Object.assign(s, { light: 0.0001, warm: 0, hearts: 0, extra: 30, safe: 0 }); s.y += 1; })
+      .then(() => until(p, () => window.lanternState().screen === 'card' && !window.lanternState().playing, what, 20000)).then(() => sleep(700));
+    const daily = async (p, lang = 'en', entries = returning) => {
+      await open(p, `?daily=1&lang=${lang}`, entries); await until(p, () => window.lanternState().screen === 'dayStart', 'Today\'s river');
+      await p.click('#dayStartGo'); await until(p, () => window.lanternState().playing, 'a daily run'); await sleep(300); await end(p, 'the daily run ends');
+    };
+    // Where the line sits: no overlap with the card's other controls or the mark, the mark last, and no scrollbar the card did not have without it.
+    const place = () => page.evaluate(() => {
+      const a = document.querySelector('a.kit-tomorrow'), box = e => e.getBoundingClientRect(), scroller = document.querySelector('#card > div'), r = box(a);
+      const crosses = b => b.width > 0 && b.height > 0 && b.left < r.right - 0.5 && b.right > r.left + 0.5 && b.top < r.bottom - 0.5 && b.bottom > r.top + 0.5;
+      const others = [...document.querySelectorAll('#card button, #card a, #card input, #siteMark')].filter(e => e !== a && e.getClientRects().length && crosses(box(e))).map(e => e.id || e.className || e.tagName);
+      const scrolls = () => scroller.scrollHeight > scroller.clientHeight + 1, withLine = scrolls(); a.style.display = 'none'; const without = scrolls(); a.style.display = 'flex';
+      const mark = document.getElementById('siteMark');
+      return { others, gained: withLine && !without, last: mark?.parentElement?.lastElementChild === mark, afterLine: !!mark && Boolean(a.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING), wide: document.documentElement.scrollWidth > innerWidth };
+    });
+    const size0 = page.viewportSize();
+    for (const size of [size0, { width: 375, height: 667 }, { width: 844, height: 390 }]) {
+      const at = `${size.width}x${size.height}`;
+      await page.setViewportSize(size);
+      // 1. Today's river: the line on the result card, with the name question open (a returning player who has not decided) and without it.
+      for (const entries of [returning, { ...returning, 'lantern-share': '' }]) {
+        await daily(page, 'en', entries);
+        const asked = await page.isVisible('#ask');
+        assert.equal(asked, !('lantern-share' in entries), `the name question is ${asked ? 'open' : 'closed'} as the save says (${at})`);
+        await assertTomorrow(page, true);
+        assert.deepEqual(await place(), { others: [], gained: false, last: true, afterLine: true, wide: false }, `the line's place on the daily card (${at}, question ${asked ? 'open' : 'closed'})`);
+      }
+      // 2. The pause card of the next daily run never shows it (the card keeps #resultActions between runs).
+      await page.click('#go'); await until(page, () => ['dayStart', 'play'].includes(window.lanternState().screen), 'Play again');
+      if ((await page.evaluate(() => window.lanternState().screen)) === 'dayStart') await page.click('#dayStartGo');
+      await until(page, () => window.lanternState().playing, 'the next daily run'); await sleep(300);
+      await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused && window.lanternState().screen === 'card', 'paused');
+      assert.equal(await page.isVisible('a.kit-tomorrow'), false, `no line on the pause card (${at})`);
+      // 3. On the same page load: Menu, a normal night, and its result card has no line; nor its pause card.
+      await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+      await page.click('#play'); await until(page, () => window.lanternState().playing && !window.lanternState().daily, 'a normal run'); await sleep(300);
+      await page.keyboard.press('Escape'); await until(page, () => window.lanternState().paused, 'paused');
+      assert.equal(await page.isVisible('a.kit-tomorrow'), false, `no line on a normal run's pause card (${at})`);
+      await page.keyboard.press('Escape'); await until(page, () => !window.lanternState().paused, 'resumed', 3000);
+      await end(page, 'the normal run ends'); await assertTomorrow(page, false);
+    }
+    // 4. How to play after Today's river ends on the result card without finish(): no line there either.
+    await daily(page, 'en'); await assertTomorrow(page, true);
+    await page.click('#toMenu'); await until(page, () => window.lanternState().screen === 'menu', 'the menu');
+    await page.click('#toTutor'); await until(page, () => window.lanternState().tutor >= 0 && window.lanternState().playing, 'the practice');
+    await page.evaluate(() => window.lanternTicks([[905, 0]])); await until(page, () => !document.getElementById('tutSkip').hidden, 'Skip');
+    await page.evaluate(() => document.getElementById('tutSkip').click()); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'the practice card'); await sleep(300);
+    await assertTomorrow(page, false);
+    await page.setViewportSize(size0);
+    // 5. Turkish: the words and ?lang=tr.
+    await daily(page, 'tr'); await assertTomorrow(page, true, 'tr');
+    // 6. The line opens /today/.
+    await daily(page, 'en'); await page.click('a.kit-tomorrow'); await page.waitForURL(u => new URL(u).pathname === '/today/', { timeout: 10000 });
+    // With SHOTS set: the daily card at 375x667 and 390x844, at a device scale of 2.
+    if (shots) for (const viewport of [{ width: 375, height: 667 }, { width: 390, height: 844 }]) {
+      const ctx = await page.context().browser().newContext({ viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      try { await routeBoards(ctx); const p = await ctx.newPage(); await daily(p); const name = `${page.context().checkName}-daily-${viewport.width}x${viewport.height}`;
+        await p.screenshot({ path: join(shots, `${name}.png`) }); await p.evaluate(() => { const c = document.querySelector('#card > div'); c.scrollTop = c.scrollHeight; }); await sleep(200); await p.screenshot({ path: join(shots, `${name}-end.png`) }); }
+      finally { await ctx.close(); }
     }
   },
   async 'lantern owner calls'(page) {
@@ -5579,7 +5652,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern revisit', 'lantern site mark', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
+const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern revisit', 'lantern site mark', 'lantern tomorrow', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';

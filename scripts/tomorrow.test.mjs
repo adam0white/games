@@ -62,12 +62,11 @@ test('the line draws nothing and keeps nothing: no timer, no storage, no counter
 
 // The wired games and the file that calls tomorrow() in each; the zone it passes must be the game's zone in DAILIES.
 const WIRED = {
-  grapevine: 'grapevine/index.html', harvest: 'harvest/main.js', flock: 'flock/main.js', vine: 'vine/main.js', sling: 'sling/main.js',
+  lantern: 'lantern/index.html', grapevine: 'grapevine/index.html', harvest: 'harvest/main.js', flock: 'flock/main.js', vine: 'vine/main.js', sling: 'sling/main.js',
   'night-bells': 'small/night-bells/main.js', 'wild2-face-shift': 'small/wild2-face-shift/main.js', 'wild-pour': 'small/wild-pour/main.js',
 };
-test('every daily but the frozen Lantern draws the line, in its own zone', () => {
+test('every daily draws the line, in its own zone', () => {
   for (const d of DAILIES) {
-    if (d.slug === 'lantern') continue;   // frozen for the stranger playtest (docs/playtest/lantern-freeze.md)
     assert.ok(WIRED[d.slug], `${d.slug} has a daily and no line`);
     const src = readFileSync(new URL(`../experiments/${WIRED[d.slug]}`, import.meta.url), 'utf8');
     const calls = [...src.matchAll(/tomorrow\([^;]*?zone:\s*'(utc|local)'/g)].map(m => m[1]);

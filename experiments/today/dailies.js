@@ -109,7 +109,8 @@ export const utcDate = (lang, opts, now = new Date()) => new Intl.DateTimeFormat
 // From a Turkish page, links keep ?lang=tr: every game /today/ links to reads it (kit/i18n.js). English links stay bare.
 export const withLang = (href, lang) => (lang === 'tr' ? href + (href.includes('?') ? '&' : '?') + 'lang=tr' : href);
 
-// No streak and no day tracking (owner, 2026-11-30: no streaks, notifications or attention hooks): only each daily's
+// No streak and no day tracking here (owner, 2026-11-30: no streaks, notifications or attention hooks; on 2026-12-09 the
+// owner allowed a visit streak, which the root page keeps in hub:streak, experiments/all/played.js): only each daily's
 // own ✓ and today's best. An old today:days key on a phone is left alone and never read.
 // This device's own best on each shared table, where its game keeps one: Lantern's endless best (lantern-best-endless, a
 // number), today's river (lantern-daily, only for this UTC day) and today's garden (sling-save .days[<UTC day>].score, the

@@ -52,7 +52,7 @@ const BY_GAME = { 'hub:opened': v => (typeof v === 'number' ? v : typeof v === '
  * device last opened the root page, its "welcome back" rule); switches that are consent (Neighbours' persona opt-in and
  * recording); and agent markers (kit:home:agent, kit:ask:agent: an automated browser, not the player).
  */
-export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:seen$/, /^hf-persona-opt-in$/, /^hf-persona-recording:/, /:agent$/];
+export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:seen$/, /^hub:streak$/, /^hf-persona-opt-in$/, /^hf-persona-recording:/, /:agent$/];
 /** After a take, how long a change here is asked about rather than sent. */
 export const TAKE_WINDOW = 15 * 60_000;
 
