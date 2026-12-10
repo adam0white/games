@@ -67,6 +67,10 @@ The cookie is `__Host-acct` (HttpOnly, Secure, SameSite=Strict, Path=/), a rando
 - `node --test scripts/account-sync.test.mjs` (`npm test`): the sync rule and the client against a server stand-in.
 - `experiments/kit/check/account.mjs`: the page with passkeys in Chromium (CDP virtual authenticator) and WebKit
   (Playwright's `context.credentials`), against `wrangler dev`. Its header has the commands.
+- `experiments/kit/check/account-live.mjs`: by hand only, against the live site and Worker in Chromium. It makes one
+  account (the live limit is three per address per UTC day) and deletes it in a finally block, then reads D1 and,
+  given a `wrangler tail` log, says whether any token, credential id, account id or body reached it. Its header has
+  the commands; `REHEARSE` runs it against `wrangler dev` first.
 
 ## Deploy (by hand, from a clean checkout of main)
 
@@ -87,9 +91,10 @@ The cookie is `__Host-acct` (HttpOnly, Secure, SameSite=Strict, Path=/), a rando
    `await fetch('/account-api/group/zz-check', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body:
    JSON.stringify({ base: 0, body: 'j' + 'A'.repeat(200000) }) })` and expect 200 (then delete that account). A 500
    here means lowering `MAX_BODY` in `src/core.mjs` and `experiments/kit/account-sync.js` below 100,000.
-7. This pull request ships the root page's footer link hidden (`<span class="acct" hidden>` in
-   `experiments/all/index.html`); only a browser that already has `hub:acct` shows it. After this Worker is live, a
-   follow-up pull request removes `hidden`.
+   Done 2026-12-09 by `experiments/kit/check/account-live.mjs`: a 390,000-character body gave 200 on the live D1 and a
+   400,001-character body gave 413, so `MAX_BODY` stays.
+7. The root page's footer link to `/you/` shipped hidden until this Worker was live; the pull request after
+   the live check of 2026-12-09 (`experiments/kit/check/account-live.mjs`) shows it to every visitor.
 8. On a phone: create an account on `/you/`, then sign in on a second device with a synced passkey.
 
 ## Roll back

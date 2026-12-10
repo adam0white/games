@@ -586,11 +586,9 @@ window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced
 // writes the account's copy here (a game tab left open would write its old state back over it): when the account has
 // newer saves, or a game needs the player to pick, the footer link says so and /you/ does it. Failures are silent here
 // (the account page shows them). The send on the way out is best effort: the next load finishes it.
-// The footer link ships hidden until the account Worker is live; a browser that already has an account shows it.
 let accountSync = null;
 try {
   if (localStorage.getItem('hub:acct') !== null && location.hostname === 'pocketpicnic.party') {
-    const span = document.querySelector('.foot .acct'); if (span) span.hidden = false;
     const link = document.querySelector('.foot a[href="/you/"]');
     const label = key => { link.dataset.i18n = key; link.textContent = W.t(key); };
     const waiting = result => { if (!link) return; if (result?.choices?.length) label('accountChoice'); else if (result?.waiting?.length) label('accountWaiting'); };
