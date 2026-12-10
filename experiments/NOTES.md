@@ -265,7 +265,7 @@ Firefly Ring's source is not in this repository, so this run changed nothing in 
 
 For whoever builds Firefly Ring:
 
-1. A new piece every five levels, each with one rule that interacts with what is already there. Start with t1's red orb: red with yellow explodes (clears nearby orbs), red with blue doubles the points of that match.
+1. A new piece every five levels, each with one rule that interacts with what is already there. Start with t1's red orb: red with yellow explodes (clears nearby orbs; superseded by note #346 below: the ring breaks and scores nothing), red with blue doubles the points of that match.
 2. When a piece first appears, a full-screen card with its picture, one line on what it does and a short looping demo, then a first level built so the new rule is needed once.
 3. A level-map marker on the level where each new piece arrives, so the player can see more is coming.
 4. A guide in the pause menu that lists every piece met so far with its one line.
@@ -283,10 +283,24 @@ Asked which new piece should come first, t1 picked their own red orb: red with y
 A first rule for the builder to start from (assumed by the lab, not said by t1; the lab asked t1 whether the explosion should help or hurt):
 
 1. A ring with a red orb and blue fireflies only scores double its usual points.
-2. A ring with a red orb and any yellow firefly explodes. The explosion catches every firefly within a set radius of the ring, so it helps.
-3. The red orb's first level has jars that only a doubled or exploding ring can fill in time. A bot that ignores the red orb must fail that level.
+2. A ring with a red orb and any yellow firefly explodes. The explosion catches every firefly within a set radius of the ring, so it helps. (Superseded by note #346 below: it hurts.)
+3. The red orb's first level has jars that only a doubled or exploding ring can fill in time. A bot that ignores the red orb must fail that level. (Revised by note #346 below.)
 
 Firefly Ring's Playground entry is still not in this repository, so nothing was built in this run. The challenge deadline is Sunday 2026-12-06, 11:59 PM Pacific. The repository's own `experiments/small/ring/` was not changed: its fireflies are orange, mint and pink, so it has no yellow or blue for this rule, and t1 plays the Playground build.
+
+### Answer, 2026-12-10 (tester t1, note #346, on the lab's ask #343)
+
+Asked what should happen when the red orb explodes with a yellow firefly, t1 picked "it hurts": the ring breaks and scores nothing. Not picked: "it helps" (catches every firefly near the ring, the lab's assumed rule 2 above), "a gamble" (a big catch that scares fireflies away for a while), and the lab's own idea (it clears a hole that new fireflies fly into).
+
+This reverses the lab's assumed rule 2. The red orb is now a piece with two sides: with blue it doubles a ring, with yellow it ruins one. The rules for a builder, revised:
+
+1. A ring with a red orb and blue fireflies only scores double its usual points (unchanged, t1's own words in #327).
+2. A ring with a red orb and any yellow firefly breaks and scores 0 (t1, #346).
+3. Lab's inference, not said by t1: the must-use level from #334 can now be filled in time only by doubled red-and-blue rings, and the yellow fireflies make that harder. A bot that ignores the red orb must fail that level, and a constructed check must show a red-and-yellow ring scoring 0.
+
+Open, not said by t1, so do not invent it: whether a broken ring costs anything beyond the zero score (a lost wick, startled fireflies, the orb itself lost), and how a break looks and feels different from an ordinary mixed ring, which also scores nothing.
+
+Nothing was built in this run. The Playground build t1 plays is not in this repository, and the repository's own Firefly Ring (`experiments/small/ring/`) has no red orb and no yellow or blue fireflies. The lab asked t1 whether the red orb should go into that game instead. If t1 says yes, the next run starts it there: map yellow and blue onto two of its colours as t1 picks, add the orb as a level option in `sim.js` that is off for every existing level and the daily (so the parity digests and the stable-picks pins hold), give it the demo card and must-use level from #334, and add the must-fail bot and the red-and-yellow check to `bots.mjs`.
 
 ## 2026-12-05: Hold That Smile needs a revamp or should be dropped (tester t1, note #333)
 
