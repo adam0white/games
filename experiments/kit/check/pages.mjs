@@ -751,6 +751,13 @@ export const pageRuns = {
   async you(page, { base, until }) {
     const requests = []; page.on('request', r => { if (new URL(r.url()).pathname.startsWith('/account-api/')) requests.push(r.url()); });
     const view = () => page.evaluate(() => window.youState?.().view);
+    // Linux WebKit (CI) has no passkey support at all, so the page would show its no-passkeys view. The guest view is what
+    // this check reads, so a browser without the API gets a stand-in that only makes the page's own test pass.
+    await page.addInitScript(() => {
+      if (typeof window.PublicKeyCredential !== 'function') window.PublicKeyCredential = function PublicKeyCredential() {};
+      if (!navigator.credentials) Object.defineProperty(navigator, 'credentials', { value: {}, configurable: true });
+      if (typeof navigator.credentials.create !== 'function') navigator.credentials.create = () => Promise.reject(new Error('no passkeys in this browser'));
+    });
     await page.goto(`${base}/you/?lang=en`); await until(page, () => window.youState?.().view === 'guest', 'the guest view');
     assert.equal(await page.isVisible('#account'), false);
     for (const id of ['#create', '#signin']) {
