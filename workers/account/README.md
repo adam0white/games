@@ -19,7 +19,7 @@ Only `pocketpicnic.party/account-api/*`: a passkey belongs to one site, its RP I
 | `POST signin/options`, `signin/verify` | no | sign-in with any passkey of this site; a new token every time |
 | `POST confirm/options`, `confirm/verify` | yes | one of this account's passkeys again: the session counts as confirmed for 5 minutes |
 | `POST passkey/options`, `passkey/verify` | confirmed | another passkey for the same account |
-| `POST passkey/remove` `{ ref }` | confirmed | one passkey; never the last (checked inside the DELETE) |
+| `POST passkey/remove` `{ ref }` | confirmed | one passkey and the sessions it opened (this browser's too, then `signedOut: true` and the cookie cleared); never the last (checked inside the DELETE) |
 | `POST signout` | yes | ends the session, clears the cookie |
 | `GET state` | yes | each group's version, time and size; each passkey's creation time and a reference (not its id); a short account tag |
 | `GET group/<slug>`, `PUT group/<slug>` `{ base, body }` | yes | one body; a PUT with an old `base` gets 409 and the current version |
@@ -30,16 +30,24 @@ otherwise the answer is 428 and the page asks for the passkey once and tries aga
 just made on this device.
 
 Limits:
-- A body is at most 900,000 characters (D1 holds 2,000,000 bytes in a row, and a row keeps the body and the one it
-  replaced). An account holds at most 120 groups and 8,000,000 bytes, previous copies included (413 `account full`).
-- Ceremonies expire in 5 minutes and are single use; sessions last 90 days. Expired rows are deleted 50 at a time when a
-  ceremony starts.
+- A body is at most 400,000 characters (D1 holds 2,000,000 bytes in a row, and a row keeps the body and the one it
+  replaced; the heaviest group measured is about 7 KB). An account holds at most 120 groups and 2,000,000 bytes,
+  previous copies included (413 `account full`). An update that would pass the account's cap only because of the copy
+  it keeps is written without that copy (`prev_body` NULL), so a player at the cap can keep saving.
+- Ceremonies expire in 5 minutes and are single use; sessions last 90 days. Expired rows, and a past UTC day's
+  per-address counts and key, are deleted when a ceremony starts.
 - Per address (an IPv6 /64 as one, `addressKey` from `workers/lab-ai`): `SIGNIN_LIMIT` 20 a minute for ceremony starts
   (key `options:`) and 20 for sign-in and confirm answers (key `signin:`); `CREATE_LIMIT` 6 finished registrations a
   minute; `WRITE_LIMIT` 200 PUTs a minute per address and, separately, per account tag. All are asked before the body
   is read. A cancelled passkey prompt costs an options count, not a creation.
-- At most 100 new accounts an hour for the whole site. With the per-account cap, strangers can add at most 800 MB an
-  hour to D1 however many addresses they use; a full hour refuses new accounts and nothing else.
+- At most 3 new accounts per address a UTC day (429 `daily limit`), counted in D1 (`made_by`) under an HMAC of lab-ai's
+  `addressTag` with a random key of the day (`day_keys`), as lab-ai's `keyedTag` does; both go the next day. A slot is
+  taken only once the passkey verified.
+- At most 500 new accounts an hour for the whole site (429 `busy`), a backstop one address cannot reach alone.
+- At most 2,000,000,000 bytes stored on the whole site (`stored`, kept by triggers on `"groups"`): past it new accounts
+  (503 `site full`) and new groups (413 `site full`) are refused; updates and deletes always work.
+- Removing a passkey ends the sessions it opened (`sessions.credential_id`), in the same transaction. A confirm or
+  add-passkey ceremony can be finished only by the session that started it (`challenges.session_hash`).
 - A passkey record keeps only the WebAuthn transport names (at most 8) and a credential id of at most 1,023 bytes.
 
 Known choices:
@@ -64,7 +72,9 @@ The cookie is `__Host-acct` (HttpOnly, Secure, SameSite=Strict, Path=/), a rando
 
 1. `cd workers/account && npx wrangler d1 create games-account`, and put the printed `database_id` in `wrangler.jsonc`
    in place of the zeros (a pull request).
-2. `npx wrangler d1 migrations apply games-account --remote`.
+2. `npx wrangler d1 migrations apply games-account --remote`. The migration creates three triggers (the site's byte
+   counter); check they are there: `npx wrangler d1 execute games-account --remote --command "SELECT name FROM
+   sqlite_master WHERE type = 'trigger'"` lists `groups_added`, `groups_changed`, `groups_removed`.
 3. `npx wrangler deploy`. The route on the `pocketpicnic.party` zone is created by the deploy. A brand-new Worker's first
    deploy once failed with code 10007 (workers/OBSERVABILITY.md); run it again.
 4. Check: `curl -si -X POST https://pocketpicnic.party/account-api/signin/options -H 'Origin: https://pocketpicnic.party'
@@ -77,7 +87,9 @@ The cookie is `__Host-acct` (HttpOnly, Secure, SameSite=Strict, Path=/), a rando
    `await fetch('/account-api/group/zz-check', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body:
    JSON.stringify({ base: 0, body: 'j' + 'A'.repeat(200000) }) })` and expect 200 (then delete that account). A 500
    here means lowering `MAX_BODY` in `src/core.mjs` and `experiments/kit/account-sync.js` below 100,000.
-7. Deploy this Worker before the site change that adds the footer link and `/you/` reaches production.
+7. This pull request ships the root page's footer link hidden (`<span class="acct" hidden>` in
+   `experiments/all/index.html`); only a browser that already has `hub:acct` shows it. After this Worker is live, a
+   follow-up pull request removes `hidden`.
 8. On a phone: create an account on `/you/`, then sign in on a second device with a synced passkey.
 
 ## Roll back

@@ -163,7 +163,16 @@ async function passkeyRun(name, engine, kind, results) {
     const bs = await storage(B.page);
     step(`B brought A's games in (taken ${b1.last?.taken}, conflicts ${b1.last?.conflicts?.length})`, b1.view === 'account' && b1.last.conflicts.length === 0 && b1.last.taken.includes('lantern'));
     step('B has A\'s Lantern night, kitchen save and settings', bs['lantern-night'] === '6' && bs['kitchen-save'] === '{"day":3}' && bs['kit:music'] === '0');
-    step('B has A\'s IndexedDB save', JSON.stringify(await idb(B.page, 'small-works-saves-hf4')) === '[{"cast":"a","turn":12}]');
+    // B never opened Small Works here, so its database does not exist: it is not created (the game's own open at its
+    // version could then fail), and the page says to open the game once first.
+    const names = () => B.page.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
+    step(`B's database save waits until the game was opened here (openFirst ${b1.last?.openFirst})`, b1.last.openFirst.includes('smallworks') && !(await names()).includes('small-works-saves-hf4') && /Open these games here once/.test(await B.page.textContent('#openFirst')));
+    // B opens the game: it creates its database at its own version, empty. Now the account's copy comes in.
+    const gameOpen = () => B.page.evaluate(() => new Promise((res, rej) => { const o = indexedDB.open('small-works-saves-hf4', 1); o.onupgradeneeded = () => o.result.createObjectStore('saves'); o.onsuccess = () => { o.result.close(); res('ok'); }; o.onerror = () => rej(o.error?.name); }));
+    await gameOpen();
+    const b1b = await bringIn(B.page);
+    step(`B has A's IndexedDB save once the game was opened (taken ${b1b.last?.taken})`, b1b.last.taken.includes('smallworks') && JSON.stringify(await idb(B.page, 'small-works-saves-hf4')) === '[{"cast":"a","turn":12}]');
+    step('the game\'s own open at its version still works after the copy came in', (await gameOpen()) === 'ok');
     step('B keeps its own lab id and gets no lab queue', bs['hf-lab-player'] === 'b'.repeat(32) && bs['hf-lab-kit-queue'] === undefined);
     step('B keeps its own game', bs['night-vine:save'] === '{"day":2}');
 
@@ -174,7 +183,7 @@ async function passkeyRun(name, engine, kind, results) {
     await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
     await A.page.waitForFunction(() => JSON.parse(localStorage.getItem('hub:acct') || '{}').groups?.kitchen?.v >= 2, null, { timeout: 15000 });
     step('the root page synced A quietly (state read, kitchen sent)', A.context.accountCalls.slice(calls).includes('GET /account-api/state'));
-    step('the root page shows one Account link in its footer and nothing else about accounts', (await A.page.locator('.foot a[href="/you/"]').count()) === 1 && (await A.page.locator('a[href="/you/"]').count()) === 1);
+    step('the root page shows one Account link in its footer, visible to a browser with an account, and nothing else about accounts', (await A.page.locator('.foot a[href="/you/"]').count()) === 1 && (await A.page.locator('a[href="/you/"]').count()) === 1 && (await A.page.isVisible('.foot a[href="/you/"]')));
     await A.page.evaluate(() => localStorage.setItem('kit:music', '1'));
     await openYou(B.page); // B sends its vine day
     const aCalls = A.context.accountCalls.length;
@@ -207,20 +216,42 @@ async function passkeyRun(name, engine, kind, results) {
     await bringIn(A.page); await bringIn(B.page); await openYou(A.page); await A.page.goto(`${SITE}/`, { waitUntil: 'load' }); await A.page.waitForTimeout(800);
     step(`passes with nothing new send nothing (${puts() - p0} PUTs)`, puts() === p0);
 
+    // The second review's journey: B took Lantern minutes ago, plays on, opens the root page: the play goes to the account
+    // at once (it is ahead of what B took), the footer does not say a choice is waiting, and A brings it in.
+    await B.page.evaluate(() => localStorage.setItem('lantern-night', '7'));
+    const bc = B.context.accountCalls.length;
+    await B.page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await B.page.waitForFunction(() => JSON.parse(localStorage.getItem('hub:acct') || '{}').groups?.lantern?.v >= 2, null, { timeout: 15000 });
+    step(`journey: B's play just after its take is sent from the root page (${B.context.accountCalls.slice(bc).join(', ')})`, B.context.accountCalls.slice(bc).includes('PUT /account-api/group/lantern') && !/choice/.test(await B.page.textContent('.foot')));
+    const aj = await bringIn(A.page);
+    step(`journey: A brings B's night 7 in (taken ${aj.last.taken})`, aj.last.taken.includes('lantern') && (await storage(A.page))['lantern-night'] === '7');
+
     // 4. The same game changed on both: a conflict on the second to sync, both copies intact, each button does what it says.
-    for (const [pick, mine, theirs, want] of [['keep', '11', '9', '11'], ['use', '12', '14', '14']]) {
+    for (let [pick, mine, theirs, want] of [['keep', '11', '9', '11'], ['use', '12', '14', '14']]) {
       await A.page.evaluate(n => localStorage.setItem('lantern-night', n), theirs);
       await B.page.evaluate(n => localStorage.setItem('lantern-night', n), mine);
       const a0 = await bringIn(A.page);
-      if (pick === 'use') {
-        // A took Lantern in the round before, minutes ago: its new night is asked about, not sent.
-        step(`use: A's change just after a take is asked about, not sent (${a0.last.conflicts.map(x => x.slug)})`, a0.last.conflicts.map(x => x.slug).join() === 'lantern' && !A.context.accountCalls.slice(-6).includes('PUT /account-api/group/lantern'));
-        await A.page.locator('.conflict[data-slug="lantern"] button.keep').click(); await settled(A.page);
-      }
-      const c = await bringIn(B.page);
-      step(`${pick}: B sees a Lantern conflict and nothing was overwritten`, c.last.conflicts.map(x => x.slug).join() === 'lantern' && (await storage(B.page))['lantern-night'] === mine);
+      // A took Lantern minutes ago (in the round before, or the journey): a night ahead of the one it took is playing on, and sent.
+      step(`${pick}: A's night ${theirs}, ahead of the night it took, is sent at once (sent ${a0.last.sent}, conflicts ${a0.last.conflicts.length})`, a0.last.sent.includes('lantern') && a0.last.conflicts.length === 0);
+      // B's root page says a choice is waiting (both changed), and writes nothing.
+      await B.page.goto(`${SITE}/`, { waitUntil: 'load' });
+      await B.page.waitForFunction(() => /a choice is waiting/.test(document.querySelector('.foot a[href="/you/"]').textContent), null, { timeout: 15000 });
+      step(`${pick}: B's root page says a choice is waiting and keeps B's night`, (await storage(B.page))['lantern-night'] === mine);
+      const c = await openYou(B.page);
+      step(`${pick}: /you/ shows B the Lantern card on load, without Bring, and nothing was overwritten`, c.last.conflicts.map(x => x.slug).join() === 'lantern' && (await storage(B.page))['lantern-night'] === mine);
       const card = B.page.locator('.conflict[data-slug="lantern"]');
       step(`${pick}: the conflict card shows both sides`, (await card.locator('.here').textContent()).includes(`night ${mine}`) && (await card.locator('.there').textContent()).includes(`night ${theirs}`));
+      if (pick === 'keep') {
+        // A writes again after B's card was drawn: Keep is refused (409) and the card is drawn again with A's new night.
+        theirs = '10';
+        await A.page.evaluate(n => localStorage.setItem('lantern-night', n), theirs);
+        const ac = A.context.accountCalls.length;
+        await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
+        for (let i = 0; i < 150 && !A.context.accountCalls.slice(ac).includes('PUT /account-api/group/lantern'); i++) await A.page.waitForTimeout(100);
+        step(`keep: A writes night 10 after B's card was drawn (${A.context.accountCalls.slice(ac).join(', ')})`, A.context.accountCalls.slice(ac).includes('PUT /account-api/group/lantern'));
+        await card.locator('button.keep').click(); await settled(B.page);
+        step(`keep: B's Keep over the card's old version is refused and the card is drawn again (status "${await B.page.textContent('#status')}")`, /changed on another device/.test(await B.page.textContent('#status')) && (await card.locator('.there').textContent()).includes('night 10') && (await storage(B.page))['lantern-night'] === mine);
+      }
       await card.locator(pick === 'keep' ? 'button.keep' : 'button.use').click(); await settled(B.page);
       step(`${pick}: B has night ${want} and no conflict`, (await storage(B.page))['lantern-night'] === want && (await B.page.evaluate(() => window.youState().last.conflicts.length)) === 0);
       const a = await bringIn(A.page);
@@ -229,6 +260,12 @@ async function passkeyRun(name, engine, kind, results) {
 
     // 5. A second passkey on B, then B signs out: saves stay, the cookie and the record go, and no further request.
     // The copied passkey is already on B's authenticator, so adding one there is refused, as a passkey manager does.
+    // A stale confirmation: the first press asks for the passkey (a confirm) and stops; the second press adds. Safari
+    // may allow one WebAuthn call per press, so the two are never chained under one.
+    await staleConfirm();
+    const before5 = B.context.accountCalls.length;
+    await B.page.click('#add'); await settled(B.page);
+    step(`add with a stale sign-in: the first press confirms and asks for a second (status "${await B.page.textContent('#status')}")`, /Confirmed. Press again to finish/.test(await B.page.textContent('#status')) && B.context.accountCalls.slice(before5).includes('POST /account-api/confirm/verify') && !B.context.accountCalls.slice(before5).includes('POST /account-api/passkey/verify'));
     await B.page.click('#add'); await settled(B.page);
     step('adding a passkey where this account already has one says so', /already has a passkey/.test(await B.page.textContent('#status')));
     await B.auth.remove(credentials[0]);
@@ -260,7 +297,9 @@ async function passkeyRun(name, engine, kind, results) {
     const [mine] = await A.auth.list();
     await A.auth.remove(mine); await A.auth.add({ ...mine, raw: { ...mine.raw, signCount: 1000 } });
     await A.page.click('#confirmYes'); await settled(A.page);
-    step(`delete with a stale sign-in asks for the passkey again first (428, then confirm) (view ${await A.page.evaluate(() => window.youState().view)}, status "${await A.page.textContent('#status')}", calls ${A.context.accountCalls.slice(-5).join(', ')})`, (await A.page.evaluate(() => window.youState().view)) === 'guest' && A.context.accountCalls.includes('POST /account-api/confirm/verify'));
+    step(`delete with a stale sign-in asks for the passkey first (428, then confirm) and for a second press (status "${await A.page.textContent('#status')}")`, (await A.page.evaluate(() => window.youState().view)) === 'account' && A.context.accountCalls.includes('POST /account-api/confirm/verify') && /Confirmed. Press again to finish/.test(await A.page.textContent('#status')) && await A.page.isVisible('#confirmYes'));
+    await A.page.click('#confirmYes'); await settled(A.page);
+    step(`the second press deletes (view ${await A.page.evaluate(() => window.youState().view)}, calls ${A.context.accountCalls.slice(-3).join(', ')})`, (await A.page.evaluate(() => window.youState().view)) === 'guest');
     const counts = await dbCounts();
     step(`delete: the server keeps nothing (${JSON.stringify(counts)})`, counts.accounts === 0 && counts.credentials === 0 && counts.sessions === 0 && counts.groups === 0);
     const aAfter = await storage(A.page);
@@ -292,6 +331,8 @@ async function guestRun(name, engine, results) {
     const view = await page.evaluate(() => window.youState().view);
     step(`/you/ shows the guest view (${view})`, view === 'guest' || view === 'nokeys');
     step('/you/ in Turkish', (await page.textContent('#create')) === 'Geçiş anahtarıyla hesap oluştur' && (await page.getAttribute('html', 'lang')) === 'tr');
+    await page.goto(`${SITE}/`, { waitUntil: 'load' });
+    step('a guest sees no Account link on the root page (it ships hidden until the Worker is live)', !(await page.isVisible('.foot a[href="/you/"]')) && !/Account/.test(await page.innerText('.foot')));
     await page.goto('https://play.adamwhite.work/you/', { waitUntil: 'load' });
     step('/you/ on the first host says accounts live on pocketpicnic.party and shows no buttons', (await page.evaluate(() => window.youState().view)) === 'elsewhere' && !(await page.isVisible('#create')) && !(await page.isVisible('#signin')));
     step(`no page errors (${errors.join(' | ')})`, errors.length === 0);

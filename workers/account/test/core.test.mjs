@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { handle, MAX_BODY, MAX_GROUPS, MAX_TOTAL, MAX_NEW_PER_HOUR, CONFIRM_MS, TRANSPORTS } from '../src/core.mjs';
+import { handle, sweep, MAX_BODY, MAX_GROUPS, MAX_TOTAL, MAX_NEW_PER_HOUR, MAX_NEW_PER_ADDRESS, SITE_MAX, CONFIRM_MS, TRANSPORTS } from '../src/core.mjs';
 import { Authenticator, ORIGIN } from './authenticator.mjs';
 
 const TABLES = ['accounts', 'credentials', 'sessions', 'challenges', 'groups'];
@@ -379,8 +379,17 @@ test('an account holds at most MAX_TOTAL bytes, the previous copies included', a
   assert.equal(stored(), MAX_TOTAL);
   // An update counts the body it pushes into prev_body: x replaces 1,000 with 1,000, the same total.
   assert.equal((await put(env, cookie, 'x', 2, body(1000, 'C'))).status, 200);
-  const grow = await put(env, cookie, 'x', 3, body(1001, 'D'));
-  assert.equal(grow.status, 413); assert.equal((await grow.json()).error, 'account full');
+  assert.equal(env.sqlite.prepare('SELECT length(prev_body) AS n FROM "groups" WHERE slug = \'x\'').get().n, 1000);
+  // At the cap an update still works: the previous copy is dropped when keeping it would pass the cap.
+  const grow = await put(env, cookie, 'x', 3, body(1500, 'D'));
+  assert.equal(grow.status, 200);
+  assert.equal(env.sqlite.prepare('SELECT prev_body FROM "groups" WHERE slug = \'x\'').get().prev_body, null);
+  assert.ok(stored() <= MAX_TOTAL, String(stored()));
+  // Even without a previous copy the new body must fit: x has 1,500 and no prev, so 2,001 more than the room is refused.
+  const room2 = MAX_TOTAL - stored();
+  const over2 = await put(env, cookie, 'x', 4, body(1500 + room2 + 1, 'E'));
+  assert.equal(over2.status, 413); assert.equal((await over2.json()).error, 'account full');
+  assert.equal((await put(env, cookie, 'x', 4, body(1500 + room2, 'E'))).status, 200, 'exactly at the cap, without a previous copy');
   assert.equal(stored(), MAX_TOTAL);
 });
 
@@ -439,15 +448,18 @@ test('adding a passkey, removing one and deleting the account need this account\
   // Two removes at once, of both passkeys: exactly one passes, and the account keeps one.
   const results = await Promise.all(keys.map(k => call(env, 'passkey/remove', { body: { ref: k.ref }, cookie: a.cookie })));
   assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
-  assert.equal(count(env, 'credentials', `WHERE account_id = (SELECT account_id FROM sessions WHERE account_id IN (SELECT account_id FROM credentials) LIMIT 1)`) >= 1, true);
-  const left = (await (await call(env, 'state', { method: 'GET', cookie: a.cookie })).json()).keys;
+  // If the one removed opened a.cookie's session, that session ended with it: sign in again with the one left.
+  const kept = env.sqlite.prepare('SELECT credential_id FROM credentials WHERE account_id = (SELECT account_id FROM credentials WHERE credential_id = ?) OR account_id = (SELECT account_id FROM credentials WHERE credential_id = ?)').all(a.passkey.credentials[0].id, second.credentials[0].id);
+  assert.equal(kept.length, 1);
+  const cookie = (await signIn(env, kept[0].credential_id === second.credentials[0].id ? second : a.passkey)).cookie;
+  const left = (await (await call(env, 'state', { method: 'GET', cookie })).json()).keys;
   assert.equal(left.length, 1);
-  const last = await call(env, 'passkey/remove', { body: { ref: left[0].ref }, cookie: a.cookie });
+  const last = await call(env, 'passkey/remove', { body: { ref: left[0].ref }, cookie });
   assert.equal(last.status, 409); assert.equal((await last.json()).error, 'last passkey');
-  assert.equal((await call(env, 'passkey/remove', { body: { ref: 'f'.repeat(16) }, cookie: a.cookie })).status, 404);
+  assert.equal((await call(env, 'passkey/remove', { body: { ref: 'f'.repeat(16) }, cookie })).status, 404);
   // Stale again: removing and deleting are refused.
   clock += CONFIRM_MS + 1000;
-  assert.equal((await call(env, 'passkey/remove', { body: { ref: left[0].ref }, cookie: a.cookie })).status, 428);
+  assert.equal((await call(env, 'passkey/remove', { body: { ref: left[0].ref }, cookie })).status, 428);
   assert.equal(count(env, 'accounts'), 2);
 });
 
@@ -480,4 +492,109 @@ test('expired sessions and challenges are cleared a few at a time by the ceremon
   await call(env, 'signin/options', { body: {} });
   assert.equal(count(env, 'sessions', `WHERE expires_at <= ${clock}`), 0);
   assert.equal(count(env, 'challenges', `WHERE expires_at <= ${clock}`), 0);
+});
+
+// ---- Review round two 2026-12-09 (PR 841). ----
+
+test('the caps: 400,000 characters a body and 2,000,000 an account, the same as the page\'s', () => {
+  assert.equal(MAX_BODY, 400_000); assert.equal(MAX_TOTAL, 2_000_000); assert.equal(MAX_NEW_PER_HOUR, 500); assert.equal(MAX_NEW_PER_ADDRESS, 3);
+  assert.equal(SITE_MAX, 2_000_000_000);
+});
+
+test('one address makes at most three accounts a UTC day, kept as a keyed hash of the day and address that goes the next day', async () => {
+  const env = fakeEnv();
+  clock = Date.parse('2026-12-11T10:00:00Z');
+  for (let i = 0; i < MAX_NEW_PER_ADDRESS; i++) assert.equal((await register(env)).done.status, 200, `account ${i + 1}`);
+  const fourth = await register(env);
+  assert.equal(fourth.done.status, 429); assert.equal((await fourth.done.json()).error, 'daily limit');
+  assert.equal(count(env, 'accounts'), MAX_NEW_PER_ADDRESS);
+  // Another address, and the same address's other /64, are counted apart; the same /64 is the same address.
+  const other = await call(env, 'register/options', { body: {}, ip: '198.51.100.9' });
+  const o = await other.json();
+  assert.equal((await call(env, 'register/verify', { ip: '198.51.100.9', body: { id: o.id, response: new Authenticator().create(o.options) } })).status, 200);
+  // What is stored: no address, and one value per address for the day.
+  const rows = env.sqlite.prepare('SELECT day, who, n FROM made_by ORDER BY n DESC').all();
+  assert.deepEqual(rows.map(r => [r.day, r.n]), [['2026-12-11', 3], ['2026-12-11', 1]]);
+  for (const r of rows) { assert.match(r.who, /^[a-f0-9]{32}$/); assert.ok(!r.who.includes('203') && !r.who.includes('198')); }
+  assert.equal(count(env, 'day_keys'), 1);
+  // The next UTC day: allowed again, and the ceremony's tidy step removed the past day's counts and key.
+  clock = Date.parse('2026-12-12T00:00:05Z');
+  assert.equal((await register(env)).done.status, 200);
+  assert.deepEqual(env.sqlite.prepare('SELECT DISTINCT day FROM made_by').all().map(r => r.day), ['2026-12-12']);
+  assert.deepEqual(env.sqlite.prepare('SELECT day FROM day_keys').all().map(r => r.day), ['2026-12-12']);
+  // With no ceremony at all the next day, the daily run (wrangler.jsonc triggers) deletes them.
+  clock = Date.parse('2026-12-13T00:05:00Z');
+  const old = env.sqlite.prepare('INSERT INTO made_by (day, who, n) VALUES (?, ?, 1)');
+  for (let i = 0; i < 60; i++) old.run('2026-12-12', `w${i}`);
+  await sweep(env, clock);
+  assert.equal(count(env, 'made_by'), 0); assert.equal(count(env, 'day_keys'), 0);
+  const config = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  assert.match(config, /"crons": \["5 0 \* \* \*"\]/);
+});
+
+test('the site-wide byte ceiling refuses new accounts and new groups, never updates or deletes, and the counter is exact', async () => {
+  const env = fakeEnv();
+  const { cookie } = await register(env);
+  const total = () => env.sqlite.prepare('SELECT bytes FROM stored WHERE id = 1').get().bytes;
+  const sum = () => env.sqlite.prepare('SELECT COALESCE(SUM(length(body) + COALESCE(length(prev_body), 0)), 0) AS n FROM "groups"').get().n;
+  assert.equal((await put(env, cookie, 'vine', 0, 'zAAAA')).status, 200);
+  assert.equal((await put(env, cookie, 'vine', 1, 'zBBBBBB')).status, 200);
+  assert.equal((await put(env, cookie, 'site', 0, 'zCC')).status, 200);
+  assert.equal(total(), sum()); assert.equal(total(), 5 + 7 + 3);
+  // Near the ceiling.
+  env.sqlite.prepare('UPDATE stored SET bytes = ? WHERE id = 1').run(SITE_MAX - 4);
+  const newGroup = await put(env, cookie, 'lantern', 0, 'zDDDD');
+  assert.equal(newGroup.status, 413); assert.equal((await newGroup.json()).error, 'site full');
+  assert.equal((await put(env, cookie, 'vine', 2, 'zEEEEEEEEEEEE')).status, 200, 'an update still works');
+  const start = await (await call(env, 'register/options', { body: {} })).json();
+  const refused = await call(env, 'register/verify', { body: { id: start.id, response: new Authenticator().create(start.options) } });
+  assert.equal(refused.status, 503); assert.equal((await refused.json()).error, 'site full');
+  assert.equal(count(env, 'accounts'), 1);
+  const before = total();
+  assert.equal((await call(env, 'delete', { body: {}, cookie })).status, 200, 'a delete still works');
+  assert.equal(total(), before - (13 + 7) - 3, 'the delete took its bytes off the counter');
+});
+
+test('a session records the passkey that opened it; removing that passkey ends those sessions in the same step', async () => {
+  const env = fakeEnv();
+  const a = await register(env);
+  const add = await (await call(env, 'passkey/options', { body: {}, cookie: a.cookie })).json();
+  const second = new Authenticator();
+  assert.equal((await call(env, 'passkey/verify', { body: { id: add.id, response: second.create(add.options) }, cookie: a.cookie })).status, 200);
+  const viaSecond = await signIn(env, second);
+  const viaFirst = await signIn(env, a.passkey, {}, { ip: '198.51.100.20' });
+  assert.equal(env.sqlite.prepare('SELECT COUNT(DISTINCT credential_id) AS n FROM sessions WHERE credential_id IS NOT NULL').get().n, 2);
+  const keys = (await (await call(env, 'state', { method: 'GET', cookie: a.cookie })).json()).keys;
+  const secondRef = keys[1].ref;
+  // a.cookie was opened by the first passkey (registration): removing the second ends only viaSecond.
+  const gone = await call(env, 'passkey/remove', { body: { ref: secondRef }, cookie: a.cookie });
+  assert.equal(gone.status, 200);
+  assert.equal((await call(env, 'state', { method: 'GET', cookie: viaSecond.cookie })).status, 401, 'the removed passkey\'s session ended');
+  assert.equal((await call(env, 'state', { method: 'GET', cookie: a.cookie })).status, 200);
+  assert.equal((await call(env, 'state', { method: 'GET', cookie: viaFirst.cookie })).status, 200);
+  // Removing the passkey that opened this very session signs this browser out (it needs two passkeys to remove one).
+  const add2 = await (await call(env, 'passkey/options', { body: {}, cookie: a.cookie })).json();
+  const third = new Authenticator();
+  assert.equal((await call(env, 'passkey/verify', { body: { id: add2.id, response: third.create(add2.options) }, cookie: a.cookie })).status, 200);
+  const firstRef = (await (await call(env, 'state', { method: 'GET', cookie: a.cookie })).json()).keys[0].ref;
+  const self = await call(env, 'passkey/remove', { body: { ref: firstRef }, cookie: a.cookie });
+  assert.equal(self.status, 200); assert.equal((await self.json()).signedOut, true);
+  assert.match(self.headers.get('Set-Cookie'), /Max-Age=0/);
+  for (const c of [a.cookie, viaFirst.cookie]) assert.equal((await call(env, 'state', { method: 'GET', cookie: c })).status, 401);
+  // The last passkey is refused and no session goes with it.
+  const viaThird = await signIn(env, third);
+  const lastRef = (await (await call(env, 'state', { method: 'GET', cookie: viaThird.cookie })).json()).keys[0].ref;
+  assert.equal((await call(env, 'passkey/remove', { body: { ref: lastRef }, cookie: viaThird.cookie })).status, 409);
+  assert.equal((await call(env, 'state', { method: 'GET', cookie: viaThird.cookie })).status, 200);
+});
+
+test('a confirm or add-passkey ceremony belongs to the session that started it, not only to the account', async () => {
+  const env = fakeEnv();
+  const a = await register(env);
+  const other = await signIn(env, a.passkey);
+  for (const kind of ['confirm', 'passkey']) {
+    const start = await (await call(env, `${kind}/options`, { body: {}, cookie: a.cookie })).json();
+    const response = kind === 'confirm' ? a.passkey.get(start.options) : new Authenticator().create(start.options);
+    assert.equal((await call(env, `${kind}/verify`, { body: { id: start.id, response }, cookie: other.cookie })).status, 400, kind);
+  }
 });

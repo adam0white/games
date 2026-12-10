@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW } from '../experiments/kit/account-sync.js';
-import { syncAccount, resolveConflict, applyGroup } from '../experiments/kit/account.js';
+import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch } from '../experiments/kit/account-sync.js';
+import { syncAccount, resolveConflict, applyGroup, settleConflict } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -239,8 +239,8 @@ test('a write that loses the race (409) is not lost: the next pass compares it',
   // A race lost to different content is a conflict on the next pass, and this device keeps its own meanwhile.
   await sync(b, srv);
   a.setItem('lantern-night', '5'); b.setItem('lantern-night', '9');
-  // B took Lantern a moment ago; past the take window its change is an ordinary send.
-  await syncAccount({ storage: b, fetch: srv.fetch, now: () => Date.now() + TAKE_WINDOW + 1000 });
+  // B took Lantern a moment ago and plays on (night 9 is ahead of what it took): an ordinary send.
+  assert.deepEqual((await sync(b, srv)).sent, ['lantern']);
   assert.deepEqual((await sync(a, srv)).conflicts.map(c => c.slug), ['lantern']);
   assert.equal(a.getItem('lantern-night'), '5');
 });
@@ -305,14 +305,13 @@ test('only plain settings merge silently; every other key move.js puts in the si
   assert.deepEqual(SETTINGS.map(r => r.source), ['^kit:', '^all:set:', '^[a-z0-9-]+:set:', '^hub:opened$', '^hub:results$', '^hub:small:']);
   const want = {
     'kit:lang': 'site', 'kit:music': 'site', 'kit:clubs': 'site', 'kit:home:done:lantern': 'site', 'all:set:look': 'site', 'all:set:previews': 'site',
-    'hub:opened': 'site', 'hub:results': 'site', 'hub:small:intro': 'site', 'hub:small:sound': 'site', 'hub:small:order': 'site', 'crumbwar:set:sound': 'site',
-    // Saves that name no game slug: one group per game, by the key's prefix, asked about like any game.
-    'his-word-save-v1': 'misc-his-word', 'his-word-notice-v1': 'misc-his-word', 'his-word-guide-v1': 'misc-his-word',
-    'alder-follow': 'misc-alder', 'concordia.editor.layout.v1': 'misc-concordia',
-    'haul:finished-casual': 'misc-haul', 'haul:lobby-follow': 'misc-haul', 'haul:pending-home': 'misc-haul', 'haul:pending-bot-tip': 'misc-haul',
-    'hub:c:streak': 'misc-hub-c', 'hub:c:night': 'misc-hub-c', 'crumbwar:updated': 'misc-crumbwar',
-    // Never in the account: this device's own record and visit times, consent-like switches, and agent markers.
-    'hub:acct': null, 'hub:seen': null, 'hf-persona-opt-in': null, 'hf-persona-recording:x': null, 'kit:home:agent': null, 'kit:ask:agent': null, 'vine:agent': null,
+    'hub:opened': 'site', 'hub:results': 'site', 'hub:small:intro': 'site', 'hub:small:sound': 'site', 'hub:small:order': 'site',
+    // move.js (PR 844) files these under their game, so they are that game's group like any other of its keys.
+    'his-word-save-v1': 'word', 'alder-follow': 'neighbours', 'haul:finished-casual': 'haul', 'crumbwar:set:sound': 'crumbwar', 'crumbwar:updated': 'crumbwar',
+    // Saves move.js still puts in the site group: one group per game, by the key's prefix, asked about like any game.
+    'concordia.editor.layout.v1': 'misc-concordia', 'hub:c:streak': 'misc-hub-c', 'hub:c:night': 'misc-hub-c',
+    // Never in the account: this device's own record, visit times and visit streak, consent-like switches, and agent markers.
+    'hub:acct': null, 'hub:seen': null, 'hub:streak': null, 'hf-persona-opt-in': null, 'hf-persona-recording:x': null, 'kit:home:agent': null, 'kit:ask:agent': null, 'vine:agent': null,
     // Games keep their own groups.
     'lantern-night': 'lantern', 'lantern:set:look': 'lantern', 'night-vine:save': 'vine',
   };
@@ -336,11 +335,20 @@ function liveKeys() {
   for (const f of files) { const text = readFileSync(f, 'utf8'); for (const m of text.matchAll(call)) keys.add(m[2]); for (const m of text.matchAll(named)) keys.add(m[2]); for (const m of text.matchAll(upper)) keys.add(m[2]); }
   return [...keys].filter(k => /^[A-Za-z0-9][A-Za-z0-9:._@-]{1,80}$/.test(k) && !/\.(js|css|html|json|png|svg|jpg|webp|mp3|ogg|wav)$/.test(k));
 }
-test('no literal key in the live games merges silently unless it is a setting', () => {
+// Every literal key the site group would merge silently, written out. SETTINGS is a set of patterns (kit:*, <name>:set:*),
+// so a new save named kit:something would match it; this list makes such a key a change to this test, for a person to
+// read. Prefixes (a literal ending in ':') stand for the keys a page builds from them.
+const KNOWN_SETTINGS = ['all:set:look', 'all:set:previews', 'hub:opened', 'hub:results', 'hub:small:at', 'hub:small:open', 'hub:small:order', 'hub:small:sound', 'hub:small:three',
+  'kit:ask:done:', 'kit:ask:first:', 'kit:clubs', 'kit:home:done:', 'kit:lang', 'kit:music'];
+// Literals the walk finds that are not storage keys (an event name, a channel tag, a message type).
+const NOT_STORAGE = [];
+const unlisted = keys => keys.filter(k => !NOT_STORAGE.includes(k) && accountGroup(k) === 'site' && !KNOWN_SETTINGS.includes(k)).sort();
+test('no literal key in the live games merges silently unless it is a known setting', () => {
   const keys = liveKeys();
-  for (const known of ['his-word-save-v1', 'alder-follow', 'kit:lang', 'hub:results', 'all:set:look']) assert.ok(keys.includes(known), `the walk finds ${known}`);
-  const silent = keys.filter(k => accountGroup(k) === 'site' && !SETTINGS.some(r => r.test(k)));
-  assert.deepEqual(silent, []);
+  for (const known of ['his-word-save-v1', 'alder-follow', 'kit:lang', 'hub:results', 'all:set:look', 'hub:small:sound']) assert.ok(keys.includes(known), `the walk finds ${known}`);
+  assert.deepEqual(unlisted(keys), []);
+  // The check can fail: a new save under kit: would merge silently, and is named.
+  assert.deepEqual(unlisted([...keys, 'kit:newsave']), ['kit:newsave']);
   // The groups a browser that played everything could send in its first pass: every game slug move.js knows, the site,
   // and the misc groups of the walked keys (some walked constants are not storage keys, so this overcounts). Under the
   // account's group cap, and so under the Worker's per-account write limit (WRITE_LIMIT, 200 a minute).
@@ -348,17 +356,18 @@ test('no literal key in the live games merges silently unless it is a setting', 
   assert.ok(groups.size <= 120, `${groups.size} groups`);
 });
 
-test('the probe: a save the site group held is not merged, so chapter 9 and chapter 2 are both kept until the player picks', async () => {
+// hub:c:* is the small games' home's night streak: progress that move.js still files under the site group.
+test('the probe: a save the site group held is not merged, so night 9 and night 2 are both kept until the player picks', async () => {
   const srv = server();
-  const a = signedIn({ 'his-word-save-v1': '{"chapter":9}' });
+  const a = signedIn({ 'hub:c:night': '{"night":9}' });
   await sync(a, srv);
-  const b = signedIn({ 'his-word-save-v1': '{"chapter":2}' });
+  const b = signedIn({ 'hub:c:night': '{"night":2}' });
   const first = await sync(b, srv);
-  assert.deepEqual(first.conflicts.map(c => c.slug), ['misc-his-word']);
-  assert.equal(b.getItem('his-word-save-v1'), '{"chapter":2}');
-  assert.equal((await srv.body('misc-his-word')).localStorage['his-word-save-v1'], '{"chapter":9}');
+  assert.deepEqual(first.conflicts.map(c => c.slug), ['misc-hub-c']);
+  assert.equal(b.getItem('hub:c:night'), '{"night":2}');
+  assert.equal((await srv.body('misc-hub-c')).localStorage['hub:c:night'], '{"night":9}');
   await sync(a, srv);
-  assert.equal(a.getItem('his-word-save-v1'), '{"chapter":9}');
+  assert.equal(a.getItem('hub:c:night'), '{"night":9}');
 });
 
 test('hub:results and hub:opened merge per game, the later entry winning, and the same entries in another order are no change', async () => {
@@ -383,56 +392,209 @@ test('hub:results and hub:opened merge per game, the later entry winning, and th
   assert.deepEqual(srv.log.filter(l => l.startsWith('PUT')), []);
 });
 
-// H2: the probe's sequence. A game tab left open on B writes its old state back after B took the account's copy.
-test('a stale game tab after a take: the old state is asked about, never sent, and the root page only sends', async () => {
-  const srv = server();
-  let clock = Date.parse('2026-12-10T12:00:00Z');
-  const run = (store, opts = {}) => syncAccount({ storage: store, fetch: srv.fetch, now: () => clock, ...opts });
+// The pages' own passes (experiments/all/hub.js, experiments/you/you.js): the root page only sends; /you/ on load only
+// sends and draws the cards; Bring them in is a full pass.
+const pages = (srv, clock) => {
+  const o = store => ({ storage: store, fetch: srv.fetch, now: () => clock.t });
+  return {
+    root: store => syncAccount({ ...o(store), sendOnly: true }),
+    you: store => syncAccount({ ...o(store), sendOnly: true, settings: true, cards: true }),
+    bring: store => syncAccount(o(store)),
+    pick: (store, c, pick) => settleConflict(c.slug, pick, c.v, o(store)),
+  };
+};
+
+// The second review's journey: B signs in, brings the account's saves in, plays a minute, opens the root page.
+test('the journey: B brings A\'s save in, plays a minute, and its first root visit puts the play in the account; A brings it in', async () => {
+  const srv = server(), clock = { t: Date.parse('2026-12-10T12:00:00Z') }, p = pages(srv, clock);
+  const a = signedIn({ 'lantern-night': '4', 'lantern-bank': '90' });
+  await p.you(a);
+  const b = signedIn({ 'lantern-start': '1' });
+  assert.deepEqual((await p.you(b)).waiting, ['lantern'], 'B signs in: the account has newer saves');
+  assert.deepEqual((await p.bring(b)).taken, ['lantern']);
+  clock.t += 60_000;
+  b.setItem('lantern-night', '5'); b.setItem('lantern-bank', '130');
+  const root = await p.root(b);
+  assert.deepEqual([root.sent, root.choices, root.waiting], [['lantern'], [], []]);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '5');
+  assert.deepEqual((await p.you(a)).waiting, ['lantern'], 'A\'s /you/: newer saves, nothing to choose');
+  assert.deepEqual((await p.bring(a)).taken, ['lantern']);
+  assert.equal(a.getItem('lantern-night'), '5');
+  // The send within the window kept the take marker, so B's state from before the take is still recognised (the marker
+  // goes only with a send after the window).
+  assert.equal(typeof readRecord(b.getItem(RECORD)).groups.lantern.p, 'string');
+  // B keeps playing past the window: still plain sends.
+  clock.t += TAKE_WINDOW;
+  b.setItem('lantern-night', '6');
+  assert.deepEqual((await p.root(b)).sent, ['lantern']);
+});
+
+// The first review's probe sequence. A game tab left open on B writes its old state back after B took the account's copy.
+test('a stale game tab after a take: the old state is asked about, never sent, and the root page says a choice is waiting', async () => {
+  const srv = server(), clock = { t: Date.parse('2026-12-10T12:00:00Z') }, p = pages(srv, clock);
   const a = signedIn({ 'lantern-night': '3' }), b = signedIn({ 'lantern-night': '3' });
-  await run(a); await run(b);
-  a.setItem('lantern-night', '4'); await run(a); // A plays on and syncs
-  // B's root page: it takes nothing and says newer saves are waiting.
-  const root = await run(b, { sendOnly: true });
-  assert.deepEqual([root.taken, root.waiting], [[], ['lantern']]);
-  assert.equal(b.getItem('lantern-night'), '3');
-  const you = await run(b); // B opens /you/: the take
-  assert.deepEqual(you.taken, ['lantern']);
+  await p.bring(a); await p.bring(b);
+  a.setItem('lantern-night', '4'); await p.root(a); // A plays on
+  const root = await p.root(b);
+  assert.deepEqual([root.taken, root.waiting, root.choices], [[], ['lantern'], []], 'B\'s root page: newer saves, nothing taken');
+  assert.deepEqual((await p.bring(b)).taken, ['lantern']);
   b.setItem('lantern-night', '3'); // B's Lantern tab, still open, saves its old state
-  clock += 60_000;
-  const rootAgain = await run(b, { sendOnly: true });
-  assert.deepEqual([rootAgain.sent, rootAgain.waiting], [[], ['lantern']], 'not sent from the root page');
-  const youAgain = await run(b);
-  assert.deepEqual(youAgain.conflicts.map(c => c.slug), ['lantern'], 'asked about on /you/');
-  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '4', 'the account still has night 4');
-  await run(a);
+  clock.t += 60_000;
+  const rootAgain = await p.root(b);
+  assert.deepEqual([rootAgain.sent, rootAgain.choices, rootAgain.waiting], [[], ['lantern'], []], 'not sent; the footer says a choice is waiting');
+  const you = await p.you(b);
+  assert.deepEqual(you.conflicts.map(c => [c.slug, c.v]), [['lantern', 2]], '/you/ shows the card on load, without Bring');
+  assert.equal(b.getItem('lantern-night'), '3', 'drawing the card wrote nothing here');
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '4');
+  await p.bring(a);
   assert.equal(a.getItem('lantern-night'), '4', 'A did not take the old night');
-  // A stale write the root page saw stays held: the window running out never makes it a send.
-  clock += TAKE_WINDOW + 60_000;
+  // Past the window: the old state is still what B had before the take, so it is still not sent.
+  clock.t += TAKE_WINDOW + 60_000;
   srv.log.length = 0;
-  await run(b, { sendOnly: true }); await run(b, { sendOnly: true });
+  await p.root(b); await p.root(b);
   assert.ok(!srv.log.includes('PUT group/lantern'), 'no Lantern write at +2 and +20 minutes');
-  // "Use my account's": night 4 back, and a later change after the window is an ordinary send.
-  await resolveConflict('lantern', 'use', { storage: b, fetch: srv.fetch, now: () => clock });
+  // "Use my account's": night 4 back. After the window, playing on is sent.
+  await p.pick(b, (await p.you(b)).conflicts[0], 'use');
   assert.equal(b.getItem('lantern-night'), '4');
-  clock += TAKE_WINDOW + 1000;
+  clock.t += TAKE_WINDOW + 1000;
   b.setItem('lantern-night', '5');
-  assert.deepEqual((await run(b)).sent, ['lantern'], 'after the window a change is sent');
-  // Keep this device's clears the hold: a change right after it is sent.
-  await run(a); clock += TAKE_WINDOW + 1000; // A takes night 5, and plays on later
-  a.setItem('lantern-night', '6'); assert.deepEqual((await run(a)).sent, ['lantern']);
-  assert.deepEqual((await run(b)).taken, ['lantern']); // B takes night 6 ...
-  b.setItem('lantern-night', '6b'); // ... and changes it at once
-  assert.deepEqual((await run(b)).conflicts.map(c => c.slug), ['lantern']);
-  await resolveConflict('lantern', 'keep', { storage: b, fetch: srv.fetch, now: () => clock });
-  b.setItem('lantern-night', '7');
-  assert.deepEqual((await run(b)).sent, ['lantern'], 'after Keep a change is sent');
-  // The site group alone never shows the label.
-  const s2 = server(), x = signedIn({ 'kit:lang': 'en', 'hub:opened': '{"a":1}' }), y = signedIn({ 'kit:lang': 'en', 'hub:opened': '{"a":1}' });
-  await syncAccount({ storage: x, fetch: s2.fetch }); await syncAccount({ storage: y, fetch: s2.fetch });
-  x.setItem('hub:opened', '{"a":2}'); await syncAccount({ storage: x, fetch: s2.fetch, sendOnly: true });
-  y.setItem('hub:opened', '{"a":3}');
-  const yr = await syncAccount({ storage: y, fetch: s2.fetch, sendOnly: true });
-  assert.deepEqual(yr.waiting, []);
+  assert.deepEqual((await p.root(b)).sent, ['lantern']);
+  // The marker is gone once a send after the window succeeded: night 4 again later is an ordinary change.
+  assert.equal(readRecord(b.getItem(RECORD)).groups.lantern.p, undefined);
+  // A send within the window keeps the marker: device C takes night 6 over its night 5, plays on (night 7 is sent), and
+  // then a tab open since before the take writes night 5 back: still held.
+  const c = signedIn({ 'lantern-start': '1' }); await p.bring(c); // C has night 5
+  await p.bring(a); a.setItem('lantern-night', '6'); await p.root(a);
+  assert.deepEqual((await p.bring(c)).taken, ['lantern']); // night 6 over night 5
+  clock.t += 60_000; c.setItem('lantern-night', '7');
+  assert.deepEqual((await p.root(c)).sent, ['lantern']);
+  clock.t += 60_000; c.setItem('lantern-night', '5');
+  assert.deepEqual([(await p.root(c)).sent, (await p.root(c)).choices], [[], ['lantern']], 'the stale state after a send is still held');
+});
+
+test('a fresh tab on a new device that saves night 1 after a take is asked about; the window running out lets it through', async () => {
+  const srv = server(), clock = { t: Date.parse('2026-12-10T12:00:00Z') }, p = pages(srv, clock);
+  const a = signedIn({ 'lantern-night': '4', 'lantern-bank': '90' }); await p.bring(a);
+  const b = signedIn({ 'lantern-start': '1' }); // a Lantern tab open, nothing saved yet
+  assert.deepEqual((await p.bring(b)).taken, ['lantern']);
+  clock.t += 60_000;
+  b.setItem('lantern-night', '1'); // that tab saves its new game
+  const root = await p.root(b);
+  assert.deepEqual([root.sent, root.choices], [[], ['lantern']]);
+  assert.deepEqual((await p.you(b)).conflicts.map(c => c.slug), ['lantern']);
+  // Nothing went to the account meanwhile.
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '4');
+  // The gap, pinned: if the player never opens /you/ (no card drawn), past the window night 1 is sent.
+  const c = signedIn({ 'lantern-start': '1' }); await p.bring(c);
+  clock.t += 60_000; c.setItem('lantern-night', '1');
+  assert.deepEqual((await p.root(c)).choices, ['lantern']);
+  clock.t += TAKE_WINDOW;
+  assert.deepEqual((await p.root(c)).sent, ['lantern'], 'known gap: only content equal to before the take is held past the window');
+});
+
+test('a card drawn on /you/ stays until the player picks; the root page never makes one stick', async () => {
+  const srv = server(), clock = { t: Date.parse('2026-12-10T12:00:00Z') }, p = pages(srv, clock);
+  const a = signedIn({ 'lantern-night': '4' }); await p.bring(a);
+  const b = signedIn({ 'lantern-start': '1' }); await p.bring(b);
+  clock.t += 60_000; b.setItem('lantern-night', '1');
+  assert.deepEqual((await p.you(b)).conflicts.map(c => c.slug), ['lantern']);
+  clock.t += TAKE_WINDOW;
+  assert.deepEqual((await p.root(b)).sent, [], 'the player saw the card: past the window it still waits for the pick');
+  const card = (await p.you(b)).conflicts[0];
+  await p.pick(b, card, 'keep');
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '1');
+  b.setItem('lantern-night', '2');
+  assert.deepEqual((await p.root(b)).sent, ['lantern'], 'after Keep a change is sent');
+});
+
+test('the same save on both sides with no record: the root page adopts it and says nothing is waiting', async () => {
+  const srv = server(), clock = { t: 1 }, p = pages(srv, clock);
+  await p.bring(signedIn({ 'lantern-night': '4' }));
+  const b = signedIn({ 'lantern-night': '4' });
+  const root = await p.root(b);
+  assert.deepEqual([root.choices, root.waiting, root.sent], [[], [], []]);
+  assert.equal(readRecord(b.getItem(RECORD)).groups.lantern.v, 1);
+  // Different saves on both sides with no record: a choice, and the root page draws no card that sticks.
+  const c = signedIn({ 'lantern-night': '2' });
+  assert.deepEqual((await p.root(c)).choices, ['lantern']);
+  assert.equal(readRecord(c.getItem(RECORD)).groups.lantern, undefined);
+});
+
+// M1: Keep this device's writes over the version the card showed, never over a newer one it did not show.
+test('Keep this device\'s is refused when the account changed after the card was drawn, and the card is drawn again', async () => {
+  const srv = server(), clock = { t: 1 }, p = pages(srv, clock);
+  const a = signedIn({ 'lantern-night': '7' }); await p.bring(a);
+  const b = signedIn({ 'lantern-night': '2' });
+  const card = (await p.you(b)).conflicts[0];
+  assert.equal(card.v, 1);
+  a.setItem('lantern-night', '8'); await p.root(a); // A writes version 2 while B's card shows version 1
+  await assert.rejects(p.pick(b, card, 'keep'), e => e.status === 409);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '8', 'A\'s night 8 is not overwritten');
+  const again = (await p.you(b)).conflicts[0];
+  assert.deepEqual([again.v, again.account], [2, { at: ['night', 8] }]);
+  await assert.rejects(p.pick(b, card, 'use'), e => e.status === 409, 'Use is held to the card\'s version too');
+  assert.equal(b.getItem('lantern-night'), '2');
+  await p.pick(b, again, 'keep');
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '2');
+});
+
+// M4: a pick settles that game only; the pass after it never takes another.
+test('after a pick only this device\'s changes are sent; another game\'s newer copy waits for Bring', async () => {
+  const srv = server(), clock = { t: 1 }, p = pages(srv, clock);
+  const a = signedIn({ 'lantern-night': '7', 'night-vine:save': '{"day":1}' }); await p.bring(a);
+  const b = signedIn({ 'lantern-night': '2', 'night-vine:save': '{"day":1}', 'kit:lang': 'en' });
+  const card = (await p.you(b)).conflicts.find(c => c.slug === 'lantern');
+  a.setItem('night-vine:save', '{"day":5}'); await p.root(a);
+  b.setItem('kit:music', '0');
+  const after = await p.pick(b, card, 'use');
+  assert.equal(b.getItem('night-vine:save'), '{"day":1}', 'Vine was not taken');
+  assert.deepEqual(after.waiting, ['vine']);
+  assert.ok(after.sent.includes('site'), 'a setting changed here was sent');
+});
+
+// M2 and L2: the site group's two keys that are lists, merged by entry, never one side's whole value.
+test('kit:clubs merges by club code up to five; hub:results keeps the most runs and wins of each game', async () => {
+  const ls = o => ({ localStorage: o, indexedDB: {} });
+  const club = (c, k = 'k'.repeat(16) + c, n = c) => ({ c, k, n });
+  const clubs = list => JSON.stringify({ v: 1, list });
+  const base = keyHashes(ls({ 'kit:clubs': clubs([club('AAAAAAAA')]) }));
+  const merged = mergeSite(ls({ 'kit:clubs': clubs([club('AAAAAAAA'), club('BBBBBBBB')]) }), ls({ 'kit:clubs': clubs([club('AAAAAAAA', 'x'.repeat(20)), club('CCCCCCCC')]) }), base);
+  assert.deepEqual(JSON.parse(merged.localStorage['kit:clubs']), { v: 1, list: [club('AAAAAAAA'), club('BBBBBBBB'), club('CCCCCCCC')] }, 'both joined one: both kept, this device\'s key for a club both have');
+  const many = mergeSite(ls({ 'kit:clubs': clubs(['AAAAAAAA', 'BBBBBBBB', 'CCCCCCCC'].map(c => club(c))) }), ls({ 'kit:clubs': clubs(['DDDDDDDD', 'EEEEEEEE', 'FFFFFFFF'].map(c => club(c))) }), null);
+  assert.deepEqual(JSON.parse(many.localStorage['kit:clubs']).list.map(x => x.c), ['AAAAAAAA', 'BBBBBBBB', 'CCCCCCCC', 'DDDDDDDD', 'EEEEEEEE'], 'at most five, as club.js keeps');
+  // Left on one device and unchanged on the other: the leave carries (a per-key change on one side only).
+  // Either device merging the same two lists writes the same text.
+  const x = ls({ 'kit:clubs': clubs([club('CCCCCCCC'), club('AAAAAAAA')]) }), y = ls({ 'kit:clubs': clubs([club('BBBBBBBB')]) });
+  assert.equal(mergeSite(x, y, null).localStorage['kit:clubs'], mergeSite(y, x, null).localStorage['kit:clubs']);
+  const left = mergeSite(ls({ 'kit:clubs': clubs([]) }), ls({ 'kit:clubs': clubs([club('AAAAAAAA')]) }), base);
+  assert.deepEqual(JSON.parse(left.localStorage['kit:clubs']).list, []);
+  // hub:results: the later entry's last and at, the most runs and wins either side counted, the later win.
+  const r = mergeSite(
+    ls({ 'hub:results': JSON.stringify({ pitch: { runs: 3, wins: 1, last: 'win', at: 50, wonAt: 50 }, ring: { runs: 2, last: 'end', at: 9 } }) }),
+    ls({ 'hub:results': JSON.stringify({ pitch: { runs: 5, wins: 0, last: 'end', at: 20, wonAt: 0 }, ring: { runs: 1, last: 'end', at: 30 } }) }),
+    null,
+  );
+  assert.deepEqual(JSON.parse(r.localStorage['hub:results']), { pitch: { runs: 5, wins: 1, last: 'win', at: 50, wonAt: 50 }, ring: { runs: 2, last: 'end', at: 30 } });
+  // Merged values are written in one order, so two devices that merged the same entries stop writing.
+  const srv = server();
+  const a = signedIn({ 'kit:clubs': clubs([club('AAAAAAAA')]), 'hub:results': JSON.stringify({ pitch: { runs: 1, at: 1 } }) });
+  const b = signedIn({ 'kit:clubs': clubs([club('BBBBBBBB')]), 'hub:results': JSON.stringify({ ring: { runs: 2, at: 2 } }) });
+  for (const st of [a, b, a, b]) await sync(st, srv);
+  assert.equal(a.getItem('kit:clubs'), b.getItem('kit:clubs'));
+  assert.equal(JSON.parse(a.getItem('kit:clubs')).list.length, 2);
+  srv.log.length = 0;
+  for (const st of [a, b, a, b]) await sync(st, srv);
+  assert.deepEqual(srv.log.filter(l => l.startsWith('PUT')), []);
+});
+
+test('a database copy whose shape differs from this browser\'s, or that this browser lacks, is not written', () => {
+  const here = { version: 3, stores: { saves: { keyPath: 'id', autoIncrement: false, records: [] } } };
+  assert.equal(databaseMismatch(here, { version: 3, stores: { saves: { keyPath: 'id', autoIncrement: false, records: [['a', 'b']] } } }), null);
+  assert.equal(databaseMismatch(null, { version: 3, stores: {} }), 'missing');
+  assert.equal(databaseMismatch(here, { version: 2, stores: { saves: { keyPath: 'id', autoIncrement: false, records: [] } } }), 'version');
+  assert.equal(databaseMismatch(here, { version: 3, stores: { other: { keyPath: 'id', autoIncrement: false, records: [] } } }), 'store');
+  assert.equal(databaseMismatch(here, { version: 3, stores: { saves: { keyPath: null, autoIncrement: false, records: [] } } }), 'keyPath');
+  assert.equal(databaseMismatch(here, { version: 3, stores: { saves: { keyPath: 'id', autoIncrement: true, records: [] } } }), 'autoIncrement');
 });
 
 test('a setting changed on one device reaches the other through the pages\' own passes (root page, then /you/ loading)', async () => {
@@ -449,14 +611,58 @@ test('a setting changed on one device reaches the other through the pages\' own 
   assert.equal(b.getItem('kit:lang'), 'tr');
 });
 
-test('the record keeps the take marker; a corrupt one is dropped', () => {
-  const rec = readRecord(JSON.stringify({ groups: { lantern: { v: 2, h: 'a', t: 1, p: 'b', w: 5, hold: true }, vine: { v: 1, h: 'c', p: 7, w: 'x', hold: 'yes' } } }));
-  assert.deepEqual(rec.groups, { lantern: { v: 2, h: 'a', t: 1, p: 'b', w: 5, hold: true }, vine: { v: 1, h: 'c' } });
-  const now = 1_000_000;
-  const R2 = { v: 2, h: 'a', w: now - 1000 };
-  assert.equal(plan({ record: { groups: { lantern: R2 } }, local: { lantern: L('z') }, server: { lantern: S(2) }, now }).lantern, 'ask');
-  assert.equal(plan({ record: { groups: { lantern: { ...R2, w: now - TAKE_WINDOW - 1 } } }, local: { lantern: L('z') }, server: { lantern: S(2) }, now }).lantern, 'send');
-  assert.equal(plan({ record: { groups: { site: R2 } }, local: { site: L('z') }, server: { site: S(2) }, now }).site, 'send', 'settings are never asked about');
+test('a record with a malformed take marker or hold plans compare, never a send or a take', async () => {
+  const pre = await describeGroup('lantern', { localStorage: { 'lantern-night': '3' }, indexedDB: {} });
+  const taken = await describeGroup('lantern', { localStorage: { 'lantern-night': '4' }, indexedDB: {} });
+  const good = { v: 2, h: taken.h, t: 1, ...takeMark(pre, taken, 5) };
+  assert.deepEqual(readRecord(JSON.stringify({ groups: { lantern: { ...good, hold: true } } })).groups.lantern, { ...good, hold: true });
+  const local = { lantern: { ...pre, h: 'other', real: true } }, server = { lantern: S(2) };
+  for (const bad of [{ hold: 'yes' }, { hold: 1 }, { p: 7 }, { w: 'x' }, { pk: [] }, { tk: { a: 1 } }, { pg: ['night'] }, { k: 'x' }, { t: 'x' }, { p: undefined, w: undefined }]) {
+    const g = { ...good, ...bad }; for (const k of Object.keys(g)) if (g[k] === undefined) delete g[k];
+    const rec = readRecord(JSON.stringify({ groups: { lantern: g } }));
+    assert.equal(plan({ record: rec, local, server: { lantern: S(3) }, now: 6 }).lantern, 'compare', JSON.stringify(bad));
+    assert.equal(plan({ record: rec, local, server, now: 6 }).lantern, 'compare', `${JSON.stringify(bad)}, server unchanged`);
+  }
+});
+
+// H1 (second review): what a change here just after a take is. The rule, on content (describeGroup) rather than time alone.
+test('after a take: a change back to what was here before is asked about; playing on is sent', async () => {
+  const d = (ls, dbs = {}) => describeGroup('lantern', { localStorage: ls, indexedDB: dbs });
+  const now = 10_000_000, inWindow = now + 60_000, after = now + TAKE_WINDOW + 1000;
+  const at = async (pre, taken, here, when, slug = 'lantern') => {
+    const [P, T, H] = [await d(pre), await d(taken), await d(here)];
+    return plan({ record: { groups: { [slug]: { v: 2, h: T.h, t: now, ...takeMark(P, T, now) } } }, local: { [slug]: { ...H, real: true } }, server: { [slug]: S(2) }, now: when })[slug];
+  };
+  const pre = { 'lantern-night': '3', 'lantern-bank': '40' }, taken = { 'lantern-night': '4', 'lantern-bank': '90' };
+  // The stale tab writes the old state back: asked about at any time.
+  assert.equal(await at(pre, taken, pre, inWindow), 'ask');
+  assert.equal(await at(pre, taken, pre, after), 'ask', 'still asked after the window');
+  // Playing on: night 5, more in the bank. Sent at once.
+  assert.equal(await at(pre, taken, { 'lantern-night': '5', 'lantern-bank': '120' }, inWindow), 'send');
+  // R2: one key back at its old value while the other moved on (the stale tab wrote only that key).
+  assert.equal(await at(pre, taken, { 'lantern-night': '5', 'lantern-bank': '40' }, inWindow), 'ask');
+  // R2: a key the account's copy brought is gone again (the stale state lacks it): reverted.
+  assert.equal(await at({ 'lantern-night': '3' }, { 'lantern-night': '4', 'lantern-owned': '["red"]' }, { 'lantern-night': '5' }, inWindow), 'ask');
+  // R3: progress went back (a tab opened before the take, with no save, saves night 1).
+  assert.equal(await at({}, taken, { 'lantern-night': '1', 'lantern-bank': '90' }, inWindow), 'ask');
+  // Outside the window only "the same as before the take" is asked about: these two are sent.
+  assert.equal(await at(pre, taken, { 'lantern-night': '5', 'lantern-bank': '40' }, after), 'send');
+  assert.equal(await at({}, taken, { 'lantern-night': '1', 'lantern-bank': '90' }, after), 'send');
+  // The remaining gap: a game whose save is one key with no night, day or level in it, written fresh by a tab opened
+  // before the take. Nothing in its content says it is older, so it is sent.
+  assert.equal(await at({}, { 'lantern-blob': '{"seed":7}' }, { 'lantern-blob': '{"seed":2}' }, inWindow), 'send', 'the one-key gap');
+  // Known false asks of the rule as written, pinned: within the window, on a device that had nothing before the take, a
+  // game that removes a key in ordinary play (Alibi's and Grapevine's saves end with the run, Sky Kitchen's tray) looks
+  // reverted; and a counter that starts again each run (turn, round, level) looks like progress going back.
+  assert.equal(await at({}, { 'lantern-night': '4', 'lantern-tray': '["a"]' }, { 'lantern-night': '5' }, inWindow), 'ask', 'false ask: a key the game removed');
+  assert.equal(await at({}, { 'lantern-turn': '9' }, { 'lantern-turn': '1', 'lantern-best': '12' }, inWindow), 'ask', 'false ask: a counter that restarts');
+  // The site group never asks.
+  assert.equal(await at({ 'kit:lang': 'en' }, { 'kit:lang': 'tr' }, { 'kit:lang': 'en' }, inWindow, 'site'), 'send');
+  // A database counts as one key of the group.
+  const db = n => ({ 'small-works-saves-hf4': { version: 1, stores: { s: { keyPath: null, autoIncrement: false, records: [['k', String(n)]] } } } });
+  const D = async (ls, dbs) => describeGroup('smallworks', { localStorage: ls, indexedDB: dbs });
+  const [P, T, H] = [await D({}, db(1)), await D({}, db(2)), await D({ 'small-works-cast-local-v2': '{"x":1}' }, db(1))];
+  assert.equal(plan({ record: { groups: { smallworks: { v: 2, h: T.h, ...takeMark(P, T, now) } } }, local: { smallworks: { ...H, real: true } }, server: { smallworks: S(2) }, now: inWindow }).smallworks, 'ask');
 });
 
 // M2: a write the account refuses for room is named on the page, not called up to date.

@@ -14,15 +14,18 @@
   // Accounts, passkeys' public keys, sessions (token hashes), ceremonies and each game's saved body. Create it with
   // `wrangler d1 create games-account` and put the id it prints here before the first deploy (README.md).
   "d1_databases": [{ "binding": "DB", "database_name": "games-account", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "./migrations" }],
-  // Per address (an IPv6 /64 counts as one, as in workers/lab-ai): finished registrations (CREATE), ceremony starts and
-  // sign-in attempts (SIGNIN, keys options: and signin:), and writes of saves (WRITE, per address and per account tag;
-  // a first sync sends every group at once, about 70 at most, so the limit is above that). Keys are never stored.
-  // Counts are per Cloudflare location and approximate.
+  // Per address (an IPv6 /64 counts as one, as in workers/lab-ai), per minute: finished registrations (CREATE; the
+  // daily cap of three accounts an address is kept in D1, src/core.mjs MAX_NEW_PER_ADDRESS, because these counts are
+  // per Cloudflare location and approximate), ceremony starts and sign-in attempts (SIGNIN, keys options: and signin:),
+  // and writes of saves (WRITE, per address and per account tag; a first sync sends every group at once, at most
+  // MAX_GROUPS = 120, so the limit is above that). These keys are never stored.
   "ratelimits": [
     { "name": "CREATE_LIMIT", "namespace_id": "4201", "simple": { "limit": 6, "period": 60 } },
     { "name": "SIGNIN_LIMIT", "namespace_id": "4202", "simple": { "limit": 20, "period": 60 } },
     { "name": "WRITE_LIMIT", "namespace_id": "4203", "simple": { "limit": 200, "period": 60 } }
   ],
+  // Just after midnight UTC: the past day's per-address account counts and their key are deleted (src/core.mjs sweep).
+  "triggers": { "crons": ["5 0 * * *"] },
   // Readable stack traces in Issues.
   "upload_source_maps": true,
   // Logs, traces and Issues (owner decision, 2026-11-24; workers/OBSERVABILITY.md). The code logs no body, token,

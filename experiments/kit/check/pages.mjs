@@ -764,12 +764,16 @@ export const pageRuns = {
     await page.goto(`${base}/you/?lang=tr`); await until(page, () => window.youState?.().view === 'guest', 'the guest view in Turkish');
     assert.equal(await page.textContent('#signin'), 'Geçiş anahtarıyla gir');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Turkish fits too');
-    // The root page: one footer link, in both languages, and a stray record on a host that is not the account host does nothing.
+    // The root page: the footer's Account link ships hidden until the account Worker is live (workers/account/README.md
+    // deploy step 7), so a guest sees none; /you/ above is still reachable by its address. A stray record on a host that
+    // is not the account host shows nothing either (check/account.mjs shows it on the account host).
+    const footLinks = () => page.$$eval('a[href="/you/"]', a => a.map(e => [e.closest('.foot') !== null, e.checkVisibility(), getComputedStyle(e.parentElement).display]));
     await page.goto(`${base}/?lang=en`); await page.waitForSelector('#main a.card');
-    assert.deepEqual(await page.$$eval('a[href="/you/"]', a => a.map(e => [e.closest('.foot') !== null, e.textContent])), [[true, 'Account']]);
+    assert.deepEqual(await footLinks(), [[true, false, 'none']], 'a guest sees no Account link');
+    assert.doesNotMatch(await page.innerText('.foot'), /Account/);
     await page.evaluate(() => localStorage.setItem('hub:acct', '{"groups":{}}'));
     await page.goto(`${base}/?lang=tr`); await page.waitForSelector('#main a.card');
-    assert.equal(await page.textContent('.foot a[href="/you/"]'), 'Hesap');
+    assert.deepEqual(await footLinks(), [[true, false, 'none']]);
     await page.evaluate(() => localStorage.removeItem('hub:acct'));
     // No passkeys in this browser: the page says so and shows nothing else.
     await page.addInitScript(() => { delete window.PublicKeyCredential; });

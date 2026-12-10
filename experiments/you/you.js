@@ -2,7 +2,7 @@
 // only from the root page's footer line. A guest's visit makes no request to the account server: everything that talks
 // to it starts after a button press, or from hub:acct, which only a sign-up or sign-in writes.
 import { words } from '/kit/i18n.js';
-import { HOST, passkeysWork, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, resolveConflict } from '/kit/account.js';
+import { HOST, passkeysWork, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict } from '/kit/account.js';
 import { RECORD, readRecord } from '/kit/account-sync.js';
 
 // The Turkish has not been read by a native speaker. The site's name stays as it is in both languages.
@@ -15,7 +15,7 @@ const W = words({
     guest2: 'An account keeps a copy of them, so the same saves and settings are there on another device or after you clear this browser. You sign in with a passkey: no email, no password.',
     create: 'Create a passkey account', signin: 'Sign in with a passkey',
     storedHead: 'What an account keeps',
-    stored1: 'Each game\'s saves and settings from this browser, and the site\'s own settings (such as language and music).',
+    stored1: 'Each game\'s saves and settings from this browser, and the site\'s own settings (such as language and music). That includes which games you opened, your results list on the small games\' home, and the friends\' clubs you joined (their codes and your member keys).',
     stored2: 'Your passkey\'s public key. The passkey itself stays on your device or in your passkey manager.',
     stored3: 'No email and no name, unless a game\'s save holds a name you typed in that game.',
     stored4: 'Not the lab\'s play records or this browser\'s play-record id: those stay with this device.',
@@ -24,6 +24,12 @@ const W = words({
     waiting: 'Your account has newer saves for: {names}.', closeTabs: 'Close any other tabs of these games first, or they may save over what you bring in.', bring: 'Bring them in',
     brought: 'Your account\'s saves are on this browser now.', newer: 'Your saves here are in your account. It also has newer saves for some games.',
     full: 'Not kept in your account (no room left in it): {names}.', unity: 'Not kept in your account: Unity games\' saved files (Exile). They stay in this browser.',
+    unityNote: 'Unity games\' saved files (Exile) are not kept in an account; they stay in the browser that saved them.',
+    choices: 'Different on this device and in your account: {names}. Pick which to keep below.',
+    openFirst: 'Open these games here once, then bring them in: {names}.', differs: 'Not brought in (this browser\'s saved data has another shape): {names}.',
+    again: 'Confirmed. Press again to finish.', signedOutKey: 'Passkey removed. It was the one this browser signed in with, so this browser is signed out. Its saves are still here.',
+    dailyLimit: 'This network has made three accounts today. Try again tomorrow.', siteFull: 'New accounts are paused for now. Your saves here are safe.',
+    redrawn: 'Your account changed on another device. Look again and pick.',
     keysHead: 'Your passkeys', keyMade: 'Passkey added {when}', remove: 'Remove', removed: 'Passkey removed.', lastKey: 'This is the account\'s only passkey, so it stays.',
     gamesHead: 'Kept in your account', add: 'Add another passkey', signout: 'Sign out', delete: 'Delete my account',
     signoutNote: 'Signing out or deleting the account leaves this device\'s saves as they are.',
@@ -53,7 +59,7 @@ const W = words({
     guest2: 'Bir hesap bunların bir kopyasını tutar; böylece başka bir cihazda ya da bu tarayıcıyı temizledikten sonra aynı kayıtlar ve ayarlar oradadır. Geçiş anahtarıyla girersin: e-posta yok, şifre yok.',
     create: 'Geçiş anahtarıyla hesap oluştur', signin: 'Geçiş anahtarıyla gir',
     storedHead: 'Hesap neleri tutar',
-    stored1: 'Bu tarayıcıdaki her oyunun kayıtları ve ayarları, bir de sitenin kendi ayarları (dil ve müzik gibi).',
+    stored1: 'Bu tarayıcıdaki her oyunun kayıtları ve ayarları, bir de sitenin kendi ayarları (dil ve müzik gibi). Hangi oyunları açtığın, küçük oyunlar sayfasındaki sonuç listen ve katıldığın arkadaş kulüpleri (kodları ve üye anahtarların) da buna dahil.',
     stored2: 'Geçiş anahtarının açık anahtarı. Geçiş anahtarının kendisi cihazında ya da anahtar yöneticinde kalır.',
     stored3: 'E-posta yok, ad yok; bir oyunun kaydı o oyunda yazdığın bir adı tutmuyorsa.',
     stored4: 'Laboratuvarın oyun kayıtları ve bu tarayıcının oyun kaydı kimliği değil: onlar bu cihazda kalır.',
@@ -62,6 +68,12 @@ const W = words({
     waiting: 'Hesabında şu oyunlar için daha yeni kayıtlar var: {names}.', closeTabs: 'Önce bu oyunların açık başka sekmelerini kapat; yoksa getirdiklerinin üzerine kaydedebilirler.', bring: 'Getir',
     brought: 'Hesabındaki kayıtlar artık bu tarayıcıda.', newer: 'Buradaki kayıtların hesabında. Hesabında bazı oyunlar için daha yeni kayıtlar da var.',
     full: 'Hesabında tutulmuyor (hesapta yer kalmadı): {names}.', unity: 'Hesabında tutulmuyor: Unity oyunlarının kayıtlı dosyaları (Exile). Bu tarayıcıda kalırlar.',
+    unityNote: 'Unity oyunlarının kayıtlı dosyaları (Exile) hesapta tutulmaz; onları kaydeden tarayıcıda kalırlar.',
+    choices: 'Bu cihazda ve hesabında farklı: {names}. Aşağıda hangisinin kalacağını seç.',
+    openFirst: 'Bu oyunları burada bir kez aç, sonra getir: {names}.', differs: 'Getirilmedi (bu tarayıcıdaki kayıtlı verinin yapısı farklı): {names}.',
+    again: 'Onaylandı. Bitirmek için yeniden bas.', signedOutKey: 'Geçiş anahtarı kaldırıldı. Bu tarayıcı onunla giriş yapmıştı, bu yüzden çıkış yapıldı. Kayıtları hâlâ burada.',
+    dailyLimit: 'Bu ağ bugün üç hesap oluşturdu. Yarın yeniden dene.', siteFull: 'Yeni hesaplar şimdilik durduruldu. Buradaki kayıtların güvende.',
+    redrawn: 'Hesabın başka bir cihazda değişti. Yeniden bak ve seç.',
     keysHead: 'Geçiş anahtarların', keyMade: 'Geçiş anahtarı eklendi: {when}', remove: 'Kaldır', removed: 'Geçiş anahtarı kaldırıldı.', lastKey: 'Bu, hesabın tek geçiş anahtarı; o yüzden kalıyor.',
     gamesHead: 'Hesabında tutulanlar', add: 'Başka bir geçiş anahtarı ekle', signout: 'Çıkış yap', delete: 'Hesabımı sil',
     signoutNote: 'Çıkış yapmak ya da hesabı silmek bu cihazdaki kayıtları olduğu gibi bırakır.',
@@ -102,8 +114,11 @@ function show(which) {
 }
 const say = text => { $('status').textContent = text; };
 function sayError(error) {
-  if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') say(t('cancelled'));
+  if (error?.confirmed) say(t('again'));
+  else if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') say(t('cancelled'));
   else if (error?.name === 'InvalidStateError') say(t('already'));
+  else if (error?.status === 429 && error?.body?.error === 'daily limit') say(t('dailyLimit'));
+  else if (error?.status === 503 && error?.body?.error === 'site full') say(t('siteFull'));
   else if (error?.status === 429) say(t('busy'));
   else if (error?.status === 401 && view === 'guest') say(t('unknown'));
   else if (error?.status === 409 && error?.body?.error === 'last passkey') say(t('lastKey'));
@@ -123,8 +138,9 @@ function render() {
     list.append(li);
   }
   const big = last?.big ?? [], full = last?.full ?? [], waiting = last?.waiting ?? [];
-  $('big').hidden = !big.length; $('big').textContent = big.length ? t('big', { names: big.map(nameOf).join(', ') }) : '';
-  $('full').hidden = !full.length; $('full').textContent = full.length ? t('full', { names: full.map(nameOf).join(', ') }) : '';
+  const line = (id, key, list) => { $(id).hidden = !list.length; $(id).textContent = list.length ? t(key, { names: list.map(nameOf).join(', ') }) : ''; };
+  line('big', 'big', big); line('full', 'full', full);
+  line('choices', 'choices', last?.choices ?? []); line('openFirst', 'openFirst', last?.openFirst ?? []); line('differs', 'differs', last?.differs ?? []);
   $('unity').hidden = !last?.unity;
   $('waiting').hidden = !waiting.length; $('waitingNames').textContent = waiting.length ? t('waiting', { names: waiting.map(nameOf).join(', ') }) : '';
   // Passkeys: when each was added; Remove while there are two or more. No ids are shown.
@@ -132,7 +148,14 @@ function render() {
   for (const k of last?.keys ?? []) {
     const li = el('li'); li.dataset.ref = k.ref;
     li.append(el('span', 'name', t('keyMade', { when: when(k.createdAt) })));
-    if ((last.keys.length ?? 0) > 1) { const b = el('button', 'remove', t('remove')); b.type = 'button'; b.addEventListener('click', () => run(async () => { await removePasskey(k.ref); return syncAccount({ sendOnly: true }); }, r => afterSync(r, t('removed')))); li.append(b); }
+    if ((last.keys.length ?? 0) > 1) {
+      const b = el('button', 'remove', t('remove')); b.type = 'button';
+      b.addEventListener('click', () => run(async () => {
+        if ((await removePasskey(k.ref)).signedOut) { last = null; return { signedIn: false, removedOwn: true }; }
+        return syncAccount({ sendOnly: true, settings: true, cards: true });
+      }, r => (r?.removedOwn ? t('signedOutKey') : afterSync(r, t('removed')))));
+      li.append(b);
+    }
     keys.append(li);
   }
   const box = $('conflicts'); box.replaceChildren();
@@ -140,8 +163,8 @@ function render() {
     const card = el('div', 'conflict'); card.dataset.slug = c.slug;
     const keep = el('button', 'keep', t('keepHere')), use = el('button', 'use', t('useThere'));
     keep.type = use.type = 'button';
-    keep.addEventListener('click', () => settle(c.slug, 'keep'));
-    use.addEventListener('click', () => settle(c.slug, 'use'));
+    keep.addEventListener('click', () => settle(c, 'keep'));
+    use.addEventListener('click', () => settle(c, 'use'));
     const actions = el('div', 'actions'); actions.append(keep, use);
     card.append(el('h3', null, t('conflictHead', { name: nameOf(c.slug) })), el('p', 'here', t('here', { what: what(c.here) })), el('p', 'there', t('there', { what: what(c.account) })), actions);
     box.append(card);
@@ -159,16 +182,30 @@ async function run(work, ok) {
 const afterSync = (result, fine) => {
   if (result?.ended) return t('ended');
   if (result?.failed?.length) return t('someFailed', { names: result.failed.map(nameOf).join(', ') });
+  if (result?.choices?.length) return t('choices', { names: result.choices.map(nameOf).join(', ') });
   return fine;
 };
-const settle = (slug, pick) => run(async () => { await resolveConflict(slug, pick); return syncAccount(); }, r => afterSync(r, t('done')));
-// A pass on this page only sends; the account's copy is written here only when the player presses Bring them in.
-const look = () => run(() => syncAccount({ sendOnly: true, settings: true }), r => afterSync(r, r?.waiting?.length ? t('newer') : t('done')));
+// A pick settles that game over the version its card showed, then a pass that only sends. If the account changed on
+// another device since the card was drawn, nothing is written and the cards are drawn again.
+// "Use my account's" for a game whose database this browser lacks, or has in another shape, writes nothing: the page
+// says to open the game here first (or that it differs).
+const settle = (c, pick) => run(async () => {
+  try { return await settleConflict(c.slug, pick, c.v); } catch (error) {
+    if (error?.status === 409) { note = t('redrawn'); return passOnLoad(); }
+    if (error?.reason) { note = t(error.reason === 'missing' ? 'openFirst' : 'differs', { names: nameOf(c.slug) }); return passOnLoad(); }
+    throw error;
+  }
+}, r => (note ? ((r = note), (note = ''), r) : afterSync(r, t('done'))));
+let note = '';
+// A pass on this page only sends and draws the cards; the account's copy is written here only when the player presses
+// Bring them in or picks on a card.
+const passOnLoad = () => syncAccount({ sendOnly: true, settings: true, cards: true });
+const look = () => run(passOnLoad, r => afterSync(r, r?.waiting?.length ? t('newer') : t('done')));
 
 $('create').addEventListener('click', () => run(createAccount, r => afterSync(r, t('created'))));
 $('signin').addEventListener('click', () => run(signIn, r => afterSync(r, r?.waiting?.length ? t('newer') : t('welcome'))));
 $('bring').addEventListener('click', () => run(() => syncAccount(), r => afterSync(r, r?.conflicts?.length ? t('done') : t('brought'))));
-$('add').addEventListener('click', () => run(async () => { await addPasskey(); return syncAccount({ sendOnly: true }); }, r => afterSync(r, t('added'))));
+$('add').addEventListener('click', () => run(async () => { await addPasskey(); return passOnLoad(); }, r => afterSync(r, t('added'))));
 $('signout').addEventListener('click', () => run(async () => { await signOut(); last = null; }, () => t('out')));
 $('delete').addEventListener('click', () => { $('confirm').hidden = false; $('confirmYes').focus(); });
 $('confirmNo').addEventListener('click', () => { $('confirm').hidden = true; $('delete').focus(); });

@@ -12,7 +12,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
-import { addressKey } from '../../lab-ai/src/core.mjs';
+import { addressKey, addressTag, utcDay } from '../../lab-ai/src/core.mjs';
 
 export const RP_ID = 'pocketpicnic.party';
 export const ORIGIN = 'https://pocketpicnic.party';
@@ -24,19 +24,25 @@ export const COOKIE = '__Host-acct';
 export const SESSION_DAYS = 90;
 export const CHALLENGE_MS = 5 * 60_000;
 // One group's body as sent: 'z' (gzip) or 'j' (plain) and base64url. D1 holds at most 2,000,000 bytes in one row
-// (Cloudflare D1 limits page, read 2026-12-09), and a row holds the body and the body it replaced, so each is capped
-// well under half of that.
-export const MAX_BODY = 900_000;
+// (Cloudflare D1 limits page, read 2026-12-09), and a row holds the body and the body it replaced. The heaviest group
+// measured (a synthetic long Lantern history) was 7,155 characters, so this is about fifty times that.
+export const MAX_BODY = 400_000;
 // Games, the site, and saves that name no game ('misc-' groups, experiments/kit/account-sync.js): move.js knows 54
 // game names and the key walk in scripts/account-sync.test.mjs finds about 15 misc groups (2026-12-09).
 export const MAX_GROUPS = 120;
 // Every body and previous body of one account together. Measured 2026-12-09: every seeded save the checks use came to
-// 3,305 characters in 14 groups, and a synthetic heavy Lantern history to 7,155; 8 MB is room for that many times over,
+// 3,305 characters in 14 groups, and a synthetic heavy Lantern history to 7,155; 2 MB is room for that many times over,
 // and bounds what one stranger's account can hold.
-export const MAX_TOTAL = 8_000_000;
-// New accounts for the whole site in one hour. With CREATE_LIMIT this bounds how fast strangers can fill the database
-// (at most MAX_NEW_PER_HOUR * MAX_TOTAL bytes an hour); a full hour refuses new accounts and nothing else.
-export const MAX_NEW_PER_HOUR = 100;
+export const MAX_TOTAL = 2_000_000;
+// New accounts one address (an IPv6 /64 counts as one) may make in a UTC day. The count is kept as workers/lab-ai keeps
+// its per-address club count: a keyed hash of the day and address, deleted the next day (migration, made_by).
+export const MAX_NEW_PER_ADDRESS = 3;
+// New accounts for the whole site in one hour: a backstop for many addresses at once. One address makes at most
+// MAX_NEW_PER_ADDRESS a day, so it cannot hold this shut for everyone. A full hour refuses new accounts and nothing else.
+export const MAX_NEW_PER_HOUR = 500;
+// Every body and previous body on the site. Past it, new accounts and new groups are refused; writes to a group that
+// exists and deletes always work, so no player loses what the account already keeps. D1 holds 10 GB a database.
+export const SITE_MAX = 2_000_000_000;
 // Adding or removing a passkey and deleting the account need this account's passkey this recently (a sign-in, the
 // account's creation, or a confirm ceremony), not only the cookie.
 export const CONFIRM_MS = 5 * 60_000;
@@ -94,39 +100,62 @@ async function session(request, env, now) {
   const value = (request.headers.get('Cookie') ?? '').split(';').map(s => s.trim()).find(s => s.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) return null;
   const hash = await sha256hex(value);
-  const row = await env.DB.prepare('SELECT s.account_id, s.expires_at, s.confirmed_at FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?').bind(hash).first();
+  const row = await env.DB.prepare('SELECT s.account_id, s.expires_at, s.confirmed_at, s.credential_id FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?').bind(hash).first();
   if (!row) return null;
   if (row.expires_at <= now) { await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(hash).run(); return null; }
-  return { account: row.account_id, hash, confirmedAt: row.confirmed_at };
+  return { account: row.account_id, hash, confirmedAt: row.confirmed_at, credential: row.credential_id };
 }
 
-// A new session, written only if the account exists; it counts as confirmed now (made by a passkey ceremony).
-async function newSession(env, account, now) {
+// A new session, written only if the account exists; it counts as confirmed now (made by a passkey ceremony), and it
+// records the passkey that opened it.
+async function newSession(env, account, now, credentialId) {
   const token = b64url(random(32));
-  return { token, statement: env.DB.prepare('INSERT INTO sessions (token_hash, account_id, expires_at, confirmed_at) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)').bind(await sha256hex(token), account, now + SESSION_DAYS * 86400_000, now, account) };
+  return { token, statement: env.DB.prepare('INSERT INTO sessions (token_hash, account_id, expires_at, confirmed_at, credential_id) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)').bind(await sha256hex(token), account, now + SESSION_DAYS * 86400_000, now, credentialId, account) };
 }
 
 // Expired ceremonies and sessions go a few at a time, whenever a ceremony starts, so abandoned rows do not stay and no
-// request does unbounded work.
+// request does unbounded work. A past UTC day's per-address counts and the key they were made with go too.
 const tidy = (env, now) => [
   env.DB.prepare('DELETE FROM challenges WHERE id IN (SELECT id FROM challenges WHERE expires_at <= ? LIMIT 50)').bind(now),
   env.DB.prepare('DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at <= ? LIMIT 50)').bind(now),
+  env.DB.prepare('DELETE FROM made_by WHERE rowid IN (SELECT rowid FROM made_by WHERE day < ? LIMIT 50)').bind(utcDay(now)),
+  env.DB.prepare('DELETE FROM day_keys WHERE day < ?').bind(utcDay(now)),
 ];
 
-async function newChallenge(env, kind, options, account, now) {
+/** The daily run (wrangler.jsonc triggers, just after midnight UTC): the tidy step, so a past day's per-address counts
+ * and key go even on a day with no ceremony. */
+export async function sweep(env, now) {
+  await env.DB.batch([...tidy(env, now), env.DB.prepare('DELETE FROM made_by WHERE day < ?').bind(utcDay(now))]);
+}
+
+// sessionHash: the session a confirm or add-passkey ceremony belongs to; only that session can finish it.
+async function newChallenge(env, kind, options, account, now, sessionHash = null) {
   const id = b64url(random(16));
   await env.DB.batch([
     ...tidy(env, now),
-    env.DB.prepare('INSERT INTO challenges (id, challenge, kind, account_id, expires_at) VALUES (?, ?, ?, ?, ?)').bind(id, options.challenge, kind, account, now + CHALLENGE_MS),
+    env.DB.prepare('INSERT INTO challenges (id, challenge, kind, account_id, expires_at, session_hash) VALUES (?, ?, ?, ?, ?, ?)').bind(id, options.challenge, kind, account, now + CHALLENGE_MS, sessionHash),
   ]);
   return json(200, { id, options });
 }
+
+// What this Worker stores for an address, as workers/lab-ai keyedTag does in a Durable Object: HMAC-SHA-256 of lab-ai's
+// addressTag (SHA-256 of scope, UTC day and address key) under a random key of the day, cut to 32 hex characters. The
+// day's key is made by the first request of the day; INSERT OR IGNORE then SELECT makes two requests agree on one key.
+async function addressHash(env, request, now) {
+  const day = utcDay(now);
+  await env.DB.prepare('INSERT OR IGNORE INTO day_keys (day, k) VALUES (?, ?)').bind(day, [...random(32)].map(b => b.toString(16).padStart(2, '0')).join('')).run();
+  const { k } = await env.DB.prepare('SELECT k FROM day_keys WHERE day = ?').bind(day).first();
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(k.match(/../g).map(x => parseInt(x, 16))), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const tag = await addressTag('account', day, request);
+  return { day, who: [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(tag))).slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('') };
+}
+const siteBytes = 'SELECT bytes FROM stored WHERE id = 1';
 const fresh = (me, now) => { if (!(me.confirmedAt > now - CONFIRM_MS)) throw new Refused(428, 'confirm'); };
 
 // Single use: one conditional UPDATE marks it used and returns it, so two requests with the same id cannot both pass.
 async function takeChallenge(env, id, kind, now) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(id) || !KINDS.includes(kind)) throw new Refused(400, 'bad challenge');
-  const { results } = await env.DB.prepare('UPDATE challenges SET used = 1 WHERE id = ? AND kind = ? AND used = 0 AND expires_at > ? RETURNING challenge, account_id').bind(id, kind, now).run();
+  const { results } = await env.DB.prepare('UPDATE challenges SET used = 1 WHERE id = ? AND kind = ? AND used = 0 AND expires_at > ? RETURNING challenge, account_id, session_hash').bind(id, kind, now).run();
   if (!results?.length) throw new Refused(400, 'bad challenge');
   return results[0];
 }
@@ -191,17 +220,26 @@ const routes = {
     const account = b64url(random(16));
     return newChallenge(env, 'register', await creationOptions(env, origin, account), account, now);
   },
-  async 'POST register/verify'({ env, origin, now, body }) {
+  async 'POST register/verify'({ request, env, origin, now, body }) {
     const { challenge, account_id: account } = await takeChallenge(env, body.id, 'register', now);
+    // The cheap refusals first: the site's hourly backstop and its byte ceiling.
     const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM accounts WHERE created_at > ?').bind(now - 3600_000).first();
     if (recent.n >= MAX_NEW_PER_HOUR) throw new Refused(429, 'busy');
+    if ((await env.DB.prepare(siteBytes).first()).bytes >= SITE_MAX) throw new Refused(503, 'site full');
     const credential = await verifyNewPasskey(env, origin, body, challenge);
-    const { token, statement } = await newSession(env, account, now);
-    await env.DB.batch([
-      env.DB.prepare('INSERT INTO accounts (id, created_at) VALUES (?, ?)').bind(account, now),
+    // This address's slot for the day is taken only for a passkey that verified, in one statement, so two requests at
+    // once cannot both take the last one.
+    const { day, who } = await addressHash(env, request, now);
+    const slot = await env.DB.prepare('INSERT INTO made_by (day, who, n) VALUES (?, ?, 1) ON CONFLICT (day, who) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n').bind(day, who, MAX_NEW_PER_ADDRESS).run();
+    if (!slot.results?.length) throw new Refused(429, 'daily limit');
+    const { token, statement } = await newSession(env, account, now, credential.id);
+    // The account row is written only while both site-wide limits still hold; the passkey and session need the row.
+    const [made] = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO accounts (id, created_at) SELECT ?, ? WHERE (SELECT COUNT(*) FROM accounts WHERE created_at > ?) < ? AND (${siteBytes}) < ?`).bind(account, now, now - 3600_000, MAX_NEW_PER_HOUR, SITE_MAX),
       credentialRow(env, credential, account, now),
       statement,
     ]);
+    if (!made.meta?.changes) throw new Refused(429, 'busy');
     return json(200, { ok: true }, { 'Set-Cookie': cookie(token, SESSION_DAYS * 86400) });
   },
   async 'POST signin/options'({ env, origin, now }) {
@@ -212,7 +250,7 @@ const routes = {
     const row = await checkAssertion(env, origin, body, challenge);
     // A new token on every sign-in; a session this browser already had ends.
     const old = await session(request, env, now);
-    const { token, statement } = await newSession(env, row.account_id, now);
+    const { token, statement } = await newSession(env, row.account_id, now, body.response.id);
     await env.DB.batch([
       ...(old ? [env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(old.hash)] : []),
       env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND expires_at <= ?').bind(row.account_id, now),
@@ -228,11 +266,11 @@ const routes = {
   async 'POST confirm/options'({ env, origin, now, me }) {
     const { results } = await env.DB.prepare('SELECT credential_id, transports FROM credentials WHERE account_id = ?').bind(me.account).all();
     const allow = results.map(r => ({ id: r.credential_id, transports: r.transports ? JSON.parse(r.transports) : undefined }));
-    return newChallenge(env, 'confirm', await generateAuthenticationOptions({ rpID: rpFor(env, origin), allowCredentials: allow, userVerification: 'preferred' }), me.account, now);
+    return newChallenge(env, 'confirm', await generateAuthenticationOptions({ rpID: rpFor(env, origin), allowCredentials: allow, userVerification: 'preferred' }), me.account, now, me.hash);
   },
   async 'POST confirm/verify'({ env, origin, now, body, me }) {
-    const { challenge, account_id: account } = await takeChallenge(env, body.id, 'confirm', now);
-    if (account !== me.account) throw new Refused(400, 'bad challenge');
+    const { challenge, account_id: account, session_hash: started } = await takeChallenge(env, body.id, 'confirm', now);
+    if (account !== me.account || started !== me.hash) throw new Refused(400, 'bad challenge');
     await checkAssertion(env, origin, body, challenge, me.account);
     await env.DB.prepare('UPDATE sessions SET confirmed_at = ? WHERE token_hash = ?').bind(now, me.hash).run();
     return json(200, { ok: true });
@@ -241,27 +279,33 @@ const routes = {
     fresh(me, now);
     const { results } = await env.DB.prepare('SELECT credential_id, transports FROM credentials WHERE account_id = ?').bind(me.account).all();
     const exclude = results.map(r => ({ id: r.credential_id, transports: r.transports ? JSON.parse(r.transports) : undefined }));
-    return newChallenge(env, 'passkey', await creationOptions(env, origin, me.account, exclude), me.account, now);
+    return newChallenge(env, 'passkey', await creationOptions(env, origin, me.account, exclude), me.account, now, me.hash);
   },
   async 'POST passkey/verify'({ env, origin, now, body, me }) {
     fresh(me, now);
-    const { challenge, account_id: account } = await takeChallenge(env, body.id, 'passkey', now);
-    if (account !== me.account) throw new Refused(400, 'bad challenge');
+    const { challenge, account_id: account, session_hash: started } = await takeChallenge(env, body.id, 'passkey', now);
+    if (account !== me.account || started !== me.hash) throw new Refused(400, 'bad challenge');
     const credential = await verifyNewPasskey(env, origin, body, challenge);
     if (!(await credentialRow(env, credential, account, now).run()).meta?.changes) throw new Refused(401, 'signed out');
     return json(200, { ok: true });
   },
-  // One passkey, by the reference GET state lists. The count is checked inside the DELETE, so two removes at once
-  // cannot leave the account with none.
+  // One passkey, by the reference GET state lists, and every session it opened (a lost phone's passkey removed ends
+  // that phone's session). The count is checked inside both DELETEs, which run in one transaction, so two removes at
+  // once cannot leave the account with none, and a refused remove ends no session.
   async 'POST passkey/remove'({ env, now, body, me }) {
     fresh(me, now);
     if (typeof body.ref !== 'string' || !/^[a-f0-9]{16}$/.test(body.ref)) throw new Refused(400, 'bad request');
     const { results } = await env.DB.prepare('SELECT credential_id FROM credentials WHERE account_id = ?').bind(me.account).all();
     let id = null; for (const r of results) if (await refOf(r.credential_id) === body.ref) id = r.credential_id;
     if (!id) throw new Refused(404, 'not found');
-    const gone = await env.DB.prepare('DELETE FROM credentials WHERE credential_id = ? AND account_id = ? AND (SELECT COUNT(*) FROM credentials WHERE account_id = ?) > 1').bind(id, me.account, me.account).run();
+    const more = '(SELECT COUNT(*) FROM credentials WHERE account_id = ?) > 1';
+    const [, gone] = await env.DB.batch([
+      env.DB.prepare(`DELETE FROM sessions WHERE account_id = ? AND credential_id = ? AND ${more}`).bind(me.account, id, me.account),
+      env.DB.prepare(`DELETE FROM credentials WHERE credential_id = ? AND account_id = ? AND ${more}`).bind(id, me.account, me.account),
+    ]);
     if (!gone.meta?.changes) throw new Refused(409, 'last passkey');
-    return json(200, { ok: true });
+    // This browser's own session was opened by that passkey: it ended too.
+    return me.credential === id ? json(200, { ok: true, signedOut: true }, { 'Set-Cookie': clearCookie }) : json(200, { ok: true });
   },
   async 'GET state'({ env, me }) {
     const [groups, keys] = await Promise.all([
@@ -291,14 +335,16 @@ const routes = {
     if (text.length > MAX_BODY) throw new Refused(413, 'too large');
     let changed;
     if (base === 0) {
-      // A new group, only while the account exists, is under its group cap and its byte cap, and has no group by
-      // that name.
-      changed = await env.DB.prepare(`INSERT INTO "groups" (account_id, slug, version, updated_at, body, prev_body) SELECT ?, ?, 1, ?, ?, NULL WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?) AND (SELECT COUNT(*) FROM "groups" WHERE account_id = ?) < ? AND (${storedBytes}) + ? <= ? ON CONFLICT (account_id, slug) DO NOTHING`)
-        .bind(me.account, slug, now, text, me.account, me.account, MAX_GROUPS, me.account, text.length, MAX_TOTAL).run();
+      // A new group, only while the account exists, is under its group cap and its byte cap, the site is under its
+      // ceiling, and there is no group by that name.
+      changed = await env.DB.prepare(`INSERT INTO "groups" (account_id, slug, version, updated_at, body, prev_body) SELECT ?, ?, 1, ?, ?, NULL WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?) AND (SELECT COUNT(*) FROM "groups" WHERE account_id = ?) < ? AND (${storedBytes}) + ? <= ? AND (${siteBytes}) + ? <= ? ON CONFLICT (account_id, slug) DO NOTHING`)
+        .bind(me.account, slug, now, text, me.account, me.account, MAX_GROUPS, me.account, text.length, MAX_TOTAL, text.length, SITE_MAX).run();
     } else {
       // The body it replaces becomes prev_body and the old prev_body goes, so the total changes by new minus old prev.
-      changed = await env.DB.prepare(`UPDATE "groups" SET prev_body = body, body = ?, version = version + 1, updated_at = ? WHERE account_id = ? AND slug = ? AND version = ? AND (${storedBytes}) - COALESCE(length(prev_body), 0) + ? <= ?`)
-        .bind(text, now, me.account, slug, base, me.account, text.length, MAX_TOTAL).run();
+      // Near the account's cap the previous copy is dropped instead (prev_body NULL), so an update that fits without it
+      // still works: a player at the cap can always keep playing. The site ceiling never refuses an update.
+      changed = await env.DB.prepare(`UPDATE "groups" SET prev_body = CASE WHEN (${storedBytes}) - COALESCE(length(prev_body), 0) + ? <= ? THEN body ELSE NULL END, body = ?, version = version + 1, updated_at = ? WHERE account_id = ? AND slug = ? AND version = ? AND (${storedBytes}) - COALESCE(length(prev_body), 0) - length(body) + ? <= ?`)
+        .bind(me.account, text.length, MAX_TOTAL, text, now, me.account, slug, base, me.account, text.length, MAX_TOTAL).run();
     }
     if (changed.meta?.changes) return json(200, { ok: true, version: base + 1 });
     const current = await env.DB.prepare('SELECT version FROM "groups" WHERE account_id = ? AND slug = ?').bind(me.account, slug).first();
@@ -307,6 +353,7 @@ const routes = {
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM "groups" WHERE account_id = ?').bind(me.account).first();
     if (n.n >= MAX_GROUPS) return json(409, { error: 'too many groups', version: 0 });
     if (!(await env.DB.prepare('SELECT 1 FROM accounts WHERE id = ?').bind(me.account).first())) return json(401, { error: 'signed out' });
+    if ((await env.DB.prepare(siteBytes).first()).bytes + text.length > SITE_MAX) return json(413, { error: 'site full' });
     return json(413, { error: 'account full' });
   },
   async 'POST delete'({ env, now, me }) {
