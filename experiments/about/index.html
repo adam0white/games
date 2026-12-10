@@ -52,10 +52,11 @@ The games are made by one person in spare time, with help from AI tools.</p>
   ones.</li>
   <li><b>Your saves stay in this browser</b> on this device. Clearing the browser's data removes them, unless you chose an
   optional <a href="/you/">account</a>, which keeps a copy for another device.</li>
-  <li><b>Copies for playing offline.</b> Where offline play is on (pocketpicnic.party; off in most browsers while it is
-  tested), this browser keeps copies of the pages and games you open, so they open again without a connection. They
+  <li><b>Copies for playing offline.</b> On pocketpicnic.party this browser keeps copies of the pages and games you open, so they open
+  again without a connection (for now in Chrome, Edge and browsers built on them; not yet in Safari, Firefox or on an iPhone or iPad, where it is still being tested). They
   stay on this device and are not sent anywhere. Clearing this site's data in the browser's settings removes them, with
-  your saves.</li>
+  your saves. To keep it off in one browser, set <code>kit:offline</code> to <code>0</code> in this site's local storage
+  (the browser's developer tools); the copies are deleted on your next visits to the main page.</li>
   <li><b>Feedback and problems.</b> Report a problem or suggest a change on
   <a href="https://github.com/adam0white/games">GitHub</a>. To ask for a name or play records to be removed, use the
   private report form described under <a href="#privacy">Privacy</a>.</li>
@@ -183,9 +184,11 @@ oyunlar için özeti şöyledir.</p>
   <a href="https://github.com/adam0white/games/security/advisories/new">gizli bildirim formunu</a> aç (deponun Security
   sekmesi, “Report a vulnerability”); bunu yalnızca sen ve deponun bakımcıları görür. Yalnızca adı ya da oyunun gösterdiği oyuncu veya
   oyun numarasını yaz, başka kişisel bilgi yazma. Ad veya numarayı herkese açık bir konuya (issue) yazma.</li>
-  <li>Çevrimdışı oyun açıksa (pocketpicnic.party; denenirken çoğu tarayıcıda kapalı) bu tarayıcı açtığın sayfaların ve oyunların kopyalarını saklar, böylece bağlantı olmadan da
-  açılırlar. Kopyalar bu cihazda kalır ve hiçbir yere gönderilmez. Tarayıcı ayarlarında bu sitenin verilerini silmek
-  onları kaydedilmiş oyunlarınla birlikte siler.</li>
+  <li>pocketpicnic.party'de bu tarayıcı açtığın sayfaların ve oyunların kopyalarını saklar, böylece bağlantı olmadan da
+  açılırlar (şimdilik Chrome, Edge ve onlara dayanan tarayıcılarda; Safari'de, Firefox'ta, iPhone ve iPad'de henüz değil, orada hâlâ deneniyor). Kopyalar bu cihazda kalır ve hiçbir yere gönderilmez. Tarayıcı ayarlarında bu sitenin verilerini silmek
+  onları kaydedilmiş oyunlarınla birlikte siler. Bir tarayıcıda kapalı tutmak için bu sitenin yerel depolamasında
+  (tarayıcının geliştirici araçları) <code>kit:offline</code> değerini <code>0</code> yap; kopyalar ana sayfaya sonraki
+  girişlerinde silinir.</li>
   <li>Oyunlar 13 yaşından küçük çocuklara yönelik değildir.</li>
 </ul>
 </section>
@@ -200,7 +203,7 @@ oyunlar için özeti şöyledir.</p>
 <p>Game code is under the MIT licence; the source is on <a href="https://github.com/adam0white/games">GitHub</a>, where you
 can also report a problem. Third-party art and sound are credited in each game's notes.</p>
 
-<p class="muted">Last changed 2026-12-09.</p>
+<p class="muted">Last changed 2026-12-10.</p>
 </main>
 <script type="module">
 import { supportButton } from '../kit/income.js';

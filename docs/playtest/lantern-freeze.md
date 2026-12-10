@@ -99,6 +99,27 @@ Known limits of the frozen build:
   `/lantern/` and nothing a Lantern page asks for: all of it goes to the network, with no copy and no offline fallback.
   No Lantern file changed, so no label bump. `scripts/offline.test.mjs` pins both switches.
 
+- 2026-12-10 (bead lab-wece): registration is **on by default in Chrome-family browsers only** (Chrome, Edge, Samsung Internet, Brave;
+  `kit/offline.js` `DEFAULT_ON = true` and `byDefault()`; localStorage `kit:offline` = `0` opts a browser out, `1` opts
+  any other browser in). So a tester on an iPhone, iPad, Safari or Firefox gets Lantern exactly as before, with no
+  worker. In Chrome-family browsers, Lantern pages on pocketpicnic.party are now controlled by the site service
+  worker, which passes every Lantern request through unanswered: it remembers each `/lantern/` navigation's client and
+  calls no `respondWith` for that client's requests, nested kit imports included (checked in Chromium: 0 of 67
+  responses from the worker; both engines: every script reached the server with `Sec-Fetch-Dest: script`). Only after
+  the browser stops and restarts the worker while a Lantern page is open (after it sits idle, say) does the worker
+  answer that page's later requests, such as a lazy import: it must call `respondWith` before it can learn which page
+  asked, then passes the request on with `fetch(request)` and keeps no copy. The server then sees `Sec-Fetch-Dest:
+  empty` instead of `script`, and WebKit sends no `If-None-Match`; the file is the same.
+  `LANTERN_FROZEN` stays true. No Lantern file changed; no label bump. Commit and Deploy run: (filled after merge).
+  Measured cost (independent review, Playwright WebKit, iPhone 13 profile, local server throttled to 150 ms per request
+  and 1.6 Mbps, ETag/304 headers): Lantern repeat load with gzip 2.64 s without the worker, 3.20 s with it (+0.55 s),
+  because WebKit sends no `If-None-Match` from a controlled page, even under a worker with no fetch handler, so every
+  file comes back in full; uncompressed 4.27 s and 6.04 s (+1.77 s); Chromium 1.94 s and 1.92 s. Real Safari, Firefox Nightly
+  and Chrome were then probed on the lab Mac (2026-12-10, a local page with ETag files under a worker with no fetch
+  handler, reloaded three times): Safari sent no `If-None-Match` once controlled (every file 200) and did send it with
+  no worker (304s); Firefox and Chrome kept their 304s under the worker. That is why WebKit is left out. Firefox is left out because `check/offline.mjs firefox` fails two steps, not yet explained. `/move`, `/move/` and `kit/move*.js` stay passed through, and
+  nothing registers on play.adamwhite.work (`scripts/offline.test.mjs`, `check/offline.mjs`).
+
 Observations to read in the playtest (not changes):
 
 - 2026-12-08: the first screen still offers two choices, "Show me how" and "Skip, just play". Kept as is on purpose; watch how

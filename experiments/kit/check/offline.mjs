@@ -20,7 +20,7 @@ import { ENDPOINT } from '../lab.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const engine = process.argv[2];
-assert.ok(['webkit', 'chromium'].includes(engine), 'usage: offline.mjs webkit|chromium [--bytes]');
+assert.ok(['webkit', 'chromium', 'firefox'].includes(engine), 'usage: offline.mjs webkit|chromium|firefox [--bytes]');
 const BYTES = process.argv.includes('--bytes');
 const require = createRequire(join(resolve(process.env.PLAYWRIGHT || '.'), 'x.js'));
 const pw = require('playwright');
@@ -32,6 +32,9 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
   '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.unityweb': 'application/octet-stream', '.wasm': 'application/wasm' };
 // A "deploy": a path served with other bytes from now on.
 const deployed = new Map();
+// Paths whose request fails at the network (the connection is closed), and paths answered 200 text/html (an error page
+// under a file's name).
+const broken = new Set(), wrongType = new Set();
 const own = new Map();
 function headersFor(path) {
   const slug = path.split('/')[1] || '';
@@ -52,6 +55,7 @@ const ASSETS = {
   async fetch(request) {
     const url = new URL(request.url);
     let path = normalize(decodeURIComponent(url.pathname));
+    if (wrongType.has(path)) return new Response('<!doctype html><title>Not here</title>', { headers: { 'Content-Type': types['.html'] } });
     if (deployed.has(path)) return new Response(deployed.get(path), { headers: { 'Content-Type': types[extname(path.endsWith('/') ? 'x.html' : path)] ?? 'application/octet-stream', ...headersFor(path) } });
     let file = join(root, 'experiments', path);
     if (!file.startsWith(join(root, 'experiments'))) return new Response('Not found', { status: 404 });
@@ -70,7 +74,8 @@ const log = [];
 let bodyBytes = 0;
 const server = createServer(async (req, res) => {
   try {
-    const host = (req.headers.host || '').split(':')[0], second = host === 'localhost';
+    if (broken.has(req.url.split('?')[0])) { log.push({ path: req.url, status: 0, bytes: 0 }); req.socket.destroy(); return; }
+    const host = (req.headers.host || '').split(':')[0], second = host === 'localhost', dest = req.headers['sec-fetch-dest'];
     const site = second ? SECOND : PLAY, here = `http://${req.headers.host}`;
     const headers = new Headers(); for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string' && k !== 'host') headers.set(k, v);
     const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await new Promise(done => { const parts = []; req.on('data', p => parts.push(p)); req.on('end', () => done(Buffer.concat(parts))); });
@@ -83,9 +88,9 @@ const server = createServer(async (req, res) => {
     if (answer.status === 200) {
       const etag = `"${createHash('sha1').update(bytes).digest('hex').slice(0, 16)}"`;
       out.etag = etag;
-      if (req.headers['if-none-match'] === etag) { log.push({ host, path: req.url, status: 304, bytes: 0 }); res.writeHead(304, { etag, 'cache-control': out['cache-control'] }); return res.end(); }
+      if (req.headers['if-none-match'] === etag) { log.push({ host, path: req.url, status: 304, bytes: 0, dest }); res.writeHead(304, { etag, 'cache-control': out['cache-control'] }); return res.end(); }
     }
-    log.push({ host, path: req.url, status: answer.status, bytes: bytes.length });
+    log.push({ host, path: req.url, status: answer.status, bytes: bytes.length, dest });
     bodyBytes += bytes.length;
     delete out['content-length']; delete out['content-encoding'];
     res.writeHead(answer.status, out); res.end(req.method === 'HEAD' ? undefined : bytes);
@@ -101,15 +106,16 @@ const browser = await pw[engine].launch();
 let failures = 0;
 const ok = (name, fn) => fn().then(() => console.log(`ok   ${engine} ${name}`), error => { failures++; console.log(`FAIL ${engine} ${name}: ${error.message.split('\n')[0]}`); });
 
-// A context like a returning player's phone: the check key that lets kit/offline.js register under automation, lab sends
-// allowed on localhost, and the lab endpoint answered in the page while `lab.up` is true.
-async function phone({ register = true, optIn = register } = {}) {
+// A context like a returning player's phone: the check key that lets kit/offline.js register under automation (optOut
+// sets kit:offline = 0), lab sends allowed on localhost, and the lab endpoint answered in the page while `lab.up` is true.
+async function phone({ register = true, optOut = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'allow' });
   const lab = { up: true, posts: [] };
   await context.exposeBinding('__labUp', () => lab.up);
   await context.exposeBinding('__labPost', (_, b64) => { try { lab.posts.push(JSON.parse(gunzipSync(Buffer.from(b64, 'base64')).toString())); } catch { lab.posts.push(null); } });
-  await context.addInitScript(([endpoint, register, optIn]) => {
-    try { if (register) localStorage.setItem('kit:offline:agent', '1'); if (optIn) localStorage.setItem('kit:offline', '1'); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hf-lab-notice-seen', '3'); } catch {}
+  await context.addInitScript(([endpoint, register, optOut]) => {
+    // Outside Chrome-family browsers it is opt-in (kit/offline.js byDefault): the check opts in there, so the worker itself stays covered in both engines.
+    try { if (register) { localStorage.setItem('kit:offline:agent', '1'); if (!optOut && !/Chrome\//.test(navigator.userAgent) && localStorage.getItem('kit:offline') === null) localStorage.setItem('kit:offline', '1'); } if (optOut) localStorage.setItem('kit:offline', '0'); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hf-lab-notice-seen', '3'); } catch {}
     const real = globalThis.fetch;
     globalThis.fetch = async (input, init = {}) => {
       if (String(input?.url ?? input) !== endpoint) return real(input, init);
@@ -119,7 +125,7 @@ async function phone({ register = true, optIn = register } = {}) {
       await globalThis.__labPost(btoa(s));
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     };
-  }, [ENDPOINT, register, optIn]);
+  }, [ENDPOINT, register, optOut]);
   const page = await context.newPage();
   page.errors = []; page.on('pageerror', e => page.errors.push(e.message));
   return { context, page, lab };
@@ -157,12 +163,25 @@ await ok('(1) registers on the second host, not on the first', async () => {
   assert.equal(await old.locator('link[rel="manifest"]').count(), 0, 'no manifest link on the first host');
   assert.equal((await old.request.get(`${OLD}/manifest.webmanifest`)).status(), 404, 'no manifest on the first host');
   assert.deepEqual(page.errors, []); await context.close();
-  // Off by default: without the opt-in key nothing registers, even on the second host.
+  // On by default; kit:offline = 0 never registers, and removes a registration made before.
   {
-    const plain = await phone({ register: true, optIn: false });
-    await plain.page.goto(`${NEW}/`); await settle(plain.page); await sleep(800);
-    assert.deepEqual(await registrations(plain.page), [], 'nothing registers without kit:offline');
-    await plain.context.close();
+    const out = await phone({ optOut: true });
+    await out.page.goto(`${NEW}/`); await settle(out.page); await sleep(800);
+    assert.deepEqual(await registrations(out.page), [], 'nothing registers with kit:offline = 0');
+    await out.context.close();
+    const later = await phone();
+    await later.page.goto(`${NEW}/`); await later.page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true), null, { timeout: 10000 });
+    await later.page.evaluate(() => localStorage.setItem('kit:offline', '0'));
+    await later.page.reload(); await settle(later.page);
+    for (let t = 0; t < 30 && (await registrations(later.page)).length; t++) await sleep(200);
+    assert.deepEqual(await registrations(later.page), [], 'opting out unregisters the worker on the next hub visit');
+    // That page is still controlled by the worker, which may copy its late files after the page deleted the copies;
+    // the next visit (no longer controlled) deletes those.
+    await later.page.reload(); await settle(later.page);
+    assert.equal(await controlled(later.page), false, 'the visit after is not controlled');
+    for (let t = 0; t < 20 && (await cached(later.page)).length; t++) await sleep(200);
+    assert.deepEqual(await cached(later.page), [], 'and its copies are deleted by the visit after');
+    await later.context.close();
   }
   // The other two pages that load kit/offline.js, each under its own Content-Security-Policy.
   for (const path of ['/today/', '/small/']) {
@@ -176,14 +195,27 @@ await ok('(1) registers on the second host, not on the first', async () => {
 await ok('(2)(3)(5)(6)(7) offline play, needs-connection page, the lab record once, Lantern and the move untouched', async () => {
   const { context, page, lab } = await phone();
   await page.goto(`${NEW}/`); await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true)); await settle(page);
-  await page.goto(`${NEW}/vine/`); assert.equal(await controlled(page), true); await vinePlayable(page); await settle(page);
+  // Through an old address that redirects (/proto/vine/ to /vine/): the redirect keeps the client id the worker passed.
+  await page.goto(`${NEW}/proto/vine/`); assert.equal(new URL(page.url()).pathname, '/vine/'); assert.equal(await controlled(page), true); await vinePlayable(page); await settle(page);
   assert.ok((await cached(page)).includes('pp-offline-v1 /vine/'), 'the played game is copied');
+  assert.ok((await cached(page)).includes('pp-offline-v1 /vine/main.js'), 'and its files, after arriving through a redirect');
   // (6) Lantern online: its page and the files it asks for come from the network, so a "deploy" of a kit file it shares
   // with the root (already copied) is what it runs at once.
   deployed.set('/kit/save.js', readFileSync(join(root, 'experiments/kit/save.js'), 'utf8') + '\n;globalThis.__deploy = "save-v2";\n');
-  const before = log.length;
-  await page.goto(`${NEW}/lantern/`); await page.waitForLoadState('load'); await sleep(800);
+  const before = log.length, answered = [], seen = [];
+  const watch = res => { const u = new URL(res.url()); if (u.origin !== NEW) return; seen.push(u.pathname); if (engine === 'chromium' && res.fromServiceWorker()) answered.push(u.pathname); };
+  page.on('response', watch);
+  await page.goto(`${NEW}/lantern/`); await page.waitForLoadState('load'); await sleep(1500);
+  page.off('response', watch);
+  assert.equal(await controlled(page), true, 'the Lantern page is controlled (so this is a real test of passing)');
   assert.equal(await page.evaluate(() => globalThis.__deploy), 'save-v2', 'Lantern runs the network copy of a kit file the worker holds');
+  assert.ok(seen.some(p => p === '/kit/names.js') || seen.some(p => p === '/kit/community.js'), `Lantern's nested kit imports were loaded: ${seen.filter(p => p.startsWith('/kit/')).join(' ')}`);
+  assert.deepEqual(answered, [], 'no Lantern response came from the worker');
+  const scripts = log.slice(before).filter(e => e.host === 'localhost' && /\.m?js(?:\?|$)/.test(e.path) && !e.path.startsWith('/sw.js'));
+  const dests = [...new Set(scripts.map(e => e.dest))];
+  if (dests.length === 1 && dests[0] === undefined) console.log(`     ${engine}: the browser sends no Sec-Fetch-Dest; destination not checked`);
+  else assert.deepEqual(scripts.filter(e => e.dest !== 'script').map(e => `${e.path} ${e.dest}`), [], 'every Lantern script reached the server as a script, not through the worker');
+  console.log(`     ${engine}: Lantern load ${seen.length} responses, ${answered.length} from the worker; ${scripts.length} scripts at the server, Sec-Fetch-Dest ${dests.join(',')}`);
   assert.ok(log.slice(before).some(e => e.path.startsWith('/kit/save.js') && e.host === 'localhost'), 'kit/save.js fetched from the server for Lantern');
   assert.ok(!(await cached(page)).some(k => k.includes('/lantern/')), 'nothing under /lantern/ is copied');
   deployed.delete('/kit/save.js');
@@ -285,6 +317,37 @@ await ok('(4) a deploy online: every file from the network on the next load, as 
   await context.close();
 });
 
+await ok('(4b) online, a failed file and an error page under a file name: as without the worker, and the copy kept', async () => {
+  const s1 = 'export const S = "copy";\n', typed = 'export const T = "good";\n';
+  // A plain import on a fresh page each time (the module map is per page), loaded first on an earlier page.
+  const plainImport = (page, path) => page.evaluate(async path => { try { const m = await import(path); return `ok ${m.S ?? m.T}`; } catch (e) { return `error ${e.name}`; } }, path);
+  const run = async register => {
+    const { context, page } = await phone({ register });
+    deployed.set('/kit/zz-s1.js', s1); deployed.set('/kit/zz-type.js', typed);
+    await page.goto(`${NEW}/`); if (register) await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true)); await settle(page);
+    await page.reload(); await settle(page);
+    assert.equal(await plainImport(page, '/kit/zz-s1.js'), 'ok copy'); assert.equal(await plainImport(page, '/kit/zz-type.js'), 'ok good');
+    await sleep(600);
+    if (register) { const c = await cached(page); assert.ok(c.includes('pp-offline-v1 /kit/zz-s1.js') && c.includes('pp-offline-v1 /kit/zz-type.js'), 'both copied'); }
+    // A deploy: the next load's request for zz-s1.js fails at the network; zz-type.js comes back as an HTML page.
+    await page.reload(); await settle(page);
+    broken.add('/kit/zz-s1.js'); wrongType.add('/kit/zz-type.js');
+    const got = [await plainImport(page, '/kit/zz-s1.js'), await plainImport(page, '/kit/zz-type.js')];
+    broken.delete('/kit/zz-s1.js'); wrongType.delete('/kit/zz-type.js');
+    await sleep(800);
+    let copy = null;
+    if (register) copy = await page.evaluate(async () => (await (await caches.open('pp-offline-v1')).match('/kit/zz-type.js'))?.text());
+    await context.close();
+    return { got, copy };
+  };
+  const without = await run(false), withWorker = await run(true);
+  console.log(`     ${engine}: no worker ${without.got.join(' | ')}; worker ${withWorker.got.join(' | ')}`);
+  assert.deepEqual(withWorker.got, without.got, 'the same outcome as without the worker');
+  assert.ok(withWorker.got.every(g => g.startsWith('error')), 'both fail; neither runs an old copy');
+  assert.equal(withWorker.copy, typed, 'the HTML answer did not replace the good copy');
+  deployed.delete('/kit/zz-s1.js'); deployed.delete('/kit/zz-type.js');
+});
+
 await ok('(9) Exile: its Unity build is copied when played and opens offline', async () => {
   const { context, page } = await phone();
   await page.goto(`${NEW}/`); await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true)); await settle(page);
@@ -295,6 +358,8 @@ await ok('(9) Exile: its Unity build is copied when played and opens offline', a
   const copies = await cached(page);
   for (const b of build) assert.ok(copies.includes(`pp-offline-v1 ${b}`), `${b} copied`);
   const failed = []; page.on('requestfailed', r => failed.push(new URL(r.url()).pathname));
+  // Offline first, then count: requests already on their way (the worker copying the root page's files) are not offline ones.
+  await context.setOffline(true); await sleep(500);
   const before = log.length;
   const r = await goOffline(context, page, `${NEW}/exile/`); assert.ok(!r.error, r.error);
   await sleep(4000);

@@ -9,7 +9,8 @@
 // still apply), and each answer is copied behind it. Only when the page's own request fails is the page served from this
 // device's copy, and that load is offline: its files come from the copy, the network only where there is no copy. When
 // the worker does not know the page's mode (it was stopped and restarted), a file tries the network and falls back to
-// the copy. So online a player never runs a copy; offline a page can still mix versions when a deploy landed between two
+// the copy. A file that fails on an online page fails exactly as it would without this worker. So online a player never
+// runs a copy; offline a page can still mix versions when a deploy landed between two
 // files' last fetch (the hub pages ask for every file they loaded to be copied when it has no copy, which narrows that).
 // A game is copied as it is played. Nothing else is changed: requests this worker does not answer go to the network.
 //
@@ -22,7 +23,8 @@
 
 const OFF = false;
 // Lantern is frozen for the stranger playtest (docs/playtest/lantern-freeze.md). While true, nothing under /lantern/
-// and nothing a Lantern page asks for is answered or copied here: it all goes to the network, with no fallback.
+// and nothing a Lantern page asks for is answered or copied here: it all goes to the network, with no fallback. The one
+// exception is in the fetch handler: after a restart a Lantern page's requests are answered with fetch(req), not copied.
 const LANTERN_FROZEN = true;
 // The copies' cache name carries the version; activate deletes every older one. Raise it when the stored format changes.
 const VERSION = 1;
@@ -33,7 +35,7 @@ const OLD_HOST = 'play.adamwhite.work';
 // the oldest-stored go first. A file over MAX_FILE is never copied (Exile's two Unity files are 6.2 and 7.5 MB).
 const MAX_BYTES = 150 * 1024 * 1024, MAX_ENTRIES = 2000, MAX_FILE = 30 * 1024 * 1024;
 // Copied when the worker installs, each only if it has no copy yet: the root page and what it needs, and /today/.
-const PRECACHE = ['/', '/all/hub.css', '/all/hub.js', '/all/played.js', '/all/site.js', '/all/mark.svg', '/today/', '/today/strip.css',
+const PRECACHE = ['/', '/all/hub.css', '/all/hub.js', '/all/played.js', '/all/site.js', '/all/top.js', '/all/mark.svg', '/today/', '/today/strip.css',
   '/kit/settings.js', '/kit/i18n.js', '/kit/save.js', '/kit/lang.js', '/kit/community.js', '/kit/daily.js', '/kit/seed.js', '/kit/visit.js',
   '/experiments/catalog.js', '/small/catalog.js'];
 
@@ -78,6 +80,21 @@ function route(r, scope, frozen = LANTERN_FROZEN) {
 }
 function passOrServer(part, r) { return r.mode === 'navigate' && SERVER_PARTS.includes(part) ? 'server' : 'pass'; }
 
+// Whether an answer's Content-Type is what the request expects, so a copy is never an error page under a file's name
+// (a 200 text/html for a .js address, say). By the request's destination, else by the address's extension. Pure.
+function fits(type, dest, path) {
+  type = (type || '').split(';')[0].trim().toLowerCase();
+  const ext = (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? (path.endsWith('/') ? 'html' : '')).toLowerCase();
+  const want = { document: 'html', iframe: 'html', frame: 'html', script: 'js', worker: 'js', sharedworker: 'js', style: 'css', image: 'image', manifest: 'json' }[dest]
+    ?? { html: 'html', htm: 'html', js: 'js', mjs: 'js', css: 'css', json: 'json', webmanifest: 'json', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', avif: 'image', svg: 'image', ico: 'image' }[ext];
+  if (want === 'html') return type === 'text/html';
+  if (want === 'js') return /^(?:text|application)\/(?:x-)?(?:javascript|ecmascript)$/.test(type);
+  if (want === 'css') return type === 'text/css';
+  if (want === 'json') return /^application\/(?:[\w.+-]+\+)?json$/.test(type);
+  if (want === 'image') return type.startsWith('image/');
+  return type !== 'text/html';
+}
+
 // The page for a navigation that cannot load and has no copy: one line, a way to try again and a way home, in the
 // site's night look. English or Turkish by the browser's language. No script, so no policy can block it.
 function offlinePage(url, lang) {
@@ -100,7 +117,7 @@ function offlinePage(url, lang) {
 }
 
 // Exported for scripts/offline.test.mjs (node:vm), which has no service worker globals.
-self.offline = { route, offlinePage, OFF, LANTERN_FROZEN, VERSION, CACHE, PREFIX, PRECACHE, PASS_PARTS, SERVER_PARTS, PASS_FILES, MAX_FILE };
+self.offline = { route, fits, offlinePage, OFF, LANTERN_FROZEN, VERSION, CACHE, PREFIX, PRECACHE, PASS_PARTS, SERVER_PARTS, PASS_FILES, MAX_FILE };
 if (typeof self.addEventListener === 'function' && typeof caches !== 'undefined') start();
 
 function start() {
@@ -127,19 +144,34 @@ function start() {
   // the copy. Unknown after the worker restarts: then a file tries the network first.
   const modes = new Map();
   const setMode = (id, mode) => { if (!id) return; modes.set(id, mode); if (modes.size > 64) modes.delete(modes.keys().next().value); };
+  // Page loads whose requests this worker leaves alone (a Lantern page while frozen, a registered game, the move page),
+  // by the client id their navigation creates. A module imported by a module carries that module's address as referrer,
+  // not the page's, so the referrer alone misses Lantern's nested imports; the client id does not.
+  const passed = new Set();
+  const pass = id => { if (!id) return; passed.add(id); if (passed.size > 64) passed.delete(passed.values().next().value); };
 
   self.addEventListener('fetch', event => {
     const req = event.request;
     const r = { url: req.url, method: req.method, mode: req.mode, range: req.headers.has('range'), cache: req.cache, client: null };
     let how = route(r, self.location.origin);
-    // The page that asked, from its referrer when that is a page of this site (a module's own imports name the module).
-    if (how !== 'pass' && req.mode !== 'navigate' && req.referrer) { r.client = req.referrer; how = route(r, self.location.origin); }
-    if (how === 'pass') return;
+    if (req.mode === 'navigate') {
+      // A redirect keeps the client id: a passed address that redirects to a page of this site (/proto/vine/ to /vine/)
+      // must not leave that page passed.
+      if (how === 'pass' || how === 'server') pass(event.resultingClientId); else passed.delete(event.resultingClientId);
+      if (how === 'pass') return;
+    } else {
+      if (event.clientId && passed.has(event.clientId)) return;
+      // The page that asked, from its referrer when that is a page of this site.
+      if (how !== 'pass' && req.referrer) { r.client = req.referrer; how = route(r, self.location.origin); }
+      if (how === 'pass') return;
+    }
     event.respondWith((async () => {
-      // A module imported by another module carries that module's address as referrer: ask for the page itself.
-      if (req.mode !== 'navigate' && event.clientId) {
+      // Only after a restart (the set is empty): the page is not known, and respondWith had to be called before asking
+      // who it is. If it is a passed page, this worker still answers, with fetch(req) and no copy: the same file, but the
+      // server sees Sec-Fetch-Dest: empty and WebKit sends no If-None-Match. The page is passed from then on.
+      if (req.mode !== 'navigate' && event.clientId && !modes.has(event.clientId)) {
         let client = null; try { client = await self.clients.get(event.clientId); } catch {}
-        if (client && route({ ...r, client: client.url }, self.location.origin) === 'pass') return fetch(req);
+        if (client && route({ ...r, client: client.url }, self.location.origin) === 'pass') { pass(event.clientId); return fetch(req); }
       }
       if (how === 'server') return fetch(req).catch(() => offlinePage(new URL(req.url), self.navigator?.language));
       if (how === 'page') return page(event);
@@ -161,30 +193,36 @@ function start() {
     }
     // Any answer, even an error or a redirect, means the network is there: this load is online.
     setMode(event.resultingClientId, 'online');
-    if (keepable(res)) { const copy = res.clone(); later(event, caches.open(CACHE).then(cache => store(cache, pageKey(req.url), copy))); }
+    if (keepable(res, 'document', new URL(req.url).pathname)) { const copy = res.clone(); later(event, caches.open(CACHE).then(cache => store(cache, pageKey(req.url), copy))); }
     return res;
   }
   // Answers go to the page as they arrive; the copy is written behind them (later), so a file still streams.
   async function file(event) {
-    const req = event.request;
-    if (modes.get(event.clientId) === 'offline') {
+    const req = event.request, mode = modes.get(event.clientId);
+    // Online: exactly the network's answer or failure, never a copy.
+    if (mode === 'online') { const res = await fetch(req); keep(event, req, res); return res; }
+    if (mode === 'offline') {
       const copy = await (await caches.open(CACHE)).match(req);
       if (copy) return copy;
     }
     let res;
-    try { res = await fetch(req); } catch {
+    try { res = await fetch(req); } catch (error) {
+      // Offline or unknown (the worker restarted): the copy when the network fails.
       const copy = await (await caches.open(CACHE)).match(req);
       if (copy) return copy;
-      throw new TypeError('offline, and no copy');
+      throw error;
     }
-    if (keepable(res)) { const copy = res.clone(); later(event, caches.open(CACHE).then(cache => store(cache, req, copy))); }
+    keep(event, req, res);
     return res;
   }
+  const keep = (event, req, res) => { if (keepable(res, req.destination, new URL(req.url).pathname)) { const copy = res.clone(); later(event, caches.open(CACHE).then(cache => store(cache, req, copy))); } };
 
   // Only a whole, plain, same-site 200 that allows storing by anyone, and not too big. Never an answer that is private
-  // or sets a cookie (a worker cannot see Set-Cookie on a same-site answer, but the rule says it anyway).
-  function keepable(res) {
+  // or sets a cookie (a worker cannot see Set-Cookie on a same-site answer, but the rule says it anyway), and only of the
+  // type the request expects (fits): an answer that fails this leaves the old copy as it was.
+  function keepable(res, dest, path) {
     if (!res || res.status !== 200 || res.type !== 'basic' || res.redirected) return false;
+    if (!fits(res.headers.get('Content-Type'), dest, path)) return false;
     if (/\b(?:no-store|private)\b/i.test(res.headers.get('Cache-Control') || '')) return false;
     if (res.headers.has('Set-Cookie') || res.headers.has('Content-Range')) return false;
     const length = Number(res.headers.get('Content-Length'));
@@ -210,7 +248,7 @@ function start() {
     const key = isPage ? pageKey(url) : url;
     if (await cache.match(key)) return;
     const res = await fetch(new Request(url), { cache: mode });
-    if (keepable(res)) await store(cache, key, res);
+    if (keepable(res, isPage ? 'document' : '', new URL(url).pathname)) await store(cache, key, res);
   }
   // Oldest-stored first. A file fetched again behind its copy is stored again, so what is played stays.
   let trimming = null;
