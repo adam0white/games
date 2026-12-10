@@ -59,7 +59,8 @@ async function press(page, target) {
   return true;
 }
 
-const browser = await chromium.launch();
+// CHROME: a Chromium binary to use when this Playwright's own build is not installed.
+const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 const errors = [];
 async function device() {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -110,15 +111,15 @@ try {
   base.madeBy = d1('SELECT COUNT(*) AS n, COALESCE(SUM(n), 0) AS made FROM made_by')[0];
   note(`before: stored.bytes ${base.bytes}, accounts ${base.accounts}, made_by rows ${base.madeBy.n} (sum ${base.madeBy.made})`);
 
-  // 1. A guest on the root page, /you/ and one game: no account request, no cookie, and the footer's one Account link.
+  // 1. A guest on the root page, /you/ and one game: no account request, no cookie, and the header's one Account link.
   const G = await device(); devices.push(G);
   for (const path of ['/', '/you/', '/kitchen/']) { await G.page.goto(`${SITE}${path}`, { waitUntil: 'load' }); await G.page.waitForTimeout(1000); }
   step(`guest: no request to /account-api/ (${G.context.accountCalls.length})`, G.context.accountCalls.length === 0);
   step('guest: no account cookie', (await cookieOf(G.context)) === undefined);
   await G.page.goto(`${SITE}/`, { waitUntil: 'load' });
-  const links = await G.page.locator('a[href="/you/"]').count(), footLinks = await G.page.locator('.foot a[href="/you/"]').count();
-  step(`guest: the root page has one link to /you/, in its footer (${links}, ${footLinks})`, links === 1 && footLinks === 1);
-  note(`guest: footer Account link visible: ${await G.page.isVisible('.foot a[href="/you/"]')}`);
+  const links = await G.page.locator('a[href="/you/"]').count(), topLinks = await G.page.locator('header a#acct[href="/you/"]').count();
+  step(`guest: the root page has one link to /you/, in its header (${links}, ${topLinks})`, links === 1 && topLinks === 1);
+  note(`guest: header Account link visible: ${await G.page.isVisible('header a#acct')}`);
   await G.context.close(); devices.length = 0;
 
   // 2. Browser A: harmless saves, then an account made on /you/.

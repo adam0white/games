@@ -110,7 +110,10 @@ Known limits of the frozen build:
   answer that page's later requests, such as a lazy import: it must call `respondWith` before it can learn which page
   asked, then passes the request on with `fetch(request)` and keeps no copy. The server then sees `Sec-Fetch-Dest:
   empty` instead of `script`, and WebKit sends no `If-None-Match`; the file is the same.
-  `LANTERN_FROZEN` stays true. No Lantern file changed; no label bump. Commit and Deploy run: (filled after merge).
+  `LANTERN_FROZEN` stays true. No Lantern file changed; no label bump. Commit 1a2e0bfa (games PR 853); Deploy run 48668957688, finished 2026-12-10T23:06:45Z. Live checks after it (agent-marked,
+  2026-12-10): Chromium registers the worker on `/` and a Lantern load under it had 0 of 69 responses from the worker,
+  label pt1.3; WebKit registers nothing. Fresh first sessions from `/` then the invite link reached a dawn with 0 lost
+  runs in both: Chromium (worker on) 179 s, WebKit (no worker) 175 s, 5 records sent each.
   Measured cost (independent review, Playwright WebKit, iPhone 13 profile, local server throttled to 150 ms per request
   and 1.6 Mbps, ETag/304 headers): Lantern repeat load with gzip 2.64 s without the worker, 3.20 s with it (+0.55 s),
   because WebKit sends no `If-None-Match` from a controlled page, even under a worker with no fetch handler, so every
