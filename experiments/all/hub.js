@@ -23,7 +23,7 @@ import { read, readJson, writeJson } from '/kit/save.js';
 import { NEWS } from '/today/news.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { siteName } from './site.js';
-import { playedGames, openedNext, seenNext, newsSince, OPENED, SEEN } from './played.js';
+import { playedGames, openedNext, seenNext, streakNext, localDay, newsSince, OPENED, SEEN, STREAK } from './played.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
 const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'intern']);
@@ -60,7 +60,7 @@ const W = words({
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', chapters7: 'Seven chapters', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
     about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
-    cont: 'Continue', contAria: 'Games played on this device', newSince: 'New:', newMore: '+{n} more',
+    cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row', newSince: 'New:', newMore: '+{n} more',
     langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
   tr: {
@@ -76,7 +76,7 @@ const W = words({
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', chapters7: 'Yedi bölüm', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
     about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
     // The Continue row and the line about what is new (2026-12-09): this Turkish has not been read by a native speaker.
-    cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', newSince: 'Yeni:', newMore: '+{n} daha',
+    cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste', newSince: 'Yeni:', newMore: '+{n} daha',
     langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
   },
 });
@@ -481,8 +481,10 @@ const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug))
 const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => smallOnly.has(s.slug)).map(s => ({ slug: s.slug }))];
 const knownSlugs = known.map(g => g.slug);
 let visit = {}; // this visit's hub:seen record: { at, prev? }
+let run = 0; // days in a row this browser opened the page (hub:streak), 0 when unknown
 function noteVisit() {
   try { const next = seenNext(readJson(SEEN, null), Date.now()); visit = next.record; if (next.write) writeJson(SEEN, next.record); } catch { visit = {}; }
+  try { const next = streakNext(readJson(STREAK, null), localDay()); run = next.record.run; if (next.write) writeJson(STREAK, next.record); } catch { run = 0; }
 }
 // A link to a page that reads ?lang=, from the Turkish page: news hrefs can carry a query already (?daily=1).
 const langHref = href => (tr() ? href + (href.includes('?') ? '&' : '?') + 'lang=tr' : href);
@@ -503,6 +505,8 @@ function drawSince() {
     list.append(a);
   }
   row.hidden = !list.children.length;
+  // Under the row's label, from the second day in a row. Words only: no count-down and no warning that it may end.
+  const day = $('contDay'); if (day) { day.textContent = run >= 2 ? t('inARow', { n: run }) : ''; day.hidden = run < 2; }
   // One quiet line when something on /today/'s "What changed lately" list is newer than the last visit.
   const fresh = newsSince(NEWS, visit.prev);
   news.replaceChildren();

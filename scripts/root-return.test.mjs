@@ -1,10 +1,10 @@
 // The root page remembers this browser, with no account (bead lab-72tc): the Continue row's reading of the saves
 // (experiments/all/played.js), the visit rule behind "New since your last visit" (hub:seen), the press that keeps
-// hub:opened, and the Today link's count of dailies done (experiments/today/strip.js topLine). No streak anywhere.
+// hub:opened, and the Today link's count of dailies done (experiments/today/strip.js topLine). The visit streak (hub:streak) since 2026-12-09.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { playedGames, openedNext, openedAt, seenNext, newsSince, SEEN_GAP, SAVES } from '../experiments/all/played.js';
+import { playedGames, openedNext, openedAt, seenNext, streakNext, localDay, newsSince, SEEN_GAP, SAVES } from '../experiments/all/played.js';
 import { MAIN } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { NEWS } from '../experiments/today/news.js';
@@ -146,14 +146,28 @@ test('the Today link counts the dailies done today, only for a browser that has 
   assert.equal(line({ 'lantern-daily': '{bad', 'harvest-save': 'null' }), "Today's dailies →", 'corrupt saves: as never played');
 });
 
-test('no streak, notification or visit count in the new code', () => {
+test('the visit streak: the next day adds one, the same day changes nothing, anything else starts again', () => {
+  assert.deepEqual(streakNext(null, '2026-12-09'), { record: { last: '2026-12-09', run: 1 }, write: true });
+  assert.deepEqual(streakNext({ last: '2026-12-09', run: 1 }, '2026-12-09'), { record: { last: '2026-12-09', run: 1 }, write: false });
+  assert.deepEqual(streakNext({ last: '2026-12-09', run: 3 }, '2026-12-10').record, { last: '2026-12-10', run: 4 });
+  assert.deepEqual(streakNext({ last: '2026-12-31', run: 2 }, '2027-01-01').record, { last: '2027-01-01', run: 3 }, 'across a year');
+  assert.deepEqual(streakNext({ last: '2026-02-28', run: 2 }, '2026-03-01').record.run, 3, 'across a short month');
+  assert.equal(streakNext({ last: '2026-12-07', run: 9 }, '2026-12-10').record.run, 1, 'a missed day');
+  assert.equal(streakNext({ last: '2026-12-11', run: 9 }, '2026-12-10').record.run, 1, 'a clock moved back');
+  for (const bad of ['x', [], { last: 'nope', run: 4 }, { last: '2026-12-09', run: -2 }, { last: '2026-12-09', run: 1.5 }, { last: '2026-12-09' }]) assert.equal(streakNext(bad, '2026-12-10').record.run, 1);
+  // Only the last day and the count: no list of days.
+  assert.deepEqual(Object.keys(streakNext({ last: '2026-12-09', run: 3, days: ['a'], best: 9 }, '2026-12-10').record), ['last', 'run']);
+  assert.match(localDay(NOW), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('no notification or visit count in the new code', () => {
   for (const file of ['../experiments/all/played.js', '../experiments/all/hub.js']) {
     const code = readFileSync(new URL(file, import.meta.url), 'utf8').split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
-    assert.doesNotMatch(code, /streak|Notification|visits?Count|daysInARow/i, file);
+    assert.doesNotMatch(code, /Notification|visits?Count/i, file);
   }
   // Every key the root page writes starts with hub: (or is its old setting or language key).
   const hub = readFileSync(new URL('../experiments/all/hub.js', import.meta.url), 'utf8');
-  for (const [, key] of hub.matchAll(/writeJson\((\w+)/g)) assert.ok(['SEEN', 'OPENED'].includes(key), key);
+  for (const [, key] of hub.matchAll(/writeJson\((\w+)/g)) assert.ok(['SEEN', 'OPENED', 'STREAK'].includes(key), key);
   const played = readFileSync(new URL('../experiments/all/played.js', import.meta.url), 'utf8');
-  for (const [, key] of played.matchAll(/(?:RESULTS|OPENED|SEEN) = '([^']+)'/g)) assert.match(key, /^hub:/);
+  for (const [, key] of played.matchAll(/(?:RESULTS|OPENED|SEEN|STREAK) = '([^']+)'/g)) assert.match(key, /^hub:/);
 });

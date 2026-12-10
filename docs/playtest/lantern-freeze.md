@@ -62,6 +62,7 @@ To undo the freeze after the run, nothing needs reverting: the label stays as th
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-08 | pt1 | 0a7af949 (PR 815) | 48030675082 | Live page carries the label at 09:36 UTC. A fresh WebKit phone browser reached a dawn in 172 s from the invite link with 0 lost runs; its agent-marked records read back with `build.a: pt1`. | the freeze |
 | 2026-12-08 | pt1.1 | 77f21b47 (PR 821) | 48088941854 | Deploy finished 15:05 UTC (games-static 97f58e46, rollback 845e7f16); the live page carries the label. A fresh WebKit phone browser reached a dawn in 172 s from the invite link with 0 lost runs; its agent-marked records read back with `build.a: pt1.1`. | brand mark on the result card (the site's "night picnic" wordmark under "More games", the owner's pick of three), landed before the first invitation |
+| 2026-12-10 | pt1.2 | (filled after merge) | (filled after deploy) | (filled after the live check) | one line on the result card of Today's river saying when the next daily arrives, linking to /today/ (`kit/tomorrow.js`); the owner's yes on 2026-12-09 23:01 UTC ("Yes, we'll freeze lantern later"), before the first invitation |
 
 Live at the freeze, for reference: `games-lab-ai` version 932e17df (deployed 2026-12-08 07:05 UTC; a race room now admits a 7th and
 8th friend on the same Wi-Fi), the result-card line about when the river changes and the home-screen support of PR 812. The iPhone

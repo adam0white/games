@@ -777,8 +777,10 @@ No account and no id: everything is read from this browser's storage and nothing
 - **Today link.** Under 700 px `#todayTop` reads "Dailies: 2 done →" once this browser has done a daily today,
   counted over every open daily (a count over the row's three chips read "0 of 3" after a fourth daily); otherwise
   it keeps "Today's dailies →". The words are short so the line stays one line at 320 px with a filter on, in both languages.
-- **No streak** (owner, 2026-11-30: no streaks, notifications or attention hooks). Nothing counts visits or days; the
-  only stored times are `hub:seen`'s two and the press times in `hub:opened`.
+- **Visit streak** (owner, 2026-12-09: "Streaks are fine"; the 2026-11-30 rule had kept it out). `hub:streak` is
+  `{ last, run }`: this phone's own date of the last visit and the days in a row. The next day adds one, the same day
+  changes nothing, anything else starts again at 1. From the second day the Continue row's label has "N days in a
+  row" under it, inside the row's height. No list of days, no best, no warning that it may end, no notification.
 - **First screen.** In the phone band (650 to 840 px high) the Trailer's picture floor drops from 232 to 200 px while
   the row shows, so the Today row stays on the first screen (375 by 667: 204 px picture, Today row bottom 661). The
   news line, when shown, still pushes the Today row 34 px below there.
