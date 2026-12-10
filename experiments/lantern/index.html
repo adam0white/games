@@ -481,6 +481,12 @@
     #dawnBar { top: calc(42px + env(safe-area-inset-top)); left: calc(50vw + 31vh + 12px + (50vw - 31vh - 74px - min(50vw - 31vh - 74px, 200px)) / 2); width: min(calc(50vw - 31vh - 74px), 200px); margin-left: 0; }
     #rival { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); left: calc(12px + env(safe-area-inset-left)); right: calc(50vw + 31vh + 12px); text-align: left; }
   }
+  /* pt1.3: from 2026-12-10 Today's river's start card has the line about the day's boat, and it was 417 px tall at 844x390 (a fresh
+     player from a link, with the recording notice: 491). A phone on its side (560 px and wider): a wider card, and Start and Back on one row. */
+  @media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+    #dayStart > div { width: min(calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right)) - 88px), 36em); max-width: none; }
+    #dayStart > div > p:is(:has(> #dayStartGo), :has(> .back)) { display: inline-block; position: relative; vertical-align: middle; margin: .2em .4em 0; background: none; box-shadow: none; }
+  }
   /* Round eighteen-B: the menu and graphics knobs past the last night (extras.js BEYOND, looksApply). The reset button is outside every
      knob's reach: its own font, colours and size, never turned, filtered or zoomed. */
   body[data-font=serif], body[data-font=serif] :is(button, input, a) { font-family: 'Palatino Linotype', Palatino, 'Book Antiqua', serif; }
@@ -693,6 +699,14 @@
   #card.result #resultActions > #siteMark { margin: .35em 0 0; font: italic 400 17px/1.2 Georgia, 'Times New Roman', serif; color: #ffb347; text-transform: lowercase; }
   #siteMark::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: .12em; border-radius: 50%; background: radial-gradient(circle, #fff6d8 0 30%, #ffb347 60%, #ffb34700 100%); box-shadow: 0 0 8px #ffb347aa; }
   #card:not(.result) #siteMark { display: none; }
+  /* pt1.3 (a short phone upright, 360x640): since the site's mark (pt1.1) a won night's card with an ember passed was 662 px tall and
+     scrolled. Tighter gaps on the result card only; the same rows in the same order. */
+  @media (orientation: portrait) and (max-height: 700px) {
+    #card.result #resultInfo > p, #card.result #resultActions > p { margin-block: .1em; }
+    #card.result #resultDetails { margin-block: .25em; padding-block: .25em; }
+    #card.result #resultActions > #siteMark { margin-top: 0; }
+    #card.won #title::before { width: 40px; height: 20px; margin-bottom: .1em; } /* the sunrise at its size on a phone on its side */
+  }
   #card:not(.result) #resultActions > .kit-tomorrow { display: none !important; } /* the pause card keeps #resultActions: no line to /today/ on it (kit/tomorrow.js sets display inline) */
   /* Round eleven (a tenth blind pair, 2026-12-01). */
   /* (Round eleven's solid Back row on the Game mode card went with Experiments in round sixteen; the modifier sheet uses the rule every card uses.) */
@@ -2970,7 +2984,7 @@ $('skipCrash').addEventListener('click', () => {
   show('card');
 });
 // The same recording switch is reachable before play and on the pause card.
-const rec = lab('lantern', { version: 'pt1.2' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
+const rec = lab('lantern', { version: 'pt1.3' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
 stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
 hubLink('#menuTools', { lang });
