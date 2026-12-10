@@ -67,8 +67,13 @@ const BY_GAME = { 'hub:opened': v => (typeof v === 'number' ? v : typeof v === '
  * device last opened the root page, its "welcome back" rule); switches that are consent (Neighbours' persona opt-in and
  * recording); agent markers (kit:home:agent, kit:ask:agent: an automated browser, not the player); and kit:offline, this
  * browser's opt-in to the site's service worker (kit/offline.js), which belongs to the browser it was set in.
+ * Added 2026-12-10, after an owner's account was seen holding them: every key of the lab (hf-lab-*, hf-lab:*: its
+ * notice markers, debug and check switches, run ids; the about page says the lab's records are not part of an account),
+ * the tester notes page's keys (notes.*), and a live table's seat key (kit-room:<game>:<code>, which holds a seat for
+ * this browser; the about page lists club keys, not table seats).
  */
-export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:acct:/, /^hub:seen$/, /^hub:streak$/, /^hf-persona-opt-in$/, /^hf-persona-recording:/, /:agent$/, /^kit:offline$/];
+export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:acct:/, /^hub:seen$/, /^hub:streak$/, /^hf-persona-opt-in$/, /^hf-persona-recording:/, /:agent$/, /^kit:offline$/,
+  /^hf-lab[-:]/, /^notes\./, /^kit-room:/];
 /** A marker a take writes (slug and time) so an open page of that game reloads (kit/took.js). Never kept. */
 export const TOOK = 'hub:acct:took';
 /** After a take, how long a change here is asked about rather than sent. */
@@ -98,7 +103,26 @@ export function readRecord(text) {
           ...(take.length ? { p: g.p, w: g.w, pk: g.pk, tk: g.tk } : {}), ...('pg' in g ? { pg: g.pg } : {}), ...('tp' in g ? { tp: g.tp } : {}),
           ...('had' in g ? { had: g.had } : {}), ...('cc' in g ? { cc: g.cc } : {}), ...(g.hold === true ? { hold: true } : {}) };
       }
-  return { ...(typeof raw?.account === 'string' && /^[a-f0-9]{8,64}$/.test(raw.account) ? { account: raw.account } : {}), groups };
+  // checked: { slug: version } of the account's groups this browser holds nothing of, read once at that version to see
+  // whether the client still owns them (disowned below).
+  const checked = {};
+  if (raw?.checked && typeof raw.checked === 'object' && !Array.isArray(raw.checked))
+    for (const [slug, v] of Object.entries(raw.checked)) if (SLUG.test(slug) && Number.isInteger(v) && v >= 0) checked[slug] = v;
+  return { ...(typeof raw?.account === 'string' && /^[a-f0-9]{8,64}$/.test(raw.account) ? { account: raw.account } : {}), groups,
+    ...(Object.keys(checked).length ? { checked } : {}) };
+}
+
+/**
+ * True when the account's copy of a group holds only keys this client keeps out of the account (ACCOUNT_NEVER grew
+ * since an older client sent them), so the pass deletes it. Narrow on purpose: a group with a database, with no key, or
+ * with any key that still travels (in this group or another) is kept, and the site group always is. A client running
+ * older rules never deletes a newer client's group: the never-list only grows, so a key that is out for an older client
+ * is out for a newer one.
+ */
+export function disowned(slug, group) {
+  if (slug === SITE || !group || typeof group !== 'object') return false;
+  const keys = Object.keys(group.localStorage ?? {});
+  return keys.length > 0 && Object.keys(group.indexedDB ?? {}).length === 0 && keys.every(k => accountGroup(k) === null);
 }
 
 /** Which group a key belongs to for the account, or null when it never goes there. */

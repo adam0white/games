@@ -6,7 +6,7 @@ import { riverScene } from './art.js';
 
 const box = document.getElementById('river');
 let m = null, shapedFor = 0;
-// The page's language is the one kit/i18n.js keeps under kit:lang; /today/'s button writes it there before it redraws.
+// The page's language is the one kit/i18n.js keeps under kit:lang; /today/'s language menu writes it there before it redraws.
 const lang = () => { const asked = new URLSearchParams(location.search).get('lang'), saved = read('kit:lang'); return [asked, saved, document.documentElement.lang].find(l => l && Object.hasOwn(RIVER_WORDS, l)) ?? 'en'; };
 
 // A card like the page's others: the line with its lanterns, what the river is, and Play Lantern as a button. A week with
@@ -34,7 +34,7 @@ function draw() {
 
 if (box) {
   riverStyle(document);
-  document.getElementById('lang')?.addEventListener('click', () => setTimeout(draw)); // after today.js has switched
+  document.addEventListener('top:lang', () => setTimeout(draw)); // after today.js has switched (all/top.js)
   fetchRiver().then(a => { m = riverModel(a); draw(); });
   // A phone turned or a window resized: the drawing is made again for the card's new shape.
   let wait = 0; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (m && Math.abs((box.clientWidth || 0) - shapedFor) > 8) draw(); }, 200); });

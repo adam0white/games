@@ -68,6 +68,18 @@ main { padding-bottom: 56px; }
 .lang { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 11px; font-weight: 600; letter-spacing: .04em; }
 .lang svg { flex: none; }
 .lang:empty { min-width: 66px; }
+/* Top right (all/top.js, 2026-12-10): Account, then the globe (an icon only; a press opens the language menu). On a phone
+   the account is a 44 px icon; from 700 px it also says "Account". The dot says newer saves or a choice wait. */
+.top-tools { display: flex; align-items: center; gap: 4px; flex: none; }
+.top-acct { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; box-sizing: border-box; border-radius: 14px; color: var(--paper); font: 600 14px/1 var(--sans); text-decoration: none; touch-action: manipulation; }
+a.top-acct:hover { background: #ffffff14; }
+.top-acct svg { flex: none; }
+.top-acct.current { color: var(--amber); }
+.top-word, .top-full { display: none; white-space: nowrap; }
+.top-dot { position: absolute; top: 9px; left: 25px; width: 9px; height: 9px; border-radius: 50%; background: #ffb347; box-shadow: 0 0 0 2px var(--ink); }
+.top-dot[hidden] { display: none; }
+@media (min-width: 700px) { .top-word { display: inline; } }
+@media (min-width: 1024px) { .top-acct[data-state] .top-word { display: none; } .top-acct[data-state] .top-full { display: inline; } }
 
 /* A card: a link with a picture and words. */
 .games { list-style: none; margin: 0; padding: 0; }

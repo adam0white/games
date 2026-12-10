@@ -7,7 +7,7 @@
 // browser is signed in. Only /you/ and the root page call this, never a game page.
 import { collectSite, progressOf, fresh } from './move.js';
 import { readDatabase, decode } from './save-export.js';
-import { RECORD, MAX_BODY, SITE, UNITY_FILES, TAKE_WINDOW, readRecord, accountGroup, databaseGroup, splitBundle, realSave, hashGroup, plan, mergeSite, keyHashes, encodeBody, decodeBody, describeGroup, takeMark, databaseMismatch, clubCodes, TOOK } from './account-sync.js';
+import { RECORD, MAX_BODY, SITE, UNITY_FILES, TAKE_WINDOW, readRecord, accountGroup, databaseGroup, splitBundle, realSave, hashGroup, plan, mergeSite, keyHashes, encodeBody, decodeBody, describeGroup, takeMark, databaseMismatch, clubCodes, TOOK, disowned } from './account-sync.js';
 import { CLUB_KEY } from './club.js';
 
 export const API = '/account-api/';
@@ -239,6 +239,23 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   const server = Object.fromEntries(st.data.groups.map(g => [g.slug, { v: g.version, at: g.updatedAt }]));
   const { info: local, unity } = await localGroups(storage);
   const now = clock();
+  // Groups of the account this browser holds nothing of, under 'misc-' (where keys the client stopped sending were
+  // filed): each is read once per version, and one whose keys the client no longer sends is deleted from the account
+  // and leaves this pass. Before plan, so it is never "waiting". A failure is tried again on the next pass.
+  const checked = {};
+  for (const slug of Object.keys(server)) {
+    if (!slug.startsWith('misc-') || local[slug]) continue;
+    if (record.checked?.[slug] === server[slug].v) { checked[slug] = server[slug].v; continue; }
+    try {
+      const r = await api(`group/${slug}`, opts);
+      if (!r.ok) continue;
+      if (!disowned(slug, await decodeBody(r.data.body))) { checked[slug] = r.data.version; continue; }
+      const d = await api(`group/${slug}`, { ...opts, method: 'DELETE' });
+      if (d.status === 401) { storage.removeItem(RECORD); return { signedIn: false, ended: true }; }
+      if (d.ok) { delete server[slug]; delete record.groups[slug]; }
+    } catch { /* a body that does not decode, or no network: kept, and read again next pass */ }
+  }
+  if (Object.keys(checked).length) record.checked = checked; else delete record.checked;
   const actions = plan({ record, local, server, now });
   const out = { signedIn: true, conflicts: [], choices: [], waiting: [], big: [], full: [], sent: [], taken: [], failed: [], openFirst: [], differs: [], unity, passkeys: st.data.passkeys, keys: st.data.keys ?? [] };
   // What both sides hold after this pass. The site group also keeps a hash per key, the base of its next merge. A take

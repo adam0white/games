@@ -26,3 +26,12 @@
 .waiting { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .waiting p { margin: 4px 0; }
 .games li { align-items: center; }
+/* The games kept (2026-12-10): one line each at 320 px, the name cut with an ellipsis (whole in its tooltip) and a short
+   time; two columns from 700 px. */
+#games li { min-width: 0; padding: 8px 12px; }
+#games .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#games .when { flex: none; white-space: nowrap; }
+@media (min-width: 700px) { #games { grid-template-columns: 1fr 1fr; } #games li.other { grid-column: 1 / -1; } }
+.more { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
+.more summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; }
+.more p { margin: 0 0 6px; }

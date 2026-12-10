@@ -638,3 +638,32 @@ test('L2: an account the hourly cap refuses after the address\'s daily slot was 
   env.sqlite.exec("DELETE FROM accounts WHERE id LIKE 'rush%'");
   for (let i = 0; i < MAX_NEW_PER_ADDRESS; i++) assert.equal((await register(env)).done.status, 200, `account ${i + 1}`);
 });
+
+// 2026-12-10: the page deletes a group whose keys it no longer sends (kit/account.js, account-sync.js disowned).
+test('DELETE group: only this account\'s row, only signed in, JSON from the site, write-limited, and a missing row is fine', async () => {
+  const env = fakeEnv();
+  const a = await register(env), b = await register(env);
+  assert.equal((await put(env, a.cookie, 'misc-kit-room', 0, 'zA')).status, 200);
+  assert.equal((await put(env, a.cookie, 'misc-kit-room', 1, 'zA2')).status, 200, 'a second write, so the row has a previous copy');
+  assert.equal((await put(env, b.cookie, 'misc-kit-room', 0, 'zB')).status, 200);
+  const del = (cookie, opts = {}) => call(env, 'group/misc-kit-room', { method: 'DELETE', cookie, body: {}, ...opts });
+  assert.equal((await del(undefined)).status, 401);
+  assert.equal((await del(a.cookie, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await del(a.cookie, { type: 'text/plain' })).status, 403);
+  assert.equal((await call(env, 'group/BAD', { method: 'DELETE', cookie: a.cookie, body: {} })).status, 400);
+  env.WRITE_LIMIT.allow = false;
+  assert.equal((await del(a.cookie)).status, 429);
+  env.WRITE_LIMIT.allow = true;
+  assert.equal(count(env, 'groups'), 2);
+  const r = await del(a.cookie);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { ok: true });
+  assert.equal(count(env, 'groups'), 1);
+  assert.equal(env.sqlite.prepare('SELECT body FROM "groups"').get().body, 'zB', 'B\'s group of the same name stays');
+  assert.equal((await call(env, 'group/misc-kit-room', { method: 'GET', cookie: a.cookie })).status, 404);
+  assert.equal((await del(a.cookie)).status, 200, 'deleting again is no error');
+  // A new group of that name starts again at version 1.
+  assert.equal((await (await put(env, a.cookie, 'misc-kit-room', 0, 'zC')).json()).version, 1);
+  // Other methods on a group are still refused.
+  assert.equal((await call(env, 'group/misc-kit-room', { method: 'PATCH', cookie: a.cookie, body: {} })).status, 405);
+});

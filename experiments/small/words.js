@@ -1,7 +1,7 @@
 // Every word on the home, in English and Turkish (kit/i18n.js). Same keys, same {variables} in both tables.
 export const WORDS = {
   en: {
-    home: '‹ Pick a game', title: 'Small games', docTitle: 'Small games · Three tonight', langOther: 'TR', langName: 'Türkçe',
+    home: '‹ Pick a game', title: 'Small games', docTitle: 'Small games · Three tonight',
     tonight: 'Three tonight', lead: 'Three short games, one after another. The same three for everyone, new every night.',
     warm: 'Warm up', think: 'Think', calm: 'Wind down', stop: 'Stop {n}', play: 'Play', again: 'Again',
     introA: 'A quick one', introB: 'one to think about', introC: 'one to end on', introNew: 'Tomorrow, three new ones.', introOk: 'Start',
@@ -30,7 +30,7 @@ export const WORDS = {
     'players:solo': 'Solo', 'players:same-phone': '2 on one phone', 'players:friend-link': 'Friends by link', 'players:online': 'Online', together: 'Play together', rowTried: '{n} of {of} tried',
   },
   tr: {
-    home: '‹ Bir oyun seç', title: 'Küçük oyunlar', docTitle: 'Küçük oyunlar · Bu gece üç', langOther: 'EN', langName: 'English',
+    home: '‹ Bir oyun seç', title: 'Küçük oyunlar', docTitle: 'Küçük oyunlar · Bu gece üç',
     tonight: 'Bu gece üç', lead: 'Art arda üç kısa oyun. Herkes için aynı üçlü, her gece yenisi.',
     warm: 'Isınma', think: 'Düşün', calm: 'Dinlen', stop: '{n}. durak', play: 'Oyna', again: 'Yeniden',
     introA: 'Hızlı bir oyun', introB: 'düşündüren bir oyun', introC: 'gevşeten bir oyun', introNew: 'Yarın üç yeni oyun.', introOk: 'Başla',

@@ -18,7 +18,7 @@
     <p class="brand">Pocket Picnic Party</p>
     <h1 data-i18n="title">Your account</h1>
   </div>
-  <button type="button" id="lang" class="lang" hidden></button>
+  <span class="top-tools"><span class="top-acct current" id="acct" role="img" aria-current="page" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></span><button type="button" id="lang" class="lang" hidden></button></span>
 </header>
 <main>
   <p class="back"><a href="/" data-i18n="back">← All games</a></p>
@@ -70,6 +70,7 @@
     <p id="differs" class="quiet" hidden></p>
     <h2 data-i18n="gamesHead">Kept in your account</h2>
     <ul id="games" class="games"></ul>
+    <details id="otherMore" class="more" hidden><summary data-i18n="otherWhat">What is in "Settings and other saved data"?</summary><p id="otherCount" class="quiet"></p></details>
     <p id="big" class="quiet" hidden></p>
     <p id="full" class="quiet" hidden></p>
     <p id="unity" class="quiet" hidden data-i18n="unity">Not kept in your account: Unity games' saved files (Exile). They stay in this browser.</p>
