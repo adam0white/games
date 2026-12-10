@@ -50,7 +50,8 @@ The games are made by one person in spare time, with help from AI tools.</p>
 <ul>
   <li><b>New every day.</b> The <a href="/today/">Today</a> page has new daily games each day. Everyone gets the same
   ones.</li>
-  <li><b>Your saves stay in this browser</b> on this device. Clearing the browser's data removes them.</li>
+  <li><b>Your saves stay in this browser</b> on this device. Clearing the browser's data removes them, unless you chose an
+  optional <a href="/you/">account</a>, which keeps a copy for another device.</li>
   <li><b>Feedback and problems.</b> Report a problem or suggest a change on
   <a href="https://github.com/adam0white/games">GitHub</a>. To ask for a name or play records to be removed, use the
   private report form described under <a href="#privacy">Privacy</a>.</li>
@@ -64,7 +65,7 @@ The games are made by one person in spare time, with help from AI tools.</p>
 <h2 id="terms">Terms of play</h2>
 <ul>
   <li>The games are provided as is, with no warranty: no promise that they work on every device or keep working. Saves live in
-  your browser and can be lost if you clear its data.</li>
+  your browser and can be lost if you clear its data; an optional account keeps a copy, with the same lack of warranty.</li>
   <li>Names you type for a shared board or a dare link can be seen by other players. Do not use your real name, and keep
   names clean. Names that are rude or that impersonate someone may be removed without notice.</li>
   <li>Do not try to break the servers, cheat the shared boards, or send automated traffic.</li>
@@ -98,12 +99,21 @@ version of what it says for these games. <a href="#gizlilik" hreflang="tr" lang=
   alias, a rating and results under a guest cookie, and shows the alias to others (the leaderboard and your opponent) only
   if you tick "Show my alias, Elo and
   ranked games on the leaderboard". Crumbwar's names are made up by the game.</li>
-  <li>The servers for the online games and the shared board use your IP address as the key of a rate limit (how often one
-  address can join or post); the rate limit does not keep it. The hosting provider, Cloudflare, sees the IP address of
+  <li>The servers for the online games, the shared board and accounts use your IP address as the key of a rate limit (how
+  often one address can join, post, create an account or sign in); the rate limit does not keep it. The hosting provider, Cloudflare, sees the IP address of
   every request. Request logs are on for this site (at both of its addresses, pocketpicnic.party and play.adamwhite.work) and for the lab: each request's log can hold the
   time, the path, the status, the IP address and other request headers such as the user agent. Cloudflare keeps these
   logs for at most seven days. The privacy page describes the lab's logs.</li>
   <li>For the shared boards, friends' clubs, Lantern's shared river, "Request another language" and Haul's limit on seats per address, the server keeps a scrambled form of your IP address (a keyed hash), only to limit abuse, and deletes it within a day. For the boards, clubs, river and language requests the key is stored beside the scrambled forms until midnight UTC, so until then someone holding that stored data could check whether a given address made one.</li>
+  <li id="accounts"><b>Accounts (optional).</b> On pocketpicnic.party you can make an account with a passkey on the
+  <a href="/you/">Account page</a>. You never need one to play. An account keeps each game's saves and settings from your
+  browser as the browser stores them (a game's save can hold a name you typed in that game), the site's own settings,
+  your passkey's public key, an id the server makes, and when each was saved. No email, no password and no name. A
+  browser that signed in gets one cookie, <code>__Host-acct</code>: a random sign-in token that lasts 90 days or until you
+  sign out (the server keeps only a scrambled form of it). A browser with no account gets no cookie from it and sends
+  nothing to the account server. The lab's play-record id and play records are not part of an account and are not linked
+  to it. "Delete my account" on that page deletes the account, its passkeys and every save it keeps at once. Signing out
+  or deleting leaves the saves in your browser as they are. If you lose your passkey, only the account's copy is lost.</li>
   <li>Cloudflare, which hosts the site, also counts page views and load times with its Web Analytics, which sets no cookie.</li>
   <li>The tester notes page has its own notice on that page.</li>
   <li>To ask for a name or your play records to be removed, send a private report on GitHub: open the
@@ -138,6 +148,16 @@ oyunlar için özeti şöyledir.</p>
   gönderilmez.</li>
   <li>Lantern’in ortak tablosuna veya bir meydan okuma bağlantısına yazdığın ad diğer oyunculara görünür. Gerçek adını
   kullanma. Haul’da takma adın ve puanın yalnızca ilgili kutuyu işaretlersen başkalarına gösterilir.</li>
+  <!-- The accounts item (2026-12-09): this Turkish has not been read by a native speaker. -->
+  <li><b>Hesap (isteğe bağlı).</b> pocketpicnic.party adresindeki <a href="/you/">Hesap sayfasında</a> geçiş anahtarıyla
+  bir hesap açabilirsin; oynamak için hiç gerekmez. Hesap, tarayıcındaki her oyunun kayıtlarını ve ayarlarını (bir oyunun
+  kaydı o oyunda yazdığın bir adı tutabilir), sitenin ayarlarını, geçiş anahtarının açık anahtarını, sunucunun verdiği bir
+  kimliği ve her birinin ne zaman kaydedildiğini tutar. E-posta, şifre ve ad yoktur. Giriş yapan tarayıcı tek bir çerez
+  alır, <code>__Host-acct</code>: 90 gün ya da çıkış yapana kadar geçerli rastgele bir giriş anahtarı (sunucu yalnızca
+  karıştırılmış biçimini tutar). Hesabı olmayan tarayıcı bu çerezi almaz ve hesap sunucusuna hiçbir şey göndermez.
+  Laboratuvarın oyun kaydı kimliği ve oyun kayıtları hesabın parçası değildir ve hesaba bağlanmaz. O sayfadaki
+  “Hesabımı sil” düğmesi hesabı, geçiş anahtarlarını ve tuttuğu bütün kayıtları hemen siler. Çıkış yapmak ya da silmek
+  tarayıcındaki kayıtları olduğu gibi bırakır.</li>
   <li>Siteyi barındıran Cloudflare her isteğin IP adresini görür. Sunucular IP adresini yalnızca istek sınırı için kullanır
   ve saklamaz. İstek kayıtları en fazla yedi gün tutulur. Cloudflare Web Analytics çerez kullanmadan sayfa görüntülemelerini
   sayar.</li>

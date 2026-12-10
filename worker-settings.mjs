@@ -52,9 +52,10 @@ export const observability = {
   issues: { enabled: true },
 };
 // Top-level paths on play.adamwhite.work that are not games or experiments: /proto/ and /lab/ redirect old
-// experiment links (src/worker.mjs), /notes/ and /lab-api/ are other Workers' routes (workers/*/wrangler.jsonc), and
+// experiment links (src/worker.mjs), /notes/ and /lab-api/ are other Workers' routes (workers/*/wrangler.jsonc),
+// /account-api/ is the account Worker's route on pocketpicnic.party only (workers/account/wrangler.jsonc), and
 // /cdn-cgi/ is Cloudflare's, /r is the visit count (src/visit.mjs). An experiment or game slug may not take one; scripts/experiments.mjs checks.
-export const reservedPaths = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul', 'r', 'move'];
+export const reservedPaths = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul', 'r', 'move', 'account-api'];
 // Legacy per-game origins that still route to this Worker. scripts/check-redirects.mjs verifies this list
 // against games.json before every build and deploy.
 export const legacyRoutes = [

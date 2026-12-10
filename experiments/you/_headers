@@ -1,0 +1,8 @@
+# Safety headers (client audit 2026-11-30), lifted under /you/ by scripts/build.mjs. Copied from /today/: no inline script,
+# so scripts come only from this site. The account server (/account-api/) is on this site too, so connect-src 'self'
+# covers it. publickey-credentials-get and -create are left at their default (this origin only).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://play.adamwhite.work wss://pocketpicnic.party https://human.adamwhite.work https://cloudflareinsights.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

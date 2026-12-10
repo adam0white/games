@@ -29,7 +29,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 {
   const listed = new Set(JSON.parse(readFileSync(join(root, 'experiments/kit/games.json'), 'utf8')).games.map(game => game.slug));
   const missing = readdirSync(join(root, 'experiments'), { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && !['kit', 'lab', 'about', 'today', 'experiments'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
+    .filter(entry => entry.isDirectory() && !['kit', 'lab', 'about', 'today', 'experiments', 'you'].includes(entry.name) && existsSync(join(root, 'experiments', entry.name, 'index.html')) && !listed.has(entry.name))
     .map(entry => entry.name);
   assert.deepEqual(missing, [], `add these experiments to experiments/kit/games.json so testers can find them: ${missing.join(', ')}`);
 }

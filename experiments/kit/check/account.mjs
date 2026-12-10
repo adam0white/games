@@ -1,0 +1,253 @@
+// Browser runs of the optional accounts (games bead lab-72tc): /you/, kit/account.js and the account Worker, with real
+// passkeys from Chromium's virtual authenticator (CDP WebAuthn). The site is the real Worker module (createHandler) on
+// the real origin, https://pocketpicnic.party, through Playwright routing, as check/move.mjs does; /account-api/* goes
+// to a local run of workers/account (wrangler dev), so the RP ID and origin are the production ones and the cookie is
+// the browser's own.
+//   cd workers/account && npx wrangler d1 migrations apply games-account --local --persist-to <dir>
+//   npx wrangler dev --port 8790 --ip 127.0.0.1 --persist-to <dir>
+//   PW_CHROMIUM=<playwright dir> ACCOUNT_API=http://127.0.0.1:8790 ACCOUNT_DB=<dir> node experiments/kit/check/account.mjs
+// PW_WEBKIT=<dir> adds WebKit: the guest checks, and the passkey run with Playwright's context.credentials (WebKit has no CDP).
+import { createRequire } from 'node:module';
+import { readFile, readdir } from 'node:fs/promises';
+import { dirname, extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import assert from 'node:assert/strict';
+import { createHandler } from '../../../src/worker.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const SITE = 'https://pocketpicnic.party';
+const API = process.env.ACCOUNT_API ?? 'http://127.0.0.1:8790';
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
+const ASSETS = {
+  async fetch(request) {
+    let path = normalize(decodeURIComponent(new URL(request.url).pathname));
+    if (path.endsWith('/')) path += 'index.html';
+    try { return new Response(await readFile(join(root, 'experiments', path)), { headers: { 'Content-Type': types[extname(path)] ?? 'application/octet-stream' } }); }
+    catch { return new Response('Not found', { status: 404 }); }
+  },
+};
+const env = { ASSETS, VISITS: { writeDataPoint() {} } };
+const handler = createHandler([], [], null);
+
+// Every request of a context: the account server's go to wrangler dev with their own headers (Origin, Cookie), the
+// rest to the site Worker. Requests to /account-api/ are counted per context.
+async function serve(context) {
+  context.accountCalls = [];
+  await context.route(`${SITE}/**`, async route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.pathname.startsWith('/account-api/')) {
+      context.accountCalls.push(`${req.method()} ${url.pathname}`);
+      const headers = await req.allHeaders();
+      // WebKit stores the cookie (context.cookies() has it) but a routed request's headers never show it, so the jar's
+      // cookies for this address are added here, as the network layer would. Chromium shows them itself.
+      if (!headers.cookie) { const jar = await context.cookies(req.url()); if (jar.length) headers.cookie = jar.map(c => `${c.name}=${c.value}`).join('; '); }
+      const res = await fetch(`${API}${url.pathname}`, { method: req.method(), headers, body: ['GET', 'HEAD'].includes(req.method()) ? undefined : req.postDataBuffer() });
+      const out = {}; res.headers.forEach((v, k) => { out[k] = v; });
+      const cookie = res.headers.getSetCookie(); if (cookie.length) out['set-cookie'] = cookie.join('\n');
+      return route.fulfill({ status: res.status, headers: out, body: Buffer.from(await res.arrayBuffer()) });
+    }
+    if (url.pathname.startsWith('/lab-api/') || url.pathname === '/r' || url.pathname.startsWith('/notes/')) return route.fulfill({ status: 404, body: '' });
+    const res = await handler.fetch(new Request(req.url(), { method: req.method(), headers: req.headers() }), env);
+    const headers = Object.fromEntries(res.headers);
+    if (res.status >= 300 && res.status < 400) return route.fulfill({ status: res.status, headers });
+    return route.fulfill({ status: res.status, headers, body: Buffer.from(await res.arrayBuffer()) });
+  });
+  await context.route('https://human.adamwhite.work/**', route => route.fulfill({ status: 204, body: '' }));
+  await context.route('https://static.cloudflareinsights.com/**', route => route.fulfill({ status: 204, body: '' }));
+}
+
+// The local D1 the dev server writes (wrangler --persist-to): row counts per table.
+async function dbCounts() {
+  const dir = join(process.env.ACCOUNT_DB, 'v3/d1/miniflare-D1DatabaseObject');
+  const file = (await readdir(dir)).find(f => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
+  const db = new DatabaseSync(join(dir, file), { readOnly: true });
+  try { return Object.fromEntries(['accounts', 'credentials', 'sessions', 'groups'].map(t => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n])); }
+  finally { db.close(); }
+}
+
+const storage = page => page.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; });
+const idb = (page, name) => page.evaluate(name => new Promise(res => { const o = indexedDB.open(name); o.onsuccess = () => { const db = o.result; if (!db.objectStoreNames.length) { db.close(); return res(null); } const tx = db.transaction('saves'); const r = tx.objectStore('saves').getAll(); r.onsuccess = () => { db.close(); res(r.result); }; }; }), name);
+const settled = page => page.waitForFunction(() => window.youState && !window.youState().busy && window.youState().view !== 'none', null, { timeout: 20000 });
+async function openYou(page) { await page.goto(`${SITE}/you/`, { waitUntil: 'domcontentloaded' }); await settled(page); return page.evaluate(() => window.youState()); }
+
+// Two authenticators: Chromium's own virtual authenticator over CDP (the browser's real WebAuthn code), and Playwright's
+// context.credentials (1.64), which stands in for navigator.credentials inside the page. The second is the only one
+// WebKit has; it checks this site's page code there, not Safari's own passkey code.
+const AUTH = {
+  async cdp(context, page) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('WebAuthn.enable');
+    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+    return {
+      list: async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials.map(c => ({ id: c.credentialId, rpId: c.rpId, resident: c.isResidentCredential, raw: c })),
+      add: async c => cdp.send('WebAuthn.addCredential', { authenticatorId, credential: c.raw }),
+      remove: async c => cdp.send('WebAuthn.removeCredential', { authenticatorId, credentialId: c.id }),
+    };
+  },
+  async playwright(context) {
+    await context.credentials.install();
+    return {
+      list: async () => (await context.credentials.get()).map(c => ({ id: c.id, rpId: c.rpId, resident: true, raw: c })),
+      add: async c => context.credentials.create(c.rpId, c.raw),
+      remove: async c => context.credentials.delete(c.id),
+    };
+  },
+};
+
+async function passkeyRun(name, engine, kind, results) {
+  const browser = await engine.launch();
+  const step = (label, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name} (${kind} authenticator): ${label}`); assert.ok(ok, label); };
+  const errors = [];
+  const device = async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await serve(context);
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(String(e)));
+    if (process.env.CHECK_CONSOLE) page.on('console', m => console.log('console:', m.text()));
+    return { context, page, auth: await AUTH[kind](context, page) };
+  };
+  const seed = (page, entries, db) => page.evaluate(async ([entries, db]) => {
+    for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
+    if (db) await new Promise((res, rej) => { const o = indexedDB.open('small-works-saves-hf4', 1); o.onupgradeneeded = () => o.result.createObjectStore('saves'); o.onsuccess = () => { const tx = o.result.transaction('saves', 'readwrite'); tx.objectStore('saves').put(db, 'slot-1'); tx.oncomplete = () => { o.result.close(); res(); }; tx.onerror = rej; }; });
+  }, [entries, db]);
+  try {
+    // 1. Browser A: a guest with saves opens /you/, sees the guest view and has made no account request; creates an account.
+    const A = await device();
+    await A.page.goto(`${SITE}/kit/i18n.js`);
+    await seed(A.page, { 'lantern-night': '6', 'lantern-bank': '240', 'lantern-start': '1', 'kitchen-save': '{"day":3}', 'kit:music': '0', 'hub:opened': '{"lantern":1}', 'hf-lab-player': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'hf-lab-kit-queue': '[{"g":"vine"}]' }, { cast: 'a', turn: 12 });
+    step('a guest on /you/ sees the guest view', (await openYou(A.page)).view === 'guest');
+    step('a guest made no request to /account-api/', A.context.accountCalls.length === 0);
+    step('a guest has no cookie', (await A.context.cookies()).length === 0);
+    await A.page.click('#create'); await settled(A.page);
+    const a1 = await A.page.evaluate(() => window.youState());
+    step(`A created an account (view ${a1.view}, sent ${a1.last?.sent}, status "${await A.page.textContent('#status')}", calls ${A.context.accountCalls.join(', ')})`, a1.view === 'account' && a1.last.sent.includes('lantern') && a1.last.sent.includes('smallworks'));
+    const cookies = await A.context.cookies();
+    step('A has the session cookie: __Host-acct, HttpOnly, Secure, SameSite=Strict, path /', cookies.length === 1 && cookies[0].name === '__Host-acct' && cookies[0].httpOnly && cookies[0].secure && cookies[0].sameSite === 'Strict' && cookies[0].path === '/');
+    const afterCreate = await dbCounts();
+    step(`the server holds one account, one passkey, one session and A's groups (${JSON.stringify(afterCreate)})`, afterCreate.accounts === 1 && afterCreate.credentials === 1 && afterCreate.sessions === 1 && afterCreate.groups >= 3);
+    step('the page lists the kept games', (await A.page.locator('#games li').count()) >= 3);
+
+    // 2. Browser B, another device: its own small save and a Lantern visit with no play; the same passkey (copied
+    //    between virtual authenticators, as a synced passkey would be). It signs in and A's saves arrive.
+    const B = await device();
+    const credentials = await A.auth.list();
+    step('A\'s passkey is discoverable (resident) and belongs to pocketpicnic.party', credentials.length === 1 && credentials[0].resident && credentials[0].rpId === 'pocketpicnic.party');
+    await B.auth.add(credentials[0]);
+    await B.page.goto(`${SITE}/kit/i18n.js`);
+    await seed(B.page, { 'night-vine:save': '{"day":2}', 'lantern-start': '1', 'lantern-howto-seen': '1', 'hf-lab-player': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' });
+    step('B starts as a guest', (await openYou(B.page)).view === 'guest' && B.context.accountCalls.length === 0);
+    await B.page.click('#signin'); await settled(B.page);
+    const b1 = await B.page.evaluate(() => window.youState());
+    const bs = await storage(B.page);
+    step(`B signed in and took A's games (taken ${b1.last?.taken}, conflicts ${b1.last?.conflicts?.length})`, b1.view === 'account' && b1.last.conflicts.length === 0);
+    step('B has A\'s Lantern night, kitchen save and settings', bs['lantern-night'] === '6' && bs['kitchen-save'] === '{"day":3}' && bs['kit:music'] === '0');
+    step('B has A\'s IndexedDB save', JSON.stringify(await idb(B.page, 'small-works-saves-hf4')) === '[{"cast":"a","turn":12}]');
+    step('B keeps its own lab id and gets no lab queue', bs['hf-lab-player'] === 'b'.repeat(32) && bs['hf-lab-kit-queue'] === undefined);
+    step('B keeps its own game', bs['night-vine:save'] === '{"day":2}');
+
+    // 3. Each plays a different game, then both sync (the root page's quiet sync on A, /you/ on B): no conflict.
+    await A.page.evaluate(() => localStorage.setItem('kitchen-save', '{"day":4}'));
+    await B.page.evaluate(() => localStorage.setItem('night-vine:save', '{"day":3}'));
+    const calls = A.context.accountCalls.length;
+    await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await A.page.waitForFunction(() => JSON.parse(localStorage.getItem('hub:acct') || '{}').groups?.kitchen?.v >= 2, null, { timeout: 15000 });
+    step('the root page synced A quietly (state read, kitchen sent)', A.context.accountCalls.slice(calls).includes('GET /account-api/state'));
+    step('the root page shows one Account link in its footer and nothing else about accounts', (await A.page.locator('.foot a[href="/you/"]').count()) === 1 && (await A.page.locator('a[href="/you/"]').count()) === 1);
+    const b2 = await openYou(B.page);
+    const a2 = await openYou(A.page);
+    step(`different games on each: no conflict (B ${b2.last.conflicts.length}, A ${a2.last.conflicts.length})`, b2.last.conflicts.length === 0 && a2.last.conflicts.length === 0);
+    step('A has B\'s new vine day; B has A\'s new kitchen day', (await storage(A.page))['night-vine:save'] === '{"day":3}' && (await openYou(B.page), (await storage(B.page))['kitchen-save'] === '{"day":4}'));
+
+    // Nothing new on either side, IndexedDB save included: a pass writes nothing.
+    await openYou(A.page); await openYou(B.page);
+    const puts = () => [...A.context.accountCalls, ...B.context.accountCalls].filter(c => c.startsWith('PUT')).length;
+    const p0 = puts();
+    await openYou(A.page); await openYou(B.page); await openYou(A.page);
+    step(`passes with nothing new send nothing (${puts() - p0} PUTs)`, puts() === p0);
+
+    // 4. The same game changed on both: a conflict on the second to sync, both copies intact, each button does what it says.
+    for (const [pick, mine, theirs, want] of [['keep', '11', '9', '11'], ['use', '12', '14', '14']]) {
+      await A.page.evaluate(n => localStorage.setItem('lantern-night', n), theirs);
+      await B.page.evaluate(n => localStorage.setItem('lantern-night', n), mine);
+      await openYou(A.page);
+      const c = await openYou(B.page);
+      step(`${pick}: B sees a Lantern conflict and nothing was overwritten`, c.last.conflicts.map(x => x.slug).join() === 'lantern' && (await storage(B.page))['lantern-night'] === mine);
+      const card = B.page.locator('.conflict[data-slug="lantern"]');
+      step(`${pick}: the conflict card shows both sides`, (await card.locator('.here').textContent()).includes(`night ${mine}`) && (await card.locator('.there').textContent()).includes(`night ${theirs}`));
+      await card.locator(pick === 'keep' ? 'button.keep' : 'button.use').click(); await settled(B.page);
+      step(`${pick}: B has night ${want} and no conflict`, (await storage(B.page))['lantern-night'] === want && (await B.page.evaluate(() => window.youState().last.conflicts.length)) === 0);
+      const a = await openYou(A.page);
+      step(`${pick}: A syncs to night ${want} with no conflict`, (await storage(A.page))['lantern-night'] === want && a.last.conflicts.length === 0);
+    }
+
+    // 5. A second passkey on B, then B signs out: saves stay, the cookie and the record go, and no further request.
+    // The copied passkey is already on B's authenticator, so adding one there is refused, as a passkey manager does.
+    await B.page.click('#add'); await settled(B.page);
+    step('adding a passkey where this account already has one says so', /already has a passkey/.test(await B.page.textContent('#status')));
+    await B.auth.remove(credentials[0]);
+    await B.page.click('#add'); await settled(B.page);
+    step('B added a second passkey', (await B.page.evaluate(() => window.youState().last.passkeys)) === 2);
+    const before = await storage(B.page);
+    await B.page.click('#signout'); await settled(B.page);
+    const after = await storage(B.page);
+    step('sign-out: B is a guest again', (await B.page.evaluate(() => window.youState().view)) === 'guest');
+    step('sign-out: the cookie is gone', (await B.context.cookies()).length === 0);
+    const kept = Object.keys(before).filter(k => k !== 'hub:acct').every(k => after[k] === before[k]) && after['hub:acct'] === undefined;
+    step('sign-out: every save stays, only hub:acct goes', kept);
+    const n = B.context.accountCalls.length;
+    for (const path of ['/', '/you/', '/kitchen/']) { await B.page.goto(`${SITE}${path}`, { waitUntil: 'load' }); await B.page.waitForTimeout(600); }
+    step('after sign-out no page asks the account server', B.context.accountCalls.length === n);
+
+    // 6. A deletes the account: one confirm step, the server is empty, A's saves stay, the passkey opens nothing.
+    await openYou(A.page);
+    const aBefore = await storage(A.page);
+    await A.page.click('#delete');
+    step('delete asks once first', await A.page.isVisible('#confirm'));
+    await A.page.click('#confirmYes'); await settled(A.page);
+    const counts = await dbCounts();
+    step(`delete: the server keeps nothing (${JSON.stringify(counts)})`, counts.accounts === 0 && counts.credentials === 0 && counts.sessions === 0 && counts.groups === 0);
+    const aAfter = await storage(A.page);
+    step('delete: A\'s saves stay', Object.keys(aBefore).filter(k => k !== 'hub:acct').every(k => aAfter[k] === aBefore[k]) && aAfter['hub:acct'] === undefined);
+    step('delete: the cookie is gone', (await A.context.cookies()).length === 0);
+    await A.page.click('#signin'); await settled(A.page);
+    step('delete: the passkey no longer opens an account', (await A.page.evaluate(() => window.youState().view)) === 'guest' && /does not open an account/.test(await A.page.textContent('#status')));
+
+    step(`no page errors (${errors.join(' | ')})`, errors.length === 0);
+    await A.context.close(); await B.context.close();
+  } finally { await browser.close(); }
+}
+
+// A fresh browser on the root page, /you/ and a game: no request to the account server, no cookie, and /you/ shows
+// the guest view (or says plainly that passkeys are missing). On the first host, /you/ points to the second.
+async function guestRun(name, engine, results) {
+  const browser = await engine.launch();
+  const step = (label, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${label}`); assert.ok(ok, label); };
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await serve(context);
+    await context.route('https://play.adamwhite.work/**', async route => { const req = route.request(); const res = await handler.fetch(new Request(req.url(), { headers: req.headers() }), env); return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) }); });
+    const page = await context.newPage();
+    const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    for (const path of ['/', '/you/', '/kitchen/', '/you/?lang=tr']) { await page.goto(`${SITE}${path}`, { waitUntil: 'load' }); await page.waitForTimeout(800); }
+    step('a guest browser asks the account server nothing', context.accountCalls.length === 0);
+    step('a guest browser has no cookie', (await context.cookies()).length === 0);
+    const view = await page.evaluate(() => window.youState().view);
+    step(`/you/ shows the guest view (${view})`, view === 'guest' || view === 'nokeys');
+    step('/you/ in Turkish', (await page.textContent('#create')) === 'Geçiş anahtarıyla hesap oluştur' && (await page.getAttribute('html', 'lang')) === 'tr');
+    await page.goto('https://play.adamwhite.work/you/', { waitUntil: 'load' });
+    step('/you/ on the first host says accounts live on pocketpicnic.party and shows no buttons', (await page.evaluate(() => window.youState().view)) === 'elsewhere' && !(await page.isVisible('#create')) && !(await page.isVisible('#signin')));
+    step(`no page errors (${errors.join(' | ')})`, errors.length === 0);
+  } finally { await browser.close(); }
+}
+
+const results = [];
+let failed = false;
+const load = dir => createRequire(join(resolve(dir), 'x.js'))('playwright');
+try {
+  // Each passkey run starts from an empty account server (it ends by deleting the account it made).
+  if (process.env.PW_CHROMIUM) { const { chromium } = load(process.env.PW_CHROMIUM); await guestRun('chromium', chromium, results); await passkeyRun('chromium', chromium, 'cdp', results); }
+  if (process.env.PW_WEBKIT) { const { webkit } = load(process.env.PW_WEBKIT); await guestRun('webkit', webkit, results); await passkeyRun('webkit', webkit, 'playwright', results); }
+} catch (error) { failed = true; results.push(`FAIL ${error.message}`); }
+console.log(results.join('\n'));
+process.exit(failed ? 1 : 0);

@@ -89,6 +89,9 @@ jobs:
           node --test workers/crumbwar/test/
           # Feedback: tester access, note isolation and the watcher. Under a second.
           node --test workers/feedback/test/
+          # Accounts: passkey ceremonies with a software passkey, sessions, groups and the guards. Under a second; needs
+          # the install (@simplewebauthn/server).
+          node --test workers/account/test/
           # Cinderhill hill room: protocol tests in Node, then a restart test in workerd (wrangler dev). About 30 s.
           node --test workers/cinderhill/test/
       - run: node scripts/build.mjs

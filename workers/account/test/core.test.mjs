@@ -1,0 +1,338 @@
+// The account Worker (games bead lab-72tc), run in Node against the real migration in an in-memory SQLite, with the real
+// WebAuthn verification and a software passkey (authenticator.mjs). Written from the spec before the Worker.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { handle, MAX_BODY, MAX_GROUPS } from '../src/core.mjs';
+import { Authenticator, ORIGIN } from './authenticator.mjs';
+
+const TABLES = ['accounts', 'credentials', 'sessions', 'challenges', 'groups'];
+
+// In-memory D1 with the real migration, and rate limiters that say yes until told otherwise.
+function fakeEnv(extra = {}) {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  const prepare = (sql, args = []) => ({
+    bind: (...next) => prepare(sql, next),
+    first: async () => sqlite.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: sqlite.prepare(sql).all(...args) }),
+    run: async () => { const s = sqlite.prepare(sql); if (/\bRETURNING\b/i.test(sql)) { const rows = s.all(...args); return { results: rows, meta: { changes: rows.length } }; } const info = s.run(...args); return { results: [], meta: { changes: Number(info.changes) } }; },
+  });
+  const limiter = () => { const l = { asked: [], allow: true, limit: async ({ key }) => { l.asked.push(key); return { success: l.allow }; } }; return l; };
+  return {
+    sqlite,
+    DB: { prepare, batch: async statements => { sqlite.exec('BEGIN'); try { const out = []; for (const s of statements) out.push(await s.run()); sqlite.exec('COMMIT'); return out; } catch (e) { sqlite.exec('ROLLBACK'); throw e; } } },
+    CREATE_LIMIT: limiter(), SIGNIN_LIMIT: limiter(),
+    ...extra,
+  };
+}
+const count = (env, table, where = '') => env.sqlite.prepare(`SELECT COUNT(*) AS n FROM "${table}" ${where}`).get().n;
+
+let clock = Date.parse('2026-12-10T12:00:00Z');
+const now = () => clock;
+// A request as the account page sends it: JSON, the site's Origin, the cookie when there is one.
+function call(env, path, { method = 'POST', body, cookie, origin = ORIGIN, type = 'application/json', raw, ip = '203.0.113.7' } = {}) {
+  const headers = { 'CF-Connecting-IP': ip };
+  if (origin !== null) headers.Origin = origin;
+  if (cookie) headers.Cookie = cookie;
+  if (body !== undefined || raw !== undefined) headers['Content-Type'] = type;
+  return handle(new Request(`https://pocketpicnic.party/account-api/${path}`, { method, headers, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) }), env, { now });
+}
+const cookieOf = response => /^(__Host-acct=[^;]*)/.exec(response.headers.get('Set-Cookie') ?? '')?.[1] ?? null;
+
+async function register(env, passkey = new Authenticator(), opts = {}) {
+  const start = await call(env, 'register/options', { body: {} });
+  assert.equal(start.status, 200);
+  assert.equal(start.headers.get('Set-Cookie'), null, 'no cookie before a verified passkey');
+  const { id, options } = await start.json();
+  const done = await call(env, 'register/verify', { body: { id, response: passkey.create(options, opts) } });
+  return { done, cookie: cookieOf(done), passkey, id, options };
+}
+async function signIn(env, passkey, getOpts = {}, callOpts = {}) {
+  const start = await call(env, 'signin/options', { body: {}, ...callOpts });
+  const { id, options } = await start.json();
+  const done = await call(env, 'signin/verify', { body: { id, response: passkey.get(options, getOpts) }, ...callOpts });
+  return { done, cookie: cookieOf(done), id, options };
+}
+const put = (env, cookie, slug, base, body) => call(env, `group/${slug}`, { method: 'PUT', cookie, body: { base, body } });
+
+test('register: discoverable passkey, fixed name, a hardened cookie only after verification, state and groups', async () => {
+  const env = fakeEnv();
+  const { done, cookie, options } = await register(env);
+  assert.equal(done.status, 200);
+  assert.equal(options.rp.id, 'pocketpicnic.party');
+  assert.equal(options.authenticatorSelection.residentKey, 'required');
+  assert.equal(options.authenticatorSelection.requireResidentKey, true);
+  assert.equal(options.authenticatorSelection.userVerification, 'preferred');
+  assert.match(options.user.name, /^Pocket Picnic Party player [A-Za-z0-9]{4}$/);
+  assert.equal(options.user.displayName, options.user.name);
+  const set = done.headers.get('Set-Cookie');
+  for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/', `Max-Age=${90 * 86400}`]) assert.ok(set.includes(part), part);
+  assert.match(cookie, /^__Host-acct=[A-Za-z0-9_-]{43}$/);
+  // Only the hash of the token is stored.
+  const token = cookie.split('=')[1];
+  assert.equal(count(env, 'sessions', `WHERE token_hash = '${token}'`), 0);
+  assert.equal(count(env, 'sessions'), 1);
+  const state = await (await call(env, 'state', { method: 'GET', cookie })).json();
+  assert.deepEqual(state.groups, []);
+  assert.equal(state.passkeys, 1);
+  assert.equal((await put(env, cookie, 'lantern', 0, 'zAAAA')).status, 200);
+  assert.equal((await put(env, cookie, 'site', 0, 'zBBBB')).status, 200);
+  const after = await (await call(env, 'state', { method: 'GET', cookie })).json();
+  assert.deepEqual(after.groups.map(g => [g.slug, g.version]), [['lantern', 1], ['site', 1]]);
+  const got = await (await call(env, 'group/lantern', { method: 'GET', cookie })).json();
+  assert.equal(got.body, 'zAAAA'); assert.equal(got.version, 1);
+  assert.equal((await call(env, 'group/vine', { method: 'GET', cookie })).status, 404);
+});
+
+test('a replayed, expired or wrong-kind challenge is refused', async () => {
+  const env = fakeEnv();
+  const passkey = new Authenticator();
+  const start = await (await call(env, 'register/options', { body: {} })).json();
+  const response = passkey.create(start.options);
+  assert.equal((await call(env, 'register/verify', { body: { id: start.id, response } })).status, 200);
+  const again = await call(env, 'register/verify', { body: { id: start.id, response } });
+  assert.equal(again.status, 400, 'a used registration challenge');
+  assert.equal(count(env, 'accounts'), 1);
+  // Sign-in: the same assertion twice.
+  const s = await (await call(env, 'signin/options', { body: {} })).json();
+  const assertion = passkey.get(s.options);
+  assert.equal((await call(env, 'signin/verify', { body: { id: s.id, response: assertion } })).status, 200);
+  assert.equal((await call(env, 'signin/verify', { body: { id: s.id, response: assertion } })).status, 400, 'a used sign-in challenge');
+  // A sign-in challenge offered to registration, and the other way round.
+  const s2 = await (await call(env, 'signin/options', { body: {} })).json();
+  assert.equal((await call(env, 'register/verify', { body: { id: s2.id, response: new Authenticator().create({ challenge: s2.options.challenge, rp: { id: 'pocketpicnic.party' } }) } })).status, 400);
+  const r2 = await (await call(env, 'register/options', { body: {} })).json();
+  assert.equal((await call(env, 'signin/verify', { body: { id: r2.id, response: passkey.get({ challenge: r2.options.challenge }) } })).status, 400);
+  // Five minutes and a second later.
+  const s3 = await (await call(env, 'signin/options', { body: {} })).json();
+  clock += 5 * 60_000 + 1000;
+  assert.equal((await call(env, 'signin/verify', { body: { id: s3.id, response: passkey.get(s3.options) } })).status, 400, 'an expired challenge');
+  // A response signed for another challenge.
+  const s4 = await (await call(env, 'signin/options', { body: {} })).json();
+  assert.equal((await call(env, 'signin/verify', { body: { id: s4.id, response: passkey.get(s4.options, { challenge: s2.options.challenge }) } })).status, 401);
+});
+
+test('every state-changing request needs JSON and the exact Origin; a cross-site form POST does nothing', async () => {
+  const env = fakeEnv();
+  const { cookie } = await register(env);
+  const cases = [
+    { origin: 'https://evil.example' },
+    { origin: null },
+    { origin: 'https://play.adamwhite.work' }, // accounts live on pocketpicnic.party only
+    { origin: 'http://pocketpicnic.party' },
+    { origin: 'https://pocketpicnic.party.evil.example' },
+    { origin: 'null' },
+    { type: 'text/plain' },
+    { type: 'application/x-www-form-urlencoded', raw: 'base=0&body=x', origin: 'https://evil.example' },
+    { type: 'multipart/form-data; boundary=x', raw: '--x--', origin: 'https://evil.example' },
+  ];
+  for (const opts of cases) {
+    for (const [path, method] of [['register/options', 'POST'], ['signin/options', 'POST'], ['signout', 'POST'], ['delete', 'POST'], ['group/lantern', 'PUT'], ['passkey/options', 'POST']]) {
+      const response = await call(env, path, { method, cookie, body: { base: 0, body: 'zX' }, ...opts });
+      assert.equal(response.status, 403, `${method} ${path} ${JSON.stringify(opts)}`);
+    }
+  }
+  assert.equal(count(env, 'groups'), 0);
+  assert.equal(count(env, 'sessions'), 1, 'the session survived');
+  assert.equal(count(env, 'challenges'), 1, 'only the registration challenge was made');
+  // A passkey made on another origin, sent with the right header, fails verification.
+  const start = await (await call(env, 'register/options', { body: {} })).json();
+  assert.equal((await call(env, 'register/verify', { body: { id: start.id, response: new Authenticator().create(start.options, { origin: 'https://evil.example' }) } })).status, 400);
+  const rp = await (await call(env, 'register/options', { body: {} })).json();
+  assert.equal((await call(env, 'register/verify', { body: { id: rp.id, response: new Authenticator().create(rp.options, { rpId: 'evil.example' }) } })).status, 400);
+  assert.equal(count(env, 'accounts'), 1);
+});
+
+test('one session cannot read or write another account\'s groups', async () => {
+  const env = fakeEnv();
+  const a = await register(env), b = await register(env);
+  assert.equal((await put(env, b.cookie, 'lantern', 0, 'zBEE')).status, 200);
+  assert.equal((await call(env, 'group/lantern', { method: 'GET', cookie: a.cookie })).status, 404, 'A sees no lantern group');
+  assert.equal((await put(env, a.cookie, 'lantern', 1, 'zAAA')).status, 409, 'A\'s write is against A\'s own (missing) row');
+  assert.equal((await put(env, a.cookie, 'lantern', 0, 'zAAA')).status, 200);
+  const bRow = env.sqlite.prepare('SELECT body, version FROM "groups" WHERE body = ?').get('zBEE');
+  assert.deepEqual({ ...bRow }, { body: 'zBEE', version: 1 });
+  assert.equal((await (await call(env, 'group/lantern', { method: 'GET', cookie: b.cookie })).json()).body, 'zBEE');
+  assert.deepEqual((await (await call(env, 'state', { method: 'GET', cookie: a.cookie })).json()).groups.map(g => g.slug), ['lantern']);
+  // No session, a made-up token, a malformed cookie.
+  for (const cookie of [undefined, '__Host-acct=' + 'A'.repeat(43), '__Host-acct=../../x', 'acct=' + a.cookie.split('=')[1]]) {
+    assert.equal((await call(env, 'state', { method: 'GET', cookie })).status, 401, String(cookie));
+    assert.equal((await put(env, cookie, 'lantern', 1, 'zZZ')).status, 401, String(cookie));
+  }
+});
+
+test('an expired session is refused and removed', async () => {
+  const env = fakeEnv();
+  const { cookie } = await register(env);
+  clock += 90 * 86400_000 + 1000;
+  assert.equal((await call(env, 'state', { method: 'GET', cookie })).status, 401);
+  assert.equal(count(env, 'sessions'), 0);
+});
+
+test('bodies over the cap, bad slugs, too many groups and bad versions are refused', async () => {
+  const env = fakeEnv();
+  const { cookie } = await register(env);
+  const big = 'z' + 'A'.repeat(MAX_BODY);
+  const over = await put(env, cookie, 'exile', 0, big);
+  assert.equal(over.status, 413);
+  assert.equal((await over.json()).error, 'too large');
+  assert.equal((await put(env, cookie, 'exile', 0, 'z' + 'A'.repeat(MAX_BODY - 1))).status, 200, 'exactly the cap is kept');
+  for (const slug of ['Lantern', 'lan_tern', 'a'.repeat(41), '%2e%2e', 'lantern%2Fx', '', 'lantern/x']) assert.notEqual((await put(env, cookie, slug, 0, 'zA')).status, 200, slug);
+  assert.equal((await put(env, cookie, 'Lantern', 0, 'zA')).status, 400);
+  assert.equal((await put(env, cookie, 'a'.repeat(40), 0, 'zA')).status, 200);
+  for (const base of [-1, 1.5, '1', null]) assert.equal((await put(env, cookie, 'vine', base, 'zA')).status, 400, String(base));
+  for (const body of ['', 'xAAA', 'z+/=', 7, null]) assert.equal((await put(env, cookie, 'vine', 0, body)).status, 400, String(body));
+  for (let i = count(env, 'groups'); i < MAX_GROUPS; i++) assert.equal((await put(env, cookie, `g${i}`, 0, 'zA')).status, 200);
+  const extra = await put(env, cookie, 'one-too-many', 0, 'zA');
+  assert.equal(extra.status, 409);
+  assert.equal((await extra.json()).error, 'too many groups');
+  assert.equal(count(env, 'groups'), MAX_GROUPS);
+});
+
+test('a write against an old version gets 409 with the current one; the previous body is kept', async () => {
+  const env = fakeEnv();
+  const { cookie } = await register(env);
+  assert.equal((await put(env, cookie, 'vine', 0, 'zONE')).status, 200);
+  const two = await put(env, cookie, 'vine', 1, 'zTWO');
+  assert.deepEqual(await two.json(), { ok: true, version: 2 });
+  for (const base of [0, 1, 3]) {
+    const conflict = await put(env, cookie, 'vine', base, 'zLOST');
+    assert.equal(conflict.status, 409, String(base));
+    assert.equal((await conflict.json()).version, 2);
+  }
+  const row = env.sqlite.prepare('SELECT body, prev_body, version FROM "groups"').get();
+  assert.deepEqual({ ...row }, { body: 'zTWO', prev_body: 'zONE', version: 2 });
+});
+
+test('sign-out ends the session and clears the cookie; sign-in rotates the token', async () => {
+  const env = fakeEnv();
+  const { cookie, passkey } = await register(env);
+  const again = await signIn(env, passkey, {}, { cookie });
+  assert.equal(again.done.status, 200);
+  assert.notEqual(again.cookie, cookie, 'a new token');
+  assert.equal((await call(env, 'state', { method: 'GET', cookie })).status, 401, 'the old token ended with the sign-in');
+  const out = await call(env, 'signout', { body: {}, cookie: again.cookie });
+  assert.equal(out.status, 200);
+  assert.match(out.headers.get('Set-Cookie'), /^__Host-acct=; .*Max-Age=0/);
+  assert.equal((await call(env, 'state', { method: 'GET', cookie: again.cookie })).status, 401);
+  assert.equal(count(env, 'sessions'), 0);
+  assert.equal(count(env, 'accounts'), 1, 'signing out deletes nothing else');
+});
+
+test('delete removes every row of the account in every table, and nothing of another account', async () => {
+  const env = fakeEnv();
+  const keep = await register(env);
+  await put(env, keep.cookie, 'lantern', 0, 'zKEEP');
+  const gone = await register(env);
+  await put(env, gone.cookie, 'lantern', 0, 'zGONE'); await put(env, gone.cookie, 'site', 0, 'zGONE');
+  // A second passkey and an open challenge for it.
+  const add = await (await call(env, 'passkey/options', { body: {}, cookie: gone.cookie })).json();
+  assert.equal((await call(env, 'passkey/verify', { body: { id: add.id, response: gone.passkey.create(add.options) }, cookie: gone.cookie })).status, 200);
+  await call(env, 'passkey/options', { body: {}, cookie: gone.cookie });
+  const response = await call(env, 'delete', { body: {}, cookie: gone.cookie });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('Set-Cookie'), /Max-Age=0/);
+  const kept = env.sqlite.prepare('SELECT id FROM accounts').get().id;
+  for (const table of TABLES) {
+    const column = table === 'accounts' ? 'id' : 'account_id';
+    assert.equal(count(env, table, `WHERE ${column} IS NOT NULL AND ${column} != '${kept}'`), 0, `${table} has no row of the deleted account`);
+  }
+  // What is left is the other account's: its account, passkey, session, registration challenge and group.
+  assert.deepEqual(Object.fromEntries(TABLES.map(t => [t, count(env, t)])), { accounts: 1, credentials: 1, sessions: 1, challenges: 1, groups: 1 });
+  assert.equal((await (await call(env, 'group/lantern', { method: 'GET', cookie: keep.cookie })).json()).body, 'zKEEP');
+  assert.equal((await call(env, 'state', { method: 'GET', cookie: gone.cookie })).status, 401);
+  assert.equal((await signIn(env, gone.passkey)).done.status, 401, 'the passkey no longer opens anything');
+});
+
+test('a signature counter that goes backwards is refused and the stored counter stays', async () => {
+  const env = fakeEnv();
+  const { passkey } = await register(env);
+  assert.equal((await signIn(env, passkey, { counter: 5 })).done.status, 200);
+  assert.equal(env.sqlite.prepare('SELECT counter FROM credentials').get().counter, 5);
+  for (const counter of [5, 4]) assert.equal((await signIn(env, passkey, { counter })).done.status, 401, String(counter));
+  assert.equal(env.sqlite.prepare('SELECT counter FROM credentials').get().counter, 5);
+  assert.equal((await signIn(env, passkey, { counter: 6 })).done.status, 200);
+  // A passkey that always sends 0 (Apple's, Google's) keeps working.
+  const zero = await register(env);
+  for (let i = 0; i < 3; i++) assert.equal((await signIn(env, zero.passkey, { counter: 0 })).done.status, 200);
+});
+
+test('account creation and sign-in attempts are rate limited per address (an IPv6 /64 counts as one)', async () => {
+  const env = fakeEnv();
+  const { passkey } = await register(env);
+  env.CREATE_LIMIT.allow = false; env.SIGNIN_LIMIT.allow = false;
+  assert.equal((await call(env, 'register/options', { body: {} })).status, 429);
+  assert.equal((await call(env, 'signin/options', { body: {} })).status, 429);
+  env.SIGNIN_LIMIT.allow = true;
+  const s = await (await call(env, 'signin/options', { body: {} })).json();
+  env.SIGNIN_LIMIT.allow = false;
+  assert.equal((await call(env, 'signin/verify', { body: { id: s.id, response: passkey.get(s.options) } })).status, 429);
+  await call(env, 'signin/options', { body: {}, ip: '2001:db8:1:2:aaaa::1' });
+  await call(env, 'signin/options', { body: {}, ip: '2001:db8:1:2:bbbb::9' });
+  const keys = env.SIGNIN_LIMIT.asked.slice(-2);
+  assert.equal(keys[0], keys[1]);
+  assert.ok(env.CREATE_LIMIT.asked.every(k => k.startsWith('create:')) && env.SIGNIN_LIMIT.asked.every(k => k.startsWith('signin:')));
+  assert.equal(count(env, 'accounts'), 1);
+});
+
+test('a second passkey: only while signed in, bound to that account, and it signs in to the same account', async () => {
+  const env = fakeEnv();
+  const { cookie, passkey } = await register(env);
+  assert.equal((await call(env, 'passkey/options', { body: {} })).status, 401);
+  const add = await (await call(env, 'passkey/options', { body: {}, cookie })).json();
+  assert.equal(add.options.excludeCredentials.length, 1);
+  const other = await register(env);
+  // Another account's session cannot finish this account's ceremony.
+  assert.equal((await call(env, 'passkey/verify', { body: { id: add.id, response: new Authenticator().create(add.options) }, cookie: other.cookie })).status, 400);
+  const second = new Authenticator();
+  const add2 = await (await call(env, 'passkey/options', { body: {}, cookie })).json();
+  assert.equal((await call(env, 'passkey/verify', { body: { id: add2.id, response: second.create(add2.options) }, cookie })).status, 200);
+  assert.equal((await (await call(env, 'state', { method: 'GET', cookie })).json()).passkeys, 2);
+  await put(env, cookie, 'vine', 0, 'zMINE');
+  const viaSecond = await signIn(env, second);
+  assert.equal((await (await call(env, 'group/vine', { method: 'GET', cookie: viaSecond.cookie })).json()).body, 'zMINE');
+  assert.ok(passkey);
+});
+
+test('nothing it logs holds a body, token, credential id or account id', async () => {
+  const env = fakeEnv();
+  const logged = [];
+  const saved = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+  for (const k of Object.keys(saved)) console[k] = (...a) => logged.push(a.map(x => (x instanceof Error ? `${x.message} ${x.stack}` : typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
+  try {
+    const { cookie, passkey } = await register(env);
+    await put(env, cookie, 'vine', 0, 'zSECRETBODY');
+    await signIn(env, passkey, { counter: 0 });
+    // A failing database makes the Worker report the error.
+    const broken = { ...env, DB: { prepare: () => { throw new Error('database down'); }, batch: () => { throw new Error('database down'); } } };
+    assert.equal((await call(broken, 'state', { method: 'GET', cookie })).status, 500);
+    const secrets = [cookie.split('=')[1], passkey.credentials[0].id, env.sqlite.prepare('SELECT id FROM accounts').get().id, 'SECRETBODY'];
+    assert.ok(logged.length >= 1, 'the failure was reported');
+    for (const line of logged) for (const secret of secrets) assert.ok(!line.includes(secret), `logged: ${line}`);
+  } finally { Object.assign(console, saved); }
+});
+
+test('a localhost origin works only under the dev variable, with the localhost RP ID', async () => {
+  const dev = 'http://localhost:8790';
+  const env = fakeEnv();
+  assert.equal((await call(env, 'register/options', { body: {}, origin: dev })).status, 403);
+  const devEnv = fakeEnv({ DEV_ORIGIN: dev });
+  const start = await (await call(devEnv, 'register/options', { body: {}, origin: dev })).json();
+  assert.equal(start.options.rp.id, 'localhost');
+  const done = await call(devEnv, 'register/verify', { origin: dev, body: { id: start.id, response: new Authenticator().create(start.options, { origin: dev, rpId: 'localhost' }) } });
+  assert.equal(done.status, 200);
+  // A dev variable that is not a localhost origin is ignored.
+  const bad = fakeEnv({ DEV_ORIGIN: 'https://evil.example' });
+  assert.equal((await call(bad, 'register/options', { body: {}, origin: 'https://evil.example' })).status, 403);
+});
+
+test('the Worker config: one route on pocketpicnic.party, no dev variable, D1 and both limiters, observability on', () => {
+  const text = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  const patterns = [...text.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(patterns, ['pocketpicnic.party/account-api/*']);
+  assert.ok(!text.includes('play.adamwhite.work'), 'never on the first host');
+  assert.ok(!/DEV_ORIGIN/.test(text.replace(/\/\/.*$/gm, '')), 'the dev origin is never set in the deployed config');
+  for (const name of ['"binding": "DB"', '"name": "CREATE_LIMIT"', '"name": "SIGNIN_LIMIT"', '"migrations_dir": "./migrations"']) assert.ok(text.includes(name), name);
+});

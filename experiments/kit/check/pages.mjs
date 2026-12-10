@@ -745,6 +745,40 @@ export const pageRuns = {
     assert.equal(page.url(), base + '/?lang=tr&src=friend', 'the redirect keeps the query');
     assert.equal(await page.textContent('h1'), TITLE.tr, 'the destination uses the requested language');
   },
+  // The optional account page (2026-12-09, lab-72tc; experiments/you/). A guest sees two short paragraphs and two buttons,
+  // and the page asks the account server nothing (a request would be a 404 here, a page error). Turkish, the phone
+  // layout, a browser with no passkeys, and the root page's one footer link. Passkey runs: check/account.mjs.
+  async you(page, { base, until }) {
+    const requests = []; page.on('request', r => { if (new URL(r.url()).pathname.startsWith('/account-api/')) requests.push(r.url()); });
+    const view = () => page.evaluate(() => window.youState?.().view);
+    await page.goto(`${base}/you/?lang=en`); await until(page, () => window.youState?.().view === 'guest', 'the guest view');
+    assert.equal(await page.isVisible('#account'), false);
+    for (const id of ['#create', '#signin']) {
+      const box = await page.locator(id).boundingBox();
+      assert.ok(box && box.height >= 44, `${id} is at least 44 px tall`);
+    }
+    assert.equal(await page.textContent('#create'), 'Create a passkey account');
+    assert.match(await page.textContent('#guest'), /works without an account/);
+    assert.match(await page.textContent('#guest'), /Haul's and Crumbwar's ladders are separate/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing wider than the phone');
+    await page.goto(`${base}/you/?lang=tr`); await until(page, () => window.youState?.().view === 'guest', 'the guest view in Turkish');
+    assert.equal(await page.textContent('#signin'), 'Geçiş anahtarıyla gir');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Turkish fits too');
+    // The root page: one footer link, in both languages, and a stray record on a host that is not the account host does nothing.
+    await page.goto(`${base}/?lang=en`); await page.waitForSelector('#main a.card');
+    assert.deepEqual(await page.$$eval('a[href="/you/"]', a => a.map(e => [e.closest('.foot') !== null, e.textContent])), [[true, 'Account']]);
+    await page.evaluate(() => localStorage.setItem('hub:acct', '{"groups":{}}'));
+    await page.goto(`${base}/?lang=tr`); await page.waitForSelector('#main a.card');
+    assert.equal(await page.textContent('.foot a[href="/you/"]'), 'Hesap');
+    await page.evaluate(() => localStorage.removeItem('hub:acct'));
+    // No passkeys in this browser: the page says so and shows nothing else.
+    await page.addInitScript(() => { delete window.PublicKeyCredential; });
+    await page.goto(`${base}/you/?lang=en`); await until(page, () => window.youState?.().view === 'nokeys', 'the no-passkeys view');
+    assert.equal(await page.isVisible('#create'), false); assert.equal(await page.isVisible('#signin'), false);
+    assert.equal(await view(), 'nokeys');
+    assert.deepEqual(requests, [], 'no request to the account server');
+    assert.deepEqual(await page.context().cookies(), [], 'no cookie');
+  },
   // The root page remembers this browser, with no account (2026-12-09, lab-72tc; experiments/all/played.js). A first visit
   // is the page as before. A return shows the games played (most recent first, a pressed card first of all), the Today
   // link's count of dailies done, and one line for what is new since the last visit. Back from a game redraws it, in
