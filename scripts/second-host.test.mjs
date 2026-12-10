@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createHandler } from '../src/worker.mjs';
 import { secondHostHeaders } from './lib.mjs';
 import { first } from './worker-first-match.mjs';
-import { notesPaths, playOnlyPaths, secondHost, secondHostNoindex, secondHostRoutes, siteHosts } from '../worker-settings.mjs';
+import { notesPaths, playOnlyPaths, reservedPaths, secondHost, secondHostNoindex, secondHostRoutes, siteHosts } from '../worker-settings.mjs';
 
 const SECOND = 'https://pocketpicnic.party', PLAY = 'https://play.adamwhite.work';
 const handler = createHandler([]);
@@ -114,4 +114,23 @@ test('the static files on the second host get noindex from one host rule in dist
   assert.deepEqual(secondHostHeaders(), ['https://pocketpicnic.party/*\n  X-Robots-Tag: noindex\n']);
   assert.deepEqual(secondHostHeaders(false), []);
   assert.match(readFileSync('scripts/build.mjs', 'utf8'), /headers\.push\(\.\.\.secondHostHeaders\(\)\);\n(?:\/\/[^\n]*\n)*if \(headers\.length\) writeFileSync\('dist\/_headers'/);
+});
+
+test('/account-api/ is the account Worker\'s route on the second host only, a reserved path, and never the site\'s', async () => {
+  const workers = new URL('../workers/', import.meta.url);
+  const routes = readdirSync(workers, { withFileTypes: true }).filter(e => e.isDirectory()).flatMap(e => {
+    let text; try { text = readFileSync(new URL(`${e.name}/wrangler.jsonc`, workers), 'utf8'); } catch { return []; }
+    return [...text.matchAll(/"pattern"\s*:\s*"([^"]+)"/g)].map(m => [e.name, m[1]]);
+  });
+  assert.deepEqual(routes.filter(([, r]) => r.includes('account-api')), [['account', 'pocketpicnic.party/account-api/*']], 'accounts live on pocketpicnic.party alone (a passkey belongs to one site)');
+  // Every route another Worker has on the second host is a reserved path, so no experiment or game can take its name.
+  for (const [, route] of routes.filter(([, r]) => r.startsWith(`${secondHost}/`))) assert.ok(reservedPaths.includes(route.slice(secondHost.length + 1).split(/[/*]/)[0]), route);
+  assert.ok(!secondHostRoutes.includes('account-api') && !playOnlyPaths.includes('account-api') && !notesPaths.includes('account-api'), 'not a route on the first host, not guarded there');
+  // In production the account Worker's route runs before the site's custom domain. Should a request reach the site Worker,
+  // it is only passed to the static files (where nothing lives), never redirected or answered with a page.
+  for (const host of [SECOND, PLAY]) for (const path of ['/account-api/state', '/account-api/group/lantern']) {
+    const response = await get(`${host}${path}`);
+    assert.equal(response.headers.get('X-Asked'), path, `${host}${path}`);
+    assert.equal(response.headers.get('Location'), null, `${host}${path}`);
+  }
 });

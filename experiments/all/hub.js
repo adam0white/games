@@ -59,7 +59,7 @@ const W = words({
     small: 'Small games', smallLine: '{n} short games, a few minutes each.', smallOne: 'One short game, a few minutes long.',
     story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', chapters7: 'Seven chapters', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
-    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
+    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)', account: 'Account', accountWaiting: 'Account: newer saves waiting', accountChoice: 'Account: a choice is waiting',
     cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row', newSince: 'New:', newMore: '+{n} more',
     langTo: 'Türkçe', langCode: 'TR', langAria: 'Türkçe: sayfayı Türkçe göster',
   },
@@ -74,7 +74,7 @@ const W = words({
     small: 'Küçük oyunlar', smallLine: '{n} kısa oyun, her biri birkaç dakika.', smallOne: 'Birkaç dakikalık bir kısa oyun.',
     story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', chapters7: 'Yedi bölüm', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
-    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
+    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)', account: 'Hesap', accountWaiting: 'Hesap: yeni kayıtlar bekliyor', accountChoice: 'Hesap: bir seçim bekliyor', // 'Hesap' (account) and these lines: not read by a native speaker
     // The Continue row and the line about what is new (2026-12-09): this Turkish has not been read by a native speaker.
     cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste', newSince: 'Yeni:', newMore: '+{n} daha',
     langTo: 'English', langCode: 'EN', langAria: 'English: show the page in English',
@@ -580,3 +580,23 @@ addEventListener('pageshow', e => {
 });
 // For the checks: what the page is showing.
 window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), cont: [...document.querySelectorAll('#cont a')].map(a => a.dataset.slug), news: $('news')?.hidden === false ? $('news').textContent : null, visit: { ...visit } });
+
+// The optional account (games bead lab-72tc). Only a browser that signed in on /you/ has hub:acct; a guest loads nothing
+// more and makes no request. A signed-in browser sends its changed saves on load and when the page is put away; it never
+// writes the account's copy here (a game tab left open would write its old state back over it): when the account has
+// newer saves, or a game needs the player to pick, the footer link says so and /you/ does it. Failures are silent here
+// (the account page shows them). The send on the way out is best effort: the next load finishes it.
+// The footer link ships hidden until the account Worker is live; a browser that already has an account shows it.
+let accountSync = null;
+try {
+  if (localStorage.getItem('hub:acct') !== null && location.hostname === 'pocketpicnic.party') {
+    const span = document.querySelector('.foot .acct'); if (span) span.hidden = false;
+    const link = document.querySelector('.foot a[href="/you/"]');
+    const label = key => { link.dataset.i18n = key; link.textContent = W.t(key); };
+    const waiting = result => { if (!link) return; if (result?.choices?.length) label('accountChoice'); else if (result?.waiting?.length) label('accountWaiting'); };
+    const quiet = away => { accountSync ??= import('/kit/account.js').then(a => a.syncAccount({ keepalive: away, sendOnly: true })).then(r => { if (!away) waiting(r); }).catch(() => {}).finally(() => { accountSync = null; }); };
+    quiet(false);
+    addEventListener('pagehide', () => quiet(true));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) quiet(true); });
+  }
+} catch { /* storage blocked: no account here */ }

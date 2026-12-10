@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14">
+<meta name="description" content="An optional passkey account that keeps your saves and settings for another device.">
+<title>Your account · Pocket Picnic Party</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/all/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
+<link rel="stylesheet" href="/all/hub.css">
+<link rel="stylesheet" href="/you/you.css">
+</head>
+<body class="you-page">
+<header class="top">
+  <div class="title">
+    <p class="brand">Pocket Picnic Party</p>
+    <h1 data-i18n="title">Your account</h1>
+  </div>
+  <button type="button" id="lang" class="lang" hidden></button>
+</header>
+<main>
+  <p class="back"><a href="/" data-i18n="back">← All games</a></p>
+
+  <!-- Exactly one of these sections is shown (you.js). -->
+  <section id="elsewhere" hidden>
+    <p data-i18n="elsewhere">Accounts live on pocketpicnic.party. Your games here work the same without one.</p>
+    <p><a id="there" href="https://pocketpicnic.party/you/">pocketpicnic.party/you/</a></p>
+  </section>
+
+  <section id="nokeys" hidden>
+    <p data-i18n="noKeys">This browser cannot make or use passkeys, so it cannot have an account. Everything else works the same: your saves and settings stay in this browser.</p>
+  </section>
+
+  <section id="guest" hidden>
+    <p data-i18n="guest1">Everything here works without an account. Your saves and settings stay in this browser on this device, as they always have.</p>
+    <p data-i18n="guest2">An account keeps a copy of them, so the same saves and settings are there on another device or after you clear this browser. You sign in with a passkey: no email, no password.</p>
+    <div class="actions">
+      <button type="button" id="create" class="primary" data-i18n="create">Create a passkey account</button>
+      <button type="button" id="signin" data-i18n="signin">Sign in with a passkey</button>
+    </div>
+    <h2 data-i18n="storedHead">What an account keeps</h2>
+    <ul class="facts">
+      <li data-i18n="stored1">Each game's saves and settings from this browser, and the site's own settings (such as language and music). That includes which games you opened, your results list on the small games' home, and the friends' clubs you joined (their codes and your member keys).</li>
+      <li data-i18n="stored2">Your passkey's public key. The passkey itself stays on your device or in your passkey manager.</li>
+      <li data-i18n="stored3">No email and no name, unless a game's save holds a name you typed in that game.</li>
+      <li data-i18n="stored4">Not the lab's play records or this browser's play-record id: those stay with this device.</li>
+      <li data-i18n="unityNote">Unity games' saved files (Exile) are not kept in an account; they stay in the browser that saved them.</li>
+      <li data-i18n="ladders">Haul's and Crumbwar's ladders are separate and not part of an account.</li>
+      <li data-i18n="lost">Signing out or losing a passkey never removes saves from this device. Bringing your account's saves in replaces that game's save here, and only when you choose.</li>
+    </ul>
+    <p class="quiet"><a href="/about/#privacy" data-i18n="privacy">Privacy</a></p>
+  </section>
+
+  <section id="account" hidden>
+    <p id="summary" class="lead"></p>
+    <div id="waiting" class="waiting" hidden>
+      <p id="waitingNames"></p>
+      <p class="quiet" data-i18n="closeTabs">Close any other tabs of these games first, or they may save over what you bring in.</p>
+      <div class="actions"><button type="button" id="bring" class="primary" data-i18n="bring">Bring them in</button></div>
+    </div>
+    <p id="choices" class="quiet" hidden></p>
+    <div id="conflicts"></div>
+    <p id="openFirst" class="quiet" hidden></p>
+    <p id="differs" class="quiet" hidden></p>
+    <h2 data-i18n="gamesHead">Kept in your account</h2>
+    <ul id="games" class="games"></ul>
+    <p id="big" class="quiet" hidden></p>
+    <p id="full" class="quiet" hidden></p>
+    <p id="unity" class="quiet" hidden data-i18n="unity">Not kept in your account: Unity games' saved files (Exile). They stay in this browser.</p>
+    <h2 data-i18n="keysHead">Your passkeys</h2>
+    <ul id="keys" class="games"></ul>
+    <div class="actions">
+      <button type="button" id="add" data-i18n="add">Add another passkey</button>
+      <button type="button" id="signout" data-i18n="signout">Sign out</button>
+      <button type="button" id="delete" class="danger" data-i18n="delete">Delete my account</button>
+    </div>
+    <p class="quiet" data-i18n="signoutNote">Signing out or deleting the account leaves this device's saves as they are.</p>
+    <div id="confirm" class="confirm" hidden>
+      <p data-i18n="confirmText">Delete the account and every save it keeps? This cannot be undone. This device's saves stay.</p>
+      <div class="actions">
+        <button type="button" id="confirmYes" class="danger" data-i18n="confirmYes">Yes, delete it</button>
+        <button type="button" id="confirmNo" data-i18n="confirmNo">Keep my account</button>
+      </div>
+    </div>
+  </section>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+</main>
+<script type="module" src="/you/you.js"></script>
+</body>
+</html>

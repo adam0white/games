@@ -1,0 +1,40 @@
+{
+  // Optional passkey accounts (games bead lab-72tc; owner decision 2026-12-09). Started from
+  // workers/observability/template.wrangler.jsonc. A separate Worker so games-static keeps no server bindings. Its route
+  // is more specific than the games-static custom domain, so it runs first on /account-api/*. Only on pocketpicnic.party:
+  // a passkey belongs to one site (its RP ID), and the first host is the old address. No secrets.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "games-account",
+  "account_id": "a20259cba74e506296745f9c67c1f3bc",
+  "main": "./src/index.mjs",
+  "compatibility_date": "2026-11-05",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "pocketpicnic.party/account-api/*", "zone_name": "pocketpicnic.party" }],
+  // Accounts, passkeys' public keys, sessions (token hashes), ceremonies and each game's saved body. Create it with
+  // `wrangler d1 create games-account` and put the id it prints here before the first deploy (README.md).
+  "d1_databases": [{ "binding": "DB", "database_name": "games-account", "database_id": "6d54f004-37c4-47d0-b17c-44be0bba040b", "migrations_dir": "./migrations" }],
+  // Per address (an IPv6 /64 counts as one, as in workers/lab-ai), per minute: finished registrations (CREATE; the
+  // daily cap of three accounts an address is kept in D1, src/core.mjs MAX_NEW_PER_ADDRESS, because these counts are
+  // per Cloudflare location and approximate), ceremony starts and sign-in attempts (SIGNIN, keys options: and signin:),
+  // and writes of saves (WRITE, per address and per account tag; a first sync sends every group at once, at most
+  // MAX_GROUPS = 120, so the limit is above that). These keys are never stored.
+  "ratelimits": [
+    { "name": "CREATE_LIMIT", "namespace_id": "4201", "simple": { "limit": 6, "period": 60 } },
+    { "name": "SIGNIN_LIMIT", "namespace_id": "4202", "simple": { "limit": 20, "period": 60 } },
+    { "name": "WRITE_LIMIT", "namespace_id": "4203", "simple": { "limit": 200, "period": 60 } }
+  ],
+  // Just after midnight UTC: the past day's per-address account counts and their key are deleted (src/core.mjs sweep).
+  "triggers": { "crons": ["5 0 * * *"] },
+  // Readable stack traces in Issues.
+  "upload_source_maps": true,
+  // Logs, traces and Issues (owner decision, 2026-11-24; workers/OBSERVABILITY.md). The code logs no body, token,
+  // credential id or account id. Cloudflare masks the Cookie header in invocation logs.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 1 },
+    "issues": { "enabled": true }
+  }
+}
