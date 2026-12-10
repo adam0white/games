@@ -331,8 +331,8 @@ async function guestRun(name, engine, results) {
     const view = await page.evaluate(() => window.youState().view);
     step(`/you/ shows the guest view (${view})`, view === 'guest' || view === 'nokeys');
     step('/you/ in Turkish', (await page.textContent('#create')) === 'Geçiş anahtarıyla hesap oluştur' && (await page.getAttribute('html', 'lang')) === 'tr');
-    await page.goto(`${SITE}/`, { waitUntil: 'load' });
-    step('a guest sees no Account link on the root page (it ships hidden until the Worker is live)', !(await page.isVisible('.foot a[href="/you/"]')) && !/Account/.test(await page.innerText('.foot')));
+    await page.goto(`${SITE}/?lang=en`, { waitUntil: 'load' });
+    step('a guest sees one Account link on the root page, in its footer', (await page.locator('a[href="/you/"]').count()) === 1 && (await page.isVisible('.foot a[href="/you/"]')) && (await page.textContent('.foot a[href="/you/"]')) === 'Account');
     await page.goto('https://play.adamwhite.work/you/', { waitUntil: 'load' });
     step('/you/ on the first host says accounts live on pocketpicnic.party and shows no buttons', (await page.evaluate(() => window.youState().view)) === 'elsewhere' && !(await page.isVisible('#create')) && !(await page.isVisible('#signin')));
     step(`no page errors (${errors.join(' | ')})`, errors.length === 0);
