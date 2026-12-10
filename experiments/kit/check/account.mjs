@@ -183,13 +183,13 @@ async function passkeyRun(name, engine, kind, results) {
     await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
     await A.page.waitForFunction(() => JSON.parse(localStorage.getItem('hub:acct') || '{}').groups?.kitchen?.v >= 2, null, { timeout: 15000 });
     step('the root page synced A quietly (state read, kitchen sent)', A.context.accountCalls.slice(calls).includes('GET /account-api/state'));
-    step('the root page shows one Account link in its footer, visible to a browser with an account, and nothing else about accounts', (await A.page.locator('.foot a[href="/you/"]').count()) === 1 && (await A.page.locator('a[href="/you/"]').count()) === 1 && (await A.page.isVisible('.foot a[href="/you/"]')));
+    step('the root page shows one Account link, top right, visible to a browser with an account, and nothing else about accounts', (await A.page.locator('header.top #acct[href="/you/"]').count()) === 1 && (await A.page.locator('a[href="/you/"]').count()) === 1 && (await A.page.isVisible('#acct')));
     await A.page.evaluate(() => localStorage.setItem('kit:music', '1'));
     await openYou(B.page); // B sends its vine day
     const aCalls = A.context.accountCalls.length;
     await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
-    await A.page.waitForFunction(() => /newer saves waiting/.test(document.querySelector('.foot a[href="/you/"]').textContent), null, { timeout: 15000 });
-    step('the root page says the account has newer saves, and writes none of them', (await storage(A.page))['night-vine:save'] !== '{"day":3}' && !A.context.accountCalls.slice(aCalls).some(c => c.startsWith('GET /account-api/group/')));
+    await A.page.waitForFunction(() => /newer saves waiting/.test(document.querySelector('#acct').getAttribute('aria-label')) && document.querySelector('#acct .top-dot').checkVisibility(), null, { timeout: 15000 });
+    step('the root page says the account has newer saves, and writes none of them', (await storage(A.page))['night-vine:save'] !== '{"day":3}' && !A.context.accountCalls.slice(aCalls).some(c => c.startsWith('GET /account-api/group/') && !c.startsWith('GET /account-api/group/misc-')));
     await openYou(B.page);
     step('a setting changed on A reaches B when /you/ loads, with no Bring', (await storage(B.page))['kit:music'] === '1');
     const b2 = await bringIn(B.page);
@@ -217,7 +217,7 @@ async function passkeyRun(name, engine, kind, results) {
     step(`passes with nothing new send nothing (${puts() - p0} PUTs)`, puts() === p0);
 
     // The second review's journey: B took Lantern minutes ago, plays on, opens the root page: the play goes to the account
-    // at once (it is ahead of what B took), the footer does not say a choice is waiting, and A brings it in.
+    // at once (it is ahead of what B took), the Account entry does not say a choice is waiting, and A brings it in.
     await B.page.evaluate(() => localStorage.setItem('lantern-night', '7'));
     const bc = B.context.accountCalls.length;
     await B.page.goto(`${SITE}/`, { waitUntil: 'load' });
@@ -235,7 +235,7 @@ async function passkeyRun(name, engine, kind, results) {
       step(`${pick}: A's night ${theirs}, ahead of the night it took, is sent at once (sent ${a0.last.sent}, conflicts ${a0.last.conflicts.length})`, a0.last.sent.includes('lantern') && a0.last.conflicts.length === 0);
       // B's root page says a choice is waiting (both changed), and writes nothing.
       await B.page.goto(`${SITE}/`, { waitUntil: 'load' });
-      await B.page.waitForFunction(() => /a choice is waiting/.test(document.querySelector('.foot a[href="/you/"]').textContent), null, { timeout: 15000 });
+      await B.page.waitForFunction(() => /a choice is waiting/.test(document.querySelector('#acct').getAttribute('aria-label')) && document.querySelector('#acct .top-dot').checkVisibility(), null, { timeout: 15000 });
       step(`${pick}: B's root page says a choice is waiting and keeps B's night`, (await storage(B.page))['lantern-night'] === mine);
       const c = await openYou(B.page);
       step(`${pick}: /you/ shows B the Lantern card on load, without Bring, and nothing was overwritten`, c.last.conflicts.map(x => x.slug).join() === 'lantern' && (await storage(B.page))['lantern-night'] === mine);
@@ -279,9 +279,9 @@ async function passkeyRun(name, engine, kind, results) {
     await B.page.evaluate(() => { localStorage.setItem('grapevine-save', '{"v":1,"opened":1}'); localStorage.setItem('kitchen-save', '{"day":7}'); });
     const rc = B.context.accountCalls.length;
     await B.page.goto(`${SITE}/`, { waitUntil: 'load' });
-    await B.page.waitForFunction(() => /a choice is waiting/.test(document.querySelector('.foot a[href="/you/"]').textContent), null, { timeout: 15000 });
+    await B.page.waitForFunction(() => /a choice is waiting/.test(document.querySelector('#acct').getAttribute('aria-label')) && document.querySelector('#acct .top-dot').checkVisibility(), null, { timeout: 15000 });
     const rcalls = B.context.accountCalls.slice(rc);
-    step(`round three: Kitchen played on is sent; Grapevine's fresh state is not, and the footer says a choice is waiting (${rcalls.join(', ')})`, rcalls.includes('PUT /account-api/group/kitchen') && !rcalls.includes('PUT /account-api/group/grapevine'));
+    step(`round three: Kitchen played on is sent; Grapevine's fresh state is not, and the Account entry says a choice is waiting (${rcalls.join(', ')})`, rcalls.includes('PUT /account-api/group/kitchen') && !rcalls.includes('PUT /account-api/group/grapevine'));
     const gc = await openYou(B.page);
     step(`round three: /you/ shows the Grapevine card (${gc.last.conflicts.map(c => c.slug)})`, gc.last.conflicts.map(c => c.slug).join() === 'grapevine');
     await B.page.locator('.conflict[data-slug="grapevine"] button.use').click(); await settled(B.page);
@@ -402,7 +402,7 @@ async function guestRun(name, engine, results) {
     step(`/you/ shows the guest view (${view})`, view === 'guest' || view === 'nokeys');
     step('/you/ in Turkish', (await page.textContent('#create')) === 'Geçiş anahtarıyla hesap oluştur' && (await page.getAttribute('html', 'lang')) === 'tr');
     await page.goto(`${SITE}/?lang=en`, { waitUntil: 'load' });
-    step('a guest sees one Account link on the root page, in its footer', (await page.locator('a[href="/you/"]').count()) === 1 && (await page.isVisible('.foot a[href="/you/"]')) && (await page.textContent('.foot a[href="/you/"]')) === 'Account');
+    step('a guest sees one Account link on the root page, top right, and none in its footer', (await page.locator('a[href="/you/"]').count()) === 1 && (await page.isVisible('header.top #acct')) && (await page.getAttribute('#acct', 'aria-label')) === 'Account' && (await page.locator('.foot a[href="/you/"]').count()) === 0);
     await page.goto('https://play.adamwhite.work/you/', { waitUntil: 'load' });
     step('/you/ on the first host says accounts live on pocketpicnic.party and shows no buttons', (await page.evaluate(() => window.youState().view)) === 'elsewhere' && !(await page.isVisible('#create')) && !(await page.isVisible('#signin')));
     step(`no page errors (${errors.join(' | ')})`, errors.length === 0);

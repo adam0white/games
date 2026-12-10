@@ -363,6 +363,12 @@ const routes = {
     if ((await env.DB.prepare(siteBytes).first()).bytes + text.length > SITE_MAX) return json(413, { error: 'site full' });
     return json(413, { error: 'account full' });
   },
+  // A group the page no longer sends anything of (kit/account.js deletes it on its next pass). The row goes with its
+  // previous copy. No row is no error: two tabs may both delete it.
+  async 'DELETE group'({ env, me, slug }) {
+    await env.DB.prepare('DELETE FROM "groups" WHERE account_id = ? AND slug = ?').bind(me.account, slug).run();
+    return json(200, { ok: true });
+  },
   async 'POST delete'({ env, now, me }) {
     fresh(me, now);
     await env.DB.batch(['"groups"', 'sessions', 'credentials', 'challenges'].map(table => env.DB.prepare(`DELETE FROM ${table} WHERE account_id = ?`).bind(me.account))
@@ -407,7 +413,7 @@ export async function handle(request, env, { now: clock = Date.now } = {}) {
       context.me = await session(request, env, now);
       if (!context.me) return json(401, { error: 'signed out' }, name === 'POST signout' ? { 'Set-Cookie': clearCookie } : {});
     }
-    if (name === 'PUT group') {
+    if (name === 'PUT group' || name === 'DELETE group') {
       // Per account and per address; both are asked, so neither count is skipped.
       const refused = await Promise.all([limited(env, 'WRITE_LIMIT', `write:acct:${await tagOf(context.me.account)}`), limited(env, 'WRITE_LIMIT', `write:ip:${ip}`)]);
       if (refused.some(Boolean)) throw new Refused(429, 'busy');

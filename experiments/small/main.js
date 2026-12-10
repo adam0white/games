@@ -11,6 +11,7 @@ import { SMALL, playersOf } from './catalog.js';
 import { WORDS } from './words.js';
 import { artOf, svgOf, liveOf, groundOf } from './art.js';
 import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, introSeen, seeIntro, night, batch } from './marks.js';
+import { topBar } from '/all/top.js';
 
 const W = words(WORDS), t = W.t;
 const $ = id => document.getElementById(id);
@@ -340,16 +341,13 @@ $('introOk').onclick = () => {
   li.classList.remove('pulse'); void li.offsetWidth; li.classList.add('pulse');
   li.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
 };
-$('lang').onclick = () => {
-  W.setLang(W.lang() === 'en' ? 'tr' : 'en'); langAddress();
-  draw();
-};
+// Top right: Account and the language menu (all/top.js).
+const header = topBar({ lang: W.lang, pick: code => { W.setLang(code); langAddress(); draw(); } });
 // An address that names a language names the one on screen (after a switch, or Back to an address from before one).
 function langAddress() { try { const u = new URL(location.href); if (u.searchParams.has('lang') && u.searchParams.get('lang') !== W.lang()) { u.searchParams.set('lang', W.lang()); history.replaceState(history.state, '', u); } } catch { /* the language still holds for this visit */ } }
 function draw() {
   W.apply(); document.title = t('docTitle');
-  // The name starts with the code on the button ("TR"), so a voice command that says what it sees finds it.
-  $('lang').textContent = t('langOther'); $('lang').setAttribute('aria-label', `${t('langOther')} · ${t('langName')}`);
+  header.draw();
   soundSaved(); batch(() => { drawTonight(); drawDeck(); }); drawSound(); startLive();
   let back = null;
   try { const o = JSON.parse(sessionStorage.getItem('hub:small:open')); sessionStorage.removeItem('hub:small:open'); if (o?.slug) { rec.event('open', o); back = o; } } catch {}

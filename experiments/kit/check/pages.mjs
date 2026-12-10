@@ -6,6 +6,13 @@ import { SITE_NAME } from '../../all/site.js';
 import { fieldPoint, pointerDrag } from './lab-pages.mjs';
 import { checkDay } from './clock.mjs';
 
+// The site pages' language menu (all/top.js, 2026-12-10): the globe opens it; this picks the language not in use.
+export async function pickLang(page) {
+  await page.click('#lang');
+  await page.waitForSelector('#topLangMenu:not([hidden])');
+  await page.click('#topLangMenu [role=menuitemradio][aria-checked=false]');
+}
+
 const stars = (n, first = 2) => [first, ...Array(n - 1).fill(0)];
 const saved = (key, value, hint, extra = {}) => ({ [key]: JSON.stringify(value), [hint]: '1', ...extra });
 
@@ -534,21 +541,21 @@ export const pageRuns = {
     // English, keeps it stored, and corrects the address (kit/i18n.js). Then a return from the back-forward cache
     // (a pageshow with persisted, as iOS Safari sends; the check's browsers do not keep pages in that cache) follows a
     // language chosen elsewhere too.
-    await page.click('#lang'); assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr');
+    await pickLang(page); assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr');
     await page.click('#small'); await until(page, () => window.smallState?.().lang === 'tr', 'the small games in Turkish');
-    await page.click('#lang'); await until(page, () => window.smallState().lang === 'en', 'English chosen on the small games');
+    await pickLang(page); await until(page, () => window.smallState().lang === 'en', 'English chosen on the small games');
     await page.goBack(); await ready();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, localStorage.getItem('kit:lang'), new URL(location.href).searchParams.get('lang')]), ['en', 'en', null], 'Back keeps the language chosen on the other page');
     // Harvest uses the shared language code to correct its address, so a reload keeps English.
     await page.goto(`${base}/harvest/?lang=tr`); await until(page, () => document.documentElement.lang === 'tr', 'Harvest in Turkish');
     await page.goto(`${base}/small/`); await until(page, () => window.smallState?.().lang === 'tr', 'Turkish from the address');
-    await page.click('#lang'); await until(page, () => window.smallState().lang === 'en', 'English on the small games');
+    await pickLang(page); await until(page, () => window.smallState().lang === 'en', 'English on the small games');
     await page.goBack(); await page.reload();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, new URL(location.href).searchParams.get('lang')]), ['en', 'en'], 'Back then reload keeps the language chosen on the other page');
     await page.goto(`${base}/`); await ready();
     await page.evaluate(() => { localStorage.setItem('kit:lang', 'tr'); dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
     assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, window.hubState().lang, document.querySelector('#main a.card').getAttribute('href').endsWith('?lang=tr'), new URL(location.href).searchParams.get('lang')]), ['tr', 'tr', true, 'tr'], 'back from the cache: the language chosen elsewhere');
-    await page.click('#lang'); await until(page, () => window.hubState().lang === 'en', 'English again');
+    await pickLang(page); await until(page, () => window.hubState().lang === 'en', 'English again');
     // The two looks lay out without a sideways scroll and with every control at least 44 px.
     for (const look of ['list', 'trailer']) {
       if ((await hubState()).look !== look) await page.click('#view');
@@ -662,14 +669,14 @@ export const pageRuns = {
         await page.click('#view');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#main a.card .name').getBoundingClientRect().bottom <= innerHeight), true, `${width} px wide, ${lang}, List: the first game is named on the first screen`);
         await page.click('#view');
-        await page.click('#lang');
+        await pickLang(page);
       }
     }
     // In Turkish a game is called by the name it shows in Turkish (Lantern is Fener), on the card and the button that shows it.
     const names = () => page.evaluate(() => [[...document.querySelectorAll('#main .name')].map(n => n.textContent).join(', '), [...document.querySelectorAll('.trailer .dot')].map(d => d.getAttribute('aria-label')).join(', ')]);
-    await page.click('#lang'); let [shown, dots] = await names();
+    await pickLang(page); let [shown, dots] = await names();
     assert.ok(/Fener/.test(shown) && !/Lantern/.test(shown) && /Fener/.test(dots) && /Karınca Terfisi/.test(dots) && !/Lantern|Ant Promotion/.test(dots), `Turkish names: ${shown} · ${dots}`);
-    await page.click('#lang'); [shown, dots] = await names();
+    await pickLang(page); [shown, dots] = await names();
     assert.ok(/Lantern/.test(shown) && !/Fener/.test(shown) && /Lantern/.test(dots) && /Ant Promotion/.test(dots), `English names again: ${shown} · ${dots}`);
     // A short wide screen. Trailer: the 4:5 picture is whole (contained, in a box no wider than 0.8 times its height,
     // so it is near its own size), no more than 56% of the slide, and no word lies over it.
@@ -703,31 +710,49 @@ export const pageRuns = {
     await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload(); await ready();
     assert.equal((await hubState()).still, false, 'without less motion and without a choice, the loops play');
     // Turkish: the address follows the choice, the cards carry it into the games, and the one game with no Turkish says so.
-    assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('#lang'), r = b.getBoundingClientRect(); return { code: b.textContent.trim(), name: b.getAttribute('aria-label'), globe: !!b.querySelector('svg'), tip: !!b.title, big: r.width >= 44 && r.height >= 44 }; }),
-      { code: 'TR', name: 'TR · Türkçe', globe: true, tip: true, big: true }, 'the language button is a globe with the code of the language it switches to, named by that code and in full');
-    await page.click('#lang'); assert.equal(await page.textContent('h1'), TITLE.tr, 'Turkish');
+    // The globe (2026-12-10, owner: "Remove TR from the globe icon, and maybe make that a tiny pop up"): an icon only,
+    // named for what it does, that opens a menu: English, Türkçe (the one in use checked) and the request row. No "+".
+    const globe = () => page.evaluate(() => { const b = document.querySelector('#lang'), r = b.getBoundingClientRect(); return { text: b.textContent.trim(), name: b.getAttribute('aria-label'), globe: !!b.querySelector('svg'), menu: b.getAttribute('aria-haspopup'), open: b.getAttribute('aria-expanded'), big: r.width >= 44 && r.height >= 44 }; });
+    assert.deepEqual(await globe(), { text: '', name: 'Language: English. Choose a language', globe: true, menu: 'menu', open: 'false', big: true }, 'the globe has no text and is named for what it does');
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('.kit-lang-ask')].some(b => b.checkVisibility())), false, 'no "+" in the header');
+    const menu = () => page.evaluate(() => { const m = document.querySelector('#topLangMenu'); return { shown: m.checkVisibility(), rows: [...m.querySelectorAll('button')].map(b => [b.getAttribute('role'), b.textContent, b.getAttribute('aria-checked')]), focus: document.activeElement?.textContent ?? '', inside: m.getBoundingClientRect().right <= innerWidth + .5 && m.getBoundingClientRect().left >= -.5 }; });
+    await page.click('#lang');
+    assert.deepEqual(await menu(), { shown: true, rows: [['menuitemradio', 'English', 'true'], ['menuitemradio', 'Türkçe', 'false'], ['menuitem', 'Request another language…', null]], focus: 'English', inside: true }, 'a press opens the menu, with the focus on the language in use');
+    assert.equal((await globe()).open, 'true', 'and says it is open');
+    await page.keyboard.press('ArrowDown'); assert.equal((await menu()).focus, 'Türkçe', 'arrow keys move in the menu');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); assert.equal((await menu()).focus, 'English', 'and wrap round');
+    await page.keyboard.press('Escape');
+    assert.deepEqual([(await menu()).shown, (await globe()).open, await page.evaluate(() => document.activeElement?.id)], [false, 'false', 'lang'], 'Escape closes it and gives the focus back to the globe');
+    await page.click('#lang'); await page.click('h1');
+    assert.equal((await menu()).shown, false, 'a press outside closes it');
+    await page.focus('#lang'); await page.keyboard.press('Enter'); await page.keyboard.press('Tab');
+    assert.equal((await menu()).shown, false, 'Tab leaves and closes it');
+    await page.click('#lang'); await page.click('#topLangMenu [lang=en]');
+    assert.equal(await page.textContent('h1'), TITLE.en, 'picking the language in use changes nothing');
+    await pickLang(page); assert.equal(await page.textContent('h1'), TITLE.tr, 'Turkish');
     assert.deepEqual(await page.evaluate(() => [document.title, document.querySelector('#brand').textContent]), [`${TITLE.tr} · ${SITE_NAME.tr}`, SITE_NAME.tr], 'the site\'s name in Turkish too');
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr', 'the address follows the language');
-    assert.deepEqual(await page.evaluate(() => [document.querySelector('#lang').textContent.trim(), document.querySelector('#lang').getAttribute('aria-label')]), ['EN', 'EN · English'], 'in Turkish the button offers English');
-    // Beside it, "+" asks for another language (kit/lang.js): a small form whose Send posts the name, the page and the
-    // language in use, and nothing else, then thanks the visitor.
+    assert.deepEqual([(await globe()).text, (await globe()).name], ['', 'Dil: Türkçe. Bir dil seç'], 'in Turkish the globe is named in Turkish');
+    // The menu's last row asks for another language (kit/lang.js's form): Send posts the name, the page and the language
+    // in use, and nothing else, then thanks the visitor.
     let asked = null;
     await page.route('**/lab-api/lang-request', async route => { asked = route.request().postDataJSON(); await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
-    assert.equal(await page.getAttribute('#lang + .kit-lang-ask', 'aria-label'), '+ Başka bir dil iste', 'the request entry is named in the page\'s language');
-    await page.click('.kit-lang-ask');
+    await page.click('#lang');
+    assert.deepEqual((await menu()).rows.map(r => r[1]), ['English', 'Türkçe', 'Başka bir dil iste…'], 'the request row is named in the page\'s language');
+    await page.click('#topLangMenu .ask');
     assert.deepEqual(await page.$eval('.kit-lang-dialog .discord a', a => [a.href, a.textContent, a.offsetHeight > 0]), ['https://discord.gg/nrGeCnhXFH', 'Dilini mi istiyorsun? Discord\'da sor', true], 'the form also points to the Discord channel for language requests');
     await page.fill('#kit-lang-name', 'İspanyolca'); await page.click('.kit-lang-dialog [type=submit]');
     await until(page, () => /Teşekkürler/.test(document.querySelector('.kit-lang-dialog [role=status]')?.textContent || ''), 'the request is thanked');
     assert.deepEqual(asked, { lang: 'İspanyolca', page: '', cur: 'tr' }, 'only the name, the page and the language in use are sent');
     await page.click('.kit-lang-dialog .close'); await page.unroute('**/lab-api/lang-request');
-    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kit-lang-ask')), true, 'closing returns the focus to "+"');
+    await until(page, () => document.activeElement?.id === 'lang', 'closing the form returns the focus to the globe');
     await page.click('#view');
     assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${played(href)}?lang=tr`), 'the cards carry the language into the games');
     // Exile, and Cinderhill until its campaign is translated (owner, 2026-12-02, lab-094; translation lab-5w7.79).
     for (const slug of ['exile', 'cinderhill']) assert.match(await page.textContent(`#main a.card[href^="/${slug}/"] .how`), /Yalnızca İngilizce/, `${slug} says it is in English only`);
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('#main a.card:not([href^="/exile/"]):not([href^="/cinderhill/"]) .how')].some(h => /İngilizce/.test(h.textContent))), false, 'and no other game does');
     await page.click('#view');
-    await page.click('#lang'); assert.equal(new URL(page.url()).searchParams.has('lang'), false, 'back to English: the address drops the language');
+    await pickLang(page); assert.equal(new URL(page.url()).searchParams.has('lang'), false, 'back to English: the address drops the language');
     await page.reload(); await ready(); assert.equal(await page.textContent('h1'), TITLE.en, 'and a reload stays in English');
     assert.equal(await page.evaluate(() => document.title), `${TITLE.en} · ${SITE_NAME.en}`, 'the tab says the title and the site\'s name');
     assert.equal(await page.textContent('#brand'), SITE_NAME.en, 'the site\'s name above the heading');
@@ -747,7 +772,7 @@ export const pageRuns = {
   },
   // The optional account page (2026-12-09, lab-72tc; experiments/you/). A guest sees two short paragraphs and two buttons,
   // and the page asks the account server nothing (a request would be a 404 here, a page error). Turkish, the phone
-  // layout, a browser with no passkeys, and the root page's one footer link. Passkey runs: check/account.mjs.
+  // layout, a browser with no passkeys, and the Account entry top right on the root page, /today/ and /small/. Passkey runs: check/account.mjs.
   async you(page, { base, until }) {
     const requests = []; page.on('request', r => { if (new URL(r.url()).pathname.startsWith('/account-api/')) requests.push(r.url()); });
     const view = () => page.evaluate(() => window.youState?.().view);
@@ -771,15 +796,29 @@ export const pageRuns = {
     await page.goto(`${base}/you/?lang=tr`); await until(page, () => window.youState?.().view === 'guest', 'the guest view in Turkish');
     assert.equal(await page.textContent('#signin'), 'Geçiş anahtarıyla gir');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Turkish fits too');
-    // The root page: one Account link, in the footer, for every visitor; /you/ says what an account is. A stray record
-    // on a host that is not the account host changes nothing (check/account.mjs shows the labels on the account host).
-    const footLinks = () => page.$$eval('a[href="/you/"]', a => a.map(e => [e.closest('.foot') !== null, e.checkVisibility(), e.textContent]));
+    // On /you/ the Account entry top right is this page: marked as the current page, not a link.
+    assert.deepEqual(await page.$eval('#acct', e => [e.tagName, e.getAttribute('aria-current'), e.getAttribute('aria-label'), e.checkVisibility()]), ['SPAN', 'page', 'Hesap', true], 'on /you/ the entry is the current page');
+    // The root page (2026-12-10, owner: "Move account to its usual place, top right"): one Account link, top right, for
+    // every visitor, and none in the footer. On a phone an icon with its name; from 700 px it also says Account. A stray
+    // record on a host that is not the account host changes nothing (check/account.mjs shows the states there).
+    const acctLinks = () => page.$$eval('a[href="/you/"]', a => a.map(e => { const r = e.getBoundingClientRect(), g = document.querySelector('#lang').getBoundingClientRect();
+      return { foot: e.closest('.foot') !== null, top: e.closest('header.top') !== null, shown: e.checkVisibility(), name: e.getAttribute('aria-label'), word: e.querySelector('.top-word').checkVisibility() ? e.querySelector('.top-word').textContent : '',
+        right: r.right <= g.left + .5 && Math.abs((r.top + r.bottom) / 2 - (g.top + g.bottom) / 2) < 2 && g.right >= innerWidth - 40, big: r.width >= 44 && r.height >= 44, dot: e.querySelector('.top-dot').checkVisibility() }; }));
     await page.goto(`${base}/?lang=en`); await page.waitForSelector('#main a.card');
-    assert.deepEqual(await footLinks(), [[true, true, 'Account']], 'a guest sees one Account link, in the footer');
+    const phoneWide = (await page.viewportSize()).width < 700;
+    assert.deepEqual(await acctLinks(), [{ foot: false, top: true, shown: true, name: 'Account', word: phoneWide ? '' : 'Account', right: true, big: true, dot: false }], 'a guest sees one Account link, top right just before the globe, and none in the footer');
+    assert.equal(await page.$$eval('.foot a', a => a.some(e => /account|hesap/i.test(e.textContent))), false, 'the footer has no Account link');
     await page.evaluate(() => localStorage.setItem('hub:acct', '{"groups":{}}'));
     await page.goto(`${base}/?lang=tr`); await page.waitForSelector('#main a.card');
-    assert.deepEqual(await footLinks(), [[true, true, 'Hesap']], 'the Account link in Turkish');
+    assert.deepEqual((await acctLinks()).map(l => [l.name, l.shown]), [['Hesap', true]], 'the Account link in Turkish');
     await page.evaluate(() => localStorage.removeItem('hub:acct'));
+    // The same pair on /today/ and /small/: Account, then the globe; the globe opens the same menu.
+    for (const path of ['/today/?lang=en', `/small/?lang=en&day=${DAY}`]) {
+      await page.goto(base + path); await page.waitForSelector('#lang:not([hidden])');
+      assert.deepEqual(await page.evaluate(() => { const a = document.querySelector('#acct'), g = document.querySelector('#lang'); return [a.getAttribute('href'), a.checkVisibility(), a.compareDocumentPosition(g) === Node.DOCUMENT_POSITION_FOLLOWING, g.textContent.trim(), [...document.querySelectorAll('.kit-lang-ask')].some(b => b.checkVisibility())]; }),
+        ['/you/', true, true, '', false], `${path}: Account then a globe with no text, and no "+"`);
+      await page.click('#lang'); assert.equal(await page.isVisible('#topLangMenu'), true, `${path}: the globe opens the menu`); await page.keyboard.press('Escape');
+    }
     // No passkeys in this browser: the page says so and shows nothing else.
     await page.addInitScript(() => { delete window.PublicKeyCredential; });
     await page.goto(`${base}/you/?lang=en`); await until(page, () => window.youState?.().view === 'nokeys', 'the no-passkeys view');
@@ -881,12 +920,12 @@ export const pageRuns = {
     assert.equal(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).sort().join()), 'at,prev', 'hub:seen holds two times and nothing else');
 
     // Turkish: the games' own Turkish names, links that keep the language, the Today link and the line in Turkish.
-    await page.click('#lang'); await until(page, () => window.hubState().lang === 'tr', 'Turkish');
+    await pickLang(page); await until(page, () => window.hubState().lang === 'tr', 'Turkish');
     assert.deepEqual(await page.$$eval('#cont a', as => as.map(a => [a.getAttribute('href'), a.textContent])), [['/small/ring/?lang=tr', SMALL.find(g => g.slug === 'ring').name.tr], ['/pair/?lang=tr', SMALL.find(g => g.slug === 'pair').name.tr], ['/haul/?lang=tr', 'Haul'], ['/lantern/?lang=tr', 'Fener']], 'Turkish names and links');
     assert.equal(await page.textContent('#cont .cont-h'), 'Devam et');
     assert.equal(await page.textContent('#todayTop'), 'Bugün: 2 oynandı →');
     assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), ['/lantern/?daily=1&lang=tr', '/today/?lang=tr']);
-    await page.click('#lang'); await until(page, () => window.hubState().lang === 'en', 'English');
+    await pickLang(page); await until(page, () => window.hubState().lang === 'en', 'English');
 
     // Corrupt saves read as a first visit, and nothing throws (a page error fails the check).
     await page.evaluate(() => { for (const k of ['hub:results', 'hub:opened', 'hub:seen', 'kitchen-save', 'lantern-daily', 'harvest-save']) localStorage.setItem(k, '{bad'); });
@@ -1250,7 +1289,7 @@ export const pageRuns = {
     { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
       const wider = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? '' : `${document.documentElement.scrollWidth} > ${innerWidth}: ` + [...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).slice(0, 6).map(e => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}@${Math.round(e.getBoundingClientRect().right)}`).join(' '));
       assert.equal(wider, '', '320 px: no sideways scroll with the pictures'); await page.setViewportSize(size); }
-    await page.click('#lang'); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
+    await pickLang(page); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
     // In Turkish Lantern is Fener, as the game calls itself: the featured daily, the tables and the river's button.
     assert.equal(await page.textContent('.feat .game'), 'Fener'); assert.equal(await page.textContent('#river .river-go'), "Fener'i oyna");
     assert.equal(await page.textContent('[data-slug="vine"] .status'), 'Bugün sonuç kaydedilmedi');
@@ -1263,7 +1302,7 @@ export const pageRuns = {
     assert.equal(await page.getAttribute('#river .river-go', 'href'), '/lantern/?lang=tr');
     assert.ok(await page.$$eval('.dailies .daily a, .board h3 a', a => a.every(x => x.getAttribute('href').endsWith('lang=tr'))), 'the dailies and the tables open in Turkish');
     assert.match(await page.textContent('#newAt'), /UTC gece yarısında\. Bu gecenin serası ise telefonundaki gece yarısında değişir\.$/);
-    await page.click('#lang'); assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'back in English, the links are bare');
+    await pickLang(page); assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'back in English, the links are bare');
     assert.equal(await page.textContent('.feat .game'), 'Lantern', 'and Lantern is Lantern again');
     // No pulse: the dailies stay, the tables say they need a connection.
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
@@ -1310,25 +1349,25 @@ export const pageRuns = {
         assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/', text: 'Dailies: 2 done →' }, `${width} px: Today on the first screen`);
         await page.click('#who button[data-who="online"]');
         assert.equal((await top()).flat, true, `${width} px, a filter on: the line does not grow`);
-        await page.click('#lang'); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
+        await pickLang(page); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
         assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/?lang=tr', text: 'Bugün: 2 oynandı →' }, `${width} px, Turkish, a filter on`);
         assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Takip et (akış)');
         await page.click('#who button[data-who="all"]'); assert.equal((await top()).flat, true, `${width} px, Turkish, all games`);
-        await page.click('#lang'); await until(page, () => document.documentElement.lang === 'en', 'English');
+        await pickLang(page); await until(page, () => document.documentElement.lang === 'en', 'English');
       }
       await page.setViewportSize({ width: 1440, height: 900 }); assert.equal(await page.isVisible('#todayTop'), false, 'hidden from 700 px, where the Today row is in view');
       await page.setViewportSize(size); }
     assert.equal(await page.textContent('#today .ts-date'), await page.evaluate(() => new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date())), 'the UTC day, as on /today/');
-    await page.click('#lang'); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
+    await pickLang(page); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
     assert.equal(await page.getAttribute('#today', 'href'), '/today/?lang=tr', 'and opens /today/ in Turkish');
-    await page.click('#lang'); assert.equal(await page.getAttribute('#today', 'href'), '/today/');
+    await pickLang(page); assert.equal(await page.getAttribute('#today', 'href'), '/today/');
     // At 1440x900 the Today row is on the first screen under the Trailer, in both languages (hub.js fit() leaves it room).
     { const size = page.viewportSize(); await page.setViewportSize({ width: 1440, height: 900 });
       for (const l of ['en', 'tr']) {
         await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         const r = await page.evaluate(() => ({ today: document.querySelector('#today').getBoundingClientRect().bottom <= innerHeight, dots: document.querySelector('.trailer .dots').getBoundingClientRect().bottom <= document.querySelector('#today').getBoundingClientRect().top, slide: document.querySelector('.trailer .slide').getBoundingClientRect().height >= 480 }));
         assert.deepEqual(r, { today: true, dots: true, slide: true }, `1440x900, ${l}: the Today row above the fold, the Trailer whole above it`);
-        await page.click('#lang');
+        await pickLang(page);
       }
       await page.setViewportSize(size); }
     // Friends' clubs: a stand-in server. Opening /today/?club=CODE shows the club's name and asks; only Join joins on this
@@ -1361,7 +1400,7 @@ export const pageRuns = {
     assert.equal(new URL(page.url()).searchParams.get('club'), 'RAVEN234', 'the address keeps ?club= until a tap');
     assert.deepEqual(clubSent.filter(x => x.body), [], 'opening a link joins nothing');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with the question');
-    await page.click('#lang'); assert.equal(await page.textContent('.club-ask .club-join'), 'Katıl'); await page.click('#lang');
+    await pickLang(page); assert.equal(await page.textContent('.club-ask .club-join'), 'Katıl'); await pickLang(page);
     await page.click('.club-ask .club-join');
     await until(page, () => window.todayState?.().clubs?.clubs[0]?.members === 3, 'Join joins the club');
     assert.equal(new URL(page.url()).searchParams.has('club'), false, 'the address drops ?club=');
@@ -1383,7 +1422,7 @@ export const pageRuns = {
     await until(page, () => window.copied, 'Invite copies the link');
     assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345&src=friend`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with clubs');
-    await page.click('#lang'); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi puan paylaştı/); await page.click('#lang');
+    await pickLang(page); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi puan paylaştı/); await pickLang(page);
     // Leave asks for a second tap, in place: the first sends nothing.
     await page.click('.club[data-code="RAVEN234"] .club-leave');
     assert.equal(await page.textContent('.club[data-code="RAVEN234"] .club-leave'), 'Tap again to leave');
@@ -1455,13 +1494,13 @@ export const pageRuns = {
     const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     assert.equal(await noSideways(), true, 'no sideways scroll in English');
     const title = await page.textContent('h1');
-    await page.click('#lang'); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
+    await pickLang(page); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
     assert.notEqual(await page.textContent('h1'), title, 'the title is Turkish');
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('[data-i18n]')].filter(el => !el.textContent.trim()).length), 0, 'every string filled in Turkish');
     assert.equal(await noSideways(), true, 'no sideways scroll in Turkish');
     await page.reload(); await until(page, () => window.smallState?.().lang === 'tr', 'Turkish is remembered');
-    await page.click('#lang'); await until(page, () => document.documentElement.lang === 'en', 'English again');
-    assert.equal(await page.getAttribute('#lang', 'aria-label'), 'TR · Türkçe', 'the language button is named by the code it shows, then in full');
+    await pickLang(page); await until(page, () => document.documentElement.lang === 'en', 'English again');
+    assert.deepEqual([await page.getAttribute('#lang', 'aria-label'), (await page.textContent('#lang')).trim()], ['Language: English. Choose a language', ''], 'the globe has no text and is named for what it does');
     // A pinch still zooms this page of words (no maximum-scale); a double tap does not (touch-action on the deck's controls).
     assert.doesNotMatch(await page.getAttribute('meta[name="viewport"]', 'content'), /maximum-scale|user-scalable/, 'a pinch zooms the small games\' home');
     assert.equal(await page.$eval('#next', b => getComputedStyle(b).touchAction), 'manipulation', 'a double tap on the arrows does not zoom');

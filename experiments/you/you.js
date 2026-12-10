@@ -5,6 +5,10 @@ import { words } from '/kit/i18n.js';
 import { HOST, passkeysWork, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict, EmptyCopy } from '/kit/account.js';
 import { RECORD, readRecord } from '/kit/account-sync.js';
 import { offlineLine } from '/you/offline.js';
+import { SMALL } from '/small/catalog.js';
+import { MAIN } from '/experiments/catalog.js';
+import { gameNames, rowsOf, labelsOf, shortWhen, OTHER } from '/you/rows.js';
+import { topBar } from '/all/top.js';
 
 // The Turkish has not been read by a native speaker. The site's name stays as it is in both languages.
 const W = words({
@@ -37,7 +41,8 @@ const W = words({
     confirmText: 'Delete the account and every save it keeps? This cannot be undone. This device\'s saves stay.',
     confirmYes: 'Yes, delete it', confirmNo: 'Keep my account',
     summary: 'Signed in. This browser\'s saves are kept in your account.', passkeys: 'Passkeys: {n}.',
-    synced: 'Synced {when}', notYet: 'Not synced yet', site: 'Site settings', db: 'Other saved data ({name})',
+    synced: 'Synced {when}', notYet: 'Not synced yet', other: 'Other saved data', otherRow: 'Settings and other saved data',
+    otherWhat: 'What is in "Settings and other saved data"?', otherIn: '{n} groups: the site\'s settings (language, music, clubs), saves of pages that are gone, and saved data this page has no game name for. Each is kept and synced like a game.', 'otherIn.one': '1 group: the site\'s settings (language, music, clubs), or saved data this page has no game name for. It is kept and synced like a game.',
     big: 'Not kept in your account (too large): {names}.',
     conflictHead: '{name}: different on this device and in your account',
     here: 'This device: {what}', there: 'Your account: {what}',
@@ -84,7 +89,9 @@ const W = words({
     confirmText: 'Hesap ve tuttuğu bütün kayıtlar silinsin mi? Bu geri alınamaz. Bu cihazdaki kayıtlar kalır.',
     confirmYes: 'Evet, sil', confirmNo: 'Hesabım kalsın',
     summary: 'Giriş yaptın. Bu tarayıcının kayıtları hesabında tutuluyor.', passkeys: 'Geçiş anahtarları: {n}.',
-    synced: 'Eşitlendi: {when}', notYet: 'Henüz eşitlenmedi', site: 'Site ayarları', db: 'Diğer kayıtlı veriler ({name})',
+    synced: 'Eşitlendi: {when}', notYet: 'Henüz eşitlenmedi', other: 'Diğer kayıtlı veriler', otherRow: 'Ayarlar ve diğer kayıtlı veriler',
+    // 2026-12-10: this Turkish has not been read by a native speaker.
+    otherWhat: '"Ayarlar ve diğer kayıtlı veriler" satırında ne var?', otherIn: '{n} grup: sitenin ayarları (dil, müzik, kulüpler), artık olmayan sayfaların kayıtları ve bu sayfanın oyun adını bilmediği kayıtlı veriler. Her biri bir oyun gibi tutulur ve eşitlenir.',
     big: 'Hesabında tutulmuyor (çok büyük): {names}.',
     conflictHead: '{name}: bu cihazda ve hesabında farklı',
     here: 'Bu cihaz: {what}', there: 'Hesabın: {what}',
@@ -109,8 +116,12 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 
 // Accounts live on one host (a passkey belongs to it). localhost and 127.0.0.1 are the checks' own servers.
 const HOME = location.hostname === HOST || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-let names = {};
-const nameOf = slug => (slug === 'site' ? t('site') : slug.startsWith('db-') ? t('db', { name: slug.slice(3) }) : slug.startsWith('misc-') ? t('db', { name: slug.slice(5) }) : names[slug] ?? slug);
+// Game names: the small games' and the main games' lists (with their Turkish titles), then kit/games.json when it loads.
+// A group with no name here (the site's settings, saves of retired pages, a database) is "Other saved data" (rows.js).
+let gamesJson = [];
+const names = () => gameNames({ games: gamesJson, small: SMALL, main: MAIN }, lang());
+const nameOf = slug => names()[slug] ?? t('other');
+const namesOf = slugs => labelsOf(slugs, names(), t('other')).join(', ');
 const what = p => (p?.at ? t(p.at[0], { n: p.at[1] }) : t.count('items', p?.items ?? 0));
 const when = ms => new Intl.DateTimeFormat(lang(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms));
 let view = 'none', last = null, busy = false;
@@ -142,18 +153,26 @@ function render() {
   if (!record) { show('guest'); return; }
   show('account');
   $('summary').textContent = `${t('summary')}${last?.passkeys ? ' ' + t('passkeys', { n: last.passkeys }) : ''}`;
+  // One line per game, by name; everything without a game name is one row (rows.js). The time is short; the full one is
+  // the tooltip.
   const list = $('games'); list.replaceChildren();
-  for (const [slug, g] of Object.entries(record.groups).sort(([a], [b]) => nameOf(a).localeCompare(nameOf(b), lang()))) {
+  const { rows, other } = rowsOf(record.groups, names(), lang());
+  const row = (slug, name, t0) => {
     const li = el('li'); li.dataset.slug = slug;
-    li.append(el('span', 'name', nameOf(slug)), el('span', 'when', g.t ? t('synced', { when: when(g.t) }) : t('notYet')));
-    list.append(li);
-  }
+    const n = el('span', 'name', name); n.title = name;
+    const w = el('span', 'when', t0 ? shortWhen(t0, lang()) : t('notYet')); if (t0) w.title = t('synced', { when: when(t0) });
+    li.append(n, w); list.append(li);
+  };
+  for (const r of rows) row(r.slug, r.name, r.t);
+  if (other) { row(OTHER, t('otherRow'), other.t); list.lastChild.classList.add('other'); }
+  $('otherMore').hidden = !other;
+  $('otherCount').textContent = other ? t.count('otherIn', other.slugs.length) : '';
   const big = last?.big ?? [], full = last?.full ?? [], waiting = last?.waiting ?? [];
-  const line = (id, key, list) => { $(id).hidden = !list.length; $(id).textContent = list.length ? t(key, { names: list.map(nameOf).join(', ') }) : ''; };
+  const line = (id, key, list) => { $(id).hidden = !list.length; $(id).textContent = list.length ? t(key, { names: namesOf(list) }) : ''; };
   line('big', 'big', big); line('full', 'full', full);
   line('choices', 'choices', last?.choices ?? []); line('openFirst', 'openFirst', last?.openFirst ?? []); line('differs', 'differs', last?.differs ?? []);
   $('unity').hidden = !last?.unity;
-  $('waiting').hidden = !waiting.length; $('waitingNames').textContent = waiting.length ? t('waiting', { names: waiting.map(nameOf).join(', ') }) : '';
+  $('waiting').hidden = !waiting.length; $('waitingNames').textContent = waiting.length ? t('waiting', { names: namesOf(waiting) }) : '';
   // Passkeys: when each was added; Remove while there are two or more. No ids are shown.
   const keys = $('keys'); keys.replaceChildren();
   for (const k of last?.keys ?? []) {
@@ -194,8 +213,8 @@ async function run(work, ok) {
 }
 const afterSync = (result, fine) => {
   if (result?.ended) return t('ended');
-  if (result?.failed?.length) return t('someFailed', { names: result.failed.map(nameOf).join(', ') });
-  if (result?.choices?.length) return t('choices', { names: result.choices.map(nameOf).join(', ') });
+  if (result?.failed?.length) return t('someFailed', { names: namesOf(result.failed) });
+  if (result?.choices?.length) return t('choices', { names: namesOf(result.choices) });
   return fine;
 };
 // A pick settles that game over the version its card showed, then a pass that only sends. If the account changed on
@@ -224,17 +243,13 @@ $('delete').addEventListener('click', () => { $('confirm').hidden = false; $('co
 $('confirmNo').addEventListener('click', () => { $('confirm').hidden = true; $('delete').focus(); });
 $('confirmYes').addEventListener('click', () => run(async () => { await deleteAccount(); last = null; $('confirm').hidden = true; }, () => t('deleted')));
 
-function setLangButton() {
-  const b = $('lang'), other = lang() === 'tr' ? 'en' : 'tr';
-  b.textContent = other.toUpperCase(); b.lang = other; b.hidden = false;
-  b.setAttribute('aria-label', other === 'tr' ? 'Türkçe' : 'English');
-}
-$('lang').addEventListener('click', () => { setLang(lang() === 'tr' ? 'en' : 'tr'); apply(); setLangButton(); render(); });
+// Top right: Account (this page, so not a link) and the language menu (all/top.js).
+const header = topBar({ lang, pick: code => { setLang(code); apply(); header.draw(); render(); } });
 
 // For the page checks: which view is on and the last sync result.
 window.youState = () => ({ view, last, busy });
 
-apply(); setLangButton();
+apply(); header.draw();
 if (!HOME) {
   show('elsewhere');
 } else if (!passkeysWork()) {
@@ -243,4 +258,4 @@ if (!HOME) {
   render();
   if (signedIn()) look();
 }
-fetch('/kit/games.json').then(r => r.json()).then(j => { names = Object.fromEntries(j.games.map(g => [g.slug, g.name])); render(); }).catch(() => {});
+fetch('/kit/games.json').then(r => r.json()).then(j => { gamesJson = Array.isArray(j?.games) ? j.games : []; render(); }).catch(() => {});
