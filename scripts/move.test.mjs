@@ -43,6 +43,11 @@ test('keys group by game; tester links, feedback names and the move markers neve
   assert.equal(groupOf('night-vine:save'), 'vine');
   assert.equal(groupOf('kitchen-save'), 'kitchen');
   assert.equal(groupOf('ant-promotion:cover'), 'ant-promotion');
+  for (const [key, slug] of [['his-word-save-v1', 'word'], ['alder-follow', 'neighbours'], ['alder-quay', 'neighbours'], ['named-town:a', 'neighbours'],
+    ['checkpoint-revision', 'neighbours'], ['hf.cast.x', 'neighbours'], ['games-rope-v1', 'rope'], ['haul:finished-casual', 'haul'],
+    ['haul-practice', 'haul'], ['crumbwar:updated', 'crumbwar']]) assert.equal(groupOf(key), slug, key);
+  assert.equal(travels('hub:acct', 'another-device'), false);
+  assert.equal(travels('hub:acct', 'same-browser'), true);
   assert.equal(groupOf('hf-lab-player'), 'lab');
   assert.equal(groupOf('kit:src'), 'lab');
   for (const key of ['kit:lang', 'hub:opened', 'hub:seen', 'all:set:look', 'hf-lab-events-off:vine', 'someday-new-key']) assert.equal(groupOf(key), 'site', key);

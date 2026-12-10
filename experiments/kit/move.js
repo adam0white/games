@@ -53,7 +53,8 @@ export const QUEUE = 'hf-lab-kit-queue'; // kit/lab.js: lab records not yet sent
  * send another device's records again, or override a consent choice made on this device).
  */
 export const DEVICE = [/^hf-lab-player$/, /^hf-lab-player-from$/, /^hf-lab-top-level-player$/, /^hf-lab-kit-queue$/, /^hf-lab-recording-off$/,
-  /^hf-lab-events-off:/, /^hf-lab-privacy-override/, /^kit:src$/, /^hf-lab-notice-seen$/];
+  /^hf-lab-events-off:/, /^hf-lab-privacy-override/, /^kit:src$/, /^hf-lab-notice-seen$/,
+  /^hub:acct$/]; // hub:acct: the account's local sync record for this browser (kit accounts, lab-72tc)
 export const MODES = ['same-browser', 'another-device'];
 /** True when the key travels in this mode. */
 export function travels(key, mode = 'same-browser') {
@@ -80,7 +81,14 @@ export const SLUGS = [
   'night-flock-2', 'night-vine', 'lantern-tide', 'small',
 ];
 // Prefixes that name a game other than by its slug.
-export const ALIASES = { 'small-works-': 'smallworks', 'games-rope.': 'rope', 'night-flock-2': 'flock', 'night-vine': 'vine', 'lantern-tide': 'lantern' };
+export const ALIASES = {
+  'small-works-': 'smallworks', 'games-rope.': 'rope', 'games-rope-': 'rope', 'night-flock-2': 'flock', 'night-vine': 'vine', 'lantern-tide': 'lantern',
+  // Save keys and databases whose names do not start with their page's slug (review 2026-12-10). Without these they
+  // fell to 'site', which copies a key only when the new address lacks it and offers no per-game choice.
+  'his-word-': 'word',
+  'alder-': 'neighbours', 'alder:': 'neighbours', 'checkpoint-revision': 'neighbours', 'named-town:': 'neighbours', 'hf.cast.': 'neighbours',
+  'haul:': 'haul', 'haul-': 'haul', 'crumbwar:': 'crumbwar', 'crumbwar-': 'crumbwar',
+};
 const SEP = ['-', ':', '.', '@', '/', '_'];
 const BY_LENGTH = [...SLUGS].sort((a, b) => b.length - a.length);
 
