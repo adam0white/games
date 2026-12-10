@@ -102,7 +102,7 @@ test('registration is on by default on the second host (localhost with the check
   // (docs/playtest/lantern-freeze.md). The measured WebKit repeat-load cost stays (no If-None-Match on a controlled page).
   assert.equal(DEFAULT_ON, true);
   const store = (agent, choice) => ({ getItem: k => k === 'kit:offline:agent' ? (agent ? '1' : null) : k === 'kit:offline' ? choice : null });
-  const at = (href, webdriver = false, agent = false, choice = null, on = true) => allowed(new URL(href), { webdriver }, store(agent, choice), on);
+  const at = (href, webdriver = false, agent = false, choice = null, on = true) => allowed(new URL(href), { webdriver, userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' }, store(agent, choice), on);
   assert.equal(at(`https://${secondHost}/`), true, 'on by default');
   assert.equal(at(`https://${secondHost}/`, false, false, '0'), false, 'kit:offline = 0 opts out');
   assert.equal(at(`https://${secondHost}/`, false, false, '1', false), true, 'the opt-in key still works if the default is turned off again');
