@@ -598,3 +598,43 @@ test('a confirm or add-passkey ceremony belongs to the session that started it, 
     assert.equal((await call(env, `${kind}/verify`, { body: { id: start.id, response }, cookie: other.cookie })).status, 400, kind);
   }
 });
+
+// ---- Review round three 2026-12-10. ----
+
+// A statement hook on the D1 stand-in: after a statement whose SQL matches, `then` runs on the database, as another
+// request's statement landing between two of this request's would.
+function between(env, match, then) {
+  const prepare = env.DB.prepare;
+  env.DB.prepare = sql => {
+    const wrap = s => ({ ...s, bind: (...a) => wrap(s.bind(...a)), run: async () => { const r = await s.run(); if (match.test(sql)) then(env.sqlite); return r; }, first: async () => { const r = await s.first(); if (match.test(sql)) then(env.sqlite); return r; } });
+    return wrap(prepare(sql));
+  };
+}
+
+test('L1: the day\'s key read in one statement, so a sweep landing just after it cannot turn a verified passkey into a 500', async () => {
+  const env = fakeEnv();
+  clock = Date.parse('2026-12-14T23:59:59Z');
+  // Another request's tidy step (the next UTC day) deletes this day's key right after this request made or found it.
+  between(env, /day_keys/i, db => { if (!globalThis.sweeping) { globalThis.sweeping = true; db.exec('DELETE FROM day_keys'); globalThis.sweeping = false; } });
+  const r = await register(env);
+  assert.equal(r.done.status, 200);
+  assert.equal(count(env, 'accounts'), 1);
+});
+
+test('L2: an account the hourly cap refuses after the address\'s daily slot was taken gives the slot back', async () => {
+  const env = fakeEnv();
+  clock = Date.parse('2026-12-15T10:00:00Z');
+  // The site fills its hour between this request's own check and its account insert (many addresses at once).
+  let filled = false;
+  between(env, /INSERT INTO made_by/i, db => {
+    if (filled) return; filled = true;
+    const ins = db.prepare('INSERT INTO accounts (id, created_at) VALUES (?, ?)');
+    for (let i = 0; i < MAX_NEW_PER_HOUR; i++) ins.run(`rush${i}`, clock - 1000);
+  });
+  const refused = await register(env);
+  assert.equal(refused.done.status, 429); assert.equal((await refused.done.json()).error, 'busy');
+  assert.equal(env.sqlite.prepare('SELECT COALESCE(SUM(n), 0) AS n FROM made_by').get().n, 0, 'the slot is given back');
+  // An hour later the address still has all three of its accounts for the day.
+  env.sqlite.exec("DELETE FROM accounts WHERE id LIKE 'rush%'");
+  for (let i = 0; i < MAX_NEW_PER_ADDRESS; i++) assert.equal((await register(env)).done.status, 200, `account ${i + 1}`);
+});

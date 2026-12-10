@@ -22,9 +22,16 @@
 //     carry old progress to every device. So a change here is asked about ('ask'), never sent, when it shows that:
 //       content equal to what was here before the take (any time, until a send after TAKE_WINDOW succeeds);
 //       within TAKE_WINDOW, any key back at its value before the take where the take changed it (a key the take
-//       brought that is gone again counts), or less progress (move.js progressOf: night, day, level...) than taken.
-//     Anything else is playing on, and is sent. The record keeps per-key hashes of both sides of the take for this.
-//     Known gap: a one-key save with no progress in it, written by a tab opened before the take, looks like playing on.
+//       brought that is gone again counts, unless a database of the game changed: Rope and Small Works move a legacy
+//       key into their database and then remove it), or any key with less progress (keyProgress) than it had taken.
+//     Within TAKE_WINDOW, when this device had any key or database of the game before the take (fresh keys count: the
+//     game was opened here, so a tab of it may be open), a change is sent only with positive evidence that it descends
+//     from what was taken: the taken state had progress, every key that had it has as much or more, and no key the
+//     taken state has is missing. Otherwise it is asked about. A game whose saves hold no night, day, level... (Grapevine,
+//     Defence, Intern, Ant Promotion, Advisors, Cinderhill, the database games) is therefore always asked about then.
+//     Remaining gap: a game that writes nothing when opened, open in a tab on a device that had nothing of it, writes a
+//     fresh save after the take that holds no less progress than taken: it looks like playing on. kit/took.js reloads
+//     such a tab on the take, for the games that load it.
 //     Once /you/ has drawn the card for a group, it stays asked about until the player picks; the root page draws no
 //     card, so what it holds is decided again on every pass.
 //   - a body over MAX_BODY is not sent ('big') and the account page names the game.
@@ -38,6 +45,7 @@ export const MAX_BODY = 400_000;
 export const SITE = 'site';
 
 const SLUG = /^[a-z0-9-]{1,40}$/;
+const numberMap = x => !!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(Number.isFinite);
 const hashMap = x => !!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(v => typeof v === 'string');
 
 /**
@@ -60,7 +68,9 @@ const BY_GAME = { 'hub:opened': v => (typeof v === 'number' ? v : typeof v === '
  * recording); agent markers (kit:home:agent, kit:ask:agent: an automated browser, not the player); and kit:offline, this
  * browser's opt-in to the site's service worker (kit/offline.js), which belongs to the browser it was set in.
  */
-export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:seen$/, /^hub:streak$/, /^hf-persona-opt-in$/, /^hf-persona-recording:/, /:agent$/, /^kit:offline$/];
+export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:acct:/, /^hub:seen$/, /^hub:streak$/, /^hf-persona-opt-in$/, /^hf-persona-recording:/, /:agent$/, /^kit:offline$/];
+/** A marker a take writes (slug and time) so an open page of that game reloads (kit/took.js). Never kept. */
+export const TOOK = 'hub:acct:took';
 /** After a take, how long a change here is asked about rather than sent. */
 export const TAKE_WINDOW = 15 * 60_000;
 
@@ -74,14 +84,19 @@ export function readRecord(text) {
       if (SLUG.test(slug) && g && Number.isInteger(g.v) && g.v >= 0 && typeof g.h === 'string') {
         // t: last sync time. k: the site group's per-key hashes. The take marker (all four or none): p, this device's
         // hash before its last take of the group; w, when; pk and tk, per-key hashes before and of what was taken; pg,
-        // the progress taken. hold: /you/ drew this group's card; asked about until the player picks.
+        // the progress taken; tp, the progress per key taken; had, whether this device had any key or database of the game
+        // before the take. hold: /you/ drew this group's card; asked about until the player picks. cc: the site group's
+        // club codes at the last sync.
         const take = ['p', 'w', 'pk', 'tk'].filter(f => f in g);
         const bad = ('t' in g && !Number.isFinite(g.t)) || ('k' in g && !hashMap(g.k)) || ('hold' in g && typeof g.hold !== 'boolean')
           || (take.length > 0 && (take.length < 4 || typeof g.p !== 'string' || !Number.isFinite(g.w) || !hashMap(g.pk) || !hashMap(g.tk)))
-          || ('pg' in g && !(Array.isArray(g.pg) && g.pg.length === 2 && typeof g.pg[0] === 'string' && Number.isFinite(g.pg[1])));
+          || ('pg' in g && !(Array.isArray(g.pg) && g.pg.length === 2 && typeof g.pg[0] === 'string' && Number.isFinite(g.pg[1])))
+          || ('tp' in g && !numberMap(g.tp)) || ('had' in g && typeof g.had !== 'boolean')
+          || ('cc' in g && !(Array.isArray(g.cc) && g.cc.every(c => typeof c === 'string')));
         // A malformed group is kept as 'bad': it plans as if there were no record (compare), never a send or a take.
         groups[slug] = bad ? { v: g.v, h: g.h, bad: true } : { v: g.v, h: g.h, ...(Number.isFinite(g.t) ? { t: g.t } : {}), ...('k' in g ? { k: g.k } : {}),
-          ...(take.length ? { p: g.p, w: g.w, pk: g.pk, tk: g.tk } : {}), ...('pg' in g ? { pg: g.pg } : {}), ...(g.hold === true ? { hold: true } : {}) };
+          ...(take.length ? { p: g.p, w: g.w, pk: g.pk, tk: g.tk } : {}), ...('pg' in g ? { pg: g.pg } : {}), ...('tp' in g ? { tp: g.tp } : {}),
+          ...('had' in g ? { had: g.had } : {}), ...('cc' in g ? { cc: g.cc } : {}), ...(g.hold === true ? { hold: true } : {}) };
       }
   return { ...(typeof raw?.account === 'string' && /^[a-f0-9]{8,64}$/.test(raw.account) ? { account: raw.account } : {}), groups };
 }
@@ -154,27 +169,70 @@ export async function hashGroup(slug, group) {
   return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Words that name progress in a key's name or a JSON field. `unlocked` with them: a game's "current level" may be
+// lower than the level it unlocked (Vine, Night Sand, Night Rubbing choose a lower bed or plate), and the highest
+// number counts, so choosing a lower one is not going back.
+const PROGRESS = 'night|day|level|turn|round|floor|unlocked';
+const NAMED = new RegExp(`(?:^|[-:_])(?:${PROGRESS})$`), FIELD = new RegExp(`"(?:${PROGRESS})"\\s*:\\s*(\\d{1,6})\\b`, 'g');
+// Keys whose progress words are not progress: any kit/settings.js key; Cinderhill's settings, which use their own names
+// (cinderhill:war:day is how long a day lasts); Ant Promotion's save, whose rival keeps its chase "turn" rate
+// (ant-promotion/sim.js TEMPERAMENTS, 3.5 to 7), so a new rival would read as progress going back.
+const NOT_PROGRESS = [/:set:/, /^cinderhill:war:/, /^ant-promotion:/];
+/**
+ * The progress one key holds: the highest progress number in it (its own value when its name ends in a progress word,
+ * and every such JSON field), or null when it holds none. Pitch's ladder moves down after two losses, so its played
+ * count is its progress where the save has one.
+ */
+export function keyProgress(slug, key, value) {
+  if (NOT_PROGRESS.some(r => r.test(key))) return null;
+  const text = String(value ?? '');
+  if (slug === 'pitch') { const m = /"played"\s*:\s*(\d{1,9})\b/.exec(text); if (m) return Number(m[1]); }
+  let best = NAMED.test(key) && /^\d{1,6}$/.test(text) ? Number(text) : null;
+  for (const m of text.matchAll(FIELD)) best = Math.max(best ?? 0, Number(m[1]));
+  return best;
+}
+
 /**
  * What plan() needs of one group's content: { h: hashGroup, real: realSave, kh: a hash per key (FRESH keys left out, as
- * in h) and per database ('db:' and its name), pg: [word, n] when move.js progressOf reads a night, day, level... }.
+ * in h) and per database ('db:' and its name), kp: { key: keyProgress } for the keys that hold progress, any: the group
+ * has any key (FRESH keys included) or database, pg: [word, n] as move.js progressOf reads it (older records) }.
  */
 export async function describeGroup(slug, group) {
-  const kh = {};
-  for (const [k, v] of Object.entries(group?.localStorage ?? {})) if (!fresh(slug, k)) kh[k] = fnv(norm(k, String(v)));
+  const kh = {}, kp = {};
+  for (const [k, v] of Object.entries(group?.localStorage ?? {})) if (!fresh(slug, k)) {
+    kh[k] = fnv(norm(k, String(v)));
+    const n = keyProgress(slug, k, v); if (n !== null) kp[k] = n;
+  }
   for (const [name, db] of Object.entries(group?.indexedDB ?? {})) kh[`db:${name}`] = fnv(canonical(db));
   const p = progressOf(Object.entries(group?.localStorage ?? {}).filter(([k]) => !fresh(slug, k)).sort(([a], [b]) => (a < b ? -1 : 1)));
-  return { h: await hashGroup(slug, group), real: realSave(slug, group), kh, ...(p.at ? { pg: p.at } : {}) };
+  const any = Object.keys(group?.localStorage ?? {}).length > 0 || Object.keys(group?.indexedDB ?? {}).length > 0;
+  return { h: await hashGroup(slug, group), real: realSave(slug, group), kh, kp, any, ...(p.at ? { pg: p.at } : {}) };
 }
-/** The record's take marker, from describeGroup of what was here before the take and of what was taken. */
-export const takeMark = (pre, taken, now) => ({ p: pre.h, w: now, pk: pre.kh, tk: taken.kh, ...(taken.pg ? { pg: taken.pg } : {}) });
+/**
+ * The record's take marker, from describeGroup of what was here before the take and of what was taken. had: whether
+ * this device had any key or database of the game before the take (the driver also counts an empty database).
+ */
+export const takeMark = (pre, taken, now, had = pre.any) => ({ p: pre.h, w: now, pk: pre.kh, tk: taken.kh, tp: taken.kp ?? {}, had: !!had, ...(taken.pg ? { pg: taken.pg } : {}) });
 
-// True when a change here after a take shows a tab's old state (the rule at the top).
+// True when a change here after a take shows a tab's old state, or (for a game this device had) does not show that it
+// descends from what was taken (the rule at the top).
 function looksStale(R, L, now) {
   if (typeof R.p !== 'string') return false;
   if (L.h === R.p) return true;
   if (!(now - R.w < TAKE_WINDOW)) return false;
-  if (L.kh) for (const k of new Set([...Object.keys(R.pk), ...Object.keys(R.tk), ...Object.keys(L.kh)])) if (L.kh[k] === R.pk[k] && R.pk[k] !== R.tk[k]) return true;
-  return !!(R.pg && L.pg && R.pg[0] === L.pg[0] && L.pg[1] < R.pg[1]);
+  const kh = L.kh ?? {};
+  // A database of the game changed since the take: a localStorage key gone meanwhile was moved into it (Rope, Small
+  // Works), not reverted.
+  const moved = Object.keys(kh).some(k => k.startsWith('db:') && kh[k] !== R.tk[k]);
+  const gone = k => !(k in kh) && !k.startsWith('db:') && moved;
+  if (L.kh) for (const k of new Set([...Object.keys(R.pk), ...Object.keys(R.tk), ...Object.keys(kh)])) if (kh[k] === R.pk[k] && R.pk[k] !== R.tk[k] && !gone(k)) return true;
+  if (R.tp && L.kp) { for (const [k, n] of Object.entries(R.tp)) if (!((L.kp[k] ?? -1) >= n) && !gone(k)) return true; }
+  else if (R.pg && L.pg && R.pg[0] === L.pg[0] && L.pg[1] < R.pg[1]) return true;
+  if (R.had === true) {
+    if (!R.tp || !Object.keys(R.tp).length) return true;
+    if (Object.keys(R.tk).some(k => !(k in kh) && !gone(k))) return true;
+  }
+  return false;
 }
 
 /**
@@ -238,10 +296,20 @@ function mergeByGame(key, here, there) {
 }
 // kit:clubs ({ v: 1, list: [{ c, k, n }] }, kit/club.js): every club either side is in, by code, this device's entry
 // where both have one, at most CLUB_MAX with this device's first; written sorted by code so both devices write the same.
+const clubList = text => { const o = parseObject(text); return o?.v === 1 && Array.isArray(o.list) ? o.list.filter(x => x && typeof x === 'object' && cleanClubCode(x.c) === x.c && typeof x.k === 'string') : null; };
+/** The club codes a kit:clubs value holds, in order ([] when there is none or it does not parse). */
+export const clubCodes = text => (clubList(text) ?? []).map(x => x.c);
+const clubNames = text => (clubList(text) ?? []).map(x => (typeof x.n === 'string' && x.n) || 'Friends');
+// Both devices changed kit:clubs, and combining them would drop clubs (past CLUB_MAX: a club and its member key gone
+// without a word) or bring back a club one side left since the last sync (it is in the last sync's codes and missing on
+// one side while the other still has it). Then the player chooses.
+function clubsNeedChoice(here, there, before) {
+  const a = clubCodes(here), b = clubCodes(there);
+  if (new Set([...a, ...b]).size > CLUB_MAX) return true;
+  return (before ?? []).some(c => a.includes(c) !== b.includes(c));
+}
 function mergeClubs(here, there) {
-  const a = parseObject(here), b = parseObject(there);
-  const list = o => (o?.v === 1 && Array.isArray(o.list) ? o.list.filter(x => x && typeof x === 'object' && cleanClubCode(x.c) === x.c && typeof x.k === 'string') : null);
-  const la = list(a), lb = list(b);
+  const la = clubList(here), lb = clubList(there);
   if (!la || !lb) return la ? here : there;
   const seen = new Set(), out = [];
   for (const x of [...la, ...lb]) if (!seen.has(x.c) && out.length < CLUB_MAX) { seen.add(x.c); out.push(x); }
@@ -255,12 +323,24 @@ const MERGE = { 'hub:opened': v => mergeByGame('hub:opened', ...v), 'hub:results
  * except the keys that hold one entry per game or club (MERGE), which combine both. With no base (a first sync), every
  * key either side has, combined or this device's where both have one. The root page rewrites its own keys on every
  * visit, so "this device wins" for the whole group would undo a setting changed on the other device.
+ * kit:clubs is the one exception that asks: see clubsNeedChoice. clubsBase: the club codes at the last sync (the
+ * record's cc). The result then has clubChoice { here, account } (club names), and this device's list.
  */
-export function mergeSite(here, account, base) {
+export function mergeSite(here, account, base, { clubsBase = null, clubs = null } = {}) {
   const h = here?.localStorage ?? {}, a = account?.localStorage ?? {}, out = {};
+  let clubChoice;
   for (const key of new Set([...Object.keys(h), ...Object.keys(a)])) {
     const hv = h[key], av = a[key];
-    const both = () => (key in MERGE && hv !== undefined && av !== undefined ? MERGE[key]([hv, av]) : hv ?? av);
+    const both = () => {
+      if (key === CLUB_KEY && hv !== undefined && av !== undefined && clubsNeedChoice(hv, av, clubsBase)) {
+        // The player's pick on /you/ (clubs: 'here' or 'account'); without one, this device's list stays and the caller
+        // sends nothing until the pick.
+        if (clubs === 'account') return av;
+        if (clubs !== 'here') clubChoice = { here: clubNames(hv), account: clubNames(av) };
+        return hv;
+      }
+      return key in MERGE && hv !== undefined && av !== undefined ? MERGE[key]([hv, av]) : hv ?? av;
+    };
     let value;
     if (hv === av) value = hv;
     else if (!base) value = both();
@@ -270,7 +350,7 @@ export function mergeSite(here, account, base) {
     }
     if (value !== undefined) out[key] = value;
   }
-  return { localStorage: out, indexedDB: { ...(account?.indexedDB ?? {}), ...(here?.indexedDB ?? {}) } };
+  return { localStorage: out, indexedDB: { ...(account?.indexedDB ?? {}), ...(here?.indexedDB ?? {}) }, ...(clubChoice ? { clubChoice } : {}) };
 }
 
 // Bodies: 'z' + base64url(gzip(JSON)) where the browser has CompressionStream, else 'j' + base64url(JSON).

@@ -57,6 +57,10 @@
     <p id="summary" class="lead"></p>
     <div id="waiting" class="waiting" hidden>
       <p id="waitingNames"></p>
+      <!-- Still true after review round three: kit/took.js reloads an open tab of a game when it is brought in, but only
+           for the game pages that load it (not Lantern, not the separate apps such as Rope or Glance), and IndexedDB
+           writes on the way out are not stopped; the sync rule then asks about what such a tab writes, except a fresh
+           save on a device that had nothing of the game (account-sync.js, the rule's remaining gap). -->
       <p class="quiet" data-i18n="closeTabs">Close any other tabs of these games first, or they may save over what you bring in.</p>
       <div class="actions"><button type="button" id="bring" class="primary" data-i18n="bring">Bring them in</button></div>
     </div>

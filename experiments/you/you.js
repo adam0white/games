@@ -2,7 +2,7 @@
 // only from the root page's footer line. A guest's visit makes no request to the account server: everything that talks
 // to it starts after a button press, or from hub:acct, which only a sign-up or sign-in writes.
 import { words } from '/kit/i18n.js';
-import { HOST, passkeysWork, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict } from '/kit/account.js';
+import { HOST, passkeysWork, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict, EmptyCopy } from '/kit/account.js';
 import { RECORD, readRecord } from '/kit/account-sync.js';
 import { offlineLine } from '/you/offline.js';
 
@@ -42,6 +42,9 @@ const W = words({
     conflictHead: '{name}: different on this device and in your account',
     here: 'This device: {what}', there: 'Your account: {what}',
     keepHere: 'Keep this device\'s', useThere: 'Use my account\'s',
+    clubsHead: 'Friends\' clubs: different on this device and in your account', noClubs: 'no clubs',
+    empty: 'Your account\'s copy of this game has no save in it, so it was not used. This device\'s save is unchanged.',
+    tooBig: 'Your account has no room for this save. Nothing was changed.',
     items: '{n} saved items', 'items.one': '1 saved item',
     night: 'night {n}', day: 'day {n}', level: 'level {n}', turn: 'turn {n}', round: 'round {n}', floor: 'floor {n}',
     working: 'Working…', syncing: 'Syncing…', done: 'Up to date.', created: 'Account created. This browser\'s saves are in it.',
@@ -86,6 +89,9 @@ const W = words({
     conflictHead: '{name}: bu cihazda ve hesabında farklı',
     here: 'Bu cihaz: {what}', there: 'Hesabın: {what}',
     keepHere: 'Bu cihazdakini tut', useThere: 'Hesabımdakini kullan',
+    clubsHead: 'Arkadaş kulüpleri: bu cihazda ve hesabında farklı', noClubs: 'kulüp yok',
+    empty: 'Hesabındaki kopyada bu oyunun kaydı yok, bu yüzden kullanılmadı. Bu cihazdaki kayıt değişmedi.',
+    tooBig: 'Hesabında bu kayıt için yer yok. Hiçbir şey değişmedi.',
     items: '{n} kayıtlı öğe',
     night: '{n}. gece', day: '{n}. gün', level: '{n}. seviye', turn: '{n}. tur', round: '{n}. raunt', floor: '{n}. kat',
     working: 'Çalışıyor…', syncing: 'Eşitleniyor…', done: 'Güncel.', created: 'Hesap oluşturuldu. Bu tarayıcının kayıtları içinde.',
@@ -123,6 +129,9 @@ function sayError(error) {
   else if (error?.status === 429) say(t('busy'));
   else if (error?.status === 401 && view === 'guest') say(t('unknown'));
   else if (error?.status === 409 && error?.body?.error === 'last passkey') say(t('lastKey'));
+  else if (error instanceof EmptyCopy) say(t('empty'));
+  // A Keep the account cannot hold: the save is over the body cap, or the account or site is full (413).
+  else if (error?.status === 413) say(t('tooBig'));
   else if (globalThis.navigator?.onLine === false) say(offlineLine());
   else say(t('failed'));
 }
@@ -168,7 +177,9 @@ function render() {
     keep.addEventListener('click', () => settle(c, 'keep'));
     use.addEventListener('click', () => settle(c, 'use'));
     const actions = el('div', 'actions'); actions.append(keep, use);
-    card.append(el('h3', null, t('conflictHead', { name: nameOf(c.slug) })), el('p', 'here', t('here', { what: what(c.here) })), el('p', 'there', t('there', { what: what(c.account) })), actions);
+    // The friends' clubs card (account-sync.js clubsNeedChoice) lists each side's clubs by name.
+    const side = list => (c.kind === 'clubs' ? (list.length ? list.join(', ') : t('noClubs')) : what(list));
+    card.append(el('h3', null, c.kind === 'clubs' ? t('clubsHead') : t('conflictHead', { name: nameOf(c.slug) })), el('p', 'here', t('here', { what: side(c.here) })), el('p', 'there', t('there', { what: side(c.account) })), actions);
     box.append(card);
   }
 }
