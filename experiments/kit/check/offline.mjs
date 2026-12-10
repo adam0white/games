@@ -103,13 +103,13 @@ const ok = (name, fn) => fn().then(() => console.log(`ok   ${engine} ${name}`), 
 
 // A context like a returning player's phone: the check key that lets kit/offline.js register under automation, lab sends
 // allowed on localhost, and the lab endpoint answered in the page while `lab.up` is true.
-async function phone({ register = true } = {}) {
+async function phone({ register = true, optIn = register } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'allow' });
   const lab = { up: true, posts: [] };
   await context.exposeBinding('__labUp', () => lab.up);
   await context.exposeBinding('__labPost', (_, b64) => { try { lab.posts.push(JSON.parse(gunzipSync(Buffer.from(b64, 'base64')).toString())); } catch { lab.posts.push(null); } });
-  await context.addInitScript(([endpoint, register]) => {
-    try { if (register) localStorage.setItem('kit:offline:agent', '1'); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hf-lab-notice-seen', '3'); } catch {}
+  await context.addInitScript(([endpoint, register, optIn]) => {
+    try { if (register) localStorage.setItem('kit:offline:agent', '1'); if (optIn) localStorage.setItem('kit:offline', '1'); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hf-lab-notice-seen', '3'); } catch {}
     const real = globalThis.fetch;
     globalThis.fetch = async (input, init = {}) => {
       if (String(input?.url ?? input) !== endpoint) return real(input, init);
@@ -119,7 +119,7 @@ async function phone({ register = true } = {}) {
       await globalThis.__labPost(btoa(s));
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     };
-  }, [ENDPOINT, register]);
+  }, [ENDPOINT, register, optIn]);
   const page = await context.newPage();
   page.errors = []; page.on('pageerror', e => page.errors.push(e.message));
   return { context, page, lab };
@@ -153,7 +153,17 @@ await ok('(1) registers on the second host, not on the first', async () => {
   assert.equal((await old.request.get(`${OLD}/sw.js`)).status(), 404, '/sw.js is a 404 on the first host');
   const sw = await page.request.get(`${NEW}/sw.js`);
   assert.equal(sw.headers()['cache-control'], 'no-cache'); assert.equal(sw.headers()['service-worker-allowed'], '/');
+  assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'), '/manifest.webmanifest', 'the root links the manifest on the second host');
+  assert.equal(await old.locator('link[rel="manifest"]').count(), 0, 'no manifest link on the first host');
+  assert.equal((await old.request.get(`${OLD}/manifest.webmanifest`)).status(), 404, 'no manifest on the first host');
   assert.deepEqual(page.errors, []); await context.close();
+  // Off by default: without the opt-in key nothing registers, even on the second host.
+  {
+    const plain = await phone({ register: true, optIn: false });
+    await plain.page.goto(`${NEW}/`); await settle(plain.page); await sleep(800);
+    assert.deepEqual(await registrations(plain.page), [], 'nothing registers without kit:offline');
+    await plain.context.close();
+  }
   // The other two pages that load kit/offline.js, each under its own Content-Security-Policy.
   for (const path of ['/today/', '/small/']) {
     const other = await phone();
@@ -211,6 +221,13 @@ await ok('(2)(3)(5)(6)(7) offline play, needs-connection page, the lab record on
   const mine = () => lab.posts.filter(p => p?.data?.summary?.offlineCheck === token);
   assert.equal(mine().length, 0, 'nothing sent while offline');
   assert.ok(await page.evaluate(token => (localStorage.getItem('hf-lab-kit-queue') || '').includes(token), token), 'the record waits in hf-lab-kit-queue');
+  // The account page opens from its copy and says plainly that the account needs a connection.
+  await context.setOffline(false);
+  await page.goto(`${NEW}/you/`); await page.waitForLoadState('load'); await sleep(800);
+  { const x = await goOffline(context, page, `${NEW}/you/`); assert.ok(!x.error, x.error); }
+  await page.waitForFunction(() => /No connection/.test(document.getElementById('status')?.textContent || ''), null, { timeout: 5000 }).catch(async () => { throw new Error(`/you/ offline: status ${JSON.stringify(await page.evaluate(() => [document.getElementById('status')?.textContent, navigator.onLine, document.title]))} cached ${(await cached(page)).filter(k => /you|account|i18n/.test(k)).join(',')}, errors ${page.errors.slice(-3).join(' | ')}`); });
+  { const x = await goOffline(context, page, `${NEW}/you/?lang=tr`); assert.ok(!x.error, x.error); }
+  await page.waitForFunction(() => /Bağlantı yok/.test(document.getElementById('status')?.textContent || ''), null, { timeout: 5000 });
   // (6) offline, Lantern gets no copy and no fallback; (7) nor does the move page.
   for (const path of ['/lantern/', '/move/']) { const x = await goOffline(context, page, `${NEW}${path}`); assert.ok(x.error || x.status() !== 200 || !(await page.content()).includes('offline-line'), `${path} offline is not answered by the worker`); assert.ok(x.error, `${path} offline fails as without a worker`); }
   // (3) a game never visited, and a server-backed game: the "needs a connection" page.
@@ -232,32 +249,39 @@ await ok('(2)(3)(5)(6)(7) offline play, needs-connection page, the lab record on
   await context.close();
 });
 
-await ok('(4) a deploy: new HTML on the next online load, files by the load after (or at once when the page changed)', async () => {
+await ok('(4) a deploy online: every file from the network on the next load, as without the worker', async () => {
   const { context, page } = await phone();
   await page.goto(`${NEW}/`); await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true)); await settle(page);
   await page.goto(`${NEW}/vine/`); await vinePlayable(page); await settle(page);
-  const feel = readFileSync(join(root, 'experiments/kit/feel.js'), 'utf8'), html = readFileSync(join(root, 'experiments/vine/index.html'), 'utf8');
+  assert.equal(await controlled(page), true);
+  const feel = readFileSync(join(root, 'experiments/kit/feel.js'), 'utf8'), main = readFileSync(join(root, 'experiments/vine/main.js'), 'utf8');
   const mark = () => page.evaluate(() => globalThis.__feel ?? 'v1');
-  // A file alone changed: the first load runs the copy (and fetches the new one behind it); the next load runs the new one.
+  // A file alone changed: the next load runs it.
   deployed.set('/kit/feel.js', feel + '\n;globalThis.__feel = "v2";\n');
+  await page.reload(); await page.waitForLoadState('load'); await sleep(400);
+  assert.equal(await mark(), 'v2', 'a changed file is in use on the next load');
+  // An export renamed, the HTML unchanged: the importer and the module change together and meet on the next load.
+  deployed.set('/kit/feel.js', feel + '\n;globalThis.__feel = "v3";\nexport const FEEL_RENAMED = "v3";\n');
+  deployed.set('/vine/main.js', 'import { FEEL_RENAMED } from "../kit/feel.js"; globalThis.__renamed = FEEL_RENAMED;\n' + main);
+  await page.reload(); await page.waitForLoadState('load'); await sleep(400);
+  assert.equal(await page.evaluate(() => globalThis.__renamed), 'v3'); await vinePlayable(page);
+  // Lazy imports: a module loaded later imports a new export of another module, both copied at their old version.
+  const lazy = v => { deployed.set('/kit/zz-lazy-a.js', `import { B${v} } from "./zz-lazy-b.js"; export const A = B${v};\n`); deployed.set('/kit/zz-lazy-b.js', `export const B${v} = "v${v}";\n`); deployed.set('/kit/zz-v.js', `export const V = "v${v}";\n`); };
+  const load = () => page.evaluate(async () => { const a = await import('/kit/zz-lazy-a.js'); const v = await import('/kit/zz-v.js?v=1'); return `${a.A} ${v.V}`; }).catch(e => `error ${e.message}`);
+  lazy(1); await page.reload(); await page.waitForLoadState('load'); assert.equal(await load(), 'v1 v1');
   await page.reload(); await page.waitForLoadState('load'); await sleep(600);
-  const first = await mark();
-  await page.reload(); await page.waitForLoadState('load'); await sleep(300);
-  const second = await mark();
-  assert.equal(second, 'v2', 'a changed file is in use by the second load');
-  console.log(`     ${engine}: file-only deploy: load 1 ran ${first}, load 2 ran ${second}`);
-  // The page and a file changed, and the page needs a new file that imports a new export of a copied module: the page is
-  // new on the first load and takes every file from the network, so nothing mixes.
-  deployed.set('/kit/feel.js', feel + '\n;globalThis.__feel = "v3";\nexport const OFFLINE_V3 = "v3";\n');
-  deployed.set('/kit/zz-offline-new.js', 'import { OFFLINE_V3 } from "./feel.js"; globalThis.__newFile = OFFLINE_V3;\n');
-  deployed.set('/vine/index.html', html.replace('</body>', '<p id="deploy-mark">v3</p><script type="module" src="/kit/zz-offline-new.js"></script></body>'));
-  await page.reload(); await page.waitForLoadState('load'); await sleep(800);
-  assert.equal(await page.textContent('#deploy-mark'), 'v3', 'new HTML on the first online load');
-  assert.equal(await mark(), 'v3', 'a changed page takes its files from the network');
-  assert.equal(await page.evaluate(() => globalThis.__newFile), 'v3', 'the new file and the new export meet');
-  await vinePlayable(page);
+  assert.ok((await cached(page)).includes('pp-offline-v1 /kit/zz-lazy-b.js'), 'the old lazy module is held');
+  lazy(2); // a deploy, after the page loaded; ?v=1 kept although zz-v.js changed
+  assert.equal(await load(), 'v2 v2', 'a lazy import after a deploy gets the deployed files, as without the worker');
+  await page.reload(); await page.waitForLoadState('load');
+  if (engine === 'chromium') {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('ServiceWorker.enable'); await cdp.send('ServiceWorker.stopAllWorkers');
+    lazy(3);
+    assert.equal(await load(), 'v3 v3', 'after the worker was stopped, a lazy import still gets the deployed files');
+  }
   assert.deepEqual(page.errors, []);
-  for (const k of ['/kit/feel.js', '/kit/zz-offline-new.js', '/vine/index.html']) deployed.delete(k);
+  for (const k of ['/kit/feel.js', '/vine/main.js', '/kit/zz-lazy-a.js', '/kit/zz-lazy-b.js', '/kit/zz-v.js']) deployed.delete(k);
   await context.close();
 });
 

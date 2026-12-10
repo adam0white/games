@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { createHandler, SW_HEADERS } from '../src/worker.mjs';
 import { playOnlyPaths, reservedPaths, movePath, secondHost, playHost } from '../worker-settings.mjs';
-import { allowed } from '../experiments/kit/offline.js';
+import { allowed, siteHost, DEFAULT_ON } from '../experiments/kit/offline.js';
 
 const registry = JSON.parse(readFileSync('games.json', 'utf8'));
 const source = readFileSync('experiments/kit/sw.js', 'utf8');
@@ -32,8 +32,9 @@ test('routing table', () => {
     // Pages: the network first, the copy when it fails.
     [nav('/'), 'page'], [nav('/?src=home'), 'page'], [nav('/vine/'), 'page'], [nav('/small/ring/?daily=1'), 'page'], [nav('/today/'), 'page'],
     // Files: the copy, fetched again behind it; a versioned file is not fetched again.
-    [ask('/kit/save.js'), 'file'], [ask('/all/hub.css'), 'file'], [ask('/exile/Build/webgl.data.unityweb'), 'file'], [ask('/kitchen/models/a.glb?v=3f2a'), 'fixed'],
-    [ask('/rope/assets/index-0a1b2c3d.js'), 'pass'], [ask('/x/assets/index-0a1b2c3d4e.js'), 'fixed'],
+    [ask('/kit/save.js'), 'file'], [ask('/all/hub.css'), 'file'], [ask('/exile/Build/webgl.data.unityweb'), 'file'],
+    // No cache-first rule for versioned names: this repository reuses ?v= across content changes.
+    [ask('/kitchen/models/a.glb?v=3f2a'), 'file'], [ask('/rope/assets/index-0a1b2c3d.js'), 'pass'], [ask('/x/assets/index-0a1b2c3d4e.js'), 'file'],
     // Never: another method, another origin, a range, no-store.
     [ask('/kit/save.js', { method: 'POST' }), 'pass'], [ask('/kit/save.js', { method: 'HEAD' }), 'pass'],
     [ask('https://human.adamwhite.work/lab/api/linked'), 'pass'], [ask('https://static.cloudflareinsights.com/beacon.min.js'), 'pass'],
@@ -41,7 +42,7 @@ test('routing table', () => {
     [ask('/kit/save.js', { range: true }), 'pass'], [ask('/kit/save.js', { cache: 'no-store' }), 'pass'],
     // The move, the accounts and the other Workers' routes.
     [nav('/move'), 'pass'], [nav('/move/'), 'pass'], [nav('/move/?x=1'), 'pass'], [ask('/kit/move.js'), 'pass'], [ask('/kit/move-page.js'), 'pass'], [ask('/kit/moved.js'), 'pass'],
-    [ask('/account-api/me'), 'pass'], [ask('/account-api/me', { method: 'POST' }), 'pass'], [ask('/kit/account.js'), 'pass'], [ask('/kit/account-sync.js'), 'pass'],
+    [ask('/account-api/me'), 'pass'], [ask('/account-api/me', { method: 'POST' }), 'pass'], [ask('/kit/account.js'), 'file'], [ask('/kit/account-sync.js'), 'file'], [nav('/you/'), 'page'],
     [ask('/lab-api/board/lantern'), 'pass'], [ask('/r'), 'pass'], [nav('/notes/'), 'pass'], [ask('/cdn-cgi/rum'), 'pass'], [nav('/proto/vine/'), 'pass'], [nav('/lab/ring/'), 'pass'],
     [ask('/sw.js'), 'pass'], [ask('/kit/sw.js'), 'pass'], [ask('/kit/offline.js'), 'pass'], [nav('/feed.xml'), 'pass'],
     // Server-backed games: a page gets the network or the "needs a connection" page, never a copy; their files pass.
@@ -96,22 +97,55 @@ test('the "needs a connection" page: English or Turkish, no script, the address 
   assert.match(await sw.offlinePage(new URL(`${SITE}/haul/`), 'tr-TR').text(), /Bağlantı gerekiyor[\s\S]*lang="tr"|lang="tr"[\s\S]*Bağlantı gerekiyor/);
 });
 
-test('registers only on the second host (localhost with the check key), never on the first host', () => {
-  const at = (href, webdriver = false, agent = false) => allowed(new URL(href), { webdriver }, { getItem: k => (agent && k === 'kit:offline:agent' ? '1' : null) });
-  assert.equal(at(`https://${secondHost}/`), true);
+test('registration ships off; it registers only on the second host (localhost with the check key), never on the first', () => {
+  // Off until the Lantern stranger playtest ends: in Playwright WebKit a page under any service worker loads Lantern's files
+  // in full instead of 304s (docs/playtest/lantern-freeze.md). Flip DEFAULT_ON in kit/offline.js after the playtest.
+  assert.equal(DEFAULT_ON, false);
+  const store = (agent, optIn) => ({ getItem: k => (k === 'kit:offline:agent' && agent) || (k === 'kit:offline' && optIn) ? '1' : null });
+  const at = (href, webdriver = false, agent = false, optIn = true, on = false) => allowed(new URL(href), { webdriver }, store(agent, optIn), on);
+  assert.equal(at(`https://${secondHost}/`, false, false, false), false, 'off by default');
+  assert.equal(at(`https://${secondHost}/`, false, false, false, true), true, 'on once DEFAULT_ON is true');
+  assert.equal(at(`https://${secondHost}/`), true, 'the opt-in key');
   assert.equal(at(`https://${secondHost}/today/`), true);
   assert.equal(at(`https://${playHost}/`), false);
   assert.equal(at(`https://${playHost}/`, true, true), false);
-  assert.equal(at(`https://${secondHost}/`, true), false, 'an automated browser without the key');
+  assert.equal(at(`https://${playHost}/`, false, false, true, true), false);
+  assert.equal(at(`https://${secondHost}/`, true), false, 'an automated browser without the check key');
   assert.equal(at(`https://${secondHost}/`, true, true), true);
   assert.equal(at('http://localhost:8080/'), false);
   assert.equal(at('http://localhost:8080/', true, true), true);
+  assert.equal(at('http://localhost:8080/', true, true, false), false, 'the check key alone is not the opt-in');
   assert.equal(at('http://127.0.0.1:8080/', true, true), false, '127.0.0.1 stands in for the first host in the checks');
   assert.equal(at(`http://${secondHost}/`), false);
+  assert.equal(siteHost(new URL(`https://${playHost}/`), {}, store(false, false)), false, 'no manifest link on the first host');
+  assert.equal(siteHost(new URL(`https://${secondHost}/`), {}, store(false, false)), true, 'the manifest link does not wait for the opt-in');
+  // With it off, an opted-in browser's worker is left alone: run() unregisters only on the rollback switch ON = false.
+  const src = readFileSync('experiments/kit/offline.js', 'utf8');
+  assert.match(src, /^const ON = true;$/m);
+  assert.match(src, /if \(!ON\) \{[\s\S]*?unregister\(\)[\s\S]*?return;\s*\}\s*if \(!allowed\(\)\) return;/);
   // Only the hub pages load it, never a game (Lantern is frozen; one registration covers the site).
   const loaders = [];
-  for (const file of readdirSync('experiments', { recursive: true })) if (/\.(?:html|js)$/.test(file) && !file.startsWith('kit/check') && file !== 'kit/sw.js' && /kit\/offline\.js/.test(readFileSync(join('experiments', file), 'utf8'))) loaders.push(file);
+  for (const file of readdirSync('experiments', { recursive: true })) if (/\.(?:html|js)$/.test(file) && !file.startsWith('kit/check') && file !== 'kit/sw.js' && /(?:src=|from\s*)["'][^"']*kit\/offline\.js/.test(readFileSync(join('experiments', file), 'utf8'))) loaders.push(file);
   assert.deepEqual(loaders.sort(), ['all/index.html', 'small/index.html', 'today/index.html']);
+});
+
+test('every other service worker stays under its own path; no _headers widens a scope', () => {
+  const files = [];
+  const walk = dir => { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) { if (!['node_modules', 'dist', 'check', 'test'].includes(e.name)) walk(f); } else files.push(f); } };
+  walk('experiments'); for (const g of readdirSync('games')) if (existsSync(join('games', g, 'src'))) walk(join('games', g, 'src'));
+  for (const f of files.filter(f => /\.(?:js|ts|html)$/.test(f))) {
+    const text = readFileSync(f, 'utf8');
+    for (const m of text.matchAll(/serviceWorker\.register\(\s*([^,)]+)\s*(?:,\s*\{([^}]*)\})?/g)) {
+      if (f === join('experiments', 'kit', 'offline.js')) { assert.equal(m[1].trim(), 'SCRIPT', f); continue; }
+      const slug = f.split('/')[1] === 'src' ? null : f.split('/')[1];
+      const own = f.startsWith('games/') ? f.split('/')[1] : slug;
+      assert.match(m[1].trim(), new RegExp(`^['"\`]/${own}/[^'"\`]*sw\\.js['"\`]$`), `${f}: a worker at its own path, never a relative or root sw.js`);
+      assert.match(m[2] ?? '', new RegExp(`scope:\\s*['"]/${own}/['"]`), `${f}: scope is its own path`);
+    }
+  }
+  for (const f of files.filter(f => f.endsWith('_headers'))) assert.doesNotMatch(readFileSync(f, 'utf8'), /Service-Worker-Allowed/i, f);
+  for (const g of readdirSync('games')) for (const f of [join('games', g, 'public', '_headers'), join('games', g, '_headers')]) if (existsSync(f)) assert.doesNotMatch(readFileSync(f, 'utf8'), /Service-Worker-Allowed/i, f);
+  assert.match(readFileSync('scripts/build.mjs', 'utf8'), /Service-Worker-Allowed is set/);
 });
 
 test('only the site worker and its registration name /sw.js (scripts/build.mjs rejects any other)', () => {
@@ -137,6 +171,8 @@ test('the Worker serves /sw.js on the second host only, no-cache, scope /; the m
   assert.deepEqual(asked, ['/kit/sw.js']);
   const manifest = await handler.fetch(new Request(`${SITE}/manifest.webmanifest`), env);
   assert.equal(manifest.status, 200); assert.equal(asked.at(-1), '/all/manifest.webmanifest');
+  const n = asked.length, oldManifest = await handler.fetch(new Request(`https://${playHost}/manifest.webmanifest`), env);
+  assert.equal(oldManifest.status, 404, 'no manifest on the first host'); assert.equal(asked.length, n);
 });
 
 test('the web app manifest and its icons', () => {
@@ -151,7 +187,8 @@ test('the web app manifest and its icons', () => {
   }
   assert.ok(m.icons.some(i => i.purpose === 'maskable' && i.sizes === '512x512'));
   assert.ok(m.icons.some(i => i.sizes === '192x192'));
-  // Linked from the root page only.
+  // Linked by kit/offline.js on the root page of the second host only, never in the HTML (the first host would offer it too).
   const linking = readdirSync('experiments', { recursive: true }).filter(f => f.endsWith('.html') && /rel="manifest" href="\/manifest\.webmanifest"/.test(readFileSync(join('experiments', f), 'utf8')));
-  assert.deepEqual(linking, ['all/index.html']);
+  assert.deepEqual(linking, []);
+  assert.match(readFileSync('experiments/kit/offline.js', 'utf8'), /siteHost\(\) && location\.pathname === '\/'/);
 });

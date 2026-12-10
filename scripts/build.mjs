@@ -77,6 +77,8 @@ for (const entry of readdirSync('dist', { recursive: true, withFileTypes: true }
   if (isProbe(path.split('/').map(encodeURIComponent).join('/'), topLevel)) throw new Error(`${path}: the Worker refuses this path (src/probe.mjs)`);
 }
 if (existsSync('dist/sw.js')) throw new Error('Root service worker forbidden');
+// Only src/worker.mjs widens a worker's scope (/sw.js): no _headers file may set Service-Worker-Allowed (bead lab-wece).
+if (/^\s*Service-Worker-Allowed\s*:/im.test(headers.join('\n'))) throw new Error('_headers: Service-Worker-Allowed is set; only the site worker at /sw.js may widen its scope');
 // The second host's noindex rule (worker-settings.mjs secondHostNoindex) covers the static files, which never reach the
 // Worker. It is a host rule, so play.adamwhite.work is untouched.
 headers.push(...secondHostHeaders());

@@ -1,0 +1,28 @@
+/* /you/: on top of the root page's stylesheet (/all/hub.css: colours, type, header, wordmark, language button). */
+.you-page main, .you-page .top { max-width: 680px; }
+.you-page main { font: 16px/1.5 var(--sans); }
+.you-page main > section { margin-top: 18px; }
+.you-page h2 { margin: 28px 0 10px; }
+.back { margin: 8px 0 0; font: 500 15px/1 var(--sans); }
+.back a, .you-page main a { color: var(--amber); }
+.back a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+.lead { font-size: 17px; }
+.quiet { color: var(--dim); font-size: 14px; }
+.facts { padding-left: 1.2em; color: var(--paper); }
+.facts li { margin: 6px 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.you-page button:not(.lang) { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: #0000002e; color: var(--paper); font: 600 15px/1 var(--sans); cursor: pointer; touch-action: manipulation; }
+.you-page button.primary { background: var(--amber); border-color: var(--amber); color: #1a1408; }
+.you-page button.danger { border-color: #e7826f; color: #ffb4a6; }
+.you-page button:disabled { opacity: .5; cursor: default; }
+.games { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.games li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.games .when { color: var(--dim); font-size: 14px; text-align: right; }
+.conflict { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--amber); border-radius: 14px; background: var(--card); }
+.conflict h3 { margin: 0 0 4px; font: 600 16px/1.3 var(--sans); }
+.conflict p { margin: 4px 0; }
+.confirm { margin: 10px 0; padding: 12px 14px; border: 1px solid #e7826f; border-radius: 14px; }
+.status { min-height: 1.5em; color: var(--amber); font: 15px/1.45 var(--sans); }
+.waiting { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.waiting p { margin: 4px 0; }
+.games li { align-items: center; }

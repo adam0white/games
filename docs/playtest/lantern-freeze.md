@@ -90,11 +90,13 @@ Known limits of the frozen build:
   (`handoffFrom`), Lantern on the first host is replaced by the move page, as every page there is; on the second host it
   is unchanged.
 
-- 2026-12-09 (bead lab-wece): pocketpicnic.party has a site service worker for offline play (`experiments/kit/sw.js`).
-  While its `LANTERN_FROZEN` is true it answers nothing under `/lantern/` and nothing a Lantern page asks for (kit files
-  included): all of it goes to the network as before, with no copy and no offline fallback. No Lantern file changed, so no
-  label bump. `scripts/offline.test.mjs` pins the switch; `experiments/kit/check/offline.mjs` checks that a Lantern page
-  runs the server's copy of a kit file the worker holds.
+- 2026-12-09 (bead lab-wece): pocketpicnic.party has a site service worker for offline play (`experiments/kit/sw.js`),
+  but **registration is off by default** (`kit/offline.js` `DEFAULT_ON = false`; only browsers with localStorage
+  `kit:offline` = `1` register). Reason, measured by the 2026-12-09 review in Playwright WebKit only (Safari not checked): a Lantern page merely
+  controlled by any service worker, even an empty one, loads Lantern's 67 files in full (200) on a repeat load instead of
+  304s. Turn it on after the playtest. Where it is on, while its `LANTERN_FROZEN` is true it answers nothing under
+  `/lantern/` and nothing a Lantern page asks for: all of it goes to the network, with no copy and no offline fallback.
+  No Lantern file changed, so no label bump. `scripts/offline.test.mjs` pins both switches.
 
 Observations to read in the playtest (not changes):
 

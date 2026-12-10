@@ -1,0 +1,292 @@
+// The sync rule for optional accounts (games bead lab-72tc), as pure functions. kit/account.js runs it; the account page
+// (/you/) and the root page call that. scripts/account-sync.test.mjs holds the rule as a table.
+//
+// What is kept: the bundle kit/move.js collectSite(storage, { mode: 'another-device' }) gathers (the one gatherer), split
+// by move.js groupOf into one body per game and one for the site. The lab group (browser id, unsent records, recording
+// switch, channel tag) never travels in that mode, on purpose: two devices must never become one lab id.
+//
+// The rule, per group. Saves carry no timestamps, so "newer" is never guessed. This device remembers, for each group,
+// the server's version at its last sync (v) and a hash of its own content then (h), in RECORD.
+//   - neither changed: nothing.
+//   - this device changed, the server did not: send.
+//   - the server changed, this device did not: take the server's.
+//   - this device has no real save (nothing, or only keys a first visit writes, move.js FRESH): take the server's.
+//   - the server has none: send (if this device has a real save).
+//   - both changed, or no record yet and both have a save: 'compare'. The driver reads the server's body: the same
+//     content is adopted; content still equal to what this device last synced means only this device changed (send);
+//     anything else is a conflict the player settles on /you/. Nothing is sent or overwritten until then.
+//   - the site group never asks: in place of 'compare' it merges ('merge', key by key against the last sync; mergeSite),
+//     writes the result here and sends it. It holds only plain settings (SETTINGS): a key move.js puts in the site group
+//     that is not one is a save, and goes in a group of its own ('misc-<prefix>') under the ordinary rule.
+//   - after this device took a game's copy, a tab of that game left open may write its old state back; sending it would
+//     carry old progress to every device. So a change here is asked about ('ask'), never sent, when it shows that:
+//       content equal to what was here before the take (any time, until a send after TAKE_WINDOW succeeds);
+//       within TAKE_WINDOW, any key back at its value before the take where the take changed it (a key the take
+//       brought that is gone again counts), or less progress (move.js progressOf: night, day, level...) than taken.
+//     Anything else is playing on, and is sent. The record keeps per-key hashes of both sides of the take for this.
+//     Known gap: a one-key save with no progress in it, written by a tab opened before the take, looks like playing on.
+//     Once /you/ has drawn the card for a group, it stays asked about until the player picks; the root page draws no
+//     card, so what it holds is decided again on every pass.
+//   - a body over MAX_BODY is not sent ('big') and the account page names the game.
+import { fresh, groupOf, travels, progressOf } from './move.js';
+import { CLUB_KEY, CLUB_MAX, cleanClubCode } from './club.js';
+
+/** This device's sync record. It must not travel itself; splitBundle drops it (move.js has no rule for it yet). */
+export const RECORD = 'hub:acct';
+/** The largest body the account Worker keeps (workers/account/src/core.mjs MAX_BODY; a test keeps the two equal). */
+export const MAX_BODY = 400_000;
+export const SITE = 'site';
+
+const SLUG = /^[a-z0-9-]{1,40}$/;
+const hashMap = x => !!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(v => typeof v === 'string');
+
+/**
+ * The only keys the site group holds and merges without asking: settings and markers whose loss costs no progress.
+ *   kit:*          language, music, clubs, the kit's "seen this" markers (kit:home:done:*, kit:ask:*)
+ *   all:set:*      the root page's own settings (look, previews)
+ *   <name>:set:*   a page's settings under kit/settings.js, where the name is no game slug move.js knows
+ *   hub:opened     { slug: time } of presses on the root page and the small games' home; merged per game
+ *   hub:results    { slug: { runs, wins, last, at, wonAt } }; merged per game, the entry with the later `at` kept
+ *   hub:small:*    the small games' home: intro seen, sound, open section, order, deck position
+ * Not here, though their names look like it: hub:c:* (the small home's night streak, progress) and hub:seen (this
+ * device's own visit times, below).
+ */
+export const SETTINGS = [/^kit:/, /^all:set:/, /^[a-z0-9-]+:set:/, /^hub:opened$/, /^hub:results$/, /^hub:small:/];
+// Keys whose JSON object holds one entry per game, merged entry by entry.
+const BY_GAME = { 'hub:opened': v => (typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v + 'T00:00:00Z') || 0 : 0), 'hub:results': v => (Number.isFinite(v?.at) ? v.at : 0) };
+/**
+ * Keys that never go to the account, though move.js would carry them to another device: this record; hub:seen (when this
+ * device last opened the root page, its "welcome back" rule); switches that are consent (Neighbours' persona opt-in and
+ * recording); agent markers (kit:home:agent, kit:ask:agent: an automated browser, not the player); and kit:offline, this
+ * browser's opt-in to the site's service worker (kit/offline.js), which belongs to the browser it was set in.
+ */
+export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:seen$/, /^hub:streak$/, /^hf-persona-opt-in$/, /^hf-persona-recording:/, /:agent$/, /^kit:offline$/];
+/** After a take, how long a change here is asked about rather than sent. */
+export const TAKE_WINDOW = 15 * 60_000;
+
+/** The record, or null when there is none (a guest). A record that does not parse is an empty one, never an error. */
+export function readRecord(text) {
+  if (text === null || text === undefined) return null;
+  let raw; try { raw = JSON.parse(text); } catch { raw = null; }
+  const groups = {};
+  if (raw && typeof raw === 'object' && raw.groups && typeof raw.groups === 'object' && !Array.isArray(raw.groups))
+    for (const [slug, g] of Object.entries(raw.groups))
+      if (SLUG.test(slug) && g && Number.isInteger(g.v) && g.v >= 0 && typeof g.h === 'string') {
+        // t: last sync time. k: the site group's per-key hashes. The take marker (all four or none): p, this device's
+        // hash before its last take of the group; w, when; pk and tk, per-key hashes before and of what was taken; pg,
+        // the progress taken. hold: /you/ drew this group's card; asked about until the player picks.
+        const take = ['p', 'w', 'pk', 'tk'].filter(f => f in g);
+        const bad = ('t' in g && !Number.isFinite(g.t)) || ('k' in g && !hashMap(g.k)) || ('hold' in g && typeof g.hold !== 'boolean')
+          || (take.length > 0 && (take.length < 4 || typeof g.p !== 'string' || !Number.isFinite(g.w) || !hashMap(g.pk) || !hashMap(g.tk)))
+          || ('pg' in g && !(Array.isArray(g.pg) && g.pg.length === 2 && typeof g.pg[0] === 'string' && Number.isFinite(g.pg[1])));
+        // A malformed group is kept as 'bad': it plans as if there were no record (compare), never a send or a take.
+        groups[slug] = bad ? { v: g.v, h: g.h, bad: true } : { v: g.v, h: g.h, ...(Number.isFinite(g.t) ? { t: g.t } : {}), ...('k' in g ? { k: g.k } : {}),
+          ...(take.length ? { p: g.p, w: g.w, pk: g.pk, tk: g.tk } : {}), ...('pg' in g ? { pg: g.pg } : {}), ...(g.hold === true ? { hold: true } : {}) };
+      }
+  return { ...(typeof raw?.account === 'string' && /^[a-f0-9]{8,64}$/.test(raw.account) ? { account: raw.account } : {}), groups };
+}
+
+/** Which group a key belongs to for the account, or null when it never goes there. */
+export function accountGroup(key) {
+  if (ACCOUNT_NEVER.some(r => r.test(key)) || !travels(key, 'another-device')) return null;
+  const g = groupOf(key);
+  if (g !== SITE) return g === 'lab' ? null : g;
+  return SETTINGS.some(r => r.test(key)) ? SITE : miscGroup(key);
+}
+/**
+ * The group of a save that names no game slug: 'misc-' and the key's first word, or its first two when the first is
+ * shorter than four letters ('his-word-save-v1' is misc-his-word, 'haul:finished-casual' misc-haul, 'hub:c:night'
+ * misc-hub-c), so one game's keys stay together.
+ */
+export function miscGroup(key) {
+  const words = String(key).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const name = (words[0]?.length < 4 && words[1] ? `${words[0]}-${words[1]}` : words[0] ?? 'x').slice(0, 35);
+  return `misc-${name}`;
+}
+
+/**
+ * The group of an IndexedDB database. A database move.js puts in the site group (no game's name in it, such as Unity's
+ * '/idbfs', which /exile/ opened in Chromium on 2026-12-09, empty before any play) is a group of its own, 'db-<name>':
+ * in the site body a large one would make the site's settings too large to keep, and a database is saved data, not a
+ * setting.
+ */
+export const UNITY_FILES = '/idbfs';
+export function databaseGroup(name) {
+  // Unity's file system database is one for every Unity game on the site (Exile today), so it cannot be one game's
+  // save; it is not kept for now, and /you/ says so.
+  if (name === UNITY_FILES) return null;
+  if (ACCOUNT_NEVER.some(r => r.test(name)) || !travels(name, 'another-device')) return null;
+  const g = groupOf(name);
+  if (g === 'lab') return null;
+  if (g !== SITE) return g;
+  return `db-${String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 37) || 'x'}`;
+}
+
+/** A collectSite payload as { slug: { localStorage, indexedDB } }. */
+export function splitBundle(bundle) {
+  const out = {};
+  const at = slug => (out[slug] ??= { localStorage: {}, indexedDB: {} });
+  for (const [key, value] of Object.entries(bundle?.localStorage ?? {})) { const g = accountGroup(key); if (g) at(g).localStorage[key] = value; }
+  for (const [name, db] of Object.entries(bundle?.indexedDB ?? {})) { const g = databaseGroup(name); if (g) at(g).indexedDB[name] = db; }
+  return out;
+}
+
+const records = db => Object.values(db?.stores ?? {}).reduce((n, s) => n + (s.records?.length ?? 0), 0);
+/** True when the group holds a save: a key a first visit does not write, or a database record (move.js hasSaveHere). */
+export function realSave(slug, group) {
+  if (Object.keys(group?.localStorage ?? {}).some(key => !fresh(slug, key))) return true;
+  return Object.values(group?.indexedDB ?? {}).some(db => records(db) > 0);
+}
+
+// JSON with object keys sorted at every level, so the same content always gives the same text.
+const canonical = value => (Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
+  : value && typeof value === 'object' ? `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`
+    : JSON.stringify(value) ?? 'null');
+
+// A per-game key's value as canonical JSON, so the same entries in another order are the same value.
+const norm = (key, value) => { if (!(key in BY_GAME)) return value; try { const o = JSON.parse(value); return o && typeof o === 'object' && !Array.isArray(o) ? canonical(o) : value; } catch { return value; } };
+
+/** SHA-256 of the group's content without its FRESH keys (opening a game is not a change), as hex. */
+export async function hashGroup(slug, group) {
+  const local = Object.fromEntries(Object.entries(group?.localStorage ?? {}).filter(([key]) => !fresh(slug, key)).map(([k, v]) => [k, norm(k, v)]));
+  const text = canonical({ localStorage: local, indexedDB: group?.indexedDB ?? {} });
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * What plan() needs of one group's content: { h: hashGroup, real: realSave, kh: a hash per key (FRESH keys left out, as
+ * in h) and per database ('db:' and its name), pg: [word, n] when move.js progressOf reads a night, day, level... }.
+ */
+export async function describeGroup(slug, group) {
+  const kh = {};
+  for (const [k, v] of Object.entries(group?.localStorage ?? {})) if (!fresh(slug, k)) kh[k] = fnv(norm(k, String(v)));
+  for (const [name, db] of Object.entries(group?.indexedDB ?? {})) kh[`db:${name}`] = fnv(canonical(db));
+  const p = progressOf(Object.entries(group?.localStorage ?? {}).filter(([k]) => !fresh(slug, k)).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return { h: await hashGroup(slug, group), real: realSave(slug, group), kh, ...(p.at ? { pg: p.at } : {}) };
+}
+/** The record's take marker, from describeGroup of what was here before the take and of what was taken. */
+export const takeMark = (pre, taken, now) => ({ p: pre.h, w: now, pk: pre.kh, tk: taken.kh, ...(taken.pg ? { pg: taken.pg } : {}) });
+
+// True when a change here after a take shows a tab's old state (the rule at the top).
+function looksStale(R, L, now) {
+  if (typeof R.p !== 'string') return false;
+  if (L.h === R.p) return true;
+  if (!(now - R.w < TAKE_WINDOW)) return false;
+  if (L.kh) for (const k of new Set([...Object.keys(R.pk), ...Object.keys(R.tk), ...Object.keys(L.kh)])) if (L.kh[k] === R.pk[k] && R.pk[k] !== R.tk[k]) return true;
+  return !!(R.pg && L.pg && R.pg[0] === L.pg[0] && L.pg[1] < R.pg[1]);
+}
+
+/**
+ * The action for every group: { slug: 'none' | 'send' | 'take' | 'compare' | 'ask' | 'merge' | 'big' }.
+ * record: readRecord() of this device; local: { slug: { h, real, big, kh?, pg? } } (describeGroup); server:
+ * { slug: { v } }; now: ms.
+ */
+export function plan({ record, local, server, now = Date.now() }) {
+  const out = {};
+  for (const slug of new Set([...Object.keys(local ?? {}), ...Object.keys(server ?? {})])) {
+    const L = local?.[slug], S = server?.[slug], R = record?.groups?.[slug]?.bad ? undefined : record?.groups?.[slug];
+    if (L?.big) out[slug] = 'big';
+    else if (!S) out[slug] = L?.real ? 'send' : 'none';
+    else if (!L?.real) out[slug] = 'take';
+    else if (!R) out[slug] = slug === SITE ? 'merge' : 'compare';
+    else {
+      const mine = L.h !== R.h, theirs = S.v !== R.v;
+      const held = slug !== SITE && mine && (R.hold === true || looksStale(R, L, now));
+      out[slug] = !mine && !theirs ? 'none' : held ? 'ask' : mine && !theirs ? 'send' : !mine ? 'take' : slug === SITE ? 'merge' : 'compare';
+    }
+  }
+  return out;
+}
+
+/** Why a database copy cannot be written into this browser's database of that name (null: it can). */
+export function databaseMismatch(here, copy) {
+  if (!here) return 'missing';
+  if (copy?.version !== here.version) return 'version';
+  for (const [store, shape] of Object.entries(copy?.stores ?? {})) {
+    const mine = here.stores?.[store];
+    if (!mine) return 'store';
+    if (canonical(mine.keyPath ?? null) !== canonical(shape?.keyPath ?? null)) return 'keyPath';
+    if (!!mine.autoIncrement !== !!shape?.autoIncrement) return 'autoIncrement';
+  }
+  return null;
+}
+
+// A short hash of one value (FNV-1a, 32 bits), for the site group's per-key record. Not a security measure: it only
+// tells "the same as at the last sync" from "changed".
+const fnv = text => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, '0'); };
+/** { key: hash } of a group's localStorage, kept in the record for the site group. */
+export const keyHashes = group => Object.fromEntries(Object.entries(group?.localStorage ?? {}).map(([k, v]) => [k, fnv(norm(k, String(v)))]));
+
+const parseObject = v => { try { const o = JSON.parse(v); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; } };
+// hub:results: the later run's entry (last, at), with the most runs and wins either device counted and the later win.
+// Fields neither side has stay out.
+function mergeResult(a, b) {
+  if (!a || typeof a !== 'object' || !b || typeof b !== 'object') return BY_GAME['hub:results'](b) > BY_GAME['hub:results'](a) ? b : a;
+  const out = { ...(BY_GAME['hub:results'](b) > BY_GAME['hub:results'](a) ? b : a) };
+  for (const f of ['runs', 'wins', 'wonAt']) { const xs = [a[f], b[f]].filter(Number.isFinite); if (xs.length) out[f] = Math.max(...xs); }
+  return out;
+}
+// hub:opened and hub:results: every game either side has; where both have one, the later entry (hub:opened) or the
+// combined one (hub:results), this device's on a tie. Keys in a fixed order. A side that does not parse gives way.
+function mergeByGame(key, here, there) {
+  const a = parseObject(here), b = parseObject(there);
+  if (!a || !b) return a ? here : there;
+  const time = BY_GAME[key], out = { ...a };
+  for (const [slug, v] of Object.entries(b)) out[slug] = !(slug in out) ? v : key === 'hub:results' ? mergeResult(out[slug], v) : time(v) > time(out[slug]) ? v : out[slug];
+  return canonical(out);
+}
+// kit:clubs ({ v: 1, list: [{ c, k, n }] }, kit/club.js): every club either side is in, by code, this device's entry
+// where both have one, at most CLUB_MAX with this device's first; written sorted by code so both devices write the same.
+function mergeClubs(here, there) {
+  const a = parseObject(here), b = parseObject(there);
+  const list = o => (o?.v === 1 && Array.isArray(o.list) ? o.list.filter(x => x && typeof x === 'object' && cleanClubCode(x.c) === x.c && typeof x.k === 'string') : null);
+  const la = list(a), lb = list(b);
+  if (!la || !lb) return la ? here : there;
+  const seen = new Set(), out = [];
+  for (const x of [...la, ...lb]) if (!seen.has(x.c) && out.length < CLUB_MAX) { seen.add(x.c); out.push(x); }
+  return canonical({ v: 1, list: out.sort((x, y) => (x.c < y.c ? -1 : 1)) });
+}
+const MERGE = { 'hub:opened': v => mergeByGame('hub:opened', ...v), 'hub:results': v => mergeByGame('hub:results', ...v), [CLUB_KEY]: v => mergeClubs(...v) };
+
+/**
+ * The site group's merge, key by key against `base` (keyHashes of what both sides held at this device's last sync):
+ * a key only one side changed (added, changed or removed) takes that side's; a key both changed keeps this device's,
+ * except the keys that hold one entry per game or club (MERGE), which combine both. With no base (a first sync), every
+ * key either side has, combined or this device's where both have one. The root page rewrites its own keys on every
+ * visit, so "this device wins" for the whole group would undo a setting changed on the other device.
+ */
+export function mergeSite(here, account, base) {
+  const h = here?.localStorage ?? {}, a = account?.localStorage ?? {}, out = {};
+  for (const key of new Set([...Object.keys(h), ...Object.keys(a)])) {
+    const hv = h[key], av = a[key];
+    const both = () => (key in MERGE && hv !== undefined && av !== undefined ? MERGE[key]([hv, av]) : hv ?? av);
+    let value;
+    if (hv === av) value = hv;
+    else if (!base) value = both();
+    else {
+      const was = base[key], mine = (hv === undefined ? undefined : fnv(norm(key, hv))) !== was, theirs = (av === undefined ? undefined : fnv(norm(key, av))) !== was;
+      value = !mine ? av : !theirs ? hv : both();
+    }
+    if (value !== undefined) out[key] = value;
+  }
+  return { localStorage: out, indexedDB: { ...(account?.indexedDB ?? {}), ...(here?.indexedDB ?? {}) } };
+}
+
+// Bodies: 'z' + base64url(gzip(JSON)) where the browser has CompressionStream, else 'j' + base64url(JSON).
+const b64url = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''); };
+const unb64url = text => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+export async function encodeBody(group) {
+  const bytes = new TextEncoder().encode(JSON.stringify({ localStorage: group.localStorage ?? {}, indexedDB: group.indexedDB ?? {} }));
+  return typeof CompressionStream === 'function' ? 'z' + b64url(await through(bytes, new CompressionStream('gzip'))) : 'j' + b64url(bytes);
+}
+export async function decodeBody(text) {
+  if (typeof text !== 'string' || !/^[zj][A-Za-z0-9_-]*$/.test(text)) throw new Error('not an account body');
+  const bytes = unb64url(text.slice(1));
+  const value = JSON.parse(new TextDecoder().decode(text[0] === 'z' ? await through(bytes, new DecompressionStream('gzip')) : bytes));
+  const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!plain(value) || !plain(value.localStorage) || !plain(value.indexedDB)) throw new Error('not an account body');
+  return value;
+}
+

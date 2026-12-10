@@ -158,6 +158,8 @@ export function createHandler(games, archived = archivedHosts, topLevel = null, 
     // The site root is the all-games page (owner, 2026-11-28: "I want it at the root"). Its file stays in
     // experiments/all/, so the root is answered with that asset, and the address it held for a day goes to the root.
     if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL(`${HUB}${url.search}`, url), request));
+    // The manifest belongs to the second host only (kit/offline.js links it there); the first host is moving away.
+    if (url.pathname === '/manifest.webmanifest' && HERE !== SECOND) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
     if (Object.hasOwn(ROOT_ICONS, url.pathname)) return env.ASSETS.fetch(new Request(new URL(`${HUB}${ROOT_ICONS[url.pathname]}`, url), request));
     if (url.pathname === SW_PATH) return serviceWorker(request, env, url);
     if (rootRedirects.includes(url.pathname)) return Response.redirect(`${HERE}/${url.search}`, 302);

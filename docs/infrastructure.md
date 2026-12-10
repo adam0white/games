@@ -50,6 +50,10 @@ What the Worker does on the second host (`src/worker.mjs`, tests in `scripts/sec
   accepts both origins exactly. That route exists only after a hand deploy of lab-ai (window 00:00-06:00 UTC); until
   then `/lab-api/` on the second host is a 404 from this Worker, so the river, clubs, boards, pulse, rooms and tables
   fail there.
+- **`/account-api/*`** is a Worker route on the second host only (`workers/account`, optional passkey accounts, bead
+  lab-72tc): a passkey belongs to one site, its RP ID `pocketpicnic.party`. It is a reserved path. On the first host the
+  path is nobody's route and reaches this Worker, which passes it to the static files (a 404). `/you/` on the first
+  host says accounts live on the second. Deploy steps: `workers/account/README.md`.
 - **The noindex switch.** `secondHostNoindex` in `worker-settings.mjs` (on). While on: every Worker answer on the second
   host carries `X-Robots-Tag: noindex`; `scripts/build.mjs` adds the host rule `https://pocketpicnic.party/*` with the same
   header to `dist/_headers` for the static files, which never reach the Worker; the second host's `robots.txt` allows
@@ -137,7 +141,8 @@ host unregisters every service worker there before anything else. Their `sw.js` 
 (files skip it, see `workerFirst`), so an unregistering `sw.js` was not used. Nothing is removed on the second host.
 Since 2026-12-09 (bead lab-wece) the second host has the site's own worker for offline play: `experiments/kit/sw.js`,
 answered by the Worker at `/sw.js` (no-cache) on the second host only and a 404 on the first, registered by
-`kit/offline.js` from the root page, `/today/` and `/small/`. It never answers `/move/`, the move's scripts, the
+`kit/offline.js` from the root page, `/today/` and `/small/`. Registration ships off (`DEFAULT_ON = false`; opt-in
+localStorage `kit:offline` = `1`) until the Lantern playtest ends. It never answers `/move/`, the move's scripts, the
 account API, any reserved path or registered game, or Lantern while it is frozen; its rules and its off switch are in
 the file's header, and `scripts/offline.test.mjs` and `experiments/kit/check/offline.mjs` check them.
 
