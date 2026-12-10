@@ -25,11 +25,14 @@ else run('node', ['scripts/check-redirects.mjs'], { stdio: 'inherit' });
 const experiments = planExperiments('.', registry);
 rmSync('dist', { recursive: true, force: true });
 const headers = [], redirects = [];
+// A game or experiment keeps its service worker under its own path. The one exception is the site's own worker
+// (bead lab-wece): experiments/kit/sw.js, which src/worker.mjs serves at /sw.js, registered only by kit/offline.js.
+const SITE_WORKER = ['experiments/kit/sw.js', 'experiments/kit/offline.js'];
 function rejectRootWorker(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const file = `${dir}/${entry.name}`;
     if (entry.isDirectory()) rejectRootWorker(file);
-    else if (/\.(?:js|html)$/.test(file) && /["'`]\/sw\.js(?:["'`?])/.test(readFileSync(file, 'utf8'))) throw new Error(`${file}: root service worker reference`);
+    else if (!SITE_WORKER.includes(file) && /\.(?:js|html)$/.test(file) && /["'`]\/sw\.js(?:["'`?])/.test(readFileSync(file, 'utf8'))) throw new Error(`${file}: root service worker reference`);
   }
 }
 for (const game of registry.games) {
@@ -74,6 +77,8 @@ for (const entry of readdirSync('dist', { recursive: true, withFileTypes: true }
   if (isProbe(path.split('/').map(encodeURIComponent).join('/'), topLevel)) throw new Error(`${path}: the Worker refuses this path (src/probe.mjs)`);
 }
 if (existsSync('dist/sw.js')) throw new Error('Root service worker forbidden');
+// Only src/worker.mjs widens a worker's scope (/sw.js): no _headers file may set Service-Worker-Allowed (bead lab-wece).
+if (/^\s*Service-Worker-Allowed\s*:/im.test(headers.join('\n'))) throw new Error('_headers: Service-Worker-Allowed is set; only the site worker at /sw.js may widen its scope');
 // The second host's noindex rule (worker-settings.mjs secondHostNoindex) covers the static files, which never reach the
 // Worker. It is a host rule, so play.adamwhite.work is untouched.
 headers.push(...secondHostHeaders());

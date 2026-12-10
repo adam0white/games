@@ -17,7 +17,20 @@ const SHELF = 'https://human.adamwhite.work/games/';
 const HUB = '/all/';
 // Icons a browser asks for at the site root on its own (a tab showing a file with no icon link; iOS on Add to Home
 // Screen). dist/ has nothing at its top level but folders, so they are answered with the root page's icons.
-export const ROOT_ICONS = { '/favicon.ico': 'favicon.ico', '/apple-touch-icon.png': 'apple-touch-icon.png', '/apple-touch-icon-precomposed.png': 'apple-touch-icon.png' };
+// The web app manifest (bead lab-wece) is answered the same way: it names the root page as start_url, so it lives at the root.
+export const ROOT_ICONS = { '/favicon.ico': 'favicon.ico', '/apple-touch-icon.png': 'apple-touch-icon.png', '/apple-touch-icon-precomposed.png': 'apple-touch-icon.png', '/manifest.webmanifest': 'manifest.webmanifest' };
+// The site's service worker (experiments/kit/sw.js; bead lab-wece), at the root so its scope is the whole site. Served on
+// the second host only: play.adamwhite.work gets a 404, so nothing can register it there during the move (its move page
+// unregisters service workers). no-cache makes each browser check it on every navigation, which is how sw.js OFF reaches them.
+export const SW_PATH = '/sw.js', SW_SOURCE = '/kit/sw.js';
+export const SW_HEADERS = { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/', 'X-Content-Type-Options': 'nosniff' };
+async function serviceWorker(request, env, url) {
+  if (url.origin !== SECOND) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+  const asset = await env.ASSETS.fetch(new Request(new URL(SW_SOURCE, url), { method: request.method }));
+  if (asset.status !== 200) return asset;
+  return new Response(request.method === 'HEAD' ? null : asset.body, { headers: SW_HEADERS });
+}
 
 // Experiments moved from /proto/<slug>/ to /<slug>/ (lab items from /proto/lab/<name>/ to /lab/<name>/) on
 // 2026-11-23. Returns the new path for an old one, or null. /proto/ had no page; it goes to the all-games page (the site root).
@@ -145,7 +158,10 @@ export function createHandler(games, archived = archivedHosts, topLevel = null, 
     // The site root is the all-games page (owner, 2026-11-28: "I want it at the root"). Its file stays in
     // experiments/all/, so the root is answered with that asset, and the address it held for a day goes to the root.
     if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL(`${HUB}${url.search}`, url), request));
+    // The manifest belongs to the second host only (kit/offline.js links it there); the first host is moving away.
+    if (url.pathname === '/manifest.webmanifest' && HERE !== SECOND) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
     if (Object.hasOwn(ROOT_ICONS, url.pathname)) return env.ASSETS.fetch(new Request(new URL(`${HUB}${ROOT_ICONS[url.pathname]}`, url), request));
+    if (url.pathname === SW_PATH) return serviceWorker(request, env, url);
     if (rootRedirects.includes(url.pathname)) return Response.redirect(`${HERE}/${url.search}`, 302);
     const moved = experimentPath(url.pathname);
     if (moved) return Response.redirect(`${HERE}${moved}${url.search}`, 301);

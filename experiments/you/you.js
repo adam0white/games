@@ -4,6 +4,7 @@
 import { words } from '/kit/i18n.js';
 import { HOST, passkeysWork, signedIn, createAccount, signIn, addPasskey, removePasskey, signOut, deleteAccount, syncAccount, settleConflict } from '/kit/account.js';
 import { RECORD, readRecord } from '/kit/account-sync.js';
+import { offlineLine } from '/you/offline.js';
 
 // The Turkish has not been read by a native speaker. The site's name stays as it is in both languages.
 const W = words({
@@ -122,6 +123,7 @@ function sayError(error) {
   else if (error?.status === 429) say(t('busy'));
   else if (error?.status === 401 && view === 'guest') say(t('unknown'));
   else if (error?.status === 409 && error?.body?.error === 'last passkey') say(t('lastKey'));
+  else if (globalThis.navigator?.onLine === false) say(offlineLine());
   else say(t('failed'));
 }
 

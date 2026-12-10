@@ -311,7 +311,7 @@ test('only plain settings merge silently; every other key move.js puts in the si
     // Saves move.js still puts in the site group: one group per game, by the key's prefix, asked about like any game.
     'concordia.editor.layout.v1': 'misc-concordia', 'hub:c:streak': 'misc-hub-c', 'hub:c:night': 'misc-hub-c',
     // Never in the account: this device's own record, visit times and visit streak, consent-like switches, and agent markers.
-    'hub:acct': null, 'hub:seen': null, 'hub:streak': null, 'hf-persona-opt-in': null, 'hf-persona-recording:x': null, 'kit:home:agent': null, 'kit:ask:agent': null, 'vine:agent': null,
+    'hub:acct': null, 'hub:seen': null, 'hub:streak': null, 'hf-persona-opt-in': null, 'hf-persona-recording:x': null, 'kit:home:agent': null, 'kit:ask:agent': null, 'vine:agent': null, 'kit:offline': null, 'kit:offline:agent': null,
     // Games keep their own groups.
     'lantern-night': 'lantern', 'lantern:set:look': 'lantern', 'night-vine:save': 'vine',
   };

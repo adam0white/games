@@ -57,9 +57,10 @@ const BY_GAME = { 'hub:opened': v => (typeof v === 'number' ? v : typeof v === '
 /**
  * Keys that never go to the account, though move.js would carry them to another device: this record; hub:seen (when this
  * device last opened the root page, its "welcome back" rule); switches that are consent (Neighbours' persona opt-in and
- * recording); and agent markers (kit:home:agent, kit:ask:agent: an automated browser, not the player).
+ * recording); agent markers (kit:home:agent, kit:ask:agent: an automated browser, not the player); and kit:offline, this
+ * browser's opt-in to the site's service worker (kit/offline.js), which belongs to the browser it was set in.
  */
-export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:seen$/, /^hub:streak$/, /^hf-persona-opt-in$/, /^hf-persona-recording:/, /:agent$/];
+export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:seen$/, /^hub:streak$/, /^hf-persona-opt-in$/, /^hf-persona-recording:/, /:agent$/, /^kit:offline$/];
 /** After a take, how long a change here is asked about rather than sent. */
 export const TAKE_WINDOW = 15 * 60_000;
 
