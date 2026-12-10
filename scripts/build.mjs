@@ -25,11 +25,14 @@ else run('node', ['scripts/check-redirects.mjs'], { stdio: 'inherit' });
 const experiments = planExperiments('.', registry);
 rmSync('dist', { recursive: true, force: true });
 const headers = [], redirects = [];
+// A game or experiment keeps its service worker under its own path. The one exception is the site's own worker
+// (bead lab-wece): experiments/kit/sw.js, which src/worker.mjs serves at /sw.js, registered only by kit/offline.js.
+const SITE_WORKER = ['experiments/kit/sw.js', 'experiments/kit/offline.js'];
 function rejectRootWorker(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const file = `${dir}/${entry.name}`;
     if (entry.isDirectory()) rejectRootWorker(file);
-    else if (/\.(?:js|html)$/.test(file) && /["'`]\/sw\.js(?:["'`?])/.test(readFileSync(file, 'utf8'))) throw new Error(`${file}: root service worker reference`);
+    else if (!SITE_WORKER.includes(file) && /\.(?:js|html)$/.test(file) && /["'`]\/sw\.js(?:["'`?])/.test(readFileSync(file, 'utf8'))) throw new Error(`${file}: root service worker reference`);
   }
 }
 for (const game of registry.games) {

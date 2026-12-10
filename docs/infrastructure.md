@@ -134,8 +134,12 @@ is removed (2027-01-16).
 **Service workers.** Glance, Murmur, Pass, Rope, Stairwell and Warren register one on the first host. All six fetch
 pages from the network first, so a controlled page still reaches the Worker and the move page. The move page on the first
 host unregisters every service worker there before anything else. Their `sw.js` files are not answered by the Worker
-(files skip it, see `workerFirst`), so an unregistering `sw.js` was not used. Nothing is registered or removed on the
-second host.
+(files skip it, see `workerFirst`), so an unregistering `sw.js` was not used. Nothing is removed on the second host.
+Since 2026-12-09 (bead lab-wece) the second host has the site's own worker for offline play: `experiments/kit/sw.js`,
+answered by the Worker at `/sw.js` (no-cache) on the second host only and a 404 on the first, registered by
+`kit/offline.js` from the root page, `/today/` and `/small/`. It never answers `/move/`, the move's scripts, the
+account API, any reserved path or registered game, or Lantern while it is frozen; its rules and its off switch are in
+the file's header, and `scripts/offline.test.mjs` and `experiments/kit/check/offline.mjs` check them.
 
 **First visits.** `FRESH` in `move.js` lists keys a page writes before any play (they do not count as a save);
 `FIRST_VISIT_SAVES` lists first-visit keys that do. `node experiments/kit/check/move.mjs --first-visit` loads every

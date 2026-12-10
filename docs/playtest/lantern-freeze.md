@@ -90,6 +90,12 @@ Known limits of the frozen build:
   (`handoffFrom`), Lantern on the first host is replaced by the move page, as every page there is; on the second host it
   is unchanged.
 
+- 2026-12-09 (bead lab-wece): pocketpicnic.party has a site service worker for offline play (`experiments/kit/sw.js`).
+  While its `LANTERN_FROZEN` is true it answers nothing under `/lantern/` and nothing a Lantern page asks for (kit files
+  included): all of it goes to the network as before, with no copy and no offline fallback. No Lantern file changed, so no
+  label bump. `scripts/offline.test.mjs` pins the switch; `experiments/kit/check/offline.mjs` checks that a Lantern page
+  runs the server's copy of a kit file the worker holds.
+
 Observations to read in the playtest (not changes):
 
 - 2026-12-08: the first screen still offers two choices, "Show me how" and "Skip, just play". Kept as is on purpose; watch how
