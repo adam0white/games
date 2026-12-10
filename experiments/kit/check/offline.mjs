@@ -20,7 +20,7 @@ import { ENDPOINT } from '../lab.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const engine = process.argv[2];
-assert.ok(['webkit', 'chromium'].includes(engine), 'usage: offline.mjs webkit|chromium [--bytes]');
+assert.ok(['webkit', 'chromium', 'firefox'].includes(engine), 'usage: offline.mjs webkit|chromium|firefox [--bytes]');
 const BYTES = process.argv.includes('--bytes');
 const require = createRequire(join(resolve(process.env.PLAYWRIGHT || '.'), 'x.js'));
 const pw = require('playwright');
@@ -114,8 +114,8 @@ async function phone({ register = true, optOut = false } = {}) {
   await context.exposeBinding('__labUp', () => lab.up);
   await context.exposeBinding('__labPost', (_, b64) => { try { lab.posts.push(JSON.parse(gunzipSync(Buffer.from(b64, 'base64')).toString())); } catch { lab.posts.push(null); } });
   await context.addInitScript(([endpoint, register, optOut]) => {
-    // WebKit is opt-in (kit/offline.js webkit): the check opts in there, so the worker itself stays covered in both engines.
-    try { if (register) { localStorage.setItem('kit:offline:agent', '1'); if (!optOut && /AppleWebKit\//.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent) && localStorage.getItem('kit:offline') === null) localStorage.setItem('kit:offline', '1'); } if (optOut) localStorage.setItem('kit:offline', '0'); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hf-lab-notice-seen', '3'); } catch {}
+    // Outside Chrome-family browsers it is opt-in (kit/offline.js byDefault): the check opts in there, so the worker itself stays covered in both engines.
+    try { if (register) { localStorage.setItem('kit:offline:agent', '1'); if (!optOut && !/Chrome\//.test(navigator.userAgent) && localStorage.getItem('kit:offline') === null) localStorage.setItem('kit:offline', '1'); } if (optOut) localStorage.setItem('kit:offline', '0'); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hf-lab-notice-seen', '3'); } catch {}
     const real = globalThis.fetch;
     globalThis.fetch = async (input, init = {}) => {
       if (String(input?.url ?? input) !== endpoint) return real(input, init);

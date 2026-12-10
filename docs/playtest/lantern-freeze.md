@@ -99,10 +99,10 @@ Known limits of the frozen build:
   `/lantern/` and nothing a Lantern page asks for: all of it goes to the network, with no copy and no offline fallback.
   No Lantern file changed, so no label bump. `scripts/offline.test.mjs` pins both switches.
 
-- 2026-12-10 (bead lab-wece): registration is **on by default, except in Safari and every iOS browser** (`kit/offline.js`
-  `DEFAULT_ON = true` and `webkit()`; localStorage `kit:offline` = `0` opts a browser out, `1` opts a WebKit browser in).
-  So a tester on an iPhone, iPad or Safari gets Lantern exactly as before, with no worker. In Chrome, Firefox, Edge and
-  Android browsers, Lantern pages on pocketpicnic.party are now controlled by the site service
+- 2026-12-10 (bead lab-wece): registration is **on by default in Chrome-family browsers only** (Chrome, Edge, Samsung Internet, Brave;
+  `kit/offline.js` `DEFAULT_ON = true` and `byDefault()`; localStorage `kit:offline` = `0` opts a browser out, `1` opts
+  any other browser in). So a tester on an iPhone, iPad, Safari or Firefox gets Lantern exactly as before, with no
+  worker. In Chrome-family browsers, Lantern pages on pocketpicnic.party are now controlled by the site service
   worker, which passes every Lantern request through unanswered: it remembers each `/lantern/` navigation's client and
   calls no `respondWith` for that client's requests, nested kit imports included (checked in Chromium: 0 of 67
   responses from the worker; both engines: every script reached the server with `Sec-Fetch-Dest: script`). Only after
@@ -117,7 +117,7 @@ Known limits of the frozen build:
   file comes back in full; uncompressed 4.27 s and 6.04 s (+1.77 s); Chromium 1.94 s and 1.92 s. Real Safari, Firefox Nightly
   and Chrome were then probed on the lab Mac (2026-12-10, a local page with ETag files under a worker with no fetch
   handler, reloaded three times): Safari sent no `If-None-Match` once controlled (every file 200) and did send it with
-  no worker (304s); Firefox and Chrome kept their 304s under the worker. That is why WebKit is left out. `/move`, `/move/` and `kit/move*.js` stay passed through, and
+  no worker (304s); Firefox and Chrome kept their 304s under the worker. That is why WebKit is left out. Firefox is left out because `check/offline.mjs firefox` fails two steps, not yet explained. `/move`, `/move/` and `kit/move*.js` stay passed through, and
   nothing registers on play.adamwhite.work (`scripts/offline.test.mjs`, `check/offline.mjs`).
 
 Observations to read in the playtest (not changes):

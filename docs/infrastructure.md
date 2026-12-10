@@ -142,7 +142,7 @@ host unregisters every service worker there before anything else. Their `sw.js` 
 Since 2026-12-09 (bead lab-wece) the second host has the site's own worker for offline play: `experiments/kit/sw.js`,
 answered by the Worker at `/sw.js` (no-cache) on the second host only and a 404 on the first, registered by
 `kit/offline.js` from the root page, `/today/` and `/small/`. Registration is on by default since 2026-12-10
-(`DEFAULT_ON = true`; localStorage `kit:offline` = `0` opts a browser out and unregisters it). Safari and every iOS browser stay opt-in (`kit:offline` = `1`): real Safari sends no `If-None-Match` from a controlled page, so repeat loads would download every file in full (bead lab-wxtv). It never answers `/move/`, the move's scripts, the
+(`DEFAULT_ON = true`; localStorage `kit:offline` = `0` opts a browser out and unregisters it). Only Chrome-family browsers get it by default. Firefox stays opt-in (`check/offline.mjs firefox` fails two steps, unexplained). Safari and every iOS browser stay opt-in (`kit:offline` = `1`): real Safari sends no `If-None-Match` from a controlled page, so repeat loads would download every file in full (bead lab-wxtv). It never answers `/move/`, the move's scripts, the
 account API, any reserved path or registered game, or Lantern while it is frozen; its rules and its off switch are in
 the file's header, and `scripts/offline.test.mjs` and `experiments/kit/check/offline.mjs` check them.
 

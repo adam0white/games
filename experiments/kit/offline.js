@@ -33,14 +33,16 @@ export function siteHost(loc = globalThis.location, nav = globalThis.navigator, 
 // This browser's own choice: '0' keeps the worker off, '1' turns it on while DEFAULT_ON is false.
 const choice = store => { try { return store?.getItem('kit:offline') ?? null; } catch { return null; } };
 export const optedOut = (store = storage()) => choice(store) === '0';
-// Safari and every iOS browser (all WebKit). Measured 2026-12-10 in real Safari, Firefox and Chrome: on a page a service
-// worker controls, even a worker with no fetch handler, Safari sends no If-None-Match, so every repeat load downloads
-// every file in full; Firefox and Chrome keep their 304s. So WebKit stays opt-in (kit:offline = '1') until the worker
-// revalidates its own copies (bead lab-wxtv).
-export const webkit = (nav = globalThis.navigator) => { const ua = String(nav?.userAgent ?? ''); return /AppleWebKit\//.test(ua) && !/(Chrome|Chromium|Edg|OPR)\//.test(ua); };
+// On by default only in Chrome-family browsers (Chrome, Edge, Brave, Samsung Internet, Opera; Android and desktop).
+// - Safari and every iOS browser (all WebKit): measured 2026-12-10 in real Safari, on a page a service worker controls,
+//   even a worker with no fetch handler, Safari sends no If-None-Match, so every repeat load downloads every file in
+//   full. Chrome and Firefox keep their 304s.
+// - Firefox: check/offline.mjs firefox fails two steps (2026-12-10, not yet explained), so it is not on there either.
+// Both stay opt-in (kit:offline = '1') until bead lab-wxtv: the worker revalidating its own copies, and the Firefox run.
+export const byDefault = (nav = globalThis.navigator) => /(Chrome|Chromium)\//.test(String(nav?.userAgent ?? ''));
 export function allowed(loc = globalThis.location, nav = globalThis.navigator, store = storage(), on = DEFAULT_ON) {
   const mine = choice(store);
-  return siteHost(loc, nav, store) && mine !== '0' && ((on && !webkit(nav)) || mine === '1');
+  return siteHost(loc, nav, store) && mine !== '0' && ((on && byDefault(nav)) || mine === '1');
 }
 
 async function run() {

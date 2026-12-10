@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { createHandler, SW_HEADERS } from '../src/worker.mjs';
 import { playOnlyPaths, reservedPaths, movePath, secondHost, playHost } from '../worker-settings.mjs';
-import { allowed, siteHost, optedOut, webkit, DEFAULT_ON } from '../experiments/kit/offline.js';
+import { allowed, siteHost, optedOut, byDefault, DEFAULT_ON } from '../experiments/kit/offline.js';
 
 const registry = JSON.parse(readFileSync('games.json', 'utf8'));
 const source = readFileSync('experiments/kit/sw.js', 'utf8');
@@ -297,7 +297,7 @@ test('an answer of the wrong type never replaces a good copy', async () => {
   assert.equal(await cache.get(`${SITE}/kit/save.js`).clone().text(), 'better');
 });
 
-test('Safari and iOS browsers stay opt-in: they lose 304s on a controlled page', () => {
+test('on by default only in Chrome-family browsers; Safari, iOS browsers and Firefox stay opt-in', () => {
   const store = c => ({ getItem: k => (k === 'kit:offline' ? c : null) });
   const UA = {
     safari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15',
@@ -308,13 +308,13 @@ test('Safari and iOS browsers stay opt-in: they lose 304s on a controlled page',
     firefox: 'Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',
   };
   const loc = new URL('https://pocketpicnic.party/');
-  for (const k of ['safari', 'iosChrome', 'iosFirefox']) {
-    assert.equal(webkit({ userAgent: UA[k] }), true, k);
+  for (const k of ['safari', 'iosChrome', 'iosFirefox', 'firefox']) {
+    assert.equal(byDefault({ userAgent: UA[k] }), false, k);
     assert.equal(allowed(loc, { userAgent: UA[k] }, store(null), true), false, k);
     assert.equal(allowed(loc, { userAgent: UA[k] }, store('1'), true), true, k + ' opted in');
   }
-  for (const k of ['chrome', 'edge', 'firefox']) {
-    assert.equal(webkit({ userAgent: UA[k] }), false, k);
+  for (const k of ['chrome', 'edge']) {
+    assert.equal(byDefault({ userAgent: UA[k] }), true, k);
     assert.equal(allowed(loc, { userAgent: UA[k] }, store(null), true), true, k);
     assert.equal(allowed(loc, { userAgent: UA[k] }, store('0'), true), false, k + ' opted out');
   }
