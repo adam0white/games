@@ -13,7 +13,7 @@
   "routes": [{ "pattern": "pocketpicnic.party/account-api/*", "zone_name": "pocketpicnic.party" }],
   // Accounts, passkeys' public keys, sessions (token hashes), ceremonies and each game's saved body. Create it with
   // `wrangler d1 create games-account` and put the id it prints here before the first deploy (README.md).
-  "d1_databases": [{ "binding": "DB", "database_name": "games-account", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "./migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "games-account", "database_id": "6d54f004-37c4-47d0-b17c-44be0bba040b", "migrations_dir": "./migrations" }],
   // Per address (an IPv6 /64 counts as one, as in workers/lab-ai), per minute: finished registrations (CREATE; the
   // daily cap of three accounts an address is kept in D1, src/core.mjs MAX_NEW_PER_ADDRESS, because these counts are
   // per Cloudflare location and approximate), ceremony starts and sign-in attempts (SIGNIN, keys options: and signin:),
