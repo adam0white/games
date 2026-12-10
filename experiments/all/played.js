@@ -34,7 +34,7 @@
 //                    writes hub:results.
 //   Lantern is frozen for a playtest: its keys are read here, and nothing under experiments/lantern/ changes.
 
-export const RESULTS = 'hub:results', OPENED = 'hub:opened', SEEN = 'hub:seen';
+export const RESULTS = 'hub:results', OPENED = 'hub:opened', SEEN = 'hub:seen', STREAK = 'hub:streak';
 // A visit is a new one when the last was more than this long ago.
 export const SEEN_GAP = 6 * 3600e3;
 // The Continue row's length.
@@ -136,6 +136,17 @@ export function seenNext(raw, now) {
 
 // What changed since the last visit: the newest NEWS entry with `at` after prev, and how many more there are. null when
 // there is no last visit or nothing is newer.
+// The visit streak (owner, 2026-12-09: "Streaks are fine"; before that the page kept none). raw: what hub:streak holds,
+// { last: 'YYYY-MM-DD', run }; day: this phone's own date now (localDay). The same day changes nothing; the day after
+// last adds one; any other day (a gap, a clock moved back, an unreadable record) starts again at 1. It holds no list of
+// days. The page says it only from two days on, and never warns that it is about to end.
+export const localDay = (now = Date.now()) => { const d = new Date(now); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const nextDay = day => { const [y, m, d] = day.split('-').map(Number); return localDay(new Date(y, m - 1, d + 1).getTime()); };
+export function streakNext(raw, day) {
+  const r = obj(raw), last = typeof r?.last === 'string' && DAY.test(r.last) ? r.last : null, run = Number.isInteger(r?.run) && r.run > 0 ? Math.min(r.run, 9999) : 0;
+  if (last === day && run) return { record: { last, run }, write: false };
+  return { record: { last: day, run: last !== null && run && nextDay(last) === day ? run + 1 : 1 }, write: true };
+}
 export function newsSince(news, prev) {
   if (ms(prev) === null || !Array.isArray(news)) return null;
   const fresh = news.filter(e => Number.isFinite(Date.parse(e?.at)) && Date.parse(e.at) > prev).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

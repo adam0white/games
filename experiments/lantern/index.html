@@ -693,6 +693,7 @@
   #card.result #resultActions > #siteMark { margin: .35em 0 0; font: italic 400 17px/1.2 Georgia, 'Times New Roman', serif; color: #ffb347; text-transform: lowercase; }
   #siteMark::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: .12em; border-radius: 50%; background: radial-gradient(circle, #fff6d8 0 30%, #ffb347 60%, #ffb34700 100%); box-shadow: 0 0 8px #ffb347aa; }
   #card:not(.result) #siteMark { display: none; }
+  #card:not(.result) #resultActions > .kit-tomorrow { display: none !important; } /* the pause card keeps #resultActions: no line to /today/ on it (kit/tomorrow.js sets display inline) */
   /* Round eleven (a tenth blind pair, 2026-12-01). */
   /* (Round eleven's solid Back row on the Game mode card went with Experiments in round sixteen; the modifier sheet uses the rule every card uses.) */
   /* 400% zoom (320x256) and 200% zoom (206x458): too narrow for two columns, so the pause and result cards, Settings and Controls are one
@@ -907,6 +908,7 @@ import { askOnce } from '../kit/ask.js'; // the one end-of-session question for 
 import { langLabel } from '../kit/lang.js'; // the language button: the target language's code and name
 import { settings } from '../kit/settings.js'; // options with a default, and a record of each change: opts below
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: 'canvas, .duetPad' }); // menus and text zoom, the river does not (WCAG 1.4.4; note #74)
+import { tomorrow } from '../kit/tomorrow.js'; // after Today's river: when the next daily arrives, and the way to /today/ (owner, 2026-12-09)
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
 // every word the player sees, in English and Turkish
@@ -1894,6 +1896,7 @@ function tutorEnd(why = 'done') {
   $('line').textContent = t(dare ? 'tutDoneDare' : why === 'skip' ? 'tutSkippedLine' : 'tutDoneLine'); $('sub').textContent = ''; $('bankParts').hidden = $('nextGoal').hidden = true;
   $('go').textContent = dare ? t('dareGo') : t('playNight', { n: stage });
   practiceFinished = true;
+  tomorrow('#resultActions', { on: false }); // a practice after Today's river: its card is not the daily's
   show('card');
 }
 let practiceFinished = false, firstRun = false;
@@ -2195,6 +2198,7 @@ function finish() {
   const nextNight = story && won ? (s.stage < NIGHTS ? s.stage + 1 : moreOn() ? s.stage + Number(V.more) : 0) : 0;
   $('toMenu').textContent = menuLabel(); $('ask').hidden = $('pauseControls').hidden = true;
   $('card').classList.toggle('story-loss', story && !won); $('card').classList.toggle('won', story && won);
+  let dayLine = false; // this run was Today's river: the result card says when the next one arrives (kit/tomorrow.js, pt1.2)
   if (mod) { const c = mod.end(); $('title').textContent = c.title; $('line').textContent = c.line; $('go').textContent = c.go; } // a mode keeps its own save: no board, no night, no best
   else if (tower && !s.dare) { // after each level: climb on to a harder one, or stop. The next climb goes on where this one left off (tester t1, note #73)
     const at = Math.min(FLOORS, Math.floor(progress(s) * FLOORS)), priorFloor = whole(store.get('lantern-best-tower'), 0, FLOORS);
@@ -2224,6 +2228,7 @@ function finish() {
       store.set('lantern-dare-done', JSON.stringify({ k: dareKey(dare), n: Math.max(n, prior), seed: s.seed, extra: riverBits(s, s.fromFloor) }));
     }
   } else if (endless && daily) {
+    dayLine = true;
     // A run that ends after midnight UTC was on yesterday's river: it counts for neither day and is not sent.
     const late = ranDay !== today(), pts = score(s), was = plain(store.json('lantern-daily', {})), prior = was.d === today() ? whole(was.s, 0, Number.MAX_SAFE_INTEGER) : 0, best = Math.max(late ? 0 : pts, prior); if (!late) { store.set('lantern-daily', JSON.stringify({ d: today(), s: best })); store.set('lantern-daily-best', Math.max(dayEver(), best)); dayBest = { today: best, ever: dayEver() }; }
     if (!late) boardSend(pts, ticket); ticket = null;
@@ -2276,6 +2281,7 @@ function finish() {
   $('wonNewRiver').hidden = Boolean(s.rolled && !nextNight); if (story && s.rolled && !nextNight) $('go').textContent = t('rollNew');
   $('keepRoll').hidden = !s.rolled || !story; keepRollShow(); $('rollNudges').hidden = !s.rolled || !story || Boolean(nextNight);
   // Round twenty-two: Slightly easier or harder is off when no knob of the roll has a step that way left.
+  tomorrow('#resultActions', { on: dayLine, zone: 'utc', day: ranDay, lang }); { const mark = $('siteMark'); if (mark) $('resultActions').append(mark); } // the site's mark stays last
   if (s.rolled) for (const [id, dir] of [['rollEasier', -1], ['rollHarder', 1]]) $(id).disabled = !Mods.nudge(s.pick, dir, rollSteps, () => 0.9, Object.keys(heldStats()), q => Mods.reward(q, grant, s.stage)).moved.length;
   if (story && s.rolled && won) rollForget();
   if (story && s.rolled && !s.rollLogged) { s.rollLogged = true; rollLog(s); }
@@ -2964,7 +2970,7 @@ $('skipCrash').addEventListener('click', () => {
   show('card');
 });
 // The same recording switch is reachable before play and on the pause card.
-const rec = lab('lantern', { version: 'pt1.1' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
+const rec = lab('lantern', { version: 'pt1.2' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
 stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
 hubLink('#menuTools', { lang });
