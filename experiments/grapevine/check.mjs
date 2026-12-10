@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { solve, walk, step, startState, refuse, ONEWAY, DAILY_TIERS } from './sim.js';
 import { LEVELS } from './levels.js';
 import { tabTo, keyShown } from '../kit/check/keys.mjs';
+import { assertTomorrow } from '../kit/check/tomorrow.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.SHOTS || join(tmpdir(), 'grapevine-shots');
@@ -181,6 +182,7 @@ async function chapters(page, phone) {
   await until(page, () => window.grapevineState().screen === 'done', 'level 45 solved');
   await sleep(1500);
   assert.equal((await state(page)).payoff, 2); assert.match(await page.textContent('#doneTitle'), /Chapter done/);
+  await assertTomorrow(page, false);
   const nb = await page.locator('#next').boundingBox(), vp = page.viewportSize();
   assert.ok(nb.y + nb.height <= vp.height, 'Next chapter is on screen'); assert.match(await page.textContent('#next'), /Next chapter/);
   await shot(page, phone, 'c9-chapter2-done');
@@ -212,6 +214,7 @@ async function chapters(page, phone) {
   assert.ok(await page.isVisible('#shareDay'), 'Share today on the daily result');
   const sb = await page.locator('#shareDay').boundingBox(), vb = await page.locator('#share').boundingBox();
   assert.ok(Math.abs(sb.y - vb.y) < 2, 'Share today sits beside the postcard button');
+  await assertTomorrow(page, true);
   await page.evaluate(() => { window.__day = []; Object.defineProperty(navigator, 'share', { configurable: true, value: async d => { window.__day.push(d); } }); });
   await page.click('#shareDay'); await until(page, () => window.__day.length, 'Share today hands the card to the share sheet');
   const dayCardSent = await page.evaluate(() => window.__day[0]);
@@ -1438,6 +1441,7 @@ async function localizedScreens(browser, device, phone) {
       assert.equal(await page.evaluate(() => localStorage.getItem('grapevine-save')), beforePractice);
       assert.ok((await page.textContent('#doneLine')).includes(tables[lang].practice));
       assert.equal(await page.locator('#shareDay').isVisible(), false, 'practice offers no daily card');
+      await assertTomorrow(page, false);
       assert.ok((await state(page)).shareText.includes(tables[lang].practice), 'the postcard names practice');
       assert.deepEqual(errors, [], `${lang}: page errors`);
     } finally {

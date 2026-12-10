@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { assertHomeLinks } from '../../kit/check/home-link.mjs';
+import { assertTomorrow } from '../../kit/check/tomorrow.mjs';
 import { answerLab, allowLocalSend, withAgent, assertNotice, assertRun, assertOffSendsNothing, assertNoLeak, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '../..');
@@ -221,6 +222,7 @@ async function run(name) {
   assert.ok(!failed.won, `pouring everything at once fails level ${failed.level} (${failed.why})`);
   assert.ok(failed.endShownAt - failed.overAt < 600, `the card shows ${Math.round(failed.endShownAt - failed.overAt)} ms after the pour fails`);
   await page.screenshot({ path: join(SHOTS, `${name}-4-failed.png`) });
+  await assertTomorrow(page, false);
   // One tap anywhere off the card (here: the dimmed scene under it) pours again.
   const box = await page.locator('#end .card').boundingBox(), vp = page.viewportSize();
   const tapY = Math.min(vp.height - 20, box.y + box.height + 40);
@@ -257,6 +259,7 @@ async function run(name) {
   assert.equal(dailyEnd.daily.best.spilled, dailyEnd.spilled, 'daily spills saved');
   assert.deepEqual(dailyEnd.saved, campaign, 'daily leaves campaign stars unchanged');
   assert.equal(await page.locator('#next').isVisible(), false, 'daily has no campaign Next');
+  await assertTomorrow(page, true);
   await page.screenshot({ path: join(SHOTS, `${name}-5-daily.png`) });
   await page.tap('#retry');
   const retry = await state(page);

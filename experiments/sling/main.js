@@ -9,6 +9,7 @@ import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js';
 import { lab } from '../kit/lab.js';
 import { home } from '../kit/home.js';
+import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { words } from '../kit/i18n.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
@@ -458,7 +459,8 @@ function doneText() {
   $('again').textContent = t('again');
   $('sharePanel').hidden = !(d.won && isDaily);
   dayButton.show(isDaily);
-  $('toToday').hidden = !isDaily;
+  // In the place of the old "Back to Today" link (until 2026-12-09), so the card keeps one way to /today/.
+  tomorrow($('shareDay').parentElement, { on: isDaily, zone: 'utc', day: date, lang });
   $('share').disabled = d.seeds > 999;
 }
 

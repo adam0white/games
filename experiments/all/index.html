@@ -7,21 +7,22 @@
 <meta name="description" content="Browser games for a phone or a computer, nothing to install: Lantern, Ant Promotion, Sky Kitchen, Haul, Cinderhill, Exile, Crumbwar, Body Defense and Intern to CEO, with small games beside them.">
 <title>Pick a game · Pocket Picnic Party</title>
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="play.adamwhite.work">
+<meta property="og:site_name" content="Pocket Picnic Party">
 <meta property="og:title" content="Browser games for a phone or a computer">
 <meta property="og:description" content="Nothing to install. Lantern, Ant Promotion, Sky Kitchen, Haul, Cinderhill, Exile, Crumbwar, Body Defense and Intern to CEO, with small games beside them.">
-<meta property="og:url" content="https://play.adamwhite.work/">
-<meta property="og:image" content="https://play.adamwhite.work/all/share.jpg">
+<meta property="og:url" content="https://pocketpicnic.party/">
+<meta property="og:image" content="https://pocketpicnic.party/all/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Seven of the games at play.adamwhite.work, side by side">
+<meta property="og:image:alt" content="Nine games from Pocket Picnic Party side by side, with the site's name below them">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://play.adamwhite.work/">
+<link rel="canonical" href="https://pocketpicnic.party/">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="icon" href="/all/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/all/mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
-<link rel="alternate" type="application/atom+xml" title="New at play.adamwhite.work" href="/feed.xml">
+<link rel="alternate" type="application/atom+xml" title="New at Pocket Picnic Party" href="/feed.xml">
 <link rel="modulepreload" href="/all/hub.js">
+<link rel="modulepreload" href="/all/played.js">
 <link rel="modulepreload" href="/experiments/catalog.js">
 <link rel="modulepreload" href="/small/catalog.js">
 <link rel="modulepreload" href="/kit/settings.js">
@@ -53,6 +54,13 @@
     <p class="brand" id="brand">Pocket Picnic Party</p>
     <h1 data-i18n="title">Pick a game</h1>
     <p data-i18n="sub">Browser games for a phone or a computer. Nothing to install: pick one and play.</p>
+  </div>
+  <!-- For a browser that has played here before (hub.js drawSince, all/played.js): the games it played, most recent first,
+       and one line when something is new since its last visit. Hidden, and so no room taken, on a first visit. On a phone
+       it is a row under the title; from 700 px it sits beside the title, where it costs the Trailer no height (hub.css). -->
+  <div id="since" class="since" hidden>
+    <p id="news" class="news" hidden></p>
+    <nav id="cont" class="cont" aria-label="Games played on this device" data-i18n-aria="contAria" hidden><span class="cont-h" data-i18n="cont">Continue</span><span id="contList" class="cont-list"></span></nav>
   </div>
   <span class="langs"><button type="button" id="lang" class="lang" hidden></button></span>
 </header>

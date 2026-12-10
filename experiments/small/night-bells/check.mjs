@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerLab, allowLocalSend, assertNotice, assertRun, assertOffSendsNothing } from '../../kit/check/lab-record.mjs';
+import { assertTomorrow } from '../../kit/check/tomorrow.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -525,6 +526,7 @@ async function run(name) {
       assert.ok(d.saved.sound && d.music, 'daily played with sound and music on'); assert.deepEqual(d.voices, { music: d.strikes }, 'every strike takes its pitch from kit/music.js');
       assert.deepEqual(d.saved, { ...before, tries: before.tries + 1 }, 'the daily peal changes nothing in the old save but tries');
       assert.ok(await dp.locator('#share').isVisible(), 'daily result offers Share'); assert.equal((await dp.locator('#share').textContent()).trim(), 'Bugünü paylaş', 'Share today is in Turkish');
+      await assertTomorrow(dp, true, 'tr');   // the asked day (2026-11-24) is past: "a new daily is out"
       assert.ok(await dp.locator('#replay').isVisible(), 'a won run can play its tune again');
       await waitFor(dp, () => window.bellsState().picture, 'daily share picture drawn');
       const png = await dp.evaluate(() => window.bellsPicture());
@@ -557,6 +559,7 @@ async function run(name) {
       assert.equal(lab.sent.length, 0, 'nothing is sent before Play');
       await touch(recPage, '#endless'); await advance();
       await waitFor(recPage, () => window.bellsState().screen === 'end', 'endless run ended');
+      await assertTomorrow(recPage, false);
       await delay(600);
       const run = assertRun(lab, 'night-bells', { outcomes: ['lost', 'won'], summaryKeys: ['level', 'endless', 'hits', 'score'] });
       assert.equal(run.data.summary.endless, true); assert.ok(run.data.events.some(e => e.type === 'endless-finished'));

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
+import { assertTomorrow } from '../kit/check/tomorrow.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '..');
 const SHOTS = process.env.SHOTS || '/private/tmp/hub-harvest-scratch/check';
@@ -173,6 +174,7 @@ async function firstMorning(page, phone, labSent) {
   st = await state();
   assert.ok(st.result.passed && st.result.stars >= 1, `field 1 passed by touch: kept ${st.result.kept}, ${st.result.stars} stars, in ${st.t.toFixed(0)} s`);
   console.log(`     ${phone}: field 1 by touch kept ${st.result.kept} (${st.result.stars} stars, ${st.result.why}) in ${st.t.toFixed(0)} s`);
+  await assertTomorrow(page, false);
   await sleep(1400); // the stars come in one by one
   await page.screenshot({ path: join(SHOTS, `${phone}-4-end.png`) });
   assert.ok(await page.isVisible('#next'), 'Next field offered after a win');
@@ -315,6 +317,7 @@ async function today(browser, device, phone) {
   assert.equal(end.dailyBest, Math.max(end.result.kept, 0), "today's best saved");
   assert.equal(end.board.length, 2, 'the board holds the old and the new morning');
   assert.match(await page.textContent('#end'), /Today's field/);
+  await assertTomorrow(page, true);
   await sleep(500);
   await page.screenshot({ path: join(SHOTS, `${phone}-8-today-end.png`) });
   await page.click('#toMenu');

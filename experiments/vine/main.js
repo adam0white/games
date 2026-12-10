@@ -4,6 +4,7 @@ import { fairSeed, dailyBedSeed } from './gardener.js';
 import { sound } from '../kit/audio.js';
 import { hint } from '../kit/hint.js';
 import { home } from '../kit/home.js';
+import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { lab } from '../kit/lab.js';
 import { feedback } from '../kit/fx.js';
 import { follow, shake, cool } from '../kit/feel.js';
@@ -209,6 +210,7 @@ function result() {
   el('replay').setAttribute('aria-label', again);
   el('replay').hidden = !on;
   dayButton.show(mode === 'daily');
+  tomorrow('#result', { on: mode === 'daily', zone: 'local', day: playDay ?? '', lang });
   show('result');
 }
 function pause() {

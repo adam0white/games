@@ -1,0 +1,159 @@
+// The root page remembers this browser, with no account (bead lab-72tc): the Continue row's reading of the saves
+// (experiments/all/played.js), the visit rule behind "New since your last visit" (hub:seen), the press that keeps
+// hub:opened, and the Today link's count of dailies done (experiments/today/strip.js topLine). No streak anywhere.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { playedGames, openedNext, openedAt, seenNext, newsSince, SEEN_GAP, SAVES } from '../experiments/all/played.js';
+import { MAIN } from '../experiments/experiments/catalog.js';
+import { SMALL } from '../experiments/small/catalog.js';
+import { NEWS } from '../experiments/today/news.js';
+import { topLine, pickChips, TOP } from '../experiments/today/strip.js';
+import { today as dailiesNow } from '../experiments/today/dailies.js';
+import { TABLES } from '../experiments/today/words.js';
+
+const slugOf = href => href.replace(/^\/|\/$/g, '');
+const GAMES = [...MAIN.map(([href]) => ({ slug: slugOf(href) })), ...SMALL.map(g => ({ slug: g.slug }))];
+const SLUGS = GAMES.map(g => g.slug);
+// A store over a plain object of strings, read the way kit/save.js reads: text as stored, JSON parsed or null.
+const storeOf = (data = {}) => ({
+  text: k => (Object.hasOwn(data, k) ? data[k] : null),
+  json: k => { try { return Object.hasOwn(data, k) ? JSON.parse(data[k]) : null; } catch { return null; } },
+});
+const J = JSON.stringify;
+const NOW = Date.parse('2026-12-09T12:00:00Z');
+const slugs = list => list.map(g => g.slug);
+
+test('a fresh browser has played nothing', () => {
+  assert.deepEqual(playedGames(storeOf(), GAMES), []);
+});
+
+test('a key that exists is not play: defaults and preferences read as not played', () => {
+  const store = storeOf({
+    'lantern-start': 'boost', 'lantern-view': 'top',                       // written on Lantern's load
+    'lantern-bank': '', 'lantern-daily': J({ d: 'today' }), 'lantern-best-endless': '0',
+    'ant-promotion:v1': J({ sound: false }),                                 // a sound press before any game
+    'kitchen-save': J({ v: 1, coins: 0, tier: 0, day: 1, served: 0, best: 0, tutorial: false, sound: false }),
+    'cinderhill:war:campaign': J({ v: 1, done: {}, forks: {} }), 'cinderhill:war:view': 'top',
+    'defence:prefs': J({ v: 1, sound: false, runs: 0 }),
+    'hub:results': J({ ring: { runs: 0 }, alibi: 'nope', pour: { at: 'yesterday' } }),
+  });
+  assert.deepEqual(playedGames(store, GAMES), []);
+});
+
+test('each main game is read from its own save', () => {
+  const cases = {
+    lantern: [{ 'lantern-tutorial': '1' }, { 'lantern-bank': '0' }, { 'lantern-night': '3' }, { 'lantern-daily': J({ d: '2026-12-08', s: 40 }) }, { 'lantern-best-endless': '4321' }],
+    'ant-promotion': [{ 'ant-promotion:v1': J({ stack: ['ant'], xp: 0, sound: true }) }],
+    kitchen: [{ 'kitchen-save': J({ served: 3 }) }, { 'kitchen-save': J({ day: 2 }) }, { 'kitchen-save': J({ tutorial: true }) }],
+    cinderhill: [{ 'cinderhill:war:campaign': J({ v: 1, done: { crossing: { won: true } }, forks: {} }) }, { 'cinderhill:war:taught': '1' }, { 'cinderhill:war:guided': '1' }],
+    defence: [{ 'defence:prefs': J({ runs: 2 }) }, { 'defence:campaign:v1': J({ v: 1 }) }],
+    intern: [{ 'intern:run:v3': J({ state: { stage: 1 }, at: NOW - 5000 }) }, { 'intern:run:v1': J({ state: { stage: 0 } }) }],
+  };
+  for (const [slug, seeds] of Object.entries(cases)) for (const seed of seeds) assert.deepEqual(slugs(playedGames(storeOf(seed), GAMES)), [slug], `${slug} from ${Object.keys(seed)}`);
+  // Intern's own time is used; the others have none.
+  assert.equal(playedGames(storeOf(cases.intern[0]), GAMES)[0].at, NOW - 5000);
+  // The newest Intern key present is the one read: a v3 save without a state is not a v1 run.
+  assert.deepEqual(playedGames(storeOf({ 'intern:run:v3': J({ nope: 1 }), 'intern:run:v1': J({ state: { stage: 2 } }) }), GAMES), []);
+  // Every reader is for a main game the root page shows.
+  for (const slug of Object.keys(SAVES)) assert.ok(MAIN.some(([href]) => slugOf(href) === slug), slug);
+});
+
+test('order: the latest time first, then save evidence without a time in catalog order, four at most', () => {
+  const store = storeOf({
+    'hub:results': J({ ring: { runs: 2, at: NOW - 3600e3 }, 'night-bells': { runs: 1, at: NOW - 60e3 }, intern: { runs: 1, at: NOW - 7200e3 } }),
+    'hub:opened': J({ haul: NOW - 120e3, 'night-saltplate': '2026-12-01', crumbwar: 'garbage' }),
+    'kitchen-save': J({ served: 1 }), 'lantern-bank': '40', 'cinderhill:war:taught': '1',
+  });
+  const all = playedGames(store, GAMES, 99, NOW);
+  assert.deepEqual(slugs(all), ['night-bells', 'haul', 'ring', 'intern', 'night-saltplate', 'lantern', 'kitchen', 'cinderhill']);
+  assert.deepEqual(slugs(playedGames(store, GAMES, 4, NOW)), ['night-bells', 'haul', 'ring', 'intern']);
+  assert.equal(all.find(g => g.slug === 'night-saltplate').at, Date.parse('2026-12-01T00:00:00Z'), 'the small home\'s day form reads as that day\'s start');
+});
+
+test('corrupt JSON and a throwing store read as a fresh browser and never throw', () => {
+  const corrupt = storeOf({ 'hub:results': '{oops', 'hub:opened': '[1,2', 'kitchen-save': 'nope', 'ant-promotion:v1': '"string"', 'intern:run:v3': '{', 'cinderhill:war:campaign': 'null' });
+  assert.deepEqual(playedGames(corrupt, GAMES), []);
+  const throwing = { text() { throw new Error('SecurityError'); }, json() { throw new Error('SecurityError'); } };
+  assert.deepEqual(playedGames(throwing, GAMES), []);
+  assert.deepEqual(seenNext(undefined, NOW), { record: { at: NOW }, write: true });
+});
+
+test('order: a save without a time comes before stale times, and a time ahead of the clock counts as now', () => {
+  // Lantern played today from /today/ and Kitchen from a bookmark; four small games opened from /small/ two months ago.
+  const stale = Object.fromEntries(['ring', 'night-bells', 'wild-pour', 'night-saltplate'].map(s => [s, '2026-10-01']));
+  const store = storeOf({ 'hub:opened': J(stale), 'lantern-daily': J({ d: '2026-12-09', s: 5 }), 'kitchen-save': J({ served: 3 }) });
+  assert.deepEqual(slugs(playedGames(store, GAMES, 4, NOW)).slice(0, 2), ['lantern', 'kitchen']);
+  assert.equal(playedGames(store, GAMES, 4, NOW)[0].at, Date.parse('2026-12-09T00:00:00Z'), "Lantern's last daily gives it a day");
+  const ahead = storeOf({ 'hub:results': J({ 'wild-pour': { runs: 1, at: 9e15 } }), 'hub:opened': J({ haul: NOW - 1000 }) });
+  assert.equal(playedGames(ahead, GAMES, 4, NOW)[0].at, NOW, 'no later than now');
+  assert.deepEqual(slugs(playedGames(ahead, GAMES, 4, NOW + 2000)), ['wild-pour', 'haul']);
+  const later = storeOf({ 'hub:results': J({ 'wild-pour': { runs: 1, at: 9e15 } }), 'hub:opened': J({ haul: NOW + 5000 }) });
+  assert.deepEqual(slugs(playedGames(later, GAMES, 4, NOW + 6000)), ['wild-pour', 'haul'], 'a tie at now falls back to catalog order, and the next real press moves ahead');
+});
+test('hub:opened: a press keeps its time, every other entry untouched', () => {
+  const old = { 'night-saltplate': '2026-11-20', 'wild-pour': '2026-11-24', gone: 'kept' };
+  const main = openedNext(old, 'haul', { now: NOW, slugs: SLUGS });
+  assert.deepEqual(main, { ...old, haul: NOW });
+  assert.deepEqual(old, { 'night-saltplate': '2026-11-20', 'wild-pour': '2026-11-24', gone: 'kept' }, 'the old object is not changed');
+  assert.equal(openedNext(main, 'wild-pour', { now: NOW, slugs: SLUGS })['wild-pour'], NOW, 'a small game too: the small home reads only that an entry exists');
+  assert.equal(openedNext(old, 'not-a-game', { now: NOW, slugs: SLUGS }), null, 'capped at the catalog\'s slugs');
+  assert.deepEqual(openedNext('corrupt', 'exile', { now: NOW, slugs: SLUGS }), { exile: NOW });
+  assert.equal(openedAt('2026-13-45'), null); assert.equal(openedAt(-1), null); assert.equal(openedAt('12'), null);
+});
+
+test('hub:seen: a new visit after six hours moves at to prev; within six hours nothing is written', () => {
+  const H = 3600e3;
+  assert.deepEqual(seenNext(null, NOW), { record: { at: NOW }, write: true }, 'no record: a first visit, no prev');
+  assert.deepEqual(seenNext({ at: NOW - 7 * H }, NOW), { record: { at: NOW, prev: NOW - 7 * H }, write: true });
+  assert.deepEqual(seenNext({ at: NOW - 7 * H, prev: NOW - 30 * H }, NOW), { record: { at: NOW, prev: NOW - 7 * H }, write: true });
+  assert.deepEqual(seenNext({ at: NOW - 2 * H, prev: NOW - 30 * H }, NOW), { record: { at: NOW - 2 * H, prev: NOW - 30 * H }, write: false }, 'a reload within the visit keeps prev');
+  assert.deepEqual(seenNext({ at: NOW - SEEN_GAP, prev: NOW - 30 * H }, NOW).write, false, 'exactly six hours is the same visit');
+  assert.deepEqual(seenNext({ at: NOW + 5 * H }, NOW), { record: { at: NOW }, write: true }, 'a record ahead of the clock starts over');
+  for (const bad of ['x', 5, [1], { at: 'yesterday' }, { at: NaN }]) assert.deepEqual(seenNext(bad, NOW), { record: { at: NOW }, write: true }, J(bad));
+  // Only at and prev: no visit count, no days, no streak.
+  const kept = seenNext({ at: NOW - 7 * H, prev: 1, n: 9, streak: 4, days: ['2026-12-08'] }, NOW).record;
+  assert.deepEqual(Object.keys(kept).sort(), ['at', 'prev']);
+});
+
+test('what is new since the last visit: the newest entry, and how many more', () => {
+  assert.equal(newsSince(NEWS, undefined), null, 'a first visit says nothing');
+  assert.equal(newsSince(NEWS, Date.parse('2026-12-05T00:00:00Z')), null, 'nothing newer, no line');
+  const all = newsSince(NEWS, Date.parse('2026-11-01T00:00:00Z'));
+  assert.equal(all.entry.id, NEWS[0].id); assert.equal(all.more, NEWS.length - 1);
+  const two = newsSince(NEWS, Date.parse('2026-12-01T03:00:00Z'));
+  assert.deepEqual([two.entry.id, two.more], ['lantern-daily-start', 1]);
+  assert.equal(newsSince([{ at: 'nope' }, null], 0), null);
+});
+
+// The Today link: the same chips the row shows, counted.
+const tOf = lang => (key, vars) => { const s = TOP[lang][key] ?? TABLES[lang][key] ?? TABLES.en[key] ?? key; return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s; };
+test('the Today link counts the dailies done today, only for a browser that has played one', () => {
+  const day = new Date(NOW).toISOString().slice(0, 10), now = new Date(NOW);
+  const line = (data, lang = 'en') => { const state = dailiesNow(storeOf(data), now); return topLine(state, pickChips(state), tOf(lang)); };
+  assert.equal(line({}), "Today's dailies →", 'never played: the words as before');
+  assert.equal(line({}, 'tr'), 'Bugünün oyunları →');
+  assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }) }), "Today's dailies →", 'played on another day only: the words as before');
+  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }), 'Dailies: 2 done →');
+  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }, 'tr'), 'Bugün: 2 oynandı →');
+  const allDone = { 'lantern-daily': J({ d: day, s: 1 }), 'harvest-save': J({ v: 1, daily: { [day]: 7 } }), 'night-flock-2:daily': J({ date: day, stars: 1 }) };
+  assert.equal(line(allDone), 'Dailies: 3 done →');
+  // A daily outside the row's three chips still counts: Night Bells done today after three others on earlier days.
+  assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }), 'harvest-save': J({ v: 1, stars: [1], daily: { '2026-12-01': 7 } }), 'night-flock-2:daily': J({ date: '2026-12-01', stars: 1 }), 'night-bells:daily': J({ v: 1, day, plays: 1, best: 9 }) }), 'Dailies: 1 done →');
+  // The row's chips, for comparison.
+  const state = dailiesNow(storeOf(allDone), now), chips = pickChips(state);
+  assert.deepEqual(chips.map(d => [d.slug, d.done]), [['lantern', true], ['harvest', true], ['flock', true]]);
+  assert.equal(line({ 'lantern-daily': '{bad', 'harvest-save': 'null' }), "Today's dailies →", 'corrupt saves: as never played');
+});
+
+test('no streak, notification or visit count in the new code', () => {
+  for (const file of ['../experiments/all/played.js', '../experiments/all/hub.js']) {
+    const code = readFileSync(new URL(file, import.meta.url), 'utf8').split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
+    assert.doesNotMatch(code, /streak|Notification|visits?Count|daysInARow/i, file);
+  }
+  // Every key the root page writes starts with hub: (or is its old setting or language key).
+  const hub = readFileSync(new URL('../experiments/all/hub.js', import.meta.url), 'utf8');
+  for (const [, key] of hub.matchAll(/writeJson\((\w+)/g)) assert.ok(['SEEN', 'OPENED'].includes(key), key);
+  const played = readFileSync(new URL('../experiments/all/played.js', import.meta.url), 'utf8');
+  for (const [, key] of played.matchAll(/(?:RESULTS|OPENED|SEEN) = '([^']+)'/g)) assert.match(key, /^hub:/);
+});

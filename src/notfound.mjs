@@ -49,7 +49,7 @@ export function notFoundHtml(lang) {
 <meta name="theme-color" content="#0b0d14">
 <title>${w.title} · ${name}</title>
 <link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="icon" href="/all/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/all/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/all/hub.css">
 </head>
 <body>

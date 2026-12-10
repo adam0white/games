@@ -1,7 +1,7 @@
 // Makes the link-preview pictures (og:image, 1200x630 JPG) for the site root, the main games, the small games' home
 // and the about page. A game's picture uses a still from previews/ with the game's name and catalog line beside it.
 // The root's picture shows the lead games with the
-// site's address; it has variants (A, B, C) and the one in use is copied to share.jpg. The small games' picture is
+// site's wordmark, mark and address; it has variants (A, B, C) and the one in use is copied to share.jpg. The small games' picture is
 // a grid of the drawings their home shows (experiments/small/art.js). Lantern keeps its own picture
 // (experiments/lantern/share.jpg, made by hand on 2026-11-26).
 //
@@ -25,7 +25,7 @@ const require = createRequire(process.env.PLAYWRIGHT ? process.env.PLAYWRIGHT + 
 const { chromium } = require('playwright');
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = join(HERE, '../..');
 const W = 1200, H = 630, MAX = 250e3;
-const SITE = 'play.adamwhite.work';
+const SITE = 'pocketpicnic.party';
 // The root page's colours and type (hub.css).
 const CSS = `
   :root { --ink: #0b0d14; --paper: #efe8da; --amber: #ffd9a0; --dim: #b9b2a4; --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
@@ -33,7 +33,15 @@ const CSS = `
   body { width: ${W}px; height: ${H}px; overflow: hidden; background: var(--ink); color: var(--paper); font-family: var(--serif); position: relative; }
   .abs { position: absolute; inset: 0; }
   .site { font: 600 22px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--amber); opacity: .85; }
+  .brand { display: flex; align-items: center; gap: 20px; }
+  .brand img { width: 84px; height: 84px; flex: none; }
+  .brand b { display: block; font: italic 400 64px/1 var(--serif); letter-spacing: .01em; color: #ffb347; white-space: nowrap; }
+  .brand b::after { content: ''; display: block; width: 110px; height: 5px; margin-top: 12px; border-radius: 3px; background: #9ad1c4; }
+  .addr { font: 600 22px/1 var(--sans); letter-spacing: .08em; color: var(--dim); }
 `;
+// The site's wordmark as the root page shows it (hub.css .title .brand), led by the site's mark (mark.svg).
+const MARK = `data:image/svg+xml;base64,${readFileSync(join(HERE, 'mark.svg')).toString('base64')}`;
+const BRAND = `<div class="brand"><img src="${MARK}" alt=""><b>pocket picnic party</b></div>`;
 const still = slug => `data:image/webp;base64,${readFileSync(join(HERE, 'previews', `${slug}.webp`)).toString('base64')}`;
 // A game's own picture may use a frame of its loop instead of the still, where that frame says more (counted from 0;
 // needs ImageMagick): Ant Promotion's promotion choice, a busier moment of Crumbwar.
@@ -79,14 +87,14 @@ const ROOT = {
   // A: the address and line on the left, the three lead games as tall cards on the right, each named.
   a: () => `<style>${CSS}
     .text { position: absolute; left: 56px; top: 0; bottom: 0; width: 470px; display: flex; flex-direction: column; justify-content: center; gap: 24px; }
-    h1 { font-size: 50px; line-height: 1.05; font-weight: 500; color: var(--amber); white-space: nowrap; }
+    .brand { gap: 14px; } .brand img { width: 60px; height: 60px; } .brand b { font-size: 42px; } .brand b::after { width: 80px; height: 4px; margin-top: 9px; }
     p { font-size: 32px; line-height: 1.3; color: var(--paper); }
     .more { font: 500 24px/1.35 var(--sans); color: var(--dim); }
     .cards { position: absolute; right: 36px; top: 40px; display: flex; gap: 16px; }
     .card { width: 194px; height: 550px; border-radius: 20px; overflow: hidden; position: relative; background-size: cover; background-position: center; box-shadow: 0 10px 40px #0008; border: 1px solid #ffffff22; }
     .card b { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 14px 16px; font: 500 30px/1.05 var(--serif); color: #fff; background: linear-gradient(#0000, #000c); }
   </style>
-  <div class="text"><h1>${SITE}</h1><p>${TAG}</p><div class="more">Also ${ORDER.slice(3).map(nameOf).join(', ')} and small games.</div></div>
+  <div class="text">${BRAND}<p>${TAG}</p><div class="addr">${SITE}</div><div class="more">Also ${ORDER.slice(3).map(nameOf).join(', ')} and small games.</div></div>
   <div class="cards">${LEAD.map(s => `<div class="card" style="background-image:url(${still(s)})"><b>${esc(nameOf(s))}</b></div>`).join('')}</div>`,
   // B: every main game as a strip across the whole picture, the lead three wider, and a band with the address.
   b: () => {
@@ -94,23 +102,23 @@ const ROOT = {
     return `<style>${CSS}
     .strips { position: absolute; inset: 0; display: flex; }
     .strip { height: 630px; background-size: cover; background-position: center; border-right: 3px solid var(--ink); }
-    .band { position: absolute; left: 0; right: 0; bottom: 0; height: 200px; background: linear-gradient(#0b0d1400, #0b0d14ee 38%); padding: 0 56px 34px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; }
-    h1 { font-size: 64px; line-height: 1; font-weight: 500; color: var(--amber); }
+    .band { position: absolute; left: 0; right: 0; bottom: 0; height: 250px; background: linear-gradient(#0b0d1400, #0b0d14f2 34%); padding: 0 56px 32px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
+    .band .addr { position: absolute; right: 56px; bottom: 40px; }
     p { font-size: 30px; line-height: 1.2; }
   </style><div class="strips">${ORDER.map((s, i) => `<div class="strip" style="width:${widths[i]}px;background-image:url(${still(s)})"></div>`).join('')}</div>
-  <div class="band"><h1>${SITE}</h1><p>${TAG}</p></div>`;
+  <div class="band">${BRAND}<p>${TAG}</p><div class="addr">${SITE}</div></div>`;
   },
   // C: the root page itself, simplified: a heading over a row of five game cards with names.
   c: () => `<style>${CSS}
     body { background: radial-gradient(120% 90% at 30% 0%, #23263a, var(--ink) 70%); }
     .head { position: absolute; left: 56px; top: 44px; right: 56px; }
-    h1 { font-size: 64px; line-height: 1; font-weight: 500; color: var(--amber); }
     p { margin-top: 14px; font-size: 28px; color: var(--dim); }
     .row { position: absolute; left: 56px; right: 56px; bottom: 44px; display: flex; gap: 16px; }
     .card { flex: 1; height: 350px; border-radius: 16px; overflow: hidden; position: relative; background-size: cover; background-position: center; border: 1px solid #ffffff22; }
     .card.lead { flex: 1.35; }
     .card b { position: absolute; left: 0; right: 0; bottom: 0; padding: 50px 12px 12px; font: 500 26px/1.05 var(--serif); color: #fff; background: linear-gradient(#0000, #000c); }
-  </style><div class="head"><h1>${SITE}</h1><p>${TAG}</p></div>
+    .head .addr { position: absolute; right: 0; top: 30px; }
+  </style><div class="head">${BRAND}<p>${TAG}</p><div class="addr">${SITE}</div></div>
   <div class="row">${ORDER.slice(0, 5).map(s => `<div class="card${LEAD.includes(s) ? ' lead' : ''}" style="background-image:url(${still(s)})"><b>${esc(nameOf(s))}</b></div>`).join('')}</div>`,
 };
 

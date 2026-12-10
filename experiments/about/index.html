@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d14">
-<meta name="description" content="Terms of play, privacy and credits for the games at play.adamwhite.work.">
-<title>About these games: terms, privacy, credits</title>
+<meta name="description" content="What Pocket Picnic Party is, with its terms of play, privacy and credits.">
+<title>About Pocket Picnic Party</title>
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="play.adamwhite.work">
-<meta property="og:title" content="About these games">
-<meta property="og:description" content="Terms of play, privacy and credits for the games at play.adamwhite.work.">
-<meta property="og:url" content="https://play.adamwhite.work/about/">
-<meta property="og:image" content="https://play.adamwhite.work/all/share.jpg">
+<meta property="og:site_name" content="Pocket Picnic Party">
+<meta property="og:title" content="About Pocket Picnic Party">
+<meta property="og:description" content="Free browser games for a phone or a computer, with no account and nothing to install. Terms of play, privacy and credits.">
+<meta property="og:url" content="https://pocketpicnic.party/about/">
+<meta property="og:image" content="https://pocketpicnic.party/all/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Seven of the games at play.adamwhite.work, side by side">
+<meta property="og:image:alt" content="Nine games from Pocket Picnic Party side by side, with the site's name below them">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://play.adamwhite.work/about/">
-<link rel="icon" href="/all/icon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://pocketpicnic.party/about/">
+<link rel="icon" href="/all/mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
 <style>
   :root { color-scheme: dark; }
@@ -29,14 +29,37 @@
   .muted { color: #a9a69c; font-size: .9rem; }
   #support[hidden] { display: none; }
   .kit-support { display: inline-block; padding: .6rem 1rem; border: 1px solid #f2c46d; border-radius: .5rem; text-decoration: none; }
+  /* The site's wordmark, as the root page shows it (experiments/all/hub.css, .title .brand): the name in lowercase gold
+     serif italic, an ember dot before it and a short teal rule under it. */
+  .brand { margin: .75rem 0 0; font: italic 400 22px/1.1 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif; letter-spacing: .01em; text-transform: lowercase; color: #ffb347; }
+  .brand::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; vertical-align: .12em; border-radius: 50%; background: radial-gradient(circle, #fff6d8 0 30%, #ffb347 60%, #ffb34700 100%); box-shadow: 0 0 10px #ffb347aa; }
+  .brand::after { content: ''; display: block; width: 44px; height: 2px; margin-top: 6px; border-radius: 2px; background: #9ad1c4; }
+  .toc { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+  .toc a { display: inline-block; min-height: 44px; line-height: 44px; }
 </style>
 </head>
 <body>
 <main>
 <a class="back" href="/">← All games</a>
-<h1>About these games</h1>
-<p>These are small browser games made by one person in spare time, with help from AI tools. They are free to play, need no
-account and install nothing.</p>
+<header>
+<p class="brand">Pocket Picnic Party</p>
+<h1>About Pocket Picnic Party</h1>
+</header>
+<p>Pocket Picnic Party is a set of free browser games for a phone or a computer. You need no account and install nothing.
+The games are made by one person in spare time, with help from AI tools.</p>
+<ul>
+  <li><b>New every day.</b> The <a href="/today/">Today</a> page has new daily games each day. Everyone gets the same
+  ones.</li>
+  <li><b>Your saves stay in this browser</b> on this device. Clearing the browser's data removes them.</li>
+  <li><b>Feedback and problems.</b> Report a problem or suggest a change on
+  <a href="https://github.com/adam0white/games">GitHub</a>. To ask for a name or play records to be removed, use the
+  private report form described under <a href="#privacy">Privacy</a>.</li>
+</ul>
+<ul class="toc" aria-label="On this page">
+  <li><a href="#terms">Terms of play</a></li>
+  <li><a href="#privacy">Privacy</a></li>
+  <li><a href="#credits">Credits and licences</a></li>
+</ul>
 
 <h2 id="terms">Terms of play</h2>
 <ul>
@@ -77,7 +100,7 @@ version of what it says for these games. <a href="#gizlilik" hreflang="tr" lang=
   ranked games on the leaderboard". Crumbwar's names are made up by the game.</li>
   <li>The servers for the online games and the shared board use your IP address as the key of a rate limit (how often one
   address can join or post); the rate limit does not keep it. The hosting provider, Cloudflare, sees the IP address of
-  every request. Request logs are on for this site (play.adamwhite.work) and for the lab: each request's log can hold the
+  every request. Request logs are on for this site (at both of its addresses, pocketpicnic.party and play.adamwhite.work) and for the lab: each request's log can hold the
   time, the path, the status, the IP address and other request headers such as the user agent. Cloudflare keeps these
   logs for at most seven days. The privacy page describes the lab's logs.</li>
   <li>For the shared boards, friends' clubs, Lantern's shared river, "Request another language" and Haul's limit on seats per address, the server keeps a scrambled form of your IP address (a keyed hash), only to limit abuse, and deletes it within a day. For the boards, clubs, river and language requests the key is stored beside the scrambled forms until midnight UTC, so until then someone holding that stored data could check whether a given address made one.</li>
@@ -137,7 +160,7 @@ oyunlar için özeti şöyledir.</p>
 <p>Game code is under the MIT licence; the source is on <a href="https://github.com/adam0white/games">GitHub</a>, where you
 can also report a problem. Third-party art and sound are credited in each game's notes.</p>
 
-<p class="muted">Last changed 2026-12-01.</p>
+<p class="muted">Last changed 2026-12-09.</p>
 </main>
 <script type="module">
 import { supportButton } from '../kit/income.js';

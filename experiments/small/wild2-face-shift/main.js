@@ -11,6 +11,7 @@ import {hint} from '../../kit/hint.js';
 import {playZoom} from '../../kit/zoom.js';
 import {lab} from '../../kit/lab.js';
 import {home} from '../../kit/home.js';
+import {tomorrow} from '../../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import {dayCard} from '../../kit/daycard.js';
 import {dayShare} from '../../kit/share.js';
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -90,7 +91,7 @@ for(const id of ['toMenu','endMenu'])$(id).onclick=()=>{runEnd('quit');pending=f
 function soundText(){$('sound').textContent=t(save.sound?'soundOn':'soundOff');mus.draw();}
 $('sound').onclick=()=>{save.sound=!save.sound;soundSet=true;store();soundText();if(save.sound)tap();};
 function menuText(){$('encoreMenu').hidden=!(boothSave.runs>0||boothSave.encore);$('encoreMenu').textContent=t('encore');const best=dailyBest(today());$('dailyLine').textContent=best===null?t('dailyNone'):t('dailyBest',{n:best});}
-function endCard(won){dayButton.show(game==='daily');const booth=game!=='classic';$('stars').classList.toggle('line',booth);$('end-eyebrow').textContent=t(booth?'strip':'contact');$('end-title').textContent=booth?t(game==='daily'?'dailyDone':game==='encore'?'encoreDone':'boothDone'):t(won?'won':'lost');$('encore').hidden=game==='classic'||game==='daily';$('encore').textContent=t(game==='encore'?'encoreAgain':'encore');$('again').textContent=t(game==='encore'?'boothAgain':'again');
+function endCard(won){dayButton.show(game==='daily');tomorrow('#end .card',{on:game==='daily',zone:'utc',day:b?.day??'',lang});const booth=game!=='classic';$('stars').classList.toggle('line',booth);$('end-eyebrow').textContent=t(booth?'strip':'contact');$('end-title').textContent=booth?t(game==='daily'?'dailyDone':game==='encore'?'encoreDone':'boothDone'):t(won?'won':'lost');$('encore').hidden=game==='classic'||game==='daily';$('encore').textContent=t(game==='encore'?'encoreAgain':'encore');$('again').textContent=t(game==='encore'?'boothAgain':'again');
  if(booth){$('end-score').textContent=String(b.score);$('stats').textContent=game==='encore'?t(b.missed<ENCORE_LIVES?'statsEncoreClear':'statsEncore',{n:b.shots.filter(x=>!x.missed).length,b:boothSave.encore??b.score}):t('statsBooth',{n:b.shots.filter(x=>!x.missed).length,miss:b.missed,b:game==='daily'?dailyBest(b.day)??b.score:boothSave.best});$('stars').textContent=t('streak',{n:b.bestStreak});}
  else{$('end-score').textContent=String(total);$('stats').textContent=t('statsClassic',{n:allShots.length,b:save.best});$('stars').textContent=save.stars.map(n=>'★'.repeat(n)+'☆'.repeat(3-n)).join('  ');}
  drawAlbum();}

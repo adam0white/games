@@ -179,6 +179,31 @@ main { padding-bottom: 56px; }
   .head { margin: 8px 0; }
   .trailer .line { display: none; }
 }
+/* For a browser that has played here before (hub.js drawSince): one line when something is new since its last visit, and
+   the Continue row, the games it played, most recent first. One row: on a phone it runs to the screen's right edge and
+   scrolls sideways; each game is a 44 px pill with its small picture. A first visit has neither, and #since takes no room. */
+.since { order: 4; flex-basis: 100%; min-width: 0; margin: 4px 0 0; }
+.top:has(.since:not([hidden])) + main .head { margin-top: 10px; }
+/* From 700 px the Trailer and the Today row share the first screen (hub.js fit()), so the row sits beside the title, on
+   the same line as the heading and the language button, and takes no height of its own. */
+@media (min-width: 700px) {
+  .since { order: 0; flex: 0 1 auto; max-width: 62%; margin: 0; }
+  .top:has(.since:not([hidden])) + main .head { margin-top: 24px; }
+}
+/* One line whatever the width: the entry's title gives way (an ellipsis), the label and "+N more" stay whole. */
+.since .news { display: flex; align-items: center; gap: 0 6px; min-width: 0; margin: 0; color: var(--dim); font: 500 14px/1.4 var(--sans); white-space: nowrap; }
+.since .news > * { flex: none; }
+.since .news a { display: inline-flex; align-items: center; min-height: 44px; color: var(--amber); text-underline-offset: 3px; }
+.since .news .news-link { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 44px; }
+.cont { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cont-h { flex: none; font: 600 12px/1.2 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+.cont-list { display: flex; flex: 1 1 auto; gap: 8px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.cont-list::-webkit-scrollbar { display: none; }
+.cont-game { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 6px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--paper); font: 500 14px/1 var(--sans); text-decoration: none; white-space: nowrap; touch-action: manipulation; }
+.cont-game:hover { border-color: #ffd9a099; background: #ffffff12; }
+.cont-pic { flex: none; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: #171a26 center 40% / cover no-repeat; }
+@media (max-width: 699px) { .cont-list { margin-right: calc(-1 * max(16px, env(safe-area-inset-right))); padding-right: max(16px, env(safe-area-inset-right)); } }
+
 /* Under "With a friend": the small games have two-player games too. */
 .also { display: block; margin: 14px 0 0; padding: 12px 2px; color: var(--amber); font: 500 15px/1.4 var(--sans); text-underline-offset: 3px; }
 

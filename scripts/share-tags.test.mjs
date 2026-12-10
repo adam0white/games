@@ -1,13 +1,15 @@
 // Link previews (2026-11-30, before the site is shared on Show HN, LinkedIn and in chats). A link to the site root or
 // to a main game must unfurl with a title, a line and a picture. This test fails when one of those pages lacks
-// og:title, og:description, og:image or twitter:card, or when its og:image is not an absolute https address on the
-// site whose file is in this repository. The pictures are made by experiments/all/share.mjs.
+// og:title, og:description, og:image or twitter:card, or when its og:image is not an absolute https address on one of
+// the site's hosts (worker-settings.mjs siteHosts) whose file is in this repository. The pictures are made by experiments/all/share.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { MAIN } from '../experiments/experiments/catalog.js';
+import { siteHosts } from '../worker-settings.mjs';
 
 const SITE = 'https://play.adamwhite.work';
+const SITES = siteHosts.map(host => `https://${host}`);
 const repo = new URL('../', import.meta.url);
 // Pages and files under these addresses are served by the Crumbwar Worker, the rest by the static site from experiments/.
 const WORKER = ['/haul/', '/crumbwar/'];
@@ -36,7 +38,7 @@ export function previewProblems(html, exists = path => existsSync(fileFor(path))
   for (const key of ['og:title', 'og:description', 'og:image', 'twitter:card']) if (!tags[key]?.trim()) problems.push(`no ${key}`);
   const image = tags['og:image'];
   if (image) {
-    if (!image.startsWith(`${SITE}/`)) problems.push(`og:image is not an absolute ${SITE} address: ${image}`);
+    if (!SITES.some(site => image.startsWith(`${site}/`))) problems.push(`og:image is not an absolute address on the site: ${image}`);
     else if (!exists(new URL(image).pathname)) problems.push(`og:image file is missing: ${image}`);
   }
   return problems;
@@ -54,8 +56,10 @@ test('the preview check fails for a page with a tag removed, a relative picture 
   assert.deepEqual(previewProblems(good), []);
   assert.deepEqual(previewProblems(good.replace(/<meta name="twitter:card"[^>]*>/, '')), ['no twitter:card']);
   assert.deepEqual(previewProblems(good.replace(/<meta property="og:title"[^>]*>/, '')), ['no og:title']);
-  assert.deepEqual(previewProblems(good.replace(`${SITE}/lantern/share.jpg`, '/lantern/share.jpg')), [`og:image is not an absolute ${SITE} address: /lantern/share.jpg`]);
+  assert.deepEqual(previewProblems(good.replace(`${SITE}/lantern/share.jpg`, '/lantern/share.jpg')), ['og:image is not an absolute address on the site: /lantern/share.jpg']);
   assert.deepEqual(previewProblems(good, () => false), [`og:image file is missing: ${SITE}/lantern/share.jpg`]);
+  assert.deepEqual(previewProblems(good.replace(`${SITE}/lantern/share.jpg`, 'https://example.com/lantern/share.jpg')), ['og:image is not an absolute address on the site: https://example.com/lantern/share.jpg']);
+  assert.deepEqual(previewProblems(good.replace(`${SITE}/lantern/share.jpg`, 'https://pocketpicnic.party/lantern/share.jpg')), []);
   // A tag after </head> does not count.
   assert.deepEqual(previewProblems(good.replace(/(<meta name="twitter:card"[^>]*>)([\s\S]*<\/head>)/, '$2$1')), ['no twitter:card']);
 });
