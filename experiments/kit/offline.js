@@ -5,18 +5,18 @@
 // Only on pocketpicnic.party. Never on play.adamwhite.work, whose move page unregisters service workers there
 // (kit/move-page.js); the manifest is a 404 there too, so it is linked here, on the right host, and not in the HTML.
 //
-// Off by default (DEFAULT_ON): in Playwright WebKit, a page merely controlled by any service worker loads Lantern's
-// files in full again instead of 304s, and Lantern is frozen for the stranger playtest. Until it is turned on, only a
-// browser with localStorage kit:offline = '1' registers (the owners, and the checks). A browser driven by automation (the
-// phone and move checks) also needs kit:offline:agent = '1'; then localhost counts as the second host too
-// (kit/check/offline.mjs). With it off, a worker already registered by an opted-in browser is left as it is.
+// On by default since 2026-12-10 (coordinator; docs/playtest/lantern-freeze.md). Lantern pages are then controlled by
+// the worker, which leaves their requests alone (kit/sw.js has the one exception). A browser with localStorage kit:offline = '0' never
+// registers, and a worker it registered before is unregistered on its next visit to a hub page. A browser driven by
+// automation (the phone and move checks) also needs kit:offline:agent = '1'; then localhost counts as the second host
+// too (kit/check/offline.mjs). If DEFAULT_ON goes back to false, only kit:offline = '1' registers.
 //
 // After each load the page sends the worker the addresses it loaded; the worker copies those that have no copy.
 //
 // Rollback: set ON to false (and sw.js OFF to true): a page that loads this file then unregisters the site's worker.
 const ON = true;
-// Flip to true after the Lantern stranger playtest ends (bead filed by the coordinator); scripts/offline.test.mjs pins it.
-export const DEFAULT_ON = false;
+// scripts/offline.test.mjs pins it.
+export const DEFAULT_ON = true;
 const HOST = 'pocketpicnic.party';
 // Exported for the checks.
 export const SCRIPT = '/sw.js', MANIFEST = '/manifest.webmanifest';
@@ -30,17 +30,27 @@ export function siteHost(loc = globalThis.location, nav = globalThis.navigator, 
   if (nav?.webdriver === true && !agent) return false;
   return loc?.hostname === HOST || (agent && loc?.hostname === 'localhost');
 }
+// This browser's own choice: '0' keeps the worker off, '1' turns it on while DEFAULT_ON is false.
+const choice = store => { try { return store?.getItem('kit:offline') ?? null; } catch { return null; } };
+export const optedOut = (store = storage()) => choice(store) === '0';
+// Safari and every iOS browser (all WebKit). Measured 2026-12-10 in real Safari, Firefox and Chrome: on a page a service
+// worker controls, even a worker with no fetch handler, Safari sends no If-None-Match, so every repeat load downloads
+// every file in full; Firefox and Chrome keep their 304s. So WebKit stays opt-in (kit:offline = '1') until the worker
+// revalidates its own copies (bead lab-wxtv).
+export const webkit = (nav = globalThis.navigator) => { const ua = String(nav?.userAgent ?? ''); return /AppleWebKit\//.test(ua) && !/(Chrome|Chromium|Edg|OPR)\//.test(ua); };
 export function allowed(loc = globalThis.location, nav = globalThis.navigator, store = storage(), on = DEFAULT_ON) {
-  let optIn = false; try { optIn = store?.getItem('kit:offline') === '1'; } catch {}
-  return siteHost(loc, nav, store) && (on || optIn);
+  const mine = choice(store);
+  return siteHost(loc, nav, store) && mine !== '0' && ((on && !webkit(nav)) || mine === '1');
 }
 
 async function run() {
   const sw = navigator.serviceWorker;
   if (!sw) return;
-  if (!ON) {
+  if (!ON || optedOut()) {
     const reg = await sw.getRegistration('/');
     if (reg && new URL(reg.active?.scriptURL || reg.installing?.scriptURL || reg.waiting?.scriptURL || location.origin).pathname === SCRIPT) await reg.unregister();
+    // Unregistering keeps the copies; they go too (the cache names kit/sw.js uses).
+    if (globalThis.caches) for (const name of await caches.keys()) if (name.startsWith('pp-offline-')) await caches.delete(name);
     return;
   }
   if (!allowed()) return;

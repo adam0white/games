@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { createHandler, SW_HEADERS } from '../src/worker.mjs';
 import { playOnlyPaths, reservedPaths, movePath, secondHost, playHost } from '../worker-settings.mjs';
-import { allowed, siteHost, DEFAULT_ON } from '../experiments/kit/offline.js';
+import { allowed, siteHost, optedOut, webkit, DEFAULT_ON } from '../experiments/kit/offline.js';
 
 const registry = JSON.parse(readFileSync('games.json', 'utf8'));
 const source = readFileSync('experiments/kit/sw.js', 'utf8');
@@ -97,32 +97,37 @@ test('the "needs a connection" page: English or Turkish, no script, the address 
   assert.match(await sw.offlinePage(new URL(`${SITE}/haul/`), 'tr-TR').text(), /Bağlantı gerekiyor[\s\S]*lang="tr"|lang="tr"[\s\S]*Bağlantı gerekiyor/);
 });
 
-test('registration ships off; it registers only on the second host (localhost with the check key), never on the first', () => {
-  // Off until the Lantern stranger playtest ends: in Playwright WebKit a page under any service worker loads Lantern's files
-  // in full instead of 304s (docs/playtest/lantern-freeze.md). Flip DEFAULT_ON in kit/offline.js after the playtest.
-  assert.equal(DEFAULT_ON, false);
-  const store = (agent, optIn) => ({ getItem: k => (k === 'kit:offline:agent' && agent) || (k === 'kit:offline' && optIn) ? '1' : null });
-  const at = (href, webdriver = false, agent = false, optIn = true, on = false) => allowed(new URL(href), { webdriver }, store(agent, optIn), on);
-  assert.equal(at(`https://${secondHost}/`, false, false, false), false, 'off by default');
-  assert.equal(at(`https://${secondHost}/`, false, false, false, true), true, 'on once DEFAULT_ON is true');
-  assert.equal(at(`https://${secondHost}/`), true, 'the opt-in key');
+test('registration is on by default on the second host (localhost with the check key), never on the first; kit:offline = 0 opts out', () => {
+  // On since 2026-12-10 (coordinator): Lantern pages are controlled but every Lantern request passes through unanswered
+  // (docs/playtest/lantern-freeze.md). The measured WebKit repeat-load cost stays (no If-None-Match on a controlled page).
+  assert.equal(DEFAULT_ON, true);
+  const store = (agent, choice) => ({ getItem: k => k === 'kit:offline:agent' ? (agent ? '1' : null) : k === 'kit:offline' ? choice : null });
+  const at = (href, webdriver = false, agent = false, choice = null, on = true) => allowed(new URL(href), { webdriver }, store(agent, choice), on);
+  assert.equal(at(`https://${secondHost}/`), true, 'on by default');
+  assert.equal(at(`https://${secondHost}/`, false, false, '0'), false, 'kit:offline = 0 opts out');
+  assert.equal(at(`https://${secondHost}/`, false, false, '1', false), true, 'the opt-in key still works if the default is turned off again');
+  assert.equal(at(`https://${secondHost}/`, false, false, null, false), false);
   assert.equal(at(`https://${secondHost}/today/`), true);
   assert.equal(at(`https://${playHost}/`), false);
   assert.equal(at(`https://${playHost}/`, true, true), false);
-  assert.equal(at(`https://${playHost}/`, false, false, true, true), false);
+  assert.equal(at(`https://${playHost}/`, false, false, '1'), false);
   assert.equal(at(`https://${secondHost}/`, true), false, 'an automated browser without the check key');
   assert.equal(at(`https://${secondHost}/`, true, true), true);
   assert.equal(at('http://localhost:8080/'), false);
   assert.equal(at('http://localhost:8080/', true, true), true);
-  assert.equal(at('http://localhost:8080/', true, true, false), false, 'the check key alone is not the opt-in');
+  assert.equal(at('http://localhost:8080/', true, true, '0'), false);
   assert.equal(at('http://127.0.0.1:8080/', true, true), false, '127.0.0.1 stands in for the first host in the checks');
   assert.equal(at(`http://${secondHost}/`), false);
-  assert.equal(siteHost(new URL(`https://${playHost}/`), {}, store(false, false)), false, 'no manifest link on the first host');
-  assert.equal(siteHost(new URL(`https://${secondHost}/`), {}, store(false, false)), true, 'the manifest link does not wait for the opt-in');
-  // With it off, an opted-in browser's worker is left alone: run() unregisters only on the rollback switch ON = false.
+  assert.equal(optedOut({ getItem: k => k === 'kit:offline' ? '0' : null }), true);
+  assert.equal(optedOut({ getItem: () => null }), false);
+  assert.equal(optedOut({ getItem: () => { throw new Error('blocked'); } }), false);
+  assert.equal(siteHost(new URL(`https://${playHost}/`), {}, store(false, null)), false, 'no manifest link on the first host');
+  assert.equal(siteHost(new URL(`https://${secondHost}/`), {}, store(false, null)), true);
+  // The rollback switch (ON = false) and the opt-out both unregister the site's worker before anything registers.
   const src = readFileSync('experiments/kit/offline.js', 'utf8');
   assert.match(src, /^const ON = true;$/m);
-  assert.match(src, /if \(!ON\) \{[\s\S]*?unregister\(\)[\s\S]*?return;\s*\}\s*if \(!allowed\(\)\) return;/);
+  assert.ok(src.includes(`name.startsWith('${sw.PREFIX}')`), 'opting out deletes the copies by the cache prefix sw.js uses');
+  assert.match(src, /if \(!ON \|\| optedOut\(\)\) \{[\s\S]*?unregister\(\)[\s\S]*?return;\s*\}\s*if \(!allowed\(\)\) return;/);
   // Only the hub pages load it, never a game (Lantern is frozen; one registration covers the site).
   const loaders = [];
   for (const file of readdirSync('experiments', { recursive: true })) if (/\.(?:html|js)$/.test(file) && !file.startsWith('kit/check') && file !== 'kit/sw.js' && /(?:src=|from\s*)["'][^"']*kit\/offline\.js/.test(readFileSync(join('experiments', file), 'utf8'))) loaders.push(file);
@@ -191,4 +196,126 @@ test('the web app manifest and its icons', () => {
   const linking = readdirSync('experiments', { recursive: true }).filter(f => f.endsWith('.html') && /rel="manifest" href="\/manifest\.webmanifest"/.test(readFileSync(join('experiments', f), 'utf8')));
   assert.deepEqual(linking, []);
   assert.match(readFileSync('experiments/kit/offline.js', 'utf8'), /siteHost\(\) && location\.pathname === '\/'/);
+});
+
+test('a copy only replaces another with an answer of the right type', () => {
+  const rows = [
+    ['text/html; charset=utf-8', 'document', '/vine/', true], ['text/html', '', '/', true], ['application/javascript', 'document', '/vine/', false],
+    ['text/javascript; charset=utf-8', 'script', '/kit/save.js', true], ['application/javascript', '', '/kit/save.js', true],
+    ['text/html; charset=utf-8', 'script', '/kit/save.js', false], ['text/html', '', '/kit/save.js', false], ['text/plain', 'script', '/x.mjs', false],
+    ['text/css', 'style', '/all/hub.css', true], ['text/html', 'style', '/all/hub.css', false], ['text/html', '', '/all/hub.css', false],
+    ['application/json', '', '/x/levels.json', true], ['text/html', '', '/x/levels.json', false],
+    ['image/png', 'image', '/all/icon-192.png', true], ['text/html', 'image', '/all/icon-192.png', false], ['image/svg+xml', 'image', '/all/mark.svg', true],
+    ['application/octet-stream', '', '/exile/Build/webgl.data.unityweb', true], ['text/html', '', '/exile/Build/webgl.data.unityweb', false],
+    ['', 'script', '/kit/save.js', false], ['audio/mpeg', 'audio', '/x/a.mp3', true],
+  ];
+  for (const [type, dest, path, want] of rows) assert.equal(sw.fits(type, dest, path), want, `${type} for ${dest || '(none)'} ${path}`);
+});
+
+// The fetch handler run in node:vm with a stand-in for the service worker globals. Each call to worker() is a fresh
+// worker (a restart): nothing kept in memory survives, the cache does.
+function worker({ cache = new Map(), clients = {}, net } = {}) {
+  const listeners = {}, fetched = [];
+  const basic = res => { Object.defineProperty(res, 'type', { value: 'basic' }); return res; };
+  const keyOf = key => typeof key === 'string' ? key : key.url;
+  const box = {
+    self: { addEventListener: (type, fn) => { listeners[type] = fn; }, location: new URL(SITE), registration: {}, skipWaiting: async () => {}, navigator: { language: 'en' },
+      clients: { get: async id => clients[id] ?? null } },
+    caches: { open: async () => ({ match: async key => cache.get(keyOf(key))?.clone(), put: async (key, res) => { cache.set(keyOf(key), res); }, keys: async () => [...cache.keys()], delete: async key => cache.delete(keyOf(key)) }), keys: async () => ['pp-offline-v1'], delete: async () => true },
+    fetch: async (req, init) => { const url = keyOf(req); fetched.push(url); const res = await net(url, req, init); return basic(res); },
+    URL, Response, Headers, Request, setTimeout, Promise,
+  };
+  vm.runInNewContext(source, box, { filename: 'sw.js' });
+  const later = [];
+  const send = ({ path, mode = 'no-cors', dest = mode === 'navigate' ? 'document' : 'script', clientId = '', resultingClientId = '', referrer = '' }) => {
+    let answer = null;
+    const request = { url: SITE + path, method: 'GET', mode, destination: dest, cache: 'default', referrer: referrer && SITE + referrer, headers: new Headers() };
+    listeners.fetch({ request, clientId, resultingClientId, respondWith: p => { answer = Promise.resolve(p); }, waitUntil: p => later.push(p) });
+    return answer;
+  };
+  return { send, fetched, cache, settle: async () => { while (later.length) await later.shift(); await new Promise(r => setTimeout(r, 10)); } };
+}
+const js = (body, more = {}) => new Response(body, { headers: { 'Content-Type': 'text/javascript', ...more } });
+const html = body => new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+const stored = (body, type = 'text/javascript') => new Response(body, { headers: { 'Content-Type': type, 'X-Offline-At': String(Date.now() - 2 * 86400000) } });
+
+test('a Lantern page: the worker answers none of its requests, nested imports included', async () => {
+  const w = worker({ net: async url => url.endsWith('/') ? html('lantern') : js('x') });
+  assert.equal(w.send({ path: '/lantern/', mode: 'navigate', resultingClientId: 'L' }), null);
+  // A nested import: its referrer is the module that imported it, not the page; the client id is the page's.
+  for (const path of ['/kit/friend.js', '/kit/music.js', '/kit/room.js', '/kit/names.js', '/kit/community.js', '/all/mark.svg'])
+    assert.equal(w.send({ path, clientId: 'L', referrer: '/kit/room.js' }), null, path);
+  // Another page's request for the same file is answered (and copied).
+  assert.ok(w.send({ path: '/kit/room.js', clientId: 'V', referrer: '/kit/room.js' }));
+  // After a restart the worker no longer knows the client: it must answer (respondWith is synchronous), and then it
+  // only passes the request to the network after clients.get names a Lantern page: same request, nothing copied.
+  const r = worker({ clients: { L: { url: `${SITE}/lantern/` } }, net: async () => js('fresh') });
+  const answer = r.send({ path: '/kit/friend.js', clientId: 'L', referrer: '/kit/room.js' });
+  assert.equal(await (await answer).text(), 'fresh'); await r.settle();
+  assert.equal(r.cache.size, 0, 'nothing from a Lantern page is copied');
+  // And the next Lantern navigation is remembered again, so its requests are left alone.
+  assert.equal(r.send({ path: '/lantern/', mode: 'navigate', resultingClientId: 'L2' }), null);
+  assert.equal(r.send({ path: '/kit/friend.js', clientId: 'L2', referrer: '/kit/room.js' }), null);
+});
+
+test('a redirect from a passed address to a game: the game requests are answered (the client id carries over)', async () => {
+  const w = worker({ net: async url => url.endsWith('/') ? html('vine') : js('x') });
+  // /proto/vine/ redirects to /vine/ (src/worker.mjs): both hops carry the same resultingClientId.
+  assert.equal(w.send({ path: '/proto/vine/', mode: 'navigate', resultingClientId: 'R' }), null);
+  assert.ok(w.send({ path: '/vine/', mode: 'navigate', resultingClientId: 'R' }));
+  assert.ok(w.send({ path: '/vine/main.js', clientId: 'R', referrer: '/vine/' }), 'the game\'s file is answered (and copied)');
+});
+
+test('online, a failed file fails as without the worker; the copy is only for an offline or unknown page', async () => {
+  const cache = new Map([[`${SITE}/kit/save.js`, stored('old')], [`${SITE}/vine/`, stored('<p>vine', 'text/html')]]);
+  let up = true;
+  const w = worker({ cache, net: async url => { if (!up || url.endsWith('save.js')) throw new TypeError('network'); return url.endsWith('/') ? html('vine') : js('new'); } });
+  await w.send({ path: '/vine/', mode: 'navigate', resultingClientId: 'V' });
+  await assert.rejects(w.send({ path: '/kit/save.js', clientId: 'V' }), TypeError, 'an online page never gets the old copy');
+  // Unknown page (the worker restarted, or a client it never saw): the network, the copy when it fails.
+  assert.equal(await (await w.send({ path: '/kit/save.js', clientId: 'unknown' })).text(), 'old');
+  // An offline page: the copy first, without asking the network.
+  await w.settle(); up = false;
+  assert.equal(await (await w.send({ path: '/vine/', mode: 'navigate', resultingClientId: 'O' })).text(), 'vine', 'the copy the online load wrote');
+  const before = w.fetched.length;
+  assert.equal(await (await w.send({ path: '/kit/save.js', clientId: 'O' })).text(), 'old');
+  assert.equal(w.fetched.length, before);
+});
+
+test('an answer of the wrong type never replaces a good copy', async () => {
+  const cache = new Map([[`${SITE}/kit/save.js`, stored('good')]]);
+  const w = worker({ cache, net: async url => url.endsWith('/') ? html('page') : html('<!doctype html>not found') });
+  await w.send({ path: '/vine/', mode: 'navigate', resultingClientId: 'V' });
+  const res = await w.send({ path: '/kit/save.js', clientId: 'V' });
+  assert.match(await res.text(), /not found/, 'the page gets the network answer as it is');
+  await w.settle();
+  assert.equal(await cache.get(`${SITE}/kit/save.js`).clone().text(), 'good');
+  // A right-typed answer does replace it.
+  const v = worker({ cache, net: async url => url.endsWith('/') ? html('page') : js('better') });
+  await v.send({ path: '/vine/', mode: 'navigate', resultingClientId: 'V' });
+  await (await v.send({ path: '/kit/save.js', clientId: 'V' })).text(); await v.settle();
+  assert.equal(await cache.get(`${SITE}/kit/save.js`).clone().text(), 'better');
+});
+
+test('Safari and iOS browsers stay opt-in: they lose 304s on a controlled page', () => {
+  const store = c => ({ getItem: k => (k === 'kit:offline' ? c : null) });
+  const UA = {
+    safari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15',
+    iosChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1',
+    iosFirefox: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/140.0 Mobile/15E148 Safari/605.1.15',
+    chrome: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+    edge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0',
+    firefox: 'Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0',
+  };
+  const loc = new URL('https://pocketpicnic.party/');
+  for (const k of ['safari', 'iosChrome', 'iosFirefox']) {
+    assert.equal(webkit({ userAgent: UA[k] }), true, k);
+    assert.equal(allowed(loc, { userAgent: UA[k] }, store(null), true), false, k);
+    assert.equal(allowed(loc, { userAgent: UA[k] }, store('1'), true), true, k + ' opted in');
+  }
+  for (const k of ['chrome', 'edge', 'firefox']) {
+    assert.equal(webkit({ userAgent: UA[k] }), false, k);
+    assert.equal(allowed(loc, { userAgent: UA[k] }, store(null), true), true, k);
+    assert.equal(allowed(loc, { userAgent: UA[k] }, store('0'), true), false, k + ' opted out');
+  }
 });
