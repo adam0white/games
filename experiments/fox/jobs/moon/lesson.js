@@ -1,0 +1,278 @@
+import { grade, toward } from '../../../kit/curve.js';
+
+
+export const HZ = 60;
+export const IMPACT = 26, DROP = 72, HANDOFF = 132, REVEAL = 333;
+export const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+const ease = v => (1 - Math.cos(Math.PI * clamp(v))) / 2;
+const precise = v => Math.round(1000 * v) / 1000 || 0;
+const normal = 'standard';
+const lastTick = set => set.step ? set.third + 60 * HZ : set.first;
+
+// Distances are moon radii. The tip of the flame points where the air will
+// displace the paper 18 ticks later. Each pulse has a distinct crest.
+export function script(step, pace = normal, seed = 12, copy = false) {
+  const gentle = pace === 'gentler';
+  const first = [20, 18, 25][step] * HZ;
+  const interval = gentle ? 72 : step === 1 ? 63 : 54;
+  const knocks = step ? [first, first + interval, first + 2 * interval] : [];
+  const onsets = [
+    [1, 5.3, 10, 14.9],
+    [0.8, 4.9, 8.8, 12.5, 15.7],
+    [0.8, 4.2, 8.3, 11.8, 13.25, 17.6, 21.8]
+  ][step];
+  const strength = toward(1.26, 2.55, grade(step)) * (gentle ? 0.82 : 1);
+  const sign = seed % 2 ? -1 : 1;
+  const gusts = onsets.map((sec, i) => {
+    const phase = (seed * 17 + i * 11) % 7;
+    const at = Math.round(sec * HZ) + phase - 3 + (copy ? [7, -16, 14, -9, 6, -11, 18][i] : 0);
+    const cross = step === 2 && i === 4;
+    const direction = [1, -1, -1, 1, -1, 1, -1][i] * sign;
+    const size = strength * direction * (0.83 + phase * 0.05) * (copy ? [1.24, 0.78, 1.22, 0.87, 1.12, 0.81, 1][i] : 1);
+    const rise = cross ? 39 : gentle ? 68 : step === 2 ? 51 : 64;
+    return { at, size, rise, peak: at + rise, cross };
+  });
+  for (const [i, g] of gusts.entries()) {
+    const next = gusts[i + 1];
+    g.fall = next ? next.at + (next.cross ? next.rise : -3) : step ? Infinity : first - 6;
+    g.fade = next?.cross ? next.at : g.fall - Math.min(68, (g.fall - g.peak) * 0.69);
+  }
+  const anchors = [0, ...gusts.map(g => g.at), ...knocks];
+  return { step, seed, pace, gusts, first, knocks, third: knocks[2], anchors,
+    tolerance: gentle ? 26 : step === 1 ? 23 : 20 };
+}
+
+export function wind(set, t) {
+  let x = 0;
+  for (const g of set.gusts) {
+    if (t <= g.at || t >= g.fall) continue;
+    x += g.size * (t < g.peak ? ease((t - g.at) / g.rise)
+      : t > g.fade ? ease((g.fall - t) / (g.fall - g.fade)) : 1);
+  }
+  return x;
+}
+export const flame = (set, t) => wind(set, t + 18);
+
+function anchorAt(set, t) {
+  let i = set.anchors.length - 1;
+  while (i > 0 && t < set.anchors[i]) i--;
+  return i;
+}
+export function sample(set, t, hand) {
+  const i = anchorAt(set, t);
+  hand = precise(clamp(hand, -5, 5));
+  return [i, t - set.anchors[i], hand, precise(hand + wind(set, t) - windowAt(set, t))];
+}
+
+// Piecewise-linear clock between matching events. After knock one the
+// spacing is identical. An early lift inside the gusts keeps its own anchor.
+function remap(from, to, t) {
+  const i = anchorAt(from, t), a = from.anchors, b = to.anchors;
+  const ratio = i + 1 < a.length ? (b[i + 1] - b[i]) / (a[i + 1] - a[i]) : 1;
+  return b[i] + (t - a[i]) * ratio;
+}
+// Fractional source time for the outlined moon and the replay cursor.
+export function sourceTick(take, set, t) {
+  const from = { anchors: take.anchors };
+  return Math.min(take.path.length - 1, remap(set, from, t));
+}
+// Residual on the cloth, including any lasting lean. Report the strongest
+// Fourier bin from one cycle per take through 6 Hz, after removing the mean.
+function wobble(path) {
+  const n = path.length, mean = path.reduce((s, p) => s + p[3], 0) / n;
+  const residual = path.map(p => p[3] - mean);
+  const amplitude = Math.sqrt(residual.reduce((sum, x) => sum + x * x, 0) / n);
+  let power = 0, rhythm = 0;
+  for (let k = 1; amplitude > 0.001 && k <= 6 * n / HZ; k++) {
+    const a = 2 * Math.PI * k / n, c = Math.cos(a), s = Math.sin(a);
+    let re = 0, im = 0;
+    for (const v of residual) [re, im] = [v + re * c - im * s, re * s + im * c];
+    if (re * re + im * im > power) {
+      power = re * re + im * im;
+      rhythm = k * HZ / n;
+    }
+  }
+  return { bias: precise(mean), amplitude: precise(amplitude), hz: precise(rhythm) };
+}
+
+export const LIMIT = 0.9;
+export const pictureEnd = gust => gust.peak + 46;
+
+export function picture(gust, path, through = path.length - 1) {
+  // Give the hand time to respond to the visible push. Ask for 200 ms
+  // centred with a real correction, including the quick reversal.
+  if (gust.window !== undefined && !path.slice(gust.start, Math.min(through+1,gust.peak+24))
+      .some(p=>Math.abs(p[2]-path[gust.start][2])>.32)) return false;
+  let frames = 0;
+  for (let i = gust.peak - 6; i < pictureEnd(gust) && i <= through && i < path.length; i++) {
+    if (Math.abs(path[i][3]) <= LIMIT && (path[i][2] - (gust.window || 0)) * Math.sign(gust.size) < -0.28) frames++;
+  }
+  return frames >= 12;
+}
+
+export function judge(set, path) {
+  const offset = path.length - 1 - set.third;
+  const outside = Math.abs(path.at(-1)[3]) > LIMIT;
+  const verdict = Math.abs(offset) > set.tolerance ? (offset < 0 ? 'early' : 'late') :
+    outside ? 'wide' : 'caught';
+  const caught = verdict === 'caught';
+  const pictures = set.gusts.filter(g => picture(g, path)).length;
+  const shown = pictures / set.gusts.length;
+  // Keep both denominators fixed even if the moon drops early. Compare
+  // velocities over several spans so a periodic shake can't alias to rest.
+  let control = 0, smooth = 0, inside = 0;
+  const stop = set.third - set.tolerance;
+  for (let i = 0; i < stop && i < path.length; i++) {
+    const x = path[i][3];
+    control += clamp(1 - Math.abs(x) / 1.35);
+    if (Math.abs(x) > LIMIT) continue;
+    inside++;
+    if (i >= 12) {
+      let jerk = 0;
+      for (const d of [2, 3, 6]) {
+        jerk = Math.max(jerk, Math.abs(path[i][2] - 2 * path[i - d][2] + path[i - 2 * d][2]));
+      }
+      smooth += 1 / (1 + (Math.max(0, jerk - 0.05) / 0.24) ** 2);
+    }
+  }
+  const accuracy = control / stop, fluidity = smooth / (stop - 12);
+  const steady = Math.round(40 * shown * accuracy);
+  const quiet = Math.round(20 * shown * fluidity);
+  // A catch always pays for the drop. Only the two hold parts depend
+  // on the pictures. Keep the 8-point edge and a premium for the beat.
+  const release = caught && pictures ? Math.round(40 - 32 * (Math.abs(offset) / set.tolerance) ** 3) : 0;
+  const score = steady + release + quiet;
+  // Sweeping through the ring on every push is not holding the moon.
+  const problem = !caught ? verdict : shown < 0.7 ? 'pushes' : inside < 0.6 * stop ? 'hold' :
+    score < 60 ? 'points' : null;
+  return { steady, release, quiet, score, pictures, caught, passed: !problem, verdict, outside,
+    problem, accuracy, fluidity, inside: inside / stop };
+}
+
+export function record(set, path) {
+  const lift = path.length - 1 - set.third;
+  return { step: set.step, pace: set.pace, seed: set.seed, anchors: set.anchors, path, wobble: wobble(path),
+    lift, answer: lift + IMPACT, ...judge(set, path) };
+}
+// Describe the recorded result, never the new wind. A failed drop
+// outranks a small bias. For an unbiased hand, point at its largest slip.
+export function habit(take) {
+  if (take.verdict === 'early' || take.verdict === 'late') return take.verdict;
+  const last = take.path.at(-1)[3];
+  if (take.outside) return last < 0 ? 'leftDrop' : 'rightDrop';
+  const { bias, amplitude } = take.wobble;
+  if (Math.abs(bias) > Math.max(0.14, amplitude * 0.36)) return bias < 0 ? 'left' : 'right';
+  if (Math.abs(take.lift) >= 6) return take.lift < 0 ? 'early' : 'late';
+  const far = take.path.reduce((a, p) => Math.abs(p[3]) > Math.abs(a) ? p[3] : a, 0);
+  return Math.abs(far) < 0.32 ? 'centre' : far < 0 ? 'slipLeft' : 'slipRight';
+}
+
+export function lesson(g, step, pace) {
+  g.current = null;
+  g.step = step;
+  g.set = script(step, pace, g.seed);
+  g.phase = 'ready';
+  g.t = 0;
+  g.path = [];
+  g.copy = null;
+}
+export function create(pace = normal, seed = 12) {
+  const g = { seed, current: null, best: null, chosen: null, previous: null, attempts: 0, improved: false };
+  lesson(g, 0, pace);
+  return g;
+}
+export function grip(g, pace = g.set.pace) {
+  if (g.phase !== 'ready') return;
+  if (!g.path.length) {
+    if (!g.set.route) g.set = script(g.step, pace, g.seed);
+    g.path.push(sample(g.set, 0, 0));
+  }
+  g.phase = 'hold';
+}
+export function pause(g) {
+  if (g.phase === 'hold') g.phase = 'ready';
+}
+function enter(g, phase) {
+  g.phase = phase;
+  g.t = 0;
+}
+function better(candidate, kept) {
+  return !kept || candidate.score > kept.score ||
+    (candidate.score === kept.score && candidate.caught && !kept.caught);
+}
+export function lift(g, hand = g.path.at(-1)?.[2] ?? 0) {
+  if (g.phase !== 'hold') return;
+  if (g.step === 0 || g.t < 12 || (g.step === 1 && g.t < g.set.third - g.set.tolerance)) return pause(g);
+  g.path[g.t] = sample(g.set, g.t, hand);
+  g.current = record(g.set, g.path);
+  if (g.step === 2) {
+    g.attempts++;
+    g.improved = !!g.best && g.current.score > g.best.score;
+    if (better(g.current, g.best)) g.best = g.current;
+  }
+  enter(g, 'drop');
+}
+// The moon echoes the player's impact at the same phase of a later beat.
+export function echoedAt(g) {
+  const beat = g.set.knocks[1] - g.set.first;
+  return beat + IMPACT + (g.copy.answer - IMPACT) % beat;
+}
+export function tick(g, hand = 0) {
+  switch (g.phase) {
+    case 'hold':
+      if (g.t < lastTick(g.set)) {
+        g.t++;
+        g.path.push(sample(g.set, g.t, hand));
+      }
+      if (!g.step && g.t === g.set.first) {
+        // Learn at least one correction before practising the lift. Repeat
+        // only the last puff if the pointer hasn't fought the air yet.
+        if (g.path.some(([, , h, x]) => Math.abs(h) > 0.28 && Math.abs(x) < Math.abs(x - h))) {
+          lesson(g, 1, g.set.pace);
+        } else {
+          g.t = g.set.gusts.at(-1).at - 24;
+          g.path.length = g.t + 1;
+        }
+      }
+      break;
+    case 'drop':
+      if (++g.t === DROP) enter(g, g.copy ? 'echo' : g.step === 1 ? 'practice' : 'score');
+      break;
+    case 'handoff':
+      if (++g.t === HANDOFF) enter(g, 'copy');
+      break;
+    case 'copy':
+      if (++g.t >= g.copy.path.length - 1) enter(g, 'drop');
+      break;
+    case 'echo':
+      if (++g.t >= echoedAt(g) + 96) enter(g, 'window');
+      break;
+    case 'window':
+      if (++g.t >= REVEAL) {
+        // Keep the highest numerical score separately. A failed retake
+        // cannot replace a passing performance, even with more points.
+        if (!g.chosen || (g.current.passed !== g.chosen.passed ? g.current.passed : better(g.current, g.chosen))) {
+          g.previous = g.chosen;
+          g.chosen = g.current;
+        }
+        enter(g, 'end');
+      }
+      break;
+  }
+}
+
+// Positions in the take are relative to the *current* window. The hand
+// travels in stage space, so keeping the same grip never teleports the rod.
+export function windowAt(set, tick) {
+  if (!set.route) return 0;
+  let from = 0;
+  for (const g of set.gusts) {
+    if (tick <= g.start) return from;
+    if (tick < g.arrive) {
+      const u = (tick - g.start) / (g.arrive - g.start);
+      return from + (g.window - from) * ease(u) + g.sway * Math.sin(2 * Math.PI * u);
+    }
+    from = g.window;
+  }
+  return from;
+}

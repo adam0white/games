@@ -1,0 +1,380 @@
+import { mulberry32 } from '../../../kit/seed.js';
+import { grade, toward } from '../../../kit/curve.js';
+import { retime, quality, validate } from '../../take.js';
+import * as L from './lesson.js';
+
+export const meta = { id: 'moon', number: 1, parts: ['steady', 'release', 'quiet'], controls: 'drag-hold' };
+const { clamp, script, windowAt, sample, record, wind, picture, pictureEnd, IMPACT } = L;
+const parts = (t) => ({ steady: t.steady / 40, release: t.release / 40, quiet: t.quiet / 20 });
+const anchors = (set) =>
+  set.anchors.map((tick, i) => ({
+    tick,
+    name: !i ? 'start' : i <= set.gusts.length ? 'wind' + i : 'knock' + (i - set.gusts.length),
+  }));
+
+export function sets(seed = 12, n = 1, venue = 'kitchen') {
+  const kind = n >= 25 ? 2 : n >= 6 ? 1 : 0;
+  const rng = mulberry32(seed ^ Math.imul(n, 397));
+  return {
+    seed,
+    n,
+    venue,
+    motion: ['slide', 'sway', 'backwash'][kind],
+    crossing: ['near', 'long', 'switchback'][kind],
+    cue: ['single', 'double', 'offbeat'][kind],
+    passages: 5 + kind + Math.floor(2 * rng()),
+    width: venue === 'loft' ? 0.76 : 1,
+    wind: venue === 'square' ? 1.13 : 1,
+    gap: Math.round(toward(109, 59, grade(n - 1, 12))),
+  };
+}
+function scene(spec, i, pace, seed, copy = false) {
+  const set = script(2, pace, seed, copy);
+  if (!spec?.motion) return set;
+  set.route = spec;
+  const rng = mulberry32((spec.seed + spec.n * 47) ^ Math.imul(i + 1, 817));
+  const trick = spec.motion === 'trick';
+  const beat = trick ? 48 : spec.cue === 'offbeat' ? 44 + (i % 3) * 8 : set.knocks[1] - set.first;
+  set.first = trick ? 1104 : set.first;
+  set.knocks = [set.first, set.first + beat, set.first + beat * 2];
+  set.third = set.knocks[2];
+  let last = 0;
+  for (const [k, g] of set.gusts.entries()) {
+    const double = spec.cue !== 'single' && (k === 4 || (k === 2 && i % 2));
+    const gap = double ? 38 : spec.gap + (pace === 'gentler' ? 16 : 0);
+    const at = trick
+      ? [45, 201, 350, 521, 630, 793, 955][k]
+      : [60, 254, 469, 684, 845, 1060, 1270][k] + Math.round((rng() - 0.5) * 26);
+    g.at = at + (copy ? (k % 2 ? -7 : 8) : 0);
+    g.size = Math.sign(g.size) * (rng() < 0.47 ? -1 : 1) * Math.min(2.48, Math.abs(g.size) * spec.wind * 0.82);
+    g.rise = trick ? 44 : Math.min(g.rise, 57);
+    g.peak = g.at + g.rise;
+    g.fade = k === 6 ? Infinity : g.peak + (trick ? 21 : 37);
+    g.fall = k === 6 ? Infinity : g.fade + 48;
+    g.arrive = g.peak - 12;
+    g.start = Math.max(0, last, g.arrive - gap);
+    last = g.peak + 46;
+    const distance =
+      spec.crossing === 'near' ? 0.96 : spec.crossing === 'long' ? 1.66 : k % 3 === 1 ? 0.58 : 2.03;
+    g.window = distance * spec.width * ((i + k) % 2 ? 1 : -1) * (0.78 + 0.22 * rng());
+    g.sway = spec.motion === 'sway' ? 0.35 : spec.motion === 'backwash' ? -0.65 * Math.sign(g.window) : 0;
+  }
+  set.anchors = [0, ...set.gusts.map((g) => g.at), ...set.knocks];
+  return set;
+}
+function pack(t, set, spec, index) {
+  const knocks = set.knocks.map((_, i) => ({ name: 'knock', anchor: 'knock' + (i + 1), dt: 0 }));
+  return {
+    v: 1,
+    job: 'moon',
+    seed: t.seed,
+    set: { pace: t.pace, spec, index },
+    hz: 60,
+    ticks: t.path.length - 1,
+    path: t.path,
+    anchors: anchors(set),
+    events: [
+      ...knocks,
+      { name: 'release', anchor: 'knock3', dt: t.lift },
+      { name: 'knock', anchor: 'knock3', dt: t.answer },
+    ],
+    parts: parts(t),
+    style: t.wobble,
+    passed: t.passed,
+  };
+}
+export function unpack(t) {
+  if (!validate(t) || t.job !== 'moon') throw Error('Bad moon');
+  if (
+    t.ticks < 12 ||
+    !['standard', 'gentler'].includes(t.set.pace) ||
+    !Number.isInteger(t.set.index) ||
+    t.set.index < 0 ||
+    t.set.index > 8
+  )
+    throw Error('Bad scene');
+  const s = scene(t.set.spec, t.set.index, t.set.pace, t.seed);
+  if (
+    JSON.stringify(anchors(s)) !== JSON.stringify(t.anchors) ||
+    t.path.some((p, k) => p.length !== 4 || sample(s, k, p[2])[3] !== p[3] || Math.abs(p[2]) > 5)
+  )
+    throw Error('Bad path');
+  const take = record(s, t.path);
+  if (take.passed !== t.passed || meta.parts.some((k) => parts(take)[k] !== t.parts[k])) throw Error('Bad score');
+  return take;
+}
+
+export function replay(t, changed = t.set.spec) {
+  const src = unpack(t);
+  const set = scene(changed, t.set.index, t.set.pace, changed?.seed ?? t.seed, true);
+  const timed = retime(t, anchors(set));
+  const path = timed.path.map((p, k) => sample(set, k, p[2]));
+  const g = { phase: 'handoff', step: 2, set, current: src, copy: record(set, path), t: 0, path: src.path };
+  return {
+    view: () => g,
+    done: () => g.phase === 'end',
+    result: () => g.copy,
+    step(input = {}) {
+      if (input.key === 'skip' && g.phase === 'copy')
+        g.t = Math.max(g.t, Math.min(g.copy.path.length - 60, g.t < set.first - 60 ? set.first - 60 : Infinity));
+      L.tick(g);
+    },
+  };
+}
+const empty = () => ({ steady: 0, release: 0, quiet: 0 });
+export function create({
+  mode = 'take',
+  seed = 12,
+  set = null,
+  pace = 'standard',
+  checkpoint,
+  practice = false,
+} = {}) {
+  const prod = mode === 'production',
+    trick = mode === 'trick',
+    learn = mode === 'learn';
+  const spec = prod ? set || sets(seed, 1) : trick ? { ...sets(seed, 10), motion: 'trick', gap: 67 } : null;
+  const g = L.create(pace, seed);
+  if (learn && practice) L.lesson(g, 1, pace);
+  let index = 0,
+    streak = 0,
+    best = 0,
+    work = 0,
+    ticks = 0,
+    hits = 0,
+    attempts = 0,
+    finished = false;
+  let top = null,
+    total = empty(),
+    wasDown = false,
+    clock = 0;
+  function prepare() {
+    if (!learn) {
+      L.lesson(g, 2, pace);
+      g.set = scene(spec, index, pace, seed);
+    }
+    g.mode = mode;
+    g.index = index;
+    g.tickCount = ticks;
+    g.streak = streak;
+    g.work = work;
+    g.bank = prod && attempts > 0;
+    g.rest = false;
+    g.lastBeat = null;
+  }
+  prepare();
+  function checkpointData() {
+    return {
+      mode,
+      seed,
+      set: spec,
+      pace,
+      index,
+      streak,
+      best,
+      work,
+      ticks,
+      hits,
+      attempts,
+      total,
+      top,
+      step: g.step,
+      phase: g.phase,
+      t: g.t,
+      path: g.path,
+      lastBeat: g.lastBeat,
+    };
+  }
+  if (checkpoint) {
+    const c = checkpoint;
+    if (
+      ![c.index, c.ticks, c.step, c.t, c.hits, c.attempts, c.streak, c.best].every(
+        (v) => Number.isSafeInteger(v) && v >= 0
+      ) ||
+      !(c.work >= 0 && c.work < 1e7) ||
+      c.t > 5500 ||
+      !['ready', 'hold', 'drop', 'practice', 'score'].includes(c.phase) ||
+      !Array.isArray(c.path) ||
+      c.path.length > 5500 ||
+      c.step > 2 ||
+      !c.total ||
+      !meta.parts.every((k) => Number.isFinite(c.total[k])) ||
+      (c.top && !validate(c.top))
+    )
+      throw Error('Bad checkpoint');
+    if (
+      !['standard', 'gentler'].includes(pace) ||
+      !Number.isInteger(seed) ||
+      seed < 0 ||
+      (learn ? c.step > 1 : c.step !== 2) ||
+      (c.phase === 'drop' && c.t >= L.DROP) ||
+      (c.phase === 'score' && (prod || trick || learn)) ||
+      (c.phase === 'practice' && !learn) ||
+      (!c.step && c.t >= 1200) ||
+      (prod &&
+        (!set ||
+          c.index >= spec.passages ||
+          JSON.stringify(spec) !== JSON.stringify(sets(seed, spec.n, spec.venue))))
+    )
+      throw Error('Bad scene');
+    if (c.top) unpack(c.top);
+    ({ index, streak, best, work, ticks, hits, attempts, total, top } = c);
+    prepare();
+    if (learn) L.lesson(g, c.step, pace);
+    if (
+      c.path.some(
+        (p, k) =>
+          !Array.isArray(p) ||
+          p.length !== 4 ||
+          !Number.isFinite(p[2]) ||
+          sample(g.set, k, p[2]).some((n, j) => n !== p[j])
+      )
+    )
+      throw Error('Bad sample');
+    Object.assign(g, {
+      t: c.t,
+      path: c.path,
+      phase: c.phase === 'hold' ? 'ready' : c.phase,
+      lastBeat: c.lastBeat,
+    });
+    g.rest = prod && g.set.gusts.some((v) => g.t >= v.start && g.t < v.arrive);
+    g.bank = prod && attempts > 0 && (g.rest || !g.path.length);
+    if (g.phase === 'ready') {
+      if (g.t !== Math.max(0, g.path.length - 1)) throw Error('Bad tick');
+    } else {
+      if (!g.path.length || !g.step) throw Error('Bad drop');
+      g.current = record(g.set, g.path);
+      finished = ['score', 'practice'].includes(g.phase);
+    }
+  }
+  function beat() {
+    const gust = g.set.gusts.find((v) => pictureEnd(v) === g.t);
+    if (!gust) return;
+    attempts++;
+    const span = g.path.slice(gust.peak - 4, gust.peak + 29);
+    const close = span.filter((p) => Math.abs(p[3]) <= 0.9).length;
+    const settled = span.filter((p, i) => i && Math.abs(p[3] - span[i - 1][3]) < 0.092).length;
+    const ok = picture(gust, g.path) && close >= 18 && settled >= 21;
+    streak = ok ? streak + 1 : 0;
+    if (ok) {
+      hits++;
+      const accuracy = span.reduce((s, p) => s + clamp(1 - Math.abs(p[3]) / 1.1), 0) / span.length;
+      total.steady += accuracy;
+      total.release += close / span.length;
+      total.quiet += settled / (span.length - 1);
+      work += accuracy * (1 + Math.sqrt(streak) / 2);
+    }
+    best = Math.max(streak, best);
+    g.lastBeat = { ok, at: g.t };
+  }
+  function complete(bank = false) {
+    const t = g.current;
+    if (t && !learn && !bank) {
+      const candidate = pack(t, g.set, spec, index);
+      if (t.passed && (!top || quality(candidate.parts) > quality(top.parts))) top = candidate;
+      if (!prod) top = candidate;
+
+      if (!t.caught) streak = 0;
+      // A lift outside a rest forfeits every remaining cue in that passage.
+      if (prod) attempts = (index + 1) * g.set.gusts.length;
+    }
+    if (prod && !bank && ++index < spec.passages && (hits || t.passed)) {
+      prepare();
+      return;
+    }
+    finished = true;
+    if (prod) g.phase = 'banked';
+  }
+  function step(input = {}) {
+    if (finished) return;
+    g.tickCount = ++clock;
+    if (prod && g.bank && input.key === 'bank') return complete(true);
+    const hand = (clamp(input.x ?? 0.5) - 0.5) * 10;
+    if (g.phase === 'ready') {
+      if (!input.down) return;
+      L.grip(g, pace);
+    }
+    ticks++;
+    if (g.phase === 'hold' && !input.down && wasDown) {
+      if (prod && g.rest) L.pause(g);
+      else L.lift(g, hand);
+    } else {
+      L.tick(g, hand);
+      if (g.phase === 'ready' && input.down) L.grip(g, pace);
+      if (spec && g.phase === 'hold') beat();
+    }
+    wasDown = !!input.down;
+    g.streak = streak;
+    g.work = work;
+    const next = g.set.gusts.find((v) => g.t >= v.start && g.t < v.arrive);
+    g.rest = !!next && ['hold', 'ready'].includes(g.phase);
+    g.bank = prod && g.rest && attempts > 0;
+    if (g.phase === 'practice' || g.phase === 'score') complete();
+  }
+  function result() {
+    const t = g.current;
+    const scores = prod
+      ? Object.fromEntries(meta.parts.map((k) => [k, total[k] / Math.max(1, attempts)]))
+      : t
+        ? parts(t)
+        : empty();
+    const passed = prod ? hits > 0 && hits >= attempts * 0.6 : !!t?.passed;
+    return {
+      mode,
+      passed,
+      parts: scores,
+      take: top,
+      seconds: ticks / 60,
+      work: prod ? work : 0,
+      banked: prod ? work : 0,
+      streak: best,
+      hits,
+      attempts,
+      band: trick && passed ? (t.score >= 90 ? 3 : t.score >= 74 ? 2 : 1) : 0,
+    };
+  }
+  return {
+    step,
+    view: () => g,
+    done: () => finished,
+    result,
+    checkpoint: checkpointData,
+    pause: () => {
+      L.pause(g);
+      wasDown = false;
+    },
+  };
+}
+
+function player(lag, noise, delay, bias = 0, shake = false) {
+  return (sim) => {
+    const g = sim.view(),
+      t = g.t + 1,
+      s = g.set;
+    const at = t + 18 - lag;
+    const x =
+      windowAt(s, at) -
+      wind(s, at) +
+      bias +
+      (shake ? (t % 12 < 6 ? -0.15 : 0.15) : noise * (0.66 * Math.sin(0.241 * t) + 0.34 * Math.sin(0.513 * t)));
+    return { x: clamp(0.5 + x / 10), y: 0.5, down: !g.step || g.t < s.third + delay };
+  };
+}
+export const bots = {
+  careful: player(15, 0.06, 6),
+  sloppy: player(43, 0.48, 15),
+  retry: player(15, 0.31, 6),
+  still: (sim) => ({ x: 0.5, y: 0.5, down: sim.view().t < sim.view().set.third }),
+  repeat: (sim) => ({
+    x: 0.5 + 0.2 * Math.sin((sim.view().t * Math.PI) / 105),
+    y: 0.5,
+    down: sim.view().t < sim.view().set.third,
+  }),
+  primary: (sim) => ({ x: 0.5, y: 0.5, down: sim.view().tickCount % 60 < 6 }),
+  styles: [player(18, 0, 0, -0.4), player(18, 0, 0, 0.4)],
+  isolate: {
+    steady: [player(18, 0, 0, -0.43), player(18, 0, 0)],
+    release: [player(18, 0, -13), player(18, 0, 0)],
+    quiet: [player(18, 0, 0, 0, true), player(18, 0, 0, 0.15)],
+  },
+};

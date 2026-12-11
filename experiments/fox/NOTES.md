@@ -1,0 +1,266 @@
+# The Fox Ate the Moon · host 0.1.0 · 2026-12-11
+
+Adam accepts the feel by playing. The coordinator owns integration and release. The builder brief, PLAN.md draft 4 §§1, 3, 4 and 6, the moon 0.2.0 findings, the original economy tests and CONTRACT.md define acceptance. Run from the repository root with Node 26.12.0.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/contract.mjs moon
+node experiments/fox/bots.mjs
+```
+
+The GPT-6 Codex builder wrote the host, rules, graphics, production, integration and tests. Two GPT-6 reviewers ran read-only probes. They found a still-hand trick, bank eligibility on reload, a frozen invalid drop, a false early reveal measurement and a narrow pupil strip. The movement check, checkpoint checks, house-only controls and strip now address these. One reviewer independently repeated both page runs and the bank probes. All writes are confined to this experiment. No commit, build, purchase, new runtime dependency or network integration here.
+
+## What to play
+
+Choose `?look=a` for cut paper or `?look=b` for projection. The settings button changes them live. The supplied brief specified the 0.2.0 moon. The neighbouring stand-alone project reached 0.3.0 during this build. Its separate round-two changes are outside this port. Keep its new notes for the next comparison.
+
+- The title keeps the moon alone on the cloth, with the name, settings, notice, start action and version. No economic controls. The first correction leads into the practice drop on the same grip. Practice retry repeats only that drop lesson. On a scored lift show the judged path, signed timing, pushes, Aim, Drop, Smooth moves and best. Retry or let Nell replay it. Her copy comes from the recorded hand in changed air. A dashed source, trace, and short habit label make the difference visible. Follow the answering knock and the window reveal to the theatre.
+- Slide anywhere with mouse or one finger. Relative gain is 0.90. The last 10 pixels continue a moving grip at 0.045 radii per tick. Hold Enter or Space and steer with arrows, release to drop. Buttons keep native keys. Cancellation, loss of focus, slow frames over 500 ms and settings release the grip safely. Input and animation use the same monotonic 60 Hz accumulator. A slow frame still credits company time. No away loss. The visible company keeps earning during settings.
+- Both looks use the original sheets, the same scoring geometry and the kit's synthesized room drone, wood sample and paper sounds. B projects cached depth layers onto flexible cloth in WebGL and keeps the foreground in focus. Unsupported B returns to A. Reduced motion follows the operating system until explicitly set. It removes the zoom, decorative movement, bow rotation and depth breathing. The moving mark and required timing stay visible. Pace changes apply to the next new scene. Sound starts on interaction.
+- The house is a cross-section. Click the candle for wider light, cloth for a larger screen, seats for a larger audience. The take runs under a moving needle and in the lit puppet theatre using replay and thumb. A bow and a rapid rebuild clear the equipment. The next two rigs hang dark. Trips move the scenery and set loft or square physics. Name each reset on the shelf. Its forecast opens above that prop with current, next and peak returns, followed by the reset action. The last row stays within reach on a small phone. After the first tour and a production there, tap a quote once to set or replace its order. A zero award has no order. Cancel on that prop. School orders become available after founding. Opening resets only the moon rehearsal. Rates use the lifetime means of real production work and helper practice.
+- Perform the moon alongside five smaller hands when founding school. The class keeps its specialty through future resets. Drag each pupil onto the three rigs. Keyboard activation cycles rigs. One placement reveals the dark lamp and the opening-night action. Later classes retain placements. The school stays available without another working job. A new class or a long absence never consumes a story beat.
+- The first scored hand may be poor. The player must first correct a push in the lesson. Nell can inherit that scored performance at its actual quality, even zero. A miss never counts as a pass. Later replacements need a passing, higher-quality take, or a pass after a miss. An equal or lower passing retake leaves the old show in place. Once there are multiple takes, preview the retained performances on the cloth and assign one. Up to eight records survive, protecting the first, selected, best and latest. A superior production passage may take over. Trick scores never replace the show.
+
+## Production and contract decisions
+
+See the top of CONTRACT.md for every tightening. Jobs live under `jobs/<id>/`. Their pure rules own scoring, checkpoints and data for the renderer. The host supplies look, motion, cast and sound. Reuse `cast/index.js` and the sheets in `cast/paper.js`. Keep text in the host English table. Future bird and bite scenes should consume an earlier recording through `summary` and `retime`. Pass the job's own set and named venue. Replace each dark rig only when its real job exists and retire the matching solo allowance. The current host routes moon controls and its teaching prompts explicitly. There is no playable job 2 or simulated bird take in a player save.
+
+- Each set is a single performance with 5–8 connected passages. Every passage has seven windows and the three knocks. Crossing begins in a rest. The star marks the destination before arrival. The opening hand travels in stage space while the judge measures error from the moving ring. The next grip picks up the streak and bank after the previous drop. A missed drop or unsteady crossing breaks the streak. Lifting during a rest offers bank and stop or regrip on the same frame. Outside rests an early lift loses the remaining pictures in that passage. A completely empty first passage ends the show. Duration for a player following the score is about 140–230 seconds. Time spent regripping is up to the player.
+- A credit needs movement over 0.32 radii, the original 12 centred correction frames, 18 of 33 frames within 0.9 radii, and 21 low-speed intervals under 0.092 radii per tick. The accuracy integral pays with a multiplier of 1 + √streak / 2. Correct windows keep their earned work. Passing needs at least 60% of attempted windows. Arrival, stillness and aim divide by all attempts. A trick compresses the score into 20 seconds to knock three, plus the drop animation. A passing score pays band 1, 74 earns 2 and 90 earns 3. Best bands pay 3, 6 and 10 cumulative stars. Repeats earn only the difference.
+- Moon seed 12, standard pace and identical retries keep improvements comparable. Set number changes the routes. The kit gradient shortens crossings from 109 toward 59 ticks. Paired cues give 38 ticks. Gentler adds 16 ticks to unpaired crossings. A loft cuts distances to 76%. The square multiplies wind by 1.13, limited to 2.48 radii. Set 1 slides between near windows with single cues, five passages, 109 ticks. Set 10 sways on long crossings with paired cues, six passages, 88 ticks. Set 40 reverses on switchbacks with changing knock intervals, seven passages, 71 ticks.
+- Contract result, careful vs sloppy, was .95625 vs .45000 quality and 102.815 vs 18.127 work. Idle, repeated sweep and primary every second failed both. The checks also isolate every take part, improve a noisy attempt, reverse wind against a memorized path, compare two equal-quality thumbnail sequences and validate JSON and anchors. The still trick once earned a star because moving windows passed under stationary paper. Now the corrected-hand requirement applies to moving pictures too.
+
+## Economy and calibration
+
+The following supersedes the draft 3 measurements and API below. Keep `create(seed)` for the full nine-job model. The host uses `create(12, true)` while only moon exists. Company seconds come only from elapsed time. The old seconds × 60 action is rejected. Call `step` or `offline` once per elapsed interval. Submit one `{type:'production',job,seconds,streak,banked}` at the end. Banked work already reflects the hand and streak. Only that rehearsal receives the points, multiplied by its local milestone bonus and 10% per class with its specialty. Played seconds affect only the measured rate. The streak record persists. Opening nights publish at school. The helper model still uses five-minute beats. The old live stock functions remain available for independent strategy tests.
+
+| Decision | Values and rationale |
+| --- | --- |
+| Active price scale | 300 / 620 / 1,080 first wick, cloth and seats. Same geometric ratios and marginal powers. Copy and counter at 85 / 180 lifetime echoes in the model. The page teaches Nell on the player's action. The forecast needs the first wick and 570 lifetime echoes. |
+| First company | Encore 760. Full model tour 6,500 and school 18,500. Founding always gives exactly five. Later school thresholds start at 126,000 with ratio 5.6. At 13 apprentices start from 75,000 times the same power to keep the last jobs inside the long schedule. Later encore and tour bases remain 31,000 and 260,000 before scaling. Each record contributes .64 × share(record,55). |
+| Solo bridge | Moon and applause qualify for tour. Moon and bookings qualify for school. Tour costs 2,310 and school 4,250. A 4,870 founding price exposed school in the middle of a show too late to use by minute 30. A solo tour includes both reset licenses. Band one pays three stars, leaving only one after automatic wicks. Charging the full four stars for the first order blocked the phone run. |
+| Reveal sequence | Finish a production after encore to show the trick. Earn a band, buy automatic wicks, choose a tour, finish a new set and set a first order. These are player actions. Availability of the next action uses gross receipts. No calendar or waiting gate. |
+| Price of a bad hand | Shared quality counts the weakest part twice. Improving .60 to .90 multiplies everything by 2^.30. No passive progress is deducted on a miss. Active rewards go to the played rehearsal. Later company gains come through recorded hands and openings. |
+
+### Seven days in the nine-job model
+
+| Script | Schedule | Quality | Day 7 job | Pupils | Next school | Ending, active min | Day |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| a | Once for 30 min | .80 | 4 | 5 | 5 more banked | — | — |
+| b | 2 × 5 | .80 | 6 | 11 | 12.71% | 133 | 14 |
+| c | 3 × 10 | .80 | 7 | 12 | 1.29% | 243 | 9 |
+| d | 1 × 15 | .80 | 6 | 11 | 13.28% | 198 | 14 |
+| e | 3 × 10 | .60 | 6 | 11 | 6.11% | 442 | 15 |
+| f | 3 × 10 | .95 | 7 | 12 | 30.42% | 181.5 | 7 |
+
+The 240-minute minimum and ending by day seven conflict for c. Seven days give only 210 minutes. The answer unlocks at minute 200.5 on day seven. Job 5 unlocks day 2, 6 day 4, 8 day 15 and 9 day 96. All 21 visits have three or more actions. All jobs published by day 365 and state stayed finite. Omit one rehearsal at a time and c still finishes in 243–253 minutes. One 86,413.125-second offline step vs 86,505 smaller steps differed by at most 3.57e−13 relative. With seeds 0, 1, 12, 42, 173 and 2026, c ended in 243–247.5 minutes versus 263 for moon-only productions.
+
+The week model compares policies. These are conditional estimates. Future hand games do not exist. The model rotates whole productions of 120–300 s, usually 150 s. Thirty-second decisions can change gear between passages. Only the completed show yields work. The surrogate uses one window per 3.9 s, q² for control, streak floor(8q / (1.05 − q)) and the same streak payout. A fixed player repeats moon for all productions but learns required roles and uses the same management policy. Study takes two minutes per early job. Later study scales the plan minutes by (.8/q)², rounded up to 30 s plus one handoff, in two-minute segments every third opportunity. Trick study uses 30 s and awards band two. These are assumptions. Measure actual job pacing before relying on the skill gap.
+
+Bot c reached knock, copy, counter, wick, forecast, encore, stars, auto, tour, order, school, lamp and opening at active minutes 2, 3, 4, 5, 7, 8, 12.5, 13.5, 14, 18.5, 19, 19 and 21. This includes two long absences. The mean largest job share in a sitting was 35.7%. The first sitting has only moon. Minutes include lessons and tricks. Other means remaining management time.
+
+```text
+Day · visit                 Moon Bird Bite Lamp Call Street Answer Other
+1 · 1                  10.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
+1 · 2                   0.5   7.0   2.5   0.0   0.0   0.0   0.0   0.0
+1 · 3                   0.0   2.5   2.5   5.0   0.0   0.0   0.0   0.0
+2 · 1                   2.5   2.5   3.0   0.0   2.0   0.0   0.0   0.0
+2 · 2                   2.5   0.0   0.0   2.5   4.0   0.0   0.0   1.0
+2 · 3                   0.0   2.5   2.5   3.0   2.0   0.0   0.0   0.0
+3 · 1                   0.0   2.5   2.5   3.0   2.0   0.0   0.0   0.0
+3 · 2                   2.5   2.5   2.5   0.0   2.5   0.0   0.0   0.0
+3 · 3                   2.5   2.5   0.0   2.5   2.5   0.0   0.0   0.0
+4 · 1                   2.5   0.0   2.5   2.5   2.5   0.0   0.0   0.0
+4 · 2                   0.0   2.5   2.5   2.5   2.5   0.0   0.0   0.0
+4 · 3                   2.5   2.5   3.0   0.0   0.0   2.0   0.0   0.0
+5 · 1                   0.0   0.0   0.0   2.5   2.5   4.0   0.0   1.0
+5 · 2                   2.5   2.5   3.0   0.0   0.0   2.0   0.0   0.0
+5 · 3                   0.0   0.0   0.0   4.5   2.5   3.0   0.0   0.0
+6 · 1                   2.5   2.5   0.0   0.0   2.5   2.5   0.0   0.0
+6 · 2                   0.0   0.0   2.5   2.5   2.5   2.5   0.0   0.0
+6 · 3                   2.5   2.5   2.5   2.5   0.0   0.0   0.0   0.0
+7 · 1                   2.5   2.5   0.0   0.0   2.5   2.5   0.0   0.0
+7 · 2                   0.0   0.0   2.5   2.5   2.5   2.5   0.0   0.0
+7 · 3                   2.5   2.5   3.0   0.0   0.0   0.0   2.0   0.0
+```
+
+### One uninterrupted half hour through the actual page handlers
+
+The fake clock drives the kit and page listeners. The player steers from the ring and moon in Canvas commands, correcting a 250 ms old error every 150 ms with seeded ±6 CSS px error. It lifts 250 ms after reading Three. It uses visible buttons, selects the loft, orders the next encore, teaches and drags all five pupils. The report reads saved reveal names with up to three seconds of checkpoint delay. Only the counter appears during a performance. House-only controls count when visible. The practice fox and knocks precede the scored drop. Nobody waited for a prescribed minute or played a human test here.
+
+| Event | Mouse 1222×883 | Touch 414×725 |
+| --- | ---: | ---: |
+| First scored drop | 1:09 | 1:09 |
+| Teach Nell | 1:11 | 1:11 |
+| Echo counter | 3:42 | 3:51 |
+| First wick shown / bought | 6:37 / 6:38 | 6:37 / 6:38 |
+| Forecast / encore and bird | 9:30 / 9:31 | 9:30 / 9:31 |
+| Trick / stars / automatic wicks | 11:54 / 12:16 / 12:17 | 11:54 / 12:16 / 12:17 |
+| Tour choice / bite | 18:02 / 18:03 | 18:02 / 18:03 |
+| Orders offered / first order | 21:24 / 21:24 | 21:23 / 21:24 |
+| Class offered / school | 27:09 / 27:10 | 27:09 / 27:10 |
+| Lamp / opening night | 27:40 / 27:41 | 27:39 / 27:41 |
+
+First takes scored 71 and 65. Both caught all seven pushes. Both tricks earned band one. Both openings published seven record points. The school, record and interrupted path survived a minute-30 reload. The scored drop and teaching come earlier than the plan's two and three minutes. The script acts within a fraction of a second and never retries that take. The 0.2.0 teaching pace stays intact.
+
+Additional runs of the same exported `visit(width,height)` function passed at 1280×720 and 390×844 with opening at 27:41. At 320×568 the hand needed several trick retries, earned stars at 14:08, opened school at 29:01 and reached opening at 29:32. To reproduce them from this directory run the following.
+
+```sh
+node --input-type=module -e "import {visit} from './page-bot.mjs'; for (const size of [[320,568],[390,844],[1280,720]]) await visit(...size)"
+```
+
+## Storage and handoff
+
+The kit owns `fox:run:v1` and settings. The JSON envelope holds the company, take library keyed by attempt id, selected performance through the company's job, record highs, reveal sequence, class placements, set number, current checkpoint or result and last wall time. Save on transitions, every three seconds, pause and exit. Validate both the economy and recordings. A broken or old save falls back to the moon. Start fresh clears the run after an explicit in-game confirmation and keeps preferences. Anonymous kit events include settings, version, numerical take parts, retries, promotions, production, tricks, purchases, resets and end. Offline changes are aggregated by reset count and highest purchase tier to bound the event volume. No path or typed text in custom events. The shared kit manages its own notice, trace and switch.
+
+Node 26.12.0 passed 23 rule checks, contract, page recovery and bots. I inspected in-memory Node Canvas frames of both looks at desktop and phone proportions, including the cloth, stage cross-section, replay spools, moving ring and knocks. This excluded CSS and the WebGL pass. No image files were retained. The coordinator still needs browser layout and hit testing at all five specified sizes, actual audio, WebGL compilation and frame rates, live lab registration and receipt, refresh and real-device checks, the shared suites and human cold play. Keep the two looks available for Adam. The coordinator owns git, listing, deploy and verification.
+
+---
+
+<details><summary>Historical draft 3 economy results and superseded inputs</summary>
+
+# The Fox Ate the Moon · economy 0.1.0
+
+## Acceptance before measurement
+
+These targets come from the builder brief and ../fox/PLAN.md (relative to the repository root), draft 3, sections 3–5. The coordinator accepts the rules and runs integration. This slice has no page or hand games.
+
+- One 30-minute visit (a), 2 × 5 (b), 3 × 10 (c), 1 × 15 (d) minutes per day at .8. Repeat c at .6 (e) and .95 (f). Count active minutes separately from calendar time. Include away time between visits.
+- In c's first 30 active minutes, measure these events in order within 40% of each target minute. Expect knock 2, copy 3, counter 4, wick 5, forecast 7, encore and bird 8, trick and stars 12, auto wicks 13, tour and bite 17, order 24, school with five 27, lamp 28, opening night 30.
+- By day 7 expect a at school with no job gained away, b at job 6, d between b and c, c at job 7. Also measure the requested first ending by day 7. That and a 4–8 active hour ending cannot both hold at 30 minutes per day. Seven days give 210 minutes. Track job access and first successful take separately. Keep the 240–480 minute target. Never count away time or live credit as active time.
+- f finishes at least 25% earlier than c, e at least 25% later. Both finish. c reaches job 8 on days 14–35 and job 9 on days 45–120. Check finite state and forecasts through day 365.
+- Every one of c's first 21 visits reaches a promotion, purchase tier, opening night or reset. Omit each rehearsal in turn. Each run still ends within 720 active minutes.
+- Still, one repeated gesture, the primary control each second and blind repeats must lose. Compare offline with many independent step sizes within 1e-6 relative error. Exercise reset boundaries, forecasts, strategy differences, input rejection, save round trips, story order and automation. Hand accuracy and human timing remain outside this slice.
+
+## Measured in Node 26.12.0
+
+Run `node experiments/fox/check.mjs` and `node experiments/fox/bots.mjs` from the repository root. Tests use only Node and relative ES imports. The 18 rule checks and the bot table pass for the schedule below. The simultaneous day-seven ending and four-hour minimum are impossible. The answer becomes playable on day 7. Its reveal comes at the end of day 8. Nothing in the rules waits for a date, a session count or play time.
+
+| Script | Quality | Day 7 job | Apprentices | Progress to next school step | First ending, active min | Day |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| a · once for 30 min | .80 | 4 | 5 | 4 more ready | — | — |
+| b · twice for 5 min | .80 | 6 | 11 | 6.81% | 150.5 | 16 |
+| c · three times for 10 min | .80 | 7 | 12 | 0.66% | 240 | 8 |
+| d · once for 15 min | .80 | 6 | 11 | 7.97% | 197.5 | 14 |
+| e · c with lower scores | .60 | 6 | 11 | 3.91% | 395.5 | 14 |
+| f · c with higher scores | .95 | 7 | 12 | 46.49% | 175.5 | 6 |
+
+d and b both reach the street. d earns more of the next step and finishes two calendar days sooner. Compare active minutes within the same visit schedule. More time away per active minute makes b cheaper in hand time. e takes 64.8% longer than c. f takes 26.9% less.
+
+| c · first appearance or action | Plan minute | Active minute |
+| --- | ---: | ---: |
+| Knock | 2 | 2 |
+| Copy | 3 | 3 |
+| Counter | 4 | 4 |
+| First wick | 5 | 5.5 |
+| Encore forecast | 7 | 7 |
+| Encore and bird | 8 | 8.5 |
+| Trick and stars | 12 | 11.5 |
+| Automatic wicks | 13 | 12 |
+| Tour and bite | 17 | 17 |
+| First order | 24 | 17.5 |
+| School and five apprentices | 27 | 20.5 |
+| Lamp access | 28 | 20.5 |
+| Opening night | 30 | 24.5 |
+
+All 13 are within 40%. The largest difference is the order, 27.1% early. School unlocks the lamp in the same action, per the job table. c records the lamp at minute 22.5. a opens school at minute 28.5 and stays at that job while away. c's first 30 minutes include two gaps of 7 h 50 min.
+
+| c · job | Day unlocked | Active minute | First ending without using this rehearsal, min | Day 365 points per beat, player / helper |
+| --- | ---: | ---: | ---: | ---: |
+| 1 Moon | 1 | 0 | 255.5 | 2.178 / 1.085 |
+| 2 Bird | 1 | 8.5 | 247.5 | 1.492 / .548 |
+| 3 Bite | 1 | 17 | 245.5 | .787 / .186 |
+| 4 Lamp | 1 | 20.5 | 248.5 | 1.947 / .685 |
+| 5 Call | 2 | 43 | 245.5 | 2.172 / .395 |
+| 6 Street | 4 | 110.5 | 245.5 | 1.423 / .382 |
+| 7 Answer | 7 | 205 | 240 | .893 / .419 |
+| 8 Everywhere | 14 | 390.5 | 240 | 2.958 / .473 |
+| 9 Moon night | 110 | 3285 | 240 | 1.201 / .146 |
+
+- Ignoring means no live rehearsal beats or opening nights on that stage. Its mandatory hand take still counts. Its helper runs in parallel but contributes no record. Jobs 7–9 cannot contribute a record before the first ending.
+- All 21 first-week visits had at least three actual purchases, promotions or resets. No credit for an automatic purchase, trick or unclaimed forecast. c published all nine stages and reached 16 apprentices. Daily state and view stayed finite to day 365.
+- Ten blind probes through day 8 reached at most job 2. Doing nothing and supplying a missed picture each made zero takes. The primary-control probe starts with a perfect moon, acknowledges its reveal and tries the highest reset in sequence each second. Repeating even a perfect moon cannot teach the bird. The host must detect missed pictures and paths. These probes cannot validate physical gestures.
+- The offline comparison at day 15 covers orders, familiarity, stock transitions, gains and every field in both state and view. One 86,413.125 s interval vs 86,505 steps gave maximum absolute difference divided by max(1, magnitudes) of 3.301e-13. The tests also pin exactly 31,000 receipts at 60 Hz, mixed live scores crossing a beat and a half-peak order at 3 Hz. Those cases previously lost an encore, carried the wrong quality or delayed an order by one beat.
+- Sensitivity check with `run('c', 120, 0, false, seed)` for seeds 0, 1, 2, 42, 173 and 2026 gave 240–240.5 min. With a founding price of 560,000, seed 0 finished 30 seconds early. Raising that price by 250 kept the reference run at 240 minutes and brought the other five above the minimum. All six unlocked jobs 8 and 9 on days 14 and 110. This is a narrow fit at the four-hour edge. Human play and the page remain unmeasured.
+- The first calibration put c at job 5 on day 7 and left a short of school. I reduced the first school cost, priced later places individually and raised the ratio between consecutive places. The initial bite bot checked its pot only every 25 seconds and its helper took every payout. Checking every five seconds gave the bot an actual risk decision.
+
+### Bot policy
+
+Use seed 173 for the printed table, matching the picked trial's comparison seed. Visits start at equal intervals. The one-time script never acts again. Each half minute advances the clock once. Study uses the first two minutes of hands-on work per early part. From job 5 use the stage table's 9, 10, 12, 12 and 8 minutes of study, one turn in three while also running prior shows. Study carries across visits. The bot submits the first successful take and acknowledges its reveal immediately. These are assumed learning times. The sim accepts a successful take immediately.
+
+Each new trick takes a minute and earns band 2. Other turns use 25 seconds for a live show and five for management. Cycle through recorded jobs. Take the first move on each, except bank the bite at four. Buy automatic wicks first. Take each available higher reset, buy licenses when affordable, set encore and tour orders for at least three, spread apprentices evenly with extras on seats, publish at one then at four record points, buy variations, fill gear, then raise the least upgraded lasting item. Never automate school or publication in the timing runs. The scripts have no schedule-dependent prices, success grants or story calls from offline time.
+
+## Interface for the page
+
+`sim.js` exports `VERSION` (0.1.0), `create(seed)`, `step(state, seconds)`, `offline(state, seconds)`, `act(state, action)`, `view(state)` and `restore(decodedSave, fallbackSeed)`. State is mutable and JSON-safe. Step and offline return that state. Act returns a boolean for acceptance, including a valid scored miss. View returns a detached snapshot with display data. Use the raw state for saves. The page owns kit/save.js, key `fox:run:v1`, an elapsed-time reference, kit recording, settings, audio, controls and every translated label. Pass the decoded state to restore. It checks version, shape, stocks, selections, queue and orders and falls back to a fresh state for incompatible or malformed data.
+
+Count elapsed seconds once using step or offline. Report a scored live interval once in addition. The live action credits extra company work. It does not replace the elapsed interval. Never advance from a wall clock inside these modules. Job numbers start at one. Use `view.jobs[job - 1]`. The highest economic unlock is `job`. A new job is playable only after the earlier takes exist. `completed` counts successfully recorded jobs, `seen` counts acknowledged reveals. Display the queue head before acknowledging it. Use `flags` for progressive disclosure, `shop`, `licenses`, `multipliers`, `perSecond`, `unplaced` and `forecasts` for the company. Show `last.parts`, `last.quality`, `best`, `takes` and selected `take` for the job.
+
+| Input to act | Meaning |
+| --- | --- |
+| `{job, parts, style}` | Two or three [0,1] parts and one to four signed [-1,1] style components. Supply zero for a missed requirement. First success selects and queues once. Retakes leave the current show intact. |
+| `{type:'assign', job, id}` | Select a saved take by its per-job attempt ID. Preview via a state copy. Attach future motion data by job and ID. The economy stores score and style only. |
+| `{type:'reveal', job}` | Acknowledge exactly the current queue head. Only an explicit action can do this. Ending and dawn flags follow the first successes at 7 and 9. |
+| `{job, seconds, quality}` | Credit one recorded job's live performance. This also selects the foreground rehearsal. A miss earns zero extra work. |
+| `{type:'strategy', job, move}` | Choose a value from the rehearsal's moves. One foreground job performs live. All other signed jobs use helpers. |
+| `{type:'buy', item, count}` | Buy wicks, cloth or seats. Count defaults to one, or supply a positive integer or 'max'. |
+| `{type:'encore'}`, `{type:'tour'}`, `{type:'school'}`, `{type:'open', job}` | Take the quoted gain now. Use canReset for the enabled state. |
+| `{type:'place', places:{wicks:2, cloth:1, seats:2}}` | Replace the whole assignment for free. Omitted stations get zero. Unassigned apprentices stay available. |
+| `{trick:job, band}` | Credit an improved best band, 1–3. The explicit take, live and trick types also work. |
+| `{type:'license', item}` | Buy automatic wicks, cloth, seats, encore or tour. The last two need a first tour and a configured order. |
+| `{type:'buyer', item, enabled}`, `{type:'lasting', item}` | Toggle an owned gear buyer or buy one permanent gear level. Pausing lets a player save for a variation. |
+| `{type:'order', target, job, when, value}` | One replaceable clause per reset. Targets are encore, tour, school or open. Only open takes a job. Gain uses `when:'gain'` and an integer minimum, decline uses `when:'fall'` and a fraction such as .5. Peak and off take no value. |
+| `{type:'variation'}`, `{type:'guest', strength}` | Spend echoes on variety at job 8 or set the guest stub to a value in [0,1] after school. |
+
+Each forecast has `now`, `next`, `peak` (amount, gain, seconds and perMinute), `bestPerMinute`, `ready` for prerequisites and `canReset` for an actual award. Before meeting prerequisites, forecast gains are conditional. Use the displayed gain as an order threshold or choose a moving peak. The peak maximizes gain divided by elapsed plus remaining company minutes at the current rate. Marginal cost per unit increases, so the first decline ends the search. Freeze current equipment and multipliers. Exclude future purchases, other resets and live credits. Opening forecasts use the observed helper mean. Null time means insufficient measurements or no production. These are projections. Per-minute decline orders compare with the best measured at company beats since the reset. Higher company resets take priority. Independent openings resolve first, then school, tour, encore and finally buyers in item order. No expression evaluation or timer callbacks.
+
+## Final constants and decisions
+
+The primary GPT-6 Codex builder wrote all five files. A read-only reviewer probed the timing boundaries. The plan supplies the job order, thresholds by apprentice count, efficiencies, audience sizes and the live and quality multipliers. The following choices translate that plan into rules. See `sim.js` for the company, `econ.js` for rehearsals, and kit/econ.js and kit/curve.js for shared arithmetic.
+
+| Constant or rule | Reason |
+| --- | --- |
+| Start earnings on the first successful moon take. Copy at 4,000 lifetime echoes, counter at 8,000, forecast at 75% of 31,000. | Reveal each control from work already done. No clock unlocks. |
+| Any zero fails. Otherwise quality = (weakest part + mean) / 2. | A missed picture cannot be offset by excellent control elsewhere. A low completed score can always advance. |
+| Keep eight successful takes per job, protecting the first, best, selected and latest. | Preserve Nell's first take and safe retakes without unbounded save growth. |
+| Company rate = equipment × 2^sum(selected qualities) × applause × bookings × records × spread × familiarity × guest. | A .30 improvement multiplies the whole show by 1.231, even after a reset. |
+| Live bonus = 60 × seconds × quality. Idle seconds continue independently. | One perfect live minute adds an hour to the whole company, without a daily allowance. |
+| One beat = 300 company seconds. Frame boundary tolerance 1e-8 seconds, price and order tolerance 1e-10 relative. | Five perfect live seconds let the player act on a stock. Continuous receipts between beats keep the counter smooth. Suppress only floating-point boundary drift. |
+| Wicks cost 13,000 × 2.4^owned and add .45. | Reach the first purchase around minute five. |
+| Cloth costs 24,000 × 2.6^owned and adds .70. | Let a player trade an early second wick for a larger increment. |
+| Seats cost 42,000 × 2.8^owned and add 1. | Give a large increment after the first reset. Geometric prices keep each item useful at higher incomes. |
+| Start equipment at 1. Multiply each item's ordinary plus lasting contribution by 1 + .28 × apprentices there. | Placement rewards the equipment the player is actually using. Free reassignment changes the rate immediately. |
+| Reset quotes use gross receipts since that layer reset. Encore needs a take, tour needs the bird and applause, school needs the bite and bookings. | Buying equipment never erases progress. The player has to use each lower layer. |
+| Encore costs 31,000 × n² for n applause. After school multiply the base by 1.5^(apprentices − 4). Applause multiplier 1 + 2 × share(applause, 3). | Reach the bird in the first sitting and keep larger encores worth considering. |
+| Tour costs 260,000 × n³ for n(n+1)/2 bookings. After school multiply the base by 1.6^(apprentices − 4). Booking multiplier 1 + 4 × share(bookings, 5). | Offer batches 1, 3, 6, 10 while cost per booking rises. |
+| First school costs 560,250 for five. Following schools start at 112,050 × 5.6^(apprentices − 5). Each additional 5.6× in gross adds one apprentice, including extra steps banked before a reset. | The fixed step is on a logarithmic scale. Price the next single place at one fifth of the founding class, then separate weeks from months. |
+| Permanent job thresholds are first encore, first tour, then 5, 9, 11, 12, 13 and 15 apprentices. | Retain access after higher resets. A burst of income cannot bypass the requirement for each preceding take. |
+| Encore clears spendable echoes, the current show and temporary gear. Tour also clears applause and season receipts. School also clears bookings and term receipts. | Preserve promotions, placements, recordings, queues, stars, permanent gear, orders, variations and every rehearsal across company resets. |
+| Tricks open after the bird. Best bands pay 3, 6 or 10 total per job. Each buyer costs 2, encore 4, tour 5, lasting levels 2 + 2 × prior levels of that item. | Playing well opens automation early. Repeating one band cannot farm stars. |
+| Spread after the answer = toward(1, 2.5, grade(lifetime, 1e12)). Familiarity at job 8 = toward(1, .16, grade(lifetime, 1e10) / (1 + variations)). | Use the answer as the transition to twenty towns. Feed retellings back into growth. At forty towns bound the slowdown and let variations ease it. |
+| Variations cost 1,000,000 × 4^owned. Guest multiplier = 1 + .1 × strength. | Keep relief attainable and cap the optional guest stub at 10%. |
+| Opening night grants floor(log2(1 + points/6)) record points. Each job adds .24 × share(cumulative record, 20) to the shared multiplier starting at 1. | A first small publication matters. Diminishing returns keep an omitted rehearsal replaceable. |
+| Rehearsal milestones 2, 8, 32, 128 points each add .15 to that stage's multiplier. | Make short runs pay while longer runs have a reason to continue. Publication resets points, stocks, pending fractions and local milestones only. |
+| Active output scales by live quality. Idle output scales by selected quality times .65, .40, .30, .55, .45, .35, .25, .35 or .20. | Preserve the plan's helper differences. Track the two lifetime means per company second in playedRate and helperRate. Null means unplayed. |
+| One seeded draw per stage beat from seed XOR job × 8191 XOR opening count × 65537 XOR beat index. | A different job's replay or a page refresh cannot reroll this beat. |
+| Plain doubles and logarithmic level searches. Use safe microsecond ranges for input intervals. | The measured year needs no arbitrary large-number library. No income cap. No storage or network work in the sim. |
+
+### Rehearsal choices
+
+Each row describes the numbered job's own stocks. The first move is the live default. The helper makes its own decisions. A stage only starts after school and its first successful take. Mixed-quality credit stays with the beat that earned it.
+
+| Job | Moves and constants | Reason |
+| --- | --- | --- |
+| Moon | hold succeeds at .45 + .55q. steady and helper at .84 + .15q with .65 payout. A clean streak pays 1 + 2 × share(streak, 5). | Trade a steadier streak against a richer beat. |
+| Bird | turn every fourth beat shifted by rounded first style axis. Store 1 + .3 × bias up to 6. Spend for 1 + 1.4 × prior swing, otherwise .25. damp keeps .6 and pays .6 + .2 × prior swing. | Let a chosen flight change the profitable turn. The helper damps between turns. |
+| Bite | risk succeeds at .45 + .5q and doubles 1 through 64. A miss loses the pot. bank pays the pot. Helper banks at 2. | Repeated risk earns nothing until banked. Only unbanked work is exposed. |
+| Lamp | Retain .72 of each stock. cross adds (1.3, .18), hold and helper add (.25, 1). Pay area × sharpness / 3. | Alternating can outperform a fixed picture. |
+| Call | Crew steps .50, .78, 1.03. retime adds 1.5 to the slowest. margin and helper add .3 to all. | Only the increase of the minimum counts, so the limiting crew can change. |
+| Street | Three delayed lamps, first buffer 3. long supplies 1.6 and reaches 1.9 or .3 with success q. even and helper supply and pass 1. | A missed crossing limits throughput. No same-beat passage down the whole line. |
+| Answer | Keep .88 of voices, recruit toward 100 at .56 for wave or .26 for space and helper. Overlap becomes .7 × old + .55 or .2 × old. Divide recruits and output by 1 + overlap. Pay voices / 32 before overlap. | Space an established wave to get more distinct replies. |
+| Everywhere | hunt hits at .55q for ×2.6. loop and helper match three out of four for ×1.2. Style shifts the break. Cap chain at 32. A miss pays .2 and restarts at 1. | Contrast a rare compounded match with reliable short runs. |
+| Moon night | Four groups of 100. correct zeros the furthest phase and drifts the rest by .26 × group radians. split and helper drift by .11 × group. Multiply mean (1 + cos phase)/2 by 1.8 or 1.35. | Choose between correcting one group and reducing drift across the circle. |
+
+These files contain no hand-game scoring geometry, graphics, sound, lab traffic or storage calls. The coordinator owns the later page, registries, browser tests and release work.
+
+</details>

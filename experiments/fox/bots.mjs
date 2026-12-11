@@ -1,0 +1,369 @@
+import { create, step, offline, act, view } from './sim.js';
+import { checkJob } from './contract.mjs';
+import { visit } from './page-bot.mjs';
+import { BEAT } from './econ.js';
+import { pathToFileURL } from 'node:url';
+
+const day = 86400,
+  slot = 30;
+const lineup = {
+  a: [1, 30, 0.8],
+  b: [2, 5, 0.8],
+  c: [3, 10, 0.8],
+  d: [1, 15, 0.8],
+  e: [3, 10, 0.6],
+  f: [3, 10, 0.95],
+};
+const goals = {
+  knock: 2,
+  copy: 3,
+  counter: 4,
+  wick: 5,
+  forecast: 7,
+  bird: 8,
+  stars: 12,
+  auto: 13,
+  bite: 17,
+  order: 24,
+  school: 27,
+  lamp: 28,
+  opening: 30,
+};
+
+const gear = ['wicks', 'cloth', 'seats'];
+const learn = [2, 2, 2, 2, 9, 10, 12, 12, 8];
+const take = (job, q) => ({ job, parts: [q, q], style: [0.25, -0.1] });
+function finite(object) {
+  if (typeof object === 'number') return Number.isFinite(object);
+  if (object && typeof object === 'object') return Object.values(object).every(finite);
+  return true;
+}
+
+// No bot knows the targets, future prices or future income. Each half-minute
+// includes a short management decision. A new part alternates with old shows
+// and rehearsal practice from the call onwards. Carry unfinished takes over.
+export function run(name, days, omit = 0, trace = false, seed = 173, fixed = false) {
+  const [visits, length, q] = lineup[name];
+  const s = create(seed),
+    first = {},
+    unlock = {},
+    signed = {},
+    week = [],
+    minutes = [];
+  const mark = (k) => {
+    first[k] ??= active / 60;
+  };
+  let active = 0,
+    time = 0,
+    study = 0,
+    rotation = 0,
+    sequence = 0,
+    safe = true;
+  let atWeek, lastVisit, ended, firstSchool;
+  const doIt = (a) => {
+    if (!act(s, a)) throw new Error(JSON.stringify(a));
+    return a.type;
+  };
+  const record = () => {
+    const point = { minute: active / 60, day: Math.floor(time / day) + 1 };
+    for (let i = 1; i <= s.job; i++) unlock[i] ??= point;
+    for (let i = 1; i <= s.completed; i++) signed[i] ??= point;
+    if (s.job >= 2) mark('bird');
+    if (s.job >= 3) mark('bite');
+    if (s.job >= 4) mark('lamp');
+    if (s.completed >= 7) ended ??= active / 60;
+  };
+  const elapsed = (seconds) => {
+    offline(s, seconds);
+    time += seconds;
+  };
+  function manage(v) {
+    // Equip the first helper before buying other licenses.
+    if (s.stars >= 2 && !s.auto.wicks) {
+      mark('auto');
+      return doIt({ type: 'license', item: 'wicks' });
+    }
+    for (const type of ['school', 'tour', 'encore']) {
+      if (type === 'school' && !s.orders.encore && !omit && !s.schools) continue;
+      if (type === 'tour' && !s.auto.wicks) continue;
+      if (s.orders[type] || !v.forecasts[type].ready || !v.forecasts[type].now.gain) continue;
+      if (type === 'encore' && s.applause) continue;
+      if (type === 'tour' && s.bookings) continue;
+      doIt({ type, venue: s.tours % 2 ? 'loft' : 'square', specialty: s.focus });
+      if (type === 'school') {
+        mark('school');
+        firstSchool ??= s.apprentices;
+        const n = Math.floor(s.apprentices / 3);
+        doIt({ type: 'place', places: { wicks: n, cloth: n, seats: s.apprentices - 2 * n } });
+      }
+      return type;
+    }
+    if (s.tours && s.completed >= 3) {
+      for (const item of ['encore', 'tour', 'cloth', 'seats']) {
+        if (s.auto[item] || s.stars < v.licenses[item]) continue;
+        doIt({ type: 'license', item });
+        if (!gear.includes(item)) {
+          doIt({ type: 'order', target: item, when: 'gain', value: 3 });
+          mark('order');
+        }
+        return 'license';
+      }
+    }
+    const stage = v.jobs.find(
+      (j) =>
+        j.job !== omit &&
+        j.rehearsal.forecast.ready &&
+        j.rehearsal.forecast.now.gain >= (j.rehearsal.openings ? 4 : 1)
+    );
+    if (stage) {
+      mark('opening');
+      return doIt({ type: 'open', job: stage.job });
+    }
+    if (s.job >= 8 && s.echoes >= v.nextVariation) return doIt({ type: 'variation' });
+    for (const item of gear)
+      if (!s.auto[item] && v.shop[item].max) {
+        if (item === 'wicks') mark('wick');
+        return doIt({ type: 'buy', item, count: 'max' });
+      }
+    if (s.auto.tour && s.auto.seats && s.auto.cloth) {
+      const item = gear.toSorted((a, b) => s.lasting[a] - s.lasting[b])[0];
+      if (s.stars >= v.shop[item].lasting) return doIt({ type: 'lasting', item });
+    }
+    return '';
+  }
+  for (let d = 0; d < days; d++) {
+    for (let visit = 0; visit < visits && (name !== 'a' || d === 0); visit++) {
+      elapsed(d * day + (visit * day) / visits - time);
+      let events = 0;
+      const log = Array(9).fill(0);
+      let remaining = length * 60;
+      while (remaining > 0) {
+        const next = s.completed + 1;
+        const trick = s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b) + 1 : 0;
+        const studyTime = next <= 4 ? 120 : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
+        const learning = next <= s.job && (next <= 4 || rotation++ % 3 === 0);
+        const list = s.jobs.filter((j) => j.take && j.job !== omit);
+        const live = !learning && !trick && remaining >= 120 && list.length;
+        const j = live && list[fixed ? 0 : sequence++ % list.length];
+        let duration = Math.min(
+          remaining,
+          learning ? Math.min(120, studyTime - study) : trick ? 30 : live ? 150 : remaining
+        );
+        if (live && remaining - duration < 120 && remaining <= 300) duration = remaining;
+        remaining -= duration;
+        const job = learning ? next : trick || j?.job;
+        if (job) log[job - 1] += duration / 60;
+        // Observe purchases between passages, never mint work from a partial show.
+        for (let k = 0; k < duration; k += slot) {
+          const dt = Math.min(slot, duration - k);
+          step(s, dt);
+          active += dt;
+          time += dt;
+          let action = '';
+          if (k + dt === duration) {
+            if (learning) {
+              study += duration;
+              if (study >= studyTime) {
+                doIt(take(next, q));
+                doIt({ type: 'reveal', job: next });
+                study = 0;
+                rotation = 0;
+                action = 'take';
+              }
+            } else if (trick) {
+              doIt({ trick, band: 2 });
+              mark('stars');
+              action = 'trick';
+            } else if (live) {
+              const streak = Math.floor((8 * q) / (1.05 - q));
+              const banked = (duration / 3.9) * q * q * (1 + Math.sqrt(streak) / 2);
+              doIt({ type: 'production', job: j.job, seconds: duration, streak, banked });
+            }
+          }
+          const v = view(s);
+          for (const key of ['knock', 'copy', 'counter', 'forecast']) if (v.flags[key]) mark(key);
+          if (!action) action = manage(v);
+          if (action && action !== 'trick') events++;
+          record();
+          if (trace && (active <= 1800 || action === 'school' || action === 'take'))
+            console.log(
+              active / 60,
+              action,
+              s.job,
+              s.apprentices,
+              v.perSecond.toFixed(2),
+              Math.round(s.school.gross)
+            );
+        }
+      }
+      if (d < 7) minutes.push(log);
+      if (d < 7) week.push(events);
+      lastVisit = s.job;
+    }
+    elapsed((d + 1) * day - time);
+    safe &&= finite(view(s));
+    if (d === 6) {
+      const f = view(s).forecasts.school;
+      atWeek = {
+        job: s.job,
+        completed: s.completed,
+        size: s.apprentices,
+        gross: s.school.gross,
+        ready: f.canReset ? f.now.gain : 0,
+        next: f.next.amount,
+      };
+    }
+    if (omit && ended) break;
+  }
+  return { minutes, first, firstSchool, unlock, signed, ended, atWeek, safe, week, lastVisit, s };
+}
+
+// Include counters, flags, stocks, pending work and choices, not just the wallet.
+export function relative(a, b) {
+  if (a === b) return 0;
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Math.abs(a - b) / Math.max(1, Math.abs(a), Math.abs(b));
+  }
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return Infinity;
+  if (Object.keys(a).length !== Object.keys(b).length) return Infinity;
+  return Math.max(0, ...Object.keys(a).map((k) => relative(a[k], b[k])));
+}
+
+async function report() {
+  let errors = 0;
+  function row(ok, name, result) {
+    console.log((ok ? 'PASS' : 'FAIL') + '  ' + name.padEnd(26) + result);
+    if (!ok) errors++;
+  }
+  const runs = {};
+  for (const name of Object.keys(lineup)) runs[name] = run(name, name === 'c' ? 365 : name === 'a' ? 7 : 24);
+  const { a, b, c, d, e, f } = runs;
+  const progress = (r) => r.atWeek.size + r.atWeek.gross / r.atWeek.next;
+  const conditions = {
+    a: a.atWeek.job === 4 && a.atWeek.job === a.lastVisit && a.atWeek.ready >= 2,
+    b: b.atWeek.job === 6 && b.atWeek.completed >= 5,
+    c: c.atWeek.job === 7 && c.atWeek.completed >= 6 && c.ended >= 240 && c.ended <= 480,
+    d: progress(b) < progress(d) && progress(d) < progress(c),
+    e: Number.isFinite(e.ended) && e.ended >= c.ended * 1.25,
+    f: Number.isFinite(f.ended) && f.ended <= c.ended * 0.75,
+  };
+  console.log('      Visits/day • minutes • q  Day 7 job / apprentices / term     First ending (active min)');
+  for (const [name, r] of Object.entries(runs)) {
+    const [v, m, q] = lineup[name],
+      w = r.atWeek;
+    const label = name + '  ' + v + ' × ' + m + (name === 'a' ? ' once' : ' daily') + '  ' + q;
+    const gain = w.ready ? '+' + w.ready + ' banked' : ((100 * w.gross) / w.next).toFixed(2) + '%';
+    const end = r.ended ? r.ended + ' on day ' + r.signed[7].day : '—';
+    row(conditions[name] && r.safe, label, (w.job + ' / ' + w.size + ' / ' + gain).padEnd(34) + end);
+  }
+  console.log('NOTE  At 30 min/day, day 7 ends at 210 min. The 240 min minimum falls on day 8.');
+  console.log('      First half hour           Active minute / target');
+  let prev = 0;
+  for (const [key, goal] of Object.entries(goals)) {
+    const t = c.first[key];
+    row(t >= prev && t <= 30 && Math.abs(t - goal) <= goal * 0.4, key, t + ' / ' + goal);
+    prev = t;
+  }
+  row(c.firstSchool === 5, 'First class', c.firstSchool);
+  for (const [job, lo, hi] of [
+    [5, 2, 2],
+    [6, 3, 4],
+    [7, 6, 8],
+    [8, 14, 35],
+    [9, 45, 120],
+  ]) {
+    const p = c.unlock[job] ?? {};
+    row(p.day >= lo && p.day <= hi, 'Job ' + job, 'day ' + p.day + ', minute ' + p.minute);
+  }
+  const count = c.week.filter(Boolean).length;
+  row(count === 21, 'Week one opportunities', count + '/21 visits, minimum ' + Math.min(...c.week) + ' actions');
+  row(c.safe && c.s.completed === 9, 'Finite through day 365', c.s.apprentices + ' apprentices');
+  row(
+    c.s.jobs.every((j) => j.rehearsal.record > 0),
+    'Published records',
+    c.s.jobs.map((j) => j.rehearsal.record).join(' ')
+  );
+  console.log(
+    '      Rehearsal omitted         First ending (active min)     Full run points/beat, you vs helper'
+  );
+  for (const j of view(c.s).jobs) {
+    const omit = run('c', 24, j.job);
+    const missing = omit.s.jobs[j.job - 1].rehearsal;
+    const { playedRate, helperRate } = j.rehearsal;
+    row(
+      omit.ended <= 720 &&
+        !missing.record &&
+        !missing.you.beats &&
+        playedRate > 0 &&
+        helperRate > 0 &&
+        Math.abs(playedRate - helperRate) > 1e-8,
+      j.job + ' ' + j.id,
+      String(omit.ended).padEnd(30) + (playedRate * BEAT).toFixed(3) + ' vs ' + (helperRate * BEAT).toFixed(3)
+    );
+  }
+  console.log('      c sitting / minutes      Moon Bird Bite Lamp Call Street Answer Other');
+  for (const [i, minutes] of c.minutes.entries()) {
+    const total = minutes.reduce((s, n) => s + n, 0);
+    row(
+      total <= 10,
+      'day ' + (1 + Math.floor(i / 3)) + ' · ' + (1 + (i % 3)),
+      [...minutes.slice(0, 7), 10 - total].map((n) => n.toFixed(1).padStart(5)).join(' ')
+    );
+  }
+  const mean = c.minutes.reduce((sum, log) => sum + Math.max(...log), 0) / 210;
+  const fixed = run('c', 24, 0, false, 173, true);
+  row(mean <= 0.6, 'Mean largest share', (100 * mean).toFixed(1) + '%');
+  row(fixed.ended > c.ended, 'Spread vs moon only', c.ended + ' vs ' + fixed.ended + ' active minutes');
+  // Give the button bot one perfect take so it can actually use controls.
+  // A fixed gesture with no required path gets a zero part from the hand game.
+  const primary = (s) => {
+    if (s.reveals.length) return { type: 'reveal', job: s.reveals[0] };
+    if (!s.encores) return { type: 'encore' };
+    return { type: 'tour' };
+  };
+  const probes = {
+    Still: () => null,
+    'Repeat gesture': () => ({ job: 1, parts: [1, 0], style: [0] }),
+    'Primary every second': primary,
+    'Repeat perfect take': () => take(1, 1),
+    'Repeat live': () => ({ job: 1, seconds: 1, quality: 1 }),
+    'Repeat buy': () => ({ type: 'buy', item: 'wicks' }),
+    'Repeat encore': () => ({ type: 'encore' }),
+    'Repeat tour': () => ({ type: 'tour' }),
+    'Repeat school': () => ({ type: 'school' }),
+    'Repeat trick': () => ({ trick: 1, band: 3 }),
+  };
+  for (const [name, press] of Object.entries(probes)) {
+    const state = create(173);
+    const cold = name === 'Still' || name === 'Repeat gesture' || name === 'Repeat perfect take';
+    if (!cold) act(state, take(1, 1));
+    for (let i = 0; i < 3 * 8; i++) {
+      for (let t = 0; t < 600; t++) {
+        step(state, 1);
+        act(state, press(state));
+      }
+      offline(state, day / 3 - 600);
+    }
+    row(
+      state.job <= 2 && state.completed <= 1 && (!cold || name === 'Repeat perfect take' || !state.completed),
+      name,
+      'job ' + state.job + ', ' + state.completed + ' signed'
+    );
+  }
+  const saved = run('c', 15).s;
+  const away = structuredClone(saved),
+    seconds = day + 13.125;
+  offline(away, seconds);
+  for (let i = 0; i < day; i++) step(saved, 1);
+  for (let i = 0; i < 105; i++) step(saved, 0.125);
+  const error = Math.max(relative(away, saved), relative(view(away), view(saved)));
+  row(error <= 1e-6, 'Offline vs 86,505 steps', 'max relative error ' + error.toExponential(3));
+  await checkJob('moon');
+  for (const [w, h] of [
+    [1222, 883],
+    [414, 725],
+  ])
+    await visit(w, h);
+  if (errors) process.exitCode = 1;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await report();

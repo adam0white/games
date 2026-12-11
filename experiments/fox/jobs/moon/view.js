@@ -1,0 +1,46 @@
+import * as A from './a.js';
+import * as B from './b.js';
+import * as company from '../../cast/index.js';
+import { clamp, windowAt } from './lesson.js';
+
+export function mount(canvas, { look = 'a', motion = 'full' } = {}) {
+  const painter = look === 'b' ? B : A;
+  try {
+    if (painter.init(canvas) === false) throw Error('No projection');
+    painter.resize();
+  } catch (e) {
+    painter.dispose();
+    throw e;
+  }
+  return {
+    draw(g, t) {
+      return painter.draw({ g, title: !!g.title, reduced: motion === 'reduced' }, t);
+    },
+    resize: painter.resize,
+    dispose: painter.dispose,
+  };
+}
+
+export function thumb(c, { x, y, w, h, lit = false }, g, cast = company) {
+  const path = g.copy?.path ?? g.path;
+  const falling = g.phase === 'drop' || g.phase === 'echo';
+  const tick = falling ? path.length - 1 : Math.min(g.t, path.length - 1);
+  const point = path[tick] ?? [0, 0, 0, 0];
+  const r = Math.min(w / 9, h / 7.7);
+  const down = falling ? clamp(g.t / 26) ** 2 : 0;
+  const mx = x + w * 0.45 + r * clamp(point[3] + windowAt(g.set, tick), -3, 3) * (1 - down);
+  const my = y + h * 0.26 + down * h * 0.25;
+  const hx = x + w * 0.41 + r * point[2] * 0.6,
+    hy = y + h * 0.91;
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  cast.fox(c, x + w * 0.45, y + 0.51 * h, r, 1 - down, lit);
+  cast.rod(c, mx, my, hx, hy, r);
+  if (!down || g.t < 36 || !g.copy?.caught) cast.moon(c, mx, my, r * (1 - 0.58 * down), point[3] * 0.1, lit);
+  c.globalAlpha = 0.8;
+  cast.hand(c, hx, hy, r * 1.55, -0.11, lit);
+  cast.hand(c, x + w * 0.68, y + h * 0.81, r * 1.12, 0.16, lit);
+  c.restore();
+}

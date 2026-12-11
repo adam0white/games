@@ -1,0 +1,638 @@
+// Mutating, JSON-serializable rules. Jobs are numbered 1..9 throughout.
+// Work is measured in company seconds. Only the host knows about wall time.
+import { quality as takeQuality } from './take.js';
+import { cost, bulkCost, maxBuy, share } from '../kit/econ.js';
+import { grade, relief, toward } from '../kit/curve.js';
+import { BEAT, jobs, rehearsal, practice, publish, helper, recordBoost, milestones, measured } from './econ.js';
+
+export const VERSION = '0.1.0';
+const gear = {
+  wicks: { base: 300, ratio: 2.4, power: 0.45 },
+  cloth: { base: 620, ratio: 2.6, power: 0.7 },
+  seats: { base: 1080, ratio: 2.8, power: 1 },
+};
+const items = Object.keys(gear);
+const licenses = { wicks: 2, cloth: 2, seats: 2, encore: 4, tour: 5 };
+const layers = ['encore', 'tour', 'school'];
+export const venues = ['loft', 'square'];
+const limits = [760, 6500, 18500];
+const later = [31000, 260000, 126000];
+const scale = [1.5, 1.6, 5.6];
+const OPEN = 6;
+// Allow frame accumulation error at spending, level and order boundaries.
+const budget = (amount) => amount * (1 + 1e-10);
+// Intervals must be representable to a microsecond. Never truncate away earnings.
+const validSeconds = (seconds) =>
+  Number.isFinite(seconds) && seconds > 0 && Number.isSafeInteger(Math.ceil(seconds * 1e6));
+const cycle = () => ({ gross: 0, age: 0, peak: 0 });
+const levels = () => ({ wicks: 0, cloth: 0, seats: 0 });
+const unit = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
+const isJob = (n) => Number.isInteger(n) && n >= 1 && n <= jobs.length;
+
+export function create(seed = 1, solo = false) {
+  return {
+    version: VERSION,
+    solo,
+    venue: 'kitchen',
+    classes: [],
+    seed: seed >>> 0,
+    work: 0,
+    pulse: 0,
+    lifetime: 0,
+    echoes: 0,
+    gear: levels(),
+    lasting: levels(),
+    stars: 0,
+    bands: jobs.map(() => 0),
+    auto: {},
+    paused: {},
+    orders: {},
+    encore: cycle(),
+    tour: cycle(),
+    school: cycle(),
+    applause: 0,
+    bookings: 0,
+    encores: 0,
+    tours: 0,
+    schools: 0,
+    apprentices: 0,
+    places: levels(),
+    variations: 0,
+    spread: 1,
+    familiarity: 1,
+    guest: 0,
+    job: 1,
+    completed: 0,
+    reveals: [],
+    seen: 0,
+    focus: 1,
+    jobs: jobs.map(({ job }) => ({
+      job,
+      take: null,
+      best: 0,
+      takes: [],
+      attempts: 0,
+      last: null,
+      rehearsal: rehearsal(job),
+    })),
+  };
+}
+
+function factors(s) {
+  let equipment = 1,
+    quality = 0,
+    records = 1;
+  for (const item of items) {
+    equipment += gear[item].power * (s.gear[item] + s.lasting[item]) * (1 + 0.28 * s.places[item]);
+  }
+  for (const j of s.jobs) {
+    if (!j.take) break;
+    quality += j.take.quality;
+    records += recordBoost(j.rehearsal.record);
+  }
+  return {
+    equipment,
+    takes: s.completed ? 2 ** quality : 0,
+    records,
+    applause: 1 + 2 * share(s.applause, 3),
+    bookings: 1 + 4 * share(s.bookings, 5),
+    spread: s.spread,
+    familiarity: s.familiarity,
+    guest: 1 + 0.1 * s.guest,
+  };
+}
+const product = (f) => Object.values(f).reduce((a, b) => a * b, 1);
+const rate = (s) => product(factors(s));
+
+function audience(s) {
+  // Twenty towns after the answer. At forty, a larger audience also knows
+  // the old variation. Sample at company beats so frame splits never matter.
+  if (s.completed >= 7) s.spread = toward(1, 2.5, grade(s.lifetime, 1e12));
+  if (s.job >= 8) s.familiarity = toward(1, 0.16, relief(grade(s.lifetime, 1e10), { over: 1 + s.variations }));
+}
+const priceVariation = (s) => cost(1e6, 4, s.variations);
+const priceLasting = (s, item) => 2 + 2 * s.lasting[item];
+
+function buy(s, item, count) {
+  if (!items.includes(item)) return false;
+  const { base, ratio } = gear[item];
+  const n = count === 'max' ? maxBuy(base, ratio, s.gear[item], budget(s.echoes)) : count;
+  if (!Number.isSafeInteger(n) || n < 1) return false;
+  const price = bulkCost(base, ratio, s.gear[item], n);
+  if (budget(s.echoes) < price) return false;
+  s.echoes = Math.max(0, s.echoes - price);
+  s.gear[item] += n;
+  return true;
+}
+
+// The price of the nth award and its cumulative payout are inverse to the
+// integer level search. Spending cannot reduce gross receipts for a reset.
+function base(s, target) {
+  const i = layers.indexOf(target);
+  if (!s.apprentices) return s.solo ? [760, 2310, 4250][i] : limits[i];
+  return (i === 2 && s.apprentices >= 13 ? 75000 : later[i]) * scale[i] ** (s.apprentices - (i === 2 ? 5 : 4));
+}
+function threshold(target, b, n) {
+  switch (target) {
+    case 'encore':
+      return b * n ** 2;
+    case 'tour':
+      return b * n ** 3;
+    case 'school':
+      return b * scale[2] ** (n - 1);
+    case 'open':
+      return b * (2 ** n - 1);
+  }
+}
+function level(target, b, amount) {
+  amount = budget(amount);
+  const x = amount / b;
+  let n =
+    target === 'encore'
+      ? Math.floor(Math.sqrt(x))
+      : target === 'tour'
+        ? Math.floor(Math.cbrt(x))
+        : target === 'school'
+          ? x < 1
+            ? 0
+            : Math.floor(Math.log(x) / Math.log(scale[2])) + 1
+          : Math.floor(Math.log2(1 + x));
+  if (n && threshold(target, b, n) > amount) n--;
+  if (threshold(target, b, n + 1) <= amount) n++;
+  return n;
+}
+function award(s, target, n) {
+  if (!n) return 0;
+  if (target === 'tour') return (n * (n + 1)) / 2;
+  if (target === 'school' && !s.apprentices) return 5;
+  return n;
+}
+function ready(s, target, job) {
+  switch (target) {
+    case 'encore':
+      return s.completed >= 1;
+    case 'tour':
+      return s.completed >= (s.solo ? 1 : 2) && s.applause > 0;
+    case 'school':
+      return s.completed >= (s.solo ? 1 : 3) && s.bookings > 0;
+    case 'open':
+      return s.apprentices > 0 && job <= s.completed;
+  }
+}
+const perMinute = (gain, age) => (age > 0 ? (60 * gain) / age : 0);
+
+// Freeze the current production rate. Compare cashing out now with each
+// future threshold, including elapsed time. Marginal cost per reward rises
+// in all four schedules, so stop at the first decline.
+function forecast(s, target, speed, job) {
+  const open = target === 'open';
+  const c = open ? s.jobs[job - 1].rehearsal : s[target];
+  const gross = open ? c.points : c.gross,
+    b = open ? OPEN : base(s, target);
+  const n = level(target, b, gross);
+  const at = (k) => {
+    const gain = award(s, target, k);
+    const amount = k === n ? gross : threshold(target, b, k);
+    const seconds = k === n ? 0 : speed > 0 ? (amount - gross) / speed : null;
+    return { amount, gain, seconds, perMinute: seconds === null ? null : perMinute(gain, c.age + seconds) };
+  };
+  const now = at(n),
+    next = at(n + 1);
+  let peak = now.gain && budget(now.perMinute) >= next.perMinute ? now : next;
+  if (speed > 0 && peak === next) {
+    for (let k = n + 2; ; k++) {
+      const candidate = at(k);
+      if (candidate.perMinute <= budget(peak.perMinute)) break;
+      peak = candidate;
+    }
+  }
+  const eligible = ready(s, target, job);
+  return {
+    ready: eligible,
+    canReset: eligible && now.gain > 0,
+    now,
+    next,
+    peak,
+    bestPerMinute: Math.max(c.peak, now.perMinute),
+  };
+}
+
+function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue, specialty = s.focus) {
+  if (target === 'tour' && !venues.includes(venue)) return false;
+  if (target === 'school' && (!isJob(specialty) || specialty > s.completed)) return false;
+  if (!ready(s, target, job)) return false;
+  if (target === 'open') {
+    const j = s.jobs[job - 1],
+      amount = level('open', OPEN, j.rehearsal.points);
+    if (!amount) return false;
+    publish(j, amount);
+    return true;
+  }
+  const gain = award(s, target, level(target, base(s, target), s[target].gross));
+  if (!gain) return false;
+  s[target + 's']++;
+  s.echoes = 0;
+  s.gear = levels();
+  s.encore = cycle();
+  if (target === 'encore') {
+    s.applause += gain;
+    s.job = Math.max(s.job, 2);
+  } else {
+    s.applause = 0;
+    s.tour = cycle();
+    if (target === 'tour') {
+      if (s.solo) s.auto.encore = s.auto.tour = true;
+      s.venue = venue;
+      s.bookings += gain;
+      s.job = Math.max(s.job, 3);
+    } else {
+      s.bookings = 0;
+      s.school = cycle();
+      s.classes.push({ job: specialty, size: gain });
+      s.apprentices += gain;
+      for (const j of jobs) if (j.school && s.apprentices >= j.school) s.job = j.job;
+      audience(s);
+    }
+  }
+  return true;
+}
+
+function order(s, a) {
+  const { target, job, when, value } = a;
+  if (target === 'open') {
+    if (!isJob(job) || !ready(s, target, job)) return false;
+  } else if (target === 'school') {
+    if (!s.schools) return false;
+  } else if (!['encore', 'tour'].includes(target) || !s.auto[target]) return false;
+  const key = target === 'open' ? 'open' + job : target;
+  if (when === 'off') {
+    delete s.orders[key];
+    return true;
+  }
+  if (!['peak', 'gain', 'fall'].includes(when)) return false;
+  if (when === 'gain' && (!Number.isSafeInteger(value) || value < 1)) return false;
+  if (when === 'fall' && (!unit(value) || !value)) return false;
+  s.orders[key] = { when, value: when === 'peak' ? 1 : value };
+  return true;
+}
+
+function settle(s, target, c, speed, job) {
+  const open = target === 'open',
+    rule = s.orders[open ? 'open' + job : target];
+  const gross = open ? c.points : c.gross;
+  const gain = award(s, target, level(target, open ? OPEN : base(s, target), gross));
+  if (!gain || !ready(s, target, job)) return false;
+  const rpm = perMinute(gain, c.age);
+  c.peak = Math.max(c.peak, rpm);
+  if (!rule) return false;
+  if (rule.when === 'gain' && gain < rule.value) return false;
+  if (rule.when === 'fall' && rpm > budget(c.peak * rule.value)) return false;
+  if (rule.when === 'peak' && forecast(s, target, speed, job).peak.gain > gain) return false;
+  return reset(s, target, job);
+}
+
+function closeBeat(s, onPurchase) {
+  audience(s);
+  if (s.apprentices) {
+    for (const j of s.jobs) {
+      if (!j.take) break;
+      const r = j.rehearsal;
+      settle(s, 'open', r, measured(r.helper), j.job);
+    }
+  }
+  const speed = rate(s);
+  if (
+    settle(s, 'school', s.school, speed) ||
+    settle(s, 'tour', s.tour, speed) ||
+    settle(s, 'encore', s.encore, speed)
+  )
+    return;
+  for (const item of items)
+    if (s.auto[item] && !s.paused[item] && buy(s, item, 'max')) onPurchase?.(item, s.gear[item]);
+}
+
+function advance(s, seconds, onPurchase) {
+  if (!validSeconds(seconds) || !s.completed) return s;
+  while (seconds > 0) {
+    const remaining = BEAT - s.pulse;
+    const closes = seconds >= remaining - 1e-8;
+    const dt = closes ? remaining : seconds;
+    const speed = rate(s),
+      income = dt * speed;
+    s.work += dt;
+    s.pulse += dt;
+    s.echoes += income;
+    s.lifetime += income;
+    for (const name of layers) {
+      s[name].age += dt;
+      s[name].gross += income;
+    }
+    if (s.apprentices) {
+      for (const j of s.jobs) {
+        if (!j.take) break;
+        practice(j, s.seed, dt, 0);
+      }
+    }
+    seconds -= dt;
+    if (closes) {
+      if (seconds < 1e-8) seconds = 0;
+      s.pulse = 0;
+      closeBeat(s, onPurchase);
+    }
+  }
+  return s;
+}
+export const step = (s, seconds) => advance(s, seconds);
+export const offline = (s, seconds, onPurchase) => advance(s, seconds, onPurchase);
+
+function scored({ parts, style }) {
+  return (
+    Array.isArray(parts) &&
+    [2, 3].includes(parts.length) &&
+    Array.from(parts).every(unit) &&
+    Array.isArray(style) &&
+    style.length >= 1 &&
+    style.length <= 4 &&
+    Array.from(style).every((x) => Number.isFinite(x) && Math.abs(x) <= 1)
+  );
+}
+
+function record(s, a) {
+  const { job, parts, style } = a;
+  if (!isJob(job) || job > Math.min(s.job, s.completed + 1) || !scored(a)) return false;
+  const j = s.jobs[job - 1];
+  const low = Math.min(...parts);
+  const taught = s.solo && !s.completed && job === 1 && a.taught === true;
+  const quality = low || taught ? takeQuality(parts) : 0;
+  const take = { id: ++j.attempts, parts: [...parts], style: [...style], quality };
+  j.last = take;
+  if (!quality && !taught) return true; // A valid scored miss. Never replace a take or start the next job.
+  j.takes.push(take);
+  j.best = Math.max(quality, j.best);
+  if (!j.take) {
+    j.take = take;
+    s.completed = job;
+    s.focus = job;
+    s.reveals.push(job);
+    audience(s);
+  }
+  // Keep the original, best, in-use and newest takes even after many retries.
+  if (j.takes.length > 8) {
+    const best = j.takes.find((t) => t.quality === j.best);
+    j.takes.splice(
+      j.takes.findIndex((t) => t !== j.takes[0] && t !== best && t.id !== j.take.id),
+      1
+    );
+  }
+  return true;
+}
+
+function spend(s, item) {
+  if (!Object.hasOwn(licenses, item) || s.auto[item] || s.stars < licenses[item]) return false;
+  if (layers.includes(item) && !s.tours) return false;
+  s.stars -= licenses[item];
+  s.auto[item] = true;
+  return true;
+}
+
+// Invalid actions return false and leave the previous show intact.
+// The hand game supplies score parts. It must give a missed requirement zero.
+export function act(s, a) {
+  if (!a || typeof a !== 'object') return false;
+  const { job, item, trick, band } = a;
+  const j = isJob(job) && s.jobs[job - 1];
+  const type = a.type ?? (a.parts ? 'take' : a.banked != null ? 'production' : trick != null ? 'trick' : '');
+  switch (type) {
+    case 'take':
+      return record(s, a);
+    case 'assign': {
+      const take = j && j.takes.find((t) => t.id === a.id);
+      if (!take) return false;
+      j.take = take;
+      return true;
+    }
+    case 'reveal':
+      if (!isJob(job) || job !== s.reveals[0]) return false;
+      s.seen = s.reveals.shift();
+      return true;
+    case 'production': {
+      if (
+        !j?.take ||
+        !validSeconds(a.seconds) ||
+        !Number.isFinite(a.banked) ||
+        a.banked < 0 ||
+        a.banked > 1e6 ||
+        !Number.isSafeInteger(a.streak) ||
+        a.streak < 0
+      )
+        return false;
+      const r = j.rehearsal;
+      const classes = s.classes.filter((c) => c.job === job).length;
+      const points = a.banked * (1 + 0.15 * r.level) * (1 + 0.1 * classes);
+      r.points += points;
+      r.level = milestones.filter((x) => r.points >= x).length;
+      r.you.beats += a.seconds / BEAT;
+      r.you.points += points;
+      r.bestStreak = Math.max(r.bestStreak, a.streak);
+      s.focus = job;
+      return true;
+    }
+    case 'strategy':
+      if (!j?.take || !s.schools || !jobs[job - 1].moves.includes(a.move)) return false;
+      j.rehearsal.move = a.move;
+      s.focus = job;
+      return true;
+    case 'buy':
+      return buy(s, item, a.count ?? 1);
+    case 'encore':
+    case 'tour':
+    case 'school':
+      return reset(s, type, job, a.venue, a.specialty);
+    case 'open':
+      return isJob(job) && reset(s, type, job);
+    case 'place': {
+      if (!s.apprentices || !a.places) return false;
+      const places = levels();
+      let total = 0;
+      for (const key of items) {
+        const n = a.places[key] ?? 0;
+        if (!Number.isSafeInteger(n) || n < 0) return false;
+        places[key] = n;
+        total += n;
+      }
+      if (total > s.apprentices) return false;
+      s.places = places;
+      return true;
+    }
+    case 'trick': {
+      if (
+        (s.solo ? !s.encores : s.completed < 2) ||
+        !isJob(trick) ||
+        trick > s.completed ||
+        !Number.isInteger(band) ||
+        band < 1 ||
+        band > 3
+      )
+        return false;
+      const old = s.bands[trick - 1];
+      const prizes = [0, 3, 6, 10];
+      if (band <= old) return false;
+      s.stars += prizes[band] - prizes[old];
+      s.bands[trick - 1] = band;
+      return true;
+    }
+    case 'license':
+      return spend(s, item);
+    case 'buyer':
+      if (!items.includes(item) || !s.auto[item] || typeof a.enabled !== 'boolean') return false;
+      s.paused[item] = !a.enabled;
+      return true;
+    case 'lasting': {
+      if (!items.includes(item) || s.stars < priceLasting(s, item)) return false;
+      s.stars -= priceLasting(s, item);
+      s.lasting[item]++;
+      return true;
+    }
+    case 'order':
+      return order(s, a);
+    case 'variation':
+      if (s.job < 8 || budget(s.echoes) < priceVariation(s)) return false;
+      s.echoes = Math.max(0, s.echoes - priceVariation(s));
+      s.variations++;
+      audience(s);
+      return true;
+    case 'guest':
+      if (!s.schools || !unit(a.strength)) return false;
+      s.guest = a.strength;
+      return true;
+    default:
+      return false;
+  }
+}
+
+export function view(s) {
+  const multipliers = factors(s),
+    perSecond = product(multipliers);
+  const forecasts = Object.fromEntries(layers.map((t) => [t, forecast(s, t, perSecond)]));
+  const shop = {};
+  for (const key of items) {
+    const { base, ratio } = gear[key];
+    shop[key] = {
+      price: cost(base, ratio, s.gear[key]),
+      max: maxBuy(base, ratio, s.gear[key], budget(s.echoes)),
+      lasting: priceLasting(s, key),
+      power: gear[key].power * (1 + 0.28 * s.places[key]),
+    };
+  }
+  const flags = {
+    knock: s.completed > 0,
+    copy: budget(s.lifetime) >= 85,
+    counter: budget(s.lifetime) >= 180,
+    forecast: budget(s.lifetime) >= limits[0] * 0.75,
+    tricks: s.solo ? s.encores > 0 : s.completed >= 2,
+    orders: s.tours > 0,
+    rehearsals: s.schools > 0,
+    ending: s.completed >= 7,
+    dawn: s.completed === 9,
+  };
+  const snapshot = structuredClone(s);
+  for (const j of snapshot.jobs) {
+    const { id, audience, efficiency, school, moves } = jobs[j.job - 1];
+    const r = j.rehearsal;
+    Object.assign(j, {
+      id,
+      audience,
+      efficiency,
+      school,
+      output: helper(j),
+      unlocked: j.job <= s.job,
+      playable: j.job <= Math.min(s.job, s.completed + 1),
+      requires: j.job === 1 ? null : j.job === 2 ? 'encore' : j.job === 3 ? 'tour' : 'school',
+    });
+    Object.assign(r, {
+      moves: [...moves],
+      milestones: [...milestones],
+      boost: recordBoost(r.record),
+      playedRate: measured(r.you),
+      helperRate: measured(r.helper),
+      forecast: forecast(s, 'open', measured(r.helper), j.job),
+    });
+  }
+  return {
+    ...snapshot,
+    flags,
+    forecasts,
+    shop,
+    licenses: { ...licenses },
+    perSecond,
+    multipliers,
+    nextVariation: priceVariation(s),
+    beatSeconds: BEAT,
+    unplaced: s.apprentices - Object.values(s.places).reduce((a, b) => a + b, 0),
+  };
+}
+
+// The host owns storage. Accept a decoded JSON save, never the derived view.
+// Use the initial state's shape for fixed counters and each stage's stocks.
+function matches(value, example) {
+  if (typeof example === 'boolean') return typeof value === 'boolean';
+  if (typeof example === 'number')
+    return Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
+  if (typeof example === 'string') return typeof value === 'string';
+  if (example === null) return true;
+  if (!value || typeof value !== 'object' || Array.isArray(example) !== Array.isArray(value)) return false;
+  if (Array.isArray(example) && example.length && example.length !== value.length) return false;
+  return Object.keys(example).every((key) => matches(value[key], example[key]));
+}
+
+export function restore(raw, seed = 1) {
+  const fresh = create(seed, raw?.solo === true);
+  if (
+    raw?.version !== VERSION ||
+    !matches(raw, fresh) ||
+    raw.flags ||
+    !isJob(raw.job) ||
+    !isJob(raw.focus) ||
+    !Number.isInteger(raw.completed) ||
+    raw.completed > raw.job ||
+    !Number.isInteger(raw.seen) ||
+    raw.seen > raw.completed ||
+    raw.pulse >= BEAT ||
+    raw.reveals.length !== raw.completed - raw.seen ||
+    raw.reveals.some((n, i) => n !== raw.seen + i + 1) ||
+    !['kitchen', ...venues].includes(raw.venue) ||
+    raw.classes.length !== raw.schools ||
+    raw.classes.some((c) => !isJob(c?.job) || c.job > raw.completed || !Number.isInteger(c.size) || c.size < 1) ||
+    raw.classes.reduce((n, c) => n + c.size, 0) !== raw.apprentices ||
+    raw.apprentices > 100 ||
+    !Number.isInteger(raw.apprentices) ||
+    items.some((key) => raw.gear[key] > 100 || raw.lasting[key] > 100) ||
+    raw.variations > 100 ||
+    raw.bands.some((n) => !Number.isInteger(n) || n > 3)
+  )
+    return fresh;
+  for (const [i, j] of raw.jobs.entries()) {
+    const r = j.rehearsal;
+    if (
+      j.job !== i + 1 ||
+      !jobs[i].moves.includes(r.move) ||
+      r.live >= BEAT ||
+      r.idle >= BEAT ||
+      !unit(j.best) ||
+      j.takes.length > 8 ||
+      Boolean(j.take) !== i < raw.completed ||
+      (j.take && !j.takes.some((t) => t?.id === j.take.id))
+    )
+      return fresh;
+    for (const t of [j.take, j.last, ...j.takes]) {
+      if (t !== null && (!scored(t) || !unit(t.quality) || !Number.isSafeInteger(t.id))) return fresh;
+    }
+    if (j.takes.includes(null)) return fresh;
+  }
+  const state = structuredClone(raw);
+  for (const [key, rule] of Object.entries(raw.orders)) {
+    const open = key.startsWith('open');
+    if (!rule || !order(state, { target: open ? 'open' : key, job: +key.slice(4), ...rule })) return fresh;
+  }
+  return state;
+}
