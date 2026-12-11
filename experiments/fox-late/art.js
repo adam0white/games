@@ -7,9 +7,9 @@ import {
   Hz,
   clamp,
   frame,
-  clues,
+  pieces,
+  filmTime,
   position,
-  choices,
   moon,
   wobble,
   promotion,
@@ -25,7 +25,6 @@ const ink = '#10172b',
   gold = '#ffc469',
   mint = '#80f4d1',
   ivory = '#fff2bc',
-  teal = '#295571',
   tau = 2 * Math.PI;
 const mix = (a, b, f) => a + (b - a) * f;
 const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
@@ -33,7 +32,7 @@ const hash = (i) => {
   const n = Math.sin(i * 35.47 + 1.63) * 43216.28;
   return n - Math.floor(n);
 };
-let c, W, H, small, reduced, clock, count, grain;
+let c, W, H, small, reduced, clock, grain;
 // Retain one raster per visible layer, replacing it on size or set changes.
 // Paint small repeated groups once and copy them as a unit during a wave.
 const layers = new Map();
@@ -534,39 +533,53 @@ function street(s, w, h, mini = false) {
     });
   c.globalAlpha = 1;
   if (mini) return;
-  const v = guide(s, w, h, count);
+  const v = guide(s, w, h);
   if (!v) return;
-  const size = Math.max(24, Math.min(37, h * 0.065));
-  const color = v.fill === 1 ? mint : gold;
-  const track = [v.x, v.y, v.x, v.end];
-  path(track, black, size * 1.62);
-  path(track, '#36425b', size * 1.41);
-  const pulse = (s.practice / Hz) % 2;
-  for (let i = 1; i <= v.notches; i++) {
-    const progress = i / (v.notches + 1);
-    const lead = s.lesson && !s.drag && !reduced ? clamp(1 - Math.abs(progress - pulse / 1.4) * 6) : 0;
-    disk(v.x, mix(v.y, v.end, progress), 2.8 + 3.5 * lead, lead > 0 ? mint : ivory);
+  const size = clamp(h * 0.042, 17, 27);
+  const half = Math.min(w * 0.102, 90);
+  // Preview the next section with a quiet, open stripe. Only the active
+  // section has a beam and a falling light.
+  if (v.next) {
+    const { x, y } = v.next;
+    path([x - half, y, x + half, y], black, 8);
+    path([x - half, y, x + half, y], '#fcdeb7a8', 2);
+    const side = Math.abs(x - v.x) < 1 ? (x > w / 2 ? -1 : 1) * (small ? 52 : 68) : 0;
+    tag(T.nextCall, x + side, y + (y < h * 0.7 ? -19 : 18), '#e7c59d', small ? 12 : 14);
   }
-  // The ends remain visible under the full grip at the crossing.
-  const half = Math.min(size + 15, v.x - 7, w - v.x - 7);
-  const stripe = [v.x - half, v.end, v.x + half, v.end];
-  path(stripe, black, 13);
-  path(stripe, mint, 6);
+  const { x: px, y: start, end, light } = v;
+  const cue = v.word === T.sweep;
+  const hue = cue ? mint : gold;
+  path([px, v.top, px, end], '#0b1227bc', 9);
+  path([px, v.top, px, end], '#f0be7966', 2);
+  path([px, start, px, end], '#0c1428d9', size * 1.7);
+  path([px, v.top, px, light], '#ffdb9066', 4);
+  for (let i = 0; i < 3; i++) {
+    const dy = mix(start, end, (i + 0.65) / 3.8);
+    path([px - 8, dy - 4, px, dy + 3, px + 8, dy - 4], cue ? mint : ivory, 3);
+  }
+  const stripe = [px - half, end, px + half, end];
+  path(stripe, black, 15);
+  path(stripe, hue, 6);
+  for (const edge of [-half, half]) disk(px + edge, end, 5, ivory);
+  const dy = v.start;
+  path([px, dy - 10, px + 9, dy, px, dy + 10, px - 9, dy, px, dy - 10], black, 7);
+  path([px, dy - 10, px + 9, dy, px, dy + 10, px - 9, dy, px, dy - 10], gold, 3);
+  wash(px, light, size * 2.6, cue ? '#6dffd998' : '#ffb33fbf', '#ffbd5000');
+  disk(px, light, size * 0.49, black);
+  disk(px, light, size * 0.37, hue);
+  glint(px, light, size * 0.56);
+  tag(v.word, px + (px > w / 2 ? -1 : 1) * (small ? 53 : 78), start + size, hue, small ? 13 : 17);
   const hand = s.drag;
   if (hand) {
     path([hand.x0 * w, hand.y0 * h, hand.x * w, hand.y * h], '#fff3cca0', 5);
     ring(hand.x * w, hand.y * h, 12, ivory, 2);
+    if (s.lesson && hand.sent) tag(T.lift, hand.x * w, clamp(hand.y * h - 44, 18, h - 18), mint);
+  } else if (s.lesson) {
+    // Demonstrate a single uninterrupted sweep. The arrow stays in reduced motion.
+    const py = reduced ? start : mix(start, end + 16, clamp((light - start) / (end - start)) * 1.02);
+    ring(px, py, 15, black, 5);
+    ring(px, py, 15, ivory, 2);
   }
-  const py = s.lesson && hand?.started ? clamp(hand.y * h, v.y, v.end) : v.light;
-  handle(v.x, py, size, v.word, s.lesson && !hand ? gold : color, v.fill);
-  if (py < v.end - size - 19) path([v.x - 8, py + size + 7, v.x, py + size + 15, v.x + 8, py + size + 7], ivory, 3);
-}
-
-function handle(x, y, r, caption, color, fill = 1) {
-  disk(x, y, r + 5, black);
-  disk(x, y, r, color);
-  ring(x, y, r + 3, ivory, 2.5, tau * fill);
-  label(caption, x, y, black, Math.min(16, r * 0.54));
 }
 
 function clothStage(w, h, id, t, hand, mini) {
@@ -593,9 +606,8 @@ function clothStage(w, h, id, t, hand, mini) {
   roofs(w, h, h * 0.29, back, 40 + id, false, shift);
   roofs(w, h, h * 0.2, ink, id + 2, true, -shift);
 }
-// The nine story pictures appear in the same phase window as the scored cut.
-// Let each town reach the picture independently, even while it is a ghost.
-function cluePicture(index, x, y, r, beat, alpha) {
+// The same paper shape appears on the incoming moon and in the collected row.
+function storyPicture(index, x, y, r, beat, alpha) {
   at(x, y, r);
   c.globalAlpha *= alpha;
   const pulse = 0.51 + 0.49 * Math.cos(beat * 54);
@@ -644,181 +656,117 @@ function moonPose(s, f, w, h) {
   const [dx, dy] = wobble(s.hand, f.beat * 4);
   return { x: w * (0.5 + 0.115 * Math.sin(a + 0.6) + 0.025 * dx), y: h * (0.27 + 0.12 * Math.sin(a * 2) + 0.044 * dy) };
 }
-function cast(s, film, w, h, t, ghost = false, mini = false) {
+function cast(s, film, w, h, t, piece) {
   const f = frame(s, film, t),
-    hnd = hands[s.hand],
     a = f.beat * tau;
-  const size = Math.min(0.085 * w, h * 0.147);
-  const rx = f.x * w,
-    ry = f.y * h;
-  const flip = f.vx < 0 ? -1 : 1;
-  const peck = hnd.bird.peckGaps;
-  let phase = (((f.beat * 8) % 4) + 4) % 4;
-  const flap = Math.sin((tau * phase) / peck[Math.floor(phase)]);
+  const size = Math.min(w * 0.113, h * 0.169);
   const { x: mx, y: my } = moonPose(s, f, w, h);
-  const i = s.lesson ? s.practiceIndex : Math.min(s.cuts.length, 8);
-  const gap = f.beat - clues[i],
-    delta = Math.abs(gap - Math.round(gap));
-  const on = clamp(1 - (delta - (s.pace === 'gentler' ? 0.108 : 0.081)) / 0.021);
-  if (ghost) c.globalAlpha = 0.42;
-  const radius = size * 0.73;
+  const radius = size * 0.64;
   path([mx, my, mx - radius * 0.08, my + 5 * radius], ink, radius * 0.1);
-  const orbImage = layer(mini ? 'smallMoon' : 'liveMoon', s.cuts.length, radius * 4.5, radius * 4.5, () =>
-    orb(radius * 2.25, radius * 2.25, radius, 0.54 + Math.min(9, s.cuts.length) * 0.047)
+  const image = layer(film === s.live ? 'liveMoon' : 'smallMoon', s.hits, radius * 4.5, radius * 4.5, () =>
+    orb(radius * 2.25, radius * 2.25, radius, 0.54 + s.hits * 0.047)
   );
-  c.drawImage(orbImage, mx - 2.25 * radius, my - 2.25 * radius, radius * 4.5, radius * 4.5);
-  const pecking = i === 1 ? on : 0;
-  const bx = mix(1.12 + Math.cos(a * 3) * hnd.bird.swing * 0.57, 0.92, pecking);
-  const by = mix(0.5 + flap * 0.36, 0.24, pecking);
-  at(mx + size * bx, my - size * by);
+  c.drawImage(image, mx - 2.25 * radius, my - 2.25 * radius, radius * 4.5, radius * 4.5);
+  const gaps = hands[s.hand].bird.peckGaps;
+  const phase = (((f.beat * 8) % 4) + 4) % 4;
+  const flap = Math.sin((tau * phase) / gaps[Math.floor(phase)]);
+  at(mx + size * (1.2 + 0.4 * Math.cos(a * 3)), my - size * (0.4 + 0.24 * flap));
   c.scale(-1, 1);
-  bird(0, 0, size * 0.33, 0.62 * flap);
+  bird(0, 0, size * 0.32, 0.62 * flap);
   pop();
-  if (on > 0) cluePicture(i, mx, my, size * 0.73, f.beat, on);
-  at(rx, ry);
-  c.scale(flip, 1);
-  fox(0, 0, size, -0.22 + 0.075 * Math.sin(a * 7), ghost ? teal : ink, ghost ? mint : ember, true);
+  if (piece !== null) storyPicture(piece, mx, my, radius, f.beat, 1);
+  at(f.x * w, f.y * h);
+  // A cut-paper puppet turns edge-on at each end of its run. Keep the
+  // leading point fixed so a turn never jumps by a whole body length.
+  const turn = clamp(f.vx / 0.047, -1, 1);
+  const room = (turn < 0 ? w * (1 - f.x) : w * f.x) / (3.13 * size);
+  c.scale(clamp(turn, -room, room), 1);
+  fox(0, 0, size, -0.16 + 0.075 * Math.sin(a * 7), ink, ember, true);
   pop();
-  c.globalAlpha = 1;
-  const color = ghost ? mint : ivory;
-  const vx = f.vx * w * 0.43,
-    vy = f.vy * h * 0.43;
-  path([rx, ry, rx + vx, ry + vy], black, mini ? 3 : 5);
-  path([rx, ry, rx + vx, ry + vy], color, mini ? 1.5 : 2.5);
-  at(rx + vx, ry + vy, mini ? 0.58 : 1, Math.atan2(vy, vx));
-  path([7, 0, -5, -5, -3, 0, -5, 5], color);
-  pop();
-  disk(rx, ry, mini ? 4 : 7, black);
-  disk(rx, ry, mini ? 2.5 : 4, color);
-  if (ghost) ring(rx, ry, 12, mint, 2);
 }
-function mark(s, w, h, mini = false) {
-  const beat = clues[s.lesson ? s.practiceIndex : Math.min(s.cuts.length, 8)];
-  const r = mini ? 8 : Math.min(29, w * 0.057),
-    pos = position(s.hand, beat);
-  for (let i = 0; i < 96; i++) {
-    const f = (i - 48) / 96,
-      p = position(s.hand, beat + f);
-    const lit = Math.abs(f) <= (s.pace === 'gentler' ? 0.108 : 0.081);
-    disk(w * p.x, h * p.y, mini ? 1.1 : lit ? 3.3 : 1.65, lit ? black : '#4825306e');
-    if (lit) disk(w * p.x, h * p.y, mini ? 0.78 : 2.1, ivory);
-  }
-  const x = w * pos.x,
-    y = h * pos.y;
-  ring(x, y, r, black, mini ? 2 : 6);
-  ring(x, y, r, ivory, mini ? 1 : 2.5);
-  glint(x, y, r * 0.42, black);
-}
-function square(s, film, w, h, t, mini, active = false) {
+function square(s, film, w, h, t, slot, goal = null) {
+  const live = film === s.live;
   clip(0, 0, w, h);
-  base(
-    mini ? 'tile' + (film.town % 2 ? 1 : 0) + (film.town < 3 ? 'relay' : '') : 'main',
-    [film.town, s.hand, s.pace, s.lesson ? s.practiceIndex : s.cuts.length],
-    w,
-    h,
-    () => {
-      clothStage(w, h, film.town, t, s.hand, mini);
-      mark(s, w, h, mini);
-    }
-  );
-  cast(s, film, w, h, t, false, mini);
-  if (!mini && s.drag) cast(s, s.drag, w, h, t, true);
-  if (!mini && !s.lesson && s.feedback?.kind === 'glass') {
-    const age = t - s.feedback.at;
-    if (age < 1.34) {
-      const old = moonPose(s, s.cuts.at(-1).exit, w, h);
-      c.globalAlpha = clamp(1 - age * 0.75);
-      for (let j = 0; j < 10; j++) {
-        at(old.x, old.y, h * 0.37, j * 0.628);
-        path([0, 0, 0.21, 0.06, 0.25, 0.04, 0.3, 0.09, 0.67 + hash(j) * 0.44, 0.02], ivory, 0.011);
-        path([0.3, 0.09, 0.42, 0.21, 0.43, 0.38], ivory, 0.005);
-        pop();
-      }
-      c.globalAlpha = 1;
-    }
+  base(slot, [film.town, s.hand], w, h, () => clothStage(w, h, film.town, t, s.hand, !live));
+  const i = s.cuts.length;
+  const latest = s.cuts.at(-1);
+  const piece = live ? (latest?.hit ? i - 1 : null) : goal ? i : null;
+  cast(s, film, w, h, t, piece);
+  if (goal) {
+    const p = position(s.hand, s.offer.beat);
+    const x = w * p.x,
+      y = h * p.y;
+    const r = clamp(w * 0.051, 12, 20);
+    const ready = goal.word === T.tap;
+    const hue = ready ? mint : gold;
+    disk(x, y, r, black);
+    glint(x, y, r * 0.63, hue);
+    ring(x, y, r, hue, 2);
+    const left = s.offer.at - t;
+    ring(x, y, r + 3 + 12 * clamp(left / 2), black, 4);
+    ring(x, y, r + 3 + 12 * clamp(left / 2), hue, 2);
+    tag(goal.word, w / 2, h - 18, hue, small ? 13 : 17);
   }
-  // Draw the destination and both nose dots above every puppet.
-  if (!mini) {
-    const goal = position(s.hand, clues[s.lesson ? s.practiceIndex : Math.min(s.cuts.length, 8)]);
-    ring(goal.x * w, goal.y * h, 21, black, 5);
-    ring(goal.x * w, goal.y * h, 21, ivory, 2.5);
-    for (const who of [film, s.drag]) {
-      if (!who) continue;
-      const nose = frame(s, who, t);
-      const px = nose.x * w,
-        py = nose.y * h;
-      if (who === film) {
-        disk(px, py, 8, black);
-        disk(px, py, 5, ivory);
-      } else {
-        ring(px, py, 12, black, 7);
-        ring(px, py, 12, mint, 4);
-      }
-    }
-  }
-  const town = T.town(film.town),
-    fs = mini ? 12 : 14;
-  const text = mini ? town : T.live(town);
+  const name = T.town(film.town),
+    fs = small ? 12 : 16;
+  const title = live ? T.live(name) : name;
   c.font = '600 ' + fs + 'px system-ui';
-  const length = c.measureText(text).width + 17;
-  box(0, 0, length, fs + 12, ink);
-  label(text, 8, fs * 0.5 + 6, active ? mint : ivory, fs, 'left');
-  if (mini && s.cuts.some((cut) => cut.town === film.town)) {
-    box(0, h - 23, w, 23, black);
-    label(T.used, w / 2, h - 12, gold, 12);
-  }
+  box(0, 0, c.measureText(title).width + 17, fs + 12, ink);
+  label(title, 8, fs * 0.5 + 6, goal ? gold : ivory, fs, 'left');
   pop();
+}
+function collection(s, w, y, height) {
+  box(0, y, w, height, black);
+  const r = Math.min(height * 0.37, w * 0.036, small ? 14 : 18);
+  const gap = 2 * r + (small ? 3 : 10);
+  const x = w / 2 - 4 * gap;
+  const middle = y + height / 2 + (small ? 9 : 0);
+  for (let i = 0; i < pieces; i++) {
+    const cx = x + i * gap,
+      cut = s.cuts[i];
+    disk(cx, middle, r, cut?.hit ? ivory : '#242b43');
+    if (cut?.hit) storyPicture(i, cx, middle, r * 0.54, 0, 1);
+    else if (cut) path([cx - r / 2, middle, cx + r / 2, middle], '#ff9477', 2);
+    if (i === s.cuts.length) ring(cx, middle, r, gold, 2);
+  }
+  const line = small ? y + 11 : middle;
+  label(T.storyCount(s.hits), small ? 10 : x - r - 23, line, gold, small ? 13 : 15, small ? 'left' : 'right');
+  const last = s.cuts.at(-1);
+  const gained = last?.hit && time(s) - last.at < 2;
+  const lastName = T.pieces[s.cuts.length - 1];
+  const name = gained ? T.added(lastName) : (T.pieces[s.cuts.length] ?? T.missed(lastName));
+  label(
+    name,
+    small ? w - 10 : x + 8 * gap + r + 23,
+    line,
+    gained ? mint : ivory,
+    small ? 13 : 15,
+    small ? 'right' : 'left'
+  );
 }
 function broadcast(s, w, h, mini = false) {
-  const t = now(s);
   if (mini || s.mode !== 'play') {
-    square(s, s.live, w, h, t, mini);
+    square(s, s.live, w, h, now(s), 'main');
+    if (!mini && s.mode === 'result') collection(s, w, 0, 58);
     return;
   }
-  const v = guide(s, w, h, count);
+  const v = guide(s, w, h);
   const top = v.line;
+  const strip = small ? 58 : clamp(h * 0.095, 39, 58);
+  const t = filmTime(s);
   box(0, 0, w, h, black);
-  square(s, s.live, w, top, t, false);
-  const width = w / count;
-  for (const [j, town] of choices(s, count).entries()) {
-    const active = s.drag?.town === town;
-    at(j * width + 4, top + 6);
-    const film = active ? s.drag : { town, shift: 0 };
-    const border = active ? mint : !s.drag && j === 1 ? gold : '#996342';
-    box(-2, -2, width - 4, h - top - 5, border);
-    square(s, film, width - 8, h - top - 9, t, true, active);
-    if (!active && (s.drag || (s.lesson && j !== 1))) box(0, 0, width - 8, h - top - 9, '#090f23b3');
+  square(s, s.live, w, top - strip, t, 'main');
+  collection(s, w, top - strip, strip);
+  const width = w / 2;
+  for (const [j, film] of s.offer.films.entries()) {
+    const active = j === s.offer.side;
+    at(j * width + 5, top + 4);
+    const border = active ? (v.word === T.tap ? mint : gold) : '#795454';
+    box(-3, -3, width - 4, h - top - 3, border);
+    square(s, film, width - 10, h - top - 9, t, 'tile' + j, active ? v : null);
+    if (!active && s.lesson) box(0, 0, width - 10, h - top - 9, '#090f2385');
     pop();
   }
-  if (!s.drag) {
-    squares(s, w, top - 9, 0.5);
-    handle(v.x, v.y, small ? 26 : 33, v.word, gold);
-    const side = small ? 38 : 48;
-    path([v.x - side, v.y - 8, v.x - side - 9, v.y, v.x - side, v.y + 8], black, 4);
-    return;
-  }
-  // The grip stays under the finger. A duplicate sight line above it
-  // remains visible on a phone. The diamond tracks the matching pose.
-  const ready = v.word === T.lift,
-    hue = ready ? mint : gold;
-  const y = top - 23;
-  const left = Math.min(v.x, v.end),
-    right = Math.max(v.x, v.end);
-  const track = [left, y, right, y];
-  path(track, black, 15);
-  path(track, gold, 3);
-  disk(v.end, y, 20, black);
-  glint(v.end, y, 12, hue);
-  ring(v.x, y, 13, black, 7);
-  ring(v.x, y, 13, ready ? mint : ivory, 3);
-  const target = [v.x, v.y, v.end, v.y];
-  path(target, black, 12);
-  path(target, hue, 3);
-  disk(v.end, v.y, 20, black);
-  glint(v.end, v.y, 12, hue);
-  ring(v.x, v.y, 23, black, 7);
-  ring(v.x, v.y, 23, hue, 4);
-  tag(v.word, w / 2, top + 24, hue, 16);
 }
 // Forty footlights beneath the live show become the forty harbour
 // windows. A clean match or a new light travels along the shoreline.
@@ -1010,16 +958,17 @@ function harbour(s, w, h) {
     hatch(s, w * 0.5, h * 0.41, r);
     return;
   }
-  const v = guide(s, w, h, count);
+  const v = guide(s, w, h);
   if (!v) return;
   if (v.knocks !== undefined) {
     const r = Math.min(33, w * 0.081, h * 0.062);
     for (let i = 0; i < 3; i++) {
       const x = v.x + r * 2.65 * (i - 1);
       disk(x, v.y, r + 5, black);
+      if (i < v.knocks) disk(x, v.y, r - 3, i === 2 ? mint : gold);
       ring(x, v.y, r, '#5e4d46', 3);
       ring(x, v.y, r, i === 2 ? mint : gold, 4, tau * v.fill[i]);
-      label(T.number(i + 1), x, v.y, i < v.knocks ? gold : ivory, 21);
+      label(T.number(i + 1), x, v.y, i < v.knocks ? black : ivory, 21);
     }
     tag(v.word, w * 0.5, v.y + r + 26, v.word === T.lift ? mint : ivory, 18);
     return;
@@ -1040,6 +989,10 @@ function harbour(s, w, h) {
     ring(v.x, v.y, 20, gold, 2);
     disk(v.x, v.y, 13, gold);
   }
+  if (s.rehearsing && !reduced && !s.drag) {
+    const u = ease(s.practice / Hz / 1.5);
+    ring(mix(v.x, v.tx, u), mix(v.y, v.ty, u), 13, ivory, 3);
+  }
   if (s.lesson || !s.drag) tag(v.word, v.x, clamp(v.y + (v.ty > v.y ? -42 : 42), 17, h - 17), hue, 16);
 }
 function feedback(s, w, h) {
@@ -1047,8 +1000,8 @@ function feedback(s, w, h) {
   if (!v) return;
   const { x, y, span, hit, hand, text } = v;
   const hue = hit ? mint : '#ff9b76';
-  const width = Math.max(112, span + 24);
-  const font = small ? 12 : 15;
+  const width = span + 24;
+  const font = small ? 12 : 14;
   box(x - width / 2, y - 34, width, 58, '#090f23ef');
   label(T.feedback[s.feedback.kind], x, y - 22, hue, font);
   path([x - span / 2, y - 4, x + span / 2, y - 4], '#776578', 2);
@@ -1093,7 +1046,6 @@ export function draw(ctx, w, h, s, options) {
   H = h;
   small = w < 660;
   reduced = options.reduced;
-  count = options.count;
   clock = reduced ? 0 : options.clock;
   c.save();
   c.lineJoin = 'round';

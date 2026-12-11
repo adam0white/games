@@ -26,7 +26,7 @@ export const T = {
   off: 'Off',
   standard: 'Standard',
   gentler: 'More room',
-  info: 'More room widens the target time by a third. Two misses bring back practice.',
+  info: 'More room widens the target time by a third. Two misses show one example, up to twice per job.',
   tooSlow: 'Paused. This device is too slow for the show.',
   retrySlow: 'Your place is safe. Resume when ready.',
   unsaved: 'Not saved',
@@ -34,19 +34,33 @@ export const T = {
   name: { 7: 'The answer', 8: 'One night everywhere', 9: 'Moon night' },
   audience: { 7: '8 towns · 40,000 watching', 8: '40 towns · 2 million watching', 9: '400 lanterns · 40 towns' },
   parts: {
-    7: ['Timing', 'Drag speed', 'Crowd reached'],
-    8: ['Smooth cuts', 'Clues shown', 'Different towns'],
-    9: ['Fox held together', 'Steady moon', 'Last knock']
+    7: ['Calls landed', 'Timing'],
+    8: ['Story pieces', 'Smooth switches'],
+    9: ['Fox held together', 'Steady moon', 'Last flash']
   },
+  points: (v, max) => v + ' / ' + max,
+  oldTake: 'Saved before the scoring change.',
+  landed: (n) => n + ' of 32 calls reached the crowd.',
+  collected: (n) => n + ' of 9 pieces made it into the show.',
+  average: (ms, limit) => ms + ' ms off on average · zero at ' + limit + ' ms',
+  noTiming: 'No hits earned timing points.',
+  legs: (n, total) => 'Lanterns stayed close on ' + n + ' of ' + total + ' moves.',
+  shape: (value) => 'Gaps cost ' + (100 - value) + '% of this part.',
+  drift: (value) => 'Moon drift cost ' + (100 - value) + '% of this part.',
+  letGo: (when) => 'You let go · ' + when,
+  earlier: 'Start when the light reaches the diamond.',
+  later: 'Start a little later. Meet the light at the stripe.',
+  tapEarlier: 'Tap just before the fox reaches the star.',
+  turnTip: 'Slow down at turns to keep the lanterns close.',
+  threeTip: 'Watch the third ring. Let go as it fills.',
   feedback: {
-    aim: 'Stay on the line',
+    aim: 'Off the stripe',
     miss: 'No answer',
-    slower: 'Drag more slowly',
-    faster: 'Drag more quickly',
     clear: 'They answered',
-    glass: 'Noses apart',
-    seam: 'Foxes matched',
-    noClue: 'Clue missed',
+    seam: 'Piece saved',
+    wrongTown: 'Other town',
+    earlyTown: 'Too soon',
+    missPiece: 'Piece missed',
     ready: 'Now for the show',
     again: 'Try again',
     reach: 'Follow the star',
@@ -54,20 +68,23 @@ export const T = {
     released: 'Moon caught',
     missLift: 'Lift on three'
   },
+  reasons: {
+    aim: 'Two misses · Cross the lit stripe',
+    miss: 'Two missed calls · Sweep with the light',
+    wrongTown: 'Two misses · Tap the town with the star',
+    missPiece: 'Two misses · Tap at the star',
+    reach: 'Two missed lights · Follow the star',
+    missLift: 'Two missed flashes · Let go on three'
+  },
   story: {
     7: 'The crowd answers. A crack runs up the moon.',
     8: 'Forty towns kept pieces of the ending.',
-    9: 'The chick knows your knock.'
+    9: 'The chick echoes the three sounds.'
   },
   rough: {
-    7: 'The crowd needs room to answer.',
-    8: 'The towns lost part of the tale.',
+    7: 'The replies fall out of time.',
+    8: 'The fox stumbled between towns.',
     9: 'The moon slipped. A chick wakes inside.'
-  },
-  tryMore: {
-    7: 'Drag with the light. Cross the stripe together.',
-    8: 'Show six clues from at least five towns.',
-    9: 'Keep the lanterns close. Let go on three.'
   },
   pull: { 7: 'The answer travels to forty towns.', 8: 'Four hundred lanterns gather on the cliff.' },
   skip: 'Skip',
@@ -80,40 +97,35 @@ export const T = {
   total: (a, b) => a + ' · ' + b,
   take: 'Tonight’s show',
   newBest: 'New best',
-  lastMove: (mark) => 'Last move · ' + mark,
-  fullGame: ['Start under a table with one paper moon.', 'Teach each helper by playing their part.'],
   practice: 'Practice',
-  helpAgain: 'Practice again',
   untimed: 'Take your time',
   drag: 'Drag',
   lift: 'Lift',
-  press: 'Press',
-  slide: 'Slide',
+  watch: 'Watch',
+  sweep: 'Sweep',
+  tap: 'Tap',
+  nextCall: 'Next',
   holdDown: 'Hold',
-  noMove: 'No hand mark',
+  noMove: 'No move',
   error: (seconds) => {
     const ms = Math.round(Math.abs(seconds) * 1000);
     return ms === 0
       ? 'On time'
       : (ms >= 1000 ? (ms / 1000).toFixed(1) + ' s' : ms + ' ms') + (seconds < 0 ? ' early' : ' late');
   },
-  firstSweep: 'Drag the gold dot down across the stripe.',
-  replaySweep: 'Try the same crowd. Drag down across the stripe.',
+  firstSweep: 'Drag down through the stripe with the light.',
   lastCall: 'Listen to the last reply.',
-  holdSweep: 'Hold here. Drag down when the dot turns green.',
-  moving: 'Keep dragging down through the stripe.',
-  follow: 'Drag with the light. Cross the stripe together.',
-  wait: 'Press the gold dot. Drag down when it turns green.',
-  restart: 'Lift your hand.',
+  follow: 'Sweep down. Cross the stripe with the light.',
   calls: (n, hits) => n + ' / 32 calls · ' + hits + (hits === 1 ? ' hit' : ' hits'),
   group: (n, hits) => 'Round ' + n + ' · ' + hits + ' of 8 hit',
-  incoming: 'Press a new town below. Slide to match the foxes.',
-  learnSlide: 'Press the gold dot below. Slide it to the star.',
-  match: 'Follow the star to line up the noses.',
-  switch: 'Keep the noses together until the star turns green.',
-  release: 'Lift now to switch towns.',
+  incoming: 'Tap the town as its fox reaches the star.',
+  learnTown: 'Keep one fox running. Tap the town with the star.',
   live: (name) => 'Live · ' + name,
-  used: 'Seen',
+  storyCount: (n) => 'Story pieces · ' + n + ' / 9',
+  added: (name) => '+ ' + name,
+  missed: (name) => '− ' + name,
+  unbroken: 'Keep one fox running',
+  regrip: 'Lift, then drag the fox to the star.',
   town: (n) =>
     [
       'Thorn',
@@ -138,10 +150,10 @@ export const T = {
       'Ochre',
       'Rush'
     ][n],
-  clues: [
+  pieces: [
     'A feather',
     'A peck',
-    'A knock',
+    'A tap',
     'An ear turns',
     'A soft jaw',
     'A warm nest',
@@ -149,24 +161,25 @@ export const T = {
     'A tiny beak',
     'A heartbeat'
   ],
-  cut: (n, hits) => n + ' / 9 switches · ' + hits + (hits === 1 ? ' hit' : ' hits'),
+  cut: (n) => n + ' / 9 switches',
   lead: 'Drag from the fox’s nose to the star. Hold there.',
   lights: 'Move to each new star. Hold still to steady the moon.',
   still: 'Moon steady',
   waiting: 'Hold until the fox catches up.',
   loose: 'Slow down. Let them catch up.',
-  lastLight: 'Reach the last light. Keep holding for three knocks.',
-  hold: 'Hold still. Let go on the third knock.',
+  lastLight: 'Reach the last light. Keep holding for three flashes.',
+  holdAgain: 'Press and hold. Let go on the third flash.',
+  hold: 'Hold still. Let go on the third flash.',
   releaseNow: 'Let go now',
   marks: (i, n) => i + ' / ' + n + ' lights reached',
-  knock: (n) => 'Knock ' + n + ' of 3',
+  flash: (n) => 'Flash ' + n + ' of 3',
   hatch: 'The moon opens.',
   hints: {
-    7: ['Press the gold dot. Drag down when it turns green.', 'Cross the stripe with the light. Lift after each call.'],
-    8: ['Slide a new town until the foxes overlap.', 'Follow the star. Lift when it turns green.'],
+    7: ['Sweep down through the lit stripe.', 'Meet the falling light there. Lift after each sweep.'],
+    8: ['Keep one fox running across the towns.', 'Tap the town as its fox reaches the star.'],
     9: [
       'Lead the nose to each star. Sharp turns scatter the fox.',
-      'Hold still or hold Space. Release on the third knock.'
+      'Hold still or hold Space. Release on the third flash.'
     ]
   }
 };

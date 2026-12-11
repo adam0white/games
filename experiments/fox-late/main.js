@@ -1,6 +1,6 @@
 import * as g from './sim.js';
 import { timeline, pointer as mapPointer } from './clock.js';
-import { guide } from './guide.js';
+import { guide, card } from './guide.js';
 import { draw } from './art.js';
 import { T } from './text.js';
 import { lab } from '../kit/lab.js';
@@ -39,7 +39,9 @@ let pointer = null,
   recorded = false,
   storageOK = true;
 let options = prefs.snapshot(),
-  count = 3,
+  away = false,
+  returning = false,
+  countFrom = null,
   view = '',
   fresh = false;
 let clock = 0,
@@ -48,7 +50,10 @@ let clock = 0,
   lastPaint = -1000;
 const timer = timeline(
   () => g.step(s),
-  () => pause(true)
+  () => {
+    if (s?.mode === 'play' && !s.lesson && !away && !document.hidden && !menu.open) pause(true);
+    else timer.reset();
+  }
 );
 playZoom({ surface: '#stage' });
 document.title = T.title;
@@ -131,6 +136,8 @@ function hear(kind, val) {
       audio.noise(0.15, 0.05, 415);
     }
   }
+  if (kind === 'fall') audio.tone(740, 0.38, 0.032, 'sine', -380);
+  if (kind === 'meet') audio.tone(659, 0.22, 0.038, 'triangle');
   if (kind === 'sweep') {
     audio.noise(0.156, 0.038, 710);
     audio.tone(290 + val * 80, 0.24, 0.041, 'sine', -72);
@@ -163,9 +170,9 @@ function drain() {
       const [a, b, c] = parts;
       const marks =
         stage === 7
-          ? { apart: a, phrases: b, joined: c }
+          ? { landed: a, timing: b }
           : stage === 8
-            ? { continuity: a, clues: b, towns: c }
+            ? { pieces: a, continuity: b }
             : { shape: a, moon: b, release: c };
       rec.event(kind, { stage, score, pace, passed, ...marks });
       if (stage === 7 && passed) audio.noise(0.19, 0.08, 1900);
@@ -209,7 +216,8 @@ function report() {
   text('story', current.passed ? T.story[job] : T.rough[job]);
   const host = $('scores');
   host.replaceChildren();
-  s.scores.forEach(({ parts, score, pace }, i) => {
+  const advice = card(s);
+  s.scores.forEach(({ points, score, pace }, i) => {
     const n = i + 7;
     if (!end && n !== job) return;
     const section = node('div');
@@ -217,19 +225,18 @@ function report() {
     const title = node('h3');
     title.append(node('span', end ? T.name[n] : T[s.hand]), node('b', T.score(score)));
     section.append(title);
-    parts.forEach((v, j) => {
-      const row = node('p');
-      row.append(node('span', T.parts[n][j]), node('b', T.number(v)));
-      section.append(row);
-    });
-    if (n === job && typeof s.feedback?.offset === 'number')
-      section.append(node('small', T.lastMove(T.error(s.feedback.offset))));
+    if (n === job)
+      points?.forEach((v, j) => {
+        const row = node('p');
+        row.append(node('span', T.parts[n][j]), node('b', T.points(v, g.budgets[n][j])));
+        section.append(row, node('small', advice.lines[j]));
+      });
     const top = best[bestKey(n, pace)] ?? score;
     const line = T.total(T[pace], T.best(top));
     section.append(node('small', fresh && n === job ? T.total(T.newBest, line) : line));
     host.append(section);
   });
-  text('future', end ? T.fullGame.join('\n') : current.passed ? '' : T.tryMore[job]);
+  text('future', advice.tip);
   text('retry', T.again);
   text('next', end ? T.replay : T.next);
   $('other').hidden = !end;
@@ -273,7 +280,7 @@ function hud() {
     ratio = s.age / g.Hz / (pulling ? g.promotion : g.finale);
     help = pulling ? T.pull[s.stage] : T.story[9];
   } else if (s.mode === 'play') {
-    const v = guide(s, canvas.clientWidth, canvas.clientHeight, count);
+    const v = guide(s, canvas.clientWidth, canvas.clientHeight);
     const f = s.feedback;
     if (s.stage === 7) {
       const n = s.calls.length;
@@ -282,38 +289,32 @@ function hud() {
       title = T.calls(n, s.hits);
       echo = T.group(round + 1, hits);
       ratio = n / 32;
-      if (s.drag?.sent) help = T.restart;
-      else if (s.lesson && s.drag) help = T.moving;
-      else if (s.lesson) help = s.rehearsing ? T.replaySweep : T.firstSweep;
-      else if (!v) help = T.lastCall;
-      else if (v.word === T.drag) help = T.follow;
-      else help = s.drag ? T.holdSweep : T.wait;
+      help = s.lesson ? T.firstSweep : n === 32 ? T.lastCall : T.follow;
     } else if (s.stage === 8) {
       const n = s.cuts.length;
-      title = T.cut(n, s.hits);
-      echo = T.clues[Math.min(8, s.lesson ? s.practiceIndex : n)];
-      ratio = n / 9;
-      if (!s.drag) help = s.lesson ? T.learnSlide : T.incoming;
-      else if (v.word === T.lift) help = T.release;
-      else help = v.word === T.holdDown ? T.switch : T.match;
+      title = T.cut(n);
+      echo = T.unbroken;
+      ratio = n / g.pieces;
+      help = s.lesson ? T.learnTown : T.incoming;
     } else {
       const end = v.knocks !== undefined;
       title = T.marks(s.mark - 1, s.route.length - 1);
-      echo = end ? T.knock(s.knocks) : s.strain > 0.081 ? T.loose : s.held ? T.still : '';
-      if (end) help = v.word === T.lift ? T.releaseNow : T.hold;
+      echo = end ? T.flash(s.knocks) : s.strain > 0.081 ? T.loose : s.held ? T.still : '';
+      if (end && !s.lesson && !s.drag && !s.space) help = T.holdAgain;
+      else if (end) help = v.word === T.lift ? T.releaseNow : T.hold;
+      else if (!s.drag && pointer !== null) help = T.regrip;
       else if (s.lesson || !s.drag) help = T.lead;
       else if (s.mark >= s.route.length - 2) help = T.lastLight;
       else help = v.word === T.holdDown ? T.waiting : T.lights;
       ratio = (s.mark - 1) / (s.route.length - 1);
     }
     if (s.lesson) {
-      if (pointer !== null && !s.drag) help = T.restart;
       if (s.rehearsing) {
-        title = s.stage === 7 ? echo : title;
-        echo = T.helpAgain;
+        title = T.reasons[s.reason];
+        echo = '';
       } else {
         title = T.practice;
-        if (v.knocks === undefined) echo = f?.kind === 'again' ? T.feedback.again : T.untimed;
+        if (v.knocks === undefined) echo = T.feedback[f?.kind] ?? T.untimed;
       }
     } else if (f?.kind === 'ready' && g.time(s) - f.at < 1.4) echo = T.feedback.ready;
   } else {
@@ -339,6 +340,9 @@ function hud() {
 
 function pause(slow = false) {
   if (menu.open) return;
+  returning = false;
+  $('countdown').hidden = true;
+  timer.reset();
   $('slow').hidden = slow !== true;
   text('slow', slow === true ? T.retrySlow : '');
   text('settings', slow === true ? T.tooSlow : T.options);
@@ -361,9 +365,28 @@ function back() {
   if (s) canvas.focus({ preventScroll: true });
 }
 onLeave(() => {
-  if (s && !['end', 'result'].includes(s.mode)) pause();
-  else save();
+  if (away) return;
+  away = true;
+  returning = false;
+  $('countdown').hidden = true;
+  pointer = null;
+  timer.reset();
+  audio.hold();
+  if (s?.mode === 'play') g.cancel(s);
+  save();
 });
+function returnToShow() {
+  if (!away || document.hidden) return;
+  away = false;
+  last = countFrom = null;
+  timer.reset();
+  if (menu.open) return;
+  returning = s?.mode === 'play';
+  if (!returning) audio.release();
+}
+document.addEventListener('visibilitychange', returnToShow);
+addEventListener('focus', returnToShow);
+addEventListener('pageshow', returnToShow);
 menu.addEventListener('cancel', (e) => {
   e.preventDefault();
   back();
@@ -390,7 +413,8 @@ click('other', () => launch(g.create(s.hand === 'quick' ? 'steady' : 'quick', op
 click('skip', () => perform('next'));
 
 function handle(e, type) {
-  if (!s || menu.open || s.mode !== 'play') return;
+  if (!s || menu.open || away || document.hidden || returning || s.mode !== 'play') return;
+  if (type !== 'down' && pointer !== e.pointerId) return;
   const fraction = timer.input(e.timeStamp);
   drain();
   if (menu.open || s.mode !== 'play') return;
@@ -403,7 +427,7 @@ function handle(e, type) {
   } else if (pointer !== e.pointerId) return;
   e.preventDefault();
   const b = canvas.getBoundingClientRect();
-  g.input(s, type, ...mapPointer(e, b), fraction);
+  g.input(s, type, ...mapPointer(e, b), 2, fraction);
   if (type === 'up' || type === 'cancel') pointer = null;
   drain();
   if (type === 'up') save();
@@ -414,7 +438,7 @@ canvas.addEventListener('lostpointercapture', (e) => {
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
-  if (onControl(e)) return;
+  if (away || returning || document.hidden || onControl(e)) return;
   if (isPauseKey(e)) {
     e.preventDefault();
     if (!e.repeat && (!s || !['end', 'result'].includes(s.mode))) menu.open ? back() : pause();
@@ -429,14 +453,14 @@ addEventListener('keydown', (e) => {
   else if (s.mode === 'promote' || s.mode === 'hatch') $('skip').click();
   else if (s.stage === 9) {
     const fraction = timer.input(e.timeStamp);
-    if (!menu.open) g.input(s, 'hold', 0, 0, count, fraction);
+    if (!menu.open) g.input(s, 'hold', 0, 0, 2, fraction);
     drain();
   }
 });
 addEventListener('keyup', (e) => {
-  if (s?.space && !menu.open && (e.key === ' ' || e.key === 'Enter')) {
+  if (s?.space && !menu.open && !away && !returning && !document.hidden && (e.key === ' ' || e.key === 'Enter')) {
     const fraction = timer.input(e.timeStamp);
-    if (!menu.open) g.input(s, 'free', 0, 0, count, fraction);
+    if (!menu.open) g.input(s, 'free', 0, 0, 2, fraction);
     drain();
   }
 });
@@ -444,12 +468,23 @@ addEventListener('keyup', (e) => {
 function paint(ms) {
   const delta = last === null ? 0 : (ms - last) / 1000;
   last = ms;
-  if (!menu.open) {
-    clock += delta;
+  if (away || document.hidden) {
+    requestAnimationFrame(paint);
+    return;
+  }
+  if (returning) {
+    countFrom ??= ms;
+    const remaining = 3 - Math.floor((ms - countFrom) / 500);
+    returning = remaining > 0;
+    $('countdown').hidden = !returning;
+    if (returning) text('countdown', T.number(remaining));
+    else audio.release();
+  }
+  if (!menu.open && !returning) {
+    clock += Math.min(0.125, delta);
     if (s && s.mode !== 'result' && s.mode !== 'end') {
-      timer.frame(ms);
+      timer.frame(ms, s.mode === 'play' && !s.lesson);
       drain();
-      count = canvas.clientWidth < 660 ? 2 : 3;
       hud();
       if (clock - lastSave > 1.5) save();
     }
@@ -463,7 +498,6 @@ function paint(ms) {
   lastPaint = ms;
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
-  count = w < 660 ? 2 : 3;
   if (w && h) {
     const dpr = Math.min(w >= 900 ? 1.25 : 2, devicePixelRatio || 1);
     const width = Math.round(w * dpr),
@@ -473,7 +507,7 @@ function paint(ms) {
       canvas.height = height;
     }
     ctx.setTransform(width / w, 0, 0, height / h, 0, 0);
-    draw(ctx, w, h, s, { count, clock, dpr, reduced: options.motion === 'reduced' });
+    draw(ctx, w, h, s, { clock, dpr, reduced: options.motion === 'reduced' });
   }
   requestAnimationFrame(paint);
 }

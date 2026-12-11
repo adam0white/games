@@ -613,3 +613,31 @@ footer {
     font-size: 14px;
   }
 }
+#countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: var(--gold);
+  background: #090f2380;
+  font:
+    96px Georgia,
+    serif;
+}
+.sheet p + small {
+  text-align: left;
+  margin: 0 0 9px;
+}
+.sheet b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#future {
+  color: #9ee2cf;
+}
+@media (max-height: 660px) {
+  .sheet p + small {
+    margin-bottom: 4px;
+  }
+}

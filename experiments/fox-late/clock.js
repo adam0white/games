@@ -1,47 +1,39 @@
 import { Hz } from './sim.js';
 
-// rAF and DOM input timestamps share a monotonic origin. Count ticks from
-// elapsed milliseconds so fractional frames never accumulate a lost tick.
+// Only animation frames measure throughput. Pointer samples may be delivered
+// before the next paint, or carry an older timestamp than the last sample.
 export function timeline(step, tooSlow) {
-  let last, frameAt, debt, stopped;
-  const frames = [];
+  let last, frameAt, debt, stopped, slow;
   function reset() {
     last = frameAt = null;
-    debt = frames.length = 0;
+    slow = debt = 0;
     stopped = false;
   }
   reset();
-  function stop() {
-    stopped = true;
-    tooSlow();
-  }
-  function advance(ms, frame = false) {
+  function advance(ms, frame = false, active = false) {
     if (stopped || !Number.isFinite(ms)) return 0;
-    if (frameAt === null) frameAt = ms;
-    const gap = ms - frameAt;
-    if (gap > 125) {
-      stop();
-      return 0;
-    }
     if (frame) {
+      const gap = frameAt === null ? 0 : ms - frameAt;
       frameAt = ms;
-      frames.push(ms);
-      if (frames.length > 7) frames.shift();
+      slow = active && gap > 51 ? slow + 1 : 0;
     }
-    if (last === null) last = ms;
-    const delta = Math.max(0, ms - last);
-    last += delta;
-    debt += delta * Hz;
+    const delta = last === null ? 0 : Math.max(0, ms - last);
+    if (last === null || ms > last) last = ms;
+    // Discard an isolated stall. Never charge a missed cue for a long paint.
+    if (delta <= 125) debt += delta * Hz;
     while (debt >= 1000 - 1e-6) {
       debt -= 1000;
       step();
     }
-    if (frames.length === 7 && frameAt - frames[0] > 306) stop();
+    if (slow >= 8) {
+      stopped = true;
+      tooSlow();
+    }
     return Math.max(0, debt) / (Hz * 1000);
   }
-  return { reset, frame: (ms) => advance(ms, true), input: (ms) => advance(ms) };
+  return { reset, frame: (ms, active = true) => advance(ms, true, active), input: (ms) => advance(ms) };
 }
 
 export function pointer(e, rect) {
-  return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height, rect.width < 660 ? 2 : 3];
+  return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height];
 }

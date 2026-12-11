@@ -5,7 +5,7 @@ import * as g from './sim.js';
 import { play, perform, careful, replay, shortcuts, result, taught, newcomer } from './bots.mjs';
 import { draw, wave } from './art.js';
 import { timeline } from './clock.js';
-import { guide, timing } from './guide.js';
+import { guide, timing, card } from './guide.js';
 import { T } from './text.js';
 
 const { input, step, action, Hz } = g;
@@ -35,7 +35,7 @@ test('The page has the exact policy, external scripts, no game network calls and
   assert.doesNotMatch(file('sim.js'), /\b(Date|document|performance|window)\b|Math\.random/);
 });
 
-test('All six careful tapes reproduce their three parts exactly, including gesture times', () => {
+test('All six careful tapes reproduce their score parts exactly, including gesture times', () => {
   for (const run of [steady, quick]) {
     for (const [i, s] of run.starts.entries()) {
       const got = replay(s, run.jobs[i]);
@@ -91,6 +91,7 @@ test('Changing the stroke alone retimes the next reply and downstream towns', ()
 test('An instantaneous swipe cannot teach the towns a runaway tempo. A rough take can finish', () => {
   const s = taught(g.create('quick'));
   for (let i = 0; i < 32; i++) {
+    while (s.lesson) step(s);
     const { x, y, at } = s.cue;
     tick(s, Math.round(at * Hz) - s.tick);
     input(s, 'down', x, 0);
@@ -103,8 +104,8 @@ test('An instantaneous swipe cannot teach the towns a runaway tempo. A rough tak
   action(s, 'next');
   tick(s, 5 * Hz);
   assert.ok(s.towns.every((t) => t.tempo < 1.5));
-  assert.ok(shortcuts(s, 'repeat').lesson);
-  const rough = perform(s, { ...careful, phase: -0.12 }).s;
+  assert.ok(!result(shortcuts(s, 'repeat')).passed);
+  const rough = perform(s, { ...careful, left: true }).s;
   assert.equal(rough.mode, 'result');
   assert.equal(result(rough).passed, false);
   action(rough, 'next');
@@ -135,46 +136,42 @@ test('A retake restores the inherited job. Downstream input is cleared', () => {
     assert.deepEqual(s.events.at(-1), ['retry', i + 7]);
   }
 });
-test('Every visible town in both layouts can supply every clue. Successive clue windows are disjoint', () => {
+test('Two large towns, one matching pose and one uninterrupted fox across all nine switches', () => {
   for (const run of [steady, quick]) {
-    for (const count of [2, 3]) {
-      let s = taught(run.starts[1], count);
-      for (let i = 0; i < 9; i++) {
-        if (i) assert.ok(Math.abs(g.clues[i] - g.clues[i - 1]) > (2 * 0.081 * 4) / 3);
-        assert.equal(new Set(g.choices(s, count)).size, count);
-        for (let k = 0; k < count; k++) {
-          const x = (k + 0.5) / count;
-          input(s, 'down', x, 0.88, count);
-          assert.ok(T.town(s.drag.town));
-          let found = false;
-          for (let px = 0; px <= 320; px += 3) {
-            input(s, 'move', px / 320, 0.88, count);
-            if (g.match(s, s.drag).clue) {
-              found = true;
-              break;
-            }
-          }
-          assert.ok(found);
-          input(s, 'cancel');
-          assert.equal(s.cuts.length, i);
-        }
-        input(s, 'down', 0.8, 0.88, count);
-        input(s, 'up', 0.7, 0.88, count);
-        if (s.lesson) s = taught(s, count);
-      }
-      assert.equal(s.mode, 'result');
-      assert.ok(play(s.hand, careful, count).scores.every((x) => x.passed));
+    const s = taught(run.starts[1]);
+    for (let i = 0; i < 9; i++) {
+      const { at, side, films } = s.offer;
+      const towns = g.choices(s);
+      assert.equal(new Set([s.live.town, ...towns]).size, 3);
+      assert.ok(towns.every((id) => T.town(id)));
+      const live = g.frame(s, s.live, at);
+      const incoming = g.frame(s, films[side], at);
+      const other = g.frame(s, films[1 - side], at);
+      assert.ok(Math.hypot(live.x - incoming.x, live.y - incoming.y) < 1e-6);
+      assert.ok(incoming.vx * live.vx > 0 && other.vx * live.vx < 0);
+      tick(s, Math.ceil(at * Hz) - s.tick);
+      const v = guide(s, 1222, 705);
+      assert.equal(v.word, T.tap);
+      const point = g.frame(s, films[side]);
+      input(s, 'down', v.x / 1222, v.y / 705);
+      assert.equal(s.live.town, towns[side]);
+      assert.equal(s.hits, i + 1);
+      assert.deepEqual(s.cuts[i].exit, point);
+      assert.deepEqual(g.frame(s, s.live), point);
+      input(s, 'up', 0, 0);
+      assert.equal(s.cuts.length, i + 1);
     }
+    assert.equal(s.mode, 'result');
+    assert.ok(result(s).score >= 90);
+    assert.equal(card(s).lines[0], T.collected(9));
   }
 });
-test('A cut compares motion as well as position, and preserves the actual released pose', () => {
+test('A cut compares motion as well as position, and keeps the real exit for Moon night', () => {
   const start = taught(film);
-  assert.ok(g.match(start, start.live).flow > 0.9999);
-  const other = copy(start);
-  other.towns[2] = { ...other.towns[0], tempo: other.towns[0].tempo * 0.5 };
-  const m = g.match(other, { town: 2, shift: 0 });
-  assert.equal(m.exit.x, g.frame(start, start.live).x);
-  assert.ok(m.flow < 0.85);
+  const { at, films, side } = start.offer;
+  assert.ok(g.match(start, start.live, at).flow > 0.9999);
+  assert.ok(g.match(start, films[side], at).flow > 0.85);
+  assert.ok(g.match(start, films[1 - side], at).flow < 0.1);
   const entry = cliff.cuts.at(-1).exit;
   assert.deepEqual(cliff.head, { x: entry.x, y: entry.y });
   assert.equal(cliff.speed, entry.speed);
@@ -241,17 +238,20 @@ test('An interrupted last drag or early regrip never drops the moon. Space can f
   assert.equal(s.mode, 'end');
 });
 
-test('Gentler widens the sweep, clue and drop windows by a third', () => {
+test('Gentler widens the sweep, cut and drop windows by a third', () => {
   const s = g.create(),
     base = s.cue.width;
   g.setPace(s, 'gentler');
   assert.ok(Math.abs(s.cue.width / base - 4 / 3) < 1e-6);
   const f = taught(film);
-  const frames = Array.from({ length: 2000 }, (_, i) => ({ town: 1, shift: i / 2000 }));
-  const within = () => frames.filter((a) => g.match(f, a).clue).length;
-  const normal = within();
+  const normal = g.cutWindow(f);
   g.setPace(f, 'gentler');
-  assert.ok(within() > normal);
+  assert.ok(Math.abs(g.cutWindow(f) / normal - 4 / 3) < 1e-6);
+  for (const u of [taught(film), f]) {
+    tick(u, Math.ceil((u.offer.at + 1.05) * Hz));
+    input(u, 'down', u === f ? f.offer.side * 0.5 + 0.25 : 0.75, 0.78);
+    assert.equal(u.hits, u === f ? 1 : 0);
+  }
   const a = lastLight(),
     b = copy(a);
   g.setPace(b, 'gentler');
@@ -273,9 +273,9 @@ test('Round trips all stages, cards and a half-finished gesture. Reject stale or
     data.run.tick++;
     assert.equal(g.restore(data), null);
   }
-  const s = copy(film);
-  input(s, 'down', 0.5, 0.85);
-  input(s, 'move', 0.6, 0.85);
+  const s = taught(street);
+  input(s, 'down', 0.14, 0.35);
+  input(s, 'move', 0.14, 0.45);
   const reload = g.restore(g.saveState(s, {})).run;
   assert.equal(reload.drag, null);
   assert.equal(reload.cuts.length, 0);
@@ -288,6 +288,7 @@ test('Round trips all stages, cards and a half-finished gesture. Reject stale or
 test('Canvas emits finite coordinates and defined captions at the five target sizes', () => {
   let depth = 0,
     draws = 0;
+  const captions = new Set();
   const ctx = new Proxy(
     {
       save() {
@@ -310,7 +311,10 @@ test('Canvas emits finite coordinates and defined captions at the five target si
           ((...args) => {
             draws++;
             for (const a of args) if (typeof a === 'number') assert.ok(Number.isFinite(a), k);
-            if (k === 'fillText') assert.equal(typeof args[0], 'string');
+            if (k === 'fillText') {
+              assert.equal(typeof args[0], 'string');
+              captions.add(args[0]);
+            }
             return { addColorStop() {} };
           })
         );
@@ -320,21 +324,22 @@ test('Canvas emits finite coordinates and defined captions at the five target si
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
   try {
     const states = [null, ...steady.starts, ...steady.jobs.map((j) => j.s), lastLight()];
-    let pressed = taught(film);
+    const pressed = taught(film);
     for (let i = 0; i < 9; i++) {
-      input(pressed, 'down', 0.7, 0.84);
-      input(pressed, 'move', 0.655, 0.84);
-      for (let t = 0; t < 30 * Hz && pressed.drag && !g.match(pressed, pressed.drag).clue; t++) step(pressed);
-      if (!pressed.drag) {
-        pressed = taught(pressed);
-        input(pressed, 'down', 0.7, 0.84);
-      }
       states.push(copy(pressed));
-      input(pressed, 'up', 0.655, 0.84);
-      if (pressed.lesson) {
-        states.push(copy(pressed));
-        pressed = taught(pressed);
-      }
+      tick(pressed, Math.ceil(pressed.offer.at * Hz) - pressed.tick);
+      states.push(copy(pressed));
+      input(pressed, 'down', pressed.offer.side * 0.5 + 0.25, 0.78);
+      input(pressed, 'up', 0.5, 0.78);
+      states.push(copy(pressed));
+    }
+    const sweeping = taught(street);
+    tick(sweeping, 144);
+    states.push(sweeping);
+    for (const start of steady.starts) {
+      const u = taught(start);
+      for (let i = 0; !u.rehearsing && i < 20 * Hz; i++) step(u);
+      states.push(u);
     }
     for (const j of steady.jobs.slice(0, 2)) {
       const u = copy(j.s);
@@ -348,10 +353,15 @@ test('Canvas emits finite coordinates and defined captions at the five target si
     for (const [w, height] of sizes)
       for (const s of states)
         for (const reduced of [true, false]) {
-          draw(ctx, w, height - (s ? 156 : 0), s, { count: w < 660 ? 2 : 3, reduced, clock: 3 });
+          draw(ctx, w, height - (s ? (w <= 600 ? 154 : 178) : 0), s, { reduced, clock: 3 });
           assert.equal(depth, 0);
         }
     assert.ok(draws > 100000);
+    for (let i = 0; i < g.pieces; i++) {
+      assert.ok(captions.has(T.storyCount(i + 1)));
+      assert.ok(captions.has(T.added(T.pieces[i])));
+    }
+    for (const name of [T.nextCall, T.sweep, T.tap, T.watch]) assert.ok(captions.has(name));
   } finally {
     delete globalThis.document;
   }
@@ -397,10 +407,10 @@ test('Page wiring replays the pointer tape through a paused tab and records the 
       return new Element();
     }
     addEventListener(kind, fn) {
-      this.events[kind] = fn;
+      (this.events[kind] ??= []).push(fn);
     }
     fire(kind, e = {}) {
-      this.events[kind]?.({ preventDefault() {}, ...e });
+      for (const fn of this.events[kind] ?? []) fn({ preventDefault() {}, ...e });
     }
     click() {
       this.onclick?.();
@@ -463,7 +473,15 @@ test('Page wiring replays the pointer tape through a paused tab and records the 
       for (let i = 0; i < n; i++) raf((ms += 1000 / 60 + 0.00001));
     };
     advance(1);
+    assert.equal(el('build').textContent, 'v0.3.0');
+    raf((ms += 42000));
+    assert.ok(!el('menu').open);
     win.fire('keydown', { key: 'Enter' });
+    el('stage').fire('pointermove', { pointerId: 9, timeStamp: ms });
+    raf((ms += 400));
+    raf((ms += 250));
+    advance(60);
+    assert.ok(!el('menu').open);
     assert.equal(data().stage, 7);
     for (let n = 0; n < 6; n++) {
       (el('menu').open ? el('back') : el('pause')).click();
@@ -476,12 +494,24 @@ test('Page wiring replays the pointer tape through a paused tab and records the 
     el('leave').click();
     el('steady').click();
     log.splice(0, log.length - 2);
+    doc.hidden = true;
+    doc.fire('visibilitychange');
     win.fire('blur');
     const stopped = data().tick;
     advance(180);
     assert.equal(data().tick, stopped);
-    assert.ok(el('menu').open);
-    el('back').click();
+    assert.ok(!el('menu').open);
+    doc.hidden = false;
+    doc.fire('visibilitychange');
+    win.fire('focus');
+    for (const n of [3, 2, 1]) {
+      advance(30);
+      assert.equal(el('countdown').textContent, T.number(n));
+      assert.equal(data().tick, stopped);
+    }
+    advance(1);
+    assert.equal(el('countdown').hidden, true);
+    assert.ok(!el('menu').open);
     for (const [i, job] of steady.jobs.entries()) {
       advance(1);
       let t = 0;
@@ -502,6 +532,10 @@ test('Page wiring replays the pointer tape through a paused tab and records the 
       advance(job.ticks - t + 1);
       assert.deepEqual(data().scores[i], steady.scores[i]);
       if (i < 2) {
+        const evidence = card(steady.jobs[i].s);
+        const rows = el('scores').children[0].children.map((x) => x.textContent);
+        assert.ok(evidence.lines.every((line) => rows.includes(line)));
+        assert.equal(el('future').textContent, evidence.tip);
         win.fire('keydown', { key: ' ' });
         assert.equal(data().mode, 'promote');
         el('skip').click();
@@ -509,11 +543,13 @@ test('Page wiring replays the pointer tape through a paused tab and records the 
     }
     advance(250);
     assert.equal(el('scores').children.length, 3);
+    const lastRows = el('scores').children[2].children.map((x) => x.textContent);
+    assert.ok(card(steady.jobs[2].s).lines.every((line) => lastRows.includes(line)));
     assert.equal(data().mode, 'end');
     assert.equal(log[0][1].version, g.version);
     assert.equal(log[0][1].pace, 'standard');
-    assert.equal(log.find(([k, v]) => k === 'take' && v.stage === 7)[1].apart, steady.scores[0].parts[0]);
-    assert.equal(log.find(([k, v]) => k === 'take' && v.stage === 8)[1].towns, steady.scores[1].parts[2]);
+    assert.equal(log.find(([k, v]) => k === 'take' && v.stage === 7)[1].landed, steady.scores[0].parts[0]);
+    assert.equal(log.find(([k, v]) => k === 'take' && v.stage === 8)[1].pieces, steady.scores[1].parts[0]);
     assert.equal(log.find(([k, v]) => k === 'take' && v.stage === 9)[1].moon, steady.scores[2].parts[1]);
     assert.deepEqual(
       log.map((e) => e[0]),
@@ -548,6 +584,35 @@ test('Page wiring replays the pointer tape through a paused tab and records the 
       point('down', 0.4, origin);
       point('up', 0.64, origin);
       assert.equal(data().lesson, null);
+      if (fps === 60) {
+        // Suspend a live take. A pointer during the count-in cannot
+        // advance the clock or spend a call. A manual pause stays open.
+        doc.hidden = true;
+        doc.fire('visibilitychange');
+        win.fire('pagehide');
+        raf(origin + 30000);
+        doc.hidden = false;
+        win.fire('pageshow');
+        origin += 30000;
+        raf(origin);
+        point('down', 0.4, origin + 550);
+        point('up', 0.61, origin + 900);
+        raf(origin + 1000);
+        assert.equal(el('countdown').textContent, '1');
+        assert.equal(data().calls.length, 0);
+        assert.ok(!el('menu').open);
+        origin += 1500;
+        raf(origin);
+        el('pause').click();
+        assert.equal(data().tick, 0);
+        win.fire('blur');
+        win.fire('focus');
+        raf(origin += 10000);
+        assert.equal(el('settings').textContent, T.options);
+        assert.ok(el('menu').open && el('countdown').hidden);
+        el('back').click();
+        raf(origin);
+      }
       let pauses = 0;
       const pending = [
         ['down', 0.4, 2421],
@@ -589,39 +654,54 @@ test('Page wiring replays the pointer tape through a paused tab and records the 
   }
 });
 
-test('0.2 • each job waits for a taught motion, even with the pointer held down', () => {
+test('First practice needs a real sweep, a choice of the marked town, or a lead and release', () => {
   for (const start of steady.starts) {
     const s = copy(start);
-    input(s, 'down', 0.5, 0.85);
+    input(s, 'down', 0.25, 0.85);
     tick(s, 130 * Hz);
-    input(s, 'up', 0.5, 0.85);
+    input(s, 'up', 0.25, 0.85);
     assert.equal(s.tick, 0);
-    assert.equal(s.lesson, ['sweep', 'slide', 'lead'][s.stage - 7]);
+    assert.equal(s.lesson, ['sweep', 'town', 'lead'][s.stage - 7]);
     assert.equal(s.scores.length, s.stage - 7);
     assert.equal(s.stage === 7 ? s.calls.length : s.stage === 8 ? s.cuts.length : s.mark - 1, 0);
   }
 });
 
-test('0.2 • two consecutive misses stop the take before another cue can pass', () => {
+test('Two misses show one reason and one brief example. No third return, including on reload or retry', () => {
   for (const start of steady.starts) {
-    const s = taught(start);
-    tick(s, 20 * Hz);
-    const before = s.tick;
-    tick(s, 60 * Hz);
-    assert.equal(s.tick, before);
-    assert.ok(s.lesson && s.rehearsing);
-    assert.equal(s.misses, 2);
-    assert.equal(s.mode, 'play');
-    assert.equal(s.hits, 0);
-    const resumed = taught(s);
-    assert.equal(resumed.lesson, null);
-    step(resumed);
-    assert.equal(resumed.tick, before + 1);
-    assert.equal(resumed.hits, 0);
+    let s = taught(start);
+    for (let visit = 1; visit <= 2; visit++) {
+      for (let n = 0; n < 20 * Hz && !s.lesson; n++) step(s);
+      assert.ok(s.rehearsing && T.reasons[s.reason]);
+      assert.equal(s.reminders, visit);
+      assert.equal(s.misses, 2);
+      const before = s.tick;
+      tick(s, Hz);
+      s = g.restore(g.saveState(s, {})).run;
+      assert.ok(s.lesson && s.tick === before);
+      tick(s, Hz * 1.5);
+      assert.equal(s.lesson, null);
+      assert.equal(s.tick, before);
+      assert.equal(s.hits, 0);
+      step(s);
+      assert.equal(s.tick, before + 1);
+    }
+    tick(s, Hz * 180);
+    assert.equal(s.reminders, 2);
+    assert.equal(s.lesson, null);
+    if (s.stage !== 9) {
+      assert.equal(s.mode, 'result');
+      assert.equal(result(s).score, 0);
+      action(s, 'retry');
+      s = taught(s);
+      tick(s, 30 * Hz);
+      assert.equal(s.reminders, 2);
+      assert.equal(s.lesson, null);
+    } else assert.equal(s.mark, 1);
   }
 });
 
-test('0.2 • a hand mark, light mark and signed time survive each job', () => {
+test('A hand mark, light mark and signed time survive each job', () => {
   for (const { s } of steady.jobs) {
     assert.equal(typeof s.feedback?.offset, 'number');
     assert.equal(typeof s.feedback.hit, 'boolean');
@@ -629,15 +709,15 @@ test('0.2 • a hand mark, light mark and signed time survive each job', () => {
   }
 });
 
-test('0.2 • no speed names or music vocabulary, progress has a label', () => {
+test('No speed names or music vocabulary, progress has a label', () => {
   assert.doesNotMatch(
     JSON.stringify(T, (_, v) => (typeof v === 'function' ? String(v) : v)),
-    /\b(phrase|phrases|beat|beats|glide|fast|gentler|pace)\b(?!":)/i
+    /\b(phrase|phrases|beat|beats|glide|fast|gentler|pace|knocks?|clues?|noses|slider)\b(?!":)/i
   );
   assert.match(file('index.html'), /aria-labelledby="progress"/);
 });
 
-test('0.2 • page timeline gives identical knock ticks and input offsets at 10, 30, 60 and 120 fps', () => {
+test('Page timeline gives identical knock ticks and input offsets at 10, 30, 60 and 120 fps', () => {
   function drive(fps) {
     const s = taught(street);
     const knocks = [];
@@ -691,28 +771,34 @@ test('0.2 • page timeline gives identical knock ticks and input offsets at 10,
   for (const fps of [10, 30, 120]) assert.deepEqual(drive(fps), reference);
 });
 
-test('0.2 • a long frame pauses before any catch-up, uneven frames trip the rolling threshold', () => {
+test('Only sustained slow gameplay pauses. First paint, single frame or input stalls, and inactive frames cannot', () => {
   let ticks = 0,
     stopped = 0;
   const timer = timeline(
     () => ticks++,
     () => stopped++
   );
-  timer.frame(0);
-  timer.frame(250);
-  assert.equal(stopped, 1);
+  timer.frame(60000);
+  timer.input(60250);
+  timer.frame(60250);
   assert.equal(ticks, 0);
-  timer.reset();
-  for (const t of [0, 50, 150, 200, 300, 350, 450]) timer.frame(t);
-  assert.equal(stopped, 2);
-  assert.equal(ticks, 27);
-  timer.reset();
-  for (let i = 0; i <= 20; i++) timer.frame(500 + i * 50);
-  assert.equal(stopped, 2);
-  assert.equal(ticks, 87);
+  for (let i = 1; i <= 60; i++) timer.frame(60250 + (i * 1000) / 60);
+  timer.frame(61376);
+  assert.equal(ticks, 60);
+  assert.equal(stopped, 0);
+  for (let i = 1; i <= 30; i++) timer.frame(61376 + i * 100, false);
+  assert.equal(stopped, 0);
+  for (const fps of [4, 10, 15, 20, 60]) {
+    timer.reset();
+    const before = stopped;
+    for (let i = 0; i < 8; i++) timer.frame((1000 * i) / fps);
+    assert.equal(stopped, before);
+    timer.frame(8000 / fps);
+    assert.equal(stopped, before + (fps < 20 ? 1 : 0));
+  }
 });
 
-test('0.2 • hand falls either side of the light, never invent a hand for silence', () => {
+test('Hand falls either side of the light, never invent a hand for silence', () => {
   for (const offset of [-0.25, 0, 0.25]) {
     const s = taught(street);
     const { x, y, at } = s.cue;
@@ -732,21 +818,20 @@ test('0.2 • hand falls either side of the light, never invent a hand for silen
   assert.equal(idle.hits, 0);
 });
 
-test('0.2 • unobscured drag paths, drawable controls and full careers at five sizes', () => {
+test('Unobscured drag paths, drawable controls and full careers at five sizes', () => {
   for (const [w, height] of sizes) {
-    const h = height - (w <= 600 ? 154 : 178),
-      count = w < 660 ? 2 : 3;
+    const h = height - (w <= 600 ? 154 : 178);
     const s = taught(street);
     for (let id = 0; id < 8; id++) {
       Object.assign(s.cue, g.bank(id));
-      const v = guide(s, w, h, count);
+      const v = guide(s, w, h);
       const radius = Math.max(24, Math.min(37, h * 0.065)) + 5;
       assert.ok(v.y - radius > 0.32 * h, 'grip overlaps puppet band');
       assert.ok(v.end + radius < h && v.x > radius && v.x < w - radius);
     }
-    const first = guide(film, w, h, count);
+    const first = guide(film, w, h);
     assert.ok(first.y - 31 > first.line && first.y + 31 < h);
-    const fox = guide(cliff, w, h, count);
+    const fox = guide(cliff, w, h);
     assert.ok(Math.hypot(fox.x - fox.tx, fox.y - fox.ty) > 44);
     const jobs = newcomer(w, height);
     assert.equal(jobs.length, 3);
@@ -757,7 +842,7 @@ test('0.2 • unobscured drag paths, drawable controls and full careers at five 
   }
 });
 
-test('0.2 • waves begin where called, advance outwards, and break apart on a late sweep', () => {
+test('Waves begin where called, advance outwards, and break apart on a late sweep', () => {
   const good = { ...g.bank(1), joined: 1, apart: 1 };
   const ragged = { ...good, apart: 0.05 };
   const intensity = (call, t, dx, seed) => wave(call, t, call.x + dx, call.y, seed, g.echoes(street));
@@ -770,35 +855,30 @@ test('0.2 • waves begin where called, advance outwards, and break apart on a l
   assert.ok(Math.max(...samples) < 0.99);
 });
 
-test('0.2 • a wrong-way slide can recover and a ninth miss never names town 41', () => {
-  let s = copy(film);
-  input(s, 'down', 0.5, 0.85);
-  input(s, 'move', 0.61, 0.85);
-  const x = guide(s, 1222, 705, 3).end / 1222;
-  input(s, 'move', x, 0.85);
-  assert.equal(guide(s, 1222, 705, 3).word, T.lift);
-  input(s, 'up', x, 0.85);
+test('A tap 600 ms after Tap counts immediately. One late tap never spends two towns', () => {
+  const s = taught(film);
+  tick(s, Math.ceil(s.offer.at * Hz));
+  const v = guide(s, 1222, 705);
+  assert.equal(v.word, T.tap);
+  tick(s, 36);
+  input(s, 'down', v.x / 1222, v.y / 705);
+  assert.equal(s.hits, 1);
+  tick(s, Hz);
+  input(s, 'up', 0, 0);
+  assert.equal(s.cuts.length, 1);
+  const x = 0.25 + s.offer.side * 0.5;
+  tick(s, Math.ceil((s.offer.at + g.cutWindow(s)) * Hz) - s.tick + 1);
+  input(s, 'down', x, 0.78);
+  assert.equal(s.cuts.length, 2);
+  assert.equal(s.misses, 1);
   assert.equal(s.lesson, null);
-  const tape = steady.jobs[1].tape;
-  s = copy(film);
-  let t = 0;
-  for (const [at, ...e] of tape) {
-    tick(s, at - t);
-    input(s, ...e);
-    t = at;
-    if (s.cuts.length === 7) break;
-  }
-  for (let i = 0; i < 2; i++) {
-    input(s, 'down', 0.55, 0.85);
-    input(s, 'up', 0.65, 0.85);
-  }
-  assert.equal(s.cuts.length, 9);
-  assert.equal(s.lesson, 'slide');
-  assert.ok(g.choices(s).every((id) => T.town(id)));
-  assert.equal(taught(s).mode, 'result');
+  tick(s, Math.ceil(s.offer.at * Hz) - s.tick);
+  input(s, 'down', 0.75 - 0.5 * s.offer.side, 0.78);
+  assert.equal(s.reason, 'wrongTown');
+  assert.ok(T.reasons[s.reason]);
 });
 
-test('0.2 • lead, hold and lift all wait. A missed third knock can be rehearsed', () => {
+test('Lead, hold and lift all wait. A missed third knock can be rehearsed', () => {
   const s = copy(cliff);
   const { x, y } = g.aim(s);
   input(s, 'down', s.head.x, s.head.y);
@@ -817,13 +897,19 @@ test('0.2 • lead, hold and lift all wait. A missed third knock can be rehearse
   const end = lastLight();
   tick(end, Math.round((g.beats(end)[2] + 0.8) * Hz));
   assert.notEqual(guide(end, 414, 571, 2).word, T.lift);
-  tick(end, 10 * Hz);
-  assert.equal(end.lesson, 'lead');
+  for (let n = 0; n < Hz * 10 && !end.lesson; n++) step(end);
+  assert.equal(end.lesson, 'count');
   assert.equal(end.rehearsing, true);
-  assert.equal(taught(end).mark, end.route.length);
+  tick(end, 2 * Hz);
+  const resume = g.restore(g.saveState(end, {})).run;
+  assert.equal(resume.knocks, 3);
+  tick(resume, Hz / 2);
+  assert.equal(resume.events.filter(([k]) => k === 'practiceKnock').length, 0);
+  assert.equal(resume.mark, end.route.length);
+  assert.equal(resume.lesson, null);
 });
 
-test('0.2 • warm drawing budgets include cache refills on town changes', async () => {
+test('Warm drawing budgets include cache refills on town changes', async () => {
   const { sampleCost } = await import('./cost.mjs');
   const old = [22864, 5118, 3447];
   for (const [i, row] of sampleCost().entries()) {
@@ -832,34 +918,28 @@ test('0.2 • warm drawing budgets include cache refills on town changes', async
   }
 });
 
-test('0.2 • practice alone cannot complete a take, including a stationary town grip', () => {
-  let s = taught(street);
-  for (let i = 0; i < 20; i++) {
-    tick(s, 14 * Hz);
-    assert.equal(s.mode, 'play');
-    assert.equal(s.hits, 0);
-    assert.ok(s.lesson);
-    s = taught(s);
+test('Ten of 32 roughly on time read as about a third. Misses cannot erase the landed calls', () => {
+  for (const hits of [0, 1, 10, 32]) {
+    const s = taught(street);
+    for (let i = 0; i < hits; i++) {
+      const q = s.cue;
+      tick(s, Math.round((q.at + 0.065) * Hz) - s.tick - 21);
+      input(s, 'down', q.x, q.y - 0.28);
+      tick(s, 21);
+      input(s, 'up', q.x, q.y);
+      step(s);
+    }
+    tick(s, 160 * Hz);
+    assert.equal(s.hits, hits);
+    assert.equal(s.calls.length, 32);
+    assert.equal(s.mode, 'result');
+    assert.ok(Math.abs(result(s).score - (hits / 32) * 96) <= 1);
+    if (hits === 10) assert.ok(result(s).score >= 28 && result(s).score <= 33);
+    assert.equal(card(s).lines[0], T.landed(hits));
   }
-  assert.equal(s.calls.length, 31);
-  const { x, y, at } = s.cue;
-  tick(s, Math.round((at - g.time(s)) * Hz) - 22);
-  input(s, 'down', x, y - 0.21);
-  tick(s, 22);
-  input(s, 'up', x, y);
-  tick(s, 3 * Hz);
-  assert.equal(s.mode, 'result');
-  assert.equal(s.hits, 1);
-  assert.equal(result(s).passed, false);
-
-  const screen = taught(film);
-  input(screen, 'down', 0.5, 0.85);
-  tick(screen, 8 * Hz);
-  assert.ok(screen.rehearsing && screen.lesson === 'slide');
-  assert.equal(screen.cuts.length, 0);
 });
 
-test('0.2 • crossing after expiry cannot consume the next crowd', () => {
+test('Crossing after expiry cannot consume the next crowd', () => {
   const s = taught(street);
   const { x, y, at, width } = s.cue;
   tick(s, Math.ceil((at + width - 0.1) * Hz));
@@ -874,7 +954,7 @@ test('0.2 • crossing after expiry cannot consume the next crowd', () => {
   assert.equal(s.cue.swept, false);
 });
 
-test('0.2 • migrate 0.1.0 in-progress jobs, keep bests and hold on reload', () => {
+test('Migrate 0.1.0 in-progress jobs, keep bests and hold on reload', () => {
   for (const start of steady.starts) {
     const run = copy(start);
     for (const k of [
@@ -905,20 +985,120 @@ test('0.2 • migrate 0.1.0 in-progress jobs, keep bests and hold on reload', ()
   }
 });
 
-test('0.2 • 64 additional careers across the two hands and two target viewports', () => {
+test('320 careers across both hands, both reaction times and all five viewports', () => {
   for (const career of ['steady', 'quick']) {
-    for (const [w, h] of [
-      [1222, 883],
-      [414, 725]
-    ]) {
+    for (const [w, h] of sizes) {
       for (let seed = 1; seed <= 16; seed++) {
-        const jobs = newcomer(w, h, career, seed);
-        assert.equal(jobs.length, 3);
-        assert.ok(
-          jobs.every((j) => j.passed && j.score >= 60 && j.learned < 20 && j.first < 40),
-          JSON.stringify({ career, w, seed, jobs })
-        );
+        for (const delay of [250, 600]) {
+          const jobs = newcomer(w, h, career, seed, { delay, noise: delay === 600 ? 10 : 6 });
+          assert.equal(jobs.length, 3);
+          assert.ok(jobs[0].firstRound >= 6);
+          assert.ok(jobs.every((j) => j.learned < 20 && j.first < 40 && !j.reminders));
+          assert.ok(
+            jobs.every((j) => (delay === 600 ? j.score >= 35 : j.passed && j.score >= 65 && j.score <= 85)),
+            JSON.stringify({ career, w, seed, delay, jobs })
+          );
+        }
       }
     }
   }
+});
+
+test('Every third call, 100 ms late with a ten-frame sweep, used to earn 3 and trigger 11 returns', () => {
+  const s = taught(street);
+  for (let t = 0; t < 160 * Hz && s.mode === 'play'; t++) {
+    const q = s.cue;
+    if (!s.lesson && !q.swept && s.calls.length % 3 === 2) {
+      tick(s, Math.round((q.at + 0.1) * Hz) - 10 - s.tick);
+      input(s, 'down', q.x, q.y - 0.21);
+      tick(s, 10);
+      input(s, 'up', q.x, q.y);
+    }
+    step(s);
+  }
+  assert.equal(s.calls.length, 32);
+  assert.equal(s.hits, 10);
+  assert.equal(s.reminders, 2);
+  assert.equal(result(s).score, 29);
+});
+
+test('The light travels before each sweep. Preview matches the next crowd, even between rounds', () => {
+  for (const run of [steady, quick]) {
+    const s = taught(run.starts[0]);
+    for (let i = 0; i < 32; i++) {
+      const q = s.cue,
+        before = guide(s, 1222, 705);
+      assert.ok(q.at - g.time(s) >= 2);
+      assert.ok(before.light <= before.top + 1);
+      tick(s, Hz);
+      const after = guide(s, 1222, 705);
+      assert.ok(after.light > before.light && after.light < after.start);
+      assert.equal(after.word, T.watch);
+      tick(s, Math.ceil((q.at - 0.31) * Hz) - s.tick);
+      assert.equal(guide(s, 1222, 705).word, T.sweep);
+      input(s, 'down', q.x, q.y - 0.19);
+      tick(s, 18);
+      input(s, 'up', q.x, q.y);
+      step(s);
+      if (i === 31) assert.equal(before.next, null);
+      else assert.deepEqual(before.next, { x: s.cue.x * 1222, y: s.cue.y * 705 });
+    }
+    assert.equal(s.hits, 32);
+    assert.equal(s.events.filter(([k]) => k === 'fall').length, 32);
+  }
+});
+
+test('Feedback stays at the hand and clears the next target throughout the Steady tape', () => {
+  for (const [i, job] of steady.jobs.entries()) {
+    const s = copy(steady.starts[i]);
+    let k = 0,
+      seen = 0;
+    for (let t = 0; t < job.ticks; t++) {
+      while (job.tape[k]?.[0] === t) input(s, ...job.tape[k++].slice(1));
+      for (const [w, height] of sizes) {
+        const h = height - (w <= 600 ? 154 : 178);
+        const f = timing(s, w, h);
+        if (!f) continue;
+        seen++;
+        const v = guide(s, w, h);
+        assert.ok(Math.hypot(f.x - s.feedback.x * w, f.y - s.feedback.y * h) < (w === 320 ? 150 : 110));
+        if (v) assert.ok(Math.abs((v.tx ?? v.x) - f.x) >= f.span / 2 + 35 || Math.abs((v.ty ?? v.y) - f.y) >= 51);
+      }
+      step(s);
+    }
+    assert.ok(seen > 100);
+  }
+});
+
+test('All cards show additive points and take-specific evidence, even for a personal best', () => {
+  for (const { s } of steady.jobs) {
+    const { points, score } = result(s);
+    const { lines, tip } = card(s);
+    assert.ok(tip);
+    assert.equal(
+      score,
+      points.reduce((a, b) => a + b, 0)
+    );
+    assert.equal(lines.length, points.length);
+    assert.equal(lines.length, T.parts[s.stage].length);
+    assert.ok(lines.every((line) => /[0-9]/.test(line)));
+  }
+});
+
+test('A 0.2 town save resumes with the new control, keeping previous cuts, scores and bests', () => {
+  const run = taught(film);
+  tick(run, Math.round(run.offer.at * Hz));
+  input(run, 'down', 0.75, 0.78);
+  run.lesson = 'slide';
+  for (const key of ['offer', 'reminders', 'reason']) delete run[key];
+  delete run.scores[0].points;
+  const body = { version: '0.2.0', run, best: { 'steady/7/standard': 91 } };
+  let check = 0;
+  for (const ch of JSON.stringify(body)) check = (Math.imul(check, 31) + ch.charCodeAt(0)) >>> 0;
+  const saved = g.restore({ ...body, check });
+  assert.equal(saved.best['steady/7/standard'], 91);
+  assert.equal(saved.run.lesson, 'town');
+  assert.equal(saved.run.cuts.length, 1);
+  assert.equal(saved.run.scores[0].score, steady.scores[0].score);
+  assert.ok(result(perform(saved.run).s).passed);
 });

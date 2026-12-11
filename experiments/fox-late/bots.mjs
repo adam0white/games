@@ -1,12 +1,12 @@
 import { pointer, timeline } from './clock.js';
-import { guide } from './guide.js';
+import { guide, card } from './guide.js';
 import { hand as coldHand } from './hand.mjs';
+import { T } from './text.js';
 import * as g from './sim.js';
 import { pathToFileURL } from 'node:url';
 
-const { Hz, clamp, step, input, time, action } = g;
+const { Hz, step, input, time, action } = g;
 const reaction = Hz / 4;
-const wrap = (v) => v - Math.floor(v + 0.5);
 const copy = structuredClone;
 const miss = (i, accuracy) => (i * 37 + 17) % 100 >= accuracy;
 function noise(seed) {
@@ -44,18 +44,20 @@ export const careful = { accuracy: 95, noise: 1 },
   sloppy = { accuracy: 60, noise: 3.6 };
 // The original precision benchmarks still exercise the full scored job.
 // Teach with pointer events so replays include every unscored motion too.
-function practice({ s, send, tick, count }) {
+function practice({ s, send, tick }) {
   if (!s.lesson) return;
   tick(reaction);
   if (s.lesson === 'sweep') {
     send('down', s.cue.x, s.cue.y - g.sweepLength);
     tick(28);
     send('up', s.cue.x, s.cue.y + 0.03);
-  } else if (s.lesson === 'slide') {
-    const x = 1.5 / count;
-    send('down', x, 0.85);
-    tick(24);
-    send('up', x - 0.32 * g.slideWidth, 0.85);
+  } else if (s.lesson === 'town') {
+    tick(40);
+    const x = s.offer.side * 0.5 + 0.25;
+    send('down', x, 0.78);
+    send('up', x, 0.78);
+  } else if (s.rehearsing) {
+    tick(2 * Hz + reaction);
   } else {
     send('down', s.head.x, s.head.y);
     tick(reaction);
@@ -67,7 +69,7 @@ function practice({ s, send, tick, count }) {
   }
   if (s.lesson) throw Error('lesson stalled ' + s.lesson);
 }
-export function taught(start, count = 3) {
+export function taught(start, count = 2) {
   const o = operator(copy(start), count);
   practice(o);
   return o.s;
@@ -85,10 +87,10 @@ function conduct(o, p) {
     }
     last = q;
     const bad = miss(s.calls.length, p.accuracy);
-    const err = bad ? 0.62 : p.noise * 0.13;
-    const x = q.x + (bad ? 0.14 : p.noise * 0.036) * rnd() + (p.aim || 0);
+    const err = bad ? 0.88 : p.noise * 0.13;
+    const x = q.x + (bad ? 0.21 : p.noise * 0.036) * rnd() + (p.aim || 0);
     const length = g.sweepLength;
-    const duration = Math.round(((Hz * length) / q.stroke) * (1 + err * rnd() * 1.35) * (p.rate || 1));
+    const duration = Math.max(2, Math.round(((Hz * length) / q.stroke) * (1 + err * rnd() * 1.35) * (p.rate || 1)));
     const at = Math.round(Hz * (q.at + err * rnd() + (p.offset || 0)));
     tick(at - s.tick - duration - reaction);
     tick(reaction);
@@ -105,56 +107,24 @@ function conduct(o, p) {
   }
 }
 
-// Slide the ghost into place by comparing its visible head position to the
-// live head at a series of finger positions. Observe at 4 Hz, release one
-// reaction later. No access to town tempo, stored pauses or future frames.
-function align(s, town, x) {
-  const a = g.frame(s, s.live);
-  let best = 10,
-    delta = 0;
-  for (let i = -96; i <= 96; i++) {
-    const shift = i / 96;
-    if (x + 0.48 * shift < 0.01 || x + 0.48 * shift > 0.99) continue;
-    const b = g.frame(s, { town, shift });
-    const d = Math.hypot(a.x - b.x, a.y - b.y) + 0.00001 * Math.abs(shift);
-    if (d < best) {
-      best = d;
-      delta = 0.48 * shift;
-    }
-  }
-  return delta;
-}
+// The precision benchmark anticipates each meeting. The newcomer below
+// only sees labels and pixels and has to wait for a visible change.
 function project(o, p) {
-  const { s, send, tick, count } = o,
+  const { s, send, tick } = o,
     rnd = noise(173);
   for (let attempts = 0; s.mode === 'play' && attempts < 25; attempts++) {
     practice(o);
     const i = s.cuts.length;
-    const which = p.left ? 0 : (p.picks?.[i] ?? 1 + (i % (count - 1)));
-    const x = (which + 0.5) / count;
-    const town = g.choices(s, count)[which];
-    const bad = miss(i, p.accuracy),
-      err = (bad ? 0.11 : p.noise * 0.009) * rnd();
+    const bad = miss(i, p.accuracy);
+    const side = p.left ? 0 : bad ? 1 - s.offer.side : s.offer.side;
+    const x = 0.25 + 0.5 * side + 0.01 * p.noise * rnd();
+    const offset = (p.offset || 0) + 0.13 * p.noise * rnd();
+    const at = Math.round((s.offer.at + offset) * Hz);
+    tick(at - s.tick - reaction);
     tick(reaction);
-    send('down', x, 0.84);
-    let finger = x;
-    for (let j = 0; j < 100; j++) {
-      if (s.lesson) break;
-      const dx = align(s, town, x);
-      const a = g.frame(s, s.live);
-      const off = wrap(a.beat - g.clues[i] - (p.phase || 0));
-      const ready = off >= -0.037 && off < 0.035 && j >= 2;
-      const goal = clamp(x + dx + err + 0.0015 * rnd() + (p.shift || 0));
-      for (let k = 1; k <= reaction; k++) {
-        tick();
-        send('move', finger + ((goal - finger) * k) / reaction, 0.84 + 0.004 * rnd());
-      }
-      finger = goal;
-      if (ready || j === 99) break;
-    }
-    if (!s.drag?.moved && s.drag) send('move', finger - 0.02, 0.84);
-    send('up', finger, 0.84);
-    practice(o);
+    if (s.cuts.length !== i) continue;
+    send('down', x, 0.78);
+    send('up', x, 0.78);
   }
 }
 
@@ -203,12 +173,12 @@ function lead(o, p) {
   else send('up', s.drag.x, s.drag.y);
 }
 
-export function perform(start, p = careful, count = 3) {
+export function perform(start, p = careful, count = 2) {
   const o = operator(copy(start), count);
   [conduct, project, lead][start.stage - 7](o, p);
   return o;
 }
-export function play(hand, p = careful, count = 3) {
+export function play(hand, p = careful, count = 2) {
   let s = g.create(hand),
     duration = 0;
   const starts = [],
@@ -239,9 +209,9 @@ function replay(start, source, settle = 25) {
   for (; t < source.ticks + Hz * settle; t++) step(s);
   return s;
 }
-const result = (s) => s.scores[s.stage - 7] ?? { parts: [0, 0, 0], score: 0, passed: false };
+const result = (s) => s.scores[s.stage - 7] ?? { parts: g.budgets[s.stage].map(() => 0), score: 0, passed: false };
 const scores = (a) => a.map((s) => result(s).score);
-function shortcuts(start, kind, count = 3) {
+function shortcuts(start, kind, count = 2) {
   const o = operator(copy(start), count),
     { s, send, tick } = o;
   practice(o);
@@ -259,9 +229,12 @@ function shortcuts(start, kind, count = 3) {
     for (let i = 0; i < 160 && s.mode === 'play'; i++) {
       action(s, 'next');
       send('hold');
-      send('down', 0.5, 0.83);
+      const v = guide(s, 1222, 705);
+      const x = (v?.tx ?? v?.x ?? 611) / 1222,
+        y = (v?.ty ?? v?.y ?? 352) / 705;
+      send('down', x, y);
       tick(6);
-      send('up', 0.5, 0.83);
+      send('up', x, y);
       send('free');
       tick(54);
     }
@@ -302,14 +275,9 @@ function agency(start, job) {
         input(u, 'up', x, y + 0.01);
         if (u.calls.at(-1)?.joined > 0 && u.calls.length > s.calls.length) silence = 0;
       } else if (s.stage === 8) {
-        for (const [test, x] of [
-          [u, 0.4],
-          [v, 0.58]
-        ]) {
-          if (!test.drag) input(test, 'down', 0.5, 0.84);
-          input(test, 'up', x, 0.84);
-        }
-        if (u.cuts.at(-1)?.exit.beat !== v.cuts.at(-1)?.exit.beat) silence = 0;
+        input(u, 'down', 0.25, 0.78);
+        input(v, 'down', 0.75, 0.78);
+        if (u.live.town !== v.live.town) silence = 0;
       } else if (s.stage === 9) {
         if (s.knockAt !== null) {
           input(u, 'up');
@@ -333,10 +301,11 @@ function agency(start, job) {
   return max / Hz;
 }
 
-export function newcomer(width, height, career = 'steady', seed) {
+export function newcomer(width, height, career = 'steady', seed, profile = {}) {
   const top = width <= 600 ? 60 : 76;
   const rect = { top, left: 0, width, height: height - top - (width <= 600 ? 94 : 102) };
-  const s = g.create(career);
+  const s = profile.retry ?? g.create(career);
+  if (profile.retry) action(s, 'retry');
   const jobs = [];
   for (let i = 0; i < 3; i++) {
     const timer = timeline(
@@ -348,18 +317,35 @@ export function newcomer(width, height, career = 'steady', seed) {
     let first = Infinity,
       learned = Infinity,
       t = 0;
-    const hand = coldHand((type, x, y) => {
-      const event = { clientX: x, clientY: y + top, timeStamp: (t * 1000) / Hz };
-      input(s, type, ...pointer(event, rect), timer.input(event.timeStamp));
-    }, seed);
+    const hand = coldHand(
+      (type, x, y) => {
+        const event = { clientX: x, clientY: y + top, timeStamp: (t * 1000) / Hz };
+        input(s, type, ...pointer(event, rect), 2, timer.input(event.timeStamp));
+      },
+      seed,
+      profile
+    );
     for (; t < Hz * 240 && s.mode === 'play'; t++) {
       timer.frame((t * 1000) / Hz);
-      hand(guide(s, width, rect.height, width < 660 ? 2 : 3), t);
+      hand(guide(s, width, rect.height), t);
       if (!s.lesson) learned = Math.min(learned, t / Hz);
       if (s.hits) first = Math.min(first, t / Hz);
       s.events.length = 0;
     }
-    jobs.push({ ...result(s), first, learned, duration: t / Hz, hits: s.hits });
+    jobs.push({
+      ...result(s),
+      first,
+      learned,
+      duration: t / Hz,
+      hits: s.hits,
+      firstRound: s.calls.slice(0, 8).filter((c) => c.hit).length,
+      reminders: s.reminders,
+      tip: s.mode === 'play' ? null : card(s).tip
+    });
+    if (profile.onlyFirst) {
+      jobs[0].run = s;
+      break;
+    }
     if (s.mode === 'play') break;
     action(s, 'next');
     if (s.mode === 'promote') action(s, 'next');
@@ -378,16 +364,6 @@ function run() {
     const h = run.starts[0].hand;
     const base = run.scores.map((x) => x.score);
     const bad = play(h, sloppy).scores.map((x) => x.score);
-    const narrow = play(h, careful, 2),
-      rough = play(h, sloppy, 2),
-      practice = play(h, { ...careful, noise: 0.35 }, 2);
-    test(
-      h + ' two pictures (careful vs sloppy)',
-      narrow.scores.every(
-        ({ score, passed }, i) => passed && score >= 1.5 * rough.scores[i].score && practice.scores[i].score > score
-      ),
-      narrow.scores.map(({ score }, i) => score + ' vs ' + rough.scores[i].score)
-    );
     const better = play(h, { ...careful, noise: 0.35 }).scores.map((x) => x.score);
     const same = run.starts.map((s) => result(perform(s, sloppy).s).score);
     test(
@@ -445,6 +421,9 @@ function run() {
   const joined = [];
   for (const job of a.jobs) {
     changed = replay(changed, job, 0);
+    // The changed set can still have calls remaining at the end of a
+    // shorter tape. Let unattended calls expire, without supplying input.
+    for (let i = 0; i < 60 * Hz && changed.mode === 'play' && changed.stage < 9; i++) step(changed);
     joined.push(result(changed).score);
     if (changed.mode === 'play') break;
     if (changed.stage < 9) {
@@ -454,8 +433,7 @@ function run() {
   }
   test(
     'Whole Steady run on Quick vs fresh',
-    joined.every((n, i) => n <= b.scores[i].score - 15) &&
-      (changed.stage === 9 || (changed.mode === 'play' && changed.rehearsing && changed.misses === 2)),
+    joined.every((n, i) => n <= b.scores[i].score - 15) && changed.stage === 9,
     changed.mode === 'play' ? ['stalled on job ' + changed.stage] : joined.map((v, i) => v + ' vs ' + b.scores[i].score)
   );
   const tape = scores(b.starts.map((s, i) => replay(s, a.jobs[i])));
@@ -464,16 +442,16 @@ function run() {
     tape.every((n, i) => n <= b.scores[i].score - 15),
     tape.map((v, i) => v + ' vs ' + b.scores[i].score)
   );
+  // For coverage in isolation, compare hits outside the precision band
+  // with spatial misses at exactly the same lateness.
   const variants = [
     [
-      ['separation', { offset: 0.25 }],
-      ['drag speed', { rate: 1.4 }],
-      ['join', { aim: 0.08 }]
+      ['calls landed', { offset: 0.55, aim: 0.15 }, { offset: 0.55 }],
+      ['timing', { offset: 0.25 }]
     ],
     [
-      ['continuity', { shift: 0.01 }],
-      ['clues', { phase: -0.11 }],
-      ['towns', { picks: [0, 0, 0, 0, 0] }]
+      ['story pieces', { offset: 0.66, left: true }, { offset: 0.66 }],
+      ['smooth switches', { offset: 0.25 }]
     ],
     [
       ['shape', { look: 2 }],
@@ -483,16 +461,36 @@ function run() {
   ];
   for (const [i, opts] of variants.entries()) {
     const parts = (p) => result(perform(a.starts[i], { accuracy: 100, noise: 0, ...p }).s).parts;
-    const ref = parts({});
-    for (const [j, [label, p]] of opts.entries()) {
-      const got = parts(p);
+    for (const [j, [label, p, baseline = {}]] of opts.entries()) {
+      const ref = parts(baseline),
+        got = parts(p);
       test(
         label,
-        got.every((x, k) => (x !== ref[k]) === (j === k)),
+        got.every((x, k) => (k === j ? x < ref[k] : x === ref[k])),
         [ref.join(' '), got.join(' ')]
       );
     }
   }
+  const slow = { delay: 600, noise: 10 };
+  const jobs = newcomer(1222, 883, 'steady', 5821, slow);
+  test(
+    '600 ms · 10 px · 1222×883',
+    jobs.length === 3 && jobs.every((j) => j.score >= 35 && j.learned < 20 && j.first < 40 && !j.reminders),
+    jobs.map((j) => j.score + ' at ' + j.first.toFixed(2) + 's')
+  );
+  const [first] = newcomer(1222, 883, 'steady', 5821, { ...slow, onlyFirst: true });
+  const [second] = newcomer(1222, 883, 'steady', 5821, { ...slow, onlyFirst: true, retry: first.run, tip: first.tip });
+  test(
+    '600 ms · same hand follows card tip',
+    first.tip === T.earlier && first.score === jobs[0].score && second.score > first.score && second.passed,
+    [first.score, second.score, first.tip]
+  );
+  const expert = play('steady', { ...careful, noise: 0.35 }).scores;
+  test(
+    'expert',
+    expert.every((j) => j.passed && j.score >= 90),
+    expert.map((j) => j.score)
+  );
   for (const [w, h] of [
     [1222, 883],
     [414, 725]
@@ -500,7 +498,9 @@ function run() {
     const jobs = newcomer(w, h);
     test(
       '250 ms · 6 px · ' + w + '×' + h,
-      jobs.length === 3 && jobs.every((j) => j.passed && j.score >= 60 && j.learned < 20 && j.first < 40),
+      jobs.length === 3 &&
+        jobs[0].firstRound >= 6 &&
+        jobs.every((j) => j.passed && j.score >= 65 && j.score <= 85 && j.learned < 20 && j.first < 40),
       jobs.map((j) => j.score + ' at ' + j.first.toFixed(2) + 's')
     );
   }

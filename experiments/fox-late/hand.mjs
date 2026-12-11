@@ -1,9 +1,9 @@
 import { T } from './text.js';
 
 // A controller with no access to the rules. It sees the drawn handles,
-// labels and stars. Each decision takes a quarter second. Every destination
-// is six physical pixels off in a seeded direction, rounded to a pixel.
-export function hand(send, seed = 5821) {
+// labels and stars. Use the supplied reaction delay for each decision.
+// Add a seeded radial error to every destination and round to CSS pixels.
+export function hand(send, seed = 5821, { delay = 250, noise = 6, tip } = {}) {
   let held = false,
     x = 0,
     y = 0,
@@ -13,7 +13,7 @@ export function hand(send, seed = 5821) {
   function noisy(px, py) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     const angle = (seed * 2 * Math.PI) / 4294967296;
-    return [Math.round(px + 6 * Math.cos(angle)), Math.round(py + 6 * Math.sin(angle))];
+    return [Math.round(px + noise * Math.cos(angle)), Math.round(py + noise * Math.sin(angle))];
   }
   function press(v) {
     [x, y] = noisy(v.x, v.y);
@@ -43,7 +43,7 @@ export function hand(send, seed = 5821) {
   }
   let decision;
   function react(t, fn) {
-    next = t + 15;
+    next = t + Math.round(delay * 0.06);
     decision = fn;
   }
   return (v, tick) => {
@@ -57,17 +57,19 @@ export function hand(send, seed = 5821) {
       return;
     }
     if (!v) return;
-    if (v.notches) {
-      if (!held) react(tick, () => press(v));
-      else if (v.word === T.drag)
+    if (v.light !== undefined) {
+      const start = tip === T.earlier ? v.light >= v.start : v.word === T.sweep;
+      if (start)
         react(tick, () => {
-          // Use the same 400 ms drag on every call, crossing the visible stripe.
+          press(v);
           slide(v.x, v.end + 14, 24, true);
         });
     } else if (v.line) {
-      if (!held) react(tick, () => press(v));
-      else if (v.end === undefined || v.word === T.lift) react(tick, lift);
-      else react(tick, () => slide(v.end, v.y, 5));
+      if (v.word === T.tap)
+        react(tick, () => {
+          press(v);
+          lift();
+        });
     } else if (v.knocks !== undefined) {
       if (v.word === T.lift) react(tick, lift);
       else if (!held) react(tick, () => press(v));

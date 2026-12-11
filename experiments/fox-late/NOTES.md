@@ -1,3 +1,69 @@
+# The Fox Ate the Moon · 0.3.0
+
+Round 2, 2026-12-11. Adam accepts this slice through play. The coordinator owns the browser, shared checks, catalogue, git and release. One GPT-6 Codex builder changed this folder. One read-only Codex reviewer reproduced interruption, timing and layout defects. The owner's second first-play report and fox/PLAN.md draft 4 set the targets. The older notes below record earlier rules.
+
+## What changed and why
+
+| Second first-play report | Reproduction in 0.2.0 (9985410a) | Decision and regression |
+|---|---|---|
+| Slow-device warning despite 60 fps | A single 126 ms gap on a frame **or input** stopped the clock before 60 subsequent frames. The title alone never ran that clock. A hover could set its origin before the first active paint. No browser trace identifies the source of the player's actual gap. | Only eight consecutive frame intervals above 51 ms in visible scored play can open the warning. Ignore unowned pointer moves. Drop elapsed gaps above 125 ms. Reset sampling on transitions. The page test covers first paint, idle title, menus, a hidden live take and frame rates from 10 through 120 fps. The clock test also drives 4 fps. |
+| A different Press dot, then a second motion | The old guide said Drag just 250 ms before a short descent. The player had to infer the relationship between the countdown, grip and stripe. | Show the next section as a labelled stripe. Send the active light down from near the top for at least 2.1 s. Sweep through the stripe in one movement, starting anywhere above it. Test every approach, preview and transition between rounds. |
+| Small towns and a lost release | With one idle miss, a Steady player could still see Lift at 12.38 s. The live picture passed the deadline at 12.88 s and removed the grip before a 600 ms release. No reason survived on the page. | Two large town pictures fill the lower 44% at every width. A press anywhere in the starred town switches immediately. The test checks agreement of the two poses, a 600 ms response, a late tap crossing a deadline and a ninth piece. |
+| Repeated compulsory practice | All three jobs stopped on a third pair of misses. One 10-hit run needed eleven returns. | Freeze scored time for **one** example after two consecutive misses. Show the cause in the footer. Resume after a correct gesture or 2.5 s. Permit two examples per job, including across reload and Retry. Finish on a terminal miss. A fresh job starts with untimed hands-on practice. |
+| 3/100 for ten hits | A ten-frame sweep 100 ms late on every third call gave 10 hits. The same missed calls reduced all three factors in the old product. | That input now earns 14 points for coverage and 15 for timing, or **29/100**. Ten centred hits earn 31. The card prints each contribution, one line of evidence, the best and a tip. |
+| Missing words and distant feedback | The old prompts named noses, clues and knocks. The hand indicator for a first left sweep sat at x=1125 on a 1222 px canvas. | Say story pieces and count visible flashes. Print signed timing beside the actual crossing, tap, aim or final release. Clear it after 1.35 s. A silent miss has no invented hand time. Check the placement against the next target on the full Steady tape at all five sizes. |
+
+### The answer
+
+The falling light crosses a diamond 350 ms before the Sweep label. The last part takes 360–470 ms. A quiet falling tone marks the start of that part. Practice marks a completed stroke with Lift if the player is still holding. The stripe accepts a downward crossing after at least 10.5% of the canvas height in motion. Interpolate the crossing between pointer samples. The four rounds start from intervals of 3.15, 3.56, 2.82 and 3.37 s. The player's speed, inherited handoffs and individual crowd delays still change the rhythm. The old constant interval let the metronome score 66 in an early revision. It now scores 23 on Steady. Keep the inherited three replies and crowd waves. The stroke's speed affects the next interval and the town performances. It carries no separate score.
+
+### One night everywhere
+
+Each town plays its own inherited projection. Schedule the incoming fox to meet the live fox at the same point and in the same direction. The other fox moves the opposite way. Keep the selected position and velocity, including on a rough switch. The crossing alternates between the upper and lower parts of the path. Start with a short demonstration that holds the meeting. Use a separate pair of practice towns so the first scored choice always changes the scene.
+
+A shrinking ring and a tone mark the meeting. A tap more than 1.8 s early gives feedback without using the next picture. This also prevents one late tap from missing twice. After the deadline record a missed picture and keep the live town. Each scored pair brings fresh towns, so collecting six pieces already requires six towns. The nine pictures on the paper moons fill the Story pieces row as they arrive. Put both labels above the row on phones. Keep the ninth picture in the result scene. The last projection still supplies the fox's entry into Moon night.
+
+### Moon night and the cards
+
+Keep the path, head tracking, carrier lag, moon drift, hold and release window. Fill the three numbered rings in turn. A reminder demonstrates just the missed movement or just the three flashes. Pausing a count reminder retains the flashes already shown. The card reports moves with close lanterns, drift and the signed release time. The final card retains the other two totals and bests. Retry remains available during the hatch.
+
+| Job | Points and required work |
+|---|---|
+| 7 | 45 for landed calls, 55 for precision across all 32. Require 20 hits to pass. Standard half-windows narrow from 940 to 730 ms. |
+| 8 | 45 for collected pieces, 55 for smoothness across all nine. Require six pieces. Standard half-window 900 ms. Smoothness includes timing, distance, direction and speed at the switch. |
+| 9 | 20 for shape, 20 for a steady moon, 60 for the release. Require the complete path and a release. Keep the 640 ms standard half-window. |
+
+Round the component percentages, then each point contribution. Sum the printed points. A passing take also needs 60 points. Jobs 7 and 8 allow 30 ms at the centre, then decrease precision linearly to zero at 490 and 620 ms respectively. More room widens times by one third. Hits outside the precision band still earn coverage. Every result can continue. A bias over 100 ms late in job 7 earns the diamond tip.
+
+Keep the existing kit controls, storage key and checksum. Migrate active 0.1 and 0.2 saves through the new practice while retaining progress, completed takes and bests. Old cards keep their original total. New take events record component percentages under landed/timing, pieces/continuity or shape/moon/release. Start includes version, career, job and settings. No free text. Hide or blur silently suspends input and audio. Return counts 3, 2, 1 at half-second intervals before continuing. An explicit menu stays open.
+
+## Evidence and acceptance
+
+Run from the repo root with Node 26.12.0.
+
+```sh
+node experiments/fox-late/check.mjs
+node experiments/fox-late/bots.mjs
+node experiments/fox-late/cost.mjs
+cmp experiments/intern/_headers experiments/fox-late/_headers
+```
+
+37 checks and 30 bot rows passed. Steady hands, Standard timing, seed 5821 for the newcomers at 1222×883.
+
+| Scripted player | The answer | One night everywhere | Moon night |
+|---|---:|---:|---:|
+| 600 ms, 10 px | 45 | 46 | 40 |
+| 250 ms, 6 px | 78 | 77 | 73 |
+| Expert | 98 | 98 | 95 |
+
+The slow hand finished the initial practices in 2.08, 1.45 and 3.17 s. It earned 32 calls and nine pieces. Its late sweeps earned no precision points. On Retry the identical hand started at the diamond and scored 78. The 250 ms hand hit all eight opening calls. Both use only the drawing guide and English labels via hand.mjs. The expert uses cue times with small seeded errors. The 320-career check covers both hands, both reaction times, all five viewports and seeds 1–16. No career needed another practice. The stationary, repeated gesture, once-per-second primary action, metronome, leftmost town and straight path all failed. The careful Steady career took 258.9 simulated seconds including transitions. Quick took 251.6 s.
+
+An additional in-memory comparison loaded the 0.2.0 simulation and bots from the checkout's original revision 0ed356ead1b3. It sampled both careful careers every 600 ticks and at job completion. All 66 snapshots migrated with bests intact. All sampled unfinished jobs reached a card or hatch under the new precision script. The checked-in tests also cover both old formats and broken data.
+
+The page test uses DOM, recorder and audio doubles. Canvas tests check drawing commands, captions and coordinates. No browser, port, shared suite, catalogue change, commit or deployment here. The coordinator still needs to check actual pixels, mouse and touch, frame pacing, audible cues, live recording and a fresh human play. In particular, can a first-time player make the sweep from the falling light, then see a single fox continue across the first town switch?
+
+---
+
 # The Fox Ate the Moon · 0.2.0
 
 Round 1, 2026-12-11. Adam accepts the page by playing it. The coordinator owns the browser, audio, recording service, catalogue, shared checks, git and deployment. One GPT-6 Codex builder made the changes. Two read-only Codex reviewers measured the baseline and checked failure paths. The brief and the sibling fox/PLAN.md draft 4 set the targets. The 0.1.0 notes are preserved below as historical evidence.
