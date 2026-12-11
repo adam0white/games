@@ -75,6 +75,7 @@ button:disabled {
   box-shadow: 0 0 64px #100e0fb3;
 }
 header {
+  position: relative;
   min-height: 48px;
   display: flex;
   align-items: center;
@@ -199,18 +200,13 @@ h1 em {
   white-space: nowrap;
   font: 400 clamp(22px, 4vw, 38px) var(--serif);
 }
-#promotionBill:not([hidden]) ~ #caption {
-  display: none;
-}
 #caption {
   position: absolute;
-  top: 8%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 88%;
+  inset: 1px 53px 1px 6px;
+  display: grid;
+  place-content: center;
   border-radius: 4px;
-  background: #2e241ff0;
+  background: #2e241f;
   color: #ffe8be;
   text-align: center;
   font: 600 clamp(12px, 2.9vw, 0.91rem)/1.3 var(--sans);
@@ -224,12 +220,15 @@ h1 em {
   pointer-events: none;
   position: absolute;
   bottom: 1.1%;
-  left: 6%;
+  inset-inline: 7%;
+  text-align: center;
+  text-wrap: balance;
   color: #eed2a2;
   text-shadow: 0 1px 3px #1f1714;
   font-size: 12px;
 }
 footer {
+  min-width: 0;
   padding: 10px clamp(12px, 3.8vw, 30px) 9px;
   border-top: 2px solid #876c4d;
   background: linear-gradient(#302623, var(--ink));
@@ -269,13 +268,16 @@ footer p {
   display: flex;
   gap: 4px;
   margin-top: 7px;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: thin;
 }
 #strip:empty {
   display: none;
 }
 #strip button {
   flex: 1;
-  min-width: 44px;
+  min-width: 60px;
   position: relative;
   font: 700 0.76rem var(--serif);
   padding: 0 0.2em;
@@ -294,6 +296,23 @@ footer p {
   background: #eed0a2;
   color: #31241a;
   border-color: #f7dcaf;
+  outline: 2px solid #efc891;
+  outline-offset: 0;
+}
+#strip button.failed {
+  box-shadow: inset 0 -4px #8c392d;
+}
+#stageCue {
+  position: absolute;
+  top: 2%;
+  left: 7%;
+  border: 2px solid #efc891;
+  border-radius: 4px;
+  padding: 2px 9px;
+  color: #ffebc7;
+  background: #392c24;
+  font: 650 12px var(--sans);
+  pointer-events: none;
 }
 #actions,
 #startActions,
@@ -306,8 +325,15 @@ footer p {
   display: none;
 }
 #actions button {
-  flex: 1;
+  flex: 1 0 auto;
+  white-space: nowrap;
   line-height: 1.08;
+}
+#actions {
+  flex-wrap: wrap;
+}
+#housePanel {
+  display: none;
 }
 #startActions button {
   min-width: 180px;
@@ -395,9 +421,6 @@ dialog .setting .on {
     padding-top: 6px;
     padding-bottom: 5px;
   }
-  footer:has(#notice.resuming:not([hidden])) #scene {
-    display: none;
-  }
   #desk h2 {
     font-size: 1.22rem;
     margin: 1px 0 2px;
@@ -469,8 +492,39 @@ dialog .setting .on {
     border: 0;
     border-left: 1px solid #876c4d;
     padding: 32px 22px max(24px, env(safe-area-inset-bottom));
-    align-content: center;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
     overflow-y: auto;
+  }
+  #desk {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  #desk h2 {
+    margin-block: 10px;
+  }
+  #housePanel {
+    margin-top: auto;
+    display: grid;
+    gap: 4px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--line);
+  }
+  #housePanel h3 {
+    margin: 0;
+    color: var(--brass);
+    font: 650 12px var(--sans);
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+  }
+  #housePanel strong {
+    font: 400 1.6rem var(--serif);
+  }
+  #housePanel span {
+    color: var(--muted);
+    font-size: 0.84rem;
   }
   #strip,
   #actions {
@@ -479,6 +533,24 @@ dialog .setting .on {
   }
   #actions button {
     padding-inline: 9px;
+  }
+  #strip:not(:empty) {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 5px;
+    overflow: visible;
+  }
+  #strip button {
+    text-align: left;
+    padding: 6px 12px;
+  }
+  #strip button[data-detail]::after {
+    display: block;
+    content: attr(data-detail);
+    font: 400 12px/1.35 var(--sans);
+  }
+  #actions {
+    margin-bottom: 18px;
   }
   footer p {
     line-height: 1.45;

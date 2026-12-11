@@ -1,6 +1,6 @@
 // Cut-paper figures in CSS pixels. All target coordinates are shared with the thumb controller.
 import * as g from './sim.js';
-import { W } from './words.js';
+import { W } from './text.js';
 const TAU = 2 * Math.PI,
   ink = '#302524',
   soot = '#211d20',
@@ -630,14 +630,25 @@ function doubleAct(c, b, s, ui) {
   const held = shot?.held ?? (s.beat === 0 ? 'rack' : s.beat === 1 ? 'paw' : s.marks[2] ? 'glove' : 'bird');
   perch(c, b, set.perch);
   chimney(c, b, set.roof);
-  trail(c, b, v.route, '#986a416b', [2, 6]);
+  trail(c, b, v.route, '#78543e82', [3, 5]);
+  if (!play && s.beat > 0) {
+    const last = v.route.length - 1;
+    const band = [
+      g.sample(v.route, v.windowStart),
+      ...v.route.slice(Math.ceil(last * v.windowStart), Math.ceil(last * v.windowEnd)),
+      g.sample(v.route, v.windowEnd)
+    ];
+    trail(c, b, band, '#fff1b6');
+    for (const p of [band[0], band.at(-1)]) bolt(c, b.x(p.x), b.y(p.y), 3 * b.u);
+  }
   line(c, b.x(0.72), b.y(-0.04), b.x(rack.x), b.y(rack.y), '#765439', 2 * b.u);
   if (held === 'rack') item(c, b.x(rack.x), b.y(rack.y), prop, b.u);
   if (!play && s.beat === 0) ring(c, b.x(rack.x), b.y(rack.y), b.u, { r: 18 });
   if (s.beat === 2 || play) {
     const gate = v.gate,
-      lit = Math.abs(at - 0.72) <= 0.125;
-    if (lit) ellipse(c, b.x(gate.x), b.y(gate.y), 25 * b.u, 25 * b.u, '#fff1ab9c');
+      lit = play ? at >= v.windowStart && at <= v.windowEnd : v.lit;
+    const pulse = 25 + (ui.reduced ? 0 : 3 * Math.sin(ui.time * 8));
+    if (lit) ellipse(c, b.x(gate.x), b.y(gate.y), pulse * b.u, pulse * b.u, '#fff1ab9c');
     ring(c, b.x(gate.x), b.y(gate.y), b.u, { r: 22, active: lit });
     local(c, b.x(gate.x), b.y(gate.y) + 6 * b.u, b.u, () => {
       c.rotate(held === 'glove' ? -0.6 : -0.18);
@@ -650,7 +661,16 @@ function doubleAct(c, b, s, ui) {
   fox(c, x - 4 * b.u, y - 12 * b.u, b.u * 0.82, { jaw: 0.5, paw: { x, y } });
   if (held === 'paw') item(c, x, y - 3 * b.u, prop, b.u * 0.9);
   flightBird(c, b, v.route, at, held === 'bird' ? prop : '');
-  if (!play && s.beat === 1) ring(c, b.x(v.target.x), b.y(v.target.y), b.u, { r: 16 });
+  if (!play && s.beat === 1) {
+    const x = b.x(v.ghost.x),
+      y = b.y(v.ghost.y);
+    const radius = v.passLit ? 20 + (ui.reduced ? 0 : 3 * Math.sin(ui.time * 8)) : 17;
+    if (v.passLit) ellipse(c, x, y, radius * b.u, radius * b.u, '#ffefaca8');
+    c.save();
+    c.setLineDash([4 * b.u, 3 * b.u]);
+    ring(c, x, y, b.u, { r: radius, active: v.passLit });
+    c.restore();
+  }
   if (!play && s.beat !== 2 && !s.marks[s.beat]) ring(c, x, y, b.u, { active: true });
 }
 function promotion(c, b, s) {

@@ -52,14 +52,18 @@ export function learned(style, seed = 173) {
   a('skip');
   return s;
 }
-export function alignBill(s) {
+export function setRemainingCues(s) {
   g.act(s, { type: 'skip' });
   for (const beat of [0, 1, 2]) {
+    if (s.marks[beat]) continue;
     g.act(s, { type: 'beat', n: beat });
-    while (beat === 2 && !g.venue(s).lit) g.advance(s, 40);
+    while ((beat === 2 && !g.venue(s).lit) || (beat === 1 && !g.venue(s).passLit)) g.advance(s, 40);
     const v = g.venue(s);
-    g.act(s, { type: beat === 2 ? 'catch' : 'paw', beat, p: [v.rack, v.target, v.glove][beat] });
+    g.act(s, { type: beat === 2 ? 'catch' : 'paw', beat, p: [v.rack, v.ghost, v.glove][beat] });
   }
+}
+export function alignBill(s) {
+  setRemainingCues(s);
   g.act(s, { type: 'rehearse' });
   g.advance(s, g.SHOT);
   g.act(s, { type: 'book' });
@@ -68,6 +72,7 @@ export function alignBill(s) {
 export function checkpoint(style, seed = 173) {
   const s = learned(style, seed);
   alignBill(s);
+  setRemainingCues(s);
   g.act(s, { type: 'checkpoint' });
   if (s.phase !== 'finale') throw Error('missing checkpoint');
   return s;
@@ -127,13 +132,9 @@ export function operator({ accuracy = 0.95, fast = false, style = 'swift', seed 
   const wait = (ms) => {
     for (let d = 0; d < ms; d += 100) {
       const dt = Math.min(100, ms - d);
-      // At an unfinished cut, projection or promotion, count actual forced time.
-      // Count a closed catch window even though the player can still rehearse another beat.
-      const awaitingCatch = s.phase === 'duet' && s.beat === 2 && !s.marks[2] && !g.venue(s).lit;
+      const cue = s.phase === 'duet' && !s.film && !s.marks[s.beat] && g.venue(s);
       const locked =
-        s.phase === 'audience'
-          ? s.film.ms < g.SHOT
-          : ['solo', 'duet'].includes(s.film?.kind) || awaitingCatch;
+        s.film?.kind === 'solo' || (cue && ((s.beat === 2 && !cue.lit) || (s.beat === 1 && !cue.passLit)));
       if (s.phase !== 'foyer' && s.phase !== 'end') {
         gap = locked ? gap + dt : 0;
         longest = Math.max(gap, longest);
@@ -150,7 +151,7 @@ export function operator({ accuracy = 0.95, fast = false, style = 'swift', seed 
     g.act(s, { type, ...more });
   };
   const observe = () => {
-    if (s.film) wait(g.SHOT - s.film.ms);
+    if (s.film) wait(Math.ceil((g.SHOT - s.film.ms) / (['duet', 'cut'].includes(s.film.kind) ? 2 : 1)));
   };
   const tried = new Set();
   let firstHits = 0;
@@ -220,30 +221,36 @@ export function operator({ accuracy = 0.95, fast = false, style = 'swift', seed 
   press('handoff');
   handoffAt = time;
   press('skip');
-  for (const beat of [0, 1, 2]) {
-    let tries = 0;
-    while (!s.marks[beat]) {
-      if (++tries > 20) throw Error('duet grip unreachable: ' + beat);
-      think(beat === 2 ? 800 : 1800);
-      const hit = accurate('duet' + beat);
-      if (beat === 2) {
-        while (g.venue(s).lit !== hit) wait(50);
+  const touches = [];
+  const directBill = (producer) => {
+    for (const beat of [0, 1, 2]) {
+      let tries = 0;
+      while (!s.marks[beat]) {
+        if (++tries > 20) throw Error('duet grip unreachable: ' + beat);
+        think(producer ? 4800 : beat === 2 ? 800 : 1800);
+        const hit = accurate((producer ? 'sheet' : 'duet') + beat);
+        if (beat === 2 || beat === 1) {
+          while (g.venue(s)[beat === 2 ? 'lit' : 'passLit'] !== hit) wait(50);
+        }
+        const v = g.venue(s);
+        const p = beat === 2 ? v.glove : hit ? [v.rack, v.ghost][beat] : g.point(0.02, 0.02);
+        inputs++;
+        g.act(s, { type: beat === 2 ? 'catch' : 'paw', beat, p });
+        if (producer && s.marks[beat]) touches.push({ type: beat === 1 ? 'pass' : 'catch', ms: time });
       }
-      const v = g.venue(s);
-      const p = beat === 2 ? v.glove : hit ? [v.rack, v.target][beat] : g.point(0.02, 0.02);
-      inputs++;
-      g.act(s, { type: beat === 2 ? 'catch' : 'paw', beat, p });
     }
-  }
+  };
+  directBill(false);
   press('rehearse');
   observe();
   press('book');
+  const producerAt = time;
   if (!fast) wait(g.PROMOTION);
   else press('skip');
+  directBill(true);
   press('checkpoint');
   checkpointAt = time;
   if (s.phase !== 'finale') throw Error('operator failed to reach checkpoint');
-  const touches = [];
   // The operator follows the desk's visible fault and moves its corresponding grip.
   // One release counts only when a reachable grip changes state and clears that fault.
   const mask = style === 'swift' ? 'sail' : 'wing';
@@ -273,7 +280,7 @@ export function operator({ accuracy = 0.95, fast = false, style = 'swift', seed 
       const [type, to] = choices[issue];
       const grip = g.finaleGrips(s).find(([id]) => type === id);
       if (!grip) throw Error('no stage grip for ' + issue);
-      think(3200);
+      think(4800);
       const hit = accurate('finale' + type);
       const events = g.act(s, { type, beat: n, p: hit ? to : g.point(0.04, 0.97) });
       inputs++;
@@ -282,7 +289,7 @@ export function operator({ accuracy = 0.95, fast = false, style = 'swift', seed 
         events.some(([name, data]) => name === 'decision' && data.kind === type) &&
         g.fault(s, n) !== issue
       )
-        touches.push({ type, ms: time - checkpointAt });
+        touches.push({ type, ms: time });
     }
   }
   press('premiere');
@@ -301,12 +308,60 @@ export function operator({ accuracy = 0.95, fast = false, style = 'swift', seed 
     playback: filmTime / 1000,
     checkpointAt: checkpointAt / 1000,
     touches,
+    producerAt: producerAt / 1000,
     handoffAt: handoffAt / 1000
   };
+}
+// Read the posted trail before release. The aimed point stays fixed while the
+// clock, timing error and independent x/y thumb errors move the actual release.
+export function passAccuracy() {
+  let hits = 0,
+    tries = 0,
+    worst = 1;
+  for (const style of ['swift', 'loft', 'round', 'low']) {
+    const ready = learned(style);
+    g.act(ready, { type: 'paw', beat: 0, p: g.venue(ready).rack });
+    for (const direction of [1, -1]) {
+      let glowAt = 0;
+      while (glowAt < g.SHOT) {
+        const v = g.venue(ready, glowAt);
+        if (v.direction === direction && v.passLit) break;
+        glowAt += 10;
+      }
+      if (glowAt === g.SHOT) throw Error('no visible Pass crossing');
+      const aim = g.venue(ready, glowAt).ghost;
+      let group = 0,
+        attempts = 0;
+      for (const dt of [-250, -125, 0, 125, 250])
+        for (const dx of [-0.1, 0, 0.1])
+          for (const dy of [-0.1, 0, 0.1]) {
+            const s = structuredClone(ready);
+            g.advance(s, glowAt + 450 + dt);
+            g.act(s, { type: 'paw', beat: 1, p: g.point(aim.x + dx, aim.y + dy) });
+            attempts++;
+            if (s.marks[1]) group++;
+          }
+      tries += attempts;
+      hits += group;
+      worst = Math.min(worst, group / attempts);
+    }
+  }
+  return { hits, tries, worst };
 }
 export function measure() {
   const rows = [],
     add = (test, pass, evidence) => rows.push({ test, result: pass ? 'PASS' : 'FAIL', evidence });
+  const jitter = passAccuracy();
+  add(
+    'Pass jitter',
+    jitter.worst >= 0.5,
+    jitter.hits +
+      '/' +
+      jitter.tries +
+      ' first tries; ±250 ms, ±0.1 on each axis; worst crossing ' +
+      (100 * jitter.worst).toFixed(0) +
+      '%'
+  );
   const idle = startState();
   g.advance(idle, 86400000);
   add('do nothing', !idle.take && !idle.hired && !g.seats(idle), idle.phase + ' / 0 seats');
@@ -363,13 +418,34 @@ export function measure() {
         ' s'
     );
     if (name === 'careful') {
-      const inMinute = r.touches.filter((t) => t.ms <= 60000);
+      const inMinute = r.touches.filter(
+        (t) => t.ms >= r.checkpointAt * 1000 && t.ms <= r.checkpointAt * 1000 + 60000
+      );
       add(
         'finale first 60 s',
         inMinute.length >= 8 && new Set(inMinute.map((t) => t.type)).size >= 8,
         inMinute.length + ' repairs: ' + inMinute.map((t) => t.type).join(', ')
       );
-
+      const lateMs = Math.round((r.seconds - r.producerAt) * 1000);
+      const relative = r.touches.map((t) => Math.round(t.ms - 1000 * r.producerAt));
+      const windows = [0, lateMs - 60000, ...relative].filter(
+        (start) => start >= 0 && start + 60000 <= lateMs
+      );
+      const fewest = Math.min(
+        ...windows.map((start) => relative.filter((ms) => ms > start && ms <= start + 60000).length)
+      );
+      const rate = (relative.length * 60000) / lateMs;
+      add(
+        'Producer through Bow',
+        lateMs >= 60000 && fewest >= 8 && rate >= 8,
+        relative.length +
+          ' stage touches / ' +
+          (lateMs / 1000).toFixed(1) +
+          ' s = ' +
+          rate.toFixed(1) +
+          '/min; fewest in any 60 s: ' +
+          fewest
+      );
       add(
         'decision gap',
         r.gap <= 6,
@@ -384,11 +460,11 @@ export function measure() {
     closed = g.venue(gate, ms).lit ? 0 : closed + 1;
     longest = Math.max(longest, closed);
   }
-  const forced = Math.max(longest, g.SHOT, g.PROMOTION);
+  const forced = Math.max(longest, g.SHOT);
   add(
     'longest mandatory gate',
-    forced <= 10000 && longest <= 6000,
-    forced / 1000 + ' s playback; ' + longest / 1000 + ' s to next catch'
+    forced <= 6000,
+    forced / 1000 + ' s solo; ' + longest / 1000 + ' s to next catch; duet/cut skippable'
   );
   const costs = [];
   for (const style of ['swift', 'loft']) {

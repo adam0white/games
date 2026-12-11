@@ -1,8 +1,21 @@
-# The Fox Ate the Moon · 0.2.0
+# The Fox Ate the Moon · 0.3.0
 
-Adam accepts this round by playing the handoffs and finale on his phone. A first-time player’s 414×725 playthrough of 0.1.0 took 16 minutes, including eight minutes waiting.
+## Round 3
 
-## Round 2
+The second first-time player finished 0.2.0 in 8.5 minutes at 414×725. Pass retries took 1.5 minutes. Adam accepts this round by playing it.
+
+The lit part of the taught flight shows both transfer windows. The dotted Pass ring leads Mina into the exchange. The third miss slows the rehearsal to two-thirds speed until the pass succeeds. This assistance lives in memory for the current visit. The caller sets Take on the producer’s new sheet. The producer sets Pass and Catch. Tickets pause while a cue needs work. The duet and audience cut run in 2.7 seconds each and accept a stage tap to skip.
+
+| Node bot | Result |
+| --- | --- |
+| Pass on first release | 313/360. Worst crossing 78%. Four taught curves, both directions, five timing errors through ±250 ms, and independent x/y offsets through ±0.1. The bot locks its aim at the visible ghost when the pulse starts. |
+| Signing through Bow | 11 meaningful stage touches in 65.7 s. The least in any consecutive 60 s was 10. The careful bot allows 4.8 s per placement, watches the producer handoff and the cut, and counts only newly pinned cues or repaired faults. |
+
+`node experiments/intern-shadow/check.mjs` covers ordered input, misses, speed, cue markers, ticket holds, skip outcomes and old saves. The Pass, producer gate and locked Catch checks each failed against 0.2.0 before implementation. `node experiments/intern-shadow/bots.mjs` reproduces the table. The recording notice occupies the same slot on first play and reload. The header holds toasts. The phone strip scrolls. The desktop panel shows the cue sheet and house. Phone pixels, sound and first-time human pacing await play.
+
+## Round 2 · 0.2.0
+
+A first-time player’s 414×725 playthrough of 0.1.0 took 16 minutes, including eight minutes waiting.
 
 Signing one duet opens the finale. Each completed glove entrance admits four people. Each completed signed duet admits eight. The foreground and closed-page calculations count the same performance boundaries. The seats are cumulative admissions. The signature and seat totals survive a 0.1.0 reload.
 

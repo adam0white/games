@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as g from './sim.js';
-import { stroke, learned, alignBill, checkpoint, plan, rigSet, dress, setCue } from './bots.mjs';
+import {
+  stroke,
+  learned,
+  alignBill,
+  checkpoint,
+  plan,
+  rigSet,
+  dress,
+  setCue,
+  setRemainingCues,
+  passAccuracy
+} from './bots.mjs';
 
 const a = (s, type, data = {}) => g.act(s, { type, ...data });
 function demonstration(points, seed = 173) {
@@ -32,6 +43,7 @@ function liveFinal(s) {
   assert.ok(s.passed);
   a(s, 'handoff');
   alignBill(s);
+  setRemainingCues(s);
   g.advance(s, 12000 * g.HOUSE, true);
   a(s, 'checkpoint');
   assert.equal(s.phase, 'finale');
@@ -155,6 +167,7 @@ test('three taught flights each complete twelve rearranged auditions without a h
 test('admissions, ongoing performance and next role agree across foreground, background and a saved reload', () => {
   const s = learned('swift');
   alignBill(s);
+  setRemainingCues(s);
   const open = structuredClone(s),
     away = g.restore(JSON.parse(JSON.stringify(s)));
   assert.deepEqual(away.book, open.book);
@@ -180,6 +193,7 @@ test('a booking requires all three physical cues, a completed rehearsal and a si
   a(s, 'rehearse');
   assert.equal(s.film, null);
   assert.equal(g.duet(s), 'birdMiss');
+  while (!g.venue(s).passLit) g.advance(s, 20);
   a(s, 'paw', { beat: 1, p: g.venue(s).target });
   a(s, 'catch', { beat: 2, p: g.venue(s).glove });
   assert.equal(g.duet(s), 'catchMiss');
@@ -193,7 +207,7 @@ test('a booking requires all three physical cues, a completed rehearsal and a si
   assert.equal(s.book.bill, 0);
   assert.equal(s.film.kind, 'promotion');
   a(s, 'skip');
-  assert.ok(g.canOpen(s));
+  assert.equal(g.canOpen(s), false);
   alignBill(s);
   assert.equal(s.sold, 2);
 });
@@ -258,7 +272,7 @@ test('failed previews leave every established cue intact and reopening the audie
   g.advance(s, 1300);
   const reloaded = g.restore(JSON.parse(JSON.stringify(s)));
   assert.equal(reloaded.phase, 'audience');
-  assert.equal(reloaded.film.ms, 1300);
+  assert.equal(reloaded.film.ms, 2600);
   assert.equal(reloaded.pickup, 0);
   assert.equal(reloaded.mask, 'wing');
   assert.deepEqual(reloaded.take, s.take);
@@ -380,23 +394,28 @@ test('the start notice locates the recording switch and all load paths resolve w
   for (const m of html.matchAll(/(?:href|src)="(\.[^"]+)"/g)) await visit(new URL(m[1], import.meta.url));
   assert.ok(seen.size >= 10);
 });
-test('resume notice stays in the desk flow at reload', async () => {
+test('play and reload share one visible privacy notice and a caption outside the stage', async () => {
   const { readFile } = await import('node:fs/promises');
   const html = await readFile(new URL('index.html', import.meta.url), 'utf8');
   const css = await readFile(new URL('style.css', import.meta.url), 'utf8');
   assert.match(html, /<footer>[\s\S]*id="notice"[\s\S]*<\/footer>/);
-  assert.doesNotMatch(css, /#notice\.resuming\s*\{[^}]*position:\s*(?:fixed|absolute)/);
+  assert.match(html, /<header>[\s\S]*id="caption"[\s\S]*<\/header>/);
+  const main = await readFile(new URL('main.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /el\('notice'\)\.hidden|noticeForResume/);
+  assert.doesNotMatch(css, /#notice\.resuming/);
 });
 
 test('only completed trained performances fill seats, including partial cycles across signing and reload', () => {
   const s = learned('swift');
   const length = g.soloPeriod(s);
-  g.advance(s, length - 1);
+  g.advance(s, length * 6);
   assert.equal(g.seats(s), 0);
-  g.advance(s, 1);
-  assert.equal(g.seats(s), 4);
-  g.advance(s, 237);
+  setRemainingCues(s);
+  const beforeShow = g.seats(s);
+  g.advance(s, length);
+  assert.equal(g.seats(s) - beforeShow, 4);
   alignBill(s);
+  setRemainingCues(s);
   const open = structuredClone(s),
     closed = g.restore(JSON.parse(JSON.stringify(s)));
   const before = g.seats(s),
@@ -457,17 +476,23 @@ test('both promotion tableaux last 2.8 seconds, can be skipped, and leave the ol
   assert.ok(s.book);
   assert.deepEqual(take, s.take);
   assert.equal(s.film, null);
+  assert.equal(g.canOpen(s), false);
+  setRemainingCues(s);
   assert.ok(g.canOpen(s));
 });
 test('the live duet has two moving grips, a swinging prop and an independently timed receiving glove', () => {
   const s = learned('loft');
+  a(s, 'paw', { beat: 0, p: g.venue(s).rack });
   a(s, 'beat', { n: 1 });
   const first = g.venue(s);
   g.advance(s, 900);
   const second = g.venue(s);
   for (const k of ['rack', 'grip', 'target']) assert.notDeepEqual(first[k], second[k]);
   assert.deepEqual(second.target, g.sample(g.billFlight(s), second.at));
+  while (!g.venue(s).passLit) g.advance(s, 20);
+  a(s, 'paw', { beat: 1, p: g.venue(s).ghost });
   a(s, 'beat', { n: 2 });
+  while (g.venue(s).lit) g.advance(s, 20);
   a(s, 'catch', { beat: 2, p: second.glove });
   assert.equal(s.marks[2], null);
   while (!g.venue(s).lit) g.advance(s, 50);
@@ -481,7 +506,7 @@ test('a successful cut also survives reload and awards the ending exactly once o
   g.advance(s, 400);
   let q = g.restore(s);
   g.advance(q, 86400000, true);
-  assert.equal(q.film.ms, 400);
+  assert.equal(q.film.ms, 800);
   g.advance(q, g.SHOT);
   q = g.restore(q);
   g.advance(q, 86400000);
@@ -524,6 +549,20 @@ test('four cloth sizes draw named finale grips above the floor and a marked sky 
       const s = checkpoint('loft'),
         b = board(w, h),
         ui = { time: 0 };
+      const pass = learned('loft');
+      a(pass, 'paw', { beat: 0, p: g.venue(pass).rack });
+      while (!g.venue(pass).passLit) g.advance(pass, 20);
+      const guide = g.venue(pass).ghost;
+      const shown = (time, reduced) => {
+        arcs = [];
+        draw(c, w, h, pass, { time, reduced });
+        return arcs.find(
+          (p) =>
+            Math.abs(p.x - b.x(guide.x)) < 0.001 && Math.abs(p.y - b.y(guide.y)) < 0.001 && p.r >= 18 * b.u
+        )?.r;
+      };
+      assert.ok(shown(Math.PI / 16, false) > shown(0, false), 'the live hit target pulses');
+      assert.equal(shown(0, true), shown(Math.PI / 16, true), 'reduced motion holds the lit ring steady');
       dress(s, 'sail');
       for (let beat = 0; beat < 5; beat++) {
         a(s, 'beat', { n: beat });
@@ -557,5 +596,135 @@ test('four cloth sizes draw named finale grips above the floor and a marked sky 
     else globalThis.document = savedDocument;
     if (savedPath === undefined) delete globalThis.Path2D;
     else globalThis.Path2D = savedPath;
+  }
+});
+
+test('Pass identifies an early release even on the claw and shows a later release window', () => {
+  const s = learned('swift');
+  a(s, 'paw', { beat: 0, p: g.venue(s).rack });
+  a(s, 'paw', { beat: 1, p: g.venue(s).target });
+  assert.equal(s.marks[1], null, 'a release before the pulse is early');
+  assert.equal(s.result, 'early');
+  for (let ms = 0; !g.venue(s).passLit && ms < g.SHOT; ms += 20) g.advance(s, 20);
+  const v = g.venue(s);
+  assert.equal(v.passLit, true);
+  a(s, 'paw', { beat: 1, p: v.ghost });
+  assert.ok(s.marks[1], 'the pulsing ghost is a real release target');
+});
+
+test('signing leaves two producer cues to set before the finale can open', () => {
+  const s = learned('swift');
+  alignBill(s);
+  a(s, 'checkpoint');
+  assert.equal(s.phase, 'duet', 'signing alone must not open the finale');
+  assert.equal(s.marks.filter((p) => !p).length, 2);
+  assert.equal(g.canOpen(s), false);
+  setRemainingCues(s);
+  assert.ok(g.canOpen(s));
+  a(s, 'checkpoint');
+  assert.equal(s.phase, 'finale');
+});
+
+test('a locked Catch tap followed by a glove tap cannot pin or select Catch', () => {
+  const s = learned('swift');
+  a(s, 'paw', { beat: 0, p: g.venue(s).rack });
+  while (!g.venue(s).lit) g.advance(s, 20);
+  a(s, 'beat', { n: 2 });
+  assert.equal(s.beat, 1);
+  a(s, 'catch', { beat: 2, p: g.venue(s).glove });
+  assert.deepEqual(s.marks.slice(1), [null, null]);
+  a(s, 'beat', { n: 0 });
+  const before = structuredClone(s.marks);
+  a(s, 'beat', { n: 1 });
+  assert.deepEqual(s.marks, before, 'selection is never placement');
+});
+
+test('the visible Pass guide accepts noisy releases on each trained flight and both crossings', () => {
+  const { hits, tries, worst } = passAccuracy();
+  assert.equal(tries, 360);
+  assert.ok(hits >= tries / 2 && worst >= 0.5);
+});
+
+test('the third Pass miss slows the continuous beat until a hit, with no new save fields', () => {
+  const s = learned('round');
+  a(s, 'paw', { beat: 0, p: g.venue(s).rack });
+  const keys = Object.keys(s);
+  g.advance(s, 200);
+  const speed = () => (g.venue(s, s.companyMs + 60).at - g.venue(s).at) / 60;
+  const normal = speed();
+  for (let n = 1; n <= 3; n++) {
+    const at = g.venue(s).at;
+    a(s, 'paw', { beat: 1, p: g.venue(s).target });
+    assert.equal(s.result, 'early');
+    assert.equal(g.venue(s).at, at);
+    assert.ok(Math.abs(speed() / normal - (n < 3 ? 1 : 2 / 3)) < 1e-9);
+  }
+  while (!g.venue(s).passLit) g.advance(s, 20);
+  for (const [x, reason] of [
+    [0.01, 'short'],
+    [0.99, 'long']
+  ]) {
+    a(s, 'paw', { beat: 1, p: g.point(x, g.venue(s).ghost.y) });
+    assert.equal(s.result, reason);
+  }
+  while (g.venue(s).passLit) g.advance(s, 20);
+  a(s, 'paw', { beat: 1, p: g.venue(s).target });
+  assert.equal(s.result, 'late');
+  while (!g.venue(s).passLit) g.advance(s, 20);
+  a(s, 'paw', { beat: 1, p: g.venue(s).ghost });
+  assert.ok(s.marks[1]);
+  assert.ok(Math.abs(Math.abs(speed() / normal) - 1) < 1e-9);
+  assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(s))), keys);
+});
+
+test('duet and cut project at double speed, and Skip lands on the same result without advancing house time', () => {
+  const duet = learned('swift');
+  setRemainingCues(duet);
+  a(duet, 'rehearse');
+  const cut = checkpoint('loft');
+  a(cut, 'premiere');
+  for (const film of [duet, cut]) {
+    const live = g.restore(film);
+    assert.deepEqual(live.film, film.film);
+    const clock = film.companyMs;
+    a(film, 'skip');
+    assert.equal(film.companyMs, clock);
+    g.advance(live, g.SHOT / 2 - 1);
+    assert.equal(live.film.ms, g.SHOT - 2);
+    g.advance(live, 1);
+    assert.deepEqual(film.film, live.film);
+    assert.equal(film.signed, live.signed);
+    assert.equal(film.result, live.result);
+    assert.deepEqual(g.controls(film), g.controls(live));
+  }
+  a(cut, 'backstage');
+  assert.equal(cut.beat, 0);
+  assert.equal(cut.result, 'moonBig');
+});
+
+test('old signed desks keep their caller, and an out-of-order saved Catch cannot bypass Pass', () => {
+  const s = learned('loft');
+  alignBill(s);
+  const old = { ...s, version: '0.2.0', marks: [null, null, null], beat: 0 };
+  const migrated = g.restore(old);
+  assert.deepEqual(migrated.book, old.book);
+  assert.deepEqual(migrated.take, old.take);
+  assert.equal(migrated.beat, 1);
+  assert.equal(g.cuesLeft(migrated), 2);
+  const odd = g.restore({ ...old, marks: [old.book.marks[0], null, old.book.marks[2]], beat: 2 });
+  assert.equal(odd.beat, 1);
+  assert.equal(g.cueUnlocked(odd, 2), false);
+  assert.equal(g.canOpen(odd), false);
+  assert.deepEqual(odd.marks[2], old.book.marks[2]);
+});
+
+test('waiting on a cue never sells tickets in the foreground or on reload', () => {
+  for (const s of [learned('swift'), checkpoint('swift')]) {
+    const seats = g.seats(s);
+    g.advance(s, 120000);
+    const resumed = g.restore(s);
+    g.advance(resumed, 7200000, true);
+    assert.equal(g.seats(s), seats);
+    assert.equal(g.seats(resumed), seats);
   }
 });

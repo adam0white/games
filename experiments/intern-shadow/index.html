@@ -15,6 +15,7 @@
         <div class="brand"><i class="brandmark" aria-hidden="true"></i><span id="brand"></span></div>
         <span id="house"></span
         ><button id="settings" class="icon" type="button"><i aria-hidden="true"></i></button>
+        <div id="caption" aria-live="polite"></div>
       </header>
       <div id="stageframe">
         <canvas id="cloth" tabindex="0"></canvas>
@@ -23,7 +24,7 @@
           <h1><span id="titleA"></span><em id="titleB"></em></h1>
         </div>
         <div id="promotionBill" hidden><span>Tonight’s playbill</span><strong id="newTitle"></strong></div>
-        <div id="caption" aria-live="polite"></div>
+        <span id="stageCue" hidden></span>
         <div id="soloCredit" hidden></div>
       </div>
       <footer>
@@ -41,6 +42,10 @@
           <p id="instruction" aria-live="polite"></p>
           <nav id="strip"></nav>
           <div id="actions"></div>
+          <section id="housePanel" hidden>
+            <h3>House</h3>
+            <strong id="admissions"></strong><span id="engagement"></span>
+          </section>
         </div>
         <div id="end" hidden>
           <h2 id="bow"></h2>

@@ -1,5 +1,5 @@
 // Coordinates are in the lit cloth, y down. The claw tip is the point the operator records.
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 export const HOUSE = 54;
 export const SHOT = 5400;
 export const PROMOTION = 2800;
@@ -148,9 +148,12 @@ export const flight = (s) => refit(s.take, s.pins, auditionSet(s), s.lift);
 export const entranceMs = (s) => Math.round(clamp(1250 + 0.76 * s.takeMs, 1420, 5400));
 export const scoreSpan = (s) => clamp(0.74 * ((s.takeMs + 900) / 4200) ** 0.3, 0.49, 0.74);
 export const seats = (s) => Math.floor(s.houseCredit / 12000);
-// A booking is the sole promotion criterion. Attendance counts actual performances.
 export const soloPeriod = (s) => entranceMs(s) + 500;
-export const canOpen = (s) => s.phase === 'duet' && s.sold > 0;
+export const cuesLeft = (s) => s.marks.filter((p) => !p).length;
+export function cueUnlocked(s, beat) {
+  return s.marks.slice(0, beat).every(Boolean);
+}
+export const canOpen = (s) => s.phase === 'duet' && s.sold > 0 && cuesLeft(s) === 0;
 const billNames = ['key', 'rose', 'bell', 'ring', 'feather', 'letter'];
 export const billName = (s) => billNames[s.bill % billNames.length];
 export function billSet(s) {
@@ -161,18 +164,56 @@ export function billFlight(s) {
   return refit(s.take, s.pins, billSet(s), s.lift);
 }
 export const defaultPaw = point(0.38, 0.77);
+// Rehearsal help lasts for this attempt. It never adds a field to the saved show.
+const practice = new WeakMap();
+const scoreAt = (clock, ms) => (clock ? clock.score + (ms - clock.wall) * clock.speed : ms);
+function passAttempt(s, hit) {
+  const clock = practice.get(s);
+  const misses = hit ? 0 : (clock?.misses ?? 0) + 1;
+  practice.set(s, {
+    misses,
+    score: scoreAt(clock, s.companyMs),
+    wall: s.companyMs,
+    speed: misses >= 3 ? 2 / 3 : 1
+  });
+}
+const PASS_AT = 0.51;
+const CATCH_AT = 0.72;
+const HALF_WINDOW = 0.17;
 export function venue(s, ms = s.companyMs) {
-  const phase = (ms % SHOT) / SHOT;
-  // Out and back along the player's recording, with time to see the next crossing.
-  const at = phase < 0.76 ? phase / 0.76 : (1 - phase) / 0.24;
+  const phase = (scoreAt(practice.get(s), ms) % SHOT) / SHOT;
+  // Both crossings are playable. A steady out-and-back tempo gives the same warning on each.
+  const direction = phase < 0.5 ? 1 : -1;
+  const at = direction === 1 ? phase * 2 : (1 - phase) * 2;
   const swing = Math.sin(phase * Math.PI * 2 + s.bill);
   const rack = point(0.72 + 0.12 * swing, 0.65 + 0.035 * Math.cos(phase * Math.PI * 2));
   const route = billFlight(s);
   const target = sample(route, at);
   const grip = s.beat === 1 ? point(0.48 + 0.1 * swing, 0.61 - 0.06 * swing) : defaultPaw;
-  const gate = sample(route, 0.72);
-  const glove = gate;
-  return { rack, at, target, grip, gate, glove, route, lit: Math.abs(at - 0.72) <= 0.125 };
+  const gate = sample(route, CATCH_AT);
+  const cue = s.beat === 2 ? CATCH_AT : PASS_AT;
+  const offset = (at - cue) * direction;
+  // Look ahead 405 ms on the same recording. Hold at the transfer until the
+  // claw crosses, then lead it out. Fold the prediction at both turnarounds.
+  const lead = Math.min(0.15, Math.abs(offset));
+  const next = (phase + lead / 2) % 1;
+  const ghost = sample(route, next < 0.5 ? next * 2 : (1 - next) * 2);
+  return {
+    rack,
+    at,
+    target,
+    grip,
+    gate,
+    glove: gate,
+    route,
+    direction,
+    offset,
+    ghost,
+    windowStart: cue - HALF_WINDOW,
+    windowEnd: cue + HALF_WINDOW,
+    passLit: Math.abs(at - PASS_AT) <= HALF_WINDOW,
+    lit: Math.abs(at - CATCH_AT) <= HALF_WINDOW
+  };
 }
 export function duet(s) {
   return ['rackMiss', 'birdMiss', 'catchMiss'].find((_, i) => !s.marks[i]) ?? 'duetGood';
@@ -332,9 +373,15 @@ export function firstFault(s) {
   return [f.jaw, f.rod, f.bird, f.ferry, f.sky].findIndex((x) => !x);
 }
 function resetBill(s) {
+  practice.delete(s);
   s.marks = Array(3).fill(null);
   s.beat = 0;
   s.signed = false;
+}
+function setCallerOpening(s) {
+  const { rack, at } = venue(s);
+  s.marks[0] = { ...rack, at };
+  s.beat = 1;
 }
 function project(s, kind) {
   s.film = { kind, ms: 0 };
@@ -342,6 +389,7 @@ function project(s, kind) {
 }
 export function controls(s) {
   if (s.film?.kind === 'promotion') return ['skip'];
+  if (s.film?.kind === 'duet') return ['skip'];
   switch (s.phase) {
     case 'foyer':
       return ['start'];
@@ -364,7 +412,7 @@ export function controls(s) {
     case 'finale':
       return ['premiere'];
     case 'audience':
-      return [firstFault(s) < 0 ? 'bow' : 'backstage'];
+      return [...(s.film.ms < SHOT ? ['skip'] : []), firstFault(s) < 0 ? 'bow' : 'backstage'];
     case 'end':
       return ['encore', 'newShow'];
     default:
@@ -378,6 +426,10 @@ export function act(s, a) {
   const type = a.type;
   if (s.film?.kind === 'promotion') {
     if (type === 'skip') s.film = null;
+    return events;
+  }
+  if (s.film?.kind === 'duet' || (s.film?.kind === 'cut' && s.film.ms < SHOT)) {
+    if (type === 'skip') finishFilm(s, SHOT);
     return events;
   }
   if (type === 'start' && s.phase === 'foyer') {
@@ -503,7 +555,8 @@ export function act(s, a) {
     (['duet', 'finale'].includes(s.phase) || (s.phase === 'flight' && !!s.take)) &&
     Number.isInteger(a.n) &&
     a.n >= 0 &&
-    a.n < (s.phase === 'duet' ? 3 : 5)
+    a.n < (s.phase === 'duet' ? 3 : 5) &&
+    (s.phase !== 'duet' || cueUnlocked(s, a.n))
   ) {
     s.beat = a.n;
     s.film = null;
@@ -519,18 +572,28 @@ export function act(s, a) {
     s.phase === 'duet' &&
     valid(a.p) &&
     a.beat === s.beat &&
+    cueUnlocked(s, s.beat) &&
     !s.marks[s.beat] &&
     !s.film
   ) {
     const v = venue(s);
+    if (type !== (s.beat === 2 ? 'catch' : 'paw')) return events;
     const hit =
       s.beat === 0
-        ? type === 'paw' && dist(a.p, v.rack) <= 0.13
+        ? dist(a.p, v.rack) <= 0.13
         : s.beat === 1
-          ? type === 'paw' && dist(a.p, v.target) <= 0.14
-          : type === 'catch' && dist(a.p, v.glove) <= 0.14 && v.lit;
-    if (!hit) s.result = ['rackMiss', 'birdMiss', 'catchMiss'][s.beat];
-    else {
+          ? v.passLit && Math.min(dist(a.p, v.target), dist(a.p, v.ghost)) <= 0.16
+          : dist(a.p, v.glove) <= 0.14 && v.lit;
+    if (s.beat === 1) passAttempt(s, hit);
+    if (!hit && s.beat === 0) s.result = 'rackMiss';
+    else if (!hit) {
+      const lit = s.beat === 1 ? v.passLit : v.lit;
+      const aim = s.beat === 1 ? v.ghost : v.glove;
+      const from = sample(v.route, v.at - 0.03);
+      const to = sample(v.route, v.at + 0.03);
+      const along = ((a.p.x - aim.x) * (to.x - from.x) + (a.p.y - aim.y) * (to.y - from.y)) * v.direction;
+      s.result = !lit ? (v.offset < 0 ? 'early' : 'late') : along > 0 ? 'long' : 'short';
+    } else {
       const p = [v.rack, v.target, v.gate][s.beat];
       s.marks[s.beat] = { ...p, at: v.at };
       const next = s.marks.findIndex((p) => !p);
@@ -544,6 +607,9 @@ export function act(s, a) {
     s.book = { bill: s.bill, startMs: s.companyMs, marks: s.marks.map((p) => p && { ...p }) };
     s.bill++;
     resetBill(s);
+    // The caller sets the opening prop on the new bill. The producer directs
+    // the two remaining transfers before the finale can open.
+    setCallerOpening(s);
     if (s.sold === 1) project(s, 'promotion');
     s.result = s.sold === 1 ? 'callerHired' : 'booked';
     if (s.sold === 1) events.push(['handoff', { stage: 'duet' }]);
@@ -632,12 +698,22 @@ export function advance(s, ms, away = false) {
     const completed = (period, since = 0) =>
       Math.floor((s.companyMs - since) / period) - Math.floor((old - since) / period);
     const arrivals = 4 * completed(soloPeriod(s)) + (s.book ? 8 * completed(SHOT, s.book.startMs) : 0);
-    s.houseCredit = Math.min(Number.MAX_SAFE_INTEGER, s.houseCredit + 12000 * arrivals);
+    if (arrivals > 0) {
+      const rehearsing =
+        s.phase === 'duet'
+          ? cuesLeft(s) > 0
+          : ['finale', 'audience'].includes(s.phase) && firstFault(s) !== -1;
+      if (!rehearsing) s.houseCredit = Math.min(Number.MAX_SAFE_INTEGER, s.houseCredit + 12000 * arrivals);
+    }
   }
   if (away || !s.film) return [];
+  const speed = ['duet', 'cut'].includes(s.film.kind) ? 2 : 1;
+  return finishFilm(s, ms * speed);
+}
+function finishFilm(s, filmMs) {
   const kind = s.film.kind;
   const duration = kind === 'promotion' ? PROMOTION : SHOT;
-  s.film.ms = Math.min(duration, s.film.ms + ms);
+  s.film.ms = Math.min(duration, s.film.ms + filmMs);
   if (s.film.ms < duration || kind === 'cut') return [];
   s.film = null;
   if (kind === 'solo') {
@@ -654,7 +730,7 @@ export function advance(s, ms, away = false) {
 export function restore(snapshot) {
   if (
     !snapshot ||
-    ![VERSION, '0.1.0'].includes(snapshot.version) ||
+    ![VERSION, '0.2.0', '0.1.0'].includes(snapshot.version) ||
     !['flight', 'pins', 'audition', 'duet', 'finale', 'audience', 'end'].includes(snapshot.phase)
   )
     return null;
@@ -710,7 +786,7 @@ export function restore(snapshot) {
     snapshot.book &&
     (!Number.isSafeInteger(snapshot.book.bill) ||
       !Array.isArray(snapshot.book.marks) ||
-      snapshot.book.marks.length !== (snapshot.version === VERSION ? 3 : 5) ||
+      snapshot.book.marks.length !== (snapshot.version === '0.1.0' ? 5 : 3) ||
       !snapshot.book.marks.every((v) => v === null || valid(v)))
   )
     return null;
@@ -777,8 +853,19 @@ export function restore(snapshot) {
     return null;
   if (s.phase === 'audience') {
     s.film = { kind: 'cut', ms: clamp(Number(s.film?.ms) || 0, 0, SHOT) };
+  } else if (
+    (s.phase === 'duet' && s.film?.kind === 'duet' && duet(s) === 'duetGood') ||
+    (s.phase === 'audition' && ['solo', 'study'].includes(s.film?.kind)) ||
+    (s.phase === 'flight' && s.take && s.film?.kind === 'take')
+  ) {
+    s.film.ms = clamp(Number(s.film.ms) || 0, 0, SHOT);
   } else if (s.film?.kind === 'promotion' && s.phase === 'duet') {
     s.film = { kind: 'promotion', ms: clamp(Number(s.film.ms) || 0, 0, PROMOTION) };
   } else s.film = null;
+  if (s.phase === 'duet') {
+    if (snapshot.version !== VERSION && s.book && s.marks.every((p) => !p)) setCallerOpening(s);
+    if (!cueUnlocked(s, s.beat)) s.beat = s.marks.findIndex((p) => !p);
+  }
+  s.version = VERSION;
   return s;
 }

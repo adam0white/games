@@ -1,6 +1,6 @@
 import * as g from './sim.js';
 import { draw, board } from './art.js';
-import { W } from './words.js';
+import { W } from './text.js';
 import { lab } from '../kit/lab.js';
 import { settings } from '../kit/settings.js';
 import { sound } from '../kit/audio.js';
@@ -42,8 +42,7 @@ let width = 0,
   height = 0,
   dpr = 1,
   lastUI = '',
-  activeOptions = prefs.snapshot(),
-  noticeForResume = false;
+  activeOptions = prefs.snapshot();
 function setText(id, str) {
   if (el(id).textContent !== str) el(id).textContent = str;
 }
@@ -194,8 +193,12 @@ function roleCopy() {
   }
   if (s.phase === 'duet') {
     if (s.film?.kind === 'promotion') return W.handLines[Number(s.sold > 0)] + ' Tap the cloth to skip.';
-    if (s.film?.kind === 'duet') return 'Your two puppets are performing the three cues.';
-    if (s.signed) return 'Sign the duet to give the caller the fox rod.';
+    if (s.film?.kind === 'duet') return 'Duet at double speed. Tap the stage to skip.';
+    if (s.signed)
+      return s.sold
+        ? 'Open the finale or sign another booking.'
+        : 'Sign the duet to give the caller the fox rod.';
+    if (g.canOpen(s)) return 'Your cue sheet is set. Open the finale or rehearse another booking.';
     if (g.duet(s) === 'duetGood') return 'All three cues are set. Run their duet.';
     if (s.marks[s.beat]) return 'This cue is pinned. Select an unfinished beat or reopen this one.';
     return W.duetCue[s.beat];
@@ -237,8 +240,11 @@ function beatButtons() {
     const b = before[i] ?? document.createElement('button');
     b.type = 'button';
     const label = final ? W.beatNames[i] : duet ? W.duetNames[i] : W.beatNums[i];
-    const mark = final ? (checks[i] ? '✓ ' : '× ') : duet && s.marks[i] ? '✓ ' : '';
-    b.textContent = mark + label;
+    const locked = duet && !g.cueUnlocked(s, i);
+    const mark = final ? (checks[i] ? '✓ ' : '× ') : duet && s.marks[i] && !locked ? '✓ ' : '';
+    const reason = locked ? 'After ' + W.beatNums[i - 1] : '';
+    b.disabled = locked || (duet && s.film?.kind === 'duet');
+    b.textContent = b.disabled ? label + ' · ' + (reason || 'On air') : mark + label;
     if (final) {
       const parts = f.parts[i];
       b.dataset.score = parts.filter(Boolean).length + '/' + parts.length;
@@ -246,13 +252,33 @@ function beatButtons() {
     b.setAttribute('aria-pressed', String(i === s.beat));
     b.setAttribute(
       'aria-label',
-      W.stopLab(i, label) +
+      W.stopLab(i, b.disabled ? b.textContent : label) +
         (final ? (checks[i] ? ', on cue' : ', needs a fix') + ', ' + b.dataset.score : mark ? ', pinned' : '')
     );
     b.className = (i === s.beat ? 'on ' : '') + (mark.startsWith('✓') ? 'marked' : '');
+    b.classList.toggle('failed', final && i === s.beat && !checks[i] && s.result === g.fault(s, i));
+    b.dataset.detail = final
+      ? W.subtitle[g.fault(preview ?? s, i)]
+      : duet
+        ? locked
+          ? reason
+          : s.marks[i]
+            ? 'Pinned'
+            : 'On stage'
+        : 'Flight frame ' + (i + 1);
     b.onclick = () => dispatch({ type: 'beat', n: i });
     if (!before[i]) host.append(b);
   }
+}
+function showSelectedTab() {
+  if (!['duet', 'finale'].includes(s.phase)) return;
+  const strip = el('strip'),
+    tab = strip.children[s.beat];
+  if (tab && strip.scrollWidth > strip.clientWidth)
+    strip.scrollLeft +=
+      tab.getBoundingClientRect().left -
+      strip.getBoundingClientRect().left -
+      (strip.clientWidth - tab.offsetWidth) / 2;
 }
 function refresh(force = false) {
   const house = g.seats(s),
@@ -278,6 +304,7 @@ function refresh(force = false) {
       stored
     ].join('/');
   setText('house', s.hired ? W.seats(house) : W.series);
+  if (s.hired) setText('admissions', W.house(house));
   if (s.phase === 'duet') setText('progress', W.house(house));
   if (!force && key === lastUI) return;
   lastUI = key;
@@ -289,8 +316,16 @@ function refresh(force = false) {
   el('desk').hidden = ['foyer', 'end'].includes(s.phase);
   el('soloCredit').hidden = !s.hired;
   setText('soloCredit', s.sold ? W.callerStrip : W.soloStrip);
-  el('notice').hidden = s.phase !== 'foyer' && !noticeForResume;
-  el('notice').classList.toggle('resuming', noticeForResume);
+  el('housePanel').hidden = !s.hired;
+  if (s.hired)
+    setText(
+      'engagement',
+      s.book ? W.bills[g.billName(s.book)] + ' · ' + W.showCount(s.sold) : 'Mina’s glove solo'
+    );
+  const selected =
+    !s.film && (s.phase === 'duet' ? W.duetNames[s.beat] : s.phase === 'finale' ? W.beatNames[s.beat] : '');
+  el('stageCue').hidden = !selected;
+  if (selected) setText('stageCue', selected);
   setText('role', s.phase === 'duet' && s.sold ? W.handTitles[1] : W.roles[s.phase]);
   const scene =
     s.phase === 'flight' && s.level
@@ -304,7 +339,9 @@ function refresh(force = false) {
       ? 'Passing the rod'
       : s.phase === 'duet'
         ? scene + ' · ' + W.duetNames[s.beat]
-        : scene
+        : s.phase === 'finale'
+          ? W.beatNames[s.beat] + ' · ' + scene
+          : scene
   );
   setText('instruction', roleCopy());
   if (s.phase !== 'duet')
@@ -320,6 +357,7 @@ function refresh(force = false) {
     );
   el('progress').classList.toggle('ready', g.canOpen(s));
   beatButtons();
+  showSelectedTab();
   const host = el(s.phase === 'foyer' ? 'startActions' : s.phase === 'end' ? 'endActions' : 'actions');
   const names = g.controls(s);
 
@@ -329,14 +367,22 @@ function refresh(force = false) {
   for (const b of host.children) {
     const type = b.dataset.act;
     let lock = '';
-    if (type === 'checkpoint' && !g.canOpen(s)) lock = 'Finale · sign the duet';
-    if (type === 'rehearse' && s.film?.kind === 'duet') lock = 'Finish this duet';
+    if (type === 'checkpoint' && !g.canOpen(s)) {
+      const left = g.cuesLeft(s);
+      lock = s.sold ? 'Set ' + left + ' more cue' + (left === 1 ? '' : 's') : 'Finale · sign duet';
+    }
     if (type === 'audition' && s.film?.kind === 'solo') lock = 'Finish Mina’s solo';
     if (type === 'study' && s.film?.kind === 'study') lock = 'Finish this take';
     if (['bow', 'backstage'].includes(type) && s.film.ms < g.SHOT)
-      lock = type === 'bow' ? 'Bow after the cut' : 'Backstage after the cut';
+      lock = type === 'bow' ? 'Bow · after cut' : 'Edit · after cut';
     b.disabled = !!lock;
-    b.textContent = lock || (type === 'reopen' ? 'Reopen ' + W.beatNums[s.beat] : W[type]);
+    b.textContent =
+      lock ||
+      (type === 'reopen'
+        ? 'Reopen ' + W.beatNums[s.beat]
+        : type === 'skip' && s.film.kind !== 'promotion'
+          ? 'Skip ' + s.film.kind
+          : W[type]);
   }
   if (!stored) announce(W.noSave);
 }
@@ -349,10 +395,9 @@ function dispatch(a) {
   if (a.type === 'encore' && !recording) beginRecording(true);
   const events = g.act(s, a);
   report(events);
-  if (noticeForResume) {
-    noticeForResume = false;
-  }
-  const miss = /Miss$/.test(s.result);
+  const directionalMiss = ['early', 'late', 'short', 'long'].includes(s.result);
+  if (directionalMiss && a.p) clickDot = { p: a.p, at: performance.now(), word: s.result };
+  const miss = directionalMiss || /Miss$/.test(s.result);
   const repaired =
     phase === 'finale' &&
     s.phase === 'finale' &&
@@ -376,6 +421,8 @@ function dispatch(a) {
     announce(W.subtitle[s.result] ?? '');
   else if (phase !== s.phase || a.type === 'beat' || s.film) announce('');
   if (s.phase === 'finale' && a.type === 'beat') announce(W.subtitle[g.fault(s, s.beat)], 2100);
+  if (phase === 'audience' && s.phase === 'finale')
+    announce(W.beatNames[s.beat] + ' missed · ' + W.subtitle[s.result], 3600);
   if (s.phase === 'flight' && a.type === 'start' && !stored) announce(W.noSave);
   save();
   refresh(true);
@@ -418,6 +465,7 @@ function size() {
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
   }
+  showSelectedTab();
 }
 function px(e) {
   const r = canvas.getBoundingClientRect(),
@@ -449,7 +497,7 @@ function cancelDrag() {
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (gesture || (e.pointerType === 'mouse' && e.button !== 0)) return;
-  if (s.film?.kind === 'promotion') {
+  if (['promotion', 'duet'].includes(s.film?.kind) || (s.film?.kind === 'cut' && s.film.ms < g.SHOT)) {
     e.preventDefault();
     audio.unlock();
     command('skip');
@@ -464,7 +512,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   audio.unlock();
-  if (!near(b, p, handle, 28)) {
+  if (kind !== 'catch' && !near(b, p, handle, 28)) {
     tone(210, 0.06, 0.025);
     announce(W.missTouch, 1150);
     return;
@@ -473,7 +521,7 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   tone(335, 0.09, 0.032);
   if (kind === 'catch') {
-    dispatch({ type: 'catch', beat: s.beat, p: handle });
+    dispatch({ type: 'catch', beat: s.beat, p });
     canvas.releasePointerCapture(e.pointerId);
     return;
   }
@@ -536,6 +584,10 @@ canvas.addEventListener('pointerup', (e) => {
   move(e, true);
   const d = gesture;
   cancelDrag();
+  if (d.kind === 'paw') {
+    const b = board(width, height);
+    if (Math.hypot(b.x(d.p.x) - b.x(d.origin.x), b.y(d.p.y) - b.y(d.origin.y)) < 4) return;
+  }
   const a =
     d.kind === 'take'
       ? { type: 'take', points: d.points }
@@ -605,9 +657,9 @@ function frame(now) {
         reduced: activeOptions.motion === 'reduced',
         ivory: activeOptions.look === 'ivory'
       });
-      if (clickDot && now - clickDot.at < 230) {
+      if (clickDot && now - clickDot.at < (clickDot.word ? 1350 : 230)) {
         const b = board(width, height),
-          t = (now - clickDot.at) / 230;
+          t = Math.min(1, (now - clickDot.at) / 230);
         ctx.beginPath();
         ctx.arc(
           b.x(clickDot.p.x),
@@ -619,15 +671,47 @@ function frame(now) {
         ctx.strokeStyle = 'rgba(255,237,180,' + (1 - t) + ')';
         ctx.lineWidth = 2;
         ctx.stroke();
+        if (clickDot.word && s.phase === 'duet') {
+          // Keep the word beside the release, clear of the moving targets.
+          const x = b.x(clickDot.p.x),
+            y = b.y(clickDot.p.y);
+          const v = g.venue(s);
+          const targets = [v.grip, v.ghost, v.glove, v.target];
+          const pad = Math.max(25, 27 * b.u);
+          const labelX = g.clamp(x, 30, width - 30);
+          const labelY =
+            [y - pad - 2, y + pad + 19, b.y(0) - 4].find(
+              (bottom) =>
+                bottom > 18 &&
+                bottom < height &&
+                targets.every(
+                  (p) =>
+                    Math.abs(labelX - b.x(p.x)) > 24 + pad ||
+                    bottom < b.y(p.y) - pad ||
+                    bottom - 18 > b.y(p.y) + pad
+                )
+            ) ?? b.y(0) - 4;
+          ctx.strokeStyle = '#623b2c';
+          ctx.strokeRect(x - 3, y - 3, 6, 6);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(labelX, labelY);
+          ctx.stroke();
+          ctx.fillStyle = '#392c24';
+          ctx.fillRect(labelX - 24, labelY - 17, 48, 18);
+          ctx.fillStyle = '#ffe5ae';
+          ctx.font = 'bold 13px system-ui';
+          ctx.textAlign = 'center';
+          ctx.fillText(clickDot.word, labelX, labelY - 3);
+        }
       }
     }
   }
   requestAnimationFrame(frame);
 }
-noticeForResume = s.phase !== 'foyer' && s.phase !== 'end';
 refresh(true);
 notice();
-if (noticeForResume) beginRecording(true);
+if (s.phase !== 'foyer' && s.phase !== 'end') beginRecording(true);
 if (cameBack) announce(W.returnHouse(cameBack), 3800);
 new ResizeObserver(size).observe(el('stageframe'));
 size();
