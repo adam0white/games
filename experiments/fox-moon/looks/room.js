@@ -6,7 +6,90 @@ function gradient(c, y, h, stops) {
   return g;
 }
 
-export function cloth(c, w, h, r, x, y) {
+// The candle is the only warm light on this side. Cool spill from the
+// window grazes the outer folds. Inside the hem the weave transmits both.
+function linen(c, w, h, r, x, y) {
+  const rng = random(616);
+  c.save();
+  c.scale(w, h);
+  c.fillStyle = gradient(c, 0, 1, [[0, '#11172e'], [0.49, '#14536a'], [1, '#14182f']]);
+  c.fillRect(0, 0, 1, 1);
+  c.beginPath();
+  c.moveTo(0.067, 0.045);
+  c.quadraticCurveTo(0.53, 0.081, 0.933, 0.045);
+  c.bezierCurveTo(0.917, 0.36, 0.98, 0.67, 0.966, 0.89);
+  c.lineTo(0.036, 0.9);
+  c.bezierCurveTo(0.03, 0.73, 0.085, 0.24, 0.067, 0.045);
+  c.clip();
+  const glow = c.createRadialGradient(0.35, 0.55, 0.05, 0.51, 0.43, 0.56);
+  for (const [at, color] of [[0, '#fff3a8'], [0.28, '#ffc361'], [0.50, '#ffe8aa'],
+    [0.66, '#f6e8c6'], [0.81, '#96c6bc'], [0.93, '#558ba1'], [1, '#34486c']]) glow.addColorStop(at, color);
+  c.fillStyle = glow;
+  c.fillRect(0, 0, 1, 1);
+  // The stitched return at each edge is two layers thick.
+  for (const s of [0, 1]) {
+    c.save();
+    c.translate(s, 0);
+    if (s) c.scale(-1, 1);
+    for (let i = 0; i < 3; i++) {
+      const u = 0.071 + i * 0.009;
+      c.beginPath();
+      c.moveTo(u, 0.05);
+      c.bezierCurveTo(u + 0.018, 0.3, u - 0.02, 0.6, u - 0.03, 0.87);
+      c.lineWidth = i === 2 ? 0.003 : 0.006;
+      c.strokeStyle = i === 2 ? '#f3dd997c' : '#14193463';
+      c.stroke();
+    }
+    c.restore();
+  }
+  c.restore();
+  for (let i = 0; i < 16; i++) {
+    const u = (i + rng() * 0.6) / 16 * w, d = w * (0.035 + 0.05 * rng());
+    const fold = c.createLinearGradient(u - d, 0, u + d, d * (rng() - 0.5));
+    fold.addColorStop(0, '#15143500');
+    fold.addColorStop(0.46, '#24234020');
+    fold.addColorStop(0.61, '#fff5a838');
+    fold.addColorStop(1, '#ffffff00');
+    c.fillStyle = fold;
+    c.fillRect(0, 0, w, h);
+  }
+  for (let v = 0; v < h; v += 2.5) line(c, 0, v, w, v + 1, '#43274514', 0.85);
+  for (let u = 0; u < w; u += 2.5) line(c, u, 0, u + rng() * 8, h, '#fffad93a', 0.85);
+  for (let i = 0; i < w * h / 58; i++) {
+    c.fillStyle = rng() > 0.5 ? '#fffccd50' : '#462e4c28';
+    c.fillRect(rng() * w, rng() * h, 0.85, rng() * 5);
+  }
+  for (const side of [0, 1]) {
+    for (let i = 0; i < 45; i++) {
+      const u = w * Math.abs(side - 0.082 + i * 0.00062), v = (0.075 + i * 0.017) * h;
+      line(c, u, v, u + 1, v + 0.008 * h, '#fff5c487', 1.1);
+    }
+    for (let i = 0; i < 7; i++) {
+      const u = Math.abs(side - 0.135 - rng() * 0.119) * w, v = (0.19 + i * 0.069) * h;
+      star(c, u, v, (0.055 + rng() * 0.18) * r, '#fffaceab');
+    }
+  }
+  const sill = 0.866 * h;
+  c.fillStyle = gradient(c, 0, h * 0.104, [[0, '#0c1329'], [0.52, '#352136'], [0.55, '#bf7549'], [0.58, '#1f1a36'], [1, '#191b3000']]);
+  c.fillRect(0, 0, w, h * 0.104);
+  for (const u of [0.074, 0.205, 0.795, 0.926]) {
+    const dy = h * (0.059 + 0.025 * Math.sin(u * Math.PI));
+    line(c, u * w, 0, u * w, dy, '#1b182b', 0.25 * r);
+    oval(c, u * w, dy - 1, r * 0.135, r * 0.135, '#1c1932');
+    oval(c, u * w, dy - 1, r * 0.07, r * 0.07, '#f0ae67');
+  }
+  c.fillStyle = gradient(c, sill - 0.09*h, 0.23*h, [[0, '#25204400'], [0.39, '#261934a3'], [0.4, '#f69550'], [0.43, '#301b2c'], [1, '#0e1124']]);
+  c.fillRect(0, sill - 0.09*h, w, h * 0.24);
+  const base = y + 1.97*r;
+  if (base < sill) {
+    c.fillStyle = '#221a2c';
+    c.fillRect(x - 1.47*r, base, 2.94*r, sill - base);
+    line(c, x - 1.47*r, base, x + 1.47*r, base, '#ffb365', 3);
+  }
+}
+
+export function cloth(c, w, h, r, x, y, lit) {
+  if (lit) return linen(c, w, h, r, x, y);
   const rng = random(44);
   c.fillStyle = '#39191c';
   c.fillRect(0, 0, w, h);

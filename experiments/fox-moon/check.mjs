@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { create, version, script, wind, flame, HZ, IMPACT, HANDOFF, DROP, REVEAL, echoedAt,
+import { habit, picture, sourceTick, create, version, script, wind, flame, HZ, IMPACT, HANDOFF, DROP, REVEAL, echoedAt,
   grip, pause, lift, tick, primary, retry, teach, restore, save } from './sim.js';
 import { project, radius, theatre } from './looks/theatre.js';
 import * as a from './looks/a.js';
 import * as b from './looks/b.js';
+import { calls, Element, environment, page, trace } from './harness.mjs';
+import { swing } from './looks/marks.js';
+import { makeSound } from './sound.js';
+import { words as W } from './text.js';
 
 const source = file => readFileSync(new URL(file, import.meta.url), 'utf8');
 const json = x => JSON.parse(JSON.stringify(x));
@@ -40,8 +44,8 @@ function reload(g) {
   return result;
 }
 
-test('0.1.0, CSP, no inline code or unseeded rule inputs', () => {
-  assert.equal(version, '0.1.0');
+test('0.2.0, CSP, no inline code or unseeded rule inputs', () => {
+  assert.equal(version, '0.2.0');
   assert.equal(source('_headers'), source('../intern/_headers'));
   assert.doesNotMatch(source('index.html'), /<script(?![^>]+src=)|\son\w+=/i);
   assert.doesNotMatch(source('sim.js'), /Math\.random|\bDate\b|document\.|window\./);
@@ -67,7 +71,7 @@ test('parking never completes lesson one, then a correction works', () => {
   assert.equal(g.step, 1);
 });
 test('failed timing, bad position, window edges and a long late hold', () => {
-  for (const [offset, bias, hit] of [[-18, 0, false], [-17, 0, true], [0, -1.1, false], [17, 0, true], [18, 0, false], [600, 0, false]]) {
+  for (const [offset, bias, hit] of [[-21, 0, false], [-20, 0, true], [0, -1.1, false], [20, 0, true], [21, 0, false], [600, 0, false]]) {
     const g = ready();
     perform(g, offset, () => bias);
     assert.equal(g.current.caught, hit);
@@ -154,13 +158,13 @@ test('story and replacement are separate, even after a reload during the preview
 });
 test('a catch wins a tie against a miss, including a second preview', () => {
   const g = ready();
-  perform(g, 20);
+  perform(g, 21);
   preview(g);
   tick(g);
   assert.equal(g.chosen.score, 60);
   assert.equal(g.chosen.caught, false);
   retry(g);
-  perform(g, 17, () => 0.27);
+  perform(g, 20, () => 0.27);
   preview(g);
   tick(g);
   assert.equal(g.chosen.score, 60);
@@ -203,57 +207,6 @@ test('point projection and finite flame footprint obey similar triangles', () =>
   assert.ok(far.m < 2 && far.blur < 8);
 });
 
-// Command spies catch invalid geometry and broken event wiring. They
-// neither rasterise a pixel nor emulate WebGL, layout or an audio device.
-let calls = 0;
-function operation(...args) {
-  for (const v of args) if (typeof v === 'number' && !Number.isFinite(v)) assert.fail('Non-finite canvas argument');
-  calls++;
-}
-const gradient = (...args) => { operation(...args); return { addColorStop: operation }; };
-const context = new Proxy({ createLinearGradient: gradient, createRadialGradient: gradient }, {
-  get: (obj, k) => obj[k] ?? operation
-});
-class Element extends EventTarget {
-  constructor() {
-    super();
-    this.style = {};
-    this.dataset = {};
-    this.classList = { add() {}, toggle() {} };
-    this.clientWidth = 320;
-    this.clientHeight = 568;
-    this.children = [];
-    this.textContent = '';
-    this.open = false;
-  }
-  append(...items) { this.children.push(...items); }
-  prepend(...items) { this.children.unshift(...items); }
-  replaceChildren(...items) { this.children = items; }
-  setAttribute() {}
-  getContext(name) { return name === '2d' ? context : null; }
-  showModal() { this.open = true; }
-  close() { this.open = false; }
-  setPointerCapture(id) { this.held = id; }
-  hasPointerCapture(id) { return id === this.held; }
-  releasePointerCapture() { this.held = null; }
-  fire(name, data = {}) {
-    this.dispatchEvent(Object.assign(new Event(name), data));
-  }
-}
-function environment() {
-  const root = new Element();
-  const ids = new Map([...source('index.html').matchAll(/ id="(\w+)"/g)].map(m => [m[1], new Element()]));
-  const get = id => ids.get(id);
-  Object.assign(globalThis, {
-    window: root, addEventListener: root.addEventListener.bind(root), Path2D: class {},
-    document: Object.assign(new Element(), {
-      head: new Element(), body: new Element(), createElement: () => new Element(),
-      querySelector: () => null, getElementById: get
-    })
-  });
-  return get;
-}
-
 test('both layer stacks emit finite drawing commands for both landings at five sizes', () => {
   environment();
   assert.equal(b.init(new Element()), false);
@@ -268,19 +221,23 @@ test('both layer stacks emit finite drawing commands for both landings at five s
       for (const offset of [-31, 7]) {
         const g = ready();
         const state = { g, title: true, reduced: false };
-        renderer.draw(state, 0);
+        const draw = t => {
+          renderer.draw(state, t);
+          renderer.foreground?.(canvas.getContext('2d'));
+        };
+        draw(0);
         state.title = false;
-        renderer.draw(state, 1);
+        draw(1);
         perform(g, offset);
         let frames = 0;
         while (g.phase !== 'end' && frames++ < 3000) {
           if (g.phase === 'score') primary(g);
-          if (g.phase !== 'copy' || g.t % 129 === 0) renderer.draw(state, frames / HZ);
+          if (g.phase !== 'copy' || g.t % 129 === 0) draw(frames / HZ);
           tick(g);
         }
         assert.equal(g.phase, 'end');
         state.reduced = true;
-        renderer.draw(state, frames / HZ);
+        draw(frames / HZ);
       }
     }
     renderer.dispose();
@@ -289,23 +246,7 @@ test('both layer stacks emit finite drawing commands for both landings at five s
 });
 
 test('page handlers run touch, cancellation, settings, mouse, skip, retake and keyboard against doubles', async () => {
-  const get = environment();
-  const store = new Map(), key = 'fox-moon:run:v1';
-  let clock = 1, next;
-  Object.assign(globalThis, {
-    PORTAL: 'test-no-recorder', location: { search: '?look=b' },
-    localStorage: { setItem: (k, v) => store.set(k, v), getItem: k => store.get(k) ?? null },
-    matchMedia: () => new Element(), performance: { now: () => clock },
-    requestAnimationFrame: f => { next = f; }
-  });
-  store.set(key, '{broken');
-  await import('./main.js');
-  const state = () => restore(JSON.parse(store.get(key)));
-  const stage = get('stage');
-  const frames = n => { for (let i = 0; i < n; i++) next(clock += 1000 / HZ + 0.001); };
-  const event = (type, x, pointerType = 'touch', pointerId = 1) => {
-    stage.fire('pointer' + type, { pointerType, pointerId, clientX: x, button: 0, isPrimary: true });
-  };
+  const { get, store, state, event, frames } = await page(null, 320, 568, '?look=b');
   assert.equal(store.get('fox-moon:set:look'), 'a');
   get('begin').fire('click');
   assert.equal(state().step, 0);
@@ -334,7 +275,7 @@ test('page handlers run touch, cancellation, settings, mouse, skip, retake and k
   event('down', 160, 'mouse');
   let x = 160;
   for (let i = 1; i <= set.third; i++) {
-    x = 160 - wind(set, i) * radius(320, 568) / 1.24;
+    x = 160 - wind(set, i) * radius(320, 568) / 0.9;
     event('move', x, 'mouse');
     event('down', 10, 'touch', 2);
     event('move', 270, 'touch', 2);
@@ -364,4 +305,293 @@ test('page handlers run touch, cancellation, settings, mouse, skip, retake and k
   assert.equal(state().chosen.score, 100);
   get('retry').fire('click');
   assert.equal(state().phase, 'ready');
+});
+
+test('1 · step two keeps the grip and recovers an early lift in place', async () => {
+  const g = create();
+  grip(g);
+  advance(g, g.set.first - 1, t => -wind(g.set, t));
+  const { get, frames, event, state } = await page(g);
+  get('begin').fire('click');
+  event('down', 300, 'mouse');
+  frames(46);
+  assert.equal(get('stage').dataset.hold, 'hold');
+  assert.doesNotMatch(get('tip').textContent, /rest|let go/i);
+  event('up', 300, 'mouse');
+  assert.equal(state().phase, 'ready');
+  assert.equal(state().t, 45);
+  assert.match(get('line').textContent, /hold again/i);
+  event('down', 400);
+  frames(5);
+  event('cancel', 400);
+  assert.equal(state().t, 50);
+});
+
+async function result(offset, x) {
+  const g = ready();
+  grip(g);
+  advance(g, g.set.third + offset);
+  const p = await page(g);
+  p.get('begin').fire('click');
+  p.event('down', 611, 'mouse');
+  p.event('up', 611 + x, 'mouse');
+  p.frames(IMPACT);
+  const flash = p.get('line').textContent;
+  p.frames(DROP - IMPACT);
+  return { ...p, flash, take: p.state().current };
+}
+test('2 · a literal nose bounce can never read as a success', async () => {
+  for (const dt of [0, 7, 50]) {
+    const { get, flash, take } = await result(dt, 0);
+    assert.equal(take.release, 0);
+    assert.equal(flash, get('kind').textContent);
+    assert.match(flash, dt === 50 ? /late/i : /outside/i);
+  }
+});
+test('2 · a well-timed catch earns timing credit even after seven misses', async () => {
+  for (const dt of [0, 7]) {
+    const { get, flash, take } = await result(dt, 135);
+    assert.equal(take.pictures, 0);
+    assert.ok(take.caught && take.release > 0 && !take.passed);
+    assert.equal(flash, get('kind').textContent);
+    assert.match(get('factor').textContent, /0.*7/);
+  }
+});
+test('3 · one slow frame does not stretch the next two knocks', async () => {
+  const g = ready();
+  grip(g);
+  advance(g, g.set.first - 1);
+  const { get, event, frames } = await page(g);
+  get('begin').fire('click');
+  event('down', 611);
+  frames(1);
+  assert.equal(get('line').textContent, W.count[0]);
+  const beat = g.set.knocks[1] - g.set.first;
+  frames(1, 1000 * 12 / HZ);
+  frames(beat - 12);
+  assert.equal(get('line').textContent, W.count[1]);
+  frames(beat);
+  assert.equal(get('line').textContent, W.count[2]);
+});
+
+function scene(g, w = 320, h = 568, lit = false) {
+  environment();
+  const renderer = theatre(lit);
+  renderer.init(new Element());
+  renderer.resize(w, h);
+  const draw = () => trace(() => renderer.draw({ g, title: false, reduced: false }, g.t / HZ));
+  return { draw, renderer };
+}
+test('5 · phone knocks are three large numbered targets and visible wind marks', () => {
+  const g = ready();
+  grip(g);
+  advance(g, g.set.first, t => -wind(g.set, t));
+  const { draw } = scene(g);
+  const ops = draw();
+  assert.deepEqual(ops.filter(([k]) => k === 'fillText').map(op => op[1]), ['1', '2', '3']);
+  assert.ok(ops.filter(([k,,, r]) => k === 'ellipse' && r >= 18 && r < 26).length >= 3);
+  assert.ok(ops.filter(([k,,, r]) => k === 'ellipse' && r >= 6 && r < 10).length >= 7);
+});
+test('6 · stage and card have separate grid tracks and the stage shows the take', () => {
+  const g = ready();
+  perform(g, 8);
+  advance(g, DROP);
+  const ops = scene(g, 840, 720).draw();
+  assert.ok(ops.some(([k, s]) => k === 'fillText' && /knock/i.test(s)));
+  assert.ok(ops.filter(([k]) => k === 'lineTo').length > 100);
+  const css = source('style.css');
+  assert.match(css, /main[^{]*\{[^}]*grid-template-columns/);
+  assert.match(css, /main[^{]*\{[^}]*grid-template-rows/);
+});
+test('7 · three measured reasons, scaling, and an actionable retry', async () => {
+  const { get } = await result(7, 0);
+  const why = get('scores').children.map(cell => cell.children[2]?.textContent);
+  assert.ok(why.every(line => line && line.length <= 55));
+  assert.match(why[1], /0\.1 s late/);
+  assert.match(get('factor').textContent, /0.*7/);
+  assert.match(get('advice').textContent, /slide|ring|move/i);
+});
+test('8 · a saved replay can start fresh from the title without erasing the best', async () => {
+  const g = ready();
+  perform(g);
+  advance(g, DROP);
+  primary(g);
+  advance(g, HANDOFF + 89);
+  const { get, state } = await page(g, 414, 725, '?look=b');
+  assert.equal(get('begin').textContent, W.resume);
+  assert.ok(get('fresh')?.textContent && !get('fresh').hidden);
+  get('fresh').fire('click');
+  assert.equal(state().step, 0);
+  assert.equal(state().best.score, 100);
+});
+test('9 · compare both traces before Nell moves, then show the source ghost', () => {
+  const g = ready();
+  perform(g, 0, () => -0.55);
+  advance(g, DROP);
+  primary(g);
+  const { draw } = scene(g);
+  const labels = draw().filter(([op]) => op === 'fillText').map(op => op[1]);
+  assert.ok(labels.includes('You') && labels.includes('Nell'));
+  advance(g, HANDOFF + 131);
+  assert.ok(draw().some(([op,,, r]) => op === 'arc' && Math.abs(r - radius(320, 568)) < 0.01));
+});
+test('10 · light moves the fox in depth and keeps a separate foreground', () => {
+  const g = ready();
+  grip(g);
+  const { draw, renderer } = scene(g, 414, 725, true);
+  const scales = () => draw().filter(([op, x]) => op === 'scale' && x >= 0.9 && x < 1.75).map(([, x]) => x);
+  const before = scales();
+  advance(g, 120);
+  const after = scales();
+  assert.ok(after.filter((x, i) => Math.abs(x - before[i]) > 0.06).length >= 3);
+  assert.equal(typeof renderer.foreground, 'function');
+});
+
+test('3 · only three contacts and identical upstrokes at both paces', () => {
+  for (const pace of ['standard', 'gentler']) for (const step of [1, 2]) {
+    const set = script(step, pace), beat = set.knocks[1] - set.first;
+    const contacts = [];
+    for (let t = set.first - beat; t < set.third + beat; t++) {
+      if (swing(set, t)?.impact === 1) contacts.push(t);
+    }
+    assert.deepEqual(contacts, set.knocks);
+    for (let t = 0; t < beat; t++) {
+      assert.deepEqual(swing(set, set.first + t), swing(set, set.first + beat + t));
+    }
+  }
+});
+test('3 · wood taps use the audio clock across a slow frame, and unsounded taps cancel', () => {
+  environment();
+  const starts = [], stops = [];
+  let clock = 0;
+  window.AudioContext = class {
+    get currentTime() { return clock; }
+    sampleRate = 8000;
+    createGain() { return { connect() {}, gain: { setTargetAtTime() {} } }; }
+    createOscillator() { return { frequency: {}, connect() {}, start() {} }; }
+    createBuffer(n, size) { return { getChannelData: () => new Float32Array(size) }; }
+    createBufferSource() {
+      return { connect() {}, start(t) { starts.push(t); }, stop() { stops.push(clock); } };
+    }
+  };
+  const audio = makeSound(() => true), set = script(2);
+  audio.start();
+  audio.rhythm(set, set.first - 15);
+  clock += 0.32;
+  audio.rhythm(set, set.first + 4);
+  assert.deepEqual(starts.map(v => Math.round(v * 1000)), [250, 1150, 2050]);
+  audio.stop();
+  assert.equal(stops.length, 2);
+});
+test('9 · observed habit, aligned ghost, and wind checks belong to the current frame', () => {
+  const cases = [[0, -0.4, 'left'], [0, 0.5, 'right'], [0, 0, 'centre'], [-31, 0, 'early'], [32, 0, 'late']];
+  for (const [lift, bias, name] of cases) {
+    const g = ready();
+    perform(g, lift, () => bias);
+    const { take, set } = teach(g.current);
+    assert.equal(habit(g.current), name);
+    assert.equal(take.lift, lift);
+    assert.ok(Math.abs(take.wobble.bias - bias) < 0.12);
+    set.anchors.forEach((t, i) => {
+      if (t < take.path.length) assert.equal(sourceTick(g.current, set, t), g.current.anchors[i]);
+    });
+    assert.equal(picture(set.gusts[0], take.path, 0), false);
+    // A right bias and the stronger first push carry Nell out of
+    // the ring. The player's same grip met that push in the old air.
+    assert.equal(picture(g.set.gusts[0], g.current.path), true);
+    assert.equal(picture(set.gusts[0], take.path), name !== 'right');
+  }
+});
+
+test('2 · the rendered third knock at +1 and +109 ms uses that same release clock', async () => {
+  for (const ms of [1, 109]) {
+    const g = ready();
+    grip(g);
+    advance(g, g.set.third - 1, t => -wind(g.set, t));
+    const { get, event, frames, state } = await page(g);
+    get('begin').fire('click');
+    event('down', 500, 'mouse');
+    frames(1);
+    assert.equal(get('line').textContent, W.count[2]);
+    frames(1, ms);
+    event('up', 500, 'mouse');
+    const { current } = state();
+    assert.equal(current.lift, Math.floor(ms * HZ / 1000));
+    assert.equal(current.verdict, 'caught');
+    assert.ok(current.release > 35);
+    assert.equal(get('line').textContent, W.caught);
+    frames(DROP);
+    assert.equal(get('kind').textContent, W.caught);
+  }
+});
+
+test('8 · switch both looks in a paused replay, lose WebGL and still resume', async () => {
+  const g = ready();
+  perform(g);
+  advance(g, DROP);
+  primary(g);
+  advance(g, HANDOFF + 140);
+  let lost = false, passes = 0;
+  const gl = new Proxy({
+    isContextLost: () => lost, drawArrays() { passes++; },
+    getExtension: () => null, getShaderParameter: () => true, getProgramParameter: () => true
+  }, { get: (o, k) => o[k] ?? (() => ({})) });
+  const { get, frames, state, store } = await page(g, 414, 725, '?look=b', gl);
+  get('begin').fire('click');
+  frames(1);
+  assert.equal(passes, 1);
+  get('settings').fire('click');
+  const paused = save(state());
+  const click = value => get('choices').children.find(row => row.dataset.setting === 'look')
+    .children.find(button => button.dataset.value === value).fire('click');
+  for (const id of ['a', 'b']) {
+    click(id);
+    frames(6);
+    assert.equal(store.get('fox-moon:set:look'), id);
+    assert.deepEqual(save(state()), paused);
+  }
+  get('back').fire('click');
+  lost = true;
+  frames(3);
+  assert.equal(store.get('fox-moon:set:look'), 'a');
+  assert.equal(get('fallback').hidden, false);
+  get('settings').fire('click');
+  assert.equal(state().t, paused.t + 3);
+  assert.deepEqual(state().current.path, g.current.path);
+});
+
+test('9 · Nell names the recorded fault and repeats its signed drop error', async () => {
+  const g = ready();
+  perform(g, -36);
+  advance(g, DROP);
+  const { get, frames, state } = await page(g);
+  get('begin').fire('click');
+  get('go').fire('click');
+  assert.equal(get('line').textContent, W.habits.early);
+  frames(HANDOFF + 5);
+  get('skip').fire('click');
+  frames(2 * HZ + 12);
+  assert.equal(state().phase, 'drop');
+  assert.equal(get('line').textContent, W.early);
+  assert.equal(get('tip').textContent, W.sameEarly('0.6'));
+});
+
+test('a higher total cannot replace a passing performance with a failed sweep', () => {
+  const g = ready();
+  perform(g, 20, () => 0.27);
+  preview(g);
+  tick(g);
+  const kept = g.chosen;
+  assert.equal(kept.score, 60);
+  assert.ok(kept.passed);
+  retry(g);
+  grip(g);
+  advance(g, g.set.third, t => 2.2 * Math.sin(2 * Math.PI * (t / (5.7 * HZ) + 0.4)));
+  lift(g);
+  assert.ok(g.current.score > kept.score);
+  assert.equal(g.current.problem, 'hold');
+  preview(g);
+  tick(g);
+  assert.equal(g.chosen, kept);
+  assert.equal(g.best, g.current);
 });

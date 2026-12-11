@@ -113,7 +113,7 @@ function tail(c) {
     star(c, 393, 107, 7, ink);
   });
 }
-function nell(c) {
+function nell(c, lit) {
   // Profile in the near wing. A loose curl, hair ribbon and coat collar.
   cut(c, 'M-89 -56 Q-108 -88 -91 -127 L-99 -156 -56 -139 Q-26 -180 8 -144 L-46 -106 -17 -74 -70 -93Z', '#713125');
   cut(c, 'M233 -149 Q101 -192 -20 -110 Q-81 -92 -96 -34 Q-141 -20 -114 11 Q-100 20 -93 2 Q-109 14 -108 1 Q-88 -12 -86 1 L-91 27 -116 55 -107 64 -94 65 -88 75 -94 80 -83 85 -83 97 Q-83 116 -35 112 L-32 141 Q-114 172 -122 321 L260 365Z', soot);
@@ -123,7 +123,22 @@ function nell(c) {
     cut(c, 'M-88 29 Q-79 17 -65 27 Q-76 42 -88 29 M-65 -31 Q-52 -82 -11 -75 Q-43 -74 -65 -31', ink);
     star(c, -15, -57, 11, ink);
   });
-  oval(c, -83, 28, 3, 5, ink);
+  if (lit) {
+    // Light catches the cheek, the hairline, and the edge of the bow.
+    cut(c, 'M-89 -56 L-94 -129 -98 -154 -56 -137 -35 -149 -61 -111 -59 -90Z', '#cf4734', '#ffb042', 2);
+    cut(c, 'M-97 -33 Q-71 -95 23 -101 Q-45 -77 -31 -10 Q-19 21 2 27 Q-38 32 -28 73 Q-32 102 -1 110 Q-57 126 -82 104 L-84 87 -94 80 -88 75 -94 65 -108 65 -115 55 -92 26 -87 5Z', '#793434');
+    cut(c, 'M-88 1 L-91 28 -116 55 -108 64 -93 65 -87 75 -94 79 -84 84 -82 100 Q-78 116 -35 111', null, '#ffb556', 3.8);
+    cut(c, 'M-89 -2 Q-80 -75 16 -94 Q-26 -75 -18 -3 Q-46 -21 -47 -47 L-60 -24 -60 -48Z', '#181527');
+    cut(c, 'M-116 -15 Q-135 9 -112 15 Q-97 18 -93 3 M-32 141 Q-86 156 -106 237', null, '#e48045', 3);
+    cut(c, 'M-87 15 Q-71 6 -59 20', null, '#2b1321', 4);
+    oval(c, -61, 54, 16, 7, '#bf5335', -0.13);
+    star(c, -8, -55, 16, '#ed9845');
+    for (let i = 0; i < 3; i++) oval(c, -77 + i * 6, 49 - (i % 2) * 5, 1.8, 1.8, gold);
+    cut(c, 'M-31 135 L19 153 39 138 72 180 -13 171 -60 151Z', '#bb3f31');
+  }
+  oval(c, -78, 29, 11, 6, lit ? '#ffd896' : '#f69d5e');
+  oval(c, -82, 29, 4, 6, ink);
+  oval(c, -84, 26, 1.8, 1.8, '#fffadd');
   line(c, -86, 26, -102, 20, soot, 2);
 }
 function hand(c) {
@@ -138,15 +153,17 @@ const boxes = { moon: [-111, -111, 222, 222], head: [-29, -193, 330, 309],
   body: [56, 19, 250, 288], tail: [204, -50, 267, 355], jaw: [2, -97, 130, 189],
   nell: [-151, -199, 438, 582], hand: [-44, -50, 236, 113] };
 
-export function sprite(name, density, penumbra) {
-  const [x, y, w, h] = boxes[name];
+export function sprite(name, density, penumbra, lit) {
+  const [left, top, width, height] = boxes[name];
+  const pad = Math.ceil(penumbra);
+  const x = left - pad, y = top - pad, w = width + pad * 2, h = height + pad * 2;
   const sheet = document.createElement('canvas');
   sheet.width = Math.ceil(w * density);
   sheet.height = Math.ceil(h * density);
   const c = sheet.getContext('2d');
   c.scale(density, density);
   c.translate(-x, -y);
-  drawings[name](c);
+  drawings[name](c, lit);
   const r = random(117);
   c.globalCompositeOperation = 'source-atop';
   for (let i = 0; i < w * h / 21; i++) {

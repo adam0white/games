@@ -3,7 +3,7 @@ import { theatre } from './theatre.js';
 // The paper layers have already been projected and convolved with the
 // aperture. Both their shadows and the weave must now bend together.
 const paper = theatre(true);
-let gl, target, scene, program, texture, vertices, time, air;
+let gl, target, scene, room, foreground, program, texture, vertices, time, air;
 function shader(type, source) {
   const s = gl.createShader(type);
   gl.shaderSource(s, source);
@@ -33,12 +33,17 @@ export function init(canvas) {
     uniform sampler2D screen;
     uniform float time, air;
     void main() {
-      float fold = 26.0 * uv.x + 4.0 * uv.y - time * 2.0;
-      float wave = sin(fold) + 0.32 * sin(2.0 * fold + uv.y * 8.0 + time);
-      float pull = air * sin(uv.y * 3.14159);
-      vec2 point = uv + pull * vec2(0.0027 * wave, 0.0018 * cos(fold + uv.y));
+      // Fixed hems, bowed warp threads. Use the same displaced sample
+      // for cloth, projected silhouettes and the chalk sewn onto it.
+      float fold = 21.0 * uv.x + 3.8 * uv.y - time * 3.0;
+      float fine = fold * 2.0 + 5.0 * uv.y + time;
+      float wave = sin(fold) + 0.32 * sin(fine);
+      float seams = smoothstep(0.07, 0.27, uv.y) * (1.0 - smoothstep(0.68, 0.86, uv.y));
+      float pull = air * seams * sin(uv.x * 3.14159);
+      vec2 point = uv + pull * vec2(0.0072 * wave, 0.0049 * cos(fold + uv.y));
       vec3 rgb = texture2D(screen, point).rgb;
-      gl_FragColor = vec4(rgb * (1.0 + pull * (0.068 * cos(fold) + 0.021 * wave)), 1.);
+      float slope = 0.135 * cos(fold) + 0.067 * cos(fine);
+      gl_FragColor = vec4(rgb * (1.0 + pull * slope), 1.);
     }`);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
@@ -59,11 +64,18 @@ export function init(canvas) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   scene = document.createElement('canvas');
   paper.init(scene);
+  // Everything on the room side stays in focus and still when the
+  // cloth bows. Do not put the candle or the child through the shader.
+  room = document.createElement('canvas');
+  foreground = room.getContext('2d');
+  if (!foreground) return false;
+  room.style.pointerEvents = 'none';
+  canvas.after(room);
 }
 export function resize() {
   paper.resize(target.clientWidth, target.clientHeight);
-  target.width = scene.width;
-  target.height = scene.height;
+  target.width = room.width = scene.width;
+  target.height = room.height = scene.height;
   gl.viewport(0, 0, target.width, target.height);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, target.width, target.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 }
@@ -74,6 +86,9 @@ export function draw(state, t) {
   gl.uniform1f(air, breeze);
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, scene);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  foreground.setTransform(1, 0, 0, 1, 0, 0);
+  foreground.clearRect(0, 0, room.width, room.height);
+  paper.foreground(foreground);
 }
 export function dispose() {
   paper.dispose();
@@ -83,5 +98,6 @@ export function dispose() {
     if (program) gl.deleteProgram(program);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
-  target = scene = gl = texture = vertices = program = null;
+  room?.remove();
+  room = foreground = target = scene = gl = texture = vertices = program = null;
 }

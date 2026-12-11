@@ -15,20 +15,38 @@
 [hidden] { display: none !important; }
 body, h1, h2, p { margin: 0; }
 body { overflow: hidden; overscroll-behavior: none; }
-main, #stage, #title {
+main, #title {
   position: absolute;
   inset: 0;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
 }
-main { text-align: center; height: 100%; height: 100dvh; }
+main {
+  text-align: center;
+  height: 100%;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+main:has(#card:not([hidden])) { background: #271017; }
+@media (min-width: 800px) and (min-aspect-ratio: 6/5), (min-aspect-ratio: 3/2) {
+  main:has(#card:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(310px, 33vw, 435px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
 #stage {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
   outline-offset: -4px;
   touch-action: none;
   -webkit-touch-callout: none;
 }
-canvas { width: 100%; height: 100%; display: block; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #stage[data-hold=ready] { cursor: grab; }
 #stage[data-hold=hold] { cursor: grabbing; }
 body:not(:has(#stage[data-hold=ready])) .kit-keys.on { display: none; }
@@ -107,13 +125,22 @@ h1 {
   margin: 0.07em 0 0;
 }
 em { color: #81231d; }
-#begin, #skip, #tip {
+#start, #skip, #tip {
   position: absolute;
   left: 50%;
   bottom: max(15%, calc(68px + var(--foot)));
   transform: translateX(-50%);
   white-space: nowrap;
 }
+#start { display: flex; gap: 8px; align-items: center; }
+#fresh { background: #ffedbe; color: var(--ink); }
+#start:has(#fresh:not([hidden])) #begin {
+  min-width: 0;
+  padding-inline: 9px;
+  height: 48px;
+}
+#start:has(#fresh:not([hidden])) #begin::before,
+#start:has(#fresh:not([hidden])) #begin::after { content: none; }
 #begin {
   font-size: clamp(19px, 3.1vh, 25px);
   height: clamp(53px, 8vh, 68px);
@@ -161,7 +188,22 @@ h2 { font-weight: 500; letter-spacing: -0.035em; line-height: 1.15; }
 #line { font-size: clamp(19px, min(5.65vw, 5.2vh), 42px); margin-top: 0.18em; }
 #tip, #skip { bottom: calc(2.3% + var(--foot)); color: #ffdfa0; }
 #tip { font-size: clamp(17px, 3.1vh, 24px); font-style: italic; pointer-events: none; }
-#skip { font-size: 16px; border-color: #ffc97987; }
+#skip {
+  left: auto;
+  right: max(6px, env(safe-area-inset-right));
+  transform: none;
+  bottom: max(2.5%, var(--foot));
+  background: #35141c;
+  font-size: clamp(14px, 2vw, 17px);
+  border-color: #ffc97987;
+  padding: 0 9px;
+  width: clamp(104px, 25vw, 154px);
+}
+#tip { max-width: 98%; white-space: normal; width: max-content; }
+#cues[data-beat=yes] { top: 8%; }
+#cues[data-beat=yes] #part { display: none; }
+#cues[data-beat=yes] #line { margin-top: 0; font-size: clamp(18px, min(5.5vw, 4.2vh), 40px); }
+
 #alert {
   position: absolute;
   top: var(--top);
@@ -183,28 +225,36 @@ h2 { font-weight: 500; letter-spacing: -0.035em; line-height: 1.15; }
   text-align: center;
 }
 #card {
-  position: absolute;
-  left: 50%;
-  bottom: max(4%, var(--foot));
-  transform: translateX(-50%);
-  padding: clamp(14px, 2.7vh, 26px) clamp(12px, 3.1vw, 32px);
-  width: min(94%, 476px);
-  max-height: 86%;
+  grid-row: 2;
+  padding: 14px clamp(10px, 4vw, 22px) max(var(--foot), 14px);
+  align-self: center;
+  max-height: 49dvh;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 #kind { color: #852e21; font-size: clamp(10px, 2.7vw, 12px); letter-spacing: 0.105em; }
 #headline, nav, header { display: flex; align-items: center; justify-content: center; gap: 12px; }
-#headline { margin-top: 7px; }
+#headline { margin-top: 4px; }
 #verdict { font-size: clamp(25px, 4.4vh, 38px); }
+#card[data-mode=practice] #verdict { font-size: clamp(20px, 5vw, 29px); }
 #high { font: 600 14px system-ui, sans-serif; }
-#scores { display: flex; margin: 12px auto; font-variant-numeric: tabular-nums; }
-#scores div { flex: 1; }
-#scores div + div { border-left: 1px solid #ad622e80; }
-#scores span { display: block; font: 600 clamp(12px, 2.8vw, 14px)/1.4 system-ui, sans-serif; }
-#scores b { font-weight: 500; font-size: clamp(19px, 3.2vh, 26px); }
-#advice { font-size: clamp(16px, 2.5vh, 21px); font-style: italic; }
-nav { margin-top: 15px; gap: 10px; }
-nav button { flex: 1; max-width: 218px; min-height: 48px; }
+#scores, #factor { font: 13px/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#factor { margin-top: 6px; color: var(--brick); font-weight: 600; }
+#scores { margin: 8px auto; }
+#scores div { display: grid; grid-template-columns: 1fr auto; text-align: left; padding: 5px 0; border-top: 1px solid #ad622e60; }
+#scores span { font-weight: 700; }
+#scores p { grid-column: 1 / -1; }
+#scores b { font-weight: 700; color: var(--brick); }
+#advice { font-size: clamp(15px, 2.2vh, 19px); font-style: italic; text-wrap: balance; }
+nav { margin-top: 12px; gap: 10px; }
+nav button { flex: 1; max-width: 218px; min-height: 48px; padding-inline: 6px; }
+@media (min-width: 800px) and (min-aspect-ratio: 6/5), (min-aspect-ratio: 3/2) {
+  #card { grid-row: 1; grid-column: 2; margin-right: 14px; max-height: calc(100dvh - 116px); padding: 24px 20px; }
+  #scores { margin: 15px auto; font-size: 14px; }
+  #scores div { padding: 12px 0; gap: 3px; }
+  #scores span, #scores b { font-size: 16px; }
+  #factor { margin-top: 14px; }
+}
 dialog { width: min(94%, 410px); padding: 20px; max-height: 92dvh; overscroll-behavior: contain; }
 dialog::backdrop { background: #1a0d19a3; }
 header { justify-content: space-between; margin-bottom: 10px; }
@@ -227,8 +277,17 @@ header h2 { font-size: 28px; }
   em { display: block; }
   #line { margin-top: 0.45em; }
 }
+@media (max-width: 480px) {
+  #stage[data-hold=drop] ~ #cues[data-beat=yes] { width: 76%; }
+  #stage[data-hold=drop] ~ #cues[data-beat=yes] #line { font-size: 17px; }
+}
 @media (max-height: 650px) {
-  #card { bottom: var(--foot); padding: 13px 10px; }
+  #card { padding: 9px 10px max(var(--foot), 9px); }
+  #scores, #factor { font-size: 12px; }
+  #scores div { padding: 2px 0; }
+  #factor { margin-top: 2px; }
+  #scores p { line-height: 1.15; }
+  #advice { font-size: 14px; }
   #headline, nav { margin-top: 6px; }
   #scores { margin: 6px auto; }
   nav button { min-height: 44px; }
@@ -237,7 +296,8 @@ header h2 { font-size: 28px; }
 }
 @media (max-height: 480px) {
   #bill, #cues { top: 7%; }
-  #begin { min-height: 44px; height: 44px; bottom: calc(47px + var(--foot)); }
+  #start { bottom: calc(47px + var(--foot)); }
+  #begin { min-height: 44px; height: 44px; }
   #line { margin-top: 0; }
   #tip, #skip { bottom: var(--foot); background: #29161a; }
 }

@@ -5,7 +5,7 @@ import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
 import { drag } from '../kit/drag.js';
 import { playZoom } from '../kit/zoom.js';
 import { keyBoard } from '../kit/keys.js';
-import { version, HZ, IMPACT, create, restore, save, clamp, grip, lift, tick, primary, retry, pause, echoedAt } from './sim.js';
+import { version, HZ, IMPACT, LIMIT, habit, create, restore, save, clamp, grip, lift, tick, primary, retry, pause, echoedAt } from './sim.js';
 import { words as W } from './text.js';
 import { makeSound } from './sound.js';
 import { radius } from './looks/theatre.js';
@@ -28,7 +28,7 @@ const saved = restore(readJson(key));
 const g = saved ?? create();
 const view = { g, title: true, reduced: false };
 let options, renderer, shown, pointer = null, hand = 0, base = 0, origin = 0;
-let previousGrip = null, edge = 0, trim = 0, previousX = 0;
+let earlyLift = false, edge = 0, trim = 0, previousX = 0;
 let time = 0, last = 0, accumulated = 0;
 const keys = new Set();
 const audio = makeSound(() => options.sound === 'on');
@@ -37,10 +37,11 @@ const hud = (id, text) => {
   if (el.textContent !== text) el.textContent = text;
 };
 document.title = W.title;
-for (const id of ['place', 'options', 'back', 'fallback', 'restart']) hud(id, W[id]);
+for (const id of ['place', 'options', 'back', 'fallback', 'restart', 'fresh']) hud(id, W[id]);
 hud('lead', W.titleLead);
 hud('last', W.titleLast);
 hud('begin', saved ? W.resume : W.begin);
+$('fresh').hidden = !saved;
 hud('version', W.build(version));
 hud('paceHint', W.nextPace);
 hud('retry', W.again);
@@ -111,39 +112,68 @@ function checkpoint() {
 }
 function stats(take) {
   const { steady, release, quiet, score, pictures, passed, caught, lift, pace } = take;
-  return { steady, release, quiet, score, pictures, passed, caught, lift, pace };
+  return { steady, release, quiet, score, pictures, passed, caught, lift, pace,
+    verdict: take.verdict, problem: take.problem, inside: take.inside, x: take.path.at(-1)[3], habit: habit(take) };
 }
 function start() {
   rec.start({ version, ...prefs.snapshot(), step: g.step + 1, attempt: g.attempts + 1 });
 }
 function verdict(take) {
-  if (take.caught) return W.caught;
-  if (Math.abs(take.lift) <= g.set.tolerance) return W.wide;
-  return take.lift < 0 ? W.early : W.late;
+  return W[take.step === 2 && take.problem ? take.problem : take.verdict];
+}
+function advice(take) {
+  if (!take.caught) return W[take.verdict + 'Hint'];
+  if (take.passed) return W.show;
+  if (take.problem === 'hold') return W.holdHint;
+  if (take.pictures < 7) return W.steerHint;
+  return take.fluidity < 0.7 ? W.jerkHint : W.nextTry;
+}
+function seconds(take) {
+  const s = Math.abs(take.lift) / HZ;
+  return s ? s.toFixed(s < 0.05 ? 2 : 1) : 0;
+}
+function timing(take) {
+  const when = W.timing(seconds(take), take.lift > 0);
+  return take.outside ? W.offRing(when) : when;
+}
+function learned(source, copy) {
+  const style = habit(source);
+  if (style === 'early' && copy.lift < 0) return W.sameEarly(seconds(copy));
+  if (style === 'late' && copy.lift > 0) return W.sameLate(seconds(copy));
+  if (style === 'left' && copy.wobble.bias < 0) return W.sameLeft;
+  if (style === 'right' && copy.wobble.bias > 0) return W.sameRight;
+  if (style === 'leftDrop' && copy.path.at(-1)[3] < -LIMIT) return W.sameDropLeft;
+  if (style === 'rightDrop' && copy.path.at(-1)[3] > LIMIT) return W.sameDropRight;
+  if (style === 'centre' && habit(copy) === 'centre') return W.sameSteady;
+  return W.habits[style];
 }
 function scoreCard() {
   const end = g.phase === 'end', practice = g.phase === 'practice';
   const take = end ? g.chosen : g.current;
-  const status = verdict(take);
-  hud('kind', end ? W.audience : practice ? W.practice : W.result(status, take.pictures));
-  hud('verdict', practice ? status : W.total(take.score));
-  $('high').hidden = $('scores').hidden = practice;
+  hud('kind', end ? W.audience : verdict(take));
+  hud('verdict', practice ? timing(take) : W.total(take.score));
+  $('card').dataset.mode = g.phase;
+  $('high').hidden = $('scores').hidden = $('factor').hidden = practice;
   $('retry').hidden = end;
   if (!practice) {
-    hud('high', !end && g.improved ? W.newBest : W.best(g.best.score));
+    hud('high', !end && g.improved ? W.newBest(g.best.score) : W.best(g.best.score));
+    hud('factor', W.factor(take.pictures, 7));
     const parts = [take.steady, take.release, take.quiet];
+    const why = [W.aim(Math.floor(100 * take.inside)), timing(take), W.smooth(Math.round(100 * take.fluidity))];
     $('scores').replaceChildren(...parts.map((n, i) => {
-      const cell = document.createElement('div'), label = document.createElement('span'), value = document.createElement('b');
+      const cell = document.createElement('div'), label = document.createElement('span');
+      const value = document.createElement('b'), reason = document.createElement('p');
       label.textContent = W.parts[i];
       value.textContent = W.outOf(n, [40, 40, 20][i]);
-      cell.append(label, value);
+      reason.textContent = why[i];
+      cell.append(label, value, reason);
       return cell;
     }));
   }
   const note = g.chosen !== g.current ? W.kept : g.previous ? W.better : '';
   hud('advice', end ? [note, W.bird].filter(Boolean).join(' ') :
-    practice ? (take.caught ? W.you : W.lift) : W.aim);
-  hud('go', end ? W.retake : W.next);
+    (practice && take.caught ? W.lift : advice(take)));
+  hud('go', end ? W.retake : practice ? W.next : W.teach);
 }
 function prompts() {
   const phase = g.phase, t = g.t;
@@ -151,26 +181,36 @@ function prompts() {
   const count = g.set.knocks.filter(k => k <= t).length;
   const near = g.step && t >= g.set.first - 120;
   const playing = phase === 'hold' || phase === 'ready';
+  const inDrop = phase === 'drop' && t < IMPACT && (g.copy || g.current).path.length > g.set.first - 72;
+  $('cues').dataset.beat = ((phase === 'hold' || phase === 'copy') && near) || inDrop ? 'yes' : '';
   if (playing) {
     if (g.step && (!t || near || phase === 'ready')) line = W.lift;
-    if (phase === 'ready') tip = previousGrip !== null ? W.rest : g.path.length ? W.regrip : W.ready;
-    else if (count) {
-      line = t > g.set.third + 22 ? W.now : W.count[count - 1];
-    } else if (near) tip = W.close;
+    if (phase === 'ready') {
+      if (g.path.length) {
+        line = earlyLift ? W.interrupted : W.regrip;
+        tip = g.step ? W.lift : W.mark;
+      } else tip = W.ready;
+    } else if (count) {
+      line = t > g.set.third + g.set.tolerance ? W.now : W.count[count - 1];
+    } else if (near) { line = W.countIn; tip = W.close; }
     else {
       const x = g.path.at(-1)[3];
-      tip = Math.abs(x) > 0.85 ? (x < 0 ? W.right : W.left) :
-        !g.step && t > 240 && t < 520 ? W.wind : W.flame;
+      if (g.step) line = t < HZ * 3 ? W.keep : W.lift;
+      tip = Math.abs(x) > LIMIT ? (x < 0 ? W.right : W.left) :
+        t < 4 * HZ ? W.push : t < 8 * HZ ? W.wind : W.flame;
     }
   } else if (phase === 'handoff') {
-    label = W.copy;
-    line = W.handoff;
+    label = W.handoff;
+    line = W.habits[habit(g.current)];
   } else if (phase === 'copy') {
-    label = W.copy;
-    line = count ? W.copyCount[count - 1] : W.learns;
+    label = W.follows;
+    line = count ? W.copyCount[count - 1] : near ? W.nell : W.habits[habit(g.current)];
   } else if (phase === 'drop') {
     if (g.copy) label = W.copy;
-    line = t < IMPACT ? '' : (g.copy || g.current).caught ? W.caught : W.dropped;
+    const take = g.copy || g.current;
+    line = verdict(take);
+    if (g.copy) tip = learned(g.current, g.copy);
+    else if (!take.caught) tip = advice(take);
   } else if (phase === 'echo') {
     label = '';
     line = t >= echoedAt(g) ? W.reply : '';
@@ -193,20 +233,28 @@ function show() {
   stage.inert = view.title;
   stage.dataset.hold = view.title ? '' : g.phase;
   if (view.title) return;
+  if (g.phase === 'ready') audio.cancel();
+  const before = $('card').hidden;
   $('card').hidden = !['practice', 'score', 'end'].includes(g.phase);
   if (!$('card').hidden) scoreCard();
+  if (before !== $('card').hidden) renderer.resize();
   prompts();
   checkpoint();
 }
 function changed(from) {
   if (from === 'hold') {
-    if (g.phase === 'ready' && g.step === 1 && !g.path.length) previousGrip = pointer;
+    // The first lesson rolls directly into practice on the same pointer.
+    if (g.phase === 'ready' && g.step === 1 && !g.path.length && pointer !== null) {
+      origin = previousX;
+      hand = base = trim = edge = 0;
+      steer.rebase();
+      grip(g, options.pace);
+      return show();
+    }
     clearGrip();
     if (g.phase === 'drop') {
       audio.paper();
       rec.event('take', { step: g.step + 1, ...stats(g.current) });
-    } else if (g.step === 1 && !g.path.length) {
-      audio.knock();
     }
   }
   if (g.phase === 'handoff') {
@@ -246,7 +294,7 @@ $('retry').addEventListener('click', () => next(true));
 function begin(id, x) {
   if (view.title || sheet.open || g.phase !== 'ready' || pointer !== null) return;
   pointer = id;
-  previousGrip = null;
+  earlyLift = false;
   edge = trim = 0;
   previousX = origin = x;
   base = hand = g.path.at(-1)?.[2] ?? 0;
@@ -266,7 +314,10 @@ function clearGrip() {
 }
 function release(cancel) {
   if (cancel) pause(g);
-  else lift(g, hand);
+  else {
+    lift(g, hand);
+    earlyLift = g.phase === 'ready' && !!g.step;
+  }
   changed('hold');
 }
 stage.addEventListener('pointerdown', e => {
@@ -277,7 +328,7 @@ stage.addEventListener('pointerdown', e => {
   begin(e.pointerId, e.clientX);
   if (pointer === e.pointerId) stage.setPointerCapture(e.pointerId);
 });
-const travel = dx => 1.24 * dx / radius(stage.clientWidth, stage.clientHeight);
+const travel = dx => 0.9 * dx / radius(stage.clientWidth, stage.clientHeight);
 stage.addEventListener('pointermove', e => {
   if (pointer !== e.pointerId) return;
   // Continue a drag at either screen edge, retaining the new centre when
@@ -301,18 +352,11 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   });
 }
 stage.addEventListener('contextmenu', e => e.preventDefault());
-function rested(id) {
-  if (previousGrip !== id) return;
-  previousGrip = null;
-  prompts();
-}
-for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => rested(e.pointerId));
-
 function openSheet() {
   if (sheet.open) return;
   if (pointer !== null) release(true);
   audio.stop();
-  $('restart').hidden = !g.chosen;
+  $('restart').hidden = view.title && !saved;
   $('paceHint').hidden = !(g.path.length || g.copy);
   sheet.showModal();
   checkpoint();
@@ -327,17 +371,21 @@ function closeSheet() {
 $('settings').addEventListener('click', openSheet);
 $('back').addEventListener('click', closeSheet);
 sheet.addEventListener('cancel', e => { e.preventDefault(); closeSheet(); });
-$('restart').addEventListener('click', () => {
+function startFresh() {
   const { best, chosen, previous, attempts } = g;
   const fresh = view.title || g.phase === 'end';
   Object.assign(g, create(options.pace, g.seed), { best, chosen, previous, attempts });
   if (fresh) start();
   rec.event('retry', { step: 1, attempts });
   view.title = false;
-  closeSheet();
-});
+  earlyLift = false;
+  if (sheet.open) closeSheet();
+  else { audio.start(); show(); }
+}
+$('fresh').addEventListener('click', startFresh);
+$('restart').addEventListener('click', startFresh);
 onLeave(() => {
-  previousGrip = null;
+  earlyLift = false;
   if (pointer !== null) release(true);
   checkpoint();
   audio.stop();
@@ -364,7 +412,6 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => {
   keys.delete(e.key);
-  if (action(e)) rested('key');
   if (pointer === 'key' && action(e)) release(false);
 });
 
@@ -375,20 +422,19 @@ function advance() {
     hand = clamp(hand + direction * 0.075, -3.5, 3.5);
   } else if (pointer !== null && edge) {
     const old = hand;
-    hand = clamp(hand + edge * 0.067, -3.5, 3.5);
+    hand = clamp(hand + edge * 0.045, -3.5, 3.5);
     trim += hand - old;
   }
   tick(g, hand);
   if (g.phase !== phase) return changed(phase);
   if (phase === 'hold' || phase === 'copy') {
-    if (g.set.knocks.includes(g.t)) audio.knock();
     if (g.set.gusts.some(v => v.at === g.t + 18)) audio.gust();
     if (g.t % 120 === 0) checkpoint();
     if (g.t % 3 === 0 || g.set.knocks.includes(g.t)) prompts();
   } else if (phase === 'drop') {
     const take = g.copy || g.current;
-    if (g.t < IMPACT && g.set.knocks.includes(take.path.length - 1 + g.t)) audio.knock();
     if (g.t === IMPACT) {
+      audio.cancel();
       if (take.caught) audio.knock(true);
       else audio.paper();
       prompts();
@@ -400,13 +446,17 @@ function advance() {
   } else if (phase === 'window' && g.t === 55) audio.paper();
 }
 function frame(now) {
-  const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0;
+  const dt = last ? clamp((now - last) / 1000, 0, 0.5) : 0;
   last = now;
   if (!document.hidden && !sheet.open) {
     time += dt;
     if (!view.title) {
       accumulated += dt * HZ;
       while (accumulated >= 1) { advance(); accumulated--; }
+      if (g.phase === 'hold' || g.phase === 'copy') audio.rhythm(g.set, g.t + accumulated);
+      else if (g.phase === 'drop' && g.t < IMPACT) {
+        audio.rhythm(g.set, (g.copy || g.current).path.length - 1 + g.t + accumulated);
+      }
     }
     draw();
   }

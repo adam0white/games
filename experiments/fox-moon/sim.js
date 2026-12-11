@@ -1,6 +1,6 @@
 import { grade, toward } from '../kit/curve.js';
 
-export const version = '0.1.0';
+export const version = '0.2.0';
 export const HZ = 60;
 export const IMPACT = 26, DROP = 72, HANDOFF = 132, REVEAL = 333;
 export const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
@@ -40,7 +40,7 @@ export function script(step, pace = normal, seed = 12, copy = false) {
   }
   const anchors = [0, ...gusts.map(g => g.at), ...knocks];
   return { step, seed, pace, gusts, first, knocks, third: knocks[2], anchors,
-    tolerance: gentle ? 26 : step === 1 ? 22 : 17 };
+    tolerance: gentle ? 26 : step === 1 ? 23 : 20 };
 }
 
 export function wind(set, t) {
@@ -72,11 +72,16 @@ function remap(from, to, t) {
   const ratio = i + 1 < a.length ? (b[i + 1] - b[i]) / (a[i + 1] - a[i]) : 1;
   return b[i] + (t - a[i]) * ratio;
 }
+// Fractional source time for the outlined moon and the replay cursor.
+export function sourceTick(take, set, t) {
+  const from = { anchors: take.anchors };
+  return Math.min(take.path.length - 1, remap(set, from, t));
+}
 function copyPath(take, set) {
   const src = script(2, take.pace, take.seed), raw = take.path;
   const last = Math.round(remap(src, set, raw.length - 1));
   return Array.from({ length: last + 1 }, (_, t) => {
-    const time = t === last ? raw.length - 1 : Math.min(raw.length - 1, remap(set, src, t));
+    const time = t === last ? raw.length - 1 : sourceTick(take, set, t);
     const i = Math.floor(time), a = raw[i][2], b = raw[Math.min(i + 1, raw.length - 1)][2];
     return sample(set, t, a + (b - a) * (time - i));
   });
@@ -101,28 +106,36 @@ function wobble(path) {
   return { bias: precise(mean), amplitude: precise(amplitude), hz: precise(rhythm) };
 }
 
-export function picture(gust, path) {
-  // Every crest asks for a picture lasting 0.4 s. At least half of it
-  // must show both a counter-movement and a centred moon.
+export const LIMIT = 0.9;
+export const pictureEnd = gust => gust.peak + 46;
+
+export function picture(gust, path, through = path.length - 1) {
+  // Give the hand time to respond to the visible push. Ask for 200 ms
+  // centred with a real correction, including the quick reversal.
   let frames = 0;
-  for (let i = gust.peak - 12; i < gust.peak + 12 && i < path.length; i++) {
-    if (Math.abs(path[i][3]) <= 0.85 && path[i][2] * Math.sign(gust.size) < -0.28) frames++;
+  for (let i = gust.peak - 6; i < pictureEnd(gust) && i <= through && i < path.length; i++) {
+    if (Math.abs(path[i][3]) <= LIMIT && path[i][2] * Math.sign(gust.size) < -0.28) frames++;
   }
   return frames >= 12;
 }
 
 export function judge(set, path) {
   const offset = path.length - 1 - set.third;
-  const caught = Math.abs(offset) <= set.tolerance && Math.abs(path.at(-1)[3]) <= 0.9;
+  const outside = Math.abs(path.at(-1)[3]) > LIMIT;
+  const verdict = Math.abs(offset) > set.tolerance ? (offset < 0 ? 'early' : 'late') :
+    outside ? 'wide' : 'caught';
+  const caught = verdict === 'caught';
   const pictures = set.gusts.filter(g => picture(g, path)).length;
   const shown = pictures / set.gusts.length;
   // Keep both denominators fixed even if the moon drops early. Compare
   // velocities over several spans so a periodic shake can't alias to rest.
-  let control = 0, smooth = 0;
+  let control = 0, smooth = 0, inside = 0;
   const stop = set.third - set.tolerance;
   for (let i = 0; i < stop && i < path.length; i++) {
     const x = path[i][3];
     control += clamp(1 - Math.abs(x) / 1.35);
+    if (Math.abs(x) > LIMIT) continue;
+    inside++;
     if (i >= 12) {
       let jerk = 0;
       for (const d of [2, 3, 6]) {
@@ -131,12 +144,18 @@ export function judge(set, path) {
       smooth += 1 / (1 + (Math.max(0, jerk - 0.05) / 0.24) ** 2);
     }
   }
-  const steady = Math.round(40 * shown * control / stop);
-  const quiet = Math.round(20 * shown * smooth / (stop - 12));
-  const release = caught ? Math.round(40 * shown * (1 - 0.8 * Math.abs(offset) / set.tolerance)) : 0;
+  const accuracy = control / stop, fluidity = smooth / (stop - 12);
+  const steady = Math.round(40 * shown * accuracy);
+  const quiet = Math.round(20 * shown * fluidity);
+  // A catch always pays for the drop. Only the two hold parts depend
+  // on the pictures. Keep the 8-point edge and a premium for the beat.
+  const release = caught ? Math.round(40 - 32 * (Math.abs(offset) / set.tolerance) ** 3) : 0;
   const score = steady + release + quiet;
-  const passed = caught && pictures >= Math.ceil(set.gusts.length * 0.7) && score >= 60;
-  return { steady, release, quiet, score, pictures, caught, passed };
+  // Sweeping through the ring on every push is not holding the moon.
+  const problem = !caught ? verdict : shown < 0.7 ? 'pushes' : inside < 0.6 * stop ? 'hold' :
+    score < 60 ? 'points' : null;
+  return { steady, release, quiet, score, pictures, caught, passed: !problem, verdict, outside,
+    problem, accuracy, fluidity, inside: inside / stop };
 }
 
 function record(set, path) {
@@ -147,6 +166,19 @@ function record(set, path) {
 export function teach(take) {
   const set = script(2, take.pace, take.seed, true);
   return { set, take: record(set, copyPath(take, set)) };
+}
+
+// Describe the recorded result, never the new wind. A failed drop
+// outranks a small bias. For an unbiased hand, point at its largest slip.
+export function habit(take) {
+  if (take.verdict === 'early' || take.verdict === 'late') return take.verdict;
+  const last = take.path.at(-1)[3];
+  if (take.outside) return last < 0 ? 'leftDrop' : 'rightDrop';
+  const { bias, amplitude } = take.wobble;
+  if (Math.abs(bias) > Math.max(0.14, amplitude * 0.36)) return bias < 0 ? 'left' : 'right';
+  if (Math.abs(take.lift) >= 6) return take.lift < 0 ? 'early' : 'late';
+  const far = take.path.reduce((a, p) => Math.abs(p[3]) > Math.abs(a) ? p[3] : a, 0);
+  return Math.abs(far) < 0.32 ? 'centre' : far < 0 ? 'slipLeft' : 'slipRight';
 }
 
 function lesson(g, step, pace) {
@@ -184,7 +216,7 @@ function better(candidate, kept) {
 }
 export function lift(g, hand = g.path.at(-1)?.[2] ?? 0) {
   if (g.phase !== 'hold') return;
-  if (g.step === 0 || g.t < 12) return pause(g);
+  if (g.step === 0 || g.t < 12 || (g.step === 1 && g.t < g.set.third - g.set.tolerance)) return pause(g);
   g.path[g.t] = sample(g.set, g.t, hand);
   g.current = record(g.set, g.path);
   if (g.step === 2) {
@@ -252,7 +284,9 @@ export function tick(g, hand = 0) {
       break;
     case 'window':
       if (++g.t >= REVEAL) {
-        if (better(g.current, g.chosen)) {
+        // Keep the highest numerical score separately. A failed retake
+        // cannot replace a passing performance, even with more points.
+        if (!g.chosen || (g.current.passed !== g.chosen.passed ? g.current.passed : better(g.current, g.chosen))) {
           g.previous = g.chosen;
           g.chosen = g.current;
         }
@@ -267,7 +301,10 @@ export function tick(g, hand = 0) {
 export function save(g) {
   const takes = [...new Set([g.chosen, g.current, g.best, g.previous].filter(Boolean))];
   return { v: 1, seed: g.seed, phase: g.phase === 'hold' ? 'ready' : g.phase, step: g.step,
-    pace: g.set.pace, replaying: !!g.copy, t: g.t, attempts: g.attempts, improved: g.improved, takes,
+    pace: g.set.pace, replaying: !!g.copy, t: g.t, attempts: g.attempts, improved: g.improved,
+    // Keep the v1 record layout. Reasons and percentages come from judge.
+    takes: takes.map(({ step, seed, pace, anchors, path, lift, answer, wobble, steady, release, quiet, score, pictures, caught, passed }) =>
+      ({ step, seed, pace, anchors, path, lift, answer, wobble, steady, release, quiet, score, pictures, caught, passed })),
     chosen: takes.indexOf(g.chosen), current: takes.indexOf(g.current), best: takes.indexOf(g.best),
     previous: takes.indexOf(g.previous), path: ['hold', 'ready'].includes(g.phase) ? g.path : [] };
 }
@@ -302,6 +339,11 @@ export function restore(data) {
       if (!Number.isInteger(data[k]) || !int(data[k] + 1, takes.length)) return null;
       g[k] = takes[data[k]] ?? null;
       if (g[k] && g[k].step !== (k === 'current' ? g.step : 2)) return null;
+    }
+    // A v1 recording may have been judged under the earlier score
+    // curve. Compare the retained recordings again on the same rules.
+    if (g.best) for (const take of takes) {
+      if (take.step === 2 && better(take, g.best)) g.best = take;
     }
     g.t = data.t;
     const p = data.phase;
