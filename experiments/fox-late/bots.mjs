@@ -1,0 +1,409 @@
+import * as g from './sim.js';
+import { pathToFileURL } from 'node:url';
+
+const { Hz, clamp, step, input, time, action } = g;
+const reaction = Hz / 4;
+const wrap = (v) => v - Math.floor(v + 0.5);
+const copy = structuredClone;
+const miss = (i, accuracy) => (i * 37 + 17) % 100 >= accuracy;
+function noise(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2147483648 - 1;
+  };
+}
+
+// Wall ticks include time spent watching the first cue, which can stand still.
+function operator(s, count) {
+  let t = 0;
+  const tape = [];
+  return {
+    s,
+    count,
+    tape,
+    get ticks() {
+      return t;
+    },
+    send(type, x = 0.5, y = 0.5) {
+      tape.push([t, type, x, y, count]);
+      input(s, type, x, y, count);
+    },
+    tick(n = 1) {
+      for (let i = 0; i < n && s.mode === 'play'; i++) {
+        t++;
+        step(s);
+        s.events.length = 0;
+      }
+    }
+  };
+}
+export const careful = { accuracy: 95, noise: 1 },
+  sloppy = { accuracy: 60, noise: 3.6 };
+function conduct(o, p) {
+  const { s, tick, send } = o,
+    rnd = noise(62);
+  let last;
+  while (s.mode === 'play' && o.ticks < Hz * 145) {
+    const q = s.cue;
+    if (last === q || q.swept) {
+      tick();
+      continue;
+    }
+    last = q;
+    const bad = miss(s.calls.length, p.accuracy);
+    const err = bad ? 0.62 : p.noise * 0.13;
+    const x = q.x + (bad ? 0.14 : p.noise * 0.036) * rnd() + (p.aim || 0);
+    const length = g.sweepLength;
+    const duration = Math.round(((Hz * length) / q.stroke) * (1 + err * rnd() * 1.35) * (p.rate || 1));
+    const at = Math.round(Hz * (q.at + err * rnd() + (p.offset || 0)));
+    tick(at - s.tick - duration - reaction);
+    tick(reaction);
+    if (q !== s.cue) continue;
+    send('down', x, q.y - length);
+    for (let i = 1; i <= duration; i++) {
+      tick();
+      send(i === duration ? 'up' : 'move', x + 0.004 * rnd(), q.y - length + (length * i) / duration + 0.0001);
+    }
+  }
+}
+
+// Slide the ghost into place by comparing its visible head position to the
+// live head at a series of finger positions. Observe at 4 Hz, release one
+// reaction later. No access to town tempo, stored pauses or future frames.
+function align(s, town, x) {
+  const a = g.frame(s, s.live);
+  let best = 10,
+    delta = 0;
+  for (let i = -96; i <= 96; i++) {
+    const shift = i / 96;
+    if (x + 0.48 * shift < 0.01 || x + 0.48 * shift > 0.99) continue;
+    const b = g.frame(s, { town, shift });
+    const d = Math.hypot(a.x - b.x, a.y - b.y) + 0.00001 * Math.abs(shift);
+    if (d < best) {
+      best = d;
+      delta = 0.48 * shift;
+    }
+  }
+  return delta;
+}
+function project(o, p) {
+  const { s, send, tick, count } = o,
+    rnd = noise(173);
+  for (let i = 0; i < 9; i++) {
+    const which = p.left ? 0 : (p.picks?.[i] ?? 1 + (i % (count - 1)));
+    const x = (which + 0.5) / count;
+    const town = g.choices(s, count)[which];
+    const bad = miss(i, p.accuracy),
+      err = (bad ? 0.11 : p.noise * 0.009) * rnd();
+    tick(reaction);
+    send('down', x, 0.84);
+    let finger = x;
+    for (let j = 0; j < 100; j++) {
+      const dx = align(s, town, x);
+      const a = g.frame(s, s.live);
+      const off = wrap(a.beat - g.clues[i] - (p.phase || 0));
+      const ready = off >= -0.037 && off < 0.035 && j >= 2;
+      const goal = clamp(x + dx + err + 0.0015 * rnd() + (p.shift || 0));
+      for (let k = 1; k <= reaction; k++) {
+        tick();
+        send('move', finger + ((goal - finger) * k) / reaction, 0.84 + 0.004 * rnd());
+      }
+      finger = goal;
+      if (ready || j === 99) break;
+    }
+    send('up', finger, 0.84);
+  }
+}
+
+function lead(o, p) {
+  const { s, send, tick } = o,
+    rnd = noise(1000);
+  let n = 0;
+  tick(reaction);
+  send('down', s.head.x, s.head.y);
+  while (s.mark < s.route.length && o.ticks < Hz * 175) {
+    const i = s.mark,
+      bad = miss(n++, p.accuracy);
+    const to = s.route[Math.min(i + (p.look ?? (bad ? 3 : 1)), s.route.length - 1)];
+    const err = bad ? 0.057 : 0.009 * p.noise;
+    const x = to.x + err * rnd(),
+      y = to.y + err * rnd();
+
+    send('move', x, y);
+
+    for (let k = 0; k < Hz * 4 && i === s.mark; k++) {
+      tick();
+      if (p.shake || bad) {
+        if (k % 8 === 0) send('move', x + (k % 16 === 0 ? 0.017 : -0.017), y);
+      }
+    }
+    if (i === s.mark) {
+      send('move', s.route[i].x, s.route[i].y);
+      for (let k = 0; k < Hz * 7 && i === s.mark; k++) tick();
+    }
+    tick(reaction);
+  }
+  if (s.mark < s.route.length) return;
+  // Anticipate from the visible count-in, with a quarter-second motor delay.
+  const goal = g.beats(s)[2] + (p.drop ?? 0.115 * p.noise);
+  while (s.knockAt === null || time(s) - s.knockAt < goal - reaction / Hz) tick();
+  tick(reaction);
+  if (s.space) send('free');
+  else send('up', s.drag.x, s.drag.y);
+}
+
+export function perform(start, p = careful, count = 3) {
+  const o = operator(copy(start), count);
+  [conduct, project, lead][start.stage - 7](o, p);
+  return o;
+}
+export function play(hand, p = careful, count = 3) {
+  let s = g.create(hand),
+    duration = 0;
+  const starts = [],
+    jobs = [];
+  for (let i = 0; i < 3; i++) {
+    starts.push(copy(s));
+    const o = perform(s, p, count);
+    jobs.push(o);
+    s = copy(o.s);
+    if (s.mode === 'play') throw Error('unfinished job ' + s.stage);
+    if (s.mode === 'result') action(s, 'next');
+    duration += o.ticks;
+    while (s.mode === 'promote' || s.mode === 'hatch') {
+      step(s);
+      duration++;
+    }
+  }
+  return { starts, jobs, duration: duration / Hz, scores: s.scores };
+}
+
+function replay(start, source, settle = 25) {
+  const s = copy(start);
+  let t = 0;
+  for (const [at, ...e] of source.tape) {
+    for (; t < at; t++) step(s);
+    input(s, ...e);
+  }
+  for (; t < source.ticks + Hz * settle; t++) step(s);
+  return s;
+}
+const result = (s) => s.scores[s.stage - 7] ?? { parts: [0, 0, 0], score: 0, passed: false };
+const scores = (a) => a.map((s) => result(s).score);
+function shortcuts(start, kind, count = 3) {
+  const o = operator(copy(start), count),
+    { s, send, tick } = o;
+  if (kind === 'still') {
+    send('down', 0.5, 0.85);
+    tick(Hz * 160);
+  } else if (kind === 'straight') {
+    send('down', s.head.x, s.head.y);
+    for (let i = 0; i <= 900; i++) {
+      send('move', i / 900, 0.62);
+      tick(6);
+    }
+    send('up', 1, 0.62);
+  } else if (kind === 'primary') {
+    for (let i = 0; i < 160 && s.mode === 'play'; i++) {
+      action(s, 'next');
+      send('hold');
+      send('down', 0.5, 0.83);
+      tick(6);
+      send('up', 0.5, 0.83);
+      send('free');
+      tick(54);
+    }
+  } else {
+    if (kind === 'metro') tick(Math.round(s.cue.at * Hz) - 20); // First stroke perfectly on time.
+    for (let i = 0; i < 65 && s.mode === 'play'; i++) {
+      const q = s.cue;
+      const x = kind === 'metro' ? q.x : 0.38;
+      const y = kind === 'metro' ? q.y : 0.82;
+      send('down', x, kind === 'metro' ? y - 0.21 : s.stage === 8 ? 0.85 : 0.24);
+      tick(20);
+      send('up', x, y + 0.001);
+      tick(kind === 'metro' ? 169 : 70);
+    }
+  }
+  return s;
+}
+export { replay, shortcuts, result };
+
+// Probe alternatives every half second on the actual careful run. Count even
+// the skippable promotions and the hatch as entirely unavailable.
+function agency(start, job) {
+  let silence = 0,
+    max = 0,
+    j = 0;
+  const s = copy(start);
+  for (let t = 0; t < job.ticks; t++) {
+    while (job.tape[j]?.[0] === t) input(s, ...job.tape[j++].slice(1));
+    if (t % (Hz / 2) === 0 && s.mode === 'play') {
+      const u = copy(s),
+        v = copy(s);
+      if (s.stage === 7 && !s.drag && !s.cue.swept) {
+        const { x, y } = s.cue;
+        input(u, 'down', x, y - 0.21);
+        for (let i = 0; i < 20; i++) step(u);
+        input(u, 'up', x, y + 0.01);
+        if (u.calls.at(-1)?.joined > 0 && u.calls.length > s.calls.length) silence = 0;
+      } else if (s.stage === 8) {
+        for (const [test, x] of [
+          [u, 0.4],
+          [v, 0.58]
+        ]) {
+          if (!test.drag) input(test, 'down', 0.5, 0.84);
+          input(test, 'up', x, 0.84);
+        }
+        if (u.cuts.at(-1)?.exit.beat !== v.cuts.at(-1)?.exit.beat) silence = 0;
+      } else if (s.stage === 9) {
+        if (s.knockAt !== null) {
+          input(u, 'up');
+          if (u.mode === 'hatch') silence = 0;
+        } else {
+          for (const [test, x] of [
+            [u, 0.2],
+            [v, 0.8]
+          ]) {
+            input(test, test.drag ? 'move' : 'down', x, 0.5);
+            step(test);
+          }
+          if (u.head.x !== v.head.x) silence = 0;
+        }
+      }
+    }
+    step(s);
+    s.events.length = 0;
+    max = Math.max(max, ++silence);
+  }
+  return max / Hz;
+}
+
+function run() {
+  const rows = [];
+  function test(label, pass, values) {
+    rows.push({ test: label, '7 · 8 · 9 or observation': values.join(' / '), result: pass ? 'PASS' : 'FAIL' });
+  }
+  const a = play('steady'),
+    b = play('quick');
+  for (const run of [a, b]) {
+    const h = run.starts[0].hand;
+    const base = run.scores.map((x) => x.score);
+    const bad = play(h, sloppy).scores.map((x) => x.score);
+    const narrow = play(h, careful, 2),
+      rough = play(h, sloppy, 2),
+      practice = play(h, { ...careful, noise: 0.35 }, 2);
+    test(
+      h + ' two pictures (careful vs sloppy)',
+      narrow.scores.every(
+        ({ score, passed }, i) => passed && score >= 1.5 * rough.scores[i].score && practice.scores[i].score > score
+      ),
+      narrow.scores.map(({ score }, i) => score + ' vs ' + rough.scores[i].score)
+    );
+    const better = play(h, { ...careful, noise: 0.35 }).scores.map((x) => x.score);
+    const same = run.starts.map((s) => result(perform(s, sloppy).s).score);
+    test(
+      h + ' careful vs sloppy',
+      base.every((n, i) => run.scores[i].passed && n >= 1.5 * bad[i] && n >= 1.5 * same[i]),
+      base.map((n, i) => n + ' vs ' + bad[i])
+    );
+    test(
+      h + ' less noise',
+      better.every(
+        (n, i) => n > base[i] && result(perform(run.starts[i], { ...careful, noise: 0.35 }).s).score > base[i]
+      ),
+      better
+    );
+    test(h + ' seconds', run.duration >= 240 && run.duration <= 390, [
+      ...run.jobs.map((o) => (o.ticks / Hz).toFixed(1)),
+      run.duration.toFixed(1) + ' total'
+    ]);
+    const gaps = run.jobs.map((job, i) => agency(run.starts[i], job));
+    test(h + ' longest gap (s)', Math.max(...gaps, g.promotion, g.finale) <= 8, [
+      ...gaps.map((x) => x.toFixed(2)),
+      g.promotion + ' pullback',
+      g.finale + ' hatch'
+    ]);
+    for (const key of ['still', 'repeat', 'primary', 'special']) {
+      const attempts = run.starts.map((s, i) =>
+        key !== 'special'
+          ? shortcuts(s, key)
+          : i === 1
+            ? perform(s, { ...careful, left: true }).s
+            : shortcuts(s, i === 0 ? 'metro' : 'straight')
+      );
+      test(
+        h + ' ' + (key === 'special' ? 'metronome · left · straight' : key),
+        attempts.every((s) => !result(s).passed && result(s).score < 60),
+        scores(attempts)
+      );
+    }
+    const f = run.starts[2],
+      entry = f.cuts.at(-1).exit;
+    const fmt = (ns) => ns.map((v) => v.toFixed(3)).join(' ');
+    console.log(
+      h,
+      'handoffs',
+      fmt(g.hands[h].street.fromHandoff),
+      'town rates',
+      fmt(f.towns.slice(0, 8).map((t) => t.tempo)),
+      'drift',
+      fmt(g.wobble(h, 0.35)),
+      'entry x y speed',
+      fmt([entry.x, entry.y, entry.speed])
+    );
+  }
+  let changed = g.create('quick');
+  const joined = [];
+  for (const job of a.jobs) {
+    changed = replay(changed, job, 0);
+    joined.push(result(changed).score);
+    if (changed.stage < 9) {
+      action(changed, 'next');
+      for (let i = 0; i < Hz * g.promotion; i++) step(changed);
+    }
+  }
+  test(
+    'Whole Steady run on Quick vs fresh',
+    changed.stage === 9 && joined.every((n, i) => n <= b.scores[i].score - 15),
+    joined.map((v, i) => v + ' vs ' + b.scores[i].score)
+  );
+  const tape = scores(b.starts.map((s, i) => replay(s, a.jobs[i])));
+  test(
+    'Steady tape on Quick vs fresh',
+    tape.every((n, i) => n <= b.scores[i].score - 15),
+    tape.map((v, i) => v + ' vs ' + b.scores[i].score)
+  );
+  const variants = [
+    [
+      ['separation', { offset: 0.25 }],
+      ['phrase', { rate: 1.4 }],
+      ['join', { aim: 0.08 }]
+    ],
+    [
+      ['continuity', { shift: 0.01 }],
+      ['clues', { phase: -0.11 }],
+      ['towns', { picks: [0, 0, 0, 0, 0] }]
+    ],
+    [
+      ['shape', { look: 2 }],
+      ['moon', { shake: true }],
+      ['release', { drop: 0.44 }]
+    ]
+  ];
+  for (const [i, opts] of variants.entries()) {
+    const parts = (p) => result(perform(a.starts[i], { accuracy: 100, noise: 0, ...p }).s).parts;
+    const ref = parts({});
+    for (const [j, [label, p]] of opts.entries()) {
+      const got = parts(p);
+      test(
+        label,
+        got.every((x, k) => (x !== ref[k]) === (j === k)),
+        [ref.join(' '), got.join(' ')]
+      );
+    }
+  }
+  console.table(rows);
+  if (rows.some((r) => r.result === 'FAIL')) process.exitCode = 1;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) run();

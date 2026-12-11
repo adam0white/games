@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#221219">
+    <title></title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main>
+      <div id="stage" tabindex="0"></div>
+      <section id="title">
+        <div id="bill">
+          <small id="place"></small>
+          <h1><span id="lead"></span> <em id="last"></em></h1>
+        </div>
+        <button type="button" class="primary" id="begin"></button>
+        <span id="version"></span>
+        <div id="notice"></div>
+      </section>
+      <section id="cues" hidden>
+        <small id="part"></small>
+        <h2 id="line" aria-live="polite"></h2>
+      </section>
+      <div id="tip" hidden></div>
+      <button id="skip" hidden></button>
+      <section id="card" hidden>
+        <small id="kind"></small>
+        <div id="headline"><h2 id="verdict"></h2><b id="high"></b></div>
+        <div id="scores"></div>
+        <p id="advice"></p>
+        <nav>
+          <button id="retry"></button>
+          <button id="go" class="primary"></button>
+        </nav>
+      </section>
+      <button type="button" id="settings" aria-haspopup="dialog">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
+          <path d="M3 6H7M11 6H21M3 12H14M18 12H21M3 18H6M10 18H21"/>
+          <circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>
+        </svg>
+      </button>
+      <aside id="alert" role="status" hidden></aside>
+    </main>
+    <dialog id="sheet" aria-labelledby="options">
+      <header><h2 id="options"></h2><button id="back" class="primary"></button></header>
+      <div id="choices"></div>
+      <p id="fallback" hidden></p>
+      <p id="paceHint" hidden></p>
+      <div id="recording"></div>
+      <button id="restart" hidden></button>
+    </dialog>
+  </body>
+</html>
