@@ -786,3 +786,21 @@ No account and no id: everything is read from this browser's storage and nothing
   news line, when shown, still pushes the Today row 34 px below there.
 - Checks: scripts/root-return.test.mjs (Node) and `root return` in kit/check/pages.mjs (WebKit and Chromium). The new
   Turkish (Devam et, Yeni, Bugün: n oynandı) has not been read by a native speaker.
+
+## Trials for Intern to CEO (2026-12-11)
+
+The owner finished build 2.5.1 and called it a mediocre proof of concept: bland, too idle, too uninvolved in the later
+stages, with gameplay, story and design all open. Four models designed the game blind from his words and a digest of
+his play; two red-team reviews followed. Three directions were built as trial pages for him to pick from by playing,
+about seven minutes each. `/intern/` and its save are untouched.
+
+| Page | Direction | Built by | Build |
+|---|---|---|---|
+| `/intern-lamp/` | Lamplight: craft a lamp by hand, teach an apprentice who copies your hand, run a night city, a storm tests what you taught | Codex Astra | 0.2.0 |
+| `/intern-water/` | Water Charter: set a sluice, certify its keeper on unseen inflows, plan a water network through shortages; no waiting | Codex Sol | 0.3.1 |
+| `/intern-shadow/` | The Fox Ate the Moon: fly a shadow puppet, teach your flight, direct a whole show | Codex Astra | 0.3.1 |
+
+Each page is English only (its strings are in `text.js`), records play under its own slug, saves under
+`<slug>:run:v1`, and has its own `NOTES.md`, `check.mjs` and `bots.mjs`. First-time plays by agents in a browser
+drove one to three fix rounds each; no person has played any of them. When the owner picks, the other two pages are
+removed and the pick is built into `/intern/`.
