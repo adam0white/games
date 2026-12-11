@@ -413,6 +413,20 @@ async function started(page, slug, hook, toMenu, zoom, store = {}) {
   assert.equal(runs.length, 1, 'one run sent'); assert.equal(runs[0].data.outcome, 'left'); assert.equal(runs[0].runSource, 'agent', 'labRunSource=agent marks the record');
 }
 
+// A trial page for a bigger game (experiments/all/NOTES.md): it opens with no audio, its start button starts play, the
+// page does not scroll, and the playfield fills at least 45% of the screen's height.
+async function trialOpens(page, slug, start) {
+  await page.goto(`${base}/${slug}/?labRunSource=agent`); await page.evaluate(LAB_LOCAL); await page.reload();
+  await page.waitForSelector(start, { state: 'visible', timeout: 8000 });
+  const before = await page.evaluate(() => document.body.innerText);
+  await page.click(start); await sleep(1500);
+  const seen = await page.evaluate(() => { const c = document.querySelector('canvas'), r = c?.getBoundingClientRect();
+    return { text: document.body.innerText, scroll: document.documentElement.scrollHeight - innerHeight, field: r ? r.height / innerHeight : 0 }; });
+  assert.notEqual(seen.text, before, `${slug}: the start button changes the screen`);
+  assert.ok(seen.scroll <= 1, `${slug}: the page does not scroll in play (${seen.scroll} px)`);
+  assert.ok(seen.field >= 0.45, `${slug}: the playfield is at least 45% of the screen height (${seen.field.toFixed(2)})`);
+}
+
 const GAMES = {
   // Thumb Duel, playing a friend by link. The match between two phones is experiments/duel/link-check.mjs; here, one
   // phone: the menu choice, a four-letter code, and with the room unreachable (the relay not deployed, or no network)
@@ -1541,6 +1555,9 @@ const GAMES = {
   // The opening story cards come before the field: this check is about the field, so it starts with them off.
   defence: page => started(page, 'defence', 'defenceState', '#toMenu', '#c', { 'defence:set:story': 'off' }),
   intern: page => checkInternPhone(page, { base, shot, labSent, until }),
+  'intern-lamp': page => trialOpens(page, 'intern-lamp', '#actions button'),
+  'intern-shadow': page => trialOpens(page, 'intern-shadow', '#startActions button'),
+  'intern-water': page => trialOpens(page, 'intern-water', '#actions button'),
   pair: page => started(page, 'pair', 'pairState', '#toMenu', null),
   async alibi(page) {
     await started(page, 'alibi', 'alibiState', '#toMenu');

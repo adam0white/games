@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#211918" />
+    <title>The Fox Ate the Moon</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main id="theatre">
+      <header>
+        <div class="brand"><i class="brandmark" aria-hidden="true"></i><span id="brand"></span></div>
+        <span id="house"></span
+        ><button id="settings" class="icon" type="button"><i aria-hidden="true"></i></button>
+        <div id="caption" aria-live="polite"></div>
+      </header>
+      <div id="stageframe">
+        <canvas id="cloth" tabindex="0"></canvas>
+        <div id="poster" hidden>
+          <span id="posterLine"></span>
+          <h1><span id="titleA"></span><em id="titleB"></em></h1>
+        </div>
+        <div id="promotionBill" hidden><span>Tonight’s playbill</span><strong id="newTitle"></strong></div>
+        <span id="stageCue" hidden></span>
+        <div id="soloCredit" hidden></div>
+      </div>
+      <footer>
+        <div id="foyer" hidden>
+          <div>
+            <span class="eyebrow" id="edition"></span>
+            <h2 id="opening"></h2>
+            <p id="opening2"></p>
+          </div>
+          <div id="startActions"></div>
+        </div>
+        <div id="desk" hidden>
+          <div class="cuehead"><span class="eyebrow" id="role"></span><span id="progress"></span></div>
+          <h2 id="scene"></h2>
+          <p id="instruction" aria-live="polite"></p>
+          <nav id="strip"></nav>
+          <div id="actions"></div>
+          <section id="housePanel" hidden>
+            <h3>House</h3>
+            <strong id="admissions"></strong><span id="engagement"></span>
+          </section>
+        </div>
+        <div id="end" hidden>
+          <h2 id="bow"></h2>
+          <p id="end1"></p>
+          <p id="end2"></p>
+          <div id="endActions"></div>
+        </div>
+        <div id="notice"></div>
+      </footer>
+    </main>
+    <dialog id="options">
+      <h2 id="settingsTitle"></h2>
+      <section id="choices"></section>
+      <div id="recording"></div>
+      <button id="closeOptions"></button>
+    </dialog>
+    <dialog id="restart">
+      <h2 id="restartTitle"></h2>
+      <button id="cancel"></button><button id="replace"></button>
+    </dialog>
+  </body>
+</html>

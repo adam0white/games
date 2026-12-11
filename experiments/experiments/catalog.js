@@ -34,6 +34,9 @@ export const EXPERIMENTS = [
 
 // Trial pages for a bigger game (notes in experiments/all/NOTES.md). Fourth item: the game it is for.
 export const TRIALS = [
+  ['/intern-lamp/', 'Lamplight', 'Intern to CEO trial: light lamps by hand, teach an apprentice, keep a night city lit through a storm.', 'Intern to CEO'],
+  ['/intern-water/', 'Water Charter', 'Intern to CEO trial: run a sluice, certify its keeper, plan a hillside water network through shortages.', 'Intern to CEO'],
+  ['/intern-shadow/', 'The Fox Ate the Moon', 'Intern to CEO trial: fly a shadow puppet, teach your flight, direct the whole show.', 'Intern to CEO'],
 ];
 
 // The all-games page's address, and the other pages it links to as one card each.
