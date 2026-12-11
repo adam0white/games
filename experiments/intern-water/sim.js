@@ -1,4 +1,4 @@
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 export const SEED = 4302;
 export const SAVE_KEY = 'intern-water:run:v1';
 export const PIPE_PERIOD = 45_000;

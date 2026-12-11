@@ -1,5 +1,11 @@
 # Water Charter · Intern to CEO trial
 
+## Round 3 polish · build 0.3.1
+
+- The third first-time player reported a 24 px Mill drag that spent a move, unclear Dispatch and build instructions, and crowded labels at 320×568 and 1280×720. Steward tracks now show unit ticks, preview the rounded value during a linear drag, and apply a changed value at release. Track taps and keyboard input still select values.
+- Dispatch names the unassigned water and its two outlets. The build cue names both routes and highlights their sources. Canvas labels yield to tracks, overlays, and higher-priority labels. Shorter action labels give the mobile row more room, and the desktop tray reserves at least 16 px below it.
+- `check.mjs` and `bots.mjs` passed. Node pointer probes covered the 24 px miss, step boundaries, cancellation, and a return to the start. Node canvas traces used estimated font metrics for both viewport sizes. Browser layout and physical touch still need live verification.
+
 ## Round 3 · build 0.3.0
 
 - The side branch gets 3, 4 and 4 water for 4, 5 and 6 marks. Each shift must use the inlet and fill its starred order. The lesson sets the first two stars. Bank with a cistern and Boost with cross-feed each ratify with a different allocation on every shift.

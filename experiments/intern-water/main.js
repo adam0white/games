@@ -31,6 +31,7 @@ const { fx } = feedback({ canSound: () => set.get('sound') === 'on' });
 
 let state = sim.create();
 let size = { width: 0, height: 0, dpr: 1 };
+let labelObstacles = [];
 let lastClock = 0;
 let drag = null;
 let sliding = null;
@@ -44,7 +45,7 @@ let nextPane = 'settings';
 let trailTime = 0;
 let rewardTime = -Infinity;
 let shownAudition = '';
-let reduced = set.get('motion') === 'reduced';
+let reduced;
 let orbit = set.get('look') === 'orbit';
 let promotion = null;
 let promotionTimer;
@@ -149,14 +150,25 @@ function updatePositions() {
   for (const [key, xy] of Object.entries(priorityLabels)) position(priorityButtons[key], xy);
 }
 
+function updateLabelObstacles() {
+  const { left, top } = field.getBoundingClientRect();
+  const controls = [el('inspection'), el('drop-status'), ...(trial() ? Object.values(priorityButtons) : [])];
+  labelObstacles = controls.filter(control => !control.hidden).map(control => {
+    const rect = control.getBoundingClientRect();
+    return { left: rect.left - left, top: rect.top - top, right: rect.right - left, bottom: rect.bottom - top };
+  });
+}
+
 function resize() {
   const { width, height } = field.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (!width || !height || width === size.width && height === size.height && dpr === size.dpr) return;
+  if (sliding?.valve) sliding = null;
   size = { width, height, dpr };
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
   updatePositions();
+  updateLabelObstacles();
 }
 new ResizeObserver(resize).observe(field);
 
@@ -229,7 +241,7 @@ function send(input, at) {
   if (changedScreen) {
     blockTaps();
     drag = sliding = null;
-  }
+  } else if (sliding?.valve) sliding = null;
   if (kind === 'again' || kind === 'title') lastSpare = spareDelta = null;
   if (kind === 'title') writeJson(sim.SAVE_KEY, state);
   const bad = state.notice === 'dispatchFail' || kind === 'commit' && state.result?.live.passed === false;
@@ -252,31 +264,38 @@ function send(input, at) {
 
 const actionName = value => value >= .5 ? 'local' : 'main';
 function tryValve(at, units, from = networkValves[at].at) {
+  if (!trial()) return;
   const { draft } = state.steward;
   const i = sim.LATERALS.indexOf(at);
   if (units === (i < 0 ? draft.policy : draft.valves[i])) return;
   if (!send(sim.action('valve', { at, units }), from)) showBoardNote('moveSpent', from);
 }
 
-function wireRange(input, at, run, max, release) {
-  const clamp = value => Math.min(max(), Math.max(0, value));
+function wireRange(input, at, run, max, release, valve) {
+  const clamp = (value, limit) => Math.min(limit, Math.max(0, value));
   const move = event => {
     const distance = event.clientX - sliding.startX;
-    sliding.value = clamp(sliding.initial + distance * max() / sliding.runPx);
+    sliding.value = clamp(sliding.initial + distance * sliding.max / sliding.runPx, sliding.max);
     sliding.distance = distance;
+    sliding.moved ||= distance !== 0 || event.clientY !== sliding.startY;
   };
   input.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || sliding || drag || input.disabled) return;
+    if (event.button !== 0 || input.disabled) return;
     event.preventDefault();
+    if (sliding || drag) return;
     input.focus({ preventScroll: true });
     input.setPointerCapture(event.pointerId);
     const frame = layout(size.width, size.height);
-    const [x] = point(event);
     const initial = Number(input.value);
-    const target = clamp(((x - at[0]) / run + .5) * max());
-    const onHandle = Math.abs(target - initial) * run * frame.scale / max() <= 22;
-    sliding = { input, id: event.pointerId, startX: event.clientX, distance: 0,
-      initial, target, onHandle, value: initial, runPx: run * frame.scale };
+    const limit = max();
+    const runPx = run * frame.scale;
+    const [x] = point(event);
+    const fraction = (x - at[0]) / run + .5;
+    const target = clamp(fraction * limit, limit);
+    const onHandle = Math.abs(target - initial) * runPx / limit <= 22;
+    const tap = fraction >= 0 && fraction <= 1 ? Math.round(target) : initial;
+    sliding = { input, valve, id: event.pointerId, startX: event.clientX, startY: event.clientY, distance: 0,
+      initial, target, onHandle, tap, moved: false, value: initial, max: limit, runPx };
   });
   input.addEventListener('pointermove', event => {
     if (sliding?.input === input && sliding.id === event.pointerId) move(event);
@@ -285,10 +304,13 @@ function wireRange(input, at, run, max, release) {
     if (sliding?.input !== input || sliding.id !== event.pointerId) return;
     event.preventDefault();
     move(event);
-    const { distance, initial, onHandle, target, value } = sliding;
+    const { distance, initial, onHandle, target, tap, moved, value, max: limit } = sliding;
     sliding = null;
     const snapped = Math.round(value);
-    if (Math.abs(distance) >= 8) release(clamp(snapped === initial ? initial + Math.sign(distance) : snapped));
+    if (valve) {
+      const units = moved ? snapped : tap;
+      if (units !== initial) release(units);
+    } else if (Math.abs(distance) >= 8) release(clamp(snapped === initial ? initial + Math.sign(distance) : snapped, limit));
     else if (!onHandle) release(Math.round(target));
     refreshRanges();
   });
@@ -312,7 +334,7 @@ for (const [i, at] of gatePoints.entries()) {
 for (const [key, { at, run }] of Object.entries(networkValves)) {
   const idx = sim.LATERALS.indexOf(key);
   wireRange(ranges[key], at, run, () => key === 'main' ? 1 : sim.shiftBrief(state).needs[idx],
-    units => tryValve(key, key === 'main' ? actionName(units) : units));
+    units => tryValve(key, key === 'main' ? actionName(units) : units), key);
 }
 
 function hitNode(key, event) {
@@ -333,6 +355,7 @@ function showBoardNote(key, at) {
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   note.style.left = clamp(frame.x + at[0] * frame.scale - width / 2, 4, size.width - width - 4) + 'px';
   note.style.top = clamp(frame.y + at[1] * frame.sy + 10, 4, size.height - height - 4) + 'px';
+  updateLabelObstacles();
   cueSound('build', true, at);
 }
 function finishBuild(from, to, at) {
@@ -405,8 +428,9 @@ function tenderCue() {
   const job = sim.order(state);
   const issue = sim.splitIssue(job, state.gates);
   if (state.notice === 'dispatchPass') return t('dispatchPass');
-  if (state.notice === 'dispatchFail' && issue) return t(issue.key, issue);
-  return t('manualCue');
+  if (state.notice !== 'dispatchFail' || !issue) return t('manualCue');
+  const key = issue.key === 'inletUnder' && issue.n === 1 ? 'inletUnderOne' : issue.key;
+  return t(key, issue);
 }
 
 function refreshRanges() {
@@ -457,6 +481,7 @@ function refreshMap() {
       key === 'reserve' && !state.buffer ||
       sim.LATERALS.includes(key) && !state.steward;
     button.classList.toggle('build-source', canDrag(key));
+    button.classList.toggle('build-pulse', trial() && !state.steward.permit && (key === 'token' || sim.DISTRICTS.includes(key)));
     button.setAttribute('aria-pressed', String(keyboardSource === key || state.inspect === key));
     const name = key === 'reserve' ? t('reserveTank') : key === 'token' && state.steward?.permit === 'tank' ? t('closedCistern') :
       key === 'station' && state.neraChecked
@@ -486,9 +511,10 @@ function stewardCue() {
   const { steward: { permit, site, draft, committed }, ghost } = state;
   const brief = sim.shiftBrief(state);
   if (keyboardSource) return t('keyboardBuild');
-  const shortage = t('shortageCue', { side: brief.side, need: brief.needs.reduce((a, b) => a + b, 0), priority: t(sim.LATERALS[brief.priority]) });
-  const moves = t(sim.hasPriorityValve(state) ? 'moveCue' : permit ? 'undoCue' : 'crossMoveCue');
-  if (!permit) return [t('buildCue'), shortage, moves].join(' ');
+  if (!permit) return t('commitBuild') + ' ' + t('buildCue');
+  const valveCue = draft.valves.some(Boolean) ? '' : t('commitValve') + ' ';
+  const shortage = valveCue + t('shortageCue', { side: brief.side, need: brief.needs.reduce((a, b) => a + b, 0), priority: t(sim.LATERALS[brief.priority]) });
+  const moves = t(sim.hasPriorityValve(state) ? 'moveCue' : 'undoCue');
   if (sim.currentShift(state).sideOver) return t('sideOver', { n: sim.currentShift(state).sideOver }) + ' ' + shortage;
   if (ghost) return t('ghostCue') + ' ' + shortage;
   if (draft.moves === 0) {
@@ -574,13 +600,14 @@ function refresh() {
     const forecast = playButton(t(forecastIssue ?? 'forecast', { n: state.forecasts }), 'forecast');
     forecast.disabled = Boolean(forecastIssue);
     actions.append(forecast);
-    const reset = playButton(t(state.steward.draft.moves ? 'resetShift' : 'resetIdle'), 'resetShift');
+    const reset = playButton(t('resetShift'), 'resetShift');
     reset.disabled = !state.steward.draft.moves;
     actions.append(reset);
     const issue = sim.commitIssue(state);
-    const commit = makeButton(t(issue ?? 'commit'), askCommit, { primary: true, cls: 'commit' });
+    const commit = makeButton(t('commit'), askCommit, { primary: true, cls: 'commit' });
     commit.dataset.input = 'askCommit';
     commit.disabled = Boolean(issue);
+    if (issue) commit.title = t(issue);
     actions.append(commit);
     choices.append(backlineOffer);
   }
@@ -604,6 +631,7 @@ function refresh() {
   el('cue').textContent = cue;
   refreshRanges();
   refreshMap();
+  updateLabelObstacles();
   updateSpareButton();
   if (held?.dataset?.input) {
     const focus = [...document.querySelectorAll('[data-input]')].find(button => button.dataset.input === held.dataset.input && button.dataset.value === held.dataset.value);
@@ -666,17 +694,21 @@ function openPanel(pane) {
   cueSound(pane, false);
   updateShop();
 }
+function updateMotion() {
+  reduced = set.get('motion') === 'reduced';
+  document.body.dataset.motion = reduced ? 'reduced' : 'full';
+}
 set.panel(el('preferences'), {
   label: key => t(key),
   name: (_, value) => t(value),
   onChange: (key, value) => {
-    reduced = set.get('motion') === 'reduced';
+    updateMotion();
     orbit = set.get('look') === 'orbit';
     document.body.dataset.look = set.get('look');
     if (key !== 'sound' || value === 'on') cueSound('setting', false);
   },
 });
-reducedMotion.addEventListener?.('change', () => { reduced = set.get('motion') === 'reduced'; });
+reducedMotion.addEventListener?.('change', updateMotion);
 el('options').addEventListener('click', () => openPanel('settings'));
 el('spares').addEventListener('click', () => openPanel('spares'));
 el('close-panel').addEventListener('click', () => panel.close());
@@ -689,10 +721,11 @@ function liveDraft() {
   }
   if (trial()) {
     const { draft } = state.steward;
-    if (sliding.input === ranges.main) {
-      return { mainFraction: sliding.value, networkDraft: { ...draft, policy: actionName(Math.round(sliding.value)) } };
-    }
-    return { networkDraft: { ...draft, valves: draft.valves.map((value, i) => sliding.input === ranges[sim.LATERALS[i]] ? sliding.value : value) } };
+    const { valve, initial, value, max } = sliding;
+    const units = Math.round(value);
+    const networkDraft = valve === 'main' ? { ...draft, policy: actionName(units) } :
+      { ...draft, valves: draft.valves.map((prior, i) => sim.LATERALS[i] === valve ? units : prior) };
+    return { networkDraft, valvePreview: { valve, initial, units, fraction: value / max } };
   }
   return {};
 }
@@ -707,12 +740,14 @@ function frame(now) {
   if (dropNote && now - dropNote.time >= 3000) {
     el('drop-status').hidden = true;
     dropNote = null;
+    updateLabelObstacles();
   }
   const age = marker ? (now - marker.stamp) / 1000 : 1;
   if (size.width && size.height) {
     paint(ctx, size, state, {
       seconds: now / 1000, reduced, orbit, auditionAge: (now - trailTime) / 1000, rewardAge: (now - rewardTime) / 1000, drag,
       priorityVisible: trial() && !ranges.main.hidden, backlineOffer: sim.canBuyBackline(state),
+      labelObstacles,
       marker: age < .42 ? { ...marker, age } : null,
       promotion: promotion && { prior: promotion.prior, age: (now - promotion.start) / 1000 }, ...liveDraft(),
     });
@@ -722,6 +757,7 @@ function frame(now) {
 
 document.title = t('title') + t('separator') + t('chapter');
 document.body.dataset.look = set.get('look');
+updateMotion();
 el('heading').textContent = t('chapter');
 el('title').textContent = t('title');
 el('chapter').textContent = t('chapter');
