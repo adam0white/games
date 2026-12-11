@@ -1,6 +1,12 @@
-# The Fox Ate the Moon · 0.3.0
+# The Fox Ate the Moon · 0.3.1
 
-## Round 3
+## Round 4 · 0.3.1
+
+A third first-time player at 414×725 missed four of six paw grabs. The paw now waits in place. Every draggable uses the nearest grip within 48 CSS pixels. Pass and Catch each show a 1.2-second closing ring followed by a 1.1-second release window at normal speed. The audition marks the destination with a bright star and shows a dotted guide until the first drag of each prop. Tapping a locked control shakes it and flashes the missing duet cues. Reduced motion uses a highlight for the shake.
+
+The Node bot pinned both cues on its first attempts in 720/720 trials across four taught flights, both crossing directions, timing offsets through ±400 ms and independent position offsets through ±0.12 on each axis. A Node probe exercised the pointer and locked-control handlers at a 414-pixel stage width. Hand feel on a phone awaits play.
+
+## Round 3 · 0.3.0
 
 The second first-time player finished 0.2.0 in 8.5 minutes at 414×725. Pass retries took 1.5 minutes. Adam accepts this round by playing it.
 

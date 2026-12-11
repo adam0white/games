@@ -130,8 +130,8 @@ export const W = {
   ],
   study: 'Watch this set',
   tools: { roof: 'Roof', glove: 'Glove', flight: 'Flight mark' },
-  rigRoof: 'Mina’s booth has a taller chimney. Drag its ring onto the star.',
-  rigGlove: 'A new hand holds the glove. Move its ring to the star.',
+  rigRoof: 'Drag the pulsing chimney ring to the bright star.',
+  rigGlove: 'Drag the pulsing glove ring to the bright star.',
   solo: 'Higher roof. New glove. Watch Mina try your flight.',
   soloFail: 'Drag the roof mark up, or show Mina another flight.',
   soloPass: 'The glove fits Mina. Hand her the whole entrance.',
@@ -150,8 +150,8 @@ export const W = {
   },
   duetCue: [
     'Drag the fox’s paw onto the swinging prop.',
-    'Drag the paw to the dotted ring ahead of Mina. Release when it glows.',
-    'Follow Mina to the glove. Tap the glove when its ring glows.'
+    'Drag the pulsing paw ring into the oval. Release while the oval glows.',
+    'Watch the ring close around the glove. Tap anywhere in the glowing oval.'
   ],
   soloStrip: 'Mina · glove +4',
   callerStrip: 'Mina · glove +4   /   Caller · duet +8',

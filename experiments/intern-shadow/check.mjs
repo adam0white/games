@@ -11,11 +11,11 @@ import {
   dress,
   setCue,
   setRemainingCues,
-  passAccuracy
+  cueAccuracy
 } from './bots.mjs';
 
 const a = (s, type, data = {}) => g.act(s, { type, ...data });
-function demonstration(points, seed = 173) {
+function pinnedFlight(points, seed = 173) {
   const s = g.create(seed);
   a(s, 'start');
   a(s, 'take', { points: stroke(g.scenery(0)) });
@@ -27,6 +27,10 @@ function demonstration(points, seed = 173) {
   for (let i = 0; i < 3; i++) steps = a(s, 'pin', { p: s.take[g.sourcePin(s, i)] });
   assert.deepEqual(steps, [['teach', { marks: 3 }]]);
   assert.equal(s.phase, 'audition');
+  return s;
+}
+function demonstration(points, seed) {
+  const s = pinnedFlight(points, seed);
   rigSet(s);
   return s;
 }
@@ -480,14 +484,16 @@ test('both promotion tableaux last 2.8 seconds, can be skipped, and leave the ol
   setRemainingCues(s);
   assert.ok(g.canOpen(s));
 });
-test('the live duet has two moving grips, a swinging prop and an independently timed receiving glove', () => {
+test('the waiting paw stays still as the prop swings and the bird approaches the receiving glove', () => {
   const s = learned('loft');
   a(s, 'paw', { beat: 0, p: g.venue(s).rack });
   a(s, 'beat', { n: 1 });
   const first = g.venue(s);
   g.advance(s, 900);
   const second = g.venue(s);
-  for (const k of ['rack', 'grip', 'target']) assert.notDeepEqual(first[k], second[k]);
+  assert.deepEqual(first.grip, second.grip);
+  assert.deepEqual(first.ghost, second.ghost);
+  for (const k of ['rack', 'target']) assert.notDeepEqual(first[k], second[k]);
   assert.deepEqual(second.target, g.sample(g.billFlight(s), second.at));
   while (!g.venue(s).passLit) g.advance(s, 20);
   a(s, 'paw', { beat: 1, p: g.venue(s).ghost });
@@ -515,10 +521,9 @@ test('a successful cut also survives reload and awards the ending exactly once o
   assert.deepEqual(a(q, 'bow'), []);
   assert.equal(q.phase, 'end');
 });
-test('four cloth sizes draw named finale grips above the floor and a marked sky release', async () => {
+test('four cloth sizes draw audition stars and guides, timed rings, finale grips and the sky release', async () => {
   const { draw, board } = await import('./art.js');
-  let labels = [],
-    arcs = [];
+  let labels = [], arcs = [], ovals = [], dashes = [], fills = [];
   const gradient = { addColorStop() {} };
   const c = new Proxy(
     {
@@ -526,11 +531,20 @@ test('four cloth sizes draw named finale grips above the floor and a marked sky 
       createLinearGradient: () => gradient,
       createRadialGradient: () => gradient,
       measureText: (t) => ({ width: t.length * 7 }),
+      setLineDash(dash) {
+        dashes.push(dash);
+      },
+      fill() {
+        fills.push(this.fillStyle);
+      },
       fillText(t, x, y) {
         labels.push({ t, x, y, font: this.font });
       },
       arc(x, y, r) {
         arcs.push({ x, y, r });
+      },
+      ellipse(x, y, rx, ry) {
+        ovals.push({ x, y, rx, ry });
       }
     },
     { get: (o, k) => (k in o ? o[k] : () => {}) }
@@ -549,20 +563,51 @@ test('four cloth sizes draw named finale grips above the floor and a marked sky 
       const s = checkpoint('loft'),
         b = board(w, h),
         ui = { time: 0 };
+      const audition = pinnedFlight(stroke(g.scenery(1)));
+      for (const name of ['roof', 'glove']) {
+        a(audition, 'tool', { name });
+        for (const guideRig of [true, false]) {
+          dashes = [];
+          fills = [];
+          draw(c, w, h, audition, { ...ui, guideRig });
+          assert.ok(fills.includes('#fff57a'), 'the bright star remains visible');
+          assert.equal(dashes.some(([a, b2]) => a === 2 * b.u && b2 === 3 * b.u), guideRig);
+        }
+      }
       const pass = learned('loft');
       a(pass, 'paw', { beat: 0, p: g.venue(pass).rack });
       while (!g.venue(pass).passLit) g.advance(pass, 20);
-      const guide = g.venue(pass).ghost;
+      const { grip, ghost } = g.venue(pass);
       const shown = (time, reduced) => {
         arcs = [];
+        ovals = [];
         draw(c, w, h, pass, { time, reduced });
-        return arcs.find(
-          (p) =>
-            Math.abs(p.x - b.x(guide.x)) < 0.001 && Math.abs(p.y - b.y(guide.y)) < 0.001 && p.r >= 18 * b.u
-        )?.r;
+        return {
+          paw: arcs.find((p) => p.x === b.x(grip.x) && p.y === b.y(grip.y))?.r,
+          target: ovals.filter((p) => p.x === b.x(ghost.x) && p.y === b.y(ghost.y))
+        };
       };
-      assert.ok(shown(Math.PI / 16, false) > shown(0, false), 'the live hit target pulses');
-      assert.equal(shown(0, true), shown(Math.PI / 16, true), 'reduced motion holds the lit ring steady');
+      const start = shown(0, false), later = shown(Math.PI / 12, false);
+      assert.ok(later.paw > start.paw, 'the waiting paw pulses');
+      assert.deepEqual(later.target, start.target, 'the open drop area stays still');
+      assert.ok(start.target.some((oval) => Math.abs(oval.rx - (b.x(g.DROP_RADIUS) - b.x(0))) < 1e-9));
+      assert.deepEqual(shown(0, true), shown(Math.PI / 12, true));
+      for (const beat of [1, 2]) {
+        if (beat === 2) a(pass, 'paw', { beat: 1, p: ghost });
+        const open = () => g.venue(pass)[beat === 1 ? 'passLit' : 'lit'];
+        while (open() || g.venue(pass).untilOpen > 1200) g.advance(pass, 10);
+        const p = beat === 1 ? ghost : g.venue(pass).gate;
+        const outer = () => {
+          ovals = [];
+          draw(c, w, h, pass, ui);
+          return Math.max(...ovals.filter((v) => v.x === b.x(p.x) && v.y === b.y(p.y)).map((v) => v.rx));
+        };
+        const wide = outer();
+        g.advance(pass, 600);
+        const halfway = outer();
+        g.advance(pass, 600);
+        assert.ok(open() && wide > halfway && halfway > outer(), 'the countdown closes onto the open target');
+      }
       dress(s, 'sail');
       for (let beat = 0; beat < 5; beat++) {
         a(s, 'beat', { n: beat });
@@ -639,10 +684,49 @@ test('a locked Catch tap followed by a glove tap cannot pin or select Catch', ()
   assert.deepEqual(s.marks, before, 'selection is never placement');
 });
 
-test('the visible Pass guide accepts noisy releases on each trained flight and both crossings', () => {
-  const { hits, tries, worst } = passAccuracy();
-  assert.equal(tries, 360);
-  assert.ok(hits >= tries / 2 && worst >= 0.5);
+test('both cues tolerate ±400 ms and ±0.12 on each axis within two tries per cue', () => {
+  const { hits, trials, worst } = cueAccuracy();
+  assert.equal(trials, 720);
+  assert.ok(hits >= trials * 0.9 && worst >= 0.9);
+});
+
+test('a grab includes the 48 CSS pixel edge and chooses the nearest overlapping grip', async () => {
+  const { nearestGrip, board } = await import('./art.js');
+  const b = board(414, 385);
+  const grips = [['wing', b.world(85, 210)], ['foot', b.world(145, 210)]];
+  for (const order of [grips, grips.toReversed()]) {
+    assert.equal(nearestGrip(b, b.world(85, 258), order)?.[0], 'wing');
+    assert.equal(nearestGrip(b, b.world(85, 258.1), order), undefined);
+    assert.equal(nearestGrip(b, b.world(110, 210), order)?.[0], 'wing');
+    assert.equal(nearestGrip(b, b.world(120, 210), order)?.[0], 'foot');
+  }
+});
+
+test('both transfers give a full warning and accept the rim at the first and last lit millisecond', () => {
+  for (const beat of [1, 2])
+    for (const wait of [0, 4700])
+      for (const releaseMs of [1200, 2300]) {
+        const s = learned('loft');
+        g.advance(s, wait);
+        a(s, 'paw', { beat: 0, p: g.venue(s).rack });
+        if (beat === 2) {
+          g.advance(s, 1200);
+          a(s, 'paw', { beat: 1, p: g.venue(s).ghost });
+        }
+        const lit = (ms) => g.venue(s, s.companyMs + ms)[beat === 1 ? 'passLit' : 'lit'];
+        assert.equal(g.venue(s).untilOpen, 1200);
+        assert.equal(lit(1199), false);
+        assert.equal(lit(1200), true);
+        assert.equal(lit(2300), true);
+        assert.equal(lit(2301), false);
+        a(s, beat === 1 ? 'paw' : 'catch', { beat, p: g.venue(s).target });
+        assert.equal(s.result, 'early', 'a release during the closing ring is early on either crossing');
+        g.advance(s, releaseMs);
+        const v = g.venue(s), target = beat === 1 ? v.ghost : v.glove;
+        const p = g.point(target.x - g.DROP_RADIUS, target.y);
+        a(s, beat === 1 ? 'paw' : 'catch', { beat, p });
+        assert.ok(s.marks[beat]);
+      }
 });
 
 test('the third Pass miss slows the continuous beat until a hit, with no new save fields', () => {
@@ -716,6 +800,8 @@ test('old signed desks keep their caller, and an out-of-order saved Catch cannot
   assert.equal(g.cueUnlocked(odd, 2), false);
   assert.equal(g.canOpen(odd), false);
   assert.deepEqual(odd.marks[2], old.book.marks[2]);
+  const reopened = { ...old, version: '0.3.0' };
+  assert.deepEqual(g.restore(reopened), { ...reopened, version: g.VERSION });
 });
 
 test('waiting on a cue never sells tickets in the foreground or on reload', () => {

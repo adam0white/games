@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { fresh, act, advance, earn, METHODS, SITES, supply, demand, deliveryScore,
-  windows, lit, pattern, exceptionLevel, repairMark, PROOF, EXPOSURE, LEG, RELIEF, WATCH, ready } from './sim.js';
+  windows, lit, pattern, exceptionLevel, repairMark, PROOF, EXPOSURE, LEG, RELIEF, WATCH, SETTLE, PROMOTION, streetCount, STREET_GOAL, nightMode, ready } from './sim.js';
 
 const copy = structuredClone;
 const fmt = s => Math.floor(s / 60) + 'm ' + String(Math.round(s % 60)).padStart(2, '0') + 's';
@@ -9,10 +9,11 @@ const fmt = s => Math.floor(s / 60) + 'm ' + String(Math.round(s % 60)).padStart
 // A fresh player inspects each plate, draws all three commissions, retakes a proof once
 // and replies to all three incoming hulls. The direct player skips those optional tasks.
 // Reading/locating time is explicit. Tool values come from pointer positions and elapsed time.
-export function play({ accuracy = .95, method = 'draft', pourBias = 0, direct = false, seed = 2971, fixedCrew = false } = {}) {
+export function play({ accuracy = .95, method = 'draft', pourBias = 0, direct = false, seed = 2971, fixedCrew = false, firstVisit=false } = {}) {
   const s = fresh(seed), timeline = {}, stamps = [], strokes = [];
   const read = direct ? .45 : 2.3;
   let gap = 0, longest = 0, checkpoint, preNight;
+  const board={coast:[],storm:[]};
   function wait(t) {
     while (t > 1e-7) {
       const dt = Math.min(.2, t);
@@ -24,7 +25,15 @@ export function play({ accuracy = .95, method = 'draft', pourBias = 0, direct = 
     }
   }
   function send(type, id) {
+    const before=s.stage,ships=s.ships,flags=s.signal.length,relief=s.storm?.relief,crew=s.storm?.crew;
+    const grid=before==='storm'?windows(s,s.storm.watch,crew):null;
+    if(before==='storm' && ['crew','relief','shutter'].includes(type))assert.equal(nightMode(s),type,'visible board verb');
     assert.ok(act(s, typeof type === 'object' ? type : { type, id }), 'input rejected: ' + JSON.stringify([s.stage, type, id]));
+    if((before==='detail' && ((type.type==='up' && s.response==='mended') || (type==='stamp' && s.response==='sealed'))) ||
+       (before==='ship' && type==='flash' && (s.ships>ships || s.signal.length>flags)))board.coast.push(s.time);
+    if(before==='storm' && ((type==='shutter' && lit(windows(s,s.storm.watch,crew))>lit(grid)) ||
+       (type==='crew' && crew!==s.storm.crew && lit(windows(s,s.storm.watch,s.storm.crew))>lit(grid)) ||
+       (type==='relief' && relief!==s.storm.relief && lit(windows(s,s.storm.watch+1,id))>lit(windows(s,s.storm.watch+1,null))))) board.storm.push(s.time);
   }
   const point = (type, v) => send({ type, v });
   function press(type, id) { wait(read); send(type, id); }
@@ -33,17 +42,21 @@ export function play({ accuracy = .95, method = 'draft', pourBias = 0, direct = 
     const targets = s.craft.target;
     wait(direct ? .18 : .85); point('down', .08); wait(.65);
     point('move', targets[0] + offset); point('up', targets[0] + offset);
-    wait(direct ? .1 : .8); point('down', .45);
+    wait(SETTLE); point('down', .45);
     wait(3.4 * Math.max(.01, targets[1] - offset + pourBias)); point('up', .45);
     const desired = targets[2] + offset;
     // Read the striker on one return stroke; a player who knows it catches the outward stroke.
     const release = (direct ? desired : 2 - desired) * 2.65;
-    wait(release - .3); point('down', .21); wait(.3); point('up', .66);
+    wait(SETTLE + release - .3); point('down', .21); wait(.3); point('up', .66);
     strokes.push(s.last.seconds);
   }
   function examine(lesson) {
-    press('teach', lesson); wait(PROOF + .01);
-    for (const condition of METHODS) { press('test',condition); wait(EXPOSURE + .01); }
+    press('teach', lesson);
+    if(direct){while(s.proof.elapsed<PROOF)press('speed');}else wait(PROOF+.01);
+    for (const condition of METHODS) {
+      press('test',condition);wait(EXPOSURE/2);
+      press('test',condition);wait(EXPOSURE/2+.01);
+    }
   }
   send('start');
   for (let round = 0; round < 3; round++) {
@@ -60,14 +73,30 @@ export function play({ accuracy = .95, method = 'draft', pourBias = 0, direct = 
     press('sign');
   }
   timeline.handoff = s.time;
-  for (let leg = 0; leg < (direct ? 1 : 3); leg++) {
-    const stops = demand(s).flatMap((n, i) => n ? [i] : []);
+  function promotion(){if(direct)send('skipPromotion');else wait(PROMOTION);}
+  promotion();
+  for (let leg=0;streetCount(s)<STREET_GOAL;leg++) {
+    assert.ok(leg<12,'cart must light all nine windows');
+    const remaining=SITES.map((_,i)=>i).filter(i=>s.streetLights[i]<3);
+    const order=remaining.filter(i=>demand(s)[i]);
+    const stops=direct||!order.length?remaining.slice(0,1):order.slice(0,2);
     for (const id of stops) press('stop', id);
     press('dispatch'); wait(LEG + .01);
   }
-  press('checkpoint'); timeline.coast = s.time; checkpoint = copy(s);
+  const finalDelivery={route:[...s.lastRoute],light:s.light};
+  press('checkpoint'); timeline.coast = s.time;promotion(); checkpoint = copy(s);
   for (const id of [1, 0, 2]) {
     press('visit', id);
+    if(id===0&&!direct){
+      press('tool','hand');
+      if(firstVisit){
+        point('down',.1);wait(.8);point('up',.93);
+        assert.equal(s.feedback.verdict,'miss');wait(read);
+      }
+      const fit=repairMark[id]+(firstVisit?.14:0);
+      point('down',.1);wait(.8);point('move',fit);point('up',fit);
+      assert.equal(s.feedback.verdict,firstVisit?'near':'hit');
+    }
     if (id === 0 || (id === 2 && !direct)) {
       press('tool', 'rule'); press('stamp', id === 0 ? 'hood' : 'feed');
     } else {
@@ -79,22 +108,26 @@ export function play({ accuracy = .95, method = 'draft', pourBias = 0, direct = 
   press('visit', 3);
   for (let i = 0; i < (direct ? 1 : 3); i++) {
     const code = pattern(s);
+    if(firstVisit && i===0)press('flash',1-code[0]);
     for (const bit of code) press('flash', bit);
   }
   press('back'); assert.ok(ready(s));
-  press('night'); timeline.night = s.time; preNight = copy(s);
+  press('night'); timeline.night = s.time;promotion(); preNight = copy(s);
   const crewFor = w => {
     const counts = SITES.map((_, i) => lit(windows(s, w, i)));
     return fixedCrew ? w % 3 : counts.indexOf(Math.max(...counts));
   };
   press('crew',crewFor(0));
   for (let w = 0; w < 6; w++) {
+    wait(2.5);
+    const weak=windows(s,w,s.storm.crew).indexOf('out');
+    if(weak>=0 && !fixedCrew)press('shutter',Math.floor(weak/4));
     if (w < 5) {
-      wait(RELIEF + .01); press('relief',crewFor(w+1)); wait(WATCH - s.storm.elapsed + .001);
-    } else { wait(WATCH + .01); press('bell'); }
+      wait(RELIEF - s.storm.elapsed + .01); press('relief',crewFor(w+1)); wait(WATCH - s.storm.elapsed + .001);
+    } else { wait(WATCH-s.storm.elapsed + .01); press('bell'); }
     stamps.push(s.storm.log.at(-1).grid);
   }
-  return { s, checkpoint, preNight, timeline, stamps, longest, strokes };
+  return { s, checkpoint, preNight, timeline, stamps, longest, strokes, board, finalDelivery };
 }
 
 // Clone and exercise real inputs on the measured post-handoff path. A changed destination
@@ -168,7 +201,17 @@ export function measure() {
   row('pace spread', Math.max(...runs.map(r => r.s.time)) / Math.min(...runs.map(r => r.s.time)) <= 1.5,
     (Math.max(...runs.map(r => r.s.time)) / Math.min(...runs.map(r => r.s.time))).toFixed(2) + '×');
   row('careful slice', c.s.time >= 360 && c.s.time <= 540, 'coast ' + fmt(c.timeline.coast) + ' • storm ' + fmt(c.timeline.night) + ' • end ' + fmt(c.s.time));
+  const cold=play({firstVisit:true,accuracy:.92});
+  row('first visit with recovery',cold.s.stage==='end' && cold.s.time>=360 && cold.s.time<=540,
+    'missed cowl, loose fit, wrong flag • end '+fmt(cold.s.time));
   row('direct slice', d.s.stage === 'end', 'handoff '+fmt(d.timeline.handoff)+' • end '+fmt(d.s.time)+' • one ship');
+  for (const [layer,start,end] of [['coast',c.timeline.coast,c.timeline.night],['storm',c.timeline.night,c.s.time]]) {
+    const events=c.board[layer],seconds=end-start, rate=60*events.length/seconds;
+    const starts=[start,...events.map(t=>t+.0001)].filter(t=>t+60<=end);
+    const minimum=starts.length?Math.min(...starts.map(t=>events.filter(e=>e>=t && e<t+60).length)):null;
+    row(layer+' board touches',rate>=8 && (minimum===null || minimum>=8),
+      events.length+' / '+seconds.toFixed(1)+'s = '+rate.toFixed(1)+'/min'+(minimum===null?'':' • lowest 60s '+minimum));
+  }
   row('learned craft', Math.max(...c.strokes) < 12, Math.max(...c.strokes).toFixed(1) + 's slowest careful lamp');
   row('decision gap', Math.max(...runs.map(r => r.longest)) < 8, Math.max(...runs.map(r => r.longest)).toFixed(1) + 's, sampled at ≤0.2s');
   row('Long Night', c.s.storm.log.length === 6 && c.s.storm.elapsed === WATCH && c.s.time-c.timeline.night >= 60 && c.s.time-c.timeline.night <= 75, '66s scored • ' + (c.s.time-c.timeline.night).toFixed(1) + 's in stage');

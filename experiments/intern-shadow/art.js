@@ -18,6 +18,18 @@ export function board(w, h) {
     u: Math.min(w / 360, h / 345, 1.75)
   };
 }
+export function nearestGrip(b, p, grips) {
+  let nearest, best = Infinity;
+  for (const grip of grips) {
+    const handle = grip[1];
+    const distance = Math.hypot(b.x(handle.x) - b.x(p.x), b.y(handle.y) - b.y(p.y));
+    if (distance <= 48 + 1e-9 && distance < best) {
+      nearest = grip;
+      best = distance;
+    }
+  }
+  return nearest;
+}
 const paths = new Map();
 function path(c, d, color, stroke, width = 1) {
   if (!paths.has(d)) paths.set(d, new Path2D(d));
@@ -423,6 +435,29 @@ function ring(c, x, y, u, { active = false, done = false, r = 12 } = {}) {
       );
     }
 }
+function gripRing(c, b, p, ui, selected) {
+  const pulse = selected && !ui.drag && !ui.reduced ? 3 * Math.sin(ui.time * 6) : 0;
+  ring(c, b.x(p.x), b.y(p.y), b.u, { r: 13 + pulse, active: selected });
+}
+function timingRing(c, b, p, lit, untilOpen) {
+  const x = b.x(p.x), y = b.y(p.y);
+  const rx = b.x(g.DROP_RADIUS) - b.x(0), ry = b.y(g.DROP_RADIUS) - b.y(0);
+  const outline = (extra, color, width) => {
+    c.beginPath();
+    c.ellipse(x, y, rx + extra, ry + extra, 0, 0, TAU);
+    c.lineWidth = width * b.u;
+    c.strokeStyle = color;
+    c.stroke();
+  };
+  if (lit) ellipse(c, x, y, rx, ry, '#ffdf7396');
+  outline(0, '#61442c', 4);
+  outline(0, lit ? '#fffbcf' : '#efd6a0', lit ? 2.8 : 1.6);
+  if (!lit && untilOpen <= g.WARNING_MS) {
+    const extra = 32 * b.u * untilOpen / g.WARNING_MS;
+    outline(extra, '#61442c', 4);
+    outline(extra, '#fff8cb', 2);
+  }
+}
 function trail(c, b, list, col, dash = []) {
   if (!list?.length) return;
   c.save();
@@ -570,7 +605,7 @@ function entrance(c, b, s, ui, t) {
   if (audition && ui.drag?.kind === 'rig') set[s.tool] = ui.drag.p;
   perch(c, b, set.perch);
   chimney(c, b, set.roof);
-  const path = audition ? g.flight(s) : s.take,
+  const route = audition ? g.flight(s) : s.take,
     film = s.film;
   const flying = !!film && ['solo', 'study', 'take'].includes(film.kind);
   const at = flying
@@ -580,11 +615,11 @@ function entrance(c, b, s, ui, t) {
       : s.phase === 'flight' && s.take
         ? g.STOPS[s.beat]
         : 0;
-  const impact = audition ? g.roofHit(path, set) : null;
+  const impact = audition ? g.roofHit(route, set) : null;
   const bad = impact !== null,
     bonk = (s.result === 'soloMiss' || s.result === 'roofMiss') && !flying;
   if (s.phase === 'flight' && s.previous) trail(c, b, s.previous.take, '#997b637d', [1, 6]);
-  if (path) trail(c, b, path, '#8a5d41', [3, 4]);
+  if (route) trail(c, b, route, '#8a5d41', [3, 4]);
   if (ui.drag?.kind === 'take') trail(c, b, ui.drag.points, '#755037');
   const carried = (flying && at === 1 && !bad) || s.result === 'soloGood';
   const fall = (bad && flying && at >= impact) || bonk;
@@ -594,28 +629,31 @@ function entrance(c, b, s, ui, t) {
   const current = ui.drag?.kind === 'take' ? ui.drag.p : null;
   if (current) bird(c, b.x(current.x), b.y(current.y), b.u, ui.drag.slope || 0);
   else if (flying || s.result === 'soloGood' || (s.phase === 'flight' && s.take))
-    flightBird(c, b, path, bad ? Math.min(at, impact) : at, carried ? 'glove' : '');
+    flightBird(c, b, route, bad ? Math.min(at, impact) : at, carried ? 'glove' : '');
   else bird(c, b.x(set.perch.x), b.y(set.perch.y), b.u, 0);
   if (!pin && !audition && !current) {
-    ring(c, b.x(set.perch.x), b.y(set.perch.y), b.u, { active: true });
+    gripRing(c, b, set.perch, ui, true);
     ring(c, b.x(set.glove.x), b.y(set.glove.y), b.u, { r: 17 });
   }
   if (pin)
     for (let i = 0; i < 3; i++) {
-      const p = path[s.pins[i] ?? g.sourcePin(s, i)];
-      ring(c, b.x(p.x), b.y(p.y), b.u, { active: s.pins.length === i, done: s.pins.length > i, r: 12 });
+      const p = route[s.pins[i] ?? g.sourcePin(s, i)];
+      if (s.pins.length === i) gripRing(c, b, p, ui, true);
+      else ring(c, b.x(p.x), b.y(p.y), b.u, { done: s.pins.length > i });
       if (s.pins.length > i) bolt(c, b.x(p.x), b.y(p.y), 3 * b.u);
     }
   if (audition && !flying) {
     const rig = s.tool !== 'flight';
-    const p = rig ? set[s.tool] : ui.drag?.kind === 'lift' ? ui.drag.p : path[s.pins[1]];
+    const p = rig ? set[s.tool] : ui.drag?.kind === 'lift' ? ui.drag.p : route[s.pins[1]];
     if (rig) {
       const socket = g.scenery(2, s.seed)[s.tool];
-      line(c, b.x(p.x), b.y(p.y), b.x(socket.x), b.y(socket.y), '#94724e', b.u);
-      star(c, b.x(socket.x), b.y(socket.y), 9 * b.u, '#ffefb4');
-      ring(c, b.x(socket.x), b.y(socket.y), b.u, { r: 15 });
+      if (ui.guideRig !== false) trail(c, b, [p, socket], '#5c391e', [2, 3]);
+      local(c, b.x(socket.x), b.y(socket.y), b.u, () => {
+        path(c, 'M0 -16 L4.4 -5 L15 -5 L6.5 2 L10 14 L0 7 L-10 14 L-6.5 2 L-15 -5 L-4.4 -5 Z',
+          '#fff57a', '#4c311b', 2.4);
+      });
     }
-    ring(c, b.x(p.x), b.y(p.y), b.u, { active: true });
+    gripRing(c, b, p, ui, true);
   }
 }
 function doubleAct(c, b, s, ui) {
@@ -644,34 +682,25 @@ function doubleAct(c, b, s, ui) {
   line(c, b.x(0.72), b.y(-0.04), b.x(rack.x), b.y(rack.y), '#765439', 2 * b.u);
   if (held === 'rack') item(c, b.x(rack.x), b.y(rack.y), prop, b.u);
   if (!play && s.beat === 0) ring(c, b.x(rack.x), b.y(rack.y), b.u, { r: 18 });
+  if (!play && s.beat > 0 && !s.marks[s.beat]) {
+    const pass = s.beat === 1;
+    timingRing(c, b, pass ? v.ghost : v.gate, pass ? v.passLit : v.lit, v.untilOpen);
+  }
   if (s.beat === 2 || play) {
-    const gate = v.gate,
-      lit = play ? at >= v.windowStart && at <= v.windowEnd : v.lit;
-    const pulse = 25 + (ui.reduced ? 0 : 3 * Math.sin(ui.time * 8));
-    if (lit) ellipse(c, b.x(gate.x), b.y(gate.y), pulse * b.u, pulse * b.u, '#fff1ab9c');
-    ring(c, b.x(gate.x), b.y(gate.y), b.u, { r: 22, active: lit });
+    const gate = v.gate;
     local(c, b.x(gate.x), b.y(gate.y) + 6 * b.u, b.u, () => {
       c.rotate(held === 'glove' ? -0.6 : -0.18);
       item(c, 0, 0, 'glove', 1.2);
     });
     if (held === 'glove') item(c, b.x(gate.x), b.y(gate.y), prop, b.u * 0.85);
+    if (!play && !s.marks[2]) gripRing(c, b, gate, ui, true);
   }
   const x = b.x(tip.x),
     y = b.y(tip.y);
   fox(c, x - 4 * b.u, y - 12 * b.u, b.u * 0.82, { jaw: 0.5, paw: { x, y } });
   if (held === 'paw') item(c, x, y - 3 * b.u, prop, b.u * 0.9);
   flightBird(c, b, v.route, at, held === 'bird' ? prop : '');
-  if (!play && s.beat === 1) {
-    const x = b.x(v.ghost.x),
-      y = b.y(v.ghost.y);
-    const radius = v.passLit ? 20 + (ui.reduced ? 0 : 3 * Math.sin(ui.time * 8)) : 17;
-    if (v.passLit) ellipse(c, x, y, radius * b.u, radius * b.u, '#ffefaca8');
-    c.save();
-    c.setLineDash([4 * b.u, 3 * b.u]);
-    ring(c, x, y, b.u, { r: radius, active: v.passLit });
-    c.restore();
-  }
-  if (!play && s.beat !== 2 && !s.marks[s.beat]) ring(c, x, y, b.u, { active: true });
+  if (!play && s.beat !== 2 && !s.marks[s.beat]) gripRing(c, b, tip, ui, true);
 }
 function promotion(c, b, s) {
   const second = s.sold > 0;
@@ -738,6 +767,12 @@ function editScene(c, b, s, ui) {
     ring(c, b.x(p.x), b.y(p.y), u, { r });
   };
   const held = ui.drag?.kind;
+  const wanted = s.beat === 3 && !s.mask && f.moored ? 'sail' : {
+    moonBig: 'depth', noseMiss: 'nose', rodShows: s.mask || 'wing', footMiss: 'foot',
+    cradleMiss: 'cradle', shutterMiss: 'shutter', birdEarly: 'pickup', birdLate: 'pickup',
+    dockMiss: 'dock', releaseLate: 'pickup', sailEarly: 'ferry', sailLate: 'ferry',
+    skyMiss: 'hook', skyNear: 'hook', cloudMiss: 'cloud'
+  }[g.fault(s, s.beat)];
   switch (s.beat) {
     case 0: {
       const dest = g.biteMark(s),
@@ -806,7 +841,7 @@ function editScene(c, b, s, ui) {
   }
   for (const [id, p] of grips) {
     if (id === 'wing' || id === 'sail') maskProp(c, b, { mask: id }, p);
-    ring(c, b.x(p.x), b.y(p.y), u, { active: held === id || !held, r: 12 });
+    gripRing(c, b, p, ui, id === (held || wanted));
     const label = W.grips[id];
     c.font = '600 ' + Math.max(12, 12 * u) + 'px system-ui';
     c.textAlign = 'center';

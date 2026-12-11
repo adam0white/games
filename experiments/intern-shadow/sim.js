@@ -1,5 +1,5 @@
 // Coordinates are in the lit cloth, y down. The claw tip is the point the operator records.
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 export const HOUSE = 54;
 export const SHOT = 5400;
 export const PROMOTION = 2800;
@@ -179,40 +179,58 @@ function passAttempt(s, hit) {
 }
 const PASS_AT = 0.51;
 const CATCH_AT = 0.72;
-const HALF_WINDOW = 0.17;
+// Even the two Catch crossings nearest the turnaround have a full warning between them.
+const LEG_MS = 4200;
+const HALF_WINDOW_MS = 550;
+export const WARNING_MS = 1200;
+export const DROP_RADIUS = 0.18;
+function waitingCue(s) {
+  return s.phase === 'duet' && !s.film && !s.marks[s.beat] ? s.beat : 0;
+}
+// Give a newly selected cue its whole warning, including after the caller's handoff.
+function startWarning(s) {
+  const cue = waitingCue(s);
+  if (!cue) return;
+  const clock = practice.get(s), speed = clock?.speed ?? 1;
+  const outward = scoreAt(clock, s.companyMs) % (2 * LEG_MS) < LEG_MS;
+  const at = cue === 1 ? PASS_AT : CATCH_AT;
+  const crossing = LEG_MS * (outward ? at : 2 - at);
+  practice.set(s, { ...clock, speed, wall: s.companyMs, score: crossing - HALF_WINDOW_MS - WARNING_MS * speed });
+}
 export function venue(s, ms = s.companyMs) {
-  const phase = (scoreAt(practice.get(s), ms) % SHOT) / SHOT;
-  // Both crossings are playable. A steady out-and-back tempo gives the same warning on each.
+  const clock = practice.get(s);
+  const cycle = 2 * LEG_MS;
+  const elapsed = scoreAt(clock, ms) % cycle;
+  const phase = elapsed / cycle;
   const direction = phase < 0.5 ? 1 : -1;
   const at = direction === 1 ? phase * 2 : (1 - phase) * 2;
   const swing = Math.sin(phase * Math.PI * 2 + s.bill);
   const rack = point(0.72 + 0.12 * swing, 0.65 + 0.035 * Math.cos(phase * Math.PI * 2));
   const route = billFlight(s);
   const target = sample(route, at);
-  const grip = s.beat === 1 ? point(0.48 + 0.1 * swing, 0.61 - 0.06 * swing) : defaultPaw;
   const gate = sample(route, CATCH_AT);
   const cue = s.beat === 2 ? CATCH_AT : PASS_AT;
-  const offset = (at - cue) * direction;
-  // Look ahead 405 ms on the same recording. Hold at the transfer until the
-  // claw crosses, then lead it out. Fold the prediction at both turnarounds.
-  const lead = Math.min(0.15, Math.abs(offset));
-  const next = (phase + lead / 2) % 1;
-  const ghost = sample(route, next < 0.5 ? next * 2 : (1 - next) * 2);
+  const crossing = (where) => direction === 1 ? where * LEG_MS : cycle - where * LEG_MS;
+  const offset = elapsed - crossing(cue);
+  const opening = cue * LEG_MS - HALF_WINDOW_MS;
+  const returnOpening = cycle - cue * LEG_MS - HALF_WINDOW_MS;
+  const untilOpen = Math.min((opening - elapsed + cycle) % cycle, (returnOpening - elapsed + cycle) % cycle);
   return {
     rack,
     at,
     target,
-    grip,
+    grip: defaultPaw,
     gate,
     glove: gate,
     route,
     direction,
     offset,
-    ghost,
-    windowStart: cue - HALF_WINDOW,
-    windowEnd: cue + HALF_WINDOW,
-    passLit: Math.abs(at - PASS_AT) <= HALF_WINDOW,
-    lit: Math.abs(at - CATCH_AT) <= HALF_WINDOW
+    ghost: sample(route, PASS_AT),
+    untilOpen: untilOpen / (clock?.speed ?? 1),
+    windowStart: cue - HALF_WINDOW_MS / LEG_MS,
+    windowEnd: cue + HALF_WINDOW_MS / LEG_MS,
+    passLit: Math.abs(elapsed - crossing(PASS_AT)) <= HALF_WINDOW_MS,
+    lit: Math.abs(elapsed - crossing(CATCH_AT)) <= HALF_WINDOW_MS
   };
 }
 export function duet(s) {
@@ -424,8 +442,12 @@ export function act(s, a) {
   const events = [];
   const late = (kind, extra = {}) => events.push(['decision', { kind, ...extra }]);
   const type = a.type;
+  const previousCue = waitingCue(s);
   if (s.film?.kind === 'promotion') {
-    if (type === 'skip') s.film = null;
+    if (type === 'skip') {
+      s.film = null;
+      startWarning(s);
+    }
     return events;
   }
   if (s.film?.kind === 'duet' || (s.film?.kind === 'cut' && s.film.ms < SHOT)) {
@@ -578,12 +600,16 @@ export function act(s, a) {
   ) {
     const v = venue(s);
     if (type !== (s.beat === 2 ? 'catch' : 'paw')) return events;
+    // A wide grab keeps the paw under its ring. Either the ring or the releasing
+    // fingertip can deliver it. The posted oval and the hit test share a radius.
+    const inside = (p) => dist(a.p, p) <= DROP_RADIUS + Number.EPSILON ||
+      (valid(a.finger) && dist(a.finger, p) <= DROP_RADIUS + Number.EPSILON);
     const hit =
       s.beat === 0
         ? dist(a.p, v.rack) <= 0.13
         : s.beat === 1
-          ? v.passLit && Math.min(dist(a.p, v.target), dist(a.p, v.ghost)) <= 0.16
-          : dist(a.p, v.glove) <= 0.14 && v.lit;
+          ? v.passLit && (inside(v.ghost) || inside(v.target))
+          : v.lit && inside(v.glove);
     if (s.beat === 1) passAttempt(s, hit);
     if (!hit && s.beat === 0) s.result = 'rackMiss';
     else if (!hit) {
@@ -592,7 +618,8 @@ export function act(s, a) {
       const from = sample(v.route, v.at - 0.03);
       const to = sample(v.route, v.at + 0.03);
       const along = ((a.p.x - aim.x) * (to.x - from.x) + (a.p.y - aim.y) * (to.y - from.y)) * v.direction;
-      s.result = !lit ? (v.offset < 0 ? 'early' : 'late') : along > 0 ? 'long' : 'short';
+      const early = v.untilOpen <= WARNING_MS || v.offset < 0;
+      s.result = !lit ? (early ? 'early' : 'late') : along > 0 ? 'long' : 'short';
     } else {
       const p = [v.rack, v.target, v.gate][s.beat];
       s.marks[s.beat] = { ...p, at: v.at };
@@ -688,6 +715,7 @@ export function act(s, a) {
     s.result = '';
     late('encore');
   }
+  if (waitingCue(s) !== previousCue) startWarning(s);
   return events;
 }
 export function advance(s, ms, away = false) {
@@ -716,6 +744,7 @@ function finishFilm(s, filmMs) {
   s.film.ms = Math.min(duration, s.film.ms + filmMs);
   if (s.film.ms < duration || kind === 'cut') return [];
   s.film = null;
+  if (kind === 'promotion') startWarning(s);
   if (kind === 'solo') {
     s.passed = clears(flight(s), auditionSet(s));
     s.result = s.passed ? 'soloGood' : 'soloMiss';
@@ -730,7 +759,7 @@ function finishFilm(s, filmMs) {
 export function restore(snapshot) {
   if (
     !snapshot ||
-    ![VERSION, '0.2.0', '0.1.0'].includes(snapshot.version) ||
+    ![VERSION, '0.3.0', '0.2.0', '0.1.0'].includes(snapshot.version) ||
     !['flight', 'pins', 'audition', 'duet', 'finale', 'audience', 'end'].includes(snapshot.phase)
   )
     return null;
@@ -863,7 +892,7 @@ export function restore(snapshot) {
     s.film = { kind: 'promotion', ms: clamp(Number(s.film.ms) || 0, 0, PROMOTION) };
   } else s.film = null;
   if (s.phase === 'duet') {
-    if (snapshot.version !== VERSION && s.book && s.marks.every((p) => !p)) setCallerOpening(s);
+    if (['0.1.0', '0.2.0'].includes(snapshot.version) && s.book && s.marks.every((p) => !p)) setCallerOpening(s);
     if (!cueUnlocked(s, s.beat)) s.beat = s.marks.findIndex((p) => !p);
   }
   s.version = VERSION;

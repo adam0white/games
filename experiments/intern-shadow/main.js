@@ -1,5 +1,5 @@
 import * as g from './sim.js';
-import { draw, board } from './art.js';
+import { draw, board, nearestGrip } from './art.js';
 import { W } from './text.js';
 import { lab } from '../kit/lab.js';
 import { settings } from '../kit/settings.js';
@@ -38,6 +38,7 @@ let cameBack = 0,
   clickDot = null,
   arrival = null,
   preview = null;
+const draggedRig = new Set();
 let width = 0,
   height = 0,
   dpr = 1,
@@ -172,6 +173,21 @@ function button(type, primary = false) {
   b.onclick = () => command(type);
   return b;
 }
+// Native disabled buttons swallow touch and keyboard clicks before we can show the prerequisites.
+el('desk').addEventListener('click', (event) => {
+  const control = event.target.closest('button[aria-disabled="true"]');
+  if (!control) return;
+  event.stopPropagation();
+  const flash = [{}, { backgroundColor: '#ffdb85', color: '#302524', opacity: 1 }, {}];
+  control.animate(activeOptions.motion === 'reduced' ? flash : [
+    { transform: 'translateX(0)' }, { transform: 'translateX(-4px)' },
+    { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }
+  ], 260);
+  if (s.phase === 'duet')
+    Array.from(el('strip').children).forEach((cue, i) => {
+      if (!s.marks[i]) cue.animate(flash, 620);
+    });
+}, true);
 function roleCopy() {
   if (s.phase === 'flight') return s.take ? W.retake : s.level ? W.flyHigh : W.flyFirst;
   if (s.phase === 'pins') return W.pin[s.pins.length];
@@ -243,8 +259,9 @@ function beatButtons() {
     const locked = duet && !g.cueUnlocked(s, i);
     const mark = final ? (checks[i] ? '✓ ' : '× ') : duet && s.marks[i] && !locked ? '✓ ' : '';
     const reason = locked ? 'After ' + W.beatNums[i - 1] : '';
-    b.disabled = locked || (duet && s.film?.kind === 'duet');
-    b.textContent = b.disabled ? label + ' · ' + (reason || 'On air') : mark + label;
+    const unavailable = locked || (duet && s.film?.kind === 'duet');
+    b.setAttribute('aria-disabled', String(unavailable));
+    b.textContent = unavailable ? label + ' · ' + (reason || 'On air') : mark + label;
     if (final) {
       const parts = f.parts[i];
       b.dataset.score = parts.filter(Boolean).length + '/' + parts.length;
@@ -252,7 +269,7 @@ function beatButtons() {
     b.setAttribute('aria-pressed', String(i === s.beat));
     b.setAttribute(
       'aria-label',
-      W.stopLab(i, b.disabled ? b.textContent : label) +
+      W.stopLab(i, unavailable ? b.textContent : label) +
         (final ? (checks[i] ? ', on cue' : ', needs a fix') + ', ' + b.dataset.score : mark ? ', pinned' : '')
     );
     b.className = (i === s.beat ? 'on ' : '') + (mark.startsWith('✓') ? 'marked' : '');
@@ -375,7 +392,7 @@ function refresh(force = false) {
     if (type === 'study' && s.film?.kind === 'study') lock = 'Finish this take';
     if (['bow', 'backstage'].includes(type) && s.film.ms < g.SHOT)
       lock = type === 'bow' ? 'Bow · after cut' : 'Edit · after cut';
-    b.disabled = !!lock;
+    b.setAttribute('aria-disabled', String(!!lock));
     b.textContent =
       lock ||
       (type === 'reopen'
@@ -394,6 +411,7 @@ function dispatch(a) {
   const oldScore = phase === 'finale' ? g.cut(s).parts[s.beat].filter(Boolean).length : 0;
   if (a.type === 'encore' && !recording) beginRecording(true);
   const events = g.act(s, a);
+  if (phase !== 'audition' && s.phase === 'audition') draggedRig.clear();
   report(events);
   const directionalMiss = ['early', 'late', 'short', 'long'].includes(s.result);
   if (directionalMiss && a.p) clickDot = { p: a.p, at: performance.now(), word: s.result };
@@ -504,15 +522,16 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const { p, b } = px(e);
-  const distance = ([, handle]) => Math.hypot(b.x(handle.x) - b.x(p.x), b.y(handle.y) - b.y(p.y));
-  const [kind, handle] = handles().sort((a, b) => distance(a) - distance(b))[0] ?? [];
+  const available = handles();
+  // Catch is a tap on the receiving area. Judge it when the finger lifts.
+  const [kind, handle] = (available[0]?.[0] === 'catch' ? available[0] : nearestGrip(b, p, available)) ?? [];
   clickDot = { p, at: performance.now() };
-  if (!kind) {
+  if (!available.length) {
     tone(238, 0.045, 0.018);
     return;
   }
   audio.unlock();
-  if (kind !== 'catch' && !near(b, p, handle, 28)) {
+  if (!kind) {
     tone(210, 0.06, 0.025);
     announce(W.missTouch, 1150);
     return;
@@ -520,11 +539,6 @@ canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   canvas.setPointerCapture(e.pointerId);
   tone(335, 0.09, 0.032);
-  if (kind === 'catch') {
-    dispatch({ type: 'catch', beat: s.beat, p });
-    canvas.releasePointerCapture(e.pointerId);
-    return;
-  }
   if (kind === 'pin') {
     dispatch({ type: 'pin', p: Math.hypot(p.x - handle.x, p.y - handle.y) < 0.105 ? p : handle });
     canvas.releasePointerCapture(e.pointerId);
@@ -555,6 +569,8 @@ function move(e, last = false) {
     d = gesture,
     prev = d.p;
   d.p = g.point(g.clamp(p.x + d.dx), g.clamp(p.y + d.dy));
+  if (d.kind === 'rig' && Math.hypot(b.x(d.p.x) - b.x(d.origin.x), b.y(d.p.y) - b.y(d.origin.y)) > 2)
+    draggedRig.add(s.tool);
   d.slope = g.clamp((d.p.y - prev.y) * 33, -1, 1);
   if (s.phase === 'finale') {
     preview = { ...s };
@@ -583,17 +599,19 @@ canvas.addEventListener('pointerup', (e) => {
   if (gesture?.id !== e.pointerId) return;
   move(e, true);
   const d = gesture;
+  const { p: finger } = px(e);
   cancelDrag();
-  if (d.kind === 'paw') {
-    const b = board(width, height);
-    if (Math.hypot(b.x(d.p.x) - b.x(d.origin.x), b.y(d.p.y) - b.y(d.origin.y)) < 4) return;
+  if (d.kind === 'catch') d.p = finger;
+  if (d.kind === 'rig') {
+    const star = g.scenery(2, s.seed)[s.tool];
+    if (Math.hypot(finger.x - star.x, finger.y - star.y) <= 0.12) d.p = star;
   }
   const a =
     d.kind === 'take'
       ? { type: 'take', points: d.points }
       : d.kind === 'lift'
         ? { type: 'lift', y: d.p.y }
-        : { type: d.kind, beat: d.beat, p: d.p };
+        : { type: d.kind, beat: d.beat, p: d.p, finger };
   dispatch(a);
 });
 canvas.addEventListener('pointercancel', (e) => {
@@ -653,6 +671,7 @@ function frame(now) {
       draw(ctx, width, height, preview ?? s, {
         arrival,
         drag: gesture,
+        guideRig: !draggedRig.has(s.tool),
         time: clock,
         reduced: activeOptions.motion === 'reduced',
         ivory: activeOptions.look === 'ivory'

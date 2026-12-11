@@ -312,55 +312,58 @@ export function operator({ accuracy = 0.95, fast = false, style = 'swift', seed 
     handoffAt: handoffAt / 1000
   };
 }
-// Read the posted trail before release. The aimed point stays fixed while the
-// clock, timing error and independent x/y thumb errors move the actual release.
-export function passAccuracy() {
-  let hits = 0,
-    tries = 0,
-    worst = 1;
+// Aim during the closing ring, then release about half a second into the glow.
+// Keep each player's timing and position bias on retries.
+function noisyCue(s, beat, direction, dt, dx, dy) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let aim;
+    for (let waited = 0; ; waited += 25) {
+      if (waited > 20000) throw Error('no warned crossing for cue ' + beat);
+      const v = g.venue(s), lit = beat === 1 ? v.passLit : v.lit;
+      if (lit && aim && direction === v.direction) break;
+      aim = !lit && v.untilOpen <= g.WARNING_MS ? (beat === 1 ? v.ghost : v.glove) : null;
+      g.advance(s, 25);
+    }
+    g.advance(s, 550 + dt);
+    g.act(s, { type: beat === 1 ? 'paw' : 'catch', beat, p: g.point(aim.x + dx, aim.y + dy) });
+    if (s.marks[beat]) return attempt;
+  }
+  return 0;
+}
+export function cueAccuracy() {
+  let hits = 0, trials = 0, first = 0, worst = 1;
   for (const style of ['swift', 'loft', 'round', 'low']) {
     const ready = learned(style);
-    g.act(ready, { type: 'paw', beat: 0, p: g.venue(ready).rack });
-    for (const direction of [1, -1]) {
-      let glowAt = 0;
-      while (glowAt < g.SHOT) {
-        const v = g.venue(ready, glowAt);
-        if (v.direction === direction && v.passLit) break;
-        glowAt += 10;
+    for (const passDirection of [1, -1])
+      for (const catchDirection of [1, -1]) {
+        let group = 0, count = 0;
+        for (const dt of [-400, -200, 0, 200, 400])
+          for (const dx of [-0.12, 0, 0.12])
+            for (const dy of [-0.12, 0, 0.12]) {
+              const s = structuredClone(ready);
+              g.act(s, { type: 'paw', beat: 0, p: g.venue(s).rack });
+              const pass = noisyCue(s, 1, passDirection, dt, dx, dy);
+              const caught = pass && noisyCue(s, 2, catchDirection, -dt, dy, -dx);
+              if (pass === 1 && caught === 1) first++;
+              if (caught) group++;
+              count++;
+            }
+        hits += group;
+        trials += count;
+        worst = Math.min(worst, group / count);
       }
-      if (glowAt === g.SHOT) throw Error('no visible Pass crossing');
-      const aim = g.venue(ready, glowAt).ghost;
-      let group = 0,
-        attempts = 0;
-      for (const dt of [-250, -125, 0, 125, 250])
-        for (const dx of [-0.1, 0, 0.1])
-          for (const dy of [-0.1, 0, 0.1]) {
-            const s = structuredClone(ready);
-            g.advance(s, glowAt + 450 + dt);
-            g.act(s, { type: 'paw', beat: 1, p: g.point(aim.x + dx, aim.y + dy) });
-            attempts++;
-            if (s.marks[1]) group++;
-          }
-      tries += attempts;
-      hits += group;
-      worst = Math.min(worst, group / attempts);
-    }
   }
-  return { hits, tries, worst };
+  return { hits, trials, first, worst };
 }
 export function measure() {
   const rows = [],
     add = (test, pass, evidence) => rows.push({ test, result: pass ? 'PASS' : 'FAIL', evidence });
-  const jitter = passAccuracy();
+  const jitter = cueAccuracy();
   add(
-    'Pass jitter',
-    jitter.worst >= 0.5,
-    jitter.hits +
-      '/' +
-      jitter.tries +
-      ' first tries; ±250 ms, ±0.1 on each axis; worst crossing ' +
-      (100 * jitter.worst).toFixed(0) +
-      '%'
+    'Pass and Catch jitter',
+    jitter.worst >= 0.9,
+    jitter.hits + '/' + jitter.trials + ' within two tries per cue, ' + jitter.first +
+      ' on first tries; ±400 ms, ±0.12 per axis; worst group ' + (100 * jitter.worst).toFixed(0) + '%'
   );
   const idle = startState();
   g.advance(idle, 86400000);

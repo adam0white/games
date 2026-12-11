@@ -1,8 +1,38 @@
-# Lamplight · 0.1.0
+# Lamplight · 0.2.0
 
 Adam accepts this direction by playing the phone trial. The coordinator owns registration, browser checks, CI and release.
 
-## Acceptance written before measurement
+## Round 2
+
+The 414×725 first play of 0.1.0 reached the coast, then stopped at the cowl. The player saw the street cart running before dispatch and could not tell what Send had done. This revision keeps the workshop drawing, the copied lesson, and the window-by-window night score.
+
+- The lamp and ruler show the same target. Trim measures distance on the glass or ruler. Pour and strike wait 850 ms after the preceding release. Each release gives a word, colour and tone. A missed repair leaves the last position visible. The first retry shows a moving hand and allows a wider band. Three consecutive failures widen it again. A near cowl repair succeeds with a lower fit score. A tight cowl can shelter one further exposed window in the first gust.
+- Wren copies the plate number shown on the Teach button. The most recent impression of that recipe supplies three quarters of the lesson and the best previous impression supplies the rest. The proving room, cart desk and bench inspection cite the same plate. The 5.4-second demonstration accepts taps to advance. The player pumps the bellows and draws oil at half and full load. Each load changes the applied pressure and the flame reading. A further tap finishes that exposure.
+- Three windows at each landing make the street goal. Only a dispatched cart earns street light. Each delivery credits newly lit windows and the lamps persist across orders. The drawn route pulses while the cart stands at the workshop. Selecting a landing enables the existing Send button in place.
+- In 0.1.0 the stop button discarded clicks with a positive event detail. The pointer path selected the stop, then the panel replaced the disabled Send element and a previously empty message row appeared. A Node controller run reproduced all three state or layout changes. Send already had a click handler outside the scene's pointer capture. In 0.2.0 a tap uses the native click, a drag traces distinct landings, and both the stop and Send retain their DOM nodes as their state changes.
+- The handoffs to street, coast and night take 2.8 seconds and accept a tap to skip. The lit bench collapses into its working inset. A coastal stamp or a signal is placed on the board. At night the player can shutter one dark window per watch as well as assign the tender and send relief. The shutter earns measured window-seconds until the bell. The final card has two lines. The board carries the score and the four causes at the selected landing.
+- Version 0.1.0 saves use the same key. A restored old run retains its taught plate and completed coast work. A pending trip or proving chamber resumes at its corresponding fraction of the new duration. An old street save only recorded its most recent delivery, so only those lit windows can be carried into the new cumulative street goal. The English strings live in `text.js`.
+
+### Round 2 measurements
+
+Node v26.12.0, seed 2971. The first-play policies allow 2.3 s to find a control, make nine impressions, repeat a proof, and answer three ships. The recovery run aims for 92% craft accuracy, misses the cowl once, accepts a loose fit, and corrects a wrong flag. The direct policy allows 0.45 s per control, takes the first eligible handoff and calls one ship.
+
+| Policy | Mean plate accuracy | Street handoff | Daybreak |
+| --- | ---: | ---: | ---: |
+| Sloppy | 60.7% | 3:07 | 6:06 |
+| Practiced | 80.7% | 3:11 | 6:10 |
+| Careful | 95.7% | 3:14 | 6:04 |
+| First visit with recovery | 92.7% | 3:14 | 6:18 |
+| Direct | 95.0% | 1:05 | 2:41 |
+| Idle or center taps at 1 Hz | No plate | None | None in 25:00 |
+
+The careful run reached the coast at 3:51 and the Long Night at 4:50. At the coast it made 13 successful board inputs in 59.8 s (13.0/min). In the Long Night it made 12 in 73.4 s (9.8/min), with 10 in its quietest full minute. These counts include fitting a repair, installing an effective stamp, answering a flag, sheltering a dark window and assigning a tender or relief that lights a window. Navigation, elapsed time and wrong answers contribute zero. The denominator includes reading, travel and the promotion. The storm bot checks the visible verb at the instant of each touch.
+
+All 26 Node checks and 28 bot rows passed. The repository translation test passed after the rename. The trim, parked-cart and plate-identity regressions each failed against 0.1.0 before the behavior changed. Node controller checks exercised native-style positive-detail click, touch release with compatibility click, and a two-landing drag. A read-only layout audit checked 441 canvas labels in 23 scene states across nine scene sizes. A font-metrics model checked button wrapping at 320×568, 414×725 and 1280×720. At desktop width the CSS reserves at least 38 px below the card contents. The sandbox rejected the phone runner's loopback bind. Browser hit testing, rendered layout, audible cues and a person's completion time still need a phone play.
+
+## Build 0.1.0 archive
+
+### Acceptance written before measurement
 
 | Pass line | Observable |
 | --- | --- |
@@ -17,7 +47,7 @@ Adam accepts this direction by playing the phone trial. The coordinator owns reg
 | Long Night | Six 11-second watches. Each needs a player's dispatch. Credits, storm duration and lamp attribution survive reload. |
 | Idle parity | Identical light for equal elapsed time open and away. Absence advances no fault, audition, signal or storm. |
 
-## Decisions
+### Decisions
 
 - I built the ten files in this directory. Two agents reviewed source and measurement independently. The trial uses one reproducible city seed, 2971. Replaying keeps the city so the player can compare lessons.
 - Three commissions give Wren a stairwell, rooftop and ferry seal. Each needs two impressions and one audition. The player can make more impressions. The final handoff gives Wren the entire lamp job.
@@ -33,7 +63,7 @@ Adam accepts this direction by playing the phone trial. The coordinator owns reg
 - English is the only language in 0.1.0. The opening note belongs to the missing founder. The returning fleet answers with her guild mark. The end card reserves district apprentices, oilworks and a larger coast for the full game.
 - The page uses the kit's recorder, notice and recording switch. Each start includes the version, settings and resume flag. Teach, audition, handoff, checkpoint, typed coastal decisions and end are recorded. Input tracing is disabled. All game content, drawing and sound are local. The required recorder owns its recording preference and eligible transmissions.
 
-## Measured results
+### Measured results
 
 Node v26.12.0, seed 2971. The careful first-play policy takes 2.3 seconds to locate a new control, follows one return stroke of the striker, makes nine lamps, revisits one proof, serves three cart orders and signals all three ships. The direct policy takes 0.45 seconds per control, uses the first strike, makes six lamps, serves one cart order and signals one ship. These are simulated interactions. A person's reading and gesture times are unknown.
 
@@ -63,7 +93,7 @@ The first run exposed a 2:34–2:42 handoff. The two physical proving chambers a
 
 Fifteen Node checks passed, including failed audition recovery, tap-only failure, overlapping rules, over-capacity rejection, cancel/reload, week-away accrual, fractional watch rollover and per-window scoring. Node linked the page's eleven ES modules. Controller stand-ins exercised the cover, three pointer strokes, persistence, three later screens and a recorded crew dispatch. Canvas stand-ins checked finite coordinates and text on 60 scene/size combinations. These checks did not render pixels, synthesize audible output or contact the recorder.
 
-## Coordinator verification
+### Coordinator verification
 
 Register the trial under TRIALS, in the kit games list and the lab recording allowlist as appropriate. The shared phone runner checks the kit games list even when selecting one game. The trial is an experiment and does not have a games.json entry.
 
