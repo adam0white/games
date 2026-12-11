@@ -515,7 +515,7 @@ test('one address makes at most three accounts a UTC day, kept as a keyed hash o
   // What is stored: no address, and one value per address for the day.
   const rows = env.sqlite.prepare('SELECT day, who, n FROM made_by ORDER BY n DESC').all();
   assert.deepEqual(rows.map(r => [r.day, r.n]), [['2026-12-11', 3], ['2026-12-11', 1]]);
-  for (const r of rows) { assert.match(r.who, /^[a-f0-9]{32}$/); assert.ok(!r.who.includes('203') && !r.who.includes('198')); }
+  for (const r of rows) { assert.match(r.who, /^[a-f0-9]{32}$/); } // 32 hex digits: no dotted address fits. (A substring check for '203' or '198' failed by chance about one run in thirty.)
   assert.equal(count(env, 'day_keys'), 1);
   // The next UTC day: allowed again, and the ceremony's tidy step removed the past day's counts and key.
   clock = Date.parse('2026-12-12T00:00:05Z');
