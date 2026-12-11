@@ -1,6 +1,20 @@
-# Lamplight · 0.2.0
+# Lamplight · 0.3.0
 
 Adam accepts this direction by playing the phone trial. The coordinator owns registration, browser checks, CI and release.
+
+## Round 3
+
+The second first-time player finished 0.2.0 twice and noticed each promotion. The player reported 68% with careless night orders versus 79–80% with careful orders.
+
+The six watches now use the almanac in `sim.js`. Each forecast gives the hazard, matching cargo, cost in shutter boards and number of windows Wren can keep alone. The cart serves one landing. The player can place two boards across three landings. Short wicks withstand gusts, oil lasts through a long burn, and new glass withstands a wave. Wren can keep up to two windows using the cut or pour copied from the chosen plates. A ship can save one window during its watch. The fourth window also depends on the coast repair. Each committed grid earns eleven seconds per lit window. Reading and absence consume no watch.
+
+Watches two and five have a pilot window. The player gets five playable seconds to pour or trim after starting the repair. A hit relights it. Both pilot windows together change the careful bot’s grade. Beacon keeper starts at 83%, Harbor keeper at 45%. The lost shore offers a fresh night with the same apprenticeship. A new apprenticeship requires confirmation.
+
+Cart journeys last 1.2 seconds. Recorded light remains available for mooring ships. The recording notice lives on the cover card. Reloading straight into play resumes the save without starting a recording. Existing save keys stay in use. An unfinished 0.2.0 watch reopens for planning with all previously scored watches intact. An existing end card retains its original score.
+
+Node v26.12.0, seed 2971. Run `node experiments/intern-lamp/check.mjs` and `node experiments/intern-lamp/bots.mjs`. The A1 rows exhaust legal allocations under both lessons and replay the winning and crossed orders through the sim inputs. No plan wins under both lessons on any watch, for the 79% or 95% craft policies tested. A4 starts both night policies from the same apprenticeship. Forecast-blind taps kept 43% (43.7% mean across 256 input seeds). Careful play kept 85%. The ward regression failed against 0.2.0 with all three landings tended, one ship moored and Night locked.
+
+Independent Node controller probes covered the two relights, pausing, the pour tick, daybreak tap protection, restart confirmation, scored plate selection, live Motion settings, the cover-only notice and the trim drag threshold. They used DOM, canvas and audio doubles. The rendered 320×568 layout, audible tick and the owner’s play verdict remain unverified.
 
 ## Round 2
 

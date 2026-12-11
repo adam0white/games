@@ -796,9 +796,9 @@ about seven minutes each. `/intern/` and its save are untouched.
 
 | Page | Direction | Built by | Build |
 |---|---|---|---|
-| `/intern-lamp/` | Lamplight: craft a lamp by hand, teach an apprentice who copies your hand, run a night city, a storm tests what you taught | Codex Astra | 0.2.0 |
-| `/intern-water/` | Water Charter: set a sluice, certify its keeper on unseen inflows, plan a water network through shortages; no waiting | Codex Sol | 0.3.1 |
-| `/intern-shadow/` | The Fox Ate the Moon: fly a shadow puppet, teach your flight, direct a whole show | Codex Astra | 0.3.1 |
+| `/intern-lamp/` | Lamplight: craft a lamp by hand, teach an apprentice who copies your hand, run a night city, a storm tests what you taught | Codex Astra | 0.3.0 |
+| `/intern-water/` | Water Charter: set a sluice, certify its keeper on unseen inflows, plan a water network through shortages; no waiting | Codex Sol | 0.3.2 |
+| `/intern-shadow/` | The Fox Ate the Moon: fly a shadow puppet, teach your flight, direct a whole show | Codex Astra | 0.3.2 |
 
 Each page is English only (its strings are in `text.js`), records play under its own slug, saves under
 `<slug>:run:v1`, and has its own `NOTES.md`, `check.mjs` and `bots.mjs`. First-time plays by agents in a browser

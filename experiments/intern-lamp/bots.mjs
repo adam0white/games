@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { fresh, act, advance, earn, METHODS, SITES, supply, demand, deliveryScore,
-  windows, lit, pattern, exceptionLevel, repairMark, PROOF, EXPOSURE, LEG, RELIEF, WATCH, SETTLE, PROMOTION, streetCount, STREET_GOAL, nightMode, ready } from './sim.js';
+  windows, lit, pattern, exceptionLevel, repairMark, PROOF, EXPOSURE, LEG, WATCH, SETTLE, PROMOTION, streetCount, STREET_GOAL, forecast, watchGrid, relightInfo, BOARD_LIMIT, ready } from './sim.js';
 
 const copy = structuredClone;
 const fmt = s => Math.floor(s / 60) + 'm ' + String(Math.round(s % 60)).padStart(2, '0') + 's';
@@ -25,15 +25,13 @@ export function play({ accuracy = .95, method = 'draft', pourBias = 0, direct = 
     }
   }
   function send(type, id) {
-    const before=s.stage,ships=s.ships,flags=s.signal.length,relief=s.storm?.relief,crew=s.storm?.crew;
-    const grid=before==='storm'?windows(s,s.storm.watch,crew):null;
-    if(before==='storm' && ['crew','relief','shutter'].includes(type))assert.equal(nightMode(s),type,'visible board verb');
+    const before=s.stage,ships=s.ships,flags=s.signal.length;
+    const orders=before==='storm' ? lit(watchGrid(s,s.storm.watch,s.storm)) : null;
     assert.ok(act(s, typeof type === 'object' ? type : { type, id }), 'input rejected: ' + JSON.stringify([s.stage, type, id]));
     if((before==='detail' && ((type.type==='up' && s.response==='mended') || (type==='stamp' && s.response==='sealed'))) ||
        (before==='ship' && type==='flash' && (s.ships>ships || s.signal.length>flags)))board.coast.push(s.time);
-    if(before==='storm' && ((type==='shutter' && lit(windows(s,s.storm.watch,crew))>lit(grid)) ||
-       (type==='crew' && crew!==s.storm.crew && lit(windows(s,s.storm.watch,s.storm.crew))>lit(grid)) ||
-       (type==='relief' && relief!==s.storm.relief && lit(windows(s,s.storm.watch+1,id))>lit(windows(s,s.storm.watch+1,null))))) board.storm.push(s.time);
+    if(before==='storm' && ['cargo','cart','shutter'].includes(type) && lit(watchGrid(s,s.storm.watch,s.storm))>orders)board.storm.push(s.time);
+    if(before==='storm' && type.type==='up' && s.storm.fit==='hit')board.storm.push(s.time);
   }
   const point = (type, v) => send({ type, v });
   function press(type, id) { wait(read); send(type, id); }
@@ -113,19 +111,19 @@ export function play({ accuracy = .95, method = 'draft', pourBias = 0, direct = 
   }
   press('back'); assert.ok(ready(s));
   press('night'); timeline.night = s.time;promotion(); preNight = copy(s);
-  const crewFor = w => {
-    const counts = SITES.map((_, i) => lit(windows(s, w, i)));
-    return fixedCrew ? w % 3 : counts.indexOf(Math.max(...counts));
-  };
-  press('crew',crewFor(0));
-  for (let w = 0; w < 6; w++) {
-    wait(2.5);
-    const weak=windows(s,w,s.storm.crew).indexOf('out');
-    if(weak>=0 && !fixedCrew)press('shutter',Math.floor(weak/4));
-    if (w < 5) {
-      wait(RELIEF - s.storm.elapsed + .01); press('relief',crewFor(w+1)); wait(WATCH - s.storm.elapsed + .001);
-    } else { wait(WATCH-s.storm.elapsed + .01); press('bell'); }
-    stamps.push(s.storm.log.at(-1).grid);
+  while(s.stage==='storm'){
+    const z=s.storm,w=z.watch;
+    const plan=fixedCrew ? {cart:w%3,cargo:'glass',boards:[0,0,0]} : bestPlan(s,w);
+    // Loading changes no window until a destination is selected. A correct dispatch and
+    // a well-placed shutter each count once, when their first window actually changes.
+    press('cargo',plan.cargo);press('cart',plan.cart);
+    for(const [i,n] of plan.boards.entries())for(let j=0;j<n;j++)press('shutter',i);
+    if(relightInfo(s) && !fixedCrew){
+      press('relight');const {step,target}=relightInfo(s);
+      wait(.65);point('down',.05);
+      wait(step===1?3.4*target:.4);point('up',step===1?.05:target);
+    }
+    press('commit');press('bell');stamps.push(z.log.at(-1).grid);
   }
   return { s, checkpoint, preNight, timeline, stamps, longest, strokes, board, finalDelivery };
 }
@@ -162,18 +160,77 @@ export function worthwhile(s) {
     for(const id of code.slice(coast.signal.length)) act(coast,{type:'flash',id});
     return coast.ships>oldShips;
   }
-  if (s.stage === 'storm') {
+  if(s.stage==='storm'){
     const z=s.storm;
-    if (z.elapsed >= WATCH) return act(copy(s), { type: 'bell' });
-    const relief=z.elapsed>=RELIEF && z.watch<5;
-    const grids=SITES.map((_,id)=>{
-      const b=copy(s);
-      if (!act(b,{type:relief?'relief':'crew',id})) return '';
-      return windows(b,z.watch+Number(relief),id).join(',');
+    if(z.phase==='report')return act(copy(s),{type:'bell'});
+    if(z.phase==='craft'){
+      const trial=copy(s),{step,target}=relightInfo(trial);
+      if(step===1 && target*3.4>=z.remaining)return false;
+      act(trial,{type:'down',v:.01});
+      if(step===1)advance(trial,target*3.4);
+      act(trial,{type:'up',v:step===1?.01:target});
+      return trial.storm.fit==='hit';
+    }
+    const fronts=forecast(s);
+    const grids=fronts.map((f,i)=>{
+      const trial=copy(s);
+      if(!act(trial,{type:'cargo',id:f.cargo})||!act(trial,{type:'cart',id:i}))return '';
+      return windows(trial,z.watch).join(',');
     });
     return new Set(grids).size>1;
   }
   return false;
+}
+
+function plans(s,w) {
+  const list=[],fronts=forecast(s,w);
+  for(const cart of [null,0,1,2]){
+    const loads=cart===null ? [null] : ['wick','oil','glass'];
+    for(const cargo of loads){
+      for(let a=0;a<=BOARD_LIMIT;a++)for(let b=0;b<=BOARD_LIMIT-a;b++){
+        for(let c=0;c<=BOARD_LIMIT-a-b;c++){
+          const boards=[a,b,c];
+          if(boards.some((n,i)=>n>fronts[i].cost))continue;
+          const p={cart,cargo,boards,fit:'hit'};
+          list.push({...p,n:lit(watchGrid(s,w,p))});
+        }
+      }
+    }
+  }
+  return list;
+}
+function bestPlan(s,w) {
+  return plans(s,w).sort((a,b)=>b.n-a.n || a.boards.reduce((x,y)=>x+y)-b.boards.reduce((x,y)=>x+y))[0];
+}
+const fmtPlan=p=>SITES[p.cart]+' '+p.cargo+' / '+p.boards.flatMap((n,i)=>n?[SITES[i]+'×'+n]:[]).join('+');
+function committedCount(preNight,w,plan) {
+  const s=copy(preNight);
+  const press=(type,id)=>assert.ok(act(s,{type,id}),type);
+  while(s.storm.watch<w){press('commit');press('bell');}
+  press('cargo',plan.cargo);press('cart',plan.cart);
+  for(const [i,n] of plan.boards.entries())for(let j=0;j<n;j++)press('shutter',i);
+  if(relightInfo(s)){
+    press('relight');
+    const {step,target}=relightInfo(s);
+    act(s,{type:'down',v:.04});if(step===1)advance(s,3.4*target);
+    assert.ok(act(s,{type:'up',v:step===1?.04:target}));
+  }
+  press('commit');
+  return lit(s.storm.final);
+}
+function tapNight(preNight,seed) {
+  const s=copy(preNight);
+  let x=seed>>>0;
+  const pick=()=>{x=(Math.imul(x,1664525)+1013904223)>>>0;return Math.floor(x/4294967296*3);};
+  while(s.stage==='storm'){
+    act(s,{type:'cargo',id:['glass','wick','oil'][pick()]});act(s,{type:'cart',id:pick()});
+    for(let i=0;i<2;i++)act(s,{type:'shutter',id:pick()});
+    if(relightInfo(s)){
+      act(s,{type:'relight'});act(s,{type:'down',v:.5});act(s,{type:'up',v:.5});advance(s,5);
+    }
+    assert.ok(act(s,{type:'commit'}));assert.ok(act(s,{type:'bell'}));
+  }
+  return s.result.score;
 }
 
 export function measure() {
@@ -191,8 +248,8 @@ export function measure() {
   const c = runs[2], d = play({ direct: true });
   row('do nothing', !idle.hired && idle.book.length === 0, '25m, 0 lamps');
   const matched = copy(c.s); advance(matched, 1500 - matched.time);
-  row('obvious at 1 Hz', obvious.stage === 'bench' && obvious.craft.values.length === 2 && obvious.light < .8 * matched.light,
-    '25m: strike at ' + obvious.stage + ', ' + obvious.light + ' light vs ' + matched.light.toFixed(0));
+  row('obvious at 1 Hz', obvious.stage === 'bench' && obvious.craft.values.length === 0 && obvious.light < .8 * matched.light,
+    '25m: trim at ' + obvious.stage + ', ' + obvious.light + ' light vs ' + matched.light.toFixed(0));
   for (const [i, r] of runs.entries()) {
     const q = r.s.book.reduce((n, p) => n + p.q, 0) / r.s.book.length;
     row(['sloppy','practiced','careful'][i], r.s.stage === 'end' && r.timeline.handoff >= 180 && r.timeline.handoff <= 360
@@ -214,7 +271,7 @@ export function measure() {
   }
   row('learned craft', Math.max(...c.strokes) < 12, Math.max(...c.strokes).toFixed(1) + 's slowest careful lamp');
   row('decision gap', Math.max(...runs.map(r => r.longest)) < 8, Math.max(...runs.map(r => r.longest)).toFixed(1) + 's, sampled at ≤0.2s');
-  row('Long Night', c.s.storm.log.length === 6 && c.s.storm.elapsed === WATCH && c.s.time-c.timeline.night >= 60 && c.s.time-c.timeline.night <= 75, '66s scored • ' + (c.s.time-c.timeline.night).toFixed(1) + 's in stage');
+  row('Long Night', c.s.storm.log.length === 6 && c.s.storm.log.every(w=>w.seconds===lit(w.grid)*WATCH), '66s scored • ' + (c.s.time-c.timeline.night).toFixed(1) + 's in stage');
   const a = play({ method: 'still', fixedCrew: true }), b = play({ method: 'draft', fixedCrew: true });
   const view = r => r.stamps.at(-1).map(w => w === 'out' ? '·' : '●').join('').match(/.{4}/g).join('/');
   row('same seed and orders', view(a) !== view(b), 'Steps/Kiln/Quay: still ' + view(a) + ' vs draft ' + view(b));
@@ -252,19 +309,24 @@ export function measure() {
   row('mixed fault', dry[0].slots < dry[1].slots && dry[0].value < dry[1].value, 'hand: 0 slots, 3 watches • feed: 1 slot, 6 watches');
   const outcomes = [0,1,2].map(i => ['hood','brace','feed'].map(k => treatment(i,k).value));
   row('hood / brace / feed', outcomes.every((v,i) => v[i] > Math.max(...v.filter((_,j) => j!==i))), 'gust, crack, dry: ' + outcomes.map(v=>v.join('/')).join(' • '));
-  const crew = Array(3).fill(null);
-  for(const r of [a,b,...runs]){
-    for(const route of [[0],[1],[2],[1,2]]){
-      const t=copy(r.preNight);act(t,{type:'routeMode'});
-      for(const id of route)act(t,{type:'stop',id});
-      act(t,{type:'dispatch'});
-      for(let w=0;w<6;w++){
-      const counts=SITES.map((_,i)=>lit(windows(t,w,i)));
-      counts.forEach((n,i)=>{if(n>Math.max(...counts.filter((_,j)=>j!==i)))crew[i]??=counts;});
-      }
-    }
+  const midWind=play({method:'draft',accuracy:.79}).preNight,midBurn=play({method:'still',accuracy:.79}).preNight;
+  for(let w=0;w<6;w++){
+    const noCommonWinner=(windState,burnState)=>{
+      const windPlans=plans(windState,w),burnPlans=plans(burnState,w);
+      const windMax=Math.max(...windPlans.map(p=>p.n)),burnMax=Math.max(...burnPlans.map(p=>p.n));
+      return !windPlans.some((p,i)=>p.n===windMax && burnPlans[i].n===burnMax);
+    };
+    const wind=bestPlan(b.preNight,w),burn=bestPlan(a.preNight,w);
+    const windCross=committedCount(b.preNight,w,burn),burnCross=committedCount(a.preNight,w,wind);
+    assert.equal(committedCount(b.preNight,w,wind),wind.n);assert.equal(committedCount(a.preNight,w,burn),burn.n);
+    row('A1 watch '+(w+1), wind.n>windCross && burn.n>burnCross && noCommonWinner(b.preNight,a.preNight) && noCommonWinner(midWind,midBurn),
+      'wind '+fmtPlan(wind)+' '+wind.n+'>'+windCross+'; burn '+fmtPlan(burn)+' '+burn.n+'>'+burnCross);
   }
-  row('crew at each landing',crew.every(Boolean),'total windows, tender at Steps/Kiln/Quay: '+crew.map(x=>x?.join('/')??'none').join(' • '));
+  const taps=Array.from({length:256},(_,i)=>tapNight(c.preNight,i));
+  const careless=tapNight(c.preNight,2971);
+  const avg=taps.reduce((a,b)=>a+b)/taps.length;
+  row('A4 same apprenticeship',careless<45 && avg<45 && c.s.result.score>80,
+    'tap-anywhere '+careless+'% (256-seed mean '+avg.toFixed(1)+'%) / careful '+c.s.result.score+'%');
   const under=play({method:'still',pourBias:-.21,fixedCrew:true});
   row('same recipe, early pour',view(under)!==view(a) && supply(under.s).built<=supply(a.s).built,
     'deep pour '+view(a)+' • underfill '+view(under));
@@ -291,7 +353,7 @@ export function measure() {
   const online = copy(c.preNight), away = copy(c.preNight);
   for (let i=0;i<3600;i++) advance(online,1);
   earn(away,3600);
-  row('idle parity', Math.abs(online.light - away.light) < 1e-7 && away.storm.watch === 0 && away.storm.elapsed === 0, away.light.toFixed(1) + ' light, watch still open');
+  row('idle parity', Math.abs(online.light - away.light) < 1e-7 && away.storm.watch === 0 && away.storm.phase === 'plan', away.light.toFixed(1) + ' light, watch still open');
   console.table(results);
   if (results.some(r => r.result === 'FAIL')) process.exitCode = 1;
   return results;

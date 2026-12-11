@@ -1,10 +1,10 @@
 // Time is supplied in seconds. All player actions, including tool releases, go through act().
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 export const SITES = ['steps', 'kiln', 'quay'];
 export const METHODS = ['still', 'draft'];
 export const FAULTS = ['gust', 'crack', 'dry'];
 export const STAMPS = ['hood', 'brace', 'feed'];
-export const RELIEF = 6, WATCH = 11, WATCHES = 6, PROOF = 5.4, EXPOSURE = 3, LEG = 5;
+export const WATCH = 11, WATCHES = 6, PROOF = 5.4, EXPOSURE = 3, LEG = 1.2;
 export const SETTLE = .85, PROMOTION = 2.8, STREET_GOAL = 9;
 const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
 const mean = a => a.reduce((sum, n) => sum + n, 0) / a.length;
@@ -41,6 +41,11 @@ function recipe(blank, method) {
   return method === 'draft' ? [wick - .14, oil, spark] : [wick, oil + .13, spark];
 }
 export function instrument(s) {
+  if (s.stage === 'storm' && s.storm.phase === 'craft') {
+    const {step, remaining} = relightInfo(s);
+    if (step === 0) return s.hold?.v ?? .13;
+    return wave(step === 1 ? (s.time-(s.hold?.at ?? s.time))/3.4 : (5-remaining)/2.65);
+  }
   const c = s.craft;
   if (s.stage === 'detail' && s.tool === 'hand' && s.focus === 2)
     return wave((s.time - (s.hold?.at ?? s.time)) / 3.4);
@@ -59,12 +64,20 @@ function lamp(s, value) {
   s.last = record; s.best = Math.max(s.best, record.q);
   s.book.push(record); s.pieces++; s.stage = 'print';
 }
-export function model(s, method) {
-  const matching = s.book.filter(p => p.method === method);
-  const latest = matching.pop();
-  if (!latest) return null;
-  const best = matching.sort((a,b) => b.q-a.q || b.id-a.id)[0];
-  const plates = best ? [latest,best] : [latest];
+export function teachingPlates(s, method) {
+  const matches = s.book.filter(p => p.method === method);
+  const latest = matches.at(-1);
+  if (!latest) return [];
+  const best = matches.reduce((a,b) => b.q >= a.q ? b : a);
+  return best === latest ? [best] : [best,latest];
+}
+export function model(s, method, plateId) {
+  const choices = teachingPlates(s, method);
+  const selected = plateId === undefined ? choices.at(-1) : choices.find(p => p.id === plateId);
+  if (!selected) return null;
+  const other = s.book.filter(p => p.method === method && p.id !== selected.id)
+    .sort((a,b) => b.q-a.q || b.id-a.id)[0];
+  const plates = other ? [selected,other] : [selected];
   const errors = plates[0].errors.map((a, i) => plates.length === 1 ? a : .75 * a + .25 * plates[1].errors[i]);
   // The offset is the player's habitual cut, fill and timing relative to each mark.
   const q = Math.round(100 * mean(errors.map(grade)));
@@ -73,13 +86,16 @@ export function model(s, method) {
   const habits = amounts(plates[0]).map((v,i) => plates.length === 1 ? v : .75*v + .25*amounts(plates[1])[i]);
   return { method, errors, q, flaw, habits, plates: plates.map(p => p.id), example: plates[0] };
 }
-function audition(s, method) {
-  const pupil = model(s, method);
+export function copyPlate(pupil,target) {
+  const values=target.map((v,i)=>clamp(v+pupil.errors[i]));
+  return {values,q:Math.round(mean(values.map((v,i)=>grade(v-target[i])))*100)};
+}
+function audition(s, method, plateId) {
+  const pupil = model(s, method, plateId);
   if (!pupil) return false;
   s.pupil = pupil; s.stage = 'proof';
   const target = recipe(task(s.seed, s.round + 100, true), method);
-  const values = target.map((v, i) => clamp(v + pupil.errors[i]));
-  const q = Math.round(mean(values.map((v, i) => grade(v - target[i]))) * 100);
+  const {values,q}=copyPlate(pupil,target);
   s.feedback = null;
   s.proof = { target, values, q, elapsed: 0, pass: q >= 48, complete: false, test: null,
     load: {draft:0,still:0}, samples: { draft: 0, still: 0 } };
@@ -106,7 +122,7 @@ export function earn(s, seconds) {
 }
 function produce(s, seconds) {
   s.light += baseRate(s) * seconds;
-  s.produced += supply(s).built * seconds / LEG;
+  s.produced += supply(s).built * seconds / 5;
 }
 function coast(s) {
   s.stage = 'coast'; s.focus = null; s.tool = null; s.trip = null; s.hold = null;
@@ -136,7 +152,14 @@ export function exceptionLevel(s, i, watch = 0) {
 function handWatches(f,i) {
   return Math.max(1,[1,6,3][i] - Number(f.fit === 'near'));
 }
-export const ready = s => s.handDone && s.ruleDone && s.ships > 0 && s.faults.every((f, i) => f.handled && exceptionLevel(s, i) === 2);
+export const tended = (s,i) => exceptionLevel(s,i) === 2;
+export const wardRule = s => s.faults.some(f => ruleEffect(s,f.kind) > 0);
+function refreshWard(s) {
+  // Keep the existing save fields in step with the ward after a stamp is moved or lifted.
+  s.ruleDone=wardRule(s);
+  s.faults.forEach((f,i)=>{f.handled=tended(s,i);});
+}
+export const ready = s => s.handDone && wardRule(s) && s.ships > 0 && s.faults.every((_,i) => tended(s,i));
 export function pattern(s) {
   const bit = noise(s.seed, 70 + s.ships) > .5 ? 1 : 0;
   return [bit, 1 - bit, s.ships % 2 === 0 ? 1 - bit : bit];
@@ -149,17 +172,17 @@ function resolveFault(s, hand, stamp = null) {
   }
   const matches = (stamp === 'feed') === (f.kind === 'dry');
   const effect = matches ? ruleEffect(s, f.kind) : 0;
-  if (!hand && effect > 0) s.ruleDone = true;
-  f.handled = f.hand || ruleEffect(s, f.kind) > 0;
+  refreshWard(s);
   if (hand) s.response = 'mended';
   else if (!effect) s.response = 'unmatched';
   else if (effect > 0) s.response = 'sealed';
   else s.response = f.hand ? 'protected' : 'misfire';
   s.tool = null; s.hold = null;
 }
-// Four windows per landing. The watch alternates exposed and thirsty lamps.
-// This forecast also drives the final score, the map windows, and the reason printed on the end card.
-export function windows(s, watch = 0, crew = null) {
+// Coast view before the watch orders arrive.
+export function windows(s, watch = s.storm?.watch ?? 0) {
+  if(s.stage==='end')return s.result.grid;
+  if (s.stage === 'storm') return s.storm.phase === 'report' ? s.storm.final : watchGrid(s,watch,s.storm);
   const { errors, q, habits } = s.pupil;
   const stores = supply(s).received;
   const out = [];
@@ -179,46 +202,102 @@ export function windows(s, watch = 0, crew = null) {
     if ((n === 1 || n === 2) && s.faults.length && exceptionLevel(s,site,watch) === 0) reason = 'out';
     if (reason==='out' && site===0 && watch===0 && n===2 && s.faults[0]?.fit==='hit') reason='hand';
     if (reason === 'out' && n === 1 && site < s.ships && watch === site + 2) reason = 'ship';
-    if (reason === 'out' && watch === s.storm?.watch && s.storm.shutter === i) reason = 'shutter';
-    if (reason === 'out' && site === crew) reason = 'crew';
     out.push(reason);
   }
   return out;
 }
 export const lit = grid => grid.filter(x => x !== 'out').length;
-export function nightMode(s) {
-  const z=s.storm;
-  if(z.elapsed>=WATCH)return null;
-  if(z.routing)return 'stop';
-  if(z.watch<WATCHES-1 && z.elapsed>=RELIEF)return 'relief';
-  if(z.crew!==null && z.elapsed>=2 && z.shutter===null && windows(s,z.watch,z.crew).includes('out'))return 'shutter';
-  return 'crew';
+// Each almanac row lists the hazards at Steps, Kiln and Quay, then the
+// boards each landing needs for all four windows. Two boards fit on the tender.
+const ALMANAC = [
+  [['draft','still','swell'], [3,2,1]],
+  [['swell','draft','still'], [3,1,2]],
+  [['still','swell','draft'], [1,2,3]],
+  [['draft','swell','still'], [2,1,3]],
+  [['still','swell','draft'], [3,2,1]],
+  [['swell','still','draft'], [2,3,1]]
+];
+export const CARGO = {draft:'wick',still:'oil',swell:'glass'};
+export const BOARD_LIMIT = 2;
+const siteId = id => Number.isInteger(id) && id >= 0 && id < 3;
+export function forecast(s, watch = s.storm.watch) {
+  const [hazards,costs] = ALMANAC[watch];
+  return hazards.map((hazard,i) => {
+    const j = hazard === 'draft' ? 0 : 1;
+    const habit = s.pupil.habits[j] * grade(s.pupil.errors[j]);
+    // Wren has two lamps. The actual cut or fill on the teaching plates decides how many last.
+    const wren = hazard === 'swell' ? 0 : Math.min(2,Math.round(habit*5));
+    return {hazard,cargo:CARGO[hazard],cost:costs[i],wren};
+  });
+}
+export function relightInfo(s) {
+  const z=s.storm, step=z.watch===1 ? 1 : z.watch===4 ? 0 : null;
+  if(step===null)return null;
+  const site=ALMANAC[z.watch][0].indexOf('swell');
+  return {site,step,target:task(s.seed,220+z.watch)[step],remaining:z.remaining};
+}
+export function watchGrid(s,watch,plan) {
+  const grid=[];
+  for(const [site,f] of forecast(s,watch).entries()){
+    const boards=plan.boards[site];
+    const shutter=Math.min(4, Math.floor(4*(boards/f.cost)**2));
+    const cart=plan.cart===site && plan.cargo===f.cargo ? Math.min(4,supply(s,[site]).built+1) : 0;
+    const local=exceptionLevel(s,site,watch);
+    for(let n=0;n<4;n++){
+      let reason=n<f.wren ? f.hazard : n<cart ? 'cart' : n<shutter ? 'shutter' : 'out';
+      if(n===3 && reason!=='out'){
+        if(local<2)reason='out';
+        else if(reason!==f.hazard)reason=s.faults[site].hand && watch<handWatches(s.faults[site],site) ? 'hand' : 'rule';
+      }
+      if(reason==='out' && site<s.ships && watch===site+2 && n===2)reason='ship';
+      if(f.hazard==='swell' && (watch===1 || watch===4) && n===3)
+        reason=plan.fit==='hit' ? 'relit' : 'out';
+      grid.push(reason);
+    }
+  }
+  return grid;
+}
+export const nightGrade = score => score>=83 ? 'beacon' : score>=45 ? 'harbor' : 'lost';
+function newOrders(z) {
+  Object.assign(z,{phase:'plan',cart:null,cargo:null,boards:[0,0,0],fit:null,remaining:5});
 }
 export function beginNight(s) {
-  s.stage = 'storm'; s.focus = null;
-  s.storm = { watch: 0, elapsed: 0, crew: null, relief: null, shutter: null, routing: false, stops: [], lampSeconds: 0, byReason: {},
-    final: [], log: [], watchSeconds: 0, watchReasons: {} };
+  s.stage='storm'; s.focus=null; s.tool=null; s.hold=null; s.result=null; s.feedback=null;
+  s.storm={watch:0,log:[],final:[],lampSeconds:0,byReason:{}};
+  newOrders(s.storm);
 }
-function finishWatch(s) {
-  const z = s.storm;
-  z.lampSeconds += z.watchSeconds;
-  for (const [k, v] of Object.entries(z.watchReasons)) z.byReason[k] = (z.byReason[k] || 0) + v;
-  z.log.push({ watch: z.watch, grid: [...z.final], seconds: z.watchSeconds });
-  if (++z.watch === WATCHES) {
-    s.stage = 'end'; s.result = { score: Math.round(100 * z.lampSeconds / (12 * WATCHES * WATCH)), grid: z.final, reasons: z.byReason };
-  } else { z.elapsed = 0; z.crew = z.relief; z.relief = null; z.shutter=null; z.routing = false; z.stops = []; z.watchSeconds = 0; z.watchReasons = {}; }
+function commitWatch(s) {
+  const z=s.storm;
+  z.final=watchGrid(s,z.watch,z);
+  const seconds=lit(z.final)*WATCH;
+  z.lampSeconds+=seconds;
+  for(const why of z.final)if(why!=='out')z.byReason[why]=(z.byReason[why]??0)+WATCH;
+  z.log.push({watch:z.watch,grid:[...z.final],seconds});
+  z.phase='report';
 }
-function advanceNight(s, dt) {
-  const z = s.storm;
-  if (z.crew === null || z.elapsed >= WATCH) return;
-  const used = Math.min(dt, WATCH - z.elapsed);
-  const grid = windows(s, z.watch, z.crew);
-  z.elapsed += used; z.final = grid; z.watchSeconds += used * lit(grid);
-  for (const reason of grid) if (reason !== 'out') z.watchReasons[reason] = (z.watchReasons[reason] || 0) + used;
-  if (z.elapsed >= WATCH && z.relief !== null) {
-    finishWatch(s);
-    if (dt > used) advanceNight(s, dt - used);
+function nightAction(s,type,id) {
+  const z=s.storm;
+  if(type==='bell' && z.phase==='report'){
+    if(++z.watch===WATCHES){
+      s.stage='end';s.result={score:Math.round(100*z.lampSeconds/(12*WATCHES*WATCH)),grid:z.final,reasons:z.byReason};
+    }else newOrders(z);
+    return true;
   }
+  if(z.phase!=='plan')return false;
+  if(type==='cargo' && Object.values(CARGO).includes(id)){z.cargo=id;return true;}
+  if(type==='cart' && siteId(id)){z.cart=id;return true;}
+  if(type==='shutter' && siteId(id)){
+    const used=z.boards.reduce((a,b)=>a+b,0);
+    if(used<BOARD_LIMIT && z.boards[id]<forecast(s)[id].cost)z.boards[id]++;
+    else if(z.boards[id])z.boards[id]=0;
+    else return false;
+    return true;
+  }
+  if(type==='relight' && relightInfo(s) && z.fit===null){
+    z.phase='craft';s.hold=null;s.misses=0;s.feedback=null;return true;
+  }
+  if(type==='commit'){commitWatch(s);return true;}
+  return false;
 }
 export function advance(s, seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return;
@@ -247,7 +326,11 @@ export function advance(s, seconds) {
       s.response = 'delivered';
     }
   }
-  if (s.stage === 'storm') advanceNight(s, seconds);
+  if (s.stage === 'storm' && s.storm.phase === 'craft') {
+    const z=s.storm;
+    z.remaining=Math.max(0,z.remaining-seconds);
+    if(z.remaining===0){z.fit='miss';z.phase='plan';s.hold=null;}
+  }
 }
 export function act(s, a) {
   const { type, id, v } = a;
@@ -260,18 +343,22 @@ export function act(s, a) {
   if (type === 'down' || type === 'move' || type === 'up') {
     if (!Number.isFinite(v) || v < 0 || v > 1) return false;
     const bench = s.stage === 'bench', repair = s.stage === 'detail' && s.tool === 'hand';
-    if (!bench && !repair) return false;
+    const relight=s.stage==='storm' && s.storm.phase==='craft' ? relightInfo(s) : null;
+    if (!bench && !repair && !relight) return false;
     if (type === 'down') { s.hold = { at: s.time, start: v, v }; return true; }
     if (!s.hold) return false;
     s.hold.v = v;
     if (type === 'move') return true;
-    const step = bench ? s.craft.values.length : s.focus === 2 ? 1 : 0;
+    const step = relight ? relight.step : bench ? s.craft.values.length : s.focus === 2 ? 1 : 0;
     const value = step === 0 ? v : instrument(s);
     const stroke = Math.abs(v - s.hold.start);
     s.hold = null;
+    // Browser input supplies CSS travel; other callers use the 276-unit bench ruler.
+    if(step===0 && (bench || relight) && (a.travel ?? stroke*276)<8)return false;
     const swipe = step!==2 || stroke >= (s.misses>=3 ? .045 : .12);
-    const result=releaseTool(s,value,bench?s.craft.target[step]:repairMark[s.focus],step,swipe);
+    const result=releaseTool(s,value,relight?relight.target:bench?s.craft.target[step]:repairMark[s.focus],step,swipe);
     if (!swipe) { s.response = 'swipe'; return false; }
+    if(relight){s.storm.fit=result;s.storm.phase='plan';return true;}
     if (bench) {
       if (step===0 && result==='miss') { s.response='retry';return true; }
       if (step>0 && s.time<s.craft.since+SETTLE) {s.response='waitMark';return true;}
@@ -294,7 +381,10 @@ export function act(s, a) {
   }
   if (s.stage === 'print' || (s.stage === 'proof' && s.proof.complete)) {
     if (type === 'make' && METHODS.includes(id)) { make(s, id); return true; }
-    if (type === 'teach' && s.pieces >= 2 && METHODS.includes(id)) return audition(s, id);
+    if (type === 'teach' && s.pieces >= 2) {
+      const plate = s.book.find(p => p.id === id);
+      return plate ? audition(s, plate.method, plate.id) : METHODS.includes(id) && audition(s,id);
+    }
   }
   if (s.stage === 'proof' && s.proof.complete && s.proof.pass && type === 'sign') {
     s.signed++; s.round++;
@@ -326,7 +416,7 @@ export function act(s, a) {
   if (s.stage === 'detail') {
     if (type === 'tool' && ['hand','rule'].includes(id)) { s.tool = id; s.response = null; s.hold = null; return true; }
     if (type === 'lift' && s.tool === 'rule' && s.rules.includes(id)) {
-      s.rules = s.rules.filter(r => r !== id); s.response = 'lifted'; return true;
+      s.rules = s.rules.filter(r => r !== id); refreshWard(s); s.response = 'lifted'; return true;
     }
     if (type === 'stamp' && s.tool === 'rule' && STAMPS.includes(id)) {
       if (!s.rules.includes(id) && s.rules.length === 2) return false;
@@ -341,35 +431,14 @@ export function act(s, a) {
     else if (s.signal.length === 3) { s.ships++; s.light = Math.max(0, s.light - 1); s.signal = []; s.response = 'moored';s.misses=0; }
     return true;
   }
-  if (s.stage === 'storm') {
-    const z = s.storm;
-    if(type==='shutter' && !z.routing && z.crew!==null && z.shutter===null && z.elapsed<WATCH && Number.isInteger(id) && id>=0 && id<3) {
-      const grid=windows(s,z.watch,z.crew);
-      const index=grid.findIndex((v,i)=>v==='out' && Math.floor(i/4)===id);
-      if(index<0)return false;
-      z.shutter=index;return true;
-    }
-    if (!z.routing && type === 'relief' && z.watch < WATCHES-1 && z.elapsed >= RELIEF && z.elapsed < WATCH
-        && Number.isInteger(id) && id >= 0 && id < 3) { z.relief = id; return true; }
-    if (type === 'routeMode') { z.routing = !z.routing; z.stops = []; return true; }
-    if (z.routing && type === 'stop' && Number.isInteger(id) && id >= 0 && id < 3) {
-      z.stops = z.stops.includes(id) || z.stops.length === 2 ? [id] : [...z.stops,id]; return true;
-    }
-    if (z.routing && type === 'dispatch' && z.stops.length) {
-      s.lastRoute = [...z.stops]; z.stops = []; z.routing = false; return true;
-    }
-    if (!z.routing && type === 'crew' && Number.isInteger(id) && id >= 0 && id < 3 && z.elapsed < WATCH) { z.crew = id; return true; }
-    if (type === 'bell' && z.elapsed >= WATCH) {
-      finishWatch(s);
-      return true;
-    }
-  }
+  if(s.stage==='storm')return nightAction(s,type,id);
+  if(s.stage==='end' && type==='retryNight'){beginNight(s);return true;}
   return false;
 }
 
 // A run contains only JSON data. Interrupted gestures restart at the same unfinished stroke.
 export function restore(raw) {
-  if (!raw || !['0.1.0',VERSION].includes(raw.version) || !Number.isInteger(raw.seed)) return null;
+  if (!raw || !['0.1.0','0.2.0',VERSION].includes(raw.version) || !Number.isInteger(raw.seed)) return null;
   const phases = ['cover','bench','print','proof','street','coast','detail','ship','storm','end'];
   const triple = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
   const plate = p => p && METHODS.includes(p.method) && triple(p.values) && triple(p.target) && triple(p.blank) && triple(p.errors);
@@ -381,10 +450,12 @@ export function restore(raw) {
   if ((raw.hired || raw.stage === 'proof') && (!plate(raw.pupil?.example) || !triple(raw.pupil.errors) ||
       !Array.isArray(raw.pupil.habits) || !Array.isArray(raw.pupil.plates) || !triple(raw.proof?.values) || !raw.proof.samples)) return null;
   if (['coast','detail','ship','storm','end'].includes(raw.stage) && (raw.faults.length !== 3 || !raw.hired)) return null;
+  if (!raw.faults.every((f,i)=>f && f.kind===FAULTS[i]))return null;
   if (raw.stage === 'detail' && ![0,1,2].includes(raw.focus)) return null;
-  if (['storm','end'].includes(raw.stage) && (!raw.storm || !Array.isArray(raw.storm.stops) || !Array.isArray(raw.storm.log))) return null;
+  if (['storm','end'].includes(raw.stage) && (!raw.storm || !Array.isArray(raw.storm.log))) return null;
   if (raw.stage === 'end' && raw.result?.grid?.length !== 12) return null;
   const s={...fresh(raw.seed),...structuredClone(raw),version:VERSION,hold:null};
+  if(s.faults.length)refreshWard(s);
   if(raw.version==='0.1.0'){
     s.streetLights=s.delivered.map(v=>Math.min(3,v));
     if(s.proof){
@@ -396,7 +467,24 @@ export function restore(raw) {
       }
     }
     if(s.trip)s.trip.elapsed=s.trip.elapsed*LEG/12;
-    if(s.storm)s.storm.shutter=null;
+  }
+  if(raw.version==='0.2.0' && s.trip)s.trip.elapsed*=LEG/5;
+  if(s.stage==='storm'){
+    const z=s.storm;
+    if(!Number.isInteger(z.watch)||z.watch<0||z.watch>=WATCHES||
+        !Number.isFinite(z.lampSeconds)||!z.byReason||typeof z.byReason!=='object')return null;
+    if(raw.version!==VERSION){
+      const old=z;
+      beginNight(s);
+      Object.assign(s.storm,{watch:old.watch,log:old.log,byReason:old.byReason,lampSeconds:old.lampSeconds});
+    }else{
+      if(!['plan','report','craft'].includes(z.phase)||!triple(z.boards)||
+          !z.boards.every((n,i)=>Number.isInteger(n)&&n>=0&&n<=ALMANAC[z.watch][1][i])||
+          z.boards.reduce((a,b)=>a+b)>BOARD_LIMIT||![null,'hit','near','miss'].includes(z.fit)||
+          !(z.cart===null||siteId(z.cart))||!(z.cargo===null||Object.values(CARGO).includes(z.cargo))||
+          !Number.isFinite(z.remaining)||z.remaining<0||z.remaining>5||
+          (z.phase==='craft'&&!relightInfo(s))||(z.phase==='report'&&z.final?.length!==12))return null;
+    }
   }
   return s;
 }

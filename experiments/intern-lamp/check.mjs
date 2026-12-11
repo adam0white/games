@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fresh, act, advance, earn, restore, ready, supply, baseRate, windows, lit, pattern,
-  task, exceptionLevel, ruleEffect, instrument, repairMark, bands, nightMode, PROMOTION, SETTLE, LEG, PROOF, EXPOSURE, WATCH, RELIEF } from './sim.js';
+  task, exceptionLevel, ruleEffect, instrument, repairMark, bands, teachingPlates, forecast, copyPlate, relightInfo, nightGrade, PROMOTION, SETTLE, LEG, PROOF, EXPOSURE, WATCH } from './sim.js';
 import { directTool, frameBox, toolValue, paint } from './art.js';
 import { play } from './bots.mjs';
 const copy=structuredClone;
@@ -56,7 +56,7 @@ test('cancel, out-of-bounds pointer and repeated taps cannot sign a plate',()=>{
   const s=fresh();ok(s,'start');assert.equal(point(s,'up',.5),false);assert.equal(point(s,'down',NaN),false);
   point(s,'down',.4);ok(s,'cancel');assert.equal(point(s,'up',.4),false);assert.equal(s.craft.values.length,0);
   for(let i=0;i<10;i++){point(s,'down',.5);point(s,'up',.5);advance(s,1);}
-  assert.equal(s.craft.values.length,2);assert.equal(s.book.length,0);
+  assert.equal(s.craft.values.length,0);assert.equal(s.book.length,0);
 });
 test('perfect craft measures 100 and a signed error follows the changed marks',()=>{
   const s=twoPlates([.08,-.12,.04]);ok(s,'teach','draft');
@@ -90,8 +90,9 @@ test('taught supply and ordered stops determine delivered windows and the next b
   assert.equal(supply(s,[1]).request,3);assert.equal(supply(s,[1,2]).request,5);
   assert.deepEqual(supply(s,[1,2]).received,[0,2,3]);assert.deepEqual(supply(s,[2,1]).received,[0,3,2]);
   assert.ok(supply(s,[1,2]).built>supply(b,[1,2]).built);
-  const z=copy(careful.preNight);ok(z,'routeMode');ok(z,'stop',1);ok(z,'stop',2);ok(z,'dispatch');const old=baseRate(z);
-  ok(z,'routeMode');ok(z,'stop',2);ok(z,'dispatch');
+  const z=copy(careful.checkpoint);z.stage='street';
+  ok(z,'stop',1);ok(z,'stop',2);ok(z,'dispatch');advance(z,LEG);const old=baseRate(z);
+  ok(z,'stop',2);ok(z,'dispatch');advance(z,LEG);
   assert.ok(baseRate(z)<old);assert.deepEqual(z.lastRoute,[2]);
 });
 test('ward rules use two slots, affect neighboring fronts and recover from a mistaken stamp',()=>{
@@ -127,31 +128,40 @@ test('reload preserves a pending fault and cancels only the unfinished gesture',
   for(const bad of [null,{version:'bad'}, {...b,pupil:{}},{...b,stage:'unknown'}])assert.equal(restore(bad),null);
 });
 test('a week away earns the online rate without playing the storm or consuming a decision',()=>{
-  const a=copy(careful.preNight);ok(a,'crew',1);advance(a,3.25);
+  const a=copy(careful.preNight);ok(a,'cart',1);advance(a,3.25);
   const b=roundTrip(a),old=copy(a.storm),resource=a.light;
   earn(a,7*86400);
   for(let i=0;i<168;i++) earn(b,3600);
   near(a.light,b.light);near(a.light-resource,baseRate(a)*7*86400);assert.deepEqual(a.storm,old);
   const c=copy(careful.preNight),d=copy(c);for(let i=0;i<100;i++)advance(c,.5);
-  earn(d,50);near(c.light,d.light);near(c.produced,d.produced);assert.equal(c.storm.elapsed,0);
+  earn(d,50);near(c.light,d.light);near(c.produced,d.produced);assert.equal(c.storm.phase,'plan');
 });
-test('one tender works at one landing and the score integrates actual lit window-seconds',()=>{
-  const s=copy(careful.preNight);const idle=windows(s,0);
-  ok(s,'crew',0);const first=windows(s,0,0);advance(s,4);ok(s,'crew',2);const last=windows(s,0,2);advance(s,7);
-  near(s.storm.watchSeconds,lit(first)*4+lit(last)*7);
-  for(let j=4;j<12;j++)assert.equal(idle[j],first[j]);
-  advance(s,500);assert.equal(s.storm.watch,0);assert.equal(s.storm.elapsed,11);
-  ok(s,'bell');assert.equal(s.storm.crew,null);
-  const z=careful.s.storm;assert.equal(z.log.length,6);assert.equal(careful.s.result.grid.length,12);
+test('one load, two boards and a bell score exactly the committed windows once',()=>{
+  const s=copy(careful.preNight);
+  ok(s,'cargo','oil');ok(s,'cart',0);ok(s,'cart',1);ok(s,'shutter',1);ok(s,'shutter',2);
+  assert.equal(act(s,{type:'shutter',id:0}),false);
+  const final=windows(s,0);advance(s,3600);assert.equal(s.storm.lampSeconds,0);
+  ok(s,'commit');assert.deepEqual(s.storm.final,final);near(s.storm.lampSeconds,lit(final)*WATCH);
+  assert.equal(act(s,{type:'commit'}),false);assert.equal(act(s,{type:'cart',id:0}),false);
+  advance(s,500);const resumed=roundTrip(s);ok(resumed,'bell');
+  assert.equal(resumed.storm.watch,1);assert.deepEqual(resumed.storm.boards,[0,0,0]);assert.equal(resumed.storm.cart,null);
+  assert.equal(act(resumed,{type:'bell'}),false);
+  const z=careful.s.storm;assert.equal(z.log.length,6);
   near(z.log.reduce((n,x)=>n+x.seconds,0),Object.values(z.byReason).reduce((n,x)=>n+x,0));
-  assert.equal(careful.s.result.score, Math.round(z.lampSeconds/792*100));
+  assert.equal(careful.s.result.score,Math.round(z.lampSeconds/792*100));
 });
-test('relief crosses exactly one bell, preserves excess time and can resume mid-watch',()=>{
-  const s=copy(careful.preNight);ok(s,'crew',0);assert.equal(act(s,{type:'relief',id:1}),false);
-  advance(s,RELIEF);ok(s,'relief',1);const b=roundTrip(s);
-  const remaining=WATCH-RELIEF+1.5;
-  advance(s,remaining);for(let j=0;j<remaining/.5;j++)advance(b,.5);
-  assert.deepEqual(s.storm,b.storm);assert.equal(s.storm.watch,1);assert.equal(s.storm.crew,1);assert.equal(s.storm.elapsed,1.5);
+test('a miss, a precise relight, and five seconds away give distinct results at the same window',()=>{
+  const s=copy(careful.preNight);ok(s,'commit');ok(s,'bell');ok(s,'relight');
+  const {target,site}=relightInfo(s);const miss=copy(s),timeout=copy(s);
+  advance(timeout,5);assert.equal(timeout.storm.phase,'plan');assert.equal(timeout.storm.watch,1);assert.equal(timeout.storm.fit,'miss');
+  point(miss,'down',.3);advance(miss,(target-.14)*3.4);point(miss,'up',.3);assert.equal(miss.storm.fit,'near');
+  advance(s,.8);point(s,'down',.2);const paused=roundTrip(s);earn(paused,86400);near(paused.storm.remaining,4.2);
+  assert.equal(paused.hold,null);point(paused,'down',.2);advance(paused,target*3.4);point(paused,'up',.2);
+  assert.equal(paused.storm.fit,'hit');assert.equal(act(paused,{type:'relight'}),false);
+  for(const state of [miss,timeout,paused])ok(state,'commit');
+  for(const state of [miss,timeout])assert.equal(state.storm.final[site*4+3],'out');
+  assert.equal(paused.storm.final[site*4+3],'relit');
+  near(paused.storm.lampSeconds-miss.storm.lampSeconds,WATCH);
 });
 test('the local header file is byte-identical to Intern’s',()=>{
   const here=new URL('./_headers',import.meta.url),source=new URL('../intern/_headers',import.meta.url);
@@ -173,10 +183,11 @@ test('parked street cart earns nothing before dispatch, including during absence
 });
 test('the rendered cart stays at its depot until the first dispatched trip',()=>{
   const s={...copy(careful.checkpoint),stage:'street',trips:0,trip:null,route:[],streetLights:[0,0,0]};
-  const rects=[];
+  const rects=[],routeLines=[];
   const gradient=()=>({addColorStop(){}});
   const ctx=new Proxy({
     createRadialGradient:gradient,createLinearGradient:gradient,getTransform:()=>({a:1,b:0}),
+    setLineDash(d){if(d.join(',')==='4,4')routeLines.push(d);},
     fillRect(x,y,w,h){if(w===10 && h===6 && this.fillStyle==='#ffe0a0')rects.push([x,y]);}
   },{get:(ctx,k)=>ctx[k]??(()=>{})});
   const canvas={clientWidth:360,clientHeight:320,getContext:()=>ctx};
@@ -188,6 +199,9 @@ test('the rendered cart stays at its depot until the first dispatched trip',()=>
     assert.deepEqual(rects,[[27,182],[27,182]]);
     ok(s,'dispatch');advance(s,LEG/2);render();assert.deepEqual(rects.at(-1),[103,131.5]);
     advance(s,LEG/2);render();assert.deepEqual(rects.at(-1),[27,182]);
+    const before=[rects.length,routeLines.length];
+    for(const state of [careful.checkpoint,careful.preNight,careful.s])paint(canvas,state,{time:0});
+    assert.deepEqual([rects.length,routeLines.length],before);
   }finally{if(original===undefined)delete globalThis.Path2D;else globalThis.Path2D=original;}
 });
 test('teaching plate two keeps its actual number and marks even when plate one scored higher',()=>{
@@ -247,24 +261,81 @@ test('audition taps accelerate the demonstration and apply the two physical load
   }
   advance(s,.01);assert.equal(s.proof.complete,true);
 });
-test('one shutter rescues a dark window in the scored watch and expires at the bell',()=>{
-  const s=copy(careful.preNight);ok(s,'crew',0);advance(s,2.1);
-  assert.equal(nightMode(s),'shutter');
-  const before=windows(s,0,0),index=before.indexOf('out');
-  ok(s,'shutter',Math.floor(index/4));assert.equal(s.storm.shutter,index);
-  const after=windows(s,0,0);assert.equal(after[index],'shutter');assert.equal(lit(after),lit(before)+1);
-  assert.equal(act(s,{type:'shutter',id:1}),false);const b=roundTrip(s);
-  advance(b,WATCH-2.1);ok(b,'bell');near(b.storm.byReason.shutter,WATCH-2.1);
-  assert.equal(b.storm.shutter,null);assert.equal(b.storm.watch,1);
+test('shutters can be lifted and reassigned before commit; duplicate inputs never exceed stock',()=>{
+  const s=copy(careful.preNight);
+  for(const site of [0,0,2,0,1,2]){
+    act(s,{type:'shutter',id:site});
+    assert.ok(s.storm.boards.reduce((a,b)=>a+b)<=2);
+  }
+  assert.deepEqual(s.storm.boards,[0,1,1]);const b=roundTrip(s);
+  assert.deepEqual(windows(b,0),windows(s,0));ok(b,'commit');ok(b,'bell');
+  assert.deepEqual(b.storm.boards,[0,0,0]);
 });
 test('0.1 saves resume the chosen plate, remaining delivery and proving chamber',()=>{
   const old={...copy(careful.checkpoint),version:'0.1.0',stage:'street',trip:{elapsed:6,route:[0]},delivered:[1,0,3]};
   delete old.streetLights;old.proof.elapsed=12;old.proof.samples={draft:4,still:2};
   delete old.proof.load;const migrated=roundTrip(old);
-  assert.equal(migrated.version,'0.2.0');assert.deepEqual(migrated.streetLights,[1,0,3]);
+  assert.equal(migrated.version,'0.3.0');assert.deepEqual(migrated.streetLights,[1,0,3]);
   assert.deepEqual(migrated.pupil.plates,old.pupil.plates);
   near(migrated.trip.elapsed,LEG/2);advance(migrated,LEG/2);assert.equal(migrated.trip,null);
   old.stage='proof';old.hired=false;old.proof.test='still';old.proof.complete=false;
   const proof=roundTrip(old);near(proof.proof.samples.still,EXPOSURE/2);
   advance(proof,EXPOSURE/2);assert.equal(proof.proof.complete,true);
+});
+
+test('B4 hood filed at Crack clears Gust on the map, checklist and Night gate',()=>{
+  const s=copy(careful.checkpoint);visit(s,1);stamp(s,'hood');hand(s,1);hand(s,2);
+  visit(s,3);for(const bit of pattern(s))ok(s,'flash',bit);ok(s,'back');
+  assert.deepEqual([0,1,2].map(i=>exceptionLevel(s,i)),[2,2,2]);
+  assert.equal(ready(s),true);ok(s,'night');
+});
+
+test('0.2 journeys, completed watches and finished scores survive the upgrade',()=>{
+  const street={...copy(careful.checkpoint),stage:'street',version:'0.2.0',trip:{route:[0],elapsed:3}};
+  near(roundTrip(street).trip.elapsed,.6*LEG);assert.ok(LEG<1.5);
+  const old=copy(careful.preNight);old.version='0.2.0';
+  const first=careful.s.storm.log[0];
+  old.storm={watch:1,log:[first],lampSeconds:first.seconds,byReason:{cart:first.seconds},stops:[],elapsed:6};
+  const b=roundTrip(old);assert.equal(b.storm.watch,1);near(b.storm.lampSeconds,first.seconds);
+  assert.deepEqual(b.storm.log,old.storm.log);ok(b,'commit');ok(b,'bell');
+  const end=copy(careful.s);end.version='0.2.0';end.result.score=68;
+  assert.equal(roundTrip(end).result.score,68);ok(end,'retryNight');
+  assert.equal(end.result,null);assert.equal(end.storm.log.length,0);assert.deepEqual(end.pupil,careful.s.pupil);
+});
+test('each style offers its best and latest plates by id with their original scores',()=>{
+  const s=fresh();ok(s,'start');craft(s,[.084,.084,.084]);ok(s,'make','draft');craft(s,[.032,.032,.032]);
+  ok(s,'make','still');craft(s,[.156,.156,.156]);ok(s,'make','draft');craft(s,[.036,.036,.036]);
+  assert.deepEqual(teachingPlates(s,'still').map(p=>p.q),[79,61]);
+  assert.deepEqual(teachingPlates(s,'draft').map(p=>p.q),[92,91]);
+  for(const p of s.book){const t=copy(s);ok(t,'teach',p.id);assert.deepEqual(t.pupil.example,p);}
+});
+test('every watch names three threats and prices, and lessons decide unattended windows',()=>{
+  const a=careful.preNight,b=play({method:'still'}).preNight;
+  for(let w=0;w<6;w++){
+    const f=forecast(a,w);assert.equal(new Set(f.map(x=>x.cost)).size,3);assert.equal(new Set(f.map(x=>x.hazard)).size,3);
+    for(const [i,{hazard}] of f.entries())if(hazard!=='swell'){
+      const [strong,weak]=hazard==='draft'?[a,b]:[b,a];
+      assert.ok(windows(strong,w).slice(i*4,i*4+4).includes(hazard));
+      assert.ok(!windows(weak,w).slice(i*4,i*4+4).includes(hazard));
+    }
+  }
+  assert.deepEqual([0,44,45,79,100].map(nightGrade),['lost','lost','harbor','harbor','beacon']);
+});
+test('a glass trim needs eight CSS pixels of drag before the shears can cut',()=>{
+  const s=fresh();ok(s,'start');const target=s.craft.target[0];
+  for(const travel of [0,7.99,8]){
+    point(s,'down',1);act(s,{type:'up',v:target,travel});
+    assert.equal(s.craft.values.length,travel===8?1:0);
+  }
+});
+
+test('same-plate flame comparison respects the physical stop on a clipped cut',()=>{
+  const p={errors:[-.4,0,0]},target=[.2,.5,.5];
+  const copy=copyPlate(p,target);assert.deepEqual(copy.values,[0,.5,.5]);assert.equal(copy.q,83);
+});
+test('the two pilot windows affect the grade on an otherwise identical careful night',()=>{
+  const missed=careful.s.storm.log.map(w=>w.grid.filter(r=>r==='relit').length);
+  assert.deepEqual(missed,[0,1,0,0,1,0]);
+  const withoutPilots=Math.round(100*(careful.s.storm.lampSeconds-2*WATCH)/(72*WATCH));
+  assert.equal(nightGrade(withoutPilots),'harbor');assert.equal(nightGrade(careful.s.result.score),'beacon');
 });

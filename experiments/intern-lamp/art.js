@@ -1,6 +1,6 @@
 // The brasswork, buildings, lamps and water are all drawn locally in a 360 × 320 engraving.
 import { W } from './text.js';
-import { instrument, bands, windows, exceptionLevel, pattern, repairMark, PROOF, EXPOSURE, PROMOTION, SETTLE, LEG, RELIEF, WATCH } from './sim.js';
+import { instrument, bands, windows, exceptionLevel, pattern, repairMark, PROOF, EXPOSURE, PROMOTION, SETTLE, LEG, relightInfo, tended, watchGrid, copyPlate } from './sim.js';
 const GOLD = '#deab65', HONEY = '#ffe0a0', DARK = '#12252a', PAPER = '#e9e2c7', SEA = '#7db1ac', RED = '#e08a68';
 const SITES_XY = [[67,142],[183,85],[286,167],[216,250]];
 const clamp = n => Math.max(0, Math.min(1,n));
@@ -10,7 +10,7 @@ export function frameBox(w,h) {
 }
 export function railAt(x, box) { return clamp(((x-box.x)/box.k-42)/276); }
 export function directTool(s,x,y){
-  if(s.stage==='bench' && s.craft.values.length===0 && Math.abs(x-180)<35 && Math.abs(y-140)<48)return 'wick';
+  if(((s.stage==='bench' && s.craft.values.length===0) || (s.stage==='storm' && s.storm.phase==='craft' && relightInfo(s).step===0)) && Math.abs(x-180)<35 && Math.abs(y-140)<48)return 'wick';
   if(s.stage==='detail' && s.tool==='hand'){
     if(s.focus===0 && Math.hypot(x-183,y-80)<48)return 'cowl';
     if(s.focus===1 && Math.abs(x-183)<37 && Math.abs(y-119)<45)return 'clasp';
@@ -196,7 +196,10 @@ function glassMark(c,step,target,value,x,y,held){
   }
   const yy=v=>y+21-v*49;
   rect(c,x-23,y-30,46,54,'#123332a8');
-  if(step===1)rect(c,x-21,yy(value),42,y+21-yy(value),'#77c5b990');
+  if(step===1){
+    rect(c,x-22,yy(target+.085),44,49*.17,'#d6b36699');
+    rect(c,x-21,yy(value),42,y+21-yy(value),'#65cbbdbb');
+  }
   else {rect(c,x-3,yy(value),6,y+23-yy(value),'#d4b588');oval(c,x-7,yy(value),5,3,null,color,2);}
   line(c,[[x-22,yy(value)],[x+22,yy(value)]],color,2);
   line(c,[[x-29,yy(target)],[x+26,yy(target)]],HONEY,2,[4,3]);
@@ -269,7 +272,7 @@ function benchScene(c,s,t,cover){
     gauge(c,s,t,{step:i,target:p.target[i],value,label:p.test ? W.pressure[p.test] : W.recipe[i],ghost:clamp(p.target[i]+s.pupil.example.errors[i])});
     const ex=s.pupil.example;
     marks(c,ex.values,ex.target,44,217,127,W.chart,SEA);
-    marks(c,p.values,p.target,197,217,127,W.hers,HONEY);
+    marks(c,copyPlate(s.pupil,ex.target).values,ex.target,197,217,127,W.hers,HONEY);
     if(p.test)text(c,W.strength(Math.round(100*power/Math.max(.01,p.q/100))),309,254,13,SEA,'right');
   }
 }
@@ -346,9 +349,10 @@ function mapScene(c,s,t){
   if(street&&!s.trip)t=0;
   sea(c,t);coastLand(c);
   const grid=street ? SITES_XY.slice(0,3).flatMap((_,i)=>Array.from({length:4},(_,n)=>n<s.streetLights[i]?'cart':'out'))
-    :end?s.result.grid:windows(s,Math.min(5,watch),s.stage==='storm'?s.storm.crew:null);
-  {
-    const work=s.trip?.route || (street?[]:s.lastRoute);
+    :end?s.result.grid:s.stage==='storm' && s.storm.phase==='plan'
+      ? watchGrid(s,watch,{cart:null,cargo:null,boards:[0,0,0],fit:s.storm.fit}) : windows(s,Math.min(5,watch));
+  if(street){
+    const work=s.trip?.route ?? [];
     const dots=[[31,186],...work.map(i=>SITES_XY[i])];
     line(c,dots,'#e6bf72',1.5,[4,4]);
     const phase=s.trip?s.trip.elapsed/LEG:s.produced%1, f=dots.length>1?Math.min(dots.length-1-.001,phase*(dots.length-1)):0,j=Math.floor(f);
@@ -361,16 +365,12 @@ function mapScene(c,s,t){
     }
   }
   for(let i=0;i<3;i++){
-    const [x,y]=SITES_XY[i];landing(c,i,grid.slice(i*4,i*4+(street?3:4)),t,!street&&s.faults.length&&exceptionLevel(s,i,watch)<2);
-    if(street){text(c,s.streetLights[i]+'/3',x-23,y-36,13,HONEY);}
-    if(s.stage==='storm' && s.storm.watch<5 && s.storm.elapsed>=RELIEF && s.storm.elapsed<WATCH){
-      const next=windows(s,watch+1,s.storm.relief);
-      for(let j=0;j<4;j++)oval(c,x-14+j*9,y-49,2.8,2.8,next[i*4+j]==='out'?DARK:HONEY,SEA,1);
+    const [x,y]=SITES_XY[i];landing(c,i,grid.slice(i*4,i*4+(street?3:4)),t,s.stage==='coast'&&!tended(s,i));
+    if(s.stage==='storm' && s.storm.phase==='plan' && s.storm.boards[i]){
+      text(c,W.boards(s.storm.boards[i]),x,y-52,12,HONEY);
     }
-    if((s.stage==='storm'&&s.storm.crew===i)||s.route.includes(i)&&street)oval(c,x,y-10,34,20,null,SEA,1.6);
-  }
-  if(s.stage==='storm'&&s.storm.routing&&s.storm.stops.length){
-    line(c,[[31,186],...s.storm.stops.map(i=>SITES_XY[i])],SEA,2.3,[3,4]);
+    if(street){text(c,s.streetLights[i]+'/3',x-23,y-36,13,HONEY);}
+    if((s.stage==='storm' && s.storm.cart===i) || (street && s.route.includes(i)))oval(c,x,y-10,34,20,null,SEA,1.6);
   }
   if(!street){
     const angle=-.18+Math.sin(t*.48)*.13;
@@ -385,7 +385,7 @@ function mapScene(c,s,t){
   if(s.stage==='storm'){
     c.save();c.globalAlpha=.28;
     for(let i=0;i<35;i++){const x=(i*31+t*19)%430-25,y=(i*57+t*39)%400-30;line(c,[[x,y],[x-4,y+7]],'#cee6d6',.9);}c.restore();
-    rect(c,125,288,204,3,'#47594f');rect(c,125,288,204*s.storm.elapsed/WATCH,3,GOLD);
+
   }
   if(!s.promotion)inset(c,s,t);
 }
@@ -459,6 +459,13 @@ export function paint(canvas,s,{time,plum=false,cover=false,feedback=null}){
   const clock=s.stage==='street'&&!s.trip?0:time;
   sky(c,plum,clock);
   if(cover||['cover','bench','proof','print'].includes(s.stage))benchScene(c,s,time,cover||s.stage==='cover');
+  else if(s.stage==='storm' && s.storm.phase==='craft'){
+    workroom(c,time);
+    const {step,target}=relightInfo(s),value=instrument(s);
+    lantern(c,180,132,.92,{power:.12,t:time,wick:step===0?value:.4,oil:step===1?value:.3});
+    glassMark(c,step,target,value,180,140,!!s.hold);
+    gauge(c,s,time,{step,target,value,label:W.recipe[step]});
+  }
   else if(['ship','detail'].includes(s.stage))closeup(c,s,time);
   else {
     mapScene(c,s,time);
