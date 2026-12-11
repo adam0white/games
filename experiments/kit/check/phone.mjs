@@ -1555,6 +1555,8 @@ const GAMES = {
   // The opening story cards come before the field: this check is about the field, so it starts with them off.
   defence: page => started(page, 'defence', 'defenceState', '#toMenu', '#c', { 'defence:set:story': 'off' }),
   intern: page => checkInternPhone(page, { base, shot, labSent, until }),
+  'fox-late': page => trialOpens(page, 'fox-late', '#steady'),
+  'fox-moon': page => trialOpens(page, 'fox-moon', '#begin'),
   'intern-lamp': page => trialOpens(page, 'intern-lamp', '#actions button'),
   'intern-shadow': page => trialOpens(page, 'intern-shadow', '#startActions button'),
   'intern-water': page => trialOpens(page, 'intern-water', '#actions button'),
