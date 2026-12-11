@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101e21">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <title></title>
+</head>
+<body>
+<main id="cabinet">
+  <header><span class="brand"><i aria-hidden="true">✦</i><b id="brand"></b></span><span id="light"></span><button id="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h3m4 0h9M12 4v6M7 14v6"/></svg></button></header>
+  <section id="layout">
+    <div id="scene"><canvas id="field"></canvas><div id="pins"></div><div id="sceneTag"></div><div id="sceneStat"></div></div>
+    <article id="card">
+      <div id="eyebrow"></div><h1 id="heading"></h1><p id="hint"></p>
+      <div id="message" aria-live="polite"></div>
+      <div id="actions"></div>
+      <div id="notice"></div>
+    </article>
+  </section>
+</main>
+<dialog id="dialog"><form method="dialog"><h2 id="optionTitle"></h2><div id="options"></div><div id="recording"></div><button id="close"></button></form></dialog>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
