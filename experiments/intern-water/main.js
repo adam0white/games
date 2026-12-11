@@ -163,7 +163,7 @@ function resize() {
   const { width, height } = field.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (!width || !height || width === size.width && height === size.height && dpr === size.dpr) return;
-  if (sliding?.valve) sliding = null;
+  if (sliding?.type === 'valve') sliding = null;
   size = { width, height, dpr };
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
@@ -241,7 +241,7 @@ function send(input, at) {
   if (changedScreen) {
     blockTaps();
     drag = sliding = null;
-  } else if (sliding?.valve) sliding = null;
+  } else if (sliding?.type === 'valve') sliding = null;
   if (kind === 'again' || kind === 'title') lastSpare = spareDelta = null;
   if (kind === 'title') writeJson(sim.SAVE_KEY, state);
   const bad = state.notice === 'dispatchFail' || kind === 'commit' && state.result?.live.passed === false;
@@ -271,13 +271,14 @@ function tryValve(at, units, from = networkValves[at].at) {
   if (!send(sim.action('valve', { at, units }), from)) showBoardNote('moveSpent', from);
 }
 
-function wireRange(input, at, run, max, release, valve) {
+const RANGE_DRAG_PX = 8;
+function wireRange(input, { type, key, at, run, max, release }) {
   const clamp = (value, limit) => Math.min(limit, Math.max(0, value));
   const move = event => {
     const distance = event.clientX - sliding.startX;
-    sliding.value = clamp(sliding.initial + distance * sliding.max / sliding.runPx, sliding.max);
-    sliding.distance = distance;
-    sliding.moved ||= distance !== 0 || event.clientY !== sliding.startY;
+    sliding.dragging ||= Math.hypot(distance, event.clientY - sliding.startY) >= RANGE_DRAG_PX;
+    if (sliding.dragging) sliding.value = clamp(sliding.initial + distance * sliding.max / sliding.runPx, sliding.max);
+    return distance;
   };
   input.addEventListener('pointerdown', event => {
     if (event.button !== 0 || input.disabled) return;
@@ -291,11 +292,9 @@ function wireRange(input, at, run, max, release, valve) {
     const runPx = run * frame.scale;
     const [x] = point(event);
     const fraction = (x - at[0]) / run + .5;
-    const target = clamp(fraction * limit, limit);
-    const onHandle = Math.abs(target - initial) * runPx / limit <= 22;
-    const tap = fraction >= 0 && fraction <= 1 ? Math.round(target) : initial;
-    sliding = { input, valve, id: event.pointerId, startX: event.clientX, startY: event.clientY, distance: 0,
-      initial, target, onHandle, tap, moved: false, value: initial, max: limit, runPx };
+    const tap = fraction >= 0 && fraction <= 1 ? Math.round(fraction * limit) : initial;
+    sliding = { input, type, key, id: event.pointerId, startX: event.clientX, startY: event.clientY,
+      initial, tap, dragging: false, value: initial, max: limit, runPx };
   });
   input.addEventListener('pointermove', event => {
     if (sliding?.input === input && sliding.id === event.pointerId) move(event);
@@ -303,15 +302,14 @@ function wireRange(input, at, run, max, release, valve) {
   input.addEventListener('pointerup', event => {
     if (sliding?.input !== input || sliding.id !== event.pointerId) return;
     event.preventDefault();
-    move(event);
-    const { distance, initial, onHandle, target, tap, moved, value, max: limit } = sliding;
+    const distance = move(event);
+    const { initial, tap, dragging, value, max: limit } = sliding;
     sliding = null;
-    const snapped = Math.round(value);
-    if (valve) {
-      const units = moved ? snapped : tap;
-      if (units !== initial) release(units);
-    } else if (Math.abs(distance) >= 8) release(clamp(snapped === initial ? initial + Math.sign(distance) : snapped, limit));
-    else if (!onHandle) release(Math.round(target));
+    let units = dragging ? Math.round(value) : tap;
+    if (type === 'gate' && units === initial && Math.abs(distance) >= RANGE_DRAG_PX) {
+      units = clamp(initial + Math.sign(distance), limit);
+    }
+    if (units !== initial) release(units);
     refreshRanges();
   });
   const abort = event => {
@@ -329,12 +327,13 @@ function wireRange(input, at, run, max, release, valve) {
   });
 }
 for (const [i, at] of gatePoints.entries()) {
-  wireRange(el('gate' + i), at, gateRun, () => sim.order(state).supply, units => send(sim.action('gate', { at: i, units }), at));
+  wireRange(el('gate' + i), { type: 'gate', key: i, at, run: gateRun, max: () => sim.order(state).supply,
+    release: units => send(sim.action('gate', { at: i, units }), at) });
 }
 for (const [key, { at, run }] of Object.entries(networkValves)) {
   const idx = sim.LATERALS.indexOf(key);
-  wireRange(ranges[key], at, run, () => key === 'main' ? 1 : sim.shiftBrief(state).needs[idx],
-    units => tryValve(key, key === 'main' ? actionName(units) : units), key);
+  wireRange(ranges[key], { type: 'valve', key, at, run, max: () => key === 'main' ? 1 : sim.shiftBrief(state).needs[idx],
+    release: units => tryValve(key, key === 'main' ? actionName(units) : units) });
 }
 
 function hitNode(key, event) {
@@ -698,7 +697,7 @@ function updateMotion() {
   reduced = set.get('motion') === 'reduced';
   document.body.dataset.motion = reduced ? 'reduced' : 'full';
 }
-set.panel(el('preferences'), {
+const redrawSettings = set.panel(el('preferences'), {
   label: key => t(key),
   name: (_, value) => t(value),
   onChange: (key, value) => {
@@ -708,20 +707,24 @@ set.panel(el('preferences'), {
     if (key !== 'sound' || value === 'on') cueSound('setting', false);
   },
 });
-reducedMotion.addEventListener?.('change', updateMotion);
+reducedMotion.addEventListener?.('change', () => {
+  const previous = reduced;
+  updateMotion();
+  if (reduced !== previous) redrawSettings();
+});
 el('options').addEventListener('click', () => openPanel('settings'));
 el('spares').addEventListener('click', () => openPanel('spares'));
 el('close-panel').addEventListener('click', () => panel.close());
 
 function liveDraft() {
   if (!sliding) return {};
-  if (state.stage === 'tender') {
-    const gateDraft = state.gates.map((value, i) => sliding.input === el('gate' + i) ? sliding.value : value);
+  if (sliding.type === 'gate') {
+    const gateDraft = state.gates.map((value, i) => sliding.key === i ? sliding.value : value);
     return { gateDraft };
   }
   if (trial()) {
     const { draft } = state.steward;
-    const { valve, initial, value, max } = sliding;
+    const { key: valve, initial, value, max } = sliding;
     const units = Math.round(value);
     const networkDraft = valve === 'main' ? { ...draft, policy: actionName(units) } :
       { ...draft, valves: draft.valves.map((prior, i) => sim.LATERALS[i] === valve ? units : prior) };

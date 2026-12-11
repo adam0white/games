@@ -1,4 +1,4 @@
-export const VERSION = '0.3.1';
+export const VERSION = '0.3.2';
 export const SEED = 4302;
 export const SAVE_KEY = 'intern-water:run:v1';
 export const PIPE_PERIOD = 45_000;
@@ -342,15 +342,40 @@ export const buildingLocked = state => ['end', 'review'].includes(state.stage) |
 export const canLayBackline = state => ['district', 'steward'].includes(state.stage) && !state.backline;
 export const canBuyBackline = state => canLayBackline(state) && pipeStock(state) >= PIPE_COST;
 
+function restoreSteward(saved) {
+  const pending = saved.steward.draft;
+  const draft = emptyDraft();
+  const state = { neraChecked: false, ...saved, steward: { ...saved.steward, draft } };
+  if (pending?.policy === 'local' && hasPriorityValve(state)) draft.policy = 'local';
+
+  const { needs, side, moves, priority } = shiftBrief(state);
+  let waterLeft = side;
+  let movesLeft = moves - moveCount(draft);
+  // Preserve the starred order first when the old allocations no longer fit.
+  for (const i of [priority, ...needs.keys()].filter((i, position) => position === 0 || i !== priority)) {
+    if (!waterLeft || !movesLeft) break;
+    const units = pending?.valves?.[i];
+    if (!Number.isInteger(units) || units <= 0) continue;
+    draft.valves[i] = Math.min(units, needs[i], waterLeft);
+    waterLeft -= draft.valves[i];
+    movesLeft--;
+  }
+  draft.moves = moveCount(draft);
+
+  if (state.ghost) {
+    const compatible = state.steward.permit && Object.entries(currentShift(state)).every(([key, value]) =>
+      JSON.stringify(value) === JSON.stringify(state.ghost[key]));
+    if (!compatible) {
+      state.ghost = null;
+      state.forecasts = Math.min(FORECASTS, (saved.forecasts ?? FORECASTS) + 1);
+    }
+  }
+  return state;
+}
+
 export function restore(saved) {
   if (saved?.v !== 1 || !['tender', 'lesson', 'audition', 'district', 'steward', 'review', 'end'].includes(saved.stage)) return null;
-  if (saved.steward && saved.stage === 'steward') {
-    const draft = { ...saved.steward.draft, policy: saved.steward.draft.policy ?? 'main' };
-    if (!hasPriorityValve(saved)) draft.policy = 'main';
-    const moves = moveCount(draft);
-    const changed = moves !== saved.steward.draft.moves || draft.policy !== saved.steward.draft.policy;
-    return changed ? { neraChecked: false, ...saved, steward: { ...saved.steward, draft: { ...draft, moves } }, ghost: null } : { neraChecked: false, ...saved };
-  }
+  if (saved.steward && saved.stage === 'steward') return restoreSteward(saved);
   if (saved.steward && saved.result) return { neraChecked: false, ...saved, stage: 'end', charterRead: true };
   if (!['steward', 'review', 'end'].includes(saved.stage)) return { neraChecked: false, ...saved };
   // A 0.1 preview never committed any water. Keep completed charters and carry the

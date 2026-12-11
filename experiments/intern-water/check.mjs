@@ -254,6 +254,45 @@ test('legacy saves retain the storage key and resume before the first live shift
   assert.equal(s.primary(historic), null);
 });
 
+test('restoring a five-unit forecast trims the draft and refunds only the active forecast', () => {
+  const first = use(tune(build(checkpoint(), 'tank'), bankSide[0]), 'commit', 0);
+  const saved = tune(first, [2, 1, 2]);
+  saved.forecasts = 1;
+  saved.ghost = { ...s.currentShift(saved), sideGiven: [2, 1, 2], sideOver: 0, sideSpill: 0 };
+  assert.equal(s.commitIssue(saved), 'commitOver');
+
+  const restored = s.restore(JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual(restored.steward.committed, first.steward.committed);
+  assert.deepEqual(restored.steward.draft, { policy: 'main', valves: [2, 1, 1], moves: 3 });
+  assert.equal(restored.ghost, null);
+  assert.equal(restored.forecasts, 2);
+  assert.equal(s.canCommit(restored), true);
+  assert.equal(use(restored, 'commit', 1).steward.committed.length, 2);
+  assert.deepEqual(s.restore(restored), restored);
+});
+
+test('restoring caps each valve and the move count while preserving the starred allocation', () => {
+  const first = use(tune(build(checkpoint('boost'), 'cross'), boostSide[0]), 'commit', 0);
+  const saved = { ...first, forecasts: 1, steward: { ...first.steward,
+    draft: { policy: 'local', valves: [9, 3, 2], moves: 4 } } };
+  const restored = s.restore(saved);
+  assert.deepEqual(restored.steward.draft, { policy: 'local', valves: [2, 1, 0], moves: 3 });
+  assert.equal(restored.forecasts, 1);
+  assert.equal(s.canCommit(restored), true);
+});
+
+test('restoring invalidates a stale forecast even when its draft is still legal', () => {
+  const current = use(tune(build(checkpoint(), 'tank'), bankSide[0]), 'forecast');
+  const stale = { ...current, ghost: { ...current.ghost, sideSpill: current.ghost.sideSpill + 1 } };
+  const restored = s.restore(stale);
+  assert.deepEqual(restored.steward.draft, current.steward.draft);
+  assert.equal(restored.ghost, null);
+  assert.equal(restored.forecasts, s.FORECASTS);
+
+  const empty = use(build(checkpoint(), 'tank'), 'forecast');
+  assert.deepEqual(s.restore(empty), empty);
+});
+
 test('elapsed time and a save round trip preserve every pending choice and refill a spent cap', () => {
   const ready = checkpoint();
   const clone = JSON.parse(JSON.stringify(ready));
