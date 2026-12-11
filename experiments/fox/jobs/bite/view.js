@@ -1,3 +1,4 @@
+import { foxRig, hang, litBite, tent } from './c.js';
 import * as cast from '../../cast/index.js';
 import { clamp, smooth, falling } from './drops.js';
 import { backdrop, board, ink, cream, gold, rust, teal } from './tent.js';
@@ -56,18 +57,21 @@ function pose(g, w, h, lit, reduced) {
 
 // The mouth of the shared puppet opens to the left of its head hinge.
 // Keep that opening at (x, y), independent of the side the fox faces.
-function fox(c, g, p, h, lit, company, small) {
+function fox(c, g, p, h, lit, company, small, set) {
   const { x, y, r, dir, shut, roll, rock } = p;
   c.save();
   c.translate(x, y);
   c.scale(dir, 1);
   const pin = r * 0.97, grip = Math.min(h * 0.9 - y, 2.56 * r);
-  company.rod(c, pin, 0.84*r, 0.34*r, grip, r * 0.82);
-  company.rod(c, -0.31*r, 0.54*r, 0.19*r, grip, r * 0.41);
-  c.save();
-  c.rotate(rock);
-  company.fox(c, r * 0.11, r * 0.28, r, 1.15 * (1 - shut), lit);
-  c.restore();
+  if (set) foxRig(set, g, p, h, grip);
+  else {
+    company.rod(c, pin, 0.84*r, 0.34*r, grip, r * 0.82);
+    company.rod(c, -0.31*r, 0.54*r, 0.19*r, grip, r * 0.41);
+    c.save();
+    c.rotate(rock);
+    company.fox(c, r * 0.11, r * 0.28, r, 1.15 * (1 - shut), lit);
+    c.restore();
+  }
   if (!small) {
     if (roll > 0 && g.d.final) {
       glow(c, r * 1.43, r * 0.72, r * 0.9 * roll, '#ffbd62ae');
@@ -87,15 +91,15 @@ function fox(c, g, p, h, lit, company, small) {
       }
       star(c, 1.43*r, 0.72*r, r * 0.26 * roll * (1 - reveal), cream);
     }
-    if (g.copy) {
+    if (g.copy && !set) {
       line(c, 0.32*r, grip, 2.28*r, h - y, ink, r * 0.4);
     }
   }
-  company.hand(c, 0.25*r, grip, r * (g.copy ? 1.15 : 1.36), 0.07 + 0.17*shut, lit);
+  if (!set) company.hand(c, 0.25*r, grip, r * (g.copy ? 1.15 : 1.36), 0.07 + 0.17*shut, lit);
   c.restore();
 }
 
-function paper(c, g, p, lit, reduced, company, small) {
+function paper(c, g, p, lit, reduced, company, small, set) {
   const { mx, my, radius: r, roll, tear, since, dir, fall } = p;
   if (tear) {
     const k = reduced ? 5 : Math.min(32, since);
@@ -113,8 +117,12 @@ function paper(c, g, p, lit, reduced, company, small) {
   c.save();
   c.globalAlpha = 1 - roll;
   const size = r * (1 - 0.62 * roll);
-  if (!small) glow(c, mx, my, size * 2.05, '#fff8c6d1');
-  company.moon(c, mx, my, size, dir * (0.08 - 0.22 * fall + roll * 0.78), lit);
+  const angle = dir * (0.08 - 0.22 * fall + roll * 0.78);
+  if (set) set.paper('moon', 'moon', mx, my, size, .176 + .04 * (1 - fall), angle, { opacity: 1 - roll });
+  else {
+    if (!small) glow(c, mx, my, size * 2.05, '#fff8c6d1');
+    company.moon(c, mx, my, size, angle, lit);
+  }
   c.restore();
 }
 
@@ -135,16 +143,17 @@ function scraps(c, g, w, h, r, reduced) {
   }
 }
 
-function thread(c, g, w, h, p, lit, time) {
+function thread(c, g, w, h, p, lit, time, set) {
   const { d, t } = g;
   const scale = p.r * 0.46, side = d.from <= 0.5 ? 1 : -1;
   const loose = smooth((t - d.release) / 42);
   const x = d.from*w + side * (p.radius + scale * (1.2 + loose * 0.6));
   const y = d.top*h - scale * (0.24 + loose * 0.45);
-  line(c, x, h*0.08, x, y, '#4c2528a6', 1.4);
+  if (!set) line(c, x, h*0.08, x, y, '#4c2528a6', 1.4);
   if (t < d.release) {
     const tip = d.from*w;
-    line(c, tip, h*0.079, tip, d.top*h, ink, 1.6);
+    if (set) set.bar('moon thread', tip, h*.079, tip, d.top*h, 1.6, .166);
+    else line(c, tip, h*0.079, tip, d.top*h, ink, 1.6);
     const count = d.cue === 'double' ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const f = clamp((t - d.release + (count - i) * 36) / 36);
@@ -152,11 +161,14 @@ function thread(c, g, w, h, p, lit, time) {
       star(c, tip, mix(0.079, d.top, f) * h, scale * 0.19, gold);
     }
   }
+  const angle = -0.15 + 0.27 * smooth((t - d.release + 18) / 18);
+  const wing = Math.sin(time * 4.4) * 0.16;
+  if (set) return hang(set, h, x, y, side, scale, angle, wing);
   c.save();
   c.translate(x, y);
   c.scale(side, 1);
-  c.rotate(-0.15 + 0.27 * smooth((t - d.release + 18) / 18));
-  cast.bird(c, 0, 0, scale, Math.sin(time * 4.4) * 0.16, lit);
+  c.rotate(angle);
+  cast.bird(c, 0, 0, scale, wing, lit);
   c.restore();
 }
 
@@ -231,15 +243,16 @@ function lettering(c, g, p, w, h, standalone) {
   }
 }
 
-function scene(c, g, t, w, h, lit, reduced, standalone) {
+function scene(c, g, t, w, h, lit, reduced, standalone, frame) {
   const time = reduced ? 0 : t;
   const p = pose(g, w, h, lit, reduced);
   if (lit) {
     const x = w * 0.34 + p.r * 0.21 * Math.sin(time * 1.87);
     glow(c, x, h * 0.61, h * 0.55, '#fff4a176');
   }
-  board(c, g, w, h, p.r);
-  thread(c, g, w, h, p, lit, time);
+  if (frame) tent(frame, g, p, time, reduced);
+  else board(c, g, w, h, p.r);
+  thread(c, g, w, h, p, lit, time, frame?.set);
   scraps(c, g, w, h, p.r, reduced);
   if (g.t < g.d.hit) {
     for (let i = 1; i < 16; i++) {
@@ -259,8 +272,8 @@ function scene(c, g, t, w, h, lit, reduced, standalone) {
       oval(c, u, v, 3, 3, cream);
     }
   }
-  fox(c, g, p, h, lit, cast, false);
-  paper(c, g, p, lit, reduced, cast, false);
+  fox(c, g, p, h, lit, cast, false, frame?.set);
+  paper(c, g, p, lit, reduced, cast, false, frame?.set);
   if (p.roll > 0 && !reduced) {
     const v = clamp((g.t - g.lift) / 32);
     for (let i = 0; i < 7; i++) {
@@ -295,7 +308,12 @@ function scoreSound(sound) {
   };
 }
 
+export function mountC(canvas, { motion = 'full', sound = {}, standalone = false } = {}, createRenderer) {
+  return litBite(canvas, motion === 'reduced', standalone, scene, scoreSound(sound), createRenderer);
+}
+
 export function mount(canvas, { look = 'a', motion = 'full', sound = {}, standalone = false } = {}) {
+  if (look === 'c') return mountC(canvas, { motion, sound, standalone });
   const c = canvas.getContext('2d', { alpha: false });
   if (!c) throw Error('No canvas');
   const lit = look === 'b', reduced = motion === 'reduced';

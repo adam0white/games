@@ -90,6 +90,84 @@ export function composition(w, h, slip) {
   return { left, height, r: Math.min((w - left) * 0.063, height * 0.063) };
 }
 
+export function stagePose(state, t, w, fullHeight) {
+  const { g, title } = state;
+  const baseR = radius(w, fullHeight);
+  const card = !title && ['practice', 'score', 'end'].includes(g.phase);
+  const layout = card ? composition(w, fullHeight, state.slip) : null;
+  const left = layout?.left ?? 0, h = layout?.height ?? fullHeight;
+  const r = layout?.r ?? (g.copy && !title ? Math.min(baseR, w * 0.54 / (3.75 + Math.abs(g.current.path[g.current.peak][3]))) : baseR);
+  const p = pose(state, t, w, h, r, left);
+  p.candleX = p.review ? left + (w - left) * .18 : w * .54 - Math.min(w * .328, 6.5 * baseR);
+  p.candleY = p.review ? h * .818 : Math.min(.851 * h - 1.97 * baseR, .68 * h);
+  return { left, h, r, p };
+}
+
+export function destination(c, g, p, w, r) {
+  const target=g.set.gusts.find(v=>v.arrive>=g.t);
+  if (target && g.t>=target.start-45 && p.performing) {
+    const x=w*.54+target.window*r;
+    c.save();
+    c.strokeStyle='#546250a0'; c.lineWidth=2;
+    c.strokeRect(x-r*1.7,p.height-r*1.9,r*3.4,r*3.8);
+    star(c,x,p.height-r*1.9,r*.24,'#154c45');
+    c.restore();
+  }
+}
+
+export function dust(c, p, w, h, r) {
+  const { time } = p;
+  for (const [u, v, speed, size] of motes) {
+    const x = u * w + r * (0.4 * Math.sin(time * speed * 0.55 + v * 5) + 0.35 * p.air * size);
+    const y = h * (1 - (v + time * (speed + 0.25) * 0.021) % 1);
+    oval(c, x, y, 0.6 + size, 0.7 + size, '#ffffce96');
+  }
+}
+
+export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFace) {
+  const { time, marker } = p, gripY = .81 * h;
+  const contact = p.performing || p.review;
+  if (contact) {
+    if (moonFace) {
+      chalk(c, p, r);
+      moonFace();
+    } else {
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, w, h);
+      c.arc(p.mx, p.my, r, 0, tau);
+      c.clip('evenodd');
+      chalk(c, p, r);
+      c.restore();
+    }
+    if (!p.review) stream(c, p, r);
+    if (!g.step && !g.path.length) {
+      // A gust carries the outline away. The lower arrow brings
+      // the grip back in the opposite direction, before first input.
+      const sign = Math.sign(g.set.gusts[0].size);
+      const u = reduced ? 1 : ease((1-Math.cos(time*2.8))/2);
+      const aim = r*sign*(1.6+1.1*u);
+      c.save();
+      c.strokeStyle = '#713521a0';
+      c.lineWidth = 2;
+      c.setLineDash([6,4]);
+      c.beginPath();
+      c.arc(marker+aim,p.height,r,0,tau);
+      c.stroke();
+      c.restore();
+      stream(c,{...p, lean:sign, height:p.height-3.85*r},r);
+      stream(c,{...p, lean:-sign*1.25, height:gripY-r*3.35},r);
+    }
+    marks(c, p, r, g);
+  }
+  if (!title && g.copy && ['copy', 'drop'].includes(g.phase)) ghost(c, p, r, g, w, h, ghostFace);
+  const beatFrame = g.set.first + p.since;
+  const onBeat = p.performing ||
+    (!title && g.phase === 'drop' && p.elapsed < IMPACT && p.swing);
+  if (onBeat && g.step) count(c, w, h, r, g.set, beatFrame, reduced);
+  if (!title && g.phase === 'handoff') compare(c, w, h, g);
+}
+
 export function theatre(lit) {
   let canvas, c, backdrop, w, fullHeight, baseR, dpr, cx, cy, front;
   const sprites = new Map();
@@ -128,19 +206,13 @@ export function theatre(lit) {
   }
   function draw(state, t) {
     const { g, reduced, title } = state;
-    const card = !title && ['practice', 'score', 'end'].includes(g.phase);
-    const layout = card ? composition(w, fullHeight, state.slip) : null;
-    const left = layout?.left ?? 0, h = layout?.height ?? fullHeight;
-    const r = layout?.r ?? (g.copy && !title ? Math.min(baseR, w * 0.54 / (3.75 + Math.abs(g.current.path[g.current.peak][3]))) : baseR);
+    const { left, h, r, p } = stagePose(state, t, w, fullHeight);
     front = null;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!title && (g.phase === 'window' || g.phase === 'end')) {
       windowScene(c, w, fullHeight, g.phase === 'window' ? g.t : REVEAL, reduced, reduced ? 0 : t, g, left, h);
       return 0;
     }
-    const p = pose(state, t, w, h, r, left);
-    p.candleX = p.review ? left + (w - left) * 0.18 : cx;
-    p.candleY = p.review ? h * 0.818 : cy;
     const { time, marker, mouth, mx, my, jaw, transfer, echo, tap } = p;
     const flicker = reduced ? 0 : Math.sin(12 * time) + 0.66 * Math.sin(21 * time);
     const flameX = (p.lean * 0.78 + flicker * 0.135) * r, flameY = r * flicker * 0.13;
@@ -199,21 +271,9 @@ export function theatre(lit) {
           c.fillRect(x+r*(.4+j*1.45),y+r*.36,r*.7,r*.93);
         }
       }
-      const target=g.set.gusts.find(v=>v.arrive>=g.t);
-      if (target && g.t>=target.start-45 && p.performing) {
-        const x=w*.54+target.window*r;
-        c.save();
-        c.strokeStyle='#546250a0'; c.lineWidth=2;
-        c.strokeRect(x-r*1.7,p.height-r*1.9,r*3.4,r*3.8);
-        star(c,x,p.height-r*1.9,r*.24,'#154c45');
-        c.restore();
-      }
+      destination(c, g, p, w, r);
     }
-    if (!reduced) for (const [u, v, speed, size] of motes) {
-      const x = u * w + r * (0.4 * Math.sin(time * speed * 0.55 + v * 5) + 0.35 * p.air * size);
-      const y = h * (1 - (v + time * (speed + 0.25) * 0.021) % 1);
-      oval(c, x, y, 0.6 + size, 0.7 + size, '#ffffce96');
-    }
+    if (!reduced) dust(c, p, w, h, r);
     if (p.review) review(c, p, w - left, h, r, g.current, g.set);
     const gripX = w * 0.54 + p.hand * r;
     const gripY = 0.81 * h;
@@ -317,35 +377,7 @@ export function theatre(lit) {
       }
     }
     function annotations() {
-      if (contact) {
-        chalk(c, p, r);
-        moonFace();
-        if (!p.review) stream(c, p, r);
-        if (!g.step && !g.path.length) {
-          // A gust carries the outline away. The lower arrow brings
-          // the grip back in the opposite direction, before first input.
-          const sign = Math.sign(g.set.gusts[0].size);
-          const u = reduced ? 1 : ease((1-Math.cos(time*2.8))/2);
-          const aim = r*sign*(1.6+1.1*u);
-          c.save();
-          c.strokeStyle = '#713521a0';
-          c.lineWidth = 2;
-          c.setLineDash([6,4]);
-          c.beginPath();
-          c.arc(marker+aim,p.height,r,0,tau);
-          c.stroke();
-          c.restore();
-          stream(c,{...p, lean:sign, height:p.height-3.85*r},r);
-          stream(c,{...p, lean:-sign*1.25, height:gripY-r*3.35},r);
-        }
-        marks(c, p, r, g);
-      }
-      if (!title && g.copy && ['copy', 'drop'].includes(g.phase)) ghost(c, p, r, g, w, h);
-      const beatFrame = g.set.first + p.since;
-      const onBeat = p.performing ||
-        (!title && g.phase === 'drop' && p.elapsed < IMPACT && p.swing);
-      if (onBeat && g.step) count(c, w, h, r, g.set, beatFrame, reduced);
-      if (!title && g.phase === 'handoff') compare(c, w, h, g);
+      annotate(c, state, p, w, h, r, moonFace);
     }
     if (lit) front = () => { room(); annotations(); };
     else { room(); annotations(); }

@@ -34,16 +34,22 @@ export function bird(c, x, y, r, wing = 0, lit = false) {
   c.save();
   c.translate(x, y);
   c.scale(r / 100, r / 100);
+  birdBody(c);
+  c.rotate(wing);
+  birdWing(c, lit);
+  c.restore();
+}
+export function birdBody(c) {
   cut(
     c,
     'M-134 -18 L-81 -42 Q-63 -87 -18 -49 Q31 -10 119 -35 L81 -6 L116 7 Q29 78 -44 36 Q-73 19 -81 -9Z',
     '#20121b'
   );
   oval(c, -57, -32, 8, 8, '#ffc776');
-  c.rotate(wing);
+}
+export function birdWing(c, lit) {
   cut(c, 'M-8 -2 Q34 -103 94 -108 L75 -76 97 -83 Q59 -5 18 14Z', lit ? '#8e392c' : '#56222a');
   star(c, 26, -23, 9, '#efaa5c');
-  c.restore();
 }
 export function crowd(c, x, y, r, n, t = 0) {
   for (let i = 0; i < n; i++) {

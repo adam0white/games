@@ -6,7 +6,6 @@ import { drag } from '../kit/drag.js';
 import { playZoom } from '../kit/zoom.js';
 import { keyBoard } from '../kit/keys.js';
 import {
-  VERSION as version,
   create,
   view,
   restore,
@@ -25,7 +24,8 @@ import * as cast from './cast/index.js';
 import { house } from './house.js';
 import { makeSound } from './sound.js';
 import { words as W } from './text.js';
-const looks = { a: 1, b: 1 };
+const version = '0.2.1';
+const looks = { c: 1, a: 1, b: 1 };
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'),
   sheet = $('sheet');
@@ -34,7 +34,7 @@ const system = matchMedia('(prefers-reduced-motion: reduce)');
 const prefs = settings(
   'fox',
   {
-    look: { values: Object.keys(looks), def: 'a' },
+    look: { values: Object.keys(looks), def: 'c' },
     sound: { values: ['on', 'off'], def: 'on' },
     motion: { values: ['full', 'reduced'], live: true, def: () => (system.matches ? 'reduced' : 'full') },
     pace: { values: ['standard', 'gentler'], def: 'standard' },
@@ -101,6 +101,8 @@ let h = fresh(),
   saved = false;
 let canvas,
   renderer,
+  failedLook,
+  activeLook,
   houseMode = false,
   mounted = null,
   slip = null,
@@ -139,7 +141,7 @@ const keys = new Set();
 const event = (name, data = {}) => rec.event(name, data);
 function startRun() {
   if (running) return;
-  rec.start({ version, ...prefs.snapshot(), job: h.job, mode: h.mode });
+  rec.start({ version, ...prefs.snapshot(), activeLook, job: h.job, mode: h.mode });
   running = true;
   flushAway();
 }
@@ -358,23 +360,35 @@ function surface() {
 }
 function install() {
   renderer?.dispose();
+  renderer = null;
   canvas = document.createElement('canvas');
   stage.replaceChildren(canvas);
   mounted = surface();
   houseMode = mounted === house;
-  if (houseMode) renderer = house(canvas);
-  else {
-    try {
-      renderer = mounted.mount(canvas, { ...options, cast, sound: audio });
-    } catch (e) {
-      if (options.look === 'a') throw e;
-      fallback();
-    }
+  // A missing job view is local. A lost context disables that look for
+  // this visit. Neither failure changes the player's saved preference.
+  activeLook = options.look === failedLook || (options.look === 'c' && !houseMode && !mounted.mountC)
+    ? 'a' : options.look;
+  show('fallback', activeLook !== options.look);
+  canvas.dataset.look = activeLook;
+  const config = { ...options, look: activeLook, cast, sound: audio };
+  try {
+    renderer = houseMode ? house(canvas, config) : mounted.mount(canvas, config);
+  } catch (error) {
+    fallback(error);
   }
 }
-function fallback() {
-  show('fallback', true);
-  prefs.set('look', 'a');
+function fallback(error) {
+  if (activeLook === 'a') throw error;
+  failedLook = activeLook;
+  install();
+}
+function resizeView() {
+  try {
+    if (renderer.resize() === false && activeLook !== 'a') fallback();
+  } catch (error) {
+    fallback(error);
+  }
 }
 const redraw = prefs.panel($('choices'), {
   label: (id) => W[id],
@@ -383,8 +397,8 @@ const redraw = prefs.panel($('choices'), {
     options = prefs.snapshot();
     if (id === 'look' || id === 'motion') {
       $('change').dataset.motion = options.motion;
+      if (id === 'look') failedLook = null;
       install();
-      if (options.look === 'b') show('fallback', false);
     }
     if (id === 'sound') {
       if (options.sound === 'on') {
@@ -403,7 +417,7 @@ system.addEventListener('change', () => {
   draw();
 });
 addEventListener('resize', () => {
-  renderer.resize();
+  resizeView();
   measureSlip();
   draw();
 });
@@ -411,8 +425,17 @@ function measureSlip() {
   slip = $('card').hidden ? null : $('card').getBoundingClientRect?.();
 }
 function draw() {
+  try {
+    if (paint() !== false || activeLook === 'a') return;
+  } catch (error) {
+    if (activeLook === 'a') throw error;
+  }
+  fallback();
+  paint();
+}
+function paint() {
   if (houseMode) {
-    renderer.draw(s, ghost.view(), ticks / 60, options, moment, age, dragging, {
+    return renderer.draw(s, ghost.view(), ticks / 60, { ...options, look: activeLook }, moment, age, dragging, {
       job: ghostJob,
       thumb: roster.get(ghostJob).thumb,
       tape: ghostTape,
@@ -422,11 +445,8 @@ function draw() {
       available: companySize(),
       litRig: highlighted,
     });
-  } else if (
-    renderer.draw(title ? { ...g, title: true } : g, ticks / 60, slip) === false &&
-    options.look === 'b'
-  )
-    fallback();
+  }
+  return renderer.draw(title ? { ...g, title: true } : g, ticks / 60, slip);
 }
 function reveal(name) {
   if (h.unlocked.includes(name)) return;
@@ -1090,7 +1110,7 @@ function showScreen() {
   }
   measureSlip();
   if (mounted !== surface()) install();
-  else renderer.resize();
+  else resizeView();
   updateMeter(view(s));
   checkpoint();
 }

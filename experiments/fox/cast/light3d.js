@@ -1,0 +1,612 @@
+// A camera at the seat and another at the wick. Both frame the same rectangle
+// on z=0. Units are CSS pixels on that plane, +z towards the viewer.
+import { sprite } from './paper.js';
+import { wax } from './room.js';
+
+const T = await import('../../kitchen/vendor/r187/three.module.js').catch(() => null);
+
+function aim(camera, w, h, eye) {
+  camera.position.copy(eye);
+  camera.fov = (360 / Math.PI) * Math.atan(h / (2 * eye.z));
+  camera.near = eye.z * 0.03;
+  camera.far = eye.z * 2;
+  camera.setViewOffset(w, h, -eye.x, eye.y, w, h);
+  camera.updateMatrixWorld();
+}
+
+// Render only the cutouts from the wick. A finite flame has a footprint
+// proportional to gap / (light height - gap). Take five alpha samples in
+// that footprint, in the caster, never filter the image seen by the player.
+function silhouette(map) {
+  return new T.ShaderMaterial({
+    uniforms: { sheet: { value: map }, strength: { value: 1 }, pixel: { value: 1 } },
+    defines: map ? { SHEET: 1 } : {},
+    vertexShader: `
+      varying vec2 paperUV;
+      varying float spread;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.);
+        paperUV = uv;
+        spread = min(1.7, 5. * max(0., world.z) / max(1., cameraPosition.z - world.z));
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `
+      uniform sampler2D sheet;
+      uniform float strength, pixel;
+      varying vec2 paperUV;
+      varying float spread;
+      void main() {
+        float a = 1.;
+        #ifdef SHEET
+          vec2 dx = dFdx(paperUV) * spread * pixel;
+          vec2 dy = dFdy(paperUV) * spread * pixel;
+          a = texture2D(sheet, paperUV).a * .4 + .15 * (
+            texture2D(sheet, paperUV + dx).a + texture2D(sheet, paperUV - dx).a +
+            texture2D(sheet, paperUV + dy).a + texture2D(sheet, paperUV - dy).a);
+          if (a < .02) discard;
+        #endif
+        gl_FragColor = vec4(a * strength, 0., 0., 1.);
+      }`,
+  });
+}
+
+function linen(map, mask, projection) {
+  const material = new T.MeshLambertMaterial({ map });
+  material.onBeforeCompile = (s) => {
+    s.uniforms.fromFlame = { value: projection };
+    s.uniforms.occlusion = { value: mask };
+    s.vertexShader =
+      'uniform mat4 fromFlame; varying vec4 lightClip;\n' +
+      s.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+        #include <project_vertex>
+        lightClip = fromFlame * modelMatrix * vec4(transformed, 1.);
+      `
+      );
+    s.fragmentShader =
+      'uniform sampler2D occlusion; varying vec4 lightClip;\n' +
+      s.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        vec2 q = 0.5 + 0.5 * lightClip.xy / lightClip.w;
+        float shade = texture2D(occlusion, q).r;
+        outgoingLight *= mix(vec3(1.), vec3(.16, .12, .22), shade);
+        #include <opaque_fragment>
+      `
+      );
+  };
+  return material;
+}
+
+// A narrow darker cut face below the surface and amber light transmitted
+// through the exposed fibres. Derivatives keep the lip about a pixel wide.
+function paperStock(map, pale) {
+  const material = new T.MeshLambertMaterial({
+    map,
+    alphaTest: 0.38,
+    alphaToCoverage: !pale,
+    transparent: pale,
+    depthWrite: !pale,
+  });
+  material.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+      #include <map_fragment>
+      vec2 along = dFdx(vMapUv), up = dFdy(vMapUv);
+      vec4 lip = texture2D(map, vMapUv + 1.4 * up - along);
+      float fibres = 1. - min(texture2D(map, vMapUv - along).a,
+                               texture2D(map, vMapUv + up).a);
+      if (sampledDiffuseColor.a < .38 && lip.a > .5) {
+        diffuseColor = vec4(.23, .067, .025, lip.a * opacity);
+      } else {
+        float heat = clamp(1. - length(pointLights[0].position + vViewPosition) /
+          max(1., vViewPosition.z), 0., 1.);
+        diffuseColor.a *= 1. - .55 * fibres * heat;
+        totalEmissiveRadiance += vec3(.40, .128, .026) * fibres * (.4 + .6 * heat);
+      }
+    `
+    );
+  };
+  return material;
+}
+
+export function surface(w, h, draw) {
+  const sheet = document.createElement('canvas');
+  sheet.width = Math.ceil(w);
+  sheet.height = Math.ceil(h);
+  const c = sheet.getContext('2d');
+  if (!c) throw Error('Missing paper surface');
+  draw(c);
+  return sheet;
+}
+
+function texture(sheet) {
+  const map = new T.CanvasTexture(sheet);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+
+function curled({ x, y, w, h }, ax, ay) {
+  const geo = new T.PlaneGeometry(w, h, 12, 8);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) + x + w / 2 - ax;
+    const v = pos.getY(i) - y - h / 2 + ay;
+    pos.setXYZ(i, u, v, 0.00019 * u * u + 0.00009 * v * v);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function makeSet() {
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera();
+  const wick = new T.PerspectiveCamera();
+  wick.layers.set(1);
+  const lamp = new T.PointLight(0xffe0b3);
+  scene.add(lamp, new T.AmbientLight(0xfff4ff, 2.08));
+  const mask = new T.WebGLRenderTarget(1, 1);
+  const projection = new T.Matrix4();
+  const layers = new Map(),
+    prints = new Map();
+  const casters = [];
+  let w, h, d, distance;
+  const eye = new T.Vector3();
+
+  function begin(width, height, t) {
+    w = width;
+    h = height;
+    const extent = Math.max(w, h);
+    d = 1.55 * extent;
+    distance = extent * 0.49;
+    aim(camera, w, h, eye.set(0.024 * w * Math.sin(0.41 * t), 0.014 * h * Math.sin(0.31 * t), d));
+    for (const node of layers.values()) node.visible = false;
+    casters.length = 0;
+  }
+  // Fixed marks use the ray through a CSS pixel. Scenic pieces keep the
+  // same world anchor while the eye moves, giving depth-dependent parallax.
+  function anchor(x, y, z, lock) {
+    const k = 1 - z / d;
+    const p = new T.Vector3((x - w / 2) * k, (h / 2 - y) * k, z);
+    if (lock) {
+      p.x += (eye.x * z) / d;
+      p.y += (eye.y * z) / d;
+    }
+    return p;
+  }
+  function mark(x, y, gap) {
+    const ndc = anchor(x, y, distance * gap, true).project(camera);
+    return { x: ((ndc.x + 1) * w) / 2, y: ((1 - ndc.y) * h) / 2 };
+  }
+  function node(id, geometry, material, casts = false) {
+    let mesh = layers.get(id);
+    if (!mesh) {
+      mesh = new T.Mesh(geometry(), material());
+      mesh.name = id;
+      if (casts) {
+        mesh.layers.enable(1);
+        mesh.userData.mask = silhouette(mesh.material.map);
+      }
+      layers.set(id, mesh);
+      scene.add(mesh);
+    }
+    mesh.visible = true;
+    if (mesh.userData.mask) casters.push(mesh);
+    return mesh;
+  }
+  function print(name, draw) {
+    if (!prints.has(name)) {
+      const art = draw ? draw() : sprite(name, name === 'moon' ? 2 : 1.25, 0, true);
+      prints.set(name, { ...art, map: texture(art.sheet) });
+    }
+    return prints.get(name);
+  }
+  function paper(
+    id,
+    name,
+    x,
+    y,
+    r,
+    gap,
+    angle = 0,
+    { ax = 0, ay = 0, flip = 1, lock = true, casts = true, pale = false, opacity = 1, draw } = {}
+  ) {
+    const art = print(name, draw);
+    const mesh = node(
+      id,
+      () => curled(art, ax, ay),
+      () => paperStock(art.map, pale),
+      casts
+    );
+    const z = gap * distance;
+    const scale = (r * (1 - z / d)) / 100;
+    mesh.scale.set(flip * scale, scale, scale);
+    mesh.rotation.z = -angle * flip;
+    mesh.position.copy(anchor(x + (flip * ax * r) / 100, y + (ay * r) / 100, z, lock));
+    const fade = pale || opacity < 1;
+    if (mesh.material.transparent !== fade) {
+      mesh.material.transparent = fade;
+      mesh.material.depthWrite = !fade;
+      mesh.material.alphaToCoverage = !fade;
+      mesh.material.alphaTest = fade ? 0.01 : 0.38;
+      mesh.material.needsUpdate = true;
+    }
+    mesh.material.opacity = opacity;
+    if (pale) {
+      mesh.material.emissive.setHex(0xffe5a1);
+      mesh.material.emissiveIntensity = 0.39;
+      mesh.material.alphaTest = 0.04;
+    }
+    return mesh;
+  }
+  function bar(id, x, y, u, v, width, gap, color = 0x3b1820, casts = true, lock = true) {
+    const mesh = node(
+      id,
+      () => new T.CylinderGeometry(0.5, 0.5, 1, 8),
+      () => new T.MeshLambertMaterial({ color }),
+      casts
+    );
+    const z = gap * distance;
+    const k = 1 - z / d;
+    mesh.position.copy(anchor((x + u) / 2, (y + v) / 2, z, lock));
+    mesh.scale.set(width * k, Math.max(0.01, Math.hypot(u - x, v - y)) * k, width * k);
+    mesh.rotation.z = Math.atan2(u - x, v - y);
+    return mesh;
+  }
+  // Set dressing printed on card. Each id owns one map until resize.
+  function card(
+    id,
+    x,
+    y,
+    width,
+    height,
+    gap,
+    draw,
+    { lock = false, transparent = false, lit = true, casts = false } = {}
+  ) {
+    const mesh = node(
+      id,
+      () => new T.PlaneGeometry(),
+      () => {
+        const map = texture(draw());
+        const Material = lit ? T.MeshLambertMaterial : T.MeshBasicMaterial;
+        return new Material({
+          map,
+          transparent,
+          alphaTest: transparent ? 0.001 : 0.38,
+          depthWrite: !transparent,
+        });
+      },
+      casts
+    );
+    const z = gap * distance,
+      k = 1 - z / d;
+    mesh.position.copy(anchor(x + width / 2, y + height / 2, z, lock));
+    mesh.scale.set(width * k, height * k, 1);
+    return mesh;
+  }
+  // Small moving graphics sit on clear film between the paper and cloth.
+  function film(id, x, y, width, height, gap, pixels, draw, casts = false) {
+    const mesh = card(id, x, y, width, height, gap, () => surface(...pixels, () => {}), {
+      lock: true,
+      transparent: true,
+      casts,
+    });
+    const map = mesh.material.map;
+    map.generateMipmaps = false;
+    map.minFilter = T.LinearFilter;
+    const c = map.image.getContext('2d');
+    c.save();
+    c.setTransform(map.image.width / width, 0, 0, map.image.height / height, 0, 0);
+    c.clearRect(0, 0, width, height);
+    draw(c);
+    c.restore();
+    map.needsUpdate = true;
+    return mesh;
+  }
+  function cloth(x, y, width, height, draw, breeze, t) {
+    const mesh = node(
+      'linen',
+      () => new T.PlaneGeometry(1, 1, 56, 30),
+      () => linen(texture(draw()), mask.texture, projection)
+    );
+    mesh.position.copy(anchor(x + width / 2, y + height / 2, 0, true));
+    mesh.scale.set(width, height, 1);
+    const { position, uv } = mesh.geometry.attributes;
+    if (mesh.userData.breeze === breeze && mesh.userData.time === t) return mesh;
+    mesh.userData.breeze = breeze;
+    mesh.userData.time = t;
+    for (let i = 0; i < position.count; i++) {
+      const u = uv.getX(i),
+        v = uv.getY(i);
+      const tension = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+      const phase = 23 * u + 3 * v - t * 2.6;
+      const wave = Math.sin(phase) + 0.32 * Math.sin(2.1 * phase - 4 * v + t);
+      const crease = Math.sin(45 * u + 2 * v);
+      position.setZ(i, tension * Math.min(width, height) * (0.003 * crease + 0.009 * breeze * wave));
+    }
+    position.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
+    return mesh;
+  }
+  function light(x, y, radius, lean, t, power = 1) {
+    const flicker = 0.061 * Math.sin(12 * t) + 0.036 * Math.sin(21 * t);
+    const bend = lean * 0.96 + flicker * 0.54;
+    const length = 1.17 + flicker;
+    const z = distance;
+    const center = anchor(x + 0.44 * radius * bend, y - radius * length * 0.44, z, false);
+    lamp.position.copy(center);
+    lamp.intensity = (2.55 + flicker) * z * z * power;
+    aim(wick, w, h, center);
+    projection.multiplyMatrices(wick.projectionMatrix, wick.matrixWorldInverse);
+    return { bend, length };
+  }
+  function candle(x, y, r, lean, t, power = 1) {
+    const { bend, length } = light(x, y, r, lean, t, power);
+    const z = distance,
+      k = 1 - z / d;
+    card(
+      'saucer',
+      x - 1.6 * r,
+      y - 0.15 * r,
+      3.2 * r,
+      2.2 * r,
+      0.996,
+      () =>
+        surface(480, 330, (c) => {
+          c.translate(240, 22.5);
+          c.scale(1.5, 1.5);
+          wax(c);
+        }),
+      { lit: false }
+    );
+    const halo = card(
+      'aura',
+      x - r * 2.9,
+      y - r * 3.4,
+      r * 5.8,
+      r * 5.8,
+      1,
+      () =>
+        surface(192, 192, (c) => {
+          const glow = c.createRadialGradient(96, 96, 0, 96, 96, 96);
+          glow.addColorStop(0, '#fff490e5');
+          glow.addColorStop(0.24, '#ff9b37a8');
+          glow.addColorStop(0.57, '#ff64182d');
+          glow.addColorStop(1, '#ff480000');
+          c.fillStyle = glow;
+          c.fillRect(0, 0, 192, 192);
+        }),
+      { transparent: true, lit: false }
+    );
+    halo.material.blending = T.AdditiveBlending;
+    halo.material.opacity = length * 0.58;
+    // Pin the base to the wick. Only the upper rings lean.
+    for (const core of [false, true]) {
+      const shape = node(
+        core ? 'heart' : 'flame',
+        () => new T.PlaneGeometry(1, 1, 1, 16),
+        () => new T.MeshBasicMaterial({ color: core ? 0xfffee2 : 0xffad27 })
+      );
+      const { position, uv } = shape.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const v = uv.getY(i) * (core ? 0.77 : 1);
+        const breadth = 0.295 * Math.sin(Math.PI * v ** 0.64) * (core ? 0.65 : 1);
+        position.setXYZ(i, bend * v ** 1.55 + breadth * (2 * uv.getX(i) - 1), length * v, 0);
+      }
+      position.needsUpdate = true;
+      shape.position.copy(anchor(x, y, z, false));
+      shape.position.z += core ? 0.3 : 0;
+      shape.scale.setScalar(r * k);
+      shape.frustumCulled = false;
+    }
+  }
+
+  function cone(x, y, radius) {
+    const mesh = node(
+      'beam',
+      () => new T.ConeGeometry(1, 1, 32, 1, true),
+      () =>
+        new T.MeshBasicMaterial({
+          color: 0xffde92,
+          transparent: true,
+          opacity: 0.23,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        })
+    );
+    const end = anchor(x, y, 0, true);
+    const axis = lamp.position.clone().sub(end);
+    mesh.position.copy(end).lerp(lamp.position, 0.5);
+    mesh.scale.set(radius, axis.length(), radius);
+    mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), axis.normalize());
+  }
+  function render(engine, density) {
+    const width = Math.round(w * density),
+      height = Math.round(h * density);
+    mask.setSize(width, height);
+    for (const mesh of casters) {
+      const mat = mesh.userData.mask;
+      mat.uniforms.pixel.value = density;
+      mat.uniforms.strength.value = mesh.material.opacity;
+      mesh.userData.face = mesh.material;
+      mesh.material = mat;
+    }
+    try {
+      engine.setRenderTarget(mask);
+      engine.render(scene, wick);
+    } finally {
+      for (const mesh of casters) mesh.material = mesh.userData.face;
+      engine.setRenderTarget(null);
+    }
+    engine.render(scene, camera);
+  }
+  function clear() {
+    const maps = new Set();
+    for (const mesh of layers.values()) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      mesh.userData.mask?.dispose();
+      if (mesh.material.map) maps.add(mesh.material.map);
+      scene.remove(mesh);
+    }
+    layers.clear();
+    for (const map of maps) map.dispose();
+    prints.clear();
+    casters.length = 0;
+  }
+  return {
+    begin,
+    mark,
+    camera,
+    wick,
+    lamp,
+    scene,
+    mask,
+    projection,
+    layers,
+    paper,
+    bar,
+    cloth,
+    card,
+    film,
+    candle,
+    light,
+    cone,
+    render,
+    clear,
+    dispose() {
+      clear();
+      mask.dispose();
+    },
+  };
+}
+
+// Average frame spacing, including GPU backpressure. Ignore setup,
+// duplicate layout draws and background-tab gaps. Leave HUD density alone.
+export function frameBudget() {
+  let prior,
+    total = 0,
+    frames = 0,
+    tier = 0;
+  return {
+    sample(now, phone) {
+      const delta = now - prior;
+      prior = now;
+      if (!(delta >= 4 && delta < 1000)) return tier;
+      total += Math.min(100, delta);
+      if (++frames === 45) {
+        const limit = tier === 2 ? 34 : phone ? 31 : 18.5;
+        if (total / frames > limit) tier++;
+        total = frames = 0;
+      }
+      return tier;
+    },
+  };
+}
+
+export function reducedPower() {
+  return (
+    globalThis.navigator?.connection?.saveData === true ||
+    globalThis.matchMedia?.('(prefers-reduced-data: reduce), (update: slow)')?.matches === true
+  );
+}
+
+function webgl(canvas) {
+  if (!T || reducedPower()) throw Error('Light unavailable');
+  const config = { antialias: true, alpha: false, stencil: false, failIfMajorPerformanceCaveat: true };
+  const context = canvas.getContext('webgl2', config);
+  if (!context) throw Error('WebGL2 unavailable');
+  try {
+    return new T.WebGLRenderer({ ...config, canvas, context });
+  } catch (error) {
+    context.getExtension('WEBGL_lose_context')?.loseContext();
+    throw error;
+  }
+}
+
+// The front canvas carries only lettering and play marks. The host owns
+// input, the clock, and replacing the whole surface on a failed frame.
+export function lightView(canvas, paint, createRenderer = webgl) {
+  const engine = createRenderer(canvas);
+  const set = makeSet(),
+    budget = frameBudget();
+  const front = document.createElement('canvas');
+  let lost = false,
+    disposed = false,
+    w,
+    h,
+    hud,
+    density,
+    shadow,
+    tier;
+  const failed = () => {
+    lost = true;
+  };
+  engine.debug.onShaderError = failed;
+  engine.info.autoReset = false;
+  canvas.addEventListener('webglcontextlost', failed);
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    canvas.removeEventListener('webglcontextlost', failed);
+    front.remove();
+    set.dispose();
+    engine.dispose();
+    if (!engine.getContext().isContextLost()) engine.forceContextLoss();
+  }
+  function resize(level = tier || 0) {
+    if (lost || disposed) return false;
+    const width = Math.max(1, canvas.clientWidth),
+      height = Math.max(1, canvas.clientHeight);
+    const ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(2200000 / (width * height)));
+    if (width === w && height === h && ratio === hud && tier === level) return;
+    if (width !== w || height !== h || ratio !== hud) {
+      set.clear();
+      w = width;
+      h = height;
+      hud = ratio;
+      front.width = Math.round(w * hud);
+      front.height = Math.round(h * hud);
+    }
+    tier = level;
+    canvas.dataset.tier = String(tier);
+    const max = Math.sqrt([1650000, 1200000, 850000][level] / (w * h));
+    density = Math.min(hud, [2, 1.4, 1][level], Math.max(1, max));
+    shadow = density * [1, 0.82, 0.65][level];
+    engine.setSize(Math.round(w * density), Math.round(h * density), false);
+  }
+  try {
+    const c = front.getContext('2d');
+    if (!c) throw Error('Missing marks');
+    front.style.pointerEvents = 'none';
+    front.setAttribute('aria-hidden', 'true');
+    canvas.after(front);
+    resize();
+    return {
+      resize,
+      dispose,
+      draw(...args) {
+        if (lost || disposed || engine.getContext().isContextLost() || c.isContextLost?.()) return false;
+        const now = performance.now(),
+          next = budget.sample(now, w < 700);
+        if (next > 2) return false;
+        if (next !== tier) resize(next);
+        c.setTransform(front.width / w, 0, 0, front.height / h, 0, 0);
+        c.clearRect(0, 0, w, h);
+        engine.info.reset();
+        const show = paint({ set, c, w, h, hud, now }, ...args);
+        if (show !== false) set.render(engine, shadow);
+        const draws = engine.info.render?.calls;
+        if (draws !== undefined && canvas.dataset.draws !== String(draws))
+          canvas.dataset.draws = String(draws);
+        return !lost;
+      },
+    };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}

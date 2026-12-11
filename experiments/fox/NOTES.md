@@ -1,3 +1,45 @@
+# The Fox Ate the Moon · Paper in real light · 0.2.1 · 2026-12-11
+
+Adam accepts the look by playing with mouse and touch. The coordinator checks the browser, frame rates and release. GPT-6 built all the views, host changes and tests. Two GPT-6 reviewers inspected the host and the 3D scene read-only. The graphics reviewer also counted commands with a WebGL2 double. The test below repeats that check.
+
+## Choices for this build
+
+The owner's look brief of December 11 supersedes the provisional letters in PLAN.md §6. Keep the existing two looks. Put **Paper in real light** (c) first and make it the default. Keep **Cut paper** (a) and **Cast shadows** (b) selectable. Respect a saved choice. The kit settings row gives the long name a full row and leaves two 44 px buttons below it. Use the host build number 0.2.1 on the title and in the lab. Keep the simulation's 0.2.0 version, the v1 save and the existing scoring, sound, controls and event paths. The start record includes the selected settings and the active look at startup. No new storage, remote assets or dependencies.
+
+- [The set](cast/light3d.js) uses the kitchen's vendored Three.js r187. One perspective camera sees the room. A second sits at the point light in the flame. They frame the same rectangle at the cloth. Render the same curled cutouts, cylinders and threads from the wick into one offscreen silhouette texture. Project that mask onto the displaced vertices of a 56 × 30 linen grid. This avoids six point-light cube faces. Five alpha samples give a paper shadow a contact edge that expands by five times the gap divided by the remaining distance to the light, capped at 1.7 CSS px. The final image receives no blur. The rod silhouettes stay sharp.
+- Draw the cast once into unblurred grain textures. The paper curls out of plane. A narrow offset alpha sample gives the cut a dark edge. Light transmits through the outer fibres. Use an amber centre, indigo hems, running stitches, a wood edge and brass star weights. The flame has two bent meshes and a point light that follows the lit part. Its gameplay lean reads the same 18-tick forecast as the arrow. Full motion adds flicker, ripple and slight parallax. Reduced motion stops the camera and decorative movement while retaining the forecast, hand movement and knocks.
+- [Moon](jobs/moon/c.js) shares [the original poses and layout](jobs/moon/theatre.js). Put the moon and aiming ring on camera rays through the judged CSS coordinates. Keep the labels, countdown, arrows, gust flags, comparison trace and review on a separate input-transparent canvas. Clip the chalk behind the moon. The knocking fist and its sleeve are behind Nell. Cast both hanging weights with their threads. The player's replay runs on its source clock as a paler moon with the same dashed outline and error stars. The twelve-face window cutaway keeps the existing 2D illustration. The title uses a presentation clock for the light while the simulation is stopped.
+- [House](house.js) uses the same camera and light, an open cone from the lamp, a stretching screen, rollers, curtains and four rows of benches at distinct depths. Existing prop buttons retain their hit areas. The active job still supplies the small moving thumbnail on a transparent plane. Keep the tape, rig icons, celebration and bow on the overlay.
+- [Bird](jobs/bird/c.js) and [Bite](jobs/bite/c.js) share the [hinged bird](cast/bird3d.js) and the same paper factory. Use the jobs' own poses and sound cues. Draw the washing, perches and sliding rail on cropped transparent sheets behind the puppets. Retain the original instructional marks, torn fragments and pocket reveal. No edits to rules or CONTRACT.md.
+- [The host](main.js) accepts an optional `mountC` export. A job with only `mount` and `thumb` uses Cut paper for that job alone. An unavailable Three module, WebGL2 refusal, major performance caveat, reduced data or slow display signal, failed shader, lost context or persistent slow frames selects Cut paper for this visit. A browser has no universal low-power signal. Check data saver and the reduced-data and slow-update media queries, then measure actual frame spacing. The fallback replaces the canvas inside the same pointer-capturing stage. Keep the preferred look saved. Selecting a different look and returning to Paper in real light retries it. Reload also retries it.
+
+## Rendering budget and evidence
+
+**Budget of 80 WebGL draws per frame across both passes.** Cap device pixel ratio at 2. Keep the marks at their own resolution. Average 45 frame intervals per step, ignoring duplicate draws and long gaps. Above 18.5 ms on desktop or 31 ms on a narrow screen, reduce the scene pixel budget from 1.65 million to 1.2 million and then 0.85 million, retaining at least one scene pixel per CSS pixel at the target sizes. Shadow resolution follows at 100%, 82% and 65% per axis. Above 34 ms in the lowest tier, switch to Cut paper. Inspect `#stage canvas:first-child` for `data-look`, and in c for `data-tier` and `data-draws`.
+
+| Frame | Draws | Evidence |
+| --- | ---: | --- |
+| Title | 19 | r187 renderer with WebGL2 command double |
+| Moon take at tick 90 | 46 | Same, seed 12 at 1222 × 883 |
+| Moon production at tick 90 with five pupils forced on | 77 | Same, stress case including roofs |
+| House with four full benches and four extra wicks | 36 | Visible mesh submissions before frustum culling |
+| Bird and Bite | 27 and 32 | Peak sampled mesh submissions across the five modes |
+
+Run `node experiments/fox/light-check.mjs` from the repository root. [The check](light-check.mjs) also runs under `node experiments/fox/check.mjs`. Compare the centre vertex after the real model, view and projection transforms and the projected overlay arc with the original Cut paper draw commands. Ten states per size cover learning, take, moving windows, trick and copy. An injected 3 px shift fails the 2 px bound.
+
+| CSS size | Maximum moon error | Maximum ring error |
+| --- | ---: | ---: |
+| 1222 × 883 | 1.28e-13 px or less | 1.28e-13 px or less |
+| 414 × 725 | 6.36e-14 px or less | 5.69e-14 px or less |
+
+Node 26.12.0 exercised the cast drawing commands, wind lead, shadow motion, stopped camera, cloth geometry, ghost, swallow, all five target sizes, map reuse, disposal, preference retention and all three jobs in all five modes. Bird and Bite emitted the same sound commands as a at sampled ticks. Loss by event, polled context, shader callback and thrown draw each kept the interrupted hold at tick 58. The WebGL2 double counts commands and inspects expanded shader source. It stubs compilation, linking and reflection. Canvas doubles record commands only.
+
+The Fox `check.mjs`, `bots.mjs`, three `contract.mjs` runs, Bird and Bite checks and Bite demo check passed. The headers match Intern byte for byte. The three negative controls failed both take and production for each job. The careful and sloppy take scores were 0.956 and 0.450 for Moon, 0.958 and 0.217 for Bird, and 0.981 and 0.202 for Bite.
+
+**Coordinator checks still open.** On the staging build check the first scene, actual shader compilation, contact shadows, ring and text contrast, hand placement and sound. Check switchover between c, a and b and actual WebGL context loss during a drag. Verify the replay, upgrades and a reload. Measure sustained 60 fps at 1222 × 883 on a mid-range laptop and 30+ at 414 × 725 on a phone. Include 1280 × 720, 320 × 568 and 390 × 844 in the input and layout checks. No browser, live recording or human play was available to this builder.
+
+---
+
 # The Fox Ate the Moon · host 0.2.0 · 2026-12-11
 
 Adam accepts the feel through play. The coordinator handles integration, browser checks and release. GPT-6 wrote the host changes, Moon port and tests. Two GPT-6 agents ran read-only baseline, economy, input and recovery probes. Bird and Bite belong to their separate builders. No changes to their directories, the public contract or take.js.

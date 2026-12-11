@@ -1,3 +1,4 @@
+import { litBird, moonRig } from './c.js';
 import * as cast from '../../cast/index.js';
 import { clamp, mix, gates } from './flight.js';
 import { words as W, prompt } from './text.js';
@@ -156,9 +157,9 @@ function puppet(c, x, y, r, g, p, lit, actors) {
   c.restore();
 }
 
-function hand(c, x, y, r, lit, g) {
-  cast.rod(c, x, y, x, y - 2.7 * r, r);
-  cast.hand(c, x, y - 0.88 * r, (g.copy ? 0.76 : 0.96) * r, g.copy ? -1.76 : -1.32, lit);
+function hand(c, x, y, r, lit, g, rig) {
+  if (!rig) cast.rod(c, x, y, x, y - 2.7 * r, r);
+  if (!rig) cast.hand(c, x, y - 0.88 * r, (g.copy ? 0.76 : 0.96) * r, g.copy ? -1.76 : -1.32, lit);
   oval(c, x, y, r * 0.24, r * 0.24, ink);
   star(c, x, y, r * 0.21, gold);
   const recent = g.feedback && g.tickCount - g.feedback.tick < 61;
@@ -200,7 +201,7 @@ function guideMarks(c, g, X, rail, r) {
   }
 }
 
-function drawScene(c, bg, w, h, r, lit, reduced, g, time) {
+function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   const { f, t } = g;
   const X = (x) => w * x;
   const rail = h * 0.225,
@@ -209,7 +210,8 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time) {
     by = (g.height - g.rise) * h;
   const p = pose(g, reduced);
   const end = g.phase === 'end';
-  c.drawImage(bg, 0, 0, w, h);
+  if (rig) rig.actors(p);
+  else c.drawImage(bg, 0, 0, w, h);
   c.save();
   c.lineCap = 'round';
   if (lit) {
@@ -223,21 +225,25 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time) {
       oval(c, x, y, 0.6 + (i % 2), 0.85 + (i % 2), '#fffbd497');
     }
   }
-  const progress = clamp((t - f.beat) / f.beat);
-  perch(c, X(f.from), f.y * h, r, -f.sign, false);
-  if (g.next && t > f.land - 36) {
-    c.save();
-    c.globalAlpha = 0.65;
-    star(c, X(g.next.to), g.next.endY * h + 0.55 * r, r * 0.39, teal);
-    if (g.next.gate && g.seated) {
-      c.globalAlpha = 0.32;
-      for (const gate of gates(g.next, 0))
-        washing(c, X(gate.x), gate.y * h, gate.half * h, r, h, lit, reduced, time);
+  function course(c) {
+    const progress = clamp((t - f.beat) / f.beat);
+    perch(c, X(f.from), f.y * h, r, -f.sign, false);
+    if (g.next && t > f.land - 36) {
+      c.save();
+      c.globalAlpha = 0.65;
+      star(c, X(g.next.to), g.next.endY * h + 0.55 * r, r * 0.39, teal);
+      if (g.next.gate && g.seated) {
+        c.globalAlpha = 0.32;
+        for (const gate of gates(g.next, 0))
+          washing(c, X(gate.x), gate.y * h, gate.half * h, r, h, lit, reduced, time);
+      }
+      c.restore();
     }
-    c.restore();
+    perch(c, X(f.to), f.endY * h, r, f.sign, true, g.seated, progress);
+    for (const gate of g.gates) washing(c, X(gate.x), gate.y * h, gate.half * h, r, h, lit, reduced, time);
   }
-  perch(c, X(f.to), f.endY * h, r, f.sign, true, g.seated, progress);
-  for (const gate of g.gates) washing(c, X(gate.x), gate.y * h, gate.half * h, r, h, lit, reduced, time);
+  if (rig) rig.scenery(course);
+  else course(c);
   if (f.peck || g.copy) {
     const home = g.copy && g.i === g.count - 1;
     const follow = home ? fade((t - f.beat - 16) / 89) : 0;
@@ -248,11 +254,12 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time) {
       (reduced ? 0 : r * Math.sin(Math.PI * follow));
     const size = r * (0.84 - drop * 0.36);
     const hx = mx - f.sign * r * 1.1;
-    cast.rod(c, mx, my, hx, 0.86 * h, r * 0.65);
-    cast.hand(c, hx, 0.826 * h, r * 0.78, 1.43, lit);
+    if (rig) moonRig(rig.set, mx, my, hx, h, r, size, g.air * 4 + p.peck * .15);
+    else cast.rod(c, mx, my, hx, 0.86 * h, r * 0.65);
+    if (!rig) cast.hand(c, hx, 0.826 * h, r * 0.78, 1.43, lit);
     const light = 1 - clamp(Math.abs(f.beat - t) / 18);
-    halo(c, mx, my, size * (2.16 + (reduced ? 0 : light)), light > 0.4 ? '#fffdea' : '#fffbc1ce');
-    cast.moon(c, mx, my, size, g.air * 4 + p.peck * 0.15, lit);
+    if (!rig) halo(c, mx, my, size * (2.16 + (reduced ? 0 : light)), light > 0.4 ? '#fffdea' : '#fffbc1ce');
+    if (!rig) cast.moon(c, mx, my, size, g.air * 4 + p.peck * 0.15, lit);
     if (!g.struck && !g.copy && t <= f.beat + (g.mode === 'learn' || g.pace === 'gentler' ? 58 : 48)) {
       const d = clamp((f.beat - t) / 92);
       ring(c, mx, my, size * (1.06 + 0.82 * d), cream, 5);
@@ -283,7 +290,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time) {
   }
 
   line(c, w * 0.095, rail, w * 0.905, rail, '#632d2c87', 1.4);
-  line(c, rx, rail, bx, by, ink, Math.max(1.45, r * 0.044));
+  if (!rig) line(c, rx, rail, bx, by, ink, Math.max(1.45, r * 0.044));
   if (g.stored || (g.swing > 0.5 && g.keep && t > f.land)) {
     line(c, rx + 2, rail, bx + 2, by, '#fffaaf', 2);
     for (let i = 1; i < 4; i++) star(c, mix(rx, bx, i / 4), mix(rail, by, i / 4), r * 0.12, gold);
@@ -310,14 +317,16 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time) {
     }
     c.restore();
   }
-  puppet(c, bx, by - (size - r) * 0.5, size, g, p, lit, cast);
-  hand(c, rx, rail, r, lit, g);
+  if (!rig) puppet(c, bx, by - (size - r) * 0.5, size, g, p, lit, cast);
+  hand(c, rx, rail, r, lit, g, rig);
   if (!g.copy && !end) guideMarks(c, g, X, rail, r);
 
-  const unit = Math.min(w / 29, h * 0.042);
-  for (let i = 0; i < 3; i++) cast.crowd(c, w * (0.17 + 0.29 * i) - unit * 2, h * 0.817, unit, 4, time + i);
-  cast.nell(c, 0.963 * w, 0.724 * h, r * 0.98, -0.045, lit);
-  cast.lamp(c, 0.074 * w, 0.785 * h, 0.58 * r, g.air * 6, time, reduced);
+  if (!rig) {
+    const unit = Math.min(w / 29, h * 0.042);
+    for (let i = 0; i < 3; i++) cast.crowd(c, w * (0.17 + 0.29 * i) - unit * 2, h * 0.817, unit, 4, time + i);
+    cast.nell(c, 0.963 * w, 0.724 * h, r * 0.98, -0.045, lit);
+    cast.lamp(c, 0.074 * w, 0.785 * h, 0.58 * r, g.air * 6, time, reduced);
+  }
 
   const small = clamp(r * 0.38, 12, 18),
     mid = clamp(r * 0.54, 15, 23);
@@ -346,12 +355,39 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time) {
   c.restore();
 }
 
+function scoreSound(sound) {
+  let signal;
+  return (g) => {
+    if (
+      g.phase !== 'ready' &&
+      g.phase !== 'end' &&
+      g.signal &&
+      signal !== g.signal &&
+      g.tickCount - g.signal.tick < 10
+    ) {
+      signal = g.signal;
+      if (signal.kind === 'lead') sound.note?.(0);
+      if (signal.kind === 'beat') sound.knock?.(false);
+      if (signal.kind === 'peck') sound.knock?.(true);
+      if (signal.kind === 'land') sound.note?.(signal.value);
+      if (signal.kind === 'miss') sound.paper?.();
+      if (signal.kind === 'burst') sound.echo?.();
+    }
+  };
+}
+
+export function mountC(canvas, { sound = {}, motion = 'full' } = {}, createRenderer) {
+  return litBird(canvas, motion === 'reduced', drawScene, square, scoreSound(sound), createRenderer);
+}
+
 export function mount(canvas, { look = 'a', sound = {}, motion = 'full' } = {}) {
+  if (look === 'c') return mountC(canvas, { motion, sound });
+  const cues = scoreSound(sound);
   const lit = look === 'b',
     reduced = motion === 'reduced';
   const c = canvas.getContext('2d', { alpha: false });
   if (!c) throw Error('Canvas unavailable');
-  let w, h, dpr, r, bg, signal;
+  let w, h, dpr, r, bg;
   function resize() {
     w = Math.max(1, canvas.clientWidth);
     h = Math.max(1, canvas.clientHeight);
@@ -371,21 +407,7 @@ export function mount(canvas, { look = 'a', sound = {}, motion = 'full' } = {}) 
       if (!bg || c.isContextLost?.()) return false;
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawScene(c, bg, w, h, r, lit, reduced, g, reduced ? 0 : t);
-      if (
-        g.phase !== 'ready' &&
-        g.phase !== 'end' &&
-        g.signal &&
-        signal !== g.signal &&
-        g.tickCount - g.signal.tick < 10
-      ) {
-        signal = g.signal;
-        if (signal.kind === 'lead') sound.note?.(0);
-        if (signal.kind === 'beat') sound.knock?.(false);
-        if (signal.kind === 'peck') sound.knock?.(true);
-        if (signal.kind === 'land') sound.note?.(signal.value);
-        if (signal.kind === 'miss') sound.paper?.();
-        if (signal.kind === 'burst') sound.echo?.();
-      }
+      cues(g);
       return true;
     },
     dispose() {

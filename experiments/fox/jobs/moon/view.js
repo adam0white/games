@@ -1,9 +1,12 @@
+import { mountC } from './c.js';
+export { mountC };
 import * as A from './a.js';
 import * as B from './b.js';
 import * as company from '../../cast/index.js';
 import { clamp, windowAt } from './lesson.js';
 
 export function mount(canvas, { look = 'a', motion = 'full' } = {}) {
+  if (look === 'c') return mountC(canvas, { motion });
   const painter = look === 'b' ? B : A;
   try {
     if (painter.init(canvas) === false) throw Error('No projection');

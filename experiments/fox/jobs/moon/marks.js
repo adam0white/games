@@ -95,7 +95,7 @@ export function swing(set, t) {
   return { travel, impact: clamp(1 - delta / 10), interval };
 }
 
-export function fist(c, p, w, h, r, reduced) {
+export function fist(c, p, w, h, r, reduced, raise) {
   const { travel, impact } = p.swing;
   const d = Math.max(16, 0.72 * r);
   const lift = reduced ? 1 - impact : travel;
@@ -103,11 +103,26 @@ export function fist(c, p, w, h, r, reduced) {
   const y = h * 0.058 + d * 0.73 + (reduced ? lift * d * 0.45 : lift * h * 0.119);
   c.save();
   c.lineCap = 'round';
-  line(c, w + d * 0.5, h * 0.69, x + d * 1.1, y + 1.84 * d, ink, 1.21 * d);
-  line(c, w + d * 0.32, h * 0.69, x + d * 0.94, y + 1.84 * d, '#64232a', 0.64 * d);
+  if (raise) raise(x, y, d, -0.31 - 0.23 * lift);
+  else {
+    line(c, w + d * 0.5, h * 0.69, x + d * 1.1, y + 1.84 * d, ink, 1.21 * d);
+    line(c, w + d * 0.32, h * 0.69, x + d * 0.94, y + 1.84 * d, '#64232a', 0.64 * d);
+  }
   c.translate(x, y);
   c.rotate(-0.31 - 0.23 * lift);
   c.scale(d / 100, d / 100);
+  if (!raise) knuckles(c);
+  if (impact > 0) {
+    c.globalAlpha = impact;
+    for (const a of [-2.97, -2.54, -2.19, -0.7, -0.25]) {
+      const u = Math.cos(a), v = Math.sin(a);
+      line(c, 104 * u, 98 * v, 183 * u, 169 * v, '#fffce0', 11);
+    }
+  }
+  c.restore();
+}
+
+export function knuckles(c) {
   cut(c, 'M-55 40 Q-83 9 -71 -28 Q-63 -48 -42 -42 Q-29 -73 -3 -58 Q17 -75 35 -56 Q65 -67 76 -42 L86 36 69 80 66 113 -43 111 -39 75Z', '#221420', ink, 5);
   for (let j = 0; j < 3; j++) {
     const a = j * 38 - 41;
@@ -118,14 +133,6 @@ export function fist(c, p, w, h, r, reduced) {
   cut(c, 'M-65 89 L87 79 99 142 -61 151Z', '#aa3920', ink, 5);
   line(c, -51, 135, 85, 128, '#f6b85d', 5);
   star(c, 15, 109, 20, ivory);
-  if (impact > 0) {
-    c.globalAlpha = impact;
-    for (const a of [-2.97, -2.54, -2.19, -0.7, -0.25]) {
-      const u = Math.cos(a), v = Math.sin(a);
-      line(c, 104 * u, 98 * v, 183 * u, 169 * v, '#fffce0', 11);
-    }
-  }
-  c.restore();
 }
 
 export function count(c, w, h, r, set, frame, reduced) {
@@ -250,7 +257,7 @@ export function compare(c, w, h, g) {
 
 // The dashed moon runs on the player's clock, one moon-width to
 // the left. Two stars stay pinned long enough to see a one-frame slip.
-export function ghost(c, p, r, g, w, h) {
+export function ghost(c, p, r, g, w, h, ghostFace) {
   const { path, peak } = g.current;
   const slip = path[peak][3], marked = markedSlip(g);
   const font = clamp(h * 0.025, 14, 21);
@@ -264,13 +271,14 @@ export function ghost(c, p, r, g, w, h) {
   if (!p.falling || marked) {
     const t = p.falling ? peak : Math.round(sourceTick(g.current, g.set, g.t));
     const x = origin + r * path[t][3];
-    oval(c, x, y, r, r, '#fffcda83');
+    if (ghostFace) ghostFace(x, y, r, path[t][3]);
+    else oval(c, x, y, r, r, '#fffcda83');
     arc(c, x, y, r, ink, 4);
     c.setLineDash([7, 4]);
     arc(c, x, y, r, '#ffedba', 2.5);
     c.setLineDash([]);
     if (!marked) {
-      label(c, W.you, x, y, Math.min(font, r * 0.72), ink);
+      label(c, W.you, x, ghostFace ? y - 1.38 * r : y, Math.min(font, r * 0.72), ink);
       const v = y - r * 1.42;
       c.fillStyle = ink;
       c.fillRect(p.mx - 1.3 * font, v - font * 0.68, font * 2.6, font * 1.36);

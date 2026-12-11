@@ -572,4 +572,5 @@ await checkJob('moon');
   console.log('PASS pointer capture, cancellation, look fallback, restart, reload and recovery');
 }
 await import('./host-check.mjs');
+await import('./light-check.mjs');
 console.log(passed + ' rule checks plus contract, page recovery and cold-play regressions passed');
