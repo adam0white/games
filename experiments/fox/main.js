@@ -5,12 +5,22 @@ import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
 import { drag } from '../kit/drag.js';
 import { playZoom } from '../kit/zoom.js';
 import { keyBoard } from '../kit/keys.js';
-import { VERSION as version, create, view, restore, offline, step, act } from './sim.js';
+import {
+  VERSION as version,
+  create,
+  view,
+  restore,
+  offline,
+  step,
+  act,
+  firstStreak,
+  answersPerPoint,
+} from './sim.js';
 import { quality, validate } from './take.js';
-import { HZ, IMPACT, LIMIT, habit, clamp, echoedAt } from './jobs/moon/lesson.js';
+import { HZ, IMPACT, LIMIT, habit, clamp, echoedAt, skipTo, markedSlip } from './jobs/moon/lesson.js';
 import { radius } from './jobs/moon/theatre.js';
 import * as moon from './jobs/moon/rules.js';
-import { mount } from './jobs/moon/view.js';
+import { roster, companySize, list } from './jobs/index.js';
 import * as cast from './cast/index.js';
 import { house } from './house.js';
 import { makeSound } from './sound.js';
@@ -56,13 +66,21 @@ if (Object.hasOwn(looks, requested)) prefs.set('look', requested);
 let options = prefs.snapshot();
 const audio = makeSound(() => options.sound === 'on');
 
+// Moon retains its v1 top-level library. Job-local ids can repeat.
+const blankRole = () => ({ n: 0, library: {}, best: { take: 0, trick: 0, production: 0 } });
+function configure(company) {
+  company.solo = companySize() === 1;
+  company.pair = companySize() === 2;
+  return company;
+}
 function fresh() {
   return {
     v: 1,
-    company: create(12, true),
-    n: 0,
-    library: {},
-    best: { take: 0, trick: 0, production: 0 },
+    company: configure(create(12)),
+    job: 1,
+    roles: {},
+    shows: 0,
+    ...blankRole(),
     screen: 'play',
     mode: 'learn',
     selected: 0,
@@ -84,6 +102,16 @@ let h = fresh(),
 let canvas,
   renderer,
   houseMode = false,
+  mounted = null,
+  slip = null,
+  highlighted = '',
+  gain = 0,
+  heard = {},
+  bought = '',
+  point = { x: 0.5, y: 0.5 },
+  pendingKey,
+  blurred = false,
+  ghostAge = 0,
   ghost = null,
   moment = '',
   age = 0,
@@ -111,74 +139,137 @@ const keys = new Set();
 const event = (name, data = {}) => rec.event(name, data);
 function startRun() {
   if (running) return;
-  rec.start({ version, ...prefs.snapshot(), job: 1, mode: h.mode });
+  rec.start({ version, ...prefs.snapshot(), job: h.job, mode: h.mode });
   running = true;
   flushAway();
 }
 function endRun(reason) {
   if (!running) return;
-  const data = { job: 1, reason, sets: h.n, schools: s.schools, record: s.jobs[0].rehearsal.record };
+  const data = { job: h.job, reason, sets: h.shows, schools: s.schools, record: jobState().rehearsal.record };
   event('end', data);
   rec.end(reason, data);
   running = false;
 }
-const selectedTake = () => h.library[s.jobs[0].take?.id];
+const role = (n = h.job, run = h) => (n === 1 ? run : (run.roles[n] ??= blankRole()));
+const jobState = (n = h.job) => s.jobs[n - 1];
+const current = () => roster.get(h.job);
+const selectedTake = (n = h.job) => role(n).library[jobState(n).take?.id];
+function inherit(n = h.job, run = h) {
+  const prior = {};
+  for (let i = 1; i < n; i++) prior[list[i - 1]] = role(i, run).library[run.company.jobs[i - 1].take.id];
+  return prior;
+}
+function updateMoon(raw, state) {
+  const run = raw.run,
+    j = state.jobs[0];
+  for (const t of j.takes) {
+    const take = (run.library[t.id] = moon.rescore(run.library[t.id]));
+    t.parts = Object.values(take.parts);
+    t.quality = quality(take.parts);
+    j.best = Math.max(j.best, t.quality);
+    run.best.take = Math.max(run.best.take, moon.unpack(take).score);
+    if (j.take?.id === t.id) j.take = t;
+    if (j.last?.id === t.id) j.last = t;
+  }
+  if (run.copy) run.copy = moon.rescore(run.copy);
+  if (raw.scene?.top) raw.scene.top = moon.rescore(raw.scene.top);
+  if (raw.result?.take) raw.result.take = moon.rescore(raw.result.take);
+}
 function recover(raw) {
   if (!raw) return;
   try {
-    const a = raw.run,
-      state = restore(a.company);
+    const a = raw.run;
+    const state = restore(a.company);
+    if (a.company.version === '0.1.0') updateMoon(raw, state);
+    a.job ??= 1;
+    a.roles ??= {};
+    a.shows ??= a.n;
+    if (!(a.openingRate >= 0 && a.openingRate <= Number.MAX_SAFE_INTEGER && Number.isFinite(a.openingRate)))
+      a.openingRate = 0;
+    if (a.job > companySize() && state.completed) {
+      a.screen = 'house';
+      a.job = 1;
+      a.teaching = false;
+    }
+    if (
+      a.change &&
+      !['before', 'after', 'factor', 'points', 'burst'].every((k) => Number.isFinite(a.change[k]))
+    )
+      a.change = null;
+    const job = roster.get(a.job);
     if (
       a.v !== 1 ||
-      !state.solo ||
+      !job ||
       state.completed !== a.company.completed ||
       !Number.isFinite(raw.at) ||
       !Array.isArray(a.unlocked) ||
       !Array.isArray(a.assignments) ||
-      !a.library ||
-      !a.best ||
-      !Number.isSafeInteger(a.n) ||
+      !Number.isSafeInteger(a.shows) ||
+      a.shows < 0 ||
       !['play', 'house', 'replay', 'result'].includes(a.screen) ||
-      !['take', 'learn', 'production', 'trick'].includes(a.mode)
-    )
-      throw Error();
-    for (const t of state.jobs[0].takes) moon.unpack(a.library[t.id]);
-    if (
-      state.completed > 1 ||
-      a.n < 0 ||
-      !['take', 'trick', 'production'].every((k) => Number.isFinite(a.best[k])) ||
+      !['take', 'learn', 'production', 'trick'].includes(a.mode) ||
       a.assignments.length > state.apprentices ||
       !a.assignments.every((x) => x === null || props.includes(x)) ||
-      (state.completed && (!a.unlocked.includes('copy') || !a.unlocked.includes('knock'))) ||
-      (!state.completed && (['house', 'result'].includes(a.screen) || ['production', 'trick'].includes(a.mode)))
+      a.job > Math.min(state.job, state.completed + 1) ||
+      (!state.completed &&
+        (['house', 'result'].includes(a.screen) || ['production', 'trick'].includes(a.mode))) ||
+      (a.screen === 'replay' && (a.job !== 1 || a.mode !== 'take')) ||
+      (['production', 'trick'].includes(a.mode) && a.job > state.completed) ||
+      (state.completed && !a.unlocked.includes('knock')) ||
+      (a.screen === 'house' && a.job > state.completed)
     )
       throw Error();
+    for (let n = 1; n <= Math.max(a.job, state.completed); n++) {
+      const book = role(n, a);
+      if (
+        !book.library ||
+        !Number.isSafeInteger(book.n) ||
+        book.n < 0 ||
+        !['take', 'production', 'trick'].every((k) => Number.isFinite(book.best[k]))
+      )
+        throw Error();
+      for (const t of state.jobs[n - 1].takes) {
+        const motion = book.library[t.id];
+        if (!validate(motion) || motion.job !== list[n - 1]) throw Error();
+        if (n === 1) moon.unpack(motion);
+        else roster.get(n)?.replay(motion, book.sets?.[t.id] ?? roster.get(n).sets(motion.seed, 1));
+      }
+    }
     if (a.screen === 'play') {
-      if (raw.scene?.mode !== a.mode) throw Error();
-      sim = moon.create({ ...raw.scene, checkpoint: raw.scene });
+      if (!raw.scene || (raw.scene.mode && raw.scene.mode !== a.mode)) throw Error();
+      sim = job.create({
+        seed: state.seed,
+        set: a.set,
+        pace: a.pace,
+        ...raw.scene,
+        mode: a.mode,
+        inherit: inherit(a.job, a),
+        checkpoint: raw.scene,
+      });
     } else if (a.screen === 'replay') {
-      sim = moon.replay(a.copy);
-      if (!Number.isSafeInteger(a.age) || a.age < 0 || a.age > 8000) throw Error();
-      for (let i = 0; i < a.age; i++) sim.step();
+      sim = job.replay(a.copy, a.job === 1 ? undefined : a.set);
+      if (!Number.isSafeInteger(a.age) || a.age < 0 || a.age > 40000) throw Error();
+      for (let i = 0; i < a.age && !sim.done(); i++) sim.step({});
     } else if (a.screen === 'result') {
       result = raw.result;
       if (
         !result?.parts ||
-        !['production', 'trick'].includes(result.mode) ||
         result.mode !== a.mode ||
-        !moon.meta.parts.every((k) => Number.isFinite(result.parts[k]))
+        !job.meta.parts.every((k) => Number.isFinite(result.parts[k]))
       )
         throw Error();
-      if (result.take) moon.unpack(result.take);
+      if (result.take && (!validate(result.take) || result.take.job !== job.meta.id)) throw Error();
+      if (result.take && a.job === 1) moon.unpack(result.take);
     }
     h = a;
-    s = h.company = state;
+    s = h.company = configure(state);
     saved = true;
     if (state.completed) returnFrom(raw.at);
   } catch {
     h = fresh();
     s = h.company;
     sim = moon.create({ mode: 'learn' });
+    result = null;
     saved = false;
   }
 }
@@ -187,7 +278,12 @@ function checkpoint() {
   const scene = h.screen === 'play' ? sim.checkpoint() : null;
   show(
     'alert',
-    !writeJson(key, { run: h, scene, result: h.screen === 'result' ? result : null, at: hiddenAt ?? Date.now() })
+    !writeJson(key, {
+      run: h,
+      scene,
+      result: h.screen === 'result' ? result : null,
+      at: hiddenAt ?? Date.now(),
+    })
   );
 }
 function flushAway() {
@@ -212,7 +308,8 @@ function returnFrom(at) {
     if (tier > start[i])
       awayEvents.push(['reset', { type: resets[i], away: true, tier, count: tier - start[i] }]);
   for (const item of props)
-    if (bought[item] > 0 && s.auto[item]) awayEvents.push(['purchase', { item, away: true, tier: bought[item] }]);
+    if (bought[item] > 0 && s.auto[item])
+      awayEvents.push(['purchase', { item, away: true, tier: bought[item] }]);
   flushAway();
   if (seconds > 8) away = W.away(compact(s.lifetime - n), s.encores - b, s.jobs[0].rehearsal.openings - o);
 }
@@ -254,15 +351,21 @@ keyBoard(stage, () => W.keys);
 rec.notice($('notice'));
 rec.toggle($('recording'));
 
+function surface() {
+  if (title) return roster.get(1);
+  if (['house', 'result'].includes(h.screen)) return house;
+  return current();
+}
 function install() {
   renderer?.dispose();
   canvas = document.createElement('canvas');
   stage.replaceChildren(canvas);
-  houseMode = !title && (h.screen === 'house' || h.screen === 'result');
+  mounted = surface();
+  houseMode = mounted === house;
   if (houseMode) renderer = house(canvas);
   else {
     try {
-      renderer = mount(canvas, { ...options, cast, sound: audio });
+      renderer = mounted.mount(canvas, { ...options, cast, sound: audio });
     } catch (e) {
       if (options.look === 'a') throw e;
       fallback();
@@ -279,6 +382,7 @@ const redraw = prefs.panel($('choices'), {
   onChange(id) {
     options = prefs.snapshot();
     if (id === 'look' || id === 'motion') {
+      $('change').dataset.motion = options.motion;
       install();
       if (options.look === 'b') show('fallback', false);
     }
@@ -294,35 +398,53 @@ const redraw = prefs.panel($('choices'), {
 system.addEventListener('change', () => {
   options = prefs.snapshot();
   redraw();
+  $('change').dataset.motion = options.motion;
   install();
   draw();
 });
 addEventListener('resize', () => {
   renderer.resize();
+  measureSlip();
   draw();
 });
+function measureSlip() {
+  slip = $('card').hidden ? null : $('card').getBoundingClientRect?.();
+}
 function draw() {
   if (houseMode) {
-    renderer.draw(s, ghost.view(), ticks / 60, options, moment, age, dragging);
-  } else if (renderer.draw(title ? { ...g, title: true } : g, ticks / 60) === false && options.look === 'b')
+    renderer.draw(s, ghost.view(), ticks / 60, options, moment, age, dragging, {
+      job: ghostJob,
+      thumb: roster.get(ghostJob).thumb,
+      tape: ghostTape,
+      ghostAge,
+      heard,
+      active: h.job,
+      available: companySize(),
+      litRig: highlighted,
+    });
+  } else if (
+    renderer.draw(title ? { ...g, title: true } : g, ticks / 60, slip) === false &&
+    options.look === 'b'
+  )
     fallback();
 }
 function reveal(name) {
   if (h.unlocked.includes(name)) return;
   h.unlocked.push(name);
-  event('promotion', { id: name, job: 1 });
+  event('promotion', { id: name, job: h.job });
   audio.note(0);
 }
 const has = (k) => h.unlocked.includes(k);
 function cue(name) {
   moment = name;
+  $('house').dataset.scene = name;
   age = 0;
 }
 function decision(a) {
   startRun();
   if (!act(s, a)) return false;
   if (resets.includes(a.type)) {
-    event('reset', { ...a, tier: a.type === 'open' ? s.jobs[0].rehearsal.record : s[a.type + 's'] });
+    event('reset', { ...a, tier: a.type === 'open' ? jobState().rehearsal.record : s[a.type + 's'] });
     cue(a.type);
     audio.knock(true);
   } else if (a.type === 'buy' || a.type === 'license') {
@@ -334,7 +456,8 @@ function decision(a) {
 function updateMeter(v) {
   const visible = has('counter') && !title;
   show('meter', visible);
-  if (visible) hud('meter', W.meter(compact(s.echoes), v.perSecond.toFixed(1), has('stars') ? s.stars : null));
+  if (visible)
+    hud('meter', W.meter(compact(s.echoes), v.perSecond.toFixed(1), has('stars') ? s.stars : null));
 }
 function progress(v) {
   if (!has('copy')) return;
@@ -342,22 +465,26 @@ function progress(v) {
   else if (h.screen !== 'house') return;
   else if (has('counter') && !has('wick') && v.shop.wicks.max) reveal('wick');
   else if (has('bought') && v.flags.forecast && !has('forecast')) reveal('forecast');
-  else if (has('encore') && h.n > h.encoreSet && !has('trick')) reveal('trick');
+  else if (has('encore') && h.shows > h.encoreSet && v.flags.tricks && !has('trick')) reveal('trick');
   else if (has('auto') && v.forecasts.tour.canReset && !has('tourChoice')) reveal('tourChoice');
-  else if (has('tour') && h.n > h.firstTourSet && !has('orders')) reveal('orders');
+  else if (has('tour') && h.shows > h.firstTourSet && !has('orders')) reveal('orders');
   else if (has('order') && v.forecasts.school.canReset && !has('class')) reveal('class');
   else if (has('school') && h.assignments.some(Boolean) && !has('lamp')) reveal('lamp');
 }
 function message(v) {
   if (moment === 'away') return away;
-  if (moment === 'encore') return W.rebuilding;
+  if (moment === 'encore') return gain ? W.bowGain(gain, v.multipliers.applause.toFixed(2)) : W.rebuilding;
   if (moment === 'school') return W.classReady;
-  if (moment === 'open') return W.specialty;
+  if (moment === 'open') return W.multiplier(v.multipliers.records.toFixed(2));
   if (moment === 'order') return W.ordered;
-  if (moment === 'better') return W.betterShow;
-  if (moment === 'buy') return W.buy;
+  if (moment === 'learned') return W.tale[current().meta.id] ?? W.lessonDone;
+  if (moment === 'buy') return W.purchase(W.effect[bought], v.perSecond.toFixed(1));
+  if (moment === 'rig') return W.dark[highlighted] ?? W.noFunds;
+
+  if (moment === 'needStars') return W.moreStars(gain);
+  if (s.job > s.completed && s.completed < companySize()) return W.chooseJob(W.rig[list[s.completed]]);
   if (has('school'))
-    return !h.assignments.every(Boolean) ? W.placed : !has('opening') ? W.recordNow : W.venue[s.venue];
+    return !h.assignments.every(Boolean) ? W.placed : !has('opening') ? W.openingHelp : W.venue[s.venue];
   if (has('class')) return W.readySchool;
   if (has('orders') && !has('order')) return W.learnOrder;
   if (has('tour')) return W.nextShow;
@@ -365,13 +492,12 @@ function message(v) {
   if (has('stars') && !has('auto')) return W.automate;
   if (has('trick') && !has('stars')) return W.backstage;
   if (has('encore')) return W.nextShow;
-  if (has('forecast')) return W.readyEncore;
-  if (has('wick') && !has('bought')) return W.wick;
-  if (has('bought')) return W.buy;
+  if (has('forecast')) return W.encoreHelp;
+  if (has('bought')) return W.bankHelp;
   return has('counter') ? W.counting : W.first;
 }
 function currentForecast(v, id) {
-  return id === 'open' ? v.jobs[0].rehearsal.forecast : v.forecasts[id];
+  return id === 'open' ? v.jobs[h.job - 1].rehearsal.forecast : v.forecasts[id];
 }
 function ticket(v) {
   show('ticket', selected);
@@ -379,19 +505,31 @@ function ticket(v) {
   const button = $(selected).getBoundingClientRect?.();
   if (button) {
     const half = Math.min(stage.clientWidth * 0.475, 222.5);
-    $('ticket').style.left = clamp(button.left + button.width / 2, half + 4, stage.clientWidth - half - 4) + 'px';
+    $('ticket').style.left =
+      clamp(button.left + button.width / 2, half + 4, stage.clientWidth - half - 4) + 'px';
   }
   const f = currentForecast(v, selected),
-    r = v.jobs[0].rehearsal;
-  const order = s.orders[selected === 'open' ? 'open1' : selected];
+    r = v.jobs[h.job - 1].rehearsal;
+  const order = s.orders[selected === 'open' ? 'open' + h.job : selected];
   const available = has('orders') && (selected !== 'school' || s.schools > 0);
   hud('quote', W.quote(W[selected], f.now.gain, W.prizes[selected]));
   const rate = (x) => (x === null ? W.none : (60 * x).toFixed(1));
   const detail =
-    selected === 'open' ? W.record(rate(r.playedRate), rate(r.helperRate), r.record) : W.terms[selected];
+    selected === 'open'
+      ? W.openingHelp + '\n' + W.record(rate(r.playedRate), rate(r.helperRate), r.record)
+      : W.terms[selected];
+  // Quote a repeat of the last show at today's rate. Never include
+  // the once-only applause for the first three windows in the estimate.
+  const lastShow = role().lastShow;
+  const yieldPerShow = lastShow && v.perSecond * (lastShow.seconds + answersPerPoint * lastShow.points);
+  const estimate =
+    selected === 'encore' && Number.isFinite(yieldPerShow) && yieldPerShow > 0
+      ? '\n' + W.moreShows(Math.ceil((f.next.amount - s.encore.gross) / yieldPerShow), f.next.gain)
+      : '';
   hud(
     'rates',
     detail +
+      estimate +
       '\n' +
       (order
         ? order.when === 'peak'
@@ -420,7 +558,7 @@ function ticket(v) {
 function displayHouse(v = view(s)) {
   updateMeter(v);
   progress(v);
-  const takes = s.jobs[0].takes;
+  const takes = jobState().takes;
   const candidate = takes.find((t) => t.id === preview);
   show('archive', !candidate && takes.length > 1 && !selected && !s.apprentices);
   show('audition', candidate);
@@ -433,17 +571,40 @@ function displayHouse(v = view(s)) {
       ? W.preview(takes.indexOf(candidate) + 1, takes.length, Math.round(candidate.quality * 100))
       : message(v)
   );
+  $('house').dataset.motion = options.motion;
+  const job = current().meta.id;
   hud(
     'aside',
-    has('school') ? W.detail(W.lamp, W.specialty) : s.tours ? W.bite : s.encores ? W.bird : W.venue.kitchen
+    candidate
+      ? ''
+      : W.quality(Math.round(jobState().take.quality * 100), (2 ** jobState().take.quality).toFixed(2))
   );
+  hud('perform', h.job === 1 ? W.perform : W.playJob(W.rig[job]));
+  hud('archive', h.job === 1 ? W.archive : W.rig[job] + ' · ' + W.latest);
+  hud('trick', h.job === 1 ? W.trick : W.trickShort);
+  show('rigs', !candidate && !selected && s.encores > 0);
+  for (const [i, id] of list.entries()) {
+    const el = $(id);
+    const live = i < companySize() && i <= s.completed;
+    show(id, i < s.job && (!i ? h.job !== 1 : true));
+    el.dataset.ready = live ? 'yes' : '';
+    el.setAttribute('aria-label', live && i === s.completed ? W.firstJob(W.rig[id]) : W.rig[id]);
+    hud(id, W.rig[id]);
+  }
   for (const item of props) {
     const el = $(item),
       offer = v.shop[item];
     show(item, item === 'wicks' ? has('wick') : has('bought'));
-    el.dataset.ready = offer.max ? 'yes' : '';
-    el.dataset.caption = W.gear(W[item], s.gear[item], compact(offer.price));
-    el.setAttribute('aria-label', el.dataset.caption);
+    const ready = !el.hidden && !!offer.max;
+    if (ready && el.dataset.ready !== 'yes') {
+      heard[item] = ticks / 60;
+      audio.prop(item);
+    }
+    el.dataset.ready = ready ? 'yes' : '';
+    el.dataset.selected = highlighted === item ? 'yes' : '';
+    const price = compact(Math.ceil(offer.price));
+    el.dataset.caption = W.prop(W[item], price);
+    el.setAttribute('aria-label', W.gear(W[item], s.gear[item], price));
   }
   for (const [i, id] of resets.entries()) {
     const f = currentForecast(v, id);
@@ -459,20 +620,55 @@ function displayHouse(v = view(s)) {
   if (s.apprentices && takes.length > 1 && !candidate && !selected) show('archive', true);
   ticket(v);
 }
+let ghostJob, ghostTape;
+function playGhost() {
+  ghostJob = selectedTake() ? h.job : 1;
+  const ghostTake = role(ghostJob).library[preview] ?? selectedTake(ghostJob);
+  // Only Moon fixes channel units. Scale the first raw control of
+  // any other recording to the width of the strip.
+  if (ghostJob !== 1) {
+    const samples = ghostTake.path.map((p) => p[2]);
+    const lo = Math.min(...samples),
+      hi = Math.max(...samples);
+    ghostTape = samples.map((x) => (hi === lo ? 0 : ((x - lo) * 2) / (hi - lo) - 1));
+  }
+  ghostAge = 0;
+  const job = roster.get(ghostJob);
+  const set =
+    ghostJob === 1
+      ? undefined
+      : (role(ghostJob).sets?.[preview ?? jobState(ghostJob).take.id] ?? job.sets(ghostTake.seed, 1));
+  ghost = job.replay(ghostTake, set);
+}
+for (const [i, id] of list.entries())
+  click(id, () => {
+    if (selected || preview || h.screen !== 'house' || i >= s.job) return;
+    highlighted = id;
+    audio.paper();
+    if (i >= companySize() || i > s.completed) cue('rig');
+    else {
+      h.job = i + 1;
+      if (i === s.completed) return play('learn');
+      playGhost();
+      cue('');
+    }
+    displayHouse();
+    checkpoint();
+  });
 function audition() {
-  const list = s.jobs[0].takes;
-  const i = list.findIndex((t) => t.id === (preview ?? s.jobs[0].take.id));
+  const list = jobState().takes;
+  const i = list.findIndex((t) => t.id === (preview ?? jobState().take.id));
   preview = list[(i + 1) % list.length].id;
-  ghost = moon.replay(h.library[preview]);
+  playGhost();
   audio.paper();
   displayHouse();
 }
 click('archive', audition);
 click('prior', audition);
 function stopPreview(assign) {
-  if (assign) decision({ type: 'assign', job: 1, id: preview });
+  if (assign) decision({ type: 'assign', job: h.job, id: preview });
   preview = null;
-  ghost = moon.replay(selectedTake());
+  playGhost();
   displayHouse();
   checkpoint();
 }
@@ -488,7 +684,10 @@ click('close', () => choose(''));
 for (const item of props)
   click(item, () => {
     if (selected) return;
+    highlighted = highlighted === item ? '' : item;
     if (decision({ type: 'buy', item })) {
+      bought = item;
+      highlighted = '';
       if (item === 'wicks') reveal('bought');
       cue('buy');
     }
@@ -507,10 +706,16 @@ for (const id of ['now', 'next', 'peak', 'stop'])
     const target = selected,
       f = currentForecast(view(s), target);
     if (['tour', 'encore'].includes(target) && !s.auto[target]) {
-      if (!decision({ type: 'license', item: target })) return;
+      if (!decision({ type: 'license', item: target })) {
+        gain = view(s).licenses[target] - s.stars;
+        selected = '';
+        cue('needStars');
+        displayHouse();
+        return;
+      }
     }
     const when = id === 'stop' ? 'off' : id === 'peak' ? 'peak' : 'gain';
-    if (decision({ type: 'order', target, when, job: 1, value: f[id]?.gain })) {
+    if (decision({ type: 'order', target, when, job: h.job, value: f[id]?.gain })) {
       if (id !== 'stop') reveal('order');
       selected = '';
       cue('order');
@@ -519,19 +724,22 @@ for (const id of ['now', 'next', 'peak', 'stop'])
     }
   });
 function reset(venue) {
-  if (!selected || !decision({ type: selected, job: 1, venue, specialty: 1 })) return;
+  const applause = s.applause;
+  if (!selected || !decision({ type: selected, job: h.job, venue, specialty: 1 })) return;
+  if (selected === 'encore') gain = s.applause - applause;
   if (selected === 'encore' && !has('encore')) {
-    h.encoreSet = h.n;
+    h.encoreSet = h.shows;
     reveal('encore');
   }
   if (selected === 'tour' && !has('tour')) {
-    h.firstTourSet = h.n;
+    h.firstTourSet = h.shows;
     reveal('tour');
   }
   if (selected === 'school') {
     reveal('school');
     pupils();
     h.teaching = true;
+    h.job = 1;
     play('take');
     return;
   }
@@ -601,6 +809,7 @@ function stats(take) {
     caught,
     lift,
     pace,
+    regripped: take.regripped,
     verdict: take.verdict,
     problem: take.problem,
     inside: take.inside,
@@ -614,7 +823,8 @@ function verdict(take) {
 function advice(take) {
   if (!take.caught) return W[take.verdict + 'Hint'];
 
-  if (take.passed) return W.show;
+  if (take.lift > 15) return W.lateHint;
+  if (take.passed) return take.quiet < 16 ? W.jerkHint : W.nextTry;
   if (take.problem === 'hold') return W.holdHint;
   if (take.pictures < 7) return W.steerHint;
   return take.fluidity < 0.7 ? W.jerkHint : W.nextTry;
@@ -624,8 +834,7 @@ function seconds(take) {
   return s ? s.toFixed(s < 0.05 ? 2 : 1) : 0;
 }
 function timing(take) {
-  const line = W.timing(seconds(take), take.lift > 0);
-  return take.outside ? W.offRing(line) : line;
+  return W.timing(seconds(take), take.lift > 0);
 }
 function learned(source, copy) {
   const style = habit(source);
@@ -636,7 +845,8 @@ function learned(source, copy) {
   if (style === 'leftDrop' && copy.path.at(-1)[3] < -LIMIT) return W.sameDropLeft;
   if (style === 'rightDrop' && copy.path.at(-1)[3] > LIMIT) return W.sameDropRight;
 
-  if (style === 'centre') return W.sameSteady;
+  if (style === 'slipLeft' || style === 'slipRight') return W.hers[Number(style === 'slipRight')];
+  if (style === 'centre') return habit(copy) === 'centre' ? W.sameSteady : W.habits.centre;
   return W.habits[style];
 }
 function scoreCard() {
@@ -651,7 +861,11 @@ function scoreCard() {
     hud('high', h.improved ? W.newBest(h.best.take) : W.best(h.best.take));
     hud('factor', W.factor(take.pictures, 7));
     const parts = [take.steady, take.release, take.quiet];
-    const why = [W.aim(Math.floor(100 * take.inside)), timing(take), W.smooth(Math.round(100 * take.fluidity))];
+    const why = [
+      W.aim(Math.floor(100 * take.inside)),
+      timing(take),
+      W.smooth(Math.round(100 * take.fluidity), take.penalty),
+    ];
     $('scores').replaceChildren(
       ...parts.map((n, i) => {
         const cell = document.createElement('div'),
@@ -666,10 +880,21 @@ function scoreCard() {
       })
     );
   }
-  hud('advice', h.teaching ? W.specialty : practice && take.caught ? W.lift : advice(take));
-  hud('go', h.teaching ? W.goHome : practice ? W.next : W.teach);
+  hud('advice', practice && take.caught ? W.lift : advice(take));
+  const retained = !practice && h.change && !h.replaced;
+  if (retained) hud('factor', W.detail(W.factor(take.pictures, 7), W.kept));
+  hud('go', h.teaching ? W.goHome : practice ? W.next : retained ? W.replay : W.teach);
 }
 function prompts() {
+  if (h.job !== 1) {
+    const bank = !!g.bank && h.mode === 'production' && h.screen === 'play';
+    show('bank', bank);
+    if (bank) hud('bank', W.bankNow);
+    const guide = W.guide[current().meta.id];
+    show('tip', !!guide && !bank);
+    if (guide) hud('tip', guide);
+    return;
+  }
   const phase = g.phase,
     t = g.t;
   let label = W.steps[g.step],
@@ -679,20 +904,24 @@ function prompts() {
   const near = g.step && t >= g.set.first - 120;
   const playing = phase === 'hold' || phase === 'ready';
   const inDrop = phase === 'drop' && t < IMPACT;
-  $('cues').dataset.beat = g.step && (((playing || phase === 'copy') && near) || inDrop) ? 'yes' : '';
+  $('cues').dataset.beat = g.step && (playing || phase === 'copy' || inDrop) ? 'yes' : '';
   if (playing) {
-    if (g.step) line = t && t < 180 && g.step === 1 ? W.keep : W.lift;
+    if (g.step) line = W.lift;
     if (phase === 'ready') {
-      if (g.path.length) {
+      if (g.grace) {
+        line = W.wait;
+        tip = W.recover;
+      } else if (g.path.length) {
         line = earlyLift ? W.interrupted : W.regrip;
         tip = g.step ? W.lift : W.mark;
-      } else tip = W.ready;
+      } else {
+        tip = W.ready;
+        if (!g.step) line = W.drift;
+      }
     } else if (count) {
-      line = t > g.set.third + g.set.tolerance ? W.now : W.count[count - 1];
-    } else if (near) {
-      line = W.countIn;
-      tip = W.close;
-    } else {
+      line = t > g.set.third + g.set.late ? W.now : W.count[count - 1];
+    } else if (near) tip = W.listen;
+    else {
       const x = g.path.at(-1)[3];
       tip = Math.abs(x) > LIMIT ? (x < 0 ? W.right : W.left) : t < 4 * HZ ? W.wind : W.flame;
     }
@@ -701,13 +930,14 @@ function prompts() {
     line = W.habits[habit(g.current)];
   } else if (phase === 'copy') {
     label = W.follows;
-    line = count ? W.copyCount[count - 1] : near ? W.nell : W.habits[habit(g.current)];
+    line = count ? W.copyCount[count - 1] : W.follows;
   } else if (phase === 'drop') {
     if (g.copy) label = W.copy;
     const take = g.copy || g.current;
     line = verdict(take);
-    if (g.copy) tip = learned(g.current, g.copy);
-    else if (!take.caught) tip = advice(take);
+    if (g.copy) {
+      if (!markedSlip(g)) tip = learned(g.current, g.copy);
+    } else if (!take.caught) tip = advice(take);
   } else if (phase === 'echo') {
     label = '';
     line = t >= echoedAt(g) ? W.reply : '';
@@ -721,8 +951,10 @@ function prompts() {
   if (g.mode === 'production' || g.mode === 'trick') {
     const prod = g.mode === 'production';
     label = prod ? W.route(g.index + 1, g.set.route.passages, g.streak, Math.floor(g.work)) : W.trick;
-    if (playing && !near) {
+    if (playing && !near && !g.grace) {
       line = g.phase === 'ready' ? W.resumeWindow : g.rest && prod && g.bank ? W.rest : W.window;
+      if (prod && !g.index && t < 170) tip = W.bankHelp;
+      if (prod && !g.index && t >= 170 && t < 360 && jobState().rehearsal.bestStreak < 3) tip = W.three;
       if (g.lastBeat && t - g.lastBeat.at < 42) tip = g.lastBeat.ok ? W.steadyNow : W.broke;
     }
     if (g.bank && g.phase === 'ready') {
@@ -734,43 +966,93 @@ function prompts() {
   $('tip').hidden = !tip;
   $('part').hidden = !label;
   $('skip').hidden = phase !== 'copy' || !canSkip();
-  if (!$('skip').hidden) hud('skip', t < g.set.first - HZ ? W.skip : W.skipLate);
+  if (!$('skip').hidden)
+    hud(
+      'skip',
+      skipTo(g) === g.current.peak - HZ ? W.skipSlip : skipTo(g) === g.set.first - HZ ? W.skip : W.skipLate
+    );
   hud('part', label);
   hud('line', line);
   hud('tip', tip);
 }
 function canSkip() {
-  return g.t < g.copy.path.length - HZ && (g.t < g.set.first - HZ || g.t > g.set.third + HZ);
+  return skipTo(g) > g.t && (g.t < g.set.first - HZ || g.t > g.set.third + HZ);
+}
+function numericScore(r) {
+  return h.job === 1 && r.take ? moon.unpack(r.take).score : Math.round(quality(r.parts) * 100);
 }
 function resultCard() {
-  const prod = result.mode === 'production',
-    n = Math.floor(result.banked);
+  const { mode, parts, band, streak, hits, attempts } = result;
+  const prod = mode === 'production',
+    trick = mode === 'trick',
+    learn = mode === 'learn';
+  const id = current().meta.id;
   $('card').dataset.mode = 'result';
-  for (const id of ['high', 'factor', 'scores', 'retry']) show(id, true);
+  for (const k of ['high', 'factor', 'scores', 'retry']) show(k, true);
   hud(
     'kind',
     prod
-      ? W.streak(result.streak, result.hits, result.attempts)
-      : result.band
-        ? W.trickWon(result.band)
-        : W.noBand
+      ? h.job === 1
+        ? W.streak(streak, hits, attempts, h.change?.cheers)
+        : h.change?.burst
+          ? W.answer
+          : W.production
+      : trick
+        ? band
+          ? W.trickWon(band)
+          : W.noBand
+        : learn
+          ? result.passed
+            ? W.lessonDone
+            : W.lesson
+          : W.takeJob(W.rig[id])
   );
-  hud('verdict', prod ? W.banked(n) : W.total(result.take ? moon.unpack(result.take).score : 0));
-  hud('high', W.best(Math.floor(h.best[result.mode])));
-  hud('factor', prod ? W.recordLater : h.earned ? W.stars(h.earned) : W.starsBest(s.stars, s.bands[0]));
+  hud('verdict', prod ? W.payout(compact(h.change?.burst ?? 0)) : W.total(numericScore(result)));
+  hud(
+    'high',
+    prod ? W.bestPoints(Math.floor(role().best.production)) : W.best(Math.floor(role().best[mode] || 0))
+  );
+  hud(
+    'factor',
+    prod
+      ? W.pointsEarned(Math.floor(h.change?.points ?? result.banked)) +
+          (h.replaced ? ' · ' + W.learnedTake : '')
+      : trick
+        ? h.earned
+          ? W.stars(h.earned)
+          : W.starsBest(s.stars, s.bands[h.job - 1])
+        : result.passed
+          ? h.replaced
+            ? W.learnedTake
+            : W.sameTake
+          : W.practise
+  );
+  show('factor', !learn);
   $('scores').replaceChildren(
-    ...Object.values(result.parts).map((value, i) => {
+    ...Object.entries(parts).map(([part, value], i) => {
       const cell = document.createElement('div'),
         b = document.createElement('b'),
         label = document.createElement('span');
-      label.textContent = (prod ? W.productionParts : W.parts)[i];
+      label.textContent = h.job === 1 ? (prod ? W.productionParts : W.parts)[i] : W.partName(part);
       b.textContent = W.pct(Math.round(value * 100));
       cell.append(label, b);
       return cell;
     })
   );
-  hud('advice', prod ? (h.replaced ? W.betterShow : W.productionHelp) : W.bandTip);
-  hud('go', W.goHome);
+  const weakest = Object.keys(parts).reduce((low, k) => (parts[k] < parts[low] ? k : low));
+  hud(
+    'advice',
+    h.job === 1 ? (prod ? W.productionHelp[weakest] : W.bandTip) : (W.tips[id]?.[result.tip] ?? W.jobTip[id])
+  );
+  hud('go', learn ? W.tryTake : W.goHome);
+}
+function showChange() {
+  const change = h.change;
+  const visible = !$('card').hidden && !!change && ['production', 'take'].includes(h.mode);
+  show('change', visible);
+  if (!visible) return;
+  hud('change', W.change(change.before.toFixed(2), change.after.toFixed(2), change.factor.toFixed(2)));
+  $('change').dataset.motion = options.motion;
 }
 function showScreen() {
   show('title', title);
@@ -778,10 +1060,14 @@ function showScreen() {
   const report = h.screen === 'result' && !title;
   const score = !title && h.screen === 'play' && sim.done();
   stage.inert = title || home || report;
-  g.pupils = h.teaching;
-  stage.dataset.hold = title ? '' : home ? 'house' : g.phase;
+  if (h.job === 1 && h.screen === 'play') g.pupils = h.teaching;
+  stage.dataset.hold = title ? '' : home ? 'house' : report ? 'result' : (g.phase ?? 'play');
+  stage.dataset.job = list[h.job - 1];
+  stage.dataset.guest = !title && !home && !report && h.job !== 1 ? 'yes' : '';
+  stage.setAttribute('aria-label', h.job === 1 ? W.stage : W.rig[current().meta.id]);
   show('house', home);
   show('card', report || score);
+  showChange();
   show('returning', !!away && !home);
   if (away && !home) {
     hud('returning', away);
@@ -793,7 +1079,7 @@ function showScreen() {
     return;
   }
   if (home || report) {
-    ghost = moon.replay(selectedTake());
+    playGhost();
     if (home) {
       pupils();
       displayHouse();
@@ -802,7 +1088,8 @@ function showScreen() {
     if (score) scoreCard();
     else prompts();
   }
-  if (houseMode !== (home || report)) install();
+  measureSlip();
+  if (mounted !== surface()) install();
   else renderer.resize();
   updateMeter(view(s));
   checkpoint();
@@ -813,10 +1100,31 @@ function play(mode, again = false) {
   preview = null;
   selected = '';
   const repeatPractice = again && mode === 'learn' && g.step === 1;
-  const set = mode === 'production' ? moon.sets(s.seed, again ? Math.max(1, h.n) : h.n + 1, s.venue) : null;
+  const book = role();
+  h.set =
+    h.job === 1 && mode !== 'production'
+      ? null
+      : current().sets(
+          s.seed,
+          mode === 'production' ? (again ? Math.max(1, book.n) : book.n + 1) : 1,
+          s.venue
+        );
+  h.pace = options.pace;
+  h.openingRate = mode === 'production' ? view(s).perSecond : 0;
+  h.change = null;
+  h.replaced = false;
+  point = { x: 0.5, y: 0.5 };
+  cue('');
   h.mode = mode;
   h.screen = 'play';
-  sim = moon.create({ mode, seed: s.seed, set, pace: options.pace, practice: repeatPractice });
+  sim = current().create({
+    mode,
+    seed: s.seed,
+    set: h.set,
+    pace: h.pace,
+    inherit: inherit(),
+    practice: repeatPractice,
+  });
   g = sim.view();
   audio.paper();
   showScreen();
@@ -830,30 +1138,42 @@ function home() {
   h.copy = null;
   h.age = 0;
   h.teaching = false;
-  if (s.reveals.length) act(s, { type: 'reveal', job: 1 });
+  if (h.job > s.completed) h.job = s.completed;
+  if (s.reveals.length && s.reveals[0] === h.job) {
+    act(s, { type: 'reveal', job: h.job });
+    if (h.job !== 1) cue('learned');
+  }
   if (away) cue('away');
   showScreen();
 }
 function keep(t) {
-  if (!validate(t)) return false;
+  if (!validate(t) || t.job !== current().meta.id) return false;
   const before = selectedTake();
-  if (before && (!t.passed || (before.passed && quality(t.parts) <= quality(before.parts)))) return false;
-  // The completed lesson is required even if the first real drop missed.
-  // Nell forgives that drop. She still shows its exact timing on the rod.
-  const parts = Object.values(t.parts);
-  if (!act(s, { type: 'take', job: 1, parts, taught: !before, style: [clamp(t.style.bias, -1, 1)] }))
+  if ((!t.passed && (before || h.job !== 1)) || (before?.passed && quality(t.parts) <= quality(before.parts)))
     return false;
-  const j = s.jobs[0];
-  h.library[j.last.id] = t;
-  act(s, { type: 'assign', job: 1, id: j.last.id });
-  for (const id of Object.keys(h.library)) if (!j.takes.some((t) => String(t.id) === id)) delete h.library[id];
+  const book = role(),
+    j = jobState();
+  const style = Object.values(t.style)
+    .slice(0, 4)
+    .map((n) => clamp(n, -1, 1));
+  if (
+    !act(s, { type: 'take', job: h.job, parts: Object.values(t.parts), taught: !before, style }) ||
+    !act(s, { type: 'assign', job: h.job, id: j.last.id })
+  )
+    return false;
+  book.library[j.last.id] = t;
+  (book.sets ??= {})[j.last.id] = h.set;
+  for (const id of Object.keys(book.library))
+    if (!j.takes.some((t) => String(t.id) === id)) {
+      delete book.library[id];
+      delete book.sets[id];
+    }
   return true;
 }
 function teach() {
-  const t = sim.result().take;
-  h.copy = t;
+  h.copy = sim.result().take;
   h.age = 0;
-  sim = moon.replay(t);
+  sim = moon.replay(h.copy);
   g = sim.view();
   h.screen = 'replay';
   reveal('copy');
@@ -861,28 +1181,72 @@ function teach() {
   showScreen();
 }
 function finish() {
-  const r = sim.result();
+  const r = sim.result(),
+    job = h.job,
+    book = role(),
+    j = jobState();
+  const before = view(s).perSecond,
+    funds = s.lifetime,
+    prior = j.rehearsal.points;
+  const { seconds, work, streak, banked, hits, attempts, passed, parts } = r;
   audio.cancel();
-  if (h.mode === 'production' || h.mode === 'trick') {
-    if (h.mode === 'production') {
-      h.n = Math.max(h.n, g.set.route.n);
-      const { seconds, work, streak, banked, hits, attempts, passed, parts } = r;
-      act(s, { type: 'production', job: 1, seconds, streak, banked });
-      event('production', { job: 1, n: h.n, seconds, work, streak, banked, hits, attempts, passed, parts });
-      h.replaced = !!r.take && keep(r.take);
-      if (h.replaced) {
-        cue('better');
-        h.best.take = Math.max(h.best.take, moon.unpack(r.take).score);
-      }
-      h.best.production = Math.max(h.best.production, work);
-    } else {
-      const old = s.stars;
-      if (r.band) act(s, { trick: 1, band: r.band });
-      h.earned = s.stars - old;
-      if (r.band) reveal('stars');
-      event('trick', { job: 1, band: r.band, earned: h.earned, parts: r.parts });
-      h.best.trick = Math.max(h.best.trick, g.current.score);
+  clearGrip();
+  const cheers = h.mode === 'production' && firstStreak(s, job, streak, banked);
+  if (h.mode === 'production') {
+    if (!act(s, { type: 'production', job, seconds, streak, banked, openingRate: h.openingRate }))
+      throw Error('Invalid production');
+    book.n = Math.max(book.n, (h.set ?? g.set.route).n);
+    if (banked > 0) {
+      h.shows++;
+      book.lastShow = { seconds, points: j.rehearsal.points - prior };
     }
+    h.replaced = !!r.take && keep(r.take);
+    if (h.replaced)
+      book.best.take = Math.max(book.best.take, numericScore({ take: r.take, parts: r.take.parts }));
+    book.best.production = Math.max(book.best.production, j.rehearsal.points - prior);
+    const burst = s.lifetime - funds;
+    event('production', {
+      job,
+      n: book.n,
+      seconds,
+      work,
+      streak,
+      banked,
+      hits,
+      attempts,
+      passed,
+      parts,
+      burst,
+    });
+    if (burst > 0) {
+      cue('answer');
+      audio.echo();
+    }
+  } else if (h.mode === 'trick') {
+    const old = s.stars;
+    if (r.band) act(s, { trick: job, band: r.band });
+    h.earned = s.stars - old;
+    if (r.band) reveal('stars');
+    event('trick', { job, band: r.band, earned: h.earned, parts });
+    book.best.trick = Math.max(book.best.trick, numericScore(r));
+  } else if (h.mode === 'take') {
+    h.replaced = keep(r.take);
+    book.best.take = Math.max(book.best.take, numericScore(r));
+    if (job !== 1 && h.replaced) event('promotion', { job, quality: quality(parts) });
+  } else if (job !== 1) book.best.learn = Math.max(book.best.learn || 0, numericScore(r));
+  if (job !== 1) event('take', { job, mode: h.mode, parts, passed, seconds });
+  if (['production', 'take'].includes(h.mode)) {
+    h.change = {
+      before,
+      after: view(s).perSecond,
+      factor: 2 ** (j.take?.quality ?? 0),
+      points: j.rehearsal.points - prior,
+      cheers,
+      burst: s.lifetime - funds,
+    };
+    if (h.replaced) audio.note(2);
+  }
+  if (job !== 1 || ['production', 'trick'].includes(h.mode)) {
     result = r;
     h.screen = 'result';
   }
@@ -905,17 +1269,16 @@ click('trick', () => play('trick'));
 click('bank', () => {
   if (!sim.done() && g.bank) {
     sim.step({ key: 'bank' });
+    g = sim.view();
     if (sim.done()) finish();
   }
 });
 click('go', () => {
   if (h.teaching) {
-    const t = sim.result().take;
-    if (t?.passed) keep(t);
-    event('class', { job: 1, passed: !!t?.passed });
+    event('class', { job: 1, passed: sim.result().passed });
     home();
-  } else if (h.screen === 'result') home();
-  else if (h.mode === 'learn') play('take');
+  } else if (h.mode === 'learn') play('take');
+  else if (h.screen === 'result') home();
   else teach();
 });
 click('skip', () => {
@@ -929,7 +1292,7 @@ click('skip', () => {
   }
 });
 click('retry', () => {
-  event('retry', { job: 1, mode: h.mode });
+  event('retry', { job: h.job, mode: h.mode });
   play(h.mode, true);
 });
 function clearGrip() {
@@ -939,25 +1302,48 @@ function clearGrip() {
   steer.reset();
   if (typeof old === 'number' && stage.hasPointerCapture(old)) stage.releasePointerCapture(old);
 }
-function begin(id, x) {
-  if (title || sheet.open || h.screen !== 'play' || g.phase !== 'ready' || pointer !== null) return;
+function position(x, y) {
+  const rect = stage.getBoundingClientRect?.();
+  point = {
+    x: clamp((x - (rect?.left ?? 0)) / stage.clientWidth),
+    y: clamp((y - (rect?.top ?? 0)) / stage.clientHeight),
+  };
+}
+function begin(id, x, y) {
+  if (
+    title ||
+    sheet.open ||
+    h.screen !== 'play' ||
+    (h.job === 1 && g.phase !== 'ready') ||
+    sim.done() ||
+    pointer !== null
+  )
+    return;
   pointer = id;
   earlyLift = false;
   edge = trim = 0;
   previousX = origin = x;
-  hand = base = g.path.at(-1)?.[2] ?? 0;
+  if (h.job === 1) {
+    hand = base = g.path.at(-1)?.[2] ?? 0;
+    sim.grip();
+    stage.dataset.hold = g.phase;
+    prompts();
+  } else if (id !== 'key') position(x, y);
   audio.start();
   audio.paper();
   show('bank', false);
 }
 function interrupt() {
+  if (title) return;
   clearGrip();
+  pendingKey = undefined;
   sim.pause?.();
+  if (h.screen === 'play') g = sim.view();
   audio.cancel();
   if (!title && h.screen === 'play' && !sim.done()) prompts();
   checkpoint();
 }
-const travel = (dx) => (0.9 * dx) / radius(stage.clientWidth, stage.clientHeight);
+const travel = (dx) => dx / radius(stage.clientWidth, stage.clientHeight);
 const limit = () => (g.set.route ? 5 : 3.5);
 const aim = (v) => {
   hand = clamp(v + trim, -limit(), limit());
@@ -968,29 +1354,39 @@ stage.addEventListener('pointerdown', (e) => {
     return;
   }
   advance(e.timeStamp);
-  begin(e.pointerId, e.clientX);
+  begin(e.pointerId, e.clientX, e.clientY);
   if (pointer === e.pointerId) stage.setPointerCapture(e.pointerId);
 });
 stage.addEventListener('pointermove', (e) => {
-  if (pointer !== e.pointerId || e.clientX === previousX) return;
+  if (pointer !== e.pointerId) return;
   advance(e.timeStamp);
+  if (h.job !== 1) return position(e.clientX, e.clientY);
+  if (e.clientX === previousX) return;
   edge =
-    e.clientX <= 10 && e.clientX < previousX
-      ? -1
-      : e.clientX >= stage.clientWidth - 10 && e.clientX > previousX
-        ? 1
-        : 0;
+    e.pointerType === 'mouse'
+      ? 0
+      : e.clientX <= 10 && e.clientX < previousX
+        ? -1
+        : e.clientX >= stage.clientWidth - 10 && e.clientX > previousX
+          ? 1
+          : 0;
   previousX = e.clientX;
 });
 const steer = drag(stage, {
-  playing: () => pointer !== null && pointer !== 'key',
+  playing: () => h.job === 1 && pointer !== null && pointer !== 'key',
   paused: () => false,
   from: () => base,
   travel,
   settle: 0,
   aim,
   mouse: (e) => {
-    if (pointer === e.pointerId) aim(base + travel(e.clientX - origin));
+    if (pointer !== e.pointerId) return;
+    const target = base + travel(e.clientX - origin);
+    aim(target);
+    if (hand !== target) {
+      base = hand;
+      origin = e.clientX;
+    }
   },
 });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
@@ -1001,7 +1397,8 @@ for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
       return;
     }
     advance(e.timeStamp);
-    aim(base + travel(e.clientX - origin));
+    if (h.job === 1) aim(base + travel(e.clientX - origin));
+    else position(e.clientX, e.clientY);
     clearGrip();
   });
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1009,7 +1406,7 @@ function openSheet() {
   if (sheet.open) return;
   interrupt();
   audio.stop();
-  show('leave', s.completed && h.screen !== 'house' && !title);
+  show('leave', has('copy') && s.completed && h.screen !== 'house' && !title);
   show('paceHint', !title);
   sheet.showModal();
 }
@@ -1039,6 +1436,8 @@ function startFresh() {
   s = h.company;
   away = '';
   moment = '';
+  highlighted = '';
+  heard = {};
   saved = false;
   title = false;
   audio.start();
@@ -1046,6 +1445,9 @@ function startFresh() {
 }
 click('fresh', startFresh);
 click('restart', startFresh);
+addEventListener('blur', () => {
+  blurred = true;
+});
 onLeave(() => {
   if (title) return;
   if (document.hidden && hiddenAt === null) hiddenAt = Date.now();
@@ -1070,6 +1472,8 @@ document.addEventListener('visibilitychange', () => {
   checkpoint();
 });
 addEventListener('focus', () => {
+  blurred = false;
+  last = null;
   if (!title && !sheet.open && !document.hidden) audio.start();
 });
 addEventListener('pagehide', () => endRun('leave'));
@@ -1082,6 +1486,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (sheet.open) return;
+  if (!title && h.job !== 1 && !action(e) && h.screen === 'play') pendingKey = e.key;
   if (action(e)) {
     e.preventDefault();
     if (e.repeat || pointer !== null) return;
@@ -1092,8 +1497,9 @@ addEventListener('keydown', (e) => {
       else play('production');
     } else if (!$('card').hidden) $('go').click();
     else if (!$('skip').hidden) $('skip').click();
-    else if (g.phase === 'ready') begin('key', 0);
-  } else if (pointer === 'key' && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    else if (!$('bank').hidden) $('bank').click();
+    else if (g.phase === 'ready' || h.job !== 1) begin('key', 0);
+  } else if (pointer === 'key' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
     e.preventDefault();
     keys.add(e.key);
   }
@@ -1102,21 +1508,58 @@ addEventListener('keyup', (e) => {
   keys.delete(e.key);
   if (pointer === 'key' && action(e)) clearGrip();
 });
+// Revisit every recorded tick. Give the error and the three contacts
+// real time. Compress only the connecting motion and the pull-back.
+function replayFrame() {
+  const phase = g.phase;
+  const n = g.copy.path.length;
+  let speed = phase === 'window' ? 4 : phase === 'echo' ? 3 : 1;
+  if (phase === 'copy') speed = Math.ceil(n / 75);
+  for (let i = 0; i < speed && g.phase === phase; i++) {
+    if (
+      i &&
+      phase === 'copy' &&
+      ((g.t >= g.current.peak - 8 && g.t < g.current.peak + 48) ||
+        (g.t >= g.set.first - 33 && g.t < g.set.third + 12))
+    )
+      break;
+    h.age++;
+    sim.step();
+    if (phase === 'echo' && g.t === echoedAt(g)) audio.echo();
+    if (phase === 'window' && g.t === 55) audio.paper();
+  }
+}
+function advanceJob() {
+  if (sim.done()) return;
+  if (pointer === 'key') {
+    point.x = clamp(point.x + 0.015 * (+keys.has('ArrowRight') - +keys.has('ArrowLeft')));
+    point.y = clamp(point.y + 0.015 * (+keys.has('ArrowDown') - +keys.has('ArrowUp')));
+  }
+  const old = g.phase;
+  sim.step({ ...point, down: pointer !== null, key: pendingKey });
+  pendingKey = undefined;
+  g = sim.view();
+  stage.dataset.hold = g.phase ?? 'play';
+  if (sim.done()) return finish();
+  prompts();
+  if (old !== g.phase) checkpoint();
+}
 function animate() {
+  if (h.job !== 1) return advanceJob();
   const phase = g.phase,
     step = g.step;
   if (h.screen === 'replay') {
-    h.age++;
-    sim.step();
+    replayFrame();
     if (sim.done()) {
-      const changed = keep(h.copy);
+      const changed = h.change ? h.replaced : keep(h.copy);
       event('promotion', { job: 1, changed, quality: quality(h.copy.parts) });
       home();
       return;
     }
   } else {
-    if (sim.done() || (phase === 'ready' && pointer === null)) return;
-    if (pointer === 'key') aim(hand + 0.075 * (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))));
+    if (sim.done() || (phase === 'ready' && pointer === null && !g.grace)) return;
+    if (pointer === 'key')
+      aim(hand + 0.075 * (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))));
     else if (pointer !== null && edge) {
       const before = hand;
       hand = clamp(hand + edge * 0.045, -limit(), limit());
@@ -1132,10 +1575,10 @@ function animate() {
       earlyLift = true;
       audio.cancel();
     }
-    if (phase === 'hold' && g.phase === 'drop') {
+    if (phase !== 'drop' && g.phase === 'drop') {
       audio.paper();
       const t = g.current;
-      event('take', { job: 1, mode: h.mode, ...stats(t) });
+      event('take', { job: h.job, mode: h.mode, ...stats(t) });
       if (h.mode === 'take') {
         reveal('knock');
         h.improved = h.best.take > 0 && t.score > h.best.take;
@@ -1161,8 +1604,7 @@ function animate() {
     }
     if (h.mode === 'take' && !g.copy && h.improved && g.t >= 32 && (g.t - 32) % 10 === 0)
       audio.note((g.t - 32) / 10);
-  } else if (g.phase === 'echo' && g.t === echoedAt(g)) audio.echo();
-  else if (g.phase === 'window' && g.t === 55) audio.paper();
+  }
   if (phase !== g.phase || step !== g.step) {
     stage.dataset.hold = g.phase;
     prompts();
@@ -1188,8 +1630,10 @@ function tick() {
         if (s.gear[item] > previous[4 + i]) event('purchase', { item, tier: s.gear[item], auto: true });
     }
   }
-  if (!sheet.open) {
+  if (!sheet.open && !blurred) {
     age += 1 / 60;
+    if (moment === 'answer' && [15, 28, 40, 54].includes(Math.round(age * 60)))
+      audio.note([15, 28, 40, 54].indexOf(Math.round(age * 60)));
     if (moment === 'encore' && [60, 78, 93, 105].includes(Math.round(age * 60)))
       audio.note([60, 78, 93, 105].indexOf(Math.round(age * 60)));
     if (moment && age > (moment === 'away' ? 5 : 2.35)) {
@@ -1197,13 +1641,14 @@ function tick() {
         away = '';
         show('returning', false);
       }
-      moment = '';
+      cue('');
     }
     if (houseMode) {
-      ghost.step();
+      ghost.step({});
+      ghostAge++;
       const pose = ghost.view();
-      if (pose.phase === 'drop' && pose.t === IMPACT) audio.knock(true);
-      if (pose.phase === 'echo') ghost = moon.replay(h.library[preview] ?? selectedTake());
+      if (ghostJob === 1 && pose.phase === 'drop' && pose.t === IMPACT) audio.knock(true);
+      if (ghost.done() || (ghostJob === 1 && pose.phase === 'echo')) playGhost();
       if (h.screen === 'house' && ticks % 12 === 0) displayHouse();
     } else animate();
   }
@@ -1233,7 +1678,7 @@ function advance(ms) {
 function frame(now) {
   advance(now);
   if (!document.hidden && !sheet.open) {
-    if (!title && !houseMode) {
+    if (!title && !houseMode && h.job === 1 && !blurred) {
       if (g.phase === 'hold' || g.phase === 'copy') audio.rhythm(g.set, g.t + debt / 1000);
       else if (g.phase === 'drop' && g.t < IMPACT)
         audio.rhythm(g.set, (g.copy || g.current).path.length - 1 + g.t + debt / 1000);

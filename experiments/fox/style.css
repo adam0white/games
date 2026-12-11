@@ -42,21 +42,10 @@ main {
   text-align: center;
   height: 100%;
   height: 100dvh;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-main:has(#card:not([hidden])) {
-  background: #271017;
-}
-@media (min-width: 800px) and (min-aspect-ratio: 6/5), (min-aspect-ratio: 3/2) {
-  main:has(#card:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr) clamp(310px, 33vw, 435px);
-    grid-template-rows: minmax(0, 1fr);
-  }
 }
 #stage {
-  position: relative;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   min-width: 0;
   min-height: 0;
@@ -309,14 +298,30 @@ h2 {
   width: max-content;
 }
 #cues[data-beat='yes'] {
-  top: 8%;
+  top: 7.5%;
 }
 #cues[data-beat='yes'] #part {
+  position: absolute;
+  inset: auto 0 calc(100% + 2.5vh);
+  color: #fff1be;
+  text-shadow: 0 1px 2px #27151b;
+}
+#stage[data-hold='copy'] ~ #cues #part,
+#stage[data-hold='drop'] ~ #cues #part {
   display: none;
 }
 #cues[data-beat='yes'] #line {
   margin-top: 0;
   font-size: clamp(18px, min(5.5vw, 4.2vh), 40px);
+}
+#stage[data-hold='window'] ~ #cues {
+  top: auto;
+  bottom: var(--foot);
+  color: #ffefbb;
+  text-shadow: 0 1px 4px #200c19;
+}
+#stage[data-hold='window'] ~ #cues #line {
+  font-size: clamp(17px, 3.2vh, 28px);
 }
 
 #alert {
@@ -346,10 +351,14 @@ dialog {
   text-align: center;
 }
 #card {
-  grid-row: 2;
-  padding: 14px clamp(10px, 4vw, 22px) max(var(--foot), 14px);
-  align-self: center;
-  max-height: 49dvh;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: var(--foot);
+  width: min(95%, 520px);
+  padding: 14px clamp(10px, 4vw, 22px);
+  background: linear-gradient(108deg, #f6ce96e8, #fff2cbf5 28%, #ffe9b9f5 71%, #efc28ee8);
+  max-height: 41dvh;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -394,19 +403,26 @@ header {
 }
 #scores {
   margin: 8px auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+#scores:has(> :nth-child(2):last-child) {
+  grid-template-columns: repeat(2, 1fr);
 }
 #scores div {
   display: grid;
-  grid-template-columns: 1fr auto;
-  text-align: left;
-  padding: 5px 0;
-  border-top: 1px solid #ad622e60;
+  grid-template-rows: auto auto 1fr;
+  padding: 5px 1px;
+  border-block: 1px solid #ad622e60;
+}
+#scores div + div {
+  border-left: 1px solid #ad622e60;
 }
 #scores span {
   font-weight: 700;
 }
 #scores p {
-  grid-column: 1 / -1;
+  text-wrap: balance;
 }
 #scores b {
   font-weight: 700;
@@ -429,19 +445,31 @@ nav button {
 }
 @media (min-width: 800px) and (min-aspect-ratio: 6/5), (min-aspect-ratio: 3/2) {
   #card {
-    grid-row: 1;
-    grid-column: 2;
-    margin-right: 14px;
-    max-height: calc(100dvh - 116px);
-    padding: 24px 20px;
+    left: 2%;
+    bottom: 50%;
+    transform: translateY(50%);
+    width: min(30%, 365px);
+    max-height: calc(100dvh - 32px);
+    padding: 24px clamp(12px, 1.45vw, 20px);
   }
   #scores {
+    display: block;
     margin: 15px auto;
     font-size: 14px;
   }
   #scores div {
     padding: 12px 0;
     gap: 3px;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    text-align: left;
+  }
+  #scores div + div {
+    border: 0;
+    border-bottom: 1px solid #ad622e60;
+  }
+  #scores p {
+    grid-column: 1 / -1;
   }
   #scores span,
   #scores b {
@@ -519,16 +547,30 @@ header h2 {
   }
 }
 @media (max-width: 480px) {
-  #stage[data-hold='drop'] ~ #cues[data-beat='yes'] {
-    width: 76%;
+  #cues[data-beat='yes'] {
+    left: 1%;
+    width: 86%;
   }
-  #stage[data-hold='drop'] ~ #cues[data-beat='yes'] #line {
-    font-size: 17px;
+  #cues[data-beat='yes'] #line {
+    font-size: clamp(16px, 5vw, 20px);
+  }
+  #scores,
+  #factor {
+    font-size: 12px;
+  }
+  #scores p {
+    font-size: 11.5px;
+  }
+  #card {
+    padding: 11px 10px;
+  }
+  nav {
+    margin-top: 8px;
   }
 }
 @media (max-height: 650px) {
   #card {
-    padding: 9px 10px max(var(--foot), 9px);
+    padding: 9px 10px;
   }
   #scores,
   #factor {
@@ -666,50 +708,191 @@ header h2 {
 #story:empty {
   display: none;
 }
-#props {
+/* The native focus target is the silhouette itself. Only a paper
+   price tag appears, tied to that prop. There is no separate shop. */
+#house #props button,
+#house #rigs button {
   position: absolute;
-  left: 2%;
-  right: 2%;
-  top: 31%;
-  height: 31%;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-}
-#house #props button {
+  transform: translateX(-50%);
   color: transparent;
   background: transparent;
   box-shadow: none;
   border: 0;
-  position: relative;
-  justify-self: stretch;
-  white-space: pre-line;
-  align-self: stretch;
   padding: 0;
+  outline-offset: 1px;
+}
+#house #props button {
+  width: 25%;
+  top: 32%;
+  bottom: 54%;
+}
+#house #props #wicks {
+  left: 18%;
+  bottom: 46%;
+  width: 21%;
+}
+#house #props #cloth {
+  left: 50%;
+  top: 25%;
+  bottom: 47%;
+  width: 31%;
+}
+#house #props #seats {
+  left: 82%;
+  top: 35%;
+  bottom: 46%;
 }
 #house #props button::after {
+  display: none;
   content: attr(data-caption);
   position: absolute;
-  bottom: 0;
+  top: 57%;
+  left: 50%;
+  transform: translateX(-50%) rotate(-6deg);
+  padding: 5px 8px 5px 16px;
+  width: max-content;
+  background:
+    radial-gradient(circle at 8px 50%, #532322 0 2px, transparent 2.5px),
+    linear-gradient(105deg, #e2a85a, #ffefbd 45%, #ffd992);
+  color: #351725;
+  clip-path: polygon(0 50%, 10px 0, 100% 0, 100% 100%, 10px 100%);
+  font:
+    700 clamp(11px, 1.32vw, 17px)/1.15 Georgia,
+    serif;
+  white-space: nowrap;
+}
+#house #props #cloth::after {
+  top: 6%;
+  transform: translateX(-50%) rotate(4deg);
+}
+#house:has(#moon:not([hidden])) #props #cloth::after {
+  top: 42%;
+}
+#house #props #seats::after {
+  top: 28%;
+}
+#house #props button:is([data-ready='yes'], [data-selected='yes'], :focus-visible)::after {
+  display: block;
+}
+#house #props button[data-selected='yes']::after {
+  background-color: #fde2bb;
+}
+#house #rigs button {
+  width: 19%;
+  top: 17%;
+  height: 14%;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  font-size: clamp(12px, 1.6vw, 17px);
+  color: #ffddaa;
+  text-shadow:
+    0 1px 3px #120a12,
+    0 0 6px #120a12;
+}
+#house #rigs #moon {
+  left: 50%;
+}
+#house #rigs #bird {
+  left: 20%;
+}
+#house #rigs #bite {
+  left: 80%;
+}
+#house #rigs button[data-ready='yes'] {
+  color: #fffad2;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#house[data-scene='encore'] :is(#props, #rigs, #archive) {
+  visibility: hidden;
+}
+#house[data-scene='encore'] #story {
+  color: #ffefb9;
+}
+#change {
+  position: absolute;
+  top: var(--top);
   left: 50%;
   transform: translateX(-50%);
-  color: #ffd999;
-  background: #2c1522f7;
-  border: 1px solid #cc89458c;
-  border-radius: 4px 9px;
-  width: min(96%, 205px);
-  min-height: 44px;
-  display: grid;
-  place-content: center;
-  font-size: clamp(12px, 1.68vw, 20px);
+  background: #124b46;
+  color: #fff5c9;
+  padding: 7px 12px;
+  border: 1px solid #ffda85;
+  border-radius: 4px 12px;
+  font:
+    600 clamp(13px, 1.55vw, 20px)/1.3 system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
 }
-#house #props button[data-ready='yes']::after {
-  background: #ffdc92;
-  color: #351725;
-  border-color: #fff3bf;
+#change[data-motion='full'] {
+  animation: land 0.65s ease-out;
 }
-#house #props button:hover::after {
-  outline: 2px solid #ffebbd;
+@keyframes land {
+  from {
+    opacity: 0.25;
+    transform: translate(-50%, 14px) scale(0.9);
+  }
+  65% {
+    transform: translate(-50%, -2px) scale(1.04);
+  }
+}
+@media (max-width: 800px) {
+  #change {
+    top: auto;
+    bottom: var(--foot);
+    z-index: 1;
+    padding: 4px 6px;
+    font-size: clamp(11px, 3.5vw, 15px);
+  }
+  #card {
+    bottom: calc(var(--foot) + 31px);
+    max-height: 45dvh;
+  }
+  #stage[data-hold='practice'] ~ #card {
+    bottom: var(--foot);
+  }
+}
+@media (min-width: 801px) and (max-width: 1060px) {
+  #change {
+    left: 64%;
+  }
+}
+#stage[data-hold='copy'] ~ #skip {
+  bottom: 14%;
+}
+#meter:not([hidden]) ~ #change {
+  left: 58%;
+}
+@media (max-width: 800px) {
+  #meter:not([hidden]) ~ #change {
+    left: 50%;
+  }
+}
+#stage[data-hold='score'] ~ #meter {
+  display: none;
+}
+#stage[data-job='moon'] ~ #cues[data-beat='yes'] #part {
+  max-width: 100%;
+}
+main:has(#meter:not([hidden])) #cues[data-beat='yes'] #part {
+  top: auto;
+  bottom: auto;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 96%;
+  top: 86%;
+  background: #2a111be0;
+  font-size: clamp(10px, 1.5vw, 15px);
+  letter-spacing: 0.05em;
+  padding: 3px 6px;
+}
+main:has(#bank:not([hidden])) #cues #part {
+  display: none;
 }
 #shelf,
 #play,
@@ -764,6 +947,7 @@ header h2 {
 #ticket {
   position: absolute;
   top: 16%;
+  z-index: 3;
   left: 50%;
   transform: translateX(-50%);
   width: min(95%, 445px);
@@ -837,6 +1021,9 @@ header h2 {
   #aside {
     margin-bottom: 5px;
   }
+  #house #archive {
+    font-size: 12px;
+  }
   #pupils {
     gap: 4px;
   }
@@ -853,7 +1040,7 @@ header h2 {
     max-height: 29px;
   }
   #story {
-    top: 54px;
+    top: 52px;
   }
 }
 #pupils {
@@ -897,10 +1084,10 @@ header h2 {
 }
 #house #archive {
   bottom: auto;
-  top: 18%;
+  top: 54%;
   font-size: 14px;
   left: 18%;
-  max-width: 28%;
+  max-width: 29%;
   padding: 3px 6px;
   white-space: normal;
 }
@@ -917,4 +1104,12 @@ header h2 {
 }
 #house #audition button {
   font-size: clamp(14px, 2vw, 20px);
+}
+
+#stage[data-guest='yes'] {
+  top: calc(var(--top) + 48px);
+  bottom: calc(var(--foot) + 48px);
+}
+#stage[data-guest='yes'] ~ #tip {
+  font-size: clamp(14px, 2.2vh, 20px);
 }

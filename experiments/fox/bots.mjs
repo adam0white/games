@@ -1,6 +1,7 @@
 import { create, step, offline, act, view } from './sim.js';
 import { checkJob } from './contract.mjs';
-import { visit } from './page-bot.mjs';
+import { companySize, roster } from './jobs/index.js';
+import { visit, play } from './page-bot.mjs';
 import { BEAT } from './econ.js';
 import { pathToFileURL } from 'node:url';
 
@@ -153,6 +154,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         remaining -= duration;
         const job = learning ? next : trick || j?.job;
         if (job) log[job - 1] += duration / 60;
+        const openingRate = live ? view(s).perSecond : 0;
         // Observe purchases between passages, never mint work from a partial show.
         for (let k = 0; k < duration; k += slot) {
           const dt = Math.min(slot, duration - k);
@@ -177,7 +179,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
             } else if (live) {
               const streak = Math.floor((8 * q) / (1.05 - q));
               const banked = (duration / 3.9) * q * q * (1 + Math.sqrt(streak) / 2);
-              doIt({ type: 'production', job: j.job, seconds: duration, streak, banked });
+              doIt({ type: 'production', job: j.job, seconds: duration, streak, banked, openingRate });
             }
           }
           const v = view(s);
@@ -276,7 +278,11 @@ async function report() {
     row(p.day >= lo && p.day <= hi, 'Job ' + job, 'day ' + p.day + ', minute ' + p.minute);
   }
   const count = c.week.filter(Boolean).length;
-  row(count === 21, 'Week one opportunities', count + '/21 visits, minimum ' + Math.min(...c.week) + ' actions');
+  row(
+    count === 21,
+    'Week one opportunities',
+    count + '/21 visits, minimum ' + Math.min(...c.week) + ' actions'
+  );
   row(c.safe && c.s.completed === 9, 'Finite through day 365', c.s.apprentices + ' apprentices');
   row(
     c.s.jobs.every((j) => j.rehearsal.record > 0),
@@ -358,12 +364,17 @@ async function report() {
   for (let i = 0; i < 105; i++) step(saved, 0.125);
   const error = Math.max(relative(away, saved), relative(view(away), view(saved)));
   row(error <= 1e-6, 'Offline vs 86,505 steps', 'max relative error ' + error.toExponential(3));
-  await checkJob('moon');
+  for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   for (const [w, h] of [
     [1222, 883],
     [414, 725],
   ])
     await visit(w, h);
+  if (companySize() >= 2) {
+    console.log('     Installed jobs · 60 Hz');
+    await play(1222, 883);
+    await play(390, 844);
+  }
   if (errors) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await report();

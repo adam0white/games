@@ -36,6 +36,7 @@ export const EXPERIMENTS = [
 export const TRIALS = [
   ['/intern-lamp/', 'Lamplight', 'Intern to CEO trial: light lamps by hand, teach an apprentice, keep a night city lit through a storm.', 'Intern to CEO'],
   ['/intern-water/', 'Water Charter', 'Intern to CEO trial: run a sluice, certify its keeper, plan a hillside water network through shortages.', 'Intern to CEO'],
+  ['/fox/', 'The Fox Ate the Moon', 'Intern to CEO, new build: the game itself. One paper moon, then a theatre that grows around your own hands. First half hour, three jobs.', 'Intern to CEO'],
   ['/fox-moon/', 'The Fox Ate the Moon: the first job', 'Intern to CEO, new build: hold a paper moon under a kitchen table, in two looks.', 'Intern to CEO'],
   ['/fox-late/', 'The Fox Ate the Moon: the last three jobs', 'Intern to CEO, new build: conduct a crowd, cut between towns, lead four hundred lanterns.', 'Intern to CEO'],
   ['/intern-shadow/', 'The Fox Ate the Moon', 'Intern to CEO trial: fly a shadow puppet, teach your flight, direct the whole show.', 'Intern to CEO'],

@@ -3,9 +3,19 @@
 import { quality as takeQuality } from './take.js';
 import { cost, bulkCost, maxBuy, share } from '../kit/econ.js';
 import { grade, relief, toward } from '../kit/curve.js';
-import { BEAT, jobs, rehearsal, practice, publish, helper, recordBoost, milestones, measured } from './econ.js';
+import {
+  BEAT,
+  jobs,
+  rehearsal,
+  practice,
+  publish,
+  helper,
+  recordBoost,
+  milestones,
+  measured,
+} from './econ.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -15,7 +25,13 @@ const items = Object.keys(gear);
 const licenses = { wicks: 2, cloth: 2, seats: 2, encore: 4, tour: 5 };
 const layers = ['encore', 'tour', 'school'];
 export const venues = ['loft', 'square'];
-const limits = [760, 6500, 18500];
+const limits = [5760, 26000, 68000];
+// A first run can have only a few points. Recognise the first
+// sustained sequence once, even across opening nights and reloads.
+export const answersPerPoint = 6;
+export function firstStreak(s, job, streak, banked) {
+  return job === 1 && banked > 0 && streak >= 3 && s.jobs[0].rehearsal.bestStreak < 3;
+}
 const later = [31000, 260000, 126000];
 const scale = [1.5, 1.6, 5.6];
 const OPEN = 6;
@@ -108,7 +124,8 @@ function audience(s) {
   // Twenty towns after the answer. At forty, a larger audience also knows
   // the old variation. Sample at company beats so frame splits never matter.
   if (s.completed >= 7) s.spread = toward(1, 2.5, grade(s.lifetime, 1e12));
-  if (s.job >= 8) s.familiarity = toward(1, 0.16, relief(grade(s.lifetime, 1e10), { over: 1 + s.variations }));
+  if (s.job >= 8)
+    s.familiarity = toward(1, 0.16, relief(grade(s.lifetime, 1e10), { over: 1 + s.variations }));
 }
 const priceVariation = (s) => cost(1e6, 4, s.variations);
 const priceLasting = (s, item) => 2 + 2 * s.lasting[item];
@@ -129,8 +146,11 @@ function buy(s, item, count) {
 // integer level search. Spending cannot reduce gross receipts for a reset.
 function base(s, target) {
   const i = layers.indexOf(target);
-  if (!s.apprentices) return s.solo ? [760, 2310, 4250][i] : limits[i];
-  return (i === 2 && s.apprentices >= 13 ? 75000 : later[i]) * scale[i] ** (s.apprentices - (i === 2 ? 5 : 4));
+  if (!s.apprentices && s.pair && target === 'school') return 62000;
+  if (!s.apprentices) return s.solo ? [limits[0], 13860, 25500][i] : limits[i];
+  return (
+    (i === 2 && s.apprentices >= 13 ? 75000 : later[i]) * scale[i] ** (s.apprentices - (i === 2 ? 5 : 4))
+  );
 }
 function threshold(target, b, n) {
   switch (target) {
@@ -174,7 +194,7 @@ function ready(s, target, job) {
     case 'tour':
       return s.completed >= (s.solo ? 1 : 2) && s.applause > 0;
     case 'school':
-      return s.completed >= (s.solo ? 1 : 3) && s.bookings > 0;
+      return s.completed >= (s.solo ? 1 : s.pair ? 2 : 3) && s.bookings > 0;
     case 'open':
       return s.apprentices > 0 && job <= s.completed;
   }
@@ -241,7 +261,7 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
     s.applause = 0;
     s.tour = cycle();
     if (target === 'tour') {
-      if (s.solo) s.auto.encore = s.auto.tour = true;
+      if (s.solo || s.pair) s.auto.encore = s.auto.tour = true;
       s.venue = venue;
       s.bookings += gain;
       s.job = Math.max(s.job, 3);
@@ -311,6 +331,12 @@ function closeBeat(s, onPurchase) {
     if (s.auto[item] && !s.paused[item] && buy(s, item, 'max')) onPurchase?.(item, s.gear[item]);
 }
 
+function receive(s, income) {
+  s.echoes += income;
+  s.lifetime += income;
+  for (const name of layers) s[name].gross += income;
+}
+
 function advance(s, seconds, onPurchase) {
   if (!validSeconds(seconds) || !s.completed) return s;
   while (seconds > 0) {
@@ -321,12 +347,8 @@ function advance(s, seconds, onPurchase) {
       income = dt * speed;
     s.work += dt;
     s.pulse += dt;
-    s.echoes += income;
-    s.lifetime += income;
-    for (const name of layers) {
-      s[name].age += dt;
-      s[name].gross += income;
-    }
+    receive(s, income);
+    for (const name of layers) s[name].age += dt;
     if (s.apprentices) {
       for (const j of s.jobs) {
         if (!j.take) break;
@@ -362,7 +384,7 @@ function record(s, a) {
   if (!isJob(job) || job > Math.min(s.job, s.completed + 1) || !scored(a)) return false;
   const j = s.jobs[job - 1];
   const low = Math.min(...parts);
-  const taught = s.solo && !s.completed && job === 1 && a.taught === true;
+  const taught = !s.completed && job === 1 && a.taught === true;
   const quality = low || taught ? takeQuality(parts) : 0;
   const take = { id: ++j.attempts, parts: [...parts], style: [...style], quality };
   j.last = take;
@@ -419,6 +441,10 @@ export function act(s, a) {
       if (
         !j?.take ||
         !validSeconds(a.seconds) ||
+        (a.openingRate !== undefined &&
+          (!Number.isFinite(a.openingRate) ||
+            a.openingRate < 0 ||
+            a.openingRate > Number.MAX_SAFE_INTEGER)) ||
         !Number.isFinite(a.banked) ||
         a.banked < 0 ||
         a.banked > 1e6 ||
@@ -428,7 +454,16 @@ export function act(s, a) {
         return false;
       const r = j.rehearsal;
       const classes = s.classes.filter((c) => c.job === job).length;
-      const points = a.banked * (1 + 0.15 * r.level) * (1 + 0.1 * classes);
+      // One Bird pass covers two windows. Each successful Bite doubles
+      // its pot, so pay for the number of doublings, not the pot's face value.
+      const units = job === 2 ? 2 * a.banked : job === 3 ? 4 * Math.log2(Math.max(1, a.banked)) : a.banked;
+      const points = units * (1 + 0.15 * r.level) * (1 + 0.1 * classes);
+      // Each point of new rehearsal work earns six answers at the
+      // theatre's strength. No clock, stock, buyer or other rehearsal moves.
+      // Automatic bows may clear gear mid-show. Keep the audience
+      // already in their seats, and include later arrivals.
+      const cheers = firstStreak(s, job, a.streak, a.banked) ? 288 : 0;
+      receive(s, (answersPerPoint * points + cheers) * Math.max(a.openingRate ?? 0, rate(s)));
       r.points += points;
       r.level = milestones.filter((x) => r.points >= x).length;
       r.you.beats += a.seconds / BEAT;
@@ -588,7 +623,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    raw?.version !== VERSION ||
+    !['0.1.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -602,7 +637,9 @@ export function restore(raw, seed = 1) {
     raw.reveals.some((n, i) => n !== raw.seen + i + 1) ||
     !['kitchen', ...venues].includes(raw.venue) ||
     raw.classes.length !== raw.schools ||
-    raw.classes.some((c) => !isJob(c?.job) || c.job > raw.completed || !Number.isInteger(c.size) || c.size < 1) ||
+    raw.classes.some(
+      (c) => !isJob(c?.job) || c.job > raw.completed || !Number.isInteger(c.size) || c.size < 1
+    ) ||
     raw.classes.reduce((n, c) => n + c.size, 0) !== raw.apprentices ||
     raw.apprentices > 100 ||
     !Number.isInteger(raw.apprentices) ||
@@ -630,6 +667,7 @@ export function restore(raw, seed = 1) {
     if (j.takes.includes(null)) return fresh;
   }
   const state = structuredClone(raw);
+  state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
     const open = key.startsWith('open');
     if (!rule || !order(state, { target: open ? 'open' : key, job: +key.slice(4), ...rule })) return fresh;

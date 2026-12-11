@@ -27,17 +27,17 @@ function moon() {
 }
 function bird() {
   const s = moon();
-  step(s, 380);
+  step(s, 2880);
   doIt(s, { type: 'encore' });
   take(s, 2);
   return s;
 }
 function school() {
   const s = bird();
-  step(s, 1000);
+  step(s, 6000);
   doIt(s, { type: 'tour' });
   take(s, 3);
-  step(s, 1020);
+  step(s, 6120);
   doIt(s, { type: 'school' });
   assert.equal(s.apprentices, 5);
   take(s, 4);
@@ -105,7 +105,14 @@ test('A production helps one rehearsal only. Even a perfect hand cannot skip tim
   doIt(s, { job: 1, seconds: 135, banked: 34, streak: 10 });
   assert.equal(s.jobs[0].rehearsal.bestStreak, 10);
   assert.equal(s.jobs[0].rehearsal.points, before.jobs[0].rehearsal.points + 34);
-  assert.equal(s.echoes, before.echoes);
+  const gain = (34 * 6 + 288) * view(before).perSecond;
+  close(s.echoes, before.echoes + gain);
+  close(s.lifetime, before.lifetime + gain);
+  for (const layer of ['encore', 'tour', 'school']) {
+    close(s[layer].gross, before[layer].gross + gain);
+    assert.equal(s[layer].age, before[layer].age);
+  }
+  assert.equal(s.pulse, before.pulse);
   assert.equal(s.work, before.work);
   assert.deepEqual(s.jobs.slice(1), before.jobs.slice(1));
   assert.equal(view(s).perSecond, view(before).perSecond);
@@ -120,17 +127,19 @@ test('Geometric bulk prices, unspent change and gross receipts are distinct', ()
   close(view(s).shop.wicks.price, 300 * 2.4 ** 2);
   assert.equal(s.encore.gross, 1200);
   assert.equal(s.gear.wicks, 2);
+  refuse(s, { type: 'encore' });
+  step(s, (5760 - 1200) / 3.8);
   doIt(s, { type: 'encore' });
   assert.equal(s.echoes + s.gear.wicks, 0);
   assert.equal(s.applause, 1);
-  assert.equal(s.tour.gross, 1200);
+  close(s.tour.gross, 5760);
   assert.equal(s.job, 2);
 });
 
 test('Tour grants 1, 3, 6, 10 bookings and clears applause. School clears lower layers only', () => {
   for (const [index, gain] of [1, 3, 6, 10].entries()) {
     const s = bird();
-    step(s, (6500 * (index + 1) ** 3 - 760) / 6);
+    step(s, (26000 * (index + 1) ** 3 - 5760) / 6);
     assert.equal(view(s).forecasts.tour.now.gain, gain);
     doIt(s, { type: 'tour' });
     assert.equal(s.bookings, gain);
@@ -175,7 +184,10 @@ test('Apprentices move freely. Stars pay only the difference for a higher band. 
   step(s, BEAT);
   assert.ok(s.gear.wicks > 0);
   doIt(s, { type: 'encore' });
-  assert.deepEqual([s.stars, s.auto.wicks, s.gear.wicks, s.lasting.cloth, s.places.seats], [6, true, 0, 1, 5]);
+  assert.deepEqual(
+    [s.stars, s.auto.wicks, s.gear.wicks, s.lasting.cloth, s.places.seats],
+    [6, true, 0, 1, 5]
+  );
   doIt(s, { type: 'guest', strength: 0.7 });
   close(view(s).multipliers.guest, 1.07);
 });
@@ -343,25 +355,25 @@ test('Voices recruit, consecutive matches compound, and a correction realigns a 
 
 test('Venue and specialty survive a cycle and affect the active job only', () => {
   const s = bird();
-  step(s, 1200);
+  step(s, 7200);
   refuse(s, { type: 'tour', venue: 'unknown' });
   doIt(s, { type: 'tour', venue: 'square' });
   take(s, 3);
-  step(s, 1400);
+  step(s, 8400);
   refuse(s, { type: 'school', specialty: 4 });
   doIt(s, { type: 'school', specialty: 2 });
   assert.deepEqual(s.classes, [{ job: 2, size: 5 }]);
   assert.equal(s.venue, 'square');
   for (const job of [1, 2]) doIt(s, { job, seconds: 120, banked: 100, streak: 8 });
-  close(s.jobs[1].rehearsal.points / s.jobs[0].rehearsal.points, 1.1);
+  close(s.jobs[1].rehearsal.points / (2 * s.jobs[0].rehearsal.points), 1.1);
   assert.deepEqual(restore(saved(s)), s);
 });
 
-test('Exactly 760 receipts unlock the same encore at 60 Hz and in one offline interval', () => {
+test('Exactly 5760 receipts unlock the same encore at 60 Hz and in one offline interval', () => {
   const a = moon(),
     b = moon();
-  offline(a, 380);
-  for (let i = 0; i < 22800; i++) step(b, 1 / 60);
+  offline(a, 2880);
+  for (let i = 0; i < 172800; i++) step(b, 1 / 60);
   close(view(a), view(b), 1e-6);
   doIt(a, { type: 'encore' });
   doIt(b, { type: 'encore' });
@@ -543,7 +555,7 @@ await checkJob('moon');
   const before = a.state();
   assert.equal(before.scene.t, 35);
   assert.equal(before.scene.phase, 'ready');
-  close(before.scene.path.at(-1)[2], (0.9 * 40) / (320 * 0.068), 0.001);
+  close(before.scene.path.at(-1)[2], 40 / (320 * 0.068), 0.001);
   const b = await page(390, 844, a.store.get(a.key));
   b.click('begin');
   assert.deepEqual(before.scene.path, b.state().scene.path);
@@ -559,4 +571,5 @@ await checkJob('moon');
   assert.equal(corrupted.state().scene.t, 0);
   console.log('PASS pointer capture, cancellation, look fallback, restart, reload and recovery');
 }
-console.log(passed + ' rule checks plus contract and page recovery passed');
+await import('./host-check.mjs');
+console.log(passed + ' rule checks plus contract, page recovery and cold-play regressions passed');

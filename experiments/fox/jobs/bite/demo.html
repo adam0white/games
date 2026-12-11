@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#241322">
+  <title></title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./demo.css">
+  <script type="module" src="./demo.js"></script>
+</head>
+<body>
+  <header>
+    <h1 id="title"></h1>
+    <small id="version"></small>
+    <select id="mode"></select>
+    <select id="set" hidden></select>
+    <button id="options"></button>
+  </header>
+  <main><canvas id="stage" role="application"></canvas></main>
+  <footer>
+    <section id="live">
+      <strong id="cue" role="status"></strong>
+      <button id="bank" hidden></button>
+      <button id="skip" hidden></button>
+    </section>
+    <section id="card" hidden aria-live="polite">
+      <div class="score"><strong id="total"></strong><span id="best"></span></div>
+      <div id="verdict"></div>
+      <div id="parts"></div>
+      <p id="tip"></p>
+      <div class="actions"><button id="retry"></button><button id="go" class="on"></button></div>
+    </section>
+    <small id="storage" hidden></small>
+  </footer>
+  <dialog id="panel" aria-labelledby="help">
+    <h2 id="help"></h2>
+    <p id="play"></p>
+    <p id="keys"></p>
+    <div id="choices"></div>
+    <small id="next"></small>
+    <button id="resume" class="on"></button>
+  </dialog>
+</body>
+</html>

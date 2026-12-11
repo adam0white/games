@@ -28,8 +28,8 @@ export function sets(seed = 12, n = 1, venue = 'kitchen') {
     gap: Math.round(toward(109, 59, grade(n - 1, 12))),
   };
 }
-function scene(spec, i, pace, seed, copy = false) {
-  const set = script(2, pace, seed, copy);
+function scene(spec, i, pace, seed, copy = false, repeatAnchor = -1) {
+  const set = script(2, pace, seed, copy, repeatAnchor);
   if (!spec?.motion) return set;
   set.route = spec;
   const rng = mulberry32((spec.seed + spec.n * 47) ^ Math.imul(i + 1, 817));
@@ -45,8 +45,9 @@ function scene(spec, i, pace, seed, copy = false) {
     const at = trick
       ? [45, 201, 350, 521, 630, 793, 955][k]
       : [60, 254, 469, 684, 845, 1060, 1270][k] + Math.round((rng() - 0.5) * 26);
-    g.at = at + (copy ? (k % 2 ? -7 : 8) : 0);
-    g.size = Math.sign(g.size) * (rng() < 0.47 ? -1 : 1) * Math.min(2.48, Math.abs(g.size) * spec.wind * 0.82);
+    g.at = at + (copy && (k < repeatAnchor - 2 || k > repeatAnchor) ? (k % 2 ? -7 : 8) : 0);
+    g.size =
+      Math.sign(g.size) * (rng() < 0.47 ? -1 : 1) * Math.min(2.48, Math.abs(g.size) * spec.wind * 0.82);
     g.rise = trick ? 44 : Math.min(g.rise, 57);
     g.peak = g.at + g.rise;
     g.fade = k === 6 ? Infinity : g.peak + (trick ? 21 : 37);
@@ -68,7 +69,7 @@ function pack(t, set, spec, index) {
     v: 1,
     job: 'moon',
     seed: t.seed,
-    set: { pace: t.pace, spec, index },
+    set: { pace: t.pace, spec, index, ...(t.regripped && { regripped: true }) },
     hz: 60,
     ticks: t.path.length - 1,
     path: t.path,
@@ -83,10 +84,19 @@ function pack(t, set, spec, index) {
     passed: t.passed,
   };
 }
+// A 0.1.0 recording can have a different release score. Rejudge
+// the original path, then apply the same geometry checks as a new take.
+export function rescore(t) {
+  if (!validate(t) || t.job !== 'moon') throw Error('Bad moon');
+  const set = scene(t.set.spec, t.set.index, t.set.pace, t.seed);
+  const take = record(set, t.path, t.set.regripped === true);
+  const updated = { ...t, parts: parts(take), passed: take.passed };
+  unpack(updated);
+  return updated;
+}
 export function unpack(t) {
   if (!validate(t) || t.job !== 'moon') throw Error('Bad moon');
   if (
-    t.ticks < 12 ||
     !['standard', 'gentler'].includes(t.set.pace) ||
     !Number.isInteger(t.set.index) ||
     t.set.index < 0 ||
@@ -99,14 +109,16 @@ export function unpack(t) {
     t.path.some((p, k) => p.length !== 4 || sample(s, k, p[2])[3] !== p[3] || Math.abs(p[2]) > 5)
   )
     throw Error('Bad path');
-  const take = record(s, t.path);
-  if (take.passed !== t.passed || meta.parts.some((k) => parts(take)[k] !== t.parts[k])) throw Error('Bad score');
+  const take = record(s, t.path, t.set.regripped === true);
+  if (take.passed !== t.passed || meta.parts.some((k) => parts(take)[k] !== t.parts[k]))
+    throw Error('Bad score');
   return take;
 }
 
 export function replay(t, changed = t.set.spec) {
   const src = unpack(t);
-  const set = scene(changed, t.set.index, t.set.pace, changed?.seed ?? t.seed, true);
+  const peak = src.path[src.peak];
+  const set = scene(changed, t.set.index, t.set.pace, changed?.seed ?? t.seed, true, peak[3] ? peak[0] : -1);
   const timed = retime(t, anchors(set));
   const path = timed.path.map((p, k) => sample(set, k, p[2]));
   const g = { phase: 'handoff', step: 2, set, current: src, copy: record(set, path), t: 0, path: src.path };
@@ -115,8 +127,7 @@ export function replay(t, changed = t.set.spec) {
     done: () => g.phase === 'end',
     result: () => g.copy,
     step(input = {}) {
-      if (input.key === 'skip' && g.phase === 'copy')
-        g.t = Math.max(g.t, Math.min(g.copy.path.length - 60, g.t < set.first - 60 ? set.first - 60 : Infinity));
+      if (input.key === 'skip' && g.phase === 'copy') g.t = L.skipTo(g);
       L.tick(g);
     },
   };
@@ -182,6 +193,8 @@ export function create({
       phase: g.phase,
       t: g.t,
       path: g.path,
+      grace: g.grace,
+      regripped: g.regripped,
       lastBeat: g.lastBeat,
     };
   }
@@ -231,7 +244,21 @@ export function create({
       )
     )
       throw Error('Bad sample');
+    if (
+      c.grace &&
+      (!Number.isInteger(c.grace) ||
+        c.grace < 1 ||
+        c.grace > L.HZ ||
+        mode !== 'take' ||
+        c.phase !== 'ready' ||
+        !c.path.length ||
+        c.t >= g.set.first ||
+        c.regripped)
+    )
+      throw Error('Bad release');
     Object.assign(g, {
+      grace: c.grace || 0,
+      regripped: c.regripped === true,
       t: c.t,
       path: c.path,
       phase: c.phase === 'hold' ? 'ready' : c.phase,
@@ -243,7 +270,10 @@ export function create({
       if (g.t !== Math.max(0, g.path.length - 1)) throw Error('Bad tick');
     } else {
       if (!g.path.length || !g.step) throw Error('Bad drop');
-      g.current = record(g.set, g.path);
+      g.current = record(g.set, g.path, g.regripped);
+      // The on-screen recording is authoritative on a scored card.
+      // Never teach a missing or stale copy from another try.
+      if (g.phase === 'score') top = pack(g.current, g.set, spec, index);
       finished = ['score', 'practice'].includes(g.phase);
     }
   }
@@ -291,7 +321,10 @@ export function create({
     if (prod && g.bank && input.key === 'bank') return complete(true);
     const hand = (clamp(input.x ?? 0.5) - 0.5) * 10;
     if (g.phase === 'ready') {
-      if (!input.down) return;
+      if (!input.down) {
+        if (g.grace) L.tick(g);
+        return;
+      }
       L.grip(g, pace);
     }
     ticks++;
@@ -339,6 +372,13 @@ export function create({
     done: () => finished,
     result,
     checkpoint: checkpointData,
+    // A down and up can land between the same two animation frames.
+    grip() {
+      if (!finished && g.phase === 'ready') {
+        L.grip(g, pace);
+        wasDown = true;
+      }
+    },
     pause: () => {
       L.pause(g);
       wasDown = false;
@@ -356,7 +396,11 @@ function player(lag, noise, delay, bias = 0, shake = false) {
       windowAt(s, at) -
       wind(s, at) +
       bias +
-      (shake ? (t % 12 < 6 ? -0.15 : 0.15) : noise * (0.66 * Math.sin(0.241 * t) + 0.34 * Math.sin(0.513 * t)));
+      (shake
+        ? t % 12 < 6
+          ? -0.15
+          : 0.15
+        : noise * (0.66 * Math.sin(0.241 * t) + 0.34 * Math.sin(0.513 * t)));
     return { x: clamp(0.5 + x / 10), y: 0.5, down: !g.step || g.t < s.third + delay };
   };
 }

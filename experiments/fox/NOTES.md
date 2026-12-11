@@ -1,3 +1,66 @@
+# The Fox Ate the Moon · host 0.2.0 · 2026-12-11
+
+Adam accepts the feel through play. The coordinator handles integration, browser checks and release. GPT-6 wrote the host changes, Moon port and tests. Two GPT-6 agents ran read-only baseline, economy, input and recovery probes. Bird and Bite belong to their separate builders. No changes to their directories, the public contract or take.js.
+
+The round-one brief, the cold host handback, its screenshots in the coordinator's `shots/cold-fox-host/`, PLAN.md draft 4 §§3–4, CONTRACT.md and the stand-alone [Moon change list](../fox-moon/NOTES.md) define this round. The sections starting with 0.1.0 below describe earlier builds.
+
+## Reproduction and acceptance
+
+Run with Node 26.12.0 from the repository root.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/contract.mjs moon
+node experiments/fox/contract.mjs bird
+node experiments/fox/contract.mjs bite
+node experiments/fox/bots.mjs
+```
+
+The player described two waits near four minutes for cloth and seats. The old result in d1.png shows 11 of 35 windows, best streak 3, five saved and 1.5 echoes/s. The only extra income came from a possible better recording. The highlighted buttons in i1.png sat below the picture. The old scored hold took 26.8 s to the third knock, with no way to undo an early lift. The replay ran about 39.25 s through the window. The scripted baseline below uses the old host from 5b0f51ce, loaded in memory against the new page driver. It is a reconstruction. We do not have the player's exact pointer path.
+
+| First 30 min at 60 Hz | Longest wait | Waiting | Minute 8 | 15 | 22 | 28 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.1.0 Moon, 1222×883 | 221.65 s | 67.43% | 1.00× | 1.00× | 1.00× | 1.00× |
+| 0.2.0 Moon, 1222×883 and 414×725 | 10.43 s | 4.65% | 8.02× | 9.32× | 5.83× | 8.72× |
+| 0.2.0 Moon, Bird and Bite, 1222×883 and 390×844 | 10.43 s | 6.65% | 8.02× | 5.28× | 4.30× | 5.73× |
+
+[page-bot.mjs](page-bot.mjs) counts frames in forced playback, including the drop and closed jaw. It also counts house time with no paying choice. The player tries a production once, repeats paid shows, and plays unpaid ones only when needed for the next unlock. The integrated run watches the bow. Moon steers at 20 Hz from the visible ring and sprite with a 250 ms lag and ±6 px error. Other jobs use their public careful hands on a parallel simulation and send normalised pointer events. The script asserts the complete reveal sequence, pupil placements, first opening and reload. It fails above 40 seconds or 15% waiting.
+
+At each checkpoint fork the same company state. Compare lifetime receipts over the same 120–180 s with and without a careful set 1. Keep automatic orders in both branches. Take the smallest ratio among all jobs with a recording. Ignore the possible later value of better takes. Also check every actual finished production against its passive receipts during that show. Require 3× for each. Repeat this command after a job changes. The table depends on the installed jobs.
+
+## Decisions by finding
+
+1. **Active play.** Only the played rehearsal gains points. Each point pays six times the theatre rate in echoes. Use the higher of the rate when the audience arrived and the rate at settlement. An automatic encore had cut one measured show to 2.42×. Keep the starting rate in the checkpoint. Never move time, other rehearsals, buyers or stocks. Credit spendable echoes, lifetime receipts and the three reset totals once at settlement. Moon banks its work. Bird's unit counts twice. Bite's pot doubles, so four points per doubling preserve the risk without awarding half a million points. Local milestones and the 10% class bonus still apply.
+
+   Give the first three-window streak 288 extra answers once. The lifetime best streak survives opening night. For the five points in d1.png, 140 s at a constant rate now gives (140 + 30 + 288) / 140 = 3.27× passive income. This example assumes a 140 s production. A zero earns no burst. Keep the first encore at 5,760. At 4,560 with this reward the week model exposed school at minute 16 and missed both school and lamp targets. The full first tour and school cost 26,000 and 68,000. With two jobs school costs 62,000. With Moon alone the tour and school cost 13,860 and 25,500. Later costs stay unchanged. The single-job or two-job allowance follows the available consecutive jobs at load.
+
+   The seats answer with three waves of light and rising notes. The card shows the burst, rehearsal points, best and any better passage. Every take and production shows the old and new rate and the active take's multiplier. Keep the better eligible recording immediately, independent of retry. A first miss can teach Nell without becoming a pass. Replaying a weaker candidate leaves the older recording active.
+2. **Knocks.** Port Moon 0.3.0 together. Keep the long scored hold. The waiting fist, three numbered outlines, seconds to knock one and seven separate gust flags appear on the first frame. The first pre-knock release freezes the sample for 60 active ticks. A new grip resumes there and costs up to two steady-hand points. Blur and settings suspend recovery. A timeout or second lift judges the original frame of that lift. Late limits are 45 ticks in practice, 40 scored and 48 on Gentler. Mouse and touch use 1 CSS px per px. Only touch and pen continue at the edge. Keep the canvas full width, place the translucent card over it and lay out the trace and release timeline around the measured card.
+3. **Drift.** Name Nell before the first hold. Show a displaced outline and opposite arrows at the moon and grip. The flame and arrow lead the wind by 18 ticks. Use plain gust and knock labels throughout.
+4. **House.** Use native buttons aligned to the candle, cloth and seats. Show a paper tag when affordable, selected or keyboard-focused. Move and sound the flame, fabric and bench on affordability. Purchases widen the light, stretch the cloth or fill seats. Remove the lower shop row and the instruction to tap a prop.
+5. **Causes.** Name rehearsal points and their echo payout together. Show the selected quality and its 2^quality multiplier, applause when quoting and taking the bow, and the effect of opening night when it becomes available. No separate glossary.
+6. **Jobs.** [jobs/index.js](jobs/index.js) lists Moon, Bird and Bite in unlock order. The last two need only their contract-compliant rules.js and view.js. Reload to discover them. The contract test is an integration gate. The browser checks exports and metadata. A missing or out-of-order rig answers with a line and a swing. For a later job append its id, add its physical rig and labels, then run the same conformance and page checks. The host supplies prior takes by id, set, venue, pace, normalised input, bank, four modes, replay, thumbnails, retries, records and checkpoints. Job-local libraries prevent colliding take ids. A fake replacement in [host-check.mjs](host-check.mjs) exercises the entire route with a missing successor, a reload before banking and another after payment.
+7. **Retry.** Name the next correction, including moving inside before lifting on a well-timed miss. On the five sizes in brief order, the 600 ms ±10 px hand uses the knock-spacing tip to improve 41→65, 42→66, 37→61, 38→62 and 39→63. The same hand and noise repeat. Only the release changes.
+8. **Copy.** Trace every raw point over two seconds. Advance every simulation tick, compressing gaps in playback. Keep real time near the largest slip and three knocks. Draw the source ghost beside Nell with matching marks and carry the error into the window. Skip approaches the slip first. Seven additional bad or long holds, including a very late Gentler lift, took at most 11.43 s through the window in the Node probes.
+9. **Encore.** Keep Now, Next and Peak. Label passive time. Estimate shows to Next using the last paid performance at the current rate, excluding the first-streak reward. The bow takes about 2.3 seconds with a spotlight, Nell and the fox, clapping hands, four notes and a rebuilding stage. A new show can start immediately. Reduced motion substitutes a held pose and a static spray for decorative movement.
+
+## Week model and limits
+
+| Visits × minutes | Quality | Day 7 job / pupils | Next school | First ending in active minutes / day |
+| --- | ---: | ---: | ---: | ---: |
+| 1 × 30 once | .80 | 4 / 5 | +6 banked | — |
+| 2 × 5 daily | .80 | 6 / 11 | 22.11% | 128 / 13 |
+| 3 × 10 daily | .80 | 7 / 12 | 1.49% | 243 / 9 |
+| 1 × 15 daily | .80 | 6 / 11 | 32.77% | 183 / 13 |
+| 3 × 10 daily | .60 | 6 / 11 | 10.20% | 422 / 15 |
+| 3 × 10 daily | .95 | 7 / 12 | 40.11% | 171.5 / 6 |
+
+The nine-job week model still uses synthetic work and learning times from the earlier notes. Seven 30-minute days total 210 minutes. At .80 the answer unlocks on day seven and finishes on day nine, within the 240–480 minute target. The scripted page exercises the jobs actually present.
+
+Keep `fox:run:v1`. Rejudge 0.1.0 recordings from their raw inputs to preserve saves across the timing change. Rebuild a missing Moon score recording from the scored path. The seven old-build checkpoints probed were drop, score, two replay positions, house, production hold and production result. Older or malformed states may fall back to a clean lesson. No extra package, network service, commit or deployment. The Node harness tests commands and event wiring. It cannot validate layout, pointer hit regions in a browser, projection, sound, real-device performance, recording receipt or human feel. The coordinator owns those checks.
+
+---
+
 # The Fox Ate the Moon · host 0.1.0 · 2026-12-11
 
 Adam accepts the feel by playing. The coordinator owns integration and release. The builder brief, PLAN.md draft 4 §§1, 3, 4 and 6, the moon 0.2.0 findings, the original economy tests and CONTRACT.md define acceptance. Run from the repository root with Node 26.12.0.

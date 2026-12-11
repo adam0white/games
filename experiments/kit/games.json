@@ -16,6 +16,7 @@
     { "slug": "intern", "name": "Intern to CEO", "fresh": true },
     { "slug": "intern-lamp", "name": "Intern to CEO trial: Lamplight", "fresh": true },
     { "slug": "intern-water", "name": "Intern to CEO trial: Water Charter", "fresh": true },
+    { "slug": "fox", "name": "Intern to CEO trial: The Fox Ate the Moon", "fresh": true },
     { "slug": "fox-moon", "name": "Intern to CEO trial: The Fox, first job", "fresh": true },
     { "slug": "fox-late", "name": "Intern to CEO trial: The Fox, last three jobs", "fresh": true },
     { "slug": "intern-shadow", "name": "Intern to CEO trial: The Fox Ate the Moon", "fresh": true },

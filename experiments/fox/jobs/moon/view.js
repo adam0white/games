@@ -13,8 +13,8 @@ export function mount(canvas, { look = 'a', motion = 'full' } = {}) {
     throw e;
   }
   return {
-    draw(g, t) {
-      return painter.draw({ g, title: !!g.title, reduced: motion === 'reduced' }, t);
+    draw(g, t, slip) {
+      return painter.draw({ g, slip, title: !!g.title, reduced: motion === 'reduced' }, t);
     },
     resize: painter.resize,
     dispose: painter.dispose,

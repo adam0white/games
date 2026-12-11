@@ -35,7 +35,19 @@ const gradient = (...args) => {
 const context = new Proxy(
   {
     ...Object.fromEntries(
-      ['fillText', 'translate', 'drawImage', 'arc', 'ellipse', 'scale', 'lineTo'].map((k) => [k, observe(k)])
+      [
+        'fillText',
+        'translate',
+        'drawImage',
+        'arc',
+        'ellipse',
+        'scale',
+        'lineTo',
+        'moveTo',
+        'rotate',
+        'setLineDash',
+        'fillRect',
+      ].map((k) => [k, observe(k)])
     ),
     createLinearGradient: gradient,
     createRadialGradient: gradient,
@@ -127,7 +139,8 @@ export async function page(width, height, raw, search = '') {
   const store = new Map([[key, raw ?? '{broken']]);
   Object.assign(stage, { clientWidth: width, clientHeight: height });
   const create = document.createElement;
-  document.createElement = (name) => Object.assign(create(name), { clientWidth: width, clientHeight: height });
+  document.createElement = (name) =>
+    Object.assign(create(name), { clientWidth: width, clientHeight: height });
   Object.assign(globalThis, {
     PORTAL: 'test-no-recorder',
     location: { search },
@@ -172,4 +185,17 @@ export async function page(width, height, raw, search = '') {
   };
   next(clock);
   return { get, event, frame, frames, state, store, click, key };
+}
+
+// Locate the cut paper moon by its unblurred sprite bounds. Read the
+// actual translation sent to canvas, in CSS px before device scaling.
+export function moonX(ops) {
+  const end = ops.findLastIndex(
+    ([op, , x, y, w]) => op === 'drawImage' && x === -111 && y === -111 && w === 222
+  );
+  assert.ok(end > 0, 'visible paper moon');
+  return ops
+    .slice(0, end)
+    .filter(([op]) => op === 'translate')
+    .at(-2)[1];
 }

@@ -72,7 +72,7 @@ export const OFF = 'hf-lab-recording-off';
 // experiments/, experiments/small/ or games/ is missing here.
 export const SLUGS = [
   'advisors', 'alibi', 'ant-promotion', 'borrowed', 'cinderhill', 'defence', 'ducklings', 'duel', 'exile', 'fixit',
-  'flock', 'fox-late', 'fox-moon', 'grapevine', 'harvest', 'intern', 'intern-lamp', 'intern-shadow', 'intern-water', 'kitchen', 'lantern', 'pair', 'sling', 'today', 'vine',
+  'flock', 'fox', 'fox-late', 'fox-moon', 'grapevine', 'harvest', 'intern', 'intern-lamp', 'intern-shadow', 'intern-water', 'kitchen', 'lantern', 'pair', 'sling', 'today', 'vine',
   'night-bells', 'night-channels', 'night-podwire', 'night-rubbing', 'night-saltplate', 'night-sand', 'night-splitlight',
   'pitch', 'ring', 'thankful', 'wild-pour', 'wild2-face-shift',
   'child', 'commonstead', 'days', 'glance', 'goodhands', 'hearsay', 'island', 'lefthand', 'murmur', 'neighbours', 'pass',

@@ -25,6 +25,9 @@ export const CHECKS = [
   ['experiments/grapevine/check.mjs', ['chromium']],
   ['experiments/harvest/check.mjs', ['chromium']],
   ['experiments/intern/check.mjs', []], // no browser
+  ['experiments/fox/check.mjs', []], // no browser
+  ['experiments/fox/jobs/bird/check.mjs', []], // no browser
+  ['experiments/fox/jobs/bite/check.mjs', []], // no browser
   ['experiments/fox-late/check.mjs', []], // no browser
   ['experiments/fox-moon/check.mjs', []], // no browser
   ['experiments/intern-lamp/check.mjs', []], // no browser

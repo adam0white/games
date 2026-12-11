@@ -1,5 +1,4 @@
 import * as cast from './cast/index.js';
-import { thumb } from './jobs/moon/view.js';
 import { flame, clamp } from './jobs/moon/lesson.js';
 const { oval, line, star, cut } = cast;
 const gold = '#e6a552',
@@ -49,6 +48,67 @@ function trunk(c, x, y, r) {
   star(c, 0, 20, 16, '#e8b064');
   c.restore();
 }
+// Dots rise from the seats in three waves. The last one lands on
+// the same counter that receives the banked points in the rules.
+function answer(c, w, h, r, age, still) {
+  for (let i = 0; i < 39; i++) {
+    const u = still ? (i + 1) / 40 : clamp((age - i * 0.023) / 1.1);
+    if (u <= 0 || u >= 1) continue;
+    const flight = u * u * (3 - 2 * u),
+      y0 = h * (0.47 - 0.035 * (i % 4));
+    const x0 = w * (0.74 + 0.042 * (i % 5)),
+      dx = Math.min(98, w * 0.25) - x0;
+    const swing = Math.sin(Math.PI * u);
+    const x = x0 + dx * flight,
+      y = y0 + (27 - y0) * flight - swing * h * (0.085 + 0.021 * (i % 8));
+    const d = Math.max(2.5, r * 0.12) * (1 + 0.48 * swing);
+    line(c, x + 18 * swing, y + 3 * swing, x, y, '#fff6bba0', 2);
+    oval(c, x, y, d * 1.5, d * 1.5, '#cf652477');
+    star(c, x, y, d, i % 3 ? '#fff6af' : '#ffbb58', u * 3);
+  }
+}
+function curtainCall(c, w, h, r, age, still, lit) {
+  const fade = still ? 0.84 : Math.min(clamp(age * 6), clamp((2.25 - age) * 2.5));
+  if (!fade) return;
+  c.save();
+  c.globalAlpha = fade;
+  c.fillStyle = '#170f21ce';
+  c.fillRect(0, 0, w, h * 0.62);
+  const x = w / 2,
+    y = h * 0.51,
+    unit = Math.min(w * 0.08, h * 0.061);
+  const bend = still ? 0.7 : Math.sin(Math.PI * clamp((age - 0.16) / 1.45));
+  const spot = c.createLinearGradient(0, 0, 0, y);
+  spot.addColorStop(0, '#f6ab4855');
+  spot.addColorStop(1, '#ffea9cea');
+  c.fillStyle = spot;
+  c.beginPath();
+  c.moveTo(x - unit, 0);
+  c.lineTo(x + unit, 0);
+  c.lineTo(x + unit * 4, y);
+  c.lineTo(x - unit * 4, y);
+  c.fill();
+  oval(c, x, y, 4 * unit, 0.38 * unit, '#ffd17c');
+  c.save();
+  c.translate(x - unit * 0.58, y);
+  c.scale(-1, 1);
+  c.rotate(-bend * 0.85);
+  line(c, 0, 0, 0, -1.83 * unit, ink, 1.24 * unit);
+  cast.nell(c, 0, -2.2 * unit, unit * 0.73, -0.12 * bend, lit);
+  c.restore();
+  cast.fox(c, x + unit * 0.54, y - unit * (1.48 - 0.37 * bend), unit * 0.62, 0.27 * (1 - bend), lit);
+  for (let i = 0; i < 15; i++) {
+    const a = still ? 0 : Math.sin(age * 19 + i * 1.8);
+    const u = w * (0.08 + i * 0.06),
+      v = h * 0.585 + r * (i % 3) * 0.16;
+    oval(c, u, v, r * 0.46, r * 0.55, ink);
+    if (i % 2)
+      for (const side of [-1, 1])
+        cast.hand(c, u + side * r * (0.37 + 0.16 * a), v - r * 0.92, r * 0.45, -1.6 - side * 0.38, lit);
+  }
+  c.restore();
+}
+
 export function house(canvas) {
   const c = canvas.getContext('2d');
   let w, h, d;
@@ -63,13 +123,18 @@ export function house(canvas) {
   return {
     resize,
     dispose() {},
-    draw(s, g, time, options, moment, age, drag) {
+    draw(s, g, time, options, moment, age, drag, scene) {
+      const { job, thumb, heard, litRig, available } = scene;
       const lit = options.look === 'b',
         still = options.motion === 'reduced',
         t = still ? 0 : time;
       const r = Math.min(w * 0.052, h * 0.058),
         mid = w * 0.5,
         deck = h * 0.532;
+      const pulse = (key) => {
+        const dt = time - heard[key];
+        return still || !(dt >= 0 && dt < 2) ? 0 : Math.sin(Math.PI * dt * 0.5) * Math.sin(dt * 11);
+      };
       const bow = moment === 'encore' && !still ? Math.sin(Math.PI * clamp(age / 1.15)) : 0;
       const build = moment === 'encore' && !still ? clamp((age - 0.85) / 1.18) : 1;
       const travel = moment === 'tour' && !still ? Math.sin(Math.PI * clamp(age / 2)) : 0;
@@ -77,7 +142,7 @@ export function house(canvas) {
         power = (key) => s.gear[key] + s.lasting[key];
       const light = 1 - Math.exp(-power('wicks') * 0.42);
       const rw = w * (0.303 + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
-      const top = h * 0.175 + (1 - build) * h * 0.33,
+      const top = h * (0.175 + 0.016 * pulse('cloth')) + (1 - build) * h * 0.33,
         height = Math.max(2, deck - top);
       c.setTransform(d, 0, 0, d, 0, 0);
       c.fillStyle = wash(
@@ -141,9 +206,16 @@ export function house(canvas) {
         star(c, 0, 0, spool * 0.16, ink);
         c.restore();
       }
-      const tape = g.copy.path,
+      const tape = job === 1 ? g.copy.path : scene.tape,
         size = tape.length;
-      const read = g.phase === 'copy' ? g.t : g.phase === 'handoff' ? 0 : size - 1;
+      const read =
+        job !== 1
+          ? Math.min(size - 1, scene.ghostAge)
+          : g.phase === 'copy'
+            ? g.t
+            : g.phase === 'handoff'
+              ? 0
+              : size - 1;
       const center = track - spool * 0.19;
       c.fillStyle = '#150e18aa';
       c.fillRect(w * 0.17, center - spool * 0.72, w * 0.66, spool * 1.44);
@@ -151,7 +223,15 @@ export function house(canvas) {
         line(c, w * 0.105, center + sign * spool * 0.72, w * 0.895, center + sign * spool * 0.72, strip, 1);
         for (let i = 0; i < 26; i++) {
           const x = w * (0.18 + 0.0255 * i);
-          line(c, x, center + sign * spool * 0.57, x + spool * 0.15, center + sign * spool * 0.57, strip, 1.25);
+          line(
+            c,
+            x,
+            center + sign * spool * 0.57,
+            x + spool * 0.15,
+            center + sign * spool * 0.57,
+            strip,
+            1.25
+          );
         }
       }
       c.strokeStyle = stroke;
@@ -159,7 +239,7 @@ export function house(canvas) {
       c.beginPath();
       for (let i = 0; i <= 180; i++) {
         const j = Math.floor(((size - 1) * i) / 180);
-        const y = center + spool * 0.45 * clamp(tape[j][3], -1, 1);
+        const y = center + spool * 0.45 * clamp(job === 1 ? tape[j][3] : tape[j], -1, 1);
         c.lineTo(w * (0.17 + (0.66 * i) / 180), y);
       }
       c.stroke();
@@ -182,7 +262,7 @@ export function house(canvas) {
         for (const x of [left - r * 0.35, left + rw + r * 0.35]) oval(c, x, y, r * 0.16, r * 0.18, gold);
       }
       // Light travels across the backstage section into the cloth.
-      const lean = flame(g.set, g.t) / 2.25;
+      const lean = (job === 1 ? flame(g.set, g.t) / 2.25 : 0) + pulse('wicks') * 1.5;
       const py = deck - 2 * r,
         reach = (0.055 + 0.12 * light) * h;
       c.fillStyle = lit ? '#fee69866' : '#ffe59e55';
@@ -197,12 +277,20 @@ export function house(canvas) {
         thumb(c, { x: left, y: top, w: rw, h: height, lit }, g, cast);
         c.restore();
       }
-      cast.lamp(c, lamp, py, r * (0.86 + 0.14 * light), lean, t, still);
+      cast.lamp(c, lamp, py, r * (0.86 + 0.14 * light + 0.22 * pulse('wicks')), lean, t, still);
       for (let i = 0; i < Math.min(4, power('wicks')); i++)
-        cast.lamp(c, lamp + (i % 2 ? 1 : -1) * r * (0.52 + 0.21 * i), deck - r * 0.9, r * 0.44, lean, t, still);
+        cast.lamp(
+          c,
+          lamp + (i % 2 ? 1 : -1) * r * (0.52 + 0.21 * i),
+          deck - r * 0.9,
+          r * 0.44,
+          lean,
+          t,
+          still
+        );
       const n = Math.min(16, 1 + power('seats') * 3 + s.tours);
       for (let row = 0; row < 4; row++) {
-        const y = deck - (row * 0.042 + 0.011) * h;
+        const y = deck - (row * 0.042 + 0.011) * h + r * 0.17 * pulse('seats') * (row % 2 ? 1 : -1);
         line(c, w * 0.714, y, w * 0.924, y, ink, 6);
         line(c, w * 0.714, y - 3, w * 0.924, y - 3, '#d88747', 2);
       }
@@ -231,13 +319,25 @@ export function house(canvas) {
       if (travel) trunk(c, w * (0.1 + 0.75 * clamp(age / 2)), deck - r * 0.71, r * 1.3);
       if (s.encores) {
         c.save();
-        c.globalAlpha = 0.55;
-        const y = h * 0.237;
-        line(c, w * 0.22, 0, w * 0.22, y, '#2b1420', 2);
-        cast.bird(c, w * 0.22, y, r * 0.86, -0.2, lit);
+        const nudge = (id) =>
+          moment === 'rig' && litRig === id && !still
+            ? Math.sin(age * 19) * Math.exp(-age * 3.5) * r * 0.7
+            : 0;
+        const y = h * 0.235,
+          bird = w * 0.2 + nudge('bird'),
+          bite = w * 0.8 + nudge('bite');
+        c.globalAlpha = available >= 2 || (moment === 'rig' && litRig === 'bird') ? 1 : 0.54;
+        line(c, w * 0.2, 0, bird, y, ink, 2);
+        cast.bird(c, bird, y, r * 0.82, -0.2 + 0.25 * Math.sin(t * 4), lit);
         if (s.tours) {
-          line(c, w * 0.74, 0, w * 0.74, y, ink, 2);
-          cast.fox(c, w * 0.71, y, r * 0.52, 0.5, lit);
+          c.globalAlpha = available >= 3 || (moment === 'rig' && litRig === 'bite') ? 1 : 0.54;
+          line(c, w * 0.8, 0, bite, y, ink, 2);
+          cast.fox(c, bite - r * 0.65, y, r * 0.5, 0.5, lit);
+        }
+        if (scene.active !== 1) {
+          c.globalAlpha = 1;
+          line(c, mid, 0, mid, y, ink, 2);
+          cast.moon(c, mid, y, r * 0.72, 0, lit);
         }
         c.restore();
       }
@@ -251,6 +351,8 @@ export function house(canvas) {
         }
       }
       wings(c, w, h, lit);
+      if (moment === 'answer') answer(c, w, h, r, age, still);
+      if (moment === 'encore') curtainCall(c, w, h, r, age, still, lit);
       if (moment === 'away')
         for (let i = 0; i < 17; i++) {
           const u = (i * 0.071 + age * (still ? 0 : 0.46)) % 1;

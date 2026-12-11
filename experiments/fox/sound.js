@@ -77,6 +77,14 @@ export function makeSound(enabled) {
     audio.tone(root * 0.5, 0.27, 0.047, 'sine', -14);
   }
   return { start, stop, paper, knock, rhythm, cancel,
+    prop(item) {
+      if (item === 'wicks') audio.noise(.24, .055, 1280);
+      else if (item === 'cloth') paper();
+      else {
+        audio.tone(178, .29, .047, 'triangle', -44);
+        audio.tone(353, .25, .017, 'sine', -78);
+      }
+    },
     gust: () => audio.noise(0.45, 0.025, 610),
     echo() { knock(true); audio.tone(816, 1.9, 0.038, 'sine', 6); },
     note(i) {

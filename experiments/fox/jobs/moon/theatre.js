@@ -1,6 +1,6 @@
 import { windowAt, clamp, wind, flame, echoedAt, IMPACT, HANDOFF, REVEAL } from './lesson.js';
 import { sprite, oval, line, star, random } from '../../cast/paper.js';
-import { chalk, marks, review, compare, ghost, count, swing, fist } from './marks.js';
+import { chalk, marks, stream, review, compare, ghost, count, swing, fist, introduce } from './marks.js';
 import { candle, cloth, windowScene } from '../../cast/room.js';
 
 const tau = 2 * Math.PI;
@@ -11,7 +11,7 @@ export const radius = (w, h) => Math.min(w * 0.068, h * 0.063);
 const rng = random(88);
 const motes = Array.from({ length: 54 }, () => [rng(), rng(), rng(), rng()]);
 
-function pose({ g, title, reduced }, t, w, h, r) {
+function pose({ g, title, reduced }, t, w, h, r, left) {
   const { phase, set, copy, current } = g;
   const time = reduced ? 0 : t;
   const review = !title && (phase === 'practice' || phase === 'score');
@@ -22,9 +22,10 @@ function pose({ g, title, reduced }, t, w, h, r) {
   const frame = performing ? g.t : falling || review ? take.path.length - 1 : 0;
   const elapsed = falling ? (phase === 'drop' ? g.t : 72) : 0;
   const path = copy ? copy.path : g.path;
-  const x = path[frame]?.[3] ?? 0, drift = clamp(x, -4.55, 4.55);
-  const marker = w * 0.54 + r * windowAt(set, frame), height = (title ? 0.419 : review ? 0.405 : 0.37) * h;
-  const mouth = h * (title ? 0.642 : 0.656);
+  const drift = path[frame]?.[3] ?? 0, hand = path[frame]?.[2] ?? 0;
+  const marker = left + (w - left) * (review ? 0.5 : 0.54) + r * windowAt(set, frame);
+  const height = (title ? 0.419 : review ? 0.502 : 0.37) * h;
+  const mouth = h * (title ? 0.642 : review ? 0.786 : 0.656);
   const air = wind(set, frame), forecast = flame(set, frame);
   const lean = title ? 0.17 * Math.sin(time * 1.8) : forecast / 2.25;
   const since = frame + elapsed - set.first;
@@ -66,7 +67,7 @@ function pose({ g, title, reduced }, t, w, h, r) {
       scale = 1 - 0.23 * bounce;
     }
   }
-  return { marker, height, mouth, time, transfer, tap, echo, jaw, mx, my, scale, drift, air,
+  return { marker, height, mouth, time, transfer, tap, echo, jaw, mx, my, scale, drift, air, hand,
     lean, performing, falling, elapsed, reach, review, swing: knocking, since, caught: take?.caught, progress: clamp(frame / (set.third ?? set.first)) };
 }
 
@@ -79,22 +80,32 @@ export function project(z, flameX, flameY, sourceRadius) {
 }
 const pieces = ['head', 'body', 'tail', 'jaw', 'nell', 'hand', 'moon'];
 
+// Keep the whole canvas. Only the placement of props changes with the
+// measured paper slip. Defaults cover a frame before layout is available.
+export function composition(w, h, slip) {
+  const side = slip ? slip.width < 0.5 * w && slip.left < 0.1 * w :
+    (w >= 800 && w >= 1.2 * h) || w >= 1.5 * h;
+  const left = side ? (slip?.right ?? w * 0.32) + 8 : 0;
+  const height = side ? h : (slip?.top ?? h * 0.59) - 6;
+  return { left, height, r: Math.min((w - left) * 0.063, height * 0.063) };
+}
+
 export function theatre(lit) {
-  let canvas, c, backdrop, w, h, r, dpr, cx, cy, front;
+  let canvas, c, backdrop, w, fullHeight, baseR, dpr, cx, cy, front;
   const sprites = new Map();
   function sheet(name, z) {
     const key = name + z;
     if (!sprites.has(key)) {
       const projection = project(z, 0, 0, 29);
-      const density = Math.max(0.62, r * dpr * projection.m / 100);
+      const density = Math.max(0.62, baseR * dpr * projection.m / 100);
       sprites.set(key, sprite(name, density, projection.blur / projection.m, lit));
     }
     return sprites.get(key);
   }
   function resize(width = canvas.clientWidth, height = canvas.clientHeight) {
     w = Math.max(1, width);
-    h = Math.max(1, height);
-    r = radius(w, h);
+    const h = fullHeight = Math.max(1, height);
+    const r = baseR = radius(w, h);
     dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((lit ? 1050000 : 1650000) / (w * h)));
     cx = w * 0.54 - Math.min(w * 0.328, 6.5 * r);
     cy = Math.min(0.851 * h - 1.97 * r, 0.68 * h);
@@ -117,21 +128,30 @@ export function theatre(lit) {
   }
   function draw(state, t) {
     const { g, reduced, title } = state;
+    const card = !title && ['practice', 'score', 'end'].includes(g.phase);
+    const layout = card ? composition(w, fullHeight, state.slip) : null;
+    const left = layout?.left ?? 0, h = layout?.height ?? fullHeight;
+    const r = layout?.r ?? (g.copy && !title ? Math.min(baseR, w * 0.54 / (3.75 + Math.abs(g.current.path[g.current.peak][3]))) : baseR);
     front = null;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!title && (g.phase === 'window' || g.phase === 'end')) {
-      windowScene(c, w, h, g.phase === 'window' ? g.t : REVEAL, reduced, reduced ? 0 : t);
+      windowScene(c, w, fullHeight, g.phase === 'window' ? g.t : REVEAL, reduced, reduced ? 0 : t, g, left, h);
       return 0;
     }
-    const p = pose(state, t, w, h, r);
+    const p = pose(state, t, w, h, r, left);
+    p.candleX = p.review ? left + (w - left) * 0.18 : cx;
+    p.candleY = p.review ? h * 0.818 : cy;
     const { time, marker, mouth, mx, my, jaw, transfer, echo, tap } = p;
     const flicker = reduced ? 0 : Math.sin(12 * time) + 0.66 * Math.sin(21 * time);
     const flameX = (p.lean * 0.78 + flicker * 0.135) * r, flameY = r * flicker * 0.13;
     // Seat the puppet on the cloth in calm air. Its rod tilts backwards
     // in a push. A shared depth and origin keep the jaw hinge attached.
-    const swell = reduced || p.review ? 0 : title ? 0.12 + 0.08 * Math.sin(time * 1.82) :
+    const swell = reduced || p.review ? 0 : title ? 0.63 + 0.31 * Math.sin(time * 1.82) :
       clamp(Math.abs(p.air) / 2.9 + Math.abs(p.drift) / 3.6);
-    const moonZ = lit ? 0.30 * swell * (1 - clamp(p.elapsed / IMPACT)) : 0;
+    const contact = p.performing || p.review;
+    const depth = p.falling ? Math.sin(Math.PI * clamp(p.elapsed / IMPACT)) :
+      g.phase === 'handoff' && !title ? 1 - transfer : 1;
+    const moonZ = lit && !contact ? 0.30 * swell * depth : 0;
     const foxZ = lit ? 0.195 * (reduced || p.review ? 0 : clamp(swell * 0.76 + 0.16 * (1 - Math.cos(time * 2.3)))) * (1 - jaw) : 0;
     // The paper slides along a projection ray. Compensate the large
     // steady lean so only the small flame flicker can shift the aim.
@@ -152,11 +172,11 @@ export function theatre(lit) {
       c.drawImage(img.sheet, img.x - ax, img.y - ay, img.w, img.h);
       c.restore();
     }
-    c.drawImage(backdrop, 0, 0, w, h);
+    c.drawImage(backdrop, 0, 0, w, fullHeight);
     c.fillStyle = 'rgba(94,22,12,' + (0.045 + 0.016 * flicker + 0.012 * Math.abs(p.lean)) + ')';
-    c.fillRect(0, 0, w, h);
+    c.fillRect(0, 0, w, fullHeight);
     if (lit) {
-      const x = cx + flameX, y = cy - r + flameY;
+      const x = p.candleX + flameX, y = p.candleY - r + flameY;
       const light = c.createRadialGradient(x, y, r * 0.45, x, y, r * (6.2 + 0.24 * flicker));
       light.addColorStop(0, '#fffac9e8');
       light.addColorStop(0.39, '#ffbc498a');
@@ -194,19 +214,9 @@ export function theatre(lit) {
       const y = h * (1 - (v + time * (speed + 0.25) * 0.021) % 1);
       oval(c, x, y, 0.6 + size, 0.7 + size, '#ffffce96');
     }
-    if (p.review) review(c, p, w, h, r, g.current, g.set);
-    if (!lit && !title) candle(c, cx, cy, r, p.lean, time, reduced);
-    // The moon rod slides out of the hinge on release. Nell's sleeve
-    // crosses from the fox rod to that hinge during the handoff.
-    const gripX = marker + r * 0.16 + transfer * 0.26 * r;
+    if (p.review) review(c, p, w - left, h, r, g.current, g.set);
+    const gripX = w * 0.54 + p.hand * r;
     const gripY = 0.81 * h;
-    if (!title && !p.review && (!p.falling || p.elapsed < IMPACT)) {
-      const leave = clamp(p.elapsed / IMPACT);
-      const top = mx + moon.x, pin = my + moon.y;
-      const end = top + (gripX - top) * (h - pin) / (gripY - pin);
-      line(c, mix(top, end, leave), mix(pin, h, leave), end, h, '#422325', Math.max(3, r * 0.104));
-      line(c, mix(top, end, leave) + 1, mix(pin, h, leave), end + 1, h, '#95502d', 0.85);
-    }
     const fx = marker + p.reach * r;
     const foxX = fx + fox.x + 1.8 * r * fox.m;
     const foxY = mouth + fox.y + 1.7 * r * fox.m;
@@ -221,18 +231,53 @@ export function theatre(lit) {
     }
     function room() {
       if (title) return;
-      if (lit) candle(c, cx, cy, r, p.lean, time, reduced);
+      if (p.review) {
+        const base = p.candleY + r * 1.96;
+        c.fillStyle = lit ? '#261a30' : '#49191c';
+        c.fillRect(p.candleX - r * 1.49, base, 2.98 * r, fullHeight - base);
+        line(c, p.candleX - r * 1.49, base, p.candleX + r * 1.49, base, '#dc884f', 2);
+      }
+      candle(c, p.candleX, p.candleY, r, p.lean, time, reduced);
       const edge = w - Math.min((lit ? 0.82 : 0.35) * r, w * 0.06);
       const faceY = h * 0.527 + rock * r;
       const childScale = Math.min(1.84, w / r * 0.077);
-      if (p.swing) fist(c, p, w, h, r, reduced);
+      if (p.swing && !g.copy) fist(c, p, w, h, r, reduced);
       line(c, edge + r * 0.48, faceY + childScale * 2 * r, edge, h, '#180f16', childScale * r * 1.65);
       shadow('nell', edge, faceY, rock * 0.48, childScale);
+      const top = mx + moon.x, pin = my + moon.y;
+      const slope = (gripX - top) / Math.max(1, gripY - pin);
+      const leave = clamp(p.elapsed / IMPACT);
+      if (!p.review && leave < 1) {
+        const bottom = mix(h * 0.867, h, leave);
+        const end = gripX + (bottom - gripY) * slope;
+        const start = contact ? pin : pin + r * p.scale * moon.m * 0.82;
+        const u = mix(top + (start - pin) * slope, end, leave), v = mix(start, bottom, leave);
+        line(c, u, v, end, bottom, '#ffda8b', Math.max(5, r * 0.155));
+        line(c, u, v, end, bottom, ink, Math.max(3, r * 0.105));
+        line(c, u + 1, v, end + 1, bottom, '#ab6b41', 0.85);
+      }
+      // The larger hand comes from the left. The star cuffs follow
+      // Nell from the fox rod to the same grip on the moon rod.
+      if (p.performing && !g.copy) {
+        line(c, -r, h, gripX - r, gripY + 0.12 * r, ink, 0.78 * r);
+        c.save();
+        c.translate(gripX, gripY);
+        c.scale(-1, 1);
+        shadow('hand', 0, 0, 0.12, 1.45);
+        c.restore();
+      }
       const handX = mix(foxX + r * 0.15, gripX, transfer);
-      line(c, edge + r, gripY + r * 0.55, handX + r * 0.75, gripY, '#211219', r * 0.45);
-      shadow('hand', handX, gripY - Math.sin(Math.PI * transfer) * r * 0.15, 0.09);
+      const handY = mix(p.review ? h * 0.97 : gripY - r * 0.84, gripY, transfer);
+      const pair = !p.swing || !!g.copy;
+      for (const j of pair ? [1, 0] : [0]) {
+        const y = handY - j * r * 0.59;
+        const x = handX - j * r * 0.59 * transfer * (leave ? 0 : slope);
+        line(c, edge + r, handY + r * (0.55 - j), x + r * 0.75, y, '#211219', r * 0.46);
+        shadow('hand', x, y, j ? -0.12 : 0.09, 0.94);
+        line(c, x - 0.23*r, y - 0.21*r, x + 0.29*r, y - 0.23*r, '#eaa55e', 1.6);
+      }
+      if (!title && !g.copy && p.performing) introduce(c, edge, faceY, w, h, r, g);
     }
-    if (!lit) room();
     if (!title && g.pupils && p.performing) {
       for (let i=0;i<5;i++) {
         const px=w*(.22+i*.14),py=h*.818;
@@ -243,14 +288,16 @@ export function theatre(lit) {
         shadow('hand',px,py,-.14,.52);
       }
     }
-    const glow = !p.falling || p.caught || echo >= 0;
+    const glow = !contact && (!p.falling || p.caught || echo >= 0);
     if (glow) {
       const halo = c.createRadialGradient(mx, my, 0, mx, my, 2.05 * r);
       halo.addColorStop(0, echo >= 0 ? '#fffecb' : '#fffbc283');
       halo.addColorStop(1, '#ffd57400');
       oval(c, mx, my, 2.1 * r, 2.1 * r, halo);
     }
-    if (p.performing || p.review) chalk(c, p, r);
+    function moonFace() {
+      shadow('moon', mx, my, 0.14 * p.drift + rock, p.scale);
+    }
     const kick = echo >= 0 ? 1 - clamp(echo / 30) : 0;
     // As the jaw shuts, only the light inside the fox shows through.
     const swallowed = p.caught && p.falling ? ease((p.elapsed - IMPACT - 4) / 20) : 0;
@@ -258,7 +305,7 @@ export function theatre(lit) {
       oval(c, mx, my, r * 0.28, r * 0.28, '#ffce77');
       star(c, mx, my, r * (0.22 + 0.33 * kick), '#fffaab');
     }
-    if (swallowed < 1) {
+    if (!contact && swallowed < 1) {
       c.globalAlpha = 1 - swallowed;
       shadow('moon', mx, my, 0.14 * p.drift + rock, p.scale + (reduced ? 0 : kick * 0.16));
       c.globalAlpha = 1;
@@ -269,17 +316,39 @@ export function theatre(lit) {
         star(c, mx + Math.cos(a) * d, my + Math.sin(a) * d, r * (0.09 + kick * 0.13), '#fff7ab', a);
       }
     }
-    if (!title && g.phase === 'copy') ghost(c, p, r, g, moon.x, moon.y);
-    if (p.performing || p.review) marks(c, p, r, g);
     function annotations() {
+      if (contact) {
+        chalk(c, p, r);
+        moonFace();
+        if (!p.review) stream(c, p, r);
+        if (!g.step && !g.path.length) {
+          // A gust carries the outline away. The lower arrow brings
+          // the grip back in the opposite direction, before first input.
+          const sign = Math.sign(g.set.gusts[0].size);
+          const u = reduced ? 1 : ease((1-Math.cos(time*2.8))/2);
+          const aim = r*sign*(1.6+1.1*u);
+          c.save();
+          c.strokeStyle = '#713521a0';
+          c.lineWidth = 2;
+          c.setLineDash([6,4]);
+          c.beginPath();
+          c.arc(marker+aim,p.height,r,0,tau);
+          c.stroke();
+          c.restore();
+          stream(c,{...p, lean:sign, height:p.height-3.85*r},r);
+          stream(c,{...p, lean:-sign*1.25, height:gripY-r*3.35},r);
+        }
+        marks(c, p, r, g);
+      }
+      if (!title && g.copy && ['copy', 'drop'].includes(g.phase)) ghost(c, p, r, g, w, h);
       const beatFrame = g.set.first + p.since;
-      const onBeat = (p.performing && g.phase !== 'ready') ||
+      const onBeat = p.performing ||
         (!title && g.phase === 'drop' && p.elapsed < IMPACT && p.swing);
-      if (onBeat && g.step && beatFrame >= g.set.first - 120) count(c, w, h, r, g.set, beatFrame, reduced);
-      if (!title && (g.phase === 'handoff' || g.phase === 'copy')) compare(c, w, h, g);
+      if (onBeat && g.step) count(c, w, h, r, g.set, beatFrame, reduced);
+      if (!title && g.phase === 'handoff') compare(c, w, h, g);
     }
     if (lit) front = () => { room(); annotations(); };
-    else annotations();
+    else { room(); annotations(); }
     return reduced || p.review ? 0 : 0.21 + Math.abs(p.air) * 0.39;
   }
   return {
