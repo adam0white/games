@@ -1,4 +1,4 @@
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 export const SEED = 4302;
 export const SAVE_KEY = 'intern-water:run:v1';
 export const PIPE_PERIOD = 45_000;
@@ -12,10 +12,11 @@ export const PERMITS = ['cross', 'tank'];
 export const POLICIES = ['main', 'local'];
 export const DISTRICTS = ['ridge', 'terrace'];
 export const LATERALS = ['mill', 'baths', 'orchard'];
-export const MOVE_LIMITS = [4, 4, 3];
+export const MOVE_LIMITS = [3, 3, 3];
 const SIDE_DRAW = [[1, 2, 1], [2, 1, 2], [2, 2, 2]];
-const SIDE_INLET = [4, 5, 4];
-const emptyDraft = () => ({ policy: null, valves: [0, 0, 0], moves: 0 });
+const SIDE_INLET = [3, 4, 4];
+const emptyDraft = () => ({ policy: 'main', valves: [0, 0, 0], moves: 0 });
+const moveCount = draft => Number(draft.policy === 'local') + draft.valves.filter(Boolean).length;
 const begin = (permit = null, site = null) => ({ permit, site, draft: emptyDraft(), committed: [] });
 
 export const action = (kind, value) => ({ kind, value });
@@ -191,7 +192,8 @@ export function shiftBrief(state, turn = state.steward.committed.length) {
   return {
     turn, main: sheet.supply[turn], closed: turn === 2 ? sheet.closed : -1,
     side: SIDE_INLET[turn], needs: SIDE_DRAW[turn], moves: MOVE_LIMITS[turn],
-    priority: (state.seed >>> 0) % LATERALS.length,
+    priority: turn === 2 ? (state.seed >>> 0) % LATERALS.length :
+      state.lesson.kind === 'boost' ? [2, 1][turn] : [1, 0][turn],
   };
 }
 
@@ -210,6 +212,23 @@ export function currentShift(state, draft = state.steward.draft) {
   return runShift(state, turn, draft, state.steward.committed.at(-1)?.row.stock);
 }
 
+const totalSide = row => row.sideGiven.reduce((sum, units) => sum + units, 0);
+
+export function sideOrderMet(brief, row) {
+  return totalSide(row) >= brief.side && row.sideGiven[brief.priority] >= brief.needs[brief.priority];
+}
+
+export function hasPriorityValve(state) {
+  if (state.stage !== 'steward' || state.steward.permit !== 'cross') return false;
+  const carried = state.steward.committed.at(-1)?.row.stock;
+  if (!carried?.slice(0, 2).some(Boolean)) return false;
+  const draft = state.steward.draft;
+  const main = currentShift(state, { ...draft, policy: 'main' });
+  const stock = currentShift(state, { ...draft, policy: 'local' });
+  return main.local.some((units, i) => units !== stock.local[i]);
+
+}
+
 function tally(turns) {
   const totals = DISTRICTS.map((_, at) => turns.reduce((sum, row) => sum + row.given[at], 0));
   const total = totals[0] + totals[1];
@@ -224,10 +243,10 @@ export function predict(state, plan) {
   return tally(turns);
 }
 
-function replay(state, patch) {
+function replay(state, patch, policy) {
   const turns = [];
   for (const [turn, { draft }] of state.steward.committed.entries()) {
-    turns.push(runShift({ ...state, ...patch }, turn, draft, turns.at(-1)?.stock));
+    turns.push(runShift({ ...state, ...patch }, turn, policy ? { ...draft, policy } : draft, turns.at(-1)?.stock));
   }
   return turns;
 }
@@ -240,7 +259,6 @@ function settle(state) {
   const withoutBuffer = replay(state, { buffer: null });
   const withoutBackline = replay(state, { backline: false });
   const final = turns[2];
-  const brief = shiftBrief(state, 2);
   const held = DISTRICTS.map((_, at) => {
     if (final.given[at] !== 3) return 'heldShort';
     const needsNera = withoutNera[2].given[at] < 3;
@@ -253,14 +271,52 @@ function settle(state) {
     if (withoutBackline[2].given[at] < 3) return 'heldBackline';
     return final.local[at] > 0 ? 'heldReserve' : 'heldMain';
   });
-  const sideTotal = turns.reduce((sum, row) => sum + row.sideGiven.reduce((a, b) => a + b, 0), 0);
-  const passed = live.passed && sideTotal === 13 && final.sideGiven[brief.priority] === brief.needs[brief.priority];
+  const sideTotal = turns.reduce((sum, row) => sum + totalSide(row), 0);
+  const passed = live.passed && turns.every((row, turn) => sideOrderMet(shiftBrief(state, turn), row));
   const neraHeld = final.given.some((units, at) => units === 3 && withoutNera[2].given[at] < 3);
   return { live: { ...live, passed }, sideTotal, held, neraHeld };
 }
 
-export const canCommit = state => state.stage === 'steward' && state.steward.permit &&
-  state.steward.draft.policy && state.steward.draft.valves.some(Boolean) && !currentShift(state).sideOver;
+export function commitIssue(state) {
+  if (state.stage !== 'steward') return 'commitUnavailable';
+  if (!state.steward.permit) return 'commitBuild';
+  if (!state.steward.draft.valves.some(Boolean)) return 'commitValve';
+  if (currentShift(state).sideOver) return 'commitOver';
+  return null;
+}
+
+export const canCommit = state => commitIssue(state) === null;
+
+export function charterRepair(state) {
+  const turns = state.result?.live.turns;
+  if (!turns || state.result.live.passed) return null;
+  for (const [turn, row] of turns.entries()) {
+    const at = row.given.findIndex(units => units < 3);
+    if (at !== -1) {
+      const alternatives = [
+        ['repairBackline', { backline: true }],
+        ['repairCross', { steward: { ...state.steward, permit: 'cross', site: null } }],
+        ['repairCistern', { steward: { ...state.steward, permit: 'tank', site: DISTRICTS[at] } }, 'main'],
+      ];
+      const repair = alternatives.find(([, patch, policy]) => replay(state, patch, policy)[turn].given[at] === 3);
+      return { key: repair?.[0] ?? 'repairWater', station: DISTRICTS[at], n: 3 - row.given[at], shift: turn + 1 };
+    }
+    const brief = shiftBrief(state, turn);
+    const recordedInlet = totalSide(row) + row.sideSpill;
+    if (recordedInlet > brief.side) {
+      brief.side = recordedInlet;
+      if (turn < 2) brief.priority = row.sideGiven.findIndex((units, i) => units < brief.needs[i]);
+      if (brief.priority === -1) continue;
+    }
+    if (!sideOrderMet(brief, row)) {
+      const priorityShort = row.sideGiven[brief.priority] < brief.needs[brief.priority];
+      const at = priorityShort ? brief.priority : row.sideGiven.findIndex((units, i) => units < brief.needs[i]);
+      const n = brief.needs[at] - row.sideGiven[at];
+      return { key: n > row.sideSpill ? 'repairRedirect' : 'repairValve', station: LATERALS[at], n, shift: turn + 1 };
+    }
+  }
+  return null;
+}
 
 // Live inputs and the timing bots use these same control names. null means the primary slot is an instruction.
 export function primary(state) {
@@ -275,7 +331,6 @@ export function primary(state) {
       if (state.district) return action('checkpoint');
       return state.traced && state.links.length === 2 && state.buffer ? action('districtTest') : null;
     case 'steward': return state.steward.permit && state.forecasts > 0 && !state.ghost ? action('forecast') : null;
-    case 'review': return action('reopen');
     case 'end': return state.charterRead ? null : action('readCharter');
     default: return null;
   }
@@ -284,9 +339,20 @@ export function primary(state) {
 export const buildingLocked = state => ['end', 'review'].includes(state.stage) ||
   state.stage === 'steward' && state.steward.committed.length > 0;
 
+export const canLayBackline = state => ['district', 'steward'].includes(state.stage) && !state.backline;
+export const canBuyBackline = state => canLayBackline(state) && pipeStock(state) >= PIPE_COST;
+
 export function restore(saved) {
   if (saved?.v !== 1 || !['tender', 'lesson', 'audition', 'district', 'steward', 'review', 'end'].includes(saved.stage)) return null;
-  if (saved.steward || !['steward', 'review', 'end'].includes(saved.stage)) return { neraChecked: false, ...saved };
+  if (saved.steward && saved.stage === 'steward') {
+    const draft = { ...saved.steward.draft, policy: saved.steward.draft.policy ?? 'main' };
+    if (!hasPriorityValve(saved)) draft.policy = 'main';
+    const moves = moveCount(draft);
+    const changed = moves !== saved.steward.draft.moves || draft.policy !== saved.steward.draft.policy;
+    return changed ? { neraChecked: false, ...saved, steward: { ...saved.steward, draft: { ...draft, moves } }, ghost: null } : { neraChecked: false, ...saved };
+  }
+  if (saved.steward && saved.result) return { neraChecked: false, ...saved, stage: 'end', charterRead: true };
+  if (!['steward', 'review', 'end'].includes(saved.stage)) return { neraChecked: false, ...saved };
   // A 0.1 preview never committed any water. Keep completed charters and carry the
   // permit into a new playable incident for old in-progress and returned charters.
   if (saved.stage === 'end') return { ...saved, legacyEnd: true, neraChecked: true, charterRead: true };
@@ -305,7 +371,7 @@ export function reduce(state, input) {
     return next({ inspect: state.inspect === value ? null : value, traced: state.traced || stage === 'district' && value === 'hub',
       neraChecked: state.neraChecked || value === 'station' });
   }
-  if (kind === 'buy' && ['district', 'steward'].includes(stage) && !buildingLocked(state) && !state.backline && pipeStock(state) >= PIPE_COST) {
+  if (kind === 'buy' && canBuyBackline(state)) {
     const base = Math.max(state.stockAt, state.clock - PIPE_CAP * PIPE_PERIOD);
     return next({ backline: true, stockAt: base + PIPE_COST * PIPE_PERIOD, ghost: null, notice: 'purchased' });
   }
@@ -366,16 +432,18 @@ export function reduce(state, input) {
           return next({ steward: { ...steward, permit, site }, ghost: null });
         }
       }
-      if (kind === 'valve' && steward.permit && draft.moves < MOVE_LIMITS[committed.length]) {
+      if (kind === 'valve') {
         const { at, units } = value ?? {};
-        if (at === 'main' && POLICIES.includes(units) && units !== draft.policy) {
-          return next({ steward: { ...steward, draft: { ...draft, policy: units, moves: draft.moves + 1 } }, ghost: null });
-        }
         const index = LATERALS.indexOf(at);
-        if (index >= 0 && Number.isInteger(units) && units >= 0 && units <= SIDE_DRAW[committed.length][index] && units !== draft.valves[index]) {
-          const valves = [...draft.valves];
-          valves[index] = units;
-          return next({ steward: { ...steward, draft: { ...draft, valves, moves: draft.moves + 1 } }, ghost: null });
+        const adjusted = { ...draft };
+        if (at === 'main' && hasPriorityValve(state) && POLICIES.includes(units) && units !== draft.policy) {
+          adjusted.policy = units;
+        } else if (index >= 0 && Number.isInteger(units) && units >= 0 && units <= SIDE_DRAW[committed.length][index] && units !== draft.valves[index]) {
+          adjusted.valves = draft.valves.map((prior, i) => i === index ? units : prior);
+        } else return state;
+        adjusted.moves = moveCount(adjusted);
+        if (adjusted.moves <= MOVE_LIMITS[committed.length]) {
+          return next({ steward: { ...steward, draft: adjusted }, ghost: null });
         }
       }
       if (kind === 'forecast' && primary(state)?.kind === kind) {
@@ -388,14 +456,15 @@ export function reduce(state, input) {
         const after = { ...steward, committed: [...committed, { draft, row: currentShift(state) }], draft: emptyDraft() };
         if (after.committed.length < 3) return next({ steward: after, ghost: null, inspect: null });
         const result = settle({ ...state, steward: after });
-        return next({ stage: result.live.passed ? 'end' : 'review', steward: after, ghost: null, result, inspect: null, charterRead: false });
+        return next({ stage: 'end', steward: after, ghost: null, result, inspect: null, charterRead: true });
       }
       break;
     }
     case 'end':
       if (kind === 'readCharter' && !state.charterRead) return next({ charterRead: true });
-      break;
-    case 'review':
+      if (kind === 'title') return create(state.seed);
+      if (kind === 'again') return reduce(create(state.seed), action('start'));
+      if (!state.steward) break;
       if (kind === 'refit') return next({ stage: 'district', district: null, steward: null, forecasts: FORECASTS, ghost: null, result: null, inspect: null });
       if (kind === 'reopen') return next({ stage: 'steward', steward: begin(state.steward.permit, state.steward.site), forecasts: FORECASTS, ghost: null, result: null, inspect: null });
       break;

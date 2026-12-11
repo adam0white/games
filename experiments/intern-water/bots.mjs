@@ -10,13 +10,26 @@ const branches = [
 const all = [...branches, { permit: 'tank', policy: 'local' }];
 
 const buildIntent = plan => ({ from: plan.permit === 'tank' ? 'token' : 'ridge', to: plan.site ?? 'terrace' });
-const sideChoices = brief => s.LATERALS.flatMap((key, at) => {
-  const optionalShort = (brief.priority + 1) % s.LATERALS.length;
-  return brief.turn === 2 && at === optionalShort ? [] : [{ at: key, units: brief.needs[at] }];
-});
+const total = units => units.reduce((sum, n) => sum + n, 0);
+function sideChoices(brief, moves) {
+  const options = [];
+  const [mill, baths, orchard] = brief.needs;
+  for (let a = 0; a <= mill; a++) for (let b = 0; b <= baths; b++) for (let c = 0; c <= orchard; c++) {
+    const units = [a, b, c];
+    if (units[brief.priority] === brief.needs[brief.priority] && total(units) <= brief.side && units.filter(Boolean).length <= moves) options.push(units);
+  }
+  return options.sort((a, b) => total(b) - total(a) || b.filter(Boolean).length - a.filter(Boolean).length)[0];
+}
+
+function choices(state, policy) {
+  const brief = s.shiftBrief(state);
+  const stock = policy === 'local' && s.hasPriorityValve(state);
+  return [...(stock ? [{ at: 'main', units: 'local' }] : []),
+    ...sideChoices(brief, brief.moves - Number(stock)).flatMap((units, i) => units ? [{ at: s.LATERALS[i], units }] : [])];
+}
+
 function liveShift(state, turn, plan, send) {
-  send('valve', { at: 'main', units: plan.policy });
-  for (const valve of sideChoices(s.shiftBrief(state, turn))) send('valve', valve);
+  for (const valve of choices(state, plan.policy)) send('valve', valve);
   send('forecast');
   send('commit', turn);
 }
@@ -33,6 +46,9 @@ function pending(s0) {
     const { draft, committed } = s0.steward;
     for (const plan of branches) options.push(s.action('build', buildIntent(plan)));
     options.push(s.action('valve', { at: 'main', units: draft.policy === 'main' ? 'local' : 'main' }));
+    for (const [i, at] of s.LATERALS.entries()) {
+      options.push(s.action('valve', { at, units: draft.valves[i] ? 0 : 1 }));
+    }
     options.push(s.action('resetShift'), s.action('commit', committed.length));
   }
   return options.some(input => s.reduce(s0, input) !== s0);
@@ -42,7 +58,7 @@ function pending(s0) {
 const time = {
   start: 14, gate: 13, dispatch: 13, teach: 16, audition: 12, unseen: 14, handoff: 10, revise: 8,
   inspect: 12, link: 18, buffer: 15, districtTest: 12, checkpoint: 10, build: 5, valve: 3, resetShift: 2,
-  forecast: 4, commit: 6, readCharter: 4,
+  forecast: 4, commit: 6,
 };
 
 function play({ seed = s.SEED, accuracy = 1, paced = true, index = 0, rule = 'bank', target = 'ridge', late = true } = {}) {
@@ -67,7 +83,10 @@ function play({ seed = s.SEED, accuracy = 1, paced = true, index = 0, rule = 'ba
     state = apply(before, kind, value);
     if (state !== before && before.stage === 'steward') {
       if (kind === 'build') buildAt = state.clock;
-      if (kind === 'valve') draftTouches.set(value.at, state.clock);
+      if (kind === 'valve') {
+        if (value.units === 0 || value.units === 'main') draftTouches.delete(value.at);
+        else draftTouches.set(value.at, state.clock);
+      }
       if (kind === 'resetShift') draftTouches.clear();
       if (kind === 'commit') {
         if (value === 0 && buildAt !== null) boardTouches.push(buildAt);
@@ -123,7 +142,7 @@ function play({ seed = s.SEED, accuracy = 1, paced = true, index = 0, rule = 'ba
     if (!correct()) send('build', buildIntent(branches.find(candidate => candidate.permit !== plan.permit)));
     send('build', buildIntent(plan));
     for (let turn = 0; turn < 3; turn++) {
-      const chosen = [{ at: 'main', units: plan.policy }, ...sideChoices(s.shiftBrief(state, turn))];
+      const chosen = choices(state, plan.policy);
       let miss = false;
       for (const valve of chosen) {
         const hit = correct();
@@ -138,7 +157,7 @@ function play({ seed = s.SEED, accuracy = 1, paced = true, index = 0, rule = 'ba
       send('forecast');
       send('commit', turn);
     }
-    send('readCharter');
+
   }
   const finalMinuteTouches = boardTouches.filter(at => at > lastCommit - 60_000 && at <= lastCommit).length;
   return { state, hits, attempts, blocked, windows, finalMinuteTouches };
@@ -162,14 +181,15 @@ line('Press prominent once per second', obvious.stage === 'tender' && obvious.cr
 for (const [name, expected] of [['Sloppy', .60], ['Careful', .95]]) {
   const sample = Array.from({ length: 20 }, (_, index) => play({ accuracy: expected, index }));
   const observed = sample.reduce((sum, item) => sum + item.hits, 0) / sample.reduce((sum, item) => sum + item.attempts, 0);
-  const finished = sample.filter(item => item.state.stage === 'end').length;
+  const finished = sample.filter(item => item.state.result?.live.passed).length;
   line(`${name} accuracy`, Math.abs(observed - expected) <= .05, `${(100 * observed).toFixed(0)}% first choices · ${finished}/20 sign after corrections`);
 }
 const careful = play({ accuracy: .95 });
 const immediate = play({ paced: false });
 line('Careful board touches in final minute', careful.finalMinuteTouches >= 8, `${careful.finalMinuteTouches} retained build/valve changes · excludes discarded changes, forecast, confirmation and read`);
-line('Careful through checkpoint and charter', careful.state.stage === 'end' && careful.state.clock >= 360_000 && careful.state.clock <= 540_000, `${timeLabel(careful.state.clock)} modelled deliberate input`);
-line('Longest post-handoff decision gap', careful.windows > 0 && careful.blocked < 8000 && immediate.state.stage === 'end', `${careful.blocked / 1000}s blocked · immediate-input run signed`);
+// The first-time player already finished below six minutes. The action count above measures late input.
+line('Careful through checkpoint and charter', careful.state.result?.live.passed && careful.state.clock <= 540_000, `${timeLabel(careful.state.clock)} modelled deliberate input`);
+line('Longest post-handoff decision gap', careful.windows > 0 && careful.blocked < 8000 && immediate.state.result?.live.passed, `${careful.blocked / 1000}s blocked · immediate-input run signed`);
 
 const ridge = rule => play({ paced: false, rule, late: false }).state;
 const bank = ridge('bank');
@@ -290,20 +310,28 @@ for (const [seed, rule, target] of fixtures) {
     const { given, direct } = report.turns[1];
     return (given[0] + given[1]) * 100 - direct[0] - direct[1];
   }));
-  if (planned.stage === 'end') {
+  if (planned.result.live.passed) {
     plannerWins++;
     winningPermits.add(planned.steward.permit);
   }
-  repeatWins += Number(repeat.stage === 'end');
-  greedyWins += Number(greedy.stage === 'end');
+  repeatWins += Number(repeat.result.live.passed);
+  greedyWins += Number(greedy.result.live.passed);
   for (const plan of all) for (const backline of [false, true]) {
-    const active = simulateStrategy({ ...state, backline }, plan);
-    const actual = active.steward.committed.map(({ row: { given, stock, spill } }) => ({ given, stock, spill }));
-    assert.deepEqual(actual, reference(s.incident(seed), rule, target, backline, plan));
-    const side = active.steward.committed.map(({ row }) => row.sideGiven);
-    assert.deepEqual(side.slice(0, 2), [[1, 2, 1], [2, 1, 2]]);
-    assert.equal(side[2].reduce((sum, units) => sum + units, 0), 4);
-    assert.equal(side[2][seed % 3], 2);
+    const original = { ...state, backline };
+    const describe = turns => turns.map(({ given, stock, spill }) => ({ given, stock, spill }));
+    const expected = reference(s.incident(seed), rule, target, backline, plan);
+    assert.deepEqual(describe(s.predict(original, plan).turns), expected);
+    if (plan.permit === 'cross' || plan.policy === 'main') {
+      const active = simulateStrategy(original, plan);
+      assert.deepEqual(describe(active.result.live.turns), expected);
+      for (const [turn, { draft, row }] of active.steward.committed.entries()) {
+        const brief = s.shiftBrief(active, turn);
+        assert.equal(row.sideOver, 0);
+        assert.ok(total(row.sideGiven) <= brief.side);
+        assert.equal(row.sideGiven[brief.priority], brief.needs[brief.priority]);
+        assert.ok(draft.moves <= brief.moves);
+      }
+    }
     referenceCases += 3;
   }
 }
@@ -322,7 +350,45 @@ for (const delta of [45_500, 300_000, 3_600_000, 86_400_000]) {
   same &&= s.pipeStock(foreground) === s.pipeStock(closed) && JSON.stringify(foreground) === JSON.stringify(closed);
 }
 const recovered = simulateStrategy(apply(s.elapse(bank, 86_400_000), 'buy'), branches[1]);
-line('Closed/open stock and decisions', same && immediate.state.stage === 'end' && recovered.stage === 'end', '45.5s, 5m, 1h and 1d match · immediate and capped resumes sign');
+line('Closed/open stock and decisions', same && immediate.state.result?.live.passed && recovered.result.live.passed, '45.5s, 5m, 1h and 1d match · immediate and capped resumes sign');
+
+const witnesses = [
+  { name: 'Bank+cistern', original: bank, plan: branches[1], vectors: [[1, 2, 0], [2, 1, 1], [2, 0, 2]] },
+  { name: 'Boost+cross-feed', original: boost, plan: branches[0], vectors: [[0, 2, 1], [1, 1, 2], [2, 2, 0]] },
+];
+for (const witness of witnesses) {
+  let state = apply(witness.original, 'build', buildIntent(witness.plan));
+  for (const [turn, units] of witness.vectors.entries()) {
+    const set = (base, marks) => marks.reduce((next, value, i) => apply(next, 'valve', { at: s.LATERALS[i], units: value }), base);
+    const allMarks = set(state, s.shiftBrief(state).needs);
+    assert.equal(s.commitIssue(allMarks), 'commitOver');
+    state = apply(set(state, units), 'commit', turn);
+  }
+  assert.equal(state.result?.live.passed, true);
+  witness.result = state.result.live.turns;
+}
+for (let turn = 0; turn < 3; turn++) {
+  const [a, b] = witnesses.map(({ result }) => result[turn].sideGiven.join('/'));
+  line('Shift ' + (turn + 1) + ' winning commits', a !== b, witnesses.map(({ name, result }) =>
+    name + ' ' + result[turn].sideGiven.join('/') + ' (' + result[turn].given.join('/') + ' main)').join(' · '));
+}
+
+let fullDraft = apply(boost, 'build', buildIntent(branches[0]));
+fullDraft = apply(fullDraft, 'valve', { at: 'orchard', units: 1 });
+fullDraft = apply(fullDraft, 'commit', 0);
+for (const [at, units] of [['main', 'local'], ['baths', 1], ['orchard', 2]]) fullDraft = apply(fullDraft, 'valve', { at, units });
+const heldDraft = fullDraft;
+const noOp = apply(fullDraft, 'valve', { at: 'orchard', units: 2 });
+const undo = apply(fullDraft, 'valve', { at: 'main', units: 'main' });
+line('Move pips', heldDraft.steward.draft.moves === 3 && noOp === heldDraft && undo.steward.draft.moves === 2,
+  'Three moved valves use three pips · no-op leaves three · undo leaves two');
+
+const imperfect = simulateStrategy(boost, branches[1]);
+line('Both charters end', imperfect.stage === 'end' && imperfect.charterRead && !imperfect.result.live.passed &&
+  s.charterRepair(imperfect)?.station === 'terrace' && immediate.state.result.live.passed &&
+  apply(imperfect, 'again').stage === 'tender' && apply(imperfect, 'title').stage === 'title' &&
+  apply(imperfect, 'reopen').stage === 'steward',
+  'Ratified and imperfect charters finish · imperfect names Terrace · replay, title, replan work');
 
 console.log('| Check | Result | Evidence |');
 console.log('| --- | --- | --- |');

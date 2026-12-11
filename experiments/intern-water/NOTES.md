@@ -1,5 +1,13 @@
 # Water Charter · Intern to CEO trial
 
+## Round 3 · build 0.3.0
+
+- The side branch gets 3, 4 and 4 water for 4, 5 and 6 marks. Each shift must use the inlet and fill its starred order. The lesson sets the first two stars. Bank with a cistern and Boost with cross-feed each ratify with a different allocation on every shift.
+- Main first is automatic. Stock is selectable only when the cross-feed has local water whose release order changes the routing. Each valve moved away from its initial setting uses one of three pips. Returning the valve to its initial setting refunds the pip.
+- The first commit locks storage and the permit. The optional backline can still be laid before the closure is committed because it supplies that shift alone. Spend and production messages appear at the stock counter.
+- The closure board shows each station’s delivery and source or shortage. Either result gets an end card, and the existing save key and layout are preserved. An older in-progress save keeps its committed rows and gets a recalculated draft move count.
+- Node tests and bots passed. The pacing bot reports model time and keeps the nine-minute upper bound. The second first-time player finished 0.2.0 in 4m20s and reported that shifts 1 and 2 lacked decisions. The late-input count tracks decisions separately from elapsed time. Node canvas and pointer stubs checked control paths and font scaling. Actual 320×568, 414×725 and 1280px browser layout and physical touch remain for live play.
+
 ## Round 2 · build 0.2.0
 
 The first phone-size playthrough finished 0.1.0 in about four minutes and found the last minute less involving than the first. This build replaces the forecast sequence with live board input.

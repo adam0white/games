@@ -105,21 +105,50 @@ function build(state, permit, site = 'terrace') {
   return use(state, 'build', { from: permit === 'tank' ? 'token' : 'ridge', to: site });
 }
 const valve = (state, at, units) => use(state, 'valve', { at, units });
-function tune(state, policy, skip) {
-  const brief = s.shiftBrief(state);
-  state = valve(state, 'main', policy);
-  for (const [i, key] of s.LATERALS.entries()) {
-    if (key !== skip) state = valve(state, key, brief.needs[i]);
-  }
-  return state;
+const bankSide = [[1, 2, 0], [2, 1, 1], [2, 0, 2]];
+const boostSide = [[0, 2, 1], [1, 1, 2], [2, 2, 0]];
+function tune(state, units) {
+  return s.LATERALS.reduce((next, key, i) => valve(next, key, units[i]), state);
 }
 
-test('forecasts spend one view, leave water untouched, and survive save/restore', () => {
+test('every shift rejects filling all marks, and different lesson and build choices ratify', () => {
+  const outcomes = [];
+  for (const [rule, permit, allocations] of [['bank', 'tank', bankSide], ['boost', 'cross', boostSide]]) {
+    let state = build(checkpoint(rule), permit);
+    assert.equal(state.steward.draft.policy, 'main');
+    assert.equal(s.commitIssue(state), 'commitValve');
+    for (const [turn, units] of allocations.entries()) {
+      const brief = s.shiftBrief(state);
+      const fillAll = tune(state, brief.needs);
+      assert.equal(s.commitIssue(fillAll), 'commitOver');
+      assert.equal(use(fillAll, 'commit', turn), fillAll);
+      state = tune(state, units);
+      assert.equal(s.canCommit(state), true);
+      assert.equal(s.sideOrderMet(brief, s.currentShift(state)), true);
+      state = use(state, 'commit', turn);
+    }
+    assert.equal(state.stage, 'end');
+    assert.equal(state.result.live.passed, true);
+    assert.equal(state.result.sideTotal, 11);
+    outcomes.push(state);
+  }
+  for (let turn = 0; turn < 3; turn++) {
+    const [a, b] = outcomes.map(state => state.steward.committed[turn].draft.valves);
+    assert.notDeepEqual(a, b);
+  }
+  const [win, bypass] = outcomes;
+  assert.deepEqual(win.result.live.turns.map(turn => turn.stock), [[2, 4, 0], [2, 3, 0], [2, 0, 0]]);
+  assert.equal(win.result.held[1], 'heldCisternBank');
+  assert.equal(win.result.neraHeld, true);
+  assert.deepEqual(bypass.result.held, ['heldMain', 'heldCrossBoost']);
+  assert.equal(bypass.result.neraHeld, true);
+});
+
+test('forecasts spend one view, leave water untouched, and survive save and restore', () => {
   let state = build(checkpoint(), 'tank');
-  const invalid = use(state, 'build', { from: 'token', to: 'orchard' });
-  assert.equal(invalid, state);
+  assert.equal(use(state, 'build', { from: 'token', to: 'orchard' }), state);
   assert.equal(use(state, 'commit', 0), state);
-  state = tune(state, 'main');
+  state = tune(state, bankSide[0]);
   for (let i = 0; i < s.FORECASTS; i++) {
     const draft = state.steward.draft;
     state = use(state, 'forecast');
@@ -129,60 +158,85 @@ test('forecasts spend one view, leave water untouched, and survive save/restore'
     assert.deepEqual(state.steward.committed, []);
     assert.equal(use(state, 'forecast'), state);
     assert.deepEqual(s.restore(JSON.parse(JSON.stringify(state))), state);
-    if (state.forecasts) state = tune(use(state, 'resetShift'), 'main');
+    if (state.forecasts) state = tune(use(state, 'resetShift'), bankSide[0]);
   }
   const preview = state.ghost;
   const advanced = use(state, 'commit', 0);
   assert.equal(advanced.ghost, null);
   assert.deepEqual(advanced.steward.committed[0].row, preview);
   assert.equal(use(advanced, 'commit', 0), advanced);
-  const tuned = tune(advanced, 'main');
-  assert.equal(use(tuned, 'commit', 0), tuned);
-  assert.equal(use(tuned, 'forecast'), tuned);
+  assert.equal(use(advanced, 'forecast'), advanced);
   assert.equal(build(advanced, 'cross'), advanced);
 });
 
-test('all three live shifts preserve reserve and causally distinguish lesson and construction', () => {
-  const play = (rule, permit, skip = 'baths') => {
-    let state = build(checkpoint(rule), permit);
-    for (let turn = 0; turn < 3; turn++) state = use(tune(state, 'main', turn === 2 ? skip : null), 'commit', turn);
-    return state;
-  };
-  const win = play('bank', 'tank');
-  assert.equal(win.stage, 'end');
-  assert.equal(win.charterRead, false);
-  assert.equal(use(win, 'readCharter').charterRead, true);
-  assert.deepEqual(win.result.live.turns.map(turn => turn.stock), [[2, 4, 0], [2, 3, 0], [2, 0, 0]]);
-  assert.equal(win.result.held[1], 'heldCisternBank');
-  assert.equal(win.result.neraHeld, true);
-  const short = play('boost', 'tank');
-  assert.equal(short.result.live.total, 17);
-  assert.equal(short.stage, 'review');
-  assert.equal(use(short, 'reopen').forecasts, s.FORECASTS);
-  assert.equal(use(short, 'refit').buffer, 'ridge');
-  const bypass = play('boost', 'cross');
-  assert.equal(bypass.stage, 'end');
-  assert.deepEqual(bypass.result.held, ['heldMain', 'heldCrossBoost']);
-  assert.equal(bypass.result.neraHeld, true);
-  assert.deepEqual(bypass.result.live.turns[2].sideGiven, [2, 0, 2]);
-  assert.equal(play('boost', 'cross', 'orchard').stage, 'end');
-  assert.equal(play('boost', 'cross', 'mill').stage, 'review');
-});
-
-test('a closure misallocation can be reset without refunding a forecast or changing committed water', () => {
-  let state = build(checkpoint(), 'tank');
-  for (let turn = 0; turn < 2; turn++) state = use(tune(state, 'main'), 'commit', turn);
+test('a valve only takes one pip while moved, and returning it refunds the pip at the limit', () => {
+  let state = build(checkpoint('boost'), 'cross');
+  assert.equal(s.hasPriorityValve(state), false);
+  assert.equal(valve(state, 'main', 'local'), state);
+  state = use(tune(state, boostSide[0]), 'commit', 0);
   const committed = state.steward.committed;
-  for (const key of s.LATERALS) state = valve(state, key, 2);
-  assert.equal(s.currentShift(state).sideOver, 2);
+  assert.equal(s.hasPriorityValve(state), true);
   assert.equal(valve(state, 'main', 'main'), state);
-  assert.equal(use(state, 'commit', 2), state);
+  state = tune(valve(state, 'main', 'local'), [0, 1, 2]);
+  assert.equal(state.steward.draft.moves, 3);
+  assert.equal(valve(state, 'mill', 1), state);
+  assert.equal(valve(state, 'orchard', 2), state);
+  state = valve(state, 'orchard', 1);
+  assert.equal(state.steward.draft.moves, 3);
+  state = valve(state, 'main', 'main');
+  assert.equal(state.steward.draft.moves, 2);
+  state = valve(state, 'orchard', 0);
+  assert.equal(state.steward.draft.moves, 1);
   state = use(state, 'forecast');
   const reset = use(state, 'resetShift');
+  assert.equal(reset.steward.draft.moves, 0);
+  assert.equal(reset.steward.draft.policy, 'main');
   assert.equal(reset.steward.committed, committed);
   assert.equal(reset.forecasts, s.FORECASTS - 1);
   assert.equal(reset.ghost, null);
-  assert.equal(use(tune(reset, 'main', 'baths'), 'commit', 2).stage, 'end');
+  const oldDraft = { ...reset, steward: { ...reset.steward, draft: { policy: null, valves: [2, 0, 0], moves: 4 } } };
+  assert.deepEqual(s.restore(oldDraft).steward.draft, { policy: 'main', valves: [2, 0, 0], moves: 1 });
+});
+
+test('both charter outcomes finish immediately and expose title, replay and replanning', () => {
+  const play = (rule, permit, final = bankSide[2]) => [bankSide[0], [2, 1, 1], final]
+    .reduce((state, units, turn) => use(tune(state, units), 'commit', turn), build(checkpoint(rule), permit));
+  const perfect = play('bank', 'tank');
+  const imperfect = play('boost', 'tank', [2, 0, 2]);
+  assert.equal(perfect.result.live.passed, true);
+  assert.equal(imperfect.result.live.passed, false);
+  for (const state of [perfect, imperfect]) {
+    assert.equal(state.stage, 'end');
+    assert.equal(state.charterRead, true);
+    assert.equal(s.primary(state), null);
+    assert.equal(use(state, 'commit', 2), state);
+    assert.equal(use(state, 'title').stage, 'title');
+    assert.equal(use(state, 'again').stage, 'tender');
+    const reopened = use(state, 'reopen');
+    assert.equal(reopened.stage, 'steward');
+    assert.equal(reopened.steward.committed.length, 0);
+    assert.equal(reopened.forecasts, s.FORECASTS);
+    assert.equal(use(state, 'refit').buffer, 'ridge');
+  }
+  assert.equal(s.charterRepair(perfect), null);
+  assert.deepEqual(s.charterRepair(imperfect), { key: 'repairRedirect', station: 'orchard', n: 1, shift: 1 });
+  const mainShort = boostSide.reduce((state, units, turn) => use(tune(state, units), 'commit', turn), build(checkpoint('boost'), 'tank'));
+  assert.deepEqual(s.charterRepair(mainShort), { key: 'repairBackline', station: 'terrace', n: 1, shift: 3 });
+  const fromReview = s.restore({ ...imperfect, stage: 'review', charterRead: false });
+  assert.equal(fromReview.stage, 'end');
+  assert.equal(fromReview.charterRead, true);
+  assert.deepEqual(fromReview.result, imperfect.result);
+});
+
+test('the backline remains affordable to lay after earlier water is committed', () => {
+  let state = build(checkpoint('boost'), 'tank');
+  for (let turn = 0; turn < 2; turn++) state = use(tune(state, boostSide[turn]), 'commit', turn);
+  state = s.elapse(state, 135_000);
+  assert.equal(s.canBuyBackline(state), true);
+  const bought = use(state, 'buy');
+  assert.equal(bought.steward.committed, state.steward.committed);
+  assert.equal(s.pipeStock(bought), 0);
+  assert.equal(use(tune(bought, boostSide[2]), 'commit', 2).result.live.passed, true);
 });
 
 test('legacy saves retain the storage key and resume before the first live shift', () => {

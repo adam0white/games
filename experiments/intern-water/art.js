@@ -1,16 +1,22 @@
-import { BUFFER_CAP, DISTRICTS, LATERALS, capacities, currentShift, incident, operation, order, prescribe, shiftBrief, split, zeroGates } from './sim.js';
-import { t } from './words.js';
+import { BUFFER_CAP, TANK_CAP, DISTRICTS, LATERALS, capacities, currentShift, incident, operation, order, prescribe, shiftBrief, split, zeroGates } from './sim.js';
+import { t } from './text.js';
 
 const W = 360;
 const H = 346;
 export const gatePoints = [[101, 187], [259, 187]];
 export const gateRun = 89;
 export const networkValves = {
-  main: { at: [260, 84], run: 108 },
-  mill: { at: [60, 250], run: 74 },
-  baths: { at: [180, 250], run: 74 },
-  orchard: { at: [300, 250], run: 74 },
+  main: { at: [275, 72], run: 100 },
+  mill: { at: [64, 246], run: 60 },
+  baths: { at: [180, 246], run: 60 },
+  orchard: { at: [296, 246], run: 60 },
 };
+export const priorityLabels = { main: [239, 128], local: [312, 128] };
+export function storageAt(key, kind, stage) {
+  const [x, y] = mapNodes(stage)[key];
+  const side = key === 'ridge' ? -1 : 1;
+  return stage === 'district' ? [x + 37, y - 1] : [x + (kind === 'reserve' ? 34 : 63) * side, y - 2];
+}
 let labelScale = 1;
 let labelY = 1;
 const amber = '#e9bd7b';
@@ -37,7 +43,7 @@ export function layout(width, height) {
 export function mapNodes(stage) {
   if (stage === 'district' || stage === 'title') return { station: [81, 94], hub: [180, 150], ridge: [88, 247], terrace: [272, 247] };
   return { station: [69, 79], hub: [177, 79], ridge: [87, 173], terrace: [273, 173], token: [180, 161],
-    mill: [60, 291], baths: [180, 291], orchard: [300, 291] };
+    mill: [64, 291], baths: [180, 291], orchard: [296, 291] };
 }
 
 function path(ctx, points) {
@@ -101,6 +107,7 @@ function card(ctx, value, x, y, color = pale, size = 12) {
   ctx.font = `700 ${font}px system-ui, sans-serif`;
   const width = ctx.measureText(value).width + 12;
   const halfHeight = (font * .63 + 3) * labelY;
+  x = Math.max(width / 2 + 2, Math.min(W - width / 2 - 2, x));
   rect(ctx, x - width / 2, y - halfHeight, width, halfHeight * 2, 4, '#102827', '#73a69a7d');
   text(ctx, value, x, y, size, color);
 }
@@ -315,26 +322,30 @@ function networkScene(ctx, state, seconds, orbit, view) {
   const highlight = done || ghost;
   const [hx, hy] = hub;
   const [sx, sy] = station;
-  const crossPath = [nodes.ridge[0], 173, 118, 144, 240, 144, nodes.terrace[0], 173];
+  const crossPath = [nodes.ridge[0], 173, 116, 160, 240, 160, nodes.terrace[0], 173];
   const cross = steward.permit === 'cross';
-  const gateAt = networkValves.main.at;
+
   const draw = (coords, units, options) => pipe(ctx, coords, units, seconds, { ...options, preview: ghost });
-  card(ctx, done ? t('closureReport') : t('networkShift', { n: turn + 1, name: t(['shiftFirst', 'shiftSecond', 'shiftThird'][turn]) }), 76, 23, amber);
-  card(ctx, done ? t('endOnBoard') : t('movesLeft', { n: brief.moves - steward.draft.moves, max: brief.moves }), 282, 23, amber);
+  card(ctx, done ? t('closureReport') : t('networkShift', { n: turn + 1, name: t(['shiftFirst', 'shiftSecond', 'shiftThird'][turn]) }), 79, 22, amber);
   if (!done) {
+    const left = brief.moves - steward.draft.moves;
+    card(ctx, t('movesLeft', { n: left, max: brief.moves }), 248, 22, amber);
+    for (let i = 0; i < brief.moves; i++) circle(ctx, 298 + i * 14, 22, 4, i < left ? amber : '#142f2d', amber);
     const sheet = incident(state.seed);
-    const intake = !steward.permit
-      ? t('incidentAhead', { flows: sheet.supply.join(' · '), site: t(DISTRICTS[sheet.closed]) })
-      : t(ghost ? 'ghostLabel' : 'mainInlet', { n: brief.main });
-    text(ctx, intake, hx, 45, 12, ghost ? '#e0c5ff' : foam);
+    card(ctx, !steward.permit ? 'Main ' + sheet.supply.join(' · ') :
+      t(ghost ? 'ghostLabel' : 'mainInlet', { n: brief.main }), 116, 48, ghost ? '#e0c5ff' : foam);
+    if (!steward.permit) card(ctx, t('aheadClose', { site: t(DISTRICTS[sheet.closed]) }), 262, 48, pale);
   }
-  draw([hx, 57, ...hub], brief.main);
+  if (row.closed >= 0) card(ctx, t('closedMain', { site: t(DISTRICTS[row.closed]) }), 269, 48, warning);
+  draw([hx, 64, ...hub], brief.main);
   draw([...station, sx + 25, sy, hx - 22, hy], crew?.clinic ?? 0, { brass: true });
-  if (row.relief[0]) draw([sx, sy, 52, 124, 56, 152, ...nodes.ridge], row.relief[0], { brass: true });
-  if (row.relief[1]) draw([sx, sy, 43, 120, 43, 213, 315, 213, ...nodes.terrace], row.relief[1], { brass: true });
+  if (row.relief[0]) draw([sx, sy, 24, 111, 24, 145, ...nodes.ridge], row.relief[0], { brass: true });
+  if (state.backline) draw([sx, sy, 16, 118, 16, 216, 344, 216, ...nodes.terrace], row.relief[1], { brass: true });
+  else if (view.backlineOffer) pipe(ctx, [sx, sy, 16, 118, 16, 216, 344, 216, ...nodes.terrace], 0, seconds, { ghost: true });
   DISTRICTS.forEach((key, i) => {
     const [x, y] = nodes[key];
-    draw([hx, hy, hx, 116, x, 116, x, y], row.closed === i ? 0 : row.direct[i] + row.shared[i], { closed: row.closed === i });
+    const corner = i ? 171 : 116;
+    draw([hx, hy, hx, corner, x, corner, x, y], row.closed === i ? 0 : row.direct[i] + row.shared[i], { closed: row.closed === i });
   });
   if (cross) draw(crossPath, row.crossed, { brass: true, reverse: brief.closed === 0 });
   else if (!locked) pipe(ctx, crossPath, 0, seconds, { ghost: true });
@@ -343,17 +354,15 @@ function networkScene(ctx, state, seconds, orbit, view) {
   if (cap[2]) {
     const kept = highlight ? row.stock[2] : last?.stock[2] ?? 0;
     reservoir(ctx, hx - 9, hy + 14, 18, 21, kept, cap[2]);
-    card(ctx, t('level', { given: kept, need: cap[2] }), hx, hy + 47, ghost ? '#e0c5ff' : foam);
+    card(ctx, t('level', { given: kept, need: cap[2] }), hx + 31, hy + 23, ghost ? '#e0c5ff' : foam);
   }
   nera(ctx, state, station, crew, seconds, orbit, true);
   const neraLine = done && result.neraHeld ? 'heldNera' : row.extra ? 'neraBank' : row.relief[0] ? 'neraRelief' : 'neraRunning';
-  text(ctx, t(neraLine), sx, sy + 41, 12, foam);
-  if (!done) {
-    track(ctx, gateAt, networkValves.main.run, view.mainFraction ?? (draft.policy === 'main' ? 0 : draft.policy === 'local' ? 1 : .5));
-    text(ctx, t('mainShort'), 211, 109, 12);
-    text(ctx, t('localShort'), 309, 109, 12);
+  card(ctx, t(neraLine), sx + 4, sy + 50, foam);
+  if (!done && view.priorityVisible) {
+    track(ctx, networkValves.main.at, networkValves.main.run, view.mainFraction ?? Number(draft.policy === 'local'));
   }
-  if (!locked) {
+  if (!locked && steward.permit !== 'tank') {
     const [x, y] = view.drag?.kind === 'token' && view.drag.active ? [view.drag.x, view.drag.y] : token;
     reservoir(ctx, x - 11, y - 13, 22, 22, 0, 4);
     card(ctx, t('token'), x, y + 21, amber);
@@ -366,19 +375,28 @@ function networkScene(ctx, state, seconds, orbit, view) {
     const full = highlight && row.given[i] === 3;
     if (highlight) circle(ctx, x, y - 2, 28, full ? '#9cf2dd38' : '#ff986d33', full ? foam : warning);
     building(ctx, x, y, row.closed === i && !full ? '#865444' : '#568476', full ? '#fff1ad' : '#ddbd79', orbit);
-    if (row.closed === i) card(ctx, t('mainClosed'), x, y - 34, warning);
-    if (cap[i]) {
-      const side = i === 0 ? -1 : 1;
-      const kept = highlight ? row.stock[i] : last?.stock[i] ?? 0;
-      reservoir(ctx, x + 32 * side - 8, y - 15, 16, 26, kept, cap[i]);
-      text(ctx, t('level', { given: kept, need: cap[i] }), x + 39 * side, y + 16, 12, ghost ? '#e0c5ff' : foam);
+    let kept = highlight ? row.stock[i] : last?.stock[i] ?? 0;
+    for (const [kind, capacity] of [['reserve', state.buffer === key ? BUFFER_CAP : 0],
+      ['token', steward.permit === 'tank' && steward.site === key ? TANK_CAP : 0]]) {
+      if (!capacity) continue;
+      const [tx, ty] = storageAt(key, kind, 'steward');
+      const water = Math.min(capacity, kept);
+      reservoir(ctx, tx - 8, ty - 15, 16, 28, water, capacity);
+      const pairedReserve = kind === 'reserve' && steward.permit === 'tank' && steward.site === key;
+      card(ctx, t('level', { given: water, need: capacity }), tx, ty + (pairedReserve ? -26 : 24), ghost ? '#e0c5ff' : foam);
+      kept -= water;
     }
-    card(ctx, t(key === 'terrace' ? 'terraceDraw' : key), x, y + 25, pale);
-    if (done) card(ctx, t(result.held[i]), x, y + 45, full ? foam : warning);
-    else if (ghost) waterMark(ctx, row.given[i], 3, x, y + 45, true);
+    const labelX = done ? x + (i === 0 ? 20 : -20) : x;
+    card(ctx, t(key) + (done ? ' ' + row.given[i] + '/3' : ''), labelX, y + 25, pale);
+    if (done) card(ctx, row.given[i] < 3 ? t('closureShort', { n: 3 - row.given[i] }) : t(result.held[i]), labelX, y + 48, full ? foam : warning);
+    else if (ghost) waterMark(ctx, row.given[i], 3, x, y + 48, true);
   });
+  if (!done && turn === 0 && steward.permit) {
+    const stock = row.stock.reduce((sum, units) => sum + units, 0);
+    card(ctx, t('stocks', { given: stock, need: cap.reduce((sum, units) => sum + units, 0) }), 180, 203, foam);
+  }
   const sideY = 229;
-  if (!done) draw([60, sideY, 300, sideY], row.sideGiven.reduce((a, b) => a + b, 0));
+  if (!done) draw([64, sideY, 296, sideY], row.sideGiven.reduce((a, b) => a + b, 0));
   LATERALS.forEach((key, i) => {
     const [x, y] = nodes[key];
     if (!done) {
@@ -388,8 +406,11 @@ function networkScene(ctx, state, seconds, orbit, view) {
     const full = highlight && row.sideGiven[i] === brief.needs[i];
     if (highlight) circle(ctx, x, y - 1, 27, full ? '#9cf2dd38' : '#ff986d33', full ? foam : warning);
     building(ctx, x, y, full || !highlight ? '#568476' : '#865444', full ? '#fff1ad' : '#d6ae71', orbit);
-    card(ctx, t(key) + (turn === 2 && brief.priority === i ? ' ★' : ''), x, y + 21, turn === 2 && brief.priority === i ? amber : pale);
-    if (done) text(ctx, t(full ? 'heldValve' : 'heldShort'), x, y + 42, 12, full ? foam : warning);
+    card(ctx, t(key) + (brief.priority === i ? ' ★' : ''), x, y + 21, brief.priority === i ? amber : pale);
+    if (done) {
+      const level = t('level', { given: row.sideGiven[i], need: brief.needs[i] });
+      card(ctx, level + ' · ' + t(full ? 'heldValve' : row.sideSpill ? 'valveUnder' : 'rationed'), x, y + 42, full ? foam : warning);
+    }
     else if (ghost) waterMark(ctx, row.sideGiven[i], brief.needs[i], x, y + 42, true);
     else {
       const units = Math.round(draft.valves[i] * 10) / 10;
@@ -398,7 +419,7 @@ function networkScene(ctx, state, seconds, orbit, view) {
   });
   if (!done) {
     const requested = draft.valves.reduce((a, b) => a + b, 0);
-    card(ctx, t('sideInlet', { requested: Math.round(requested * 10) / 10, n: brief.side }), 180, sideY, row.sideOver ? warning : foam);
+    card(ctx, t('sideInlet', { requested: Math.round(requested * 10) / 10, n: brief.side }), 180, sideY - 9, row.sideOver ? warning : foam);
   }
 }
 
@@ -440,6 +461,7 @@ export function paint(ctx, size, state, view) {
     drawScene(ctx, view.promotion.prior, seconds, view);
     ctx.restore();
   }
+  labelScale = frame.scale;
   if (view.marker && view.marker.age < .42) {
     const age = view.marker.age;
     const radius = view.reduced ? 9 : 7 + age * 40;

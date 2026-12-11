@@ -14,7 +14,8 @@
     <header id="bar">
       <div id="signature"><span id="sigil" aria-hidden="true">≋</span><span id="heading"></span></div>
       <div id="tools">
-        <button id="spares" type="button" hidden><span id="pipe-count"></span><small id="pipe-delta"></small></button>
+        <button id="spares" type="button" hidden><span id="pipe-count"></span></button>
+        <small id="pipe-delta" role="status" hidden></small>
         <button id="options" type="button"><span aria-hidden="true">☷</span></button>
       </div>
     </header>
@@ -32,6 +33,7 @@
         <h1 id="title"></h1>
         <p id="chapter"></p>
       </div>
+      <div id="drop-status" role="status" hidden></div>
       <div id="inspection" role="status" hidden></div>
     </section>
     <section id="tray">
@@ -45,7 +47,6 @@
   </main>
   <dialog id="promotion" aria-labelledby="promotion-title">
     <button id="promotion-skip" type="button" autofocus>
-      <span id="promotion-helper"></span>
       <strong id="promotion-title"></strong>
       <span id="promotion-tap"></span>
     </button>
