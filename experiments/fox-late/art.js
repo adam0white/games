@@ -7,18 +7,15 @@ import {
   Hz,
   clamp,
   frame,
-  match,
   clues,
   position,
   choices,
-  filmHeight,
   moon,
-  beats,
   wobble,
-  sweepLength,
   promotion,
   reach
 } from './sim.js';
+import { guide, timing } from './guide.js';
 import { T } from './text.js';
 
 const ink = '#10172b',
@@ -37,6 +34,35 @@ const hash = (i) => {
   return n - Math.floor(n);
 };
 let c, W, H, small, reduced, clock, count, grain;
+// Retain one raster per visible layer, replacing it on size or set changes.
+// Paint small repeated groups once and copy them as a unit during a wave.
+const layers = new Map();
+let density;
+function layer(slot, key, w, h, render, scale = density) {
+  const id = [key, w, h, scale, reduced].join('/');
+  const old = layers.get(slot);
+  if (old?.id === id) return old.image;
+  const image = old?.image ?? document.createElement('canvas');
+  image.width = Math.ceil(w * scale);
+  image.height = Math.ceil(h * scale);
+  const parent = c;
+  c = image.getContext('2d');
+  c.save();
+  c.setTransform(image.width / w, 0, 0, image.height / h, 0, 0);
+  c.lineJoin = c.lineCap = 'round';
+  render();
+  pop();
+  c = parent;
+  layers.set(slot, { id, image });
+  return image;
+}
+function base(slot, key, w, h, render) {
+  const image = layer(slot, key, w, h, () => {
+    render();
+    cloth(w, h);
+  });
+  c.drawImage(image, 0, 0, w, h);
+}
 function at(x, y, scale = 1, angle = 0) {
   c.save();
   c.translate(x, y);
@@ -148,8 +174,8 @@ function tag(text, x, y, color = ivory, size = 14) {
   label(text, x, y, color, size);
 }
 
-// A repeating linen tile, generated once. The flecks sit above every cut edge.
-function cloth() {
+// A repeating linen tile, generated once. Bake the grain into the scenery.
+function cloth(w, h) {
   if (!grain) {
     const a = document.createElement('canvas');
     a.width = a.height = 192;
@@ -165,7 +191,7 @@ function cloth() {
     ctx.putImageData(d, 0, 0);
     grain = c.createPattern(a, 'repeat');
   }
-  box(0, 0, W, H, grain);
+  box(0, 0, w, h, grain);
 }
 function stars(w, h, n, light = gold) {
   for (let i = 0; i < n; i++) {
@@ -334,185 +360,213 @@ function poster() {
   const x = portrait ? W * 0.53 : W * 0.739,
     y = portrait ? H * 0.22 : H * 0.441;
   const radius = portrait ? Math.min(H * 0.097, W * 0.166) : Math.min(W * 0.097, H * 0.177);
-  sky(W, H, '#132037', '#984037', '#ed8745', '#10172b');
-  wash(x, y, radius * 3.85, '#ffd879', '#db653000');
-  stars(W, H * 0.54, 115, ivory);
   const base = portrait ? H * 0.495 : H * 0.872;
-  for (let i = 0; i < 52; i++) {
-    const a = (i * tau) / 52,
-      r = radius * (1.41 + hash(i) * 0.3);
-    path(
-      [x + radius * 1.23 * Math.cos(a), y + radius * 1.23 * Math.sin(a), x + r * Math.cos(a), y + r * Math.sin(a)],
-      '#ffe49b88',
-      i % 3 ? 1 : 2
-    );
-  }
-  roofs(W, base, H * 0.23, '#803c37', 83, false, Math.sin(clock * 0.2) * 4);
-  roofs(W, base, H * 0.18, '#3d2939', 12);
+  const back = layer('poster', '', W, H, () => {
+    sky(W, H, '#132037', '#984037', '#ed8745', '#10172b');
+    wash(x, y, radius * 3.85, '#ffd879', '#db653000');
+    stars(W, H * 0.54, 115, ivory);
+    for (let i = 0; i < 52; i++) {
+      const a = (i * tau) / 52,
+        r = radius * (1.41 + hash(i) * 0.3);
+      path(
+        [x + radius * 1.23 * Math.cos(a), y + radius * 1.23 * Math.sin(a), x + r * Math.cos(a), y + r * Math.sin(a)],
+        '#ffe49b88',
+        i % 3 ? 1 : 2
+      );
+    }
+    roofs(W, base, H * 0.23, '#803c37', 83, false, Math.sin(clock * 0.2) * 4);
+    roofs(W, base, H * 0.18, '#3d2939', 12);
+    cloth(W, H);
+  });
+  c.drawImage(back, 0, 0, W, H);
   orb(x, y + Math.sin(clock) * 2, radius);
   bird(x + radius * 1.25, y - radius * 0.73, radius * 0.22, Math.sin(clock * 2) * 0.6);
   const noseX = x + 0.08 * radius,
     noseY = y + radius * 0.92;
-  fox(noseX, noseY, radius * 1.16, -0.62, black, '#b6482e', true);
-  path(
-    [0, base - 2, W * 0.26, base - 12, W * 0.54, base - 3, W * 0.74, base - radius * 0.25, W, base - 4, W, H, 0, H],
-    black
+  fox(noseX, noseY, radius * 1.16, -0.62 + Math.sin(clock * 0.66) * 0.013, black, '#b6482e', true);
+  const front = layer('curtains', '', W, H, () => {
+    path(
+      [0, base - 2, W * 0.26, base - 12, W * 0.54, base - 3, W * 0.74, base - radius * 0.25, W, base - 4, W, H, 0, H],
+      black
+    );
+    for (const side of [0, 1]) {
+      at(side * W, 0);
+      c.scale(side ? -1 : 1, 1);
+      path([0, 0, W * 0.21, 0, W * 0.129, H * 0.058, W * 0.06, H * 0.29, W * 0.036, base, 0, base], black);
+      path([0, 0, W * 0.14, 0, W * 0.073, H * 0.081, 0, H * 0.29], '#2e1c30');
+      lamp(W * 0.112, H * (portrait ? 0.16 : 0.26), radius * 0.119);
+      pop();
+    }
+    if (!portrait) {
+      const g = c.createLinearGradient(W * 0.23, 0, W * 0.632, 0);
+      g.addColorStop(0, black);
+      g.addColorStop(1, '#090f2300');
+      box(0, 0, W, H, g);
+    }
+  });
+  c.drawImage(front, 0, 0, W, H);
+}
+// The back rows are smaller. Each tile carries several silhouettes, paper
+// collars and little lamps. Lit tiles reach overhead with both hands.
+function faces(variant, lit) {
+  return layer(
+    'faces' + variant + lit,
+    '',
+    128,
+    136,
+    () => {
+      const n = variant < 3 ? 6 : 4;
+      const r = 51 / n;
+      for (let j = 0; j < n; j++) {
+        const seed = variant * 211 + j,
+          side = seed % 2 ? 1 : -1;
+        const x = (128 * (j + 0.5)) / n,
+          y = 58 + hash(seed) * 13;
+        const coat = lit
+          ? [wine, '#cc532c', '#a44333'][j % 3]
+          : ['#252442', '#141d35', '#321f39', '#0e182e', '#2e2c4b'][seed % 5];
+        const trim = lit ? ivory : ['#9e574e', '#695072', '#cb7545', '#49617a'][seed % 4];
+        const skin = lit ? gold : ['#bb6952', '#7d4851', '#e99957'][seed % 3];
+        if (lit) {
+          for (const k of [-1, 1]) {
+            path([x, y + r * 2, x + k * r, y, x + k * r * 1.25, y - r * 2.4], trim, r * 0.42);
+            disk(x + k * r * 1.25, y - 2.4 * r, r * 0.4, ivory);
+          }
+        }
+        path([x - r * 1.8, 136, x - r, y + r, x, y + r * 0.6, x + r, y + r, x + r * 1.8, 136], coat);
+        disk(x, y, r * 1.04, skin);
+        disk(x - r * 0.14 * side, y + r * 0.11, r * 0.99, coat);
+        path(
+          [x + r * side * 0.73, y - 0.3 * r, x + side * r * 1.3, y + 0.1 * r, x + side * r * 0.73, y + 0.4 * r],
+          skin
+        );
+        path([x - r, y + r, x + r, y + r * 0.77, x + side * 0.48 * r, y + r * 1.55], trim);
+        if (lit || j === 1) {
+          const px = x + side * 0.68 * r,
+            py = y - r * (lit ? 2.85 : 1.12);
+          path([px, py, px, y + r * 1.1], ember, r * 0.13);
+          box(px - r * 0.4, py - r * 0.61, r * 0.8, r * 1.13, lit ? ivory : gold);
+          box(px - r * 0.5, py - r * 0.61, r, r * 0.16, ember);
+        }
+      }
+    },
+    1
   );
-  for (const side of [0, 1]) {
-    at(side * W, 0);
-    c.scale(side ? -1 : 1, 1);
-    path([0, 0, W * 0.21, 0, W * 0.129, H * 0.058, W * 0.06, H * 0.29, W * 0.036, base, 0, base], black);
-    path([0, 0, W * 0.14, 0, W * 0.073, H * 0.081, 0, H * 0.29], '#2e1c30');
-    lamp(W * 0.112, H * (portrait ? 0.16 : 0.26), radius * 0.119);
-    pop();
-  }
-  if (!portrait) {
-    const g = c.createLinearGradient(W * 0.23, 0, W * 0.632, 0);
-    g.addColorStop(0, black);
-    g.addColorStop(1, '#090f2300');
-    box(0, 0, W, H, g);
+}
+function rows(w, h, paint) {
+  const cols = w < 660 ? 12 : 24;
+  const height = (h * 0.625) / 15;
+  for (let row = 0; row < 15; row++) {
+    const dy = height * (0.7 + row * 0.045);
+    for (let i = -1; i < cols; i++) {
+      const u = (i + 0.5 + (row % 2) * 0.48) / cols;
+      const k = row * 513 + i;
+      const v = 0.372 + 0.625 * (row / 15) ** 1.23 + 0.02 * Math.sin(u * 6 + row / 9) + hash(k) * 0.009;
+      paint(u, v, w / cols, dy, row < 9 ? (i + row + 3) % 3 : 3 + ((i + row) % 3), k);
+    }
   }
 }
-function streetBackdrop(w, h, hand, t, crack) {
-  sky(w, h, '#151e3d', '#623449', '#f79750', '#18172d');
-  const r = Math.min(w * 0.087, h * 0.125),
-    x = w * 0.52,
-    y = h * 0.2;
-  wash(x, y, w * 0.5, '#ffe295', '#ff934000');
-  stars(w, h * 0.4, 67);
-  const dx = Math.sin(clock * 0.28) * 3;
-  roofs(w, h * 0.55, h * 0.32, '#803f40', 18, false, dx);
-  roofs(w, h * 0.576, h * 0.248, '#35233a', 5, true, -dx);
-  const [a, b] = wobble(hand, t / 4);
-  orb(x + r * a * 0.12, y + r * b * 0.09, r, crack);
-  const size = Math.min(w * 0.087, h * 0.116);
-  fox(x - r * 0.46, y + r * 0.92, size, -0.37, black, ember, true);
-  bird(x + r * 1.6, y - r * 0.23, r * 0.25, Math.sin(clock * 3) * 0.5);
-  for (let i = 0; i < 6; i++) {
-    const left = i < 3;
+function streetBackdrop(w, h) {
+  sky(w, h, '#151e3d', '#ba5240', '#f79750', '#18172d');
+  wash(w * 0.51, h * 0.16, h * 0.55, '#ffe295', '#ff934000');
+  stars(w, h * 0.35, 67);
+  roofs(w, h * 0.41, h * 0.21, '#803f40', 18, false);
+  roofs(w, h * 0.43, h * 0.157, '#35233a', 5);
+  for (let i = 0; i < 6; i++)
     lamp(
-      w * (left ? 0.046 + i * 0.097 : 0.954 - (i - 3) * 0.097),
-      h * (0.09 + 0.032 * (i % 3)),
+      w * (i < 3 ? 0.046 + i * 0.097 : 0.954 - (i - 3) * 0.097),
+      h * (0.073 + 0.031 * (i % 3)),
       Math.min(h * 0.021, w * 0.021)
     );
-  }
-  box(0, h * 0.54, w, h * 0.46, ink);
+  box(0, h * 0.42, w, h * 0.58, ink);
+  rows(w, h, (u, v, width, dy, variant) => {
+    c.drawImage(faces(variant, false), u * w - width / 2, v * h - dy * 1.24, width + 1, dy * 3);
+  });
+}
+
+// Three fronts leave the called section at the inherited knock intervals.
+// A mistimed call breaks into pockets which answer at different times.
+export function wave(call, elapsed, x, y, seed, offsets) {
+  const delay = Math.hypot(x - call.x, y - call.y) * 1.73;
+  const broken = clamp((0.65 - call.apart) / 0.65);
+  const age = elapsed - delay - broken * 0.57 * hash(seed);
+  const crest = Math.min(Math.abs(age), Math.abs(age - offsets[1]), Math.abs(age - offsets[2]));
+  return clamp(1 - crest * 7) * call.joined * (1 - broken * hash(seed + 331));
 }
 function street(s, w, h, mini = false) {
-  const t = now(s),
-    q = s.cue,
-    hand = s.hand;
-  const complete = s.scores[0]?.passed;
-  streetBackdrop(w, h, hand, t, complete ? 0.49 : 0);
+  const t = now(s);
+  base('street', '', w, h, () => streetBackdrop(w, h));
+  // Clip the rods above the audience, including the second column.
+  clip(0, 0, w, h * 0.32);
+  const r = Math.min(w * 0.083, h * 0.091),
+    x = w * 0.52,
+    y = h * 0.14;
+  const [a, b] = wobble(s.hand, t / 4);
+  orb(x + r * a * 0.12, y + r * b * 0.09, r, s.scores[0]?.passed ? 0.49 : 0);
+  fox(x - r * 0.49, y + r * 0.93, r, -0.37, black, ember, true);
+  bird(x + r * 1.6, y - r * 0.23, r * 0.25, Math.sin(clock * 3) * 0.5);
+  pop();
   const offsets = echoes(s);
-  const ripples = [];
-  for (const a of s.calls.slice(-3)) {
-    const elapsed = t - a.reply;
-    if (a.joined > 0 && elapsed < 2.6 && elapsed >= 0) ripples.push({ ...a, ...bank(a.id), elapsed });
+  const replies = s.calls.slice(-3);
+  if (s.preview) replies.push(s.preview);
+  const waves = [];
+  for (const reply of replies) {
+    const elapsed = t - reply.reply;
+    if (reply.joined > 0 && elapsed >= 0 && elapsed < 3.2) waves.push({ ...reply, ...bank(reply.id), elapsed });
   }
-  if (mini && !ripples.length) {
-    const a = s.calls[Math.floor(t) % s.calls.length];
-    if (a) ripples.push({ ...a, ...bank(a.id), elapsed: t % 1 });
+  if (mini && !waves.length) {
+    const reply = s.calls[Math.floor(t) % s.calls.length];
+    if (reply) waves.push({ ...reply, ...bank(reply.id), elapsed: t % 1 });
   }
-  const cols = mini ? 45 : Math.min(108, Math.floor(w / 6.1));
-  for (let row = 0; row < (mini ? 9 : 21); row++) {
-    const f = row / (mini ? 9 : 21),
-      y = h * (0.46 + 0.565 * f);
-    const r = (w / cols) * (0.39 + 0.23 * f);
-    const color = ['#202340', '#151a32', '#0d152c', '#090e21'][Math.floor(f * 4)];
-    c.beginPath();
-    const lit = [];
-    for (let i = -1; i <= cols; i++) {
-      const seed = i + row * 377;
-      const x = (w * (i + 0.43 * (row % 2) + hash(seed) * 0.24)) / cols;
-      let lift = 0,
-        side = 0;
-      for (const a of ripples) {
-        const d = Math.hypot(x / w - a.x, y / h - a.y);
-        const z = a.elapsed - d * 2.16;
-        for (const off of offsets) lift = Math.max(lift, clamp(1 - Math.abs(z - off) * 8) * a.joined);
-        side = Math.sign(a.x * w - x);
-      }
-      const top = y + hash(seed + 12) * r * 1.28 - lift * r * (reduced ? 0.55 : 2.55);
-      const face = lift > 0.05 ? side : Math.sin(clock * 0.67 + i * 0.1 + row * 0.36) > 0.08 ? 1 : -1;
-      c.moveTo(x - r * 1.4, top + r * 3.25);
-      c.lineTo(x - r * 0.45, top + r * 0.36);
-      c.arc(x, top, r, -Math.PI, Math.PI);
-      c.lineTo(x + r * 0.6, top + r * 0.36);
-      c.lineTo(x + 1.45 * r, top + r * 3.25);
-      c.moveTo(x, top - r * 0.55);
-      c.lineTo(x + face * r * 1.4, top + r * 0.08);
-      c.lineTo(x, top + r * 0.5);
-      if (lift > 0.12 || seed % 29 === 0) lit.push([x, top, lift, face]);
-    }
-    c.fillStyle = color;
-    c.fill();
-    for (const [x, y, l, facing] of lit) {
-      disk(x + facing * r * 0.48, y - r * 0.31, Math.max(0.95, r * 0.26), l > 0.4 ? ivory : '#c47d53');
-      if (l > 0.21) path([x - r, y + r, x - r * 1.42, y - r * 1.27], gold, Math.max(1, r * 0.3));
-    }
+  if (waves.length)
+    rows(w, h, (u, v, width, dy, variant, seed) => {
+      let lift = 0;
+      for (const reply of waves) lift = Math.max(lift, wave(reply, reply.elapsed, u, v, seed, offsets));
+      if (lift < 0.07) return;
+      c.globalAlpha = Math.sqrt(lift);
+      c.drawImage(
+        faces(variant, true),
+        u * w - width / 2,
+        v * h - dy * (1.24 + (reduced ? 0 : lift * 0.56)),
+        width,
+        dy * 3
+      );
+    });
+  c.globalAlpha = 1;
+  if (mini) return;
+  const v = guide(s, w, h, count);
+  if (!v) return;
+  const size = Math.max(24, Math.min(37, h * 0.065));
+  const color = v.fill === 1 ? mint : gold;
+  const track = [v.x, v.y, v.x, v.end];
+  path(track, black, size * 1.62);
+  path(track, '#36425b', size * 1.41);
+  const pulse = (s.practice / Hz) % 2;
+  for (let i = 1; i <= v.notches; i++) {
+    const progress = i / (v.notches + 1);
+    const lead = s.lesson && !s.drag && !reduced ? clamp(1 - Math.abs(progress - pulse / 1.4) * 6) : 0;
+    disk(v.x, mix(v.y, v.end, progress), 2.8 + 3.5 * lead, lead > 0 ? mint : ivory);
   }
-  // The stroke has left the hand but has yet to reach these heads.
-  for (const a of s.calls.slice(-3)) {
-    const wait = a.reply - t;
-    if (wait <= 0 || a.joined <= 0) continue;
-    const p = bank(a.id),
-      x = p.x * w,
-      y = p.y * h;
-    const delay = 0.13 + hands[s.hand].street.fromHandoff[a.id];
-    ring(x, y, 10 + wait * 16, '#ffd9828c', 2);
-    ring(x, y, 10, gold, 3, tau * clamp(1 - wait / delay));
-    disk(x, y, 5, ivory);
+  // The ends remain visible under the full grip at the crossing.
+  const half = Math.min(size + 15, v.x - 7, w - v.x - 7);
+  const stripe = [v.x - half, v.end, v.x + half, v.end];
+  path(stripe, black, 13);
+  path(stripe, mint, 6);
+  const hand = s.drag;
+  if (hand) {
+    path([hand.x0 * w, hand.y0 * h, hand.x * w, hand.y * h], '#fff3cca0', 5);
+    ring(hand.x * w, hand.y * h, 12, ivory, 2);
   }
-  for (const a of ripples)
-    for (const off of offsets) {
-      const d = a.elapsed - off;
-      if (d > 0 && d < 1) {
-        c.globalAlpha = (1 - d) * a.joined;
-        ring(a.x * w, a.y * h, 12 + d * Math.min(w, h) * 0.28, gold, 2);
-        c.globalAlpha = 1;
-      }
-    }
-  if (mini || s.mode !== 'play' || q.swept) return;
-  const x = w * q.x,
-    y = h * q.y,
-    r = Math.min(w * 0.06, h * 0.058) + 5;
-  const remaining = q.at - time(s);
-  const travel = sweepLength / q.stroke;
-  const waiting = !s.calls.length && !s.drag && remaining <= 1 / Hz;
-  const progress = waiting && !reduced ? clamp(((clock % (travel + 1)) - 0.5) / travel) : clamp(1 - remaining / travel);
-  const p = y - (1 - progress) * h * sweepLength;
-  const inTime = Math.abs(remaining) < q.width * 0.53;
-  const color = inTime ? mint : gold;
-  for (let j = 0; j < 8; j++) {
-    const pos = bank(j);
-    if (j !== q.id) {
-      ring(w * pos.x, h * pos.y, 6, '#ffc57277', 1.4);
-      disk(w * pos.x, h * pos.y, 2, gold);
-    }
-  }
-  wash(x, y, r * 2.7, '#febe5659', '#ffbc4500');
-  disk(x, y, r, black);
-  ring(x, y, r, color, 3);
-  ring(x, y, r + 6, '#fae4b544', 2);
-  ring(x, y, r + 6, color, 3, tau * clamp((time(s) - q.start) / (q.at - q.start)));
-  for (let i = 0; i < 3; i++) {
-    const dy = y - h * sweepLength * (0.93 - i * 0.19);
-    path([x - 7, dy - 4, x, dy + 2, x + 7, dy - 4], black, 5);
-    path([x - 7, dy - 4, x, dy + 2, x + 7, dy - 4], ivory, 2.4);
-  }
-  const arrow =
-    !waiting && inTime && remaining <= travel ? T.down : q.stroke > 0.71 ? T.fast : q.stroke < 0.48 ? T.slow : T.sweep;
-  label(arrow, x, y, color, Math.min(14, r * 0.55));
-  if (remaining > 0 || (waiting && progress < 1)) {
-    disk(x, p, 8, black);
-    disk(x, p, 5.3, gold);
-    if (remaining > travel) ring(x, p, 9 + clamp((remaining - travel) / 2) * 23, ivory, 1.7);
-  }
-  if (s.drag) {
-    path([s.drag.x0 * w, s.drag.y0 * h, s.drag.x * w, s.drag.y * h], '#fff4cfc4', 3);
-    ring(s.drag.x * w, s.drag.y * h, 13, ivory, 2);
-  }
+  const py = s.lesson && hand?.started ? clamp(hand.y * h, v.y, v.end) : v.light;
+  handle(v.x, py, size, v.word, s.lesson && !hand ? gold : color, v.fill);
+  if (py < v.end - size - 19) path([v.x - 8, py + size + 7, v.x, py + size + 15, v.x + 8, py + size + 7], ivory, 3);
+}
+
+function handle(x, y, r, caption, color, fill = 1) {
+  disk(x, y, r + 5, black);
+  disk(x, y, r, color);
+  ring(x, y, r + 3, ivory, 2.5, tau * fill);
+  label(caption, x, y, black, Math.min(16, r * 0.54));
 }
 
 function clothStage(w, h, id, t, hand, mini) {
@@ -602,12 +656,17 @@ function cast(s, film, w, h, t, ghost = false, mini = false) {
   let phase = (((f.beat * 8) % 4) + 4) % 4;
   const flap = Math.sin((tau * phase) / peck[Math.floor(phase)]);
   const { x: mx, y: my } = moonPose(s, f, w, h);
-  const i = Math.min(s.cuts.length, 8);
+  const i = s.lesson ? s.practiceIndex : Math.min(s.cuts.length, 8);
   const gap = f.beat - clues[i],
     delta = Math.abs(gap - Math.round(gap));
   const on = clamp(1 - (delta - (s.pace === 'gentler' ? 0.108 : 0.081)) / 0.021);
   if (ghost) c.globalAlpha = 0.42;
-  orb(mx, my, size * 0.73, 0.54 + Math.min(9, s.cuts.length) * 0.047, true);
+  const radius = size * 0.73;
+  path([mx, my, mx - radius * 0.08, my + 5 * radius], ink, radius * 0.1);
+  const orbImage = layer(mini ? 'smallMoon' : 'liveMoon', s.cuts.length, radius * 4.5, radius * 4.5, () =>
+    orb(radius * 2.25, radius * 2.25, radius, 0.54 + Math.min(9, s.cuts.length) * 0.047)
+  );
+  c.drawImage(orbImage, mx - 2.25 * radius, my - 2.25 * radius, radius * 4.5, radius * 4.5);
   const pecking = i === 1 ? on : 0;
   const bx = mix(1.12 + Math.cos(a * 3) * hnd.bird.swing * 0.57, 0.92, pecking);
   const by = mix(0.5 + flap * 0.36, 0.24, pecking);
@@ -634,7 +693,7 @@ function cast(s, film, w, h, t, ghost = false, mini = false) {
   if (ghost) ring(rx, ry, 12, mint, 2);
 }
 function mark(s, w, h, mini = false) {
-  const beat = clues[Math.min(s.cuts.length, 8)];
+  const beat = clues[s.lesson ? s.practiceIndex : Math.min(s.cuts.length, 8)];
   const r = mini ? 8 : Math.min(29, w * 0.057),
     pos = position(s.hand, beat);
   for (let i = 0; i < 96; i++) {
@@ -652,11 +711,19 @@ function mark(s, w, h, mini = false) {
 }
 function square(s, film, w, h, t, mini, active = false) {
   clip(0, 0, w, h);
-  clothStage(w, h, film.town, t, s.hand, mini);
-  mark(s, w, h, mini);
+  base(
+    mini ? 'tile' + (film.town % 2 ? 1 : 0) + (film.town < 3 ? 'relay' : '') : 'main',
+    [film.town, s.hand, s.pace, s.lesson ? s.practiceIndex : s.cuts.length],
+    w,
+    h,
+    () => {
+      clothStage(w, h, film.town, t, s.hand, mini);
+      mark(s, w, h, mini);
+    }
+  );
   cast(s, film, w, h, t, false, mini);
   if (!mini && s.drag) cast(s, s.drag, w, h, t, true);
-  if (!mini && s.feedback?.kind === 'glass') {
+  if (!mini && !s.lesson && s.feedback?.kind === 'glass') {
     const age = t - s.feedback.at;
     if (age < 1.34) {
       const old = moonPose(s, s.cuts.at(-1).exit, w, h);
@@ -668,6 +735,25 @@ function square(s, film, w, h, t, mini, active = false) {
         pop();
       }
       c.globalAlpha = 1;
+    }
+  }
+  // Draw the destination and both nose dots above every puppet.
+  if (!mini) {
+    const goal = position(s.hand, clues[s.lesson ? s.practiceIndex : Math.min(s.cuts.length, 8)]);
+    ring(goal.x * w, goal.y * h, 21, black, 5);
+    ring(goal.x * w, goal.y * h, 21, ivory, 2.5);
+    for (const who of [film, s.drag]) {
+      if (!who) continue;
+      const nose = frame(s, who, t);
+      const px = nose.x * w,
+        py = nose.y * h;
+      if (who === film) {
+        disk(px, py, 8, black);
+        disk(px, py, 5, ivory);
+      } else {
+        ring(px, py, 12, black, 7);
+        ring(px, py, 12, mint, 4);
+      }
     }
   }
   const town = T.town(film.town),
@@ -685,33 +771,74 @@ function square(s, film, w, h, t, mini, active = false) {
 }
 function broadcast(s, w, h, mini = false) {
   const t = now(s);
-  if (mini || s.cuts.length === clues.length) {
+  if (mini || s.mode !== 'play') {
     square(s, s.live, w, h, t, mini);
     return;
   }
-  const top = h * filmHeight;
+  const v = guide(s, w, h, count);
+  const top = v.line;
   box(0, 0, w, h, black);
   square(s, s.live, w, top, t, false);
-  if (s.drag) {
-    const m = match(s, s.drag);
-    tag(
-      m.clue && m.flow >= 0.55 ? T.release : m.clue ? T.align : T.seek,
-      w / 2,
-      top - 21,
-      m.clue && m.flow >= 0.55 ? mint : ivory,
-      small ? 13 : 15
-    );
-  }
   const width = w / count;
   for (const [j, town] of choices(s, count).entries()) {
     const active = s.drag?.town === town;
     at(j * width + 4, top + 6);
     const film = active ? s.drag : { town, shift: 0 };
-    const border = active ? mint : '#996342';
+    const border = active ? mint : !s.drag && j === 1 ? gold : '#996342';
     box(-2, -2, width - 4, h - top - 5, border);
     square(s, film, width - 8, h - top - 9, t, true, active);
+    if (!active && (s.drag || (s.lesson && j !== 1))) box(0, 0, width - 8, h - top - 9, '#090f23b3');
     pop();
   }
+  if (!s.drag) {
+    squares(s, w, top - 9, 0.5);
+    handle(v.x, v.y, small ? 26 : 33, v.word, gold);
+    const side = small ? 38 : 48;
+    path([v.x - side, v.y - 8, v.x - side - 9, v.y, v.x - side, v.y + 8], black, 4);
+    return;
+  }
+  // The grip stays under the finger. A duplicate sight line above it
+  // remains visible on a phone. The diamond tracks the matching pose.
+  const ready = v.word === T.lift,
+    hue = ready ? mint : gold;
+  const y = top - 23;
+  const left = Math.min(v.x, v.end),
+    right = Math.max(v.x, v.end);
+  const track = [left, y, right, y];
+  path(track, black, 15);
+  path(track, gold, 3);
+  disk(v.end, y, 20, black);
+  glint(v.end, y, 12, hue);
+  ring(v.x, y, 13, black, 7);
+  ring(v.x, y, 13, ready ? mint : ivory, 3);
+  const target = [v.x, v.y, v.end, v.y];
+  path(target, black, 12);
+  path(target, hue, 3);
+  disk(v.end, v.y, 20, black);
+  glint(v.end, v.y, 12, hue);
+  ring(v.x, v.y, 23, black, 7);
+  ring(v.x, v.y, 23, hue, 4);
+  tag(v.word, w / 2, top + 24, hue, 16);
+}
+// Forty footlights beneath the live show become the forty harbour
+// windows. A clean match or a new light travels along the shoreline.
+function squares(s, w, y, from) {
+  const f = s.feedback;
+  const age = f?.hit !== undefined ? now(s) - f.at : -1;
+  for (let i = 0; i < 40; i++) {
+    const u = (i + 0.5) / 40;
+    const arrival = Math.abs(from - u) * 0.96 + (f?.hit ? 0 : hash(i) * 0.51);
+    const lit = clamp(1 - Math.abs(age - arrival) * 3.7);
+    const r = Math.min(3, w / 130);
+    c.globalAlpha = 1;
+    if (s.stage === 8) box(u * w - r, y - r, 2 * r, 2 * r, '#eeb16f');
+    if (!lit) continue;
+    c.globalAlpha = lit;
+    const lift = reduced ? 0 : 9 * lit;
+    box(u * w - 1, y - lift, 2, lift + 2, gold);
+    disk(u * w, y - lift, r + 1, f.hit ? mint : ember);
+  }
+  c.globalAlpha = 1;
 }
 function coast(w, h, t, dawn = 0) {
   sky(w, h, '#081027', '#213558', '#40617b', '#de8355');
@@ -786,8 +913,8 @@ function formation(s, w, h, t) {
     const px = x + dx + size * scale * (u * cos - v * sin) + jitter * Math.sin(i * 8.2 + t * 0.62);
     const py = y + dy + size * (v * cos + u * sin) + jitter * Math.cos(i * 8.2 + t * 0.9);
     const radius = clamp(size * 0.016, 1, 2.4) * (1 + 0.21 * Math.cos(clock * 2 + i));
-    if (i % 5 === 0) disk(px, py, radius * 3, '#ffa43448');
-    disk(px, py, radius, [ivory, gold, '#fe794b', gold][k % 4]);
+    if (i % 5 === 0) box(px - 2.5 * radius, py - 2.5 * radius, radius * 5, radius * 5, '#ffa43448');
+    box(px - radius, py - radius, 2 * radius, 2 * radius, [ivory, gold, '#fe794b', gold][k % 4]);
   }
   if (!end) {
     disk(x, y, 7, black);
@@ -846,7 +973,18 @@ function hatch(s, x, y, r) {
 function harbour(s, w, h) {
   const t = now(s),
     ending = !!s.release;
-  coast(w, h, t, ending ? ease(s.age / Hz / 3) : 0);
+  base('coast', '', w, h, () => coast(w, h, t));
+  if (ending) {
+    c.globalAlpha = ease(s.age / Hz / 3);
+    c.drawImage(
+      layer('dawn', '', w, h, () => coast(w, h, t, 1)),
+      0,
+      0,
+      w,
+      h
+    );
+    c.globalAlpha = 1;
+  }
   const m = moon(s),
     r = Math.min(0.065 * w, 0.074 * h);
   if (!ending) {
@@ -854,7 +992,7 @@ function harbour(s, w, h) {
     ring(s.centre.x * w, s.centre.y * h, r * 1.25, s.held ? mint : '#ffd27491', 2);
     orb(m.x * w, m.y * h, r, 0.9);
     const pathPoints = s.route.slice(Math.max(s.mark - 1, 0));
-    if (pathPoints.length > 1) {
+    if (!s.lesson && pathPoints.length > 1) {
       const coords = pathPoints.flatMap((p) => [p.x * w, p.y * h]);
       path(coords, black, 4);
       path(coords, '#e99b56', 1.6);
@@ -865,55 +1003,71 @@ function harbour(s, w, h) {
       }
     }
   }
+  if (!ending)
+    squares(s, w, h - (w < 640 ? 2.5 : 1.5) * Math.min(h * 0.045, (w / (w < 640 ? 20 : 40)) * 0.78), s.head.x);
   formation(s, w, h, t);
   if (ending) {
     hatch(s, w * 0.5, h * 0.41, r);
     return;
   }
-  if (s.mark < s.route.length) {
-    const dest = s.route[s.mark],
-      x = dest.x * w,
-      y = dest.y * h;
-    for (const [color, lw, amount] of [
-      [black, 5, 1],
-      [gold, 2.6, 1],
-      [mint, 3.5, s.progress]
-    ]) {
-      c.strokeStyle = color;
-      c.lineWidth = lw;
-      c.beginPath();
-      c.ellipse(x, y, w * reach, h * reach, 0, -tau / 4, tau * amount - tau / 4);
-      c.stroke();
-    }
-    glint(x, y, 9);
-    if (s.strain > 0.081) tag(T.loose, w / 2, 24, gold);
-    else if (s.held) tag(T.still, w / 2, 24, mint);
-  } else {
-    const bs = beats(s),
-      elapsed = s.knockAt === null ? 0 : t - s.knockAt;
+  const v = guide(s, w, h, count);
+  if (!v) return;
+  if (v.knocks !== undefined) {
+    const r = Math.min(33, w * 0.081, h * 0.062);
     for (let i = 0; i < 3; i++) {
-      const x = w * 0.5 + 48 * (i - 1),
-        f = clamp(1 - (bs[i] - elapsed) / 0.68);
-      disk(x, 32, 17, black);
-      ring(x, 32, 17, '#ffcb6877', 2);
-      ring(x, 32, 17, i === 2 ? mint : gold, 3, tau * f);
-      if (Math.abs(bs[i] - elapsed) < 0.22) ring(x, 32, 23, ivory, 2);
-      label(T.number(i + 1), x, 32, i < s.knocks ? gold : ivory);
+      const x = v.x + r * 2.65 * (i - 1);
+      disk(x, v.y, r + 5, black);
+      ring(x, v.y, r, '#5e4d46', 3);
+      ring(x, v.y, r, i === 2 ? mint : gold, 4, tau * v.fill[i]);
+      label(T.number(i + 1), x, v.y, i < v.knocks ? gold : ivory, 21);
     }
+    tag(v.word, w * 0.5, v.y + r + 26, v.word === T.lift ? mint : ivory, 18);
+    return;
   }
+  const line = [v.x, v.y, v.tx, v.ty];
+  path(line, black, 10);
+  path(line, gold, 3);
+  const size = Math.min(27, Math.max(22, w * reach));
+  const hue = v.word === T.holdDown ? mint : gold;
+  disk(v.tx, v.ty, size + 3, black);
+  ring(v.tx, v.ty, size, hue, 2);
+  ring(v.tx, v.ty, size, mint, 4, tau * v.fill);
+  glint(v.tx, v.ty, size * 0.53, hue);
+  if (s.drag) {
+    ring(s.drag.x * w, s.drag.y * h, 14, ivory, 2);
+  } else {
+    disk(v.x, v.y, 21, black);
+    ring(v.x, v.y, 20, gold, 2);
+    disk(v.x, v.y, 13, gold);
+  }
+  if (s.lesson || !s.drag) tag(v.word, v.x, clamp(v.y + (v.ty > v.y ? -42 : 42), 17, h - 17), hue, 16);
+}
+function feedback(s, w, h) {
+  const v = timing(s, w, h);
+  if (!v) return;
+  const { x, y, span, hit, hand, text } = v;
+  const hue = hit ? mint : '#ff9b76';
+  const width = Math.max(112, span + 24);
+  const font = small ? 12 : 15;
+  box(x - width / 2, y - 34, width, 58, '#090f23ef');
+  label(T.feedback[s.feedback.kind], x, y - 22, hue, font);
+  path([x - span / 2, y - 4, x + span / 2, y - 4], '#776578', 2);
+  box(x - 1.5, y - 12, 3, 16, gold);
+  if (hand !== null) disk(hand, y - 4, 5, hue);
+  label(text, x, y + 13, ivory, font);
 }
 
 function pullback(s, w, h) {
   const f = ease(s.age / Hz / promotion),
     zoom = reduced ? 1 : f;
   if (s.stage === 7) {
-    clothStage(w, h, 19, now(s), s.hand, false);
+    base('curtain', s.hand, w, h, () => clothStage(w, h, 19, now(s), s.hand, false));
     for (let i = 0; i < 8; i++) {
       const x = (((i % 4) + 0.5) * w) / 4,
         y = i < 4 ? h * 0.07 : h * 0.7;
       lamp(x, y, Math.min(w * 0.015, h * 0.03));
     }
-  } else coast(w, h, now(s));
+  } else base('coast', '', w, h, () => coast(w, h, now(s)));
   const ratio = 1 - zoom * 0.82;
   const x = (w - w * ratio) * 0.5,
     y = (h - h * ratio) * (s.stage === 7 ? 0.48 : 0.76);
@@ -934,6 +1088,7 @@ function pullback(s, w, h) {
 }
 export function draw(ctx, w, h, s, options) {
   c = ctx;
+  density = options.dpr ?? 1;
   W = w;
   H = h;
   small = w < 660;
@@ -948,6 +1103,6 @@ export function draw(ctx, w, h, s, options) {
   else if (s.stage === 7) street(s, w, h);
   else if (s.stage === 8) broadcast(s, w, h);
   else harbour(s, w, h);
-  cloth();
+  if (s) feedback(s, w, h);
   pop();
 }

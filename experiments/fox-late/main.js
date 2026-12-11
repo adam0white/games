@@ -1,4 +1,6 @@
 import * as g from './sim.js';
+import { timeline, pointer as mapPointer } from './clock.js';
+import { guide } from './guide.js';
 import { draw } from './art.js';
 import { T } from './text.js';
 import { lab } from '../kit/lab.js';
@@ -13,7 +15,7 @@ const text = (id, v) => {
   if ($(id).textContent !== v) $(id).textContent = v;
 };
 const canvas = $('stage'),
-  ctx = canvas.getContext('2d'),
+  ctx = canvas.getContext('2d', { alpha: false }),
   menu = $('menu');
 const { version } = g;
 const rec = lab('fox-late', { version, notice: 'b' });
@@ -41,10 +43,13 @@ let options = prefs.snapshot(),
   view = '',
   fresh = false;
 let clock = 0,
-  last = 0,
-  acc = 0,
+  last = null,
   lastSave = 0,
   lastPaint = -1000;
+const timer = timeline(
+  () => g.step(s),
+  () => pause(true)
+);
 playZoom({ surface: '#stage' });
 document.title = T.title;
 canvas.setAttribute('aria-label', T.title);
@@ -108,7 +113,24 @@ function knock(i) {
   audio.tone(f * 2.32, 0.072, 0.044, 'sine', -66);
 }
 function hear(kind, val) {
-  if (kind === 'knock' || kind === 'chick') knock(val);
+  if (kind === 'knock' || kind === 'chick' || kind === 'practiceKnock') knock(val);
+  if (kind === 'ready') {
+    audio.tone(392, 0.46, 0.07, 'triangle');
+    audio.tone(587, 0.64, 0.042);
+  }
+  if (kind === 'chorus' || kind === 'scatter') {
+    const root = [147, 165, 196, 220, 247, 294, 247, 196][Math.floor(val / 3)];
+    if (kind === 'chorus') {
+      const note = root * [1, 1.5, 2][val % 3];
+      audio.tone(root / 2, 0.85, 0.095, 'triangle', -6);
+      audio.tone(note, 1.14, 0.065);
+      audio.tone(note * 2, 0.85, 0.029);
+      audio.noise(0.35, 0.038, 690 + (val % 3) * 310);
+    } else {
+      audio.tone(root * 0.87, 0.18, 0.047, 'triangle', -33);
+      audio.noise(0.15, 0.05, 415);
+    }
+  }
   if (kind === 'sweep') {
     audio.noise(0.156, 0.038, 710);
     audio.tone(290 + val * 80, 0.24, 0.041, 'sine', -72);
@@ -131,6 +153,7 @@ function drain() {
   let refresh = false;
   for (const [kind, v] of s.events) {
     hear(kind, v);
+    if (kind === 'teach' || kind === 'ready') save();
     if (kind === 'take') {
       const { stage } = s,
         { parts, passed, pace, score } = s.scores[stage - 7];
@@ -199,6 +222,8 @@ function report() {
       row.append(node('span', T.parts[n][j]), node('b', T.number(v)));
       section.append(row);
     });
+    if (n === job && typeof s.feedback?.offset === 'number')
+      section.append(node('small', T.lastMove(T.error(s.feedback.offset))));
     const top = best[bestKey(n, pace)] ?? score;
     const line = T.total(T[pace], T.best(top));
     section.append(node('small', fresh && n === job ? T.total(T.newBest, line) : line));
@@ -211,8 +236,7 @@ function report() {
 }
 function show() {
   pointer = null;
-  last = 0;
-  acc = 0;
+  timer.reset();
   lastPaint = -1000;
   view = s ? s.stage + s.mode : 'title';
   const result = s?.mode === 'end' || s?.mode === 'result';
@@ -243,49 +267,55 @@ function hud() {
     help = '',
     echo = '',
     ratio = 0;
-  const t = g.time(s);
   if (s.mode === 'promote' || s.mode === 'hatch') {
     const pulling = s.mode === 'promote';
     title = pulling ? T.name[s.stage + 1] : T.hatch;
     ratio = s.age / g.Hz / (pulling ? g.promotion : g.finale);
     help = pulling ? T.pull[s.stage] : T.story[9];
   } else if (s.mode === 'play') {
+    const v = guide(s, canvas.clientWidth, canvas.clientHeight, count);
     const f = s.feedback;
-    if (f && t - f.at < 1.34) echo = T.feedback[f.kind];
     if (s.stage === 7) {
-      const q = s.cue,
-        n = s.calls.length;
-      title = T.phrase(q.phrase + 1, n === 32 ? 8 : (n % 8) + 1);
+      const n = s.calls.length;
+      const round = s.cue.phrase;
+      const hits = s.calls.slice(round * 8, round * 8 + 8).filter((c) => c.hit).length;
+      title = T.calls(n, s.hits);
+      echo = T.group(round + 1, hits);
       ratio = n / 32;
-      help = s.drag?.sent
-        ? T.restart
-        : n < 3
-          ? T.firstSweep
-          : n % 4 === 1
-            ? T.faster
-            : n % 4 === 3
-              ? T.slower
-              : T.follow;
+      if (s.drag?.sent) help = T.restart;
+      else if (s.lesson && s.drag) help = T.moving;
+      else if (s.lesson) help = s.rehearsing ? T.replaySweep : T.firstSweep;
+      else if (!v) help = T.lastCall;
+      else if (v.word === T.drag) help = T.follow;
+      else help = s.drag ? T.holdSweep : T.wait;
     } else if (s.stage === 8) {
       const n = s.cuts.length;
-      title = T.cut(n + 1, T.clues[n]);
-      if (!echo) echo = T.tally(s.cuts.filter((c) => c.clue).length, new Set(s.cuts.map((c) => c.town)).size);
+      title = T.cut(n, s.hits);
+      echo = T.clues[Math.min(8, s.lesson ? s.practiceIndex : n)];
       ratio = n / 9;
-      help = s.drag ? T.switch : T.incoming;
+      if (!s.drag) help = s.lesson ? T.learnSlide : T.incoming;
+      else if (v.word === T.lift) help = T.release;
+      else help = v.word === T.holdDown ? T.switch : T.match;
     } else {
-      const end = s.mark === s.route.length;
-      title = end ? T.knock(s.knocks) : T.marks(s.mark - 1, s.route.length - 1);
-      help = end
-        ? s.knocks === 3
-          ? T.releaseNow
-          : T.hold
-        : s.mark <= 1
-          ? T.lead
-          : s.mark === s.route.length - 1
-            ? T.lastLight
-            : T.lights;
+      const end = v.knocks !== undefined;
+      title = T.marks(s.mark - 1, s.route.length - 1);
+      echo = end ? T.knock(s.knocks) : s.strain > 0.081 ? T.loose : s.held ? T.still : '';
+      if (end) help = v.word === T.lift ? T.releaseNow : T.hold;
+      else if (s.lesson || !s.drag) help = T.lead;
+      else if (s.mark >= s.route.length - 2) help = T.lastLight;
+      else help = v.word === T.holdDown ? T.waiting : T.lights;
       ratio = (s.mark - 1) / (s.route.length - 1);
     }
+    if (s.lesson) {
+      if (pointer !== null && !s.drag) help = T.restart;
+      if (s.rehearsing) {
+        title = s.stage === 7 ? echo : title;
+        echo = T.helpAgain;
+      } else {
+        title = T.practice;
+        if (v.knocks === undefined) echo = f?.kind === 'again' ? T.feedback.again : T.untimed;
+      }
+    } else if (f?.kind === 'ready' && g.time(s) - f.at < 1.4) echo = T.feedback.ready;
   } else {
     title = T[s.hand];
     ratio = 1;
@@ -295,12 +325,23 @@ function hud() {
   text('help', help);
   text('progress', title);
   text('echo', echo);
-  $('fill').style.transform = 'scaleX(' + ratio + ')';
+  const rail = $('rail');
+  const hide = !!s.lesson && s.mode === 'play';
+  if (rail.hidden !== hide) rail.hidden = hide;
+  const value = String(Math.round(ratio * 100));
+  if (rail.dataset.value !== value) {
+    rail.dataset.value = value;
+    rail.setAttribute('aria-valuenow', value);
+    $('fill').style.transform = 'scaleX(' + ratio + ')';
+  }
   if (canvas.ariaLabel !== help) canvas.setAttribute('aria-label', help);
 }
 
-function pause() {
+function pause(slow = false) {
   if (menu.open) return;
+  $('slow').hidden = slow !== true;
+  text('slow', slow === true ? T.retrySlow : '');
+  text('settings', slow === true ? T.tooSlow : T.options);
   pointer = null;
   if (s) {
     g.cancel(s);
@@ -315,8 +356,7 @@ function pause() {
 }
 function back() {
   menu.close();
-  last = 0;
-  acc = 0;
+  timer.reset();
   audio.release();
   if (s) canvas.focus({ preventScroll: true });
 }
@@ -351,6 +391,9 @@ click('skip', () => perform('next'));
 
 function handle(e, type) {
   if (!s || menu.open || s.mode !== 'play') return;
+  const fraction = timer.input(e.timeStamp);
+  drain();
+  if (menu.open || s.mode !== 'play') return;
   if (type === 'down') {
     if (pointer !== null || e.button !== 0 || !e.isPrimary) return;
     pointer = e.pointerId;
@@ -360,7 +403,7 @@ function handle(e, type) {
   } else if (pointer !== e.pointerId) return;
   e.preventDefault();
   const b = canvas.getBoundingClientRect();
-  g.input(s, type, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height, count);
+  g.input(s, type, ...mapPointer(e, b), fraction);
   if (type === 'up' || type === 'cancel') pointer = null;
   drain();
   if (type === 'up') save();
@@ -384,27 +427,29 @@ addEventListener('keydown', (e) => {
   else if (!s) $(resume ? 'resume' : 'steady').click();
   else if (s.mode === 'end' || s.mode === 'result') $('next').click();
   else if (s.mode === 'promote' || s.mode === 'hatch') $('skip').click();
-  else if (s.stage === 9) g.input(s, 'hold');
+  else if (s.stage === 9) {
+    const fraction = timer.input(e.timeStamp);
+    if (!menu.open) g.input(s, 'hold', 0, 0, count, fraction);
+    drain();
+  }
 });
 addEventListener('keyup', (e) => {
   if (s?.space && !menu.open && (e.key === ' ' || e.key === 'Enter')) {
-    g.input(s, 'free');
+    const fraction = timer.input(e.timeStamp);
+    if (!menu.open) g.input(s, 'free', 0, 0, count, fraction);
     drain();
   }
 });
 
 function paint(ms) {
-  const delta = last ? Math.min(0.1, (ms - last) / 1000) : 0;
+  const delta = last === null ? 0 : (ms - last) / 1000;
   last = ms;
   if (!menu.open) {
     clock += delta;
     if (s && s.mode !== 'result' && s.mode !== 'end') {
-      acc += delta * g.Hz;
-      while (acc >= 1) {
-        acc--;
-        g.step(s);
-        drain();
-      }
+      timer.frame(ms);
+      drain();
+      count = canvas.clientWidth < 660 ? 2 : 3;
       hud();
       if (clock - lastSave > 1.5) save();
     }
@@ -420,7 +465,7 @@ function paint(ms) {
     h = canvas.clientHeight;
   count = w < 660 ? 2 : 3;
   if (w && h) {
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const dpr = Math.min(w >= 900 ? 1.25 : 2, devicePixelRatio || 1);
     const width = Math.round(w * dpr),
       height = Math.round(h * dpr);
     if (canvas.width !== width || canvas.height !== height) {
@@ -428,7 +473,7 @@ function paint(ms) {
       canvas.height = height;
     }
     ctx.setTransform(width / w, 0, 0, height / h, 0, 0);
-    draw(ctx, w, h, s, { count, clock, reduced: options.motion === 'reduced' });
+    draw(ctx, w, h, s, { count, clock, dpr, reduced: options.motion === 'reduced' });
   }
   requestAnimationFrame(paint);
 }

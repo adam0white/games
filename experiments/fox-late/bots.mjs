@@ -1,3 +1,6 @@
+import { pointer, timeline } from './clock.js';
+import { guide } from './guide.js';
+import { hand as coldHand } from './hand.mjs';
 import * as g from './sim.js';
 import { pathToFileURL } from 'node:url';
 
@@ -39,11 +42,42 @@ function operator(s, count) {
 }
 export const careful = { accuracy: 95, noise: 1 },
   sloppy = { accuracy: 60, noise: 3.6 };
+// The original precision benchmarks still exercise the full scored job.
+// Teach with pointer events so replays include every unscored motion too.
+function practice({ s, send, tick, count }) {
+  if (!s.lesson) return;
+  tick(reaction);
+  if (s.lesson === 'sweep') {
+    send('down', s.cue.x, s.cue.y - g.sweepLength);
+    tick(28);
+    send('up', s.cue.x, s.cue.y + 0.03);
+  } else if (s.lesson === 'slide') {
+    const x = 1.5 / count;
+    send('down', x, 0.85);
+    tick(24);
+    send('up', x - 0.32 * g.slideWidth, 0.85);
+  } else {
+    send('down', s.head.x, s.head.y);
+    tick(reaction);
+    const { x, y } = g.aim(s);
+    send('move', x, y);
+    for (let i = 0; i < 6 * Hz && s.knocks !== 3; i++) tick();
+    tick(6);
+    send('up', x, y);
+  }
+  if (s.lesson) throw Error('lesson stalled ' + s.lesson);
+}
+export function taught(start, count = 3) {
+  const o = operator(copy(start), count);
+  practice(o);
+  return o.s;
+}
 function conduct(o, p) {
   const { s, tick, send } = o,
     rnd = noise(62);
   let last;
   while (s.mode === 'play' && o.ticks < Hz * 145) {
+    if (s.lesson) practice(o);
     const q = s.cue;
     if (last === q || q.swept) {
       tick();
@@ -62,7 +96,11 @@ function conduct(o, p) {
     send('down', x, q.y - length);
     for (let i = 1; i <= duration; i++) {
       tick();
-      send(i === duration ? 'up' : 'move', x + 0.004 * rnd(), q.y - length + (length * i) / duration + 0.0001);
+      send(
+        i === duration ? 'up' : 'move',
+        x + 0.004 * rnd(),
+        i === duration ? q.y : q.y - length + (length * i) / duration
+      );
     }
   }
 }
@@ -89,7 +127,9 @@ function align(s, town, x) {
 function project(o, p) {
   const { s, send, tick, count } = o,
     rnd = noise(173);
-  for (let i = 0; i < 9; i++) {
+  for (let attempts = 0; s.mode === 'play' && attempts < 25; attempts++) {
+    practice(o);
+    const i = s.cuts.length;
     const which = p.left ? 0 : (p.picks?.[i] ?? 1 + (i % (count - 1)));
     const x = (which + 0.5) / count;
     const town = g.choices(s, count)[which];
@@ -99,6 +139,7 @@ function project(o, p) {
     send('down', x, 0.84);
     let finger = x;
     for (let j = 0; j < 100; j++) {
+      if (s.lesson) break;
       const dx = align(s, town, x);
       const a = g.frame(s, s.live);
       const off = wrap(a.beat - g.clues[i] - (p.phase || 0));
@@ -111,7 +152,9 @@ function project(o, p) {
       finger = goal;
       if (ready || j === 99) break;
     }
+    if (!s.drag?.moved && s.drag) send('move', finger - 0.02, 0.84);
     send('up', finger, 0.84);
+    practice(o);
   }
 }
 
@@ -119,9 +162,14 @@ function lead(o, p) {
   const { s, send, tick } = o,
     rnd = noise(1000);
   let n = 0;
+  practice(o);
   tick(reaction);
   send('down', s.head.x, s.head.y);
   while (s.mark < s.route.length && o.ticks < Hz * 175) {
+    if (s.lesson) {
+      practice(o);
+      send('down', s.head.x, s.head.y);
+    }
     const i = s.mark,
       bad = miss(n++, p.accuracy);
     const to = s.route[Math.min(i + (p.look ?? (bad ? 3 : 1)), s.route.length - 1)];
@@ -146,7 +194,10 @@ function lead(o, p) {
   if (s.mark < s.route.length) return;
   // Anticipate from the visible count-in, with a quarter-second motor delay.
   const goal = g.beats(s)[2] + (p.drop ?? 0.115 * p.noise);
-  while (s.knockAt === null || time(s) - s.knockAt < goal - reaction / Hz) tick();
+  while (s.knockAt === null || time(s) - s.knockAt < goal - reaction / Hz) {
+    if (o.ticks > 190 * Hz) throw Error('no knock');
+    tick();
+  }
   tick(reaction);
   if (s.space) send('free');
   else send('up', s.drag.x, s.drag.y);
@@ -193,6 +244,7 @@ const scores = (a) => a.map((s) => result(s).score);
 function shortcuts(start, kind, count = 3) {
   const o = operator(copy(start), count),
     { s, send, tick } = o;
+  practice(o);
   if (kind === 'still') {
     send('down', 0.5, 0.85);
     tick(Hz * 160);
@@ -241,7 +293,9 @@ function agency(start, job) {
     if (t % (Hz / 2) === 0 && s.mode === 'play') {
       const u = copy(s),
         v = copy(s);
-      if (s.stage === 7 && !s.drag && !s.cue.swept) {
+      if (s.lesson) {
+        if (job.tape[j]?.[0] - t <= Hz * 3) silence = 0;
+      } else if (s.stage === 7 && !s.drag && !s.cue.swept) {
         const { x, y } = s.cue;
         input(u, 'down', x, y - 0.21);
         for (let i = 0; i < 20; i++) step(u);
@@ -277,6 +331,40 @@ function agency(start, job) {
     max = Math.max(max, ++silence);
   }
   return max / Hz;
+}
+
+export function newcomer(width, height, career = 'steady', seed) {
+  const top = width <= 600 ? 60 : 76;
+  const rect = { top, left: 0, width, height: height - top - (width <= 600 ? 94 : 102) };
+  const s = g.create(career);
+  const jobs = [];
+  for (let i = 0; i < 3; i++) {
+    const timer = timeline(
+      () => step(s),
+      () => {
+        throw Error('unexpected slow frame');
+      }
+    );
+    let first = Infinity,
+      learned = Infinity,
+      t = 0;
+    const hand = coldHand((type, x, y) => {
+      const event = { clientX: x, clientY: y + top, timeStamp: (t * 1000) / Hz };
+      input(s, type, ...pointer(event, rect), timer.input(event.timeStamp));
+    }, seed);
+    for (; t < Hz * 240 && s.mode === 'play'; t++) {
+      timer.frame((t * 1000) / Hz);
+      hand(guide(s, width, rect.height, width < 660 ? 2 : 3), t);
+      if (!s.lesson) learned = Math.min(learned, t / Hz);
+      if (s.hits) first = Math.min(first, t / Hz);
+      s.events.length = 0;
+    }
+    jobs.push({ ...result(s), first, learned, duration: t / Hz, hits: s.hits });
+    if (s.mode === 'play') break;
+    action(s, 'next');
+    if (s.mode === 'promote') action(s, 'next');
+  }
+  return jobs;
 }
 
 function run() {
@@ -358,6 +446,7 @@ function run() {
   for (const job of a.jobs) {
     changed = replay(changed, job, 0);
     joined.push(result(changed).score);
+    if (changed.mode === 'play') break;
     if (changed.stage < 9) {
       action(changed, 'next');
       for (let i = 0; i < Hz * g.promotion; i++) step(changed);
@@ -365,8 +454,9 @@ function run() {
   }
   test(
     'Whole Steady run on Quick vs fresh',
-    changed.stage === 9 && joined.every((n, i) => n <= b.scores[i].score - 15),
-    joined.map((v, i) => v + ' vs ' + b.scores[i].score)
+    joined.every((n, i) => n <= b.scores[i].score - 15) &&
+      (changed.stage === 9 || (changed.mode === 'play' && changed.rehearsing && changed.misses === 2)),
+    changed.mode === 'play' ? ['stalled on job ' + changed.stage] : joined.map((v, i) => v + ' vs ' + b.scores[i].score)
   );
   const tape = scores(b.starts.map((s, i) => replay(s, a.jobs[i])));
   test(
@@ -377,7 +467,7 @@ function run() {
   const variants = [
     [
       ['separation', { offset: 0.25 }],
-      ['phrase', { rate: 1.4 }],
+      ['drag speed', { rate: 1.4 }],
       ['join', { aim: 0.08 }]
     ],
     [
@@ -402,6 +492,17 @@ function run() {
         [ref.join(' '), got.join(' ')]
       );
     }
+  }
+  for (const [w, h] of [
+    [1222, 883],
+    [414, 725]
+  ]) {
+    const jobs = newcomer(w, h);
+    test(
+      '250 ms · 6 px · ' + w + '×' + h,
+      jobs.length === 3 && jobs.every((j) => j.passed && j.score >= 60 && j.learned < 20 && j.first < 40),
+      jobs.map((j) => j.score + ' at ' + j.first.toFixed(2) + 's')
+    );
   }
   console.table(rows);
   if (rows.some((r) => r.result === 'FAIL')) process.exitCode = 1;

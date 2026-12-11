@@ -21,7 +21,7 @@
       <canvas id="stage" tabindex="0"></canvas>
       <footer hidden>
         <div id="line"><strong id="progress"></strong><span id="echo"></span></div>
-        <div id="rail"><div id="fill"></div></div>
+        <div id="rail" role="progressbar" aria-labelledby="progress"><div id="fill"></div></div>
         <div id="help" aria-live="polite"></div>
         <button id="retake" type="button" hidden></button>
         <button id="skip" type="button" hidden></button>
@@ -55,6 +55,7 @@
       </section>
       <dialog id="menu">
         <h2 id="settings"></h2>
+        <p id="slow" role="alert" hidden></p>
         <p id="hints"></p>
         <div id="choices"></div>
         <small id="info"></small>

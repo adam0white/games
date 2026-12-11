@@ -574,3 +574,42 @@ footer:has(#retake:not([hidden])) {
     padding-right: 150px;
   }
 }
+/* Keep the canvas fixed when an instruction changes or wraps. */
+header {
+  height: calc(76px + var(--top));
+}
+footer {
+  height: calc(102px + var(--bottom));
+}
+#rail[hidden] + #help {
+  margin-top: 13px;
+}
+#rail {
+  border-radius: 2px;
+  overflow: hidden;
+}
+#slow {
+  color: var(--gold);
+}
+#switch label {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+@media (max-width: 600px) {
+  header {
+    height: calc(60px + var(--top));
+  }
+  footer {
+    height: calc(94px + var(--bottom));
+  }
+  #line {
+    font-variant-numeric: tabular-nums;
+  }
+  #rail[hidden] + #help {
+    margin-top: 9px;
+  }
+  footer:has(#skip:not([hidden])) #help {
+    font-size: 14px;
+  }
+}
