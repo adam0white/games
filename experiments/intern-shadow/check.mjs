@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import './check-ui.mjs';
 import * as g from './sim.js';
 import {
   stroke,

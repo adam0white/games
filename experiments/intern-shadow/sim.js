@@ -1,5 +1,5 @@
 // Coordinates are in the lit cloth, y down. The claw tip is the point the operator records.
-export const VERSION = '0.3.1';
+export const VERSION = '0.3.2';
 export const HOUSE = 54;
 export const SHOT = 5400;
 export const PROMOTION = 2800;
@@ -759,7 +759,7 @@ function finishFilm(s, filmMs) {
 export function restore(snapshot) {
   if (
     !snapshot ||
-    ![VERSION, '0.3.0', '0.2.0', '0.1.0'].includes(snapshot.version) ||
+    ![VERSION, '0.3.1', '0.3.0', '0.2.0', '0.1.0'].includes(snapshot.version) ||
     !['flight', 'pins', 'audition', 'duet', 'finale', 'audience', 'end'].includes(snapshot.phase)
   )
     return null;

@@ -1,4 +1,6 @@
-# The Fox Ate the Moon · 0.3.1
+# The Fox Ate the Moon · 0.3.2
+
+Cancelling a perch drag resumes the take at the frame where it was grabbed. Settings follows system Motion changes until the player chooses a value.
 
 ## Round 4 · 0.3.1
 

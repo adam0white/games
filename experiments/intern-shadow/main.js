@@ -94,7 +94,7 @@ function clockStep(away = false) {
     oldBeat = film ? Math.floor((5 * film.ms) / g.SHOT) : 0;
   const previousSeats = g.seats(s),
     previousFilmMs = film?.ms;
-  report(g.advance(s, dt, away));
+  report(g.advance(s, dt, away || preview?.film === null));
   if (!away && g.seats(s) > previousSeats)
     arrival = { at: clock, count: g.seats(s) - previousSeats, before: previousSeats };
   if (s.film?.kind === 'cut' && previousFilmMs < g.SHOT && s.film.ms === g.SHOT) {
@@ -145,7 +145,7 @@ setText('edition', W.series + ' · ' + W.edition(g.VERSION));
 el('settings').setAttribute('aria-label', W.options);
 canvas.setAttribute('aria-label', W.stageLabel);
 el('strip').setAttribute('aria-label', W.stripLabel);
-prefs.panel(el('choices'), {
+const redrawSettings = prefs.panel(el('choices'), {
   label: (id) => W[id],
   name: (_, v) => W[v],
   onChange: () => {
@@ -155,6 +155,7 @@ prefs.panel(el('choices'), {
 });
 reduced.addEventListener('change', () => {
   activeOptions = prefs.snapshot();
+  redrawSettings();
 });
 rec.toggle(el('recording'));
 function notice() {
@@ -192,7 +193,7 @@ function roleCopy() {
   if (s.phase === 'flight') return s.take ? W.retake : s.level ? W.flyHigh : W.flyFirst;
   if (s.phase === 'pins') return W.pin[s.pins.length];
   if (s.phase === 'audition') {
-    if (s.film) return W.auditioning;
+    if ((preview ?? s).film) return W.auditioning;
     if (s.tool === 'roof') return W.rigRoof;
     if (s.tool === 'glove') return W.rigGlove;
     return s.passed ? W.soloPass : s.result === 'soloMiss' ? W.soloFail : W.solo;
@@ -404,7 +405,7 @@ function refresh(force = false) {
   if (!stored) announce(W.noSave);
 }
 function dispatch(a) {
-  if (a.type === 'beat' || a.type === 'tool') cancelDrag();
+  cancelDrag();
   clockStep();
   const before = s.result,
     phase = s.phase;
@@ -507,9 +508,12 @@ function handles() {
 function cancelDrag() {
   if (gesture) {
     const id = gesture.id;
+    if (preview) clockStep();
     gesture = null;
     preview = null;
+    setText('caption', performance.now() < captionUntil ? caption : '');
     setText('instruction', roleCopy());
+    if (s.phase === 'finale') beatButtons();
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
   }
 }
@@ -545,10 +549,10 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (kind === 'take' || kind === 'lift' || kind === 'rig') {
-    s.film = null;
-    s.result = '';
-    announce('');
-    refresh(true);
+    clockStep();
+    preview = { ...s, film: null, result: '' };
+    setText('caption', '');
+    setText('instruction', roleCopy());
   }
   gesture = {
     kind,
@@ -614,20 +618,10 @@ canvas.addEventListener('pointerup', (e) => {
         : { type: d.kind, beat: d.beat, p: d.p, finger };
   dispatch(a);
 });
-canvas.addEventListener('pointercancel', (e) => {
-  if (gesture?.id === e.pointerId) {
-    cancelDrag();
-    beatButtons();
-  }
-});
-canvas.addEventListener('lostpointercapture', (e) => {
-  if (gesture?.id === e.pointerId) {
-    gesture = null;
-    preview = null;
-    beatButtons();
-    setText('instruction', roleCopy());
-  }
-});
+for (const event of ['pointercancel', 'lostpointercapture'])
+  canvas.addEventListener(event, (e) => {
+    if (gesture?.id === e.pointerId) cancelDrag();
+  });
 let suspended = false;
 function depart() {
   if (suspended) return;
