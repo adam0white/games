@@ -1,4 +1,7 @@
 import { cut, line, oval, random, star } from './paper.js';
+import { habit, clamp } from '../sim.js';
+import { signature } from './marks.js';
+import { words as W } from '../text.js';
 
 function gradient(c, y, h, stops) {
   const g = c.createLinearGradient(0, y, 0, y + h);
@@ -259,10 +262,11 @@ function face(c, x, y, size, i, time, blink) {
 }
 const gold = '#ffcd73';
 
-export function windowScene(c, w, h, t, reduced, time) {
+export function windowScene(c, w, h, t, reduced, time, g, margin, height) {
   const zoom = reduced ? (t < 68 ? 0 : 1) : Math.min(1, Math.max(0, (t - 50) / 230));
-  const s = Math.min(w, h), size = s * 0.095;
-  const x = w * 0.36, y = h * 0.65;
+  const width = w - margin, mid = margin + width / 2;
+  const s = Math.min(width, height), size = s * 0.095;
+  const x = margin + width * 0.34, y = height * 0.7;
   const z = Math.exp((1 - zoom * zoom * (3 - 2 * zoom)) * Math.log(s * 0.51 / size));
   c.save();
   c.translate(w * 0.5 + (x - w * 0.5) / z, h * 0.5 + (y - h * 0.5) / z);
@@ -270,8 +274,8 @@ export function windowScene(c, w, h, t, reduced, time) {
   c.translate(-x, -y);
   c.fillStyle = gradient(c, 0, h, [[0, '#361a20'], [0.7, '#bb5a32'], [1, '#29141d']]);
   c.fillRect(0, 0, w, h);
-  const ww = Math.min(w * 0.91, h * 1.22), wh = Math.min(h * 0.5, ww * 0.73);
-  const left = (w - ww) / 2, top = 0.565 * h - wh;
+  const ww = Math.min(width * 0.91, height * 1.22), wh = Math.min(height * 0.48, ww * 0.73);
+  const left = mid - ww / 2, top = 0.565 * height - wh;
   c.fillStyle = '#341720';
   c.fillRect(left - 10, top - 13, ww + 20, wh + 24);
   c.fillStyle = gradient(c, top, wh, [[0, '#162338'], [1, '#52737c']]);
@@ -286,7 +290,7 @@ export function windowScene(c, w, h, t, reduced, time) {
   const r = Math.min(ww / 8.8, wh / 6.75);
   for (let i = 0; i < 12; i++) {
     const row = Math.floor(i / 4), col = i % 4;
-    const u = w / 2 + (col - 1.5) * r * 2.19;
+    const u = mid + (col - 1.5) * r * 2.19;
     const v = top + wh - (2 - row) * r * 2.09 - 1.04 * r;
     const arrive = reduced ? 0 : Math.max(0, 1 - Math.max(0, t - 84 - i * 12) / 43);
     face(c, u, v + r * 8 * arrive ** 2, r * (0.94 + (i % 3) * 0.035), i, time,
@@ -298,13 +302,56 @@ export function windowScene(c, w, h, t, reduced, time) {
     }
   }
   c.restore();
-  line(c, w / 2, top, w / 2, top + wh, '#351921', r * 0.12);
+  line(c, mid, top, mid, top + wh, '#351921', r * 0.12);
   line(c, left - 14, top + wh + 3, left + ww + 14, top + wh + 3, '#ed9448', 5);
   // Nell hears the sound before the camera finds the crowd.
   face(c, x, y, size, 12, time, !reduced && t > 27 && t < 35);
-  const mx = x + size * 1.6, my = y + 0.68 * size;
-  line(c, mx, my, mx - size * 0.1, h, '#2d1720', 5);
-  oval(c, mx, my, size * 0.65, size * 0.65, '#ffedaf');
-  star(c, mx, my, size * 0.28, '#d87a39');
+  // Restage the same marked fault under the window, using the take
+  // just previewed even when a stronger earlier take will be kept.
+  const style = habit(g.current), timed = style === 'early' || style === 'late';
+  const drop = style === 'leftDrop' || style === 'rightDrop';
+  const at = drop ? g.copy.path.length - 1 : g.current.peak;
+  const offset = g.copy.path[at]?.[3] ?? 0;
+  const target = mid + size * 1.55, level = height * 0.721, disc = size * 0.6;
+  const when = 228 + (timed ? clamp(g.copy.lift, -48, 48) : 0);
+  const u = reduced ? 1 : clamp((t - when) / 26);
+  const slide = offset / (0.46 + Math.abs(offset));
+  const mx = target + (timed || style === 'centre' ? 0 : size * 1.95 * u * slide);
+  const my = level + (timed ? size * 1.4 * u * u : 0);
+  c.beginPath();
+  c.arc(target, level, disc * 1.4, 0, Math.PI * 2);
+  c.strokeStyle = '#ffe6b1';
+  c.lineWidth = 3;
+  c.stroke();
+  if (timed) {
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const beat = g.set.knocks[1] - g.set.first;
+    const y = level - size * 1.21;
+    for (let i = 0; i < 3; i++) {
+      const x = target + (i - 1) * size * 0.7;
+      const struck = t >= 228 - (2 - i) * beat;
+      oval(c, x, y, size * 0.31, size * 0.31, struck ? '#621c21' : '#ffedbd');
+      c.font = 'bold ' + Math.max(13, size * 0.44) + 'px Georgia, serif';
+      c.fillStyle = struck ? '#fff3bf' : '#37151b';
+      c.fillText(W.numbers[i], x, y);
+    }
+  }
+  // The pole pivots in Nell's hand as the top slips away.
+  const gripX = mid + size * 0.65, gripY = level + size * (timed ? 2.22 : 1.42);
+  const palm = timed ? target : gripX;
+  const foot = Math.min(h, gripY + size * 0.6);
+  const slope = timed ? 0 : (palm - mx) / (gripY - my);
+  c.lineCap = 'round';
+  line(c, mx, my, palm + slope * (foot - gripY), foot, '#2d1720', Math.max(3, size * 0.1));
+  line(c, x + size * 0.8, y + size * 1.42, palm, gripY, '#4a1720', size * 0.56);
+  line(c, x + size * 0.8, y + size * 1.42, palm, gripY, '#a33421', size * 0.44);
+  star(c, palm - size * 0.47, gripY - size * 0.05, size * 0.18, gold);
+  oval(c, palm, gripY, size * 0.29, size * 0.25, '#e5975d');
+  for (let i = -1; i <= 1; i++) line(c, palm, gripY + i * size * 0.1,
+    palm + size * 0.22, gripY + i * size * 0.1, '#843e2b', 1);
+  oval(c, mx, my, disc, disc, '#ffedaf');
+  if (style !== 'centre' && u > 0.8) signature(c, mx, my, disc * 0.64);
+  else star(c, mx, my, disc * 0.44, '#d87a39');
   c.restore();
 }

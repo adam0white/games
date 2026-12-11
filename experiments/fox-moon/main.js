@@ -5,7 +5,7 @@ import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
 import { drag } from '../kit/drag.js';
 import { playZoom } from '../kit/zoom.js';
 import { keyBoard } from '../kit/keys.js';
-import { version, HZ, IMPACT, LIMIT, habit, create, restore, save, clamp, grip, lift, tick, primary, retry, pause, echoedAt } from './sim.js';
+import { version, HZ, IMPACT, LIMIT, habit, create, restore, save, clamp, grip, lift, tick, primary, retry, pause, echoedAt, skipTo, markedSlip } from './sim.js';
 import { words as W } from './text.js';
 import { makeSound } from './sound.js';
 import { radius } from './looks/theatre.js';
@@ -105,14 +105,18 @@ system.addEventListener('change', () => {
   redraw();
 });
 install(options.look);
-addEventListener('resize', () => { renderer.resize(); draw(); });
+addEventListener('resize', () => { renderer.resize(); measureSlip(); draw(); });
+function measureSlip() {
+  const card = $('card');
+  view.slip = card.hidden ? null : card.getBoundingClientRect?.();
+}
 
 function checkpoint() {
   if (!view.title) $('alert').hidden = writeJson(key, save(g));
 }
 function stats(take) {
   const { steady, release, quiet, score, pictures, passed, caught, lift, pace } = take;
-  return { steady, release, quiet, score, pictures, passed, caught, lift, pace,
+  return { steady, release, quiet, score, pictures, passed, caught, lift, pace, regripped: take.regripped,
     verdict: take.verdict, problem: take.problem, inside: take.inside, x: take.path.at(-1)[3], habit: habit(take) };
 }
 function start() {
@@ -123,6 +127,7 @@ function verdict(take) {
 }
 function advice(take) {
   if (!take.caught) return W[take.verdict + 'Hint'];
+  if (take.lift > 15) return W.lateHint;
   if (take.passed) return W.show;
   if (take.problem === 'hold') return W.holdHint;
   if (take.pictures < 7) return W.steerHint;
@@ -133,8 +138,7 @@ function seconds(take) {
   return s ? s.toFixed(s < 0.05 ? 2 : 1) : 0;
 }
 function timing(take) {
-  const when = W.timing(seconds(take), take.lift > 0);
-  return take.outside ? W.offRing(when) : when;
+  return W.timing(seconds(take), take.lift > 0);
 }
 function learned(source, copy) {
   const style = habit(source);
@@ -144,7 +148,8 @@ function learned(source, copy) {
   if (style === 'right' && copy.wobble.bias > 0) return W.sameRight;
   if (style === 'leftDrop' && copy.path.at(-1)[3] < -LIMIT) return W.sameDropLeft;
   if (style === 'rightDrop' && copy.path.at(-1)[3] > LIMIT) return W.sameDropRight;
-  if (style === 'centre' && habit(copy) === 'centre') return W.sameSteady;
+  if (style === 'slipLeft' || style === 'slipRight') return W.hers[Number(style === 'slipRight')];
+  if (style === 'centre') return habit(copy) === 'centre' ? W.sameSteady : W.habits.centre;
   return W.habits[style];
 }
 function scoreCard() {
@@ -159,7 +164,7 @@ function scoreCard() {
     hud('high', !end && g.improved ? W.newBest(g.best.score) : W.best(g.best.score));
     hud('factor', W.factor(take.pictures, 7));
     const parts = [take.steady, take.release, take.quiet];
-    const why = [W.aim(Math.floor(100 * take.inside)), timing(take), W.smooth(Math.round(100 * take.fluidity))];
+    const why = [W.aim(Math.floor(100 * take.inside)), timing(take), W.smooth(Math.round(100 * take.fluidity), take.penalty)];
     $('scores').replaceChildren(...parts.map((n, i) => {
       const cell = document.createElement('div'), label = document.createElement('span');
       const value = document.createElement('b'), reason = document.createElement('p');
@@ -181,52 +186,59 @@ function prompts() {
   const count = g.set.knocks.filter(k => k <= t).length;
   const near = g.step && t >= g.set.first - 120;
   const playing = phase === 'hold' || phase === 'ready';
-  const inDrop = phase === 'drop' && t < IMPACT && (g.copy || g.current).path.length > g.set.first - 72;
-  $('cues').dataset.beat = ((phase === 'hold' || phase === 'copy') && near) || inDrop ? 'yes' : '';
+  const inDrop = phase === 'drop' && t < IMPACT;
+  $('cues').dataset.beat = g.step && (playing || phase === 'copy' || inDrop) ? 'yes' : '';
   if (playing) {
-    if (g.step && (!t || near || phase === 'ready')) line = W.lift;
+    if (g.step) line = W.lift;
     if (phase === 'ready') {
-      if (g.path.length) {
+      if (g.grace) {
+        line = W.wait;
+        tip = W.recover;
+      } else if (g.path.length) {
         line = earlyLift ? W.interrupted : W.regrip;
         tip = g.step ? W.lift : W.mark;
       } else tip = W.ready;
     } else if (count) {
-      line = t > g.set.third + g.set.tolerance ? W.now : W.count[count - 1];
-    } else if (near) { line = W.countIn; tip = W.close; }
+      line = t > g.set.third + g.set.late ? W.now : W.count[count - 1];
+    } else if (near) tip = W.close;
     else {
       const x = g.path.at(-1)[3];
-      if (g.step) line = t < HZ * 3 ? W.keep : W.lift;
       tip = Math.abs(x) > LIMIT ? (x < 0 ? W.right : W.left) :
-        t < 4 * HZ ? W.push : t < 8 * HZ ? W.wind : W.flame;
+        t < 4 * HZ ? W.wind : W.flame;
     }
   } else if (phase === 'handoff') {
     label = W.handoff;
     line = W.habits[habit(g.current)];
   } else if (phase === 'copy') {
     label = W.follows;
-    line = count ? W.copyCount[count - 1] : near ? W.nell : W.habits[habit(g.current)];
+    line = count ? W.copyCount[count - 1] : W.follows;
   } else if (phase === 'drop') {
     if (g.copy) label = W.copy;
     const take = g.copy || g.current;
     line = verdict(take);
-    if (g.copy) tip = learned(g.current, g.copy);
-    else if (!take.caught) tip = advice(take);
+    if (g.copy) {
+      if (!markedSlip(g)) tip = learned(g.current, g.copy);
+    } else if (!take.caught) tip = advice(take);
   } else if (phase === 'echo') {
     label = '';
     line = t >= echoedAt(g) ? W.reply : '';
     if (t > echoedAt(g) + 33) tip = W.inside;
+  } else if (phase === 'window') {
+    line = learned(g.current, g.copy);
+    label = '';
   }
-  $('cues').hidden = !playing && !['handoff', 'copy', 'drop', 'echo'].includes(phase);
+  $('cues').hidden = !playing && !['handoff', 'copy', 'drop', 'echo', 'window'].includes(phase);
   $('tip').hidden = !tip;
   $('part').hidden = !label;
   $('skip').hidden = phase !== 'copy' || !canSkip();
-  if (!$('skip').hidden) hud('skip', t < g.set.first - HZ ? W.skip : W.skipLate);
+  if (!$('skip').hidden) hud('skip', skipTo(g) === g.current.peak - HZ ? W.skipSlip :
+    skipTo(g) === g.set.first - HZ ? W.skip : W.skipLate);
   hud('part', label);
   hud('line', line);
   hud('tip', tip);
 }
 function canSkip() {
-  return g.t < g.copy.path.length - HZ && (g.t < g.set.first - HZ || g.t > g.set.third + HZ);
+  return skipTo(g) > g.t && (g.t < g.set.first - HZ || g.t > g.set.third + HZ);
 }
 function show() {
   $('title').hidden = !view.title;
@@ -234,10 +246,9 @@ function show() {
   stage.dataset.hold = view.title ? '' : g.phase;
   if (view.title) return;
   if (g.phase === 'ready') audio.cancel();
-  const before = $('card').hidden;
   $('card').hidden = !['practice', 'score', 'end'].includes(g.phase);
   if (!$('card').hidden) scoreCard();
-  if (before !== $('card').hidden) renderer.resize();
+  measureSlip();
   prompts();
   checkpoint();
 }
@@ -252,10 +263,10 @@ function changed(from) {
       return show();
     }
     clearGrip();
-    if (g.phase === 'drop') {
-      audio.paper();
-      rec.event('take', { step: g.step + 1, ...stats(g.current) });
-    }
+  }
+  if (g.phase === 'drop' && !g.copy) {
+    audio.paper();
+    rec.event('take', { step: g.step + 1, ...stats(g.current) });
   }
   if (g.phase === 'handoff') {
     audio.paper();
@@ -328,13 +339,13 @@ stage.addEventListener('pointerdown', e => {
   begin(e.pointerId, e.clientX);
   if (pointer === e.pointerId) stage.setPointerCapture(e.pointerId);
 });
-const travel = dx => 0.9 * dx / radius(stage.clientWidth, stage.clientHeight);
+const travel = dx => dx / radius(stage.clientWidth, stage.clientHeight);
 stage.addEventListener('pointermove', e => {
   if (pointer !== e.pointerId) return;
   // Continue a drag at either screen edge, retaining the new centre when
   // the player turns back. A stationary press never starts steering.
   if (e.clientX === previousX) return;
-  edge = e.clientX <= 10 && e.clientX < previousX ? -1 :
+  edge = e.pointerType === 'mouse' ? 0 : e.clientX <= 10 && e.clientX < previousX ? -1 :
     e.clientX >= stage.clientWidth - 10 && e.clientX > previousX ? 1 : 0;
   previousX = e.clientX;
 });
@@ -342,7 +353,15 @@ const steer = drag(stage, {
   playing: () => pointer !== null && pointer !== 'key' && g.phase === 'hold',
   paused: () => false, from: () => base, travel, settle: 0,
   aim: v => { hand = clamp(v + trim, -3.5, 3.5); },
-  mouse(e) { if (pointer === e.pointerId) hand = clamp(base + trim + travel(e.clientX - origin), -3.5, 3.5); }
+  mouse(e) {
+    if (pointer !== e.pointerId) return;
+    const target = base + travel(e.clientX - origin);
+    hand = clamp(target, -3.5, 3.5);
+    if (hand !== target) {
+      base = hand;
+      origin = e.clientX;
+    }
+  }
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   stage.addEventListener(type, e => {
@@ -389,7 +408,7 @@ onLeave(() => {
   if (pointer !== null) release(true);
   checkpoint();
   audio.stop();
-  if (!view.title && !sheet.open && ['handoff', 'copy', 'drop', 'window', 'echo'].includes(g.phase)) openSheet();
+  if (!view.title && !sheet.open && (g.grace || ['handoff', 'copy', 'drop', 'window', 'echo'].includes(g.phase))) openSheet();
 });
 const action = e => e.key === ' ' || e.key === 'Enter';
 addEventListener('keydown', e => {

@@ -1,5 +1,5 @@
 // All marks read the recording the judge scored. No time-of-day animation.
-import { clamp, picture, pictureEnd, LIMIT, sourceTick } from '../sim.js';
+import { clamp, picture, pictureEnd, LIMIT, sourceTick, HZ, markedSlip, habit } from '../sim.js';
 import { oval, line, star, cut } from './paper.js';
 import { words as W } from '../text.js';
 
@@ -39,55 +39,67 @@ export function chalk(c, p, r) {
   c.restore();
 }
 
-// The count stays legible even when the shadow swells over the chalk.
+// Teal pennants by the flame stay separate from the round knock seals.
 export function marks(c, p, r, g) {
-  const { marker: x, height: y, review } = p;
   const path = g.copy?.path ?? g.path;
-  const reach = r * 1.56, d = Math.max(6, r * 0.225);
+  const through = p.review ? path.length - 1 : g.t;
+  const d = Math.max(6, Math.min(12, r * 0.24));
+  const x = p.candleX, y = p.candleY - 2.35 * r - d;
+  const gusts = g.set.gusts, span = (gusts.length - 1) * d * 2.16;
   c.save();
-  c.lineCap = 'round';
-  const gusts = g.set.gusts;
+  label(c, W.gusts, x, y - d * 2.4, clamp(r * 0.45, 13, 20), ink);
+  line(c, x - span / 2 - d, y - d, x + span / 2 + d, y - d, teal, 2);
   for (const [i, gust] of gusts.entries()) {
-    // Index spacing keeps the two overlapping pushes distinct.
-    const a = tau * ((i + 0.5) / gusts.length - 0.25);
-    const u = x + reach * Math.cos(a), v = y + reach * Math.sin(a);
-    const won = picture(gust, path, review ? path.length - 1 : g.t);
-    const missed = !won && (review || g.t >= pictureEnd(gust));
-    const active = !missed && !won && g.t >= gust.at;
-    const size = active ? d * 1.25 : d;
-    oval(c, u, v, size + 1.5, size + 1.5, ivory);
-    oval(c, u, v, size, size, won ? teal : missed ? rust : ink);
+    const u = x - span / 2 + i * d * 2.16;
+    const won = picture(gust, path, through);
+    const missed = !won && (p.review || through >= pictureEnd(gust));
+    const active = !missed && !won && through + 18 >= gust.at;
+    c.save();
+    c.translate(u, y - d);
+    c.scale(d, d * (active ? 1.34 : 1));
+    cut(c, 'M-.9 0H.9V1.55L0 2.42 -.9 1.55Z', won ? teal : missed ? '#322f43' : active ? '#34dbba' : '#a3c9b7', teal, 0.18);
     if (won) {
-      line(c, u - 0.55*d, v, u - 0.14*d, v + 0.4*d, ivory, 2);
-      line(c, u - 0.14*d, v + 0.4*d, u + 0.53*d, v - 0.46*d, ivory, 2);
+      line(c, -0.55, 1, -0.14, 1.4, ivory, 0.28);
+      line(c, -0.14, 1.4, 0.59, 0.47, ivory, 0.28);
     } else if (missed) {
-      for (const s of [-1, 1]) line(c, u - d*0.43, v + d*s*0.43, u + d*0.43, v - d*s*0.43, ivory, 2);
-    } else {
-      oval(c, u, v, size * 0.69, size * 0.69, active ? '#ffa123' : '#ffdf94');
-      if (active) star(c, u, v, size * 0.73, ink);
-    }
+      for (const s of [-1, 1]) line(c, -0.45, 1 + s * 0.5, 0.45, 1 - s * 0.5, ivory, 0.27);
+    } else if (active) star(c, 0, 1, 0.7, ink);
+    c.restore();
   }
   c.restore();
+}
+
+// Air moves the paper while the player's hand moves the foot of the rod.
+export function stream(c, p, r) {
+  const direction = Math.sign(p.lean);
+  if (!direction) return;
+  const length = Math.min(Math.abs(p.lean), 1.25);
+  const y = p.height + 1.94 * r, x = p.marker;
+  for (const i of [-1, 0, 1]) {
+    const dx = direction * (2.1 - Math.abs(i) * 0.5) * length * r;
+    const a = x - dx / 2, b = x + dx / 2, v = y + i * r * 0.14;
+    line(c, a, v, b, v, '#156260b5', Math.max(1.5, r * 0.05));
+    if (i === 0) for (const s of [-1, 1]) line(c, b - 0.18 * dx, v + s * 0.13 * r, b, v, teal, 2);
+  }
 }
 
 // Three swings only. The fingers hit wood at phase zero, sweep down
 // over the first half-beat and return in the second half.
 export function swing(set, t) {
   const interval = set.knocks[1] - set.first;
-  if (!set.step || t < set.first - interval || t > set.third + interval / 2) return null;
+  if (!set.step) return null;
   const delta = Math.min(...set.knocks.map(k => Math.abs(t - k)));
-  const travel = t < set.first - interval / 2 ? 1 :
+  const travel = t < set.first - interval / 2 || t > set.third + interval / 2 ? 1 :
     Math.sin(Math.PI * delta / interval) ** 2;
   return { travel, impact: clamp(1 - delta / 10), interval };
 }
 
 export function fist(c, p, w, h, r, reduced) {
-  const { travel, impact, interval } = p.swing;
+  const { travel, impact } = p.swing;
   const d = Math.max(16, 0.72 * r);
-  const enter = clamp((p.since + interval) / (interval * 0.5));
   const lift = reduced ? 1 - impact : travel;
-  const x = Math.min(w * 0.81, w - 67 - d) + lift * d * 0.74;
-  const y = h * 0.058 + d * 0.73 + (reduced ? lift * d * 0.45 : lift * h * 0.15 + (1 - enter) * h * 0.23);
+  const x = Math.min(w * 0.81, w - 62 - d) + lift * d * 0.74;
+  const y = h * 0.058 + d * 0.73 + (reduced ? lift * d * 0.45 : lift * h * 0.119);
   c.save();
   c.lineCap = 'round';
   line(c, w + d * 0.5, h * 0.69, x + d * 1.1, y + 1.84 * d, ink, 1.21 * d);
@@ -117,99 +129,178 @@ export function fist(c, p, w, h, r, reduced) {
 
 export function count(c, w, h, r, set, frame, reduced) {
   const d = Math.max(18, r * 0.65);
-  const y = 0.193 * h, beat = set.knocks[1] - set.first;
+  const y = 0.208 * h, beat = set.knocks[1] - set.first;
+  if (frame < set.first) label(c, W.countdown(Math.ceil((set.first - frame) / HZ)), w * 0.48, h * 0.144,
+    clamp(h * 0.023, 13, 20), ink);
   for (const [i, k] of set.knocks.entries()) {
-    const x = w * 0.5 + (i - 1) * 2.66 * d;
+    const x = w * 0.48 + (i - 1) * 2.66 * d;
     const dt = frame - k, light = dt >= 0;
     const hot = light && dt < 16;
     oval(c, x, y, d + 2, d + 2, ink);
-    oval(c, x, y, d, d, light ? (i === 2 ? teal : rust) : '#ffe3a3');
+    oval(c, x, y, d, d, light ? rust : '#ffedbd');
     arc(c, x, y, d - 3, light ? ivory : '#93412c', 1.5);
-    if (!light && dt > -beat) arc(c, x, y, d + 2, teal, 4, 1 + dt / beat);
+    if (!light && dt > -beat) arc(c, x, y, d + 2, rust, 4, 1 + dt / beat);
     if (hot && !reduced) arc(c, x, y, d * (1.12 + dt / 34), '#fffedb', 3);
     label(c, W.numbers[i], x, y + 1, d * 1.39, light ? '#fffbd6' : ink);
   }
 }
 
-// Read top to bottom. The corridor is exactly as wide as the catch
-// window. Horizontal positions use the very same scale as the moon.
+// Three equally spaced knocks. A long early hold gets a separate lead-in
+// from grip to knock 1, with a break in the scale and the exact gap in words.
+export function timeline(set, frame) {
+  const beat = set.knocks[1] - set.first;
+  const early = frame < set.first, late = frame > set.third + beat;
+  const first = early ? 0.42 : 0.18, unit = early ? 0.17 : 0.25;
+  const pos = early ? 0.04 + 0.32 * frame / set.first :
+    late ? 0.94 : first + unit * (frame - set.first) / beat;
+  const gap = t => (Math.abs(t) / HZ).toFixed(Math.abs(t) < 3 ? 2 : 1);
+  return { first, unit, pos, early, late, caption: early ? W.before(gap(set.first - frame)) :
+    late ? W.after(gap(frame - set.third)) : W.released };
+}
+
 export function review(c, p, w, h, r, take, set) {
-  const x = p.marker, start = Math.max(h * 0.132, h * 0.106 + 15), end = p.height;
-  const font = clamp(r * 0.49, 13, 21);
-  label(c, W.path, x, start - font * 0.9, font, ink);
+  const x = p.marker, n = take.path.length - 1;
+  const font = clamp(r * 0.5, 13, 21);
+  const scale = timeline(set, n);
+  const span = Math.min(w * 0.84, 530), left = x - span / 2;
+  const y = Math.max(78, h * 0.185), pos = left + scale.pos * span;
+  const first = left + scale.first * span, beat = scale.unit * span;
+  const k3 = first + beat * 2;
+  c.save();
+  c.lineCap = 'round';
+  c.fillStyle = '#fff0c5a8';
+  c.fillRect(left - 7, y - 2.96 * font, span + 14, 5.02 * font);
+  line(c, left, y, left + span, y, ink, 2);
+  if (scale.early || scale.late) {
+    const at = scale.early ? first - 0.034 * span : k3 + 0.15 * span;
+    for (const i of [-3, 3]) line(c, at + i - 2, y + 4, at + i + 2, y - 4, ink, 2);
+  }
+  const interval = set.knocks[1] - set.first;
+  line(c, k3 - beat * set.tolerance / interval, y, k3 + beat * set.late / interval, y, teal, 7);
+  label(c, W.knocks, first + beat, y - 2.15 * font, font, ink);
+  for (let i = 0; i < 3; i++) {
+    const u = first + beat * i;
+    line(c, u, y - 4, u, y + 4, ink, 2);
+    oval(c, u, y - font, font * 0.62, font * 0.62, ink);
+    label(c, W.numbers[i], u, y - font, font, ivory);
+  }
+  const color = take.caught ? teal : rust;
+  line(c, pos, y, pos, y + font * 0.67, color, 3);
+  oval(c, pos, y, font * 0.46, font * 0.46, ivory);
+  oval(c, pos, y, font * 0.33, font * 0.33, color);
+  const padding = font * scale.caption.length * 0.24;
+  label(c, scale.caption, clamp(pos, left + padding, left + span - padding), y + font * 1.32, font, ink);
+  const start = y + font * 2.38, end = p.height - r * 1.05;
   c.fillStyle = '#fffacaab';
   c.fillRect(x - r * LIMIT, start, r * LIMIT * 2, end - start);
   for (const s of [-1, 1]) {
     const u = x + s * r * LIMIT;
     line(c, u, start, u, end, '#215647b0', 1.5);
   }
-  const n = take.path.length - 1;
+  pathLine(c, take.path, n, x, start, end, r, ink);
+  c.restore();
+}
+
+// Time runs down the cloth. Every sample, even one lasting just one
+// tick, contributes a vertex. Fit the whole path with one linear scale.
+function pathLine(c, path, through, x, start, end, scale, color) {
   c.beginPath();
-  for (let i = 0; i <= n; i++) {
-    const u = x + r * clamp(take.path[i][3], -4.55, 4.55);
-    const v = start + (end - start) * i / n;
-    if (i) c.lineTo(u, v);
-    else c.moveTo(u, v);
+  for (let i = 0; i <= through; i++) {
+    const u = x + scale * path[i][3], v = start + (end - start) * i / Math.max(1, path.length - 1);
+    if (i === 0) c.moveTo(u, v);
+    else c.lineTo(u, v);
   }
-  c.strokeStyle = ink;
+  c.strokeStyle = color;
   c.lineWidth = 2;
   c.stroke();
-  // The diamond marks three. The dot marks the player's actual lift.
-  const mid = w / 2, y = Math.min(h * 0.934, h - 24), span = Math.min(w * 0.37, h * 0.31);
-  const off = take.lift / Math.max(set.tolerance * 2.5, Math.abs(take.lift));
-  const pos = mid + span * off;
-  const size = clamp(h * 0.021, 11, 17);
-  const band = span * set.tolerance / Math.max(set.tolerance * 2.5, Math.abs(take.lift));
-  line(c, mid - span, y, mid + span, y, '#c68e65', 2);
-  line(c, mid - band, y, mid + band, y, '#529d8c', 6);
-  star(c, mid, y, size, ivory);
-  label(c, W.knocked, mid, y - size * 1.09, size, ivory);
-  oval(c, pos, y, size * 0.48, size * 0.48, take.caught ? '#a3ffdb' : '#ff9162');
-  label(c, W.released, pos, y + size * 1.16, size, '#ffce89');
 }
 
-const colors = ['#ffcf87', '#8dedce'];
+export function signature(c, x, y, d) {
+  oval(c, x, y, d, d, ink);
+  star(c, x, y, d * 0.91, '#ffb047');
+  star(c, x, y, d * 0.54, '#fffad9');
+}
+
 export function compare(c, w, h, g) {
-  const left = clamp(w * 0.1, 56, 112);
-  const right = w - clamp(w * 0.25, 104, 154) - 18;
-  const font = clamp(h * 0.023, 13, 18);
-  const playing = g.phase === 'copy';
-  const cursor = playing ? [sourceTick(g.current, g.set, g.t), g.t] : [0, 0];
-  const scale = clamp(h * 0.014, 6, 13);
-  c.fillStyle = '#22131ef5';
-  c.fillRect(0, h * 0.865, w, h * 0.135);
-  for (const [i, take] of [g.current, g.copy].entries()) {
-    const y = h * (0.902 + i * 0.058), n = take.path.length - 1;
-    label(c, i ? W.nell : W.you, left - 9, y, font, colors[i], 'right');
-    line(c, left, y, right, y, '#ffedc05e', 1);
-    const xAt = t => left + t / n * (right - left);
-    const yAt = t => y + scale * clamp(take.path[t][3], -1.9, 1.9);
-    c.beginPath();
-    c.moveTo(left, yAt(0));
-    for (let j = 1; j <= n; j++) c.lineTo(xAt(j), yAt(j));
-    c.lineWidth = 1.65;
-    c.strokeStyle = colors[i];
-    c.stroke();
-    const t = Math.round(cursor[i]);
-    oval(c, xAt(t), yAt(t), 4, 4, colors[i]);
+  const { path, peak } = g.current;
+  const font = clamp(h * 0.028, 15, 24);
+  const x = w * 0.265, start = h * 0.297, end = h * 0.715;
+  const scale = w * 0.18 / Math.max(1.4, Math.abs(path[peak][3]));
+  const i = Math.floor((path.length - 1) * clamp(g.t / (2 * HZ)));
+  const last = Math.max(1, path.length - 1);
+  const u = x + scale * path[i][3], v = start + (end - start) * i / last;
+  c.save();
+  c.fillStyle = '#ffedbce8';
+  c.fillRect(w * 0.06, start - 2.1 * font, w * 0.41, end - start + 3.2 * font);
+  label(c, W.you, x, start - font * 1.1, font, ink);
+  c.fillStyle = ink;
+  c.fillRect(w * 0.77 - 1.45 * font, h * 0.74 - 0.7 * font, font * 2.9, font * 1.4);
+  label(c, W.nell, w * 0.77, h * 0.74, font, ivory);
+  line(c, x, start, x, end, '#b88159', 1);
+  pathLine(c, path, i, x, start, end, scale, ink);
+  oval(c, u, v, font * 0.48, font * 0.48, ivory);
+  oval(c, u, v, font * 0.35, font * 0.35, rust);
+  if (i >= peak && path[peak][3]) {
+    signature(c, x + scale * path[peak][3], start + (end - start) * peak / last, font * 0.61);
   }
+  if (i === path.length - 1 && ['early', 'late'].includes(habit(g.current))) signature(c, u, v, font * 0.61);
+  c.restore();
 }
 
-export function ghost(c, p, r, g, dx, dy) {
-  const raw = g.current.path;
-  const t = sourceTick(g.current, g.set, g.t);
-  const x = p.marker + dx + r * clamp(raw[Math.round(t)][3], -4.55, 4.55);
-  const y = p.height + dy;
-  arc(c, x, y, r, ink, 4);
+// The dashed moon runs on the player's clock, one moon-width to
+// the left. Two stars stay pinned long enough to see a one-frame slip.
+export function ghost(c, p, r, g, w, h) {
+  const { path, peak } = g.current;
+  const slip = path[peak][3], marked = markedSlip(g);
+  const font = clamp(h * 0.025, 14, 21);
+  const origin = p.marker - 2.65 * r;
+  const y = p.height;
   c.save();
-  c.setLineDash([7, 4]);
-  arc(c, x, y, r, colors[0], 2.5);
-  c.restore();
-  // A short trail survives quick changes of direction.
-  for (let i = 0; i < 12 && t > i * 2; i++) {
-    c.globalAlpha = 1 - i / 12;
-    const u = p.marker + r * clamp(raw[Math.floor(t - i * 2)][3], -4.55, 4.55);
-    oval(c, u, y + r * (1.1 + i * 0.053), 2, 2, ink);
+  if (p.falling && !marked && ['early', 'late'].includes(habit(g.current))) {
+    signature(c, origin + r * path.at(-1)[3], y, Math.max(9, r * 0.35));
+    signature(c, p.marker + r * g.copy.path.at(-1)[3], y, Math.max(9, r * 0.35));
   }
-  c.globalAlpha = 1;
+  if (!p.falling || marked) {
+    const t = p.falling ? peak : Math.round(sourceTick(g.current, g.set, g.t));
+    const x = origin + r * path[t][3];
+    oval(c, x, y, r, r, '#fffcda83');
+    arc(c, x, y, r, ink, 4);
+    c.setLineDash([7, 4]);
+    arc(c, x, y, r, '#ffedba', 2.5);
+    c.setLineDash([]);
+    if (!marked) {
+      label(c, W.you, x, y, Math.min(font, r * 0.72), ink);
+      const v = y - r * 1.42;
+      c.fillStyle = ink;
+      c.fillRect(p.mx - 1.3 * font, v - font * 0.68, font * 2.6, font * 1.36);
+      label(c, W.nell, p.mx, v, font * 0.91, ivory);
+    }
+  }
+  if (marked) {
+    const side = Number(slip > 0);
+    for (const x of [origin + slip * r, p.marker + g.copy.path[peak][3] * r]) {
+      arc(c, x, y, r, '#8c361e', 2);
+      signature(c, x, y, Math.max(9, r * 0.35));
+    }
+    c.fillStyle = '#22121bde';
+    c.fillRect(0, h * 0.873, w, h * 0.127);
+    label(c, W.yours[side], w / 2, 0.899 * h, font, '#ffd698');
+    label(c, W.hers[side], w / 2, 0.95 * h, font, '#fff3c9');
+  }
+  c.restore();
+}
+
+export function introduce(c, edge, y, w, h, r, g) {
+  const first = g.step === 0 && g.t < 6 * HZ;
+  const font = clamp(h * 0.024, 13, 20);
+  const x = edge - Math.max(2.6 * r, font * 2.3);
+  const width = (first ? 9.2 : 3.5) * font;
+  const u = Math.min(x, w - width / 2 - 6);
+  const v = y + r * 1.17;
+  c.save();
+  line(c, u, v, edge - r * 0.78, y + r, ivory, 2);
+  c.fillStyle = ink;
+  c.fillRect(u - width / 2, v - font * 0.77, width, font * 1.54);
+  label(c, first ? W.watching : W.nell, u, v, font, ivory);
+  c.restore();
 }

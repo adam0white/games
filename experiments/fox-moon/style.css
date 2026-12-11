@@ -26,19 +26,10 @@ main {
   text-align: center;
   height: 100%;
   height: 100dvh;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-main:has(#card:not([hidden])) { background: #271017; }
-@media (min-width: 800px) and (min-aspect-ratio: 6/5), (min-aspect-ratio: 3/2) {
-  main:has(#card:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr) clamp(310px, 33vw, 435px);
-    grid-template-rows: minmax(0, 1fr);
-  }
 }
 #stage {
-  position: relative;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
   min-width: 0;
   min-height: 0;
@@ -200,9 +191,22 @@ h2 { font-weight: 500; letter-spacing: -0.035em; line-height: 1.15; }
   width: clamp(104px, 25vw, 154px);
 }
 #tip { max-width: 98%; white-space: normal; width: max-content; }
-#cues[data-beat=yes] { top: 8%; }
-#cues[data-beat=yes] #part { display: none; }
+#cues[data-beat=yes] { top: 7.5%; }
+#cues[data-beat=yes] #part {
+  position: absolute;
+  inset: auto 0 calc(100% + 2.5vh);
+  color: #fff1be;
+  text-shadow: 0 1px 2px #27151b;
+}
+#stage[data-hold=copy] ~ #cues #part, #stage[data-hold=drop] ~ #cues #part { display: none; }
 #cues[data-beat=yes] #line { margin-top: 0; font-size: clamp(18px, min(5.5vw, 4.2vh), 40px); }
+#stage[data-hold=window] ~ #cues {
+  top: auto;
+  bottom: var(--foot);
+  color: #ffefbb;
+  text-shadow: 0 1px 4px #200c19;
+}
+#stage[data-hold=window] ~ #cues #line { font-size: clamp(17px, 3.2vh, 28px); }
 
 #alert {
   position: absolute;
@@ -225,10 +229,14 @@ h2 { font-weight: 500; letter-spacing: -0.035em; line-height: 1.15; }
   text-align: center;
 }
 #card {
-  grid-row: 2;
-  padding: 14px clamp(10px, 4vw, 22px) max(var(--foot), 14px);
-  align-self: center;
-  max-height: 49dvh;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: var(--foot);
+  width: min(95%, 520px);
+  padding: 14px clamp(10px, 4vw, 22px);
+  background: linear-gradient(108deg, #f6ce96e8, #fff2cbf5 28%, #ffe9b9f5 71%, #efc28ee8);
+  max-height: 41dvh;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -240,18 +248,28 @@ h2 { font-weight: 500; letter-spacing: -0.035em; line-height: 1.15; }
 #high { font: 600 14px system-ui, sans-serif; }
 #scores, #factor { font: 13px/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 #factor { margin-top: 6px; color: var(--brick); font-weight: 600; }
-#scores { margin: 8px auto; }
-#scores div { display: grid; grid-template-columns: 1fr auto; text-align: left; padding: 5px 0; border-top: 1px solid #ad622e60; }
+#scores { margin: 8px auto; display: grid; grid-template-columns: repeat(3, 1fr); }
+#scores div { display: grid; grid-template-rows: auto auto 1fr; padding: 5px 1px; border-block: 1px solid #ad622e60; }
+#scores div + div { border-left: 1px solid #ad622e60; }
 #scores span { font-weight: 700; }
-#scores p { grid-column: 1 / -1; }
+#scores p { text-wrap: balance; }
 #scores b { font-weight: 700; color: var(--brick); }
 #advice { font-size: clamp(15px, 2.2vh, 19px); font-style: italic; text-wrap: balance; }
 nav { margin-top: 12px; gap: 10px; }
 nav button { flex: 1; max-width: 218px; min-height: 48px; padding-inline: 6px; }
 @media (min-width: 800px) and (min-aspect-ratio: 6/5), (min-aspect-ratio: 3/2) {
-  #card { grid-row: 1; grid-column: 2; margin-right: 14px; max-height: calc(100dvh - 116px); padding: 24px 20px; }
-  #scores { margin: 15px auto; font-size: 14px; }
-  #scores div { padding: 12px 0; gap: 3px; }
+  #card {
+    left: 2%;
+    bottom: 50%;
+    transform: translateY(50%);
+    width: min(30%, 365px);
+    max-height: calc(100dvh - 32px);
+    padding: 24px clamp(12px, 1.45vw, 20px);
+  }
+  #scores { display: block; margin: 15px auto; font-size: 14px; }
+  #scores div { padding: 12px 0; gap: 3px; grid-template-columns: 1fr auto; grid-template-rows: auto auto; text-align: left; }
+  #scores div + div { border: 0; border-bottom: 1px solid #ad622e60; }
+  #scores p { grid-column: 1 / -1; }
   #scores span, #scores b { font-size: 16px; }
   #factor { margin-top: 14px; }
 }
@@ -278,11 +296,15 @@ header h2 { font-size: 28px; }
   #line { margin-top: 0.45em; }
 }
 @media (max-width: 480px) {
-  #stage[data-hold=drop] ~ #cues[data-beat=yes] { width: 76%; }
-  #stage[data-hold=drop] ~ #cues[data-beat=yes] #line { font-size: 17px; }
+  #cues[data-beat=yes] { left: 1%; width: 86%; }
+  #cues[data-beat=yes] #line { font-size: clamp(16px, 5vw, 20px); }
+  #scores, #factor { font-size: 12px; }
+  #scores p { font-size: 11.5px; }
+  #card { padding: 11px 10px; }
+  nav { margin-top: 8px; }
 }
 @media (max-height: 650px) {
-  #card { padding: 9px 10px max(var(--foot), 9px); }
+  #card { padding: 9px 10px; }
   #scores, #factor { font-size: 12px; }
   #scores div { padding: 2px 0; }
   #factor { margin-top: 2px; }

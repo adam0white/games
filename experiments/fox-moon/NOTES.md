@@ -1,4 +1,79 @@
-# The Fox Ate the Moon · 0.2.0
+# The Fox Ate the Moon · 0.3.0
+
+## 0.3.0 changes to port
+
+Port the following together. Files and the renderer entry points stay in place. The 0.2.0 notes below are historical.
+
+| File | Changed or added functions and values |
+| --- | --- |
+| sim.js | `version`, `MARK_TICKS`, `script`, `judge` (including `points`), `peakOf`, `record`, `teach`, `habit`, `lesson`, `grip`, `lift`, `finish`, `primary`, `markedSlip`, `skipTo`, `tick`, `save`, `restore`. Keep ticking ready during grace. |
+| main.js | resize callback, `measureSlip`, `stats`, `advice`, `timing`, `learned`, `scoreCard`, `prompts`, `canSkip`, `show`, `changed`, `travel`, pointermove callback, `steer.mouse`, onLeave callback. Pass the measured slip rectangle to the renderer. |
+| looks/theatre.js | `pose`, `composition`, `theatre` with `sheet`, `resize`, `draw`, `room`, `moonFace`, `annotations`. Keep the foreground call for B. |
+| looks/marks.js | `marks`, `stream`, `swing`, `fist`, `count`, `timeline` (including `gap`), `review`, `pathLine`, `signature`, `compare`, `ghost`, `introduce`. The old comparison's `xAt` and `yAt` are gone. |
+| looks/room.js | `windowScene` now takes the run, left margin and usable height. |
+| text.js, style.css | Port the English table, including `countdown`, `aim`, `timing`, `smooth`, `factor`, `before`, `after`. Remove `offRing`. Port the full-stage positioning, cue and card rules together. |
+| Test helpers | harness.mjs adds `moonX` and `steering` with `delta`, and extends the command spy. bots.mjs moves `moonX` to the harness, changes `newcomer`, adds `attempt`, `playSlow` and new probes. check.mjs adds `labels` and the round 2 tests. The old test callbacks for version, timing, tap, ties, handler walkthrough, phone marks, layout, replay and safe replacement follow the new boundaries. |
+
+No edits to index.html, sound.js, looks/a.js, looks/b.js, looks/paper.js or _headers.
+
+## Round 2 acceptance · 2026-12-11
+
+Source is the second cold play report (fox/reports/cold-fox-moon2.md), the round 2 brief and PLAN.md draft 4. Adam accepts the feel and look through play. The coordinator owns integration and live checks.
+
+- From the first held frame in practice and the scored take, show the waiting fist, three knock outlines and time to knock one. Show wind separately. Recover one mistaken release in the second before it ends the take. A timeout or another early lift reports timing.
+- Introduce Nell before teaching. Keep the full canvas under a translucent slip. Keep the stage subjects and raw trace clear. Mark all three knocks, the actual release and the time before knock one.
+- Measure signed travel at 1222×883 from actual mouse events and canvas commands. Require 1 px per px within rounding by frame four at 60 Hz. Include still air, the first crest and the sudden reversal.
+- Trace every raw sample in two seconds. Match the largest error on both moons and at the window. Equal scores with opposite errors must change the habit and the visible replay. Require the same focused ring and moon in both looks.
+- At 600 ms reaction and ±10 px, catch in practice, score at least 35 on the first full take and improve from the tip under the same lag and noise. Keep the 250 ms mouse near 65–70 and an expert near 90. Retain the anti-idle, repetition and safe-retake checks.
+
+## Round 2 results and decisions · 0.3.0
+
+GPT-6 built this round. A second GPT-6 session reviewed the rules and event handling read-only. Its two findings were a grace period expiring on blur and a missing label when the largest slip fell on release. Both have regression tests.
+
+**Reproduction.** Node 26.12.0 passed the 33 original checks and 23 bot rows on 0.2.0. I ran the old page handlers on a 1222×883 stage. A stationary mouse released 15.8, 13.2 and 4.3 seconds early scored zero each time. The first and third cards also blamed the ring. The first frame showed no canvas labels. The old 600 ms script missed in practice and scored 25 in the full take. The very first frame of teaching drew 3,296 line segments across the scene for a 1,645-sample recording. The comparison clipped movement beyond 1.9 radii. The rod ran behind the fox, and the ghost and moon often overlapped. In B the blurred sprite at copy tick 100 had a 240-unit box against 222 for focused paper. These are controlled inputs and command traces. The cold player's individual pointer paths were unavailable.
+
+1. The first lesson teaches steering alone. Practice and the full take show the waiting fist, three numbered outlines and whole seconds to the first knock from the first frame. Only actual contacts fill the seals. Hang pointed teal gust flags over the flame. The first pre-knock lift in each scored take freezes the recorded frame for 60 active ticks, including a down and up on the same frame. A new grip resumes there and costs up to two steady-hand points. A second early lift is final. If nobody regrips, judge the original release on timeout. Settings and loss of focus suspend the countdown. Cancellation remains free. Record a single take event when the decision is final.
+2. Use “gust” and “knock” throughout. The card counts held gusts and shows In the ring, Letting go and Steady hand. Timing wins over position when both fail. Show one tip and the actual deduction for gripping again. A player can keep playing after a zero. The best total and the take Nell keeps remain separate.
+3. Name Nell beside her face while her hands are on the fox. Show the player's larger hand entering from the other side. One of Nell's hands rises for the knocks. Her two star cuffs close around the moon pole during teaching.
+4. Keep the stage mounted at full viewport size. Lay translucent paper on the left in landscape and low on the cloth in portrait. Use the measured card bounds for review and the final window. A host with an inset canvas must supply the slip in stage coordinates. The vertical path and numbered time scale remain on the cloth. Move the grips below the fox's face for review.
+5. Place the release dot on three evenly spaced knocks with a teal catch interval. A break before knock one separates the long hold from the beat scale. Map that stretch from the original grip to knock one. A 5 s early release now says 3.2 s before the first knock. A 15 s early release says 13.2 s before it. Label very late releases after a second scale break.
+6. Set relative travel to one CSS pixel per pointer pixel for both mouse and touch. Rebase the mouse at the travel stop. Only touch and pen have edge continuation. Move the lower grip with the commanded hand and let the pole tilt toward the paper. The arrow by the ring and the flame lead the wind by 18 ticks. Keep the original gusts, anchors and 60 Hz recording. The reported large movement is possible during the reversal even without input. This does not identify the cause in the cold player's particular frames.
+7. Trace every raw moon coordinate in order over 120 ticks. Fit one linear scale to the whole trace and hold the last dot for 12 more ticks. Pick the largest absolute error, breaking ties near mid-take. Keep the onsets and strengths around it unchanged on Nell's set, including the adjacent onsets needed for the replay clock and fade. Change the other gusts as before. Play the original at its corresponding source tick beside her, with the ghost on the left. Stamp both positions with the same star for up to 100 ticks, even across release. Skip first approaches the slip. Name a missed knock, wide release, sustained drift, timing bias on a nearly centred take or isolated slip, in at most six words. At the window exaggerate displacement with bounded scaling while preserving its sign. For a timing fault show knock three against the drop, limiting the staged time difference to 48 ticks. The signed recording retains the full difference. The window depicts the just-played candidate even if the end card keeps an earlier take.
+8. Keep the early limits and original score curve through 250 ms late. Allow 45 ticks late in practice, 40 in the scored take and 48 on Gentler. Beyond 250 ms, subtract half a point per tick, then taper at two points per tick to eight on the last catch frame. A slower first curve gave 37 on desktop but as little as 30 with phone noise. I adjusted only the late credit. No change to the required gusts, time inside, perfect score or pass threshold. The tip asks the player to match the gap between knocks one and two.
+9. Draw the held moon and chalk together on the focused foreground at unit magnification with no halo in both looks. Keep light, cloth motion and depth for B's other shadows. The moon can soften away from contact during the drop.
+
+**Save compatibility.** Keep `fox-moon:run:v1` and the sample layout below. Optional `grace` is the remaining active ticks for the frozen lift. Optional `regripped` on the run and the affected recording preserves the deduction. Missing flags mean zero and false. Recompute peak, penalty, replay and scores from recorded inputs, including on an older v1 save. The wider late allowance can change the previous best. A same-frame release now has a one-sample recording.
+
+### Signed mouse travel in CSS pixels
+
+Run `node experiments/fox-moon/bots.mjs`. The before columns are measurements saved from 0.2.0. The script measures the current build via the kit listeners and the translation of the unblurred moon sprite on look A. At 1222×883 and 60 Hz the first crest is flat from tick 97 through tick 183. The turn begins at tick 795. Each cell gives displacement after 100 ms and 500 ms.
+
+| Mouse px | Calm before | Calm after | First crest before | First crest after | Turn before | Turn after |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | −14.30 / −217.57 | −14.30 / −217.57 |
+| 10 | 9.01 / 9.01 | 10.01 / 10.01 | 9.01 / 9.01 | 10.01 / 10.01 | −5.28 / −208.55 | −4.28 / −207.55 |
+| 30 | 26.98 / 26.98 | 29.98 / 29.98 | 26.98 / 26.98 | 29.98 / 29.98 | 12.68 / −190.58 | 15.69 / −187.58 |
+| 100 | 90.01 / 90.01 | 100.02 / 100.02 | 90.01 / 90.01 | 100.02 / 100.02 | 75.71 / −127.56 | 85.72 / −117.54 |
+
+The new response was present by the first simulated frame (16.7 ms). After subtracting zero-input movement it stayed within 0.07 px of the input at all three sample times. This excludes hardware and browser latency.
+
+### First play and retry
+
+The slow bot starts on a broken save, clicks the title, steers through both lessons on one grip, catches the practice drop, plays the full take, reads the tip and presses Retry. It samples the displayed error 36 frames late, corrects every nine frames, adds seeded ±10 CSS pixels to each aim and rounds pointer coordinates to pixels. Retry uses identical movement and noise. It schedules release one observed gap after knock two, allowing the same 36 ticks to react. It never reads the scripted knock times. Only the middle score changes.
+
+| Viewport | Practice | First | Retry |
+| --- | --- | ---: | ---: |
+| 1222×883 mouse | Caught | 42 (18/16/8) | 66 (18/40/8) |
+| 1280×720 mouse | Caught | 41 | 65 |
+| 320×568 touch | Caught | 37 | 61 |
+| 390×844 touch | Caught | 38 | 62 |
+| 414×725 touch | Caught | 39 | 63 |
+
+The 250 ms ±6 px mouse scored 69 and touch scored 64. All twelve additional noise patterns passed on both. The 100 ms ±2 px mouse scored 90. Parking scored zero. Zero of 27,200 periodic sweeps per pace passed. A reversed set defeated the memorised recording. The primary-only hand stayed in lesson one.
+
+**Local evidence.** All 47 tests and 35 bot rows passed on Node 26.12.0. The headers matched. Run `node experiments/fox-moon/check.mjs`, `node experiments/fox-moon/bots.mjs` and `cmp experiments/intern/_headers experiments/fox-moon/_headers`. The tests include sign-opposed equal scores, a one-tick excursion to each of ±5 radii, exact inversion of every drawn trace vertex, a last-frame slip and the window drop against knock three. I also inspected temporary Node Canvas stills of both looks, using rectangles for the slip bounds. This revealed the fox overlap and poor timeline contrast. The frames omit DOM text, browser layout and the WebGL pass. The coordinator still owns browser and physical-device checks, audio, performance, real storage and lab delivery, cold human play, integration and release. No repository or phone suites ran here.
+
+## Historical notes · 0.2.0
 
 Stage 1 only. Adam picks a look by playing the same part in both. The coordinator owns browser and phone checks, lab registration, listing and release. Source for the design is the 2026-12-11 Stage 1 brief and PLAN.md draft 4, sections 1, 3, 5, 6 and 8. The earlier trial's first-time grip misses in intern-shadow/NOTES.md motivated a relative drag anywhere on the cloth.
 

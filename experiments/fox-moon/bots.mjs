@@ -1,7 +1,7 @@
-import { HZ, create, script, tick, grip, primary, lift, retry, teach, flame, wind, judge, version } from './sim.js';
+import { HZ, DROP, create, script, tick, grip, primary, lift, retry, teach, flame, wind, judge, version } from './sim.js';
 import { words as W } from './text.js';
 import { radius } from './looks/theatre.js';
-import { page, trace } from './harness.mjs';
+import { page, trace, moonX, steering } from './harness.mjs';
 
 const careful = { lag: 15, noise: 0.062, offset: 6 };
 const sloppy = { lag: 43, noise: 0.43, offset: 14 };
@@ -61,7 +61,7 @@ probe('Park + timed lift', !parked.current.passed && parked.current.score === 0 
 const repeat = run({ steer: t => 2 * Math.sin(t * 2 * Math.PI / (3.5 * HZ)), offset: 0 }).current;
 probe('Same sweep', !repeat.passed, describe(repeat));
 const swing = run({ steer: t => 1.9 * Math.sin(2 * Math.PI * t / (2.2 * HZ)), offset: 0 }).current;
-probe('Sweep through seven pushes', !swing.passed && swing.score < 60, describe(swing));
+probe('Sweep through seven gusts', !swing.passed && swing.score < 60, describe(swing));
 // Check a grid of fixed sweeps, including ones aligned to the pushes.
 // Give each the best possible timing. Reuse arrays to keep the search small.
 for (const pace of ['standard', 'gentler']) {
@@ -131,38 +131,74 @@ length += watch(stage);
 probe('First touch to end', stage.phase === 'end' && stage.copy.caught && length >= 100 * HZ && length <= 150 * HZ, (length / HZ).toFixed(2) + ' s');
 // Drive the real kit mouse/touch listeners. Read only the last moon draw
 // on the cloth, never the simulated wind, flame, gain or position.
-function moonX(ops) {
-  const end = ops.findLastIndex(([op]) => op === 'drawImage');
-  return ops.slice(0, end).filter(([op]) => op === 'translate').at(-2)[1];
-}
-async function newcomer(w, h, type, seed = 12, noiseSeed = seed) {
-  const { get, frames, event, state } = await page({ ...line, seed }, w, h);
-  get('begin').fire('click');
+function attempt({ get, frames, event, state }, w, type, lag, noise, noiseSeed, predict = false) {
   let x = w / 2, from = x, to = x;
   event('down', x, type);
   const seen = [];
   let releaseAt = Infinity;
-  // See the miss, respond 15 frames later. Aim as if a pixel of hand
-  // movement moves the paper one pixel. Each aim is off by 6 px.
+  // Respond only to displayed positions and changes of caption. On a
+  // retry predict knock 3 from the observed spacing of knocks 1 and 2.
+  const knocks = [];
   let rng = noiseSeed;
-  for (let t = 0; t < releaseAt && t < HZ * 35; t++) {
-    if (t >= 15 && t % 9 === 6) {
-      const old = seen[t - 15];
+  for (let t = 0; t < releaseAt && t < HZ * 50; t++) {
+    if (t >= lag && (t - lag) % 9 === 0) {
+      const old = seen[t - lag];
       rng = (Math.imul(1664525, rng) + 1013904223) >>> 0;
       from = x;
-      to = old.pointer - old.error + (rng >= 2 ** 31 ? 6 : -6);
+      to = old.pointer - old.error + (rng >= 2 ** 31 ? noise : -noise);
     }
-    const u = ((t + 3) % 9 + 1) / 9;
-    x = Math.round(from + (to - from) * u * u * (3 - 2 * u));
+    const u = (Math.max(0, t - lag) % 9 + 1) / 9;
+    x = Math.max(11, Math.min(w - 11, Math.round(from + (to - from) * u * u * (3 - 2 * u))));
     event('move', x, type);
     const ops = trace(() => frames(1));
-    const centre = ops.find(([k]) => k === 'arc')[1];
+    const centre = ops.find(([k,,, r]) => k === 'arc' && Math.abs(r - radius(w, get('stage').clientHeight) * 1.56) < 0.001)[1];
     seen.push({ pointer: x, error: moonX(ops) - centre });
-    if (!Number.isFinite(releaseAt) && get('line').textContent === W.count[2]) releaseAt = t + 1 + 15;
+    if (knocks.length < 3 && get('line').textContent === W.count[knocks.length]) {
+      knocks.push(t + 1);
+      if (predict && knocks.length === 2) releaseAt = Math.max(t + 1 + lag, 2 * knocks[1] - knocks[0]);
+      else if (!predict && knocks.length === 3) releaseAt = t + 1 + lag;
+    }
   }
   event('up', x, type);
   return state().current;
 }
+async function newcomer(w, h, type, seed = 12, noiseSeed = seed) {
+  const p = await page({ ...line, seed }, w, h);
+  p.get('begin').fire('click');
+  return attempt(p, w, type, 15, 6, noiseSeed);
+}
+for (const [w, h] of [[1222, 883], [1280, 720], [320, 568], [390, 844], [414, 725]]) {
+  const slow = await page(null, w, h);
+  const playSlow = predict => attempt(slow, w, w > h ? 'mouse' : 'touch', 36, 10, 12, predict);
+  slow.get('begin').fire('click');
+  const practise = playSlow(false);
+  slow.frames(DROP);
+  probe(w + ' continuous lessons', practise?.step === 1 && practise.caught && practise.lift === 36 &&
+    slow.state().phase === 'practice', practise?.verdict);
+  slow.get('go').fire('click');
+  const debut = playSlow(false);
+  slow.frames(DROP);
+  const predict = slow.get('advice').textContent === W.lateHint;
+  slow.get('retry').fire('click');
+  const second = playSlow(predict);
+  probe(w + ' · 600 ms ±10 px, use tip', predict && debut.lift === 36 && debut.score >= 35 && second.score > debut.score &&
+    second.lift === 0 && second.steady === debut.steady && second.quiet === debut.quiet,
+    describe(debut) + ' → ' + describe(second));
+}
+const skilled = await page(line);
+skilled.get('begin').fire('click');
+const expert = attempt(skilled, 1222, 'mouse', 6, 2, 12);
+probe('100 ms ±2 px', expert.passed && expert.score >= 87 && expert.score <= 94, describe(expert));
+const measured = await steering(line);
+console.log('Mouse 1222×883 · signed CSS pixels at 60 Hz · 0.2.0 baseline and current build');
+const base = [0, 9.01, 26.98, 90.01];
+console.table(measured.map(({air, dx, frame1, ms100, ms500}, i) => ({
+  air, dx, before100: air === 'turn' ? [-14.30, -5.28, 12.68, 75.71][i % 4] : base[i % 4],
+  before500: air === 'turn' ? [-217.57, -208.55, -190.58, -127.56][i % 4] : base[i % 4],
+  frame1, ms100, ms500
+})));
+probe('First frame and sustained gain', measured.every((row, i) => ['frame1', 'ms100', 'ms500'].every(k =>
+  Math.abs(row[k] - measured[i - i % 4][k] - row.dx) < 0.07)), 'Still hand subtracted for each wind');
 for (const [w, h, type] of [[1222, 883, 'mouse'], [414, 725, 'touch']]) {
   const { get, event, frames } = await page(line, w, h);
   get('begin').fire('click');
@@ -170,9 +206,9 @@ for (const [w, h, type] of [[1222, 883, 'mouse'], [414, 725, 'touch']]) {
   const start = moonX(trace(() => frames(1)));
   event('move', 200, type);
   const gain = (moonX(trace(() => frames(1))) - start) / 40;
-  probe(type + ' gain', gain > 0.6 && gain < 1, gain.toFixed(3) + ' px/px, radius ' + radius(w, h).toFixed(3));
+  probe(type + ' gain', Math.abs(gain - 1) < 0.002, gain.toFixed(3) + ' px/px, radius ' + radius(w, h).toFixed(3));
   const t = await newcomer(w, h, type);
-  probe(w + '×' + h + ' 250 ms ±6 px', t.passed && t.score >= 60 && t.lift === 15,
+  probe(w + '×' + h + ' 250 ms ±6 px', t.passed && t.score >= (type === 'mouse' ? 65 : 60) && t.score <= 71 && t.lift === 15,
     describe(t) + ', ' + t.pictures + '/7');
   const scores = [];
   for (let n = 1; n <= 12; n++) {
@@ -183,5 +219,5 @@ for (const [w, h, type] of [[1222, 883, 'mouse'], [414, 725, 'touch']]) {
   probe(type + ' first take, varied noise', passes > scores.length / 2,
     passes + '/12 passed, ' + Math.min(...range) + '–' + Math.max(...range));
 }
-console.log('The Fox Ate the Moon', version, '· total (aim / drop / smooth moves)');
+console.log('The Fox Ate the Moon', version, '· total (in the ring / letting go / steady hand)');
 console.table(rows);
