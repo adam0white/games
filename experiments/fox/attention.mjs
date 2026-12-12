@@ -29,14 +29,15 @@ export function readPage(get,labels,visitor) {
       parts.push(label);
       if(id==='verdict' && label.includes(' of 100')) extras.reason+=2;
       if(id==='advice' && label.includes('/60'))extras.reason+=2;
-      if(['retry','go'].includes(id) && label===W.again)extras.graph+=2;
+      if(['retry','go'].includes(id) && W.acts.slice(0,2).includes(label))extras.graph+=2;
       if(id==='exitScene') extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(!id && [...get('wallet').children].includes(el)) {extras.trade+=words(label);trade++;}
       else if(['threadButton','saved','counter','meter','nextProp','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
         extras.trade+=words(label); trade++;
-      } else if(id==='kind'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
-      else if(id==='nextAction'||id==='payout')extras.reason+=words(label);else if(id==='receipt') extras.receipt+=words(label);
+      } else if(id==='kind'||id==='change'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
+      else if(id==='receipt' || id==='payout' && label.startsWith('◎')) extras.receipt+=words(label);
+      else if(id==='nextAction'||id==='payout')extras.reason+=words(label);
     }
     for(const child of el.children) read(child,child.tag,child.id);
   }
@@ -56,7 +57,7 @@ export function readPage(get,labels,visitor) {
   const row=labels.findIndex((l,i)=>l==='1' && labels[i+1]==='2' && labels[i+2]==='3');
   if(row<0)parts.push(...labels);
   else parts.push(...labels.slice(0,row),'1 2 3',...labels.slice(row+3));
-  extras.graph+=labels.filter(l=>W.graphKeys.includes(l)||l===W.knockLabel||/^\d+ listeners?$/.test(l)).reduce((n,l)=>n+words(l),0);
+  extras.graph+=labels.filter(l=>W.axes.includes(l)||W.graphKeys.includes(l)||l===W.knockLabel||/^\d+ listeners?$/.test(l)).reduce((n,l)=>n+words(l),0);
   extras.beat=labels.filter(l=>/^[123]$/.test(l)).length;
   const total=parts.reduce((sum,x)=>sum+words(x),0);
   return {n:parts.length,words:total,parts,buttons,spoken,extras,

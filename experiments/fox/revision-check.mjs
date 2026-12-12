@@ -47,9 +47,16 @@ async function listeners(){
       for(const id of ['classroom','pupil1',post])press(p,id);
       await check();
       assert.equal(p.state().run.assignments[0],post);
+      assert.equal(p.get('sale').textContent,W.movedPupil(W.pupilNames[0],W.rig[post]??W[post]));
+      assert.ok(!p.get('sale').hidden);
       assert.ok(p.state().run.company.places[post]>0);
     }
-    for(const id of ['spools','tape','assign'])press(p,id);
+    for(const id of ['spools','tape'])press(p,id);
+    const label=p.get('roomHelp').textContent.match(/Current .*?([0-9]+).*New .*?([0-9]+)/);
+    assert.ok(label,p.get('roomHelp').textContent);
+    assert.equal(p.get('assign').classList.contains('primary'),+label[2]>+label[1]);
+    assert.equal(p.get('cancel').classList.contains('primary'),+label[2]<=+label[1]);
+    press(p,'assign');
     await check();
     assert.match(p.get('sale').textContent,/learned|using/i);
     assert.ok(!p.get('sale').hidden);
@@ -143,9 +150,17 @@ function monotonic(){
   assert.ok(Math.abs(g.air-breeze({...f,squall:0},g.t))>=.03);
   const other=bird.create({...lesson,set:{...bird.sets(12,2),weather:true}});
   assert.notEqual(f.to,other.view().f.to);
-  // Reproduce the critic's pointer held at the far left for 70 seconds.
+  const schedule=(seed,sky)=>{
+    const flight=bird.create({mode:'learn',seed,set:{...bird.sets(seed,1),weather:true,sky}});
+    const {wind,onset,squall,beat}=flight.view().f;
+    return JSON.stringify([wind,onset,squall,beat]);
+  };
+  assert.equal(schedule(12,1),schedule(12,1));
+  assert.notEqual(schedule(12,1),schedule(12,2));
+  assert.equal(new Set([11,12,13].map(seed=>schedule(seed,1))).size,3);
+  // No movement at the first push, 60 ticks into the flight.
   const stuck=bird.create(lesson);
-  for(let i=0;i<4200 && !stuck.done();i++)stuck.step({x:0,down:true});
+  for(let i=0;i<60+720 && !stuck.done();i++)stuck.step({x:0,down:true});
   assert.ok(stuck.done() && !stuck.result().passed && stuck.result().tip==='stalled');
   console.log('PASS bird',a,b,c,d);
 }
@@ -229,8 +244,30 @@ async function stage(){
   assert.ok(p.get('card').hidden);
   p.event('down',160);p.frames(140);p.event('up',160);p.frames(165);through(p);
   assert.ok(!p.get('missedKnocks').hidden && p.get('missedKnocks').children.length===3);
+  const miss=await page(320,568);
+  miss.click('begin');through(miss);miss.frames(481);
+  miss.event('down',160);miss.event('move',319);miss.frames(1250);
+  miss.event('up',319);miss.frames(180);through(miss);
+  assert.match(miss.get('verdict').textContent,/^0 of 100/);
+  assert.ok(!miss.get('payout').dataset.equation);
+  assert.match(miss.get('payout').textContent,/No echoes: the moon left the ring\. Slide/);
   let start;
-  await freshHouse(page=>{start=new Map(page.store);});
+  await freshHouse(page=>{
+    const payout=page.get('payout');
+    const match=payout.textContent.match(/^◎ (\d+) × ☺ (\d+) × ◆ (\d+) = (\d+) echoes$/);
+    assert.ok(match && !payout.hidden && payout.dataset.equation==='yes');
+    assert.equal(+match[4],match[1]*match[2]*match[3]);
+    assert.equal(+match[4],page.state().run.change.lesson.bonus);
+    start=new Map(page.store);
+  });
+  const example=await load(start);
+  const run=example.state();
+  Object.assign(run.run.company,{recent:[35,40,60],listeners:5});
+  const shop=await page(320,568,JSON.stringify(run));
+  shop.click('begin');through(shop);shop.click('lightWick');shop.frame();
+  assert.equal(shop.get('propPrice').textContent,'1 echo · then 5');
+  assert.ok(!shop.get('effectProp').hidden);
+  assert.match(shop.get('effectProp').textContent,/30 → 45.*\nat your usual 45$/);
   const floor=await load(start);
   floor.click('begin');through(floor);
   assert.equal(floor.get('go').textContent,W.passRod);
@@ -241,7 +278,10 @@ async function stage(){
     assert.ok(n<800);
     const line=floor.get('habit').textContent;
     captions.set(line,(captions.get(line)??0)+1);
-    floor.frame();through(floor);
+    // The glad listener face has its own tilt, distinct from the hand.
+    if(n===419)assert.ok(trace(floor.frame).some(([op,a])=>op==='rotate' && a===-.09),'Nell missing');
+    else floor.frame();
+    through(floor);
   }
   assert.deepEqual([...captions.keys()],[W.nervous,W.copiedWind,W.copiedEnd,W.stumble]);
   assert.ok([...captions.values()].every(t=>t>=150));
@@ -250,13 +290,23 @@ async function stage(){
   floor.click('wicks');floor.click('lightWick');through(floor);
   const data=floor.state();
   data.run.pause=true;
+  // The first bow can already be ahead in a small room. Fill a hall
+  // like the critic's, where the rate initially falls.
+  data.run.company.listeners=11;
   data.run.company.encore.gross=data.run.company.lifetime=3400;
+  const dip=resetQuote(data.run.company,'encore',1);
+  assert.ok(dip.before>dip.after);
   const theatre=await load(floor.store);
   theatre.click('playNext');through(theatre);
   theatre.frame();
   assert.equal(theatre.get('line').textContent,W.ride);
   assert.ok(theatre.get('setBar').hidden);
-  theatre.frames(295);
+  const actions=new Set();
+  for(let frame=0;frame<295;frame++){
+    actions.add(theatre.get('line').textContent);
+    theatre.frame();
+  }
+  assert.deepEqual([...actions],[W.ride,W.demoLift,W.demoPress]);
   assert.equal(theatre.get('stage').dataset.example,'rings');
   theatre.frames(6);
   assert.equal(theatre.get('stage').dataset.example,'');
@@ -264,28 +314,59 @@ async function stage(){
   q.frames(360);through(q);
   assert.equal(q.get('playNext').textContent,W.acts[0]);
   q.click('encore');through(q);q.click('reset');through(q);q.frames(180);through(q);
+  if(q.get('returnChart').open)q.click('closeChart');
+  q.frame();
+  assert.equal(q.get('playNext').textContent,W.acts[1]);
+  assert.equal(q.get('playNext').dataset.fresh,'yes');
+  assert.ok(!q.get('climb').hidden,q.get('climb').textContent);
+  assert.match(q.get('climb').textContent,/Catching up/);
+  assert.equal(q.get('climb').dataset.catching,'yes');
+  q.click('troupe');q.press('moon');
+  q.click('dismiss');q.frame();
+  assert.equal(q.get('playNext').textContent,W.acts[0]);
+  assert.ok(!q.get('playNext').dataset.fresh);
+  const saved=q.state();
   q.click('troupe');q.press('moon');
   assert.equal(q.get('perform').textContent,W.acts[0]);
-  q.press('bird');
+  q.click('dismiss');q.click('troupe');q.press('bird');
   assert.equal(q.get('stage').dataset.scene,'house');
   assert.equal(q.get('perform').textContent,W.acts[1]);
   q.press('perform');through(q);
   for(let i=0;i<500 && q.get('stage').dataset.guide==='show';i++)q.frame();
-  q.frames(490);
-  assert.ok(trace(q.frame).some(([op,t])=>op==='fillText' && t===W.bird.start));
+  q.frames(210);
+  assert.ok(trace(q.frame).some(([op,t])=>op==='fillText' && [W.bird.left,W.bird.right].some(d=>t===W.bird.slide(d))));
   assert.ok(q.get('showFlight').hidden);
-  q.frames(720);
+  q.frames(100);
   assert.ok(!q.get('showFlight').hidden);
   q.press('showFlight');q.frame();
   assert.equal(q.get('stage').dataset.guide,'show');
-  q.frames(1150);through(q);
+  q.frames(900);through(q);
   assert.equal(q.get('stage').dataset.scene,'card');
   assert.equal(q.get('go').textContent,W.goHome);
   assert.ok(!q.get('retry').hidden && !q.get('receipt').hidden);
   assert.equal(q.state().result.passed,false);
   assert.equal(q.state().result.tip,'stalled');
+  assert.ok(q.state().run.change.liveEchoes>=1);
+  assert.equal(q.get('retry').textContent,'Fly it again');
+  assert.equal(q.get('practise').textContent,'Practise that bit');
+  q.press('practise');q.frame();
+  assert.equal(q.get('loop').dataset.drill,'yes');
+  q.press('stopLoop');q.frame();
   q.press('go');through(q);
   assert.equal(q.get('stage').dataset.scene,'house');
+  assert.equal(q.get('playNext').textContent,W.acts[1]);
+  const sky=q.state().run.set.sky;
+  q.press('playNext');through(q);
+  assert.notEqual(q.state().run.set.sky,sky);
+  const back=await load(saved);
+  back.frames(10);through(back);
+  assert.equal(back.get('playNext').textContent,W.acts[0]);
+  assert.equal(back.get('climb').dataset.catching,'yes');
+  for(let i=0;i<100 && back.get('climb').dataset.catching==='yes';i++){
+    assert.ok(!back.get('climb').hidden);
+    back.frames(60);through(back);
+  }
+  assert.ok(!back.get('climb').dataset.catching);
   console.log('PASS Nan, short press, three marks, Nell, rings, Parts, bird hint, ghost, timeout, receipt and exit');
 }
 try{

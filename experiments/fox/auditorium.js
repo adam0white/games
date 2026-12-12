@@ -80,6 +80,7 @@ export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home') {
     troupe:box(cx-strip/2,topOfStrip,strip,Math.max(44,end-topOfStrip-46)),
     places:box(cx-strip/2,end+2,strip,b-end-108),
     notice:box(side,b-105,w-2*side,46),
+    climb:box(cx-89,y+2,178,34),
     playNext:box(cx-primary/2,b-56,primary,54),
     room:box(Math.max(side,cx-310),end+2,Math.min(620,w-2*side),b-end-2)};
 }

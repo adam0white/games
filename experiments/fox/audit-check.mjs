@@ -27,11 +27,16 @@ function name(action,label){
 // as well as checking the verb shared by all entrances to that action.
 function checkAction(id,label,el) {
   label=label.replace(/#(?:K|M|B|T)\b/g,'#');
+  if(['begin','retry','retake','perform','playNext','go','againTake','nextAction'].includes(id)){
+    if(label===W.acts[1])return name('fly',label);
+    if(label===W.acts[0])return name('retry',label);
+  }
   if(['retry','retake'].includes(id) || id==='go'&&label===W.again || id==='nextAction'&&el.dataset.action==='actAgain')return name('retry',label);
   if(['dismiss','close','shutShop'].includes(id))return name('close',label);
   if(id==='go' && label.startsWith('Show '))return name('teach',label.split(' ')[0]);
   if(id==='exitScene' && label===W.backArrow)return name('back to title',label);
   if((id==='go'||id==='exitScene') && label===W.backStage)return name('return',label);
+  if(id==='auto' && /^(Pause |Resume |Win )/.test(label))return name(label.split(' ')[0]+' auto',label);
   if(id==='nextAction')return name(el.dataset.action,label);
   if(id==='stretch')return name('moreSkill',label);
   if(id==='encore'||id==='playNext'&&el.dataset.target==='encore')return name('preview bow',label);

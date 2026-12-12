@@ -19,12 +19,20 @@ assert.ok(visits.length===2 && visits.every(n=>Number.isInteger(n)&&n>=1) && vis
 assert.ok(seeds.every(Number.isSafeInteger));
 const quality={newcomer:.73,strong:.90,expert:.95,clumsy:.6};
 // Archived observations, never re-simulate an old rule set using today's rules.
-// c24a8b3b · 0.15.0 pace.mjs --check, seed 173. Keep the older .95 sweep separate.
+// 0.16.0 NOTES.md measured routes, seed 173. Retain the older .95 sweep separately.
 const baseline={
-  stock:[6,15,22.5,324,11],active:[6,15,22.5,360.5,13],teacher:[6,16.5,27.5,360.5,13],
-  buyer:[6,15,22.5,373.5,13],early:[6,15,22.5,380.5,13],late:[9,18,26.5,353.5,12],
-  grinder:[6,11,20.5,412.5,14],newcomer:[6,15,22.5,381.5,13],strong:[6,15,22.5,342,12],
-  expert:[5.5,12.5,25,298.5,10],clumsy:[6.5,15.5,22.5,419,14],idle:['—','—','—','—','—']
+  stock:[7,16,25,333.5,12],
+  active:[7,16,25,363.5,13],
+  teacher:[7,17.5,30,363.5,13],
+  buyer:[7,16,25,370.5,13],
+  early:[7,16,25,383.5,13],
+  late:[8.5,20,30,363.5,13],
+  grinder:[7,12,20.5,418.5,14],
+  newcomer:[7,16,22.5,379.5,13],
+  strong:[7,16,25,345.5,12],
+  expert:[6.5,15.5,22.5,299,10],
+  clumsy:[7.5,16.5,27.5,418,14],
+  idle:['—','—','—','—','—']
 };
 const fastHands={stock:[5.5,12.5,25,181.5,7],strong:[5.5,12.5,25,204.5,7]};
 const aliases={'active-performer':'active','early-bower':'early','late-bower':'late','trick-grinder':'grinder','idle-only':'idle'};
@@ -185,6 +193,10 @@ function measure(seed,route) {
 }
 if(!csv)checkOpening();
 for (const seed of seeds)for (const route of policies)measure(seed,route);
+if(!Object.keys(flags).length){
+  const bow=route=>summary.find(row=>row[0]===route)[6];
+  assert.ok(bow('clumsy')-bow('strong')>baseline.clumsy[0]-baseline.strong[0],'first-bow gap must exceed 0.16.0');
+}
 if(levels.length && Math.max(...levels)>1.6*Math.min(...levels))no('route spread over 1.6');
 const idle=create(173);idle.kitchen=true;
 for(let i=0;i<5;i++)telling(idle,.73);
@@ -201,14 +213,14 @@ if(write){
   const token='<!-- pace:start -->', end='<!-- pace:end -->';
   const old=readFileSync(doc,'utf8');
   const generated=[token,'## Measured routes · '+revision,
-    'Seed '+seeds.join(', ')+'. '+visits.join(' × ')+' minutes daily. Minutes count active play. The default comparison uses 0.15.0 at c24a8b3b on the left and the current build on the right. Each job is shown as minute / day. The ending is signing Answer. An em dash means unreached.',
+    'Seed '+seeds.join(', ')+'. '+visits.join(' × ')+' minutes daily. Minutes count active play. The default comparison uses 0.16.0 on the left and the current build on the right. Each job is shown as minute / day. The ending is signing Answer. An em dash means unreached.',
     routeTable, '### Prices for the next six purchases',priceTable(), '### Production · sim.js, econ.js and take.js',
     equation(),
     '### log₁₀(company echoes/s) by active minute',
     table(['Route',5,10,20,30,60,120,180,240,'End','Live','Levels','Drops','Largest','Median back (s)','Free slots','>2×','Max pair'],logs),
     'Totals through Answer. Live counts paid work. Levels count manual and automatic purchases. Recovery is elapsed time to the next observed rate at or above each pre-reset rate, including absences. Medians exclude unrecovered drops. Free slots are unallocated 30-second planning intervals over eight seconds, distinct from page input gaps. CSV marks absences separately. Each show is compared with all earlier shows with identical job, seconds, streak and banked work. Counts are flagged shows. Raw changes over 2× are flagged even when the advertised company rate changed. Changes over 2× per quoted live second fail.',
     '### First available job',table(['Route',...names,'End'],jobs),
-    'Waiting after Nell takes over at .73, five complete tellings and no gear qualifies for a bow in '+wait+' seconds. Without the first hand the rate stays zero.',end].join('\n\n');
+    'Waiting after Nell takes over at .73, five complete tellings and no purchases qualifies for a bow in '+wait+' seconds. Without the first hand the rate stays zero.',end].join('\n\n');
   writeFileSync(doc,old.includes(token)?old.slice(0,old.indexOf(token))+generated+old.slice(old.indexOf(end)+end.length):generated+'\n\n'+old);
 }
 if(fails.length){console.error(fails);process.exitCode=1;}
@@ -243,6 +255,6 @@ function equation(){
     'Let S(x,k) = x/(x+k). Company R = T × G × A × (1 + 4S(bookings,5)) × [1 + .64ΣS(recordᵢ,55)(1 + .20S(Screen,4))] × ∏Fᵢ × spread × familiarity × (1 + .1 guest). Bookings and records saturate. Spread grows toward 2.5 after Answer. Familiarity falls toward .16 after Towns, softened by fresh variations.',
     'T is zero until the first helper. On the new route, before a bow, T = clamp(1.30 × audienceRamp, .18, 1.46). Later T is 1.46 until school, then 1. Old saves without a scored opening keep the original ramp in tempo(). G starts as 1.11ʷ 1.10ᶜ 1.08ˢ. At school G = [1 + converted + Σ powerᵢ (effectiveᵢ + lastingᵢ)(1 + .28 pupilsᵢ)] × 1.006^Σmax(0,levelᵢ−4). Powers are .45/.70/1. Effective levels above four count 40%. A is the rebuilding or stored applause factor, otherwise 1 + 2S(applause,3). The first six bows convert equipment. After touring at most 3× carries per pre-school bow. Add followers to G after multiplication. The first Tour and School each set followers to max(0, 1.18 × prior rate / fresh rate − 1). A starts at .70 and reaches 1 after receipts equal 160 s of the starting rate.',
     'F = (1 + .03f)[2^q + I(Moon) .14(max(0,q−.60)/.30)²]. Credited q = h + f(.92b−h)/7. For best b, h starts at .30b, approaches .70b exponentially (183.52 s) and approaches .90b in lessons. f counts up to three kept flourishes.',
-    'Live credits = U × difficulty × [min(seconds,300) × (4.45 + 2.65S(P,30)) + 48I(first streak)]. P = work × (1 + .15 level) × (1 + .1 specialty classes), with double Bird work and 4log₂(max(1,work)) for Bite. Hard pays 1.35×. U locks at curtain-up. During the first bow rebuild, divide by .72 to retain the original live audience. During a school rebuild use settled applause. Outside a rebuild, when a buyer is due within 78 seconds, use the higher of R and the simulated rate at 78 seconds. Never reprice at the end. Before school multiply R by carry × (1.08/1.11)^w (omit this ratio with followers) (1.13/1.10)^c (1.16/1.08)^s. On the new route before Tour replace T with 1.46 and apply the live audience in liveUnit(). The five lessons count towards that audience. Full shows with at least six units of work advance it, and the points from smaller shows can also build it up to .80. A second bow fills the same hall until Tour. During the first five shows the increment above 4× the previous live unit tapers towards a ceiling of 4.65×. Legacy saves without scored lessons keep their earlier first bow boost. After school multiply R by 1.02^c 1.05^s. A paid take or newly improved trick uses the closing unit without the first-bow boost × capped seconds × (2 + 2 quality).'
+    'Live credits = U × difficulty × [min(seconds,300) × (4.45 + 2.65S(P,30)) + 48I(first streak)]. P = work × (1 + .15 level) × (1 + .1 specialty classes), with double Bird work and 4log₂(max(1,work)) for Bite. Hard pays 1.35×. U locks at curtain-up. During the first bow rebuild, divide by .72 to retain the original live audience. During a school rebuild use settled applause. Outside a rebuild, when a buyer is due within 78 seconds, use the higher of R and the simulated rate at 78 seconds. Never reprice at the end. Before school multiply R by carry × (1.08/1.11)^w (omit this ratio with followers) (1.13/1.10)^c (1.16/1.08)^s. On the new route before Tour replace T with 1.46 and apply the live audience in liveUnit(). Two listeners start at the window. Lesson scores from 30 bring one guest, or two from 65 with at least four listeners. Lesson cap eight, nine at 90. Six more units of live work bring one more, up to twelve. The first bow guarantees .84 reach and uses live prop bases 1.08, 1.10 and 1.12 until the next bow or Tour. A second bow caps reach at .80 until Tour. Legacy saves without scored lessons keep their earlier first bow boost. After school multiply R by 1.02^c 1.05^s. A paid take or newly improved trick uses the closing unit without the first-bow boost × capped seconds × (2 + 2 quality).'
   ].join('\n\n');
 }

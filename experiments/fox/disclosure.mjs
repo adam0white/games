@@ -16,7 +16,7 @@ const guards = [
   ['counter',/\becho(?:es)?\b/i], ['thread',/\bthread\b/i],
   ['flow',/×|\/s\b|per second|\d[kK]\b/],
   ['production',/\b(production|bank)\b|play the windows/i], ['forecast',/\b(encore|applause)\b|take a bow/i],
-  ['hard',/hard windows|faster rings/i], ['auto',/pause (?:wicks|lights)|resume wicks/i], ['buyer',/auto (?:wicks|lights)/i],
+  ['hard',/hard windows|faster rings/i], ['auto',/pause (?:wicks|lights?)|resume (?:wicks|lights?)/i], ['buyer',/auto (?:wicks|lights?)/i],
   ['trick',/\btricks?\b/i], ['stars',/\bstars?\b|★/i],
   ['order',/order set/i], ['specialty',/specialty/i], ['tour',/\b(loft|square)\b/i],
   ['orders',/\b(?:standing )?orders?\b/i], ['tourChoice',/\b(tour|venues?|bookings?|loft|square)\b/i],
@@ -26,6 +26,9 @@ const guards = [
 ];
 function forbidden(page,met,reached) {
   let all=[...page.parts,...page.spoken].join('\n');
+  // The visible lesson equation is required from the first paid take.
+  // Keep all other multipliers and rates locked until flow.
+  all=all.replace(/^◎ \d+ × ☺ \d+ × ◆ \d+ = \d+ echoes$/gm,'echoes');
   if (met.includes('forecast')) all=all.replaceAll(W.newBird,'');
   if (met.includes('trick')) all=all.replaceAll(W.purpose.trick,'');
   return guards.filter(([key,re])=>(typeof key==='number' ? reached<key : !met.includes(key)) && re.test(all));
@@ -86,6 +89,7 @@ export async function disclosure(minutes=120, fast=false) {
     if (run && !get('paper').hidden && run.unlocked) assert.equal(new Set(run.unlocked).size,run.unlocked.length);
     if (t===0) {
       assert.ok(!get('begin').hidden && !get('title').hidden && get('paper').hidden && !get('theatre').inert);
+      assert.ok(forbidden({...page,spoken:['×2']},[],1).some(([key])=>key==='flow'));
       assert.deepEqual(early(['trick','school'],known),['trick','school']);
     }
     if (!get('card').hidden && t<54000) {

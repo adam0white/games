@@ -275,7 +275,8 @@ for(let n=1;n<=2;n++) {
     theatre.click('encore');through(theatre);theatre.frame();
   }
   const estimate=theatre.get('rates').textContent;
-  assert.ok(estimate.includes('Back in ~'+theatre.get('rates').dataset.recovery+' s'));
+  const recovery=+theatre.get('rates').dataset.recovery;
+  assert.ok(estimate.includes('by playing about '+recovery+' s'),estimate);
   assert.equal(theatre.get('quote').textContent.includes(W.newBird),n===1);
   theatre.click('reset');through(theatre);theatre.frame();
   const scene=theatre.get('bravo');

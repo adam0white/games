@@ -71,12 +71,12 @@ export function trade(canvas,id,q,motion) {
       c.fillStyle=colours[n];c.fill(new Path2D(paths[n]),'evenodd');c.restore();
     }else if(key==='helpers')portrait(c,x,43,16,0,.9);
     else {
-      paintSign(art,{props:'wicks',points:'open',takes:'reel'}[key]);
+      paintSign(art,{props:'wicks',show:'open',takes:'reel'}[key]);
       c.drawImage(art,x-18,24,36,36);
     }
   }
-  const lost=id==='open'?['points']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
-  const kept=['helpers','takes',...(id==='open'?['props']:[])];
+  const lost=id==='open'?['show']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
+  const kept=['helpers','takes',...(id==='open'?['props','records']:[])];
   function draw(u) {
     if(canvas.dataset.stamp!==stamp)return;
     c.clearRect(0,0,w,234);
@@ -84,7 +84,7 @@ export function trade(canvas,id,q,motion) {
     for(const [i,keys] of [lost,kept].entries()){
       const left=i?split:0,width=i?320-split:split;
       c.fillStyle=i?'#27504b':'#682937';c.fillRect(left+2,0,width-4,83);
-      label(W.plot[i],left+width/2,17,i?'#bfffee':'#ffd9ba');
+      label(!i && id==='open'?W.restartShow:W.plot[i],left+width/2,17,i?'#bfffee':'#ffd9ba');
       keys.forEach((key,j)=>{
         const x=left+width*(j+.5)/keys.length;
         icon(key,x);
@@ -97,10 +97,10 @@ export function trade(canvas,id,q,motion) {
       const x=54+i*106,height=54*rate/max*u;
       c.fillStyle=['#ffda81','#ff937f','#87e5cf'][i];c.fillRect(x-31,164-height,62,height);
       label((rate>=10000?short(rate):rate.toFixed(2))+'/s',x,159-height);
-      label(i===1 && rate>=rates[0]?W.chart[1]:W.plot[i+2],x,180);
+      label(W.chart[i],x,180,undefined,13);
     }
-    label(W.afterProps,160,201,'#9de8d5',13,300);
-    label(q.after>q.before?W.ahead:W.plot[5]+' '+time(q.play)+'   ·   '+W.plot[6]+' '+time(q.wait),160,225,'#ffeac2',14,310);
+    label(q.after>q.before?'':W.afterProps,160,201,'#9de8d5',13,300);
+    label(q.after>q.before?W.ahead:W.recovery(q.play,q.wait),160,225,'#ffeac2',14,310);
   }
   draw(1);
   if(motion==='full' && canvas.getBoundingClientRect && canvas.dataset.shown!==id) {
@@ -111,4 +111,3 @@ export function trade(canvas,id,q,motion) {
     requestAnimationFrame(frame);
   }
 }
-const time=n=>n==null?W.overHour:W.duration(n);

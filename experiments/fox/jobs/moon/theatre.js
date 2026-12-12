@@ -4,7 +4,7 @@ import { kitchenMarks, windowFaces, pressMoon } from '../../kitchen.js';
 import { windowAt, clamp, correction, wind, flame, echoedAt, IMPACT, HANDOFF, REVEAL } from './lesson.js';
 import { sprite, oval, line, star, random } from '../../cast/paper.js';
 import { chalk, marks, stream, review, compare, ghost, count, swing, fist, introduce, strike, knockers } from './marks.js';
-import { candle, cloth, windowScene } from '../../cast/room.js';
+import { candle, cloth, windowScene, face } from '../../cast/room.js';
 
 const tau = 2 * Math.PI;
 const ease = x => clamp(x) ** 2 * (3 - 2 * clamp(x));
@@ -182,6 +182,13 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   const { time, marker } = p, gripY = .81 * h;
   const contact = p.performing || p.review;
   if (title && g.simple) return;
+  if(g.debut && !title){
+    const size=Math.min(w*.102,h*.074);
+    const x=p.leftHand ? size*1.6 : w-size*1.6;
+    const y=h*.6+(reduced?0:Math.sin(time*3)*size*.06);
+    line(c,x,y+size,x,h,ink,size*1.9);
+    face(c,x,y,size,12,time,false);
+  }
   if (!title && !g.copy && g.phase === 'hold' && g.step) strike(c,g,w,h,r,reduced);
   if(!title && !g.copy && !g.proud && g.step && g.set.tale && (p.performing || g.phase==='drop' && g.t<=IMPACT))knockers(c,g,p,w,h,r,reduced);
   if (!title && g.eyes) {
@@ -197,6 +204,18 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   }
   if (!title && !p.review && g.motion!==0 && p.performing) breeze(c,p,w,h,r,reduced);
   if (!title && (!g.guide || g.set.tale) && !(g.motion<3 && !g.set.tale)) expression(c,p,g,w,h,r,reduced);
+  if(!title && g.phase==='hold' && g.set.tale && !g.copy && !g.example && !g.proud && g.t>=g.set.first){
+    const near=Math.abs(p.drift)<.14;
+    const side=p.mx>w*.5 ? -1 : 1;
+    const x=clamp(p.mx+side*(1.7*r+49),52,w-52);
+    const y=p.height-1.04*r;
+    c.save();
+    c.fillStyle=near?'#19564f':'#421b29';
+    c.fillRect(x-48,y-12,96,24);
+    c.fillStyle='#fff4c1';c.textAlign='center';c.textBaseline='middle';c.font='bold 15px Georgia';
+    c.fillText(near?W.slider:p.drift>0?W.left:W.right,x,y,90);
+    c.restore();
+  }
   if (g.simple) {
     kitchenMarks(c,g,p,w,h,r,reduced);
     if (p.performing && !g.copy && g.phase === 'hold') {
@@ -401,7 +420,7 @@ export function theatre(lit) {
       const faceY = h * 0.527 + rock * r;
       const childScale = Math.min(1.84, w / r * 0.077);
       if (p.swing && !g.copy) fist(c, p, w, h, r, reduced);
-      if (!(g.motion < 3) || g.set.tale) {
+      if (!g.debut && (!(g.motion < 3) || g.set.tale)) {
       line(c, edge + side * r * 0.48, faceY + childScale * 2 * r, edge, h, '#180f16', childScale * r * 1.65);
       c.save();
       c.translate(edge, faceY);

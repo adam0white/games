@@ -39,6 +39,14 @@ export function train(p,lag=36,confused=false) {
 }
 export async function trainingCheck() {
   const rows=[];
+  for(const [w,h] of [[320,568],[390,844],[414,725],[1222,883],[1280,720]]){
+    const p=await page(w,h);
+    p.click('begin');p.frame();
+    train(p,6);
+    const score=parseInt(p.get('verdict').textContent,10);
+    assert.ok(score>=85);
+    console.log('PASS visible ring and third-knock release',w,h,score);
+  }
   for (const confused of [false,true]) for(const [w,h] of [[320,568],[1222,883]]) {
     const p=await page(w,h);
     p.click('begin'); p.frame();

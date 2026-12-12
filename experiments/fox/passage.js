@@ -21,8 +21,8 @@ export function passage(job,options) {
     if(g.last?.ok===false) error=Math.max(error,4+Math.abs(g.last.error??0));
     if(error>worst) {worst=error;at=tape.length-1;}
   }
-  function excerpt() {
-    const from=Math.min(Math.max(0,at-195),Math.max(0,tape.length-300));
+  function excerpt(focus=at) {
+    const from=Math.min(Math.max(0,focus-195),Math.max(0,tape.length-300));
     const build=()=>job.create(options);
     const base=build();
     for(let i=0;i<from;i++) base.step(tape[i]);

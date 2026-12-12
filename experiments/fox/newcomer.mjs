@@ -266,16 +266,16 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if(run.unlocked.includes('counter')) times.counter ??= t;
       if(run.unlocked.includes('offer')) times.offer ??= t;
     }
-    if (visible('slower') && profile.captions) { scores.push([1,parseInt(get('verdict').textContent),false,t]); return tap('slower'); }
-    const score = parseInt(get('verdict').textContent);
+    if (visible('slower') && profile.captions) { scores.push([1,Number(get('verdict').textContent.match(/\d+/)?.[0]),false,t]); return tap('slower'); }
+    const score = Number(get('verdict').textContent.match(/\d+/)?.[0]);
     log(run.job, mode, score, passed);
     if (run.job === 4 && passed) times['lamp_' + mode] ??= t;
     if (visible('receipt') && run.unlocked.includes('waiting') && run.change?.waiting !== undefined && mode !== 'learn' && run.change.before) {
       const r=run.change;
       assert.ok(Math.abs(r.helperEchoes-r.waiting)<1.000001 && Math.abs(r.liveEchoes-r.burst)<1.000001);
-      assert.equal(get('receipt').textContent,W.earnedBy(compact(r.liveEchoes),compact(r.helperEchoes)));
+      assert.equal(get('receipt').textContent,W.earnedBy(r.liveEchoes,r.helperEchoes));
       if (mode === 'take' && run.job === 1 && run.change.factor > run.change.oldFactor) {
-        assert.ok(get('change').textContent.includes(run.change.oldFactor.toFixed(2)));
+        assert.equal(get('change').textContent,W.newRate(run.change.oldFactor,run.change.factor));
         improved = true;
       }
     }
@@ -552,7 +552,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.16.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.17.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

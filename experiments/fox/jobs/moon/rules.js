@@ -72,7 +72,7 @@ function scene(spec, i, pace, seed, copy = false, repeatAnchor = -1) {
   const rng = mulberry32((spec.seed + spec.n * 47) ^ Math.imul(i + 1, 817));
   const trick = spec.motion === 'trick';
   const beat = trick ? 48 : spec.cue === 'offbeat' ? 44 + (i % 3) * 8 : set.knocks[1] - set.first;
-  set.first = trick ? 1104 : spec.passages===3 ? 1392 : set.first;
+  set.first = trick ? (spec.quick?552:1104) : spec.passages===3 ? 1392 : set.first;
   set.knocks = [set.first, set.first + beat, set.first + beat * 2];
   set.third = set.knocks[2];
   let last = 0;
@@ -83,12 +83,12 @@ function scene(spec, i, pace, seed, copy = false, repeatAnchor = -1) {
     const turn = spec.passages===3 && !spec.hard && spec.motion==='backwash';
     const gap = double ? 38 : Math.max(turn ? 80 : 0,spec.gap) + (pace === 'gentler' ? 16 : 0);
     const at = trick
-      ? [45, 201, 350, 521, 630, 793, 955][k]
+      ? (spec.quick?[16,96,178,260,342,424,506]:[45,201,350,521,630,793,955])[k]
       : [60, 254, 469, 684, 845, 1060, 1270][k] + Math.round((rng() - 0.5) * 26);
     g.at = at + (copy && (k < repeatAnchor - 2 || k > repeatAnchor) ? (k % 2 ? -7 : 8) : 0);
     g.size =
       Math.sign(g.size) * (rng() < 0.47 ? -1 : 1) * Math.min(2.48, Math.abs(g.size) * spec.wind * 0.82);
-    g.rise = trick ? 44 : Math.min(g.rise, 57);
+    g.rise = trick ? (spec.quick?33:44) : Math.min(g.rise, 57);
     g.peak = g.at + g.rise;
     g.fade = k === 6 ? Infinity : g.peak + (trick ? 21 : 37);
     g.fall = k === 6 ? Infinity : g.fade + 48;
@@ -227,7 +227,7 @@ export function create({
   const prod = mode === 'production',
     trick = mode === 'trick',
     learn = mode === 'learn';
-  const spec = prod ? set || sets(seed, 1) : trick ? { ...sets(seed, 10), motion: 'trick', gap: 67 } : mode==='take' && set?.tale ? (checkpoint ? set : {...set,short:true}) : null;
+  const spec = prod ? set || sets(seed, 1) : trick ? { ...sets(seed, 10), motion: 'trick', gap: 67, ...(!checkpoint||checkpoint.set?.quick?{quick:true}:{}) } : mode==='take' && set?.tale ? (checkpoint ? set : {...set,short:true}) : null;
   const g = L.create(pace, seed);
   if (learn && practice) L.lesson(g, 1, pace);
   let index = 0,

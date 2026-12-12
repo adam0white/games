@@ -16,7 +16,7 @@ export function arrangeFloor(get,open,era) {
     const el=get(id);
     for(const [key,n] of Object.entries({x,y,w,h})) el.style.setProperty('--floor-'+key,n+'px');
   }
-  for(const id of ['ledger','stage','settings','saved','playNext','landmark','places','leftWing','rightWing']) place(id,plan[id]);
+  for(const id of ['ledger','climb','stage','settings','saved','playNext','landmark','places','leftWing','rightWing']) place(id,plan[id]);
   for(const id of ['wicks','cloth','seats']) {
     place(id,hitBox(plan,id));
   }
