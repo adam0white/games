@@ -96,7 +96,7 @@ function playPassage(p, requireQuote) {
   p.click('seats');
   assert.equal(p.get('seats').dataset.selected, 'yes');
   assert.match(text('story'), /more · Follow the rings/);
-  assert.match(text('retake'), /93 → 97\s+×0\.11 more/);
+  assert.match(p.get('retake').dataset.estimate, /93 → 97\s+×0\.11 more/);
   assert.equal((moonFactor(97) - moonFactor(93)).toFixed(2), '0.11');
   assert.ok(moonFactor(100) - moonFactor(95) > moonFactor(95) - moonFactor(90));
   p.click('challenge');
@@ -144,10 +144,12 @@ function playPassage(p, requireQuote) {
   through(p); p.click('begin'); through(p);
   p.frames(600);
   assert.equal(takes, 1, 'unchanged recording written once');
+  p.click('settings');assert.ok(p.get('saveState').textContent);p.click('back');
   const prior = p.store.get(p.key), file = JSON.parse(prior).run.library[1];
   assert.ok(file.startsWith('fox:take:v1:'));
   assert.deepEqual(JSON.parse(p.store.get(file)), take);
-  assert.ok(!p.get('saved').hidden);
+  assert.ok(p.get('saved').hidden);
+
   localStorage.setItem = (k,v) => { if (k === p.key) throw Error('quota'); write(k,v); };
   p.click('retake');
   p.event('down',199);
@@ -238,8 +240,7 @@ function playPassage(p, requireQuote) {
   p.frames(180);
   document.hidden = false;
   document.fire('visibilitychange');
-  assert.ok(!p.get('since').hidden);
-  p.click('resume');
+  assert.ok(p.get('since').hidden && p.get('inspection').hidden);
   assert.ok(!p.get('countIn').hidden);
   assert.equal(p.get('countIn').textContent, '3');
   p.frame();

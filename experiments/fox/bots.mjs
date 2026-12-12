@@ -1,6 +1,6 @@
 import { learn as teach } from './take.js';
 import { performances } from './week-hands.mjs';
-import { create, step, offline, awayLimit, act, view, enrol, telling, liveUnit } from './sim.js';
+import { invitations, create, step, offline, awayLimit, act, view, enrol, telling, liveUnit } from './sim.js';
 import { checkJob } from './contract.mjs';
 import { companySize, roster } from './test-roster.mjs';
 import { report as novice, openingRuns,criticRun } from './newcomer.mjs';
@@ -166,7 +166,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         const trick = grind ? 1 : s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
         const studyTime = kitchen && next===1 ? (q>.9 ? 150 : q<.7 ? 210 : 180) : measured(next) && next <= s.job ? slots(real(next).study) :
           next <= 4 ? 60 * learn[next - 1] : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
-        const learning = next <= s.job && (next <= 4 || rotation++ % 3 === 0);
+        const learning = (next!==7||invitations(s)===8) && next <= s.job && (next <= 4 || rotation++ % 3 === 0);
         const list = s.jobs.filter((j) => j.take && j.job !== omit);
         const live = !lesson && !learning && !trick && remaining >= 120 && list.length;
         const j = live && list[fixed ? 0 : sequence++ % list.length];

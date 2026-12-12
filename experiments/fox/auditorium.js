@@ -11,7 +11,7 @@ const unlocks = ['forecast','tourChoice','class','open'];
 export function bill(v, run, installed, hard=false) {
   const has = k => run.unlocked.includes(k);
   const front = run.job, ready = Math.min(installed,v.completed+1,v.job);
-  const next = ready>v.completed && has(jobs[ready-1].id);
+  const next = ready>v.completed && has(jobs[ready-1].id) && v.jobs[ready-1].playable;
   const pupils = has('pupils') && run.assignments.filter(Boolean).length<v.apprentices;
   // A new role outranks repeat income. Within a layer favour a reward
   // at its best return per minute. Never light a repeat that opens nothing
@@ -57,17 +57,15 @@ export function wings(v,run,era=eraFor(v)) {
 }
 export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home') {
   const y = top+46, b = h-bottom, cx=w/2;
-  const lower=era!=='home' && !open;
-  const height = open ? Math.ceil(.45*h) : lower?
-    Math.min(b-y-214,Math.ceil(h*({tour:.50,school:1/3,late:.235}[era]))):b-y-62;
+  const height=Math.min(Math.ceil(h*.5),b-y-216);
   const tagW=Math.min(w>=600?116:92,Math.floor((w-2*side)/3)-4);
   const lamp=Math.max(side+tagW/2,.104*w), seats=Math.max(side+tagW/2,.145*w);
-  const deck = Math.min(height-49,Math.round(height*(open?.68:.605))), foot=y+deck;
+  const deck = height-58, foot=y+deck;
   const box=(x,y,w,h)=>({x:Math.round(x),y:Math.round(y),w:Math.floor(w),h:Math.floor(h)});
-  const tag=x=>box(x-tagW/2,foot+3,tagW,44);
+  const tag=x=>box(x-tagW/2,foot+2,tagW,54);
   const strip=Math.min(490,w-2*side);
   const primary=Math.min(320,w-2*side-14);
-  const end=lower?b-62:y+height, topOfStrip=lower?end-96:foot+52;
+  const end=y+height, topOfStrip=end+2;
   const wingW=(Math.min(620,w-2*side)-6)/2, start=y+height+3;
   const placeW=Math.max(102,w*.12);
   return {deck,era,
@@ -79,7 +77,8 @@ export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home') {
     wicks:tag(lamp),cloth:tag(cx),seats:tag(w-seats),
     landmark:box(Math.max(side,.125*w-placeW/2),y+3,placeW,Math.max(44,Math.min(116,height*.3))),
     troupe:box(cx-strip/2,topOfStrip,strip,Math.max(44,end-topOfStrip-46)),
-    notice:box(side,end-44,w-2*side,44),
+    places:box(cx-strip/2,end+2,strip,b-end-108),
+    notice:box(side,b-105,w-2*side,46),
     playNext:box(cx-primary/2,b-56,primary,54),
     room:box(Math.max(side,cx-310),end+2,Math.min(620,w-2*side),b-end-2)};
 }
@@ -108,7 +107,12 @@ export function portrait(c,x,y,r,n,skill) {
   oval(c,0,-1,9,8,['#ffce8d','#d88d55','#ebad76'][n%3]);
   cut(c,n%2?'M-10 -9L10 -11L11 -3L5 -8L-3 -4Z':'M-10 -6L-6 -2L-3 -7L2 -4L7 -8L10 -4L7 -11L-6 -11Z',hair);
   for(const a of [-3,3]) oval(c,a,-1,1.1,1.8,ink);
-  line(c,-1,3,1,3,red,1.25);
+  for(const k of [-1,1]){
+    oval(c,6*k,2,1.9,1.1,'#e77556');
+    oval(c,3*k-.2,-1.5,.54,.54,warm);
+    line(c,2*k,-3.9,5*k,-4.7,ink,.9);
+  }
+  cut(c,'M-3 2.5Q0 3.6 3 2.5Q0 8 -3 2.5Z',red);
   c.restore();
 }
 
@@ -128,7 +132,24 @@ export function paintSign(canvas,id,lit=false) {
     g.addColorStop(0,'#fff0a4cf');g.addColorStop(1,'#ffae3600');
     oval(c,0,0,32,32,g);
   }
-  if(id==='encore') {
+  if(id==='wicks') {
+    cut(c,'M-17 22H17L11 14V-9H-11V14Z','#d8693a',gold,2);
+    cut(c,'M-10 -7Q-22 -17 2 -30Q-3 -21 10 -17Q14 -10 5 -6Z',warm,ink,2);
+    line(c,-6,-3,-6,12,warm,3);
+  } else if(id==='cloth' || id==='parts') {
+    cut(c,'M-23 -19L23 -21V19L-23 21Z',warm,ink,2);
+    line(c,-27,-21,27,-23,gold,4);line(c,-27,22,27,20,gold,4);
+    cut(c,'M-10 13L-15 -11L-5 -6L8 -5L16 -14L9 9L0 15Z',id==='parts'?red:ink);
+    for(const x of [-6,6])oval(c,x,1,1.7,2,warm);
+  } else if(id==='seats') {
+    for(const y of [-15,6]) {
+      for(const x of [-17,17])line(c,x,y,x,y+15,red,5);
+      cut(c,'M-24 '+y+'h48v8h-48Z','#d97942',warm,2);
+    }
+  } else if(id==='speed') {
+    for(const r of [24,14,5]) {c.beginPath();c.arc(4,0,r,0,Math.PI*2);c.strokeStyle=gold;c.lineWidth=3;c.stroke();}
+    for(const y of [-8,0,8])line(c,-31,y,-10,y,warm,3);
+  } else if(id==='encore') {
     for(let i=0;i<2;i++)line(c,i*3-2,-33,i*3-2,3,i?warm:'#af592b',3);
     cut(c,'M0 -2 Q-11 7 -12 22 Q-6 26 0 23 L5 25 L13 22 Q11 7 0 -2Z',gold,ink,1.4);
     for(const x of [-6,0,6]) line(c,0,6,x,22,'#b05326',1.3);
@@ -256,4 +277,23 @@ export function paintWing(el,v,front,side,height) {
       c.restore();
     }
   }
+}
+
+// Silhouettes at the left of the main action follow the subject of the job.
+export function actSign(canvas,n) {
+  canvas.width=canvas.height=96;
+  const c=canvas.getContext('2d');
+  c.setTransform(2,0,0,2,48,48);
+  oval(c,0,0,22,22,ink);
+  if(n===0||n===8) {oval(c,0,-2,13,13,warm);oval(c,-5,-5,4,4,gold);line(c,0,12,0,20,gold,2);}
+  if(n===1)cut(c,'M-18 -4L-10 -1Q-12 -11 -8 -14L2 -6L16 -13Q16 -3 11 1L17 9L6 6Q-4 13 -11 3Z',warm);
+  if(n===2||n===8)cut(c,'M-17 -8L-8 -2L8 -2L16 -9L12 5L0 16L-12 6Z',n===8?red:gold);
+  if(n===3||n===5){
+    for(const x of n===3?[0]:[-11,0,11]){
+      line(c,x,0,x,15,gold,2);oval(c,x,-5,n===3?9:4,n===3?12:6,warm);
+    }
+  }
+  if(n===4)for(const [x,y] of [[0,-11],[-11,0],[11,0],[0,11]])star(c,x,y,7,warm);
+  if(n===6)for(const x of [-11,0,11]){oval(c,x,-5,5,5,warm);oval(c,x,6,6,6,gold);}
+  if(n===7)for(const x of [-8,8])cut(c,'M'+(x-7)+' 10v-14l7 -7l7 7v14Z',warm);
 }

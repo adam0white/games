@@ -14,6 +14,8 @@ import { words as W, captions } from './text.js';
 import { mount, mountC } from './view.js';
 
 await checkJob('street');
+const {init}=await import('../../cast/light3d.js');
+await init();
 assert.ok(table());
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const finish = (s, bot, stop = () => s.done()) => {

@@ -16,15 +16,16 @@ const seeds=(flags.seeds??'173').split(',').map(Number);
 const visits=(flags.visits??'3x10').split('x').map(Number);
 assert.ok(visits.length===2 && visits.every(n=>Number.isInteger(n)&&n>=1) && visits[0]*visits[1]<=1440);
 assert.ok(seeds.every(Number.isSafeInteger));
-const quality={newcomer:.73,strong:.90,clumsy:.6};
+const quality={newcomer:.73,strong:.90,expert:.95,clumsy:.6};
 // Archived observations, never re-simulate an old rule set using today's rules.
-// 0.12 consult table, supplemented by the pre-change hand sweep.
+// 0.13 NOTES seed 173 and the owner's pre-change .95 sweep.
 const baseline={
-  stock:[6,15,22.5,243,9],active:[6,15,22.5,563,19],teacher:[6.5,15.5,22.5,538.5,18],
-  buyer:[6,15,22.5,388.5,13],early:[6,15,22.5,588.5,20],late:[9,18,26.5,553,19],
-  grinder:[6,11,17.5,499,17],newcomer:[6,15,22.5,544,19],strong:[5.5,12.5,25,341.5,12],
-  clumsy:[6.5,15.5,22.5,632,22],idle:['—','—','—','—','—']
+  stock:[6,15,22.5,253.5,9],active:[6,15,22.5,293,10],teacher:[6,16.5,27.5,273,10],
+  buyer:[6,15,22.5,306,11],early:[6,15,22.5,368.5,13],late:[9,18,26.5,278.5,10],
+  grinder:[6,11,20.5,599,20],newcomer:[6,15,22.5,321,11],strong:[6,15,22.5,262,9],
+  expert:[5.5,12.5,25,204.5,7],clumsy:[6.5,15.5,22.5,400.5,14],idle:['—','—','—','—','—']
 };
+const fastHands={stock:[5.5,12.5,25,181.5,7],strong:baseline.expert};
 const aliases={'active-performer':'active','early-bower':'early','late-bower':'late','trick-grinder':'grinder','idle-only':'idle'};
 const policies=flags.policy?.split(',').map(id=>aliases[id]??id)??Object.keys(baseline);
 const names=['moon','bird','bite','lamp','call','street','answer','towns','night'];
@@ -120,7 +121,7 @@ function measure(seed,route) {
     audit(s);
     if(!finished && s.completed>=7){finished=true;points.end=logR(s);}
   };
-  const policy={route,schedule:[...visits,q],controls,stop:fast,
+  const policy={route:route==='expert'?'strong':route,schedule:[...visits,q],controls,stop:fast,
     gap(a,t,n){if(n>8){if(!finished)gaps++;print(...prefix,a/60,1+Math.floor(t/86400),t,'free slot','','','','','','','','',n);}},
     purchase(k,n,price,s){auditLevel(s,k);emit(s,'auto purchase',{time:time+s.work-work,item:k+' '+n,price});},
     reset(s,kind,from,job){reset(s,kind,from,job,time+s.work-work,true);},
@@ -158,7 +159,8 @@ function measure(seed,route) {
   const {first:f,unlock:u,signed,ended}=r;
   const d=signed[7]?.day;
   const after=[f.bird,f.bite,f.school,ended??'—',d??'—'];
-  summary.push([id,...baseline[route],...after]);
+  const prior=q===.95 && fastHands[route] ? fastHands[route] : baseline[route];
+  summary.push([id,...prior,...after]);
   logs.push([id,...samples.map(m=>points[m]??'—'),points.end??'—',Math.round(live),bought,losses,
     (100*falls).toFixed(2)+'%',recovered.sort((a,b)=>a-b)[Math.floor(recovered.length/2)]??'—',gaps,flagCount,maxPair.toFixed(1)]);
   jobs.push([id,...names.map((_,i)=>mile(u[i+1]?.minute,u[i+1]?.day)),mile(ended,d)]);
@@ -166,7 +168,7 @@ function measure(seed,route) {
   for(const [k,m] of Object.entries(f))print(...prefix,m,Math.max(1,Math.ceil(m/(visits[0]*visits[1]))),'','first '+k);
   if(ended)print(...prefix,ended,d,'','ending',7);
   if(!r.safe)no(id+' nonfinite');
-  if(route!=='grinder'){
+  {
     if(!(ended>=240 && ended<=480 && d>=7 && d<=14))no(id+' ending '+ended+' day '+d);
     if(!(f.bird>=4.8 && f.bird<=11.2 && f.bite>=10.2 && f.bite<=23.8 && f.school>=16.2 && f.school<=30))no(id+' opening '+after);
     if(route==='stock'){
@@ -237,8 +239,8 @@ function priceTable(){
 function equation(){
   return [
     'Let S(x,k) = x/(x+k). Company R = T × G × A × (1 + 4S(bookings,5)) × [1 + .64ΣS(recordᵢ,55)(1 + .20S(Screen,4))] × ∏Fᵢ × spread × familiarity × (1 + .1 guest). Bookings and records saturate. Spread grows toward 2.5 after Answer. Familiarity falls toward .16 after Towns, softened by fresh variations.',
-    'T is zero until the first helper, then 1/max(1.1, 8 − .4⌊lifetime⌋) until 19. It is .18 before live work or 300 earnings, then 1.46 until school, then 1. G starts as 1.11ʷ 1.10ᶜ 1.08ˢ. At school G = [1 + converted + Σ powerᵢ (effectiveᵢ + lastingᵢ)(1 + .28 pupilsᵢ)] × 1.006^Σmax(0,levelᵢ−4). Powers are .45/.70/1. Effective levels above four count 40%. A is the rebuilding or stored applause factor, otherwise 1 + 2S(applause,3). The first six bows convert equipment. After touring at most 3× carries per pre-school bow.',
+    'T is zero until the first helper, then 1/max(1.1, 8 − .4⌊lifetime⌋) until 19. It is .18 before live work or 300 earnings, then 1.46 until school, then 1. G starts as 1.11ʷ 1.10ᶜ 1.08ˢ. At school G = [1 + converted + Σ powerᵢ (effectiveᵢ + lastingᵢ)(1 + .28 pupilsᵢ)] × 1.006^Σmax(0,levelᵢ−4). Powers are .45/.70/1. Effective levels above four count 40%. A is the rebuilding or stored applause factor, otherwise 1 + 2S(applause,3). The first six bows convert equipment. After touring at most 3× carries per pre-school bow. Add followers to G after multiplication. The first Tour and School each set followers to max(0, 1.18 × prior rate / fresh rate − 1). A starts at .70 and reaches 1 after receipts equal 160 s of the starting rate.',
     'F = (1 + .03f)[2^q + I(Moon) .14(max(0,q−.60)/.30)²]. Credited q = h + f(.92b−h)/7. For best b, h starts at .30b, approaches .70b exponentially (183.52 s) and approaches .90b in lessons. f counts up to three kept flourishes.',
-    'Live credits = U × difficulty × [min(seconds,300) × (4.45 + 2.65S(P,30)) + 48I(first streak)]. P = work × (1 + .15 level) × (1 + .1 specialty classes), with double Bird work and 4log₂(max(1,work)) for Bite. Hard pays 1.35×. U locks at curtain-up. During the first bow rebuild, divide by .72 to retain the original live audience. During a school rebuild use settled applause. Outside a rebuild, when a buyer is due within 78 seconds, use the higher of R and the simulated rate at 78 seconds. Never reprice at the end. Before school multiply R by carry × (1.08/1.11)^w (1.13/1.10)^c (1.16/1.08)^s. Before bow replace T with 1.46 and multiply by 1.51. After school multiply R by 1.02^c 1.05^s. A paid take or newly improved trick uses the closing unit without the first-bow boost × capped seconds × (2 + 2 quality).'
+    'Live credits = U × difficulty × [min(seconds,300) × (4.45 + 2.65S(P,30)) + 48I(first streak)]. P = work × (1 + .15 level) × (1 + .1 specialty classes), with double Bird work and 4log₂(max(1,work)) for Bite. Hard pays 1.35×. U locks at curtain-up. During the first bow rebuild, divide by .72 to retain the original live audience. During a school rebuild use settled applause. Outside a rebuild, when a buyer is due within 78 seconds, use the higher of R and the simulated rate at 78 seconds. Never reprice at the end. Before school multiply R by carry × (1.08/1.11)^w (omit this ratio with followers) (1.13/1.10)^c (1.16/1.08)^s. Before bow replace T with 1.46 and multiply by 1.51. After school multiply R by 1.02^c 1.05^s. A paid take or newly improved trick uses the closing unit without the first-bow boost × capped seconds × (2 + 2 quality).'
   ].join('\n\n');
 }

@@ -6,11 +6,12 @@ import {readPage} from './attention.mjs';
 import {watch} from './harness.mjs';
 import {floorPlan, bill, hitBox, eraFor, wings} from './auditorium.js';
 import {words as W} from './text.js';
-import {view,act,step,resetQuote} from './sim.js';
+import {view,act,step,resetQuote,restore} from './sim.js';
 import {list} from './test-roster.mjs';
 import {newcomer,ordinary,strong,critic} from './newcomer.mjs';
 
 const sizes=[[320,568],[390,844],[414,725],[1222,883],[1280,720]];
+const places=['troupe','nell','classroom','speed','spools','brass','encore','tour','school','open'];
 const names=['wicks','cloth','seats'];
 const slots=['wickPrice','clothPrice','seatPrice'];
 const notices=['bravo','banner','flourish','sale','alert'];
@@ -36,12 +37,17 @@ export function budget(){
     const key=era+buttons.join()+JSON.stringify(labels);
     if(seen.has(key))return;
     seen.add(key);
-    assert.ok(buttons.length<=(advanced?9:7),buttons.join(' '));
-    assert.ok(total<=(advanced?30:22),total+' words '+JSON.stringify(labels));
+    assert.ok(buttons.length<=16,buttons.join(' '));
+    assert.ok(total<=(advanced?42:34),total+' words '+JSON.stringify(labels));
     for(const row of rows){
       const {w,h}=row,p=floorPlan(w,h,false,8,8,6,era);
       assert.ok(p.stage.h>=({home:.45,tour:.5,school:1/3,late:.23}[era])*h && floorPlan(w,h,true).stage.h>=.45*h);
-      const rects={ledger:p.ledger,saved:p.saved};
+      const rects={ledger:p.ledger};
+      assert.deepEqual(p.stage,floorPlan(w,h,true,8,8,6,era).stage);
+      const cells=buttons.filter(id=>places.includes(id));
+      const cols=Math.min(5,Math.max(3,cells.length)),rows=Math.ceil(cells.length/5);
+      const cw=(p.places.w+3)/cols,ch=Math.min(84,(p.places.h+3)/rows);
+      cells.forEach((id,i)=>p[id]={x:p.places.x+(i%cols)*cw,y:p.places.y+Math.floor(i/cols)*ch,w:cw-3,h:ch-3});
       for(const id of buttons){
         const r=notices.includes(id)?p.notice:hitBox(p,id);
         assert.ok(r && r.w>=44 && r.h>=44,id+' touch');
@@ -55,7 +61,7 @@ export function budget(){
           names.includes(id)?Math.min(15,Math.max(13,w*.0345)):
           id.endsWith('Wing')?Math.min(18,Math.max(13,w*.032)):13;
         row.minFont=Math.min(row.minFont,em);
-        const space=r.w-(names.includes(id)?39:id==='landmark'?14:0);
+        const space=r.w-(names.includes(id)?22:id==='landmark'?14:0);
         const lines=notices.includes(id)?2:t.split('\n').length;
         const span=notices.includes(id)?width(t,em)/2:Math.max(...t.split('\n').map(line=>width(line,em)));
         assert.ok(em>=13 && span<=space && em*1.2*lines<=r.h,id+' '+t+' @ '+w);
@@ -73,9 +79,12 @@ export function budget(){
     for(const id of ['saved','ledger','playNext','leftWing','rightWing',...notices])if(!get(id).hidden)
       labels[id]=get(id==='banner'?'bannerText':id).textContent;
     if(!get('landmark').hidden)labels.landmark=get('badge').textContent;
-    labels.troupe=get('companyName').textContent;
-    names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get(slots[i]).textContent;});
-    assert.equal(page.words,Object.values(labels).reduce((n,t)=>n+words(t),0),page.parts.join('|'));
+    for(const id of places) if(page.buttons.includes(id)){
+      const key={spools:'rollName',brass:'starName',troupe:'companyName'}[id];
+      labels[id]=key?get(key).textContent:get(id).children[1].textContent;
+    }
+    names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get('prop'+i).textContent+'\n'+get(slots[i]).textContent;});
+    assert.equal(page.words,Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent),0),page.parts.join('|'));
     measure(page.buttons,labels,page.words,get('theatre').dataset.era);
   }
   const unlocked=['flow','forecast','tourChoice','class','open','pupils','wick','cloth','seats','opening',...list];
@@ -90,10 +99,11 @@ export function budget(){
       weeks++;
       reached.add(job);
       const model=bill(v,{unlocked,job,assignments:Array(s.apprentices-v.unplaced).fill(true)},9);
-      const labels={ledger:model.balance,saved:W.savedTick,troupe:W.company,playNext:model.label,...model.prices};
-      if(model.place)labels.landmark=W.badges(model.place.gain,model.place.id);
-      wings(v,{job,unlocked}).forEach((t,i)=>labels[i?'rightWing':'leftWing']=t);
-      measure(['settings',...Object.keys(labels).slice(2)],labels,Object.values(labels).reduce((n,t)=>n+words(t),0),eraFor(v));
+      const labels={ledger:model.balance,troupe:W.company,playNext:model.target==='perform'?W.acts[job-1]:model.label,
+        nell:W.helpers[job-1],brass:W.tricks,spools:W.takes,speed:W.signNames.speed,classroom:W.signNames.classroom,
+        encore:W.encore,tour:W.tour,school:W.school,open:W.signNames.open};
+      for(const id of names)labels[id]=W[id]+'\n'+model.prices[id];
+      measure(['settings',...Object.keys(labels).slice(1)],labels,Object.values(labels).reduce((n,t)=>n+words(t),0),eraFor(v));
     }
   }
   function report(){
@@ -118,6 +128,10 @@ export function recoveries(){
   return {record,probe(before,after){
     const layer=['encores','tours','schools'].find(k=>after[k]>before[k])??'open';
     if(record[layer])return;
+    const resumed=restore(structuredClone(after));
+    for(const k of ['followers','founding','rebuild','encores','tours','schools','job'])
+      assert.deepEqual(resumed[k],after[k],layer+' reload '+k);
+    assert.equal(view(resumed).perSecond,view(after).perSecond,layer+' rate on reload');
     const s=structuredClone(after);
     s.orders={};s.auto={};
     // The harness reads the last checkpoint. Advance it to the click.
@@ -136,6 +150,11 @@ export function recoveries(){
     const job=layer==='open'?after.jobs.find(j=>j.rehearsal.openings>before.jobs[j.job-1].rehearsal.openings).job:before.focus;
     const ticket=resetQuote(before,layer==='open'?layer:layer.slice(0,-1),job);
     assert.ok(Math.abs(ticket.after-to)<1e-7,JSON.stringify({ticket,to,layer}));
+    if(layer==='tours'||layer==='schools'){
+      assert.ok(ticket.play!=null && ticket.play<(layer==='tours'?240:600),JSON.stringify(ticket));
+      assert.ok(ticket.rebuilt>1.1*from,JSON.stringify(ticket));
+      if(layer==='tours')assert.ok(ticket.wait!=null && ticket.wait<1800,JSON.stringify(ticket));
+    }
     record[layer]=[ticket.gain,ticket.play,ticket.wait,from.toFixed(2),to.toFixed(2),view(s).perSecond>=from?seconds:'>24h'];
   }};
 }

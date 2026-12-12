@@ -41,7 +41,7 @@ export function inspectLayout() {
     for(const card of cards){
       const r=card.getBoundingClientRect();
       inside(r,card.id);
-      check(r.top>=film.bottom,card.id+' covers the projection');
+      if(get('house').dataset.room!=='ticket')check(r.top>=film.bottom,card.id+' covers the projection');
       check(card.scrollWidth<=card.clientWidth+1,card.id+' horizontal clipping');
     }
     const entries=[];
@@ -56,10 +56,11 @@ export function inspectLayout() {
       entries.push({el,r,control,name});
     };
     const controls=[...get('theatre').querySelectorAll('button,a,input')].filter(visible);
-    if(closed)check(controls.length<=(later?9:7),'house controls '+controls.length);
+    if(closed)check(controls.length<=16,'house controls '+controls.length);
     for(const el of controls){
       const r=el.getBoundingClientRect();
       check(r.width>=43.99 && r.height>=43.99,el.id+' touch');
+      check(el.matches('button,[role=button]') && (el.getAttribute('aria-label')||el.innerText.trim()),el.id+' button name');
       if(cards.some(card=>card.contains(el)))continue;
       add(el,r,true);
       check(el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),el.id+' covered');
@@ -77,7 +78,7 @@ export function inspectLayout() {
       range.selectNodeContents(node);
       for(const r of range.getClientRects())if(r.width>0)add(el,r,false);
     }
-    if(closed)check(n<=(later?30:22),'house words '+n);
+    if(closed)check(n<=(later?42:34),'house words '+n);
     check(document.documentElement.scrollHeight<=root.height+1,'page scroll');
     return {...boxes,words:n,stageHeight:film.height};
   }
@@ -135,13 +136,24 @@ export function inspectLayout() {
     check(boxes.meter[0]+boxes.meter[2]<=boxes.nextProp[0]+.5,'price over earnings');
   if (stage==='return' && !inspecting && boxes.thread)
     check(get('bill').getBoundingClientRect().top>=boxes.thread[1]+boxes.thread[3],'logo behind thread');
+  if(stage==='play' && !inspecting){
+    const surface=get('stage'),bounds=surface.getBoundingClientRect();
+    for(const id of ['tip','line','remaining','inheritance','bankGuide','caption']){
+      const el=get(id),r=el.getBoundingClientRect();
+      if(!r.width||!r.height)continue;
+      check(getComputedStyle(el).pointerEvents==='none',id+' intercepts touches');
+      const x=r.left+r.width/2,y=r.top+r.height/2;
+      if(y>bounds.top && y<bounds.bottom && x>=bounds.left && x<=bounds.right)
+        check(surface.contains(document.elementFromPoint(x,y)),id+' drag misses stage');
+    }
+  }
   if (stage==='card' && !inspecting) {
     const card=get('card').getBoundingClientRect();
     const primary=get('retry').hidden?boxes.go:boxes.retry;
     check(primary && primary[0]+primary[2]<=card.left+card.width/2,'repeat slot');
   }
   if (!get('progress').hidden) {
-  const compact = get('goal').hidden || get('counter').dataset.learning==='yes';
+  const compact = !get('wallet').hidden || get('goal').hidden || get('counter').dataset.learning==='yes';
   check(document.querySelectorAll('#goal').length === 1 && (compact || boxes.goal), 'one goal');
   if (!compact) {
   if (boxes.meter) check(boxes.goal[1] >= boxes.meter[1] + boxes.meter[3] - 1, 'goal below rate');

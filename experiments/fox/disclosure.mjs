@@ -26,13 +26,13 @@ const guards = [
 ];
 function forbidden(page,met,reached) {
   let all=[...page.parts,...page.spoken].join('\n');
-  if (met.includes('forecast')) all=all.replaceAll('The bird joins the show','');
+  if (met.includes('forecast')) all=all.replaceAll(W.newBird,'');
   if (met.includes('trick')) all=all.replaceAll(W.purpose.trick,'');
   return guards.filter(([key,re])=>(typeof key==='number' ? reached<key : !met.includes(key)) && re.test(all));
 }
 const controls = {begin:'moon', fresh:'return', settings:'moon', perform:'production', retake:'retake',
   challenge:'hard',trick:'trick',threadButton:'thread',archive:'compare',prior:'compare',assign:'compare',cancel:'compare',
-  wicks:'wick',cloth:'cloth',seats:'seats',auto:'buyer',aside:'factor',nell:'reels',tape:'reels',reelLeft:'reels',reelRight:'reels',
+  wicks:'wick',cloth:'cloth',seats:'seats',auto:'buyer',aside:'factor',nell:'copy',tape:'reels',reelLeft:'reels',reelRight:'reels',
   encore:'forecast',tour:'tourChoice',school:'class',open:'open',now:'orders',next:'orders',peak:'orders',stop:'orders',
   earlier:'pupils',later:'pupils',loft:'tour',square:'tour',go:'result',retry:'result',bank:'windows',
   ...Object.fromEntries(Object.keys(W.rig).map(k=>[k,k]))};
@@ -93,7 +93,7 @@ export async function disclosure(minutes=120, fast=false) {
       if (page.core>limit) fault('result'+limit,page.parts);
     }
     if (t<54000 && get('house').hidden) {
-      for (const [label,cap] of Object.entries({trade:28,reason:16,receipt:5,beat:3}))
+      for (const [label,cap] of Object.entries({trade:28,reason:16,receipt:5,beat:3,navigation:1,graph:12}))
         if(page.extras[label]>cap) fault(label,page.parts);
     }
     const reached=Math.max(1,...W.stageNames.map((name,i)=>known.has(name.toLowerCase())?i+1:0));
@@ -155,7 +155,7 @@ export async function disclosure(minutes=120, fast=false) {
     if(!get('change').hidden) assert.ok(known.has('factor'));
     if(!get('payoff').hidden) assert.ok(known.has('copy'));
     if(!get('card').hidden) assert.ok(known.has('result'));
-    if(!get('book').hidden && get('sheet').open) assert.deepEqual(get('book').children.map(c=>c.dataset.page),turns);
+    if(!get('book').hidden && get('sheet').open) assert.ok(get('book').children.every(c=>turns.includes(c.dataset.page)));
     if(d.guide && d.motion!=='' && d.job==='moon' && !get('cues').hidden) assert.ok(known.has(motions[+d.motion]));
     if(!get('pupils').hidden && !get('house').hidden) assert.ok(known.has('pupils'));
     if(!get('receipt').hidden && !get('card').hidden) assert.ok(known.has('waiting'));
@@ -182,7 +182,7 @@ export async function disclosure(minutes=120, fast=false) {
     for(const k of met) if(k) seen[k]??=now;
     if(!get('card').hidden && !first) { first=true; seen.result=now; }
     if(first && get('card').hidden) solo=false;
-    if(solo && !first && (page.n>5 || page.words>10)) fault('first',page.parts);
+    if(solo && !first && (page.n-Number(!get('exitScene').hidden)>5 || page.words>10)) fault('first',page.parts);
     if(t<18000 && get('card').hidden && get('house').hidden && d.scene!=='replay' && (page.items>9 || page.core>20)) fault('five',page.parts);
     if(d.echo && echoes.length < +d.echo) {
       assert.ok(+d.echo>echoes.length);

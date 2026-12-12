@@ -386,16 +386,16 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   line(c, w / 2 - length / 2, h * 0.895, at, h * 0.895, gold, 2);
   star(c, at, 0.895 * h, small * 0.53, cream);
   }
-  if (g.bank) {
-    c.fillStyle = ink;
-    c.fillRect(w * 0.16, 0.776 * h, 0.68 * w, 0.08 * h);
-  }
+  // Keep the instruction just above the flight, clear of the grip.
+  const guideY=h*.275;
+  c.fillStyle='#301723eb';
+  c.fillRect(w*.02,guideY-mid*.86,w*.96,mid*1.72);
   if (correction) {
     c.fillStyle = ink;
-    c.fillRect(w * 0.04, h * 0.77, w * 0.92, h * 0.08);
-    label(c, correction, w * 0.5, h * 0.81, mid, cream, w * 0.88);
+    c.fillRect(w * 0.04, guideY+mid, w * 0.92, mid*1.65);
+    label(c, correction, w * 0.5, guideY+mid*1.8, mid, cream, w * 0.88);
   }
-  label(c, message, w / 2, (g.bank ? 0.816 : 0.95) * h, mid, cream, w * 0.94);
+  label(c, message, w / 2, guideY, mid, cream, w * 0.94);
   c.restore();
 }
 

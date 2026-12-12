@@ -53,7 +53,7 @@ function scene(spec, i, pace, seed, copy = false, repeatAnchor = -1) {
     set.third = set.knocks[2];
     for (const [k,g] of set.gusts.entries()) {
       g.at = Math.round(starts[k]*60);
-      g.rise = opening && k<2 ? 99 : gentle ? 66 : 51;
+      g.rise = opening && k<2 ? 99 : spec.lead && !k && spec.tale<=3 ? 86 : gentle ? 66 : 51;
       g.peak = g.at + g.rise;
       g.size *= (opening && k<2 ? .68 : 1) * (spec.tale%2 ? 1 : -1);
       if (k===6) g.fade = g.fall = Infinity;
