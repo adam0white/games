@@ -37,7 +37,7 @@ export const secondHostRoutes = ['lab-api', 'notes'];
 //   from redirectFrom: every address gets a 302 to the same path and query on the second host.
 // The move page itself, /move/, is served on both hosts in every phase until the first host is removed: after the
 // redirect it is the only way left to read the first host's storage.
-export const handoffFrom = null; // owner's date: '2026-12-12T00:00:00Z'
+export const handoffFrom = '2026-12-12T00:00:00Z'; // owner's date; on since 2026-12-12
 export const redirectFrom = null; // owner's date: '2027-01-02T00:00:00Z'
 export const movePath = 'move';
 // Lantern is frozen for the stranger playtest (docs/playtest/lantern-freeze.md): no notice there. The handoff still applies.

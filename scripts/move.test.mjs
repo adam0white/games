@@ -181,18 +181,20 @@ const page = { Accept: 'text/html,application/xhtml+xml' };
 const at = (when, dates = {}) => { const h = createHandler(games); h.now = () => Date.parse(when); h.dates = dates; return h; };
 const get = (h, url, headers = page, method = 'GET') => h.fetch(new Request(url, { headers, method, redirect: 'manual' }), env);
 
-test('the switches ship off: the first host is in the notice phase until the owner sets the dates', () => {
-  assert.equal(handoffFrom, null, 'the handoff is off; the owner\'s date is 2026-12-12T00:00:00Z');
+test('the handoff is on from the owner\'s date and the redirect is still off', () => {
+  assert.equal(handoffFrom, '2026-12-12T00:00:00Z', 'the handoff is on from the owner\'s date');
   assert.equal(redirectFrom, null, 'the redirect is off; the owner\'s date is 2027-01-02T00:00:00Z');
-  assert.equal(movePhase(Date.parse('2030-01-01')), 'notice');
+  assert.equal(movePhase(Date.parse('2026-12-11T23:59:59Z')), 'notice');
+  assert.equal(movePhase(Date.parse('2030-01-01')), 'handoff');
   const dates = { handoffFrom: '2026-12-12T00:00:00Z', redirectFrom: '2027-01-02T00:00:00Z' };
   assert.equal(movePhase(Date.parse('2026-12-11T23:59:59Z'), dates), 'notice');
   assert.equal(movePhase(Date.parse('2026-12-12T00:00:00Z'), dates), 'handoff');
   assert.equal(movePhase(Date.parse('2027-01-02T00:00:00Z'), dates), 'redirect');
 });
 
+const OFF = { handoffFrom: null, redirectFrom: null };
 test('switch off: the first host serves its pages as today, with the notice on every page but frozen ones', async () => {
-  const h = createHandler(games);
+  const h = createHandler(games, undefined, null, OFF);
   for (const path of ['/vine/?src=t1', '/small/ring/', '/rope/', '/kit/lab.js']) {
     const res = await get(h, `${OLD}${path}`);
     assert.equal(res.status, 200, path);

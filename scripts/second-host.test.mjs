@@ -10,7 +10,8 @@ import { first } from './worker-first-match.mjs';
 import { notesPaths, playOnlyPaths, reservedPaths, secondHost, secondHostNoindex, secondHostRoutes, siteHosts } from '../worker-settings.mjs';
 
 const SECOND = 'https://pocketpicnic.party', PLAY = 'https://play.adamwhite.work';
-const handler = createHandler([]);
+// The first host's own routing is tested with the move switches off (its handoff phase is covered in move.test.mjs).
+const handler = createHandler([], undefined, null, { handoffFrom: null, redirectFrom: null });
 // Every path is a file here, so a refusal can only come from the guard, never from a missing asset.
 const ASSET = 'plain asset';
 const env = { ASSETS: { fetch: request => new Response(ASSET, { headers: { 'X-Asked': new URL(request.url).pathname + new URL(request.url).search } }) }, VISITS: { writeDataPoint() {} } };
