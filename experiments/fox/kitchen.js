@@ -127,13 +127,27 @@ export function handMark(c, x, y, size, alpha, lift = 0) {
   c.restore();
 }
 
+export function pressMoon(c,p,r,reduced) {
+  const cycle = (p.time % 2.5) / 2.5;
+  const reach = reduced ? 1 : Math.min(1,cycle * 2.5);
+  const tap = reduced ? 0 : Math.sin(Math.PI * clamp((cycle-.4)*5));
+  const glow = reduced ? .5 : .5 + .5 * Math.sin(p.time * 4);
+  c.save();
+  c.beginPath();
+  c.arc(p.mx,p.my,r*(1.1+.19*glow),0,2*Math.PI);
+  c.strokeStyle='#fff9dd'; c.globalAlpha=.4+.6*glow; c.lineWidth=2+3*glow; c.stroke();
+  c.restore();
+  const y=p.my+r*(.21+2.4*(1-reach)**2+.21*tap);
+  handMark(c,p.mx+.12*r,y,Math.max(32,r*1.24),reduced?.8:Math.min(.88,cycle*7,(1-cycle)*6));
+}
+
 export function kitchenMarks(c,g,p,w,h,r,reduced) {
   const { motion:i, guide } = g;
   if (guide === 'show' || guide === 'together') {
     const teaching = g.set.tale && p.performing && g.t>=200 && g.t<420;
     const alpha = guide === 'show' ? .86 : teaching ? .55 : .65 * (1 - clamp(g.t/68));
     const lift = i===4 && g.t>185 ? clamp((g.t-185)/14) : 0;
-    if (alpha>0 && p.performing) handMark(c,w*.54 - wind(g.set,Math.max(0,g.t-13))*r,h*.81,r,alpha,lift);
+    if (alpha>0 && p.performing && (!g.set.tale || teaching)) handMark(c,w*.54 - wind(g.set,Math.max(0,g.t-13))*r,h*.81,r,alpha,lift);
   }
   if (g.cloth && !p.review) {
     c.save();
@@ -173,16 +187,24 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     // error in moon radii, with the release marked beside the target.
     const path=g.current.path, x=p.left+(w-p.left)*.28, y=h*.32;
     const unit=Math.min(r*.66,(w-p.left)*.033), length=h*.39;
+    const knock=g.set.third, last=path.length-1;
+    // Magnify the release interval, keeping a distinct end for a late grip.
+    const row=t=>y+length*(t<=knock ? .84*t/knock : .84+.16*clamp((t-knock)/Math.max(45,last-knock)));
     c.save();
     c.fillStyle='#fff4c38c';
     c.fillRect(x-unit,y,unit*2,length);
     c.strokeStyle='#572132'; c.lineWidth=2; c.beginPath();
     for(let i=0;i<path.length;i+=Math.max(1,Math.floor(path.length/220))) {
-      c.lineTo(x+clamp(path[i][3],-4,4)*unit,y+length*i/g.set.third);
+      c.lineTo(x+clamp(path[i][3],-4,4)*unit,row(i));
     }
-    const end=x+clamp(path.at(-1)[3],-4,4)*unit, at=y+length*(path.length-1)/g.set.third;
+    const end=x+clamp(path.at(-1)[3],-4,4)*unit, at=row(last);
     c.lineTo(end,at); c.stroke();
-    c.beginPath(); c.arc(x,y+length,unit,0,Math.PI*2); c.stroke();
+    const k=row(knock);
+    c.strokeStyle='#105953';
+    c.beginPath(); c.moveTo(x-3*unit,k); c.lineTo(x+3*unit,k); c.stroke();
+    c.fillStyle='#194941'; c.beginPath(); c.arc(x-3*unit,k,11,0,Math.PI*2); c.fill();
+    c.font='bold 16px Georgia'; c.textAlign='center'; c.textBaseline='middle';
+    c.fillStyle='#fff3c4'; c.fillText(W.numbers[2],x-3*unit,k+1);
     c.fillStyle=p.caught?'#0e675a':'#bf3823'; c.beginPath();
     c.arc(end,at,Math.max(4,unit*.42),0,Math.PI*2); c.fill();c.restore();
   }

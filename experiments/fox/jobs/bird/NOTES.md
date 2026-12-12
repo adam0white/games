@@ -1,4 +1,8 @@
-# The bird · job 2 · 0.1.0
+# The bird · job 2
+
+The [0.11.0 host notes](../../NOTES.md) and [flight rows](flight.js) supersede the historical take length below. New takes have 12 flights. Old recordings retain 24. The closing ring reaches its mark two ticks before centre. The next input applies on the following tick. [Boundary checks](check.mjs) cover both ends of the cue.
+
+## Original decisions · 0.1.0
 
 Adam accepts the hand skill, look and sound by playing. The coordinator owns integration and browser checks. I built the job and demo with GPT-6 Codex. A second GPT-6 Codex reader checked the integration assumptions and repeated the defect probes. No other builder changed these files.
 

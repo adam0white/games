@@ -225,10 +225,28 @@ export function learn(helperState, takes, seconds = 0, watched = false) {
   return h;
 }
 
+// A kept passage is intentional. Forgive its share of the seven
+// passages, then apply the audience premium separately from quality.
+export function credited(h) {
+  const n=h.flourishes?.length??0;
+  if (!n) return h.quality;
+  const cap=.92*h.best;
+  return Math.min(cap,h.quality+(cap-h.quality)*n/7);
+}
+export const styleFactor=h=>1+.03*(h?.flourishes?.length??0);
+export const soundFlourish=f=>Number.isInteger(f?.n) && f.n>=1 && f.n<=7 &&
+  ['left','right'].includes(f.side) && Array.isArray(f.offsets) &&
+  f.offsets.length>=12 && f.offsets.length<=240 && f.offsets.every(x=>Number.isFinite(x) && Math.abs(x)<=10);
+export function keepFlourish(h,f) {
+  if (!soundFlourish(f) || h.flourishes?.length>=3 || h.flourishes?.some(g=>g.n===f.n)) return false;
+  (h.flourishes??=[]).push({n:f.n,side:f.side,offsets:f.offsets.slice()});
+  return true;
+}
+
 // A performance has its own motor error. The job applies it in its native
 // units after checking the source recording. No sample in the book changes.
 export function perform(h, set = {}) {
-  const gap = 1 - h.quality / Math.max(h.best, .001);
+  const gap = 1 - credited(h) / Math.max(h.best, .001);
   const bias = Object.values(h.style)[0] ?? 0;
   const phase = (set?.seed ?? 0) * .37 + (h.phrase ?? 0) * 1.7;
   const lag = Math.round(gap * (13 + 6 * Math.sin(phase) + 3 * Math.tanh(bias)));
@@ -236,5 +254,5 @@ export function perform(h, set = {}) {
     .06 * Math.sin(tick / 11) + .05 * Math.tanh(bias));
   const stretch = h.stretch && h.stretch.ticks===set.ticks && h.stretch.seed===set.seed &&
     h.stretch.tale===set.set?.spec?.tale ? h.stretch : undefined;
-  return { quality: h.quality, style: { ...h.style }, lag, offset, stretch };
+  return { quality: credited(h), flourishes:h.flourishes, style: { ...h.style }, lag, offset, stretch };
 }

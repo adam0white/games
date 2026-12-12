@@ -19,12 +19,14 @@ export const slow600={lag:36,noise:10,w:390,h:844};
 export const confused={lag:36,noise:10,w:320,h:568,confused:true};
 export const ordinary = { lag: 36, noise: 10, w: 1222, h: 883 };
 export const strong = { lag: 10, noise: 1, w: 414, h: 774 };
+export const critic={...strong,critic:true,w:1222,h:883};
+const skilled=profile=>profile===strong || profile===critic;
 const clock = (n) =>
   n == null ? '—' : Math.floor(n / 3600) + ':' + String(Math.floor(n / 60) % 60).padStart(2, '0');
 function moonHand(p, production, random, predict, profile) {
   const { lag, noise, w, h } = profile;
   // Track at ~7 Hz. In crossings project the last 200 ms of motion 225 ms ahead.
-  const stride = profile === strong ? (production ? 6 : 5) : (production ? 12 : 9);
+  const stride = skilled(profile) ? (production ? 6 : 5) : (production ? 12 : 9);
   let previous;
   let x = w / 2,
     from = x,
@@ -70,7 +72,7 @@ function moonHand(p, production, random, predict, profile) {
     k++;
     if (knocks.length < 3 && p.get('line').textContent === W.count[knocks.length]) {
       knocks.push(k);
-      if (predict && knocks.length === 2) lift = Math.max(k + lag, 2 * k - knocks[0] + (profile === strong ? 5 : 0));
+      if (predict && knocks.length === 2) lift = Math.max(k + lag, 2 * k - knocks[0] + (skilled(profile) ? 5 : 0));
       if (!predict && knocks.length === 3) lift = k + lag;
     }
     return true;
@@ -86,7 +88,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const ready = (id) => visible(id) && get(id).dataset.ready === 'yes';
   const look = mulberry32(seed),
     random = mulberry32(seed ^ 139);
-  const delay = () => Math.round((profile === strong ? 0.75 + 0.5 * look() : 4 + 4 * look()) * 60);
+  const delay = () => Math.round((profile===critic ? 2 + 2*look() : skilled(profile) ? 0.75 + 0.5 * look() : 4 + 4 * look()) * 60);
   const times = {},
     receipts = [],
     scores = [],
@@ -115,15 +117,43 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const log = (...a) => {
     if (verbose) console.log(clock(t), ...a);
   };
+  const sales=[], prices=[], market={peak:0,unaffordable:0,longest:0};
+  let dry=0;
+  function observeShop() {
+    if (t>=54000 || !times.purchase) return;
+    const offer=visible('echo')?get('echo'):visible('progress') && visible('nextProp')?get('nextProp'):null;
+    assert.ok(offer && !offer.disabled,'no offer at '+clock(t)+' '+stage.dataset.scene);
+    const {balance,cost,rate}=offer.dataset, n=Number(balance);
+    assert.ok(+cost>0 && offer.textContent.includes(compact(+cost)),'price '+clock(t));
+    market.peak=Math.max(market.peak,n);
+    if(n>=+cost) dry=0;
+    else {
+      market.unaffordable=Math.max(market.unaffordable,n);
+      market.longest=Math.max(market.longest,++dry);
+      assert.equal(offer.dataset.ready,'');
+      assert.equal(+offer.dataset.missing,+cost-n,'whole price less current balance');
+    }
+  }
   const tap = (id) => {
     gap = 0;
     log(id);
+    const item=id==='lightWick'?'wicks':gear.includes(id)?id:null;
+    const prior=item && state().run.company.gear[item];
     click(id);
+    if (item && t<108000) {
+      const c=state().run.company;
+      assert.equal(c.gear[item],prior+1,'purchase did not land '+id);
+      const price=Math.ceil(+get('sale').dataset.cost);
+      prices.push(price);
+      sales.push(clock(t)+' '+item+' '+c.gear[item]+' for '+price);
+    }
   };
   function manage() {
     const { run } = state(),
       c = run.company;
     if (visible('ticket')) {
+      if (profile===critic && visible('reset') && !get('reset').disabled && get('reset').textContent===W.bow &&
+          !get('rates').textContent.includes(W.bowRate('',0).trim())) return tap('close');
       if (visible('loft') && !get('loft').disabled) {
         tap('loft');
         times.tour ??= t;
@@ -155,7 +185,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         return;
       }
     }
-    for (const id of ['school', 'tour', 'encore']) if (!times[id] && ready(id)) return tap(id);
+    for (const id of ['school', 'tour', 'encore']) if ((!times[id] || profile===critic && id==='encore' && !c.tours) && ready(id)) return tap(id);
     if (visible('trick') && !triedTrick) {
       if (run.job !== 1) return tap('moon');
       triedTrick = true;
@@ -165,7 +195,14 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     if (visible('auto') && !c.auto.wicks) return tap('auto');
     if (get('story').textContent === W.learnOrder && (c.auto.encore || c.stars >= 4)) return tap('encore');
     if (gear.filter(ready).length>=2) times.choice??=t;
-    const item = gear.filter(ready).sort((a, b) => view(c).shop[a].price - view(c).shop[b].price)[0];
+    const shop=view(c).shop;
+    // After the first bow weight a live echo by the actual share earned on stage.
+    const value=key=>{
+      const {gain,liveGain,price}=shop[key];
+      const share=(c.personal??0)/Math.max(1,c.lifetime);
+      return profile===critic && c.encores ? (gain*(1-share)+liveGain*share)/price : 1/price;
+    };
+    const item = gear.filter(ready).sort((a,b)=>value(b)-value(a))[0];
     if (item) {times.purchase??=t;return tap(item);}
     // The guided player tries a show once the house points to it or
     // they have bought a wick. Never count browsing or an unaffordable tap.
@@ -202,7 +239,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       assert.equal(state().run.company.gear.wicks,1);
       times.purchase=t;
     }
-    if (visible('pocket') && visible('lightWick') && visible('hangCloth')) times.choice??=t;
+    if (visible('pocket') && ready('lightWick') && ready('hangCloth')) times.choice??=t;
     if (run.job===1 && !run.unlocked.includes('copy')) {
       times.tale ??= t;
       if(run.rounds>1) times.again ??= t;
@@ -215,7 +252,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     log(run.job, mode, score, passed);
     if (run.job === 4 && passed) times['lamp_' + mode] ??= t;
     if (visible('receipt') && run.unlocked.includes('waiting') && run.change?.waiting !== undefined && mode !== 'learn' && run.change.before) {
-      assert.ok(get('receipt').textContent.includes(compact(run.change.waiting)));
+      const r=run.change;
+      assert.ok(Math.abs(r.helperEchoes-r.waiting)<1.000001 && Math.abs(r.liveEchoes-r.burst)<1.000001);
+      assert.equal(get('receipt').textContent,W.earnedBy(compact(r.liveEchoes),compact(r.helperEchoes)));
       if (mode === 'take' && run.job === 1 && run.change.factor > run.change.oldFactor) {
         assert.ok(get('change').textContent.includes(run.change.oldFactor.toFixed(2)));
         improved = true;
@@ -226,11 +265,15 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       const waiting = run.company.lifetime - opening.lifetime - bonus;
       if (run.change.waiting !== undefined) {
         assert.ok(Math.abs(waiting - run.change.waiting) < 1e-6);
-        if (visible('receipt') && run.unlocked.includes('waiting')) assert.ok(get('receipt').textContent.includes(compact(waiting)));
+        if (visible('receipt') && run.unlocked.includes('waiting')) {
+          const shown=run.change.liveEchoes+run.change.helperEchoes;
+          assert.ok(Math.abs(shown-(waiting+bonus))<1.000001,'receipt reconciles to whole echoes');
+        }
       }
       const ratio = bonus / waiting;
       paid = ratio >= 1;
       receipts.push({
+        purchases:view(run.company).shop.wicks.max,
         ratio,
         hits: result.hits,
         total: result.attempts,
@@ -258,13 +301,29 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   times.training=t;
   let reading=0;
   const cards=[];
+  const features=[], seen=new Set(), visibleFeatures=[];
+  // Independently sample the actual controls. The destination is part
+  // of its ticket. It is reached only after accepting that ticket.
+  const houseFeatures={bird:'bird',trick:'trick',auto:'buyer',tour:'tourChoice',school:'class',
+    seats:'seats',aside:'factor',tape:'reels',archive:'compare',open:'open',challenge:'hard'};
+  let lastFeature;
   while (t < duration * 3600) {
+    if (profile===critic && visible('house') && !visible('paper')) {
+      for (const [key,id] of Object.entries(houseFeatures)) if (!seen.has(id) && visible(key)) {
+        seen.add(id);visibleFeatures.push([t,id]);
+      }
+    }
+    const {feature,featureAt}=stage.dataset;
+    if (featureAt && featureAt!==lastFeature) {
+      features.push([t,feature]);
+      lastFeature=featureAt;
+    }
     if(visible('paper') || visible('inspection') || (visible('house') && visible('audition'))) {
       const id=visible('unfold')?get('unfold').dataset.page:stage.dataset.prompt;
       if (!reading) {
         if (visible('unfold')) { cards.push([t,id]); if (id==='counter') times.echo??=t; }
         const weight=get('unfold').dataset.weight;
-        reading=!visible('unfold') ? lag : weight==='small'?120:profile===strong?90:weight==='large'?228:168;
+        reading=!visible('unfold') ? lag : weight==='small'?120:skilled(profile)?90:weight==='large'?228:168;
         log('paper',id,reading);
       }
       if(!--reading) {
@@ -276,6 +335,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       t++;
       continue;
     }
+    observeShop();
     const phase = stage.dataset.hold;
     const screen = visible('card')
       ? 'card'
@@ -314,7 +374,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         const fn =
           save.run.job === 4 ? roster.get(4).bots[retry ? 'slowRetry' : 'slow600'] :
           save.run.job === 2
-            ? follower(lag, (noise * 390) / w, retry ? 13 : profile === strong ? 5 : 0)
+            ? follower(lag, (noise * 390) / w, retry ? 13 : skilled(profile) ? 5 : 0)
             : player(lag, noise, { early: 18, w, h });
         guest = handFor(save, w, h, event, fn);
       }
@@ -397,12 +457,22 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     takes: scores.map(([, s]) => s).join(' / '),
     check: ok ? 'PASS' : 'FAIL',
   };
-  return { row, ok, receipts, scores, times, idle, activeShare, cards };
+  if (guided && duration>=30 && [ordinary,strong].includes(profile)) {
+    assert.ok(prices.length>=15 && prices.every((cost,i)=>!i || cost<=2.5*prices[i-1]));
+    if (profile===strong) {
+      const early=receipts.slice(0,3).map(r=>r.purchases);
+      console.log('Strong · affordable after first three shows',early);
+      assert.ok(early.every(n=>n>=2 && n<=4));
+    }
+  }
+  if (guided && [ordinary,strong].includes(profile)) console.log(profile===strong?'Strong':'Newcomer','purchases through minute',Math.min(30,duration),sales.join(', '),market);
+  if (profile===critic) console.log('First visible controls',visibleFeatures.map(([t,id])=>clock(t)+' '+id).join(', '));
+  return { row, ok, receipts, scores, times, idle, activeShare, cards, sales, market,features,visibleFeatures };
 }
 export async function openingRuns() {
   const rows = [];
   for (const [name,profile] of Object.entries({newcomer:ordinary,strong,clumsy,slow600,confused})) {
-    const {row,ok,times,cards} = await newcomer(false,12,profile,true,15);
+    const {row,ok,times,cards} = await newcomer(false,12,profile,true,[ordinary,strong].includes(profile)?30:15);
     const path=['result','gather','echo','purchase','choice','asks','tries','copy','show','encore','bird'];
     const counts=Array.from({length:15},(_,m)=>cards.filter(([at])=>Math.floor(at/3600)===m).length);
     console.log(name, 'cards per minute',counts.join(' '), 'takes',row.takes);
@@ -410,6 +480,19 @@ export async function openingRuns() {
   }
   console.table(rows);
   assert.ok(rows.every(r => r.check === 'PASS'), 'guided first ten minutes');
+}
+export async function criticRun() {
+  const {features,row,times,visibleFeatures}=await newcomer(false,12,critic,true,25);
+  const schedule=features.filter(([t])=>t>=21600);
+  console.log('Critic',row,'new elements',features.map(([t,id])=>clock(t)+' '+id).join(', '));
+  assert.ok(times.tour<=25*3600);
+  for (const [t,id] of visibleFeatures.filter(([t])=>t>=21600))
+    assert.ok(features.some(([at,name])=>name===id && at<=t+1),'unannounced '+id);
+  const minutes=visibleFeatures.filter(([t])=>t>=21600).map(([t])=>Math.floor(t/3600));
+  assert.equal(new Set(minutes).size,minutes.length,'two new controls visible in the same minute');
+  assert.ok(schedule.length>1 && schedule.every(([t],i)=>!i || t-schedule[i-1][0]>=2700));
+  assert.equal(new Set(schedule.map(([t])=>Math.floor(t/3600))).size,schedule.length);
+  return schedule;
 }
 export async function report(verbose = false) {
   const { row, ok, activeShare } = await newcomer(verbose);
@@ -426,7 +509,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.9.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.11.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

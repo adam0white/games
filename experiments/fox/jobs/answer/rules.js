@@ -1,3 +1,4 @@
+import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
 import { words as W } from './text.js';
 import {
@@ -36,7 +37,7 @@ function check({ mode, set, seed, pace, air }) {
     !uint(set?.n) ||
     !set.n ||
     !['kitchen', 'loft', 'square'].includes(set.venue) ||
-    !same(set, sets(seed, set.n, set.venue)) ||
+    !same(set, scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null)) ||
     !['standard', 'gentler'].includes(pace) ||
     !Array.isArray(air?.knocks) ||
     air.knocks.length !== 4 ||
@@ -271,7 +272,7 @@ function run(options, copy = false) {
       error = s?.error ?? null;
     const aim = s && Math.abs(s.x - f.x) > half + 1e-8;
     const hit = !!s && !aim && Math.abs(error) <= f.width;
-    const accuracy = hit ? round(clamp((f.limit - Math.abs(error)) / (f.limit - f.centre))) : 0;
+    const accuracy = hit ? round(clamp((f.limit - timingError(error, set)) / (f.limit - f.centre))) : 0;
     const speed = s?.speed ?? 0,
       big = prod && speed >= bigSpeed;
     const call = { ...f, error, speed, hit, accuracy, tick: g.t, big };
@@ -577,6 +578,7 @@ export function create({
   used = 0,
   checkpoint,
 } = {}) {
+  set = scoredSet(set ?? sets(seed, 1), mode);
   const sim = run({ mode, seed, set, pace, used, air: checkpoint?.air ?? sources(inherit) });
   if (checkpoint) sim.restore(checkpoint);
   return sim.api;

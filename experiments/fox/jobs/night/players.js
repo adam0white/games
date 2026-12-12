@@ -71,7 +71,7 @@ export const bots = {
     };
   },
   primary: (s) => ({ ...primary(s.view()), down: clock(s) % 60 < 7 }),
-  styles: [player(0, 0, -5, 'correct', { side: -0.035 }), player(0, 0, 5, 'correct', { side: 0.035 })],
+  styles: [player(0, 0, -4, 'correct', { side: -0.035 }), player(0, 0, 6, 'correct', { side: 0.035 })],
   isolate: {
     shape: [player(0, 0, 0, 'correct', { rush: true }), exact],
     moon: [player(0, 0, 0, 'correct', { shake: true }), exact],

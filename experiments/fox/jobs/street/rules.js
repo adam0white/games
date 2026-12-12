@@ -1,3 +1,4 @@
+import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
 import { words as W } from './text.js';
 import {
@@ -54,7 +55,7 @@ function check({ mode, seed, set, pace, air, lamps }) {
     !uint(set?.n) ||
     !set.n ||
     !['loft', 'kitchen', 'square'].includes(set.venue) ||
-    !same(set, sets(seed, set.n, set.venue)) ||
+    !same(set, scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null)) ||
     !Array.isArray(lamps) ||
     lamps.length !== 4 ||
     lamps[0] !== 100 ||
@@ -152,7 +153,7 @@ function grade(g) {
     ? {
         unbroken: clamp(1 - dark / 40),
         single: clamp(1 - double / 34),
-        pace: clamp(1 - Math.abs(dt) / 36),
+        pace: clamp(1 - timingError(dt, g.set) / 36),
       }
     : empty();
   const hit = shown && dark === 0 && double <= 12 && Math.abs(dt) <= (g.mode === 'learn' ? 45 : 32);
@@ -567,6 +568,7 @@ export function create({
   pace = 'standard',
   checkpoint,
 } = {}) {
+  set = scoredSet(set ?? sets(seed, 1), mode);
   const sim = run({
     mode,
     seed,

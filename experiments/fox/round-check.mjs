@@ -12,7 +12,7 @@ import {words as W} from './text.js';
 const moon=roster.get(1);
 const kitchen=()=>({...create(12),kitchen:true});
 const shop=kitchen();
-for(const [item,cost] of [['wicks',1],['cloth',1],['wicks',2],['cloth',3],['wicks',5],['cloth',8]]) {
+for(const [item,cost] of [['wicks',1],['cloth',2],['wicks',5],['cloth',12],['wicks',30],['cloth',75]]) {
   assert.equal(view(shop).shop[item].price,cost);
   assert.ok(!act(shop,{type:'buy',item}));
   for(let n=0;n<cost;n++) telling(shop);
@@ -108,6 +108,11 @@ assert.ok(!q.get('stretch').hidden);
 const expected=practice(take,j.student),g=expected.view();
 const origin=g.path.at(-1)[2];
 q.click('stretch');q.frame();q.event('down',207);
+for (const label of W.countIn) {
+  q.frames(30);
+  assert.equal(q.get('countIn').textContent,label);
+  assert.ok(!q.get('lessonMarks').hidden);
+}
 for(let i=1;i<=300;i++) {
   q.event('move',207+radius(w,h)*(-wind(g.set,g.t+i)-origin));
   q.frame();
@@ -119,7 +124,7 @@ const trained=q.state().run.company;
 assert.ok(trained.jobs[0].student.quality>j.student.quality);
 assert.deepEqual(restore(trained).jobs[0].student,trained.jobs[0].student);
 q.click('perform');q.frame();
-assert.equal(q.get('remaining').textContent,W.leftToPlay(3));
+assert.equal(q.get('remaining').textContent,W.leftToPlay(21));
 const c=q.state().scene, show=moon.create({...c,checkpoint:c});
 q.event('down',207);
 for(let n=0;n<860;n++) {
@@ -127,6 +132,7 @@ for(let n=0;n<860;n++) {
   show.step(m);
   q.event('move',207+(m.x-.5)*10*radius(w,h));
   q.frame();
+  assert.equal(q.get('remaining').textContent,W.leftToPlay(21-show.view().attempted));
   assert.ok(!q.get('bank').hidden && q.get('bank').disabled);
 }
 q.event('cancel',207);
@@ -141,3 +147,109 @@ const again=await page(w,h,reload.store);
 again.click('begin');through(again);
 assert.equal(again.state().run.company.personal,bank.company.personal);
 console.log('PASS actual pointer lesson, persisted correction, bank locked under grip, reload settles once');
+
+// Exercise the actual shop control and its receipt across the save boundary.
+const market=structuredClone(raw);
+market.run.company.gear.wicks=market.run.company.gear.cloth=3;
+for(let i=0;i<100;i++) telling(market.run.company);
+market.run.counted=19;
+market.run.unlocked.push('bought','cloth','flow','sharp','wide');
+market.at=Date.now();
+const store=await page(320,568,JSON.stringify(market));
+store.click('begin');through(store);store.frame();
+assert.equal(store.get('nextProp').dataset.cost,'187');
+store.click('counter');
+assert.match(store.get('lightWick').textContent,/short/);
+assert.match(store.get('lightWick').textContent,/Nell .*10%/);
+const short=store.state().run.company;
+store.click('lightWick');
+assert.equal(store.state().run.company.echoes,short.echoes);
+assert.equal(store.state().run.company.gear.wicks,3);
+market.run.company.gear.wicks=5;
+market.run.company.echoes=6000;
+market.run.company.lifetime=6500;
+const buyer=await page(320,568,JSON.stringify(market));
+buyer.click('begin');through(buyer);buyer.frame();
+buyer.click('counter');
+assert.ok(!buyer.get('maxLight').hidden);
+const quote=view(buyer.state().run.company).shop.wicks;
+assert.ok(quote.max>1);
+buyer.click('maxLight');
+const paid=buyer.state().run.company;
+assert.equal(paid.gear.wicks,5+quote.max);
+assert.ok(Math.abs(paid.echoes-(6000-quote.bulk))<1);
+const opened=await page(320,568,buyer.store);
+opened.click('begin');through(opened);
+assert.equal(opened.state().run.company.gear.wicks,5+quote.max);
+console.log('PASS short price, one-press purchase, bulk and reload');
+
+// Follow the two advertised branches on independent copies of the same save.
+const choose=async()=>{
+  const state=structuredClone(raw);
+  state.at=Date.now();
+  state.run.kitchenClock=22000;
+  const host=await page(1222,883,JSON.stringify(state));
+  host.click('begin');through(host);host.frames(12);
+  assert.ok(!host.get('styleChoice').hidden,'visible divergence');
+  return host;
+};
+const preferred=await choose();
+const name=preferred.get('styleName').textContent;
+const prior=preferred.state().run.company;
+preferred.click('keepWay');
+assert.ok(preferred.get('styleChoice').hidden);
+const kept=preferred.state().run.company, student=kept.jobs[0].student;
+assert.equal(student.flourishes.length,1);
+const f=student.flourishes[0];
+assert.ok(name.includes(W.favorite(f)) && preferred.get('sale').textContent.includes(W.favorite(f)));
+assert.ok(view(kept).perSecond>view(prior).perSecond*1.029);
+const exact=moon.replay(take).view(), swing=moon.replay(take,undefined,{motor:perform(student,take)}).view();
+const at=swing.set.gusts[f.n-1].at;
+for(const [i,offset] of f.offsets.entries())
+  assert.ok(Math.abs(swing.copy.path[at+i][2]-(exact.copy.path[at+i][2]+offset))<.001);
+assert.notEqual(practice(take,student).n,f.n);
+assert.deepEqual(restore(kept).jobs[0].student.flourishes,[f]);
+const malformed=structuredClone(kept);
+malformed.jobs[0].student.flourishes[0].offsets[0]=999;
+assert.equal(restore(malformed).completed,0);
+const repeat=await page(w,h,preferred.store);
+repeat.click('begin');through(repeat);repeat.frames(12);
+assert.ok(repeat.get('styleChoice').hidden,'reload cannot repeat the offer');
+const coach=await choose();
+coach.click('showWay');
+assert.ok(!coach.get('lessonMarks').hidden);
+coach.event('down',611);coach.frames(91);
+assert.equal(coach.get('line').textContent,W.practiseGust(f.n));
+assert.equal(coach.state().run.company.jobs[0].student.flourishes,undefined);
+console.log('PASS choice of same gust, exact signature, payment, save, cooldown and guided lesson');
+
+// The first and second bow must each work from the visible ticket.
+let curtain=structuredClone(market);
+curtain.run.unlocked.push('forecast','encore');
+curtain.run.kitchenClock=40000;
+for(let n=1;n<=2;n++) {
+  const company=curtain.run.company;
+  company.encore.gross=3100;
+  company.lifetime+=3100;
+  company.echoes=100;
+  curtain.at=Date.now();
+  const theatre=await page(w,h,JSON.stringify(curtain));
+  theatre.click('begin');through(theatre);theatre.frame();
+  assert.ok(theatre.get('styleChoice').hidden,'no competing invitation when a promotion is ready');
+  theatre.click('encore');through(theatre);theatre.frame();
+  const estimate=theatre.get('rates').textContent;
+  assert.ok(estimate.includes(W.bowRate('',0).trim()));
+  assert.equal(theatre.get('quote').textContent.includes(W.newBird),n===1);
+  theatre.click('reset');through(theatre);theatre.frame();
+  const scene=theatre.get('bravo');
+  assert.ok(!scene.hidden && W.guests.some(who=>scene.textContent.includes(who)));
+  curtain=theatre.state();
+  const after=view(curtain.run.company);
+  assert.equal(after.encores,n);
+  assert.ok(estimate.includes(after.perSecond.toFixed(2)));
+  theatre.frames(100);
+  assert.ok(scene.textContent.includes(after.multipliers.applause.toFixed(2)));
+  theatre.frames(122);
+  assert.ok(scene.hidden);
+}
+console.log('PASS two consecutive named bows with curtain, conversion and honest ticket');

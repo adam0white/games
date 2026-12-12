@@ -1,3 +1,4 @@
+import { scoredSet, timingError } from '../timing.js';
 import { quality, validate, summary, retime, releaseFrom, swingFrom, sameRecording } from '../../take.js';
 import { geometric } from '../../../kit/curve.js';
 import { clamp, round, script, sets, slide, target, falling, HOME, STROKE, linedUp } from './drops.js';
@@ -65,13 +66,13 @@ function closure(d, lift, head) {
   return null;
 }
 
-function score(d, path, hit, lift, head, reach, initial) {
+function score(d, path, hit, lift, head, reach, initial, set) {
   const dt = (lift ?? d.end) - d.close;
   const cause = hit.cause ?? closure(d, lift, head);
   const parts = cause ? empty() : {
     softness: round(clamp(1 - hit.relative)),
     placement: round(clamp(1 - hit.slip * 0.83)),
-    close: round(clamp(1 - Math.abs(dt) / (d.tolerance + 3))),
+    close: round(clamp(1 - timingError(dt, set) / (d.tolerance + 3))),
   };
   const side = round(hit.dx);
   const give = round(head.y - fromFixed(path[d.start + d.hit - STROKE][6]));
@@ -127,7 +128,7 @@ function make(config, copy = false) {
   }
 
   function advance(d) {
-    last = score(d, path, hit, lift, head, reach, initial);
+    last = score(d, path, hit, lift, head, reach, initial, config.set);
     rows.push(last);
     if (prod) pot = last.ok ? geometric(1, 2, rows.length) : 0;
     if (d.final || (!last.ok && (prod || trick || learn))) return finish();
@@ -249,12 +250,13 @@ function checkConfig(config) {
   const { mode, seed, set, pace, inherit } = config;
   if (!['learn', 'take', 'trick', 'production'].includes(mode) || !uint(seed) ||
     !['standard', 'gentler'].includes(pace) || !uint(set.n) || !set.n ||
-    !['kitchen', 'loft', 'square'].includes(set.venue) || !same(set, sets(seed, set.n, set.venue)) ||
+    !['kitchen', 'loft', 'square'].includes(set.venue) || !same(set, scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null)) ||
     !Number.isInteger(inherit.release) || Math.abs(inherit.release) > 24 ||
     !Number.isFinite(inherit.swing) || !(inherit.swing >= 0.6 && inherit.swing <= 1.55)) throw Error('Bad scene');
 }
 
 export function create({ mode = 'take', set, seed = set?.seed ?? 12, inherit, pace = 'standard', checkpoint } = {}) {
+  set = scoredSet(set ?? sets(seed, 1), mode);
   const config = { mode, seed, set: set ?? sets(seed, 1), pace,
     inherit: checkpoint ? checkpoint.inherit : inheritance(inherit) };
   checkConfig(config);

@@ -57,10 +57,10 @@ export const bots = {
     const g = sim.view();
     return g.tickCount % 60 === 0 ? { key: g.bank ? 'bank' : 'start', down: true } : {};
   },
-  styles: [caller(0, 0, { offset: () => -6 }), caller(0, 0, { offset: () => 6, firm: () => true })],
+  styles: [caller(0, 0, { offset: () => -4 }), caller(0, 0, { offset: () => 6, firm: () => true })],
   isolate: {
     entrances: [even, perfect],
-    together: [caller(0, 0, { offset: (c) => (c.lane % 2 ? -6 : 6) }), even],
+    together: [caller(0, 0, { offset: (c) => (c.lane % 2 ? -4 : 6) }), even],
     calm: [caller(0, 0, { extra: true }), perfect],
   },
 };

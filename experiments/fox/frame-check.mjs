@@ -50,7 +50,7 @@ function fixture(house) {
   step(s, 65);
   act(s, { type: 'reveal', job: 1 });
   Object.assign(run, { company: s, roles: {}, copied: [1], assignments: [], unlocked: ['knock','copy','counter'] });
-  if (house) { run.screen = 'house'; raw.scene = null; }
+  if (house) { run.played = 2; run.unlocked.push('bird','thread'); run.screen = 'house'; raw.scene = null; }
   raw.at = Date.now();
   return JSON.stringify(raw);
 }

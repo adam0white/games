@@ -19,7 +19,7 @@ function hand(noise) {
   while (!sim.done()) {
     const { set, t } = sim.view(), k = t + 1;
     const x = .5 + (windowAt(set,k) - wind(set,k) + noise * Math.sin(k * .15)) / 10;
-    sim.step({ x, down: t < set.third + 5 });
+    sim.step({ x, down: t < set.third });
   }
   assert.ok(sim.result().passed);
   return sim.result().take;
@@ -71,7 +71,7 @@ function playPassage(p, requireQuote) {
   const text = id => p.get(id).textContent;
   assert.ok(text('goal').includes(W.perform) && !p.get('perform').hidden && !p.get('meter').hidden);
   p.click('wicks');
-  assert.match(text('story'), /^29[0-9] more · Play the windows · about 20 s$/);
+  assert.match(text('story'), /^29[0-9] more · Follow the rings · about 20 s$/);
   const { company } = p.state().run;
   const probe = moon.create({ mode: 'production' });
   let resting = false, first;
@@ -95,7 +95,7 @@ function playPassage(p, requireQuote) {
   assert.ok(parseFloat(p.get('wicks').style['--funded']) > start);
   p.click('seats');
   assert.equal(p.get('seats').dataset.selected, 'yes');
-  assert.match(text('story'), /more · Play the windows/);
+  assert.match(text('story'), /more · Follow the rings/);
   assert.match(text('retake'), /93 → 97\s+×0\.11 more/);
   assert.equal((moonFactor(97) - moonFactor(93)).toFixed(2), '0.11');
   assert.ok(moonFactor(100) - moonFactor(95) > moonFactor(95) - moonFactor(90));
@@ -105,7 +105,7 @@ function playPassage(p, requireQuote) {
   assert.equal(run.set.crossing, 'switchback');
   assert.ok(run.set.gap < moon.sets(run.company.seed, 1).gap);
   playPassage(p, true);
-  const offered = text('bank').match(/^Bank \+(\d+) · Next ~\+(\d+)$/);
+  const offered = text('bank').match(/^Keep \+(\d+) · Next ~\+(\d+)$/);
   assert.ok(offered && +offered[1] > 0 && +offered[2] > 0, text('bank'));
   p.click('bank');
   const { run: after, result } = p.state();
@@ -123,8 +123,9 @@ function playPassage(p, requireQuote) {
   const resumed = await load(p.store);
   through(resumed); resumed.click('begin'); through(resumed);
   const afterReload = JSON.parse(resumed.store.get(resumed.key));
-  assert.equal(afterReload.scene.top, before.scene.top, 'scored take stays under the same key on reload');
-  resumed.click('homeNow');
+  assert.equal(afterReload.scene,null,'finished scene is retired');
+  assert.deepEqual(afterReload.run.company.jobs[0].takes,before.run.company.jobs[0].takes,'same scored takes after reload');
+  assert.equal(afterReload.run.screen,'house');
   assert.equal(resumed.get('stage').dataset.scene, 'house');
   const s = create();
   act(s,{job:1,parts:[.85,.9,.95],style:[0]});

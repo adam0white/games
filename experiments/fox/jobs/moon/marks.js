@@ -138,6 +138,34 @@ export function knuckles(c) {
   star(c, 15, 109, 20, ivory);
 }
 
+// One stamp on the frame. The numeral persists for the whole beat,
+// including the interval between repeated cues on the first telling.
+export function strike(c,g,w,h,r,reduced) {
+  const n=g.set.knocks.filter(k=>g.t>=k).length;
+  if (!n) return;
+  const age=g.wait ? g.wait%90 : g.t-g.set.knocks[n-1];
+  const u=clamp(1-age/24);
+  const x=w*.24, y=h*.54, d=clamp(r,24,42);
+  c.save();
+  if (u>0) {
+    c.fillStyle=reduced?'#ffefa616':'rgba(255,249,189,'+(.32*u*u)+')';
+    c.fillRect(0,0,w,h);
+    c.strokeStyle='#ffeaa2'; c.lineWidth=reduced?5:4+14*u;
+    c.strokeRect(0,0,w,h);
+  }
+  c.translate(x,y);
+  c.scale(d/100,d/100);
+  oval(c,0,0,118,118,'#4f211f');
+  arc(c,0,0,110,'#ffd578',5);
+  if (!reduced && u) arc(c,0,0,120+39*(1-u),'#fff8cb',8*u);
+  c.save();
+  c.translate(0,-13);
+  c.beginPath(); c.arc(0,13,99,0,tau); c.clip();
+  c.scale(1.12,1.12); knuckles(c); c.restore();
+  label(c,W.numbers[n-1],0,14,119,ivory);
+  c.restore();
+}
+
 export function count(c, w, h, r, set, frame, reduced, running) {
   const d = Math.max(18, r * 0.65);
   const y = 0.208 * h, beat = set.knocks[1] - set.first;
@@ -173,6 +201,7 @@ export function review(c, p, w, h, r, take, set) {
   const x = p.marker, n = take.path.length - 1;
   const font = clamp(r * 0.5, 13, 21);
   const scale = timeline(set, n);
+  if (take.held) scale.caption=W.gripping;
   const span = Math.min(w * 0.84, 530), left = x - span / 2;
   const y = Math.max(78, h * 0.185), pos = left + scale.pos * span;
   const first = left + scale.first * span, beat = scale.unit * span;

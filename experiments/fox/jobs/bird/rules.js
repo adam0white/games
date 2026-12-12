@@ -1,5 +1,7 @@
+import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, swingFrom, sameRecording } from '../../take.js';
 import {
+  peckLead,
   clamp,
   round,
   mix,
@@ -77,7 +79,7 @@ function attempt(rod) {
   };
 }
 
-function evaluate(f, a, gentle, trick) {
+function evaluate(f, a, gentle, trick, set) {
   const distance = f.distance;
   const shown =
     a.high - a.low > 0.11 * distance &&
@@ -99,7 +101,7 @@ function evaluate(f, a, gentle, trick) {
     rhythm:
       (f.peck ? shown : landed) && peck
         ? f.peck
-          ? clamp(1 - (error / (gentle ? 70 : 54)) ** 0.78) / a.strikes.length
+          ? clamp(1 - (timingError(p.dt, set) / (gentle ? 70 : 54)) ** 0.78) / a.strikes.length
           : a.best
         : 0,
     economy: hit ? clean : 0,
@@ -145,7 +147,7 @@ function advice(history, parts, trick) {
   if (history.some((h) => !h.shown)) return 'wider';
   if (trick) return history[0]?.strokes > 3 ? 'pumps' : 'soft';
   const late = history.filter((h) => h.offset > 6).length;
-  const early = history.filter((h) => h.offset < -6).length;
+  const early = history.filter((h) => h.offset < -peckLead).length;
   if (Math.max(late, early) > history.length / 2) return late > early ? 'earlier' : 'later';
   if (history.some((h) => !h.peck)) return 'peck';
   if (parts.economy < parts.landing) return 'pumps';
@@ -160,7 +162,8 @@ function checkOptions({ mode, seed, set, pace, air }) {
     !integer(set?.n) ||
     !set.n ||
     !['kitchen', 'square', 'loft'].includes(set.venue) ||
-    !same(set, sets(seed, set.n, set.venue)) ||
+    !same(set, {...scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null),
+      ...(mode==='take' && set.arranged ? {arranged:true} : {})}) ||
     ![air?.bias, air?.amplitude, air?.hz].every(Number.isFinite) ||
     Math.abs(air.bias) > 1 ||
     air.amplitude < 0 ||
@@ -175,6 +178,8 @@ function checkOptions({ mode, seed, set, pace, air }) {
 }
 
 export function create({ mode = 'take', seed = 12, set, inherit, pace = 'standard', checkpoint } = {}) {
+  set = scoredSet(set ?? sets(seed, 1), mode);
+  if (mode==='take' && (!checkpoint || checkpoint.set?.arranged)) set={...set,arranged:true};
   const options = {
     mode,
     seed,
@@ -320,7 +325,7 @@ function run(options, copy = false, count) {
     if (error > g.limits.radius) {
       g.mark = { x: g.moon, y: g.height, bird: g.bird, top: g.height - g.rise, radius: g.limits.radius };
       say('wide');
-    } else say(dt < -6 ? 'early' : dt > 6 ? 'late' : 'beat');
+    } else say(dt < -peckLead ? 'early' : dt > 6 ? 'late' : 'beat');
   }
 
   function passage(prev) {
@@ -348,7 +353,7 @@ function run(options, copy = false, count) {
       }
     }
     if (f.peck && t === Math.round(f.beat / 2)) cue('lead');
-    if (t === f.beat && f.peck && g.peckAt !== g.tickCount) cue('beat');
+    if (t === f.beat-peckLead && f.peck && g.peckAt !== g.tickCount) cue('beat');
     if (t === f.beat + g.limits.ticks + 1 && f.peck && !g.struck) say('miss');
   }
 
@@ -373,7 +378,7 @@ function run(options, copy = false, count) {
     a.settled = close;
     if (dt !== seat) return;
     if (f.gate && a.crossed.filter(Boolean).length !== g.gates.length) a.missed = true;
-    const h = evaluate(f, a, gentle, trick);
+    const h = evaluate(f, a, gentle, trick, set);
     if (h.peck && h.shown && !h.landed) {
       g.mark = {
         x: f.to,
@@ -419,9 +424,9 @@ function run(options, copy = false, count) {
             : !h.peck
               ? 'miss'
               : h.arrival < -12
-                ? 'early'
+                ? 'perchEarly'
                 : h.arrival > 12
-                  ? 'late'
+                  ? 'perchLate'
                   : 'soft'
     );
     cue(h.hit ? 'land' : 'miss', Math.min(3, g.streak));
@@ -643,6 +648,7 @@ export function unpack(take) {
 
 export function replay(take, changed = take.set.spec, { motor, inherit } = {}) {
   const opts = source(take);
+  if (opts.set.arranged) changed={...changed,arranged:true};
   const count = (take.anchors.length - 1) / 3;
   const air = inherit?.moon ? fromMoon(inherit.moon) : opts.air;
   const sheet = scoreSheet(opts.mode, changed, opts.pace, air, count);

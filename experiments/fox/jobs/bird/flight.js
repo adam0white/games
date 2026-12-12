@@ -37,12 +37,24 @@ export function fromMoon(take) {
   return airFrom(m);
 }
 
+// Two samples of anticipation on a continuously closing ring. The next
+// input is scored on the next tick. Keep a six-tick tail for a late lift.
+export const peckLead = 2;
+export const peckPhase = (f,t) => t < f.beat-peckLead ? 'wait' : t < f.beat+6 ? 'lift' : 'past';
+// Each row gives the perch, height, half-period and crosswind. Climb,
+// double back, fly low across the washing, then return to the high sill.
+const perches = [
+  [.73,.61,155, .002],[.36,.49,145,-.005],[.56,.59,128,.008],[.20,.68,164,-.012],
+  [.39,.52,121,-.006],[.76,.56,148,.013],[.21,.69,131,-.010],[.75,.64,171,.006],
+  [.51,.51,138,-.013],[.30,.60,120,.004],[.71,.68,158,.012],[.25,.49,169,-.009],
+];
 export function scoreSheet(mode, spec, pace, air, count) {
   const { seed, n, venue, crossing, cue } = spec;
   const rng = mulberry32(seed ^ Math.imul(n, 937));
   const trick = mode === 'trick',
     lesson = mode === 'learn';
-  const total = count ?? (lesson ? 3 : trick ? 1 : mode === 'production' ? spec.flights : 24);
+  const arranged = mode === 'take' && spec.arranged;
+  const total = count ?? (lesson ? 3 : trick ? 1 : mode === 'production' ? spec.flights : arranged ? perches.length : 24);
   const anchors = [{ name: 'start', tick: 0 }];
   const flights = [];
   let x = trick ? 0.25 : 0.5,
@@ -62,6 +74,12 @@ export function scoreSheet(mode, spec, pace, air, count) {
     }
     if (lesson) end = [0.735, 0.33, 0.72][i];
     if (trick) end = 0.75;
+    const row = arranged && perches[i];
+    if (row) {
+      const mirror = ((seed ^ n) & 1) ? 1 : -1;
+      end = .5 + mirror * (row[0] - .5 + (rng()-.5)*.06);
+      height = row[1] + (rng()-.5)*.04;
+    }
     const to = round(0.5 + (end - 0.5) * (venue === 'loft' ? 0.84 : 1));
     // Vary the length of the hanging thread with the phrase. Its
     // half-period and the peck both follow the previous hand's beat.
@@ -74,7 +92,7 @@ export function scoreSheet(mode, spec, pace, air, count) {
             : 17
           : [14, -14, 6, -6, 17][i % 5];
     const beat =
-      (lesson ? 165 : trick ? 131 : 140 + pulse + Math.round(12 * rng() - 6)) +
+      (lesson ? 165 : trick ? 131 : (row ? row[2] : 140 + pulse) + Math.round(12 * rng() - 6)) +
       air.offsets[i % 4] +
       (pace === 'gentler' ? 20 : 0);
     const land = beat * 2;
@@ -100,6 +118,7 @@ export function scoreSheet(mode, spec, pace, air, count) {
       motion: spec.motion,
       opening: spec.opening,
       air,
+      wind: row ? row[3] : 0,
       gust: venue === 'square' ? 1.4 : 1,
     };
     flights.push(flight);
@@ -114,7 +133,7 @@ export function scoreSheet(mode, spec, pace, air, count) {
 
 export function breeze(f, t) {
   const { bias, amplitude, hz } = f.air;
-  return f.gust * (0.013 * bias + 0.014 * amplitude * Math.sin(((f.start + t) * hz * Math.PI) / 30));
+  return f.gust * (f.wind + 0.013 * bias + 0.014 * amplitude * Math.sin(((f.start + t) * hz * Math.PI) / 30));
 }
 
 // This is one possible clean rod motion. The bird never follows it

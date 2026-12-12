@@ -48,7 +48,7 @@ export const bots = {
     return { x: 0.5 + 0.22 * Math.sin((t * Math.PI) / 140), y: 0.75, down: t < 62 };
   },
   primary: (s) => ({ ...primary(s.view()), down: s.view().tickCount % 60 < 7 }),
-  styles: [player(-5, 0, -5), player(5, 0, 5)],
+  styles: [player(-4, 0, -4), player(6, 0, 6)],
   isolate: {
     unbroken: [player(12, 0, 0), clean],
     single: [player(-7, 0, 0), clean],

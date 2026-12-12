@@ -1,3 +1,4 @@
+import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
 import {
   clamp,
@@ -79,7 +80,7 @@ function check(options) {
     !uint(set?.n) ||
     !set.n ||
     !['kitchen', 'loft', 'square'].includes(set.venue) ||
-    !same(set, sets(seed, set.n, set.venue)) ||
+    !same(set, scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null)) ||
     !Number.isInteger(sources?.release) ||
     Math.abs(sources.release) > 24 ||
     !Number.isInteger(sources.knock) ||
@@ -126,13 +127,13 @@ function tally(rows, waste) {
     calm: round(mean(called, total + 2 * waste)),
   };
 }
-function inspect(beat, gentle) {
+function inspect(beat, gentle, set) {
   const count = beat.calls.length;
   const errors = beat.calls.flatMap((c) => (c.answer ? [c.answer.error] : []));
   const called = errors.length,
     complete = called === count;
   const spread = complete ? Math.max(...errors) - Math.min(...errors) : 2 * tail;
-  const points = errors.reduce((s, dt) => s + clamp(1 - Math.abs(dt) / (gentle ? 56 : 40)), 0);
+  const points = errors.reduce((s, dt) => s + clamp(1 - timingError(dt, set) / (gentle ? 56 : 40)), 0);
   return { count, called, complete, spread, points, worst: Math.max(0, ...errors.map(Math.abs)) };
 }
 
@@ -319,7 +320,7 @@ function run(options, copy = false) {
   }
   function judge(b) {
     b.judged = true;
-    const row = inspect(b, gentle);
+    const row = inspect(b, gentle, set);
     rows.push(row);
     played.push(...b.calls);
     const good = row.complete && row.worst <= (gentle ? 42 : 30) + g.safety && row.spread <= g.limit;
@@ -600,6 +601,7 @@ export function create({
   pace = 'standard',
   checkpoint,
 } = {}) {
+  set = scoredSet(set ?? sets(seed, 1), mode);
   const options = {
     mode,
     seed,

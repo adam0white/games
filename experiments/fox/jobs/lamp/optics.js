@@ -44,6 +44,10 @@ export function sheet({ mode, set, pace, crew }) {
       ? ['moon', 'bird', 'bite'][i]
       : production || count === 1
         ? 'bird'
+        : set.arranged
+          ? ['moon','bird','bite','bird','moon','bite','bird','bite','moon','bird',
+             'bite','moon','bird','bird','bite','moon','bird','bite','bird','bite',
+             'moon','bird','bite','bird','moon','bite','bird','bite','bird','bite'][i]
         : i < 8
           ? 'moon'
           : i < 20

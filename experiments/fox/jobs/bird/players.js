@@ -5,7 +5,7 @@ import { guide, clamp } from './flight.js';
 export function player(
   lag,
   noise,
-  { lead = 0, release = lag, wobble = 0, bias = 0, arc = 0, safe = false } = {}
+  { lead = 0, release = lag, wobble = 0, bias = 0, arc = 0, stop = false, safe = false } = {}
 ) {
   return (sim) => {
     const g = sim.view(),
@@ -18,7 +18,7 @@ export function player(
       guide(f, at, safe ? 0 : g.keep, g.stored) +
       shake +
       arc * f.sign * Math.sin(Math.PI * 2 * clamp(t / f.land)) +
-      wobble * Math.sin((2 * Math.PI * t) / 28) +
+      wobble * (stop ? clamp(2-4*t/f.land) : 1) * Math.sin((2 * Math.PI * t) / 28) +
       bias * clamp((t - f.beat) / 60);
     const peck =
       f.peck && !g.struck && (t === f.beat + release - lead || (g.wait === 'lift' && g.phase !== 'ready'));
@@ -62,10 +62,10 @@ export const bots = {
     return { x: 0.5 + 0.23 * Math.sin((t * Math.PI) / 125), down: t % 250 !== 125 };
   },
   primary: (sim) => ({ x: 0.5, down: sim.view().tickCount % 60 < 6 }),
-  styles: [player(0, 0, { release: -12, arc: -0.01 }), player(0, 0, { release: 12, arc: 0.01 })],
+  styles: [player(0, 0, { release: -8, arc: -0.005 }), player(0, 0, { release: 12, arc: 0.005 })],
   isolate: {
-    landing: [player(0, 0, { bias: 0.019 }), clean],
+    landing: [player(0, 0, { bias: 0.008 }), clean],
     rhythm: [player(0, 0, { release: 20 }), clean],
-    economy: [player(0, 0, { wobble: 0.013 }), clean],
+    economy: [player(0, 0, { wobble: 0.020, stop: true }), clean],
   },
 };

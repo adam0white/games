@@ -1,7 +1,7 @@
-import { kitchenMarks, windowFaces } from '../../kitchen.js';
-import { windowAt, clamp, wind, flame, echoedAt, IMPACT, HANDOFF, REVEAL } from './lesson.js';
+import { kitchenMarks, windowFaces, pressMoon } from '../../kitchen.js';
+import { windowAt, clamp, correction, wind, flame, echoedAt, IMPACT, HANDOFF, REVEAL } from './lesson.js';
 import { sprite, oval, line, star, random } from '../../cast/paper.js';
-import { chalk, marks, stream, review, compare, ghost, count, swing, fist, introduce } from './marks.js';
+import { chalk, marks, stream, review, compare, ghost, count, swing, fist, introduce, strike } from './marks.js';
 import { candle, cloth, windowScene } from '../../cast/room.js';
 
 const tau = 2 * Math.PI;
@@ -43,6 +43,12 @@ function pose({ g, title, reduced }, t, w, h, r, left, p) {
     mx = w/2 + .18*r*Math.sin(time*.9);
     my=h*.483;scale=1.82;
     my += 0.12 * r * Math.cos(time * 1.4);
+  } else if (g.wait && phase === 'hold') {
+    jaw = 1;
+    if (!reduced) {
+      mx += .064 * r * Math.sin(g.wait * .75);
+      my += .035 * r * Math.cos(g.wait * .53);
+    }
   } else if (g.guide==='show' && g.motion===4 && g.t>185) {
     const u = clamp((g.t-185)/18);
     my = mix(height,mouth,u*u);
@@ -59,7 +65,13 @@ function pose({ g, title, reduced }, t, w, h, r, left, p) {
     const destX = marker + (hit ? 0.28 : -0.1 + offset) * r;
     mx = mix(mx, destX, down ** 2);
     my = mix(height, mouth - r * (hit ? 0 : 1.58), down ** 2);
-    if (hit) {
+    if (take.held) {
+      // Still on the stick. The teeth close on empty air.
+      jaw = 1 - ease(elapsed / 8);
+      reach = .72 * Math.sin(Math.PI * clamp(elapsed / 23));
+      mx = marker + drift * r;
+      my = height - reach * r;
+    } else if (hit) {
       scale = 1 - 0.57 * down ** 3;
       mx += ease(bounce) * 1.32 * r;
       my += ease(bounce) * 1.55 * r;
@@ -92,7 +104,7 @@ function pose({ g, title, reduced }, t, w, h, r, left, p) {
   p.lean = lean;
   p.performing = performing;
   p.falling = falling;
-  p.elapsed = elapsed;
+  p.elapsed = take?.held ? 0 : elapsed;
   p.reach = reach;
   p.review = review;
   p.swing = knocking;
@@ -168,6 +180,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   const { time, marker } = p, gripY = .81 * h;
   const contact = p.performing || p.review;
   if (title && g.simple) return;
+  if (!title && !g.copy && g.phase === 'hold' && g.step) strike(c,g,w,h,r,reduced);
   if (!title && g.eyes) {
     c.save(); c.translate(p.left,0);
     windowFaces(c,w-p.left,h,g.eyes,g.glow,reduced);
@@ -175,7 +188,9 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   }
   if (g.simple) {
     kitchenMarks(c,g,p,w,h,r,reduced);
-    if (p.performing && g.set.tale && !g.copy) stream(c,p,r);
+    if (p.performing && !g.copy && g.phase === 'hold') {
+      stream(c,{...p, lean:correction(p.drift)},r);
+    }
     if (g.gifts >= 6 && p.performing) {
       c.save(); c.lineWidth=2; c.strokeStyle='#fff5bb';
       c.beginPath(); c.arc(p.mx,p.my,r,0,tau); c.stroke(); c.restore();
@@ -192,6 +207,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
     if (contact) {
       if (p.performing) chalk(c,p,r);
       moonFace?.();
+      if (g.phase === 'ready' && g.set.tale === 1 && !g.path.length) pressMoon(c,p,r,reduced);
     }
     return;
   }
@@ -208,7 +224,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
       chalk(c, p, r);
       c.restore();
     }
-    if (!p.review) stream(c, p, r);
+    if (!p.review) stream(c, {...p, lean:correction(p.drift)}, r);
     if (!g.step && !g.path.length) {
       // A gust carries the outline away. The lower arrow brings
       // the grip back in the opposite direction, before first input.
@@ -232,7 +248,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   const beatFrame = g.set.first + p.since;
   const onBeat = p.performing ||
     (!title && g.phase === 'drop' && p.elapsed < IMPACT && p.swing);
-  if (onBeat && g.step) count(c, w, h, r, g.set, beatFrame, reduced, g.phase !== 'ready');
+  if (onBeat && g.step && (g.phase!=='hold' || beatFrame<g.set.first)) count(c, w, h, r, g.set, beatFrame, reduced, g.phase !== 'ready');
   if (!title && g.phase === 'handoff') compare(c, w, h, g);
 }
 

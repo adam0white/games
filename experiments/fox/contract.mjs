@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { jobs } from './econ.js';
-import { learn, perform, quality, validate, retime, summary } from './take.js';
+import { earningFactor } from './sim.js';
+import { keepFlourish, learn, perform, quality, validate, retime, summary } from './take.js';
 import { environment, trace } from './harness.mjs';
 import * as cast from './cast/index.js';
 
@@ -74,6 +75,22 @@ export async function checkJob(id) {
   const pupil = () => ({ efficiency: jobs[meta.number - 1].efficiency, phrase: 0 });
   const start = learn(pupil(), [t], 0);
   assert.equal(perform(start, t).quality,.3 * quality(t.parts));
+  const styled={...structuredClone(start),quality:.92*start.best};
+  const earning=()=>earningFactor({job:meta.number,student:styled});
+  const baseline=earning();
+  const swing=n=>({n,side:'left',offsets:Array(30).fill(.31)});
+  for (let n=1;n<=3;n++) {
+    assert.ok(keepFlourish(styled,swing(n)));
+    assert.ok(!keepFlourish(styled,swing(n)));
+    assert.equal(perform(styled,t).quality,.92*start.best);
+    assert.ok(Math.abs(earning()/baseline-(1+n*.03))<1e-8,'style pays even at cap');
+  }
+  assert.ok(!keepFlourish(styled,swing(4)));
+  if (id==='moon') {
+    const withStyle=carried({...summary(t),flourishes:styled.flourishes});
+    for (const edge of withStyle) assert.deepEqual(edge.flourishes,[1,2,3].map(n=>({n,side:'left'})));
+    assert.deepEqual(withStyle.map(({flourishes,...e})=>e),carried(summary(t)));
+  }
   const watching = learn(structuredClone(start), [t], 6, true);
   const practising = learn(structuredClone(start), [t], 6);
   assert.ok(watching.quality > practising.quality + .1 * quality(t.parts));

@@ -93,10 +93,9 @@ for (const size of sizes) firstLayout(...size);
   const visible=door.get('rail').children.filter(c=>c.dataset.stage);
   assert.deepEqual(visible.map(c=>c.dataset.stage),['moon','curtain']);
   assert.ok(door.get('links').hidden);
+  assert.ok(door.get('thread').hidden && door.get('threadButton').hidden);
   visible[1].click();
-  assert.equal(door.get('where').textContent,W.bowOnly);
-  assert.ok(door.get('opens').hidden && door.get('useJob').hidden);
-  assert.ok(!door.get('map').children.some(c=>c.dataset.to));
+  assert.ok(door.get('inspection').hidden,'one telling has no connection');
   const run = company(3);
   const q = await load(run);
   through(q); q.click('begin'); through(q);
@@ -201,8 +200,13 @@ for (const [i, job] of [moon, bird, bite].entries()) {
     window.fire('keydown', { key: 'Enter' });
     p.frames(12);
   }
-  p.click('threadButton');
-  assert.ok(!p.get('inspection').hidden);
+  if (i) {
+    p.click('threadButton');
+    assert.ok(!p.get('inspection').hidden);
+  } else {
+    assert.ok(p.get('threadButton').hidden);
+    p.click('settings');
+  }
   const switched = p.state();
   assert.equal(switched.run.age, 120);
   assert.ok(!switched.run.copied.includes(i + 1));
@@ -332,7 +336,8 @@ for (const run of [company(1), company(2), company(3)]) {
   const p = await load(run, phone, { at: Date.now() - 120000 });
   const line = p.get('since').textContent;
   assert.match(line, /^Since you left · \+\d/);
-  assert.ok(!p.get('since').hidden && !p.get('thread').hidden);
+  if(run.job===1) assert.ok(!p.get('earlyReturn').hidden && p.get('thread').hidden);
+  else assert.ok(!p.get('since').hidden && !p.get('thread').hidden);
   through(p); p.click('begin'); through(p);
   p.frame();
   assert.ok(p.get('since').hidden);
@@ -345,8 +350,11 @@ for (const run of [company(1), company(2), company(3)]) {
   document.fire('visibilitychange');
   document.hidden = false;
   document.fire('visibilitychange');
-  assert.ok(!p.get('since').hidden && !p.get('inspection').hidden);
-  p.click('resume');
+  if(run.job===1) assert.ok(!p.get('sale').hidden && p.get('inspection').hidden);
+  else {
+    assert.ok(!p.get('since').hidden && !p.get('inspection').hidden);
+    p.click('resume');
+  }
   singleGoal(p);
   assert.ok(ladder(view(s), run.job, 3).slice(0, run.job).every(r => r.done && r.fraction === 1));
 }
@@ -359,7 +367,7 @@ for (const run of [company(1), company(2), company(3)]) {
   const v = view(s);
   v.shop.wicks.max = 0;
   v.shop.cloth.max = 1;
-  assert.match(returnLine(v, 30, 3), /Cloth ready/);
+  assert.match(returnLine(v, 30, 3), /Screen ready/);
 }
 {
   const run = company(1);
@@ -377,7 +385,7 @@ for (const run of [company(1), company(2), company(3)]) {
       return time;
     };
     const p = await load(run, phone, { at: savedAt });
-    assert.ok(!p.get('thread').hidden);
+    assert.ok(p.get('thread').hidden && !p.get('earlyReturn').hidden);
     Date.now = () => savedAt + 127000;
     through(p); p.click('begin'); through(p);
     const resumed = p.state().run;
@@ -385,7 +393,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected, 127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.9.0');
+    assert.equal(resumed.company.version, '0.11.0');
   } finally {
     Date.now = clock;
   }
