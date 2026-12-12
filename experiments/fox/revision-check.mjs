@@ -23,7 +23,7 @@ const load=async data=>{
 function buttons(p){
   const found=new Map();
   readPage(p.get,[],(el,tag,id)=>{
-    if(tag==='button'&&!el.disabled && (!p.get('sheet').open || ['audience','history','restart','closeBook','back','leave'].includes(id) || !id && el.dataset.coin==null))
+    if(tag==='button'&&!el.disabled && (!p.get('sheet').open || ['audience','history','restart','closeBook','back','leave','morePrefs','moreBook'].includes(id) || !id && el.dataset.coin==null))
       found.set(id || el.dataset.ticket || (el.dataset.coin!=null?'coin'+el.dataset.coin:el.dataset.index?'pupil'+el.dataset.index:'button'+found.size),el);
   });
   return found;
@@ -44,7 +44,7 @@ async function listeners(){
   try{
     const p=await load(old);
     for(const post of ['bird','seats']){
-      for(const id of ['classroom','pupil1',post])press(p,id);
+      for(const id of ['nell','classroom','moreRoom','pupil1',post])press(p,id);
       await check();
       assert.equal(p.state().run.assignments[0],post);
       assert.equal(p.get('sale').textContent,W.movedPupil(W.pupilNames[0],W.rig[post]??W[post]));
@@ -52,14 +52,13 @@ async function listeners(){
       assert.ok(p.state().run.company.places[post]>0);
     }
     for(const id of ['spools','tape'])press(p,id);
-    const label=p.get('roomHelp').textContent.match(/Current .*?([0-9]+).*New .*?([0-9]+)/);
-    assert.ok(label,p.get('roomHelp').textContent);
-    assert.equal(p.get('assign').classList.contains('primary'),+label[2]>+label[1]);
-    assert.equal(p.get('cancel').classList.contains('primary'),+label[2]<=+label[1]);
-    press(p,'assign');
+    const oldScore=parseInt(p.get('usedScore').textContent), newScore=parseInt(p.get('newScore').textContent);
+    assert.equal(p.get('assign').classList.contains('primary'),newScore>oldScore);
+    assert.equal(p.get('cancel').classList.contains('primary'),newScore<=oldScore);
+    const oldId=p.state().run.company.jobs[0].take.id;
+    press(p,newScore>oldScore?'assign':'cancel');
     await check();
-    assert.match(p.get('sale').textContent,/learned|using/i);
-    assert.ok(!p.get('sale').hidden);
+    assert.equal(p.state().run.company.jobs[0].take.id===oldId,newScore<=oldScore);
     const migrated=(await load(old)).state();
     Object.assign(migrated.run.company,{echoes:89500000,applause:2,bookings:2,stars:999});
     // Spendable echoes alone do not qualify a company for the Tour.
@@ -72,9 +71,9 @@ async function listeners(){
     migrated.run.assignments.push(null);
     const fresh=await freshHouse();
     fresh.frames(360);
-    const paths=['','troupe','nell','spools','spools tape','classroom','classroom later','classroom pupil1','troupe moon','troupe bird','brass','wicks','cloth','seats',
-      'settings','settings history','settings audience','curtain',...['encore','tour','school','open'].flatMap(k=>
-      ['',' numbers',' planOrder'].map(s=>'curtain '+k+s))];
+    const paths=['','troupe','nell','spools','spools tape','nell classroom','nell classroom moreRoom','nell classroom moreRoom later','nell classroom moreRoom pupil1','troupe moreRoom','troupe moreRoom moon','troupe moreRoom bird','troupe brass','wicks','cloth','seats',
+      'settings','settings morePrefs','settings history','settings morePrefs audience','curtain','curtain moreRoom','wicks moreShop',...['encore','tour','school','open'].flatMap(k=>
+      ['',' numbers',' numbers planOrder'].flatMap(s=>['curtain '+k+s,'curtain moreRoom '+k+s]))];
     for(const [name,data] of [['fresh',fresh.store],['migrated',migrated]]){
       let count=0;
       const visited=new Set();
@@ -95,7 +94,7 @@ async function listeners(){
           // Repeat controls with a different target exercise different code.
           if(visited.has(id) && !(path.startsWith('curtain ') && ['reset','now','peak','next','laterShow','gain1','gain3','planOrder','numbers'].includes(id))
             && !(path.startsWith('troupe ') && id==='perform')
-            && !(path==='classroom pupil1' && ['moon','bird','bite','wicks','cloth','seats'].includes(id)))continue;
+            && !(path.endsWith('classroom moreRoom pupil1') && ['moon','bird','bite','wicks','cloth','seats'].includes(id)))continue;
           visited.add(id);
           const q=await enter();
           press(q,id);q.frame();await check();count++;
@@ -108,7 +107,7 @@ async function listeners(){
       for(const id of ['inspectLight','inspectScreen','inspectSeats']){
         const q=await load(quick);
         if(name==='fresh'){q.frames(360);through(q);}
-        press(q,'troupe');
+        press(q,'troupe');press(q,'moreRoom');
         if(!buttons(q).has(id))continue;
         press(q,id);q.frame();await check();
         assert.ok(!q.get('pocket').hidden);
@@ -116,7 +115,7 @@ async function listeners(){
       }
       console.log('PASS listener walk',name,count,[...visited].join(' '));
       for(const id of ['perform','lightWick','dismiss','history',...(name==='migrated'?
-        ['assign','prior','pupil1','inspectLight','inspectScreen','inspectSeats','earlier','later','trick','loft','square','planOrder','peak','reset','maxLight']:[])])assert.ok(visited.has(id),id);
+        ['cancel','prior','pupil1','inspectLight','inspectScreen','inspectSeats','earlier','later','trick','loft','square','planOrder','peak','reset','maxLight']:[])])assert.ok(visited.has(id),id);
     }
   }finally{
     process.off('uncaughtException',onError);process.off('unhandledRejection',onError);
@@ -265,7 +264,7 @@ async function stage(){
   Object.assign(run.run.company,{recent:[35,40,60],listeners:5});
   const shop=await page(320,568,JSON.stringify(run));
   shop.click('begin');through(shop);shop.click('lightWick');shop.frame();
-  assert.equal(shop.get('propPrice').textContent,'1 echo · then 5');
+  assert.equal(shop.get('propPrice').textContent,'1 echo · then 5 echoes');
   assert.ok(!shop.get('effectProp').hidden);
   assert.match(shop.get('effectProp').textContent,/30 → 45.*\nat your usual 45$/);
   const floor=await load(start);

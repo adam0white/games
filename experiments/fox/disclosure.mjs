@@ -159,7 +159,7 @@ export async function disclosure(minutes=120, fast=false) {
     if(!get('change').hidden) assert.ok(known.has('factor'));
     if(!get('payoff').hidden) assert.ok(known.has('copy'));
     if(!get('card').hidden) assert.ok(known.has('result'));
-    if(!get('book').hidden && get('sheet').open) assert.ok(get('book').children.every(c=>turns.includes(c.dataset.page)));
+    if(!get('book').hidden && get('sheet').open) assert.ok(get('bookPages').children.every(c=>turns.includes(c.dataset.page)));
     if(d.guide && d.motion!=='' && d.job==='moon' && !get('cues').hidden) assert.ok(known.has(motions[+d.motion]));
     if(!get('pupils').hidden && !get('house').hidden) assert.ok(known.has('pupils'));
     if(!get('receipt').hidden && !get('card').hidden) assert.ok(known.has('waiting'));

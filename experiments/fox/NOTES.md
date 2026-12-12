@@ -1,3 +1,84 @@
+# The Fox Ate the Moon · 0.18.0 · 2026-12-12
+
+## Inside the sheets
+
+Adam judges whether the sheets are clear in one look. The acceptance cases come from his 0.16.0 review and 414 × 774 play record in the 0.18.0 brief. The design reference is `../fox/PLAN.md` relative to the games checkout. One GPT-6 builder changed the page, rules, styling and local tests. The coordinator owns Git, catalogue, browser checks and release. No one has played this revision here.
+
+### Sheet audit
+
+Each cover has a name, a purpose in one sentence, a large figure with an icon and unit, and at most two actions. Close and disclosure buttons stay separate. More only expands the current sheet. The middle scrolls and the footer stays in place. The cover uses the current part and its helper. The four theatre buttons are Parts, the helper, Tellings and Curtain. The three existing prop tags stay on the stage.
+
+| Sheet | Large figure | Actions | Behind More |
+| --- | --- | --- | --- |
+| Parts | Expected echoes per telling, listeners for an unlearned part | Tell the part, try tricks | Part picker, who learned each part, ring speed, quick-buy previews and invitations |
+| Nell | Echoes a second | Show her this bit, place pupils | Skill, comparisons, kept movements, watch length |
+| Tellings | Personal best of 100 | Tell it again, compare takes | Earlier tellings move into Compare |
+| Compare takes | Each score of 100, with its hand line and echoes a second | Give Nell the new one **or** keep hers | Earlier tellings |
+| Tricks | Brass stars held | Try the trick | None |
+| Pupils | Pupils in the company | Choose a pupil through More, then place them | Names, assignments, part and prop destinations, paging |
+| Curtain | Tickets ready | See up to two tickets, ready first | Other tickets and requirements |
+| Bow | Applause gained | Take a bow | Losses, rates, recovery, larger award and automatic repeat |
+| Tour | Bookings gained | Play the narrow loft, play the windy square | Losses, rates, recovery, larger award and automatic repeat |
+| School | New hands or pupils gained | Show the part | Losses, rates, recovery and class effect |
+| Opening night | Records gained | Raise the curtain | What restarts, rates, rehearsal and repeat |
+| Light | Next price in echoes | Buy one, buy the affordable levels | Next price after buying, both earnings changes, automatic buying and watch length |
+| Screen | Next price in echoes | Buy one, buy the affordable levels | Next price after buying, both earnings changes and automatic buying |
+| Seats | Next price in echoes | Buy one, buy the affordable levels | Next price after buying, both earnings changes and automatic buying |
+| Settings | Available settings | Read the book, leave a scene when available | Switches, audience, recording, save and restart |
+| Nan’s book | Pages learned | Change settings | Illustrated pages by subject, newest subject first |
+| Faster rings | Expected echoes per telling at the proposed pace | Change ring speed and play | Enter from Parts |
+
+A blocked ticket shows the shortfall when it has one and explains the missing part otherwise. Cover scores use “of 100”. Shop details name the helper and player units, show the two amounts, then explain the percent change. The rate chart and ticket text explain recovery. Before the first class the ticket says “new hands”. After the class it uses the word “pupils”. The old Story entrance now says “See who learned each part”. The separate trace shortcut says “Trace hands”.
+
+### Which hand earns the echoes
+
+Show the assigned hand on the left and the latest other hand on the right. Label an older alternative as earlier when the latest is already in use. Both lines use the same vertical scale. Each horizontal axis covers that telling’s duration. A written Better mark and one action make the recommendation independent of colour. Equal displayed scores keep the current hand. Close changes nothing. Nan explains the connection to earnings once per save.
+
+A passed hand retake after teaching leaves the selected recording in place. The first handoff and improvements from live shows keep their existing automatic selection. In `sim.js`, `earningFactor` scales the helper’s learned quality by the chosen score divided by the best taught score, capped at one. Moon uses its displayed 40, 40, 20 weighting. A new best only raises the teaching target on assignment. Updating it sooner reduced the old hand’s earnings while the player was still deciding. `tellingRate` and assignment use the same lesson and hold all other parts fixed. The number is the company’s resulting rate with this hand. The comparison is available directly from a successful retake and from Tellings.
+
+The ring stop button gives the secured amount. The line on the picture quotes the next ring’s extra echoes and the risk. Dragging continues. The amount uses the same production quote as payment. High scores get a verdict first and a separate correction. The short retry suggestion waits until the first bow so it cannot compete with the Bird announcement. The applause message gets 156 frames before the recovery meter returns.
+
+### Night watch and arrival
+
+`WATCH_TOUR = 1` in `sim.js` is the only watch threshold. Nell explains her hours during the first copy. A closed or hidden page before the first completed tour advances no company clock, practice, orders or purchases. The player can still earn by keeping the theatre open. The first Tour receipt introduces the night watchman with a lamp, applause and a promotion event. His starting limit is 30 minutes. Each Light level bought after the tour, including automatic purchases, extends later absences through 60, 120, 180, 240, 360, 480, 600, 720, 960 and 1440 minutes. Older touring saves start at 30 minutes. `fox:run:v1` keeps its existing recordings and optional fields track Lights and Nan’s introduction.
+
+The host freezes the cap at departure. A background reload waits for visibility before settling. Buying during settlement cannot extend the current absence. An interrupted show can still settle work already performed once. The cap limits time, not how many cheap levels a player can buy. Away earnings cannot sign a new part. The first tour still requires Bird and the first school still requires Bite.
+
+The host had separate paths for a saved lesson, successive newly eligible lessons, lesson actions opening sheets, and purchase and reset receipts. A hidden tab also retained its prop selection. These paths could require successive dismissals. The exact sequence on the owner’s phone is unknown. On a house arrival `arrive()` collects the saved lesson and every currently due house lesson without running their sheet-opening actions. The return strip gives a single count of lessons, purchases and automatic shows. Earnings appear only when the watch has paid. Returning clears open sheets, preview and selection. A player who was actually mid-gesture still resumes that gesture. Automatic purchases no longer open a blocking receipt.
+
+### Pace before and after
+
+`node pace.mjs --check`, seed 173, three ten-minute visits a day. Each cell gives active minutes to Bow / Tour / School / Answer, then the day Answer was signed. The left column is the measured 0.17.0 build below. The script’s older 0.16.0 control stays intact.
+
+| Route | 0.17.0 | 0.18.0 |
+| --- | --- | --- |
+| Stock | 7 / 16 / 22.5 / 333.5 · 12 | 7 / 16 / 22.5 / 333.5 · 12 |
+| Active | 7 / 16 / 22.5 / 363.5 · 13 | 7 / 16 / 22.5 / 353.5 · 12 |
+| Teacher | 7 / 17.5 / 30 / 363.5 · 13 | 7 / 17.5 / 30 / 363.5 · 13 |
+| Buyer | 7 / 16 / 22.5 / 370.5 · 13 | 7 / 16 / 22.5 / 360.5 · 13 |
+| Early bow | 7 / 16 / 22.5 / 383.5 · 13 | 7 / 16 / 22.5 / 383.5 · 13 |
+| Late bow | 8.5 / 20 / 30 / 363.5 · 13 | 8.5 / 20 / 30 / 363.5 · 13 |
+| Trick grinder | 7 / 12 / 20.5 / 418.5 · 14 | 7 / 18.5 / 22.5 / 418.5 · 14 |
+| Newcomer | 7 / 16 / 22.5 / 379.5 · 13 | 7 / 16 / 22.5 / 379.5 · 13 |
+| Strong | 5.5 / 12.5 / 25 / 348 · 12 | 5.5 / 12.5 / 25 / 348 · 12 |
+| Expert | 5 / 12.5 / 25 / 291.5 · 10 | 5 / 12.5 / 25 / 291.5 · 10 |
+| Clumsy | 7.5 / 16.5 / 27.5 / 418 · 14 | 7.5 / 16.5 / 27.5 / 418 · 14 |
+| Idle only | No bow or ending | No bow or ending |
+
+Removing early earnings put the trick grinder outside day 14. Cutting everyone’s tour price put the continuous newcomer at 13:43. Keep the scored opening’s usual 115,000 threshold. Winning both Moon and Bird tricks brings the first tour invitation at 14,500 gross echoes and three bookings at 96,000. The first-tour cubic base for this route is 12,000. The repeat-bow cost checks the actual threshold to protect a qualified tour. The eleven-pupil tuition coefficient is .58 in the kitchen and .595 for a returning pre-kitchen company. This keeps the faster week route at least a quarter quicker than ordinary play. The price and pace tests retain their previous bands.
+
+The independent continuous-play test in `house-budget.mjs` measured Tour and School at 19:19 and 27:32 for the desktop newcomer, 21:18 and 29:18 for touch, 10:52 and 16:00 for the strong hand and 22:34 and 27:24 for the critic. These are simulated player inputs.
+
+### Evidence and handoff
+
+`sheets-check.mjs` traverses the installed controls and generated rows. It checks the covers, ready and blocked tickets, both comparison outcomes and a played perfect retake. Mutations add a third action, a 41-word title and an unlabelled 77. All three must fail. The old 0.4.0 production fixture and a 35-minute absence with a prop sheet open each required zero dismissals at 414 × 774. An eight-hour absence paid zero at minute five, the first bow and a ready first tour. The unlocked state matched exactly 1,800 seconds of active company work. The 93-point pointer example put “A fine telling” above “Moon left of ring”.
+
+The final game code passed `node check.mjs` with 26 rule checks plus the contract, page, sound and career regressions. Its two 120-minute walks passed. The newcomer walk covered 44,995 closed theatre frames across five sizes. A separate rerun of `node sheets-check.mjs` visited 22 states including an earlier recording and the live retake. The longest cover had 38 words. Selecting an earlier candidate then closing preserved the current hand. The first-run label audit passed 79,202 frames and 525 templates. The local `node bots.mjs` run passed both two-hour disclosure walks, all nine job round trips and the installed page runs. It started during the final retake and meter changes. The final `node bots.mjs --week` run confirmed that Still and Repeat gesture never signed a part. Primary every second could not add a second part to its supplied perfect first take. `node pace.mjs --check` passed all 305 prop levels and contexts. The headers match `../intern/_headers` byte for byte.
+
+The harness checks events and drawing commands. It cannot establish actual font fit, physical touch, audible balance or the owner’s verdict. The coordinator can run `shots.mjs` on the saved and fresh routes, including nested Tricks, Pupils and all tickets. The walk now checks the owner’s phone and both desktop sizes as well as the three original phones.
+
+---
+
 # The Fox Ate the Moon · 0.17.0 · 2026-12-12
 
 ## Skill, listeners and the third critic pass

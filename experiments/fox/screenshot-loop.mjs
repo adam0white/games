@@ -24,7 +24,8 @@ export async function screenshotLoop(w=414,h=725,store) {
       const score=parseInt(visible('verdict'));
       assert.ok(released && score>30,'screenshot-loop '+score);
       const offset=p.state().scene.path.at(-1)[3];
-      assert.match(visible('kind'),Math.abs(offset)>.9 ? (offset<0?/left of ring/i:/right of ring/i) : /fewer than 5 gusts/i);
+      if(score>=60)assert.equal(visible('kind'),W.closingScore(score));
+      assert.match(visible(score>=60?'fault':'kind'),Math.abs(offset)>.9 ? (offset<0?/left of ring/i:/right of ring/i) : /fewer than 5 gusts/i);
       return score;
     }
     if (!p.get('title').hidden && /moon/i.test(visible('begin'))) p.click('begin');

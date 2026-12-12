@@ -3,6 +3,32 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
+// Static descendants come from HTML. The test DOM holds dynamic children.
+const html=source('index.html');
+const children=new Map(),stack=[],ids=[];
+for(const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)){
+  if(end){stack.pop();continue;}
+  const id=attrs.match(/ id="(\w+)"/)?.[1],parent=stack.findLast(Boolean);
+  if(id){
+    ids.push(id);
+    if(!children.has(parent))children.set(parent,[]);
+    children.get(parent).push(id);
+  }
+  if(!tag.endsWith('/>') && !['link','meta','br'].includes(name))stack.push(id);
+}
+function tree(get,root){
+  const list=[];
+  function visit(el){
+    if(el.hidden || el.tag==='dialog'&&!el.open || el.className==='spoken')return '';
+    const item={el,control:el.tag==='button',name:el.id||el.dataset.ticket||el.tag};
+    list.push(item);
+    const text=[el.textContent,...(children.get(el.id)??[]).filter(()=>el.id).map(k=>visit(get(k))),
+      ...el.children.filter(c=>c.tag).map(visit)].filter(Boolean).join(' ');
+    return item.label=text || (el.id==='settings'?el.getAttribute('aria-label'):'');
+  }
+  visit(get(root));return list;
+}
+export {tree,children,ids};
 // Command spies catch invalid geometry and broken event wiring. They
 // neither rasterise a pixel nor emulate WebGL, layout or an audio device.
 export let calls = 0;
@@ -131,7 +157,7 @@ export class Element extends EventTarget {
 export function environment() {
   const root = new Element();
   const ids = new Map([...source('index.html').matchAll(/<[^>]* id="(\w+)"[^>]*>/g)].map((m) =>
-    [m[1], Object.assign(new Element(), {id:m[1],tag:m[0].slice(1).split(/[\s>]/)[0],className:m[0].match(/class="([^"]+)"/)?.[1]??'',hidden:/\bhidden\b/.test(m[0])})]));
+    [m[1], Object.assign(new Element(), {id:m[1],width:Number(m[0].match(/width="(\d+)"/)?.[1]??300),height:Number(m[0].match(/height="(\d+)"/)?.[1]??150),attributes:Object.fromEntries([...m[0].matchAll(/ (aria-[\w-]+)="([^"]*)"/g)].map(a=>[a[1],a[2]])),tag:m[0].slice(1).split(/[\s>]/)[0],className:m[0].match(/class="([^"]+)"/)?.[1]??'',hidden:/\bhidden\b/.test(m[0])})]));
   const get = (id) => ids.get(id);
   Object.assign(globalThis, {
     window: root,
@@ -149,12 +175,13 @@ export function environment() {
 }
 
 let serial = 0;
-export async function page(width, height, raw, search = '') {
+export async function page(width, height, raw, search = '', hidden = false) {
   const get = environment(),
     stage = get('stage'),
     key = 'fox:run:v1';
   let clock = 1,
     next;
+  document.hidden=hidden;
   const store = new Map(raw instanceof Map ? raw : [[key, raw ?? '{broken']]);
   const jobs = [];
   const idle = () => { while (jobs.length) jobs.shift()(); };
@@ -239,6 +266,7 @@ export async function page(width, height, raw, search = '') {
       }
       if(['encore','tour','school','open'].includes(id) && get(id).hidden && !get('curtain').hidden){
         press('curtain');
+        if(get('curtains').children.find(el=>el.dataset.ticket===id)?.hidden)press('moreRoom');
         const row=get('curtains').children.find(el=>el.dataset.ticket===id);
         assert.ok(row && !get('curtains').hidden,'Curtain row '+id);
         row.click();idle();return;
@@ -253,18 +281,26 @@ export async function page(width, height, raw, search = '') {
 
         }
 
-        if(via[room]) press(via[room]);
+        if(via[room]) click(via[room]);
         assert.ok(!get('rooms').hidden && !get(room).hidden,'access '+id);
       }
     }
+    if(id==='classroom'||id==='brass'){
+      press(id==='classroom'?'nell':'troupe');
+    }
+    if(['mapKey','moon','bird','bite','lamp','call','street','answer','towns','night','earlier','later','archive','showWay','keepWay','challenge','inspectLight','inspectScreen','inspectSeats'].includes(id) && get('moreContents').hidden && !get('moreRoom').hidden)press('moreRoom');
+    if(['planOrder','now','next','peak','stop','gain1','gain2','gain3','laterShow'].includes(id) && get('ticketDetails').hidden)press('numbers');
+    if(id==='auto' && get('shopDetails').hidden)press('moreShop');
+    if(['restart','audience'].includes(id) && get('prefDetails').hidden)press('morePrefs');
     if(['now','next','peak','stop'].includes(id) && get('orders').hidden && !get('planOrder').hidden) press('planOrder');
     press(id);
     if(['moon','bird','bite','lamp','call','street','answer','towns','night'].includes(id)
-      && !get('backstage').hidden && get('rigs').hidden && !get('perform').hidden
+      && !get('backstage').hidden && (get('moreContents').hidden || get('rigs').hidden) && !get('perform').hidden
       && ['moon','bird','bite','lamp','call','street','answer','towns','night'].indexOf(id)>=state().run.company.completed)press('perform');
   };
   const place = child=>{
     if(get('bench').hidden) click('classroom');
+    if(get('moreContents').hidden)press('moreRoom');
     assert.ok(!get('bench').hidden && !child.hidden);
     const target=get(prices[+child.dataset.index%3]);
     const rect=n=>parseFloat(target.style['--floor-'+n]);
@@ -301,7 +337,7 @@ export function turn(p) {
   else if (!get('unfold').hidden) get('unfold').click();
   else if (!get('spot').hidden) get('spot').click();
   else if (!get('inspection').hidden) get('resume').click();
-  else if (!get('audition').hidden && !get('house').hidden) get('cancel').click();
+  else if (!get('audition').hidden && !get('house').hidden) get('dismiss').click();
   else return false;
   p.idle?.();
   return true;

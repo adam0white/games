@@ -69,7 +69,7 @@ try{
     await page.screenshot({path:join(out,name+'.png')});
     data.sizes={};
     if(await visible('#rooms:visible,#pocket:visible,#sheet[open],#returnChart[open],#card:visible')){
-      for(const [width,height] of [[320,568],[390,844],[414,725]]){
+      for(const [width,height] of [[320,568],[390,844],[414,774],[1222,883],[1280,720],[414,725]]){
         await page.setViewportSize({width,height});
         const errors=await page.evaluate(async()=>{
           await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -105,7 +105,7 @@ try{
     if(!await page.waitForSelector('#places',{state:'visible',timeout:3000}).then(()=>true,()=>false))await press('#exitScene:visible,#homeNow:visible,#go:visible,#skip:visible').catch(async e=>{console.log('STUCK',await page.locator('button:visible').evaluateAll(es=>es.map(b=>b.id+':'+b.innerText.slice(0,30))),(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));await page.screenshot({path:join(out,'stuck.png')});throw e;});
     await page.waitForSelector('#places:visible');
     await capture(label+'-theatre');
-    if(await page.locator('#places button:visible').count()>6)report.at(-1).flags.push('More than six places');
+    if(await page.locator('#places button:visible').count()>4)report.at(-1).flags.push('More than four places');
     const ids=await page.locator('#places button:visible,#props button:visible,#settings:visible').evaluateAll(es=>es.map(e=>e.id));
     for(const id of ids){
       const prefix=label+'-'+id;
@@ -114,15 +114,20 @@ try{
         await press('#history');await capture(prefix+'-book');await press('#closeBook');continue;
       }
       if(id==='curtain'){
+        if(await visible('#moreRoom'))await press('#moreRoom');
         const tickets=await page.locator('[data-ticket]:visible').evaluateAll(es=>es.map(e=>e.dataset.ticket));
         for(const ticket of tickets){
           if(!await visible('#curtains'))await press('#curtain');
+          if(!await visible('[data-ticket="'+ticket+'"]'))await press('#moreRoom');
           await press('[data-ticket="'+ticket+'"]');await capture(label+'-'+ticket);
+          await press('#numbers');
           if(await visible('#planOrder:enabled')){await press('#planOrder');await capture(label+'-'+ticket+'-auto');}
           await press('#close');
         }
         continue;
       }
+      if(id==='nell'&&await visible('#classroom')){await press('#classroom');await capture(prefix+'-pupils');}
+      if(id==='troupe'&&await visible('#brass')){await press('#brass');await capture(prefix+'-tricks');}
       if(id==='spools'&&await visible('#tape')){await press('#tape');await capture(prefix+'-takes');}
       const close='#dismiss:visible,#close:visible,#shutShop:visible';
       if(await visible(close))await press(close);

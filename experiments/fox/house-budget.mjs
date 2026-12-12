@@ -45,7 +45,8 @@ export function budget(){
       const rects={ledger:p.ledger};
       assert.deepEqual(p.stage,floorPlan(w,h,true,8,8,6,era).stage);
       const cells=buttons.filter(id=>places.includes(id));
-      const cols=cells.length>=5?3:Math.max(3,cells.length),rows=Math.ceil(cells.length/cols);
+      assert.ok(cells.length<=4,cells.join(' '));
+      const cols=Math.max(3,cells.length),rows=Math.ceil(cells.length/cols);
       const cw=(p.places.w+3)/cols,ch=Math.min(84,(p.places.h+3)/rows);
       cells.forEach((id,i)=>p[id]={x:p.places.x+(i%cols)*cw,y:p.places.y+Math.floor(i/cols)*ch,w:cw-3,h:ch-3});
       for(const id of buttons){
@@ -100,7 +101,7 @@ export function budget(){
       reached.add(job);
       const model=bill(v,{unlocked,job,assignments:Array(s.apprentices-v.unplaced).fill(true)},9);
       const labels={ledger:model.balance,troupe:W.company,playNext:model.target==='perform'?W.acts[job-1]:model.label,
-        nell:W.helpers[job-1],brass:W.tricks,spools:W.takes,classroom:W.signNames.classroom,curtain:W.curtain};
+        nell:W.helpers[job-1],spools:W.takes,curtain:W.curtain};
       for(const id of names)labels[id]=W[id]+'\n'+model.prices[id];
       measure(['settings',...Object.keys(labels).slice(1)],labels,Object.values(labels).reduce((n,t)=>n+words(t),0),eraFor(v));
     }
