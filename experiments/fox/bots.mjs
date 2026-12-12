@@ -1,5 +1,5 @@
 import { performances } from './week-hands.mjs';
-import { create, step, offline, act, view } from './sim.js';
+import { create, step, offline, act, view, enrol, telling } from './sim.js';
 import { checkJob } from './contract.mjs';
 import { companySize, roster } from './jobs/index.js';
 import { report as novice, openingRuns } from './newcomer.mjs';
@@ -47,7 +47,7 @@ function finite(object) {
 // No bot knows the targets, future prices or future income. Each half-minute
 // includes a short management decision. A new part alternates with old shows
 // and rehearsal practice from the call onwards. Carry unfinished takes over.
-export function run(name, days, omit = 0, trace = false, seed = 173, fixed = false) {
+export function run(name, days, omit = 0, trace = false, seed = 173, fixed = false, kitchen = false) {
   const [visits, length, q] = lineup[name];
   const s = create(seed),
     first = {},
@@ -55,6 +55,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     signed = {},
     week = [],
     minutes = [];
+  if (kitchen) s.kitchen=true;
   const mark = (k) => {
     first[k] ??= active / 60;
   };
@@ -87,6 +88,10 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     time += seconds;
   };
   function manage(v) {
+    if (kitchen && !first.wick && v.shop.wicks.max) {
+      mark('wick');
+      return doIt({type:'buy',item:'wicks'});
+    }
     // Equip the first helper before buying other licenses.
     if (s.stars >= 2 && !s.auto.wicks) {
       mark('auto');
@@ -149,7 +154,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       while (remaining > 0) {
         const next = s.completed + 1;
         const trick = s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
-        const studyTime = measured(next) && next <= s.job ? slots(real(next).study) :
+        const studyTime = kitchen && next===1 ? (q>.9 ? 195 : q<.7 ? 300 : 270) : measured(next) && next <= s.job ? slots(real(next).study) :
           next <= 4 ? 60 * learn[next - 1] : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
         const learning = next <= s.job && (next <= 4 || rotation++ % 3 === 0);
         const list = s.jobs.filter((j) => j.take && j.job !== omit);
@@ -174,6 +179,8 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
           active += dt;
           time += dt;
           let action = '';
+          if(kitchen && next===1 && active>=90) mark('knock');
+          if(kitchen && next===1 && active>=studyTime-30) mark('counter');
           if (k + dt === duration) {
             if (learning) {
               study += duration;
@@ -181,6 +188,8 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
                 const performance = real(next)?.take;
                 doIt(performance ? { job: next, parts: Object.values(performance.parts),
                   style: Object.values(performance.take.style).slice(0, 4).map(v => Math.max(-1, Math.min(1, v))) } : take(next, q));
+                enrol(s.jobs[next - 1]);
+                if (kitchen && next===1) { telling(s); telling(s); }
                 if (performance) doIt({ type: 'performance', mode: 'take', job: next,
                   seconds: performance.seconds, quality: performance.score });
                 if (next === 2 || next === 3)
@@ -282,8 +291,13 @@ async function report() {
         ' → ' + p.retry[0].banked.toFixed(2));
     }
   }
+  // Keep the legacy schedules as controls. Re-run the same week gates
+  // with the counted prelude and the new opening receipts.
+  for(const kitchen of [false,true]) {
+  console.log(kitchen?'Guided kitchen':'Returning house (control)');
+  const simulate=(name,days,omit=0,fixed=false)=>run(name,days,omit,false,173,fixed,kitchen);
   const runs = {};
-  for (const name of Object.keys(lineup)) runs[name] = run(name, name === 'c' ? 365 : name === 'a' ? 7 : 24);
+  for (const name of Object.keys(lineup)) runs[name] = simulate(name, name === 'c' ? 365 : name === 'a' ? 7 : 24);
   const { a, b, c, d, e, f } = runs;
   const progress = (r) => r.atWeek.size + r.atWeek.gross / r.atWeek.next;
   const conditions = {
@@ -306,7 +320,8 @@ async function report() {
   console.log('NOTE  At 30 min/day, day 7 ends at 210 min. The 240 min minimum falls on day 8.');
   console.log('      First half hour           Active minute / target');
   let prev = 0;
-  for (const [key, goal] of Object.entries(goals)) {
+  const schedule=kitchen ? {knock:2,counter:4,copy:4.5,wick:5,forecast:7,bird:8,stars:12,auto:13,bite:17,order:24,school:27,lamp:28,opening:30} : goals;
+  for (const [key, goal] of Object.entries(schedule)) {
     const t = c.first[key];
     row(t >= prev && t <= 30 && Math.abs(t - goal) <= goal * 0.4, key, t + ' / ' + goal);
     prev = t;
@@ -338,7 +353,7 @@ async function report() {
     '      Rehearsal omitted         First ending (active min)     Full run points/beat, you vs helper'
   );
   for (const j of view(c.s).jobs) {
-    const omit = run('c', 24, j.job);
+    const omit = simulate('c', 24, j.job);
     const missing = omit.s.jobs[j.job - 1].rehearsal;
     const { playedRate, helperRate } = j.rehearsal;
     row(
@@ -362,9 +377,10 @@ async function report() {
     );
   }
   const mean = c.minutes.reduce((sum, log) => sum + Math.max(...log), 0) / 210;
-  const fixed = run('c', 24, 0, false, 173, true);
+  const fixed = simulate('c', 24, 0, true);
   row(mean <= 0.6, 'Mean largest share', (100 * mean).toFixed(1) + '%');
   row(fixed.ended > c.ended, 'Spread vs moon only', c.ended + ' vs ' + fixed.ended + ' active minutes');
+  }
   // Give the button bot one perfect take so it can actually use controls.
   // A fixed gesture with no required path gets a zero part from the hand game.
   const primary = (s) => {
@@ -424,6 +440,10 @@ async function report() {
     }
   }
   await openingRuns();
+  await (await import('./guided-hand.mjs')).trainingCheck();
+  const {disclosure}=await import('./disclosure.mjs');
+  await disclosure(5,true);
+  await disclosure();
   for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   for (const [w, h] of [
     [414, 725],

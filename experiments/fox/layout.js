@@ -26,7 +26,7 @@ export function inspectLayout() {
     }
     if (inRail && control) {
       for (const label of el.querySelectorAll('span'))
-        check(label.scrollWidth <= label.clientWidth + 1 && label.scrollWidth <= r.width + .5 && label.scrollHeight <= 17, id + ' label');
+        check(label.scrollWidth <= label.clientWidth + 1 && label.scrollWidth <= r.width + .5 && label.scrollHeight <= (el.dataset.stage==='curtain'? 42 : 17), id + ' label');
       const scroll = get('scroll'), box = scroll.getBoundingClientRect();
       if (el.getAttribute('aria-current') === 'step' && scroll.scrollWidth > scroll.clientWidth && !inspecting)
         check(Math.abs((r.left + r.right - box.left - box.right) / 2) <= 1, id + ' centre on entry');
@@ -49,18 +49,23 @@ export function inspectLayout() {
       if (id === 'since') check(r.height <= parseFloat(getComputedStyle(el).fontSize) * 1.6 + 12, 'since wrap');
     }
   }
-  check(document.querySelectorAll('#goal').length === 1 && boxes.goal, 'one goal');
+  if (!get('progress').hidden) {
+  const compact = get('goal').hidden;
+  check(document.querySelectorAll('#goal').length === 1 && (compact || boxes.goal), 'one goal');
+  if (!compact) {
   if (boxes.meter) check(boxes.goal[1] >= boxes.meter[1] + boxes.meter[3] - 1, 'goal below rate');
   check(boxes.goal[1] + boxes.goal[3] <= cap.bottom, 'goal in header');
-  if (stage === 'house' || stage === 'return' || inspecting)
-    check(boxes.thread && get('rail').querySelectorAll('button').length === 9, 'strip missing');
-  if (stage === 'house' && !inspecting) {
+  }
+  if ((!compact && stage === 'house') || stage === 'return' || inspecting)
+    check(boxes.thread && get('rail').querySelectorAll('button').length === Number(get('rail').style.getPropertyValue('--stages')), 'strip missing');
+  if (!compact && stage === 'house' && !inspecting) {
     check(get('thread').getBoundingClientRect().bottom <= get('house').getBoundingClientRect().top + 1, 'house');
   }
   if (inspecting) {
-    check(boxes.resume && boxes.opens && boxes.where && boxes.map, 'inspector');
+    check(boxes.resume && (get('opens').hidden || boxes.opens) && boxes.where && boxes.map, 'inspector');
     check(boxes.thread[1] >= cap.bottom - .5, 'goal visible');
     check(boxes.map[1] + boxes.map[3] <= boxes.resume[1], 'fixed close');
+  }
   }
   for (const el of document.querySelectorAll('button, a, input, #sheet, main *')) {
     if (!el.getClientRects().length) continue;

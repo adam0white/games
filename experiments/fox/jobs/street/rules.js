@@ -597,7 +597,7 @@ export function unpack(t) {
   source(t);
   return { ...t, score: Math.round(100 * quality(t.parts)) };
 }
-export function replay(t, changed = t.set.spec, { inherit, original = false } = {}) {
+export function replay(t, changed = t.set.spec, { motor, inherit, original = false } = {}) {
   const opts = source(t);
   const set = original ? opts.set : changed;
   const air = original || !inherit ? opts.air : conditions(inherit, opts.air);
@@ -610,7 +610,7 @@ export function replay(t, changed = t.set.spec, { inherit, original = false } = 
     const f = course.legs[a - 1];
     // A shortened wall can move an action past its boundary. Keep it
     // with its own lamp, preserving the order of a very short tap.
-    const tick = clamp(next.anchors[a].tick + e.dt, f.start + 1, f.start + f.span);
+    const tick = clamp(next.anchors[a].tick + e.dt + (motor?.lag ?? 0), f.start + 1, f.start + f.span);
     const m = t.path[t.anchors[a].tick + t.events[i].dt][2];
     if (m < 0 && commands.has(tick)) {
       if (tick === f.start + f.span) {

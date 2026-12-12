@@ -27,7 +27,7 @@ export const jobs = [
 
 export const milestones = [2, 8, 32, 128];
 export const recordBoost = (record) => 0.64 * share(record, 55);
-export const helper = (j) => (j.take ? j.take.quality * jobs[j.job - 1].efficiency : 0);
+export const helper = (j) => (j.take ? (j.student?.quality ?? j.take.quality) * jobs[j.job - 1].efficiency : 0);
 
 function stage(job) {
   return {
@@ -69,7 +69,7 @@ function play(j, seed, live, q) {
     s = r.stocks,
     n = ++r.beats;
   const roll = mulberry32(seed ^ Math.imul(j.job, 8191) ^ Math.imul(r.openings, 65537) ^ n)();
-  const bias = j.take.style[0];
+  const bias = j.student?.style[0] ?? j.take.style[0];
   const turn = (n + Math.round(bias)) % 4 === 0;
   switch (j.job) {
     case 1: {
@@ -164,7 +164,7 @@ export function practice(j, seed, seconds, liveQuality, pupils = 0) {
   // A live interval can straddle a beat begun at another score. The
   // overrun belongs entirely to the new performance.
   const spill = Math.max(0, r[key] - BEAT);
-  const q = live ? Math.min(1, (r.liveSkill - spill * liveQuality) / BEAT) : j.take.quality;
+  const q = live ? Math.min(1, (r.liveSkill - spill * liveQuality) / BEAT) : j.student?.quality ?? j.take.quality;
   r[key] = spill;
   if (live) r.liveSkill = spill * liveQuality;
   const value = play(j, seed, live, q) * (live ? q : helper(j) * (1 + 0.28 * pupils)) * (1 + 0.15 * r.level);

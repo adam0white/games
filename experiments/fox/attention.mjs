@@ -1,0 +1,51 @@
+// Read the actual page controls (including dynamic children) and drawing commands.
+// The harness deliberately has no layout engine. Resolve static ancestry from the HTML.
+import {readFileSync} from 'node:fs';
+const html = readFileSync(new URL('index.html',import.meta.url),'utf8');
+const nodes = [], stack = [];
+for (const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
+  if (end) { stack.pop(); continue; }
+  const id = attrs.match(/ id="(\w+)"/)?.[1];
+  if (id) nodes.push({id,name,parents:stack.filter(Boolean)});
+  if (!tag.endsWith('/>') && !['meta','link','br'].includes(name)) stack.push(id);
+}
+const words = text => String(text).match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)?.length ?? 0;
+export function readPage(get,labels) {
+  const parts=[], spoken=[], buttons=[];
+  function read(el,tag,id) {
+    if (el.hidden) return;
+    const text=el.textContent || '';
+    if (el.title) spoken.push(el.title);
+    if (el.attributes?.['aria-label']) spoken.push(el.attributes['aria-label']);
+    if (id==='caption') { spoken.push(text); return; }
+    if (id==='finger') parts.push('');
+    if (tag==='button') buttons.push(id);
+    if (text || tag==='button') parts.push(text || el.dataset.caption || '');
+    for(const child of el.children) read(child,child.tag,child.id);
+  }
+  for(const {id,name,parents} of nodes) {
+    if ((id==='sheet'||parents.includes('sheet'))&&!get('sheet').open) continue;
+    if (!parents.some(p=>get(p).hidden)) read(get(id),name,id);
+  }
+  const stage=get('stage').dataset;
+  if (stage.marks!==undefined) for(let i=0;i<+stage.marks;i++) parts.push('');
+  else if (stage.job==='moon' && ['ready','hold'].includes(stage.hold)) {
+    // 0.6: chalk, air stream, outlined grip, gust flags and knock row
+    parts.push('','','');
+  }
+  parts.push(...labels);
+  return {n:parts.length,words:parts.reduce((sum,x)=>sum+words(x),0),parts,buttons,spoken};
+}
+export function observeLoad() {
+  const maxima=[];
+  let t=0;
+  function measure(get,labels) {
+    const m=Math.floor(t++/3600);
+    const page=readPage(get,labels);
+    const row=maxima[m]??={elements:0,words:0};
+    row.elements=Math.max(row.elements,page.n);
+    row.words=Math.max(row.words,page.words);
+    return page;
+  }
+  return {maxima,measure};
+}

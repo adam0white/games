@@ -1,3 +1,131 @@
+# The Fox Ate the Moon · Progressive disclosure · 0.7.0 · 2026-12-11
+
+The owner accepts the feel of the first telling, the desire to beat it and the sight of Nell learning. His last opening sequence in the builder brief takes precedence over the early milestones in PLAN.md draft 4 §§3–5 in the coordinator's Fox folder. Other sources were [the trial](../intern-shadow/NOTES.md), [the kit](../kit/README.md), [design principles](../../docs/design/principles.md) and the 0.6.0 measurements below. One GPT-6 builder wrote the host, lessons, drawing, audio, simulation and tests. Three GPT-6 readers reviewed the economy, training and visibility without editing. The coordinator owns git, browser checks, the catalogue and release. No person has played this build here.
+
+## When the player sees each thing
+
+Times come from [the newcomer](newcomer.mjs) through the real host at 60 Hz, seed 12, with the clock starting at Take the moon. A time marks the first relevant frame or action, rounded down. Different choices change the order of optional purchases. The tap and its result may fall in the same second. An asterisk marks a separate integrated 414×725 hand that earned stars. The newcomer missed its trick and kept playing. A dash means the newcomer did not reach the item in two hours.
+
+| Element | What the player does | First moment | Line or movement |
+| --- | --- | --- | --- |
+| Moon, start, small build number | Arrive | Before play | Take the moon |
+| Settings, including motion and sound | Open the cog or pause | From the start | Show current choices. Keep the kit recording controls. |
+| Still moon | Take the moon | First motion | “Under my table, hold the moon still.” |
+| Drift | Hold unaided | Second motion | “The door’s open. Slide against the breeze.” |
+| A gust | Slide back unaided | Third motion | “Grandma’s lamp leans before a gust.” |
+| Knock and Nell | Steady the moon in a gust | Fourth motion | “Nell’s listening. Hear my knock?” |
+| Fox and count | Keep holding through a knock | Fifth motion | “Knock three. Let go. The fox eats.” |
+| First scored telling | Let go on three alone | 0:47 | “Tell it to Nell. Hold the moon.” |
+| Result | Finish telling | 1:21 | Hold and drop, score, best, Again? |
+| Last hand | Choose Again | 1:28 | “Keep steadier than your shadow.” |
+| Watchers | Give another good telling after three, or two at 85+ | 3:19 | One face joins, two at 68+. |
+| Counter and first echo | Tell the story to those watchers again | 4:01 | Someone told it again. That’s an echo. |
+| Friend offers | Earn another echo | 4:39 | “Can I hold the moon?” |
+| Learned performance | Give Nell the rod | 4:44 | “Oh! It’s got away from me.” |
+| Thread and Moon audience | Finish watching Nell's first try | 4:52 | Folded Moon tab. Tap to inspect. |
+| Production and retake | See Nell take over | 4:52 | A hand points to the windows. |
+| Moving mark, bank | Play the windows, reach a safe stop | 4:58 onward | Follow the ring. Lift to bank. |
+| Rate, compact totals | Hear 19 individual replies | 5:48 | The story spreads faster. |
+| Hard windows and their setting | Reach 90 and see flowing earnings | — | Hard windows +35% echoes |
+| Wick tag | Earn enough for a wick | 7:50 | Tap the wick to brighten it. |
+| Encore forecast, first curtain | Buy the wick after earning 75% of a bow | 7:56 | Take a bow. Ring fills around the curtain. |
+| Encore, Bird rig | Confirm the first bow | 8:06 | Nell bows. The bird hangs from its string. |
+| Earnings tag and result change | Bank a show after multiple examples, return to the full house | 8:06 | Helper factor, or improvement between examples |
+| Bird, scale and links | Play Bird | 8:11 | “Fly past our washing to the moon.” |
+| Trick | Pass Bird and return | 11:35 | Try a trick. |
+| Stars and automatic wick option | Win a band | — / 9:25* | Band reward and cost in stars |
+| Automatic wicks | Buy the licence | — / 9:26* | Pause or resume the buyer. |
+| Cloth tag | Afford cloth after buying a wick | 11:39 | Cloth moves and rustles. |
+| Seats tag | Afford seats after cloth appears | 12:54 | Seats knock against the floor. |
+| Reels and Nell’s takes | Have two examples and see the factor | 13:02 | Moving needle and two traces |
+| Take comparison and projections | Bank another show, revisit the reels | 17:23 | Compare takes |
+| Tour, venues and bookings | Earn a tour after trying the next job | 21:34 | Choose where to play. |
+| Bite rig | Choose a venue | 21:45 | A trunk crosses the house. |
+| Waiting receipt | Bank three shows and reach another pause after comparison | 21:45 | Extra earnings beside waiting alone |
+| Bite and its links | Play Bite | 21:50 | “Catch it softly in her mouth.” |
+| Standing orders | Tour, finish Bite and have earned stars | — / 18:21* | Choose when a bow repeats. |
+| First order | Choose a condition | — / 20:42* | Order set |
+| School | Earn the first class, resolve or pass over orders | 25:12 | Open the school |
+| Five pupils | Choose a specialty and confirm | 25:24 | Drag a pupil to the light. |
+| Lamp rig | Return after the class | 28:11 | A new rig takes its place. |
+| Opening night forecast | Build rehearsal points on a working stage | 28:16 | Opening night turns rehearsal points into lasting echoes. |
+| Lamp and its links | Play Lamp | 28:48 | “Take my lamp. Frame the fox.” |
+| First record | Confirm an opening night | 36:44 | Paper falls and the record rises. |
+| Call | Reach nine pupils and play the rig | — | “Bring the players in before the beat.” |
+| Street | Reach eleven pupils and play | — | “Light her way across the walls.” |
+| Answer | Reach twelve pupils and play | — | “Invite them to knock back.” |
+| First ending | Pass Answer | — | The crowd knocks back. |
+| Towns | Reach thirteen pupils and play | — | “Join the shadows between towns.” |
+| Night | Reach fifteen pupils and play | — | “Lead the lights around the moon.” |
+| Return | Resume a saved performance | On return | Known earnings only. Continue the interrupted action. |
+
+The [thread](thread.js) draws played cards and at most one unnamed curtain. It admits a condition only once the player knows its action. The name on a newly usable house rig precedes its first thread card. The card unfolds on entry, with no rotation under reduced motion. Scales and links enter with the recipient. The inspector keeps all earned links available together. At minutes 1, 5, 12 and 30 the available contents were nothing, Moon, Moon + Bird, then Moon + Bird + Bite + Lamp and a curtain requiring nine pupils. There is no total. No route links to a stand-alone demo.
+
+## The first ten minutes
+
+| Cause or action | Newcomer, 1222×883 | Strong, 414×774 |
+| --- | --- | --- |
+| Five motions complete | 0:47 | 0:39 |
+| Result, then try to beat it | 1:21, 1:28 | 1:08, 1:09 |
+| Watchers, then first retelling | 3:19, 4:01 | 2:08, 2:38 |
+| Nell asks, then tries | 4:39, 4:44 | 3:08, 3:09 |
+| Play offered, then started | 4:52, 4:58 | 3:17, 3:18 |
+| Rate, then first wick available | 5:48, 7:50 | 3:56, 4:27 |
+| Bow, then Bird | 8:06, 8:11 | 5:37, 5:38 |
+| Bow and Bird versus 0.6 | Both 67 s earlier | Both 17 s later |
+
+1. [The kitchen](kitchen.js) is the story. Give the player the rod, show each motion, wait for their hand, fade the example, then require the same motion alone. The player can already be holding when the example ends. An early lift or wrong slide resets only this attempt at the motion. Keep the hand scale, the 60 Hz clock and the seven scored gusts. Give the first gust 75% strength on the first Natural telling only. Save that choice in the recording for exact rejudging. The early result groups stillness and smoothness under Hold. Drop reports early, late, wide or caught. Play against the last attempt, including a miss, while retaining the best valid example. The first six newcomer scores were 66, 69, 70, 70, 70 and 70.
+2. The first two replies come from successful hand play. One listener tells a second person. A lit face, an answering knock and a synthesized vowel mark each of the first 19. Unlock automatically at cumulative totals 1, 3, 6, 11 and 19. Successive steps cost 1, 2, 3, 5 and 8 retellings. Keep the credits available to spend. This preserves the owner's order of watchers, then Nell, then purchasing. A shorter first show can pay several at once. Credit immediately and space the voice cues by at least 48 ticks. The first ten replies came at 4:01, 4:39, 4:51, 4:57, 5:04, 5:09, 5:14, 5:19, 5:24 and 5:28. The paid wick remains a separate upgrade.
+3. Start background retellings at Nell's handover. Divide the underlying rate by max(1.1, 8 − 0.4 × whole lifetime echoes) until the nineteenth. At that point switch to 1.46 times the base until the first school, then use the usual rate. After that nineteenth echo, multiply the live production bonus by 4.25 until the first bow. This pays for good hand play and keeps the background rate from dropping when the child bows. Keep the original prop prices, streak and mastery rules. The larger house follows a forecast, a bow or 100 seconds of successful hand work. Count at most 29 seconds per take and 180 per production. Long holds and menu time cannot rush this transition.
+4. In [the host](main.js), reveal one pending control at a decision or return. Crossing an affordability threshold can reveal the corresponding ready action. Leave the others for another pause. Show one ghost hand for the first production, wick, bow, trick, tour and pupil drag. It never spends or plays on behalf of the user. Later jobs use an independent demonstration with the job's careful hand, then the real first mark with the fading guide, then independent play. Night has a single phrase so repeats it alone. Require a pass before skipping a lesson. The separate demo pages keep their own entry points. Keep the earlier looks, input, pressure relief, sound, reduced motion and mastery options.
+5. [The contract](CONTRACT.md) specifies one learned state per job. The player's best sets the limit. Recent and high quality examples pull harder. Separate earning quality from Moon's displayed points. Show the example and the learner's trace together, then update at performance boundaries. Preserve the source samples and carried links. Use the existing fox:run:v1 index and recording library, including unfinished hands. For a legacy run merge what its milestones, assignments, gear, bands and existing flags show. Give completed jobs about 70% of their learned target. Continue an old lesson on its original rules. Reject invalid paths or impossible learner states. No new player data is sent outside the kit.
+
+| Sample from the last saved state, up to 3 s old | 1 minute | 3 minutes | 10 minutes | 30 minutes |
+| --- | --- | --- | --- | --- |
+| Nell / best quality, % since handover | 11.6 / 60.6 | 21.8 / 60.6 | 59.0 / 62.5 | 60.6 / 63.1 |
+| Nell / best quality, % since game start | Absent | Absent | 45.6 / 62.5 | 60.5 / 63.1 |
+
+Of the first hour’s gross echoes, 78.06% came from the player's hand and 21.94% from helper income. Count the first two replies as hand play. Divide the personal ledger by lifetime earnings before purchases and resets.
+
+## Pace at a week
+
+[The economy driver](bots.mjs) runs both the previous schedule and the guided opening. The latter budgets 4.5 minutes for the first telling sequence at skill .80, five at .60 and 3.25 at .95. It uses half-minute choices, real measurements for Lamp through Street, and modeled durations and skill for the other jobs. The disclosure walk and page tests independently drive the page. Restore the week curve under learned efficiencies by scaling the school fee at ten pupils by .56 and at eleven or more by 2 raised to −.052 × min(8, pupils − 5). At eleven the new start also uses a 1.03 adjustment.
+
+| Visits and skill | Day 7 | Pupils | First ending, active minutes and day |
+| --- | --- | --- | --- |
+| One 30-minute visit ever, .80 | Lamp, five more banked | 5 | — |
+| 2 × 5 daily, .80 | Street | 11 | 133.5 on day 14 |
+| 1 × 15 daily, .80 | Street | 11 | 180.5 on day 13 |
+| 3 × 10 daily, .80 | Answer | 12 | 243 on day 9 |
+| 3 × 10 daily, .60 | Street | 11 | 360.5 on day 13 |
+| 3 × 10 daily, .95 | Answer | 12 | 144 on day 5 |
+
+All 21 ordinary ten-minute visits had a useful decision. Call, Street, Answer, Towns and Night opened on days 2, 4, 7, 16 and 78. The seven-day plan's first ending and the four-hour minimum conflict at 30 minutes daily. Keep the existing test of Answer unlocked by day seven and the ending in 240–480 active minutes. The half-hour model gets opening night at minute 23. The actual integrated 414×725 page hand got it at 23:27. The slower newcomer took until 36:44 after completing Lamp at 35:45. It met the separate 45-minute gate. The first school and Lamp lesson still arrived inside 30 minutes.
+
+## What the checks measured
+
+[Attention](attention.mjs) counts visible game labels, numbers within them, buttons, drawn text and groups of task marks. One outline, a hand or a previous path each count as one element. The moon, cast, scenery and sounds do not count. Use HTML ancestry and hidden flags, count text on dynamic children and treat status and accessibility text separately for the vocabulary check. The static 0.6 column is the pre-change run. Both columns show independent maxima for elements / words. The budget runs through the first result inclusive at 3 / 8 and through minute five at 5 / 14. Both opener profiles passed.
+
+| Minute | 0.6 | 0.7 |
+| --- | --- | --- |
+| 1 | 16 / 34 | 3 / 7 |
+| 2 | 65 / 100 | 3 / 8 |
+| 3 | 17 / 45 | 4 / 8 |
+| 4 | 17 / 45 | 4 / 9 |
+| 5 | 58 / 101 | 5 / 13 |
+| 6 | 68 / 125 | 5 / 12 |
+| 7 | 57 / 98 | 5 / 13 |
+| 8 | 17 / 45 | 22 / 54 |
+| 9 | 58 / 103 | 21 / 59 |
+| 10 | 58 / 123 | 10 / 29 |
+
+Minute eight now includes the first house purchase and the forecast, earlier than the previous run's bow. This is still a large increase in reading load. In particular check whether the bow choice is clear at that point. The first three minutes have one spoken line at a time. Hold starts with no flags, beads, fox or stray dust. The outline, example hand and one line fit the first budget. After the first telling the last path appears during another attempt. When the watchers arrive they move at the window during the result.
+
+- Run `node check.mjs` in this directory. Passed 26 rules and the contract, page, career, sound, lighting, comfort, save, input, frame and disclosure checks. [Slow600 and confused](guided-hand.mjs) passed all five motions at 320 and 1222 px in 47.9 and 58.9 seconds respectively. The confused hand taps, holds still, slides the wrong way or releases early. It never loses a completed motion. A missed first attempt survived reload and supplied the next ghost. A real 0.4 run resumed. The synthetic 0.6 save restored four helpers, whose earnings matched live and offline advances. Invalid learned quality was rejected.
+- [Disclosure](disclosure.mjs) reads the active DOM, aria labels, titles, status text, fillText and strokeText on 432,000 or more newcomer frames and an additional five minutes of strong play. It rejects future terms using the gates in the table. Proper names distinguish Lamp from Grandma's lamp and Night from opening night. Injecting School into a button, Tour into canvas output or Bird into spoken text trips the corresponding guard. The clean walk passed with zero forbidden terms. The walk covers the choices this player makes. Career and contract checks cover later jobs separately.
+- `node bots.mjs` passed both week schedules, measured practice, all nine jobs and the opening routes. Still, one repeated gesture and primary once a second fail each job's take and production. The report includes the time, reply and next use of every counted echo for both hands. `node page-bot.mjs` passed the integrated 30-minute runs at 320×568, 390×844, 414×725, 1222×883 and 1280×720. [The headers](../intern/_headers) match byte for byte.
+- [Harness](harness.mjs) uses DOM and canvas doubles. No pixel, layout, real pointer, speaker, phone frame time or live lab transport claim follows. The attention counts exclude the kit's production recording notice and user-opened settings. The actual first screen retains the kit's style B notice and switch. The 120 Hz resource checks still run against the earlier synthetic production and house fixture. A person should check the ghost's visibility, the opening count and device frame pacing. No browser, TCP service, repo suite, commit or deployment ran here.
+
 # The Fox Ate the Moon · Comfort and polish · 0.6.0 · 2026-12-11
 
 Adam accepts the feel on his phone. The tests cover play, timing, state and draw commands. No person has played this build here. The coordinator owns browser and device checks, catalogue, git, CI and release. GPT-6 made the changes in this folder. Three GPT-6 readers checked frame work, pacing and phone controls without editing. Sources were the owner's 0.4.0 phone report in the brief, the full Fox PLAN.md in the coordinator's workspace, [the trial](../intern-shadow/NOTES.md), [kit rules](../kit/README.md), [design principles](../../docs/design/principles.md) and local 0.5.0 at 6b49151a308c.

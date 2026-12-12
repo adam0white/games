@@ -547,7 +547,7 @@ function marks(c, g, p, rig = false) {
   const ended = g.phase === 'end';
   c.save();
   c.lineCap = 'round';
-  if (!place && !ended && !g.bank && !g.retry) routeMarks(c, g, p, cap);
+  if (!g.focus && !place && !ended && !g.bank && !g.retry) routeMarks(c, g, p, cap);
   const initial = g.bank || (g.phase === 'ready' && !g.grip);
   const active = initial ? 0 : 1;
   const a = primary(g);
@@ -584,6 +584,7 @@ function marks(c, g, p, rig = false) {
     );
     text(c, cap.feedback, x, y, small, cream, small * 6.18);
   }
+  if (!g.focus) {
   rect(c, 0, 0, w, h * 0.088, '#181027e6');
   text(c, place ? cap.status : cap.here, w * 0.166, h * 0.041, small, gold, w * 0.29);
   text(c, place ? '' : cap.count, w * 0.48, h * 0.041, small, cream, w * 0.226);
@@ -597,13 +598,14 @@ function marks(c, g, p, rig = false) {
     line(c, 0, 0.882 * h, w, 0.882 * h, '#b87147', 1.8);
     if (!g.bank && !ended) text(c, cap.correction || cap.status, w / 2, 0.912 * h, small, gold, w * 0.95);
   }
+  }
   if (g.bank || ended) {
     rect(c, 0.062 * w, 0.099 * h, 0.876 * w, 0.117 * h, ink);
     text(c, g.bank ? cap.offer : cap.line, w / 2, 0.133 * h, mid, cream, 0.825 * w);
     text(c, g.bank ? cap.line : cap.tip, w / 2, 0.184 * h, small, gold, 0.82 * w);
   }
   if (!ended && !g.bank) text(c, cap.line, w / 2, 0.962 * h, mid, cream, w * 0.94);
-  inheritance(c, g, p, cap);
+  if (!g.focus) inheritance(c, g, p, cap);
   c.restore();
 }
 

@@ -499,7 +499,7 @@ export function unpack(take) {
   return take;
 }
 
-export function replay(take, changed, { inherit } = {}) {
+export function replay(take, changed, { motor, inherit } = {}) {
   unpack(take);
   const { spec, pace } = take.set;
   const set = changed ?? spec,
@@ -522,7 +522,7 @@ export function replay(take, changed, { inherit } = {}) {
     const t = old.anchors[a].tick - original.start + u * (old.anchors[b].tick - old.anchors[a].tick);
     const before = stageAt(original, t, take.set.crew).aim;
     const after = stageAt(g.p, g.t + 1, crew).aim;
-    sim.step({ x: x / 10000 + after.x - before.x, y: y / 10000 + after.y - before.y, down: true });
+    sim.step({ x: x / 10000 + (motor?.offset(g.tickCount) ?? 0) + after.x - before.x, y: y / 10000 + after.y - before.y, down: true });
     if (!sim.done()) g.phase = 'copy';
   }
   return {

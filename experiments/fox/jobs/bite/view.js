@@ -250,9 +250,11 @@ function lettering(c, g, p, w, h, standalone) {
   const signalKey = signal(g);
   const {line, flag, tag, forecast} = captions(g,standalone);
   const bad = ['torn','early','late','wide','high','low','spill'].includes(signalKey);
+  if (!g.focus) {
   pennant(c, flag, x, y, size, bad ? rust : ['caught', 'lift', 'align'].includes(signalKey) ? teal : ink);
   label(c, forecast, w*0.046, h*0.041, size, cream, w*0.67, 'left');
   label(c, tag, w*0.95, h*0.041, size, gold, w*0.21, 'right');
+  }
   if (!standalone || g.bank || g.copy || d.final && !g.t) {
     c.fillStyle = '#201221ce';
     c.fillRect(0, h*0.92, w, h*0.08);

@@ -270,7 +270,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   function course(c) {
     const progress = clamp((t - f.beat) / f.beat);
     perch(c, X(f.from), f.y * h, r, -f.sign, false);
-    if (g.next && t > f.land - 36) {
+    if (!g.focus && g.next && t > f.land - 36) {
       c.save();
       c.globalAlpha = 0.65;
       star(c, X(g.next.to), g.next.endY * h + 0.55 * r, r * 0.39, teal);
@@ -361,7 +361,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   }
   if (!rig) puppet(c, bx, by - (size - r) * 0.5, size, g, p, lit, cast);
   const { tag, status, line: message, feedback, measure, correction } = captions(g);
-  if (!g.copy && !end) birdTarget(c, g, w, h, r, measure);
+  if (!g.focus && !g.copy && !end) birdTarget(c, g, w, h, r, measure);
   if (g.thread) streamer(c, g, w, h, reduced);
   hand(c, rx, rail, r, lit, g, rig, feedback);
   if (!g.copy && !end) guideMarks(c, g, X, rail, r);
@@ -375,6 +375,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
 
   const small = clamp(r * 0.38, 12, 18),
     mid = clamp(r * 0.54, 15, 23);
+  if (!g.focus) {
   label(c, tag, w * 0.089, h * 0.895, small, cream, 0.23 * w);
   label(c, status, w * 0.96, h * 0.895, small, gold, 0.27 * w, 'right');
   const length = Math.min(w * 0.31, 260);
@@ -382,6 +383,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   const at = w / 2 - length / 2 + length * ((g.i + t / f.span) / g.count);
   line(c, w / 2 - length / 2, h * 0.895, at, h * 0.895, gold, 2);
   star(c, at, 0.895 * h, small * 0.53, cream);
+  }
   if (g.bank) {
     c.fillStyle = ink;
     c.fillRect(w * 0.16, 0.776 * h, 0.68 * w, 0.08 * h);

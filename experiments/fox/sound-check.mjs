@@ -1,6 +1,11 @@
 // Observe real kit start/hold and Fox Web Audio graph construction. No
 // speakers, timers or browser needed. Ignore phase cancellation entirely.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+const oldHouse = JSON.parse(gunzipSync(readFileSync(new URL('./page-040.json.gz', import.meta.url))));
+Object.assign(oldHouse.run,{screen:'house',mode:'take',job:1});
+oldHouse.at=Date.now();
 import { makeSound } from './sound.js';
 import { page, environment } from './harness.mjs';
 import { roster } from './jobs/index.js';
@@ -96,6 +101,10 @@ silent();
 fx.start();
 room();
 assert.equal(connected().length, 3, 'no tails after release');
+fx.retell(1);
+assert.equal(connected().length,5,'one answering knock and one vowel');
+assert.ok(connected().at(-1).at > connected().at(-2).at);
+assert.ok(bound() <= .900001);
 enabled = false;
 fx.stop();
 fx.start();
@@ -111,7 +120,7 @@ for (const speed of [1,3]) {
   assert.equal(echoes, 1, 'one answer per moon copy');
 }
 
-const p = await page(414,725);
+const p = await page(414,725,JSON.stringify(oldHouse));
 window.AudioContext = Context;
 const session = navigator.audioSession;
 navigator.audioSession = Object.assign(new EventTarget(), { state: 'active' });
@@ -128,6 +137,7 @@ assert.deepEqual(gainEvents.at(-1), ['duck', 1, 0, .025]);
 navigator.audioSession = session;
 p.click('begin');
 room();
+p.click('retake');
 p.event('down',200);
 p.frames(12);
 assert.ok(connected().length > 3);

@@ -183,3 +183,50 @@ export function swingFrom(bird) {
   const width = bird.width ?? bird.swingWidth ?? bird.swing;
   return Math.round(clamp(0.58 + (Number.isFinite(width) ? width : 0.42), 0.6, 1.55) * 10000) / 10000;
 }
+
+// A small memory, never another film. Most practice happens between visits.
+// Geometric convergence makes a single long interval equivalent to many short ones.
+export function learn(helperState, takes, seconds = 0, watched = false) {
+  const h = helperState;
+  if (!Number.isFinite(seconds) || seconds < 0) throw RangeError('Invalid practice time');
+  const e = h.efficiency ?? .65;
+  if (takes.length) {
+    const habits = {};
+    let total = 0, mean = 0, best = h.best ?? 0;
+    for (const [i,t] of takes.entries()) {
+      const q = t.quality ?? quality(t.parts);
+      best = Math.max(best, q);
+      const weight = (.08 + q * q) * .78 ** (takes.length - 1 - i);
+      total += weight;
+      mean += q * weight;
+      for (const [key, value] of Object.entries(t.style))
+        habits[key] = (habits[key] ?? 0) + weight * value;
+    }
+    h.best = best;
+    h.target = Math.max(h.target ?? 0, (.91 + .08 * e) * (.91 * best + .09 * mean / total));
+    h.habits = Object.fromEntries(Object.entries(habits).map(([k,v]) => [k,v / total]));
+    h.examples = Math.max(h.examples ?? 0, takes.length);
+    h.style ??= {};
+    h.quality ??= best * .1;
+  }
+  if (!h.habits) return h;
+  const share = 1 - Math.exp(-seconds * e / 315) * (watched ? 1 - .24 - .4 * e : 1);
+  h.quality = Math.min(h.best, h.quality + share * (h.target - h.quality));
+  for (const [k, aim] of Object.entries(h.habits)) {
+    const old = h.style[k] ?? aim * .35;
+    h.style[k] = old + (aim - old) * share;
+  }
+  return h;
+}
+
+// A performance has its own motor error. The job applies it in its native
+// units after checking the source recording. No sample in the book changes.
+export function perform(h, set = {}) {
+  const gap = 1 - h.quality / Math.max(h.best, .001);
+  const bias = Object.values(h.style)[0] ?? 0;
+  const phase = (set?.seed ?? 0) * .37 + (h.phrase ?? 0) * 1.7;
+  const lag = Math.round(gap * (13 + 6 * Math.sin(phase) + 3 * Math.tanh(bias)));
+  const offset = tick => gap * (.12 * Math.sin(phase + tick / 24) +
+    .06 * Math.sin(tick / 11) + .05 * Math.tanh(bias));
+  return { quality: h.quality, style: { ...h.style }, lag, offset };
+}

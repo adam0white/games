@@ -270,7 +270,7 @@ export function unpack(take) {
   return take;
 }
 
-export function replay(take, set, { inherit } = {}) {
+export function replay(take, set, { motor, inherit } = {}) {
   unpack(take);
   set ??= take.set.set;
   const config = { ...take.set, set, seed: set.seed };
@@ -286,7 +286,7 @@ export function replay(take, set, { inherit } = {}) {
     if (requireUp) sim.step({ down: false });
     const p = timed.path[++k];
     const up = Math.max(2, d.close + (lifts.get('close' + d.i) ?? d.end));
-    sim.step({ x: fromFixed(p[2]), y: fromFixed(p[3]), down: t + 1 < up });
+    sim.step({ x: fromFixed(p[2]) + (motor?.offset(k) ?? 0), y: fromFixed(p[3]) + (motor?.offset(k + 6) ?? 0), down: t + 1 < up });
   }
   return {
     view: sim.view, done: sim.done, result: sim.result,

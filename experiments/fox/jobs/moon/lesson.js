@@ -31,7 +31,7 @@ export function script(step, pace = normal, seed = 12, copy = false, repeatAncho
     const at = Math.round(sec * HZ) + phase - 3 + (change ? [7, -16, 14, -9, 6, -11, 18][i] : 0);
     const cross = step === 2 && i === 4;
     const direction = [1, -1, -1, 1, -1, 1, -1][i] * sign;
-    const size = strength * direction * (0.83 + phase * 0.05) * (change ? [1.24, 0.78, 1.22, 0.87, 1.12, 0.81, 1][i] : 1);
+    const size = strength * (pace === 'opening' && !i ? .75 : 1) * direction * (0.83 + phase * 0.05) * (change ? [1.24, 0.78, 1.22, 0.87, 1.12, 0.81, 1][i] : 1);
     const rise = cross ? 39 : gentle ? 68 : step === 2 ? 51 : 64;
     return { at, size, rise, peak: at + rise, cross };
   });

@@ -1,6 +1,6 @@
 // Mutating, JSON-serializable rules. Jobs are numbered 1..9 throughout.
 // Work is measured in company seconds. Only the host knows about wall time.
-import { quality as takeQuality } from './take.js';
+import { quality as takeQuality, learn } from './take.js';
 import { cost, bulkCost, maxBuy, share } from '../kit/econ.js';
 import { grade, relief, toward } from '../kit/curve.js';
 import {
@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -113,6 +113,21 @@ export function takeFactor(job, take) {
 }
 export const hardPay = 1.35;
 export const mastered = s => s.jobs[0].takes.some(t => t.parts.length === 3 && moonScore(t.parts) >= 90);
+// Until a performer takes the part, bare take quotes are estimates only.
+export function earningFactor(j) {
+  if (!j.student) return takeFactor(j.job, j.take);
+  const q = j.student.quality;
+  return 2 ** q + (j.job === 1 ? .14 * (Math.max(0, q - .9) * 10) ** 2 : 0);
+}
+export function enrol(j, returning = false) {
+  const h = j.student = learn({ efficiency: jobs[j.job - 1].efficiency, phrase: 0 }, j.takes);
+  if (returning) learn(h, [], -315 * Math.log(1 / 3) / h.efficiency);
+  return h;
+}
+export const gifts = [1, 3, 6, 11, 19];
+export function telling(s) {
+  receive(s, 1, true);
+}
 function factors(s) {
   let equipment = 1,
     takes = 1,
@@ -122,7 +137,7 @@ function factors(s) {
   }
   for (const j of s.jobs) {
     if (!j.take) break;
-    takes *= takeFactor(j.job, j.take);
+    takes *= earningFactor(j);
     records += recordBoost(j.rehearsal.record);
   }
   return {
@@ -137,7 +152,14 @@ function factors(s) {
   };
 }
 const product = (f) => Object.values(f).reduce((a, b) => a * b, 1);
-const rate = (s) => product(factors(s));
+function tempo(s) {
+  if (!s.kitchen) return 1;
+  if (!s.jobs[0].student) return 0;
+  // Individual retellings give way to a continuous audience.
+  if (s.lifetime < 19) return 1 / Math.max(1.1, 8 - .4 * Math.floor(s.lifetime));
+  return !s.schools ? 1.46 : 1;
+}
+const rate = (s) => tempo(s) * product(factors(s));
 
 function audience(s) {
   // Twenty towns after the answer. At forty, a larger audience also knows
@@ -191,7 +213,8 @@ function base(s, target) {
   if (target !== 'school') return later[i] * scale[i] ** (s.apprentices - 4);
   // Measured Call and Street shows cost more active time than the old estimates.
   const fee = s.apprentices >= 13 ? 75000 : [10, 11].includes(s.apprentices) ? 80000 : later[i];
-  return fee * scale[i] ** (s.apprentices - 5);
+  const adjustment = s.apprentices < 10 ? 1 : s.apprentices === 10 ? .56 : 2 ** (-.052 * Math.min(8, s.apprentices - 5));
+  return fee * (s.kitchen && s.apprentices === 11 ? 1.03 : 1) * adjustment * scale[i] ** (s.apprentices - 5);
 }
 function threshold(target, b, n) {
   switch (target) {
@@ -372,23 +395,36 @@ function closeBeat(s, onPurchase) {
     if (s.auto[item] && !s.paused[item] && buy(s, item, 'max')) onPurchase?.(item, s.gear[item]);
 }
 
-function receive(s, income) {
+function receive(s, income, live = false) {
+  if (live) s.personal = (s.personal ?? 0) + income;
   s.echoes += income;
   s.lifetime += income;
   for (const name of layers) s[name].gross += income;
 }
 
 function advance(s, seconds, onPurchase) {
-  if (!validSeconds(seconds) || !s.completed) return s;
+  if (!validSeconds(seconds) || !s.completed || (s.kitchen && !s.jobs[0].student)) return s;
+  const learners = s.jobs.filter(j => j.student && j.student.target - j.student.quality > 1e-8);
   while (seconds > 0) {
     const remaining = BEAT - s.pulse;
-    const closes = seconds >= remaining - 1e-8;
-    const dt = closes ? remaining : seconds;
+    const next = learners.length ? 6 - (s.pulse % 6) : remaining;
+    const single = s.kitchen && s.lifetime < 19;
+    const edge = single ? (Math.floor(s.lifetime) + 1 - s.lifetime) / rate(s) : Infinity;
+    const dt = Math.min(seconds, remaining, next, edge);
+    const closes = dt >= remaining - 1e-8;
     const speed = rate(s),
       income = dt * speed;
     s.work += dt;
     s.pulse += dt;
-    receive(s, income);
+    receive(s, dt === edge ? Math.floor(s.lifetime) + 1 - s.lifetime : income);
+    if (dt >= next - 1e-8 && learners.length) {
+      s.pulse = Math.round(s.pulse / 6) * 6;
+      for (const { student } of learners) {
+        if (student.target - student.quality <= 1e-8) continue;
+        learn(student, [], 6);
+        student.phrase = (student.phrase + 1) % 101;
+      }
+    }
     for (const name of layers) s[name].age += dt;
     if (s.apprentices) {
       for (const j of s.jobs) {
@@ -468,7 +504,9 @@ export function pay(s, mode, seconds, value, openingRate = 0, cheers = false) {
   const price = Math.min(...items.map((key) => bill(key, s.gear[key], 1)));
   if (mode !== 'production') return speed * seconds * (2 + 2 * value);
   const multiple = 4.45 + 2.65 * share(value, 30) + share(price, speed * 300);
-  return speed * (Math.min(300, seconds) * multiple + (cheers ? 48 : 0));
+  // Until the first bow it is the child's live show that fills the room.
+  const live = s.kitchen && !s.encores && s.lifetime >= 19 ? 4.25 : 1;
+  return speed * live * (Math.min(300, seconds) * multiple + (cheers ? 48 : 0));
 }
 
 // Invalid actions return false and leave the previous show intact.
@@ -507,7 +545,7 @@ export function act(s, a) {
         return false;
       receive(
         s,
-        pay(s, a.mode, Math.min(a.seconds, a.mode === 'trick' ? 24 : job === 1 ? 29 : 180), a.quality)
+        pay(s, a.mode, Math.min(a.seconds, a.mode === 'trick' ? 24 : job === 1 ? 29 : 180), a.quality), true
       );
       return true;
     }
@@ -532,7 +570,7 @@ export function act(s, a) {
       if (a.hard && (job !== 1 || !mastered(s))) return false;
       const { points, bonus } = productionQuote(s, job, a.creditedSeconds ?? a.seconds,
         a.banked, a.streak, a.openingRate, a.hard);
-      receive(s, bonus);
+      receive(s, bonus, true);
       r.points += points;
       r.level = milestones.filter((x) => r.points >= x).length;
       r.you.beats += a.seconds / BEAT;
@@ -622,7 +660,7 @@ export function act(s, a) {
 
 export function view(s) {
   const multipliers = factors(s),
-    perSecond = product(multipliers);
+    perSecond = rate(s);
   const forecasts = Object.fromEntries(layers.map((t) => [t, forecast(s, t, perSecond)]));
   const shop = {};
   for (const key of items) {
@@ -697,7 +735,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -743,6 +781,15 @@ export function restore(raw, seed = 1) {
   const state = structuredClone(raw);
   if (!act(state, { type: 'place', places: raw.places }) &&
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
+  for (const j of state.jobs) {
+    if (!j.take) continue;
+    if (raw.version !== VERSION) enrol(j, true);
+    const h = j.student;
+    if (h && (!unit(h.quality) || !unit(h.best) || !unit(h.target) || h.target > h.best ||
+      h.quality > h.target || h.efficiency !== jobs[j.job-1].efficiency ||
+      !Number.isInteger(h.phrase) || !h.style || !h.habits ||
+      ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
+  }
   state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
     const open = key.startsWith('open');

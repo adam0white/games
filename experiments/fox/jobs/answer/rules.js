@@ -610,7 +610,7 @@ export function unpack(t) {
   source(t);
   return { ...t, score: Math.round(100 * quality(t.parts)) };
 }
-export function replay(t, changed = t.set.spec, { original = false, inherit } = {}) {
+export function replay(t, changed = t.set.spec, { motor, original = false, inherit } = {}) {
   const { opts, history } = source(t);
   const set = original ? opts.set : changed;
   const air = original || !inherit ? opts.air : sources(inherit, opts.air);
@@ -641,7 +641,11 @@ export function replay(t, changed = t.set.spec, { original = false, inherit } = 
   let owner,
     cursor = 0;
   function tick() {
-    if (exact) return drive(tape.path[++cursor].slice(2, 5));
+    if (exact) {
+      const sample = tape.path[++cursor].slice(2, 5);
+      if (motor && sample[2]) sample[0] = clamp(sample[0] + Math.round(10000 * motor.offset(cursor)), 0, 10000);
+      return drive(sample);
+    }
     const f = g.f;
     // Later intervals also depend on the speed of the *retimed* hand.
     // Rebase while it is aloft. Never jump within a stroke.
@@ -657,7 +661,7 @@ export function replay(t, changed = t.set.spec, { original = false, inherit } = 
     const from = history[owner.i];
     const shift = (v, axis) => Math.round(clamp(v + 10000 * (owner[axis] - from[axis]), 0, 10000));
     const lift = state === 2 || state === 6;
-    drive([shift(sample[2], 'x'), shift(sample[3], 'y'), down ? state : lift ? 2 : 0]);
+    drive([shift(sample[2] + (motor?.offset(cursor) ?? 0) * 10000, 'x'), shift(sample[3], 'y'), down ? state : lift ? 2 : 0]);
   }
   return {
     view: api.view,

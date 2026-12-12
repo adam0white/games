@@ -106,7 +106,7 @@ export function rescore(t) {
 export function unpack(t) {
   if (!validate(t) || t.job !== 'moon') throw Error('Bad moon');
   if (
-    !['standard', 'gentler'].includes(t.set.pace) ||
+    !['standard', 'gentler', 'opening'].includes(t.set.pace) ||
     !Number.isInteger(t.set.index) ||
     t.set.index < 0 ||
     t.set.index > 8
@@ -138,12 +138,18 @@ export function carried(m) {
   ];
 }
 
-export function replay(t, changed = t.set.spec, { original = false } = {}) {
+export function replay(t, changed = t.set.spec, { original = false, motor } = {}) {
   const src = unpack(t);
   const peak = src.path[src.peak];
   const set = scene(changed, t.set.index, t.set.pace, changed?.seed ?? t.seed, !original, peak[3] ? peak[0] : -1);
   const timed = retime(t, anchors(set));
-  const path = timed.path.map((p, k) => sample(set, k, p[2]));
+  const path = timed.path.map((p, k) => {
+    if (!motor) return sample(set, k, p[2]);
+    const prior = timed.path[Math.max(0, k - motor.lag)];
+    const lean = (motor.style[0] ?? 0) - src.wobble.bias;
+    return sample(set, k, prior[2] + 7 * motor.offset(k) + lean);
+  });
+  if (motor) for (let i = 0; i < motor.lag; i++) path.push(sample(set, path.length, path.at(-1)[2]));
   const g = { phase: 'handoff', step: 2, set, current: src, copy: record(set, path), t: 0, path: src.path };
   return {
     view: () => g,
@@ -242,7 +248,7 @@ export function create({
     )
       throw Error('Bad checkpoint');
     if (
-      !['standard', 'gentler'].includes(pace) ||
+      !['standard', 'gentler', 'opening'].includes(pace) ||
       !Number.isInteger(seed) ||
       seed < 0 ||
       (learn ? c.step > 1 : c.step !== 2) ||

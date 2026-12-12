@@ -729,7 +729,7 @@ export function unpack(t) {
   source(t);
   return { ...t, score: Math.round(quality(t.parts) * 100) };
 }
-export function replay(t, changed = t.set.spec, { inherit, original = false } = {}) {
+export function replay(t, changed = t.set.spec, { motor, inherit, original = false } = {}) {
   const opts = source(t);
   const set = original ? opts.set : changed;
   const air = original || !inherit ? opts.air : conditions(inherit, opts.air);
@@ -745,7 +745,7 @@ export function replay(t, changed = t.set.spec, { inherit, original = false } = 
       if (api.done()) return;
       const [, , x, y, down, , , , lx, ly] = tape.path[++tick];
       const light = g.phase === 'count' ? g.target : lightAt(g.leg, g.t + 1, set.motion);
-      const a = clamp(Math.round(fixed(light.x) + mirror * (x - lx)), 0, 10000);
+      const a = clamp(Math.round(fixed(light.x) + 10000 * (motor?.offset(tick) ?? 0) + mirror * (x - lx)), 0, 10000);
       const b = clamp(Math.round(fixed(light.y) + y - ly), 0, 10000);
       if (tick === 1) api.step({ down: true, x: a / 10000, y: b / 10000 });
       else {

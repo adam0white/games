@@ -3,6 +3,8 @@
 // in the receipt before deciding to repeat a show.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
+import { train } from './guided-hand.mjs';
+import { radius } from './jobs/moon/theatre.js';
 import { page, trace } from './harness.mjs';
 import { words as W } from './text.js';
 import { act, step, view } from './sim.js';
@@ -64,9 +66,14 @@ export function prior(run) {
 export function handFor(save, w, h, event, player) {
   const { run, scene } = save,
     job = roster.get(run.job);
-  const sim = job.create({ ...scene, inherit: prior(run), checkpoint: scene });
+  let sim = job.create({ ...scene, inherit: prior(run), checkpoint: scene });
   let held = false;
   return () => {
+    if (document.getElementById('stage').dataset.guide === 'show') return;
+    if (sim.done() && run.mode === 'learn' && run.job === 9) {
+      held=false;
+      sim=job.create({mode:'learn', set:run.set, seed:run.company.seed, pace:run.pace, inherit:prior(run)});
+    }
     const input = (player ?? job.bots.careful)(sim);
     if (input.key === 'start') {
       window.fire('keydown', { key: 'Enter' });
@@ -127,7 +134,14 @@ export async function play(w, h, verbose) {
     if (lastSave === store.get(key)) return;
     lastSave = store.get(key);
     const save = state();
-    assert.ok(!get('progress').hidden && get('goal').textContent.startsWith('Next · '));
+    if (!save.run.unlocked.includes('copy')) {
+      assert.ok(get('progress').hidden && get('thread').hidden);
+      for (const k of save.run.unlocked) times[k] ??= clock();
+      return;
+    }
+    if (save.run.screen==='replay' && !save.run.shows && !save.run.company.encores) {
+      assert.ok(get('progress').hidden);
+    } else assert.ok(!get('progress').hidden && get('goal').textContent.startsWith('Next · '));
     if (!get('card').hidden && ['production', 'take'].includes(save.run.mode)) {
       assert.ok(!get('thread').hidden, 'result keeps the thread');
       assert.equal(get('connection').dataset.report, 'yes');
@@ -242,6 +256,7 @@ export async function play(w, h, verbose) {
   }
   click('begin');
   frame();
+  t=train({get,event,frame},10);
   while (t < 30 * 3600) {
     blocked = false;
     const phase = stage.dataset.hold;
@@ -325,7 +340,7 @@ export async function play(w, h, verbose) {
     count += span;
     if (held) {
       const end = ops.findLastIndex(([op]) => op === 'drawImage');
-      const ring = ops.find(([op]) => op === 'arc');
+      const ring = ops.find(([op,,,r]) => op === 'arc' && Math.abs(r - radius(w,h)*1.56)<.001);
       if (ring) {
         const pos = ops
           .slice(0, end)
@@ -366,8 +381,8 @@ export async function play(w, h, verbose) {
   const orderOf = Object.keys(times);
   const must = [
     'knock',
-    'copy',
     'counter',
+    'copy',
     'wick',
     'bought',
     'forecast',
@@ -384,7 +399,7 @@ export async function play(w, h, verbose) {
     'lamp',
     'opening',
   ];
-  assert.deepEqual(orderOf, must);
+  assert.deepEqual(orderOf.filter(k=>must.includes(k)),must);
   assert.equal(state().run.assignments.filter(Boolean).length, 5);
   assert.ok(state().run.company.jobs.some(j => j.rehearsal.record > 0));
   const checkpoint = state();

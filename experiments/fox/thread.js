@@ -73,7 +73,7 @@ export function makeThread(get, roster, toggle, playJob) {
   let at = 0, report = '', selected = 0, home = false, changedAt = -1000, lastRead = -1000;
   const cards = jobs.map(({ job, id }, i) => {
     const button = item('button'), name = item('span', W.stageNames[i]), frame = item('div');
-    const canvas = item('canvas'), ring = item('b', String(job)), count = item('span', W.audiences[i]);
+    const canvas = item('canvas'), ring = item('b'), count = item('span', W.audiences[i]);
     button.type = 'button';
     button.dataset.stage = id;
     frame.append(canvas, ring);
@@ -87,7 +87,7 @@ export function makeThread(get, roster, toggle, playJob) {
       choose(job);
       inspect();
     });
-    return { button, canvas, ring };
+    return { button, canvas, ring, name, count };
   });
   // A single drawn path per exported edge. Its stroke ends at the
   // recipient, including non-adjacent uses of the same recording.
@@ -96,12 +96,12 @@ export function makeThread(get, roster, toggle, playJob) {
   wires.width = 1350;
   wires.height = 40;
   wires.setAttribute('aria-hidden', 'true');
-  rail.replaceChildren(...cards.map(c => c.button), wires);
+  let extent = 0, known = 0;
   rail.setAttribute('aria-label', W.stages);
   set(get('resume'), W.close);
   get('threadButton').addEventListener('click', () => {
     get('threadButton').blur();
-    if (!inspection.hidden) return;
+    if (!inspection.hidden || get('progress').hidden) return;
     toggle(true);
     inspect();
   });
@@ -166,6 +166,7 @@ export function makeThread(get, roster, toggle, playJob) {
     if (!row) return;
     const text = (inspection.hidden && report) || link?.label ||
       (row.open ? W.noThread : W.nextStage(row.name, row.rule));
+    get('links').hidden = !link && !report;
     set(get('connection'), text);
     get('connection').dataset.clip = link ? 'yes' : '';
     get('connection').dataset.report = inspection.hidden && report ? 'yes' : '';
@@ -179,6 +180,7 @@ export function makeThread(get, roster, toggle, playJob) {
   }
   function inspect() {
     const row = rows[focus - 1];
+    if (!row) return;
     if (!lines.length) {
       buildMap();
       map.scrollTop = 0;
@@ -186,7 +188,8 @@ export function makeThread(get, roster, toggle, playJob) {
     inspection.hidden = false;
     label();
     set(get('where'), row.title);
-    set(get('opens'), row.rule);
+    set(get('opens'), row.curtain ? '' : row.rule);
+    get('opens').hidden = !!row.curtain;
     get('useJob').hidden = !home || !row.open;
     set(get('useJob'), row.done ? W.chooseJob(row.name) : W.openJob(row.name));
     get('source').hidden = get('value').hidden = get('from').hidden = !link;
@@ -251,16 +254,29 @@ export function makeThread(get, roster, toggle, playJob) {
     const dirty = record(v, takeFor);
     const next = goal(v, run, installed, ticket, state);
     const available = Math.min(v.completed + 1, v.job, installed);
-    const active = state.home && available > v.completed ? available : run.job;
+    const active = run.job;
     const old = rows.find(r => r.current)?.job;
-    rows = ladder(v, active, installed);
-    const visible = state.home || score || title || !inspection.hidden;
+    rows = ladder(v, active, installed, run);
+    if (dirty || known !== run.played || extent !== rows.length) {
+      links = Array.from(tapes.values()).flatMap(t => t.connections).filter(l => l.target <= run.played);
+      lines = [];
+      if (known !== run.played || extent !== rows.length) {
+        known = run.played;
+        extent = rows.length;
+        rail.style.setProperty('--stages',String(extent));
+        wires.width = 150 * extent;
+        rail.replaceChildren(...cards.slice(0,extent).map(c => c.button),wires);
+      }
+    }
+    const visible = (!state.small && (state.home || score || title)) || !inspection.hidden;
+    get('goal').hidden = !!state.small;
+    if (state.small) get('saved').hidden=true;
     const opening = panel.hidden && visible;
     panel.hidden = !visible;
     get('progress').hidden = false;
     panel.dataset.motion = get('progress').dataset.motion = motion;
     get('threadButton').disabled = !inspection.hidden;
-    const reset = ticket || (visible ? next.reset : '');
+    const reset = ticket || (visible && !v.kitchen ? next.reset : '');
     get('resetInfo').hidden = !reset;
     if (reset) {
       const [keep, lose] = W.resetInfo[reset];
@@ -270,14 +286,15 @@ export function makeThread(get, roster, toggle, playJob) {
     const amounts = [compact(v.echoes), v.perSecond < 1000 ? v.perSecond.toFixed(1) : compact(v.perSecond),
       run.unlocked.includes('stars') ? v.stars : null];
     const meter = get('meter');
-    meter.hidden = !v.completed || (!run.unlocked.includes('counter') && !title);
-    const amountLabel = W.meter(...amounts);
+    meter.hidden = (state.small && score) || !v.completed || (!run.unlocked.includes('counter') && !title);
+    const flow = run.unlocked.includes('flow');
+    const amountLabel = flow ? W.meter(...amounts) : W.smallEcho(run.counted ?? Math.floor(v.echoes));
     if (meter.dataset.value !== amountLabel || meter.dataset.width !== String(meter.clientWidth)) {
       meter.dataset.width = String(meter.clientWidth);
       meter.dataset.value = amountLabel;
       set(meter, amountLabel);
       meter.setAttribute('aria-label', amountLabel);
-      if (meter.scrollWidth > meter.clientWidth) set(meter, W.shortRate(...amounts));
+      if (flow && meter.scrollWidth > meter.clientWidth) set(meter, W.shortRate(...amounts));
     }
     set(get('goal'), next.line);
     fill(get('goal'), next.fraction);
@@ -286,7 +303,10 @@ export function makeThread(get, roster, toggle, playJob) {
     // The play screen needs only the header. Rebuild the rail on entry.
     if (!visible && !dirty && !state.newScreen && old === active) return;
     for (const [i, row] of rows.entries()) {
-      const { button, ring, canvas } = cards[i], j = v.jobs[i];
+      const { button, ring, canvas, name, count } = cards[i], j = v.jobs[i];
+      button.dataset.stage = row.id;
+      set(name,row.curtain ? row.rule : row.name);
+      set(count,row.scale);
       button.dataset.done = row.done ? 'yes' : '';
       button.dataset.ready = row.open ? 'yes' : '';
       button.setAttribute('aria-current', row.current ? 'step' : 'false');
@@ -327,7 +347,7 @@ export function makeThread(get, roster, toggle, playJob) {
   function drawWires(reduced) {
     const c = wires.getContext('2d');
     c.clearRect(0, 0, 1350, 40);
-    cast.line(c, 75, 1, 1275, 1, '#aa6947', 3);
+    if (links.length) cast.line(c, 75, 1, 150 * known - 75, 1, '#aa6947', 3);
     for (const [i, edge] of links.entries()) {
       const x = 150 * edge.origin - 75, y = 150 * edge.target - 75;
       const active = edge === link;
@@ -379,7 +399,7 @@ export function makeThread(get, roster, toggle, playJob) {
     update, pulse, draw, center,
     advance() { at++; draw(); },
     close() { clip = null; lines = []; inspection.hidden = true; choose(rows.find(row => row.current)?.job ?? selected); },
-    read(n) { return tapes.get(n)?.connections[0]; },
+    read(n) { return links.find(l=>l.origin===n); },
     incoming(n) { return links.filter(l => l.target === n); },
   };
 }

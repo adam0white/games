@@ -33,11 +33,14 @@ function perform(p, n, mode) {
   const data = saved(p);
   assert.equal(data.run.mode, mode);
   assert.equal(data.run.job, n);
+  const phases=new Set();
   const hand = handFor(data, w, h, p.event);
   for (let tick = 0; tick < 24000 && p.get('card').hidden; tick++) {
+    phases.add(p.get('stage').dataset.guide);
     hand();
     p.frame();
   }
+  if(mode==='learn') assert.deepEqual([...phases],['show','together','alone'],list[n-1]);
   const { result, run } = saved(p);
   assert.ok(result?.passed, list[n-1] + ' ' + mode + ' ' + JSON.stringify(result?.parts));
   assert.equal(run.screen, 'result');
@@ -84,12 +87,18 @@ try {
   assert.equal(p.store.get(p.key), raw);
   p.click('begin');
   const current = saved(p);
-  assert.deepEqual(current.run.company, { ...old.run.company, version: '0.6.0' });
+  const migrated=structuredClone(current.run.company);
+  for(const j of migrated.jobs.filter(j=>j.take)) {
+    const {quality,target}=j.student;
+    assert.ok(quality >= .69*target && quality <= .72*target);
+    delete j.student;
+  }
+  assert.deepEqual(migrated, { ...old.run.company, version: '0.7.0' });
   for (const k of ['roles','library','job','mode','screen','assignments']) assert.deepEqual(current.run[k], old.run[k]);
   assert.deepEqual(current.scene.path, old.scene.path);
   p.click('settings');
   p.click('leave');
-  console.log('PASS real 0.4.0 production → 0.6.0, house drawn before Continue, stage, three libraries, path and echoes');
+  console.log('PASS real 0.4.0 production → 0.7.0, house drawn before Continue, stage, three libraries, path and echoes');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;

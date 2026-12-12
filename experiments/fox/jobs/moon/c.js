@@ -184,6 +184,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
         }),
       });
     });
+  if (!(g.motion < 3)) {
   set.bar(
     'coat',
     edge + side * 0.48 * r,
@@ -197,6 +198,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
     false
   );
   set.paper('nell', 'nell', edge, faceY, r * scale, 0.25, rock * 0.48, { lock: false, flip: side });
+  }
   if (!p.review && leave < 1) {
     const bottom = mix(h * 0.867, h, leave),
       end = gripX + (bottom - gripY) * slope;
@@ -207,6 +209,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
     set.bar('sleeve', -r, h, gripX - r, gripY + 0.12 * r, 0.78 * r, 0.268, 0x321a25, true, false);
     set.paper('player', 'hand', gripX, gripY, r * 1.45, 0.328, 0.12, { flip: -1 });
   }
+  if (g.motion < 4) return;
   const x = mix(p.marker + (p.reach + 1.95) * r, gripX, transfer);
   const y = mix(p.review ? h * 0.97 : gripY - r * 0.84, gripY, transfer);
   for (let j = 0; j <= Number(!p.swing || !!g.copy); j++) {
@@ -215,7 +218,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
     set.bar('arm' + j, edge + side * r, y + r * (0.55 - j), handX + r * 0.75, handY, r * 0.46, 0.286, 0x281322);
     set.paper('grip' + j, 'hand', handX, handY, 0.94 * r, 0.303 + 0.01 * j, j ? -0.12 : 0.09);
   }
-  if (!g.copy && performing) introduce(c, edge, faceY, w, h, r, g);
+  if (!g.simple && !g.copy && performing) introduce(c, edge, faceY, w, h, r, g);
   if (g.pupils && performing) {
     for (let i = 0; i < 5; i++) {
       const px = w * (0.22 + i * 0.14),
@@ -240,7 +243,7 @@ export function paintMoon({ set, c, w, h: fullHeight, hud, now }, state, t) {
   const time = title && !reduced ? now / 1000 : p.time;
   const rock = 0.038 * Math.sin(time * 1.8);
   const swell = reduced || p.review ? 0 : clamp(Math.abs(p.air) / 2.9 + Math.abs(p.drift) / 3.6);
-  const gap = title ? 0.16 + 0.022 * Math.sin(1.2 * time) : 0.11 + 0.043 * swell;
+  const gap = g.gifts>=6 && !title ? .075 : title ? 0.16 + 0.022 * Math.sin(1.2 * time) : 0.11 + 0.043 * swell;
   if (!set.layers.size) {
     // Stock the optional pieces at scene load. begin hides unused pieces.
     set.begin(w, fullHeight, time);
@@ -280,15 +283,16 @@ export function paintMoon({ set, c, w, h: fullHeight, hud, now }, state, t) {
       { lit: false }
     ).visible = base < 0.864 * fullHeight;
   }
-  set.candle(p.candleX, p.candleY, r, title ? 0.17 * Math.sin(time * 1.8) : p.lean, time);
+  if (title || g.motion === 0) set.light(p.candleX, p.candleY, r, 0, 0);
+  else set.candle(p.candleX, p.candleY, r, p.lean, time);
   if (!title && g.set.route) {
     const slide = time * 0.16 + windowAt(g.set, g.t) * 0.14;
     scenery(set, w, h, r, slide - Math.floor(slide));
     destination(c, g, p, w, r);
   }
-  if (!reduced) dust(c, p, w, h, r, time);
-  if (p.review) review(c, p, w - left, h, r, g.current, g.set);
-  if (!title && g.step) castFox(set, p, r, h, rock);
+  if (!g.simple && !reduced) dust(c, p, w, h, r, time);
+  if (!g.simple && p.review) review(c, p, w - left, h, r, g.current, g.set);
+  if (!title && g.step && g.motion !== 3) castFox(set, p, r, h, rock);
   if (!title) hands(set, c, p, g, w, h, r, rock, reduced, gap);
   const { mx, my, echo } = p;
   const kick = echo >= 0 ? 1 - clamp(echo / 30) : 0;
