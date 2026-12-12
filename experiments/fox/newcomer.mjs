@@ -122,10 +122,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   function observeShop() {
     if (t>=54000 || !times.purchase) return;
     const prop=visible('house') && gear.filter(visible).sort((a,b)=>+get(a).dataset.cost-get(b).dataset.cost)[0];
-    const offer=prop?get(prop):visible('echo')?get('echo'):visible('progress') && visible('nextProp')?get('nextProp'):null;
+    const offer=prop?get(prop):visible('echo')?get('echo'):visible('progress')?get('nextProp'):null;
     assert.ok(offer && !offer.disabled,'no offer at '+clock(t)+' '+stage.dataset.scene);
     const {balance,cost,rate}=offer.dataset, n=Number(balance);
-    assert.ok(+cost>0 && (prop?get({wicks:'wickPrice',cloth:'clothPrice',seats:'seatPrice'}[prop]):offer).textContent.includes(compact(+cost)),'price '+clock(t));
+    assert.ok(+cost>0 && (prop?get({wicks:'wickPrice',cloth:'clothPrice',seats:'seatPrice'}[prop]).textContent.includes(compact(+cost)):!get('echo').textContent.includes('Light') && get('nextProp').hidden),'price '+clock(t));
     market.peak=Math.max(market.peak,n);
     if(n>=+cost) dry=0;
     else {
@@ -215,7 +215,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     // they have bought a wick. Never count browsing or an unaffordable tap.
     if (!visible('perform')) return;
     if (guided && !receipts.length && !c.gear.wicks &&
-        !get('perform').textContent.includes(W.perform) && !get('goal').textContent.includes(W.perform)) return;
+        !get('perform').textContent.includes(W.acts[0]) && !get('goal').textContent.includes(W.perform)) return;
     if (!retaken && receipts.length && visible('retake')) {
       retaken = true;
       retry = false;
@@ -527,7 +527,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.13.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.14.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

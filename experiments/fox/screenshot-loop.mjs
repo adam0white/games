@@ -27,7 +27,7 @@ export async function screenshotLoop(w=414,h=725,store) {
       return score;
     }
     if (!p.get('title').hidden && /moon/i.test(visible('begin'))) p.click('begin');
-    else if (!held && /press the moon/i.test(line)) {
+    else if (!held && /hold the hand/i.test(line)) {
       p.event('down',x); held=true;
     } else if (held && /now.*let go/i.test(line)) {
       p.event('up',x); held=false; released=true;

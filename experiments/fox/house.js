@@ -506,8 +506,22 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   }
   if (scene.visitors) {
     c.save();
-    if (scene.plan) { c.translate(w*.36,deck-h*.56); c.scale(.6,1); }
-    windowFaces(c,w,h,scene.visitors,scene.glow,still,true);
+    if (scene.plan) {
+      const size=Math.min(14,w*.021,h*.032);
+      for(let i=0;i<Math.min(12,scene.visitors);i++){
+        const row=Math.floor(i/4),x=w*.913-(i%4)*2.23*size-row*.54*size;
+        const y=deck-(4.6-row*1.47+.33*Math.sin(i*5))*size;
+        c.save();c.translate(x,y);c.scale(size/10,size/10);
+        oval(c,0,9,12,9,['#653149','#25605f','#a43a31','#93522e'][i%4],ink,1);
+        oval(c,0,0,10,11,ink);
+        if(i%3===1)oval(c,5,-9,6,5,ink);
+        oval(c,-3,0,7,8,['#ffbc71','#af6444','#e59155'][i%3]);
+        cut(c,'M-10 -5Q-4 -15 5 -7L6 4L0 -4L-3 -1L-4 -5Z',ink);
+        oval(c,-7,0,1.5,1.9,ink);oval(c,-7.6,-.6,.6,.6,'#fff2c5');
+        line(c,-8,4,-6,5,ink,1);
+        c.restore();
+      }
+    } else windowFaces(c,w,h,scene.visitors,scene.glow,still,true);
     c.restore();
   }
   if (!scene.plan && s.encores && available >= 2 && !s.schools) {

@@ -10,7 +10,7 @@ import {wind} from './jobs/moon/lesson.js';
 const w=414,h=725,r=radius(w,h);
 let p=await page(w,h);
 p.click('begin');
-assert.match(p.get('line').textContent,/press the moon/i);
+assert.match(p.get('line').textContent,/hold the hand/i);
 // Hit the bare cloth, then compare the two arrowheads on the canvas
 // against the spoken correction, without calling the direction helper.
 p.event('down',88);
@@ -87,7 +87,8 @@ p.click('lightWick');
 assert.equal(p.state().run.company.echoes,balance-1);
 assert.equal(p.get('lightWick').dataset.level,'1');
 assert.equal(p.get('sale').textContent,W.firstLight);
-assert.match(p.get('echo').textContent,/Screen · 2/);
+assert.doesNotMatch(p.get('echo').textContent,/Screen|Light/);
+assert.equal(p.get('echo').dataset.cost,'2');
 p.click('go');
 assert.ok(p.get('pocket').hidden);
 p.click('echo');

@@ -127,17 +127,17 @@ export function handMark(c, x, y, size, alpha, lift = 0) {
   c.restore();
 }
 
-export function pressMoon(c,p,r,reduced) {
+export function pressMoon(c,p,r,reduced,h) {
   const cycle = (p.time % 2.5) / 2.5;
   const reach = reduced ? 1 : Math.min(1,cycle * 2.5);
   const tap = reduced ? 0 : Math.sin(Math.PI * clamp((cycle-.4)*5));
   const glow = reduced ? .5 : .5 + .5 * Math.sin(p.time * 4);
   c.save();
   c.beginPath();
-  c.arc(p.mx,p.my,r*(1.1+.19*glow),0,2*Math.PI);
+  c.arc(p.marker,h*.81,r*(1.1+.19*glow),0,2*Math.PI);
   c.strokeStyle='#fff9dd'; c.globalAlpha=.4+.6*glow; c.lineWidth=2+3*glow; c.stroke();
   c.restore();
-  const y=p.my+r*(.21+2.4*(1-reach)**2+.21*tap);
+  const y=h*.81+r*(.12+.9*(1-reach)**2+.21*tap);
   handMark(c,p.mx+.12*r,y,Math.max(32,r*1.24),reduced?.8:Math.min(.88,cycle*7,(1-cycle)*6));
 }
 
@@ -191,6 +191,10 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     // Magnify the release interval, keeping a distinct end for a late grip.
     const row=t=>y+length*(t<=knock ? .84*t/knock : .84+.16*clamp((t-knock)/Math.max(45,last-knock)));
     c.save();
+    for(const gust of g.set.gusts) {
+      c.fillStyle='#b351357a';
+      c.fillRect(x-3*unit,row(gust.at),6*unit,Math.max(2,row(gust.peak)-row(gust.at)));
+    }
     c.fillStyle='#fff4c38c';
     c.fillRect(x-unit,y,unit*2,length);
     c.strokeStyle='#572132'; c.lineWidth=2; c.beginPath();
@@ -206,7 +210,18 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     c.font='bold 16px Georgia'; c.textAlign='center'; c.textBaseline='middle';
     c.fillStyle='#fff3c4'; c.fillText(W.numbers[2],x-3*unit,k+1);
     c.fillStyle=p.caught?'#0e675a':'#bf3823'; c.beginPath();
-    c.arc(end,at,Math.max(4,unit*.42),0,Math.PI*2); c.fill();c.restore();
+    c.arc(end,at,Math.max(4,unit*.42),0,Math.PI*2); c.fill();
+    if(g.callout>=0) {
+      const i=g.callout, ref=[row(Math.floor(last*.24)),row(g.set.gusts[2].peak),at][i];
+      const tx=x+3.4*unit, ty=Math.max(20,Math.min(h-20,ref+(i===2?18:-16)));
+      c.strokeStyle='#451524'; c.lineWidth=1.6;
+      c.beginPath(); c.moveTo(i===2?end:x,ref); c.lineTo(tx,ty); c.stroke();
+      c.font='bold 14px Georgia'; c.textAlign='left'; c.fillStyle='#401b29';
+      const width=Math.min(w-tx-6,[123,69,194][i]);
+      c.fillRect(tx,ty-12,width,24);
+      c.fillStyle='#ffefba'; c.fillText(W.graphKeys[i],tx+6,ty,width-12);
+    }
+    c.restore();
   }
   if (g.previousTrace && p.performing) {
     const prev = g.previousTrace.path;

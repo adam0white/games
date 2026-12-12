@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.13.0';
+export const VERSION = '0.14.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -142,7 +142,7 @@ function equipmentFor(s) {
       compound*=1.006**Math.max(0,n-4);
     }
   }
-  return amount*compound;
+  return amount*compound+(s.followers??0);
 }
 function factors(s) {
   let equipment = equipmentFor(s),
@@ -212,7 +212,7 @@ function priceOf(s,item,n=1) {
 }
 function liveFactor(s) {
   if(!firstSeason(s)) return 1.02**s.gear.cloth*1.05**s.gear.seats;
-  return items.reduce((v,k)=>v*((1+liveBoosts[k])/(1+boosts[k]))**s.gear[k],s.liveCarry??1);
+  return items.reduce((v,k)=>v*(s.followers && k==='wicks' ? 1 : (1+liveBoosts[k])/(1+boosts[k]))**s.gear[k],s.liveCarry??1);
 }
 function bill(item, level, count) {
   const { base, ratio } = gear[item];
@@ -254,6 +254,14 @@ function buy(s, item, count) {
 
 // The price of the nth award and its cumulative payout are inverse to the
 // integer level search. Spending cannot reduce gross receipts for a reset.
+// A well-rehearsed company fills more seats per echo. This smooths
+// the last three tuition steps for players who rarely earn live bonuses.
+const rehearsed=s=>Math.max(0,s.jobs[0].rehearsal.helper.beats-1800);
+export function invitations(s) {
+  if(!s.kitchen || s.apprentices>12 || s.completed>=7 || s.invited===true) return 8;
+  if(s.apprentices<12) return 0;
+  return Math.min(8,Math.floor(8*s.school.gross*(1+(rehearsed(s)/1070)**4)/1.55e9));
+}
 function base(s, target) {
   const i = layers.indexOf(target);
   if (firstSeason(s)) return [s.tours?16000:2800,76000,s.founding??48000][i];
@@ -263,7 +271,8 @@ function base(s, target) {
   // Measured Call and Street shows cost more active time than the old estimates.
   const fee = s.apprentices >= 13 ? 75000 : [10, 11].includes(s.apprentices) ? 80000 : later[i];
   const adjustment = s.apprentices < 10 ? 1 : s.apprentices === 10 ? .56 : 2 ** (-.052 * Math.min(8, s.apprentices - 5));
-  return fee * (!s.jobs[0].student ? 1 : s.apprentices===10 ? (s.kitchen ? .30 : .38) : s.apprentices===11 ? (s.kitchen ? .548 : .57) : .87 ** s.completed) * (s.kitchen && s.apprentices === 11 ? 1.03 : 1) * adjustment * scale[i] ** (s.apprentices - 5);
+  const tuition=s.kitchen && s.apprentices>=8 && s.apprentices<=11 ? Math.max(.02,1/(1+(rehearsed(s)/500)**4)):1;
+  return tuition * fee * (!s.jobs[0].student ? 1 : s.apprentices===10 ? (s.kitchen ? .30 : .38) : s.apprentices===11 ? (s.kitchen ? .58 : .57) : .87 ** s.completed) * (s.kitchen && s.apprentices === 11 ? 1.03 : 1) * adjustment * scale[i] ** (s.apprentices - 5);
 }
 function threshold(target, b, n) {
   switch (target) {
@@ -363,7 +372,7 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
   }
   const gain = award(s, target, level(target, base(s, target), s[target].gross));
   if (!gain) return false;
-  const earlyReset = firstSeason(s);
+  const earlyReset = firstSeason(s), origin=rate(s);
   delete s.classRig;
   delete s.tourRate;
   if (target==='school' && earlyReset) s.classRig=2200;
@@ -378,9 +387,10 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
   const audienceFactor=s.rebuild?.factor;
   delete s.rebuild;
   delete s.packed;
-  if (earlyReset && target==='tour') s.founding ??= Math.max(48000, s.school.gross+26000);
+  if (earlyReset && target==='tour') s.founding ??= Math.max(48000, s.school.gross+Math.max(26000,origin*3500));
   if (target==='school') delete s.founding;
   if (target!=='encore') {
+    delete s.followers;
     delete s.converted;
     delete s.ovation;
     delete s.liveCarry;
@@ -431,6 +441,13 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
       s.apprentices += gain;
       for (const j of jobs) if (j.school && s.apprentices >= j.school) s.job = j.job;
       audience(s);
+    }
+    // The first move of each kind carries a returning audience, additive
+    // so it cannot multiply a new rig. Fill the house by earning receipts.
+    if(earlyReset && s[target+'s']===1 && origin>0 && rate(s)>0) {
+      s.followers=Math.max(0,1.18*origin/rate(s)-1);
+      s.ovation=1;
+      s.rebuild={factor:.7,target:rate(s)*.7*160};
     }
   }
   return true;
@@ -584,7 +601,7 @@ function scored({ parts, style }) {
 
 function record(s, a) {
   const { job, parts, style } = a;
-  if (!isJob(job) || job > Math.min(s.job, s.completed + 1) || !scored(a)) return false;
+  if (!isJob(job) || (job===7 && invitations(s)<8) || job > Math.min(s.job, s.completed + 1) || !scored(a)) return false;
   const j = s.jobs[job - 1];
   const low = Math.min(...parts);
   const taught = !s.completed && job === 1 && a.taught === true;
@@ -683,6 +700,13 @@ export function act(s, a) {
       if (!isJob(job) || job !== s.reveals[0]) return false;
       s.seen = s.reveals.shift();
       return true;
+    case 'attempt': {
+      // Earlier saves can already earn from a recorded Moon without a
+      // student object. The paid attempt follows that same eligibility.
+      if(!isJob(job) || !s.jobs[0].take || job>s.job || !unit(a.quality) || !validSeconds(a.seconds)) return false;
+      receive(s,Math.max(1,Math.floor(rate(s)*Math.min(a.seconds,60)*(.1+.3*a.quality))),true);
+      return true;
+    }
     case 'performance': {
       if (!j?.take || !unit(a.quality) || !validSeconds(a.seconds) || !['take', 'trick'].includes(a.mode))
         return false;
@@ -844,7 +868,7 @@ export function view(s) {
       school,
       output: helper(j),
       unlocked: j.job <= s.job,
-      playable: j.job <= Math.min(s.job, s.completed + 1),
+      playable: j.job <= Math.min(s.job, s.completed + 1) && (j.job!==7 || invitations(s)===8),
       requires: j.job === 1 ? null : j.job === 2 ? 'encore' : j.job === 3 ? 'tour' : 'school',
     });
     Object.assign(r, {
@@ -858,7 +882,7 @@ export function view(s) {
   }
   return {
     ...snapshot,
-    flags,
+    flags, invitations:invitations(s),
     forecasts,
     shop,
     licenses: { ...licenses },
@@ -886,7 +910,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -944,6 +968,7 @@ export function restore(raw, seed = 1) {
     delete state.paid;
   }
   // Pre-kitchen saves also use additive gear, even before school.
+  if(raw.followers!==undefined && (!(raw.tours||raw.schools) || !Number.isFinite(raw.followers) || raw.followers<0))return fresh;
   if (raw.converted!==undefined && (firstSeason(raw) || !(raw.schools || raw.theatre===true) ||
       !raw.ovation || !Number.isFinite(raw.converted) || raw.converted<0 || raw.converted>1e6)) return fresh;
   if (raw.founding!==undefined && (!Number.isFinite(raw.founding)||raw.founding<48000||!raw.tours||raw.schools)) return fresh;
@@ -958,7 +983,7 @@ export function restore(raw, seed = 1) {
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   for (const j of state.jobs) {
     if (!j.take) continue;
-    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0',VERSION].includes(raw.version)) enrol(j, true);
+    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0',VERSION].includes(raw.version)) enrol(j, true);
     const h = j.student;
     const kept=h?.flourishes;
     if (kept!==undefined && (!Array.isArray(kept) || kept.length>3 || !kept.every(soundFlourish) ||
@@ -971,11 +996,13 @@ export function restore(raw, seed = 1) {
       !Number.isInteger(h.phrase) || !h.style || !h.habits ||
       ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
   }
-  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0',VERSION].includes(raw.version)) {
+  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0',VERSION].includes(raw.version)) {
     const h = j.student;
     h.best = Math.max(...examples(j).map(t=>t.quality));
     learn(h,[],0);
   }
+  // Keep Answer open if the player already reached it under the old rules.
+  if (raw.version!==VERSION && raw.job>=7 && raw.completed>=6) state.invited=true;
   state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
     const open = key.startsWith('open');
@@ -1031,7 +1058,7 @@ export function resetQuote(s,target,job=s.focus) {
     }
     return null;
   };
-  return {before,after,play:recover(true),wait:recover(false),
+  return {before,after,rebuilt:rate({...copy,rebuild:undefined}),play:recover(true),wait:recover(false),
     gain:target==='open'?copy.jobs[job-1].rehearsal.record-s.jobs[job-1].rehearsal.record:
       target==='tour'?copy.bookings-s.bookings:target==='school'?copy.apprentices-s.apprentices:copy.applause-s.applause,
     tourCost:target==='encore'?s.tour.gross-copy.tour.gross:0};

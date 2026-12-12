@@ -26,7 +26,7 @@ export function waiting(run,v,installed,simple) {
   const has = k => run.unlocked.includes(k);
   const job = v.jobs[run.job-1];
   const next = Math.min(v.job,v.completed+1,installed);
-  const grant = next>1 && jobs[next-1].id;
+  const grant = next>1 && v.jobs[next-1]?.playable && jobs[next-1].id;
   const canOrder = v.auto.encore || v.stars>=v.licenses.encore;
   return [
     ['thread',true],

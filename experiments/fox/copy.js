@@ -8,6 +8,17 @@ import { words as W } from './text.js';
 const beats = [44, 212, 48, 52, 96];
 export const copyTicks = beats.reduce((a, b) => a + b);
 export const answerAt = copyTicks - beats.at(-1);
+// Two contiguous excerpts at 60 source samples per second. Cut from the
+// largest wobble to the count. Leave the original clock for old replays.
+export function firstClock(g) {
+  const n=g.copy.path.length-1;
+  const count=Math.min(157,n), wobble=beats[1]-count;
+  const start=Math.max(0,Math.min(g.current.peak-24,n-beats[1]));
+  const clock=moonClock(g);
+  for(let i=0;i<=beats[1];i++)
+    clock[beats[0]+i]=HANDOFF+(i<wobble?start+i:Math.max(0,n-beats[1]+i));
+  return clock;
+}
 function moonClock(g) {
   const n = Math.max(1, g.copy.path.length - 1);
   const weights = [0];
@@ -32,11 +43,11 @@ function moonClock(g) {
   return clock;
 }
 
-export function performanceCopy(job, take, age = 0, student) {
+export function performanceCopy(job, take, age = 0, student, first=false) {
   const sim = job.replay(take, undefined, { motor: student && perform(student, take) });
   const player = student && take.job !== 'moon' ? job.replay(take) : null;
   const moon = take.job === 'moon', bird = take.job === 'bird';
-  const clock = moon ? moonClock(sim.view()) : null;
+  const clock = moon ? (first?firstClock:moonClock)(sim.view()) : null;
   // One complete recognisable phrase. Bird flies the fourth flight
   // (the answer beat). Bite carries the final catch into the pocket.
   const end = bird ? (take.anchors.find(a => a.name === 'rest3')?.tick ?? take.ticks) : take.ticks;

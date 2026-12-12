@@ -1,3 +1,5 @@
+import { words as W } from '../../text.js';
+import { breeze, windSign, expression } from '../../signals.js';
 import { kitchenMarks, windowFaces, pressMoon } from '../../kitchen.js';
 import { windowAt, clamp, correction, wind, flame, echoedAt, IMPACT, HANDOFF, REVEAL } from './lesson.js';
 import { sprite, oval, line, star, random } from '../../cast/paper.js';
@@ -28,7 +30,7 @@ function pose({ g, title, reduced }, t, w, h, r, left, p) {
   const height = (title ? 0.419 : review ? 0.502 : 0.37) * h;
   const mouth = h * (title ? 0.642 : review ? 0.786 : 0.656);
   const air = wind(set, frame), forecast = flame(set, frame);
-  const lean = title ? 0.17 * Math.sin(time * 1.8) : forecast / 2.25;
+  const lean = title ? 0.17 * Math.sin(time * 1.8) : performing ? windSign(set,frame) : forecast / 2.25;
   const since = frame + elapsed - set.first;
   const knocking = g.simple && (frame < set.first - 38 || g.guide && !set.tale) ? null : performing || (phase === 'drop' && !title && elapsed < IMPACT)
     ? swing(set, frame + elapsed, p.knock) : null;
@@ -186,6 +188,17 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
     windowFaces(c,w-p.left,h,g.eyes,g.glow,reduced);
     c.restore();
   }
+  if (!title && !p.review && g.motion!==0 && p.performing) breeze(c,p,w,h,r,reduced);
+  if (!title && (!g.guide || g.set.tale) && !(g.motion<3 && !g.set.tale)) expression(c,p,g,w,h,r,reduced);
+  if (!title && !g.copy && p.performing && (g.phase==='ready' || g.t<150) && g.set.tale<=3) {
+    const y=p.height-1.64*r;
+    c.save(); c.strokeStyle=ink; c.lineWidth=1.5;
+    c.beginPath();c.moveTo(marker,y);c.lineTo(marker,y-12);c.stroke();
+    c.font='bold 14px Georgia'; c.textAlign='center'; c.fillStyle=ink;
+    c.fillText(g.set.tale===1 ? W.ringKey : W.ringMeasure,marker,y-16,Math.min(175,w*.76));
+    if (g.set.tale>1) line(c,marker,p.height,marker+r,p.height,ink,2);
+    c.restore();
+  }
   if (g.simple) {
     kitchenMarks(c,g,p,w,h,r,reduced);
     if (p.performing && !g.copy && g.phase === 'hold') {
@@ -207,7 +220,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
     if (contact) {
       if (p.performing) chalk(c,p,r);
       moonFace?.();
-      if (g.phase === 'ready' && g.set.tale === 1 && !g.path.length) pressMoon(c,p,r,reduced);
+      if (g.phase === 'ready' && g.set.tale === 1 && !g.path.length) pressMoon(c,p,r,reduced,h);
     }
     return;
   }

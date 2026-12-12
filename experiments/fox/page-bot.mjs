@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
+import { fingerY } from './hands.js';
 import { radius } from './jobs/moon/theatre.js';
 import { page, trace, turn } from './harness.mjs';
 import { words as W } from './text.js';
@@ -84,7 +85,7 @@ export function handFor(save, w, h, event, player) {
         !held ? 'down' : input.down ? 'move' : 'up',
         run.job === 5 ? w / 2 + ((input.x ?? 0.5) - 0.5) * Math.min(w, h) : (input.x ?? 0.5) * w,
         undefined,
-        run.job === 5 ? h * 0.72 + ((input.y ?? 0.72) - 0.72) * Math.min(w, h) : (input.y ?? 0.5) * h
+        w<=600 ? h*fingerY(run.job,input.y??.5,w/h) : run.job === 5 ? h * 0.72 + ((input.y ?? 0.72) - 0.72) * Math.min(w, h) : (input.y ?? 0.5) * h
       );
     held = !!input.down;
     sim.step(input);

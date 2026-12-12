@@ -8,7 +8,8 @@ const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 export let calls = 0;
 const drawing = [];
 let capture = false;
-let observer, labels=[];
+let observer, labels=[],onPress;
+export function watchPress(fn){onPress=fn;}
 export function watch(fn) { observer=fn; }
 const observe =
   (name) =>
@@ -72,6 +73,9 @@ export class Element extends EventTarget {
     this.textContent = '';
     this.open = false;
   }
+  addEventListener(type,...args) {
+    (this.handlers??=new Set()).add(type);super.addEventListener(type,...args);
+  }
   set textContent(text) {
     this.text = text;
     this.children = [];
@@ -121,7 +125,7 @@ export class Element extends EventTarget {
 export function environment() {
   const root = new Element();
   const ids = new Map([...source('index.html').matchAll(/<[^>]* id="(\w+)"[^>]*>/g)].map((m) =>
-    [m[1], Object.assign(new Element(), { hidden: /\bhidden\b/.test(m[0]) })]));
+    [m[1], Object.assign(new Element(), {id:m[1],tag:m[0].slice(1).split(/\s/)[0],hidden:/\bhidden\b/.test(m[0])})]));
   const get = (id) => ids.get(id);
   Object.assign(globalThis, {
     window: root,
@@ -182,7 +186,7 @@ export async function page(width, height, raw, search = '') {
       n -= 6;
     }
   };
-  const event = (type, x, el = stage, y = height * 0.45, pointerId = 1) => {
+  const event = (type, x, el = stage, y = height * 0.81, pointerId = 1) => {
     const e = new Event('pointer' + type);
     Object.defineProperty(e, 'timeStamp', { value: clock });
     el.dispatchEvent(
@@ -209,28 +213,32 @@ export async function page(width, height, raw, search = '') {
     assert.ok(!el.hidden && !el.disabled, id);
     el.fire('click');
     idle();
+    onPress?.(get,[]);
   };
   // Traverse real controls, including their containing rooms. A bot may
   // name a destination, but must use the same path as a player.
   const click = id=>{
     if(!get('house').hidden && get('paper').hidden && get('inspection').hidden) {
-      const via={company:'nell',recordings:'spools',starlight:'brass',bench:'classroom'};
+      const via={backstage:'troupe',faster:'speed',company:'nell',recordings:'spools',starlight:'brass',bench:'classroom'};
       const room=['aside','archive','stretch','keepWay','showWay'].includes(id)?'company':
-        ['retake','challenge','tape'].includes(id)?'recordings':id==='trick'?'starlight':
+        id==='challenge'?'faster':['retake','tape'].includes(id)?'recordings':id==='trick'?'starlight':
         ['earlier','later'].includes(id)?'bench':
-        ['nell','brass','spools','classroom','mapKey','perform','encore','tour','school','open',
+        ['mapKey','perform',
          'moon','bird','bite','lamp','call','street','answer','towns','night'].includes(id)?'backstage':null;
+      if(['nell','brass','speed','spools','classroom','encore','tour','school','open','troupe'].includes(id)){
+        if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
+        if(!get('pocket').hidden)press('shutShop');
+      }
       if(id==='auto' && get('auto').hidden) press('wicks');
       if(room && get(room).hidden) {
-        if(!get('rooms').hidden && get('backstage').hidden) press('dismiss');
+        if(!get('rooms').hidden && !get('dismiss').hidden) press('dismiss');
         if(!get('pocket').hidden) press('shutShop');
         if(!get('landing').hidden){
           if (get('playNext').dataset.target===id) return press('playNext');
           if (!get('landmark').hidden && get('landmark').dataset.place===id) return press('landmark');
-          press('troupe');
+
         }
-        if(id==='trick') return press('brass');
-        if(id==='retake') return press('againTake');
+
         if(via[room]) press(via[room]);
         assert.ok(!get('rooms').hidden && !get(room).hidden,'access '+id);
       }

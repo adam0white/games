@@ -277,7 +277,10 @@ function run(options, copy = false, count) {
     return (
       g.hits >= 0.65 * g.count &&
       history.at(-1)?.shown &&
-      ['near', 'long', 'corner', 'crossing'].every((kind) => history.some((r) => r.kind === kind && r.hit)) &&
+      // The opening lamp starts the clock. A player must also show a
+      // short crossing in the moving sequence, as on the other terrain.
+      ['near', 'long', 'corner', 'crossing'].every((kind) =>
+        history.some((r,i) => (i>0 || !set.varied) && r.kind===kind && r.hit)) &&
       quality(ratings()) >= 0.55
     );
   }

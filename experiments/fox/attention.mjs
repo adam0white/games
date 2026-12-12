@@ -1,5 +1,6 @@
 // Read the actual page controls (including dynamic children) and drawing commands.
 // The harness deliberately has no layout engine. Resolve static ancestry from the HTML.
+import {words as W} from './text.js';
 import {readFileSync} from 'node:fs';
 const html = readFileSync(new URL('index.html',import.meta.url),'utf8');
 const nodes = [], stack = [];
@@ -10,13 +11,14 @@ for (const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
   if (!tag.endsWith('/>') && !['meta','link','br'].includes(name)) stack.push(id);
 }
 const words = text => String(text).match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)?.length ?? 0;
-export function readPage(get,labels) {
+export function readPage(get,labels,visitor) {
   const parts=[], spoken=[], buttons=[];
-  const extras={trade:0,reason:0,receipt:0,beat:0};
+  const extras={trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0};
   let trade=0;
   function read(el,tag,id) {
     if (el.hidden) return;
     const text=el.textContent || '';
+    visitor?.(el,tag,id);
     if (el.title) spoken.push(el.title);
     if (el.attributes?.['aria-label']) spoken.push(el.attributes['aria-label']);
     if (id==='caption') { spoken.push(text); return; }
@@ -25,7 +27,10 @@ export function readPage(get,labels) {
     if (text || tag==='button') {
       const label=text || el.dataset.caption || '';
       parts.push(label);
-      if(['threadButton','saved','counter','meter','nextProp','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
+      if(id==='exitScene') extras.navigation+=words(label);
+      else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
+      else if(!id && [...get('wallet').children].includes(el)) {extras.trade+=words(label);trade++;}
+      else if(['threadButton','saved','counter','meter','nextProp','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
         extras.trade+=words(label); trade++;
       } else if(id==='kind'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
       else if(id==='nextAction'||id==='payout')extras.reason+=words(label);else if(id==='receipt') extras.receipt+=words(label);
@@ -43,6 +48,7 @@ export function readPage(get,labels) {
     parts.push('','','');
   }
   parts.push(...labels);
+  extras.graph+=labels.filter(l=>W.graphKeys.includes(l)).reduce((n,l)=>n+words(l),0);
   extras.beat=labels.filter(l=>/^[123]$/.test(l)).length;
   const total=parts.reduce((sum,x)=>sum+words(x),0);
   return {n:parts.length,words:total,parts,buttons,spoken,extras,

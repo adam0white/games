@@ -102,7 +102,7 @@ Object.assign(raw.run,{screen:'house',rounds:5,library:{[j.take.id]:take},copied
 raw.scene=null;
 raw.at=Date.now();
 const q=await page(w,h,JSON.stringify(raw));
-assert.ok(!q.get('since').hidden && q.get('since').textContent===W.sinceStart);
+assert.ok(q.get('since').hidden && !q.get('earlyReturn').hidden && q.get('since').textContent===W.sinceStart);
 q.click('begin');q.frame();through(q);
 assert.ok(!q.get('stretch').hidden);
 const expected=practice(take,j.student),g=expected.view();
@@ -259,6 +259,20 @@ for(let n=1;n<=2;n++) {
     theatre.click('dismiss');theatre.frame();
   }
   theatre.click('encore');through(theatre);theatre.frame();
+  assert.equal(theatre.state().run.company.encores,n-1,'opening the ticket does not reset');
+  assert.ok(!theatre.get('close').hidden && !theatre.get('reset').hidden);
+  if(n===1){
+    const summary=['nanBow','quote','required','laterShow','numbers','planOrder','reset','close']
+      .map(theatre.get).filter(el=>!el.hidden).map(el=>el.textContent).concat(W.plot).join(' ');
+    const words=summary.replace(/×[\d.]+/g,'').match(/[a-z]+(?:’[a-z]+)?/ig);
+    assert.ok(words.length<=25,words.length+' '+summary);
+    console.log('PASS first bow ·',words.length,'prose words with chart and buttons');
+    theatre.click('numbers');assert.equal(theatre.get('rates').className,'');
+    theatre.click('numbers');assert.equal(theatre.get('rates').className,'spoken');
+    theatre.click('close');theatre.frame();
+    assert.equal(theatre.state().run.company.encores,0);
+    theatre.click('encore');through(theatre);theatre.frame();
+  }
   const estimate=theatre.get('rates').textContent;
   assert.ok(estimate.includes('Back in ~'+theatre.get('rates').dataset.recovery+' s'));
   assert.equal(theatre.get('quote').textContent.includes(W.newBird),n===1);
@@ -275,3 +289,35 @@ for(let n=1;n<=2;n++) {
   assert.ok(scene.hidden);
 }
 console.log('PASS two consecutive named bows with curtain, conversion and honest ticket');
+
+// Compare the same elapsed time at the theatre with the worst possible
+// finished retake. The existing recording and best must survive practice.
+{
+  const fixture=structuredClone(market);
+  fixture.run.unlocked.push('retake','reels');
+  fixture.at=Date.now();
+  const trial=await page(414,725,JSON.stringify(fixture));
+  trial.click('begin');through(trial);trial.frame();
+  trial.click('retake');through(trial);
+  const before=trial.state().run.company;
+  trial.event('down',207);
+  for(let i=0;i<3200 && trial.get('card').hidden;i++){trial.frame();through(trial);}
+  const after=trial.state().run;
+  assert.ok(!trial.get('card').hidden && !trial.get('loop').hidden && !trial.get('practise').hidden);
+  assert.ok(!trial.get('receipt').hidden && after.change.liveEchoes>=1);
+  step(before,after.company.work-before.work);
+  assert.ok(after.company.lifetime>before.lifetime);
+  const receipt=trial.get('receipt').textContent,best=after.best.take;
+  trial.click('practise');
+  assert.equal(trial.get('loop').dataset.drill,'yes');
+  trial.event('down',210,trial.get('loop'),560);
+  trial.frames(330);
+  trial.event('up',210,trial.get('loop'),560);
+  trial.click('stopLoop');trial.frame();
+  assert.equal(trial.get('receipt').textContent,receipt);
+  assert.equal(trial.state().run.best.take,best);
+  assert.equal(trial.state().run.company.jobs[0].attempts,after.company.jobs[0].attempts);
+  trial.click('retry');through(trial);
+  assert.ok(trial.get('loop').hidden && !trial.get('exitScene').hidden);
+  console.log('PASS failed retake beats waiting, unscored practice repeats, receipt preserved, Retry');
+}

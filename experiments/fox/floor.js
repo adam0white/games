@@ -16,7 +16,7 @@ export function arrangeFloor(get,open,era) {
     const el=get(id);
     for(const [key,n] of Object.entries({x,y,w,h})) el.style.setProperty('--floor-'+key,n+'px');
   }
-  for(const id of ['ledger','stage','settings','saved','playNext','landmark','troupe','leftWing','rightWing']) place(id,plan[id]);
+  for(const id of ['ledger','stage','settings','saved','playNext','landmark','places','leftWing','rightWing']) place(id,plan[id]);
   for(const id of ['wicks','cloth','seats']) {
     place(id,hitBox(plan,id));
   }
@@ -25,7 +25,7 @@ export function arrangeFloor(get,open,era) {
   return plan;
 }
 export function anchorShop(get,plan,item) {
-  const width=Math.min(358,plan.room.w), x=plan[item].x+plan[item].w/2;
+  const width=plan.room.w, x=plan[item].x+plan[item].w/2;
   const left=Math.max(plan.room.x,Math.min(x-width/2,plan.room.x+plan.room.w-width));
   for(const [key,n] of Object.entries({...plan.room,x:left,w:width,anchor:x-left}))
     get('pocket').style.setProperty('--floor-'+key,n+'px');
