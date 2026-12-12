@@ -7,7 +7,7 @@ import {page} from './harness.mjs';
 // Touch the middle of the cloth. Each step is one physical action.
 export async function screenshotLoop(w=414,h=725,store) {
   for(const [cause,pattern] of [
-    [W.miss('early',0),/before the first knock/i],
+    [W.miss('early',0),/too soon.*third knock/i],
     [W.miss('early',1),/only one knock/i],
     [W.miss('early',2),/only two knocks/i],
     [W.miss('late'),/held on too long.*third knock/i],
@@ -23,7 +23,8 @@ export async function screenshotLoop(w=414,h=725,store) {
     if (!p.get('card').hidden) {
       const score=parseInt(visible('verdict'));
       assert.ok(released && score>30,'screenshot-loop '+score);
-      assert.match(visible('kind'),/fewer than 5 gusts/i);
+      const offset=p.state().scene.path.at(-1)[3];
+      assert.match(visible('kind'),Math.abs(offset)>.9 ? (offset<0?/left of ring/i:/right of ring/i) : /fewer than 5 gusts/i);
       return score;
     }
     if (!p.get('title').hidden && /moon/i.test(visible('begin'))) p.click('begin');

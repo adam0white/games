@@ -61,7 +61,7 @@ export async function trainingCheck() {
   assert.equal(q.get('stage').dataset.marks,'2');
   assert.ok(q.get('progress').hidden);
   for (let i=2;i<=3;i++) {
-    q.event('down',207);q.frames(1088);q.event('up',207);q.frames(86);through(q);
+    q.event('down',207);q.frames(950);q.event('up',207);q.frames(86);through(q);
     assert.equal(q.get('kind').textContent,W.miss('early',2,0));
     assert.ok(!q.get('settings').hidden);
     if (i===2) {assert.ok(q.get('slower').hidden); q.click('go');}

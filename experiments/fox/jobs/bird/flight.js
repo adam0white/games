@@ -72,7 +72,7 @@ export function scoreSheet(mode, spec, pace, air, count) {
       end = 0.5 + (seed % 2 ? -1 : 1) * [0.23, 0.02, -0.21, 0.22, -0.24, -0.015][i % 6];
       height = 0.57 + 0.084 * Math.sin(2.6 * i);
     }
-    if (lesson) end = [0.735, 0.33, 0.72][i];
+    if (lesson) end = [0.735, 0.33, 0.72][i]+(spec.weather?(rng()-.5)*.07:0);
     if (trick) end = 0.75;
     const row = arranged && perches[i];
     if (row) {
@@ -118,7 +118,9 @@ export function scoreSheet(mode, spec, pace, air, count) {
       motion: spec.motion,
       opening: spec.opening,
       air,
-      wind: row ? row[3] : 0,
+      wind: row ? row[3] : spec.weather ? .005*sign : 0,
+      onset: spec.weather ? 88+Math.floor(48*rng()) : 0,
+      squall: spec.weather ? (rng()<.5?-1:1)*(lesson?.032:.042) : 0,
       gust: venue === 'square' ? 1.4 : 1,
     };
     flights.push(flight);
@@ -133,7 +135,8 @@ export function scoreSheet(mode, spec, pace, air, count) {
 
 export function breeze(f, t) {
   const { bias, amplitude, hz } = f.air;
-  return f.gust * (f.wind + 0.013 * bias + 0.014 * amplitude * Math.sin(((f.start + t) * hz * Math.PI) / 30));
+  const pulse=f.squall?f.squall*Math.sin(Math.PI*clamp((t-f.onset)/100))**2:0;
+  return f.gust * (pulse+f.wind + 0.013 * bias + 0.014 * amplitude * Math.sin(((f.start + t) * hz * Math.PI) / 30));
 }
 
 // This is one possible clean rod motion. The bird never follows it

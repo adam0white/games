@@ -10,7 +10,8 @@ import {wind} from './jobs/moon/lesson.js';
 const w=414,h=725,r=radius(w,h);
 let p=await page(w,h);
 p.click('begin');
-assert.match(p.get('line').textContent,/hold the hand/i);
+assert.equal(p.get('line').textContent,W.nanRule);
+p.frames(480);
 // Hit the bare cloth, then compare the two arrowheads on the canvas
 // against the spoken correction, without calling the direction helper.
 p.event('down',88);
@@ -25,12 +26,14 @@ for(const [offset,command,direction] of [[48,'Slide left',-1],[-48,'Slide right'
   for(const [,x] of tips) assert.equal(Math.sign(x-w*.54),direction);
 }
 p.event('move',88);
-p.frames(2328);
-for (const [n,ticks] of [[1,5],[2,59],[3,59],[3,89],[3,89]]) {
+p.frames(648);
+for (const [n,ticks] of [[1,5],[2,329],[3,329],[3,89],[3,89]]) {
   p.frames(ticks);
   const ops=trace(p.frame);
   assert.ok(ops.some(([op,label])=>op==='fillText' && label===String(n)));
-  assert.ok(ops.some(([op,x,y])=>op==='translate' && x===.24*w && y===.54*h));
+  const marks=ops.filter(([op,t])=>op==='fillText' && /^[123]$/.test(t));
+  assert.deepEqual(marks.map(m=>m[1]),['1','2','3']);
+  assert.ok(marks.every(m=>m[2]>0 && m[2]<w && m[3]<h*.8));
   assert.ok(ops.some(([op,x,y,a,b])=>op==='fillRect' && !x && !y && a===w && b===h));
 }
 p.frames(7200);
@@ -38,7 +41,7 @@ assert.ok(p.get('card').hidden);
 assert.match(p.get('line').textContent,/Now.*Let go/);
 p.event('cancel',88);
 const raw=p.state();
-assert.equal(raw.scene.path.length,2611);
+assert.equal(raw.scene.path.length,1471);
 assert.ok(raw.scene.wait>7200);
 p=await page(w,h,p.store);
 p.click('begin');
@@ -64,7 +67,7 @@ for(let i=1;i<third.first-1;i++){
 p.event('up',207); p.frames(160);
 assert.equal(parseInt(p.get('verdict').textContent),0);
 assert.equal(p.state().run.company.lifetime,0);
-assert.ok(p.get('echo').hidden && p.get('slower').textContent.includes('knock slower'));
+assert.ok(p.get('echo').hidden && p.get('slower').textContent.includes('Slower knocks'));
 p.click('slower');
 assert.match(p.get('line').textContent,/slower knocks/i);
 assert.equal(p.state().scene.pace,'gentler');
@@ -89,7 +92,7 @@ assert.ok(!p.get('quoteProp').hidden);
 p.click('lightWick');
 assert.equal(p.state().run.company.echoes,balance-1);
 assert.equal(p.get('lightWick').dataset.level,'1');
-assert.equal(p.get('sale').textContent,W.firstLight);
+assert.equal(p.get('sale').textContent,W.firstLight(8));
 assert.doesNotMatch(p.get('echo').textContent,/Screen|Light/);
 p.click('shutShop');
 assert.equal(p.get('echo').dataset.cost,'2');

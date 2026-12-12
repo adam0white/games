@@ -30,7 +30,8 @@ function checkAction(id,label,el) {
   if(['retry','retake'].includes(id) || id==='go'&&label===W.again || id==='nextAction'&&el.dataset.action==='actAgain')return name('retry',label);
   if(['dismiss','close','shutShop'].includes(id))return name('close',label);
   if(id==='go' && label.startsWith('Show '))return name('teach',label.split(' ')[0]);
-  if(id==='go' && label===W.backStage)return name('return',label);
+  if(id==='exitScene' && label===W.backArrow)return name('back to title',label);
+  if((id==='go'||id==='exitScene') && label===W.backStage)return name('return',label);
   if(id==='nextAction')return name(el.dataset.action,label);
   if(id==='stretch')return name('moreSkill',label);
   if(id==='encore'||id==='playNext'&&el.dataset.target==='encore')return name('preview bow',label);
@@ -39,6 +40,7 @@ function checkAction(id,label,el) {
   if(id==='threadButton'||id==='mapKey')return name('map',label.replace(/ (Bird|Moon|Bite)$/,''));
   if(id==='echo'||id==='counter')return name('balance',label.replace(/^# echo(?:es)?\b.*/,'echoes'));
   if(['lightWick','hangCloth','addSeats'].includes(id))return name(el.disabled?'short':label.startsWith('Preview')?'preview':'buy',el.disabled?label.split(' ').at(-1):label.split(' ')[0]);
+  if(id==='laterShow')return name('play for more',label.replace(/(applause|bookings?|records?|pupils?)\b/,'reward').replace(/more (echoes|points)$/,'more currency'));
   if(id.startsWith('max'))return name('buy many',label.replace(/#(?:K|M|B|T)/g,'#'));
   if(Object.hasOwn(W.rig,id))return name(id,label.replace(/ #$/,''));
   if(id==='tape')return name(label===W.watchHelper?'watch':'compare',label);

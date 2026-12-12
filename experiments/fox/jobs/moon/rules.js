@@ -10,7 +10,8 @@ const parts = (t) => ({ steady: t.steady / 40, release: t.release / 40, quiet: t
 const anchors = (set) =>
   set.anchors.map((tick, i) => ({
     tick,
-    name: !i ? 'start' : i <= set.gusts.length ? 'wind' + i : 'knock' + (i - set.gusts.length),
+    name: !i ? 'start' : set.knocks.includes(tick) ? 'knock'+(set.knocks.indexOf(tick)+1) :
+        'wind'+(set.gusts.findIndex(g=>g.at===tick)+1),
   }));
 
 export function sets(seed = 12, n = 1, venue = 'kitchen', hard = false) {
@@ -44,25 +45,26 @@ function scene(spec, i, pace, seed, copy = false, repeatAnchor = -1) {
     if (!Number.isSafeInteger(spec.tale) || spec.tale < 1) throw Error('Bad telling');
     const opening = spec.tale === 1;
     const gentle = pace === 'gentler';
-    const beat = (gentle ? 72 : 60) - (spec.tale % 3 === 2 ? 9 : spec.tale % 3 === 0 ? 5 : 0);
-    const starts = opening ? [4, 9, 14, 19, 24, 29, 34] :
+    const beat = spec.short ? (opening ? 330 : 360)+(gentle?32:0) : (gentle ? 72 : 60) - (spec.tale % 3 === 2 ? 9 : spec.tale % 3 === 0 ? 5 : 0);
+    const starts = spec.short ? (opening ? [.9,3.5,6,8.5,10.7,14.1,18.4] :
+      [.7,2.6,4.7,7.1,9.9,12.9,16.2]) : opening ? [4, 9, 14, 19, 24, 29, 34] :
       spec.tale % 2 ? [.5,3,5.6,8,10.3,12.8,15] : [.6,3,5.4,8.3,10,12.6,14.7];
     set.tale = spec.tale;
-    set.first = (opening ? 39 : 17) * 60;
+    set.first = (spec.short ? opening ? 11 : 7.5 : opening ? 39 : 17) * 60;
     set.knocks = [set.first,set.first+beat,set.first+2*beat];
     set.third = set.knocks[2];
     for (const [k,g] of set.gusts.entries()) {
       g.at = Math.round(starts[k]*60);
       g.rise = opening && k<2 ? 99 : spec.lead && !k && spec.tale<=3 ? 86 : gentle ? 66 : 51;
       g.peak = g.at + g.rise;
-      g.size *= (opening && k<2 ? .68 : 1) * (spec.tale%2 ? 1 : -1);
+      g.size *= (spec.short && !opening ? .91 : opening && k<2 ? .68 : 1) * (spec.tale%2 ? 1 : -1);
       if (k===6) g.fade = g.fall = Infinity;
       else {
         g.fall = Math.round(starts[k+1]*60) + 12;
         g.fade = Math.max(g.peak+23,g.fall-49);
       }
     }
-    set.anchors = [0,...set.gusts.map(g=>g.at),...set.knocks];
+    set.anchors = [0,...set.gusts.map(g=>g.at),...set.knocks].sort((a,b)=>a-b);
     return set;
   }
   if (!spec?.motion) return set;
@@ -225,7 +227,7 @@ export function create({
   const prod = mode === 'production',
     trick = mode === 'trick',
     learn = mode === 'learn';
-  const spec = prod ? set || sets(seed, 1) : trick ? { ...sets(seed, 10), motion: 'trick', gap: 67 } : mode==='take' && set?.tale ? set : null;
+  const spec = prod ? set || sets(seed, 1) : trick ? { ...sets(seed, 10), motion: 'trick', gap: 67 } : mode==='take' && set?.tale ? (checkpoint ? set : {...set,short:true}) : null;
   const g = L.create(pace, seed);
   if (learn && practice) L.lesson(g, 1, pace);
   let index = 0,

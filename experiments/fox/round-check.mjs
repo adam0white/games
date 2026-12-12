@@ -133,7 +133,7 @@ for(let n=0;n<860;n++) {
   q.event('move',207+(m.x-.5)*10*radius(w,h));
   q.frame();
   assert.equal(q.get('remaining').textContent,W.leftToPlay(21-show.view().attempted));
-  assert.ok(!q.get('bank').hidden && q.get('bank').disabled);
+  assert.ok(q.get('bank').hidden && q.get('bank').disabled);
 }
 q.event('cancel',207);
 const leaving=q.state().run.company;
@@ -160,7 +160,7 @@ store.click('begin');through(store);store.frame();
 assert.equal(store.get('nextProp').dataset.cost,'187');
 store.click('wicks');
 assert.match(store.get('lightWick').textContent,/short/);
-assert.match(store.get('effectProp').textContent,/Nell and helpers earn\n.*11\.00%/);
+assert.match(store.get('effectProp').textContent,/Helpers · echoes a second\n.*11%/);
 const short=store.state().run.company;
 assert.ok(store.get('lightWick').disabled);store.get('lightWick').click();
 assert.equal(store.state().run.company.echoes,short.echoes);

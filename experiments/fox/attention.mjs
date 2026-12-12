@@ -51,7 +51,11 @@ export function readPage(get,labels,visitor) {
     // 0.6: chalk, air stream, outlined grip, gust flags and knock row
     parts.push('','','');
   }
-  parts.push(...labels);
+  // A single three-place count. Count all numerals in the word
+  // budget and check the three physical positions in polish-check.
+  const row=labels.findIndex((l,i)=>l==='1' && labels[i+1]==='2' && labels[i+2]==='3');
+  if(row<0)parts.push(...labels);
+  else parts.push(...labels.slice(0,row),'1 2 3',...labels.slice(row+3));
   extras.graph+=labels.filter(l=>W.graphKeys.includes(l)||l===W.knockLabel||/^\d+ listeners?$/.test(l)).reduce((n,l)=>n+words(l),0);
   extras.beat=labels.filter(l=>/^[123]$/.test(l)).length;
   const total=parts.reduce((sum,x)=>sum+words(x),0);

@@ -164,7 +164,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         const lesson = route==='teacher' && s.completed>=2 && lessons<3;
         const grind = route==='grinder' && s.completed>=2 && s.bands[0] && s.bands[1];
         const trick = grind ? 1 : s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
-        const studyTime = kitchen && next===1 ? (q>.9 ? 150 : q<.7 ? 210 : 180) : measured(next) && next <= s.job ? slots(real(next).study) :
+        const studyTime = kitchen && next===1 ? (policy.scoredOpening ? (q>.9 ? 120 : q<.7 ? 180 : 150) : q>.9 ? 150 : q<.7 ? 210 : 180) : measured(next) && next <= s.job ? slots(real(next).study) :
           next <= 4 ? 60 * learn[next - 1] : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
         const learning = (next!==7||invitations(s)===8) && next <= s.job && (next <= 4 || rotation++ % 3 === 0);
         const list = s.jobs.filter((j) => j.take && j.job !== omit);
@@ -191,7 +191,11 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
           time += dt;
           let action = '';
           if(kitchen && next===1 && active>=45) mark('knock');
-          if(kitchen && next===1 && active>=105 && !first.counter) {telling(s);mark('counter');}
+          if(kitchen && next===1 && active>=105 && !first.counter) {telling(s,policy.scoredOpening?q:undefined);mark('counter');}
+          if(kitchen && next===1 && policy.scoredOpening && first.counter) {
+            const completed=Math.floor(5*(study+k+dt)/studyTime);
+            while(s.tales<completed)telling(s,q);
+          }
           if (k + dt === duration) {
             if (learning) {
               study += duration;

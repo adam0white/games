@@ -259,6 +259,9 @@ export async function page(width, height, raw, search = '') {
     }
     if(['now','next','peak','stop'].includes(id) && get('orders').hidden && !get('planOrder').hidden) press('planOrder');
     press(id);
+    if(['moon','bird','bite','lamp','call','street','answer','towns','night'].includes(id)
+      && !get('backstage').hidden && get('rigs').hidden && !get('perform').hidden
+      && ['moon','bird','bite','lamp','call','street','answer','towns','night'].indexOf(id)>=state().run.company.completed)press('perform');
   };
   const place = child=>{
     if(get('bench').hidden) click('classroom');

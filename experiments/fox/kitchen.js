@@ -143,6 +143,10 @@ export function pressMoon(c,p,r,reduced,h) {
 
 export function kitchenMarks(c,g,p,w,h,r,reduced) {
   const { motion:i, guide } = g;
+  if(g.example && (p.performing || g.phase==='drop')){
+    const lift=g.phase==='drop'?clamp(g.t/23):0;
+    handMark(c,w*.54+p.hand*r,h*.81,Math.max(36,r),.95*(1-lift),lift);
+  }
   if (guide === 'show' || guide === 'together') {
     const teaching = g.set.tale && p.performing && g.t>=200 && g.t<420;
     const alpha = guide === 'show' ? .86 : teaching ? .55 : .65 * (1 - clamp(g.t/68));
@@ -206,9 +210,9 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     const k=row(knock);
     c.strokeStyle='#105953';
     c.beginPath(); c.moveTo(x-3*unit,k); c.lineTo(x+3*unit,k); c.stroke();
-    c.fillStyle='#194941'; c.beginPath(); c.fillRect(x-3*unit-27,k-10,55,20);
+    c.fillStyle='#194941'; c.beginPath(); c.fillRect(x-3*unit-27,k-34,55,20);
     c.font='bold 13px Arial'; c.textAlign='center'; c.textBaseline='middle';
-    c.fillStyle='#fff3c4'; c.fillText(W.knockLabel,x-3*unit,k+1,53);
+    c.fillStyle='#fff3c4'; c.fillText(W.knockLabel,x-3*unit,k-23,53);
     c.fillStyle=p.caught?'#0e675a':'#bf3823'; c.beginPath();
     c.arc(end,at,Math.max(4,unit*.42),0,Math.PI*2); c.fill();
     if(g.callout>=0) {

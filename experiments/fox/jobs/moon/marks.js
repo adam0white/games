@@ -140,12 +140,35 @@ export function knuckles(c) {
 
 // One stamp on the frame. The numeral persists for the whole beat,
 // including the interval between repeated cues on the first telling.
+// Three brass door knockers keep the count even with the sound muted.
+export function knockers(c,g,p,w,h,r,reduced) {
+  const t=g.phase==='drop'?g.current.path.length-1+g.t:g.t;
+  const d=clamp(Math.min(w*.055,h*.041),15,28);
+  const cx=clamp(p.marker,4*d,w-4*d);
+  const y=p.height+Math.max(2*r+1.52*d,2.85*d);
+  c.save();
+  for(const [i,beat] of g.set.knocks.entries()){
+    const x=cx+(i-1)*2.65*d, age=t-beat;
+    const lit=age>=0, u=lit?clamp(1-age/32):0;
+    const bounce=reduced?0:u*Math.sin(age/4);
+    oval(c,x,y-d*.93,d*.46,d*.42,ink);
+    oval(c,x,y-d*.96,d*.25,d*.22,lit?ivory:'#bd8157');
+    oval(c,x,y,d*1.15,d*1.15,ink);
+    oval(c,x,y,d*.94,d*.94,lit?'#ffda75':'#4e2330');
+    arc(c,x,y-bounce*4,d*1.02,lit?ivory:'#dda565',3);
+    label(c,W.numbers[i],x,y+1,1.32*d,lit?ink:ivory);
+    if(u){
+      arc(c,x,y,d*(reduced?1.23:1.7-.5*u),ivory,4*u);
+      arc(c,p.marker,p.height,1.84*r,'#fff9c6',6*u);
+    }
+  }
+  c.restore();
+}
 export function strike(c,g,w,h,r,reduced) {
   const n=g.set.knocks.filter(k=>g.t>=k).length;
   if (!n) return;
   const age=g.wait ? g.wait%90 : g.t-g.set.knocks[n-1];
   const u=clamp(1-age/24);
-  const x=w*.24, y=h*.54, d=clamp(r,24,42);
   c.save();
   if (u>0) {
     c.fillStyle=reduced?'#ffefa616':'rgba(255,249,189,'+(.32*u*u)+')';
@@ -153,16 +176,6 @@ export function strike(c,g,w,h,r,reduced) {
     c.strokeStyle='#ffeaa2'; c.lineWidth=reduced?5:4+14*u;
     c.strokeRect(0,0,w,h);
   }
-  c.translate(x,y);
-  c.scale(d/100,d/100);
-  oval(c,0,0,118,118,'#4f211f');
-  arc(c,0,0,110,'#ffd578',5);
-  if (!reduced && u) arc(c,0,0,120+39*(1-u),'#fff8cb',8*u);
-  c.save();
-  c.translate(0,-13);
-  c.beginPath(); c.arc(0,13,99,0,tau); c.clip();
-  c.scale(1.12,1.12); knuckles(c); c.restore();
-  label(c,W.numbers[n-1],0,14,119,ivory);
   c.restore();
 }
 

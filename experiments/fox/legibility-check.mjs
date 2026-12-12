@@ -157,7 +157,7 @@ function measure(p,name,w,h){
 const wallet=s=>[s.applause,s.bookings,s.apprentices,s.jobs.map(j=>j.rehearsal.record),s.echoes];
 const unchanged=(before,s,id)=>assert.deepEqual(wallet(s),before,id+' first press changed funds');
 const matchRate=(name,x,y)=>assert.ok(Math.abs(x-y)<=.03*y,name+' '+x+' vs '+y);
-const price=(pill,heading)=>assert.equal(heading.split(' · ').at(-1),pill+' echoes','price mismatch');
+const price=(pill,heading)=>assert.equal(heading.split(' · ').at(-1),pill+(pill==='1'?' echo':' echoes'),'price mismatch');
 function credit(p,from){
   const delta=Math.floor(p.state().run.company.echoes)-Math.floor(from);
   const el=p.get('earlyReturn');
@@ -230,7 +230,7 @@ for(const [w,h] of sizes){
     if(id==='settings'){
       measure(p,'sheet',w,h);p.click('history');measure(p,'sheet',w,h);
     }else if(shops.includes(id)){
-      price(pill,get('quoteProp').textContent);measure(p,'pocket',w,h);
+      price(pill,get('propPrice').textContent);measure(p,'pocket',w,h);
     }else{
       measure(p,'rooms',w,h);
       if(id==='troupe'){
