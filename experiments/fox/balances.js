@@ -30,7 +30,7 @@ export function markCoin(el,i) {
 // Match nouns only. "Start" and "Record a telling" introduce no currency.
 const names=[/\becho(?:es)?\b|\/s\b/i,/\bapplause\b/i,/\b(?:brass stars?|stars)\b|★/i,/\bbookings?\b/i,/\b(?:pupils?|apprentices?)\b/i,/\brecords?\b(?!\s+(?:a|an|your|the)\b)/i];
 export const coinFor=text=>names.flatMap((re,i)=>re.test(text)?[i]:[]);
-export function balances(el,v,flow,motion,explain) {
+export function balances(el,v,flow,motion,explain,read=[]) {
   if(!el.children.length)for(let i=0;i<6;i++){
     const b=document.createElement('button');markCoin(b,i);
     b.addEventListener('click',()=>explain(i));
@@ -43,6 +43,7 @@ export function balances(el,v,flow,motion,explain) {
     if(i && !n && !b.dataset.seen){b.hidden=true;return;}
     if(!b.dataset.seen && n>0)explain(i,true);
     b.dataset.seen='yes'; b.hidden=false;
+    b.dataset.word=Array.isArray(read) && read.includes(i)?'':W.shortCoins[i];
     const value=short(n)+(i || !flow?'':'\n+'+(v.perSecond<1000?v.perSecond.toFixed(1):short(v.perSecond))+'/s');
     if(b.textContent!==value)b.textContent=value;
     b.setAttribute('aria-label',W.coins[i]+' '+value);

@@ -1438,6 +1438,15 @@ main:has(#thread[hidden]) { --base:var(--cap); }
   text-wrap:balance;
 }
 #card #kind::before,#card #kind::after { display:none; }
+#missedKnocks b {
+  display:inline-block; margin:2px 4px; width:25px; border-radius:50%;
+  border:2px solid #e6a75a; background:#4e2330; color:#fff3c7;
+  font:700 17px/25px Georgia,serif; text-align:center;
+}
+#missedKnocks b[data-lit=yes] { background:#ffda75; color:#351824; }
+#stage[data-example=rings] ~ #cues #line {
+  padding:9px 14px; border:2px solid #ffcf79; box-shadow:0 4px 0 #532134;
+}
 #card nav {
   display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
   gap:5px; padding:4px 0 0; bottom:0; align-items:stretch;
@@ -2229,3 +2238,56 @@ main#theatre:has(#discovery:not([hidden])) :is(#house #rooms,#pocket:not([data-i
 @media(min-width:801px){
   main#theatre #stage[data-scene=card] ~ #card {max-height:calc(100dvh - var(--cap) - var(--foot) - 6px)}
 }
+
+/* The middle row owns scrolling, including the auto choices in Details. */
+main#theatre[data-house=opened] #house[data-room=ticket] #rooms {
+  height:min(710px,calc(100dvh - var(--top) - var(--foot) - 50px));
+}
+#theatre #contents #ticket {height:auto;max-height:none;overflow:visible}
+#theatre #ticket #rates:not(.spoken) {white-space:pre-line;overflow-wrap:anywhere}
+#theatre #house #climb {
+  position:absolute;bottom:calc(var(--foot) + 60px);left:50%;transform:translateX(-50%);
+  max-width:calc(100% - 16px);width:max-content;padding:5px 10px;border-radius:11px;
+  color:#ffe2a1;background:#371926;font:600 14px/1.2 system-ui,sans-serif;
+  text-align:center;pointer-events:none;z-index:3;
+}
+#theatre #house #climb[data-catching=yes] {
+  color:#fff1c5;background:linear-gradient(90deg,#24635d var(--fill),#371926 var(--fill));
+  border:1px solid #d9bd84;
+}
+@layer controls {
+  #curtain[data-lit=yes] {box-shadow:0 0 13px 3px #ffc960bf,inset 0 0 10px #ffda7873 !important}
+}
+#theatre #showFlight {
+  position:absolute;z-index:7;right:10px;bottom:calc(var(--foot) + 5px);
+  min-width:96px;min-height:46px;background:#462431;color:#fff1b7;border:2px solid #ffc877;
+}
+#theatre #stage[data-job=bird] ~ #inheritance {
+  top:auto!important;bottom:calc(var(--foot) + 5px)!important;height:auto;min-height:36px;
+  padding:3px 9px;font-size:14px;margin:auto;max-width:min(94%,460px);
+}
+#theatre #setBar #bank:enabled {
+  color:#321426;background:linear-gradient(#ffe8a8,#ffba58);
+  border:2px solid #fff7c9;box-shadow:0 3px 0 #703923;font-weight:700;
+}
+#theatre #shopHead {justify-content:flex-start;text-align:left}
+#theatre #pocket #propPrice {margin-left:auto;text-align:right;font:700 16px/1.1 system-ui,sans-serif;color:#ffda84}
+#theatre #pocket #propPrice::before {width:19px;height:19px;vertical-align:middle}
+#theatre #audition {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px}
+#theatre #contents #audition #overlay {position:static;flex:0 0 100%;width:100%;height:auto;background:#241527;border-radius:7px}
+#theatre #contents #audition button {flex:1;min-height:44px;padding:4px}
+#theatre #wallet button[data-word]:not([data-word=""]) {
+  position:relative;padding-bottom:10px;line-height:1;
+}
+#theatre #wallet button[data-word]:not([data-word=""])::after {
+  position:absolute;bottom:0;left:0;right:0;content:attr(data-word);
+  font:600 9px/1.1 system-ui,sans-serif;letter-spacing:-.03em;color:#ffebbc;
+}
+@media(max-width:369px) {
+  #theatre #wallet button:first-child[data-word]:not([data-word=""])::before {
+    position:absolute;bottom:0;left:1px;width:10px;height:10px;
+  }
+  #theatre #wallet button:first-child[data-word]:not([data-word=""])::after {left:10px}
+}
+#sheet,#sheet * {text-transform:none;letter-spacing:normal}
+#theatre #card #teachHint {font-weight:bold;color:#401729}

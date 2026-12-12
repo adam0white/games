@@ -102,8 +102,8 @@ try{
   await press('#lightWick');await capture('result-preview');
   for(const [label,data] of [['fresh',checkpoints.fresh],['saved',supplied]]){
     await open(data);
-    if(!await visible('#landing'))await press('#exitScene:visible,#homeNow:visible,#go:visible,#skip:visible');
-    await page.waitForSelector('#landing:visible');
+    if(!await page.waitForSelector('#places',{state:'visible',timeout:3000}).then(()=>true,()=>false))await press('#exitScene:visible,#homeNow:visible,#go:visible,#skip:visible').catch(async e=>{console.log('STUCK',await page.locator('button:visible').evaluateAll(es=>es.map(b=>b.id+':'+b.innerText.slice(0,30))),(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));await page.screenshot({path:join(out,'stuck.png')});throw e;});
+    await page.waitForSelector('#places:visible');
     await capture(label+'-theatre');
     if(await page.locator('#places button:visible').count()>6)report.at(-1).flags.push('More than six places');
     const ids=await page.locator('#places button:visible,#props button:visible,#settings:visible').evaluateAll(es=>es.map(e=>e.id));

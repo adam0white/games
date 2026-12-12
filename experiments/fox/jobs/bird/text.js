@@ -20,7 +20,7 @@ export function prompt(g) {
   if (g.struck && !g.grip && t <= f.land) return w.catch;
   if (g.keep && t > f.land * 0.78) return w.store;
   if (f.gate && t < f.beat - 76) return g.stored ? w.loaded : w.gap;
-  if (t < f.land * 0.32) return w.push;
+  if(t<f.land*.32)return g.i%2 || g.pumps>2?w.economyCue:w.push;
   if (t < f.land * 0.76) return w.backPull;
   return w.rest;
 }

@@ -1,4 +1,4 @@
-import { HANDOFF, DROP, REVEAL, IMPACT, echoedAt, clamp, habit } from './jobs/moon/lesson.js';
+import { HANDOFF, DROP, REVEAL, IMPACT, echoedAt, clamp, habit, record, sample } from './jobs/moon/lesson.js';
 import { quality, perform } from './take.js';
 import * as cast from './cast/index.js';
 import { words as W } from './text.js';
@@ -43,11 +43,33 @@ function moonClock(g) {
   return clock;
 }
 
+// Nell can follow the final knock even when the pupil motor lags.
+// Keep the copied hand, add a nervous slip, then correct into the ring.
+export const debutTicks=780;
+function debutClock(g){
+  const n=g.set.third+8;
+  const path=Array.from({length:n+1},(_,i)=>{
+    const hand=g.copy.path[Math.min(i,g.copy.path.length-1)][2];
+    const wobble=1.2*Math.sin(Math.PI*clamp((i-.32*n)/(.09*n)));
+    const pose=sample(g.set,i,hand+wobble);
+    return sample(g.set,i,pose[2]-pose[3]*clamp((i-n+80)/80));
+  });
+  g.copy=record(g.set,path);
+  const lengths=[HANDOFF,n,DROP,echoedAt(g)+96,REVEAL];
+  const clock=[0];
+  for(const [i,span] of [150,420,45,95,70].entries()){
+    const start=clock.at(-1);
+    for(let k=1;k<=span;k++)clock.push(start+Math.floor(lengths[i]*k/span));
+  }
+  return clock;
+}
 export function performanceCopy(job, take, age = 0, student, first=false) {
   const sim = job.replay(take, undefined, { motor: student && perform(student, take) });
   const player = student && take.job !== 'moon' ? job.replay(take) : null;
   const moon = take.job === 'moon', bird = take.job === 'bird';
-  const clock = moon ? (first?firstClock:moonClock)(sim.view()) : null;
+  const debut=moon && first;
+  const duration=debut?debutTicks:copyTicks;
+  const clock = moon ? (debut?debutClock:moonClock)(sim.view()) : null;
   // One complete recognisable phrase. Bird flies the fourth flight
   // (the answer beat). Bite carries the final catch into the pocket.
   const end = bird ? (take.anchors.find(a => a.name === 'rest3')?.tick ?? take.ticks) : take.ticks;
@@ -63,7 +85,7 @@ export function performanceCopy(job, take, age = 0, student, first=false) {
     ['bird', 'bite', 'lamp'].includes(take.job) ? start : Math.max(0, end - answerAt);
   let frame = 0, tick = 0;
   function seek(next, sound) {
-    frame = Math.min(copyTicks, next);
+    frame = Math.min(duration, next);
     const target = moon ? clock[frame] : from + Math.floor((end - from - 1) * clamp(frame / answerAt));
     while (tick < target && !sim.done()) {
       sim.step();
@@ -90,13 +112,13 @@ export function performanceCopy(job, take, age = 0, student, first=false) {
   return {
     view: sim.view, original: player?.view,
     trait,
-    done: () => frame >= copyTicks,
+    done: () => frame >= duration,
     step(speed, sound) {
       const before = frame;
       seek(frame + speed, sound);
       if (!moon && before < answerAt && frame >= answerAt) sound.echo();
       for (let i = 0; i < 4; i++) {
-        const at = answerAt + 12 + i * 17;
+        const at = (debut?700:answerAt) + 12 + i * 17;
         if (before < at && frame >= at) sound.note(i);
       }
       return frame;

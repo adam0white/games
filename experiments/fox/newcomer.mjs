@@ -138,12 +138,13 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const tap = (id) => {
     gap = 0;
     log(id);
-    const item=id==='lightWick'?'wicks':gear.includes(id)?id:null;
+    const pill=['lightWick','hangCloth','addSeats'].indexOf(id);
+    const item=pill>=0?gear[pill]:gear.includes(id)?id:null;
     const prior=item && state().run.company.gear[item];
     const before=onReset && (id==='loft' || id==='reset') && state().run.company;
     click(id);
-    if(id==='lightWick'){
-      assert.equal(state().run.company.gear.wicks,prior,'first press only previews');
+    if(pill>=0){
+      assert.equal(state().run.company.gear[item],prior,'first press only previews');
       assert.ok(!get('quoteProp').hidden);
       click(id);
     }
@@ -247,12 +248,17 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const mode = run.mode;
     const passed = result?.passed ?? scene?.top?.passed;
 
+    if(visible('pocket') && ready('lightWick') && ready('hangCloth'))times.choice??=t;
+    if (visible('pocket') && times.purchase && run.job===1 && !run.unlocked.includes('copy')) {
+      const next=['lightWick','hangCloth','addSeats'].filter(ready).sort((a,b)=>+get(a).dataset.cost-get(b).dataset.cost)[0];
+      if(next)tap(next);
+    }
     if (visible('pocket') && ready('lightWick') && !times.purchase) {
       tap('lightWick');
       assert.equal(state().run.company.gear.wicks,1);
       times.purchase=t;
     }
-    if (visible('pocket') && ready('lightWick') && ready('hangCloth')) times.choice??=t;
+
     if (run.job===1 && !run.unlocked.includes('copy')) {
       times.tale ??= t;
       if(run.rounds>1) times.again ??= t;
@@ -354,6 +360,12 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     if (stage.dataset.scene==='replay' && visible('skip') && get('payoff').dataset.answer==='yes') {
       tap('skip');frame();t++;continue;
     }
+    if(stage.dataset.example) {
+      const example=stage.dataset.example;
+      times[example+'Ticks']=(times[example+'Ticks']??0)+1;
+      assert.ok(times[example+'Ticks']<=(example==='nan'?480:300));
+      frame();t++;gap=0;continue;
+    }
     const phase = stage.dataset.hold;
     const screen = visible('card')
       ? 'card'
@@ -409,7 +421,13 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       hand = moonHand(p, mode === 'production', random, mode !== 'learn' && !profile.captions, profile);
     }
     const busy = hand || (guest && t >= next);
-    if (!busy) {
+    // The required 13-second debut is a performance, not a gap
+    // between input opportunities. Check its duration separately.
+    if(stage.dataset.scene==='replay' && !times.copy){
+      times.debutTicks=(times.debutTicks??0)+1;
+      assert.ok(times.debutTicks<=780);
+      gap=0;
+    }else if (!busy) {
       ++gap;
       if(gap>wait && t<108000) {wait=gap;if (gap>480 && gap%60===1)log('gap',screen,gap);}
       idle++;
@@ -534,7 +552,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.15.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.16.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

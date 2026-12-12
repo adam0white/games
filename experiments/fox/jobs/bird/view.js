@@ -4,7 +4,7 @@ import { litBird, moonRig } from './c.js';
 import * as cast from '../../cast/index.js';
 import { clamp, mix, gates } from './flight.js';
 export { captions } from './text.js';
-import { captions } from './text.js';
+import { captions,prompt,words as W } from './text.js';
 
 const ink = '#291522',
   gold = '#ffca70',
@@ -163,8 +163,9 @@ function puppet(c, x, y, r, g, p, lit, actors) {
 function hand(c, x, y, r, lit, g, rig, feedback) {
   if (!rig) cast.rod(c, x, y, x, y - 2.7 * r, r);
   if (!rig) cast.hand(c, x, y - 0.88 * r, (g.copy ? 0.76 : 0.96) * r, g.copy ? -1.76 : -1.32, lit);
-  oval(c, x, y, r * 0.24, r * 0.24, ink);
-  star(c, x, y, r * 0.21, gold);
+  const knob=clamp(r*.53,10,19);
+  oval(c,x,y,knob,knob,ink);
+  oval(c,x,y,knob*.75,knob*.75,gold);
   if (feedback) {
     const word = g.feedback.word;
     const toward = g.rod > 0.5 ? -1 : 1;
@@ -181,11 +182,11 @@ function hand(c, x, y, r, lit, g, rig, feedback) {
 function guideMarks(c, g, X, rail, r) {
   const x = X(g.lead),
     next = X(g.ahead),
-    size = Math.max(11, r * 0.41);
+    size = clamp(r*.86,19,31);
   const d = next - x,
     cursor = g.wait ? (g.preview ?? g.rod) : g.rod,
     good = Math.abs(cursor - g.lead) < 0.043;
-  if (g.wait && g.preview !== null) star(c, X(cursor), rail, size * 0.85, gold);
+  if (g.wait && g.preview !== null) oval(c,X(cursor),rail,size*.48,size*.48,gold);
   const color = good ? teal : coral;
   if (Math.abs(d) > size * 0.6) {
     const dir = Math.sign(d);
@@ -363,9 +364,9 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   }
   if (!rig) puppet(c, bx, by - (size - r) * 0.5, size, g, p, lit, cast);
   const { tag, status, line: message, feedback, measure, correction } = captions(g);
-  if (!g.focus && !g.copy && !end) birdTarget(c, g, w, h, r, measure);
+  if (!g.copy && !end) birdTarget(c, g, w, h, r, measure);
   if (g.thread) streamer(c, g, w, h, reduced);
-  hand(c, rx, rail, r, lit, g, rig, feedback);
+  hand(c, rx, rail, r, lit, g, rig, '');
   if (!g.copy && !end) guideMarks(c, g, X, rail, r);
 
   if (!rig) {
@@ -386,8 +387,41 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   line(c, w / 2 - length / 2, h * 0.895, at, h * 0.895, gold, 2);
   star(c, at, 0.895 * h, small * 0.53, cream);
   }
-  // Keep the instruction just above the flight, clear of the grip.
-  const guideY=h*.275;
+  // The thread starts at .225h. Keep the caption below the perch.
+  if(!g.copy && !end){
+    const peck=g.f.peck && !g.struck && Math.abs(g.t-g.f.beat)<=76;
+    const x=X(peck?g.moon:g.lead), y=peck?g.height*h:rail;
+    const cue=peck && peckPhase(g.f,g.t)==='lift' ? W.lift :
+      g.wait==='catch'?W.catch:g.wait==='backPull'?W.backPull:'';
+    if(cue || g.stalled>=480){
+      const hint=g.stalled>=480;
+      const words=cue || prompt(g);
+      const tx=clamp(hint?bx:x,85,w-85);
+      // Above the wire, with a leader ending on the actual bird or ring.
+      const ty=h*.142;
+      line(c,tx,ty,hint && !cue?bx:x,hint && !cue?by:y,teal,2);
+      c.fillStyle=teal;c.fillRect(tx-82,ty-11,164,22);
+      label(c,words,tx,ty,14,cream,157);
+    }
+    if(g.warning){
+      const d=g.warning;
+      c.save();c.translate(d>0?w*.08:w*.92,h*.4);c.scale(d,1);
+      line(c,0,-15,0,18,ink,3);
+      cut(c,'M0 -14Q17 -27 33 -13L48 -12L33 0Q15 -9 0 3Z',coral,ink,2);
+      for(let j=0;j<11;j++){
+        const dx=(.17+j*.173+(reduced?0:g.t/115))%1*w*.86;
+        const dy=(j%4)*8-15;
+        line(c,dx,dy,dx+13,dy-2,cream,2);
+      }
+      c.restore();
+      label(c,d>0?W.gustRight:W.gustLeft,w/2,h*.365,15,ink,w*.5);
+    }
+    if(!peck && !g.seated && !cue && g.stalled<480){
+      const tx=clamp(X(g.lead),34,w-34);
+      label(c,W.pumps(g.pumps),tx,rail+Math.max(38,r*1.15),13,ink,68);
+    }
+  }
+  const guideY=h*.815;
   c.fillStyle='#301723eb';
   c.fillRect(w*.02,guideY-mid*.86,w*.96,mid*1.72);
   if (correction) {

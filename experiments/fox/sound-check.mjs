@@ -219,7 +219,7 @@ for (const [setting,lines] of [['available',5],['off',0]]) {
   scene.click('begin');
   assert.equal(said.length,0);
   scene.event('down',207);
-  scene.frames(2400);
+  scene.frames(1319);
   assert.deepEqual(said.map(x=>x.text),W.storyLines.slice(0,lines).map(x=>x.slice(1,-1)));
   const before=sources.length;
   scene.frames(250);

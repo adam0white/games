@@ -397,7 +397,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.15.0');
+    assert.equal(resumed.company.version, '0.16.0');
   } finally {
     Date.now = clock;
   }
@@ -448,7 +448,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
         const after=p.state().run.company;
         assert.equal(before.echoes-after.echoes,view(before).shop[k].price);
         const delta=Math.round(100*(view(after).perSecond/view(before).perSecond-1));
-        assert.ok(price.includes('Nell and helpers earn') && price.includes('Your own telling earns') && price.includes('+'+(100*view(before).shop[k].gain).toFixed(2)+'%'));
+        assert.ok(price.includes('Helpers · echoes a second') && price.includes('Your own telling earns') && price.includes('+'+delta+'%'));
       }
     }
   } finally {Date.now=clock;}

@@ -3,7 +3,7 @@ import { breeze, windSign, expression } from '../../signals.js';
 import { kitchenMarks, windowFaces, pressMoon } from '../../kitchen.js';
 import { windowAt, clamp, correction, wind, flame, echoedAt, IMPACT, HANDOFF, REVEAL } from './lesson.js';
 import { sprite, oval, line, star, random } from '../../cast/paper.js';
-import { chalk, marks, stream, review, compare, ghost, count, swing, fist, introduce, strike } from './marks.js';
+import { chalk, marks, stream, review, compare, ghost, count, swing, fist, introduce, strike, knockers } from './marks.js';
 import { candle, cloth, windowScene } from '../../cast/room.js';
 
 const tau = 2 * Math.PI;
@@ -160,7 +160,7 @@ export function stagePose(state, t, w, fullHeight, out = { p: { knock: {} } }) {
 export function destination(c, g, p, w, r) {
   let target;
   for (const v of g.set.gusts) if (v.arrive >= g.t) { target = v; break; }
-  if (target && !g.bank && g.t>=target.start-45 && p.performing) {
+  if (target && !g.proud && !g.bank && g.t>=target.start-45 && p.performing) {
     const x=w*.54+target.window*r;
     c.save();
     c.strokeStyle='#546250a0'; c.lineWidth=2;
@@ -183,6 +183,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   const contact = p.performing || p.review;
   if (title && g.simple) return;
   if (!title && !g.copy && g.phase === 'hold' && g.step) strike(c,g,w,h,r,reduced);
+  if(!title && !g.copy && !g.proud && g.step && g.set.tale && (p.performing || g.phase==='drop' && g.t<=IMPACT))knockers(c,g,p,w,h,r,reduced);
   if (!title && g.eyes) {
     c.save(); c.translate(p.left,0);
     windowFaces(c,w-p.left,h,g.eyes,g.glow,reduced);
@@ -196,15 +197,6 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   }
   if (!title && !p.review && g.motion!==0 && p.performing) breeze(c,p,w,h,r,reduced);
   if (!title && (!g.guide || g.set.tale) && !(g.motion<3 && !g.set.tale)) expression(c,p,g,w,h,r,reduced);
-  if (!title && !g.copy && p.performing && (g.phase==='ready' || g.t<150) && g.set.tale<=3) {
-    const y=p.height-1.64*r;
-    c.save(); c.strokeStyle=ink; c.lineWidth=1.5;
-    c.beginPath();c.moveTo(marker,y);c.lineTo(marker,y-12);c.stroke();
-    c.font='bold 14px Georgia'; c.textAlign='center'; c.fillStyle=ink;
-    c.fillText(g.set.tale===1 ? W.ringKey : W.ringMeasure,marker,y-16,Math.min(175,w*.76));
-    if (g.set.tale>1) line(c,marker,p.height,marker+r,p.height,ink,2);
-    c.restore();
-  }
   if (g.simple) {
     kitchenMarks(c,g,p,w,h,r,reduced);
     if (p.performing && !g.copy && g.phase === 'hold') {
@@ -267,7 +259,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   const beatFrame = g.set.first + p.since;
   const onBeat = p.performing ||
     (!title && g.phase === 'drop' && p.elapsed < IMPACT && p.swing);
-  if (onBeat && g.step && (g.phase!=='hold' || beatFrame<g.set.first)) count(c, w, h, r, g.set, beatFrame, reduced, g.phase !== 'ready');
+  if (onBeat && g.step && (g.copy || !p.performing || !g.set.tale && !g.set.route) && (g.phase!=='hold' || beatFrame<g.set.first)) count(c, w, h, r, g.set, beatFrame, reduced, g.phase !== 'ready');
   if (!title && g.phase === 'handoff') compare(c, w, h, g);
 }
 

@@ -24,7 +24,7 @@ export function moonRow(tale) {
     });
     return moon.unpack(r.take).score;
   }
-  return {tale,on:at(0),late:at(12),early:at(-12),beforeOne:at(-180),held:at(120)};
+  return {tale,on:at(0),late:at(12),early:at(-12),beforeOne:at(-(tale===1?661:721)),held:at(120)};
 }
 const rows=[1,2,3,4,5].map(moonRow);
 console.table(rows);

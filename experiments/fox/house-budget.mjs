@@ -14,7 +14,7 @@ const sizes=[[320,568],[390,844],[414,725],[1222,883],[1280,720]];
 const places=['curtain','troupe','nell','classroom','speed','spools','brass','encore','tour','school','open'];
 const names=['wicks','cloth','seats'];
 const slots=['wickPrice','clothPrice','seatPrice'];
-const notices=['discovery','earlyReturn','bravo','banner','flourish','sale','alert'];
+const notices=['climb','discovery','earlyReturn','bravo','banner','flourish','sale','alert'];
 const words=t=>(t.match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)??[]).length;
 const overlap=(a,b)=>a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
 function checkBoxes(rects,w,h) {

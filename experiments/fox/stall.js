@@ -7,14 +7,15 @@ export function offer(v, items) {
   const cost = Math.ceil(v.shop[item].price);
   return {item,cost,label:W.nextProp(W[item],compact(cost))};
 }
-export function tag(el,v,item) {
+export function tag(el,v,item,rows) {
   const {price,max,gain,liveGain}=v.shop[item];
   const n=v.gear[item]+1, missing=Math.max(0,Math.ceil(price-v.echoes));
   el.style.setProperty('--funded',360*Math.min(1,v.echoes/price)+'deg');
   el.dataset.ready=max?'yes':'';
   el.dataset.level=String(n-1);
+  el.dataset.cost=String(Math.ceil(price));
   el.dataset.missing=String(missing);
-  const label=W.tag(W[item],n,compact(Math.ceil(price)),Number((100*gain).toFixed(2)),Number((100*liveGain).toFixed(2)),compact(missing));
+  const label=W.tag(W[item],n,compact(Math.ceil(price)),Math.round(100*(rows?.[0].gain??gain)),Math.round(100*(rows?.[1].gain??liveGain)),compact(missing));
   el.setAttribute('aria-label',label);
   return label;
 }

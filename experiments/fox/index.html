@@ -14,6 +14,7 @@
       <div id="wallet" hidden></div>
       <output id="discovery" hidden></output>
       <div id="stage" tabindex="0"></div>
+      <button id="showFlight" hidden></button>
       <button id="exitScene" hidden></button>
       <button id="replaySpeed" hidden></button>
       <div id="handle" hidden></div>
@@ -74,7 +75,7 @@
       <div id="inheritance" hidden></div>
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
       <div id="bankGuide" hidden></div>
-      <div id="setBar" hidden><span id="remaining"></span><button id="bank" hidden></button></div>
+      <div id="setBar" hidden><span id="remaining"></span><button id="bank" class="primary" hidden></button></div>
       <output id="flourish" hidden></output>
       <div id="banner" role="status" hidden>
         <canvas id="medallion" width="300" height="124" aria-hidden="true" hidden></canvas>
@@ -90,7 +91,7 @@
         <output id="lessonGain"></output><p id="learned"></p><button id="finishBit" class="primary"></button>
       </section>
       <section id="house" hidden>
-        <div id="ledger"></div>
+        <div id="ledger"></div><output id="climb" hidden></output>
         <div id="landing">
           <button id="landmark"><canvas id="placeArt"></canvas><span id="badge"></span></button>
           <div id="places">
@@ -167,6 +168,7 @@
           <div id="starlight" hidden><button id="trick"></button></div>
 
           <div id="audition" hidden>
+            <canvas id="overlay" width="600" height="124"></canvas>
             <button id="prior"></button><button class="primary" id="assign"></button><button id="cancel"></button>
           </div>
           <div id="ticket" hidden>
@@ -196,6 +198,7 @@
       <section id="card" hidden>
         <div id="resultBody">
         <small id="kind"></small>
+        <div id="missedKnocks" aria-hidden="true" hidden></div>
         <div id="headline">
           <h2 id="verdict"></h2>
           <b id="high"></b>
@@ -203,7 +206,7 @@
         <p id="factor"></p>
         <div id="scores"></div>
         <p id="advice"></p>
-        <p id="payout" hidden></p><p id="receipt" role="status" hidden></p>
+        <p id="teachHint" hidden></p><p id="payout" hidden></p><p id="receipt" role="status" hidden></p>
         <output id="change" hidden></output>
         <div id="reviewClip">
       <section id="loop" hidden>
@@ -220,7 +223,7 @@
         </nav>
       </section>
       <section id="pocket" hidden>
-        <header id="shopHead" class="sheetTitle" hidden><canvas id="propArt"></canvas><b id="quoteProp" hidden></b></header>
+        <header id="shopHead" class="sheetTitle" hidden><canvas id="propArt"></canvas><b id="quoteProp" hidden></b><span id="propPrice"></span></header>
         <div id="shopBody">
         <div id="shopRows"><canvas id="helperArt"></canvas><canvas id="playerArt"></canvas></div>
         <div id="effectProp" hidden></div><div id="nextCost" hidden></div><div id="bulkQuote" hidden></div>
