@@ -27,6 +27,12 @@ export const CHECKS = [
   ['experiments/intern/check.mjs', []], // no browser
   ['experiments/fox/check.mjs', []], // no browser
   ['experiments/fox/jobs/bird/check.mjs', []], // no browser
+  ['experiments/fox/jobs/answer/check.mjs', []], // no browser
+  ['experiments/fox/jobs/call/check.mjs', []], // no browser
+  ['experiments/fox/jobs/lamp/check.mjs', []], // no browser
+  ['experiments/fox/jobs/night/check.mjs', []], // no browser
+  ['experiments/fox/jobs/street/check.mjs', []], // no browser
+  ['experiments/fox/jobs/towns/check.mjs', []], // no browser
   ['experiments/fox/jobs/bite/check.mjs', []], // no browser
   ['experiments/fox-late/check.mjs', []], // no browser
   ['experiments/fox-moon/check.mjs', []], // no browser
