@@ -1,3 +1,4 @@
+import { performances } from './week-hands.mjs';
 import { create, step, offline, act, view } from './sim.js';
 import { checkJob } from './contract.mjs';
 import { companySize, roster } from './jobs/index.js';
@@ -33,7 +34,9 @@ const goals = {
 };
 
 const gear = ['wicks', 'cloth', 'seats'];
-const learn = [2, 3, 3, 2, 9, 10, 12, 12, 8];
+const learn = [2, 3, 3, null, null, null, 12, 12, 8];
+const measured = n => n >= 4 && n <= 6;
+const slots = seconds => Math.ceil(seconds / slot) * slot;
 const take = (job, q) => ({ job, parts: [q, q], style: [0.25, -0.1] });
 function finite(object) {
   if (typeof object === 'number') return Number.isFinite(object);
@@ -62,6 +65,10 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     sequence = 0,
     safe = true;
   let atWeek, lastVisit, ended, firstSchool;
+  const attempts = new Set(), shows = Array(10).fill(0);
+  function real(n) {
+    return measured(n) ? performances(q, seed, s.venue)[n] : null;
+  }
   const doIt = (a) => {
     if (!act(s, a)) throw new Error(JSON.stringify(a));
     return a.type;
@@ -141,18 +148,21 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       let remaining = length * 60;
       while (remaining > 0) {
         const next = s.completed + 1;
-        const trick = s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b) + 1 : 0;
-        const studyTime =
+        const trick = s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
+        const studyTime = measured(next) && next <= s.job ? slots(real(next).study) :
           next <= 4 ? 60 * learn[next - 1] : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
         const learning = next <= s.job && (next <= 4 || rotation++ % 3 === 0);
         const list = s.jobs.filter((j) => j.take && j.job !== omit);
         const live = !learning && !trick && remaining >= 120 && list.length;
         const j = live && list[fixed ? 0 : sequence++ % list.length];
+        const attempt = live && shows[j.job];
+        const route = live && real(j.job);
+        const show = route && (attempt ? route.retry : route.shows)[attempt < 9 ? 0 : attempt < 39 ? 1 : 2];
         let duration = Math.min(
           remaining,
-          learning ? Math.min(120, studyTime - study) : trick ? 30 : live ? 150 : remaining
+          learning ? Math.min(120, studyTime - study) : trick ? 30 : show ? slots(show.elapsed) : live ? 150 : remaining
         );
-        if (live && remaining - duration < 120 && remaining <= 300) duration = remaining;
+        if (live && !show && remaining - duration < 120 && remaining <= 300) duration = remaining;
         remaining -= duration;
         const job = learning ? next : trick || j?.job;
         if (job) log[job - 1] += duration / 60;
@@ -168,7 +178,11 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
             if (learning) {
               study += duration;
               if (study >= studyTime) {
-                doIt(take(next, q));
+                const performance = real(next)?.take;
+                doIt(performance ? { job: next, parts: Object.values(performance.parts),
+                  style: Object.values(performance.take.style).slice(0, 4).map(v => Math.max(-1, Math.min(1, v))) } : take(next, q));
+                if (performance) doIt({ type: 'performance', mode: 'take', job: next,
+                  seconds: performance.seconds, quality: performance.score });
                 if (next === 2 || next === 3)
                   doIt({ type: 'performance', mode: 'take', job: next, seconds: 150, quality: q });
                 doIt({ type: 'reveal', job: next });
@@ -177,7 +191,11 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
                 action = 'take';
               }
             } else if (trick) {
-              doIt({ trick, band: 2 });
+              attempts.add(trick);
+              const result = real(trick)?.trick;
+              if (!result || result.band) doIt({ trick, band: result?.band ?? 2 });
+              if (result?.passed) doIt({ type: 'performance', mode: 'trick', job: trick,
+                seconds: result.seconds, quality: result.score });
               if (trick <= 3)
                 doIt({
                   type: 'performance',
@@ -188,6 +206,12 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
                 });
               mark('stars');
               action = 'trick';
+            } else if (show) {
+              if (duration >= show.elapsed) {
+                shows[j.job]++;
+                const { seconds, creditedSeconds, streak, banked } = show;
+                doIt({ type: 'production', job: j.job, seconds, creditedSeconds, streak, banked, openingRate });
+              }
             } else if (live) {
               const streak = Math.floor((8 * q) / (1.05 - q));
               const banked = (duration / 3.9) * q * q * (1 + Math.sqrt(streak) / 2);
@@ -248,6 +272,15 @@ async function report() {
   function row(ok, name, result) {
     console.log((ok ? 'PASS' : 'FAIL') + '  ' + name.padEnd(26) + result);
     if (!ok) errors++;
+  }
+  for (const q of [0.6, 0.8, 0.95]) {
+    const sample = performances(q, 173, 'square');
+    for (const [n, p] of Object.entries(sample)) {
+      row(p.take.passed, roster.get(+n).meta.id + ' · ' + q, 'take ' +
+        Math.round(p.first * 100) + ' → ' + Math.round(p.take.score * 100) +
+        ', band ' + p.trick.band + ', show ' + p.shows[0].banked.toFixed(2) +
+        ' → ' + p.retry[0].banked.toFixed(2));
+    }
   }
   const runs = {};
   for (const name of Object.keys(lineup)) runs[name] = run(name, name === 'c' ? 365 : name === 'a' ? 7 : 24);
@@ -376,6 +409,10 @@ async function report() {
   for (let i = 0; i < 105; i++) step(saved, 0.125);
   const error = Math.max(relative(away, saved), relative(view(away), view(saved)));
   row(error <= 1e-6, 'Offline vs 86,505 steps', 'max relative error ' + error.toExponential(3));
+  if (process.argv.includes('--week')) {
+    if (errors) process.exitCode = 1;
+    return;
+  }
   for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   for (const [w, h] of [
     [414, 725],

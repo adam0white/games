@@ -258,7 +258,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.4.0');
+  assert.equal(after.company.version, '0.5.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -425,7 +425,7 @@ try {
   assert.equal(p.state().run.job, 1);
   console.log('PASS Now / Next, applause, bow scene, missing job responds');
   const loaded = await loadJobs(async (id) => {
-    if (id === 'bite') throw Object.assign(Error('absent'), { code: 'ERR_MODULE_NOT_FOUND' });
+    if (id !== 'moon' && id !== 'bird') throw Object.assign(Error('absent'), { code: 'ERR_MODULE_NOT_FOUND' });
     const rule = id === 'moon' ? installed.get(1) : fake;
     return [rule, rule];
   });

@@ -1,0 +1,141 @@
+// Observe real kit start/hold and Fox Web Audio graph construction. No
+// speakers, timers or browser needed. Ignore phase cancellation entirely.
+import assert from 'node:assert/strict';
+import { makeSound } from './sound.js';
+import { page, environment } from './harness.mjs';
+import { roster } from './jobs/index.js';
+import { performanceCopy } from './copy.js';
+
+let sources, context;
+function node(fields = {}) {
+  return { ...fields, connect(n) { this.out = n; return n; }, disconnect() { this.out = null; } };
+}
+class Context {
+  constructor() {
+    this.destination = {};
+    this.sampleRate = 48000;
+    this.currentTime = 0;
+    this.state = 'running';
+    sources = [];
+    context = this;
+  }
+  async resume() { this.state = 'running'; }
+  async suspend() { this.state = 'suspended'; }
+  createGain() { return node({ gain: { value: 1 } }); }
+  createBuffer(channels, size, hz) {
+    const data = new Float32Array(size);
+    return { getChannelData: () => data, duration: size / hz };
+  }
+  createOscillator() { return Object.assign(this.createBufferSource(), { frequency: {} }); }
+  createBufferSource() {
+    return node({
+      start(at) { this.at = at; sources.push(this); },
+      stop() { this.stopped = true; },
+    });
+  }
+}
+const connected = () => sources.filter(s => s.out?.out?.out === context.destination && !s.stopped);
+function silent() {
+  assert.equal(context.state, 'suspended');
+  assert.equal(connected().length, 0);
+  assert.ok(sources.every(s => s.stopped && !s.out));
+}
+function room() {
+  assert.equal(context.state, 'running');
+  assert.deepEqual(connected().filter(s => s.frequency || s.loop).map(s => s.frequency.value), [87.3,131.1,132.4]);
+}
+function bound() {
+  const notes = connected();
+  for (const s of notes) if (s.buffer) {
+    let max = 0;
+    for (const x of s.buffer.getChannelData(0)) max = Math.max(max, Math.abs(x));
+    assert.ok(max > 0 && max <= 1);
+  }
+  return Math.max(...notes.map(s => notes.reduce((sum, v) =>
+    sum + (v.at <= s.at && s.at < v.at + (v.buffer?.duration ?? Infinity) ? v.out.gain.value : 0), 0)));
+}
+environment();
+window.AudioContext = Context;
+let enabled = true;
+const fx = makeSound(() => enabled);
+fx.start();
+fx.start();
+room();
+const beat = { step:1, first:100, third:180, knocks:[100,140,180] };
+fx.rhythm(beat, 99);
+fx.rhythm(beat, 99);
+assert.equal(connected().length, 6);
+for (let i = 0; i < 3; i++) fx.knock(true);
+fx.echo();
+assert.equal(connected().length, 11, 'three helpers, one echo and the scheduled knock train');
+const combined = bound();
+assert.ok(combined > 0 && combined < 1);
+for (let k = 0; k < 16; k++) {
+  fx.note(k % 4);
+  fx.gust();
+  fx.prop('wicks');
+  fx.prop('seats');
+  fx.paper();
+  fx.echo();
+}
+const maximum = bound();
+assert.ok(maximum <= .900001);
+room();
+fx.cancel();
+assert.ok(connected().every(s => s.at <= context.currentTime));
+fx.stop();
+silent();
+fx.start();
+room();
+assert.equal(connected().length, 3, 'no tails after release');
+enabled = false;
+fx.stop();
+fx.start();
+fx.paper();
+silent();
+const moon = roster.get(1);
+const sim = moon.create({mode:'take',seed:12});
+while (!sim.done()) sim.step(moon.bots.careful(sim));
+for (const speed of [1,3]) {
+  const copy = performanceCopy(moon, sim.result().take);
+  let echoes = 0;
+  while (!copy.done()) copy.step(speed, { echo() { echoes++; }, knock() {}, note() {} });
+  assert.equal(echoes, 1, 'one answer per moon copy');
+}
+
+const p = await page(414,725);
+window.AudioContext = Context;
+p.click('begin');
+room();
+p.event('down',200);
+p.frames(12);
+assert.ok(connected().length > 3);
+p.click('settings');
+silent();
+function sound(value) {
+  const row = p.get('choices').children.find(el => el.dataset.setting === 'sound');
+  row.children.find(el => el.dataset.value === value).click();
+}
+sound('off');
+p.click('back');
+silent();
+p.click('settings');
+sound('on');
+silent();
+p.click('back');
+room();
+p.click('threadButton');
+silent();
+p.click('resume');
+room();
+window.fire('blur');
+silent();
+window.fire('focus');
+room();
+document.hidden = true;
+document.fire('visibilitychange');
+silent();
+window.fire('pagehide');
+silent();
+console.log('PASS one bed, single Moon echo, pause/inspector/blur/hide/mute cut tails and scheduled cues');
+console.log('PASS 3 helpers + show + wood ≤',combined.toFixed(3),'· stress ≤',maximum.toFixed(3));

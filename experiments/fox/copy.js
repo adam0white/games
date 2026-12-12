@@ -1,4 +1,5 @@
 import { HANDOFF, DROP, REVEAL, IMPACT, echoedAt, clamp, habit } from './jobs/moon/lesson.js';
+import { quality } from './take.js';
 import * as cast from './cast/index.js';
 import { words as W } from './text.js';
 
@@ -40,10 +41,18 @@ export function performanceCopy(job, take, age = 0) {
   const end = bird ? (take.anchors.find(a => a.name === 'rest3')?.tick ?? take.ticks) : take.ticks;
   const start = bird ? (take.anchors.find(a => a.name === 'rest2')?.tick ?? 0) :
     (take.anchors.findLast(a => a.name.startsWith('start'))?.tick ?? 0);
+  // The last picture for Lamp, last pair of beats for Call, and the
+  // approach to the final hand-over for Street. Unknown jobs use their
+  // last six seconds until they supply a more specific phrase.
+  const last = take.anchors.at(take.job === 'street' ? -2 : -1).tick;
+  const cue = take.job === 'call' ? take.anchors.at(-2).tick : last;
+  const from = take.job === 'call' ? Math.max(0, cue - 145) :
+    take.job === 'street' ? Math.max(0, last - 220) :
+    ['bird', 'bite', 'lamp'].includes(take.job) ? start : Math.max(0, end - answerAt);
   let frame = 0, tick = 0;
   function seek(next, sound) {
     frame = Math.min(copyTicks, next);
-    const target = moon ? clock[frame] : start + Math.floor((end - start - 1) * clamp(frame / answerAt));
+    const target = moon ? clock[frame] : from + Math.floor((end - from - 1) * clamp(frame / answerAt));
     while (tick < target && !sim.done()) {
       sim.step();
       tick++;
@@ -53,12 +62,18 @@ export function performanceCopy(job, take, age = 0) {
         if (g.phase === 'copy' && g.set.knocks.includes(g.t)) sound.knock();
         if (g.phase === 'drop' && g.t === IMPACT) sound.knock(true);
         if (g.phase === 'echo' && g.t === echoedAt(g)) sound.echo();
-      } else if ((bird && g.t === g.f.beat) || (!bird && g.t === g.d.hit)) sound.knock(true);
+      } else if (bird && g.t === g.f.beat) sound.knock(true);
+      else if (take.job === 'bite' && g.t === g.d.hit) sound.knock(true);
+      else if (take.job === 'lamp' && g.t === g.p.beat) sound.knock(true);
+      else if (take.job === 'call' && (tick === cue || tick === last)) sound.knock(tick === last);
+      else if (take.job === 'street' && tick === last) sound.knock(true);
     }
   }
   seek(age);
+  const values = { bird: Math.round(32 * take.style.width), bite: Math.round(100 * take.style.give),
+    lamp: take.style.distance, call: take.style.offset, street: take.style.arrival };
   const trait = moon ? W.habits[habit(sim.view().current)] :
-    W.copyHabit[take.job](Math.round(100 * (bird ? take.style.width * 0.32 : take.style.give)));
+    W.copyHabit[take.job]?.(values[take.job]) ?? W.copyScore(Math.round(100 * quality(take.parts)));
   return {
     view: sim.view,
     trait,
@@ -66,7 +81,7 @@ export function performanceCopy(job, take, age = 0) {
     step(speed, sound) {
       const before = frame;
       seek(frame + speed, sound);
-      if (before < answerAt && frame >= answerAt) sound.echo();
+      if (!moon && before < answerAt && frame >= answerAt) sound.echo();
       for (let i = 0; i < 4; i++) {
         const at = answerAt + 12 + i * 17;
         if (before < at && frame >= at) sound.note(i);

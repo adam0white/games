@@ -1,0 +1,151 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 100%;
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  overflow: hidden;
+  overscroll-behavior: none;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+  background: #24111f;
+  color: #fff2be;
+  font:
+    600 clamp(15px, 1.6vw, 20px)/1.24 Georgia,
+    serif;
+}
+header,
+#parts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(5px, 1.35vw, 24px);
+}
+header {
+  padding: 5px 2.5%;
+  border-bottom: 1px solid #ba7547;
+}
+header div {
+  margin-right: auto;
+  text-align: left;
+}
+small {
+  display: block;
+  color: #ecbb85;
+  font: 12px system-ui;
+}
+main {
+  position: relative;
+  min-height: 0;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  -webkit-touch-callout: none;
+}
+canvas:active {
+  cursor: grabbing;
+}
+button,
+select {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 clamp(8px, 1vw, 18px);
+  border: 1px solid #ae664d;
+  border-radius: 6px;
+  background: #391f2d;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(14px, 1.5vw, 18px);
+  cursor: pointer;
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 3px solid #80f4d3;
+}
+#go,
+#action,
+.on {
+  color: #351523;
+  background: #ffcb74;
+  border-color: #fff2be;
+}
+#card {
+  position: absolute;
+  inset: auto 0 5%;
+  display: grid;
+  gap: 0.42em;
+  padding: 12px 2%;
+  border-block: 1px solid #dc9862;
+  background: #27101fed;
+  box-shadow: 0 0 4em #160a1ac9;
+}
+#score {
+  font-size: 1.2em;
+}
+#parts {
+  color: #ffcb74;
+  font: 600 clamp(13px, 1.2vw, 16px)/1.25 system-ui;
+  gap: clamp(8px, 1.5vw, 24px);
+}
+#tip {
+  margin-bottom: 0.2em;
+}
+#card button {
+  min-width: 100px;
+}
+dialog {
+  width: min(94vw, 430px);
+  padding: 12px;
+  border-radius: 10px;
+  border: 2px solid #d99765;
+  color: #ffe5ad;
+  background: #2f1823;
+  font-size: 16px;
+}
+dialog::backdrop {
+  background: #130915bc;
+}
+.setting {
+  margin: 0 0 0.45em;
+}
+.setting button {
+  margin: 3px;
+}
+#spoken {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+}
+body:has(canvas[data-play]) .kit-keys {
+  display: none;
+}
+@media (max-width: 440px) {
+  header:has(#action:not([hidden])) div {
+    display: none;
+  }
+  header:has(#action:not([hidden])) {
+    justify-content: space-evenly;
+  }
+  select {
+    padding-inline: 4px;
+  }
+  #card {
+    padding: 10px 1%;
+  }
+}

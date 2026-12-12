@@ -32,7 +32,7 @@ export function goal(v, run, installed, ticket = '', { progress = 0, finished = 
   const make = (line, fraction = 1, reset = '') => ({ line: W.goalLine(line), fraction, reset });
   const ready = Math.min(v.job, v.completed + 1, installed);
   const openings = v.jobs[run.job - 1].rehearsal.forecast;
-  if (run.teaching) return make(W.goalClass);
+  if (run.teaching) return make(W.goalClass(W.stageNames[run.job - 1]));
   if (!ticket && run.screen !== 'replay' && run.mode === 'take' &&
       run.change && !run.copied?.includes(run.job) && run.job <= v.completed && run.screen !== 'house')
     return make(W.goalCopy(W.helpers[run.job - 1]));
@@ -44,7 +44,17 @@ export function goal(v, run, installed, ticket = '', { progress = 0, finished = 
   if (!ticket && v.schools) {
     const unplaced = v.apprentices - run.assignments.filter(Boolean).length;
     if (unplaced) return make(W.goalPupils(unplaced), 1 - unplaced / v.apprentices);
-    if (run.unlocked.includes('opening') && !openings.canReset) return make(W.goalKeep);
+    if (!run.unlocked.includes('opening') && !openings.canReset) {
+      const first = v.jobs.find(j => j.rehearsal.forecast.canReset && j.job <= installed);
+      if (first) return make(W.chooseOpening(W.stageNames[first.job - 1]));
+    }
+    if (run.unlocked.includes('opening') && !openings.canReset) {
+      const next = jobs.find(j => j.school > v.apprentices && j.job <= installed);
+      if (next && v.forecasts.school.canReset) return make(W.goalReady.school, 1, 'school');
+      if (next && v.bookings) return make(W.nextClass(W.stageNames[next.job - 1], next.school - v.apprentices), ratio(v.forecasts.school));
+      if (!next) return make(W.goalKeep);
+      return make(v.applause ? W.goalTour : W.goalEncore, ratio(v.applause ? v.forecasts.tour : v.forecasts.encore));
+    }
   }
   const target = ticket || (!v.encores ? 'encore' : !v.tours ? 'tour' : !v.schools ? 'school' : 'open');
   const f = target === 'open' ? openings : v.forecasts[target];

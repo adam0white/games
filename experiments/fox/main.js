@@ -115,6 +115,9 @@ let canvas,
   bought = '',
   point = { x: 0.5, y: 0.5 },
   pendingKey,
+  pupilPage = 0,
+  keyAge = 0,
+  keyStep = 1,
   blurred = false,
   ghostAge = 0,
   ghost = null,
@@ -152,6 +155,8 @@ let ticks = 0,
 let awayEvents = [];
 const loadedAt = Date.now();
 const keys = new Set();
+const strokes = [];
+const strokeJob = () => h.job >= 5;
 const event = (name, data = {}) => rec.event(name, data);
 function startRun() {
   if (running) return;
@@ -230,7 +235,7 @@ function recover(raw) {
       !['play', 'house', 'replay', 'result'].includes(a.screen) ||
       !['take', 'learn', 'production', 'trick'].includes(a.mode) ||
       a.assignments.length > state.apprentices ||
-      !a.assignments.every((x) => x === null || props.includes(x)) ||
+      !a.assignments.every((x) => x === null || props.includes(x) || list.slice(0, state.completed).includes(x)) ||
       a.job > Math.min(state.job, state.completed + 1) ||
       (!state.completed &&
         (['house', 'result'].includes(a.screen) || ['production', 'trick'].includes(a.mode))) ||
@@ -269,7 +274,7 @@ function recover(raw) {
       });
     } else if (a.screen === 'replay') {
       // Pre-0.4 saves counted source samples, not presentation ticks.
-      if (a.company.version !== version) a.age = 0;
+      if (['0.1.0', '0.2.0', '0.3.0'].includes(a.company.version)) a.age = 0;
       if (!Number.isSafeInteger(a.age) || a.age < 0 || a.age >= copyTicks) throw Error();
       a.copy = role(a.job, a).library[state.jobs[a.job - 1].take?.id] ?? a.copy;
       sim = performanceCopy(job, a.copy, a.age);
@@ -314,21 +319,33 @@ function flushAway() {
   for (const [name, data] of awayEvents) event(name, data);
   awayEvents = [];
 }
+const resetCounts = () => [s.encores, s.tours, s.schools, ...s.jobs.map(j => j.rehearsal.openings)];
+function changedResets(start, away) {
+  for (const [i, tier] of resetCounts().entries()) {
+    if (tier <= start[i]) continue;
+    const type = resets[Math.min(i, 3)];
+    const data = { type, auto: true, tier, count: tier - start[i] };
+    if (type === 'open') data.job = i - 2;
+    if (type === 'school') data.specialty = s.classes.at(-1).job;
+    if (away) awayEvents.push(['reset', { ...data, away: true }]);
+    else {
+      event('reset', data);
+      if (type !== 'open' || data.job === h.job) cue(type);
+    }
+  }
+}
 function returnFrom(at, until = Date.now()) {
   const seconds = (until - at) / 1000;
-  const n = s.lifetime, o = s.jobs[0].rehearsal.openings;
+  const n = s.lifetime;
   away = returnLine(view(s), 0, companySize());
   if (!s.completed || !(seconds > 0) || seconds > 1e9) return;
   // Aggregate very long absences to keep recording bounded.
-  const start = [s.encores, s.tours, s.schools, o],
+  const start = resetCounts(),
     bought = {};
   offline(s, seconds, (item, tier) => {
     bought[item] = Math.max(bought[item] ?? 0, tier);
   });
-  const end = [s.encores, s.tours, s.schools, s.jobs[0].rehearsal.openings];
-  for (const [i, tier] of end.entries())
-    if (tier > start[i])
-      awayEvents.push(['reset', { type: resets[i], away: true, tier, count: tier - start[i] }]);
+  changedResets(start, true);
   for (const item of props)
     if (bought[item] > 0 && s.auto[item])
       awayEvents.push(['purchase', { item, away: true, tier: bought[item] }]);
@@ -369,12 +386,12 @@ $('settings').setAttribute('aria-label', W.settings);
 stage.setAttribute('aria-label', W.stage);
 stage.setAttribute('role', 'application');
 playZoom({ surface: '#stage' });
-keyBoard(stage, () => W.keys);
+keyBoard(stage, () => current().keys ?? W.keysFor[list[h.job - 1]] ?? W.keys);
 rec.notice($('notice'));
 rec.toggle($('recording'));
 
 function surface() {
-  if (title) return roster.get(1);
+  if (title) return saved ? house : roster.get(1);
   if (h.screen === 'replay' && h.job !== 1) return duet;
   if (['house', 'result'].includes(h.screen)) return house;
   return current();
@@ -423,12 +440,7 @@ const redraw = prefs.panel($('choices'), {
       if (id === 'look') failedLook = null;
       install();
     }
-    if (id === 'sound') {
-      if (options.sound === 'on') {
-        audio.start();
-        audio.knock();
-      } else audio.stop();
-    }
+    if (id === 'sound') audio.stop();
     updateMeter(view(s));
     draw();
   },
@@ -443,6 +455,7 @@ system.addEventListener('change', () => {
 });
 addEventListener('resize', () => {
   resizeView();
+  thread.center();
   measureSlip();
   draw();
 });
@@ -520,9 +533,11 @@ function jobProgress() {
       return g.step ? 0.5 + 0.5 * clamp(g.t / g.set.third) : 0.5 * clamp(g.t / g.set.first);
     return clamp(g.t / g.set.third);
   }
-  if (g.f) return (g.i + clamp(g.t / g.f.span)) / g.count;
-  if (g.d) return (g.index + clamp(g.t / g.d.end)) / g.count;
-  return 0;
+  if (g.p?.span) return (g.i + clamp(g.t / g.p.span)) / g.count;
+  if (h.job === 5) return (g.i + clamp((g.tickCount - g.start) / (g.end - g.start))) / g.count;
+  if (g.f?.span) return (g.i + clamp(g.t / g.f.span)) / g.count;
+  if (g.d?.end) return (g.index + clamp(g.t / g.d.end)) / g.count;
+  return g.count && Number.isFinite(g.i) ? clamp(g.i / g.count) : 0;
 }
 function updateMeter(v, newScreen = false) {
   const score = !title && !$('card').hidden && ['take', 'production'].includes(h.mode);
@@ -557,6 +572,7 @@ function browse(open) {
   last = null;
   updateMeter(view(s));
   if (!open) {
+    thread.center();
     measureSlip();
     resizeView();
   }
@@ -583,14 +599,15 @@ function progress(v) {
     (has('order') || (!s.auto.encore && s.stars < v.licenses.encore))
   )
     reveal('class');
-  else if (has('school') && h.assignments.some(Boolean) && !has('lamp')) reveal('lamp');
+  else if (has('school') && !has('lamp')) reveal('lamp');
 }
 function message(v) {
   if (moment === 'away') return away;
   if (moment === 'encore') return gain ? W.bowGain(gain, v.multipliers.applause.toFixed(2)) : W.rebuilding;
-  if (moment === 'school') return W.classReady;
+  if (moment === 'school') return W.classOf(s.apprentices, W.stageNames[s.classes.at(-1).job - 1]);
   if (moment === 'open') return W.multiplier(v.multipliers.records.toFixed(2));
   if (moment === 'order') return W.ordered;
+  if (moment === 'placed') return W.pupilEffect;
   if (moment === 'learned') return W.tale[current().meta.id] ?? W.lessonDone;
   if (moment === 'buy') return W.purchase(W.effect[bought], v.perSecond.toFixed(1));
   if (moment === 'look') {
@@ -602,15 +619,22 @@ function message(v) {
     if (highlighted === 'nell') return W.onStage;
     if (highlighted === 'perch') return W.shelfHint;
     if (highlighted === 'jaw') return W.jawHint;
+    if (s.schools) return W.rigBoost(W.rig[highlighted], 10 * s.classes.filter(c => c.job === h.job).length,
+      h.assignments.filter(id => id === highlighted).length);
     return W.rigChosen(W.rig[highlighted]);
   }
-  if (moment === 'rig') return W.dark[highlighted] ?? W.noFunds;
+  if (moment === 'rig') {
+    const rig = v.jobs.find(j => j.id === highlighted);
+    return W.dark[highlighted] ?? (rig.job > companySize() ? W.awaiting(W.rig[highlighted]) :
+      rig.school > s.apprentices ? W.darkRig(W.rig[highlighted], rig.school) : W.needJob);
+  }
 
   if (moment === 'needStars') return W.moreStars(gain);
+  if (s.schools && !h.assignments.every(Boolean)) return W.placeHelp;
   if (s.job > s.completed && s.completed < companySize())
     return W.liveAudience(W.audiences[s.completed], W.places[s.completed]);
   if (has('school'))
-    return !h.assignments.every(Boolean) ? W.placeHelp : !has('opening') ? W.openingHelp : W.venue[s.venue];
+    return !has('opening') ? W.openingHelp : W.venue[s.venue];
   if (has('orders') && !has('order') && (s.auto.encore || s.stars >= v.licenses.encore)) return W.learnOrder;
   return W.liveShow(W.helpers[h.job - 1], W.stageNames[h.job - 1], jobState().take.id);
 }
@@ -631,7 +655,9 @@ function ticket(v) {
   const order = s.orders[selected === 'open' ? 'open' + h.job : selected];
   const cost = s.auto[selected] ? 0 : (v.licenses[selected] ?? 0);
   const available = has('orders') && (selected !== 'school' || s.schools > 0);
-  hud('quote', f.now.gain ? W.quote(W[selected], f.now.gain, W.prizes[selected]) : W[selected]);
+  const name = W.stageNames[h.job - 1];
+  const label = selected === 'open' ? W.atRig(name) : W[selected];
+  hud('quote', f.now.gain ? W.quote(label, f.now.gain, W.prizes[selected]) : label);
   const need = Math.ceil(f.next.amount - f.now.amount);
   hud(
     'required',
@@ -650,6 +676,7 @@ function ticket(v) {
   const detail =
     selected === 'open'
       ? W.openingHelp + '\n' + W.record(rate(r.playedRate), rate(r.helperRate), r.record)
+      : selected === 'school' ? W.specialty(name, 10 * (1 + s.classes.filter(c => c.job === h.job).length))
       : W.terms[selected];
   // Quote a repeat of the last show at today's rate. Never include
   // the once-only applause for the first three windows in the estimate.
@@ -688,7 +715,7 @@ function ticket(v) {
   }
   show('reset', !tour);
   $('reset').disabled = !f.canReset;
-  hud('reset', selected === 'school' ? W.teachClass : selected === 'open' ? W.opening : W.bow);
+  hud('reset', selected === 'school' ? (h.job === 1 ? W.teachClass : W.teachRig(name)) : selected === 'open' ? W.opening : W.bow);
   show('stop', order);
   hud('stop', W.cancelOrder);
 }
@@ -698,16 +725,17 @@ function offers(v, job) {
     last = book.lastShow;
   const spec = current().sets(s.seed, book.n + 1, s.venue) ?? {};
   const windows = spec.passages ?? 5;
-  const seconds = h.job === 1 ? windows * 28 : h.job === 2 ? (spec.flights ?? 24) * 7 : 135;
+  const seconds = h.job === 1 ? windows * 28 : h.job === 2 ? (spec.flights ?? 24) * 7 :
+    [,, 135, 180, 178, 142][h.job - 1] ?? 180;
   const weight =
     Number.isFinite(last?.points) && Number.isFinite(last?.seconds) && last.seconds >= 120
       ? (last.points * seconds) / last.seconds
-      : [8, 40, 36][h.job - 1];
+      : [8, 40, 36, 35, 48, 40][h.job - 1] ?? 30;
   const playTime = h.job === 1 ? seconds + 6 * windows : seconds;
   for (const [id, label, mode, duration] of [
     ['perform', h.job === 1 ? W.perform : W.playJob(W.rig[job]), 'production', playTime],
-    ['retake', W.retake, 'take', [29, 150, 150][h.job - 1]],
-    ['trick', W.trick, 'trick', [21, 6, 16][h.job - 1]],
+    ['retake', W.retake, 'take', [29, 150, 150][h.job - 1] ?? 180],
+    ['trick', W.trick, 'trick', [21, 6, 16, 6, 4, 6][h.job - 1] ?? 10],
   ]) {
     const bonus = mode === 'production' ? pay(s, mode, seconds, weight) : pay(s, mode, duration, 0.65);
     const best = Math.floor(book.best[mode]);
@@ -718,7 +746,7 @@ function offers(v, job) {
       mode === 'production'
         ? best
           ? W.bestPoints(best)
-          : W.earnPoints
+          : h.job === 1 ? W.earnPoints : W.showWork
         : stars
           ? W.newTrick(stars)
           : W.best(best);
@@ -779,10 +807,15 @@ function displayHouse(v = view(s)) {
     $(id).setAttribute('aria-label', text);
   offers(v, job);
   show('rigs', !candidate && !selected && s.encores > 0);
+  $('house').dataset.school = s.schools ? 'yes' : '';
   for (const [i, id] of list.entries()) {
     const el = $(id);
-    const live = i < companySize() && i <= s.completed;
-    show(id, i < s.job && (!i ? h.job !== 1 : true));
+    const live = i < companySize() && i <= s.completed && i < s.job;
+    show(id, s.schools || (i < s.job && (!i ? h.job !== 1 : true)));
+    el.dataset.selected = h.job === i + 1 ? 'yes' : '';
+    el.dataset.new = live && i === s.completed ? 'yes' : '';
+    const number = h.assignments.filter(x => x === id).length;
+    el.dataset.pupils = number ? String(number) : '';
     el.dataset.ready = live ? 'yes' : '';
     el.setAttribute('aria-label', live && i === s.completed ? W.firstJob(W.rig[id]) : W.rig[id]);
     hud(id, W.rig[id]);
@@ -815,8 +848,17 @@ function displayHouse(v = view(s)) {
   show('auto', has('stars'));
   hud('auto', !s.auto.wicks ? W.auto : s.paused.wicks ? W.resumeAuto : W.pauseAuto);
   show('trick', has('trick'));
+  const focusRig = String(Math.min(s.completed + 1, s.job, companySize()));
+  if (s.schools && !selected && !candidate && $('rigs').dataset.focus !== focusRig) {
+    $('rigs').dataset.focus = focusRig;
+    const rig = $(list[+focusRig - 1]);
+    if (rig.offsetWidth) $('rigs').scrollLeft = rig.offsetLeft - ($('rigs').clientWidth - rig.offsetWidth) / 2;
+  }
   if (s.apprentices !== h.assignments.length) pupils();
-  show('pupils', s.apprentices && !candidate);
+  const teaching = s.apprentices && !candidate && !selected;
+  show('pupils', teaching);
+  for (const id of ['earlier', 'later']) show(id, teaching && s.apprentices > 5);
+  for (const id of ['reelLeft', 'reelRight']) show(id, !teaching || s.apprentices <= 5);
   if (s.apprentices && takes.length > 1 && !candidate && !selected) show('archive', true);
   ticket(v);
 }
@@ -824,6 +866,12 @@ let ghostJob, ghostTape;
 function playGhost() {
   ghostJob = selectedTake() ? h.job : 1;
   const ghostTake = role(ghostJob).library[preview] ?? selectedTake(ghostJob);
+  // Before the first saved take the actual, paused Moon lesson is the
+  // only image we have. The title never steps it or writes a recording.
+  if (title && !ghostTake) {
+    ghost = sim;
+    return;
+  }
   // Only Moon fixes channel units. Scale the first raw control of
   // any other recording to the width of the strip.
   if (ghostJob !== 1) {
@@ -842,10 +890,10 @@ function playGhost() {
 }
 for (const [i, id] of list.entries())
   click(id, () => {
-    if (selected || preview || h.screen !== 'house' || i >= s.job) return;
+    if (selected || preview || h.screen !== 'house') return;
     highlighted = id;
     audio.paper();
-    if (i >= companySize() || i > s.completed) cue('rig');
+    if (i >= companySize() || i > s.completed || i >= s.job) cue('rig');
     else {
       h.job = i + 1;
       if (i === s.completed) return play('learn');
@@ -952,7 +1000,7 @@ for (const id of ['now', 'next', 'peak', 'stop'])
   });
 function reset(venue) {
   const applause = s.applause;
-  if (!selected || !decision({ type: selected, job: h.job, venue, specialty: 1 })) return;
+  if (!selected || !decision({ type: selected, job: h.job, venue, specialty: h.job })) return;
   if (selected === 'encore') gain = s.applause - applause;
   if (selected === 'encore' && !has('encore')) {
     h.encoreSet = h.shows;
@@ -968,7 +1016,6 @@ function reset(venue) {
     reveal('school');
     pupils();
     h.teaching = true;
-    h.job = 1;
     play('take');
     return;
   }
@@ -983,17 +1030,41 @@ function reset(venue) {
 click('reset', () => reset());
 for (const id of ['loft', 'square']) click(id, () => reset(id));
 
+for (const [i, name] of ['earlier', 'later'].entries()) {
+  hud(name, W.arrows[i]);
+  $(name).setAttribute('aria-label', W[name]);
+  click(name, () => {
+    pupilPage += i ? 1 : -1;
+    pupils();
+  });
+}
 function pupils() {
+  const growing = h.assignments.length < s.apprentices;
   while (h.assignments.length < s.apprentices) h.assignments.push(null);
-  const list = h.assignments.map((place, i) => {
+  const lastPage = Math.max(0, Math.ceil(s.apprentices / 5) - 1);
+  pupilPage = growing ? lastPage : clamp(pupilPage, 0, lastPage);
+  $('earlier').disabled = pupilPage === 0;
+  $('later').disabled = pupilPage === lastPage;
+  const rigs = list.slice(0, Math.min(s.completed, companySize()));
+  const places = [...props, ...rigs];
+  const classes = s.classes.flatMap(c => Array(c.size).fill(W.stageNames[c.job - 1]));
+  const figures = h.assignments.map((place, i) => {
     const el = document.createElement('button');
     el.textContent = String(i + 1);
     el.dataset.placed = place ? 'yes' : '';
-    el.setAttribute('aria-label', place ? W.pupilHere(i + 1, W[place]) : W.pupil(i + 1));
+    el.hidden = Math.floor(i / 5) !== pupilPage;
+    el.dataset.post = W.pupilLetter[place] ?? '';
+    const label = place ? W.pupilHere(i + 1, W.rig[place] ?? W[place]) : W.pupil(i + 1);
+    el.title = W.movePupil(label, classes[i]);
+    el.setAttribute('aria-label', el.title);
     function placeAt(item) {
-      h.assignments[i] = item;
-      const places = Object.fromEntries(props.map((k) => [k, h.assignments.filter((v) => v === k).length]));
-      if (decision({ type: 'place', places })) {
+      const next = h.assignments.slice();
+      next[i] = item;
+      const counts = {};
+      for (const post of next) if (post) counts[post] = (counts[post] ?? 0) + 1;
+      if (decision({ type: 'place', places: counts })) {
+        h.assignments = next;
+        cue('placed');
         audio.paper();
         pupils();
         displayHouse();
@@ -1003,6 +1074,7 @@ function pupils() {
     el.addEventListener('pointerdown', (e) => {
       if (dragging || !e.isPrimary || e.button !== 0) return;
       dragging = { id: e.pointerId, x: e.clientX, y: e.clientY - (stage.getBoundingClientRect?.().top ?? 0) };
+      $('house').dataset.drag = 'yes';
       el.setPointerCapture(e.pointerId);
     });
     el.addEventListener('pointermove', (e) => {
@@ -1011,20 +1083,26 @@ function pupils() {
     el.addEventListener('pointerup', (e) => {
       if (e.pointerId !== dragging?.id) return;
       dragging = null;
+      $('house').dataset.drag = '';
       const x = e.clientX / stage.clientWidth,
         y = (e.clientY - (stage.getBoundingClientRect?.().top ?? 0)) / stage.clientHeight;
-      if (x > 0 && x < 1 && y > 0.17 && y < 0.64) placeAt(props[Math.floor(x * 3)]);
+      const hit = document.elementFromPoint?.(e.clientX, e.clientY)?.closest?.('button')?.id;
+      if (hit && places.includes(hit)) placeAt(hit);
+      else if (!list.includes(hit) && x > 0 && x < 1 && y >= 0.31 && y <= 0.54)
+        placeAt(props[Math.floor(x * 3)]);
     });
     for (const name of ['lostpointercapture', 'pointercancel'])
-      el.addEventListener(name, () => {
+      el.addEventListener(name, (e) => {
+        if (dragging?.id !== e.pointerId) return;
         dragging = null;
+        $('house').dataset.drag = '';
       });
     el.addEventListener('click', (e) => {
-      if (!e.detail) placeAt(props[(props.indexOf(place) + 1) % 3]);
+      if (!e.detail) placeAt(places[(places.indexOf(place) + 1) % places.length]);
     });
     return el;
   });
-  $('pupils').replaceChildren(...list);
+  $('pupils').replaceChildren(...figures);
 }
 function stats(take) {
   const { steady, release, quiet, score, pictures, passed, caught, lift, pace } = take;
@@ -1271,9 +1349,13 @@ function resultCard() {
             ? W.noPath
             : W.productionHelp[weakest]
         : W.bandTip
-      : (W.tips[id]?.[result.tip] ?? W.jobTip[id])
+      : (current().tips?.[result.tip] ?? W.tips[id]?.[result.tip] ?? W.jobTip[id] ?? W.tale[id])
   );
-  hud('go', learn ? W.tryTake : h.mode === 'take' && selectedTake() && current().carried
+  if (h.job === 7 && mode === 'take' && result.passed && s.seen < 7) {
+    hud('kind', W.firstEnding);
+    hud('advice', W.finalAnswer);
+  }
+  hud('go', h.teaching ? W.goHome : learn ? W.tryTake : h.mode === 'take' && selectedTake() && (current().carried || h.job >= 4)
     ? h.replaced ? W.teachHelper(W.helpers[h.job - 1]) : W.replay : W.goHome);
 }
 function showChange() {
@@ -1318,8 +1400,10 @@ function showScreen() {
   }
   for (const id of ['bank', 'tip', 'cues', 'inheritance', 'payoff']) show(id, false);
   if (title) {
+    if (houseMode) playGhost();
     updateMeter(view(s), true);
     resizeView();
+    draw();
     return;
   }
   if (h.screen === 'replay') payoff();
@@ -1347,6 +1431,7 @@ function showScreen() {
 function play(mode, again = false) {
   startRun();
   clearGrip();
+  strokes.length = 0;
   preview = null;
   selected = '';
   const repeatPractice = again && mode === 'learn' && g.step === 1;
@@ -1425,6 +1510,7 @@ function keep(t) {
   return true;
 }
 function teach() {
+  startRun();
   h.copy = selectedTake() ?? sim.result().take;
   h.age = 0;
   fast = false;
@@ -1447,7 +1533,7 @@ function payoff() {
   const multiplier = 1 + (2 ** q - 1) * u;
   show('payoff', true);
   $('payoff').dataset.answer = answer ? 'yes' : '';
-  hud('habit', answer ? W.answerRate(W.audiences[h.job], view(s).perSecond.toFixed(2)) :
+  hud('habit', answer ? W.answerRate(W.audiences[Math.min(h.job, list.length - 1)], view(s).perSecond.toFixed(2)) :
     W.caption([W.helpers[h.job - 1], sim.trait]));
   hud('profit', answer ? W.costFactor(multiplier.toFixed(2)) :
     h.copied.includes(h.job) && !fast ? W.faster : '');
@@ -1524,9 +1610,9 @@ function finish() {
   } else if (h.mode === 'take') {
     h.replaced = keep(r.take);
     book.best.take = Math.max(book.best.take, numericScore(r));
-    if (job !== 1 && h.replaced && !current().carried) event('promotion', { job, quality: quality(parts) });
+    if (job !== 1 && job < 4 && h.replaced && !current().carried) event('promotion', { job, quality: quality(parts) });
   } else if (job !== 1) book.best.learn = Math.max(book.best.learn || 0, numericScore(r));
-  if (job !== 1) event('take', { job, mode: h.mode, parts, passed, seconds });
+  if (job !== 1) event('take', { job, mode: h.mode, parts, passed, seconds, score: numericScore(r) });
   if (passed && before && ['take', 'trick'].includes(h.mode))
     act(s, { type: 'performance', mode: h.mode, job, seconds, quality: quality(parts) });
   if (h.mode !== 'learn') {
@@ -1550,6 +1636,10 @@ function finish() {
       from: oldFactor,
       to: h.change.factor,
     });
+  }
+  if (job === 7 && h.mode === 'take' && passed && h.replaced && !has('ending')) {
+    reveal('ending');
+    endRun('ending');
   }
   if (job !== 1 || ['production', 'trick'].includes(h.mode)) {
     result = r;
@@ -1583,10 +1673,11 @@ click('bank', () => {
 });
 click('go', () => {
   if (h.teaching) {
-    event('class', { job: 1, passed: sim.result().passed });
+    event('class', { job: h.job, passed: (h.screen === 'result' ? result : sim.result()).passed });
+    cue('school');
     home();
   } else if (h.mode === 'learn') play('take');
-  else if (h.mode === 'take' && current().carried && selectedTake()) teach();
+  else if (h.mode === 'take' && (current().carried || h.job >= 4) && selectedTake()) teach();
   else if (h.screen === 'result') home();
   else teach();
 });
@@ -1619,6 +1710,7 @@ function begin(id, x, y) {
   )
     return;
   pointer = id;
+  keyAge = 0;
   earlyLift = false;
   edge = trim = 0;
   previousX = origin = x;
@@ -1627,7 +1719,11 @@ function begin(id, x, y) {
     sim.grip();
     stage.dataset.hold = g.phase;
     prompts();
-  } else if (id !== 'key') position(x, y);
+  } else if (id !== 'key') {
+    position(x, y);
+    if (strokeJob()) strokes.push({ ...point, down: true });
+  } else if (h.job === 4) point = { ...g.hand };
+  else if (h.job === 9) point = { ...current().primary(g) };
   audio.start();
   audio.paper();
   show('bank', false);
@@ -1636,6 +1732,9 @@ function interrupt() {
   if (title) return;
   clearGrip();
   pendingKey = undefined;
+  strokes.length = 0;
+  dragging = null;
+  $('house').dataset.drag = '';
   sim.pause?.();
   if (h.screen === 'play') g = sim.view();
   audio.cancel();
@@ -1698,7 +1797,10 @@ for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
     }
     advance(e.timeStamp);
     if (h.job === 1) aim(base + travel(e.clientX - origin));
-    else position(e.clientX, e.clientY);
+    else {
+      position(e.clientX, e.clientY);
+      if (strokeJob() && h.screen === 'play') strokes.push({ ...point, down: false });
+    }
     clearGrip();
   });
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1717,7 +1819,7 @@ function openSheet() {
 function closeSheet() {
   sheet.close();
   last = null;
-  if (!title) audio.start();
+  if (!title && !blurred && !document.hidden && !browsing) audio.start();
   $('settings').blur();
   draw();
 }
@@ -1754,10 +1856,10 @@ addEventListener('blur', () => {
   blurred = true;
 });
 onLeave(() => {
+  audio.stop();
   if (title) return;
   if (document.hidden && hiddenAt === null) hiddenAt = Date.now();
   interrupt();
-  audio.stop();
   last = null;
 });
 document.addEventListener('visibilitychange', () => {
@@ -1765,7 +1867,7 @@ document.addEventListener('visibilitychange', () => {
   returnFrom(hiddenAt);
   hiddenAt = null;
   last = null;
-  if (!sheet.open && !browsing) audio.start();
+  if (!sheet.open && !browsing && !blurred) audio.start();
   if (away && !sheet.open) {
     if (!browsing) $('threadButton').click();
     hud('since', away);
@@ -1795,7 +1897,19 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (sheet.open) return;
-  if (!title && h.job !== 1 && !action(e) && h.screen === 'play') pendingKey = e.key;
+  if (!title && h.job !== 1 && h.screen === 'play') {
+    if (!e.repeat && e.key.toLowerCase() === 'b' && !$('bank').hidden) return $('bank').click();
+    if (h.job === 5 && (action(e) || /^Arrow|^[wasd]$/i.test(e.key)) && $('bank').hidden) {
+      e.preventDefault();
+      if (!e.repeat && pointer === null) strokes.push({ key: action(e) ? 'start' : e.key, firm: e.shiftKey });
+      return;
+    }
+    if (!action(e)) {
+      if (e.key.startsWith('Arrow')) e.preventDefault();
+      pendingKey = h.job === 9 && /^s$/i.test(e.key) ? 'split' :
+        h.job === 7 && /^c$/i.test(e.key) ? 'continue' : e.key;
+    }
+  }
   if (action(e)) {
     e.preventDefault();
     if (e.repeat || pointer !== null) return;
@@ -1807,7 +1921,10 @@ addEventListener('keydown', (e) => {
     } else if (!$('card').hidden) $('go').click();
     else if (h.screen === 'replay') speedUp();
     else if (!$('bank').hidden) $('bank').click();
-    else if (g.phase === 'ready' || h.job !== 1) begin('key', 0);
+    else if (g.phase === 'ready' || h.job !== 1) {
+      keyStep = h.job === 7 && e.shiftKey ? 2 : 1;
+      begin('key', 0);
+    }
   } else if (pointer === 'key' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
     e.preventDefault();
     keys.add(e.key);
@@ -1836,19 +1953,27 @@ function replayFrame() {
 function advanceJob() {
   if (sim.done()) return;
   if (pointer === 'key') {
-    point.x = clamp(point.x + 0.015 * (+keys.has('ArrowRight') - +keys.has('ArrowLeft')));
+    const speed = h.job === 9 ? .003 : .015;
+    point.x = clamp(point.x + speed * (+keys.has('ArrowRight') - +keys.has('ArrowLeft')));
     point.y = clamp(
-      point.y + (g.cue === 'down' ? 0.0034 : 0.015) * (+keys.has('ArrowDown') - +keys.has('ArrowUp'))
+      point.y + (g.cue === 'down' ? 0.0034 : speed) * (+keys.has('ArrowDown') - +keys.has('ArrowUp'))
     );
   }
-  const old = g.phase, oldTick = g.t;
-  sim.step({ ...point, down: pointer !== null, key: pendingKey });
+  if (pointer === 'key' && h.job === 4) {
+    point.x = clamp(point.x, 0.08, 0.92);
+    point.y = clamp(point.y, 0.565, 0.893);
+  }
+  if (pointer === 'key' && h.job !== 9 && current().primary)
+    point = { ...current().primary(g, keyAge++ * keyStep) };
+  const old = g.phase, oldTick = g.tickCount ?? g.t;
+  const command = strokes.shift() ?? { ...point, down: pointer !== null, key: pendingKey };
+  sim.step({ ...command, aspect: stage.clientWidth / stage.clientHeight });
   pendingKey = undefined;
   g = sim.view();
   const intro = h.intro < 180;
   if (intro) h.intro++;
   if (cueTicks > 0) cueTicks--;
-  if (g.t !== oldTick || h.intro === 1) {
+  if ((g.tickCount ?? g.t) !== oldTick || h.intro === 1) {
     const names = current().reads?.(g) ?? [];
     thread.pulse(current().meta.id, names);
     // Discrete events get a short caption in the space reserved for Bank.
@@ -1928,21 +2053,14 @@ function tick() {
   ticks++;
   if (s.completed) {
     const boundary = s.pulse + 1 / 60 >= 300 - 1e-8;
-    const previous = boundary
-      ? [s.encores, s.tours, s.schools, s.jobs[0].rehearsal.openings, ...Object.values(s.gear)]
-      : null;
+    const previous = boundary && { resets: resetCounts(), gear: { ...s.gear } };
     const start = s.lifetime;
     step(s, 1 / 60);
     if (h.screen === 'play' && !blurred && !sheet.open && !browsing) h.waiting = (h.waiting || 0) + (s.lifetime - start);
     if (boundary) {
-      const now = [s.encores, s.tours, s.schools, s.jobs[0].rehearsal.openings];
-      for (const [i, tier] of now.entries())
-        if (tier > previous[i]) {
-          event('reset', { type: resets[i], tier, auto: true });
-          cue(resets[i]);
-        }
-      for (const [i, item] of props.entries())
-        if (s.gear[item] > previous[4 + i]) event('purchase', { item, tier: s.gear[item], auto: true });
+      changedResets(previous.resets, false);
+      for (const item of props)
+        if (s.gear[item] > previous.gear[item]) event('purchase', { item, tier: s.gear[item], auto: true });
     }
   }
   if (!sheet.open && !blurred) thread.advance();

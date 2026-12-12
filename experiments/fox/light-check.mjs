@@ -210,6 +210,33 @@ for (const [w, h] of [
   set.dispose();
 }
 
+// Inspect all joints against individual rods, including a moved and
+// resized stage. Both cameras must see the same six transforms.
+{
+  const set = makeSet();
+  for (const w of [414, 320]) {
+    set.begin(w, 520, 2);
+    let group;
+    const bars = [];
+    for (let i = 0; i < 6; i++) {
+      const args = [i * 15, 99, 9, 122 + i, 2 + i, .076];
+      bars.push(set.bar('single' + i, ...args));
+      group = set.bar('stage0leg' + Math.floor(i / 3) + (1 + i % 3), ...args);
+    }
+    assert.ok(group.isInstancedMesh && group.count === 6);
+    assert.match(group.userData.mask.vertexShader, /instanceMatrix \* local/);
+    assert.ok(set.wick.layers.test(group.layers) && set.camera.layers.test(group.layers));
+    for (const [i, bar] of bars.entries()) {
+      bar.updateMatrix();
+      const pose = group.matrix.clone();
+      group.getMatrixAt(i, pose);
+      assert.deepEqual(pose.elements, bar.matrix.elements.map(Math.fround));
+    }
+  }
+  set.clear();
+  console.log('PASS all six joint transforms in both passes');
+}
+
 // Real Three cameras, materials and geometry, with a draw submission spy.
 // The spy does not create a WebGL context or compile a shader.
 function spy() {
@@ -319,11 +346,17 @@ for (const job of roster.values()) {
       saved = sim.result().take;
     }
   }
+  const [actor, light, subject] = ({
+    street: ['runner', 'keeper0', 'fox0head'],
+    answer: ['wing', 'left', 'moon'],
+    towns: ['wing', 'stage0rod', 'stage0moon'],
+    night: ['grip', 'head', 'moon'],
+  })[job.meta.id] ?? ['wing', 'flame', 'moon'];
   if (job.meta.id !== 'moon') {
-    assert.ok(engine.seen.has('wing') && notes.length > 0);
+    assert.ok(engine.seen.has(actor) && notes.length > 0, job.meta.id);
     assert.deepEqual(notes, flat);
   }
-  assert.ok(engine.seen.has('flame') && engine.seen.has('moon'));
+  assert.ok(engine.seen.has(light) && engine.seen.has(subject), [...engine.seen]);
   assert.ok(max > 0);
   console.log('PASS', job.meta.id, 'five modes, peak sampled draws', max);
   compare.dispose();
@@ -400,7 +433,7 @@ for (const job of roster.values()) {
   assert.equal(defaults.get('stage').children[0].dataset.look, 'a');
   assert.ok(!defaults.get('fallback').hidden);
   assert.equal(defaults.store.has('fox:set:look'), false);
-  assert.equal(defaults.get('version').textContent, W.build('0.4.0'));
+  assert.equal(defaults.get('version').textContent, W.build('0.5.0'));
   choices[1].fire('click');
   assert.equal(defaults.store.get('fox:set:look'), 'a');
   assert.ok(defaults.get('fallback').hidden);

@@ -122,6 +122,9 @@ export function carried(m) {
     { to: 'bird', label: W.links.breeze, value: air.amplitude, from: m.marks.drift },
     { to: 'bird', label: W.links.beat, value: air.offsets[3], from: m.marks.end },
     { to: 'bite', label: W.links.drop, value: releaseFrom(m), from: m.marks.end },
+    { to: 'call', label: W.links.moon, value: releaseFrom(m), from: m.marks.end },
+    { to: 'call', label: W.links.drum, value: air.offsets[3], from: m.marks.end },
+    { to: 'street', label: W.links.wobble, value: Math.round(air.amplitude * 10000) / 10000, from: m.marks.drift },
     { to: 'answer', label: W.links.reply, value: m.knocks[3], from: m.marks.end },
     { to: 'night', label: W.links.lean, value: m.bias, from: m.marks.drift },
   ];

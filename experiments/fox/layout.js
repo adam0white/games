@@ -20,6 +20,14 @@ export function inspectLayout() {
     boxes[id] = [r.x, r.y, r.width, r.height];
     check(r.width > 0 && r.height > 0, id);
     if (control) check(r.width >= 44 && r.height >= 44, id + ' touch');
+    if (inRail && control) {
+      for (const label of el.querySelectorAll('span'))
+        check(label.scrollWidth <= label.clientWidth + 1 && label.scrollWidth <= r.width + .5 && label.scrollHeight <= 17, id + ' label');
+      const scroll = get('scroll'), box = scroll.getBoundingClientRect();
+      if (el.getAttribute('aria-current') === 'step' && scroll.scrollWidth > scroll.clientWidth && !inspecting)
+        check(Math.abs((r.left + r.right - box.left - box.right) / 2) <= 1, id + ' centre on entry');
+      if (r.left < box.left - .5 || r.right > box.right + .5) continue;
+    }
     if (inRail && (r.left < 0 || r.right > root.width)) {
       check(root.width < 404 && get('scroll').scrollWidth >= 396, id + ' pan');
       continue;
@@ -33,8 +41,8 @@ export function inspectLayout() {
     if (['goal','meter','connection','another','keep','lose','since','opens','where','from','value',
       'habit','profit','threadButton','inheritance','returnControls'].includes(id)) {
       check(el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1, id + ' clipping');
-      if (id === 'goal' || id === 'since')
-        check(r.height <= parseFloat(getComputedStyle(el).fontSize) * 1.6 + (id === 'since' ? 12 : 0), id + ' wrap');
+      if (id === 'goal') check(r.height <= parseFloat(getComputedStyle(el).lineHeight) * 2 + 1, 'goal wrap');
+      if (id === 'since') check(r.height <= parseFloat(getComputedStyle(el).fontSize) * 1.6 + 12, 'since wrap');
     }
   }
   check(document.querySelectorAll('#goal').length === 1 && boxes.goal, 'one goal');

@@ -2,6 +2,7 @@
 // The coordinator can check rendered bounds with layout.js in the page.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { words as W } from './text.js';
 const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
 const number = regex => {
   const match = css.match(regex);
@@ -30,11 +31,35 @@ export function firstLayout(w, h) {
   assert.match(css, /button \{[^}]*min-width: 44px;[^}]*min-height: 44px/);
   assert.ok(slot >= 44 && thumb >= slot && rail >= 44 && link >= 44 && capButton >= 44 && close >= 44);
   if (w === 414) assert.equal(outer, width);
-  // Pan the short strip to each stage. No page scroll is needed.
+  // Use the actual end spacing. Merely clamping to rail width - viewport
+  // leaves the first and last stages at the extreme edges.
+  const narrow = w <= number(/@media \(max-width: (\d+)px\) \{\s*#scroll/);
+  const pad = narrow ? outer / 2 - number(/#scroll::before[^}]*calc\(50% - (\d+)px/) : 0;
+  const range = Math.max(0, width + 2 * pad - outer);
   for (let i = 0; i < 9; i++) {
-    const pan = Math.min(Math.max(0, width - outer), thumb * i);
-    assert.ok(i * thumb >= pan && (i + 1) * thumb <= outer + pan + 0.01);
+    const mid = pad + (i + 0.5) * thumb;
+    const pan = Math.min(range, Math.max(0, mid - outer / 2));
+    if (narrow) assert.ok(Math.abs(mid - pan - outer / 2) < 0.01);
+    assert.ok(mid - thumb / 2 >= pan && mid + thumb / 2 <= outer + pan + 0.01);
   }
+  const size = (v, min, max) => Math.max(min, Math.min(max, w * v / 100));
+  const goal = narrow ? 12 : size(3.3, 13, 17), meter = narrow ? 12 : size(2.9, 13, 17);
+  const available = outer - size(18, 65, 116) - 48 - 4;
+  const height = goal * 1.12 * (w <= 414 ? 2 : 1) + meter * 1.24;
+  assert.ok(height <= cap - 1 && available >= 190, 'fixed goal row');
+  // Unkerned Georgia Bold advances with the CSS tracking applied,
+  // measured from this Mac's font. Times New Roman Bold was narrower.
+  if (w === 320 || w === 414) {
+    assert.deepEqual(W.stageNames, ['Moon','Bird','Bite','Lamp','Call','Street','Answer','Towns','Night']);
+    const labels = w === 320 ? [34.6,26.3,23.8,34.3,22.8,35.5,41.4,39.1,32.7] :
+      [35.5,27,24.3,35.1,23.4,36.4,42.1,40.1,33.5];
+    assert.match(css, /#rail button span:first-child \{ margin-inline: -2px;/);
+    assert.ok(Math.max(...labels) + 1 < thumb, 'widest stage label');
+    assert.ok((narrow ? 61.5 : 70.1) + 2 <= size(18, 65, 116), 'current stage in header');
+  }
+  assert.ok(6 * 48 + 5 * 2 <= w * .96, 'six school rigs');
+  assert.ok(5 * 44 + 4 * 3 <= (w < 360 ? w - 88 : w * .67), 'five pupils');
+
   for (const [top, bottom] of [[8, 8], ...(h > 650 ? [[47, 34]] : [])]) {
     const stage = h - top - bottom - cap;
     const room = stage - rail - link - reset;
@@ -46,5 +71,5 @@ export function firstLayout(w, h) {
       Math.min(0.785 * room, room - 98), room - 35];
     for (let i = 1; i < rows.length; i++) assert.ok(rows[i] - rows[i-1] >= (i === 3 ? 57 : 44));
   }
-  console.log('PASS CSS budget', w + '×' + h, thumb.toFixed(1) + '×' + rail, 'nine targets, pan', Math.max(0, width - outer));
+  console.log('PASS CSS budget', w + '×' + h, thumb.toFixed(1) + '×' + rail, 'nine targets, pan', range, 'goal width', Math.floor(available));
 }

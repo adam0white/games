@@ -12,7 +12,7 @@ const item = (name, text = '') => {
 };
 const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const fill = (el, fraction) => el.style.setProperty?.('--filled', 360 * fraction + 'deg');
-const sourceKey = link => Object.keys(W.links).find(k => W.links[k] === link.label);
+const sourceKey = link => link.unit ?? Object.keys(W.links).find(k => W.links[k] === link.label);
 export function measure(link) {
   const key = sourceKey(link);
   return (W.linkValue[key === 'drop' ? 'beat' : key] ?? String)(link.value);
@@ -24,7 +24,7 @@ export function edges(job, take, id) {
   const data = summary(take, id);
   return (job.carried?.(data) ?? []).map(link => ({
     ...link, source: data.job, id: data.takeId, target: jobs.find(j => j.id === link.to).job,
-    origin: job.meta.number,
+    origin: job.meta.number, unit: job.linkNames?.get(link.label),
   }));
 }
 
@@ -196,6 +196,13 @@ export function makeThread(get, roster, toggle, playJob) {
     }
     return dirty;
   }
+  function center() {
+    const current = rows.find(r => r.current);
+    if (!current || panel.hidden) return;
+    const slot = cards[current.job - 1].button, scroll = get('scroll');
+    if (slot.offsetWidth && scroll.scrollWidth > scroll.clientWidth)
+      scroll.scrollLeft = rail.offsetLeft + slot.offsetLeft + (slot.offsetWidth - scroll.clientWidth) / 2;
+  }
   function update(v, run, installed, takeFor, state) {
     const { ticket, score, title, motion } = state;
     home = state.home && !ticket && !state.preview;
@@ -206,6 +213,7 @@ export function makeThread(get, roster, toggle, playJob) {
     const old = rows.find(r => r.current)?.job;
     rows = ladder(v, active, installed);
     const visible = state.home || score || title || !inspection.hidden;
+    const opening = panel.hidden && visible;
     panel.hidden = !visible;
     get('progress').hidden = false;
     panel.dataset.motion = get('progress').dataset.motion = motion;
@@ -216,8 +224,17 @@ export function makeThread(get, roster, toggle, playJob) {
       set(get('keep'), keep);
       set(get('lose'), lose);
     }
-    set(get('meter'), W.meter(compact(v.echoes), v.perSecond < 1000 ? v.perSecond.toFixed(1) : compact(v.perSecond),
-      run.unlocked.includes('stars') ? v.stars : null));
+    const amounts = [compact(v.echoes), v.perSecond < 1000 ? v.perSecond.toFixed(1) : compact(v.perSecond),
+      run.unlocked.includes('stars') ? v.stars : null];
+    const meter = get('meter');
+    const amountLabel = W.meter(...amounts);
+    if (meter.dataset.value !== amountLabel || meter.dataset.width !== String(meter.clientWidth)) {
+      meter.dataset.width = String(meter.clientWidth);
+      meter.dataset.value = amountLabel;
+      set(meter, amountLabel);
+      meter.setAttribute('aria-label', amountLabel);
+      if (meter.scrollWidth > meter.clientWidth) set(meter, W.shortRate(...amounts));
+    }
     set(get('goal'), next.line);
     fill(get('goal'), next.fraction);
     set(get('threadButton'), W.thread + '\n' + W.stageButton(active, W.stageNames[active - 1]));
@@ -237,11 +254,10 @@ export function makeThread(get, roster, toggle, playJob) {
       if (inspection.hidden) {
         selected = run.job;
         choose(score ? run.job : active, !score && !state.home);
-        const slot = cards[active - 1].button;
-        if (visible && slot.offsetWidth)
-          get('scroll').scrollLeft = Math.max(0, slot.offsetLeft - get('scroll').clientWidth / 2 + slot.offsetWidth / 2);
+
       }
     }
+    if (opening || old !== active || state.newScreen) center();
     if (state.newScreen) {
       report = score ? state.effect : '';
       if (report) changedAt = at;
@@ -302,7 +318,7 @@ export function makeThread(get, roster, toggle, playJob) {
     }
   }
   return {
-    update, pulse, draw,
+    update, pulse, draw, center,
     advance() { at++; draw(); },
     close() { clip = null; inspection.hidden = true; choose(rows.find(row => row.current)?.job ?? selected); },
     read(n) { return tapes.get(n)?.connections[0]; },
