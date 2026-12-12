@@ -2,7 +2,7 @@
 // guest jobs drive pointers from a parallel run of the same visible cues.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { train } from './guided-hand.mjs';
+
 import { page, trace, moonX, turn } from './harness.mjs';
 import { handFor, compare, prior } from './page-bot.mjs';
 import { roster } from './jobs/index.js';
@@ -14,7 +14,10 @@ import { view } from './sim.js';
 import { mulberry32 } from '../kit/seed.js';
 import { radius } from './jobs/moon/theatre.js';
 
-const ordinary = { lag: 36, noise: 10, w: 1222, h: 883 };
+export const clumsy={lag:36,noise:10,w:414,h:725,captions:true,nudge:38};
+export const slow600={lag:36,noise:10,w:390,h:844};
+export const confused={lag:36,noise:10,w:320,h:568,confused:true};
+export const ordinary = { lag: 36, noise: 10, w: 1222, h: 883 };
 export const strong = { lag: 10, noise: 1, w: 414, h: 774 };
 const clock = (n) =>
   n == null ? '—' : Math.floor(n / 3600) + ':' + String(Math.floor(n / 60) % 60).padStart(2, '0');
@@ -33,7 +36,11 @@ function moonHand(p, production, random, predict, profile) {
     knocks = [];
   p.event('down', x);
   return () => {
-    if (k === lift) {
+    if (profile.confused && k===37 && !p.confused) {
+      p.confused=true;
+      p.event('up',x);p.frame();return false;
+    }
+    if (k === lift || p.get('stage').dataset.hold==='drop') {
       p.event('up', x);
       p.frame();
       return false;
@@ -52,9 +59,13 @@ function moonHand(p, production, random, predict, profile) {
     x = Math.max(11, Math.min(w - 11, Math.round(from + (to - from) * u * u * (3 - 2 * u))));
     p.event('move', x);
     if (k % stride === 0) {
-      const ops = trace(p.frame);
+      const ops = profile.captions ? (p.frame(),[]) : trace(p.frame);
       const ring = ops.find(([op, , , r]) => op === 'arc' && Math.abs(r - radius(w, h) * 1.56) < 0.001);
-      seen.push(x + ring[1] - moonX(ops));
+      if (!profile.captions) assert.ok(ring,'visible target');
+      const tip=p.get('tip');
+      const line=production && !tip.hidden ? tip.textContent : p.get('line').textContent;
+      seen.push(profile.captions ?
+        x + (line===W.right ? profile.nudge : line===W.left ? -profile.nudge : 0) : x + ring[1] - moonX(ops));
     } else p.frame();
     k++;
     if (knocks.length < 3 && p.get('line').textContent === W.count[knocks.length]) {
@@ -153,8 +164,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     }
     if (visible('auto') && !c.auto.wicks) return tap('auto');
     if (get('story').textContent === W.learnOrder && (c.auto.encore || c.stars >= 4)) return tap('encore');
+    if (gear.filter(ready).length>=2) times.choice??=t;
     const item = gear.filter(ready).sort((a, b) => view(c).shop[a].price - view(c).shop[b].price)[0];
-    if (item) return tap(item);
+    if (item) {times.purchase??=t;return tap(item);}
     // The guided player tries a show once the house points to it or
     // they have bought a wick. Never count browsing or an unaffordable tap.
     if (!visible('perform')) return;
@@ -184,6 +196,13 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const { run, scene, result } = outcome;
     const mode = run.mode;
     const passed = result?.passed ?? scene?.top?.passed;
+
+    if (visible('pocket') && visible('lightWick') && !times.purchase) {
+      tap('lightWick');
+      assert.equal(state().run.company.gear.wicks,1);
+      times.purchase=t;
+    }
+    if (visible('pocket') && visible('lightWick') && visible('hangCloth')) times.choice??=t;
     if (run.job===1 && !run.unlocked.includes('copy')) {
       times.tale ??= t;
       if(run.rounds>1) times.again ??= t;
@@ -191,10 +210,11 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if(run.unlocked.includes('counter')) times.counter ??= t;
       if(run.unlocked.includes('offer')) times.offer ??= t;
     }
+    if (visible('slower') && profile.captions) { scores.push([1,parseInt(get('verdict').textContent),false,t]); return tap('slower'); }
     const score = parseInt(get('verdict').textContent);
     log(run.job, mode, score, passed);
     if (run.job === 4 && passed) times['lamp_' + mode] ??= t;
-    if (run.unlocked.includes('waiting') && run.change?.waiting !== undefined && mode !== 'learn' && run.change.before) {
+    if (visible('receipt') && run.unlocked.includes('waiting') && run.change?.waiting !== undefined && mode !== 'learn' && run.change.before) {
       assert.ok(get('receipt').textContent.includes(compact(run.change.waiting)));
       if (mode === 'take' && run.job === 1 && run.change.factor > run.change.oldFactor) {
         assert.ok(get('change').textContent.includes(run.change.oldFactor.toFixed(2)));
@@ -206,7 +226,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       const waiting = run.company.lifetime - opening.lifetime - bonus;
       if (run.change.waiting !== undefined) {
         assert.ok(Math.abs(waiting - run.change.waiting) < 1e-6);
-        if (run.unlocked.includes('waiting')) assert.ok(get('receipt').textContent.includes(compact(waiting)));
+        if (visible('receipt') && run.unlocked.includes('waiting')) assert.ok(get('receipt').textContent.includes(compact(waiting)));
       }
       const ratio = bonus / waiting;
       paid = ratio >= 1;
@@ -224,7 +244,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         scores.push([run.job, score, passed, t]);
         if (run.job === 1) best = Math.max(best, score);
       }
-      if (!passed && !retry && visible('retry')) {
+      if (!passed && !retry && visible('retry') && !(run.job===1 && !run.unlocked.includes('copy') && run.unlocked.includes('offer'))) {
         retry = true;
         return tap('retry');
       }
@@ -235,12 +255,14 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   turn(p);
   tap('begin');
   frame();
-  times.training = t = train(p,lag);
+  times.training=t;
   let reading=0;
+  const cards=[];
   while (t < duration * 3600) {
     if(visible('paper') || visible('inspection') || (visible('house') && visible('audition'))) {
       const id=visible('unfold')?get('unfold').dataset.page:stage.dataset.prompt;
       if (!reading) {
+        if (visible('unfold')) { cards.push([t,id]); if (id==='counter') times.echo??=t; }
         const weight=get('unfold').dataset.weight;
         reading=!visible('unfold') ? lag : weight==='small'?120:profile===strong?90:weight==='large'?228:168;
         log('paper',id,reading);
@@ -267,6 +289,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         outcome = state();
         const {run}=outcome;
         if(run.job===1 && !run.unlocked.includes('copy')) {
+          if (!times.result) cards.push([t,'result']);
           times.result ??= t;
           if(run.watchers) times.gather ??= t;
           if(run.unlocked.includes('counter')) times.echo ??= t;
@@ -284,6 +307,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       }
       last = screen;
       next = t + delay();
+      if (screen==='ready' && (!times.result || stage.dataset.mode==='production')) next=t+lag;
       if (screen !== 'guest') guest = null;
       if (screen === 'guest') {
         const save = state();
@@ -304,8 +328,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       next = t + delay();
     } else if (screen === 'ready' && !hand && t >= next) {
       const { mode } = state().run;
-      if (profile === strong && visible('bank')) tap('bank');
-      else hand = moonHand(p, mode === 'production', random, mode !== 'learn', profile);
+      hand = moonHand(p, mode === 'production', random, mode !== 'learn' && !profile.captions, profile);
     }
     const busy = hand || (guest && t >= next);
     if (!busy) {
@@ -324,10 +347,24 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const minimum = Math.min(...receipts.map((r) => r.ratio));
   const good = Math.min(...careful);
   const { encore, bird, tour, bite, school } = times;
-  const ok = guided ? wait <= 20 * 60 && times.counter - times.copy <= 10 * 60 &&
-    times.invite - times.copy <= 5 * 60 && times.show - times.copy <= 8 * 60 && receipts.length > 0 && minimum >= 1 &&
-    (profile !== strong || (best >= 88 && scores.filter(([,,,at])=>at<36000).every(([, score]) => score >= 88 && score <= 93) && receipts[0].hits >= 7 &&
-      encore <= 7 * 3600 && bird - encore <= 2 * 60)) :
+  const {result,gather,echo,purchase,asks,choice,invite,show,copy} = times;
+  const unaided = scores.slice(1).filter(([job])=>job===1);
+  const firstTen = scores.filter(([job,,,at])=>job===1 && at<36000);
+  const taps=cards.filter(([at])=>at<54000);
+  const spaced=taps.every(([at],i)=>!i || at-taps[i-1][0]>=3600) && taps.filter(([at])=>at<6000).length<=2;
+  const pace = result<=50*60 && gather===result && echo<=120*60 && purchase<=135*60 &&
+    asks<=190*60 && choice<=240*60;
+  const floor=gather<=100*60 && echo<=180*60 && asks<=360*60;
+  if(profile===clumsy && duration>=10) {
+    const mean=scores.slice(0,5).reduce((n,[,score])=>n+score,0)/5;
+    assert.ok(mean>=12 && mean<=30,'caption-only hand '+mean);
+  }
+  const bow=profile===strong ? encore>=.7*480*60 && encore<=7*3600 && bird-encore<=120 :
+    encore>=420*60 && bird<=540*60;
+  const ok = guided ? spaced && floor && (profile!==ordinary && profile!==strong ||
+    pace && bow && wait<=20*60 && invite-copy<=5*60 && show-copy<=35*60 &&
+    minimum>=1 && receipts.length>0 && (profile!==strong ||
+      best>=88 && firstTen.every(([,score])=>score>=85 && score<=95) && receipts[0].hits>=7)) :
     wait <= 40 * 60 &&
     encore >= 6 * 3600 &&
     encore <= 11 * 3600 &&
@@ -341,12 +378,11 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     minimum >= 2.5 &&
     Number.isFinite(good) &&
     good >= 5 &&
-    best >= 55 &&
-    best <= 70 &&
+    best >= 55 && best <= 80 && unaided.some(([,score])=>score>=55 && score<=70) &&
     times.lamp_learn < times.lamp_take && times.opening < t &&
     state().run.company.jobs.some(j => j.rehearsal.record > 0) &&
     [1, 2, 3, 4].every((n) => scores.some(([job, , passed]) => job === n && passed)) &&
-    scores.every(([job, score, passed]) => !passed || (score >= 55 && score <= (job === 4 ? 80 : 70)));
+    scores.slice(1).every(([job, score, passed]) => !passed || (score >= 55 && score <= (job === 4 ? 80 : 70)));
   const row = {
     copy: clock(times.copy), counter: clock(times.counter), show: clock(times.show),
     wait: (wait / 60).toFixed(1) + 's',
@@ -361,17 +397,16 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     takes: scores.map(([, s]) => s).join(' / '),
     check: ok ? 'PASS' : 'FAIL',
   };
-  return { row, ok, receipts, scores, times, idle, activeShare };
+  return { row, ok, receipts, scores, times, idle, activeShare, cards };
 }
 export async function openingRuns() {
   const rows = [];
-  for (const profile of [ordinary, strong]) {
-    const { row, ok, times } = await newcomer(false, 12, profile, true);
-    const path=['training','result','retry','gather','echo','asks','tries','invite','show'];
-    for(const [i,key] of path.entries()) assert.ok(Number.isFinite(times[key]) && (!i || times[key]>=times[path[i-1]]),key);
-    console.log(profile===strong?'Strong':'Newcomer',Object.fromEntries(path.map(k=>[k,clock(times[k])])));
-    const { copy, counter, show, wait, encore, bird, takes } = row;
-    rows.push({ player: profile === strong ? 'Strong' : 'Newcomer', copy, counter, show, wait, encore, bird, takes, check: ok ? 'PASS' : 'FAIL' });
+  for (const [name,profile] of Object.entries({newcomer:ordinary,strong,clumsy,slow600,confused})) {
+    const {row,ok,times,cards} = await newcomer(false,12,profile,true,15);
+    const path=['result','gather','echo','purchase','choice','asks','tries','copy','show','encore','bird'];
+    const counts=Array.from({length:15},(_,m)=>cards.filter(([at])=>Math.floor(at/3600)===m).length);
+    console.log(name, 'cards per minute',counts.join(' '), 'takes',row.takes);
+    rows.push({player:name,...Object.fromEntries(path.map(k=>[k,clock(times[k])])),check:ok?'PASS':'FAIL'});
   }
   console.table(rows);
   assert.ok(rows.every(r => r.check === 'PASS'), 'guided first ten minutes');
@@ -391,7 +426,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.8.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.9.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

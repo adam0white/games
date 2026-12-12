@@ -61,7 +61,7 @@ function playPassage(p, requireQuote) {
       const match = p.get('part').textContent.match(/\+(\d+) echoes · Next ~\+(\d+)/);
       if (match && +match[2] > 0) maximum = Math.max(+match[1], maximum);
     }
-    if (!p.get('card').hidden || !p.get('bank').hidden) break;
+    if (!p.get('card').hidden || (!p.get('bank').hidden && !p.get('bank').disabled)) break;
   }
   if (requireQuote) assert.ok(maximum > 100, 'live bank grows before the first stop');
 }
@@ -161,7 +161,8 @@ function playPassage(p, requireQuote) {
   previous.store.delete(file);
   const broken = await load(previous.store);
   through(broken); broken.click('begin'); through(broken);
-  assert.equal(broken.state().run.mode,'learn');
+  assert.equal(broken.state().run.mode,'take');
+  assert.equal(broken.state().scene.set.tale,1);
   console.log('PASS one recording write, quota failure, prior index retained, missing recording recovery');
 }
 {

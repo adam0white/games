@@ -32,7 +32,7 @@ export function waiting(run,v,installed,simple) {
     ['thread',true],
     ['production',true],
     ['flow',run.counted>=19],
-    ['wick',has('flow') && v.shop.wicks.max],
+    ['wick',has('counter')],
     ['forecast',(!v.kitchen || has('bought')) && (v.flags.forecast || v.forecasts.encore.canReset)],
     [grant,grant && (next!==4 || has('pupils'))],
     ['pupils',v.schools],
@@ -44,7 +44,7 @@ export function waiting(run,v,installed,simple) {
     ['open',v.schools && v.jobs.some(j=>j.rehearsal.forecast.canReset)],
     ['retake',true],
     ['hard',run.job===1 && has('flow') && mastered(v)],
-    ['cloth',!simple && has('bought') && v.shop.cloth.max],
+    ['cloth',has('bought') && v.shop.cloth.max],
     ['seats',has('cloth') && v.shop.seats.max],
     ['factor',!simple && has('flow') && run.shows && job.attempts>1],
     ['reels',has('factor') && job.takes.length>1],
@@ -55,7 +55,6 @@ export function waiting(run,v,installed,simple) {
 export function incidental(run) {
   const seen = k=>run.unlocked.includes(k);
   const guest=nextGuest(run);
-  if (guest && visitors(run)<8) return guest;
   for (const [n,id] of [[3,'longWick'],[6,'sharp'],[11,'wide']])
     if (run.counted>=n && !seen(id)) return id;
   return guest;
@@ -89,8 +88,8 @@ export function migrate(run,s,scene) {
   if (s.jobs.some(j=>j.rehearsal.record)) add('opening');
   if (seen('flow') && mastered(s)) add('hard');
   if (s.completed>=7) add('ending');
-  for (let n=1;n<=Math.min(8,Math.max(run.watchers||0,seen('copy')?8:0));n++) add('face'+n);
-  if (seen('copy')) add('groups');
+  for (let n=1;n<=Math.min(8,run.watchers||0);n++) add('face'+n);
+  if (run.watchers>=12) add('groups');
   if (s.encores) add('crowd');
   for(const [n,id] of [[3,'longWick'],[6,'sharp'],[11,'wide']]) if(run.counted>=n) add(id);
   for(const id of met) if(Object.hasOwn(cards,id)||id==='bought') add(id);

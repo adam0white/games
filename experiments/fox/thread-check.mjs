@@ -59,7 +59,8 @@ function singleGoal(p) {
 }
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 assert.equal(html.match(/id="goal"/g).length, 1);
-assert.doesNotMatch(html, /id="skip"|on(click|touch|pointer)\w*=/);
+assert.match(html, /id="skip" hidden/);
+assert.doesNotMatch(html, /on(click|touch|pointer)\w*=/);
 for (const size of sizes) firstLayout(...size);
 {
   // Supply measured CSS boxes to the host. The DOM double has no layout.
@@ -121,8 +122,8 @@ for (const hand of [early, late]) {
   assert.equal(cards.length, 3);
   assert.equal(cards.filter(el => el.getAttribute('aria-current') === 'step').length, 1);
   assert.equal(cards[0].dataset.done, 'yes');
-  assert.match(cards[1].getAttribute('aria-label'),/Bird · 12 at the window/);
-  assert.match(cards[2].getAttribute('aria-label'),/Bite · 60/);
+  assert.match(cards[1].getAttribute('aria-label'),/Bird at the window · 12 watching/);
+  assert.match(cards[2].getAttribute('aria-label'),/Bite in the hall · 60/);
   const facts = summary(hand);
   const expected = [
     ['Your wobble becomes the bird’s breeze', Math.min(1, hand.style.amplitude)],
@@ -384,7 +385,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected, 127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.8.0');
+    assert.equal(resumed.company.version, '0.9.0');
   } finally {
     Date.now = clock;
   }

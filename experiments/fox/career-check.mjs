@@ -96,12 +96,18 @@ try {
     assert.ok(quality >= .69*target && quality <= .72*target);
     delete j.student;
   }
-  assert.deepEqual(migrated, { ...old.run.company, version: '0.8.0' });
-  for (const k of ['roles','library','job','mode','screen','assignments']) assert.deepEqual(current.run[k], old.run[k]);
-  assert.deepEqual(current.scene.path, old.scene.path);
-  p.click('settings');
-  p.click('leave'); through(p);
-  console.log('PASS real 0.4.0 production → 0.8.0, house drawn before Continue, stage, three libraries, path and echoes');
+  assert.equal(current.run.screen,'house');
+  assert.equal(current.scene,null);
+  assert.ok(migrated.echoes>=old.run.company.echoes);
+  assert.equal(migrated.lifetime-old.run.company.lifetime,current.run.change.burst);
+  assert.ok(migrated.jobs[0].rehearsal.points>=old.run.company.jobs[0].rehearsal.points);
+  for (const k of ['roles','library','job','mode','assignments']) assert.deepEqual(current.run[k], old.run[k]);
+  for (const k of ['completed','job','schools','encores','tours','gear','applause','bookings'])
+    assert.deepEqual(migrated[k],old.run.company[k]);
+  for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
+  p=await begin(current);
+  assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
+  console.log('PASS real 0.4.0 production → 0.9.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;

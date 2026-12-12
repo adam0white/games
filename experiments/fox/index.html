@@ -17,6 +17,7 @@
           <small id="place"></small>
           <h1><span id="lead"></span> <em id="last"></em></h1>
         </div>
+        <div id="earlyReturn" role="status" hidden></div>
         <div id="start">
           <button type="button" class="primary" id="begin"></button>
           <button type="button" id="fresh" hidden></button>
@@ -66,7 +67,18 @@
       <div id="inheritance" hidden></div>
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
       <output id="change" hidden></output>
-      <button id="bank" hidden></button>
+      <div id="setBar" hidden><span id="remaining"></span><button id="bank" hidden></button></div>
+      <output id="flourish" hidden></output>
+      <button id="banner" hidden>
+        <canvas id="medallion" width="300" height="124" aria-hidden="true" hidden></canvas>
+        <span id="bannerText"></span>
+      </button>
+      <button id="skip" hidden></button>
+      <section id="duo" hidden>
+        <div><span id="was"></span><canvas id="oldHand" width="360" height="260"></canvas></div>
+        <div><span id="nowHand"></span><canvas id="newHand" width="360" height="260"></canvas></div>
+        <p id="learned"></p><button id="finishBit" class="primary"></button>
+      </section>
       <section id="house" hidden>
         <div id="story" role="status"></div>
         <div id="props">
@@ -115,6 +127,7 @@
         </div>
         <div id="foot">
           <div id="play">
+            <button id="stretch" hidden></button>
             <button id="retake"></button><button id="perform" class="primary"></button>
             <button id="challenge" hidden></button>
             <button id="trick"></button>
@@ -131,6 +144,8 @@
         <div id="scores"></div>
         <p id="advice"></p>
         <p id="receipt" role="status" hidden></p>
+        <div id="pocket" hidden><button id="lightWick"></button><button id="hangCloth" hidden></button></div>
+        <button id="slower" hidden></button>
         <nav>
           <button id="retry"></button>
           <button id="homeNow" hidden></button>
@@ -166,6 +181,7 @@
         <b id="ends"></b><span id="cue"></span>
       </div>
       <button type="button" id="spot" hidden></button>
+      <button id="skipSpot" hidden></button>
       <canvas id="guideHand" aria-hidden="true" hidden></canvas>
     </div>
     <dialog id="sheet" aria-labelledby="options">

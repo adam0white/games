@@ -3,7 +3,7 @@
 // in the receipt before deciding to repeat a show.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { train } from './guided-hand.mjs';
+
 import { radius } from './jobs/moon/theatre.js';
 import { page, trace, turn } from './harness.mjs';
 import { words as W } from './text.js';
@@ -24,7 +24,7 @@ export function compare(company, job = moon, n = 1, inherit = {}) {
   });
   for (let t = 0; !sim.done() && t < 19000; t++) sim.step(job.bots.careful(sim));
   const { seconds, creditedSeconds, streak, banked, passed } = sim.result();
-  assert.ok(sim.done() && passed && seconds >= 120 && seconds <= 180);
+  assert.ok(sim.done() && passed && seconds >= (job.meta.number===1?40:120) && seconds <= (job.meta.number===1?90:180));
   const idle = step(structuredClone(company), seconds),
     live = step(structuredClone(company), seconds);
   assert.ok(
@@ -134,6 +134,8 @@ export async function play(w, h, verbose) {
     if (lastSave === store.get(key) || !get('paper').hidden) return;
     lastSave = store.get(key);
     const save = state();
+    order ||= save.run.unlocked.includes('order');
+    schooled ||= save.run.unlocked.includes('school');
     if (!save.run.unlocked.includes('thread')) {
       assert.ok(get('progress').hidden && get('thread').hidden);
       for (const k of save.run.unlocked) times[k] ??= clock();
@@ -143,7 +145,7 @@ export async function play(w, h, verbose) {
       assert.ok(get('progress').hidden);
     } else assert.ok(!get('progress').hidden && get('goal').textContent.startsWith('Next · '));
     if (!get('card').hidden && ['production', 'take'].includes(save.run.mode)) {
-      assert.ok(!get('thread').hidden, 'result keeps the thread');
+      assert.ok(!get('threadButton').hidden, 'result keeps the thread control');
       assert.equal(get('connection').dataset.report, 'yes');
       assert.doesNotMatch(get('connection').textContent, /^$|undefined|NaN/);
     }
@@ -265,7 +267,7 @@ export async function play(w, h, verbose) {
   turn({get});
   click('begin');
   frame();
-  t=train({get,event,frame},10);
+  t=0;
   while (t < 30 * 3600) {
     if (visible('paper') || visible('inspection') || (visible('house') && visible('audition'))) {
       const k=visible('unfold') ? get('unfold').dataset.page : stage.dataset.prompt;
@@ -394,8 +396,8 @@ export async function play(w, h, verbose) {
   const must = [
     'knock',
     'counter',
-    'copy',
     'wick',
+    'copy',
     'bought',
     'forecast',
     'encore',
@@ -424,7 +426,8 @@ export async function play(w, h, verbose) {
     resumed.state().run.company.jobs[0].rehearsal.record,
     checkpoint.run.company.jobs[0].rehearsal.record
   );
-  assert.deepEqual(resumed.state().scene?.path, checkpoint.scene?.path);
+  if (checkpoint.run.mode==='production' && checkpoint.scene) assert.equal(resumed.state().run.screen,'house');
+  else assert.deepEqual(resumed.state().scene?.path, checkpoint.scene?.path);
   return { times, state: checkpoint, longest: longest / 60, share, ratios };
 }
 

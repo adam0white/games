@@ -103,7 +103,8 @@ export function makeThread(get, roster, toggle, playJob) {
   set(get('resume'), W.close);
   get('threadButton').addEventListener('click', () => {
     get('threadButton').blur();
-    if (get('theatre')?.inert || !inspection.hidden || get('progress').hidden) return;
+    if (get('theatre')?.inert || get('progress').hidden) return;
+    if (!inspection.hidden) return toggle(false);
     toggle(true);
     inspect();
   });
@@ -282,7 +283,7 @@ export function makeThread(get, roster, toggle, playJob) {
     firstVisit=!inspection.hidden && !run.unlocked.includes('production');
     get('progress').hidden = firstVisit;
     panel.dataset.motion = get('progress').dataset.motion = motion;
-    get('threadButton').disabled = !inspection.hidden || !!run.firstDrop && !title;
+    get('threadButton').disabled = !!run.firstDrop && !title;
     const reset = ticket || (visible && !v.kitchen && run.unlocked.includes(({encore:'forecast',tour:'tourChoice',school:'class',open:'open'})[next.reset]) ? next.reset : '');
     get('resetInfo').hidden = !reset;
     if (reset) {
@@ -295,7 +296,7 @@ export function makeThread(get, roster, toggle, playJob) {
     const meter = get('meter');
     meter.hidden = (state.small && score && run.fold?.id!=='flow') || !v.completed || (!run.unlocked.includes('counter') && !title);
     const flow = run.unlocked.includes('flow');
-    const amountLabel = flow ? W.meter(...amounts) : W.smallEcho(run.counted ?? Math.floor(v.echoes));
+    const amountLabel = flow ? W.meter(...amounts) : W.smallEcho(Math.floor(v.echoes));
     if (meter.dataset.value !== amountLabel || meter.dataset.width !== String(meter.clientWidth)) {
       meter.dataset.width = String(meter.clientWidth);
       meter.dataset.value = amountLabel;
@@ -317,7 +318,7 @@ export function makeThread(get, roster, toggle, playJob) {
       button.dataset.done = row.done ? 'yes' : '';
       button.dataset.ready = row.open ? 'yes' : '';
       button.setAttribute('aria-current', row.current ? 'step' : 'false');
-      if (j.take) row.rule = W.taught(W.helpers[i], j.take.id,
+      if (j.take) row.rule = W.taught(W.helpers[i], !i && run.tellings?.[j.take.id] || j.take.id,
         i ? Math.round(j.take.quality * 100) : moonScore(j.take.parts));
       button.setAttribute('aria-label', W.caption([row.title, row.rule]));
       ring.hidden = row.done;

@@ -17,7 +17,6 @@ export function sets(seed = 12, n = 1, venue = 'kitchen', hard = false) {
   if (hard) return { ...sets(seed, n, venue), hard: true, motion: 'backwash', crossing: 'switchback',
     cue: 'offbeat', gap: 55, wind: (venue === 'square' ? 1.13 : 1) * 1.12 };
   const kind = n >= 25 ? 2 : n >= 6 ? 1 : 0;
-  const rng = mulberry32(seed ^ Math.imul(n, 397));
   return {
     seed,
     n,
@@ -25,26 +24,62 @@ export function sets(seed = 12, n = 1, venue = 'kitchen', hard = false) {
     motion: ['slide', 'sway', 'backwash'][kind],
     crossing: ['near', 'long', 'switchback'][kind],
     cue: ['single', 'double', 'offbeat'][kind],
-    passages: 5 + kind + Math.floor(2 * rng()),
+    passages: 3,
     width: venue === 'loft' ? 0.76 : 1,
     wind: venue === 'square' ? 1.13 : 1,
     gap: Math.round(toward(109, 59, grade(n - 1, 12))),
   };
 }
+function validRoute(spec,seed) {
+  const now=sets(seed,spec.n,spec.venue,spec.hard);
+  const old={...now,passages:5+(spec.n>=25?2:spec.n>=6?1:0)+
+    Math.floor(2*mulberry32(seed ^ Math.imul(spec.n,397))())};
+  return sameRecording(spec,now) || sameRecording(spec,old);
+}
 function scene(spec, i, pace, seed, copy = false, repeatAnchor = -1) {
   const set = script(2, pace, seed, copy, repeatAnchor);
+  // Preserve the seven wind anchors on every telling. Old tapes without
+  // a telling number still reconstruct their original 25-second wind.
+  if (spec?.tale) {
+    if (!Number.isSafeInteger(spec.tale) || spec.tale < 1) throw Error('Bad telling');
+    const opening = spec.tale === 1;
+    const gentle = pace === 'gentler';
+    const beat = (gentle ? 72 : 60) - (spec.tale % 3 === 2 ? 9 : spec.tale % 3 === 0 ? 5 : 0);
+    const starts = opening ? [4, 9, 14, 19, 24, 29, 34] :
+      spec.tale % 2 ? [.5,3,5.6,8,10.3,12.8,15] : [.6,3,5.4,8.3,10,12.6,14.7];
+    set.tale = spec.tale;
+    set.first = (opening ? 39 : 17) * 60;
+    set.knocks = [set.first,set.first+beat,set.first+2*beat];
+    set.third = set.knocks[2];
+    for (const [k,g] of set.gusts.entries()) {
+      g.at = Math.round(starts[k]*60);
+      g.rise = opening && k<2 ? 99 : gentle ? 66 : 51;
+      g.peak = g.at + g.rise;
+      g.size *= (opening && k<2 ? .68 : 1) * (spec.tale%2 ? 1 : -1);
+      if (k===6) g.fade = g.fall = Infinity;
+      else {
+        g.fall = Math.round(starts[k+1]*60) + 12;
+        g.fade = Math.max(g.peak+23,g.fall-49);
+      }
+    }
+    set.anchors = [0,...set.gusts.map(g=>g.at),...set.knocks];
+    return set;
+  }
   if (!spec?.motion) return set;
   set.route = spec;
   const rng = mulberry32((spec.seed + spec.n * 47) ^ Math.imul(i + 1, 817));
   const trick = spec.motion === 'trick';
   const beat = trick ? 48 : spec.cue === 'offbeat' ? 44 + (i % 3) * 8 : set.knocks[1] - set.first;
-  set.first = trick ? 1104 : set.first;
+  set.first = trick ? 1104 : spec.passages===3 ? 1392 : set.first;
   set.knocks = [set.first, set.first + beat, set.first + beat * 2];
   set.third = set.knocks[2];
   let last = 0;
   for (const [k, g] of set.gusts.entries()) {
     const double = spec.cue !== 'single' && (k === 4 || (k === 2 && i % 2));
-    const gap = double ? 38 : spec.gap + (pace === 'gentler' ? 16 : 0);
+    // On the short tour the turn must be visible before a 600 ms
+    // reaction. Keep the double cues and the full hard route.
+    const turn = spec.passages===3 && !spec.hard && spec.motion==='backwash';
+    const gap = double ? 38 : Math.max(turn ? 80 : 0,spec.gap) + (pace === 'gentler' ? 16 : 0);
     const at = trick
       ? [45, 201, 350, 521, 630, 793, 955][k]
       : [60, 254, 469, 684, 845, 1060, 1270][k] + Math.round((rng() - 0.5) * 26);
@@ -61,7 +96,7 @@ function scene(spec, i, pace, seed, copy = false, repeatAnchor = -1) {
     const distance =
       spec.crossing === 'near' ? 0.96 : spec.crossing === 'long' ? 1.66 : k % 3 === 1 ? 0.58 : 2.03;
     g.window = distance * spec.width * ((i + k) % 2 ? 1 : -1) * (0.78 + 0.22 * rng());
-    g.sway = spec.motion === 'sway' ? 0.35 : spec.motion === 'backwash' ? -0.65 * Math.sign(g.window) : 0;
+    g.sway = spec.motion === 'sway' ? 0.35 : spec.motion === 'backwash' ? (turn ? -.36 : -.65) * Math.sign(g.window) : 0;
   }
   set.anchors = [0, ...set.gusts.map((g) => g.at), ...set.knocks];
   return set;
@@ -147,7 +182,14 @@ export function replay(t, changed = t.set.spec, { original = false, motor } = {}
     if (!motor) return sample(set, k, p[2]);
     const prior = timed.path[Math.max(0, k - motor.lag)];
     const lean = (motor.style[0] ?? 0) - src.wobble.bias;
-    return sample(set, k, prior[2] + 7 * motor.offset(k) + lean);
+    const pose=sample(set,k,prior[2]+7*motor.offset(k)+lean);
+    const bit=motor.stretch;
+    if (!bit) return pose;
+    const i=k-bit.start;
+    if (i<0 || i>=bit.hand.length) return pose;
+    const mix=.8*Math.min(1,i/12,(bit.hand.length-i)/9);
+    const corrected=sample(set,k,pose[2]*(1-mix)+bit.hand[i]*mix);
+    return Math.abs(corrected[3])<Math.abs(pose[3]) ? corrected : pose;
   });
   if (motor) for (let i = 0; i < motor.lag; i++) path.push(sample(set, path.length, path.at(-1)[2]));
   const g = { phase: 'handoff', step: 2, set, current: src, copy: record(set, path), t: 0, path: src.path };
@@ -174,7 +216,7 @@ export function create({
   const prod = mode === 'production',
     trick = mode === 'trick',
     learn = mode === 'learn';
-  const spec = prod ? set || sets(seed, 1) : trick ? { ...sets(seed, 10), motion: 'trick', gap: 67 } : null;
+  const spec = prod ? set || sets(seed, 1) : trick ? { ...sets(seed, 10), motion: 'trick', gap: 67 } : mode==='take' && set?.tale ? set : null;
   const g = L.create(pace, seed);
   if (learn && practice) L.lesson(g, 1, pace);
   let index = 0,
@@ -259,7 +301,7 @@ export function create({
       (prod &&
         (!set ||
           c.index >= spec.passages ||
-          JSON.stringify(spec) !== JSON.stringify(sets(seed, spec.n, spec.venue, spec.hard))))
+          !validRoute(spec,seed)))
     )
       throw Error('Bad scene');
     if (c.top) unpack(c.top);
@@ -371,7 +413,7 @@ export function create({
     // Credit time only on a followed route, up to the third knock. Banking
     // part way through counts only pictures the player has already faced.
     if (prod && g.path.length) credited = credit(bank);
-    if (prod && !bank && ++index < spec.passages && (hits || t.passed)) {
+    if (prod && !bank && ++index < spec.passages) {
       prepare();
       return;
     }
@@ -397,7 +439,7 @@ export function create({
     } else {
       L.tick(g, hand);
       if (g.phase === 'ready' && input.down) L.grip(g, pace);
-      if (spec && g.phase === 'hold') beat();
+      if ((prod || trick) && g.phase === 'hold') beat();
     }
     wasDown = !!input.down;
     g.streak = streak;
@@ -437,6 +479,7 @@ export function create({
     result,
     checkpoint: checkpointData,
     preview,
+    settle() { if (prod && !finished) complete(true); return result(); },
     // A down and up can land between the same two animation frames.
     grip() {
       if (!finished && g.phase === 'ready') {

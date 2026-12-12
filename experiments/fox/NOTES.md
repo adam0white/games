@@ -1,8 +1,99 @@
+# The Fox Ate the Moon · 0.9.0 · 2026-12-12
+
+Adam will judge the feel of the continuous first telling and whether he can recognise the gust he taught Nell. The coordinator owns browser, phone, catalogue, git, CI and release. One GPT-6 builder implemented the round. Two GPT-6 readers advised on testing and the economy without editing. Sources were the coordinator’s fox/PLAN.md, the selected [shadow trial](../intern-shadow/NOTES.md), and fox/reports/review8-astra.md, review8-gemini.md and review8-opus.md. No person has played 0.9.0 here. This record supersedes earlier timings, card instructions and helper formulas.
+
+## First ten minutes
+
+[Page hands](newcomer.mjs) start from clean storage, seed 12, 60 Hz. Times are m:ss rounded down. The first two columns record the first visible result and first face. Echo is the first visible retelling. Buy records a successful purchase. Choice requires two affordable buttons. Offer is Nell asking for the rod. Bow is the actual reset. Bird is entering the new job. The first hold starts after the hand’s reaction delay.
+
+| Hand | Result | Face | Echo | Buy | Offer | Choice | Nell plays | First show | Bow | Bird |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Newcomer | 0:42 | 0:42 | 1:44 | 1:54 | 2:54 | 3:00 | 3:04 | 3:39 | 8:46 | 8:52 |
+| Strong | 0:42 | 0:42 | 1:26 | 1:27 | 2:10 | 1:50 | 2:13 | 2:24 | 5:53 | 5:54 |
+| Clumsy | 0:43 | 0:43 | 1:46 | 1:56 | 2:58 | 3:04 | 3:08 | 3:38 | — | — |
+| slow600 | 0:42 | 0:42 | 1:44 | 1:54 | 2:54 | 3:00 | 3:04 | 3:34 | 8:15 | 8:22 |
+| Confused | 0:43 | 0:43 | 1:43 | 1:53 | 2:52 | 2:56 | 3:00 | 3:37 | 8:08 | 8:13 |
+
+The newcomer uses 1222×883, 600 ms lag and ±10 px error. Strong uses 414×774, 167 ms and ±1 px. I treated “by” as a deadline and measured the strong bow against the eight-minute midpoint (26% early). It was 33% faster than the actual newcomer. slow600 has the newcomer’s hand at 390×844. Confused at 320×568 drops the rod once before the wind, then recovers. Clumsy at 414×725 moves 38 px in the direction named on screen, reacts to knock three, and takes Nan’s offer. Its first five scores were 11, 4, 20, 44 and 36, mean 23. In a separate 45-minute run it hit 2 of 21 pictures in its first show, hit none in its second and earned no live production bonus. Income and purchases carried it to a bow at 28:27 and Bird at 28:32. This hand still struggles with moving windows.
+
+## Reading and input
+
+| Hand | Tap acknowledgments in minutes 1 through 15 |
+| --- | --- |
+| Newcomer | 1 1 0 1 0 0 0 0 1 0 0 0 0 0 0 |
+| Strong | 1 0 1 0 0 1 0 0 0 0 0 0 1 0 0 |
+| Clumsy | 1 1 0 1 0 0 0 0 0 0 0 0 0 0 0 |
+| slow600 | 1 1 0 1 0 0 0 0 1 0 0 0 0 0 0 |
+| Confused | 1 1 1 0 0 0 0 0 1 0 0 0 0 0 0 |
+
+Count the first result and every forced explanation, including at the first bow. Retry, buying, choosing a job and confirming a trade are actions. There is one acknowledgment in the first 100 seconds. The check also compares consecutive timestamps across minute boundaries. With the default setting the newcomer’s four are the result, Red Cap’s echo, Nell taking over and the bow. [Disclosure](disclosure.mjs) reads the controls, accessibility text and canvas labels. It injects premature names to check that the detector fails. The first result measured 8 words for the newcomer, 12 for Clumsy. Across these five hands the largest early result was 20 words.
+
+## Decisions by finding
+
+| Finding | Decision and evidence |
+| --- | --- |
+| Astra and Gemini found nine interruptions before the player could settle into the story. | Put the moon and Begin on the first frame. The five motions share one scored path, from stillness through a soft drift, the stronger gust, Nell’s knocks and the fox. The earlier code separated grips. The new test counts lifts and rejects a sheet inside the hold. The curtains frame the show, Nell watches and reacts to the landing, and reduced motion omits the curtain sweep and nod. |
+| Nan’s story must accompany the moving hand. | Keep captions visible. Offer Nan’s voice through the kit settings, on by default when a local English voice is available and Sound is on. Use only a voice explicitly reported as local. Cancel speech before the knock train and when play stops. [Sound checks](sound-check.mjs) drive all five cues and reject a remote voice. They cannot judge pronunciation, timbre or actual device audio. |
+| Repeats felt identical and gave little guidance. | Keep the seven scored pictures. Reverse the wind, vary the gust spacing and shorten the knocks after the 41-second opening. Scale the old outline between matching cues. Show the ending position and full path with the direction or missed knock. Hold combines steadiness and smoothness. Drop keeps its own mark. A second hand can beat the displayed best. |
+| The minute-eight pile-up buried Bird. | Keep the illustrated book and the three page weights. The score takes the large slot formerly assigned to the fox’s entrance. The 61 small pages leave marks in the scene and short captions. Medium banners last three seconds and open that entry in the book. Separate large acknowledgments by at least 60 seconds of play. For closely paired events use the existing result or an illustrated card in the scene, such as Bird after the bow. The optional Full cards setting expands explanations at rests. Only new gestures get a demonstration. |
+| Opus found no way forward for a weak hand. | Give Red Cap a seat on telling one, a retelling on three and Nell’s offer on five. A high score brings more listeners and extra retellings. Require actual movement to hand Nell an example. A zero cannot serve as her example. After three consecutive misses Nan offers Gentler once. Settings remain available on the title and results. [Guided hand](guided-hand.mjs) checks the offer and reversal. |
+| Purchases were late, the counter froze at 19 and visitors hid gifts. | Red Cap repeats the beat and the player’s own release offset. Offer a wick on that result. Starter wicks cost 1, 2, 5 and cloth costs 1, 3, 8. A lantern lights for each of the first eight echoes. Spend the actual balance. Use lifetime earnings only for milestones. Apply gifts immediately at 3, 6 and 11 and give them priority. At 19 show the flow line and live rate. The book no longer makes stale numerical promises. |
+| The old learning text contradicted itself and failed retakes paid for mastery. | Use one learning curve for all nine jobs. Teach from a successful example, keep idle practice separate and leave every original recording intact. Nell’s five-second exercise selects the gust with the largest mean absolute error. Require a real correction and 32 centred samples. The paired views use the actual previous and next replays. Save the correction and name the source telling. |
+| Opus found long holds and an accidental bank target. | Keep the button in a dedicated strip outside the stage. Disable it during a grip. Count down three or four windows per job and bank automatically at the last rest. On the seeded careful hand, job order in seconds was 79.0, 53.7, 56.0, 52.9, 79.0, 63.6, 55.9, 56.1, 54.4. A job’s risk can end a losing attempt earlier. After the newcomer stopped playing at 95:05 with zero hits, give Natural’s late reversing crossings at least 80 ticks of lead and reduce the reverse swing to .36 radii. Keep Hard and legacy takes unchanged. |
+| Returning players could get stuck, receive invented visitors or resume inside a production. | Restore the ledger, derive early visitors from the saved audience and offer Skip after two seconds of guidance. Preserve the return summary and the reset terms. Settle interrupted shows once and reopen the house. [Unlock checks](unlock-check.mjs) exercise a three-person 0.7 save, an unfinished gesture, malformed data and the book. [Career checks](career-check.mjs) cover a real 0.4 save. |
+| Opus found an unreadable thread, covered control, impossible prompts and unnamed buttons. | Name the helper and source telling in plain words. Keep the thread in the fixed header and its toggle active during inspection. Recheck visibility, readiness and affordability before drawing the hand. Give the spot, props and interactive controls accessible names. |
+| Review suggestions differed. | Keep Nan’s hand guidance and the visible Begin instead of a blackout, a titleless start or a wordless three minutes. Give the listener a turn before minting the first echo. Use the requested 7–9 minute bow and 70% idle / 90% taught limits over suggested earlier bows and 75%, 85% or 95% ceilings. Keep Natural as the default. |
+
+## Learning and pace
+
+[Round checks](round-check.mjs) hold the best constant. Both learners start at 30% of that score. The taught learner receives one successful five-second demonstration in the last five seconds of each minute. The comparison uses elapsed practice time and no new full takes. Successful full examples close 26% of the gap to 90%. A demonstrated gust closes 45%. Idle practice converges to 70% with a 183.52-second time constant. Four kinds of ineffective lessons leave the stored skill alone. The test compares the next replay with the right panel sample for sample.
+
+| Minutes after handover | 1 | 3 | 10 | 30 |
+| --- | --- | --- | --- | --- |
+| Alone, percent of best | 41.2 | 55.0 | 68.5 | 70.0 |
+| With a lesson each minute | 62.9 | 82.4 | 89.9 | 90.0 |
+
+| First 45 minutes, actual newcomer controls | Outcome |
+| --- | --- |
+| Longest wait / first show | 15.4 s / 3:39 |
+| Bow / Bird | 8:46 / 8:52 |
+| Tour / Bite | 17:47 / 17:53 |
+| School / first record | 26:06 / 28:11 |
+| Lamp enters / lesson / passing take | 28:17 / 28:50 / 35:14 |
+| Active share of gross / smallest show bonus divided by idle | 75.2% / 4.78 |
+| Weakest careful comparison | 6.46 times idle |
+
+| Visits and skill | Day 7 job | Pupils | Guided first ending | Returning first ending |
+| --- | --- | --- | --- | --- |
+| One 30-minute visit ever, .80 | Lamp | 5 | — | — |
+| 2 × 5 daily, .80 | Street | 11 | 138.5 min, day 14 | 133 min, day 14 |
+| 1 × 15 daily, .80 | Street | 11 | 183 min, day 13 | 180.5 min, day 13 |
+| 3 × 10 daily, .80 | Answer | 12 | 243 min, day 9 | 243 min, day 9 |
+| 3 × 10 daily, .60 | Street | 11 | 350.5 min, day 12 | 332 min, day 12 |
+| 3 × 10 daily, .95 | Answer | 12 | 171.5 min, day 6 | 151.5 min, day 6 |
+
+[Week runs](bots.mjs) model half-minute choices and use the existing longer job measurements for Lamp, Call and Street. These are estimates. The guided study budget is 150, 180 or 210 seconds by skill. The page timings above come from actual controls. To preserve the week targets under lower helper earnings, I adjusted the school cost by pupil count in [sim.js](sim.js). I used one quarter prop power until the first bow, a 1.51 live multiplier after the early count, and the original powers after the bow. Ordinary guided visits all had useful actions. The later jobs opened on days 2, 4, 7, 15 and 66. A 240-minute minimum cannot fit in seven days of 30 minutes each.
+
+## Reproduce
+
+From the repository root, run `node experiments/fox/check.mjs`, `node experiments/fox/bots.mjs` and `node experiments/fox/page-bot.mjs`. The last command includes the two extra layout sizes. The checks use Node, simulated pointers, instrumented drawing commands, mocked audio output and simulated storage. They do not establish actual pixel layout, sound, real-phone performance, player enjoyment or a live release. The decision for Adam is whether the before/after gesture feels like teaching Nell. For the extended Clumsy run, use this from the repository root.
+
+```sh
+node --input-type=module <<'JS'
+import { newcomer, clumsy } from './experiments/fox/newcomer.mjs'
+const { times, receipts } = await newcomer(false, 12, clumsy, true, 45)
+console.table(receipts)
+console.log('Bow and Bird, seconds', Math.floor(times.encore / 60), Math.floor(times.bird / 60))
+JS
+```
+
+---
+
 # The Fox Ate the Moon · Unlock moments · 0.8.0 · 2026-12-11
 
 Adam judges whether each new part feels earned before it appears and whether he recognises the first listeners once the house fills. The coordinator owns browser and phone checks, the catalogue, Git and release. One GPT-6 builder implemented the round. Two GPT-6 readers traced paths and tests without editing. No person has played this version here. The owner’s unlock and audience brief supersedes the reveal timings below. The prior [trial](../intern-shadow/NOTES.md) and the coordinator’s fox/PLAN.md give the story and job order.
 
-## Reveal table for 0.8.0
+## Book index with 0.9.0 weights and historical 0.8.0 actions
 
 The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one card in [text.js](text.js). This table groups related cards. The player’s book follows the order they turn them over. The [row test](unlock-check.mjs) compares names, IDs and weights in both directions. Each new job brings its scale. Each link has a distinct name, a measurement and a two-second excerpt from the actual assigned recording.
 
@@ -14,9 +105,9 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | drift | small | Breeze | Hold steady → correct the drift. |
 | gust | small | Gust | Slide back → read the flame. |
 | knock | medium | Nell’s knock | Steady the moon in a gust → hold through Nell’s knock. |
-| fox | large | The fox | Hear the knock → release at three. |
+| fox | small | The fox | Hear the knock → release at three. |
 | telling | medium | Your first telling | Finish the five motions → perform alone. |
-| result | small | Your score | Finish a telling → read hold, drop, best and try again. |
+| result | large | Your score | Finish a telling → read hold, drop, best and try again. |
 | last | small | Last hand | Try again → steady your moon against the old trace. |
 | face1 | small | Red Cap | Earn place 1 → welcome this listener at the window. |
 | face2 | small | Ivy | Earn place 2 → welcome this listener at the window. |

@@ -16,13 +16,13 @@ const targets = {
   open:'open', opening:'story', ending:'kind',
 };
 const hud = ['title','progress','thread','card','house','cues','echo','bank','tip','inheritance',
-  'finger','caption','settings','payoff','countIn','change'];
+  'finger','caption','settings','payoff','countIn','change','flourish','banner','setBar','skip','stretch','duo'];
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 export function paperStage(get,options) {
   const paper=get('paper'), button=get('spot'), stage=get('stage'), hand=get('guideHand');
   let old, anchor, clip, frame, start;
   function hide() {
-    for(const k of ['paper','unfold','spot','guideHand','splice']) get(k).hidden=true;
+    for(const k of ['paper','unfold','spot','guideHand','splice','skipSpot']) get(k).hidden=true;
     get('theatre').inert=false;
     paper.dataset.state='';
     if(old) for(const [k,value] of old) get(k).hidden=value;
@@ -121,6 +121,7 @@ export function paperStage(get,options) {
     if(!anchor) return;
     start??=now;
     const elapsed=Math.max(0,now-start), reduced=options().motion==='reduced';
+    get('skipSpot').hidden = elapsed<2000;
     const {x,y,w,h,width,height}=anchor;
     if(clip) {
       const i=reduced ? clamp(clip.tick-clip.tape[0].tick,0,119) : Math.floor(elapsed*.06)%120;

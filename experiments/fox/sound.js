@@ -72,7 +72,32 @@ export function makeSound(enabled, tick = () => {}) {
       add(source, 0.003, Infinity, ac.currentTime, 'room');
     }
   }
+  // Never let the OS choose a fallback service. If English is unavailable
+  // locally the player still gets the identical line on the cloth.
+  let speaking;
+  function hush() {
+    if (!speaking) return;
+    speaking = null;
+    try { window.speechSynthesis.cancel(); } catch { /* Already gone. */ }
+  }
+  function tell(line) {
+    if (!bus || !enabled() || document.hidden) return;
+    hush();
+    try {
+      const synth = window.speechSynthesis;
+      const voice = synth?.getVoices().find(v => v.localService === true && /^en([-_]|$)/i.test(v.lang));
+      if (!voice || !window.SpeechSynthesisUtterance) return;
+      const speech = new window.SpeechSynthesisUtterance(line.replace(/[“”]/g, ''));
+      speech.voice = voice;
+      speech.lang = voice.lang;
+      speech.volume = .55;
+      speech.onend = speech.onerror = () => { if (speaking === speech) speaking = null; };
+      speaking = speech;
+      synth.speak(speech);
+    } catch { speaking = null; }
+  }
   function stop() {
+    hush();
     if (bus) {
       bus.disconnect();
       bus = null;
@@ -82,6 +107,7 @@ export function makeSound(enabled, tick = () => {}) {
     audio.hold();
   }
   function cancel() {
+    hush();
     if (!bus) return;
     for (const voice of playing)
       if (voice.kind === 'wood' && voice.at > ac.currentTime) kill(voice);
@@ -146,7 +172,7 @@ export function makeSound(enabled, tick = () => {}) {
       [r * .5, .27, .047, -14]]);
   }
   return {
-    start, stop, cancel, rhythm, paper, knock,
+    start, stop, cancel, rhythm, paper, knock, tell,
     unfold(weight,visitor) {
       if (!bus || !enabled()) return;
       paper();

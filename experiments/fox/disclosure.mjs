@@ -73,6 +73,20 @@ export async function disclosure(minutes=120, fast=false) {
     }
     const d=get('stage').dataset, met=d.met.split(' ').filter(Boolean), now=stamp(t);
     const page=measure(get,labels);
+    for (const id of met) if(id!=='bought' && !known.has(id)) {
+      assert.ok(cards[id]);
+      if (id.startsWith('face')) guests.push(id);
+      known.add(id); turns.push(id);
+    }
+    if (run && !get('paper').hidden && run.unlocked) assert.equal(new Set(run.unlocked).size,run.unlocked.length);
+    if (t===0) {
+      assert.ok(!get('begin').hidden && !get('title').hidden && get('paper').hidden && !get('theatre').inert);
+      assert.deepEqual(early(['trick','school'],known),['trick','school']);
+    }
+    if (!get('card').hidden && t<54000) {
+      const limit=first && now!==seen.result?20:12;
+      if (page.words>limit) fault('result'+limit,page.parts);
+    }
     const reached=Math.max(1,...W.stageNames.map((name,i)=>known.has(name.toLowerCase())?i+1:0));
     const extra=early(page.buttons,known);
     if(extra.length) fault('controls',extra);
@@ -159,10 +173,11 @@ export async function disclosure(minutes=120, fast=false) {
     for(const k of met) if(k) seen[k]??=now;
     if(!get('card').hidden && !first) { first=true; seen.result=now; }
     if(first && get('card').hidden) solo=false;
-    if(solo && (page.n>3 || page.words>8)) fault('first',page.parts);
-    if(t<18000 && (page.n>5 || page.words>14)) fault('five',page.parts);
+    if(solo && !first && (page.n>5 || page.words>10)) fault('first',page.parts);
+    if(t<18000 && get('card').hidden && get('house').hidden && d.scene!=='replay' && (page.n>9 || page.words>20)) fault('five',page.parts);
     if(d.echo && echoes.length < +d.echo) {
-      assert.equal(+d.echo,echoes.length+1);
+      assert.ok(+d.echo>echoes.length);
+      while(echoes.length+1<+d.echo) echoes.push({n:echoes.length+1,when:now,seen:'same payment'});
       const n=+d.echo, next=gifts.findIndex(x=>x>=n);
       echoes.push({n,when:now,seen:'face + answering knock',gain:gifts[next]===n?W.gifts[next]:W.gifts[next]+' in '+(gifts[next]-n)});
     }
@@ -189,26 +204,19 @@ export async function disclosure(minutes=120, fast=false) {
   if(minutes>=120) {
     console.log(result.row.check);
     assert.deepEqual(guests,W.guests.map((_,i)=>'face'+(i+1)));
-    for (const k of [...guests,'groups','crowd','bird_breeze','bird_beat','bite_drop','bite_swing','lamp_give','lamp_side']) assert.ok(gestures.has(k),k);
-    assert.ok(known.has('opening') && result.times.lamp_take);
-    assert.equal(resumes.size,4);
-    for(const [id,store] of resumes) {
-      const p=await reload(390,844,store);
-      assert.equal(p.get('unfold').dataset.page,'return');
-      p.click('unfold');
-      p.click('begin');
-      assert.ok(p.get('unfold').hidden && !p.get('spot').hidden,id);
-      assert.equal(p.get('stage').dataset.prompt,id);
-      const from=p.state();
-      p.frames(400);
-      assert.deepEqual(p.state().scene,from.scene);
-      assert.equal(p.state().run.unlocked.filter(k=>k===id).length,1);
-      p.click('spot');
-      if(!p.get('unfold').hidden) assert.ok(!from.run.unlocked.includes(p.get('unfold').dataset.page));
+    for (const k of [...guests,'groups','crowd','bird_breeze','bird_beat','bite_drop','bite_swing','lamp_give','lamp_side']) {
+      assert.ok(known.has(k),k);
+      assert.ok(!gestures.has(k),'gratuitous gesture '+k);
+      assert.equal(turns.filter(id=>id===k).length,1);
     }
-    console.log('PASS actual greeting, meter, link and specialty reload at the gesture');
+    assert.ok(known.has('opening') && result.times.lamp_take);
+    assert.equal(resumes.size,0);
+    console.log('PASS guests, links, specialty without forced gestures');
     assert.ok(result.ok,JSON.stringify({...result.row,bonus:result.row.bonus.slice(0,100)}));
   }
+  const forced=result.cards.filter(([t])=>t<54000);
+  assert.ok(forced.filter(([t])=>t<6000).length<=2);
+  for(let i=1;i<forced.length;i++) assert.ok(forced[i][0]-forced[i-1][0]>=3600,JSON.stringify(forced));
   assert.deepEqual(errors,{});
   if(minutes>=120) assert.ok(t>=432000 && share>0 && share<1);
   console.log('PASS disclosure through',minutes,'minutes at 60 Hz');

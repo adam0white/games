@@ -5,7 +5,7 @@ import { words as W } from './text.js';
 
 // One cut-out vignette per sheet. Coordinates are in the same 300 x 124
 // aperture for the unfolded card and the miniature in the book.
-function print(canvas,id,density=2) {
+export function print(canvas,id,density=2) {
   canvas.width=300*density;
   canvas.height=124*density;
   const c=canvas.getContext('2d');

@@ -154,7 +154,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       while (remaining > 0) {
         const next = s.completed + 1;
         const trick = s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
-        const studyTime = kitchen && next===1 ? (q>.9 ? 195 : q<.7 ? 300 : 270) : measured(next) && next <= s.job ? slots(real(next).study) :
+        const studyTime = kitchen && next===1 ? (q>.9 ? 150 : q<.7 ? 210 : 180) : measured(next) && next <= s.job ? slots(real(next).study) :
           next <= 4 ? 60 * learn[next - 1] : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
         const learning = next <= s.job && (next <= 4 || rotation++ % 3 === 0);
         const list = s.jobs.filter((j) => j.take && j.job !== omit);
@@ -165,9 +165,9 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         const show = route && (attempt ? route.retry : route.shows)[attempt < 9 ? 0 : attempt < 39 ? 1 : 2];
         let duration = Math.min(
           remaining,
-          learning ? Math.min(120, studyTime - study) : trick ? 30 : show ? slots(show.elapsed) : live ? 150 : remaining
+          learning ? Math.min(120, studyTime - study) : trick ? 30 : show ? slots(show.elapsed) : live && kitchen && !s.encores ? 90 : live ? 150 : remaining
         );
-        if (live && !show && remaining - duration < 120 && remaining <= 300) duration = remaining;
+        if (live && !show && !(kitchen && !s.encores) && remaining - duration < 120 && remaining <= 300) duration = remaining;
         remaining -= duration;
         const job = learning ? next : trick || j?.job;
         if (job) log[job - 1] += duration / 60;
@@ -179,8 +179,8 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
           active += dt;
           time += dt;
           let action = '';
-          if(kitchen && next===1 && active>=90) mark('knock');
-          if(kitchen && next===1 && active>=studyTime-30) mark('counter');
+          if(kitchen && next===1 && active>=45) mark('knock');
+          if(kitchen && next===1 && active>=105 && !first.counter) {telling(s);mark('counter');}
           if (k + dt === duration) {
             if (learning) {
               study += duration;
@@ -229,7 +229,9 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
           }
           const v = view(s);
           for (const key of ['knock', 'copy', 'counter', 'forecast']) if (v.flags[key]) mark(key);
-          if (!action) action = manage(v);
+          // The player has one hand. Shop between window sets, never
+          // while dragging the moon or holding a later job's controls.
+          if (!action && (!kitchen || !live || k+dt===duration)) action = manage(v);
           if (action && action !== 'trick') events++;
           record();
           if (trace && (active <= 1800 || action === 'school' || action === 'take'))
@@ -320,7 +322,7 @@ async function report() {
   console.log('NOTE  At 30 min/day, day 7 ends at 210 min. The 240 min minimum falls on day 8.');
   console.log('      First half hour           Active minute / target');
   let prev = 0;
-  const schedule=kitchen ? {knock:2,counter:4,copy:4.5,wick:5,forecast:7,bird:8,stars:12,auto:13,bite:17,order:24,school:27,lamp:28,opening:30} : goals;
+  const schedule=kitchen ? {knock:1,counter:2,wick:2,copy:3,forecast:7,bird:8,stars:12,auto:13,bite:17,order:24,school:27,lamp:28,opening:30} : goals;
   for (const [key, goal] of Object.entries(schedule)) {
     const t = c.first[key];
     row(t >= prev && t <= 30 && Math.abs(t - goal) <= goal * 0.4, key, t + ' / ' + goal);
@@ -431,6 +433,12 @@ async function report() {
   }
   const moon = roster.get(1);
   for (const player of ['still', 'repeat', 'primary']) {
+    for (const tale of [1,2,3]) {
+      const sim=moon.create({mode:'take',seed:12,set:{tale}});
+      for(let t=0;t<4800 && !sim.done();t++) sim.step(moon.bots[player](sim));
+      row(!sim.result().passed && !sim.result().take?.passed,
+        'Telling '+tale+' · '+player, 'cannot pass');
+    }
     for (const hard of [false, true]) {
       const sim = moon.create({ mode: 'production', seed: 12, set: moon.sets(12, 1, 'kitchen', hard) });
       for (let tick = 0; tick < 19000 && !sim.done(); tick++) sim.step(moon.bots[player](sim));

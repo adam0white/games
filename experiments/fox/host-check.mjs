@@ -23,7 +23,7 @@ const begin = async (size = desktop, save) => {
 // Exercise a returning v1 lesson through the original checkpoint format.
 const base = (await begin()).state();
 delete base.run.book;
-base.run.company=create(12);
+base.run.company=create(12);base.run.mode='learn';base.run.set=null;
 base.scene=moon.create({mode:'learn'}).checkpoint();
 const first=await begin(desktop,base);
 const takeSave = {
@@ -265,7 +265,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.8.0');
+  assert.equal(after.company.version, '0.9.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -273,7 +273,7 @@ const save = () => ({ run, at: Date.now() });
   const p = await begin(desktop, save());
   assert.equal(p.get('wicks').dataset.goal, 'yes');
   assert.ok(!p.get('wicks').dataset.ready);
-  assert.match(p.get('perform').textContent, /3 min.*\n.*echoes.*waiting\nHold still for points/);
+  assert.match(p.get('perform').textContent, /1 min.*\n.*echoes.*waiting\nHold still for points/);
   assert.match(p.get('retake').textContent, /29 s.*\n.*echoes/);
   for (const [id, expected] of [
     ['nell', W.onStage],
@@ -312,7 +312,7 @@ const save = () => ({ run, at: Date.now() });
   const restored = moon.create({ ...c, checkpoint: c });
   for (const trial of [played, restored]) while (!trial.done()) trial.step(moon.bots.careful(trial));
   assert.deepEqual(restored.result(), played.result());
-  assert.equal(played.result().creditedSeconds, 140);
+  assert.equal(played.result().creditedSeconds, 78.6);
   assert.throws(() => moon.create({ ...c, checkpoint: { ...c, credited: c.ticks + 1 } }));
   console.log('PASS a single hit then holding still earns zero, completed crossings survive reload');
 }
@@ -458,10 +458,11 @@ try {
   drag(q);
   q.click('settings');
   const r = await begin(desktop, q.state());
-  r.click('bank');
+  assert.equal(r.state().run.screen,'house');
+  assert.ok(r.get('bank').hidden);
   const paid = r.state();
   assert.equal(paid.run.change.points, 100);
-  assert.ok(paid.run.change.burst > 0 && !r.get('change').hidden);
+  assert.ok(paid.run.change.burst > 0 && r.get('change').hidden);
   assert.equal(r.get('house').dataset.scene, 'answer');
   r.frames(31);
   const burst = trace(r.frame);
@@ -469,10 +470,9 @@ try {
   assert.ok(count(burst, 'ellipse') > count(trace(r.frame), 'ellipse'));
   const u = await begin(desktop, paid);
   assert.equal(u.state().run.company.jobs[1].rehearsal.points, 100);
-  assert.equal(u.get('receipt').textContent, r.get('receipt').textContent);
-  assert.match(u.get('receipt').textContent, /extra echoes .* Waiting alone/);
+  assert.deepEqual(u.state().run.change,paid.run.change);
   assert.ok(u.state().run.company.lifetime - paid.run.company.lifetime < paid.run.change.burst);
-  u.click('go'); through(u);
+  assert.equal(u.state().run.screen,'house');
   u.click('trick'); through(u);
   drag(u);
   assert.equal(u.state().run.company.bands[1], 3);

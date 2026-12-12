@@ -130,17 +130,74 @@ export function handMark(c, x, y, size, alpha, lift = 0) {
 export function kitchenMarks(c,g,p,w,h,r,reduced) {
   const { motion:i, guide } = g;
   if (guide === 'show' || guide === 'together') {
-    const alpha = guide === 'show' ? .86 : .65 * (1 - clamp(g.t/68));
+    const teaching = g.set.tale && p.performing && g.t>=200 && g.t<420;
+    const alpha = guide === 'show' ? .86 : teaching ? .55 : .65 * (1 - clamp(g.t/68));
     const lift = i===4 && g.t>185 ? clamp((g.t-185)/14) : 0;
-    handMark(c,w*.54 - wind(g.set,Math.max(0,g.t-13))*r,h*.81,r,alpha,lift);
+    if (alpha>0 && p.performing) handMark(c,w*.54 - wind(g.set,Math.max(0,g.t-13))*r,h*.81,r,alpha,lift);
+  }
+  if (g.cloth && !p.review) {
+    c.save();
+    for (const sign of [-1,1]) {
+      c.save();
+      c.translate(w*(sign<0 ? .064 : .936),0); c.scale(sign,1);
+      c.fillStyle='#742339'; c.fillRect(-r*.29,0,r*.58,h*.195);
+      c.fillStyle='#fcce72';
+      for(let j=0;j<Math.min(4,g.cloth);j++) {
+        c.beginPath();c.arc(0,h*.17-r*.35*j,r*.115,0,Math.PI*2);c.fill();
+      }
+      c.restore();
+    }
+    c.restore();
+  }
+  // The first eight echoes are eight lit paper lanterns on one string.
+  if (g.lights && !p.review) {
+    c.save();
+    const pitch=Math.min(w*.068,42), u=pitch*.27;
+    c.lineWidth=1.5;
+    c.strokeStyle='#57222a';
+    c.beginPath();
+    c.moveTo(w/2-pitch*5,h*.925);
+    c.quadraticCurveTo(w/2,h*.995,w/2+pitch*5,h*.925); c.stroke();
+    for (let j=0;j<8;j++) {
+      const x=w/2+(j-3.5)*pitch, y=h*(.96-.035*((j-3.5)/5)**2);
+      c.fillStyle=j<g.lights?'#ffcb56':'#7b3836';
+      c.beginPath(); c.ellipse(x,y,u,u*1.22,0,0,Math.PI*2); c.fill(); c.stroke();
+      c.fillStyle=j<g.lights?'#fff6b5':'#502331';
+      c.fillRect(x-u*.24,y-u*.82,u*.48,u*1.64);
+      c.fillStyle='#421a2c'; c.fillRect(x-u*.65,y-u*1.32,1.3*u,u*.32);
+    }
+    c.restore();
+  }
+  if (p.review && g.current) {
+    // Time runs down the paper. Horizontal displacement is the actual
+    // error in moon radii, with the release marked beside the target.
+    const path=g.current.path, x=p.left+(w-p.left)*.28, y=h*.32;
+    const unit=Math.min(r*.66,(w-p.left)*.033), length=h*.39;
+    c.save();
+    c.fillStyle='#fff4c38c';
+    c.fillRect(x-unit,y,unit*2,length);
+    c.strokeStyle='#572132'; c.lineWidth=2; c.beginPath();
+    for(let i=0;i<path.length;i+=Math.max(1,Math.floor(path.length/220))) {
+      c.lineTo(x+clamp(path[i][3],-4,4)*unit,y+length*i/g.set.third);
+    }
+    const end=x+clamp(path.at(-1)[3],-4,4)*unit, at=y+length*(path.length-1)/g.set.third;
+    c.lineTo(end,at); c.stroke();
+    c.beginPath(); c.arc(x,y+length,unit,0,Math.PI*2); c.stroke();
+    c.fillStyle=p.caught?'#0e675a':'#bf3823'; c.beginPath();
+    c.arc(end,at,Math.max(4,unit*.42),0,Math.PI*2); c.fill();c.restore();
   }
   if (g.previousTrace && p.performing) {
-    const prev = g.previousTrace;
+    const prev = g.previousTrace.path;
+    // Follow the corresponding gust even when the first take ran longer.
+    const a=g.set.anchors, b=g.previousTrace.anchors;
+    const i=g.path.at(-1)?.[0]??0;
+    const f=i+1<a.length ? (b[i+1].tick-b[i].tick)/(a[i+1]-a[i]) : 1;
+    const at=Math.min(prev.length-1,Math.round(b[i].tick+(g.t-a[i])*f));
     c.save();
     c.strokeStyle = '#fcfbde99';
     c.lineWidth = 2;
     c.beginPath();
-    c.arc(p.marker + r*prev[Math.min(g.t, prev.length-1)][3],p.height,r,0,Math.PI*2);
+    c.arc(p.marker + r*prev[at][3],p.height,r,0,Math.PI*2);
     c.stroke(); c.restore();
   }
 }

@@ -1907,3 +1907,92 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
   #unfold canvas,#unfold[data-weight=large] canvas,#splice canvas {width:115px;}
   #unfold,#unfold[data-weight=large] {padding-block:12px;font-size:16px}
 }
+
+/* Only the sides of the curtain enter the playing area. */
+#stage[data-initial=yes]:is([data-scene=play],[data-scene=card])::before,
+#stage[data-initial=yes]:is([data-scene=play],[data-scene=card])::after {
+  content:"";
+  position:absolute;
+  inset:0 auto 0 0;
+  width:min(4%,42px);
+  pointer-events:none;
+  background:repeating-linear-gradient(100deg,#421628 0,#842133 22px,#9c3538 30px,#471225 49px);
+  border-right:2px solid #f1b35e;
+  box-shadow:4px 0 12px #41132b52;
+  clip-path:polygon(0 0,100% 0,100% 8%,70% 35%,41% 63%,96% 100%,0 100%);
+}
+#stage[data-initial=yes]::after { left:auto !important; right:0 !important; transform:scaleX(-1); }
+#stage[data-initial=yes][data-hold=ready][data-movement=full]::before,
+#stage[data-initial=yes][data-hold=ready][data-movement=full]::after {
+  animation:raise .85s cubic-bezier(.18,.75,.22,1) both;
+}
+#stage[data-initial=yes][data-hold=drop][data-movement=full]::before,
+#stage[data-initial=yes][data-hold=drop][data-movement=full]::after {
+  animation:bow .42s .78s ease-in both;
+}
+@keyframes raise { from { width:50%; } }
+@keyframes bow { to { width:19%; } }
+#stage[data-scene=play][data-mode=production] { bottom:calc(var(--foot) + 52px); }
+#stage[data-scene=play][data-mode=production] ~ :is(#tip,#inheritance) { bottom:calc(var(--foot) + 54px); }
+#setBar {
+  position:absolute;
+  left:var(--left); right:var(--right); bottom:var(--foot);
+  height:52px; display:flex; align-items:center; justify-content:space-between;
+  color:#ffefbe; border-top:1px solid #c48756; background:#281420;
+  padding:3px 4px; font:600 clamp(13px,3vw,17px)/1.15 system-ui,sans-serif;
+}
+#remaining { flex:1; }
+#setBar #bank {
+  position:static; transform:none; min-height:44px; width:min(56%,284px);
+  padding:2px 6px; white-space:normal; color:#fff6c9; background:#155448;
+}
+#setBar #bank:disabled { color:#d6aa85; background:#321d26; cursor:default; }
+#banner,#flourish,#skip,#skipSpot {
+  position:absolute; z-index:3;
+  color:#ffefbd; background:#351b28; border:1px solid #dc9253;
+  font:600 clamp(14px,3.4vw,19px)/1.15 Georgia,serif;
+  padding:7px 11px; border-radius:12px 4px;
+}
+#flourish,#banner {
+  left:50%; transform:translateX(-50%); max-width:92%; width:max-content;
+  box-shadow:0 4px 12px #4a141b44;
+}
+#flourish { top:72%; pointer-events:none; }
+#banner { top:calc(var(--base) + 2px); }
+#banner::after { content:"  ＋"; color:#ffce68; }
+#stage[data-scene=play] ~ #banner { top:calc(var(--cap) + 2px); }
+#stage[data-scene=house] ~ #flourish { top:calc(var(--base) + 4px); }
+main:has(:is(#banner,#flourish):not([hidden])) #story { visibility:hidden; }
+#stage[data-scene=replay] ~ :is(#flourish,#banner) { top:calc(var(--cap) + 8px); }
+#banner[data-weight=large] {
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  padding:3px 9px; background:#7e251f; color:#fff7cb; border:2px double #ffc76c;
+}
+#banner #medallion { position:static; width:82px; height:34px; pointer-events:none; }
+#skip,#skipSpot { right:9px; bottom:calc(var(--foot) + 55px); }
+#skipSpot { z-index:10; bottom:var(--foot); }
+#finger { z-index:3; }
+#house #play:has(#stretch:not([hidden])) button { padding:3px 6px; min-width:44px; }
+#house #play #stretch { color:#ffebbc; background:#28524d; max-width:22%; }
+#duo {
+  position:absolute; z-index:4; left:50%; top:51%; transform:translate(-50%,-50%);
+  display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:15px;
+  width:min(94%,760px); max-height:calc(100dvh - var(--cap) - 18px); overflow:auto;
+  color:var(--paper); background:#361922; border:2px solid #df9657;
+  border-radius:22px 6px; box-shadow:0 12px 34px #36151e77;
+}
+#duo canvas { position:static; width:100%; height:auto; margin-top:6px; background:#edb56b; }
+#duo p,#duo button { grid-column:1/-1; justify-self:center; }
+#pocket { display:flex; justify-content:center; gap:6px; margin:6px 0; }
+#pocket button,#slower { min-height:44px; padding:3px 10px; font-size:16px; }
+#slower { background:#255249; color:#fff0b8; }
+@media(max-width:540px) {
+  #house #play:has(#stretch:not([hidden])) button { font-size:13px; padding:2px; }
+  #card[data-first=yes] { padding:9px 12px; }
+  #card[data-first=yes] nav { margin-top:5px; }
+}
+
+#earlyReturn {
+  position:absolute; top:calc(var(--cap) + 4px); width:100%;
+  padding:10px 8px; color:var(--paper); background:#321627;
+}

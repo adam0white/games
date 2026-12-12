@@ -173,7 +173,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.8.0');
+    assert.equal(bulk.version, '0.9.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -654,6 +654,7 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   console.log('PASS pointer capture, cancellation, look fallback, restart, reload and recovery');
 }
 await import('./unlock-check.mjs');
+await import('./round-check.mjs');
 await import('./host-check.mjs');
 await import('./light-check.mjs');
 await import('./thread-check.mjs');

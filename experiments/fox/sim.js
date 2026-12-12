@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.9.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -119,9 +119,12 @@ export function earningFactor(j) {
   const q = j.student.quality;
   return 2 ** q + (j.job === 1 ? .14 * (Math.max(0, q - .9) * 10) ** 2 : 0);
 }
+export function examples(j) {
+  return j.takes.map(t=>j.job===1 && t.parts.length===3 ? {...t,quality:moonScore(t.parts)/100} : t);
+}
 export function enrol(j, returning = false) {
-  const h = j.student = learn({ efficiency: jobs[j.job - 1].efficiency, phrase: 0 }, j.takes);
-  if (returning) learn(h, [], -315 * Math.log(1 / 3) / h.efficiency);
+  const h = j.student = learn({ efficiency: jobs[j.job - 1].efficiency, phrase: 0 }, examples(j));
+  if (returning) learn(h, [], 118);
   return h;
 }
 export const gifts = [1, 3, 6, 11, 19];
@@ -133,7 +136,7 @@ function factors(s) {
     takes = 1,
     records = 1;
   for (const item of items) {
-    equipment += gear[item].power * (effective(s.gear[item]) + s.lasting[item]) * (1 + 0.28 * s.places[item]);
+    equipment += power(s,item) * (effective(s.gear[item]) + s.lasting[item]) * (1 + 0.28 * s.places[item]);
   }
   for (const j of s.jobs) {
     if (!j.take) break;
@@ -174,6 +177,17 @@ const priceLasting = (s, item) => 2 + 2 * s.lasting[item];
 // First four increases are small. Split bulk orders at that same
 // boundary so clicks, max buys and automatic purchases cost the same.
 const early = 4;
+// A small version of each prop, once per level, for the first kitchen.
+const starter = { wicks:[1,2,5], cloth:[1,3,8], seats:[] };
+function priceOf(s,item,n=1) {
+  const l=s.gear[item];
+  if (!s.kitchen || s.encores) return bill(item,l,n);
+  const first=starter[item].slice(l,l+n);
+  return first.reduce((a,b)=>a+b,0)+bill(item,Math.max(0,l-starter[item].length),n-first.length);
+}
+function power(s,item) {
+  return gear[item].power * (s.kitchen && !s.encores ? .25 : 1);
+}
 function bill(item, level, count) {
   const { base, ratio } = gear[item];
   const cheap = Math.min(count, Math.max(0, early - level));
@@ -183,6 +197,11 @@ function bill(item, level, count) {
   );
 }
 function affordable(s, item) {
+  if (s.kitchen && !s.encores) {
+    let n=0;
+    while (n<100 && priceOf(s,item,n+1)<=budget(s.echoes)) n++;
+    return n;
+  }
   const level = s.gear[item],
     wallet = budget(s.echoes);
   const { base, ratio } = gear[item];
@@ -197,7 +216,7 @@ function buy(s, item, count) {
   if (!items.includes(item)) return false;
   const n = count === 'max' ? affordable(s, item) : count;
   if (!Number.isSafeInteger(n) || n < 1) return false;
-  const price = bill(item, s.gear[item], n);
+  const price = priceOf(s,item,n);
   if (budget(s.echoes) < price) return false;
   s.echoes = Math.max(0, s.echoes - price);
   s.gear[item] += n;
@@ -214,7 +233,7 @@ function base(s, target) {
   // Measured Call and Street shows cost more active time than the old estimates.
   const fee = s.apprentices >= 13 ? 75000 : [10, 11].includes(s.apprentices) ? 80000 : later[i];
   const adjustment = s.apprentices < 10 ? 1 : s.apprentices === 10 ? .56 : 2 ** (-.052 * Math.min(8, s.apprentices - 5));
-  return fee * (s.kitchen && s.apprentices === 11 ? 1.03 : 1) * adjustment * scale[i] ** (s.apprentices - 5);
+  return fee * (!s.jobs[0].student ? 1 : s.apprentices===10 ? (s.kitchen ? .30 : .38) : s.apprentices===11 ? .45 : .87 ** s.completed) * (s.kitchen && s.apprentices === 11 ? 1.03 : 1) * adjustment * scale[i] ** (s.apprentices - 5);
 }
 function threshold(target, b, n) {
   switch (target) {
@@ -501,11 +520,11 @@ function spend(s, item) {
 export function pay(s, mode, seconds, value, openingRate = 0, cheers = false) {
   if (!(value > 0) || !validSeconds(seconds)) return 0;
   const speed = Math.max(openingRate, rate(s));
-  const price = Math.min(...items.map((key) => bill(key, s.gear[key], 1)));
+  const price = Math.min(...items.map((key) => priceOf(s,key)));
   if (mode !== 'production') return speed * seconds * (2 + 2 * value);
   const multiple = 4.45 + 2.65 * share(value, 30) + share(price, speed * 300);
   // Until the first bow it is the child's live show that fills the room.
-  const live = s.kitchen && !s.encores && s.lifetime >= 19 ? 4.25 : 1;
+  const live = s.kitchen && !s.encores && s.lifetime >= 19 ? 1.51 : 1;
   return speed * live * (Math.min(300, seconds) * multiple + (cheers ? 48 : 0));
 }
 
@@ -665,10 +684,10 @@ export function view(s) {
   const shop = {};
   for (const key of items) {
     shop[key] = {
-      price: bill(key, s.gear[key], 1),
+      price: priceOf(s,key),
       max: affordable(s, key),
       lasting: priceLasting(s, key),
-      power: gear[key].power * (1 + 0.28 * s.places[key]) * (s.gear[key] < early ? 1 : 0.4),
+      power: power(s,key) * (1 + 0.28 * s.places[key]) * (s.gear[key] < early ? 1 : 0.4),
     };
   }
   const flags = {
@@ -735,7 +754,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -783,12 +802,20 @@ export function restore(raw, seed = 1) {
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   for (const j of state.jobs) {
     if (!j.take) continue;
-    if (raw.version !== VERSION && raw.version !== '0.7.0') enrol(j, true);
+    if (!['0.7.0','0.8.0',VERSION].includes(raw.version)) enrol(j, true);
     const h = j.student;
+    if (h?.stretch && (!Number.isInteger(h.stretch.start) ||
+        !Array.isArray(h.stretch.hand) || h.stretch.hand.length>240 ||
+        !h.stretch.hand.every(x=>Number.isFinite(x) && Math.abs(x)<=5))) return fresh;
     if (h && (!unit(h.quality) || !unit(h.best) || !unit(h.target) || h.target > h.best ||
       h.quality > h.target || h.efficiency !== jobs[j.job-1].efficiency ||
       !Number.isInteger(h.phrase) || !h.style || !h.habits ||
       ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
+  }
+  for (const j of state.jobs) if (j.student && raw.version !== VERSION) {
+    const h = j.student;
+    h.best = Math.max(...examples(j).map(t=>t.quality));
+    learn(h,[],0);
   }
   state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
