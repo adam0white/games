@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#221219" />
+    <title></title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main>
+      <div id="stage" tabindex="0"></div>
+      <section id="title">
+        <div id="bill">
+          <small id="place"></small>
+          <h1><span id="lead"></span> <em id="last"></em></h1>
+        </div>
+        <div id="start">
+          <button type="button" class="primary" id="begin"></button>
+          <button type="button" id="fresh" hidden></button>
+        </div>
+        <span id="version"></span>
+        <div id="notice"></div>
+      </section>
+      <div id="caption" role="status" aria-live="polite" aria-atomic="true"></div>
+      <section id="cues" hidden>
+        <small id="part"></small>
+        <h2 id="line"></h2>
+      </section>
+      <div id="tip" hidden></div>
+      <section id="progress" hidden>
+        <button id="threadButton" aria-controls="thread"></button>
+        <div id="counter">
+          <div id="meter"></div>
+          <div id="goal"></div>
+        </div>
+      </section>
+      <section id="thread" hidden>
+        <div id="since" role="status" hidden></div>
+        <div id="scroll"><div id="rail"></div></div>
+        <div id="links">
+          <button id="connection"></button>
+          <button id="another"></button>
+        </div>
+        <div id="resetInfo" hidden><span id="keep"></span><span id="lose"></span></div>
+        <div id="inspection" hidden>
+          <h2 id="where"></h2>
+          <p id="opens"></p>
+          <canvas id="source"></canvas>
+          <b id="value"></b>
+          <p id="from"></p>
+          <div id="returnControls">
+            <button id="useJob" hidden></button>
+            <button id="resume" class="primary"></button>
+          </div>
+        </div>
+      </section>
+      <div id="inheritance" hidden></div>
+      <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
+      <output id="change" hidden></output>
+      <button id="bank" hidden></button>
+      <section id="house" hidden>
+        <div id="story" role="status"></div>
+        <div id="props">
+          <button id="wicks"></button><button id="cloth"></button><button id="seats"></button>
+        </div>
+        <div id="rigs">
+          <button id="moon" hidden></button><button id="bird" hidden></button
+          ><button id="bite" hidden></button>
+        </div>
+        <div id="details">
+          <button id="nell"></button>
+          <button id="reelLeft"></button><button id="tape"></button><button id="reelRight"></button>
+          <button id="perch"></button><button id="jaw"></button>
+          <button id="aside"></button><button id="auto" hidden></button>
+        </div>
+        <button id="archive" hidden></button>
+        <div id="audition" hidden>
+          <button id="prior"></button><button id="assign"></button><button id="cancel"></button>
+        </div>
+        <div id="pupils" hidden></div>
+        <div id="shelf">
+          <button id="encore"></button><button id="tour"></button> <button id="school"></button
+          ><button id="open"></button>
+        </div>
+        <div id="ticket" hidden>
+          <button id="close"></button>
+          <h2 id="quote"></h2>
+          <p id="required"></p>
+          <div id="rates"></div>
+          <div id="orders">
+            <button id="now"></button><button id="next"></button><button id="peak"></button>
+          </div>
+          <div id="decide">
+            <button id="loft"></button><button id="square"></button>
+            <button id="reset" class="primary"></button><button id="stop"></button>
+          </div>
+        </div>
+        <div id="foot">
+          <div id="play">
+            <button id="retake"></button><button id="perform" class="primary"></button>
+            <button id="trick"></button>
+          </div>
+        </div>
+      </section>
+      <section id="card" hidden>
+        <small id="kind"></small>
+        <div id="headline">
+          <h2 id="verdict"></h2>
+          <b id="high"></b>
+        </div>
+        <p id="factor"></p>
+        <div id="scores"></div>
+        <p id="advice"></p>
+        <p id="receipt" role="status" hidden></p>
+        <nav>
+          <button id="retry"></button>
+          <button id="go" class="primary"></button>
+        </nav>
+      </section>
+      <button type="button" id="settings" aria-haspopup="dialog">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.65"
+          stroke-linecap="round"
+        >
+          <path d="M3 6H7M11 6H21M3 12H14M18 12H21M3 18H6M10 18H21" />
+          <circle cx="9" cy="6" r="2" />
+          <circle cx="16" cy="12" r="2" />
+          <circle cx="8" cy="18" r="2" />
+        </svg>
+      </button>
+      <aside id="alert" role="status" hidden></aside>
+    </main>
+    <dialog id="sheet" aria-labelledby="options">
+      <header>
+        <h2 id="options"></h2>
+        <button id="back" class="primary"></button>
+      </header>
+      <div id="choices"></div>
+      <p id="fallback" hidden></p>
+      <p id="paceHint" hidden></p>
+      <div id="recording"></div>
+      <button id="leave" hidden></button>
+      <button id="restart"></button>
+    </dialog>
+  </body>
+</html>

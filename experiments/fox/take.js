@@ -1,0 +1,165 @@
+// All channels are numeric and sampled at 60 Hz. Anchors are scene events.
+// A missed requirement is a separate verdict, independent of the mean.
+export function quality(parts) {
+  const values = Object.values(parts);
+  return (Math.min(...values) + values.reduce((s, n) => s + n, 0)) / (values.length + 1);
+}
+const id = (s) => typeof s === 'string' && /^[a-z][a-z0-9_-]{0,47}$/i.test(s);
+const dict = (x) => x && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype;
+const uint = (x) => Number.isSafeInteger(x) && x >= 0;
+const fields = (o, list) =>
+  dict(o) && Object.keys(o).length === list.length && list.every((k) => Object.hasOwn(o, k));
+const numbers = (x) =>
+  dict(x) && Object.keys(x).length > 0 && Object.entries(x).every(([k, v]) => id(k) && Number.isFinite(v));
+function plain(x, depth = 0) {
+  if (depth > 10) return false;
+  if (Array.isArray(x)) return Array.from(x).every((v) => plain(v, depth + 1));
+  if (dict(x)) return Object.values(x).every((v) => plain(v, depth + 1));
+  return x === null || typeof x === 'boolean' || typeof x === 'string' || Number.isFinite(x);
+}
+function anchors(a) {
+  return (
+    Array.isArray(a) &&
+    a.length &&
+    Array.from(a).every(
+      (p, i) =>
+        fields(p, ['name', 'tick']) && id(p.name) && uint(p.tick) && (i ? p.tick > a[i - 1].tick : p.tick === 0)
+    ) &&
+    new Set(a.map((p) => p.name)).size === a.length
+  );
+}
+export function validate(t) {
+  if (
+    !fields(t, [
+      'v',
+      'job',
+      'seed',
+      'set',
+      'hz',
+      'ticks',
+      'anchors',
+      'path',
+      'events',
+      'parts',
+      'style',
+      'passed',
+    ]) ||
+    t.v !== 1 ||
+    !id(t.job) ||
+    !uint(t.seed) ||
+    !dict(t.set) ||
+    !plain(t.set) ||
+    t.hz !== 60 ||
+    !uint(t.ticks) ||
+    t.ticks > 36000 ||
+    !anchors(t.anchors) ||
+    typeof t.passed !== 'boolean' ||
+    !numbers(t.style) ||
+    !numbers(t.parts) ||
+    ![2, 3].includes(Object.keys(t.parts).length) ||
+    Object.values(t.parts).some((n) => n < 0 || n > 1) ||
+    !Array.isArray(t.path) ||
+    t.path.length !== t.ticks + 1 ||
+    !Array.isArray(t.events)
+  )
+    return false;
+  for (const [tick, p] of t.path.entries()) {
+    if (
+      !Array.isArray(p) ||
+      p.length < 3 ||
+      p.length !== t.path[0].length ||
+      !uint(p[0]) ||
+      !uint(p[1]) ||
+      t.anchors[p[0]]?.tick + p[1] !== tick ||
+      t.anchors[p[0] + 1]?.tick <= tick ||
+      !Array.from(p).every(Number.isFinite)
+    )
+      return false;
+  }
+  return Array.from(t.events).every(
+    (e) =>
+      fields(e, ['name', 'anchor', 'dt']) &&
+      id(e.name) &&
+      Number.isSafeInteger(e.dt) &&
+      t.anchors.some((a) => a.name === e.anchor && a.tick + e.dt >= 0)
+  );
+}
+function segment(from, to, t) {
+  let i = from.length - 1;
+  while (i && from[i].tick > t) i--;
+  const scale = i + 1 < from.length ? (to[i + 1].tick - to[i].tick) / (from[i + 1].tick - from[i].tick) : 1;
+  return [i, to[i].tick + (t - from[i].tick) * scale];
+}
+export function retime(t, next) {
+  if (
+    !validate(t) ||
+    !anchors(next) ||
+    next.length !== t.anchors.length ||
+    next.some((p, i) => p.name !== t.anchors[i].name)
+  )
+    throw new TypeError('Incompatible anchors');
+  const ticks = Math.round(segment(t.anchors, next, t.ticks)[1]);
+  if (ticks > 36000) throw new RangeError('Take too long');
+  const path = Array.from({ length: ticks + 1 }, (_, k) => {
+    const [i, source] = segment(next, t.anchors, k);
+    const at = k === ticks ? t.ticks : Math.min(t.ticks, source);
+    const l = t.path[Math.floor(at)],
+      r = t.path[Math.ceil(at)];
+    return [i, k - next[i].tick, ...l.slice(2).map((v, j) => v + (r[j + 2] - v) * (at % 1))];
+  });
+  const events = t.events.map((e) => {
+    const i = next.findIndex((a) => a.name === e.anchor);
+    const at = segment(t.anchors, next, t.anchors[i].tick + e.dt)[1];
+    return { ...e, dt: Math.round(at) - next[i].tick };
+  });
+  return { ...t, anchors: next, ticks, path, events };
+}
+export function summary(t, takeId) {
+  if (!validate(t)) throw new TypeError('Invalid take');
+  // Pin a representative instant for each whole-take measure. This
+  // metadata is derived on demand and never added to the stored tape.
+  const moment = (tick) => ({ anchor: t.anchors[t.path[tick][0]].name, tick });
+  const strongest = (distance) => {
+    let peak = 0;
+    for (let i = 1; i < t.path.length; i++)
+      if (distance(t.path[i]) > distance(t.path[peak])) peak = i;
+    return moment(peak);
+  };
+  const last = (prefix) => moment(t.anchors.findLast(a => a.tick <= t.ticks && a.name.startsWith(prefix))?.tick ?? 0);
+  const marks = { end: moment(t.ticks) };
+  if (t.job === 'moon') marks.drift = strongest(p => Math.abs(p[3]));
+  if (t.job === 'bird') {
+    marks.swing = strongest(p => Math.abs(p[2] - p[3]));
+    marks.beat = last('beat');
+  }
+  if (t.job === 'bite') marks.catch = last('catch');
+  return {
+    ...t.style,
+    job: t.job,
+    ...(Number.isSafeInteger(takeId) ? { takeId } : {}),
+    marks,
+    quality: quality(t.parts),
+    release: t.events.find((e) => e.name === 'release')?.dt ?? 0,
+    knocks: t.events.filter((e) => e.name === 'knock').map((e) => e.dt),
+  };
+}
+
+// The labels and the receiving physics must use the same clamps.
+const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+export function airFrom(m) {
+  const safe = (x, fallback) => (Number.isFinite(x) ? x : fallback);
+  return {
+    bias: clamp(safe(m.bias, 0), -1, 1),
+    amplitude: clamp(safe(m.amplitude, 0)),
+    hz: clamp(safe(m.hz, 0.33), 0.08, 1.4),
+    offsets: Array.from({ length: 4 }, (_, i) => {
+      const delay = i === 3 ? 26 : 0;
+      return clamp(Math.round(safe(m.knocks?.[i], delay)) - delay, -18, 18);
+    }),
+  };
+}
+export const releaseFrom = (m) => clamp(Math.round(Number.isFinite(m.release) ? m.release : 0), -24, 24) || 0;
+export function swingFrom(bird) {
+  const width = bird.width ?? bird.swingWidth ?? bird.swing;
+  return Math.round(clamp(0.58 + (Number.isFinite(width) ? width : 0.42), 0.6, 1.55) * 10000) / 10000;
+}

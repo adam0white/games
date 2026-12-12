@@ -1,0 +1,85 @@
+// Derive every gate from the company's current forecast, including the
+// gross earned before a purchase. The wallet is never an unlock threshold.
+import { jobs } from './econ.js';
+import { words as W } from './text.js';
+
+export const compact = (n) =>
+  n < 10000 ? String(Math.floor(n)) : new Intl.NumberFormat('en', {
+    notation: 'compact', maximumFractionDigits: 1,
+  }).format(n);
+
+const ratio = f => f.now.gain ? 1 : Math.min(1, f.now.amount / f.next.amount);
+const remaining = f => compact(Math.max(0, Math.ceil(f.next.amount - f.now.amount)));
+
+export function ladder(v, current, installed) {
+  return jobs.map(({ id, job, school, audience }, i) => {
+    const name = W.stageNames[i];
+    const rule = W.openingRule[i] ?? W.pupilsNeeded(school);
+    const done = job <= v.completed;
+    const open = job <= installed && job <= v.job && job <= v.completed + 1;
+    const fraction = job <= v.job ? 1 : job > 4 ? Math.min(1, v.apprentices / school)
+      : ratio(v.forecasts[v.jobs[i].requires]);
+    return {
+      job, name, id, done, open, current: current === job, fraction,
+      scale: W.audiences[i],
+      title: W.stageLine(job, name, audience.toLocaleString('en'), W.places[i]),
+      rule: job > installed ? W.planned(rule) : open ? W.openJob(name) : rule,
+    };
+  });
+}
+
+export function goal(v, run, installed, ticket = '', { progress = 0, finished = false } = {}) {
+  const make = (line, fraction = 1, reset = '') => ({ line: W.goalLine(line), fraction, reset });
+  const ready = Math.min(v.job, v.completed + 1, installed);
+  const openings = v.jobs[run.job - 1].rehearsal.forecast;
+  if (run.teaching) return make(W.goalClass);
+  if (!ticket && run.screen !== 'replay' && run.mode === 'take' &&
+      run.change && !run.copied?.includes(run.job) && run.job <= v.completed && run.screen !== 'house')
+    return make(W.goalCopy(W.helpers[run.job - 1]));
+  if (!ticket && ready > v.completed) {
+    const name = W.stageNames[ready - 1];
+    const learning = !finished && run.screen === 'play' && run.job === ready && run.mode === 'learn';
+    return make(learning ? W.goalLearn(name) : W.goalTake(name), run.job === ready ? progress : 0);
+  }
+  if (!ticket && v.schools) {
+    const unplaced = v.apprentices - run.assignments.filter(Boolean).length;
+    if (unplaced) return make(W.goalPupils(unplaced), 1 - unplaced / v.apprentices);
+    if (run.unlocked.includes('opening') && !openings.canReset) return make(W.goalKeep);
+  }
+  const target = ticket || (!v.encores ? 'encore' : !v.tours ? 'tour' : !v.schools ? 'school' : 'open');
+  const f = target === 'open' ? openings : v.forecasts[target];
+  if (!f.ready) {
+    if (target === 'tour' && !v.applause) return make(W.goalEncore, ratio(v.forecasts.encore), 'encore');
+    if (target === 'school' && !v.bookings) return make(W.goalTour, ratio(v.forecasts.tour), 'tour');
+    return make(W.goalTake(W.stageNames[ready - 1]), progress);
+  }
+  const action = target === 'encore' && v.encores ? W.goalEncore :
+    target === 'tour' && v.tours ? W.goalTour : W.goalReady[target];
+  const line = f.canReset ? action : target === 'open' ? W.needPoints(remaining(f)) :
+    W.needEchoes(v[target + 's'] ? W[target] : W.goalTarget[target], remaining(f));
+  return make(line, ratio(f), target);
+}
+
+export function returnLine(v, amount, installed) {
+  if (!v.completed) return W.sinceStart;
+  const prop = ['wicks', 'cloth', 'seats'].find(k => v.shop[k].max && (k === 'wicks' || v.gear.wicks));
+  const ready = ['school', 'tour', 'encore'].find(key => v.forecasts[key].canReset);
+  const next = v.completed < Math.min(v.job, installed) ? W.stageNames[v.completed] :
+    ready ? W[ready] : v.jobs.some(j => j.rehearsal.forecast.canReset) ? W.open :
+    prop ? W[prop] : '';
+  return W.since(compact(Math.max(0, amount)), next ? W.readyAgain(next) : W.canResume);
+}
+
+export function consequence(run, v, before, after) {
+  const i = run.job - 1, helper = W.helpers[i];
+  if (!after) return W.untouched(W.stageNames[i]);
+  if (!run.replaced && run.mode === 'production') {
+    const target = !v.encores ? W.encore : !v.tours ? W.tour : !v.schools ? W.school : W.open;
+    return v.schools || !run.change.burst ? W.showResult(compact(run.change.points), W.open)
+      : W.productionTarget(compact(run.change.burst), target);
+  }
+  if (!run.replaced) return W.stillUsing(helper, after.id, W.retainedNext[i]);
+  const next = !i && before && before.value !== after.value ?
+    W.breezeChange[Number(before.value < after.value)] : W.onStageNext[i];
+  return W.copied(helper, (2 ** v.jobs[i].take.quality).toFixed(2), next);
+}

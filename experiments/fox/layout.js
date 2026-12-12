@@ -1,0 +1,52 @@
+// Browser-only assertion for the coordinator. Invoke in each state via
+// (await import('./layout.js')).inspectLayout(). No mutation or network.
+export function inspectLayout() {
+  const check = (condition, area) => { if (!condition) throw Error('Layout: ' + area); };
+  const get = id => document.getElementById(id);
+  const root = document.querySelector('main').getBoundingClientRect();
+  const cap = get('progress').getBoundingClientRect();
+  const safe = get('settings').getBoundingClientRect().top;
+  const stage = get('stage').dataset.scene;
+  const inspecting = !get('inspection').hidden;
+  const boxes = {};
+  for (const el of document.querySelectorAll(
+    '#progress, #thread, #progress [id], #thread [id], #rail button, #rail canvas, #inheritance, #habit, #profit, #payoff'
+  )) {
+    if (!el.getClientRects().length || el.id === 'profit' && !el.textContent) continue;
+    const id = el.id || el.dataset.stage || el.closest('button')?.dataset.stage + 'Thumb';
+    const r = el.getBoundingClientRect();
+    const inRail = el.closest('#rail');
+    const control = el.matches('button');
+    boxes[id] = [r.x, r.y, r.width, r.height];
+    check(r.width > 0 && r.height > 0, id);
+    if (control) check(r.width >= 44 && r.height >= 44, id + ' touch');
+    if (inRail && (r.left < 0 || r.right > root.width)) {
+      check(root.width < 404 && get('scroll').scrollWidth >= 396, id + ' pan');
+      continue;
+    }
+    check(r.left >= -0.5 && r.right <= root.right + 0.5, id + ' width');
+    check(r.top >= (el.id === 'progress' ? 0 : safe) && r.bottom <= root.bottom + 0.5, id + ' height');
+    if (control && !el.inert) {
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      check(el.contains(top), id + ' covered');
+    }
+    if (['goal','meter','connection','another','keep','lose','since','opens','where','from','value',
+      'habit','profit','threadButton','inheritance','returnControls'].includes(id)) {
+      check(el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1, id + ' clipping');
+      if (id === 'goal' || id === 'since')
+        check(r.height <= parseFloat(getComputedStyle(el).fontSize) * 1.6 + (id === 'since' ? 12 : 0), id + ' wrap');
+    }
+  }
+  check(document.querySelectorAll('#goal').length === 1 && boxes.goal, 'one goal');
+  check(boxes.goal[1] >= boxes.meter[1] + boxes.meter[3] - 1, 'goal below rate');
+  check(boxes.goal[1] + boxes.goal[3] <= cap.bottom, 'goal in header');
+  if (stage === 'house' || stage === 'return' || inspecting)
+    check(boxes.thread && get('rail').querySelectorAll('button').length === 9, 'strip missing');
+  if (stage === 'house' && !inspecting) {
+    check(get('thread').getBoundingClientRect().bottom <= get('house').getBoundingClientRect().top + 1, 'house');
+  }
+  if (inspecting) check(boxes.resume && boxes.opens && boxes.where, 'inspector');
+  if (stage === 'replay') check(boxes.habit && boxes.payoff, 'copy');
+  check(document.documentElement.scrollHeight <= root.height + 1, 'page scroll');
+  return boxes;
+}
