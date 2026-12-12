@@ -22,11 +22,11 @@ export const meta = { id: 'street', number: 6, parts: ['unbroken', 'single', 'pa
 export function carried(m) {
   const from = (k) =>
     m[k + 'Tick'] === undefined ? m.marks.end : { anchor: 'gap' + m[k + 'Gap'], tick: m[k + 'Tick'] };
-  return [
-    { to: 'answer', label: W.links.arrival, value: clamp(m.arrival, -36, 36), from: from('arrival') },
-    { to: 'answer', label: W.links.corner, value: clamp(m.corner, -36, 36), from: from('corner') },
-    { to: 'answer', label: W.links.spread, value: clamp(m.spread, 0, 36), from: from('spread') },
-  ];
+  return ['answer', 'towns'].flatMap(to => [
+    { to, label: W.links.arrival, value: clamp(m.arrival, -36, 36), from: from('arrival') },
+    { to, label: W.links.corner, value: clamp(m.corner, -36, 36), from: from('corner') },
+    { to, label: W.links.spread, value: clamp(m.spread, 0, 36), from: from('spread') },
+  ]);
 }
 export function reads(g) {
   const { delay, ...always } = W.source;

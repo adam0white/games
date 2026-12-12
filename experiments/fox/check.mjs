@@ -150,7 +150,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.4.0');
+    assert.equal(bulk.version, '0.5.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -592,7 +592,8 @@ test('A bad hand can still see Nell. It cannot earn a passing take or a trick ba
   assert.equal(view(s).perSecond, 1);
   refuse(s, { trick: 1, band: 1 });
 });
-await checkJob('moon');
+const { roster, companySize } = await import('./jobs/index.js');
+for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
 {
   const a = await page(320, 568, null, '?look=b');
   a.click('begin');
@@ -608,6 +609,9 @@ await checkJob('moon');
   assert.equal(before.scene.phase, 'ready');
   close(before.scene.path.at(-1)[2], 40 / (320 * 0.068), 0.001);
   const b = await page(390, 844, a.store.get(a.key));
+  assert.equal(b.get('stage').dataset.scene, 'return');
+  const { trace } = await import('./harness.mjs');
+  assert.ok(trace(b.frame).some(([op]) => op === 'fillRect'));
   b.click('begin');
   assert.deepEqual(before.scene.path, b.state().scene.path);
   b.click('settings');
@@ -624,5 +628,7 @@ await checkJob('moon');
 }
 await import('./host-check.mjs');
 await import('./light-check.mjs');
-console.log(passed + ' rule checks plus contract, page recovery and cold-play regressions passed');
 await import('./thread-check.mjs');
+await import('./sound-check.mjs');
+await import('./career-check.mjs');
+console.log(passed + ' rule checks plus contracts, page, sound and career regressions passed');

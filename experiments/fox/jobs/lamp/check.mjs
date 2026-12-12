@@ -164,10 +164,13 @@ for (const [j, m] of [0, 3, 23].entries()) {
   assert.equal(f.dir, g.f.sign);
 }
 const catchAt = summary(inherit.bite).marks.catch.tick;
+const fromBite = bite.carried(summary(inherit.bite));
+assert.deepEqual(fromBite.map(e => e.to), ['lamp', 'lamp', 'call', 'street']);
+const toLamp = fromBite.filter(e => e.to === 'lamp');
 assert.equal(catchPose(crew, 2, 0).y, inherit.bite.path[catchAt][6] / 10000);
 assert.deepEqual(
   [crew.give, crew.side],
-  bite.carried(summary(inherit.bite)).map((edge) => edge.value)
+  toLamp.map((edge) => edge.value)
 );
 {
   const pair = create({ mode: 'production', set: sets(12, 40), inherit });
@@ -187,7 +190,7 @@ const source = create({ inherit });
 until(source, exact, (g) => g.p.kind === 'bite' && g.t === g.p.beat);
 assert.deepEqual(
   reads(source.view()),
-  bite.carried(summary(inherit.bite)).map((edge) => edge.label)
+  toLamp.map((edge) => edge.label)
 );
 const calm = create({ inherit: { moon: { v: 1, path: [] } } });
 assert.equal(calm.view().crew.moon, null);

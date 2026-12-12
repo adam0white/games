@@ -25,7 +25,11 @@ function silhouette(map) {
       varying vec2 paperUV;
       varying float spread;
       void main() {
-        vec4 world = modelMatrix * vec4(position, 1.);
+        vec4 local = vec4(position, 1.);
+        #ifdef USE_INSTANCING
+          local = instanceMatrix * local;
+        #endif
+        vec4 world = modelMatrix * local;
         paperUV = uv;
         spread = min(1.7, 5. * max(0., world.z) / max(1., cameraPosition.z - world.z));
         gl_Position = projectionMatrix * viewMatrix * world;
@@ -180,10 +184,11 @@ export function makeSet() {
     const ndc = anchor(x, y, distance * gap, true).project(camera);
     return { x: ((ndc.x + 1) * w) / 2, y: ((1 - ndc.y) * h) / 2 };
   }
-  function node(id, geometry, material, casts = false) {
+  function node(id, geometry, material, casts = false, instances = 0) {
     let mesh = layers.get(id);
     if (!mesh) {
-      mesh = new T.Mesh(geometry(), material());
+      mesh = instances ? new T.InstancedMesh(geometry(), material(), instances) :
+        new T.Mesh(geometry(), material());
       mesh.name = id;
       if (casts) {
         mesh.layers.enable(1);
@@ -241,19 +246,37 @@ export function makeSet() {
     }
     return mesh;
   }
+  // Street and Towns use two legs, each with three jointed rods. Keep
+  // all six poses in one draw per fox in both the eye and wick passes.
+  const joint = new T.Object3D();
   function bar(id, x, y, u, v, width, gap, color = 0x3b1820, casts = true, lock = true) {
-    const mesh = node(
-      id,
-      () => new T.CylinderGeometry(0.5, 0.5, 1, 8),
-      () => new T.MeshLambertMaterial({ color }),
-      casts
-    );
+    const group = id.replace(/leg(\d*)[01][123]$/, 'legs$1');
+    const batch = group !== id && casts && color === 0x3b1820;
+    let rods = batch && layers.get(group);
+    if (!rods?.visible) {
+      rods = node(
+        batch ? group : id,
+        () => new T.CylinderGeometry(0.5, 0.5, 1, 8),
+        () => new T.MeshLambertMaterial({ color }),
+        casts, batch ? 6 : 0
+      );
+      if (batch) {
+        rods.count = 0;
+        rods.frustumCulled = false;
+      }
+    }
+    const mesh = batch ? joint : rods;
     const z = gap * distance;
     const k = 1 - z / d;
     mesh.position.copy(anchor((x + u) / 2, (y + v) / 2, z, lock));
     mesh.scale.set(width * k, Math.max(0.01, Math.hypot(u - x, v - y)) * k, width * k);
     mesh.rotation.z = Math.atan2(u - x, v - y);
-    return mesh;
+    if (batch) {
+      mesh.updateMatrix();
+      rods.setMatrixAt(rods.count++, mesh.matrix);
+      rods.instanceMatrix.needsUpdate = true;
+    }
+    return rods;
   }
   // Set dressing printed on card. Each id owns one map until resize.
   function card(
@@ -446,6 +469,7 @@ export function makeSet() {
   function clear() {
     const maps = new Set();
     for (const mesh of layers.values()) {
+      if (mesh.isInstancedMesh) mesh.dispose();
       mesh.geometry.dispose();
       mesh.material.dispose();
       mesh.userData.mask?.dispose();

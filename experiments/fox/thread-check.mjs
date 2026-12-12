@@ -61,6 +61,25 @@ assert.equal(html.match(/id="goal"/g).length, 1);
 assert.doesNotMatch(html, /id="skip"|on(click|touch|pointer)\w*=/);
 for (const size of sizes) firstLayout(...size);
 {
+  // Supply measured CSS boxes to the host. The DOM double has no layout.
+  const p = await load(company(3), [320, 568]);
+  const rail = p.get('rail'), scroll = p.get('scroll');
+  Object.assign(scroll, { clientWidth: 312, scrollWidth: 664 });
+  rail.offsetLeft = 134;
+  for (const [i, card] of rail.children.entries())
+    Object.assign(card, { offsetLeft: 44 * i, offsetWidth: 44 });
+  p.click('begin');
+  assert.equal(scroll.scrollLeft, 88);
+  rail.children[8].click();
+  scroll.scrollLeft = 352;
+  p.click('resume');
+  assert.equal(scroll.scrollLeft, 88, 'return to current stage after inspecting the last one');
+  rail.children[0].click();
+  p.click('useJob');
+  assert.equal(scroll.scrollLeft, 0);
+  console.log('PASS narrow strip recentres on entry, resume and rig change');
+}
+{
   const p = await page(...phone);
   assert.equal(singleGoal(p), 'Next · Learn the moon');
   p.click('threadButton');
@@ -346,7 +365,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected, 127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.4.0');
+    assert.equal(resumed.company.version, '0.5.0');
   } finally {
     Date.now = clock;
   }

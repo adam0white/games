@@ -44,6 +44,8 @@ export const words = {
     fox: 'Your catch sets Fox’s delay',
     drum: 'Your knock sets Drum’s delay',
     lift: 'Call → lift',
+    lead: 'Your early call shifts the crowd’s reply',
+    offset: 'Call timing',
   },
   crew,
   arrow,

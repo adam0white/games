@@ -778,13 +778,13 @@ header h2 {
     0 1px 3px #120a12,
     0 0 6px #120a12;
 }
-#house #rigs #moon {
+#house:not([data-school='yes']) #rigs #moon {
   left: 50%;
 }
-#house #rigs #bird {
+#house:not([data-school='yes']) #rigs #bird {
   left: 20%;
 }
-#house #rigs #bite {
+#house:not([data-school='yes']) #rigs #bite {
   left: 80%;
 }
 #house #rigs button[data-ready='yes'] {
@@ -1235,7 +1235,7 @@ main:has(#resetInfo:not([hidden])) { --strip: 142px; }
   height: var(--cap);
   padding-top: var(--top);
   display: grid;
-  grid-template-columns: clamp(65px,18vw,116px) 1fr 48px;
+  grid-template-columns: clamp(65px,18vw,116px) minmax(0,1fr) 48px;
   align-items: center;
   border-bottom: 1px solid #d99b6075;
   z-index: 5;
@@ -1280,6 +1280,7 @@ main:has(#resetInfo:not([hidden])) { --strip: 142px; }
   background: linear-gradient(#311823,#24101d);
 }
 #scroll {
+  position: relative;
   overflow-x: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -1305,7 +1306,7 @@ main:has(#resetInfo:not([hidden])) { --strip: 142px; }
   grid-template-rows: 16px 32px 17px;
   align-items: center;
   padding: 0 2px 11px;
-  scroll-snap-align: start;
+  scroll-snap-align: center;
   border: none;
   outline-offset: -2px;
   color: #f1c498;
@@ -1500,7 +1501,6 @@ main:has(#resetInfo:not([hidden])) { --strip: 142px; }
   #another { width: 46px; }
   #links button { font-size: 13px; }
   #resetInfo { gap: 4px; font-size: 11.5px; }
-  #threadButton { font-size: 11.5px; }
 }
 @media (max-height: 650px) {
   #source { width: min(85%,37dvh); }
@@ -1520,3 +1520,118 @@ main:has(#resetInfo:not([hidden])) { --strip: 142px; }
 }
 
 #house #details #auto { left: 84%; top: var(--first); width: 30%; }
+
+/* Edge space lets even the first and last button sit under the centre
+   of a narrow viewport. The goal stays in its own row above the scroller. */
+#counter { padding-inline: 2px; }
+#goal { white-space: normal; line-height: 1.12; text-wrap: balance; }
+#rail button { grid-template-columns: minmax(0, 1fr); }
+#rail button span:first-child { margin-inline: -2px; white-space: nowrap; letter-spacing: -.025em; }
+#rail button[data-stage='answer'] { font-size: clamp(11px,2.7vw,14px); }
+@media (max-width: 403px) {
+  #scroll { display: flex; }
+  #threadButton { font-size: 11px; letter-spacing: -.025em; }
+  #scroll::before, #scroll::after { content: ''; flex: 0 0 calc(50% - 22px); }
+  #rail { flex: 0 0 396px; }
+  #goal, #meter { font-size: 12px; }
+  #goal::before { height: 11px; width: 11px; margin-right: 3px; }
+}
+@media (min-width: 404px) {
+  #rail { width: 100%; }
+}
+
+/* Once the school opens all jobs share a row of hanging tickets.
+   The first six fit even on the narrowest phone. */
+#house[data-school='yes'] #rigs {
+  position: absolute;
+  top: max(43px, 14%);
+  left: 2%;
+  right: 2%;
+  display: flex;
+  align-items: start;
+  justify-content: safe center;
+  gap: 2px;
+  height: clamp(44px, 15%, 68px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+#house[data-school='yes'] #rigs button {
+  position: relative;
+  flex: 1 0 48px;
+  max-width: 110px;
+  top: auto;
+  left: auto;
+  height: 100%;
+  padding: 0 1px 6px;
+  transform: none;
+  background: linear-gradient(#32202b, #2d1725);
+  border: 1px solid #996049;
+  border-radius: 3px 3px 10px 10px;
+  text-shadow: none;
+  color: #d3a48e;
+  text-decoration: none;
+  font: bold clamp(12px, 1.5vw, 18px)/1 Georgia, serif;
+}
+#house[data-school='yes'] #rigs button::before {
+  content: '';
+  position: absolute;
+  top: 10%;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border: 1px solid #c49461;
+  transform: rotate(45deg);
+}
+#house[data-school='yes'] #rigs [data-ready='yes'] {
+  color: #ffe7ab;
+  border-color: #f7b56d;
+  background: linear-gradient(#963722,#68211b);
+}
+#house[data-school='yes'] #rigs [data-selected='yes'] { background: #19534e; }
+#house[data-school='yes'] #rigs [data-new='yes'] {
+  background: linear-gradient(#fff3ac,#f6b654);
+  color: #45151b;
+}
+#house[data-school='yes'] #rigs [data-ready='yes']::before { background: #ffc168; }
+#house[data-school='yes'] #rigs [data-new='yes']::before { background: #84331c; }
+#house[data-school='yes'] #rigs button:not([data-pupils=''])::before {
+  content: attr(data-pupils);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #271824;
+  transform: none;
+  left: calc(50% - 8px);
+  height: 15px;
+  width: 15px;
+  font: bold 11px/1 system-ui;
+}
+#house[data-drag='yes'] #rigs [data-ready='yes']:not([data-new='yes']),
+#house[data-drag='yes'] #props button {
+  box-shadow: inset 0 0 0 2px #efffc3, inset 0 0 14px #68ead29c;
+}
+#house #earlier, #house #later {
+  position: absolute;
+  top: var(--third);
+  transform: translateY(-50%);
+  padding: 0;
+  width: 44px;
+}
+#earlier { left: 0; }
+#later { right: 0; }
+#house #pupils { gap: 3px; padding: 0; }
+#house #pupils button {
+  position: relative;
+  background-color: #a13b24;
+  border-radius: 12px 12px 3px 3px;
+}
+#house #pupils [data-placed='yes']::after { content: attr(data-post); margin-left: 2px; }
+#house #shelf button { min-height: 44px; line-height: 1; }
+@media (max-height: 650px) {
+  #house[data-school='yes'] #rigs { top: 42px; height: 44px; }
+  #house[data-school='yes'] #props :is(#wicks,#cloth,#seats) { top: 26%; }
+  #house[data-school='yes'] #details #nell { top: 33%; }
+  #house[data-school='yes'] #story { font-size: 13px; }
+}

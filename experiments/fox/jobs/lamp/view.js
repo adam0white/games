@@ -17,6 +17,7 @@ import {
 } from './theatre.js';
 import { captions, words as W } from './text.js';
 export { captions };
+export const tips = W.tips;
 
 const { oval, line, star } = cast;
 const red = '#902d28',

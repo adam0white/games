@@ -297,6 +297,18 @@ export function house(canvas, options = {}) {
   };
 }
 
+// A folded coat and the same round face as the paper pupil buttons.
+function pupil(c, x, y, size) {
+  c.save();
+  c.translate(x, y);
+  c.scale(size / 10, size / 10);
+  cut(c, 'M-5 -1 L-14 6 -10 9 -6 6 -9 13 9 13 6 6 10 9 14 6 5 -1Z', '#236057', ink, 1.5);
+  oval(c, 0, -5, 8, 8, ink);
+  oval(c, 0, -4, 6, 5, '#ffcf87');
+  for (const dx of [-2, 2]) oval(c, dx, -4, 0.9, 1.4, ink);
+  c.restore();
+}
+
 export function paintHouse(frame, s, g, time, options, moment, age, drag, scene) {
   const { c, w, h, set } = frame;
   const { job, thumb, heard, litRig, available } = scene;
@@ -367,12 +379,12 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     star(c, 0, 0, spool * 0.16, ink);
     c.restore();
   }
-  const tape = job === 1 ? g.copy.path : scene.tape,
+  const tape = job === 1 ? g.copy?.path ?? g.path : scene.tape,
     size = tape.length;
   const read =
     job !== 1
       ? Math.min(size - 1, scene.ghostAge)
-      : g.phase === 'copy'
+      : !size ? 0 : g.phase === 'copy'
         ? g.t
         : g.phase === 'handoff'
           ? 0
@@ -392,7 +404,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   c.beginPath();
   for (let i = 0; i <= 180; i++) {
     const j = Math.floor(((size - 1) * i) / 180);
-    const y = center + spool * 0.45 * clamp(job === 1 ? tape[j][3] : tape[j], -1, 1);
+    const y = center + spool * 0.45 * clamp(job === 1 ? tape[j]?.[3] ?? 0 : tape[j], -1, 1);
     c.lineTo(w * (0.17 + (0.66 * i) / 180), y);
   }
   c.stroke();
@@ -478,7 +490,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     }
     c.restore();
   }
-  if (s.encores) {
+  if (s.encores && !s.schools) {
     c.save();
     const nudge = (id) =>
       ['rig', 'look'].includes(moment) && litRig === id && !still
@@ -507,7 +519,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       const n = s.places[key];
       for (let j = 0; j < n; j++) {
         const x = w * (0.18 + i * 0.32) + (j - (n - 1) / 2) * Math.min(r * 0.61, (w * 0.2) / n);
-        cast.hand(c, x, deck - r * 0.23, r * 0.4, -0.75, lit);
+        pupil(c, x, deck - r * 0.55, r * 0.46);
       }
     }
   }
@@ -519,5 +531,5 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       const u = (i * 0.071 + age * (still ? 0 : 0.46)) % 1;
       star(c, w * (0.2 + u * 0.6), deck - Math.sin(Math.PI * u) * h * 0.3, 3 + (i % 5), gold);
     }
-  if (drag) cast.hand(c, drag.x, drag.y, 30, -0.45, lit);
+  if (drag) pupil(c, drag.x, drag.y - 22, 15);
 }

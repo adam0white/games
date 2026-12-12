@@ -18,6 +18,9 @@ import { words as W } from '../../text.js';
 export function carried(m) {
   return [
     { to: 'bite', label: W.links.swing, value: swingFrom(m), from: m.marks.swing },
+    { to: 'call', label: W.links.bird, value: round(clamp(m.tempo)), from: m.marks.beat },
+    { to: 'street', label: W.links.stride, value: swingFrom(m), from: m.marks.swing },
+    { to: 'towns', label: W.links.rhythm, value: clamp(m.tempo), from: m.marks.beat },
     { to: 'night', label: W.links.walk, value: m.tempo, from: m.marks.beat },
   ];
 }

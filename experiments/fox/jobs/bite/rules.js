@@ -7,6 +7,8 @@ export function carried(m) {
   return [
     { to: 'lamp', label: W.links.give, value: m.give, from: m.marks.catch },
     { to: 'lamp', label: W.links.side, value: m.side, from: m.marks.catch },
+    { to: 'call', label: W.links.fox, value: round(clamp(m.reach, -60, 60)), from: m.marks.catch },
+    { to: 'street', label: W.links.reach, value: Math.round(clamp(m.reach, -65, 65)), from: m.marks.catch },
   ];
 }
 export { sets };

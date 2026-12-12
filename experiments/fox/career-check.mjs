@@ -1,0 +1,211 @@
+// Run the actual page listeners, including pointer capture, against the
+// last unmodified 0.4.0 desktop page-bot save. Freeze only the away clock.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { page, trace } from './harness.mjs';
+import { handFor } from './page-bot.mjs';
+import { roster, list, loadJobs, companySize } from './jobs/index.js';
+import { act, view, step, restore } from './sim.js';
+import { edges, measure } from './thread.js';
+import { words as W } from './text.js';
+import { copyTicks } from './copy.js';
+
+const raw = gunzipSync(readFileSync(new URL('./page-040.json.gz', import.meta.url))).toString();
+const old = JSON.parse(raw);
+const now = Date.now;
+Date.now = () => old.at;
+const w = 414, h = 725;
+const load = data => page(w, h, JSON.stringify(data));
+const saved = p => JSON.parse(p.store.get(p.key));
+const begin = async data => {
+  const p = await load(data);
+  assert.equal(p.get('begin').textContent, W.resume);
+  p.click('begin');
+  p.frame();
+  return p;
+};
+function clean(p) {
+  for (const id of ['story', 'perform', 'retake', 'trick', 'advice', 'goal', 'connection', 'habit', 'caption'])
+    assert.doesNotMatch(p.get(id).textContent, /undefined|NaN|\[object Object\]/, id);
+}
+function perform(p, n, mode) {
+  const data = saved(p);
+  assert.equal(data.run.mode, mode);
+  assert.equal(data.run.job, n);
+  const hand = handFor(data, w, h, p.event);
+  for (let tick = 0; tick < 24000 && p.get('card').hidden; tick++) {
+    hand();
+    p.frame();
+  }
+  const { result, run } = saved(p);
+  assert.ok(result?.passed, list[n-1] + ' ' + mode + ' ' + JSON.stringify(result?.parts));
+  assert.equal(run.screen, 'result');
+  assert.equal(p.get('scores').children.length, Object.keys(result.parts).length);
+  clean(p);
+  return result;
+}
+function place(p, index, id) {
+  const child = p.get('pupils').children[index];
+  assert.ok(child && !child.hidden);
+  document.elementFromPoint = () => ({ closest: () => ({id}) });
+  p.event('down', 80, child);
+  p.event('move', 150, child, 100);
+  p.event('up', 150, child, 100);
+  delete document.elementFromPoint;
+  assert.equal(saved(p).run.assignments[index], id);
+}
+// Make the next class affordable by earning, never by changing job ids.
+function fund(s, target) {
+  const f = view(s).forecasts[target];
+  assert.ok(f.ready);
+  if (!f.canReset) step(s, f.next.seconds + 0.1);
+}
+function prepareClass(s) {
+  for (const target of ['encore', 'tour']) {
+    if (s.bookings || (s.applause && target === 'encore')) continue;
+    fund(s, target);
+    assert.ok(act(s, { type: target, venue: 'loft' }));
+  }
+  fund(s, 'school');
+}
+function enroll(s, size) {
+  while (s.apprentices < size) {
+    prepareClass(s);
+    assert.ok(act(s, { type: 'school', specialty: 2 }));
+  }
+}
+try {
+  assert.equal(old.run.company.version, '0.4.0');
+  let p = await page(w, h, raw);
+  assert.equal(p.get('stage').dataset.scene, 'return');
+  const ops = trace(p.frame);
+  assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
+  assert.equal(p.store.get(p.key), raw);
+  p.click('begin');
+  const current = saved(p);
+  assert.deepEqual(current.run.company, { ...old.run.company, version: '0.5.0' });
+  for (const k of ['roles','library','job','mode','screen','assignments']) assert.deepEqual(current.run[k], old.run[k]);
+  assert.deepEqual(current.scene.path, old.scene.path);
+  p.click('settings');
+  p.click('leave');
+  console.log('PASS real 0.4.0 production → 0.5.0, house drawn before Continue, stage, three libraries, path and echoes');
+
+  const six = await loadJobs(async id => {
+    const n = list.indexOf(id) + 1;
+    if (n === 7) throw Object.assign(Error('absent'), {code:'ERR_MODULE_NOT_FOUND'});
+    const job = roster.get(n);
+    return [job, job];
+  });
+  assert.ok(!six.has(7) && six.has(6));
+  const prev = roster.get(7);
+  roster.delete(7);
+  assert.equal(companySize(), 6);
+  if (prev) roster.set(7, prev);
+  assert.deepEqual(list.slice(3), ['lamp','call','street','answer','towns','night']);
+  assert.deepEqual(view(current.run.company).jobs.slice(3).map(j => j.school), [5,9,11,12,13,15]);
+
+  place(p, 0, 'bird');
+  const before = saved(p);
+  const baseline = structuredClone(before.run.company);
+  const boosted = structuredClone(baseline);
+  assert.ok(act(baseline, {type:'place', places:{}}));
+  for (const s of [baseline, boosted]) step(s, 300);
+  const delta = s => s.jobs[1].rehearsal.points - before.run.company.jobs[1].rehearsal.points;
+  assert.ok(delta(baseline) > 0 && Math.abs(delta(boosted) / delta(baseline) - 1.28) < 1e-7);
+  place(p, 0, 'seats');
+  assert.equal(saved(p).run.company.places.bird, undefined);
+  console.log('PASS one paper pupil moves between a rehearsal and a prop, helper gains 28%');
+
+  for (let n = 4; n <= companySize(); n++) {
+    const data = saved(p), s = data.run.company;
+    s.orders = {};
+    const required = view(s).jobs[n-1].school;
+    enroll(s, required);
+    assert.ok(s.job >= n && s.apprentices >= required);
+    assert.equal(view(s).jobs[n-1].playable, true);
+    if (n < 9) assert.equal(view(s).jobs[n].playable, false);
+    assert.deepEqual(restore(s), s);
+    p = await begin(data);
+    if (n === 5) {
+      p.click('earlier');
+      p.click('later');
+      place(p, 5, 'lamp');
+    }
+    const id = list[n - 1];
+    assert.equal(p.get(id).dataset.new, 'yes');
+    p.click(id);
+    perform(p, n, 'learn');
+    p.click('go');
+    const take = perform(p, n, 'take');
+    const result = saved(p);
+    assert.equal(result.run.company.completed, n);
+    assert.equal(view(result.run.company).flags.ending, n >= 7);
+    if (n === 7) assert.equal(p.get('kind').textContent, W.firstEnding);
+    for (const edge of edges(roster.get(n), take.take, 1)) {
+      assert.ok(edge.target && edge.from && Number.isFinite(edge.value));
+      assert.doesNotMatch(measure(edge), /NaN|undefined/);
+    }
+    p.click('go');
+    p.frames(84);
+    clean(p);
+    p.click('settings');
+    const mid = saved(p);
+    assert.equal(mid.run.screen, 'replay');
+    p = await begin(mid);
+    p.frames(copyTicks - mid.run.age);
+    assert.ok(!p.get('house').hidden);
+    assert.equal(saved(p).run.company.seen, n);
+    assert.ok(saved(p).run.copied.includes(n));
+    clean(p);
+    console.log('PASS', id, 'lesson, take, promotion, mid-copy reload, house · save chars', p.store.get(p.key).length);
+    if (n <= 6) {
+      p.click('perform');
+      const show = perform(p, n, 'production');
+      assert.ok(show.banked > 0);
+      p.click('go');
+      const paid = saved(p).run.company;
+      p.click('open');
+      assert.match(p.get('quote').textContent, new RegExp(W.rig[id]));
+      p.click('reset');
+      const after = saved(p).run.company;
+      assert.ok(after.jobs[n-1].rehearsal.record > paid.jobs[n-1].rehearsal.record);
+      assert.equal(after.jobs[n-1].rehearsal.points, 0);
+      assert.deepEqual(after.jobs.slice(0, n-1), paid.jobs.slice(0, n-1));
+      p.click('trick');
+      assert.ok(perform(p, n, 'trick').band > 0);
+      p.click('go');
+      console.log('PASS', id, 'production, single opening, trick');
+      if (n === 4) {
+        const school = saved(p);
+        prepareClass(school.run.company);
+        p = await begin(school);
+        p.click('bird');
+        p.click('school');
+        assert.match(p.get('quote').textContent + p.get('reset').textContent, /Bird/);
+        p.click('reset');
+        const teaching = saved(p);
+        assert.equal(teaching.run.teaching, true);
+        assert.equal(teaching.run.company.classes.at(-1).job, 2);
+        p = await begin(teaching);
+        perform(p, 2, 'take');
+        p.click('go');
+        const trained = saved(p).run;
+        assert.equal(trained.screen, 'house');
+        assert.equal(trained.company.classes.at(-1).job, 2);
+        const prior = structuredClone(trained.company);
+        prior.classes.at(-1).job = 1;
+        const live = s => {
+          const points = () => s.jobs[1].rehearsal.points;
+          const before = points();
+          assert.ok(act(s, { type: 'production', job: 2, seconds: 150, streak: 1, banked: 10 }));
+          return points() - before;
+        };
+        assert.ok(Math.abs(live(trained.company) / live(prior) - 1.1) < 1e-6);
+        console.log('PASS Bird specialty, reload while teaching, +10% to live Bird points');
+      }
+    }
+  }
+} finally {
+  Date.now = now;
+}

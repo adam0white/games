@@ -13,7 +13,7 @@ export const jobs = [
   ['call', 900, 9, 0.45, ['retime', 'margin'], { crews: [0, 0, 0] }],
   ['street', 4000, 11, 0.35, ['long', 'even'], { lamps: [0, 0, 0] }],
   ['answer', 40000, 12, 0.25, ['wave', 'space'], { voices: 1, overlap: 0 }],
-  ['everywhere', 2000000, 13, 0.35, ['hunt', 'loop'], { chain: 1 }],
+  ['towns', 2000000, 13, 0.35, ['hunt', 'loop'], { chain: 1 }],
   ['night', 2000000, 15, 0.2, ['correct', 'split'], { phase: [0, 0, 0, 0] }],
 ].map(([id, audience, school, efficiency, moves, initial], i) => ({
   job: i + 1,
@@ -153,7 +153,7 @@ function play(j, seed, live, q) {
   }
 }
 
-export function practice(j, seed, seconds, liveQuality) {
+export function practice(j, seed, seconds, liveQuality, pupils = 0) {
   const r = j.rehearsal,
     live = liveQuality > 0;
   const key = live ? 'live' : 'idle';
@@ -167,7 +167,7 @@ export function practice(j, seed, seconds, liveQuality) {
   const q = live ? Math.min(1, (r.liveSkill - spill * liveQuality) / BEAT) : j.take.quality;
   r[key] = spill;
   if (live) r.liveSkill = spill * liveQuality;
-  const value = play(j, seed, live, q) * (live ? q : helper(j)) * (1 + 0.15 * r.level);
+  const value = play(j, seed, live, q) * (live ? q : helper(j) * (1 + 0.28 * pupils)) * (1 + 0.15 * r.level);
   r.points += value;
   r.level = milestones.filter((x) => r.points >= x).length;
   const log = live ? r.you : r.helper;

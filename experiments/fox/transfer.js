@@ -13,7 +13,7 @@ export function transfer(links, takeFor) {
     const start = Math.max(0, link.from.tick - 90);
     const points = Array.from({ length: 61 }, (_, k) => {
       const p = take.path[Math.min(take.ticks, start + k * 2)];
-      return take.job === 'moon' ? Math.tanh(p[3]) : (p[2] - p[3]) / 3200;
+      return take.job === 'moon' ? Math.tanh(p[3]) : (p[2] - (p[3] ?? 0)) / 3200;
     });
     return { ...link, points };
   });

@@ -1,3 +1,98 @@
+# The Fox Ate the Moon · Integration · 0.5.0 · 2026-12-11
+
+Adam accepts the page by playing it. The specific question is whether, after Bite, the next stage and the reason to improve an earlier take are clear without help. The coordinator owns browser and device checks, catalogue, git and release. GPT-6 built this host change. Two GPT-6 readers inspected audio and input paths without edits. The authors of Answer, Towns and Night own their folders. I did not edit those folders.
+
+## Acceptance and scope
+
+I used the integration brief, PLAN.md draft 4 §§3–4 in the coordinator's Fox workspace, the [contract](CONTRACT.md), the [trial](../intern-shadow/NOTES.md) and the handoffs for [Lamp](jobs/lamp/NOTES.md), [Call](jobs/call/NOTES.md) and [Street](jobs/street/NOTES.md). The target is a real path from Bite through Lamp and an opening night within 45 minutes, with no inactive stretch over 40 seconds. Each new job must reject the three low-effort hands, retain its own input and scoring, promote only after a take and survive a reload. The week targets, 80 draws across both passes, 44 px controls, existing saves and audio shutdown are separate checks.
+
+## Integration decisions
+
+- [Roster](jobs/index.js) and [economy](econ.js) share nine ids. The house lights only a contiguous run of available jobs and never skips an untaught job, even if a bulk award passes several thresholds. A missing module or incomplete interface leaves its rig dark. The page checks module shape. Both Node entry points run the full behavioral contract before delivery. Running a suite of bot productions on a player's phone would delay the first drag. The directories for 7–9 appeared during this round. All nine passed. A missing Answer in the loader test stops the company at six.
+- [Host](main.js) uses the selected takes as input, each job’s own controls, parts and advice, one pointer, the existing retry card and the same lab recorder. Capture both ends of a fast flick between frames. Pass aspect to Call. Arrows or WASD call a crew, Shift makes a firm call. Street uses arrows to place and held Space or Enter to light. Answer uses Shift for a faster sweep and C to continue. Night starts at the marked point and needs steering, with 1–4 or S at turns. B banks where offered. Keep the kit settings, system motion preference, existing looks and pace. Version 0.5.0 appears on the title and in start with the settings snapshot. Record numeric parts, score, retry, promotion, class, placement, reset and end. First successful Answer shows the first ending and ends that recording. The next job remains playable later.
+- [Helper replay](copy.js) gives both halves of the paper stage the same original pose for 452 ticks including the audience response. Keep the guard on the first viewing. Store age in presentation ticks. Keep a better assigned copy when a retry scores less. [Thread](thread.js) takes values, recipient and source marks from each job’s carried output. Inspecting a mark replays its original two seconds. Later text tables load with their jobs. The end of Night loops back to the chick's response.
+
+| Rig | Apprentices | Helper | Replay phrase | Earlier work the thread shows |
+| --- | ---: | --- | --- | --- |
+| Lamp | 5 | Kit | Last picture and meeting | Bite give and side |
+| Call | 9 | Fern | Last two beats | Moon release and knock, Bird tempo, Bite reach |
+| Street | 11 | Ash | Final crossing | Lamp side, distance and shake, Call timing, Moon wobble, Bird stride, Bite reach |
+| Answer | 12 | Rue | Last 356 source ticks | Moon knock, Call lead, Street arrival, corner and spread |
+| Towns | 13 | Bea | Last 356 source ticks | Answer pace and pause, Bird tempo, Call timing and Street’s three timings |
+| Night | 15 | Nell | Last 356 source ticks | Towns position and speed, Moon drift and Bird tempo |
+
+- Select a working rig before School. The ticket names the specialty. The first class has five pupils. Graduation keeps the chosen specialty through future resets and starts a scored teaching take. The award is already earned, so a missed teaching take can be retried or left. Each class adds 10% of base live points to its own rehearsal. A standing order uses the company’s current focus and leaves first reveals to the player. Numbered figures travel in pages of five. Drag one onto a taught rig or a prop, or cycle its assignment by keyboard. Each adds 28% to that helper’s practice or to the existing prop effect. Moving removes the old bonus. The rig shows a count and the figure identifies its post. An opening changes only the selected rehearsal. Its ticket compares both rates and shows the permanent record. If another rig can already give the first opening, the goal names it.
+- [Save regression](career-check.mjs) uses [a compressed real save](page-040.json.gz) from the unchanged 0.4.0 page bot. I ran play(1222, 883) for 30 minutes and gzipped JSON.stringify(state) before modifying the host. This is synthetic play, with no account or lab data. Keep fox:run:v1 and the v1 book layout. Accept 0.4.0 and retain its replay clock. Add job keys only for occupied rigs. Freeze the test clock at the save time to compare every company field except version, all three libraries, assignments, stage and the in-progress production path. Separately test time away and double payment in [thread-check](thread-check.mjs). Continue draws the house and its assigned replay before input. Before the first take, it uses the paused Moon lesson. No clock advances in the saved scene behind the card. Invalid data falls back to a fresh lesson.
+- [Layout](style.css) keeps the meter and goal out of the scroller. The meter shortens on overflow. The goal can use two lines in a 48 px header. At 414×725 nine 45.1×76 targets fit without panning. At 320×568 nine 44×76 targets have 134 px of scrollable space at each end. This makes every centre reachable, including the first and last. The full scroll range becomes 352 px instead of the old 84 px clamp. Centre on entry, stage change, resize and closing inspection. School rigs use a separate scrolling row, with six visible at minimum width. The old three absolute offsets apply only before school.
+- I summed unkerned advances from the local Georgia Bold and Times New Roman Bold TrueType cmap, head and hmtx tables, applying CSS size and tracking. Georgia was wider. Answer needed 41.4 px at 320 and 42.1 px at 414. Let the name span the button’s side padding. The longest stage header now needs 61.5 of 63 px and 70.1 of 72.5 px respectively. Sample goals used at most two lines in 195 px and one in 279 px. [Arithmetic checks](layout-check.mjs) pin those budgets. [Browser checks](layout.js) expose inspectLayout() for actual clipping, centred entry and hit tests. Local font metrics cannot establish actual browser layout.
+- The latest Towns scene exceeded the existing draw budget at 88. In [the Fox renderer](cast/light3d.js), instance the six cylindrical leg segments per fox in Street and Towns. Apply the identical transforms to the wick shadow shader. [Light checks](light-check.mjs) compare all six matrices against individual rods across resizes. Sampled draws fell from 88 to 58 in Towns and 61 to 41 in Street. The Moon production command test reached 77. Keep the cap at 80.
+
+## First 45 minutes
+
+Run `node newcomer.mjs --trace` inside this directory. [Newcomer](newcomer.mjs) drives actual page handlers at 1222×883 and 60 Hz, seed 12. Moon uses draw commands, 600 ms delay, 10 px noise and a predicted third knock. Guest hands follow a parallel simulation. Lamp uses slow600 and slowRetry. Allow 4–8 seconds between decisions. Count consecutive time outside an active hand or a house action. This measures scripted inactivity. It cannot measure boredom.
+
+| Result | Bow | Bird | Tour | Bite | School | First opening | Lamp starts | Learned | Passed | Longest gap |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| PASS | 9:04 | 9:11 | 21:53 | 21:58 | 29:15 | 30:41 | 30:47 | 31:20 | 37:42 | 15.1 s |
+
+The first opening uses an already earned Moon rehearsal. Lamp went from 29 to 65. Live bonuses were 72.7% of gross. Six production ratios against idle were 4.44, 4.75, 4.48, 4.36, 4.31 and 4.66. The careful comparison minimum was 6.44. The separate 30-minute careful page bot reached an opening by 23:19 on all five sizes with a 7.53 s maximum gap.
+
+## Week
+
+Run `node bots.mjs --week` for the economy alone. [Week hands](week-hands.mjs) run Lamp, Call and Street against real earlier takes. Cache by seed, venue and skill. Use slow600 with a retry, human250, or careful. Measure lesson, first attempt, retry, trick and production sets 1, 10 and 40. Round time up to 30-second slots. The delayed Street hand loses the first production. A second hand anticipates the visible seam. Failed tricks and unfinished shows pay nothing. The week still models jobs 1–3 and 7–9. It is a pacing estimate. [Career checks](career-check.mjs) separately play the real later lessons, takes and promotions, advancing company time between jobs to fund classes.
+
+Real work first put Street on day 5 and Answer on day 9 for the regular player. In [sim.js](sim.js) lower only the school base at 10 and 11 pupils from 126,000 to 80,000. Keep the 5.6 multiplier, later prices and all unlock counts. The regular player reaches Call on day 2, Street day 4, Answer day 7, Towns day 16 and Night day 76. A 30-minute daily schedule gives only 210 minutes by day 7. Apply the plan’s four-hour minimum to the regular first ending, distinct from reaching Answer.
+
+| Visits | Skill | Day 7 | Pupils | Next class | First ending, active minutes | Result |
+| --- | ---: | --- | ---: | --- | --- | --- |
+| Once 30 min | .80 | Lamp | 5 | +5 banked | — | PASS |
+| 2 × 5 daily | .80 | Street | 11 | 12.06% | 143.5 on day 15 | PASS |
+| 3 × 10 daily | .80 | Answer | 12 | 0.54% | 250.5 on day 9 | PASS |
+| 1 × 15 daily | .80 | Street | 11 | 51.71% | 180.5 on day 13 | PASS |
+| 3 × 10 daily | .60 | Street | 11 | 34.45% | 364 on day 13 | PASS |
+| 3 × 10 daily | .95 | Answer | 12 | 60.15% | 151.5 on day 6 | PASS |
+
+## Sound audit
+
+[Sound](sound.js) uses the kit context and a single disconnectable bus. All times below are milliseconds unless marked in ticks. Gain is a linear peak per normalized mono buffer, before the shared ceiling. Frequencies in Hz describe fundamentals or filter centres. A noise filter has tails. Only the room sustains. N0 through N3 refer to the following four notes. All trigger times use a 60 Hz clock.
+
+| Sound | Duration | Pitch or filter centre | Maximum gain |
+| --- | ---: | --- | ---: |
+| Room | Until stop | 87.3, 131.1, 132.4 sine | .003 each, .009 total |
+| Wood | 260 | 208, 330.72, 104, 1206.4, 2371.2 fall to 77.5% | .220 |
+| Low / high knock | 270 | r = 208 / 272. Half r falls 14, r falls 37, 1.59r falls 64, 3.08r falls 95. Noise at 1230 for 32 ms | .140 |
+| Echo | 1900 | High knock plus 816 rising to 822 | .140 + .038 |
+| N0, N1, N2, N3 | 940 | 392, 493.88, 587.33, 783.99 plus each octave for 420 ms | .051 each |
+| Paper | 260 | 3700 noise for 120 ms and 1770 noise for 260 ms | .041 |
+| Gust | 450 | 610 noise | .025 |
+| Wick | 240 | 1280 noise | .055 |
+| Seats | 290 | 178 to 134 and 353 to 275 | .064 |
+
+| Source | Event → sound |
+| --- | --- |
+| [Host](main.js) | First gesture or resume with sound enabled → room. Start or retry a mode, take hold, choose a rig, tap a prop, move a pupil, audition or teach → paper. Unlock → N0. Replace assignment → N2. |
+| House | First affordable wicks, cloth, seats → wick, paper, seats respectively. Buy or license → N1, N2, N3 respectively, N0 for other licenses. Manual bow, tour, school or opening → high. Encore → N0–N3 at ticks 60, 78, 93, 105. Paid production → echo and N0–N3 at 15, 28, 40, 54 while the response is visible. Moon ghost impact → high. Thread thumbnails stay silent. |
+| [Promotion](copy.js) | Moon recorded knocks → low, impact → high, recorded answer → echo once. Bird beat, Bite hit, Lamp meet and Street final handover → high. Call last pair → low then high. All except Moon → echo at tick 356. All jobs → N0–N3 at 368, 385, 402, 419. |
+| Moon | 18 ticks before wind → gust. Each of three timed knocks → wood. Steady window → N0–N3, up every third success. Broken window or drop starts → paper. Catch → high, miss → paper. Improved drop → N0–N3 at 32, 42, 52, 62 while dropping. |
+| [Bird](jobs/bird/view.js) | Lead → N0, beat → low, peck → high, landing → N by value, miss → paper, burst → echo. |
+| [Bite](jobs/bite/view.js) | Release → paper, advance warning → N(3 − weight), contact → low or paper on failure, closing without lifting → N3, lift → high or final echo, missed lift → gust. |
+| [Lamp](jobs/lamp/view.js) | Lead → N0, knock → low, meeting → high, miss → paper, note → N by pitch, echo → echo. |
+| [Call](jobs/call/view.js) | Answer → N by lane, beat → low, pulse → seats, firm → high, short call → paper, miss → gust, together → echo. |
+| [Street](jobs/street/view.js) | Lead → N0, raise → low, release → high, star or run → N1, clean → alternating N2/N3, miss or double → paper, square or answer → echo. |
+| [Answer](jobs/answer/view.js) | Fall → N3, ready → N1, sweep → low, crowd answer → echo, miss → paper, reply → high and N by voice modulo four, scatter → high and paper. |
+| [Towns](jobs/towns/view.js) | Meet → N1, start or return → N0, break → paper, cut → high and alternating N2/N3, piece or rare match → echo. |
+| [Night](jobs/night/view.js) | Miss, break or example → paper. Run, return or correct → N0. Knock → low. Light or count → N(i + 1) modulo four, steady → Ni modulo four. Turn or hatch → echo. Hatch also plays three highs at 970 ms plus the inherited delay and the offset beats 0, 36 and 73. |
+
+The old nominal sum for three high knocks, an echo and the room could reach 2.243 before phase cancellation. That is a clipping risk, not evidence of an audible clip. Suspending left tails and scheduled strikes to resume. Turning sound back on inside Settings could start the room while paused. Moon's copy answered twice. I removed the second trigger, retained the recorded answer, made room start idempotent and cut the whole bus on pause, inspector, blur, hide, page exit and mute. Stop and disconnect every source, including future strikes. Resume a fresh room only after closing the pause. Normalize seeded PCM and reserve each peak over the times it actually overlaps. Counting all three separated wood strikes against one long tail initially suppressed the ring.
+
+[Sound checks](sound-check.mjs) use a 48 kHz Web Audio double. Three simultaneous helper knocks plus a production echo, room and overlapping wood reserve .420 + .178 + .009 + .220 = .827. A dense overlapping burst stays at or below .900. Check source counts and exact bed frequencies, scheduled cancellation, silence after interruption, no return of tails and one Moon answer at 1× and 3×. These are graph and sample bounds. Audible balance, hardware latency and synchronization need ears.
+
+## Verification and handoff
+
+From experiments/fox run `node check.mjs`, `node bots.mjs`, `node page-bot.mjs` and each of `node jobs/lamp/check.mjs`, `node jobs/call/check.mjs`, `node jobs/street/check.mjs`. All passed locally on Node 26.12.0. The first two include the unchanged job contract for every mounted job, including the still, repeated gesture and one-press-per-second failures in take and production. The career test reloads midway through all six new helpers, tests a pupil moved between helper and prop, reloads a class taught on Bird, checks its 10% gain and opens each of Lamp, Call and Street without changing any other rehearsal. The nine-job sample reached about 1.63 million JSON characters. The headers match Intern byte for byte.
+
+The coordinator still needs browser layout on both small widths, real touch and mouse, shader compilation, sustained frame rate, audio playback, browser storage quota and live lab delivery. The Node page uses DOM and drawing doubles. No human has played this integration here. No shared or phone suite, git write, catalogue change or deployment ran here.
+
 # The Fox Ate the Moon · Round 3 · 0.4.0 · 2026-12-11
 
 Adam's phone verdict was “We need better explanation of connections and progress”. He judges this round by playing. The coordinator owns browser checks, git and release. GPT-6 is the sole builder. Another GPT-6 reader inspected the old host without edits.

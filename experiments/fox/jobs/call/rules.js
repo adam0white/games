@@ -33,7 +33,11 @@ export function carried(m) {
     m.sampleTick === undefined
       ? m.marks.end
       : { anchor: m.sampleBeat < 0 ? 'start' : 'beat' + m.sampleBeat, tick: m.sampleTick };
-  return [{ to: 'street', label: W.links.lift, value, from }];
+  return [
+    { to: 'street', label: W.links.lift, value, from },
+    { to: 'answer', label: W.links.lead, value: round(clamp(m.lead, 0, 120)), from },
+    { to: 'towns', label: W.links.offset, value, from },
+  ];
 }
 export function reads(g) {
   return g.calls.filter((c) => c.answer?.tick === g.tickCount).map((c) => W.links[names[c.lane]]);

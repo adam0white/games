@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -172,9 +172,10 @@ function base(s, target) {
   const i = layers.indexOf(target);
   if (!s.apprentices && s.pair && target === 'school') return 62000;
   if (!s.apprentices) return s.solo ? [limits[0], 13860, 25500][i] : limits[i];
-  return (
-    (i === 2 && s.apprentices >= 13 ? 75000 : later[i]) * scale[i] ** (s.apprentices - (i === 2 ? 5 : 4))
-  );
+  if (target !== 'school') return later[i] * scale[i] ** (s.apprentices - 4);
+  // Measured Call and Street shows cost more active time than the old estimates.
+  const fee = s.apprentices >= 13 ? 75000 : [10, 11].includes(s.apprentices) ? 80000 : later[i];
+  return fee * scale[i] ** (s.apprentices - 5);
 }
 function threshold(target, b, n) {
   switch (target) {
@@ -376,7 +377,7 @@ function advance(s, seconds, onPurchase) {
     if (s.apprentices) {
       for (const j of s.jobs) {
         if (!j.take) break;
-        practice(j, s.seed, dt, 0);
+        practice(j, s.seed, dt, 0, s.places[jobs[j.job - 1].id] ?? 0);
       }
     }
     seconds -= dt;
@@ -538,6 +539,13 @@ export function act(s, a) {
         places[key] = n;
         total += n;
       }
+      for (const { id } of jobs.slice(0, s.completed)) {
+        const n = a.places[id] ?? 0;
+        if (!Number.isSafeInteger(n) || n < 0) return false;
+        if (n) places[id] = n;
+        total += n;
+      }
+      if (Object.keys(a.places).some(k => !items.includes(k) && !jobs.slice(0, s.completed).some(j => j.id === k))) return false;
       if (total > s.apprentices) return false;
       s.places = places;
       return true;
@@ -664,7 +672,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -708,6 +716,8 @@ export function restore(raw, seed = 1) {
     if (j.takes.includes(null)) return fresh;
   }
   const state = structuredClone(raw);
+  if (!act(state, { type: 'place', places: raw.places }) &&
+      (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
     const open = key.startsWith('open');

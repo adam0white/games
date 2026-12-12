@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title></title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./demo.css" />
+    <script type="module" src="./demo.js"></script>
+  </head>
+  <body>
+    <header>
+      <div id="identity"><strong id="name"></strong><small id="version"></small></div>
+      <select id="mode"></select>
+      <button id="action" hidden></button>
+      <button id="controls"></button>
+    </header>
+    <main id="board" tabindex="0" aria-describedby="spoken">
+      <canvas id="stage" aria-hidden="true"></canvas>
+      <button id="resume" hidden></button>
+    </main>
+    <section id="card" hidden>
+      <div id="score" role="status"></div>
+      <div id="parts"></div>
+      <div id="evidence"></div>
+      <div id="tip"></div>
+      <div><button id="again"></button> <button id="go"></button></div>
+    </section>
+    <div id="spoken" aria-live="polite"></div>
+    <dialog id="sheet">
+      <form method="dialog">
+        <div id="prefs"></div>
+        <p id="assist"></p>
+        <p id="fallback" hidden></p>
+        <p id="shortcut"></p>
+        <button id="back"></button>
+      </form>
+    </dialog>
+  </body>
+</html>

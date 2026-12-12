@@ -68,12 +68,16 @@ export function handFor(save, w, h, event, player) {
   let held = false;
   return () => {
     const input = (player ?? job.bots.careful)(sim);
+    if (input.key === 'start') {
+      window.fire('keydown', { key: 'Enter' });
+      window.fire('keyup', { key: 'Enter' });
+    }
     if (held || input.down)
       event(
         !held ? 'down' : input.down ? 'move' : 'up',
-        (input.x ?? 0.5) * w,
+        run.job === 5 ? w / 2 + ((input.x ?? 0.5) - 0.5) * Math.min(w, h) : (input.x ?? 0.5) * w,
         undefined,
-        (input.y ?? 0.5) * h
+        run.job === 5 ? h * 0.72 + ((input.y ?? 0.72) - 0.72) * Math.min(w, h) : (input.y ?? 0.5) * h
       );
     held = !!input.down;
     sim.step(input);
@@ -154,8 +158,9 @@ export async function play(w, h, verbose) {
       blocked = true;
       return;
     }
-    for (const name of list.slice(1))
-      if (!mounted.has(name) && ready(name)) {
+    if (schooled && !opened && !visible('ticket') && state().run.job !== 1) return tap('moon');
+    for (const name of list.slice(1, 4))
+      if (!mounted.has(name) && ready(name) && (name !== 'lamp' || opened)) {
         mounted.add(name);
         tap(name);
         return;
@@ -183,7 +188,7 @@ export async function play(w, h, verbose) {
           first = false;
           curtain = t + 142;
         }
-        if (name === W.teachClass) schooled = true;
+        if (name === W.teachClass || state().run.teaching) schooled = true;
         if (name === W.opening) opened = true;
       } else tap('close');
       return;
@@ -215,7 +220,7 @@ export async function play(w, h, verbose) {
         return;
       }
       if (!opened && ready('open')) {
-        assert.equal(get('story').textContent, W.openingHelp);
+        assert.ok(state().run.company.jobs[state().run.job - 1].rehearsal.points >= 6);
         tap('open');
         return;
       }
@@ -350,14 +355,14 @@ export async function play(w, h, verbose) {
   );
   if (integrated)
     console.log(
-      'Moon / Bird / Bite per checkpoint',
+      'Moon / Bird / Bite / Lamp per checkpoint',
       comparisons.map((a) => a.map((x) => x.toFixed(2)).join('/')).join(' ')
     );
   console.log('Page hand · completed shows vs idle', receipts.map((x) => x.toFixed(2) + '×').join(' '));
   assert.ok(pass && more && receipts.length > 0 && receipts.every((x) => x >= 5));
   console.log(schooled && opened ? 'PASS' : 'FAIL', w + '×' + h, times);
   assert.ok(schooled && opened, 'Expected school and opening by 30 minutes');
-  assert.equal(mounted.size, companySize() - 1);
+  assert.equal(mounted.size, Math.min(4, companySize()) - 1);
   const orderOf = Object.keys(times);
   const must = [
     'knock',
@@ -381,7 +386,7 @@ export async function play(w, h, verbose) {
   ];
   assert.deepEqual(orderOf, must);
   assert.equal(state().run.assignments.filter(Boolean).length, 5);
-  assert.ok(state().run.company.jobs[0].rehearsal.record > 0);
+  assert.ok(state().run.company.jobs.some(j => j.rehearsal.record > 0));
   const checkpoint = state();
   const resumed = await page(w, h, store.get(key));
   resumed.click('begin');

@@ -230,7 +230,10 @@ console.log('PASS checkpoint recovery, original shadows and stride, corrupt reco
   const exact = replay(original, undefined, { inherit: changed, original: true });
   assert.deepEqual(exact.view().air, inherited.air);
   assert.deepEqual(edited.view().air, other.air);
-  const edges = carried(summary(original, 7));
+  const links = carried(summary(original, 7));
+  const edges = links.slice(0, 3);
+  assert.equal(edges.length, 3);
+  assert.deepEqual(links.slice(3), edges.map(edge => ({ ...edge, to: 'towns' })));
   assert.ok(
     edges.every(
       (e) =>
