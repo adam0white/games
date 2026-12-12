@@ -2,6 +2,9 @@
 // (await import('./layout.js')).inspectLayout(). No mutation or network.
 export function inspectLayout() {
   const check = (condition, area) => { if (!condition) throw Error('Layout: ' + area); };
+  const faults=sheetFaults();
+  check(!faults.length,faults.join(', '));
+  if(document.getElementById('returnChart').open)return {summary:true};
   const get = id => document.getElementById(id);
   const root = document.querySelector('main').getBoundingClientRect();
   const cap = get('progress').getBoundingClientRect();
@@ -41,7 +44,7 @@ export function inspectLayout() {
     for(const card of cards){
       const r=card.getBoundingClientRect();
       inside(r,card.id);
-      if(get('house').dataset.room!=='ticket')check(r.top>=film.bottom,card.id+' covers the projection');
+      if(get('house').dataset.room==='bench')check(r.top>=film.bottom,card.id+' covers the projection');
       check(card.scrollWidth<=card.clientWidth+1,card.id+' horizontal clipping');
     }
     const entries=[];
@@ -122,9 +125,9 @@ export function inspectLayout() {
       if (id === 'since') check(r.height <= parseFloat(getComputedStyle(el).fontSize) * (el.textContent.includes('\n') ? 4.8 : 1.6) + 12, 'since wrap');
     }
   }
-  for(const id of ['begin','fresh','showWay','keepWay','closePay','finishBit','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','retry','go','slower']) {
+  for(const id of ['begin','fresh','showWay','keepWay','finishBit','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','retry','go','slower']) {
     const el=get(id);
-    if(!el.getClientRects().length || inspecting) continue;
+    if(!el.getClientRects().length || inspecting || getComputedStyle(el).visibility==='hidden' || el.closest('#shopBody') && get('pocket').dataset.item) continue;
     const r=el.getBoundingClientRect();
     boxes[id]=[r.x,r.y,r.width,r.height];
     check(r.left>=-.5 && r.right<=root.right+.5 && r.top>=0 && r.bottom<=root.bottom+.5,id+' bounds');
@@ -147,10 +150,10 @@ export function inspectLayout() {
         check(surface.contains(document.elementFromPoint(x,y)),id+' drag misses stage');
     }
   }
-  if (stage==='card' && !inspecting) {
+  if (stage==='card' && !inspecting && (get('pocket').hidden || !get('pocket').dataset.item)) {
     const card=get('card').getBoundingClientRect();
     const primary=get('retry').hidden?boxes.go:boxes.retry;
-    check(primary && primary[0]+primary[2]<=card.left+card.width/2,'repeat slot');
+    check(primary && primary[2]>=card.width-30,'repeat slot');
   }
   if (!get('progress').hidden) {
   const compact = !get('wallet').hidden || get('goal').hidden || get('counter').dataset.learning==='yes';
@@ -181,4 +184,66 @@ export function inspectLayout() {
   if (stage === 'replay') check(boxes.habit && boxes.payoff, 'copy');
   check(document.documentElement.scrollHeight <= root.height + 1, 'page scroll');
   return boxes;
+}
+
+// Use the same bounds and occlusion checks on DOMRects in Chromium and on
+// the small-screen grid model in the Node regression suite.
+export function boxFaults(bounds, entries) {
+  const faults=[], controls=[];
+  for(const {name,control,label,box:r} of entries){
+    if(r.left<bounds.left-1 || r.right>bounds.right+1 || r.top<bounds.top-1 || r.bottom>bounds.bottom+1)
+      faults.push(name+' clipped');
+    if(!control)continue;
+    if(!label?.trim())faults.push(name+' blank');
+    if(r.right-r.left<43.99 || r.bottom-r.top<43.99)faults.push(name+' too small');
+    for(const [id,b] of controls)if(Math.min(r.right,b.right)>Math.max(r.left,b.left)+.5 &&
+      Math.min(r.bottom,b.bottom)>Math.max(r.top,b.top)+.5)faults.push(name+' overlaps '+id);
+    controls.push([name,r]);
+  }
+  return faults;
+}
+export const sheets={
+  rooms:['sheetHead quote','contents','roomFoot'],pocket:['shopHead','shopBody','shopFoot'],
+  sheet:['prefHead','book preferences','prefFoot'],returnChart:['cameBack','summaryBody','summaryFoot'],
+  card:['','resultBody','cardFoot']
+};
+export function sheetFaults(){
+  const errors=[],visible=e=>e?.getClientRects().length && getComputedStyle(e).visibility!=='hidden';
+  const entry=e=>({name:e.id||e.parentElement.id,control:e.matches('button'),label:e.innerText,box:e.getBoundingClientRect()});
+  for(const [name,groups] of Object.entries(sheets)){
+    const sheet=document.getElementById(name);
+    if(!visible(sheet) || name==='pocket' && !sheet.dataset.item)continue;
+    const frame=entry(sheet), parts=[];
+    errors.push(...boxFaults({left:0,top:0,right:innerWidth,bottom:innerHeight},[frame]));
+    for(const [i,ids] of groups.entries()){
+      if(!ids)continue;
+      const part=ids.split(' ').map(id=>document.getElementById(id)).find(visible);
+      if(!part){errors.push(name+' missing track '+i);continue;}
+      const b=entry(part),bounds={...b.box.toJSON()};
+      if(parts.length && parts.at(-1).box.bottom>b.box.top+1)errors.push(part.id+' overlaps previous track');
+      parts.push(b);
+      if(i===1){
+        if(!['scroll','auto'].includes(getComputedStyle(part).overflowY))errors.push(part.id+' cannot scroll');
+        bounds.top-=part.scrollTop;
+        bounds.bottom=bounds.top+part.scrollHeight;
+      }
+      if(part.scrollWidth>part.clientWidth+1)errors.push(part.id+' horizontal overflow');
+      const children=[...part.querySelectorAll('*')].filter(e=>visible(e)&&!e.matches('svg *'));
+      errors.push(...boxFaults(bounds,children.map(entry)));
+      for(const el of children)if(el.matches('button') && (el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1))
+        errors.push((el.id||part.id)+' cropped label');
+    }
+    errors.push(...boxFaults(frame.box,parts));
+  }
+  return errors;
+}
+
+export function contrast(a,b){
+  const lum=c=>{
+    const rgb=c.startsWith('#')?c.slice(1).match(/../g).map(n=>parseInt(n,16)):c.match(/[\d.]+/g).map(Number);
+    const [r,g,b]=rgb.map(x=>x/255<=.04045?x/3294.6:((x/255+.055)/1.055)**2.4);
+    return .2126*r+.7152*g+.0722*b;
+  };
+  const x=lum(a),y=lum(b);
+  return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
 }

@@ -250,7 +250,12 @@ export function face(c, x, y, size, i, time, blink) {
   for (const s of [-1, 1]) {
     oval(c, 54 * s, 38, 22, 12, '#b82a253e');
     const ex = 35 * s;
-    line(c, ex - 11, -10 + s * 2, ex + 10, -10 - s * 2, hair, 4);
+    if (i === 12) {
+      c.save(); c.translate(ex,-10 + s*3);
+      cut(c,'M-13 2 Q0 -9 13 1',null,hair,4);
+      c.restore();
+      oval(c,55*s,41,19,10,'#e0474088');
+    } else line(c, ex - 11, -10 + s * 2, ex + 10, -10 - s * 2, hair, 4);
     if (blink) line(c, ex - 10, 15, ex + 10, 15, dark, 4);
     else {
       oval(c, ex, 14, 10, 14, dark);
@@ -281,7 +286,10 @@ export function face(c, x, y, size, i, time, blink) {
   }
   if(i===7) for(const sign of [-1,1]) oval(c,sign*51,40,19,13,'#e06535');
   cut(c, 'M-3 21 L-10 37 5 38', null, '#89402bd9', 3);
-  if (i % 2 || i === 12) oval(c, 0, 63, 9, 11 + 3 * Math.sin(time * 2), dark);
+  if (i === 12) {
+    cut(c,'M-26 51 Q-3 61 27 48 Q5 89 -26 51Z','#852136',dark,4);
+    cut(c,'M-14 65 Q0 58 12 64 Q0 76 -14 65Z','#fb947a');
+  } else if (i % 2) oval(c, 0, 63, 9, 11 + 3 * Math.sin(time * 2), dark);
   else cut(c, 'M-19 56 Q-3 75 21 55', null, dark, 5);
   star(c, 0, 131, 20, '#ffc476');
   c.restore();

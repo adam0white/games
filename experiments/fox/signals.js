@@ -78,7 +78,7 @@ export function expression(c,p,g,w,h,r,reduced) {
     oval(c,x,y,9,10,ink);oval(c,x-3,y-4,3.6,3.6,cream);
   }
   cut(c,focus?'M-94 14L-55 1':'M-92 9Q-77 -6 -56 4',null,ink,6);
-  if(anxious) oval(c,-80,81,7,9,ink);
+  if(anxious) cut(c,'M-93 74Q-75 82 -54 68Q-71 103 -93 74Z',berry,ink,4);
   else if(focus || proud) cut(c,'M-91 78Q-79 84 -63 72',null,ink,5);
   else cut(c,smiling?'M-92 74Q-69 84 -48 67Q-66 113 -92 74Z':'M-91 77Q-75 82 -58 72Q-72 100 -91 77Z',berry,ink,4);
   c.restore();

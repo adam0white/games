@@ -13,7 +13,7 @@ export async function collect(test) {
       if(name)test({key:id+'|'+name,label:name,button,id,el,get,place,frames});
     };
     readPage(get,labels,(el,tag,id)=>{
-      const button=tag==='button',k=id||el.dataset.stage||tag||'mark';
+      const button=tag==='button',k=id||el.dataset.stage||(get('wallet').children.includes(el)?'currency'+el.dataset.coin:el.dataset.ticket?'ticket'+el.dataset.ticket:tag)||'mark';
       const text=el.textContent||el.dataset.caption||'';
       visit(k,text,button,el);
       for(const line of [el.getAttribute?.('aria-label'),el.title]) if(line && line!==text)visit(k+'@',line,false,el);
@@ -28,6 +28,6 @@ export async function collect(test) {
     for(const t of labels)visit('drawing',t,false);
   }
   watch((g,l)=>{frames++;inspect(g,l);});watchPress(inspect);
-  try {await newcomer(false,12,{...ordinary,w:414,h:725},false,15);}finally{watch(null);watchPress(null);}
+  try {await newcomer(false,12,{...ordinary,w:414,h:725},false,22);}finally{watch(null);watchPress(null);}
   return frames;
 }

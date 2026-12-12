@@ -30,19 +30,22 @@ export function markCoin(el,i) {
 // Match nouns only. "Start" and "Record a telling" introduce no currency.
 const names=[/\becho(?:es)?\b|\/s\b/i,/\bapplause\b/i,/\b(?:brass stars?|stars)\b|★/i,/\bbookings?\b/i,/\b(?:pupils?|apprentices?)\b/i,/\brecords?\b(?!\s+(?:a|an|your|the)\b)/i];
 export const coinFor=text=>names.flatMap((re,i)=>re.test(text)?[i]:[]);
-export function balances(el,v,flow,motion) {
+export function balances(el,v,flow,motion,explain) {
   if(!el.children.length)for(let i=0;i<6;i++){
-    const b=document.createElement('span');markCoin(b,i);b.style.setProperty('--slot',i+1);el.append(b);
+    const b=document.createElement('button');markCoin(b,i);
+    b.addEventListener('click',()=>explain(i));
+    b.setAttribute('aria-label',W.coins[i]);b.style.setProperty('--slot',i+1);el.append(b);
   }
   const values=[v.echoes,v.applause,v.stars,v.bookings,v.apprentices,v.jobs.reduce((n,j)=>n+j.rehearsal.record,0)];
   const labels=[];
   values.forEach((n,i)=>{
     const b=el.children[i];
     if(i && !n && !b.dataset.seen){b.hidden=true;return;}
-    if(!b.dataset.seen && motion==='full') b.animate?.([{transform:'translateY(30vh) scale(2)',opacity:0},{transform:'none',opacity:1}],{duration:700,easing:'ease-out'});
+    if(!b.dataset.seen && n>0)explain(i,true);
     b.dataset.seen='yes'; b.hidden=false;
     const value=short(n)+(i || !flow?'':'\n+'+(v.perSecond<1000?v.perSecond.toFixed(1):short(v.perSecond))+'/s');
     if(b.textContent!==value)b.textContent=value;
+    b.setAttribute('aria-label',W.coins[i]+' '+value);
     labels.push(W.coins[i]+' '+value);
   });
   el.setAttribute('aria-label',labels.join(', '));
@@ -50,60 +53,61 @@ export function balances(el,v,flow,motion) {
 export const prize={encore:1,tour:3,school:4,open:5};
 export function trade(canvas,id,q,motion) {
   const c=canvas.getContext('2d'),w=320;
-  const stamp=[id,q?.before,q?.after,q?.rebuilt,q?.wait,q?.play].join('/');
+  const stamp=[id,q?.before,q?.after,q?.sameProps,q?.wait,q?.play].join('/');
   if(canvas.dataset.stamp===stamp)return;
   canvas.dataset.stamp=stamp;
+  canvas.height=q?468:196;
   c.setTransform(2,0,0,2,0,0);
-  function coin(i,x,y,r=24) {
-    c.save();c.translate(x-r/2,y-r/2);c.scale(r/24,r/24);
-    c.fillStyle=colours[i];c.fill(new Path2D(paths[i]),'evenodd');c.restore();
+  const art=document.createElement('canvas');
+  function label(text,x,y,colour='#ffeac2',size=14,max=101){
+    c.font='bold '+size+'px Arial';c.fillStyle=colour;c.textAlign='center';c.fillText(text,x,y,max);
   }
-  const prop=document.createElement('canvas');
-  function label(text,x,y,colour='#ffeac2',size=14){
-    c.font='bold '+size+'px Arial';c.fillStyle=colour;c.textAlign='center';c.fillText(text,x,y,101);
+  const icons={echoes:0,applause:1,bookings:3,pupils:4,records:5};
+  function icon(key,x){
+    const n=icons[key];
+    if(n!=null){
+      c.save();c.translate(x-15,27);c.scale(1.25,1.25);
+      c.fillStyle=colours[n];c.fill(new Path2D(paths[n]),'evenodd');c.restore();
+    }else if(key==='helpers')portrait(c,x,43,16,0,.9);
+    else {
+      paintSign(art,{props:'wicks',points:'open',takes:'reel'}[key]);
+      c.drawImage(art,x-18,24,36,36);
+    }
   }
+  const lost=id==='open'?['points']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
+  const kept=['helpers','takes',...(id==='open'?['props']:[])];
   function draw(u) {
     if(canvas.dataset.stamp!==stamp)return;
     c.clearRect(0,0,w,234);
-    label(W.plot[0],77,17,'#ffb394');label(W.plot[1],240,17,'#a7f0cd');
-    c.save();c.translate(-13*u,0);c.globalAlpha=1-.49*u;
-    if(id==='open') {paintSign(prop,'open');c.drawImage(prop,57,24,44,44);}
-    else {
-      c.fillStyle='#d16742';c.beginPath();c.arc(38,46,16,0,Math.PI*2);c.fill();
-      c.fillRect(28,26,20,8);coin(0,38,47);
-      for(const [i,key] of ['wicks','cloth','seats'].entries()){
-        paintSign(prop,key);c.drawImage(prop,56+33*i,28,36,36);
-      }
-      if(id!=='encore')coin(1,78,70,19);
-      if(id==='school')coin(3,100,70,19);
+    const split=lost.length===4?195:lost.length===1?84:160;
+    for(const [i,keys] of [lost,kept].entries()){
+      const left=i?split:0,width=i?320-split:split;
+      c.fillStyle=i?'#27504b':'#682937';c.fillRect(left+2,0,width-4,83);
+      label(W.plot[i],left+width/2,17,i?'#bfffee':'#ffd9ba');
+      keys.forEach((key,j)=>{
+        const x=left+width*(j+.5)/keys.length;
+        icon(key,x);
+        label(W.tradeKeys[key],x,75,'#fff2d6',13,width/keys.length-4);
+      });
     }
-    c.restore();c.save();c.globalAlpha=.6+.4*u;
-    portrait(c,191,46,17,0,.9);paintSign(prop,'reel');c.drawImage(prop,205,28,36,36);
-    coin(prize[id],255,46,26);
-    // Two spectators, distinct from the pupil currency.
-    for(const x of [283,298]){
-      c.fillStyle=x===283?'#c87150':'#f5bf78';
-      c.beginPath();c.arc(x,41,6,0,Math.PI*2);c.fill();
-      c.beginPath();c.arc(x,55,8,Math.PI,Math.PI*2);c.fill();
-      c.fillStyle='#3e1928';c.fillRect(x-4,39,2,2);c.fillRect(x+1,39,2,2);
-    }
-    c.restore();
     if(!q)return;
-    const rates=[q.before,q.after,Math.max(q.rebuilt,q.after)],max=Math.max(...rates);
+    const rates=[q.before,q.after,q.sameProps],max=Math.max(...rates,1e-10);
     for(const [i,rate] of rates.entries()) {
-      const x=54+i*106, height=Math.max(2,65*rate/max);
-      c.fillStyle=['#ffda81','#ff937f','#87e5cf'][i];c.fillRect(x-31,171-height,62,height);
-      label(rate.toFixed(2)+'/s',x,164-height);label(W.plot[i+2],x,189);
+      const x=54+i*106,height=54*rate/max*u;
+      c.fillStyle=['#ffda81','#ff937f','#87e5cf'][i];c.fillRect(x-31,164-height,62,height);
+      label((rate>=10000?short(rate):rate.toFixed(2))+'/s',x,159-height);
+      label(i===1 && rate>=rates[0]?W.chart[1]:W.plot[i+2],x,180);
     }
-    label(W.plot[5],64,218);label(time(q.play),129,218,'#87e5cf');
-    label(W.plot[6],204,218);label(time(q.wait),262,218,'#87e5cf');
+    label(W.afterProps,160,201,'#9de8d5',13,300);
+    label(q.after>q.before?W.ahead:W.plot[5]+' '+time(q.play)+'   ·   '+W.plot[6]+' '+time(q.wait),160,225,'#ffeac2',14,310);
   }
   draw(1);
-  if(motion==='full' && canvas.getBoundingClientRect){
+  if(motion==='full' && canvas.getBoundingClientRect && canvas.dataset.shown!==id) {
+    canvas.dataset.shown=id;
     let start;
     const frame=t=>{if(canvas.dataset.stamp!==stamp || !canvas.isConnected)return;
-      start??=t;const u=Math.min(1,(t-start)/850);draw(u);if(u<1)requestAnimationFrame(frame);};
+      start??=t;const u=Math.min(1,(t-start)/340);draw(u);if(u<1)requestAnimationFrame(frame);};
     requestAnimationFrame(frame);
   }
 }
-const time=n=>n==null?'>60 min':W.duration(n);
+const time=n=>n==null?W.overHour:W.duration(n);

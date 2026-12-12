@@ -11,10 +11,10 @@ import {list} from './test-roster.mjs';
 import {newcomer,ordinary,strong,critic} from './newcomer.mjs';
 
 const sizes=[[320,568],[390,844],[414,725],[1222,883],[1280,720]];
-const places=['troupe','nell','classroom','speed','spools','brass','encore','tour','school','open'];
+const places=['curtain','troupe','nell','classroom','speed','spools','brass','encore','tour','school','open'];
 const names=['wicks','cloth','seats'];
 const slots=['wickPrice','clothPrice','seatPrice'];
-const notices=['bravo','banner','flourish','sale','alert'];
+const notices=['discovery','earlyReturn','bravo','banner','flourish','sale','alert'];
 const words=t=>(t.match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)??[]).length;
 const overlap=(a,b)=>a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
 function checkBoxes(rects,w,h) {
@@ -45,7 +45,7 @@ export function budget(){
       const rects={ledger:p.ledger};
       assert.deepEqual(p.stage,floorPlan(w,h,true,8,8,6,era).stage);
       const cells=buttons.filter(id=>places.includes(id));
-      const cols=Math.min(5,Math.max(3,cells.length)),rows=Math.ceil(cells.length/5);
+      const cols=cells.length>=5?3:Math.max(3,cells.length),rows=Math.ceil(cells.length/cols);
       const cw=(p.places.w+3)/cols,ch=Math.min(84,(p.places.h+3)/rows);
       cells.forEach((id,i)=>p[id]={x:p.places.x+(i%cols)*cw,y:p.places.y+Math.floor(i/cols)*ch,w:cw-3,h:ch-3});
       for(const id of buttons){
@@ -73,7 +73,7 @@ export function budget(){
   }
   let frames=0;
   function page(get,paint,observed){
-    if(get('theatre').dataset.house!=='stage'||get('house').hidden||!get('paper').hidden||get('sheet').open)return;
+    if(get('returnChart').open || get('theatre').dataset.house!=='stage'||get('house').hidden||!get('paper').hidden||get('sheet').open)return;
     frames++;
     const page=observed?.buttons ? observed : readPage(get,paint), labels={};
     for(const id of ['saved','ledger','playNext','leftWing','rightWing',...notices])if(!get(id).hidden)
@@ -85,7 +85,7 @@ export function budget(){
     }
     names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get('prop'+i).textContent+'\n'+get(slots[i]).textContent;});
     assert.equal(page.words,Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent),0),page.parts.join('|'));
-    measure(page.buttons,labels,page.words,get('theatre').dataset.era);
+    measure(page.buttons.filter(Boolean),labels,page.words,get('theatre').dataset.era);
   }
   const unlocked=['flow','forecast','tourChoice','class','open','pupils','wick','cloth','seats','opening',...list];
   let weeks=0;
@@ -100,8 +100,7 @@ export function budget(){
       reached.add(job);
       const model=bill(v,{unlocked,job,assignments:Array(s.apprentices-v.unplaced).fill(true)},9);
       const labels={ledger:model.balance,troupe:W.company,playNext:model.target==='perform'?W.acts[job-1]:model.label,
-        nell:W.helpers[job-1],brass:W.tricks,spools:W.takes,speed:W.signNames.speed,classroom:W.signNames.classroom,
-        encore:W.encore,tour:W.tour,school:W.school,open:W.signNames.open};
+        nell:W.helpers[job-1],brass:W.tricks,spools:W.takes,classroom:W.signNames.classroom,curtain:W.curtain};
       for(const id of names)labels[id]=W[id]+'\n'+model.prices[id];
       measure(['settings',...Object.keys(labels).slice(1)],labels,Object.values(labels).reduce((n,t)=>n+words(t),0),eraFor(v));
     }

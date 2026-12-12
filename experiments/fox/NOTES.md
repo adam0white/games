@@ -1,3 +1,57 @@
+# The Fox Ate the Moon · 0.15.0 · 2026-12-12
+
+## Legibility and truth
+
+Adam judges the page on a phone. The acceptance examples are the 16 findings in `fox/reports/crit14-opus.md` and the 414 × 725 images in `shots/crit14/` next to the games checkout. One GPT-6 builder made these changes. Three GPT-6 readers separately checked legibility, reset accounting and screen flow. The coordinator owns the real browser run, catalogue, git and release. Nobody has playtested 0.15.0 in this session.
+
+| Finding | Decision and source |
+| --- | --- |
+| 1 | One CSS layer sets both text and the whole background for each button state. Use dark ink on solid gold for primary actions, cream on plum for secondary actions, a darker inset while pressed and a flat muted fill for disabled actions. Give descendants the same ink. Titles use one dark band. Use a light page and dark ink for book headings. Facts such as Nell’s multiplier are ordinary text with the reason beside it. See `style.css` and `index.html`. |
+| 2 | Make the first press open a ticket. Clear old repeats and pause old buyers before applying elapsed time. Keep paid licences. Only a new confirmation in this version arms automation. A manual reset and an automatic reset each produce a receipt with gain, multiplier and rates. Batch simultaneous receipts in one scrollable curtain. Include “Auto bow” when applicable. Defer the curtain during a hand. See `sim.js` and `main.js` reportResets. |
+| 3 | Show the signed difference between whole echoes before and after settlement. Count interrupted live work. Show the actual 24-hour cap. Gross production includes money the player no longer has. |
+| 4 | Use Buying for result and theatre purchases. The default opens the preview. Quick buying spends on the first press by explicit choice. |
+| 5 | Draw Leave and Keep with named objects. Give the chart the ticket width. Show Now, Dip and After. Use “Not worth it yet” and a secondary confirm when After does not exceed Now. Hide gains on blocked tickets. Replace unavailable choices with the reason. Keep advanced forecasts in Details. Repeat controls require a separate choice. |
+| 6 | Keep the heading and footer fixed. Let the middle grid row shrink and scroll. Keep Buy one, Max and Close together. Put pupils at the start of their scroll body. Give comparisons and the pupil bench a separate projection area. |
+| 7 | Use six named balances. Explain each on discovery and on press. Use a person for pupils and a school building for School. Use the same compact price function on both surfaces. See `balances.js`. |
+| 8 | Introduce Nan before her lines. Show the score and best out of 100, Steady out of 60 and Let go out of 40. Point to the measured moments and name knock three. Give listeners a count. Put the graph, explanation and listeners in normal flow above the full-width action. |
+| 9 | Show pictures and separate Nell and helpers’ earnings from your own telling. Give the next price in advance. Round relative changes to two decimal places. Disabled labels state the shortfall. |
+| 10 | Acknowledge purchases, buyer switches, repeat choices and take assignment. Queue a named receipt per auto-purchase even when several happen during an absence. Name Tricks as the source of brass stars. Use singular units for one. |
+| 11 | Name the active part in the heading. Each tile selects its own part. Drop the unexplained range and half-circle rows. |
+| 12 | Use Close at bottom right on sheets and tickets and ‹ Theatre at top left for leaving scenes. Keep explicit choices such as Skip and Keep current. Label Settings in each context. Use Tell it again for retries. “Another take” cycles saved recordings in Compare. |
+| 13 | Make notices passive. Show the current next step. Keep the wallet in bounds. Limit the places grid to six objects. Group two or more reset destinations under Curtain with their state on each row. Keep the price tags with the props. |
+| 14 | Repeat “Hold the hand below the moon.” Keep the moving cues and the three knocks. Explain the task through the grip and where to move it. |
+| 15 | Give a new player the title, premise and version. Resume saved theatre work directly and restore interrupted hands at their checkpoint. Keep the recording notice available on return. The first teaching knock stays at 39 s. Numbered repeat tellings reach it at 17 s with all seven gusts. Later unnumbered practice keeps 25 s and old replays keep their timing. Shortening every practice run advanced Strong to 5:34 and Newcomer’s Tour to 18:36, outside their existing lower bounds. The retained timings give 5:42 and 19:09. |
+| 16 | Give Nell raised brows, warm cheeks and a smile in `cast/room.js` face 12, the handoff art and her small portraits. Remove the abrupt 49.8% to 50.1% fold from the paper. Adam’s visual judgment is still open. |
+
+### What the rates mean
+
+`sim.resetQuote` runs the actual reset on a copy. The ticket, recommendation and receipt use that result. Dip means immediately after the exchange, even if it rises. After holds skill fixed, restores the old props and refills the audience. Actual waiting and learning can change the rate. The receipt also samples the current live rate. Recovery estimates simulate up to one hour. Play assumes one 60-second show with 12 units and the cheapest available purchases. Away retains any enabled buyers. Both exclude future resets. An already higher rate reads “Right after”.
+
+`legibility-check.mjs` migrates the recorded three-job fixture in `page-040.json.gz`, funds the four choices and measures each reset with `act` and `view`. It fills the house with production receipts, funds purchases for measurement and buys back each missing prop through the ordinary action. The tolerance is 3%. It checks the chart inputs against the same ticket.
+
+| Choice | Now / s | Dip / s | After / s | Recommend |
+| --- | ---: | ---: | ---: | --- |
+| Bow | 206.778 | 147.882 | 545.150 | Yes |
+| Tour | 206.778 | 6.512 | 134.023 | No |
+| School | 206.778 | 2.605 | 53.609 | No |
+| Opening | 206.778 | 228.386 | 228.386 | Yes |
+
+### Failure evidence and repeatable checks
+
+The 0.14.0 rule for enabled secondary buttons inside card, rooms and pocket set cream text and a dark background-color. A gold background-image still painted over that colour on ready and hover states. The pressed touch state could retain hover. Disabled fills and inherited title ink had similar mismatches. Changing the label alone left the image in place. The controls layer now owns the complete background, foreground, shadow and nested text.
+
+| Check | Old evidence or deliberately failing input | New observation |
+| --- | --- | --- |
+| Contrast | Old ready pair #ffe8ae on #fff1bc measured 1.07. Hover measured 1.02. A title measured 1.04. Mutating primary ink to #ffe8ae fails with “contrast 1.20”. Changing the title fill to #ffe8b5 fails with “contrast 1.04”. | The CSS and DOM model tests 816 button states plus nested labels, titles and Skills. Minimum 6.69. Require 4.5 even on large text. |
+| Geometry | Moving a 44 px button down 15 px inside a 44 px row fails with “Buy clipped”. Removing text gives “Buy blank”. Duplicating the box gives “Buy overlaps Buy”. Changing the scroll rule to hidden fails the overflow-y:auto assertion. | 93 model cases across 320 × 568, 390 × 844 and 414 × 725. Node estimates wrapping. `layout.js` checks actual rectangles, scroll extents and cropped labels when the coordinator runs Chromium. |
+| Accounting | The old Bow forecast gave 65.814 for both Dip and rebuilt. Buying back eight lights gave 82.423. The replayed failure is “After 65.814 vs 82.423”. The old host save after 24 h showed 5.5M gross against 295.861 → 22,276.401. An offset of one fails with “wrong welcome credit”. The old pair 50.4K and 50,389 gives “price mismatch”. | The same host save with old automation paused gave 295.861 → 132,912.049 and displayed +132,617. The checked fixture also exercises the cap. All three prop prices match. |
+| First press | Old Light spent 1 → 0 from the result. On the older host save, encores ran 2 → 86 and lights 0 → 8 during absence. A forced balance change fails with “Bow first press changed funds”. | 53 isolated presses across title, fresh result, theatre, armed legacy save, funded save and Curtain rows. Compare applause, bookings, pupils, every record and echoes. Separate tests cross a beat in a 0.14 save, re-enable each feature and reload. They observe “Auto bow · +3” and “Auto bought Light 11”. |
+| Verbs | Replace back, retake or goHome with Again. Each fails with the corresponding “inconsistent verb”. Old labels included Back and Retry. | The table and rendered sheet footers agree. The first-play audit covers 79,202 frames and 588 label templates. |
+
+Run `node experiments/fox/check.mjs` and `node experiments/fox/bots.mjs`. The full check includes the mutations above and the existing pace band of 240–480 active minutes and days 7–14. Both full checks passed, including the two 120-minute disclosure walks. The bot suite passed. After the final word edits I reran the legibility, first-play label, module and unlock checks. The page player closes the receipt before moving its simulated hand. Otherwise the hand advances while the game is paused. The 414 × 725 player reached Opening at 16:22. All three idle or repetitive players fail the required pictures and paths.
+
+For the coordinator, run `PLAYWRIGHT=/absolute/path/to/package.json node experiments/fox/shots.mjs BASE_URL OUT_DIR SAVE.json`. The script accepts a game URL or server root, a raw saved run or a storage map, and optional CHROMIUM. It starts empty, builds fresh checkpoints by playing the opening through the Node page listeners, then loads the supplied save separately. It writes 414 × 725 PNGs and `buttons.json` with computed colours, rectangles, contrast and flags, plus sheet measurements on all three phone sizes. A control below the fold is flagged as outside the viewport even if reachable. Check the separate scroll-boundary flags. The script passed Node syntax checks. Reloading its checkpoints in the page harness reached the one-echo result, the fresh theatre and all four Curtain rows in the supplied host save. Browser geometry, sound on devices, real touch, live recording and release remain unverified. No browser or server ran here.
+
 # The Fox Ate the Moon · 0.14.0 · 2026-12-12
 
 Adam will judge the feel on his phone. No person has played this build yet. One GPT-6 builder owns the page. Three read-only GPT-6 reviewers cover the economy, input and cold play. The coordinator owns git, catalogue, browser checks and release. Sources are Adam’s 44-minute play notes, shots/adam-backstage-0.12.0.png, fox/PLAN.md and fox/reports/prestige-research.md. I used the research note’s common patterns for preview, gain on the button, progress, retained work and a taught first bow. It did not establish any other game's exact layout.
@@ -675,7 +729,7 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | thread | medium | Your moves | Connect two jobs after playing the second. |
 | production | medium | Follow the rings | Follow the moving ring after Nell learns. |
 | windows | medium | Moving marks | Start production → follow the ring and bank on a lift. |
-| retake | medium | Try again | Return to the house → check your best and teach again. |
+| retake | medium | Tell it again | Return to the house → check your best and teach again. |
 | longWick | small | Taller flame | Three echoes → touch the taller flame. |
 | sharp | small | Sharp edge | Six echoes → find the clearer edge. |
 | wide | small | Wide window | Eleven echoes → touch the wider window. |
@@ -698,8 +752,8 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | tourChoice | large | Your first tour | Earn a tour → inspect the bookings forecast. |
 | tour | medium | Venues | Open the tour ticket → compare loft and square. |
 | bite | large | Bite | Choose a venue → inspect the Bite rig. |
-| orders | medium | Standing orders | Tour, finish Bite and have stars or a licence → open the repeat choices. |
-| order | small | Order set | Set a condition → check the company’s instruction. |
+| orders | medium | Automatic repeats | Tour, finish Bite and have stars or a licence → open the repeat choices. |
+| order | small | Repeat set | Set a condition → check the company’s instruction. |
 | class | large | Your school | Earn a class and resolve or defer orders → inspect the school forecast. |
 | specialty | medium | Specialty | Open the class ticket → check the selected job and bonus. |
 | school | large | Five apprentices | Open the school → teach the five apprentices. |

@@ -186,6 +186,12 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   if (!title && g.eyes) {
     c.save(); c.translate(p.left,0);
     windowFaces(c,w-p.left,h,g.eyes,g.glow,reduced);
+    if(p.review){
+      const x=(w-p.left)/2;
+      c.fillStyle='#3d1827'; c.fillRect(x-43,1,86,18);
+      c.fillStyle='#ffedbb';c.font='bold 13px Arial';c.textAlign='center';c.textBaseline='middle';
+      c.fillText(W.listeners(g.eyes),x,10,80);
+    }
     c.restore();
   }
   if (!title && !p.review && g.motion!==0 && p.performing) breeze(c,p,w,h,r,reduced);

@@ -66,7 +66,9 @@ function place(p, index, id) {
 function fund(s, target) {
   const f = view(s).forecasts[target];
   assert.ok(f.ready);
-  if (!f.canReset) step(s, f.next.seconds + 0.1);
+  for (let n=0; !view(s).forecasts[target].canReset && n<8; n++)
+    step(s, view(s).forecasts[target].next.seconds + 0.1);
+  assert.ok(view(s).forecasts[target].canReset, target+' forecast');
 }
 function prepareClass(s) {
   for (const target of ['encore', 'tour']) {
@@ -85,10 +87,10 @@ function enroll(s, size) {
 try {
   assert.equal(old.run.company.version, '0.4.0');
   let p = await page(w, h, raw);
-  assert.equal(p.get('stage').dataset.scene, 'return');
+  assert.equal(p.get('stage').dataset.scene, 'house');
   const ops = trace(p.frame);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(p.store.get(p.key), raw);
+  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.15.0');
   through(p); p.click('begin'); through(p);
   const current = saved(p);
   const migrated=structuredClone(current.run.company);
@@ -108,7 +110,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await begin(current);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.14.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.15.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;

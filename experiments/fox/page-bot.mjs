@@ -165,7 +165,7 @@ export async function play(w, h, verbose) {
         log(id);
       }
   }
-  const visible = (id) => !get(id).hidden;
+  const visible = (id) => !get(id).hidden || !get('curtain').hidden && get('curtains').children.some(el=>el.dataset.ticket===id);
   const ready = (id) => visible(id) && get(id).dataset.ready === 'yes';
   const tap = (id) => {
     log(id, get(id).textContent);
@@ -275,6 +275,10 @@ export async function play(w, h, verbose) {
   frame();
   t=0;
   while (t < 30 * 3600) {
+    if(get('returnChart').open){
+      log('receipt',get('cameBack').textContent);
+      click('closeChart');
+    }
     if (visible('paper') || visible('inspection') || (visible('house') && visible('audition'))) {
       const k=visible('unfold') ? get('unfold').dataset.page : stage.dataset.prompt;
       log('paper',k);
@@ -348,7 +352,7 @@ export async function play(w, h, verbose) {
         idle++;
         longest = Math.max(longest, ++streak);
       } else streak = 0;
-      if (stage.dataset.guest === 'yes') {
+      if (stage.dataset.guest === 'yes' && !get('returnChart').open) {
         hand ??= handFor(state(), w, h, event);
         hand();
       } else hand = null;

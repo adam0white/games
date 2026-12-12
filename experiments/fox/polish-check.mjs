@@ -51,7 +51,7 @@ p.click('go');
 p.event('down',207);p.frames(1300);
 assert.ok(!p.get('card').hidden);
 assert.equal(p.get('kind').textContent,'You held on too long. Let go on the third knock.');
-assert.ok(trace(p.frame).some(([op,label])=>op==='fillText' && label==='3'));
+assert.ok(trace(p.frame).some(([op,label])=>op==='fillText' && label===W.knockLabel));
 p.event('up',207);
 // A third telling with very good control, abandoned just before the count.
 p.click('go');
@@ -78,24 +78,27 @@ for(let i=1;i<=fourth.third;i++) {
   p.event('move',207-wind(fourth,i)*r); p.frame();
 }
 p.event('up',207);p.frames(81);through(p);
-assert.ok(!p.get('pocket').hidden && !p.get('echo').hidden);
-p.click('echo');
-assert.ok(!p.get('sale').hidden);
+assert.ok(!p.get('pocket').hidden && !p.get('wallet').hidden);
+p.get('wallet').children[0].click();
+assert.equal(p.get('discovery').textContent,W.coinHelp[0]);
 const balance=p.state().run.company.echoes;
 assert.ok(balance>0);
+p.click('lightWick');
+assert.equal(p.state().run.company.echoes,balance);
+assert.ok(!p.get('quoteProp').hidden);
 p.click('lightWick');
 assert.equal(p.state().run.company.echoes,balance-1);
 assert.equal(p.get('lightWick').dataset.level,'1');
 assert.equal(p.get('sale').textContent,W.firstLight);
 assert.doesNotMatch(p.get('echo').textContent,/Screen|Light/);
+p.click('shutShop');
 assert.equal(p.get('echo').dataset.cost,'2');
 p.click('go');
 assert.ok(p.get('pocket').hidden);
-p.click('echo');
-assert.ok(!p.get('pocket').hidden);
-p.click('echo');
+p.get('wallet').children[0].click();
+assert.ok(!p.get('discovery').hidden && p.get('discovery').textContent===W.coinHelp[0]);
 assert.ok(p.get('pocket').hidden);
-console.log('PASS first purchase, balance, feedback, light changes and counter opens the shop');
+console.log('PASS first purchase, balance, feedback, light changes and counter explains echoes');
 
 const s={...create(12),kitchen:true};
 telling(s);

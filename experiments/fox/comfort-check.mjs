@@ -139,7 +139,7 @@ function playPassage(p, requireQuote) {
 {
   const p = await load();
   const write = localStorage.setItem;
-  let takes = 0;
+  let takes = [...p.store.keys()].filter(k=>k.startsWith('fox:take:')).length;
   localStorage.setItem = (k,v) => { if (k.startsWith('fox:take:')) takes++; write(k,v); };
   through(p); p.click('begin'); through(p);
   p.frames(600);

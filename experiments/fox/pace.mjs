@@ -59,7 +59,7 @@ function auditLevel(s,k) {
       assert.ok(quote && quote.n>=(count==='max'?2:1));
       near(copy.echoes,Math.max(0,cash-quote.cost));
       assert.equal(copy.gear[k]-s.gear[k],quote.n);
-      const lines=W.quoteRows(quote.rows,true).split('\n');
+      const lines=W.quoteRows(quote.rows,true).split('\n').filter(line=>line.includes('→'));
       actual(copy).forEach((x,i)=>{
         const change=x/before[i]-1;
         near(quote.rows[i].from,before[i]);near(quote.rows[i].to,x);

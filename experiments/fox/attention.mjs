@@ -27,6 +27,9 @@ export function readPage(get,labels,visitor) {
     if (text || tag==='button') {
       const label=text || el.dataset.caption || '';
       parts.push(label);
+      if(id==='verdict' && label.includes(' of 100')) extras.reason+=2;
+      if(id==='advice' && label.includes('/60'))extras.reason+=2;
+      if(['retry','go'].includes(id) && label===W.again)extras.graph+=2;
       if(id==='exitScene') extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(!id && [...get('wallet').children].includes(el)) {extras.trade+=words(label);trade++;}
@@ -38,6 +41,7 @@ export function readPage(get,labels,visitor) {
     for(const child of el.children) read(child,child.tag,child.id);
   }
   for(const {id,name,parents} of nodes) {
+    if ((id==='returnChart'||parents.includes('returnChart'))&&!get('returnChart').open) continue;
     if ((id==='sheet'||parents.includes('sheet'))&&!get('sheet').open) continue;
     if (!parents.some(p=>get(p).hidden)) read(get(id),name,id);
   }
@@ -48,7 +52,7 @@ export function readPage(get,labels,visitor) {
     parts.push('','','');
   }
   parts.push(...labels);
-  extras.graph+=labels.filter(l=>W.graphKeys.includes(l)).reduce((n,l)=>n+words(l),0);
+  extras.graph+=labels.filter(l=>W.graphKeys.includes(l)||l===W.knockLabel||/^\d+ listeners?$/.test(l)).reduce((n,l)=>n+words(l),0);
   extras.beat=labels.filter(l=>/^[123]$/.test(l)).length;
   const total=parts.reduce((sum,x)=>sum+words(x),0);
   return {n:parts.length,words:total,parts,buttons,spoken,extras,
