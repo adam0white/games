@@ -4,15 +4,20 @@ import { jobs } from '../econ.js';
 
 export const list = jobs.map(job => job.id);
 
-const modules = id => Promise.all([
-  import('./' + id + '/rules.js'), import('./' + id + '/view.js'),
-  list.indexOf(id) >= 6 ? import('./' + id + '/text.js') : null,
-]);
+// One module at a time, with one retry. WebKit can reject parallel dynamic
+// imports that share dependencies with "Importing a module script failed".
+const once = async path => { try { return await import(path); } catch (error) {
+  if (!(error instanceof TypeError)) throw error;
+  await new Promise(done => setTimeout(done, 120)); return import(path); } };
+const modules = async id => [
+  await once('./' + id + '/rules.js'), await once('./' + id + '/view.js'),
+  list.indexOf(id) >= 6 ? await once('./' + id + '/text.js') : null,
+];
 
 export async function loadJobs(load = modules) {
   const roster = new Map();
-  await Promise.all(
-    list.map(async (id, index) => {
+  for (const [index, id] of list.entries()) {
+    await (async () => {
       try {
         const [rules, view, text] = await load(id);
         if (
@@ -36,8 +41,8 @@ export async function loadJobs(load = modules) {
         if (!index) throw error;
         if (error.code !== 'ERR_MODULE_NOT_FOUND' && !(error instanceof TypeError)) console.error(error);
       }
-    })
-  );
+    })();
+  }
   return roster;
 }
 
