@@ -102,7 +102,7 @@ Object.assign(raw.run,{screen:'house',rounds:5,library:{[j.take.id]:take},copied
 raw.scene=null;
 raw.at=Date.now();
 const q=await page(w,h,JSON.stringify(raw));
-assert.ok(q.get('since').hidden && !q.get('earlyReturn').hidden && q.get('since').textContent===W.sinceStart);
+assert.ok(q.get('since').hidden && q.get('title').hidden && !q.get('house').hidden && q.get('since').textContent===W.sinceStart);
 q.click('begin');q.frame();through(q);
 assert.ok(!q.get('stretch').hidden);
 const expected=practice(take,j.student),g=expected.view();
@@ -160,9 +160,9 @@ store.click('begin');through(store);store.frame();
 assert.equal(store.get('nextProp').dataset.cost,'187');
 store.click('wicks');
 assert.match(store.get('lightWick').textContent,/short/);
-assert.match(store.get('effectProp').textContent,/Company .*11%/);
+assert.match(store.get('effectProp').textContent,/Nell and helpers earn\n.*11\.00%/);
 const short=store.state().run.company;
-store.click('lightWick');
+assert.ok(store.get('lightWick').disabled);store.get('lightWick').click();
 assert.equal(store.state().run.company.echoes,short.echoes);
 assert.equal(store.state().run.company.gear.wicks,3);
 market.run.company.gear.wicks=5;
@@ -255,7 +255,8 @@ for(let n=1;n<=2;n++) {
   if(n===1) {
     theatre.click('troupe');theatre.frame();
     const visible=theatre.get('milestones').textContent;
-    assert.ok(visible.startsWith(W.future(2,1)) && visible.includes(W.future(4,0)),visible);
+    assert.ok(theatre.get('milestones').hidden && !visible.includes('◐'));
+    assert.equal(theatre.get('roomName').textContent,W.partTitle(W.stageNames[0]));
     theatre.click('dismiss');theatre.frame();
   }
   theatre.click('encore');through(theatre);theatre.frame();

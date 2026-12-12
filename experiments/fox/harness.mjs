@@ -66,7 +66,13 @@ export class Element extends EventTarget {
     super();
     this.style = { setProperty(k, v) { this[k] = v; } };
     this.dataset = {};
-    this.classList = { add() {}, toggle() {} };
+    this.className='';
+    const toggle=(k,on)=>{
+      const set=new Set(this.className.split(/\s+/).filter(Boolean));
+      if(on??!set.has(k))set.add(k);else set.delete(k);
+      this.className=[...set].join(' ');
+    };
+    this.classList = {add:k=>toggle(k,true),toggle,contains:k=>this.className.split(' ').includes(k)};
     this.clientWidth = 320;
     this.clientHeight = 568;
     this.children = [];
@@ -125,7 +131,7 @@ export class Element extends EventTarget {
 export function environment() {
   const root = new Element();
   const ids = new Map([...source('index.html').matchAll(/<[^>]* id="(\w+)"[^>]*>/g)].map((m) =>
-    [m[1], Object.assign(new Element(), {id:m[1],tag:m[0].slice(1).split(/\s/)[0],hidden:/\bhidden\b/.test(m[0])})]));
+    [m[1], Object.assign(new Element(), {id:m[1],tag:m[0].slice(1).split(/[\s>]/)[0],className:m[0].match(/class="([^"]+)"/)?.[1]??'',hidden:/\bhidden\b/.test(m[0])})]));
   const get = (id) => ids.get(id);
   Object.assign(globalThis, {
     window: root,
@@ -218,8 +224,10 @@ export async function page(width, height, raw, search = '') {
   // Traverse real controls, including their containing rooms. A bot may
   // name a destination, but must use the same path as a player.
   const click = id=>{
+    if(get('returnChart').open && id!=='closeChart')press('closeChart');
+    if(id==='begin' && get('title').hidden)return; // already resumed
     if(!get('house').hidden && get('paper').hidden && get('inspection').hidden) {
-      const via={backstage:'troupe',faster:'speed',company:'nell',recordings:'spools',starlight:'brass',bench:'classroom'};
+      const via={backstage:'troupe',faster:'troupe',company:'nell',recordings:'spools',starlight:'brass',bench:'classroom'};
       const room=['aside','archive','stretch','keepWay','showWay'].includes(id)?'company':
         id==='challenge'?'faster':['retake','tape'].includes(id)?'recordings':id==='trick'?'starlight':
         ['earlier','later'].includes(id)?'bench':
@@ -228,6 +236,12 @@ export async function page(width, height, raw, search = '') {
       if(['nell','brass','speed','spools','classroom','encore','tour','school','open','troupe'].includes(id)){
         if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
         if(!get('pocket').hidden)press('shutShop');
+      }
+      if(['encore','tour','school','open'].includes(id) && get(id).hidden && !get('curtain').hidden){
+        press('curtain');
+        const row=get('curtains').children.find(el=>el.dataset.ticket===id);
+        assert.ok(row && !get('curtains').hidden,'Curtain row '+id);
+        row.click();idle();return;
       }
       if(id==='auto' && get('auto').hidden) press('wicks');
       if(room && get(room).hidden) {
@@ -257,6 +271,7 @@ export async function page(width, height, raw, search = '') {
     event('up',x,child,y);
   };
   labels=[];
+  idle();
   next(clock);
   observer?.(get,labels,store.get(key));
   return { idle, get, event, frame, frames, state, store, click, press, place, key };
@@ -279,7 +294,8 @@ export function moonX(ops) {
 // the Thread lesson. Tests that need precise timing drive these separately.
 export function turn(p) {
   const {get}=p;
-  if (!get('unfold').hidden) get('unfold').click();
+  if(get('returnChart').open)get('closeChart').click();
+  else if (!get('unfold').hidden) get('unfold').click();
   else if (!get('spot').hidden) get('spot').click();
   else if (!get('inspection').hidden) get('resume').click();
   else if (!get('audition').hidden && !get('house').hidden) get('cancel').click();
@@ -288,7 +304,7 @@ export function turn(p) {
   return true;
 }
 export function through(p) {
-  for(let i=0;!p.get('paper').hidden;i++) {
+  for(let i=0;!p.get('paper').hidden || p.get('returnChart').open;i++) {
     assert.ok(i<32 && turn(p),'unanswered card');
   }
 }

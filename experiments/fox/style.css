@@ -482,7 +482,6 @@ header {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #ffe8b5;
   justify-content: space-between;
   margin-bottom: 10px;
 }
@@ -665,20 +664,6 @@ header h2 {
   box-shadow:
     0 3px 0 #130b15a6,
     inset 0 0 0 3px #31182166;
-}
-#house button:enabled:hover,
-#house button.primary,
-#house button[data-ready='yes'] {
-  background: linear-gradient(105deg, #ffcf79, #ffeac1, #f9c178);
-  color: #3a1220;
-  box-shadow:
-    0 3px 0 #130b15a6,
-    inset 0 0 0 2px #f5d099,
-    inset 0 0 0 3px #a05d37;
-}
-#house button:disabled {
-  color: #dfc29e;
-  cursor: default;
 }
 #change {
   display: block;
@@ -1149,7 +1134,6 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
   position: sticky;
   bottom: 0;
   padding-top: 4px;
-  background: #ffe8b5;
 }
 #notice :is(.lab-notice,button,a), #recording * { font-size: 13px !important; }
 #recording :is(button,a) { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; }
@@ -1191,7 +1175,7 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
 #card[data-first=yes] { max-width: 360px; padding-block: 18px; }
 #card[data-first=yes] #advice { font: 600 clamp(16px,3vw,22px)/1.2 Georgia,serif; }
 #echo {
-  position:absolute; left:50%; top:var(--top); transform:translateX(-50%);
+  position:absolute; left:50%; top:var(--top); transform:none;
   padding: 9px 16px; color:#ffeebd; background:#311827; border:1px solid #eca361;
   border-radius:38px; font-size:20px; font-variant-numeric:tabular-nums;
   pointer-events:none;
@@ -1238,7 +1222,6 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
 #unfold,#splice,#book article {
   color:#411928;
   background:
-    linear-gradient(90deg,#bb602934,transparent 30%,#fff9bc50 49.8%,#aa58251a 50.1%,transparent 67%),
     repeating-linear-gradient(4deg,#86371605 0 1px,transparent 1px 3px),
     linear-gradient(#ffdf95,#ffefbd 55%,#f5bd72);
   border:1px solid #ffdf93; border-radius:3% 8px 4% 9px;
@@ -1287,7 +1270,7 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
 #guideHand {pointer-events:none;}
 #preferences {position:relative;}
 #sheet #bookHand {
-  width:60px; height:62px; inset:22px 6% auto auto; pointer-events:none;
+  position:static;display:block;width:60px;height:62px;margin:auto;pointer-events:none;
 }
 #bookHand[data-motion=full] { animation:point .8s ease-out both; }
 @keyframes point {
@@ -1366,7 +1349,7 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
   padding-inline:28px; border:0; box-shadow:none; border-radius:0;
 }
 #banner { top:calc(var(--base) + 2px); }
-#banner::after { content:"  ＋"; color:#ffce68; }
+#banner { pointer-events:none }
 #stage[data-scene=play] ~ #banner { top:calc(var(--cap) + 2px); }
 
 main:has(:is(#banner,#flourish):not([hidden])) #story { visibility:hidden; }
@@ -1504,11 +1487,7 @@ main:has(#thread[hidden]) { --base:var(--cap); }
   font:bold clamp(13px,3.25vw,17px)/1.08 Georgia,serif;
   font-variant-numeric:tabular-nums;
 }
-#pocket button[data-ready=yes] {
-  --wood:#ffe5a5; --rim:#126e63; color:#431927; background:linear-gradient(120deg,#ffc66e,#fff1bc);
-  box-shadow:inset 0 0 0 2px #ffeabc,0 0 9px #ffb35670;
-}
-#pocket button:not([id^=max])::before {
+#pocket :is(#lightWick,#hangCloth,#addSeats)::before {
   content:''; display:block; width:30px; height:30px; margin:0 auto 2px; border-radius:50%;
   background:var(--icon),radial-gradient(circle, var(--wood) 52%, transparent 55%),
     conic-gradient(var(--rim) var(--funded),var(--track) 0);
@@ -1565,6 +1544,11 @@ main:has(#thread[hidden]) { --base:var(--cap); }
   max-width:none !important; padding-inline:2px !important;
 }
 #notice .lab-notice-b:not([data-open="1"]) { white-space:nowrap; }
+#theatre > #notice .lab-notice {bottom:calc(var(--foot) + 59px) !important}
+#theatre > #notice .lab-notice:not([data-open="1"]) {max-height:46px;line-height:1 !important}
+@media (max-width:360px) {
+  #notice .lab-notice-b button {letter-spacing:-.025em;padding-inline:2px !important}
+}
 #notice .lab-notice-b[data-open="1"] { max-height:min(32dvh,170px); overflow:auto; }
 main:has(#notice [data-open="1"]) #stage:is([data-scene=title],[data-scene=return]) {
   bottom:calc(min(32dvh,170px) + var(--foot) + 4px);
@@ -1572,7 +1556,7 @@ main:has(#notice [data-open="1"]) #stage:is([data-scene=title],[data-scene=retur
 #title:has(#notice [data-open="1"]) #start { bottom:calc(min(32dvh,170px) + var(--foot) + 8px); }
 
 /* Each tag belongs to a separate third of the cloth. */
-#pocket button:not([id^=max])::before { width:24px; height:24px; }
+#pocket :is(#lightWick,#hangCloth,#addSeats)::before { width:24px; height:24px; }
 #counter { column-gap:6px; }
 #counter #meter { white-space:normal; text-wrap:balance; min-width:0; overflow-wrap:anywhere; }
 #saved {
@@ -1872,7 +1856,7 @@ main#theatre[data-house=stage] #medallion:not([hidden]) {
 #loop[data-drill=yes] canvas {height:72%}
 #loop[data-drill=yes] #loopTitle {top:74%;left:50%;transform:translateX(-50%)}
 #stopLoop {top:auto;bottom:var(--foot);left:auto;right:10px}
-#book [data-group]::before {content:attr(data-group);grid-column:1/-1;color:#ffdf96;font-weight:700}
+#book [data-group]::before {content:attr(data-group);grid-column:1/-1;color:#401729;font-weight:700}
 #saveState {display:block;text-align:center;margin:5px;}
 
 /* The theatre is a stationary stage with two rows of small objects below. */
@@ -1919,116 +1903,24 @@ main#theatre #house #places button canvas {
   content:'';display:inline-block;background:var(--badge) center/contain no-repeat;
   width:34px;height:34px;vertical-align:middle;margin-right:6px;
 }
-main#theatre[data-house=stage] #banner {background:#592331;border:1px solid #bf7e54;border-radius:10px;text-decoration:none}
-main#theatre[data-house=opened] :is(#rooms,#pocket) {
-  display:block;padding:0 0 54px;overflow:hidden;height:var(--floor-h);max-height:var(--floor-h);
-  background:radial-gradient(ellipse at top,#612839,#321827 82%);border:1px solid #da9562;
-  box-shadow:inset 0 0 0 3px #2a141d,0 -4px 11px #1309166e;border-radius:12px 12px 6px 6px;
-}
-#contents,main[data-house=opened] #shopBody {
-  height:100%;width:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
-  padding:8px;touch-action:pan-y;
-}
-#shopBody {display:contents}
-main[data-house=opened] #shopBody {display:flex;gap:4px;flex-wrap:wrap;align-content:start;justify-content:center}
-#theatre #sheetHead {display:grid;grid-template-columns:64px 1fr;align-items:center;text-align:left;margin-bottom:6px;gap:2px 6px}
-#sheetHead canvas,main[data-house=opened] #propArt {position:static;width:60px;height:60px;grid-row:1/4}
-#roomName {font:bold 20px/1.1 Georgia,serif}
-#roomPay {color:#a0f4d5;font-size:14px}
-#theatre #quoteProp {flex:1;padding:8px 4px}
-main#theatre[data-house=opened] :is(#rooms #dismiss,#pocket #shutShop) {
-  position:absolute;top:auto;bottom:5px;right:6px;min-width:82px;min-height:44px;max-height:44px;
-  margin:0;border-radius:9px;background:#703342;color:#ffeab9;border:1px solid #dfa063;z-index:3
-}
-#theatre #house[data-room=ticket] #props {visibility:hidden}
-main#theatre[data-house=opened] #house[data-room=ticket] #rooms {
-  inset:var(--cap) auto var(--foot) 50%;width:min(calc(100% - 12px),600px);height:auto;max-height:none;
-  transform:translateX(-50%);padding:0;background:radial-gradient(ellipse at top,#6b2e32,#2e1423);
-}
-#theatre #rooms #ticket {gap:5px;padding:4px 4px 60px;align-items:center}
-#theatre #ticket #quote {margin:0;text-align:center;min-height:0;line-height:1.15}
-#nanBow {font:italic 16px/1.2 Georgia,serif}
-#ticket #trade {position:static;width:100%;height:auto;max-width:min(475px,62vh);object-fit:contain}
-#theatre #ticket #decide {
-  position:absolute;bottom:2px;left:3px;right:3px;padding:5px 3px;flex-wrap:nowrap;background:#321625;
-}
-#theatre #ticket #decide button {position:static;flex:1;min-width:44px;min-height:48px;margin:0;padding:4px;font-size:14px}
-#theatre #ticket #decide button[data-gain]::after {content:' ' attr(data-gain)}
-#theatre #laterShow {background:linear-gradient(90deg,#624036 var(--progress),#351724 0);font-size:14px}
-.spoken {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
 #theatre [data-coin]::before {
   content:'';display:inline-block;vertical-align:middle;width:19px;height:19px;margin-right:3px;
   background:var(--coin) center/contain no-repeat;
 }
-#theatre #wallet {
-  position:absolute;top:var(--top);left:6px;width:min(470px,calc(100% - 68px));height:44px;
-  z-index:7;display:grid;grid-template-columns:32% repeat(5,13.6%);align-items:center;
-  pointer-events:none;font:700 clamp(13px,3.4vw,16px)/1.05 Arial,sans-serif;color:#ffedb9;font-variant-numeric:tabular-nums;
-}
-#theatre #wallet span {grid-column:var(--slot);white-space:pre-line;overflow-wrap:anywhere;display:grid;justify-items:center}
-#theatre #wallet span:first-child {display:flex;align-items:center;justify-content:start;text-align:left}
-#theatre #wallet span:first-child::before {flex:none;width:22px;height:22px}
-#theatre #wallet:not([hidden]) ~ :is(#echo,#progress #counter) {
-  position:absolute;top:var(--top);left:6px;width:min(150px,calc(32% - 22px));height:44px;
-  background:#412032;border:1px solid #ad6a49;border-radius:9px;padding:0;color:transparent;font-size:0;
-}
-#theatre #wallet:not([hidden]) ~ #progress #counter :is(#rate,#goal) {opacity:0}
-#theatre #wallet:not([hidden]) ~ #progress #threadButton {position:absolute;right:60px;top:var(--top);width:74px}
-#theatre #wallet:not([hidden]):has(span:nth-child(n+4):not([hidden])) ~ #progress #threadButton {
-  top:var(--cap);right:6px;background:#452031;font-size:13px;
-}
-#theatre #wallet:not([hidden]) ~ #progress {pointer-events:none}
-#theatre #wallet:not([hidden]) ~ #progress button {pointer-events:auto}
-#theatre #wallet:not([hidden]) ~ #progress #counter {overflow:hidden}
 #ticket #quote[data-bow=yes]::after {content:'';display:inline-block;width:20px;height:20px;vertical-align:middle;background:var(--echo-icon) center/contain no-repeat}
 #theatre #ticket #ticketLinks {display:flex;justify-content:center;gap:5px}
 #theatre #ticket #numbers {padding:4px 10px}
 #theatre #ticket #rates:not(.spoken) {text-align:left;line-height:1.5;padding:8px}
-#theatre #ticket #orders {order:0}
-#theatre #rooms:has(#ticket:not([hidden])) #contents {height:calc(100% - 62px)}
-#theatre #house[data-room=ticket] #ticket {padding-bottom:0}
-#theatre #house[data-room=ticket] #trade {max-width:min(455px,54vh)}
-#theatre #ticket:has(#laterShow:not([hidden])) #trade {max-width:min(455px,48vh)}
-#theatre #ticket #decide #close {background:#582632;color:var(--paper);border:1px solid #ffcf77}
-#theatre #ticket #decide button:first-child:nth-last-child(n+3) {font-size:13px}
-#theatre #settings::after {display:none}
-main#theatre:is([data-house=stage],[data-house=opened]) #settings {
-  width:56px;left:calc(var(--floor-x) - 12px);border-radius:9px;padding:1px 0;
-}
-main#theatre:is([data-house=stage],[data-house=opened]) #settings svg {height:22px}
-main#theatre:is([data-house=stage],[data-house=opened]) #settings::after {display:block;content:attr(aria-label);font:bold 13px/1.15 Arial,sans-serif}
 #house #rooms #pupils button {display:grid;place-items:center;gap:1px;padding:1px 3px}
 #house #rooms #pupils button span {display:block;font:600 13px Arial,sans-serif}
 #theatre #pocket [data-coin]::before {display:inline-block;background:var(--coin) center/contain no-repeat}
 #theatre button:not(.primary):not(#counter):not(#echo):not(#threadButton):not(#settings):not(#bank):not(#playNext):enabled {
   border-radius:9px;
 }
-#theatre :is(#card,#rooms,#pocket) button:not(.primary):enabled {
-  color:#ffe8ae;background-color:#582536;border:1px solid #cb9060;box-shadow:inset 0 2px 0 #efb36c24,0 2px 1px #1a0b14;
-}
-/* Reserve the action row outside the scrollable part of a ticket. */
-main#theatre #house[data-room=ticket] #rooms #ticket {position:static}
-main#theatre #house[data-room=ticket] #rooms #decide {min-height:56px;z-index:2}
-main#theatre #house[data-room=ticket] #rooms #decide #close {flex:1}
-#theatre #wallet:not([hidden]) ~ #progress #counter :is(#rate,#goal) {display:none}
-#theatre #wallet:not([hidden]) ~ #echo {
-  font:600 13px/1 Arial,sans-serif;overflow:hidden;text-indent:-100vw;white-space:nowrap;
-}
-#theatre #wallet span {min-width:0}
-#theatre #wallet span:first-child {white-space:pre;letter-spacing:-.03em}
 #theatre #counter {outline-offset:-2px}
 #theatre #wallet:not([hidden]) ~ #stage[data-scene=play]{top:var(--cap)}
 #stage[data-scene=play] ~ :is(#line,#cues,#tip,#bankGuide,#caption,#inheritance) {pointer-events:none!important}
-#theatre #rooms #ticket #rates.spoken {overflow:hidden;margin:0;padding:0}
-#theatre #rooms #ticket #trade {flex:none}
-#theatre #rooms #ticket #quote {font-size:clamp(16px,3.7vw,21px);text-wrap:balance}
-#theatre #house[data-room=ticket] #contents {padding:10px 5px}
-#theatre #house[data-room=ticket] #decide #stop {font-size:13px}
-#theatre #house #places button:enabled:active,#theatre #rooms button:enabled:active,
-#theatre #pocket button:enabled:active,#theatre #house #playNext:active {
-  filter:brightness(.76);box-shadow:inset 0 3px 6px #1a0919c9;
-}
-#theatre #rooms #decide #reset:enabled {background:#ffca70;color:#391829}
 #theatre #places button:focus-visible,#theatre #rooms button:focus-visible,#theatre #card button:focus-visible {
   outline:2px solid #92edce;outline-offset:-3px;
 }
@@ -2039,13 +1931,9 @@ main#theatre #house[data-room=ticket] #rooms #decide #close {flex:1}
 #theatre #card #practise {font:600 15px/1.1 Arial,sans-serif;margin-top:4px}
 @media (max-width:350px){
   main#theatre #places :is(#cast,#shelf) button {font-size:13px;letter-spacing:-.045em}
-  #theatre #wallet span:first-child::before {width:17px;height:17px}
+  
   #theatre #ticket #decide button {padding:3px;font-size:13px}
   #theatre #house[data-room=ticket] #ticket #trade {max-width:254px}
-}
-#theatre #wallet:not([hidden]) ~ #progress #counter {
-  position:absolute;top:var(--top);left:6px;width:min(150px,calc(32% - 22px));height:44px;
-  background:#412032;border:1px solid #ad6a49;border-radius:9px;padding:0;
 }
 #theatre #rooms:not([hidden]) #sheetHead:before, #theatre #rooms #sheetHead:after {display:none}
 #theatre #wallet:not([hidden]) ~ #stage[data-scene=play] ~ #exitScene {top:calc(var(--cap) + 2px)}
@@ -2067,3 +1955,277 @@ main#theatre #house[data-room=ticket] #rooms #decide #close {flex:1}
   }
 }
 #theatre [data-coin][data-multiple]::before {width:var(--strip-width);background:var(--strip-art)}
+
+/* Colour belongs to a state, never to a location. The important layer
+   also wins over kit styles and the inline disclosure switch. Use the
+   background shorthand to clear every old image, including touch hover. */
+@layer controls {
+  button {
+    background:#492033 !important;
+    color:#ffedc7 !important;
+    border:1px solid #d8905e !important;
+    border-radius:10px !important;
+    box-shadow:inset 0 2px #fff3cc20,0 2px #200f1b !important;
+    opacity:1 !important;
+    filter:none !important;
+    text-shadow:none !important;
+    transform-origin:center;
+    min-width:44px !important;
+    min-height:44px !important;
+    overflow-wrap:anywhere;
+  }
+  button.primary {
+    background:#ffd078 !important;
+    color:#351424 !important;
+    border-color:#ffeda7 !important;
+    box-shadow:inset 0 -3px #d79543,0 2px #200f1b !important;
+  }
+  button:enabled:hover {border-color:#fff2b7 !important}
+  button:enabled:active {
+    background:#713146 !important;
+    color:#fff3cd !important;
+    box-shadow:inset 0 3px #321123 !important;
+  }
+  button.primary:enabled:active {
+    background:#e9ae54 !important;
+    color:#27111a !important;
+    box-shadow:inset 0 3px #b8783c !important;
+  }
+  button:disabled {
+    background:#40343b !important;
+    color:#cbc0c2 !important;
+    border-color:#705960 !important;
+    box-shadow:none !important;
+    outline:none !important;
+    animation:none !important;
+    cursor:default !important;
+  }
+  button span,button b,button em,button div,button small,button strong {
+    color:inherit !important;
+    background:none !important;
+    filter:none !important;
+    text-shadow:none !important;
+  }
+  .sheetTitle {
+    color:#ffedc7 !important;
+    background:#421b2b !important;
+    border-bottom:1px solid #ad7046 !important;
+  }
+  .sheetTitle strong,.sheetTitle b,.sheetTitle span,.sheetTitle h2 {
+    color:inherit !important;
+    background:none !important;
+  }
+  #book article {background:#ffe4ae !important;color:#351424 !important}
+  #book [data-group]::before {color:#351424 !important;background:#ffe4ae !important}
+}
+button:focus-visible {outline:3px solid #66d4c4;outline-offset:-4px}
+button[aria-pressed=true],.setting .on {outline:3px solid #87e5cf;outline-offset:-4px}
+#unfold #turn {padding:9px 20px;border:2px solid currentColor;border-radius:12px}
+#spot {font-size:15px}
+#theatre #settings {width:56px;height:44px;right:2px;left:auto;top:var(--top);padding:1px 0;z-index:8}
+main#theatre:is([data-house=stage],[data-house=opened]) #settings {left:auto;right:2px;width:56px;height:44px}
+#theatre #settings svg {height:21px}
+#theatre #settings::after {display:block;content:attr(aria-label);font:bold 13px/1.1 Arial,sans-serif}
+#theatre #wallet {
+  position:absolute;top:var(--top);left:2px;width:min(470px,calc(100% - 60px));height:44px;
+  z-index:7;display:grid;grid-template-columns:minmax(44px,1.7fr) repeat(5,minmax(44px,1fr));
+  align-items:center;pointer-events:none;
+}
+#theatre #wallet button {
+  pointer-events:auto;grid-column:var(--slot);white-space:pre;display:flex;flex-flow:column;align-items:center;
+  justify-content:center;padding:0;height:44px;font:700 13px/1 Arial,sans-serif;letter-spacing:-.04em;
+}
+#theatre #wallet button::before {flex:none;margin:0;height:17px}
+#theatre #wallet button:first-child {flex-flow:row;gap:1px}
+#theatre #wallet button:first-child::before {height:21px}
+@media(max-width:369px){
+  #theatre #wallet {left:0;width:calc(100% - 56px)}
+  #theatre #wallet button:first-child {flex-flow:column;gap:0}
+  #theatre #wallet button:first-child::before {height:14px}
+  #theatre #wallet:not(:has(button:nth-child(n+4):not([hidden]))) {grid-template-columns:90px repeat(2,52px)}
+  #theatre #settings,main#theatre:is([data-house=stage],[data-house=opened]) #settings {right:0}
+}
+#theatre #progress {pointer-events:none}
+#theatre #returnControls {display:flex;justify-content:flex-end}
+#theatre #returnControls #resume {flex:none;width:78px}
+#theatre #progress:has(~ #thread #inspection:not([hidden])) #threadButton {visibility:hidden}
+#theatre #stage[data-scene=card] ~ #thread:not(:has(#inspection:not([hidden]))) {display:none}
+#theatre #stage[data-scene=card]:has(~ #progress[hidden]) {top:var(--cap)}
+#theatre #pocket #shopBody {grid-auto-rows:max-content}
+#theatre #shopBody #shopRows {min-width:0}
+#theatre #progress #threadButton {position:absolute;top:var(--cap);right:6px;width:82px;padding:2px;pointer-events:auto;font-size:13px}
+#theatre #stage[data-scene=card] ~ #progress {display:none}
+#theatre #stage[data-scene=card] {top:var(--cap)}
+#theatre :is(#earlyReturn,#discovery) {
+  position:absolute;z-index:10;top:calc(var(--top) + 46px);bottom:auto;left:50%;transform:translateX(-50%);
+  width:min(calc(100% - 12px),540px);padding:7px 9px;pointer-events:none;white-space:pre-line;
+  color:#fff0cb;background:#301424;font:600 14px/1.25 Arial,sans-serif;border-bottom:2px solid #bc734e;
+}
+#stage[data-scene=title] ~ #title #bill {
+  top:max(14%,calc(var(--cap) + 5px));color:#3b1420;width:96%;left:2%;text-shadow:0 1px #ffde96;
+}
+#bill #place {display:block;font:600 clamp(15px,3.8vw,20px)/1.2 Georgia,serif;margin-top:8px}
+#bill h1 {font-size:clamp(27px,min(9vw,7vh),58px);font-weight:bold;letter-spacing:-.04em}
+#bill em {display:inline}
+#stage[data-scene=title] ~ #title #version {top:var(--top)}
+#theatre #house #props button {
+  top:calc(var(--floor-y) + var(--floor-h) - 54px);
+  height:54px;align-items:center;justify-content:center;
+}
+#theatre #props button::after {content:'';position:absolute;inset:auto 0 0;height:var(--floor-h)}
+#theatre #house #props span {border:0;line-height:16px;padding:2px 3px}
+#theatre #house #props button[data-ready=yes] {outline:2px solid #ffc364;outline-offset:-2px}
+#theatre #house #places button[data-lit=yes] {outline:2px solid #ffcf72;outline-offset:-3px}
+#theatre #house #places button {overflow:visible}
+#theatre #house #places button canvas {max-height:calc(100% - 16px)}
+#theatre #house #places button span {white-space:normal}
+#theatre #house #places button:active {outline-color:#ffedc7}
+
+/* A sheet has three tracks. Only the centre track can scroll. Auto rows
+   let translated and wrapped labels increase the height of either end. */
+main#theatre[data-house=opened] #house #rooms,
+main#theatre #pocket:not([data-item=""]),
+#sheet[open],#returnChart[open] {
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+  align-content:stretch;align-items:stretch;justify-items:stretch;gap:0;
+  overflow:hidden;box-sizing:border-box;padding:0;margin:0;
+  border:1px solid #cf945d;border-radius:14px 14px 8px 8px;
+  box-shadow:0 -5px 22px #17071473;background:#311624;color:#fff0ca;
+}
+main#theatre[data-house=opened] #house #rooms,
+main#theatre #pocket:not([data-item=""]) {
+  position:absolute;inset:auto auto var(--foot) 50%;transform:translateX(-50%);z-index:6;
+  width:min(calc(100% - 12px),560px);height:auto;max-height:calc(100dvh - var(--top) - var(--foot) - 50px);
+}
+main#theatre[data-house=opened] #house #rooms {
+  height:min(400px,calc(100dvh - var(--top) - var(--foot) - 50px));
+}
+main#theatre[data-house=opened] #house[data-room=bench] #rooms,
+main#theatre[data-house=opened] #house[data-room=audition] #rooms {height:var(--floor-h)}
+main#theatre[data-house=opened] #house[data-room=ticket] #rooms {height:auto}
+main#theatre[data-house=opened] #house:not([data-room=bench]) #props {visibility:hidden}
+main#theatre #pocket:not([data-item=""]) {height:min(465px,calc(100dvh - var(--top) - var(--foot) - 50px))}
+#sheet[open],#returnChart[open] {
+  position:fixed;inset:var(--top) 0 var(--foot);margin:auto;width:min(96vw,510px);
+  height:fit-content;max-height:calc(100dvh - var(--top) - var(--foot));
+}
+#sheet[open] {height:min(760px,calc(100dvh - var(--top) - var(--foot)));background:#ffe7b3;color:#351424}
+#theatre .sheetTitle,#sheet .sheetTitle,#returnChart .sheetTitle {
+  position:static;display:flex;gap:8px;align-items:center;justify-content:center;
+  padding:8px 10px;margin:0;line-height:1.2;font-size:18px;overflow-wrap:anywhere;min-height:48px;
+}
+#theatre #sheetHead {display:grid;grid-template-columns:44px minmax(0,1fr);gap:1px 8px;text-align:left}
+#theatre .sheetTitle canvas {position:static;width:44px;height:44px;grid-row:1/3;flex:none}
+#roomName {font:700 19px/1.15 Georgia,serif}
+#roomHelp {font:500 14px/1.2 Arial,sans-serif}
+#theatre #quoteProp {font:700 17px/1.2 Georgia,serif;padding:0;min-height:0;width:auto}
+#theatre #contents,#theatre #pocket:not([data-item=""]) #shopBody,
+#sheet #preferences,#sheet #book,#summaryBody,#theatre #resultBody {
+  display:block;position:static;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;touch-action:pan-y pinch-zoom;overflow-wrap:anywhere;
+  padding:10px;scrollbar-width:thin;scroll-padding:8px;
+}
+#theatre #contents > * {margin:0 auto 6px;max-width:100%}
+#theatre #contents button,#theatre #pocket button,#sheet footer button,#summaryFoot button {
+  height:auto;max-height:none;max-width:100%;margin:0;white-space:pre-line;line-height:1.2;
+  font-size:15px;padding:6px 9px;overflow-wrap:anywhere;
+}
+#theatre #contents button {position:static;transform:none}
+#theatre #house #rooms #contents #ticket {display:grid;position:static;justify-items:center;grid-template-columns:minmax(0,1fr);padding:0;gap:8px}
+#theatre #ticket #trade {position:static;width:100%;height:auto;max-width:430px}
+#theatre #ticket #rates.spoken {display:none}
+#theatre #ticket #rates:not(.spoken) {padding:4px}
+#theatre #ticket #ticketLinks,#theatre #ticket #orders {display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+#theatre #ticket #orders button {flex:1 1 120px}
+#theatre #ticket #worth {color:#ffba8b}
+#theatre #ticket #nanBow {margin:0}
+#theatre #ticket #required {font-weight:bold}
+#theatre #contents #roomPay {display:block;color:#abead3;white-space:pre-line}
+#theatre #contents #rigs,#theatre #contents #pupils {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:5px;
+  overflow:visible;padding:0;width:100%;min-height:0;max-height:none;
+}
+#theatre #contents #pupils {grid-template-columns:repeat(5,minmax(0,1fr))}
+#theatre #rooms #contents :is(#rigs,#pupils) button {
+  display:grid;place-items:center;width:100%;min-width:44px;min-height:64px;
+  max-width:none;padding:3px 1px;gap:1px;font:600 13px/1.12 Arial,sans-serif;
+}
+#theatre #rooms #contents :is(#rigs,#pupils) canvas {position:static;width:40px;height:40px}
+#theatre #rooms #bench {display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#theatre #bench #pupils,#theatre #bench #pupilName {grid-column:1/-1;grid-row:1}
+#theatre #bench #pupilName {grid-row:2}
+#theatre #contents :is(#styleChoice,#backstage,#curtains,#company) {display:grid;gap:7px;grid-template-columns:minmax(0,1fr)}
+#theatre #contents #curtains button {display:flex;align-items:center;text-align:left;gap:8px}
+#curtains button canvas {position:static;width:38px;height:38px;flex:none}
+#theatre #company #aside {position:static;font:bold 19px/1.2 Georgia,serif;color:#ffd17c;padding:0;margin:0}
+#theatre #company #payLines {line-height:1.35}
+#theatre #rooms #portraitName {padding:0}
+#theatre #pocket:not([data-item=""]) #shopBody {display:grid;grid-template-columns:40px minmax(0,1fr);align-content:start;gap:7px}
+#shopRows {display:grid;align-items:center}
+#shopRows canvas {position:static;width:38px;height:38px}
+#theatre #pocket #effectProp {font:600 15px/1.4 Arial,sans-serif}
+#theatre #shopBody > :not(#shopRows,#effectProp) {grid-column:1/-1}
+#theatre #pocket #nextCost {font-size:15px}
+#theatre #pocket #shopNote {color:#a1f2cc;font-weight:bold}
+#theatre #pocket #shopBody button {max-width:none;flex:1;min-width:44px}
+#theatre #pocket[data-card=yes] #shopFoot button {font-size:14px;padding:4px}
+#theatre #pocket[data-card=yes] #shopFoot button::before {display:inline-block;vertical-align:middle;margin:0;height:16px;width:16px}
+#theatre:has(#pocket:not([hidden])[data-item]:not([data-item=""])) #card {visibility:hidden}
+#theatre #roomFoot,#theatre #shopFoot,#sheet #prefFoot,#summaryFoot {
+  display:flex;align-items:stretch;justify-content:flex-end;gap:6px;background:#291321;
+  padding:6px;border-top:1px solid #996046;
+}
+#theatre #house #rooms footer :is(#dismiss,#close),#theatre #pocket footer #shutShop,
+#sheet #prefFoot button,#summaryFoot button {
+  position:static;min-width:78px;min-height:44px;max-width:none;max-height:none;
+  padding:4px 10px;margin:0;font:600 15px/1.2 Arial,sans-serif;
+}
+#theatre #roomFoot #decide {display:flex;flex:1;flex-wrap:nowrap;align-items:stretch;gap:5px}
+#theatre #roomFoot #decide button {flex:1;position:static;margin:0;padding:4px;font:600 14px/1.2 Arial,sans-serif}
+#theatre #roomFoot #decide button[data-gain]::after {content:' ' attr(data-gain)}
+#sheet #book article {margin-bottom:10px}
+#sheet #book [data-group]::before {font-size:17px}
+#summaryBody {font:600 15px/1.3 Arial,sans-serif;white-space:pre-line}
+#summaryBody h3 {margin:12px 0 6px;color:#ffda84}
+#summaryBody h3::before {content:'';display:inline-block;width:25px;height:25px;vertical-align:middle;background:var(--coin) center/contain no-repeat}
+#summaryBody div {background:linear-gradient(90deg,#2b6054 var(--bar),#251522 var(--bar));padding:6px;margin:5px 0;text-align:left}
+#summaryBody strong {display:block;padding:6px;color:#ffda84;background:#712938}
+
+/* The excerpt lives in the result, outside the graph's canvas. */
+main#theatre #stage[data-scene=card] ~ #card {
+  display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;z-index:4;
+  max-height:52dvh;background:#ffe8b5;min-width:0;padding:7px;
+}
+#theatre #card #resultBody {padding:2px 4px}
+#theatre #card #headline {margin:1px;flex-wrap:wrap}
+#theatre #card #verdict {font-size:clamp(20px,5.7vw,27px)}
+#theatre #card #reviewClip {display:flex;align-items:center;justify-content:center;gap:8px;margin-top:5px}
+#theatre #card #loop:not([data-drill=yes]) {
+  display:block;position:relative;inset:auto;transform:none;width:43%;height:72px;flex:none;
+}
+#theatre #card #loopTitle {width:100%;font:600 13px/1.1 Arial,sans-serif}
+#theatre #card #practise {font-size:14px;padding:4px;max-width:48%}
+#theatre #card #cardFoot {position:static;display:flex;flex-flow:column;gap:4px;padding:3px 0 0;margin:0;background:none}
+#theatre #card #cardFoot button {width:100%;flex:none;min-height:44px;max-width:none;margin:0}
+#theatre #card #cardFoot .primary {order:2}
+#theatre #card :is(#nextAction,#payout) {color:#401729}
+#theatre #card #slower {margin:3px auto 0}
+#theatre #stopLoop {right:6px;bottom:var(--foot)}
+#theatre #pocket[data-item=""] #shopFoot {gap:4px;width:100%;justify-content:center;padding:0;border:none;background:none}
+#theatre #pocket #shopFoot button {flex:1 1 0;min-width:44px;font-size:14px;padding:5px}
+#theatre #pocket #shopFoot button::before {display:inline-block;width:16px;height:16px;vertical-align:middle;margin:0 2px}
+#theatre #pocket #shopFoot #shutShop {min-width:78px}
+main#theatre:has(#discovery:not([hidden])) :is(#house #rooms,#pocket:not([data-item=""])) {max-height:calc(100dvh - var(--foot) - var(--top) - 116px)}
+#theatre #stage[data-scene=play] ~ #earlyReturn {top:calc(var(--cap) + 50px)}
+#theatre #house #rooms #roomFoot button {overflow-wrap:anywhere;min-width:44px}
+#theatre #roomFoot #decide {min-width:0}
+#theatre #pocket #shopFoot #shutShop {flex:none}
+#theatre #ticket #orders {order:0}
+#theatre #contents #ticket > * {max-width:100%;min-width:0}
+#theatre #house #rooms #contents #trade {max-width:430px}
+#theatre #contents #ticket #required:empty {display:none}
+#theatre #contents #ticket #orders:empty {display:none}
+#theatre #ticket #numbers {min-height:44px}
+@media(min-width:801px){
+  main#theatre #stage[data-scene=card] ~ #card {max-height:calc(100dvh - var(--cap) - var(--foot) - 6px)}
+}

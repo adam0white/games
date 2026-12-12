@@ -8,14 +8,14 @@ import { excerpt, measure } from './thread.js';
 import * as cast from './cast/index.js';
 
 const targets = {
-  result:'verdict', offer:'go', counter:'echo', thread:'threadButton', production:'perform',
-  retake:'retake', flow:'meter', hard:'challenge', wick:'wicks', cloth:'cloth', seats:'seats',
+  result:'verdict', offer:'go', counter:'wallet', thread:'threadButton', production:'perform',
+  retake:'retake', flow:'wallet', hard:'challenge', wick:'wicks', cloth:'cloth', seats:'seats',
   forecast:'encore', encore:'quote', factor:'aside', reels:'nell', compare:'archive',
   waiting:'receipt', trick:'trick', stars:'factor', buyer:'auto', auto:'auto', tourChoice:'tour',
-  tour:'decide', orders:'encore', order:'story', class:'school', specialty:'rates',
+  tour:'decide', orders:'encore', order:'story', class:'school', specialty:'quote',
   open:'open', opening:'story', ending:'kind',
 };
-const hud = ['title','progress','thread','card','house','cues','echo','bank','tip','inheritance',
+const hud = ['title','progress','thread','card','house','cues','echo','wallet','discovery','exitScene','bank','tip','inheritance',
   'finger','caption','settings','payoff','countIn','change','flourish','banner','setBar','skip','stretch','duo'];
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 export function paperStage(get,options) {
@@ -88,7 +88,8 @@ export function paperStage(get,options) {
   }
   function use(run,n,source) {
     const id=run.fold.id;
-    const target=targets[id]??(W.rig[id]?id:'stage');
+    let target=targets[id]??(W.rig[id]?id:'stage');
+    if(['encore','tour','school','open'].includes(target) && !get('curtain').hidden)target='curtain';
     anchor={id,n,target};
     const quiet=['settings','threadButton','finger','retry','go','homeNow'].filter(k=>k!==target);
     old=quiet.map(k=>[k,get(k).hidden]);
@@ -100,7 +101,7 @@ export function paperStage(get,options) {
     button.dataset.target=target;
     if (target!=='stage') get(target)?.scrollIntoView?.({block:'nearest',inline:'nearest'});
     button.dataset.join=source?'yes':'';
-    button.textContent=source?W.stitch:'';
+    button.textContent=source?W.stitch:W.tapSpot;
     const label = id.startsWith('face') ? W.greet(W.pages[id].name) :
       source ? W.stitch : W.caption([W.pages[id].name,W.tryHere]);
     button.setAttribute('aria-label',label);

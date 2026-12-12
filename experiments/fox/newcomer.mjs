@@ -84,7 +84,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const p = await page(w, h),
     { get, click, frame, state, event } = p;
   const stage = get('stage'),
-    visible = (id) => !get(id).hidden;
+    visible = (id) => !get(id).hidden || !get('curtain').hidden && get('curtains').children.some(el=>el.dataset.ticket===id);
   const ready = (id) => visible(id) && get(id).dataset.ready === 'yes';
   const look = mulberry32(seed),
     random = mulberry32(seed ^ 139);
@@ -122,7 +122,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   function observeShop() {
     if (t>=54000 || !times.purchase) return;
     const prop=visible('house') && gear.filter(visible).sort((a,b)=>+get(a).dataset.cost-get(b).dataset.cost)[0];
-    const offer=prop?get(prop):visible('echo')?get('echo'):visible('progress')?get('nextProp'):null;
+    const offer=prop?get(prop):visible('wallet') && get('echo').dataset.cost?get('echo'):visible('progress')?get('nextProp'):null;
     assert.ok(offer && !offer.disabled,'no offer at '+clock(t)+' '+stage.dataset.scene);
     const {balance,cost,rate}=offer.dataset, n=Number(balance);
     assert.ok(+cost>0 && (prop?get({wicks:'wickPrice',cloth:'clothPrice',seats:'seatPrice'}[prop]).textContent.includes(compact(+cost)):!get('echo').textContent.includes('Light') && get('nextProp').hidden),'price '+clock(t));
@@ -142,6 +142,12 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const prior=item && state().run.company.gear[item];
     const before=onReset && (id==='loft' || id==='reset') && state().run.company;
     click(id);
+    if(id==='lightWick'){
+      assert.equal(state().run.company.gear.wicks,prior,'first press only previews');
+      assert.ok(!get('quoteProp').hidden);
+      click(id);
+    }
+    if(get('returnChart').open)click('closeChart');
     if(before) onReset(before,state().run.company);
     if (['wicks','cloth','seats'].includes(id)) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
     if (item && t<108000) {
@@ -241,7 +247,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const mode = run.mode;
     const passed = result?.passed ?? scene?.top?.passed;
 
-    if (visible('pocket') && visible('lightWick') && !times.purchase) {
+    if (visible('pocket') && ready('lightWick') && !times.purchase) {
       tap('lightWick');
       assert.equal(state().run.company.gear.wicks,1);
       times.purchase=t;
@@ -326,6 +332,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       features.push([t,feature]);
       lastFeature=featureAt;
     }
+    if(get('returnChart').open)click('closeChart');
     if(visible('paper') || visible('inspection') || (visible('house') && visible('audition'))) {
       const id=visible('unfold')?get('unfold').dataset.page:stage.dataset.prompt;
       if (!reading) {
@@ -527,7 +534,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.14.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.15.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

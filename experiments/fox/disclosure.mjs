@@ -182,7 +182,11 @@ export async function disclosure(minutes=120, fast=false) {
     for(const k of met) if(k) seen[k]??=now;
     if(!get('card').hidden && !first) { first=true; seen.result=now; }
     if(first && get('card').hidden) solo=false;
-    if(solo && !first && (page.n-Number(!get('exitScene').hidden)>5 || page.words>10)) fault('first',page.parts);
+    if(d.scene==='title') {
+      assert.deepEqual([get('lead').textContent,get('last').textContent].join(' '),W.title);
+      assert.ok(get('place').textContent && page.words<=15 && page.n<=6);
+    }
+    if(solo && !first && d.scene!=='title' && (page.n-Number(!get('exitScene').hidden)>5 || page.words>10)) fault('first',page.parts);
     if(t<18000 && get('card').hidden && get('house').hidden && d.scene!=='replay' && (page.items>9 || page.core>20)) fault('five',page.parts);
     if(d.echo && echoes.length < +d.echo) {
       assert.ok(+d.echo>echoes.length);

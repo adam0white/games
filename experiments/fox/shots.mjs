@@ -1,0 +1,134 @@
+// PLAYWRIGHT=/path/to/package.json node shots.mjs URL OUT_DIR SAVE.json
+import {createRequire} from 'node:module';
+import {resolve,join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+let [base,out,file]=process.argv.slice(2);
+if(!file||!process.env.PLAYWRIGHT)throw Error('Pass URL, output directory and save. Set PLAYWRIGHT to the module or package path.');
+if(statSync(out,{throwIfNoEntry:false})?.isFile())[out,file]=[file,out];
+const path=resolve(process.env.PLAYWRIGHT);
+const req=createRequire(statSync(path).isDirectory()?join(path,'package.json'):path);
+const {chromium}=req(/\.m?js$/.test(path)?path:'playwright');
+mkdirSync(out,{recursive:true});
+const key='fox:run:v1',save=JSON.parse(readFileSync(file,'utf8'));
+const supplied=save[key]?Object.fromEntries(Object.entries(save).filter(([k])=>k.startsWith('fox:'))
+  .map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])):{[key]:typeof save==='string'?save:JSON.stringify(save)};
+// Play five hands through the real page listeners. Isolate Node's harness globals.
+const checkpoints=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',`
+  import {freshHouse} from './fixtures.mjs';
+  let result;
+  const house=await freshHouse(p=>{if(!p.get('pocket').hidden&&!p.get('lightWick').hidden)result??=Object.fromEntries(p.store);});
+  console.log(JSON.stringify({result,fresh:Object.fromEntries(house.store)}));
+`],{cwd:fileURLToPath(new URL('.',import.meta.url)),encoding:'utf8'}));
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined}),report=[];
+const url=new URL(base);
+if(!url.pathname.endsWith('/')&&!url.pathname.endsWith('.html'))url.pathname+='/';
+if(url.pathname==='/')url.pathname='/fox/';
+url.searchParams.set('labRunSource','agent');
+try{
+  const page=await browser.newPage({viewport:{width:414,height:725},hasTouch:true,deviceScaleFactor:1});
+  await page.route('**/*',r=>new URL(r.request().url()).origin===url.origin&&r.request().method()==='GET'?r.continue():r.abort());
+  const visible=sel=>page.locator(sel).first().isVisible();
+  const tap=sel=>page.locator(sel).first().tap({timeout:4000});
+  async function dismiss(){
+    for(let i=0;i<32;i++){
+      const sel='#closeChart:visible,#unfold:visible,#spot:visible,#skipSpot:visible';
+      if(!await visible(sel))return;
+      await tap(sel);
+    }
+    throw Error('Unanswered card');
+  }
+  const press=async sel=>{await tap(sel);await dismiss();};
+  async function capture(name){
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForTimeout(390);
+    const data=await page.evaluate(async()=>{
+      const {contrast,sheetFaults}=await import('./layout.js');
+      const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
+      const modal=document.querySelector('dialog[open]')||document;
+      const flags=sheetFaults();
+      const buttons=[...modal.querySelectorAll('button,.sheetTitle,#book [data-group]')].filter(visible).map(e=>{
+        const title=e.matches('[data-group]'),style=getComputedStyle(e,title?'::before':null);
+        const text=title?e.dataset.group:[e.innerText.trim(),e.dataset.gain].filter(Boolean).join(' ')||getComputedStyle(e,'::after').content.replace(/^none$|"/g,'');
+        const id=e.id||e.dataset.ticket||text,box=e.getBoundingClientRect().toJSON();
+        const colour=style.color,background=style.backgroundColor;
+        let ratio=contrast(colour,background);
+        for(const node of e.querySelectorAll('b,span,em,strong,small,div,h2'))if(visible(node)&&node.innerText.trim()){
+          const s=getComputedStyle(node);
+          ratio=Math.min(ratio,contrast(s.color,s.backgroundColor==='rgba(0, 0, 0, 0)'?background:s.backgroundColor));
+        }
+        if(!text)flags.push(id+' blank');
+        if(e.tagName==='BUTTON'&&(box.width<43.99||box.height<43.99))flags.push(id+' below 44px');
+        if(ratio<4.5)flags.push(id+' low contrast');
+        if(box.left<-.5||box.right>innerWidth+.5||box.top<-.5||box.bottom>innerHeight+.5)flags.push(id+' outside viewport');
+        return {id,text,box,colour,background,ratio,disabled:!!e.disabled,button:e.tagName==='BUTTON'};
+      });
+      return {buttons,flags};
+    });
+    await page.screenshot({path:join(out,name+'.png')});
+    data.sizes={};
+    if(await visible('#rooms:visible,#pocket:visible,#sheet[open],#returnChart[open],#card:visible')){
+      for(const [width,height] of [[320,568],[390,844],[414,725]]){
+        await page.setViewportSize({width,height});
+        const errors=await page.evaluate(async()=>{
+          await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          return (await import('./layout.js')).sheetFaults();
+        });
+        data.sizes[width+'x'+height]=errors;
+        data.flags.push(...errors.map(e=>width+' '+e));
+      }
+    }
+    report.push({name,...data});console.log(name,...data.flags);
+  }
+  // Apply a checkpoint after the previous document's pagehide save.
+  await page.addInitScript(()=>{
+    const data=JSON.parse(sessionStorage.getItem('fox-shot')||'{}');
+    localStorage.clear();localStorage.setItem('hf-lab-recording-off','1');
+    for(const [k,v] of Object.entries(data))localStorage.setItem(k,v);
+  });
+  async function open(storage){
+    await page.evaluate(data=>sessionStorage.setItem('fox-shot',JSON.stringify(data)),storage);
+    await page.reload();
+    await page.waitForSelector('#stage[data-scene]');
+    await dismiss();
+  }
+  await page.goto(url.href);
+  if(!await page.locator('#theatre').count()&&url.pathname==='/fox/'){
+    url.pathname='/experiments/fox/';await page.goto(url.href);
+  }
+  await page.waitForSelector('#begin:visible');await capture('title');
+  await open(checkpoints.result);await capture('result');
+  await press('#lightWick');await capture('result-preview');
+  for(const [label,data] of [['fresh',checkpoints.fresh],['saved',supplied]]){
+    await open(data);
+    if(!await visible('#landing'))await press('#exitScene:visible,#homeNow:visible,#go:visible,#skip:visible');
+    await page.waitForSelector('#landing:visible');
+    await capture(label+'-theatre');
+    if(await page.locator('#places button:visible').count()>6)report.at(-1).flags.push('More than six places');
+    const ids=await page.locator('#places button:visible,#props button:visible,#settings:visible').evaluateAll(es=>es.map(e=>e.id));
+    for(const id of ids){
+      const prefix=label+'-'+id;
+      await press('#'+id);await capture(prefix);
+      if(id==='settings'){
+        await press('#history');await capture(prefix+'-book');await press('#closeBook');continue;
+      }
+      if(id==='curtain'){
+        const tickets=await page.locator('[data-ticket]:visible').evaluateAll(es=>es.map(e=>e.dataset.ticket));
+        for(const ticket of tickets){
+          if(!await visible('#curtains'))await press('#curtain');
+          await press('[data-ticket="'+ticket+'"]');await capture(label+'-'+ticket);
+          if(await visible('#planOrder:enabled')){await press('#planOrder');await capture(label+'-'+ticket+'-auto');}
+          await press('#close');
+        }
+        continue;
+      }
+      if(id==='spools'&&await visible('#tape')){await press('#tape');await capture(prefix+'-takes');}
+      const close='#dismiss:visible,#close:visible,#shutShop:visible';
+      if(await visible(close))await press(close);
+    }
+  }
+}finally{
+  writeFileSync(join(out,'buttons.json'),JSON.stringify(report,null,2));
+  await browser.close();
+}

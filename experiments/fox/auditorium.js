@@ -8,7 +8,7 @@ import { cut, oval, line, star } from './cast/index.js';
 
 export const destinations = ['encore','tour','school','open'];
 const unlocks = ['forecast','tourChoice','class','open'];
-export function bill(v, run, installed, hard=false) {
+export function bill(v, run, installed, hard=false, worth=()=>true) {
   const has = k => run.unlocked.includes(k);
   const front = run.job, ready = Math.min(installed,v.completed+1,v.job);
   const next = ready>v.completed && has(jobs[ready-1].id) && v.jobs[ready-1].playable;
@@ -22,6 +22,7 @@ export function bill(v, run, installed, hard=false) {
     const first = i===3 ? !has('opening') : !v[id+'s'];
     const advances = first || i===2 || i===1 && !v.bookings || !i && !v.applause;
     if (!advances && f.peak.gain>f.now.gain) return null;
+    if(!worth(id))return null;
     const value = (advances ? 100 : 0) + (first ? 20 : 0) + [1,2,4,3][i];
     return {id,value,gain:f.now.gain};
   }).filter(Boolean).sort((a,b)=>b.value-a.value);
@@ -160,6 +161,19 @@ export function paintSign(canvas,id,lit=false) {
     cut(c,'M-16 -10Q-11 -19 7 -17L7 29L-16 22Z','#6a2c27',gold,1.5);
     oval(c,2,6,2,2,warm);
     line(c,-22,25,21,25,gold,3);
+  } else if(id==='curtain') {
+    for (const side of [-1,1]) {
+      c.save(); c.scale(side,1);
+      cut(c,'M0 -21H24V23H10L17 4Q2 -7 0 -21Z',red,gold,2);
+      line(c,14,4,24,6,gold,4);c.restore();
+    }
+    line(c,-27,-22,27,-22,gold,4);
+    star(c,0,9,9,warm);
+  } else if(id==='classroom') {
+    for (const x of [-12,12]) {
+      oval(c,x,-7,9,10,'#c09bff');
+      cut(c,'M'+(x-11)+' 18q0 -26 22 0Z','#c09bff');
+    }
   } else if(id==='school') {
     cut(c,'M-18 -9L0 -23L18 -9V20H-18Z',warm,ink,3);
     cut(c,'M-24 -8L0 -28L24 -8L19 -5L0 -20L-19 -5Z',red,gold);

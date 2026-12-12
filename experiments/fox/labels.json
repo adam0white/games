@@ -717,5 +717,479 @@
     "trick": [
       "Trick"
     ]
+  },
+  "The theatre, prices and receipts": {
+    "lead": [
+      "The Fox Ate"
+    ],
+    "last": [
+      "the Moon"
+    ],
+    "place": [
+      "Copy Nan. Teach Nell."
+    ],
+    "caption": [
+      "Nan · Hold the hand below the moon.",
+      "“Keep the moon in the ring.”",
+      "“Slide against the wind.”",
+      "Hold the hand below the moon.",
+      "Hold the hand below the moon. · Hold the hand below the moon. · Trick · Gusts · Nell · # · # · #",
+      "Hold the hand below the moon. · Hold still in each ring for points. · # in a row · +# echoes · Next ~+# · Gusts · Nell · # · # · #",
+      "Hold the hand below the moon. · # in a row · +# echoes · Next ~+# · Gusts · Nell · # · # · #",
+      "Follow the ring. Arrive still. · Held still! Keep hitting rings for extra points. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · Held still! Keep hitting rings for extra points. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · Slide left · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · Slide against each gust. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · The flame leans before each gust. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · Slide right · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Follow the ring. Arrive still. · Slide right · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Follow the ring. Arrive still. · The flame leans before each gust. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Follow the ring. Arrive still. · Missed. Settle inside the ring. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Follow the ring. Arrive still. · Slide left · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · Missed. Settle inside the ring. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Let go on the third knock. · Listen for three even knocks. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Knock # · Keep pressing · # in a row · +#K echoes · Next ~+# · Gusts · Nell · # · # · #",
+      "Knock # · Get ready · # in a row · +#K echoes · Next ~+# · Gusts · Nell · # · # · #",
+      "Nan: “Now. Let go.” · # in a row · +#K echoes · Next ~+# · Gusts · Nell · # · # · #",
+      "Hold the hand below the moon. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · # · # · #",
+      "Follow the ring. Arrive still. · Slide against each gust. · # in a row · +#K echoes · Next ~+# · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · Held still! Keep hitting rings for extra points. · # in a row · +#K echoes · Next ~+#K · Gusts · Nell · First knock in # s · # · # · #",
+      "Follow the ring. Arrive still. · Slide left · # in a row · +#K echoes · Next ~+#K · Gusts · Nell · First knock in # s · # · # · #",
+      "Follow the ring. Arrive still. · The flame leans before each gust. · # in a row · +#K echoes · Next ~+#K · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · Slide right · # in a row · +#K echoes · Next ~+#K · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · The flame leans before each gust. · # in a row · +#K echoes · Next ~+#K · Gusts · Nell · First knock in # s · # · # · #",
+      "Cross now. Let go to keep your points. · Slide left · # in a row · +#K echoes · Next ~+#K · Gusts · Nell · First knock in # s · # · # · #",
+      "Follow the ring. Arrive still. · Slide right · # in a row · +#K echoes · Next ~+#K · Gusts · Nell · First knock in # s · # · # · #",
+      "Follow the ring. Arrive still. · Missed. Settle inside the ring. · # in a row · +#K echoes · Next ~+#K · Gusts · Nell · First knock in # s · # · # · #",
+      "“Catch it softly in her mouth.”",
+      "Drag the jaw to the ring.",
+      "Hold the jaw in the ring.",
+      "Slide down with the arrows.",
+      "Hold until the ring fills.",
+      "Lift to close the jaw.",
+      "A gentle catch.",
+      "Drag for the next moon.",
+      "Last bite",
+      "Drag the jaw to the ring. · Drag · # / # · High · Left · Light",
+      "Hold the jaw in the ring. · In place · # / # · High · Left · Light",
+      "Slide down with the arrows. · Down · # / # · High · Left · Light",
+      "Hold until the ring fills. · Hold · # / # · High · Left · Light",
+      "Lift to close the jaw. · Lift · # / # · High · Left · Light",
+      "A gentle catch. · Caught · # / # · High · Left · Light",
+      "Drag for the next moon. · Drag · # / # · High · Right · Light",
+      "Drag the jaw to the ring. · Drag · # / # · High · Right · Light",
+      "Hold the jaw in the ring. · In place · # / # · High · Right · Light",
+      "Slide down with the arrows. · Down · # / # · High · Right · Light",
+      "Hold until the ring fills. · Hold · # / # · High · Right · Light",
+      "Lift to close the jaw. · Lift · # / # · High · Right · Light",
+      "A gentle catch. · Caught · # / # · High · Right · Light",
+      "Slide against the moving board. · Drag · # / # · High · Left · Medium",
+      "Hold the jaw in the ring. · In place · # / # · High · Left · Medium",
+      "Slide down with the arrows. · Down · # / # · High · Left · Medium",
+      "Hold until the ring fills. · Hold · # / # · High · Left · Medium",
+      "Lift to close the jaw. · Lift · # / # · High · Left · Medium",
+      "A gentle catch. · Caught · # / # · High · Left · Medium",
+      "Slide against the moving board. · Drag · # / # · High · Right · Light",
+      "Drag for the next moon. · Drag · # / # · High · Left · Medium",
+      "Drag the jaw to the ring. · Drag · # / # · High · Left · Medium",
+      "Follow the ring to the bright moon. · Drag · # / # · High · Right · Light",
+      "Slide against the moving board. · Drag · # / # · Low · Right · Medium",
+      "Hold the jaw in the ring. · In place · # / # · Low · Right · Medium",
+      "Slide down with the arrows. · Down · # / # · Low · Right · Medium",
+      "Hold until the ring fills. · Hold · # / # · Low · Right · Medium",
+      "Lift to close the jaw. · Lift · # / # · Low · Right · Medium",
+      "A gentle catch. · Caught · # / # · Low · Right · Medium",
+      "Follow the ring to the bright moon. · Drag · # / # · Low · Left · Heavy",
+      "Hold the jaw in the ring. · In place · # / # · Low · Left · Heavy",
+      "Slide down with the arrows. · Down · # / # · Low · Left · Heavy",
+      "Hold until the ring fills. · Hold · # / # · Low · Left · Heavy",
+      "Lift to close the jaw. · Lift · # / # · Low · Left · Heavy",
+      "A gentle catch. · Caught · # / # · Low · Left · Heavy",
+      "Follow the turn back. · Drag · # / # · Low · Right · Medium",
+      "Drag for the next moon. · Drag · # / # · Middle · Left · Light",
+      "Drag the jaw to the ring. · Drag · # / # · Middle · Left · Light",
+      "Hold the jaw in the ring. · In place · # / # · Middle · Left · Light",
+      "Slide down with the arrows. · Down · # / # · Middle · Left · Light",
+      "Hold until the ring fills. · Hold · # / # · Middle · Left · Light",
+      "Lift to close the jaw. · Lift · # / # · Middle · Left · Light",
+      "A gentle catch. · Caught · # / # · Middle · Left · Light",
+      "Follow the turn back. · Drag · # / # · High · Right · Medium",
+      "Hold the jaw in the ring. · In place · # / # · High · Right · Medium",
+      "Slide down with the arrows. · Down · # / # · High · Right · Medium",
+      "Hold until the ring fills. · Hold · # / # · High · Right · Medium",
+      "Lift to close the jaw. · Lift · # / # · High · Right · Medium",
+      "A gentle catch. · Caught · # / # · High · Right · Medium",
+      "Slide against the moving board. · Drag · # / # · Low · Left · Heavy",
+      "Follow the ring to the bright moon. · Drag · # / # · Middle · Left · Light",
+      "Last bite · Drag · # / # · Middle · Left · Heavy",
+      "Follow the ring to the bright moon. · Drag · # / # · Middle · Left · Heavy",
+      "Hold the jaw in the ring. · In place · # / # · Middle · Left · Heavy",
+      "Slide down with the arrows. · Down · # / # · Middle · Left · Heavy",
+      "Hold until the ring fills. · Hold · # / # · Middle · Left · Heavy",
+      "Lift to close the jaw. · Lift · # / # · Middle · Left · Heavy",
+      "A gentle catch. · Caught · # / # · Middle · Left · Heavy"
+    ],
+    "line": [
+      "Nan · Hold the hand below the moon.",
+      "“Keep the moon in the ring.”",
+      "“Slide against the wind.”",
+      "Hold the hand below the moon."
+    ],
+    "verdict": [
+      "# of # · Best #",
+      "# points · Best #",
+      "# of #",
+      "# points earned these echoes"
+    ],
+    "advice": [
+      "Steady #/# · Let go #/#",
+      "Keep the moon near the centre.",
+      "Centre the jaw before the catch."
+    ],
+    "go": [
+      "Tell it again",
+      "‹ Theatre",
+      "Catch the moon",
+      "Show Moss"
+    ],
+    "drawing": [
+      "# listener",
+      "Knock #",
+      "Steady · follow centre",
+      "Let go · dot on green line",
+      "# listeners",
+      "Drag the jaw to the ring.",
+      "Hold the jaw in the ring.",
+      "Slide down with the arrows.",
+      "Hold until the ring fills.",
+      "Lift to close the jaw.",
+      "A gentle catch.",
+      "Drag for the next moon.",
+      "Last bite",
+      "Drag",
+      "High · Left · Light",
+      "In place",
+      "Down",
+      "Hold",
+      "Lift",
+      "Caught",
+      "High · Right · Light",
+      "High · Left · Medium",
+      "Slide against the moving board.",
+      "Follow the ring to the bright moon.",
+      "Low · Right · Medium",
+      "Low · Left · Heavy",
+      "Follow the turn back.",
+      "Middle · Left · Light",
+      "High · Right · Medium",
+      "Middle · Left · Heavy"
+    ],
+    "currency0": [
+      "#",
+      "# +#/s",
+      "#K +#/s"
+    ],
+    "currency0@": [
+      "Echoes #",
+      "Echoes # +#/s",
+      "Echoes #K +#/s"
+    ],
+    "receipt": [
+      "Telling +# echoes",
+      "Telling +# · Helpers +# echoes",
+      "Telling +#K · Helpers +# echoes"
+    ],
+    "lightWick": [
+      "Preview Light · #",
+      "# short"
+    ],
+    "effectProp": [
+      "Nell and helpers earn # → # +#% Your own telling earns # → # +#%",
+      "Nell and helpers earn # → #/s +#% Your own telling earns # → # +#%",
+      "Nell and helpers earn # → #/s +#% Your own telling earns # → #K +#%",
+      "Nell and helpers earn # → #/s +#% Your own telling earns #K → #K +#%"
+    ],
+    "nextCost": [
+      "Next one costs #",
+      "Next one costs #K"
+    ],
+    "shopNote": [
+      "Brighter lamp: two more can see",
+      "Bigger screen",
+      "Wider light",
+      "More listeners"
+    ],
+    "hangCloth": [
+      "Preview Screen · #",
+      "# short",
+      "#K short"
+    ],
+    "retry": [
+      "Tell it again"
+    ],
+    "why": [
+      "She’ll copy your best telling.",
+      "Each booking brings more listeners."
+    ],
+    "discovery": [
+      "Echoes buy better props.",
+      "Applause brings more echoes after a bow.",
+      "Bookings from tours bring more echoes."
+    ],
+    "flourish": [
+      "Next · Tell the moon tale",
+      "Next · Bow",
+      "Next · Fly the bird",
+      "Next · Tour",
+      "Next · Catch the moon",
+      "Bite · Release",
+      "Bite · Swing"
+    ],
+    "bulkQuote": [
+      "Max · # for # Nell and helpers earn # → #/s +#% Your own telling earns # → # +#%",
+      "Max · # for #K Nell and helpers earn # → #/s +#% Your own telling earns # → # +#%",
+      "Max · # for #K Nell and helpers earn # → #/s +#% Your own telling earns # → #K +#%",
+      "Max · # for #K Nell and helpers earn # → #/s +#% Your own telling earns #K → #K +#%"
+    ],
+    "retake": [
+      "Tell it again"
+    ],
+    "habit": [
+      "Nell learns from your # telling"
+    ],
+    "quote": [
+      "+# Applause · Applause ×# · The bird joins",
+      "+# Applause · ×# · The bird joins",
+      "+# Bookings · ×#"
+    ],
+    "nanBow": [
+      "Nan · “They’ll bring friends.”"
+    ],
+    "laterShow": [
+      "Play for +# · # more",
+      "Play for +# · #K more"
+    ],
+    "rates": [
+      "Your gear becomes applause. # → #/s · Back in ~# s playing · # s waiting Playing assumes a show each minute and buying the cheapest props. Now +# · #/min Next +# · #/min · ~# min Best +# · #/min Keep takes and applause · Lose echoes and gear About # more plays for +# applause. Push on · # more echoes for +# applause · ×#",
+      "Bookings bring bigger audiences to your fox’s catch. # → #/s · Back in ~# s playing · # s waiting Playing assumes a show each minute and buying the cheapest props. Now +# · #/min Next +# · #/min · ~# min Best +# · #/min Keep takes and bookings · Lose applause, echoes and gear"
+    ],
+    "currency1": [
+      "#"
+    ],
+    "currency1@": [
+      "Applause #"
+    ],
+    "bravo": [
+      "Red Cap & Ivy clap! +# applause · ×#"
+    ],
+    "cameBack": [
+      "You came back with"
+    ],
+    "h3": [
+      "+# Applause · Applause ×#",
+      "+# Applause · ×#",
+      "+# Bookings · ×#"
+    ],
+    "div": [
+      "Before · #/s",
+      "Right after · #/s",
+      "Right now · #/s"
+    ],
+    "p": [
+      "Playing · # s Away · # s",
+      "Playing · ~# min Away · ~# min"
+    ],
+    "closeChart": [
+      "Close"
+    ],
+    "roomName": [
+      "Bird · Your part",
+      "Moon · Your part",
+      "Curtain"
+    ],
+    "roomHelp": [
+      "Choose a part to see its telling.",
+      "See what changes before you choose."
+    ],
+    "perform": [
+      "Tell the moon tale"
+    ],
+    "tip": [
+      "Hold the hand below the moon."
+    ],
+    "part": [
+      "# in a row · +#K echoes · Next ~+#",
+      "# in a row · +#K echoes · Next ~+#K"
+    ],
+    "wallet@": [
+      "Echoes #K +#/s, Applause #",
+      "Echoes # +#/s, Applause #, Bookings #",
+      "Echoes #K +#/s, Applause #, Bookings #"
+    ],
+    "rail@": [
+      "Your stages"
+    ],
+    "moon@": [
+      "Moon under the table · Nell learned this from your first telling."
+    ],
+    "moon": [
+      "Moon #"
+    ],
+    "bird@": [
+      "Bird at the window · # watching · Pip learned this from your first telling."
+    ],
+    "bird": [
+      "Bird #"
+    ],
+    "connection": [
+      "+# points · Moon",
+      "Your example changed"
+    ],
+    "connection@": [
+      "+# points · Moon · Replay this moment",
+      "Your example changed · Replay this moment"
+    ],
+    "kind": [
+      "Held still in # of # rings",
+      "Lesson complete",
+      "Bite · Your take"
+    ],
+    "high": [
+      "Best # points"
+    ],
+    "factor": [
+      "# points · Missed rings score zero",
+      "Better take"
+    ],
+    "span": [
+      "Near centre",
+      "Time inside",
+      "Held steady",
+      "Curtain",
+      "Bow · Ready",
+      "Tour · Ready",
+      "Softness",
+      "Placement",
+      "Jaw timing",
+      "Bite"
+    ],
+    "payout": [
+      "+#K echoes · # s × # × #"
+    ],
+    "ledger": [
+      "#K echoes · +#/s"
+    ],
+    "maxSeats": [
+      "Max · # for #K"
+    ],
+    "maxSeats@": [
+      "Seats · Max · # for #K"
+    ],
+    "maxScreen": [
+      "Max · # for #K"
+    ],
+    "maxScreen@": [
+      "Screen · Max · # for #K"
+    ],
+    "addSeats": [
+      "# short"
+    ],
+    "bank": [
+      "Keep +#K · Next ~+#"
+    ],
+    "change": [
+      "# → # echoes/s · Take ×#",
+      "Take ×# → ×#"
+    ],
+    "maxLight": [
+      "Max · # for #K"
+    ],
+    "maxLight@": [
+      "Light · Max · # for #K"
+    ],
+    "wicks@": [
+      "Light # · #K Nell +#% You +#%",
+      "Light # · #K Nell +#% You +#% # short",
+      "Light # · #K Nell +#% You +#% #K short"
+    ],
+    "wickPrice": [
+      "#K"
+    ],
+    "quoteProp": [
+      "Light # · #K echoes",
+      "Screen # · #K echoes",
+      "Seats # · #K echoes"
+    ],
+    "cloth@": [
+      "Screen # · #K Nell +#% You +#%",
+      "Screen # · #K Nell +#% You +#% #K short"
+    ],
+    "clothPrice": [
+      "#K"
+    ],
+    "seats@": [
+      "Seats # · #K Nell +#% You +#%",
+      "Seats # · #K Nell +#% You +#% # short"
+    ],
+    "seatPrice": [
+      "#K"
+    ],
+    "cause": [
+      "They heard you beyond the hill"
+    ],
+    "prize": [
+      "Your first tour"
+    ],
+    "what": [
+      "Trade applause and gear for bookings."
+    ],
+    "curtain": [
+      "Curtain"
+    ],
+    "playNext": [
+      "Tour",
+      "Catch the moon"
+    ],
+    "ticketencore": [
+      "Bow · Ready"
+    ],
+    "tickettour": [
+      "Tour · Ready"
+    ],
+    "loft": [
+      "Loft · shorter crossings"
+    ],
+    "square": [
+      "Square · more wind"
+    ],
+    "currency3": [
+      "#"
+    ],
+    "currency3@": [
+      "Bookings #"
+    ],
+    "stage@": [
+      "Bite"
+    ],
+    "threadButton": [
+      "Story Bite"
+    ],
+    "inheritance": [
+      "“Catch it softly in her mouth.”",
+      "Your swing → path · Release → drop",
+      "Your release → drop · # s · On time"
+    ],
+    "homeNow": [
+      "‹ Theatre"
+    ],
+    "bite@": [
+      "Bite in the hall · # watching · Moss learned this from your first telling."
+    ],
+    "bite": [
+      "Bite #"
+    ],
+    "tape": [
+      "Watch your helper"
+    ]
   }
 }

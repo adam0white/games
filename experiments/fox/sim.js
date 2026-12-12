@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -505,9 +505,9 @@ function settle(s, target, c, speed, job, onReset) {
   if (rule.when === 'gain' && gain < rule.value) return false;
   if (rule.when === 'fall' && rpm > budget(c.peak * rule.value)) return false;
   if (rule.when === 'peak' && forecast(s, target, speed, job).peak.gain > gain) return false;
-  const from=onReset && rate(s);
+  const from=onReset && rate(s), prior=onReset && structuredClone(s);
   const changed=reset(s, target, job);
-  if (changed) onReset?.(s,target,from,job);
+  if (changed) onReset?.(s,target,from,job,prior);
   return changed;
 }
 
@@ -910,7 +910,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -983,7 +983,7 @@ export function restore(raw, seed = 1) {
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   for (const j of state.jobs) {
     if (!j.take) continue;
-    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0',VERSION].includes(raw.version)) enrol(j, true);
+    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0',VERSION].includes(raw.version)) enrol(j, true);
     const h = j.student;
     const kept=h?.flourishes;
     if (kept!==undefined && (!Array.isArray(kept) || kept.length>3 || !kept.every(soundFlourish) ||
@@ -996,17 +996,22 @@ export function restore(raw, seed = 1) {
       !Number.isInteger(h.phrase) || !h.style || !h.habits ||
       ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
   }
-  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0',VERSION].includes(raw.version)) {
+  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0',VERSION].includes(raw.version)) {
     const h = j.student;
     h.best = Math.max(...examples(j).map(t=>t.quality));
     learn(h,[],0);
   }
   // Keep Answer open if the player already reached it under the old rules.
-  if (raw.version!==VERSION && raw.job>=7 && raw.completed>=6) state.invited=true;
+  if (!['0.14.0',VERSION].includes(raw.version) && raw.job>=7 && raw.completed>=6) state.invited=true;
   state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
     const open = key.startsWith('open');
     if (!rule || !order(state, { target: open ? 'open' : key, job: +key.slice(4), ...rule })) return fresh;
+  }
+  // A licence survives migration. Permission to use it does not.
+  if (raw.version !== VERSION) {
+    state.orders = {};
+    for (const item of items) if (state.auto[item]) state.paused[item] = true;
   }
   return state;
 }
@@ -1023,20 +1028,20 @@ export function purchaseQuote(s,item,count=1) {
   const compare=state=>[rate(state),pay(state,'take',25,.8)];
   if(!buy(copy,item,n)) return null;
   const before=compare(s),after=compare(copy);
-  return {n,cost,rows:before.map((from,i)=>({from,to:after[i],delta:after[i]-from,
+  return {n,cost,next:priceOf(copy,item),rows:before.map((from,i)=>({from,to:after[i],delta:after[i]-from,
     gain:from?after[i]/from-1:0}))};
 }
 
 // One forecast excludes subsequent orders. Waiting retains hired buyers.
 // Play repeats a 60 second show worth 12 units, buying cheap props each
 // time the hands are free. Both follow the same learning and beat clock.
-export function resetQuote(s,target,job=s.focus) {
+export function resetQuote(s,target,job=s.focus,estimateTime=true) {
   const copy=structuredClone(s), before=rate(s);
   if (!reset(copy,target,job,undefined,job)) return null;
   const after=rate(copy);
   copy.orders={};
   const recover=playing=>{
-    if(after>=before) return 0;
+    if(after>before) return 0;
     const c=structuredClone(copy);
     let t=0;
     while(t<3600) {
@@ -1045,7 +1050,7 @@ export function resetQuote(s,target,job=s.focus) {
         const dt=t<120?1:Math.min(10,span-j);
         step(c,dt);
         t+=dt;j+=dt;
-        if(rate(c)>=before) return t;
+        if(rate(c)>before) return t;
       }
       if(playing) {
         act(c,{type:'production',job,seconds:span,streak:3,banked:12,openingRate:u});
@@ -1053,12 +1058,20 @@ export function resetQuote(s,target,job=s.focus) {
           const k=items.reduce((a,b)=>priceOf(c,a)<=priceOf(c,b)?a:b);
           if(!buy(c,k,1)) break;
         }
-        if(rate(c)>=before) return t;
+        if(rate(c)>before) return t;
       }
     }
     return null;
   };
-  return {before,after,rebuilt:rate({...copy,rebuild:undefined}),play:recover(true),wait:recover(false),
+  // Compare equal rigs at the same skill. Buying props doesn't advance the
+  // clock. The initial audience discount ends once the house fills again.
+  const settled={...copy,rebuild:undefined};
+  const sameProps=target==='open' ? after : rate({...settled,gear:s.gear});
+  const m=factors(copy);
+  const multiplier=target==='school' ? 1+.1*copy.classes.filter(c=>c.job===job).length :
+    m[{encore:'applause',tour:'bookings',open:'records'}[target]];
+  return {target,job,multiplier,before,after,sameProps,recommended:sameProps>before,
+    rebuilt:rate(settled),play:estimateTime?recover(true):null,wait:estimateTime?recover(false):null,
     gain:target==='open'?copy.jobs[job-1].rehearsal.record-s.jobs[job-1].rehearsal.record:
       target==='tour'?copy.bookings-s.bookings:target==='school'?copy.apprentices-s.apprentices:copy.applause-s.applause,
     tourCost:target==='encore'?s.tour.gross-copy.tour.gross:0};

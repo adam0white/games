@@ -71,6 +71,7 @@ for (const size of sizes) firstLayout(...size);
   for (const [i, card] of rail.children.entries())
     Object.assign(card, { offsetLeft: 44 * i, offsetWidth: 44 });
   through(p); p.click('begin'); through(p);
+  window.fire('resize');
   assert.equal(scroll.scrollLeft, 88);
   p.click('mapKey');
   rail.children[2].click();
@@ -116,7 +117,7 @@ for (const hand of [early, late]) {
   const run = company(3, hand);
   run.job=1;
   const p = await load(run);
-  assert.ok(p.get('thread').hidden && p.get('since').hidden && !p.get('earlyReturn').hidden);
+  assert.ok(p.get('thread').hidden && p.get('since').hidden && p.get('title').hidden && !p.get('house').hidden);
   assert.match(p.get('goal').textContent,/Next · /);
   through(p); p.click('begin'); through(p);
   p.frame();
@@ -191,7 +192,6 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   run.change = { before: 0, after: 1, factor: 1, burst: 0, points: 0 };
   const p = await load(run);
   through(p); p.click('begin'); through(p);
-  p.frame();
   assert.ok(!p.get('payoff').hidden);
   p.click('settings');
   assert.ok(p.get('leave').hidden);
@@ -215,7 +215,6 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   assert.ok(!switched.run.copied.includes(i + 1));
   const q = await page(...phone, JSON.stringify(switched));
   through(q); q.click('begin'); through(q);
-  q.frame();
   q.event('down', 100);
   // 120 Hz presentation still runs the 60 Hz source at the same speed.
   for (let frame = 0; frame < 2 * (answerAt - 120); frame++) q.frame(0.5);
@@ -354,12 +353,12 @@ for (const run of [company(1), company(2), company(3)]) {
   p.click('close');
   document.hidden = true;
   document.fire('visibilitychange');
+  const clock=Date.now, now=clock();
+  Date.now=()=>now+120000;
   document.hidden = false;
   document.fire('visibilitychange');
-  if(run.job===1) assert.ok(!p.get('sale').hidden && p.get('inspection').hidden);
-  else {
-    assert.ok(p.get('since').hidden && p.get('inspection').hidden && !p.get('sale').hidden);
-  }
+  Date.now=clock;
+  assert.ok(!p.get('earlyReturn').hidden && p.get('inspection').hidden && p.get('sale').hidden);
   singleGoal(p);
   assert.ok(ladder(view(s), run.job, 3).slice(0, run.job).every(r => r.done && r.fraction === 1));
 }
@@ -386,7 +385,7 @@ for (const run of [company(1), company(2), company(3)]) {
     let now = savedAt + 120000;
     Date.now = () => {
       const time = now;
-      now += 100;
+      now = savedAt+127000;
       return time;
     };
     const p = await load(run, phone, { at: savedAt });
@@ -395,10 +394,10 @@ for (const run of [company(1), company(2), company(3)]) {
     through(p); p.click('begin'); through(p);
     const resumed = p.state().run;
     const expected = restore(run.company);
-    offline(expected, 127);
+    offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.14.0');
+    assert.equal(resumed.company.version, '0.15.0');
   } finally {
     Date.now = clock;
   }
@@ -429,7 +428,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
       const count=Math.floor(awayLimit*60/period).toLocaleString('en');
       assert.equal(p.get('since').textContent.split('\n')[0],W.retold(count));
       Date.now=()=>departure+9*86400000;
-      p.press('begin');through(p);
+      assert.ok(p.get('title').hidden);through(p);
       const s=p.state().run.company;
       assert.equal(s.work,a.work);
       assert.equal(s.echoes,a.echoes);
@@ -449,7 +448,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
         const after=p.state().run.company;
         assert.equal(before.echoes-after.echoes,view(before).shop[k].price);
         const delta=Math.round(100*(view(after).perSecond/view(before).perSecond-1));
-        assert.ok(price.includes('Company ') && price.includes('Same telling ') && price.includes('+'+Number((100*view(before).shop[k].gain).toFixed(2))+'%'));
+        assert.ok(price.includes('Nell and helpers earn') && price.includes('Your own telling earns') && price.includes('+'+(100*view(before).shop[k].gain).toFixed(2)+'%'));
       }
     }
   } finally {Date.now=clock;}

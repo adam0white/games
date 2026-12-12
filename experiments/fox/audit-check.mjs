@@ -26,20 +26,24 @@ function name(action,label){
 // linked announcement are data. Check their full text against the table
 // as well as checking the verb shared by all entrances to that action.
 function checkAction(id,label,el) {
-  if(['retry','retake'].includes(id) || id==='go'&&label==='Retry' || id==='nextAction'&&el.dataset.action==='actAgain')return name('retry',label);
+  label=label.replace(/#(?:K|M|B|T)\b/g,'#');
+  if(['retry','retake'].includes(id) || id==='go'&&label===W.again || id==='nextAction'&&el.dataset.action==='actAgain')return name('retry',label);
   if(['dismiss','close','shutShop'].includes(id))return name('close',label);
   if(id==='go' && label.startsWith('Show '))return name('teach',label.split(' ')[0]);
-  if(id==='go' && label==='Back to the theatre')return name('return',label);
+  if(id==='go' && label===W.backStage)return name('return',label);
   if(id==='nextAction')return name(el.dataset.action,label);
   if(id==='stretch')return name('moreSkill',label);
   if(id==='encore'||id==='playNext'&&el.dataset.target==='encore')return name('preview bow',label);
-  if(['begin','go','perform','playNext'].includes(id))return name(label.includes('bird')?'fly':'tell',label);
-  if(id==='threadButton'||id==='mapKey')return name('map',label.replace(/ (Bird|Moon)$/,''));
+  if(id==='playNext' && ['tour','school','open'].includes(el.dataset.target))return name('preview '+el.dataset.target,label);
+  if(['begin','go','perform','playNext'].includes(id))return name(label.includes('bird')?'fly':label.startsWith('Catch')?'catch':'tell',label);
+  if(id==='threadButton'||id==='mapKey')return name('map',label.replace(/ (Bird|Moon|Bite)$/,''));
   if(id==='echo'||id==='counter')return name('balance',label.replace(/^# echo(?:es)?\b.*/,'echoes'));
-  if(['lightWick','hangCloth','addSeats'].includes(id))return name('buy',label.split(' ')[0]);
-  if(id.startsWith('max'))return name('buy many',label);
+  if(['lightWick','hangCloth','addSeats'].includes(id))return name(el.disabled?'short':label.startsWith('Preview')?'preview':'buy',el.disabled?label.split(' ').at(-1):label.split(' ')[0]);
+  if(id.startsWith('max'))return name('buy many',label.replace(/#(?:K|M|B|T)/g,'#'));
+  if(Object.hasOwn(W.rig,id))return name(id,label.replace(/ #$/,''));
+  if(id==='tape')return name(label===W.watchHelper?'watch':'compare',label);
   if(id==='bank')return name('bank',label.split(' ')[0]);
-  if(id==='banner'||id==='nell')return name(id+' '+label,label);
+  if(id==='connection'||id==='banner'||id==='nell'||id.startsWith('currency') || id.startsWith('ticket'))return name(id+' '+label,label);
   return name(id,label);
 }
 function target(tag,el,visible,w,h) {
@@ -75,6 +79,7 @@ const frames=await collect(({key,id,label,button,el,place,get})=>{
     if(place==='theatre')assert.ok(get('saved').hidden);
   }
 });
+console.log({frames,labels:reached.size,buttons:buttons.size});
 assert.ok(frames>=54000 && reached.size>=350 && buttons.size>=18);
 assert.throws(()=>checkLabel('go|Unfamiliar term'),/Unintroduced/);
 assert.throws(()=>checkAction('retake','Try it',{}),/Two labels/);

@@ -185,7 +185,7 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
   if (p.review && g.current) {
     // Time runs down the paper. Horizontal displacement is the actual
     // error in moon radii, with the release marked beside the target.
-    const path=g.current.path, x=p.left+(w-p.left)*.28, y=h*.32;
+    const path=g.current.path, x=p.left+(w-p.left)*.28, y=h*.36;
     const unit=Math.min(r*.66,(w-p.left)*.033), length=h*.39;
     const knock=g.set.third, last=path.length-1;
     // Magnify the release interval, keeping a distinct end for a late grip.
@@ -206,18 +206,18 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     const k=row(knock);
     c.strokeStyle='#105953';
     c.beginPath(); c.moveTo(x-3*unit,k); c.lineTo(x+3*unit,k); c.stroke();
-    c.fillStyle='#194941'; c.beginPath(); c.arc(x-3*unit,k,11,0,Math.PI*2); c.fill();
-    c.font='bold 16px Georgia'; c.textAlign='center'; c.textBaseline='middle';
-    c.fillStyle='#fff3c4'; c.fillText(W.numbers[2],x-3*unit,k+1);
+    c.fillStyle='#194941'; c.beginPath(); c.fillRect(x-3*unit-27,k-10,55,20);
+    c.font='bold 13px Arial'; c.textAlign='center'; c.textBaseline='middle';
+    c.fillStyle='#fff3c4'; c.fillText(W.knockLabel,x-3*unit,k+1,53);
     c.fillStyle=p.caught?'#0e675a':'#bf3823'; c.beginPath();
     c.arc(end,at,Math.max(4,unit*.42),0,Math.PI*2); c.fill();
     if(g.callout>=0) {
       const i=g.callout, ref=[row(Math.floor(last*.24)),row(g.set.gusts[2].peak),at][i];
-      const tx=x+3.4*unit, ty=Math.max(20,Math.min(h-20,ref+(i===2?18:-16)));
+      const tx=x+3.4*unit, ty=Math.max(h*.38,Math.min(h-20,ref+(i===2?18:-16)));
       c.strokeStyle='#451524'; c.lineWidth=1.6;
       c.beginPath(); c.moveTo(i===2?end:x,ref); c.lineTo(tx,ty); c.stroke();
       c.font='bold 14px Georgia'; c.textAlign='left'; c.fillStyle='#401b29';
-      const width=Math.min(w-tx-6,[123,69,194][i]);
+      const width=Math.min(w-tx-6,[161,69,194][i]);
       c.fillRect(tx,ty-12,width,24);
       c.fillStyle='#ffefba'; c.fillText(W.graphKeys[i],tx+6,ty,width-12);
     }
