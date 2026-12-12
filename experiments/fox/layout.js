@@ -10,7 +10,7 @@ export function inspectLayout() {
   const inspecting = !get('inspection').hidden;
   const boxes = {};
   for (const el of document.querySelectorAll(
-    '#progress, #thread, #progress [id], #thread [id], #rail button, #rail canvas, #inheritance, #habit, #profit, #payoff'
+    '#progress, #thread, #progress [id], #thread [id], #rail button, #map button, #rail canvas, #inheritance, #habit, #profit, #payoff'
   )) {
     if (!el.getClientRects().length || el.id === 'profit' && !el.textContent) continue;
     const id = el.id || el.dataset.stage || el.closest('button')?.dataset.stage + 'Thumb';
@@ -20,6 +20,10 @@ export function inspectLayout() {
     boxes[id] = [r.x, r.y, r.width, r.height];
     check(r.width > 0 && r.height > 0, id);
     if (control) check(r.width >= 44 && r.height >= 44, id + ' touch');
+    if (el.closest('#map') && control) {
+      const box = get('map').getBoundingClientRect();
+      if (r.top < box.top || r.bottom > box.bottom) continue;
+    }
     if (inRail && control) {
       for (const label of el.querySelectorAll('span'))
         check(label.scrollWidth <= label.clientWidth + 1 && label.scrollWidth <= r.width + .5 && label.scrollHeight <= 17, id + ' label');
@@ -38,7 +42,7 @@ export function inspectLayout() {
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       check(el.contains(top), id + ' covered');
     }
-    if (['goal','meter','connection','another','keep','lose','since','opens','where','from','value',
+    if (['goal','meter','connection','keep','lose','since','opens','where','from','value',
       'habit','profit','threadButton','inheritance','returnControls'].includes(id)) {
       check(el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1, id + ' clipping');
       if (id === 'goal') check(r.height <= parseFloat(getComputedStyle(el).lineHeight) * 2 + 1, 'goal wrap');
@@ -46,14 +50,25 @@ export function inspectLayout() {
     }
   }
   check(document.querySelectorAll('#goal').length === 1 && boxes.goal, 'one goal');
-  check(boxes.goal[1] >= boxes.meter[1] + boxes.meter[3] - 1, 'goal below rate');
+  if (boxes.meter) check(boxes.goal[1] >= boxes.meter[1] + boxes.meter[3] - 1, 'goal below rate');
   check(boxes.goal[1] + boxes.goal[3] <= cap.bottom, 'goal in header');
   if (stage === 'house' || stage === 'return' || inspecting)
     check(boxes.thread && get('rail').querySelectorAll('button').length === 9, 'strip missing');
   if (stage === 'house' && !inspecting) {
     check(get('thread').getBoundingClientRect().bottom <= get('house').getBoundingClientRect().top + 1, 'house');
   }
-  if (inspecting) check(boxes.resume && boxes.opens && boxes.where, 'inspector');
+  if (inspecting) {
+    check(boxes.resume && boxes.opens && boxes.where && boxes.map, 'inspector');
+    check(boxes.thread[1] >= cap.bottom - .5, 'goal visible');
+    check(boxes.map[1] + boxes.map[3] <= boxes.resume[1], 'fixed close');
+  }
+  for (const el of document.querySelectorAll('button, a, input, #sheet, main *')) {
+    if (!el.getClientRects().length) continue;
+    const r = el.getBoundingClientRect();
+    if (el.matches('button,a,input')) check(r.width >= 43.99 && r.height >= 43.99, el.id + ' touch');
+    if (root.width <= 540 && el.textContent && !el.children.length)
+      check(parseFloat(getComputedStyle(el).fontSize) >= 13, el.id + ' type');
+  }
   if (stage === 'replay') check(boxes.habit && boxes.payoff, 'copy');
   check(document.documentElement.scrollHeight <= root.height + 1, 'page scroll');
   return boxes;

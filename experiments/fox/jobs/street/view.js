@@ -46,7 +46,7 @@ function ring(c, x, y, r, color, width, amt = 1) {
 }
 function text(c, s, x, y, size, color, width) {
   if (!s) return;
-  c.font = 'bold ' + size + 'px Georgia,serif';
+  c.font = 'bold ' + Math.max(13, size) + 'px Georgia,serif';
   c.fillStyle = color;
   c.textAlign = 'center';
   c.textBaseline = 'middle';

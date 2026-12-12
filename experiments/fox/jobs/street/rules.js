@@ -1,4 +1,4 @@
-import { quality, retime, validate } from '../../take.js';
+import { quality, retime, validate, sameRecording } from '../../take.js';
 import { words as W } from './text.js';
 import {
   bonus,
@@ -590,7 +590,7 @@ function source(t) {
     if (!Number.isInteger(m) || sim.api.done()) bad();
     sim.drive(m);
   }
-  if (!same(sim.api.result().take, t)) bad();
+  if (!sameRecording(sim.api.result().take, t)) bad();
   return opts;
 }
 export function unpack(t) {

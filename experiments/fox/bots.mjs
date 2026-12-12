@@ -2,7 +2,7 @@ import { performances } from './week-hands.mjs';
 import { create, step, offline, act, view } from './sim.js';
 import { checkJob } from './contract.mjs';
 import { companySize, roster } from './jobs/index.js';
-import { report as novice } from './newcomer.mjs';
+import { report as novice, openingRuns } from './newcomer.mjs';
 import { visit, play } from './page-bot.mjs';
 import { BEAT } from './econ.js';
 import { pathToFileURL } from 'node:url';
@@ -19,8 +19,8 @@ const lineup = {
 };
 const goals = {
   knock: 2,
-  copy: 3,
-  counter: 4,
+  copy: 2,
+  counter: 2.5,
   wick: 5,
   forecast: 7,
   bird: 8,
@@ -413,6 +413,17 @@ async function report() {
     if (errors) process.exitCode = 1;
     return;
   }
+  const moon = roster.get(1);
+  for (const player of ['still', 'repeat', 'primary']) {
+    for (const hard of [false, true]) {
+      const sim = moon.create({ mode: 'production', seed: 12, set: moon.sets(12, 1, 'kitchen', hard) });
+      for (let tick = 0; tick < 19000 && !sim.done(); tick++) sim.step(moon.bots[player](sim));
+      const r = sim.result();
+      row(!r.passed && !r.take?.passed && r.banked === 0,
+        (hard ? 'Hard' : 'Natural') + ' windows · ' + player, r.banked + ' banked');
+    }
+  }
+  await openingRuns();
   for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   for (const [w, h] of [
     [414, 725],

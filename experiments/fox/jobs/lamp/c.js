@@ -8,6 +8,14 @@ import { distance, depthAt } from './optics.js';
 export function rig(frame, g, time, stage, backdrop, motion) {
   const { w, h, hud, set } = frame;
   const { px, py, unit, radius } = stage;
+  if (!set.layers.size) {
+    set.begin(w, h, time);
+    bird3d(set, 0, 0, unit, .1, 1, 0, 0);
+    for (const id of ['string', 'handle', 'stick']) set.bar(id, 0, 0, 1, 1, 1, .1);
+    for (const part of ['tail', 'body', 'jaw', 'head'])
+      set.paper(part, part, 0, 0, unit, .1, 0, { ax: 86, ay: 56 });
+    set.paper('moon', 'moon', 0, 0, unit, .1);
+  }
   set.begin(w, h, time);
   set.cloth(
     0,

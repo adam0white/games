@@ -1,4 +1,4 @@
-import { quality, validate, summary, retime, releaseFrom, swingFrom } from '../../take.js';
+import { quality, validate, summary, retime, releaseFrom, swingFrom, sameRecording } from '../../take.js';
 import { geometric } from '../../../kit/curve.js';
 import { clamp, round, script, sets, slide, target, falling, HOME, STROKE, linedUp } from './drops.js';
 import { words as W } from '../../text.js';
@@ -266,7 +266,7 @@ export function unpack(take) {
   if (!validate(take) || take.job !== 'bite' || take.set.mode !== 'take') throw Error('Bad bite');
   checkConfig(take.set);
   const sim = restore(make(take.set), { v: 1, inputs: take.path.slice(1).map(p => p.slice(2, 5)), banked: 0 });
-  if (!sim.done() || !same(sim.result().take, take)) throw Error('Bad recording');
+  if (!sim.done() || !sameRecording(sim.result().take, take)) throw Error('Bad recording');
   return take;
 }
 

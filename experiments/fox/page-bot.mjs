@@ -388,7 +388,7 @@ export async function play(w, h, verbose) {
   assert.equal(state().run.assignments.filter(Boolean).length, 5);
   assert.ok(state().run.company.jobs.some(j => j.rehearsal.record > 0));
   const checkpoint = state();
-  const resumed = await page(w, h, store.get(key));
+  const resumed = await page(w, h, store);
   resumed.click('begin');
   assert.equal(resumed.state().run.company.apprentices, 5);
   assert.equal(

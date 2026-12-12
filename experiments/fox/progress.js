@@ -1,12 +1,11 @@
 // Derive every gate from the company's current forecast, including the
 // gross earned before a purchase. The wallet is never an unlock threshold.
+import { takeFactor } from './sim.js';
 import { jobs } from './econ.js';
 import { words as W } from './text.js';
 
-export const compact = (n) =>
-  n < 10000 ? String(Math.floor(n)) : new Intl.NumberFormat('en', {
-    notation: 'compact', maximumFractionDigits: 1,
-  }).format(n);
+const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+export const compact = n => n < 10000 ? String(Math.floor(n)) : short.format(n);
 
 const ratio = f => f.now.gain ? 1 : Math.min(1, f.now.amount / f.next.amount);
 const remaining = f => compact(Math.max(0, Math.ceil(f.next.amount - f.now.amount)));
@@ -28,7 +27,7 @@ export function ladder(v, current, installed) {
   });
 }
 
-export function goal(v, run, installed, ticket = '', { progress = 0, finished = false } = {}) {
+export function goal(v, run, installed, ticket = '', { progress = 0, finished = false, hard = false } = {}) {
   const make = (line, fraction = 1, reset = '') => ({ line: W.goalLine(line), fraction, reset });
   const ready = Math.min(v.job, v.completed + 1, installed);
   const openings = v.jobs[run.job - 1].rehearsal.forecast;
@@ -40,6 +39,14 @@ export function goal(v, run, installed, ticket = '', { progress = 0, finished = 
     const name = W.stageNames[ready - 1];
     const learning = !finished && run.screen === 'play' && run.job === ready && run.mode === 'learn';
     return make(learning ? W.goalLearn(name) : W.goalTake(name), run.job === ready ? progress : 0);
+  }
+  if (!ticket && run.screen === 'house' && v.completed && !v.schools) {
+    const reset = !v.encores ? 'encore' : !v.tours ? 'tour' : 'school';
+    const forecast = v.forecasts[reset];
+    if (!forecast.canReset) {
+      const name = run.job === 1 ? hard ? W.hardShow : W.perform : W.playJob(W.rig[jobs[run.job - 1].id]);
+      return make(W.playFor(name, W.goalTarget[reset]), ratio(forecast), reset);
+    }
   }
   if (!ticket && v.schools) {
     const unplaced = v.apprentices - run.assignments.filter(Boolean).length;
@@ -91,5 +98,5 @@ export function consequence(run, v, before, after) {
   if (!run.replaced) return W.stillUsing(helper, after.id, W.retainedNext[i]);
   const next = !i && before && before.value !== after.value ?
     W.breezeChange[Number(before.value < after.value)] : W.onStageNext[i];
-  return W.copied(helper, (2 ** v.jobs[i].take.quality).toFixed(2), next);
+  return W.copied(helper, takeFactor(i + 1, v.jobs[i].take).toFixed(2), next);
 }

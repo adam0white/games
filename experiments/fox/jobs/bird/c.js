@@ -5,6 +5,11 @@ import { clamp } from './flight.js';
 
 function stage(frame, g, p, r, time, square, reduced) {
   const { set, w, h, hud } = frame;
+  if (!set.layers.size) {
+    set.begin(w, h, time);
+    moonRig(set, 0, 0, 0, h, r, r, 0);
+    for (const perched of [false, true]) bird3d(set, 0, 0, r, .1, 1, 0, 0, perched);
+  }
   set.begin(w, h, time);
   set.cloth(
     0,

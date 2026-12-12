@@ -164,7 +164,7 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
     height,
     rw,
     light,
-    lamp,
+    lamp, nell,
     reach,
     lean,
     py,
@@ -178,6 +178,18 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
   const left = mid - rw / 2;
   set.begin(w, h, t);
   const scale = Math.min(1.5, hud);
+  if (!set.layers.size) {
+    // Load every seat count and wick before the first purchase.
+    for (let i = 0; i < 4; i++) {
+      set.card('wick' + i, 0, 0, 1, 1, 0,
+        () => surface(200, 200, c => cast.lamp(c, 100, 100, 35, 0, 0, true)),
+        { transparent: true, lit: false });
+      for (let people = 1; people <= 4; people++)
+        set.card('row' + i + '-' + people, 0, 0, 1, 1, 0,
+          () => surface(336, 200, c => cast.crowd(c, 56, 65, 50, people)), { lit: false });
+    }
+    set.begin(w, h, t);
+  }
   set.card('town', -0.012 * w - (travel * w) / 9, -0.01 * h, 1.15 * w, 1.02 * h, -0.18, () =>
     surface(w * 1.15 * scale, h * 1.02 * scale, (c) => {
       c.scale(scale, scale);
@@ -242,7 +254,7 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
       0.074,
       [w * 0.46 * scale, h * 0.36 * scale],
       (b) => scene.thumb(b, { x: 0, y: 0, w: rw, h: height, lit: false }, g, cast),
-      true
+      true, scene.ghostAge
     );
     card.material.opacity = build;
   }
@@ -265,7 +277,7 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
       );
     }
   }
-  set.paper('nell', 'nell', w * 0.292, deck - 2 * r, r * 0.56, 0.34, 0.72 * bow, {
+  set.paper('nell', 'nell', nell, deck - 2 * r, r * 0.56, 0.34, 0.72 * bow, {
     flip: -1,
     lock: false,
     ay: 200 / 0.56,
@@ -326,7 +338,8 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   const nod = bow + pulse('nell') * 0.27;
   const build = moment === 'encore' && !still ? clamp((age - 0.85) / 1.18) : 1;
   const travel = moment === 'tour' && !still ? Math.sin(Math.PI * clamp(age / 2)) : 0;
-  const lamp = w * 0.18,
+  const leftHand = options.handed === 'leftHand';
+  const lamp = w * (leftHand ? .292 : .18), nell = w * (leftHand ? .18 : .292),
     power = (key) => s.gear[key] + s.lasting[key];
   const light = 1 - Math.exp(-power('wicks') * 0.42);
   const rw = w * (0.303 + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
@@ -346,7 +359,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       height,
       rw,
       light,
-      lamp,
+      lamp, nell,
       reach,
       lean,
       py,
@@ -454,7 +467,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     c.restore();
     // Nell leans forward for a bow. Paper scraps shower the audience.
     c.save();
-    c.translate(w * 0.292, deck);
+    c.translate(nell, deck);
     c.rotate(-nod * 0.72);
     c.scale(-1, 1);
     cast.nell(c, 0, -r * 2, r * 0.56, 0, lit);

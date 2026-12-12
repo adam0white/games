@@ -29,6 +29,10 @@ export function hang(set, h, x, y, side, scale, angle, wing) {
 }
 
 export function tent({ set, w, h, hud }, g, p, time, reduced) {
+  if (!set.layers.size) {
+    set.begin(w, h, time);
+    set.bar('arm', 0, 0, 1, 1, 1, .222);
+  }
   set.begin(w, h, time);
   set.cloth(0, 0, w, h, () => backdrop(w, h, p.r, false, hud), reduced ? 0 : 0.22 + 2 * g.slide, time);
   const r = p.r * 0.236;

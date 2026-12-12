@@ -7,6 +7,7 @@ import { roster } from './jobs/index.js';
 import { performanceCopy } from './copy.js';
 
 let sources, context;
+const gainEvents = [];
 function node(fields = {}) {
   return { ...fields, connect(n) { this.out = n; return n; }, disconnect() { this.out = null; } };
 }
@@ -21,7 +22,14 @@ class Context {
   }
   async resume() { this.state = 'running'; }
   async suspend() { this.state = 'suspended'; }
-  createGain() { return node({ gain: { value: 1 } }); }
+  createGain() {
+    return node({ gain: {
+      value: 1,
+      setValueAtTime(...a) { gainEvents.push(['start', ...a]); },
+      linearRampToValueAtTime(...a) { gainEvents.push(['ramp', ...a]); },
+      setTargetAtTime(...a) { gainEvents.push(['duck', ...a]); },
+    } });
+  }
   createBuffer(channels, size, hz) {
     const data = new Float32Array(size);
     return { getChannelData: () => data, duration: size / hz };
@@ -105,6 +113,19 @@ for (const speed of [1,3]) {
 
 const p = await page(414,725);
 window.AudioContext = Context;
+const session = navigator.audioSession;
+navigator.audioSession = Object.assign(new EventTarget(), { state: 'active' });
+window.fire('pointerdown');
+room();
+assert.equal(navigator.audioSession.type, 'ambient');
+assert.deepEqual(gainEvents.slice(-2), [['start', 0, 0], ['ramp', 1, .012]]);
+navigator.audioSession.state = 'interrupted';
+navigator.audioSession.dispatchEvent(new Event('statechange'));
+assert.deepEqual(gainEvents.at(-1), ['duck', .2, 0, .025]);
+navigator.audioSession.state = 'active';
+navigator.audioSession.dispatchEvent(new Event('statechange'));
+assert.deepEqual(gainEvents.at(-1), ['duck', 1, 0, .025]);
+navigator.audioSession = session;
 p.click('begin');
 room();
 p.event('down',200);

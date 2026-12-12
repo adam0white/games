@@ -306,6 +306,7 @@ function spy() {
   };
 }
 
+const lateMeshes = new Set();
 for (const job of roster.values()) {
   const engine = spy(),
     canvas = environment()('stage');
@@ -325,7 +326,7 @@ for (const job of roster.values()) {
   const view = job.mountC(canvas, { sound: sounds(notes) }, () => engine);
   const compare = job.mount(document.createElement('canvas'), { look: 'a', sound: sounds(flat) });
   let max = 0,
-    saved;
+    saved, stock;
   for (const mode of ['learn', 'take', 'production', 'trick', 'replay']) {
     const sim =
       mode === 'replay'
@@ -335,6 +336,13 @@ for (const job of roster.values()) {
       const g = sim.view();
       if (tick % 31 === 0 || (g.signal && g.signal.tick === g.tickCount && tick % 7 === 0)) {
         assert.equal(view.draw(g, tick / 60), true);
+        const meshes = engine.scene.children.filter(m => m.isMesh);
+        stock ??= new Map(meshes.map(m => [m.name, [m.geometry, m.material.map]]));
+        for (const m of meshes) {
+          const pair = stock.get(m.name);
+          if (!pair || pair[0] !== m.geometry || pair[1] !== m.material.map)
+            lateMeshes.add(job.meta.id + '/' + m.name);
+        }
         compare.draw(g, tick / 60);
         max = Math.max(max, engine.draws);
       }
@@ -396,6 +404,9 @@ for (const job of roster.values()) {
   globalThis.matchMedia = prior;
   const slow = frameBudget();
   for (let k = 0; k <= 135; k++) assert.equal(slow.sample(k * 40, true), Math.floor(k / 45));
+  const fast = frameBudget();
+  for (let i = 0; i <= 90; i++) assert.equal(fast.sample(i * 1000 / 120, true), 0);
+  for (let i = 1; i <= 90; i++) assert.equal(fast.sample(750 + i * 13, true), Math.floor(i / 45));
   const good = frameBudget();
   for (let k = 0; k <= 180; k++) assert.equal(good.sample(k * 16 + (k > 22 ? 10000 : 0), false), 0);
   const canvas = environment()('stage'),
@@ -433,7 +444,7 @@ for (const job of roster.values()) {
   assert.equal(defaults.get('stage').children[0].dataset.look, 'a');
   assert.ok(!defaults.get('fallback').hidden);
   assert.equal(defaults.store.has('fox:set:look'), false);
-  assert.equal(defaults.get('version').textContent, W.build('0.5.0'));
+  assert.equal(defaults.get('version').textContent, W.build('0.6.0'));
   choices[1].fire('click');
   assert.equal(defaults.store.get('fox:set:look'), 'a');
   assert.ok(defaults.get('fallback').hidden);
@@ -584,3 +595,5 @@ try {
   if (oldSelf === undefined) delete globalThis.self;
   else globalThis.self = oldSelf;
 }
+
+assert.deepEqual([...lateMeshes], [], 'no new maps or geometry across all five modes');

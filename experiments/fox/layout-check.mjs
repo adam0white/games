@@ -43,19 +43,20 @@ export function firstLayout(w, h) {
     assert.ok(mid - thumb / 2 >= pan && mid + thumb / 2 <= outer + pan + 0.01);
   }
   const size = (v, min, max) => Math.max(min, Math.min(max, w * v / 100));
-  const goal = narrow ? 12 : size(3.3, 13, 17), meter = narrow ? 12 : size(2.9, 13, 17);
+  const goal = w <= 540 ? 13 : size(3.3, 13, 17), meter = w <= 540 ? 13 : size(2.9, 13, 17);
   const available = outer - size(18, 65, 116) - 48 - 4;
-  const height = goal * 1.12 * (w <= 414 ? 2 : 1) + meter * 1.24;
+  const height = goal * 1.12 * (w <= 540 ? 2 : 1) + meter * 1.24;
   assert.ok(height <= cap - 1 && available >= 190, 'fixed goal row');
-  // Unkerned Georgia Bold advances with the CSS tracking applied,
-  // measured from this Mac's font. Times New Roman Bold was narrower.
+  // Unkerned Arial advances from this Mac's TTF, including CSS tracking.
+  // The browser assertion also checks rendered labels on the actual phone.
   if (w === 320 || w === 414) {
     assert.deepEqual(W.stageNames, ['Moon','Bird','Bite','Lamp','Call','Street','Answer','Towns','Night']);
-    const labels = w === 320 ? [34.6,26.3,23.8,34.3,22.8,35.5,41.4,39.1,32.7] :
-      [35.5,27,24.3,35.1,23.4,36.4,42.1,40.1,33.5];
+    const labels = [32.57,23.92,22.48,32.59,21.76,33.73,42.67,38.56,30.61];
+    assert.match(css, /bold 13px\/1.1 Arial/);
+    assert.match(css, /answer'\] span:first-child \{ letter-spacing: -.055em/);
     assert.match(css, /#rail button span:first-child \{ margin-inline: -2px;/);
     assert.ok(Math.max(...labels) + 1 < thumb, 'widest stage label');
-    assert.ok((narrow ? 61.5 : 70.1) + 2 <= size(18, 65, 116), 'current stage in header');
+    assert.ok((narrow ? 59.83 : 63.44) + 2 <= size(18, 65, 116), 'current stage in header');
   }
   assert.ok(6 * 48 + 5 * 2 <= w * .96, 'six school rigs');
   assert.ok(5 * 44 + 4 * 3 <= (w < 360 ? w - 88 : w * .67), 'five pupils');
@@ -63,10 +64,14 @@ export function firstLayout(w, h) {
   for (const [top, bottom] of [[8, 8], ...(h > 650 ? [[47, 34]] : [])]) {
     const stage = h - top - bottom - cap;
     const room = stage - rail - link - reset;
-    const clip = Math.min(w * 0.9, h * (h <= 650 ? 0.37 : 0.43), 440) * 5 / 9;
+    const clip = Math.min(w * .34, h * .27, 275) * 5 / 9;
+    const detail = Math.max(140, Math.min(165, h * .15), clip + 10);
+    const scroller = stage - rail - 52 - close - detail - 10;
     assert.ok(stage - hint >= 390 && hint >= 44);
-    assert.ok(room - 34 >= body, 'room for the return summary and inspector');
-    assert.ok(room - 34 >= clip + 4 * 20 + close + 6 * Math.min(14, h * 0.0135), 'source and controls');
+    assert.match(css, /#map \{[^}]*overflow-y: auto/);
+    assert.ok(scroller >= 4 * 44 && body === 0, 'summary, source, at least four map rows and fixed Close');
+    assert.ok(top >= 8 && stage + top + cap === h - bottom);
+    assert.doesNotMatch(css, /font(?:-size)?:[^;{}]*?\b1[012](?:\.5)?px/);
     const rows = [Math.min(0.58 * room, room - 192), Math.min(0.68 * room, room - 145),
       Math.min(0.785 * room, room - 98), room - 35];
     for (let i = 1; i < rows.length; i++) assert.ok(rows[i] - rows[i-1] >= (i === 3 ? 57 : 44));

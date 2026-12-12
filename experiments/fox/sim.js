@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -97,21 +97,37 @@ export function create(seed = 1, solo = false) {
 function effective(level) {
   return Math.min(early, level) + Math.max(0, level - early) * 0.4;
 }
+// The Moon's displayed 40/40/20 score is the target on the retake tag.
+// Two-part economy estimates have no Moon score. Keep their quality scale.
+export function moonScore(parts) {
+  const [steady, release, quiet] = parts;
+  return Math.round(40 * steady + 40 * release + 20 * quiet);
+}
+export function moonFactor(score) {
+  return 2 ** (score / 100) + 0.14 * (Math.max(0, score - 90) / 10) ** 2;
+}
+export function takeFactor(job, take) {
+  if (!take) return 1;
+  return job === 1 && take.parts.length === 3
+    ? moonFactor(moonScore(take.parts)) : 2 ** take.quality;
+}
+export const hardPay = 1.35;
+export const mastered = s => s.jobs[0].takes.some(t => t.parts.length === 3 && moonScore(t.parts) >= 90);
 function factors(s) {
   let equipment = 1,
-    quality = 0,
+    takes = 1,
     records = 1;
   for (const item of items) {
     equipment += gear[item].power * (effective(s.gear[item]) + s.lasting[item]) * (1 + 0.28 * s.places[item]);
   }
   for (const j of s.jobs) {
     if (!j.take) break;
-    quality += j.take.quality;
+    takes *= takeFactor(j.job, j.take);
     records += recordBoost(j.rehearsal.record);
   }
   return {
     equipment,
-    takes: s.completed ? 2 ** quality : 0,
+    takes: s.completed ? takes : 0,
     records,
     applause: 1 + 2 * share(s.applause, 3),
     bookings: 1 + 4 * share(s.bookings, 5),
@@ -426,8 +442,9 @@ function record(s, a) {
   // Keep the original, best, in-use and newest takes even after many retries.
   if (j.takes.length > 8) {
     const best = j.takes.find((t) => t.quality === j.best);
+    const highest = job === 1 ? j.takes.reduce((a, b) => takeFactor(1, b) > takeFactor(1, a) ? b : a) : best;
     j.takes.splice(
-      j.takes.findIndex((t) => t !== j.takes[0] && t !== best && t.id !== j.take.id),
+      j.takes.findIndex((t) => t !== j.takes[0] && t !== best && t !== highest && t.id !== j.take.id),
       1
     );
   }
@@ -456,6 +473,17 @@ export function pay(s, mode, seconds, value, openingRate = 0, cheers = false) {
 
 // Invalid actions return false and leave the previous show intact.
 // The hand game supplies score parts. It must give a missed requirement zero.
+export function productionQuote(s, job, seconds, work, streak, openingRate, hard = false) {
+  const r = s.jobs[job - 1].rehearsal;
+  const classes = s.classes.filter(c => c.job === job).length;
+  // A Bird pass covers two windows. A Bite catch doubles the pot.
+  const units = job === 2 ? 2 * work : job === 3 ? 4 * Math.log2(Math.max(1, work)) : work;
+  const points = units * (1 + 0.15 * r.level) * (1 + 0.1 * classes);
+  const cheers = firstStreak(s, job, streak, work);
+  const bonus = pay(s, 'production', seconds, points, openingRate, cheers);
+  return { points, bonus: bonus * (hard ? hardPay : 1) };
+}
+
 export function act(s, a) {
   if (!a || typeof a !== 'object') return false;
   const { job, item, trick, band } = a;
@@ -501,13 +529,10 @@ export function act(s, a) {
       )
         return false;
       const r = j.rehearsal;
-      const classes = s.classes.filter((c) => c.job === job).length;
-      // One Bird pass covers two windows. Each successful Bite doubles
-      // its pot, so pay for the number of doublings, not the pot's face value.
-      const units = job === 2 ? 2 * a.banked : job === 3 ? 4 * Math.log2(Math.max(1, a.banked)) : a.banked;
-      const points = units * (1 + 0.15 * r.level) * (1 + 0.1 * classes);
-      const cheers = firstStreak(s, job, a.streak, a.banked);
-      receive(s, pay(s, type, a.creditedSeconds ?? a.seconds, points, a.openingRate, cheers));
+      if (a.hard && (job !== 1 || !mastered(s))) return false;
+      const { points, bonus } = productionQuote(s, job, a.creditedSeconds ?? a.seconds,
+        a.banked, a.streak, a.openingRate, a.hard);
+      receive(s, bonus);
       r.points += points;
       r.level = milestones.filter((x) => r.points >= x).length;
       r.you.beats += a.seconds / BEAT;
@@ -610,8 +635,8 @@ export function view(s) {
   }
   const flags = {
     knock: s.completed > 0,
-    copy: budget(s.lifetime) >= 85,
-    counter: budget(s.lifetime) >= 180,
+    copy: s.completed > 0,
+    counter: s.lifetime > 0,
     forecast: budget(s.lifetime) >= limits[0] * 0.75,
     tricks: s.solo ? s.encores > 0 : s.completed >= 2,
     orders: s.tours > 0,
@@ -672,7 +697,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||

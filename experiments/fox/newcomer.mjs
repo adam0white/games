@@ -13,15 +13,14 @@ import { view } from './sim.js';
 import { mulberry32 } from '../kit/seed.js';
 import { radius } from './jobs/moon/theatre.js';
 
-const lag = 36,
-  noise = 10,
-  w = 1222,
-  h = 883;
+const ordinary = { lag: 36, noise: 10, w: 1222, h: 883 };
+const strong = { lag: 10, noise: 1, w: 414, h: 774 };
 const clock = (n) =>
   n == null ? '—' : Math.floor(n / 3600) + ':' + String(Math.floor(n / 60) % 60).padStart(2, '0');
-function moonHand(p, production, random, predict) {
+function moonHand(p, production, random, predict, profile) {
+  const { lag, noise, w, h } = profile;
   // Track at ~7 Hz. In crossings project the last 200 ms of motion 225 ms ahead.
-  const stride = production ? 12 : 9;
+  const stride = profile === strong ? (production ? 6 : 5) : (production ? 12 : 9);
   let previous;
   let x = w / 2,
     from = x,
@@ -59,13 +58,15 @@ function moonHand(p, production, random, predict) {
     k++;
     if (knocks.length < 3 && p.get('line').textContent === W.count[knocks.length]) {
       knocks.push(k);
-      if (predict && knocks.length === 2) lift = Math.max(k + lag, 2 * k - knocks[0]);
+      if (predict && knocks.length === 2) lift = Math.max(k + lag, 2 * k - knocks[0] + (profile === strong ? 5 : 0));
       if (!predict && knocks.length === 3) lift = k + lag;
     }
     return true;
   };
 }
-export async function newcomer(verbose = false, seed = 12) {
+export async function newcomer(verbose = false, seed = 12, profile = ordinary, guided = false) {
+  const { lag, noise, w, h } = profile;
+  const duration = guided ? 10 : 45;
   const p = await page(w, h),
     { get, click, frame, state, event } = p;
   const stage = get('stage'),
@@ -73,6 +74,7 @@ export async function newcomer(verbose = false, seed = 12) {
   const ready = (id) => visible(id) && get(id).dataset.ready === 'yes';
   const look = mulberry32(seed),
     random = mulberry32(seed ^ 139);
+  const delay = () => Math.round((profile === strong ? 0.75 + 0.5 * look() : 4 + 4 * look()) * 60);
   const times = {},
     receipts = [],
     scores = [],
@@ -151,6 +153,10 @@ export async function newcomer(verbose = false, seed = 12) {
     if (get('story').textContent === W.learnOrder && (c.auto.encore || c.stars >= 4)) return tap('encore');
     const item = gear.filter(ready).sort((a, b) => view(c).shop[a].price - view(c).shop[b].price)[0];
     if (item) return tap(item);
+    // The guided player tries a show once the house points to it or
+    // they have bought a wick. Never count browsing or an unaffordable tap.
+    if (guided && !receipts.length && !c.gear.wicks &&
+        !get('goal').textContent.includes(W.perform)) return;
     if (!retaken && receipts.length) {
       retaken = true;
       retry = false;
@@ -162,6 +168,7 @@ export async function newcomer(verbose = false, seed = 12) {
     if (!paid && kinds <= sampled) return;
     sampled = kinds;
     if (run.job !== 1) return tap('moon');
+    times.show ??= t;
     tap('perform');
     const openingRun = state().run;
     opening = { t, lifetime: openingRun.company.lifetime };
@@ -217,7 +224,7 @@ export async function newcomer(verbose = false, seed = 12) {
   }
   tap('begin');
   frame();
-  while (t < 45 * 3600) {
+  while (t < duration * 3600) {
     const phase = stage.dataset.hold;
     const screen = visible('card')
       ? 'card'
@@ -232,30 +239,35 @@ export async function newcomer(verbose = false, seed = 12) {
         if (outcome.run.mode !== 'learn') earned += outcome.run.change?.burst ?? 0;
         endTime = t;
       }
+      if (screen === 'house') times.copy ??= t;
       if (screen === 'house' && improved) {
         assert.equal(get('aside').dataset.up, 'yes');
         improved = false;
       }
       last = screen;
-      next = t + Math.round((4 + 4 * look()) * 60);
+      next = t + delay();
       if (screen !== 'guest') guest = null;
       if (screen === 'guest') {
         const save = state();
         const fn =
           save.run.job === 4 ? roster.get(4).bots[retry ? 'slowRetry' : 'slow600'] :
           save.run.job === 2
-            ? follower(lag, (noise * 390) / w, retry ? 13 : 0)
+            ? follower(lag, (noise * 390) / w, retry ? 13 : profile === strong ? 5 : 0)
             : player(lag, noise, { early: 18, w, h });
         guest = handFor(save, w, h, event, fn);
       }
     }
+    if (screen === 'house' && visible('perform') && get('goal').textContent.includes(W.perform))
+      times.invite ??= t;
+    if (times.copy && !times.counter && t % 60 === 0 && state().run.unlocked.includes('counter')) times.counter = t;
     if (t >= next && ['card', 'house'].includes(screen)) {
       if (screen === 'card') card();
       else manage();
-      next = t + Math.round((4 + 4 * look()) * 60);
+      next = t + delay();
     } else if (screen === 'ready' && !hand && t >= next) {
       const { mode } = state().run;
-      hand = moonHand(p, mode === 'production', random, mode !== 'learn');
+      if (profile === strong && visible('bank')) tap('bank');
+      else hand = moonHand(p, mode === 'production', random, mode !== 'learn', profile);
     }
     const busy = hand || (guest && t >= next);
     if (!busy) {
@@ -269,12 +281,15 @@ export async function newcomer(verbose = false, seed = 12) {
       frame();
     }
     t++;
-    if (t === 45 * 3600) activeShare = earned / state().run.company.lifetime;
+    if (t === duration * 3600) activeShare = earned / state().run.company.lifetime;
   }
   const minimum = Math.min(...receipts.map((r) => r.ratio));
   const good = Math.min(...careful);
   const { encore, bird, tour, bite, school } = times;
-  const ok =
+  const ok = guided ? wait <= 20 * 60 && times.counter - times.copy <= 10 * 60 &&
+    times.invite - times.copy <= 5 * 60 && times.show - times.copy <= 8 * 60 && receipts.length > 0 && minimum >= 1 &&
+    (profile !== strong || (best >= 88 && scores.every(([, score]) => score >= 88 && score <= 93) && receipts[0].hits >= 7 &&
+      encore <= 7 * 3600 && bird - encore <= 2 * 60)) :
     wait <= 40 * 60 &&
     encore >= 6 * 3600 &&
     encore <= 11 * 3600 &&
@@ -295,6 +310,7 @@ export async function newcomer(verbose = false, seed = 12) {
     [1, 2, 3, 4].every((n) => scores.some(([job, , passed]) => job === n && passed)) &&
     scores.every(([job, score, passed]) => !passed || (score >= 55 && score <= (job === 4 ? 80 : 70)));
   const row = {
+    copy: clock(times.copy), counter: clock(times.counter), show: clock(times.show),
     wait: (wait / 60).toFixed(1) + 's',
     encore: clock(encore),
     bird: clock(bird),
@@ -308,6 +324,16 @@ export async function newcomer(verbose = false, seed = 12) {
     check: ok ? 'PASS' : 'FAIL',
   };
   return { row, ok, receipts, scores, times, idle, activeShare };
+}
+export async function openingRuns() {
+  const rows = [];
+  for (const profile of [ordinary, strong]) {
+    const { row, ok } = await newcomer(false, 12, profile, true);
+    const { copy, counter, show, wait, encore, bird, takes } = row;
+    rows.push({ player: profile === strong ? 'Strong' : 'Newcomer', copy, counter, show, wait, encore, bird, takes, check: ok ? 'PASS' : 'FAIL' });
+  }
+  console.table(rows);
+  assert.ok(rows.every(r => r.check === 'PASS'), 'guided first ten minutes');
 }
 export async function report(verbose = false) {
   const { row, ok, activeShare } = await newcomer(verbose);
@@ -324,9 +350,10 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.5.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.6.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  await report(process.argv.includes('--trace'));
+  if (process.argv.includes('--ten')) await openingRuns();
+  else await report(process.argv.includes('--trace'));
