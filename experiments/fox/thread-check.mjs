@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { act, create, step, view, offline, restore } from './sim.js';
 import { summary } from './take.js';
 import { words as W } from './text.js';
-import { roster } from './jobs/index.js';
-import { goal, ladder, returnLine } from './progress.js';
+import { roster } from './test-roster.mjs';
+import { goal, ladder, returnLine, compact } from './progress.js';
 import { edges, excerpt, measure } from './thread.js';
 import { answerAt, copyTicks, performanceCopy } from './copy.js';
 import { page, trace } from './harness.mjs';
@@ -72,10 +72,12 @@ for (const size of sizes) firstLayout(...size);
     Object.assign(card, { offsetLeft: 44 * i, offsetWidth: 44 });
   through(p); p.click('begin'); through(p);
   assert.equal(scroll.scrollLeft, 88);
+  p.click('mapKey');
   rail.children[2].click();
   scroll.scrollLeft = 352;
   p.click('resume');
   assert.equal(scroll.scrollLeft, 88, 'return to current stage after inspecting the last one');
+  p.click('mapKey');
   rail.children[0].click();
   p.click('useJob');
   assert.equal(scroll.scrollLeft, 0);
@@ -99,11 +101,12 @@ for (const size of sizes) firstLayout(...size);
   const run = company(3);
   const q = await load(run);
   through(q); q.click('begin'); through(q);
+  q.click('mapKey');
   q.get('rail').children[0].click();
   q.click('useJob');
   assert.equal(q.state().run.job, 1);
   assert.match(q.get('threadButton').textContent, /Moon$/);
-  q.click('connection');
+  q.click('mapKey');
   assert.match(q.get('from').textContent, /Moon · Take 1/);
   q.click('resume');
 }
@@ -131,7 +134,7 @@ for (const hand of [early, late]) {
   ];
   for (let i = 0; i < expected.length; i++) {
     const [label, value] = expected[i];
-    if (!i) p.click('connection');
+    if (!i) p.click('mapKey');
     const lines = p.get('map').children.filter(el => el.dataset.to);
     assert.deepEqual(lines.map(el => el.children[1].textContent), takes.flatMap((t,i)=>edges([moon,bird,bite][i],i?t:hand,1).filter(e=>e.target<=3).map(e=>e.label)));
     assert.equal(p.get('map').children.filter(el => el.dataset.job).length, 3);
@@ -161,7 +164,7 @@ for (const hand of [early, late]) {
   assert.ok(!p.get('useJob').hidden);
   p.click('resume');
   singleGoal(p);
-  assert.ok(!p.get('thread').hidden);
+  assert.ok(p.get('thread').hidden && !p.get('troupe').hidden);
   assert.equal(bird.create({ inherit: { moon: hand } }).view().f.air.offsets[3], expected[1][1]);
   assert.equal(bite.create({ inherit: { moon: hand } }).checkpoint().inherit.release, expected[2][1]);
 }
@@ -335,7 +338,7 @@ for (const run of [company(1), company(2), company(3)]) {
   for (const side of W.resetInfo[target]) assert.ok(side.split(' ').length <= 6);
   const p = await load(run, phone, { at: Date.now() - 120000 });
   const line = p.get('since').textContent;
-  assert.match(line, /^Since you left · \+\d/);
+  assert.match(line, /^While you were away Nell told it [0-9,]+ times?$/);
   if(run.job===1) assert.ok(!p.get('earlyReturn').hidden && p.get('thread').hidden);
   else assert.ok(!p.get('since').hidden && !p.get('thread').hidden);
   through(p); p.click('begin'); through(p);
@@ -393,9 +396,60 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected, 127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.11.0');
+    assert.equal(resumed.company.version, '0.12.0');
   } finally {
     Date.now = clock;
   }
 }
 console.log('PASS single goal, gross progress, reset terms, legacy return, no double income and foreground return');
+
+// A return includes time spent on the title. Never award a second day
+// for pressing Continue. Replay Nell at her departure pace to count loops.
+{
+  const run=company(3);
+  run.company.version='0.3.0';
+  const clock=Date.now, departure=1800000000000;
+  try {
+    const a=restore(run.company), hand=run.library[1];
+    const {perform}=await import('./take.js');
+    const tape=moon.replay(hand,undefined,{motor:perform(a.jobs[0].student,hand)});
+    let period=0;
+    while(tape.view().phase!=='echo'){
+      assert.ok(++period<10000);
+      tape.step();
+    }
+    const {awayLimit}=await import('./sim.js');
+    assert.equal(awayLimit,86400);
+    offline(a,awayLimit);
+    for (const [w,h] of sizes) {
+      Date.now=()=>departure+8*86400000;
+      const p=await load(run,[w,h],{at:departure});
+      const count=Math.floor(awayLimit*60/period).toLocaleString('en');
+      assert.equal(p.get('since').textContent,W.retold(count));
+      Date.now=()=>departure+9*86400000;
+      p.press('begin');through(p);
+      const s=p.state().run.company;
+      assert.equal(s.work,a.work);
+      assert.equal(s.echoes,a.echoes);
+      assert.equal(s.completed,3);
+      assert.equal(p.get('ledger').textContent.split(' ')[0],compact(a.echoes));
+      p.press('troupe');p.press('nell');
+      assert.ok(!p.get('company').hidden);
+      p.press('dismiss');
+      for(const [k,id] of [['wicks','lightWick'],['cloth','hangCloth'],['seats','addSeats']]){
+        const before=p.state().run.company;
+        p.press(k);
+        const price=p.get('effectProp').textContent;
+        assert.equal(p.state().run.company.echoes,before.echoes);
+        document.fire('click');
+        assert.ok(p.get('pocket').hidden);
+        p.press(k);p.press(id);
+        const after=p.state().run.company;
+        assert.equal(before.echoes-after.echoes,view(before).shop[k].price);
+        const delta=Math.round(100*(view(after).perSecond/view(before).perSecond-1));
+        assert.equal(price,W.gains(delta,delta));
+      }
+    }
+  } finally {Date.now=clock;}
+  console.log('PASS one capped absence, complete Moon loops, header and visible card gains');
+}

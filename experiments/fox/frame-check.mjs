@@ -138,6 +138,11 @@ for (const house of [false, true]) {
   assert.ok(!counts.has('fox:shadow-resize'));
   if (house) {
     assert.equal(counts.get('fox:film'), 3600);
+    assert.ok(!counts.has('fox:thumbs'),'no hidden thumbnail animation');
+    p.click('mapKey');
+    p.frame(); // Seed the clock after opening the inspector.
+    counts.clear();
+    p.frames(3600);
     assert.equal(counts.get('fox:thumbs'), 600);
   } else assert.ok(!counts.has('fox:thumbs'));
   assert.equal(marks.size, 0);

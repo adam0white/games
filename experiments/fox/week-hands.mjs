@@ -1,7 +1,7 @@
 // Sample real 60 Hz hands once per seed and venue. The economy can then
 // replay a year's worth of visits without running the same scene 365 times.
 import { player } from './jobs/street/players.js';
-import { roster } from './jobs/index.js';
+import { roster } from './test-roster.mjs';
 import { quality } from './take.js';
 import assert from 'node:assert/strict';
 

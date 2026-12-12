@@ -10,7 +10,7 @@ oldHouse.at=Date.now();
 import { words as W } from './text.js';
 import { makeSound } from './sound.js';
 import { page, environment } from './harness.mjs';
-import { roster } from './jobs/index.js';
+import { roster } from './test-roster.mjs';
 import { performanceCopy } from './copy.js';
 
 let sources, context;

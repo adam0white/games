@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { page, trace } from './harness.mjs';
 import { handFor } from './page-bot.mjs';
-import { roster, list, loadJobs, companySize } from './jobs/index.js';
+import { roster, list, loadJobs, companySize } from './test-roster.mjs';
 import { act, view, step, restore } from './sim.js';
 import { cards, linkId } from './unlock.js';
 import { edges, measure } from './thread.js';
@@ -52,6 +52,7 @@ function perform(p, n, mode) {
   return result;
 }
 function place(p, index, id) {
+  if (p.get('bench').hidden) p.click('classroom');
   const child = p.get('pupils').children[index];
   assert.ok(child && !child.hidden);
   document.elementFromPoint = () => ({ closest: () => ({id}) });
@@ -107,7 +108,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await begin(current);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.11.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.12.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;

@@ -1,7 +1,7 @@
 import { performances } from './week-hands.mjs';
-import { create, step, offline, act, view, enrol, telling } from './sim.js';
+import { create, step, offline, awayLimit, act, view, enrol, telling } from './sim.js';
 import { checkJob } from './contract.mjs';
-import { companySize, roster } from './jobs/index.js';
+import { companySize, roster } from './test-roster.mjs';
 import { report as novice, openingRuns,criticRun } from './newcomer.mjs';
 import { visit, play } from './page-bot.mjs';
 import { BEAT } from './econ.js';
@@ -47,7 +47,7 @@ function finite(object) {
 // No bot knows the targets, future prices or future income. Each half-minute
 // includes a short management decision. A new part alternates with old shows
 // and rehearsal practice from the call onwards. Carry unfinished takes over.
-export function run(name, days, omit = 0, trace = false, seed = 173, fixed = false, kitchen = false) {
+export function run(name, days, omit = 0, trace = false, seed = 173, fixed = false, kitchen = false, observe) {
   const [visits, length, q] = lineup[name];
   const s = create(seed),
     first = {},
@@ -75,6 +75,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     return a.type;
   };
   const record = () => {
+    observe?.(s);
     const point = { minute: active / 60, day: Math.floor(time / day) + 1 };
     for (let i = 1; i <= s.job; i++) unlock[i] ??= point;
     for (let i = 1; i <= s.completed; i++) signed[i] ??= point;
@@ -84,8 +85,9 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     if (s.completed >= 7) ended ??= active / 60;
   };
   const elapsed = (seconds) => {
-    offline(s, seconds);
+    offline(s, Math.min(seconds,awayLimit));
     time += seconds;
+    observe?.(s);
   };
   function manage(v) {
     if (kitchen && !first.wick && v.shop.wicks.max) {
@@ -249,7 +251,8 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       if (d < 7) week.push(events);
       lastVisit = s.job;
     }
-    elapsed((d + 1) * day - time);
+    if (name!=='a') elapsed((d + 1) * day - time);
+    else if (!d && days>1) elapsed(days*day-time);
     safe &&= finite(view(s));
     if (d === 6) {
       const f = view(s).forecasts.school;
@@ -453,6 +456,7 @@ async function report() {
   await import('./cue-check.mjs');
   await openingRuns();
   await criticRun();
+  await (await import('./house-budget.mjs')).houseBudget(run);
   await (await import('./guided-hand.mjs')).trainingCheck();
   const {disclosure}=await import('./disclosure.mjs');
   await disclosure(120,true);

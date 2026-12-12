@@ -1,7 +1,7 @@
 // Sample the displayed prompts, guide geometry and knock at 60 Hz. Do not
 // use a precomputed solution for any release or read the scored events.
 import assert from 'node:assert/strict';
-import {roster} from './jobs/index.js';
+import {roster} from './test-roster.mjs';
 import {wind} from './jobs/moon/lesson.js';
 import {words as B} from './jobs/bird/text.js';
 import {words as T} from './jobs/bite/text.js';

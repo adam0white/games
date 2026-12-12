@@ -6,6 +6,7 @@ import { act, create, offline, pay, restore, step, view } from './sim.js';
 import { BEAT, practice, rehearsal } from './econ.js';
 import { relative, run } from './bots.mjs';
 
+execFileSync(process.execPath, ['--experimental-vm-modules',fileURLToPath(new URL('./modules-check.mjs', import.meta.url))], { stdio: 'inherit' });
 let passed = 0;
 function test(name, fn) {
   fn();
@@ -173,7 +174,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.11.0');
+    assert.equal(bulk.version, '0.12.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -616,7 +617,7 @@ test('A bad hand can still see Nell. It cannot earn a passing take or a trick ba
   assert.equal(view(s).perSecond, 1);
   refuse(s, { trick: 1, band: 1 });
 });
-const { roster, companySize } = await import('./jobs/index.js');
+const { roster, companySize } = await import('./test-roster.mjs');
 for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
 {
   const a = await page(320, 568, null, '?look=b');
@@ -653,6 +654,7 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.equal(corrupted.state().scene.t, 0);
   console.log('PASS pointer capture, cancellation, look fallback, restart, reload and recovery');
 }
+await (await import('./house-budget.mjs')).houseBudget(run);
 await import('./unlock-check.mjs');
 await import('./round-check.mjs');
 await import('./timing-check.mjs');

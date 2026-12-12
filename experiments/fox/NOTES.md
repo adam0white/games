@@ -1,3 +1,99 @@
+# The Fox Ate the Moon · 0.12.0 · 2026-12-12
+
+Adam judges whether the theatre stays readable and whether a bigger bow merits another performance. The coordinator owns browser checks, the catalogue, Git and deployment. One GPT-6 builder changed the page, rules and tests. Two GPT-6 readers checked measurement and reset assumptions without editing. Sources were the coordinator’s fox/PLAN.md, the 0.12 brief, shots/house-0.11.0-oldsave.png, shots/host-save.json and the [picked trial](../intern-shadow/NOTES.md). No person played this revision here. The entries below this version describe their own releases.
+
+## What the player sees
+
+| Newcomer, seed 12 | House between performances |
+|---|---|
+| 5 minutes | Moon and Nell in the light. A price and funding ring sit below each available prop. The bottom button starts the show. |
+| 15 minutes | Moon and Bird on one thread. The stage in front is bright. Lamp, screen and seats have prices. A worthwhile reset can light one place in the wing. |
+| Tour | The door opens a venue choice. The next job is Bite. The bottom button says “Play the new part” once. |
+| 30 minutes | School started at 29:40. The player teaches Moon again. Lamp follows at 30:57. |
+| School onward | Five pupils in the first class. Place a pupil, teach the next part or play. A playbill marks a worthwhile opening. Call, Street, Answer, Towns and Night add little stages to the same thread. |
+
+The [floor plan](auditorium.js) reserves the header for the balance, rate after its introduction, save tick and settings. The play button keeps its position. A new job precedes seating pupils, a first promotion or new class, then performing. The lamp, screen and seats have transparent hit areas. Prices sit below the playing surface. A press takes space from the bottom for one anchored card. Tap outside to close. One button buys one, another buys all affordable copies when there is more than one. The lamp also controls automatic lights.
+
+To keep seven real targets, the illustrated Backstage thread is **one** button. Its small faces and roofs are a preview. Press it to reach individual 44 px targets. Press a face for the name, lesson, multiplier and comparison. The reels hold recordings and retakes. The brass star opens the trick. In Helpers, a ring shows skill. Tap a face and a place, or drag. Press a lit roof to switch the foreground. The rope, door, school window and playbill each open their own ticket. Only the highest ranked eligible place appears directly in the wing. Keep the others in Backstage. Prioritise first unlocks and advancing the company. Suppress a repeat when its forecast favours waiting. Break ties in order of school, opening, tour, bow. A temporary message shares one reserved space. A second tappable notice cannot compete with the glowing place.
+
+## House bounds
+
+[Budget test](house-budget.mjs) uses the actual closed house controls, labels and canvas text from the page harness across the three 45-minute hands. It projects each frame onto all three phone sizes. The three hands yielded 39,614 closed frames. [Two-hour walks](disclosure.mjs) independently sampled 36,037 newcomer frames and 40,942 strong frames with the same bounds. For every weekly decision it also builds the house for every reached foreground job with all props unlocked and the save tick present. Across the 45-minute runs and 232,277 weekly stage states it checked 192,273 distinct combinations. It checks touch rectangles, reserved label boxes and estimated text advances. It rejects an injected overlap between the tick and settings. The measurements below assume no device insets. [Browser inspection](layout.js) uses DOM ranges and hit testing. The coordinator still needs to run it for real glyphs, safe areas and WebKit.
+
+| Viewport | Max controls | Max words | Min type | Intersections / clips | Closed canvas | With card |
+|---|---:|---:|---:|---:|---:|---:|
+| 320×568 | 7 | 20 | 13 px | 0 / 0 | 444 px (78.2%) | 256 px |
+| 390×844 | 7 | 20 | 13 px | 0 / 0 | 720 px (85.3%) | 380 px |
+| 414×725 | 7 | 20 | 13 px | 0 / 0 | 601 px (82.9%) | 327 px |
+
+## Earnings and return
+
+[Shop branches](shop-check.mjs) compare each displayed percentage with the actual gain in helper rate and in the same paid take. The 40 prices below in 0.11 still apply to the kitchen before school. Light gives +10% / +10%, Screen +9% / +12%, Seats +8% / +14% (helper / take). After school and in older houses, equipment adds to the current total. The percentage changes with the rig and pupil assignments. The card names the paid take because production can also depend on the cheapest price.
+
+In the photographed configuration, seven lights and 1 / 2 / 2 pupils give equipment 1 + 0.45 × 5.2 × 1.28 = 3.9952. Increments of 0.2304, 1.092 and 1.56 give **+6%, +27%, +39%** after rounding on both measures. The old table described a different part of the game. The test buys all three alternatives separately. After-school bow conversion carries the old equipment amount once. Repeated multiplication had paid for the same equipment several times and eventually broke the original receipt tolerance.
+
+Keep fox:run:v1. I chose a 24-hour limit per absence because the plan gives no numeric limit. Apply it across loading and continuing, including automatic spending and resets. Count complete replays of the departure recording, including handoff and release. The return line reports tellings. The balance reflects what remains after orders. With the supplied 0.1.0 save at 414×725, one and five days both gave “While you were away Nell told it 2,831 times”, 17.2K on hand, 76.8/s and a +5 playbill. The resulting rig gave +1%, +6%, +9%. The saved orders changed the rig relative to the old picture. [Return tests](thread-check.mjs) also cover continuing after a long stay at the title. [Host tests](host-check.mjs) restore a pre-kitchen bow when a missing job returns.
+
+## What each reset does
+
+[Rules and forecasts](sim.js) retain learned work, takes, records, stars, licences and orders across resets. A new class changes the available jobs. Opening night affects one job. All three company resets spend the wallet and current gear, clear bow receipts and restart the bow clock. The first classroom price schedule lasts until the next company reset.
+
+| Place | Further cost | Reward and what stays |
+|---|---|---|
+| Curtain rope | From bow three before the first tour, a single award spends a quarter of unqualified tour receipts, at most 3,500. A double keeps them. An earned tour stays earned. | Applause and Bird on the first bow. Keep school receipts, bookings and pre-school price position. Carry gear value into applause before school and once as additive credit through bow six after school. |
+| Tour door | Clear applause, carried gear and tour receipts and clock. | Choose a venue. Gain bookings and access to Bite. Keep school receipts and pre-school price position. |
+| School window | Clear the same balances as touring, plus bookings, school receipts, school clock and the packed price position. | Add a permanent class with a specialty. The first five pupils unlock Lamp. First classroom purchases start at 2,200–4,800 and rise by ×1.38. |
+| Opening playbill | Restart one [rehearsal](econ.js) with initial stocks, zero points, level, beats, timers, live skill and peak. | Increase its record and opening count. Keep the wallet, all gear, best streak, cumulative work and every other rehearsal. The record boosts income. |
+
+The bow ticket simulates the actual reset and the next award separately. The first six bows immediately pay 72% of the old rate until new receipts pay for rebuilding. Performing shortens recovery. There is no time lock. The first two give at least 10% per applause up to three. From bow three the first three award sizes target +10%, +38% and +72% before tapering after six. A larger award preserves tour progress and needs fewer receipts to restore the rate. After six, post-school bows lose current gear. Their estimates assume buying cheap props and have no 90-second guarantee.
+
+| Single bows before touring | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Newcomer rate | 4.10→2.95 | 6.13→4.41 | 7.48→5.38 | 9.09→6.55 | 11.04→7.95 | 13.39→9.64 |
+| Strong rate | 4.59→3.31 | 6.22→4.48 | 8.33→6.00 | 10.20→7.34 | 12.43→8.95 | 15.12→10.89 |
+| Recovery, both hands | 45 s | 54 s | 78 s | 78 s | 78 s | 78 s |
+
+A double or better from three recovers in 52 s. These are controlled branches. The table below instead forks each page hand at its first actual reset. Recovery means matching the preceding echoes/s without another performance. Disable orders and buy the cheapest available prop each second except for bows. Stop measuring after 24 hours. This exposes a real cost to touring with a strong rig. A player can immediately work on the next part.
+
+| Page hand | Bow | Tour | School | Opening |
+|---|---|---|---|---|
+| Newcomer | 4.17→3.00, 45 s | 15.15→5.00, >24 h | 8.32→2.82, 8,837 s | 3.51→3.63, 0 s |
+| Strong | 5.04→3.63, 45 s | 21.09→6.32, >24 h | 9.97→3.73, 4,788 s | 7.63→8.11, 0 s |
+| Critic | 5.08→3.66, 45 s | 16.27→6.67, 2,496 s | 12.19→3.68, 2,924 s | 20.63→21.93, 0 s |
+
+## Progress against the brief
+
+[First 45 active minutes](newcomer.mjs), seed 12. Wait is the longest idle interval. Passed is the first passing Lamp take. Times are m:ss.
+
+| Hand | Copy | Wait | Bow | Bird | Tour | Bite | School | Lamp | Passed | Opening |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Newcomer | 3:11 | 15.3 s | 8:31 | 8:36 | 21:05 | 21:10 | 29:40 | 30:57 | 37:52 | 38:20 |
+| Strong | 2:20 | 8.5 s | 5:51 | 5:52 | 13:51 | 13:52 | 19:52 | 20:29 | 26:59 | 27:10 |
+| Critic | 2:38 | 11.3 s | 6:40 | 6:44 | 20:02 | 20:05 | 25:16 | 26:10 | 32:50 | 33:14 |
+
+The newcomer tours 55 seconds before the 22-minute target and reaches school inside 25–30 minutes. The critic previously saw those offers at 13:52 and 20:29. Strong still advances faster. Keep the opening, natural difficulty, early prices and 2,800 first bow. Raise tour receipts from 21,000 to 33,000. Require at least 48,000 for the first school, including at least 11,000 since the tour. Raise the following bow to 16,000 before school to avoid an immediate repeat. The extra work comes after Bird.
+
+[Six guided scripts](bots.mjs), seed 173. Day 7 shows job number, pupils and progress toward the next term. The ending column gives active minutes and calendar day. A is a single visit.
+
+| Script | Visits | Quality | Day 7 | First ending |
+|---|---|---:|---|---|
+| A | 1 × 30 once | .80 | 4 / 5 / +4 banked | — |
+| B | 2 × 5 daily | .80 | 6 / 11 / 14.37% | 138.5 on day 14 |
+| C | 3 × 10 daily | .80 | 7 / 12 / 0.50% | 243 on day 9 |
+| D | 1 × 15 daily | .80 | 6 / 11 / 35.66% | 183 on day 13 |
+| E | 3 × 10 daily | .60 | 6 / 11 / 34.45% | 350.5 on day 12 |
+| F | 3 × 10 daily | .95 | 7 / 12 / 52.55% | 171.5 on day 6 |
+
+C finishes seven minutes before the 250-minute target, unchanged from 0.11. Jobs 5–9 open on days 2, 4, 7, 14 and 65 against days 2, 3–4, 7, 14–35 and 45–120. Towns and Night each moved one day earlier. The weekly model makes decisions in 30-second blocks. Its Bite, school, Lamp and opening times are 15, 22.5, 22.5 and 23.5 minutes against 17, 27, 28 and 30. Use the actual page hands for first-session pacing.
+
+## Startup and checks
+
+[Startup](main.js) waits for one [lighting initialisation](cast/light3d.js) and the [job registry](jobs/index.js) before choosing a look. A rejected lighting import leaves 2D available. [Module check](modules-check.mjs) parses the static graph, all jobs and optional lighting with Node’s module parser. It rejects an injected top-level await and blocks the lighting chunk in a fresh process to verify 2D play. The WebKit failure’s cause remains unresolved.
+
+Run `node check.mjs`, `node bots.mjs` and `node page-bot.mjs` here. The opening’s gameplay thresholds stay unchanged. In [shop checks](shop-check.mjs), the old post-school requirement of immediate +9% and zero recovery contradicted the requested cost. Require an immediate drop, a positive recovery under 90 seconds and the existing +9% floor at two minutes. Tighten the previous 90/180-second bounds to under 90 for the first six. Keep the original receipt tolerance. [Frame tests](frame-check.mjs) require no hidden thumbnail work and retain the 600 frames per minute check while open. Page drivers now press through the visible controls. All three commands exited zero. This includes 26 rule checks, nine job contracts, the unchanged opening targets, two 120-minute disclosure runs, all six week scripts and all five page sizes. Stillness, a repeated gesture and a once-per-second primary press failed to finish. The module scan covered 104 modules. After the full runs I reran both two-hour walks with the extra bounds assertions, the shop checks with exact single and double recovery times, and the thread checks after stylesheet and markup cleanup. All passed. The headers match ../intern/_headers byte for byte. No browser, human play, device audio, repository-wide or deployment checks were performed here.
+
+---
+
 # The Fox Ate the Moon · 0.11.0 · 2026-12-12
 
 Adam decides whether buying, bowing, coaching Nell and reading the peck feel right. The coordinator owns browser checks, catalogue, Git, CI and deployment. One GPT-6 builder changed the game. Three GPT-6 readers audited economy, cues and house presentation without editing. Source pointers are the coordinator’s fox/PLAN.md, fox/reports/play10-opus.md, shots/opus10/ and the [picked trial](../intern-shadow/NOTES.md). The earlier sections describe their own versions. No human has played this revision here.

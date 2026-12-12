@@ -9,7 +9,7 @@ import { page, trace, turn } from './harness.mjs';
 import { words as W } from './text.js';
 import { act, step, view } from './sim.js';
 import * as moon from './jobs/moon/rules.js';
-import { roster, companySize, list } from './jobs/index.js';
+import { roster, companySize, list } from './test-roster.mjs';
 
 // Fork the current show. Cash and equipment can reset in either branch.
 // Compare gross receipts, with no credit for a future improvement in the take.
@@ -92,7 +92,7 @@ export function handFor(save, w, h, event, player) {
 }
 
 export async function play(w, h, verbose) {
-  const { get, click, event, frame, state, store, key } = await page(w, h);
+  const { get, click, event, frame, state, store, key, place } = await page(w, h);
   const stage = get('stage'),
     seen = [],
     times = {};
@@ -168,6 +168,7 @@ export async function play(w, h, verbose) {
   const tap = (id) => {
     log(id, get(id).textContent);
     click(id);
+    if (['wicks','cloth','seats'].includes(id)) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
   };
   function manage() {
     if (integrated && t < curtain) {
@@ -186,7 +187,7 @@ export async function play(w, h, verbose) {
       tap('trick');
       return;
     }
-    if (!auto && visible('auto')) {
+    if (!auto && get('wicks').dataset.automation==='yes') {
       tap('auto');
       auto = true;
       return;
@@ -230,10 +231,7 @@ export async function play(w, h, verbose) {
     if (schooled && visible('pupils')) {
       const child = get('pupils').children.find((el) => el.dataset.placed !== 'yes');
       if (child) {
-        const u = (((Number(child.textContent) % 3) + 0.5) * w) / 3;
-        event('down', w / 2, child, 0.77 * h);
-        event('move', u, child, 0.44 * h);
-        event('up', u, child, 0.44 * h);
+        place(child);
         return;
       }
       if (!opened && ready('open')) {

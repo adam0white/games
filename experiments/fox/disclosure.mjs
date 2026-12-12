@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {page as reload,watch} from './harness.mjs';
 import {key} from './storage.js';
 import {observeLoad,readPage} from './attention.mjs';
+import {budget} from './house-budget.mjs';
 import {newcomer,strong} from './newcomer.mjs';
 import {cards,motions} from './unlock.js';
 import {gifts} from './sim.js';
@@ -39,6 +40,7 @@ function early(buttons,known) { return buttons.filter(id=>controls[id]&&!known.h
 const baseline=[[16,34],[65,100],[17,45],[17,45],[58,101],[68,125],[57,98],[17,45],[58,103],[58,123]];
 const stamp=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 export async function disclosure(minutes=120, fast=false) {
+  const house=budget();
   const {measure,maxima}=observeLoad(), seen={}, samples={}, errors={}, echoes=[], strips={};
   let t=0, run, last, solo=true, first=false, hired, share, active='', previousRest=0, previousClick=-1;
   const known=new Set(), turns=[], guests=[], starts=[];
@@ -75,6 +77,7 @@ export async function disclosure(minutes=120, fast=false) {
     }
     const d=get('stage').dataset, met=d.met.split(' ').filter(Boolean), now=stamp(t);
     const page=measure(get,labels);
+    house.page(get,labels,page);
     for (const id of met) if(id!=='bought' && !known.has(id)) {
       assert.ok(cards[id]);
       if (id.startsWith('face')) guests.push(id);
@@ -225,6 +228,7 @@ export async function disclosure(minutes=120, fast=false) {
   for(let i=1;i<forced.length;i++) assert.ok(forced[i][0]-forced[i-1][0]>=3600,JSON.stringify(forced));
   assert.deepEqual(errors,{});
   if(minutes>=120) assert.ok(t>=432000 && share>0 && share<1);
+  if(minutes>=120) house.reportWalk(fast?'Strong':'Newcomer');
   console.log('PASS disclosure through',minutes,'minutes at 60 Hz');
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) await disclosure(Number(process.argv[2])||120, process.argv.includes('--fast'));

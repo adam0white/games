@@ -164,7 +164,7 @@ export async function page(width, height, raw, search = '') {
       next = fn;
     },
   });
-  await import('./main.js?test=' + ++serial);
+  await (await import('./main.js?test=' + ++serial)).ready;
   const state = () => {
     idle();
     return library().load(JSON.parse(store.get(key)), k => JSON.parse(store.get(k) ?? 'null'));
@@ -196,16 +196,59 @@ export async function page(width, height, raw, search = '') {
       })
     );
   };
-  const click = (id) => {
+  const prices=['wicks','cloth','seats'];
+  document.elementFromPoint=(x,y)=>{
+    const id=prices.find(k=>{
+      const rect=n=>parseFloat(get(k).style['--floor-'+n]);
+      return !get(k).hidden && x>=rect('x') && x<rect('x')+rect('w') && y>=rect('y') && y<rect('y')+rect('h');
+    });
+    return id && {closest:()=>({id})};
+  };
+  const press = (id) => {
     const el = get(id);
     assert.ok(!el.hidden && !el.disabled, id);
     el.fire('click');
     idle();
   };
+  // Traverse real controls, including their containing rooms. A bot may
+  // name a destination, but must use the same path as a player.
+  const click = id=>{
+    if(!get('house').hidden && get('paper').hidden && get('inspection').hidden) {
+      const via={company:'nell',recordings:'spools',starlight:'brass',bench:'classroom'};
+      const room=['aside','archive','stretch','keepWay','showWay'].includes(id)?'company':
+        ['retake','challenge','tape'].includes(id)?'recordings':id==='trick'?'starlight':
+        ['earlier','later'].includes(id)?'bench':
+        ['nell','brass','spools','classroom','mapKey','perform','encore','tour','school','open',
+         'moon','bird','bite','lamp','call','street','answer','towns','night'].includes(id)?'backstage':null;
+      if(id==='auto' && get('auto').hidden) press('wicks');
+      if(room && get(room).hidden) {
+        if(!get('rooms').hidden && get('backstage').hidden) press('dismiss');
+        if(!get('pocket').hidden) press('shutShop');
+        if(!get('landing').hidden){
+          if (get('playNext').dataset.target===id) return press('playNext');
+          if (!get('landmark').hidden && get('landmark').dataset.place===id) return press('landmark');
+          press('troupe');
+        }
+        if(via[room]) press(via[room]);
+        assert.ok(!get('rooms').hidden && !get(room).hidden,'access '+id);
+      }
+    }
+    press(id);
+  };
+  const place = child=>{
+    if(get('bench').hidden) click('classroom');
+    assert.ok(!get('bench').hidden && !child.hidden);
+    const target=get(prices[+child.dataset.index%3]);
+    const rect=n=>parseFloat(target.style['--floor-'+n]);
+    const x=rect('x')+rect('w')/2,y=rect('y')+rect('h')-22;
+    event('down',width/2,child,height*.8);
+    event('move',x,child,y);
+    event('up',x,child,y);
+  };
   labels=[];
   next(clock);
   observer?.(get,labels,store.get(key));
-  return { idle, get, event, frame, frames, state, store, click, key };
+  return { idle, get, event, frame, frames, state, store, click, press, place, key };
 }
 
 // Locate the cut paper moon by its unblurred sprite bounds. Read the

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {roster} from './jobs/index.js';
+import {roster} from './test-roster.mjs';
 import {quality} from './take.js';
 import {player as fly} from './jobs/bird/players.js';
 import {player as catchMoon} from './jobs/bite/hands.js';

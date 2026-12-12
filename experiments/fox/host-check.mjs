@@ -7,7 +7,7 @@ import { words as W } from './text.js';
 import * as moon from './jobs/moon/rules.js';
 import { radius } from './jobs/moon/theatre.js';
 import { act, create, step, view } from './sim.js';
-import { loadJobs, roster } from './jobs/index.js';
+import { loadJobs, roster } from './test-roster.mjs';
 import { compare } from './page-bot.mjs';
 
 const desktop = [1222, 883];
@@ -265,7 +265,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.11.0');
+  assert.equal(after.company.version, '0.12.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -286,7 +286,7 @@ const save = () => ({ run, at: Date.now() });
     if (id==='nell') {
       p.click(id);
       assert.equal(p.get('story').textContent, expected);
-    } else assert.ok(p.get(id).hidden, 'No future props or empty reels');
+    } else assert.ok(!p.get(id) || p.get(id).hidden, 'No future props or empty reels');
   }
   const old = structuredClone(save());
   old.run.unlocked.push('forecast');
@@ -320,18 +320,18 @@ step(company, 200);
 {
   const p = await begin(desktop, save());
   assert.equal(p.get('wicks').dataset.ready, 'yes');
-  assert.ok(p.get('wicks').dataset.caption.includes('300'));
+  assert.ok(p.get('wicks').getAttribute('aria-label').includes('300'));
   assert.match(p.get('aside').textContent, /Moon ×[0-9.]+ echoes/);
   const before = view(p.state().run.company).perSecond;
-  p.click('wicks');
+  p.click('wicks');p.click('lightWick');
   assert.ok(view(p.state().run.company).perSecond > before);
   assert.ok(p.get('story').textContent.includes(W.effect.wicks));
   p.click('seats');
   assert.equal(p.get('seats').dataset.selected, 'yes');
   assert.equal(p.get('seats').dataset.ready, '');
   assert.equal(p.state().run.company.gear.seats, 0);
-  assert.ok(p.get('seats').dataset.caption.includes('1080'));
-  assert.ok(['wicks', 'cloth', 'seats'].every((id) => !p.get(id).textContent));
+  assert.ok(p.get('seats').getAttribute('aria-label').includes('1080'));
+  assert.ok(['wickPrice','clothPrice','seatPrice'].every(id=>/^\S+$/.test(p.get(id).textContent)));
   console.log('PASS candle, price tags, purchase effect, selected bench and quality multiplier');
 }
 step(company, 3100);
@@ -428,7 +428,7 @@ try {
   const during = trace(p.frame);
   p.frames(100);
   assert.ok(count(during, 'rotate') > count(trace(p.frame), 'rotate'));
-  assert.ok(p.get('bird').hidden && p.get('jaw').hidden);
+  assert.ok(p.get('bird').hidden && !p.get('jaw'));
   assert.ok(!p.get('story').textContent.includes(W.dark.bird));
   assert.equal(p.state().run.job, 1);
   console.log('PASS Now / Next, applause, bow scene, missing job stays hidden');
@@ -441,6 +441,7 @@ try {
   for (const [n, job] of loaded) roster.set(n, job);
   assert.equal(roster.size, 2);
   const q = await begin(desktop, p.state());
+  assert.equal(q.state().run.company.encores,1,'legacy bow survives job restoration');
   q.click('bird'); through(q);
   const drag = (p) => {
     p.frame();
