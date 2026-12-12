@@ -338,7 +338,7 @@ for (const run of [company(1), company(2), company(3)]) {
   for (const side of W.resetInfo[target]) assert.ok(side.split(' ').length <= 6);
   const p = await load(run, phone, { at: Date.now() - 120000 });
   const line = p.get('since').textContent;
-  assert.match(line, /^While you were away Nell told it [0-9,]+ times?$/);
+  assert.match(line, /^While you were away Nell told it [0-9,]+ times?\nEarned .*Auto spent .*Net /);
   if(run.job===1) assert.ok(!p.get('earlyReturn').hidden && p.get('thread').hidden);
   else assert.ok(!p.get('since').hidden && !p.get('thread').hidden);
   through(p); p.click('begin'); through(p);
@@ -396,7 +396,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected, 127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.12.0');
+    assert.equal(resumed.company.version, '0.13.0');
   } finally {
     Date.now = clock;
   }
@@ -425,7 +425,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
       Date.now=()=>departure+8*86400000;
       const p=await load(run,[w,h],{at:departure});
       const count=Math.floor(awayLimit*60/period).toLocaleString('en');
-      assert.equal(p.get('since').textContent,W.retold(count));
+      assert.equal(p.get('since').textContent.split('\n')[0],W.retold(count));
       Date.now=()=>departure+9*86400000;
       p.press('begin');through(p);
       const s=p.state().run.company;
@@ -447,7 +447,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
         const after=p.state().run.company;
         assert.equal(before.echoes-after.echoes,view(before).shop[k].price);
         const delta=Math.round(100*(view(after).perSecond/view(before).perSecond-1));
-        assert.equal(price,W.gains(delta,delta));
+        assert.ok(price.includes('Company ') && price.includes('Same telling ') && price.includes('+'+Number((100*view(before).shop[k].gain).toFixed(2))+'%'));
       }
     }
   } finally {Date.now=clock;}

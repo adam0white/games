@@ -260,7 +260,7 @@ export function origins(c, w, h, g, reduced, age, labels) {
     c.fillStyle = '#ffdb8e';
     c.fillRect(x - r / 2 + 2, y, r - 4, r * 0.42);
     draw(c, { x: x - r / 2 + 2, y, w: r - 4, h: r * 0.42 }, views[i], cast);
-    label(c, labels[i], x, y + r * 0.42 + 9, 12, cream, r - 5);
+    label(c, labels[i], x, y + r * 0.42 + 9, 13, cream, r - 5);
     const toX = w * g.lead.x,
       toY = h * g.lead.y;
     const offset = [sway, flightPose.x * 3, jaw.x + crew.side][i] * r * 0.27;

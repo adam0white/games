@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkJob } from '../../contract.mjs';
+import { init } from '../../cast/light3d.js';
 import { Element, environment, trace } from '../../harness.mjs';
 import { summary, validate } from '../../take.js';
 import * as moon from '../moon/rules.js';
@@ -51,8 +52,8 @@ const expert = play(bots.careful);
   assert.notEqual(onTime.view().feedback?.word, 'early');
   assert.equal(early.view().feedback?.word, 'early');
 }
-assert.equal(expert.hits, 30);
-assert.equal(expert.seconds, 180);
+assert.equal(expert.hits, 12);
+assert.equal(expert.seconds, 72);
 assert.ok(play(bots.slowRetry).score > play(bots.slow600).score);
 assert.equal(play(bots.slow600).tip, 'late');
 for (const mode of ['learn', 'take', 'trick', 'production']) {
@@ -252,6 +253,7 @@ const sizes = [
   [1280, 720],
   [1222, 883],
 ];
+await init();
 function testRenderer() {
   return {
     debug: {},

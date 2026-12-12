@@ -20,7 +20,7 @@ export function hand(delay, noise, diamond = false, w = 414, h = 670) {
     if (t < 0 || t > 24) return {};
     const x = Math.round(v.x * w + noise * Math.sin(9.7 * g.i + t * 0.1));
     const y = Math.round(
-      (v.y + (stroke * t) / 24) * h + (14 * t) / 24 + noise * Math.cos(7.3 * g.i + t * 0.08)
+      (v.y + (g.f.depth * t) / 24) * h + (14 * t) / 24 + noise * Math.cos(7.3 * g.i + t * 0.08)
     );
     return { x: x / w, y: y / h, down: true };
   };
@@ -39,7 +39,7 @@ export function playAt({ offset = 0, span = 23, aim = 0, strategy = 'safe' } = {
     const frames = fast ? 10 : value(span);
     const drill = g.phase === 'learn' || g.phase === 'reminder';
     const t = (drill ? (g.practice % 135) - 55 : g.t + 1 - f.at) - value(offset);
-    return t < -frames || t > 2 ? {} : { x: f.x + value(aim), y: f.y + (stroke * t) / frames, down: true };
+    return t < -frames || t > 2 ? {} : { x: f.x + value(aim), y: f.y + (f.depth * t) / frames, down: true };
   };
 }
 const clean = playAt();

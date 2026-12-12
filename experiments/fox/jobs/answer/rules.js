@@ -37,7 +37,7 @@ function check({ mode, set, seed, pace, air }) {
     !uint(set?.n) ||
     !set.n ||
     !['kitchen', 'loft', 'square'].includes(set.venue) ||
-    !same(set, scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null)) ||
+    !same(set, {...scoredSet(sets(seed,set.n,set.venue),set.timed===true?mode:null),...(mode==='take' && set.varied ? {varied:true}:{})}) ||
     !['standard', 'gentler'].includes(pace) ||
     !Array.isArray(air?.knocks) ||
     air.knocks.length !== 4 ||
@@ -83,7 +83,7 @@ export const reads = (g) => (g.phase === 'end' ? [] : W.sources);
 // The player still has to choose the start of the stroke and lift.
 export function primary(g, age = 0) {
   if (!g.f) return { x: 0.5, y: 0.5 };
-  return { x: g.f.x, y: g.f.y - stroke + stroke * clamp(age / 23, 0, 1.24) };
+  return { x: g.f.x, y: g.f.y - g.f.depth + g.f.depth * clamp(age / 23, 0, 1.24) };
 }
 
 function run(options, copy = false) {
@@ -143,7 +143,7 @@ function run(options, copy = false) {
     return { landed: g.hits / n, timing: history.reduce((s, c) => s + c.accuracy, 0) / n };
   };
   function qualifies(p) {
-    if (learn) return g.i === g.count;
+    if (learn) return g.i === g.count && quality(p)>0;
     if (prod) return !g.lost && g.i > 0 && g.i % 8 === 0 && g.hits === g.i && quality(p) >= 0.55;
     if (trick) return g.hits === g.count && quality(p) >= 0.7;
     return (
@@ -247,7 +247,7 @@ function run(options, copy = false) {
       d.start = g.tickCount;
     }
     if (y - d.y0 < 0.012 && !d.sent) d.start = g.tickCount;
-    if ((!d.sent || d.expired) && d.y < mark.y && y >= mark.y && mark.y - d.y0 >= 0.105 - 1e-8) {
+    if ((!d.sent || d.expired) && d.y < mark.y && y >= mark.y && mark.y - d.y0 >= mark.depth/2 - 1e-8) {
       const u = (mark.y - d.y) / (y - d.y);
       const cross = round(d.x + u * (x - d.x));
       const error = round(g.t - 1 + u - mark.at);
@@ -579,6 +579,7 @@ export function create({
   checkpoint,
 } = {}) {
   set = scoredSet(set ?? sets(seed, 1), mode);
+  if(mode==='take' && (!checkpoint || checkpoint.set?.varied)) set={...set,varied:true};
   const sim = run({ mode, seed, set, pace, used, air: checkpoint?.air ?? sources(inherit) });
   if (checkpoint) sim.restore(checkpoint);
   return sim.api;
@@ -614,7 +615,7 @@ export function unpack(t) {
 }
 export function replay(t, changed = t.set.spec, { motor, original = false, inherit } = {}) {
   const { opts, history } = source(t);
-  const set = original ? opts.set : changed;
+  const set = original ? opts.set : opts.set.varied?{...changed,varied:true}:changed;
   const air = original || !inherit ? opts.air : sources(inherit, opts.air);
   const { api, drive, scheduled } = run({ ...opts, seed: set.seed, set, air }, true);
   // Map the original phrase to the new seats. Then play the interpolated

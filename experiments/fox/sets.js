@@ -23,5 +23,7 @@ export function runSet(job,sim) {
       saved={seconds:r.seconds,creditedSeconds:[2,5].includes(job) ? r.creditedSeconds : r.seconds,
         banked:g.work,streak:r.streak}; }
   };
-  return {...sim,step,rest:()=>saved};
+  // Keep the page counter consistent with the actual auto-bank boundary.
+  const view=()=>job===2?{...sim.view(),count:groups[job][0]*groups[job][1]}:sim.view();
+  return {...sim,step,view,rest:()=>saved};
 }

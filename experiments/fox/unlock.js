@@ -47,8 +47,8 @@ export function waiting(run,v,installed,simple) {
     ['cloth',has('bought') && v.shop.cloth.max],
     ['seats',has('cloth') && v.shop.seats.max],
     ['factor',!simple && has('flow') && run.shows && job.attempts>1],
-    ['reels',has('factor') && job.takes.length>1],
-    ['compare',has('reels') && job.takes.length>1 && run.shows>1],
+    ['reels',v.jobs.some(j=>j.takes.length>1)],
+    ['compare',has('reels') && v.jobs.some(j=>j.takes.length>1)],
 
   ].filter(([id,ready])=>ready && !has(id)).map(([id])=>id);
 }

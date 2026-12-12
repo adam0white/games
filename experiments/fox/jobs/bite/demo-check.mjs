@@ -131,7 +131,7 @@ for (const width of [320, 1222]) {
   select('take');
   // Early lifts earn no points. They still give the player a recording
   // and a result card. Retry must not erase the previous recording.
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 15; i++) {
     down('Enter');
     tick(10);
     up('Enter');

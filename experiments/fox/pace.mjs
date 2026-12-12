@@ -1,0 +1,244 @@
+// node pace.mjs --check | --write | --csv [--policy=active,teacher
+//   --seeds=173,121 --quality=.8 --visits=3x10 --controls=wicks,encore,tour
+//   --tuning=candidate --days=250]. CSV goes to stdout, diagnostics to stderr.
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {run} from './bots.mjs';
+import {VERSION,create,step,act,enrol,telling,rate,pay,purchaseQuote,view,offline} from './sim.js';
+import {words as W} from './text.js';
+
+const args=process.argv.slice(2);
+const flags=Object.fromEntries(args.filter(s=>s.includes('=')).map(s=>s.slice(2).split('=')));
+const fast=args.includes('--check'), write=args.includes('--write'), csv=args.includes('--csv')||!fast&&!write;
+const revision=flags.tuning??VERSION;
+const seats=['wicks','cloth','seats'], controls=flags.controls?.split(',')??[...seats,'tour','encore'];
+const seeds=(flags.seeds??'173').split(',').map(Number);
+const visits=(flags.visits??'3x10').split('x').map(Number);
+assert.ok(visits.length===2 && visits.every(n=>Number.isInteger(n)&&n>=1) && visits[0]*visits[1]<=1440);
+assert.ok(seeds.every(Number.isSafeInteger));
+const quality={newcomer:.73,strong:.90,clumsy:.6};
+// Archived observations, never re-simulate an old rule set using today's rules.
+// 0.12 consult table, supplemented by the pre-change hand sweep.
+const baseline={
+  stock:[6,15,22.5,243,9],active:[6,15,22.5,563,19],teacher:[6.5,15.5,22.5,538.5,18],
+  buyer:[6,15,22.5,388.5,13],early:[6,15,22.5,588.5,20],late:[9,18,26.5,553,19],
+  grinder:[6,11,17.5,499,17],newcomer:[6,15,22.5,544,19],strong:[5.5,12.5,25,341.5,12],
+  clumsy:[6.5,15.5,22.5,632,22],idle:['—','—','—','—','—']
+};
+const aliases={'active-performer':'active','early-bower':'early','late-bower':'late','trick-grinder':'grinder','idle-only':'idle'};
+const policies=flags.policy?.split(',').map(id=>aliases[id]??id)??Object.keys(baseline);
+const names=['moon','bird','bite','lamp','call','street','answer','towns','night'];
+const print=(...cells)=>{if(csv)console.log(cells.map(c=>String(c??'').replaceAll('"','""')).map(c=>'"'+c+'"').join(','));};
+print('tuning','policy','seed','quality','visits','controls','active_min','day','elapsed_s','event','job','rate','log10_rate','live_echoes','bought','price','pre_reset_rate','recovery_s','gap_s','payout_ratio','flag','unit_multiplier');
+const logs=[], summary=[], levels=[], jobs=[], fails=[], tested=new Set();
+const no=(reason)=>fails.push(reason);
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,b),a+' vs '+b);
+const actual=s=>[rate(s),pay(s,'take',25,.8)];
+// Branch through the public buy action. Check the player-visible, rounded
+// percentage independently for one level and the entire available wallet.
+function audit(s) {
+  if (!s.jobs[0].student) return;
+  for (const k of seats) auditLevel(s,k);
+}
+function auditLevel(s,k) {
+    const key=[k,s.gear[k],s.schools>0,s.tours>0,s.classRig??0,s.places[k]??0].join('/');
+    if(tested.has(key))return;
+    // Max and auto can cross several rungs between observations.
+    if(s.gear[k]>0) auditLevel({...s,gear:{...s.gear,[k]:s.gear[k]-1}},k);
+    tested.add(key);
+    const before=actual(s);
+    for (const count of [1,'max']) {
+      const copy=structuredClone(s);
+      const first=view(copy).shop[k].price;
+      const next=view({...copy,gear:{...copy.gear,[k]:copy.gear[k]+1}}).shop[k].price;
+      copy.echoes=Math.max(copy.echoes,Math.ceil(first+(count==='max'?next:0)));
+      const quote=purchaseQuote(copy,k,count);
+      const cash=copy.echoes;
+      assert.equal(act(copy,{type:'buy',item:k,count}),!!quote);
+      assert.ok(quote && quote.n>=(count==='max'?2:1));
+      near(copy.echoes,Math.max(0,cash-quote.cost));
+      assert.equal(copy.gear[k]-s.gear[k],quote.n);
+      const lines=W.quoteRows(quote.rows,true).split('\n');
+      actual(copy).forEach((x,i)=>{
+        const change=x/before[i]-1;
+        near(quote.rows[i].from,before[i]);near(quote.rows[i].to,x);
+        near(quote.rows[i].delta,x-before[i]);near(quote.rows[i].gain,change);
+        assert.equal(Number(lines[i].match(/\+([\d.]+)%$/)[1]),Number((100*change).toFixed(2)));
+      });
+    }
+}
+const logR=s=>rate(s)?Math.log10(rate(s)).toFixed(3):'';
+const mile=(m,d)=>m!=null?m+' / '+d:'—';
+function measure(seed,route) {
+  assert.ok(Object.hasOwn(baseline,route));
+  const q=+(flags.quality??quality[route]??.8);
+  assert.ok(q>0 && q<=1);
+  const id=route+(seeds.length>1?' '+seed:'');
+  const prefix=[revision,route,seed,q,visits.join('x'),controls.join('+')];
+  let before=0,active=0,time=0,work=0,live=0,bought=0,gaps=0,losses=0,falls=0,flagCount=0,maxPair=1;
+  const past=new Map(),pending=[],recovered=[],points={},samples=[5,10,20,30,60,120,180,240];
+  let finished=false;
+  const emit=(s,event,info={})=>{
+    const t=info.time??time;
+    print(...prefix,(info.a??active)/60,Math.floor(t/86400)+1,t,event,info.job??s.job,
+      rate(s),logR(s),info.live,info.item,info.price,info.from,info.recovery,info.gap,info.ratio,info.flag,info.multiple);
+  };
+  if(route==='idle'){
+    const s=create(seed);s.kitchen=true;
+    for(let d=0;d<14;d++){offline(s,86400);time+=86400;emit(s,'absence',{gap:86400});}
+    assert.equal(s.lifetime,0);assert.equal(s.completed,0);
+    summary.push([id,...baseline.idle,...baseline.idle]);return;
+  }
+  function reset(s,kind,from,job,t,auto) {
+    const drop=rate(s)<from;
+    if(drop)pending.push({from,t,kind});
+    if(!finished && drop){losses++;falls=Math.max(falls,1-rate(s)/from);}
+    emit(s,(auto?'auto ':'')+kind,{from,time:t,job,recovery:drop?'':0});
+    if(kind==='tour'){
+      for(const k of seats) {
+        const branch=structuredClone(s);branch.echoes=1e8;
+        for(let i=0;i<3;i++){
+          assert.ok(view(branch).shop[k].price<=90*rate(branch),'unaffordable after tour');
+          assert.ok(act(branch,{type:'buy',item:k}));
+        }
+      }
+    }
+  }
+  const observe=(s,a,t,away)=>{
+    const elapsed=t-time;
+    time=t;active=a;work=s.work;
+    if(away && elapsed)emit(s,'absence',{gap:elapsed});
+    if (!away) {
+      for(const m of samples)if(a===60*m)points[m]=logR(s)||'—';
+      if(!fast)emit(s,'sample');
+    }
+    for(let i=pending.length-1;i>=0;i--)if(rate(s)>=pending[i].from){
+      const [p]=pending.splice(i,1);
+      if(!finished)recovered.push(t-p.t);
+      emit(s,'recovered '+p.kind,{from:p.from,recovery:t-p.t});
+    }
+    audit(s);
+    if(!finished && s.completed>=7){finished=true;points.end=logR(s);}
+  };
+  const policy={route,schedule:[...visits,q],controls,stop:fast,
+    gap(a,t,n){if(n>8){if(!finished)gaps++;print(...prefix,a/60,1+Math.floor(t/86400),t,'free slot','','','','','','','','',n);}},
+    purchase(k,n,price,s){auditLevel(s,k);emit(s,'auto purchase',{time:time+s.work-work,item:k+' '+n,price});},
+    reset(s,kind,from,job){reset(s,kind,from,job,time+s.work-work,true);},
+    before(a,s){before=rate(s);if(a.type==='license'){
+      assert.ok(controls.includes(a.item)&&s.stars>=view(s).licenses[a.item]);
+      assert.ok(seats.includes(a.item)?s.bands.some(Boolean):s.tours && s.completed>=3);
+    }},
+    action(a,s,bonus,at,t){
+      active=at;time=t;work=s.work;
+      const kind=a.type??(a.trick?'medal':'learn');
+      if(['encore','tour','school','open'].includes(kind))reset(s,kind,before,a.job,t,false);
+      else if(kind==='production' && bonus>0){
+        const duration=Math.min(a.creditedSeconds??a.seconds,300);
+        const unit=bonus/(a.openingRate*duration);
+        const key=[a.job,duration,a.streak,a.banked.toFixed(4)].join('/');
+        const last=past.get(key);
+        const ratio=last?Math.max(bonus/last.min,last.max/bonus):1;
+        const flag=ratio>2?'raw >2x':'';
+        if(!finished){maxPair=Math.max(maxPair,ratio);if(flag)flagCount++;}
+        // A changed company can legitimately double the rate. Same work
+        // must stay predictable once that quoted rate is factored out.
+        if(last && Math.max(unit/last.minUnit,last.maxUnit/unit)>2)no(id+' unexplained payout '+key);
+        past.set(key,{min:Math.min(bonus,last?.min??bonus),max:Math.max(bonus,last?.max??bonus),
+          minUnit:Math.min(unit,last?.minUnit??unit),maxUnit:Math.max(unit,last?.maxUnit??unit)});
+        emit(s,kind,{live:bonus,job:a.job,ratio,flag,multiple:unit});
+      } else emit(s,kind,{live:bonus||'',job:a.job??a.trick,item:a.item,price:a.type==='buy'?policy.wallet-s.echoes:''});
+      if(!finished)live+=bonus;
+    }};
+  const pre=policy.before;
+  policy.before=(a,s)=>{policy.wallet=s.echoes;pre(a,s);};
+  const r=run('c',+(flags.days??(fast?28:250)),0,false,seed,false,true,(s,a,t,away)=>{
+    if(!finished)bought=Object.values(s.purchases??{}).reduce((sum,x)=>sum+x,0);
+    observe(s,a,t,away);
+  },policy);
+  const {first:f,unlock:u,signed,ended}=r;
+  const d=signed[7]?.day;
+  const after=[f.bird,f.bite,f.school,ended??'—',d??'—'];
+  summary.push([id,...baseline[route],...after]);
+  logs.push([id,...samples.map(m=>points[m]??'—'),points.end??'—',Math.round(live),bought,losses,
+    (100*falls).toFixed(2)+'%',recovered.sort((a,b)=>a-b)[Math.floor(recovered.length/2)]??'—',gaps,flagCount,maxPair.toFixed(1)]);
+  jobs.push([id,...names.map((_,i)=>mile(u[i+1]?.minute,u[i+1]?.day)),mile(ended,d)]);
+  for (const [i,n] of names.entries())if(u[i+1])print(...prefix,u[i+1].minute,u[i+1].day,'','unlock '+n,i+1);
+  for(const [k,m] of Object.entries(f))print(...prefix,m,Math.max(1,Math.ceil(m/(visits[0]*visits[1]))),'','first '+k);
+  if(ended)print(...prefix,ended,d,'','ending',7);
+  if(!r.safe)no(id+' nonfinite');
+  if(route!=='grinder'){
+    if(!(ended>=240 && ended<=480 && d>=7 && d<=14))no(id+' ending '+ended+' day '+d);
+    if(!(f.bird>=4.8 && f.bird<=11.2 && f.bite>=10.2 && f.bite<=23.8 && f.school>=16.2 && f.school<=30))no(id+' opening '+after);
+    if(route==='stock'){
+      const goals={knock:1,counter:2,wick:2,copy:3,forecast:7,bird:8,stars:12,auto:13,bite:17,order:24,school:27,lamp:28,opening:30};
+      let prev=0;
+      for(const [k,goal] of Object.entries(goals)){
+        if(!(f[k]>=prev && f[k]<=30 && Math.abs(f[k]-goal)<=.4*goal)) no(id+' first 30 minutes '+k+' '+f[k]);
+        prev=f[k];
+      }
+    }
+    levels.push(ended);
+  }
+}
+for (const seed of seeds)for (const route of policies)measure(seed,route);
+if(levels.length && Math.max(...levels)>1.6*Math.min(...levels))no('route spread over 1.6');
+const idle=create(173);idle.kitchen=true;
+for(let i=0;i<6;i++)telling(idle);
+act(idle,{job:1,parts:[.73,.73,.73],style:[0]});enrol(idle.jobs[0]);
+let wait=0;
+while(!view(idle).forecasts.encore.canReset && wait<86400){step(idle,1);wait++;}
+assert.ok(wait<86400);
+const table=(headers,rows)=>[headers,headers.map(()=> '---'),...rows].map(r=>'| '+r.join(' | ')+' |').join('\n');
+const routeTable=table(['Policy','Old bow','Tour','School','End','Day','Bow','Tour','School','End','Day'],summary);
+if(!csv)console.log(routeTable);
+console.error('Nell alone to bow '+wait+'s. Verified '+tested.size+' distinct prop levels and contexts.');
+if(write){
+  const doc=new URL('./NOTES.md',import.meta.url);
+  const token='<!-- pace:start -->', end='<!-- pace:end -->';
+  const old=readFileSync(doc,'utf8');
+  const generated=[token,'## Measured routes · '+revision,
+    'Seed '+seeds.join(', ')+'. '+visits.join(' × ')+' minutes daily. Minutes count active play. The second block is the current build. Each job is shown as minute / day. The ending is signing Answer. An em dash means unreached.',
+    routeTable, '### Prices for the next six purchases',priceTable(), '### Production · sim.js, econ.js and take.js',
+    equation(),
+    '### log₁₀(company echoes/s) by active minute',
+    table(['Route',5,10,20,30,60,120,180,240,'End','Live','Levels','Drops','Largest','Median back (s)','Free slots','>2×','Max pair'],logs),
+    'Totals through Answer. Live counts paid work. Levels count manual and automatic purchases. Recovery is elapsed time to the next observed rate at or above each pre-reset rate, including absences. Medians exclude unrecovered drops. Free slots are unallocated 30-second planning intervals over eight seconds, distinct from page input gaps. CSV marks absences separately. Each show is compared with all earlier shows with identical job, seconds, streak and banked work. Counts are flagged shows. Raw changes over 2× are flagged even when the advertised company rate changed. Changes over 2× per quoted live second fail.',
+    '### First available job',table(['Route',...names,'End'],jobs),
+    'Waiting after Nell takes over at .73, six echoes and no gear qualifies for a bow in '+wait+' seconds. Without the first hand the rate stays zero.',end].join('\n\n');
+  writeFileSync(doc,old.includes(token)?old.slice(0,old.indexOf(token))+generated+old.slice(old.indexOf(end)+end.length):generated+'\n\n'+old);
+}
+if(fails.length){console.error(fails);process.exitCode=1;}
+else console.error('PASS pace, applied deltas, permitted purchases and live payouts');
+function priceTable(){
+  const rows=[];
+  function record(name,s){
+    rows.push([name,...seats.map(k=>{
+      const c=structuredClone(s);
+      return Array.from({length:6},(_,n)=>{
+        c.gear[k]=n;
+        return Math.ceil(view(c).shop[k].price);
+      }).join(' · ');
+    })]);
+  }
+  const s=structuredClone(idle);
+  record('First show',s);
+  for (const [index,type] of ['encore','tour','school','encore'].entries()){
+    if(index===1 || index===2){
+      const job=index+1;
+      assert.ok(act(s,{job,parts:[.73,.73],style:[0]}));
+      enrol(s.jobs[index]);
+    }
+    s[type].gross=Math.max(s[type].gross,view(s).forecasts[type].next.amount+1);
+    assert.ok(act(s,{type}));
+    record(['Bow','Tour','First school','Later bow'][index],s);
+  }
+  return table(['After','Light','Screen','Seats'],rows);
+}
+function equation(){
+  return [
+    'Let S(x,k) = x/(x+k). Company R = T × G × A × (1 + 4S(bookings,5)) × [1 + .64ΣS(recordᵢ,55)(1 + .20S(Screen,4))] × ∏Fᵢ × spread × familiarity × (1 + .1 guest). Bookings and records saturate. Spread grows toward 2.5 after Answer. Familiarity falls toward .16 after Towns, softened by fresh variations.',
+    'T is zero until the first helper, then 1/max(1.1, 8 − .4⌊lifetime⌋) until 19. It is .18 before live work or 300 earnings, then 1.46 until school, then 1. G starts as 1.11ʷ 1.10ᶜ 1.08ˢ. At school G = [1 + converted + Σ powerᵢ (effectiveᵢ + lastingᵢ)(1 + .28 pupilsᵢ)] × 1.006^Σmax(0,levelᵢ−4). Powers are .45/.70/1. Effective levels above four count 40%. A is the rebuilding or stored applause factor, otherwise 1 + 2S(applause,3). The first six bows convert equipment. After touring at most 3× carries per pre-school bow.',
+    'F = (1 + .03f)[2^q + I(Moon) .14(max(0,q−.60)/.30)²]. Credited q = h + f(.92b−h)/7. For best b, h starts at .30b, approaches .70b exponentially (183.52 s) and approaches .90b in lessons. f counts up to three kept flourishes.',
+    'Live credits = U × difficulty × [min(seconds,300) × (4.45 + 2.65S(P,30)) + 48I(first streak)]. P = work × (1 + .15 level) × (1 + .1 specialty classes), with double Bird work and 4log₂(max(1,work)) for Bite. Hard pays 1.35×. U locks at curtain-up. During the first bow rebuild, divide by .72 to retain the original live audience. During a school rebuild use settled applause. Outside a rebuild, when a buyer is due within 78 seconds, use the higher of R and the simulated rate at 78 seconds. Never reprice at the end. Before school multiply R by carry × (1.08/1.11)^w (1.13/1.10)^c (1.16/1.08)^s. Before bow replace T with 1.46 and multiply by 1.51. After school multiply R by 1.02^c 1.05^s. A paid take or newly improved trick uses the closing unit without the first-bow boost × capped seconds × (2 + 2 quality).'
+  ].join('\n\n');
+}

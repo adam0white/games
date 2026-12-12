@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { radius } from './jobs/moon/theatre.js';
 import { page, trace, turn } from './harness.mjs';
 import { words as W } from './text.js';
-import { act, step, view } from './sim.js';
+import { act, step, view,liveUnit } from './sim.js';
 import * as moon from './jobs/moon/rules.js';
 import { roster, companySize, list } from './test-roster.mjs';
 
@@ -35,7 +35,7 @@ export function compare(company, job = moon, n = 1, inherit = {}) {
       creditedSeconds,
       streak,
       banked,
-      openingRate: view(company).perSecond,
+      openingRate: liveUnit(company),
     })
   );
   return (live.lifetime - idle.lifetime) / (idle.lifetime - company.lifetime);
@@ -156,6 +156,7 @@ export async function play(w, h, verbose) {
       const burst = save.run.change?.burst ?? 0;
       rewarding = burst > 0;
       receipts.push(burst / (total - burst));
+      log('paid',save.run.job,burst,save.run.openingRate,'passive',total-burst,'ratio',receipts.at(-1));
     }
     for (const id of save.run.unlocked)
       if (!times[id]) {
@@ -169,6 +170,7 @@ export async function play(w, h, verbose) {
     log(id, get(id).textContent);
     click(id);
     if (['wicks','cloth','seats'].includes(id)) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
+    if(visible('shutShop')) click('shutShop');
   };
   function manage() {
     if (integrated && t < curtain) {
@@ -254,10 +256,15 @@ export async function play(w, h, verbose) {
     tried = true;
     tap('perform');
     start = state().run.company.lifetime;
+    if(verbose) {
+      const c=state().run.company;
+      log('audience',c.encores,c.tours,c.pulse,!!c.rebuild,c.gear,liveUnit(c));
+    }
   }
   function samplePay(at) {
     if (![8,15,22,28].includes(at/3600)) return;
     const {run}=state(), company=run.company;
+    if(verbose) log('checkpoint',company.encores,company.schools,company.pulse,!!company.rebuild,company.gear,liveUnit(company),view(company).perSecond,company.auto);
     const scores=company.jobs.filter(j=>j.take).map(j=>compare(company,roster.get(j.job),1,prior(run)));
     ratios.push(Math.min(...scores));
     comparisons.push(scores);

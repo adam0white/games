@@ -112,6 +112,7 @@ export function music({ mode, seed, set, pace, air }) {
     const width = Math.round((trick ? 22 : toward(56.4, 39.6, grade(song))) * room);
     calls.push({
       ...seat(id),
+      depth:set.varied?[.21,.30,.15,.27][(song+j)%4]:stroke,
       i,
       song,
       delay: delays[id],
@@ -141,14 +142,14 @@ export function guide(g) {
   const span = practice ? 93 : f.at - f.start;
   const left = practice ? 93 - (g.practice % 135) : f.at - g.t;
   const top = 0.112,
-    y = f.y - stroke;
+    y = f.y - f.depth;
   const diamond = y - ((y - top) * 21) / (span - f.travel);
   const approach = clamp(1 - (left - f.travel - 21) / (span - f.travel - 21));
   const offset = (u) => (f.x < 0.5 ? 1 : -1) * 0.087 * Math.sin(Math.PI * f.bend * u);
   const light =
     left > f.travel
       ? y - (y - top) * clamp((left - f.travel) / (span - f.travel))
-      : y + stroke * clamp(1 - left / f.travel);
+      : y + f.depth * clamp(1 - left / f.travel);
   return {
     x: f.x,
     y,

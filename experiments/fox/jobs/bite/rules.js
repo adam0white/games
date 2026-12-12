@@ -48,7 +48,13 @@ function contact(d, path, head, lifted) {
   const across = Math.max(0, sideways - 0.0014);
   const relative = round((0.55 * Math.hypot(fast - d.speed, across) +
     0.45 * Math.hypot(long - d.speed, across)) / d.speed);
-  const slip = round(Math.abs(dx) / d.width + Math.abs(dy) / 0.185);
+  let slip = round(Math.abs(dx) / d.width + Math.abs(dy) / 0.185);
+  if (d.figure && d.figure!=='plain') {
+    const first=target(d,76).x;
+    let distance=1;
+    for(let t=52;t<=124;t++) distance=Math.min(distance,Math.abs(fromFixed(path[d.start+t][5])-first));
+    slip+=Math.max(0,distance-d.width)*7;
+  }
   let cause = null;
   if (lifted) cause = 'early';
   else if (Math.abs(dx) > d.width) cause = 'wide';
@@ -138,7 +144,7 @@ function make(config, copy = false) {
     reach = lift = hit = null;
     initial = head;
     hand = head;
-    requireUp = held;
+    requireUp = held;wait=0;
   }
 
   function step(input = {}) {
@@ -147,7 +153,7 @@ function make(config, copy = false) {
     if (input.key === 'bank' && bank()) return finish();
     const d = drop();
     if (requireUp) {
-      if (!input.down) requireUp = false;
+      if (!input.down || config.arranged && !last?.ok && ++wait>=30) {requireUp=false;wait=0;}
       return;
     }
     if (phase === 'ready') {
@@ -259,6 +265,7 @@ export function create({ mode = 'take', set, seed = set?.seed ?? 12, inherit, pa
   set = scoredSet(set ?? sets(seed, 1), mode);
   const config = { mode, seed, set: set ?? sets(seed, 1), pace,
     inherit: checkpoint ? checkpoint.inherit : inheritance(inherit) };
+  if(mode==='take' && (!checkpoint || checkpoint.arranged)) config.arranged=true;
   checkConfig(config);
   const sim = make(config);
   return checkpoint ? restore(sim, checkpoint) : sim;

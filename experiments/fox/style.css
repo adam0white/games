@@ -1652,7 +1652,7 @@ main:is([data-house=stage],[data-house=opened]) #saved {
 }
 #house #playNext {
   border:1px solid #ffde94; border-radius:30px 24px 29px 25px;
-  font:bold clamp(18px,4.6vw,23px)/1.15 Georgia,serif;
+  font:bold clamp(18px,4.6vw,20px)/1.15 Georgia,serif;
   background:linear-gradient(115deg,#e68e46,#ffe2a0 36%,#ffcf77 80%,#d78340);
   color:#411825; box-shadow:inset 0 0 0 3px #82312236,0 4px 0 #7f372b;
 }
@@ -1666,7 +1666,7 @@ main:is([data-house=stage],[data-house=opened]) #saved {
 #house #props span {
   display:inline-flex; align-items:center; gap:6px; border:1px solid #c28a59;
   background:#311824; padding:4px 9px; border-radius:20px;
-  font:700 clamp(13px,3.45vw,17px)/1.16 Arial,sans-serif;
+  font:700 clamp(13px,3.45vw,15px)/1.16 Arial,sans-serif;
 }
 #house #props span::before {
   content:''; width:13px; height:13px; border-radius:50%;
@@ -1681,7 +1681,8 @@ main:is([data-house=stage],[data-house=opened]) #saved {
   font:600 13px/1.1 Arial,sans-serif;
 }
 #house :is(#landmark,#troupe) canvas { position:static; object-fit:contain; min-height:0; height:calc(100% - 17px); }
-#house #strand { max-height:80px; }
+#house :is(#strand,#example) { max-height:80px; }
+#house #example { max-width:210px; object-fit:contain; }
 #house #landmark canvas { filter:drop-shadow(0 1px 7px #ffbe5e7a); }
 #badge { padding:2px 7px; color:#371620; background:#f6c075; border-radius:20px; }
 #companyName { letter-spacing:.055em; }
@@ -1775,3 +1776,64 @@ main[data-house=stage] #house #props button { background:none; }
 #house #rooms #cast button:hover,#house #rooms #shelf button:hover { background:#693032; }
 #house #rooms #perform { font-size:14px; }
 #pocket #shutShop { max-width:70px; }
+
+/* Price tags keep their silhouette even on mouse hover. */
+#house #props button:is(:hover,:focus-visible) { outline:none; box-shadow:none; }
+#house #props button:is(:focus-visible,[aria-expanded=true]) span,
+main#theatre[data-preview]:not([data-preview=""]) :is(#ledger,#playNext),
+#theatre [data-coach=yes] { outline:2px solid #ffda70; outline-offset:-2px; }
+main#theatre[data-house=opened] #pocket {
+  height:auto; max-height:calc(var(--floor-h) - 60px); padding:8px;
+  gap:4px; overflow-y:auto; overflow-x:hidden;
+}
+#effectProp,#bulkQuote {
+  white-space:pre-line; text-align:left; width:100%;
+  font:600 clamp(13px,3.5vw,15px)/1.24 Arial,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+#bulkQuote { color:#ffdb89; padding:4px 0; border-top:1px solid #9c684c; }
+#house #playNext { white-space:pre-line; line-height:1.05; padding:2px 6px; }
+#house #playNext::first-line { font-weight:bold; }
+#ledger[data-delta]:not([data-delta=""])::after {
+  content:attr(data-delta); position:absolute; right:0; color:#ffdf81;
+  background:#341927; border-radius:8px; padding:6px 3px; font-size:14px;
+}
+#theatre #rooms #rigs {
+  flex-flow:row nowrap; justify-content:flex-start; overflow-x:auto; overflow-y:hidden;
+  padding:3px; align-items:stretch;
+}
+#theatre #rooms #rigs button { min-width:52px; min-height:64px; flex:none; white-space:pre-line; }
+#milestones { padding:7px 2px; color:#ffe3ac; font:600 14px/1.4 Arial,sans-serif; }
+#theatre #rooms #ticket {gap:4px; padding:4px; position:relative;}
+#house #ticket :is(#rates,#required,#quote) { margin-block:0; }
+#house #ticket #rates { line-height:1.35; color:#ffe4b4; font-variant-numeric:tabular-nums; }
+#house #ticket #planOrder { order:2; }
+#house #ticket #orders { order:3; }
+#house #ticket[data-venue=loft] #loft,#house #ticket[data-venue=square] #square { outline:2px solid #ffda70; }
+#house :is(#leftWing,#rightWing) {
+  position:absolute; top:var(--floor-y); left:var(--floor-x);
+  width:var(--floor-w); height:var(--floor-h);
+  border:1px solid #bf8656; border-radius:3px 16px;
+  background:linear-gradient(160deg,#643035,#321827); color:#ffe2a5;
+  padding:3px 4px; white-space:pre-line; font:600 clamp(13px,3.2vw,18px)/1.13 Arial,sans-serif;
+}
+#house #rightWing { border-radius:16px 3px; background:linear-gradient(160deg,#285052,#1f2634); }
+#house #landmark #badge { white-space:pre-line; font:600 13px/1.1 Arial,sans-serif; padding:2px 4px; }
+#theatre #payout { color:#ffe39b; font:600 13px/1.2 Arial,sans-serif; margin:3px 0; }
+#theatre #nextAction { min-height:44px; padding:5px 12px; color:#ffdf88; }
+#since,#earlyReturn { white-space:pre-line; }
+main#theatre[data-house=stage] #medallion:not([hidden]) {
+  display:block; position:static; flex:none; width:clamp(76px,24vw,110px); height:auto;
+  border-radius:6px; outline:1px solid #ffd56a; margin-right:8px;
+}
+#book article canvas.example { width:116px; height:42px; max-width:100%; display:block; }
+#house :is(#leftWing,#rightWing) canvas {
+  position:static; width:100%; max-width:340px; object-fit:contain; margin:0 auto 4px; display:block;
+}
+#house #shortcuts { display:flex; gap:4px; flex-wrap:wrap; justify-content:center; }
+#house #shortcuts button { min-height:44px; padding:5px 8px; font-size:14px; }
+#theatre #ticket #orders { flex-flow:row wrap; }
+#theatre #ticket #orders button { min-width:76px; min-height:44px; }
+#house #rooms #ticket #quote { overflow-wrap:anywhere; }
+#theatre #rooms #rigs button { max-width:210px; width:max-content; padding:4px 6px; font-size:13px; }
+#theatre #rooms #rigs button span { white-space:pre-line; max-height:none; overflow:visible; }

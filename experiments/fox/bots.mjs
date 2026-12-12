@@ -1,5 +1,6 @@
+import { learn as teach } from './take.js';
 import { performances } from './week-hands.mjs';
-import { create, step, offline, awayLimit, act, view, enrol, telling } from './sim.js';
+import { create, step, offline, awayLimit, act, view, enrol, telling, liveUnit } from './sim.js';
 import { checkJob } from './contract.mjs';
 import { companySize, roster } from './test-roster.mjs';
 import { report as novice, openingRuns,criticRun } from './newcomer.mjs';
@@ -47,8 +48,11 @@ function finite(object) {
 // No bot knows the targets, future prices or future income. Each half-minute
 // includes a short management decision. A new part alternates with old shows
 // and rehearsal practice from the call onwards. Carry unfinished takes over.
-export function run(name, days, omit = 0, trace = false, seed = 173, fixed = false, kitchen = false, observe) {
-  const [visits, length, q] = lineup[name];
+export function run(name, days, omit = 0, trace = false, seed = 173, fixed = false, kitchen = false, observe, policy = {}) {
+  const [visits, length, q] = policy.schedule ?? lineup[name];
+  const route = policy.route ?? 'stock', allows = item => !policy.controls || policy.controls.includes(item);
+  let lessons=0;
+  const threshold = target => route==='late' ? (target==='tour'?3:target==='encore'?2:1) : 1;
   const s = create(seed),
     first = {},
     unlock = {},
@@ -71,11 +75,14 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     return measured(n) ? performances(q, seed, s.venue)[n] : null;
   }
   const doIt = (a) => {
+    const before=s.personal??0;
+    policy.before?.(a,s,active,time);
     if (!act(s, a)) throw new Error(JSON.stringify(a));
+    policy.action?.(a,s,(s.personal??0)-before,active,time);
     return a.type;
   };
   const record = () => {
-    observe?.(s);
+    observe?.(s,active,time);
     const point = { minute: active / 60, day: Math.floor(time / day) + 1 };
     for (let i = 1; i <= s.job; i++) unlock[i] ??= point;
     for (let i = 1; i <= s.completed; i++) signed[i] ??= point;
@@ -85,9 +92,9 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     if (s.completed >= 7) ended ??= active / 60;
   };
   const elapsed = (seconds) => {
-    offline(s, Math.min(seconds,awayLimit));
+    offline(s, Math.min(seconds,awayLimit),policy.purchase,policy.reset);
     time += seconds;
-    observe?.(s);
+    observe?.(s,active,time,true);
   };
   function manage(v) {
     if (kitchen && !first.wick && v.shop.wicks.max) {
@@ -95,13 +102,14 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       return doIt({type:'buy',item:'wicks'});
     }
     // Equip the first helper before buying other licenses.
-    if (s.stars >= 2 && !s.auto.wicks) {
+    if (allows('wicks') && s.stars >= 2 && !s.auto.wicks) {
       mark('auto');
       return doIt({ type: 'license', item: 'wicks' });
     }
     for (const type of ['school', 'tour', 'encore']) {
-      if (type === 'school' && !s.orders.encore && !omit && !s.schools) continue;
-      if (type === 'tour' && !s.auto.wicks) continue;
+      if (v.forecasts[type].now.gain < threshold(type)) continue;
+      if (type === 'school' && allows('encore') && !s.orders.encore && !omit && !s.schools) continue;
+      if (type === 'tour' && allows('wicks') && !s.auto.wicks) continue;
       if (s.orders[type] || !v.forecasts[type].ready || !v.forecasts[type].now.gain) continue;
       if (type === 'encore' && s.applause) continue;
       if (type === 'tour' && s.bookings) continue;
@@ -110,18 +118,20 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         mark('school');
         firstSchool ??= s.apprentices;
         const n = Math.floor(s.apprentices / 3);
-        doIt({ type: 'place', places: { wicks: n, cloth: n, seats: s.apprentices - 2 * n } });
+        doIt({ type: 'place', places: route==='buyer' ? {wicks:s.apprentices} : { wicks: n, cloth: n, seats: s.apprentices - 2 * n } });
       }
       return type;
     }
     if (s.tours && s.completed >= 3) {
       for (const item of ['encore', 'tour', 'cloth', 'seats']) {
-        if (s.auto[item] || s.stars < v.licenses[item]) continue;
+        if (!allows(item) || s.auto[item] || s.stars < v.licenses[item]) continue;
         doIt({ type: 'license', item });
         if (!gear.includes(item)) {
-          doIt({ type: 'order', target: item, when: 'gain', value: 3 });
+          doIt({ type: 'order', target: item, when: ['stock','early','late'].includes(route) ? 'gain' : 'peak',
+            value: route==='early'?1:route==='late'?threshold(item):3 });
           mark('order');
         }
+        if (item==='encore' && allows('tour') && !s.auto.tour && s.stars>=v.licenses.tour) continue;
         return 'license';
       }
     }
@@ -141,10 +151,6 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         if (item === 'wicks') mark('wick');
         return doIt({ type: 'buy', item, count: 'max' });
       }
-    if (s.auto.tour && s.auto.seats && s.auto.cloth) {
-      const item = gear.toSorted((a, b) => s.lasting[a] - s.lasting[b])[0];
-      if (s.stars >= v.shop[item].lasting) return doIt({ type: 'lasting', item });
-    }
     return '';
   }
   for (let d = 0; d < days; d++) {
@@ -155,29 +161,32 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       let remaining = length * 60;
       while (remaining > 0) {
         const next = s.completed + 1;
-        const trick = s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
+        const lesson = route==='teacher' && s.completed>=2 && lessons<3;
+        const grind = route==='grinder' && s.completed>=2 && s.bands[0] && s.bands[1];
+        const trick = grind ? 1 : s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
         const studyTime = kitchen && next===1 ? (q>.9 ? 150 : q<.7 ? 210 : 180) : measured(next) && next <= s.job ? slots(real(next).study) :
           next <= 4 ? 60 * learn[next - 1] : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
         const learning = next <= s.job && (next <= 4 || rotation++ % 3 === 0);
         const list = s.jobs.filter((j) => j.take && j.job !== omit);
-        const live = !learning && !trick && remaining >= 120 && list.length;
+        const live = !lesson && !learning && !trick && remaining >= 120 && list.length;
         const j = live && list[fixed ? 0 : sequence++ % list.length];
         const attempt = live && shows[j.job];
-        const route = live && real(j.job);
-        const show = route && (attempt ? route.retry : route.shows)[attempt < 9 ? 0 : attempt < 39 ? 1 : 2];
+        const performanceRoute = live && real(j.job);
+        const show = performanceRoute && (attempt ? performanceRoute.retry : performanceRoute.shows)[attempt < 9 ? 0 : attempt < 39 ? 1 : 2];
         let duration = Math.min(
           remaining,
-          learning ? Math.min(120, studyTime - study) : trick ? 30 : show ? slots(show.elapsed) : live && kitchen && !s.encores ? 90 : live ? 150 : remaining
+          learning ? Math.min(120, studyTime - study) : lesson || trick ? 30 : show ? slots(show.elapsed) : live && kitchen && !s.encores ? 90 : live ? 150 : remaining
         );
         if (live && !show && !(kitchen && !s.encores) && remaining - duration < 120 && remaining <= 300) duration = remaining;
         remaining -= duration;
         const job = learning ? next : trick || j?.job;
         if (job) log[job - 1] += duration / 60;
-        const openingRate = live ? view(s).perSecond : 0;
+        const openingRate = live ? liveUnit(s) : 0;
         // Observe purchases between passages, never mint work from a partial show.
         for (let k = 0; k < duration; k += slot) {
           const dt = Math.min(slot, duration - k);
-          step(s, dt);
+          if(!live && !trick && !lesson && !learning) policy.gap?.(active,time,dt);
+          step(s, dt,policy.purchase,policy.reset);
           active += dt;
           time += dt;
           let action = '';
@@ -191,23 +200,27 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
                 doIt(performance ? { job: next, parts: Object.values(performance.parts),
                   style: Object.values(performance.take.style).slice(0, 4).map(v => Math.max(-1, Math.min(1, v))) } : take(next, q));
                 enrol(s.jobs[next - 1]);
-                if (kitchen && next===1) { telling(s); telling(s); }
+                if (kitchen && next===1) { while(s.lifetime<6) telling(s); }
                 if (performance) doIt({ type: 'performance', mode: 'take', job: next,
                   seconds: performance.seconds, quality: performance.score });
                 if (next === 2 || next === 3)
-                  doIt({ type: 'performance', mode: 'take', job: next, seconds: next===2 && kitchen ? 75 : 150, quality: q });
+                  doIt({ type: 'performance', mode: 'take', job: next, seconds: kitchen ? 75 : 150, quality: q });
                 doIt({ type: 'reveal', job: next });
                 study = 0;
                 rotation = 0;
                 action = 'take';
               }
+            } else if (lesson) {
+              teach(s.jobs[0].student,[],0,'stretch');
+              lessons++;
+              action='teach';
             } else if (trick) {
               attempts.add(trick);
               const result = real(trick)?.trick;
-              if (!result || result.band) doIt({ trick, band: result?.band ?? 2 });
+              if (!grind && (!result || result.band)) doIt({ trick, band: result?.band ?? 2 });
               if (result?.passed) doIt({ type: 'performance', mode: 'trick', job: trick,
                 seconds: result.seconds, quality: result.score });
-              if (trick <= 3)
+              if (!grind && trick <= 3)
                 doIt({
                   type: 'performance',
                   mode: 'trick',
@@ -216,7 +229,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
                   quality: q,
                 });
               mark('stars');
-              action = 'trick';
+              action = grind ? '' : 'trick';
             } else if (show) {
               if (duration >= show.elapsed) {
                 shows[j.job]++;
@@ -234,6 +247,9 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
           // The player has one hand. Shop between window sets, never
           // while dragging the moon or holding a later job's controls.
           if (!action && (!kitchen || !live || k+dt===duration)) action = manage(v);
+          // At departure settle a ready class after placing its required order.
+          if (action==='license' && remaining===0 && k+dt===duration && !s.schools && view(s).forecasts.school.canReset)
+            action=manage(view(s));
           if (action && action !== 'trick') events++;
           record();
           if (trace && (active <= 1800 || action === 'school' || action === 'take'))
@@ -265,7 +281,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         next: f.next.amount,
       };
     }
-    if (omit && ended) break;
+    if ((omit || policy.stop) && ended) break;
   }
   return { minutes, first, firstSchool, unlock, signed, ended, atWeek, safe, week, lastVisit, s };
 }

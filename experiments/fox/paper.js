@@ -100,7 +100,7 @@ export function print(canvas,id,density=2) {
   }
   c.restore();
 }
-export function album(container,ids) {
+export function album(container,ids,path) {
   const el=(name,text='')=>{const node=document.createElement(name);node.textContent=text;return node;};
   container.replaceChildren(...ids.map(id=>{
     const item=el('article'), picture=el('canvas');
@@ -111,6 +111,12 @@ export function album(container,ids) {
     if (card.cause) text.append(el('i',card.cause));
     text.append(el('h3',card.name),el('p',card.line ?? card.what));
     if(card.why) text.append(el('p',card.why));
+    if(W.lessons[id]) {
+      text.append(el('b',W.lessons[id]));
+      const example=el('canvas');
+      example.className='example';example.setAttribute('aria-hidden','true');
+      demonstrateChange(example,id,1,path);text.append(example);
+    }
     item.append(picture,text);
     return item;
   }));
@@ -127,4 +133,74 @@ export function sheet(get,id,motion) {
   }
   b.hidden=false;
   b.focus?.({preventScroll:true});
+}
+
+// The gold mark always follows the thing the hand is about to change.
+// One 2D rendering for the live strip and the last frame in the book.
+export function demonstrateChange(canvas,id,t,path) {
+  const c=canvas.getContext('2d'), gold='#ffcf69', mint='#8ff5cb';
+  if(canvas.width!==232 || canvas.height!==84){canvas.width=232;canvas.height=84;}
+  c.setTransform(2,0,0,2,0,0);
+  c.fillStyle='#341c29';c.fillRect(0,0,116,42);
+  const ring=(x,y,r,col=gold,end=1)=>{
+    c.beginPath();c.arc(x,y,r,-Math.PI/2,Math.PI*(2*end-.5));c.lineWidth=2;c.strokeStyle=col;c.stroke();
+  };
+  const bar=(x,y,w,col=gold)=>{c.fillStyle=col;c.fillRect(x,y,w,4);};
+  const dot=(x,y,r,col=gold)=>cast.oval(c,x,y,r,r,col);
+  const u=Math.min(1,t*1.3);
+  const arrow=()=>{bar(46,19,20);cast.line(c,60,14,67,21,gold,2);cast.line(c,60,28,67,21,gold,2);};
+  if(['moon','production','hard','bird'].includes(id)){
+    ring(24,14,9);dot(24,14+16*u,5);
+    for(let k=0;k<3;k++)ring(49+12*k,28,4,k<3*u?gold:'#826449');
+    if(id==='bird') cast.bird(c,96,20,11,-u,0,false);else cast.star(c,95,21,4+8*u,mint);
+  }else if(id==='class'||id==='pupils'){
+    cast.lamp(c,66,35,13,0,0,true);
+    ring(66,17,14);
+    face(c,16+50*u,17,11,1,0,false);
+    bar(84,23,13);bar(84,14,13+15*u,mint);
+  }else if(id==='orders'||id==='bow'||id==='encore'){
+    ring(19,21,13,gold,u);cast.star(c,19,21,7,gold);
+    cast.line(c,39,12,61,34,gold,2);
+    cast.line(c,61,34,61+44*u,34-27*u,mint,2);dot(61+44*u,34-27*u,3,mint);
+  }else if(id==='forecast'){
+    for(let i=0;i<3;i++){
+      const x=16+31*i;
+      bar(x,29,19);
+      for(let k=0;k<=i;k++)cast.star(c,x+3+k*7,21-k*4,4,i===Math.round(2*u)?mint:gold);
+    }
+    ring(25+31*Math.round(2*u),20,16,mint);
+  }else if(['wick','seats','thread'].includes(id)){
+    cast.line(c,9,29,108,29,gold,1);
+    for(let i=0;i<4;i++) {
+      const x=19+i*26;
+      if(i<2 || i-2<u*2) face(c,x,22,10,i,0,false);
+      if(i>=2)ring(x,21,12);
+    }
+  }else if(['copy','reels','compare','retake','factor'].includes(id)){
+    for(let j=1;j<=32;j++){
+      const y=k=>{
+        const drift=path?.[Math.round(((path?.length??1)-1)*k/32)]?.[3];
+        return 19+(Number.isFinite(drift)?Math.max(-11,Math.min(11,drift*1.8)):7*Math.sin(.34*k));
+      };
+      cast.line(c,5+2*j,y(j-1),7+2*j,y(j),gold,2);
+      if(j<=u*32)cast.line(c,5+2*j,y(j-1)+5,7+2*j,y(j)+5,mint,1.6);
+    }
+    ring(94,21,14);ring(94,21,10,mint,.35+u*.52);
+  }else if(id==='cloth'){
+    c.strokeStyle=gold;c.lineWidth=2;c.strokeRect(35-u*25,6,46+u*50,30);
+    cast.moon(c,58,21,10,0,false);
+  }else if(id==='trick'||id==='buyer'){
+    cast.star(c,20,21,12,gold);arrow();ring(93,21,14,mint,u);
+    if(id==='buyer')cast.lamp(c,93,29,9,0,0,true);else cast.star(c,93,21,9*u,gold);
+  }else if(id==='tourChoice'){
+    cast.fox(c,10,21,10,0,false);arrow();
+    cast.cut(c,'M77 36V15L92 5L107 15V36Z',gold);dot(92,21,6);
+    dot(92,21+u*9,4,'#5e2231');
+  }else{
+    if(id==='counter')face(c,21,21,14,0,0,false);
+    else for(let i=0;i<3;i++)bar(8,10+i*9,28*(id==='open'?1-u:1));
+    arrow();
+    if(id==='open')cast.star(c,93,21,13*u,gold);
+    else for(let i=0;i<3;i++)bar(76,28-i*9,12+u*i*9,mint);
+  }
 }

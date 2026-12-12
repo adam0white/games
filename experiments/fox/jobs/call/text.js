@@ -49,7 +49,7 @@ export const words = {
   },
   crew,
   arrow,
-  helpers: ['Nell', 'Pip', 'Nan', 'Kit'],
+  helpers: ['Nell', 'Pip', 'Moss', 'Kit'],
   intro: (s, k, d) =>
     [
       'Drop ' + signed(s.release),

@@ -229,10 +229,13 @@ export async function page(width, height, raw, search = '') {
           if (!get('landmark').hidden && get('landmark').dataset.place===id) return press('landmark');
           press('troupe');
         }
+        if(id==='trick') return press('brass');
+        if(id==='retake') return press('againTake');
         if(via[room]) press(via[room]);
         assert.ok(!get('rooms').hidden && !get(room).hidden,'access '+id);
       }
     }
+    if(['now','next','peak','stop'].includes(id) && get('orders').hidden && !get('planOrder').hidden) press('planOrder');
     press(id);
   };
   const place = child=>{

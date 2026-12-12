@@ -4,13 +4,13 @@
 import assert from 'node:assert/strict';
 import {readPage} from './attention.mjs';
 import {watch} from './harness.mjs';
-import {floorPlan, bill, hitBox} from './auditorium.js';
+import {floorPlan, bill, hitBox, eraFor, wings} from './auditorium.js';
 import {words as W} from './text.js';
-import {view,act,step} from './sim.js';
+import {view,act,step,resetQuote} from './sim.js';
 import {list} from './test-roster.mjs';
 import {newcomer,ordinary,strong,critic} from './newcomer.mjs';
 
-const phones=[[320,568],[390,844],[414,725]];
+const sizes=[[320,568],[390,844],[414,725],[1222,883],[1280,720]];
 const names=['wicks','cloth','seats'];
 const slots=['wickPrice','clothPrice','seatPrice'];
 const notices=['bravo','banner','flourish','sale','alert'];
@@ -29,17 +29,18 @@ function width(t,em) {
   return [...t].reduce((n,c)=>n+em*(' .·,ilI/'.includes(c)?.32:'WMm✓'.includes(c)?.96:/[A-Z]/.test(c)?.78:.62),0);
 }
 export function budget(){
-  const rows=phones.map(([w,h])=>({w,h,stage:floorPlan(w,h).stage.h,controls:0,words:0,minFont:Infinity,overlaps:0,clipped:0}));
+  const rows=sizes.map(([w,h])=>({w,h,stage:floorPlan(w,h).stage.h,controls:0,words:0,minFont:Infinity,overlaps:0,clipped:0}));
   const seen=new Set();
-  function measure(buttons,labels,total){
-    const key=buttons.join()+JSON.stringify(labels);
+  function measure(buttons,labels,total,era){
+    const advanced=era!=='home';
+    const key=era+buttons.join()+JSON.stringify(labels);
     if(seen.has(key))return;
     seen.add(key);
-    assert.ok(buttons.length<=7,buttons.join(' '));
-    assert.ok(total<=22,total+' words '+JSON.stringify(labels));
+    assert.ok(buttons.length<=(advanced?9:7),buttons.join(' '));
+    assert.ok(total<=(advanced?30:22),total+' words '+JSON.stringify(labels));
     for(const row of rows){
-      const {w,h}=row,p=floorPlan(w,h);
-      assert.ok(p.stage.h>=.45*h && floorPlan(w,h,true).stage.h>=.45*h);
+      const {w,h}=row,p=floorPlan(w,h,false,8,8,6,era);
+      assert.ok(p.stage.h>=({home:.45,tour:.5,school:1/3,late:.23}[era])*h && floorPlan(w,h,true).stage.h>=.45*h);
       const rects={ledger:p.ledger,saved:p.saved};
       for(const id of buttons){
         const r=notices.includes(id)?p.notice:hitBox(p,id);
@@ -50,12 +51,14 @@ export function budget(){
         if(!t)continue;
         if(notices.includes(id))rects[id]=p.notice;
         const r=rects[id];
-        const em=id==='playNext'?Math.max(18,w*.046):id==='ledger'?w<=345?13:Math.max(14,w*.038):
-          names.includes(id)?Math.max(13,w*.0345):13;
+        const em=id==='playNext'?Math.min(20,Math.max(18,w*.046)):id==='ledger'?Math.min(19,Math.max(14,w*.038)):
+          names.includes(id)?Math.min(15,Math.max(13,w*.0345)):
+          id.endsWith('Wing')?Math.min(18,Math.max(13,w*.032)):13;
         row.minFont=Math.min(row.minFont,em);
         const space=r.w-(names.includes(id)?39:id==='landmark'?14:0);
-        const lines=notices.includes(id)?2:1;
-        assert.ok(em>=13 && width(t,em)<=space*lines && em*1.2*lines<=r.h,id+' '+t+' @ '+w);
+        const lines=notices.includes(id)?2:t.split('\n').length;
+        const span=notices.includes(id)?width(t,em)/2:Math.max(...t.split('\n').map(line=>width(line,em)));
+        assert.ok(em>=13 && span<=space && em*1.2*lines<=r.h,id+' '+t+' @ '+w);
       }
       checkBoxes(rects,w,h);
       row.controls=Math.max(row.controls,buttons.length);
@@ -67,13 +70,13 @@ export function budget(){
     if(get('theatre').dataset.house!=='stage'||get('house').hidden||!get('paper').hidden||get('sheet').open)return;
     frames++;
     const page=observed?.buttons ? observed : readPage(get,paint), labels={};
-    for(const id of ['saved','ledger','playNext',...notices])if(!get(id).hidden)
+    for(const id of ['saved','ledger','playNext','leftWing','rightWing',...notices])if(!get(id).hidden)
       labels[id]=get(id==='banner'?'bannerText':id).textContent;
     if(!get('landmark').hidden)labels.landmark=get('badge').textContent;
     labels.troupe=get('companyName').textContent;
     names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get(slots[i]).textContent;});
     assert.equal(page.words,Object.values(labels).reduce((n,t)=>n+words(t),0),page.parts.join('|'));
-    measure(page.buttons,labels,page.words);
+    measure(page.buttons,labels,page.words,get('theatre').dataset.era);
   }
   const unlocked=['flow','forecast','tourChoice','class','open','pupils','wick','cloth','seats','opening',...list];
   let weeks=0;
@@ -88,8 +91,9 @@ export function budget(){
       reached.add(job);
       const model=bill(v,{unlocked,job,assignments:Array(s.apprentices-v.unplaced).fill(true)},9);
       const labels={ledger:model.balance,saved:W.savedTick,troupe:W.company,playNext:model.label,...model.prices};
-      if(model.place)labels.landmark=W.badges(model.place.gain);
-      measure(['settings',...Object.keys(labels).slice(2)],labels,Object.values(labels).reduce((n,t)=>n+words(t),0));
+      if(model.place)labels.landmark=W.badges(model.place.gain,model.place.id);
+      wings(v,{job,unlocked}).forEach((t,i)=>labels[i?'rightWing':'leftWing']=t);
+      measure(['settings',...Object.keys(labels).slice(2)],labels,Object.values(labels).reduce((n,t)=>n+words(t),0),eraFor(v));
     }
   }
   function report(){
@@ -102,7 +106,7 @@ export function budget(){
   function reportWalk(hand){
     assert.ok(frames>0 && rows.every(r=>r.controls>0 && Number.isFinite(r.minFont)));
     console.table(rows);
-    console.log('PASS',hand,frames,'closed house frames across three sizes');
+    console.log('PASS',hand,frames,'closed house frames across five sizes');
   }
   return {page,week,report,reportWalk};
 }
@@ -116,6 +120,8 @@ export function recoveries(){
     if(record[layer])return;
     const s=structuredClone(after);
     s.orders={};s.auto={};
+    // The harness reads the last checkpoint. Advance it to the click.
+    if(after.work>before.work) step(before,after.work-before.work);
     const from=view(before).perSecond, to=view(s).perSecond;
     let seconds=0;
     while(view(s).perSecond<from && seconds<86400){
@@ -127,18 +133,24 @@ export function recoveries(){
         if(v.shop[item].max)assert.ok(act(s,{type:'buy',item}));
       }
     }
-    record[layer]=[from.toFixed(2),to.toFixed(2),view(s).perSecond>=from?seconds:'>24h'];
+    const job=layer==='open'?after.jobs.find(j=>j.rehearsal.openings>before.jobs[j.job-1].rehearsal.openings).job:before.focus;
+    const ticket=resetQuote(before,layer==='open'?layer:layer.slice(0,-1),job);
+    assert.ok(Math.abs(ticket.after-to)<1e-7,JSON.stringify({ticket,to,layer}));
+    record[layer]=[ticket.gain,ticket.play,ticket.wait,from.toFixed(2),to.toFixed(2),view(s).perSecond>=from?seconds:'>24h'];
   }};
 }
 export async function houseBudget(run){
-  const meter=budget(),rows=[];
-  for(const [label,profile] of [['Newcomer',ordinary],['Strong',strong],['Critic',critic]]){
+  const meter=budget(),rows=[],touch={...ordinary,w:414,h:725};
+  for(const [label,profile] of [['Newcomer',ordinary],['Touch',touch],['Strong',strong],['Critic',critic]]){
     const {record,probe}=recoveries();
     watch(meter.page);
     let result;
-    try{result=await newcomer(false,12,profile,profile!==ordinary,45,probe);}finally{watch(null);}
+    try{result=await newcomer(false,12,profile,profile===strong || profile===critic,45,probe);}finally{watch(null);}
     assert.deepEqual(Object.keys(record),['encores','tours','schools','open']);
     console.log('Recovery',label,record);
+    const {demos}=result;
+    assert.ok(demos.every(([t,id],i)=>(!i || t-demos[i-1][0]>=3600) && W.lessons[id].split(/\s+/).length<=8));
+    console.log('Demonstrations',label,demos.map(([t,id])=>Math.floor(t/60)+'s '+id).join(', '));
     const {copy,wait,encore,bird,tour,bite,school,lamp,passed,opening,check}=result.row;
     rows.push({label,copy,wait,encore,bird,tour,bite,school,lamp,passed,opening,check});
     assert.ok(result.ok,JSON.stringify(rows.at(-1)));

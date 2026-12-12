@@ -88,8 +88,8 @@
         <div id="ledger"></div>
         <div id="landing">
           <button id="landmark"><canvas id="placeArt"></canvas><span id="badge"></span></button>
-          <button id="troupe" aria-expanded="false"><canvas id="strand"></canvas><span id="companyName"></span></button>
-          <button id="playNext" class="primary"></button>
+          <button id="troupe" aria-expanded="false"><canvas id="strand"></canvas><canvas id="example" aria-hidden="true" hidden></canvas><span id="companyName"></span></button>
+          <button id="leftWing" hidden></button><button id="rightWing" hidden></button><button id="playNext" class="primary"></button>
         </div>
         <div id="props">
           <button id="wicks"><span id="wickPrice"></span></button>
@@ -99,6 +99,17 @@
         <section id="rooms" hidden>
           <button id="dismiss"></button>
           <div id="story" role="status"></div>
+          <div id="rigs">
+            <button id="moon" hidden></button>
+            <button id="bird" hidden></button>
+            <button id="bite" hidden></button>
+            <button id="lamp" hidden></button>
+            <button id="call" hidden></button>
+            <button id="street" hidden></button>
+            <button id="answer" hidden></button>
+            <button id="towns" hidden></button>
+            <button id="night" hidden></button>
+          </div>
           <div id="backstage" hidden>
             <div id="cast">
               <button id="nell"></button>
@@ -111,19 +122,12 @@
               <button id="encore"></button><button id="tour"></button>
               <button id="school"></button><button id="open"></button>
             </div>
+            <div id="shortcuts"><button id="againTake"></button><button id="compareTakes"></button><button id="teachBit"></button></div>
+            <div id="milestones"></div>
+            <div id="inspectProps" hidden><button id="inspectLight"></button><button id="inspectScreen"></button><button id="inspectSeats"></button></div>
             <button id="perform" class="primary"></button>
           </div>
-          <div id="rigs">
-            <button id="moon" hidden></button>
-            <button id="bird" hidden></button>
-            <button id="bite" hidden></button>
-            <button id="lamp" hidden></button>
-            <button id="call" hidden></button>
-            <button id="street" hidden></button>
-            <button id="answer" hidden></button>
-            <button id="towns" hidden></button>
-            <button id="night" hidden></button>
-          </div>
+
           <div id="company" hidden>
             <div id="portraitName"></div>
             <button id="aside"></button>
@@ -155,8 +159,9 @@
             <h2 id="quote"></h2>
             <p id="required"></p>
             <div id="rates"></div>
-            <div id="orders">
+            <button id="planOrder" hidden></button><div id="orders" hidden>
               <button id="now"></button><button id="next"></button><button id="peak"></button>
+              <button id="gain1"></button><button id="gain2"></button><button id="gain3"></button>
             </div>
             <div id="decide">
               <button id="loft"></button><button id="square"></button>
@@ -174,9 +179,9 @@
         <p id="factor"></p>
         <div id="scores"></div>
         <p id="advice"></p>
-        <p id="receipt" role="status" hidden></p>
+        <p id="payout" hidden></p><p id="receipt" role="status" hidden></p>
         <output id="change" hidden></output>
-        <button id="slower" hidden></button>
+        <button id="nextAction" hidden></button><button id="slower" hidden></button>
         <nav>
           <button id="retry"></button>
           <button id="homeNow" hidden></button>
@@ -186,7 +191,7 @@
       <section id="pocket" hidden>
         <button id="shutShop" hidden></button>
         <b id="quoteProp" hidden></b>
-        <div id="effectProp" hidden></div>
+        <div id="effectProp" hidden></div><div id="bulkQuote" hidden></div>
         <button id="lightWick"></button><button id="hangCloth" hidden></button><button id="addSeats" hidden></button>
         <button id="maxLight" hidden></button><button id="maxScreen" hidden></button><button id="maxSeats" hidden></button>
         <button id="auto" hidden></button>

@@ -102,7 +102,7 @@ console.log('PASS three held lesson cues and 100 seeds with delayed hands');
   const noClose = run(s => ({ ...bots.careful(s), down: !s.view().requireUp }));
   assert.equal(noClose.score, 0);
   const lastMiss = run(s => s.view().d.final ? bots.still(s) : bots.careful(s));
-  assert.equal(lastMiss.hits, 29);
+  assert.equal(lastMiss.hits, 14);
   assert.ok(!lastMiss.passed);
   const moves = [];
   const r = run(s => {
@@ -110,7 +110,7 @@ console.log('PASS three held lesson cues and 100 seeds with delayed hands');
     moves.push(input);
     return input;
   });
-  assert.ok(r.seconds >= 140 && r.seconds <= 160);
+  assert.ok(r.seconds >= 70 && r.seconds <= 82);
   for (const n of [10, 40]) {
     const changed = run(s => moves[s.view().tickCount % moves.length], 'take', { set: sets(12, n) });
     assert.ok(!changed.passed);
@@ -191,7 +191,7 @@ console.log('PASS hold, bank once, double, tear, recovery from two depths, venue
   const from = create();
   complete(from, s => s.view().index ? bots.careful(s) : { ...bots.careful(s), down: true });
   const t = from.result().take;
-  assert.equal(from.result().hits, 29);
+  assert.equal(from.result().hits, 14);
   assert.ok(validate(t) && unpack(clone(t)).passed);
   const helper = replay(t);
   complete(helper, () => ({}));

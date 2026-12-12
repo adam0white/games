@@ -1,7 +1,7 @@
 // Compare actual earnings before and after each alternative, holding work,
 // learning, the audience and the banked streak fixed.
 import assert from 'node:assert/strict';
-import {act,pay,restore,create,enrol,view,step,bowQuote,productionQuote} from './sim.js';
+import {act,pay,restore,create,enrol,view,step,bowQuote,productionQuote,purchaseQuote,rate} from './sim.js';
 
 const items=['wicks','cloth','seats'];
 const around=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' ≠ '+b);
@@ -15,22 +15,50 @@ function company(skill) {
 const performance=s=>productionQuote(s,1,75,19,7,0).bonus;
 const s=company(.92), rows=[];
 s.lifetime=300;
-let previous=1;
+// Unit-price frontier. At a 30% live share the blended return must
+// strictly beat both specialties, even with no record to multiply yet.
+const returns=items.map(k=>purchaseQuote(s,k).rows.map(r=>r.gain));
+for (const [share,winner] of [[0,0],[.30,1],[1,2]]) {
+  const gain=returns.map(([p,l])=>p*(1-share)+l*share);
+  assert.ok(gain.every((v,i)=>i===winner || v<gain[winner]));
+}
+const printed=structuredClone(s);
+printed.jobs[0].rehearsal.record=55;
+for (const [i,k] of items.entries()) {
+  const diff=purchaseQuote(printed,k).rows[0].gain-returns[i][0];
+  if(i===1) assert.ok(diff>.005); else around(diff,0);
+}
+const repeat=company(.8);
+repeat.encore.gross=3000;
+assert.ok(act(repeat,{type:'encore'}));
+assert.ok(act(repeat,{job:2,parts:[.8,.8],style:[0]}));
+assert.ok(act(repeat,{trick:1,band:3}));
+const prize={type:'performance',mode:'trick',seconds:20,quality:.95,job:1};
+assert.ok(act(repeat,prize) && repeat.echoes>0);
+const earned=structuredClone(repeat);
+assert.ok(!act(repeat,{trick:1,band:3}));
+act(repeat,prize);
+assert.deepEqual(repeat,earned);
+assert.ok(rate(repeat)>0);
+console.log('PASS three distinct winners, record premium, exhausted medal cannot pay twice');
+const previous=[0,0,0];
 for(let i=1;i<=40;i++) {
   const v=view(s);
   let next;
-  const row={purchase:i,price:v.shop.wicks.price};
-  assert.ok(row.price>=previous && row.price<=2.5*previous);
-  previous=row.price;
+  const row={purchase:i};
   for(const [k,item] of items.entries()) {
     const copy=structuredClone(s), {price,gain,liveGain}=v.shop[item];
-    assert.equal(price,row.price);
+    const priceBefore=previous[k];
+    assert.ok(price>=priceBefore && (s.gear[item]<=4 || price<=2.5*priceBefore));
+    previous[k]=price;
+    row[item]=price;
     copy.echoes=price-1;
     assert.ok(!act(copy,{type:'buy',item}));
     assert.equal(copy.echoes,price-1);
     copy.echoes++;
     assert.ok(act(copy,{type:'buy',item}));
     assert.equal(copy.echoes,0);
+    for(const other of items) if(item!==other) assert.equal(view(copy).shop[other].price,v.shop[other].price);
     const rate=view(copy).perSecond/v.perSecond-1, live=performance(copy)/performance(s)-1;
     around(rate,gain);around(live,liveGain);
     assert.ok(rate>=.08-1e-8 && live>=.08-1e-8);
@@ -68,7 +96,7 @@ for(const [hand,skill,work] of [['Newcomer',.64,11],['Strong',.92,19]]) {
     while(view(test).perSecond<quote.before && seconds<180) {step(test,1);seconds++;}
     assert.equal(seconds,quote.seconds);
     assert.ok(seconds>0 && seconds<90);
-    assert.equal(seconds,[45,54,78,78,78,78][n-1]);
+    assert.equal(seconds,n>=3 && quote.gain>1 ? 52 : [45,54,78,78,78,78][n-1]);
     around(quote.after,.72*quote.before);
     if (n===3) {
       const push=structuredClone(original);
@@ -78,7 +106,7 @@ for(const [hand,skill,work] of [['Newcomer',.64,11],['Strong',.92,19]]) {
       assert.ok(later.seconds<seconds && later.tourCost===0 && quote.tourCost>0);
       assert.equal(later.seconds,52);
       assert.equal(later.gain,2);
-      assert.equal(original.tour.gross-c.tour.gross,Math.min(3500,original.tour.gross/4));
+      around(original.tour.gross-c.tour.gross,Math.min(3500,original.tour.gross/4));
       const invitations=push.tour.gross;
       assert.ok(act(push,{type:'encore'}));
       assert.equal(push.tour.gross,invitations);
@@ -87,9 +115,9 @@ for(const [hand,skill,work] of [['Newcomer',.64,11],['Strong',.92,19]]) {
       step(push,1);
       assert.ok(view(push).perSecond>=later.before*1.38-1e-8);
       const qualified=structuredClone(original);
-      qualified.tour.gross=33000;
+      qualified.tour.gross=76000;
       assert.ok(act(qualified,{type:'encore'}));
-      assert.equal(qualified.tour.gross,33000);
+      assert.equal(qualified.tour.gross,76000);
       const played=structuredClone(c);
       assert.ok(act(played,{job:1,seconds:20,banked:5,streak:5}));
       assert.ok(!played.rebuild);
