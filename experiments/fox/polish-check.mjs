@@ -31,6 +31,8 @@ for (const [n,ticks] of [[1,5],[2,329],[3,329],[3,89],[3,89]]) {
   p.frames(ticks);
   const ops=trace(p.frame);
   assert.ok(ops.some(([op,label])=>op==='fillText' && label===String(n)));
+  assert.equal(p.get('line').textContent,W.count[n-1]);
+  assert.ok(ops.some(([op,label])=>op==='fillText' && [W.left,W.right,W.slider].includes(label)));
   const marks=ops.filter(([op,t])=>op==='fillText' && /^[123]$/.test(t));
   assert.deepEqual(marks.map(m=>m[1]),['1','2','3']);
   assert.ok(marks.every(m=>m[2]>0 && m[2]<w && m[3]<h*.8));
@@ -92,7 +94,7 @@ assert.ok(!p.get('quoteProp').hidden);
 p.click('lightWick');
 assert.equal(p.state().run.company.echoes,balance-1);
 assert.equal(p.get('lightWick').dataset.level,'1');
-assert.equal(p.get('sale').textContent,W.firstLight(8));
+assert.equal(p.get('sale').textContent,W.firstLight(50));
 assert.doesNotMatch(p.get('echo').textContent,/Screen|Light/);
 p.click('shutShop');
 assert.equal(p.get('echo').dataset.cost,'2');

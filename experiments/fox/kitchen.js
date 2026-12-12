@@ -144,7 +144,7 @@ export function pressMoon(c,p,r,reduced,h) {
 export function kitchenMarks(c,g,p,w,h,r,reduced) {
   const { motion:i, guide } = g;
   if(g.example && (p.performing || g.phase==='drop')){
-    const lift=g.phase==='drop'?clamp(g.t/23):0;
+    const lift=g.phase==='drop'?clamp(g.t/23):g.exampleLift??0;
     handMark(c,w*.54+p.hand*r,h*.81,Math.max(36,r),.95*(1-lift),lift);
   }
   if (guide === 'show' || guide === 'together') {
@@ -195,6 +195,11 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     // Magnify the release interval, keeping a distinct end for a late grip.
     const row=t=>y+length*(t<=knock ? .84*t/knock : .84+.16*clamp((t-knock)/Math.max(45,last-knock)));
     c.save();
+    c.font='bold 13px Arial'; c.textBaseline='middle'; c.textAlign='center';
+    c.fillStyle='#431726';
+    c.fillText(W.axes[1],x,y-11,Math.max(70,6*unit));
+    c.save();c.translate(x-3*unit-12,y+length*.28);c.rotate(-Math.PI/2);
+    c.fillText(W.axes[0],0,0);c.restore();
     for(const gust of g.set.gusts) {
       c.fillStyle='#b351357a';
       c.fillRect(x-3*unit,row(gust.at),6*unit,Math.max(2,row(gust.peak)-row(gust.at)));

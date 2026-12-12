@@ -51,6 +51,9 @@ const perches = [
 export function scoreSheet(mode, spec, pace, air, count) {
   const { seed, n, venue, crossing, cue } = spec;
   const rng = mulberry32(seed ^ Math.imul(n, 937));
+  // Separate weather from the route generator so retrying a known
+  // route changes the breeze without moving a single saved perch.
+  const wind=spec.sky && mulberry32(seed ^ Math.imul(n,937) ^ Math.imul(spec.sky,0x9e3779b1));
   const trick = mode === 'trick',
     lesson = mode === 'learn';
   const arranged = mode === 'take' && spec.arranged;
@@ -92,7 +95,7 @@ export function scoreSheet(mode, spec, pace, air, count) {
             : 17
           : [14, -14, 6, -6, 17][i % 5];
     const beat =
-      (lesson ? 165 : trick ? 131 : (row ? row[2] : 140 + pulse) + Math.round(12 * rng() - 6)) +
+      (lesson ? 165+(wind?Math.floor(25*wind())-12:0) : trick ? 131 : (row ? row[2] : 140 + pulse) + Math.round(12 * rng() - 6)) +
       air.offsets[i % 4] +
       (pace === 'gentler' ? 20 : 0);
     const land = beat * 2;
@@ -123,6 +126,11 @@ export function scoreSheet(mode, spec, pace, air, count) {
       squall: spec.weather ? (rng()<.5?-1:1)*(lesson?.032:.042) : 0,
       gust: venue === 'square' ? 1.4 : 1,
     };
+    if(wind){
+      flight.wind=round((wind()-.5)*.022);
+      flight.onset=80+Math.floor(wind()*58);
+      flight.squall=round((wind()<.5?-1:1)*((lesson?.029:.036)+wind()*.01));
+    }
     flights.push(flight);
     anchors.push({ name: 'beat' + i, tick: tick + beat }, { name: 'land' + i, tick: tick + land });
     tick += span;

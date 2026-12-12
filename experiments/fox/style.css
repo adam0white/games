@@ -1989,6 +1989,9 @@ main#theatre #house #places button canvas {
     border-color:#ffeda7 !important;
     box-shadow:inset 0 -3px #d79543,0 2px #200f1b !important;
   }
+  #playNext[data-fresh=yes]:enabled:not(:active) {
+    box-shadow:inset 0 -3px #d79543,0 0 0 2px #fff4bb,0 0 21px 4px #ffc65cbd !important;
+  }
   button:enabled:hover {border-color:#fff2b7 !important}
   button:enabled:active {
     background:#713146 !important;
@@ -2246,8 +2249,8 @@ main#theatre[data-house=opened] #house[data-room=ticket] #rooms {
 #theatre #contents #ticket {height:auto;max-height:none;overflow:visible}
 #theatre #ticket #rates:not(.spoken) {white-space:pre-line;overflow-wrap:anywhere}
 #theatre #house #climb {
-  position:absolute;bottom:calc(var(--foot) + 60px);left:50%;transform:translateX(-50%);
-  max-width:calc(100% - 16px);width:max-content;padding:5px 10px;border-radius:11px;
+  position:absolute;top:var(--floor-y);left:var(--floor-x);height:var(--floor-h);display:grid;place-items:center;
+  width:var(--floor-w);padding:3px 6px;border-radius:11px;
   color:#ffe2a1;background:#371926;font:600 14px/1.2 system-ui,sans-serif;
   text-align:center;pointer-events:none;z-index:3;
 }
@@ -2291,3 +2294,19 @@ main#theatre[data-house=opened] #house[data-room=ticket] #rooms {
 }
 #sheet,#sheet * {text-transform:none;letter-spacing:normal}
 #theatre #card #teachHint {font-weight:bold;color:#401729}
+
+#theatre #house #climb[data-catching=yes] {
+  z-index:6;
+  font-size:13px;
+}
+#theatre #card #payout {white-space:normal;font:700 clamp(13px,3.5vw,16px)/1.15 system-ui}
+#theatre #card[data-first=yes] #payout[data-equation=yes] {white-space:nowrap}
+#theatre #card[data-first=yes] #factor {font:600 13px/1.24 system-ui;color:#633428}
+#theatre #pocket #propPrice {white-space:normal;min-width:0}
+
+#theatre #contents #ticket #ticketLinks {order:-1}
+#theatre #contents #ticket[data-planning=yes] #orders {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:5px
+}
+#theatre #contents #ticket #orders button {font-size:14px;padding:5px;white-space:normal}
+#theatre #contents #ticket #ticketLinks button {min-height:44px}

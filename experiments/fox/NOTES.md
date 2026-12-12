@@ -1,3 +1,164 @@
+# The Fox Ate the Moon · 0.17.0 · 2026-12-12
+
+## Skill, listeners and the third critic pass
+
+Adam judges the feel of the playable page. One GPT-6 builder changed the rules, page, art and local checks. The coordinator owns browser checks, catalogue, Git and release. Scope comes from the 0.17.0 brief, `../fox/PLAN.md` and `../fox/reports/crit16-opus.md` relative to the games checkout. No human has played this revision here.
+
+### How a lesson pays
+
+A completed telling needs a picture, a positive score and a release in the allowed window. I chose whole score bands so the three printed factors multiply exactly. For a score `s` from 0 to 100 the first factor is `max(ceil(s² / 1350), s ≥ 45 ? 3 : s ≥ 30 ? 2 : 0)`. Scores in one band tie. Scores of 15, 40 and 90 pay 1, 2 and 6 per listener per prop. A completed 33 followed by a 5 with no purchase pays 8 then 6. The 5 earns no new listener. A zero explains that the moon left the ring and gives a correction. A missed knock has its own timing hint.
+
+The paper moon and fox give two starting props. Each bought Light, Screen or Seats level adds one. I counted both starting props after testing an immediate bulk purchase of Lights. With only one, the next receipt could jump over 5×. Two people listen at first. A score of 30 brings one more next time. At 65 with at least four listening, two stay. The lesson fills eight seats, nine at 90. The receipt uses the opening audience, shows the equation with a key and names arrivals separately. Faces show who stayed. Live work adds one listener per show that reaches six banked units, carrying shortfalls into the next show, up to twelve listeners. The old count remains readable for progression and save compatibility. Neither lesson pay nor the live unit price reads the telling number.
+
+The shop compares the same performance on both sides. Round the mean of the last three paid scores. After 35, 40 and 60 the label reads “at your usual 45”. With five listeners a purchase moves 30 to 45. After Nell takes over, use the part’s last three live scores, paid durations, banked work and streaks. Until then, scale a reference performance to the player’s own score. For an old run with no sample, label the reference work explicitly. Migrate a scored kitchen from its visible audience and saved take if present. Keep `fox:run:v1`, original wind on old copies and the old timing on a mid-trick save.
+
+### First ten minutes
+
+`opening-route.mjs` buys the cheapest available prop after each telling. These are personal echoes. The audience and prop columns give the factors *before* the purchase and new arrivals.
+
+**Newcomer**
+
+| Telling | Score | Audience | Props | Echoes |
+| --- | --- | --- | --- | --- |
+| 1 | 35 | 2 | 2 | 8 |
+| 2 | 40 | 3 | 3 | 18 |
+| 3 | 45 | 4 | 4 | 48 |
+| 4 | 52 | 5 | 5 | 75 |
+| 5 | 60 | 6 | 6 | 108 |
+
+**Good player**
+
+| Telling | Score | Audience | Props | Echoes |
+| --- | --- | --- | --- | --- |
+| 1 | 80 | 2 | 2 | 20 |
+| 2 | 81 | 3 | 3 | 45 |
+| 3 | 85 | 4 | 4 | 96 |
+| 4 | 90 | 6 | 5 | 180 |
+| 5 | 95 | 8 | 6 | 336 |
+
+After the lesson, each route runs five shows through 596 seconds. A reference show scores 62 with 18 banked work, a streak of three and 78 paid seconds. The newcomer earns 466, 652, 1343, 2551 and 4079 whole personal echoes. The good player earns 1131, 2031, 3361, 5275 and 5930. These figures discard fractional credit per show. The actual counter carries fractions. Peak steps were 4.318× and 3.367×. Across five rising score paths and three ways to buy (one cheapest, all affordable singles, bulk) the largest step was 4.641×. The existing constant-80 route also stays within 1.3–3×. A rebound from a deliberately poor score can exceed 5×. A universal cap there would contradict the required 6× payoff for improving from 15 to 90.
+
+I tied the live audience multiplier to visible seats, with its values in `sim.js` under `reachBySize`. The first bow needs 3000 gross echoes. A first bow with one applause costs 2.8× the hall’s starting prices to refit. With two or more applause it costs the starting prices. Repeated bows before Tour use 8×. After the first bow the live bonuses per Light, Screen and Seats are 8%, 10% and 12% until the next bow or Tour. These choices keep a useful purchase within one show and preserve the early pacing bands. On the standard first bow the prior rate returns in 45 seconds and one reference minute buys the quoted replacements.
+
+`pace.mjs` now compares with the archived 0.16.0 observations below. The clumsy–strong bow gap grew from 7.5 − 7 = 0.5 minute to 7.5 − 5.5 = 2 minutes. The test requires it to widen. The day model uses fixed skill policies. It is separate from the rising score tables and the pointer runs.
+
+### Regression evidence
+
+I ran the score contract in `node skill-check.mjs` against the original 0.16.0 formula before replacing it. The failure was
+
+```text
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
++ [
++   '90/40 = 1.313 < 3',
++   '90/15 = 1.556 < 6',
++   'same 40, count 0 vs 4 = 4.800000000000001 vs 136'
++ ]
+- []
+```
+
+The test now covers scores 0–100 at eleven audience sizes and four prop levels. It checks both quotes and credits. It multiplies the replacement by the discarded count table in a negative control and requires that mutation to fail the count assertion. It also exercises the three previews after reload, a weak telling and a zero. `revision-check.mjs` compares preview and actual personal and helper earnings at five stages.
+
+### Page decisions and acceptance cases
+
+| Brief | Critic | What changed and how to check |
+| --- | --- | --- |
+| 1 | 1, 12, decimals | The receipt gives one whole equation. Score parts, best, the low-score reason and the zero-score fix remain beside it. The page test drags the moon out and releases at 1250 ticks. |
+| 2 | 2 | Keep direction or Hold steady beside the moon. Put the count on all three marks and the top line. `polish-check.mjs` checks draw commands through the last knock. `guided-hand.mjs` reacts to the painted ring and top line with six ticks of lag. It scored 92 at all five sizes. |
+| 3 | 3, open 1 | Offer a new part with a glow once. A tile in Parts immediately changes the main choice. Save it even if the player has no recording. The page test chooses Moon after Bird unlocks, reloads and switches again. |
+| 4 | 4, open 6 | Vary wind, gust onset and timing by seed and flight. Replays and practice keep the recorded schedule. The test repeats one schedule, compares two flights and three seeds, then launches a second flight through the page. Show a direction and action, offer a demonstration, and end a stall after 660 active ticks (11 s). An otherwise unpaid failure gets one echo. The page test opens Practise that bit and returns home. The retry verbs are Fly it again and Tell it again. |
+| 5 | 7, 9, 13 | Use outcome titles. Time runs down the path and Steadiness runs across. Show one personal credit and separate helper earnings. Name the points, listeners and prop levels. Keep paid seconds in diagnostics only. |
+| 6 | 10, 14, open 2–5, 7 | Use Now, Right after, After buying back and props. Label playing and waiting. Above five more plays or at least an hour, hide the distant estimates and follow the ticket’s recommendation. Move repeat controls above details. Show the next price on the sheet. Opening night restarts rehearsal and keeps records. Give the encore its own bow illustration. Knock one comes at 552 ticks (9.2 s). The careful bot earns all three stars. |
+| 7 | 5, 6, 8, 11, open 8, recovery | Caption Nan’s demonstration separately. Demonstrate one lift and press in the gap. Draw Nell’s smiling face above her hands. Confirm the pupil and destination and suppress the unrelated bow chip. Compare Current and New by displayed score. Keep Current on ties, including keyboard acceptance. Give Catching up its own place until the old rate is exceeded. The page test funds an eleven-listener house to guarantee a dip, bows, reloads and observes recovery. |
+
+Two regressions showed up in longer runs. The live receipt with a new name exceeded the strong player’s reason budget at 3:42. Replace the repeated “Live show” caption with the new name, keeping the 16-word limit. Restrict single-line layout to the multiplication so long hints can wrap on phones. The newcomer left on tour before filling the window and failed the 120-minute check with `AssertionError [ERR_ASSERTION]: groups`. Keep earning listeners on tour until all twelve arrive. The extra arrivals are visible after Tour and do not change the touring pay formula. `skill-check.mjs` starts a tour with seven listeners and checks empty, short and full shows through twelve.
+
+`node check.mjs`, `node bots.mjs`, `node pace.mjs --check`, `node pace.mjs --write` and `node jobs/bird/check.mjs` passed. The hold, repeat and primary-only bots failed the three opening tellings and banked zero on both ring settings. The screenshot script passed Node syntax checking. The headers match `../intern/_headers` byte for byte.
+
+In the corrected 120-minute page runs the twelfth listener and crowd appeared at 10:49 for Strong and 25:04 for Newcomer. The 45-minute house checks exercised 75,743 closed frames and 231,348 week states. All five sizes had zero modeled collisions and zero clipped controls. The label audit covered 79,202 frames and 525 label templates. At 320 × 568 a restored lesson with 35, 40 and 60 displayed “1 echo · then 5”, “30 → 45” and “at your usual 45”. `revision-check.mjs` also recomputes each printed equation from its three factors.
+
+The Node harness dispatches the page’s installed events, advances a simulated clock and captures canvas calls. The five-size layout model checks clipping and overlap and rejects an injected collision. A browser still needs to verify the rendered text, artwork, touch, sound and `shots.mjs`. No release or Git operation belongs to this handoff.
+
+<!-- pace:start -->
+
+## Measured routes · 0.17.0
+
+Seed 173. 3 × 10 minutes daily. Minutes count active play. The default comparison uses 0.16.0 on the left and the current build on the right. Each job is shown as minute / day. The ending is signing Answer. An em dash means unreached.
+
+| Policy | Old bow | Tour | School | End | Day | Bow | Tour | School | End | Day |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| stock | 7 | 16 | 25 | 333.5 | 12 | 7 | 16 | 22.5 | 333.5 | 12 |
+| active | 7 | 16 | 25 | 363.5 | 13 | 7 | 16 | 22.5 | 363.5 | 13 |
+| teacher | 7 | 17.5 | 30 | 363.5 | 13 | 7 | 17.5 | 30 | 363.5 | 13 |
+| buyer | 7 | 16 | 25 | 370.5 | 13 | 7 | 16 | 22.5 | 370.5 | 13 |
+| early | 7 | 16 | 25 | 383.5 | 13 | 7 | 16 | 22.5 | 383.5 | 13 |
+| late | 8.5 | 20 | 30 | 363.5 | 13 | 8.5 | 20 | 30 | 363.5 | 13 |
+| grinder | 7 | 12 | 20.5 | 418.5 | 14 | 7 | 12 | 20.5 | 418.5 | 14 |
+| newcomer | 7 | 16 | 22.5 | 379.5 | 13 | 7 | 16 | 22.5 | 379.5 | 13 |
+| strong | 7 | 16 | 25 | 345.5 | 12 | 5.5 | 12.5 | 25 | 348 | 12 |
+| expert | 6.5 | 15.5 | 22.5 | 299 | 10 | 5 | 12.5 | 25 | 291.5 | 10 |
+| clumsy | 7.5 | 16.5 | 27.5 | 418 | 14 | 7.5 | 16.5 | 27.5 | 418 | 14 |
+| idle | — | — | — | — | — | — | — | — | — | — |
+
+### Prices for the next six purchases
+
+| After | Light | Screen | Seats |
+| --- | --- | --- | --- |
+| First show | 1 · 5 · 30 · 187 · 408 · 734 | 2 · 12 · 75 · 320 · 750 · 1350 | 5 · 30 · 187 · 465 · 950 · 1710 |
+| Bow | 48 · 94 · 183 · 356 · 694 · 1353 | 58 · 113 · 221 · 430 · 839 · 1635 | 68 · 133 · 259 · 504 · 983 · 1917 |
+| Tour | 48 · 94 · 183 · 356 · 694 · 1353 | 58 · 113 · 221 · 430 · 839 · 1635 | 68 · 133 · 259 · 504 · 983 · 1917 |
+| First school | 2200 · 3740 · 6358 · 10809 · 18375 · 31237 | 2420 · 4114 · 6994 · 11889 · 20212 · 34361 | 2640 · 4488 · 7630 · 12970 · 22050 · 37484 |
+| Later bow | 300 · 450 · 675 · 1013 · 1519 · 3645 | 620 · 930 · 1395 · 2093 · 3139 · 8161 | 1080 · 1620 · 2430 · 3645 · 5468 · 15309 |
+
+### Production · sim.js, econ.js and take.js
+
+Let S(x,k) = x/(x+k). Company R = T × G × A × (1 + 4S(bookings,5)) × [1 + .64ΣS(recordᵢ,55)(1 + .20S(Screen,4))] × ∏Fᵢ × spread × familiarity × (1 + .1 guest). Bookings and records saturate. Spread grows toward 2.5 after Answer. Familiarity falls toward .16 after Towns, softened by fresh variations.
+
+T is zero until the first helper. On the new route, before a bow, T = clamp(1.30 × audienceRamp, .18, 1.46). Later T is 1.46 until school, then 1. Old saves without a scored opening keep the original ramp in tempo(). G starts as 1.11ʷ 1.10ᶜ 1.08ˢ. At school G = [1 + converted + Σ powerᵢ (effectiveᵢ + lastingᵢ)(1 + .28 pupilsᵢ)] × 1.006^Σmax(0,levelᵢ−4). Powers are .45/.70/1. Effective levels above four count 40%. A is the rebuilding or stored applause factor, otherwise 1 + 2S(applause,3). The first six bows convert equipment. After touring at most 3× carries per pre-school bow. Add followers to G after multiplication. The first Tour and School each set followers to max(0, 1.18 × prior rate / fresh rate − 1). A starts at .70 and reaches 1 after receipts equal 160 s of the starting rate.
+
+F = (1 + .03f)[2^q + I(Moon) .14(max(0,q−.60)/.30)²]. Credited q = h + f(.92b−h)/7. For best b, h starts at .30b, approaches .70b exponentially (183.52 s) and approaches .90b in lessons. f counts up to three kept flourishes.
+
+Live credits = U × difficulty × [min(seconds,300) × (4.45 + 2.65S(P,30)) + 48I(first streak)]. P = work × (1 + .15 level) × (1 + .1 specialty classes), with double Bird work and 4log₂(max(1,work)) for Bite. Hard pays 1.35×. U locks at curtain-up. During the first bow rebuild, divide by .72 to retain the original live audience. During a school rebuild use settled applause. Outside a rebuild, when a buyer is due within 78 seconds, use the higher of R and the simulated rate at 78 seconds. Never reprice at the end. Before school multiply R by carry × (1.08/1.11)^w (omit this ratio with followers) (1.13/1.10)^c (1.16/1.08)^s. On the new route before Tour replace T with 1.46 and apply the live audience in liveUnit(). Two listeners start at the window. Lesson scores from 30 bring one guest, or two from 65 with at least four listeners. Lesson cap eight, nine at 90. Six more units of live work bring one more, up to twelve. The first bow guarantees .84 reach and uses live prop bases 1.08, 1.10 and 1.12 until the next bow or Tour. A second bow caps reach at .80 until Tour. Legacy saves without scored lessons keep their earlier first bow boost. After school multiply R by 1.02^c 1.05^s. A paid take or newly improved trick uses the closing unit without the first-bow boost × capped seconds × (2 + 2 quality).
+
+### log₁₀(company echoes/s) by active minute
+
+| Route | 5 | 10 | 20 | 30 | 60 | 120 | 180 | 240 | End | Live | Levels | Drops | Largest | Median back (s) | Free slots | >2× | Max pair |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| stock | 0.347 | 0.830 | 1.298 | 2.052 | 1.512 | 2.148 | 2.392 | 3.780 | 4.210 | 501535955 | 16145 | 539 | 99.63% | 33450 | 10 | 78 | 4663.7 |
+| active | 0.347 | 0.830 | 1.298 | 2.084 | 1.512 | 2.148 | 2.357 | 2.411 | 3.715 | 341033375 | 19390 | 829 | 99.56% | 26550 | 7 | 81 | 2885.5 |
+| teacher | 0.347 | 0.830 | 1.601 | 2.412 | 1.561 | 2.012 | 2.365 | 3.707 | 3.880 | 428135194 | 19114 | 810 | 99.36% | 27000 | 6 | 91 | 3290.9 |
+| buyer | 0.347 | 0.830 | 1.298 | 2.084 | 1.750 | 2.018 | 2.337 | 2.327 | 3.698 | 318539518 | 21072 | 903 | 99.13% | 28350 | 10 | 84 | 2402.1 |
+| early | 0.347 | 0.830 | 1.298 | 1.942 | 1.234 | 1.628 | 1.949 | 2.065 | 3.883 | 239776698 | 25341 | 1500 | 99.36% | 27300 | 11 | 90 | 2106.3 |
+| late | 0.347 | 0.857 | 1.850 | 1.167 | 1.482 | 1.856 | 3.446 | 2.483 | 2.649 | 483778605 | 22547 | 841 | 99.75% | 25650 | 6 | 87 | 4422.9 |
+| grinder | 0.347 | 0.830 | 1.689 | 2.096 | 1.870 | 2.602 | 3.208 | 3.399 | 3.975 | 310673 | 9015 | 886 | 99.77% | 15750 | 0 | 2 | 4.5 |
+| newcomer | 0.336 | 0.822 | 1.273 | 1.804 | 1.699 | 3.298 | 2.258 | 2.336 | 3.761 | 292831839 | 19872 | 854 | 98.96% | 28350 | 20 | 91 | 2090.8 |
+| strong | 0.533 | 0.868 | 1.889 | 2.834 | 1.608 | 1.719 | 2.387 | 2.693 | 2.293 | 486381573 | 18520 | 803 | 99.50% | 25200 | 8 | 84 | 2795.1 |
+| expert | 0.224 | 0.884 | 1.934 | 2.924 | 2.106 | 2.557 | 2.830 | 2.338 | 4.007 | 534326578 | 14796 | 692 | 99.58% | 21780 | 8 | 65 | 2135.3 |
+| clumsy | 0.083 | 0.882 | 1.319 | 2.043 | 1.126 | 1.500 | 1.744 | 3.404 | 2.388 | 292231398 | 20521 | 840 | 99.52% | 23220 | 15 | 101 | 3229.8 |
+
+Totals through Answer. Live counts paid work. Levels count manual and automatic purchases. Recovery is elapsed time to the next observed rate at or above each pre-reset rate, including absences. Medians exclude unrecovered drops. Free slots are unallocated 30-second planning intervals over eight seconds, distinct from page input gaps. CSV marks absences separately. Each show is compared with all earlier shows with identical job, seconds, streak and banked work. Counts are flagged shows. Raw changes over 2× are flagged even when the advertised company rate changed. Changes over 2× per quoted live second fail.
+
+### First available job
+
+| Route | moon | bird | bite | lamp | call | street | answer | towns | night | End |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| stock | 0.5 / 1 | 7 / 1 | 16 / 1 | 22.5 / 1 | 52.5 / 2 | 112.5 / 4 | 213 / 8 | 453.5 / 16 | 2012.5 / 68 | 333.5 / 12 |
+| active | 0.5 / 1 | 7 / 1 | 16 / 1 | 22.5 / 1 | 52.5 / 2 | 112.5 / 4 | 243.5 / 9 | 582.5 / 20 | 2892.5 / 97 | 363.5 / 13 |
+| teacher | 0.5 / 1 | 7 / 1 | 17.5 / 1 | 30 / 1 | 63 / 3 | 123.5 / 5 | 243.5 / 9 | 553 / 19 | 2590 / 87 | 363.5 / 13 |
+| buyer | 0.5 / 1 | 7 / 1 | 16 / 1 | 22.5 / 1 | 52.5 / 2 | 123.5 / 5 | 252.5 / 9 | 602.5 / 21 | 3132.5 / 105 | 370.5 / 13 |
+| early | 0.5 / 1 | 7 / 1 | 16 / 1 | 22.5 / 1 | 55 / 2 | 132.5 / 5 | 263.5 / 9 | 680 / 23 | 4357.5 / 146 | 383.5 / 13 |
+| late | 0.5 / 1 | 8.5 / 1 | 20 / 1 | 30 / 1 | 52.5 / 2 | 123.5 / 5 | 243.5 / 9 | 542.5 / 19 | 2773.5 / 93 | 363.5 / 13 |
+| grinder | 0.5 / 1 | 7 / 1 | 12 / 1 | 20.5 / 1 | 100.5 / 4 | 250.5 / 9 | 310.5 / 11 | 1160.5 / 39 | — | 418.5 / 14 |
+| newcomer | 0.5 / 1 | 7 / 1 | 16 / 1 | 22.5 / 1 | 52.5 / 2 | 129 / 5 | 253 / 9 | 622.5 / 21 | 3483 / 117 | 379.5 / 13 |
+| strong | 0.5 / 1 | 5.5 / 1 | 12.5 / 1 | 25 / 1 | 33 / 2 | 102.5 / 4 | 233.5 / 8 | 513 / 18 | 2233.5 / 75 | 348 / 12 |
+| expert | 0.5 / 1 | 5 / 1 | 12.5 / 1 | 25 / 1 | 33 / 2 | 88 / 3 | 172.5 / 6 | 402.5 / 14 | 1453.5 / 49 | 291.5 / 10 |
+| clumsy | 0.5 / 1 | 7.5 / 1 | 16.5 / 1 | 27.5 / 1 | 62.5 / 3 | 142.5 / 5 | 263 / 9 | 713.5 / 24 | 4432.5 / 148 | 418 / 14 |
+
+Waiting after Nell takes over at .73, five complete tellings and no purchases qualifies for a bow in 3414 seconds. Without the first hand the rate stays zero.
+
+<!-- pace:end -->
+
 # The Fox Ate the Moon · 0.16.0 · 2026-12-12
 
 ## First five minutes, payout previews and the bird
@@ -53,85 +214,6 @@ I loaded the 0.15.0 modules from `git show c24a8b3b:experiments/fox/…` with No
 `node check.mjs`, `node bots.mjs`, `node revision-check.mjs`, `node jobs/bird/check.mjs` and `node pace.mjs --check` passed from this directory. The two 120-minute page simulations ran at 60 Hz across five viewport sizes. Still, repeated and once-per-second primary input all failed to clear the challenges. `_headers` matches `../intern/_headers` byte for byte.
 
 The Node harness uses the real page listeners, simulated time, recorded paint commands and stubbed browser APIs. It cannot establish browser layout, audio quality, device response, live recording, deployment or fun. Check a silent first grip, Nell's landing, the bird's target under a thumb, and the expanded ticket at 320 × 568 on the coordinator's browser pass. No public release or repository-wide checks belong to this build.
-
-<!-- pace:start -->
-
-## Measured routes · 0.16.0
-
-Seed 173. 3 × 10 minutes daily. Minutes count active play. The default comparison uses 0.15.0 at c24a8b3b on the left and the current build on the right. Each job is shown as minute / day. The ending is signing Answer. An em dash means unreached.
-
-| Policy | Old bow | Tour | School | End | Day | Bow | Tour | School | End | Day |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| stock | 6 | 15 | 22.5 | 324 | 11 | 7 | 16 | 25 | 333.5 | 12 |
-| active | 6 | 15 | 22.5 | 360.5 | 13 | 7 | 16 | 25 | 363.5 | 13 |
-| teacher | 6 | 16.5 | 27.5 | 360.5 | 13 | 7 | 17.5 | 30 | 363.5 | 13 |
-| buyer | 6 | 15 | 22.5 | 373.5 | 13 | 7 | 16 | 25 | 370.5 | 13 |
-| early | 6 | 15 | 22.5 | 380.5 | 13 | 7 | 16 | 25 | 383.5 | 13 |
-| late | 9 | 18 | 26.5 | 353.5 | 12 | 8.5 | 20 | 30 | 363.5 | 13 |
-| grinder | 6 | 11 | 20.5 | 412.5 | 14 | 7 | 12 | 20.5 | 418.5 | 14 |
-| newcomer | 6 | 15 | 22.5 | 381.5 | 13 | 7 | 16 | 22.5 | 379.5 | 13 |
-| strong | 6 | 15 | 22.5 | 342 | 12 | 7 | 16 | 25 | 345.5 | 12 |
-| expert | 5.5 | 12.5 | 25 | 298.5 | 10 | 6.5 | 15.5 | 22.5 | 299 | 10 |
-| clumsy | 6.5 | 15.5 | 22.5 | 419 | 14 | 7.5 | 16.5 | 27.5 | 418 | 14 |
-| idle | — | — | — | — | — | — | — | — | — | — |
-
-### Prices for the next six purchases
-
-| After | Light | Screen | Seats |
-| --- | --- | --- | --- |
-| First show | 1 · 5 · 30 · 187 · 408 · 734 | 2 · 12 · 75 · 320 · 750 · 1350 | 5 · 30 · 187 · 465 · 950 · 1710 |
-| Bow | 48 · 94 · 183 · 356 · 694 · 1353 | 58 · 113 · 221 · 430 · 839 · 1635 | 68 · 133 · 259 · 504 · 983 · 1917 |
-| Tour | 48 · 94 · 183 · 356 · 694 · 1353 | 58 · 113 · 221 · 430 · 839 · 1635 | 68 · 133 · 259 · 504 · 983 · 1917 |
-| First school | 2200 · 3740 · 6358 · 10809 · 18375 · 31237 | 2420 · 4114 · 6994 · 11889 · 20212 · 34361 | 2640 · 4488 · 7630 · 12970 · 22050 · 37484 |
-| Later bow | 300 · 450 · 675 · 1013 · 1519 · 3645 | 620 · 930 · 1395 · 2093 · 3139 · 8161 | 1080 · 1620 · 2430 · 3645 · 5468 · 15309 |
-
-### Production · sim.js, econ.js and take.js
-
-Let S(x,k) = x/(x+k). Company R = T × G × A × (1 + 4S(bookings,5)) × [1 + .64ΣS(recordᵢ,55)(1 + .20S(Screen,4))] × ∏Fᵢ × spread × familiarity × (1 + .1 guest). Bookings and records saturate. Spread grows toward 2.5 after Answer. Familiarity falls toward .16 after Towns, softened by fresh variations.
-
-T is zero until the first helper. On the new route, before a bow, T = clamp(1.30 × audienceRamp, .18, 1.46). Later T is 1.46 until school, then 1. Old saves without a scored opening keep the original ramp in tempo(). G starts as 1.11ʷ 1.10ᶜ 1.08ˢ. At school G = [1 + converted + Σ powerᵢ (effectiveᵢ + lastingᵢ)(1 + .28 pupilsᵢ)] × 1.006^Σmax(0,levelᵢ−4). Powers are .45/.70/1. Effective levels above four count 40%. A is the rebuilding or stored applause factor, otherwise 1 + 2S(applause,3). The first six bows convert equipment. After touring at most 3× carries per pre-school bow. Add followers to G after multiplication. The first Tour and School each set followers to max(0, 1.18 × prior rate / fresh rate − 1). A starts at .70 and reaches 1 after receipts equal 160 s of the starting rate.
-
-F = (1 + .03f)[2^q + I(Moon) .14(max(0,q−.60)/.30)²]. Credited q = h + f(.92b−h)/7. For best b, h starts at .30b, approaches .70b exponentially (183.52 s) and approaches .90b in lessons. f counts up to three kept flourishes.
-
-Live credits = U × difficulty × [min(seconds,300) × (4.45 + 2.65S(P,30)) + 48I(first streak)]. P = work × (1 + .15 level) × (1 + .1 specialty classes), with double Bird work and 4log₂(max(1,work)) for Bite. Hard pays 1.35×. U locks at curtain-up. During the first bow rebuild, divide by .72 to retain the original live audience. During a school rebuild use settled applause. Outside a rebuild, when a buyer is due within 78 seconds, use the higher of R and the simulated rate at 78 seconds. Never reprice at the end. Before school multiply R by carry × (1.08/1.11)^w (omit this ratio with followers) (1.13/1.10)^c (1.16/1.08)^s. On the new route before Tour replace T with 1.46 and apply the live audience in liveUnit(). The five lessons count towards that audience. Full shows with at least six units of work advance it, and the points from smaller shows can also build it up to .80. A second bow fills the same hall until Tour. During the first five shows the increment above 4× the previous live unit tapers towards a ceiling of 4.65×. Legacy saves without scored lessons keep their earlier first bow boost. After school multiply R by 1.02^c 1.05^s. A paid take or newly improved trick uses the closing unit without the first-bow boost × capped seconds × (2 + 2 quality).
-
-### log₁₀(company echoes/s) by active minute
-
-| Route | 5 | 10 | 20 | 30 | 60 | 120 | 180 | 240 | End | Live | Levels | Drops | Largest | Median back (s) | Free slots | >2× | Max pair |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| stock | 0.370 | 0.970 | 1.300 | 2.258 | 1.507 | 2.287 | 2.392 | 3.780 | 3.725 | 493226456 | 16013 | 525 | 99.70% | 46350 | 10 | 76 | 5469.4 |
-| active | 0.370 | 0.970 | 1.300 | 2.258 | 1.507 | 3.157 | 2.385 | 2.372 | 3.282 | 401457394 | 19060 | 799 | 99.41% | 23550 | 7 | 87 | 2364.6 |
-| teacher | 0.370 | 0.970 | 1.716 | 2.479 | 1.561 | 2.012 | 2.365 | 3.707 | 3.880 | 428264869 | 19117 | 810 | 99.36% | 27000 | 6 | 91 | 3290.9 |
-| buyer | 0.370 | 0.970 | 1.300 | 2.266 | 1.745 | 1.634 | 2.336 | 2.325 | 3.697 | 326668652 | 20818 | 862 | 99.54% | 26850 | 10 | 89 | 2204.0 |
-| early | 0.370 | 0.970 | 1.300 | 2.258 | 1.229 | 1.625 | 2.300 | 2.063 | 3.883 | 213459840 | 25072 | 1446 | 99.22% | 35700 | 11 | 88 | 2156.8 |
-| late | 0.370 | 0.857 | 1.850 | 1.167 | 1.482 | 1.856 | 3.446 | 2.483 | 2.649 | 483847466 | 22547 | 841 | 99.75% | 25650 | 6 | 88 | 4422.9 |
-| grinder | 0.370 | 0.970 | 1.884 | 1.793 | 1.870 | 2.602 | 3.208 | 3.399 | 3.975 | 308639 | 9045 | 895 | 98.57% | 15750 | 0 | 2 | 4.2 |
-| newcomer | 0.359 | 0.950 | 1.405 | 2.193 | 1.699 | 3.298 | 2.258 | 2.336 | 3.761 | 293393568 | 19794 | 843 | 98.96% | 27750 | 20 | 92 | 2090.8 |
-| strong | 0.385 | 0.999 | 1.355 | 2.316 | 1.768 | 2.079 | 2.411 | 2.541 | 4.064 | 421581415 | 17969 | 795 | 99.43% | 27750 | 7 | 83 | 3498.3 |
-| expert | 0.594 | 1.033 | 1.424 | 2.097 | 1.539 | 2.506 | 2.676 | 2.335 | 2.802 | 509196412 | 15227 | 738 | 98.95% | 21180 | 9 | 70 | 2566.3 |
-| clumsy | 0.333 | 0.816 | 1.247 | 1.987 | 1.126 | 1.500 | 1.744 | 3.404 | 2.388 | 292207554 | 20521 | 840 | 99.52% | 23220 | 15 | 101 | 3229.8 |
-
-Totals through Answer. Live counts paid work. Levels count manual and automatic purchases. Recovery is elapsed time to the next observed rate at or above each pre-reset rate, including absences. Medians exclude unrecovered drops. Free slots are unallocated 30-second planning intervals over eight seconds, distinct from page input gaps. CSV marks absences separately. Each show is compared with all earlier shows with identical job, seconds, streak and banked work. Counts are flagged shows. Raw changes over 2× are flagged even when the advertised company rate changed. Changes over 2× per quoted live second fail.
-
-### First available job
-
-| Route | moon | bird | bite | lamp | call | street | answer | towns | night | End |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| stock | 0.5 / 1 | 7 / 1 | 16 / 1 | 25 / 1 | 52.5 / 2 | 112.5 / 4 | 213 / 8 | 445 / 15 | 1992.5 / 67 | 333.5 / 12 |
-| active | 0.5 / 1 | 7 / 1 | 16 / 1 | 25 / 1 | 52.5 / 2 | 123.5 / 5 | 243.5 / 9 | 585.5 / 20 | 2932.5 / 98 | 363.5 / 13 |
-| teacher | 0.5 / 1 | 7 / 1 | 17.5 / 1 | 30 / 1 | 63 / 3 | 123.5 / 5 | 243.5 / 9 | 553 / 19 | 2590 / 87 | 363.5 / 13 |
-| buyer | 0.5 / 1 | 7 / 1 | 16 / 1 | 25 / 1 | 52.5 / 2 | 123.5 / 5 | 252.5 / 9 | 602.5 / 21 | 3132.5 / 105 | 370.5 / 13 |
-| early | 0.5 / 1 | 7 / 1 | 16 / 1 | 25 / 1 | 55 / 2 | 132.5 / 5 | 263.5 / 9 | 676.5 / 23 | 4362.5 / 146 | 383.5 / 13 |
-| late | 0.5 / 1 | 8.5 / 1 | 20 / 1 | 30 / 1 | 52.5 / 2 | 123.5 / 5 | 243.5 / 9 | 542.5 / 19 | 2773.5 / 93 | 363.5 / 13 |
-| grinder | 0.5 / 1 | 7 / 1 | 12 / 1 | 20.5 / 1 | 100.5 / 4 | 250.5 / 9 | 310.5 / 11 | 1160.5 / 39 | — | 418.5 / 14 |
-| newcomer | 0.5 / 1 | 7 / 1 | 16 / 1 | 22.5 / 1 | 52.5 / 2 | 129 / 5 | 253 / 9 | 622.5 / 21 | 3483 / 117 | 379.5 / 13 |
-| strong | 0.5 / 1 | 7 / 1 | 16 / 1 | 25 / 1 | 52.5 / 2 | 112.5 / 4 | 243.5 / 9 | 522.5 / 18 | 2232.5 / 75 | 345.5 / 12 |
-| expert | 0.5 / 1 | 6.5 / 1 | 15.5 / 1 | 22.5 / 1 | 50 / 2 | 93 / 4 | 182.5 / 7 | 385.5 / 13 | 1442.5 / 49 | 299 / 10 |
-| clumsy | 0.5 / 1 | 7.5 / 1 | 16.5 / 1 | 27.5 / 1 | 62.5 / 3 | 142.5 / 5 | 263 / 9 | 713.5 / 24 | 4432.5 / 148 | 418 / 14 |
-
-Waiting after Nell takes over at .73, five complete tellings and no gear qualifies for a bow in 2959 seconds. Without the first hand the rate stays zero.
-
-<!-- pace:end -->
 
 # The Fox Ate the Moon · 0.15.0 · 2026-12-12
 
@@ -784,7 +866,7 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | copy | large | Nell takes over | Pass the rod → cue Nell’s performance. |
 | thread | medium | Your moves | Connect two jobs after playing the second. |
 | production | medium | Follow the rings | Follow the moving ring after Nell learns. |
-| windows | medium | Now it's a real show: ride the rings | Start production → follow the ring and bank on a lift. |
+| windows | medium | Follow the rings. Lift in a gap. | Start production → follow the ring and bank on a lift. |
 | retake | medium | Tell it again | Return to the house → check your best and teach again. |
 | longWick | small | Taller flame | Three echoes → touch the taller flame. |
 | sharp | small | Sharp edge | Six echoes → find the clearer edge. |

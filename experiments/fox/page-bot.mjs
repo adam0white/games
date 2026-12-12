@@ -204,7 +204,7 @@ export async function play(w, h, verbose) {
         order = !visible('ticket') && get('story').textContent === W.ordered;
       } else if (!get('reset').disabled) {
         const name = get('reset').textContent;
-        if (name===W.bow && first) assert.match(get('rates').textContent, /About .* more plays? for/);
+        if (name===W.bow && first) assert.match(get('rates').textContent, /About .* more plays? for|The next one is far off. Bow now\./);
         tap('reset');
         if (name === W.bow) {
           first = false;

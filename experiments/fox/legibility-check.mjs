@@ -88,7 +88,7 @@ paint(css);
 reject(()=>paint(css.replace('#351424 !important','#ffe8ae !important')),/contrast/);
 reject(()=>paint(css.replace('background:#421b2b !important','background:#ffe8b5 !important')),/contrast/);
 function words(w){
-  for(const [verb,keys] of [['Tell it again','again repeat showMove telling actAgain retake noBand'],
+  for(const [verb,keys] of [['Tell it again','again repeat showMove telling actAgain retake'],['No star this time','noBand'],
     ['Close','close closeBit closePay back'],['‹ Theatre','backStage leave homeNow goHome']])
     for(const key of keys.split(' '))assert.equal(w[key],verb,key+' inconsistent verb');
   assert.doesNotMatch(read('text.js'),/\b(?:again|retry|practice|back):\s*['"](?:Back|Retry|Resume|Go back|Try again)['"]/);
@@ -157,7 +157,7 @@ function measure(p,name,w,h){
 const wallet=s=>[s.applause,s.bookings,s.apprentices,s.jobs.map(j=>j.rehearsal.record),s.echoes];
 const unchanged=(before,s,id)=>assert.deepEqual(wallet(s),before,id+' first press changed funds');
 const matchRate=(name,x,y)=>assert.ok(Math.abs(x-y)<=.03*y,name+' '+x+' vs '+y);
-const price=(pill,heading)=>assert.equal(heading.split(' · ').at(-1),pill+(pill==='1'?' echo':' echoes'),'price mismatch');
+const price=(pill,heading)=>assert.equal(heading.split(' · then ')[0].split(' · ').at(-1),pill+(pill==='1'?' echo':' echoes'),'price mismatch');
 function credit(p,from){
   const delta=Math.floor(p.state().run.company.echoes)-Math.floor(from);
   const el=p.get('earlyReturn');
@@ -230,7 +230,7 @@ for(const [w,h] of sizes){
     if(id==='settings'){
       measure(p,'sheet',w,h);p.click('history');measure(p,'sheet',w,h);
     }else if(shops.includes(id)){
-      price(pill,get('propPrice').textContent);measure(p,'pocket',w,h);
+      price(pill,get('propPrice').textContent);assert.match(get('propPrice').textContent,/ · then [0-9]/);measure(p,'pocket',w,h);
     }else{
       measure(p,'rooms',w,h);
       if(id==='troupe'){
@@ -324,7 +324,7 @@ for(const target of ['encore','wicks']){
   assert.match(message,target==='encore'?/Auto bow · \+3/:/Auto bought Light 11/);
   if(target==='encore'){
     assert.ok(p.get('returnChart').open);
-    for(const phrase of ['Before','Right now','Right after','Playing','Away'])assert.ok(message.includes(phrase));
+    for(const phrase of ['Now','Right after','After buying back','by playing','by waiting'])assert.ok(message.includes(phrase),message);
   }
 }
 const instant=await load(new Map([...freshResult,['fox:set:buying','quickBuy']]));

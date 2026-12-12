@@ -13,7 +13,7 @@ export function visitors(run) {
 }
 export function nextGuest(run) {
   const n = visitors(run);
-  const total = Math.min(12,run.watchers + Math.max(0,run.counted - 2));
+  const total = run.company?.kitchen ? run.watchers : Math.min(12,run.watchers + Math.max(0,run.counted - 2));
   if (n<8 && n<total) return 'face'+(n+1);
   if (n===8 && total>=12) return 'groups';
   if (n===12 && run.company.encores && !run.unlocked.includes('crowd')) return 'crowd';

@@ -197,7 +197,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
     false,
     false
   );
-  set.paper('nell', 'nell', edge, faceY, r * scale, 0.25, rock * 0.48 + (reduced ? 0 : .27 * p.nod), { lock: false, flip: side });
+  if(!g.debut)set.paper('nell', 'nell', edge, faceY, r * scale, 0.25, rock * 0.48 + (reduced ? 0 : .27 * p.nod), { lock: false, flip: side });
   }
   if (!p.review && leave < 1) {
     const bottom = mix(h * 0.867, h, leave),

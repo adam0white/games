@@ -8,6 +8,17 @@ export function prompt(g) {
     { f, t } = g;
   if (g.phase === 'end') return g.copy && g.hits ? w.home : w.finish;
   if (g.copy) return w.helper;
+  if(g.set.sky){
+    const direction=delta=>delta>0?w.right:w.left;
+    if(g.retry)return g.releaseFirst?w.releaseFirst:w.slide(direction(f.sign));
+    if(g.wait==='push' || g.phase==='ready' || !g.wait && !g.seated && t<f.land*.25)
+      return w.slide(direction(f.sign));
+    if(g.wait==='backPull')return w.slow(direction(-f.sign));
+    if(g.wait==='rest'||g.wait==='catch')return w.land(direction(f.to-(g.preview??g.rod)));
+    if(g.wait==='lift')return g.grip?w.lift:w.grip;
+    if(!g.wait && !g.seated && (!f.peck || g.struck || t<f.beat-76) && t>f.land*.55)
+      return w.slow(direction(-f.sign));
+  }
   if (g.retry) return g.releaseFirst ? w.releaseFirst : w.retry;
   if (g.retryLesson) return w.fix[g.feedback.word] ?? w.retry;
   if (g.wait === 'lift' && !g.grip) return w.grip;

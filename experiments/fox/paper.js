@@ -76,7 +76,17 @@ export function print(canvas,id,density=2) {
     if(key==='crowd'||key==='answer') for(let i=0;i<5;i++) cast.crowd(c,62+i*39,57,7,12);
     const n=key==='groups'?4:5;
     for(let i=0;i<n;i++) face(c,150+(i-(n-1)/2)*42+(key==='groups'?(i<2?-10:10):0),81-i%2*15,19,key==='groups'?8+i:i,0,false);
-  } else if (['knock','offer','copy','encore','retake','settings','return','result'].includes(key)) {
+  } else if (key==='encore') {
+    // A bow under footlights, framed by two banks of clapping hands.
+    cast.line(c,62,93,238,93,ink,8);
+    cast.fox(c,129,61,33,.15);
+    for(const side of [-1,1]){
+      const x=150+side*72;
+      for(const offset of [-1,1])cast.hand(c,x+9*offset,84,15,-1.57-.32*offset,false);
+      for(let i=0;i<3;i++)cast.star(c,x+side*(i-1)*20,44-13*(i%2),6+i,red);
+    }
+    for(let i=0;i<7;i++)cast.oval(c,84+22*i,94,5,5,gold);
+  } else if (['knock','offer','copy','retake','settings','return','result'].includes(key)) {
     cast.rod(c,109,49,136,129,22);
     cast.moon(c,109,49,27);
     face(c,186,72,34,12,0,false);

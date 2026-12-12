@@ -160,7 +160,7 @@ function advice(history, parts, trick) {
 }
 
 function checkOptions({ mode, seed, set, pace, air }) {
-  const {weather,...base}=set??{};
+  const {weather,sky,...base}=set??{};
   if (
     !modes.includes(mode) ||
     !integer(seed) ||
@@ -168,6 +168,7 @@ function checkOptions({ mode, seed, set, pace, air }) {
     !integer(set?.n) ||
     !set.n ||
     !['kitchen', 'square', 'loft'].includes(set.venue) ||
+    (sky!==undefined && (!weather || !Number.isSafeInteger(sky) || sky<1)) ||
     (weather!==undefined && weather!==true) ||
     !same(base, {...scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null),
       ...(mode==='take' && set.arranged ? {arranged:true} : {}),
@@ -515,9 +516,20 @@ function run(options, copy = false, count) {
     if(learn){
       if(g.tickCount>g.furthest){g.furthest=g.tickCount;g.stalled=0;}
       else g.stalled++;
-      if(g.stalled>=1800){
+      if(g.stalled>=660){
         g.timedOut=true;
         return finish();
+      }
+    }
+    if(!learn && set.sky && !copy && !g.bank){
+      if(g.phase==='ready' && !input.down){
+        if(++g.stalled>=660){g.timedOut=true;return finish();}
+      }else {
+        if(g.phase==='ready')g.stalled=0;
+        const x=input.x??g.rod;
+        g.anchorX??=g.rod;
+        if(Math.abs(x-g.anchorX)>.012){g.stalled=0;g.anchorX=x;}
+        else if(++g.stalled>=660){g.timedOut=true;return finish();}
       }
     }
     if (g.bank && input.key === 'bank') {
@@ -576,7 +588,7 @@ function run(options, copy = false, count) {
     const parts = ratings(history,set,g.timedOut?flights.length:history.length);
     const attempts = history.length;
     const pass =
-      finished &&
+      finished && !g.timedOut &&
       attempts > 0 &&
       Math.min(...Object.values(parts)) > 0 &&
       (learn
@@ -585,7 +597,7 @@ function run(options, copy = false, count) {
           ? g.hits === 1 && parts.landing >= 0.9
           : g.hits >= 0.65 * attempts && quality(parts) >= 0.55 && (!production || misses < 3));
     const take =
-      finished && !copy && (mode === 'take' || (production && pass && g.tickCount === sheet.ticks))
+      finished && !g.timedOut && !copy && (mode === 'take' || (production && pass && g.tickCount === sheet.ticks))
         ? {
             v: 1,
             job: 'bird',
@@ -623,6 +635,7 @@ function run(options, copy = false, count) {
       bursts: g.bursts,
       band: trick && pass ? (g.pumps <= 2 ? 3 : g.pumps === 3 ? 2 : 1) : 0,
       pumps: g.pumps,
+      problemFlight:g.i,
       tip: g.timedOut?'stalled':advice(history, parts, trick),
     };
   }
@@ -670,7 +683,7 @@ export function replay(take, changed = take.set.spec, { motor, inherit } = {}) {
   const opts = source(take);
   if (opts.set.arranged) changed={...changed,arranged:true};
   if(opts.set.pushes)changed={...changed,pushes:true};
-  if(opts.set.weather)changed={...changed,weather:true};
+  if(opts.set.weather)changed={...changed,weather:true,...(opts.set.sky?{sky:opts.set.sky}:{})};
   const count = (take.anchors.length - 1) / 3;
   const air = inherit?.moon ? fromMoon(inherit.moon) : opts.air;
   const sheet = scoreSheet(opts.mode, changed, opts.pace, air, count);

@@ -55,7 +55,7 @@ export function budget(){
       }
       for(const [id,t] of Object.entries(labels)){
         if(!t)continue;
-        if(notices.includes(id))rects[id]=p.notice;
+        if(notices.includes(id))rects[id]=id==='climb'?p.climb:p.notice;
         const r=rects[id];
         const em=id==='playNext'?Math.min(20,Math.max(18,w*.046)):id==='ledger'?Math.min(19,Math.max(14,w*.038)):
           names.includes(id)?Math.min(15,Math.max(13,w*.0345)):
