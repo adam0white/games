@@ -17,6 +17,20 @@ export function backstage(canvas, reduced, town, geometry, scenery, marks, sound
     ({ set, c, w, h, hud }, g, t = 0) => {
       const p = geometry(g, w, h, reduced, t);
       const { r, time, flame, lamps, foxes, scroll } = p;
+      if (!set.layers.size) {
+        set.begin(w, h, time);
+        set.light(w/2, h/2, r, 0, time);
+        set.cone(0, 0, r);
+        set.paper('nell', 'nell', 0, 0, r, .33);
+        for (let i = 0; i < 4; i++) {
+          set.bar('staff' + i, 0, 0, 1, 1, 3, .31);
+          set.paper('keeper' + i, 'hand', 0, 0, r, .34);
+        }
+        for (let i = 0; i < 2; i++) {
+          set.bar('leg' + i + '01', 0, 0, 1, 1, 1, .08);
+          actor(set, 'fox' + i, 0, 0, r, 0, 0, .08, 1);
+        }
+      }
       set.begin(w, h, time);
       const density = Math.min(hud, 1.3);
       const cloth = set.cloth(

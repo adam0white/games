@@ -21,7 +21,7 @@ function label(c, text, x, y, size, width, color = cream, align = 'center', sans
   c.fillStyle = color;
   c.textBaseline = 'middle';
   c.textAlign = align;
-  c.font = 'bold ' + size + 'px ' + (sans ? 'system-ui,sans-serif' : 'Georgia,serif');
+  c.font = 'bold ' + Math.max(13, size) + 'px ' + (sans ? 'system-ui,sans-serif' : 'Georgia,serif');
   c.fillText(text, x, y, width);
 }
 function arrow(c, x, y, lane, length, color) {

@@ -1,6 +1,7 @@
 // A camera at the seat and another at the wick. Both frame the same rectangle
 // on z=0. Units are CSS pixels on that plane, +z towards the viewer.
 import { sprite } from './paper.js';
+import { mark as startCost, end as endCost } from '../profile.js';
 import { wax } from './room.js';
 
 const T = await import('../../kitchen/vendor/r187/three.module.js').catch(() => null);
@@ -155,9 +156,10 @@ export function makeSet() {
   const projection = new T.Matrix4();
   const layers = new Map(),
     prints = new Map();
-  const casters = [];
+  const casters = [], frame = { revision: null };
   let w, h, d, distance;
-  const eye = new T.Vector3();
+  const eye = new T.Vector3(), scratch = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+  const axis = new T.Vector3(), ring = { x: 0, y: 0 }, flame = { bend: 0, length: 1 };
 
   function begin(width, height, t) {
     w = width;
@@ -173,7 +175,7 @@ export function makeSet() {
   // same world anchor while the eye moves, giving depth-dependent parallax.
   function anchor(x, y, z, lock) {
     const k = 1 - z / d;
-    const p = new T.Vector3((x - w / 2) * k, (h / 2 - y) * k, z);
+    const p = scratch.set((x - w / 2) * k, (h / 2 - y) * k, z);
     if (lock) {
       p.x += (eye.x * z) / d;
       p.y += (eye.y * z) / d;
@@ -182,7 +184,9 @@ export function makeSet() {
   }
   function mark(x, y, gap) {
     const ndc = anchor(x, y, distance * gap, true).project(camera);
-    return { x: ((ndc.x + 1) * w) / 2, y: ((1 - ndc.y) * h) / 2 };
+    ring.x = ((ndc.x + 1) * w) / 2;
+    ring.y = ((1 - ndc.y) * h) / 2;
+    return ring;
   }
   function node(id, geometry, material, casts = false, instances = 0) {
     let mesh = layers.get(id);
@@ -311,12 +315,15 @@ export function makeSet() {
     return mesh;
   }
   // Small moving graphics sit on clear film between the paper and cloth.
-  function film(id, x, y, width, height, gap, pixels, draw, casts = false) {
+  function film(id, x, y, width, height, gap, pixels, draw, casts = false, revision = frame.revision) {
     const mesh = card(id, x, y, width, height, gap, () => surface(...pixels, () => {}), {
       lock: true,
       transparent: true,
       casts,
     });
+    if (revision != null && mesh.userData.revision === revision) return mesh;
+    mesh.userData.revision = revision;
+    startCost('film');
     const map = mesh.material.map;
     map.generateMipmaps = false;
     map.minFilter = T.LinearFilter;
@@ -327,6 +334,7 @@ export function makeSet() {
     draw(c);
     c.restore();
     map.needsUpdate = true;
+    endCost('film');
     return mesh;
   }
   function cloth(x, y, width, height, draw, breeze, t) {
@@ -337,21 +345,41 @@ export function makeSet() {
     );
     mesh.position.copy(anchor(x + width / 2, y + height / 2, 0, true));
     mesh.scale.set(width, height, 1);
-    const { position, uv } = mesh.geometry.attributes;
-    if (mesh.userData.breeze === breeze && mesh.userData.time === t) return mesh;
-    mesh.userData.breeze = breeze;
-    mesh.userData.time = t;
-    for (let i = 0; i < position.count; i++) {
-      const u = uv.getX(i),
-        v = uv.getY(i);
-      const tension = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
-      const phase = 23 * u + 3 * v - t * 2.6;
-      const wave = Math.sin(phase) + 0.32 * Math.sin(2.1 * phase - 4 * v + t);
-      const crease = Math.sin(45 * u + 2 * v);
-      position.setZ(i, tension * Math.min(width, height) * (0.003 * crease + 0.009 * breeze * wave));
+    const { position, uv, normal } = mesh.geometry.attributes;
+    const data = mesh.userData, size = Math.min(width, height);
+    if (data.breeze === breeze && data.time === t && data.size === size) return mesh;
+    data.breeze = breeze;
+    data.time = t;
+    data.size = size;
+    // Separate the fixed spatial phases from the two travelling waves.
+    // The regular grid also gives both tangents without building face normals.
+    if (!data.folds) {
+      const f = data.folds = new Float32Array(position.count * 5);
+      for (let i = 0, j = 0; i < position.count; i++, j += 5) {
+        const u = uv.getX(i), v = uv.getY(i), phase = 23 * u + 3 * v;
+        const tension = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+        f[j] = .003 * tension * Math.sin(45 * u + 2 * v);
+        f[j+1] = tension * Math.sin(phase);
+        f[j+2] = tension * Math.cos(phase);
+        f[j+3] = .32 * tension * Math.sin(2.1 * phase - 4 * v);
+        f[j+4] = .32 * tension * Math.cos(2.1 * phase - 4 * v);
+      }
     }
-    position.needsUpdate = true;
-    mesh.geometry.computeVertexNormals();
+    const f = data.folds, a = Math.cos(2.6*t), b = Math.sin(2.6*t);
+    const d = Math.cos(4.46*t), e = Math.sin(4.46*t), z = position.array;
+    for (let i = 2, j = 0; i < z.length; i += 3, j += 5)
+      z[i] = size * (f[j] + .009 * breeze * (f[j+1]*a - f[j+2]*b + f[j+3]*d - f[j+4]*e));
+    for (let i = 2; i < z.length; i += 3) {
+      const left = i % 171 === 2 ? i : i-3, right = i % 171 === 170 ? i : i+3;
+      const above = i < 171 ? i : i-171, below = i+171 >= z.length ? i : i+171;
+      const x = (z[left] - z[right]) * (left === i || right === i ? 56 : 28);
+      const y = (z[below] - z[above]) * (above === i || below === i ? 30 : 15);
+      const scale = 1 / Math.sqrt(1 + x*x + y*y);
+      normal.array[i-2] = x * scale;
+      normal.array[i-1] = y * scale;
+      normal.array[i] = scale;
+    }
+    position.needsUpdate = normal.needsUpdate = true;
     return mesh;
   }
   function light(x, y, radius, lean, t, power = 1) {
@@ -364,7 +392,9 @@ export function makeSet() {
     lamp.intensity = (2.55 + flicker) * z * z * power;
     aim(wick, w, h, center);
     projection.multiplyMatrices(wick.projectionMatrix, wick.matrixWorldInverse);
-    return { bend, length };
+    flame.bend = bend;
+    flame.length = length;
+    return flame;
   }
   function candle(x, y, r, lean, t, power = 1) {
     const { bend, length } = light(x, y, r, lean, t, power);
@@ -441,15 +471,19 @@ export function makeSet() {
         })
     );
     const end = anchor(x, y, 0, true);
-    const axis = lamp.position.clone().sub(end);
+    axis.copy(lamp.position).sub(end);
     mesh.position.copy(end).lerp(lamp.position, 0.5);
     mesh.scale.set(radius, axis.length(), radius);
-    mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), axis.normalize());
+    mesh.quaternion.setFromUnitVectors(up, axis.normalize());
   }
   function render(engine, density) {
     const width = Math.round(w * density),
       height = Math.round(h * density);
-    mask.setSize(width, height);
+    if (width !== mask.width || height !== mask.height) {
+      startCost('shadow-resize');
+      mask.setSize(width, height);
+      endCost('shadow-resize');
+    }
     for (const mesh of casters) {
       const mat = mesh.userData.mask;
       mat.uniforms.pixel.value = density;
@@ -482,7 +516,7 @@ export function makeSet() {
     casters.length = 0;
   }
   return {
-    begin,
+    frame, begin,
     mark,
     camera,
     wick,
@@ -514,15 +548,20 @@ export function frameBudget() {
   let prior,
     total = 0,
     frames = 0,
+    fast = 0,
+    highRefresh = false,
     tier = 0;
   return {
     sample(now, phone) {
       const delta = now - prior;
       prior = now;
       if (!(delta >= 4 && delta < 1000)) return tier;
+      if (delta < 11) fast++;
       total += Math.min(100, delta);
       if (++frames === 45) {
-        const limit = tier === 2 ? 34 : phone ? 31 : 18.5;
+        if (fast >= 12) highRefresh = true;
+        fast = 0;
+        const limit = tier === 2 ? 34 : highRefresh ? 11.5 : phone ? 19 : 18.5;
         if (total / frames > limit) tier++;
         total = frames = 0;
       }
@@ -558,6 +597,7 @@ export function lightView(canvas, paint, createRenderer = webgl) {
   const set = makeSet(),
     budget = frameBudget();
   const front = document.createElement('canvas');
+  const frame = { set, c: null, w: 0, h: 0, hud: 0, now: 0 };
   let lost = false,
     disposed = false,
     w,
@@ -601,9 +641,12 @@ export function lightView(canvas, paint, createRenderer = webgl) {
     density = Math.min(hud, [2, 1.4, 1][level], Math.max(1, max));
     shadow = density * [1, 0.82, 0.65][level];
     engine.setSize(Math.round(w * density), Math.round(h * density), false);
+    frame.w = w;
+    frame.h = h;
+    frame.hud = hud;
   }
   try {
-    const c = front.getContext('2d');
+    const c = frame.c = front.getContext('2d');
     if (!c) throw Error('Missing marks');
     front.style.pointerEvents = 'none';
     front.setAttribute('aria-hidden', 'true');
@@ -612,7 +655,7 @@ export function lightView(canvas, paint, createRenderer = webgl) {
     return {
       resize,
       dispose,
-      draw(...args) {
+      draw(g, t, slip, options, moment, age, drag, scene) {
         if (lost || disposed || engine.getContext().isContextLost() || c.isContextLost?.()) return false;
         const now = performance.now(),
           next = budget.sample(now, w < 700);
@@ -621,7 +664,9 @@ export function lightView(canvas, paint, createRenderer = webgl) {
         c.setTransform(front.width / w, 0, 0, front.height / h, 0, 0);
         c.clearRect(0, 0, w, h);
         engine.info.reset();
-        const show = paint({ set, c, w, h, hud, now }, ...args);
+        frame.now = now;
+        set.frame.revision = typeof t === 'number' ? Math.floor(t * 60 + 1e-6) : null;
+        const show = paint(frame, g, t, slip, options, moment, age, drag, scene);
         if (show !== false) set.render(engine, shadow);
         const draws = engine.info.render?.calls;
         if (draws !== undefined && canvas.dataset.draws !== String(draws))

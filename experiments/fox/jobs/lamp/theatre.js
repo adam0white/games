@@ -17,7 +17,7 @@ export function label(c, message, x, y, size, color, limit, align = 'center') {
   if (!message) return;
   c.textAlign = align;
   c.textBaseline = 'middle';
-  c.font = 'bold ' + size + 'px Georgia, serif';
+  c.font = 'bold ' + Math.max(13, size) + 'px Georgia, serif';
   c.fillStyle = color;
   c.fillText(message, x, y, limit);
 }

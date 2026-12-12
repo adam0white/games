@@ -9,8 +9,18 @@ const pitches = [392, 493.88, 587.33, 783.99];
 const roomHz = [87.3, 131.1, 132.4];
 const limit = 0.9;
 const tau = 2 * Math.PI;
-export function makeSound(enabled) {
-  const audio = sound({ on: enabled });
+export function makeSound(enabled, tick = () => {}) {
+  const audio = sound({ on: enabled, setup(ctx) {
+    // The kit defaults to playback. Let other audio keep the foreground.
+    const session = globalThis.navigator?.audioSession;
+    if (!session) return;
+    try {
+      session.type = 'ambient';
+      session.addEventListener?.('statechange', () => {
+        if (bus) bus.gain.setTargetAtTime?.(session.state === 'active' ? 1 : .2, ctx.currentTime, .025);
+      });
+    } catch { /* The OS controls audio focus where no session is exposed. */ }
+  } });
   const cache = new Map(), playing = new Set();
   let ac, bus, scheduled;
 
@@ -53,6 +63,8 @@ export function makeSound(enabled) {
     ac = audio.unlock();
     if (!ac || bus) return;
     bus = ac.createGain();
+    bus.gain.setValueAtTime?.(0, ac.currentTime);
+    bus.gain.linearRampToValueAtTime?.(1, ac.currentTime + .012);
     bus.connect(ac.destination);
     for (const frequency of roomHz) {
       const source = ac.createOscillator();
@@ -127,6 +139,7 @@ export function makeSound(enabled) {
     cue('paper', .26, .041, [[3700, .12, .044, 0, 'noise'], [1770, .26, .036, 0, 'noise']]);
   }
   function knock(answer = false) {
+    tick();
     const r = answer ? 272 : 208;
     cue(answer ? 'high' : 'low', .27, .14, [[1230, .032, .17, 0, 'noise'],
       [r, .19, .2, -37], [r * 1.59, .13, .091, -64], [r * 3.08, .053, .041, -95, 'triangle'],

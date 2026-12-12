@@ -1,4 +1,4 @@
-import { quality, retime, validate } from '../../take.js';
+import { quality, retime, validate, sameRecording } from '../../take.js';
 import { words as W } from './text.js';
 import {
   bigSpeed,
@@ -603,7 +603,7 @@ function source(t) {
     if (sim.api.view().phase === 'reminder') sim.resume();
     sim.drive(p.slice(2));
   }
-  if (!same(sim.api.result().take, t)) bad();
+  if (!sameRecording(sim.api.result().take, t)) bad();
   return { opts, history: sim.history };
 }
 export function unpack(t) {

@@ -13,7 +13,7 @@ import { handFor } from './page-bot.mjs';
 import { firstLayout } from './layout-check.mjs';
 
 const phone = [414, 725];
-const sizes = [phone, [320, 568], [390, 844], [1280, 720], [1222, 883]];
+const sizes = [phone, [414,774], [320, 568], [390, 844], [1280, 720], [1222, 883]];
 const [moon, bird, bite] = [1, 2, 3].map(n => roster.get(n));
 const roundTrip = x => JSON.parse(JSON.stringify(x));
 function take(job, play, inherit = {}) {
@@ -122,8 +122,13 @@ for (const hand of [early, late]) {
   ];
   for (let i = 0; i < expected.length; i++) {
     const [label, value] = expected[i];
-    if (i) p.click('another');
-    else p.click('connection');
+    if (!i) p.click('connection');
+    const lines = p.get('map').children.filter(el => el.dataset.to);
+    assert.deepEqual(lines.map(el => el.children[1].textContent), edges(moon, hand, 1).map(l => l.label));
+    assert.equal(p.get('map').children.filter(el => el.dataset.job).length, 9);
+    assert.ok(!p.get('another'));
+    lines[i].click();
+    assert.equal(lines[i].getAttribute('aria-pressed'), 'true');
     assert.equal(p.get('connection').textContent, label);
     assert.equal(p.get('value').textContent, i ? (value / 60).toFixed(3) + ' s late' : value.toFixed(3) + ' moon radii');
     assert.match(p.get('from').textContent, /Moon · Take 1 .* → (Bird|Bite)$/);
@@ -365,7 +370,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected, 127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.5.0');
+    assert.equal(resumed.company.version, '0.6.0');
   } finally {
     Date.now = clock;
   }

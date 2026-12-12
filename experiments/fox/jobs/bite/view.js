@@ -26,7 +26,7 @@ function label(c, text, x, y, font, color, max, align = 'center') {
   c.textAlign = align;
   c.textBaseline = 'middle';
   c.fillStyle = color;
-  c.font = 'bold ' + font + 'px Georgia, serif';
+  c.font = 'bold ' + Math.max(13, font) + 'px Georgia, serif';
   c.fillText(text, x, y, max);
 }
 

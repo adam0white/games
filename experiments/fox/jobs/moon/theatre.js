@@ -11,7 +11,7 @@ export const radius = (w, h) => Math.min(w * 0.068, h * 0.063);
 const rng = random(88);
 const motes = Array.from({ length: 54 }, () => [rng(), rng(), rng(), rng()]);
 
-function pose({ g, title, reduced }, t, w, h, r, left) {
+function pose({ g, title, reduced }, t, w, h, r, left, p) {
   const { phase, set, copy, current } = g;
   const time = reduced ? 0 : t;
   const review = !title && (phase === 'practice' || phase === 'score');
@@ -30,7 +30,7 @@ function pose({ g, title, reduced }, t, w, h, r, left) {
   const lean = title ? 0.17 * Math.sin(time * 1.8) : forecast / 2.25;
   const since = frame + elapsed - set.first;
   const knocking = performing || (phase === 'drop' && !title && elapsed < IMPACT)
-    ? swing(set, frame + elapsed) : null;
+    ? swing(set, frame + elapsed, p.knock) : null;
   const tap = knocking?.impact ?? 0;
   const echo = !title && phase === 'echo' ? g.t - echoedAt(g) : -1;
   const opening = !title && set.step && (performing || falling) ?
@@ -67,8 +67,30 @@ function pose({ g, title, reduced }, t, w, h, r, left) {
       scale = 1 - 0.23 * bounce;
     }
   }
-  return { marker, height, mouth, time, transfer, tap, echo, jaw, mx, my, scale, drift, air, hand,
-    lean, performing, falling, elapsed, reach, review, swing: knocking, since, caught: take?.caught, progress: clamp(frame / (set.third ?? set.first)) };
+  p.marker = marker;
+  p.height = height;
+  p.mouth = mouth;
+  p.time = time;
+  p.transfer = transfer;
+  p.tap = tap;
+  p.echo = echo;
+  p.jaw = jaw;
+  p.mx = mx;
+  p.my = my;
+  p.scale = scale;
+  p.drift = drift;
+  p.air = air;
+  p.hand = hand;
+  p.lean = lean;
+  p.performing = performing;
+  p.falling = falling;
+  p.elapsed = elapsed;
+  p.reach = reach;
+  p.review = review;
+  p.swing = knocking;
+  p.since = since;
+  p.caught = take?.caught;
+  p.progress = clamp(frame / (set.third ?? set.first));
 }
 
 // Distance from cloth z is a fraction of the candle-to-cloth distance.
@@ -90,21 +112,29 @@ export function composition(w, h, slip) {
   return { left, height, r: Math.min((w - left) * 0.063, height * 0.063) };
 }
 
-export function stagePose(state, t, w, fullHeight) {
+export function stagePose(state, t, w, fullHeight, out = { p: { knock: {} } }) {
   const { g, title } = state;
   const baseR = radius(w, fullHeight);
   const card = !title && ['practice', 'score', 'end'].includes(g.phase);
   const layout = card ? composition(w, fullHeight, state.slip) : null;
   const left = layout?.left ?? 0, h = layout?.height ?? fullHeight;
   const r = layout?.r ?? (g.copy && !title ? Math.min(baseR, w * 0.54 / (3.75 + Math.abs(g.current.path[g.current.peak][3]))) : baseR);
-  const p = pose(state, t, w, h, r, left);
+  const p = out.p;
+  pose(state, t, w, h, r, left, p);
   p.candleX = p.review ? left + (w - left) * .18 : w * .54 - Math.min(w * .328, 6.5 * baseR);
+  p.leftHand = state.leftHand && !p.review;
+  if (p.leftHand) p.candleX = w - p.candleX;
+  p.width = w;
   p.candleY = p.review ? h * .818 : Math.min(.851 * h - 1.97 * baseR, .68 * h);
-  return { left, h, r, p };
+  out.left = left;
+  out.h = h;
+  out.r = r;
+  return out;
 }
 
 export function destination(c, g, p, w, r) {
-  const target=g.set.gusts.find(v=>v.arrive>=g.t);
+  let target;
+  for (const v of g.set.gusts) if (v.arrive >= g.t) { target = v; break; }
   if (target && g.t>=target.start-45 && p.performing) {
     const x=w*.54+target.window*r;
     c.save();
@@ -115,8 +145,7 @@ export function destination(c, g, p, w, r) {
   }
 }
 
-export function dust(c, p, w, h, r) {
-  const { time } = p;
+export function dust(c, p, w, h, r, time = p.time) {
   for (const [u, v, speed, size] of motes) {
     const x = u * w + r * (0.4 * Math.sin(time * speed * 0.55 + v * 5) + 0.35 * p.air * size);
     const y = h * (1 - (v + time * (speed + 0.25) * 0.021) % 1);
@@ -181,6 +210,8 @@ export function theatre(lit) {
     return sprites.get(key);
   }
   function resize(width = canvas.clientWidth, height = canvas.clientHeight) {
+    if (backdrop && width === w && height === fullHeight && dpr ===
+      Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((lit ? 1050000 : 1650000) / (w * fullHeight)))) return;
     w = Math.max(1, width);
     const h = fullHeight = Math.max(1, height);
     const r = baseR = radius(w, h);
@@ -298,12 +329,18 @@ export function theatre(lit) {
         line(c, p.candleX - r * 1.49, base, p.candleX + r * 1.49, base, '#dc884f', 2);
       }
       candle(c, p.candleX, p.candleY, r, p.lean, time, reduced);
-      const edge = w - Math.min((lit ? 0.82 : 0.35) * r, w * 0.06);
+      const side = p.leftHand ? -1 : 1;
+      const inset = Math.min((lit ? 0.82 : 0.35) * r, w * 0.06);
+      const edge = p.leftHand ? inset : w - inset;
       const faceY = h * 0.527 + rock * r;
       const childScale = Math.min(1.84, w / r * 0.077);
       if (p.swing && !g.copy) fist(c, p, w, h, r, reduced);
-      line(c, edge + r * 0.48, faceY + childScale * 2 * r, edge, h, '#180f16', childScale * r * 1.65);
-      shadow('nell', edge, faceY, rock * 0.48, childScale);
+      line(c, edge + side * r * 0.48, faceY + childScale * 2 * r, edge, h, '#180f16', childScale * r * 1.65);
+      c.save();
+      c.translate(edge, faceY);
+      c.scale(side, 1);
+      shadow('nell', 0, 0, rock * 0.48, childScale);
+      c.restore();
       const top = mx + moon.x, pin = my + moon.y;
       const slope = (gripX - top) / Math.max(1, gripY - pin);
       const leave = clamp(p.elapsed / IMPACT);
@@ -332,7 +369,7 @@ export function theatre(lit) {
       for (const j of pair ? [1, 0] : [0]) {
         const y = handY - j * r * 0.59;
         const x = handX - j * r * 0.59 * transfer * (leave ? 0 : slope);
-        line(c, edge + r, handY + r * (0.55 - j), x + r * 0.75, y, '#211219', r * 0.46);
+        line(c, edge + side * r, handY + r * (0.55 - j), x + r * 0.75, y, '#211219', r * 0.46);
         shadow('hand', x, y, j ? -0.12 : 0.09, 0.94);
         line(c, x - 0.23*r, y - 0.21*r, x + 0.29*r, y - 0.23*r, '#eaa55e', 1.6);
       }
@@ -384,7 +421,7 @@ export function theatre(lit) {
     return reduced || p.review ? 0 : 0.21 + Math.abs(p.air) * 0.39;
   }
   return {
-    init(target) { canvas = target; c = canvas.getContext('2d', { alpha: false }); },
+    init(target) { if (canvas !== target) backdrop = null; canvas = target; c = canvas.getContext('2d', { alpha: false }); },
     draw, resize,
     foreground(ctx) {
       const back = c;

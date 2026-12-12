@@ -17,7 +17,7 @@ const now = Date.now;
 Date.now = () => old.at;
 const w = 414, h = 725;
 const load = data => page(w, h, JSON.stringify(data));
-const saved = p => JSON.parse(p.store.get(p.key));
+const saved = p => p.state();
 const begin = async data => {
   const p = await load(data);
   assert.equal(p.get('begin').textContent, W.resume);
@@ -84,12 +84,12 @@ try {
   assert.equal(p.store.get(p.key), raw);
   p.click('begin');
   const current = saved(p);
-  assert.deepEqual(current.run.company, { ...old.run.company, version: '0.5.0' });
+  assert.deepEqual(current.run.company, { ...old.run.company, version: '0.6.0' });
   for (const k of ['roles','library','job','mode','screen','assignments']) assert.deepEqual(current.run[k], old.run[k]);
   assert.deepEqual(current.scene.path, old.scene.path);
   p.click('settings');
   p.click('leave');
-  console.log('PASS real 0.4.0 production → 0.5.0, house drawn before Continue, stage, three libraries, path and echoes');
+  console.log('PASS real 0.4.0 production → 0.6.0, house drawn before Continue, stage, three libraries, path and echoes');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;

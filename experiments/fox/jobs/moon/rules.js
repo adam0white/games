@@ -1,6 +1,6 @@
 import { mulberry32 } from '../../../kit/seed.js';
 import { grade, toward } from '../../../kit/curve.js';
-import { retime, quality, validate, airFrom, releaseFrom } from '../../take.js';
+import { retime, validate, airFrom, releaseFrom, sameRecording } from '../../take.js';
 import { words as W } from '../../text.js';
 import * as L from './lesson.js';
 
@@ -13,7 +13,9 @@ const anchors = (set) =>
     name: !i ? 'start' : i <= set.gusts.length ? 'wind' + i : 'knock' + (i - set.gusts.length),
   }));
 
-export function sets(seed = 12, n = 1, venue = 'kitchen') {
+export function sets(seed = 12, n = 1, venue = 'kitchen', hard = false) {
+  if (hard) return { ...sets(seed, n, venue), hard: true, motion: 'backwash', crossing: 'switchback',
+    cue: 'offbeat', gap: 55, wind: (venue === 'square' ? 1.13 : 1) * 1.12 };
   const kind = n >= 25 ? 2 : n >= 6 ? 1 : 0;
   const rng = mulberry32(seed ^ Math.imul(n, 397));
   return {
@@ -63,6 +65,12 @@ function scene(spec, i, pace, seed, copy = false, repeatAnchor = -1) {
   }
   set.anchors = [0, ...set.gusts.map((g) => g.at), ...set.knocks];
   return set;
+}
+// After a picture the rod can rest only in the gap before a crossing.
+// The seventh picture ends at the catch and the following drop.
+export function bankTimes(spec, pace) {
+  const set = scene(spec, 0, pace, spec.seed);
+  return [...set.gusts.slice(1).map(g => g.start / L.HZ), (set.third + L.DROP) / L.HZ];
 }
 function pack(t, set, spec, index) {
   const knocks = set.knocks.map((_, i) => ({ name: 'knock', anchor: 'knock' + (i + 1), dt: 0 }));
@@ -141,6 +149,7 @@ export function replay(t, changed = t.set.spec, { original = false } = {}) {
     view: () => g,
     done: () => g.phase === 'end',
     result: () => g.copy,
+    rewind(inline = false) { g.t = 0; g.phase = inline ? 'copy' : 'handoff'; },
     step(input = {}) {
       if (input.key === 'skip' && g.phase === 'copy') g.t = L.skipTo(g);
       L.tick(g);
@@ -244,7 +253,7 @@ export function create({
       (prod &&
         (!set ||
           c.index >= spec.passages ||
-          JSON.stringify(spec) !== JSON.stringify(sets(seed, spec.n, spec.venue))))
+          JSON.stringify(spec) !== JSON.stringify(sets(seed, spec.n, spec.venue, spec.hard))))
     )
       throw Error('Bad scene');
     if (c.top) unpack(c.top);
@@ -293,7 +302,11 @@ export function create({
       g.current = record(g.set, g.path, g.regripped);
       // The on-screen recording is authoritative on a scored card.
       // Never teach a missing or stale copy from another try.
-      if (g.phase === 'score') top = pack(g.current, g.set, spec, index);
+      if (g.phase === 'score') {
+        const scored = pack(g.current, g.set, spec, index);
+        if (sameRecording(top, scored)) g.path = g.current.path = top.path;
+        else top = scored;
+      }
       finished = ['score', 'practice'].includes(g.phase);
     }
   }
@@ -317,11 +330,31 @@ export function create({
     best = Math.max(streak, best);
     g.lastBeat = { ok, at: g.t };
   }
+  // Use the actual credit rule for an immediate bank and its live quote.
+  function credit(bank) {
+    const length = Math.min(g.path.length, g.set.third);
+    let faced = 0, shown = 0, inside = 0;
+    for (const gust of g.set.gusts) if (pictureEnd(gust) < length) {
+      faced++;
+      if (picture(gust, g.path, length - 1)) shown++;
+    }
+    for (let i = 0; i < length; i++) if (Math.abs(g.path[i][3]) <= L.LIMIT) inside++;
+    return shown && shown * 2 >= faced && inside * 2 >= length
+      ? Math.min(ticks, credited + length + (bank ? 0 : L.DROP)) : credited;
+  }
+  function preview() {
+    const now = credit(true);
+    const next = g.set.gusts.find(v => pictureEnd(v) > g.t);
+    const span = next ? pictureEnd(next) : g.set.third;
+    const more = next ? 1 + Math.sqrt(streak + 1) / 2 : 0;
+    return { now: now / 60, work: now ? work : 0, best,
+      then: (credited + span) / 60, expected: work + more, streak: Math.max(best, streak + Number(!!next)) };
+  }
   function complete(bank = false) {
     const t = g.current;
     if (t && !learn && !bank) {
       const candidate = pack(t, g.set, spec, index);
-      if (t.passed && (!top || quality(candidate.parts) > quality(top.parts))) top = candidate;
+      if (t.passed && (!top || t.score > Math.round(40 * top.parts.steady + 40 * top.parts.release + 20 * top.parts.quiet))) top = candidate;
       if (!prod) top = candidate;
 
       if (!t.caught) streak = 0;
@@ -331,14 +364,7 @@ export function create({
     // A stray hit followed by an abandoned rod cannot buy minutes of pay.
     // Credit time only on a followed route, up to the third knock. Banking
     // part way through counts only pictures the player has already faced.
-    if (prod && g.path.length) {
-      const span = g.path.slice(0, g.set.third);
-      const faced = g.set.gusts.filter((v) => pictureEnd(v) < span.length);
-      const shown = faced.filter((v) => picture(v, span)).length;
-      const inside = span.filter((p) => Math.abs(p[3]) <= L.LIMIT).length;
-      if (shown && shown * 2 >= faced.length && inside * 2 >= span.length)
-        credited = Math.min(ticks, credited + span.length + (bank ? 0 : L.DROP));
-    }
+    if (prod && g.path.length) credited = credit(bank);
     if (prod && !bank && ++index < spec.passages && (hits || t.passed)) {
       prepare();
       return;
@@ -404,6 +430,7 @@ export function create({
     done: () => finished,
     result,
     checkpoint: checkpointData,
+    preview,
     // A down and up can land between the same two animation frames.
     grip() {
       if (!finished && g.phase === 'ready') {

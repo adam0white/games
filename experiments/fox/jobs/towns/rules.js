@@ -1,6 +1,6 @@
 import { grade, toward } from '../../../kit/curve.js';
 import { mulberry32 } from '../../../kit/seed.js';
-import { quality, retime, summary, swingFrom, validate } from '../../take.js';
+import { quality, retime, summary, swingFrom, validate, sameRecording } from '../../take.js';
 import { words as W } from './text.js';
 export { bots } from './players.js';
 
@@ -628,7 +628,7 @@ function original(t) {
     if (x !== -1 && (!uint(x) || x >= 10000 || !uint(y) || y < 5600 || y > 10000)) fail();
     advance(x === -1 ? null : { x, y });
   }
-  if (!same(api.result().take, t)) fail();
+  if (!sameRecording(api.result().take, t)) fail();
   return opts;
 }
 export function unpack(t) {

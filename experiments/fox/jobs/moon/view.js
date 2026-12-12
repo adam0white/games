@@ -7,8 +7,8 @@ import { timeline } from './marks.js';
 import { words as W } from '../../text.js';
 import { clamp, windowAt, markedSlip, habit, IMPACT } from './lesson.js';
 
-export function mount(canvas, { look = 'a', motion = 'full' } = {}) {
-  if (look === 'c') return mountC(canvas, { motion });
+export function mount(canvas, { look = 'a', motion = 'full', handed } = {}) {
+  if (look === 'c') return mountC(canvas, { motion, handed });
   const painter = look === 'b' ? B : A;
   try {
     if (painter.init(canvas) === false) throw Error('No projection');
@@ -19,7 +19,7 @@ export function mount(canvas, { look = 'a', motion = 'full' } = {}) {
   }
   return {
     draw(g, t, slip) {
-      return painter.draw({ g, slip, title: !!g.title, reduced: motion === 'reduced' }, t);
+      return painter.draw({ g, slip, title: !!g.title, leftHand: handed === 'leftHand', reduced: motion === 'reduced' }, t);
     },
     resize: painter.resize,
     dispose: painter.dispose,

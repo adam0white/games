@@ -1,5 +1,5 @@
 import { follow, trail } from '../../../kit/feel.js';
-import { quality, retime, validate } from '../../take.js';
+import { quality, retime, validate, sameRecording } from '../../take.js';
 import { words as host } from '../../text.js';
 import { words as towns } from '../towns/text.js';
 import { words as W } from './text.js';
@@ -722,7 +722,7 @@ function source(t) {
     reminders: 0,
     misses: 0,
   });
-  if (!same(api.result().take, t)) bad();
+  if (!sameRecording(api.result().take, t)) bad();
   return opts;
 }
 export function unpack(t) {

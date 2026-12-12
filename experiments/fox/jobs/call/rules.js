@@ -1,4 +1,4 @@
-import { quality, retime, validate } from '../../take.js';
+import { quality, retime, validate, sameRecording } from '../../take.js';
 import {
   clamp,
   round,
@@ -644,7 +644,7 @@ function original(t) {
   check(options);
   const sim = run(options);
   for (let i = 1; i <= t.ticks; i++) sim.drive(t.path[i].slice(2, 7));
-  if (!same(t, sim.result().take)) bad();
+  if (!sameRecording(t, sim.result().take)) bad();
   return options;
 }
 export function unpack(t) {

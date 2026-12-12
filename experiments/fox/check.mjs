@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { act, create, offline, pay, restore, step, view } from './sim.js';
 import { BEAT, practice, rehearsal } from './econ.js';
@@ -150,7 +152,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.5.0');
+    assert.equal(bulk.version, '0.6.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -608,7 +610,7 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.equal(before.scene.t, 35);
   assert.equal(before.scene.phase, 'ready');
   close(before.scene.path.at(-1)[2], 40 / (320 * 0.068), 0.001);
-  const b = await page(390, 844, a.store.get(a.key));
+  const b = await page(390, 844, a.store);
   assert.equal(b.get('stage').dataset.scene, 'return');
   const { trace } = await import('./harness.mjs');
   assert.ok(trace(b.frame).some(([op]) => op === 'fillRect'));
@@ -631,4 +633,6 @@ await import('./light-check.mjs');
 await import('./thread-check.mjs');
 await import('./sound-check.mjs');
 await import('./career-check.mjs');
+await import('./comfort-check.mjs');
+execFileSync(process.execPath, [fileURLToPath(new URL('./frame-check.mjs', import.meta.url))], { stdio: 'inherit' });
 console.log(passed + ' rule checks plus contracts, page, sound and career regressions passed');

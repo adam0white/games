@@ -1,3 +1,4 @@
+import { library } from './storage.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -59,7 +60,7 @@ const context = new Proxy(
 export class Element extends EventTarget {
   constructor() {
     super();
-    this.style = {};
+    this.style = { setProperty(k, v) { this[k] = v; } };
     this.dataset = {};
     this.classList = { add() {}, toggle() {} };
     this.clientWidth = 320;
@@ -141,7 +142,9 @@ export async function page(width, height, raw, search = '') {
     key = 'fox:run:v1';
   let clock = 1,
     next;
-  const store = new Map([[key, raw ?? '{broken']]);
+  const store = new Map(raw instanceof Map ? raw : [[key, raw ?? '{broken']]);
+  const jobs = [];
+  const idle = () => { while (jobs.length) jobs.shift()(); };
   Object.assign(stage, { clientWidth: width, clientHeight: height });
   const create = document.createElement;
   document.createElement = (name) =>
@@ -150,7 +153,8 @@ export async function page(width, height, raw, search = '') {
     PORTAL: 'test-no-recorder',
     location: { search },
     confirm: () => true,
-    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
+    requestIdleCallback: fn => jobs.push(fn),
     matchMedia: () => new Element(),
     performance: { now: () => clock },
     requestAnimationFrame: (fn) => {
@@ -158,10 +162,14 @@ export async function page(width, height, raw, search = '') {
     },
   });
   await import('./main.js?test=' + ++serial);
-  const state = () => JSON.parse(store.get(key));
-  const frame = (n = 1) => {
+  const state = () => {
+    idle();
+    return library().load(JSON.parse(store.get(key)), k => JSON.parse(store.get(k) ?? 'null'));
+  };
+  const frame = (n = 1, drain = true) => {
     clock += (n * 1000) / 60;
     next(clock);
+    if (drain) idle();
   };
   const frames = (n) => {
     while (n > 0) {
@@ -187,9 +195,10 @@ export async function page(width, height, raw, search = '') {
     const el = get(id);
     assert.ok(!el.hidden && !el.disabled, id);
     el.fire('click');
+    idle();
   };
   next(clock);
-  return { get, event, frame, frames, state, store, click, key };
+  return { idle, get, event, frame, frames, state, store, click, key };
 }
 
 // Locate the cut paper moon by its unblurred sprite bounds. Read the

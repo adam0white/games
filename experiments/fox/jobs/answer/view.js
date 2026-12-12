@@ -267,7 +267,7 @@ function chorus() {
 
 function label(c, text, x, y, size, color, width, align = 'center') {
   if (!text) return;
-  c.font = '600 ' + size + 'px system-ui, sans-serif';
+  c.font = '600 ' + Math.max(13, size) + 'px system-ui, sans-serif';
   c.textAlign = align;
   c.textBaseline = 'middle';
   c.fillStyle = color;

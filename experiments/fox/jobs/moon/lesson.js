@@ -89,7 +89,11 @@ function wobble(path) {
   for (let k = 1; amplitude > 0.001 && k <= 6 * n / HZ; k++) {
     const a = 2 * Math.PI * k / n, c = Math.cos(a), s = Math.sin(a);
     let re = 0, im = 0;
-    for (const v of residual) [re, im] = [v + re * c - im * s, re * s + im * c];
+    for (const v of residual) {
+      const next = v + re * c - im * s;
+      im = re * s + im * c;
+      re = next;
+    }
     if (re * re + im * im > power) {
       power = re * re + im * im;
       rhythm = k * HZ / n;
@@ -104,8 +108,13 @@ export const pictureEnd = gust => gust.peak + 46;
 export function picture(gust, path, through = path.length - 1) {
   // Give the hand time to respond to the visible push. Ask for 200 ms
   // centred with a real correction, including the quick reversal.
-  if (gust.window !== undefined && !path.slice(gust.start, Math.min(through+1,gust.peak+24))
-      .some(p=>Math.abs(p[2]-path[gust.start][2])>.32)) return false;
+  if (gust.window !== undefined) {
+    const end = Math.min(through + 1, gust.peak + 24, path.length);
+    let moved = false;
+    for (let i = gust.start; i < end; i++)
+      if (Math.abs(path[i][2] - path[gust.start][2]) > .32) { moved = true; break; }
+    if (!moved) return false;
+  }
   let frames = 0;
   for (let i = gust.peak - 6; i < pictureEnd(gust) && i <= through && i < path.length; i++) {
     if (Math.abs(path[i][3]) <= LIMIT && (path[i][2] - (gust.window || 0)) * Math.sign(gust.size) < -0.28) frames++;

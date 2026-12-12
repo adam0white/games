@@ -33,7 +33,7 @@ function ring(c, x, y, r, width, color) {
 function label(c, s, x, y, size, width, color = ivory, align = 'center', book = false) {
   if (!s) return;
   c.fillStyle = color;
-  c.font = (book ? 'bold ' : '600 ') + size + 'px ' + (book ? 'Georgia, serif' : 'system-ui, sans-serif');
+  c.font = (book ? 'bold ' : '600 ') + Math.max(13, size) + 'px ' + (book ? 'Georgia, serif' : 'system-ui, sans-serif');
   c.textAlign = align;
   c.textBaseline = 'middle';
   c.fillText(s, x, y, Math.max(1, width));

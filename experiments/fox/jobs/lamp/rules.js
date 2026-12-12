@@ -1,4 +1,4 @@
-import { validate, retime, quality } from '../../take.js';
+import { validate, retime, quality, sameRecording } from '../../take.js';
 import { helpers, validHelpers, clamp, round } from './helpers.js';
 import { sheet, sets, home, stageAt, light, distance } from './optics.js';
 import { words as W } from './text.js';
@@ -495,7 +495,7 @@ export function unpack(take) {
   check(config);
   const sim = run(config);
   for (const [, , x, y] of take.path.slice(1)) sim.step({ ...position(x, y), down: true });
-  if (!same(sim.result().take, take)) bad();
+  if (!sameRecording(sim.result().take, take)) bad();
   return take;
 }
 

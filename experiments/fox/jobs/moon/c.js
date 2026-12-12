@@ -162,7 +162,8 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
   const { mx, my, transfer, performing } = p;
   const gripX = w * 0.54 + p.hand * r,
     gripY = h * 0.81;
-  const edge = w - 0.47 * r,
+  const side = p.leftHand ? -1 : 1;
+  const edge = p.leftHand ? 0.47 * r : w - 0.47 * r,
     faceY = h * 0.527 + rock * r;
   const scale = Math.min(1.84, (w / r) * 0.077);
   const leave = clamp(p.elapsed / IMPACT);
@@ -185,7 +186,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
     });
   set.bar(
     'coat',
-    edge + 0.48 * r,
+    edge + side * 0.48 * r,
     faceY + scale * 2 * r,
     edge,
     h,
@@ -195,7 +196,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
     false,
     false
   );
-  set.paper('nell', 'nell', edge, faceY, r * scale, 0.25, rock * 0.48, { lock: false });
+  set.paper('nell', 'nell', edge, faceY, r * scale, 0.25, rock * 0.48, { lock: false, flip: side });
   if (!p.review && leave < 1) {
     const bottom = mix(h * 0.867, h, leave),
       end = gripX + (bottom - gripY) * slope;
@@ -211,7 +212,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
   for (let j = 0; j <= Number(!p.swing || !!g.copy); j++) {
     const handX = x - j * r * 0.59 * transfer * (leave ? 0 : slope),
       handY = y - j * r * 0.59;
-    set.bar('arm' + j, edge + r, y + r * (0.55 - j), handX + r * 0.75, handY, r * 0.46, 0.286, 0x281322);
+    set.bar('arm' + j, edge + side * r, y + r * (0.55 - j), handX + r * 0.75, handY, r * 0.46, 0.286, 0x281322);
     set.paper('grip' + j, 'hand', handX, handY, 0.94 * r, 0.303 + 0.01 * j, j ? -0.12 : 0.09);
   }
   if (!g.copy && performing) introduce(c, edge, faceY, w, h, r, g);
@@ -230,7 +231,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
 
 export function paintMoon({ set, c, w, h: fullHeight, hud, now }, state, t) {
   const { g, title, reduced } = state;
-  const { left, h, r, p } = stagePose(state, t, w, fullHeight);
+  const { left, h, r, p } = stagePose(state, t, w, fullHeight, state.pose);
   if (!title && ['window', 'end'].includes(g.phase)) {
     windowScene(c, w, fullHeight, g.phase === 'window' ? g.t : REVEAL, reduced, p.time, g, left, h);
     return false;
@@ -240,11 +241,26 @@ export function paintMoon({ set, c, w, h: fullHeight, hud, now }, state, t) {
   const rock = 0.038 * Math.sin(time * 1.8);
   const swell = reduced || p.review ? 0 : clamp(Math.abs(p.air) / 2.9 + Math.abs(p.drift) / 3.6);
   const gap = title ? 0.16 + 0.022 * Math.sin(1.2 * time) : 0.11 + 0.043 * swell;
+  if (!set.layers.size) {
+    // Stock the optional pieces at scene load. begin hides unused pieces.
+    set.begin(w, fullHeight, time);
+    scenery(set, w, h, r, 0);
+    castFox(set, p, r, h, rock);
+    const pose = { ...p, performing: false, review: false, elapsed: 0, swing: null };
+    const hand = { pupils: true, path: [], t: 0 };
+    hands(set, c, pose, hand, w, h, r, rock, reduced, gap);
+    pose.swing = { travel: 0, impact: 0 };
+    hand.pupils = false;
+    hands(set, c, pose, hand, w, h, r, rock, reduced, gap);
+    set.paper('player', 'hand', 0, 0, r, .328);
+    set.bar('sleeve', 0, 0, r, r, r, .268, 0x321a25);
+    set.paper('ghost', 'moon', 0, 0, r, .095, 0, { pale: true, casts: false });
+  }
   set.begin(w, fullHeight, time);
   set.cloth(0, 0, w, fullHeight, () => weave(w, fullHeight, hud), reduced ? 0 : 0.15 + 0.39 * p.air, time);
   table(set, w, fullHeight, r);
   const base = p.candleY + 1.97 * r;
-  if (base < 0.864 * fullHeight) {
+  if (!set.layers.has('plinth') || base < 0.864 * fullHeight) {
     set.card(
       'plinth',
       p.candleX - r * 1.5,
@@ -262,7 +278,7 @@ export function paintMoon({ set, c, w, h: fullHeight, hud, now }, state, t) {
           star(b, 135, 74, 30, '#df8943');
         }),
       { lit: false }
-    );
+    ).visible = base < 0.864 * fullHeight;
   }
   set.candle(p.candleX, p.candleY, r, title ? 0.17 * Math.sin(time * 1.8) : p.lean, time);
   if (!title && g.set.route) {
@@ -270,7 +286,7 @@ export function paintMoon({ set, c, w, h: fullHeight, hud, now }, state, t) {
     scenery(set, w, h, r, slide - Math.floor(slide));
     destination(c, g, p, w, r);
   }
-  if (!reduced) dust(c, title ? { ...p, time } : p, w, h, r);
+  if (!reduced) dust(c, p, w, h, r, time);
   if (p.review) review(c, p, w - left, h, r, g.current, g.set);
   if (!title && g.step) castFox(set, p, r, h, rock);
   if (!title) hands(set, c, p, g, w, h, r, rock, reduced, gap);
@@ -301,16 +317,23 @@ export function paintMoon({ set, c, w, h: fullHeight, hud, now }, state, t) {
     }
   }
   const ring = set.mark(p.marker, p.height, gap);
-  annotate(c, state, { ...p, marker: ring.x, height: ring.y }, w, h, r, null, (x, y, radius, drift) =>
+  p.marker = ring.x;
+  p.height = ring.y;
+  annotate(c, state, p, w, h, r, null, (x, y, radius, drift) =>
     set.paper('ghost', 'moon', x, y, radius, 0.095, drift * 0.14, { pale: true, casts: false, opacity: 0.62 })
   );
 }
 
-export function mountC(canvas, { motion } = {}, createRenderer) {
+export function mountC(canvas, { motion, handed } = {}, createRenderer) {
+  const state = { reduced: motion === 'reduced', leftHand: handed === 'leftHand', pose: { p: { knock: {} } } };
   return lightView(
     canvas,
-    (frame, g, t = 0, slip) =>
-      paintMoon(frame, { g, slip, title: !!g.title, reduced: motion === 'reduced' }, t),
+    (frame, g, t = 0, slip) => {
+      state.g = g;
+      state.slip = slip;
+      state.title = !!g.title;
+      return paintMoon(frame, state, t);
+    },
     createRenderer
   );
 }

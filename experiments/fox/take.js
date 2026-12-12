@@ -28,6 +28,26 @@ function anchors(a) {
     new Set(a.map((p) => p.name)).size === a.length
   );
 }
+// Replay validation compares a reconstructed recording to the original.
+// Compare the plain data in place, keeping the old field order check.
+// Serialising both paths here can copy megabytes on a thumbnail rewind.
+export function sameRecording(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameRecording(a[i], b[i])) return false;
+    return true;
+  }
+  if (!dict(a) || !dict(b)) return false;
+  const keys = Object.keys(a), other = Object.keys(b);
+  if (keys.length !== other.length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (k !== other[i] || !sameRecording(a[k], b[k])) return false;
+  }
+  return true;
+}
 export function validate(t) {
   if (
     !fields(t, [

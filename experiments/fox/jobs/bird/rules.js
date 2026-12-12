@@ -1,4 +1,4 @@
-import { quality, retime, validate, swingFrom } from '../../take.js';
+import { quality, retime, validate, swingFrom, sameRecording } from '../../take.js';
 import {
   clamp,
   round,
@@ -632,7 +632,7 @@ function source(take) {
     sim.drive(pos + (pecks.has(t) ? 10000 : 0));
   }
   const actual = sim.result().take;
-  if (!actual || !same(actual, take)) bad();
+  if (!actual || !sameRecording(actual, take)) bad();
   return opts;
 }
 

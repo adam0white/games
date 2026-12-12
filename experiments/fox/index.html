@@ -33,7 +33,7 @@
       <section id="progress" hidden>
         <button id="threadButton" aria-controls="thread"></button>
         <div id="counter">
-          <div id="meter"></div>
+          <div id="rate"><div id="meter"></div><span id="saved" hidden></span></div>
           <div id="goal"></div>
         </div>
       </section>
@@ -42,15 +42,19 @@
         <div id="scroll"><div id="rail"></div></div>
         <div id="links">
           <button id="connection"></button>
-          <button id="another"></button>
         </div>
         <div id="resetInfo" hidden><span id="keep"></span><span id="lose"></span></div>
         <div id="inspection" hidden>
-          <h2 id="where"></h2>
-          <p id="opens"></p>
-          <canvas id="source"></canvas>
-          <b id="value"></b>
-          <p id="from"></p>
+          <div id="detail">
+            <canvas id="source" width="360" height="200"></canvas>
+            <div>
+              <h2 id="where"></h2>
+              <p id="opens"></p>
+              <b id="value"></b>
+              <p id="from"></p>
+            </div>
+          </div>
+          <div id="map"></div>
           <div id="returnControls">
             <button id="useJob" hidden></button>
             <button id="resume" class="primary"></button>
@@ -110,6 +114,7 @@
         <div id="foot">
           <div id="play">
             <button id="retake"></button><button id="perform" class="primary"></button>
+            <button id="challenge" hidden></button>
             <button id="trick"></button>
           </div>
         </div>
@@ -126,6 +131,7 @@
         <p id="receipt" role="status" hidden></p>
         <nav>
           <button id="retry"></button>
+          <button id="homeNow" hidden></button>
           <button id="go" class="primary"></button>
         </nav>
       </section>
@@ -144,6 +150,7 @@
           <circle cx="8" cy="18" r="2" />
         </svg>
       </button>
+      <output id="countIn" hidden></output>
       <aside id="alert" role="status" hidden></aside>
     </main>
     <dialog id="sheet" aria-labelledby="options">

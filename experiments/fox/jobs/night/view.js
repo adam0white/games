@@ -41,7 +41,7 @@ function glow(c, x, y, r, colour) {
 }
 function label(c, x, y, text, size, colour = pearl, max = 500, serif = false) {
   if (!text) return;
-  c.font = '600 ' + size + 'px ' + (serif ? 'Georgia, serif' : 'system-ui, sans-serif');
+  c.font = '600 ' + Math.max(13, size) + 'px ' + (serif ? 'Georgia, serif' : 'system-ui, sans-serif');
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.fillStyle = colour;

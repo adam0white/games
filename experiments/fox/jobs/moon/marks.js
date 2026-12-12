@@ -7,7 +7,7 @@ const tau = Math.PI * 2;
 const teal = '#13544f', rust = '#9e2c19', ivory = '#ffefb3', ink = '#381422';
 function label(c, text, x, y, size, color, align = 'center') {
   c.fillStyle = color;
-  c.font = 'bold ' + size + 'px Georgia, serif';
+  c.font = 'bold ' + Math.max(13, size) + 'px Georgia, serif';
   c.textAlign = align;
   c.textBaseline = 'middle';
   c.fillText(text, x, y);
@@ -47,7 +47,7 @@ export function marks(c, p, r, g) {
   const y = p.candleY - 2.35 * r - d;
   const gusts = g.set.gusts, span = (gusts.length - 1) * d * 2.16;
   c.save();
-  const x = Math.max(p.candleX, span / 2 + d + 4);
+  const x = clamp(p.candleX, span / 2 + d + 4, p.width - span / 2 - d - 4);
   label(c, W.gusts, x, y - d * 2.4, clamp(r * 0.45, 13, 20), ink);
   line(c, x - span / 2 - d, y - d, x + span / 2 + d, y - d, teal, 2);
   for (const [i, gust] of gusts.entries()) {
@@ -86,13 +86,16 @@ export function stream(c, p, r) {
 
 // Three swings only. The fingers hit wood at phase zero, sweep down
 // over the first half-beat and return in the second half.
-export function swing(set, t) {
+export function swing(set, t, out = {}) {
   const interval = set.knocks[1] - set.first;
   if (!set.step) return null;
-  const delta = Math.min(...set.knocks.map(k => Math.abs(t - k)));
+  const delta = Math.min(Math.abs(t - set.first), Math.abs(t - set.knocks[1]), Math.abs(t - set.third));
   const travel = t < set.first - interval / 2 || t > set.third + interval / 2 ? 1 :
     Math.sin(Math.PI * delta / interval) ** 2;
-  return { travel, impact: clamp(1 - delta / 10), interval };
+  out.travel = travel;
+  out.impact = clamp(1 - delta / 10);
+  out.interval = interval;
+  return out;
 }
 
 export function fist(c, p, w, h, r, reduced, raise) {
@@ -302,12 +305,13 @@ export function ghost(c, p, r, g, w, h, ghostFace) {
 export function introduce(c, edge, y, w, h, r, g) {
   const first = g.step === 0 && g.t < 6 * HZ;
   const font = clamp(h * 0.024, 13, 20);
-  const x = edge - Math.max(2.6 * r, font * 2.3);
+  const side = edge < w / 2 ? -1 : 1;
+  const x = edge - side * Math.max(2.6 * r, font * 2.3);
   const width = (first ? 9.2 : 3.5) * font;
-  const u = Math.min(x, w - width / 2 - 6);
+  const u = clamp(x, width / 2 + 6, w - width / 2 - 6);
   const v = y + r * 1.17;
   c.save();
-  line(c, u, v, edge - r * 0.78, y + r, ivory, 2);
+  line(c, u, v, edge - side * r * 0.78, y + r, ivory, 2);
   c.fillStyle = ink;
   c.fillRect(u - width / 2, v - font * 0.77, width, font * 1.54);
   label(c, first ? W.watching : W.nell, u, v, font, ivory);
