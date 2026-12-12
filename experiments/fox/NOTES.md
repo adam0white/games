@@ -1,4 +1,148 @@
-# The Fox Ate the Moon · Progressive disclosure · 0.7.0 · 2026-12-11
+# The Fox Ate the Moon · Unlock moments · 0.8.0 · 2026-12-11
+
+Adam judges whether each new part feels earned before it appears and whether he recognises the first listeners once the house fills. The coordinator owns browser and phone checks, the catalogue, Git and release. One GPT-6 builder implemented the round. Two GPT-6 readers traced paths and tests without editing. No person has played this version here. The owner’s unlock and audience brief supersedes the reveal timings below. The prior [trial](../intern-shadow/NOTES.md) and the coordinator’s fox/PLAN.md give the story and job order.
+
+## Reveal table for 0.8.0
+
+The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one card in [text.js](text.js). This table groups related cards. The player’s book follows the order they turn them over. The [row test](unlock-check.mjs) compares names, IDs and weights in both directions. Each new job brings its scale. Each link has a distinct name, a measurement and a two-second excerpt from the actual assigned recording.
+
+| ID | weight | Card | Rest and first use |
+| --- | --- | --- | --- |
+| moon | large | Your paper moon | Arrive → take the rod. Title and build number appear together. |
+| settings | medium | Your settings | Request a pause → use the settings or reread your book. |
+| still | small | Stillness | Pick up the rod → hold still. |
+| drift | small | Breeze | Hold steady → correct the drift. |
+| gust | small | Gust | Slide back → read the flame. |
+| knock | medium | Nell’s knock | Steady the moon in a gust → hold through Nell’s knock. |
+| fox | large | The fox | Hear the knock → release at three. |
+| telling | medium | Your first telling | Finish the five motions → perform alone. |
+| result | small | Your score | Finish a telling → read hold, drop, best and try again. |
+| last | small | Last hand | Try again → steady your moon against the old trace. |
+| face1 | small | Red Cap | Earn place 1 → welcome this listener at the window. |
+| face2 | small | Ivy | Earn place 2 → welcome this listener at the window. |
+| face3 | small | Kitten Boots | Earn place 3 → welcome this listener at the window. |
+| face4 | small | Tansy | Earn place 4 → welcome this listener at the window. |
+| face5 | small | Old Moss | Earn place 5 → welcome this listener at the window. |
+| face6 | small | Lark | Earn place 6 → welcome this listener at the window. |
+| face7 | small | Patch | Earn place 7 → welcome this listener at the window. |
+| face8 | small | Finch | Earn place 8 → welcome this listener at the window. |
+| groups | medium | Neighbours | Welcome eight and earn twelve places → greet two pairs. |
+| crowd | large | A full house | Welcome the families and earn an encore → answer the hall. |
+| counter | large | Your first echo | A listener retells the tale → touch the first echo. |
+| offer | medium | A helping hand | Two echoes → choose whether to let Nell try. |
+| copy | large | Nell takes over | Pass the rod → cue Nell’s performance. |
+| thread | medium | Your thread | Watch Nell → open Moon and inspect your take and audience. |
+| production | medium | Play the windows | Finish that inspection → play the windows. |
+| windows | medium | Moving marks | Start production → follow the ring and bank on a lift. |
+| retake | medium | Retake | Return to the house → check your best and teach again. |
+| longWick | small | Longer wick | Three echoes → touch the taller flame. |
+| sharp | small | Sharp edge | Six echoes → find the clearer edge. |
+| wide | small | Wide window | Eleven echoes → touch the wider window. |
+| flow | small | Echoes per second | Nineteen echoes → read compact totals and rate. |
+| hard | medium | Hard windows | Reach 90 with a rate → check the bonus. Keep the choice in Settings. |
+| wick | small | Wicks | Afford the wick → inspect its price. |
+| cloth | small | Cloth | Buy a wick, afford cloth → check the price. |
+| seats | small | Seats | See cloth, afford seats → check the price. |
+| forecast | medium | Encore forecast | Buy a wick and approach a bow → check the forecast. |
+| encore | large | Your first encore | Open the curtain ticket → check the exchange before choosing. |
+| factor | small | Your share | Bank a show with multiple examples → inspect the helper multiplier and changes. |
+| reels | small | Nell’s reels | See the multiplier with two takes → replay the traces. |
+| compare | medium | Compare takes | Bank another show → audition another take and compare projections. |
+| waiting | small | Waiting alone | After comparison and three shows → check the waiting receipt. |
+| bird | large | Bird | First bow → inspect the Bird rig and its audience. |
+| trick | medium | Backstage trick | Teach Bird → inspect the short challenge. |
+| stars | medium | Brass stars | Win a band → collect the stars. |
+| buyer | small | Automatic wicks | Have stars → check the price for automatic wicks. |
+| auto | small | Wick switch | Hire the wick trimmer → find the pause and resume switch. |
+| tourChoice | large | Your first tour | Earn a tour → inspect the bookings forecast. |
+| tour | medium | Venues | Open the tour ticket → compare loft and square. |
+| bite | large | Bite | Choose a venue → inspect the Bite rig. |
+| orders | medium | Standing orders | Tour, finish Bite and have stars or a licence → open the repeat choices. |
+| order | small | Order set | Set a condition → check the company’s instruction. |
+| class | large | Your school | Earn a class and resolve or defer orders → inspect the school forecast. |
+| specialty | medium | Specialty | Open the class ticket → check the selected job and bonus. |
+| school | large | Five apprentices | Open the school → teach the five apprentices. |
+| pupils | medium | A place for each | Finish teaching → place one pupil. |
+| lamp | large | Lamp | Meet the class → examine Lamp. |
+| open | medium | Opening night | Earn enough rehearsal points → check which part is ready. |
+| opening | large | Your first record | Give an opening → check the permanent record. |
+| call | large | Call | Nine pupils → examine Call. |
+| street | large | Street | Eleven pupils → examine Street. |
+| answer | large | Answer | Twelve pupils → examine Answer. |
+| ending | large | The second half | Pass Answer → hear the hall reply. |
+| towns | large | Towns | Thirteen pupils → examine Towns. |
+| night | large | Night | Fifteen pupils → examine Night. |
+| return | medium | Your place | Reload → continue from the saved place. |
+| bird_breeze | small | Bird · Breeze | Choose Bird → Let your old wobble steer the wind. |
+| bird_beat | small | Bird · Knock | Choose Bird → Your knock shifts every fourth peck. |
+| bite_drop | small | Bite · Release | Choose Bite → Catch on your own release. |
+| bite_swing | small | Bite · Swing | Choose Bite → Your swing sends the moon sideways. |
+| lamp_give | small | Lamp · Dip | Choose Lamp → Follow the dip of your catch. |
+| lamp_side | small | Lamp · Aim | Choose Lamp → Your old aim shifts the light. |
+| call_moon | small | Call · Moon | Choose Call → Call ahead of your release. |
+| call_drum | small | Call · Drum | Choose Call → Lead the drum by your knock. |
+| call_bird | small | Call · Peck | Choose Call → Call ahead of your pecks. |
+| call_fox | small | Call · Catch | Choose Call → Allow time for your catch. |
+| street_wobble | small | Street · Wobble | Choose Street → Your wobble stirs the flame. |
+| street_stride | small | Street · Stride | Choose Street → Your swing sets her stride. |
+| street_reach | small | Street · Step | Choose Street → Your catch sets her step. |
+| street_sideRest | small | Street · First light | Choose Street → Your aim sets the first light. |
+| street_distance | small | Street · Beam | Choose Street → Your lamp sets the beam’s width. |
+| street_shake | small | Street · Tremor | Choose Street → Your tremor moves the light. |
+| street_lift | small | Street · Lift | Choose Street → Your call sets the lift. |
+| answer_reply | small | Answer · Knock | Choose Answer → They answer your very first knock. |
+| answer_lead | small | Answer · Call | Choose Answer → Your early call shifts their reply. |
+| answer_arrival | small | Answer · Arrival | Choose Answer → They answer when they saw her. |
+| answer_corner | small | Answer · Turn | Choose Answer → Listen for your turn at the corner. |
+| answer_spread | small | Answer · Gaps | Choose Answer → Your gaps spread their replies. |
+| towns_rhythm | small | Towns · Rhythm | Choose Towns → Time the change to your pecks. |
+| towns_offset | small | Towns · Call | Choose Towns → Each town remembers your call. |
+| towns_arrival | small | Towns · Arrival | Choose Towns → Switch when they first saw her. |
+| towns_corner | small | Towns · Turn | Choose Towns → Match your turn at the corner. |
+| towns_spread | small | Towns · Gaps | Choose Towns → Your gaps stagger the towns. |
+| towns_tempo | small | Towns · Pace | Choose Towns → Your sweep sets the pace. |
+| towns_pause | small | Towns · Pause | Choose Towns → Wait for your own pause. |
+| night_lean | small | Night · Drift | Choose Night → Steady your own drifting moon. |
+| night_walk | small | Night · Walk | Choose Night → They walk to your pecks. |
+| night_exitX | small | Night · Place | Choose Night → Meet her where you left her. |
+| night_exitY | small | Night · Height | Choose Night → Follow her last height. |
+| night_exitSpeed | small | Night · Speed | Choose Night → Match her last speed. |
+| night_lastLift | small | Night · Last lift | Finish Night → The chick answers your last lift. |
+
+## First twelve cards
+
+[Disclosure](disclosure.mjs) records the first frame of the front of the card. Seed 12, 60 Hz, [newcomer](newcomer.mjs) at 1222×883, seconds rounded down. The bot turns the title immediately. The timed walk starts when it takes the rod, so both first cards read 0:00. Acknowledgment, first use and completion are separate events.
+
+| Time | Card | Weight | Time | Card | Weight |
+| --- | --- | --- | --- | --- | --- |
+| 0:00 | Your paper moon | large | 1:00 | Your first telling | medium |
+| 0:00 | Stillness | small | 1:36 | Your score | small |
+| 0:09 | Breeze | small | 1:46 | Last hand | small |
+| 0:21 | Gust | small | 3:39 | Red Cap | small |
+| 0:33 | Nell’s knock | medium | 4:23 | Your first echo | large |
+| 0:45 | The fox | large | 4:33 | Ivy | small |
+
+## Decisions for this round
+
+- [The host](main.js) keeps one active sheet. [Unlock rules](unlock.js) derive the remaining eligible choices again at each rest. A finished telling, an explicit retry, the end of a copy, a house decision, a ticket, a pupil placement and joining a recorded movement are separate rests. Card acknowledgment itself never advances the queue. Player-requested pause is the only route to the settings introduction. An idle house accumulates eligibility without starting announcements. A card freezes the scene and house clock. No countdown closes it or delays input.
+- [The paper stage](moments.js) hides the controls and makes the previous pose inert. [Illustrations](paper.js) reuse the cast and the house portraits. Small slips use a two-second flourish and one line. Medium sheets add a cause and two short sentences. Large sheets give the next story beat more space. The limits are 22 characters for the name, 34 for the cause and 46 for a line or sentence. The full-motion fold takes 470 ms, the illustration rises in 640 ms and the hand settles in 980 ms. Reduced motion leaves the settled poses. The [sound](sound.js) adds one, two or four notes above a paper rustle. First contact enables audio. A muted player keeps the visual cues.
+- One tap turns the sheet. The first use for a number is to touch it. For a prop, optional challenge, new job or forecast, the hand points to a free inspection at the real control. This preserves the player’s choice of spend, attempt, venue and reset. The first thread inspection shows just the current example. Each inherited movement has its own join action over the original marked source. The five kitchen skills and later jobs use the live demonstration, guided hand, then unassisted play. The first pupil must reach a post by drag or keyboard. A new class keeps the selected specialty. The actual lesson, recording and first telling can last longer than the celebration.
+- The first eight listeners have permanent indices. [The window](kitchen.js), [house](house.js) and card draw [the same face](cast/room.js). A name, a line about where the listener heard the tale and a distinct pitch mark each arrival. A good telling can earn more than one place. Give each person their own rest. At twelve places admit two pairs. Once the show has earned an encore, greet the crowd at a later rest. Keep the front seats occupied. The former award thresholds still earn the wick, edge, width and rate. Their cards can follow later when another event has priority.
+- Keep the kit settings and defaults. The settings sheet introduces the original look, sound, motion, vibration, handedness and pace together, as in the previous table. Hard windows and the associated choice have a separate mastery card. Unlocked so far lists turned cards in order, with the same words and cast. It omits the internal purchase flag, empty slots and totals. Small versions of the illustrations keep the book’s canvas allocation down. Leaving the book releases those canvases.
+- Keep fox:run:v1 and the existing recording references. The run retains the card ID, side, rest, open ticket and job being assembled. A first return can precede an unfinished gesture. Continue restores it without replaying a turned card. Old saves have no timestamp for each reveal. Infer already-visible content from their recorded unlocks, played jobs, old audience and purchases. The order of these inferred entries is approximate. Reject damaged state and start at the kitchen. Leave the scoring, economy and hints about the previous hand intact. The early score now keeps the two score parts even when someone arrives.
+- The lab receives promotion IDs and job numbers, never dialogue. Title promotions wait for the versioned run start. There is no new dependency, request, storage key, build step or change to the catalogue.
+
+## Verification for 0.8.0
+
+Run `node experiments/fox/check.mjs`, `node experiments/fox/bots.mjs` and `node experiments/fox/page-bot.mjs` from the games root. The [observer](disclosure.mjs) compares actual button dispatch to the unlocked sequence at 60 Hz for 120 minutes per hand. It checks HUD text, speech labels, drawing labels, controls, saved phases, a distinct player action between announcements and one active sheet. Deliberately exposing School, a spoken Bird or a painted Tour before acknowledgment must trip the detector. [The career check](career-check.mjs) compares later link IDs to output from the real assigned takes through Night. [Sound checks](sound-check.mjs) inspect the generated sources, including the eight distinct buffers.
+
+All 54 negative cases failed to pass their task as required. They cover holding still, repeating a gesture and pressing primary every second in both takes and productions across nine jobs. Restoring actual saves from each hand brought the first listener, rate, Bird’s breeze and school specialty back at the gesture without repeating their cards. The newcomer and strong hand both reached Lamp and a first record. The newcomer took the first bow at 8:57, toured at 23:22, opened school at 27:11 and set the first record at 38:42. The strong hand did so at 6:30, 12:23, 18:12 and 18:54. The strong hand also saw hard windows, earned stars and set an order. The separate 30-minute page hands covered 320×568, 390×844, 414×725, 1222×883 and 1280×720. The one-job fixture intentionally removes Lamp. It now requires absent jobs to stay hidden. A preview once displaced the bow. The host regression caught it and the bow now keeps its animation and applause.
+
+[The headers](../intern/_headers) match byte for byte. The harness uses substitutes for browser layout, input devices, storage and audio. The coordinator can run [inspectLayout](layout.js) after a fold settles, on the highlighted gesture and with the book open. Check the smallest phone’s seat tag and the phone and desktop score panels against the actual painted faces. Verify sound on hardware, lab receipt and browser persistence separately. No browser, TCP listener, repo or phone suite, Git write, public post or deployment ran here.
+
+## Previous round
+
+## The Fox Ate the Moon · Progressive disclosure · 0.7.0 · 2026-12-11
 
 The owner accepts the feel of the first telling, the desire to beat it and the sight of Nell learning. His last opening sequence in the builder brief takes precedence over the early milestones in PLAN.md draft 4 §§3–5 in the coordinator's Fox folder. Other sources were [the trial](../intern-shadow/NOTES.md), [the kit](../kit/README.md), [design principles](../../docs/design/principles.md) and the 0.6.0 measurements below. One GPT-6 builder wrote the host, lessons, drawing, audio, simulation and tests. Three GPT-6 readers reviewed the economy, training and visibility without editing. The coordinator owns git, browser checks, the catalogue and release. No person has played this build here.
 

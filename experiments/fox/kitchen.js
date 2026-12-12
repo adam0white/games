@@ -1,3 +1,4 @@
+import { face } from './cast/room.js';
 // Under Nan's table. Same hand scale and sample format as the scored Moon.
 // The presentation clock advances only a demonstration or an active hand.
 import { sample, clamp, wind } from './jobs/moon/lesson.js';
@@ -142,39 +143,41 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     c.arc(p.marker + r*prev[Math.min(g.t, prev.length-1)][3],p.height,r,0,Math.PI*2);
     c.stroke(); c.restore();
   }
-  if (g.eyes) windowFaces(c, w, h, g.eyes, g.glow, reduced);
 }
 
-export function windowFaces(c,w,h,n,glow,reduced) {
-  const r = Math.min(w / 37,h / 23), y = h*.18;
+// Keep the first eight in the front row. They never turn into anonymous
+// dots. Four more lean over the sill behind them when the families arrive.
+export function windowSeat(w,h,n,i,house) {
+  if (house) {
+    const r=Math.min(w/39,h/34,18);
+    const col=i%4, row=Math.floor(i/4);
+    const split=row===2?(col<2?-.4:.4):0;
+    return {x:w*.813+((col-(Math.min(n,4)-1)/2)*2.28+split)*r,y:h*.462-row*r*2.53,r};
+  }
+  const r = Math.min(w/25,h/16,30);
+  const row = i>=8, seats = row ? n-8 : Math.min(n,8);
+  const x = w*.5 + ((i%8)-(seats-1)/2)*2.36*r;
+  const y = h*.22 - (row ? r*1.75 : 0);
+  return {x,y,r};
+}
+export function windowFaces(c,w,h,n,glow,reduced,house=false) {
   c.save();
-  c.translate(w/2,y);
-  for(let j=0;j<n;j++) {
-    const x = (j-(n-1)/2)*r*2.6;
-    const lit = glow && j === (glow.n-1)%n;
-    const u = lit ? clamp(glow.age/72) : 1;
+  for(let j=n-1;j>=0;j--) {
+    const {x,y,r}=windowSeat(w,h,n,j,house);
+    const lit = glow && (glow.group ? j>=8 : j===(glow.n-1)%n);
+    const u=lit ? clamp((glow.age-(glow.group && j>=10?15:0))/72) : 1;
     const jump = reduced ? 0 : Math.sin(Math.PI*u);
     c.save();
-    c.translate(x, -jump*r*.48);
-    c.fillStyle = '#4b2028';
-    c.fillRect(-r*1.25,-r*1.58,r*2.5,r*3.5);
-    c.fillStyle = lit ? '#fff6bd' : '#e39c56';
-    c.fillRect(-r*1.08,-r*1.42,2.16*r,3.14*r);
-    c.fillStyle = '#341725';
-    c.beginPath();
-    c.arc(0,0,r*(.76+.07*(j%3)),0,Math.PI*2);
-    c.fill();
-    c.beginPath(); c.arc(0,1.7*r,r,Math.PI,Math.PI*2); c.fill();
-    c.fillStyle = '#ffefb4';
-    for(const sign of [-1,1]) {
-      c.beginPath(); c.arc(sign*r*.32,-r*.06,r*.11,0,Math.PI*2); c.fill();
-    }
-    if (lit) {
-      c.beginPath(); c.arc(0,.38*r,r*(.12+.13*jump),0,Math.PI*2); c.fill();
-      c.strokeStyle='#fffad4'; c.lineWidth=2;
-      c.beginPath(); c.arc(0,0,r*(1.25+u*1.8),0,Math.PI*2); c.stroke();
-    }
+    c.translate(x,y);
+    c.fillStyle='#421c28'; c.fillRect(-1.19*r,-1.6*r,2.38*r,3.35*r);
+    c.fillStyle=lit?'#fff7b6':'#e8a858'; c.fillRect(-1.1*r,-1.48*r,2.2*r,3.07*r);
+    c.beginPath(); c.rect(-1.1*r,-1.48*r,2.2*r,3.07*r); c.clip();
+    face(c,0,(.1-jump*.27)*r,.88*r,j,u*5,false);
     c.restore();
+    if(lit) {
+      c.strokeStyle='#fff8cb'; c.lineWidth=2;
+      c.beginPath();c.arc(x,y,r*(1.2+u*1.8),0,2*Math.PI);c.stroke();
+    }
   }
   c.restore();
 }

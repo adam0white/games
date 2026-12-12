@@ -147,6 +147,15 @@ export function makeSound(enabled, tick = () => {}) {
   }
   return {
     start, stop, cancel, rhythm, paper, knock,
+    unfold(weight,visitor) {
+      if (!bus || !enabled()) return;
+      paper();
+      const notes = weight==='large' ? [0,1,2,3] : weight==='medium' ? [0,2] : [1];
+      for(const [i,n] of notes.entries()) {
+        const f=visitor ? 240+visitor*28 : pitches[n];
+        cue('fold'+f,.64,.05,[[f,.64,1,3],[2*f,.36,.23],[3*f,.19,.1]],ac.currentTime+i*.103);
+      }
+    },
     gust: () => cue('gust', .45, .025, [[610, .45, 1, 0, 'noise', 5]]),
     retell(n) {
       knock(true);

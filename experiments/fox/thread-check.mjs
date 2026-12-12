@@ -1,3 +1,4 @@
+import {through} from './harness.mjs';
 // A DOM and command double. Keep the browser checks in layout.js separate.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -68,7 +69,7 @@ for (const size of sizes) firstLayout(...size);
   rail.offsetLeft = 134;
   for (const [i, card] of rail.children.entries())
     Object.assign(card, { offsetLeft: 44 * i, offsetWidth: 44 });
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   assert.equal(scroll.scrollLeft, 88);
   rail.children[2].click();
   scroll.scrollLeft = 352;
@@ -82,12 +83,12 @@ for (const size of sizes) firstLayout(...size);
 {
   const p = await page(...phone);
   for(const id of ['progress','thread','threadButton']) assert.ok(p.get(id).hidden);
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   assert.ok(p.get('thread').hidden && !p.get('rail').children.length);
   const former=company(1);
   former.unlocked.push('forecast');
   const door=await load(former);
-  door.click('begin');
+  through(door); door.click('begin'); through(door);
   const visible=door.get('rail').children.filter(c=>c.dataset.stage);
   assert.deepEqual(visible.map(c=>c.dataset.stage),['moon','curtain']);
   assert.ok(door.get('links').hidden);
@@ -97,7 +98,7 @@ for (const size of sizes) firstLayout(...size);
   assert.ok(!door.get('map').children.some(c=>c.dataset.to));
   const run = company(3);
   const q = await load(run);
-  q.click('begin');
+  through(q); q.click('begin'); through(q);
   q.get('rail').children[0].click();
   q.click('useJob');
   assert.equal(q.state().run.job, 1);
@@ -114,7 +115,7 @@ for (const hand of [early, late]) {
   const p = await load(run);
   assert.ok(!p.get('thread').hidden && !p.get('since').hidden);
   singleGoal(p);
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   p.frame();
   const cards = p.get('rail').children.filter(el => el.dataset.stage);
   assert.equal(cards.length, 3);
@@ -186,7 +187,7 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   run.copy = tape;
   run.change = { before: 0, after: 1, factor: 1, burst: 0, points: 0 };
   const p = await load(run);
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   p.frame();
   assert.ok(!p.get('payoff').hidden);
   p.click('settings');
@@ -205,7 +206,7 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   assert.equal(switched.run.age, 120);
   assert.ok(!switched.run.copied.includes(i + 1));
   const q = await page(...phone, JSON.stringify(switched));
-  q.click('begin');
+  through(q); q.click('begin'); through(q);
   q.frame();
   q.event('down', 100);
   // 120 Hz presentation still runs the 60 Hz source at the same speed.
@@ -222,7 +223,7 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   singleGoal(q);
   run.copied.push(i + 1);
   const r = await load(run);
-  r.click('begin');
+  through(r); r.click('begin'); through(r);
   r.frame();
   r.event('down', 100);
   r.frames(Math.ceil(copyTicks / 3));
@@ -241,8 +242,8 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
   step(run.company, 6000);
   assert.ok(act(run.company, { type: n === 2 ? 'encore' : 'tour', venue: 'square' }));
   const p = await load(run);
-  p.click('begin');
-  p.click(job.meta.id);
+  through(p); p.click('begin'); through(p);
+  p.click(job.meta.id); through(p);
   p.frame();
   assert.equal(p.get('inheritance').textContent, W.coach[n-1]);
   assert.ok(!p.get('inheritance').hidden);
@@ -280,7 +281,7 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
   }
   assert.ok(signals && previous >= 0);
   const mounted = await load(company(n, late));
-  mounted.click('begin');
+  through(mounted); mounted.click('begin'); through(mounted);
   mounted.click('retake');
   mounted.frame();
   assert.equal(mounted.get('inheritance').textContent, W.sceneLink[job.meta.id]);
@@ -305,7 +306,7 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
   first.copied.pop();
   first.change = { before: 1, after: 2, factor: 2, burst: 0, points: 0 };
   const q = await load(first, phone, { result: { mode: 'take', passed: true, parts: takes[n - 1].parts, take: takes[n - 1] } });
-  q.click('begin');
+  through(q); q.click('begin'); through(q);
   q.click('settings');
   assert.ok(q.get('leave').hidden);
   q.click('back');
@@ -331,10 +332,10 @@ for (const run of [company(1), company(2), company(3)]) {
   const line = p.get('since').textContent;
   assert.match(line, /^Since you left · \+\d/);
   assert.ok(!p.get('since').hidden && !p.get('thread').hidden);
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   p.frame();
   assert.ok(p.get('since').hidden);
-  p.click(target);
+  p.click(target); through(p);
   assert.equal(p.get('keep').textContent, W.resetInfo[target][0]);
   assert.equal(p.get('lose').textContent, W.resetInfo[target][1]);
   assert.ok(!p.get('resetInfo').hidden);
@@ -377,13 +378,13 @@ for (const run of [company(1), company(2), company(3)]) {
     const p = await load(run, phone, { at: savedAt });
     assert.ok(!p.get('thread').hidden);
     Date.now = () => savedAt + 127000;
-    p.click('begin');
+    through(p); p.click('begin'); through(p);
     const resumed = p.state().run;
     const expected = restore(run.company);
     offline(expected, 127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.7.0');
+    assert.equal(resumed.company.version, '0.8.0');
   } finally {
     Date.now = clock;
   }

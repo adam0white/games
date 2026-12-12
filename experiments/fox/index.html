@@ -10,9 +10,9 @@
     <script type="module" src="./main.js"></script>
   </head>
   <body>
-    <main>
+    <main id="theatre">
       <div id="stage" tabindex="0"></div>
-      <section id="title">
+      <section id="title" hidden>
         <div id="bill">
           <small id="place"></small>
           <h1><span id="lead"></span> <em id="last"></em></h1>
@@ -137,7 +137,7 @@
           <button id="go" class="primary"></button>
         </nav>
       </section>
-      <button type="button" id="settings" aria-haspopup="dialog">
+      <button type="button" id="settings" aria-haspopup="dialog" hidden>
         <svg
           aria-hidden="true"
           viewBox="0 0 24 24"
@@ -155,17 +155,35 @@
       <output id="countIn" hidden></output>
       <aside id="alert" role="status" hidden></aside>
     </main>
+    <div id="paper" hidden>
+      <button type="button" id="unfold" hidden>
+        <canvas id="vignette" aria-hidden="true"></canvas>
+        <span id="cause"></span><b id="prize"></b>
+        <span id="what"></span><span id="why"></span><span id="turn"></span>
+      </button>
+      <div id="splice" hidden>
+        <canvas id="sample" width="360" height="200"></canvas>
+        <b id="ends"></b><span id="cue"></span>
+      </div>
+      <button type="button" id="spot" hidden></button>
+      <canvas id="guideHand" aria-hidden="true" hidden></canvas>
+    </div>
     <dialog id="sheet" aria-labelledby="options">
       <header>
         <h2 id="options"></h2>
         <button id="back" class="primary"></button>
       </header>
+      <div id="book" hidden></div>
+      <div id="preferences">
+        <button type="button" id="history"></button>
+        <canvas id="bookHand" width="60" height="62" aria-hidden="true" hidden></canvas>
       <div id="choices"></div>
       <p id="fallback" hidden></p>
       <p id="paceHint" hidden></p>
       <div id="recording"></div>
       <button id="leave" hidden></button>
       <button id="restart"></button>
+      </div>
     </dialog>
   </body>
 </html>

@@ -1,3 +1,4 @@
+import {through} from './harness.mjs';
 // Observe real kit start/hold and Fox Web Audio graph construction. No
 // speakers, timers or browser needed. Ignore phase cancellation entirely.
 import assert from 'node:assert/strict';
@@ -101,6 +102,20 @@ silent();
 fx.start();
 room();
 assert.equal(connected().length, 3, 'no tails after release');
+for (const [weight,count] of [['small',1],['medium',2],['large',4]]) {
+  fx.unfold(weight);
+  assert.equal(connected().length,3+1+count);
+  assert.ok(bound()<=.900001);
+  fx.stop(); fx.start();
+}
+const voices=new Set();
+for(let n=1;n<=8;n++) {
+  fx.unfold('small',n);
+  voices.add(connected().at(-1).buffer);
+  fx.stop(); fx.start();
+}
+assert.equal(voices.size,8);
+console.log('PASS one, two and four notes, plus eight distinct visitor voices');
 fx.retell(1);
 assert.equal(connected().length,5,'one answering knock and one vowel');
 assert.ok(connected().at(-1).at > connected().at(-2).at);
@@ -135,7 +150,7 @@ navigator.audioSession.state = 'active';
 navigator.audioSession.dispatchEvent(new Event('statechange'));
 assert.deepEqual(gainEvents.at(-1), ['duck', 1, 0, .025]);
 navigator.audioSession = session;
-p.click('begin');
+through(p); p.click('begin'); through(p);
 room();
 p.click('retake');
 p.event('down',200);

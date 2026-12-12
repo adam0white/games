@@ -342,14 +342,14 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   const leftHand = options.handed === 'leftHand';
   const lamp = w * (leftHand ? .292 : .18), nell = w * (leftHand ? .18 : .292),
     power = (key) => s.gear[key] + s.lasting[key];
-  const light = 1 - Math.exp(-(power('wicks') + (s.kitchen && s.lifetime >= 3 ? .6 : 0)) * 0.42);
-  const rw = w * (0.303 + (s.kitchen && s.lifetime >= 11 ? .045 : 0) + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
+  const light = 1 - Math.exp(-(power('wicks') + (scene.longWick ? .6 : 0)) * 0.42);
+  const rw = w * (0.303 + (scene.wide ? .045 : 0) + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
   const top = h * (0.175 + 0.016 * pulse('cloth')) + (1 - build) * h * 0.33,
     height = Math.max(2, deck - top);
   const lean = (job === 1 ? flame(g.set, g.t) / 2.25 : 0) + pulse('wicks') * 1.5;
   const py = deck - 2 * r,
     reach = (0.055 + 0.12 * light) * h;
-  const n = Math.min(16, 1 + Number(!!s.kitchen && s.lifetime >= 1) + power('seats') * 3 + s.tours);
+  const n = scene.crowd===false ? 0 : Math.min(16, (scene.crowd ? 8 : 1) + power('seats') * 3 + s.tours);
   if (set) {
     litHouse(frame, g, scene, {
       r,
@@ -498,7 +498,11 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       );
     }
   if (travel) trunk(c, w * (0.1 + 0.75 * clamp(age / 2)), deck - r * 0.71, r * 1.3);
-  if (scene.glow) windowFaces(c,w,h,Math.min(12,2+scene.glow.n),scene.glow,still);
+  if (scene.sharp) {
+    const x=(w-rw)/2;
+    for(const edge of [x,x+rw]) line(c,edge,top,edge,deck,'#fff4a2',2.4);
+  }
+  if (scene.visitors) windowFaces(c,w,h,scene.visitors,scene.glow,still,true);
   if (s.encores && available >= 2 && !s.schools) {
     c.save();
     const nudge = (id) =>
@@ -523,7 +527,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     }
     c.restore();
   }
-  if (s.apprentices) {
+  if (s.apprentices && scene.pupils) {
     for (const [i, key] of ['wicks', 'cloth', 'seats'].entries()) {
       const n = s.places[key];
       for (let j = 0; j < n; j++) {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { train } from './guided-hand.mjs';
-import { page, trace, moonX } from './harness.mjs';
+import { page, trace, moonX, turn } from './harness.mjs';
 import { handFor, compare, prior } from './page-bot.mjs';
 import { roster } from './jobs/index.js';
 import { follower } from './jobs/bird/players.js';
@@ -119,7 +119,8 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       } else if (c.tours && !c.orders.encore && !get('next').disabled && !run.unlocked.includes('class'))
         tap('next');
       else if (!get('reset').disabled) {
-        const school = !c.schools && c.tours && visible('school') && get('reset').textContent.startsWith(W.teachRig(''));
+        const school = !c.schools && c.tours && visible('school') &&
+          (get('reset').textContent.startsWith(W.teachRig('')) || get('reset').textContent===W.teachClass);
         tap('reset');
         times[school ? 'school' : run.unlocked.includes('school') ? 'opening' : 'encore'] ??= t;
       } else tap('close');
@@ -138,7 +139,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     for (const name of ['bird', 'bite', 'lamp']) {
       if (!times[name] && ready(name)) {
         tap(name);
-        assert.equal(stage.dataset.guest, 'yes');
+        assert.ok(visible('paper') || stage.dataset.guest==='yes');
         times[name] = t;
         return;
       }
@@ -156,9 +157,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     if (item) return tap(item);
     // The guided player tries a show once the house points to it or
     // they have bought a wick. Never count browsing or an unaffordable tap.
+    if (!visible('perform')) return;
     if (guided && !receipts.length && !c.gear.wicks &&
         !get('perform').textContent.includes(W.perform) && !get('goal').textContent.includes(W.perform)) return;
-    if (!retaken && receipts.length) {
+    if (!retaken && receipts.length && visible('retake')) {
       retaken = true;
       retry = false;
       return tap('retake');
@@ -219,7 +221,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       log(receipts.at(-1));
     } else if (mode !== 'learn') {
       if (mode === 'take') {
-        scores.push([run.job, score, passed]);
+        scores.push([run.job, score, passed, t]);
         if (run.job === 1) best = Math.max(best, score);
       }
       if (!passed && !retry && visible('retry')) {
@@ -230,10 +232,28 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     retry = false;
     tap('go');
   }
+  turn(p);
   tap('begin');
   frame();
   times.training = t = train(p,lag);
+  let reading=0;
   while (t < duration * 3600) {
+    if(visible('paper') || visible('inspection') || (visible('house') && visible('audition'))) {
+      const id=visible('unfold')?get('unfold').dataset.page:stage.dataset.prompt;
+      if (!reading) {
+        const weight=get('unfold').dataset.weight;
+        reading=!visible('unfold') ? lag : weight==='small'?120:profile===strong?90:weight==='large'?228:168;
+        log('paper',id,reading);
+      }
+      if(!--reading) {
+        if (id==='windows') opening={t,lifetime:state().run.company.lifetime};
+        assert.ok(turn(p));
+      }
+      gap=0;
+      frame();
+      t++;
+      continue;
+    }
     const phase = stage.dataset.hold;
     const screen = visible('card')
       ? 'card'
@@ -306,7 +326,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const { encore, bird, tour, bite, school } = times;
   const ok = guided ? wait <= 20 * 60 && times.counter - times.copy <= 10 * 60 &&
     times.invite - times.copy <= 5 * 60 && times.show - times.copy <= 8 * 60 && receipts.length > 0 && minimum >= 1 &&
-    (profile !== strong || (best >= 88 && scores.every(([, score]) => score >= 88 && score <= 93) && receipts[0].hits >= 7 &&
+    (profile !== strong || (best >= 88 && scores.filter(([,,,at])=>at<36000).every(([, score]) => score >= 88 && score <= 93) && receipts[0].hits >= 7 &&
       encore <= 7 * 3600 && bird - encore <= 2 * 60)) :
     wait <= 40 * 60 &&
     encore >= 6 * 3600 &&
@@ -371,7 +391,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.7.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.8.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

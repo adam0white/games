@@ -442,7 +442,7 @@ async function report() {
   await openingRuns();
   await (await import('./guided-hand.mjs')).trainingCheck();
   const {disclosure}=await import('./disclosure.mjs');
-  await disclosure(5,true);
+  await disclosure(120,true);
   await disclosure();
   for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   for (const [w, h] of [

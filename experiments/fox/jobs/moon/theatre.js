@@ -1,4 +1,4 @@
-import { kitchenMarks } from '../../kitchen.js';
+import { kitchenMarks, windowFaces } from '../../kitchen.js';
 import { windowAt, clamp, wind, flame, echoedAt, IMPACT, HANDOFF, REVEAL } from './lesson.js';
 import { sprite, oval, line, star, random } from '../../cast/paper.js';
 import { chalk, marks, stream, review, compare, ghost, count, swing, fist, introduce } from './marks.js';
@@ -132,6 +132,7 @@ export function stagePose(state, t, w, fullHeight, out = { p: { knock: {} } }) {
   p.width = w;
   p.candleY = p.review ? h * .818 : Math.min(.851 * h - 1.97 * baseR, .68 * h);
   if (g.gifts >= 3) p.candleY -= .48 * r;
+  p.left = left;
   out.left = left;
   out.h = h;
   out.r = r;
@@ -163,6 +164,11 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   const { time, marker } = p, gripY = .81 * h;
   const contact = p.performing || p.review;
   if (title && g.simple) return;
+  if (!title && g.eyes) {
+    c.save(); c.translate(p.left,0);
+    windowFaces(c,w-p.left,h,g.eyes,g.glow,reduced);
+    c.restore();
+  }
   if (g.simple) {
     kitchenMarks(c,g,p,w,h,r,reduced);
     if (g.gifts >= 6 && p.performing) {

@@ -1,3 +1,4 @@
+import {through} from './harness.mjs';
 // Run the actual page listeners, including pointer capture, against the
 // last unmodified 0.4.0 desktop page-bot save. Freeze only the away clock.
 import assert from 'node:assert/strict';
@@ -7,6 +8,7 @@ import { page, trace } from './harness.mjs';
 import { handFor } from './page-bot.mjs';
 import { roster, list, loadJobs, companySize } from './jobs/index.js';
 import { act, view, step, restore } from './sim.js';
+import { cards, linkId } from './unlock.js';
 import { edges, measure } from './thread.js';
 import { words as W } from './text.js';
 import { copyTicks } from './copy.js';
@@ -21,7 +23,7 @@ const saved = p => p.state();
 const begin = async data => {
   const p = await load(data);
   assert.equal(p.get('begin').textContent, W.resume);
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   p.frame();
   return p;
 };
@@ -39,6 +41,7 @@ function perform(p, n, mode) {
     phases.add(p.get('stage').dataset.guide);
     hand();
     p.frame();
+    through(p);
   }
   if(mode==='learn') assert.deepEqual([...phases],['show','together','alone'],list[n-1]);
   const { result, run } = saved(p);
@@ -85,7 +88,7 @@ try {
   const ops = trace(p.frame);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
   assert.equal(p.store.get(p.key), raw);
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   const current = saved(p);
   const migrated=structuredClone(current.run.company);
   for(const j of migrated.jobs.filter(j=>j.take)) {
@@ -93,12 +96,12 @@ try {
     assert.ok(quality >= .69*target && quality <= .72*target);
     delete j.student;
   }
-  assert.deepEqual(migrated, { ...old.run.company, version: '0.7.0' });
+  assert.deepEqual(migrated, { ...old.run.company, version: '0.8.0' });
   for (const k of ['roles','library','job','mode','screen','assignments']) assert.deepEqual(current.run[k], old.run[k]);
   assert.deepEqual(current.scene.path, old.scene.path);
   p.click('settings');
-  p.click('leave');
-  console.log('PASS real 0.4.0 production → 0.7.0, house drawn before Continue, stage, three libraries, path and echoes');
+  p.click('leave'); through(p);
+  console.log('PASS real 0.4.0 production → 0.8.0, house drawn before Continue, stage, three libraries, path and echoes');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;
@@ -137,32 +140,41 @@ try {
     assert.deepEqual(restore(s), s);
     p = await begin(data);
     if (n === 5) {
-      p.click('earlier');
-      p.click('later');
+      p.click('earlier'); through(p);
+      p.click('later'); through(p);
       place(p, 5, 'lamp');
     }
     const id = list[n - 1];
     assert.equal(p.get(id).dataset.new, 'yes');
-    p.click(id);
+    p.click(id); through(p);
     perform(p, n, 'learn');
-    p.click('go');
+    p.click('go'); through(p);
     const take = perform(p, n, 'take');
     const result = saved(p);
     assert.equal(result.run.company.completed, n);
+    const incoming=[];
+    for (let source=1;source<=n;source++) {
+      const stored=source===1?result.run:result.run.roles[source];
+      const takeId=result.run.company.jobs[source-1].take.id;
+      incoming.push(...edges(roster.get(source),stored.library[takeId],takeId)
+        .filter(edge=>edge.target===n).map(linkId));
+    }
+    assert.deepEqual(incoming.sort(),Object.keys(cards).filter(k=>k.startsWith(id+'_')).sort());
+    assert.ok(incoming.every(k=>result.run.unlocked.includes(k)),id+' missing a link');
     assert.equal(view(result.run.company).flags.ending, n >= 7);
     if (n === 7) assert.equal(p.get('kind').textContent, W.firstEnding);
     for (const edge of edges(roster.get(n), take.take, 1)) {
       assert.ok(edge.target && edge.from && Number.isFinite(edge.value));
       assert.doesNotMatch(measure(edge), /NaN|undefined/);
     }
-    p.click('go');
+    p.click('go'); through(p);
     p.frames(84);
     clean(p);
     p.click('settings');
     const mid = saved(p);
     assert.equal(mid.run.screen, 'replay');
     p = await begin(mid);
-    p.frames(copyTicks - mid.run.age);
+    p.frames(copyTicks - mid.run.age); through(p);
     assert.ok(!p.get('house').hidden);
     assert.equal(saved(p).run.company.seen, n);
     assert.ok(saved(p).run.copied.includes(n));
@@ -172,33 +184,33 @@ try {
       p.click('perform');
       const show = perform(p, n, 'production');
       assert.ok(show.banked > 0);
-      p.click('go');
+      p.click('go'); through(p);
       const paid = saved(p).run.company;
       p.click('open');
       assert.match(p.get('quote').textContent, new RegExp(W.rig[id]));
-      p.click('reset');
+      p.click('reset'); through(p);
       const after = saved(p).run.company;
       assert.ok(after.jobs[n-1].rehearsal.record > paid.jobs[n-1].rehearsal.record);
       assert.equal(after.jobs[n-1].rehearsal.points, 0);
       assert.deepEqual(after.jobs.slice(0, n-1), paid.jobs.slice(0, n-1));
       p.click('trick');
       assert.ok(perform(p, n, 'trick').band > 0);
-      p.click('go');
+      p.click('go'); through(p);
       console.log('PASS', id, 'production, single opening, trick');
       if (n === 4) {
         const school = saved(p);
         prepareClass(school.run.company);
         p = await begin(school);
-        p.click('bird');
-        p.click('school');
+        p.click('bird'); through(p);
+        p.click('school'); through(p);
         assert.match(p.get('quote').textContent + p.get('reset').textContent, /Bird/);
-        p.click('reset');
+        p.click('reset'); through(p);
         const teaching = saved(p);
         assert.equal(teaching.run.teaching, true);
         assert.equal(teaching.run.company.classes.at(-1).job, 2);
         p = await begin(teaching);
         perform(p, 2, 'take');
-        p.click('go');
+        p.click('go'); through(p);
         const trained = saved(p).run;
         assert.equal(trained.screen, 'house');
         assert.equal(trained.company.classes.at(-1).job, 2);

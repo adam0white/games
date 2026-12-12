@@ -2,18 +2,22 @@
 // Only the first four stage names are expected in this walk. Also forbid the rest.
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
-import {watch} from './harness.mjs';
+import {page as reload,watch} from './harness.mjs';
+import {key} from './storage.js';
 import {observeLoad,readPage} from './attention.mjs';
 import {newcomer,strong} from './newcomer.mjs';
+import {cards,motions} from './unlock.js';
 import {gifts} from './sim.js';
 import {words as W} from './text.js';
 const guards = [
   ['wick',/\bwicks\b/i], ['cloth',/\bCloth\b/], ['seats',/\bseats\b/i],
   ['reels',/\breels?\b/i], ['compare',/compare takes/i], ['waiting',/waiting alone/i],
-  ['counter',/\becho(?:es)?\b/i], ['copy',/\bthread\b/i],
+  ['counter',/\becho(?:es)?\b/i], ['thread',/\bthread\b/i],
   ['flow',/×|\/s\b|per second|\d[kK]\b/],
   ['production',/\b(production|bank)\b|play the windows/i], ['forecast',/\b(encore|applause)\b|take a bow/i],
+  ['hard',/hard windows/i], ['auto',/pause wicks|resume wicks/i], ['buyer',/auto wicks/i],
   ['trick',/\btricks?\b/i], ['stars',/\bstars?\b|★/i],
+  ['order',/order set/i], ['specialty',/specialty/i], ['tour',/\b(loft|square)\b/i],
   ['orders',/\b(?:standing )?orders?\b/i], ['tourChoice',/\b(tour|venues?|bookings?|loft|square)\b/i],
   ['class',/\bschool\b/i], ['school',/\b(apprentices?|pupils?)\b/i],
   ['open',/\bopening(?: night)?s?\b/i],
@@ -23,11 +27,35 @@ function forbidden(page,met,reached) {
   const all=[...page.parts,...page.spoken].join('\n');
   return guards.filter(([key,re])=>(typeof key==='number' ? reached<key : !met.includes(key)) && re.test(all));
 }
+const controls = {begin:'moon', fresh:'return', settings:'moon', perform:'production', retake:'retake',
+  challenge:'hard',trick:'trick',threadButton:'thread',archive:'compare',prior:'compare',assign:'compare',cancel:'compare',
+  wicks:'wick',cloth:'cloth',seats:'seats',auto:'buyer',aside:'factor',nell:'reels',tape:'reels',reelLeft:'reels',reelRight:'reels',
+  encore:'forecast',tour:'tourChoice',school:'class',open:'open',now:'orders',next:'orders',peak:'orders',stop:'orders',
+  earlier:'pupils',later:'pupils',loft:'tour',square:'tour',go:'result',retry:'result',bank:'windows',
+  ...Object.fromEntries(Object.keys(W.rig).map(k=>[k,k]))};
+function early(buttons,known) { return buttons.filter(id=>controls[id]&&!known.has(controls[id])); }
 const baseline=[[16,34],[65,100],[17,45],[17,45],[58,101],[68,125],[57,98],[17,45],[58,103],[58,123]];
 const stamp=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 export async function disclosure(minutes=120, fast=false) {
   const {measure,maxima}=observeLoad(), seen={}, samples={}, errors={}, echoes=[], strips={};
-  let t=0, run, last, solo=true, first=false, hired, share;
+  let t=0, run, last, solo=true, first=false, hired, share, active='', previousRest=0, previousClick=-1;
+  const known=new Set(), turns=[], guests=[], starts=[];
+  let uses=0;
+  // Use actual button dispatch as the oracle, independent of eligibility and persisted flags.
+  const gestures=new Set(), observed=new WeakSet(), resumes=new Map();
+  let injected=false;
+  function watchInput(get) {
+    get('unfold').addEventListener('click',()=>{
+      const id=get('unfold').dataset.page;
+      assert.ok(active===id && !known.has(id),'unannounced or duplicate '+id);
+      known.add(id); turns.push(id);active='';
+    });
+    for(const id of [...Object.keys(controls),'spot','resume','close','reset']) {
+      if(!get(id)) continue;
+      get(id).addEventListener('click',()=>uses++);
+    }
+    get('stage').addEventListener('pointerup',()=>uses++);
+  }
   function fault(label,details) {
     if (!errors[label]) console.error('FAIL',label,stamp(t),JSON.stringify(details));
     errors[label]??=stamp(t);
@@ -37,9 +65,79 @@ export async function disclosure(minutes=120, fast=false) {
       last=raw;
       run=JSON.parse(raw).run;
     }
-    const d=get('stage').dataset, met=d.met.split(' '), now=stamp(t);
+    if(!t) watchInput(get);
+    for (const child of get('pupils').children) if(!observed.has(child)) {
+      observed.add(child);
+      child.addEventListener('pointerup',()=>uses++);
+      child.addEventListener('keydown',()=>uses++);
+    }
+    const d=get('stage').dataset, met=d.met.split(' ').filter(Boolean), now=stamp(t);
     const page=measure(get,labels);
-    const reached=Math.max(+d.played,met.includes('lamp')?4:met.includes('tour')?3:met.includes('encore')?2:1);
+    const reached=Math.max(1,...W.stageNames.map((name,i)=>known.has(name.toLowerCase())?i+1:0));
+    const extra=early(page.buttons,known);
+    if(extra.length) fault('controls',extra);
+    assert.deepEqual(met.filter(k=>k!=='bought'),turns,'out-of-order unlock at '+now);
+    if(!get('unfold').hidden) {
+      const id=get('unfold').dataset.page, {reason,rest}=get('paper').dataset;
+      if(!active) {
+        assert.ok(!known.has(id) && cards[id] && +rest>previousRest, id);
+        assert.ok(uses>previousClick,'two cards at one rest '+id);
+        previousRest=+rest;
+        previousClick=uses;
+        active=id;
+        starts.push([now,id]);
+        if(id.startsWith('face')) guests.push(id);
+        if(run?.screen==='play' && run.mode!=='learn') {
+          const scene=JSON.parse(raw).scene;
+          assert.ok(reason==='ready' && !scene.t || reason==='result' && scene.phase==='score',id+' interrupted '+run.mode);
+        }
+        assert.ok(['arrival','lesson','ready','result','house','ticket','curtain','handoff','purchase','choice','rig','class','record'].includes(reason),reason);
+        if(reason==='result') assert.ok(run.screen==='result' || JSON.parse(raw).scene.phase==='score');
+        if(reason==='house') assert.equal(run.screen,'house');
+        if(reason==='lesson') assert.equal(run.mode,'learn');
+      }
+      assert.equal(id,active);
+      assert.ok(get('spot').hidden && get('card').hidden && get('house').hidden && get('thread').hidden);
+      assert.equal(get('prize').textContent,cards[id].name);
+      assert.equal(get('what').textContent,cards[id].line??cards[id].what);
+      assert.ok(get('theatre').inert);
+      if(!t) {
+        assert.deepEqual(early(['trick','school'],known),['trick','school']);
+        assert.ok(forbidden(readPage(get,['Tour']),met,reached).length);
+        assert.ok(forbidden({...page,spoken:['Bird']},met,reached).length);
+      }
+      t++;
+      return;
+    }
+    if(!get('spot').hidden) {
+      assert.ok(known.has(d.prompt)&&!get('guideHand').hidden && get('theatre').inert);
+      if(!gestures.has(d.prompt) && ['face1','flow','bird_breeze','specialty'].includes(d.prompt)) {
+        const body=JSON.parse(raw);
+        assert.equal(body.run.fold.phase,'use');
+        assert.equal(body.run.fold.id,d.prompt);
+        resumes.set(d.prompt,new Map([[key,raw],...body.files.map(id=>[id,localStorage.getItem(id)])]));
+      }
+      gestures.add(d.prompt);
+    }
+    if(!get('splice').hidden) {
+      assert.ok(known.has(d.prompt) && d.prompt.includes('_'));
+      assert.doesNotMatch(get('cue').textContent,/undefined|NaN/);
+    }
+    if(!get('ticket').hidden && !get('house').hidden) {
+      const label=get('quote').textContent;
+      if(label.startsWith(W.encore)) assert.ok(known.has('encore'));
+      if(label.startsWith(W.tour)) assert.ok(known.has('tour'));
+      if(label.startsWith(W.school)) assert.ok(known.has('specialty'));
+    }
+    if(!get('change').hidden) assert.ok(known.has('factor'));
+    if(!get('payoff').hidden) assert.ok(known.has('copy'));
+    if(!get('card').hidden) assert.ok(known.has('result'));
+    if(!get('book').hidden && get('sheet').open) assert.deepEqual(get('book').children.map(c=>c.dataset.page),turns);
+    if(d.guide && d.motion!=='' && d.job==='moon' && !get('cues').hidden) assert.ok(known.has(motions[+d.motion]));
+    if(!get('pupils').hidden && !get('house').hidden) assert.ok(known.has('pupils'));
+    if(!get('receipt').hidden && !get('card').hidden) assert.ok(known.has('waiting'));
+    if(!get('echo').hidden) assert.ok(known.has('counter'));
+    if(!get('progress').hidden) assert.ok(known.has('thread'));
     const rail=get('rail').children.filter(c=>c.dataset.stage);
     if(met.includes('copy') && !get('progress').hidden) {
       assert.equal(rail.filter(c=>c.dataset.stage!=='curtain').length,+d.played);
@@ -48,11 +146,13 @@ export async function disclosure(minutes=120, fast=false) {
     for(const [key,re] of forbidden(page,met,reached)) {
       if(!errors[key]) fault(key,[...page.parts,...page.spoken].filter(x=>re.test(x)));
     }
-    if (!t) {
-      const button=get('begin'), label=button.textContent;
+    if (!injected) {
+      injected=true;
+      const button=get('begin'), label=button.textContent, was=button.hidden, parent=get('title').hidden;
+      button.hidden=get('title').hidden=false;
       button.textContent='School';
       assert.ok(forbidden(readPage(get,[]),met,reached).length);
-      button.textContent=label;
+      button.textContent=label; button.hidden=was;get('title').hidden=parent;
       assert.ok(forbidden(readPage(get,['Tour']),met,reached).length);
       assert.ok(forbidden({...page,spoken:['Bird']},met,reached).length);
     }
@@ -80,12 +180,35 @@ export async function disclosure(minutes=120, fast=false) {
   });
   let result;
   try { result=await newcomer(false,12,fast?strong:undefined,fast,minutes); } finally { watch(null); }
+  console.table(starts.slice(0,12));
   if(!fast) console.table(baseline.slice(0,minutes).map(([n,w],i)=>({minute:i+1,before:n+'/'+w,now:maxima[i].elements+'/'+maxima[i].words})));
   console.table(echoes);
   console.log('Reveal',seen,'Thread',strips,'Nell vs best',samples,'Personal share',share);
   if(minutes>=10 || fast) assert.equal(echoes.length,19);
   if(minutes>=120) console.log('Page milestones',Object.fromEntries(Object.entries(result.times).map(([k,v])=>[k,stamp(v)])));
-  if(minutes>=120) assert.ok(result.ok,JSON.stringify(result.row));
+  if(minutes>=120) {
+    console.log(result.row.check);
+    assert.deepEqual(guests,W.guests.map((_,i)=>'face'+(i+1)));
+    for (const k of [...guests,'groups','crowd','bird_breeze','bird_beat','bite_drop','bite_swing','lamp_give','lamp_side']) assert.ok(gestures.has(k),k);
+    assert.ok(known.has('opening') && result.times.lamp_take);
+    assert.equal(resumes.size,4);
+    for(const [id,store] of resumes) {
+      const p=await reload(390,844,store);
+      assert.equal(p.get('unfold').dataset.page,'return');
+      p.click('unfold');
+      p.click('begin');
+      assert.ok(p.get('unfold').hidden && !p.get('spot').hidden,id);
+      assert.equal(p.get('stage').dataset.prompt,id);
+      const from=p.state();
+      p.frames(400);
+      assert.deepEqual(p.state().scene,from.scene);
+      assert.equal(p.state().run.unlocked.filter(k=>k===id).length,1);
+      p.click('spot');
+      if(!p.get('unfold').hidden) assert.ok(!from.run.unlocked.includes(p.get('unfold').dataset.page));
+    }
+    console.log('PASS actual greeting, meter, link and specialty reload at the gesture');
+    assert.ok(result.ok,JSON.stringify({...result.row,bonus:result.row.bonus.slice(0,100)}));
+  }
   assert.deepEqual(errors,{});
   if(minutes>=120) assert.ok(t>=432000 && share>0 && share<1);
   console.log('PASS disclosure through',minutes,'minutes at 60 Hz');

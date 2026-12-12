@@ -1,3 +1,4 @@
+import {through} from './harness.mjs';
 // Real host and rules. Browser services and the rendering surface are doubles.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -66,7 +67,7 @@ function playPassage(p, requireQuote) {
 }
 {
   const p = await load();
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   const text = id => p.get(id).textContent;
   assert.ok(text('goal').includes(W.perform) && !p.get('perform').hidden && !p.get('meter').hidden);
   p.click('wicks');
@@ -120,7 +121,7 @@ function playPassage(p, requireQuote) {
   const before = JSON.parse(p.store.get(p.key));
   assert.ok(before.scene.samePath);
   const resumed = await load(p.store);
-  resumed.click('begin');
+  through(resumed); resumed.click('begin'); through(resumed);
   const afterReload = JSON.parse(resumed.store.get(resumed.key));
   assert.equal(afterReload.scene.top, before.scene.top, 'scored take stays under the same key on reload');
   resumed.click('homeNow');
@@ -139,7 +140,7 @@ function playPassage(p, requireQuote) {
   const write = localStorage.setItem;
   let takes = 0;
   localStorage.setItem = (k,v) => { if (k.startsWith('fox:take:')) takes++; write(k,v); };
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   p.frames(600);
   assert.equal(takes, 1, 'unchanged recording written once');
   const prior = p.store.get(p.key), file = JSON.parse(prior).run.library[1];
@@ -154,12 +155,12 @@ function playPassage(p, requireQuote) {
   assert.equal(p.store.get(p.key), prior);
   assert.equal([...p.store.keys()].filter(k => k.startsWith('fox:take:')).length, 1);
   const previous = await load(p.store);
-  previous.click('begin');
+  through(previous); previous.click('begin'); through(previous);
   assert.equal(previous.state().run.screen,'house');
   assert.deepEqual(previous.state().run.library[1], take);
   previous.store.delete(file);
   const broken = await load(previous.store);
-  broken.click('begin');
+  through(broken); broken.click('begin'); through(broken);
   assert.equal(broken.state().run.mode,'learn');
   console.log('PASS one recording write, quota failure, prior index retained, missing recording recovery');
 }
@@ -171,7 +172,7 @@ function playPassage(p, requireQuote) {
   };
   const p = await load(JSON.stringify(oldHouse));
   delete globalThis.IntersectionObserver;
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   const target = p.get('rail').children[0], canvas = target.children[1].children[0];
   const original = canvas.getContext.bind(canvas);
   canvas.getContext = type => { count++; return original(type); };
@@ -218,7 +219,7 @@ function playPassage(p, requireQuote) {
   await update(true);
   navigator.wakeLock.request = async kind => { assert.equal(kind, 'screen'); requests++; return lock(); };
   const p = await load(fixture(take, 200));
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   p.click('wicks');
   assert.deepEqual(vibrations,[9]);
   p.click('retake');
@@ -246,18 +247,18 @@ function playPassage(p, requireQuote) {
   assert.ok(p.get('countIn').hidden);
   assert.deepEqual(p.state().scene.path, frozen.path);
   const q = await load(p.store);
-  q.click('begin');
+  through(q); q.click('begin'); through(q);
   assert.deepEqual(q.state().scene.path, frozen.path);
   for (const kind of ['contextmenu','selectstart','dragstart','dblclick'])
     assert.equal(q.get('stage').dispatchEvent(new Event(kind,{cancelable:true})), false);
   const hit = await load();
-  hit.click('begin');
+  through(hit); hit.click('begin'); through(hit);
   hit.click('retake');
   const knocks = vibrations.length;
   playPassage(hit, false);
   assert.ok(vibrations.length - knocks >= 4, 'three knocks and catch');
   const a = await load(fixture(take,200));
-  a.click('begin');
+  through(a); a.click('begin'); through(a);
   a.click('settings');
   choose(a,'haptics','off');
   a.click('back');

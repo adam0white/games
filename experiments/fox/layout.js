@@ -9,6 +9,22 @@ export function inspectLayout() {
   const stage = get('stage').dataset.scene;
   const inspecting = !get('inspection').hidden;
   const boxes = {};
+  if (!get('paper').hidden || get('sheet').open) {
+    const reading=!get('unfold').hidden;
+    const id=get('sheet').open ? 'back' : reading ? 'unfold' : 'spot';
+    const control=get(id), rect=control.getBoundingClientRect();
+    check(rect.width>=44 && rect.height>=44,id+' hit area');
+    check(rect.left>=-.5 && rect.right<=root.right+.5 && rect.top>=-.5 && rect.bottom<=root.bottom+.5,id+' bounds');
+    check(control.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)),id+' covered');
+    if(!get('paper').hidden) {
+      check(get('theatre').inert && get('spot').hidden===reading,'paper layers');
+      check(get('guideHand').hidden===reading,'hand');
+      if(reading) check(control.scrollHeight<=control.clientHeight+1 && control.scrollWidth<=control.clientWidth+1,'card clipped');
+    }
+    if(!get('book').hidden) for(const item of get('book').children)
+      check(item.scrollWidth<=item.clientWidth+1,item.dataset.page+' clipped');
+    return {[id]:[rect.x,rect.y,rect.width,rect.height]};
+  }
   for (const el of document.querySelectorAll(
     '#progress, #thread, #progress [id], #thread [id], #rail button, #map button, #rail canvas, #inheritance, #habit, #profit, #payoff'
   )) {

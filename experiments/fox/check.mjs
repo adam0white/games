@@ -1,3 +1,4 @@
+import {through} from './harness.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -172,7 +173,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.7.0');
+    assert.equal(bulk.version, '0.8.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -619,7 +620,7 @@ const { roster, companySize } = await import('./jobs/index.js');
 for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
 {
   const a = await page(320, 568, null, '?look=b');
-  a.click('begin');
+  through(a); a.click('begin'); through(a);
   assert.ok(!a.get('fallback').hidden);
   a.frame(); a.frames(102);
   assert.equal(a.get('stage').dataset.guide,'together');
@@ -634,24 +635,25 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.equal(before.scene.phase, 'ready');
   close(before.scene.path.at(-1)[2], 40 / (320 * 0.068), 0.001);
   const b = await page(390, 844, a.store);
-  assert.equal(b.get('stage').dataset.scene, 'return');
+  assert.equal(b.get('stage').dataset.scene, 'return'); through(b);
   const { trace } = await import('./harness.mjs');
   assert.ok(trace(b.frame).some(([op]) => op === 'fillRect'));
-  b.click('begin');
+  through(b); b.click('begin'); through(b);
   assert.deepEqual(before.scene.path, b.state().scene.path);
   b.frames(66);
   window.fire('keydown',{key:'p',preventDefault(){}});
-  b.click('restart');
+  through(b); b.click('restart'); through(b); b.click('begin'); through(b);
   assert.equal(b.state().scene.t, 0);
   const corrupted = await page(
     414,
     725,
     JSON.stringify({ ...before, scene: { ...before.scene, step: 2, phase: 'drop', t: 72 } })
   );
-  corrupted.click('begin');
+  through(corrupted); corrupted.click('begin'); through(corrupted);
   assert.equal(corrupted.state().scene.t, 0);
   console.log('PASS pointer capture, cancellation, look fallback, restart, reload and recovery');
 }
+await import('./unlock-check.mjs');
 await import('./host-check.mjs');
 await import('./light-check.mjs');
 await import('./thread-check.mjs');
@@ -662,6 +664,6 @@ execFileSync(process.execPath, [fileURLToPath(new URL('./frame-check.mjs', impor
 const {trainingCheck}=await import('./guided-hand.mjs');
 await trainingCheck();
 const {disclosure}=await import('./disclosure.mjs');
-await disclosure(5,true);
+await disclosure(120,true);
 await disclosure();
 console.log(passed + ' rule checks plus contracts, page, sound and career regressions passed');

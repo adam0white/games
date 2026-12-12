@@ -1,3 +1,4 @@
+import {through} from './harness.mjs';
 // Regression cases from the first cold play of the host. Use actual
 // controls, recorded checkpoints and canvas commands, without a browser.
 import assert from 'node:assert/strict';
@@ -15,12 +16,13 @@ const labels = (ops) => ops.filter(([name]) => name === 'fillText').map(([, s]) 
 const count = (ops, name) => ops.filter(([op]) => op === name).length;
 const begin = async (size = desktop, save) => {
   const p = await page(...size, save && JSON.stringify(save));
-  p.click('begin');
+  through(p); p.click('begin'); through(p);
   p.frame();
   return p;
 };
 // Exercise a returning v1 lesson through the original checkpoint format.
 const base = (await begin()).state();
+delete base.run.book;
 base.run.company=create(12);
 base.scene=moon.create({mode:'learn'}).checkpoint();
 const first=await begin(desktop,base);
@@ -109,7 +111,7 @@ console.log('PASS drift, Nell, gust flags, three knock outlines and 1:1 steering
   long.frames(1608);
   long.event('up', 611);
   long.frames(75);
-  long.click('go');
+  long.click('go'); through(long);
   const initial = count(trace(long.frame), 'lineTo');
   long.frames(40);
   assert.ok(count(trace(long.frame), 'lineTo') - initial > 1500);
@@ -117,12 +119,14 @@ console.log('PASS drift, Nell, gust flags, three knock outlines and 1:1 steering
     ghost = false,
     t = 42;
   for (; t <= 480 && long.get('house').hidden; t++) {
+    through(long);
     const words = labels(trace(long.frame));
     if (long.get('stage').dataset.hold === 'copy') {
       ghost ||= words.includes(W.you) && words.includes(W.nell);
       matched ||= W.yours.some((line, i) => words.includes(line) && words.includes(W.hers[i]));
     }
   }
+  through(long);
   assert.ok(matched && ghost && t <= 480 && !long.get('house').hidden);
   console.log('PASS growing raw trace, ghost and matching error in ' + (t / 60).toFixed(2) + ' s');
 }
@@ -261,7 +265,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.7.0');
+  assert.equal(after.company.version, '0.8.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -289,7 +293,7 @@ const save = () => ({ run, at: Date.now() });
   step(old.run.company, 800);
   const q = await begin(desktop, old);
   assert.match(q.get('meter').textContent, /^1[0-9]{3} echoes/);
-  q.click('encore');
+  q.click('encore'); through(q);
   assert.ok(q.get('reset').disabled && !q.get('required').hidden);
   assert.match(q.get('required').textContent, /[0-9]+ more echoes/);
   console.log('PASS dim goal, prop responses, quotes, exact count and reason for disabled bow');
@@ -413,11 +417,11 @@ const fake = {
 try {
   roster.delete(2);
   const p = await begin(desktop, save());
-  p.click('encore');
+  p.click('encore'); through(p);
   assert.match(p.get('now').textContent, /Now\n\+1 applause/);
   assert.match(p.get('next').textContent, /Next reward\n\+2 applause/);
   assert.ok(p.get('rates').textContent.includes(W.terms.encore));
-  p.click('reset');
+  p.click('reset'); through(p);
   assert.equal(p.get('house').dataset.scene, 'encore');
   assert.match(p.get('story').textContent, /applause .*×/);
   p.frames(44);
@@ -437,7 +441,7 @@ try {
   for (const [n, job] of loaded) roster.set(n, job);
   assert.equal(roster.size, 2);
   const q = await begin(desktop, p.state());
-  q.click('bird');
+  q.click('bird'); through(q);
   const drag = (p) => {
     p.frame();
     p.event('down', desktop[0] * 0.25, undefined, desktop[1] * 0.75);
@@ -445,11 +449,11 @@ try {
     p.event('up', desktop[0] * 0.25);
   };
   drag(q);
-  q.click('go');
+  q.click('go'); through(q);
   drag(q);
   assert.ok(q.state().run.change.after > q.state().run.change.before);
   assert.equal(q.get('advice').textContent, W.jobTip.bird);
-  q.click('go');
+  q.click('go'); through(q);
   q.click('perform');
   drag(q);
   q.click('settings');
@@ -468,8 +472,8 @@ try {
   assert.equal(u.get('receipt').textContent, r.get('receipt').textContent);
   assert.match(u.get('receipt').textContent, /extra echoes .* Waiting alone/);
   assert.ok(u.state().run.company.lifetime - paid.run.company.lifetime < paid.run.change.burst);
-  u.click('go');
-  u.click('trick');
+  u.click('go'); through(u);
+  u.click('trick'); through(u);
   drag(u);
   assert.equal(u.state().run.company.bands[1], 3);
   assert.deepEqual(modes, ['learn', 'take', 'production', 'production', 'trick']);

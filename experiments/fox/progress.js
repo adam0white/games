@@ -13,7 +13,7 @@ const remaining = f => compact(Math.max(0, Math.ceil(f.next.amount - f.now.amoun
 export function ladder(v, current, installed, run) {
   const played = Math.min(installed, Math.max(v.completed, run?.played ?? current));
   const gate = ['','forecast','tourChoice','class'][played] ?? 'school';
-  const curtain = played < installed && (v.job > played || !run || run.unlocked.includes(gate));
+  const curtain = played < installed && (!run || run.unlocked.includes(gate));
   return jobs.slice(0,played+Number(curtain)).map(({ id, job, school, audience }, i) => {
     const name = W.stageNames[i];
     const rule = W.openingRule[i] ?? W.pupilsNeeded(school);
@@ -38,6 +38,10 @@ export function ladder(v, current, installed, run) {
 export function goal(v, run, installed, ticket = '', { progress = 0, finished = false, hard = false } = {}) {
   const make = (line, fraction = 1, reset = '') => ({ line: W.goalLine(line), fraction, reset });
   const ready = Math.min(v.job, v.completed + 1, installed);
+  if (run.book && !ticket && ready>run.played && !run.unlocked.includes(jobs[ready-1].id))
+    return make(W.practiceNow);
+  if (run.book && !ticket && v.schools && !run.unlocked.includes('pupils')) return make(W.practiceNow);
+  if (run.book && !ticket && !run.unlocked.includes('production')) return make(W.noThread);
   const openings = v.jobs[run.job - 1].rehearsal.forecast;
   if (!ticket && run.played && run.screen === 'house' && ready > run.played)
     return make(W.newPart);
