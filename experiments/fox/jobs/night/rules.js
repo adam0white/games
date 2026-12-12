@@ -1,3 +1,4 @@
+import { scoredSet, timingError } from '../timing.js';
 import { follow, trail } from '../../../kit/feel.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
 import { words as host } from '../../text.js';
@@ -51,7 +52,7 @@ function check({ seed, mode, set, pace, air, used }) {
     !uint(set?.n) ||
     !set.n ||
     !['kitchen', 'loft', 'square'].includes(set.venue) ||
-    !same(set, sets(seed, set.n, set.venue)) ||
+    !same(set, scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null)) ||
     !['standard', 'gentler'].includes(pace) ||
     !['learn', 'take', 'production', 'trick'].includes(mode) ||
     !air ||
@@ -358,7 +359,7 @@ function run(opts, copy = false) {
     }
     if (!g.knocks && !prod && !trick) return missCount();
     g.release = dt;
-    const score = learn ? 1 : clamp(1 - Math.abs(dt) / g.width);
+    const score = learn ? 1 : clamp(1 - timingError(dt, set) / g.width);
     const hit = score > 0;
     releases.push(score);
     say(hit ? 'caught' : 'missLift', dt);
@@ -703,6 +704,7 @@ export function create({
   checkpoint,
   used = 0,
 } = {}) {
+  set = scoredSet(set ?? sets(seed, 1), mode);
   const sim = run({ mode, seed, set, pace, air: checkpoint?.air ?? conditions(inherit), used });
   if (checkpoint) sim.restore(checkpoint);
   return sim.api;

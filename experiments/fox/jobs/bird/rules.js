@@ -1,3 +1,4 @@
+import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, swingFrom, sameRecording } from '../../take.js';
 import {
   clamp,
@@ -77,7 +78,7 @@ function attempt(rod) {
   };
 }
 
-function evaluate(f, a, gentle, trick) {
+function evaluate(f, a, gentle, trick, set) {
   const distance = f.distance;
   const shown =
     a.high - a.low > 0.11 * distance &&
@@ -99,7 +100,7 @@ function evaluate(f, a, gentle, trick) {
     rhythm:
       (f.peck ? shown : landed) && peck
         ? f.peck
-          ? clamp(1 - (error / (gentle ? 70 : 54)) ** 0.78) / a.strikes.length
+          ? clamp(1 - (timingError(p.dt, set) / (gentle ? 70 : 54)) ** 0.78) / a.strikes.length
           : a.best
         : 0,
     economy: hit ? clean : 0,
@@ -160,7 +161,7 @@ function checkOptions({ mode, seed, set, pace, air }) {
     !integer(set?.n) ||
     !set.n ||
     !['kitchen', 'square', 'loft'].includes(set.venue) ||
-    !same(set, sets(seed, set.n, set.venue)) ||
+    !same(set, scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null)) ||
     ![air?.bias, air?.amplitude, air?.hz].every(Number.isFinite) ||
     Math.abs(air.bias) > 1 ||
     air.amplitude < 0 ||
@@ -175,6 +176,7 @@ function checkOptions({ mode, seed, set, pace, air }) {
 }
 
 export function create({ mode = 'take', seed = 12, set, inherit, pace = 'standard', checkpoint } = {}) {
+  set = scoredSet(set ?? sets(seed, 1), mode);
   const options = {
     mode,
     seed,
@@ -373,7 +375,7 @@ function run(options, copy = false, count) {
     a.settled = close;
     if (dt !== seat) return;
     if (f.gate && a.crossed.filter(Boolean).length !== g.gates.length) a.missed = true;
-    const h = evaluate(f, a, gentle, trick);
+    const h = evaluate(f, a, gentle, trick, set);
     if (h.peck && h.shown && !h.landed) {
       g.mark = {
         x: f.to,

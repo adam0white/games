@@ -66,7 +66,7 @@ export const bots = {
   repeat: periodic(195, () => 0.25),
   primary: periodic(60, (g) => 0.25 + 0.5 * g.offer.loop),
   humanLoop: player(15, 3, false, 6),
-  styles: [player(-10), player(10)],
+  styles: [player(-6), player(9)],
   isolate: {
     pieces: [player(-65), player(-48)],
     continuity: [player(19), expert],

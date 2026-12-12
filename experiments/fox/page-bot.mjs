@@ -145,7 +145,7 @@ export async function play(w, h, verbose) {
       assert.ok(get('progress').hidden);
     } else assert.ok(!get('progress').hidden && get('goal').textContent.startsWith('Next · '));
     if (!get('card').hidden && ['production', 'take'].includes(save.run.mode)) {
-      assert.ok(!get('threadButton').hidden, 'result keeps the thread control');
+      assert.equal(get('threadButton').hidden, +stage.dataset.played<2, 'show the thread once two roles connect');
       assert.equal(get('connection').dataset.report, 'yes');
       assert.doesNotMatch(get('connection').textContent, /^$|undefined|NaN/);
     }

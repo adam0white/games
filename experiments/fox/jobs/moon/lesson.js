@@ -103,6 +103,7 @@ function wobble(path) {
 }
 
 export const LIMIT = 0.9;
+export const correction = drift => Math.abs(drift) > LIMIT ? -Math.sign(drift) : 0;
 export const pictureEnd = gust => gust.peak + 46;
 
 export function picture(gust, path, through = path.length - 1) {
@@ -125,7 +126,8 @@ export function picture(gust, path, through = path.length - 1) {
 export function judge(set, path, regripped = false) {
   const offset = path.length - 1 - set.third;
   const outside = Math.abs(path.at(-1)[3]) > LIMIT;
-  const verdict = offset < -set.tolerance ? 'early' : offset > set.late ? 'late' :
+  const guided = set.timed && set.tale === 1;
+  const verdict = offset < -set.tolerance ? 'early' : !guided && offset > set.late ? 'late' :
     outside ? 'wide' : 'caught';
   const caught = verdict === 'caught';
   const pictures = set.gusts.filter(g => picture(g, path)).length;
@@ -148,21 +150,34 @@ export function judge(set, path, regripped = false) {
     }
   }
   const accuracy = control / stop, fluidity = smooth / (stop - 12);
-  const steady = Math.round(40 * shown * accuracy);
-  const handPoints = Math.round(20 * shown * fluidity);
+  // A lift before Nan starts the count leaves the tale unfinished.
+  const abandoned = set.timed && path.length - 1 < set.first;
+  const steady = abandoned ? 0 : Math.round(40 * shown * accuracy);
+  const handPoints = abandoned ? 0 : Math.round(20 * shown * fluidity);
   const penalty = regripped ? Math.min(2, handPoints) : 0;
   const quiet = handPoints - penalty;
-  // Preserve the original precision curve through a quarter second.
-  // A late reaction costs half a point per tick. Taper more steeply
-  // near the edge so the last possible catch is still worth eight.
+  // Unmarked recordings still use the original precision curve.
   const points = t => 40 - 32 * (Math.abs(t) / set.tolerance) ** 3;
-  const release = !caught || !pictures ? 0 : Math.round(offset <= 15 ? points(offset) :
-    Math.min(points(15) - (offset - 15) / 2, 8 + 2 * (set.late - offset)));
+  // Separate finding the beat from aiming. Leave room for a reaction
+  // after the strike. An anticipated lift loses the end of the picture.
+  const timing = offset < 0 ? Math.max(0, 40 - Math.ceil(32 * -offset / set.tolerance))
+    : guided ? 40 - Math.ceil(6 * Math.min(1, offset / 150))
+    : offset <= set.late ? 40 - Math.ceil(28 * (offset / set.late) ** 2) : 0;
+  const aim = outside ? (guided ? .82 : .45) : 1;
+  const coverage = guided ? 1 : Math.min(1, pictures / 5);
+  let release = 0;
+  if (!set.timed) {
+    if (caught && pictures) release = Math.round(offset <= 15 ? points(offset) :
+      Math.min(points(15) - (offset - 15) / 2, 8 + 2 * (set.late - offset)));
+  } else if (!pictures) {
+    if (guided && offset >= 0) release = 1;
+  } else if (verdict === 'late') release = 1;
+  else if (verdict !== 'early') release = Math.round(timing * coverage * aim);
   const score = steady + release + quiet;
   // Sweeping through the ring on every push is not holding the moon.
   const problem = !caught ? verdict : shown < 0.7 ? 'pushes' : inside < 0.6 * stop ? 'hold' :
     score < 60 ? 'points' : null;
-  return { steady, release, quiet, score, pictures, caught, passed: !problem, verdict, outside,
+  return { steady, release, quiet, score, pictures, held: !!set.timed && !guided && offset > set.late, caught, passed: !problem, verdict, outside,
     problem, accuracy, fluidity, penalty, inside: inside / stop };
 }
 
@@ -215,7 +230,7 @@ export function grip(g, pace = g.set.pace) {
     g.regripped = true;
   }
   if (!g.path.length) {
-    if (!g.set.route && !g.set.tale) g.set = script(g.step, pace, g.seed);
+    if (!g.set.timed && !g.set.route && !g.set.tale) g.set = script(g.step, pace, g.seed);
     g.path.push(sample(g.set, 0, 0));
   }
   g.phase = 'hold';
@@ -275,7 +290,15 @@ export function tick(g, hand = 0) {
       if (g.grace && --g.grace === 0) finish(g);
       break;
     case 'hold':
-      if ((g.set.route || g.set.tale) && g.t >= g.set.third + g.set.late + 1) {
+      // The first knock-three pose lasts until an actual lift. Bound the
+      // recorded tail and keep the cue clock running independently.
+      if (g.set.timed && g.set.tale === 1 && g.t >= g.set.third) {
+        g.wait++;
+        if (g.t >= g.set.third + 150) {
+          g.path[g.t] = sample(g.set, g.t, hand);
+          break;
+        }
+      } else if ((g.set.timed || g.set.route || g.set.tale) && g.t >= g.set.third + g.set.late + 1) {
         finish(g);
         break;
       }

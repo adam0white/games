@@ -213,6 +213,10 @@ for (const [setting,lines] of [['available',5],['off',0]]) {
   scene.event('down',207);
   scene.frames(2400);
   assert.deepEqual(said.map(x=>x.text),W.storyLines.slice(0,lines).map(x=>x.slice(1,-1)));
+  const before=sources.length;
+  scene.frames(250);
+  assert.ok(sources.length>=before+2,'third knock must repeat after the normal deadline');
+  assert.deepEqual(said.slice(lines).map(x=>x.text), lines?[W.prompt,W.prompt,W.prompt]:[]);
   assert.ok(said.every(x=>x.voice===local));
   window.fire('pagehide');
   said.length=0;

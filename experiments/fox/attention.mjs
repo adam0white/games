@@ -12,6 +12,8 @@ for (const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
 const words = text => String(text).match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)?.length ?? 0;
 export function readPage(get,labels) {
   const parts=[], spoken=[], buttons=[];
+  const extras={trade:0,reason:0,receipt:0,beat:0};
+  let trade=0;
   function read(el,tag,id) {
     if (el.hidden) return;
     const text=el.textContent || '';
@@ -20,7 +22,14 @@ export function readPage(get,labels) {
     if (id==='caption') { spoken.push(text); return; }
     if (id==='finger') parts.push('');
     if (tag==='button') buttons.push(id);
-    if (text || tag==='button') parts.push(text || el.dataset.caption || '');
+    if (text || tag==='button') {
+      const label=text || el.dataset.caption || '';
+      parts.push(label);
+      if(['threadButton','saved','counter','meter','nextProp','echo','lightWick','hangCloth','addSeats','payPart','sale'].includes(id)) {
+        extras.trade+=words(label); trade++;
+      } else if(id==='kind'||id==='slower') extras.reason+=words(label);
+      else if(id==='receipt') extras.receipt+=words(label);
+    }
     for(const child of el.children) read(child,child.tag,child.id);
   }
   for(const {id,name,parents} of nodes) {
@@ -34,7 +43,10 @@ export function readPage(get,labels) {
     parts.push('','','');
   }
   parts.push(...labels);
-  return {n:parts.length,words:parts.reduce((sum,x)=>sum+words(x),0),parts,buttons,spoken};
+  extras.beat=labels.filter(l=>/^[123]$/.test(l)).length;
+  const total=parts.reduce((sum,x)=>sum+words(x),0);
+  return {n:parts.length,words:total,parts,buttons,spoken,extras,
+    core:total-Object.values(extras).reduce((a,b)=>a+b,0),items:parts.length-trade};
 }
 export function observeLoad() {
   const maxima=[];

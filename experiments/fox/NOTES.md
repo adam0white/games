@@ -1,3 +1,48 @@
+# The Fox Ate the Moon · 0.10.0 · 2026-12-12
+
+Adam judges whether he can hear or see when to let go, recognise a better telling in Nell’s movements and find the next purchase without help. The coordinator owns browser and device checks, Git, catalogue entries, CI and release. One GPT-6 builder made all changes here. Two GPT-6 readers checked timing and spending assumptions without editing. No person has played this build here.
+
+The evidence for this round was the coordinator’s fox/PLAN.md, the selected [trial](../intern-shadow/NOTES.md), fox/reports/cp9-{impatient,careless,careful,idle}.md and their shots/cp9-* screenshots. The reports agreed on confusing releases, instructions, numbers, spending and layout. Their capture delays make the raw scores unsuitable as a human difficulty target. The records below 0.10.0 describe earlier builds.
+
+## Decisions and evidence
+
+1. **Letting go.** [Moon](jobs/moon/lesson.js) waits indefinitely at the first telling’s third knock. Nan’s caption stays up. A cloth pulse, a stamped knuckle, a knock and the configured vibration recur every 90 ticks. Optional local narration repeats the words. The mouth stays open. Reduced motion keeps the stamp and still moon. Cap the recorded tail at 150 ticks, keep sampling the final position and save the cue clock separately. A menu, cancellation or reload suspends the grip. Later holds run past the normal catch window only until the miss. Keep the moon on the stick as the fox snaps. Mark knock three and the hand’s endpoint separately. Use “Still holding” on the longer review.
+2. **Skill.** Keep the seven pictures and fixed control denominators. Award zero for leaving before knock one. Discount an early lift more than a late reaction. The first wait costs at most six timing points. A first lift after three with no pictures gets one point and fails. Later timing credit depends on centring and covering five gusts. A miss cannot pass. A first listener can arrive on a zero. Only a nonzero telling with a picture and a release in time can supply an echo or a new example for Nell. Keep the third-telling threshold, high-score bonus and fifth-telling handoff. Mark new scored recordings with the timing rule. Reconstruct old recordings using their own rules. Keep production scoring and the other modes. [Timed jobs](jobs/timing.js) count an early offset at 1.5 times its magnitude. Matched demonstration hands use different offsets for equal error. Lamp measures sustained exposure.
+3. **Taking the stick.** Press anywhere on the cloth. [The opening hand](kitchen.js) rises to the pulsing moon. The [arrow](jobs/moon/theatre.js) and caption name the correction. [Polish checks](polish-check.mjs) press off centre and inspect the actual arrowhead coordinates in both directions.
+4. **Spending.** Show prices on the props and on the result. The counter opens the same choices in play or at home. On a result it focuses the quoted choice. Light the first lamp for one echo. Guide the tap, fly the echo between measured control centres, raise the flame and add two listeners. Give immediate text even with motion reduced. Keep prices and milestone thresholds. [Offer](stall.js) selects the cheapest available prop. If a full purchase is out of reach after the first light, offer an instalment capped at 30 seconds of current income and 90 echoes, with a minimum of one. The faster hand previously reached 100 without an affordable payment. [Company rules](sim.js) credit the precise prop, including bulk and automatic buying. Reset that credit when the corresponding gear is cleared. No borrowing or change to the income formula. Optional paid balances live in the existing fox:run:v1 company. Reject invalid credit.
+5. **Earnings.** The header uses the current wallet, rate and quote. Name Nell on the first live rate. Her rate changes as she learns and more people retell the story. The result freezes separate player and helper earnings at the end of play. Attribute each whole echo when the displayed balance crosses it. Retain exact fractional amounts for the lab and simulation. Moon counts actual pictures still due across all passages, starting at 21 on a fresh show. Other jobs count their grouped parts. The stop control remains locked under a grip.
+6. **Words.** Teach echoes as retellings. Name the light, screen, rings and moves. Use “Steady” for the sum of control and smoothness and “Let go” for timing. Show the personal best. Use action labels and give Nan’s slower option immediate confirmation. Existing look, motion, narration, sound, vibration, handedness, explanation and pace settings remain available.
+7. **Space.** Keep repeat in the left slot aligned to the bottom edge. Space or Enter invokes that primary action. Nell or the way forward occupies the right slot once available. Put the rate change on the result itself. Reserve header space only for visible rows. Reveal the map after two played roles and keep the return receipt and reset terms available with just one. Use a dark backing for the narrator. Give the kit recording notice a separate footer. Scroll settings or the album beneath a separate header with close and back controls. Overlay the actual old and new error traces, dashed red and solid green. Shade the changed samples in the taught gust. A failed lesson shows coincident traces.
+8. **Testing.** [Screenshot loop](screenshot-loop.mjs) takes one action per 150 ticks from visible labels alone. It scored **39** at 414×725. Running the same script with sound off and reduced motion also gave 39 at all five sizes. The failure line names the unmet five-gust requirement. It also checks the cause in the early, held, off-centre, missed-gust, drift and threshold lines. [Page checks](polish-check.mjs) held past three for two minutes, reloaded, lifted, watched a later miss and abandoned an otherwise controlled third telling before the count. [Sound checks](sound-check.mjs) counted the recurring cues and optional local narration. [Round checks](round-check.mjs) exercise a real partial payment and reload. [Disclosure](disclosure.mjs) still measures the complete screen. It budgets the requested shop and status controls, cause and pace text, earnings and numbered marks separately from the earlier limits of 12 words for the first result and 20 for subsequent instructions. The old combined budget could not fit the requested failure sentence, both scores, both parts and actions. The unchanged opening limit includes everything.
+
+## Measured runs
+
+[Timing table](timing-check.mjs) uses the same centred hand at 60 Hz, seed 12. Offsets are relative to knock three. The last column holds for another two seconds. On later tellings the fox has already missed by then.
+
+| Moon | On time | +200 ms | −200 ms | Before knock one | Held |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First | 100 | 99 | 80 | 0 | 95 |
+| Second through fifth | 100 | 97 | 80 | 0 | 61 |
+
+For the other timed jobs, shift all required actions by 0, +6, −6 and −24 ticks on the first set. Seeds 12, 37 and 103 passed the strict ordering. Lamp scores the same for full exposure and holding six extra ticks. Cutting 24 and 48 ticks gives 97 and 89 on seed 12, down from 100.
+
+[Newcomer](newcomer.mjs) uses 1222×883, 600 ms lag, ±10 px and four to eight seconds per menu choice. Seed 12, minutes and seconds rounded down. Only count successful purchases. The first bow clears gear at 8:46. Bird starts at 8:52. The hand chooses other jobs and shows over buying when both are available.
+
+| Prop | Purchases before first bow | After bow through 15:00 |
+| --- | --- | --- |
+| Light | 1:54, 3:21, 3:34, 5:14, 5:20, 5:33 | 13:40, 13:45, 13:56 |
+| Screen | 3:17, 3:28, 5:10, 5:26 | 13:52 |
+
+The largest displayed unspent balance was **3,797** before the bow, with a screen priced at **930**. The largest without an affordable offer was **89**. The longest continuous wait was **1,679 ticks**, just under 28 seconds. Count interactive frames after the first purchase. Explanation sheets suspend play and spending. The hand bought whole props. The separate payment test covers the instalment path. A second observation of the saved gear confirmed all 14 purchases.
+
+## Verification boundary
+
+Run `node experiments/fox/check.mjs`, `node experiments/fox/bots.mjs` and `node experiments/fox/page-bot.mjs` from the repository root. All three passed on Node 26.12.0. The checks include all nine contracts, stationary, repeated-motion and once-a-second primary hands, both two-hour disclosure walks and simulated save, sound and render paths. The page bot uses five viewport sizes. All 17 job-local scripts passed separately. After clarifying the two drift and gust failure lines, the default and muted screenshot walks, polish checks and both 15-minute disclosure runs passed again. Run `node experiments/fox/screenshot-loop.mjs` for the five muted walks. The headers match Intern byte for byte.
+
+[Browser checks](layout.js) now include the counter, purchase tags, repeat position and hidden one-role map. The coordinator should verify those against the rendered page, especially at 320×568 and 414×725. Node does not render CSS, test a speaker or vibration motor, send lab records or verify a deployment. Only the coordinator handles the release. No service, asset, dependency, build step, storage key or network request was added.
+
+---
+
 # The Fox Ate the Moon · 0.9.0 · 2026-12-12
 
 Adam will judge the feel of the continuous first telling and whether he can recognise the gust he taught Nell. The coordinator owns browser, phone, catalogue, git, CI and release. One GPT-6 builder implemented the round. Two GPT-6 readers advised on testing and the economy without editing. Sources were the coordinator’s fox/PLAN.md, the selected [shadow trial](../intern-shadow/NOTES.md), and fox/reports/review8-astra.md, review8-gemini.md and review8-opus.md. No person has played 0.9.0 here. This record supersedes earlier timings, card instructions and helper formulas.
@@ -122,29 +167,29 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | counter | large | Your first echo | A listener retells the tale → touch the first echo. |
 | offer | medium | A helping hand | Two echoes → choose whether to let Nell try. |
 | copy | large | Nell takes over | Pass the rod → cue Nell’s performance. |
-| thread | medium | Your thread | Watch Nell → open Moon and inspect your take and audience. |
-| production | medium | Play the windows | Finish that inspection → play the windows. |
+| thread | medium | Your moves | Connect two jobs after playing the second. |
+| production | medium | Follow the rings | Follow the moving ring after Nell learns. |
 | windows | medium | Moving marks | Start production → follow the ring and bank on a lift. |
-| retake | medium | Retake | Return to the house → check your best and teach again. |
-| longWick | small | Longer wick | Three echoes → touch the taller flame. |
+| retake | medium | Try again | Return to the house → check your best and teach again. |
+| longWick | small | Taller flame | Three echoes → touch the taller flame. |
 | sharp | small | Sharp edge | Six echoes → find the clearer edge. |
 | wide | small | Wide window | Eleven echoes → touch the wider window. |
 | flow | small | Echoes per second | Nineteen echoes → read compact totals and rate. |
-| hard | medium | Hard windows | Reach 90 with a rate → check the bonus. Keep the choice in Settings. |
-| wick | small | Wicks | Afford the wick → inspect its price. |
-| cloth | small | Cloth | Buy a wick, afford cloth → check the price. |
+| hard | medium | Faster rings | Reach 90 with a rate → check the bonus. Keep the choice in Settings. |
+| wick | small | Brighter lamp | Afford the wick → inspect its price. |
+| cloth | small | Wider screen | Buy a wick, afford cloth → check the price. |
 | seats | small | Seats | See cloth, afford seats → check the price. |
 | forecast | medium | Encore forecast | Buy a wick and approach a bow → check the forecast. |
 | encore | large | Your first encore | Open the curtain ticket → check the exchange before choosing. |
 | factor | small | Your share | Bank a show with multiple examples → inspect the helper multiplier and changes. |
 | reels | small | Nell’s reels | See the multiplier with two takes → replay the traces. |
 | compare | medium | Compare takes | Bank another show → audition another take and compare projections. |
-| waiting | small | Waiting alone | After comparison and three shows → check the waiting receipt. |
+| waiting | small | Nell’s earnings | See your pay and Nell’s on a result. |
 | bird | large | Bird | First bow → inspect the Bird rig and its audience. |
 | trick | medium | Backstage trick | Teach Bird → inspect the short challenge. |
 | stars | medium | Brass stars | Win a band → collect the stars. |
-| buyer | small | Automatic wicks | Have stars → check the price for automatic wicks. |
-| auto | small | Wick switch | Hire the wick trimmer → find the pause and resume switch. |
+| buyer | small | Automatic lights | Have stars → check the price for automatic wicks. |
+| auto | small | Light switch | Hire the wick trimmer → find the pause and resume switch. |
 | tourChoice | large | Your first tour | Earn a tour → inspect the bookings forecast. |
 | tour | medium | Venues | Open the tour ticket → compare loft and square. |
 | bite | large | Bite | Choose a venue → inspect the Bite rig. |
@@ -269,7 +314,7 @@ Times come from [the newcomer](newcomer.mjs) through the real host at 60 Hz, see
 | Bird, scale and links | Play Bird | 8:11 | “Fly past our washing to the moon.” |
 | Trick | Pass Bird and return | 11:35 | Try a trick. |
 | Stars and automatic wick option | Win a band | — / 9:25* | Band reward and cost in stars |
-| Automatic wicks | Buy the licence | — / 9:26* | Pause or resume the buyer. |
+| Automatic lights | Buy the licence | — / 9:26* | Pause or resume the buyer. |
 | Cloth tag | Afford cloth after buying a wick | 11:39 | Cloth moves and rustles. |
 | Seats tag | Afford seats after cloth appears | 12:54 | Seats knock against the floor. |
 | Reels and Nell’s takes | Have two examples and see the factor | 13:02 | Moving needle and two traces |
@@ -883,7 +928,7 @@ d and b both reach the street. d earns more of the next step and finishes two ca
 | Encore forecast | 7 | 7 |
 | Encore and bird | 8 | 8.5 |
 | Trick and stars | 12 | 11.5 |
-| Automatic wicks | 13 | 12 |
+| Automatic lights | 13 | 12 |
 | Tour and bite | 17 | 17 |
 | First order | 24 | 17.5 |
 | School and five apprentices | 27 | 20.5 |

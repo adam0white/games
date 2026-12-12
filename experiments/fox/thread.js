@@ -103,7 +103,7 @@ export function makeThread(get, roster, toggle, playJob) {
   set(get('resume'), W.close);
   get('threadButton').addEventListener('click', () => {
     get('threadButton').blur();
-    if (get('theatre')?.inert || get('progress').hidden) return;
+    if (get('theatre')?.inert || get('progress').hidden || get('threadButton').hidden) return;
     if (!inspection.hidden) return toggle(false);
     toggle(true);
     inspect();
@@ -275,8 +275,10 @@ export function makeThread(get, roster, toggle, playJob) {
         rail.replaceChildren(...cards.slice(0,extent).map(c => c.button),wires);
       }
     }
-    const visible = (!state.small && (state.home || score || title)) || !inspection.hidden;
-    get('goal').hidden = !!state.small;
+    const connected = rows.filter(row=>!row.curtain).length >= 2;
+    get('threadButton').hidden = !connected;
+    const visible = connected && ((!state.small && (state.home || score || title)) || !inspection.hidden);
+    get('goal').hidden = !!state.small || get('counter').dataset.learning==='yes';
     if (state.small) get('saved').hidden=true;
     const opening = panel.hidden && visible;
     panel.hidden = !visible;
@@ -294,9 +296,9 @@ export function makeThread(get, roster, toggle, playJob) {
     const amounts = [compact(v.echoes), v.perSecond < 1000 ? v.perSecond.toFixed(1) : compact(v.perSecond),
       run.unlocked.includes('stars') ? v.stars : null];
     const meter = get('meter');
-    meter.hidden = (state.small && score && run.fold?.id!=='flow') || !v.completed || (!run.unlocked.includes('counter') && !title);
+    meter.hidden = !v.completed || (!run.unlocked.includes('counter') && !title);
     const flow = run.unlocked.includes('flow');
-    const amountLabel = flow ? W.meter(...amounts) : W.smallEcho(Math.floor(v.echoes));
+    const amountLabel = v.kitchen && v.perSecond && !flow ? W.smallEcho(Math.floor(v.echoes))+' · '+W.passive(amounts[1]) : flow ? W.meter(...amounts) : W.smallEcho(Math.floor(v.echoes));
     if (meter.dataset.value !== amountLabel || meter.dataset.width !== String(meter.clientWidth)) {
       meter.dataset.width = String(meter.clientWidth);
       meter.dataset.value = amountLabel;

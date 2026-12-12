@@ -10,12 +10,12 @@ import {cards,motions} from './unlock.js';
 import {gifts} from './sim.js';
 import {words as W} from './text.js';
 const guards = [
-  ['wick',/\bwicks\b/i], ['cloth',/\bCloth\b/], ['seats',/\bseats\b/i],
+  ['wick',/\bwicks\b|buy the light/i], ['cloth',/\bCloth\b|Screen · [0-9]/], ['seats',/\bseats\b/i],
   ['reels',/\breels?\b/i], ['compare',/compare takes/i], ['waiting',/waiting alone/i],
   ['counter',/\becho(?:es)?\b/i], ['thread',/\bthread\b/i],
   ['flow',/×|\/s\b|per second|\d[kK]\b/],
   ['production',/\b(production|bank)\b|play the windows/i], ['forecast',/\b(encore|applause)\b|take a bow/i],
-  ['hard',/hard windows/i], ['auto',/pause wicks|resume wicks/i], ['buyer',/auto wicks/i],
+  ['hard',/hard windows|faster rings/i], ['auto',/pause (?:wicks|lights)|resume wicks/i], ['buyer',/auto (?:wicks|lights)/i],
   ['trick',/\btricks?\b/i], ['stars',/\bstars?\b|★/i],
   ['order',/order set/i], ['specialty',/specialty/i], ['tour',/\b(loft|square)\b/i],
   ['orders',/\b(?:standing )?orders?\b/i], ['tourChoice',/\b(tour|venues?|bookings?|loft|square)\b/i],
@@ -85,7 +85,11 @@ export async function disclosure(minutes=120, fast=false) {
     }
     if (!get('card').hidden && t<54000) {
       const limit=first && now!==seen.result?20:12;
-      if (page.words>limit) fault('result'+limit,page.parts);
+      if (page.core>limit) fault('result'+limit,page.parts);
+    }
+    if (t<54000 && get('house').hidden) {
+      for (const [label,cap] of Object.entries({trade:28,reason:16,receipt:5,beat:3}))
+        if(page.extras[label]>cap) fault(label,page.parts);
     }
     const reached=Math.max(1,...W.stageNames.map((name,i)=>known.has(name.toLowerCase())?i+1:0));
     const extra=early(page.buttons,known);
@@ -174,7 +178,7 @@ export async function disclosure(minutes=120, fast=false) {
     if(!get('card').hidden && !first) { first=true; seen.result=now; }
     if(first && get('card').hidden) solo=false;
     if(solo && !first && (page.n>5 || page.words>10)) fault('first',page.parts);
-    if(t<18000 && get('card').hidden && get('house').hidden && d.scene!=='replay' && (page.n>9 || page.words>20)) fault('five',page.parts);
+    if(t<18000 && get('card').hidden && get('house').hidden && d.scene!=='replay' && (page.items>9 || page.core>20)) fault('five',page.parts);
     if(d.echo && echoes.length < +d.echo) {
       assert.ok(+d.echo>echoes.length);
       while(echoes.length+1<+d.echo) echoes.push({n:echoes.length+1,when:now,seen:'same payment'});

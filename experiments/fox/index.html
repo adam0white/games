@@ -25,7 +25,8 @@
         <span id="version"></span>
         <div id="notice"></div>
       </section>
-      <div id="echo" role="status" hidden></div>
+      <button id="echo" aria-controls="pocket" hidden></button>
+      <canvas id="flight" aria-hidden="true" hidden></canvas>
       <canvas id="finger" aria-hidden="true" hidden></canvas>
       <div id="caption" role="status" aria-live="polite" aria-atomic="true"></div>
       <section id="cues" hidden>
@@ -35,10 +36,10 @@
       <div id="tip" hidden></div>
       <section id="progress" hidden>
         <button id="threadButton" aria-controls="thread"></button>
-        <div id="counter">
-          <div id="rate"><div id="meter"></div><span id="saved" hidden></span></div>
-          <div id="goal"></div>
-        </div>
+        <button id="counter" aria-controls="pocket">
+          <span id="rate"><span id="meter"></span><span id="saved" hidden></span></span>
+          <span id="nextProp" hidden></span><span id="goal"></span>
+        </button>
       </section>
       <section id="thread" hidden>
         <div id="since" role="status" hidden></div>
@@ -66,7 +67,6 @@
       </section>
       <div id="inheritance" hidden></div>
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
-      <output id="change" hidden></output>
       <div id="setBar" hidden><span id="remaining"></span><button id="bank" hidden></button></div>
       <output id="flourish" hidden></output>
       <button id="banner" hidden>
@@ -77,6 +77,7 @@
       <section id="duo" hidden>
         <div><span id="was"></span><canvas id="oldHand" width="360" height="260"></canvas></div>
         <div><span id="nowHand"></span><canvas id="newHand" width="360" height="260"></canvas></div>
+        <canvas id="traces" width="600" height="148"></canvas>
         <p id="learned"></p><button id="finishBit" class="primary"></button>
       </section>
       <section id="house" hidden>
@@ -144,7 +145,7 @@
         <div id="scores"></div>
         <p id="advice"></p>
         <p id="receipt" role="status" hidden></p>
-        <div id="pocket" hidden><button id="lightWick"></button><button id="hangCloth" hidden></button></div>
+        <output id="change" hidden></output>
         <button id="slower" hidden></button>
         <nav>
           <button id="retry"></button>
@@ -152,6 +153,11 @@
           <button id="go" class="primary"></button>
         </nav>
       </section>
+      <section id="pocket" hidden>
+        <button id="lightWick"></button><button id="hangCloth" hidden></button><button id="addSeats" hidden></button>
+        <button id="payPart" hidden></button>
+      </section>
+      <output id="sale" role="status" hidden></output>
       <button type="button" id="settings" aria-haspopup="dialog" hidden>
         <svg
           aria-hidden="true"
@@ -188,6 +194,7 @@
       <header>
         <h2 id="options"></h2>
         <button id="back" class="primary"></button>
+        <button id="closeBook" hidden></button>
       </header>
       <div id="book" hidden></div>
       <div id="preferences">

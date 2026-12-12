@@ -62,7 +62,7 @@ export const bots = {
     return { x: 0.5 + 0.23 * Math.sin((t * Math.PI) / 125), down: t % 250 !== 125 };
   },
   primary: (sim) => ({ x: 0.5, down: sim.view().tickCount % 60 < 6 }),
-  styles: [player(0, 0, { release: -12, arc: -0.01 }), player(0, 0, { release: 12, arc: 0.01 })],
+  styles: [player(0, 0, { release: -8, arc: -0.01 }), player(0, 0, { release: 12, arc: 0.01 })],
   isolate: {
     landing: [player(0, 0, { bias: 0.019 }), clean],
     rhythm: [player(0, 0, { release: 20 }), clean],

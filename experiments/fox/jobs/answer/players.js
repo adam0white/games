@@ -66,7 +66,7 @@ export const bots = {
     const g = s.view();
     return g.bank ? { key: 'bank' } : { x: g.f.x, y: g.f.y - stroke, down: g.tickCount % 60 < 6 };
   },
-  styles: [playAt({ offset: -5, span: 17 }), playAt({ offset: 5, span: 30 })],
+  styles: [playAt({ offset: -4, span: 17 }), playAt({ offset: 6, span: 30 })],
   isolate: {
     timing: [playAt({ offset: 10 }), clean],
     landed: [playAt({ offset: 32, aim: 0.15 }), playAt({ offset: 32 })],

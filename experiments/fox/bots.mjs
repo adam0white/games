@@ -447,6 +447,8 @@ async function report() {
         (hard ? 'Hard' : 'Natural') + ' windows · ' + player, r.banked + ' banked');
     }
   }
+  const score=await (await import('./screenshot-loop.mjs')).screenshotLoop();
+  row(score>30,'screenshot-loop · 2.5 s',score+' · causes named');
   await openingRuns();
   await (await import('./guided-hand.mjs')).trainingCheck();
   const {disclosure}=await import('./disclosure.mjs');

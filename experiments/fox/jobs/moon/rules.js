@@ -113,7 +113,7 @@ function pack(t, set, spec, index) {
     v: 1,
     job: 'moon',
     seed: t.seed,
-    set: { pace: t.pace, spec, index, ...(t.regripped && { regripped: true }) },
+    set: { pace: t.pace, spec, index, ...(set.timed && { timed: true }), ...(t.regripped && { regripped: true }) },
     hz: 60,
     ticks: t.path.length - 1,
     path: t.path,
@@ -133,6 +133,7 @@ function pack(t, set, spec, index) {
 export function rescore(t) {
   if (!validate(t) || t.job !== 'moon') throw Error('Bad moon');
   const set = scene(t.set.spec, t.set.index, t.set.pace, t.seed);
+  set.timed = t.set.timed === true;
   const take = record(set, t.path, t.set.regripped === true);
   const updated = { ...t, parts: parts(take), passed: take.passed };
   unpack(updated);
@@ -153,6 +154,7 @@ export function unpack(t) {
     t.path.some((p, k) => p.length !== 4 || sample(s, k, p[2])[3] !== p[3] || Math.abs(p[2]) > 5)
   )
     throw Error('Bad path');
+  s.timed = t.set.timed === true;
   const take = record(s, t.path, t.set.regripped === true);
   if (take.passed !== t.passed || meta.parts.some((k) => parts(take)[k] !== t.parts[k]))
     throw Error('Bad score');
@@ -177,6 +179,7 @@ export function replay(t, changed = t.set.spec, { original = false, motor } = {}
   const src = unpack(t);
   const peak = src.path[src.peak];
   const set = scene(changed, t.set.index, t.set.pace, changed?.seed ?? t.seed, !original, peak[3] ? peak[0] : -1);
+  set.timed = t.set.timed === true;
   const timed = retime(t, anchors(set));
   const path = timed.path.map((p, k) => {
     if (!motor) return sample(set, k, p[2]);
@@ -236,10 +239,13 @@ export function create({
     if (!learn) {
       L.lesson(g, 2, pace);
       g.set = scene(spec, index, pace, seed);
+      g.set.timed = mode === 'take' && (!checkpoint?.top || checkpoint.top.set.timed === true);
+      g.wait = 0;
     }
     g.mode = mode;
     g.index = index;
     g.tickCount = ticks;
+    g.attempted = attempts;
     g.streak = streak;
     g.work = work;
     g.bank = prod && attempts > 0;
@@ -268,6 +274,7 @@ export function create({
       t: g.t,
       path: g.path,
       grace: g.grace,
+      wait: g.wait,
       regripped: g.regripped,
       lastBeat: g.lastBeat,
     };
@@ -335,6 +342,7 @@ export function create({
       throw Error('Bad release');
     Object.assign(g, {
       grace: c.grace || 0,
+      wait: Number.isSafeInteger(c.wait) && c.wait > 0 ? c.wait : 0,
       regripped: c.regripped === true,
       t: c.t,
       path: c.path,
@@ -361,7 +369,7 @@ export function create({
   function beat() {
     const gust = g.set.gusts.find((v) => pictureEnd(v) === g.t);
     if (!gust) return;
-    attempts++;
+    g.attempted = ++attempts;
     const span = g.path.slice(gust.peak - 4, gust.peak + 29);
     const close = span.filter((p) => Math.abs(p[3]) <= 0.9).length;
     const settled = span.filter((p, i) => i && Math.abs(p[3] - span[i - 1][3]) < 0.092).length;

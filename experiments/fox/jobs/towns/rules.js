@@ -1,3 +1,4 @@
+import { scoredSet, timingError } from '../timing.js';
 import { grade, toward } from '../../../kit/curve.js';
 import { mulberry32 } from '../../../kit/seed.js';
 import { quality, retime, summary, swingFrom, validate, sameRecording } from '../../take.js';
@@ -90,7 +91,7 @@ function check({ mode, seed, set, pace, air, used }) {
     !uint(set?.n) ||
     !set.n ||
     !['kitchen', 'square', 'loft'].includes(set.venue) ||
-    !same(set, sets(seed, set.n, set.venue)) ||
+    !same(set, scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null)) ||
     !['standard', 'gentler'].includes(pace) ||
     !uint(used) ||
     used > 2 ||
@@ -192,11 +193,11 @@ function offer(o, i, live) {
   }
   return { i, at, loop, rare, films, goal };
 }
-function judge(a, b, dt, scale) {
+function judge(a, b, dt, scale, set) {
   const direction = bound((1 + (a.vx * b.vx + a.vy * b.vy) / (a.speed * b.speed)) / 2);
   const speed = Math.min(a.speed, b.speed) / Math.max(a.speed, b.speed);
   const gap = Math.hypot(a.x - b.x, a.y - b.y);
-  const timing = bound((37.2 * scale - Math.abs(dt)) / (35.4 * scale));
+  const timing = bound((37.2 * scale - timingError(dt, set)) / (35.4 * scale));
   // Ignore differences below a pixel on a phone and slight stride noise.
   const flow =
     timing *
@@ -283,7 +284,7 @@ function run(o, copy = false) {
     g.tiles = f.films.map((f) => pose(f, g.t, o));
     g.ready = g.left <= 0 && g.phase !== 'end' && g.left >= -g.limit;
     g.open = f.films.map(
-      (film, i) => g.ready && aligned(film, judge(g.live, g.tiles[i], -g.left, scale), -g.left)
+      (film, i) => g.ready && aligned(film, judge(g.live, g.tiles[i], -g.left, scale, set), -g.left)
     );
     g.piece = Math.min(learn ? 1 : trick ? 2 : 8, prod ? Math.floor(g.i / 3) : g.i);
   }
@@ -336,7 +337,7 @@ function run(o, copy = false) {
       next = f.films[side];
     const a = pose(live, t, o),
       b = next ? pose(next, t, o) : a;
-    const m = judge(a, b, dt, scale);
+    const m = judge(a, b, dt, scale, set);
     const hit = aligned(next, m, dt);
     const row = {
       hit,
@@ -605,6 +606,7 @@ export function create({
   checkpoint,
   used = 0,
 } = {}) {
+  set = scoredSet(set ?? sets(seed, 1), mode);
   const sim = run({ mode, seed, set, pace, air: checkpoint?.air ?? sources(inherit), used });
   if (checkpoint) sim.restore(checkpoint);
   return sim.api;

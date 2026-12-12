@@ -58,21 +58,35 @@ export function inspectLayout() {
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       check(el.contains(top), id + ' covered');
     }
-    if (['goal','meter','connection','keep','lose','since','opens','where','from','value',
+    if (['goal','meter','nextProp','connection','keep','lose','since','opens','where','from','value',
       'habit','profit','threadButton','inheritance','returnControls'].includes(id)) {
       check(el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1, id + ' clipping');
       if (id === 'goal') check(r.height <= parseFloat(getComputedStyle(el).lineHeight) * 2 + 1, 'goal wrap');
       if (id === 'since') check(r.height <= parseFloat(getComputedStyle(el).fontSize) * 1.6 + 12, 'since wrap');
     }
   }
+  for(const id of ['echo','lightWick','hangCloth','addSeats','payPart','retry','go','slower']) {
+    const el=get(id);
+    if(!el.getClientRects().length || inspecting) continue;
+    const r=el.getBoundingClientRect();
+    boxes[id]=[r.x,r.y,r.width,r.height];
+    check(r.left>=-.5 && r.right<=root.right+.5 && r.top>=0 && r.bottom<=root.bottom+.5,id+' bounds');
+    check(el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),id+' covered');
+  }
+  if (stage==='card' && !inspecting) {
+    const card=get('card').getBoundingClientRect();
+    const primary=get('retry').hidden?boxes.go:boxes.retry;
+    check(primary && primary[0]+primary[2]<=card.left+card.width/2,'repeat slot');
+  }
   if (!get('progress').hidden) {
-  const compact = get('goal').hidden;
+  const compact = get('goal').hidden || get('counter').dataset.learning==='yes';
   check(document.querySelectorAll('#goal').length === 1 && (compact || boxes.goal), 'one goal');
   if (!compact) {
   if (boxes.meter) check(boxes.goal[1] >= boxes.meter[1] + boxes.meter[3] - 1, 'goal below rate');
   check(boxes.goal[1] + boxes.goal[3] <= cap.bottom, 'goal in header');
   }
-  if ((!compact && stage === 'house') || stage === 'return' || inspecting)
+  if (+get('stage').dataset.played<2) check(!boxes.thread && !boxes.threadButton, 'single role');
+  else if ((!compact && stage === 'house') || stage === 'return' || inspecting)
     check(boxes.thread && get('rail').querySelectorAll('button').length === Number(get('rail').style.getPropertyValue('--stages')), 'strip missing');
   if (!compact && stage === 'house' && !inspecting) {
     check(get('thread').getBoundingClientRect().bottom <= get('house').getBoundingClientRect().top + 1, 'house');

@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -180,6 +180,9 @@ const early = 4;
 // A small version of each prop, once per level, for the first kitchen.
 const starter = { wicks:[1,2,5], cloth:[1,3,8], seats:[] };
 function priceOf(s,item,n=1) {
+  return listPrice(s,item,n) - (s.paid?.[item] ?? 0);
+}
+function listPrice(s,item,n=1) {
   const l=s.gear[item];
   if (!s.kitchen || s.encores) return bill(item,l,n);
   const first=starter[item].slice(l,l+n);
@@ -203,7 +206,7 @@ function affordable(s, item) {
     return n;
   }
   const level = s.gear[item],
-    wallet = budget(s.echoes);
+    wallet = budget(s.echoes) + (s.paid?.[item] ?? 0);
   const { base, ratio } = gear[item];
   const cheap = Math.min(Math.max(0, early - level), maxBuy(base, 1.5, level, wallet));
   if (level + cheap < early) return cheap;
@@ -219,6 +222,7 @@ function buy(s, item, count) {
   const price = priceOf(s,item,n);
   if (budget(s.echoes) < price) return false;
   s.echoes = Math.max(0, s.echoes - price);
+  if (s.paid) delete s.paid[item];
   s.gear[item] += n;
   return true;
 }
@@ -335,6 +339,7 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
   if (!gain) return false;
   s[target + 's']++;
   s.echoes = 0;
+  delete s.paid;
   s.gear = levels();
   s.encore = cycle();
   if (target === 'encore') {
@@ -520,7 +525,7 @@ function spend(s, item) {
 export function pay(s, mode, seconds, value, openingRate = 0, cheers = false) {
   if (!(value > 0) || !validSeconds(seconds)) return 0;
   const speed = Math.max(openingRate, rate(s));
-  const price = Math.min(...items.map((key) => priceOf(s,key)));
+  const price = Math.min(...items.map((key) => listPrice(s,key)));
   if (mode !== 'production') return speed * seconds * (2 + 2 * value);
   const multiple = 4.45 + 2.65 * share(value, 30) + share(price, speed * 300);
   // Until the first bow it is the child's live show that fills the room.
@@ -603,6 +608,15 @@ export function act(s, a) {
       j.rehearsal.move = a.move;
       s.focus = job;
       return true;
+    case 'fund': {
+      if (!s.kitchen || !items.includes(item) || !s.gear.wicks && !s.encores ||
+        !Number.isSafeInteger(a.amount) || a.amount < 1 || budget(s.echoes) < a.amount ||
+        a.amount >= priceOf(s,item)) return false;
+      s.echoes = Math.max(0,s.echoes-a.amount);
+      s.paid ??= {};
+      s.paid[item] = (s.paid[item] ?? 0) + a.amount;
+      return true;
+    }
     case 'buy':
       return buy(s, item, a.count ?? 1);
     case 'encore':
@@ -685,6 +699,7 @@ export function view(s) {
   for (const key of items) {
     shop[key] = {
       price: priceOf(s,key),
+      paid: s.paid?.[key] ?? 0,
       max: affordable(s, key),
       lasting: priceLasting(s, key),
       power: power(s,key) * (1 + 0.28 * s.places[key]) * (s.gear[key] < early ? 1 : 0.4),
@@ -754,7 +769,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -797,12 +812,15 @@ export function restore(raw, seed = 1) {
     }
     if (j.takes.includes(null)) return fresh;
   }
+  if (raw.paid !== undefined && (!raw.paid || typeof raw.paid !== 'object' || Array.isArray(raw.paid) ||
+      Object.entries(raw.paid).some(([key,n]) => !items.includes(key) || !Number.isSafeInteger(n) ||
+        n <= 0 || n >= listPrice(raw,key)))) return fresh;
   const state = structuredClone(raw);
   if (!act(state, { type: 'place', places: raw.places }) &&
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   for (const j of state.jobs) {
     if (!j.take) continue;
-    if (!['0.7.0','0.8.0',VERSION].includes(raw.version)) enrol(j, true);
+    if (!['0.7.0','0.8.0','0.9.0',VERSION].includes(raw.version)) enrol(j, true);
     const h = j.student;
     if (h?.stretch && (!Number.isInteger(h.stretch.start) ||
         !Array.isArray(h.stretch.hand) || h.stretch.hand.length>240 ||
@@ -812,7 +830,7 @@ export function restore(raw, seed = 1) {
       !Number.isInteger(h.phrase) || !h.style || !h.habits ||
       ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
   }
-  for (const j of state.jobs) if (j.student && raw.version !== VERSION) {
+  for (const j of state.jobs) if (j.student && !['0.9.0',VERSION].includes(raw.version)) {
     const h = j.student;
     h.best = Math.max(...examples(j).map(t=>t.quality));
     learn(h,[],0);

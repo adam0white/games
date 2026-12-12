@@ -115,10 +115,34 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const log = (...a) => {
     if (verbose) console.log(clock(t), ...a);
   };
+  const sales=[], market={peak:0,unaffordable:0,longest:0};
+  let dry=0;
+  function observeShop() {
+    if (t>=54000 || !times.purchase) return;
+    const offer=visible('echo')?get('echo'):visible('progress') && visible('nextProp')?get('nextProp'):null;
+    assert.ok(offer && !offer.disabled,'no offer at '+clock(t)+' '+stage.dataset.scene);
+    const {balance,cost,rate}=offer.dataset, n=Number(balance);
+    assert.ok(+cost>0 && offer.textContent.includes(compact(+cost)),'price '+clock(t));
+    market.peak=Math.max(market.peak,n);
+    if(n>=+cost) dry=0;
+    else {
+      market.unaffordable=Math.max(market.unaffordable,n);
+      market.longest=Math.max(market.longest,++dry);
+      assert.ok(n<100,'unspendable '+n+' at '+clock(t));
+      if (profile===ordinary) assert.ok(dry<3600,'no affordable price for one minute at '+clock(t)+' '+cost+' '+rate);
+    }
+  }
   const tap = (id) => {
     gap = 0;
     log(id);
+    const item=id==='lightWick'?'wicks':gear.includes(id)?id:null;
+    const prior=item && state().run.company.gear[item];
     click(id);
+    if (item && t<54000) {
+      const c=state().run.company;
+      assert.equal(c.gear[item],prior+1,'purchase did not land '+id);
+      sales.push(clock(t)+' '+item+' '+c.gear[item]);
+    }
   };
   function manage() {
     const { run } = state(),
@@ -202,7 +226,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       assert.equal(state().run.company.gear.wicks,1);
       times.purchase=t;
     }
-    if (visible('pocket') && visible('lightWick') && visible('hangCloth')) times.choice??=t;
+    if (visible('pocket') && ready('lightWick') && ready('hangCloth')) times.choice??=t;
     if (run.job===1 && !run.unlocked.includes('copy')) {
       times.tale ??= t;
       if(run.rounds>1) times.again ??= t;
@@ -215,7 +239,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     log(run.job, mode, score, passed);
     if (run.job === 4 && passed) times['lamp_' + mode] ??= t;
     if (visible('receipt') && run.unlocked.includes('waiting') && run.change?.waiting !== undefined && mode !== 'learn' && run.change.before) {
-      assert.ok(get('receipt').textContent.includes(compact(run.change.waiting)));
+      const r=run.change;
+      assert.ok(Math.abs(r.helperEchoes-r.waiting)<1.000001 && Math.abs(r.liveEchoes-r.burst)<1.000001);
+      assert.equal(get('receipt').textContent,W.earnedBy(compact(r.liveEchoes),compact(r.helperEchoes)));
       if (mode === 'take' && run.job === 1 && run.change.factor > run.change.oldFactor) {
         assert.ok(get('change').textContent.includes(run.change.oldFactor.toFixed(2)));
         improved = true;
@@ -226,7 +252,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       const waiting = run.company.lifetime - opening.lifetime - bonus;
       if (run.change.waiting !== undefined) {
         assert.ok(Math.abs(waiting - run.change.waiting) < 1e-6);
-        if (visible('receipt') && run.unlocked.includes('waiting')) assert.ok(get('receipt').textContent.includes(compact(waiting)));
+        if (visible('receipt') && run.unlocked.includes('waiting')) {
+          const shown=run.change.liveEchoes+run.change.helperEchoes;
+          assert.ok(Math.abs(shown-(waiting+bonus))<1.000001,'receipt reconciles to whole echoes');
+        }
       }
       const ratio = bonus / waiting;
       paid = ratio >= 1;
@@ -276,6 +305,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       t++;
       continue;
     }
+    observeShop();
     const phase = stage.dataset.hold;
     const screen = visible('card')
       ? 'card'
@@ -397,7 +427,8 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     takes: scores.map(([, s]) => s).join(' / '),
     check: ok ? 'PASS' : 'FAIL',
   };
-  return { row, ok, receipts, scores, times, idle, activeShare, cards };
+  if (guided && profile===ordinary) console.log('Newcomer purchases through minute 15',sales.join(', '),market);
+  return { row, ok, receipts, scores, times, idle, activeShare, cards, sales, market };
 }
 export async function openingRuns() {
   const rows = [];
@@ -426,7 +457,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.9.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.10.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }
