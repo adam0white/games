@@ -12,7 +12,9 @@ import { rootRedirects } from '../worker-settings.mjs';
 
 const PLAY = 'https://play.adamwhite.work';
 const top = ['all', 'small', 'experiments', 'today', 'about', 'kit', 'lantern', 'rope'];
-const handler = createHandler(registry.games, [], top);
+// The site's own answers, with the move switches off: in the handoff phase a page address on the first host answers
+// with the move page first (scripts/move.test.mjs), and the second host gives these same answers.
+const handler = createHandler(registry.games, [], top, { handoffFrom: null, redirectFrom: null });
 const HTML = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
 const call = async (path, { accept = HTML, lang, method = 'GET', status = 200 } = {}) => {
   const asked = [];
