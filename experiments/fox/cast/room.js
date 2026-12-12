@@ -216,7 +216,7 @@ export function candle(c, px, py, r, tilt, time, still) {
 }
 
 const skins = ['#df8356', '#f4b674', '#a75037', '#ffcf89', '#c36847'];
-function face(c, x, y, size, i, time, blink) {
+export function face(c, x, y, size, i, time, blink) {
   c.save();
   c.translate(x, y);
   c.rotate(i === 12 ? -0.09 : Math.sin(i * 8) * 0.16);
@@ -258,6 +258,28 @@ function face(c, x, y, size, i, time, blink) {
     }
     if (i === 4 || i === 9) oval(c, ex, 14, 22, 22, '#ffe4c141');
   }
+  // Each listener keeps a recognisable silhouette or accessory at house scale.
+  if(i===1) for(const side of [-1,1]) oval(c,side*55,-83,37,16,'#37735f',side*.5);
+  if(i===2) for(const side of [-1,1]) {
+    c.save(); c.scale(side,1);
+    cut(c,'M22 -76 L74 -137 99 -47 Z',hair);
+    cut(c,'M46 -80 L70 -115 80 -68 Z','#df8661');
+    c.restore();
+  }
+  if(i===3) for(let j=0;j<4;j++) oval(c,42+15*Math.cos(j*1.57),-88+15*Math.sin(j*1.57),11,11,gold);
+  if(i===4) {
+    for(const sign of [-1,1]) {
+      c.beginPath(); c.arc(sign*35,14,28,0,Math.PI*2); c.strokeStyle=dark;c.lineWidth=7;c.stroke();
+      oval(c,sign*17,50,22,10,'#ece1b3',sign*.29);
+    }
+    line(c,-8,14,8,14,dark,6);
+  }
+  if(i===5) cut(c,'M-55 -49 Q-112 -103 -57 -136 Q-16 -91 -55 -49Z','#24766c');
+  if(i===6) {
+    cut(c,'M-67 -122 L-18 -127 -11 -87 -56 -79Z','#296259',gold,4);
+    for(let j=0;j<3;j++) line(c,-63+j*16,-97,-60+j*16,-72,gold,4);
+  }
+  if(i===7) for(const sign of [-1,1]) oval(c,sign*51,40,19,13,'#e06535');
   cut(c, 'M-3 21 L-10 37 5 38', null, '#89402bd9', 3);
   if (i % 2 || i === 12) oval(c, 0, 63, 9, 11 + 3 * Math.sin(time * 2), dark);
   else cut(c, 'M-19 56 Q-3 75 21 55', null, dark, 5);
@@ -292,7 +314,7 @@ export function windowScene(c, w, h, t, reduced, time, g, margin = 0, height = h
   c.rect(left, top, ww, wh);
   c.clip();
   const r = Math.min(ww / 8.8, wh / 6.75);
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < (g?.visitors ?? 12); i++) {
     const row = Math.floor(i / 4), col = i % 4;
     const u = mid + (col - 1.5) * r * 2.19;
     const v = top + wh - (2 - row) * r * 2.09 - 1.04 * r;

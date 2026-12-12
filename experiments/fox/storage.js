@@ -17,7 +17,7 @@ function mapBooks(run, map) {
   }
   const roles = {};
   for (const [n, b] of Object.entries(run.roles ?? {})) roles[n] = book(b);
-  return { ...book(run), roles, copy: map(run.copy), previousHand: map(run.previousHand) };
+  return { ...book(run), roles, copy: map(run.copy), previousHand: map(run.previousHand), practiceTake: map(run.practiceTake) };
 }
 function transform(data, map) {
   const { scene, result } = data;

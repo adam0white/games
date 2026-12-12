@@ -1,4 +1,4 @@
-import { kitchenMarks } from '../../kitchen.js';
+import { kitchenMarks, windowFaces } from '../../kitchen.js';
 import { windowAt, clamp, wind, flame, echoedAt, IMPACT, HANDOFF, REVEAL } from './lesson.js';
 import { sprite, oval, line, star, random } from '../../cast/paper.js';
 import { chalk, marks, stream, review, compare, ghost, count, swing, fist, introduce } from './marks.js';
@@ -30,7 +30,7 @@ function pose({ g, title, reduced }, t, w, h, r, left, p) {
   const air = wind(set, frame), forecast = flame(set, frame);
   const lean = title ? 0.17 * Math.sin(time * 1.8) : forecast / 2.25;
   const since = frame + elapsed - set.first;
-  const knocking = g.simple && (frame < set.first - 38 || g.guide) ? null : performing || (phase === 'drop' && !title && elapsed < IMPACT)
+  const knocking = g.simple && (frame < set.first - 38 || g.guide && !set.tale) ? null : performing || (phase === 'drop' && !title && elapsed < IMPACT)
     ? swing(set, frame + elapsed, p.knock) : null;
   const tap = knocking?.impact ?? 0;
   const echo = !title && phase === 'echo' ? g.t - echoedAt(g) : -1;
@@ -72,6 +72,9 @@ function pose({ g, title, reduced }, t, w, h, r, left, p) {
       scale = 1 - 0.23 * bounce;
     }
   }
+  // Nell follows the landing with her head. A catch gets a nod.
+  p.nod = !falling ? 0 : (take.caught ? 1 : -1) *
+    Math.sin(Math.PI * clamp((elapsed - IMPACT) / 38));
   p.marker = marker;
   p.height = height;
   p.mouth = mouth;
@@ -132,6 +135,8 @@ export function stagePose(state, t, w, fullHeight, out = { p: { knock: {} } }) {
   p.width = w;
   p.candleY = p.review ? h * .818 : Math.min(.851 * h - 1.97 * baseR, .68 * h);
   if (g.gifts >= 3) p.candleY -= .48 * r;
+  if (g.wick && g.simple) p.candleY -= Math.min(3,g.wick)*.16*r;
+  p.left = left;
   out.left = left;
   out.h = h;
   out.r = r;
@@ -163,8 +168,14 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   const { time, marker } = p, gripY = .81 * h;
   const contact = p.performing || p.review;
   if (title && g.simple) return;
+  if (!title && g.eyes) {
+    c.save(); c.translate(p.left,0);
+    windowFaces(c,w-p.left,h,g.eyes,g.glow,reduced);
+    c.restore();
+  }
   if (g.simple) {
     kitchenMarks(c,g,p,w,h,r,reduced);
+    if (p.performing && g.set.tale && !g.copy) stream(c,p,r);
     if (g.gifts >= 6 && p.performing) {
       c.save(); c.lineWidth=2; c.strokeStyle='#fff5bb';
       c.beginPath(); c.arc(p.mx,p.my,r,0,tau); c.stroke(); c.restore();
@@ -339,10 +350,10 @@ export function theatre(lit) {
     const fx = marker + p.reach * r;
     const foxX = fx + fox.x + 1.8 * r * fox.m;
     const foxY = mouth + fox.y + 1.7 * r * fox.m;
-    if (!title && g.step && g.motion !== 3) line(c, foxX, foxY, foxX + r * 0.75, h, ink, r * 0.13);
+    if (!title && g.step && (g.set.tale ? !(g.motion < 3) || p.falling || p.review : g.motion !== 3)) line(c, foxX, foxY, foxX + r * 0.75, h, ink, r * 0.13);
     const rock = reduced ? 0 : 0.038 * Math.sin(time * 1.8);
     const head = rock - 0.21 + jaw * 0.54 + 0.048 * p.drift * (1 - clamp(p.elapsed / IMPACT)) - tap * 0.1;
-    if (!title && g.step && g.motion !== 3) {
+    if (!title && g.step && (g.set.tale ? !(g.motion < 3) || p.falling || p.review : g.motion !== 3)) {
     shadow('tail', fx, mouth, rock * 2, 1, 243, 254);
     shadow('body', fx, mouth);
     shadow('jaw', fx, mouth, head - jaw * 1.44, 1, 86, 56);
@@ -363,12 +374,12 @@ export function theatre(lit) {
       const faceY = h * 0.527 + rock * r;
       const childScale = Math.min(1.84, w / r * 0.077);
       if (p.swing && !g.copy) fist(c, p, w, h, r, reduced);
-      if (!(g.motion < 3)) {
+      if (!(g.motion < 3) || g.set.tale) {
       line(c, edge + side * r * 0.48, faceY + childScale * 2 * r, edge, h, '#180f16', childScale * r * 1.65);
       c.save();
       c.translate(edge, faceY);
       c.scale(side, 1);
-      shadow('nell', 0, 0, rock * 0.48, childScale);
+      shadow('nell', 0, 0, rock * 0.48 + (reduced ? 0 : .27 * p.nod), childScale);
       c.restore();
       }
       const top = mx + moon.x, pin = my + moon.y;

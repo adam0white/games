@@ -220,3 +220,21 @@ export function moonX(ops) {
     .filter(([op]) => op === 'translate')
     .at(-2)[1];
 }
+
+// Use real controls, including the inspection and return that finish
+// the Thread lesson. Tests that need precise timing drive these separately.
+export function turn(p) {
+  const {get}=p;
+  if (!get('unfold').hidden) get('unfold').click();
+  else if (!get('spot').hidden) get('spot').click();
+  else if (!get('inspection').hidden) get('resume').click();
+  else if (!get('audition').hidden && !get('house').hidden) get('cancel').click();
+  else return false;
+  p.idle?.();
+  return true;
+}
+export function through(p) {
+  for(let i=0;!p.get('paper').hidden;i++) {
+    assert.ok(i<32 && turn(p),'unanswered card');
+  }
+}

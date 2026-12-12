@@ -1,52 +1,40 @@
 import assert from 'node:assert/strict';
-import {page, trace, moonX} from './harness.mjs';
+import {page, trace, moonX, through} from './harness.mjs';
 import {radius} from './jobs/moon/theatre.js';
 import {words as W} from './text.js';
 
-// Read the actual guide, knock captions and projected positions. No rule clock.
+// Drive by the projected ring and spoken knocks, with a delayed response.
+// There must be exactly one scheduled lift, even at phone width.
 export function train(p,lag=36,confused=false) {
-  const {get,event,frame} = p;
-  const stage=get('stage'), {clientWidth:w,clientHeight:h}=stage;
-  const completed=[], mistakes=new Set();
-  let x=w/2,t=0,held=false,prev='',age=0,seen=[],third,last=-1;
-  const up=()=>{if (held) event('up',x); held=false;};
-  while(stage.dataset.mode==='learn' && t<10800) {
-    const {guide,motion,hold}=stage.dataset;
-    const i=Number(motion), id=i+guide;
-    assert.ok(i>=last && i<=last+1,'training changed more than one motion');
-    last=i;
-    if (prev!==id) {
-      completed.push(id); prev=id; age=0; seen=[]; third=null;
+  const {get,event,frame}=p;
+  const stage=get('stage'), {clientWidth:w, clientHeight:h}=stage;
+  const motions=new Set(), heard=[], seen=[];
+  let x=w/2, t=0, lifts=0, held=false;
+  while(get('card').hidden && t<3300) {
+    assert.ok(get('paper').hidden,'unexpected interruption');
+    const {motion,hold}=stage.dataset;
+    motions.add(Number(motion));
+    if (hold==='ready' && !held && t>=lag) {
+      event('down',x); held=true;
+    } else if (held && (confused && t===lag+37 || heard.length===3 && t>=heard[2]+lag)) {
+      event('up',x);held=false;lifts++;
+    } else if (held && seen.length>=lag) {
+      x+=.14*(seen.at(-lag)-x);
+      event('move',x);
     }
-    const bad=confused && !mistakes.has(i);
-    if (guide==='show') up();
-    else if (guide==='lift') {
-      if (age>=lag) up();
-    } else if (hold==='ready' && !held && age>=lag) {
-      x=w/2; event('down',x); held=true; age=0; seen=[]; third=null;
-    } else if (held) {
-      if (get('line').textContent===W.count[2]) third??=age;
-      if (bad && age>=[6,158,170,37,110][i]) {
-        up(); mistakes.add(i); age=0;
-      } else if (third && age>=third+lag) up();
-      else if (bad && i===2) event('move',x-40);
-      else if (!bad && seen.length>=lag) {
-        const correction=seen.at(-lag);
-        x+=.14*(correction-x);
-        event('move',x);
-      }
-    }
-    if (held && guide!=='lift') {
+    if(held) {
       const ops=trace(frame);
       const ring=ops.find(([op,,,r])=>op==='arc'&&Math.abs(r-radius(w,h)*1.56)<.001);
-      if (ring) seen.push(x+ring[1]-moonX(ops));
+      if(ring) seen.push(x+ring[1]-moonX(ops));
     } else frame();
-    t++; age++;
+    if(get('line').textContent===W.count[heard.length]) heard.push(t);
+    t++;
   }
-  up();
-  assert.equal(stage.dataset.mode,'take',JSON.stringify(completed));
-  for(let i=0;i<5;i++) for(const step of ['show','together','alone']) assert.ok(completed.includes(i+step));
-  if(confused) assert.equal(mistakes.size,5);
+  assert.deepEqual([...motions],[0,1,2,3,4]);
+  assert.equal(heard.length,3);
+  assert.equal(lifts,confused?2:1);
+  assert.ok(!get('card').hidden && get('paper').hidden);
+  assert.ok(p.state().run.unlocked.includes('face1'));
   return t;
 }
 export async function trainingCheck() {
@@ -55,20 +43,36 @@ export async function trainingCheck() {
     const p=await page(w,h);
     p.click('begin'); p.frame();
     const t=train(p,36,confused);
-    rows.push({bot:confused?'confused':'slow600',w,seconds:(t/60).toFixed(1),check:t<10800?'PASS':'FAIL'});
-    assert.ok(t<10800);
+    rows.push({bot:confused?'confused':'slow600',w,seconds:(t/60).toFixed(1),check:t<=3000?'PASS':'FAIL'});
+    assert.ok(t<=3000);
   }
   console.table(rows);
-  const p = await page(414,725);
-  p.click('begin'); p.frame(); train(p);
-  p.event('down',207); p.frames(140); p.event('up',207); p.frames(165);
+  const p=await page(414,725);
+  p.click('begin');p.frame();
+  p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);
   assert.equal(p.state().run.rounds,1);
   assert.equal(p.state().run.company.completed,0);
-  const q = await page(414,725,p.store);
+  assert.equal(p.get('kind').textContent,W.miss('early',0,0));
+  assert.ok(!p.get('settings').hidden);
+  const q=await page(414,725,p.store);
   q.click('begin');
   assert.equal(q.get('verdict').textContent,p.get('verdict').textContent);
-  q.click('go'); q.frame();
+  q.click('go');q.frame();
   assert.equal(q.get('stage').dataset.marks,'2');
   assert.ok(q.get('progress').hidden);
-  console.log('PASS a missed first telling keeps its trace across reload');
+  for (let i=2;i<=3;i++) {
+    q.event('down',207);q.frames(1088);q.event('up',207);q.frames(86);through(q);
+    assert.equal(q.get('kind').textContent,W.miss('early',2,0));
+    assert.ok(!q.get('settings').hidden);
+    if (i===2) {assert.ok(q.get('slower').hidden); q.click('go');}
+  }
+  q.click('slower');
+  assert.equal(q.state().scene.pace,'gentler');
+  q.click('settings');
+  q.get('choices').children.find(row=>row.dataset.setting==='pace').children[2].click();
+  q.click('back');
+  assert.equal(q.store.get('fox:set:pace'),'standard');
+  q.event('down',207); q.frames(140); q.event('up',207); q.frames(165);
+  assert.ok(!q.get('card').hidden && q.get('slower').hidden);
+  console.log('PASS missed telling, trace on reload, release on knock two and reversible one-time offer');
 }

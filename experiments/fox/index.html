@@ -10,13 +10,14 @@
     <script type="module" src="./main.js"></script>
   </head>
   <body>
-    <main>
+    <main id="theatre">
       <div id="stage" tabindex="0"></div>
-      <section id="title">
+      <section id="title" hidden>
         <div id="bill">
           <small id="place"></small>
           <h1><span id="lead"></span> <em id="last"></em></h1>
         </div>
+        <div id="earlyReturn" role="status" hidden></div>
         <div id="start">
           <button type="button" class="primary" id="begin"></button>
           <button type="button" id="fresh" hidden></button>
@@ -66,7 +67,18 @@
       <div id="inheritance" hidden></div>
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
       <output id="change" hidden></output>
-      <button id="bank" hidden></button>
+      <div id="setBar" hidden><span id="remaining"></span><button id="bank" hidden></button></div>
+      <output id="flourish" hidden></output>
+      <button id="banner" hidden>
+        <canvas id="medallion" width="300" height="124" aria-hidden="true" hidden></canvas>
+        <span id="bannerText"></span>
+      </button>
+      <button id="skip" hidden></button>
+      <section id="duo" hidden>
+        <div><span id="was"></span><canvas id="oldHand" width="360" height="260"></canvas></div>
+        <div><span id="nowHand"></span><canvas id="newHand" width="360" height="260"></canvas></div>
+        <p id="learned"></p><button id="finishBit" class="primary"></button>
+      </section>
       <section id="house" hidden>
         <div id="story" role="status"></div>
         <div id="props">
@@ -115,6 +127,7 @@
         </div>
         <div id="foot">
           <div id="play">
+            <button id="stretch" hidden></button>
             <button id="retake"></button><button id="perform" class="primary"></button>
             <button id="challenge" hidden></button>
             <button id="trick"></button>
@@ -131,13 +144,15 @@
         <div id="scores"></div>
         <p id="advice"></p>
         <p id="receipt" role="status" hidden></p>
+        <div id="pocket" hidden><button id="lightWick"></button><button id="hangCloth" hidden></button></div>
+        <button id="slower" hidden></button>
         <nav>
           <button id="retry"></button>
           <button id="homeNow" hidden></button>
           <button id="go" class="primary"></button>
         </nav>
       </section>
-      <button type="button" id="settings" aria-haspopup="dialog">
+      <button type="button" id="settings" aria-haspopup="dialog" hidden>
         <svg
           aria-hidden="true"
           viewBox="0 0 24 24"
@@ -155,17 +170,36 @@
       <output id="countIn" hidden></output>
       <aside id="alert" role="status" hidden></aside>
     </main>
+    <div id="paper" hidden>
+      <button type="button" id="unfold" hidden>
+        <canvas id="vignette" aria-hidden="true"></canvas>
+        <span id="cause"></span><b id="prize"></b>
+        <span id="what"></span><span id="why"></span><span id="turn"></span>
+      </button>
+      <div id="splice" hidden>
+        <canvas id="sample" width="360" height="200"></canvas>
+        <b id="ends"></b><span id="cue"></span>
+      </div>
+      <button type="button" id="spot" hidden></button>
+      <button id="skipSpot" hidden></button>
+      <canvas id="guideHand" aria-hidden="true" hidden></canvas>
+    </div>
     <dialog id="sheet" aria-labelledby="options">
       <header>
         <h2 id="options"></h2>
         <button id="back" class="primary"></button>
       </header>
+      <div id="book" hidden></div>
+      <div id="preferences">
+        <button type="button" id="history"></button>
+        <canvas id="bookHand" width="60" height="62" aria-hidden="true" hidden></canvas>
       <div id="choices"></div>
       <p id="fallback" hidden></p>
       <p id="paceHint" hidden></p>
       <div id="recording"></div>
       <button id="leave" hidden></button>
       <button id="restart"></button>
+      </div>
     </dialog>
   </body>
 </html>

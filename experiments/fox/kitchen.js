@@ -1,3 +1,4 @@
+import { face } from './cast/room.js';
 // Under Nan's table. Same hand scale and sample format as the scored Moon.
 // The presentation clock advances only a demonstration or an active hand.
 import { sample, clamp, wind } from './jobs/moon/lesson.js';
@@ -129,52 +130,111 @@ export function handMark(c, x, y, size, alpha, lift = 0) {
 export function kitchenMarks(c,g,p,w,h,r,reduced) {
   const { motion:i, guide } = g;
   if (guide === 'show' || guide === 'together') {
-    const alpha = guide === 'show' ? .86 : .65 * (1 - clamp(g.t/68));
+    const teaching = g.set.tale && p.performing && g.t>=200 && g.t<420;
+    const alpha = guide === 'show' ? .86 : teaching ? .55 : .65 * (1 - clamp(g.t/68));
     const lift = i===4 && g.t>185 ? clamp((g.t-185)/14) : 0;
-    handMark(c,w*.54 - wind(g.set,Math.max(0,g.t-13))*r,h*.81,r,alpha,lift);
+    if (alpha>0 && p.performing) handMark(c,w*.54 - wind(g.set,Math.max(0,g.t-13))*r,h*.81,r,alpha,lift);
+  }
+  if (g.cloth && !p.review) {
+    c.save();
+    for (const sign of [-1,1]) {
+      c.save();
+      c.translate(w*(sign<0 ? .064 : .936),0); c.scale(sign,1);
+      c.fillStyle='#742339'; c.fillRect(-r*.29,0,r*.58,h*.195);
+      c.fillStyle='#fcce72';
+      for(let j=0;j<Math.min(4,g.cloth);j++) {
+        c.beginPath();c.arc(0,h*.17-r*.35*j,r*.115,0,Math.PI*2);c.fill();
+      }
+      c.restore();
+    }
+    c.restore();
+  }
+  // The first eight echoes are eight lit paper lanterns on one string.
+  if (g.lights && !p.review) {
+    c.save();
+    const pitch=Math.min(w*.068,42), u=pitch*.27;
+    c.lineWidth=1.5;
+    c.strokeStyle='#57222a';
+    c.beginPath();
+    c.moveTo(w/2-pitch*5,h*.925);
+    c.quadraticCurveTo(w/2,h*.995,w/2+pitch*5,h*.925); c.stroke();
+    for (let j=0;j<8;j++) {
+      const x=w/2+(j-3.5)*pitch, y=h*(.96-.035*((j-3.5)/5)**2);
+      c.fillStyle=j<g.lights?'#ffcb56':'#7b3836';
+      c.beginPath(); c.ellipse(x,y,u,u*1.22,0,0,Math.PI*2); c.fill(); c.stroke();
+      c.fillStyle=j<g.lights?'#fff6b5':'#502331';
+      c.fillRect(x-u*.24,y-u*.82,u*.48,u*1.64);
+      c.fillStyle='#421a2c'; c.fillRect(x-u*.65,y-u*1.32,1.3*u,u*.32);
+    }
+    c.restore();
+  }
+  if (p.review && g.current) {
+    // Time runs down the paper. Horizontal displacement is the actual
+    // error in moon radii, with the release marked beside the target.
+    const path=g.current.path, x=p.left+(w-p.left)*.28, y=h*.32;
+    const unit=Math.min(r*.66,(w-p.left)*.033), length=h*.39;
+    c.save();
+    c.fillStyle='#fff4c38c';
+    c.fillRect(x-unit,y,unit*2,length);
+    c.strokeStyle='#572132'; c.lineWidth=2; c.beginPath();
+    for(let i=0;i<path.length;i+=Math.max(1,Math.floor(path.length/220))) {
+      c.lineTo(x+clamp(path[i][3],-4,4)*unit,y+length*i/g.set.third);
+    }
+    const end=x+clamp(path.at(-1)[3],-4,4)*unit, at=y+length*(path.length-1)/g.set.third;
+    c.lineTo(end,at); c.stroke();
+    c.beginPath(); c.arc(x,y+length,unit,0,Math.PI*2); c.stroke();
+    c.fillStyle=p.caught?'#0e675a':'#bf3823'; c.beginPath();
+    c.arc(end,at,Math.max(4,unit*.42),0,Math.PI*2); c.fill();c.restore();
   }
   if (g.previousTrace && p.performing) {
-    const prev = g.previousTrace;
+    const prev = g.previousTrace.path;
+    // Follow the corresponding gust even when the first take ran longer.
+    const a=g.set.anchors, b=g.previousTrace.anchors;
+    const i=g.path.at(-1)?.[0]??0;
+    const f=i+1<a.length ? (b[i+1].tick-b[i].tick)/(a[i+1]-a[i]) : 1;
+    const at=Math.min(prev.length-1,Math.round(b[i].tick+(g.t-a[i])*f));
     c.save();
     c.strokeStyle = '#fcfbde99';
     c.lineWidth = 2;
     c.beginPath();
-    c.arc(p.marker + r*prev[Math.min(g.t, prev.length-1)][3],p.height,r,0,Math.PI*2);
+    c.arc(p.marker + r*prev[at][3],p.height,r,0,Math.PI*2);
     c.stroke(); c.restore();
   }
-  if (g.eyes) windowFaces(c, w, h, g.eyes, g.glow, reduced);
 }
 
-export function windowFaces(c,w,h,n,glow,reduced) {
-  const r = Math.min(w / 37,h / 23), y = h*.18;
+// Keep the first eight in the front row. They never turn into anonymous
+// dots. Four more lean over the sill behind them when the families arrive.
+export function windowSeat(w,h,n,i,house) {
+  if (house) {
+    const r=Math.min(w/39,h/34,18);
+    const col=i%4, row=Math.floor(i/4);
+    const split=row===2?(col<2?-.4:.4):0;
+    return {x:w*.813+((col-(Math.min(n,4)-1)/2)*2.28+split)*r,y:h*.462-row*r*2.53,r};
+  }
+  const r = Math.min(w/25,h/16,30);
+  const row = i>=8, seats = row ? n-8 : Math.min(n,8);
+  const x = w*.5 + ((i%8)-(seats-1)/2)*2.36*r;
+  const y = h*.22 - (row ? r*1.75 : 0);
+  return {x,y,r};
+}
+export function windowFaces(c,w,h,n,glow,reduced,house=false) {
   c.save();
-  c.translate(w/2,y);
-  for(let j=0;j<n;j++) {
-    const x = (j-(n-1)/2)*r*2.6;
-    const lit = glow && j === (glow.n-1)%n;
-    const u = lit ? clamp(glow.age/72) : 1;
+  for(let j=n-1;j>=0;j--) {
+    const {x,y,r}=windowSeat(w,h,n,j,house);
+    const lit = glow && (glow.group ? j>=8 : j===(glow.n-1)%n);
+    const u=lit ? clamp((glow.age-(glow.group && j>=10?15:0))/72) : 1;
     const jump = reduced ? 0 : Math.sin(Math.PI*u);
     c.save();
-    c.translate(x, -jump*r*.48);
-    c.fillStyle = '#4b2028';
-    c.fillRect(-r*1.25,-r*1.58,r*2.5,r*3.5);
-    c.fillStyle = lit ? '#fff6bd' : '#e39c56';
-    c.fillRect(-r*1.08,-r*1.42,2.16*r,3.14*r);
-    c.fillStyle = '#341725';
-    c.beginPath();
-    c.arc(0,0,r*(.76+.07*(j%3)),0,Math.PI*2);
-    c.fill();
-    c.beginPath(); c.arc(0,1.7*r,r,Math.PI,Math.PI*2); c.fill();
-    c.fillStyle = '#ffefb4';
-    for(const sign of [-1,1]) {
-      c.beginPath(); c.arc(sign*r*.32,-r*.06,r*.11,0,Math.PI*2); c.fill();
-    }
-    if (lit) {
-      c.beginPath(); c.arc(0,.38*r,r*(.12+.13*jump),0,Math.PI*2); c.fill();
-      c.strokeStyle='#fffad4'; c.lineWidth=2;
-      c.beginPath(); c.arc(0,0,r*(1.25+u*1.8),0,Math.PI*2); c.stroke();
-    }
+    c.translate(x,y);
+    c.fillStyle='#421c28'; c.fillRect(-1.19*r,-1.6*r,2.38*r,3.35*r);
+    c.fillStyle=lit?'#fff7b6':'#e8a858'; c.fillRect(-1.1*r,-1.48*r,2.2*r,3.07*r);
+    c.beginPath(); c.rect(-1.1*r,-1.48*r,2.2*r,3.07*r); c.clip();
+    face(c,0,(.1-jump*.27)*r,.88*r,j,u*5,false);
     c.restore();
+    if(lit) {
+      c.strokeStyle='#fff8cb'; c.lineWidth=2;
+      c.beginPath();c.arc(x,y,r*(1.2+u*1.8),0,2*Math.PI);c.stroke();
+    }
   }
   c.restore();
 }

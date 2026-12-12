@@ -1,3 +1,4 @@
+import {through} from './harness.mjs';
 import assert from 'node:assert/strict';
 import { environment, trace, page } from './harness.mjs';
 import { lightView, makeSet, reducedPower, frameBudget } from './cast/light3d.js';
@@ -444,7 +445,7 @@ for (const job of roster.values()) {
   assert.equal(defaults.get('stage').children[0].dataset.look, 'a');
   assert.ok(!defaults.get('fallback').hidden);
   assert.equal(defaults.store.has('fox:set:look'), false);
-  assert.equal(defaults.get('version').textContent, W.build('0.7.0'));
+  assert.equal(defaults.get('version').textContent, W.build('0.9.0'));
   choices[1].fire('click');
   assert.equal(defaults.store.get('fox:set:look'), 'a');
   assert.ok(defaults.get('fallback').hidden);
@@ -476,7 +477,7 @@ for (const job of roster.values()) {
       const p = await page(414, 725, null, '?look=c');
       const canvas = p.get('stage').children[0];
       assert.equal(canvas.dataset.look, 'c');
-      p.click('begin');
+      through(p); p.click('begin'); through(p);
       p.event('down', 220);
       p.frames(52);
       if (fault === 'event') canvas.fire('webglcontextlost');

@@ -70,10 +70,14 @@ for (const house of [false, true]) {
   });
   window.devicePixelRatio = 2.5;
   p.click('begin');
+  if (!house) {
+    assert.ok(!p.get('house').hidden, 'reload settles the old show');
+    p.click('perform');
+  }
   window.fire('resize');
   p.frame();
   assert.equal(p.get('stage').children[0].dataset.look, 'c');
-  const { scene: checkpoint } = JSON.parse(raw);
+  const { scene: checkpoint } = p.state();
   const sim = house ? null : moon.create({ ...checkpoint, checkpoint });
   let held = false, anchor = 0;
   const create = document.createElement, write = localStorage.setItem;
@@ -99,8 +103,8 @@ for (const house of [false, true]) {
   motion = 0;
   for (let i = 0; i < 7200; i++) {
     current = { writes: 0, bytes: 0 };
-    if (sim && i % 2 === 0) {
-      const hand = moon.bots.careful(sim);
+    if (sim && i % 2 === 0 && (sim.view().phase!=='ready' || p.get('stage').dataset.hold==='ready')) {
+      const hand = sim.view().phase === 'drop' ? { down:false } : moon.bots.careful(sim);
       if (!held && hand.down) anchor = sim.view().path.at(-1)?.[2] ?? 0;
       if (hand.down || held) p.event(!held ? 'down' : hand.down ? 'move' : 'up',
         207 + ((hand.x - .5) * 10 - anchor) * radius(414,774));

@@ -189,29 +189,35 @@ export function swingFrom(bird) {
 export function learn(helperState, takes, seconds = 0, watched = false) {
   const h = helperState;
   if (!Number.isFinite(seconds) || seconds < 0) throw RangeError('Invalid practice time');
-  const e = h.efficiency ?? .65;
+  // A weak demonstration cannot teach even when older examples are good.
+  const last = takes.at(-1);
+  if (watched && watched!=='stretch' && (!last || last.passed === false || (last.quality ?? quality(last.parts)) < .5)) return h;
   if (takes.length) {
     const habits = {};
-    let total = 0, mean = 0, best = h.best ?? 0;
+    let total = 0, best = h.best ?? 0;
     for (const [i,t] of takes.entries()) {
       const q = t.quality ?? quality(t.parts);
       best = Math.max(best, q);
       const weight = (.08 + q * q) * .78 ** (takes.length - 1 - i);
       total += weight;
-      mean += q * weight;
       for (const [key, value] of Object.entries(t.style))
         habits[key] = (habits[key] ?? 0) + weight * value;
     }
     h.best = best;
-    h.target = Math.max(h.target ?? 0, (.91 + .08 * e) * (.91 * best + .09 * mean / total));
+    h.target = .70 * best;
     h.habits = Object.fromEntries(Object.entries(habits).map(([k,v]) => [k,v / total]));
     h.examples = Math.max(h.examples ?? 0, takes.length);
     h.style ??= {};
-    h.quality ??= best * .1;
+    h.quality ??= best * .30;
   }
   if (!h.habits) return h;
-  const share = 1 - Math.exp(-seconds * e / 315) * (watched ? 1 - .24 - .4 * e : 1);
-  h.quality = Math.min(h.best, h.quality + share * (h.target - h.quality));
+  const idle = 1 - Math.exp(-seconds / 183.52);
+  const lesson = watched === 'stretch' ? .45 : watched ? .26 : 0;
+  const share = 1 - (1-idle)*(1-lesson);
+  h.quality += idle * Math.max(0, .70*h.best - h.quality);
+  h.quality += lesson * Math.max(0, .90*h.best - h.quality);
+  h.quality = Math.min(.90*h.best,h.quality);
+  h.target = Math.max(h.quality,.70*h.best);
   for (const [k, aim] of Object.entries(h.habits)) {
     const old = h.style[k] ?? aim * .35;
     h.style[k] = old + (aim - old) * share;
@@ -228,5 +234,7 @@ export function perform(h, set = {}) {
   const lag = Math.round(gap * (13 + 6 * Math.sin(phase) + 3 * Math.tanh(bias)));
   const offset = tick => gap * (.12 * Math.sin(phase + tick / 24) +
     .06 * Math.sin(tick / 11) + .05 * Math.tanh(bias));
-  return { quality: h.quality, style: { ...h.style }, lag, offset };
+  const stretch = h.stretch && h.stretch.ticks===set.ticks && h.stretch.seed===set.seed &&
+    h.stretch.tale===set.set?.spec?.tale ? h.stretch : undefined;
+  return { quality: h.quality, style: { ...h.style }, lag, offset, stretch };
 }

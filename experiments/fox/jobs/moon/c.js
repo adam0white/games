@@ -184,7 +184,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
         }),
       });
     });
-  if (!(g.motion < 3)) {
+  if (!(g.motion < 3) || g.set.tale) {
   set.bar(
     'coat',
     edge + side * 0.48 * r,
@@ -197,7 +197,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
     false,
     false
   );
-  set.paper('nell', 'nell', edge, faceY, r * scale, 0.25, rock * 0.48, { lock: false, flip: side });
+  set.paper('nell', 'nell', edge, faceY, r * scale, 0.25, rock * 0.48 + (reduced ? 0 : .27 * p.nod), { lock: false, flip: side });
   }
   if (!p.review && leave < 1) {
     const bottom = mix(h * 0.867, h, leave),
@@ -292,7 +292,7 @@ export function paintMoon({ set, c, w, h: fullHeight, hud, now }, state, t) {
   }
   if (!g.simple && !reduced) dust(c, p, w, h, r, time);
   if (!g.simple && p.review) review(c, p, w - left, h, r, g.current, g.set);
-  if (!title && g.step && g.motion !== 3) castFox(set, p, r, h, rock);
+  if (!title && g.step && (g.set.tale ? !(g.motion < 3) || p.falling || p.review : g.motion !== 3)) castFox(set, p, r, h, rock);
   if (!title) hands(set, c, p, g, w, h, r, rock, reduced, gap);
   const { mx, my, echo } = p;
   const kick = echo >= 0 ? 1 - clamp(echo / 30) : 0;

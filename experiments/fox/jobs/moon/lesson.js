@@ -215,7 +215,7 @@ export function grip(g, pace = g.set.pace) {
     g.regripped = true;
   }
   if (!g.path.length) {
-    if (!g.set.route) g.set = script(g.step, pace, g.seed);
+    if (!g.set.route && !g.set.tale) g.set = script(g.step, pace, g.seed);
     g.path.push(sample(g.set, 0, 0));
   }
   g.phase = 'hold';
@@ -275,6 +275,10 @@ export function tick(g, hand = 0) {
       if (g.grace && --g.grace === 0) finish(g);
       break;
     case 'hold':
+      if ((g.set.route || g.set.tale) && g.t >= g.set.third + g.set.late + 1) {
+        finish(g);
+        break;
+      }
       if (g.t < lastTick(g.set)) {
         g.t++;
         g.path.push(sample(g.set, g.t, hand));

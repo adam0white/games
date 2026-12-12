@@ -1,3 +1,4 @@
+import { linkId } from './unlock.js';
 import { moonScore } from './sim.js';
 import { mark, end } from './profile.js';
 import { jobs } from './econ.js';
@@ -82,6 +83,7 @@ export function makeThread(get, roster, toggle, playJob) {
     canvas.height = 88;
     button.append(name, frame, count);
     button.addEventListener('click', () => {
+      if (get('theatre')?.inert || panel.hidden || !Array.from(rail.children).includes(button)) return;
       button.blur();
       toggle(true);
       choose(job);
@@ -96,16 +98,18 @@ export function makeThread(get, roster, toggle, playJob) {
   wires.width = 1350;
   wires.height = 40;
   wires.setAttribute('aria-hidden', 'true');
-  let extent = 0, known = 0;
+  let extent = 0, known = 0, grants = -1, firstVisit=false;
   rail.setAttribute('aria-label', W.stages);
   set(get('resume'), W.close);
   get('threadButton').addEventListener('click', () => {
     get('threadButton').blur();
-    if (!inspection.hidden || get('progress').hidden) return;
+    if (get('theatre')?.inert || get('progress').hidden) return;
+    if (!inspection.hidden) return toggle(false);
     toggle(true);
     inspect();
   });
   get('connection').addEventListener('click', () => {
+    if (get('theatre')?.inert || panel.hidden || get('links').hidden) return;
     get('connection').blur();
     toggle(true);
     inspect();
@@ -190,7 +194,8 @@ export function makeThread(get, roster, toggle, playJob) {
     set(get('where'), row.title);
     set(get('opens'), row.curtain ? '' : row.rule);
     get('opens').hidden = !!row.curtain;
-    get('useJob').hidden = !home || !row.open;
+    map.hidden=get('where').hidden=firstVisit;
+    get('useJob').hidden = firstVisit || !home || !row.open;
     set(get('useJob'), row.done ? W.chooseJob(row.name) : W.openJob(row.name));
     get('source').hidden = get('value').hidden = get('from').hidden = !link;
     if (!link) { clip = null; return; }
@@ -257,8 +262,10 @@ export function makeThread(get, roster, toggle, playJob) {
     const active = run.job;
     const old = rows.find(r => r.current)?.job;
     rows = ladder(v, active, installed, run);
-    if (dirty || known !== run.played || extent !== rows.length) {
-      links = Array.from(tapes.values()).flatMap(t => t.connections).filter(l => l.target <= run.played);
+    if (dirty || known !== run.played || extent !== rows.length || grants!==run.unlocked.length) {
+      grants=run.unlocked.length;
+      links = Array.from(tapes.values()).flatMap(t => t.connections).filter(l => l.target <= run.played && run.unlocked.includes(linkId(l)));
+      if (link && !links.includes(link)) link=undefined;
       lines = [];
       if (known !== run.played || extent !== rows.length) {
         known = run.played;
@@ -273,10 +280,11 @@ export function makeThread(get, roster, toggle, playJob) {
     if (state.small) get('saved').hidden=true;
     const opening = panel.hidden && visible;
     panel.hidden = !visible;
-    get('progress').hidden = false;
+    firstVisit=!inspection.hidden && !run.unlocked.includes('production');
+    get('progress').hidden = firstVisit;
     panel.dataset.motion = get('progress').dataset.motion = motion;
-    get('threadButton').disabled = !inspection.hidden;
-    const reset = ticket || (visible && !v.kitchen ? next.reset : '');
+    get('threadButton').disabled = !!run.firstDrop && !title;
+    const reset = ticket || (visible && !v.kitchen && run.unlocked.includes(({encore:'forecast',tour:'tourChoice',school:'class',open:'open'})[next.reset]) ? next.reset : '');
     get('resetInfo').hidden = !reset;
     if (reset) {
       const [keep, lose] = W.resetInfo[reset];
@@ -286,9 +294,9 @@ export function makeThread(get, roster, toggle, playJob) {
     const amounts = [compact(v.echoes), v.perSecond < 1000 ? v.perSecond.toFixed(1) : compact(v.perSecond),
       run.unlocked.includes('stars') ? v.stars : null];
     const meter = get('meter');
-    meter.hidden = (state.small && score) || !v.completed || (!run.unlocked.includes('counter') && !title);
+    meter.hidden = (state.small && score && run.fold?.id!=='flow') || !v.completed || (!run.unlocked.includes('counter') && !title);
     const flow = run.unlocked.includes('flow');
-    const amountLabel = flow ? W.meter(...amounts) : W.smallEcho(run.counted ?? Math.floor(v.echoes));
+    const amountLabel = flow ? W.meter(...amounts) : W.smallEcho(Math.floor(v.echoes));
     if (meter.dataset.value !== amountLabel || meter.dataset.width !== String(meter.clientWidth)) {
       meter.dataset.width = String(meter.clientWidth);
       meter.dataset.value = amountLabel;
@@ -310,7 +318,7 @@ export function makeThread(get, roster, toggle, playJob) {
       button.dataset.done = row.done ? 'yes' : '';
       button.dataset.ready = row.open ? 'yes' : '';
       button.setAttribute('aria-current', row.current ? 'step' : 'false');
-      if (j.take) row.rule = W.taught(W.helpers[i], j.take.id,
+      if (j.take) row.rule = W.taught(W.helpers[i], !i && run.tellings?.[j.take.id] || j.take.id,
         i ? Math.round(j.take.quality * 100) : moonScore(j.take.parts));
       button.setAttribute('aria-label', W.caption([row.title, row.rule]));
       ring.hidden = row.done;

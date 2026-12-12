@@ -1,3 +1,4 @@
+import {through} from './harness.mjs';
 // Observe real kit start/hold and Fox Web Audio graph construction. No
 // speakers, timers or browser needed. Ignore phase cancellation entirely.
 import assert from 'node:assert/strict';
@@ -6,6 +7,7 @@ import {gunzipSync} from 'node:zlib';
 const oldHouse = JSON.parse(gunzipSync(readFileSync(new URL('./page-040.json.gz', import.meta.url))));
 Object.assign(oldHouse.run,{screen:'house',mode:'take',job:1});
 oldHouse.at=Date.now();
+import { words as W } from './text.js';
 import { makeSound } from './sound.js';
 import { page, environment } from './harness.mjs';
 import { roster } from './jobs/index.js';
@@ -74,6 +76,22 @@ const fx = makeSound(() => enabled);
 fx.start();
 fx.start();
 room();
+const local = {lang:'en-GB',localService:true};
+const remote = {lang:'en-US',localService:false};
+const said = [];
+let cuts = 0;
+function narrator(available) {
+  window.speechSynthesis = {getVoices:()=>available, speak:line=>said.push(line), cancel:()=>cuts++};
+  window.SpeechSynthesisUtterance = class { constructor(text) { this.text=text; } };
+}
+narrator([remote,{lang:'fr',localService:true}]);
+fx.tell(W.storyLines[0]);
+assert.equal(said.length,0);
+narrator([remote,local]);
+fx.tell(W.storyLines[0]);
+assert.equal(said.pop().voice,local);
+fx.cancel();
+assert.equal(cuts,1);
 const beat = { step:1, first:100, third:180, knocks:[100,140,180] };
 fx.rhythm(beat, 99);
 fx.rhythm(beat, 99);
@@ -101,6 +119,20 @@ silent();
 fx.start();
 room();
 assert.equal(connected().length, 3, 'no tails after release');
+for (const [weight,count] of [['small',1],['medium',2],['large',4]]) {
+  fx.unfold(weight);
+  assert.equal(connected().length,3+1+count);
+  assert.ok(bound()<=.900001);
+  fx.stop(); fx.start();
+}
+const voices=new Set();
+for(let n=1;n<=8;n++) {
+  fx.unfold('small',n);
+  voices.add(connected().at(-1).buffer);
+  fx.stop(); fx.start();
+}
+assert.equal(voices.size,8);
+console.log('PASS one, two and four notes, plus eight distinct visitor voices');
 fx.retell(1);
 assert.equal(connected().length,5,'one answering knock and one vowel');
 assert.ok(connected().at(-1).at > connected().at(-2).at);
@@ -135,7 +167,7 @@ navigator.audioSession.state = 'active';
 navigator.audioSession.dispatchEvent(new Event('statechange'));
 assert.deepEqual(gainEvents.at(-1), ['duck', 1, 0, .025]);
 navigator.audioSession = session;
-p.click('begin');
+through(p); p.click('begin'); through(p);
 room();
 p.click('retake');
 p.event('down',200);
@@ -170,3 +202,19 @@ window.fire('pagehide');
 silent();
 console.log('PASS one bed, single Moon echo, pause/inspector/blur/hide/mute cut tails and scheduled cues');
 console.log('PASS 3 helpers + show + wood ≤',combined.toFixed(3),'· stress ≤',maximum.toFixed(3));
+
+for (const [setting,lines] of [['available',5],['off',0]]) {
+  const scene=await page(414,725,new Map([['fox:set:narration',setting]]));
+  window.AudioContext=Context;
+  narrator([remote,local]);
+  window.fire('pointerdown');
+  scene.click('begin');
+  assert.equal(said.length,0);
+  scene.event('down',207);
+  scene.frames(2400);
+  assert.deepEqual(said.map(x=>x.text),W.storyLines.slice(0,lines).map(x=>x.slice(1,-1)));
+  assert.ok(said.every(x=>x.voice===local));
+  window.fire('pagehide');
+  said.length=0;
+}
+console.log('PASS five guided lines, local English only, cancellation and captions alone');

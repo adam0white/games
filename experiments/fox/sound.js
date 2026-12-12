@@ -72,7 +72,32 @@ export function makeSound(enabled, tick = () => {}) {
       add(source, 0.003, Infinity, ac.currentTime, 'room');
     }
   }
+  // Never let the OS choose a fallback service. If English is unavailable
+  // locally the player still gets the identical line on the cloth.
+  let speaking;
+  function hush() {
+    if (!speaking) return;
+    speaking = null;
+    try { window.speechSynthesis.cancel(); } catch { /* Already gone. */ }
+  }
+  function tell(line) {
+    if (!bus || !enabled() || document.hidden) return;
+    hush();
+    try {
+      const synth = window.speechSynthesis;
+      const voice = synth?.getVoices().find(v => v.localService === true && /^en([-_]|$)/i.test(v.lang));
+      if (!voice || !window.SpeechSynthesisUtterance) return;
+      const speech = new window.SpeechSynthesisUtterance(line.replace(/[“”]/g, ''));
+      speech.voice = voice;
+      speech.lang = voice.lang;
+      speech.volume = .55;
+      speech.onend = speech.onerror = () => { if (speaking === speech) speaking = null; };
+      speaking = speech;
+      synth.speak(speech);
+    } catch { speaking = null; }
+  }
   function stop() {
+    hush();
     if (bus) {
       bus.disconnect();
       bus = null;
@@ -82,6 +107,7 @@ export function makeSound(enabled, tick = () => {}) {
     audio.hold();
   }
   function cancel() {
+    hush();
     if (!bus) return;
     for (const voice of playing)
       if (voice.kind === 'wood' && voice.at > ac.currentTime) kill(voice);
@@ -146,7 +172,16 @@ export function makeSound(enabled, tick = () => {}) {
       [r * .5, .27, .047, -14]]);
   }
   return {
-    start, stop, cancel, rhythm, paper, knock,
+    start, stop, cancel, rhythm, paper, knock, tell,
+    unfold(weight,visitor) {
+      if (!bus || !enabled()) return;
+      paper();
+      const notes = weight==='large' ? [0,1,2,3] : weight==='medium' ? [0,2] : [1];
+      for(const [i,n] of notes.entries()) {
+        const f=visitor ? 240+visitor*28 : pitches[n];
+        cue('fold'+f,.64,.05,[[f,.64,1,3],[2*f,.36,.23],[3*f,.19,.1]],ac.currentTime+i*.103);
+      }
+    },
     gust: () => cue('gust', .45, .025, [[610, .45, 1, 0, 'noise', 5]]),
     retell(n) {
       knock(true);
