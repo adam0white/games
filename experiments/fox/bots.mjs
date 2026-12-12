@@ -92,7 +92,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     if (s.completed >= 7) ended ??= active / 60;
   };
   const elapsed = (seconds) => {
-    offline(s, Math.min(seconds,awayLimit),policy.purchase,policy.reset);
+    offline(s, seconds,policy.purchase,policy.reset);
     time += seconds;
     observe?.(s,active,time,true);
   };
@@ -445,11 +445,11 @@ async function report() {
   const saved = run('c', 15).s;
   const away = structuredClone(saved),
     seconds = day + 13.125;
-  offline(away, seconds);
+  step(away, seconds);
   for (let i = 0; i < day; i++) step(saved, 1);
   for (let i = 0; i < 105; i++) step(saved, 0.125);
   const error = Math.max(relative(away, saved), relative(view(away), view(saved)));
-  row(error <= 1e-6, 'Offline vs 86,505 steps', 'max relative error ' + error.toExponential(3));
+  row(error <= 1e-6, 'Bulk vs 86,505 steps', 'max relative error ' + error.toExponential(3));
   if (process.argv.includes('--week')) {
     if (errors) process.exitCode = 1;
     return;

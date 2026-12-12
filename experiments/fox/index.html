@@ -99,8 +99,6 @@
             <div id="cast">
               <button id="nell"></button>
               <button id="spools"><canvas id="rollArt"></canvas><span id="rollName"></span></button>
-              <button id="brass"><canvas id="starArt"></canvas><span id="starName"></span></button>
-              <button id="classroom"></button>
               <button id="speed"></button>
             </div>
             <div id="shelf">
@@ -120,9 +118,17 @@
             <strong id="roomName"></strong><span id="roomHelp"></span></header>
           <h2 id="quote" class="sheetTitle" hidden></h2>
           <div id="contents">
-          <b id="roomPay"></b>
+          <b class="figure" id="roomPay"></b>
           <div id="curtains" hidden></div>
           <div id="story" role="status"></div>
+          <div id="frontActions">
+            <div id="liveAction"><button id="perform" class="primary" hidden></button></div>
+            <button id="brass" hidden><canvas id="starArt"></canvas><span id="starName"></span></button>
+            <button id="stretch" hidden></button>
+            <button id="classroom" hidden></button>
+          </div>
+          <button id="moreRoom" aria-expanded="false" aria-controls="moreContents" hidden></button>
+          <div id="moreContents" hidden>
           <div id="bench" hidden>
             <button id="earlier" hidden></button>
             <div id="pupils" hidden></div>
@@ -145,48 +151,61 @@
             <div id="shortcuts"><button id="againTake"></button><button id="compareTakes"></button><button id="teachBit"></button></div>
             <div id="milestones"></div>
             <div id="inspectProps" hidden><button id="inspectLight"></button><button id="inspectScreen"></button><button id="inspectSeats"></button></div>
-            <button id="perform" class="primary"></button>
           </div>
 
           <div id="company" hidden>
             <div id="portraitName"></div>
             <b id="aside"></b>
             <p id="payLines"></p>
-            <button id="stretch" hidden></button>
             <button id="archive" hidden></button>
             <section id="styleChoice" hidden>
               <b id="styleName"></b>
               <button id="showWay"></button><button id="keepWay"></button>
             </section>
           </div>
+          <div id="faster" hidden><button id="challenge" hidden></button></div>
+          </div>
           <div id="recordings" hidden>
             <button id="retake"></button><button id="tape"></button>
-          </div>
-          <div id="faster" hidden>
-            <button id="challenge" hidden></button>
           </div>
           <div id="starlight" hidden><button id="trick"></button></div>
 
           <div id="audition" hidden>
-            <canvas id="overlay" width="600" height="124"></canvas>
-            <button id="prior"></button><button class="primary" id="assign"></button><button id="cancel"></button>
+            <div id="pair">
+              <article id="usedCard">
+                <strong id="usedName"></strong><b id="usedScore"></b>
+                <canvas id="usedLine" width="300" height="104" aria-hidden="true"></canvas>
+                <span id="usedRate"></span><em id="usedMark"></em>
+              </article>
+              <article id="newCard">
+                <strong id="newName"></strong><b id="newScore"></b>
+                <canvas id="newLine" width="300" height="104" aria-hidden="true"></canvas>
+                <span id="newRate"></span><em id="newMark"></em>
+              </article>
+            </div>
+            <button id="prior" aria-controls="oldTellings" aria-expanded="false"></button>
+            <div id="oldTellings" hidden></div>
           </div>
           <div id="ticket" hidden>
-            <p id="nanBow"></p>
+            <p id="ticketHelp"></p><b id="ticketPay" class="figure"></b>
             <b id="worth"></b>
             <p id="required"></p>
+            <button id="numbers" aria-expanded="false" aria-controls="ticketDetails"></button>
+            <div id="ticketDetails" hidden>
+            <p id="nanBow"></p>
             <canvas id="trade" width="640" height="468" aria-describedby="rates"></canvas>
             <button id="laterShow"></button>
-            <div id="ticketLinks"><button id="numbers" aria-controls="rates"></button>
+            <div id="ticketLinks">
               <button id="planOrder" hidden></button></div>
             <div id="rates" class="spoken"></div><div id="orders" hidden>
               <button id="now"></button><button id="next"></button><button id="peak"></button>
               <button id="gain1"></button><button id="gain2"></button><button id="gain3"></button>
             </div>
-            <button id="stop" hidden></button>
+            <button id="stop" hidden></button></div>
           </div>
           </div>
           <footer id="roomFoot">
+            <button class="primary" id="assign" hidden></button><button id="cancel" hidden></button>
             <div id="decide" hidden>
               <button id="loft"></button><button id="square"></button>
               <button id="reset" class="primary"></button>
@@ -205,7 +224,7 @@
         </div>
         <p id="factor"></p>
         <div id="scores"></div>
-        <p id="advice"></p>
+        <p id="advice"></p><p id="fault" hidden></p>
         <p id="teachHint" hidden></p><p id="payout" hidden></p><p id="receipt" role="status" hidden></p>
         <output id="change" hidden></output>
         <div id="reviewClip">
@@ -223,11 +242,15 @@
         </nav>
       </section>
       <section id="pocket" hidden>
-        <header id="shopHead" class="sheetTitle" hidden><canvas id="propArt"></canvas><b id="quoteProp" hidden></b><span id="propPrice"></span></header>
+        <header id="shopHead" class="sheetTitle" hidden><canvas id="propArt"></canvas><b id="quoteProp" hidden></b></header>
         <div id="shopBody">
+        <p id="shopPurpose"></p>
+        <b id="shopPrice" class="figure"></b>
+        <button id="moreShop" aria-expanded="false" aria-controls="shopDetails"></button>
+        <div id="shopDetails" hidden>
         <div id="shopRows"><canvas id="helperArt"></canvas><canvas id="playerArt"></canvas></div>
-        <div id="effectProp" hidden></div><div id="nextCost" hidden></div><div id="bulkQuote" hidden></div>
-        <button id="auto" hidden></button><output id="shopNote" hidden></output></div>
+        <span id="propPrice"></span><div id="effectProp" hidden></div><div id="nextCost" hidden></div><div id="bulkQuote" hidden></div>
+        <p id="watchTime" hidden></p><button id="auto" hidden></button></div><output id="shopNote" hidden></output></div>
         <footer id="shopFoot" hidden>
         <button id="lightWick"></button><button id="hangCloth" hidden></button><button id="addSeats" hidden></button>
         <button id="maxLight" hidden></button><button id="maxScreen" hidden></button><button id="maxSeats" hidden></button>
@@ -268,17 +291,26 @@
     </div>
     <dialog id="sheet" aria-labelledby="options">
       <header class="sheetTitle" id="prefHead"><h2 id="options"></h2></header>
-      <div id="book" hidden></div>
+      <div id="book" hidden>
+        <p id="bookPurpose"></p><b class="figure" id="pageCount"></b>
+        <p id="bookLine"></p>
+        <button id="moreBook" aria-controls="bookPages" aria-expanded="false"></button>
+        <div id="bookPages" hidden></div>
+      </div>
       <div id="preferences">
+        <p id="prefPurpose"></p><b class="figure" id="switchCount"></b>
+        <button id="leave" hidden></button>
+        <button type="button" id="history"></button>
+        <button id="morePrefs" aria-controls="prefDetails" aria-expanded="false"></button>
+        <div id="prefDetails" hidden>
         <output id="saveState"></output>
-        <button type="button" id="history"></button><button id="audience" hidden></button>
+        <button id="audience" hidden></button>
         <canvas id="bookHand" width="60" height="62" aria-hidden="true" hidden></canvas>
       <div id="choices"></div>
       <p id="fallback" hidden></p>
       <p id="paceHint" hidden></p>
       <div id="recording"></div>
-      <button id="leave" hidden></button>
-      <button id="restart"></button>
+      <button id="restart"></button></div>
       </div>
       <footer id="prefFoot"><button id="back"></button><button id="closeBook" hidden></button></footer>
     </dialog>

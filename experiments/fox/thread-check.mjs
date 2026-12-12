@@ -340,9 +340,10 @@ for (const run of [company(1), company(2), company(3)]) {
   for (const side of W.resetInfo[target]) assert.ok(side.split(' ').length <= 6);
   const p = await load(run, phone, { at: Date.now() - 120000 });
   const line = p.get('since').textContent;
-  assert.match(line, /^While you were away Nell told it [0-9,]+ times?\nEarned .*Auto spent .*Net /);
-  if(run.job===1) assert.ok(!p.get('earlyReturn').hidden && p.get('thread').hidden);
-  else assert.ok(p.get('since').hidden && p.get('thread').hidden && !p.get('earlyReturn').hidden);
+  if(s.tours)assert.match(line, /^While you were away Nell told it [0-9,]+ times?\nEarned .*Auto spent .*Net /);
+  else assert.equal(line,'');
+  assert.ok(p.get('since').hidden && p.get('thread').hidden);
+  assert.equal(p.get('earlyReturn').textContent.includes('Welcome back'),!!s.tours);
   through(p); p.click('begin'); through(p);
   p.frame();
   assert.ok(p.get('since').hidden);
@@ -358,7 +359,8 @@ for (const run of [company(1), company(2), company(3)]) {
   document.hidden = false;
   document.fire('visibilitychange');
   Date.now=clock;
-  assert.ok(!p.get('earlyReturn').hidden && p.get('inspection').hidden && p.get('sale').hidden);
+  assert.equal(p.get('earlyReturn').hidden,!s.tours);
+  assert.ok(p.get('inspection').hidden && p.get('sale').hidden);
   singleGoal(p);
   assert.ok(ladder(view(s), run.job, 3).slice(0, run.job).every(r => r.done && r.fraction === 1));
 }
@@ -389,7 +391,7 @@ for (const run of [company(1), company(2), company(3)]) {
       return time;
     };
     const p = await load(run, phone, { at: savedAt });
-    assert.ok(p.get('thread').hidden && !p.get('earlyReturn').hidden);
+    assert.ok(p.get('thread').hidden && !p.get('earlyReturn').dataset.credit);
     Date.now = () => savedAt + 127000;
     through(p); p.click('begin'); through(p);
     const resumed = p.state().run;
@@ -397,7 +399,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.17.0');
+    assert.equal(resumed.company.version, '0.18.0');
   } finally {
     Date.now = clock;
   }
@@ -419,8 +421,8 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
       assert.ok(++period<10000);
       tape.step();
     }
-    const {awayLimit}=await import('./sim.js');
-    assert.equal(awayLimit,86400);
+    const awayLimit=(await import('./sim.js')).awayLimit(a);
+    assert.equal(awayLimit,1800);
     offline(a,awayLimit);
     for (const [w,h] of sizes) {
       Date.now=()=>departure+8*86400000;

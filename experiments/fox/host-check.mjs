@@ -265,7 +265,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.17.0');
+  assert.equal(after.company.version, '0.18.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -273,7 +273,7 @@ const save = () => ({ run, at: Date.now() });
   const p = await begin(desktop, save());
   assert.equal(p.get('wicks').dataset.goal, 'yes');
   assert.ok(!p.get('wicks').dataset.ready);
-  assert.match(p.get('perform').dataset.estimate, /1 min.*\n.*echoes.*waiting\nHold still for points/);
+  assert.match(p.get('perform').dataset.estimate, /1 min.*\n.*echoes(?!.*waiting).*\nHold still for points/);
   assert.match(p.get('retake').dataset.estimate, /29 s.*\n.*echoes/);
   for (const [id, expected] of [
     ['nell', W.onStage],
@@ -321,7 +321,10 @@ step(company, 200);
   const p = await begin(desktop, save());
   assert.equal(p.get('wicks').dataset.ready, 'yes');
   assert.ok(p.get('wicks').getAttribute('aria-label').includes('300'));
-  assert.match(p.get('aside').textContent, /Moon ×[0-9.]+ echoes/);
+  p.click('nell');
+  assert.match(p.get('roomPay').textContent,/^[\d.]+ echoes? a second$/);
+  assert.equal(p.get('aside').hidden,true);
+  p.click('dismiss');
   const before = view(p.state().run.company).perSecond;
   p.click('wicks');p.click('lightWick');
   assert.ok(view(p.state().run.company).perSecond > before);
@@ -332,7 +335,7 @@ step(company, 200);
   assert.equal(p.state().run.company.gear.seats, 0);
   assert.ok(p.get('seats').getAttribute('aria-label').includes('1080'));
   assert.ok(['wickPrice','clothPrice','seatPrice'].every(id=>/^\S+$/.test(p.get(id).textContent)));
-  console.log('PASS candle, price tags, purchase effect, selected bench and quality multiplier');
+  console.log('PASS candle, price tags, purchase effect, selected bench and actual helper earnings');
 }
 step(company, 3100);
 run.unlocked.push('wick', 'bought', 'forecast');

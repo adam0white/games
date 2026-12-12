@@ -42,13 +42,14 @@ function checkAction(id,label,el) {
   if(id==='encore'||id==='playNext'&&el.dataset.target==='encore')return name('preview bow',label);
   if(id==='playNext' && ['tour','school','open'].includes(el.dataset.target))return name('preview '+el.dataset.target,label);
   if(['begin','go','perform','playNext'].includes(id))return name(label.includes('bird')?'fly':label.startsWith('Catch')?'catch':'tell',label);
-  if(id==='threadButton'||id==='mapKey')return name('map',label.replace(/ (Bird|Moon|Bite)$/,''));
+  if(id==='threadButton'||id==='mapKey')return name('map',label===W.traceParts?W.thread:label.replace(/ (Bird|Moon|Bite)$/,''));
   if(id==='echo'||id==='counter')return name('balance',label.replace(/^# echo(?:es)?\b.*/,'echoes'));
   if(['lightWick','hangCloth','addSeats'].includes(id))return name(el.disabled?'short':label.startsWith('Preview')?'preview':'buy',el.disabled?label.split(' ').at(-1):label.split(' ')[0]);
   if(id==='laterShow')return name('play for more',label.replace(/(applause|bookings?|records?|pupils?)\b/,'reward').replace(/more (echoes|points)$/,'more currency'));
   if(id.startsWith('max'))return name('buy many',label.replace(/#(?:K|M|B|T)/g,'#'));
   if(Object.hasOwn(W.rig,id))return name(id,label.replace(/ #$/,''));
   if(id==='tape')return name(label===W.watchHelper?'watch':'compare',label);
+  if(['moreShop','moreRoom','numbers'].includes(id))return name(id+' '+el.getAttribute('aria-expanded'),label);
   if(id==='bank')return name('bank',label.split(' ')[0]);
   if(id==='connection'||id==='banner'||id==='nell'||id.startsWith('currency') || id.startsWith('ticket'))return name(id+' '+label,label);
   return name(id,label);

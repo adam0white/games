@@ -31,7 +31,7 @@ explanations.children[3].click();
 assert.equal(p.store.get('fox:set:explanations'),'fullCards');
 p.get('choices').children.at(-2).children[2].click();
 p.click('history');
-assert.deepEqual(p.get('book').children.map(el=>el.dataset.page),['moon']);
+assert.deepEqual(p.get('bookPages').children.map(el=>el.dataset.page),['moon']);
 assert.equal(p.get('options').textContent,W.album);
 p.click('back');p.click('back');
 window.fire('keydown',{key:'Enter',preventDefault(){}});
@@ -45,7 +45,7 @@ for (const [w,h] of [[390,844],[1222,883],[414,725]]) {
   assert.ok(p.get('paper').hidden);
 }
 p.click('settings');p.click('history');
-assert.deepEqual(p.get('book').children.map(el=>el.dataset.page),['moon']);
+assert.deepEqual(p.get('bookPages').children.map(el=>el.dataset.page),['moon']);
 
 // Simulate a departure after turning a visitor over, before greeting them.
 const saved=structuredClone(played);
@@ -100,8 +100,8 @@ for (const [,id,weight,title] of rows) {
   assert.equal(p.get('why').textContent,card.why??'');
 }
 const ids=rows.map(m=>m[1]).reverse();
-album(p.get('book'),remembered({unlocked:['bought',...ids]}));
-assert.deepEqual(p.get('book').children.map(el=>el.dataset.page),ids);
+album(p.get('bookPages'),remembered({unlocked:['bought',...ids]}));
+assert.deepEqual(p.get('bookPages').children.map(el=>el.dataset.page),ids);
 const c=p.get('vignette').getContext('2d');
 const run={watchers:12,counted:0,unlocked:[],company:{encores:1}};
 const portraits=new Set();

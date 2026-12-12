@@ -8,30 +8,8 @@ import {act,resetQuote,view,awayLimit} from './sim.js';
 import {BEAT} from './econ.js';
 
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
-const css=read('style.css'), html=read('index.html');
-const children=new Map(),stack=[],ids=[];
-for(const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)){
-  if(end){stack.pop();continue;}
-  const id=attrs.match(/ id="(\w+)"/)?.[1],parent=stack.findLast(Boolean);
-  if(id){
-    ids.push(id);
-    if(!children.has(parent))children.set(parent,[]);
-    children.get(parent).push(id);
-  }
-  if(!tag.endsWith('/>') && !['link','meta','br'].includes(name))stack.push(id);
-}
-function tree(get,root){
-  const list=[];
-  function visit(el){
-    if(el.hidden || el.tag==='dialog'&&!el.open || el.className==='spoken')return '';
-    const item={el,control:el.tag==='button',name:el.id||el.dataset.ticket||el.tag};
-    list.push(item);
-    const text=[el.textContent,...(children.get(el.id)??[]).filter(()=>el.id).map(k=>visit(get(k))),
-      ...el.children.filter(c=>c.tag).map(visit)].filter(Boolean).join(' ');
-    return item.label=text || (el.id==='settings'?el.getAttribute('aria-label'):'');
-  }
-  visit(get(root));return list;
-}
+const css=read('style.css');
+import {tree,children,ids} from './harness.mjs';
 const reject=(fn,pattern)=>assert.throws(fn,pattern);
 // Important declarations in the first layer win over all unlayered
 // declarations. Reject gradients, opacity, missing paint or unmodelled
@@ -203,10 +181,10 @@ reject(()=>unchanged(wallet(company),{...company,echoes:0},'Bow'),/first press/)
 const armed=structuredClone(old);
 armed.run.company.paused.wicks=false;
 armed.run.company.orders.encore={when:'gain',value:1};
-Date.now=()=>at+2*awayLimit*1000;
+Date.now=()=>at+2*awayLimit(armed.run.company)*1000;
 const away=await load(armed);
 credit(away,armed.run.company.echoes);
-assert.match(away.get('earlyReturn').textContent,/24 hours/);
+assert.match(away.get('earlyReturn').textContent,/30 minutes/);
 reject(()=>credit(away,armed.run.company.echoes+1),/wrong welcome/);
 assert.equal(away.state().run.company.encores,armed.run.company.encores);
 assert.deepEqual(away.state().run.company.gear,armed.run.company.gear);
@@ -266,7 +244,7 @@ for(const [name,data] of [['title',null],['result',freshResult],['fresh',fresh],
   const list=targets(p);
   if(name==='fresh'||name==='legacy'||name==='funded'){
     assert.ok(!p.get('house').hidden);
-    assert.ok(tree(p.get,'places').filter(b=>b.control).length<=6);
+    assert.ok(tree(p.get,'places').filter(b=>b.control).length<=4);
   }
   if(name==='result')assert.ok(list.some(b=>b.name==='lightWick'));
   for(const [i,{name:id}] of list.entries()){

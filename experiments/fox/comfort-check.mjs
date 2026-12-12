@@ -58,8 +58,8 @@ function playPassage(p, requireQuote) {
     sim.step(hand);
     p.frame();
     if (requireQuote && !p.get('part').hidden) {
-      const match = p.get('part').textContent.match(/\+(\d+) echoes · Next ~\+(\d+)/);
-      if (match && +match[2] > 0) maximum = Math.max(+match[1], maximum);
+      const match = p.get('part').textContent.match(/in a row · (\d+) echoes/);
+      if (match && +match[1] > 0) maximum = Math.max(+match[1], maximum);
     }
     if (!p.get('card').hidden || (!p.get('bank').hidden && !p.get('bank').disabled)) break;
   }
@@ -105,8 +105,9 @@ function playPassage(p, requireQuote) {
   assert.equal(run.set.crossing, 'switchback');
   assert.ok(run.set.gap < moon.sets(run.company.seed, 1).gap);
   playPassage(p, true);
-  const offered = text('bank').match(/^Keep \+(\d+) · Next ~\+(\d+)$/);
-  assert.ok(offered && +offered[1] > 0 && +offered[2] > 0, text('bank'));
+  const offered = text('bank').match(/^Stop here: keep (\d+) echoes$/);
+  const next = text('line').match(/^One more ring: \+([\d.]+)K? echoes, risk losing some$/);
+  assert.ok(offered && +offered[1] > 0 && next && +next[1]>0, text('bank')+' '+text('line'));
   p.click('bank');
   const { run: after, result } = p.state();
   assert.equal(Math.floor(after.change.burst), +offered[1]);

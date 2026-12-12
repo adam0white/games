@@ -175,7 +175,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.17.0');
+    assert.equal(bulk.version, '0.18.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -319,7 +319,7 @@ test('Orders can follow a gain, peak or decline. A school order cannot acknowled
   for (const target of ['encore', 'tour', 'school', 'open']) {
     doIt(s, { type: 'order', target, job: 1, when: 'gain', value: 1 });
   }
-  offline(s, 86400 * 4);
+  step(s, 86400 * 4);
   assert.ok(s.schools > 1 && s.jobs[0].rehearsal.openings > 0);
   assert.deepEqual(s.reveals, [1, 2, 3, 4]);
   refuse(s, { type: 'reveal', job: 2 });
@@ -446,10 +446,10 @@ test('Venue and specialty survive a cycle and affect the active job only', () =>
   assert.deepEqual(restore(saved(s)), s);
 });
 
-test('Exactly 5760 receipts unlock the same encore at 60 Hz and in one offline interval', () => {
+test('Exactly 5760 receipts unlock the same encore at 60 Hz and in one foreground interval', () => {
   const a = moon(),
     b = moon();
-  offline(a, 2880);
+  step(a, 2880);
   for (let i = 0; i < 172800; i++) step(b, 1 / 60);
   close(view(a), view(b), 1e-6);
   doIt(a, { type: 'encore' });
@@ -463,7 +463,7 @@ test('A standing order at exactly half the peak fires on the same beat across fr
   doIt(a, { type: 'license', item: 'encore' });
   doIt(a, { type: 'order', target: 'encore', when: 'fall', value: 0.5 });
   const b = structuredClone(a);
-  offline(a, 6000);
+  step(a, 6000);
   for (let i = 0; i < 18000; i++) step(b, 1 / 3);
   assert.equal(a.encores, 2);
   assert.equal(b.applause, 1);
@@ -477,7 +477,7 @@ test('A decoded save resumes midway through an ordered, automated game. Corrupt 
   step(s, 71.124);
   const t = restore(saved(s));
   assert.deepEqual(t, s);
-  offline(s, 20000.75);
+  step(s, 20000.75);
   for (let i = 0; i < 40001; i++) step(t, i % 2 ? 0.25 : 0.75);
   close(s, t, 1e-6);
   close(view(s), view(t), 1e-6);
@@ -655,6 +655,7 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.equal(corrupted.state().scene.t, 0);
   console.log('PASS pointer capture, cancellation, look fallback, restart, reload and recovery');
 }
+execFileSync(process.execPath,[fileURLToPath(new URL('./sheets-check.mjs',import.meta.url))],{stdio:'inherit'});
 execFileSync(process.execPath,[fileURLToPath(new URL('./legibility-check.mjs',import.meta.url))],{stdio:'inherit'});
 await (await import('./house-budget.mjs')).houseBudget(run);
 await import('./skill-check.mjs');

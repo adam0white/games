@@ -102,9 +102,9 @@ Object.assign(raw.run,{screen:'house',rounds:5,library:{[j.take.id]:take},copied
 raw.scene=null;
 raw.at=Date.now();
 const q=await page(w,h,JSON.stringify(raw));
-assert.ok(q.get('since').hidden && q.get('title').hidden && !q.get('house').hidden && q.get('since').textContent===W.sinceStart);
+assert.ok(q.get('since').hidden && q.get('title').hidden && !q.get('house').hidden && q.get('since').textContent==='');
 q.click('begin');q.frame();through(q);
-assert.ok(!q.get('stretch').hidden);
+q.click('nell');assert.ok(!q.get('stretch').hidden);
 const expected=practice(take,j.student),g=expected.view();
 const origin=g.path.at(-1)[2];
 q.click('stretch');q.frame();q.event('down',207);
