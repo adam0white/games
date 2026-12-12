@@ -318,7 +318,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'FAIL',
   };
-  console.table({ '0.2.1 recorded': before, '0.3.0 measured': row });
+  console.table({ '0.2.1 recorded': before, '0.4.0 measured': row });
   console.log('Extra echoes from play at 30 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

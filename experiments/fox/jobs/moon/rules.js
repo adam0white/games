@@ -1,6 +1,7 @@
 import { mulberry32 } from '../../../kit/seed.js';
 import { grade, toward } from '../../../kit/curve.js';
-import { retime, quality, validate } from '../../take.js';
+import { retime, quality, validate, airFrom, releaseFrom } from '../../take.js';
+import { words as W } from '../../text.js';
 import * as L from './lesson.js';
 
 export const meta = { id: 'moon', number: 1, parts: ['steady', 'release', 'quiet'], controls: 'drag-hold' };
@@ -115,10 +116,21 @@ export function unpack(t) {
   return take;
 }
 
-export function replay(t, changed = t.set.spec) {
+export function carried(m) {
+  const air = airFrom(m);
+  return [
+    { to: 'bird', label: W.links.breeze, value: air.amplitude, from: m.marks.drift },
+    { to: 'bird', label: W.links.beat, value: air.offsets[3], from: m.marks.end },
+    { to: 'bite', label: W.links.drop, value: releaseFrom(m), from: m.marks.end },
+    { to: 'answer', label: W.links.reply, value: m.knocks[3], from: m.marks.end },
+    { to: 'night', label: W.links.lean, value: m.bias, from: m.marks.drift },
+  ];
+}
+
+export function replay(t, changed = t.set.spec, { original = false } = {}) {
   const src = unpack(t);
   const peak = src.path[src.peak];
-  const set = scene(changed, t.set.index, t.set.pace, changed?.seed ?? t.seed, true, peak[3] ? peak[0] : -1);
+  const set = scene(changed, t.set.index, t.set.pace, changed?.seed ?? t.seed, !original, peak[3] ? peak[0] : -1);
   const timed = retime(t, anchors(set));
   const path = timed.path.map((p, k) => sample(set, k, p[2]));
   const g = { phase: 'handoff', step: 2, set, current: src, copy: record(set, path), t: 0, path: src.path };

@@ -86,7 +86,11 @@ export class Element extends EventTarget {
   replaceChildren(...items) {
     this.children = items;
   }
-  setAttribute() {}
+  setAttribute(key, value) {
+    (this.attributes ??= {})[key] = String(value);
+  }
+  getAttribute(key) { return this.attributes?.[key] ?? null; }
+  click() { if (!this.disabled) this.fire('click'); }
   blur() {}
   getContext(name) {
     return name === '2d' ? context : null;
@@ -112,7 +116,8 @@ export class Element extends EventTarget {
 }
 export function environment() {
   const root = new Element();
-  const ids = new Map([...source('index.html').matchAll(/ id="(\w+)"/g)].map((m) => [m[1], new Element()]));
+  const ids = new Map([...source('index.html').matchAll(/<[^>]* id="(\w+)"[^>]*>/g)].map((m) =>
+    [m[1], Object.assign(new Element(), { hidden: /\bhidden\b/.test(m[0]) })]));
   const get = (id) => ids.get(id);
   Object.assign(globalThis, {
     window: root,

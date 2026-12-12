@@ -1,3 +1,4 @@
+import { dropTrace } from '../../transfer.js';
 import { foxRig, hang, litBite, tent } from './c.js';
 import * as cast from '../../cast/index.js';
 import { clamp, smooth, falling } from './drops.js';
@@ -270,6 +271,7 @@ function scene(c, g, t, w, h, lit, reduced, standalone, frame) {
   else board(c, g, w, h, p.r);
   thread(c, g, w, h, p, lit, time, frame?.set);
   scraps(c, g, w, h, p.r, reduced);
+  if (g.thread) dropTrace(c, g, w, h, reduced, falling);
   if (g.t < g.d.hit) {
     for (let i = 1; i < 16; i++) {
       const k = g.d.release + (g.d.hit - g.d.release) * i / 16;

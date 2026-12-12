@@ -2,6 +2,7 @@
 // contract hands with a separate simulation. The house checks the payoff
 // in the receipt before deciding to repeat a show.
 import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
 import { page, trace } from './harness.mjs';
 import { words as W } from './text.js';
 import { act, step, view } from './sim.js';
@@ -122,6 +123,12 @@ export async function play(w, h, verbose) {
     if (lastSave === store.get(key)) return;
     lastSave = store.get(key);
     const save = state();
+    assert.ok(!get('progress').hidden && get('goal').textContent.startsWith('Next · '));
+    if (!get('card').hidden && ['production', 'take'].includes(save.run.mode)) {
+      assert.ok(!get('thread').hidden, 'result keeps the thread');
+      assert.equal(get('connection').dataset.report, 'yes');
+      assert.doesNotMatch(get('connection').textContent, /^$|undefined|NaN/);
+    }
     if (save.run.company.completed && started == null) started = t - Math.round(save.run.company.work * 60);
     if (save.run.screen === 'result' && save.result.mode === 'production' && lastProduction !== start) {
       lastProduction = start;
@@ -385,4 +392,9 @@ export async function play(w, h, verbose) {
   );
   assert.deepEqual(resumed.state().scene?.path, checkpoint.scene?.path);
   return { times, state: checkpoint, longest: longest / 60, share, ratios };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  for (const [w, h] of [[414, 725], [320, 568], [390, 844], [1280, 720], [1222, 883]])
+    await play(w, h, process.argv.includes('--trace'));
 }

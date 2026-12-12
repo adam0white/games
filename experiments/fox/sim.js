@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -664,7 +664,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||

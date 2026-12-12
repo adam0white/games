@@ -1,3 +1,63 @@
+# The Fox Ate the Moon · Round 3 · 0.4.0 · 2026-12-11
+
+Adam's phone verdict was “We need better explanation of connections and progress”. He judges this round by playing. The coordinator owns browser checks, git and release. GPT-6 is the sole builder. Another GPT-6 reader inspected the old host without edits.
+
+## Acceptance before play
+
+- At 414 × 725 first, then 320 × 568, 390 × 844, 1222 × 883 and 1280 × 720, show nine stages, one goal and a reachable detail for every stage and link. Each target measures at least 44 × 44 CSS px. Keep the safe areas free. Test geometry separately from Node's drawing commands.
+- Two different hands must yield the actual inherited values, survive JSON and lead back to their own two-second clips. Pulse at the read. Connect the first 180 ticks without preventing the first drag.
+- Give each helper at most 480 ticks. Tapping, keys, Settings and reloading must preserve the first performance. Later taps may accelerate. A worse retry must play the assigned recording. Show its actual rate and the audience's answer.
+- A result shows the change and the downstream job. A reset states both sides in at most six words each. Upon return the first screen shows progress and the company’s actual gain. Resuming must preserve the scene and never pay twice.
+
+## What changed and why
+
+The phone player improved Moon from 57 to 73, taught Nell and used both skips. The later trial scored 53, 64 and 72. These are the coordinator’s observations from the December 11 brief. I did not query live play records. The test for Adam is whether he can identify which of his own releases changed the fourth peck and the drop, and what will open next, without a walkthrough.
+
+1. **Show the whole company.** `thread.js` keeps all nine job names and audiences in order. The current paper stage glows. A finished one loops the assigned hand through the job’s original replay and thumb at 15 redraws per second. An unfinished one shows curtains and a ring. Tap for the exact gate and audience. Moon, Bird and Bite are playable. Later stages use the existing gates in `econ.js` and say they are coming later. Two million watch both final stages. The next available job takes focus in the house. Selecting an earlier finished job changes the working stage. Inspecting a closed job leaves the assignment alone.
+2. **Let a thumb follow a connection.** All lines come from `carried(summary)`. A full-width caption below the nine stages is the tap target for the lit line. The numbered button cycles related lines, including ones that cross stages. This keeps the tiny paths out of the touch controls. A tap shows the value, both ends, the source take number, time and a two-second loop. The star marks the source tick. Whole-take statistics use a representative instant. A player can open the thread during play, releasing the pointer and pausing the scene. The company still earns echoes.
+3. **Use the player's motion inside the next scene.** `transfer.js` samples the assigned recording around the marker. Over the first 180 presentation ticks the wobble lifts onto the bird's string. The fourth bead carries the answer offset. The swing follows the falling moon in Bite and the release marks its start. The first drag works immediately on every visit. The header and corresponding paths light when the receiving job reads a value, including during house replays. A short caption gives the actual time at the fourth peck and the release. The Bank control has priority in that space.
+4. **Give each helper one short performance.** `copy.js` uses 452 ticks, or 7.53 seconds, including 96 ticks for the answering audience, company rate and rising take multiplier. Nell follows the entire retimed hand with extra time on the strongest slip and knocks. Pip repeats the fourth flight. Nan repeats the final catch. The paired shadows share the recorded pose. The sound follows the replay clock through the kit. A completed viewing unlocks 3× speed on tap or the primary key for that helper. No skip control remains. The first performance survives opening Settings, inspecting the thread or reloading. A normal retry stays available from each score. Ghost hands continue in the house.
+5. **Say what changed.** A result lights the outgoing line and gives its consequence. An improved take shows the helper's multiplier and next effect. A weaker one says who kept the old take. A production that keeps the recording reports its gain toward the next reset or opening night. The score parts, best, retry and receipt stay available. The assigned hand is authoritative. In particular, Nell previously played a rejected retry. `host-check.mjs` now distinguishes a retained 155-tick path from a rejected 1,608-tick path and checks a full 1,608-tick ghost separately.
+6. **Give one next action.** `progress.js` derives a single header goal for the title, active job, score, replay, inspector and house. The ring follows the lesson or the active job, gross receipts, points or placed pupils. Buying gear cannot erase earned progress. A pending reset shows keep and loss beside the lit stages. Each side uses at most six words. A selected reset uses its own forecast. This round keeps the existing economy and skill rules.
+7. **Resume in context.** Reload starts on the thread. Returning from the background opens it over the paused scene. The line reports the actual gain in lifetime echoes and one ready job, reset or prop. `fox:run:v1` and the recorded paths stay intact. The host accepts older saves, stores optional per-helper completions and intro position and uses presentation ticks for a pending copy. A pre-0.4 replay restarts from its beginning. A legacy house visit could follow a skip, so it does not unlock acceleration. The saved receipt ends at the same instant that title earnings start. The 0.3.0 regression advances the clock during recovery and compares 120 seconds away plus seven on the title against one 127-second interval. A corrupt save starts fresh.
+8. **Keep the choices.** The existing three looks, sound, motion and pace settings still go to the lab start event with version 0.4.0. Reduced motion holds representative frames and uses steady lighting and the settled connection shapes. The critical action remains visible. No new preference, remote service, dependency, game entry or build step was added.
+
+## Source and recipient
+
+`CONTRACT.md` documents the additive shape. An assigned summary includes a job slug and job-local take id. A mark carries the active anchor and absolute 60 Hz tick. Each job exports pure edges containing only destination, label, numeric value and source mark. Projection and play use the same clamps in `take.js`. The original recording drives the inspector. A changed upstream assignment drives current house play.
+
+| Source | Receiver | Quantity |
+| --- | --- | --- |
+| Moon | Bird | Wobble amplitude in radii, fourth knock after subtracting the 26-tick flight, limited to ±18 ticks |
+| Moon | Bite | Release relative to knock three, limited to ±24 ticks |
+| Bird | Bite | Sideways travel multiplier from swing width |
+| Bite | Lamp | Catch depth and sideways placement |
+| Moon | Reply and Night | Answer time and signed drift |
+| Bird | Night | Peck tempo |
+
+Lamp, Reply and Night have source data only. This change does not implement their scenes. There is no invented incoming value for an unbuilt source.
+
+## Evidence and limits
+
+Run these scripts from this directory. `check.mjs` includes `thread-check.mjs`. `page-bot.mjs` runs 414 × 725 first. The harness uses DOM doubles, simulated time, canvas commands and storage in memory. A previous double ignored initial hidden attributes. It now reads them from the page. A new test caught the inspector restoring Bite before acting on a Moon selection. It now saves the requested job before closing.
+
+| Size | Stage button budget in CSS px | Strip pan in px | Bot opening night |
+| --- | --- | --- | --- |
+| 414 × 725 | 45.1 × 76 | 0 | 18:13 |
+| 320 × 568 | 44 × 76 | 84 | 21:06 |
+| 390 × 844 | 44 × 76 | 14 | 18:13 |
+| 1280 × 720 | 102.2 × 76 | 0 | 18:12 |
+| 1222 × 883 | 102.2 × 76 | 0 | 18:12 |
+
+- `node check.mjs` passed 25 rule checks, host recovery, look command checks and the thread cases. Two Moon hands yielded different values and correctly marked 120-tick clips. A 36-tick delay yielded +0.300 s on the fourth peck and +0.400 s on the drop in the mounted page. Simulated 120 Hz frames after a mid-copy reload preserved the end tick for each helper.
+- `node bots.mjs` passed. Still, repeat and primary-every-second failed the scored take and production for all three jobs. The separate economy probe gives the primary bot a perfect first recording. It could open Bird but could not sign a second take. The measured newcomer reached Bird at 9:11, Bite at 21:58 and school at 29:15. Its longest wait was 15.1 s. The printed 0.2.1 failure row is the recorded comparison.
+- `node jobs/bird/check.mjs` and `node jobs/bite/check.mjs` passed their isolated controls, scoring, inheritance, replay and recovery checks. `cmp _headers ../intern/_headers` matched exactly.
+- `node page-bot.mjs` reached opening night at all five sizes. The longest passive interval was 7.53 s. At 414 × 725 the bot spent 6.62% of the first half hour waiting. Its production comparisons at minutes 8, 15, 22 and 28 were 6.96×, 8.43×, 6.62× and 7.09× the idle gain. These are scripted results.
+- `layout-check.mjs` checks CSS dimensions and space for the strip, caption, reset, return line, source clip, controls and play area, including 47 px top and 34 px bottom insets where space allows. At narrow widths only the strip pans. `layout.js` supplies a rendered-page check for the coordinator. Run `(await import('./layout.js')).inspectLayout()` on the title, house, inspector, job entry, copy, result and return screen. It checks clipping, coverage, one goal, bounds and touch sizes.
+- This sandbox did not render pixels, play audio, contact the lab, run a real phone or measure 120 Hz frame cost. Browser verification, actual thumb reach, legibility, sound, human play and acceptance remain with the coordinator and Adam. No git, release or catalogue work was part of this build.
+
+---
+
 # The Fox Ate the Moon · Round 2 · 0.3.0 · 2026-12-11
 
 Adam judges pacing, legibility and feel by playing. The coordinator owns browser and device checks, integration and release. GPT-6 was the sole builder. Three GPT-6 agents independently inspected Bird, Bite and the economy read-only. This round addresses the second cold play of December 11. A player described waits of up to five minutes, a production paying 178 extra echoes against about 970 from waiting, an encore at 27 minutes and a bird at 28. Those observations supersede the fast bot as evidence of a newcomer's experience. The playable jobs here are Moon, Bird and Bite. Later jobs remain economic simulations.

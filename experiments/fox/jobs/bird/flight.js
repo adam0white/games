@@ -1,7 +1,7 @@
 // Positions are fractions of the width of the playing area. Time is in 60 Hz ticks.
 import { mulberry32 } from '../../../kit/seed.js';
 import { grade, toward } from '../../../kit/curve.js';
-import { summary } from '../../take.js';
+import { summary, airFrom } from '../../take.js';
 
 export const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
 export const round = (x) => Math.round(x * 10000) / 10000 || 0;
@@ -34,16 +34,7 @@ export function fromMoon(take) {
       /* A damaged old performance is calm. */
     }
   } else if (take) m = take;
-  const safe = (x, fallback) => (Number.isFinite(x) ? x : fallback);
-  return {
-    bias: clamp(safe(m.bias, 0), -1, 1),
-    amplitude: clamp(safe(m.amplitude, 0)),
-    hz: clamp(safe(m.hz, 0.33), 0.08, 1.4),
-    offsets: Array.from({ length: 4 }, (_, i) => {
-      const delay = i === 3 ? 26 : 0;
-      return clamp(Math.round(safe(m.knocks?.[i], delay)) - delay, -18, 18);
-    }),
-  };
+  return airFrom(m);
 }
 
 export function scoreSheet(mode, spec, pace, air, count) {

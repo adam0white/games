@@ -400,7 +400,7 @@ for (const job of roster.values()) {
   assert.equal(defaults.get('stage').children[0].dataset.look, 'a');
   assert.ok(!defaults.get('fallback').hidden);
   assert.equal(defaults.store.has('fox:set:look'), false);
-  assert.equal(defaults.get('version').textContent, W.build('0.3.0'));
+  assert.equal(defaults.get('version').textContent, W.build('0.4.0'));
   choices[1].fire('click');
   assert.equal(defaults.store.get('fox:set:look'), 'a');
   assert.ok(defaults.get('fallback').hidden);

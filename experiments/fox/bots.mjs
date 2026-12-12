@@ -378,12 +378,13 @@ async function report() {
   row(error <= 1e-6, 'Offline vs 86,505 steps', 'max relative error ' + error.toExponential(3));
   for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   for (const [w, h] of [
-    [1222, 883],
     [414, 725],
+    [1222, 883],
   ])
     await visit(w, h);
   if (companySize() >= 2) {
     console.log('     Installed jobs · 60 Hz');
+    await play(414, 725);
     if (companySize() >= 3) await novice();
     await play(1222, 883);
     await play(390, 844);

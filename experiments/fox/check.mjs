@@ -150,7 +150,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.3.0');
+    assert.equal(bulk.version, '0.4.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -625,3 +625,4 @@ await checkJob('moon');
 await import('./host-check.mjs');
 await import('./light-check.mjs');
 console.log(passed + ' rule checks plus contract, page recovery and cold-play regressions passed');
+await import('./thread-check.mjs');

@@ -1,0 +1,125 @@
+import { HANDOFF, DROP, REVEAL, IMPACT, echoedAt, clamp, habit } from './jobs/moon/lesson.js';
+import * as cast from './cast/index.js';
+import { words as W } from './text.js';
+
+// The Moon clock visits every sample. Slow down over the strongest
+// slip and over the knock sequence, even on a very long or short take.
+const beats = [44, 212, 48, 52, 96];
+export const copyTicks = beats.reduce((a, b) => a + b);
+export const answerAt = copyTicks - beats.at(-1);
+function moonClock(g) {
+  const n = Math.max(1, g.copy.path.length - 1);
+  const weights = [0];
+  for (let t = 1; t <= n; t++) {
+    const slip = t >= g.current.peak - 6 && t < g.current.peak + 46;
+    const knocks = t > g.set.first - 14 && t <= g.set.third + 15;
+    weights.push(weights.at(-1) + (slip || knocks ? 1 : 65 / n));
+  }
+  const length = [HANDOFF, n, DROP, echoedAt(g) + 96, REVEAL];
+  const clock = [0];
+  for (let p = 0; p < length.length; p++) {
+    const start = clock.at(-1);
+    let tick = 0;
+    for (let f = 1; f <= beats[p]; f++) {
+      if (p === 1) {
+        const goal = (f / beats[p]) * weights.at(-1);
+        while (tick < n && weights[tick + 1] <= goal) tick++;
+      } else tick = Math.floor(f * length[p] / beats[p]);
+      clock.push(start + tick);
+    }
+  }
+  return clock;
+}
+
+export function performanceCopy(job, take, age = 0) {
+  const sim = job.replay(take);
+  const moon = take.job === 'moon', bird = take.job === 'bird';
+  const clock = moon ? moonClock(sim.view()) : null;
+  // One complete recognisable phrase. Bird flies the fourth flight
+  // (the answer beat). Bite carries the final catch into the pocket.
+  const end = bird ? (take.anchors.find(a => a.name === 'rest3')?.tick ?? take.ticks) : take.ticks;
+  const start = bird ? (take.anchors.find(a => a.name === 'rest2')?.tick ?? 0) :
+    (take.anchors.findLast(a => a.name.startsWith('start'))?.tick ?? 0);
+  let frame = 0, tick = 0;
+  function seek(next, sound) {
+    frame = Math.min(copyTicks, next);
+    const target = moon ? clock[frame] : start + Math.floor((end - start - 1) * clamp(frame / answerAt));
+    while (tick < target && !sim.done()) {
+      sim.step();
+      tick++;
+      if (!sound) continue;
+      const g = sim.view();
+      if (moon) {
+        if (g.phase === 'copy' && g.set.knocks.includes(g.t)) sound.knock();
+        if (g.phase === 'drop' && g.t === IMPACT) sound.knock(true);
+        if (g.phase === 'echo' && g.t === echoedAt(g)) sound.echo();
+      } else if ((bird && g.t === g.f.beat) || (!bird && g.t === g.d.hit)) sound.knock(true);
+    }
+  }
+  seek(age);
+  const trait = moon ? W.habits[habit(sim.view().current)] :
+    W.copyHabit[take.job](Math.round(100 * (bird ? take.style.width * 0.32 : take.style.give)));
+  return {
+    view: sim.view,
+    trait,
+    done: () => frame >= copyTicks,
+    step(speed, sound) {
+      const before = frame;
+      seek(frame + speed, sound);
+      if (before < answerAt && frame >= answerAt) sound.echo();
+      for (let i = 0; i < 4; i++) {
+        const at = answerAt + 12 + i * 17;
+        if (before < at && frame >= at) sound.note(i);
+      }
+      return frame;
+    },
+  };
+}
+
+// The extra jobs share a paired paper stage. Both halves are rendered
+// from exactly the same replay pose, with the player's half translucent.
+export function duet(canvas, { motion, look }) {
+  const c = canvas.getContext('2d');
+  let w, h, scale;
+  function resize() {
+    w = canvas.clientWidth;
+    h = canvas.clientHeight;
+    scale = Math.min(2, globalThis.devicePixelRatio || 1);
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+  }
+  resize();
+  return {
+    resize, dispose() {},
+    draw(g, job, age) {
+      const reduced = motion === 'reduced', n = job.meta.number;
+      const t = clamp((age - answerAt) / 50);
+      const glow = c.createRadialGradient(w / 2, h * 0.46, 5, w / 2, h * 0.46, Math.max(w, h) * 0.63);
+      glow.addColorStop(0, '#fff1c2');
+      glow.addColorStop(0.62, '#edaf63');
+      glow.addColorStop(1, '#64262c');
+      c.setTransform(scale, 0, 0, scale, 0, 0);
+      c.fillStyle = glow;
+      c.fillRect(0, 0, w, h);
+      cast.line(c, w / 2, h * 0.14, w / 2, h * 0.76, '#743b2b', 2);
+      const height = Math.min(w * 0.48, h * 0.47), top = h * 0.45 - height / 2;
+      for (let i = 0; i < 2; i++) {
+        const x = (i / 2 + 0.015) * w, width = 0.47 * w;
+        c.save();
+        c.fillStyle = '#461e27';
+        c.font = 'bold ' + Math.min(26, w * 0.056) + 'px Georgia,serif';
+        c.textAlign = 'center';
+        c.fillText(i ? W.helpers[n - 1] : W.you, x + width / 2, top - 16);
+        c.globalAlpha = i ? 1 : 0.46;
+        job.thumb(c, { x, y: top, w: width, h: height, lit: look !== 'a' }, g, cast);
+        c.restore();
+      }
+      const r = Math.min(w / 18, h / 26);
+      for (let i = 0; i < 3; i++) {
+        const jump = reduced ? 0 : Math.sin(Math.PI * clamp((age - answerAt - i * 13) / 36));
+        cast.crowd(c, w * ((i + 0.5) / 3) - 2.22 * r, h * 0.88 - jump * r, r, n === 2 ? 4 : 12, reduced ? 0 : t * 5);
+        if (t) cast.star(c, w * (i + 0.5) / 3, h * 0.7, 7 + jump * 6, '#fff3be');
+      }
+    },
+  };
+}

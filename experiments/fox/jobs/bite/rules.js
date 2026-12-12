@@ -1,6 +1,14 @@
-import { quality, validate, summary, retime } from '../../take.js';
+import { quality, validate, summary, retime, releaseFrom, swingFrom } from '../../take.js';
 import { geometric } from '../../../kit/curve.js';
 import { clamp, round, script, sets, slide, target, falling, HOME, STROKE, linedUp } from './drops.js';
+import { words as W } from '../../text.js';
+
+export function carried(m) {
+  return [
+    { to: 'lamp', label: W.links.give, value: m.give, from: m.marks.catch },
+    { to: 'lamp', label: W.links.side, value: m.side, from: m.marks.catch },
+  ];
+}
 export { sets };
 export { bots } from './hands.js';
 
@@ -23,11 +31,7 @@ function previous(value) {
 
 function inheritance(inherit) {
   const moon = previous(inherit?.moon), bird = previous(inherit?.bird);
-  const width = bird.width ?? bird.swingWidth ?? bird.swing;
-  return {
-    release: clamp(Math.round(num(moon.release, 0)), -24, 24),
-    swing: round(clamp(0.58 + num(width, 0.42), 0.6, 1.55)),
-  };
+  return { release: releaseFrom(moon), swing: swingFrom(bird) };
 }
 
 // The moon reaches the jaw at the end of the thread. It must land inside
@@ -264,10 +268,11 @@ export function unpack(take) {
   return take;
 }
 
-export function replay(take, set) {
+export function replay(take, set, { inherit } = {}) {
   unpack(take);
   set ??= take.set.set;
   const config = { ...take.set, set, seed: set.seed };
+  if (inherit) config.inherit = inheritance(inherit);
   checkConfig(config);
   const next = script(config);
   const timed = retime(take, next.anchors);
@@ -288,4 +293,9 @@ export function replay(take, set) {
       while (k < stop && !sim.done()) run();
     },
   };
+}
+
+export function reads(g) {
+  if (!g.d || g.t > g.d.hit) return [];
+  return g.t === g.d.release ? [W.links.swing, W.links.drop] : [W.links.swing];
 }

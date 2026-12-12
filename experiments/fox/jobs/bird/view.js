@@ -1,3 +1,4 @@
+import { streamer } from '../../transfer.js';
 import { litBird, moonRig } from './c.js';
 import * as cast from '../../cast/index.js';
 import { clamp, mix, gates } from './flight.js';
@@ -361,6 +362,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   if (!rig) puppet(c, bx, by - (size - r) * 0.5, size, g, p, lit, cast);
   const { tag, status, line: message, feedback, measure, correction } = captions(g);
   if (!g.copy && !end) birdTarget(c, g, w, h, r, measure);
+  if (g.thread) streamer(c, g, w, h, reduced);
   hand(c, rx, rail, r, lit, g, rig, feedback);
   if (!g.copy && !end) guideMarks(c, g, X, rail, r);
 

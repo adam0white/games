@@ -12,7 +12,7 @@ export async function checkJob(id) {
     readFileSync(url, 'utf8'),
     /\b(Date|performance|document|window)\s*[.(]|Math\s*\.\s*random/
   );
-  const { meta, create, replay, sets, bots } = await import(url);
+  const { meta, create, replay, sets, bots, carried } = await import(url);
   assert.equal(meta.id, id);
   const seed = 12,
     changed = sets(seed, 10, 'square');
@@ -53,6 +53,23 @@ export async function checkJob(id) {
   const pair = bots.styles.map((bot) => play(bot).take);
   assert.equal(quality(pair[0].parts), quality(pair[1].parts));
   assert.notDeepEqual(summary(pair[0]), summary(pair[1]));
+  for (const take of [...pair, t]) {
+    const facts = JSON.parse(JSON.stringify(summary(take, 17)));
+    assert.equal(facts.takeId, 17);
+    assert.equal(facts.job, id);
+    const links = carried(facts);
+    assert.ok(links.length > 0);
+    assert.deepEqual(links, JSON.parse(JSON.stringify(links)));
+    assert.deepEqual(links, carried(JSON.parse(JSON.stringify(facts))));
+    for (const link of links) {
+      assert.deepEqual(Object.keys(link).sort(), ['from', 'label', 'to', 'value']);
+      assert.ok(Number.isFinite(link.value) && link.label.length > 0);
+      const { anchor, tick } = link.from;
+      assert.ok(Number.isInteger(tick) && tick >= 0 && tick <= take.ticks);
+      assert.equal(take.anchors[take.path[tick][0]].name, anchor);
+    }
+  }
+  assert.notDeepEqual(...pair.map(t => carried(summary(t))));
   const get = environment(),
     canvas = get('stage'),
     ctx = canvas.getContext('2d');

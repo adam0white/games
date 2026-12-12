@@ -98,20 +98,29 @@ console.log('PASS drift, Nell, gust flags, three knock outlines and 1:1 steering
   assert.deepEqual(recovered.state().scene.top.path, brokenCard.scene.path);
   recovered.click('go');
   assert.equal(recovered.state().run.screen, 'replay');
-  const initial = count(trace(recovered.frame), 'lineTo');
-  recovered.frames(119);
-  assert.ok(count(trace(recovered.frame), 'lineTo') - initial > 1500);
+  const snapshot = recovered.state().run;
+  assert.deepEqual(snapshot.copy, snapshot.library[snapshot.company.jobs[0].take.id]);
+  assert.equal(snapshot.copy.ticks, 155, 'A rejected 1608-tick retry cannot become the copy');
+  const long = await begin(desktop, takeSave);
+  long.event('down', 611);
+  long.frames(1608);
+  long.event('up', 611);
+  long.frames(75);
+  long.click('go');
+  const initial = count(trace(long.frame), 'lineTo');
+  long.frames(40);
+  assert.ok(count(trace(long.frame), 'lineTo') - initial > 1500);
   let matched = false,
     ghost = false,
-    t = 121;
-  for (; t < 720 && recovered.get('house').hidden; t++) {
-    const words = labels(trace(recovered.frame));
-    if (recovered.get('stage').dataset.hold === 'copy') {
+    t = 42;
+  for (; t <= 480 && long.get('house').hidden; t++) {
+    const words = labels(trace(long.frame));
+    if (long.get('stage').dataset.hold === 'copy') {
       ghost ||= words.includes(W.you) && words.includes(W.nell);
       matched ||= W.yours.some((line, i) => words.includes(line) && words.includes(W.hers[i]));
     }
   }
-  assert.ok(matched && ghost && t < 720 && !recovered.get('house').hidden);
+  assert.ok(matched && ghost && t <= 480 && !long.get('house').hidden);
   console.log('PASS growing raw trace, ghost and matching error in ' + (t / 60).toFixed(2) + ' s');
 }
 function attempt({ get, frames, event }, w, lag, noise, noiseSeed, predict = false) {
@@ -249,7 +258,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.3.0');
+  assert.equal(after.company.version, '0.4.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }

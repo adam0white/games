@@ -65,3 +65,17 @@ One module draws the fox, the moon, the bird, Nell, the rods, the lamp, the clot
 ## 4. The conformance check (`node experiments/fox/contract.mjs <id>`)
 
 Fails unless, for the named job: a take validates and round-trips; careful scores at least 1.5 times sloppy in `take` and earns at least 1.5 times the work in `production`; still, repeat and primary fail both; a second careful attempt with less noise beats the first; each score part can be moved alone; `replay` of a take on a changed set is deterministic and visibly carries its style (two takes with equal quality and different style give different replays); production sets 1, 10 and 40 differ in kind (print them); `thumb` and `mount` accept a fake context; the rules file uses no clock and no unseeded randomness.
+
+## 0.4.0 · From one job to another
+
+In each job's pure rules module add the following export.
+
+```js
+export function carried(summary) {
+  return [{ to: 'bird', label: W.links.breeze, value: summary.amplitude, from: summary.marks.drift }];
+}
+```
+
+Use the actual bounded value the recipient reads. The example assumes amplitude is already bounded. The host calls this function with `summary(assignedTake, assignmentId)` from take.js. The second argument is optional for unassigned recordings. An assigned summary includes the source `job` slug and numeric `takeId`, style, quality, release and knocks, and named `marks` of shape `{anchor, tick}`. Each mark names the active anchor and an **absolute 60 Hz tick** on the original path, including tick zero. For a whole-take measurement pick a representative moment. For a release use the hand's last sample. Moon's answer is 26 ticks later.
+
+Each edge has exactly four fields. Use the destination slug for `to`, a unique English phrase from text.js for `label`, a finite number for `value` and a mark for `from`. Keep the list and each summary JSON round-trippable. The host pairs the source slug with the assignment id, which is local to that job. A future consumer can distinguish the first Moon from the assigned Moon by keeping this pair. The strip derives all connections from these exports. Its units are moon radii for wobble and lean, ticks for timing, a multiplier for swing, pecks per second for walking and fractions of stage height or width for catch movement. Moon's third replay argument accepts `{ original: true }` to inspect the exact recorded set.

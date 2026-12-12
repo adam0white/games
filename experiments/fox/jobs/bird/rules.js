@@ -1,4 +1,4 @@
-import { quality, retime, validate } from '../../take.js';
+import { quality, retime, validate, swingFrom } from '../../take.js';
 import {
   clamp,
   round,
@@ -13,6 +13,14 @@ import {
   heightAt,
   rise,
 } from './flight.js';
+import { words as W } from '../../text.js';
+
+export function carried(m) {
+  return [
+    { to: 'bite', label: W.links.swing, value: swingFrom(m), from: m.marks.swing },
+    { to: 'night', label: W.links.walk, value: m.tempo, from: m.marks.beat },
+  ];
+}
 export { sets };
 export { bots } from './players.js';
 export const meta = { id: 'bird', number: 2, parts: ['landing', 'rhythm', 'economy'], controls: 'drag-hold' };
@@ -630,17 +638,18 @@ export function unpack(take) {
   return { ...take, score: Math.round(100 * quality(take.parts)) };
 }
 
-export function replay(take, changed = take.set.spec) {
+export function replay(take, changed = take.set.spec, { inherit } = {}) {
   const opts = source(take);
   const count = (take.anchors.length - 1) / 3;
-  const sheet = scoreSheet(opts.mode, changed, opts.pace, opts.air, count);
+  const air = inherit?.moon ? fromMoon(inherit.moon) : opts.air;
+  const sheet = scoreSheet(opts.mode, changed, opts.pace, air, count);
   const next = retime(take, sheet.anchors);
   const events = new Set(
     next.events
       .filter((e) => e.name === 'peck')
       .map((e) => next.anchors.find((a) => a.name === e.anchor).tick + e.dt)
   );
-  const sim = run({ ...opts, seed: changed.seed, set: changed }, true, count);
+  const sim = run({ ...opts, air, seed: changed.seed, set: changed }, true, count);
   const old = scoreSheet(opts.mode, opts.set, opts.pace, opts.air).flights;
   const g = sim.view();
   function tick() {
@@ -662,4 +671,11 @@ export function replay(take, changed = take.set.spec) {
       while (!sim.done() && g.tickCount < end) tick();
     },
   };
+}
+
+// The rod feels the air throughout a flight. Its fourth beat is the
+// player's answer. The other three are the three kitchen knocks.
+export function reads(g) {
+  if (!g.f || g.seated || g.t > g.f.land) return [];
+  return g.f.peck && g.i % 4 === 3 && g.t === g.f.beat ? [W.links.breeze, W.links.beat] : [W.links.breeze];
 }

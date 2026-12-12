@@ -30,9 +30,35 @@
         <h2 id="line"></h2>
       </section>
       <div id="tip" hidden></div>
-      <button id="skip" hidden></button>
-      <div id="returning" role="status" hidden></div>
-      <div id="meter" hidden></div>
+      <section id="progress" hidden>
+        <button id="threadButton" aria-controls="thread"></button>
+        <div id="counter">
+          <div id="meter"></div>
+          <div id="goal"></div>
+        </div>
+      </section>
+      <section id="thread" hidden>
+        <div id="since" role="status" hidden></div>
+        <div id="scroll"><div id="rail"></div></div>
+        <div id="links">
+          <button id="connection"></button>
+          <button id="another"></button>
+        </div>
+        <div id="resetInfo" hidden><span id="keep"></span><span id="lose"></span></div>
+        <div id="inspection" hidden>
+          <h2 id="where"></h2>
+          <p id="opens"></p>
+          <canvas id="source"></canvas>
+          <b id="value"></b>
+          <p id="from"></p>
+          <div id="returnControls">
+            <button id="useJob" hidden></button>
+            <button id="resume" class="primary"></button>
+          </div>
+        </div>
+      </section>
+      <div id="inheritance" hidden></div>
+      <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
       <output id="change" hidden></output>
       <button id="bank" hidden></button>
       <section id="house" hidden>
@@ -48,7 +74,7 @@
           <button id="nell"></button>
           <button id="reelLeft"></button><button id="tape"></button><button id="reelRight"></button>
           <button id="perch"></button><button id="jaw"></button>
-          <button id="aside"></button>
+          <button id="aside"></button><button id="auto" hidden></button>
         </div>
         <button id="archive" hidden></button>
         <div id="audition" hidden>
@@ -75,7 +101,7 @@
         <div id="foot">
           <div id="play">
             <button id="retake"></button><button id="perform" class="primary"></button>
-            <button id="trick"></button><button id="auto"></button>
+            <button id="trick"></button>
           </div>
         </div>
       </section>

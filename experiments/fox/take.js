@@ -114,12 +114,52 @@ export function retime(t, next) {
   });
   return { ...t, anchors: next, ticks, path, events };
 }
-export function summary(t) {
+export function summary(t, takeId) {
   if (!validate(t)) throw new TypeError('Invalid take');
+  // Pin a representative instant for each whole-take measure. This
+  // metadata is derived on demand and never added to the stored tape.
+  const moment = (tick) => ({ anchor: t.anchors[t.path[tick][0]].name, tick });
+  const strongest = (distance) => {
+    let peak = 0;
+    for (let i = 1; i < t.path.length; i++)
+      if (distance(t.path[i]) > distance(t.path[peak])) peak = i;
+    return moment(peak);
+  };
+  const last = (prefix) => moment(t.anchors.findLast(a => a.tick <= t.ticks && a.name.startsWith(prefix))?.tick ?? 0);
+  const marks = { end: moment(t.ticks) };
+  if (t.job === 'moon') marks.drift = strongest(p => Math.abs(p[3]));
+  if (t.job === 'bird') {
+    marks.swing = strongest(p => Math.abs(p[2] - p[3]));
+    marks.beat = last('beat');
+  }
+  if (t.job === 'bite') marks.catch = last('catch');
   return {
     ...t.style,
+    job: t.job,
+    ...(Number.isSafeInteger(takeId) ? { takeId } : {}),
+    marks,
     quality: quality(t.parts),
     release: t.events.find((e) => e.name === 'release')?.dt ?? 0,
     knocks: t.events.filter((e) => e.name === 'knock').map((e) => e.dt),
   };
+}
+
+// The labels and the receiving physics must use the same clamps.
+const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+export function airFrom(m) {
+  const safe = (x, fallback) => (Number.isFinite(x) ? x : fallback);
+  return {
+    bias: clamp(safe(m.bias, 0), -1, 1),
+    amplitude: clamp(safe(m.amplitude, 0)),
+    hz: clamp(safe(m.hz, 0.33), 0.08, 1.4),
+    offsets: Array.from({ length: 4 }, (_, i) => {
+      const delay = i === 3 ? 26 : 0;
+      return clamp(Math.round(safe(m.knocks?.[i], delay)) - delay, -18, 18);
+    }),
+  };
+}
+export const releaseFrom = (m) => clamp(Math.round(Number.isFinite(m.release) ? m.release : 0), -24, 24) || 0;
+export function swingFrom(bird) {
+  const width = bird.width ?? bird.swingWidth ?? bird.swing;
+  return Math.round(clamp(0.58 + (Number.isFinite(width) ? width : 0.42), 0.6, 1.55) * 10000) / 10000;
 }
