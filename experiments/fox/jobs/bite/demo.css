@@ -101,3 +101,11 @@ dialog small { display: block; margin: 10px 0; }
   #parts div { font-size: 14px; }
   #parts b { font-size: 17px; }
 }
+
+#spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

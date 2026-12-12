@@ -34,6 +34,7 @@ export async function checkJob(id) {
       const r = play(bots[k], mode);
       assert.ok(!r.passed && !r.take?.passed, k + ' passed ' + mode);
       if (k === 'still') assert.equal(score(r), 0);
+      if (mode === 'production') assert.equal(r.banked, 0, k + ' earned a bonus');
       console.log('PASS', id, mode, k, 'failed to pass');
     }
   }

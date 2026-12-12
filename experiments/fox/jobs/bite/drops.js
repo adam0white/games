@@ -9,6 +9,8 @@ export const round = v => Math.round(v * 10000) / 10000 || 0;
 export const HOME = { x: 0.5, y: 0.64 };
 export const LEAD = 45;
 export const STROKE = 27;
+export const linedUp = (d, hand) =>
+  Math.abs(hand.x - d.x) <= .07 && Math.abs(hand.y - d.y) <= .08;
 export const length = { learn: 3, trick: 3, take: 30, production: 19 };
 
 export function sets(seed = 12, n = 1, venue = 'kitchen') {

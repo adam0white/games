@@ -311,6 +311,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     return still || !(dt >= 0 && dt < 2) ? 0 : Math.sin(Math.PI * dt * 0.5) * Math.sin(dt * 11);
   };
   const bow = moment === 'encore' && !still ? Math.sin(Math.PI * clamp(age / 1.15)) : 0;
+  const nod = bow + pulse('nell') * 0.27;
   const build = moment === 'encore' && !still ? clamp((age - 0.85) / 1.18) : 1;
   const travel = moment === 'tour' && !still ? Math.sin(Math.PI * clamp(age / 2)) : 0;
   const lamp = w * 0.18,
@@ -340,7 +341,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       pulse,
       power,
       n,
-      bow,
+      bow: nod,
       build,
       travel,
     });
@@ -351,10 +352,11 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     track = h * 0.785;
   const strip = lit ? '#56777b' : '#92533a',
     stroke = lit ? '#8ec1b4' : '#eaa762';
-  for (const x of [w * 0.105, w * 0.895]) {
+  const axle = w < 360 ? 22 : w * 0.105;
+  for (const x of [axle, w - axle]) {
     c.save();
     c.translate(x, track);
-    c.rotate(still ? 0 : t * 0.54);
+    c.rotate(still ? 0 : t * 0.54 + pulse('reels') * 1.3);
     oval(c, 0, 0, spool, spool, ink);
     oval(c, 0, 0, spool * 0.9, spool * 0.9, strip);
     for (let j = 0; j < 6; j++) {
@@ -379,7 +381,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   c.fillStyle = '#150e18aa';
   c.fillRect(w * 0.17, center - spool * 0.72, w * 0.66, spool * 1.44);
   for (const sign of [-1, 1]) {
-    line(c, w * 0.105, center + sign * spool * 0.72, w * 0.895, center + sign * spool * 0.72, strip, 1);
+    line(c, axle, center + sign * spool * 0.72, w - axle, center + sign * spool * 0.72, strip, 1);
     for (let i = 0; i < 26; i++) {
       const x = w * (0.18 + 0.0255 * i);
       line(c, x, center + sign * spool * 0.57, x + spool * 0.15, center + sign * spool * 0.57, strip, 1.25);
@@ -441,7 +443,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     // Nell leans forward for a bow. Paper scraps shower the audience.
     c.save();
     c.translate(w * 0.292, deck);
-    c.rotate(-bow * 0.72);
+    c.rotate(-nod * 0.72);
     c.scale(-1, 1);
     cast.nell(c, 0, -r * 2, r * 0.56, 0, lit);
     c.restore();
@@ -458,10 +460,30 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       );
     }
   if (travel) trunk(c, w * (0.1 + 0.75 * clamp(age / 2)), deck - r * 0.71, r * 1.3);
+  // Hanging paper cut-outs become playable at the bow and the tour.
+  if (!s.encores || !s.tours) {
+    c.save();
+    for (const [name, side] of [
+      ['perch', 0.2],
+      ['jaw', 0.8],
+    ]) {
+      if (name === 'perch' ? s.encores : s.tours) continue;
+      const x = w * side + r * pulse(name) * 0.55,
+        y = h * 0.235;
+      c.globalAlpha = moment === 'look' && litRig === name ? 0.97 : 0.52;
+      line(c, w * side, 0, x, y, ink, 2);
+      line(c, x - 1.17 * r, y + 0.7 * r, x + 1.17 * r, y + 0.7 * r, gold, 4);
+      if (name === 'perch') cast.bird(c, x, y, r * 0.72, -0.24 + pulse(name) * 0.28, lit);
+      else cast.fox(c, x - r * 0.58, y, r * 0.43, 0.22, lit);
+    }
+    c.restore();
+  }
   if (s.encores) {
     c.save();
     const nudge = (id) =>
-      moment === 'rig' && litRig === id && !still ? Math.sin(age * 19) * Math.exp(-age * 3.5) * r * 0.7 : 0;
+      ['rig', 'look'].includes(moment) && litRig === id && !still
+        ? Math.sin(age * 19) * Math.exp(-age * 3.5) * r * 0.7
+        : 0;
     const y = h * 0.235,
       bird = w * 0.2 + nudge('bird'),
       bite = w * 0.8 + nudge('bite');

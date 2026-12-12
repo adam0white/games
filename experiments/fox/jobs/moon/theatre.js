@@ -164,7 +164,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   const beatFrame = g.set.first + p.since;
   const onBeat = p.performing ||
     (!title && g.phase === 'drop' && p.elapsed < IMPACT && p.swing);
-  if (onBeat && g.step) count(c, w, h, r, g.set, beatFrame, reduced);
+  if (onBeat && g.step) count(c, w, h, r, g.set, beatFrame, reduced, g.phase !== 'ready');
   if (!title && g.phase === 'handoff') compare(c, w, h, g);
 }
 

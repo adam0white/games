@@ -9,7 +9,7 @@ import { quality } from '../../take.js';
 import { create, sets, replay, unpack, meta } from './rules.js';
 import { clamp } from './drops.js';
 import { mount } from './view.js';
-import { words as W, instruction } from './text.js';
+import { words as W, instruction, captions } from './text.js';
 
 // The host owns fox:run:v1 and lab recording. A standalone rehearsal
 // must never write a different schema into a player's campaign save.
@@ -109,7 +109,9 @@ function showResult(r) {
 function prompt() {
   const g = sim.view();
   const replaying = mode === 'replay';
-  text('cue', g.bank ? W.double(g.pot * 2) : instruction(g));
+  const line = g.bank ? W.double(g.pot * 2) : instruction(g);
+  text('cue', line);
+  text('spoken', [...new Set([line, ...Object.values(captions(g, true))])].filter(Boolean).join(' · '));
   $('bank').hidden = !g.bank;
   if (g.bank) text('bank', W.bank(g.pot));
   $('skip').hidden = !replaying;

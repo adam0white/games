@@ -2,7 +2,8 @@ import { foxRig, hang, litBite, tent } from './c.js';
 import * as cast from '../../cast/index.js';
 import { clamp, smooth, falling } from './drops.js';
 import { backdrop, board, ink, cream, gold, rust, teal } from './tent.js';
-import { words as W, signal, instruction } from './text.js';
+export { captions } from './text.js';
+import { aligned as inRing, signal, captions } from './text.js';
 
 const { star, line, oval, cut } = cast;
 const turn = 2 * Math.PI;
@@ -175,10 +176,21 @@ function thread(c, g, w, h, p, lit, time, set) {
 function marks(c, g, w, h, p, reduced) {
   const { t, d, target, lift, hit } = g;
   const q = p.r * 0.75, x = target.x * w, y = target.y * h;
-  const aligned = Math.abs(p.x - x) <= d.width*w && Math.abs(p.y - y) < 0.077*h;
+  const aligned = inRing(g);
   c.save();
   c.lineCap = 'round';
+  if (hit?.cause && hit.cause !== 'early') {
+    // The recorded contact stays put even if the jaw moves after impact.
+    const u = d.x*w, v = d.contactY*h;
+    const a = u+hit.dx*w, b = v+hit.dy*h;
+    line(c,u,v,a,b,rust,3);
+    arc(c,u,v,q,cream,5);
+    arc(c,u,v,q,teal,2.5);
+    for (const sign of [-1,1]) line(c,a-6,b-6*sign,a+6,b+6*sign,rust,4);
+  }
   if (!hit && lift === null) {
+    if (g.mode === 'learn' && g.cue === 'aim' && !aligned)
+      line(c,p.x,p.y,x,y,rust,2);
     c.setLineDash([5, 5]);
     arc(c, x, y, q, ink, 5);
     arc(c, x, y, q, cream, 2.5);
@@ -191,6 +203,12 @@ function marks(c, g, w, h, p, reduced) {
     arc(c, p.x, p.y, q * 0.89, aligned ? '#84f7cc' : gold, 3, 0.065, 0.37);
     if (t >= d.hit - d.lead) {
       const k = (t - d.hit + d.lead) * d.speed;
+      if (g.mode === 'learn') {
+        const stop = d.contactY*h;
+        line(c,x,y,x,stop,teal,2);
+        arc(c,x,stop,q*.29,cream,6);
+        arc(c,x,stop,q*.29,teal,3);
+      }
       const v = (d.y + (reduced ? 0.08 : k)) * h;
       for (const side of [-1, 1]) {
         const u = x + side * q * 1.19;
@@ -229,14 +247,12 @@ function lettering(c, g, p, w, h, standalone) {
   const x = clamp(p.x, 2.5 * size, w - 2.5 * size);
   const y = Math.min(0.885*h, p.y + p.r * 1.43);
   const signalKey = signal(g);
+  const {line, flag, tag, forecast} = captions(g,standalone);
   const bad = ['torn','early','late','wide','high','low','spill'].includes(signalKey);
-  pennant(c, W[signalKey], x, y, size, bad ? rust : ['caught', 'lift', 'align'].includes(signalKey) ? teal : ink);
-  const text = W.forecast(W.height[d.high], W.direction[1 + Math.sign(d.x - d.from)], W.weight[d.weight]);
-  label(c, text, w*0.046, h*0.041, size, cream, w*0.67, 'left');
-  label(c, W.count(g.index + 1, g.count), w*0.95, h*0.041, size, gold, w*0.21, 'right');
+  pennant(c, flag, x, y, size, bad ? rust : ['caught', 'lift', 'align'].includes(signalKey) ? teal : ink);
+  label(c, forecast, w*0.046, h*0.041, size, cream, w*0.67, 'left');
+  label(c, tag, w*0.95, h*0.041, size, gold, w*0.21, 'right');
   if (!standalone || g.bank || g.copy || d.final && !g.t) {
-    const line = g.copy ? W.helper : g.bank ? W.result(W.pot(g.pot), standalone ? W.risk(g.pot) : W.double(g.pot * 2))
-      : d.final && !g.t ? W.bite : instruction(g);
     c.fillStyle = '#201221ce';
     c.fillRect(0, h*0.92, w, h*0.08);
     label(c, line, w/2, h*0.96, size, cream, w*0.94);

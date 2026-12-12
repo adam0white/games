@@ -20,7 +20,7 @@ export function compare(company, job = moon, n = 1, inherit = {}) {
     inherit,
   });
   for (let t = 0; !sim.done() && t < 19000; t++) sim.step(job.bots.careful(sim));
-  const { seconds, streak, banked, passed } = sim.result();
+  const { seconds, creditedSeconds, streak, banked, passed } = sim.result();
   assert.ok(sim.done() && passed && seconds >= 120 && seconds <= 180);
   const idle = step(structuredClone(company), seconds),
     live = step(structuredClone(company), seconds);
@@ -29,12 +29,13 @@ export function compare(company, job = moon, n = 1, inherit = {}) {
       type: 'production',
       job: job.meta.number,
       seconds,
+      creditedSeconds,
       streak,
       banked,
       openingRate: view(company).perSecond,
     })
   );
-  return (live.lifetime - company.lifetime) / (idle.lifetime - company.lifetime);
+  return (live.lifetime - idle.lifetime) / (idle.lifetime - company.lifetime);
 }
 
 // Keep the exact first-player comparison available after new rigs ship.
@@ -49,7 +50,7 @@ export async function visit(w, h, verbose = false) {
   }
 }
 
-function prior(run) {
+export function prior(run) {
   return Object.fromEntries(
     run.company.jobs
       .filter((j) => j.take)
@@ -59,13 +60,13 @@ function prior(run) {
 
 // For installed jobs drive their public bot against a second, identical
 // simulation. Only normalised pointer commands reach the page.
-export function handFor(save, w, h, event) {
+export function handFor(save, w, h, event, player) {
   const { run, scene } = save,
     job = roster.get(run.job);
   const sim = job.create({ ...scene, inherit: prior(run), checkpoint: scene });
   let held = false;
   return () => {
-    const input = job.bots.careful(sim);
+    const input = (player ?? job.bots.careful)(sim);
     if (held || input.down)
       event(
         !held ? 'down' : input.down ? 'move' : 'up',
@@ -127,7 +128,7 @@ export async function play(w, h, verbose) {
       const total = save.run.company.lifetime - start;
       const burst = save.run.change?.burst ?? 0;
       rewarding = burst > 0;
-      receipts.push(total / (total - burst));
+      receipts.push(burst / (total - burst));
     }
     for (const id of save.run.unlocked)
       if (!times[id]) {
@@ -182,7 +183,7 @@ export async function play(w, h, verbose) {
     }
     if (first && ready('encore')) {
       tap('encore');
-      assert.match(get('rates').textContent, /About .* more shows? for/);
+      assert.match(get('rates').textContent, /About .* more plays? for/);
       return;
     }
     if (auto && !toured && ready('tour')) {
@@ -243,7 +244,7 @@ export async function play(w, h, verbose) {
         if (verdict === W.noBand) {
           tap('retry');
         } else {
-          if (verdict.startsWith('Band')) tricked = true;
+          if (verdict.startsWith('Trick level')) tricked = true;
           tap('go');
         }
         count = 0;
@@ -334,7 +335,7 @@ export async function play(w, h, verbose) {
     'waiting',
     (100 * share).toFixed(2) + '%'
   );
-  const more = ratios.length === 4 && ratios.every((x) => x >= 3);
+  const more = ratios.length === 4 && ratios.every((x) => x >= 5);
   console.log(
     more ? 'PASS' : 'FAIL',
     'careful production / idle at 8, 15, 22, 28 min',
@@ -346,7 +347,7 @@ export async function play(w, h, verbose) {
       comparisons.map((a) => a.map((x) => x.toFixed(2)).join('/')).join(' ')
     );
   console.log('Page hand · completed shows vs idle', receipts.map((x) => x.toFixed(2) + '×').join(' '));
-  assert.ok(pass && more && receipts.length > 0 && receipts.every((x) => x >= 3));
+  assert.ok(pass && more && receipts.length > 0 && receipts.every((x) => x >= 5));
   console.log(schooled && opened ? 'PASS' : 'FAIL', w + '×' + h, times);
   assert.ok(schooled && opened, 'Expected school and opening by 30 minutes');
   assert.equal(mounted.size, companySize() - 1);

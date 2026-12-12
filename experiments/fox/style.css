@@ -807,7 +807,7 @@ header h2 {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-#house[data-scene='encore'] :is(#props, #rigs, #archive) {
+#house[data-scene='encore'] #archive {
   visibility: hidden;
 }
 #house[data-scene='encore'] #story {
@@ -1115,4 +1115,147 @@ main:has(#bank:not([hidden])) #cues #part {
 }
 #stage[data-guest='yes'] ~ #tip {
   font-size: clamp(14px, 2.2vh, 20px);
+}
+
+/* The ribbon under the puppet belongs to the hands above it. */
+#caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#house #details button, #house #auto {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  left: 50%;
+  padding: 2px 4px;
+  text-shadow: none;
+  font: 600 clamp(12px,1.42vw,18px)/1.15 system-ui,sans-serif;
+}
+#house #details button:not(#aside) {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+#house #details button:not(#aside):is(:hover,:focus-visible) {
+  outline: 2px dashed #fff2bb;
+}
+#house #details #aside, #house #auto, #house #archive {
+  top: 58%;
+  width: 30%;
+  max-width: 240px;
+  border-radius: 4px 12px;
+}
+#house #details #aside {
+  width: 35%;
+  color: #bbffe2;
+  background: #143b37;
+  border-color: #ffcf7c;
+  pointer-events: auto;
+}
+#house #details #aside[data-up='yes'] {
+  background: #125a4a;
+  color: #fff1b7;
+}
+#house[data-motion='full'] #aside[data-up='yes'] {
+  animation: teach 0.85s ease-out;
+}
+@keyframes teach {
+  from { transform: translate(-50%,-25%); }
+  50% { transform: translate(-50%,-60%); }
+}
+#house #archive {
+  left: 16%;
+  transform: translate(-50%,-50%);
+}
+#house #auto {
+  position: fixed;
+  left: 84%;
+}
+#house #details #nell {
+  left: 29.2%;
+  top: 42%;
+  width: 8%;
+  height: 19%;
+}
+#house #details :is(#reelLeft,#reelRight) {
+  left: 10.5%;
+  top: 78.5%;
+  width: min(12%,11vh);
+  height: min(12vw,11vh);
+}
+#house #details #reelRight { left: 89.5%; }
+#house #details #tape {
+  top: 78%;
+  width: 66%;
+  height: min(8.4vw, 8vh);
+}
+#house #details :is(#perch,#jaw) {
+  left: 20%;
+  top: 24%;
+  width: 19%;
+  height: 14%;
+}
+#house #details #jaw { left: 80%; }
+#house #props button[data-goal='yes']::after {
+  display: block;
+  opacity: .84;
+  padding-left: 24px;
+  background:
+    radial-gradient(circle at 13px 50%,#34212a 0 3px, transparent 3.5px),
+    conic-gradient(#97ffcf var(--funded),#63504a 0) 7px center/12px 12px no-repeat,
+    linear-gradient(105deg,#503138,#211720);
+  color: #ffebc0;
+}
+#house #play > button:not(#auto) {
+  min-width: 44px;
+  min-height: 66px;
+  padding: 4px 7px;
+  font: 500 clamp(12px,1.2vw,16px)/1.2 system-ui,sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#house #play > button:not(#auto)::first-line {
+  font: bold clamp(15px,1.65vw,21px)/1.35 Georgia,serif;
+}
+#house #play #perform { min-width: 35%; }
+#required, #receipt {
+  color: #114b42;
+  font: 700 clamp(12px,1.22vw,16px)/1.22 system-ui,sans-serif;
+  margin: 5px 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+#required { color: #792318; }
+#headline { flex-wrap: wrap; gap: 3px 9px; }
+#house #shelf button { line-height: 1.08; }
+@media (max-width: 540px) {
+  #house #play { gap: 3px; }
+  #house #play > button:not(#auto) { padding-inline: 1px; font-size: 11px; }
+  #house #play > button:not(#auto)::first-line { font-size: 14px; }
+  #house #play #perform { min-width: 37%; }
+  #house #shelf button { font-size: 13px; padding: 2px; }
+  #house #archive, #house #auto { font-size: 12px; }
+  #card[data-mode='result'] { max-height: 56dvh; }
+  #house #story { font-size: 15px; padding: 3px 6px; }
+  #house #details #nell { left: 29%; width: 13%; }
+  #meter:not([hidden]) ~ #cues[data-beat='yes'] #line { margin-top: 0; }
+}
+@media (max-height: 680px) {
+  #house #details #aside, #house #auto, #house #archive { top: 58%; }
+  #house #shelf { top: 63%; }
+  #house #pupils { top: 71.5%; }
+  #house #details :is(#reelLeft,#reelRight) { top: 78.5%; }
+  #card { max-height: 49dvh; }
+  #kind { letter-spacing: .035em; }
+  #scores span { font-size: 11px; }
+  #receipt { margin-top: 3px; }
+}
+
+#pupils { left: 16.5%; right: 16.5%; }
+@media (max-width: 359px) {
+  #house #details #reelLeft { left: 22px; }
+  #house #details #reelRight { left: calc(100% - 22px); }
+  #house #details #tape { width: calc(100% - 88px); }
+  #pupils { left: 44px; right: 44px; gap: 3px; }
 }

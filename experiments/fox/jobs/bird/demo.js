@@ -9,7 +9,7 @@ import { quality } from '../../take.js';
 import { create, replay, sets, unpack } from './rules.js';
 import { mount } from './view.js';
 import { clamp } from './flight.js';
-import { words as W, prompt } from './text.js';
+import { words as W, captions } from './text.js';
 
 // This isolated preview never reads or rewrites a host run. The real
 // house owns the recording notice, recorder and company-wide save.
@@ -325,7 +325,7 @@ function frame(now) {
   if ($('action').hidden !== hidden) $('action').hidden = hidden;
   const actionText = g.copy ? W.skip : W.bank;
   if ($('action').textContent !== actionText) $('action').textContent = actionText;
-  const line = prompt(g);
+  const line = Object.values(captions(g)).filter(Boolean).join(' · ');
   if ($('spoken').textContent !== line) $('spoken').textContent = line;
   if (g.phase === 'hold' && !('play' in canvas.dataset)) canvas.dataset.play = '';
   else if (g.phase !== 'hold') delete canvas.dataset.play;

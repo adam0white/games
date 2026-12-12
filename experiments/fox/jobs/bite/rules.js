@@ -1,6 +1,6 @@
 import { quality, validate, summary, retime } from '../../take.js';
 import { geometric } from '../../../kit/curve.js';
-import { clamp, round, script, sets, slide, target, falling, HOME, STROKE } from './drops.js';
+import { clamp, round, script, sets, slide, target, falling, HOME, STROKE, linedUp } from './drops.js';
 export { sets };
 export { bots } from './hands.js';
 
@@ -153,7 +153,7 @@ function make(config, copy = false) {
       // Only the guided first paper stops. Waits have no samples and
       // consume no score time. The player can line up for as long as needed.
       if (guide() && (
-        (t === d.release - 1 && (Math.abs(hand.x - d.x) > 0.07 || Math.abs(hand.y - d.y) > 0.08)) ||
+        (t === d.release - 1 && !linedUp(d, hand)) ||
         (t === d.hit - STROKE && hand.y < fromFixed(path[d.hit - d.lead][3]) + 0.006) || t === d.close
       )) {
         wait++;

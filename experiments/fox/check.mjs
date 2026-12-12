@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { act, create, offline, restore, step, view } from './sim.js';
+import { act, create, offline, pay, restore, step, view } from './sim.js';
 import { BEAT, practice, rehearsal } from './econ.js';
 import { relative, run } from './bots.mjs';
 
@@ -105,7 +105,8 @@ test('A production helps one rehearsal only. Even a perfect hand cannot skip tim
   doIt(s, { job: 1, seconds: 135, banked: 34, streak: 10 });
   assert.equal(s.jobs[0].rehearsal.bestStreak, 10);
   assert.equal(s.jobs[0].rehearsal.points, before.jobs[0].rehearsal.points + 34);
-  const gain = (34 * 6 + 288) * view(before).perSecond;
+  const rate = view(before).perSecond;
+  const gain = (135 * (4.45 + (2.65 * 34) / 64 + 1 / (1 + rate)) + 48) * rate;
   close(s.echoes, before.echoes + gain);
   close(s.lifetime, before.lifetime + gain);
   for (const layer of ['encore', 'tour', 'school']) {
@@ -123,8 +124,8 @@ test('Geometric bulk prices, unspent change and gross receipts are distinct', ()
   step(s, 600);
   assert.equal(view(s).shop.wicks.max, 2);
   doIt(s, { type: 'buy', item: 'wicks', count: 'max' });
-  close(s.echoes, 1200 - 300 * 3.4);
-  close(view(s).shop.wicks.price, 300 * 2.4 ** 2);
+  close(s.echoes, 1200 - 300 * 2.5);
+  close(view(s).shop.wicks.price, 300 * 1.5 ** 2);
   assert.equal(s.encore.gross, 1200);
   assert.equal(s.gear.wicks, 2);
   refuse(s, { type: 'encore' });
@@ -134,6 +135,56 @@ test('Geometric bulk prices, unspent change and gross receipts are distinct', ()
   assert.equal(s.applause, 1);
   close(s.tour.gross, 5760);
   assert.equal(s.job, 2);
+});
+
+test('Singles and max agree across the fourth increase and an old save resumes', () => {
+  for (const [item, start, late] of [
+    ['wicks', 300, 2.4],
+    ['cloth', 620, 2.6],
+    ['seats', 1080, 2.8],
+  ]) {
+    const prices = [1, 1.5, 2.25, 3.375, 5.0625, 5.0625 * late].map((k) => k * start);
+    const sum = prices.reduce((a, b) => a + b);
+    const s = moon();
+    step(s, (sum - 1) / view(s).perSecond);
+    assert.equal(view(s).shop[item].max, 5);
+    step(s, 1 / view(s).perSecond);
+    const bulk = restore({ ...saved(s), version: '0.2.0' });
+    assert.equal(bulk.version, '0.3.0');
+    assert.equal(view(bulk).shop[item].max, 6);
+    doIt(bulk, { type: 'buy', item, count: 'max' });
+    for (const price of prices) {
+      close(view(s).shop[item].price, price);
+      doIt(s, { type: 'buy', item });
+    }
+    close(s.echoes, 0);
+    close(bulk.echoes, 0);
+    close(view(s).perSecond, view(bulk).perSecond);
+    close(view(bulk).shop[item].price, start * 5.0625 * late ** 2);
+  }
+});
+
+test('Offers agree with signed work, failed work pays zero and the floor scales with prices', () => {
+  const s = moon();
+  const base = view(s).perSecond;
+  const live = { job: 1, banked: 5, streak: 1, seconds: 180 };
+  const start = pay(s, 'production', 180, 5);
+  assert.ok(start > 2.5 * 180 * base);
+  for (const creditedSeconds of [-1, NaN, Infinity, 181]) refuse(s, { ...live, creditedSeconds });
+  for (const mode of ['take', 'trick']) {
+    const a = { type: 'performance', job: 1, mode, seconds: 20, quality: 0.65 };
+    refuse(s, { ...a, quality: 2 });
+    const before = s.lifetime;
+    doIt(s, { ...a, quality: 0 });
+    close(s.lifetime, before);
+    doIt(s, a);
+    close(s.lifetime - before, pay(s, mode, 20, 0.65));
+  }
+  const before = s.lifetime;
+  doIt(s, live);
+  close(s.lifetime - before, start);
+  doIt(s, { type: 'buy', item: 'wicks' });
+  assert.ok(pay(s, 'production', 180, 5) / view(s).perSecond > start / base);
 });
 
 test('Tour grants 1, 3, 6, 10 bookings and clears applause. School clears lower layers only', () => {

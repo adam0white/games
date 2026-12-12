@@ -3,7 +3,9 @@ export { mountC };
 import * as A from './a.js';
 import * as B from './b.js';
 import * as company from '../../cast/index.js';
-import { clamp, windowAt } from './lesson.js';
+import { timeline } from './marks.js';
+import { words as W } from '../../text.js';
+import { clamp, windowAt, markedSlip, habit, IMPACT } from './lesson.js';
 
 export function mount(canvas, { look = 'a', motion = 'full' } = {}) {
   if (look === 'c') return mountC(canvas, { motion });
@@ -46,4 +48,27 @@ export function thumb(c, { x, y, w, h, lit = false }, g, cast = company) {
   cast.hand(c, hx, hy, r * 1.55, -0.11, lit);
   cast.hand(c, x + w * 0.68, y + h * 0.81, r * 1.12, 0.16, lit);
   c.restore();
+}
+
+// The labels on the cloth also appear in the host's live region.
+export function captions(g) {
+  const { phase, t, current, set, copy } = g;
+  const lines = [];
+  const hold = ['ready', 'hold', 'copy'].includes(phase);
+  if (hold || phase === 'practice' || phase === 'score') lines.push(W.gusts);
+  if (hold && !copy) lines.push(!g.step && t < 360 ? W.watching : W.nell);
+  if ((hold || (phase === 'drop' && t < IMPACT)) && g.step) {
+    const k = hold ? t : (copy ?? current).path.length - 1 + t;
+    if (phase !== 'ready' && k > 0 && k < set.first) lines.push(W.countdown(Math.ceil((set.first - k) / 60)));
+    lines.push(...W.numbers);
+  }
+  if (phase === 'practice' || phase === 'score')
+    lines.push(W.knocks, ...W.numbers, timeline(set, current.path.length - 1).caption);
+  if (phase === 'window' && ['early', 'late'].includes(habit(current))) lines.push(...W.numbers);
+  if (phase === 'handoff' || phase === 'copy') lines.push(W.you, W.nell);
+  if (copy && ['copy', 'drop'].includes(phase) && markedSlip(g)) {
+    const side = Number(current.path[current.peak][3] > 0);
+    lines.push(W.yours[side], W.hers[side]);
+  }
+  return lines;
 }

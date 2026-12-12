@@ -6,6 +6,7 @@ import { drag } from '../kit/drag.js';
 import { playZoom } from '../kit/zoom.js';
 import { keyBoard } from '../kit/keys.js';
 import {
+  VERSION as version,
   create,
   view,
   restore,
@@ -13,7 +14,8 @@ import {
   step,
   act,
   firstStreak,
-  answersPerPoint,
+  prizes,
+  pay,
 } from './sim.js';
 import { quality, validate } from './take.js';
 import { HZ, IMPACT, LIMIT, habit, clamp, echoedAt, skipTo, markedSlip } from './jobs/moon/lesson.js';
@@ -24,7 +26,6 @@ import * as cast from './cast/index.js';
 import { house } from './house.js';
 import { makeSound } from './sound.js';
 import { words as W } from './text.js';
-const version = '0.2.1';
 const looks = { c: 1, a: 1, b: 1 };
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'),
@@ -58,7 +59,7 @@ const click = (id, fn) =>
     }
   });
 const compact = (n) =>
-  n < 1000
+  n < 10000
     ? String(Math.floor(n))
     : new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 const requested = new URLSearchParams(location.search).get('look');
@@ -188,6 +189,7 @@ function recover(raw) {
     a.shows ??= a.n;
     if (!(a.openingRate >= 0 && a.openingRate <= Number.MAX_SAFE_INTEGER && Number.isFinite(a.openingRate)))
       a.openingRate = 0;
+    if (!Number.isFinite(a.waiting) || a.waiting < 0) a.waiting = 0;
     if (a.job > companySize() && state.completed) {
       a.screen = 'house';
       a.job = 1;
@@ -367,8 +369,10 @@ function install() {
   houseMode = mounted === house;
   // A missing job view is local. A lost context disables that look for
   // this visit. Neither failure changes the player's saved preference.
-  activeLook = options.look === failedLook || (options.look === 'c' && !houseMode && !mounted.mountC)
-    ? 'a' : options.look;
+  activeLook =
+    options.look === failedLook || (options.look === 'c' && !houseMode && !mounted.mountC)
+      ? 'a'
+      : options.look;
   show('fallback', activeLook !== options.look);
   canvas.dataset.look = activeLook;
   const config = { ...options, look: activeLook, cast, sound: audio };
@@ -435,16 +439,25 @@ function draw() {
 }
 function paint() {
   if (houseMode) {
-    return renderer.draw(s, ghost.view(), ticks / 60, { ...options, look: activeLook }, moment, age, dragging, {
-      job: ghostJob,
-      thumb: roster.get(ghostJob).thumb,
-      tape: ghostTape,
-      ghostAge,
-      heard,
-      active: h.job,
-      available: companySize(),
-      litRig: highlighted,
-    });
+    return renderer.draw(
+      s,
+      ghost.view(),
+      ticks / 60,
+      { ...options, look: activeLook },
+      moment,
+      age,
+      dragging,
+      {
+        job: ghostJob,
+        thumb: roster.get(ghostJob).thumb,
+        tape: ghostTape,
+        ghostAge,
+        heard,
+        active: h.job,
+        available: companySize(),
+        litRig: highlighted,
+      }
+    );
   }
   return renderer.draw(title ? { ...g, title: true } : g, ticks / 60, slip);
 }
@@ -486,9 +499,21 @@ function progress(v) {
   else if (has('counter') && !has('wick') && v.shop.wicks.max) reveal('wick');
   else if (has('bought') && v.flags.forecast && !has('forecast')) reveal('forecast');
   else if (has('encore') && h.shows > h.encoreSet && v.flags.tricks && !has('trick')) reveal('trick');
-  else if (has('auto') && v.forecasts.tour.canReset && !has('tourChoice')) reveal('tourChoice');
+  else if (
+    has('trick') &&
+    v.forecasts.tour.canReset &&
+    !has('tourChoice') &&
+    (has('auto') || (h.triedTrick && !has('stars')) || h.shows > h.encoreSet + 1)
+  )
+    reveal('tourChoice');
   else if (has('tour') && h.shows > h.firstTourSet && !has('orders')) reveal('orders');
-  else if (has('order') && v.forecasts.school.canReset && !has('class')) reveal('class');
+  else if (
+    has('orders') &&
+    v.forecasts.school.canReset &&
+    !has('class') &&
+    (has('order') || (!s.auto.encore && s.stars < v.licenses.encore))
+  )
+    reveal('class');
   else if (has('school') && h.assignments.some(Boolean) && !has('lamp')) reveal('lamp');
 }
 function message(v) {
@@ -499,21 +524,31 @@ function message(v) {
   if (moment === 'order') return W.ordered;
   if (moment === 'learned') return W.tale[current().meta.id] ?? W.lessonDone;
   if (moment === 'buy') return W.purchase(W.effect[bought], v.perSecond.toFixed(1));
+  if (moment === 'look') {
+    if (props.includes(highlighted))
+      return highlighted !== 'wicks' && !has('bought')
+        ? W.blocked
+        : W.need(compact(Math.max(0, Math.ceil(v.shop[highlighted].price - s.echoes))));
+    if (highlighted === 'reels') return W.saveMore;
+    if (highlighted === 'nell') return W.onStage;
+    if (highlighted === 'perch') return W.shelfHint;
+    if (highlighted === 'jaw') return W.jawHint;
+    return W.rigChosen(W.rig[highlighted]);
+  }
   if (moment === 'rig') return W.dark[highlighted] ?? W.noFunds;
 
   if (moment === 'needStars') return W.moreStars(gain);
   if (s.job > s.completed && s.completed < companySize()) return W.chooseJob(W.rig[list[s.completed]]);
   if (has('school'))
     return !h.assignments.every(Boolean) ? W.placed : !has('opening') ? W.openingHelp : W.venue[s.venue];
-  if (has('class')) return W.readySchool;
-  if (has('orders') && !has('order')) return W.learnOrder;
-  if (has('tour')) return W.nextShow;
-  if (has('tourChoice')) return W.readyTour;
+  if (has('orders') && !has('order') && (s.auto.encore || s.stars >= v.licenses.encore)) return W.learnOrder;
+  if (has('tour')) return v.forecasts.school.canReset ? W.readySchool : W.earnSchool;
+  if (has('tourChoice') || v.forecasts.tour.canReset) return W.readyTour;
   if (has('stars') && !has('auto')) return W.automate;
   if (has('trick') && !has('stars')) return W.backstage;
   if (has('encore')) return W.nextShow;
-  if (has('forecast')) return W.encoreHelp;
-  if (has('bought')) return W.bankHelp;
+  if (has('forecast') || v.forecasts.encore.canReset) return W.encoreHelp;
+  if (has('bought')) return W.untilBow;
   return has('counter') ? W.counting : W.first;
 }
 function currentForecast(v, id) {
@@ -531,8 +566,23 @@ function ticket(v) {
   const f = currentForecast(v, selected),
     r = v.jobs[h.job - 1].rehearsal;
   const order = s.orders[selected === 'open' ? 'open' + h.job : selected];
+  const cost = s.auto[selected] ? 0 : (v.licenses[selected] ?? 0);
   const available = has('orders') && (selected !== 'school' || s.schools > 0);
-  hud('quote', W.quote(W[selected], f.now.gain, W.prizes[selected]));
+  hud('quote', f.now.gain ? W.quote(W[selected], f.now.gain, W.prizes[selected]) : W[selected]);
+  const need = Math.ceil(f.next.amount - f.now.amount);
+  hud(
+    'required',
+    f.canReset
+      ? ''
+      : !f.ready
+        ? selected === 'tour' && !s.applause
+          ? W.needBow
+          : selected === 'school' && !s.bookings
+            ? W.needBooking
+            : W.needJob
+        : W.goal(compact(need), W.currency[Number(selected === 'open')])
+  );
+  show('required', !f.canReset);
   const rate = (x) => (x === null ? W.none : (60 * x).toFixed(1));
   const detail =
     selected === 'open'
@@ -541,7 +591,8 @@ function ticket(v) {
   // Quote a repeat of the last show at today's rate. Never include
   // the once-only applause for the first three windows in the estimate.
   const lastShow = role().lastShow;
-  const yieldPerShow = lastShow && v.perSecond * (lastShow.seconds + answersPerPoint * lastShow.points);
+  const yieldPerShow =
+    lastShow && v.perSecond * lastShow.seconds + pay(s, 'production', lastShow.seconds, lastShow.points);
   const estimate =
     selected === 'encore' && Number.isFinite(yieldPerShow) && yieldPerShow > 0
       ? '\n' + W.moreShows(Math.ceil((f.next.amount - s.encore.gross) / yieldPerShow), f.next.gain)
@@ -556,12 +607,15 @@ function ticket(v) {
           ? W.orderPeak
           : W.orderAt(order.value)
         : available
-          ? W.writeOrder
+          ? cost
+            ? W.costOrder(cost)
+            : W.writeOrder
           : W.waitOrder)
   );
   for (const name of ['now', 'next', 'peak']) {
     const p = f[name];
-    hud(name, W.forecast(W.when[name], p.gain, p.seconds));
+    show(name, available && !!p.gain);
+    hud(name, W.forecast(W.when[name], p.gain, p.seconds, W.prizes[selected]));
     $(name).disabled = !available || !p.gain;
   }
   const tour = selected === 'tour';
@@ -574,6 +628,47 @@ function ticket(v) {
   hud('reset', selected === 'school' ? W.teachClass : selected === 'open' ? W.opening : W.bow);
   show('stop', order);
   hud('stop', W.cancelOrder);
+}
+// A full route at an ordinary score. Use this player's last paid route once known.
+function offers(v, job) {
+  const book = role(),
+    last = book.lastShow;
+  const spec = current().sets(s.seed, book.n + 1, s.venue) ?? {};
+  const windows = spec.passages ?? 5;
+  const seconds = h.job === 1 ? windows * 28 : h.job === 2 ? (spec.flights ?? 24) * 7 : 135;
+  const weight =
+    Number.isFinite(last?.points) && Number.isFinite(last?.seconds) && last.seconds >= 120
+      ? (last.points * seconds) / last.seconds
+      : [8, 40, 36][h.job - 1];
+  const playTime = h.job === 1 ? seconds + 6 * windows : seconds;
+  for (const [id, label, mode, duration] of [
+    ['perform', h.job === 1 ? W.perform : W.playJob(W.rig[job]), 'production', playTime],
+    ['retake', W.retake, 'take', [29, 150, 150][h.job - 1]],
+    ['trick', W.trick, 'trick', [21, 6, 16][h.job - 1]],
+  ]) {
+    const bonus = mode === 'production' ? pay(s, mode, seconds, weight) : pay(s, mode, duration, 0.65);
+    const best = Math.floor(book.best[mode]);
+    const waiting = W.duration(Math.round(bonus / v.perSecond));
+    const band = s.bands[h.job - 1];
+    const stars = mode === 'trick' && band < prizes.length - 1 ? prizes[band + 1] - prizes[band] : 0;
+    const history =
+      mode === 'production'
+        ? best
+          ? W.bestPoints(best)
+          : W.earnPoints
+        : stars
+          ? W.newTrick(stars)
+          : W.best(best);
+    const text = W.action(
+      label,
+      W.duration(duration),
+      compact(bonus),
+      history,
+      stage.clientWidth >= 820 ? waiting : ''
+    );
+    hud(id, text);
+    $(id).setAttribute('aria-label', stage.clientWidth >= 820 ? text : W.offer(text, waiting));
+  }
 }
 function displayHouse(v = view(s)) {
   updateMeter(v);
@@ -593,15 +688,33 @@ function displayHouse(v = view(s)) {
   );
   $('house').dataset.motion = options.motion;
   const job = current().meta.id;
+  const factor = (2 ** jobState().take.quality).toFixed(2);
+  const previous = role().previous;
+  const improved = previous?.to === factor && Number(previous.from) < Number(factor);
   hud(
     'aside',
     candidate
-      ? ''
-      : W.quality(Math.round(jobState().take.quality * 100), (2 ** jobState().take.quality).toFixed(2))
+      ? W.previewRate(factor, (2 ** candidate.quality).toFixed(2))
+      : improved
+        ? W.newRate(previous.from, factor)
+        : W.takeRate(W.rig[job], factor)
   );
-  hud('perform', h.job === 1 ? W.perform : W.playJob(W.rig[job]));
-  hud('archive', h.job === 1 ? W.archive : W.rig[job] + ' · ' + W.latest);
-  hud('trick', h.job === 1 ? W.trick : W.trickShort);
+  $('aside').dataset.up = improved && !candidate ? 'yes' : '';
+  hud('archive', W.archive);
+  show('details', !selected);
+  show('tape', !s.apprentices);
+  show('perch', !s.encores && !candidate);
+  show('jaw', !s.tours && !candidate);
+  for (const [id, text] of Object.entries({
+    nell: W.nell,
+    perch: W.shelfHint,
+    jaw: W.jawHint,
+    reelLeft: W.reels,
+    reelRight: W.reels,
+    tape: W.reels,
+  }))
+    $(id).setAttribute('aria-label', text);
+  offers(v, job);
   show('rigs', !candidate && !selected && s.encores > 0);
   for (const [i, id] of list.entries()) {
     const el = $(id);
@@ -611,11 +724,13 @@ function displayHouse(v = view(s)) {
     el.setAttribute('aria-label', live && i === s.completed ? W.firstJob(W.rig[id]) : W.rig[id]);
     hud(id, W.rig[id]);
   }
+  const goal = props.filter((key) => !v.shop[key].max).sort((a, b) => v.shop[a].price - v.shop[b].price)[0];
   for (const item of props) {
     const el = $(item),
       offer = v.shop[item];
-    show(item, item === 'wicks' ? has('wick') : has('bought'));
-    const ready = !el.hidden && !!offer.max;
+    const ready = (item === 'wicks' || has('bought')) && !!offer.max;
+    el.dataset.goal = item === goal ? 'yes' : '';
+    el.style.setProperty?.('--funded', 360 * Math.min(1, s.echoes / offer.price) + 'deg');
     if (ready && el.dataset.ready !== 'yes') {
       heard[item] = ticks / 60;
       audio.prop(item);
@@ -628,7 +743,9 @@ function displayHouse(v = view(s)) {
   }
   for (const [i, id] of resets.entries()) {
     const f = currentForecast(v, id);
-    show(id, has(['forecast', 'tourChoice', 'class', 'lamp'][i]));
+    // Automation has a tutorial, never a veto over an earned promotion.
+    const earned = f.canReset && id !== 'open';
+    show(id, earned || has(['forecast', 'tourChoice', 'class', 'lamp'][i]));
     hud(id, f.canReset ? W.withGain(W[id], f.now.gain) : W[id]);
     $(id).dataset.ready = f.canReset ? 'yes' : '';
   }
@@ -670,7 +787,7 @@ for (const [i, id] of list.entries())
       h.job = i + 1;
       if (i === s.completed) return play('learn');
       playGhost();
-      cue('');
+      cue('look');
     }
     displayHouse();
     checkpoint();
@@ -683,10 +800,32 @@ function audition() {
   audio.paper();
   displayHouse();
 }
+function touchProp(key) {
+  highlighted = key;
+  heard[key] = ticks / 60;
+  audio.paper();
+  cue('look');
+  displayHouse();
+}
+for (const id of ['nell', 'reelLeft', 'reelRight', 'tape', 'aside', 'perch', 'jaw'])
+  click(id, () => {
+    if (h.screen !== 'house' || selected) return;
+    if (id.startsWith('reel') || id === 'tape') {
+      heard.reels = ticks / 60;
+      if (jobState().takes.length > 1) return audition();
+      return touchProp('reels');
+    }
+    if (id === 'aside' || id === 'nell') playGhost();
+    touchProp(id === 'aside' ? 'nell' : id);
+  });
 click('archive', audition);
 click('prior', audition);
 function stopPreview(assign) {
-  if (assign) decision({ type: 'assign', job: h.job, id: preview });
+  if (assign) {
+    const before = (2 ** jobState().take.quality).toFixed(2);
+    decision({ type: 'assign', job: h.job, id: preview });
+    role().previous = { from: before, to: (2 ** jobState().take.quality).toFixed(2) };
+  }
   preview = null;
   playGhost();
   displayHouse();
@@ -704,7 +843,8 @@ click('close', () => choose(''));
 for (const item of props)
   click(item, () => {
     if (selected) return;
-    highlighted = highlighted === item ? '' : item;
+    if ($(item).dataset.ready !== 'yes') return touchProp(item);
+    heard[item] = ticks / 60;
     if (decision({ type: 'buy', item })) {
       bought = item;
       highlighted = '';
@@ -717,6 +857,10 @@ for (const item of props)
 click('auto', () => {
   if (!s.auto.wicks) {
     if (decision({ type: 'license', item: 'wicks' })) reveal('auto');
+    else {
+      gain = view(s).licenses.wicks - s.stars;
+      cue('needStars');
+    }
   } else decision({ type: 'buyer', item: 'wicks', enabled: s.paused.wicks === true });
   displayHouse();
   checkpoint();
@@ -752,10 +896,12 @@ function reset(venue) {
     reveal('encore');
   }
   if (selected === 'tour' && !has('tour')) {
+    reveal('tourChoice');
     h.firstTourSet = h.shows;
     reveal('tour');
   }
   if (selected === 'school') {
+    reveal('class');
     reveal('school');
     pupils();
     h.teaching = true;
@@ -910,9 +1056,9 @@ function prompts() {
     const bank = !!g.bank && h.mode === 'production' && h.screen === 'play';
     show('bank', bank);
     if (bank) hud('bank', W.bankNow);
-    const guide = W.guide[current().meta.id];
-    show('tip', !!guide && !bank);
-    if (guide) hud('tip', guide);
+    const captions = current().captions?.(g);
+    show('tip', false);
+    hud('caption', captions ? W.caption(Object.values(captions)) : W.rig[current().meta.id]);
     return;
   }
   const phase = g.phase,
@@ -963,7 +1109,7 @@ function prompts() {
     line = t >= echoedAt(g) ? W.reply : '';
     if (t > echoedAt(g) + 33) tip = W.inside;
   } else if (phase === 'window') {
-    line = learned(g.current, g.copy);
+    line = W.copyCause;
     label = '';
   }
   $('cues').hidden = !playing && !['handoff', 'copy', 'drop', 'echo', 'window'].includes(phase);
@@ -994,6 +1140,7 @@ function prompts() {
   hud('part', label);
   hud('line', line);
   hud('tip', tip);
+  hud('caption', W.caption([line, tip, label, ...current().captions(g)]));
 }
 function canSkip() {
   return skipTo(g) > g.t && (g.t < g.set.first - HZ || g.t > g.set.third + HZ);
@@ -1035,7 +1182,7 @@ function resultCard() {
   hud(
     'factor',
     prod
-      ? W.pointsEarned(Math.floor(h.change?.points ?? result.banked)) +
+      ? (h.job === 1 ? W.heldPoints : W.pointsEarned)(Math.floor(h.change?.points ?? result.banked)) +
           (h.replaced ? ' · ' + W.learnedTake : '')
       : trick
         ? h.earned
@@ -1062,16 +1209,35 @@ function resultCard() {
   const weakest = Object.keys(parts).reduce((low, k) => (parts[k] < parts[low] ? k : low));
   hud(
     'advice',
-    h.job === 1 ? (prod ? W.productionHelp[weakest] : W.bandTip) : (W.tips[id]?.[result.tip] ?? W.jobTip[id])
+    h.job === 1
+      ? prod
+        ? !hits
+          ? W.noHit
+          : !result.banked
+            ? W.noPath
+            : W.productionHelp[weakest]
+        : W.bandTip
+      : (W.tips[id]?.[result.tip] ?? W.jobTip[id])
   );
   hud('go', learn ? W.tryTake : W.goHome);
 }
 function showChange() {
   const change = h.change;
-  const visible = !$('card').hidden && !!change && ['production', 'take'].includes(h.mode);
+  const visible = !$('card').hidden && !!change && ['production', 'take', 'trick'].includes(h.mode);
+  show('receipt', visible && Number.isFinite(change.waiting));
+  if (visible && Number.isFinite(change.waiting)) {
+    hud('receipt', !change.before ? W.firstCopy : W.receipt(compact(change.burst), compact(change.waiting)));
+  }
   show('change', visible);
   if (!visible) return;
-  hud('change', W.change(change.before.toFixed(2), change.after.toFixed(2), change.factor.toFixed(2)));
+  hud(
+    'change',
+    !change.before
+      ? W.takeRate(W.rig[current().meta.id], change.factor.toFixed(2))
+      : change.oldFactor && change.factor > change.oldFactor
+        ? W.newRate(change.oldFactor.toFixed(2), change.factor.toFixed(2))
+        : W.change(change.before.toFixed(2), change.after.toFixed(2), change.factor.toFixed(2))
+  );
   $('change').dataset.motion = options.motion;
 }
 function showScreen() {
@@ -1088,6 +1254,7 @@ function showScreen() {
   show('house', home);
   show('card', report || score);
   showChange();
+  hud('caption', score ? W.caption(current().captions(g)) : '');
   show('returning', !!away && !home);
   if (away && !home) {
     hud('returning', away);
@@ -1131,6 +1298,7 @@ function play(mode, again = false) {
         );
   h.pace = options.pace;
   h.openingRate = mode === 'production' ? view(s).perSecond : 0;
+  h.waiting = 0;
   h.change = null;
   h.replaced = false;
   point = { x: 0.5, y: 0.5 };
@@ -1181,6 +1349,8 @@ function keep(t) {
     !act(s, { type: 'assign', job: h.job, id: j.last.id })
   )
     return false;
+  if (before)
+    book.previous = { from: (2 ** quality(before.parts)).toFixed(2), to: (2 ** j.take.quality).toFixed(2) };
   book.library[j.last.id] = t;
   (book.sets ??= {})[j.last.id] = h.set;
   for (const id of Object.keys(book.library))
@@ -1205,6 +1375,7 @@ function finish() {
     job = h.job,
     book = role(),
     j = jobState();
+  const oldFactor = 2 ** (j.take?.quality ?? 0);
   const before = view(s).perSecond,
     funds = s.lifetime,
     prior = j.rehearsal.points;
@@ -1213,7 +1384,17 @@ function finish() {
   clearGrip();
   const cheers = h.mode === 'production' && firstStreak(s, job, streak, banked);
   if (h.mode === 'production') {
-    if (!act(s, { type: 'production', job, seconds, streak, banked, openingRate: h.openingRate }))
+    if (
+      !act(s, {
+        type: 'production',
+        job,
+        seconds,
+        creditedSeconds: r.creditedSeconds,
+        streak,
+        banked,
+        openingRate: h.openingRate,
+      })
+    )
       throw Error('Invalid production');
     book.n = Math.max(book.n, (h.set ?? g.set.route).n);
     if (banked > 0) {
@@ -1229,6 +1410,7 @@ function finish() {
       job,
       n: book.n,
       seconds,
+      creditedSeconds: r.creditedSeconds ?? seconds,
       work,
       streak,
       banked,
@@ -1243,6 +1425,7 @@ function finish() {
       audio.echo();
     }
   } else if (h.mode === 'trick') {
+    h.triedTrick = true;
     const old = s.stars;
     if (r.band) act(s, { trick: job, band: r.band });
     h.earned = s.stars - old;
@@ -1255,9 +1438,13 @@ function finish() {
     if (job !== 1 && h.replaced) event('promotion', { job, quality: quality(parts) });
   } else if (job !== 1) book.best.learn = Math.max(book.best.learn || 0, numericScore(r));
   if (job !== 1) event('take', { job, mode: h.mode, parts, passed, seconds });
-  if (['production', 'take'].includes(h.mode)) {
+  if (passed && before && ['take', 'trick'].includes(h.mode))
+    act(s, { type: 'performance', mode: h.mode, job, seconds, quality: quality(parts) });
+  if (h.mode !== 'learn') {
     h.change = {
       before,
+      oldFactor,
+      waiting: h.waiting ?? 0,
       after: view(s).perSecond,
       factor: 2 ** (j.take?.quality ?? 0),
       points: j.rehearsal.points - prior,
@@ -1265,6 +1452,14 @@ function finish() {
       burst: s.lifetime - funds,
     };
     if (h.replaced) audio.note(2);
+    event('receipt', {
+      job,
+      mode: h.mode,
+      bonus: h.change.burst,
+      waiting: h.change.waiting,
+      from: oldFactor,
+      to: h.change.factor,
+    });
   }
   if (job !== 1 || ['production', 'trick'].includes(h.mode)) {
     result = r;
@@ -1553,7 +1748,9 @@ function advanceJob() {
   if (sim.done()) return;
   if (pointer === 'key') {
     point.x = clamp(point.x + 0.015 * (+keys.has('ArrowRight') - +keys.has('ArrowLeft')));
-    point.y = clamp(point.y + 0.015 * (+keys.has('ArrowDown') - +keys.has('ArrowUp')));
+    point.y = clamp(
+      point.y + (g.cue === 'down' ? 0.0034 : 0.015) * (+keys.has('ArrowDown') - +keys.has('ArrowUp'))
+    );
   }
   const old = g.phase;
   sim.step({ ...point, down: pointer !== null, key: pendingKey });
@@ -1629,7 +1826,7 @@ function animate() {
     stage.dataset.hold = g.phase;
     prompts();
     checkpoint();
-  } else if (g.t % 3 === 0 || g.set.knocks.includes(g.t)) prompts();
+  } else prompts();
 }
 function tick() {
   ticks++;
@@ -1638,7 +1835,9 @@ function tick() {
     const previous = boundary
       ? [s.encores, s.tours, s.schools, s.jobs[0].rehearsal.openings, ...Object.values(s.gear)]
       : null;
+    const start = s.lifetime;
     step(s, 1 / 60);
+    if (h.screen === 'play' && !blurred && !sheet.open) h.waiting = (h.waiting || 0) + (s.lifetime - start);
     if (boundary) {
       const now = [s.encores, s.tours, s.schools, s.jobs[0].rehearsal.openings];
       for (const [i, tier] of now.entries())

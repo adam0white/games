@@ -1,6 +1,7 @@
 import { create, step, offline, act, view } from './sim.js';
 import { checkJob } from './contract.mjs';
 import { companySize, roster } from './jobs/index.js';
+import { report as novice } from './newcomer.mjs';
 import { visit, play } from './page-bot.mjs';
 import { BEAT } from './econ.js';
 import { pathToFileURL } from 'node:url';
@@ -32,7 +33,7 @@ const goals = {
 };
 
 const gear = ['wicks', 'cloth', 'seats'];
-const learn = [2, 2, 2, 2, 9, 10, 12, 12, 8];
+const learn = [2, 3, 3, 2, 9, 10, 12, 12, 8];
 const take = (job, q) => ({ job, parts: [q, q], style: [0.25, -0.1] });
 function finite(object) {
   if (typeof object === 'number') return Number.isFinite(object);
@@ -141,7 +142,8 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       while (remaining > 0) {
         const next = s.completed + 1;
         const trick = s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b) + 1 : 0;
-        const studyTime = next <= 4 ? 120 : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
+        const studyTime =
+          next <= 4 ? 60 * learn[next - 1] : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
         const learning = next <= s.job && (next <= 4 || rotation++ % 3 === 0);
         const list = s.jobs.filter((j) => j.take && j.job !== omit);
         const live = !learning && !trick && remaining >= 120 && list.length;
@@ -167,6 +169,8 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
               study += duration;
               if (study >= studyTime) {
                 doIt(take(next, q));
+                if (next === 2 || next === 3)
+                  doIt({ type: 'performance', mode: 'take', job: next, seconds: 150, quality: q });
                 doIt({ type: 'reveal', job: next });
                 study = 0;
                 rotation = 0;
@@ -174,6 +178,14 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
               }
             } else if (trick) {
               doIt({ trick, band: 2 });
+              if (trick <= 3)
+                doIt({
+                  type: 'performance',
+                  mode: 'trick',
+                  job: trick,
+                  seconds: [21, 6, 16][trick - 1],
+                  quality: q,
+                });
               mark('stars');
               action = 'trick';
             } else if (live) {
@@ -372,6 +384,7 @@ async function report() {
     await visit(w, h);
   if (companySize() >= 2) {
     console.log('     Installed jobs · 60 Hz');
+    if (companySize() >= 3) await novice();
     await play(1222, 883);
     await play(390, 844);
   }

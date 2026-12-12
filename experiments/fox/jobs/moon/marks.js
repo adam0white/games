@@ -135,10 +135,10 @@ export function knuckles(c) {
   star(c, 15, 109, 20, ivory);
 }
 
-export function count(c, w, h, r, set, frame, reduced) {
+export function count(c, w, h, r, set, frame, reduced, running) {
   const d = Math.max(18, r * 0.65);
   const y = 0.208 * h, beat = set.knocks[1] - set.first;
-  if (frame < set.first) label(c, W.countdown(Math.ceil((set.first - frame) / HZ)), w * 0.48, h * 0.144,
+  if (running && frame > 0 && frame < set.first) label(c, W.countdown(Math.ceil((set.first - frame) / HZ)), w * 0.48, h * 0.144,
     clamp(h * 0.023, 13, 20), ink);
   for (const [i, k] of set.knocks.entries()) {
     const x = w * 0.48 + (i - 1) * 2.66 * d;

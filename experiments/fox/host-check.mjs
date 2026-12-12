@@ -31,12 +31,16 @@ assert.ok(labels(trace(first.frame)).includes(W.watching));
 for (const size of sizes) {
   const p = await begin(size, takeSave);
   const x = size[0] / 2;
+  assert.ok(!p.get('caption').textContent.includes(W.countdown(25)));
   p.event('down', x);
   const ops = trace(p.frame);
   const words = labels(ops);
   for (const word of [W.gusts, ...W.numbers, W.countdown(25)]) assert.ok(words.includes(word), word);
   p.event('move', x + 30);
   assert.ok(Math.abs(moonX(trace(p.frame)) - moonX(ops) - 30) < 0.1);
+  p.frames(60);
+  assert.ok(p.get('caption').textContent.includes(W.countdown(24)));
+  assert.ok(labels(trace(p.frame)).includes(W.countdown(24)));
 }
 console.log('PASS drift, Nell, gust flags, three knock outlines and 1:1 steering at five sizes');
 {
@@ -191,7 +195,11 @@ const save = () => ({ run, at: Date.now() });
   const resume = JSON.parse(JSON.stringify(c)),
     before = resume.lifetime;
   assert.ok(act(resume, show));
-  assert.ok(Math.abs(resume.lifetime - before - 6 * 5 * 1.15 * rate) < 1e-6);
+  assert.ok(
+    Math.abs(
+      resume.lifetime - before - rate * 140 * (4.45 + (2.65 * 5.75) / 35.75 + 300 / (300 + rate * 300))
+    ) < 1e-6
+  );
   assert.equal(resume.jobs[0].rehearsal.bestStreak, 3);
   console.log('PASS first three-window streak pays once · five points vs idle ' + ratio.toFixed(2) + '×');
 }
@@ -241,16 +249,61 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.2.0');
+  assert.equal(after.company.version, '0.3.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
+}
+{
+  const p = await begin(desktop, save());
+  assert.equal(p.get('wicks').dataset.goal, 'yes');
+  assert.ok(!p.get('wicks').dataset.ready);
+  assert.match(p.get('perform').textContent, /3 min.*\n.*echoes.*waiting\nHold still for points/);
+  assert.match(p.get('retake').textContent, /29 s.*\n.*echoes/);
+  for (const [id, expected] of [
+    ['nell', W.onStage],
+    ['reelLeft', W.saveMore],
+    ['reelRight', W.saveMore],
+    ['tape', W.saveMore],
+    ['perch', W.shelfHint],
+    ['jaw', W.jawHint],
+  ]) {
+    p.click(id);
+    assert.equal(p.get('story').textContent, expected);
+  }
+  const old = structuredClone(save());
+  old.run.unlocked.push('forecast');
+  step(old.run.company, 800);
+  const q = await begin(desktop, old);
+  assert.match(q.get('meter').textContent, /^1[0-9]{3} echoes/);
+  q.click('encore');
+  assert.ok(q.get('reset').disabled && !q.get('required').hidden);
+  assert.match(q.get('required').textContent, /[0-9]+ more echoes/);
+  console.log('PASS dim goal, prop responses, quotes, exact count and reason for disabled bow');
+}
+{
+  const s = moon.create({ mode: 'production' });
+  for (let i = 0; i < 19000 && !s.done(); i++)
+    s.step(s.view().work ? moon.bots.still(s) : moon.bots.careful(s));
+  assert.ok(s.done());
+  assert.equal(s.result().hits, 1);
+  assert.equal(s.result().creditedSeconds, 0);
+  assert.equal(s.result().banked, 0);
+  const played = moon.create({ mode: 'production' });
+  while (played.view().index < 2) played.step(moon.bots.careful(played));
+  const c = structuredClone(played.checkpoint());
+  const restored = moon.create({ ...c, checkpoint: c });
+  for (const trial of [played, restored]) while (!trial.done()) trial.step(moon.bots.careful(trial));
+  assert.deepEqual(restored.result(), played.result());
+  assert.equal(played.result().creditedSeconds, 140);
+  assert.throws(() => moon.create({ ...c, checkpoint: { ...c, credited: c.ticks + 1 } }));
+  console.log('PASS a single hit then holding still earns zero, completed crossings survive reload');
 }
 step(company, 200);
 {
   const p = await begin(desktop, save());
   assert.equal(p.get('wicks').dataset.ready, 'yes');
   assert.ok(p.get('wicks').dataset.caption.includes('300'));
-  assert.match(p.get('aside').textContent, /Quality .*×/);
+  assert.match(p.get('aside').textContent, /Moon ×[0-9.]+ echoes/);
   const before = view(p.state().run.company).perSecond;
   p.click('wicks');
   assert.ok(view(p.state().run.company).perSecond > before);
@@ -259,7 +312,7 @@ step(company, 200);
   assert.equal(p.get('seats').dataset.selected, 'yes');
   assert.equal(p.get('seats').dataset.ready, '');
   assert.equal(p.state().run.company.gear.seats, 0);
-  assert.ok(p.get('seats').dataset.caption.includes('1.1K'));
+  assert.ok(p.get('seats').dataset.caption.includes('1080'));
   assert.ok(['wicks', 'cloth', 'seats'].every((id) => !p.get(id).textContent));
   console.log('PASS candle, price tags, purchase effect, selected bench and quality multiplier');
 }
@@ -347,8 +400,8 @@ try {
   roster.delete(2);
   const p = await begin(desktop, save());
   p.click('encore');
-  assert.match(p.get('now').textContent, /Now \+1/);
-  assert.match(p.get('next').textContent, /Next \+2/);
+  assert.match(p.get('now').textContent, /Now\n\+1 applause/);
+  assert.match(p.get('next').textContent, /Next reward\n\+2 applause/);
   assert.ok(p.get('rates').textContent.includes(W.terms.encore));
   p.click('reset');
   assert.equal(p.get('house').dataset.scene, 'encore');
@@ -399,6 +452,8 @@ try {
   assert.ok(count(burst, 'ellipse') > count(trace(r.frame), 'ellipse'));
   const u = await begin(desktop, paid);
   assert.equal(u.state().run.company.jobs[1].rehearsal.points, 100);
+  assert.equal(u.get('receipt').textContent, r.get('receipt').textContent);
+  assert.match(u.get('receipt').textContent, /extra echoes .* Waiting alone/);
   assert.ok(u.state().run.company.lifetime - paid.run.company.lifetime < paid.run.change.burst);
   u.click('go');
   u.click('trick');

@@ -27,7 +27,7 @@ export function player(
 }
 // Delay actual observations, including during a frozen teaching cue.
 // A second reaction is needed to grip the rod again after every lift.
-function follower(lag, noise, anticipate = 0) {
+export function follower(lag, noise, anticipate = 0) {
   const hands = new WeakMap();
   return (sim) => {
     const g = sim.view();

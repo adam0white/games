@@ -4,7 +4,7 @@ import { environment, trace } from '../../harness.mjs';
 import { bots, create, replay, sets, unpack } from './rules.js';
 import { report, run } from './bots.mjs';
 import { mount } from './view.js';
-import { signal, instruction } from './text.js';
+import { signal, instruction, words as W, captions } from './text.js';
 import { clamp, falling } from './drops.js';
 
 const clone = object => JSON.parse(JSON.stringify(object));
@@ -37,6 +37,10 @@ assert.ok(report());
   until(s, g => g.wait, () => ({ x: 0.8, y: 0.5, down: true }));
   assert.equal(s.view().t, d.release - 1);
   wait(s, { x: 0.8, y: 0.5, down: true });
+  // This was inside the painted ring and outside the actual start gate.
+  wait(s, { x: d.x + .075, y: d.y, down: true }, 411);
+  assert.equal(signal(s.view()), 'aim');
+  assert.equal(captions(s.view()).line, W.teach.left);
   s.step(grip);
   until(s, g => g.wait, () => grip);
   assert.equal(signal(s.view()), 'down');

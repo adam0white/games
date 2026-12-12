@@ -24,9 +24,10 @@
         <span id="version"></span>
         <div id="notice"></div>
       </section>
+      <div id="caption" role="status" aria-live="polite" aria-atomic="true"></div>
       <section id="cues" hidden>
         <small id="part"></small>
-        <h2 id="line" aria-live="polite"></h2>
+        <h2 id="line"></h2>
       </section>
       <div id="tip" hidden></div>
       <button id="skip" hidden></button>
@@ -43,6 +44,12 @@
           <button id="moon" hidden></button><button id="bird" hidden></button
           ><button id="bite" hidden></button>
         </div>
+        <div id="details">
+          <button id="nell"></button>
+          <button id="reelLeft"></button><button id="tape"></button><button id="reelRight"></button>
+          <button id="perch"></button><button id="jaw"></button>
+          <button id="aside"></button>
+        </div>
         <button id="archive" hidden></button>
         <div id="audition" hidden>
           <button id="prior"></button><button id="assign"></button><button id="cancel"></button>
@@ -55,6 +62,7 @@
         <div id="ticket" hidden>
           <button id="close"></button>
           <h2 id="quote"></h2>
+          <p id="required"></p>
           <div id="rates"></div>
           <div id="orders">
             <button id="now"></button><button id="next"></button><button id="peak"></button>
@@ -65,7 +73,6 @@
           </div>
         </div>
         <div id="foot">
-          <div id="aside"></div>
           <div id="play">
             <button id="retake"></button><button id="perform" class="primary"></button>
             <button id="trick"></button><button id="auto"></button>
@@ -81,6 +88,7 @@
         <p id="factor"></p>
         <div id="scores"></div>
         <p id="advice"></p>
+        <p id="receipt" role="status" hidden></p>
         <nav>
           <button id="retry"></button>
           <button id="go" class="primary"></button>

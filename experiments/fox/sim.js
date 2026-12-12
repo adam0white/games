@@ -15,20 +15,20 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
   seats: { base: 1080, ratio: 2.8, power: 1 },
 };
 const items = Object.keys(gear);
+export const prizes = [0, 3, 6, 10];
 const licenses = { wicks: 2, cloth: 2, seats: 2, encore: 4, tour: 5 };
 const layers = ['encore', 'tour', 'school'];
 export const venues = ['loft', 'square'];
 const limits = [5760, 26000, 68000];
 // A first run can have only a few points. Recognise the first
 // sustained sequence once, even across opening nights and reloads.
-export const answersPerPoint = 6;
 export function firstStreak(s, job, streak, banked) {
   return job === 1 && banked > 0 && streak >= 3 && s.jobs[0].rehearsal.bestStreak < 3;
 }
@@ -94,12 +94,15 @@ export function create(seed = 1, solo = false) {
   };
 }
 
+function effective(level) {
+  return Math.min(early, level) + Math.max(0, level - early) * 0.4;
+}
 function factors(s) {
   let equipment = 1,
     quality = 0,
     records = 1;
   for (const item of items) {
-    equipment += gear[item].power * (s.gear[item] + s.lasting[item]) * (1 + 0.28 * s.places[item]);
+    equipment += gear[item].power * (effective(s.gear[item]) + s.lasting[item]) * (1 + 0.28 * s.places[item]);
   }
   for (const j of s.jobs) {
     if (!j.take) break;
@@ -130,12 +133,33 @@ function audience(s) {
 const priceVariation = (s) => cost(1e6, 4, s.variations);
 const priceLasting = (s, item) => 2 + 2 * s.lasting[item];
 
+// First four increases are small. Split bulk orders at that same
+// boundary so clicks, max buys and automatic purchases cost the same.
+const early = 4;
+function bill(item, level, count) {
+  const { base, ratio } = gear[item];
+  const cheap = Math.min(count, Math.max(0, early - level));
+  return (
+    bulkCost(base, 1.5, level, cheap) +
+    bulkCost(cost(base, 1.5, early), ratio, Math.max(0, level - early), count - cheap)
+  );
+}
+function affordable(s, item) {
+  const level = s.gear[item],
+    wallet = budget(s.echoes);
+  const { base, ratio } = gear[item];
+  const cheap = Math.min(Math.max(0, early - level), maxBuy(base, 1.5, level, wallet));
+  if (level + cheap < early) return cheap;
+  return (
+    cheap +
+    maxBuy(cost(base, 1.5, early), ratio, Math.max(0, level - early), wallet - bill(item, level, cheap))
+  );
+}
 function buy(s, item, count) {
   if (!items.includes(item)) return false;
-  const { base, ratio } = gear[item];
-  const n = count === 'max' ? maxBuy(base, ratio, s.gear[item], budget(s.echoes)) : count;
+  const n = count === 'max' ? affordable(s, item) : count;
   if (!Number.isSafeInteger(n) || n < 1) return false;
-  const price = bulkCost(base, ratio, s.gear[item], n);
+  const price = bill(item, s.gear[item], n);
   if (budget(s.echoes) < price) return false;
   s.echoes = Math.max(0, s.echoes - price);
   s.gear[item] += n;
@@ -417,6 +441,18 @@ function spend(s, item) {
   return true;
 }
 
+// Price the work, never a menu, a pause, a slow release or time away.
+// Use the same quote for the prop and the receipt. The cheapest upgrade
+// contributes at most one more second of income per scored second.
+export function pay(s, mode, seconds, value, openingRate = 0, cheers = false) {
+  if (!(value > 0) || !validSeconds(seconds)) return 0;
+  const speed = Math.max(openingRate, rate(s));
+  const price = Math.min(...items.map((key) => bill(key, s.gear[key], 1)));
+  if (mode !== 'production') return speed * seconds * (2 + 2 * value);
+  const multiple = 4.45 + 2.65 * share(value, 30) + share(price, speed * 300);
+  return speed * (Math.min(300, seconds) * multiple + (cheers ? 48 : 0));
+}
+
 // Invalid actions return false and leave the previous show intact.
 // The hand game supplies score parts. It must give a missed requirement zero.
 export function act(s, a) {
@@ -437,10 +473,21 @@ export function act(s, a) {
       if (!isJob(job) || job !== s.reveals[0]) return false;
       s.seen = s.reveals.shift();
       return true;
+    case 'performance': {
+      if (!j?.take || !unit(a.quality) || !validSeconds(a.seconds) || !['take', 'trick'].includes(a.mode))
+        return false;
+      receive(
+        s,
+        pay(s, a.mode, Math.min(a.seconds, a.mode === 'trick' ? 24 : job === 1 ? 29 : 180), a.quality)
+      );
+      return true;
+    }
     case 'production': {
       if (
         !j?.take ||
         !validSeconds(a.seconds) ||
+        (a.creditedSeconds !== undefined &&
+          (!Number.isFinite(a.creditedSeconds) || a.creditedSeconds < 0 || a.creditedSeconds > a.seconds)) ||
         (a.openingRate !== undefined &&
           (!Number.isFinite(a.openingRate) ||
             a.openingRate < 0 ||
@@ -458,12 +505,8 @@ export function act(s, a) {
       // its pot, so pay for the number of doublings, not the pot's face value.
       const units = job === 2 ? 2 * a.banked : job === 3 ? 4 * Math.log2(Math.max(1, a.banked)) : a.banked;
       const points = units * (1 + 0.15 * r.level) * (1 + 0.1 * classes);
-      // Each point of new rehearsal work earns six answers at the
-      // theatre's strength. No clock, stock, buyer or other rehearsal moves.
-      // Automatic bows may clear gear mid-show. Keep the audience
-      // already in their seats, and include later arrivals.
-      const cheers = firstStreak(s, job, a.streak, a.banked) ? 288 : 0;
-      receive(s, (answersPerPoint * points + cheers) * Math.max(a.openingRate ?? 0, rate(s)));
+      const cheers = firstStreak(s, job, a.streak, a.banked);
+      receive(s, pay(s, type, a.creditedSeconds ?? a.seconds, points, a.openingRate, cheers));
       r.points += points;
       r.level = milestones.filter((x) => r.points >= x).length;
       r.you.beats += a.seconds / BEAT;
@@ -510,7 +553,6 @@ export function act(s, a) {
       )
         return false;
       const old = s.bands[trick - 1];
-      const prizes = [0, 3, 6, 10];
       if (band <= old) return false;
       s.stars += prizes[band] - prizes[old];
       s.bands[trick - 1] = band;
@@ -551,12 +593,11 @@ export function view(s) {
   const forecasts = Object.fromEntries(layers.map((t) => [t, forecast(s, t, perSecond)]));
   const shop = {};
   for (const key of items) {
-    const { base, ratio } = gear[key];
     shop[key] = {
-      price: cost(base, ratio, s.gear[key]),
-      max: maxBuy(base, ratio, s.gear[key], budget(s.echoes)),
+      price: bill(key, s.gear[key], 1),
+      max: affordable(s, key),
       lasting: priceLasting(s, key),
-      power: gear[key].power * (1 + 0.28 * s.places[key]),
+      power: gear[key].power * (1 + 0.28 * s.places[key]) * (s.gear[key] < early ? 1 : 0.4),
     };
   }
   const flags = {
@@ -623,7 +664,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||

@@ -1,7 +1,8 @@
 import { litBird, moonRig } from './c.js';
 import * as cast from '../../cast/index.js';
 import { clamp, mix, gates } from './flight.js';
-import { words as W, prompt } from './text.js';
+export { captions } from './text.js';
+import { captions } from './text.js';
 
 const ink = '#291522',
   gold = '#ffca70',
@@ -157,13 +158,12 @@ function puppet(c, x, y, r, g, p, lit, actors) {
   c.restore();
 }
 
-function hand(c, x, y, r, lit, g, rig) {
+function hand(c, x, y, r, lit, g, rig, feedback) {
   if (!rig) cast.rod(c, x, y, x, y - 2.7 * r, r);
   if (!rig) cast.hand(c, x, y - 0.88 * r, (g.copy ? 0.76 : 0.96) * r, g.copy ? -1.76 : -1.32, lit);
   oval(c, x, y, r * 0.24, r * 0.24, ink);
   star(c, x, y, r * 0.21, gold);
-  const recent = g.feedback && g.tickCount - g.feedback.tick < 61;
-  if (recent) {
+  if (feedback) {
     const word = g.feedback.word;
     const toward = g.rod > 0.5 ? -1 : 1;
     const size = clamp(r * 0.53, 13, 20);
@@ -172,7 +172,7 @@ function hand(c, x, y, r, lit, g, rig) {
     const success = ['soft', 'beat', 'burst'].includes(word);
     c.fillStyle = success ? teal : coral;
     c.fillRect(u - 3.42 * size, v - size * 0.77, 6.84 * size, size * 1.54);
-    label(c, W[word], u, v, size, cream, 6.5 * size);
+    label(c, feedback, u, v, size, cream, 6.5 * size);
   }
 }
 
@@ -181,7 +181,9 @@ function guideMarks(c, g, X, rail, r) {
     next = X(g.ahead),
     size = Math.max(11, r * 0.41);
   const d = next - x,
-    good = Math.abs(g.rod - g.lead) < 0.043;
+    cursor = g.wait ? (g.preview ?? g.rod) : g.rod,
+    good = Math.abs(cursor - g.lead) < 0.043;
+  if (g.wait && g.preview !== null) star(c, X(cursor), rail, size * 0.85, gold);
   const color = good ? teal : coral;
   if (Math.abs(d) > size * 0.6) {
     const dir = Math.sign(d);
@@ -199,6 +201,45 @@ function guideMarks(c, g, X, rail, r) {
     line(c, u, rail - size * 0.52, u, rail + size * 0.52, teal, 3);
     star(c, X(g.f.to + g.keep), rail + size * 1.6, 0.52 * size, coral);
   }
+}
+
+// Normalized distance becomes an ellipse in screen pixels. A saved
+// miss keeps both positions from the same instant, even after rewind.
+function birdTarget(c, g, w, h, r, measure) {
+  const { f, t, limits, mark } = g;
+  if (!mark && g.seated) return;
+  const peck = f.peck && !g.struck && t <= f.beat + limits.ticks;
+  const x = (mark?.x ?? (peck ? g.moon : f.to)) * w;
+  const y = (mark?.y ?? (peck || t >= f.land - 40 ? g.height : f.endY)) * h;
+  const radius = mark?.radius ?? (peck ? limits.radius : limits.distance);
+  const bx = (mark?.bird ?? g.bird) * w,
+    by = (mark?.top ?? g.height - g.rise) * h;
+  const inside = Math.hypot((bx - x) / w, (by - y) / h) <= radius;
+  const color = mark ? coral : inside ? teal : ink;
+  c.save();
+  c.setLineDash(mark || inside ? [] : [6, 5]);
+  c.beginPath();
+  c.ellipse(x, y, radius * w, radius * h, 0, 0, tau);
+  c.lineWidth = 5;
+  c.strokeStyle = cream;
+  c.stroke();
+  c.lineWidth = 2.6;
+  c.strokeStyle = color;
+  c.stroke();
+  c.setLineDash([]);
+  if (mark || g.mode === 'learn') line(c, bx, by, x, y, color, mark ? 3 : 1.5);
+  const unit = Math.max(5, r * 0.14);
+  oval(c, bx, by, unit + 2, unit + 2, cream);
+  oval(c, bx, by, unit, unit, color);
+  if (measure) {
+    const size = clamp(r * 0.42, 13, 18);
+    const u = clamp(x, 6 * size, w - 6 * size),
+      v = y - radius * h - size * 1.2;
+    c.fillStyle = color;
+    c.fillRect(u - 5.9 * size, v - size * 0.77, 11.8 * size, 1.54 * size);
+    label(c, measure, u, v, size, cream, 11.3 * size);
+  }
+  c.restore();
 }
 
 function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
@@ -254,13 +295,13 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
       (reduced ? 0 : r * Math.sin(Math.PI * follow));
     const size = r * (0.84 - drop * 0.36);
     const hx = mx - f.sign * r * 1.1;
-    if (rig) moonRig(rig.set, mx, my, hx, h, r, size, g.air * 4 + p.peck * .15);
+    if (rig) moonRig(rig.set, mx, my, hx, h, r, size, g.air * 4 + p.peck * 0.15);
     else cast.rod(c, mx, my, hx, 0.86 * h, r * 0.65);
     if (!rig) cast.hand(c, hx, 0.826 * h, r * 0.78, 1.43, lit);
     const light = 1 - clamp(Math.abs(f.beat - t) / 18);
     if (!rig) halo(c, mx, my, size * (2.16 + (reduced ? 0 : light)), light > 0.4 ? '#fffdea' : '#fffbc1ce');
     if (!rig) cast.moon(c, mx, my, size, g.air * 4 + p.peck * 0.15, lit);
-    if (!g.struck && !g.copy && t <= f.beat + (g.mode === 'learn' || g.pace === 'gentler' ? 58 : 48)) {
+    if (!g.struck && !g.copy && t <= f.beat + g.limits.ticks) {
       const d = clamp((f.beat - t) / 92);
       ring(c, mx, my, size * (1.06 + 0.82 * d), cream, 5);
       ring(c, mx, my, size * (1.06 + 0.82 * d), t > f.beat + 6 ? coral : teal, 2.8);
@@ -318,7 +359,9 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
     c.restore();
   }
   if (!rig) puppet(c, bx, by - (size - r) * 0.5, size, g, p, lit, cast);
-  hand(c, rx, rail, r, lit, g, rig);
+  const { tag, status, line: message, feedback, measure, correction } = captions(g);
+  if (!g.copy && !end) birdTarget(c, g, w, h, r, measure);
+  hand(c, rx, rail, r, lit, g, rig, feedback);
   if (!g.copy && !end) guideMarks(c, g, X, rail, r);
 
   if (!rig) {
@@ -330,17 +373,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
 
   const small = clamp(r * 0.38, 12, 18),
     mid = clamp(r * 0.54, 15, 23);
-  const tag = g.mode === 'trick' ? W.pumps(g.pumps) : W.count(g.i + 1, g.count);
   label(c, tag, w * 0.089, h * 0.895, small, cream, 0.23 * w);
-  const status = g.bank
-    ? W.workNow(g.work)
-    : g.mode === 'production'
-      ? g.stored || (g.keep && g.swing >= 0.5 && t > f.land)
-        ? W.carry
-        : W.noSwing
-      : g.copy
-        ? W.helper
-        : W.mode[g.mode];
   label(c, status, w * 0.96, h * 0.895, small, gold, 0.27 * w, 'right');
   const length = Math.min(w * 0.31, 260);
   line(c, w / 2 - length / 2, h * 0.895, w / 2 + length / 2, h * 0.895, '#fff9bc64', 2);
@@ -351,7 +384,12 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
     c.fillStyle = ink;
     c.fillRect(w * 0.16, 0.776 * h, 0.68 * w, 0.08 * h);
   }
-  label(c, prompt(g), w / 2, (g.bank ? 0.816 : 0.95) * h, mid, cream, w * 0.94);
+  if (correction) {
+    c.fillStyle = ink;
+    c.fillRect(w * 0.04, h * 0.77, w * 0.92, h * 0.08);
+    label(c, correction, w * 0.5, h * 0.81, mid, cream, w * 0.88);
+  }
+  label(c, message, w / 2, (g.bank ? 0.816 : 0.95) * h, mid, cream, w * 0.94);
   c.restore();
 }
 

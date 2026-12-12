@@ -8,7 +8,7 @@ import { bots, create, replay, sets, unpack } from './rules.js';
 import { mount } from './view.js';
 import { player } from './players.js';
 import { play, table } from './bots.mjs';
-import { prompt, words as W } from './text.js';
+import { captions, prompt, words as W } from './text.js';
 
 await checkJob('bird');
 assert.ok(table());
@@ -49,6 +49,30 @@ assert.equal(prompt(lesson.view()), W.catch);
 assert.ok(until(lesson, bots.careful).passed);
 console.log('PASS first push, first peck and regrip wait for the player');
 
+{
+  const s = create({ mode: 'learn' });
+  until(s, bots.careful, (g) => g.i === 1);
+  until(
+    s,
+    () => ({ x: 0.735, down: true }),
+    (g) => g.wait === 'lift'
+  );
+  s.step({ x: 0.735, down: false });
+  const g = s.view();
+  assert.equal(g.retry, 'wide');
+  assert.equal(g.phase, 'ready');
+  const m = copy(g.mark);
+  const distance = Math.hypot(m.bird - m.x, m.top - m.y);
+  assert.ok(distance > m.radius);
+  const expected = W.distance(Math.round((100 * distance) / m.radius));
+  for (let k = 0; k < 360; k++) s.step({ down: false });
+  assert.deepEqual(g.mark, m);
+  assert.equal(captions(g).measure, expected);
+  assert.equal(captions(g).correction, W.fix.wide);
+  assert.equal(prompt(g), W.retry);
+  assert.ok(until(s, bots.careful).passed);
+  console.log('PASS peck miss retains measured gap for six seconds and the same flight recovers');
+}
 for (const mode of ['take', 'production']) {
   const r = play(held, mode);
   assert.equal(r.parts.rhythm, 0);
@@ -108,6 +132,15 @@ function launch(bot) {
   return sim.view().bird;
 }
 assert.ok(Math.abs(launch(safe) - launch(bots.careful)) > 0.01);
+{
+  const s = create({ mode: 'production' });
+  until(s, bots.careful, (g) => g.i === 1);
+  const firstFlight = s.view().tickCount / 60;
+  const r = until(s, bots.still);
+  assert.ok(!r.passed && r.banked > 0);
+  assert.equal(r.creditedSeconds, firstFlight);
+  assert.ok(r.seconds > 3 * firstFlight);
+}
 const bank = create({ mode: 'production' });
 until(bank, bots.careful, (g) => g.bank && g.i === 3);
 const work = bank.view().work;

@@ -152,6 +152,7 @@ export function create({
     best = 0,
     work = 0,
     ticks = 0,
+    credited = 0,
     hits = 0,
     attempts = 0,
     finished = false;
@@ -185,6 +186,7 @@ export function create({
       best,
       work,
       ticks,
+      credited,
       hits,
       attempts,
       total,
@@ -232,6 +234,9 @@ export function create({
       throw Error('Bad scene');
     if (c.top) unpack(c.top);
     ({ index, streak, best, work, ticks, hits, attempts, total, top } = c);
+    // Saves made before 0.3 have no clock for completed crossings.
+    credited = c.credited ?? Math.min(ticks, index * 28 * 60);
+    if (!Number.isSafeInteger(credited) || credited < 0 || credited > ticks) throw Error('Bad credit');
     prepare();
     if (learn) L.lesson(g, c.step, pace);
     if (
@@ -308,6 +313,17 @@ export function create({
       // A lift outside a rest forfeits every remaining cue in that passage.
       if (prod) attempts = (index + 1) * g.set.gusts.length;
     }
+    // A stray hit followed by an abandoned rod cannot buy minutes of pay.
+    // Credit time only on a followed route, up to the third knock. Banking
+    // part way through counts only pictures the player has already faced.
+    if (prod && g.path.length) {
+      const span = g.path.slice(0, g.set.third);
+      const faced = g.set.gusts.filter((v) => pictureEnd(v) < span.length);
+      const shown = faced.filter((v) => picture(v, span)).length;
+      const inside = span.filter((p) => Math.abs(p[3]) <= L.LIMIT).length;
+      if (shown && shown * 2 >= faced.length && inside * 2 >= span.length)
+        credited = Math.min(ticks, credited + span.length + (bank ? 0 : L.DROP));
+    }
     if (prod && !bank && ++index < spec.passages && (hits || t.passed)) {
       prepare();
       return;
@@ -359,7 +375,8 @@ export function create({
       take: top,
       seconds: ticks / 60,
       work: prod ? work : 0,
-      banked: prod ? work : 0,
+      banked: prod && credited ? work : 0,
+      creditedSeconds: credited / 60,
       streak: best,
       hits,
       attempts,

@@ -26,7 +26,8 @@ const bad = () => {
 const integer = (n) => Number.isSafeInteger(n) && n >= 0;
 const proportion = (n, d) => (d ? n / d : 0);
 const seat = 48;
-const radius = 0.078;
+const peckRadius = (gentle) => 0.078 * (gentle ? 1.42 : 1.18);
+const peckLimit = (gentle) => (gentle ? 58 : 48);
 
 // Count actual strokes, ignoring reversals smaller than a few pixels.
 function stroke(a, rod) {
@@ -75,7 +76,7 @@ function evaluate(f, a, gentle, trick) {
     a.width >= distance * (trick ? 0.43 : 0.18);
   const p = a.strikes[0];
   const error = Math.abs(p?.dt ?? 1000);
-  const timed = p && error <= (gentle ? 58 : 48) && p.error <= radius * (gentle ? 1.42 : 1.18);
+  const timed = p && error <= peckLimit(gentle) && p.error <= peckRadius(gentle);
   const peck = !f.peck || !!timed;
   const landed = shown && a.settled;
   const hit = landed && peck && !a.missed;
@@ -202,6 +203,7 @@ function run(options, copy = false, count) {
   const production = mode === 'production',
     learn = mode === 'learn',
     trick = mode === 'trick';
+  const gentle = learn || pace === 'gentler';
   const sheet = scoreSheet(mode, set, pace, air, count);
   const { flights, anchors } = sheet;
   const history = [],
@@ -231,6 +233,12 @@ function run(options, copy = false, count) {
     signal: null,
     peckAt: -100,
     feedback: null,
+    limits: {
+      radius: peckRadius(gentle),
+      ticks: peckLimit(gentle),
+      distance: gentle ? 0.102 : 0.077,
+      speed: gentle ? 0.151 : 0.118,
+    },
   };
   let a,
     anchor = 0,
@@ -257,6 +265,7 @@ function run(options, copy = false, count) {
     g.struck = false;
     g.burst = false;
     g.wait = null;
+    g.mark = g.arrival = g.preview = null;
     a = attempt(g.rod);
     sample = [];
     update();
@@ -285,14 +294,22 @@ function run(options, copy = false, count) {
     g.peckAt = g.tickCount;
     events.push({ name: 'peck', anchor: 'beat' + f.i, dt });
     cue('peck');
-    if (Math.abs(dt) > (pace === 'gentler' || learn ? 58 : 48)) {
+    // Keep scoring extra strikes, but only the first can set the verdict.
+    if (a.strikes.length) {
+      if (Math.abs(dt) <= g.limits.ticks) a.strikes.push({ dt, error: Math.hypot(g.bird - g.moon, g.rise) });
+      return;
+    }
+    if (Math.abs(dt) > g.limits.ticks) {
       say(dt < 0 ? 'early' : 'late');
       return;
     }
     const error = Math.hypot(g.bird - g.moon, g.rise);
     a.strikes.push({ dt, error });
     g.struck = true;
-    say(dt < -6 ? 'early' : dt > 6 ? 'late' : error > radius ? 'wide' : 'beat');
+    if (error > g.limits.radius) {
+      g.mark = { x: g.moon, y: g.height, bird: g.bird, top: g.height - g.rise, radius: g.limits.radius };
+      say('wide');
+    } else say(dt < -6 ? 'early' : dt > 6 ? 'late' : 'beat');
   }
 
   function passage(prev) {
@@ -321,14 +338,13 @@ function run(options, copy = false, count) {
     }
     if (f.peck && t === Math.round(f.beat / 2)) cue('lead');
     if (t === f.beat && f.peck && g.peckAt !== g.tickCount) cue('beat');
-    if (t === f.beat + (learn || pace === 'gentler' ? 59 : 49) && f.peck && !g.struck) say('miss');
+    if (t === f.beat + g.limits.ticks + 1 && f.peck && !g.struck) say('miss');
   }
 
   // Judge a sustained arrival, not the best single frame of a fly-by.
   function contact() {
     const { f, bird, speed, t } = g;
     const dt = t - f.land;
-    const gentle = pace === 'gentler' || learn;
     if (dt < -40 || dt > seat) return;
     const distance = Math.hypot(bird - f.to, g.rise);
     sample.push([distance, Math.abs(speed) * 60]);
@@ -336,7 +352,8 @@ function run(options, copy = false, count) {
     const error = sample.reduce((s, v) => s + v[0], 0) / 19;
     const velocity = sample.reduce((s, v) => s + v[1], 0) / 19;
     sample.shift();
-    const close = error < (gentle ? 0.102 : 0.077) && velocity < (gentle ? 0.151 : 0.118);
+    g.arrival = { error, velocity };
+    const close = error < g.limits.distance && velocity < g.limits.speed;
     const score = clamp(1 - error * 6 - velocity * 2.7 - Math.abs(dt - 9) / 119);
     if (score > a.best) {
       a.best = score;
@@ -346,6 +363,18 @@ function run(options, copy = false, count) {
     if (dt !== seat) return;
     if (f.gate && a.crossed.filter(Boolean).length !== g.gates.length) a.missed = true;
     const h = evaluate(f, a, gentle, trick);
+    if (h.peck && h.shown && !h.landed) {
+      g.mark = {
+        x: f.to,
+        y: g.height,
+        bird: g.bird,
+        top: g.height - g.rise,
+        radius: g.limits.distance,
+        error,
+        velocity,
+      };
+    }
+    const landingMiss = error >= g.limits.distance ? 'offPerch' : 'fast';
     g.seated = h.landed;
     if (h.landed) {
       events.push({ name: 'land', anchor: 'land' + f.i, dt: h.arrival });
@@ -355,7 +384,7 @@ function run(options, copy = false, count) {
     if (learn && !h.hit) {
       // Try this same picture again. No earlier lesson is forfeited.
       g.retryLesson = true;
-      say(!h.shown ? 'wider' : !h.peck ? 'miss' : 'wide');
+      say(!h.shown ? 'wider' : !h.peck ? (g.mark ? 'wide' : 'miss') : landingMiss);
       cue('miss');
       return;
     }
@@ -375,7 +404,7 @@ function run(options, copy = false, count) {
         : a.missed
           ? 'cloth'
           : !h.landed
-            ? 'wide'
+            ? landingMiss
             : !h.peck
               ? 'miss'
               : h.arrival < -12
@@ -407,7 +436,7 @@ function run(options, copy = false, count) {
       stroke(a, g.rod);
     }
     update();
-    if (move >= 10000) strike();
+    if (move >= 10000 && !g.retryLesson) strike();
     if (g.t <= f.land + seat) {
       passage(prev);
       contact();
@@ -416,8 +445,14 @@ function run(options, copy = false, count) {
       if (anchors[anchor + 1]?.tick === g.tickCount) anchor++;
       path.push([anchor, g.tickCount - anchors[anchor].tick, move % 10000, Math.round(g.bird * 10000)]);
     }
-    if (g.t < f.span) return;
+    if (learn && g.mark && g.struck && !g.retryLesson && !g.arrival) {
+      // The first peck is final. Don't ask for a landing on a missed peck.
+      g.retryLesson = true;
+      say('wide');
+      cue('miss');
+    } else if (g.t < f.span) return;
     if (g.retryLesson) {
+      const downAtMiss = held;
       g.retryLesson = false;
       g.bird = g.rod = f.from;
       g.speed = 0;
@@ -426,8 +461,15 @@ function run(options, copy = false, count) {
       g.peckAt = -100;
       moves.length = f.start;
       g.tickCount = f.start;
-      g.feedback = null;
+      // Keep the evidence on the cloth until a new grip. A held pointer
+      // cannot inadvertently start a second flight after the rewind.
+      const mark = g.mark;
+      const word = g.feedback.word;
       begin();
+      g.retry = word;
+      g.mark = mark;
+      g.releaseFirst = downAtMiss;
+      say(word);
       return;
     }
     if (g.i === flights.length - 1 || (!copy && production && misses >= 3)) return finish();
@@ -447,6 +489,11 @@ function run(options, copy = false, count) {
       return finish();
     }
     const down = !!input.down;
+    if (g.retry) {
+      if (!down) g.releaseFirst = false;
+      if (!down || g.releaseFirst) return;
+      g.retry = g.feedback = g.mark = null;
+    }
     if (g.bank && !down) {
       g.grip = held = false;
       g.wait = 'bank';
@@ -460,6 +507,7 @@ function run(options, copy = false, count) {
     const peck = g.f.peck && !g.seated && (input.key === 'peck' || (held && !down));
     g.grip = held = down;
     if (learn) {
+      g.preview = down ? rod : null;
       if (!g.i && g.t === 60 && (!down || (rod - g.f.from) * g.f.sign < 0.04)) {
         g.wait = 'push';
         return;
@@ -468,6 +516,7 @@ function run(options, copy = false, count) {
         const peak = g.f.sign > 0 ? a.high : a.low;
         if (!down || (peak - rod) * g.f.sign < 0.014) {
           g.wait = 'backPull';
+          g.lead = g.f.sign * Math.min(g.lead * g.f.sign, peak * g.f.sign - 0.018);
           return;
         }
       }
@@ -524,6 +573,14 @@ function run(options, copy = false, count) {
       hits: g.hits,
       attempts,
       seconds: g.tickCount / 60,
+      // Three misses end a run. Abandoning the rod after one successful
+      // landing must not multiply its pay by those three empty flights.
+      creditedSeconds: production
+        ? Math.min(
+            g.tickCount,
+            history.reduce((ticks, h, i) => ticks + (h.shown ? flights[i].span : 0), 0)
+          ) / 60
+        : 0,
       work: g.work,
       banked: finished ? g.work : 0,
       streak: best,
