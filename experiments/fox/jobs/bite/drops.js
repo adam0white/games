@@ -38,9 +38,10 @@ const weights = [
   1, 2, 3, 3, 1,  2, 3, 1, 3, 2,  3, 1, 3, 2, 3,
 ];
 
-export function script({ mode, seed, set, pace, inherit }) {
+export function script({ mode, seed, set, pace, inherit, arranged }) {
   const prod = mode === 'production', learn = mode === 'learn';
-  const count = length[mode], easy = pace === 'gentler' || learn;
+  const phrase=mode==='take' && arranged;
+  const count = phrase?15:length[mode], easy = pace === 'gentler' || learn;
   const rng = mulberry32(seed ^ Math.imul(127, set.n));
   const anchors = [], drops = [];
   let start = 0;
@@ -50,7 +51,7 @@ export function script({ mode, seed, set, pace, inherit }) {
     const weight = prod ? 1 + Math.floor(rng() * 3) : mode === 'take' ? weights[i] : i + 1;
     const wind = set.crossing === 'bow' ? 0.081 : set.crossing === 'switchback' ? 0.112 : 0;
     const width = (0.7 + 0.3 * inherit.swing) * set.narrow;
-    const x = round(0.5 + width * (prod ? side * (0.105 + rng() * 0.145) : beats[i] * 0.11));
+    const x = phrase && final ? .5 : round(0.5 + width * (prod ? side * (0.105 + rng() * 0.145) : beats[i] * 0.11));
     const drift = (learn && !i ? 0 : (0.1 + rng() * 0.11) * inherit.swing * set.drift);
     const direction = x > 0.58 ? 1 : x < 0.42 ? -1 : rng() < 0.5 ? -1 : 1;
     const from = round(clamp(x - direction * drift, 0.17, 0.83));
@@ -71,6 +72,16 @@ export function script({ mode, seed, set, pace, inherit }) {
       width: (easy ? 0.113 : 0.09) * set.narrow,
       span: prod ? 0.0058 : 0.015,
     };
+    if(phrase) {
+      // First track the falling light. Later the second reflection peels
+      // away. In the last phrase the bird doubles back before release.
+      d.figure=['plain','plain','glide','glide','plain','twin','glide','twin',
+        'feint','plain','feint','glide','twin','feint','twin'][i];
+      if(d.figure!=='plain'){
+        d.wind=(d.figure==='feint'?-.19:.09)*direction;
+        d.motion=d.figure==='feint'?'reverse':'slide';
+      }
+    }
     drops.push(d);
     for (const [name, tick] of [['start', 0], ['drop', release], ['catch', hit], ['close', close]]) {
       anchors.push({ name: name + i, tick: start + tick });
@@ -84,7 +95,7 @@ export function script({ mode, seed, set, pace, inherit }) {
 // It meets both stops at rest, so a catch never teleports to the next board.
 export function slide(d, t) {
   if (d.motion === 'fixed') return 0;
-  const u = clamp(t / (d.hit + 24));
+  const u = clamp(t / (d.figure ? d.hit-52 : d.hit + 24));
   const wave = d.motion === 'reverse' ? Math.sin(2 * Math.PI * u) : 1;
   return round(0.118 * d.direction * Math.sin(Math.PI * u) ** 2 * wave);
 }
@@ -103,5 +114,8 @@ export function falling(d, t) {
 export function target(d, t) {
   const k = t - d.hit;
   const rise = k <= 0 ? Math.max(0, STROKE + k) : STROKE + 18 * (1 - (1 - clamp(k / 36)) ** 2);
-  return { x: d.x, y: Math.min(d.rail, d.y + d.speed * rise) };
+  // The jaw must visit this mark before dropping to the final one.
+  const arc=d.figure==='twin'?-.21:d.figure==='feint'?-.18:d.figure==='glide'?.145:0;
+  const shift=arc*d.direction*(1-smooth((t-79)/58))*(d.figure==='feint'?smooth((t-25)/47):1);
+  return { x: d.x+shift, y: Math.min(d.rail, d.y + d.speed * rise) };
 }

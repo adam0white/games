@@ -34,7 +34,7 @@ export function sets(seed = 12, n = 1, venue = 'kitchen') {
 export function sheet({ mode, set, pace, crew }) {
   const production = mode === 'production',
     learn = mode === 'learn';
-  const count = learn ? 3 : mode === 'trick' ? 1 : 30;
+  const count = learn ? 3 : mode === 'trick' ? 1 : set.short?12:30;
   const rand = mulberry32(set.seed ^ Math.imul(911, set.n));
   const anchors = [],
     pictures = [];
@@ -44,7 +44,7 @@ export function sheet({ mode, set, pace, crew }) {
       ? ['moon', 'bird', 'bite'][i]
       : production || count === 1
         ? 'bird'
-        : set.arranged
+        : set.short ? ['moon','bird','bite','bird','moon','bite','moon','bird','bite','moon','bird','bite'][i] : set.arranged
           ? ['moon','bird','bite','bird','moon','bite','bird','bite','moon','bird',
              'bite','moon','bird','bird','bite','moon','bird','bite','bird','bite',
              'moon','bird','bite','bird','moon','bite','bird','bite','bird','bite'][i]
@@ -245,7 +245,9 @@ function blocking(p, t, crew) {
 
 export function stageAt(p, t, crew) {
   const scene = blocking(p, t, crew);
-  const future = blocking(p, t + 30, crew);
+  // The new twelve-picture take shows the lead three frames earlier,
+  // just after the audible lead. Recorded geometry is unchanged.
+  const future = blocking(p, t + (p.set.short ? 33 : 30), crew);
   const frames = scene.bodies.map((body) => project(body, scene.target));
   const safeFrame = p.production ? project(scene.bodies[0], scene.safeTarget) : null;
   return { ...scene, frames, safeFrame, ahead: future.aim, nextSafe: future.safe };

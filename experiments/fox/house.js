@@ -92,9 +92,10 @@ function curtainCall(c, w, h, r, age, still, lit) {
   c.fill();
   oval(c, x, y, 4 * unit, 0.38 * unit, '#ffd17c');
   c.save();
-  c.translate(x - unit * 0.58, y);
+  c.translate(x - unit * 0.98, y);
   c.scale(-1, 1);
   c.rotate(-bend * 0.85);
+  c.beginPath();c.ellipse(0,-1.67*unit,1.01*unit,1.88*unit,0,0,Math.PI*2);c.clip();
   line(c, 0, 0, 0, -1.83 * unit, ink, 1.24 * unit);
   cast.nell(c, 0, -2.2 * unit, unit * 0.73, -0.12 * bend, lit);
   c.restore();
@@ -342,7 +343,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   const leftHand = options.handed === 'leftHand';
   const lamp = scene.plan ? w*.104 : w * (leftHand ? .292 : .18),
     nell = scene.plan ? w*.213 : w * (leftHand ? .18 : .292),
-    power = (key) => s.gear[key] + s.lasting[key];
+    power = (key) => s.gear[key] + s.lasting[key]+Number(scene.preview===key);
   const light = 1 - Math.exp(-(power('wicks') + (scene.longWick ? .6 : 0)) * 0.42);
   const rw = scene.plan ? w*(.49+.052*(1-Math.exp(-power("cloth")*.45))) : w * (0.303 + (scene.wide ? .045 : 0) + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
   const top = h * (0.175 + 0.016 * pulse('cloth')) + (1 - build) * h * 0.33,
@@ -538,6 +539,13 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     }
   }
   if (!set) wings(c, w, h, lit);
+  if(scene.preview){
+    c.save();c.lineWidth=2.5;c.strokeStyle='#ffd56a';
+    c.beginPath();c.ellipse(nell,deck-1.65*r,r*1.25,r*1.89,0,0,Math.PI*2);c.stroke();
+    if(scene.preview==='cloth') c.strokeRect(mid-rw/2,top,rw,height);
+    else {c.beginPath();c.ellipse(scene.preview==='seats'?.86*w:lamp,deck-r,r*1.46,r*1.55,0,0,Math.PI*2);c.stroke();}
+    c.restore();
+  }
   if (moment === 'answer') answer(c, w, h, r, age, still);
   if (scene.bow!=null || moment==='encore') {
     const beat=scene.bow!=null ? scene.bow/60 : age;

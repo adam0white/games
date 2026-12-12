@@ -24,12 +24,12 @@ assert.equal(stage.dataset.met,'moon');
 p.click('settings');
 assert.ok(p.get('sheet').open && p.get('book').hidden);
 assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),
-  ['look','sound','narration','motion','haptics','handed','pace','explanations']);
-const explanations=p.get('choices').children.at(-1);
+  ['look','sound','narration','motion','haptics','handed','pace','explanations','buying']);
+const explanations=p.get('choices').children.at(-2);
 assert.equal(explanations.children[2].getAttribute('aria-pressed'),'true');
 explanations.children[3].click();
 assert.equal(p.store.get('fox:set:explanations'),'fullCards');
-p.get('choices').children.at(-1).children[2].click();
+p.get('choices').children.at(-2).children[2].click();
 p.click('history');
 assert.deepEqual(p.get('book').children.map(el=>el.dataset.page),['moon','settings']);
 assert.equal(p.get('options').textContent,W.album);

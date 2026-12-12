@@ -71,6 +71,8 @@ function terrain(mode, i, set, rng) {
   if (mode === 'learn') return ['near', 'long', 'corner', 'crossing', 'near'][i];
   if (mode === 'trick') return 'crossing';
   if (mode === 'take') {
+    if(set.varied) return i===33?'crossing':
+      ['near','long','near','corner','crossing','long','corner','near','crossing','long','corner'][i%11];
     if (i < 4) return 'near';
     if (i < 10) return i % 3 ? 'long' : 'near';
     if (i < 18) return i % 3 === 1 ? 'corner' : 'near';

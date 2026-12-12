@@ -1,4 +1,4 @@
-import { clamp, smooth, slide, HOME } from './drops.js';
+import { clamp, smooth, slide, target, HOME } from './drops.js';
 
 // Noise is the peak error at a 390 x 600 CSS px playing surface. Each
 // stroke starts from the last grip. The visible chevrons lead the moving
@@ -13,7 +13,7 @@ export function player(lag, noise, { side = 0, early = 0, slope = 1, finish = 0,
     const wave = k * 0.061 + d.i * 2.731;
     const pull = clamp(dt + d.lead - lag + (t < d.hit ? wait : 0), 0, 44);
     const aim = smooth((k - lag) / (60 * pace));
-    const u = d.x - slide(d, k - lag) + side + noise * Math.sin(wave) / w;
+    const u = target(d,k-lag).x - slide(d, k - lag) + side + noise * Math.sin(wave) / w;
     const v = d.y + d.speed * (pull * slope + (1 - slope) * 27) + noise * Math.cos(wave) / h;
     const down = k + (t >= d.close ? wait : 0) < d.close + lag - early + finish;
     return {

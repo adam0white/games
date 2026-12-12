@@ -28,7 +28,7 @@ export function readPage(get,labels) {
       if(['threadButton','saved','counter','meter','nextProp','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
         extras.trade+=words(label); trade++;
       } else if(id==='kind'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
-      else if(id==='receipt') extras.receipt+=words(label);
+      else if(id==='nextAction'||id==='payout')extras.reason+=words(label);else if(id==='receipt') extras.receipt+=words(label);
     }
     for(const child of el.children) read(child,child.tag,child.id);
   }

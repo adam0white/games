@@ -25,6 +25,7 @@ export function instruction(g) {
   if (g.requireUp) return text.loose;
   if (g.bank) return text.bank;
   if (g.phase === 'ready' && g.t) return text.paused;
+  if (label==='aim' && text[g.d.figure]) return text[g.d.figure];
   if (g.phase === 'ready' && g.last) return g.d.final ? text.final : text.again;
   if (g.miss && words.tips[g.miss]) return words.tips[g.miss];
   if (label === 'aim') {

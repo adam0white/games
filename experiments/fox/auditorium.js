@@ -43,23 +43,41 @@ export function bill(v, run, installed, hard=false) {
 export function short(n) {
   return n>=1e15 ? n.toExponential(0).replace('+','') : compact(n);
 }
-export function floorPlan(w,h,open=false,top=8,bottom=8,side=6) {
+export const eraFor=v=>v.schools?v.job>=6?'late':'school':v.tours?'tour':'home';
+export function wings(v,run,era=eraFor(v)) {
+  const a=v.jobs[run.job-1].rehearsal, has=k=>run.unlocked.includes(k);
+  const n=(x)=>x==null?'—':Number((x*60).toFixed(2));
+  if(era==='home') return [];
+  if(era==='tour') return ['loft','square'].map(id=>W.bookHere(W[id],v.forecasts.tour));
+  if(era==='school') return [W.pupilTotal(v.apprentices-v.unplaced,v.apprentices),
+    W.matchRates(n(a.playedRate),n(a.helperRate))];
+  const best=v.jobs.slice(0,v.completed).sort((a,b)=>b.rehearsal.forecast.now.gain-a.rehearsal.forecast.now.gain)[0];
+  return [W.parallel(v.completed,has('open') && best?.rehearsal.forecast.now.gain),
+    has('orders')?W.plans(Object.keys(v.orders).length):W.company];
+}
+export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home') {
   const y = top+46, b = h-bottom, cx=w/2;
-  const height = open ? Math.ceil(.45*h) : b-y-62;
-  const tagW=Math.min(92,Math.floor((w-2*side)/3)-4);
+  const lower=era!=='home' && !open;
+  const height = open ? Math.ceil(.45*h) : lower?
+    Math.min(b-y-214,Math.ceil(h*({tour:.50,school:1/3,late:.235}[era]))):b-y-62;
+  const tagW=Math.min(w>=600?116:92,Math.floor((w-2*side)/3)-4);
   const lamp=Math.max(side+tagW/2,.104*w), seats=Math.max(side+tagW/2,.145*w);
-  const deck = Math.round(height*(open?.68:.605)), foot=y+deck;
+  const deck = Math.min(height-49,Math.round(height*(open?.68:.605))), foot=y+deck;
   const box=(x,y,w,h)=>({x:Math.round(x),y:Math.round(y),w:Math.floor(w),h:Math.floor(h)});
   const tag=x=>box(x-tagW/2,foot+3,tagW,44);
   const strip=Math.min(490,w-2*side);
   const primary=Math.min(320,w-2*side-14);
-  const topOfStrip=foot+52, end=y+height;
-  const placeW=Math.min(96,Math.max(50,w*.15));
-  return {deck,stage:box(0,y,w,height),
+  const end=lower?b-62:y+height, topOfStrip=lower?end-96:foot+52;
+  const wingW=(Math.min(620,w-2*side)-6)/2, start=y+height+3;
+  const placeW=Math.max(102,w*.12);
+  return {deck,era,
+    leftWing:box(cx-wingW-3,start,wingW,topOfStrip-start-4),
+    rightWing:box(cx+3,start,wingW,topOfStrip-start-4),
+    stage:box(0,y,w,height),
     ledger:box(side+6,top,w-2*side-106,44),
     saved:box(w-side-94,top,44,44),settings:box(w-side-44,top,44,44),
     wicks:tag(lamp),cloth:tag(cx),seats:tag(w-seats),
-    landmark:box(Math.max(side,.125*w-placeW/2),y+Math.max(4,height*.12),placeW,Math.max(64,Math.min(116,height*.25))),
+    landmark:box(Math.max(side,.125*w-placeW/2),y+3,placeW,Math.max(44,Math.min(116,height*.3))),
     troupe:box(cx-strip/2,topOfStrip,strip,Math.max(44,end-topOfStrip-46)),
     notice:box(side,end-44,w-2*side,44),
     playNext:box(cx-primary/2,b-56,primary,54),
@@ -70,7 +88,7 @@ export function hitBox(plan,id) {
   const tag=plan[id];
   if(!['wicks','cloth','seats'].includes(id)) return tag;
   const top=id==='cloth'?plan.stage.y+Math.ceil(plan.stage.h*.17):
-    tag.y-Math.round(Math.min(86,plan.stage.h*.19));
+    Math.max(plan.landmark.y+plan.landmark.h+1,tag.y-Math.round(Math.min(86,plan.stage.h*.19)));
   return {...tag,h:tag.h+tag.y-top,y:top};
 }
 
@@ -150,8 +168,7 @@ export function stageSign(canvas,n,skill,front) {
   c.setTransform(2,0,0,2,44,46);
   c.clearRect(-22,-23,44,44);
   cut(c,'M-19 17V-12L0 -21L19 -12V17Z',front?'#e1a24d':'#885238',front?warm:gold,1.3);
-  if (skill!=null) portrait(c,0,0,16,n,skill);
-  else star(c,0,0,11,warm);
+  portrait(c,0,0,16,n,skill??0);
   line(c,-20,18,20,18,front?warm:gold,2);
 }
 export function strand(canvas,model,v,offer) {
@@ -172,10 +189,71 @@ export function strand(canvas,model,v,offer) {
     const d=on?1:0;
     c.save();c.translate(x,y+d*2);c.scale(r/20,r/20);
     cut(c,'M-21 18V-15L0 -26L21 -15V18Z',on?'#e1a24d':'#885238',on?warm:gold,1.3);
-    if(i<v.completed) portrait(c,0,-1,18,i,levels[i]/100);
-    else star(c,0,-1,13,warm);
+    portrait(c,0,-1,18,i,levels[i]/100);
     line(c,-22,19,22,19,on?warm:gold,2.5);
     if(offer && !i) oval(c,17,-15,4,4,'#9af0cd');
     c.restore();
+  }
+}
+
+// Keep the same two touch targets as the work moves off the stage.
+// The paper cut-outs inside them read the same rehearsal and order data.
+export function paintWing(el,v,front,side,height) {
+  let art=el.children[0];
+  if(height<90){if(art)art.hidden=true;return;}
+  if(!art){
+    art=document.createElement('canvas');
+    art.width=360;art.height=112;
+    art.setAttribute('aria-hidden','true');
+    el.prepend(art);
+  }
+  art.hidden=false;
+  art.style.height=Math.min(112,height-57)+'px';
+  const c=art.getContext('2d'),era=eraFor(v);
+  c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,180,56);
+  const mint='#90e8c6',berry='#9d3542';
+  if(era==='tour') {
+    const lo=side?18:52,hi=180-lo;
+    oval(c,side?120:90,20,16,16,warm);
+    for(const x of [lo,hi]){
+      cut(c,'M'+(x-16)+' 48v-23l16-19 16 19v23Z',berry,ink,2);
+      for(const h of [25,36])for(const i of [-6,4]){c.fillStyle=gold;c.fillRect(x+i,h,5,6);}
+    }
+    if(side)for(const y of [8,16,24]) line(c,58-y,y,105-y,y+6,mint,1.6);
+    else line(c,lo,7,hi,7,gold,2);
+    line(c,lo-20,49,hi+20,49,gold,3);
+    const f=v.forecasts.tour;
+    line(c,lo,52,lo+(hi-lo)*(f.now.gain?1:Math.min(1,f.now.amount/f.next.amount)),52,mint,3);
+  } else if(era==='school' && !side) {
+    const n=Math.min(9,v.apprentices),dx=Math.min(31,162/n);
+    for(let i=0;i<n;i++)portrait(c,90+(i-(n-1)*.5)*dx,27+(i%2?6:-4),dx*.54,i,i<v.apprentices-v.unplaced?1:0);
+  } else if(era==='school') {
+    const r=v.jobs[front-1].rehearsal;
+    const rates=[r.playedRate||0,r.helperRate||0],peak=Math.max(.001,...rates);
+    for(const [i,n] of rates.entries()){
+      const y=15+i*26;
+      if(i)portrait(c,19,y,12,front-1,1);else star(c,19,y,10,gold);
+      line(c,38,y,166,y,ink,10);line(c,38,y,38+128*n/peak,y,i?mint:gold,7);
+    }
+  } else if(!side) {
+    const dx=166/v.completed;
+    for(const [i,j] of v.jobs.slice(0,v.completed).entries()){
+      const x=7+dx*(i+.5),f=j.rehearsal.forecast;
+      const a=Math.min(1,f.now.amount/Math.max(1,f.next.amount));
+      line(c,x,50,x,15,ink,dx*.57);
+      line(c,x,50,x,50-35*a,i===front-1?mint:gold,dx*.45);
+      if(f.now.gain) star(c,x,9,6,warm);
+    }
+  } else {
+    const orders=Object.values(v.orders);
+    const n=Math.max(2,orders.length),dx=Math.min(52,162/n);
+    for(let i=0;i<n;i++) {
+      c.save();c.translate(90+(i-(n-1)/2)*dx,28);c.rotate(i%2?.08:-.08);
+      c.scale(Math.min(1,dx/36),Math.min(1,dx/36));
+      cut(c,'M-15 -21L14 -20L15 20L-14 22Z',orders[i]?warm:'#81584b',ink,2);
+      for(const y of [-12,-6,0])line(c,-9,y,9,y,ink,1.5);
+      if(orders[i])star(c,3,10,7,berry);
+      c.restore();
+    }
   }
 }

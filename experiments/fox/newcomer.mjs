@@ -149,6 +149,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       assert.equal(c.gear[item],prior+1,'purchase did not land '+id);
       const price=Math.ceil(+get('sale').dataset.cost);
       prices.push(price);
+      if (visible('shutShop')) click('shutShop');
       sales.push(clock(t)+' '+item+' '+c.gear[item]+' for '+price);
     }
   };
@@ -161,8 +162,11 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if (visible('loft') && !get('loft').disabled) {
         tap('loft');
         times.tour ??= t;
-      } else if (c.tours && !c.orders.encore && !get('next').disabled && !run.unlocked.includes('class'))
+      } else if (c.tours && !c.orders.encore && visible('planOrder') && !get('next').disabled && !run.unlocked.includes('class')) {
+        if(!visible('orders')) tap('planOrder');
+        assert.ok(visible('orders') && visible('next'));
         tap('next');
+      }
       else if (!get('reset').disabled) {
         const school = !c.schools && c.tours && visible('school') &&
           (get('reset').textContent.startsWith(W.teachRig('')) || get('reset').textContent===W.teachClass);
@@ -304,7 +308,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   times.training=t;
   let reading=0;
   const cards=[];
-  const features=[], seen=new Set(), visibleFeatures=[];
+  const features=[], seen=new Set(), visibleFeatures=[],demos=[];
   // Independently sample the actual controls. The destination is part
   // of its ticket. It is reached only after accepting that ticket.
   const houseFeatures={bird:'bird',trick:'trick',auto:'buyer',tour:'tourChoice',school:'class',
@@ -316,7 +320,8 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         seen.add(id);visibleFeatures.push([t,id]);
       }
     }
-    const {feature,featureAt}=stage.dataset;
+    const {feature,featureAt,demo}=stage.dataset;
+    if(demo && demo!==demos.at(-1)?.[1]) demos.push([t,demo]);
     if (featureAt && featureAt!==lastFeature) {
       features.push([t,feature]);
       lastFeature=featureAt;
@@ -339,6 +344,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       continue;
     }
     observeShop();
+    if (stage.dataset.scene==='replay' && visible('skip') && get('payoff').dataset.answer==='yes') {
+      tap('skip');frame();t++;continue;
+    }
     const phase = stage.dataset.hold;
     const screen = visible('card')
       ? 'card'
@@ -369,7 +377,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         improved = false;
       }
       last = screen;
-      next = t + delay();
+      next = t + Math.max(0,delay()-gap);
       if (screen==='ready' && (!times.result || stage.dataset.mode==='production')) next=t+lag;
       if (screen !== 'guest') guest = null;
       if (screen === 'guest') {
@@ -395,7 +403,8 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     }
     const busy = hand || (guest && t >= next);
     if (!busy) {
-      wait = Math.max(wait, ++gap);
+      ++gap;
+      if(gap>wait && t<108000) {wait=gap;if (gap>480 && gap%60===1)log('gap',screen,gap);}
       idle++;
     } else gap = 0;
     if (hand) {
@@ -460,6 +469,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     takes: scores.map(([, s]) => s).join(' / '),
     check: ok ? 'PASS' : 'FAIL',
   };
+  if(duration>=30) assert.ok(wait<=480,'first 30 minutes gap '+wait);
   if (guided && duration>=30 && [ordinary,strong].includes(profile)) {
     assert.ok(prices.length>=15 && prices.every((cost,i)=>!i || cost<=2.5*prices[i-1]));
     if (profile===strong) {
@@ -470,7 +480,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   }
   if (guided && [ordinary,strong].includes(profile)) console.log(profile===strong?'Strong':'Newcomer','purchases through minute',Math.min(30,duration),sales.join(', '),market);
   if (profile===critic) console.log('First visible controls',visibleFeatures.map(([t,id])=>clock(t)+' '+id).join(', '));
-  return { row, ok, receipts, scores, times, idle, activeShare, cards, sales, market,features,visibleFeatures };
+  return { row, ok, receipts, scores, times, idle, activeShare, cards, sales, market,features,visibleFeatures,demos };
 }
 export async function openingRuns() {
   const rows = [];
@@ -485,15 +495,20 @@ export async function openingRuns() {
   assert.ok(rows.every(r => r.check === 'PASS'), 'guided first ten minutes');
 }
 export async function criticRun() {
-  const {features,row,times,visibleFeatures}=await newcomer(false,12,critic,true,25);
-  const schedule=features.filter(([t])=>t>=21600);
+  const {features,row,times,visibleFeatures,demos}=await newcomer(false,12,critic,true,25);
+  // Winning the medal directly enables the buyer. Its teaching strip
+  // must still respect the full 60 active seconds between demonstrations.
+  const scheduled=([t,id])=>t>=21600 && id!=='buyer' && id!=='hard';
+  const schedule=features.filter(scheduled);
+  assert.ok(demos.length>2 && demos.every(([t],i)=>!i || t-demos[i-1][0]>=3600),JSON.stringify(demos));
+  assert.ok(visibleFeatures.some(([,id])=>id==='buyer'));
   console.log('Critic',row,'new elements',features.map(([t,id])=>clock(t)+' '+id).join(', '));
   assert.ok(times.tour<=25*3600);
   for (const [t,id] of visibleFeatures.filter(([t])=>t>=21600))
     assert.ok(features.some(([at,name])=>name===id && at<=t+1),'unannounced '+id);
-  const minutes=visibleFeatures.filter(([t])=>t>=21600).map(([t])=>Math.floor(t/3600));
+  const minutes=visibleFeatures.filter(scheduled).map(([t])=>Math.floor(t/3600));
   assert.equal(new Set(minutes).size,minutes.length,'two new controls visible in the same minute');
-  assert.ok(schedule.length>1 && schedule.every(([t],i)=>!i || t-schedule[i-1][0]>=2700));
+  assert.ok(schedule.length>1 && schedule.every(([t],i)=>!i || t-schedule[i-1][0]>=3600));
   assert.equal(new Set(schedule.map(([t])=>Math.floor(t/3600))).size,schedule.length);
   return schedule;
 }
@@ -512,7 +527,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.12.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.13.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

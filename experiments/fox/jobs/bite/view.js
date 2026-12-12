@@ -131,6 +131,10 @@ function paper(c, g, p, lit, reduced, company, small, set) {
 // The real moon is whole. Scraps take the opposite route.
 function scraps(c, g, w, h, r, reduced) {
   const { d, t } = g;
+  if(d.figure==='twin' && t<d.hit) {
+    const second=falling(d,t+15);
+    c.save();c.globalAlpha=.53;cast.moon(c,(1-second.x)*w,second.y*h,r*.40,0,false);c.restore();
+  }
   if (d.cue !== 'fragments') return;
   for (let i = 0; i < 3; i++) {
     const k = clamp((t - d.release + 20 - i * 17) / (d.hit - d.release + 46));

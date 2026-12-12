@@ -560,7 +560,7 @@ function run(opts, copy = false) {
   function passed(parts) {
     if (g.phase !== 'end' || g.lost) return false;
     if (prod) return g.work > 0;
-    if (learn) return true;
+    if (learn) return quality(parts)>0;
     return (
       rows.every((r) => r.shape > 0 || r.moon > 0) &&
       g.hits >= 0.7 * legs.length &&

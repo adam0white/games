@@ -27,7 +27,9 @@ export function inspectLayout() {
   }
   if (stage==='house' && !inspecting) {
     const film=get('stage').querySelector('canvas').getBoundingClientRect();
-    check(film.height>=root.height*.45-.01,'stage height');
+    const era=get('theatre').dataset.era;
+    const later=era!=='home';
+    check(film.height>=root.height*(get('theatre').dataset.house==='opened'?.45:({home:.45,tour:.5,school:1/3,late:.23}[era]))-.01,'stage height');
     const closed=get('theatre').dataset.house==='stage';
     const inside=(r,name)=>{
       check(r.left>=root.left-.5 && r.right<=root.right+.5 && r.top>=root.top-.5 &&
@@ -54,7 +56,7 @@ export function inspectLayout() {
       entries.push({el,r,control,name});
     };
     const controls=[...get('theatre').querySelectorAll('button,a,input')].filter(visible);
-    if(closed)check(controls.length<=7,'house controls '+controls.length);
+    if(closed)check(controls.length<=(later?9:7),'house controls '+controls.length);
     for(const el of controls){
       const r=el.getBoundingClientRect();
       check(r.width>=43.99 && r.height>=43.99,el.id+' touch');
@@ -75,7 +77,7 @@ export function inspectLayout() {
       range.selectNodeContents(node);
       for(const r of range.getClientRects())if(r.width>0)add(el,r,false);
     }
-    if(closed)check(n<=22,'house words '+n);
+    if(closed)check(n<=(later?30:22),'house words '+n);
     check(document.documentElement.scrollHeight<=root.height+1,'page scroll');
     return {...boxes,words:n,stageHeight:film.height};
   }
@@ -116,7 +118,7 @@ export function inspectLayout() {
       'habit','profit','threadButton','inheritance','returnControls'].includes(id)) {
       check(el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1, id + ' clipping');
       if (id === 'goal') check(r.height <= parseFloat(getComputedStyle(el).lineHeight) * 2 + 1, 'goal wrap');
-      if (id === 'since') check(r.height <= parseFloat(getComputedStyle(el).fontSize) * 1.6 + 12, 'since wrap');
+      if (id === 'since') check(r.height <= parseFloat(getComputedStyle(el).fontSize) * (el.textContent.includes('\n') ? 4.8 : 1.6) + 12, 'since wrap');
     }
   }
   for(const id of ['begin','fresh','showWay','keepWay','closePay','finishBit','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','retry','go','slower']) {

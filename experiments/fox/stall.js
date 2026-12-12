@@ -14,7 +14,7 @@ export function tag(el,v,item) {
   el.dataset.ready=max?'yes':'';
   el.dataset.level=String(n-1);
   el.dataset.missing=String(missing);
-  const label=W.tag(W[item],n,compact(Math.ceil(price)),Math.round(100*gain),Math.round(100*liveGain),compact(missing));
+  const label=W.tag(W[item],n,compact(Math.ceil(price)),Number((100*gain).toFixed(2)),Number((100*liveGain).toFixed(2)),compact(missing));
   el.setAttribute('aria-label',label);
   return label;
 }

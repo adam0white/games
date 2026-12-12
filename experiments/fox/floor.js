@@ -2,7 +2,7 @@ import { floorPlan, hitBox } from './auditorium.js';
 
 // Only this module positions the host, so the 2D scene, WebGL scene,
 // modal sheet and the Node bounds check all use the same rectangles.
-export function arrangeFloor(get,open) {
+export function arrangeFloor(get,open,era) {
   const root=get('theatre');
   const stage=get('stage');
   const css=globalThis.getComputedStyle?.(root);
@@ -10,13 +10,13 @@ export function arrangeFloor(get,open) {
   const h=css?root.clientHeight:stage.clientHeight;
   const inset=(name,min)=>Math.max(min,parseFloat(css?.getPropertyValue('padding-'+name))||0);
   const top=inset('top',8), bottom=inset('bottom',8), side=Math.max(inset('left',6),inset('right',6));
-  const plan=floorPlan(w,h,open,top,bottom,side);
+  const plan=floorPlan(w,h,open,top,bottom,side,era);
   function place(id,box) {
     const {x,y,w,h}=box;
     const el=get(id);
     for(const [key,n] of Object.entries({x,y,w,h})) el.style.setProperty('--floor-'+key,n+'px');
   }
-  for(const id of ['ledger','stage','settings','saved','playNext','landmark','troupe']) place(id,plan[id]);
+  for(const id of ['ledger','stage','settings','saved','playNext','landmark','troupe','leftWing','rightWing']) place(id,plan[id]);
   for(const id of ['wicks','cloth','seats']) {
     place(id,hitBox(plan,id));
   }

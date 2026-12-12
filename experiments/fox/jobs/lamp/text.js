@@ -78,19 +78,7 @@ export const words = {
   room: '250 seats',
   lamp: 'Nan’s lamp',
   rent: 'Season’s rent',
-  origins: (h) => [
-    'Sway ' + Math.round(h.amplitude * 100) + '%',
-    'Swing ×' + h.swing.toFixed(2),
-    'Dip ' +
-      Math.round(100 * h.give) +
-      '%' +
-      (h.side
-        ? ' ' +
-          (h.side < 0 ? '←' : '→') +
-          (Math.abs(h.side) < 0.01 ? '<1' : Math.round(Math.abs(h.side) * 100)) +
-          '%'
-        : ''),
-  ],
+  origins: () => ['Nell’s moon','Pip’s bird','Moss’s fox'],
   both: 'Both',
   one: 'Moon',
   cue: { moon: 'Big moon', bird: 'Bird over moon', bite: 'Sharp bite' },

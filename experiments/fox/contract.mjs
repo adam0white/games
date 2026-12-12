@@ -25,6 +25,17 @@ export async function checkJob(id) {
     for (const part of meta.parts) assert.ok(r.parts[part] >= 0 && r.parts[part] <= 1, part);
     return { ...r, done: sim.done() };
   }
+  // The first pointer lift once let a zero-score Bite lesson pass.
+  // Probe the public result on every job, independently of the host.
+  const lesson=play(bots.careful,'learn');
+  assert.ok(lesson.done && lesson.passed && quality(lesson.parts)>0,id+' lesson');
+  let lessonFrames=0;
+  const early=sim=>lessonFrames++<5 ? bots.careful(sim) : {down:false,x:.5,y:.7};
+  for(const hand of [early,bots.still,bots.repeat,bots.primary]){
+    const r=play(hand,'learn');
+    assert.ok(!r.passed && !r.take?.passed,id+' unearned lesson');
+  }
+  console.log('PASS',id,'positive lesson, early lift and three idle hands rejected');
   for (const mode of ['take', 'production']) {
     const a = play(bots.careful, mode),
       b = play(bots.sloppy, mode);
