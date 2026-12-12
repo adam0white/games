@@ -6,6 +6,7 @@ import { summary, validate } from '../../take.js';
 import * as moon from '../moon/rules.js';
 import { bots, create, replay, sets, unpack } from './rules.js';
 import { mount } from './view.js';
+import {fromMoon,peckLead} from './flight.js';
 import { player } from './players.js';
 import { play, table } from './bots.mjs';
 import { captions, prompt, words as W } from './text.js';
@@ -18,13 +19,28 @@ function until(s, bot, when = () => s.done()) {
   assert.ok(when(s.view()), 'Did not reach requested cue');
   return s.result();
 }
+for (const d of [-4,-3,-2,-1,0,4,5,6,7]) {
+  const trial=create(),g=trial.view();
+  until(trial,s=>({x:s.view().lead,down:true}),v=>v.t===v.f.beat+d);
+  assert.equal(prompt(g),d < -peckLead ? W.soon : d<6 ? W.lift : W.past);
+  trial.step({x:g.lead,down:false});
+  assert.equal(g.t-g.f.beat,d+1);
+  assert.equal(g.feedback.word,d+1 < -peckLead?'early':d+1>6?'late':'beat');
+}
+const previous=create({checkpoint:{v:1,set:sets(12),air:fromMoon(),moves:[],banked:false}});
+assert.equal(previous.view().count,24);
+const oldTake=until(previous,bots.careful).take;
+assert.equal(oldTake.events.filter(e=>e.name==='peck').length,24);
+assert.ok(validate(oldTake));
+assert.ok(unpack(oldTake));
+console.log('PASS signed cue edges and recorded 24-flight score');
 const slow = play(bots.slow600);
 assert.equal(slow.tip, 'earlier');
 assert.ok(play(bots.slowRetry).score > slow.score);
 const expert = play(bots.careful);
-assert.ok(expert.seconds >= 140 && expert.seconds <= 160);
-assert.equal(expert.take.events.filter((e) => e.name === 'peck').length, 24);
-assert.equal(expert.take.events.filter((e) => e.name === 'land').length, 24);
+assert.ok(expert.seconds >= 70 && expert.seconds <= 90);
+assert.equal(expert.take.events.filter((e) => e.name === 'peck').length, 12);
+assert.equal(expert.take.events.filter((e) => e.name === 'land').length, 12);
 assert.ok(expert.take.events.some((e) => e.name === 'peck' && e.dt === 2));
 assert.ok(bots.styles.every((bot) => play(bot).passed));
 assert.notEqual(...bots.styles.map((bot) => summary(play(bot).take).width));

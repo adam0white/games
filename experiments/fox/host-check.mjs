@@ -93,7 +93,7 @@ console.log('PASS drift, Nell, gust flags, three knock outlines and 1:1 steering
   p.frames(75);
   assert.equal(p.get('kind').textContent, W.wide);
   assert.equal(p.get('advice').textContent, W.wideHint);
-  assert.equal(p.get('change').hidden, false);
+  assert.equal(p.get('change').hidden, true, 'no rounded zero change on rejected retry');
   console.log(
     'PASS 2.5 s lift, blur, regrip, second lift, same-frame tap, timeout, timeline and wide release advice'
   );
@@ -265,7 +265,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.10.0');
+  assert.equal(after.company.version, '0.11.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }

@@ -125,6 +125,14 @@ for (const [weight,count] of [['small',1],['medium',2],['large',4]]) {
   assert.ok(bound()<=.900001);
   fx.stop(); fx.start();
 }
+fx.applaud();
+const hands=connected().filter(s=>s.buffer);
+assert.equal(hands.length,26);
+assert.equal(new Set(hands.map(s=>s.buffer)).size,4);
+assert.ok(hands.at(-1).at-hands[0].at>1.5);
+assert.ok(bound()<=.900001);
+fx.stop();silent();fx.start();
+console.log('PASS applause uses four voices, 26 claps and stops with the room');
 const voices=new Set();
 for(let n=1;n<=8;n++) {
   fx.unfold('small',n);

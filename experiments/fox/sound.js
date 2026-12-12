@@ -191,6 +191,14 @@ export function makeSound(enabled, tick = () => {}) {
       cue('voice'+n%3, .46, .085, [[hz,.46,.73,28,'sine',4],
         [2*hz,.38,.51,56],[3*hz,.38,.28,84],[5*hz,.36,.12,140]], ac.currentTime+.14);
     },
+    applaud() {
+      if (!bus || !enabled()) return;
+      for (let i=0;i<26;i++) {
+        const hz=650+175*(i%4);
+        cue('clap'+i%4,.12,.042,[[hz,.12,1,0,'noise',4],[2*hz,.067,.58,11,'noise']],
+          ac.currentTime+.16+.064*i+.04*Math.sin(i*7.2));
+      }
+    },
     echo() {
       knock(true);
       cue('ring', 1.9, .038, [[816, 1.9, 1, 6, 'sine', 6]]);

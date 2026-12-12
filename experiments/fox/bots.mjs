@@ -2,7 +2,7 @@ import { performances } from './week-hands.mjs';
 import { create, step, offline, act, view, enrol, telling } from './sim.js';
 import { checkJob } from './contract.mjs';
 import { companySize, roster } from './jobs/index.js';
-import { report as novice, openingRuns } from './newcomer.mjs';
+import { report as novice, openingRuns,criticRun } from './newcomer.mjs';
 import { visit, play } from './page-bot.mjs';
 import { BEAT } from './econ.js';
 import { pathToFileURL } from 'node:url';
@@ -193,7 +193,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
                 if (performance) doIt({ type: 'performance', mode: 'take', job: next,
                   seconds: performance.seconds, quality: performance.score });
                 if (next === 2 || next === 3)
-                  doIt({ type: 'performance', mode: 'take', job: next, seconds: 150, quality: q });
+                  doIt({ type: 'performance', mode: 'take', job: next, seconds: next===2 && kitchen ? 75 : 150, quality: q });
                 doIt({ type: 'reveal', job: next });
                 study = 0;
                 rotation = 0;
@@ -449,7 +449,10 @@ async function report() {
   }
   const score=await (await import('./screenshot-loop.mjs')).screenshotLoop();
   row(score>30,'screenshot-loop · 2.5 s',score+' · causes named');
+  await import('./shop-check.mjs');
+  await import('./cue-check.mjs');
   await openingRuns();
+  await criticRun();
   await (await import('./guided-hand.mjs')).trainingCheck();
   const {disclosure}=await import('./disclosure.mjs');
   await disclosure(120,true);

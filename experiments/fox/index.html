@@ -37,10 +37,11 @@
       <section id="progress" hidden>
         <button id="threadButton" aria-controls="thread"></button>
         <button id="counter" aria-controls="pocket">
-          <span id="rate"><span id="meter"></span><span id="saved" hidden></span></span>
+          <span id="rate"><span id="meter"></span></span>
           <span id="nextProp" hidden></span><span id="goal"></span>
         </button>
       </section>
+      <span id="saved" hidden></span>
       <section id="thread" hidden>
         <div id="since" role="status" hidden></div>
         <div id="scroll"><div id="rail"></div></div>
@@ -67,6 +68,7 @@
       </section>
       <div id="inheritance" hidden></div>
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
+      <div id="bankGuide" hidden></div>
       <div id="setBar" hidden><span id="remaining"></span><button id="bank" hidden></button></div>
       <output id="flourish" hidden></output>
       <button id="banner" hidden>
@@ -74,11 +76,18 @@
         <span id="bannerText"></span>
       </button>
       <button id="skip" hidden></button>
-      <section id="duo" hidden>
+      <output id="bravo" hidden></output>
+      <section id="payNotes" hidden><p id="payLines"></p><button id="closePay"></button></section>
+      <section id="styleChoice" hidden>
+        <b id="styleName"></b>
+        <button id="showWay"></button><button id="keepWay"></button>
+      </section>
+      <div id="lessonMarks" hidden><span id="fromMark"></span><span id="toMark"></span></div>
+      <section id="duo"  hidden>
         <div><span id="was"></span><canvas id="oldHand" width="360" height="260"></canvas></div>
         <div><span id="nowHand"></span><canvas id="newHand" width="360" height="260"></canvas></div>
         <canvas id="traces" width="600" height="148"></canvas>
-        <p id="learned"></p><button id="finishBit" class="primary"></button>
+        <output id="lessonGain"></output><p id="learned"></p><button id="finishBit" class="primary"></button>
       </section>
       <section id="house" hidden>
         <div id="story" role="status"></div>
@@ -155,7 +164,7 @@
       </section>
       <section id="pocket" hidden>
         <button id="lightWick"></button><button id="hangCloth" hidden></button><button id="addSeats" hidden></button>
-        <button id="payPart" hidden></button>
+        <button id="maxLight" hidden></button><button id="maxScreen" hidden></button><button id="maxSeats" hidden></button>
       </section>
       <output id="sale" role="status" hidden></output>
       <button type="button" id="settings" aria-haspopup="dialog" hidden>

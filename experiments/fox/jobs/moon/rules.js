@@ -163,7 +163,7 @@ export function unpack(t) {
 
 export function carried(m) {
   const air = airFrom(m);
-  return [
+  const links = [
     { to: 'bird', label: W.links.breeze, value: air.amplitude, from: m.marks.drift },
     { to: 'bird', label: W.links.beat, value: air.offsets[3], from: m.marks.end },
     { to: 'bite', label: W.links.drop, value: releaseFrom(m), from: m.marks.end },
@@ -173,6 +173,8 @@ export function carried(m) {
     { to: 'answer', label: W.links.reply, value: m.knocks[3], from: m.marks.end },
     { to: 'night', label: W.links.lean, value: m.bias, from: m.marks.drift },
   ];
+  return m.flourishes?.length ? links.map(link=>({...link,
+    flourishes:m.flourishes.map(({n,side})=>({n,side}))})) : links;
 }
 
 export function replay(t, changed = t.set.spec, { original = false, motor } = {}) {
@@ -183,6 +185,10 @@ export function replay(t, changed = t.set.spec, { original = false, motor } = {}
   const timed = retime(t, anchors(set));
   const path = timed.path.map((p, k) => {
     if (!motor) return sample(set, k, p[2]);
+    for (const f of motor.flourishes??[]) {
+      const i=k-set.gusts[f.n-1].at;
+      if (i>=0 && i<f.offsets.length) return sample(set,k,Math.max(-5,Math.min(5,p[2]+f.offsets[i])));
+    }
     const prior = timed.path[Math.max(0, k - motor.lag)];
     const lean = (motor.style[0] ?? 0) - src.wobble.bias;
     const pose=sample(set,k,prior[2]+7*motor.offset(k)+lean);

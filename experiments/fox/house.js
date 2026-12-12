@@ -520,11 +520,6 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       line(c, w * 0.8, 0, bite, y, ink, 2);
       cast.fox(c, bite - r * 0.65, y, r * 0.5, 0.5, lit);
     }
-    if (scene.active !== 1) {
-      c.globalAlpha = 1;
-      line(c, mid, 0, mid, y, ink, 2);
-      cast.moon(c, mid, y, r * 0.72, 0, lit);
-    }
     c.restore();
   }
   if (s.apprentices && scene.pupils) {
@@ -538,7 +533,18 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   }
   if (!set) wings(c, w, h, lit);
   if (moment === 'answer') answer(c, w, h, r, age, still);
-  if (moment === 'encore') curtainCall(c, w, h, r, age, still, lit);
+  if (scene.bow!=null || moment==='encore') {
+    const beat=scene.bow!=null ? scene.bow/60 : age;
+    const close=still ? .17 : .5*clamp(Math.min(beat*3,(1.22-beat)*2));
+    for (const side of [-1,1]) {
+      c.save(); c.translate(side===1?w:0,0); c.scale(-side,1);
+      c.fillStyle='#6d192b'; c.fillRect(0,0,w*close,h);
+      for(let i=1;i<7;i++) line(c,i*w*close/7,0,i*w*close/7,h,'#4d0e2580',w*close/14);
+      line(c,w*close,0,w*close,h,gold,3);
+      c.restore();
+    }
+    curtainCall(c,w,h,r,Math.max(0,beat-.26),still,lit);
+  }
   if (moment === 'away')
     for (let i = 0; i < 17; i++) {
       const u = (i * 0.071 + age * (still ? 0 : 0.46)) % 1;

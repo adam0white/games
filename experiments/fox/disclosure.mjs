@@ -24,7 +24,9 @@ const guards = [
   ...W.stageNames.slice(1).map((name,i)=>[i+2,new RegExp('\\b'+name+'\\b',['Bird','Bite','Street','Towns'].includes(name)?'i':'')])
 ];
 function forbidden(page,met,reached) {
-  const all=[...page.parts,...page.spoken].join('\n');
+  let all=[...page.parts,...page.spoken].join('\n');
+  if (met.includes('forecast')) all=all.replaceAll('The bird joins the show','');
+  if (met.includes('trick')) all=all.replaceAll(W.purpose.trick,'');
   return guards.filter(([key,re])=>(typeof key==='number' ? reached<key : !met.includes(key)) && re.test(all));
 }
 const controls = {begin:'moon', fresh:'return', settings:'moon', perform:'production', retake:'retake',

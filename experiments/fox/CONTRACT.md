@@ -92,3 +92,9 @@ The recording above remains the evidence for scoring, the archive, retiming, sum
 ## 0.9.0 · Production length
 
 [Sets](sets.js) groups each score’s existing rests into three or four windows. A finished group closes through the same bank action as a player request. The host records the last earned bank at rests. On reload it settles Moon directly, takes a legal bank on other jobs or uses the stored receipt. It then opens the house. [Round checks](round-check.mjs) exercise the page and the contract separately. Raw job simulations still support longer scores for old recordings and difficulty comparisons.
+
+## Kept passages (0.11.0)
+
+A learner may have an optional `flourishes` list. Each entry contains the one-based gust `n`, the `side` of the swing and a bounded series of 60 Hz `offsets` in moon radii from the example. Three distinct gusts per job is the limit. [Practice](practice.js) offers Nell’s actual swing. Keep it to preserve the signed movement at the corresponding gust on future replays. Demonstrations skip kept gusts. The original recording, its score and archive remain unchanged.
+
+For a kept passage [credited](take.js) forgives one seventh of the gap from raw skill to 92% of the best example. Use this capped quality for motor error, income and rehearsal. The audience pays a separate three percentage points of the original telling multiplier per flourish, including at the ceiling. A new assignment retains the learner. For Moon’s outgoing links, the host adds the list to the summary. Each returned link carries optional `flourishes: [{n,side}]` in addition to its original measurement. The [thread](thread.js) lists their names. The premium remains part of the company rate in later jobs. [Contract checks](contract.mjs) compare both link shapes and the earnings of all nine helpers at the ceiling.

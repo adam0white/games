@@ -1,3 +1,4 @@
+import { peckPhase, peckLead } from './flight.js';
 import { streamer } from '../../transfer.js';
 import { litBird, moonRig } from './c.js';
 import * as cast from '../../cast/index.js';
@@ -299,13 +300,14 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
     if (rig) moonRig(rig.set, mx, my, hx, h, r, size, g.air * 4 + p.peck * 0.15);
     else cast.rod(c, mx, my, hx, 0.86 * h, r * 0.65);
     if (!rig) cast.hand(c, hx, 0.826 * h, r * 0.78, 1.43, lit);
-    const light = 1 - clamp(Math.abs(f.beat - t) / 18);
+    const phase = peckPhase(f,t);
+    const light = phase==='lift' ? 1 : 0;
     if (!rig) halo(c, mx, my, size * (2.16 + (reduced ? 0 : light)), light > 0.4 ? '#fffdea' : '#fffbc1ce');
     if (!rig) cast.moon(c, mx, my, size, g.air * 4 + p.peck * 0.15, lit);
     if (!g.struck && !g.copy && t <= f.beat + g.limits.ticks) {
-      const d = clamp((f.beat - t) / 92);
+      const d = clamp((f.beat - peckLead - t) / 92);
       ring(c, mx, my, size * (1.06 + 0.82 * d), cream, 5);
-      ring(c, mx, my, size * (1.06 + 0.82 * d), t > f.beat + 6 ? coral : teal, 2.8);
+      ring(c, mx, my, size * (1.06 + 0.82 * d), phase==='past' ? coral : teal, 2.8);
       star(c, mx, my - size * (1.06 + 0.82 * d), size * 0.22, teal);
     }
     if (light > 0.55 && !g.copy && !g.struck) {

@@ -23,8 +23,8 @@ export function measure(link) {
 
 // Keep an assigned recording and its public edges together. An assignment
 // can change without a change to the job number or even to its quality.
-export function edges(job, take, id) {
-  const data = summary(take, id);
+export function edges(job, take, id, flourishes) {
+  const data = {...summary(take,id),flourishes};
   return (job.carried?.(data) ?? []).map(link => ({
     ...link, source: data.job, id: data.takeId, target: jobs.find(j => j.id === link.to).job,
     origin: job.meta.number, unit: job.linkNames?.get(link.label),
@@ -141,8 +141,10 @@ export function makeThread(get, roster, toggle, playJob) {
     for (const row of rows) {
       const stage = item('button');
       stage.dataset.job = row.id;
-      stage.append(item('b', row.name), item('span', row.rule));
-      stage.setAttribute('aria-label', W.caption([row.title, row.rule]));
+      const extras=tapes.get(row.job)?.connections[0]?.flourishes??[];
+      const rule=W.caption([row.rule,...extras.map(W.favorite)]);
+      stage.append(item('b', row.name), item('span', rule));
+      stage.setAttribute('aria-label', W.caption([row.title, rule]));
       stage.addEventListener('click', () => { choose(row.job); inspect(); });
       lines.push({ stage, job: row.job });
       stages.push(stage);
@@ -228,15 +230,16 @@ export function makeThread(get, roster, toggle, playJob) {
   }
   function record(v, takeFor) {
     let dirty = !initialized;
-    for (const { job: n, take: assignment } of v.jobs) {
+    for (const { job: n, take: assignment, student } of v.jobs) {
       const job = roster.get(n), take = job && assignment && takeFor(n);
       if (!take) {
         if (tapes.delete(n)) dirty = true;
         continue;
       }
-      if (tapes.get(n)?.take === take && tapes.get(n).id === assignment.id) continue;
-      const connections = edges(job, take, assignment.id);
-      tapes.set(n, { job, take, id: assignment.id, connections, sim: reel(job, take) });
+      const count=student?.flourishes?.length??0;
+      if (tapes.get(n)?.count===count && tapes.get(n)?.take === take && tapes.get(n).id === assignment.id) continue;
+      const connections = edges(job, take, assignment.id,student?.flourishes);
+      tapes.set(n, { count, job, take, id: assignment.id, connections, sim: reel(job, take) });
       dirty = true;
     }
     if (dirty) {
@@ -304,7 +307,7 @@ export function makeThread(get, roster, toggle, playJob) {
       meter.dataset.value = amountLabel;
       set(meter, amountLabel);
       meter.setAttribute('aria-label', amountLabel);
-      if (flow && meter.scrollWidth > meter.clientWidth) set(meter, W.shortRate(...amounts));
+      if (v.perSecond && (meter.scrollWidth > meter.clientWidth || flow && meter.clientWidth<210)) set(meter, W.shortRate(...amounts));
     }
     set(get('goal'), next.line);
     fill(get('goal'), next.fraction);

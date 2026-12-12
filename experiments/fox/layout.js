@@ -26,7 +26,7 @@ export function inspectLayout() {
     return {[id]:[rect.x,rect.y,rect.width,rect.height]};
   }
   for (const el of document.querySelectorAll(
-    '#progress, #thread, #progress [id], #thread [id], #rail button, #map button, #rail canvas, #inheritance, #habit, #profit, #payoff'
+    '#progress, #thread, #saved, #progress [id], #thread [id], #rail button, #map button, #rail canvas, #inheritance, #habit, #profit, #payoff'
   )) {
     if (!el.getClientRects().length || el.id === 'profit' && !el.textContent) continue;
     const id = el.id || el.dataset.stage || el.closest('button')?.dataset.stage + 'Thumb';
@@ -58,14 +58,14 @@ export function inspectLayout() {
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       check(el.contains(top), id + ' covered');
     }
-    if (['goal','meter','nextProp','connection','keep','lose','since','opens','where','from','value',
+    if (['goal','saved','meter','nextProp','connection','keep','lose','since','opens','where','from','value',
       'habit','profit','threadButton','inheritance','returnControls'].includes(id)) {
       check(el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1, id + ' clipping');
       if (id === 'goal') check(r.height <= parseFloat(getComputedStyle(el).lineHeight) * 2 + 1, 'goal wrap');
       if (id === 'since') check(r.height <= parseFloat(getComputedStyle(el).fontSize) * 1.6 + 12, 'since wrap');
     }
   }
-  for(const id of ['echo','lightWick','hangCloth','addSeats','payPart','retry','go','slower']) {
+  for(const id of ['begin','fresh','showWay','keepWay','closePay','finishBit','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','retry','go','slower']) {
     const el=get(id);
     if(!el.getClientRects().length || inspecting) continue;
     const r=el.getBoundingClientRect();
@@ -73,6 +73,12 @@ export function inspectLayout() {
     check(r.left>=-.5 && r.right<=root.right+.5 && r.top>=0 && r.bottom<=root.bottom+.5,id+' bounds');
     check(el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),id+' covered');
   }
+  if (boxes.saved && boxes.nextProp)
+    check(boxes.saved[0]>=boxes.nextProp[0]+boxes.nextProp[2] || boxes.saved[1]>=boxes.nextProp[1]+boxes.nextProp[3],'saved over price');
+  if (boxes.meter && boxes.nextProp)
+    check(boxes.meter[0]+boxes.meter[2]<=boxes.nextProp[0]+.5,'price over earnings');
+  if (stage==='return' && !inspecting && boxes.thread)
+    check(get('bill').getBoundingClientRect().top>=boxes.thread[1]+boxes.thread[3],'logo behind thread');
   if (stage==='card' && !inspecting) {
     const card=get('card').getBoundingClientRect();
     const primary=get('retry').hidden?boxes.go:boxes.retry;

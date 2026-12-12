@@ -123,8 +123,9 @@ function playPassage(p, requireQuote) {
   const resumed = await load(p.store);
   through(resumed); resumed.click('begin'); through(resumed);
   const afterReload = JSON.parse(resumed.store.get(resumed.key));
-  assert.equal(afterReload.scene.top, before.scene.top, 'scored take stays under the same key on reload');
-  resumed.click('homeNow');
+  assert.equal(afterReload.scene,null,'finished scene is retired');
+  assert.deepEqual(afterReload.run.company.jobs[0].takes,before.run.company.jobs[0].takes,'same scored takes after reload');
+  assert.equal(afterReload.run.screen,'house');
   assert.equal(resumed.get('stage').dataset.scene, 'house');
   const s = create();
   act(s,{job:1,parts:[.85,.9,.95],style:[0]});

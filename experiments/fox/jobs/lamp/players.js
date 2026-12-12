@@ -60,7 +60,7 @@ export const bots = {
   styles: [probe(-0.018), probe(0.018)],
   isolate: {
     framing: [probe(0.027), clean],
-    sharpness: [probe(0, -0.002), probe(0, 0.002)],
+    sharpness: [probe(0, -0.002), probe(0, 0.0022)],
     flow: [probe(0, 0, true), clean],
   },
 };

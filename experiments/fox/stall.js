@@ -1,25 +1,22 @@
 import { compact } from './progress.js';
 import { words as W } from './text.js';
 
-// Full prices stay fixed. When a whole prop is out of reach, sell one
-// part of it. All payments apply to this exact prop until the next bow.
+// The counter and the hanging tags always quote a whole purchase.
 export function offer(v, items) {
   const item = items.reduce((a,b)=>v.shop[a].price<=v.shop[b].price?a:b);
-  const whole = Math.ceil(v.shop[item].price);
-  const step = Math.max(1,Math.min(90,Math.floor(v.perSecond*30)));
-  const split = v.kitchen && !v.shop[item].max && whole > step &&
-    (v.gear.wicks>0 || v.encores>0);
-  const cost = split ? step : whole;
-  return {item, cost, whole, split,
-    label:split ? W.payPart(W[item],compact(cost),compact(whole)) : W.nextProp(W[item],compact(cost))};
+  const cost = Math.ceil(v.shop[item].price);
+  return {item,cost,label:W.nextProp(W[item],compact(cost))};
 }
-
-export function tag(el, v, item) {
-  const {paid,price,max}=v.shop[item];
-  el.style.setProperty('--funded',360*Math.min(1,(paid+v.echoes)/(price+paid))+'deg');
+export function tag(el,v,item) {
+  const {price,max,gain,liveGain}=v.shop[item];
+  const n=v.gear[item]+1, missing=Math.max(0,Math.ceil(price-v.echoes));
+  el.style.setProperty('--funded',360*Math.min(1,v.echoes/price)+'deg');
   el.dataset.ready=max?'yes':'';
-  el.dataset.level=String(v.gear[item]);
-  el.setAttribute('aria-label',W.buyLabel(W[item],Math.ceil(price)));
+  el.dataset.level=String(n-1);
+  el.dataset.missing=String(missing);
+  const label=W.tag(W[item],n,compact(Math.ceil(price)),Math.round(100*gain),Math.round(100*liveGain),compact(missing));
+  el.setAttribute('aria-label',label);
+  return label;
 }
 
 // Echoes travel between measured control centres. No timer owns a payment.

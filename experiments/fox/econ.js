@@ -1,5 +1,6 @@
 // One rehearsal beat costs five company minutes. The company can earn those
 // minutes live or away. Each score below comes from the stocks on this stage.
+import { credited } from './take.js';
 import { share } from '../kit/econ.js';
 import { mulberry32 } from '../kit/seed.js';
 
@@ -27,7 +28,7 @@ export const jobs = [
 
 export const milestones = [2, 8, 32, 128];
 export const recordBoost = (record) => 0.64 * share(record, 55);
-export const helper = (j) => (j.take ? (j.student?.quality ?? j.take.quality) * jobs[j.job - 1].efficiency : 0);
+export const helper = (j) => (j.take ? (j.student ? credited(j.student) : j.take.quality) * jobs[j.job - 1].efficiency : 0);
 
 function stage(job) {
   return {
@@ -164,7 +165,7 @@ export function practice(j, seed, seconds, liveQuality, pupils = 0) {
   // A live interval can straddle a beat begun at another score. The
   // overrun belongs entirely to the new performance.
   const spill = Math.max(0, r[key] - BEAT);
-  const q = live ? Math.min(1, (r.liveSkill - spill * liveQuality) / BEAT) : j.student?.quality ?? j.take.quality;
+  const q = live ? Math.min(1, (r.liveSkill - spill * liveQuality) / BEAT) : j.student ? credited(j.student) : j.take.quality;
   r[key] = spill;
   if (live) r.liveSkill = spill * liveQuality;
   const value = play(j, seed, live, q) * (live ? q : helper(j) * (1 + 0.28 * pupils)) * (1 + 0.15 * r.level);

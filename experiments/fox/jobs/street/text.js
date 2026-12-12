@@ -108,18 +108,18 @@ export function prompt(g) {
   if (g.bank) return W.move;
   if (g.retry) return g.blocked ? W.lose : W.againHere;
   if (g.phase === 'ready') return !g.tickCount ? W.first : g.grip ? W.regrip : W.ready;
-  if (g.up !== null) return g.t < g.f.seam ? W.early : g.dark ? W.missed : g.double ? W.double : W.clean;
-  if (g.grip) return g.t < g.f.seam - 16 ? W.steady : W.release;
+  if (g.up !== null) return g.up < g.f.seam - 5 ? W.early : g.dark ? W.missed : g.double ? W.double : W.clean;
+  if (g.grip) return g.t < g.f.seam - 2 ? W.steady : W.release;
   if (g.resetHand) return W.free;
-  return g.t >= g.f.press - 3 ? W.start : W.wait;
+  return g.t >= g.f.press - 2 ? W.start : W.wait;
 }
 function handLabel(g) {
   if (g.phase === 'place' || g.phase === 'end' || g.bank || g.retry || g.copy) return '';
   if (g.phase === 'ready') return g.grip ? W.hold : W.run;
   if (g.up !== null) return '';
-  if (g.grip) return g.t >= g.f.seam - 3 ? W.lift : W.hold;
+  if (g.grip) return g.t >= g.f.seam - 2 ? W.lift : W.hold;
   if (g.resetHand) return W.lift;
-  return g.t >= g.f.press - 3 ? W.press : W.next;
+  return g.t >= g.f.press - 2 ? W.press : W.next;
 }
 export function captions(g) {
   const place = g.phase === 'place',

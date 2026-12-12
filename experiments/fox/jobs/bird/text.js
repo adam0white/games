@@ -1,3 +1,4 @@
+import { peckPhase } from './flight.js';
 import { words as all } from '../../text.js';
 export const words = all.bird;
 
@@ -15,7 +16,7 @@ export function prompt(g) {
   if (g.bank) return w.bankOrFly;
   if (g.seated) return g.feedback?.word === 'miss' ? w.miss : w.soft;
   if (f.peck && !g.struck && t >= f.beat - 76 && t <= f.beat + g.limits.ticks)
-    return t >= f.beat - 5 ? w.lift : w.soon;
+    return {wait:w.soon,lift:w.lift,past:w.past}[peckPhase(f,t)];
   if (g.struck && !g.grip && t <= f.land) return w.catch;
   if (g.keep && t > f.land * 0.78) return w.store;
   if (f.gate && t < f.beat - 76) return g.stored ? w.loaded : w.gap;

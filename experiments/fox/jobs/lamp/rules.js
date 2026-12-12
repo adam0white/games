@@ -36,7 +36,7 @@ function check({ mode, seed, set, pace, crew }) {
     !uint(set?.n) ||
     !set.n ||
     !['kitchen', 'loft', 'square'].includes(set.venue) ||
-    !same(sets(seed, set.n, set.venue), set) ||
+    !same({...sets(seed,set.n,set.venue),...(mode==='take' && set.arranged ? {arranged:true} : {})},set) ||
     !['standard', 'gentler'].includes(pace) ||
     !validHelpers(crew)
   )
@@ -459,7 +459,7 @@ export function create({
   const config = {
     mode,
     seed,
-    set: set ?? sets(seed),
+    set: mode==='take' && (!checkpoint || checkpoint.set?.arranged) ? {...(set ?? sets(seed)),arranged:true} : set ?? sets(seed),
     pace,
     crew: checkpoint ? checkpoint.crew : helpers(inherit),
   };
@@ -502,7 +502,7 @@ export function unpack(take) {
 export function replay(take, changed, { motor, inherit } = {}) {
   unpack(take);
   const { spec, pace } = take.set;
-  const set = changed ?? spec,
+  const set = spec.arranged ? {...(changed ?? spec),arranged:true} : changed ?? spec,
     seed = set.seed;
   const crew = inherit ? helpers(inherit) : take.set.crew;
   const config = { mode: 'take', set, seed, pace, crew };

@@ -1739,7 +1739,7 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
   #rail button[data-stage='answer'] span:first-child { letter-spacing: -.055em; }
   #stage[data-mode='production'] ~ #cues #part { font-size: 13px; }
   #tip { font-size: clamp(14px,3.9vw,17px); max-width: 96%; }
-  #meter:not([hidden]) + #saved { max-width: 1.1em; overflow: hidden; flex: none; }
+
   #resetInfo { letter-spacing: -.02em; text-wrap: balance; }
 }
 @media (max-width: 369px) {
@@ -2096,7 +2096,7 @@ main:has(#thread[hidden]) { --base:var(--cap); }
   --wood:#ffe5a5; --rim:#126e63; color:#431927; background:linear-gradient(120deg,#ffc66e,#fff1bc);
   box-shadow:inset 0 0 0 2px #ffeabc,0 0 9px #ffb35670;
 }
-#pocket button:not(#payPart)::before {
+#pocket button:not([id^=max])::before {
   content:''; display:block; width:30px; height:30px; margin:0 auto 2px; border-radius:50%;
   background:var(--icon),radial-gradient(circle, var(--wood) 52%, transparent 55%),
     conic-gradient(var(--rim) var(--funded),var(--track) 0);
@@ -2116,7 +2116,8 @@ main:has(#thread[hidden]) { --base:var(--cap); }
 #addSeats { --icon:linear-gradient(#ef9757,#a7422d) center 58%/17px 5px no-repeat,
     linear-gradient(90deg,#9a3629 25%,transparent 26% 74%,#9a3629 75%) center 74%/13px 6px no-repeat; }
 #pocket button:focus { outline:3px solid #91f8d4; outline-offset:-2px; }
-#pocket #payPart { flex-basis:100%; max-width:none; }
+#pocket button { white-space:pre-line; }
+#pocket button[id^=max] { flex-basis:30%; color:#bff9da; }
 #house #props button[data-ready]::after {
   display:block; opacity:1; padding:5px 5px 5px 23px;
   color:#ffecc0; background:
@@ -2169,3 +2170,85 @@ main:has(#notice [data-open="1"]) #stage:is([data-scene=title],[data-scene=retur
   bottom:calc(min(32dvh,170px) + var(--foot) + 4px);
 }
 #title:has(#notice [data-open="1"]) #start { bottom:calc(min(32dvh,170px) + var(--foot) + 8px); }
+
+/* Each tag belongs to a separate third of the cloth. */
+#house #props button[data-ready]::after {
+  font-size:clamp(13px,1.3vw,16px); white-space:pre-line;
+  max-width:min(31vw,16em); padding:4px 3px 4px 19px; transform:translateX(-50%);
+  overflow-wrap:anywhere; line-height:1.1; font-variant-numeric:tabular-nums;
+}
+#house #props #seats[data-ready]::after { top:10%; }
+#house #props #cloth[data-ready]::after { top:14%; }
+#house #props #wicks[data-ready]::after { top:36%; }
+#house[data-hand=leftHand] #props #wicks { left:16%; }
+#pocket button:not([id^=max])::before { width:24px; height:24px; }
+#counter { column-gap:6px; }
+#counter #meter { white-space:normal; text-wrap:balance; min-width:0; overflow-wrap:anywhere; }
+#saved {
+  position:absolute; top:calc(var(--top) + 48px); right:var(--right); z-index:6;
+  background:#16312e; color:#c8ffda; padding:2px 5px; border-radius:4px;
+  white-space:nowrap; pointer-events:none; font-size:13px;
+}
+#stage[data-movement=full] ~ #saved { animation:fade-save 2s both; }
+@keyframes fade-save { 85% { opacity:1; } to { opacity:0; } }
+#stage[data-scene=return] ~ #title #start { flex-direction:column; gap:2px; }
+#start #fresh { min-height:44px; background:#24131de8; color:#ffdcab; box-shadow:none; font:15px Georgia,serif;
+  padding:4px 12px; text-decoration:underline; text-underline-offset:4px; border:none; }
+#stage[data-scene=replay] ~ #cues #line, #bankGuide, #bravo, #payNotes {
+  color:#fff3c4; background:#291522f5; border:1px solid #d79a59;
+  text-shadow:none; border-radius:8px 4px; padding:5px 10px;
+}
+#bankGuide, #bravo, #payNotes {
+  position:absolute; z-index:5; left:50%; transform:translateX(-50%); text-align:center;
+  width:max-content; max-width:94%; font:bold clamp(14px,2.8vw,18px)/1.24 Georgia,serif;
+  white-space:pre-line;
+}
+#bankGuide { bottom:calc(var(--foot) + 55px); pointer-events:none; }
+#bravo { top:calc(var(--base) + 5px); pointer-events:none; font-variant-numeric:tabular-nums; }
+#payNotes { top:calc(50% + var(--cap) / 2); transform:translate(-50%,-50%); padding:18px; }
+#payLines { line-height:1.55; margin:0 0 10px; }
+#house:has(#ticket:not([hidden])) #props button::after { visibility:hidden; }
+#scores:has(> :nth-child(2):last-child) { grid-template-columns:1fr 1fr; }
+#lessonMarks {
+  position:absolute; z-index:3; pointer-events:none; display:flex; justify-content:space-between;
+  top:calc(var(--cap) + 64px); left:15%; right:15%; color:#ffedc3;
+  border-inline:3px solid #ffedc3; box-shadow:0 2px 6px #1e0d1d88; padding:5px 6px 8px;
+  font-weight:bold; background:linear-gradient(to right,#ffbd67 var(--played),#985c4a var(--played)) bottom / 100% 5px no-repeat,#331b2b;
+}
+#styleChoice {
+  position:absolute; display:grid; grid-template-columns:1fr 1fr; gap:5px; z-index:5;
+  top:calc(var(--base) + 5px); left:50%; transform:translateX(-50%); padding:8px;
+  background:#321629; color:#ffedc3; border:1px solid #e9af65; border-radius:10px;
+  text-align:center; width:min(96vw,440px); font-size:14px;
+}
+#styleChoice b,#lessonGain { grid-column:1/-1; }
+#styleChoice button { min-height:44px; padding:4px; background:#28524d; color:#fff0cd; font-size:14px; }
+#lessonGain { font-size:20px; font-weight:bold; color:#95f5cf; font-variant-numeric:tabular-nums; }
+main:has(:is(#styleChoice,#bravo):not([hidden])) #story { visibility:hidden; }
+#stage[data-scene=return] ~ #title #bill {
+  background:#331625df; color:#fff1c2; text-shadow:none; width:max-content; max-width:94%;
+  left:50%; transform:translateX(-50%); padding:4px 10px 7px; border-radius:12px 4px;
+}
+#stage[data-scene=return] ~ #title #bill em { color:#ffbb80; }
+#stage[data-scene=replay] ~ #cues #part:not([hidden]) {
+  background:#2c1420; color:#fff3c4; border-radius:5px; padding:3px 6px;
+}
+#saved { width:46px; text-align:center; padding:2px 0; }
+@media (min-width:541px) {
+  #progress:has(#nextProp:not([hidden])) { grid-template-columns:clamp(65px,18vw,116px) minmax(0,1fr) 102px; }
+  #saved { top:calc(var(--top) + 14px); right:calc(var(--right) + 50px); }
+}
+@media (max-height:650px) {
+  #house:not([data-school=yes]) #rigs button { top:42px; height:44px; }
+  #house #props :is(#cloth,#seats,#wicks)[data-ready] {
+    top:calc(var(--first) - 90px); height:66px; bottom:auto;
+  }
+  #house #props :is(#cloth,#seats,#wicks)[data-ready]::after {
+    top:0; padding:3px 3px 3px 17px; font-size:13px; line-height:1.05;
+  }
+}
+@media (max-width:540px) {
+  #stage[data-scene=return] ~ #title #bill { top:calc(var(--base) + 58px); }
+  #stage[data-scene=return] ~ #title #version { top:calc(var(--base) + 40px); }
+  #house #props button[data-ready]::after { font-variant-numeric:tabular-nums; }
+}

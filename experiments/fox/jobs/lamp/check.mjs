@@ -153,7 +153,7 @@ assert.ok(play(bots.slow600, 'learn', 1, inherit).passed);
 const crew = real.take.set.crew;
 for (const k of ['moon', 'bird', 'bite']) assert.ok(crew[k]);
 assert.equal(drift(crew, crew.moon.drift), inherit.moon.path[crew.moon.drift][3]);
-for (const [j, m] of [0, 3, 23].entries()) {
+for (const [j, m] of [0, 3, inherit.bird.events.filter(e=>e.name==='peck').length-1].entries()) {
   const sim = bird.replay(inherit.bird);
   const at = inherit.bird.anchors.find((p) => p.name === 'beat' + m).tick;
   for (let t = 0; t < at; t++) sim.step();
