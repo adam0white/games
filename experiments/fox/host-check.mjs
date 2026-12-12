@@ -19,8 +19,11 @@ const begin = async (size = desktop, save) => {
   p.frame();
   return p;
 };
-const first = await begin(),
-  base = first.state();
+// Exercise a returning v1 lesson through the original checkpoint format.
+const base = (await begin()).state();
+base.run.company=create(12);
+base.scene=moon.create({mode:'learn'}).checkpoint();
+const first=await begin(desktop,base);
 const takeSave = {
   ...base,
   run: { ...base.run, mode: 'take' },
@@ -160,7 +163,7 @@ function attempt({ get, frames, event }, w, lag, noise, noiseSeed, predict = fal
   return Number.parseInt(get('verdict').textContent, 10);
 }
 for (const size of sizes) {
-  const p = await begin(size);
+  const p = await begin(size,base);
   attempt(p, size[0], 36, 10, 12);
   assert.equal(p.get('kind').textContent, W.caught);
   p.click('go');
@@ -258,7 +261,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.6.0');
+  assert.equal(after.company.version, '0.7.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -276,8 +279,10 @@ const save = () => ({ run, at: Date.now() });
     ['perch', W.shelfHint],
     ['jaw', W.jawHint],
   ]) {
-    p.click(id);
-    assert.equal(p.get('story').textContent, expected);
+    if (id==='nell') {
+      p.click(id);
+      assert.equal(p.get('story').textContent, expected);
+    } else assert.ok(p.get(id).hidden, 'No future props or empty reels');
   }
   const old = structuredClone(save());
   old.run.unlocked.push('forecast');
@@ -419,11 +424,10 @@ try {
   const during = trace(p.frame);
   p.frames(100);
   assert.ok(count(during, 'rotate') > count(trace(p.frame), 'rotate'));
-  p.click('bird');
-  assert.equal(p.get('story').textContent, W.dark.bird);
-  assert.equal(p.get('house').dataset.scene, 'rig');
+  assert.ok(p.get('bird').hidden && p.get('jaw').hidden);
+  assert.ok(!p.get('story').textContent.includes(W.dark.bird));
   assert.equal(p.state().run.job, 1);
-  console.log('PASS Now / Next, applause, bow scene, missing job responds');
+  console.log('PASS Now / Next, applause, bow scene, missing job stays hidden');
   const loaded = await loadJobs(async (id) => {
     if (id !== 'moon' && id !== 'bird') throw Object.assign(Error('absent'), { code: 'ERR_MODULE_NOT_FOUND' });
     const rule = id === 'moon' ? installed.get(1) : fake;

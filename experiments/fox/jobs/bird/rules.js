@@ -641,7 +641,7 @@ export function unpack(take) {
   return { ...take, score: Math.round(100 * quality(take.parts)) };
 }
 
-export function replay(take, changed = take.set.spec, { inherit } = {}) {
+export function replay(take, changed = take.set.spec, { motor, inherit } = {}) {
   const opts = source(take);
   const count = (take.anchors.length - 1) / 3;
   const air = inherit?.moon ? fromMoon(inherit.moon) : opts.air;
@@ -662,7 +662,7 @@ export function replay(take, changed = take.set.spec, { inherit } = {}) {
     // Map the rod to the new pair of perches. Replay every deviation
     // from the recorded trip through the new breeze, length and timing.
     const u = (next.path[t][2] / 10000 - a.from) / (a.to - a.from);
-    const rod = Math.round(10000 * clamp(mix(b.from, b.to, u), 0.1, 0.9));
+    const rod = Math.round(10000 * clamp(mix(b.from, b.to, u) + (motor?.offset(t) ?? 0), 0.1, 0.9));
     sim.drive(rod + (events.has(t) ? 10000 : 0));
   }
   return {

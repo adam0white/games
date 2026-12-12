@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { quality, validate, retime, summary } from './take.js';
+import { jobs } from './econ.js';
+import { learn, perform, quality, validate, retime, summary } from './take.js';
 import { environment, trace } from './harness.mjs';
 import * as cast from './cast/index.js';
 
@@ -70,6 +71,34 @@ export async function checkJob(id) {
     }
   }
   assert.notDeepEqual(...pair.map(t => carried(summary(t))));
+  const pupil = () => ({ efficiency: jobs[meta.number - 1].efficiency, phrase: 0 });
+  const start = learn(pupil(), [t], 0);
+  assert.ok(perform(start, t).quality < .3 * quality(t.parts));
+  const watching = learn(structuredClone(start), [t], 6, true);
+  const practising = learn(structuredClone(start), [t], 6);
+  assert.ok(watching.quality > practising.quality + .1 * quality(t.parts));
+  const styleMemory = (a,b) => learn(pupil(), [
+    { quality:a, style:{lean:-1} }, {quality:b, style:{lean:1}}
+  ],0,true);
+  assert.ok(styleMemory(.6,.6).style.lean>0 && styleMemory(.8,.2).style.lean<0);
+  const raised = learn(pupil(),[{quality:.4,style:{lean:0}}],7200);
+  assert.ok(raised.target <= .4);
+  learn(raised,[{quality:.9,style:{lean:.3}}],0,true);
+  assert.ok(raised.target > .4 && raised.quality>.4 && raised.quality<=.9);
+  const student = structuredClone(start);
+  for (let k = 0; k < 300; k++) {
+    const q = perform(student, t).quality;
+    learn(student, [], 6);
+    assert.ok(student.quality >= q && student.quality <= quality(t.parts));
+  }
+  assert.ok(student.quality > .55 * quality(t.parts));
+  const styles = pair.map(example => perform(learn(pupil(), [example], 600, true), changed).style);
+  if (JSON.stringify(pair[0].style) !== JSON.stringify(pair[1].style)) assert.notDeepEqual(...styles);
+  const rehearsing = replay(t, changed, { motor: perform(start, t) });
+  for (let i=0; i<19000 && !rehearsing.done(); i++) rehearsing.step();
+  assert.ok(rehearsing.done());
+  assert.deepEqual(t, good.take);
+  console.log('PASS', id, 'learned quality, ceiling, habits, watching and changed set');
   const get = environment(),
     canvas = get('stage'),
     ctx = canvas.getContext('2d');

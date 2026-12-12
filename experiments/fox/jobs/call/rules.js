@@ -651,7 +651,7 @@ export function unpack(t) {
   original(t);
   return { ...t, score: Math.round(100 * quality(t.parts)) };
 }
-export function replay(t, changed = t.set.spec, { inherit, original: exact } = {}) {
+export function replay(t, changed = t.set.spec, { motor, inherit, original: exact } = {}) {
   const src = original(t);
   const set = exact ? src.set : changed;
   const opts = { ...src, set, seed: set.seed, sources: carriedIn(exact ? {} : inherit, src.sources) };
@@ -684,7 +684,7 @@ export function replay(t, changed = t.set.spec, { inherit, original: exact } = {
       tape.events.map((e) => {
         const tick = target.find((a) => a.name === e.anchor).tick + e.dt;
         const [force, name] = e.name.split('-');
-        return [tick, 1 + names.indexOf(name) + (force === 'firm' ? 4 : 0)];
+        return [tick + (motor?.lag ?? 0), 1 + names.indexOf(name) + (force === 'firm' ? 4 : 0)];
       })
     );
   }

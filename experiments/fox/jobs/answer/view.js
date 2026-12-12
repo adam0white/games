@@ -435,11 +435,13 @@ function marks(c, g, p, reduced) {
     const s = sections[g.clash];
     ring(c, s.x * w, (s.y - 0.09) * h, Math.min(w * 0.093, h * 0.082), coral, 4);
   }
+  if (!g.focus) {
   box(c, 0, 0, w, 0.078 * h, '#130f23f5');
   label(c, cap.left, 0.035 * w, h * 0.038, size, cream, w * 0.435, 'left');
   label(c, cap.right, w * 0.965, h * 0.038, size, gold, w * 0.46, 'right');
   line(c, 0, h * 0.078, w, h * 0.078, '#934634', 2);
   line(c, 0, h * 0.078, (w * g.i) / g.count, h * 0.078, gold, 3);
+  }
   const v = guide(g);
   if (v) conduct(c, g, p, v, cap, reduced);
   feedback(c, g, p, cap);
@@ -449,7 +451,7 @@ function marks(c, g, p, reduced) {
   box(c, 0, h * base, w, h * 0.112, '#120e21f7');
   line(c, 0, h * base, w, h * base, '#bd7347', 1.5);
   label(c, cap.line, w / 2, h * (base + (cap.sub ? 0.035 : 0.052)), big, cream, w * 0.951);
-  label(c, cap.sub, w / 2, h * (base + 0.078), size, hue, w * 0.95);
+  if (!g.focus) label(c, cap.sub, w / 2, h * (base + 0.078), size, hue, w * 0.95);
   c.restore();
 }
 function art(sound, reduced) {

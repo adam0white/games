@@ -106,9 +106,9 @@ function marks(c, w, h, g, geom, reduced) {
   const play = !g.copy && g.phase !== 'end';
   if (play) frame(c, g, geom);
   audience(c, g, w, h, reduced);
-  if (text.origin) origins(c, w, h, g, reduced, g.thread?.age ?? g.intro, W.origins(g.crew));
+  if (!g.focus && text.origin) origins(c, w, h, g, reduced, g.thread?.age ?? g.intro, W.origins(g.crew));
   if (play) {
-    if (t > p.shut && g.forecast) {
+    if (!g.focus && t > p.shut && g.forecast) {
       const preview = (point, color) => {
         c.save();
         c.globalAlpha = reduced ? 0.84 : ease((t - p.shut) / 16);
@@ -129,8 +129,8 @@ function marks(c, w, h, g, geom, reduced) {
       line(c, x, y, to.x * w, to.y * h, cream, 2.7);
       c.restore();
     }
-    label(c, text.near, 0.026 * w, 0.544 * h, small, cream, 0.21 * w, 'left');
-    label(c, text.far, 0.026 * w, 0.908 * h, small, cream, 0.21 * w, 'left');
+    if (!g.focus) label(c, text.near, 0.026 * w, 0.544 * h, small, cream, 0.21 * w, 'left');
+    if (!g.focus) label(c, text.far, 0.026 * w, 0.908 * h, small, cream, 0.21 * w, 'left');
     if (text.feedback) {
       const color = ['sharp', 'together', 'solo'].includes(g.feedback.word) ? green : red;
       const u = clamp(x, small * 3.45, w - small * 3.45),
@@ -140,10 +140,10 @@ function marks(c, w, h, g, geom, reduced) {
       label(c, text.feedback, u, v, small, cream, 6.1 * small);
     }
   }
-  label(c, text.tag, 0.026 * w, 0.034 * h, small, cream, w * 0.19, 'left');
+  if (!g.focus) label(c, text.tag, 0.026 * w, 0.034 * h, small, cream, w * 0.19, 'left');
   label(c, text.cue, w * 0.461, 0.034 * h, mid, cream, 0.4 * w);
-  label(c, text.status, 0.974 * w, 0.034 * h, small, gold, 0.285 * w, 'right');
-  if (play && text.next && !text.origin) {
+  if (!g.focus) label(c, text.status, 0.974 * w, 0.034 * h, small, gold, 0.285 * w, 'right');
+  if (!g.focus && play && text.next && !text.origin) {
     const a = 0.23 * w;
     label(c, text.next, 0.975 * w, 0.546 * h, small, gold, a * 1.6, 'right');
   }

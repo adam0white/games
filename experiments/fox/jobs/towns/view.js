@@ -354,6 +354,7 @@ function marks(c, p, g, actors) {
       emblem(c, pieceAt(g, n), hand.mx, y, r * 0.8);
     }
     if (live) {
+      if (g.focus) continue;
       if (a.next && !a.intro) {
         box(c, w / 2 - 52, top - 29, 104, 21, ink);
         label(c, a.next, w / 2, top - 18, 12, 100, ivory);
@@ -376,12 +377,12 @@ function marks(c, p, g, actors) {
     box(c, b.x, b.y, tw, fs + 11, ink);
     label(c, title, b.x + 7, b.y + (fs + 11) / 2, fs, tw - 12, bright ? gold : ivory, 'left');
     if (bright && g.phase !== 'end') trail(c, b, g, side);
-    if (cue) {
+    if (cue && (!g.focus || bright)) {
       box(c, b.x, b.y + b.h - 30, b.w, 30, ink);
       label(c, cue, b.x + b.w / 2, b.y + b.h - 15, fs + 1, b.w - 6, bright ? border : ivory);
     }
   }
-  strip(c, p, g, a);
+  if (!g.focus) strip(c, p, g, a);
   timing(c, p, g, a);
 }
 function audio(sound) {

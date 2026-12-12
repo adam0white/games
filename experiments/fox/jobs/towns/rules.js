@@ -636,7 +636,7 @@ export function unpack(t) {
   return { ...t, score: Math.round(quality(t.parts) * 100) };
 }
 
-export function replay(t, changed = t.set.spec, { inherit, original: exact = false } = {}) {
+export function replay(t, changed = t.set.spec, { motor, inherit, original: exact = false } = {}) {
   const old = original(t);
   const set = exact ? old.set : changed;
   const o = { ...old, set, seed: set.seed, air: exact ? old.air : sources(inherit, old.air) };
@@ -662,7 +662,7 @@ export function replay(t, changed = t.set.spec, { inherit, original: exact = fal
       a = anchors.findIndex((b) => b.name === event.anchor);
     const [, , x, y] = t.path[t.anchors[a].tick + src.dt];
     const dt = event.name === 'early' ? Math.min(event.dt, -109) : event.dt;
-    commands[a].set(dt, { x, y });
+    commands[a].set(dt + (motor?.lag ?? 0), { x, y });
   }
   return {
     view: api.view,

@@ -8,10 +8,13 @@ const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 export let calls = 0;
 const drawing = [];
 let capture = false;
+let observer, labels=[];
+export function watch(fn) { observer=fn; }
 const observe =
   (name) =>
   (...args) => {
     operation(...args);
+    if (observer && (name==='fillText'||name==='strokeText')) labels.push(args[0]);
     if (capture) drawing.push([name, ...args]);
   };
 export function trace(fn) {
@@ -37,7 +40,7 @@ const context = new Proxy(
   {
     ...Object.fromEntries(
       [
-        'fillText',
+        'fillText', 'strokeText',
         'translate',
         'drawImage',
         'arc',
@@ -148,7 +151,7 @@ export async function page(width, height, raw, search = '') {
   Object.assign(stage, { clientWidth: width, clientHeight: height });
   const create = document.createElement;
   document.createElement = (name) =>
-    Object.assign(create(name), { clientWidth: width, clientHeight: height });
+    Object.assign(create(name), { tag:name, clientWidth: width, clientHeight: height });
   Object.assign(globalThis, {
     PORTAL: 'test-no-recorder',
     location: { search },
@@ -168,8 +171,10 @@ export async function page(width, height, raw, search = '') {
   };
   const frame = (n = 1, drain = true) => {
     clock += (n * 1000) / 60;
+    labels=[];
     next(clock);
     if (drain) idle();
+    observer?.(get,labels,store.get(key));
   };
   const frames = (n) => {
     while (n > 0) {
@@ -197,7 +202,9 @@ export async function page(width, height, raw, search = '') {
     el.fire('click');
     idle();
   };
+  labels=[];
   next(clock);
+  observer?.(get,labels,store.get(key));
   return { idle, get, event, frame, frames, state, store, click, key };
 }
 

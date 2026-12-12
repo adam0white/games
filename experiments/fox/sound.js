@@ -148,6 +148,14 @@ export function makeSound(enabled, tick = () => {}) {
   return {
     start, stop, cancel, rhythm, paper, knock,
     gust: () => cue('gust', .45, .025, [[610, .45, 1, 0, 'noise', 5]]),
+    retell(n) {
+      knock(true);
+      if (!bus || !enabled()) return;
+      // A neighbour's short answering vowel, rising by a third.
+      const hz = [247,294,330][n%3];
+      cue('voice'+n%3, .46, .085, [[hz,.46,.73,28,'sine',4],
+        [2*hz,.38,.51,56],[3*hz,.38,.28,84],[5*hz,.36,.12,140]], ac.currentTime+.14);
+    },
     echo() {
       knock(true);
       cue('ring', 1.9, .038, [[816, 1.9, 1, 6, 'sine', 6]]);

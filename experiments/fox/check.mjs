@@ -47,6 +47,26 @@ function school() {
 }
 const saved = (s) => JSON.parse(JSON.stringify(s));
 
+test('Prior takes fund learners on return. Only learned quality pays while away', () => {
+  const old = school();
+  const s = restore({...saved(old),version:'0.6.0'});
+  assert.equal(s.completed,4);
+  let factor=1;
+  for (const j of s.jobs.slice(0,4)) {
+    const h=j.student;
+    assert.ok(h.quality/h.target>.68 && h.quality/h.target<.72);
+    factor *= 2 ** h.quality;
+  }
+  close(view(s).multipliers.takes, factor);
+  const live=restore(saved(s)), away=restore(saved(s));
+  for(let i=0;i<720;i++) step(live,1);
+  offline(away,720);
+  close(away,live,1e-6);
+  assert.ok(view(away).multipliers.takes > factor);
+  away.jobs[2].student.quality=2;
+  assert.equal(restore(away).completed,0);
+});
+
 test('A missing picture never advances the story. Malformed actions change nothing', () => {
   const s = create();
   for (const a of [
@@ -152,7 +172,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.6.0');
+    assert.equal(bulk.version, '0.7.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -161,7 +181,8 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     }
     close(s.echoes, 0);
     close(bulk.echoes, 0);
-    close(view(s).perSecond, view(bulk).perSecond);
+    const other = restore({...saved(s),version:'0.2.0'});
+    close(view(other).perSecond, view(bulk).perSecond);
     close(view(bulk).shop[item].price, start * 5.0625 * late ** 2);
   }
 });
@@ -600,6 +621,8 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   const a = await page(320, 568, null, '?look=b');
   a.click('begin');
   assert.ok(!a.get('fallback').hidden);
+  a.frame(); a.frames(102);
+  assert.equal(a.get('stage').dataset.guide,'together');
   a.event('down', 140);
   a.frames(30);
   a.event('move', 180);
@@ -616,7 +639,8 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.ok(trace(b.frame).some(([op]) => op === 'fillRect'));
   b.click('begin');
   assert.deepEqual(before.scene.path, b.state().scene.path);
-  b.click('settings');
+  b.frames(66);
+  window.fire('keydown',{key:'p',preventDefault(){}});
   b.click('restart');
   assert.equal(b.state().scene.t, 0);
   const corrupted = await page(
@@ -635,4 +659,9 @@ await import('./sound-check.mjs');
 await import('./career-check.mjs');
 await import('./comfort-check.mjs');
 execFileSync(process.execPath, [fileURLToPath(new URL('./frame-check.mjs', import.meta.url))], { stdio: 'inherit' });
+const {trainingCheck}=await import('./guided-hand.mjs');
+await trainingCheck();
+const {disclosure}=await import('./disclosure.mjs');
+await disclosure(5,true);
+await disclosure();
 console.log(passed + ' rule checks plus contracts, page, sound and career regressions passed');

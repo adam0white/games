@@ -1,3 +1,4 @@
+import { windowFaces } from './kitchen.js';
 import { lightView, surface } from './cast/light3d.js';
 import * as cast from './cast/index.js';
 import { flame, clamp } from './jobs/moon/lesson.js';
@@ -341,14 +342,14 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   const leftHand = options.handed === 'leftHand';
   const lamp = w * (leftHand ? .292 : .18), nell = w * (leftHand ? .18 : .292),
     power = (key) => s.gear[key] + s.lasting[key];
-  const light = 1 - Math.exp(-power('wicks') * 0.42);
-  const rw = w * (0.303 + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
+  const light = 1 - Math.exp(-(power('wicks') + (s.kitchen && s.lifetime >= 3 ? .6 : 0)) * 0.42);
+  const rw = w * (0.303 + (s.kitchen && s.lifetime >= 11 ? .045 : 0) + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
   const top = h * (0.175 + 0.016 * pulse('cloth')) + (1 - build) * h * 0.33,
     height = Math.max(2, deck - top);
   const lean = (job === 1 ? flame(g.set, g.t) / 2.25 : 0) + pulse('wicks') * 1.5;
   const py = deck - 2 * r,
     reach = (0.055 + 0.12 * light) * h;
-  const n = Math.min(16, 1 + power('seats') * 3 + s.tours);
+  const n = Math.min(16, 1 + Number(!!s.kitchen && s.lifetime >= 1) + power('seats') * 3 + s.tours);
   if (set) {
     litHouse(frame, g, scene, {
       r,
@@ -373,6 +374,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   } else backdrop(c, w, h, mid, deck, lit, travel);
   // The take feeds through two spools under the stage. The moving
   // needle reads the same sample as the hand on the cloth.
+  if (scene.reels !== false) {
   const spool = Math.min(h * 0.055, w * 0.058),
     track = h * 0.785;
   const strip = lit ? '#56777b' : '#92533a',
@@ -421,9 +423,20 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     c.lineTo(w * (0.17 + (0.66 * i) / 180), y);
   }
   c.stroke();
+  if (job === 1 && scene.original && scene.student) {
+    const original = scene.original.path;
+    c.strokeStyle = '#ffebaa';
+    c.beginPath();
+    for (let i=0;i<=180;i++) {
+      const y = original[Math.floor((original.length-1)*i/180)][3];
+      c.lineTo(w*(.17+.66*i/180),center + spool*.45*clamp(y,-1,1));
+    }
+    c.stroke();
+  }
   const needle = w * (0.17 + (0.66 * read) / Math.max(1, size - 1));
   line(c, needle, center - 0.82 * spool, needle, center + 0.82 * spool, '#ffebaa', 2);
   star(c, needle, center, spool * 0.18, '#fff6bd');
+  }
   if (!set) {
     // Linen, rigging and two brass rollers.
     const left = mid - rw / 2;
@@ -485,25 +498,8 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       );
     }
   if (travel) trunk(c, w * (0.1 + 0.75 * clamp(age / 2)), deck - r * 0.71, r * 1.3);
-  // Hanging paper cut-outs become playable at the bow and the tour.
-  if (!s.encores || !s.tours) {
-    c.save();
-    for (const [name, side] of [
-      ['perch', 0.2],
-      ['jaw', 0.8],
-    ]) {
-      if (name === 'perch' ? s.encores : s.tours) continue;
-      const x = w * side + r * pulse(name) * 0.55,
-        y = h * 0.235;
-      c.globalAlpha = moment === 'look' && litRig === name ? 0.97 : 0.52;
-      line(c, w * side, 0, x, y, ink, 2);
-      line(c, x - 1.17 * r, y + 0.7 * r, x + 1.17 * r, y + 0.7 * r, gold, 4);
-      if (name === 'perch') cast.bird(c, x, y, r * 0.72, -0.24 + pulse(name) * 0.28, lit);
-      else cast.fox(c, x - r * 0.58, y, r * 0.43, 0.22, lit);
-    }
-    c.restore();
-  }
-  if (s.encores && !s.schools) {
+  if (scene.glow) windowFaces(c,w,h,Math.min(12,2+scene.glow.n),scene.glow,still);
+  if (s.encores && available >= 2 && !s.schools) {
     c.save();
     const nudge = (id) =>
       ['rig', 'look'].includes(moment) && litRig === id && !still
@@ -515,7 +511,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     c.globalAlpha = available >= 2 || (moment === 'rig' && litRig === 'bird') ? 1 : 0.54;
     line(c, w * 0.2, 0, bird, y, ink, 2);
     cast.bird(c, bird, y, r * 0.82, -0.2 + 0.25 * Math.sin(t * 4), lit);
-    if (s.tours) {
+    if (s.tours && available >= 3) {
       c.globalAlpha = available >= 3 || (moment === 'rig' && litRig === 'bite') ? 1 : 0.54;
       line(c, w * 0.8, 0, bite, y, ink, 2);
       cast.fox(c, bite - r * 0.65, y, r * 0.5, 0.5, lit);

@@ -1,3 +1,4 @@
+import { kitchenMarks } from '../../kitchen.js';
 import { windowAt, clamp, wind, flame, echoedAt, IMPACT, HANDOFF, REVEAL } from './lesson.js';
 import { sprite, oval, line, star, random } from '../../cast/paper.js';
 import { chalk, marks, stream, review, compare, ghost, count, swing, fist, introduce } from './marks.js';
@@ -29,7 +30,7 @@ function pose({ g, title, reduced }, t, w, h, r, left, p) {
   const air = wind(set, frame), forecast = flame(set, frame);
   const lean = title ? 0.17 * Math.sin(time * 1.8) : forecast / 2.25;
   const since = frame + elapsed - set.first;
-  const knocking = performing || (phase === 'drop' && !title && elapsed < IMPACT)
+  const knocking = g.simple && (frame < set.first - 38 || g.guide) ? null : performing || (phase === 'drop' && !title && elapsed < IMPACT)
     ? swing(set, frame + elapsed, p.knock) : null;
   const tap = knocking?.impact ?? 0;
   const echo = !title && phase === 'echo' ? g.t - echoedAt(g) : -1;
@@ -42,6 +43,10 @@ function pose({ g, title, reduced }, t, w, h, r, left, p) {
     mx = w/2 + .18*r*Math.sin(time*.9);
     my=h*.483;scale=1.82;
     my += 0.12 * r * Math.cos(time * 1.4);
+  } else if (g.guide==='show' && g.motion===4 && g.t>185) {
+    const u = clamp((g.t-185)/18);
+    my = mix(height,mouth,u*u);
+    scale = 1-.65*u*u;
   } else if (phase === 'handoff') {
     const landed = current.caught;
     mx = marker + r * (1 - transfer) * (landed ? 1.6 : missX(current.path.at(-1)[3]));
@@ -126,6 +131,7 @@ export function stagePose(state, t, w, fullHeight, out = { p: { knock: {} } }) {
   if (p.leftHand) p.candleX = w - p.candleX;
   p.width = w;
   p.candleY = p.review ? h * .818 : Math.min(.851 * h - 1.97 * baseR, .68 * h);
+  if (g.gifts >= 3) p.candleY -= .48 * r;
   out.left = left;
   out.h = h;
   out.r = r;
@@ -135,7 +141,7 @@ export function stagePose(state, t, w, fullHeight, out = { p: { knock: {} } }) {
 export function destination(c, g, p, w, r) {
   let target;
   for (const v of g.set.gusts) if (v.arrive >= g.t) { target = v; break; }
-  if (target && g.t>=target.start-45 && p.performing) {
+  if (target && !g.bank && g.t>=target.start-45 && p.performing) {
     const x=w*.54+target.window*r;
     c.save();
     c.strokeStyle='#546250a0'; c.lineWidth=2;
@@ -156,6 +162,28 @@ export function dust(c, p, w, h, r, time = p.time) {
 export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFace) {
   const { time, marker } = p, gripY = .81 * h;
   const contact = p.performing || p.review;
+  if (title && g.simple) return;
+  if (g.simple) {
+    kitchenMarks(c,g,p,w,h,r,reduced);
+    if (g.gifts >= 6 && p.performing) {
+      c.save(); c.lineWidth=2; c.strokeStyle='#fff5bb';
+      c.beginPath(); c.arc(p.mx,p.my,r,0,tau); c.stroke(); c.restore();
+    }
+    if (g.copy && g.phase==='copy') {
+      const path = g.current.path;
+      const error = path[Math.min(g.t,path.length-1)][3];
+      const x = p.marker + r*(error-3.4);
+      oval(c,x,p.height,r,r,'#fff5bf88');
+      c.save();
+      c.strokeStyle='#fff5cc'; c.lineWidth=2; c.setLineDash([5,4]);
+      c.beginPath(); c.arc(x,p.height,r,0,tau); c.stroke(); c.restore();
+    }
+    if (contact) {
+      if (p.performing) chalk(c,p,r);
+      moonFace?.();
+    }
+    return;
+  }
   if (contact) {
     if (moonFace) {
       chalk(c, p, r);
@@ -304,17 +332,17 @@ export function theatre(lit) {
       }
       destination(c, g, p, w, r);
     }
-    if (!reduced) dust(c, p, w, h, r);
-    if (p.review) review(c, p, w - left, h, r, g.current, g.set);
+    if (!g.simple && !reduced) dust(c, p, w, h, r);
+    if (!g.simple && p.review) review(c, p, w - left, h, r, g.current, g.set);
     const gripX = w * 0.54 + p.hand * r;
     const gripY = 0.81 * h;
     const fx = marker + p.reach * r;
     const foxX = fx + fox.x + 1.8 * r * fox.m;
     const foxY = mouth + fox.y + 1.7 * r * fox.m;
-    if (!title && g.step) line(c, foxX, foxY, foxX + r * 0.75, h, ink, r * 0.13);
+    if (!title && g.step && g.motion !== 3) line(c, foxX, foxY, foxX + r * 0.75, h, ink, r * 0.13);
     const rock = reduced ? 0 : 0.038 * Math.sin(time * 1.8);
     const head = rock - 0.21 + jaw * 0.54 + 0.048 * p.drift * (1 - clamp(p.elapsed / IMPACT)) - tap * 0.1;
-    if (!title && g.step) {
+    if (!title && g.step && g.motion !== 3) {
     shadow('tail', fx, mouth, rock * 2, 1, 243, 254);
     shadow('body', fx, mouth);
     shadow('jaw', fx, mouth, head - jaw * 1.44, 1, 86, 56);
@@ -328,19 +356,21 @@ export function theatre(lit) {
         c.fillRect(p.candleX - r * 1.49, base, 2.98 * r, fullHeight - base);
         line(c, p.candleX - r * 1.49, base, p.candleX + r * 1.49, base, '#dc884f', 2);
       }
-      candle(c, p.candleX, p.candleY, r, p.lean, time, reduced);
+      if (g.motion !== 0) candle(c, p.candleX, p.candleY, r, p.lean, time, reduced);
       const side = p.leftHand ? -1 : 1;
       const inset = Math.min((lit ? 0.82 : 0.35) * r, w * 0.06);
       const edge = p.leftHand ? inset : w - inset;
       const faceY = h * 0.527 + rock * r;
       const childScale = Math.min(1.84, w / r * 0.077);
       if (p.swing && !g.copy) fist(c, p, w, h, r, reduced);
+      if (!(g.motion < 3)) {
       line(c, edge + side * r * 0.48, faceY + childScale * 2 * r, edge, h, '#180f16', childScale * r * 1.65);
       c.save();
       c.translate(edge, faceY);
       c.scale(side, 1);
       shadow('nell', 0, 0, rock * 0.48, childScale);
       c.restore();
+      }
       const top = mx + moon.x, pin = my + moon.y;
       const slope = (gripX - top) / Math.max(1, gripY - pin);
       const leave = clamp(p.elapsed / IMPACT);
@@ -363,6 +393,7 @@ export function theatre(lit) {
         shadow('hand', 0, 0, 0.12, 1.45);
         c.restore();
       }
+      if (g.motion < 4) return;
       const handX = mix(foxX + r * 0.15, gripX, transfer);
       const handY = mix(p.review ? h * 0.97 : gripY - r * 0.84, gripY, transfer);
       const pair = !p.swing || !!g.copy;
@@ -373,7 +404,7 @@ export function theatre(lit) {
         shadow('hand', x, y, j ? -0.12 : 0.09, 0.94);
         line(c, x - 0.23*r, y - 0.21*r, x + 0.29*r, y - 0.23*r, '#eaa55e', 1.6);
       }
-      if (!title && !g.copy && p.performing) introduce(c, edge, faceY, w, h, r, g);
+      if (!g.simple && !title && !g.copy && p.performing) introduce(c, edge, faceY, w, h, r, g);
     }
     if (!title && g.pupils && p.performing) {
       for (let i=0;i<5;i++) {

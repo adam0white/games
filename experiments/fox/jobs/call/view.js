@@ -90,8 +90,8 @@ function strings(c, g, w, h, top, reduced, text) {
   c.fillStyle = sky;
   c.fillRect(0, top, w, h - top);
   line(c, 0, top, w, top, gold, 1.6);
-  label(c, text.tag, w * 0.036, top + row * 0.36, size, w * 0.62, gold, 'left');
-  label(c, text.count, w * 0.964, top + row * 0.36, size, w * 0.25, cream, 'right', true);
+  if (!g.focus) label(c, text.tag, w * 0.036, top + row * 0.36, size, w * 0.62, gold, 'left');
+  if (!g.focus) label(c, text.count, w * 0.964, top + row * 0.36, size, w * 0.25, cream, 'right', true);
   const rail = top + row * 0.697;
   line(c, 0, rail, w, rail, '#995748', 1);
   line(c, 0, rail, (w * g.hits) / g.total, rail, gold, 2);
@@ -112,6 +112,7 @@ function strings(c, g, w, h, top, reduced, text) {
     const tint = hues[k],
       v = y(k),
       active = n?.lane === k;
+    if (g.focus && !active) continue;
     const c0 = g.calls.find((c) => c.lane === k && (c.answer ? c.answer.land > t : c.at + tail > t));
     const delay = c0?.delay ?? g.delays[k];
     const long = c0?.force || (active && g.holding && Math.hypot(g.hand[2], g.hand[3]) >= 132);
@@ -165,6 +166,7 @@ function strings(c, g, w, h, top, reduced, text) {
         const x = left + Math.max(0, call.beat - t) * unit;
         if (x > end) continue;
         const next = g.next?.index === call.index && active;
+        if (g.focus && !next) continue;
         const scale = next ? 1.05 : call.index === first?.index ? 0.87 : 0.66;
         star(c, x, v, r * scale + 2, ink);
         star(c, x, v, r * scale, t > call.at + pull ? '#ff8066' : tint);
@@ -173,7 +175,7 @@ function strings(c, g, w, h, top, reduced, text) {
   }
   line(c, 0, edge, w, edge, '#754431', 1);
   label(c, text.cue, w * 0.035, edge + bottom * 0.244, size, w * 0.415, gold, 'left');
-  label(c, text.status, w * 0.965, edge + bottom * 0.244, size, w * 0.5, cream, 'right');
+  if (!g.focus) label(c, text.status, w * 0.965, edge + bottom * 0.244, size, w * 0.5, cream, 'right');
   label(c, text.line, w / 2, edge + bottom * 0.678, clamp(bottom * 0.267, 14, 24), w * 0.94);
 }
 

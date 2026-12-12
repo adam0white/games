@@ -1,5 +1,5 @@
 import { HANDOFF, DROP, REVEAL, IMPACT, echoedAt, clamp, habit } from './jobs/moon/lesson.js';
-import { quality } from './take.js';
+import { quality, perform } from './take.js';
 import * as cast from './cast/index.js';
 import { words as W } from './text.js';
 
@@ -32,8 +32,9 @@ function moonClock(g) {
   return clock;
 }
 
-export function performanceCopy(job, take, age = 0) {
-  const sim = job.replay(take);
+export function performanceCopy(job, take, age = 0, student) {
+  const sim = job.replay(take, undefined, { motor: student && perform(student, take) });
+  const player = student && take.job !== 'moon' ? job.replay(take) : null;
   const moon = take.job === 'moon', bird = take.job === 'bird';
   const clock = moon ? moonClock(sim.view()) : null;
   // One complete recognisable phrase. Bird flies the fourth flight
@@ -55,6 +56,7 @@ export function performanceCopy(job, take, age = 0) {
     const target = moon ? clock[frame] : from + Math.floor((end - from - 1) * clamp(frame / answerAt));
     while (tick < target && !sim.done()) {
       sim.step();
+      if (player && !player.done()) player.step();
       tick++;
       if (!sound) continue;
       const g = sim.view();
@@ -75,7 +77,7 @@ export function performanceCopy(job, take, age = 0) {
   const trait = moon ? W.habits[habit(sim.view().current)] :
     W.copyHabit[take.job]?.(values[take.job]) ?? W.copyScore(Math.round(100 * quality(take.parts)));
   return {
-    view: sim.view,
+    view: sim.view, original: player?.view,
     trait,
     done: () => frame >= copyTicks,
     step(speed, sound) {
@@ -92,7 +94,7 @@ export function performanceCopy(job, take, age = 0) {
 }
 
 // The extra jobs share a paired paper stage. Both halves are rendered
-// from exactly the same replay pose, with the player's half translucent.
+// in sync, with the player's half translucent and the learner's own motor errors.
 export function duet(canvas, { motion, look }) {
   const c = canvas.getContext('2d');
   let w, h, scale;
@@ -106,7 +108,7 @@ export function duet(canvas, { motion, look }) {
   resize();
   return {
     resize, dispose() {},
-    draw(g, job, age) {
+    draw(g, job, age, original) {
       const reduced = motion === 'reduced', n = job.meta.number;
       const t = clamp((age - answerAt) / 50);
       const glow = c.createRadialGradient(w / 2, h * 0.46, 5, w / 2, h * 0.46, Math.max(w, h) * 0.63);
@@ -126,7 +128,7 @@ export function duet(canvas, { motion, look }) {
         c.textAlign = 'center';
         c.fillText(i ? W.helpers[n - 1] : W.you, x + width / 2, top - 16);
         c.globalAlpha = i ? 1 : 0.46;
-        job.thumb(c, { x, y: top, w: width, h: height, lit: look !== 'a' }, g, cast);
+        job.thumb(c, { x, y: top, w: width, h: height, lit: look !== 'a' }, i || !original ? g : original, cast);
         c.restore();
       }
       const r = Math.min(w / 18, h / 26);

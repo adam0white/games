@@ -1,5 +1,10 @@
 // Real host and rules. Browser services and the rendering surface are doubles.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+const oldHouse = JSON.parse(gunzipSync(readFileSync(new URL('./page-040.json.gz', import.meta.url))));
+Object.assign(oldHouse.run,{screen:'house',mode:'take',job:1});
+oldHouse.at=Date.now();
 import { create, act, step, view, moonFactor, mastered, productionQuote } from './sim.js';
 import * as moon from './jobs/moon/rules.js';
 import { windowAt, wind } from './jobs/moon/lesson.js';
@@ -164,7 +169,7 @@ function playPassage(p, requireQuote) {
     constructor(cb) { handle = cb; }
     observe() {}
   };
-  const p = await load();
+  const p = await load(JSON.stringify(oldHouse));
   delete globalThis.IntersectionObserver;
   p.click('begin');
   const target = p.get('rail').children[0], canvas = target.children[1].children[0];

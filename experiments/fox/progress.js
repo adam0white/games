@@ -10,14 +10,22 @@ export const compact = n => n < 10000 ? String(Math.floor(n)) : short.format(n);
 const ratio = f => f.now.gain ? 1 : Math.min(1, f.now.amount / f.next.amount);
 const remaining = f => compact(Math.max(0, Math.ceil(f.next.amount - f.now.amount)));
 
-export function ladder(v, current, installed) {
-  return jobs.map(({ id, job, school, audience }, i) => {
+export function ladder(v, current, installed, run) {
+  const played = Math.min(installed, Math.max(v.completed, run?.played ?? current));
+  const gate = ['','forecast','tourChoice','class'][played] ?? 'school';
+  const curtain = played < installed && (v.job > played || !run || run.unlocked.includes(gate));
+  return jobs.slice(0,played+Number(curtain)).map(({ id, job, school, audience }, i) => {
     const name = W.stageNames[i];
     const rule = W.openingRule[i] ?? W.pupilsNeeded(school);
     const done = job <= v.completed;
     const open = job <= installed && job <= v.job && job <= v.completed + 1;
     const fraction = job <= v.job ? 1 : job > 4 ? Math.min(1, v.apprentices / school)
       : ratio(v.forecasts[v.jobs[i].requires]);
+    if (job > played) {
+      const condition = open ? W.nextCurtain : rule;
+      return { job, id:'curtain', name:'', scale:'', title:condition, rule:condition,
+        open:false, done:false, current:false, fraction, curtain:true };
+    }
     return {
       job, name, id, done, open, current: current === job, fraction,
       scale: W.audiences[i],
@@ -31,6 +39,13 @@ export function goal(v, run, installed, ticket = '', { progress = 0, finished = 
   const make = (line, fraction = 1, reset = '') => ({ line: W.goalLine(line), fraction, reset });
   const ready = Math.min(v.job, v.completed + 1, installed);
   const openings = v.jobs[run.job - 1].rehearsal.forecast;
+  if (!ticket && run.played && run.screen === 'house' && ready > run.played)
+    return make(W.newPart);
+  if (!ticket && run.played && !v.schools && ready <= v.completed) {
+    const target = !v.encores ? 'forecast' : !v.tours ? 'tourChoice' : 'class';
+    if (!run.unlocked.includes(target))
+      return make(run.job === 1 ? W.perform : W.playJob(W.stageNames[run.job - 1]));
+  }
   if (run.teaching) return make(W.goalClass(W.stageNames[run.job - 1]));
   if (!ticket && run.screen !== 'replay' && run.mode === 'take' &&
       run.change && !run.copied?.includes(run.job) && run.job <= v.completed && run.screen !== 'house')
@@ -51,6 +66,7 @@ export function goal(v, run, installed, ticket = '', { progress = 0, finished = 
   if (!ticket && v.schools) {
     const unplaced = v.apprentices - run.assignments.filter(Boolean).length;
     if (unplaced) return make(W.goalPupils(unplaced), 1 - unplaced / v.apprentices);
+    if (run.played && !run.unlocked.includes('open')) return make(W.practiceNow);
     if (!run.unlocked.includes('opening') && !openings.canReset) {
       const first = v.jobs.find(j => j.rehearsal.forecast.canReset && j.job <= installed);
       if (first) return make(W.chooseOpening(W.stageNames[first.job - 1]));
@@ -58,7 +74,7 @@ export function goal(v, run, installed, ticket = '', { progress = 0, finished = 
     if (run.unlocked.includes('opening') && !openings.canReset) {
       const next = jobs.find(j => j.school > v.apprentices && j.job <= installed);
       if (next && v.forecasts.school.canReset) return make(W.goalReady.school, 1, 'school');
-      if (next && v.bookings) return make(W.nextClass(W.stageNames[next.job - 1], next.school - v.apprentices), ratio(v.forecasts.school));
+      if (next && v.bookings) return make(W.pupilsOnly(next.school - v.apprentices), ratio(v.forecasts.school));
       if (!next) return make(W.goalKeep);
       return make(v.applause ? W.goalTour : W.goalEncore, ratio(v.applause ? v.forecasts.tour : v.forecasts.encore));
     }
@@ -77,7 +93,9 @@ export function goal(v, run, installed, ticket = '', { progress = 0, finished = 
   return make(line, ratio(f), target);
 }
 
-export function returnLine(v, amount, installed) {
+export function returnLine(v, amount, installed, run) {
+  if (run && !run.unlocked.includes('counter')) return W.sinceStart;
+  if (run) return W.since(run.unlocked.includes('flow') ? compact(amount) : Math.floor(amount), W.canResume);
   if (!v.completed) return W.sinceStart;
   const prop = ['wicks', 'cloth', 'seats'].find(k => v.shop[k].max && (k === 'wicks' || v.gear.wicks));
   const ready = ['school', 'tour', 'encore'].find(key => v.forecasts[key].canReset);
@@ -89,6 +107,10 @@ export function returnLine(v, amount, installed) {
 
 export function consequence(run, v, before, after) {
   const i = run.job - 1, helper = W.helpers[i];
+  if (run.played && !v.jobs[i].take) return W.untouched(W.stageNames[i]);
+  if (run.played && (run.job >= run.played || run.mode === 'production'))
+    return run.mode === 'production' ? W.showResult(compact(run.change.points), W.rig[jobs[i].id]) :
+      run.replaced ? W.different : W.unchanged;
   if (!after) return W.untouched(W.stageNames[i]);
   if (!run.replaced && run.mode === 'production') {
     const target = !v.encores ? W.encore : !v.tours ? W.tour : !v.schools ? W.school : W.open;

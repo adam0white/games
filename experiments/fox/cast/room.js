@@ -297,6 +297,7 @@ export function windowScene(c, w, h, t, reduced, time, g, margin = 0, height = h
     const u = mid + (col - 1.5) * r * 2.19;
     const v = top + wh - (2 - row) * r * 2.09 - 1.04 * r;
     const arrive = reduced ? 0 : Math.max(0, 1 - Math.max(0, t - 84 - i * 12) / 43);
+    if (g?.glow && i === (g.glow.n - 1) % 12) oval(c, u, v + r * 8 * arrive ** 2, r * 1.15, r * 1.15, '#fff3bb');
     face(c, u, v + r * 8 * arrive ** 2, r * (0.94 + (i % 3) * 0.035), i, time,
       !reduced && Math.sin(time * 1.4 + i * 4.7) > 0.996);
     if (row === 2) {

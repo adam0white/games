@@ -389,6 +389,7 @@ function marks(c, g, p) {
       const ticks = g.reason ? g.demo : g.t;
       const times = g.reason ? [21, 60, 99] : g.flashes;
       for (const [i, at] of times.entries()) {
+        if (g.focus && i !== Math.min(2,times.filter(t => t<ticks).length)) continue;
         const px = w * 0.5 + (i - 1) * 2.77 * r,
           py = h * 0.222;
         const hue = i === 2 ? mint : gold;
