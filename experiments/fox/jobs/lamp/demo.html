@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title></title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./demo.css" />
+    <script type="module" src="./demo.js"></script>
+  </head>
+  <body>
+    <header>
+      <div><strong id="name"></strong><small id="build"></small></div>
+      <select id="mode"></select>
+      <button id="action" hidden></button>
+      <button id="options"></button>
+    </header>
+    <main>
+      <canvas id="stage"></canvas>
+      <section id="card" hidden>
+        <div id="score" role="status"></div>
+        <div id="parts"></div>
+        <div id="tip"></div>
+        <div><button id="again"></button> <button id="go"></button></div>
+      </section>
+    </main>
+    <div id="spoken" aria-live="polite"></div>
+    <dialog id="sheet">
+      <form method="dialog">
+        <div id="prefs"></div>
+        <p id="shortcut"></p>
+        <button id="back"></button>
+      </form>
+    </dialog>
+  </body>
+</html>
