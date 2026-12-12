@@ -25,6 +25,60 @@ export function inspectLayout() {
       check(item.scrollWidth<=item.clientWidth+1,item.dataset.page+' clipped');
     return {[id]:[rect.x,rect.y,rect.width,rect.height]};
   }
+  if (stage==='house' && !inspecting) {
+    const film=get('stage').querySelector('canvas').getBoundingClientRect();
+    check(film.height>=root.height*.45-.01,'stage height');
+    const closed=get('theatre').dataset.house==='stage';
+    const inside=(r,name)=>{
+      check(r.left>=root.left-.5 && r.right<=root.right+.5 && r.top>=root.top-.5 &&
+        r.bottom<=root.bottom+.5,name+' outside theatre');
+    };
+    inside(film,'stage');
+    const visible=el=>el.getClientRects().length && getComputedStyle(el).visibility!=='hidden';
+    const cards=['rooms','pocket'].map(get).filter(visible);
+    for(const card of cards){
+      const r=card.getBoundingClientRect();
+      inside(r,card.id);
+      check(r.top>=film.bottom,card.id+' covers the projection');
+      check(card.scrollWidth<=card.clientWidth+1,card.id+' horizontal clipping');
+    }
+    const entries=[];
+    const add=(el,r,control)=>{
+      const name=el.id||el.parentElement.id;
+      inside(r,name);
+      for(const b of entries){
+        if((control && el.contains(b.el)) || (b.control && b.el.contains(el)))continue;
+        if(r.right<=b.r.left+.5||r.left>=b.r.right-.5||r.bottom<=b.r.top+.5||r.top>=b.r.bottom-.5)continue;
+        check(false,name+' overlaps '+b.name);
+      }
+      entries.push({el,r,control,name});
+    };
+    const controls=[...get('theatre').querySelectorAll('button,a,input')].filter(visible);
+    if(closed)check(controls.length<=7,'house controls '+controls.length);
+    for(const el of controls){
+      const r=el.getBoundingClientRect();
+      check(r.width>=43.99 && r.height>=43.99,el.id+' touch');
+      if(cards.some(card=>card.contains(el)))continue;
+      add(el,r,true);
+      check(el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),el.id+' covered');
+      boxes[el.id]=[r.x,r.y,r.width,r.height];
+    }
+    const walker=document.createTreeWalker(get('theatre'),NodeFilter.SHOW_TEXT);
+    let n=0;
+    for(let node;node=walker.nextNode();){
+      const el=node.parentElement;
+      if(!node.data.trim() || !visible(el) || el.closest('#caption,svg,canvas'))continue;
+      check(parseFloat(getComputedStyle(el).fontSize)>=13,el.id+' type');
+      if(cards.some(card=>card.contains(el)))continue;
+      n+=(node.data.match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)??[]).length;
+      const range=document.createRange();
+      range.selectNodeContents(node);
+      for(const r of range.getClientRects())if(r.width>0)add(el,r,false);
+    }
+    if(closed)check(n<=22,'house words '+n);
+    check(document.documentElement.scrollHeight<=root.height+1,'page scroll');
+    return {...boxes,words:n,stageHeight:film.height};
+  }
   for (const el of document.querySelectorAll(
     '#progress, #thread, #saved, #progress [id], #thread [id], #rail button, #map button, #rail canvas, #inheritance, #habit, #profit, #payoff'
   )) {

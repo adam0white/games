@@ -179,6 +179,7 @@ function playPassage(p, requireQuote) {
   const original = canvas.getContext.bind(canvas);
   canvas.getContext = type => { count++; return original(type); };
   const see = isIntersecting => handle([{ target, isIntersecting }]);
+  p.click('mapKey');
   see(true);
   p.frames(120);
   assert.ok(count >= 19 && count <= 20, '10 fps');
@@ -187,7 +188,6 @@ function playPassage(p, requireQuote) {
   p.frames(120);
   assert.equal(count, paints);
   see(true);
-  p.click('threadButton');
   const lines = p.get('map').children.filter(b => b.dataset.to);
   lines.at(-1).click();
   const tick = p.get('source').dataset.tick;
@@ -222,7 +222,7 @@ function playPassage(p, requireQuote) {
   navigator.wakeLock.request = async kind => { assert.equal(kind, 'screen'); requests++; return lock(); };
   const p = await load(fixture(take, 200));
   through(p); p.click('begin'); through(p);
-  p.click('wicks');
+  p.click('wicks');p.click('lightWick');
   assert.deepEqual(vibrations,[9]);
   p.click('retake');
   await Promise.resolve();
@@ -265,7 +265,7 @@ function playPassage(p, requireQuote) {
   choose(a,'haptics','off');
   a.click('back');
   const before = vibrations.length;
-  a.click('wicks');
+  a.click('wicks');a.click('lightWick');
   assert.equal(vibrations.length, before);
   navigator.wakeLock = service;
   navigator.vibrate = vibrate;

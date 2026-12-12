@@ -77,11 +77,6 @@
       </button>
       <button id="skip" hidden></button>
       <output id="bravo" hidden></output>
-      <section id="payNotes" hidden><p id="payLines"></p><button id="closePay"></button></section>
-      <section id="styleChoice" hidden>
-        <b id="styleName"></b>
-        <button id="showWay"></button><button id="keepWay"></button>
-      </section>
       <div id="lessonMarks" hidden><span id="fromMark"></span><span id="toMark"></span></div>
       <section id="duo"  hidden>
         <div><span id="was"></span><canvas id="oldHand" width="360" height="260"></canvas></div>
@@ -90,59 +85,85 @@
         <output id="lessonGain"></output><p id="learned"></p><button id="finishBit" class="primary"></button>
       </section>
       <section id="house" hidden>
-        <div id="story" role="status"></div>
+        <div id="ledger"></div>
+        <div id="landing">
+          <button id="landmark"><canvas id="placeArt"></canvas><span id="badge"></span></button>
+          <button id="troupe" aria-expanded="false"><canvas id="strand"></canvas><span id="companyName"></span></button>
+          <button id="playNext" class="primary"></button>
+        </div>
         <div id="props">
-          <button id="wicks"></button><button id="cloth"></button><button id="seats"></button>
+          <button id="wicks"><span id="wickPrice"></span></button>
+          <button id="cloth"><span id="clothPrice"></span></button>
+          <button id="seats"><span id="seatPrice"></span></button>
         </div>
-        <div id="rigs">
-          <button id="moon" hidden></button>
-          <button id="bird" hidden></button>
-          <button id="bite" hidden></button>
-          <button id="lamp" hidden></button>
-          <button id="call" hidden></button>
-          <button id="street" hidden></button>
-          <button id="answer" hidden></button>
-          <button id="towns" hidden></button>
-          <button id="night" hidden></button>
-        </div>
-        <div id="details">
-          <button id="nell"></button>
-          <button id="reelLeft"></button><button id="tape"></button><button id="reelRight"></button>
-          <button id="perch"></button><button id="jaw"></button>
-          <button id="aside"></button><button id="auto" hidden></button>
-        </div>
-        <button id="archive" hidden></button>
-        <div id="audition" hidden>
-          <button id="prior"></button><button id="assign"></button><button id="cancel"></button>
-        </div>
-        <button id="earlier" hidden></button>
-        <div id="pupils" hidden></div>
-        <button id="later" hidden></button>
-        <div id="shelf">
-          <button id="encore"></button><button id="tour"></button> <button id="school"></button
-          ><button id="open"></button>
-        </div>
-        <div id="ticket" hidden>
-          <button id="close"></button>
-          <h2 id="quote"></h2>
-          <p id="required"></p>
-          <div id="rates"></div>
-          <div id="orders">
-            <button id="now"></button><button id="next"></button><button id="peak"></button>
+        <section id="rooms" hidden>
+          <button id="dismiss"></button>
+          <div id="story" role="status"></div>
+          <div id="backstage" hidden>
+            <div id="cast">
+              <button id="nell"></button>
+              <button id="spools"><canvas id="rollArt"></canvas><span id="rollName"></span></button>
+              <button id="brass"><canvas id="starArt"></canvas><span id="starName"></span></button>
+              <button id="classroom"></button>
+              <button id="mapKey"></button>
+            </div>
+            <div id="shelf">
+              <button id="encore"></button><button id="tour"></button>
+              <button id="school"></button><button id="open"></button>
+            </div>
+            <button id="perform" class="primary"></button>
           </div>
-          <div id="decide">
-            <button id="loft"></button><button id="square"></button>
-            <button id="reset" class="primary"></button><button id="stop"></button>
+          <div id="rigs">
+            <button id="moon" hidden></button>
+            <button id="bird" hidden></button>
+            <button id="bite" hidden></button>
+            <button id="lamp" hidden></button>
+            <button id="call" hidden></button>
+            <button id="street" hidden></button>
+            <button id="answer" hidden></button>
+            <button id="towns" hidden></button>
+            <button id="night" hidden></button>
           </div>
-        </div>
-        <div id="foot">
-          <div id="play">
+          <div id="company" hidden>
+            <div id="portraitName"></div>
+            <button id="aside"></button>
             <button id="stretch" hidden></button>
-            <button id="retake"></button><button id="perform" class="primary"></button>
-            <button id="challenge" hidden></button>
-            <button id="trick"></button>
+            <button id="archive" hidden></button>
+            <section id="styleChoice" hidden>
+              <b id="styleName"></b>
+              <button id="showWay"></button><button id="keepWay"></button>
+            </section>
+            <section id="payNotes" hidden><p id="payLines"></p><button id="closePay"></button></section>
           </div>
-        </div>
+          <div id="recordings" hidden>
+            <button id="retake"></button><button id="tape"></button>
+            <button id="challenge" hidden></button>
+          </div>
+          <div id="starlight" hidden><button id="trick"></button></div>
+
+          <div id="bench" hidden>
+            <button id="earlier" hidden></button>
+            <div id="pupils" hidden></div>
+            <button id="later" hidden></button>
+            <div id="pupilName"></div>
+          </div>
+          <div id="audition" hidden>
+            <button id="prior"></button><button id="assign"></button><button id="cancel"></button>
+          </div>
+          <div id="ticket" hidden>
+            <button id="close"></button>
+            <h2 id="quote"></h2>
+            <p id="required"></p>
+            <div id="rates"></div>
+            <div id="orders">
+              <button id="now"></button><button id="next"></button><button id="peak"></button>
+            </div>
+            <div id="decide">
+              <button id="loft"></button><button id="square"></button>
+              <button id="reset" class="primary"></button><button id="stop"></button>
+            </div>
+          </div>
+        </section>
       </section>
       <section id="card" hidden>
         <small id="kind"></small>
@@ -163,8 +184,12 @@
         </nav>
       </section>
       <section id="pocket" hidden>
+        <button id="shutShop" hidden></button>
+        <b id="quoteProp" hidden></b>
+        <div id="effectProp" hidden></div>
         <button id="lightWick"></button><button id="hangCloth" hidden></button><button id="addSeats" hidden></button>
         <button id="maxLight" hidden></button><button id="maxScreen" hidden></button><button id="maxSeats" hidden></button>
+        <button id="auto" hidden></button>
       </section>
       <output id="sale" role="status" hidden></output>
       <button type="button" id="settings" aria-haspopup="dialog" hidden>

@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.11.0';
+export const VERSION = '0.12.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -132,7 +132,7 @@ export function telling(s) {
   receive(s, 1, true);
 }
 function factors(s) {
-  let equipment = 1,
+  let equipment = 1+(s.converted??0),
     takes = 1,
     records = 1;
   for (const item of items) {
@@ -149,6 +149,7 @@ function factors(s) {
     takes: s.completed ? takes : 0,
     records,
     applause: s.ovation ?? (1 + 2 * share(s.applause, 3)),
+    ...(s.rebuild ? {rebuilding:s.rebuild.factor / s.ovation} : {}),
     bookings: 1 + 4 * share(s.bookings, 5),
     spread: s.spread,
     familiarity: s.familiarity,
@@ -248,7 +249,7 @@ function buy(s, item, count) {
 // integer level search. Spending cannot reduce gross receipts for a reset.
 function base(s, target) {
   const i = layers.indexOf(target);
-  if (firstSeason(s)) return [2800,21000,44000][i];
+  if (firstSeason(s)) return [s.tours?16000:2800,33000,s.founding??48000][i];
   if (!s.apprentices && s.pair && target === 'school') return 62000;
   if (!s.apprentices) return s.solo ? [limits[0], 13860, 25500][i] : limits[i];
   if (target !== 'school') return later[i] * scale[i] ** (s.apprentices - 4);
@@ -360,30 +361,43 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
   if (target==='school' && earlyReset) s.classRig=Math.max(2200,Math.min(4800,rung(purchased(s))));
   s[target + 's']++;
   s.echoes = 0;
-  // A quick troupe can open school before bow two. Carry only the
-  // equipment being surrendered. Lasting gear remains on the new stage.
-  if (!earlyReset && s.kitchen) {
-    if (target!=='encore') delete s.ovation;
-    else if (s.encores<=6) {
-      const previous=factors(s);
-      const retained=factors({...s,gear:levels()}).equipment;
-      s.ovation=Math.max(1+2*share(s.applause+gain,3),previous.applause*previous.equipment*1.1/retained);
-    } else if (s.ovation) s.ovation+=2*(share(s.applause+gain,3)-share(s.applause,3));
-  }
-  if (earlyReset) {
-    s.packed = purchased(s);
-    if (target==='encore') {
-      // The audience remembers the entire show. Preserve the effect on
-      // both live and helper income when the physical props come down.
-      const m=factors(s);
-      const lift=.10*Math.min(3,gain)/(1+Math.max(0,s.encores-6)**2);
-      s.ovation = Math.max(1+2*share(s.applause+gain,3),m.applause*m.equipment*(1+lift));
-      s.liveCarry=liveFactor(s);
-    } else {
-      delete s.ovation;
-      delete s.liveCarry;
-      if (target==='school') delete s.packed;
+  // The audience has to learn the new show. Pay the full applause
+  // after the first receipts, whether earned by hand or by the company.
+  // A small repeat spends some of the invitations saved for the first
+  // tour. A double bow keeps them all. Never undo an earned tour.
+  if (earlyReset && target==='encore' && s.encores>=3 && !s.tours && gain===1 &&
+      s.tour.gross<base(s,'tour')) s.tour.gross-=Math.min(3500,s.tour.gross/4);
+  const audienceFactor=s.rebuild?.factor;
+  delete s.rebuild;
+  if (earlyReset) s.packed=purchased(s);
+  if (earlyReset && target==='tour') s.founding ??= Math.max(48000, s.school.gross+11000);
+  if (target==='school') delete s.founding;
+  if (target!=='encore') {
+    delete s.converted;
+    delete s.ovation;
+    delete s.liveCarry;
+    if (target==='school') delete s.packed;
+  } else if (s.kitchen || s.theatre) {
+    const previous=factors(s);
+    // After school the gear table is additive. Preserve its current
+    // contribution once. Multiplying all future purchases by every
+    // earlier rig would compound the same equipment repeatedly.
+    if (!earlyReset && s.encores<=6) {
+      const lasting=factors({...s,converted:0,gear:levels()}).equipment;
+      s.converted=Math.max(0,previous.equipment-lasting);
     }
+    const retained=factors({...s,gear:levels()}).equipment;
+    const full=(audienceFactor??previous.applause)*previous.equipment/retained;
+    const n=s.encores;
+    const lift=(n<=2 ? .1*Math.min(3,gain) : [.10,.38,.72][Math.min(3,gain)-1]) /
+      (1+Math.max(0,n-6)**2);
+    if (earlyReset || n<=6) {
+      s.ovation=Math.max(1+2*share(s.applause+gain,3),full*(1+lift));
+      if (earlyReset) s.liveCarry=liveFactor(s);
+      const factor=full*.72;
+      const speed=rate({...s,gear:levels(),ovation:factor});
+      s.rebuild={factor, target:speed*(n<3 ? 36+9*n : gain>1 ? 52 : 78)};
+    } else if (s.ovation) s.ovation+=2*(share(s.applause+gain,3)-share(s.applause,3));
   }
   s.gear = levels();
   s.encore = cycle();
@@ -413,16 +427,23 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
 // Use the actual reset on a private state. Post-school recovery assumes
 // buying the cheapest available prop as soon as the house earns its price.
 export function bowQuote(s) {
-  const copy={...s}, before=rate(s);
+  const copy=structuredClone(s), before=rate(s);
   if (!reset(copy,'encore')) return null;
-  const after=rate(copy), applause=factors(copy).applause;
+  const after=rate(copy), applause=copy.ovation ?? factors(copy).applause;
+  const quote={before,after,applause,gross:s.encore.gross,bird:s.job===1,gain:copy.applause-s.applause,
+    rebuilt:rate({...copy,rebuild:undefined}),target:copy.rebuild?.target??0, tourCost:s.tour.gross-copy.tour.gross};
   let seconds=0;
-  while (rate(copy)<before && rate(copy)>0) {
-    const item=items.reduce((a,b)=>priceOf(copy,a)<=priceOf(copy,b)?a:b);
-    seconds+=priceOf(copy,item)/rate(copy);
-    copy.gear[item]++;
+  if (copy.rebuild) {
+    copy.orders={}; // Forecast this bow in isolation, with no subsequent resets.
+    while (rate(copy)<before && seconds<90) { step(copy,1);seconds++; }
+  } else {
+    while (rate(copy)<before && rate(copy)>0) {
+      const item=items.reduce((a,b)=>priceOf(copy,a)<=priceOf(copy,b)?a:b);
+      seconds+=priceOf(copy,item)/rate(copy);
+      copy.gear[item]++;
+    }
   }
-  return {before,after,applause,gross:s.encore.gross,seconds:Math.ceil(seconds),bird:s.job===1,gain:copy.applause-s.applause};
+  return {...quote,seconds:Math.ceil(seconds)};
 }
 function order(s, a) {
   const { target, job, when, value } = a;
@@ -483,6 +504,7 @@ function receive(s, income, live = false) {
   s.echoes += income;
   s.lifetime += income;
   for (const name of layers) s[name].gross += income;
+  if (s.rebuild && budget(s.encore.gross)>=s.rebuild.target) delete s.rebuild;
 }
 
 function advance(s, seconds, onPurchase) {
@@ -494,7 +516,8 @@ function advance(s, seconds, onPurchase) {
     const single = s.kitchen && s.lifetime < 19;
     const crowd = s.kitchen && !s.encores && !s.jobs[0].rehearsal.you.beats && s.lifetime<300;
     const edge = single ? (Math.floor(s.lifetime) + 1 - s.lifetime) / rate(s) : crowd ? (300-s.lifetime)/rate(s) : Infinity;
-    const dt = Math.min(seconds, remaining, next, edge);
+    const rebuilt=s.rebuild ? (s.rebuild.target-s.encore.gross)/rate(s) : Infinity;
+    const dt = Math.min(seconds, remaining, next, edge, rebuilt);
     const closes = dt >= remaining - 1e-8;
     const speed = rate(s),
       income = dt * speed;
@@ -526,6 +549,8 @@ function advance(s, seconds, onPurchase) {
   return s;
 }
 export const step = (s, seconds) => advance(s, seconds);
+// One continuous absence. A page may settle it in more than one piece.
+export const awayLimit = 86400;
 export const offline = (s, seconds, onPurchase) => advance(s, seconds, onPurchase);
 
 function scored({ parts, style }) {
@@ -823,7 +848,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -879,6 +904,13 @@ export function restore(raw, seed = 1) {
     }
     delete state.paid;
   }
+  // Pre-kitchen saves also use additive gear, even before school.
+  if (raw.converted!==undefined && (firstSeason(raw) || !(raw.schools || raw.theatre===true) ||
+      !raw.ovation || !Number.isFinite(raw.converted) || raw.converted<0 || raw.converted>1e6)) return fresh;
+  if (raw.founding!==undefined && (!Number.isFinite(raw.founding)||raw.founding<48000||!raw.tours||raw.schools)) return fresh;
+  if (raw.rebuild && (!(raw.kitchen || raw.theatre===true) || !raw.ovation ||
+    !Number.isFinite(raw.rebuild.factor) || !(raw.rebuild.factor>0 && raw.rebuild.factor<raw.ovation) ||
+    !Number.isFinite(raw.rebuild.target) || raw.rebuild.target<=raw.encore.gross)) return fresh;
   if (raw.classRig!==undefined && (raw.schools!==1 || !Number.isInteger(raw.classRig) ||
       raw.classRig<2200 || raw.classRig>4800)) return fresh;
   if (raw.packed!==undefined && (!Number.isSafeInteger(raw.packed)||raw.packed<0||raw.packed>300) ||
@@ -887,7 +919,7 @@ export function restore(raw, seed = 1) {
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   for (const j of state.jobs) {
     if (!j.take) continue;
-    if (!['0.7.0','0.8.0','0.9.0','0.10.0',VERSION].includes(raw.version)) enrol(j, true);
+    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0',VERSION].includes(raw.version)) enrol(j, true);
     const h = j.student;
     const kept=h?.flourishes;
     if (kept!==undefined && (!Array.isArray(kept) || kept.length>3 || !kept.every(soundFlourish) ||
@@ -900,7 +932,7 @@ export function restore(raw, seed = 1) {
       !Number.isInteger(h.phrase) || !h.style || !h.habits ||
       ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
   }
-  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0',VERSION].includes(raw.version)) {
+  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0',VERSION].includes(raw.version)) {
     const h = j.student;
     h.best = Math.max(...examples(j).map(t=>t.quality));
     learn(h,[],0);

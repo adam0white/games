@@ -259,16 +259,16 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
     );
     card.material.opacity = build;
   }
-  const size = Math.min(w * 0.032, h * 0.022);
+  const size = Math.min(w * (scene.plan ? .021 : .032), h * 0.022);
   for (let i = 0; i < 4; i++) {
     const y = deck - (0.042 * i + 0.011) * h + r * 0.17 * pulse('seats') * (i % 2 ? 1 : -1);
     const depth = 0.56 - 0.089 * i;
-    set.bar('bench' + i, w * 0.714, y, w * 0.924, y, 7, depth, 0xbe6238, false, false);
+    set.bar('bench' + i, w * (scene.plan ? .79 : .714), y, w * 0.924, y, 7, depth, 0xbe6238, false, false);
     const people = Math.min(4, n - 4 * i);
     if (people > 0) {
       set.card(
         'row' + i + '-' + people,
-        w * 0.75 - 1.12 * size,
+        w * (scene.plan ? .825 : .75) - 1.12 * size,
         y - size * (3 + 0.09 * Math.sin(2 * t + i)),
         6.72 * size,
         4 * size,
@@ -330,7 +330,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     t = still ? 0 : time;
   const r = Math.min(w * 0.052, h * 0.058),
     mid = w * 0.5,
-    deck = h * 0.532;
+    deck = scene.plan?.deck ?? h * 0.532;
   const pulse = (key) => {
     const dt = time - heard[key];
     return still || !(dt >= 0 && dt < 2) ? 0 : Math.sin(Math.PI * dt * 0.5) * Math.sin(dt * 11);
@@ -340,14 +340,15 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   const build = moment === 'encore' && !still ? clamp((age - 0.85) / 1.18) : 1;
   const travel = moment === 'tour' && !still ? Math.sin(Math.PI * clamp(age / 2)) : 0;
   const leftHand = options.handed === 'leftHand';
-  const lamp = w * (leftHand ? .292 : .18), nell = w * (leftHand ? .18 : .292),
+  const lamp = scene.plan ? w*.104 : w * (leftHand ? .292 : .18),
+    nell = scene.plan ? w*.213 : w * (leftHand ? .18 : .292),
     power = (key) => s.gear[key] + s.lasting[key];
   const light = 1 - Math.exp(-(power('wicks') + (scene.longWick ? .6 : 0)) * 0.42);
-  const rw = w * (0.303 + (scene.wide ? .045 : 0) + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
+  const rw = scene.plan ? w*(.49+.052*(1-Math.exp(-power("cloth")*.45))) : w * (0.303 + (scene.wide ? .045 : 0) + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
   const top = h * (0.175 + 0.016 * pulse('cloth')) + (1 - build) * h * 0.33,
     height = Math.max(2, deck - top);
   const lean = (job === 1 ? flame(g.set, g.t) / 2.25 : 0) + pulse('wicks') * 1.5;
-  const py = deck - 2 * r,
+  const py = deck - (scene.plan ? 1.65 : 2) * r,
     reach = (0.055 + 0.12 * light) * h;
   const n = scene.crowd===false ? 0 : Math.min(16, (scene.crowd ? 8 : 1) + power('seats') * 3 + s.tours);
   if (set) {
@@ -471,12 +472,12 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       cast.lamp(c, lamp + (i % 2 ? 1 : -1) * r * (0.52 + 0.21 * i), deck - r * 0.9, r * 0.44, lean, t, still);
     for (let row = 0; row < 4; row++) {
       const y = deck - (row * 0.042 + 0.011) * h + r * 0.17 * pulse('seats') * (row % 2 ? 1 : -1);
-      line(c, w * 0.714, y, w * 0.924, y, ink, 6);
-      line(c, w * 0.714, y - 3, w * 0.924, y - 3, '#d88747', 2);
+      line(c, w * (scene.plan ? .79 : .714), y, w * 0.924, y, ink, 6);
+      line(c, w * (scene.plan ? .79 : .714), y - 3, w * 0.924, y - 3, '#d88747', 2);
     }
     c.save();
-    c.translate(w * 0.75, deck - r * 0.78);
-    cast.crowd(c, 0, 0, Math.min(w * 0.032, h * 0.022), n, t * 1.4);
+    c.translate(w * (scene.plan ? .825 : .75), deck - r * 0.78);
+    cast.crowd(c, 0, 0, Math.min(w * (scene.plan ? .021 : .032), h * 0.022), n, t * 1.4);
     c.restore();
     // Nell leans forward for a bow. Paper scraps shower the audience.
     c.save();
@@ -502,8 +503,13 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     const x=(w-rw)/2;
     for(const edge of [x,x+rw]) line(c,edge,top,edge,deck,'#fff4a2',2.4);
   }
-  if (scene.visitors) windowFaces(c,w,h,scene.visitors,scene.glow,still,true);
-  if (s.encores && available >= 2 && !s.schools) {
+  if (scene.visitors) {
+    c.save();
+    if (scene.plan) { c.translate(w*.36,deck-h*.56); c.scale(.6,1); }
+    windowFaces(c,w,h,scene.visitors,scene.glow,still,true);
+    c.restore();
+  }
+  if (!scene.plan && s.encores && available >= 2 && !s.schools) {
     c.save();
     const nudge = (id) =>
       ['rig', 'look'].includes(moment) && litRig === id && !still
@@ -522,7 +528,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     }
     c.restore();
   }
-  if (s.apprentices && scene.pupils) {
+  if (!scene.plan && s.apprentices && scene.pupils) {
     for (const [i, key] of ['wicks', 'cloth', 'seats'].entries()) {
       const n = s.places[key];
       for (let j = 0; j < n; j++) {

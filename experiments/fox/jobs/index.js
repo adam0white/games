@@ -41,7 +41,10 @@ export async function loadJobs(load = modules) {
   return roster;
 }
 
-export const roster = await loadJobs();
+export const roster = new Map();
+export const jobsReady = loadJobs().then(loaded => {
+  for (const [n, job] of loaded) roster.set(n, job);
+});
 
 export function companySize() {
   let n = 1;

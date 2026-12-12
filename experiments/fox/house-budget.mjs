@@ -1,0 +1,154 @@
+// Run the same controls and text through each portrait floor plan. This
+// checks assigned boxes, not glyph rasterisation. layout.js checks real DOM
+// ranges in a browser. Keep this test independent of the game's word counts.
+import assert from 'node:assert/strict';
+import {readPage} from './attention.mjs';
+import {watch} from './harness.mjs';
+import {floorPlan, bill, hitBox} from './auditorium.js';
+import {words as W} from './text.js';
+import {view,act,step} from './sim.js';
+import {list} from './test-roster.mjs';
+import {newcomer,ordinary,strong,critic} from './newcomer.mjs';
+
+const phones=[[320,568],[390,844],[414,725]];
+const names=['wicks','cloth','seats'];
+const slots=['wickPrice','clothPrice','seatPrice'];
+const notices=['bravo','banner','flourish','sale','alert'];
+const words=t=>(t.match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)??[]).length;
+const overlap=(a,b)=>a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
+function checkBoxes(rects,w,h) {
+  const seen=[];
+  for(const [name,r] of Object.entries(rects)){
+    assert.ok(r.x>=0 && r.y>=0 && r.x+r.w<=w && r.y+r.h<=h,name+' clipped');
+    for(const [k,b] of seen) assert.ok(!overlap(r,b),name+' overlaps '+k);
+    seen.push([name,r]);
+  }
+}
+// Conservative advances for numbers, punctuation and English UI labels.
+function width(t,em) {
+  return [...t].reduce((n,c)=>n+em*(' .·,ilI/'.includes(c)?.32:'WMm✓'.includes(c)?.96:/[A-Z]/.test(c)?.78:.62),0);
+}
+export function budget(){
+  const rows=phones.map(([w,h])=>({w,h,stage:floorPlan(w,h).stage.h,controls:0,words:0,minFont:Infinity,overlaps:0,clipped:0}));
+  const seen=new Set();
+  function measure(buttons,labels,total){
+    const key=buttons.join()+JSON.stringify(labels);
+    if(seen.has(key))return;
+    seen.add(key);
+    assert.ok(buttons.length<=7,buttons.join(' '));
+    assert.ok(total<=22,total+' words '+JSON.stringify(labels));
+    for(const row of rows){
+      const {w,h}=row,p=floorPlan(w,h);
+      assert.ok(p.stage.h>=.45*h && floorPlan(w,h,true).stage.h>=.45*h);
+      const rects={ledger:p.ledger,saved:p.saved};
+      for(const id of buttons){
+        const r=notices.includes(id)?p.notice:hitBox(p,id);
+        assert.ok(r && r.w>=44 && r.h>=44,id+' touch');
+        rects[id]=r;
+      }
+      for(const [id,t] of Object.entries(labels)){
+        if(!t)continue;
+        if(notices.includes(id))rects[id]=p.notice;
+        const r=rects[id];
+        const em=id==='playNext'?Math.max(18,w*.046):id==='ledger'?w<=345?13:Math.max(14,w*.038):
+          names.includes(id)?Math.max(13,w*.0345):13;
+        row.minFont=Math.min(row.minFont,em);
+        const space=r.w-(names.includes(id)?39:id==='landmark'?14:0);
+        const lines=notices.includes(id)?2:1;
+        assert.ok(em>=13 && width(t,em)<=space*lines && em*1.2*lines<=r.h,id+' '+t+' @ '+w);
+      }
+      checkBoxes(rects,w,h);
+      row.controls=Math.max(row.controls,buttons.length);
+      row.words=Math.max(row.words,total);
+    }
+  }
+  let frames=0;
+  function page(get,paint,observed){
+    if(get('theatre').dataset.house!=='stage'||get('house').hidden||!get('paper').hidden||get('sheet').open)return;
+    frames++;
+    const page=observed?.buttons ? observed : readPage(get,paint), labels={};
+    for(const id of ['saved','ledger','playNext',...notices])if(!get(id).hidden)
+      labels[id]=get(id==='banner'?'bannerText':id).textContent;
+    if(!get('landmark').hidden)labels.landmark=get('badge').textContent;
+    labels.troupe=get('companyName').textContent;
+    names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get(slots[i]).textContent;});
+    assert.equal(page.words,Object.values(labels).reduce((n,t)=>n+words(t),0),page.parts.join('|'));
+    measure(page.buttons,labels,page.words);
+  }
+  const unlocked=['flow','forecast','tourChoice','class','open','pupils','wick','cloth','seats','opening',...list];
+  let weeks=0;
+  const reached=new Set();
+  function week(s){
+    if(!s.completed)return;
+    const v=view(s);
+    // Exercise every reached foreground stage with the full complement
+    // of props, including the frame when a save is acknowledged.
+    for(let job=1;job<=v.completed;job++){
+      weeks++;
+      reached.add(job);
+      const model=bill(v,{unlocked,job,assignments:Array(s.apprentices-v.unplaced).fill(true)},9);
+      const labels={ledger:model.balance,saved:W.savedTick,troupe:W.company,playNext:model.label,...model.prices};
+      if(model.place)labels.landmark=W.badges(model.place.gain);
+      measure(['settings',...Object.keys(labels).slice(2)],labels,Object.values(labels).reduce((n,t)=>n+words(t),0));
+    }
+  }
+  function report(){
+    assert.ok(frames>0 && weeks>0 && reached.size===9);
+    const bad=floorPlan(320,568);
+    assert.throws(()=>checkBoxes({saved:bad.settings,settings:bad.settings},320,568),/overlaps/);
+    console.table(rows);
+    console.log('PASS house budget ·',frames,'closed frames,',weeks,'week stage states,',seen.size,'distinct bills, injected overlap rejected');
+  }
+  function reportWalk(hand){
+    assert.ok(frames>0 && rows.every(r=>r.controls>0 && Number.isFinite(r.minFont)));
+    console.table(rows);
+    console.log('PASS',hand,frames,'closed house frames across three sizes');
+  }
+  return {page,week,report,reportWalk};
+}
+// Fork at the actual ticket. Measure passive recovery with no orders,
+// further resets or new performances. Buy the cheapest whole prop each
+// second after tour and school. The first bow needs no purchases.
+export function recoveries(){
+  const record={};
+  return {record,probe(before,after){
+    const layer=['encores','tours','schools'].find(k=>after[k]>before[k])??'open';
+    if(record[layer])return;
+    const s=structuredClone(after);
+    s.orders={};s.auto={};
+    const from=view(before).perSecond, to=view(s).perSecond;
+    let seconds=0;
+    while(view(s).perSecond<from && seconds<86400){
+      step(s,1);
+      seconds++;
+      if(layer!=='encores'){
+        const v=view(s);
+        const item=names.toSorted((a,b)=>v.shop[a].price-v.shop[b].price)[0];
+        if(v.shop[item].max)assert.ok(act(s,{type:'buy',item}));
+      }
+    }
+    record[layer]=[from.toFixed(2),to.toFixed(2),view(s).perSecond>=from?seconds:'>24h'];
+  }};
+}
+export async function houseBudget(run){
+  const meter=budget(),rows=[];
+  for(const [label,profile] of [['Newcomer',ordinary],['Strong',strong],['Critic',critic]]){
+    const {record,probe}=recoveries();
+    watch(meter.page);
+    let result;
+    try{result=await newcomer(false,12,profile,profile!==ordinary,45,probe);}finally{watch(null);}
+    assert.deepEqual(Object.keys(record),['encores','tours','schools','open']);
+    console.log('Recovery',label,record);
+    const {copy,wait,encore,bird,tour,bite,school,lamp,passed,opening,check}=result.row;
+    rows.push({label,copy,wait,encore,bird,tour,bite,school,lamp,passed,opening,check});
+    assert.ok(result.ok,JSON.stringify(rows.at(-1)));
+    if(profile!==strong){
+      assert.ok(result.times.tour>=19*3600 && result.times.tour<=24*3600);
+      assert.ok(result.times.school>=25*3600 && result.times.school<=30*3600);
+    }
+  }
+  console.log('First 45 active minutes');
+  console.table(rows);
+  for(const name of 'abcdef')run(name,name==='a'?7:name==='c'?365:24,0,false,173,false,true,meter.week);
+  meter.report();
+}

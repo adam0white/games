@@ -1,7 +1,7 @@
 // Compare actual earnings before and after each alternative, holding work,
 // learning, the audience and the banked streak fixed.
 import assert from 'node:assert/strict';
-import {act,restore,create,enrol,view,step,bowQuote,productionQuote} from './sim.js';
+import {act,pay,restore,create,enrol,view,step,bowQuote,productionQuote} from './sim.js';
 
 const items=['wicks','cloth','seats'];
 const around=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' ≠ '+b);
@@ -67,7 +67,33 @@ for(const [hand,skill,work] of [['Newcomer',.64,11],['Strong',.92,19]]) {
     let seconds=0;
     while(view(test).perSecond<quote.before && seconds<180) {step(test,1);seconds++;}
     assert.equal(seconds,quote.seconds);
-    assert.ok(seconds<(n===1?90:180));
+    assert.ok(seconds>0 && seconds<90);
+    assert.equal(seconds,[45,54,78,78,78,78][n-1]);
+    around(quote.after,.72*quote.before);
+    if (n===3) {
+      const push=structuredClone(original);
+      push.encore.gross=view(push).forecasts.encore.next.amount;
+      const later=bowQuote(push);
+      assert.ok(later.gain>quote.gain && later.applause>quote.applause);
+      assert.ok(later.seconds<seconds && later.tourCost===0 && quote.tourCost>0);
+      assert.equal(later.seconds,52);
+      assert.equal(later.gain,2);
+      assert.equal(original.tour.gross-c.tour.gross,Math.min(3500,original.tour.gross/4));
+      const invitations=push.tour.gross;
+      assert.ok(act(push,{type:'encore'}));
+      assert.equal(push.tour.gross,invitations);
+      step(push,51);
+      assert.ok(view(push).perSecond<later.before);
+      step(push,1);
+      assert.ok(view(push).perSecond>=later.before*1.38-1e-8);
+      const qualified=structuredClone(original);
+      qualified.tour.gross=33000;
+      assert.ok(act(qualified,{type:'encore'}));
+      assert.equal(qualified.tour.gross,33000);
+      const played=structuredClone(c);
+      assert.ok(act(played,{job:1,seconds:20,banked:5,streak:5}));
+      assert.ok(!played.rebuild);
+    }
     step(test,120-seconds);
     assert.ok(view(test).perSecond>=quote.before*1.09);
     bows.push({hand,bow:n,before:quote.before.toFixed(2),after:quote.after.toFixed(2),seconds});
@@ -92,10 +118,31 @@ for(const skill of [.64,.92]) {
     step(c,view(c).forecasts.encore.next.seconds+1);
     assert.ok(act(c,{type:'buy',item:'cloth',count:'max'}));
     const q=bowQuote(c);
-    assert.ok(q.after>q.before*1.09 && q.seconds===0);
+    assert.ok(q.after<q.before && q.seconds>0 && q.seconds<90);
+    assert.ok(q.rebuilt>q.before*1.09);
     assert.ok(act(c,{type:'encore'}));
     around(view(c).perSecond,q.after);
-    assert.equal(restore(c).ovation,c.ovation);
+    const resumed=restore(c);
+    assert.deepEqual(resumed.rebuild,c.rebuild);
+    assert.equal(resumed.ovation,c.ovation);
+    step(resumed,q.seconds-1);
+    assert.ok(view(resumed).perSecond<q.before);
+    step(resumed,1);
+    assert.ok(view(resumed).perSecond>=q.before);
+    step(resumed,120-q.seconds);
+    assert.ok(view(resumed).perSecond>q.before*1.09);
   }
 }
 console.log('PASS bows two through six after an early school');
+
+// The older house has additive equipment plus the pupils on each prop.
+const late=company(.72);
+Object.assign(late,{schools:1,gear:{wicks:7,cloth:0,seats:0},places:{wicks:1,cloth:2,seats:2},echoes:1e6,lifetime:1e6});
+for(const [i,item] of items.entries()){
+  const other=structuredClone(late), quote=view(late).shop[item];
+  assert.ok(act(other,{type:'buy',item}));
+  around(view(other).perSecond/view(late).perSecond-1,quote.gain);
+  around(pay(other,'take',29,.75)/pay(late,'take',29,.75)-1,quote.liveGain);
+  assert.equal(Math.round(100*quote.gain),[6,27,39][i]);
+}
+console.log('PASS late prop rates versus paid take and passive earnings, +6%, +27%, +39%');

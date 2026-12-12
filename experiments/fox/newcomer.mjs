@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 import { page, trace, moonX, turn } from './harness.mjs';
 import { handFor, compare, prior } from './page-bot.mjs';
-import { roster } from './jobs/index.js';
+import { roster } from './test-roster.mjs';
 import { follower } from './jobs/bird/players.js';
 import { player } from './jobs/bite/hands.js';
 import { words as W } from './text.js';
@@ -78,7 +78,7 @@ function moonHand(p, production, random, predict, profile) {
     return true;
   };
 }
-export async function newcomer(verbose = false, seed = 12, profile = ordinary, guided = false, duration = guided ? 10 : 45) {
+export async function newcomer(verbose = false, seed = 12, profile = ordinary, guided = false, duration = guided ? 10 : 45, onReset) {
   const { lag, noise, w, h } = profile;
 
   const p = await page(w, h),
@@ -121,10 +121,11 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   let dry=0;
   function observeShop() {
     if (t>=54000 || !times.purchase) return;
-    const offer=visible('echo')?get('echo'):visible('progress') && visible('nextProp')?get('nextProp'):null;
+    const prop=visible('house') && gear.filter(visible).sort((a,b)=>+get(a).dataset.cost-get(b).dataset.cost)[0];
+    const offer=prop?get(prop):visible('echo')?get('echo'):visible('progress') && visible('nextProp')?get('nextProp'):null;
     assert.ok(offer && !offer.disabled,'no offer at '+clock(t)+' '+stage.dataset.scene);
     const {balance,cost,rate}=offer.dataset, n=Number(balance);
-    assert.ok(+cost>0 && offer.textContent.includes(compact(+cost)),'price '+clock(t));
+    assert.ok(+cost>0 && (prop?get({wicks:'wickPrice',cloth:'clothPrice',seats:'seatPrice'}[prop]):offer).textContent.includes(compact(+cost)),'price '+clock(t));
     market.peak=Math.max(market.peak,n);
     if(n>=+cost) dry=0;
     else {
@@ -139,7 +140,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     log(id);
     const item=id==='lightWick'?'wicks':gear.includes(id)?id:null;
     const prior=item && state().run.company.gear[item];
+    const before=onReset && (id==='loft' || id==='reset') && state().run.company;
     click(id);
+    if(before) onReset(before,state().run.company);
+    if (['wicks','cloth','seats'].includes(id)) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
     if (item && t<108000) {
       const c=state().run.company;
       assert.equal(c.gear[item],prior+1,'purchase did not land '+id);
@@ -153,7 +157,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       c = run.company;
     if (visible('ticket')) {
       if (profile===critic && visible('reset') && !get('reset').disabled && get('reset').textContent===W.bow &&
-          !get('rates').textContent.includes(W.bowRate('',0).trim())) return tap('close');
+          Number(get('rates').dataset.recovery)>=90) return tap('close');
       if (visible('loft') && !get('loft').disabled) {
         tap('loft');
         times.tour ??= t;
@@ -171,8 +175,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       const child = get('pupils').children.find((el) => !el.dataset.placed);
       if (child) {
         gap = 0;
-        event('down', w / 2, child, h * 0.75);
-        event('up', w * (0.15 + 0.35 * (Number(child.textContent) % 3)), child, h * 0.4);
+        p.place(child);
         return;
       }
       if (ready('open') && !run.unlocked.includes('opening')) return tap('open');
@@ -192,7 +195,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       retry = false;
       return tap('trick');
     }
-    if (visible('auto') && !c.auto.wicks) return tap('auto');
+    if (get('wicks').dataset.automation==='yes' && !c.auto.wicks) return tap('auto');
     if (get('story').textContent === W.learnOrder && (c.auto.encore || c.stars >= 4)) return tap('encore');
     if (gear.filter(ready).length>=2) times.choice??=t;
     const shop=view(c).shop;
@@ -264,7 +267,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       const bonus = run.change.burst;
       const waiting = run.company.lifetime - opening.lifetime - bonus;
       if (run.change.waiting !== undefined) {
-        assert.ok(Math.abs(waiting - run.change.waiting) < 1e-6);
+        assert.ok(Math.abs(waiting - run.change.waiting) < 1e-6,JSON.stringify({t,waiting,opening,actual:run.change,lifetime:run.company.lifetime}));
         if (visible('receipt') && run.unlocked.includes('waiting')) {
           const shown=run.change.liveEchoes+run.change.helperEchoes;
           assert.ok(Math.abs(shown-(waiting+bonus))<1.000001,'receipt reconciles to whole echoes');
@@ -309,7 +312,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   let lastFeature;
   while (t < duration * 3600) {
     if (profile===critic && visible('house') && !visible('paper')) {
-      for (const [key,id] of Object.entries(houseFeatures)) if (!seen.has(id) && visible(key)) {
+      for (const [key,id] of Object.entries(houseFeatures)) if (!seen.has(id) && (key==='auto'?get('wicks').dataset.automation==='yes':visible(key))) {
         seen.add(id);visibleFeatures.push([t,id]);
       }
     }
@@ -509,7 +512,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.11.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.12.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

@@ -101,13 +101,14 @@ export function makeThread(get, roster, toggle, playJob) {
   let extent = 0, known = 0, grants = -1, firstVisit=false;
   rail.setAttribute('aria-label', W.stages);
   set(get('resume'), W.close);
-  get('threadButton').addEventListener('click', () => {
+  function explore() {
     get('threadButton').blur();
-    if (get('theatre')?.inert || get('progress').hidden || get('threadButton').hidden) return;
+    if (get('theatre')?.inert || get('progress').hidden || known<2) return;
     if (!inspection.hidden) return toggle(false);
     toggle(true);
     inspect();
-  });
+  }
+  get('threadButton').addEventListener('click',explore);
   get('connection').addEventListener('click', () => {
     if (get('theatre')?.inert || panel.hidden || get('links').hidden) return;
     get('connection').blur();
@@ -251,7 +252,7 @@ export function makeThread(get, roster, toggle, playJob) {
   }
   function center() {
     const current = rows.find(r => r.current);
-    if (!current || panel.hidden) return;
+    if (!current || panel.hidden && !home) return;
     const slot = cards[current.job - 1].button, scroll = get('scroll');
     if (slot.offsetWidth && scroll.scrollWidth > scroll.clientWidth)
       scroll.scrollLeft = rail.offsetLeft + slot.offsetLeft + (slot.offsetWidth - scroll.clientWidth) / 2;
@@ -279,8 +280,8 @@ export function makeThread(get, roster, toggle, playJob) {
       }
     }
     const connected = rows.filter(row=>!row.curtain).length >= 2;
-    get('threadButton').hidden = !connected;
-    const visible = connected && ((!state.small && (state.home || score || title)) || !inspection.hidden);
+    get('threadButton').hidden = !connected || !!state.bare;
+    const visible = !state.bare && connected && ((!state.small && (state.home || score || title)) || !inspection.hidden);
     get('goal').hidden = !!state.small || get('counter').dataset.learning==='yes';
     if (state.small) get('saved').hidden=true;
     const opening = panel.hidden && visible;
@@ -409,7 +410,7 @@ export function makeThread(get, roster, toggle, playJob) {
     end('thumbs');
   }
   return {
-    update, pulse, draw, center,
+    explore, update, pulse, draw, center,
     advance() { at++; draw(); },
     close() { clip = null; lines = []; inspection.hidden = true; choose(rows.find(row => row.current)?.job ?? selected); },
     read(n) { return links.find(l=>l.origin===n); },

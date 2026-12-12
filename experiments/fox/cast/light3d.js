@@ -4,7 +4,10 @@ import { sprite } from './paper.js';
 import { mark as startCost, end as endCost } from '../profile.js';
 import { wax } from './room.js';
 
-const T = await import('../../kitchen/vendor/r187/three.module.js').catch(() => null);
+let T;
+export async function init() {
+  T ??= await import('../../kitchen/vendor/r187/three.module.js');
+}
 
 function aim(camera, w, h, eye) {
   camera.position.copy(eye);

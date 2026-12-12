@@ -99,7 +99,7 @@ export function goal(v, run, installed, ticket = '', { progress = 0, finished = 
 
 export function returnLine(v, amount, installed, run) {
   if (run && !run.unlocked.includes('counter')) return W.sinceStart;
-  if (run) return W.since(run.unlocked.includes('flow') ? compact(amount) : Math.floor(amount), W.canResume);
+  if (run) return W.retold(Math.floor(Math.max(0,amount)).toLocaleString('en'));
   if (!v.completed) return W.sinceStart;
   const prop = ['wicks', 'cloth', 'seats'].find(k => v.shop[k].max && (k === 'wicks' || v.gear.wicks));
   const ready = ['school', 'tour', 'encore'].find(key => v.forecasts[key].canReset);

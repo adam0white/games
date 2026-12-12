@@ -680,132 +680,6 @@ header h2 {
   color: #dfc29e;
   cursor: default;
 }
-#story,
-#aside {
-  font-size: clamp(16px, 2.6vw, 30px);
-  text-shadow: 0 2px 2px #1d0d18;
-  text-wrap: balance;
-  line-height: 1.15;
-}
-#story {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  top: max(54px, 10%);
-  width: max-content;
-  max-width: 86%;
-  color: #ffefb9;
-  background: #2b1421ee;
-  padding: 5px 13px;
-  border-radius: 4px 14px;
-  box-shadow: 0 0 18px #2a131f44;
-}
-#story:empty {
-  display: none;
-}
-/* The native focus target is the silhouette itself. Only a paper
-   price tag appears, tied to that prop. There is no separate shop. */
-#house #props button,
-#house #rigs button {
-  position: absolute;
-  transform: translateX(-50%);
-  color: transparent;
-  background: transparent;
-  box-shadow: none;
-  border: 0;
-  padding: 0;
-  outline-offset: 1px;
-}
-#house #props button {
-  width: 25%;
-  top: 32%;
-  bottom: 54%;
-}
-#house #props #wicks {
-  left: 18%;
-  bottom: 46%;
-  width: 21%;
-}
-#house #props #cloth {
-  left: 50%;
-  top: 25%;
-  bottom: 47%;
-  width: 31%;
-}
-#house #props #seats {
-  left: 82%;
-  top: 35%;
-  bottom: 46%;
-}
-#house #props button::after {
-  display: none;
-  content: attr(data-caption);
-  position: absolute;
-  top: 57%;
-  left: 50%;
-  transform: translateX(-50%) rotate(-6deg);
-  padding: 5px 8px 5px 16px;
-  width: max-content;
-  background:
-    radial-gradient(circle at 8px 50%, #532322 0 2px, transparent 2.5px),
-    linear-gradient(105deg, #e2a85a, #ffefbd 45%, #ffd992);
-  color: #351725;
-  clip-path: polygon(0 50%, 10px 0, 100% 0, 100% 100%, 10px 100%);
-  font:
-    700 clamp(13px, 1.32vw, 17px)/1.15 Georgia,
-    serif;
-  white-space: nowrap;
-}
-#house #props #cloth::after {
-  top: 6%;
-  transform: translateX(-50%) rotate(4deg);
-}
-#house:has(#moon:not([hidden])) #props #cloth::after {
-  top: 42%;
-}
-#house #props #seats::after {
-  top: 0;
-  transform: translate(-50%,-85%) rotate(-4deg);
-}
-#house #props button:is([data-ready='yes'], [data-selected='yes'], :focus-visible)::after {
-  display: block;
-}
-#house #props button[data-selected='yes']::after {
-  background-color: #fde2bb;
-}
-#house #rigs button {
-  width: 19%;
-  top: 17%;
-  height: 14%;
-  display: flex;
-  justify-content: center;
-  align-items: end;
-  font-size: clamp(13px, 1.6vw, 17px);
-  color: #ffddaa;
-  text-shadow:
-    0 1px 3px #120a12,
-    0 0 6px #120a12;
-}
-#house:not([data-school='yes']) #rigs #moon {
-  left: 50%;
-}
-#house:not([data-school='yes']) #rigs #bird {
-  left: 20%;
-}
-#house:not([data-school='yes']) #rigs #bite {
-  left: 80%;
-}
-#house #rigs button[data-ready='yes'] {
-  color: #fffad2;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-#house[data-scene='encore'] #archive {
-  visibility: hidden;
-}
-#house[data-scene='encore'] #story {
-  color: #ffefb9;
-}
 #change {
   display: block;
   margin: 4px auto;
@@ -865,196 +739,9 @@ main:has(#meter:not([hidden])) #cues[data-beat='yes'] #part {
 main:has(#bank:not([hidden])) #cues #part {
   display: none;
 }
-#shelf,
-#play,
-#decide,
-#orders,
-#pupils {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(4px, 1vw, 14px);
-}
-#shelf,
-#foot,
-#pupils {
-  position: absolute;
-  left: 2%;
-  right: 2%;
-}
-#shelf {
-  top: 65%;
-}
-#foot {
-  bottom: var(--foot);
-}
-#pupils {
-  top: 75%;
-}
-#house #pupils button {
-  width: 44px;
-  height: 44px;
-  border-radius: 54% 54% 35% 35%;
-  padding: 17px 0 0;
-  background:
-    radial-gradient(circle at 41% 25%, #250e19 0 2px, transparent 2.5px),
-    radial-gradient(circle at 59% 25%, #250e19 0 2px, transparent 2.5px),
-    radial-gradient(ellipse at 50% 24%, #ffcf87 0 24%, #311522 25% 40%, transparent 41%), #873027;
-  touch-action: none;
-  cursor: grab;
-  font-size: 13px;
-  color: #fff2be;
-}
-#house #pupils button[data-placed='yes'] {
-  border: 2px solid #f8b961;
-  background-color: #26605a;
-}
-#aside {
-  font:
-    500 clamp(13px, 1.6vw, 18px)/1.15 system-ui,
-    sans-serif;
-  margin-bottom: 8px;
-}
-#ticket {
-  position: absolute;
-  top: 16%;
-  z-index: 3;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(95%, 445px);
-  padding: 12px;
-  border: 3px double #984625;
-  color: #391724;
-  background: linear-gradient(112deg, #ffd894, #fff0c2, #f5b86d);
-  box-shadow: 0 7px 35px #20101ad9;
-  border-radius: 10px 4px 11px 5px;
-}
-#ticket h2 {
-  font-size: clamp(17px, 2.3vw, 24px);
-  padding-right: 50px;
-  min-height: 37px;
-}
-#house #ticket button {
-  font-size: clamp(13px, 1.3vw, 16px);
-  padding: 4px;
-  flex: 1;
-}
-#close {
-  position: absolute;
-  right: 5px;
-  top: 5px;
-}
-#rates {
-  font:
-    500 14px/1.25 system-ui,
-    sans-serif;
-  white-space: pre-line;
-}
-#orders,
-#decide {
-  margin-top: 8px;
-}
 #leave {
   margin-top: 10px;
   width: 100%;
-}
-#house:has(#ticket:not([hidden])) #story {
-  visibility: hidden;
-}
-#house:has(#ticket:not([hidden])) #props {
-  pointer-events: none;
-}
-#house:has(#ticket:not([hidden])) #props button {
-  pointer-events: none;
-}
-@media (max-width: 540px) {
-  #shelf button,
-  #play button {
-    flex: 1;
-    overflow-wrap: anywhere;
-  }
-  #house #play button {
-    font-size: 14px;
-    padding-inline: 3px;
-  }
-  #ticket {
-    top: 12%;
-  }
-  #story {
-    max-width: 92%;
-    font-size: 16px;
-  }
-  #aside {
-    margin-bottom: 5px;
-  }
-  #house #archive {
-    font-size: 13px;
-  }
-  #pupils {
-    gap: 4px;
-  }
-}
-@media (max-height: 680px) {
-  #shelf {
-    top: 63%;
-  }
-  #pupils {
-    top: 72%;
-  }
-  #aside {
-    font-size: 13px;
-    max-height: 29px;
-  }
-  #story {
-    top: 52px;
-  }
-}
-#pupils {
-  overflow-x: auto;
-  justify-content: safe center;
-  padding: 1px 0 4px;
-  pointer-events: auto;
-}
-#pupils button {
-  flex-shrink: 0;
-}
-#house #shelf button {
-  border-radius: 16px 3px;
-}
-#house #shelf button:not(:disabled):focus-visible,
-#house #pupils button:focus-visible {
-  outline-color: #ffeeae;
-}
-#archive,
-#audition {
-  position: absolute;
-  bottom: var(--foot);
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-#house #archive {
-  bottom: auto;
-  top: 54%;
-  font-size: 14px;
-  left: 18%;
-  max-width: 29%;
-  padding: 3px 6px;
-  white-space: normal;
-}
-#audition {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  bottom: 13%;
-  width: 96%;
-}
-#house #audition #assign {
-  background: #ffdf95;
-  color: #311723;
-}
-#house #audition button {
-  font-size: clamp(14px, 2vw, 20px);
 }
 
 #stage[data-guest='yes'] {
@@ -1074,101 +761,6 @@ main:has(#bank:not([hidden])) #cues #part {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-#house #details button, #house #auto {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  left: 50%;
-  padding: 2px 4px;
-  text-shadow: none;
-  font: 600 clamp(13px,1.42vw,18px)/1.15 system-ui,sans-serif;
-}
-#house #details button:not(#aside,#auto) {
-  border: none;
-  background: transparent;
-  box-shadow: none;
-}
-#house #details button:not(#aside,#auto):is(:hover,:focus-visible) {
-  outline: 2px dashed #fff2bb;
-}
-#house #details #aside, #house #auto, #house #archive {
-  top: 58%;
-  width: 30%;
-  max-width: 240px;
-  border-radius: 4px 12px;
-}
-#house #details #aside {
-  width: 35%;
-  color: #bbffe2;
-  background: #143b37;
-  border-color: #ffcf7c;
-  pointer-events: auto;
-}
-#house #details #aside[data-up='yes'] {
-  background: #125a4a;
-  color: #fff1b7;
-}
-#house[data-motion='full'] #aside[data-up='yes'] {
-  animation: teach 0.85s ease-out;
-}
-@keyframes teach {
-  from { transform: translate(-50%,-25%); }
-  50% { transform: translate(-50%,-60%); }
-}
-#house #archive {
-  left: 16%;
-  transform: translate(-50%,-50%);
-}
-#house #auto {
-  position: fixed;
-  left: 84%;
-}
-#house #details #nell {
-  left: 29.2%;
-  top: 42%;
-  width: 8%;
-  height: 19%;
-}
-#house #details :is(#reelLeft,#reelRight) {
-  left: 10.5%;
-  top: 78.5%;
-  width: min(12%,11vh);
-  height: min(12vw,11vh);
-}
-#house #details #reelRight { left: 89.5%; }
-#house #details #tape {
-  top: 78%;
-  width: 66%;
-  height: min(8.4vw, 8vh);
-}
-#house #details :is(#perch,#jaw) {
-  left: 20%;
-  top: 24%;
-  width: 19%;
-  height: 14%;
-}
-#house #details #jaw { left: 80%; }
-#house #props button[data-goal='yes']::after,
-#house #props button[data-selected='yes']:not([data-ready='yes'])::after {
-  display: block;
-  opacity: .84;
-  padding-left: 24px;
-  background:
-    radial-gradient(circle at 13px 50%,#34212a 0 3px, transparent 3.5px),
-    conic-gradient(#97ffcf var(--funded),#63504a 0) 7px center/12px 12px no-repeat,
-    linear-gradient(105deg,#503138,#211720);
-  color: #ffebc0;
-}
-#house #play > button:not(#auto) {
-  min-width: 44px;
-  min-height: 66px;
-  padding: 4px 7px;
-  font: 500 clamp(13px,1.2vw,16px)/1.2 system-ui,sans-serif;
-  font-variant-numeric: tabular-nums;
-}
-#house #play > button:not(#auto)::first-line {
-  font: bold clamp(15px,1.65vw,21px)/1.35 Georgia,serif;
-}
-#house #play #perform { min-width: 35%; }
 #required, #receipt {
   color: #114b42;
   font: 700 clamp(13px,1.22vw,16px)/1.22 system-ui,sans-serif;
@@ -1177,37 +769,17 @@ main:has(#bank:not([hidden])) #cues #part {
 }
 #required { color: #792318; }
 #headline { flex-wrap: wrap; gap: 3px 9px; }
-#house #shelf button { line-height: 1.08; }
 @media (max-width: 540px) {
-  #house #play { gap: 3px; }
-  #house #play > button:not(#auto) { padding-inline: 1px; font-size: 13px; }
-  #house #play > button:not(#auto)::first-line { font-size: 14px; }
-  #house #play #perform { min-width: 37%; }
-  #house #shelf button { font-size: 13px; padding: 2px; }
-  #house #archive, #house #auto { font-size: 13px; }
   #card[data-mode='result'] { max-height: 56dvh; }
-  #house #story { font-size: 15px; padding: 3px 6px; }
-  #house #details #nell { left: 29%; width: 13%; }
 
 }
 @media (max-height: 680px) {
-  #house #details #aside, #house #auto, #house #archive { top: 58%; }
-  #house #shelf { top: 63%; }
-  #house #pupils { top: 71.5%; }
-  #house #details :is(#reelLeft,#reelRight) { top: 78.5%; }
   #card { max-height: 49dvh; }
   #kind { letter-spacing: .035em; }
   #scores span { font-size: 13px; }
   #receipt { margin-top: 3px; }
 }
 
-#pupils { left: 16.5%; right: 16.5%; }
-@media (max-width: 359px) {
-  #house #details #reelLeft { left: 22px; }
-  #house #details #reelRight { left: calc(100% - 22px); }
-  #house #details #tape { width: calc(100% - 88px); }
-  #pupils { left: 44px; right: 44px; gap: 3px; }
-}
 
 /* The proscenium has one fixed-height row over the playing surface.
    Expanding the thread pauses the hand without resizing its play area. */
@@ -1513,44 +1085,7 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
 }
 #profit, #payoff[data-answer='yes'] b { color: #baffe1; }
 #profit { font: 600 clamp(13px,3vw,17px)/1.2 system-ui,sans-serif; }
-#stage[data-scene='house'], #house {
-  top: var(--base);
-  bottom: var(--foot);
-}
-#house {
-  --first: min(58%, calc(100% - 192px));
-  --second: min(68%, calc(100% - 145px));
-  --third: min(78.5%, calc(100% - 98px));
-}
-#house #story {
-  top: 3px;
-  font-size: clamp(14px,3.6vw,22px);
-  max-width: 96%;
-  padding: 3px 5px;
-}
-#house #details #aside, #house #archive, #house #auto {
-  top: var(--first);
-  margin: 0;
-  max-height: none;
-  height: 44px;
-}
-#house #auto { position: absolute; }
-#house #shelf { top: var(--second); transform: translateY(-50%); }
-#house #pupils { top: var(--third); transform: translateY(-50%); }
-#house #details :is(#tape,#reelLeft,#reelRight) { top: var(--third); height: 44px; }
-#house #foot { bottom: 0; }
-#house #ticket { top: 3px; max-height: calc(100% - 6px); overflow-y: auto; }
-#house #props #cloth { top: 31%; }
-#house #props #cloth::after { top: 25%; }
-#house #props #wicks, #house #props #cloth, #house #props #seats { bottom: max(47%, 215px); }
-#house #details #nell { width: 10%; height: 15%; }
-#house #play > button:not(#auto) { min-height: 66px; line-height: 1.15; }
-#house #shelf button { max-width: 22.8%; padding: 2px 4px; font-size: clamp(13px,2vw,17px); }
-#house #audition { bottom: 6%; }
 @media (max-width: 800px) {
-  #house #details #aside { font-size: 13px; }
-  #house #details #nell { top: 40%; }
-  #house #play > button:not(#auto) { font-size: 13px; }
   #stage[data-scene='card'] ~ #card { max-height: min(52dvh, calc(100dvh - var(--base) - var(--foot) - 42px)); }
 }
 @media (max-width: 380px) {
@@ -1558,11 +1093,6 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
   #since { font-size: 13px; }
   #links button { font-size: 13px; }
   #resetInfo { gap: 4px; font-size: 13px; }
-}
-@media (max-height: 650px) {
-  #house #props :is(#wicks,#cloth,#seats) { top: 31%; }
-  #house #details #nell { top: 37%; }
-  #house #play > button:not(#auto)::first-line { font-size: 13px; }
 }
 @media (min-width: 801px) {
   #stage[data-scene='card'] ~ #card {
@@ -1574,7 +1104,6 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
   }
 }
 
-#house #details #auto { left: 84%; top: var(--first); width: 30%; }
 
 /* Edge space lets even the first and last button sit under the centre
    of a narrow viewport. The goal stays in its own row above the scroller. */
@@ -1597,97 +1126,6 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
 
 /* Once the school opens all jobs share a row of hanging tickets.
    The first six fit even on the narrowest phone. */
-#house[data-school='yes'] #rigs {
-  position: absolute;
-  top: max(43px, 14%);
-  left: 2%;
-  right: 2%;
-  display: flex;
-  align-items: start;
-  justify-content: safe center;
-  gap: 2px;
-  height: clamp(44px, 15%, 68px);
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior: contain;
-  pointer-events: auto;
-}
-#house[data-school='yes'] #rigs button {
-  position: relative;
-  flex: 1 0 48px;
-  max-width: 110px;
-  top: auto;
-  left: auto;
-  height: 100%;
-  padding: 0 1px 6px;
-  transform: none;
-  background: linear-gradient(#32202b, #2d1725);
-  border: 1px solid #996049;
-  border-radius: 3px 3px 10px 10px;
-  text-shadow: none;
-  color: #d3a48e;
-  text-decoration: none;
-  font: bold clamp(13px, 1.5vw, 18px)/1 Georgia, serif;
-}
-#house[data-school='yes'] #rigs button::before {
-  content: '';
-  position: absolute;
-  top: 10%;
-  left: calc(50% - 4px);
-  width: 8px;
-  height: 8px;
-  border: 1px solid #c49461;
-  transform: rotate(45deg);
-}
-#house[data-school='yes'] #rigs [data-ready='yes'] {
-  color: #ffe7ab;
-  border-color: #f7b56d;
-  background: linear-gradient(#963722,#68211b);
-}
-#house[data-school='yes'] #rigs [data-selected='yes'] { background: #19534e; }
-#house[data-school='yes'] #rigs [data-new='yes'] {
-  background: linear-gradient(#fff3ac,#f6b654);
-  color: #45151b;
-}
-#house[data-school='yes'] #rigs [data-ready='yes']::before { background: #ffc168; }
-#house[data-school='yes'] #rigs [data-new='yes']::before { background: #84331c; }
-#house[data-school='yes'] #rigs button:not([data-pupils=''])::before {
-  content: attr(data-pupils);
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: #271824;
-  transform: none;
-  left: calc(50% - 8px);
-  height: 15px;
-  width: 15px;
-  font: bold 13px/1 system-ui;
-}
-#house[data-drag='yes'] #rigs [data-ready='yes']:not([data-new='yes']),
-#house[data-drag='yes'] #props button {
-  box-shadow: inset 0 0 0 2px #efffc3, inset 0 0 14px #68ead29c;
-}
-#house #earlier, #house #later {
-  position: absolute;
-  top: var(--third);
-  transform: translateY(-50%);
-  padding: 0;
-  width: 44px;
-}
-#earlier { left: 0; }
-#later { right: 0; }
-#house #pupils { gap: 3px; padding: 0; }
-#house #pupils button {
-  position: relative;
-  background-color: #a13b24;
-  border-radius: 12px 12px 3px 3px;
-}
-#house #pupils [data-placed='yes']::after { content: attr(data-post); margin-left: 2px; }
-#house #shelf button { min-height: 44px; line-height: 1; }
-@media (max-height: 650px) {
-  #house[data-school='yes'] #rigs { top: 42px; height: 44px; }
-  #house[data-school='yes'] #story { font-size: 13px; }
-}
 
 /* Leave the goal visible throughout a return, including the count-in. */
 #rate { display: flex; align-items: center; justify-content: center; gap: 4px; }
@@ -1715,21 +1153,12 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
 }
 #notice :is(.lab-notice,button,a), #recording * { font-size: 13px !important; }
 #recording :is(button,a) { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; }
-#house #props #wicks { left: 16%; width: 14%; }
-#house #details #nell { left: 30%; width: 14%; }
-#house #props #cloth { width: 26%; }
-#house[data-hand='leftHand'] #props #wicks { left: 30%; }
-#house[data-hand='leftHand'] #details #nell { left: 16%; }
-#house #play > button:not(#auto) { overflow-wrap: normal; }
 #stage[data-mode='production'] ~ #cues #part { text-transform: none; letter-spacing: 0; }
 #stage[data-mode='production'] ~ #cues #part::after,
 #stage[data-mode='production'] ~ #cues #part::before { display: none; }
 @media (max-width: 540px) {
   #card nav { gap: 4px; }
   #card nav button { padding: 3px; font-size: 15px; }
-  #house #play > button:not(#auto) { padding: 3px 1px; letter-spacing: -.025em; }
-  #house #play #retake { flex-grow: 1.16; }
-  #house #play #perform { min-width: 38%; }
   #threadButton, #rail button span:first-child, #house[data-school='yes'] #rigs button {
     font: bold 13px/1.1 Arial,sans-serif;
     letter-spacing: -.04em;
@@ -1746,22 +1175,8 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
   #threadButton { font-weight: 400; }
   #map button { padding-inline: 2px; gap: 1px; }
   #detail { gap: 5px; }
-  #house #play > button:not(#auto)::first-line { font-size: 13px; }
 }
 
-@media (max-height: 650px) {
-  #house:not([data-school='yes']) #rigs button,
-  #house #details :is(#jaw,#perch) {
-    top: 44px;
-    height: 44px;
-    transform: translateX(-50%);
-  }
-  #house #details #nell, #house #props :is(#wicks,#cloth,#seats) {
-    top: min(31%,calc(100% - 260px));
-    height: 44px;
-    transform: translateX(-50%);
-  }
-}
 
 /* The opening has no reserved space for a house or a thread. */
 #stage[data-initial=yes] { top: 0; }
@@ -1953,7 +1368,7 @@ main:has(#resetInfo:not([hidden])) { --strip: 150px; }
 #banner { top:calc(var(--base) + 2px); }
 #banner::after { content:"  ＋"; color:#ffce68; }
 #stage[data-scene=play] ~ #banner { top:calc(var(--cap) + 2px); }
-#stage[data-scene=house] ~ #flourish { top:calc(var(--base) + 4px); }
+
 main:has(:is(#banner,#flourish):not([hidden])) #story { visibility:hidden; }
 #stage[data-scene=replay] ~ :is(#flourish,#banner) { top:calc(var(--cap) + 8px); }
 #banner[data-weight=large] {
@@ -1964,8 +1379,6 @@ main:has(:is(#banner,#flourish):not([hidden])) #story { visibility:hidden; }
 #skip,#skipSpot { right:9px; bottom:calc(var(--foot) + 55px); }
 #skipSpot { z-index:10; bottom:var(--foot); }
 #finger { z-index:3; }
-#house #play:has(#stretch:not([hidden])) button { padding:3px 6px; min-width:44px; }
-#house #play #stretch { color:#ffebbc; background:#28524d; max-width:22%; }
 #duo {
   position:absolute; z-index:4; left:50%; top:51%; transform:translate(-50%,-50%);
   display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:15px;
@@ -1979,7 +1392,6 @@ main:has(:is(#banner,#flourish):not([hidden])) #story { visibility:hidden; }
 #pocket button,#slower { min-height:44px; padding:3px 10px; font-size:16px; }
 #slower { background:#255249; color:#fff0b8; }
 @media(max-width:540px) {
-  #house #play:has(#stretch:not([hidden])) button { font-size:13px; padding:2px; }
   #card[data-first=yes] { padding:9px 12px; }
   #card[data-first=yes] nav { margin-top:5px; }
 }
@@ -2118,18 +1530,6 @@ main:has(#thread[hidden]) { --base:var(--cap); }
 #pocket button:focus { outline:3px solid #91f8d4; outline-offset:-2px; }
 #pocket button { white-space:pre-line; }
 #pocket button[id^=max] { flex-basis:30%; color:#bff9da; }
-#house #props button[data-ready]::after {
-  display:block; opacity:1; padding:5px 5px 5px 23px;
-  color:#ffecc0; background:
-    radial-gradient(circle at 13px 50%,#39232b 0 3px,transparent 3.5px),
-    conic-gradient(#9fffcf var(--funded),#775349 0) 7px center/12px 12px no-repeat,
-    linear-gradient(110deg,#603338,#291422);
-}
-#house #props button[data-ready=yes]::after {
-  color:#3c1723; background:radial-gradient(circle at 13px 50%,#ffecae 0 3px,transparent 3.5px),
-    conic-gradient(#136450 var(--funded),#775349 0) 7px center/12px 12px no-repeat,
-    linear-gradient(110deg,#e6a052,#ffecae);
-}
 #flight,#finger { z-index:8; pointer-events:none; }
 #sale {
   position:absolute; z-index:6; pointer-events:none; top:calc(var(--base) + 5px);
@@ -2172,15 +1572,6 @@ main:has(#notice [data-open="1"]) #stage:is([data-scene=title],[data-scene=retur
 #title:has(#notice [data-open="1"]) #start { bottom:calc(min(32dvh,170px) + var(--foot) + 8px); }
 
 /* Each tag belongs to a separate third of the cloth. */
-#house #props button[data-ready]::after {
-  font-size:clamp(13px,1.3vw,16px); white-space:pre-line;
-  max-width:min(31vw,16em); padding:4px 3px 4px 19px; transform:translateX(-50%);
-  overflow-wrap:anywhere; line-height:1.1; font-variant-numeric:tabular-nums;
-}
-#house #props #seats[data-ready]::after { top:10%; }
-#house #props #cloth[data-ready]::after { top:14%; }
-#house #props #wicks[data-ready]::after { top:36%; }
-#house[data-hand=leftHand] #props #wicks { left:16%; }
 #pocket button:not([id^=max])::before { width:24px; height:24px; }
 #counter { column-gap:6px; }
 #counter #meter { white-space:normal; text-wrap:balance; min-width:0; overflow-wrap:anywhere; }
@@ -2207,7 +1598,6 @@ main:has(#notice [data-open="1"]) #stage:is([data-scene=title],[data-scene=retur
 #bravo { top:calc(var(--base) + 5px); pointer-events:none; font-variant-numeric:tabular-nums; }
 #payNotes { top:calc(50% + var(--cap) / 2); transform:translate(-50%,-50%); padding:18px; }
 #payLines { line-height:1.55; margin:0 0 10px; }
-#house:has(#ticket:not([hidden])) #props button::after { visibility:hidden; }
 #scores:has(> :nth-child(2):last-child) { grid-template-columns:1fr 1fr; }
 #lessonMarks {
   position:absolute; z-index:3; pointer-events:none; display:flex; justify-content:space-between;
@@ -2238,17 +1628,150 @@ main:has(:is(#styleChoice,#bravo):not([hidden])) #story { visibility:hidden; }
   #progress:has(#nextProp:not([hidden])) { grid-template-columns:clamp(65px,18vw,116px) minmax(0,1fr) 102px; }
   #saved { top:calc(var(--top) + 14px); right:calc(var(--right) + 50px); }
 }
-@media (max-height:650px) {
-  #house:not([data-school=yes]) #rigs button { top:42px; height:44px; }
-  #house #props :is(#cloth,#seats,#wicks)[data-ready] {
-    top:calc(var(--first) - 90px); height:66px; bottom:auto;
-  }
-  #house #props :is(#cloth,#seats,#wicks)[data-ready]::after {
-    top:0; padding:3px 3px 3px 17px; font-size:13px; line-height:1.05;
-  }
-}
 @media (max-width:540px) {
   #stage[data-scene=return] ~ #title #bill { top:calc(var(--base) + 58px); }
   #stage[data-scene=return] ~ #title #version { top:calc(var(--base) + 40px); }
-  #house #props button[data-ready]::after { font-variant-numeric:tabular-nums; }
 }
+
+/* The stage stays visible above any open card. All rectangles come
+   from floorPlan, including the area reserved for the save tick. */
+main:is([data-house=stage],[data-house=opened]) #progress { display:none; }
+main:is([data-house=stage],[data-house=opened]) :is(#stage,#ledger,#playNext,#settings,#saved,#props button,#landmark,#troupe,#rooms,#pocket,#sale,#banner,#flourish,#bravo,#alert) {
+  position:absolute; inset:var(--floor-y) auto auto var(--floor-x);
+  width:var(--floor-w); max-width:none; height:var(--floor-h);
+  margin:0; transform:none;
+}
+main[data-house=map] #house { visibility:hidden; }
+main[data-house=map] #saved { display:none; }
+#house { z-index:2; background:none; }
+#house :is(#ledger,#badge,#companyName,#quote,#required,#rates) { font-variant-numeric:tabular-nums; }
+#ledger { display:flex; align-items:center; white-space:nowrap; font:bold clamp(14px,3.8vw,19px)/1.15 Arial,sans-serif; }
+main:is([data-house=stage],[data-house=opened]) #saved {
+  display:grid; place-items:center; padding:0; background:none;
+  color:#a7e8c5; font:600 13px/1.1 Arial,sans-serif;
+}
+#house #playNext {
+  border:1px solid #ffde94; border-radius:30px 24px 29px 25px;
+  font:bold clamp(18px,4.6vw,23px)/1.15 Georgia,serif;
+  background:linear-gradient(115deg,#e68e46,#ffe2a0 36%,#ffcf77 80%,#d78340);
+  color:#411825; box-shadow:inset 0 0 0 3px #82312236,0 4px 0 #7f372b;
+}
+#house :is(#landmark,#troupe,#props button,#shelf button,#cast button,#pupils button) {
+  background:none; box-shadow:none; border:0; color:#ffe2a2; padding:0;
+}
+#house :is(#landmark,#troupe,#props button,#shelf button,#cast button,#pupils button):is(:hover,:focus-visible) {
+  filter:brightness(1.22); outline:1px solid #ffd0878c; outline-offset:-2px;
+}
+#house #props button { display:flex; align-items:end; justify-content:center; padding-bottom:10px; border-radius:0; font:600 13px/1.16 Arial,sans-serif; }
+#house #props span {
+  display:inline-flex; align-items:center; gap:6px; border:1px solid #c28a59;
+  background:#311824; padding:4px 9px; border-radius:20px;
+  font:700 clamp(13px,3.45vw,17px)/1.16 Arial,sans-serif;
+}
+#house #props span::before {
+  content:''; width:13px; height:13px; border-radius:50%;
+  background:radial-gradient(circle,#311824 0 4px,transparent 4.5px),
+    conic-gradient(#a2f8cd var(--funded),#80513e 0);
+}
+#house #props button[data-ready=yes] span { color:#391625; background:#ffda8a; }
+#house #props button[data-ready=yes] span::before { background:radial-gradient(#ffda8a 0 4px,#106250 4.5px); }
+#house #props button[aria-expanded=true] span { outline:2px solid #98edce; outline-offset:2px; }
+#house :is(#landmark,#troupe) {
+  display:flex; align-items:center; justify-content:center; flex-direction:column;
+  font:600 13px/1.1 Arial,sans-serif;
+}
+#house :is(#landmark,#troupe) canvas { position:static; object-fit:contain; min-height:0; height:calc(100% - 17px); }
+#house #strand { max-height:80px; }
+#house #landmark canvas { filter:drop-shadow(0 1px 7px #ffbe5e7a); }
+#badge { padding:2px 7px; color:#371620; background:#f6c075; border-radius:20px; }
+#companyName { letter-spacing:.055em; }
+main[data-house=stage] :is(#banner,#flourish,#bravo,#sale,#alert) {
+  display:flex; align-items:center; justify-content:center; border:none; color:#ffecb9;
+  background:none; box-shadow:none; padding:0 3px; white-space:normal; text-wrap:balance;
+  font:600 13px/1.18 Arial,sans-serif; animation:none;
+}
+main[data-house=stage] #medallion { display:none; }
+main[data-house=stage] :is(#sale,#alert) { color:#bbffdf; }
+main[data-house=stage] #banner { text-decoration:underline; text-underline-offset:3px; }
+main[data-house=stage] #banner::after { display:none; }
+main[data-house=opened] :is(#sale,#flourish,#bravo,#banner) { display:none; }
+main[data-house=opened] :is(#rooms,#pocket) {
+  pointer-events:auto; overflow-y:auto; overscroll-behavior:contain;
+  scrollbar-width:thin; color:#ffedbf; border:1px solid #a46746;
+  border-radius:14px 5px; background:linear-gradient(140deg,#452030,#21131d 90%);
+  box-shadow:inset 0 0 0 3px #28101b; padding:6px;
+}
+main[data-house=opened] #pocket {
+  height:auto; max-height:var(--floor-h); padding:12px; align-content:start;
+  border-top:3px solid; border-image:linear-gradient(90deg,#815142 calc(var(--floor-anchor) - 14px),#ffe0a5 var(--floor-anchor),#815142 calc(var(--floor-anchor) + 14px)) 1;
+}
+main[data-house=opened] #pocket button { padding:4px; min-width:44px; flex:1 1 40%; }
+main[data-house=opened] #pocket button::before { display:none; }
+main[data-house=opened] #pocket #auto { flex-basis:100%; }
+#effectProp,#quoteProp { width:100%; padding-block:3px; font:600 15px/1.24 Arial,sans-serif; }
+#effectProp { color:#aeefd2; }
+#quoteProp { padding-right:70px; text-align:left; min-height:44px; overflow-wrap:anywhere; }
+main[data-house=opened] #pocket #shutShop,#dismiss,#close {
+  position:absolute; top:4px; right:5px; min-width:62px; padding:4px; font-size:14px;
+}
+#rooms { font:500 clamp(14px,3.2vw,17px)/1.21 Arial,sans-serif; }
+#rooms button { padding:5px 9px; font:600 14px/1.17 Arial,sans-serif; }
+#rooms :is(#story,#portraitName,#pupilName) { color:#ffefcf; padding:6px 0; }
+#rooms:not(:has(#dismiss[hidden])) { padding-top:51px; }
+#rooms #shelf {
+  display:flex; justify-content:space-evenly; flex-wrap:wrap; align-items:end;
+  max-width:380px; margin:0 auto 5px; gap:4px;
+  background:radial-gradient(ellipse at 50% 100%,#9653366b,transparent 72%);
+  border-bottom:2px solid #ae6b44;
+}
+#rooms #shelf button { display:flex; flex:0 1 44%; justify-content:center; align-items:center; gap:2px; padding:3px; font-weight:500; }
+#rooms #shelf button[data-lit=yes] { color:#fff4bb; filter:drop-shadow(0 0 6px #ffba54a3); }
+#rooms :is(#cast,#shelf,#bench) canvas { position:static; width:44px; height:44px; flex:none; }
+#rooms #cast,#rooms #rigs,#rooms #bench,#rooms #pupils,#decide,#orders,#audition,#company,#recordings {
+  display:flex; justify-content:center; flex-wrap:wrap; gap:4px; align-items:center;
+}
+#rooms #cast { margin:0 auto 6px; }
+#rooms #cast button { display:grid; place-items:center; min-width:50px; font-size:13px; }
+#rooms #cast :is(#mapKey,#classroom) { border:1px solid #d69b71; padding:4px; }
+#rooms #rigs { margin-block:5px; gap:2px; }
+#rooms #rigs [data-selected=yes],#rooms #pupils [aria-pressed=true] { outline:2px solid #97e8cf; outline-offset:-3px; }
+#rooms #bench { gap:0; }
+#rooms #pupils { gap:0; }
+#rooms :is(#earlier,#later) { width:44px; }
+#rooms #pupilName,#rooms #portraitName { width:100%; }
+#rooms #pupils button { touch-action:none; }
+#rooms #ticket { display:flex; flex-direction:column; gap:7px; padding:4px; }
+#ticket #quote { margin-right:68px; min-height:44px; text-align:left; font:bold 17px/1.13 Georgia,serif; }
+#ticket #required { color:#f9bf88; }
+#ticket #rates { font-size:14px; white-space:pre-line; }
+#ticket #decide { order:1; }
+#ticket #orders { order:2; }
+#ticket #orders button { flex:1; padding:4px; font-size:13px; }
+#rooms :is(#payNotes,#styleChoice) {
+  position:static; inset:auto; width:100%; max-width:100%; transform:none;
+  margin:0; font:500 14px/1.25 Arial,sans-serif;
+}
+#rooms #perform { padding:7px 14px; }
+#rooms #assign { color:#381925; background:#ffd992; }
+#rooms #payLines { white-space:pre-line; }
+#since,#earlyReturn { white-space:normal; text-wrap:balance; font:600 clamp(13px,3.4vw,18px)/1.16 Arial,sans-serif; }
+@media (max-width:345px) {
+  main[data-house=opened] #rooms { padding-inline:0; }
+  #ledger { font-size:13px; }
+  #since,#earlyReturn { letter-spacing:-.025em; }
+}
+
+main:is([data-house=stage],[data-house=opened]) { padding:var(--top) var(--right) var(--foot) var(--left); }
+main[data-house=stage] #house #props button { background:none; }
+#house #rigs button {
+  display:grid; place-items:center; padding:0 2px; font:600 13px/1.2 Arial,sans-serif;
+  color:#ffd687; background:transparent; border:0; box-shadow:none;
+}
+#house #rigs button canvas { position:static; width:44px; height:44px; }
+#house #rigs [data-new=yes] { color:#b4fadb; }
+#house #rigs [data-selected=yes] { color:#fff6db; }
+#house #rooms :is(#story,#portraitName,#pupilName) { margin:0; }
+#house #rooms #shelf:has(>button:only-child), #house #rooms #shelf:not(:has(>button:not([hidden]))) { border:0; }
+#house #rooms #cast button:hover,#house #rooms #shelf button:hover { background:#693032; }
+#house #rooms #perform { font-size:14px; }
+#pocket #shutShop { max-width:70px; }

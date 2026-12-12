@@ -1,17 +1,18 @@
 import {through} from './harness.mjs';
 import assert from 'node:assert/strict';
 import { environment, trace, page } from './harness.mjs';
-import { lightView, makeSet, reducedPower, frameBudget } from './cast/light3d.js';
+import { init, lightView, makeSet, reducedPower, frameBudget } from './cast/light3d.js';
 import { paintMoon } from './jobs/moon/c.js';
 import * as A from './jobs/moon/a.js';
 import * as moon from './jobs/moon/rules.js';
 import { wind } from './jobs/moon/lesson.js';
-import { roster } from './jobs/index.js';
+import { roster } from './test-roster.mjs';
 import { words as W } from './text.js';
 import { create } from './sim.js';
 import { paintHouse } from './house.js';
 import { ShaderLib, WebGLRenderer } from '../kitchen/vendor/r187/three.module.js';
 
+await init();
 function walk(sim, bot, count = 19000) {
   for (let k = 0; k < count && !sim.done(); k++) sim.step(bot(sim));
   return sim.view();
@@ -445,7 +446,7 @@ for (const job of roster.values()) {
   assert.equal(defaults.get('stage').children[0].dataset.look, 'a');
   assert.ok(!defaults.get('fallback').hidden);
   assert.equal(defaults.store.has('fox:set:look'), false);
-  assert.equal(defaults.get('version').textContent, W.build('0.11.0'));
+  assert.equal(defaults.get('version').textContent, W.build('0.12.0'));
   choices[1].fire('click');
   assert.equal(defaults.store.get('fox:set:look'), 'a');
   assert.ok(defaults.get('fallback').hidden);

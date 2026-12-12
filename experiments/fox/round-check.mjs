@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {page,through} from './harness.mjs';
-import {roster} from './jobs/index.js';
+import {roster} from './test-roster.mjs';
 import {wind,windowAt} from './jobs/moon/lesson.js';
 import {radius} from './jobs/moon/theatre.js';
 import {practice} from './practice.js';
 import {learn,perform} from './take.js';
-import {create,view,act,telling,restore,enrol,moonScore} from './sim.js';
+import {create,view,act,telling,step,restore,enrol,moonScore} from './sim.js';
 import {runSet,remaining,windows} from './sets.js';
 import {words as W} from './text.js';
 
@@ -102,7 +102,7 @@ Object.assign(raw.run,{screen:'house',rounds:5,library:{[j.take.id]:take},copied
 raw.scene=null;
 raw.at=Date.now();
 const q=await page(w,h,JSON.stringify(raw));
-assert.ok(!q.get('since').hidden && q.get('since').textContent.startsWith(W.since(0,'').split('·')[0]));
+assert.ok(!q.get('since').hidden && q.get('since').textContent.startsWith('While you were away'));
 q.click('begin');q.frame();through(q);
 assert.ok(!q.get('stretch').hidden);
 const expected=practice(take,j.student),g=expected.view();
@@ -158,9 +158,9 @@ market.at=Date.now();
 const store=await page(320,568,JSON.stringify(market));
 store.click('begin');through(store);store.frame();
 assert.equal(store.get('nextProp').dataset.cost,'187');
-store.click('counter');
+store.click('wicks');
 assert.match(store.get('lightWick').textContent,/short/);
-assert.match(store.get('lightWick').textContent,/Nell .*10%/);
+assert.match(store.get('effectProp').textContent,/Nell .*10%/);
 const short=store.state().run.company;
 store.click('lightWick');
 assert.equal(store.state().run.company.echoes,short.echoes);
@@ -170,7 +170,7 @@ market.run.company.echoes=6000;
 market.run.company.lifetime=6500;
 const buyer=await page(320,568,JSON.stringify(market));
 buyer.click('begin');through(buyer);buyer.frame();
-buyer.click('counter');
+buyer.click('wicks');
 assert.ok(!buyer.get('maxLight').hidden);
 const quote=view(buyer.state().run.company).shop.wicks;
 assert.ok(quote.max>1);
@@ -190,6 +190,7 @@ const choose=async()=>{
   state.run.kitchenClock=22000;
   const host=await page(1222,883,JSON.stringify(state));
   host.click('begin');through(host);host.frames(12);
+  host.click('nell');
   assert.ok(!host.get('styleChoice').hidden,'visible divergence');
   return host;
 };
@@ -229,6 +230,8 @@ curtain.run.unlocked.push('forecast','encore');
 curtain.run.kitchenClock=40000;
 for(let n=1;n<=2;n++) {
   const company=curtain.run.company;
+  // A second funded bow must first credit the receipts for the first.
+  if(company.rebuild) step(company,90);
   company.encore.gross=3100;
   company.lifetime+=3100;
   company.echoes=100;
@@ -238,7 +241,7 @@ for(let n=1;n<=2;n++) {
   assert.ok(theatre.get('styleChoice').hidden,'no competing invitation when a promotion is ready');
   theatre.click('encore');through(theatre);theatre.frame();
   const estimate=theatre.get('rates').textContent;
-  assert.ok(estimate.includes(W.bowRate('',0).trim()));
+  assert.ok(estimate.includes('Back in ~'+theatre.get('rates').dataset.recovery+' s'));
   assert.equal(theatre.get('quote').textContent.includes(W.newBird),n===1);
   theatre.click('reset');through(theatre);theatre.frame();
   const scene=theatre.get('bravo');
@@ -248,7 +251,7 @@ for(let n=1;n<=2;n++) {
   assert.equal(after.encores,n);
   assert.ok(estimate.includes(after.perSecond.toFixed(2)));
   theatre.frames(100);
-  assert.ok(scene.textContent.includes(after.multipliers.applause.toFixed(2)));
+  assert.ok(scene.textContent.includes(after.multipliers.applause.toFixed(2)), JSON.stringify([scene.textContent,after.multipliers]));
   theatre.frames(122);
   assert.ok(scene.hidden);
 }
