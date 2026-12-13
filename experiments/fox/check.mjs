@@ -175,7 +175,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.20.0');
+    assert.equal(bulk.version, '0.21.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -339,7 +339,8 @@ test('Opening night resets just one rehearsal and feeds the main rate', () => {
   const r = s.jobs[0].rehearsal;
   assert.equal(r.record, f.now.gain);
   assert.equal(r.points + r.age + r.level + r.beats + r.stocks.streak, 0);
-  assert.equal(s.echoes, before.echoes);
+  assert.ok(before.echoes>0);
+  assert.equal(s.echoes,0);
   assert.ok(view(s).perSecond > before.perSecond);
   refuse(s, { type: 'open', job: 1 });
 });
@@ -508,6 +509,7 @@ test('Late jobs are reachable through public actions. Familiarity slows growth a
   doIt(eight, { type: 'order', target: 'tour', when: 'off' });
   for (const item of ['wicks', 'cloth', 'seats']) doIt(eight, { type: 'buyer', item, enabled: false });
   step(eight, 86400);
+  for(let i=0; i<6 && eight.echoes<1e6*4**eight.variations; i++)step(eight,86400);
   const before = view(eight);
   doIt(eight, { type: 'variation' });
   assert.ok(view(eight).perSecond > before.perSecond && eight.familiarity > before.familiarity);
@@ -658,6 +660,7 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
 execFileSync(process.execPath,[fileURLToPath(new URL('./sheets-check.mjs',import.meta.url))],{stdio:'inherit'});
 execFileSync(process.execPath,[fileURLToPath(new URL('./legibility-check.mjs',import.meta.url))],{stdio:'inherit'});
 await (await import('./house-budget.mjs')).houseBudget(run);
+await import('./glossary-check.mjs');
 await import('./skill-check.mjs');
 await import('./revision-check.mjs');
 await import('./touch-check.mjs');

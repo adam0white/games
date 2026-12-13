@@ -293,8 +293,8 @@ function strip(c, p, g, a) {
   }
   const space = small ? w / 2 - 12 : (w - count * dx) / 2 - 14;
   const ty = small ? y + 11 : center;
-  label(c, a.count, 9, ty, small ? 12 : 15, space, gold, 'left');
-  label(c, a.piece, w - 9, ty, small ? 13 : 16, space, ivory, 'right', true);
+  if(!g.focus)label(c, a.count, 9, ty, small ? 12 : 15, space, gold, 'left');
+  if(!g.focus)label(c, a.piece, w - 9, ty, small ? 13 : 16, space, ivory, 'right', true);
 }
 export function feedbackBox(g, w, h) {
   const f = g.feedback;
@@ -372,12 +372,14 @@ function marks(c, p, g, actors) {
     c.strokeStyle = bright ? border : '#654353';
     c.lineWidth = bright ? 3 : 1.5;
     c.strokeRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2);
+    if(!g.focus){
     const title = i === 1 ? a.left : a.right;
     const tw = Math.min(b.w * 0.72, title.length * fs * 0.65 + 17);
     box(c, b.x, b.y, tw, fs + 11, ink);
     label(c, title, b.x + 7, b.y + (fs + 11) / 2, fs, tw - 12, bright ? gold : ivory, 'left');
+    }
     if (bright && g.phase !== 'end') trail(c, b, g, side);
-    if (cue && (!g.focus || bright)) {
+    if (cue && !g.focus) {
       box(c, b.x, b.y + b.h - 30, b.w, 30, ink);
       label(c, cue, b.x + b.w / 2, b.y + b.h - 15, fs + 1, b.w - 6, bright ? border : ivory);
     }

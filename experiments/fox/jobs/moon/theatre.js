@@ -237,7 +237,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
     if (contact) {
       if (p.performing) chalk(c,p,r);
       moonFace?.();
-      if (g.phase === 'ready' && g.set.tale === 1 && !g.path.length) pressMoon(c,p,r,reduced,h);
+      if (g.phase === 'ready' && (g.set.tale === 1 || g.holdHint) && !g.path.length) pressMoon(c,p,r,reduced,h);
     }
     return;
   }

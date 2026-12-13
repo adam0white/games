@@ -1,3 +1,4 @@
+import {markCoin,pageIcons} from './icons.js';
 import { face } from './cast/room.js';
 import * as cast from './cast/index.js';
 import { cards } from './unlock.js';
@@ -118,12 +119,11 @@ export function album(container,ids,path) {
     picture.setAttribute('aria-hidden','true');
     print(picture,id,1);
     const card=cards[id], text=el('div');
-    if (card.cause) text.append(el('i',card.cause));
-    text.append(el('h3',card.name));
-    if(!['school','hard','wick'].includes(id))text.append(el('p',card.line ?? card.what));
-    if(card.why) text.append(el('p',card.why));
+    const title=el('h3',card.name);
+    markCoin(title,pageIcons[id]??(/^face/.test(id)?'listeners':null));
+    text.append(title);
+    text.append(el('p',W.lessons[id]??card.line??card.what));
     if(W.lessons[id]) {
-      if(['moon','bird','trick','wick'].includes(id))text.append(el('b',W.lessons[id]));
       const example=el('canvas');
       example.className='example';example.setAttribute('aria-hidden','true');
       demonstrateChange(example,id,1,path);text.append(example);
@@ -135,6 +135,7 @@ export function album(container,ids,path) {
 export function sheet(get,id,motion) {
   const card=cards[id], b=get('unfold');
   print(get('vignette'),id);
+  markCoin(get('prize'),pageIcons[id]??(/^face/.test(id)?'listeners':null));
   b.dataset.page=id;
   b.dataset.weight=card.weight;
   b.dataset.motion=motion;

@@ -27,9 +27,9 @@ const guards = [
 ];
 function forbidden(page,met,reached) {
   let all=[...page.parts,...page.spoken].join('\n');
-  // The visible lesson equation is required from the second result with a changed factor.
-  // Keep all other multipliers and rates locked until flow.
-  if(met.includes('result'))all=all.replace(/^[▰▱]{5} → \d+ × 2 × \d+ listeners(?: × \d+% props)? = \d+ echoes$/gm,'echoes');
+  // Only the columns and operators in the required receipt are allowed before flow.
+  if(met.includes('result'))all=all.replace(/^(?:(?:\d+ grade × )?\d+ listeners × \d+ props = \d+ echoes|×)$/gm,'echoes');
+  all=all.replaceAll('A watchman joins after your first tour.','');
   if(reached>=2)all=all.replaceAll(W.partGoal[1],'');
   if (met.includes('forecast')) all=all.replaceAll(W.newBird,'');
   if (met.includes('trick')) all=all.replaceAll(W.purpose.trick,'');

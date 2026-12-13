@@ -177,7 +177,7 @@ for (const size of sizes) {
   p.click('retry');
   const retry = attempt(p, size[0], 36, 10, 12, true);
   assert.ok(debut >= 35 && retry > debut);
-  assert.equal(p.get('verdict').textContent,W.total(retry)+' · New best');
+  assert.equal(p.get('verdict').textContent,W.total(retry));
   assert.ok(p.get('high').hidden);
   console.log(
     'PASS ' + size.join('×') + ' · 600 ms ±10 px, predict the third knock · ' + debut + ' → ' + retry
@@ -267,7 +267,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.20.0');
+  assert.equal(after.company.version, '0.21.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -294,7 +294,7 @@ const save = () => ({ run, at: Date.now() });
   old.run.unlocked.push('forecast');
   step(old.run.company, 800);
   const q = await begin(desktop, old);
-  assert.match(q.get('meter').textContent, /^1[0-9]{3} echoes/);
+  assert.match(q.get('meter').textContent, /^1,[0-9]{3} echoes/);
   q.click('encore'); through(q);
   assert.ok(q.get('reset').disabled && !q.get('required').hidden);
   assert.match(q.get('required').textContent, /[0-9]+ more echoes/);
@@ -324,7 +324,7 @@ step(company, 200);
   assert.equal(p.get('wicks').dataset.ready, 'yes');
   assert.ok(p.get('wicks').getAttribute('aria-label').includes('300'));
   p.click('nell');
-  assert.equal(p.get('roomPay').textContent,W.perSecond(W.rateLabel(view(p.state().run.company).perSecond)));
+  assert.equal(p.get('roomPay').textContent,W.echoRate(view(p.state().run.company).perSecond));
   assert.match(p.get('bestScore').textContent,/your best/i);
   p.click('dismiss');
   const before = view(p.state().run.company).perSecond;
@@ -335,8 +335,8 @@ step(company, 200);
   assert.equal(p.get('seats').dataset.selected, 'yes');
   assert.equal(p.get('seats').dataset.ready, '');
   assert.equal(p.state().run.company.gear.seats, 0);
-  assert.ok(p.get('seats').getAttribute('aria-label').includes('1080'));
-  assert.ok(['wickPrice','clothPrice','seatPrice'].every(id=>/^\S+$/.test(p.get(id).textContent)));
+  assert.ok(p.get('seats').getAttribute('aria-label').includes('1,080'));
+  assert.ok(['wickPrice','clothPrice','seatPrice'].every(id=>/^\S+ echoes?$/.test(p.get(id).textContent)));
   console.log('PASS candle, price tags, purchase effect, selected bench and actual helper earnings');
 }
 step(company, 3100);
@@ -426,7 +426,7 @@ try {
   assert.equal(p.get('ticketPay').textContent,'+1 applause');
   assert.match(p.get('rates').textContent,/old rate|Ahead/);
   assert.equal(p.get('orders').hidden,true);
-  assert.match(p.get('trade').getAttribute('aria-label'),/Leave · Echoes · Props · Keep · Helpers · Takes/);
+  assert.match(p.get('trade').getAttribute('aria-label'),/Leave · Echoes · Props · Keep · Helpers · Tellings/);
   p.click('reset'); through(p);
   assert.equal(p.get('house').dataset.scene, 'encore');
   assert.match(p.get('story').textContent, /applause .*×/);

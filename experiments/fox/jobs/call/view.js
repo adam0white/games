@@ -123,7 +123,7 @@ function strings(c, g, w, h, top, reduced, text) {
       c.fillRect(0, v - row * 0.47, w, row * 0.94);
     }
     const helper = text['helper' + k];
-    label(
+    if(!g.focus)label(
       c,
       text[names[k]],
       left * 0.46,
@@ -132,7 +132,7 @@ function strings(c, g, w, h, top, reduced, text) {
       left * 0.81,
       active ? cream : tint
     );
-    if (helper) label(c, helper, left * 0.46, v + row * 0.21, size - 1, left * 0.81, tint);
+    if (!g.focus && helper) label(c, helper, left * 0.46, v + row * 0.21, size - 1, left * 0.81, tint);
     line(c, left, v, end, v, '#a6776c', 1);
     for (let j = 1; j < 8; j++) {
       const x = left + unit * j * g.pulse;
@@ -149,7 +149,7 @@ function strings(c, g, w, h, top, reduced, text) {
     if (text['source' + k]) {
       const u = reduced ? 1 : ease((age - k * 10) / 70);
       if (u < 1) oval(c, left + (mark - left) * u, v, r * 0.32, r * 0.32, tint);
-      label(c, text['source' + k], end, v + row * 0.31, size - 1, (end - left) * 0.8, tint, 'right', true);
+      if(!g.focus)label(c, text['source' + k], end, v + row * 0.31, size - 1, (end - left) * 0.8, tint, 'right', true);
     }
     for (const call of g.calls) {
       if (call.lane !== k) continue;
@@ -174,7 +174,7 @@ function strings(c, g, w, h, top, reduced, text) {
     }
   }
   line(c, 0, edge, w, edge, '#754431', 1);
-  label(c, text.cue, w * 0.035, edge + bottom * 0.244, size, w * 0.415, gold, 'left');
+  if(!g.focus)label(c, text.cue, w * 0.035, edge + bottom * 0.244, size, w * 0.415, gold, 'left');
   if (!g.focus) label(c, text.status, w * 0.965, edge + bottom * 0.244, size, w * 0.5, cream, 'right');
   label(c, text.line, w / 2, edge + bottom * 0.678, clamp(bottom * 0.267, 14, 24), w * 0.94);
 }

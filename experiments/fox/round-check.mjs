@@ -12,7 +12,7 @@ import {words as W} from './text.js';
 const moon=roster.get(1);
 const kitchen=()=>({...create(12),kitchen:true});
 const shop=kitchen();
-for(const [item,cost] of [['wicks',1],['cloth',2],['wicks',5],['cloth',12],['wicks',30],['cloth',75]]) {
+for(const [item,cost] of [['wicks',5],['cloth',2],['wicks',10],['cloth',12],['wicks',34],['cloth',83]]) {
   assert.equal(view(shop).shop[item].price,cost);
   assert.ok(!act(shop,{type:'buy',item}));
   for(let n=0;n<cost;n++) telling(shop);
@@ -159,11 +159,11 @@ market.run.unlocked.push('bought','cloth','flow','sharp','wide');
 market.at=Date.now();
 const store=await page(320,568,JSON.stringify(market));
 store.click('begin');through(store);store.frame();
-assert.equal(store.get('nextProp').dataset.cost,'187');
+assert.equal(store.get('nextProp').dataset.cost,'206');
 store.click('wicks');
 assert.match(store.get('lightWick').textContent,/short/);
-assert.match(store.get('helperLabel').textContent,/Nell · echoes a (minute|second)/);
-const [beforeLight,afterLight]=store.get('helperGain').textContent.split(' → ').map(Number);
+assert.match(store.get('helperLabel').textContent,/^Nell · echoes$/);
+const [beforeLight,afterLight]=store.get('helperGain').textContent.split(' → ').map(label=>label.startsWith('1 every ')?1/parseFloat(label.slice(8)):parseFloat(label));
 assert.ok(afterLight>beforeLight);
 const short=store.state().run.company;
 assert.ok(store.get('lightWick').disabled);store.get('lightWick').click();
@@ -312,20 +312,22 @@ console.log('PASS two consecutive named bows with curtain, conversion and honest
   for(let i=0;i<3200 && trial.get('card').hidden;i++){trial.frame();through(trial);}
   const after=trial.state().run;
   assert.ok(!trial.get('card').hidden && !trial.get('loop').hidden && !trial.get('practise').hidden);
-  assert.ok(!trial.get('receipt').hidden && after.change.liveEchoes>=1);
+  assert.ok(!trial.get('payout').hidden);
+  assert.equal(after.change.liveEchoes,0,'holding still cannot earn telling pay');
+  assert.equal(trial.get('payout').textContent,W.noPay);
   step(before,after.company.work-before.work);
-  assert.ok(after.company.lifetime>before.lifetime);
-  const receipt=trial.get('receipt').textContent,best=after.best.take;
+  assert.ok(Math.abs(after.company.lifetime-before.lifetime)<1e-6,'only helper earnings');
+  const receipt=trial.get('payout').textContent,best=after.best.take;
   trial.click('practise');
   assert.equal(trial.get('loop').dataset.drill,'yes');
   trial.event('down',210,trial.get('loop'),560);
   trial.frames(330);
   trial.event('up',210,trial.get('loop'),560);
   trial.click('stopLoop');trial.frame();
-  assert.equal(trial.get('receipt').textContent,receipt);
+  assert.equal(trial.get('payout').textContent,receipt);
   assert.equal(trial.state().run.best.take,best);
   assert.equal(trial.state().run.company.jobs[0].attempts,after.company.jobs[0].attempts);
   trial.click('retry');through(trial);
   assert.ok(trial.get('loop').hidden && !trial.get('exitScene').hidden);
-  console.log('PASS failed retake beats waiting, unscored practice repeats, receipt preserved, Retry');
+  console.log('PASS motionless retake earns only helper pay, unscored practice repeats, receipt preserved, Retry');
 }

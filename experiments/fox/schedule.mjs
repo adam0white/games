@@ -21,18 +21,23 @@ export function schedule(){
     const house=!get('house').hidden && !get('landing').hidden;
     const stage=playing && d.job==='moon';
     const show=stage && d.mode==='production';
-    const payout=text('payout');
+    const payout=text('payout') || (result && get('payout').getAttribute('aria-label')) || '';
     on(stage,'Nan’s hand','ring','knock');
     on(result && payout,'scored echoes','echo');
     on(stage && text('line')===W.draught,'wind','draught');
     on(labels.includes(W.axes[1]),'hand graph','steady','let go');
-    on(result && payout.includes('listeners'),'listener receipt','listener');
+    // Listeners and echoes now appear in the same first receipt. Check
+    // the unit on that instrument instead of counting it as a later lesson.
+    if(result && payout.includes('listeners')){
+      assert.ok(seen.has('scored echoes') && payout.includes('echoes'));
+      seen.add('listener receipt');
+    }
     on(result && !get('pocket').hidden && page.buttons.includes('lightWick'),'first prop','Light');
     on(page.buttons.includes('hangCloth') || page.buttons.includes('cloth'),'prop choice','Screen','Seats');
     on(result && text('teachHint') || d.scene==='replay','teach Nell','copy');
     on(house && page.buttons.includes('troupe'),'theatre','part');
     on(show && text('line')===W.ride,'ring show');
-    on(result && payout.includes('for play'),'live pay','streak','level');
+    on(result && (get('payout').getAttribute('aria-label')||'').includes('for play'),'live pay','streak','level');
     on(show && labels.includes(W.gusts),'gust meter','gust');
     on(show && text('bankGuide'),'stop choice','stop');
     on(result && text('nextAction')===W.challenge,'faster rings','faster');
@@ -66,13 +71,15 @@ export function schedule(){
     if(playing && (text('line') || text('caption'))){
       row.aims.add(d.job);
       row.targets.add(text('line') || text('caption'));
+      // Later parts paint the current action directly on the stage.
+      if(d.job!=='moon')for(const label of labels)if(/[a-z]{3}/i.test(label))row.targets.add(label);
     }
     if(show && !get('setBar').hidden && text('remaining')){
       row.aims.add('rings');row.targets.add(text('remaining'));
     }
     if(result && !seen.has('hand graph')){
       assert.ok(get('advice').hidden && get('factor').hidden && get('pocket').hidden);
-      assert.doesNotMatch(page.parts.join(' '),/Nell|listeners|×/);
+      assert.doesNotMatch(page.parts.join(' '),/Light · Level|Screen · Level|Seats · Level/);
     }
     if(stage && d.hold==='hold')assert.ok(get('banner').hidden);
     for(const label of labels)if(/^First knock in/.test(label))assert.ok(+label.match(/\d+/)[0]<=10,label);

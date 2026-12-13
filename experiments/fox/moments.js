@@ -1,10 +1,11 @@
 // A sheet covers the previous pose. The second side picks out a real place
 // on stage. Only the player turns a sheet or completes its first gesture.
 import { handMark, windowSeat } from './kitchen.js';
+import { freeEdge,labelBoxes } from './hands.js';
 import { words as W } from './text.js';
 import { composition } from './jobs/moon/theatre.js';
 import { sheet } from './paper.js';
-import { excerpt, measure } from './thread.js';
+import { excerpt } from './thread.js';
 import * as cast from './cast/index.js';
 
 const targets = {
@@ -15,7 +16,7 @@ const targets = {
   tour:'decide', orders:'encore', order:'story', class:'school', specialty:'quote',
   open:'open', opening:'story', ending:'kind',
 };
-const hud = ['title','progress','thread','card','house','cues','echo','wallet','discovery','exitScene','bank','tip','inheritance',
+const hud = ['title','progress','thread','card','house','cues','echo','wallet','flowRate','joined','discovery','exitScene','bank','tip','inheritance',
   'finger','caption','settings','payoff','countIn','change','flourish','banner','setBar','skip','stretch','duo'];
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 export function paperStage(get,options) {
@@ -108,7 +109,7 @@ export function paperStage(get,options) {
     if(source) {
       const {job,link,take}=source;
       get('ends').textContent=W.linkTitle(W.rig[link.source],W.rig[link.to]);
-      get('cue').textContent=W.caption([link.label,measure(link)]);
+      get('cue').textContent=link.label;
       get('splice').hidden=false;
       clip={job,tape:excerpt(job,take,link.from.tick),tick:link.from.tick};
     }
@@ -141,10 +142,11 @@ export function paperStage(get,options) {
     c.clearRect(0,0,w,h);
     // A press, then room for the player's hand. Never wait for the gesture.
     const u=reduced ? 1 : clamp(elapsed/980,0,1);
-    const sign=y+height/3>h-64 ? -1 : 1;
-    const px=clamp(x+Math.min(42,width*.28),20,w-24),py=y+sign*height*.32;
-    c.save();c.translate(px,py);c.scale(1,sign);
-    handMark(c,0,0,34,u<.64?.94:.94-.58*(u-.64)/.36,reduced?0:.42*Math.cos(u*Math.PI*3));
+    const edge=freeEdge({left:x-width/2,top:y-height/2,width,height},w,h,labelBoxes());
+    if(!edge)return;
+    const d=11+(reduced?0:3*(1+Math.cos(u*Math.PI*3)));
+    c.save();c.translate(edge.a+d*edge.dx,edge.b+d*edge.dy);c.rotate(edge.angle);
+    handMark(c,0,0,edge.size,u<.64?.94:.94-.58*(u-.64)/.36);
     c.restore();
   }
   return {read,use,hide,animate,resize(){if(anchor) locate();}};

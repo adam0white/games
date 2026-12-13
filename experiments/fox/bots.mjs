@@ -191,7 +191,9 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
           time += dt;
           let action = '';
           if(kitchen && next===1 && active>=45) mark('knock');
-          if(kitchen && next===1 && active>=105 && !first.counter) {telling(s,policy.scoredOpening?q:undefined);mark('counter');}
+          if(kitchen && next===1 && active>=105 && !first.counter) {if(policy.scoredOpening)telling(s,q);
+            else while(s.lifetime<5)telling(s); // Legacy six-echo fixture, five before the Light purchase.
+            mark('counter');}
           if(kitchen && next===1 && policy.scoredOpening && first.counter) {
             const completed=Math.floor(5*(study+k+dt)/studyTime);
             while(s.tales<completed)telling(s,q);

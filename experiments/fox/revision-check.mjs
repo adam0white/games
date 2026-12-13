@@ -246,6 +246,9 @@ async function stage(){
   assert.ok(p.get('card').hidden);
   p.event('down',160);p.frames(140);p.event('up',160);p.frames(165);through(p);
   assert.ok(!p.get('missedKnocks').hidden && p.get('missedKnocks').children.length===3);
+  assert.equal(p.get('scores').hidden,false);
+  assert.deepEqual(p.get('scores').children.map(el=>[el.textContent,el.getAttribute('role')]),
+    [['Steady','meter'],['Let go','meter']]);
   const miss=await page(320,568);
   miss.click('begin');through(miss);miss.frames(481);
   miss.event('down',160);miss.event('move',319);miss.frames(1250);
@@ -256,30 +259,32 @@ async function stage(){
   let start;
   await freshHouse(page=>{
     const payout=page.get('payout');
-    const {rounds,change}=page.state().run;
-    if(rounds===1){
-      assert.equal(payout.textContent,W.paid(change.lesson.bonus));
-      assert.ok(!payout.dataset.equation && page.get('factor').hidden && page.get('advice').hidden);
-    }else{
-      const match=payout.textContent.match(/^([▰▱]{5}) → (\d+) × 2 × (\d+) listeners(?: × (\d+)% props)? = (\d+) echoes$/);
-      assert.ok(match && !payout.hidden && payout.dataset.equation==='yes');
-      const score=parseInt(page.get('verdict').textContent);
-      assert.equal(match[1].split('▰').length-1,Math.ceil(score/20));
-      assert.equal(+match[2],Math.max(score>=45?3:score>=30?2:0,Math.ceil(score**2/1350)));
-      assert.equal(+match[3],change.beforeAudience);
-      assert.equal(+(match[4]??100),100+50*change.levels);
-      assert.equal(+match[5],2*match[2]*match[3]*(match[4]??100)/100);
-      assert.equal(+match[5],change.lesson.bonus);
-      assert.equal(page.get('advice').hidden,rounds<3);
+    const {rounds,change,company}=page.state().run;
+    assert.equal(payout.children.some(c=>c.textContent==='Grade steps start at 1 · 12 · 40 · 65 · 80'),rounds===1);
+    assert.equal(page.get('verdict').textContent.includes('Best 93'),rounds>1);
+    if(!page.get('pocket').hidden && !page.get('lightWick').hidden){
+      assert.ok(company.echoes>=5);
+      assert.equal(page.get('lightWick').textContent,'Light · 5 echoes · next telling pays +50%');
     }
+    const match=payout.getAttribute('aria-label').match(/^(?:(\d+) grade × )?(\d+) listeners × (\d+) props = (\d+) echoes$/);
+    assert.ok(match && !payout.hidden && payout.dataset.equation==='yes');
+    const score=parseInt(page.get('verdict').textContent);
+    const factor=[1,12,40,65,80].filter(n=>score>=n).length;
+    assert.equal(Number(match[1]??1),factor);
+    if(factor>1)assert.equal(payout.children[0].children[0].textContent,'▰'.repeat(factor)+'▱'.repeat(5-factor));
+    assert.equal(+match[2],change.beforeAudience);
+    assert.equal(+match[3],2+change.levels);
+    assert.equal(+match[4],factor*match[2]*match[3]);
+    assert.equal(+match[4],change.lesson.bonus);
+    assert.ok(page.get('advice').hidden);
     start=new Map(page.store);
   });
   // Independent receipt oracle. Read the painted audience, score and shop
   // level. A consistent but wrong duplicate of the saved quote must fail.
   let lamps=0, checked=0;
   await freshHouse(p=>{
-    const line=p.get('payout').textContent;
-    const sum=line.match(/^[▰▱]{5} → (\d+) × 2 × (\d+) listeners(?: × (\d+)% props)? = (\d+) echoes$/);
+    const line=p.get('payout').getAttribute('aria-label');
+    const sum=line.match(/^(?:(\d+) grade × )?(\d+) listeners × (\d+) props = (\d+) echoes$/);
     if(sum){
       // Count window frames painted by kitchen.windowFaces, independent
       // of the payment text. There must be no second numeric caption.
@@ -289,9 +294,9 @@ async function stage(){
         Math.abs(h/w-3.35/2.38)<1e-8).length;
       const score=parseInt(p.get('verdict').textContent);
       assert.equal(count,+sum[2]);
-      const rank=Math.max(score>=45?3:score>=30?2:0,Math.ceil(score*score/1350));
-      assert.equal(rank,+sum[1]);
-      assert.equal(+(sum[3]??100),100+50*lamps);
+      const rank=[1,12,40,65,80].filter(n=>score>=n).length;
+      assert.equal(rank,+(sum[1]??1));
+      assert.equal(+sum[3],2+lamps);
       assert.equal(+sum[4],(2+lamps)*rank*count);
       if(lamps)checked++;
     }
@@ -308,8 +313,8 @@ async function stage(){
   Object.assign(run.run.company,{recent:[35,40,60],listeners:5});
   const shop=await page(320,568,JSON.stringify(run));
   shop.click('begin');through(shop);shop.click('lightWick');shop.frame();
-  assert.equal(shop.get('shopPrice').textContent,'1 echo');
-  assert.equal(shop.get('propPrice').textContent,'then 5 echoes');
+  assert.equal(shop.get('shopPrice').textContent,'5 echoes');
+  assert.equal(shop.get('propPrice').textContent,'then 10 echoes');
   assert.ok(!shop.get('playerGain').hidden);
   assert.match(shop.get('playerGain').textContent,/^30 → 45$/);
   const floor=await load(start);
@@ -388,7 +393,7 @@ async function stage(){
   q.frames(900);through(q);
   assert.equal(q.get('stage').dataset.scene,'card');
   assert.equal(q.get('go').textContent,W.goHome);
-  assert.ok(!q.get('retry').hidden && !q.get('receipt').hidden);
+  assert.ok(!q.get('retry').hidden && !q.get('payout').hidden);
   assert.equal(q.state().result.passed,false);
   assert.equal(q.state().result.tip,'stalled');
   assert.ok(q.state().run.change.liveEchoes>=1);

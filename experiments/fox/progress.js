@@ -4,8 +4,7 @@ import { takeFactor } from './sim.js';
 import { jobs } from './econ.js';
 import { words as W } from './text.js';
 
-const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-export const compact = n => n < 10000 ? String(Math.floor(n)) : short.format(n);
+export const compact = n => W.number(Math.floor(n));
 
 const ratio = f => f.now.gain ? 1 : Math.min(1, f.now.amount / f.next.amount);
 const remaining = f => compact(Math.max(0, Math.ceil(f.next.amount - f.now.amount)));

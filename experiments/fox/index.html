@@ -11,7 +11,7 @@
   </head>
   <body>
     <main id="theatre">
-      <div id="wallet" hidden></div>
+      <div id="wallet" hidden></div><output id="flowRate" hidden></output>
       <output id="discovery" hidden></output>
       <div id="stage" tabindex="0"></div>
       <button id="showFlight" hidden></button>
@@ -91,7 +91,7 @@
         <output id="lessonGain"></output><p id="learned"></p><button id="finishBit" class="primary"></button>
       </section>
       <section id="house" hidden>
-        <div id="ledger"></div><output id="climb" hidden></output>
+        <div id="ledger" hidden></div><output id="climb" hidden></output>
         <div id="landing">
           <button id="landmark"><canvas id="placeArt"></canvas><span id="badge"></span></button>
           <div id="places">
@@ -174,7 +174,7 @@
             <b id="ticketPay" class="figure"></b>
             <p id="required" class="figure" hidden></p>
             <canvas id="trade" width="640" height="360" role="img"></canvas>
-            <p id="rates"></p>
+            <p id="rehearsalHelp" hidden></p><p id="rates"></p>
             <p id="laterShow" hidden></p>
             <div id="venues" hidden>
               <button id="loft"></button><button id="square"></button>
@@ -192,24 +192,24 @@
             <div id="decide" hidden>
               <button id="reset" class="primary"></button>
             </div>
-            <button id="close" hidden></button><button id="dismiss"></button>
+            <button id="route" class="primary" hidden></button><button id="close" hidden></button><button id="dismiss"></button>
           </footer>
         </section>
       </section>
+      <p id="joined" hidden></p>
       <section id="card" hidden>
         <div id="resultBody">
         <small id="kind"></small>
-        <div id="missedKnocks" aria-hidden="true" hidden></div>
         <div id="headline">
           <h2 id="verdict"></h2>
+          <div id="missedKnocks" aria-hidden="true" hidden></div>
           <b id="high"></b>
         </div>
-        <output id="resultGoal" hidden></output><p id="joined" hidden></p>
         <p id="factor"></p>
         <div id="scores"></div>
         <p id="advice"></p><p id="fault" hidden></p>
-        <p id="teachHint" hidden></p><p id="payout" hidden></p><p id="receipt" role="status" hidden></p>
-        <output id="change" hidden></output>
+        <div id="payout" hidden></div><p id="teachHint" hidden></p><p id="receipt" role="status" hidden></p>
+        <output id="change" hidden></output><output id="resultGoal" hidden></output>
         <div id="reviewClip">
       <section id="loop" hidden>
         <canvas id="passage"></canvas><strong id="loopTitle"></strong>
@@ -237,7 +237,7 @@
             <div><span id="helperLabel"></span><b id="helperGain"></b></div>
           </div>
           <div id="prices"><b id="shopPrice" class="figure"></b><span id="propPrice"></span></div>
-          <button id="auto" role="switch" hidden></button>
+          <p id="autoCost" hidden></p><button id="auto" role="switch" hidden></button>
           <output id="shopNote" hidden></output>
         </div>
         <footer id="shopFoot" hidden>
@@ -295,7 +295,7 @@
       <p id="paceHint" hidden></p>
         <h3 id="saveHeading"></h3>
         <output id="saveState"></output>
-        <div id="recording"></div>
+        <div id="settingsNotice"></div><div id="recording"></div>
       <button id="restart"></button>
       </div>
       <footer id="prefFoot"><button id="back"></button><button id="closeBook" hidden></button></footer>

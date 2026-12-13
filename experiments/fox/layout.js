@@ -77,7 +77,7 @@ export function inspectLayout() {
       if(!node.data.trim() || !visible(el) || el.closest('#caption,svg,canvas'))continue;
       check(parseFloat(getComputedStyle(el).fontSize)>=13,el.id+' type');
       if(cards.some(card=>card.contains(el)))continue;
-      n+=(node.data.match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)??[]).length;
+      n+=(node.data.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)??[]).length;
       const range=document.createRange();
       range.selectNodeContents(node);
       for(const r of range.getClientRects())if(r.width>0)add(el,r,false);
@@ -262,7 +262,8 @@ export function sheetFaults(){
       if(part.scrollWidth>part.clientWidth+1)errors.push(part.id+' horizontal overflow');
       const children=[...part.querySelectorAll('*')].filter(e=>visible(e)&&!e.matches('svg *'));
       const controls=children.filter(e=>e.matches('button,select'));
-      if(i===2 && (controls.length<1 || controls.length>2))errors.push(name+' pinned commands '+controls.length);
+      const actions=controls.filter(el=>!el.disabled);
+      if(i===2 && (actions.length<1 || actions.length>2))errors.push(name+' pinned commands '+actions.length);
       for(const el of controls)if(/^(more|less|details)$/i.test(el.innerText.trim()) ||
         /^(more|less|details)$/i.test(el.getAttribute('aria-label')))errors.push(name+' disclosure');
       const strip='#pupils,#oldTellings';

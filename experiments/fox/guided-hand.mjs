@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {page, trace, moonX, through} from './harness.mjs';
 import {radius} from './jobs/moon/theatre.js';
+import {freeEdge} from './hands.js';
 import {words as W} from './text.js';
 
 // Drive by the projected ring and spoken knocks, with a delayed response.
@@ -40,6 +41,11 @@ export function train(p,lag=36,confused=false) {
 export async function trainingCheck() {
   const rows=[];
   for(const [w,h] of [[320,568],[390,844],[414,725],[1222,883],[1280,720]]){
+    const box={left:10,top:h-48,width:w-20,height:44};
+    const hint=freeEdge(box,w,h,[{left:w*.3,right:w*.7,top:h-100,bottom:h-75}]);
+    assert.equal(hint.dy,-1);
+    assert.ok(hint.a+hint.size<w*.3 || hint.a-hint.size>w*.7);
+    assert.equal(freeEdge(box,w,h,[{left:0,top:0,right:w,bottom:h}]),undefined);
     const p=await page(w,h);
     p.click('begin');p.frame();
     train(p,6);
@@ -68,6 +74,9 @@ export async function trainingCheck() {
   q.click('go');q.frame();
   assert.equal(q.get('stage').dataset.marks,'1');
   assert.equal(q.get('line').textContent,W.draught);
+  q.frames(90);
+  assert.equal(q.get('line').textContent,W.secondTale);
+  assert.ok(trace(q.frame).some(([op,a])=>op==='rotate' && a===-.35),'second hold hand by 92 frames');
   assert.ok(q.get('progress').hidden);
   for (let i=2;i<=3;i++) {
     q.event('down',207);q.frames(i===2?1210:950);q.event('up',207);q.frames(86);through(q);
