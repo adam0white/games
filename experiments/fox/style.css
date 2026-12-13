@@ -1495,7 +1495,9 @@ main#theatre[data-house=stage] #medallion:not([hidden]) {
   #stage[data-guest=yes][data-scene=play] {
     background:repeating-linear-gradient(0deg,#3b202700 0 35px,#e1976129 36px,#1f131e 38px),linear-gradient(#4c2329,#271621)
   }
-  #handle {display:block;position:absolute;bottom:9%;width:90%;left:5%;height:3px;background:#b46e47}
+}
+@media (pointer:coarse),(max-width:600px),(pointer:fine) {
+  #handle {display:block;position:absolute;bottom:10%;width:100%;left:0;height:3px;background:#b46e47}
   #handle:before {content:'';position:absolute;left:var(--grip,50%);top:0;transform:translate(-50%,-50%);
     width:42px;height:16px;border:2px solid #ffe5af;border-radius:12px;background:repeating-linear-gradient(90deg,#ac4b35 0 6px,#78312c 7px 9px)}
 }
@@ -1538,7 +1540,7 @@ main#theatre[data-house=stage] #medallion:not([hidden]) {
 }
 #theatre #exitScene {font:600 14px/1 Arial,sans-serif}
 #theatre #card #practise {font:600 15px/1.1 Arial,sans-serif;margin-top:4px}
-@media (pointer:coarse),(max-width:600px) {
+@media (pointer:coarse),(max-width:600px),(pointer:fine) {
   #handle[data-pad] {
     left:0;width:100%;height:var(--height);bottom:var(--base);opacity:.92;
     border-block:1px solid #e7ae6570;
@@ -1546,8 +1548,8 @@ main#theatre[data-house=stage] #medallion:not([hidden]) {
   }
   #handle[data-pad]::before {top:var(--depth);width:28px;height:13px;box-shadow:0 2px 4px #210e18}
   #handle[data-pad=ring]::after {
-    content:'';position:absolute;top:var(--aim-y);left:var(--aim-x);transform:translate(-50%,-50%);
-    width:15px;height:15px;border:2px solid #ffd587;rotate:45deg;
+    content:'';position:absolute;top:var(--aim-y);left:var(--aim-x);transform:translate(-50%,-50%) rotate(45deg);
+    width:15px;height:15px;border:2px solid #ffd587;
   }
   #handle[data-pad=towns]::before {
     left:20%;top:54%;width:12vw;max-width:54px;height:18px;
@@ -2274,15 +2276,14 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   --vellum:#f6dcb0; --muted:#d2b49c; --gold:#f5c96b; --mint:#86dcc8;
   --face:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif;
   --story:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
-  --ht:55px; --ft:62px; --space:5px; --pad:max(5px,env(safe-area-inset-top));
+  --ht:55px; --ft:52px; --space:5px; --pad:max(5px,env(safe-area-inset-top));
   --bottom:max(5px,env(safe-area-inset-bottom)); --width:min(100vw - 12px,800px);
 }
-@media(max-width:379px){:root{--ht:71px;--space:3px}}
+@media(max-width:379px){:root{--space:3px}}
 @layer controlsFrame {
   #theatre #sale:enabled{pointer-events:auto!important}
   #theatre #title #notice button{min-height:44px!important;min-width:44px!important;margin-block:0!important}
   [hidden]{display:none!important}
-  #bottom button[hidden]{display:flex!important;visibility:hidden!important;pointer-events:none!important}
   .frame:is(button),.frame button{
     background:var(--base-col,var(--panel))!important;
     border:1px solid var(--edge-col,var(--line))!important;
@@ -2342,29 +2343,38 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #wallet [data-slot=records]{color:#e9d6a6}
 #wallet span span,#wallet em{font:12px/1 Arial,sans-serif;color:var(--muted)}
 #wallet em{color:var(--gold);margin-left:3px}
-@media(max-width:379px){#wallet{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#travel{grid-row:3;display:grid;grid-template-rows:14px 46px;gap:2px}
-#marks{display:grid;grid-template-columns:repeat(4,1fr);margin:auto;width:min(100%,360px);
-  color:var(--muted);font:12px/14px Arial,sans-serif}
-#marks span:not(:empty)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:#a0686f}
-#marks [data-current=yes]{font-weight:700;color:var(--vellum)}
-#marks [data-current=yes]::before{background:var(--vellum)}
-#bottom{display:grid;grid-row:2;grid-template-columns:1.05fr 1fr .95fr .95fr 1.1fr 1.05fr;gap:2px}
-#bottom button{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;
-  padding:2px 0;white-space:pre;font:600 12px/1.15 Arial,sans-serif;letter-spacing:-.02em;border-radius:10px}
-#bottom button:nth-child(1){grid-column:1}
-#bottom button:nth-child(2){grid-column:2}
-#bottom button:nth-child(3){grid-column:3}
-#bottom button:nth-child(4){grid-column:4}
-#bottom button:nth-child(5){grid-column:5}
-#bottom button:nth-child(6){grid-column:6}
-#bottom :is(#following,#previous){--fg:var(--vellum);--base-col:var(--plum)}
+@media(max-width:379px){
+  #wallet{padding-inline:3px;column-gap:2px}
+  #wallet>span{gap:2px;font-size:11px}
+  #wallet span span,#wallet em{font-size:10px;margin:0}
+  #wallet .symbol::before{width:10px;height:10px}
+}
+#travel{grid-row:3;display:flex;height:var(--ft)}
+#bottom,#marks{display:flex;align-items:stretch;gap:2px}
+#bottom{width:100%;justify-content:center}
+#bottom button{
+  position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;
+  flex:1 0 44px;max-width:120px;padding:1px 0;white-space:nowrap;
+  font:600 clamp(10px,2.65vw,13px)/1.15 Arial,sans-serif;letter-spacing:-.025em;border-radius:9px
+}
+#bottom .symbol::before{width:18px;height:18px}
+#marks{flex:1 1 50%;padding-right:4px;border-right:1px solid #ae7267;overflow-x:auto;
+  overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x pinch-zoom}
+#marks button{--base-col:#321625;max-width:none}
+#marks [data-current=yes]{--shade:inset 0 -3px var(--gold);--base-col:#603248;--fg:var(--vellum)}
+@media(max-width:379px){
+  #theatre[data-frame=home] #travel{width:100vw;justify-self:center}
+  #bottom,#marks{gap:0}
+  #bottom>button{font-size:9px;flex-grow:0}
+  #marks{padding:0;border:0;scroll-snap-type:x proximity}
+  #marks button{scroll-snap-align:start;letter-spacing:-.04em}
+}
 #bottom #settings::before{content:"⚙";font:16px/15px Arial,sans-serif}
 #bottom #curtain::after{content:"";position:absolute;width:20px;height:3px;top:2px;border-radius:3px;
   background:linear-gradient(to right,var(--gold) var(--fill),var(--wine) var(--fill))}
 #bottom #curtain[data-worth=yes]{--base-col:radial-gradient(circle at 86% 19%,var(--mint) 3px,transparent 4px),var(--panel)}
 #bottom #curtain[data-worth=yes]{background-image:radial-gradient(circle at 86% 19%,var(--mint) 3px,transparent 4px)}
-@media(max-width:355px){#bottom button{font-size:11.5px}}
+
 #rigs .primary small{color:#583519}
 #marks{text-align:center}
 #theatre button,#sheet button,#returnChart button{word-break:normal;overflow-wrap:normal;hyphens:none}
@@ -2473,7 +2483,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 }
 #card #resultBody{min-height:0;flex:1 1 auto;overflow:auto}
 /* One dedicated grid track between the wallet and the theatre. No
-   absolute offset from the top of the canvas, even with four rows. */
+   absolute offset from the top of the canvas, even with three rows. */
 #theatre[data-frame=home]{grid-template-rows:auto 44px minmax(0,1fr) var(--ft)}
 #theatre[data-frame=home] #house{grid-row:3}
 #theatre[data-frame=home] #travel{grid-row:4}
@@ -2498,7 +2508,7 @@ main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,
     padding:2px;align-content:center;text-align:center;--base-col:linear-gradient(to right,#63492c var(--progress),var(--plum) var(--progress))}
   #house #props button b{font:600 12px/1.1 Arial,sans-serif;align-self:center}
   #house #props b::before,#house #props small{display:none}
-  #house #props button>span{font-size:0;border:0;min-height:0;background:none;align-self:center;gap:0}
+  #house #props button:is([data-ready],button)>span{font-size:0;border:0;min-height:0;background:none;align-self:center;gap:0}
   #house #props button>span::before{content:attr(data-short);width:auto;height:auto;background:none;font:600 12px/1.1 Arial,sans-serif;white-space:pre}
   #drawer[open]{height:85dvh}
   #showTitle{font-size:14px;top:3px}
@@ -2532,12 +2542,6 @@ main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,
 #theatre[data-frame=replay] #travel{position:absolute;inset:auto 6px var(--bottom);width:auto;pointer-events:none}
 #theatre[data-frame=replay] #settings{pointer-events:auto}
 
-/* The navigation owns both rows. Only the middle track scrolls. */
-#theatre:has(#marks:not([hidden])){--ft:92px}
-#travel:has(#marks:not([hidden])){grid-template-rows:44px 46px}
-#marks{display:flex;gap:3px;width:min(100%,460px)}
-#marks button{flex:1;padding:1px;font:600 13px/1.12 var(--face);--base-col:#321625}
-#marks [data-current=yes]{box-shadow:inset 0 -3px var(--gold);--base-col:#523044}
 #house,#middle,#rigs{min-height:0}
 #house{overflow:hidden}
 #middle{scroll-padding-bottom:12px}
@@ -2553,13 +2557,16 @@ main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,
 #sheet #choices [data-setting=look] button{white-space:nowrap;padding-inline:2px;font-size:13px;letter-spacing:-.025em}
 #venues [data-hold]{width:auto;max-width:100%;white-space:normal;padding:4px}
 @media(max-height:639px){
-  #house[data-page=stage] #income{position:static;padding:1px 4px 3px}
-  #house[data-page=stage] #stock:has(#clearWarning:not([hidden])){display:block}
-  #house[data-page=stage] #stock:has(#clearWarning:not([hidden])) #stockName{display:block}
+  #house #landing{gap:3px;padding-bottom:2px}
+  #house #partTitle{padding-block:1px}
+  #house #liveHelper{font-size:11px;line-height:14px}
+  #house #clearWarning{grid-column:1/-1;margin:0;text-align:center;font:12px/14px Arial,sans-serif}
+  #house #actions button{padding:2px;min-height:46px}
+  #house #actions button::after{font:12px/1.1 Arial,sans-serif}
+  #house #climb{padding:2px 5px;font-size:12px}
   #house[data-page=stage] #propHead{justify-content:end}
 }
 @media(max-width:355px){
-  #bottom button{font-size:12px;letter-spacing:-.035em}
   #sheet #choices [data-setting=look] button{font-size:12px}
   #house #income{font-size:12px;line-height:1.25}
   #house #props button b{white-space:normal}
@@ -2587,6 +2594,29 @@ main#theatre #stage[data-mode=learn] ~ #showFlight{font-size:14px}
 #theatre #finger{pointer-events:none}
 #theatre #finger[data-press=yes]{filter:drop-shadow(0 0 3px #ffe291)}
 #theatre #card[data-mode=learn] #verse{display:block;font:16px/1.25 Georgia,serif}
-@media(max-width:600px){
-  #theatre #handle[data-pad]{bottom:4%;height:var(--height)}
+@media(min-width:601px) and (pointer:fine){
+  #theatre #stage:is([data-job=street],[data-job=night]) ~ #handle{display:none}
 }
+
+/* The result sits below a lit paper scene. The portrait enters once. */
+#theatre[data-frame=result]:has(#arrival:not([hidden])){grid-template-rows:auto minmax(0,1fr) auto var(--ft)}
+#theatre[data-frame=result] #arrival{position:static;grid-area:2/1;object-fit:contain;width:100%;height:100%;min-width:0;min-height:0;
+  border-radius:12px;background:radial-gradient(ellipse,#a6573d,#301420);pointer-events:none}
+#theatre[data-frame=result]:has(#arrival:not([hidden])) #travel{grid-row:4}
+main#theatre[data-frame=result] #stage[data-scene=card] ~ #card[data-mode=learn]{
+  grid-area:3/1;position:static;transform:none;justify-self:center;width:min(100%,540px);max-height:55dvh
+}
+main#theatre #card[data-mode=learn] #resultBody{overflow:auto;flex:auto}
+#lessonChoices{font:14px/1.4 Arial,sans-serif;color:#482130}
+#lessonChoices p{font:inherit;margin:0;text-align:left}
+#helperPay{color:#155451;font-weight:bold}
+@media(max-width:370px){#lessonChoices{font:12px/1.4 Arial,sans-serif}}
+#theatre #title #notice .lab-notice-b:not([data-open="1"]){
+  display:flex;align-items:center;justify-content:center;width:max-content!important;
+  max-width:calc(100vw - 8px)!important;padding:0 5px!important;white-space:nowrap
+}
+#theatre #title #notice .lab-notice-b:not([data-open="1"]) button{
+  font:500 13px/1 Arial,sans-serif!important;white-space:nowrap!important;padding-inline:3px!important
+}
+#theatre #stage:is([data-mode=learn],[data-guide=show]) ~ #handle{display:none}
+#settingsBuild{display:block;text-align:center}

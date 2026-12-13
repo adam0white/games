@@ -78,7 +78,7 @@ async function sample(n,press){
 for(let n=1;n<=9;n++){
   const idle=await sample(n,false),touch=await sample(n,true);
   assert.ok(JSON.stringify(touch)!==JSON.stringify(idle),list[n-1]+' is silent on first press');
-  if(n===4)assert.ok(touch.some(f=>f.label.includes('Lift and watch')));
+  assert.ok(touch.every(f=>!f.label.includes('Lift and watch') && !f.label.startsWith('Watch:')));
   if(n===7 || n===9){
     assert.notDeepEqual(touch.map(f=>f.label),idle.map(f=>f.label));
     const tap=await sample(n,'tap');

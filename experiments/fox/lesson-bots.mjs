@@ -1,7 +1,7 @@
 // Node page drivers. Read the position and press state painted on the hand
 // canvas, then send normal pointer events. No lesson state is edited.
 import assert from 'node:assert/strict';
-import {page,through} from './harness.mjs';
+import {page,through,trace} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
 import {list,roster} from './test-roster.mjs';
 import {lessonHand,handFor} from './page-bot.mjs';
@@ -10,43 +10,63 @@ import {wind,windowAt} from './jobs/moon/lesson.js';
 import {words as W} from './text.js';
 import {pathToFileURL} from 'node:url';
 
-async function student(n,saves,w,h,show=false){
+async function student(n,saves,w,h,device){
+  const show=device==='mouse';
   const id=list[n-1], file=n>1?saves[n===2?'after-bow':id+'-unlocked'].save:null;
   const p=await page(w,h,file?JSON.stringify({...file,at:Date.now()}):undefined,'',false,n!==1);
   const {get,frame,event,state}=p,stage=get('stage').dataset;
   through(p);p.click(n===1?'begin':id);through(p);frame();
   const before=state().run.company.jobs[n-1].take;
   assert.equal(stage.guide,'show',id);
-  let time=1;
-  function tick(){
-    assert.ok(++time<=5400,id+' over 90 s '+JSON.stringify([stage.guide,stage.move,stage.stroke,get('actionCue').textContent]));
-    frame();
+  const finger=get('finger'),line=()=>get('actionCue').textContent;
+  const send=(type,x,el,y)=>event(type,x,el,y,1,device);
+  const atTip=type=>send(type,finger.tip.x,undefined,finger.tip.y);
+  if(device==='touch'){
+    // A completely idle minute. Each replay is one demonstration long.
+    for(let i=1;i<3600;i++){
+      const phase=(i-Number(n===1))%630<150?'show':'wait';
+      assert.equal(stage.guide,phase,id+' idle '+i);
+      if(phase==='wait')assert.match(line(),/^Your turn/);
+      frame();
+    }
+    assert.equal(stage.move,'0');
+    assert.ok(trace(frame).some(([op,label])=>op==='fillText' && label===W.coachWords.pressHere));
+  }else{
+    assert.match(line(),/^Watch: /);
+    send('down',w*.95,undefined,h*.18);frame();
+    assert.equal(stage.guide,'try');
+    assert.doesNotMatch(line(),/Lift and watch|Watch:|^Lift now/);
+    send('up',w*.95,undefined,h*.18);frame();
+    assert.equal(stage.guide,'wait');
+    p.press('showFlight');frame();
+    assert.equal(stage.guide,'show');
+    while(stage.guide==='show')frame();
+    if(n!==8){
+      atTip('down');frame();atTip('up');frame();
+      assert.equal(stage.guide,'wait',id+' early lift');
+      assert.match(line(),/^Your turn/);
+    }
   }
-  // Press during the example, then overshoot and lift. Wait for help.
-  event('down',w*.92);tick();event('up',w*.92);tick();
-  while(stage.guide==='show')tick();
-  for(let t=0;t<18;t++){event(t?'move':'down',w*.96,undefined,h*.94);tick();}
-  event('up',w*.96);tick();
-  for(let t=0;t<366;t++)tick();
-  assert.ok(get('card').hidden && !get('showFlight').hidden);
-  p.press('showFlight');tick();
-  assert.equal(stage.guide,'show');
-  const help=new Set(),alone=new Set(),seen=new Set();
-  const follow=lessonHand(event);
-  let lifted=false,held=false;
+  const moves=new Set(),follow=lessonHand(send);
+  let time=0,prior,changed,lines;
   while(get('card').hidden){
-    const finger=get('finger'),tip=finger.tip;
-    if(stage.guide==='show')seen.add(stage.move);
-    if(stage.guide==='together')help.add(stage.move);
-    if(stage.guide==='alone')alone.add(stage.move);
-    // A real early lift, after contact. Towns only needs a single tap.
-    if(!lifted && n!==8 && stage.guide==='together' && finger.dataset.press==='yes' && tip){
-      if(held){event('up',tip.x,undefined,tip.y);lifted=true;}
-      else{event('down',tip.x,undefined,tip.y);held=true;}
-    }else follow();
-    tick();
+    assert.ok(++time<=2700,device+' '+id+' over 45 s '+JSON.stringify([stage.guide,stage.move,stage.stroke,line()]));
+    if(stage.guide==='wait'){
+      moves.add(stage.move);prior=null;lines=new Set();
+      assert.ok(finger.tip && finger.dataset.press==='yes');
+    }
+    follow();frame();
+    if(stage.guide==='try' && line()!==prior){
+      if(prior)assert.ok(time-changed>=90,id+' rapid change '+(time-changed));
+      assert.ok(!lines.has(line()),id+' alternating cue');
+      prior=line();changed=time;lines.add(prior);
+    }
   }
-  assert.deepEqual(help,alone);assert.deepEqual(seen,alone);
+  assert.equal(moves.size,W.coachWords.lesson[n-1].length,id+' every move');
+  assert.ok(!get('arrival').hidden && !get('lessonChoices').hidden);
+  assert.equal(get('practiceLine').textContent,W.coachWords.practiceLine);
+  assert.equal(get('showLine').textContent,W.coachWords.showLine);
+  if(n===4)assert.match(get('helperPay').textContent,/Helpers earned .* echoes/);
   assert.equal(get('kind').textContent,W.coachWords.complete);
   assert.ok(get('plot').hidden && !get('verdict').textContent && !get('retry').hidden);
   assert.deepEqual(state().run.company.jobs[n-1].take,before);
@@ -56,13 +76,13 @@ async function student(n,saves,w,h,show=false){
   assert.equal(save.run.mode,show&&n>1?'production':'take');
   assert.equal(get('scoreRule').textContent,W.coachWords.score(W.coachWords.names[n-1]));
   const cues=new Set();
-  // Idle at a waiting control. Check a real hand redraw and no score.
-  {
-    for(let t=0;t<365 && stage.guide!=='show';t++)frame();
-    assert.equal(stage.guide,'show',id+' idle');
-    assert.ok(!get('finger').hidden && get('card').hidden);
-    while(stage.guide==='show')frame();
+  for(let t=0;t<490;t++){
+    assert.notEqual(stage.guide,'show',id+' unsolicited lesson');
+    assert.doesNotMatch(get('actionCue').textContent,/^Watch:/);
+    frame();
   }
+  assert.ok(get('card').hidden);
+  if(device==='pen')return;
   if(n===1){
     const set=job.create({mode:'take',seed:save.run.company.seed,set:save.run.set}).view().set;
     event('down',w/2);
@@ -101,11 +121,12 @@ export async function lessonBots(saves=undefined,w=390,h=844){
   const rows=[];
   for(let n=1;n<=9;n++){
     try{
-      const row=await student(n,saves,w,h);
-      const direct=await student(n,saves,w,h,true);
+      const row=await student(n,saves,w,h,'touch');
+      const direct=await student(n,saves,w,h,'mouse');
+      await student(n,saves,w,h,'pen');
       rows.push({...row,show:direct.score});
     }
-    catch(e){rows.push({part:list[n-1],check:'FAIL',reason:e.message.slice(0,120)});}
+    catch(e){rows.push({part:list[n-1],check:'FAIL',reason:e.message.slice(0,120),at:e.stack.match(/lesson-bots.mjs:(\d+)/)?.[1]});}
   }
   console.table(rows);
   assert.ok(rows.every(r=>r.check==='PASS'),'lessons and guided scores');

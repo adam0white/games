@@ -190,13 +190,13 @@
       "Slide the jaw under the moon.",
       "Lower gently as the moon lands.",
       "Tip the jaw to tuck the moon away.",
-      "“Hold the moon still while the fox circles.”",
-      "“Keep it there. She’s listening.”",
+      "“The fox circles under the moon.”",
+      "“She’s listening for a knock.”",
       "“Do you feel that tap against your palm?”",
       "“The fox opens her mouth on the third knock.”",
       "“Let go on three. Nell, hold the stick now.”",
       "“Swing the bird up to the loose thread.”",
-      "“Lift on three. Steal the thread before it snaps.”",
+      "“The bird swings back on a thread.”",
       "“Fly home with the moon. Pip, hold the thread.”",
       "“Slide her jaw under the falling moon.”",
       "“Lower it gently. Something inside is moving.”",
@@ -237,8 +237,8 @@
       "Follow the ring. Arrive still.",
       "Lift to stop and keep your echoes",
       "One more ring: +# echoes, risk losing some",
-      "“Hold the moon still while the fox circles.”",
-      "“Keep it there. She’s listening.”",
+      "“The fox circles under the moon.”",
+      "“She’s listening for a knock.”",
       "“Do you feel that tap against your palm?”",
       "“The fox opens her mouth on the third knock.”",
       "“Let go on three. Nell, hold the stick now.”"
@@ -269,7 +269,8 @@
       "High · Left · Light",
       "High · Right · Light",
       "Low · Right · Medium",
-      "Low · Left · Heavy"
+      "Low · Left · Heavy",
+      "Middle · Left · Light"
     ],
     "wallet@": [
       "Echoes #",
@@ -319,7 +320,7 @@
       "Lower gently as the moon lands.",
       "Tip the jaw to tuck the moon away.",
       "“Swing the bird up to the loose thread.”",
-      "“Lift on three. Steal the thread before it snaps.”",
+      "“The bird swings back on a thread.”",
       "“Fly home with the moon. Pip, hold the thread.”",
       "“Slide her jaw under the falling moon.”",
       "“Lower it gently. Something inside is moving.”",
@@ -424,15 +425,15 @@
       "Watch · “Land the bird on the perch ring.”",
       "Together · “Land the bird on the perch ring.”",
       "Your turn · “Land the bird on the perch ring.”",
-      "Watch · “Lift on three. Steal the thread before it snaps.”",
-      "Together · “Lift on three. Steal the thread before it snaps.”",
-      "Your turn · “Lift on three. Steal the thread before it snaps.”",
+      "Watch · “The bird swings back on a thread.”",
+      "Together · “The bird swings back on a thread.”",
+      "Your turn · “The bird swings back on a thread.”",
       "Watch · “Fly home with the moon. Pip, hold the thread.”",
       "Together · “Fly home with the moon. Pip, hold the thread.”",
       "Your turn · “Fly home with the moon. Pip, hold the thread.”",
       "“Land the bird on the perch ring.”",
       "“Fly home with the moon. Pip, hold the thread.”",
-      "“Lift on three. Steal the thread before it snaps.”",
+      "“The bird swings back on a thread.”",
       "Watch · “Slide her jaw under the falling moon.”",
       "Together · “Slide her jaw under the falling moon.”",
       "Your turn · “Slide her jaw under the falling moon.”",
@@ -727,6 +728,15 @@
     ],
     "wallet": [
       "# echoes # listeners"
+    ],
+    "helperPay": [
+      "Helpers earned # echoes."
+    ],
+    "practiceLine": [
+      "Practice: a short telling to improve your example."
+    ],
+    "showLine": [
+      "Show: the whole part, for echoes."
     ]
   },
   "lesson": {
@@ -756,6 +766,37 @@
     ],
     "turn": [
       "Continue"
+    ],
+    "caption": [
+      "Watch: slide the bar to swing the bird.",
+      "Your turn. Press here and hold.",
+      "Slide the bar to swing the bird.",
+      "Watch: slide back a little to slow the swing.",
+      "Watch: hold until the third beat, then lift.",
+      "Hold until the third beat, then lift.",
+      "Watch: slide the bar to the diamond.",
+      "Slide the bar to the diamond.",
+      "Watch: slide down gently as the moon falls.",
+      "Slide down gently as the moon falls.",
+      "Watch: hold until the ring fills, then lift.",
+      "Hold until the ring fills, then lift."
+    ],
+    "actionCue": [
+      "Watch: slide the bar to swing the bird.",
+      "Your turn. Press here and hold.",
+      "Slide the bar to swing the bird.",
+      "Watch: slide back a little to slow the swing.",
+      "Watch: hold until the third beat, then lift.",
+      "Hold until the third beat, then lift.",
+      "Watch: slide the bar to the diamond.",
+      "Slide the bar to the diamond.",
+      "Watch: slide down gently as the moon falls.",
+      "Slide down gently as the moon falls.",
+      "Watch: hold until the ring fills, then lift.",
+      "Hold until the ring fills, then lift."
+    ],
+    "drawing": [
+      "Press here"
     ]
   },
   "replay": {

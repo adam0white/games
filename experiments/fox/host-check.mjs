@@ -270,7 +270,7 @@ const save = () => ({ run, at: Date.now() });
   assert.deepEqual(after.library[1].events,recorded.events);
   assert.equal(after.library[1].ticks,recorded.ticks);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.32.0');
+  assert.equal(after.company.version, '0.33.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -410,7 +410,7 @@ try {
   assert.match(p.get('terms').children[0].children[1].textContent,/echoes, props/);
   p.click('reset'); through(p);
   assert.equal(p.state().run.company.encores,1);
-  assert.ok(p.get('partTitle').hidden && p.get('following').hidden);
+  assert.ok(p.get('partTitle').hidden && p.get('marks').hidden);
   assert.equal(p.state().run.job, 1);
   console.log('PASS Now / Next, applause, bow scene, missing job stays hidden');
   const loaded = await loadJobs(async (id) => {

@@ -31,10 +31,11 @@ export function readPage(get,labels,visitor) {
       if(id==='verdict' && label.includes(' of 100')) extras.reason+=2;
       if(id==='advice' && label.includes('/60'))extras.reason+=2;
       if(['retry','go'].includes(id) && W.acts.slice(0,2).includes(label))extras.graph+=2;
-      if(['toolsTitle','moveCue'].includes(id)) extras.teaching+=words(label);
+      if(['toolsTitle','moveCue','practiceLine','showLine'].includes(id)) extras.teaching+=words(label);
+      else if(id==='helperPay')extras.receipt+=words(label);
       else if(formula)extras.formula+=words(label);
       else if(id==='advice' && label===W.rhythmTip)extras.lesson+=words(label);
-      else if(['curtain','stars','library','previous','following'].includes(id)||get('marks').children.includes(el))extras.frame+=words(label);
+      else if(['curtain','stars','library'].includes(id)||get('marks').children.includes(el))extras.frame+=words(label);
       else if(['pauseTake','homeNow','settingsWord'].includes(id)) extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(id==='verse')extras.story+=words(label);

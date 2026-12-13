@@ -40,7 +40,7 @@ for(const [name,{save}] of Object.entries(cases)){
   const p=await open(save);
   const {get}=p, v=view(save.run.company);
   const slots=[...get('wallet').children];
-  const footer=['previous','curtain','stars','library','settings','following'].map(get);
+  const footer=['curtain','stars','library','settings'].map(get);
   const pages=itinerary(v);
   const before=p.state().run.chapters;
   for(const id of pages){
@@ -51,11 +51,9 @@ for(const [name,{save}] of Object.entries(cases)){
     footer.forEach(el=>assert.equal(get(el.id),el));
     assert.deepEqual(get('marks').children.map(k=>k.textContent),stops.map(k=>pages.includes(k)?W.frame.names[k]:''));
     assert.equal(get('marks').hidden,pages.length===1);
-    for(const [i,b] of [footer[0],footer.at(-1)].entries()){
-      const dest=adjacent(pages,id,i?1:-1,true);
-      assert.equal(b.hidden,!dest);
-      if(dest)assert.ok(b.textContent.includes(W.frame.names[dest]));
-    }
+    assert.ok(!get('previous') && !get('following'));
+    assert.deepEqual(get('marks').children.filter(b=>!b.hidden).map(b=>b.dataset.action),pages.map(id=>'page-'+id));
+    assert.equal(get('marks').children.find(b=>b.getAttribute('aria-current')==='page').dataset.action,'page-'+id);
     assert.ok(!footer.some(el=>el.classList.contains('primary')));
     gold(p,'house');
     for(const b of controls(p,'house')){
@@ -98,7 +96,7 @@ for(const [id,owner] of Object.entries({wicks:'stage',cloth:'stage',seats:'stage
   'add-moon':'school',mix:'manager','props-props':'stars','trick-1':'stars',reset:'curtain'}))
   assert.equal(at.get(id),owner,id);
 assert.throws(()=>dedicated(at,'parts','wicks'),/duplicate/);
-console.log('PASS 13 saves, all available pages and sheets, one gold, named arrows, stable slots, unique actions, income within 1%, injected duplicate rejected');
+console.log('PASS 13 saves, all available pages and sheets, one gold, direct tabs, stable slots, unique actions, income within 1%, injected duplicate rejected');
 
 const late=cases['night-unlocked'].save;
 for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
@@ -108,7 +106,7 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   h.job=4;h.chosenPart=2;
   const p=await open(save);
   const r=p.state().run;
-  assert.equal(r.company.version,'0.32.0');
+  assert.equal(r.company.version,'0.33.0');
   assert.equal(r.company.stars,2*h.company.stars+h.company.completed);
   assert.ok(!('pickBest' in r.company));
   assert.equal(r.page,'parts');
@@ -119,8 +117,8 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   p.goPage('stage');
   const q=await open(p.state(),414);
   assert.equal(q.get('house').dataset.page,'stage');
-  q.press('following');assert.equal(q.get('partTitle').dataset.job,'3');
-  q.press('previous');q.press('previous');assert.equal(q.get('house').dataset.page,'manager');
+  q.goPage('parts');assert.equal(q.get('partTitle').dataset.job,'3');
+  q.goPage('stage');q.goPage('manager');assert.equal(q.get('house').dataset.page,'manager');
 }
 {
   const p=await open(late);
@@ -132,7 +130,6 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
     assert.equal(p.get('house').dataset.page,expected);
   };
   for(const i of [1,2,3,0])tap(p.get('marks').children[i],stops[i]);
-  tap(p.get('following'),'parts');tap(p.get('previous'),'stage');
   const middle=p.get('middle');
   for(const [x,y] of [[302,130],[290,290],[290,130]]){
     p.event('down',x,middle,130);
@@ -153,7 +150,7 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   const reloaded=await open(p.state());
   assert.equal(reloaded.state().run.company.mix,false);
 }
-console.log('PASS 0.26–0.29 positions and earned work, selection after reload, swipe margins and axis, wrapping, free placements, Manager preference');
+console.log('PASS 0.26–0.29 positions and earned work, selection after reload, swipe margins and axis, tab selection, free placements, Manager preference');
 {
   const p=await open(cases['bow-ready'].save);
   p.click('encore');p.hold('reset',35);p.frames(60);

@@ -126,11 +126,17 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const p=await load(save('towns-unlocked'),w);
     p.click('towns');through(p);
     assert.equal(p.state().run.job,8);
-    for(const side of [1,1,0,0]){
+    for(const side of [1,0]){
       const stage=p.get('stage');
       for(let i=0;i<1000 && stage.dataset.tap!==String(side);i++)p.frame();
       assert.equal(stage.dataset.tap,String(side));
       assert.ok(text(p,'caption').includes(W.coachWords.town[side]));
+      // An opposite tap must leave the same offer ready immediately.
+      p.event('down',(.75-.5*side)*w,stage,551);
+      p.event('up',(.75-.5*side)*w,stage,551);
+      p.frames(3);
+      assert.equal(stage.dataset.guide,'wait');
+      assert.equal(stage.dataset.tap,String(side));
       p.event('down',(.25+.5*side)*w,stage,551);
       p.event('up',(.25+.5*side)*w,stage,551);
       p.frames(3);through(p);
@@ -144,7 +150,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const p=await load(save(name));
     p.click(part);through(p);
     p.frames(125);
-    if(part==='lamp')assert.equal(text(p,'caption'),W.coachWords.moves[3][0]);
+    if(part==='lamp')assert.equal(text(p,'caption'),W.coachWords.watch(W.coachWords.lesson[3][0]));
     press(p,'skip');
     assert.equal(p.state().run.mode,'take');
     if(part==='bird')continue;

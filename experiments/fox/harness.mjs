@@ -241,14 +241,14 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       n -= 6;
     }
   };
-  const event = (type, x, el = stage, y = height * 0.81, pointerId = 1) => {
+  const event = (type, x, el = stage, y = height * 0.81, pointerId = 1, pointerType = width > 600 ? 'mouse' : 'touch') => {
     const e = new Event('pointer' + type);
     Object.defineProperty(e, 'timeStamp', { value: clock });
     // This DOM has no bubbling. Dispatch the window capture listener too.
     if(type!=='move')window.fire('pointer'+type,{pointerId});
     el.dispatchEvent(
       Object.assign(e, {
-        pointerType: width > 600 ? 'mouse' : 'touch',
+        pointerType,
         pointerId,
         clientX: x,
         clientY: y,
@@ -280,8 +280,11 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   const parts=['moon','bird','bite','lamp','call','street','answer','towns','night'];
   function goPage(name){
     if(get('drawer').open)press('close');
-    for(let i=0;i<4 && get('house').dataset.page!==name;i++)
-      press(get('following').hidden?'previous':'following');
+    if(get('house').dataset.page!==name){
+      const tab=get('marks').children.find(b=>b.dataset.action==='page-'+name);
+      assert.ok(tab && !tab.hidden && !get('marks').hidden,name);
+      tab.click();idle();onPress?.(get,[]);
+    }
     assert.equal(get('house').dataset.page,name);
   }
   function hold(id,n=37) {

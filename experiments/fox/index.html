@@ -147,16 +147,15 @@
         </div>
       </section>
       <footer id="travel" class="frame" hidden>
-        <div id="marks"></div>
         <nav id="bottom">
-          <button id="previous" hidden></button>
+          <div id="marks"></div>
           <button id="curtain" hidden></button>
           <button id="stars" hidden></button>
           <button id="library" hidden></button>
           <button type="button" id="settings" aria-haspopup="dialog"><span id="settingsWord"></span></button>
-          <button id="following" hidden></button>
         </nav>
       </footer>
+      <canvas id="arrival" width="960" height="640" aria-hidden="true" hidden></canvas>
       <section id="card" hidden>
         <div id="resultBody">
           <div id="plot"><canvas id="trace" role="img"></canvas><div id="scores"></div></div>
@@ -164,6 +163,7 @@
           <div id="earnings"><span id="payout"></span><b id="high"></b><button id="starterProp" hidden></button></div>
           <p id="advice"></p>
           <p id="verse" hidden></p>
+          <div id="lessonChoices" hidden><p id="helperPay"></p><p id="practiceLine"></p><p id="showLine"></p></div>
         </div>
         <nav id="cardFoot">
           <button id="retry"></button>
@@ -230,7 +230,7 @@
       <p id="paceHint" hidden></p>
         <h3 id="saveHeading"></h3>
         <output id="saveState"></output>
-        <div id="settingsNotice"></div><div id="recording"></div>
+        <small id="settingsBuild"></small><div id="settingsNotice"></div><div id="recording"></div>
       <button id="restart"></button>
         <button id="advanced" aria-expanded="false"></button>
 

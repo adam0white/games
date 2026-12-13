@@ -4,7 +4,7 @@ import {earningFactor,scriptQuality,resetQuote,rate,awayLimit,listeners,visitGai
 import {portrait} from './auditorium.js';
 import {coinImage} from './icons.js';
 import {words as W} from './text.js';
-import {stops,adjacent,itinerary} from './navigation.js';
+import {stops,itinerary} from './navigation.js';
 
 const F=W.frame;
 export const items=['wicks','cloth','seats'];
@@ -142,17 +142,12 @@ export function footer($,v,h,limit,active,ladder,go){
   write(marks,'hidden',route.length===1);
   stops.forEach((id,i)=>{
     const el=marks.children[i];
+    icon(el,['cloth','props','helpers','grade'][i]);
     write(el,'hidden',!route.includes(id));
     attr(el,'aria-current',id===page?'page':'false');
     text(el,route.includes(id)?F.names[id]:'');
     data(el,'current',id===page?'yes':'');
   });
-  for(const [i,id] of ['previous','following'].entries()){
-    const dest=adjacent(route,page,i?1:-1,true);
-    const el=$(id);
-    write(el,'hidden',!dest);data(el,'to',dest??'');
-    if(dest)text(el,F.arrow(i?1:-1,F.names[dest]));
-  }
   const next=Object.values(ladder);
   for(const [id,show] of [['curtain',next.length],['stars',v.encores],['library',bookReady(h)]]){
     const b=$(id);

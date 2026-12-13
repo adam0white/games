@@ -190,7 +190,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
     face(c,x,y,size,12,time,false);
   }
   if (!title && !g.copy && g.phase === 'hold' && g.step) strike(c,g,w,h,r,reduced);
-  const pips=!title && !g.copy && !g.proud && g.step && (p.performing || g.phase==='drop' && g.t<=IMPACT);
+  const pips=!g.focus && !title && !g.copy && !g.proud && g.step && (p.performing || g.phase==='drop' && g.t<=IMPACT);
   if (!title && g.eyes) {
     c.save(); c.translate(p.left,0);
     windowFaces(c,w-p.left,h,g.eyes,g.glow,reduced);
@@ -225,7 +225,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
     if (contact) {
       if (p.performing) chalk(c,p,r);
       moonFace?.();
-      if (g.phase === 'ready' && (g.set.tale === 1 || g.holdHint) && !g.path.length) pressMoon(c,p,r,reduced,h);
+      if (!g.focus && g.phase === 'ready' && (g.set.tale === 1 || g.holdHint) && !g.path.length) pressMoon(c,p,r,reduced,h);
     }
     if(pips)knockers(c,g,p,w,h,r,reduced);
     return;

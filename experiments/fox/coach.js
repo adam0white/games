@@ -4,7 +4,7 @@
 import {words as W} from './text.js';
 const C=W.coachWords;
 const dist=(a,b,n)=>Math.hypot(a.x-b.x,n===1||n===2?0:a.y-b.y);
-const near=(p,q,n)=>dist(p,q,n);
+
 const clip=x=>Math.min(1,Math.max(0,x));
 function lessonFilm(job,options){
   const n=job.meta.number;
@@ -43,126 +43,103 @@ function lessonFilm(job,options){
 }
 export function rehearsal(job,options){
   const n=job.meta.number,{create,tape,cuts}=lessonFilm(job,options);
-  let scene,at,end,release,move=0,pass=0,misses=0,stage='show',idle=0;
-  let origin,down,held,delay=0,prior,feedback='',waitUp=false,complete=false,started=false;
-  function reset(show=false,message=''){
-    [at,end,release]=cuts[move];
-    scene=create();
-    for(let i=0;i<at;i++)scene.step(tape[i]);
-    stage=show?'show':pass?'alone':'together';
-    feedback=message;
-    idle=delay=0;origin=prior=null;down=held=started=false;
+  let scene,at,end,start,press,move=0,misses=0,stage,age,origin,complete=false;
+  let held=0,wrong=false,moved=false;
+  // Only the demonstration has a clock. Stop the example at contact so
+  // the lane, town or moving light cannot go by before the player starts.
+  function seek(t){
+    while(at<t)scene.step(tape[at++]);
   }
-  reset(true);
-  function retry(message,p){
-    misses++;
-    waitUp=!!p.down;
-    reset(false,message);
+  function reset(show){
+    [start,end]=cuts[move];
+    press=start;
+    while(press<end && !tape[press].down)press++;
+    scene=create();at=0;
+    seek(show?start:press);
+    stage=show?'show':'wait';
+    origin=null;age=held=0;wrong=moved=false;
   }
-  function show(){
-    waitUp=false;
-    reset(true);
-  }
-  function advance(){
-    scene.step(tape[at]);
-    if(at<end){at++;return;}
-    if(stage==='show'){
-      reset();
-      return;
-    }
-    if(++pass===2){
-      pass=0;
-      if(++move===cuts.length){complete=true;return;}
-    }
+  function show(){reset(true);}
+  show();
+  function finish(){
+    if(++move===cuts.length){complete=true;return;}
     misses=0;
-    const lift=held;
-    reset(!pass);
-    waitUp=lift;
+    show();
   }
-  function aim(){
-    const p=tape[at];
-    if(p.x!=null)return p;
-    for(let j=at+1;j<=end;j++)if(tape[j].down)return tape[j];
-    return tape[at-1];
+  const last=()=>tape[end].down?end:end-1;
+  const aim=()=>tape[Math.max(press,Math.min(last(),at))];
+  const flick=n===5||n===7;
+  function swept(p){
+    const target=tape[last()];
+    const dx=target.x-tape[press].x,dy=target.y-tape[press].y;
+    return (p.x-origin.x)*dx+(p.y-origin.y)*dy>.038*Math.hypot(dx,dy);
   }
   function step(p){
     if(complete)return;
-    const demo=stage==='show';
-    if(waitUp){if(!p.down)waitUp=false;else return;}
-    const ref=tape[at],target=aim();
-    if(demo){
-      if(p.down)feedback=C.watch;
-      // Slow down the five-frame flick and make the lift visible.
-      if((n===5&&ref.down||at===end) && ++delay<(at===end?22:5))return;
-      delay=0;
-      advance();return;
-    }
-    if(!prior || !!p.down!==down || p.down&&near(p,prior,n)>.002)idle=0;
-    else if(++idle>=360){show();feedback=C.idle;return;}
-    const wasDown=down;
-    prior={...p};down=!!p.down;
-    if(n===8 && p.down && scene.view().ready){
-      if((p.x>=.5)!==(scene.view().offer.loop===1))return retry(C.wrongTown,p);
-      started=held=true;at=end;return advance();
-    }
-    if(!started && !ref.down && at!==end){
-      if(p.down)return retry(C.early,p);
-      if(feedback && ++delay<52)return;
-      feedback='';
-      advance();return;
-    }
-    if(at===end&&release){
-      if(p.down){
-        if(n===5||n===7){
-          const final=tape[at-(n===7?1:0)];
-          if(near(p,final,n)>.047)return;
-        }
-        feedback=C.lift;return;
+    if(stage==='show'){
+      if(!p.down){
+        // 2.5 seconds, including a readable contact and release. Execute
+        // every underlying sample even for a long three-knock sequence.
+        if(++age>=150)return reset(false);
+        if(age<=42)seek(start+Math.floor((press-start)*age/42));
+        else seek(press+Math.floor((end-press)*Math.min(1,(age-42)/90)));
+        return;
       }
-      held=false;
-      return advance();
+      reset(false);
+    }
+    if(stage==='wait'){
+      if(!p.down){if(++age>=480)show();return;}
+      stage='try';
+      if(n===8)wrong=p.y<.55 || (p.x>=.5)!==(aim().x>=.5);
     }
     if(!p.down){
-      if(!started && wasDown)return retry(feedback||C.follow,p);
-      if(started)return retry(n===1||n===9&&move===1?C.earlyLift:C.dropped,p);
-      return;
+      // A quick flick can finish between animation frames. For holds,
+      // allow the last 400 ms at 60 Hz, never an untouched tap.
+      if(origin && !wrong && (flick?swept(p):at>=end-24))return finish();
+      misses++;reset(false);return;
     }
-    const spread=Math.min(.205,(pass?.064:.11)+.024*misses);
-    const error=near(p,target,n);
-    if(n===8 && ((p.x>=.5)!==(target.x>=.5) || p.y<.55))return retry(C.wrongTown,p);
-    if(n!==8 && error>spread){
-      feedback=Math.abs(p.x-target.x)>Math.abs(p.y-target.y)||n<=2?
-        (p.x<target.x?C.right:C.left):(p.y<target.y?C.down:C.up);
-      return;
-    }
-    started=held=true;
+    held++;
+    if(wrong || origin && at===end)return;
+    const target=aim(),spread=Math.min(.205,.11+.024*misses);
+    if(n!==8 && dist(p,target,n)>spread)return;
     origin??={...p};
-    feedback='';
-    // A stationary point inside a wide guide cannot substitute for a
-    // slide. Check real displacement in the direction of the stroke.
-    const first=tape[cuts[move][0]].down?tape[cuts[move][0]]:tape[at];
-    const finish=tape[release?end-1:end];
-    if(n===5||n===7){
-      const dx=finish.x-.5,dy=finish.y-.72;
-      const correct=n===7?p.y-origin.y>.045:
-        (p.x-origin.x)*dx+(p.y-origin.y)*dy>.038*Math.hypot(dx,dy);
-      if(at===end-1&&!correct){feedback=C.follow;return;}
-    }else if(n!==8 && n!==6 && (n!==9||!move) && (n!==3||move!==2)){
-      const dx=ref.x-first.x,dy=n<=2?0:ref.y-first.y;
-      if(Math.hypot(dx,dy)>.032 && (p.x-origin.x)*dx+(p.y-origin.y)*dy<.009*Math.hypot(dx,dy)){
-        feedback=C.follow;return;
-      }
+    if(n===8)return;
+    if(flick){
+      if(swept(p))seek(end);
+      else seek(Math.min(at+1,last()));
+      return;
     }
-    advance();
+    // An over-wide tolerance must not turn a slide into holding still.
+    // Once a stroke has moved, crossing its origin on the return leg
+    // must not strand the player at a target already under the bar.
+    moved ||= dist(p,origin,n)>=.009;
+    if(!moved && dist(target,tape[press],n)>.032 && !(n===2 && move===2))return;
+    seek(Math.min(at+1,end));
+  }
+  function message(){
+    const i=n-1;
+    if(stage==='show')return C.watch(C.lesson[i][move]);
+    if(stage==='wait')return n===8?C.tapHere(scene.view().offer.loop):n===5?C.flickHere:C.yourTurn;
+    if(n===8)return wrong?C.wrongTown:C.tapTown;
+    if(at===end && held>90)return C.lift;
+    return C.lesson[i][move];
   }
   return {
     step,show,select(i){move=Math.min(i,cuts.length-1);show();},view:()=>scene.view(),get done(){return complete;},
     get stage(){return stage;},get index(){return move;},
     get stroke(){return at;},get help(){return misses;},
-    get message(){return waitUp?C.lift:feedback;},
-    get hand(){const target=aim();return {...target,down:!waitUp&&!!tape[at].down};},
-    get lift(){return at===end&&release;},
-    get alpha(){return stage==='show'?.94:stage==='together'?.78:Math.min(.78,.34+.12*misses);}
+    get message(){return message();},
+    get hand(){
+      const down=stage==='show'?age>=42 && age<132:stage==='wait'||!wrong && !(origin && at===end);
+      return {...aim(),down};
+    },
+    get lift(){return stage==='try' && !!origin && at===end;},
+    get dots(){
+      if(move!==1)return;
+      const g=scene.view();
+      if(n===1)return g.set.knocks.filter(t=>t<=g.t).length;
+      if(n===9)return g.knocks;
+    }
   };
 }
 export function cueIndex(n,g){

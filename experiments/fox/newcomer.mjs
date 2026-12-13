@@ -200,7 +200,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       return tap('trick');
     }
     if(run.page!=='stage')return tap('moon');
-    if(c.encores && !c.auto.wicks && c.stars>=3 && run.triedTrick)return tap('propBuyer');
+    // Finish the guided shopper's basket before switching on Auto.
+    // Otherwise Auto can buy several levels between two manual receipts.
+    if(c.encores && !c.auto.wicks && c.stars>=3 && run.triedTrick &&
+      (!guided || !gear.some(ready)))return tap('propBuyer');
     if(ready('open') && !run.unlocked.includes('opening') && get('climb').dataset.to==='open'){
       tap('open');times.opening=t;return;
     }
@@ -569,7 +572,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.32.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.33.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

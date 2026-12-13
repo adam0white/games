@@ -102,7 +102,8 @@ for(const delay of [0,10,16]){
 }
 console.log('PASS SHOW floor, manual bank, monotone score bands, no pay for no work, third-knock releases');
 const css=readFileSync(new URL('./style.css',import.meta.url),'utf8');
-for(const rule of ['--ft:92px','44px 46px','#openingRow{flex-wrap:wrap','#landing>:not(#picture){flex:none}',
+for(const rule of ['--ft:52px','#bottom,#marks{display:flex','#openingRow{flex-wrap:wrap','#landing>:not(#picture){flex:none}',
   '#liveHelper{white-space:normal','#theatre[data-frame=replay] #payoff','[data-setting=look] button{white-space:nowrap'])
   assert.ok(css.includes(rule),rule);
+await (await import('./cold-check.mjs')).coldCheck(files);
 await lessonBots(files);

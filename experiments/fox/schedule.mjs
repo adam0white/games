@@ -57,7 +57,7 @@ export function schedule(){
       assert.equal(slots.length,7);
 
       const frame=slots.flatMap(b=>b.children).filter(c=>c.textContent);
-      const controls=['previous','following','settingsWord','library','curtain','stars'].filter(k=>text(k)).length;
+      const controls=['settingsWord','library','curtain','stars'].filter(k=>text(k)).length;
       const names=get('marks').hidden?0:get('marks').children.filter(c=>c.textContent).length;
       assert.ok(controls<=6 && names<=4 && frame.length<=15);
       load.words-=frame.reduce((a,b)=>a+count(b.textContent),0)+page.extras.frame+Number(!get('settings').hidden);

@@ -67,7 +67,7 @@ export async function disclosure(minutes=120, fast=false) {
   // Use actual button dispatch as the oracle, independent of eligibility and persisted flags.
   const gestures=new Set(), observed=new WeakSet(), resumes=new Map();
   let slots,footer,injected=false;
-  const fixed=['previous','curtain','stars','library','settings','following'];
+  const fixed=['curtain','stars','library','settings'];
   function watchInput(get) {
     get('unfold').addEventListener('click',()=>{
       const id=get('unfold').dataset.page;

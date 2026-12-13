@@ -119,21 +119,27 @@ function strings(c, g, w, h, top, reduced, text) {
     const mark = left + unit * (delay - (long ? pull : 0));
     const hit = clamp(1 - (t - g.landed[k]) / 24);
     if (active || hit) {
-      c.fillStyle = tint + (active ? '19' : '0e');
+      c.fillStyle = tint + (active ? '54' : '0e');
       c.fillRect(0, v - row * 0.47, w, row * 0.94);
+    }
+    if(active){
+      c.fillStyle=tint;
+      c.fillRect(0,v-row*.47,5,row*.94);
+      line(c,left,v,end,v,tint,2);
+      arrow(c,left-17,v,k,10,cream);
     }
     const helper = text['helper' + k];
     if(!g.focus)label(
       c,
       text[names[k]],
-      left * 0.46,
+      left * 0.39,
       helper ? v - row * 0.13 : v,
       size + (active ? 2 : 0),
-      left * 0.81,
+      left * 0.64,
       active ? cream : tint
     );
-    if (!g.focus && helper) label(c, helper, left * 0.46, v + row * 0.21, size - 1, left * 0.81, tint);
-    line(c, left, v, end, v, '#a6776c', 1);
+    if (!g.focus && helper) label(c, helper, left * 0.39, v + row * 0.21, size - 1, left * 0.64, tint);
+    if(!active)line(c, left, v, end, v, '#a6776c', 1);
     for (let j = 1; j < 8; j++) {
       const x = left + unit * j * g.pulse;
       if (x < end) line(c, x, v - 3, x, v + 3, '#ac766c', 1);

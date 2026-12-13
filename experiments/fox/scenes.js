@@ -30,13 +30,14 @@ export function theatre(get,audio,reduced,done){
     perf?.paint();paint?.(canvas,id,age,reduced());perf?.painted();
   }
   function finish(){
-    if(!screen.open || age<180)return;
+    if(!screen.open)return;
     screen.close();screen.hidden=true;
     done(id,repeat);
   }
-  button.addEventListener('click',finish);
+  button.addEventListener('click',()=>{if(age>=180)finish();});
   screen.addEventListener('cancel',e=>{e.preventDefault();finish();});
   return {
+    finish,
     start(key,replay=false){
       if(screen.open)return;
       id=screen.dataset.chapter=key;age=0;repeat=replay;
