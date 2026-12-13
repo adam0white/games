@@ -177,7 +177,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.31.0');
+    assert.equal(bulk.version, '0.32.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -247,7 +247,7 @@ test('Apprentices move freely. Stars pay only the difference for a higher band. 
   doIt(s, { trick: 1, band: 1 });
   refuse(s, { trick: 1, band: 1 });
   doIt(s, { trick: 1, band: 3 });
-  assert.equal(s.stars, s.completed+19);
+  assert.equal(s.stars, s.completed+8);
   doIt(s, { type: 'lasting', item: 'cloth' });
   doIt(s, { type: 'license', item: 'wicks' });
   doIt(s, { type: 'buyer', item: 'wicks', enabled: false });
@@ -265,7 +265,7 @@ test('Apprentices move freely. Stars pay only the difference for a higher band. 
   doIt(s, { type: 'encore' });
   assert.deepEqual(
     [s.stars, s.auto.wicks, s.gear.wicks, s.lasting.cloth, s.places.seats],
-    [s.completed+11, true, 0, 1, 5]
+    [s.completed, true, 0, 1, 5]
   );
   doIt(s, { type: 'guest', strength: 0.7 });
   close(view(s).multipliers.guest, 1.07);
@@ -664,6 +664,7 @@ await (await import('./house-budget.mjs')).houseBudget(run);
 await (await import('./teaching-check.mjs')).sceneTest();
 await import('./skill-check.mjs');
 await import('./touch-check.mjs');
+await import('./fixes-check.mjs');
 await import('./response-check.mjs');
 await import('./navigation-check.mjs');
 await import('./glossary-check.mjs');

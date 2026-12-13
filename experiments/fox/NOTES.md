@@ -1,3 +1,375 @@
+# The Fox Ate the Moon · 0.32.0
+
+## Decisions for 0.32.0 · 2026-12-13
+
+Adam accepts the first play. The coordinator owns browser checks and delivery. GPT-6 built the page, rules and tests in this directory. Other agents supplied read-only review. The inputs were the December 11 plan (fox/PLAN.md in the surrounding workspace), the three live 0.30.0 reports (long30/a-report.md, b-report.md, c-report.md), the picked intern-shadow experiment and the 0.31.0 implementation. This section supersedes the older entries below for the behavior it describes.
+
+### Learning a move — A, a1/3/4, b1/3, c3/4
+
+- Use the stage itself. The opening starts under the table with the hand. Keep the opening chapter in the story book. Keep the existing settings, storage key, build label, kit recording, motion and sound controls. No extra screen or paid asset.
+- Each example runs the careful hand on a separate simulation. Split it at the actual press, landing, catch, count or lift. The Moon example skips the uneventful middle between moves. The count uses the real knock spacing. The hand line says how long the opening hold lasts. Slow the Call flick and pause on a release so they can be seen.
+- Follow each demonstration twice. Advance the picture only while the hand does the required action. The first pass accepts an error of .11 of the stage, the second .064. A miss adds .024 up to .205 and brightens the hand. Require movement on sliding strokes, hand release on lifts and the correct town on taps. Reissue the current move. Show me replays that move. The learner can interrupt a guided example by pressing. The demonstration and lesson issue no score, money or teaching sample.
+- Keep the story above the hand instruction. Keep the scoring line through play. Label the controls for at least the first three readings per mode. On a first trained run replay the example after six seconds without a pointer at the waiting move. Help a nearby moving hand on Moon, Bird, Bite, Lamp and Night. Use .48 correction on Lamp and .82 elsewhere, fading at the edge. Keep the actual press, slide, flick, tap, lift and choice of side with the player. Explicit Skip keeps ordinary scoring. Retry retains the job's unassisted rules.
+- Use the existing result panel for Lesson complete and name the helper there. Practice is primary. Both actions start immediately. Before Nell, Practice keeps a personal score without payment and SHOW starts the first public kitchen telling. A later debut SHOW can pay before a helper has a recording. A lesson never creates one.
+- The Moon score groups steady and quiet in their existing 2:1 ratio and keeps release separate. Count a release in the displayed third-knock window on tricks too. Keep the old timing flag on recordings. Prioritize an overlong hold, an early lift or missing rings over a numerical time error on a zero. Remove the fourth knock. Match other result meters to the labels above the stage.
+
+### Theatre — B through G, a2/4–9, b2–8, c1–8
+
+- Keep the existing first-part star. Award two for the first Bow and one for the first scored trick attempt, even at zero. Each trick pays its bronze, silver and gold increments once at 20, 40 and 60. Going straight to gold collects all six. Props Auto costs three for all three props. Existing balances, marks and purchases carry forward. Never back-pay an old Bow. The first Bow points to Stars. Hide Buy all during a recommended reset or while Auto handles all props. Only manually managed props show a time to afford them.
+- Rank eligible resets by income after buying back the same props. Keep the existing order on a tie. Display one recommendation. Keep the prop warning and NEXT visible without a purchase confirmation. Give each Tour venue its own hold to commit. Use the existing numerical receipt, then the related story. Give Opening night a receipt too. Its button requires enough sparks. Suppress waits over 30 minutes. Use the actual school gate, one booking and the required earnings.
+- Reserve Settled for a helper who caught up. Give a ready Opening night priority. Explain why to visit, where switches are sold and why a helper needs a purchased level. Use different hold feedback. Continue each part's action in the result line. Consume automatic chapters on entry, wait for a quiet second with no keys or pointers held, and keep manual replays in the book.
+- A reload with an established theatre returns there and credits only work already bankable. Before the theatre exists the kitchen retains its paused hand or score. Preserve earned balances and old receipts. Keep the input surface clear. Reserve two footer rows and scroll the middle panel. Make the marks buttons. Wrap the helper and opening rows, keep look names together and separate Settings from the replay caption. Suppress a Towns badge if no clear position exists.
+- Use the advertised SHOW amount as a floor at the usual ten-point grade and above. Scale the floor down by grade below that. Keep higher earned pay. A manual bank or interrupted show earns only completed work. No completed section means zero. Apply this to the booked show only. The next offer can change as average performance changes.
+- A direct SHOW test found that the page closed Towns at nine switches while judging it against the standalone 27. The same hand scored 33. Grade the page against nine even for an earlier voluntary bank. Keep 27 for standalone play. The same page hand now scores 99.
+
+### Evidence
+
+The new tests are fixes-check.mjs and lesson-bots.mjs. They exercise the page through harness.mjs. They press during the example, overshoot, wait, lift early where a hold is required, request Show me, then follow the hand drawn on the canvas. They wait for the guided replay and try both first actions in independent runs. Practice uses the retry controller where available. SHOW uses the careful controller and taps through Call and Answer pauses. A first test of Call pressed Enter at a rest, which correctly selected Bank and stopped the run at 38. Tapping the cloth continued to the full show at 96. The suite now rejects an abbreviated debut. The separate verdict test parses the posted amount, reads the result and checks payment at the achieved grade for all nine parts. Moon adds lag and hand error. These scores measure scripted recovery and scoring. They cannot establish a cold player's understanding or enjoyment.
+
+| Part | Lesson seconds | First Practice | First SHOW |
+| --- | ---: | ---: | ---: |
+| Moon | 55 | 88 | 88 |
+| Bird | 27 | 96 | 94 |
+| Bite | 22 | 95 | 98 |
+| Lamp | 26 | 93 | 98 |
+| Call | 15 | 88 | 96 |
+| Street | 16 | 89 | 98 |
+| Answer | 13 | 83 | 100 |
+| Towns | 14 | 87 | 99 |
+| Night | 19 | 85 | 92 |
+
+The 390 × 844 page test fails on a lesson over 90 seconds or either guided score below 35. Both routes also passed in the 320 × 568, 414 × 725, 1222 × 883 and 1280 × 720 harnesses. On both desktop sizes Lamp Practice scored 91 and Call SHOW scored 97. Bad controllers must still fail real jobs. The newcomer check now distinguishes a first assisted attempt from subsequent unaided work. The first assisted Bird reached 77, above the old unaided ceiling of 70. Limit first assisted guest scores to 90 and retain the unaided limits. Keep a real interrupted-hand snapshot in addition to the 60-minute save because that checkpoint can land on a receipt. Count the prompts and warning in their own text budgets. Test the four marks independently from the previous theatre control inventory.
+
+The comparison bots buy the joint switch and enable Screen and Seats at the prior route's decisions to preserve its purchase order. The live single-switch route is also exercised. The pace check uses the existing 0.29.0 fixture for the three percent comparison. Values are minutes except for the last column. All measured cells match except the grinder finish, 398.5 to 408.5 minutes (+2.51%). The older baseline printed by pace.mjs is a separate comparison.
+
+| Route | Bow | Tour | School | End | Day |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock | 7 | 16 | 22.5 | 333.5 | 12 |
+| Active | 7 | 16 | 22.5 | 354 | 12 |
+| Teacher | 7 | 17.5 | 30 | 354 | 12 |
+| Buyer | 7 | 16 | 22.5 | 353 | 12 |
+| Early | 7 | 16 | 22.5 | 379 | 13 |
+| Late | 8.5 | 20 | 30 | 348.5 | 12 |
+| Grinder | 7 | 19.5 | 23.5 | 408.5 | 14 |
+| Newcomer | 7 | 16 | 22.5 | 371.5 | 13 |
+| Strong | 5.5 | 12.5 | 25 | 335.5 | 12 |
+| Expert | 6.5 | 15.5 | 22.5 | 289.5 | 10 |
+| Clumsy | 7.5 | 16.5 | 27.5 | 419 | 14 |
+
+Node 26.12.0 passed check.mjs (26 rules plus integration, contract, simulated audio and career tests), bots.mjs, pace.mjs --check and jobs/towns/check.mjs. Both 120-minute disclosure runs passed. The audit covered 79,340 simulated frames. All three inadequate controllers failed to pass the required tasks in each part. After the full runs I tightened the test for quoted payment and corrected the scripted Call input described above. I reran verdict-check.mjs, fixes-check.mjs and lesson-bots.mjs --matrix. All passed. The browser script passed a syntax check only. The headers match intern byte for byte.
+
+### Files in this revision
+
+| File | Responsibility |
+| --- | --- |
+| index.html | Add the hand, score and warning lines to existing screens. |
+| style.css | Separate captions, hands, controls, footer and scrollable content. |
+| main.js | Connect lessons, real input, receipts, stories, saves and quoted payments. |
+| coach.js | Cut the demonstration at each move and check assisted then independent input. |
+| text.js | Centralize hand instructions, score names, outcomes, prices and requirements. |
+| labels.json | Record the forms the label audit can observe. |
+| sim.js | Version the rules, preserve balances, pay stars and honor the quoted grade. |
+| sets.js | Pass the theatre's actual nine-switch length to Towns. |
+| jobs/towns/rules.js | Compute both Towns scores against the scheduled length. |
+| jobs/towns/view.js | Leave names, stars and cue areas clear of feedback. |
+| jobs/moon/rules.js | Use the displayed third knock for the trick's release. |
+| trace.js | Align the Moon graph with the recorded release. |
+| frame.js | Rank resets, draw working page buttons and describe the next requirement. |
+| guide.js | Allow the switch after an attempt without requiring a medal. |
+| NOTES.md | Record the choices, story transcript, measurements and handoff. |
+| check.mjs | Include the long-play regressions in the local suite. |
+| bots.mjs | Exercise new lessons and preserve previous buying policies for comparisons. |
+| lesson-bots.mjs | Test both routes from all nine lessons with idle and erroneous input. |
+| fixes-check.mjs | Check prices, timing, receipts, reload, idle, requirements and payments. |
+| shots.mjs | Exercise browser taps and hit-test controls in the scrollable area. |
+| jobs/towns/check.mjs | Check space around the timing badge and the literal tap instruction. |
+| harness.mjs | Observe demonstrated coordinates and route pointer events into the page. |
+| page-bot.mjs | Follow the demonstrated hand using one pointer. |
+| fixtures.mjs | Reach later parts through the revised lessons and receipts. |
+| newcomer.mjs | Separate assisted scores from unassisted scores and keep interrupted saves. |
+| disclosure.mjs | Check the new visible prompts during both two-hour sessions. |
+| schedule.mjs | Account for new instruction and story labels in the reading schedule. |
+| attention.mjs | Account for active prompts and changes of focus. |
+| house-budget.mjs | Count theatre controls separately from the page buttons. |
+| audit-check.mjs | Audit the new labels and unique actions. |
+| career-check.mjs | Check teaching and reload across career changes. |
+| comfort-check.mjs | Check pause, return and cancelled gestures. |
+| glossary-check.mjs | Accept one to three star glyphs in the rating. |
+| host-check.mjs | Exercise job integration, practice, replay and banking. |
+| legibility-check.mjs | Check labels, clipping and restored controls. |
+| light-check.mjs | Check drawing commands and projected positions. |
+| load-check.mjs | Check the first visit and deferred job imports. |
+| navigation-check.mjs | Exercise touch events on page marks and arrows, both venue holds and Auto. |
+| opening-check.mjs | Check Moon scores, named parts and personal earnings. |
+| owner-check.mjs | Check hand cues, control penalties and meters. |
+| performance-check.mjs | Preserve 0.30 balances, timers and update bounds. |
+| polish-check.mjs | Check release feedback, recovery and purchases. |
+| response-check.mjs | Check first contact in each part. |
+| sheets-check.mjs | Check active actions and displayed receipt text. |
+| sound-check.mjs | Check knock and caption sequences with mock audio. |
+| teaching-check.mjs | Exercise chapters, interruption, early exits and the glossary. |
+| thread-check.mjs | Verify away credit and theatre charges. |
+| unlock-check.mjs | Check unlock order, illustrations and text budgets. |
+| verdict-check.mjs | Check action availability, receipts and trick tiers across all parts. |
+| version-check.mjs | Check save compatibility, transcript, long play and recovery. |
+
+### Coordinator verification
+
+Run from the repository root with the pinned Node. PREVIEW is the served origin. OUT is a disposable evidence directory. PLAYWRIGHT points to the installed Playwright package. The builder ran only local Node tests. A mock pointer sequence exercises the handlers but cannot establish real hit testing. The report of unresponsive arrows remains unreproduced in Node. Verify all marks, both arrows, the full Seats row, the Opening night control, the Moon count, the Call flick and Nell's caption on the actual rendered page. Compare the 320, 390, 414, 1222 and 1280 widths. Check the sound by ear, reduced motion, real touch and Firefox on the phone. No live integration, deployment or human play of this revision was verified here.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/lesson-bots.mjs --matrix
+node experiments/fox/verdict-check.mjs
+node experiments/fox/jobs/towns/check.mjs
+node experiments/kit/check/phone.mjs
+npm run check:lane
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/chromium"
+FOX_BROWSER=firefox node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/firefox"
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/perf" --perf
+```
+
+## Story transcript
+
+### Under the kitchen table
+
+Nan cut a moon from a flour sack. She forgot how the tale ends.
+A fox waits below. Something taps inside the paper.
+Hold the moon. Let go on the third knock.
+
+**Nan**
+
+“Hold the moon still while the fox circles.”
+“Keep it there. She’s listening.”
+“Do you feel that tap against your palm?”
+“The fox opens her mouth on the third knock.”
+“Let go on three. Nell, hold the stick now.”
+
+**Results**
+
+The paper stirs under your fingers.
+Tiny scratches follow the knock.
+A loose end pokes through.
+
+**First copy**
+
+Nell hears the moon answer your third knock.
+She waits through the pause you left.
+
+### The windows shake
+
+Three knocks bring twelve noses to the glass.
+Nan opens the window. “They want to hear it again.”
+Bow for applause. You give up echoes and props.
+
+### A thief at the window
+
+A bird steals a loose thread from the moon.
+Helper Nell tugs back. The moon follows the bird home.
+Steer the bird. Lift on the beat to peck.
+
+**Nan**
+
+“Land the bird on the perch ring.”
+“Lift on three. Steal the thread before it snaps.”
+“Fly home with the moon. Pip, hold the thread.”
+
+**Results**
+
+A thread dangles from the bird’s beak.
+It catches on a roof tile.
+The knot slips free.
+
+**First copy**
+
+Helper Pip holds the thread. The moon follows.
+Make room for the fox.
+
+### Last ferry
+
+The last house sends a map. Across the water a hall stands empty.
+Follow the bird. Choose where to play for bookings.
+A Tour costs echoes, props and applause. Your parts stay.
+
+### Behind the teeth
+
+Sixty children see the fox bare her teeth. The smallest child laughs.
+“Look inside!” Behind the teeth, Nan sewed a soft pocket.
+Catch the falling moon gently in the jaw.
+
+**Nan**
+
+“Slide her jaw under the falling moon.”
+“Lower it gently. Something inside is moving.”
+“Tuck it behind her teeth. Moss, hold her jaw.”
+
+**Results**
+
+The moon rolls into the fox’s cheek.
+A little pocket opens.
+The moon fits exactly.
+
+**First copy**
+
+Helper Moss finds a pocket behind her teeth.
+Keep it warm while Nan finds her lamp.
+
+### Five small flames
+
+Five children return at dawn. Each has made a lamp.
+They know your moves. Place them where they can help.
+School costs bookings, applause, echoes and props.
+
+### The trembling light
+
+Nan tries to show them the pocket. Her lamp shakes.
+“You light it.” Helper Nell saves your first clumsy pause.
+Move the lamp to show each shadow clearly.
+
+**Nan**
+
+“Find the moon in the dark. Follow the ring.”
+“Slide closer. Show us what the bird stole.”
+“Light the pocket. Kit, keep my lamp steady.”
+
+**Results**
+
+Your light finds the pocket behind her teeth.
+A small foot presses out.
+The fox turns her ear.
+
+**First copy**
+
+Helper Kit steadies the lamp.
+Call the drum when the shadow moves.
+
+### The empty seat
+
+A child leaves a candle for a sister too ill to come.
+Keep a record of one part so she can hear it at home.
+Opening night spends echoes and this part’s sparks. Keep the record.
+
+### The silent drum
+
+A critic waits to write about the show. The fox freezes.
+Her ear turns. She hears the knock too. She isn’t hungry.
+Flick to bring each crew in on time.
+
+**Nan**
+
+“Flick at the ring. Call the moon up.”
+“Call the bird. Its feet are tangled.”
+“Call the drum to cover the rustle.”
+“Bring the fox in. Watch her ear.”
+“Call again. She turns at every knock.”
+“Bring the drum down to a whisper.”
+“Call the others closer. Hear that?”
+“One last flick. Fern, call them home.”
+
+**Results**
+
+At your last call, the drum falls silent.
+The knock comes again.
+She carries it out the door.
+
+**First copy**
+
+A new voice calls the last beat.
+Leave the door open for the fox.
+
+### Beyond the last door
+
+The hall sells out. The fox runs out into the rain.
+In your old pause a stranger knocks back. Helper Nell smiles.
+Pass her shadow from lamp to lamp.
+
+**Nan**
+
+“Press the ring. Light her way past the door.”
+“Lift at the star. Pass her across the gap.”
+“Catch her shadow before she turns the corner.”
+“Hold her there. Someone’s knocking from the crowd.”
+“Light the stranger’s face. Ash, light the next lamp.”
+
+**Results**
+
+Your last light finds a man tapping his stick.
+Someone taps on a shutter.
+They wait for each other.
+
+**First copy**
+
+A stranger knocks in Helper Nell’s old pause.
+Let the street crew carry the light.
+
+### Eight voices
+
+Nan whispers, “We cut the pauses. Nobody had time to answer.”
+The listeners knew the missing half. A crack runs across the moon.
+Sweep down to bring each crowd in.
+
+**Nan**
+
+“Sweep down. Give that stranger time to answer.”
+“Sweep again. Rue, lead the others through the silence.”
+
+**Results**
+
+A thousand replies crack the paper moon.
+A beak pokes through.
+The beak taps back.
+
+**First copy**
+
+A crack runs across the moon.
+Send the answering knock to every town.
+
+### Forty pieces
+
+One town kept a footstep. Another kept a turn.
+Tonight two million people must see one fox cross the coast.
+Switch when the shadows match.
+
+**Nan**
+
+“Match her stride. This town remembers how she ran.”
+“Join the next step. Bea, carry it to the harbour.”
+
+**Results**
+
+Your last switch lights the harbour pier.
+A boat answers from the dark.
+Lights gather along the cliff.
+
+**First copy**
+
+Forty towns hold the picture still.
+Gather the lanterns at the harbour.
+
+### Warm enough
+
+Four hundred lanterns reach the harbour. The shell begins to open.
+All this way the fox carried the moon to keep it warm.
+Lead the lights around the moon. Release on three.
+
+**Nan**
+
+“Lead the lights around her. The shell is cold.”
+“Hold still. Release on three. Sol, lead the lanterns.”
+
+**Results**
+
+The last light warms the shell. A chick knocks back.
+Under the table, a child adds a click.
+This time you answer.
+
+**First copy**
+
+A chick knocks under the kitchen table.
+A child adds a click. Answer her.
+
 # The Fox Ate the Moon · 0.31.0 · 2026-12-13
 
 Adam accepts on Android Firefox at 414 × 725, DPR 2.5, look C. He reported stutter. The goal is to keep the same hand, light, pay and pace, make the cold visit smaller and remove work the player cannot see. The two layout checks cover the short Stage and the wide text audit. Source material is the 0.31.0 owner brief, the full plan in `../../../fox/PLAN.md`, the original experiment in `../intern-shadow/` and the 0.30.0 tree at `7668a15b`. GPT-6 was the sole builder. Three GPT-6 readers separately inspected loading, replay and lighting. The coordinator owns browsers, git and release. Nobody has played this candidate on a device in this session.

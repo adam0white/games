@@ -221,7 +221,7 @@ console.log('PASS one lazy decode, full Bow, 2.5 s fade, mute and interrupted lo
   assert.equal(connected().filter(s=>s.buffer===sample).length,0);
   stage.click('reset');
   await new Promise(resolve=>setImmediate(resolve));
-  assert.ok(!stage.get('drawer').open && !stage.get('bravo').hidden);
+  assert.ok(!stage.get('drawer').open && stage.get('returnChart').open);
   const crowd=connected().filter(s=>s.buffer===sample);
   assert.equal(crowd.length,1);
   assert.equal(crowd[0].until,undefined);
@@ -301,9 +301,10 @@ for (const [setting,lines] of [['available',5],['off',0]]) {
   scene.event('down',207);
   scene.frames(1319);
   assert.deepEqual(said.map(x=>x.text),W.storyLines.slice(0,lines).map(x=>x.slice(1,-1)));
+  scene.frames(2);
   const before=sources.length;
-  scene.frames(250);
-  assert.ok(sources.length>=before+2,'third knock must repeat after the normal deadline');
+  scene.frames(248);
+  assert.equal(sources.length,before,'there is no fourth knock while waiting for release');
   assert.deepEqual(said.slice(lines).map(x=>x.text), lines?[W.prompt,W.prompt,W.prompt]:[]);
   assert.ok(said.every(x=>x.voice===local));
   window.fire('pagehide');

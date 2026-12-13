@@ -19,7 +19,7 @@ assert.deepEqual(keys,Object.keys(canonical));
 const retired=/\b(?:takes?|hands|pupils?|apprentices?|wicks?|cloth|reels?|encores?|players?|audience|coins?|brass stars?|buy lights|hand hired|trace hands|same as now|per (?:minute|second)|a minute)\b|\/(?:min|s)\b|<1|¼ bow|★/i;
 let count=0;
 function plain(s) {
-  if(s==='★')return; // Star rating glyph in the Stars list.
+  if(/^★{1,3}$/.test(s))return; // Star rating glyph in the Stars list.
   count++;
   const nouns=s.replace(/\btake (?:a bow|your time|my lamp|the show)\b/gi,'');
   assert.doesNotMatch(nouns,retired,s);
@@ -62,7 +62,7 @@ const uses={
   'balances.js':["markCoin(b,i)","paintSign(art,'open')","symbol(c,key)"],
   'paper.js':['markCoin(title,'+page+')',"markCoin(get('prize'),"+page+')'],
   'main.js':[
-    "markCoin($(id),coin)","markCoin($(id),null)","paintSign(key,'watchman')","markCoin(title,prize[q.target])",
+    "markCoin($(id),coin)","markCoin($(id),null)",
   ]
 };
 function bindings(file,code){

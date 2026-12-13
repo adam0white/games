@@ -120,18 +120,30 @@ export function rungState(s,v,key,job){
     key==='encore' && v.rebuild?F.rebuild:
     F.threshold(number(Math.ceil(q?f.requirement:f.next.amount)),keys[0]);
   const delay=q?f.peak.seconds:f.next.seconds;
-  const verdict=worth?F.worth:delay>0&&f.ready?F.wait(Math.ceil(delay/60)):q?F.ready:F.notYet;
-  return {q,worth,label:verdict+F.dot+F.requires(needs),progress:f.ready?Math.min(1,f.now.amount/f.next.amount):0};
+  const verdict=worth?F.worth:delay>0&&delay<=1800&&f.ready?F.wait(Math.ceil(delay/60)):q?F.ready:F.notYet;
+  return {q,worth,needs,label:!worth&&delay>1800?F.requires(needs):verdict+F.dot+F.requires(needs),progress:f.ready?Math.min(1,f.now.amount/f.next.amount):0};
+}
+// Compare income after replacing the same props at the current skill.
+export function recommend(ladder){
+  const candidates=Object.keys(ladder).filter(k=>ladder[k].worth);
+  const best=candidates.sort((a,b)=>ladder[b].q.sameProps-ladder[a].q.sameProps)[0];
+  for(const id of candidates.slice(1)){
+    ladder[id].worth=false;
+    ladder[id].label=F.instead(F.rungs[best])+F.dot+F.requires(ladder[id].needs);
+  }
+  return best;
 }
 export const bookReady=h=>h.chapters.length>0 && h.unlocked.includes('copy');
-export function footer($,v,h,limit,active,ladder){
+export function footer($,v,h,limit,active,ladder,go){
   const route=active?itinerary(v,limit):['stage'];
   const page=route.includes(h.page)?h.page:'stage';
   const marks=$('marks');
-  if(!marks.children.length)for(const id of stops)marks.append(nodes('span'));
+  if(!marks.children.length)for(const id of stops)marks.append(button('',()=>go(id),'page-'+id));
   write(marks,'hidden',route.length===1);
   stops.forEach((id,i)=>{
     const el=marks.children[i];
+    write(el,'hidden',!route.includes(id));
+    attr(el,'aria-current',id===page?'page':'false');
     text(el,route.includes(id)?F.names[id]:'');
     data(el,'current',id===page?'yes':'');
   });
@@ -149,7 +161,7 @@ export function footer($,v,h,limit,active,ladder){
   }
   const c=$('curtain');
   for(const id of Object.keys(F.rungs))data(c,id,ladder[id]?.q?'yes':'');
-  data(c,'worth',next.some(r=>r.worth)?'yes':'');
+  data(c,'worth',page==='stage' && next.some(r=>r.worth)?'yes':'');
   css(c,'--fill',100*Math.max(0,...next.map(r=>r.q?1:r.progress))+'%');
   for(const [id,k] of [['curtain','show'],['stars','stars'],['library','tellings']])icon($(id),k);
 }
@@ -159,7 +171,7 @@ export function propRow($,v,item,i,q){
   text($('prop'+i),F.propLevel(W[item],v.gear[item]));
   text($('effect'+i),live?W.tileEffect(number(live.from),number(live.to)):F.max);
   const price=$(['wickPrice','clothPrice','seatPrice'][i]);
-  const time=v.perSecond?Math.ceil((o.price-v.echoes)/v.perSecond):0;
+  const time=v.perSecond && (!v.auto[item] || v.paused[item]) ? Math.ceil((o.price-v.echoes)/v.perSecond):0;
   data(price,'short',F.dot+number(cost));
   text(price,!o.max&&time>0?F.afford(time):number(cost));
   flag(price,'symbol',!!o.max||!time);
@@ -183,12 +195,15 @@ export function partRows(v,limit,rates,current,choose){
     flag(b,'primary',n===current);
     b.append(face(n,j.student?.quality));
     const need=n>v.completed+1 && n<=v.job?F.finish(W.stageNames[n-2]):
+      n===4&&!v.schools ? v.completed<3?F.finish(W.stageNames[2]):!v.bookings?W.openingRule[3]:
+      F.schoolLock(number(Math.max(0,Math.ceil(v.forecasts.school.requirement-v.forecasts.school.now.amount)))) :
       n===7 && v.job>=7 && v.invitations<8?W.needInvites:W.openingRule[n-1]??W.pupilsNeeded(j.school);
     b.append(pair(name,locked?need:F.helper(n-1)));
     if(!locked){
       const best=Math.max(0,...j.takes.filter(t=>!t.miss).map(t=>scriptQuality(n,t)));
       const gain=visitGain(j);
-      const state=!j.take?F.due:gain>(settled(j)?15:0)?F.visit(gain):F.settled;
+      const state=!j.take?F.due:j.rehearsal.forecast.canReset?F.readyOpen:
+        gain>(settled(j)?15:0)?F.visit(gain):settled(j)?F.settledHelp(F.helper(n-1)):F.teaching(F.helper(n-1));
       b.append(pair(state,F.best(Math.round(best*100),number(rates[n-1]))));
     }
     return b;
@@ -337,7 +352,7 @@ export function ladder($,s,v,rungs,key,job,first){
     text($(venue+'Name'),W[venue]);
     text($(venue+'Effect'),F.venue[venue]);
     text($(venue+'Rate'),F.bonus(number(quote.after))+' → '+F.bonus(number(quote.sameProps)));
-    text(el,F.holdShort);
+    text(el,F.holdVenue(W[venue]));
     attr(el,'aria-label',F.hold(W[venue]));
   }
   write($('holdHint'),'hidden',!q || !first);
@@ -366,7 +381,7 @@ export function stars($,v,h,role,play,buy){
     b.setAttribute('aria-label',F.buy+' '+name+F.dot+F.cost(n));
     products.push(row(name,note+(note?F.dot:'')+F.cost(n),owned?nodes('span',F.bought):b));
   }
-  sell(F.propBuyer,v.licenses.wicks,items.some(k=>v.auto[k]),'props','props',F.autoNote);
+  sell(F.propBuyer,v.licenses.props,items.some(k=>v.auto[k]),'props','props',F.autoNote);
   if(v.tours)for(const key of Object.keys(F.rungs)){
     if(key==='school' && h.manual.school<3 && !v.auto.school)continue;
     sell(F.repeatBuy(F.rungs[key]),v.licenses[key]??v.licenses.tour,v.auto[key],'license',key);
@@ -400,6 +415,7 @@ export function library($,v,h,story,entry){
     for(const who of [...W.guests,...W.moreGuests].slice(0,h.watchers))list.push(nodes('span',who));
   }
   list.push(nodes('h3',F.book[3]));
+  if(v.encores)list.push(nodes('span',F.bowRecord));
   for(const [i,j] of v.jobs.slice(0,v.completed).entries()){
     list.push(nodes('span',F.record(W.stageNames[i],Math.round(100*Math.max(...j.takes.map(t=>scriptQuality(j.job,t)))),j.rehearsal.record)));
   }

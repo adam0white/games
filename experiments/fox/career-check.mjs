@@ -47,12 +47,17 @@ function perform(p, n, mode) {
   const { result, run } = saved(p);
   assert.ok(result?.passed, list[n-1] + ' ' + mode + ' ' + JSON.stringify(result?.parts));
   assert.equal(run.screen, 'result');
+  if(mode==='learn'){
+    assert.ok(p.get('plot').hidden && !p.get('verdict').textContent);
+    assert.equal(p.get('kind').textContent,W.coachWords.complete);
+    return result;
+  }
   // A shared grade may span several named parts. Check every label/value pair.
   const grades=p.get('scores').children.flatMap(el=>el.getAttribute('role')==='meter'
     ?[[el.getAttribute('aria-label'),el.getAttribute('aria-valuenow')+'%']]
     :el.children[0].textContent.split(' · ').map(name=>[name,el.children[1].textContent]));
-  assert.deepEqual(grades.sort(),Object.entries(result.parts).map(([key,value])=>
-    [key==='economy'?W.bird.pushScore:W.partName(key),Math.round(value*100)+'%']).sort());
+  assert.deepEqual(grades.sort(),roster.get(n).meta.parts.map((key,i)=>
+    [W.coachWords.names[n-1][i],Math.round(result.parts[key]*100)+'%']).sort());
   clean(p);
   return result;
 }
@@ -96,7 +101,7 @@ try {
   const afterFrame=step(structuredClone(current.run.company),1/60);
   assert.equal(saved(p).run.company.lifetime,afterFrame.lifetime);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(p.state().run.company.version,'0.31.0');
+  assert.equal(p.state().run.company.version,'0.32.0');
   through(p); p.click('begin'); through(p);
   const migrated=structuredClone(current.run.company);
   for(const j of migrated.jobs.filter(j=>j.take)) {
@@ -122,7 +127,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.31.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.32.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;
@@ -228,7 +233,10 @@ try {
         const teaching = saved(p);
         assert.equal(teaching.run.teaching, true);
         assert.equal(teaching.run.company.classes.at(-1).job, 2);
-        p = await begin(teaching);
+        const reload=await begin(teaching);
+        assert.equal(saved(reload).run.screen,'house');
+        p=await begin(school);
+        p.click('bird');through(p);p.click('school');through(p);p.click('reset');through(p);
         perform(p, 2, 'take');
         p.click('go'); through(p);
         const trained = saved(p).run;

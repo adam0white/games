@@ -53,7 +53,7 @@ export async function reviewSaves(onResult=()=>{}){
   async function load(name,part,ticket){
     data.at=Date.now();
     p=await page(414,725,JSON.stringify(data));
-    if(name==='watchman'){assert.equal(s.tours,1);assert.ok(data.run.watchPending);assert.equal(p.get('returnChart').dataset.watch,'yes');}
+    if(name==='watchman'){assert.equal(s.tours,1);assert.ok(!data.run.watchPending);assert.notEqual(p.get('returnChart').dataset.watch,'yes');}
     const restored=p.state();
     assert.equal(restored.run.company.completed,s.completed,name);
     assert.equal(restored.run.screen,'house',name);
@@ -93,7 +93,7 @@ export async function reviewSaves(onResult=()=>{}){
     for(const mode of ['learn','take']){
       const hand=handFor(p.state(),414,725,p.event);
       for(let i=0;i<24000 && p.get('card').hidden;i++){hand();p.frame();through(p);}
-      assert.ok(p.state().result?.passed,list[n-1]+' '+mode);
+      assert.ok(p.state().result?.passed,list[n-1]+' '+mode+' '+JSON.stringify([p.get('stage').dataset,p.get('actionCue').textContent,p.get('finger').tip]));
       onResult(p,list[n-1]+' '+mode);
       p.click('go');through(p);
     }

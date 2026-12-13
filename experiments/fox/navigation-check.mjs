@@ -108,7 +108,7 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   h.job=4;h.chosenPart=2;
   const p=await open(save);
   const r=p.state().run;
-  assert.equal(r.company.version,'0.31.0');
+  assert.equal(r.company.version,'0.32.0');
   assert.equal(r.company.stars,2*h.company.stars+h.company.completed);
   assert.ok(!('pickBest' in r.company));
   assert.equal(r.page,'parts');
@@ -125,6 +125,14 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
 {
   const p=await open(late);
   p.goPage('stage');
+  const tap=(el,expected)=>{
+    assert.ok(!el.hidden && !el.disabled);
+    p.event('down',125,el,500);p.frame();p.event('up',125,el,500);
+    el.fire('click',{detail:1});
+    assert.equal(p.get('house').dataset.page,expected);
+  };
+  for(const i of [1,2,3,0])tap(p.get('marks').children[i],stops[i]);
+  tap(p.get('following'),'parts');tap(p.get('previous'),'stage');
   const middle=p.get('middle');
   for(const [x,y] of [[302,130],[290,290],[290,130]]){
     p.event('down',x,middle,130);
@@ -167,7 +175,7 @@ for(const venue of ['loft','square']){
   assert.ok(act(s,{type:'trick',trick:1,band:1}));
   const p=await open(save);p.click('propBuyer');
   const run=p.state().run;
-  assert.equal(run.company.stars,s.stars-4);
+  assert.equal(run.company.stars,s.stars-3);
   assert.ok(!p.get('auto').hidden);
   p.press('auto');
   for(const k of ['wicks','cloth','seats'])assert.ok(p.state().run.company.paused[k]);

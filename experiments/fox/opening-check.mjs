@@ -123,9 +123,9 @@ async function play(profile,expected,totals,words){
     const prop=n>=3?get('starterProp').textContent:'';
     if(prop)assert.match(prop,/^Light 0 · 5 echoes\na show pays \d+ → \d+$/);
     assert.doesNotMatch(card().replace(prop,''),/Grade|Listeners|Light|Props|Details/);
-    assert.doesNotMatch(card(),/Nell|helper|learn/i);
-    assert.equal(get('verse').hidden,n>3);
-    if(n<=3)assert.equal(get('verse').textContent,W.afterPlay[0][i]);
+    assert.doesNotMatch(card().replace(W.frame.watch,''),/Nell|helper|learn/i);
+    assert.equal(get('verse').hidden,false);
+    assert.equal(get('verse').textContent,W.afterPlay[0][i%3]);
     if(n===1){
       assert.ok(get('library').hidden);
       assert.ok(get('wallet').children[1].hidden);

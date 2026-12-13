@@ -136,7 +136,12 @@ export class Element extends EventTarget {
   click() { if (!this.disabled) this.fire('click'); }
   blur() {}
   getContext(name) {
-    return name === '2d' ? context : null;
+    if(name!=='2d')return null;
+    if(this.id!=='finger')return context;
+    // Observe the first translation of the actual example hand.
+    return this.spy??=new Proxy(context,{get:(target,k)=>k==='translate'?(x,y)=>{
+      this.tip??={x,y};target.translate(x,y);
+    }:k==='clearRect'?(...args)=>{this.tip=null;target.clearRect(...args);}:target[k]});
   }
   showModal() {
     this.open = true;
@@ -154,7 +159,9 @@ export class Element extends EventTarget {
     this.held = null;
   }
   fire(name, data = {}) {
-    if(name==='click' && this.tag==='button')onTap?.(this);
+    if(name==='click' && this.tag==='button'){
+      window.fire('click');onTap?.(this);
+    }
     this.dispatchEvent(Object.assign(new Event(name), data));
   }
 }
@@ -237,6 +244,8 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   const event = (type, x, el = stage, y = height * 0.81, pointerId = 1) => {
     const e = new Event('pointer' + type);
     Object.defineProperty(e, 'timeStamp', { value: clock });
+    // This DOM has no bubbling. Dispatch the window capture listener too.
+    if(type!=='move')window.fire('pointer'+type,{pointerId});
     el.dispatchEvent(
       Object.assign(e, {
         pointerType: width > 600 ? 'mouse' : 'touch',
@@ -259,6 +268,12 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     const el = get(id);
     assert.ok(!el.hidden && !el.disabled, id);
     el.fire('click');skipScene();
+    // Existing opening fixtures start at the first scored take.
+    if(id==='begin' && autoSkip && !get('skip').hidden && get('stage').dataset.guide==='show' &&
+      state()?.run?.job===1 && state().run.mode==='learn'){
+      if(autoSkip==='watch')while(get('stage').dataset.guide==='show')frame();
+      get('skip').click();
+    }
     idle();
     onPress?.(get,[]);
   };

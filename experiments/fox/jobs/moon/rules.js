@@ -261,7 +261,7 @@ export function create({
     if (!learn) {
       L.lesson(g, 2, pace);
       g.set = scene(spec, index, pace, seed);
-      g.set.timed = mode === 'take' && (!checkpoint?.top || checkpoint.top.set.timed === true);
+      g.set.timed = (mode === 'take'||mode==='trick') && (!checkpoint?.top || checkpoint.top.set.timed === true);
       g.wait = 0;
     }
     g.mode = mode;

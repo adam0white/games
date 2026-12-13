@@ -39,6 +39,12 @@ export function schedule(){
       if(!test || seen.has(name))return;
       seen.add(name);row.lessons.push(name);row.terms.push(...terms);
     };
+    const training=!get('card').hidden && d.mode==='learn';
+    if(training){
+      assert.equal(text('kind'),W.coachWords.complete);
+      assert.ok(get('plot').hidden && text('verse').includes('will learn'));
+      return;
+    }
     const result=!get('card').hidden;
     const house=!get('house').hidden && !get('landing').hidden && get('theatre').dataset.house==='stage' && !get('returnChart').open && !get('drawer').open;
     if(result || house){
@@ -57,6 +63,11 @@ export function schedule(){
       load.words-=frame.reduce((a,b)=>a+count(b.textContent),0)+page.extras.frame+Number(!get('settings').hidden);
       load.elements=page.n-frame.length-controls-names;
       if(house){
+        const warning=text('clearWarning');
+        if(warning){
+          assert.match(warning,/^a (Bow|Tour|School) will clear these$/);
+          load.words-=count(warning);load.elements--;
+        }
         const equation=count(text('income'));
         assert.ok(equation>0 && equation<=16);
         load.words-=equation;load.elements--;
@@ -70,7 +81,7 @@ export function schedule(){
         }
         const helper=text('liveHelper');
         if(helper){
-          assert.ok(count(helper)<=10 && /% of your example · \+.* a second$/.test(helper),helper);
+          assert.ok(count(helper)<=10 && /% of your skill · \+.* a second$/.test(helper),helper);
           load.words-=count(helper);load.elements--;
         }
       }
@@ -83,6 +94,8 @@ export function schedule(){
           const marks=get('scores').children;
           assert.equal(marks.length,2);
           const scoreWords=page.extras.graph+count(text('high'));
+          const timing=labels.find(s=>/^(?:Just |On knock |\d+ s )/.test(s));
+          if(timing){assert.ok(count(timing)<=3);load.words-=count(timing);load.elements--;}
           assert.ok(scoreWords<=14 && count(text('high'))===2);
           load.words-=scoreWords;load.elements-=marks.length+1;
         }
@@ -102,7 +115,7 @@ export function schedule(){
         load.words-=additions;
       }
       for(const key of ['words','elements'])peak[key]=Math.max(peak[key],load[key]);
-      if(result)assert.doesNotMatch(load.text,/\b(?:Helper|Nell|Pip|Moss|Kit|Fern|Ash|Rue|Bea|Sol)\b/);
+      if(result)assert.doesNotMatch(load.text.replace(W.frame.watch,''),/\b(?:Helper|Nell|Pip|Moss|Kit|Fern|Ash|Rue|Bea|Sol)\b/);
     }
     const stage=playing && d.job==='moon';
     const show=stage && d.mode==='production';
@@ -161,7 +174,7 @@ export function schedule(){
     }
     if(playing && (text('line') || text('caption'))){
       row.aims.add(d.job);
-      row.targets.add(text('line') || text('caption'));
+      row.targets.add(text('actionCue') || text('line') || text('caption'));
       // Later parts paint the current action directly on the stage.
       if(d.job!=='moon')for(const label of labels)if(/[a-z]{3}/i.test(label))row.targets.add(label);
     }
@@ -180,7 +193,7 @@ export function schedule(){
     console.table(rows.map(({minute,lessons,terms,aims,guests,result,theatre,all})=>({minute,lessons:lessons.join(', '),terms:terms.join(', '),aim:[...aims].join('/'),joined:guests.join(', '),result:count(result),theatre:count(theatre),all:count(all)})));
     assert.ok(rows.some(r=>r.theatre?.words && r.theatre.elements));
     assert.ok(rows.some(r=>r.result?.words && r.result.elements));
-    assert.ok(rows[0].result.words<=16 && rows[0].result.elements<=9);
+    assert.ok(rows[0].result.words<=16 && rows[0].result.elements<=9,JSON.stringify(rows[0]));
     for(const r of rows){
       if(r.result)assert.ok(r.result.words<=45 && r.result.elements<=25,JSON.stringify(r));
       if(r.theatre)assert.ok(r.theatre.words<=41 && r.theatre.elements<=27,JSON.stringify(r));

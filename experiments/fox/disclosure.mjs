@@ -229,8 +229,19 @@ export async function disclosure(minutes=120, fast=false) {
       assert.deepEqual([get('lead').textContent,get('last').textContent].join(' '),W.title);
       assert.ok(get('place').textContent && get('settingsWord').textContent===W.settings && page.words-1<=15 && page.items-1<=6 && get('wallet').getAttribute('aria-label')==='0 echoes');
     }
-    if(solo && !first && d.scene!=='title' && (page.n-Number(!get('pauseTake').hidden)>5 || page.words>10)) fault('first',page.parts);
-    if(t<18000 && get('card').hidden && get('house').hidden && d.scene!=='replay' && (page.items>9 || page.core>20)) fault('five',page.parts);
+    // Count the mandatory three lesson lines separately. Measure the
+    // controls and instruments against their original limits.
+    let lines=0,words=0;
+    if(!get('coach').hidden){
+      for(const [id,budget] of [['beatStory',14],['actionCue',16],['scoreRule',12],['showFlight',2],['skip',2],['padKey',12]]){
+        const el=get(id);if(el.hidden)continue;
+        const n=el.textContent.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length??0;
+        assert.ok(n>0 && n<=budget,id+' '+el.textContent);
+        words+=n;lines++;
+      }
+    }
+    if(solo && !first && d.scene!=='title' && (page.n-lines-Number(!get('pauseTake').hidden)>5 || page.words-words>10)) fault('first',page.parts);
+    if(t<18000 && get('card').hidden && get('house').hidden && d.scene!=='replay' && (page.items-lines>9 || page.core-words>20)) fault('five',page.parts);
     if(d.echo && echoes.length < +d.echo) {
       assert.ok(+d.echo>echoes.length);
       while(echoes.length+1<+d.echo) echoes.push({n:echoes.length+1,when:now,seen:'same payment'});

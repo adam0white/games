@@ -53,6 +53,7 @@ export function readPage(get,labels,visitor) {
     for(const child of el.children) read(child,child.tag,child.id,formula || id==='payout' && el.dataset.equation==='yes');
   }
   for(const {id,name,parents} of nodes) {
+    if(!get('coach').hidden && (id==='cues'||parents.includes('cues')))continue;
     if(parents.includes('tools') && !get('tools').open && id!=='toolsTitle')continue;
     if(get('scene').open && id!=='scene' && !parents.includes('scene'))continue;
     if ((id==='returnChart'||parents.includes('returnChart'))&&!get('returnChart').open) continue;

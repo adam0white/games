@@ -171,13 +171,13 @@ console.log('PASS',Object.keys(destinations).length,'notice routes through',rout
   const p=await load(ready);
   p.click('bird');p.click('retake');through(p);
   watch((get,labels)=>{
-    for(const l of [...labels,get('moveCue').textContent])if(/push|undefined/.test(l))seen.push(l);
+    for(const l of [...labels,get('scoreRule').textContent])if(/push|undefined/.test(l))seen.push(l);
   });
   try{await walk(p);}finally{watch(null);}
-  assert.ok(seen.includes(W.bird.economyCue),JSON.stringify([...new Set(seen)]));
+  assert.ok(seen.some(s=>s.includes(W.coachWords.names[1][2])),JSON.stringify([...new Set(seen)]));
   assert.ok(seen.some(t=>/^✓ [12] push/.test(t)) && !seen.some(t=>t.includes('undefined')));
   assert.match(W.bird.pushCount(3),/^− 3 pushes/);
-  assert.ok(p.get('scores').children.some(el=>el.textContent.startsWith(W.bird.pushScore+' ')));
+  assert.ok(p.get('scores').children.some(el=>el.textContent.startsWith(W.coachWords.names[1][2]+' ')));
 }
 console.log('PASS rendered push cue, clean counts, penalty label and matching score part');
 

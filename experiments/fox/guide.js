@@ -4,7 +4,7 @@ export const aids = {
   pay: h=>h.receipts>=3,
   pace: h=>h.shows>=2,
   recovery: h=>h.manual.encore>=1 && h.shows>=2,
-  buyer: h=>h.company.encores>0 && h.company.bands.some(Boolean),
+  buyer: h=>h.company.encores>0 && !!(h.company.tried || h.company.bands.some(Boolean) || h.company.stars>=3),
   trick: h=>h.company.encores>0,
   watch: h=>h.company.tours>=1,
   verdict: h=>h.receipts>=1,

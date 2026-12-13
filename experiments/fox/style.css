@@ -2531,3 +2531,62 @@ main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,
 
 #theatre[data-frame=replay] #travel{position:absolute;inset:auto 6px var(--bottom);width:auto;pointer-events:none}
 #theatre[data-frame=replay] #settings{pointer-events:auto}
+
+/* The navigation owns both rows. Only the middle track scrolls. */
+#theatre:has(#marks:not([hidden])){--ft:92px}
+#travel:has(#marks:not([hidden])){grid-template-rows:44px 46px}
+#marks{display:flex;gap:3px;width:min(100%,460px)}
+#marks button{flex:1;padding:1px;font:600 13px/1.12 var(--face);--base-col:#321625}
+#marks [data-current=yes]{box-shadow:inset 0 -3px var(--gold);--base-col:#523044}
+#house,#middle,#rigs{min-height:0}
+#house{overflow:hidden}
+#middle{scroll-padding-bottom:12px}
+#landing{padding-bottom:12px}
+#landing>:not(#picture){flex:none}
+#liveHelper{white-space:normal;text-wrap:balance}
+#openingRow{flex-wrap:wrap;gap:5px}
+#openingRow>div{flex:1 1 138px}
+#openingRow button{max-width:100%}
+#clearWarning{display:block;color:var(--gold);margin:0 6px 5px;font-size:13px}
+#theatre[data-frame=replay] #payoff{bottom:calc(var(--bottom) + 118px);height:auto;white-space:normal}
+#theatre[data-frame=replay] #endCopy{bottom:calc(var(--bottom) + 65px)}
+#sheet #choices [data-setting=look] button{white-space:nowrap;padding-inline:2px;font-size:13px;letter-spacing:-.025em}
+#venues [data-hold]{width:auto;max-width:100%;white-space:normal;padding:4px}
+@media(max-height:639px){
+  #house[data-page=stage] #income{position:static;padding:1px 4px 3px}
+  #house[data-page=stage] #stock:has(#clearWarning:not([hidden])){display:block}
+  #house[data-page=stage] #stock:has(#clearWarning:not([hidden])) #stockName{display:block}
+  #house[data-page=stage] #propHead{justify-content:end}
+}
+@media(max-width:355px){
+  #bottom button{font-size:12px;letter-spacing:-.035em}
+  #sheet #choices [data-setting=look] button{font-size:12px}
+  #house #income{font-size:12px;line-height:1.25}
+  #house #props button b{white-space:normal}
+}
+
+/* Same prompt hierarchy on every stage, including the kitchen. */
+#coach,#padKey{position:absolute;z-index:5;pointer-events:none;text-align:center;
+  font:500 clamp(12px,3.5vw,16px)/1.16 Arial,sans-serif;color:#fff3cf;background:#321829f7}
+#coach{inset:calc(var(--top) + 47px) 4px auto;padding:3px 5px;border-radius:8px}
+#coach>*{display:block;margin:auto}
+#beatStory{font:italic clamp(12px,3.4vw,15px)/1.12 Georgia,serif;color:#efcdab}
+#actionCue{font-size:clamp(14px,3.7vw,20px);margin:3px 0}
+#scoreRule{color:#a5f1d9}
+#padKey{bottom:1px;left:0;right:0;padding:2px}
+main#theatre #stage[data-scene=play][data-guest=yes] canvas{
+  top:calc(var(--top) + 134px);height:min(var(--picture),calc(100dvh - var(--top) - 140px - min(155px,23dvh)))
+}
+main#theatre:has(#coach:not([hidden])) #cues{visibility:hidden}
+main#theatre:has(#showFlight:not([hidden])) #playStatus{right:112px;flex-direction:row}
+main#theatre:has(#skip[hidden]) #stage[data-scene=play] ~ #showFlight{right:5px}
+main#theatre:has(#skip[hidden]):has(#bank:not([hidden])) #stage[data-scene=play] ~ #showFlight{right:calc(40% + 10px)}
+main#theatre:has(#showFlight:not([hidden])):has(#bank:not([hidden])) #playStatus{visibility:hidden}
+main#theatre #stage[data-mode=learn] ~ #skip{font-size:13px}
+main#theatre #stage[data-mode=learn] ~ #showFlight{font-size:14px}
+#theatre #finger{pointer-events:none}
+#theatre #finger[data-press=yes]{filter:drop-shadow(0 0 3px #ffe291)}
+#theatre #card[data-mode=learn] #verse{display:block;font:16px/1.25 Georgia,serif}
+@media(max-width:600px){
+  #theatre #handle[data-pad]{bottom:4%;height:var(--height)}
+}

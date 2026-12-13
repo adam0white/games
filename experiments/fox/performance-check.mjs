@@ -130,12 +130,11 @@ for(const mark of p.get('marks').children){
   assert.match(word,/[a-z]/i);
   if(mark.dataset.locked==='yes')assert.notEqual(word,W.lock);
 }
-p.click('retake');through(p);
-const inPlay=p.state();
-inPlay.run.company.pulse=BEAT-.15;
-inPlay.run.company.orders.encore={when:'gain',value:1};
-const during=await load(inPlay);
-const n=inPlay.run.company.encores;
+armed.run.company.pulse=BEAT-.15;
+armed.run.company.orders.encore={when:'gain',value:1};
+const during=await load(armed);
+during.click('retake');through(during);
+const n=armed.run.company.encores;
 during.frames(25);
 assert.equal(during.state().run.company.encores,n);
 assert.ok(during.state().run.after.some(m=>m.kind==='encore'));
@@ -208,6 +207,9 @@ console.log('PASS initial and migrated saves, 299 vs 300 ticks, one-tap price an
   const {reviewSaves}=await import('./fixtures.mjs');
   const {trace,ids}=await import('./harness.mjs');
   const sample=(await reviewSaves())['night-unlocked'].save;
+  // This profile isolates the active theatre screens from story interruptions.
+  sample.run.after=sample.run.after.filter(m=>m.kind!=='story');
+  sample.run.chapters=Object.keys(W.chapters);
   const p=await page(414,725,JSON.stringify({...sample,at:Date.now()}),'?perf=1&look=b');
   through(p);p.frame();
   const profile=globalThis.foxPerf;
@@ -242,7 +244,7 @@ console.log('PASS initial and migrated saves, 299 vs 300 ticks, one-tap price an
   const rows=profile.report();
   for(const id of [...pages,...sheets]){
     for(const key of ['interval','simulation','dom','draw','cpu'])
-      assert.ok(rows.some(r=>r.screen===id && r.ms===key && r.n>0 && r.worst>=r.p95 && r.p95>=r.p50));
+      assert.ok(rows.some(r=>r.screen===id && r.ms===key && r.n>0 && r.worst>=r.p95 && r.p95>=r.p50),id+' '+key);
   }
   console.log('PASS eight profile screens, Stage and Parts draw, no steady layout reads');
 }

@@ -434,7 +434,7 @@ for (const [w, height] of sizes)
         const badge = feedbackBox(g, w, h);
         if (badge) {
           assert.ok(badge.x >= badge.span / 2 && badge.x <= w - badge.span / 2);
-          assert.ok(badge.y >= line * h + 25 && badge.y <= h - 25);
+          assert.ok(badge.y-25 >= line*h+4+(w<660?13:16)+11 && badge.y+25 <= h-34);
           assert.ok(Math.abs(badge.y - badge.hand.y) >= 50);
         }
         assert.ok(labels.some(([, word]) => word === captions(g).line));

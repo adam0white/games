@@ -313,8 +313,8 @@ function run(o, copy = false) {
   prepare();
   drawState();
   sample(null);
-  function parts() {
-    return { pieces: round(g.hits / count), continuity: round(rows.reduce((n, r) => n + r.flow, 0) / count) };
+  function parts(required = count) {
+    return { pieces: round(g.hits / required), continuity: round(rows.reduce((n, r) => n + r.flow, 0) / required) };
   }
   function finish(lost = false) {
     g.phase = 'end';
@@ -472,8 +472,11 @@ function run(o, copy = false) {
     }
     advance(p);
   }
-  function result() {
-    const score = parts(),
+  function result({showLength} = {}) {
+    // The theatre closes its show at nine. A voluntary earlier bank
+    // still owes all nine pictures. Standalone runs keep the full 27.
+    const shortened = prod && showLength===9 && g.i<=showLength;
+    const score = parts(shortened ? showLength : count),
       q = quality(score),
       done = g.phase === 'end';
     const band = trick && done && g.hits === count ? (q >= 0.95 ? 3 : q >= 0.83 ? 2 : q >= 0.68 ? 1 : 0) : 0;

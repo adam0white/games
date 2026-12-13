@@ -64,7 +64,7 @@ const early=await page(414,725,undefined,'?look=a',false,false,true);
 for(const key of ['Enter',' '])window.fire('keydown',{key,preventDefault(){}});
 assert.equal(early.get('stage').dataset.scene,'title');
 await early.warm();
-assert.equal(early.get('scene').open,true,'cold Enter and Space use the same pending Start');
+assert.equal(early.get('stage').dataset.guide,'show','cold Enter and Space use the same pending Start');
 await (await import('./scenes.js')).warmArt();
 assert.ok([...loaded].some(s=>/scene-art/.test(s)));
 assert.ok(![...loaded].some(s=>s.endsWith('applause.js')));

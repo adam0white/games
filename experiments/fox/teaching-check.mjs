@@ -43,7 +43,7 @@ export const teaching=[
   ['Timing help','General setting',W.pace,/every part/],
   ['Steadiness','First low Moon score',W.tipsMeters[0],/Smooth hold/],
   ['Release','First low Moon score',W.tipsMeters[1],/Release timing/],
-  ['Stars','First Trick result',W.firstStar,/best.*higher Trick level.*stars/],
+  ['Stars','First Trick result',W.firstStar,/First trick earns 1 star.*Bronze 20.*silver 40.*gold 60/],
   ['Peck timing','Weakest Bird score',W.rhythmTip,/Peck timing.*Lift.*three/],
   ['Prop levels','First upgraded receipt',W.propFactor,/levels.*1/],
   ['Price change','First reset with props',W.priceLine(W.wicks,134,2592),/134 echoes.*2592 echoes/],
@@ -103,10 +103,11 @@ export async function sceneTest(){
   }
   const p=await page(320,568,undefined,'',false,false);
   p.press('begin');p.frame();p.frames(100);
-  assert.ok(p.get('scene').open && p.get('sceneSkip').disabled);
-  const q=await page(320,568,p.leave(),'',false,false);
-  q.frame();assert.equal(q.get('scene').dataset.chapter,'moon');
-  q.frames(181);q.press('sceneSkip');
+  assert.equal(p.get('stage').dataset.guide,'show');
+  // Migrate a save made while the old chapter was on screen.
+  const old=p.state();old.run.chapters=[];old.run.inScene='moon';
+  const q=await page(320,568,JSON.stringify(old),'',false,false);
+  q.press('begin');q.frame();q.frames(181);
   assert.ok(!q.get('scene').open && q.state().run.chapters.includes('moon'));
   // Exercise the actual rod release, signal and renderer at known offsets.
   const {create,sets,bots}=await import('./jobs/bird/rules.js');

@@ -125,7 +125,8 @@ try{
         if(w<43.99||h<43.99)flags.push('target '+name(b)+' '+w+' × '+h);
         if(x<-.5 || x+w>innerWidth+.5)flags.push('outside '+name(b));
         if(b.scrollWidth>b.clientWidth+1 || b.scrollHeight>b.clientHeight+1)flags.push('clipped control '+name(b));
-        if(gold.includes(b) && y>=0 && y+h<=innerHeight && !b.contains(document.elementFromPoint(x+w/2,y+h/2)))
+        const clip=b.closest('#middle,#contents,#rigs,#preferences,#book,#resultBody')?.getBoundingClientRect();
+        if(gold.includes(b) && y>=(clip?.top??0) && y+h<=(clip?.bottom??innerHeight) && !b.contains(document.elementFromPoint(x+w/2,y+h/2)))
           flags.push('covered '+name(b));
       }
       const walker=document.createTreeWalker(scope,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
@@ -165,11 +166,24 @@ try{
           const film=$('#film'),helper=$('#liveHelper'), min=innerHeight<640?190:280;
           if(box(film)[3]<min || box($('#film canvas')??film)[3]<min)flags.push('short picture '+box(film)[3]);
           if(seen(helper) && (box(helper)[1]<box(film)[1]+box(film)[3] || helper.scrollWidth>helper.clientWidth+1))flags.push('helper line');
+          // Short viewports scroll inside the theatre. Check actual hit
+          // targets after scrolling each control fully into view, then restore.
+          const middle=$('#middle'), travel=$('#travel').getBoundingClientRect();
+          const panel=middle.getBoundingClientRect(), top=middle.scrollTop;
+          if(panel.bottom>travel.top+.5)flags.push('panel under navigation');
+          for(const el of [...middle.querySelectorAll('#seats,#openingRow,#open,#playNext,#moonTale,#climb')].filter(seen)){
+            el.scrollIntoView({block:'center',behavior:'instant'});
+            const r=el.getBoundingClientRect();
+            if(r.top<panel.top-.5 || r.bottom>panel.bottom+.5)flags.push('unreachable '+name(el));
+            if(el.matches('button:enabled') && !el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))
+              flags.push('covered after scroll '+name(el));
+          }
+          middle.scrollTop=top;
           if(innerHeight<640 && seen($('#stock'))){
             let end=film.getBoundingClientRect().bottom;
             for(const el of [helper,$('#props'),$('#climb'),$('#actions')].filter(seen)){
               const r=el.getBoundingClientRect();
-              if(r.top<end-.5 || r.bottom>$('#travel').getBoundingClientRect().top+.5)
+              if(r.top<end-.5 || r.bottom>panel.top+middle.scrollHeight-middle.scrollTop+1)
                 flags.push('Stage order or overlap '+name(el));
               end=r.bottom;
             }
@@ -270,10 +284,8 @@ try{
     await capture(width+'-title');
   }
   await tap('#begin');
-  await page.waitForSelector('#scene[open]');
-  await page.waitForTimeout(2100);
-  if(await visible('#sceneSkip'))throw Error('Skip appears before three seconds');
-  await dismiss();
+  await page.waitForSelector('#coach:not([hidden])');
+  await capture('opening-lesson');
   await page.waitForSelector('#stage[data-scene=play]');
   for(const [width,height] of [[414,725],[320,568],[390,844],[1222,883],[1280,720]]){
     await page.setViewportSize({width,height});
@@ -293,8 +305,18 @@ try{
         if(await screen()!==id)throw Error('Cannot reach '+id);
       }
       await go('stage');
-      const marks=await page.locator('#marks span').allTextContents();
+      const marks=await page.locator('#marks button:visible').allTextContents();
       const names=['stage','parts','school','manager'].slice(0,marks.filter(Boolean).length);
+      if(names.length===4){
+        for(const i of [1,2,3,0]){
+          await press('#marks button:nth-child('+(i+1)+')');
+          if(await screen()!==names[i])throw Error(prefix+'mark '+names[i]);
+        }
+        await press('#following');
+        if(await screen()!=='parts')throw Error(prefix+'next arrow');
+        await press('#previous');
+        if(await screen()!=='stage')throw Error(prefix+'back arrow');
+      }
       geometry=null;
       for(const name of names){
         await go(name);visited.add(name);

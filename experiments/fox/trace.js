@@ -29,9 +29,11 @@ export function graph(canvas,take,set,samples=[]){
   }
   c.font='bold 27px system-ui';c.fillStyle='#fff2ce';c.textAlign='left';
   c.fillText(take?W.ringTrace:W.handTrace,16,201,w*.54);
+  const when=take && (!take.score ? take.verdict==='early'?W.earlyHint:W.coachWords.noRings:
+    W.timing(Math.round(Math.abs(take.lift)/6)/10,take.lift>0));
   if(take){
     c.textAlign='right';
-    c.fillText(W.timing(Math.round(Math.abs(take.lift)/6)/10,take.lift>0),w-16,201,w*.40);
+    c.fillText(when,w-16,201,w*.40);
   }
-  canvas.setAttribute('aria-label',take?W.ringTrace+' · '+W.timing(Math.round(Math.abs(take.lift)/6)/10,take.lift>0):W.handTrace);
+  canvas.setAttribute('aria-label',take?W.ringTrace+' · '+when:W.handTrace);
 }

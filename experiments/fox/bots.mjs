@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {runSet} from './sets.js';
 import { learn as teach } from './take.js';
 import { performances } from './week-hands.mjs';
-import { invitations, create, step, offline, awayLimit, act, view, enrol, telling, liveUnit } from './sim.js';
+import { trickBand, invitations, create, step, offline, awayLimit, act, view, enrol, telling, liveUnit } from './sim.js';
 import { checkJob } from './contract.mjs';
 import { companySize, roster } from './test-roster.mjs';
 import { report as novice, openingRuns,criticRun } from './newcomer.mjs';
@@ -55,6 +55,9 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
   const [visits, length, q] = policy.schedule ?? lineup[name];
   const route = policy.route ?? 'stock', allows = item => !policy.controls || policy.controls.includes(item);
   let lessons=0;
+  // Keep the comparison route's Light → Screen → Seats order. The grouped
+  // switch buys all three now. Resume each at its old decision point.
+  const grouped=gear.every(allows) && !policy.props;
   const threshold = target => route==='late' ? (target==='tour'?3:target==='encore'?2:1) : 1;
   const s = create(seed),
     first = {},
@@ -105,8 +108,14 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       return doIt({type:'buy',item:'wicks'});
     }
     // Equip the first helper before buying other licenses.
-    if (allows('wicks') && s.stars >= v.licenses.wicks && !s.auto.wicks) {
+    if (allows('wicks') && s.stars >= (policy.props||grouped?v.licenses.props:v.licenses.wicks) && !s.auto.wicks &&
+        (!grouped || s.bands.some(Boolean))) {
       mark('auto');
+      if(grouped){
+        doIt({type:'props'});
+        for(const item of gear.slice(1))doIt({type:'buyer',item,enabled:false});
+        return 'license';
+      }
       return doIt(policy.props ? {type:'props'} : { type: 'license', item: 'wicks' });
     }
     for (const type of ['school', 'tour', 'encore']) {
@@ -136,6 +145,11 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     }
     if (!policy.worth && s.tours && s.completed >= 3) {
       for (const item of ['encore', 'tour', 'cloth', 'seats']) {
+        // The repeat-trick route saves for both orders before staffing more props.
+        if(grouped && s.paused[item] && (route!=='grinder' || s.auto.tour && s.stars>=v.licenses[item])){
+          doIt({type:'buyer',item,enabled:true});
+          return 'license';
+        }
         if (!allows(item) || s.auto[item] || s.stars < v.licenses[item]) continue;
         doIt({ type: 'license', item });
         if (!gear.includes(item)) {
@@ -159,7 +173,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     }
     if (s.job >= 8 && s.echoes >= v.nextVariation) return doIt({ type: 'variation' });
     for (const item of gear)
-      if (!s.auto[item] && v.shop[item].max) {
+      if ((!s.auto[item] || s.paused[item]) && v.shop[item].max) {
         if (item === 'wicks') mark('wick');
         return doIt({ type: 'buy', item, count: 'max' });
       }
@@ -238,8 +252,10 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
               action='teach';
             } else if (trick) {
               attempts.add(trick);
+              if(!s.tried)doIt({type:'attempt',job:trick});
               const result = real(trick)?.trick;
-              if (!grind && (!result || result.band)) doIt({ trick, band: result?.band ?? 2 });
+              const band=trickBand(Math.round((result?.score??q)*100));
+              if (!grind && band) doIt({ trick, band });
               if (result?.passed) doIt({ type: 'performance', mode: 'trick', job: trick,
                 seconds: result.seconds, quality: result.score });
               if (!grind && trick <= 3)
@@ -574,6 +590,7 @@ async function report() {
   row(score>30,'screenshot-loop · 2.5 s',score+' · causes named');
   await import('./shop-check.mjs');
   await import('./cue-check.mjs');
+  await (await import('./lesson-bots.mjs')).lessonBots();
   await openingRuns();
   await criticRun();
   await (await import('./house-budget.mjs')).houseBudget(run);

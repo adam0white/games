@@ -200,7 +200,15 @@
       "“Fly home with the moon. Pip, hold the thread.”",
       "“Slide her jaw under the falling moon.”",
       "“Lower it gently. Something inside is moving.”",
-      "“Tuck it behind her teeth. Moss, hold her jaw.”"
+      "“Tuck it behind her teeth. Moss, hold her jaw.”",
+      "Hold and slide toward the ring. The bird swings behind you.",
+      "Lift now.",
+      "Slide back a little to slow the swing.",
+      "Keep holding. Lift on three, then press again.",
+      "Lift now. Press again to steer.",
+      "Hold the bar. Slide it to the diamond.",
+      "Keep pressing. Slide down gently as it falls.",
+      "Hold still. Wait for the ring to fill."
     ],
     "line": [
       "Watch Nan",
@@ -259,7 +267,9 @@
       "− # pushes",
       "← Gust",
       "High · Left · Light",
-      "High · Right · Light"
+      "High · Right · Light",
+      "Low · Right · Medium",
+      "Low · Left · Heavy"
     ],
     "wallet@": [
       "Echoes #",
@@ -367,7 +377,78 @@
       "+#K echoes"
     ],
     "leftCount": [
-      "# left"
+      "# left",
+      "# rings left",
+      "# knocks left",
+      "# moves left"
+    ],
+    "actionCue": [
+      "Keep holding for about # seconds. Slide with the ring.",
+      "Press and hold. Slide to keep the moon in the ring.",
+      "Slide left",
+      "Slide right",
+      "Hold through three knocks. Lift on three.",
+      "Knock # · Keep pressing",
+      "Knock # · Get ready",
+      "Knock # · Now. Let go.",
+      "Hold the hand below the moon.",
+      "Keep the moon in the ring.",
+      "Let go on the third knock.",
+      "Follow the rings.",
+      "Press the hand to start.",
+      "Follow the ring.",
+      "Caught!",
+      "Caught. You drifted out of the ring.",
+      "Hold and slide toward the ring. The bird swings behind you.",
+      "Lift now.",
+      "Slide back a little to slow the swing.",
+      "Keep holding. Lift on three, then press again.",
+      "Lift now. Press again to steer.",
+      "Follow the ring. Arrive still.",
+      "Lift to stop and keep your echoes",
+      "One more ring: +# echoes, risk losing some",
+      "Hold the bar. Slide it to the diamond.",
+      "Keep pressing. Slide down gently as it falls.",
+      "Hold still. Wait for the ring to fill."
+    ],
+    "scoreRule": [
+      "Score: Stay in ring · Lift on three",
+      "Score: Aim · Stay inside · Smooth moves",
+      "Score: Land inside · Peck on three · Few pushes",
+      "Score: Soft catch · Jaw position · Lift on time"
+    ],
+    "showFlight": [
+      "Show me"
+    ],
+    "beatStory": [
+      "Watch · “Land the bird on the perch ring.”",
+      "Together · “Land the bird on the perch ring.”",
+      "Your turn · “Land the bird on the perch ring.”",
+      "Watch · “Lift on three. Steal the thread before it snaps.”",
+      "Together · “Lift on three. Steal the thread before it snaps.”",
+      "Your turn · “Lift on three. Steal the thread before it snaps.”",
+      "Watch · “Fly home with the moon. Pip, hold the thread.”",
+      "Together · “Fly home with the moon. Pip, hold the thread.”",
+      "Your turn · “Fly home with the moon. Pip, hold the thread.”",
+      "“Land the bird on the perch ring.”",
+      "“Fly home with the moon. Pip, hold the thread.”",
+      "“Lift on three. Steal the thread before it snaps.”",
+      "Watch · “Slide her jaw under the falling moon.”",
+      "Together · “Slide her jaw under the falling moon.”",
+      "Your turn · “Slide her jaw under the falling moon.”",
+      "Watch · “Lower it gently. Something inside is moving.”",
+      "Together · “Lower it gently. Something inside is moving.”",
+      "Your turn · “Lower it gently. Something inside is moving.”",
+      "Watch · “Tuck it behind her teeth. Moss, hold her jaw.”",
+      "Together · “Tuck it behind her teeth. Moss, hold her jaw.”",
+      "Your turn · “Tuck it behind her teeth. Moss, hold her jaw.”",
+      "“Slide her jaw under the falling moon.”",
+      "“Lower it gently. Something inside is moving.”",
+      "“Tuck it behind her teeth. Moss, hold her jaw.”"
+    ],
+    "padKey": [
+      "Slide the bar · Gust pushes · Late means lift sooner",
+      "Bar = your hand · Diamond = aim here"
     ]
   },
   "result": {
@@ -383,7 +464,8 @@
       "Lesson complete",
       "Keep practising",
       "No star this time",
-      "Trick level #"
+      "Trick level #",
+      "Gold"
     ],
     "verdict": [
       "# of #",
@@ -408,7 +490,9 @@
       "Tell it again",
       "‹ Theatre",
       "Practice up to #",
-      "Watch the show"
+      "Watch the show",
+      "Watch your helper",
+      "Practice"
     ],
     "settings@": [
       "Settings"
@@ -434,7 +518,8 @@
       "# listeners",
       "Drift from the ring",
       "On knock #",
-      "Your movement"
+      "Your movement",
+      "Ring drift"
     ],
     "wallet@": [
       "Echoes #",
@@ -474,7 +559,14 @@
       "Fewer pushes #",
       "Softness #",
       "Placement #",
-      "Jaw timing #"
+      "Jaw timing #",
+      "Stay in ring #",
+      "Lift on three #",
+      "Aim #",
+      "Stay inside #",
+      "Land inside #",
+      "Peck on three #",
+      "Few pushes #"
     ],
     "joined": [
       "Listener Kitten Boots joined · → # listeners",
@@ -514,7 +606,8 @@
       "Practice up to #",
       "Repeat the lesson",
       "Repeat the trick",
-      "Show · about #K"
+      "Show · about #K",
+      "SHOW"
     ],
     "retry@": [
       "Tell it again · Try for more",
@@ -537,7 +630,11 @@
       "The paper stirs.",
       "Tiny scratches follow the knock.",
       "A loose end pokes through.",
-      "The thread trails through the window."
+      "The thread trails through the window.",
+      "The paper stirs under your fingers.",
+      "Pip, the baker’s boy will learn the Bird from you.",
+      "A thread dangles from the bird’s beak.",
+      "Moss, a new student will learn the Bite from you."
     ],
     "receipt": [
       "Helper Nell earned # echoes during play. Already counted.",
@@ -594,7 +691,8 @@
     ],
     "trace@": [
       "Drift from the ring · On knock #",
-      "Your movement"
+      "Your movement",
+      "Ring drift · On knock #"
     ],
     "span@": [
       "Smooth hold",
@@ -607,7 +705,14 @@
       "Fewer pushes",
       "Softness",
       "Placement",
-      "Jaw timing"
+      "Jaw timing",
+      "Stay in ring",
+      "Lift on three",
+      "Aim",
+      "Stay inside",
+      "Land inside",
+      "Peck on three",
+      "Few pushes"
     ],
     "high": [
       "Best #"
@@ -688,7 +793,8 @@
       "Helper Nell hears a fourth knock. She waits through the pause you left.",
       "Your hand is the pale moon.",
       "Helper Nell tells the tale while you are here.",
-      "Helper Pip holds the thread. The moon follows. Make room for the fox."
+      "Helper Pip holds the thread. The moon follows. Make room for the fox.",
+      "Nell hears the moon answer your third knock. She waits through the pause you left."
     ],
     "settings@": [
       "Settings"
@@ -814,13 +920,19 @@
       "Tour ready",
       "Bite Show: # of # · then the School opens",
       "Bite Show · #/#",
-      "Visit Bird ›"
+      "Visit Bird ›",
+      "Buy Auto for props in Stars ›",
+      "Visit Bird · a visit could add +#% ›",
+      "Visit Bite · lesson due ›"
     ],
     "liveHelper": [
       "Helper Nell tells Moon · +# a second · #% learned",
       "Helper Pip tells Bird · +# a second · #% learned",
       "Nell · #% of your example · +# a second",
-      "Pip · #% of your example · +# a second"
+      "Pip · #% of your example · +# a second",
+      "Nell · copies #% of your skill · +# a second",
+      "Pip needs a complete telling",
+      "Pip · copies #% of your skill · +# a second"
     ],
     "nell": [
       "Helper: Nell",
@@ -840,7 +952,9 @@
     "playNext@": [
       "Show the Moon · about # · Full tale",
       "Show the Bird · about # · Full tale",
-      "Show the Moon · about #K · Full tale"
+      "Show the Moon · about #K · Full tale",
+      "SHOW · pays about # at your usual score (#)",
+      "SHOW · pays about #K at your usual score (#)"
     ],
     "wicks@": [
       "Light level # costs # echoes. Per hundred echoes, helpers gain # and you gain #.",
@@ -995,7 +1109,8 @@
       "Helper Nell saves #%",
       "pays # → #",
       "pays # → #K",
-      "pays #K → #K"
+      "pays #K → #K",
+      "Finish Bite"
     ],
     "sale": [
       "Tap buys one. Hold previews.",
@@ -1083,11 +1198,16 @@
       "Follow the bird with the fox.",
       "School trains helpers for your props.",
       "Buy Light ×#, Screen ×#, Seats ×#",
-      "Time to pass your old rate · by playing about # min · by waiting about # min"
+      "Time to pass your old rate · by playing about # min · by waiting about # min",
+      "Three knocks bring twelve noses to the glass.",
+      "First Bow · +# stars",
+      "The last house sends a map. Across the water a hall stands empty."
     ],
     "h3": [
       "+# Applause",
-      "+# Booking · pays # times as much"
+      "+# Booking · pays # times as much",
+      "Applause # → #. Tellings ×# after rebuilding. Props start again.",
+      "Bookings # → #. Bookings pay ×#. Rebuild props and applause."
     ],
     "closeChart": [
       "Close"
@@ -1132,6 +1252,22 @@
       "Undo · Light",
       "Undo · Screen",
       "Undo · Seats"
+    ],
+    "sceneLine": [
+      "Three knocks bring twelve noses to the glass."
+    ],
+    "clearWarning": [
+      "a Bow will clear these"
+    ],
+    "income": [
+      "Moon # a second · Applause pays ×#",
+      "Moon # + parts # = # a second · Applause pays ×#",
+      "Moon # + parts # = # a second · Applause pays ×# · Bookings pay ×#"
+    ],
+    "button": [
+      "Stage",
+      "Parts",
+      "Lamp Finish Bite"
     ]
   },
   "backstage": {
@@ -1936,6 +2072,37 @@
     ],
     "drawing": [
       "High · Left · Medium"
+    ]
+  },
+  "stars": {
+    "trickTitle": [
+      "Tricks · Bronze # · Silver # · Gold #. Each pays # / # / # stars once. First try +#."
+    ],
+    "strong": [
+      "Auto for props"
+    ],
+    "button@": [
+      "Buy Auto for props · # stars"
+    ],
+    "span": [
+      "★★★"
+    ]
+  },
+  "curtain": {
+    "tour": [
+      "Tour · Bow first · needs #K echoes Also leave applause for bookings. Bookings multiply earnings."
+    ],
+    "strong": [
+      "Tour · Bow first · needs #K echoes"
+    ],
+    "ruling": [
+      "Bow first · needs #K echoes"
+    ],
+    "loft": [
+      "Hold for Narrow loft"
+    ],
+    "square": [
+      "Hold for Windy square"
     ]
   }
 }
