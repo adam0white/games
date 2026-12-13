@@ -77,13 +77,14 @@ export function schedule(){
     on(playing && d.job==='lamp','lamp','lamp');
     if(result && text('joined') && text('joined')!==W.meetNell){
       const line=text('joined');
-      const guest=people.find(name=>line===W.joined([name]) || line===W.lessonFan(name));
-      assert.ok(guest,'one named listener at a time: '+line);
-      if(!met.has(guest)){
+      const intro=line.replace(/(?: · )?→ \d+ listeners$/,'');
+      const guest=people.find(name=>intro===W.joined([name]) || intro===W.lessonFan(name));
+      assert.ok(!intro || intro===W.meetNell || guest,'one named listener at a time: '+line);
+      if(guest && !met.has(guest)){
         met.add(guest);row.guests.push(guest);
       }
     }
-    const goal=text('resultGoal') || ((text('go')===W.passRod || d.mode==='learn' && W.acts.includes(text('go'))) && text('go')) ||
+    const goal=text('resultGoal') || ((text('go')===W.passRod || d.mode==='learn' && text('go').startsWith(W.glossary.practice)) && text('go')) ||
       (text('nextAction')===W.seeBow && text('nextAction'));
     if(result && goal){
       row.aims.add('result');row.targets.add(goal);

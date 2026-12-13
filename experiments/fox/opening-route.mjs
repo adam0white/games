@@ -9,7 +9,7 @@ export function opening(bulk=false,scores=[80,80,80,80,80]){
   for(let n=1;elapsed<600;n++){
     const before=s.personal??0;
     let receipt;
-    const audience=s.listeners??2,props=(n<=5?2:1)+Object.values(s.gear).reduce((a,b)=>a+b,0);
+    const audience=s.listeners??2,props=1+Object.values(s.gear).reduce((a,b)=>a+b,0);
     if(n<=5){
       elapsed+=n===1?24:21;
       receipt=telling(s,scores[n-1]/100);

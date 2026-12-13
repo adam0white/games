@@ -1,3 +1,178 @@
+# The Fox Ate the Moon · 0.23.0 · 2026-12-12
+
+| Mode | Button icon | Purpose |
+| --- | --- | --- |
+| Practice | Pencil and arrow | Record an example for a helper. |
+| Show | Curtains and star | Earn for banked work. |
+
+## Opening buttons · 0.23.0 correction
+
+The coordinator reported three regressions at 414×725 on an empty save. GPT-6 made the edits. A second GPT-6 reader traced the buttons and tests without editing. Adam judges the play. The coordinator checks browser rendering and release.
+
+- Restore “Tell the moon tale” and “Tell it again” from `7b2c81b4ef0e:experiments/fox/text.js`. Use the existing opening state in `main.js` until Nell learns. A score, a purchase, a reload or reaching telling five cannot introduce modes. The receipt still shows actual pay.
+- Keep one retry. Before Nell can learn, the main button retries. When she asks, the main button hands her the rod and the other button retries. “Slower knocks” changes the saved pace, hides itself and leaves the card open. The next telling confirms the slower pace if it still applies. The newcomer bot counts the result once.
+- Put the requested explanation on Nell’s existing `copy` sheet. Quick misses can put that handoff inside the usual minute between sheets. Show it even then. The existing unlock record prevents another introduction. Use the two mode icons and estimates when the theatre opens. The Show button now uses the same icon code as Practice. The old split-row CSS hid its icon.
+- Keep the 45-word limit. Restoring the retry label raised the fifth result from 45 to 46 words. Both 16-minute `disclosure.mjs` runs failed. Shorten the hint to “Nell copies telling 1.” or “Nell copies this telling.” Both routes then passed. The first result has 12 words and six elements.
+- Check visible button labels within each result card. Collapse whitespace and preserve numbers. `audit-check.mjs` rejects two visible “Practice ~2” buttons and accepts a hidden duplicate. The separate activity check still rejects one label used for different modes. The Node audit inspected 79,202 frames.
+
+`opening-check.mjs` failed on the old title icon before the fix. It now starts with empty storage at 414×725. Two completed tellings and three early releases put Slower knocks, Tell it again and Show Nell together. The test chooses slower knocks, retries, hands over the rod and checks both theatre buttons, accessible names and icon assignments. For a two-echo quote, a separate Node probe followed the first gust of tellings 3–5 until 32 ticks after its peak, then dragged to x=412 through the third knock. All three scored 5. The fifth card still offered just one retry. A keyboard and reload probe covered all five requested sizes. Node cannot establish glyph fit, touch feel or sound.
+
+On Node 26.12.0 the corrected `check.mjs` passed 26 rule checks and the page, audio and career regressions. Both `check.mjs` and `bots.mjs` completed both 120-minute walks. The bot run finished at 390×844 with zero FAIL rows. The nine standalone contracts passed. The careful bot passed 18 of 18 mode and part combinations. The three negative controls passed none in 54 attempts. The headers still match `experiments/intern/_headers`.
+
+## Pay and names
+
+Adam chose the direction. The coordinator owns Git, the catalogue, browser checks, CI and deployment. GPT-6 changed Fox only. A second GPT-6 reader traced the old rules without editing. This round covers pay, names, and the receipts and tests they require. The screen pass stays separate.
+
+### What a press did in 0.22.0
+
+- The short recording captured one performance, saved a usable example and let the helper learn or the player choose it. Every part paid the kitchen formula. See 0.22.0 `main.js:3837` and `sim.js:163–169,767`.
+- The full production accumulated work, rehearsal points and streaks. The game locked the price of a second on entry. A good passage could also improve the stored performance. Record a telling started the short recording. Faster rings both switched difficulty and launched a production. See 0.22.0 `main.js:4060–4066`.
+- A new part's lesson showed the action. The old Bird lesson could award attempt pay for hits or a consolation echo on failure, unlike the other lessons. See 0.22.0 `main.js:3853–3856`. The opening Moon pictures are scored recordings.
+
+### Decisions for 0.23.0
+
+1. A zero pays zero. Otherwise Grade is the lesser of 10 and 1 plus the score divided by ten rounded down. The ten marks, next score and receipt share the grade thresholds. Pay equals Grade × listeners × Props. Props starts at 1 and increases by one per level. Show it separately after the first purchase. A 40 then a 44 on a fresh run pays 10 then 10. An 89 then a 36 pays 18 then 8.
+2. Start with two listeners. The third paid picture or a later one can bring the first guest at 30. From three listeners a 30 brings two more. From five listeners scores of 65 and 90 each add one more. Stop at eight, or nine at 90. Never remove a listener for a lower score. Announce the new total on the closing card. Use it only on the next performance. The arrow gives the next count even when one named guest is shown. A miss cannot advance the paid count.
+3. Credit once before drawing. Set the complete accessible label immediately. Light one mark every two ticks. Finish on the first frame at or after 780 ms if frames fall behind. Reduced motion and a reloaded paid card show the total immediately. Carry fractions across the same whole-echo boundary as the wallet. Name Nell when she works alone and Helpers for the company. Show the short earned line and include “while you played” in its accessible label. Keep precise wallet amounts accessible even when the visual counter abbreviates them.
+4. Practice keeps the recording and assignment rules. Show actual credited helper skill out of 100 and the company's echoes a second at start and finish. A better recording awaiting assignment gives no invented gain. Opening pictures come before the helper. Once hired, pay the larger of the telling price and concurrent helper earnings times (0.5 + score / 100), rounded up. Exclude time before gripping the Moon from the match, while keeping those earnings in the wallet. Complete Moon pictures use the same payment criterion before and after hiring. A scored picture can earn without displacing the current recording. An incomplete Bird flight with positive score still has its old one-echo consolation. No lesson or zero-score consolation. A lesson states the rule once per part and offers Repeat the lesson.
+5. Keep the theatre's two paid buttons fixed on Moon. The third slot is only for a lesson. Use Parts to choose Practice or Show for any played part. “Record a telling” is now the Practice action. Faster rings changes the existing setting and stays in Parts. On a result it opens that setting. The short correction drill remains separate. Estimates use ~, the player's recent Practice score and duration or the best score and a measured duration. With neither score use 65. Show estimates use up to three recent work samples or the existing per-part estimate. Opening retries have no estimate. Buying changes only the next quote.
+6. Keep the exact equation when it sets pay. Use a single line for later Practice and the paid total when the match is larger. Skip the quick-buy promise on helper Practice because a prop can leave matched pay unchanged. Keep the existing word and control limits. Keep the stage-seven milestone beside the new rate. Give each part one score record in `best.take`. Fold saved ring and recording scores into it on reload. Keep points for rehearsal accounting. A 0.22.0 paid card retains its original payment. No save key or settings change.
+7. Show the applause gain and the rates now, immediately after the bow and with the props rebuilt. Combine rows with the same displayed rate. Keep the loss and recovery preview. Remove the repeated bars and applause multiplier from the bow result.
+8. Keep first applause at 3,000. Move the first double applause from 8,520 to 8,400 so the Late bow route clears it after the smaller opening. With the old threshold the route missed it at 8,503. Limit the reach factor after repeated bows before the first Tour to 0.40. The Critic hand at 0.45 reached Tour and School at 18:41 and 23:28. At 0.42 it reached them at 18:40 and 23:30. Both 0.40 and 0.38 gave 20:12 and 26:27. Use the smaller adjustment. Neither change alters the first Show multiplier after one bow.
+9. Keep the 60-second demonstration test in active game ticks. Read the page's existing `data-taught-at` timestamp. A synthetic observer sampled presentations 3,599 frames apart while the game's clock spaced them 3,600 ticks apart. Keep the elapsed-time requirement and independent controls and word counts.
+
+### Bird receipts
+
+The rise is intentional. See 0.22.0 `sim.js:174,651,738–757,845–854`. A Show adds a listener to the next house when accumulated banked work reaches six, up to twelve. The first bow floors reach at 0.84. The multiplier grows from 0.84 to 2.12 as the house fills, a factor of 2.52. The locked live unit also changes as students learn every six seconds. Rehearsal level increases the value of work. The score alone cannot recover the original six amounts. The reported 2,577 to 8,127 rise is a factor of 3.15. The original save, duration, work and streak are unavailable.
+
+`node skill-check.mjs` fixes both recorded skills at 92, one bow, 56 seconds, 18 work and a streak of one. No purchases. These are independent observations from the simulation, rounded to the nearest echo. The card uses actual whole wallet increments.
+
+| Show | Listeners | Reach | Rehearsal level | Echoes |
+| --- | --- | --- | --- | --- |
+| 1 | 8 | 0.84 | 0 | 594 |
+| 2 | 9 | 0.84 | 3 | 1,055 |
+| 3 | 10 | 1.25 | 3 | 1,730 |
+| 4 | 11 | 1.66 | 4 | 2,510 |
+| 5 | 12 | 2.12 | 4 | 3,377 |
+| 6 | 12 | 2.12 | 4 | 3,510 |
+
+### Pace before and after
+
+The direct measurements used `run('c',28,0,false,173,false,true,undefined,{scoredOpening:true,route,schedule:[3,10,q],stop:true})` in `bots.mjs`. The six strategy rows use 80. Newcomer uses 73. The three fixed-score rows use the stock route. Minutes count active play. Five means the first five payments with no purchases. Shop means buying one cheapest available prop after each payment in `opening-route.mjs`. The latter two columns are income, before spending. The 5% limit applies to timing, separately from the opening income ceiling.
+
+**0.22.0 measured before edits**
+
+| Route | Bow | Tour | School | End | Day | Five | Shop |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Active | 7 | 16 | 22.5 | 354 | 12 | 230 | 535 |
+| Teacher | 7 | 17.5 | 30 | 354 | 12 | 230 | 535 |
+| Buyer | 7 | 16 | 22.5 | 353 | 12 | 230 | 535 |
+| Early bow | 7 | 16 | 22.5 | 379 | 13 | 230 | 535 |
+| Late bow | 8.5 | 20 | 30 | 340.5 | 12 | 230 | 535 |
+| Grinder | 7 | 20 | 24 | 407.5 | 14 | 230 | 535 |
+| Newcomer | 7 | 16 | 22.5 | 364.5 | 13 | 184 | 428 |
+| 45 | 9 | 18 | 26.5 | 481 | 17 | 120 | 270 |
+| 65 | 7.5 | 16.5 | 27.5 | 374.5 | 13 | 184 | 428 |
+| 90 | 5.5 | 12.5 | 25 | 298 | 10 | 230 | 535 |
+
+**0.23.0 measured after edits**
+
+| Route | Bow | Tour | School | End | Day | Five | Shop |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Active | 7 | 16 | 22.5 | 354 | 12 | 126 | 441 |
+| Teacher | 7 | 17.5 | 30 | 354 | 12 | 126 | 441 |
+| Buyer | 7 | 16 | 22.5 | 353 | 12 | 126 | 441 |
+| Early bow | 7 | 16 | 22.5 | 379 | 13 | 126 | 441 |
+| Late bow | 8.5 | 20 | 30 | 348.5 | 12 | 126 | 441 |
+| Grinder | 7 | 19.5 | 23.5 | 398.5 | 14 | 126 | 441 |
+| Newcomer | 7 | 16 | 22.5 | 371.5 | 13 | 112 | 392 |
+| 45 | 9 | 18 | 26.5 | 481 | 17 | 70 | 245 |
+| 65 | 7.5 | 16.5 | 27.5 | 374.5 | 13 | 98 | 343 |
+| 90 | 5.5 | 12.5 | 25 | 298 | 10 | 140 | 490 |
+
+The largest timing change was Grinder's Tour, down 2.5%. `node pace.mjs --check` compares against the seven measured 0.22.0 rows and checks the three fixed scores. Its separate historical table still uses the older 0.16.0 comparison.
+
+### Verification
+
+`node opening-check.mjs` plays six openings with each of two pointer profiles and six paid Practices with Nell. One whole-echo example starts at 125, adds 384 in receipts and 95 from Nell, and ends at 604. `node skill-check.mjs` checks every score against eleven audience sizes and four prop configurations, adjacent scores across listener changes, Bird's two floors, and the Show sequence above. `node audit-check.mjs` enumerates start modes, rejects an injected duplicate and audits a simulated page. `node contract.mjs <job>` checks both modes for each part. Still, repeated motion and primary-only input failed all 54 attempts to pass. These are Node tests. The coordinator checks the actual browser, audio, elapsed display time, phone wrapping and delivery.
+
+The 414×725 Node walkthrough in `node revision-check.mjs receipts` replays Bird's lesson twice. Both receipts credit zero. Only the first explains why. A 96 Practice raises Pip from 0 to 29, takes the company from 2.9 to 3.7 echoes a second and pays 325 alongside Nell's 222. The two Show estimates agree at 1,097. Six Shows at 93–94 then pay 976, 1,107, 1,791, 2,506, 3,349 and 3,464. Best stays 96. Round the Parts tile and button identically. Attribute the concurrent income to whoever was working before a new helper joined. The Show icon identifies the activity only. Showing a helper the example is a handoff.
+
+| Bot | Practice passes | Show passes | Expected outcome |
+| --- | --- | --- | --- |
+| Still | 0/9 | 0/9 | Rejected |
+| Repeat gesture | 0/9 | 0/9 | Rejected |
+| Primary every second | 0/9 | 0/9 | Rejected |
+| Careful | 9/9 | 9/9 | Completes the work |
+
+The campaign's primary-button probe starts with one recording. It reaches job two with one signed part and cannot finish. The Newcomer, Touch, Strong and Critic input profiles have separate clocks from the stock simulation.
+
+During implementation, checks stopped in shop-check, newcomer, house-budget, schedule via disclosure, audit-check, glossary-check, sheets-check, career-check, host-check, polish-check and unlock-check. They exposed changes to prices, action routes and labels, the card budget, milestone timing and the distinction between existing and newly hired helpers. For example, the earlier bots run expected Helpers where only Nell had worked. The earlier full check expected the first-play hint on a migrated Best of 96. Changes to the page, pace or expectations preceded the later runs. No failure cleared on a known unchanged rerun.
+
+On Node 26.12.0 the final check.mjs exited 0 with 26 rule checks and both 120-minute walks. The final bots.mjs log finished its 390×844 visit with zero FAIL rows and both 120-minute walks complete. The nine separate contracts and pace.mjs --check exited 0. No browser or repository suite ran in this sandbox.
+
+### File guide for the coordinator
+
+| File | Change |
+| --- | --- |
+| sim.js | Grades, listeners, Practice floor, Show multiplier, pace and version compatibility |
+| main.js | Payment and attribution, one best, controls, helper progress, price estimates and bow summary |
+| receipt.js | Names, start modes, duration estimates and ten grade marks |
+| balances.js | Accessible wallet totals and three bow rates |
+| icons.js | Separate Practice and Show symbols |
+| text.js | Mode, payment, rate, audience and recovery labels |
+| style.css | Ten marks and the helper progress bar |
+| labels.json | Observed labels including the earlier Tour and Bite screens |
+| audit-check.mjs | Mode collisions and observed labels |
+| career-check.mjs | Migration and the stage-seven milestone |
+| check.mjs | Restored version |
+| comfort-check.mjs | Faster rings toggles without starting play |
+| disclosure.mjs | Ten-grade receipt recognition |
+| glossary-check.mjs | Icons, grade, examples and product |
+| harness.mjs | Use Parts for a non-Moon Show |
+| host-check.mjs | Version and Moon Practice estimate |
+| legibility-check.mjs | Rebuilt rate wording |
+| light-check.mjs | Title version |
+| newcomer.mjs | Compare actual earnings, new actions, labels and presentation timestamps |
+| opening-check.mjs | Exact cards, count, reload, shopping and wallet identities |
+| opening-route.mjs | One base prop unit |
+| pace.mjs | 0.22.0 comparison and fixed-score gates |
+| polish-check.mjs | First Light now doubles basic telling pay |
+| response-check.mjs | Both theatre actions and routes through Parts |
+| revision-check.mjs | Scored cards, lesson, Best and six Bird Shows |
+| round-check.mjs | Applause gain without a misleading multiplier |
+| schedule.mjs | Listener arrivals, handoff and first-card count |
+| shop-check.mjs | Price changes with a binding Practice floor |
+| skill-check.mjs | Pay properties, independent floors and controlled six-Show trace |
+| thread-check.mjs | Migrated version |
+| NOTES.md | Decisions and evidence |
+
+### Reproduction
+
+From the repository root, run these Node commands. The full checks include the long simulated sessions.
+
+```sh
+node experiments/fox/pace.mjs --check
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+for job in moon bird bite lamp call street answer towns night
+do
+  node experiments/fox/contract.mjs "$job" || exit 1
+done
+```
+
+For the opening correction the builder also ran the requested scripts suite. It reported 608 passes, zero failures and one offline skip for the live lab slug list. The coordinator reruns it with network access and checks the page in a browser. `PLAYWRIGHT` points to the directory containing the Playwright installation. `BASE_URL` serves the game, `OUT_DIR` holds disposable captures, and `SAVE` is an existing Fox save or storage map.
+
+```sh
+node --test scripts/*.test.mjs
+PLAYWRIGHT="$PLAYWRIGHT" node experiments/kit/check/phone.mjs
+PLAYWRIGHT="$PLAYWRIGHT" node experiments/fox/shots.mjs "$BASE_URL" "$OUT_DIR" "$SAVE"
+```
+
+At 414×725 start with empty storage. Check “Tell the moon tale” and “Tell it again”. Complete two tellings, then release early three times. Press “Slower knocks”. The button should disappear and the result should stay open. Only “Tell it again” should start another telling. Hand the rod to Nell. Check the explanation appears once and that both icons and estimates fit when the theatre opens.
+
+Check the accessible total at first paint and the visible total at 900 ms. Compare the two offers in Parts, teach Pip, then play six Bird Shows and inspect a first bow with a rate drop. Check 320×568, 390×844, 414×725, 1222×883 and 1280×720. The Node harness cannot establish browser rendering, real sound or enjoyment.
+
 # The Fox Ate the Moon · 0.22.0 · 2026-12-12
 
 ## What Adam will judge
@@ -1279,7 +1454,7 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | thread | medium | Your moves | Connect two jobs after playing the second. |
 | production | medium | Follow the rings | Follow the moving ring after Nell learns. |
 | windows | medium | Follow the rings. | Start the live show and follow the rings. |
-| retake | medium | Tell it again | Return to the house → check your best and teach again. |
+| retake | medium | Practice | Return to the house → check your best and teach again. |
 | longWick | small | Taller flame | Three echoes → touch the taller flame. |
 | sharp | small | Sharp edge | Six echoes → find the clearer edge. |
 | wide | small | Wide window | Eleven echoes → touch the wider window. |

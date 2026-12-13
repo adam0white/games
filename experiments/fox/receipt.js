@@ -2,13 +2,27 @@ import { words as W } from './text.js';
 import { gradeSteps } from './sim.js';
 import { markCoin } from './icons.js';
 
-// The moon and fox are part of the starting pay. Keep the grade's value
-// constant after a purchase. One Light raises the prop multiplier to 1.5.
+// One naming model for the theatre, Parts, retries and lesson handoffs.
+export function startLabel(mode,job,amount,part=false,retry=false){
+  if(mode==='learn')return retry?W.repeatLesson:W.tryPart(job);
+  if(mode==='trick')return retry?W.repeatTrick:W.trick;
+  const name=mode==='take'?W.glossary.practice:W.glossary.show;
+  return W.activity(name,amount,part?W.stageNames[job-1]:'');
+}
+// Controls can change activity when a lesson ends. The button label
+// must always identify the activity, even after the price is added.
+export const startModes={
+  moonTale:['take'], playNext:['production'], tryPart:['learn'],
+  retake:['take'], perform:['learn','production'], go:['take'],
+  turn:['take','production'], route:['learn','production'],
+  retry:['learn','take','production','trick']
+};
+export const practiceSeconds=[21,75,79,72,181,185,105,58,53];
 export function receipt(row,q,firstKey,make=tag=>document.createElement(tag)){
   row.textContent='';
   row.dataset.equation='yes';
-  const factors=[['grade',2*q.skill],['listeners',q.audience]];
-  if(q.props>2)factors.push(['props',q.props/2]);
+  const factors=[['grade',q.skill],['listeners',q.audience]];
+  if(q.props>1)factors.push(['props',q.props]);
   const hint=firstKey?W.gradeKey(gradeSteps[q.skill]):'';
   row.setAttribute('aria-label',[W.sum(factors,q.bonus),firstKey && W.gradeStep(q.skill),hint].filter(Boolean).join(' · '));
   markCoin(row,null);
@@ -33,7 +47,7 @@ export function receipt(row,q,firstKey,make=tag=>document.createElement(tag)){
     for(let i=1;i<=gradeSteps.length;i++){
       const step=make('i');
       step.dataset.lit=i===q.skill?'yes':'';
-      step.style.setProperty('--rise',3+i*3+'px');
+      step.style.setProperty('--rise',3+i*1.5+'px');
       stairs.append(step);
     }
     const label=make('span');

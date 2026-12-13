@@ -3,7 +3,7 @@
 //   --tuning=candidate --days=250]. CSV goes to stdout, diagnostics to stderr.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {checkOpening} from './opening-route.mjs';
+import {checkOpening,opening} from './opening-route.mjs';
 import {run} from './bots.mjs';
 import {VERSION,create,step,act,enrol,telling,rate,tellingQuote,purchaseQuote,view,offline} from './sim.js';
 import {words as W} from './text.js';
@@ -202,6 +202,33 @@ if(!Object.keys(flags).length){
   const bow=route=>summary.find(row=>row[0]===route)[6];
   assert.ok(bow('clumsy')-bow('strong')>baseline.clumsy[0]-baseline.strong[0],'first-bow gap must exceed 0.16.0');
 }
+// 0.22.0 observed with the same seed and stock 3 x 10 minute visits.
+if(fast && !Object.keys(flags).length){
+  const previous={
+    active:[7,16,22.5,354,12], teacher:[7,17.5,30,354,12], buyer:[7,16,22.5,353,12],
+    early:[7,16,22.5,379,13], late:[8.5,20,30,340.5,12], grinder:[7,20,24,407.5,14],
+    newcomer:[7,16,22.5,364.5,13]
+  };
+  for(const [id,old] of Object.entries(previous)){
+    const current=summary.find(row=>row[0]===id).slice(6);
+    old.forEach((n,i)=>assert.ok(Math.abs(current[i]/n-1)<=.05,id+' moved over 5%: '+current));
+  }
+  const steady=[];
+  for(const [score,noShop,shop] of [[45,120,270],[65,184,428],[90,230,535]]){
+    const q=score/100, state={...create(173),kitchen:true};
+    for(let i=0;i<5;i++)telling(state,q);
+    const bought=opening(false,Array(5).fill(score)).rows.slice(0,5).reduce((t,r)=>t+r.earned,0);
+    assert.ok(state.personal<=noShop && bought<=shop);
+    const r=run('c',28,0,false,173,false,true,undefined,{scoredOpening:true,route:'stock',schedule:[3,10,q],stop:true});
+    const bow=r.first.bird;
+    assert.ok(Math.abs(bow/[9,7.5,5.5][steady.length]-1)<=.05);
+    if(score===65)assert.ok(bow>=6 && bow<=9);
+    if(score===90)assert.ok(bow>=5);
+    steady.push({score,bow,firstFive:state.personal,withShopping:bought});
+  }
+  console.table(steady);
+  console.log('PASS seven routes versus 0.22.0 and three steady hands');
+}
 if(levels.length && Math.max(...levels)>1.6*Math.min(...levels))no('route spread over 1.6');
 const idle=create(173);idle.kitchen=true;
 for(let i=0;i<5;i++)telling(idle,.73);
@@ -260,6 +287,6 @@ function equation(){
     'Let S(x,k) = x/(x+k). Company R = T × G × A × (1 + 4S(bookings,5)) × [1 + .64ΣS(recordᵢ,55)(1 + .20S(Screen,4))] × ∏Fᵢ × spread × familiarity × (1 + .1 guest) × venue. Windy square pays 1.20 while booked. Other venues pay 1. Bookings and records saturate. Spread grows toward 2.5 after Answer. Familiarity falls toward .16 after Towns, softened by fresh variations.',
     'T is zero until the first helper. On the new route, before a bow, T = clamp(1.30 × audienceRamp, .18, 1.46). Later T is 1.46 until school, then 1. Old saves without a scored opening keep the original ramp in tempo(). G starts as 1.11ʷ 1.10ᶜ 1.08ˢ. At school G = [1 + converted + Σ powerᵢ (effectiveᵢ + lastingᵢ)(1 + .28 pupilsᵢ)] × 1.006^Σmax(0,levelᵢ−4). Powers are .45/.70/1. Effective levels above four count 40%. A is the rebuilding or stored applause factor, otherwise 1 + 2S(applause,3). The first six bows convert equipment. After touring at most 3× carries per pre-school bow. Add followers to G after multiplication. The first Tour and School each set followers to max(0, 1.18 × prior rate / fresh rate − 1). A starts at .70 and reaches 1 after receipts equal 160 s of the starting rate.',
     'F = (1 + .03f)[2^q + I(Moon) .14(max(0,q−.60)/.30)²]. Credited q = h + f(.92b−h)/7. For best b, h starts at .30b, approaches .70b exponentially (183.52 s) and approaches .90b in lessons. f counts up to three kept flourishes.',
-    'Live credits = U × difficulty × [min(seconds,300) × (4.45 + 2.65S(P,30)) + 48I(first streak)]. P = work × (1 + .15 level) × (1 + .1 specialty classes), with double Bird work and 4log₂(max(1,work)) for Bite. Hard pays 1.35×. U locks at curtain-up. During the first bow rebuild, divide by .72 to retain the original live audience. During a school rebuild use settled applause. Outside a rebuild, when a buyer is due within 78 seconds, use the higher of R and the simulated rate at 78 seconds. Never reprice at the end. Before school multiply R by carry × (1.08/1.11)^w (omit this ratio with followers) (1.13/1.10)^c (1.16/1.08)^s. On the new route before Tour replace T with 1.46 and apply the live audience in liveUnit(). Two listeners start at the window. Lesson scores from 30 bring one guest, or two from 65 with at least four listeners. Lesson cap eight, nine at 90. Six more units of live work bring one more, up to twelve. The first bow guarantees .84 reach and uses live prop bases 1.08, 1.10 and 1.12 until the next bow or Tour. A second bow caps reach at .80 until Tour. Legacy saves without scored lessons keep their earlier first bow boost. After school multiply R by 1.02^c 1.05^s. A newly improved trick uses the closing unit without the first-bow boost × capped seconds × (2 + 2 quality). A completed telling pays grade × current listeners × (2 + total prop levels). Grades start at scores 1, 12, 40, 65 and 80. A zero score earns nothing.'
+    'Live credits = U × difficulty × [min(seconds,300) × (4.45 + 2.65S(P,30)) + 48I(first streak)]. P = work × (1 + .15 level) × (1 + .1 specialty classes), with double Bird work and 4log₂(max(1,work)) for Bite. Hard pays 1.35×. U locks at curtain-up. During the first bow rebuild, divide by .72 to retain the original live audience. During a school rebuild use settled applause. Outside a rebuild, when a buyer is due within 78 seconds, use the higher of R and the simulated rate at 78 seconds. Never reprice at the end. Before school multiply R by carry × (1.08/1.11)^w (omit this ratio with followers) (1.13/1.10)^c (1.16/1.08)^s. On the new route before Tour replace T with 1.46 and apply the live audience in liveUnit(). Two listeners start at the window. From the third paid telling a score of 30 brings one guest at two listeners, otherwise two. At five or more listeners scores of 65 and 90 each add another. The cap is eight, nine at 90. Six more units of live work bring one more, up to twelve. The first bow guarantees .84 reach and uses live prop bases 1.08, 1.10 and 1.12 until the next bow or Tour. A second bow sets reach at .40 until Tour. Legacy saves without scored lessons keep their earlier first bow boost. After school multiply R by 1.02^c 1.05^s. A newly improved trick uses the closing unit without the first-bow boost × capped seconds × (2 + 2 quality). A completed telling pays grade × current listeners × (1 + total prop levels). Grades start at 1 and each multiple of ten through 90. Paid Practice earns at least the ceiling of concurrent helper earnings × (.5 + score/100). A zero score earns nothing.'
   ].join('\n\n');
 }

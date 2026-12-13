@@ -5,21 +5,28 @@ import {mulberry32} from '../kit/seed.js';
 import {ordinary,strong,moonHand} from './newcomer.mjs';
 import {tree,page,watch,through} from './harness.mjs';
 import {rendered} from './schedule.mjs';
+import {freshHouse} from './fixtures.mjs';
+import {radius} from './jobs/moon/theatre.js';
+import {wind,windowAt} from './jobs/moon/lesson.js';
+import {create} from './jobs/moon/rules.js';
+import {checkCard} from './audit.mjs';
+import {coinImage} from './icons.js';
 
 const typical=[
   '“She ate it!” 70 of 100 +16 echoes Tell it again',
-  'A good telling 68 of 100 · Best 70 +24 echoes Keep your line near the middle. Tell it again',
-  'A good telling 67 of 100 · Best 70 8 Grade × 4 Listeners = 32 Echoes 80 for the next step Two more tellings and someone wants to learn. Tell it again',
-  'A good telling 66 of 100 · Best 70 8 Grade × 6 Listeners × 1.5 Props = 72 Echoes One more telling and someone wants to learn. Tell it again',
-  'A good telling 66 of 100 · Best 70 8 Grade × 8 Listeners × 1.5 Props = 96 Echoes Nell will copy telling 1. Tell it again Show Nell'
+  'A good telling 68 of 100 · Best 70 +14 echoes Keep your line near the middle. Tell it again',
+  'A good telling 67 of 100 · Best 70 7 Grade × 2 Listeners = 14 Echoes 70 for the next step Two more tellings and someone wants to learn. Tell it again',
+  'A good telling 66 of 100 · Best 70 7 Grade × 3 Listeners × 2 Props = 42 Echoes One more telling and someone wants to learn. Tell it again',
+  'A good telling 66 of 100 · Best 70 7 Grade × 5 Listeners × 2 Props = 70 Echoes Nell copies telling 1. Tell it again Show Nell',
+  'A good telling 66 of 100 · Best 70 7 Grade × 8 Listeners × 2 Props = 112 Echoes Nell copies telling 1. Tell it again Show Nell'
 ];
 const skilled=[
-  '“It knocked back!” 89 of 100 +20 echoes Tell it again',
-  'A fine telling 88 of 100 · Best 89 +30 echoes Keep your line near the middle. Tell it again',
-  'A fine telling 88 of 100 · Best 89 10 Grade × 4 Listeners = 40 Echoes Top step! Two more tellings and someone wants to learn. Tell it again',
-  'A fine telling 89 of 100 10 Grade × 6 Listeners × 1.5 Props = 90 Echoes One more telling and someone wants to learn. Tell it again',
-  'A fine telling 88 of 100 · Best 89 10 Grade × 8 Listeners × 1.5 Props = 120 Echoes Nell will copy telling 1. Tell it again Show Nell',
-  'A fine telling 89 of 100 10 Grade × 8 Listeners × 1.5 Props = 120 Echoes Nell will copy telling 1. Tell it again Show Nell'
+  '“It knocked back!” 89 of 100 +18 echoes Tell it again',
+  'A fine telling 88 of 100 · Best 89 +18 echoes Keep your line near the middle. Tell it again',
+  'A fine telling 88 of 100 · Best 89 9 Grade × 2 Listeners = 18 Echoes 90 for the next step Two more tellings and someone wants to learn. Tell it again',
+  'A fine telling 89 of 100 9 Grade × 3 Listeners × 2 Props = 54 Echoes One more telling and someone wants to learn. Tell it again',
+  'A fine telling 88 of 100 · Best 89 9 Grade × 5 Listeners × 2 Props = 90 Echoes Nell copies telling 1. Tell it again Show Nell',
+  'A fine telling 89 of 100 9 Grade × 8 Listeners × 2 Props = 144 Echoes Nell copies telling 1. Tell it again Show Nell'
 ];
 function tell(p,profile,random){
   p.frames(profile.lag);
@@ -28,6 +35,53 @@ function tell(p,profile,random){
   for(let j=0;j<200 && p.get('card').hidden;j++)p.frame();
   through(p);
 }
+// Two complete tellings, then three early releases put the pace offer
+// and Nell's invitation on the same card in the reported phone size.
+async function freshOpening(){
+  const profile={...ordinary,w:414,h:725},random=mulberry32(12^139);
+  const p=await page(profile.w,profile.h,new Map()),{get}=p;
+  function buttons(root){
+    return tree(get,root).filter(v=>v.control).map(({label,el})=>{
+      assert.equal(el.getAttribute('aria-label')??label,label);
+      assert.equal(el.dataset.coin,undefined,label);
+      return label;
+    });
+  }
+  assert.deepEqual(buttons('title'),['Tell the moon tale']);
+  p.press('begin');p.frame();p.frames(480);
+  for(let n=1;n<=5;n++){
+    if(n<=2)tell(p,profile,random);
+    else {
+      p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
+    }
+    checkCard(get);
+    assert.deepEqual(buttons('card'),n<5?['Tell it again']:['Slower knocks','Tell it again','Show Nell']);
+    if(n<5)p.press('go');
+  }
+  p.press('slower');
+  assert.deepEqual(buttons('card'),['Tell it again','Show Nell']);
+  assert.equal(p.state().run.rounds,5);
+  p.press('retry');
+  assert.ok(get('card').hidden);
+  assert.equal(p.state().scene.pace,'gentler');
+  p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
+  assert.deepEqual(buttons('card'),['Tell it again','Show Nell']);
+  p.press('go');
+  assert.ok(!get('paper').hidden && !get('unfold').hidden);
+  assert.equal(get('what').textContent+' '+get('why').textContent,
+    'Nell can tell it now. Practice teaches her; a Show fills the house.');
+  through(p);
+  for(let i=0;i<150 && get('house').hidden;i++)p.frames(6);
+  assert.ok(!get('house').hidden && get('paper').hidden);
+  for(const [id,mode] of [['moonTale','Practice'],['playNext','Show']]){
+    const b=get(id);
+    assert.ok(!b.hidden);
+    assert.match(b.textContent,new RegExp('^'+mode+' ~[0-9]+$'));
+    assert.equal(b.getAttribute('aria-label'),b.textContent);
+    assert.equal(b.style['--coin'],coinImage(mode.toLowerCase()));
+  }
+  console.log('PASS fresh 414×725 title, retries, pace choice, Nell and both priced modes');
+}
 // The exact complaint from the browser session, recreated by a noisy
 // pointer. The player can leave while the first light is still on its own.
 async function wide(){
@@ -35,15 +89,15 @@ async function wide(){
   p.click('begin');p.frame();p.frames(480);
   tell(p,{...ordinary,noise:98},()=>1-random());
   assert.equal(tree(p.get,'card')[0].label,'“The moon fell left of the ring!” 40 of 100 +1 echo Tell it again');
-  assert.equal(p.state().run.company.echoes,12);
+  assert.equal(p.state().run.company.echoes,10);
   const saved=new Map(p.store);
   p.click('go');p.frames(90);
   assert.ok(p.get('card').hidden && p.get('echoLights').hidden);
-  assert.equal(p.state().run.company.echoes,12);
+  assert.equal(p.state().run.company.echoes,10);
   const resumed=await page(320,568,saved);
   through(resumed);resumed.frame();
-  assert.equal(tree(resumed.get,'card')[0].label,'“The moon fell left of the ring!” 40 of 100 +12 echoes Tell it again');
-  assert.equal(resumed.state().run.company.echoes,12);
+  assert.equal(tree(resumed.get,'card')[0].label,'“The moon fell left of the ring!” 40 of 100 +10 echoes Tell it again');
+  assert.equal(resumed.state().run.company.echoes,10);
 }
 async function play(profile,expected,totals,words){
   let paint=[],resume;
@@ -56,10 +110,14 @@ async function play(profile,expected,totals,words){
     const n=i+1, before=p.state().run.company.echoes;
     tell(p,profile,random);
     assert.equal(p.state().run.company.echoes-before,totals[i]);
+    const {change}=p.state().run;
+    assert.equal(change.liveEchoes+change.helperEchoes,totals[i]);
+    if(n>=3)assert.equal(get('wallet').children[0].textContent,String(before+totals[i]));
     if(n===1){
       resume=new Map(p.store);
       const seen=new Set();
-      for(let j=0;j<126;j++){
+      for(let j=0;j<54;j++){
+        assert.equal(get('payout').getAttribute('aria-label'),'+'+totals[0]+' echoes');
         const lit=get('echoLights').children.filter(l=>l.dataset.lit==='yes').length;
         assert.equal(get('payout').textContent,'+'+lit+(lit===1?' echo':' echoes'));
         seen.add(lit);p.frame();
@@ -70,15 +128,15 @@ async function play(profile,expected,totals,words){
     p.frame();
     assert.equal(card(),expected[i]);
     const load=rendered(get,paint);
-    assert.deepEqual([load.words,load.elements],[words[i],[6,11,21,21,24,23][i]],load.text);
+    assert.deepEqual([load.words,load.elements],[words[i],[6,11,21,22,24,23][i]],load.text);
     assert.deepEqual(paint,n===1?[]:['Steadiness','Time','Knock 3',...n===2?['Your line']:[]]);
     if(n<3)assert.doesNotMatch(load.text,/Grade|Listeners|Light/);
     if(n<4)assert.doesNotMatch(load.text,/Props/);
     if(n<5)assert.doesNotMatch(load.text,/Nell/);
     assert.equal(get('joined').hidden?'':get('joined').textContent,
-      n===3?'Kitten Boots joined':n===5?'Nell asks, “Can I try?”':'');
+      n===3?'Kitten Boots joined · → 3 listeners':n===4?'→ 5 listeners':n===5?'Nell asks, “Can I try?” · → 8 listeners':'');
     const steps=tree(get,'card').find(v=>v.el.className==='steps')?.el.children;
-    assert.equal(steps?.length??0,n===3?5:0);
+    assert.equal(steps?.length??0,n===3?10:0);
     if(n===1){
       // Reproduce the original leak without setting any lesson flags.
       const goal=get('resultGoal'), old=goal.textContent;
@@ -88,18 +146,18 @@ async function play(profile,expected,totals,words){
       goal.hidden=true;goal.textContent=old;
     }
     if(n===3){
-      assert.deepEqual(steps.map(el=>el.dataset.lit==='yes'),[false,false,false,profile===ordinary,profile===strong]);
+      assert.deepEqual(steps.map(el=>el.dataset.lit==='yes'),Array.from({length:10},(_,i)=>i===(profile===ordinary?6:8)));
       get('wallet').children[0].click();p.click('lightWick');p.click('lightWick');
       assert.ok(get('helperLabel').hidden && !get('shopNote').hidden);
-      assert.equal(get('shopNote').textContent,'First prop! Next telling pays +50%');
+      assert.equal(get('shopNote').textContent,'First prop! Next telling pays +100%');
       p.click('shutShop');
-      assert.equal(card(),expected[i],'buying must not rewrite a paid receipt');
+      assert.equal(card(),expected[i],'buying a prop must not add a quote to the opening');
     }
     if(n<6){p.click(n<5?'go':'retry');through(p);}
   }
   if(profile===ordinary){
     const key='fox:run:v1', older=JSON.parse(resume.get(key));
-    older.run.company.version='0.21.0';
+    older.run.company.version='0.22.0';
     resume.set(key,JSON.stringify(older));
   }
   const reloaded=await page(profile.w,profile.h,resume);
@@ -109,8 +167,38 @@ async function play(profile,expected,totals,words){
   console.table(expected.map((text,i)=>({telling:i+1,words:words[i],text})));
 }
 try{
+  await freshOpening();
   await wide();
-  await play(ordinary,[...typical,typical[4]],[16,24,32,72,96,96],[12,26,40,33,44,39]);
-  await play(strong,skilled,[20,30,40,90,120,120],[12,26,37,31,44,37]);
+  await play(ordinary,typical,[16,14,14,42,70,112],[12,26,42,35,45,38]);
+  await play(strong,skilled,[18,18,18,54,90,144],[12,26,42,33,45,36]);
 }finally{watch(null);}
 console.log('PASS six rendered results per hand, count-up, grade picture, listener, first prop and reload');
+
+async function sixPaid(){
+  const p=await freshHouse();
+  const {get}=p;
+  const hud=()=>Number(get('wallet').children[0].textContent.replaceAll(',',''));
+  let balance=hud(),income=0,paid=0;
+  for(let n=0;n<6;n++){
+    p.press(n?'retry':'moonTale');through(p);
+    const set=create({mode:'take',set:p.state().run.set,seed:12}).view().set;
+    p.event('down',207);
+    for(let i=1;i<=set.third;i++){
+      p.event('move',207+(windowAt(set,i)-wind(set,i))*radius(414,725));
+      p.frame();
+    }
+    p.event('up',207);
+    for(let i=0;get('card').hidden && i<200;i++){p.frame();through(p);}
+    assert.ok(!get('card').hidden);
+    const {change:c}=p.state().run;
+    assert.ok(c.training && c.helperEchoes>0 && c.liveEchoes>0);
+    const credit=Number(get('payout').getAttribute('aria-label').match(/(?:= |\+)([\d,]+) echoes/)[1].replaceAll(',',''));
+    const idle=Number(get('receipt').textContent.match(/[\d,]+/)[0].replaceAll(',',''));
+    assert.equal(credit,c.liveEchoes);
+    assert.equal(idle,c.helperEchoes);
+    income+=idle;paid+=credit;
+    assert.equal(hud(),balance+income+paid,'HUD after Practice '+(n+1));
+  }
+  console.log('PASS six consecutive Practice receipts and helper earnings',balance,paid,income,hud());
+}
+await sixPaid();

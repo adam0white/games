@@ -1,10 +1,21 @@
 import {readPage} from './attention.mjs';
-import {watch,watchPress} from './harness.mjs';
+import {tree,watch,watchPress} from './harness.mjs';
 import {newcomer,ordinary} from './newcomer.mjs';
 export const normal=t=>String(t??'').replace(/[0-9]+(?:[,.][0-9]+)*/g,'#').replace(/\s+/g,' ').trim();
+// Compare one visible card at a time, before the template audit removes prices.
+export function checkCard(get) {
+  const seen=new Map();
+  for(const {control,name,label} of tree(get,'card')){
+    if(!control)continue;
+    const text=label.replace(/\s+/g,' ').trim();
+    if(seen.has(text))throw Error('Duplicate button label "'+text+'" on '+seen.get(text)+' and '+name);
+    seen.set(text,name);
+  }
+}
 export async function collect(test) {
   let frames=0;
   function inspect(get,labels) {
+    if(!get('card').hidden)checkCard(get);
     const room=get('house').dataset.room;
     const stage=get('stage').dataset;
     const place=get('sheet').open?'settings':!get('paper').hidden?'lesson':!get('house').hidden?(room||'theatre'):!get('card').hidden?'result':stage.scene;

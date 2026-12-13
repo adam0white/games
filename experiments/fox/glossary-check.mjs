@@ -10,7 +10,7 @@ import { create, telling, gradeSteps } from './sim.js';
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 const canonical={echoes:'Echoes',applause:'Applause',stars:'Stars',bookings:'Bookings',
   helpers:'Helpers',records:'Records',listeners:'Listeners',props:'Props',wicks:'Light',
-  cloth:'Screen',seats:'Seats',tellings:'Tellings',watchman:'Watchman',grade:'Grade'};
+  cloth:'Screen',seats:'Seats',tellings:'Tellings',watchman:'Watchman',grade:'Grade',practice:'Practice',show:'Show'};
 assert.deepEqual(glossary,canonical);
 assert.match(read('style.css'),/#paper #prize\[data-coin\]::before/);
 assert.deepEqual(keys,Object.keys(canonical));
@@ -47,7 +47,7 @@ for(const [i,key] of keys.entries()){
 assert.deepEqual(Object.values(prize).map(i=>keys[i]),['applause','bookings','helpers','records']);
 const pages={echoes:'counter flow',wicks:'wick auto',cloth:'cloth',seats:'seats',helpers:'copy class school pupils',
   stars:'buyer stars trick',bookings:'tour tourChoice',applause:'forecast encore',
-  tellings:'reels retake compare',records:'open opening'};
+  tellings:'reels compare',practice:'retake',show:'production windows',records:'open opening'};
 for(const [key,ids] of Object.entries(pages))for(const id of ids.split(' '))assert.equal(pageIcons[id],key,id);
 assert.deepEqual(Object.keys(pageIcons).sort(),Object.values(pages).join(' ').split(' ').sort());
 // Check every binding, including dynamic ones. A valid symbol can still
@@ -106,7 +106,7 @@ assert.deepEqual([.01,.2,.5,1,9.94,10,12.3,12.5,1943,52000,1420000].map(W.rateLa
     '12 a second','13 a second','1,943 a second','52K a second','1,420K a second']);
 assert.deepEqual(W.ratePair(.40005,.44406),['1 every 2.5 s','1 every 2.3 s']);
 assert.deepEqual([1,6.84,11.62].map(W.echoRate),['1.0 echo a second','6.8 echoes a second','12 echoes a second']);
-assert.deepEqual(gradeSteps,[1,12,40,65,80]);
+assert.deepEqual(gradeSteps,[1,10,20,30,40,50,60,70,80,90]);
 const base={...create(12),kitchen:true};
 const pay=[6,12,40,44,78,97].map((score,i)=>{
   const s=structuredClone(base), row=new Element(), before=s.echoes;
@@ -120,18 +120,18 @@ const pay=[6,12,40,44,78,97].map((score,i)=>{
     assert.equal(label.textContent,canonical[key]);
     const n=Number(amount.textContent);
     if(key!=='grade')assert.equal(amount.style['--coin'],coinImage(key));
-    else assert.equal(n,2*quote.skill);
+    else assert.equal(n,quote.skill);
     if(key==='echoes')assert.equal(n,product);
-    else {assert.ok(n>1);product*=n;}
+    else {assert.ok(n>=1);product*=n;}
   }
   const [stairs,label]=row.children.at(-1).children;
-  assert.equal(stairs.children.length,5);
+  assert.equal(stairs.children.length,10);
   assert.deepEqual(stairs.children.map(c=>c.dataset.lit==='yes'),gradeSteps.map((_,j)=>j+1===quote.skill));
-  assert.equal(label.textContent,quote.skill===5?'Top step!':gradeSteps[quote.skill]+' for the next step');
+  assert.equal(label.textContent,quote.skill===10?'Top step!':gradeSteps[quote.skill]+' for the next step');
   assert.doesNotMatch(row.getAttribute('aria-label'),/props|1 · 12 · 40 · 65 · 80/i);
   assert.equal(s.echoes-before,product);
   return product;
 });
-assert.deepEqual(pay,[4,8,12,12,16,20]);
+assert.deepEqual(pay,[2,4,10,10,16,20]);
 assert.ok(new Set(pay).size>=4 && pay.every((v,i)=>!i||v>=pay[i-1]));
 console.log('PASS',count,'English labels and fragments, distinct icons, rate units and visible receipts',pay);

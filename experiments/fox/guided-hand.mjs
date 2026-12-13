@@ -86,6 +86,8 @@ export async function trainingCheck() {
       assert.equal(q.get('stage').dataset.marks,'2');}
   }
   q.click('slower');
+  assert.ok(!q.get('card').hidden && q.get('slower').hidden);
+  q.click('go');
   assert.equal(q.state().scene.pace,'gentler');
   q.click('settings');
   q.get('choices').children.find(row=>row.dataset.setting==='pace').children[2].click();

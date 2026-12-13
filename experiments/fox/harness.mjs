@@ -276,7 +276,7 @@ export async function page(width, height, raw, search = '', hidden = false) {
         if(!get('pocket').hidden) press('shutShop');
         if(!get('landing').hidden){
           if(!get('tryPart').hidden && id===['moon','bird','bite','lamp','call','street','answer','towns','night'][state().run.company.completed])return press('tryPart');
-          if (get('playNext').dataset.target===id) return press('playNext');
+          if (get('playNext').dataset.target===id && state().run.job===1) return press('playNext');
           if (!get('landmark').hidden && get('landmark').dataset.place===id) return press('landmark');
 
         }

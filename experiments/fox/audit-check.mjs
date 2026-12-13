@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {collect} from './audit.mjs';
+import {checkCard,collect} from './audit.mjs';
+import {startLabel,startModes} from './receipt.js';
 import {coinFor,coinImage} from './balances.js';
 import {words as W} from './text.js';
 assert.equal(new Set(W.coins.map((word,i)=>coinImage(i))).size,6);
@@ -18,6 +19,19 @@ function checkLabel(key){
   assert.doesNotMatch(key,/=>|\[object Object\]|\b(?:NaN|undefined|null)\b/);
   assert.ok(keys.get(key),'Unintroduced label '+key);
 }
+function checkModes(labelFor){
+  const activities=new Map();
+  for(const [id,modes] of Object.entries(startModes))for(const mode of modes){
+    for(let part=1;part<=9;part++)for(const price of [null,0,20,2500,12000]){
+      const label=labelFor(mode,part,price,id==='perform',id==='retry');
+      if(activities.has(label))assert.equal(mode,activities.get(label),'ambiguous '+id+' label '+label);
+      activities.set(label,mode);
+    }
+  }
+}
+checkModes(startLabel);
+assert.throws(()=>checkModes(()=>W.again),/ambiguous/);
+console.log('PASS distinct starts across nine parts, including a rejected duplicate label');
 const labels=new Map();
 function name(action,label){
   if(!labels.has(action))labels.set(action,label);
@@ -28,12 +42,16 @@ function name(action,label){
 // as well as checking the verb shared by all entrances to that action.
 function checkAction(id,label,el) {
   label=label.replace(/#(?:K|M|B|T)\b/g,'#');
-  if(['begin','retry','retake','perform','playNext','go','nextAction'].includes(id)){
-    if(label===W.acts[1])return name('fly',label);
-    if(label===W.acts[0])return name('retry',label);
+  if(id==='begin')return name('begin',label);
+  if((id==='go'||id==='retry') && label===W.again)return name('tell again',label);
+  if(['retry','retake','perform','playNext','moonTale','go','tryPart','nextAction'].includes(id)){
+    const activity=label.match(/^(?:(Moon|Bird) )?(Show|Practice)(?: ~#)?$/);
+    if(activity)return name(activity[2],activity[2]);
+    if(label===W.repeatLesson)return name('repeat lesson',label);
+    if(label.endsWith(' lesson'))return name('lesson',label.replace(/^\w+ lesson$/,'lesson'));
+    if(label===W.repeatTrick)return name('repeat trick',label);
+    if(id==='retake')return name('Practice',label);
   }
-  if(id==='retake')return name('record',label);
-  if(id==='retry' || id==='go'&&label===W.again || id==='nextAction'&&el.dataset.action==='actAgain')return name('retry',label);
   if(['dismiss','close','shutShop'].includes(id))return name('close',label);
   if(id==='go' && label.startsWith('Show '))return name('teach',label.split(' ')[0]);
   if(id==='exitScene' && label===W.backArrow)return name('back to title',label);
@@ -44,7 +62,7 @@ function checkAction(id,label,el) {
   if(id==='stretch')return name('lesson',label);
   if(id==='encore'||id==='playNext'&&el.dataset.target==='encore')return name('preview bow',label);
   if(id==='playNext' && ['tour','school','open'].includes(el.dataset.target))return name('preview '+el.dataset.target,label);
-  if(['begin','go','perform','playNext'].includes(id))return name(label.includes('bird')?'fly':label.startsWith('Catch')?'catch':'tell',label);
+  if(['go','perform','playNext'].includes(id))return name(label.includes('bird')?'fly':label.startsWith('Catch')?'catch':'tell',label);
   if(id==='threadButton'||id==='mapKey')return name('map',label===W.traceParts?W.thread:label.replace(/ (Bird|Moon|Bite)$/,''));
   if(id==='echo'||id==='counter')return name('balance',label.replace(/^# echo(?:es)?\b.*/,'echoes'));
   if(['lightWick','hangCloth','addSeats'].includes(id) && label.includes('next telling pays'))return name('offer '+id,label);
@@ -68,6 +86,13 @@ function target(tag,el,visible,w,h) {
 }
 const html=read('index.html'),css=read('style.css');
 const {get}=await page(320,568);
+get('card').hidden=false;
+get('go').textContent=get('retry').textContent='Practice ~2';
+assert.throws(()=>checkCard(get),/Duplicate button label "Practice ~2"/);
+get('retry').hidden=true;
+checkCard(get);
+get('card').hidden=true;
+console.log('PASS duplicate buttons rejected on the same visible result card');
 const house=html.slice(html.indexOf('<section id="house"'),html.indexOf('<section id="card"'));
 for(const [,id] of house.matchAll(/ id="(\w+)"/g)){
   const el=get(id),handlers=[...el.handlers??[]];

@@ -100,6 +100,9 @@ function playPassage(p, requireQuote) {
   assert.equal((moonFactor(97) - moonFactor(93)).toFixed(2), '0.11');
   assert.ok(moonFactor(100) - moonFactor(95) > moonFactor(95) - moonFactor(90));
   p.click('challenge');
+  assert.equal(p.state().run.screen,'house');
+  assert.equal(p.get('challenge').getAttribute('aria-pressed'),'true');
+  p.click('perform');
   const { run } = p.state();
   assert.equal(run.set.hard, true);
   assert.equal(run.set.crossing, 'switchback');

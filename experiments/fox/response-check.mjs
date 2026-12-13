@@ -37,8 +37,16 @@ for(const [name,{part,save,ticket}] of Object.entries(cases)){
     assert.equal(p.get('stage').dataset.tutor,'tryPart',name+' points to new part');
     p.press('tryPart');
   }else{
-    assert.equal(+main.dataset.part,part-1,name);
-    p.press('playNext');
+    assert.equal(+main.dataset.part,0,name);
+    assert.match(main.textContent,/^Show ~/);
+    assert.match(p.get('moonTale').textContent,/^Practice ~/);
+    if(part===1)p.press('playNext');
+    else {
+      p.press('troupe');p.press(list[part-1]);
+      assert.match(p.get('perform').textContent,/ Show ~/);
+      assert.match(p.get('retake').textContent,/^Practice ~/);
+      p.press('perform');
+    }
   }
   through(p);p.frames(30);through(p);
   assert.equal(p.get('stage').dataset.scene,'play',name);

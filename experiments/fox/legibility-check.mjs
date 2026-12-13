@@ -335,7 +335,7 @@ for(const target of ['encore','wicks']){
   assert.match(message,target==='encore'?/Nell repeats the bow · \+3/:/Nell bought Light 11/);
   if(target==='encore'){
     assert.ok(p.get('returnChart').open);
-    for(const phrase of ['Now','Right after','After buying back','by playing'])assert.ok(message.includes(phrase),message);
+    for(const phrase of ['Now','Right after','With props rebuilt','by playing'])assert.ok(message.includes(phrase),message);
   }
 }
 const instant=await load(new Map([...freshResult,['fox:set:buying','quickBuy']]));
