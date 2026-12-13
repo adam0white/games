@@ -37,14 +37,14 @@ for(const [name,{part,save,ticket}] of Object.entries(cases)){
     assert.equal(p.get('stage').dataset.tutor,'tryPart',name+' points to new part');
     p.press('tryPart');
   }else{
-    assert.equal(+main.dataset.part,0,name);
-    assert.match(main.textContent,/^Show ~/);
-    assert.match(p.get('moonTale').textContent,/^Practice ~/);
+    assert.equal(+main.dataset.part,save.run.job-1,name);
+    assert.match(main.textContent,/^Show the \w+ · about /);
+    assert.match(p.get('moonTale').textContent,/^Practice up to /);
     if(part===1)p.press('playNext');
     else {
       p.press('troupe');p.press(list[part-1]);
-      assert.match(p.get('perform').textContent,/ Show ~/);
-      assert.match(p.get('retake').textContent,/^Practice ~/);
+      assert.match(p.get('perform').textContent,/^Show the \w+ · about /);
+      assert.match(p.get('retake').textContent,/^Practice up to /);
       p.press('perform');
     }
   }
@@ -85,6 +85,7 @@ async function sample(n,press){
 for(let n=1;n<=9;n++){
   const idle=await sample(n,false),touch=await sample(n,true);
   assert.ok(JSON.stringify(touch)!==JSON.stringify(idle),list[n-1]+' is silent on first press');
+  if(n===4)assert.ok(touch.some(f=>f.label.includes('Follow the bottom ring')));
   if(n===7 || n===9){
     assert.notDeepEqual(touch.map(f=>f.words),idle.map(f=>f.words));
     const tap=await sample(n,'tap');

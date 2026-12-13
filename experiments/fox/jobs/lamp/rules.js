@@ -180,7 +180,7 @@ function run(config, copy = false) {
     g.lead = s.aim;
     g.light = light(s, g.hand, g.p);
     const { delta, size, gap } = g.light;
-    const extra = easy ? 1.38 : 1;
+    const extra = learn ? 1.85 : easy ? 1.38 : 1;
     g.aligned = delta <= 0.033 * extra && size <= 0.084 * extra && gap >= 0;
   }
   function begin(approach) {
@@ -248,7 +248,7 @@ function run(config, copy = false) {
     if (u < 0.32) a.front++;
     if (u > 0.68) a.back++;
     if (Math.abs(t - p.beat) <= 20) a.middle++;
-    const tolerance = easy ? 1.35 : 1;
+    const tolerance = learn ? 1.85 : easy ? 1.35 : 1;
     const frame = clamp(1 - (delta * 30 + 7 * size) / tolerance);
     const edge = clamp(1 - (softness * 760 + 3.5 * size) / tolerance);
     a.frame += frame;
@@ -348,7 +348,7 @@ function run(config, copy = false) {
     // while waiting, without adding samples or points to the recording.
     const lessonMark = learn && [p.open, p.beat, p.shut].includes(t + 1);
     if (lessonMark || (!learn && !t && (!g.i || p.kind !== pictures[g.i - 1].kind))) {
-      if (!input.down || (lessonMark && dist(hand, g.lead) > 0.044)) {
+      if (!input.down || (lessonMark && dist(hand, g.lead) > 0.065)) {
         g.wait = true;
         g.hand = hand;
         place();

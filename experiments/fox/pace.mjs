@@ -221,8 +221,8 @@ if(fast && !Object.keys(flags).length){
   };
   console.table(Object.entries(played).map(([id,old])=>{
     const now=summary.find(row=>row[0]===id).slice(6);
-    old.forEach((n,i)=>assert.ok(Math.abs(now[i]/n-1)<=.05,id+' moved over 5% from 0.23.0'));
-    return {id,'0.23.0':old.join(' / '),'0.24.0':now.join(' / ')};
+    old.forEach((n,i)=>assert.ok(Math.abs(now[i]/n-1)<=.05,id+' moved over 5% from 0.24.0'));
+    return {id,'0.24.0':old.join(' / '),[VERSION]:now.join(' / ')};
   }));
   const steady=[];
   for(const [score,noShop,shop] of [[45,120,270],[65,184,428],[90,230,535]]){

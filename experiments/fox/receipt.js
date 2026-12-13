@@ -12,12 +12,12 @@ export function startLabel(mode,job,amount,part=false,retry=false){
 // Controls can change activity when a lesson ends. The button label
 // must always identify the activity, even after the price is added.
 export const startModes={
-  moonTale:['take'], playNext:['production'], tryPart:['learn'],
-  retake:['take'], perform:['learn','production'], go:['take'],
+  moonTale:['take'], playNext:['production'], tryPart:['learn','take'],
+  retake:['take'], perform:['learn','take','production'], go:['take'],
   turn:['take','production'], route:['learn','production'],
   retry:['learn','take','production','trick']
 };
-export const practiceSeconds=[21,75,79,72,181,185,105,58,53];
+export const practiceSeconds=[21,75,79,72,74,82,79,58,53];
 export function receipt(row,q,firstKey,make=tag=>document.createElement(tag)){
   row.textContent='';
   row.dataset.equation='yes';

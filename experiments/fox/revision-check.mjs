@@ -377,11 +377,11 @@ async function stage(){
   assert.equal(theatre.get('stage').dataset.example,'');
   const q=await load(data);
   q.frames(360);through(q);
-  assert.match(q.get('playNext').textContent,/^Show ~[0-9]/);
+  assert.match(q.get('playNext').textContent,/^Show the Moon · about [0-9]/);
   q.click('encore');through(q);q.click('reset');through(q);q.frames(180);through(q);
   if(q.get('returnChart').open)q.click('closeChart');
   q.frame();
-  assert.match(q.get('playNext').textContent,/^Show ~[0-9]/);
+  assert.match(q.get('playNext').textContent,/^Show the Moon · about [0-9]/);
   assert.equal(q.get('tryPart').textContent,'Bird lesson');
   assert.ok(!q.get('tryPart').hidden && !q.get('moonTale').hidden);
   assert.ok(!q.get('climb').hidden,q.get('climb').textContent);
@@ -389,11 +389,11 @@ async function stage(){
   assert.equal(q.get('climb').dataset.catching,'yes');
   q.click('troupe');q.press('moon');
   q.click('dismiss');q.frame();
-  assert.match(q.get('playNext').textContent,/^Show ~[0-9]/);
+  assert.match(q.get('playNext').textContent,/^Show the Moon · about [0-9]/);
   assert.ok(!q.get('playNext').dataset.fresh);
   const saved=q.state();
   q.click('troupe');q.press('moon');
-  assert.match(q.get('perform').textContent,/^Moon Show ~[0-9]/);
+  assert.match(q.get('perform').textContent,/^Show the Moon · about [0-9]/);
   q.click('dismiss');q.click('troupe');q.press('bird');
   assert.equal(q.get('stage').dataset.scene,'house');
   assert.equal(q.get('perform').textContent,W.tryPart(2));
@@ -422,13 +422,13 @@ async function stage(){
   q.press('go');through(q);
   assert.equal(q.get('stage').dataset.scene,'house');
   assert.equal(q.get('tryPart').textContent,'Bird lesson');
-  assert.match(q.get('playNext').textContent,/^Show ~/);
+  assert.match(q.get('playNext').textContent,/^Show the Moon · about /);
   const sky=q.state().run.set.sky;
   q.press('tryPart');through(q);
   assert.notEqual(q.state().run.set.sky,sky);
   const back=await load(saved);
   back.frames(10);through(back);
-  assert.match(back.get('playNext').textContent,/^Show ~[0-9]/);
+  assert.match(back.get('playNext').textContent,/^Show the Moon · about [0-9]/);
   assert.equal(back.get('climb').dataset.catching,'yes');
   for(let i=0;i<100 && back.get('climb').dataset.catching==='yes';i++){
     assert.ok(!back.get('climb').hidden);
@@ -459,19 +459,20 @@ async function receipts(){
     assert.equal(get('payout').hidden,i===1);
     if(!i)assert.equal(get('payout').textContent,'A lesson pays nothing');
     assert.equal(get('retry').textContent,'Repeat the lesson');
-    assert.match(get('go').textContent,/^Practice ~/);
+    assert.match(get('go').textContent,/^Practice up to /);
     tap(i?'go':'retry');
   }
   const practice=play(),best=parseInt(get('verdict').textContent,10);
   assert.equal(p.state().run.company.jobs[1].student,undefined);
   assert.equal(get('go').textContent,W.teachHelper('Pip'));
-  assert.match(get('receipt').textContent,/^Nell earned /);
+  assert.match(get('receipt').textContent,/^Helpers earned /);
+  assert.equal(get('go').textContent,'Let Pip watch this one');
   assert.ok(practice.liveEchoes>=practice.waiting*(.5+best/100));
   tap('go');
   for(let i=0;i<100 && get('stage').dataset.scene==='replay';i++){p.frames(60);through(p);}
   p.click('troupe');p.press('bird');
   assert.equal(get('bird').getAttribute('aria-label'),
-    'Bird · Best '+best+' · '+get('perform').textContent.slice(5));
+    'Bird · Best '+best+' · '+W.actionPay(get('perform').textContent.split(' ').at(-1)));
   tap('perform');
   for(let i=0;i<6;i++){
     const c=play();
@@ -479,7 +480,7 @@ async function receipts(){
     assert.equal(c.bill.reach,[.84,.84,1.25,1.66,2.12,2.12][i]);
     assert.ok(get('factor').textContent.startsWith(c.bill.count+' listeners ×'+c.bill.reach+' · Level '));
     assert.equal(c.liveEchoes,c.bill.total);
-    assert.match(get('retry').textContent,/^Show ~/);
+    assert.match(get('retry').textContent,/^Show · about /);
     assert.ok(get('verdict').textContent.endsWith('Best '+best));
     if(i<5)tap('retry');
   }

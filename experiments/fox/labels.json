@@ -356,7 +356,10 @@
       "One more telling and someone wants to learn.",
       "# echoes to first bow",
       "#K echoes to travel",
-      "Bow ready"
+      "Bow ready",
+      "# echoes to a bow",
+      "Bow · # echoes",
+      "Tour · #K echoes"
     ],
     "homeNow": [
       "‹ Theatre"
@@ -367,7 +370,9 @@
       "‹ Theatre",
       "Fly it again",
       "Show Pip",
-      "Practice ~#"
+      "Practice ~#",
+      "Practice up to #",
+      "Let Pip watch this one"
     ],
     "settings@": [
       "Settings"
@@ -469,7 +474,10 @@
       "Show ~#",
       "Repeat the trick",
       "Show ~#K",
-      "Repeat the lesson"
+      "Repeat the lesson",
+      "Show · about #",
+      "Practice up to #",
+      "Show · about #K"
     ],
     "addSeats": [
       "Seats · # echoes · next telling pays +#%",
@@ -488,7 +496,9 @@
       "+# stars",
       "+#K echoes",
       "A lesson pays nothing",
-      "# grade × # listeners × # props = # echoes"
+      "# grade × # listeners × # props = # echoes",
+      "Reach the next star level.",
+      "Level # of # · Next score #"
     ],
     "nextAction": [
       "Show her this bit",
@@ -564,6 +574,21 @@
     ],
     "factor": [
       "# → # a second"
+    ],
+    "retry@": [
+      "Show · about # · Full tale",
+      "Practice up to # · Short · teach Nell",
+      "Practice up to # · Short · teach Pip",
+      "Show · about #K · Full tale"
+    ],
+    "advice": [
+      "Stay inside for #%.",
+      "The moon slipped outside the ring.",
+      "Stay inside the ring."
+    ],
+    "go@": [
+      "Practice up to # · Short · teach Pip",
+      "Let Pip watch this one · Teach this telling"
     ]
   },
   "lesson": {
@@ -721,7 +746,11 @@
       "First flight",
       "#K echoes to travel",
       "Tour ready",
-      "Catch the moon"
+      "Catch the moon",
+      "# echoes to a bow",
+      "Bird Show · #/#",
+      "Bite Show · #/#",
+      "Bite Show: # of # · then the School opens"
     ],
     "nell": [
       "Nell",
@@ -737,7 +766,10 @@
       "Fly it again",
       "Show ~#",
       "Bird Show ~#",
-      "Show ~#K"
+      "Show ~#K",
+      "Show the Moon · about #",
+      "Show the Bird · about #",
+      "Show the Moon · about #K"
     ],
     "wicks@": [
       "Light level # costs # echoes. Per hundred echoes, helpers gain # and you gain #.",
@@ -748,10 +780,12 @@
       "Light level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #."
     ],
     "wicks": [
-      "Light · Level #"
+      "Light · Level #",
+      "Light"
     ],
     "prop0": [
-      "Light · Level #"
+      "Light · Level #",
+      "Light"
     ],
     "wickPrice": [
       "# echoes",
@@ -767,10 +801,12 @@
       "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you lose #."
     ],
     "cloth": [
-      "Screen · Level #"
+      "Screen · Level #",
+      "Screen"
     ],
     "prop1": [
-      "Screen · Level #"
+      "Screen · Level #",
+      "Screen"
     ],
     "clothPrice": [
       "# echoes",
@@ -784,10 +820,12 @@
       "Seats level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #. #K echoes short."
     ],
     "seats": [
-      "Seats · Level #"
+      "Seats · Level #",
+      "Seats"
     ],
     "prop2": [
-      "Seats · Level #"
+      "Seats · Level #",
+      "Seats"
     ],
     "seatPrice": [
       "# echoes",
@@ -811,7 +849,9 @@
       "Compare your earlier performances.",
       "Nell can buy Light.",
       "Bookings bring bigger audiences.",
-      "Bite · Your new part"
+      "Bite · Your new part",
+      "Tricks earn stars for auto-buying.",
+      "Tricks earn stars."
     ],
     "troupe@": [
       "Parts"
@@ -836,7 +876,8 @@
     ],
     "moonTale": [
       "Moon",
-      "Practice ~#"
+      "Practice ~#",
+      "Practice up to #"
     ],
     "tryPart": [
       "Try the bird",
@@ -879,6 +920,28 @@
     ],
     "div": [
       "With props rebuilt · # a second"
+    ],
+    "moonTale@": [
+      "Practice up to # · Short · teach Nell",
+      "Practice up to # · Short · teach Pip"
+    ],
+    "playNext@": [
+      "Show the Moon · about # · Full tale",
+      "Show the Bird · about # · Full tale",
+      "Show the Moon · about #K · Full tale"
+    ],
+    "climb@": [
+      "Bird Show: # of # · then the Tour opens",
+      "Bite Show: # of # · then the School opens"
+    ],
+    "prop0@": [
+      "Light · #"
+    ],
+    "prop1@": [
+      "Screen · #"
+    ],
+    "prop2@": [
+      "Seats · #"
     ]
   },
   "shop": {
@@ -963,7 +1026,9 @@
       "Close"
     ],
     "playerLabel": [
-      "Next telling · echoes"
+      "Next telling · echoes",
+      "Moon Show · echoes",
+      "Bird Show · echoes"
     ],
     "playerGain": [
       "# → #",
@@ -1132,13 +1197,16 @@
     ],
     "retake": [
       "Record a telling",
-      "Practice ~#"
+      "Practice ~#",
+      "Practice up to #"
     ],
     "perform": [
       "Tell it again",
       "Fly it again",
       "Moon Show ~#",
-      "Bird Show ~#"
+      "Bird Show ~#",
+      "Show the Moon · about #",
+      "Show the Bird · about #"
     ],
     "dismiss": [
       "Close"
@@ -1162,11 +1230,23 @@
     "bird": [
       "Bird Best # ~#"
     ],
+    "trick@": [
+      "Tricks · Beat # for stars · Reach trick level #."
+    ],
     "trick": [
-      "Tricks"
+      "Tricks",
+      "Tricks · Beat # for stars"
     ],
     "mapKey": [
       "Story links"
+    ],
+    "retake@": [
+      "Practice up to # · Short · teach Nell",
+      "Practice up to # · Short · teach Pip"
+    ],
+    "perform@": [
+      "Show the Moon · about # · Full tale",
+      "Show the Bird · about # · Full tale"
     ]
   },
   "curtains": {
@@ -1222,7 +1302,9 @@
       "Curtain"
     ],
     "ticketencore": [
-      "Bow Lose echoes and props. Gain applause. +# applause"
+      "Bow Lose echoes and props. Gain applause. +# applause",
+      "Bow Earn #% more right away. +# applause",
+      "Bow Earn #% less at first, more once props are rebuilt. +# applause"
     ],
     "span": [
       "Bow",
@@ -1230,7 +1312,9 @@
     ],
     "small": [
       "Lose echoes and props. Gain applause.",
-      "Lose echoes, props and applause. Gain bookings."
+      "Lose echoes, props and applause. Gain bookings.",
+      "Earn #% more right away.",
+      "Earn #% less at first, more once props are rebuilt."
     ],
     "b": [
       "+# applause",
@@ -1246,7 +1330,11 @@
       "Settings"
     ],
     "tickettour": [
-      "Tour Lose echoes, props and applause. Gain bookings. +# booking"
+      "Tour Lose echoes, props and applause. Gain bookings. +# booking",
+      "Tour Earn #% less at first, more once props are rebuilt. +# booking"
+    ],
+    "em": [
+      "Best rate now"
     ]
   },
   "ticket": {
@@ -1361,6 +1449,10 @@
       "# a second",
       "Right after",
       "With props rebuilt"
+    ],
+    "deal": [
+      "Earn #% more right away.",
+      "Earn #% less at first, more once props are rebuilt."
     ]
   },
   "0.24.0": {
@@ -1490,6 +1582,7 @@
       "School trains helpers for your props."
     ],
     "climb": [
+      "Learn the next part",
       "Fly through rings · Tour adds towns and listeners · #/#",
       "#K echoes to Tour · About # more Shows",
       "Catch the drop · School trains helpers · #/#",
@@ -1526,6 +1619,7 @@
       "− # pushes"
     ],
     "resultGoal": [
+      "#K echoes to Tour",
       "#K echoes to Tour · About # more Shows",
       "#K echoes to Tour · ~# Shows",
       "# echoes → Bow",

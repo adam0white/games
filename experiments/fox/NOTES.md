@@ -1,3 +1,67 @@
+# The Fox Ate the Moon · 0.25.0 · 2026-12-13
+
+Adam judges play. The coordinator owns Git, the catalogue, browser verification, CI and release. GPT-6 made all edits. Three GPT-6 readers independently traced clipping, input and pay. This round covers the owner's phone observations and the coordinator's 0.24.0 checks. No new story, game, dependency, setting, save key or service. Earlier entries below are historical.
+
+### What changed and how to check it
+
+**13, F6 and D6.** The 0.24 page already ended a Show at its last bankable rest in `sets.js`. The isolated job can run much longer. The 60 calls and 34 legs also described the old Practice routes. I retained the Show scoring, bank limits, helpers, prices, tempo and credit. The display now counts to the actual automatic stop. New Practice recordings use six Call bars (24 beats, all five scenes and the last quartet), 15 Street legs including the crossing, or three Answer phrases (24 replies). Call needs a successful joint cue in each bar. Old recordings and checkpoints keep the old set. The saved set selects the corresponding replay even at a different venue. These are lengths for a competent hand on standard pace. The gentler setting and deliberate releases may take longer. No wall-clock timeout.
+
+`bots.mjs` runs the same careful hand at seed 12, set 1, from the kitchen on each side. Seconds include active frames. Both Show columns use the existing page stop. The last column uses a separate 414 × 725 Node page run with all nine trained, each starting from the same save. It divides personal Show pay by helper income in that very run. The assertion requires more than 1.5 times helper income in every part. A hand can bank earlier on that route.
+
+| Part | Practice 0.24 | Practice 0.25 | Show 0.24 | Show 0.25 | Pay / helpers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Moon | 20.8 | 20.8 | 79.0 | 79.0 | 6.82 |
+| Bird | 74.9 | 74.9 | 53.7 | 53.7 | 5.84–5.85 |
+| Bite | 78.9 | 78.9 | 56.0 | 56.0 | 5.91 |
+| Lamp | 72.0 | 72.0 | 52.9 | 52.9 | 5.81 |
+| Call | 181.4 | 73.1 | 79.0 | 79.0 | 5.37 |
+| Street | 184.8 | 80.8 | 63.8 | 63.8 | 5.42 |
+| Answer | 105.3 | 78.6 | 55.9 | 55.9 | 5.77 |
+| Towns | 57.5 | 57.5 | 56.1 | 56.1 | 5.93 |
+| Night | 53.3 | 53.3 | 54.5 | 54.5 | 5.68 |
+
+An additional Node comparison used the careful hand, set 1, seeds 1, 12, 42, 100 and 177, at kitchen, loft and square. All 90 standard runs across Call, Street and Answer finished under 91 seconds. The longest Practice took 87.7 seconds in Street. The longest Show took 79.0 seconds in Call. For the negative controls, the still hand and repeating hand signed nothing. The primary-button hand starts with one signed example. It signed no more.
+
+`verdict-check.mjs` starts from the saved company after School at lamp-unlocked. It steps the actual income, then settles Bite Practice at 71. At 61, 79 and 90 seconds personal pay was 2,193, 2,840 and 3,235 against 1,812, 2,346 and 2,673 waiting. The 0.23 floor already worked in 0.24. I kept it. A positive grade gets at least the concurrent earnings times (0.5 + score / 100). The test excludes minutes spent looking at menus. Holding still with no scored work still pays zero. `round-check.mjs` checks the wallet against waiting.
+
+**D5, F4 and F8.** Lamp now teaches one lower ring. I removed competing rings in that lesson and widened its tolerance only there. Both the coach and the drag cue now name the bottom ring. A follower offset by 0.05 scored 43 with two hits before and 64 with three after. The same offset in a first Practice after Skip failed at 29. It earned 1,690 personal echoes and advised an earlier start. An unlocked, unsigned part can pay for a positive score without advancing or teaching a failed example. A miss reports its personal amount and advice, even at zero. Moon keeps the specific advice for early, late and wide releases. I shortened its 60% hold hint when the longer sentence raised the result to 49 words. The 45-word result check remains unchanged. The five-second drill fills during input, pauses when released, stops full and restarts on the next hold. It leaves the score and earnings alone. A theatre hint expires with its part. See `verdict-check.mjs`, `round-check.mjs`, `thread-check.mjs` and the drill in `shots.mjs`.
+
+**E1 and 11.** The coordinator confirmed live touch on 0.24. The old listeners accepted alternating panels in Node. I found no evidence of a blocked hit target. The top instruction now names the side. The matching panel has an outline and a Tap here cue. Mouse height uses the picture bounds. Skip in the top bar starts Practice immediately without awarding a lesson or a recording. Node dispatches the two presses through the page listeners. The Chromium audit checks the hit target and taps right, then left, by both touch and mouse from towns-unlocked. It requires the Practice handoff. It also exercises Skip on Bird and Lamp.
+
+**F2, F3, G2, G3, G4, G6 and H1.** The part on stage owns Show and Practice. A new part gets a separate invitation. Parts offers Practice once a lesson is complete, even without a recording. Reading an invitation leaves the library unchanged. Show uses that part's last three samples or the recorded score projected over a full Show. Practice uses a perfect run at the current rate for its standard duration and says “up to”. Neither amount includes helper earnings. All start and retry controls use `estimate`. Prop rows use the same `sampleWork` through `propQuote`. The actual bank preview still measures the current work. A teacher action names the helper who will watch. Buying, rate and teaching labels use the active part. Away counts specifically measure Moon loops. The speed link says Parts and opens Parts. A separate Theatre exit stays available beside a pending handoff. Before the first handoff the theatre has yet to open. `verdict-check.mjs` walks all nine parts, compares the quotes without a state change, presses the controls and checks all three result kinds. `career-check.mjs` preserves the old libraries.
+
+**G5.** I retained the existing trick levels. A new level earns its stars when the score beats the previous trick best. At 100 only a higher level remains possible. The control states the target. A miss gives the shortfall or the missing level instead of promising a fixed award. The regression sets a Bird best of 99, plays a weaker hand and checks the exact shortfall.
+
+**E6, G8, H2, H3 and H4.** Immediate reload after School and opening night already returned to the theatre in 0.24. The tests use persisted storage before dismissing each receipt. The Bow drawing already had Leave and Keep. I retained rate labels even when Bow combines equal values. The preview and chart use the selected venue and the same rounded rates. Both Tour venues must agree with the actual post-reset rate. I could not reproduce the exact 85 to 102 difference. A negative estimate is described as a decrease. A reset uses one sentence with its recommendation separate. A returning company receives one quiet summary of newly available aids. Story beats retain their order. A chart comes before the next lesson card. A Show goal states the count and what opens. I use the short count in crowded space, and “Learn the next part” before a part is introduced. The 18-minute fast disclosure walk caught Lamp appearing early at 16 minutes 20 seconds. The corrected walk passed. I measured the Bite goal again after the initial story. Its full text now returns after the arrival or balance notice clears. Showing all the text at once exceeded the theatre limit. A new balance refreshes the goal in the same frame.
+
+**8, E5, F7 and H5.** I reserved the top bar above take art, put the Moon streak in the cue stack and kept Speed up above the copy caption. The stage on results starts just below the wallet or at the top without it. The clip precedes the scores in the scrolling body. The exit and retry sit outside it. A helper row hints when it overflows. Late Parts uses three compact columns and room for a third row. `layout.js` checks overlap, clip, scroll extent, return paths, stacked modals and first-screen actions. `shots.mjs` records genuine controls in the Node page harness, then measures their reflow in Chromium in addition to the live interaction paths. Its 36 card fixtures comprise 27 results, eight lessons and a failed debut. The fixture generator ran in Node. Geometry, pixels, real pointer delivery and sound remain unverified here.
+
+### Measured pace
+
+`node experiments/fox/pace.mjs --check` prints the baseline and current rows. Columns within each route are active minutes to Bow, Tour, School, ending and the day number. The 5% check applies to every value.
+
+| Route | 0.24.0 | 0.25.0 | Difference |
+| --- | --- | --- | --- |
+| stock | 7 / 16 / 22.5 / 333.5 / 12 | 7 / 16 / 22.5 / 333.5 / 12 | 0% |
+| active | 7 / 16 / 22.5 / 354 / 12 | 7 / 16 / 22.5 / 354 / 12 | 0% |
+| teacher | 7 / 17.5 / 30 / 354 / 12 | 7 / 17.5 / 30 / 354 / 12 | 0% |
+| buyer | 7 / 16 / 22.5 / 353 / 12 | 7 / 16 / 22.5 / 353 / 12 | 0% |
+| early | 7 / 16 / 22.5 / 379 / 13 | 7 / 16 / 22.5 / 379 / 13 | 0% |
+| late | 8.5 / 20 / 30 / 348.5 / 12 | 8.5 / 20 / 30 / 348.5 / 12 | 0% |
+| grinder | 7 / 19.5 / 23.5 / 398.5 / 14 | 7 / 19.5 / 23.5 / 398.5 / 14 | 0% |
+| newcomer | 7 / 16 / 22.5 / 371.5 / 13 | 7 / 16 / 22.5 / 371.5 / 13 | 0% |
+| strong | 5.5 / 12.5 / 25 / 335.5 / 12 | 5.5 / 12.5 / 25 / 335.5 / 12 | 0% |
+| expert | 6.5 / 15.5 / 22.5 / 289.5 / 10 | 6.5 / 15.5 / 22.5 / 289.5 / 10 | 0% |
+| clumsy | 7.5 / 16.5 / 27.5 / 419 / 14 | 7.5 / 16.5 / 27.5 / 419 / 14 | 0% |
+
+### Verification boundary
+
+Node 26.12.0 passed `check.mjs` (26 rule checks, contracts, page, sound, career and both 120-minute walks), `bots.mjs`, `pace.mjs --check` and `verdict-check.mjs`. The page audit covered 79,202 frames. The newcomer layout model counted 43,252 closed theatre frames across five sizes with zero overlaps or clips. The 414 × 725 harness observed Towns accept right then left and confirmed that both queued cards appeared after closing their respective School or opening receipts. The Playwright script passed syntax checking. The headers match Intern byte for byte. No person has played this build in this session.
+
+From the repository root run `node experiments/fox/check.mjs`, `node experiments/fox/bots.mjs` and `node experiments/fox/pace.mjs --check`. For browser evidence serve `experiments` with `python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments`. In an environment with Playwright installed, run `PLAYWRIGHT="$(node -p 'require.resolve("playwright")')" node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ "$TMPDIR/fox-025"`. Inspect the five viewport sizes, especially the Lamp miss, both Towns taps and Night Parts. Stop the server and clear the temporary output after review. The coordinator owns those steps.
+
+---
+
 # The Fox Ate the Moon · 0.24.0 · 2026-12-12–13
 
 Adam judges the play. The coordinator owns Git, browser evidence, catalogue, CI and release. GPT-6 built the page alone. Three read-only reviews covered helper learning, cues and existing behaviour. Scope is the twelve phone notes, items 15–26. The reference is the owner's 0.22.0 phone play and the 0.23.0 files in this checkout. The older reports follow unchanged.

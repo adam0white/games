@@ -66,7 +66,7 @@ export function schedule(){
     on(result && (get('payout').getAttribute('aria-label')||'').includes('for play'),'live pay','streak','level');
     on(show && labels.includes(W.gusts),'gust meter','gust');
     on(show && text('bankGuide'),'stop choice','stop');
-    on(result && text('nextAction')===W.challenge,'faster rings','faster');
+    on(result && text('nextAction')===W.partsSpeed,'faster rings','faster');
     on(house && text('tryPart') && d.played==='1','first bow','bow','applause');
     on(playing && d.job==='bird','bird flight','bird','peck');
     on(playing && d.mode==='trick','trick','trick','star');

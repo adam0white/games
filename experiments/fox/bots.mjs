@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import {runSet} from './sets.js';
 import { learn as teach } from './take.js';
 import { performances } from './week-hands.mjs';
 import { invitations, create, step, offline, awayLimit, act, view, enrol, telling, liveUnit } from './sim.js';
@@ -303,7 +305,46 @@ export function relative(a, b) {
   return Math.max(0, ...Object.keys(a).map((k) => relative(a[k], b[k])));
 }
 
+// Compare the former score with the page score at the same hand speed.
+// Exercise the automatic close, not the uncapped contract sandbox.
+export function playLengths(){
+  const rows=[];
+  for(const [n,job] of roster){
+    const play=(mode,short=false,bot='careful')=>{
+      const set=n===1 && mode==='take'?{tale:6,lead:true,short:true}:
+        {...job.sets(12,1,'kitchen'),...(short?{short:true}:{})};
+      const base=job.create({mode,set,seed:12,inherit:{},pace:'standard'});
+      const sim=mode==='production'?runSet(n,base):base;
+      let frames=0;
+      while(!sim.done() && frames<18000){sim.step(job.bots[bot](sim));frames++;}
+      return {...sim.result(),elapsed:frames/60,done:sim.done()};
+    };
+    const old=play('take'), changed=[5,6,7].includes(n);
+    const now=changed?play('take',true):old;
+    const show=play('production');
+    assert.ok(show.done && show.elapsed<=91 && show.banked>0,job.meta.id+' Show '+show.elapsed);
+    assert.ok(now.done && now.passed && now.elapsed<=91,job.meta.id+' Practice '+now.elapsed);
+    if(changed){
+      assert.ok(old.elapsed>91);
+      for(const bot of ['still','repeat','primary']){
+        const bad=play('take',true,bot);
+        assert.ok(!bad.passed && !bad.take?.passed,job.meta.id+' '+bot);
+      }
+      for(const r of [old,now]){
+        job.unpack(r.take);
+        const replay=job.replay(r.take,job.sets(12,10,'square'));
+        for(let i=0;i<18000 && !replay.done();i++)replay.step({});
+        assert.ok(replay.done(),job.meta.id+' replay');
+      }
+    }
+    rows.push({part:job.meta.id,previous:old.elapsed.toFixed(1),practice:now.elapsed.toFixed(1),
+      show:show.elapsed.toFixed(1),check:'PASS'});
+  }
+  console.table(rows);
+  return rows;
+}
 async function report() {
+  playLengths();
   let errors = 0;
   function row(ok, name, result) {
     console.log((ok ? 'PASS' : 'FAIL') + '  ' + name.padEnd(26) + result);

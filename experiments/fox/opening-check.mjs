@@ -76,7 +76,7 @@ async function freshOpening(){
   for(const [id,mode] of [['moonTale','Practice'],['playNext','Show']]){
     const b=get(id);
     assert.ok(!b.hidden);
-    assert.match(b.textContent,new RegExp('^'+mode+' ~[0-9]+$'));
+    assert.match(b.textContent,mode==='Practice'?/^Practice up to [0-9,]+$/:/^Show the Moon · about [0-9,]+$/);
     assert.equal(b.getAttribute('aria-label'),b.textContent+' · '+b.dataset.detail);
     assert.equal(b.style['--coin'],coinImage(mode.toLowerCase()));
   }

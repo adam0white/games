@@ -1,0 +1,245 @@
+// The first eight helpers come from the real lessons in reviewSaves.
+// Use the same handlers and storage boundaries as the page at 414 × 725.
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {reviewSaves} from './fixtures.mjs';
+import {page,through} from './harness.mjs';
+import {handFor} from './page-bot.mjs';
+import {list,roster} from './test-roster.mjs';
+import {moonHand} from './newcomer.mjs';
+import {follower} from './jobs/lamp/players.js';
+import {play} from './jobs/lamp/bots.mjs';
+import {words as W} from './text.js';
+import {act,rate,step,resetQuote} from './sim.js';
+import {tradeBars} from './balances.js';
+
+async function load(data,w=414){
+  const p=await page(w,725,data instanceof Map?data:JSON.stringify({...data,at:Date.now()}));
+  assert.ok(p.get('title').hidden,'straight back to the theatre');
+  through(p);p.frame();
+  assert.equal(p.get('stage').dataset.scene,'house');
+  return p;
+}
+const press=(p,id)=>{p.press(id);through(p);};
+const text=(p,id)=>p.get(id).textContent;
+const label=(p,id)=>p.get(id).getAttribute('aria-label');
+function finish(p,player){
+  const state=p.state(), {run}=state;
+  let ticks=0,moon;
+  const hand=run.job!==1 && handFor(state,414,725,p.event,player);
+  while(p.get('card').hidden && ++ticks<9000){
+    if(run.job===1){
+      if(!moon && p.get('stage').dataset.hold==='ready')
+        moon=moonHand(p,run.mode==='production',()=>.5,true,{lag:12,noise:0,w:414,h:725});
+      if(moon){if(!moon())moon=null;}
+      else p.frame();
+    } else {hand();p.frame();}
+    through(p);
+  }
+  assert.ok(!p.get('card').hidden,list[run.job-1]+' '+run.mode+' stalled');
+  return ticks/60;
+}
+function lampOffset(dy){
+  const follow=follower(15,6);
+  return sim=>{const m=follow(sim);return {...m,y:m.y+dy};};
+}
+function goHome(p){
+  press(p,p.get('homeNow').hidden?'go':'homeNow');
+  assert.equal(p.get('stage').dataset.scene,'house');
+}
+export async function verdictCheck(onCard=()=>{},log=console.log){
+  const seen=new Set();
+  function card(p,part,mode){
+    assert.ok(!p.get('card').hidden);
+    assert.ok(['go','homeNow'].some(id=>!p.get(id).hidden && !p.get(id).disabled && text(p,id)===W.goHome),
+      part+' '+mode+' lacks Theatre');
+    assert.ok(!p.get('retry').hidden,part+' '+mode+' lacks retry');
+    seen.add(part+'-'+mode);
+    onCard(p,part+'-'+mode);
+  }
+  let bite;
+  const saves=await reviewSaves((p,key)=>{
+    const [part,mode]=key.split(' ');
+    card(p,part,mode);
+    if(key==='bite learn')bite=p.state();
+    if(key==='bird take')assert.equal(text(p,'go'),'Let Pip watch this one');
+  });
+  const save=name=>structuredClone(saves[name].save);
+  const post=save('lamp-unlocked').run.company;
+  assert.ok(post.schools);
+  for(const seconds of [61,79,90]){
+    const s=structuredClone(post),start=s.lifetime;
+    step(s,seconds);
+    const idle=s.lifetime-start;
+    assert.ok(idle>16);
+    assert.ok(act(s,{type:'performance',mode:'take',job:3,quality:.71,seconds,idle}));
+    assert.ok(s.lifetime-start-idle>=1.21*idle-.001);
+    log('PASS school Bite',seconds,'s',Math.round(s.lifetime-start-idle),'vs',Math.round(idle),'waiting');
+  }
+  for(const [name,target,venue] of [['bow-ready','encore'],['bird-tour-ready','tour','loft'],
+    ['bird-tour-ready','tour','square'],['school-ready','school'],['opening-night-ready','open']]){
+    const p=await load(save(name));
+    p.click(target);through(p);
+    if(venue)press(p,venue);
+    const {company,job}=p.state().run;
+    const q=resetQuote(company,target,job,true,venue);
+    assert.ok(!p.get('trade').hidden);
+    const offered=label(p,'trade');
+    assert.match(offered,/Leave · .* · Keep · /);
+    if(target==='encore')for(const key of W.chart)assert.ok(offered.includes(key),offered);
+    assert.match(text(p,'deal'),/^Earn \d+% (less|more)/);
+    for(const b of tradeBars(q))assert.ok(offered.includes(b.text),offered);
+    p.press('reset');
+    assert.ok(p.get('returnChart').open && p.get('paper').hidden,'one modal per reset '+name);
+    const receipt=p.get('summaryBody').children.map(c=>c.textContent).join(' ');
+    assert.equal(W.chartRate(rate(p.state().run.company)),W.chartRate(q.after));
+    if(target==='tour')assert.ok(receipt.includes(W.chartRate(q.after)),receipt);
+    const stored=new Map(p.store);
+    if(target==='school' || target==='open'){
+      p.press('closeChart');p.frame();
+      assert.ok(!p.get('returnChart').open && !p.get('paper').hidden);
+      assert.equal(p.get('unfold').dataset.page,target==='open'?'opening':'school');
+    }
+    const resumed=await load(stored);
+    assert.equal(resumed.state().run.company.completed,company.completed);
+  }
+  for(const pct of [-3,0,3])assert.doesNotMatch(W.propGain(pct),/\+[-−]|-\d|−\d/);
+  log('PASS four resets, both Tour venues, no double modal, receipt rates and reload');
+  const returning=save('bird-tour-ready');
+  returning.run.company.version='0.24.0';
+  returning.run.lessonsSeen=[];returning.run.news=['trick','pay'].map(id=>({kind:'aid',id}));
+  const r=await load(returning);
+  r.frames(12);
+  assert.ok(!r.state().run.news.some(n=>n.kind==='aid'));
+  assert.match(text(r,'flourish'),/^While you were away/);
+  assert.ok(r.get('flourish').title.includes(W.aidNames.trick) && r.get('flourish').title.includes(W.aidNames.pay));
+  assert.match(W.introAids.trick,/Tricks earn stars/);
+  const tour=await load(save('bite-unlocked'));
+  assert.doesNotMatch(text(tour,'climb'),/→|->/);
+  tour.frames(630);
+  assert.equal(text(tour,'climb'),'Bite Show: 0 of 1 · then the School opens');
+  const b=await load(bite);
+  press(b,'troupe');press(b,'bite');
+  assert.match(text(b,'perform'),/^Practice/);
+  press(b,'perform');
+  assert.equal(b.state().run.mode,'take');
+  log('PASS combined unlocks, explicit Bite goal and completed lesson stays learned');
+  for(const w of [414,1222]){
+    const p=await load(save('towns-unlocked'),w);
+    press(p,'tryPart');
+    assert.equal(p.state().run.job,8);
+    for(const side of [1,0]){
+      const stage=p.get('stage');
+      for(let i=0;i<1000 && stage.dataset.tap!==String(side);i++)p.frame();
+      assert.equal(stage.dataset.tap,String(side));
+      assert.ok(text(p,'caption').includes(side?'Tap RIGHT now.':'Tap LEFT now.'));
+      p.event('down',(.25+.5*side)*w,stage,551);
+      p.event('up',(.25+.5*side)*w,stage,551);
+      p.frames(3);through(p);
+    }
+    assert.ok(p.state().result?.passed);
+    goHome(p);
+  }
+  const assisted=play(lampOffset(.05),'learn');
+  assert.ok(assisted.passed && assisted.hits===3,JSON.stringify([assisted.score,assisted.hits]));
+  for(const [name,part] of [['after-bow','bird'],['lamp-unlocked','lamp']]){
+    const p=await load(save(name));
+    press(p,'tryPart');
+    p.frames(125);
+    if(part==='lamp')assert.equal(text(p,'caption'),W.coach[3]);
+    press(p,'skip');
+    assert.equal(p.state().run.mode,'take');
+    if(part==='bird')continue;
+    finish(p,lampOffset(.05));
+    const {run,result}=p.state();
+    assert.ok(!result.passed && run.change.liveEchoes>0 && !run.company.jobs[3].take,JSON.stringify([result.passed,run.change.liveEchoes]));
+    assert.equal(text(p,'payout'),W.paid(W.exact(run.change.liveEchoes)));
+    assert.ok(!p.get('advice').hidden && text(p,'advice') && !p.get('payout').hidden);
+    assert.match(text(p,'retry'),/^Practice up to /);
+    card(p,part,'miss');
+    log('PASS first Lamp miss',text(p,'verdict'),text(p,'payout'),text(p,'advice'));
+    press(p,'practise');
+    const loop=p.get('loop');
+    p.event('down',207,loop,550);p.frames(150);
+    assert.ok(Math.abs(parseFloat(loop.style['--played'])-50)<1);
+    p.frames(150);assert.equal(loop.style['--played'],'100%');
+    p.event('up',207,loop,550);press(p,'stopLoop');goHome(p);
+  }
+  // A previous high score alone does not grant an unearned star.
+  const challenge=save('bird-tour-ready');
+  challenge.run.roles[2].best.trick=99;
+  const attempt=await load(challenge);
+  press(attempt,'troupe');press(attempt,'bird');
+  assert.match(text(attempt,'trick'),/Beat 99 for stars/);
+  press(attempt,'trick');finish(attempt,roster.get(2).bots.sloppy);
+  const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
+  assert.equal(attempt.state().run.earned,0);
+  assert.equal(text(attempt,'payout'),'Need '+(100-score)+' more to beat 99.');
+  assert.ok(!attempt.get('payout').hidden);
+  goHome(attempt);
+  const p=await load(save('night-unlocked'));
+  p.click('night');through(p);
+  for(const mode of ['learn','take']){
+    finish(p);
+    assert.ok(p.state().result?.passed);
+    card(p,'night',mode);
+    press(p,'go');
+  }
+  for(let i=0;i<100 && p.get('stage').dataset.scene==='replay';i++){p.frames(60);through(p);}
+  assert.equal(p.state().run.company.completed,9);
+  const all=p.state();
+  for(const [i,part] of list.entries()){
+    const t=await load(all);
+    press(t,'troupe');press(t,part);
+    const show=text(t,'perform'),practice=text(t,'retake');
+    assert.ok(show.startsWith('Show the '+W.stageNames[i]+' · about '),show);
+    assert.ok(label(t,part).endsWith(W.actionPay(show.split(' ').at(-1))),label(t,part));
+    assert.match(practice,/^Practice up to /);
+    assert.match(text(t,'trick'),/Beat \d+ for stars/);
+    press(t,'dismiss');
+    assert.equal(t.get('stage').dataset.job,part);
+    assert.equal(text(t,'playNext'),show);
+    assert.equal(text(t,'moonTale'),practice);
+    assert.ok(t.get('moonTale').dataset.detail.includes(W.helpers[i]));
+    if(i)assert.notEqual(text(t,'flourish'),'Hold each ring.');
+    press(t,'wicks');
+    assert.equal(text(t,'playerGain').split(' → ')[0],show.split(' ').at(-1));
+    assert.ok(text(t,'helperLabel').startsWith(W.helpers[i]+' · '));
+    assert.ok(text(t,'auto').startsWith(W.helpers[i]+' buys '));
+    press(t,'shutShop');
+    for(const mode of ['production','take','trick']){
+      if(mode==='trick'){press(t,'troupe');press(t,'trick');}
+      else press(t,mode==='take'?'moonTale':'playNext');
+      assert.equal(t.state().run.job,i+1);
+      assert.equal(t.state().run.mode,mode);
+      const seconds=finish(t,mode==='production' && i===6 ? sim=>{
+        const move=roster.get(7).bots.safe(sim);
+        return move.key==='continue'?{x:.5,y:.5,down:true}:move;
+      }:undefined);
+      const {run}=t.state(), change=run.change;
+      card(t,part,mode);
+      if(mode==='production'){
+        assert.ok(change.waiting>0 && change.liveEchoes>1.5*change.waiting,part+' '+change.liveEchoes+' vs '+change.waiting+' '+JSON.stringify(t.state().result,(k,v)=>k==='take'?null:v).slice(0,550));
+        log('PASS',part,'Show',seconds.toFixed(1),'s, pay / waiting',(change.liveEchoes/change.waiting).toFixed(2));
+      }
+      if(mode!=='trick')assert.ok(seconds<=91,part+' '+mode+' '+seconds);
+      if(mode==='take' && [4,5,6].includes(i)){
+        assert.ok(t.state().result.passed && run.set.short && seconds>60);
+        log('PASS',part,'Practice',seconds.toFixed(1),'s');
+      }
+      const retry=text(t,'retry').split(' ').at(-1);
+      if(!i && mode==='production'){
+        assert.equal(text(t,'nextAction'),'Parts · Ring speed');
+        press(t,'nextAction');
+        assert.equal(t.get('house').dataset.room,'backstage');
+        assert.ok(!t.get('challenge').hidden);
+        press(t,'dismiss');
+      }else goHome(t);
+      if(mode!=='trick')assert.equal(text(t,mode==='production'?'playNext':'moonTale').split(' ').at(-1),retry,part+' '+mode);
+    }
+  }
+  assert.equal([...seen].filter(k=>!k.endsWith('learn') && !k.endsWith('miss')).length,27);
+  log('PASS Show, Practice, Trick × nine parts, eight lesson cards and a failed debut');
+  return saves;
+}
+if(import.meta.url===pathToFileURL(process.argv[1]||'').href)await verdictCheck();

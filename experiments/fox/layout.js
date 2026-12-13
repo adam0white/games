@@ -1,3 +1,4 @@
+import {words as W} from './text.js';
 // Browser-only assertion for the coordinator. Invoke in each state via
 // (await import('./layout.js')).inspectLayout(). Restores the wallet scroll offset after testing every chip.
 export function inspectLayout() {
@@ -216,12 +217,12 @@ export const sheets={
 // The whole decision fits without scrolling. Additional settings, pages
 // and the rest of the horizontal collections stay reachable by scrolling.
 const firstView={
-  contents:'#roomPay,#company,#bench,#rigs,#partsActions,#curtains,#audition,#ticket',
+  contents:'#roomPay,#company,#bench,#rigs,#partsActions,#partsActions button,#curtains,#audition,#ticket',
   shopBody:'#shopRows,#prices,#auto',
   preferences:'#reading,[data-setting=look],[data-setting=motion],[data-setting=sound]',
   book:'#bookPurpose,#bookPages > :first-child',
   summaryBody:':scope > :first-child, :scope > h3:first-of-type, :scope > div:nth-of-type(-n+3)',
-  resultBody:'#headline'
+  resultBody:'#headline,#reviewClip,#practise'
 };
 export function firstScreenFaults(bounds,entries){
   if(!entries.length)return ['missing decision'];
@@ -264,6 +265,57 @@ export function sheetFaults(){
     if(!b.contains(hit) || getComputedStyle(b).pointerEvents==='none')errors.push(b.id+' unreachable');
     if(r.height<43.99||r.width<43.99)errors.push(b.id+' small');
     if(b.scrollHeight>b.clientHeight+1 || b.scrollWidth>b.clientWidth+1)errors.push(b.id+' clipped');
+  }
+  const get=id=>document.getElementById(id);
+  const rect=id=>get(id).getBoundingClientRect();
+  const surface=get('stage'), scene=surface.dataset.scene, film=surface.querySelector('canvas');
+  const separate=(x,y)=>{
+    if(!visible(get(x)) || !visible(get(y)))return;
+    const a=rect(x),b=rect(y);
+    if(a.right>b.left+.5 && b.right>a.left+.5 && a.bottom>b.top+.5 && b.bottom>a.top+.5)
+      errors.push(x+' overlaps '+y);
+  };
+  if(get('returnChart').open && !get('paper').hidden)errors.push('two reset modals');
+  if(!modal && get('paper').hidden && get('inspection').hidden){
+    separate('replaySpeed','payoff');
+    separate('bankGuide','part');
+    if(scene==='play'){
+      for(const id of ['exitScene','threadButton','skip']){
+        if(!visible(get(id)))continue;
+        if(surface.dataset.guest==='yes' && rect(id).bottom>film.getBoundingClientRect().top+.5)
+          errors.push('take header under '+id);
+        for(const cue of ['line','part'])separate(cue,id);
+      }
+      if(visible(get('skip'))){
+        if(rect('skip').bottom>rect('stage').top+.5 && surface.dataset.guest==='yes')
+          errors.push('Skip inside drag surface');
+        for(const id of ['threadButton','exitScene','settings'])separate('skip',id);
+      }
+    }
+    if(scene==='card' && visible(get('card')) && !get('pocket').dataset.item){
+      const gap=film.getBoundingClientRect().top-(visible(wallet)?rect('wallet').bottom:0);
+      if(gap>5)errors.push('empty band above result '+Math.round(gap));
+      if(surface.dataset.initial!=='yes' && get('loop').dataset.drill!=='yes'){
+        const back=['go','homeNow'].map(get).find(el=>visible(el) && !el.disabled && el.textContent===W.goHome);
+        if(!back)errors.push('missing Theatre on '+surface.dataset.job+' '+surface.dataset.mode);
+        else {
+          const a=back.getBoundingClientRect();
+          errors.push(...boxFaults(rect('card'),[entry(back)]));
+          if(!back.contains(document.elementFromPoint(a.left+a.width/2,a.top+a.height/2)))errors.push('Theatre covered');
+          if(back.id==='homeNow')for(const id of ['resultBody','cardFoot'])separate(back.id,id);
+        }
+      }
+    }
+    const row=get('pupils');
+    if(visible(row) && row.scrollWidth>row.clientWidth+1){
+      if(!visible(get('pupilScroll')) || !get('pupilScroll').textContent)errors.push('missing helper scroll hint');
+      else errors.push(...firstScreenFaults(rect('contents'),[entry(get('pupilScroll'))]));
+      const left=row.scrollLeft;
+      row.scrollLeft=row.scrollWidth;
+      const last=row.lastElementChild.getBoundingClientRect();
+      if(last.right>rect('pupils').right+1)errors.push('last helper unreachable');
+      row.scrollLeft=left;
+    }
   }
   const rate=document.getElementById('flowRate');
   if(visible(rate) && rate.scrollWidth>rate.parentElement.clientWidth+1)errors.push('Rate outside wallet');

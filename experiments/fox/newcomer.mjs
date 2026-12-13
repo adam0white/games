@@ -237,7 +237,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     sampled = kinds;
     if (run.job !== 1) return tap('moon');
     times.show ??= t;
-    const levels=gear.reduce((sum,_,i)=>sum+Number(get('prop'+i).textContent.match(/\d+$/)?.[0]??0),0);
+    const levels=gear.reduce((sum,_,i)=>sum+Number((get('prop'+i).title||get('prop'+i).textContent).match(/\d+$/)?.[0]??0),0);
     tap('perform');
     const openingRun = state().run;
     opening = { t, lifetime: openingRun.company.lifetime, levels, company:openingRun.company };
@@ -277,7 +277,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     if (visible('receipt') && run.unlocked.includes('waiting') && run.change?.waiting !== undefined && mode !== 'learn' && run.change.before) {
       const r=run.change;
       assert.ok(Math.abs(r.helperEchoes-r.waiting)<1.000001 && Math.abs(r.liveEchoes-r.burst)<1.000001);
-      assert.equal(get('receipt').textContent,W.earnedDuring(r.nellAlone?'Nell':'Helpers',r.helperEchoes));
+      assert.equal(get('receipt').textContent,W.earnedDuring(r.nellAlone && run.job===1?'Nell':'Helpers',r.helperEchoes));
       if (mode === 'take' && run.job === 1 && run.change.factor > run.change.oldFactor) {
         assert.equal(get('factor').textContent,W.practiceRates(...W.ratePair(run.change.before,run.change.after)));
         improved = true;
@@ -584,7 +584,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.24.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.25.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }
