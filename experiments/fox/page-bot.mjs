@@ -208,7 +208,7 @@ export async function play(w, h, verbose) {
       } else if (!get('reset').disabled) {
         const name = get('reset').textContent;
         if (name===W.bow && first) {
-          assert.match(get('rates').textContent,/old rate|Ahead/);
+          assert.match(get('rates').textContent,/^(?:Old rate in (?:about \d+ (?:s|min)|over 60 min)|Your rate rises immediately)$/);
           assert.match(get('trade').getAttribute('aria-label'),/Now .*Right after/);
           if(!get('laterShow').hidden)assert.match(get('laterShow').textContent,/^One more show could earn \+\d+ applause$/);
         }

@@ -195,6 +195,7 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     // Magnify the release interval, keeping a distinct end for a late grip.
     const row=t=>y+length*(t<=knock ? .84*t/knock : .84+.16*clamp((t-knock)/Math.max(45,last-knock)));
     c.save();
+    if(!g.compactChart){
     c.font='bold 13px Arial'; c.textBaseline='middle'; c.textAlign='center';
     c.fillStyle='#431726';
     c.fillText(W.axes[1],x,y-11,Math.max(70,6*unit));
@@ -206,6 +207,7 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     }
     c.fillStyle='#fff4c38c';
     c.fillRect(x-unit,y,unit*2,length);
+    }
     c.strokeStyle='#572132'; c.lineWidth=2; c.beginPath();
     for(let i=0;i<path.length;i+=Math.max(1,Math.floor(path.length/220))) {
       c.lineTo(x+clamp(path[i][3],-4,4)*unit,row(i));

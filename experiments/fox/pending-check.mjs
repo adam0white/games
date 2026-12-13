@@ -30,7 +30,7 @@ async function verify(q){
   assert.equal(before.student,undefined);
   assert.equal(earningFactor(before),1);
   q.press('nell');through(q);q.frame();
-  assert.equal(q.get('stretch').textContent,W.teachHelper('Pip'));
+  assert.equal(q.get('stretch').textContent,W.teachHelper('Helper Pip'));
   assert.ok(!q.get('stretch').hidden && q.get('helperScore').hidden);
   q.press('stretch');through(q);q.frame();
   const after=q.state().run.company.jobs[1];

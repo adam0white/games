@@ -36,7 +36,7 @@ export function receipt(row,q,firstKey,make=tag=>document.createElement(tag)){
     col.dataset.factor=id;
     amount.textContent=W.number(n);
     if(id!=='grade')markCoin(amount,id);
-    word.textContent=W.glossary[id];
+    word.textContent=id==='props'?W.propFactor:W.glossary[id];
     col.append(amount,word); row.append(col);
   }
   if(hint){

@@ -418,8 +418,9 @@ function routeMarks(c, g, p, cap) {
   for (const edge of [a, b]) line(c, edge, barY - 5, edge, barY + 5, mint, 1.5);
   if (g.up === null) {
     if (g.down === null) {
-      ring(c, px, barY, 1.12 * u, ink, 6);
-      ring(c, px, barY, 1.12 * u, cream, 3);
+      // Timing mark only. The lamp above is the sole circular touch target.
+      polygon(c, ink, px-u,barY-u*1.5,px+u,barY-u*1.5,px,barY+3);
+      polygon(c, cream, px-u*.7,barY-u*1.3,px+u*.7,barY-u*1.3,px,barY);
     }
     star(c, sx, barY - 1.25 * u, 1.72 * u, ink);
     star(c, sx, barY - 1.25 * u, 1.31 * u, g.grip ? mint : gold);
@@ -596,15 +597,15 @@ function marks(c, g, p, rig = false) {
     star(c, w * done, h * 0.083, 6, cream);
     rect(c, 0, 0.881 * h, w, 0.119 * h, '#140f23f5');
     line(c, 0, 0.882 * h, w, 0.882 * h, '#b87147', 1.8);
-    if (!g.bank && !ended) text(c, cap.correction || cap.status, w / 2, 0.912 * h, small, gold, w * 0.95);
+    if (!g.bank && !ended) text(c, g.host?cap.status:cap.correction || cap.status, w / 2, 0.912 * h, small, gold, w * 0.95);
   }
   }
-  if (g.bank || ended) {
+  if (!g.host && (g.bank || ended)) {
     rect(c, 0.062 * w, 0.099 * h, 0.876 * w, 0.117 * h, ink);
     text(c, g.bank ? cap.offer : cap.line, w / 2, 0.133 * h, mid, cream, 0.825 * w);
     text(c, g.bank ? cap.line : cap.tip, w / 2, 0.184 * h, small, gold, 0.82 * w);
   }
-  if (!ended && !g.bank) text(c, cap.line, w / 2, 0.962 * h, mid, cream, w * 0.94);
+  if (!g.host && !ended && !g.bank) text(c, cap.line, w / 2, 0.962 * h, mid, cream, w * 0.94);
   if (!g.focus) inheritance(c, g, p, cap);
   c.restore();
 }

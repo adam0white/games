@@ -73,6 +73,7 @@
           </div>
         </div>
       </section>
+      <div id="moveCue" hidden></div>
       <div id="inheritance" hidden></div>
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
       <div id="bankGuide" hidden></div>
@@ -82,6 +83,7 @@
         <canvas id="medallion" width="300" height="124" aria-hidden="true" hidden></canvas>
         <span id="bannerText"></span>
       </button>
+      <button id="endCopy" class="primary" hidden></button>
       <button id="skip" hidden></button>
       <output id="bravo" hidden></output>
       <div id="lessonMarks" hidden><span id="fromMark"></span><span id="toMark"></span></div>
@@ -102,6 +104,7 @@
         </nav>
         <div id="ledger" hidden></div><button id="climb" hidden></button>
         <div id="landing">
+          <div id="liveHelper" hidden></div>
           <button id="landmark"><canvas id="placeArt"></canvas><span id="badge"></span></button>
           <div id="places">
           <button id="troupe" aria-expanded="false"><canvas id="strand"></canvas><canvas id="example" aria-hidden="true" hidden></canvas><span id="companyName"></span></button>
@@ -185,6 +188,7 @@
           <div id="ticket" hidden>
             <b id="ticketPay" class="figure"></b>
             <p id="required" class="figure" hidden></p>
+            <div id="sparks" hidden></div>
             <p id="deal" hidden></p><canvas id="trade" width="640" height="360" role="img"></canvas>
             <div id="venues" hidden>
               <button id="loft"></button><button id="square"></button>
@@ -193,11 +197,13 @@
           <div id="roomExtras" hidden>
             <p id="rehearsalHelp" hidden></p><p id="rates"></p>
             <p id="laterShow" hidden></p>
+            <p id="orderHelp" hidden></p>
             <div id="orders" hidden>
               <button id="planOrder" role="switch"></button>
               <select id="threshold"></select>
             </div>
           </div>
+          <figure id="still" hidden><canvas id="stillArt" width="960" height="640"></canvas><figcaption id="stillLine"></figcaption></figure>
           </div>
           <footer id="roomFoot">
             <div id="liveAction" hidden><button id="perform" class="primary" hidden></button></div>
@@ -210,7 +216,8 @@
           </footer>
         </section>
       </section>
-      <button id="joined" hidden></button>
+      <button id="homeNow" hidden></button>
+      <div id="listener" hidden><canvas id="listenerFace" width="80" height="80"></canvas></div><button id="joined" hidden></button>
       <section id="card" hidden>
         <div id="resultBody">
         <small id="kind"></small>
@@ -224,10 +231,10 @@
             <canvas id="passage"></canvas><strong id="loopTitle"></strong>
             <button id="stopLoop" hidden></button>
           </section>
-          <button id="practise" hidden></button>
+
         </div>
-        <p id="verse" hidden></p><p id="lessonNews" hidden></p>
-        <button id="teachNow" hidden></button>
+        <p id="learnLine" hidden></p><p id="verse" hidden></p><p id="lessonNews" hidden></p>
+
         <p id="factor"></p>
         <div id="scores"></div>
         <p id="advice"></p><p id="fault" hidden></p>
@@ -236,9 +243,10 @@
         <button id="teachHint" hidden></button><p id="receipt" role="status" hidden></p>
         <output id="change" hidden></output>
         <button id="resultGoal" hidden></button>
-        <button id="nextAction" hidden></button><button id="slower" hidden></button>
+        <details id="tools"><summary id="toolsTitle"></summary>
+        <button id="teachNow" hidden></button><button id="practise" hidden></button>
+        <button id="nextAction" hidden></button><button id="slower" hidden></button></details>
         </div>
-        <button id="homeNow" hidden></button>
         <nav id="cardFoot">
           <button id="retry"></button>
           <button id="go" class="primary"></button>
@@ -298,6 +306,10 @@
       <button id="skipSpot" hidden></button>
       <canvas id="guideHand" aria-hidden="true" hidden></canvas>
     </div>
+    <dialog id="scene" aria-labelledby="sceneName" hidden>
+      <h2 id="sceneName"></h2><canvas id="sceneArt" width="1200" height="800" aria-hidden="true"></canvas>
+      <div id="sceneLine" aria-live="polite"></div><div id="sceneBar"></div><button id="sceneSkip" disabled></button>
+    </dialog>
     <dialog id="sheet" aria-labelledby="options">
       <header class="sheetTitle" id="prefHead"><h2 id="options"></h2></header>
       <div id="book" hidden>

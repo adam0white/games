@@ -277,7 +277,7 @@ function strip(c, p, g, a) {
   const { w, split, strip, top, help, small } = p;
   const y = split - strip;
   box(c, 0, top, w, help, plum);
-  label(c, a.line, w / 2, top + help * 0.5, small ? 14 : 18, w - 14, g.ready || g.bank ? mint : ivory);
+  if(!g.host)label(c, a.line, w / 2, top + help * 0.5, small ? 14 : 18, w - 14, g.ready || g.bank ? mint : ivory);
   box(c, 0, y, w, strip, ink);
   const count = g.mode === 'trick' ? 3 : g.mode === 'learn' ? 2 : 9;
   const r = Math.min(16, (strip - (small ? 19 : 0)) * 0.39, w * 0.039);

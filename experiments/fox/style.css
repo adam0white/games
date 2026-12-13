@@ -1961,7 +1961,7 @@ main#theatre #house #places button canvas {
   #handle[data-pad]::before {top:var(--depth);width:28px;height:13px;box-shadow:0 2px 4px #210e18}
   #handle[data-pad=ring]::after {
     content:'';position:absolute;top:var(--aim-y);left:var(--aim-x);transform:translate(-50%,-50%);
-    width:39px;height:39px;border:2px dashed #ffd587;border-radius:50%;
+    width:15px;height:15px;border:2px solid #ffd587;rotate:45deg;
   }
   #handle[data-pad=towns]::before {
     left:20%;top:54%;width:12vw;max-width:54px;height:18px;
@@ -2941,3 +2941,84 @@ main#theatre #house #places button[data-meter] canvas {height:calc(100% - 21px)}
   #theatre #house #landing[data-split="2"] button[data-detail]::after {line-height:12px;padding-block:0}
   #theatre #house #landing[data-split="2"] button[data-detail] {white-space:normal;text-wrap:wrap}
 }
+
+/* Cut-paper interludes */
+#scene[open] {
+  position:fixed;inset:0;margin:0;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;
+  border:0;padding: max(12px,var(--top)) 0 max(12px,var(--foot));background:#201423;color:#ffefc5;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto 3px 46px;gap:10px;
+  text-align:center;justify-items:center;overflow:hidden;
+}
+#scene h2 {color:#ffcf87;font:italic bold clamp(23px,4vw,40px)/1.1 Georgia,serif;margin:0 10px}
+#sceneArt {width:100%;height:100%;min-height:0;object-fit:contain}
+#sceneLine {width:min(91%,33em);font:clamp(18px,3vw,26px)/1.25 Georgia,serif;min-height:3.75em;text-wrap:balance}
+#sceneBar {width:min(75%,420px);background:linear-gradient(to right,#f2b463 var(--fill),#663147 var(--fill))}
+#sceneSkip {min-width:144px;min-height:44px;color:#ffda99;background:#461f32;border:1px solid #dda365}
+#still {margin:8px auto;max-width:400px;position:relative}
+#stillArt {width:100%;height:clamp(108px,24vh,206px);object-fit:cover;border-radius:12px}
+#stillLine {background:#251724;color:#ffdb9e;padding:5px;font:italic 16px/1.2 Georgia;text-align:center}
+
+/* Results share the available height. The body scrolls, the actions never do. */
+main#theatre #stage[data-scene=card] ~ #card,
+main#theatre #stage[data-scene=card] ~ #card:has(#practise:not([hidden])) {
+  box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;
+  padding:6px;min-height:0;min-width:0;max-width:calc(100vw - 8px);
+  max-height:min(65dvh,calc(100dvh - var(--cap) - var(--foot) - 6px))
+}
+#theatre #card #resultBody {box-sizing:border-box;min-height:0;flex:1 1 auto;overflow:auto;width:100%;touch-action:pan-y}
+#theatre #card #cardFoot {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;flex:none;
+  box-sizing:border-box;min-height:0;height:auto;width:auto;max-height:none;align-self:stretch
+}
+#theatre #card #cardFoot button {grid-area:auto;min-width:0;white-space:normal;box-sizing:border-box;padding:5px 2px;line-height:1.08}
+#theatre #card #cardFoot button:only-of-type,
+#theatre #card #cardFoot:has(button[hidden]) button {grid-column:1/-1}
+#theatre #card #tools {margin:3px auto;color:#562437;width:100%}
+#tools summary {cursor:pointer;min-height:44px;line-height:44px;font:bold 14px/44px Arial,sans-serif}
+#theatre #card #learnLine,#theatre #card #receipt {margin:3px auto;font:600 14px/1.2 Arial,sans-serif}
+#theatre #card #receipt {padding:4px;background:#155451;color:#fff5d3;border-radius:6px}
+#theatre #card #factor {font:600 14px/1.15 Arial,sans-serif}
+#theatre #listener {position:absolute;z-index:5;top:calc(var(--cap) + 3px);left:4px;pointer-events:none}
+#listenerFace {display:block;width:44px;height:44px;border:2px solid #ffcf69;border-radius:50%;background:#843644}
+#theatre #listener:not([hidden]) + #joined {max-width:calc(100vw - 110px);box-sizing:border-box}
+#stage[data-movement=full] ~ #listener:not([hidden]) {animation:seat .7s ease-out}
+@keyframes seat {from{transform:translate(-54px,12px) rotate(-15deg)}}
+#theatre #liveHelper,#theatre #moveCue {
+  position:absolute;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;
+  background:#271122ee;color:#fff2c6;border-radius:9px;width:max-content;
+  max-width:calc(100% - 20px);font:600 14px/1.15 Arial,sans-serif;padding:4px 6px;text-align:center;text-wrap:balance
+}
+#theatre #liveHelper {font-size:13px;color:#afffe5;z-index:1}
+#theatre #moveCue {top:calc(var(--cap) + 54px);font-size:clamp(15px,2.6vw,20px);z-index:4}
+#theatre #endCopy {position:absolute;bottom:calc(var(--foot) + 8px);left:50%;transform:translateX(-50%);min-height:46px;z-index:6;width:max-content}
+#theatre #roomExtras #rates,#theatre #sparks {
+  background:linear-gradient(to right,#286359 var(--fill,0%),#271623 var(--fill,0%));border:1px solid #ce9961;
+  border-radius:7px;text-align:center;font:600 14px/1.2 Arial,sans-serif;padding:6px;color:#fff4d2
+}
+#theatre #pupils button {border:2px solid #98d5e6;border-radius:9px}
+@media(max-width:405px) {
+  main#theatre #wallet,main#theatre #wallet:not(:has(button:nth-child(n+4):not([hidden]))) {
+    width:calc(100% - 58px);left:0;grid-template-columns:minmax(86px,1fr) repeat(5,44px);gap:0
+  }
+  #theatre #wallet button:first-child span:first-child::after {display:none}
+  #theatre #wallet button:first-child[data-word] {padding-inline:1px;gap:0}
+  #theatre #wallet button:first-child #flowRate {letter-spacing:-.04em}
+}
+
+/* The theatre link stays on the stage, above the two result actions. */
+#theatre > #homeNow {position:absolute;right:5px;top:calc(var(--cap) + 50px);z-index:5;
+  margin:0;width:84px;min-height:44px;padding:3px;background:#411d30;color:#ffe3ab;font:600 14px/1.15 Arial,sans-serif}
+#theatre:has(#pocket:not([hidden])[data-item]:not([data-item=""])) > #homeNow {visibility:hidden}
+#theatre #house #places #nell {gap:0;padding:0 1px;min-width:0}
+#theatre #house #places #nell span {font:600 13px/13px Arial,sans-serif;letter-spacing:-.02em}
+#theatre #house #places #nell canvas {height:calc(100% - 28px);width:auto;max-height:42px}
+#theatre #tools button {text-wrap:balance;white-space:normal}
+#theatre #card #resultGoal:disabled,#theatre #card #teachHint:disabled {opacity:1;min-height:44px;background:none;border:0;box-shadow:none;color:#543023}
+#theatre #card #payout [data-factor=props] small {max-width:7em;white-space:normal;text-wrap:balance}
+#theatre #card #learnLine {color:#60301c}
+#theatre #liveHelper {box-sizing:border-box}
+#theatre #liveHelper::before,#theatre #moveCue::before {display:none}
+#theatre #house #rooms #company .scoreBar {min-height:32px;line-height:1.2;white-space:normal}
+#theatre #house #rooms #pupils button {height:auto;min-height:60px;white-space:normal;overflow-wrap:anywhere}
+#theatre #house #rooms #pupils button span {font:600 13px/1.1 Arial,sans-serif}
+#bookPages article button {font:600 15px/1.15 Arial,sans-serif;min-height:44px;color:#ffd998;background:#371426;padding:6px 12px}

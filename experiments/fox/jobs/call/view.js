@@ -144,7 +144,7 @@ function strings(c, g, w, h, top, reduced, text) {
     const at = c0?.at + (long ? pull : 0);
     if (active && Math.abs(at - t) < 20) glow(c, mark, v, r * 3.5, tint + '78');
     oval(c, mark, v, r, r, ink);
-    ring(c, mark, v, r, active ? cream : tint + 'aa', active ? 2.8 : 1.4);
+    if(active || !g.host)ring(c, mark, v, r, active ? cream : tint + 'aa', active ? 2.8 : 1.4);
     if (active) ring(c, mark, v, r + 4, tint, 2, 1 - clamp((at - t) / 69));
     if (text['source' + k]) {
       const u = reduced ? 1 : ease((age - k * 10) / 70);
@@ -176,7 +176,7 @@ function strings(c, g, w, h, top, reduced, text) {
   line(c, 0, edge, w, edge, '#754431', 1);
   if(!g.focus)label(c, text.cue, w * 0.035, edge + bottom * 0.244, size, w * 0.415, gold, 'left');
   if (!g.focus) label(c, text.status, w * 0.965, edge + bottom * 0.244, size, w * 0.5, cream, 'right');
-  label(c, text.line, w / 2, edge + bottom * 0.678, clamp(bottom * 0.267, 14, 24), w * 0.94);
+  if(!g.host)label(c, text.line, w / 2, edge + bottom * 0.678, clamp(bottom * 0.267, 14, 24), w * 0.94);
 }
 
 function gesture(c, g, text, w, h, reduced) {
@@ -189,8 +189,7 @@ function gesture(c, g, text, w, h, reduced) {
     const u = reduced ? 1 : 1 - clamp((next.when - g.tickCount) / 68);
     const r = Math.max(22, Math.min(0.081 * height(h), 31));
     oval(c, x, y, r, r, ink);
-    ring(c, x, y, r, gold, 2);
-    ring(c, x, y, r + 3, cream, 2.8, u);
+    if(!g.host)ring(c, x, y, r + 3, cream, 2.8, u);
     arrow(c, x - axes[k][0] * 9, y - axes[k][1] * 9, k, next.force ? 26 : 19, hues[k]);
   }
   const [a, b, dx, dy] = g.hand;

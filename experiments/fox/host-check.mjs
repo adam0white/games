@@ -267,7 +267,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.26.0');
+  assert.equal(after.company.version, '0.27.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -326,7 +326,7 @@ step(company, 200);
   assert.ok(p.get('wicks').getAttribute('aria-label').includes('300'));
   p.click('nell');
   assert.equal(p.get('wallet').children[0].dataset.flow,W.cashRate(view(p.state().run.company).perSecond));
-  assert.match(p.get('bestScore').textContent,/your best/i);
+  assert.match(p.get('bestScore').textContent,/your example/i);
   p.click('dismiss');
   const before = view(p.state().run.company).perSecond;
   p.click('wicks');p.click('lightWick');
@@ -425,9 +425,9 @@ try {
   const p = await begin(desktop, save());
   p.click('encore'); through(p);
   assert.equal(p.get('ticketPay').textContent,'+1 applause');
-  assert.match(p.get('rates').textContent,/old rate|Ahead/);
+  assert.match(p.get('rates').textContent,/old rate|rate rises/i);
   assert.equal(p.get('orders').hidden,true);
-  assert.match(p.get('trade').getAttribute('aria-label'),/Leave · Echoes · Props · Keep · Helpers · Tellings/);
+  assert.match(p.get('trade').getAttribute('aria-label'),/Leave · Light price · 300 echoes → 300 echoes · Echoes · Props · Keep · Helpers · Tellings/);
   p.click('reset'); through(p);
   assert.equal(p.get('house').dataset.scene, 'encore');
   assert.match(p.get('story').textContent, /applause .*×/);
@@ -465,7 +465,7 @@ try {
   assert.equal(q.state().run.company.jobs[1].student,undefined);
   assert.equal(q.get('advice').textContent, W.jobTip.bird);
   // The teaching press must work even for a job without a carried scene.
-  assert.equal(q.get('go').textContent,W.teachHelper('Pip'));
+  assert.equal(q.get('go').textContent,W.teachHelper('Helper Pip'));
   q.press('go'); through(q); q.frame();
   assert.equal(q.state().run.screen,'replay');
   const pupil=q.state().run.company.jobs[1];

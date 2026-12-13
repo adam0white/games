@@ -13,7 +13,7 @@ for (const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
 const words = text => String(text).match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length ?? 0;
 export function readPage(get,labels,visitor) {
   const parts=[], spoken=[], buttons=[];
-  const extras={trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0,goal:0,join:0,formula:0,story:0,lesson:0};
+  const extras={teaching:0,trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0,goal:0,join:0,formula:0,story:0,lesson:0};
   let trade=0;
   function read(el,tag,id,formula=false) {
     if (el.hidden) return;
@@ -30,7 +30,9 @@ export function readPage(get,labels,visitor) {
       if(id==='verdict' && label.includes(' of 100')) extras.reason+=2;
       if(id==='advice' && label.includes('/60'))extras.reason+=2;
       if(['retry','go'].includes(id) && W.acts.slice(0,2).includes(label))extras.graph+=2;
-      if(formula)extras.formula+=words(label);
+      if(['learnLine','toolsTitle','moveCue'].includes(id)) extras.teaching+=words(label);
+      else if(formula)extras.formula+=words(label);
+      else if(id==='advice' && label===W.rhythmTip)extras.lesson+=words(label);
       else if(id==='exitScene') extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(id==='verse')extras.story+=words(label);
@@ -42,12 +44,15 @@ export function readPage(get,labels,visitor) {
       else if(id==='joined')extras.join+=words(label);
       else if(id==='payout' && label.includes(' × '))extras.formula+=words(label);
       else if(id==='kind'||id==='change'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
+      else if(id==='receipt' && label.includes('Already counted')) extras.teaching+=words(label);
       else if(id==='receipt' || id==='payout' && label.startsWith('◎')) extras.receipt+=words(label);
       else if(id==='nextAction'||id==='payout')extras.reason+=words(label);
     }
     for(const child of el.children) read(child,child.tag,child.id,formula || id==='payout' && el.dataset.equation==='yes');
   }
   for(const {id,name,parents} of nodes) {
+    if(parents.includes('tools') && !get('tools').open && id!=='toolsTitle')continue;
+    if(get('scene').open && id!=='scene' && !parents.includes('scene'))continue;
     if ((id==='returnChart'||parents.includes('returnChart'))&&!get('returnChart').open) continue;
     if ((id==='sheet'||parents.includes('sheet'))&&!get('sheet').open) continue;
     if (!parents.some(p=>get(p).hidden)) read(get(id),name,id);

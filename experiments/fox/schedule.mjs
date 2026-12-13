@@ -59,6 +59,25 @@ export function schedule(){
           load[key]-=additions[key];
         }
         assert.ok(marks.length<=12 && additions.elements<=19 && additions.words<=20);
+        const helper=text('liveHelper');
+        if(helper){
+          const n=helper.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length??0;
+          assert.ok(n<=13 && /^Helper .* tells /.test(helper),helper);
+          load.words-=n;load.elements--;
+        }
+      }
+      // First-time captions have their own measured limit. The controls,
+      // score, goals and all later receipts keep the original budget.
+      if(result){
+        const additions=page.extras.teaching+
+          (text('advice')===W.rhythmTip?page.extras.lesson:0)+
+          (text('kind').includes('’s skill')?3:0)+
+          (text('factor').startsWith(W.helpRate)?4:0)+
+          (load.text.match(/\b(Helper|Listener)\b/g)?.length??0)+
+          (load.text.includes(W.propFactor)?2:0);
+        assert.ok(additions<=24 && load.words<=64,load.text);
+        if(additions)row.withCaptions=Math.max(row.withCaptions??0,load.words);
+        load.words-=additions;
       }
       for(const key of ['words','elements'])peak[key]=Math.max(peak[key],load[key]);
       if(!seen.has('teach Nell') && !text('teachHint') && text('joined')!==W.meetNell)
@@ -140,7 +159,7 @@ export function schedule(){
       assert.ok(r.aims.size,'no target at minute '+r.minute);
       assert.ok(r.lessons.length || r.targets.size>1,'only one unchanged target at minute '+r.minute);
     }
-    assert.ok(met.has('Kitten Boots'),'the first named listener never appeared');
+    assert.ok(met.has('Listener Kitten Boots'),'the first named listener never appeared');
     for(const id of ['Nan’s hand','scored echoes','wind','hand graph','listener receipt','first prop','prop choice','teach Nell','theatre','ring show','live pay','gust meter','stop choice','first bow','bird flight'])assert.ok(seen.has(id),id);
   }
   return {observe,verify,shop};

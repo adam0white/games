@@ -28,7 +28,7 @@ const guards = [
 function forbidden(page,met,reached) {
   let all=[...page.parts,...page.spoken].join('\n');
   // Only the columns and operators in the required receipt are allowed before flow.
-  if(met.includes('result'))all=all.replace(/^(?:\d+ grade × \d+ listeners(?: × \d+(?:\.5)? props)? = \d+ echoes(?: · Step (?:10|[1-9]) of 10 · (?:\d+ for the next step|Top step!))?|×)$/gm,'echoes');
+  if(met.includes('result'))all=all.replace(/^(?:\d+ grade × \d+ listeners(?: × \d+(?:\.5)? Prop levels \+ 1)? = \d+ echoes(?: · Step (?:10|[1-9]) of 10 · (?:Score \d+ for the next grade|Top grade!))?|×)$/gm,'echoes');
   all=all.replaceAll('A watchman joins after your first tour.','');
   if(reached>=2)all=all.replaceAll(W.partGoal[1],'').replace(/(echoes to )Tour\b/g,'$1');
   if(reached>=3)all=all.replaceAll(W.partGoal[2],'').replace(/(echoes to )School\b/g,'$1');
@@ -92,6 +92,11 @@ export async function disclosure(minutes=120, fast=false) {
       child.addEventListener('keydown',()=>uses++);
     }
     const d=get('stage').dataset, met=d.met.split(' ').filter(Boolean), now=stamp(t);
+    if(get('scene').open){
+      const script=Object.values(W.chapters).find(([title])=>title===get('sceneName').textContent);
+      assert.ok(script?.slice(1).includes(get('sceneLine').textContent));
+      return;
+    }
     const page=measure(get,labels);
     house.page(get,labels,page);
     if(minutes>=16)lessons.observe(t,get,labels,page);
@@ -111,7 +116,7 @@ export async function disclosure(minutes=120, fast=false) {
       if (page.core>limit) fault('result'+limit,page.parts);
     }
     if (t<54000 && get('house').hidden) {
-      for (const [label,cap] of Object.entries({trade:28,reason:16,receipt:5,beat:3,navigation:1,graph:12,goal:9,join:8,formula:20,story:10,lesson:12}))
+      for (const [label,cap] of Object.entries({teaching:18,trade:28,reason:16,receipt:5,beat:3,navigation:1,graph:12,goal:9,join:8,formula:20,story:10,lesson:12}))
         if(page.extras[label]>cap) fault(label,page.parts);
     }
     const reached=Math.max(1,...W.stageNames.map((name,i)=>known.has(name.toLowerCase())?i+1:0));
@@ -260,6 +265,8 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) awa
 
 // Independent thresholds. For each entry, the action immediately before
 // the threshold must leave the aid locked, even in an old, rich company.
+import {disclosureTest} from './teaching-check.mjs';
+disclosureTest();
 import {aids as unlocks} from './guide.js';
 function aidDisclosure(){
   const rows={
@@ -267,11 +274,11 @@ function aidDisclosure(){
     buyer:['buys',3],trick:['company.completed',2],watch:['company.tours',1],
     verdict:['receipts',1],timing:['shows',1],pupils:['company.schools',1],
     compare:['company.jobs.0.takes.length',2],best:['company.choices',3],sections:['company.job',8],
-    repeatencore:['manual.encore',1],repeattour:['manual.tour',1],repeatschool:['manual.school',1],repeatopen:['manual.open',1]
+    repeatencore:['manual.encore',1],repeattour:['manual.tour',1],repeatschool:['manual.school',3],repeatopen:['manualOpen.1',3]
   };
   assert.deepEqual(Object.keys(rows).sort(),Object.keys(unlocks).sort());
   for(const [id,[path,required]] of Object.entries(rows)){
-    const run={rounds:5,buys:3,shows:2,receipts:5,manual:{encore:1,tour:1,school:1,open:1},
+    const run={job:1,manualOpen:{1:3},rounds:5,buys:3,shows:2,receipts:5,manual:{encore:1,tour:1,school:1,open:1},
       company:{completed:8,job:8,choices:3,tours:1,schools:1,bands:[1],auto:{},jobs:[{takes:[{},{}]}]}};
     const pieces=path.split('.'), field=pieces.pop(), object=pieces.reduce((o,k)=>o[k],run);
     object[field]=required-1;

@@ -96,7 +96,7 @@ try {
   assert.equal(p.get('stage').dataset.scene, 'house');
   const ops = trace(p.frame);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.26.0');
+  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.27.0');
   through(p); p.click('begin'); through(p);
   const current = saved(p);
   const migrated=structuredClone(current.run.company);
@@ -114,9 +114,9 @@ try {
   for (const k of ['completed','job','schools','encores','tours','gear','applause','bookings'])
     assert.deepEqual(migrated[k],old.run.company[k]);
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
-  p=await begin(current);
+  p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.26.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.27.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;

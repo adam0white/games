@@ -211,8 +211,7 @@ function marks(c, g, w, h, p, reduced) {
       if (g.mode === 'learn') {
         const stop = d.contactY*h;
         line(c,x,y,x,stop,teal,2);
-        arc(c,x,stop,q*.29,cream,6);
-        arc(c,x,stop,q*.29,teal,3);
+        line(c,x-q*.29,stop,x+q*.29,stop,teal,4);
       }
       const v = (d.y + (reduced ? 0.08 : k)) * h;
       for (const side of [-1, 1]) {
@@ -259,7 +258,7 @@ function lettering(c, g, p, w, h, standalone) {
   label(c, forecast, w*0.046, h*0.041, size, cream, w*0.67, 'left');
   label(c, tag, w*0.95, h*0.041, size, gold, w*0.21, 'right');
   }
-  if (!standalone || g.bank || g.copy || d.final && !g.t) {
+  if (!g.host && (!standalone || g.bank || g.copy || d.final && !g.t)) {
     c.fillStyle = '#201221ce';
     c.fillRect(0, h*0.92, w, h*0.08);
     label(c, line, w/2, h*0.96, size, cream, w*0.94);

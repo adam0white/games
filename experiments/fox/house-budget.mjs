@@ -65,8 +65,8 @@ export function budget(){
           id.endsWith('Wing')?Math.min(18,Math.max(13,w*.032)):13;
         row.minFont=Math.min(row.minFont,em);
         const space=r.w-(names.includes(id)?6:id==='landmark'?14:0);
-        const lines=names.includes(id)?3:split?3:notices.includes(id)?2:t.split('\n').length;
-        const span=names.includes(id)?Math.max(...t.split(/ · |\n/).map(a=>width(a,13)*.84)):split?Math.max(...t.split(' ').map(a=>width(a,em)),width(t,em)/3):notices.includes(id)?width(t,em)/2:Math.max(...t.split('\n').map(line=>width(line,em)));
+        const lines=id==='nell'?2:names.includes(id)?3:split?3:notices.includes(id)?2:t.split('\n').length;
+        const span=id==='nell'?Math.max(...t.split(' ').map(a=>width(a,13))):names.includes(id)?Math.max(...t.split(/ · |\n/).map(a=>width(a,13)*.84)):split?Math.max(...t.split(' ').map(a=>width(a,em)),width(t,em)/3):notices.includes(id)?width(t,em)/2:Math.max(...t.split('\n').map(line=>width(line,em)));
         assert.ok(em>=13 && span<=space && (names.includes(id)?16:em*1.2)*lines<=r.h,id+' '+t+' @ '+w);
       }
       checkBoxes(rects,w,h);
@@ -92,8 +92,14 @@ export function budget(){
     assert.ok(strip.length<=12 && navWords<=16);
     const notes=names.reduce((a,k)=>a+(!get(k).hidden && get(k).tileNote && !get(k).tileNote.hidden?words(get(k).tileNote.textContent):0),0);
     assert.ok(notes<=12);
-    assert.equal(page.words,navWords+notes+Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent)+e.children.filter(c=>!c.hidden).reduce((a,c)=>a+words(c.textContent),0),0),page.parts.join('|'));
-    measure(page.buttons.filter(key=>key && !['previous','following'].includes(key)),labels,page.words-navWords-notes,get('theatre').dataset.era);
+    const live=get('liveHelper').hidden?'':get('liveHelper').textContent;
+    assert.ok(words(live)<=13 && width(live,13)<2*(320-36),live);
+    assert.equal(page.words,navWords+notes+words(live)+Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent)+e.children.filter(c=>!c.hidden).reduce((a,c)=>a+words(c.textContent),0),0),page.parts.join('|'));
+    // The portrait and the role now have an independent, two-line label.
+    const roles=Object.values(labels).join(' ').match(/\b(?:Helper:?|Listener|Assistant)\b/g)?.length??0;
+    assert.ok(roles<=4,'too many roles '+roles);
+    const attribution=labels.bravo?.includes('applauds!')?1:0;
+    measure(page.buttons.filter(key=>key && !['previous','following'].includes(key)),labels,page.words-navWords-notes-words(live)-roles-attribution,get('theatre').dataset.era);
   }
   const unlocked=['flow','forecast','tourChoice','class','open','pupils','wick','cloth','seats','opening',...list];
   let weeks=0;

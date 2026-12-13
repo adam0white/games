@@ -79,7 +79,7 @@ function playPassage(p, requireQuote) {
   const text = id => p.get(id).textContent;
   assert.ok(text('goal').includes(W.perform) && !p.get('perform').hidden && !p.get('meter').hidden);
   p.click('wicks');
-  assert.match(text('story'), /^29[0-9] more · Follow the rings · about 20 s$/);
+  assert.match(text('story'), /^29[0-9] more echoes · Follow the rings · about 20 s$/);
   const { company } = p.state().run;
   const probe = moon.create({ mode: 'production' });
   let resting = false, first;
@@ -103,7 +103,7 @@ function playPassage(p, requireQuote) {
   assert.ok(parseFloat(p.get('wicks').style['--funded']) > start);
   p.click('seats');
   assert.equal(p.get('seats').dataset.selected, 'yes');
-  assert.match(text('story'), /more · Follow the rings/);
+  assert.match(text('story'), /more echoes · Follow the rings/);
   assert.match(p.get('retake').dataset.estimate, /93 → 97\s+×0\.11 more/);
   assert.equal((moonFactor(97) - moonFactor(93)).toFixed(2), '0.11');
   assert.ok(moonFactor(100) - moonFactor(95) > moonFactor(95) - moonFactor(90));

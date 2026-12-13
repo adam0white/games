@@ -320,6 +320,7 @@ function run(options, copy = false, count) {
     const { f, t } = g;
     const dt = t - f.beat;
     g.peckAt = g.tickCount;
+    g.peckOffset=dt;
     events.push({ name: 'peck', anchor: 'beat' + f.i, dt });
     cue('peck');
     // Keep scoring extra strikes, but only the first can set the verdict.
@@ -364,7 +365,7 @@ function run(options, copy = false, count) {
         say('burst');
       }
     }
-    if (f.peck && t === Math.round(f.beat / 2)) cue('lead');
+    if(f.peck && (t===f.beat-60 || t===f.beat-30))cue('lead');
     if (t === f.beat-peckLead && f.peck && g.peckAt !== g.tickCount) cue('beat');
     if (t === f.beat + g.limits.ticks + 1 && f.peck && !g.struck) say('miss');
   }

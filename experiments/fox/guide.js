@@ -16,7 +16,7 @@ export const aids = {
   best: h=>learningStage(h.company)>=2,
   sections: h=>learningStage(h.company)>=3,
   ...Object.fromEntries(['encore','tour','school','open'].map(id=>['repeat'+id,
-    h=>h.company.tours>0 && h.company.completed>=(h.company.solo?1:h.company.pair?2:3) && h.manual[id]>=1 &&
+    h=>h.company.tours>0 && h.company.completed>=(h.company.solo?1:h.company.pair?2:3) && (id==='open'?(h.manualOpen?.[h.job]??0)>=3:h.manual[id]>=(id==='school'?3:1)) &&
       (id==='school'||id==='open'||h.company.auto[id]||h.company.bands.some(Boolean))]))
 };
 export function prepare(run) {
@@ -26,7 +26,8 @@ export function prepare(run) {
   run.receipts=count(run.receipts??(count(run.rounds)+count(run.shows)));
   run.buys=count(run.buys??(Object.values(s.gear).reduce((a,b)=>a+b,0)));
   run.manual=Object.fromEntries(['encore','tour','school','open'].map(id=>[id,
-    count(run.manual?.[id]??(id==='open'?Number(run.unlocked.includes('opening')):s[id+'s']))]));
+    count(run.manual?.[id]??(id==='school'?0:id==='open'?Number(run.unlocked.includes('opening')):s[id+'s']))]));
+  run.manualOpen=Object.fromEntries(s.jobs.map(j=>[j.job,count(run.manualOpen?.[j.job])]));
   run.beats=Array.isArray(run.beats)?run.beats.filter(k=>Object.hasOwn(W.beats,k)):[];
   run.lessonsSeen=Array.isArray(run.lessonsSeen)?run.lessonsSeen.filter(k=>Object.hasOwn(aids,k)):[];
   run.declined=run.declined && typeof run.declined==='object'?run.declined:{};

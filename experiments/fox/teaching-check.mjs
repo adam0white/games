@@ -1,0 +1,197 @@
+// Specification for both vocabulary and first disclosure. The third field
+// is a specimen from the real caption table, the fourth its required meaning.
+import assert from 'node:assert/strict';
+import {words as W} from './text.js';
+import {theatre} from './scenes.js';
+import {oldSave} from './fixtures.mjs';
+import {page,Element,through,tree,trace} from './harness.mjs';
+import {pathToFileURL} from 'node:url';
+import {aids,prepare} from './guide.js';
+
+export const teaching=[
+  ['Grade','First pay equation',W.gradeKey(40),/Score 40.*grade/],
+  ['Top grade','First maximum grade',W.gradeKey(),/Top grade/],
+  ['Listener','First new listener',W.audienceGain,/listener.*pay/],
+  ['Applause','First bow',W.chapters.encore[3],/applause.*give up/],
+  ['Catching up','First dip after a bow',W.catchHelp,/pre-bow pay/],
+  ['Request','First request for a saved move',W.askHelp,/move.*3%/],
+  ['First try','First unplayed part with a pay preview',W.previewHelp,/estimates.*echoes/],
+  ['Helper','First handoff',W.inHouse(W.helpers[0]),/Helper Nell.*while you are here/],
+  ['Skill','First Practice with a helper',W.learnedLine(W.helpers[1],68,74),/Helper Pip.*skill.*68.*74 of 100/],
+  ['Example','Helper sheet',W.helperExample(98),/example.*98 of 100/],
+  ['Stretch','Moon helper sheet',W.teachShort,/five-second/],
+  ['Tellings','First helper replay',W.watchingYou(W.helpers[0],7),/copies.*7 tellings/],
+  ['Helper earnings','First paid interval',W.inWallet('Helpers',2384),/earned.*during play.*Already counted/],
+  ['Helper rate','First paid Practice',W.helpRate,/echoes a second/],
+  ['Assistant','First School placement',W.placement,/Assistants.*28%.*Sparks/],
+  ['Sparks','Opening night requirement',W.sparkLine(4,6,'Lamp'),/Sparks 4 of 6.*Lamp Shows/],
+  ['Lamp','Opening night part name',W.atRig('Lamp'),/Lamp part/],
+  ['Records','Opening night preview',W.recordGain(2),/2% to every telling/],
+  ['School repeat','School before manual class three',W.lockedOrder(2,'school'),/3 classes.*hand.*2 of 3/],
+  ['Opening repeat','Part before manual opening three',W.lockedOrder(2,'open'),/3 openings here.*hand.*2 of 3/],
+  ['Switch','First purchase button',W.switchCost(W.repeatNow(W.school),2),/automatically.*2 stars/],
+  ['Repeat automatically','Repeat switch appears',W.switchHelp,/Keep.*switch.*automatically/],
+  ['Best rate','First repeat threshold',W.orderPeak,/rewards.*time played/],
+  ['Rate recovery','First reset preview',W.progressTime(0),/rate rises immediately/],
+  ['Bookings','Tour scene',W.chapters.tour[2],/play for bookings/],
+  ['Invitations','Answer gate',W.invitations(8),/8 of 8.*Answer/],
+  ['Part links','First link map',W.thread,/How parts connect/],
+  ['Critic','Call scene',W.chapters.call[1],/critic.*write/],
+  ['Bank','First Call choice',W.partsText.call.bankOrPlay(2.8),/Keep 2.8 points.*risk/],
+  ['Sections','Show progress',W.partsLeft(3),/3 Show sections/],
+  ['Ring speed','Moon difficulty setting',W.windows,/Moon Show.*90/],
+  ['Timing help','General setting',W.pace,/every part/],
+  ['Steadiness','First low Moon score',W.tipsMeters[0],/Smooth hold/],
+  ['Release','First low Moon score',W.tipsMeters[1],/Release timing/],
+  ['Stars','First Trick result',W.firstStar,/best.*higher Trick level.*stars/],
+  ['Peck timing','Weakest Bird score',W.rhythmTip,/Peck timing.*Lift.*three/],
+  ['Prop levels','First upgraded receipt',W.propFactor,/levels.*1/],
+  ['Price change','First reset with props',W.priceLine(W.wicks,134,2592),/134 echoes.*2592 echoes/],
+  ['Leaving','First long return',W.leaving,/rest.*close/]
+];
+export function glossaryTest(rows=teaching){
+  assert.equal(new Set(rows.map(r=>r[0])).size,39);
+  for(const [name,when,example,meaning] of rows){
+    assert.ok(when.length>=8,name);
+    assert.match(example,meaning,name+' at '+when);
+    assert.doesNotMatch(example,/~|undefined|NaN/);
+  }
+  const cast=[...W.helpers,...W.guests,...W.moreGuests,...W.pupilNames];
+  assert.equal(new Set(cast.map(s=>s.split(' ').slice(1).join(' '))).size,cast.length);
+  assert.ok(cast.every(s=>/^(Helper|Listener|Assistant) /.test(s)));
+}
+export function disclosureTest(){
+  glossaryTest();
+  const bad=structuredClone(teaching);
+  bad.find(row=>row[0]==='Sparks')[2]='6 more points';
+  assert.throws(()=>glossaryTest(bad),/Sparks at Opening/);
+  const h={job:1,unlocked:[],company:{gear:{},tours:4,schools:45,completed:9,auto:{},jobs:[{job:1},{job:2}]}};
+  prepare(h);
+  for(const name of ['repeatschool','repeatopen'])assert.equal(aids[name](h),false);
+  for(let n=0;n<4;n++){
+    h.manualOpen[1]=h.manual.school=n;
+    assert.equal(aids.repeatopen(h),n===3);
+    assert.equal(aids.repeatschool(h),n===3);
+  }
+  h.job=2;
+  assert.ok(!aids.repeatopen(h) && aids.repeatschool(h));
+  assert.deepEqual(h.company.auto,{});
+}
+export async function sceneTest(){
+  const keys=['moon','encore','bird','tour','bite','school','lamp','open','call','street','answer','towns','night'];
+  assert.deepEqual(Object.keys(W.chapters),keys);
+  const elements={},get=id=>elements[id]??=new Element();
+  Object.assign(get('sceneArt'),{width:480,height:320});
+  const audio={paper(){},note(){}}, seen=[];
+  const show=theatre(get,audio,()=>true,(id,replay)=>seen.push([id,replay]));
+  for(const id of keys){
+    show.start(id);
+    for(let t=0;t<900;t++){
+      if(t===119)get('sceneSkip').click();
+      assert.ok(get('scene').open);
+      assert.equal(get('sceneSkip').disabled,t<120);
+      assert.equal(get('sceneLine').textContent,W.chapters[id][1+Math.floor(t/300)]);
+      show.step();
+    }
+    assert.ok(!get('scene').open);
+    assert.deepEqual(seen.at(-1),[id,false]);
+    show.start(id,true);
+    for(let t=0;t<120;t++)show.step();
+    get('sceneSkip').click();
+    assert.deepEqual(seen.at(-1),[id,true]);
+  }
+  const p=await page(320,568,undefined,'',false,false);
+  p.press('begin');p.frame();p.frames(100);
+  assert.ok(p.get('scene').open && p.get('sceneSkip').disabled);
+  const q=await page(320,568,p.store,'',false,false);
+  q.frame();assert.equal(q.get('scene').dataset.chapter,'moon');
+  q.frames(121);q.press('sceneSkip');
+  assert.ok(!q.get('scene').open && q.state().run.chapters.includes('moon'));
+  // Exercise the actual rod release, signal and renderer at known offsets.
+  const {create,sets,bots}=await import('./jobs/bird/rules.js');
+  const {mount}=await import('./jobs/bird/view.js');
+  for(const [offset,verdict] of [[-10,'Early'],[0,'On beat'],[12,'Late']]){
+    const calls=[], signals=[];
+    const view=mount(document.createElement('canvas'),{sound:{
+      note:()=>calls.push('note'),knock:loud=>calls.push(loud?'strike':'knock')
+    }});
+    const sim=create({seed:12,mode:'take',set:sets(12,1),inherit:{}});
+    for(let n=0;n<2400;n++){
+      const g=sim.view();
+      const input=bots.careful(sim);
+      if(g.f.peck){
+        input.down=g.t+1!==g.f.beat+offset;
+        delete input.key;
+      }
+      sim.step(input);
+      const state=sim.view();
+      state.host=true;
+      if(state.signal?.tick===state.tickCount)signals.push(state.signal.kind);
+      if(state.peckAt===state.tickCount){
+        assert.equal(state.peckOffset,offset);
+        const paint=trace(()=>view.draw(state));
+        assert.ok(paint.some(([op,label])=>op==='fillText' && label===verdict),verdict);
+        break;
+      }
+      if(state.signal?.tick===state.tickCount)view.draw(state);
+    }
+    assert.deepEqual(signals.filter(s=>s==='lead'),['lead','lead']);
+    assert.ok(calls.includes('strike') && calls.includes('note'));
+    if(offset>=0)assert.ok(calls.includes('knock'));
+    view.dispose();
+  }
+  console.log('PASS Bird renderer and sound calls for early, exact and late releases');
+  const r=await page(320,568,q.store,'',false,false);
+  assert.ok(!r.get('scene').open);
+  const data=JSON.stringify({...oldSave(),at:Date.now()});
+  const base=await page(320,568,data);through(base);
+  const save=base.state(),h=save.run;
+  h.company.stars=0;
+  h.company.jobs[0].rehearsal.points=4;
+  h.unlocked=h.unlocked.filter(id=>!['orders','stars'].includes(id));
+  const load=async()=>{
+    const surface=await page(320,568,JSON.stringify({...save,at:Date.now()}));
+    through(surface);return surface;
+  };
+  for(const count of [2,3])for(const id of ['school','open']){
+    h.manualOpen[1]=h.manual.school=count;
+    const s=await load();s.click(id);through(s);
+    const toggle=s.get('planOrder');
+    assert.equal(toggle.hidden,count<3);
+    if(id==='open'){
+      const meter=s.get('sparks');
+      assert.match(meter.textContent,/Sparks 4 of 6.*Moon Shows/);
+      assert.ok(Math.abs(parseFloat(meter.style['--fill'])-200/3)<.01);
+      assert.match(s.get('rehearsalHelp').textContent,/Records add .*%/);
+    }
+    if(count<3){
+      assert.match(s.get('orderHelp').textContent,/by hand · 2 of 3/);
+      toggle.click();s.idle();assert.deepEqual(s.state().run.company.orders,{});
+    }else{
+      assert.equal(toggle.getAttribute('aria-checked'),'false');
+      assert.match(toggle.textContent,/automatically · 0 stars/);
+      s.press('planOrder');through(s);
+      const key=id==='open'?'open1':'school';
+      assert.ok(s.state().run.company.orders[key]);
+      s.click(id);through(s);s.press('planOrder');through(s);
+      assert.ok(!s.state().run.company.orders[key]);
+    }
+  }
+  const library=await load();
+  library.click('spools');library.click('readTale');
+  const pageOne=library.get('bookPages').children[0];
+  const replay=pageOne.children[1].children.at(-1);
+  assert.equal(replay.textContent,W.replayScene);
+  const before=library.state().run.company;
+  replay.click();
+  assert.ok(library.get('scene').open);
+  library.skipScene();
+  assert.ok(library.get('sheet').open && !library.get('scene').open);
+  assert.deepEqual(library.state().run.company,before);
+  assert.ok(tree(library.get,'bookPages').length);
+  console.log('PASS Tellings replay, saved company unchanged, manual gates, paid switches independent of free switches, 4 of 6 Sparks');
+  console.log('PASS 13 chapters × 900 ticks, 119/120 skip boundary, replay, interrupted and completed reload');
+}
+if(import.meta.url===pathToFileURL(process.argv[1]||'').href){
+  disclosureTest();await sceneTest();
+}

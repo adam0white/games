@@ -37,6 +37,13 @@ function frame(c, g, geom) {
     const y = geom.py(f.y);
     const r = f.r * geom.unit * (fox ? 1.99 : index ? 1.28 : 1) + 4;
     c.save();
+    if(g.host){
+      for(const a of [-1,1])for(const b of [-1,1]){
+        line(c,x+a*r,y+b*r,x+a*r*.64,y+b*r,color,2);
+        line(c,x+a*r,y+b*r,x+a*r,y+b*r*.64,color,2);
+      }
+      c.restore();continue;
+    }
     if (!g.aligned) c.setLineDash([5, 4]);
     ring(c, x, y, r, cream, 4);
     ring(c, x, y, r, color, 2);
@@ -64,6 +71,9 @@ function guide(c, g, w, h, at, next, solo, size) {
     line(c, x, y, dx, dy, color, 2.6);
     c.setLineDash([]);
     star(c, dx, dy, 8, color);
+  }
+  if(!aim && g.host){
+    star(c,x,y,r*.36,color);c.restore();return;
   }
   if (!aim) c.setLineDash([7, 4]);
   ring(c, x, y, r, ink, 6);
@@ -150,7 +160,7 @@ function marks(c, w, h, g, geom, reduced) {
   const k = (g.i + t / p.span) / g.count;
   line(c, 0, 0.93 * h, w * k, 0.93 * h, gold, 3);
   star(c, w * k, 0.93 * h, 6, cream);
-  label(c, text.line, 0.5 * w, 0.964 * h, mid, cream, 0.95 * w);
+  if(!g.host)label(c, text.line, 0.5 * w, 0.964 * h, mid, cream, 0.95 * w);
 }
 
 function soundCues(sound) {
