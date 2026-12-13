@@ -748,9 +748,12 @@ export const pageRuns = {
     await until(page, () => document.activeElement?.id === 'lang', 'closing the form returns the focus to the globe');
     await page.click('#view');
     assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${played(href)}?lang=tr`), 'the cards carry the language into the games');
-    // Exile, and Cinderhill until its campaign is translated (owner, 2026-12-02, lab-094; translation lab-5w7.79).
-    for (const slug of ['exile', 'cinderhill']) assert.match(await page.textContent(`#main a.card[href^="/${slug}/"] .how`), /Yalnızca İngilizce/, `${slug} says it is in English only`);
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#main a.card:not([href^="/exile/"]):not([href^="/cinderhill/"]) .how')].some(h => /İngilizce/.test(h.textContent))), false, 'and no other game does');
+    // Cinderhill keeps its label until the campaign translation (lab-5w7.79).
+    for (const [href] of MAIN) {
+      const how = await page.textContent(`#main a.card[href^="${played(href)}"] .how`);
+      if (['/exile/', '/cinderhill/', '/fox/'].includes(href)) assert.match(how, /Yalnızca İngilizce/, href);
+      else assert.doesNotMatch(how, /İngilizce/, href);
+    }
     await page.click('#view');
     await pickLang(page); assert.equal(new URL(page.url()).searchParams.has('lang'), false, 'back to English: the address drops the language');
     await page.reload(); await ready(); assert.equal(await page.textContent('h1'), TITLE.en, 'and a reload stays in English');

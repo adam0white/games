@@ -27,7 +27,7 @@ function visit(file,parent=import.meta.url){
   if(seen.has(name))return;
   const src=readFileSync(url);
   seen.set(name,[name,src.length,gzipSync(src).length,brotliCompressSync(src,{params:{[constants.BROTLI_PARAM_QUALITY]:5}}).length]);
-  if(name.endsWith('.html'))for(const [,link] of src.toString().matchAll(/(?:href|src)="(\.\/.+?)"/g))visit(link,url);
+  if(name.endsWith('.html'))for(const [,link] of src.toString().matchAll(/(?:href|src)="(\.{1,2}\/.+?)"/g))visit(link,url);
   if(name.endsWith('.js'))for(const {specifier} of imports(src.toString(),name==='fox/main.js'))visit(specifier,url);
 }
 function report(label,largest=false){
@@ -38,6 +38,7 @@ function report(label,largest=false){
   return sizes;
 }
 visit('index.html');report('Static');
+assert.ok(seen.has('kit/took.js'));
 // Also observe the cold start before any test has imported the roster.
 // Stop at the first scheduled frame, before draining its idle callbacks.
 const loaded=new Set();

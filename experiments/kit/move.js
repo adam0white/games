@@ -72,7 +72,7 @@ export const OFF = 'hf-lab-recording-off';
 // experiments/, experiments/small/ or games/ is missing here.
 export const SLUGS = [
   'advisors', 'alibi', 'ant-promotion', 'borrowed', 'cinderhill', 'defence', 'ducklings', 'duel', 'exile', 'fixit',
-  'flock', 'fox', 'fox-late', 'fox-moon', 'grapevine', 'harvest', 'intern', 'intern-lamp', 'intern-shadow', 'intern-water', 'kitchen', 'lantern', 'pair', 'sling', 'today', 'vine',
+  'flock', 'fox', 'grapevine', 'harvest', 'kitchen', 'lantern', 'pair', 'sling', 'today', 'vine',
   'night-bells', 'night-channels', 'night-podwire', 'night-rubbing', 'night-saltplate', 'night-sand', 'night-splitlight',
   'pitch', 'ring', 'thankful', 'wild-pour', 'wild2-face-shift',
   'child', 'commonstead', 'days', 'glance', 'goodhands', 'hearsay', 'island', 'lefthand', 'murmur', 'neighbours', 'pass',
@@ -97,6 +97,8 @@ export function groupOf(key) {
   if (never(key)) return null;
   if (ID_KEYS.includes(key) || key === OFF || key === QUEUE) return 'lab';
   if (key.startsWith('hf-') || key.startsWith('kit:') || key.startsWith('hub:') || key.startsWith('all:')) return 'site';
+  // Archived saves stay with the site. Without this exception, "fox-" groups these two trials with a real Fox save.
+  if (key.startsWith('fox-late:') || key.startsWith('fox-moon:')) return 'site';
   for (const [prefix, slug] of Object.entries(ALIASES)) if (key.startsWith(prefix)) return slug;
   const slug = BY_LENGTH.find(s => key === s || SEP.some(sep => key.startsWith(s + sep)));
   return slug ?? 'site';
@@ -108,6 +110,7 @@ export function groupOf(key) {
 // visit, and Know Each Other writes pair:me:v1 (the player's own name and colour); both are real save keys too, so they
 // are not listed, and such a visit keeps the new address's save (the conservative side).
 export const FRESH = {
+  fox: ['fox:welcome', 'fox:set:buying', 'fox:set:buying~def'],
   // WebKit, 2026-12-09: a first visit writes lantern-start and lantern-howto-seen; the first-screen choice adds
   // lantern-tutorial ("Show me how") or lantern-tutor-at ("Skip, just play"); /today/ writes lantern-intro.
   lantern: ['lantern-start', 'lantern-howto-seen', 'lantern-intro', 'lantern-tutorial', 'lantern-tutor-at', 'lantern:set:*'],

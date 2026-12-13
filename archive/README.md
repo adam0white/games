@@ -50,6 +50,12 @@ Code that is no longer built, deployed or checked. Nothing under `archive/` is s
 | `archive/experiments/boat/` | Experiment: Paper Boat. You never steer the boat; you move the water. | 2026-11-29 | Owner: "too elementary". |
 | `archive/experiments/breath/` | Experiment: Hold Your Breath. Run a smoky building floor by floor, breathing only where the air is clean. | 2026-11-29 | Owner: "too basic". |
 | `archive/experiments/matchmaker/` | Experiment: Good Match. Match each helper on the street to the home that needs them. | 2026-11-29 | Owner: "I don't understand Good match". |
+| `archive/experiments/intern/` | Intern to CEO. The original main game and its hub previews. | 2026-12-13 | The Fox replaces the game. The owner said "let this fully replace the intern to CEO". Old links go to `/fox/`. |
+| `archive/experiments/intern-lamp/` | Lamplight. Keep a city lit through a storm. | 2026-12-13 | The owner chose The Fox over this trial. The owner said "let this fully replace the intern to CEO". Old links go to `/fox/`. |
+| `archive/experiments/intern-water/` | Water Charter. Manage a hillside water network. | 2026-12-13 | The owner chose The Fox over this trial. The owner said "let this fully replace the intern to CEO". Old links go to `/fox/`. |
+| `archive/experiments/intern-shadow/` | Shadow puppetry. Teach a flight and direct a show. | 2026-12-13 | The owner chose The Fox over this trial. The owner said "let this fully replace the intern to CEO". Old links go to `/fox/`. |
+| `archive/experiments/fox-moon/` | The Fox Ate the Moon. First job trial. | 2026-12-13 | The full game includes the opening. The owner said "let this fully replace the intern to CEO". Old links go to `/fox/`. |
+| `archive/experiments/fox-late/` | The Fox Ate the Moon. Last three jobs trial. | 2026-12-13 | The full game includes the later jobs. The owner said "let this fully replace the intern to CEO". Old links go to `/fox/`. |
 
 ## Restore an experiment
 

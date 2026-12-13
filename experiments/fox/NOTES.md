@@ -1,5 +1,197 @@
 # The Fox Ate the Moon · 0.34.0
 
+## Main game · 2026-12-13
+
+The owner chose this game to replace Intern to CEO. See the six entries in [the archive](../../archive/README.md) and the replacement brief for lab-4b92. Keep the ninth slot. All six old addresses lead to `/fox/` through `pageMoved`. The sitemap follows the main list. The historical small-game index stays fixed.
+
+The workshop welcome appears on the first title screen with an `intern:run:*` key and no Fox save. A separate `fox:welcome` flag remembers the visit even before Begin. If storage rejects the flag, the welcome can repeat on reload. The old keys stay intact. Grant no progress. Continue uses the checkpoint time in `fox:run:v1`. Progress counts the nine recorded parts.
+
+GPT-6 handled the hub, archive, previews, checks and integration. Three GPT-6 agents handled the welcome, save readers and redirects. The coordinator owns Git and release.
+
+### Verification
+
+- `npm run check:lane` runs `node --test scripts/*.test.mjs`. Both runs passed 612 tests with one offline skip for the external lab slug list. Redirects, listings, share tags, imports, the nightly inventory and historical picks passed.
+- `node experiments/fox/check.mjs` passed the rules, page, opening, save, sound and career checks. The final `load-check.mjs` run counted 59 requests and 334,585 gzip bytes before the first frame. The seven hub checks passed with `node --experimental-vm-modules experiments/all/check.mjs`.
+- Five of eight separate job checks passed. The same three failures reproduced on unmodified `090a773d`. Answer and Night use the 3D scene before initialization. Call expects four arrow strings at `jobs/call/check.mjs:335`. The view draws the arrow as geometry. These checks remain unchanged.
+- Compared all 100 moved files byte for byte with Git. Verified the sitemap, preview dimensions, timing and sizes. Rendered the scenes offline with the game's drawing code and a Cairo adapter. Used WebP tools, CoreText and ImageMagick for the final images. Browser capture and share generation still need a browser run.
+- The sandbox blocked the phone server, Chromium and the shared Beads database. The ten registered game checks stopped before their tests because the frozen dependencies were unavailable. No live deployment was checked. The Human Framework lab list lives outside this repository. No workflow in this repository names a separate lane for these games.
+
+### File-by-file handoff
+
+<details>
+<summary>37 files outside the Fox, plus 100 unchanged moves listed below</summary>
+
+| File | Change |
+| --- | --- |
+| `README.md` | Replace the main game link, thumbnail, title and description. |
+| `archive/README.md` | Record all six retirements, the date, the owner's decision and the new destination. |
+| `docs/share-variants/root-a.jpg` | Use the Fox title in the text version of the home share image. |
+| `docs/share-variants/root-b.jpg` | Use the Fox scene in the ninth strip of the chosen home share image. |
+| `experiments/all/capture.mjs` | Identify the current games in the second set of preview recipes. |
+| `experiments/all/check.mjs` | Exercise the language menu, both Fox descriptions, the preview and Continue with a compressed save. |
+| `experiments/all/hub.js` | Show the Fox preview, Turkish description, paper theatre fact and English-only badge. |
+| `experiments/all/index.html` | Update search and share descriptions and the list available without JavaScript. |
+| `experiments/all/played.js` | Read the Fox checkpoint time for Continue and stop reading workshop runs. |
+| `experiments/all/previews/fox-loop.webp` | Show the opening and the bite over 50 frames in five seconds. |
+| `experiments/all/previews/fox-m.webp` | Add the 320 × 400 card image. |
+| `experiments/all/previews/fox-s.webp` | Add the 200 × 250 thumbnail. |
+| `experiments/all/previews/fox.webp` | Add the 640 × 800 still. |
+| `experiments/all/previews/sizes.json` | Record the Fox still and loop sizes, frame rate and duration. |
+| `experiments/all/recipes2.mjs` | Capture the opening and bite with the game's own scene renderer. |
+| `experiments/all/share.jpg` | Use the new nine-strip home image. |
+| `experiments/all/share.mjs` | Render the Fox game card and frame its scene in the home image. |
+| `experiments/experiments/catalog.js` | Keep the main list order, replace the ninth game and remove the six trial listings. |
+| `experiments/kit/account-sync.js` | Document the account conflict rule for compressed Fox saves. |
+| `experiments/kit/check/pages.mjs` | Check the English-only label on the Turkish hub for the Fox and the other main games. |
+| `experiments/kit/check/phone.mjs` | Remove retired checks, test the welcome and first play, and let list mode run without a server. |
+| `experiments/kit/games.json` | Publish one Fox name in the game picker and remove retired entries. |
+| `experiments/kit/move.js` | Retire six slugs, separate old trial saves and let a first title visit accept a genuine Fox import. |
+| `experiments/kit/sw.js` | Cache the Fox save reader with the hub for offline use. |
+| `experiments/small/marks.js` | Read recorded Fox parts and keep historical small-game draws intact. |
+| `scripts/account-sync.test.mjs` | Test the conservative conflict rule with a real compressed Fox save. |
+| `scripts/i18n.test.mjs` | Remove the old game's unused-translation exception. |
+| `scripts/infrastructure.test.mjs` | Check that deleted page paths cannot select retired phone checks. |
+| `scripts/lib.mjs` | Use pageMoved to exclude retired directories when choosing phone checks from Git changes. |
+| `scripts/move.test.mjs` | Test import after a welcome, protection of an existing run and survival of retired saves. |
+| `scripts/nightly-checks.mjs` | Drop the six archived check scripts from the nightly schedule. |
+| `scripts/redirects.test.mjs` | Test all six redirects, query strings, path variants, the destination and a near miss. |
+| `scripts/root-return.test.mjs` | Check Continue ordering, old and compressed saves, invalid data and unrelated keys. |
+| `scripts/share-host.test.mjs` | Remove the archived Intern card from the old-host image digest list. |
+| `scripts/small-catalog.test.mjs` | Check Fox progress with current and earlier saves. |
+| `scripts/stable-picks.test.mjs` | Pin the replacement in the original main slot and keep all historic daily fixtures. |
+| `worker-settings.mjs` | Map each retired slug to /fox/ in pageMoved. |
+
+</details>
+
+<details>
+<summary>13 files inside the Fox</summary>
+
+| File | Change |
+| --- | --- |
+| `experiments/fox/NOTES.md` | Record the decision, checks and file list for the coordinator. |
+| `experiments/fox/_headers` | Identify the policy as the Fox's own and preserve its directives. |
+| `experiments/fox/check.mjs` | Remove the dependency on the retired game's header file. |
+| `experiments/fox/compact.js` | Read checkpoint time and completed parts from compressed and earlier saves. |
+| `experiments/fox/harness.mjs` | Support local storage key enumeration in the page tests. |
+| `experiments/fox/index.html` | Set the title, canonical URL and social metadata and load the shared tab guard. |
+| `experiments/fox/load-check.mjs` | Count the shared tab guard against the existing first-frame budget. |
+| `experiments/fox/main.js` | Show the welcome in the title scene before the first play. |
+| `experiments/fox/opening-check.mjs` | Check the welcome, reload, fresh state, preserved old runs and a returning Fox player. |
+| `experiments/fox/share.jpg` | Add the 1200 × 630 Fox link image. |
+| `experiments/fox/storage.js` | Detect a workshop run and store the one-time welcome flag separately from progress. |
+| `experiments/fox/text.js` | Supply the owner's exact welcome line. |
+| `experiments/fox/version-check.mjs` | Pin the original header directives independently of other games. |
+
+</details>
+
+<details>
+<summary>100 files moved unchanged</summary>
+
+| Original | Archive destination |
+| --- | --- |
+| `experiments/all/previews/intern-loop.webp` | `archive/experiments/intern/previews/intern-loop.webp` |
+| `experiments/all/previews/intern-m.webp` | `archive/experiments/intern/previews/intern-m.webp` |
+| `experiments/all/previews/intern-s.webp` | `archive/experiments/intern/previews/intern-s.webp` |
+| `experiments/all/previews/intern.webp` | `archive/experiments/intern/previews/intern.webp` |
+| `experiments/fox-late/NOTES.md` | `archive/experiments/fox-late/NOTES.md` |
+| `experiments/fox-late/_headers` | `archive/experiments/fox-late/_headers` |
+| `experiments/fox-late/art.js` | `archive/experiments/fox-late/art.js` |
+| `experiments/fox-late/bots.mjs` | `archive/experiments/fox-late/bots.mjs` |
+| `experiments/fox-late/check.mjs` | `archive/experiments/fox-late/check.mjs` |
+| `experiments/fox-late/clock.js` | `archive/experiments/fox-late/clock.js` |
+| `experiments/fox-late/cost.mjs` | `archive/experiments/fox-late/cost.mjs` |
+| `experiments/fox-late/guide.js` | `archive/experiments/fox-late/guide.js` |
+| `experiments/fox-late/hand.mjs` | `archive/experiments/fox-late/hand.mjs` |
+| `experiments/fox-late/index.html` | `archive/experiments/fox-late/index.html` |
+| `experiments/fox-late/main.js` | `archive/experiments/fox-late/main.js` |
+| `experiments/fox-late/sim.js` | `archive/experiments/fox-late/sim.js` |
+| `experiments/fox-late/style.css` | `archive/experiments/fox-late/style.css` |
+| `experiments/fox-late/text.js` | `archive/experiments/fox-late/text.js` |
+| `experiments/fox-moon/NOTES.md` | `archive/experiments/fox-moon/NOTES.md` |
+| `experiments/fox-moon/_headers` | `archive/experiments/fox-moon/_headers` |
+| `experiments/fox-moon/bots.mjs` | `archive/experiments/fox-moon/bots.mjs` |
+| `experiments/fox-moon/check.mjs` | `archive/experiments/fox-moon/check.mjs` |
+| `experiments/fox-moon/harness.mjs` | `archive/experiments/fox-moon/harness.mjs` |
+| `experiments/fox-moon/index.html` | `archive/experiments/fox-moon/index.html` |
+| `experiments/fox-moon/looks/a.js` | `archive/experiments/fox-moon/looks/a.js` |
+| `experiments/fox-moon/looks/b.js` | `archive/experiments/fox-moon/looks/b.js` |
+| `experiments/fox-moon/looks/marks.js` | `archive/experiments/fox-moon/looks/marks.js` |
+| `experiments/fox-moon/looks/paper.js` | `archive/experiments/fox-moon/looks/paper.js` |
+| `experiments/fox-moon/looks/room.js` | `archive/experiments/fox-moon/looks/room.js` |
+| `experiments/fox-moon/looks/theatre.js` | `archive/experiments/fox-moon/looks/theatre.js` |
+| `experiments/fox-moon/main.js` | `archive/experiments/fox-moon/main.js` |
+| `experiments/fox-moon/sim.js` | `archive/experiments/fox-moon/sim.js` |
+| `experiments/fox-moon/sound.js` | `archive/experiments/fox-moon/sound.js` |
+| `experiments/fox-moon/style.css` | `archive/experiments/fox-moon/style.css` |
+| `experiments/fox-moon/text.js` | `archive/experiments/fox-moon/text.js` |
+| `experiments/intern-lamp/NOTES.md` | `archive/experiments/intern-lamp/NOTES.md` |
+| `experiments/intern-lamp/_headers` | `archive/experiments/intern-lamp/_headers` |
+| `experiments/intern-lamp/art.js` | `archive/experiments/intern-lamp/art.js` |
+| `experiments/intern-lamp/bots.mjs` | `archive/experiments/intern-lamp/bots.mjs` |
+| `experiments/intern-lamp/check.mjs` | `archive/experiments/intern-lamp/check.mjs` |
+| `experiments/intern-lamp/index.html` | `archive/experiments/intern-lamp/index.html` |
+| `experiments/intern-lamp/main.js` | `archive/experiments/intern-lamp/main.js` |
+| `experiments/intern-lamp/sim.js` | `archive/experiments/intern-lamp/sim.js` |
+| `experiments/intern-lamp/style.css` | `archive/experiments/intern-lamp/style.css` |
+| `experiments/intern-lamp/text.js` | `archive/experiments/intern-lamp/text.js` |
+| `experiments/intern-shadow/NOTES.md` | `archive/experiments/intern-shadow/NOTES.md` |
+| `experiments/intern-shadow/_headers` | `archive/experiments/intern-shadow/_headers` |
+| `experiments/intern-shadow/art.js` | `archive/experiments/intern-shadow/art.js` |
+| `experiments/intern-shadow/bots.mjs` | `archive/experiments/intern-shadow/bots.mjs` |
+| `experiments/intern-shadow/check-ui.mjs` | `archive/experiments/intern-shadow/check-ui.mjs` |
+| `experiments/intern-shadow/check.mjs` | `archive/experiments/intern-shadow/check.mjs` |
+| `experiments/intern-shadow/index.html` | `archive/experiments/intern-shadow/index.html` |
+| `experiments/intern-shadow/main.js` | `archive/experiments/intern-shadow/main.js` |
+| `experiments/intern-shadow/sim.js` | `archive/experiments/intern-shadow/sim.js` |
+| `experiments/intern-shadow/style.css` | `archive/experiments/intern-shadow/style.css` |
+| `experiments/intern-shadow/text.js` | `archive/experiments/intern-shadow/text.js` |
+| `experiments/intern-water/NOTES.md` | `archive/experiments/intern-water/NOTES.md` |
+| `experiments/intern-water/_headers` | `archive/experiments/intern-water/_headers` |
+| `experiments/intern-water/art.js` | `archive/experiments/intern-water/art.js` |
+| `experiments/intern-water/bots.mjs` | `archive/experiments/intern-water/bots.mjs` |
+| `experiments/intern-water/check-ui.mjs` | `archive/experiments/intern-water/check-ui.mjs` |
+| `experiments/intern-water/check.mjs` | `archive/experiments/intern-water/check.mjs` |
+| `experiments/intern-water/index.html` | `archive/experiments/intern-water/index.html` |
+| `experiments/intern-water/main.js` | `archive/experiments/intern-water/main.js` |
+| `experiments/intern-water/sim.js` | `archive/experiments/intern-water/sim.js` |
+| `experiments/intern-water/style.css` | `archive/experiments/intern-water/style.css` |
+| `experiments/intern-water/text.js` | `archive/experiments/intern-water/text.js` |
+| `experiments/intern/DESIGN.md` | `archive/experiments/intern/DESIGN.md` |
+| `experiments/intern/NOTES.md` | `archive/experiments/intern/NOTES.md` |
+| `experiments/intern/_headers` | `archive/experiments/intern/_headers` |
+| `experiments/intern/art.js` | `archive/experiments/intern/art.js` |
+| `experiments/intern/bots.mjs` | `archive/experiments/intern/bots.mjs` |
+| `experiments/intern/check.mjs` | `archive/experiments/intern/check.mjs` |
+| `experiments/intern/company.js` | `archive/experiments/intern/company.js` |
+| `experiments/intern/growth.js` | `archive/experiments/intern/growth.js` |
+| `experiments/intern/index.html` | `archive/experiments/intern/index.html` |
+| `experiments/intern/main.js` | `archive/experiments/intern/main.js` |
+| `experiments/intern/map.js` | `archive/experiments/intern/map.js` |
+| `experiments/intern/network.js` | `archive/experiments/intern/network.js` |
+| `experiments/intern/phone.mjs` | `archive/experiments/intern/phone.mjs` |
+| `experiments/intern/save.js` | `archive/experiments/intern/save.js` |
+| `experiments/intern/saves-2.0.0.json` | `archive/experiments/intern/saves-2.0.0.json` |
+| `experiments/intern/saves-2.1.1-idle.json` | `archive/experiments/intern/saves-2.1.1-idle.json` |
+| `experiments/intern/saves-2.1.1.json` | `archive/experiments/intern/saves-2.1.1.json` |
+| `experiments/intern/saves-2.3.0-first.json` | `archive/experiments/intern/saves-2.3.0-first.json` |
+| `experiments/intern/saves-2.3.0-second.json` | `archive/experiments/intern/saves-2.3.0-second.json` |
+| `experiments/intern/saves-2.3.0.json` | `archive/experiments/intern/saves-2.3.0.json` |
+| `experiments/intern/saves-2.4.0.json` | `archive/experiments/intern/saves-2.4.0.json` |
+| `experiments/intern/share.jpg` | `archive/experiments/intern/share.jpg` |
+| `experiments/intern/sim-v1.js` | `archive/experiments/intern/sim-v1.js` |
+| `experiments/intern/sim.js` | `archive/experiments/intern/sim.js` |
+| `experiments/intern/story.js` | `archive/experiments/intern/story.js` |
+| `experiments/intern/style.css` | `archive/experiments/intern/style.css` |
+| `experiments/intern/themes.js` | `archive/experiments/intern/themes.js` |
+| `experiments/intern/walks/fixtures-2.4.mjs` | `archive/experiments/intern/walks/fixtures-2.4.mjs` |
+| `experiments/intern/walks/fixtures.mjs` | `archive/experiments/intern/walks/fixtures.mjs` |
+| `experiments/intern/walks/timeline.mjs` | `archive/experiments/intern/walks/timeline.mjs` |
+| `experiments/intern/walks/trial.mjs` | `archive/experiments/intern/walks/trial.mjs` |
+| `experiments/intern/walks/walk.mjs` | `archive/experiments/intern/walks/walk.mjs` |
+| `experiments/intern/words.js` | `archive/experiments/intern/words.js` |
+
+</details>
+
 ## Stationary hands and the 320 px screen · 2026-12-13
 
 Adam accepts the feel by playing. The coordinator owns browser verification, the catalogue, Git and release. GPT-6 built the changes. Two agents reviewed lessons and layout read-only. Sources are the 0.34.0 local play report in the builder brief, `../../../fox/PLAN.md` in the surrounding workspace and the 0.33.0 entry below. No new assets, dependencies, settings, save fields or pacing changes.

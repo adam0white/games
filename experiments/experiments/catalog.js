@@ -21,7 +21,7 @@ export const MAIN = [
   ['/exile/', 'Exile', 'Build a forest camp, fend off a raid, then march on your brother’s keep.', { players: ['solo'] }],
   ['/crumbwar/', 'Crumbwar', 'Lead a colony in a busy room: carry food home, bite rivals, grow.', { players: ['online'] }], // bots fill an empty room
   ['/defence/', 'Body Defense', 'Hold five places in one small body with immune cells you open, grow and signal.', { players: ['solo'], trTitle: 'Vücut Savunması' }],
-  ['/intern/', 'Intern to CEO', 'Repair a lamp, teach your job, then run a street, a town and a company.', { players: ['solo'], trTitle: 'Stajyerden CEO’ya' }],
+  ['/fox/', 'The Fox Ate the Moon', 'Tell one tale with a paper moon, teach it to a friend, and grow a theatre around your own hands.', { players: ['solo'] }],
 ];
 
 // Stand-alone experiments, each waiting for a play and a decision: fold into a bigger game, move to small games, or drop.
@@ -34,12 +34,6 @@ export const EXPERIMENTS = [
 
 // Trial pages for a bigger game (notes in experiments/all/NOTES.md). Fourth item: the game it is for.
 export const TRIALS = [
-  ['/intern-lamp/', 'Lamplight', 'Intern to CEO trial: light lamps by hand, teach an apprentice, keep a night city lit through a storm.', 'Intern to CEO'],
-  ['/intern-water/', 'Water Charter', 'Intern to CEO trial: run a sluice, certify its keeper, plan a hillside water network through shortages.', 'Intern to CEO'],
-  ['/fox/', 'The Fox Ate the Moon', 'Intern to CEO, new build: the game itself. One paper moon, then a theatre that grows around your own hands. First half hour, three jobs.', 'Intern to CEO'],
-  ['/fox-moon/', 'The Fox Ate the Moon: the first job', 'Intern to CEO, new build: hold a paper moon under a kitchen table, in two looks.', 'Intern to CEO'],
-  ['/fox-late/', 'The Fox Ate the Moon: the last three jobs', 'Intern to CEO, new build: conduct a crowd, cut between towns, lead four hundred lanterns.', 'Intern to CEO'],
-  ['/intern-shadow/', 'The Fox Ate the Moon', 'Intern to CEO trial: fly a shadow puppet, teach your flight, direct the whole show.', 'Intern to CEO'],
 ];
 
 // The all-games page's address, and the other pages it links to as one card each.

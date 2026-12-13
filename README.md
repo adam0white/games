@@ -18,7 +18,7 @@ Small, original browser games for a phone or a computer. Nothing to install: ope
 | <img src="docs/screenshots/game-ant-promotion.webp" width="90" alt="Ant Promotion"> | [Ant Promotion](https://play.adamwhite.work/ant-promotion/) | Start as an ant, eat weaker animals, and pick what you become next. | Solo |
 | <img src="docs/screenshots/game-exile.webp" width="90" alt="Exile"> | [Exile](https://play.adamwhite.work/exile/) | Build a forest camp, fend off a raid, then march on your brother's keep. | Solo, on a computer |
 | <img src="experiments/all/previews/defence-s.webp" width="90" alt="Body Defense"> | [Body Defense](https://play.adamwhite.work/defence/) | Hold five places in one small body with immune cells you open, grow and signal. | Solo |
-| <img src="experiments/all/previews/intern-s.webp" width="90" alt="Intern to CEO"> | [Intern to CEO](https://play.adamwhite.work/intern/) | Repair a lamp, teach your job, then run a street, a town and a company. | Solo |
+| <img src="experiments/all/previews/fox-s.webp" width="90" alt="The Fox Ate the Moon"> | [The Fox Ate the Moon](https://play.adamwhite.work/fox/) | Tell one tale with a paper moon, teach it to a friend, and grow a theatre around your own hands. | Solo |
 
 ## Small games
 

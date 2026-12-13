@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs';
 import { playedGames, openedNext, openedAt, seenNext, streakNext, localDay, newsSince, SEEN_GAP, SAVES } from '../experiments/all/played.js';
 import { MAIN } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
+import { oldSave } from '../experiments/fox/fixtures.mjs';
+import { compact } from '../experiments/fox/traces.js';
+import { key as foxKey } from '../experiments/fox/storage.js';
 import { NEWS } from '../experiments/today/news.js';
 import { topLine, pickChips, TOP } from '../experiments/today/strip.js';
 import { today as dailiesNow } from '../experiments/today/dailies.js';
@@ -36,6 +39,7 @@ test('a key that exists is not play: defaults and preferences read as not played
     'kitchen-save': J({ v: 1, coins: 0, tier: 0, day: 1, served: 0, best: 0, tutorial: false, sound: false }),
     'cinderhill:war:campaign': J({ v: 1, done: {}, forks: {} }), 'cinderhill:war:view': 'top',
     'defence:prefs': J({ v: 1, sound: false, runs: 0 }),
+    'fox:welcome': '1', 'intern:run:v3': J({ state: { stage: 6, done: true }, at: NOW }),
     'hub:results': J({ ring: { runs: 0 }, alibi: 'nope', pour: { at: 'yesterday' } }),
   });
   assert.deepEqual(playedGames(store, GAMES), []);
@@ -48,31 +52,38 @@ test('each main game is read from its own save', () => {
     kitchen: [{ 'kitchen-save': J({ served: 3 }) }, { 'kitchen-save': J({ day: 2 }) }, { 'kitchen-save': J({ tutorial: true }) }],
     cinderhill: [{ 'cinderhill:war:campaign': J({ v: 1, done: { crossing: { won: true } }, forks: {} }) }, { 'cinderhill:war:taught': '1' }, { 'cinderhill:war:guided': '1' }],
     defence: [{ 'defence:prefs': J({ runs: 2 }) }, { 'defence:campaign:v1': J({ v: 1 }) }],
-    intern: [{ 'intern:run:v3': J({ state: { stage: 1 }, at: NOW - 5000 }) }, { 'intern:run:v1': J({ state: { stage: 0 } }) }],
+    fox: [{ [foxKey]: J({ run: { v: 1, company: { completed: 0 } }, at: NOW - 5000 }) }],
   };
   for (const [slug, seeds] of Object.entries(cases)) for (const seed of seeds) assert.deepEqual(slugs(playedGames(storeOf(seed), GAMES)), [slug], `${slug} from ${Object.keys(seed)}`);
-  // Intern's own time is used; the others have none.
-  assert.equal(playedGames(storeOf(cases.intern[0]), GAMES)[0].at, NOW - 5000);
-  // The newest Intern key present is the one read: a v3 save without a state is not a v1 run.
-  assert.deepEqual(playedGames(storeOf({ 'intern:run:v3': J({ nope: 1 }), 'intern:run:v1': J({ state: { stage: 2 } }) }), GAMES), []);
   // Every reader is for a main game the root page shows.
   for (const slug of Object.keys(SAVES)) assert.ok(MAIN.some(([href]) => slugOf(href) === slug), slug);
 });
 
+test('Continue reads the Fox checkpoint time in old and compressed books, ignoring damaged saves', () => {
+  const book = oldSave(), packed = compact(book);
+  for (const value of [book, packed]) {
+    const store = storeOf({ [foxKey]: J(value), 'hub:opened': J({ fox: book.at - 2000, haul: book.at - 1000 }) });
+    assert.deepEqual(playedGames(store, GAMES, 1, book.at + 1), [{ slug: 'fox', at: book.at }]);
+  }
+  for (const value of [{ ...packed, sum: packed.sum + 1 }, { at: NOW }, { run: { v: 1, company: {} }, at: NOW }])
+    assert.deepEqual(playedGames(storeOf({ [foxKey]: J(value) }), GAMES), []);
+});
+
 test('order: the latest time first, then save evidence without a time in catalog order, four at most', () => {
   const store = storeOf({
-    'hub:results': J({ ring: { runs: 2, at: NOW - 3600e3 }, 'night-bells': { runs: 1, at: NOW - 60e3 }, intern: { runs: 1, at: NOW - 7200e3 } }),
+    'hub:results': J({ ring: { runs: 2, at: NOW - 3600e3 }, 'night-bells': { runs: 1, at: NOW - 60e3 } }),
+    [foxKey]: J({ run: { v: 1, company: { completed: 2 } }, at: NOW - 7200e3 }),
     'hub:opened': J({ haul: NOW - 120e3, 'night-saltplate': '2026-12-01', crumbwar: 'garbage' }),
     'kitchen-save': J({ served: 1 }), 'lantern-bank': '40', 'cinderhill:war:taught': '1',
   });
   const all = playedGames(store, GAMES, 99, NOW);
-  assert.deepEqual(slugs(all), ['night-bells', 'haul', 'ring', 'intern', 'night-saltplate', 'lantern', 'kitchen', 'cinderhill']);
-  assert.deepEqual(slugs(playedGames(store, GAMES, 4, NOW)), ['night-bells', 'haul', 'ring', 'intern']);
+  assert.deepEqual(slugs(all), ['night-bells', 'haul', 'ring', 'fox', 'night-saltplate', 'lantern', 'kitchen', 'cinderhill']);
+  assert.deepEqual(slugs(playedGames(store, GAMES, 4, NOW)), ['night-bells', 'haul', 'ring', 'fox']);
   assert.equal(all.find(g => g.slug === 'night-saltplate').at, Date.parse('2026-12-01T00:00:00Z'), 'the small home\'s day form reads as that day\'s start');
 });
 
 test('corrupt JSON and a throwing store read as a fresh browser and never throw', () => {
-  const corrupt = storeOf({ 'hub:results': '{oops', 'hub:opened': '[1,2', 'kitchen-save': 'nope', 'ant-promotion:v1': '"string"', 'intern:run:v3': '{', 'cinderhill:war:campaign': 'null' });
+  const corrupt = storeOf({ 'hub:results': '{oops', 'hub:opened': '[1,2', 'kitchen-save': 'nope', 'ant-promotion:v1': '"string"', [foxKey]: '{', 'cinderhill:war:campaign': 'null' });
   assert.deepEqual(playedGames(corrupt, GAMES), []);
   const throwing = { text() { throw new Error('SecurityError'); }, json() { throw new Error('SecurityError'); } };
   assert.deepEqual(playedGames(throwing, GAMES), []);

@@ -15,8 +15,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const kitDir = join(root, 'experiments/kit');
 // Other threads own these games; their gaps are reported to them, not fixed here (2026-12-02 sweep). Remove a line when its
 // owner has checked the list the test prints for it.
-// Intern and Sky Kitchen have open pull requests on their words files (2026-12-02); their lists wait for those to land.
-const SKIP_UNUSED = new Set(['experiments/lantern/words.js', 'experiments/advisors/words.js', 'experiments/intern/words.js', 'experiments/kitchen/words.js']);
+const SKIP_UNUSED = new Set(['experiments/lantern/words.js', 'experiments/advisors/words.js', 'experiments/kitchen/words.js']);
 
 // A words file calls words(tables) or exports its tables. Loading it with a stand-in kit/i18n.js hands over the tables.
 const STUB = 'data:text/javascript,' + encodeURIComponent('export function words(t) { (globalThis.__i18nTables ||= []).push(t); return { t: k => k, lang: () => "en", setLang: l => l, apply() {}, langs: Object.keys(t) }; }');

@@ -14,6 +14,35 @@ import {wind,windowAt} from './jobs/moon/lesson.js';
 import {create} from './jobs/moon/rules.js';
 import {checkCard} from './audit.mjs';
 
+// Opening the title alone never writes a run. Reload before pressing Begin.
+{
+  const line = 'The old workshop is closed. This is the theatre it became.';
+  const fresh = await page(320,568,new Map([['intern:hint','1']]));
+  const initial = fresh.state().run;
+  assert.ok(fresh.get('place').hidden);
+  fresh.click('begin');
+  const existing = fresh.leave();
+  assert.ok(existing.has(fresh.key));
+  const old = JSON.stringify({state:{stage:6,done:true},at:123,revision:20});
+  for (const key of ['intern:run:v1','intern:run:v2','intern:run:v3','intern:run:other']) {
+    const p = await page(320,568,new Map([[key,old]]));
+    assert.equal(p.get('stage').dataset.scene,'title');
+    assert.equal(tree(p.get,'title').find(e=>e.name==='place')?.label,line);
+    assert.deepEqual(p.state().run,initial);
+    const storage = p.leave();
+    assert.equal(storage.get(key),old);
+    assert.ok(!storage.has(p.key));
+    const reload = await page(320,568,storage);
+    assert.ok(reload.get('place').hidden);
+    assert.deepEqual(reload.state().run,initial);
+  }
+  existing.set('intern:run:v3',old);
+  const resumed = await page(320,568,existing);
+  assert.equal(resumed.get('stage').dataset.scene,'play');
+  assert.ok(resumed.get('place').hidden && !resumed.store.has('fox:welcome'));
+  assert.equal(resumed.store.get('intern:run:v3'),old);
+  console.log('PASS one workshop welcome, no progress grant, old keys intact, saved game resumes');
+}
 
 function tell(p,profile,random){
   p.frames(profile.lag);

@@ -1,5 +1,5 @@
 import { neighboursSource } from './history.mjs';
-import { archivedHosts, reservedPaths, secondHost, secondHostNoindex } from '../worker-settings.mjs';
+import { archivedHosts, pageMoved, reservedPaths, secondHost, secondHostNoindex } from '../worker-settings.mjs';
 const sha = /^[0-9a-f]{40}$/;
 // `archived` is the archived-host list a legacy origin may not use; a historical registry is read with none.
 export function validateRegistry(registry, archived = archivedHosts) {
@@ -56,6 +56,8 @@ export function phoneChecks(paths) {
     if (!phoneCheckNeeded([path]) || path.endsWith('.md')) continue;
     if (path.startsWith('experiments/kit/check/') || path === 'experiments/kit/games.json') continue;
     const own = /^experiments\/((?:lab|small)\/[^/]+(?=\/.)|(?!kit\/|lab\/)[^/]+(?=\/.))/.exec(path);
+    // Git may report the old path of an archived page as a deletion. Only its redirect remains.
+    if (own && Object.hasOwn(pageMoved, own[1])) continue;
     // The root page lives in experiments/all/, and 'all' as an argument means every check (about 30 min, over the
     // job's limit); its own check is 'experiments' (PR 516, 2026-11-29).
     if (own) slugs.add(own[1] === 'all' ? 'experiments' : own[1]);

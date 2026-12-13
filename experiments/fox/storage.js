@@ -1,7 +1,19 @@
 // Write one complete book before retiring any legacy files.
 import {compact,unpack} from './traces.js';
-import { readJson, writeJson } from '../kit/save.js';
+import { read, readJson, write, writeJson } from '../kit/save.js';
+import { localKeys } from '../kit/save-export.js';
 export const key = 'fox:run:v1';
+// The title has no run to save yet. Remember the greeting separately and
+// leave all workshop saves untouched, including versions we never read.
+export function firstWorkshopVisit() {
+  const seen = 'fox:welcome';
+  if (read(key) !== null || read(seen) !== null) return false;
+  try {
+    if (!localKeys(localStorage, { local: ['intern:run:'] }).length) return false;
+  } catch { return false; }
+  write(seen, '1');
+  return true;
+}
 const prefix = 'fox:take:v1:';
 const valid = k => typeof k === 'string' && k.startsWith(prefix) && k.length < 120;
 function discard(keys) {

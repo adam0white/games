@@ -245,7 +245,7 @@ test('every small game is on the testers\' list, in the README, and on no other 
   assert.match(readme, new RegExp(`holds ${SMALL.length} short games`), 'README.md counts the small games');
 });
 
-test('the four of 2026-12-02 count what their saves say was done', () => {
+test('Advisors, Body Defense and Know Each Other count what their saves say was done', () => {
   // Two Advisors: seasons finished, in any village; an old save's seasons begun count one less (the last may be open)
   seed({ 'advisors:season:v3': { v: 3, seasons: [{ seed: 5, acts: ['w'], r: 3 }] } });
   assert.equal(progress('advisors').score, 0, 'Two Advisors: a first season begun is not a season finished');
@@ -281,21 +281,23 @@ test('the four of 2026-12-02 count what their saves say was done', () => {
   // Know Each Other: games played to the end
   seed({ 'pair:prefs': { v: 1, sound: true, games: 0, names: ['A', 'B'] } });
   assert.equal(progress('pair').score, 0, 'Know Each Other: names typed, no game ended');
-  // Intern to CEO: chapters passed, and the run done
-  seed({ 'intern:run:v1': { state: { stage: 0, done: false }, at: 10, revision: 1 } });
-  assert.equal(progress('intern').score, 0, 'Intern to CEO: still at the bench');
-  seed({ 'intern:run:v1': { state: { stage: 6, done: true, worlds: 3 }, at: 1300, revision: 90 } });
-  assert.deepEqual(progress('intern'), { score: 7, of: null, finished: true }, 'Intern to CEO: the third planet reached ends the run');
-  // Round 2 saves under intern:run:v2; the round 1 key counts only while the v2 key is absent.
-  seed({ 'intern:run:v2': { state: { stage: 3, done: false }, at: 20, revision: 2 }, 'intern:run:v1': { state: { stage: 6, done: true }, at: 10, revision: 1 } });
-  assert.deepEqual(progress('intern'), { score: 3, of: null, finished: false }, 'Intern to CEO: the round 2 save wins over the round 1 save');
-  seed({ 'intern:run:v2': 'not a save', 'intern:run:v1': { state: { stage: 6, done: true }, at: 10, revision: 1 } });
-  assert.equal(progress('intern').score, 0, 'Intern to CEO: a round 2 save the card cannot read is not a round 1 run');
-  // Build 2.3.0 saves under intern:run:v3; the earlier keys count only while every newer key is absent.
-  seed({ 'intern:run:v3': { state: { stage: 4, done: false }, at: 30, revision: 3 }, 'intern:run:v2': { state: { stage: 3, done: false }, at: 20, revision: 2 }, 'intern:run:v1': { state: { stage: 6, done: true }, at: 10, revision: 1 } });
-  assert.deepEqual(progress('intern'), { score: 4, of: null, finished: false }, 'Intern to CEO: the v3 save wins over both earlier saves');
-  seed({ 'intern:run:v3': 'not a save', 'intern:run:v2': { state: { stage: 6, done: true }, at: 20, revision: 2 } });
-  assert.equal(progress('intern').score, 0, 'Intern to CEO: a v3 save the card cannot read is not an earlier run');
+});
+
+test('The Fox Ate the Moon counts recorded parts in plain and compressed saves', async () => {
+  const { encode } = await top('fox/compact.js'), { jobs } = await top('fox/econ.js');
+  const { key } = await top('fox/storage.js');
+  const book = completed => ({ run: { v: 1, company: { job: jobs.length, completed } }, at: 1700000000000 });
+  seed({ [key]: encode(book(0)) });
+  assert.equal(mark('fox').key, 'played', 'the first lesson is a run');
+  seed({ [key]: book(7) });
+  assert.deepEqual(mark('fox'), { cls: 'played', key: 'of', n: 7, of: jobs.length });
+  const done = encode(book(jobs.length));
+  seed({ [key]: done });
+  assert.equal(mark('fox').key, 'finished');
+  seed({ [key]: { ...done, sum: done.sum + 1 } });
+  assert.equal(mark('fox').key, 'new', 'a damaged book earns nothing');
+  seed({ 'intern:run:v3': { state: { stage: 6, done: true }, at: 1700000000000 } });
+  assert.equal(mark('fox').key, 'new', 'an old workshop gives no theatre progress');
 });
 test('Body Defense preserves the award total after an older writer lowers the campaign', () => {
   const all3 = { held: true, whole: true, third: true };
