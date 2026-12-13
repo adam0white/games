@@ -61,6 +61,8 @@ canvas {
   height: 100%;
   display: block;
 }
+/* A sheet illustration belongs to its grid cell. Only the replay uses an overlay. */
+:where(#rooms,#card,#pocket,#sheet,#returnChart) canvas:not(#passage) {position:static}
 #stage[data-hold='ready'] {
   cursor: grab;
 }
@@ -2529,19 +2531,39 @@ main#theatre[data-house=opened] #house[data-room=bench] #rooms {max-height:calc(
 }
 #theatre #card #payout span {display:grid; justify-items:center; min-width:42px; gap:1px}
 #theatre #card #payout b {display:flex;align-items:center;height:21px;white-space:nowrap;font:700 17px/1 Arial,sans-serif}
-#theatre #card #payout [data-factor=grade] b {font:13px/1 Arial,sans-serif;letter-spacing:-1px;color:#86372a}
+#theatre #card #payout [data-factor=grade] b {color:#86372a}
 #theatre #card #payout [data-factor=echoes] {color:#104e48}
 #theatre #card #payout b::before {width:17px;height:17px;margin-right:2px}
 #theatre #card #payout i {font:700 14px/1 Arial,sans-serif;align-self:flex-start;margin-top:3px}
 #theatre #card #payout small {color:inherit;font:600 13px/1.12 Arial,sans-serif}
-#theatre #card #payout > small {flex-basis:100%;font-weight:500}
+#theatre #card #payout > small {
+  flex-basis:100%;display:flex;align-items:center;justify-content:center;gap:9px;color:#642334;
+}
+#theatre #card #payout .steps {display:flex;gap:3px;align-items:end}
+#theatre #card #payout .steps i {
+  align-self:end;margin:0;width:10px;height:var(--rise);border:1px solid #925539;border-radius:3px 3px 1px 1px;
+}
+#theatre #card #payout .steps i[data-lit=yes] {
+  background:#ffce52;border:2px solid #174c46;box-shadow:0 0 5px #d99422;
+}
+#theatre #card #payout[data-count=yes] {
+  color:#174c46;font:bold 22px/1.2 Georgia,serif;font-variant-numeric:tabular-nums;
+}
+#echoLights {display:flex;justify-content:center;gap:3px;margin:8px auto 10px}
+#echoLights i {
+  width:clamp(8px,2.7vw,11px);height:13px;border-radius:45%;opacity:0;
+  background:#ffe888;box-shadow:inset 0 0 0 2px #a95122,0 0 7px #f59f26;
+}
+#echoLights i[data-lit=yes] {opacity:1}
+#stage[data-movement=full] ~ #card #echoLights i[data-new=yes] {animation:echoLight .3s ease-out}
+@keyframes echoLight {from {transform:translateY(3px) scale(.65)} 45% {transform:translateY(-2px) scale(1.18)}}
 #theatre #card #scores:has([role=meter]) {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:4px auto;
   color:#642334;background:none;box-shadow:none;padding:0;max-width:280px;
 }
 #theatre #card #scores [role=meter] {font:600 13px/1.1 Arial,sans-serif;color:inherit}
-#theatre #card #scores [role=meter]::after {
-  content:'';display:block;height:6px;margin-top:3px;border-radius:5px;
+#theatre #card #scores [role=meter] i {
+  display:block;height:7px;margin-top:3px;border-radius:5px;
   background:linear-gradient(90deg,#257164 var(--fill),#ceab81 var(--fill));
 }
 #theatre #joined {
@@ -2574,7 +2596,7 @@ main#theatre[data-house=opened] #house[data-room=bench] #rooms {max-height:calc(
 @layer controls {
   #sheet #choices .setting button {
     outline:0;box-shadow:none!important;border:2px solid #805145!important;
-    border-radius:9px!important;padding:3px;color:#521f2e!important;background:transparent!important;
+    border-radius:9px!important;padding:3px;color:#521f2e!important;background:#ffe7b3!important;
   }
   #sheet #choices .setting button[aria-pressed=true],#theatre #venues button[aria-pressed=true] {
     color:#fff6de!important;background:#174c46!important;border-color:#174c46!important;

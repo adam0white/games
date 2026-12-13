@@ -18,8 +18,21 @@ const supplied=save[key]?Object.fromEntries(Object.entries(save).filter(([k])=>k
 const checkpoints=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',`
   import {freshHouse,oldSave,reviewSaves} from './fixtures.mjs';
   import {page} from './harness.mjs';
+  const cards=[];
   let result;
-  const house=await freshHouse(p=>{if(!p.get('pocket').hidden&&!p.get('lightWick').hidden)result??=Object.fromEntries(p.store);});
+  const house=await freshHouse(p=>{
+    p.idle();
+    cards.push(Object.fromEntries(p.store));
+    if(!p.get('pocket').hidden&&!p.get('lightWick').hidden)result??=cards.at(-1);
+  });
+  const miss=await page(320,568);
+  miss.click('begin');miss.frame();miss.frames(481);
+  for(let n=0;n<2;n++){
+    if(n)miss.click('go');
+    miss.event('down',160);miss.frames(140);miss.event('up',160);miss.frames(165);
+  }
+  if(miss.get('scores').hidden)throw Error('Missing low-score meters');
+  const meters=Object.fromEntries(miss.store);
   const data=(await page(414,725,JSON.stringify({...oldSave(),at:Date.now()}))).state();
   const c=data.run.company;
   Object.assign(c,{echoes:895000,applause:2,bookings:2,stars:99});
@@ -34,7 +47,7 @@ const checkpoints=JSON.parse(execFileSync(process.execPath,['--input-type=module
   const blocked=structuredClone(data);
   for(const id of ['encore','tour','school'])blocked.run.company[id].gross=0;
   blocked.run.company.jobs[0].rehearsal.points=0;
-  console.log(JSON.stringify({result,fresh:Object.fromEntries(house.store),data,blocked,tied,single,review:await reviewSaves()}));
+  console.log(JSON.stringify({result,cards,meters,fresh:Object.fromEntries(house.store),data,blocked,tied,single,review:await reviewSaves()}));
 `],{cwd:fileURLToPath(new URL('.',import.meta.url)),encoding:'utf8',maxBuffer:32*1024*1024}));
 mkdirSync(join(out,'saves'),{recursive:true});
 for(const [name,{save}] of Object.entries(checkpoints.review))
@@ -127,6 +140,11 @@ try{
     url.pathname='/experiments/fox/';await page.goto(url.href);
   }
   await page.waitForSelector('#begin:visible');await capture('title');
+  for(const [i,save] of checkpoints.cards.entries()){
+    await open(save);await page.waitForSelector('#card:visible');
+    await capture('telling-'+(i+1));
+  }
+  await open(checkpoints.meters);await page.waitForSelector('#scores:visible');await capture('meters');
   await open(checkpoints.result);await capture('result');
   await press('#lightWick');await capture('result-preview');
   const storage=save=>({[key]:JSON.stringify({...save,at:Date.now()})});

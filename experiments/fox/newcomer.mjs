@@ -23,7 +23,7 @@ export const critic={...strong,critic:true,w:1222,h:883};
 const skilled=profile=>profile===strong || profile===critic;
 const clock = (n) =>
   n == null ? '—' : Math.floor(n / 3600) + ':' + String(Math.floor(n / 60) % 60).padStart(2, '0');
-function moonHand(p, production, random, predict, profile) {
+export function moonHand(p, production, random, predict, profile) {
   const { lag, noise, w, h } = profile;
   // Track at ~7 Hz. In crossings project the last 200 ms of motion 225 ms ahead.
   const stride = skilled(profile) ? (production ? 6 : 5) : (production ? 12 : 9);
@@ -250,6 +250,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const { run, scene, result } = outcome;
     const mode = run.mode;
     const passed = result?.passed ?? scene?.top?.passed;
+    if(!times.purchase && visible('wallet') && !visible('pocket'))get('wallet').children[0].click();
 
     if(visible('pocket') && ready('lightWick') && ready('hangCloth'))times.choice??=t;
     if (visible('pocket') && times.purchase && run.job===1 && !run.unlocked.includes('copy')) {
@@ -583,7 +584,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.21.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.22.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

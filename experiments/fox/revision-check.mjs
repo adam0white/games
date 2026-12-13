@@ -245,36 +245,51 @@ async function stage(){
   assert.equal(p.state().run.rounds,0);
   assert.ok(p.get('card').hidden);
   p.event('down',160);p.frames(140);p.event('up',160);p.frames(165);through(p);
+  assert.ok(p.get('scores').hidden && p.get('missedKnocks').hidden && p.get('resultGoal').hidden);
+  assert.equal(p.get('payout').textContent,'No echoes.');
+  p.click('go');p.event('down',160);p.frames(140);p.event('up',160);p.frames(165);through(p);
   assert.ok(!p.get('missedKnocks').hidden && p.get('missedKnocks').children.length===3);
   assert.equal(p.get('scores').hidden,false);
   assert.deepEqual(p.get('scores').children.map(el=>[el.textContent,el.getAttribute('role')]),
     [['Steady','meter'],['Let go','meter']]);
+  for(const el of p.get('scores').children){
+    assert.equal(el.children[0].tag,'i');
+    assert.equal(el.children[0].style['--fill'],el.getAttribute('aria-valuenow')+'%');
+  }
   const miss=await page(320,568);
   miss.click('begin');through(miss);miss.frames(481);
   miss.event('down',160);miss.event('move',319);miss.frames(1250);
   miss.event('up',319);miss.frames(180);through(miss);
   assert.match(miss.get('verdict').textContent,/^0 of 100/);
   assert.ok(!miss.get('payout').dataset.equation);
-  assert.match(miss.get('payout').textContent,/No echoes\. Slide back inside the ring/);
+  assert.equal(miss.get('payout').textContent,'No echoes.');
+  assert.match(miss.get('kind').textContent,/right of the ring|Too soon/);
+  const product=/^(\d+) grade × (\d+) listeners(?: × (\d+(?:\.5)?) props)? = (\d+) echoes(?: · Step ([1-5]) of 5 · (?:\d+ for the next step|Top step!))?$/;
   let start;
   await freshHouse(page=>{
     const payout=page.get('payout');
     const {rounds,change,company}=page.state().run;
-    assert.equal(payout.children.some(c=>c.textContent==='Grade steps start at 1 · 12 · 40 · 65 · 80'),rounds===1);
+    assert.doesNotMatch(payout.getAttribute('aria-label'),/1 · 12 · 40 · 65 · 80/);
     assert.equal(page.get('verdict').textContent.includes('Best 93'),rounds>1);
     if(!page.get('pocket').hidden && !page.get('lightWick').hidden){
       assert.ok(company.echoes>=5);
       assert.equal(page.get('lightWick').textContent,'Light · 5 echoes · next telling pays +50%');
     }
-    const match=payout.getAttribute('aria-label').match(/^(?:(\d+) grade × )?(\d+) listeners × (\d+) props = (\d+) echoes$/);
+    if(rounds<3){
+      assert.ok(!payout.dataset.equation && !payout.hidden);
+      assert.equal(payout.getAttribute('aria-label'),'+'+change.lesson.bonus+' echoes');
+      return;
+    }
+    const match=payout.getAttribute('aria-label').match(product);
     assert.ok(match && !payout.hidden && payout.dataset.equation==='yes');
     const score=parseInt(page.get('verdict').textContent);
     const factor=[1,12,40,65,80].filter(n=>score>=n).length;
-    assert.equal(Number(match[1]??1),factor);
-    if(factor>1)assert.equal(payout.children[0].children[0].textContent,'▰'.repeat(factor)+'▱'.repeat(5-factor));
+    assert.equal(Number(match[1]),factor*2);
+    assert.equal(+payout.children[0].children[0].textContent,factor*2);
+    assert.equal(match[5],rounds===3?String(factor):undefined);
     assert.equal(+match[2],change.beforeAudience);
-    assert.equal(+match[3],2+change.levels);
-    assert.equal(+match[4],factor*match[2]*match[3]);
+    assert.equal(Number(match[3]??1),1+change.levels/2);
+    assert.equal(+match[4],factor*2*match[2]*(match[3]??1));
     assert.equal(+match[4],change.lesson.bonus);
     assert.ok(page.get('advice').hidden);
     start=new Map(page.store);
@@ -284,7 +299,7 @@ async function stage(){
   let lamps=0, checked=0;
   await freshHouse(p=>{
     const line=p.get('payout').getAttribute('aria-label');
-    const sum=line.match(/^(?:(\d+) grade × )?(\d+) listeners × (\d+) props = (\d+) echoes$/);
+    const sum=line.match(product);
     if(sum){
       // Count window frames painted by kitchen.windowFaces, independent
       // of the payment text. There must be no second numeric caption.
@@ -295,8 +310,8 @@ async function stage(){
       const score=parseInt(p.get('verdict').textContent);
       assert.equal(count,+sum[2]);
       const rank=[1,12,40,65,80].filter(n=>score>=n).length;
-      assert.equal(rank,+(sum[1]??1));
-      assert.equal(+sum[3],2+lamps);
+      assert.equal(rank*2,+sum[1]);
+      assert.equal(Number(sum[3]??1),1+lamps/2);
       assert.equal(+sum[4],(2+lamps)*rank*count);
       if(lamps)checked++;
     }

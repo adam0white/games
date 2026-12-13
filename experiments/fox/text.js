@@ -617,8 +617,21 @@ const compactFormat=new Intl.NumberFormat('en',{notation:'compact',maximumFracti
 const simpleFormat=new Intl.NumberFormat('en',{maximumFractionDigits:1});
 const number=n=>n>=1e15?n.toExponential(1).replace('+',''):n>=10000?compactFormat.format(n):simpleFormat.format(n);
 const whole=n=>number(Math.round(n));
-const rateLabel=n=>n>0 && n<1?'1 every '+number(1/n)+' s':number(n)+' a second';
-const echoRate=n=>n>0 && n<1?'Echoes · '+rateLabel(n):number(n)+(number(n)==='1'?' echo':' echoes')+' a second';
+const tenth=new Intl.NumberFormat('en',{minimumFractionDigits:1,maximumFractionDigits:1});
+// Keep at least two significant digits in an abbreviated rate without
+// reintroducing a decimal point. For example, 1,420K instead of 1M.
+const rateNumber=n=>{
+  if(n<10)return tenth.format(n);
+  if(n>=1e16)return n.toExponential(0).replace('+','');
+  for(const [unit,suffix] of [[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e3,'K']])
+    if(n>=10*unit)return simpleFormat.format(Math.round(n/unit))+suffix;
+  return simpleFormat.format(Math.round(n));
+};
+// Do not round a real trickle to zero.
+const rare=n=>n>0 && n<.05;
+const interval=n=>'1 every '+number(1/n)+' s';
+const rateLabel=n=>rare(n)?interval(n):rateNumber(n)+' a second';
+const echoRate=n=>rare(n)?'Echoes · '+rateLabel(n):rateNumber(n)+(rateNumber(n)==='1.0'?' echo':' echoes')+' a second';
 const held='You held on too long. Let go on the third knock.';
 const favorite=({side,n})=>'Nell’s '+(side==='left'?'left':'right')+' swing · '+ordinal(n)+' gust';
 const grip='Hold the hand below the moon.';
@@ -630,9 +643,14 @@ export const words = {
   ride:'Follow the rings.',
   paid:n=>'+'+n+(Number(n)===1?' echo':' echoes'),
   echoRate, chartRate:rateLabel, rateLabel, number, glossary,
+  ratePair:(from,to)=>{
+    const a=rateLabel(from),b=rateLabel(to);
+    if(a===b && from>0 && to>from && to<1)return [interval(from),interval(to)];
+    return [a,b];
+  },
   sameRates:names=>names.join(' & '),
-  gradeKey:values=>'Grade steps start at '+values.join(' · '),
-  gradeBar:n=>'▰'.repeat(n)+'▱'.repeat(5-n),
+  gradeKey:next=>next?next+' for the next step':'Top step!',
+  gradeStep:n=>'Step '+n+' of 5',
   offerProp:(name,cost,gain)=>name+' · '+cost+' echoes · next telling pays +'+gain+'%',
   autoCost:n=>'Unlock for '+n+' stars.',
   confirm:{encore:'Take a bow',tour:'Go on tour',school:'Open the school',open:'Start opening night'},
@@ -646,8 +664,7 @@ export const words = {
   echoPrice:n=>n+(Number(n)===1?' echo':' echoes'),
   paidExample:(n,work)=>(work.usual!=null?sampleLabel(work)+' · ':'')+n+(Number(n)===1?' echo':' echoes')+' per telling',
   example:work=>work.usual!=null?sampleLabel(work):'',
-  sum:({skill,audience,props,bonus})=>[[skill,'grade'],[audience,'listeners'],[props,'props']]
-    .filter(([n])=>n>1).map(([n,key])=>n+' '+glossary[key].toLowerCase()).join(' × ')+' = '+whole(bonus)+' echoes',
+  sum:(factors,bonus)=>factors.map(([key,n])=>number(n)+' '+glossary[key].toLowerCase()).join(' × ')+' = '+whole(bonus)+' echoes',
   joined:names=>names.map(n=>n+' joined').join(' · '),
   slipped:'The moon slipped outside the ring.',
   coin:"Missed the perch · Nan gave you 1 echo",
@@ -790,7 +807,11 @@ export const words = {
   tryPart:n=>['','Try the moon','Try the bird','Try the bite','Try the lamp','Try the call','Try the street','Try the answer','Try the towns','Try moon night'][n],
   bowReady:'Bow ready', seeBow:'See Bow', tourReady:'Tour ready', schoolReady:'School ready', openReady:'Opening night ready',
   beatScore:n=>'Beat '+n, perfectAgain:'Match 100', placeNext:n=>'Place '+n+(n===1?' helper':' helpers'),
-  nextTale:n=>n>=5?'Catch the moon to teach Nell':(5-n)+(n===4?' telling':' tellings')+' to teach Nell',
+  nextTale:n=>n>=5?'Nell wants to learn. Catch the moon.':
+    (n===4?'One more telling':'Two more tellings')+' and someone wants to learn.',
+  graphHelp:'Keep your line near the middle.',
+  fellWide:x=>x<0?'“The moon fell left of the ring!”':'“The moon fell right of the ring!”',
+  meetNell:'Nell asks, “Can I try?”',
   goalShortfall:(n,target)=>n+' echoes to '+(target==='tour'?'travel':'teach'),
   firstBird:'First flight',
   partGoal:['Catch the moon','Fly to unlock the tour','Catch the moon','Light the chase','Call the crews','Light the street','Lead the answer','Join the towns','Lead the fox'],
@@ -799,7 +820,7 @@ export const words = {
   biggerBow:'Build up more applause first.',
   acts:[retryVerb,'Fly it again','Catch the moon','Light the chase','Call the crews','Light the street','Lead the crowd','Join the towns','Lead the fox'],
   slider:'Hold steady',
-  graphKeys:['Steady','Gusts','Let go on green'],
+  graphKeys:['Your line','Gusts','Let go on green'],
   ringKey:'Keep inside',
   ringMeasure:'Stay inside the ring',
   nanShort:grip,
@@ -912,7 +933,8 @@ export const words = {
   nextProp:(name,n)=>name+' · '+n,
   echoShop:(total,label)=>total+' · '+label,
   shopHelp:'Spend echoes to improve the show.',
-  firstLight:n=>'Next telling pays +'+n+'%',
+  firstLight:n=>'First prop! Next telling pays +'+n+'%',
+  propGain:n=>'Next telling pays +'+n+'%',
 
   passive:r=>'Helpers · '+r,
   helpersPaid:n=>'Helpers +'+n+' echoes',
@@ -941,7 +963,7 @@ export const words = {
   lantern:n=>'Lantern '+n+' lights up',
 
   nan: ['Nan · '+grip,'“The door’s open. Slide against the breeze.”',
-    '“Grandma’s lamp leans before a gust.”','“Nell’s listening. Hear my knock?”','“Knock three. Let go. The fox eats.”'],
+    '“Grandma’s lamp leans before a gust.”','“Hear my knock?”','“Knock three. Let go. The fox eats.”'],
   together: ['“Hold it still for me.”','“Slide left with me.”','“Catch that gust with me.”',
     '“Hold on while I knock.”','“Together. Let go on three.”'],
   solo: ['“Your turn. Hold it still.”','“Now bring it back yourself.”','“Can you steady it through this gust?”',

@@ -229,6 +229,12 @@ export function makeSound(enabled, tick = () => {}) {
       knock(true);
       cue('ring', 1.9, .038, [[816, 1.9, 1, 6, 'sine', 6]]);
     },
+    light(n,last) {
+      // Short, quiet notes leave room for the final, longer answer.
+      const f=last?1046.5:pitches[(n-1)%pitches.length];
+      const length=last?.55:.15;
+      cue('light'+f,length,.035,[[f,length,1,3],[f*2,.08,.21]]);
+    },
     note(i) {
       const hz = pitches[i];
       if (hz) cue('note' + i, .94, .051, [[hz, .94, .042], [hz * 2, .42, .009]]);

@@ -372,7 +372,7 @@ for(const id of ['encore','tour','school','open']){
   hit(p,'route');through(p);
   assert.equal(p.get('stage').dataset.scene,'play',id);
 }
-assert.equal(W.chartRate(253.79),'253.8 a second');
+assert.equal(W.chartRate(253.79),'254 a second');
 assert.equal(W.chartRate(10),'10 a second');
 assert.equal(W.chartRate(3.45),'3.5 a second');
 for(const [label,{save,ticket}] of Object.entries(await reviewSaves((p,name)=>unique(p,'card',name)))){
@@ -496,11 +496,11 @@ for(let t=1;t<=set.third;t++){
 }
 result.event('up',207);result.frames(82);through(result);
 assert.match(result.get('verdict').textContent,/^93 of 100/);
-assert.equal(result.get('kind').textContent,'A fine telling');
+assert.equal(result.get('kind').textContent,'“The moon fell left of the ring!”');
 assert.match(result.get('fault').textContent,/left of ring/i);
 assert.ok(visible(result,'kind') && !visible(result,'fault') && !visible(result,'scores'));
 unique(result,'card','opening result');
-console.log('PASS 93 of 100 · fine telling first, leftward miss second');
+console.log('PASS 93 of 100 · one story verdict for the leftward miss');
 // The Moon uses the score screen, other jobs use the separate result
 // screen. Exercise the live Moon path so an old result cannot select it.
 const redo=await load(base);

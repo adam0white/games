@@ -238,9 +238,22 @@ export function sheetFaults(){
       if(r.right>b.left && b.right>r.left && r.top<b.bottom && b.top<r.bottom)errors.push(id+' under '+name);
     }
   }
+  for(const meter of document.querySelectorAll('#scores [role=meter]')){
+    if(!visible(meter))continue;
+    const track=meter.querySelector('i');
+    if(!visible(track) || track.offsetHeight<4 || track.offsetWidth<40)
+      errors.push(meter.innerText+' missing meter');
+  }
   for(const [name,groups] of Object.entries(sheets)){
     const sheet=document.getElementById(name);
     if(!visible(sheet) || name==='pocket' && !sheet.dataset.item)continue;
+    // A picture can be inside the sheet and still float over its title.
+    for(const canvas of sheet.querySelectorAll('canvas')){
+      if(!visible(canvas))continue;
+      const owner=canvas.parentElement;
+      const label=canvas.id||owner.id||owner.dataset.ticket||name;
+      errors.push(...boxFaults(owner.getBoundingClientRect(),[{...entry(canvas),name:label+' canvas'}]));
+    }
     const frame=entry(sheet), parts=[];
     errors.push(...boxFaults({left:0,top:0,right:innerWidth,bottom:innerHeight},[frame]));
     for(const [i,ids] of groups.entries()){

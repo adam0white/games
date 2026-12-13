@@ -63,6 +63,17 @@ function paint(source){
   console.log('PASS',total,'button states, nested text and titles, minimum',minimum.toFixed(2));
 }
 paint(css);
+function optionPaint(source){
+  for(const selected of [false,true]){
+    const rule=source.split(selected?'#theatre #venues button[aria-pressed=true] {':'#sheet #choices .setting button {').at(-1).split('}')[0];
+    const color=key=>rule.match(new RegExp(key+':(#[a-f0-9]{6})!important'))?.[1];
+    assert.ok(color('color') && color('background'),'opaque setting paint');
+    const ratio=contrast(color('color'),color('background'));
+    assert.ok(ratio>=4.5,'setting contrast '+ratio);
+  }
+}
+optionPaint(css);
+reject(()=>optionPaint(css.replace('background:#ffe7b3!important','background:transparent!important')),/opaque/);
 reject(()=>paint(css.replace('#351424 !important','#ffe8ae !important')),/contrast/);
 reject(()=>paint(css.replace('background:#421b2b !important','background:#ffe8b5 !important')),/contrast/);
 function words(w){
@@ -78,6 +89,9 @@ for(const id of ['back','retake','goHome'])reject(()=>words({...W,[id]:'Again'})
 
 const rect=(x,y,w,h)=>({left:x,right:x+w,top:y,bottom:y+h});
 const faults=(b,entries)=>assert.deepEqual(boxFaults(b,entries),[]);
+const venue={name:'loft canvas',box:rect(18,435,30,30)};
+faults(rect(12,426,145,70),[venue]);
+reject(()=>faults(rect(12,426,145,70),[{...venue,box:rect(8,166,30,30)}]),/loft canvas clipped/);
 const testBox={name:'Buy',control:true,label:'Buy',box:rect(0,0,55,44)};
 for(const [extra,pattern] of [[{label:''},/blank/],[{box:rect(0,15,55,44)},/clipped/],[{},/overlaps/]])
   reject(()=>faults(rect(0,0,56,44),[testBox,{...testBox,...extra}]),pattern);

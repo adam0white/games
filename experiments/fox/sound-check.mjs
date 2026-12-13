@@ -120,6 +120,8 @@ fx.echo();
 assert.equal(connected().length, 11, 'three helpers, one echo and the scheduled knock train');
 const combined = bound();
 assert.ok(combined > 0 && combined < 1);
+for(let n=1;n<=20;n++)fx.light(n,n===20);
+assert.ok(bound()<1,'counted echoes share the existing peak limit');
 for (let k = 0; k < 16; k++) {
   fx.note(k % 4);
   fx.gust();
