@@ -1,6 +1,7 @@
 // Exercise the installed listeners. Node EventTarget rethrows on the next turn.
 import assert from 'node:assert/strict';
-import {page,through,trace} from './harness.mjs';
+import {classicPage as page,through,trace} from './harness.mjs';
+const previewHouse=cb=>freshHouse(cb,new Map([['fox:set:buying','previewFirst']]));
 import {freshHouse,oldSave} from './fixtures.mjs';
 import {handFor} from './page-bot.mjs';
 import {readPage} from './attention.mjs';
@@ -70,7 +71,7 @@ async function listeners(){
     migrated.run.company.classes[0].size++;
     migrated.run.company.apprentices++;
     migrated.run.assignments.push(null);
-    const fresh=await freshHouse();
+    const fresh=await previewHouse();
     fresh.frames(360);
     assert.ok(fresh.get('troupe').hidden);
     fresh.press('nell');fresh.press('dismiss');fresh.frame();
@@ -267,7 +268,7 @@ async function stage(){
   assert.match(miss.get('kind').textContent,/right of the ring|Too soon/);
   const product=/^(\d+) grade × (\d+) listeners(?: × (\d+(?:\.5)?) props)? = (\d+) echoes(?: · Step (10|[1-9]) of 10 · (?:\d+ for the next step|Top step!))?$/;
   let start;
-  await freshHouse(page=>{
+  await previewHouse(page=>{
     const payout=page.get('payout');
     const {rounds,change,company}=page.state().run;
     assert.doesNotMatch(payout.getAttribute('aria-label'),/1 · 12 · 40 · 65 · 80/);
@@ -298,7 +299,7 @@ async function stage(){
   // Independent receipt oracle. Read the painted audience, score and shop
   // level. A consistent but wrong duplicate of the saved quote must fail.
   let lamps=0, checked=0;
-  await freshHouse(p=>{
+  await previewHouse(p=>{
     const line=p.get('payout').getAttribute('aria-label');
     const sum=line.match(product);
     if(sum){
@@ -388,13 +389,13 @@ async function stage(){
   assert.match(q.get('climb').textContent,/Catching up/);
   assert.equal(q.get('climb').dataset.catching,'yes');
   q.click('troupe');q.press('moon');
-  q.click('dismiss');q.frame();
+  assert.ok(q.get('rooms').hidden);q.frame();
   assert.match(q.get('playNext').textContent,/^Show the Moon · about [0-9]/);
   assert.ok(!q.get('playNext').dataset.fresh);
   const saved=q.state();
-  q.click('troupe');q.press('moon');
+  q.click('troupe');q.press('moon');q.press('troupe');
   assert.match(q.get('perform').textContent,/^Show the Moon · about [0-9]/);
-  q.click('dismiss');q.click('troupe');q.press('bird');
+  q.click('dismiss');q.click('troupe');q.press('bird');q.press('troupe');
   assert.equal(q.get('stage').dataset.scene,'house');
   assert.equal(q.get('perform').textContent,W.tryPart(2));
   q.press('perform');through(q);
@@ -438,7 +439,7 @@ async function stage(){
   console.log('PASS Nan, short press, three marks, Nell, rings, Parts, bird hint, ghost, timeout, receipt and exit');
 }
 async function receipts(){
-  const data=(await freshHouse()).state();
+  const data=(await previewHouse()).state();
   const s=data.run.company;
   s.encore.gross=s.lifetime=3400;s.listeners=8;
   const p=await load(data),{get}=p;
@@ -470,7 +471,7 @@ async function receipts(){
   assert.ok(practice.liveEchoes>=practice.waiting*(.5+best/100));
   tap('go');
   for(let i=0;i<100 && get('stage').dataset.scene==='replay';i++){p.frames(60);through(p);}
-  p.click('troupe');p.press('bird');
+  p.click('troupe');p.press('bird');p.press('troupe');
   assert.equal(get('bird').getAttribute('aria-label'),
     'Bird · Best '+best+' · '+W.actionPay(get('perform').textContent.split(' ').at(-1)));
   tap('perform');

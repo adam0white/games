@@ -346,7 +346,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     power = (key) => s.gear[key] + s.lasting[key]+Number(scene.preview===key);
   const light = 1 - Math.exp(-(power('wicks') + (scene.longWick ? .6 : 0)) * 0.42);
   const rw = scene.plan ? w*(.49+.052*(1-Math.exp(-power("cloth")*.45))) : w * (0.303 + (scene.wide ? .045 : 0) + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
-  const top = h * (0.175 + 0.016 * pulse('cloth')) + (1 - build) * h * 0.33,
+  const top = (scene.plan ? 98 : h*.175) + h*.016*pulse('cloth') + (1 - build) * h * 0.33,
     height = Math.max(2, deck - top);
   const lean = (job === 1 ? flame(g.set, g.t) / 2.25 : 0) + pulse('wicks') * 1.5;
   const py = deck - (scene.plan ? 1.65 : 2) * r,

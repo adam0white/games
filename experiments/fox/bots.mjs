@@ -533,7 +533,7 @@ async function report() {
   if (companySize() >= 2) {
     console.log('     Installed jobs · 60 Hz');
     await play(414, 725);
-    if (companySize() >= 3) await novice();
+    if (companySize() >= 3) {await novice(); await (await import('./newcomer.mjs')).tapBudget();}
     await play(1222, 883);
     await play(390, 844);
   }

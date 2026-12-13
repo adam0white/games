@@ -24,14 +24,14 @@ export async function collect(test) {
       if(name)test({key:id+'|'+name,label:name,button,id,el,get,place,frames});
     };
     readPage(get,labels,(el,tag,id)=>{
-      const button=tag==='button',k=id||el.dataset.stage||(get('wallet').children.includes(el)?'currency'+el.dataset.coin:el.dataset.ticket?'ticket'+el.dataset.ticket:tag)||'mark';
+      const button=tag==='button',k=id||(el.dataset.stop?'mark'+el.dataset.stop:'')||el.dataset.stage||(get('wallet').children.includes(el)?'currency'+el.dataset.coin:el.dataset.ticket?'ticket'+el.dataset.ticket:tag)||'mark';
       const text=el.textContent||el.dataset.caption||'';
       visit(k,text,button,el);
       for(const line of [el.getAttribute?.('aria-label'),el.title]) if(line && line!==text)visit(k+'@',line,false,el);
       if(button && !text){
         const slot={troupe:'companyName',spools:'rollName',banner:'bannerText',wicks:'prop0',cloth:'prop1',seats:'prop2',counter:'meter',unfold:'turn'}[id];
-        const visible=el.children.map?.(a=>a.textContent).join(' ').trim()||get(slot)?.textContent||
-          (id==='settings'?el.getAttribute('aria-label'):'');
+        const visible=get(slot)?.textContent||el.children.map?.(a=>a.textContent).join(' ').trim()||
+          (id==='settings'||el.dataset.stop?el.getAttribute('aria-label'):'');
         if(!visible && !el.dataset.caption)throw Error('Missing visible label on '+k);
         visit(k,visible||el.dataset.caption,true,el);
       }

@@ -1,7 +1,7 @@
 // Traverse the installed page, including generated ticket rows. No layout
 // engine here. shots.mjs checks the browser's actual paint and hit boxes.
 import assert from 'node:assert/strict';
-import {page,tree,trace,through} from './harness.mjs';
+import {classicPage as page,tree,trace,through} from './harness.mjs';
 import {freshHouse,oldSave,reviewSaves} from './fixtures.mjs';
 import {act,step,offline,rate,view,awayLimit,WATCH_TOUR,scriptQuality,restore,enrol} from './sim.js';
 import {words as W} from './text.js';
@@ -64,12 +64,14 @@ function unique(p,root,label){
           .replace(/^(?:a |per )/,'/').replace(/^\/second$/,'/s').replace(/^\/minute$/,'/min')
           .replace(/^seconds?$/,'s').replace(/^minutes?$/,'min').replace(/^h$/,'hour').replace(/^(?:★|brass stars?)$/,'star')
           .replace(/^echoes$/,'echo').replace(/(booking|star|record|helper|pupil|point|level|ticket|listener|telling|play|hour)s$/,'$1');
-        add(n+' '+u,name);
+        // Equal multipliers refer to different bases. Still reject a
+        // duplicated figure within the same assignment or venue.
+        add((el.dataset.post?el.dataset.post+' ':'')+n+' '+u,name);
       }
       for(const part of text.split(/\n|[.!?]+(?=\s|$)/u)){
         const sentence=part.toLowerCase().replace(/['’]/gu,'').replace(/[^\p{L}\d]+/gu,' ').trim();
         // On and Off answer different settings. Count each in its row.
-        const prefix=el.dataset.value && /^(on|off)$/.test(sentence)?setting+' ':'';
+        const prefix=el.dataset.post?el.dataset.post+' ':el.dataset.value && /^(on|off)$/.test(sentence)?setting+' ':'';
         if(sentence && /\p{L}/u.test(sentence))add('“'+prefix+sentence+'”',name);
       }
     }
@@ -233,7 +235,8 @@ assert.ok(Math.abs(+squareStamp.split('/')[2]/+loftStamp.split('/')[2]-1.2)<1e-9
 assert.equal(company(performance).echoes,previous);
 for(const place of ['loft','square']){
   const button=performance.get(place);
-  assert.equal(button.children.length,3);
+  assert.equal(button.children.length,4);
+  assert.match(button.children[3].textContent,/echoes per show$/);
   assert.equal(button.children[0].dataset.icon,place+'false');
   assert.equal(button.children[2].textContent,W.venues[place]);
 }

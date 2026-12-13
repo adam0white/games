@@ -9,7 +9,7 @@ if(!out||!process.env.PLAYWRIGHT)throw Error('Pass URL, output directory and sav
 if(statSync(out,{throwIfNoEntry:false})?.isFile())[out,file]=[file,out];
 const path=resolve(process.env.PLAYWRIGHT);
 const req=createRequire(statSync(path).isDirectory()?join(path,'package.json'):path);
-const {chromium}=req(/\.m?js$/.test(path)?path:'playwright');
+const {chromium,firefox}=req(/\.m?js$/.test(path)?path:'playwright');
 mkdirSync(out,{recursive:true});
 const key='fox:run:v1',save=file?JSON.parse(readFileSync(file,'utf8')):{};
 const supplied=save[key]?Object.fromEntries(Object.entries(save).filter(([k])=>k.startsWith('fox:'))
@@ -73,7 +73,7 @@ const checkpoints=JSON.parse(execFileSync(process.execPath,['--input-type=module
 mkdirSync(join(out,'saves'),{recursive:true});
 for(const [name,{save}] of Object.entries(checkpoints.review))
   writeFileSync(join(out,'saves',name+'.json'),JSON.stringify(save));
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined}),report=[];
+const browser=process.env.FOX_BROWSER==='firefox'?await firefox.launch():await chromium.launch({executablePath:process.env.CHROMIUM||undefined}),report=[];
 const url=new URL(base);
 if(!url.pathname.endsWith('/')&&!url.pathname.endsWith('.html'))url.pathname+='/';
 if(url.pathname==='/')url.pathname='/fox/';
@@ -112,7 +112,7 @@ try{
       }
       const buttons=[...modal.querySelectorAll('button,.sheetTitle,#book [data-group]')].filter(visible).map(e=>{
         const title=e.matches('[data-group]'),style=getComputedStyle(e,title?'::before':null);
-        const text=title?e.dataset.group:[e.innerText.trim(),e.dataset.gain].filter(Boolean).join(' ')||getComputedStyle(e,'::after').content.replace(/^none$|"/g,'');
+        const text=title?e.dataset.group:[e.innerText.trim() || (e.querySelector('canvas') && e.getAttribute('aria-label')),e.dataset.gain].filter(Boolean).join(' ')||getComputedStyle(e,'::after').content.replace(/^none$|"/g,'');
         const id=e.id||e.dataset.ticket||text,box=e.getBoundingClientRect().toJSON();
         const colour=style.color,background=style.backgroundColor;
         let ratio=contrast(colour,background);
@@ -162,17 +162,53 @@ try{
     url.pathname='/experiments/fox/';await page.goto(url.href);
   }
   await page.waitForSelector('#begin:visible');await capture('title');
+  // Optional local copy of v0.25, served under the same origin. Generate
+  // its own fresh checkpoint so its save validator sees the right version.
+  if(process.env.FOX_BEFORE_URL){
+    if(!process.env.FOX_BEFORE_DIR)throw Error('Specify FOX_BEFORE_DIR for the matching baseline fixtures');
+    const before=new URL(process.env.FOX_BEFORE_URL,url);
+    if(before.origin!==url.origin)throw Error('Serve baseline alongside this version');
+    const fresh=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',
+      "import {freshHouse} from './fixtures.mjs';console.log(JSON.stringify(Object.fromEntries((await freshHouse()).store)))"],
+      {cwd:process.env.FOX_BEFORE_DIR,encoding:'utf8'}));
+    await page.goto(before.href);await open(fresh);
+    for(const [width,height] of [[320,568],[414,725]]){
+      await page.setViewportSize({width,height});
+      await page.waitForSelector('#places:visible');
+      await page.screenshot({path:join(out,'before-theatre-'+width+'.png')});
+    }
+    await page.goto(url.href);
+  }
   for(const [i,save] of checkpoints.cards.entries()){
     await open(save);await page.waitForSelector('#card:visible');
     await capture('telling-'+(i+1));
   }
   await open(checkpoints.meters);await page.waitForSelector('#scores:visible');await capture('meters');
-  await open(checkpoints.result);await capture('result');
+  await open({...checkpoints.result,'fox:set:buying':'previewFirst'});await capture('result');
   await press('#lightWick');await capture('result-preview');
   const storage=save=>({[key]:JSON.stringify({...save,at:Date.now()})});
   const loaded=checkpoints.review['bird-tour-ready'].save;
   await open(storage(loaded));
   await page.waitForSelector('#climb:visible');
+  for(const [width,height] of [[320,568],[414,725]]){
+    await page.setViewportSize({width,height});
+    await open(storage(checkpoints.review['night-unlocked'].save));
+    await tap('#marks [data-stop=moon]');
+    await page.mouse.move(width*.79,height*.5);await page.mouse.down();
+    await page.mouse.move(width*.36,height*.5,{steps:8});
+    const flags=await page.evaluate(async()=>{
+      const errors=(await import('./layout.js')).sheetFaults();
+      if(document.querySelector('main').dataset.moving!=='slide')errors.push('missing swipe');
+      if(document.querySelectorAll('#marks button').length!==12)errors.push('missing marks');
+      return errors;
+    });
+    const name='mid-swipe-'+width;
+    await page.screenshot({path:join(out,name+'.png')});
+    report.push({name,buttons:[],flags});
+    await page.mouse.move(width*.15,height*.5);await page.mouse.up();
+    await page.waitForSelector('#marks [data-stop=bird][aria-current=step]');
+  }
+  await open(storage(loaded));
   const writes=await page.evaluate(async()=>{
     const el=document.querySelector('#flowRate'), changes=[];
     if(!el || !el.closest('#wallet button:first-child'))throw Error('orphan rate');
@@ -186,8 +222,13 @@ try{
   });
   if(writes.some((t,i)=>i && t-writes[i-1]<980))throw Error('Rapid rate updates '+writes);
   await press('#climb[data-to="tour"]');
-  if(!await visible('#curtains [data-ticket="tour"][data-focus=yes]'))throw Error('Tour notice failed');
+  if(!await visible('#marks [data-stop=tour][aria-current=step]') || !await visible('#venues'))throw Error('Tour notice failed');
   await capture('tour-comparison');
+  await tap('#square');
+  await capture('tour-square');
+  await tap('#close');
+  await press('#marks [data-stop=tour]');
+  if(!await visible('#square[aria-pressed=true]'))throw Error('Venue selection lost');
   await open(storage(loaded));
   await press('#troupe');await press('#trick');
   await page.waitForSelector('#stage[data-scene="play"]');
@@ -220,10 +261,17 @@ try{
     if(await page.locator('#playerGain').innerText()===old)report.at(-1).flags.push('Unchanged offer');
   }
   for(const [label,data] of [['fresh',checkpoints.fresh],['saved',file?supplied:checkpoints.data],['repeat',checkpoints.data],['blocked',checkpoints.blocked]]){
-    await open(data.run?storage(data):data);
+    const input=data.run?storage(data):data;
+    await open(['repeat','blocked'].includes(label)?{...input,'fox:set:layout':'classic'}:input);
     if(!await page.waitForSelector('#places',{state:'visible',timeout:3000}).then(()=>true,()=>false))await press('#exitScene:visible,#homeNow:visible,#go:visible,#skip:visible').catch(async e=>{console.log('STUCK',await page.locator('button:visible').evaluateAll(es=>es.map(b=>b.id+':'+b.innerText.slice(0,30))),(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));await page.screenshot({path:join(out,'stuck.png')});throw e;});
     await page.waitForSelector('#places:visible');
     await capture(label+'-theatre');
+    if(label==='fresh' || label==='repeat'){
+      const coin=label==='fresh'?0:1;
+      await tap('#wallet button:nth-child('+(coin+1)+')');
+      await page.waitForSelector('#discovery:visible',{timeout:3000});
+      await capture(label+'-hint');
+    }
     if(await page.locator('#places button:visible').count()>4)report.at(-1).flags.push('More than four places');
     const ids=await page.locator('#places button:visible,#props button:visible,#settings:visible').evaluateAll(es=>es.map(e=>e.id));
     for(const id of ids){
@@ -280,25 +328,19 @@ try{
         await press('#dismiss:visible,#cancel:visible');
       }
     }
-    if(await visible('#curtain')){
-      await press('#curtain');
-      if(ticket){
-        const sel='[data-ticket="'+ticket+'"]';
-        await press(sel);
-      }
-      await capture(name+(ticket?'-ticket':'-curtain'));
-      if(ticket){
-        // tap, not press: press would dismiss the summary this step captures.
-        await tap('#reset');
-        await page.waitForSelector('#returnChart[open]');
-        await capture(name+'-receipt');
-        await open(storage(save));
-      }else await press('#dismiss');
+    if(ticket){
+      await press(ticket==='encore'?'#encore':'#marks [data-stop="'+ticket+'"]');
+      await capture(name+'-ticket');
+      // tap, not press: press would dismiss the summary this step captures.
+      await tap('#reset');
+      await page.waitForSelector('#returnChart[open]');
+      await capture(name+'-receipt');
+      await open(storage(save));
     }
     if(await visible('#tryPart') && save.run.company.completed<part)await press('#tryPart');
     else if(+await page.locator('#playNext').getAttribute('data-part')===part-1)await press('#playNext');
     else {
-      await press('#troupe');await press('#'+parts[part-1]);await press('#perform');
+      await press('#troupe');await press('#'+parts[part-1]);await press(await visible('#playNext')?'#playNext':'#tryPart');
     }
     await page.waitForSelector('#stage[data-scene="play"][data-job="'+parts[part-1]+'"]');
     await capture(name+'-scene');
@@ -335,7 +377,7 @@ try{
   await page.waitForSelector('#payoff:visible');
   await capture('copy-controls');
   const moonAction=async (save,action)=>{
-    await open(storage(save));await press('#troupe');await press('#moon');await press('#dismiss');
+    await open(storage(save));await press('#troupe');await press('#moon');
     await press(action);await page.waitForSelector('#stage[data-job=moon][data-scene=play]');
   };
   await moonAction(checkpoints.bank,'#playNext');

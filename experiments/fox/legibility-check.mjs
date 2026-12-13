@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {page,through,environment} from './harness.mjs';
+import {classicPage as page,through,environment} from './harness.mjs';
 import {freshHouse,oldSave} from './fixtures.mjs';
 import {boxFaults,firstScreenFaults,contrast,sheets} from './layout.js';
 import {words as W} from './text.js';
@@ -218,6 +218,8 @@ const home=await freshHouse(p=>{
   if(!p.get('pocket').hidden && !p.get('lightWick').hidden && !freshResult)freshResult=new Map(p.store);
 });
 assert.ok(freshResult);
+home.store.set('fox:set:buying','previewFirst');
+freshResult.set('fox:set:buying','previewFirst');
 const fresh=new Map(home.store);
 const sizes=[[320,568],[390,844],[414,725]];
 const shops=['wicks','cloth','seats'];
@@ -237,7 +239,7 @@ for(const [w,h] of sizes){
     }else{
       measure(p,'rooms',w,h);
       if(id==='troupe'){
-        p.click('moon');assert.ok(!get('backstage').hidden);assert.equal(get('moon').dataset.selected,'yes');
+        p.click('moon');assert.ok(get('rooms').hidden);p.click('troupe');assert.ok(!get('backstage').hidden);assert.equal(get('moon').dataset.selected,'yes');
         assert.equal(get('moon').children[1].textContent,'Moon');
       }
       if(id==='spools')assert.ok(!get('audition').hidden);

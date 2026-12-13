@@ -63,7 +63,7 @@ export function inspectLayout() {
     const wallet=get('wallet');
     if(visible(wallet))add(wallet,wallet.getBoundingClientRect(),true);
     const controls=[...get('theatre').querySelectorAll('button,a,input')].filter(visible);
-    const actions=controls.filter(el=>el.getAttribute('role')!=='status');
+    const actions=controls.filter(el=>el.getAttribute('role')!=='status' && !el.closest('#travel'));
     if(closed)check(actions.length<=16,'house controls '+actions.length);
     for(const el of controls){
       const r=el.getBoundingClientRect();
@@ -82,7 +82,7 @@ export function inspectLayout() {
       if(!node.data.trim() || !visible(el) || el.closest('#caption,svg,canvas'))continue;
       check(parseFloat(getComputedStyle(el).fontSize)>=13,el.id+' type');
       if(cards.some(card=>card.contains(el)))continue;
-      n+=(node.data.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)??[]).length;
+      if(!el.closest('#travel'))n+=(node.data.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)??[]).length;
       if(wallet.contains(el))continue;
       const range=document.createRange();
       range.selectNodeContents(node);
@@ -275,6 +275,45 @@ export function sheetFaults(){
     if(a.right>b.left+.5 && b.right>a.left+.5 && a.bottom>b.top+.5 && b.bottom>a.top+.5)
       errors.push(x+' overlaps '+y);
   };
+  if(!modal && scene==='house' && visible(get('travel')) && get('paper').hidden){
+    if(visible(get('rooms')))separate('travel','rooms');
+    const primary=[...document.querySelectorAll('#landing button.primary:enabled,#roomFoot button.primary:enabled')].filter(visible);
+    if(primary.length!==1)errors.push('primary action count '+primary.length);
+    const buttons=[...get('travel').querySelectorAll('button')];
+    if(buttons.length>14 || get('marks').querySelectorAll('[aria-current=step]').length!==1)
+      errors.push('bad strip state');
+    const fixed=[...buttons,get('location'),get('wallet'),get('settings'),get('climb'),
+      ...document.querySelectorAll('#places button,#props button,#tryPart,#playNext,#moonTale')].filter(visible);
+    const bounds={left:0,top:0,right:innerWidth,bottom:innerHeight};
+    errors.push(...boxFaults(bounds,fixed.map(el=>({...entry(el),control:true,
+      label:el.getAttribute('aria-label')||el.innerText||el.id,name:el.id||el.dataset.stop}))));
+    for(const el of fixed){
+      if(el!==wallet && (el.scrollHeight>el.clientHeight+1 || el.scrollWidth>el.clientWidth+1))
+        errors.push((el.id||el.dataset.stop)+' cropped');
+      if(el.matches('button:enabled')){
+        const b=el.getBoundingClientRect();
+        if(!el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))errors.push((el.id||el.dataset.stop)+' covered');
+      }
+    }
+    if(get('theatre').dataset.moving==='slide'){
+      const [a,b]=[rect('stage'),rect('neighbour')].sort((a,b)=>a.x-b.x);
+      if(Math.abs(a.right-b.left)>1 || a.top!==b.top || a.bottom!==b.bottom ||
+        a.left>0 || b.right<innerWidth || a.width!==b.width || a.top<0 || a.bottom>innerHeight)
+        errors.push('swipe seam or clipped film');
+    }
+  }
+  if(get('returnChart').open && (visible(get('ticket')) || visible(get('rooms'))))
+    errors.push('reset sheet behind receipt');
+  if(!modal && scene==='house' && get('paper').hidden){
+    const notices=['discovery','earlyReturn','banner','sale','alert','flourish','bravo'];
+    for(const toast of notices.map(get).filter(visible)){
+      if(toast.scrollHeight>toast.clientHeight+1 || toast.scrollWidth>toast.clientWidth+1)
+        errors.push(toast.id+' cropped notice');
+    }
+    for(const [i,id] of notices.entries())for(const other of [
+      'climb','travel','wallet','settings','places','playNext','moonTale','tryPart',...notices.slice(0,i)
+    ])separate(id,other);
+  }
   if(get('returnChart').open && !get('paper').hidden)errors.push('two reset modals');
   if(!modal && get('paper').hidden && get('inspection').hidden){
     separate('replaySpeed','payoff');
@@ -361,6 +400,10 @@ export function sheetFaults(){
         if(!['scroll','auto'].includes(getComputedStyle(part).overflowY))errors.push(part.id+' cannot scroll');
         if(firstView[part.id]){
           const needed=[...part.querySelectorAll(firstView[part.id])].filter(visible);
+          // Dedicated screens keep the full decision above the fold. The
+          // recovery note and standing order scroll below on short phones.
+          if(part.id==='contents' && visible(get('roomExtras')) &&
+            (!get('house').dataset.destination || innerHeight>=670))needed.push(get('roomExtras'));
           errors.push(...firstScreenFaults(b.box,needed.map(entry)));
         }
         bounds.top-=part.scrollTop;

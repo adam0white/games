@@ -24,7 +24,7 @@ function tree(get,root){
     list.push(item);
     const text=[el.textContent,...(children.get(el.id)??[]).filter(()=>el.id).map(k=>visit(get(k))),
       ...el.children.filter(c=>c.tag).map(visit)].filter(Boolean).join(' ');
-    return item.label=text || (el.id==='settings'?el.getAttribute('aria-label'):'');
+    return item.label=text || (el.id==='settings'||el.dataset.stop?el.getAttribute('aria-label'):'');
   }
   visit(get(root));return list;
 }
@@ -34,6 +34,8 @@ export {tree,children,ids};
 export let calls = 0;
 const drawing = [];
 let capture = false;
+let onTap;
+export function countTaps(fn){onTap=fn;}
 let observer, labels=[],onPress;
 export function watchPress(fn){onPress=fn;}
 export function watch(fn) { observer=fn; }
@@ -151,6 +153,7 @@ export class Element extends EventTarget {
     this.held = null;
   }
   fire(name, data = {}) {
+    if(name==='click' && this.tag==='button')onTap?.(this);
     this.dispatchEvent(Object.assign(new Event(name), data));
   }
 }
@@ -175,6 +178,11 @@ export function environment() {
 }
 
 let serial = 0;
+export function classicPage(w,h,raw,...args){
+  const store=raw instanceof Map?new Map(raw):new Map([['fox:run:v1',raw??'{broken']]);
+  store.set('fox:set:layout','classic');
+  return page(w,h,store,...args);
+}
 export async function page(width, height, raw, search = '', hidden = false) {
   const get = environment(),
     stage = get('stage'),
@@ -269,7 +277,12 @@ export async function page(width, height, raw, search = '', hidden = false) {
         assert.ok(row && !get('curtains').hidden,'Curtain row '+id);
         row.click();idle();return;
       }
-      if(id==='auto' && get('auto').hidden) press('wicks');
+      if(['tour','school','open'].includes(id) && get(id).hidden && !get('travel').hidden){
+        const mark=get('marks').children.find(b=>b.dataset.stop===id);
+        assert.ok(mark,'room '+id);
+        mark.click();idle();return;
+      }
+      if(id==='auto' && get('auto').hidden) click('inspectLight');
       if(room && get(room).hidden) {
         if(!get('rooms').hidden && !get('cancel').hidden)press('cancel');
         else if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
@@ -287,8 +300,8 @@ export async function page(width, height, raw, search = '', hidden = false) {
     }
     press(id);
     if(['moon','bird','bite','lamp','call','street','answer','towns','night'].includes(id)
-      && !get('backstage').hidden && !get('rigs').hidden && !get('perform').hidden
-      && ['moon','bird','bite','lamp','call','street','answer','towns','night'].indexOf(id)>=state().run.company.completed)press('perform');
+      && !get('tryPart').hidden && get('rooms').hidden
+      && ['moon','bird','bite','lamp','call','street','answer','towns','night'].indexOf(id)>=state().run.company.completed)press('tryPart');
   };
   const place = child=>{
     if(get('bench').hidden) click('nell');

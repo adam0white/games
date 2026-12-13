@@ -892,7 +892,7 @@
     ],
     "sale": [
       "Nell buys Light",
-      "Aim for # of #",
+      "Aim for #/#",
       "Nell bought Light #"
     ],
     "spools": [
@@ -1688,6 +1688,169 @@
     ],
     "helperLabel": [
       "Pip · echoes"
+    ]
+  },
+  "theatre navigation and buying": {
+    "sale": [
+      "First prop! Next telling pays +#%",
+      "Next telling pays +#%",
+      "Tap buys one. Hold previews."
+    ],
+    "markmoon@": [
+      "Moon",
+      "Moon · Bow · # more echoes",
+      "# more echoes",
+      "Moon · Bow · +# applause",
+      "+# applause"
+    ],
+    "markmoon": [
+      "Moon",
+      "Moon · Bow · # more echoes",
+      "Moon · Bow · +# applause"
+    ],
+    "marklocked": [
+      "◇"
+    ],
+    "marklocked@": [
+      "Locked · Earn a bow",
+      "Locked · Take a bow",
+      "Locked · Learn the next part",
+      "Locked · Finish the Bird",
+      "Locked · Earn the trip",
+      "Locked · Train helpers",
+      "Locked · #K more echoes",
+      "Locked · Go on tour",
+      "Locked · Finish the Bite"
+    ],
+    "previous": [
+      "‹"
+    ],
+    "previous@": [
+      "Previous screen"
+    ],
+    "here": [
+      "Moon",
+      "Bird",
+      "Tour"
+    ],
+    "bridge": [
+      "Locked · Earn a bow",
+      "Locked · Take a bow",
+      "Locked · Learn the next part",
+      "☜ Swipe left to change parts",
+      "Moon → Bird breeze · #%",
+      "Applause earns bookings"
+    ],
+    "following": [
+      "›"
+    ],
+    "following@": [
+      "Next screen"
+    ],
+    "wicks": [
+      "✓ Light #",
+      "Light #",
+      "✓ Light"
+    ],
+    "small": [
+      "# → #",
+      "Nell ready",
+      "# → #K",
+      "#K → #K",
+      "Nell saves #%"
+    ],
+    "prop0": [
+      "✓ Light #",
+      "Light #",
+      "✓ Light"
+    ],
+    "cloth": [
+      "✓ Screen #",
+      "✓ Screen"
+    ],
+    "prop1": [
+      "✓ Screen #",
+      "✓ Screen"
+    ],
+    "seats": [
+      "✓ Seats #",
+      "✓ Seats"
+    ],
+    "prop2": [
+      "✓ Seats #",
+      "✓ Seats"
+    ],
+    "roomName": [
+      "Where things are"
+    ],
+    "inspectLight": [
+      "Light"
+    ],
+    "inspectScreen": [
+      "Screen"
+    ],
+    "inspectSeats": [
+      "Seats"
+    ],
+    "encore@": [
+      "Bow",
+      "# more echoes",
+      "+# applause"
+    ],
+    "encore": [
+      "Bow"
+    ],
+    "markbird@": [
+      "Bird · Bow · # more echoes",
+      "# more echoes",
+      "Bird · Bow · +# applause",
+      "+# applause"
+    ],
+    "markbird": [
+      "Bird · Bow · # more echoes",
+      "Bird · Bow · +# applause"
+    ],
+    "marktour@": [
+      "Tour · +# booking",
+      "+# booking",
+      "Tour · Earn applause first",
+      "Earn applause first"
+    ],
+    "marktour": [
+      "Tour · +# booking",
+      "Tour · Earn applause first"
+    ],
+    "quote@": [
+      "+# booking"
+    ],
+    "loft@": [
+      "Narrow loft · Easier · shorter moves · ≈ #K echoes per show"
+    ],
+    "loft": [
+      "Narrow loft Easier · shorter moves ≈ #K echoes per show"
+    ],
+    "span": [
+      "Easier · shorter moves",
+      "Harder · stronger wind"
+    ],
+    "b": [
+      "≈ #K echoes per show"
+    ],
+    "square@": [
+      "Windy square · Harder · stronger wind · ≈ #K echoes per show"
+    ],
+    "square": [
+      "Windy square Harder · stronger wind ≈ #K echoes per show"
+    ],
+    "close": [
+      "‹ Theatre"
+    ],
+    "markbite@": [
+      "Bite · Bow · # more echoes",
+      "# more echoes"
+    ],
+    "markbite": [
+      "Bite · Bow · # more echoes"
     ]
   }
 }

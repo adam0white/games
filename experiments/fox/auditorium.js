@@ -56,12 +56,14 @@ export function wings(v,run,era=eraFor(v)) {
   return [W.parallel(v.completed,has('open') && best?.rehearsal.forecast.now.gain),
     has('orders')?W.plans(Object.keys(v.orders).length):W.company];
 }
-export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home') {
-  const y = top+46, b = h-bottom, cx=w/2;
-  const height=Math.min(Math.ceil(h*.5),b-y-216);
+export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home',marks=2) {
+  const cols=Math.min(marks,Math.floor((w-2*side+2)/46));
+  const rows=Math.ceil(marks/Math.max(1,cols));
+  const y=top+46+46*rows, b=h-bottom, cx=w/2;
+  const height=b-y-(h>=670?195:157);
   const tagW=Math.min(w>=600?132:112,Math.floor((w-2*side)/3)-4);
   const lamp=Math.max(side+tagW/2,.104*w), seats=Math.max(side+tagW/2,.145*w);
-  const deck = height-58, foot=y+deck;
+  const deck = height-64, foot=y+deck;
   const box=(x,y,w,h)=>({x:Math.round(x),y:Math.round(y),w:Math.floor(w),h:Math.floor(h)});
   const tag=x=>box(x-tagW/2,foot+2,tagW,54);
   const strip=Math.min(490,w-2*side);
@@ -69,7 +71,8 @@ export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home') {
   const end=y+height, topOfStrip=end+2;
   const wingW=(Math.min(620,w-2*side)-6)/2, start=y+height+3;
   const placeW=Math.max(102,w*.12);
-  return {deck,era,
+  return {deck,era,cols,
+    travel:box(side,top+46,w-2*side,rows*46+44),
     leftWing:box(cx-wingW-3,start,wingW,topOfStrip-start-4),
     rightWing:box(cx+3,start,wingW,topOfStrip-start-4),
     stage:box(0,y,w,height),
@@ -80,7 +83,7 @@ export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home') {
     troupe:box(cx-strip/2,topOfStrip,strip,Math.max(44,end-topOfStrip-46)),
     places:box(cx-strip/2,end+2,strip,b-end-108),
     notice:box(side,b-105,w-2*side,46),
-    climb:box(cx-Math.min(206,cx-side),y+2,Math.min(412,w-2*side),44),
+    climb:box(cx-Math.min(206,cx-side),y+46,Math.min(412,w-2*side),44),
     playNext:box(cx-primary/2,b-56,primary,54),
     room:box(Math.max(side,cx-310),end+2,Math.min(620,w-2*side),b-end-2)};
 }
@@ -95,7 +98,7 @@ export function actionRow(plan,moon,offer) {
 export function hitBox(plan,id) {
   const tag=plan[id];
   if(!['wicks','cloth','seats'].includes(id)) return tag;
-  const top=id==='cloth'?plan.stage.y+Math.max(48,Math.ceil(plan.stage.h*.17)):
+  const top=id==='cloth'?plan.stage.y+Math.max(92,Math.ceil(plan.stage.h*.17)):
     Math.max(plan.landmark.y+plan.landmark.h+1,tag.y-Math.round(Math.min(86,plan.stage.h*.19)));
   return {...tag,h:tag.h+tag.y-top,y:top};
 }

@@ -1,7 +1,7 @@
 // Compare the player's first press with the exact same scene left alone.
 // A ticking clock or an example animation by itself must not pass.
 import assert from 'node:assert/strict';
-import {page,through,trace} from './harness.mjs';
+import {classicPage as page,through,trace} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
 import {list} from './test-roster.mjs';
 
@@ -42,7 +42,7 @@ for(const [name,{part,save,ticket}] of Object.entries(cases)){
     assert.match(p.get('moonTale').textContent,/^Practice up to /);
     if(part===1)p.press('playNext');
     else {
-      p.press('troupe');p.press(list[part-1]);
+      p.press('troupe');p.press(list[part-1]);p.press('troupe');
       assert.match(p.get('perform').textContent,/^Show the \w+ · about /);
       assert.match(p.get('retake').textContent,/^Practice up to /);
       p.press('perform');

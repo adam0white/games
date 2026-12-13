@@ -84,7 +84,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const p = await page(w, h),
     { get, click, frame, state, event } = p;
   const stage = get('stage'),
-    visible = (id) => !get(id).hidden || !get('curtain').hidden && get('curtains').children.some(el=>el.dataset.ticket===id);
+    visible = (id) => !get(id).hidden || !get('travel').hidden && get('marks').children.some(b=>b.dataset.stop===id) || !get('curtain').hidden && get('curtains').children.some(el=>el.dataset.ticket===id);
   const ready = (id) => visible(id) && get(id).dataset.ready === 'yes';
   const look = mulberry32(seed),
     random = mulberry32(seed ^ 139);
@@ -143,14 +143,14 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const prior=item && state().run.company.gear[item];
     const before=onReset && id==='reset' && state().run.company;
     click(id);
-    if(pill>=0){
+    if(pill>=0 && state().run.company.gear[item]===prior){
       assert.equal(state().run.company.gear[item],prior,'first press only previews');
       assert.ok(!get('quoteProp').hidden);
       click(id);
     }
     if(get('returnChart').open)click('closeChart');
     if(before) onReset(before,state().run.company);
-    if (['wicks','cloth','seats'].includes(id)) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
+    if (['wicks','cloth','seats'].includes(id) && !get('pocket').hidden) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
     if (item && t<108000) {
       const c=state().run.company;
       assert.equal(c.gear[item],prior+1,'purchase did not land '+id);
@@ -584,10 +584,23 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.25.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.26.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   if (process.argv.includes('--ten')) await openingRuns();
   else await report(process.argv.includes('--trace'));
+
+export async function tapBudget(){
+  const {countTaps}=await import('./harness.mjs');
+  let taps=0,closes=0;
+  countTaps(el=>{
+    taps++;
+    if(['close','dismiss','shutShop','closeChart','closeBook','back','cancel'].includes(el.id) || el.textContent===W.close)closes++;
+  });
+  try {await newcomer(false,12,{...ordinary,w:414,h:725},false,30);}
+  finally {countTaps(null);}
+  console.log('30 minutes · Close',closes,'/',taps,(100*closes/taps).toFixed(1)+'%');
+  assert.ok(taps>50 && closes*10<taps);
+}

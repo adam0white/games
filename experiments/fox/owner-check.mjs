@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {create,act,step,enrol,restore,learningStage,adoptBest,bestSections,view,resetQuote} from './sim.js';
 import {learn,credited} from './take.js';
 import {aids,deal,improved,destinations,pairs} from './guide.js';
-import {page,through,watch} from './harness.mjs';
+import {classicPage as page,through,watch} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
 import {handFor} from './page-bot.mjs';
 import {words as W} from './text.js';
@@ -305,7 +305,7 @@ for(const to of routes){
   const shown=()=>p.get('choices').children.map(b=>b.dataset.setting);
   assert.deepEqual(shown(),['look','motion','sound','pace']);
   p.press('advanced');
-  assert.deepEqual(shown(),['handed','haptics','narration','explanations','buying']);
+  assert.deepEqual(shown(),['handed','haptics','narration','explanations','buying','layout']);
   p.press('advanced');assert.equal(shown().length,4);
 }
 const html=readFileSync(new URL('index.html',import.meta.url),'utf8');
