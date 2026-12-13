@@ -1,3 +1,73 @@
+# The Fox Ate the Moon · 0.21.0 · 2026-12-12
+
+## Glossary agreed for this build
+
+| Name | Icon |
+| --- | --- |
+| Echoes | Gold speech bubble |
+| Listeners | Pair of faces |
+| Props | Toolbox |
+| Light | Candle |
+| Screen | Hanging cloth |
+| Seats | Bench |
+| Helpers | Violet silhouette |
+| Tellings | Film reel |
+| Applause | Coral palm |
+| Bookings | Mint ticket |
+| Stars | Gold star |
+| Records | Blue disc |
+| Watchman | Key |
+| Grade | Five steps |
+
+Adam judges the page by playing. The coordinator owns browser checks and release. This pass follows the 18 requests in the 0.21.0 brief and the observations in `fox/reports/crit20-opus.md`. Keep internal keys for saves, events and old recordings. Use the same nouns in singular and plural. A portrait identifies an individual. The silhouette identifies the group. A hand in an instruction shows the physical control.
+
+## Decisions for 0.21.0
+
+GPT-6 built this pass. Three GPT-6 readers examined the economy, first screens and test coverage without editing. The acceptance criteria are Adam’s 18 numbered requests. The title and lab start use the same release number. Keep the kit, the existing settings, the v1 key and previous recordings. Read 0.20.0 saves in place. The coordinator owns the live build.
+
+1. Use Helpers for every member of the group. Put the names in `text.js`, the vector paths in `icons.js` and the bindings in `glossary-check.mjs`. The paper, book, wallet and receipt use the same art. The test rejects a second name, duplicate art and a valid Light icon assigned to the echo rate.
+2. Print rates with “a second” or “1 every N s”. Group thousands below 10,000. Use compact English numerals above that. Show duration separately from rate. Keep seconds and minutes used by the simulation and previous events.
+3. A completed telling pays grade × listeners × props. Scores 1, 12, 40, 65 and 80 start grades 1–5. A miss with no required picture earns zero. Count two listeners and two starting props, the fox and the moon. Every prop level adds one. Freeze the factors at payment before counting arrivals or purchases. Hide factors of one. Show the thresholds with the first receipt. On one fresh state, scores 6 / 12 / 40 / 44 / 78 / 97 earn 4 / 8 / 12 / 12 / 16 / 20 echoes. Keep live shows, tricks and helper income separate. `skill-check.mjs` checks each score across 11 listener counts and four sets of levels. `glossary-check.mjs` multiplies the visible steps and numbers and checks the wallet.
+4. Use the score of the telling Nell copies for her sheet and Compare. A tie offers only Close. Suppress “Better” if the rounded rates agree.
+5. Offer Narrow loft for shorter moves at base pay and Windy square for stronger wind and 20% more echoes from shows and helpers while booked. Recalculate the reset preview on selection. The venue changes on confirmation. Keep the three factors of a telling independent of venue.
+6. Give each reset its own verb. Show the disabled confirmation and a route to the missing action beside Close. List echoes and the rehearsal under Leave for opening night. Explain rehearsal on the first visit. Combine equal rates. If opening night changes no visible rate, explain the use of records.
+7. After the draught, restore the hold gesture on the first telling’s schedule. `guided-hand.mjs` looks for both the prompt and the drawing after 92 frames at 60 Hz.
+8. Prioritize a newly unlocked part. Point in from an edge free of text. Check the whole palm and its motion against text rectangles. Reduce the hand on narrow screens and omit it if all edges are blocked.
+9. Name the current helper on return. Introduce the watchman after the first tour. Name that condition before the tour.
+10. Show Story links only after the first connection. Describe the cause and effect between parts. Hide the stage exit while the panel is open. Keep timing data for diagnostics.
+11. Keep one on-stage instruction on each later first screen. Show the grip, a flick from the middle in Call and the indicated town in Towns. Remove duplicate practice and tap captions. Keep the immediate response to the first touch.
+12. Order each result by verdict, score, receipt and goal. Show a different best only when available. Use two labelled meters below 60. Offer slower knocks once after three consecutive scores below 40. Offer just one affordable prop with price and percentage. Keep the three knock marks beside the score after an early release. Keep one goal until the player reaches it. Count new listeners on stage instead of adding a result line.
+13. State the cost and reward of each reset on its row. Hide unfamiliar resets and use sentence case. Count down to the first bow in echoes.
+14. Fill and tick the selected setting. Outline the alternatives. Give the three looks identical columns. Keep book entries in plain sentences.
+15. Put the recording notice on the title screen and in Settings. Keep the recording control in Settings.
+16. Label each prop level and each price. Name Nell on the automatic purchase switch. Show the one-time star cost separately until unlocked. Use three columns of three parts on small screens.
+17. Keep Leave and Keep, the rate bars, the immediate scene feedback and the paired values on prop sheets, such as 729 → 1,146.
+18. Keep all test entry points and the shot sequence. Adapt the old payout, label and progress assertions to the new terms and five grades. The legacy bot buys Light with five echoes. The late variation test advances to eligibility within a bounded number of days. The checks still reject a scripted gesture, waiting and repeated primary presses as routes through the game.
+
+## Prices and measured changes
+
+The first four prices are 5 / 10 / 34 / 206 for Light, 2 / 12 / 83 / 352 for Screen and 5 / 30 / 206 / 512 for Seats. In the first hall with one applause use 2.8 times the base price and an extra factor of 1.26 from level five. The first school target is fixed on departure. For a scored opening, add at least 26,000 echoes to current gross, or 2,000 seconds of the departure rate plus 125 seconds per extra bow up to four extras, whichever is higher. Keep the 48,000 floor and the legacy scale for unscored openings. The earlier flat 2,000 put the Critic at 24:26. The revised run reached school at 26:26. The touch route reached it at 29:37. The desktop newcomer reached it at 27:48.
+
+The table compares the 0.18.0 pace table retained through 0.20.0 with `node pace.mjs --check` for 0.21.0, seed 173, three ten-minute visits per day. The command’s printed Old column is the older 0.16.0 control. Times are active minutes. Only changes are listed. Stock, expert and idle stayed fixed. All 339 purchase contexts passed.
+
+| Route | Earlier milestones that moved | Answer before → after | Day if changed |
+| --- | --- | --- | --- |
+| Active | — | 353.5 → 354 | — |
+| Teacher | — | 363.5 → 354 | 13 → 12 |
+| Buyer | — | 360.5 → 353 | 13 → 12 |
+| Early bow | — | 383.5 → 379 | — |
+| Late bow | — | 363.5 → 340.5 | 13 → 12 |
+| Trick grinder | Tour 18.5 → 20, school 22.5 → 24 | 418.5 → 407.5 | — |
+| Newcomer | — | 379.5 → 364.5 | — |
+| Strong | — | 348 → 335.5 | — |
+| Clumsy | Bow 7.5 → 9, tour 16.5 → 18, school 27.5 → 26.5 | 418 → 410.5 | — |
+
+## Verification boundaries
+
+On Node 26.12.0, `node check.mjs` passed 26 rule checks plus contracts and page, sound and career regressions. `node bots.mjs` exited 0. Holding still and repeating one gesture signed no parts. A primary press every second signed only Moon. The 120-minute newcomer run measured 44,883 closed theatre frames across five sizes. The geometry model found no clipping or overlaps. Split the fallback balance and rate across two lines to meet the width budget at 320. The wallet stays in its usual place. `response-check.mjs` reopened all 13 review saves, checked the new part target, verified one drawn instruction and a hand on parts 2–9, and compared first touches with doing nothing on all nine parts. The checkpoint generator embedded in `shots.mjs` ran in Node. The 0.20.0 upgrade preserved a test balance of 923 echoes. `_headers` matches `../intern/_headers` byte for byte.
+
+The Node harness drives the production listeners and records canvas calls. It does not lay out text or play sound. The coordinator has the browser, phone and release checks. Verify the receipt, hand placement, nine-part sheet and selected settings in rendered frames. Check audio and the recording notice on the served page. Adam’s play verdict is pending.
+
 # The Fox Ate the Moon · 0.20.0 · 2026-12-12
 
 ## Sheet layouts decided before implementation
@@ -1140,7 +1210,7 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | crowd | large | A full house | Welcome the families and earn an encore → answer the hall. |
 | counter | large | Your first echo | A listener retells the tale → touch the first echo. |
 | offer | medium | A helping hand | Two echoes → choose whether to let Nell try. |
-| copy | large | Nell takes over | Pass the rod → cue Nell’s performance. |
+| copy | large | Nell learns your part | Pass the rod → cue Nell’s performance. |
 | thread | medium | Your moves | Connect two jobs after playing the second. |
 | production | medium | Follow the rings | Follow the moving ring after Nell learns. |
 | windows | medium | Follow the rings. | Start the live show and follow the rings. |
@@ -1148,22 +1218,22 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | longWick | small | Taller flame | Three echoes → touch the taller flame. |
 | sharp | small | Sharp edge | Six echoes → find the clearer edge. |
 | wide | small | Wide window | Eleven echoes → touch the wider window. |
-| flow | small | Echoes per second | Nineteen echoes → read compact totals and rate. |
+| flow | small | Echoes a second | Nineteen echoes → read compact totals and rate. |
 | hard | medium | Faster rings | Reach 90 with a rate → check the bonus. Keep the choice in Settings. |
-| wick | small | Brighter lamp | Afford the wick → inspect its price. |
-| cloth | small | Wider screen | Buy a wick, afford cloth → check the price. |
+| wick | small | Light | Afford the wick → inspect its price. |
+| cloth | small | Screen | Buy a wick, afford cloth → check the price. |
 | seats | small | Seats | See cloth, afford seats → check the price. |
-| forecast | medium | Encore forecast | Buy a wick and approach a bow → check the forecast. |
-| encore | large | Your first encore | Open the curtain ticket → check the exchange before choosing. |
+| forecast | medium | First bow | Buy a wick and approach a bow → check the forecast. |
+| encore | large | Your first bow | Open the curtain ticket → check the exchange before choosing. |
 | factor | small | Your share | Bank a show with multiple examples → inspect the helper multiplier and changes. |
-| reels | small | Nell’s reels | See the multiplier with two takes → replay the traces. |
+| reels | small | Tellings | See the multiplier with two takes → replay the traces. |
 | compare | medium | Two tellings | Bank another show → audition another take and compare projections. |
 | waiting | small | Nell’s earnings | See your pay and Nell’s on a result. |
 | bird | large | Bird | First bow → inspect the Bird rig and its audience. |
 | trick | medium | Backstage trick | Teach Bird → inspect the short challenge. |
-| stars | medium | Brass stars | Win a band → collect the stars. |
-| buyer | small | Automatic lights | Have stars → check the price for automatic wicks. |
-| auto | small | Light switch | Hire the wick trimmer → find the pause and resume switch. |
+| stars | medium | Stars | Win a band → collect the stars. |
+| buyer | small | Automatic buying | Have stars → check the price for automatic wicks. |
+| auto | small | Buying Light | Hire the wick trimmer → find the pause and resume switch. |
 | tourChoice | large | Your first tour | Earn a tour → inspect the bookings forecast. |
 | tour | medium | Venues | Open the tour ticket → compare loft and square. |
 | bite | large | Bite | Choose a venue → inspect the Bite rig. |
@@ -1171,7 +1241,7 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | order | small | Repeat set | Set a condition → check the company’s instruction. |
 | class | large | Your school | Earn a class and resolve or defer orders → inspect the school forecast. |
 | specialty | medium | Specialty | Open the class ticket → check the selected job and bonus. |
-| school | large | Five apprentices | Open the school → teach the five apprentices. |
+| school | large | Five helpers | Open the school → teach the five apprentices. |
 | pupils | medium | A place for each | Finish teaching → place one pupil. |
 | lamp | large | Lamp | Meet the class → examine Lamp. |
 | open | medium | Opening night | Earn enough rehearsal points → check which part is ready. |

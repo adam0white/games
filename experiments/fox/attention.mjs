@@ -10,12 +10,12 @@ for (const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
   if (id) nodes.push({id,name,parents:stack.filter(Boolean)});
   if (!tag.endsWith('/>') && !['meta','link','br'].includes(name)) stack.push(id);
 }
-const words = text => String(text).match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)?.length ?? 0;
+const words = text => String(text).match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length ?? 0;
 export function readPage(get,labels,visitor) {
   const parts=[], spoken=[], buttons=[];
   const extras={trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0,goal:0,join:0,formula:0};
   let trade=0;
-  function read(el,tag,id) {
+  function read(el,tag,id,formula=false) {
     if (el.hidden) return;
     const text=el.textContent || '';
     visitor?.(el,tag,id);
@@ -30,7 +30,8 @@ export function readPage(get,labels,visitor) {
       if(id==='verdict' && label.includes(' of 100')) extras.reason+=2;
       if(id==='advice' && label.includes('/60'))extras.reason+=2;
       if(['retry','go'].includes(id) && W.acts.slice(0,2).includes(label))extras.graph+=2;
-      if(id==='exitScene') extras.navigation+=words(label);
+      if(formula)extras.formula+=words(label);
+      else if(id==='exitScene') extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(!id && [...get('wallet').children].includes(el)) {extras.trade+=words(label);trade++;}
       else if(['threadButton','saved','counter','meter','nextProp','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
@@ -42,7 +43,7 @@ export function readPage(get,labels,visitor) {
       else if(id==='receipt' || id==='payout' && label.startsWith('◎')) extras.receipt+=words(label);
       else if(id==='nextAction'||id==='payout')extras.reason+=words(label);
     }
-    for(const child of el.children) read(child,child.tag,child.id);
+    for(const child of el.children) read(child,child.tag,child.id,formula || id==='payout' && el.dataset.equation==='yes');
   }
   for(const {id,name,parents} of nodes) {
     if ((id==='returnChart'||parents.includes('returnChart'))&&!get('returnChart').open) continue;

@@ -72,7 +72,7 @@ function words(w){
   assert.doesNotMatch(read('text.js'),/\b(?:again|retry|practice|back):\s*['"](?:Back|Retry|Resume|Go back|Try again)['"]/);
 }
 words(W);
-assert.equal(W.stars(1),'+1 brass star');
+assert.equal(W.stars(1),'+1 star');
 assert.equal(W.forecast('Now',5,0,W.prizes.open),'Now\n+5 records');
 for(const id of ['back','retake','goHome'])reject(()=>words({...W,[id]:'Again'}),/inconsistent verb/);
 
@@ -109,7 +109,7 @@ let layouts=0;
 function measure(p,name,w,h){
   const {get}=p,[title,body,foot]=sheets[name],{pad,gap,min}=spec;
   const group=ids=>ids.split(' ').flatMap(k=>k?tree(get,k):[]);
-  const head=group(title),contents=group(body),actions=group(foot).filter(i=>i.control);
+  const head=group(title),contents=group(body),actions=group(foot).filter(i=>i.control && !i.el.disabled);
   assert.ok(contents.length && actions.length,name+' missing rows');
   assert.ok(actions.length<=2,name+' extra pinned command');
   if(name!=='card')assert.ok(head[0]?.label.trim() && (name==='pocket'?head:actions).some(a=>a.label===W.close || a.name==='cancel' && actions.length===1 && a.label.startsWith('Keep ')),name+' title or Close');
@@ -144,11 +144,12 @@ function measure(p,name,w,h){
 const wallet=s=>[s.applause,s.bookings,s.apprentices,s.jobs.map(j=>j.rehearsal.record),s.echoes];
 const unchanged=(before,s,id)=>assert.deepEqual(wallet(s),before,id+' first press changed funds');
 const matchRate=(name,x,y)=>assert.ok(Math.abs(x-y)<=.03*y,name+' '+x+' vs '+y);
-const price=(pill,heading)=>assert.equal(heading.split(' · then ')[0].split(' · ').at(-1),pill+(pill==='1'?' echo':' echoes'),'price mismatch');
+const price=(pill,heading)=>assert.equal(heading.split(' · then ')[0].split(' · ').at(-1),pill,'price mismatch');
 function credit(p,from){
   const delta=Math.floor(p.state().run.company.echoes)-Math.floor(from);
   const el=p.get('earlyReturn');
-  assert.ok(!el.hidden && el.textContent.includes('+'+delta.toLocaleString('en')+' echoes'),'wrong welcome credit '+delta+' '+el.textContent);
+  assert.equal(+el.dataset.credit,delta,'wrong welcome credit');
+  assert.ok(!el.hidden && el.textContent.includes('+'+W.whole(delta)+' echoes'),'wrong welcome credit '+delta+' '+el.textContent);
 }
 const clock=Date.now,old=oldSave(),at=old.at;
 Date.now=()=>at;
@@ -228,8 +229,8 @@ for(const [w,h] of sizes){
       if(id==='spools')assert.ok(!get('audition').hidden);
       if(id==='nell'){get('pupils').children[0].click();measure(p,'rooms',w,h);}
       if(!resetIds.includes(id))continue;
-      const q=resetQuote(company,id,1);
-      assert.equal(get('reset').classList.contains('primary'),q.recommended);
+      const q=resetQuote(company,id,1,true,get('ticket').dataset.venue);
+      assert.equal(get('reset').classList.contains('primary'),!!q);
       const [,now,dip,after]=get('trade').dataset.stamp.split('/');
       assert.deepEqual([+now,+dip,+after],[q.before,q.after,q.sameProps]);
       if(id==='tour'){
@@ -326,7 +327,7 @@ for(const target of ['encore','wicks']){
 const instant=await load(new Map([...freshResult,['fox:set:buying','quickBuy']]));
 const before=instant.state().run.company.echoes;
 instant.click('lightWick');
-assert.equal(instant.state().run.company.echoes,before-1);
+assert.equal(instant.state().run.company.echoes,before-5);
 console.log('PASS v0.14 licences paused, v0.15 confirmation survives reload, Nell repeats the bow, Nell bought Light 11, first Light in one-press mode');
 Date.now=clock;
 console.log('PASS',tested,'first presses, migration, one close, one back and one retry verb');

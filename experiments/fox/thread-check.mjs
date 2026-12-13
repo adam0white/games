@@ -106,9 +106,9 @@ for (const size of sizes) firstLayout(...size);
   q.get('rail').children[0].click();
   q.click('useJob');
   assert.equal(q.state().run.job, 1);
-  assert.match(q.get('threadButton').textContent, /Moon$/);
+  assert.equal(q.get('threadButton').textContent,W.thread);
   q.click('mapKey');
-  assert.match(q.get('from').textContent, /Moon · Take 1/);
+  assert.match(q.get('from').textContent, /Moon telling 1/);
   q.click('resume');
 }
 console.log('PASS first goal and earlier stage selection from the house');
@@ -129,9 +129,9 @@ for (const hand of [early, late]) {
   assert.match(cards[2].getAttribute('aria-label'),/Bite in the hall · 60/);
   const facts = summary(hand);
   const expected = [
-    ['Your wobble becomes the bird’s breeze', Math.min(1, hand.style.amplitude)],
-    ['Your knock shifts every fourth peck', Math.min(18, facts.release)],
-    ['Your release sets when the moon drops', Math.min(24, facts.release)],
+    ['Your wobble stirs the bird’s breeze.', Math.min(1, hand.style.amplitude)],
+    ['The bird follows the timing of your knock.', Math.min(18, facts.release)],
+    ['Your release sets when the moon drops.', Math.min(24, facts.release)],
   ];
   for (let i = 0; i < expected.length; i++) {
     const [label, value] = expected[i];
@@ -143,11 +143,11 @@ for (const hand of [early, late]) {
     lines[i].click();
     assert.equal(lines[i].getAttribute('aria-pressed'), 'true');
     assert.equal(p.get('connection').textContent, label);
-    assert.equal(p.get('value').textContent, i ? (value / 60).toFixed(3) + ' s late' : value.toFixed(3) + ' × centre to edge');
-    assert.match(p.get('from').textContent, /Moon · Take 1 .* → (Bird|Bite)$/);
+    assert.equal(measure(edges(moon, hand, 1)[i]), i ? (value / 60).toFixed(3) + ' s late' : value.toFixed(3) + ' × centre to edge');
+    assert.match(p.get('from').textContent, /Moon telling 1 guides (Bird|Bite)\.$/);
     const link = edges(moon, hand, 1)[i];
     assert.equal(link.value, value);
-    assert.equal(p.get('value').textContent, measure(link));
+    assert.doesNotMatch(p.get('value').textContent,/\d/);
     const clip = excerpt(moon, hand, link.from.tick);
     assert.equal(clip.length, 120);
     const sample = clip.find(x => x.tick === link.from.tick);
@@ -220,7 +220,7 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   for (let frame = 0; frame < 2 * (answerAt - 120); frame++) q.frame(0.5);
   const low = q.get('profit').textContent;
   assert.equal(q.get('payoff').dataset.answer, 'yes');
-  assert.match(q.get('habit').textContent, /answer .* echoes\/s/);
+  assert.match(q.get('habit').textContent, /answer .*a second|answer .*1 every .* s/);
   for (let frame = 0; frame < 2 * (copyTicks - answerAt - 1); frame++) q.frame(0.5);
   assert.notEqual(q.get('profit').textContent, low);
   assert.ok(q.get('house').hidden);
@@ -253,7 +253,7 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
   p.click(job.meta.id); through(p);
   p.frame();
   assert.equal(p.get('inheritance').textContent, W.coach[n-1]);
-  assert.equal(p.get('inheritance').hidden,n>2);
+  assert.equal(p.get('inheritance').hidden,true);
   assert.equal(p.get('caption').textContent,W.coach[n-1]);
   assert.ok(trace(p.frame).some(([op]) => op === 'lineTo'));
   assert.equal(p.get('stage').dataset.guide,'show');
@@ -404,7 +404,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.20.0');
+    assert.equal(resumed.company.version, '0.21.0');
   } finally {
     Date.now = clock;
   }
@@ -455,7 +455,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
         p.press(k);p.press(id);
         const after=p.state().run.company;
         assert.equal(before.echoes-after.echoes,view(before).shop[k].price);
-        assert.equal(price,[before,after].map(s=>W.whole(view(s).perSecond*scale)).join(' → '));
+        assert.equal(price,[before,after].map(s=>W.rateLabel(view(s).perSecond*scale)).join(' → '));
         assert.ok(p.get('playerLabel').textContent.includes('telling'));
       }
     }
@@ -476,11 +476,11 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
   }
   const failed=p.state().run;
   assert.ok(!p.get('card').hidden && !p.get('loop').hidden && !p.get('practise').hidden);
-  assert.ok(!p.get('advice').hidden && p.get('advice').textContent);
-  assert.ok(!p.get('receipt').hidden && failed.change.liveEchoes>0);
+  assert.ok(p.get('advice').hidden && p.get('advice').textContent && !p.get('kind').hidden);
+  assert.ok(!p.get('payout').hidden && failed.change.liveEchoes>0);
   step(start,failed.company.work-start.work);
   assert.ok(failed.company.lifetime>start.lifetime);
-  const receipt=p.get('receipt').textContent;
+  const receipt=p.get('payout').textContent;
   p.frames(300);
   p.click('practise');
   p.event('down',191,p.get('loop'),638);
@@ -489,7 +489,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
   p.frames(140);
   p.event('up',240,p.get('loop'),638);
   p.click('stopLoop');p.frame();
-  assert.equal(p.get('receipt').textContent,receipt);
+  assert.equal(p.get('payout').textContent,receipt);
   assert.equal(p.state().run.company.jobs[1].attempts,failed.company.jobs[1].attempts);
   p.click('retry');through(p);p.frame();
   assert.ok(p.get('loop').hidden && !p.get('exitScene').hidden);

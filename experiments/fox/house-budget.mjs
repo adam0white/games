@@ -15,7 +15,7 @@ const places=['curtain','troupe','nell','spools','encore','tour','school','open'
 const names=['wicks','cloth','seats'];
 const slots=['wickPrice','clothPrice','seatPrice'];
 const notices=['climb','discovery','earlyReturn','bravo','banner','flourish','sale','alert'];
-const words=t=>(t.match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)??[]).length;
+const words=t=>(t.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)??[]).length;
 const overlap=(a,b)=>a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
 function checkBoxes(rects,w,h) {
   const seen=[];
@@ -60,14 +60,14 @@ export function budget(){
         if(notices.includes(id))rects[id]=id==='climb'?p.climb:p.notice;
         const r=rects[id];
         const split=buttons.includes('moonTale') && ['tryPart','playNext','moonTale'].includes(id);
-        const em=split?14:id==='playNext'?Math.min(20,Math.max(18,w*.046)):id==='ledger'?Math.min(19,Math.max(14,w*.038)):
+        const em=split?14:id==='playNext'?Math.min(20,Math.max(18,w*.046)):id==='ledger'?Math.min(18,Math.max(14,w*.038)):
           names.includes(id)?Math.min(15,Math.max(13,w*.0345)):
           id.endsWith('Wing')?Math.min(18,Math.max(13,w*.032)):13;
         row.minFont=Math.min(row.minFont,em);
-        const space=r.w-(names.includes(id)?(w<=500?10:27):id==='landmark'?14:0);
-        const lines=split?3:notices.includes(id)?2:t.split('\n').length;
-        const span=split?Math.max(...t.split(' ').map(a=>width(a,em)),width(t,em)/3):notices.includes(id)?width(t,em)/2:Math.max(...t.split('\n').map(line=>width(line,em)));
-        assert.ok(em>=13 && span<=space && em*1.2*lines<=r.h,id+' '+t+' @ '+w);
+        const space=r.w-(names.includes(id)?6:id==='landmark'?14:0);
+        const lines=names.includes(id)?3:split?3:notices.includes(id)?2:t.split('\n').length;
+        const span=names.includes(id)?Math.max(...t.split(/ · |\n/).map(a=>width(a,13)*.84)):split?Math.max(...t.split(' ').map(a=>width(a,em)),width(t,em)/3):notices.includes(id)?width(t,em)/2:Math.max(...t.split('\n').map(line=>width(line,em)));
+        assert.ok(em>=13 && span<=space && (names.includes(id)?16:em*1.2)*lines<=r.h,id+' '+t+' @ '+w);
       }
       checkBoxes(rects,w,h);
       row.controls=Math.max(row.controls,buttons.length);
@@ -87,7 +87,7 @@ export function budget(){
       labels[id]=key?get(key).textContent:get(id).children[1].textContent;
     }
     names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get('prop'+i).textContent+'\n'+get(slots[i]).textContent;});
-    assert.equal(page.words,Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent),0),page.parts.join('|'));
+    assert.equal(page.words,(get('flowRate').hidden?0:words(get('flowRate').textContent))+Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent),0),page.parts.join('|'));
     measure(page.buttons.filter(Boolean),labels,page.words,get('theatre').dataset.era);
   }
   const unlocked=['flow','forecast','tourChoice','class','open','pupils','wick','cloth','seats','opening',...list];
@@ -104,7 +104,7 @@ export function budget(){
       const model=bill(v,{unlocked,job,assignments:Array(s.apprentices-v.unplaced).fill(true)},9);
       const labels={ledger:model.balance,troupe:W.company,playNext:model.target==='perform'?W.acts[job-1]:model.label,
         nell:W.helpers[job-1],spools:W.takes,curtain:W.curtain};
-      for(const id of names)labels[id]=W[id]+'\n'+model.prices[id];
+      for(const id of names)labels[id]=W.propLevel(W[id],s.gear[id])+'\n'+W.echoPrice(model.prices[id]);
       measure(['settings',...Object.keys(labels).slice(1)],labels,Object.values(labels).reduce((n,t)=>n+words(t),0),eraFor(v));
     }
   }

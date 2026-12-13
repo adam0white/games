@@ -298,7 +298,7 @@ function conduct(c, g, p, v, cap, reduced) {
     const shift = Math.abs(x - xx) < 1 ? (xx > w / 2 ? -1 : 1) * 52 : 0;
     line(c, xx - dx, yy, xx + dx, yy, ink, 9);
     line(c, xx - dx, yy, xx + dx, yy, '#f6dfc4cb', 2.2);
-    tag(c, cap.next, xx + shift, yy + (v.next.id > 3 ? 1 : -1) * (size + 4), size, cream, size * 3.7);
+    if(!g.focus)tag(c, cap.next, xx + shift, yy + (v.next.id > 3 ? 1 : -1) * (size + 4), size, cream, size * 3.7);
   }
   const route = [];
   for (let i = 0; i <= 30; i++) {

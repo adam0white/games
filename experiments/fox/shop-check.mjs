@@ -170,7 +170,8 @@ for(const [i,item] of items.entries()){
   const other=structuredClone(late), quote=view(late).shop[item];
   assert.ok(act(other,{type:'buy',item}));
   around(view(other).perSecond/view(late).perSecond-1,quote.gain);
-  around(pay(other,'take',29,.75)/pay(late,'take',29,.75)-1,quote.liveGain);
+  around(pay(other,'take',29,.75)/pay(late,'take',29,.75)-1,1/9);
+  around(pay(other,'production',29,.75)/pay(late,'production',29,.75)-1,quote.liveGain);
   assert.equal(Math.round(100*quote.gain),[6,27,39][i]);
 }
 console.log('PASS late prop rates versus paid take and passive earnings, +6%, +27%, +39%');

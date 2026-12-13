@@ -443,8 +443,8 @@ function marks(c, g, p) {
       }
     }
   }
-  panel(c, w / 2, 29, Math.min(w - 18, 520), 48, '#725267');
-  label(c, w / 2, 20, text.title, phone ? 14 : 17, gold, w - 30, true);
+  if(!g.focus)panel(c, w / 2, 29, Math.min(w - 18, 520), 48, '#725267');
+  if(!g.focus)label(c, w / 2, 20, text.title, phone ? 14 : 17, gold, w - 30, true);
   if (g.bank || g.phase==='count') label(c, w / 2, 39, !g.bank ? text.state : text.crowd, 12, mint, w - 30);
   if (!g.bank) {
     panel(c, w / 2, h * 0.886, Math.min(w - 10, 555), phone ? 34 : 39);

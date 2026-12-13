@@ -177,10 +177,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         tap('planOrder');
       }
       else if (!get('reset').disabled) {
-        const school = !c.schools && c.tours && visible('school') &&
-          (get('reset').textContent.startsWith(W.teachRig('')) || get('reset').textContent===W.teachClass);
+        const target=get('reset').dataset.target;
+        assert.equal(get('reset').textContent,W.confirm[target]);
         tap('reset');
-        times[school ? 'school' : run.unlocked.includes('school') ? 'opening' : 'encore'] ??= t;
+        times[target==='open'?'opening':target] ??= t;
       } else tap('close');
       return;
     }
@@ -284,7 +284,8 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     }
     if (mode === 'production') {
       if(run.change.bill){
-        const line=get('payout').textContent;
+        const line=get('payout').getAttribute('aria-label');
+        assert.equal(get('payout').textContent,W.paid(W.whole(run.change.liveEchoes)));
         const fields=line.match(/^(\d+) × (\d+) listeners(?: \+ (\d+) for play)?(?: \+ (\d+) from (\d+) prop levels)?(?: \+ (\d+) streak)?(?: \+ (\d+) faster)? = (\d+) echoes$/);
         assert.ok(fields && !get('payout').hidden,line);
         const [,each,count,play,gear,levels,streak,hard,total]=fields.map(x=>Number(x??0));
@@ -526,7 +527,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   };
   if(duration>=30) assert.ok(wait<=480,'first 30 minutes gap '+wait);
   if (guided && duration>=30 && [ordinary,strong].includes(profile)) {
-    assert.ok(prices.length>=15 && prices.every((cost,i)=>!i || cost<=2.5*prices[i-1]));
+    assert.ok(prices.length>=15 && prices.every((cost,i)=>!i || cost<=2.5*prices[i-1]),sales.join(", "));
     if (profile===strong) {
       const early=receipts.slice(0,3).map(r=>r.purchases);
       console.log('Strong · affordable after first three shows',early);
@@ -582,7 +583,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.20.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.21.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

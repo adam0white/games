@@ -6,7 +6,7 @@ import {words as W} from './text.js';
 assert.equal(new Set(W.coins.map((word,i)=>coinImage(i))).size,6);
 W.coins.forEach((word,i)=>assert.deepEqual(coinFor(word),[i]));
 assert.deepEqual(coinFor(W.restart),[]);
-assert.deepEqual(coinFor(W.theatreHelp.recordings),[]);
+assert.deepEqual(coinFor(W.theatreHelp.recordings),[4,11]);
 assert.deepEqual(coinFor(W.newTrick(2)+' · 60 echoes'),[0,2]);
 import {page} from './harness.mjs';
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
@@ -47,6 +47,7 @@ function checkAction(id,label,el) {
   if(['begin','go','perform','playNext'].includes(id))return name(label.includes('bird')?'fly':label.startsWith('Catch')?'catch':'tell',label);
   if(id==='threadButton'||id==='mapKey')return name('map',label===W.traceParts?W.thread:label.replace(/ (Bird|Moon|Bite)$/,''));
   if(id==='echo'||id==='counter')return name('balance',label.replace(/^# echo(?:es)?\b.*/,'echoes'));
+  if(['lightWick','hangCloth','addSeats'].includes(id) && label.includes('next telling pays'))return name('offer '+id,label);
   if(['lightWick','hangCloth','addSeats'].includes(id))return name(el.disabled?'short':label.startsWith('Preview')?'preview':'buy',el.disabled?label.split(' ').at(-1):label.split(' ')[0]);
   if(id==='laterShow')return name('play for more',label.replace(/(applause|bookings?|records?|pupils?)\b/,'reward').replace(/more (echoes|points)$/,'more currency'));
   if(id.startsWith('max'))return name('buy many',label.replace(/#(?:K|M|B|T)/g,'#'));

@@ -57,13 +57,13 @@ function unique(p,root,label){
     for(const raw of [el.textContent,el.dataset.group,el.dataset.gain,...(el.ink??[])]){
       if(!raw)continue;
       const text=raw.normalize('NFKC').replaceAll('−','-').replace(/[^\S\n]+/g,' ');
-      const units=/(-?\d[\d,]*(?:\.\d+)?)([KMBT])?\s*(?:more\s+)?(of 100|(?:echo(?:es)?\s*)?(?:\/(?:min|s)|a (?:second|minute)|per (?:second|minute|telling))|echo(?:es)?|applause|bookings?|(?:brass )?stars?|★|records?|pupils?|new (?:hands?|players?)|points?|levels?|tickets?|listeners?|tellings?|plays?|s|seconds?|min|minutes?|hours?|h|%)(?!\w)/giu;
+      const units=/(-?\d[\d,]*(?:\.\d+)?)([KMBT])?\s*(?:more\s+)?(of 100|(?:echo(?:es)?\s*)?(?:\/(?:min|s)|a (?:second|minute)|per (?:second|minute|telling))|echo(?:es)?|applause|bookings?|(?:brass )?stars?|★|records?|helpers?|pupils?|new (?:hands?|players?)|points?|levels?|tickets?|listeners?|tellings?|plays?|s|seconds?|min|minutes?|hours?|h|%)(?!\w)/giu;
       for(const [,digits,scale,unit] of text.matchAll(units)){
         const n=Number(digits.replaceAll(',',''))*({K:1e3,M:1e6,B:1e9,T:1e12}[scale?.toUpperCase()]??1);
         const u=unit.toLowerCase().replace(/^echo(?:es)?\s*(?=\/|a |per )/,'')
           .replace(/^(?:a |per )/,'/').replace(/^\/second$/,'/s').replace(/^\/minute$/,'/min')
           .replace(/^seconds?$/,'s').replace(/^minutes?$/,'min').replace(/^h$/,'hour').replace(/^(?:★|brass stars?)$/,'star')
-          .replace(/^echoes$/,'echo').replace(/(booking|star|record|pupil|point|level|ticket|listener|telling|play|hour)s$/,'$1');
+          .replace(/^echoes$/,'echo').replace(/(booking|star|record|helper|pupil|point|level|ticket|listener|telling|play|hour)s$/,'$1');
         add(n+' '+u,name);
       }
       for(const part of text.split(/\n|[.!?]+(?=\s|$)/u)){
@@ -83,21 +83,26 @@ function checkSheet(p,root,label){
   const ink=p.get('trade').ink;
   assert.ok(ink.includes('Keep') && ink.includes('Leave') && visible(p,'trade'),label);
   if(!p.get('reset').disabled){
-    for(const name of W.chart)assert.ok(ink.includes(name),name+' missing in '+label);
-    assert.match(p.get('rates').textContent,/old rate|Ahead/);
-    assert.equal(ink.filter(line=>/\d+ a second/.test(line)).some(line=>line.includes('.')),false);
+    const opening=p.get('reset').dataset.target==='open';
+    const rates=p.get('rates').textContent;
+    if(opening && !ink.includes('Now'))assert.equal(rates,W.recordHelpLine);
+    else{
+      for(const name of W.chart.slice(0,opening?2:3))assert.ok(ink.some(t=>t.includes(name)),name+' missing in '+label);
+      assert.match(rates,/old rate|Ahead/);
+    }
+    assert.ok(!ink.some(line=>/Same as now|<1/.test(line)));
   }
   if(label==='encore'){
     const bar=ink.find(t=>t.endsWith(' a second'));
-    assert.ok(bar && !bar.includes('.'),bar);
+    assert.ok(bar,bar);
     const rates=p.get('rates'),original=rates.textContent;
-    rates.textContent='Now '+parseInt(bar)+'/s.';
+    rates.textContent='Now '+parseFloat(bar.replaceAll(",",""))+'/s.';
     assert.throws(()=>unique(p,root,label),/\/s \(trade \+ rates\)/);
     rates.textContent=original+'.  '+original.toUpperCase()+'!';
     assert.throws(()=>unique(p,root,label),/“past your old rate/);
     rates.textContent=original;
     const wallet=p.get('wallet').children[0],balance=wallet.textContent;
-    wallet.textContent+='\n+'+parseInt(bar)+'/s';
+    wallet.textContent+='\n+'+parseFloat(bar.replaceAll(",",""))+'/s';
     assert.throws(()=>unique(p,root,label),/\/s \(trade \+ wallet\)/);
     wallet.textContent=balance;
   }
@@ -144,7 +149,7 @@ for(const gap of [0,1200,1800,7200]){
   assert.equal(company(q).echoes,expected.echoes);
   assert.equal(q.get('earlyReturn').dataset.credit,gap?String(delta):'');
   if(gap)unique(q,'earlyReturn','welcome '+gap);
-  if(gap)assert.equal(q.get('earlyReturn').textContent,W.creditedAway('+'+delta.toLocaleString('en'),Math.min(gap/60,30)));
+  if(gap)assert.equal(q.get('earlyReturn').textContent,W.creditedAway('+'+W.whole(delta),Math.min(gap/60,30)));
 }
 now=old.at;
 const armed=structuredClone(base);
@@ -190,7 +195,7 @@ for(const seconds of [0,299,300,301]){
   const back=await load({...fresh,at:now-seconds*1000});
   assert.equal(company(back).lifetime,s.lifetime);
   assert.equal(visible(back,'earlyReturn'),seconds>=300);
-  if(seconds>=300)assert.equal(back.get('earlyReturn').textContent,W.inHouse);
+  if(seconds>=300)assert.equal(back.get('earlyReturn').textContent,W.inHouse('Nell'));
 }
 const silent=await load({...fresh,at:now-8*3600000});
 assert.equal(company(silent).lifetime,s.lifetime);
@@ -220,6 +225,20 @@ assert.ok(!performance.get('earlyReturn').dataset.credit);
 const lines=trace(()=>performance.click('tour'));
 unique(performance,'rooms','first tour');
 assert.ok(visible(performance,'trade'));
+const loftStamp=performance.get('trade').dataset.stamp;
+const previous=company(performance).echoes;
+hit(performance,'square');
+const squareStamp=performance.get('trade').dataset.stamp;
+assert.ok(Math.abs(+squareStamp.split('/')[2]/+loftStamp.split('/')[2]-1.2)<1e-9);
+assert.equal(company(performance).echoes,previous);
+for(const place of ['loft','square']){
+  const button=performance.get(place);
+  assert.equal(button.children.length,3);
+  assert.equal(button.children[0].dataset.icon,place+'false');
+  assert.equal(button.children[2].textContent,W.venues[place]);
+}
+hit(performance,'loft');
+assert.equal(performance.get('trade').dataset.stamp,loftStamp);
 assert.doesNotMatch(performance.get('rates').textContent,/waiting/i);
 assert.doesNotMatch(lines.filter(([op])=>op==='fillText').map(x=>x[1]).join(' '),/waiting/i);
 hit(performance,'loft');hit(performance,'reset');
@@ -247,7 +266,7 @@ const footFor={rooms:'roomFoot',sheet:'prefFoot',pocket:'shopFoot',returnChart:'
 function audit(p,root,label) {
   const rows=tree(p.get,root);
   assert.ok(rows.length,'missing '+label);
-  const foot=controls(p,footFor[root]);
+  const foot=controls(p,footFor[root]).filter(r=>!r.el.disabled);
   assert.ok(!(foot.some(x=>x.name==='cancel') && foot.some(x=>x.name==='dismiss')),'Keep and Close both discard');
   assert.ok(foot.length && foot.length<=2,'pinned commands '+foot.map(x=>x.name));
   for(const {el,name} of rows){
@@ -260,7 +279,7 @@ function audit(p,root,label) {
     for(const line of [el.textContent,current,...el.ink??[]].filter(Boolean)){
       for(const m of line.matchAll(/\d+(?:[.,]\d+)*(?:[KMBT]|e[+-]?\d+)?/g)){
         const before=line.slice(0,m.index),after=line.slice(m.index+m[0].length);
-        const unit=/^\s*(?:of 100|(?:more )?(?:echoes|echo|levels?|stars?|brass stars?|applause|bookings?|records?|pupils?|new (?:hands?|players?)|listeners?|points?|s|hours?|min|minutes?|a second|a minute|times)\b|★|%)/i;
+        const unit=/^\s*(?:of 100|(?:more )?(?:echoes|echo|levels?|stars?|brass stars?|applause|bookings?|records?|helpers?|pupils?|new (?:hands?|players?)|listeners?|points?|s|hours?|min|minutes?|a second|a minute|times)\b|★|%)/i;
         const pair={helperGain:'helperLabel',playerGain:'playerLabel'}[name];
         assert.ok(unit.test(after) || m[0]==='100' && /\d of $/.test(before) ||
           /(?:(?:Level|Best|Telling|Pupil) |(?:Light|Screen|Seats) ×)$/.test(before) || el.dataset.coin!=null ||
@@ -344,10 +363,18 @@ for(const id of ['encore','tour','school','open']){
   assert.ok(p.get('reset').disabled);
   audit(p,'rooms',id+' blocked');
   checkSheet(p,'rooms',id+' blocked');
+  assert.equal(p.get('reset').textContent,W.confirm[id]);
+  assert.ok(visible(p,'required') && p.get('required').textContent && visible(p,'route'));
+  assert.ok(!p.get('route').disabled && visible(p,'close'));
+  const before=company(p);
+  p.get('reset').click();
+  assert.equal(company(p).echoes,before.echoes);
+  hit(p,'route');through(p);
+  assert.equal(p.get('stage').dataset.scene,'play',id);
 }
-assert.equal(W.chartRate(253.79),'254 a second');
+assert.equal(W.chartRate(253.79),'253.8 a second');
 assert.equal(W.chartRate(10),'10 a second');
-assert.equal(W.chartRate(3.45),'3 a second');
+assert.equal(W.chartRate(3.45),'3.5 a second');
 for(const [label,{save,ticket}] of Object.entries(await reviewSaves((p,name)=>unique(p,'card',name)))){
   const p=await load(save);
   through(p);
@@ -367,6 +394,12 @@ for(const [label,{save,ticket}] of Object.entries(await reviewSaves((p,name)=>un
   p.click(ticket??'curtain');through(p);
   checkSheet(p,'rooms',label);
   if(ticket){
+    assert.equal(p.get('reset').textContent,W.confirm[ticket]);
+    assert.ok(!visible(p,'route'));
+    if(ticket==='open'){
+      assert.match(p.get('trade').getAttribute('aria-label'),/Leave · Echoes · Rehearsal · Keep/);
+      assert.ok(visible(p,'rehearsalHelp'));
+    }
     if(ticket==='tour')hit(p,'loft');
     hit(p,'reset');
     audit(p,'returnChart',label+' receipt');
@@ -398,6 +431,7 @@ for(const w of [320,414]){
   r.library[2]=structuredClone(r.library[last.id]);
   j.takes[1]={...structuredClone(last),id:2};
   const p=await load(tied,w,w===320?568:725);hit(p,'spools');
+  assert.equal(p.get('cancel').textContent,W.close);
   assert.equal(p.get('newScore').textContent,W.tie);
   assert.equal(p.get('newRate').textContent,W.samePay);
   assert.ok(!p.get('newMark').textContent && !p.get('usedMark').textContent);
@@ -414,7 +448,11 @@ for(const give of [false,true]){
   const copy=structuredClone(data),j=copy.run.company.jobs[0];
   if(give)assert.ok(act(copy.run.company,{type:'assign',job:1,id:j.takes[0].id}));
   const p=await load(copy);
+  hit(p,'nell');
+  const helperScore=p.get('helperScore').textContent.match(/\d+ of 100/)[0];
+  hit(p,'dismiss');
   const draw=trace(()=>hit(p,'spools'));
+  assert.equal(p.get('usedScore').textContent,helperScore);
   assert.ok(draw.filter(([op])=>op==='lineTo').length>=600);
   const text=id=>p.get(id).textContent;
   audit(p,'rooms','comparison');
@@ -426,12 +464,12 @@ for(const give of [false,true]){
   assert.equal(visible(p,'dismiss'),give,'Keep already closes the comparison');
   if(give)assert.equal(text('newName'),'Your new one');
   const best=j.takes.toSorted((a,b)=>scriptQuality(1,b)-scriptQuality(1,a))[0];
-  const price=Number.parseFloat(text(give?'newRate':'usedRate'));
+  const shown=text(give?'newRate':'usedRate'),price=Number.parseFloat(shown);
   assert.ok(price>Number.parseFloat(text(give?'usedRate':'newRate')));
   assert.ok(!p.get('oldTellings').hidden);assert.equal(p.get('oldTellings').children.length,1);
   hit(p,give?'assign':'cancel');
   assert.equal(company(p).jobs[0].take.id,best.id);
-  assert.equal(Math.round(rate(company(p))*60),price);
+  assert.equal(W.echoRate(rate(company(p))),shown);
   const q=await load(p.state());
   assert.equal(company(q).jobs[0].take.id,best.id);
   q.click('spools');assert.equal(q.get('roomHelp').textContent,W.compareHelp);
@@ -460,7 +498,7 @@ result.event('up',207);result.frames(82);through(result);
 assert.match(result.get('verdict').textContent,/^93 of 100/);
 assert.equal(result.get('kind').textContent,'A fine telling');
 assert.match(result.get('fault').textContent,/left of ring/i);
-assert.ok(visible(result,'kind') && visible(result,'fault'));
+assert.ok(visible(result,'kind') && !visible(result,'fault') && !visible(result,'scores'));
 unique(result,'card','opening result');
 console.log('PASS 93 of 100 · fine telling first, leftward miss second');
 // The Moon uses the score screen, other jobs use the separate result
@@ -482,10 +520,11 @@ hit(redo,'spools');
 audit(redo,'rooms','live retake');
 checkSheet(redo,'rooms','live retake');
 assert.equal(redo.get('newName').textContent,'Your new one');
-assert.ok(+parseFloat(redo.get('usedRate').textContent)>=Math.round(60*rate(base.run.company)));
-const promised=parseFloat(redo.get('newRate').textContent);
+assert.ok(rate(company(redo))>=rate(base.run.company));
+assert.equal(redo.get('usedRate').textContent,W.echoRate(rate(company(redo))));
+const promised=redo.get('newRate').textContent;
 hit(redo,'assign');
-assert.equal(Math.round(60*rate(company(redo))),promised);
+assert.equal(W.echoRate(rate(company(redo))),promised);
 assert.equal(company(redo).jobs[0].student.best,1);
 assert.notEqual(company(redo).jobs[0].take.id,original);
 console.log('PASS played 100 of 100 → Compare → Give Nell · quoted rate paid');

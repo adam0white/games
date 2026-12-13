@@ -217,8 +217,8 @@ export async function play(w, h, verbose) {
           first = false;
           curtain = t + 142;
         }
-        if (name === W.teachClass || state().run.teaching) schooled = true;
-        if (name === W.opening) opened = true;
+        if (name === W.confirm.school || state().run.teaching) schooled = true;
+        if (name === W.confirm.open) opened = true;
       } else tap('close');
       return;
     }

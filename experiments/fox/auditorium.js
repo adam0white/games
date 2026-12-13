@@ -1,3 +1,4 @@
+import {symbol,keys} from './icons.js';
 // A common drawing and hit-test coordinate system in CSS pixels. A drawer
 // takes space from the floor. It never sits over the projection.
 import { words as W } from './text.js';
@@ -42,12 +43,12 @@ export function bill(v, run, installed, hard=false, worth=()=>true) {
 }
 
 export function short(n) {
-  return n>=1e15 ? n.toExponential(0).replace('+','') : compact(n);
+  return compact(n);
 }
 export const eraFor=v=>v.schools?v.job>=6?'late':'school':v.tours?'tour':'home';
 export function wings(v,run,era=eraFor(v)) {
   const a=v.jobs[run.job-1].rehearsal, has=k=>run.unlocked.includes(k);
-  const n=(x)=>x==null?'—':Number((x*60).toFixed(2));
+  const n=(x)=>x==null?'—':W.rateLabel(x);
   if(era==='home') return [];
   if(era==='tour') return ['loft','square'].map(id=>W.bookHere(W[id],v.forecasts.tour));
   if(era==='school') return [W.pupilTotal(v.apprentices-v.unplaced,v.apprentices),
@@ -59,7 +60,7 @@ export function wings(v,run,era=eraFor(v)) {
 export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home') {
   const y = top+46, b = h-bottom, cx=w/2;
   const height=Math.min(Math.ceil(h*.5),b-y-216);
-  const tagW=Math.min(w>=600?116:92,Math.floor((w-2*side)/3)-4);
+  const tagW=Math.min(w>=600?132:112,Math.floor((w-2*side)/3)-4);
   const lamp=Math.max(side+tagW/2,.104*w), seats=Math.max(side+tagW/2,.145*w);
   const deck = height-58, foot=y+deck;
   const box=(x,y,w,h)=>({x:Math.round(x),y:Math.round(y),w:Math.floor(w),h:Math.floor(h)});
@@ -125,12 +126,6 @@ export function portrait(c,x,y,r,n,skill) {
   c.restore();
 }
 
-function reel(c,x,y,r) {
-  oval(c,x,y,r,r,'#ba7148');
-  for(let i=0;i<5;i++) oval(c,x+r*.58*Math.sin(1.257*i),y+r*.58*Math.cos(1.257*i),r*.24,r*.24,ink);
-  star(c,x,y,r*.25,gold);
-}
-
 export function paintSign(canvas,id,lit=false) {
   if (canvas.dataset.icon===id+lit) return;
   canvas.dataset.icon=id+lit;
@@ -141,19 +136,12 @@ export function paintSign(canvas,id,lit=false) {
     g.addColorStop(0,'#fff0a4cf');g.addColorStop(1,'#ffae3600');
     oval(c,0,0,32,32,g);
   }
-  if(id==='wicks') {
-    cut(c,'M-17 22H17L11 14V-9H-11V14Z','#d8693a',gold,2);
-    cut(c,'M-10 -7Q-22 -17 2 -30Q-3 -21 10 -17Q14 -10 5 -6Z',warm,ink,2);
-    line(c,-6,-3,-6,12,warm,3);
-  } else if(id==='cloth' || id==='parts') {
-    cut(c,'M-23 -19L23 -21V19L-23 21Z',warm,ink,2);
-    line(c,-27,-21,27,-23,gold,4);line(c,-27,22,27,20,gold,4);
-    cut(c,'M-10 13L-15 -11L-5 -6L8 -5L16 -14L9 9L0 15Z',id==='parts'?red:ink);
-    for(const x of [-6,6])oval(c,x,1,1.7,2,warm);
-  } else if(id==='seats') {
-    for(const y of [-15,6]) {
-      for(const x of [-17,17])line(c,x,y,x,y+15,red,5);
-      cut(c,'M-24 '+y+'h48v8h-48Z','#d97942',warm,2);
+  if(keys.includes(id)) {
+    symbol(c,id,0,0,54);
+  } else if(id==='parts') {
+    for(const x of [-16,0,16]){
+      cut(c,'M'+(x-6)+' -18h12v36h-12Z',warm,ink,1.6);
+      oval(c,x,-5,4,4,red);line(c,x-3,9,x+3,9,ink,1.6);
     }
   } else if(id==='speed') {
     for(const r of [24,14,5]) {c.beginPath();c.arc(4,0,r,0,Math.PI*2);c.strokeStyle=gold;c.lineWidth=3;c.stroke();}
@@ -177,11 +165,6 @@ export function paintSign(canvas,id,lit=false) {
     }
     line(c,-27,-22,27,-22,gold,4);
     star(c,0,9,9,warm);
-  } else if(id==='classroom') {
-    for (const x of [-12,12]) {
-      oval(c,x,-7,9,10,'#c09bff');
-      cut(c,'M'+(x-11)+' 18q0 -26 22 0Z','#c09bff');
-    }
   } else if(id==='school') {
     cut(c,'M-18 -9L0 -23L18 -9V20H-18Z',warm,ink,3);
     cut(c,'M-24 -8L0 -28L24 -8L19 -5L0 -20L-19 -5Z',red,gold);
@@ -194,14 +177,15 @@ export function paintSign(canvas,id,lit=false) {
     oval(c,0,-5,11,11,red); star(c,0,-5,9,warm);
     line(c,-11,10,11,10,ink,2);line(c,-8,15,8,15,ink,1);
     oval(c,0,-21,2,2,ink);
-  } else if(id==='reel') reel(c,0,0,21);
-  else if(id==='trick') {
-    c.beginPath();
-    for(let i=0;i<10;i++){
-      const r=i%2?11:25;
-      c.lineTo(r*Math.sin(i*Math.PI/5),-r*Math.cos(i*Math.PI/5));
+  } else if(id==='loft' || id==='square') {
+    if(id==='loft'){
+      cut(c,'M-28 21V-5L0 -27L28 -5V21Z','#c06841',gold,2);
+      cut(c,'M-11 20V-5L0 -14L11 -5V20Z',warm,ink,2);
+      oval(c,1,3,5,5,gold);
+    }else{
+      for(const x of [-22,12])cut(c,'M'+x+' 21v-24l7 -7l7 7v24Z',red,gold,2);
+      for(const y of [-16,-6,4]){c.beginPath();c.moveTo(-24,y);c.bezierCurveTo(-6,y-8,17,y+8,24,y-3);c.strokeStyle=warm;c.lineWidth=3;c.stroke();}
     }
-    c.fillStyle=gold;c.fill();star(c,0,-1,9,warm);
   }
 }
 
@@ -224,7 +208,7 @@ export function strand(canvas,model,v,offer) {
   canvas.width=2*w;canvas.height=116;
   const c=canvas.getContext('2d'); c.setTransform(2,0,0,2,0,0);
   line(c,20,y,300,y,'#a55b3c',1.5);
-  for(const x of [19,301]) reel(c,x,y,13);
+  for(const x of [19,301]) symbol(c,'tellings',x,y,26);
   const gap=Math.min(65,248/count);
   for(let i=0;i<count;i++){
     const on=i+1===front;

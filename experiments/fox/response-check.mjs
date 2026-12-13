@@ -34,6 +34,7 @@ for(const [name,{part,save,ticket}] of Object.entries(cases)){
   if(!p.get('dismiss').hidden)p.press('dismiss');
   if(save.run.company.completed<part){
     assert.ok(!p.get('moonTale').hidden && !p.get('tryPart').hidden,name);
+    assert.equal(p.get('stage').dataset.tutor,'tryPart',name+' points to new part');
     p.press('tryPart');
   }else{
     assert.equal(+main.dataset.part,part-1,name);
@@ -58,8 +59,16 @@ async function sample(n,press){
   for(let i=1;i<=45;i++){
     if(i===3 && press==='tap')p.event('up',195,stage,633);
     if(i!==1 && i%15){p.frame();continue;}
-    const paint=trace(p.frame).filter(([op])=>['arc','lineTo','ellipse','fillText'].includes(op));
+    const calls=trace(p.frame);
+    const paint=calls.filter(([op])=>['arc','lineTo','ellipse','fillText'].includes(op));
     const words=paint.filter(([op])=>op==='fillText').map(a=>a[1]);
+    if(!press && i===1 && n>=2){
+      assert.equal(words.length,1,list[n-1]+' opening captions');
+      assert.equal(p.get('finger').hidden,false,list[n-1]+' finger');
+      assert.ok(calls.some(([op,a])=>op==='rotate' && a===-.35),list[n-1]+' hand drawn');
+      assert.doesNotMatch(words[0],/^(?:Tap|Practice|Watch)$/);
+      assert.ok(p.get('inheritance').hidden);
+    }
     if(n>=3)assert.doesNotMatch(words.join(' '),/\d+ ms\b|\d+\.\d+ (s|ms)\b|\d+\.\d+\/s/);
     samples.push({label:p.get('caption').textContent,words,paint});
   }

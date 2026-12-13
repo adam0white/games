@@ -1,35 +1,8 @@
 import {words as W} from './text.js';
-import {short,paintSign,portrait} from './auditorium.js';
+import {short,paintSign} from './auditorium.js';
+import {markCoin,symbol} from './icons.js';
+export {markCoin,coinFor,coinImage} from './icons.js';
 
-const colours=['#ffda81','#ff937f','#edb349','#87e5cf','#c09bff','#91ccff'];
-const paths=[
-  'M4 10Q4 4 10 4H14Q21 4 21 11Q21 18 14 18H11L5 22L6 17Q4 15 4 10ZM8 9H17V11H8ZM8 13H14V15H8Z',
-  'M3 10L6 12L5 4L8 3L10 10L11 2H14L14 10L17 4L20 5L17 15Q16 22 11 22Q7 22 5 17Z',
-  'M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z',
-  'M1 5H23V10Q18 12 23 14V19H1V14Q6 12 1 10ZM14 7V17H16V7Z',
-  'M7 7a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M2 22Q2 13 12 13Q22 13 22 22Z',
-  'M12 1A11 11 0 1 0 12 23A11 11 0 1 0 12 1M12 7A5 5 0 1 0 12 17A5 5 0 1 0 12 7'
-];
-const art=paths.map((path,i)=>'url("data:image/svg+xml,'+encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" fill="'+colours[i]+'" stroke="#461f27" stroke-width=".9" d="'+path+'"/></svg>')+'")');
-export const coinImage=i=>art[i];
-export function markCoin(el,i) {
-  delete el.dataset.multiple;
-  if(Array.isArray(i)) {
-    if(i.length>1){
-      el.dataset.multiple=i.join('-');
-      el.style.setProperty('--strip-width',19*i.length+'px');
-      el.style.setProperty('--strip-art',i.map((k,p)=>art[k]+' '+p*19+'px center/19px 19px no-repeat').join(','));
-    }
-    i=i[0];
-  }
-  if(i==null){delete el.dataset.coin;return;}
-  el.dataset.coin=i;
-  el.style.setProperty('--coin',art[i]);
-}
-// Match nouns only. "Start" and "Record a telling" introduce no currency.
-const names=[/\becho(?:es)?\b|\/s\b/i,/\bapplause\b/i,/\b(?:brass stars?|stars)\b|★/i,/\bbookings?\b/i,/\b(?:pupils?|apprentices?)\b/i,/\brecords?\b(?!\s+(?:a|an|your|the)\b)/i];
-export const coinFor=text=>names.flatMap((re,i)=>re.test(text)?[i]:[]);
 export function balances(el,v,flow,motion,explain,read=[],omit) {
   if(!el.children.length)for(let i=0;i<6;i++){
     const b=document.createElement('button');markCoin(b,i);
@@ -44,10 +17,12 @@ export function balances(el,v,flow,motion,explain,read=[],omit) {
     if(!b.dataset.seen && n>0)explain(i,true);
     b.dataset.seen='yes'; b.hidden=false;
     b.dataset.word=Array.isArray(read) && read.includes(i)?'':W.shortCoins[i];
-    const value=short(n)+(i || !flow?'':'\n+'+W.rateLabel(v.perSecond)+'/s');
+    const rate=!i && flow?W.rateLabel(v.perSecond):'';
+    b.dataset.flow=rate;
+    const value=short(n);
     if(b.textContent!==value)b.textContent=value;
-    b.setAttribute('aria-label',W.coins[i]+' '+value);
-    labels.push(W.coins[i]+' '+value);
+    b.setAttribute('aria-label',W.coins[i]+' '+value+(rate?' · '+rate:''));
+    labels.push(W.coins[i]+' '+value+(rate?' · '+rate:''));
   });
   el.setAttribute('aria-label',labels.join(', '));
 }
@@ -62,6 +37,7 @@ export function tradeBars(q) {
     if(!bars.has(text))bars.set(text,{rate,i,text,names:[]});
     bars.get(text).names.push(W.chart[i]);
   }
+  if(q.target==='open' && bars.size===1)return [];
   return [...bars.values()].map(b=>({...b,label:W.sameRates(b.names)}));
 }
 export function trade(canvas,id,q,motion,schoolOpen) {
@@ -69,37 +45,24 @@ export function trade(canvas,id,q,motion,schoolOpen) {
   const stamp=[id,q?.before,q?.after,q?.sameProps,q?.wait??'-',q?.play,q?.purchases?.length,schoolOpen].join('/');
   if(canvas.dataset.stamp===stamp)return;
   canvas.dataset.stamp=stamp;
-  canvas.height=q?360:166;
+  const lost=id==='open'?['echoes','show']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
+  const kept=['helpers','tellings',...{encore:['applause'],tour:['bookings'],school:[],open:['props','records']}[id]];
+  const bars=q?tradeBars(q):[];
+  if(bars.length===1)bars.length=0;
+  canvas.height=2*(83+bars.length*32);
   c.setTransform(2,0,0,2,0,0);
-  const art=document.createElement('canvas');
   function label(text,x,y,colour='#ffeac2',size=14,max=101){
     c.font='bold '+size+'px Arial';c.fillStyle=colour;c.textAlign='center';c.fillText(text,x,y,max);
   }
-  const icons={echoes:0,applause:1,bookings:3,pupils:4,records:5};
   function icon(key,x){
-    const n=icons[key==='class'?'pupils':key];
-    if(n!=null){
-      c.save();c.translate(x-15,27);c.scale(1.25,1.25);
-      c.fillStyle=colours[n];c.fill(new Path2D(paths[n]),'evenodd');c.restore();
-    }else if(key==='helpers')portrait(c,x,43,16,0,.9);
-    else {
-      paintSign(art,{props:'wicks',show:'open',takes:'reel'}[key]);
-      c.drawImage(art,x-18,24,36,36);
-    }
+    if(key==='show'){
+      const art=document.createElement('canvas');
+      paintSign(art,'open'); c.drawImage(art,x-18,24,36,36);
+    }else symbol(c,key,x,42,31);
   }
-  const lost=id==='open'?['show']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
-  const retained={encore:['applause'],tour:['bookings'],school:[schoolOpen?'pupils':'class'],open:['props','records']};
-  const kept=['helpers','takes',...retained[id]];
-  // Keep three positions even when nothing needs replacing. Point an
-  // equal bar back at its twin so one figure carries the shared value.
-  const values=q?[q.before,q.after,q.sameProps]:[];
-  const bars=values.map((rate,i)=>{
-    const text=W.chartRate(rate),same=values.slice(0,i).findLastIndex(n=>W.chartRate(n)===text);
-    return {rate,label:W.chart[i],text:same<0?text:W.sameAs(same)};
-  });
   const leftTitle=W.plot[0];
   canvas.setAttribute('aria-label',[
-    leftTitle,...lost.map(k=>W.tradeKeys[k]),W.plot[1],...kept.map(k=>W.tradeKeys[k]),
+    leftTitle,...lost.map(k=>W.glossary[k]??W.tradeKeys[k]),W.plot[1],...kept.map(k=>W.glossary[k]??W.tradeKeys[k]),
     ...bars.map(b=>b.label+' '+b.text)
   ].join(' · '));
   function draw(u) {
@@ -117,7 +80,7 @@ export function trade(canvas,id,q,motion,schoolOpen) {
       });
     }
     if(!q)return;
-    const max=Math.max(...values,1e-10);
+    const max=Math.max(...bars.map(b=>b.rate),1e-10);
     for(const [i,bar] of bars.entries()) {
       const y=103+31*i;
       c.textAlign='left';c.font='bold 15px Arial';c.fillStyle='#fff2d6';

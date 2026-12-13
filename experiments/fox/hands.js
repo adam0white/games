@@ -56,3 +56,32 @@ export function drawGrip(handle,stage,job,g,held,point) {
   length('--grip',(100*hand.x).toFixed(2)+'%');
   length('--depth',(100*hand.y).toFixed(2)+'%');
 }
+
+// A button hint points in from a free edge. Bounds include the palm,
+// stroke and the full six-pixel pulse. Text can wrap on either phone.
+export function freeEdge(box,w,h,labels) {
+  for(const size of [33,23])for(const f of [.5,.25,.75,.12,.88]){
+    const x=box.left+box.width*f,y=box.top+box.height*f;
+    for(const [a,b,dx,dy,angle] of [
+      [x,box.top,0,-1,Math.PI],[x,box.top+box.height,0,1,0],
+      [box.left,y,-1,0,Math.PI/2],[box.left+box.width,y,1,0,-Math.PI/2]
+    ]){
+      const depth=size*1.42+18,side=size+1;
+      const left=a+(dx?Math.min(dx*depth,0):-side),right=a+(dx?Math.max(dx*depth,0):side);
+      const top=b+(dy?Math.min(dy*depth,0):-side),bottom=b+(dy?Math.max(dy*depth,0):side);
+      if(left<0 || right>w || top<0 || bottom>h)continue;
+      if(!labels.some(r=>r.left<right && r.right>left && r.top<bottom && r.bottom>top))
+        return {a,b,dx,dy,angle,size};
+    }
+  }
+}
+export function labelBoxes() {
+  if(!document.createTreeWalker || !document.createRange)return [];
+  const labels=[],range=document.createRange(),walker=document.createTreeWalker(document.body,4);
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+    if(!node.textContent.trim() || node.parentElement.closest('[hidden],dialog:not([open])'))continue;
+    range.selectNodeContents(node);
+    for(const r of range.getClientRects())if(r.width && r.height)labels.push(r);
+  }
+  return labels;
+}

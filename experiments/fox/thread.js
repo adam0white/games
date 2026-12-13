@@ -103,7 +103,7 @@ export function makeThread(get, roster, toggle, playJob) {
   set(get('resume'), W.close);
   function explore() {
     get('threadButton').blur();
-    if (get('theatre')?.inert || get('progress').hidden || known<2) return;
+    if (get('theatre')?.inert || get('progress').hidden || !links.length) return;
     if (!inspection.hidden) return toggle(false);
     toggle(true);
     inspect();
@@ -156,7 +156,7 @@ export function makeThread(get, roster, toggle, playJob) {
         line.dataset.from = edge.source;
         const to = W.stageNames[edge.target - 1];
         line.append(item('b', row.name), item('span', edge.label), item('b', to));
-        line.setAttribute('aria-label', W.caption([W.endpoints(row.name, to), edge.label, measure(edge)]));
+        line.setAttribute('aria-label', W.caption([W.endpoints(row.name, to), edge.label]));
         line.addEventListener('click', () => {
           focus = edge.origin;
           link = edge;
@@ -203,7 +203,7 @@ export function makeThread(get, roster, toggle, playJob) {
     get('source').hidden = get('value').hidden = get('from').hidden = !link;
     if (!link) { clip = null; return; }
     const { job, take } = tapes.get(link.origin);
-    set(get('value'), measure(link));
+    set(get('value'), W.linkDetail(sourceKey(link),link.value,W.helpers[link.target-1]));
     set(get('from'), W.sourceLine(W.stageNames[link.origin - 1], link.id, link.from.tick, W.stageNames[link.target - 1]));
     if (clip?.link !== link) {
       mark('excerpt');
@@ -280,7 +280,7 @@ export function makeThread(get, roster, toggle, playJob) {
         rail.replaceChildren(...cards.slice(0,extent).map(c => c.button),wires);
       }
     }
-    const connected = rows.filter(row=>!row.curtain).length >= 2;
+    const connected = links.length>0;
     get('threadButton').hidden = !connected || !!state.bare;
     const visible = !state.bare && connected && ((!state.small && (state.home || score || title)) || !inspection.hidden);
     get('goal').hidden = !!state.small || get('counter').dataset.learning==='yes';
@@ -313,7 +313,7 @@ export function makeThread(get, roster, toggle, playJob) {
     }
     set(get('goal'), next.line);
     fill(get('goal'), next.fraction);
-    set(get('threadButton'), W.thread + '\n' + W.stageButton(active, W.stageNames[active - 1]));
+    set(get('threadButton'), W.thread);
     get('threadButton').setAttribute('aria-expanded', String(!inspection.hidden));
     // The play screen needs only the header. Rebuild the rail on entry.
     if (!visible && !refresh && !state.newScreen && old === active) return;
@@ -411,7 +411,7 @@ export function makeThread(get, roster, toggle, playJob) {
     end('thumbs');
   }
   return {
-    explore, update, pulse, draw, center,
+    explore, update, pulse, draw, center, connected:()=>links.length>0,
     advance() { at++; draw(); },
     close() { clip = null; lines = []; inspection.hidden = true; choose(rows.find(row => row.current)?.job ?? selected); },
     read(n) { return links.find(l=>l.origin===n); },

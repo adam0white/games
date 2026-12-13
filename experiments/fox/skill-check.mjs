@@ -7,9 +7,9 @@ const fresh=()=>({...create(12),kitchen:true});
 const pay=(s,n)=>tellingQuote(s,{lesson:true,quality:n/100}).bonus;
 function skill(quote){
   const s=fresh(), problems=[];
-  for (const [a,b,k] of [[90,40,3],[90,15,6]]) {
+  for (const [a,b,k] of [[90,40,5/3],[90,15,5/2],[90,6,5]]) {
     const ratio=quote(s,a)/quote(s,b);
-    if(ratio<k)problems.push(a+'/'+b+' = '+ratio.toFixed(3)+' < '+k);
+    if(ratio!==k)problems.push(a+'/'+b+' = '+ratio.toFixed(3)+' < '+k);
   }
   const first=quote(s,40), last=quote({...s,tales:4},40);
   if(first!==last)problems.push('same 40, count 0 vs 4 = '+first+' vs '+last);
@@ -21,9 +21,11 @@ for(let listeners=2;listeners<=12;listeners++)for(const level of [0,1,3,12]){
   const s={...fresh(),listeners,gear:{wicks:level,cloth:level,seats:level}};
   assert.equal(pay(s,0),0);
   assert.ok(pay(s,1)>0);
-  assert.ok(pay(s,90)>=3*pay(s,40) && pay(s,90)>=6*pay(s,15));
+  assert.ok(pay(s,90)*3===5*pay(s,40) && pay(s,90)*2===5*pay(s,15));
   for(let n=1;n<=100;n++){
     const cash=pay(s,n);
+    const rank=n<12?1:n<40?2:n<65?3:n<80?4:5;
+    assert.equal(cash,rank*listeners*(2+level*3));
     assert.ok(Number.isInteger(cash) && cash>=pay(s,n-1));
     const other={...s,tales:5,liveShows:8};
     assert.equal(pay(other,n),cash);

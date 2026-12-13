@@ -138,7 +138,7 @@ export function pressMoon(c,p,r,reduced,h) {
   c.strokeStyle='#fff9dd'; c.globalAlpha=.4+.6*glow; c.lineWidth=2+3*glow; c.stroke();
   c.restore();
   const y=h*.81+r*(.12+.9*(1-reach)**2+.21*tap);
-  handMark(c,p.mx+.12*r,y,Math.max(32,r*1.24),reduced?.8:Math.min(.88,cycle*7,(1-cycle)*6));
+  handMark(c,p.mx+.12*r,y,Math.max(32,r*1.24),reduced?.8:Math.max(.48,Math.min(.88,cycle*7,(1-cycle)*6)));
 }
 
 export function kitchenMarks(c,g,p,w,h,r,reduced) {

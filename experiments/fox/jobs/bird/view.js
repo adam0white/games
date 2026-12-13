@@ -393,7 +393,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
     const x=X(peck?g.moon:g.lead), y=peck?g.height*h:rail;
     const cue=peck && peckPhase(g.f,g.t)==='lift' ? W.lift :
       g.wait==='catch'?W.catch:g.wait==='backPull'?W.backPull:'';
-    if(cue || g.stalled>=180){
+    if(!g.focus && (cue || g.stalled>=180)){
       const hint=g.stalled>=180;
       const words=g.set.sky?prompt(g):cue || prompt(g);
       const tx=clamp(hint?bx:x,85,w-85);
@@ -414,9 +414,9 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
         line(c,dx,dy,dx+13,dy-2,cream,2);
       }
       c.restore();
-      label(c,d>0?W.gustRight:W.gustLeft,w/2,h*.365,15,ink,w*.5);
+      if(!g.focus)label(c,d>0?W.gustRight:W.gustLeft,w/2,h*.365,15,ink,w*.5);
     }
-    if(!peck && !g.seated && !cue && g.stalled<180){
+    if(!g.focus && !peck && !g.seated && !cue && g.stalled<180){
       const tx=clamp(X(g.lead),34,w-34);
       label(c,W.pumps(g.pumps),tx,rail+Math.max(38,r*1.15),13,ink,68);
     }
@@ -424,7 +424,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   const guideY=h*.815;
   c.fillStyle='#301723eb';
   c.fillRect(w*.02,guideY-mid*.86,w*.96,mid*1.72);
-  if (correction) {
+  if (correction && !g.focus) {
     c.fillStyle = ink;
     c.fillRect(w * 0.04, guideY+mid, w * 0.92, mid*1.65);
     label(c, correction, w * 0.5, guideY+mid*1.8, mid, cream, w * 0.88);
