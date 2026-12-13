@@ -102,7 +102,7 @@ async function wide(){
 async function play(profile,expected,totals,words){
   let paint=[],resume;
   watch((get,labels)=>paint=labels);
-  const p=await page(profile.w,profile.h), {get}=p;
+  const p=await page(profile.w,profile.h,new Map([['fox:set:buying','previewFirst']])), {get}=p;
   const random=mulberry32(12^139);
   const card=()=>tree(get,'card')[0].label;
   p.click('begin');p.frame();p.frames(480);

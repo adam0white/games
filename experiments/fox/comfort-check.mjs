@@ -264,8 +264,11 @@ function playPassage(p, requireQuote) {
   const q = await load(p.store);
   through(q); q.click('begin'); through(q);
   assert.deepEqual(q.state().scene.path, frozen.path);
-  for (const kind of ['contextmenu','selectstart','dragstart','dblclick'])
+  for (const kind of ['contextmenu','selectstart','dragstart','dblclick']){
     assert.equal(q.get('stage').dispatchEvent(new Event(kind,{cancelable:true})), false);
+    for(const clientX of [0,23,319])assert.equal(q.get('stage').dispatchEvent(
+      Object.assign(new Event(kind,{cancelable:true}),{clientX})),true);
+  }
   const hit = await load();
   through(hit); hit.click('begin'); through(hit);
   hit.click('retake');

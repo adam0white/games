@@ -175,7 +175,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.25.0');
+    assert.equal(bulk.version, '0.26.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -666,6 +666,8 @@ await import('./opening-check.mjs');
 await import('./revision-check.mjs');
 await import('./touch-check.mjs');
 await import('./response-check.mjs');
+await import('./navigation-check.mjs');
+await (await import('./newcomer.mjs')).tapBudget();
 await import('./audit-check.mjs');
 await import('./unlock-check.mjs');
 await import('./round-check.mjs');

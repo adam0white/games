@@ -14,6 +14,7 @@
       <div id="wallet" hidden></div>
       <output id="discovery" hidden></output>
       <div id="stage" tabindex="0"></div>
+      <canvas id="neighbour" aria-hidden="true" hidden></canvas>
       <button id="showFlight" hidden></button>
       <button id="exitScene" hidden></button>
       <button id="replaySpeed" hidden></button>
@@ -91,6 +92,14 @@
         <output id="lessonGain"></output><p id="learned"></p><button id="finishBit" class="primary"></button>
       </section>
       <section id="house" hidden>
+        <nav id="travel" hidden>
+          <div id="marks"></div>
+          <div id="crossing">
+            <button id="previous"></button>
+            <div id="location" aria-live="polite"><strong id="here"></strong><span id="bridge"></span></div>
+            <button id="following"></button>
+          </div>
+        </nav>
         <div id="ledger" hidden></div><button id="climb" hidden></button>
         <div id="landing">
           <button id="landmark"><canvas id="placeArt"></canvas><span id="badge"></span></button>
@@ -147,6 +156,7 @@
           <div id="curtains" hidden></div>
           <div id="story" role="status" hidden></div>
           <div id="backstage" hidden>
+            <div id="directory" hidden></div>
             <div id="partsActions">
               <button id="trick" hidden></button>
               <button id="retake" hidden></button>
@@ -176,11 +186,13 @@
             <b id="ticketPay" class="figure"></b>
             <p id="required" class="figure" hidden></p>
             <p id="deal" hidden></p><canvas id="trade" width="640" height="360" role="img"></canvas>
-            <p id="rehearsalHelp" hidden></p><p id="rates"></p>
-            <p id="laterShow" hidden></p>
             <div id="venues" hidden>
               <button id="loft"></button><button id="square"></button>
             </div>
+          </div>
+          <div id="roomExtras" hidden>
+            <p id="rehearsalHelp" hidden></p><p id="rates"></p>
+            <p id="laterShow" hidden></p>
             <div id="orders" hidden>
               <button id="planOrder" role="switch"></button>
               <select id="threshold"></select>

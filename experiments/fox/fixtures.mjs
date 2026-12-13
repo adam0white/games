@@ -7,9 +7,9 @@ import {wind,windowAt} from './jobs/moon/lesson.js';
 import {create} from './jobs/moon/rules.js';
 
 export const oldSave=()=>JSON.parse(gunzipSync(readFileSync(new URL('page-040.json.gz',import.meta.url))));
-export async function freshHouse(onResult=()=>{}) {
+export async function freshHouse(onResult=()=>{},prefs=new Map()) {
   // Make the checkpoint by playing the opening. No unlocks or direct grants.
-  const p=await page(414,725);
+  const p=await page(414,725,prefs);
   p.click('begin');through(p);
   for(let n=1;n<=6 && p.get('house').hidden;n++){
     const set=create({mode:'take',set:p.state().run.set,seed:12}).view().set;
@@ -40,7 +40,7 @@ import {act,step,view,invitations} from './sim.js';
 export async function reviewSaves(onResult=()=>{}){
   const saves={};
   let p=await freshHouse();
-  p.click('wicks');p.click('lightWick');through(p);
+  p.click('wicks');if(!p.get('pocket').hidden)p.click('lightWick');through(p);
   let data=p.state(), s=data.run.company;
   function fund(target) {
     const quote=()=>target==='open'?view(s).jobs[data.run.job-1].rehearsal.forecast:view(s).forecasts[target];

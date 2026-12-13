@@ -119,7 +119,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   tour.frames(630);
   assert.equal(text(tour,'climb'),'Bite Show: 0 of 1 · then the School opens');
   const b=await load(bite);
-  press(b,'troupe');press(b,'bite');
+  press(b,'troupe');press(b,'bite');press(b,'troupe');
   assert.match(text(b,'perform'),/^Practice/);
   press(b,'perform');
   assert.equal(b.state().run.mode,'take');
@@ -169,7 +169,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   const challenge=save('bird-tour-ready');
   challenge.run.roles[2].best.trick=99;
   const attempt=await load(challenge);
-  press(attempt,'troupe');press(attempt,'bird');
+  press(attempt,'troupe');press(attempt,'bird');press(attempt,'troupe');
   assert.match(text(attempt,'trick'),/Beat 99 for stars/);
   press(attempt,'trick');finish(attempt,roster.get(2).bots.sloppy);
   const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
@@ -190,7 +190,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   const all=p.state();
   for(const [i,part] of list.entries()){
     const t=await load(all);
-    press(t,'troupe');press(t,part);
+    press(t,'troupe');press(t,part);press(t,'troupe');
     const show=text(t,'perform'),practice=text(t,'retake');
     assert.ok(show.startsWith('Show the '+W.stageNames[i]+' · about '),show);
     assert.ok(label(t,part).endsWith(W.actionPay(show.split(' ').at(-1))),label(t,part));

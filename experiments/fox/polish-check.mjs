@@ -8,7 +8,7 @@ import {radius} from './jobs/moon/theatre.js';
 import {wind} from './jobs/moon/lesson.js';
 
 const w=414,h=725,r=radius(w,h);
-let p=await page(w,h);
+let p=await page(w,h,new Map([['fox:set:buying','previewFirst']]));
 p.click('begin');
 assert.equal(p.get('line').textContent,W.nanRule);
 p.frames(480);

@@ -44,6 +44,22 @@ export function schedule(){
     if(result || house){
       const load=rendered(get,labels,page);
       const peak=row[result?'result':'theatre']??={words:0,elements:0};
+      // Keep the launch budget for the theatre. Count every new navigation
+      // control and prop status separately, as well as in the combined peak.
+      if(house){
+        const marks=get('marks').children;
+        const items=[...marks,get('previous'),get('following'),get('here'),get('bridge'),
+          ...['wicks','cloth','seats'].filter(k=>!get(k).hidden).map(k=>get(k).tileNote)]
+          .filter(el=>el && !el.hidden && (el.textContent||el.tag==='button'));
+        const additions={elements:items.length,words:items.reduce((n,el)=>
+          n+(el.textContent.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length??0),0)};
+        const total=row.all??={words:0,elements:0};
+        for(const key of ['words','elements']){
+          total[key]=Math.max(total[key],load[key]);
+          load[key]-=additions[key];
+        }
+        assert.ok(marks.length<=12 && additions.elements<=19 && additions.words<=20);
+      }
       for(const key of ['words','elements'])peak[key]=Math.max(peak[key],load[key]);
       if(!seen.has('teach Nell') && !text('teachHint') && text('joined')!==W.meetNell)
         assert.doesNotMatch(load.text,/\bNell\b/);
@@ -113,7 +129,7 @@ export function schedule(){
   }
   function verify(){
     const count=p=>p?p.words+'/'+p.elements:'—';
-    console.table(rows.map(({minute,lessons,terms,aims,guests,result,theatre})=>({minute,lessons:lessons.join(', '),terms:terms.join(', '),aim:[...aims].join('/'),joined:guests.join(', '),result:count(result),theatre:count(theatre)})));
+    console.table(rows.map(({minute,lessons,terms,aims,guests,result,theatre,all})=>({minute,lessons:lessons.join(', '),terms:terms.join(', '),aim:[...aims].join('/'),joined:guests.join(', '),result:count(result),theatre:count(theatre),all:count(all)})));
     assert.ok(rows.some(r=>r.theatre?.words && r.theatre.elements));
     assert.ok(rows.some(r=>r.result?.words && r.result.elements));
     assert.deepEqual(rows[0].result,{words:12,elements:6});

@@ -87,8 +87,13 @@ export function budget(){
       labels[id]=key?get(key).textContent:get(id).children[1].textContent;
     }
     names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get('prop'+i).textContent+'\n'+get(slots[i]).textContent;});
-    assert.equal(page.words,Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent)+e.children.filter(c=>!c.hidden).reduce((a,c)=>a+words(c.textContent),0),0),page.parts.join('|'));
-    measure(page.buttons.filter(Boolean),labels,page.words,get('theatre').dataset.era);
+    const strip=get('marks').children;
+    const navWords=words(get('here').textContent)+words(get('bridge').textContent)+strip.reduce((a,b)=>a+words(b.textContent),0);
+    assert.ok(strip.length<=12 && navWords<=16);
+    const notes=names.reduce((a,k)=>a+(!get(k).hidden && get(k).tileNote && !get(k).tileNote.hidden?words(get(k).tileNote.textContent):0),0);
+    assert.ok(notes<=12);
+    assert.equal(page.words,navWords+notes+Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent)+e.children.filter(c=>!c.hidden).reduce((a,c)=>a+words(c.textContent),0),0),page.parts.join('|'));
+    measure(page.buttons.filter(key=>key && !['previous','following'].includes(key)),labels,page.words-navWords-notes,get('theatre').dataset.era);
   }
   const unlocked=['flow','forecast','tourChoice','class','open','pupils','wick','cloth','seats','opening',...list];
   let weeks=0;

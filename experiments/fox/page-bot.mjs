@@ -165,12 +165,12 @@ export async function play(w, h, verbose) {
         log(id);
       }
   }
-  const visible = (id) => !get(id).hidden || !get('curtain').hidden && get('curtains').children.some(el=>el.dataset.ticket===id);
+  const visible = (id) => !get(id).hidden || !get('travel').hidden && get('marks').children.some(b=>b.dataset.stop===id) || !get('curtain').hidden && get('curtains').children.some(el=>el.dataset.ticket===id);
   const ready = (id) => visible(id) && get(id).dataset.ready === 'yes';
   const tap = (id) => {
     log(id, get(id).textContent);
     click(id);
-    if (['wicks','cloth','seats'].includes(id)) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
+    if (['wicks','cloth','seats'].includes(id) && !get('pocket').hidden) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
     if(visible('shutShop')) click('shutShop');
   };
   function manage() {

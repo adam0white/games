@@ -64,7 +64,7 @@ const uses={
     "markCoin($(headline),q?prize[selected]:f.ready&&selected!=='open'?0:null)",
     "paintSign(art,id)","markCoin(pay,0)","markCoin(value,coinFor(state.text))",
     "paintSign(button.children[0],id)","paintSign(icon,target==='pupils'?'school':target)",
-    "paintSign($('strand'),'parts')","paintSign(canvas,icon)",
+    "paintSign($('strand'),'parts')","paintSign(canvas,icon)","paintSign(icon,item.id)","paintSign(sign,item.id)",
     "markCoin($(['wickPrice','clothPrice','seatPrice'][i]),0)","paintSign(icon,key)",
     "paintSign($('rollArt'),'tellings')","paintSign($('propArt'),tray)",
     "markCoin($(id),card&&!shopping?item:0)","markCoin($(id),0)"

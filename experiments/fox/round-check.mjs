@@ -267,7 +267,7 @@ for(let n=1;n<=2;n++) {
     theatre.click('troupe');theatre.frame();
     const visible=theatre.get('milestones').textContent;
     assert.ok(theatre.get('milestones').hidden && !visible.includes('◐'));
-    assert.equal(theatre.get('roomName').textContent,W.company);
+    assert.equal(theatre.get('roomName').textContent,W.locations);
     assert.equal(theatre.get('moon').children[1].textContent,W.stageNames[0]);
     theatre.click('dismiss');theatre.frame();
   }

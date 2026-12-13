@@ -31,12 +31,18 @@ for(const row of p.get('choices').children){
   if(row.dataset.setting==='look')assert.equal(buttons.length,3);
 }
 p.click('advanced');
-assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),['handed','haptics','narration','explanations','buying']);
-const explanations=p.get('choices').children.at(-2);
+assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),['handed','haptics','narration','explanations','buying','layout']);
+const setting=id=>p.get('choices').children.find(row=>row.dataset.setting===id);
+assert.equal(setting('layout').children[2].getAttribute('aria-pressed'),'true');
+setting('layout').children[3].click();
+assert.equal(p.store.get('fox:set:layout'),'classic');
+setting('layout').children[2].click();
+assert.equal(p.store.get('fox:set:layout'),'rooms');
+const explanations=setting('explanations');
 assert.equal(explanations.children[2].getAttribute('aria-pressed'),'true');
 explanations.children[3].click();
 assert.equal(p.store.get('fox:set:explanations'),'fullCards');
-p.get('choices').children.at(-2).children[2].click();
+setting('explanations').children[2].click();
 p.click('history');
 assert.deepEqual(p.get('bookPages').children.map(el=>el.dataset.page),['moon']);
 assert.equal(p.get('options').textContent,W.album);

@@ -55,6 +55,8 @@ function checkAction(id,label,el) {
     if(label===W.repeatTrick)return name('repeat trick',label);
     if(id==='retake')return name('Practice',label);
   }
+  if(id.startsWith('mark'))return name(id,label.split(' · ')[0]);
+  if(id==='close' && label===W.goHome)return name('return from room',label);
   if(['dismiss','close','shutShop'].includes(id))return name('close',label);
   if(id==='go' && /^Let .+ watch this one$/.test(label))return name('teach pupil',label.replace(/^Let .+ watch/,'Let helper watch'));
   if(id==='go' && label.startsWith('Show '))return name('teach',label.split(' ')[0]);
@@ -75,7 +77,7 @@ function checkAction(id,label,el) {
   if(id.startsWith('max'))return name(el.disabled?'need two':'buy many',label.replace(/#(?:K|M|B|T)/g,'#'));
   if(Object.hasOwn(W.rig,id))return name(id,label.split(' Best ')[0].split(' First try')[0].replace(/ #$/,''));
   if(id==='auto')return name('buyer '+label.split(' · ')[0],label.split(' · ')[0]);
-  if(['wicks','cloth','seats'].includes(id))return name(id,label.replace(/ · #$/,''));
+  if(['wicks','cloth','seats'].includes(id))return name(id,label.replace(/^✓ /,'').replace(/(?: ·)? #$/,''));
   if(id==='tryPart')return name('try',label.replace(/the .+$/,'the part'));
   if(id==='bank')return name('bank',label.split(' ')[0]);
   if(id==='connection'||id==='banner'||id==='nell'||id.startsWith('currency') || id.startsWith('ticket'))return name(id+' '+label,label);

@@ -1,3 +1,102 @@
+# The Fox Ate the Moon · 0.26.0 · 2026-12-13
+
+Adam judges the feel and whether the connections between parts make sense. The coordinator owns Git, the catalogue, browsers, CI and deployment. GPT-6 made all changes in this folder. Three GPT-6 readers traced the controls, purchases and clipping independently. No person has played this revision in the builder session. The reference is 0.25.0 at `cd51e48345aafcf96c77e1be96ddd9138284fa34`.
+
+### What the Curtain held
+
+All four actions keep recorded tellings. These are the existing manual rules in `sim.js` under `reset`. The changes to that file cover the version and save migration only. Difficulty, show length, purchases, pay, away progress and unlock thresholds are unchanged.
+
+| Action | Clears | Result | Rooms location |
+| --- | --- | --- | --- |
+| Bow | Echoes and ordinary prop levels | Applause | Stage beside the audience, also the ready goal |
+| Tour | Bow losses and applause | Bookings and a choice of venue | After Bird |
+| School | Tour losses and bookings | Helpers trained on the selected part | After Bite |
+| Opening night | Shared echoes and this part's rehearsal points | Record for this part | After Lamp |
+
+### Decisions in build order
+
+1. I kept the single Curtain while building part navigation. Each signed part uses the same stage, helper, props, goal and action positions. A first-time player sees Nell and the three stage props. Parts and Tellings appear after a Show or a deliberate visit to Nell. Showing them immediately introduced four new lessons in the same minute for the fast player. Practice remains secondary. A first invitation makes Learn the primary until the player chooses another part. The hand points at the primary except for the one-time swipe demonstration, which crosses the stage. An unsigned part previews its sign and has a Learn button. `run.previewPart` preserves it separately so the last valid recorded job survives reload. Choosing a signed part also clears that preview. Starting a take clears any remaining first-placement prompt. The hand and keyboard use the same primary choice.
+2. I chose one level per press for new games. The kit stores that default on first visit. Runs already present without a buying preference retain Preview first. An explicit choice wins in either direction. The one-time buying hint reflects the active option. The owner's Hard windows and Preview first settings survive. Hold a prop for 480 ms or use the inspection buttons in Parts. Close a sheet with its button, a tap outside or a downward drag of over 60 px from the top. Native vertical scrolling wins in scrolled content. A flat price meter, a raised price, and a check with a before/after value distinguish saving, affordable and just bought. Levels have no permanent maximum. The change uses the same Show quote on both sides, with helper income when the rounded Show pay matches. An active buyer shows its name, next level and saving progress. I kept placement. It adds 28% of the base prop power or helper rehearsal points per helper. The destination shows its current and proposed multiplier. The change in total pay depends on the target.
+3. I split Tour, School and Opening night into full-height screens. The fixed strip and the reset screen's meter stay visible. The decision includes the verdict, reward, things kept and lost, rate graph and both venue choices when applicable. On short phones additional recovery notes and standing orders can scroll below the decision. The return action goes back to the part. Leaving by swipe does not count as declining an offer. A selected part determines School and Opening night. For both venues I run the real Tour action on separate copies and price the same sampled Show immediately afterward. Tapping a card saves the pending venue in `run.tourVenue`. Only confirmation changes the company. The kit setting under advanced settings defaults to Rooms. Classic retains the single Curtain. Both the lab start snapshot and setting changes include layout. Navigation events hold only the method and part number or room ID.
+
+The full row is Moon, Bird, Tour, Bite, School, Lamp, Opening night, Call, Street, Answer, Towns, Night. Moon to Night takes **11 swipes in Rooms or 8 in Classic**. Tap a mark for a direct jump. Parts opens **Where things are**. Marks wrap after six at 320 px. Marks and arrows are at least 44 px. Dim marks give the condition on tap. Part meters track Bow, reset meters track their own action. When the comparison bot installs only Moon, the earned reset marks follow Moon. This preserves its single-part test without changing the full row. The current name and connection occupy the strip. The measured values come from `thread.js` and the currently assigned takes. Lamp feeds Street. Call gets its timing from earlier parts including Bite. No Lamp-to-Call link exists.
+
+I reserve 24 px on each edge, ignore non-primary pointers and choose the axis after 10 px. A horizontal drag must exceed vertical travel by a factor of 1.45. Half-width commits, or flick at least 32 px at 0.55 px/ms over the final 110 ms. The films move while labels and buttons stay fixed. Reduced motion uses opacity. The wallet keeps its own horizontal scroll. Only the theatre and the three full screens accept navigation. Sheets, lessons, takes, zoom, pause and the story map exclude it. `fox:run:v1` stays in use. No paid assets, external service or free text were added.
+
+### Evidence and remaining work
+
+`navigation-check.mjs` exercises both sides of thresholds, an edge start, vertical rejection, gestures in sheets and takes, keys, marks, arrows, both motions, reload, held inspection, outside tap, pull-down, buying migration, all twelve stops, the two venues and all four manual resets. At each of the five requested sizes it checks the assigned grid and state, not glyphs or pixels. The test checks that the old ticket is hidden before each receipt, including when a lesson immediately follows. `schedule.mjs` reports combined load and checks the original theatre separately from the new strip and tile notes. `house-budget.mjs` limits those additions separately too. `newcomer.mjs` counts actual button dispatches, including implicit navigation and sheet exits, in the 30-minute phone run. The denominator excludes movements and simulated take frames.
+
+I gave notices a reserved row between the places and the action buttons. On a full reset screen the strip itself carries temporary explanations. I placed the balance icon beside its explanation and allowed two lines for the purchase effect. I bounded the card footer and compacted the watchman receipt at 320. `shots.mjs` collects the original and current first theatre, wallet explanations, Tour comparison, receipts and held drags. `layout.js` checks notice intersections, touch targets, strip position, the two moving films' shared edge, reset sheets behind receipts and the complete decision above the fold. The 0.25 browser flags are pending until the coordinator gets zero flags in real browser runs. The extra room and balance controls need actual Firefox Android testing, including a back gesture from each edge. Synthetic tests cannot establish how the game feels or sounds.
+
+### Builder results
+
+Node 26.12.0 passed all 26 rule checks and the contract, page, sound-command and career regressions. Both 120-minute walks passed. The 30-minute 414 × 725 run counted 4 Close taps in 117 taps (3.4%). The earlier build with only steps 1 and 2 counted 4 in 121 (3.3%). The tap count includes Back, cancel, dismiss, shop, receipt and book exits. The independent pace check verified 335 purchase contexts. Navigation tests also read the assigned boxes and slide transforms while the pointer is down. They check the film seam and reject intersections among the strip, props, notice row, goal, places and bottom commands. This uses the sizes sent to CSS. The browser must still measure the rendered text.
+
+A Moon-only comparison failed to reach School because its earned Tour had no Bird to follow. I reproduced that run, attached earned reset marks after the last available part in a reduced roster and reran both rosters at 414 × 725. School and Opening night now occur at 16:16 and 18:03 with Moon alone and 17:08 and 18:35 with the full company. The test still requires both in 30 minutes. The buyer check reads Light 11 and Nell saves 62% on the same tile before she can pay. The placement check sees Bird change from 100% to 128% and Light from 128% to 156% before assigning anyone.
+
+The full `node experiments/fox/bots.mjs` rerun exited 0. Each low-effort bot failed all three tellings and all three openings, then banked zero in both window settings. The three full-company walks reached Opening night at 18:35 on 414 × 725, 18:36 on 1222 × 883 and 18:35 on 390 × 844. The two Moon-only walks reached it at 18:03. All six schedules passed in both comparisons. The historical miss in the newcomer table belongs to 0.2.1.
+
+### Files for this revision
+
+| File | Purpose |
+| --- | --- |
+| `index.html` | Strip, second film, overview, receipt and reset elements |
+| `style.css` | Theatre, marks, prices, sheets and short-screen rules |
+| `main.js` | Navigation, persistence, gestures, shopping, helper previews, settings and reset actions |
+| `navigation.js` | Part and reset order, gates, pointer classification and animation |
+| `auditorium.js` | Reserve the strip, stage, prop, hint and action rows |
+| `floor.js` | Send their bounds to CSS |
+| `house.js` | Place the stage below the current name and goal |
+| `sim.js` | Version and previous-save support |
+| `text.js` | English controls, links, purchase notes and estimates |
+| `layout.js` | Check real hit areas, visible text, separation and film geometry |
+| `shots.mjs` | Baseline, current theatre, hints, comparison, receipt, take and held-swipe matrix |
+| `harness.mjs` | Follow each layout’s commands and count actual taps |
+| `fixtures.mjs` | Create checkpoints under either purchase preference |
+| `newcomer.mjs` | Count exits on the 30-minute walk |
+| `page-bot.mjs` | Use visible marks and respect the purchase preference |
+| `bots.mjs` | Run the tap budget with the scripted players |
+| `check.mjs` | Include navigation and tap regressions |
+| `navigation-check.mjs` | Test the row, previews, gesture thresholds, assigned boxes, purchases and reset receipts |
+| `house-budget.mjs` | Bound navigation and prop text separately from the original controls |
+| `schedule.mjs` | Measure combined and separate loads |
+| `audit.mjs` | Read mark names and IDs |
+| `labels.json` | Record observed player text |
+| `audit-check.mjs` | Recognise navigation and purchase actions |
+| `comfort-check.mjs` | Exercise edge inputs |
+| `glossary-check.mjs` | Check new signs |
+| `career-check.mjs`, `host-check.mjs`, `light-check.mjs`, `thread-check.mjs` | Check migrated and displayed versions |
+| `opening-check.mjs`, `polish-check.mjs` | Exercise Preview first explicitly |
+| `legibility-check.mjs`, `revision-check.mjs` | Retain previous Classic and preview checks after direct jumps |
+| `owner-check.mjs`, `unlock-check.mjs` | Check settings and stored layout choice |
+| `response-check.mjs`, `round-check.mjs`, `verdict-check.mjs` | Enter the overview again after a jump |
+| `sheets-check.mjs` | Verify venue estimates and distinguish equal amounts for different destinations |
+| `NOTES.md` | Record scope, decisions, tests and capture commands |
+
+### Coordinator commands
+
+Run from the repo root with the pinned Node version. Set `PLAYWRIGHT` to the installed Playwright package.json. Use a disposable evidence directory outside the public tree for the baseline and output. The old and current pages must be served from the same local origin. Only the first run needs the baseline.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/navigation-check.mjs
+EVIDENCE=$(mktemp -d)
+git archive cd51e48345aafcf96c77e1be96ddd9138284fa34 experiments/fox experiments/kit | tar -x -C "$EVIDENCE"
+mv "$EVIDENCE/experiments/fox" "$EVIDENCE/experiments/fox-before"
+ln -s "$PWD/experiments/fox" "$EVIDENCE/experiments/fox"
+python3 -m http.server 4173 --bind 127.0.0.1 --directory "$EVIDENCE/experiments" &
+SERVER=$!
+BASE=http://127.0.0.1:4173/fox/
+FOX_BEFORE_DIR="$EVIDENCE/experiments/fox-before" FOX_BEFORE_URL=/fox-before/ PLAYWRIGHT="$PLAYWRIGHT" node experiments/fox/shots.mjs "$BASE" "$EVIDENCE/chromium"
+FOX_BROWSER=firefox PLAYWRIGHT="$PLAYWRIGHT" node experiments/fox/shots.mjs "$BASE" "$EVIDENCE/firefox"
+kill "$SERVER"
+```
+
+Read each `buttons.json`. Compare `before-theatre-320.png` and `before-theatre-414.png` with `fresh-theatre-320.png` and `fresh-theatre.png`. Inspect both `mid-swipe` images and the reset receipts. Preserve evidence for review and remove the disposable server tree afterward. The coordinator also owns the repository phone checks and release verification.
+
 # The Fox Ate the Moon · 0.25.0 · 2026-12-13
 
 Adam judges play. The coordinator owns Git, the catalogue, browser verification, CI and release. GPT-6 made all edits. Three GPT-6 readers independently traced clipping, input and pay. This round covers the owner's phone observations and the coordinator's 0.24.0 checks. No new story, game, dependency, setting, save key or service. Earlier entries below are historical.
