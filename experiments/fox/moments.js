@@ -10,7 +10,7 @@ import * as cast from './cast/index.js';
 const targets = {
   result:'verdict', offer:'go', counter:'wallet', thread:'threadButton', production:'perform',
   retake:'retake', flow:'wallet', hard:'challenge', wick:'wicks', cloth:'cloth', seats:'seats',
-  forecast:'encore', encore:'quote', factor:'aside', reels:'nell', compare:'archive',
+  forecast:'encore', encore:'quote', factor:'nell', reels:'spools', compare:'spools',
   waiting:'receipt', trick:'trick', stars:'factor', buyer:'auto', auto:'auto', tourChoice:'tour',
   tour:'decide', orders:'encore', order:'story', class:'school', specialty:'quote',
   open:'open', opening:'story', ending:'kind',

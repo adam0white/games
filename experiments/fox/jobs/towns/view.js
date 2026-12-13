@@ -382,7 +382,7 @@ function marks(c, p, g, actors) {
       label(c, cue, b.x + b.w / 2, b.y + b.h - 15, fs + 1, b.w - 6, bright ? border : ivory);
     }
   }
-  if (!g.focus) strip(c, p, g, a);
+  strip(c, p, g, a);
   timing(c, p, g, a);
 }
 function audio(sound) {

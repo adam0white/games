@@ -47,14 +47,19 @@ function perform(p, n, mode) {
   const { result, run } = saved(p);
   assert.ok(result?.passed, list[n-1] + ' ' + mode + ' ' + JSON.stringify(result?.parts));
   assert.equal(run.screen, 'result');
-  assert.equal(p.get('scores').children.length, Object.keys(result.parts).length);
+  // A shared grade may span several named parts. Check every label/value pair.
+  const grades=p.get('scores').children.flatMap(({children:[label,value]})=>
+    label.textContent.split(' · ').map(name=>[name,value.textContent]));
+  assert.deepEqual(grades.sort(),Object.entries(result.parts).map(([key,value])=>
+    [W.partName(key),Math.round(value*100)+'%']).sort());
   clean(p);
   return result;
 }
 function place(p, index, id) {
-  if (p.get('bench').hidden) p.click('classroom');
+  if (p.get('bench').hidden) p.click('nell');
   const child = p.get('pupils').children[index];
   assert.ok(child && !child.hidden);
+  if(p.get('house').dataset.room==='company')child.click();
   document.elementFromPoint = () => ({ closest: () => ({id}) });
   p.event('down', 80, child);
   p.event('move', 150, child, 100);
@@ -90,7 +95,7 @@ try {
   assert.equal(p.get('stage').dataset.scene, 'house');
   const ops = trace(p.frame);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.18.0');
+  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.20.0');
   through(p); p.click('begin'); through(p);
   const current = saved(p);
   const migrated=structuredClone(current.run.company);
@@ -110,7 +115,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await begin(current);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.18.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.20.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;
@@ -149,8 +154,7 @@ try {
     assert.deepEqual(restore(s), s);
     p = await begin(data);
     if (n === 5) {
-      p.click('earlier'); through(p);
-      p.click('later'); through(p);
+      assert.ok(p.get('pupils').children.length>=6);
       place(p, 5, 'lamp');
     }
     const id = list[n - 1];

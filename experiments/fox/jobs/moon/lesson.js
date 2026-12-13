@@ -45,7 +45,16 @@ export function script(step, pace = normal, seed = 12, copy = false, repeatAncho
     tolerance: gentle ? 26 : step === 1 ? 23 : 20, late: gentle ? 48 : step === 1 ? 45 : 40 };
 }
 
-export function wind(set, t) {
+// In Nan's room the ring moves. Later the draught moves the paper.
+export function wind(set,t) {
+  if(set.calm)return 0;
+  const x=displacement(set,t);
+  // In the longer draught the paper sways between gusts. Taper to
+  // stillness for the last knock so the release remains independent.
+  if(!set.draught)return x;
+  return x+.43*Math.sin(t*Math.PI/63)*clamp(t/90)*clamp((set.third-t)/90);
+}
+function displacement(set, t) {
   let x = 0;
   for (const g of set.gusts) {
     if (t <= g.at || t >= g.fall) continue;
@@ -346,6 +355,7 @@ export function tick(g, hand = 0) {
 // Positions in the take are relative to the *current* window. The hand
 // travels in stage space, so keeping the same grip never teleports the rod.
 export function windowAt(set, tick) {
+  if (set.calm) return -displacement(set,tick);
   if (!set.route) return 0;
   let from = 0;
   for (const g of set.gusts) {

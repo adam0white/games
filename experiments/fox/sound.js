@@ -22,7 +22,14 @@ export function makeSound(enabled, tick = () => {}) {
     } catch { /* The OS controls audio focus where no session is exposed. */ }
   } });
   const cache = new Map(), playing = new Set();
-  let ac, bus, scheduled;
+  let ac, bus, scheduled, recording;
+  async function loadApplause() {
+    try {
+      const response = await fetch(new URL('./audio/applause.mp3', import.meta.url));
+      if (!response.ok) return null;
+      return await ac.decodeAudioData(await response.arrayBuffer());
+    } catch { return null; }
+  }
 
   function remove(voice) {
     playing.delete(voice);
@@ -56,12 +63,14 @@ export function makeSound(enabled, tick = () => {}) {
     playing.add(voice);
     source.onended = () => remove(voice);
     source.start(at);
+    return voice;
   }
   function start() {
     if (!enabled() || document.hidden) return;
     audio.release();
     ac = audio.unlock();
     if (!ac || bus) return;
+    recording ??= loadApplause();
     bus = ac.createGain();
     bus.gain.setValueAtTime?.(0, ac.currentTime);
     bus.gain.linearRampToValueAtTime?.(1, ac.currentTime + .012);
@@ -191,8 +200,25 @@ export function makeSound(enabled, tick = () => {}) {
       cue('voice'+n%3, .46, .085, [[hz,.46,.73,28,'sine',4],
         [2*hz,.38,.51,56],[3*hz,.38,.28,84],[5*hz,.36,.12,140]], ac.currentTime+.14);
     },
-    applaud() {
-      if (!bus || !enabled()) return;
+    async applaud(bow = false) {
+      if (!bus || !enabled() || document.hidden) return;
+      const output = bus;
+      const buffer = await recording;
+      // A pending download must never play through a later session.
+      if (!bus || output !== bus || !enabled() || document.hidden) return;
+      if (buffer) {
+        const at = ac.currentTime, source = ac.createBufferSource();
+        source.buffer = buffer;
+        const length = bow ? buffer.duration : Math.min(2.5, buffer.duration);
+        const voice = add(source, bow ? .32 : .19, length, at, 'crowd');
+        if (voice && !bow) {
+          const volume = voice.gain.gain;
+          volume.setValueAtTime(volume.value, at + length * .72);
+          volume.linearRampToValueAtTime(0, at + length);
+          source.stop(at + length);
+        }
+        return;
+      }
       for (let i=0;i<26;i++) {
         const hz=650+175*(i%4);
         cue('clap'+i%4,.12,.042,[[hz,.12,1,0,'noise',4],[2*hz,.067,.58,11,'noise']],

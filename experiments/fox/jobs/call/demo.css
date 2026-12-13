@@ -151,3 +151,6 @@ body:has(#stage[data-play]) .kit-keys {
     padding-inline: 5px;
   }
 }
+@media (pointer:coarse),(max-width:600px) {
+  #stage canvas {height:65%;bottom:auto}
+}

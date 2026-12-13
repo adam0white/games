@@ -13,7 +13,7 @@ for (const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
 const words = text => String(text).match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)?.length ?? 0;
 export function readPage(get,labels,visitor) {
   const parts=[], spoken=[], buttons=[];
-  const extras={trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0};
+  const extras={trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0,goal:0,join:0,formula:0};
   let trade=0;
   function read(el,tag,id) {
     if (el.hidden) return;
@@ -35,7 +35,10 @@ export function readPage(get,labels,visitor) {
       else if(!id && [...get('wallet').children].includes(el)) {extras.trade+=words(label);trade++;}
       else if(['threadButton','saved','counter','meter','nextProp','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
         extras.trade+=words(label); trade++;
-      } else if(id==='kind'||id==='change'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
+      } else if(id==='resultGoal')extras.goal+=words(label);
+      else if(id==='joined')extras.join+=words(label);
+      else if(id==='payout' && label.includes(' × '))extras.formula+=words(label);
+      else if(id==='kind'||id==='change'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
       else if(id==='receipt' || id==='payout' && label.startsWith('◎')) extras.receipt+=words(label);
       else if(id==='nextAction'||id==='payout')extras.reason+=words(label);
     }

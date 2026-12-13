@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {page as reload,watch} from './harness.mjs';
 import {key} from './storage.js';
 import {observeLoad,readPage} from './attention.mjs';
+import {schedule} from './schedule.mjs';
 import {budget} from './house-budget.mjs';
 import {newcomer,strong} from './newcomer.mjs';
 import {cards,motions} from './unlock.js';
@@ -14,7 +15,7 @@ const guards = [
   ['wick',/\bwicks\b|buy the light/i], ['cloth',/\bCloth\b|Screen · [0-9]/], ['seats',/\bseats\b/i],
   ['reels',/\breels?\b/i], ['compare',/compare takes/i], ['waiting',/waiting alone/i],
   ['counter',/\becho(?:es)?\b/i], ['thread',/\bthread\b/i],
-  ['flow',/×|\/s\b|per second|\d[kK]\b/],
+  ['flow',/×|\/(?:s|min)\b|per second|\d[kK]\b/],
   ['production',/\b(production|bank)\b|play the windows/i], ['forecast',/\b(encore|applause)\b|take a bow/i],
   ['hard',/hard windows|faster rings/i], ['auto',/pause (?:wicks|lights?)|resume (?:wicks|lights?)/i], ['buyer',/auto (?:wicks|lights?)/i],
   ['trick',/\btricks?\b/i], ['stars',/\bstars?\b|★/i],
@@ -26,24 +27,25 @@ const guards = [
 ];
 function forbidden(page,met,reached) {
   let all=[...page.parts,...page.spoken].join('\n');
-  // The visible lesson equation is required from the first paid take.
+  // The visible lesson equation is required from the second result with a changed factor.
   // Keep all other multipliers and rates locked until flow.
-  all=all.replace(/^◎ \d+ × ☺ \d+ × ◆ \d+ = \d+ echoes$/gm,'echoes');
+  if(met.includes('result'))all=all.replace(/^[▰▱]{5} → \d+ × 2 × \d+ listeners(?: × \d+% props)? = \d+ echoes$/gm,'echoes');
+  if(reached>=2)all=all.replaceAll(W.partGoal[1],'');
   if (met.includes('forecast')) all=all.replaceAll(W.newBird,'');
   if (met.includes('trick')) all=all.replaceAll(W.purpose.trick,'');
   return guards.filter(([key,re])=>(typeof key==='number' ? reached<key : !met.includes(key)) && re.test(all));
 }
 const controls = {begin:'moon', fresh:'return', settings:'moon', perform:'production', retake:'retake',
-  challenge:'hard',trick:'trick',threadButton:'thread',archive:'compare',prior:'compare',assign:'compare',cancel:'compare',
-  wicks:'wick',cloth:'cloth',seats:'seats',auto:'buyer',aside:'factor',nell:'copy',tape:'reels',reelLeft:'reels',reelRight:'reels',
-  encore:'forecast',tour:'tourChoice',school:'class',open:'open',now:'orders',next:'orders',peak:'orders',stop:'orders',
-  earlier:'pupils',later:'pupils',loft:'tour',square:'tour',go:'result',retry:'result',bank:'windows',
+  challenge:'hard',trick:'trick',threadButton:'thread',assign:'compare',cancel:'compare',
+  wicks:'wick',cloth:'cloth',seats:'seats',auto:'buyer',nell:'copy',
+  encore:'forecast',tour:'tourChoice',school:'class',open:'open',planOrder:'orders',
+  loft:'tour',square:'tour',go:'result',retry:'result',bank:'windows',
   ...Object.fromEntries(Object.keys(W.rig).map(k=>[k,k]))};
 function early(buttons,known) { return buttons.filter(id=>controls[id]&&!known.has(controls[id])); }
 const baseline=[[16,34],[65,100],[17,45],[17,45],[58,101],[68,125],[57,98],[17,45],[58,103],[58,123]];
 const stamp=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0');
 export async function disclosure(minutes=120, fast=false) {
-  const house=budget();
+  const house=budget(), lessons=schedule();
   const {measure,maxima}=observeLoad(), seen={}, samples={}, errors={}, echoes=[], strips={};
   let t=0, run, last, solo=true, first=false, hired, share, active='', previousRest=0, previousClick=-1;
   const known=new Set(), turns=[], guests=[], starts=[];
@@ -81,6 +83,7 @@ export async function disclosure(minutes=120, fast=false) {
     const d=get('stage').dataset, met=d.met.split(' ').filter(Boolean), now=stamp(t);
     const page=measure(get,labels);
     house.page(get,labels,page);
+    if(minutes>=16)lessons.observe(t,get,labels,page);
     for (const id of met) if(id!=='bought' && !known.has(id)) {
       assert.ok(cards[id]);
       if (id.startsWith('face')) guests.push(id);
@@ -97,7 +100,7 @@ export async function disclosure(minutes=120, fast=false) {
       if (page.core>limit) fault('result'+limit,page.parts);
     }
     if (t<54000 && get('house').hidden) {
-      for (const [label,cap] of Object.entries({trade:28,reason:16,receipt:5,beat:3,navigation:1,graph:12}))
+      for (const [label,cap] of Object.entries({trade:28,reason:16,receipt:5,beat:3,navigation:1,graph:12,goal:9,join:8,formula:20}))
         if(page.extras[label]>cap) fault(label,page.parts);
     }
     const reached=Math.max(1,...W.stageNames.map((name,i)=>known.has(name.toLowerCase())?i+1:0));
@@ -212,6 +215,7 @@ export async function disclosure(minutes=120, fast=false) {
   });
   let result;
   try { result=await newcomer(false,12,fast?strong:undefined,fast,minutes); } finally { watch(null); }
+  if(minutes>=16)lessons.verify();
   console.table(starts.slice(0,12));
   if(!fast) console.table(baseline.slice(0,minutes).map(([n,w],i)=>({minute:i+1,before:n+'/'+w,now:maxima[i].elements+'/'+maxima[i].words})));
   console.table(echoes);

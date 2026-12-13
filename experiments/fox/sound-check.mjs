@@ -2,6 +2,7 @@ import {through} from './harness.mjs';
 // Observe real kit start/hold and Fox Web Audio graph construction. No
 // speakers, timers or browser needed. Ignore phase cancellation entirely.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 const oldHouse = JSON.parse(gunzipSync(readFileSync(new URL('./page-040.json.gz', import.meta.url))));
@@ -45,7 +46,7 @@ class Context {
   createBufferSource() {
     return node({
       start(at) { this.at = at; sources.push(this); },
-      stop() { this.stopped = true; },
+      stop(at) { if (at == null) this.stopped = true; else this.until = at; },
     });
   }
 }
@@ -69,12 +70,30 @@ function bound() {
   return Math.max(...notes.map(s => notes.reduce((sum, v) =>
     sum + (v.at <= s.at && s.at < v.at + (v.buffer?.duration ?? Infinity) ? v.out.gain.value : 0), 0)));
 }
+const originalFetch=globalThis.fetch;
+const mp3=readFileSync(new URL('./audio/applause.mp3',import.meta.url));
+assert.equal(createHash('sha256').update(mp3).digest('hex'),'8a38d19fdc81d564414203cb4bc0d2c5a35849390ab790cc94a8f3ebf0243c52');
+let requests=0, decodes=0, failure='missing';
+globalThis.fetch=async url=>{
+  assert.equal(String(url),new URL('./audio/applause.mp3',import.meta.url).href);
+  requests++;
+  return {ok:failure!=='missing',arrayBuffer:async()=>Uint8Array.from(mp3).buffer};
+};
+const sample={duration:6.3,getChannelData:()=>[.5,-1]};
+Context.prototype.decodeAudioData=async bytes=>{
+  decodes++;
+  assert.deepEqual(Buffer.from(bytes),mp3);
+  if(failure==='decode')throw Error('corrupt audio');
+  return sample;
+};
 environment();
 window.AudioContext = Context;
 let enabled = true;
 const fx = makeSound(() => enabled);
+assert.equal(requests,0);
 fx.start();
 fx.start();
+assert.equal(requests,1);
 room();
 const local = {lang:'en-GB',localService:true};
 const remote = {lang:'en-US',localService:false};
@@ -125,7 +144,7 @@ for (const [weight,count] of [['small',1],['medium',2],['large',4]]) {
   assert.ok(bound()<=.900001);
   fx.stop(); fx.start();
 }
-fx.applaud();
+await fx.applaud(true);
 const hands=connected().filter(s=>s.buffer);
 assert.equal(hands.length,26);
 assert.equal(new Set(hands.map(s=>s.buffer)).size,4);
@@ -150,6 +169,64 @@ fx.stop();
 fx.start();
 fx.paper();
 silent();
+assert.equal(requests,1);
+assert.equal(decodes,0);
+for(const mode of ['decode','ok']){
+  failure=mode;
+  const sound=makeSound(()=>enabled);
+  const before=requests;
+  sound.start();
+  assert.equal(requests,before);
+  enabled=true;
+  sound.start();
+  const delayed=sound.applaud();
+  sound.stop();sound.start();
+  await delayed;
+  assert.equal(connected().length,3);
+  await sound.applaud(true);
+  const recording=connected().filter(n=>n.buffer);
+  if(mode==='decode')assert.equal(recording.length,26);
+  else {
+    assert.equal(recording.length,1);
+    assert.equal(recording[0].buffer,sample);
+    assert.equal(recording[0].until,undefined);
+    sound.stop();silent();sound.start();
+    await sound.applaud();
+    const cut=connected().at(-1);
+    assert.equal(cut.buffer,sample);
+    assert.equal(cut.until-cut.at,2.5);
+    assert.deepEqual(gainEvents.at(-1),['ramp',0,cut.until]);
+    assert.ok(bound()<=.900001);
+    enabled=false;
+    await sound.applaud(true);
+    assert.equal(connected().length,4);
+  }
+  sound.stop();silent();enabled=false;
+  assert.equal(requests,before+1);
+}
+assert.equal(decodes,2);
+console.log('PASS one lazy decode, full Bow, 2.5 s fade, mute and interrupted load, missing and corrupt fallbacks');
+// Follow the real Curtain → Bow → confirm listeners. Opening the ticket
+// must be silent apart from paper. Only its confirmation plays a full crowd.
+{
+  const ready=structuredClone(oldHouse);
+  Object.assign(ready.run.company,{echoes:895000,applause:2,bookings:2});
+  ready.at=Date.now();
+  const stage=await page(320,568,JSON.stringify(ready));
+  window.AudioContext=Context;
+  window.fire('pointerdown');through(stage);
+  stage.click('encore');
+  assert.equal(connected().filter(s=>s.buffer===sample).length,0);
+  stage.press('reset');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(stage.get('returnChart').open,true);
+  const crowd=connected().filter(s=>s.buffer===sample);
+  assert.equal(crowd.length,1);
+  assert.equal(crowd[0].until,undefined);
+  assert.ok(crowd[0].out.gain.value>0);
+  window.fire('pagehide');silent();
+  console.log('PASS Bow confirmation plays the full recording once through the theatre bus');
+}
 const moon = roster.get(1);
 const sim = moon.create({mode:'take',seed:12});
 while (!sim.done()) sim.step(moon.bots.careful(sim));
@@ -230,3 +307,5 @@ for (const [setting,lines] of [['available',5],['off',0]]) {
   said.length=0;
 }
 console.log('PASS five guided lines, local English only, cancellation and captions alone');
+
+globalThis.fetch=originalFetch;

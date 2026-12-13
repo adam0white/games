@@ -266,7 +266,8 @@ export function makeThread(get, roster, toggle, playJob) {
     const active = run.job;
     const old = rows.find(r => r.current)?.job;
     rows = ladder(v, active, installed, run);
-    if (dirty || known !== run.played || extent !== rows.length || grants!==run.unlocked.length) {
+    const refresh=dirty || known!==run.played || extent!==rows.length || grants!==run.unlocked.length;
+    if (refresh) {
       grants=run.unlocked.length;
       links = Array.from(tapes.values()).flatMap(t => t.connections).filter(l => l.target <= run.played && run.unlocked.includes(linkId(l)));
       if (link && !links.includes(link)) link=undefined;
@@ -297,7 +298,7 @@ export function makeThread(get, roster, toggle, playJob) {
       set(get('keep'), keep);
       set(get('lose'), lose);
     }
-    const amounts = [compact(v.echoes), v.perSecond < 1000 ? v.perSecond.toFixed(1) : compact(v.perSecond),
+    const amounts = [compact(v.echoes), W.rateLabel(v.perSecond),
       run.unlocked.includes('stars') ? v.stars : null];
     const meter = get('meter');
     meter.hidden = !v.completed || (!run.unlocked.includes('counter') && !title);
@@ -315,7 +316,7 @@ export function makeThread(get, roster, toggle, playJob) {
     set(get('threadButton'), W.thread + '\n' + W.stageButton(active, W.stageNames[active - 1]));
     get('threadButton').setAttribute('aria-expanded', String(!inspection.hidden));
     // The play screen needs only the header. Rebuild the rail on entry.
-    if (!visible && !dirty && !state.newScreen && old === active) return;
+    if (!visible && !refresh && !state.newScreen && old === active) return;
     for (const [i, row] of rows.entries()) {
       const { button, ring, canvas, name, count } = cards[i], j = v.jobs[i];
       button.dataset.stage = row.id;

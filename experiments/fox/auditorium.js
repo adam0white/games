@@ -18,7 +18,7 @@ export function bill(v, run, installed, hard=false, worth=()=>true) {
   // and pays less per minute than the next step.
   const ranked = destinations.map((id,i)=>{
     const f = i===3 ? v.jobs[front-1].rehearsal.forecast : v.forecasts[id];
-    if (!has(unlocks[i]) || !f.canReset) return null;
+    if (!has(unlocks[i]) || !f.canReset || f.invited===false) return null;
     const first = i===3 ? !has('opening') : !v[id+'s'];
     const advances = first || i===2 || i===1 && !v.bookings || !i && !v.applause;
     if (!advances && f.peak.gain>f.now.gain) return null;
@@ -33,7 +33,7 @@ export function bill(v, run, installed, hard=false, worth=()=>true) {
     place && (place.id===progress || place.id==='open' && !has('opening') ||
       v.schools && place.id==='school') ? place.id : 'perform';
   const label = next ? W.newPart : pupils ? W.seatPupils : W.goalReady[target] ?? play;
-  const rate = v.perSecond<1000 ? v.perSecond.toFixed(1) : short(v.perSecond);
+  const rate = W.rateLabel(v.perSecond);
   return {target,label,place,
     balance:W.houseBalance(short(v.echoes),has('flow') && rate),
     prices:Object.fromEntries(['wicks','cloth','seats'].filter(k=>has(k==='wicks'?'wick':k))
@@ -80,11 +80,18 @@ export function floorPlan(w,h,open=false,top=8,bottom=8,side=6,era='home') {
     troupe:box(cx-strip/2,topOfStrip,strip,Math.max(44,end-topOfStrip-46)),
     places:box(cx-strip/2,end+2,strip,b-end-108),
     notice:box(side,b-105,w-2*side,46),
-    climb:box(cx-89,y+2,178,34),
+    climb:box(cx-Math.min(143,cx-side),y+2,Math.min(286,w-2*side),40),
     playNext:box(cx-primary/2,b-56,primary,54),
     room:box(Math.max(side,cx-310),end+2,Math.min(620,w-2*side),b-end-2)};
 }
 
+export function actionRow(plan,moon,offer) {
+  const {x,y,w,h}=plan.playNext;
+  const side=Math.floor(w*(offer?.235:.29)), invite=Math.floor(w*.32);
+  const left=moon?side+4:0, right=offer?invite+4:0;
+  return {moonTale:{x,y,w:side,h},tryPart:{x:x+w-invite,y,w:invite,h},
+    playNext:{x:x+left,y,w:w-left-right,h}};
+}
 export function hitBox(plan,id) {
   const tag=plan[id];
   if(!['wicks','cloth','seats'].includes(id)) return tag;

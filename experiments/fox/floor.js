@@ -1,4 +1,4 @@
-import { floorPlan, hitBox } from './auditorium.js';
+import { floorPlan, hitBox, actionRow } from './auditorium.js';
 
 // Only this module positions the host, so the 2D scene, WebGL scene,
 // modal sheet and the Node bounds check all use the same rectangles.
@@ -17,6 +17,8 @@ export function arrangeFloor(get,open,era) {
     for(const [key,n] of Object.entries({x,y,w,h})) el.style.setProperty('--floor-'+key,n+'px');
   }
   for(const id of ['ledger','climb','stage','settings','saved','playNext','landmark','places','leftWing','rightWing']) place(id,plan[id]);
+  Object.assign(plan,actionRow(plan,!get('moonTale').hidden,!get('tryPart').hidden));
+  for(const id of ['moonTale','tryPart','playNext'])place(id,plan[id]);
   for(const id of ['wicks','cloth','seats']) {
     place(id,hitBox(plan,id));
   }

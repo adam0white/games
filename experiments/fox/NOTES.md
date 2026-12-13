@@ -1,3 +1,199 @@
+# The Fox Ate the Moon · 0.20.0 · 2026-12-12
+
+## Sheet layouts decided before implementation
+
+Adam judges the playable page. The coordinator runs the browser and phone checks and handles release. The source for this pass is Adam’s 0.18.0 play note and the 0.20.0 brief. The layouts below replace the disclosure rules in earlier entries. Keep the calendar, scoring, price curves, unlocks and v1 save. Put the decision above the fold on both 320×568 and 414×725. Let long collections scroll inside the sheet. Pin at most two commands below the scrolling area. Keep each number next to its unit or picture.
+
+**Curtain.** Players choose whether to end a run. Show only the resets they have met, in a stable order. Give each a cut-paper sign, name, short meaning, progress line and missing amount or reward. The whole row opens the ticket. Keep Close at the foot.
+
+**Bow, Tour, School and Opening night.** Players weigh a permanent gain against restarting. Lead with the reward or missing requirement. Pair Leave with Keep. Draw current, immediate and repurchased rates on one scale, with a single recovery estimate. Show a better nearby outcome only when one more show could earn it. Keep the unlocked repeat switch beside its threshold. Tour needs a venue selection before confirmation. Pin confirm and Close.
+
+**Light, Screen and Seats.** Players decide what one level buys. Put the prop picture, name, level and Close in the header. Compare a telling and the helper’s earnings on separate illustrated lines. Show price and next price together, then the unlocked buyer switch. Pin Buy and show Buy max only when it buys at least two.
+
+**Parts.** Players choose a job. Put the available parts in a grid of illustrated buttons with personal best and estimated pay. Give the selected part its own row for Tricks once earned. Keep recording a fresh take here. Pin the selected job and Close. Keep the movement map and quick-buy previews available only when useful.
+
+**Nell and pupils.** Players see what their helper has learned. Lead with her portrait, mood and earnings. Align her score and the player’s best on the same scale. Offer the short lesson once. Put pupils on a row of named face buttons once school opens. Choosing a face exposes its placement targets and marks the current post. Keep the lesson and Close at the foot until placement starts.
+
+**Tellings.** Players compare the assigned take with another. Open straight to two hand paths on one scale, with scores, earnings and a single Better mark. Follow them with a scrolling strip of earlier scores. Pin one decision and Close when the candidate wins. Keep alone closes the sheet otherwise. With just one recording show who uses it and its score.
+
+**Settings.** Players change how the game feels. Group the kit switches by topic. Keep the book and the audience list easy to reach. Put storage, recording and restart together below the play choices. Pin the return action.
+
+**Nan’s book and audience.** Players revisit a lesson or a visitor. Show the illustrated entries immediately, with section headings when needed and one line if empty. Pin Settings and Close.
+
+**Receipts.** Players check what just happened. Keep the earned amount, the rate comparison and any relevant recovery or watchman information. Pin Close. A return from an absence still condenses into a single line.
+
+## Decisions and action audit
+
+One GPT-6 builder wrote this pass. Two GPT-6 readers checked action ownership and test scope without editing. The current source of truth is the visible control tree in `index.html`, the handlers in `main.js` and the English labels in `text.js`. The old disclosure notes below are historical. The original title art, motion choices and palette stay. Gold marks the main action, mint marks the winning take or selected post. I used the existing signs and portraits to identify objects. I used whole amounts for changes, compact notation for large values and a per-minute rate when a prop's effect would disappear at whole echoes per second.
+
+| Sheet | Commands owned here |
+| --- | --- |
+| Curtain | Open one encountered reset. No aggregate count. Keep its meaning for the first three completions. |
+| Bow, Tour, School, Opening night | Confirm that reset. Only Tour chooses a venue. The unlocked repeat switch and reward threshold apply to this reset alone. |
+| Light, Screen, Seats | Buy one level, buy the maximum or switch that prop’s buyer. The confirmation price stays beside the change it buys. |
+| Parts | Select a part, play the paid show, record a new take, play Tricks, try the other ring speed or view who learned each part. In quick-buy mode inspect a prop here because its stage button buys immediately. |
+| Nell or the current helper | Teach the assigned Moon take. When a higher unassigned take exists the lesson says “Show her this bit”. If a learned variation exists, “Keep her way” accepts it. Pick a pupil by face. |
+| Pupil placement | Move the chosen pupil to a prop or completed part by tap or drag. The outline marks that pupil’s post. A target here never buys or starts a show. |
+| Tellings | Compare two takes, choose an earlier recording or give the better take to the helper. When the assigned take wins or ties, Keep alone closes the comparison. No other sheet or result offers comparison. |
+| Settings | Change preferences, recording or save actions. Open Nan’s book or the audience. A ring speed preference changes the default. The speed command in Parts starts a show. |
+| Book, audience, receipts | Read the entries and return. No play commands. |
+
+Navigation, including Close, is shared. I audited actions by their effect and target. Recording a take changes the library. Playing a show earns echoes. The stage and results retain their direct play and retry controls. The in-room commands have one owner each. `sheets-check.mjs` checks the command owners, compares visible text with wallet amounts and chart ink, and exercises assignment, dismissal and reload. It injects a repeated rate, sentence, extra pinned action, disclosure and unlabelled amount. The expanded late-cast check caught a pupil named Bea sharing a row with the Towns helper Bea. I named the fifteenth pupil Ada. The save still records placements by position.
+
+A ticket previews a nearby improvement only if the next reward is at least 9% larger and within one estimated show including helper earnings. It says “could earn” because play changes the outcome. A locked ticket shows the missing requirement and trade. It has no fictitious rates. Equal rounded rates share one number across three bars. On equal scores neither card wins. A pupil matching the player's best has an equal bar and a tie label. The three-part rate forecast and the selected prop both use the existing simulation quotes. `sim.js` accepts 0.19.0 saves and retains the existing lessons, licences and orders in `fox:run:v1`.
+
+## Recording and serving
+
+The supplied file is [277021 sandermotions applause-2.wav](https://commons.wikimedia.org/wiki/File:277021_sandermotions_applause-2.wav) by Sandermotions, Wikimedia Commons, CC0 public-domain dedication. Attribution and licence come from the supplied brief. The game has no separate credits screen. I copied the supplied mono MP3 byte for byte into `audio/applause.mp3`. SHA-256 is `8a38d19fdc81d564414203cb4bc0d2c5a35849390ab790cc94a8f3ebf0243c52`.
+
+`sound.js` loads the same-origin asset once on the first enabled kit audio unlock. Starting the scene never awaits the recording. A Bow plays the whole recording at up to 0.32 gain. Other existing celebrations play up to 2.5 seconds at 0.19, fading from 1.8 seconds. The same master bus limits the mix. Stopping or muting invalidates pending playback. A failed download or decode uses the existing 26 synthesised claps. `sound-check.mjs` uses the actual file with a mocked decoder and Web Audio graph, including the page’s Bow confirmation.
+
+`scripts/build.mjs` copies the nested MP3 to `dist/fox/audio/applause.mp3`. The existing headers permit same-origin fetch and match `experiments/intern/_headers`. The kit phone server in `experiments/kit/check/phone.mjs` reads the file but its type map at line 37 falls back to `application/octet-stream` at line 65. The coordinator owns the one-line mapping `'.mp3': 'audio/mpeg'` outside the Fox write boundary. Check the actual response and listen on a device before accepting the sound.
+
+## Verification and handoff
+
+`shots.mjs` captures titles, results, purchases, all four ready and blocked tickets, standing orders, pupil placement, earlier tellings, the book, audience, receipts, late Parts and playable scenes. It keeps the 414×725 image and adds a 320×568 image per sheet. `layout.js` checks the first visible body separately from the full scroll extent, including the decision, heading, pinned controls and horizontal strips. `legibility-check.mjs` injects an item below the fold and checks colour, clipping, navigation and first presses. No browser, TCP server, physical audio, phone, deployment or human playtest ran in this builder sandbox. The coordinator owns those checks and the release.
+
+Local results on 2026-12-12 with Node 26.12.0
+
+- `node check.mjs` passed 26 rule checks, the job contracts, page, audio graph and career regressions, including the two 120-minute scripted runs. `node bots.mjs` exited zero, including the stationary, repeated-gesture and primary-button failure cases. The page player reached School and Opening night at all five requested sizes.
+- I made the final result footer reserve its two slots for retry and progression. The occasional extra Theatre button sits in the scrolling result. I reran `legibility-check.mjs`, `sheets-check.mjs`, `unlock-check.mjs` and `revision-check.mjs` after that edit. The sheet walk covered 72 distinct views, 32 states with unit and command checks, and 30 command owners. The geometry model covered 66 sheets. The first-press walk covered 52 actions. The lowest modelled control contrast across 672 states was 6.69 to 1.
+- The screenshot script passed syntax checking. The Node harness traversed all 13 review checkpoints into their expected scenes. Separate checks opened a single recording, tied cards, all four blocked and ready tickets, the repeat switch and the full row of 15 pupils. The screenshot walk also records the MP3 response and flags a missing or incorrect MIME type. The Worker’s `isProbe` accepts the asset path. Local file inspection found one channel at 44.1 kHz and a duration of 6.35 seconds. These checks give no evidence of browser rendering or audible playback.
+
+# The Fox Ate the Moon · 0.19.0 · 2026-12-12
+
+## One place for each fact · 2026-12-12
+
+Adam asked to “Remove redundant info” on Bow with More open. His example is `../shots/adam-bow-more-0.18.0.png` relative to the checkout. This pass keeps the unfinished 0.19.0 version, rules, save format and disclosure schedule below. It supersedes the earlier notes on ticket units, receipt wording and repeated captions. Adam judges the playable page. One GPT-6 builder edited Fox. Two GPT-6 readers checked the sheets and results. The coordinator owns browser review and release.
+
+| View | What stays and what changed |
+| --- | --- |
+| Bow | Keep the gain once above the chart. More replaces the cost line with Leave and Keep tiles. Bars give the rates. The chart gives the recovery time. Only the play button quotes the next gain and shortfall. Keep “Each applause makes every echo worth more.” Remove the summary, sample score, duration, streak, estimate assumptions and second play count. |
+| Tour | Show lost applause and retained bookings in the tiles. Keep one sentence about listeners. The two buttons make the venue choice. |
+| School | Show lost bookings and the new hands or pupils in the tiles. Explain their effect once. The button names the part to teach. |
+| Opening night | Show the rehearsal restarting and the props staying. Drop the identical buyback bar, second record figure and rehearsal breakdown. |
+| Auto repeat | Give each gain one control. While choosing, replace the chart and gain with the choices. Mark the current choice. Show the saved threshold on Stop when it falls outside the list. Hide that currency balance while picking a threshold. |
+| Parts | Let the selected tile identify the part. Keep one estimate per telling. Drop the second part name, sample inputs and redundant instructions. The Rings heading leaves “Faster rings” to the action. |
+| Nell | Name her in the heading and show her rate once. Keep distinct copy skill, personal best and watch length or coaching. |
+| Tellings | Show one best score. Explain whose telling the helper learns. Drop the second score target. |
+| Compare | Keep the two hand lines, scores and earnings. Share equal values and mark the better take once. Earlier buttons identify tellings without quoting their scores again. |
+| Tricks | Replace stars held with the next prize or the best score at the last grade. Keep the balance in the wallet. |
+| Pupils | Drop the repeated count and selected name. Outline the chosen pupil and their current part or prop. Keep the placement confirmation. |
+| Curtain | Give each row its own readiness or shortfall. Hide the total when all rows are visible. |
+| Light | Show the price once and the following price in More. Show equal percentage changes together. Keep the watch length. |
+| Screen | Drop the second price, sample inputs and bulk cost caption. Show the bulk price on the button and the projected earnings in More. |
+| Seats | Drop the same repeated costs and sample inputs. Retain separate changes to player and helper earnings. |
+| Settings | Remove the redundant introduction and buying explanation. Keep save status, renderer fallback and when pace takes effect. |
+| Nan’s book | Let the pictures and entries introduce the book. Give an empty book one line. Keep distinct lessons and remove repeated captions, including the School head count. |
+| Results | Give a new or tied best one score. Group equal percentages under all their skill names. Use a goal button once when it already supplies the next step. Keep one payout equation, a separate helper payment when earned and the actual audience in the windows. Remove the extra listener caption. Keep the selected telling number when Nell will copy an earlier one. |
+| Receipts | Use the ticket bars. Label the recovery estimate. Keep the shopping list and omit its time if it matches a displayed recovery estimate. |
+| Welcome back | Use one line with the watchman, paid minutes and signed net change. Before the first tour, show only the house rule after five minutes away. |
+
+Ticket bars and receipts use whole rates from 10 up, for example `253.79 → 254 a second`. Lower rates keep up to two decimals. Combine labels for equal rounded bars. Omit the wallet rate when a sheet already quotes it. Keep whole per-minute rates where the player needs to compare small changes. Leave the movement inspector precise. A folded ticket still states what it costs before a player can accept it. A screen reader gets the same terms and rates through the canvas label.
+
+### Red and green checks
+
+Before editing the page I ran the new duplicate check on Bow with More open. The existing sheet fixture migrates `page-040.json.gz`, sets 895,000 echoes, two applause, two bookings and 30,000 Moon rehearsal points. This checkout already used per-minute rates, unlike the 0.18.0 screenshot. The first run of `node sheets-check.mjs` stopped here.
+
+```text
+AssertionError [ERR_ASSERTION]: encore More repeats 12000 /min (trade + rates), 8873 /min (trade + rates), 52 s (trade + rates), 4 applause (laterShow + rates), 321200 echo (laterShow + rates), 4 applause (laterShow + rates), “by playing about 52 s” (trade + rates)
+```
+
+`sheets-check.mjs` reads the visible control tree, wallet, CSS headings and the latest canvas draw. It folds case, punctuation and whitespace, expands compact amounts and matches equivalent unit spellings. On and Off belong to their own setting. The audit compares each amount and sentence within one view, including across the chart and text. It rejects an injected bar value in the body, the same rate in the wallet and a sentence repeated with different case and punctuation. It also caught `bird-tour-ready receipt repeats 1 min (p + p)` before the receipt fix.
+
+The rerun passed 108 views, including all 22 original states, folded and expanded sheets, orders, receipts, results, returns and the late book. The first-run label audit checked 498 templates across 79,202 frames. The legibility check passed 93 sheet models at three sizes. The full-width and phone models use the page harness. `revision-check.mjs` counts painted listener windows and checks the payout independently. `career-check.mjs` compares every named grade with its underlying result, including ties.
+
+On Node 26.12.0, `node check.mjs`, `node bots.mjs`, `node page-bot.mjs` and `node pace.mjs --check` all exited zero. The full check passed 26 rules, contracts, page, sound and career regressions. The ordinary and strong hands each ran for 120 simulated minutes at 60 Hz. The welcome test in `thread-check.mjs` now checks the entire line for a two-minute absence. The header matches `../intern/_headers` byte for byte.
+
+`shots.mjs` keeps the same arguments and adds expanded ticket captures. Its syntax check and Node fixture generator passed for the initial result, fresh theatre and all 13 review saves. Feeding the screenshot rates to `tradeBars` produced 254, 183 and 630 a second. Two or three equal rounded rates shared a single bar. The coordinator still needs to run the browser captures with Playwright. This sandbox cannot check browser layout, pixel clipping, device audio or human play.
+
+## Disclosure schedule written before implementation
+
+Adam judges the playable page. The coordinator owns browser review, Git and release. The sources are the 0.19 brief and ../fox/reports/crit18-opus.md relative to the checkout. A minute means active play starting at zero. Aim for one to three new skills, readings or decisions and at most four new game terms. Count the object and its control together, a receipt and its key together, and a character's arrival as one event. Ordinary prose, repeated actions, numbers and proper names are separate from the vocabulary. Timing follows play. No unlock requires waiting. A new target within an existing activity counts as a goal.
+
+| Minute | Typical first appearances or fresh target | Strong first appearances or fresh target | New terms in that lesson |
+| --- | --- | --- | --- |
+| 0 | Nan guides the moon into the ring, third knock, first reward | Same | moon, ring, knock, echo |
+| 1 | Draught, hand line, first listener and pay | Same | draught, line, listener, score |
+| 2 | Two scores, first Light, grow the audience | Same, meet Nell | steady, let go, Light, Nell |
+| 3 | Nell copies the best take, theatre, first rings | Theatre, first rings, live pay | copy, theatre, ring, live |
+| 4 | Keep the rings, live pay | New best to beat, gust count | show, best, gust |
+| 5 | Screen, retake | Screen, bow target | Screen, telling, bow |
+| 6 | Gust count, new face | Curtain, applause, try the bird | gust, Curtain, applause, bird |
+| 7 | Seats, bow target | Fly through the gap, peck | Seats, bow, gap, peck |
+| 8 | Curtain, applause, try the bird | First trick, star | Curtain, applause, bird / trick, star |
+| 9 | Fly through the gap, peck | Light keeper, stop or continue | gap, peck / keeper, stop |
+| 10 | Next audience, tour target | Tour choice | tour, booking |
+| 11 | First trick, star, Light keeper | Watchman, catch | trick, star, keeper / watchman, catch |
+| 12 | Stop or continue | Roll the moon | stop / roll |
+| 13 | More rings or keep the echoes | New take to teach | keep, take |
+| 14 | Next listener or brighter Light | School target | school |
+| 15 | Next tour shortfall | Next booking or school | booking |
+
+This is the proposed order. Track the actual minutes separately with the same ordinary and strong hands. The independent pace model simulates sessions in half-minute steps. Its timings do not measure screen exposure.
+
+### Observed schedule
+
+See `schedule.mjs` and `disclosure.mjs`. Both walks start with a new local book and seed 12. Each minute runs for 3,600 frames. Terms follow the lesson in parentheses. The moon is in the title. A target without parentheses uses familiar controls. A result and its feedback count together. The seats and screen form one choice. The aim is the displayed action or shortfall during that minute. These figures measure the defined lessons and teaching vocabulary. They don't measure every noun on a button, every drawing or what a person can remember.
+
+| Minute | Ordinary hand | Strong hand |
+| --- | --- | --- |
+| 0 | Nan's hand, first payout, wind (ring, knock, echo, draught) | Same |
+| 1 | Hand graph and grades, listener equation, first prop (steady, let go, listener, Light) | Same |
+| 2 | Choose props, teach Nell (Screen, Seats, copy) | Same plus following rings |
+| 3 | Follow the rings | Live receipt, faster rings, theatre rooms (streak, level, faster, part) |
+| 4 | Finish the rings | Gust count (gust) |
+| 5 | Live receipt, theatre rooms (streak, level, part) | Bow and first flight (bow, applause, bird, peck) |
+| 6 | Gust count (gust) | Land the bird |
+| 7 | Fill the next quarter of the bow meter | First trick, let Nell buy Light (trick, star) |
+| 8 | Bow and first flight (bow, applause, bird, peck) | Stop or continue (stop) |
+| 9 | Land the bird | Finish another set of rings |
+| 10 | Finish the flight and earn the trip | Earn the trip |
+| 11 | Stop or continue (stop) | Tour, watchman, catch (tour, booking, watchman, bite) |
+| 12 | Keep the next ring | Catch the moon |
+| 13 | First trick, let Nell buy Light (trick, star) | Earn the school |
+| 14 | Earn the trip | Earn the school |
+| 15 | Finish the next set for the trip | Finish the next set for school |
+
+Each listener gets a separate result. The ordinary hand meets Kitten Boots, Tansy, Old Moss, Lark, Patch and Finch in minutes 1, 5, 8, 10, 13 and 15. The strong hand meets them in minutes 1, 3, 4, 5, 7 and 9. Rose, Pipkin and Bee follow at 10, 12 and 14 for the strong hand. The schedule records these names separately so a second person cannot share the same line. A minute without a new lesson must contain a changing target.
+
+### Decisions and evidence
+
+One GPT-6 builder implemented the page, game and checks. Three GPT-6 readers investigated pace, save recovery and touch. Nobody here has played this version on a device. The coordinator owns browser review, catalogue, Git and deployment.
+
+1. Use the moving ring for the first telling. Keep the old path in the recording. The second telling introduces the draught with seven gusts over 27½ seconds. It eases off for the last knock. Old books reconstruct their original wind. Show the hand graph on result two and the previous hand on telling three. Show the two grades and offer Light on result three. Let the player teach Nell after five tellings. The three live shows add rings, gust count and the choice to stop. Preserve lift and regrip on earlier shows. The schedule counts features a player encounters. Internal unlock flags still support old books. See `guided-hand.mjs`, `revision-check.mjs` and `disclosure.mjs`.
+2. Two echoes per listener is the base. Each paid prop level adds one echo to that base. The five bars measure score in fifths. The arrow gives the exact score multiplier, including the two floors at 30 and 45. Freeze the audience at the paid count. Keep the count accurate when several people arrive together. Name Kitten Boots first. Give one listener the applause line on each later successful show or take. Say that earlier listeners clap and reserve “joined” for arrivals. On stage, lock the rate and props at entry. Quote the same work without props, then add the actual difference from props, the first streak and the faster show. Allocate whole echoes at the same boundaries the wallet crosses. Count helpers separately. Use whole echoes per minute to distinguish nearby rates on results, bow charts and comparisons. Use short whole rates on the house. Preserve the more precise measurements in the optional movement inspector. The independent test in `revision-check.mjs` reads the canvas, verdict and Light level. `newcomer.mjs` reconciles the live equation to the wallet.
+3. Each result from the second and the theatre show a goal. The first result uses its repeat button as the next action to keep that card to the requested verdict and payout. Use quarter marks on the first bow because echoes measure it directly. Target the first unlearned part before another reset. A first bow needs one applause. A repeat must double the current multiplier or earn at least two applause and finish rebuilding from the previous bow. Apply that condition to manual invitations, the Curtain and confirmation. Preserve the exact thresholds of orders a player already set. See `round-check.mjs`.
+4. Keep the last played part on the main button. Show one invitation alongside it until the player chooses. A separate Moon action always starts a telling after the bow. The first house introduces the other rooms after the first show or a visit to Nell. Compare `revision-check.mjs` and `response-check.mjs`.
+5. Put pupil faces, part tiles, settings and book pages on the first sheet. Omit counts where the number doesn't guide the next choice. More still holds secondary information. Count the action grid separately from the two cover actions and test its visibility in `sheets-check.mjs`.
+6. Use one playing estimate for the bow and opening night. Say who buys Light. Name the failed flight's consolation. Show the countdown only in the last ten seconds. Wrap the risk offer and check it against the other controls in `layout.js`. The browser must still check glyph widths and clipping.
+7. Settle interrupted work before starting the absence ledger. Measure elapsed time separately from paid time. Credit the wallet difference during the capped interval and show the watchman's name. Before the tour, explain the house rule on a return after five minutes. See `sheets-check.mjs` for the zero, 20, 30 and 120 minute cases, repeat reload and original page-040 fixture.
+8. Let a first press interrupt the demonstration. Keep one instruction, keep technical timing out of normal play and show a missed grip on Answer and Night. Draw Call above its hand area. Blend a quarter of the previous grip into touch input on Lamp. Preserve the actual motion in the recording. Compare the first 45 frames against an untouched scene and a two-frame tap on Answer and Night. Check competent and deliberately obstructing gestures in `touch-check.mjs`.
+9. Advance company time with `step`. Buy and promote through the sim. Play each prior part through real page listeners. Round-trip each standalone v1 book without a separate recording store. `shots.mjs` retains its URL, output directory and save arguments. It writes `saves/<name>.json` and captures the theatre, ticket (Curtain list when no ticket is due) and scene. It captures the watchman before closing his greeting. The 13 names are bow-ready, after-bow, bird-tour-ready, watchman, school-ready, opening-night-ready, bite-unlocked, lamp-unlocked, call-unlocked, street-unlocked, answer-unlocked, towns-unlocked and night-unlocked.
+
+### Pace
+
+The critic hand missed the 19–24 minute tour window after the new rule removed small bows. It reached the tour at 16:05. I tested the prop scale and the live audience cap separately and together. Only repeated bows before the first tour use the adjusted replacement scale of 54 and live reach cap of 0.45. The first bow, tour price and score thresholds stay unchanged. The critic now tours at 20:06 and opens school at 26:22. `node pace.mjs --check` checks 305 prop contexts. All 12 rows match the 0.18.0 column below. The command's own comparison column still uses 0.16.0.
+
+Continuous play moves even though the half-minute model has identical milestones. The columns below give tour / school. The 0.18 values come from the previous section of this log. The 0.19 values come from the 45-minute hands in `house-budget.mjs`.
+
+| Hand | 0.18.0 | 0.19.0 |
+| --- | --- | --- |
+| Desktop newcomer | 19:19 / 27:32 | 19:46 / 27:50 |
+| Touch | 21:18 / 29:18 | 21:42 / 29:49 |
+| Strong | 10:52 / 16:00 | 11:01 / 16:07 |
+| Critic | 22:34 / 27:24 | 20:06 / 26:22 |
+
+The live receipt check in `newcomer.mjs` reads the three prop labels before playing. It computes the base, extra play, props, streak and faster-show pay from the opening company, scored seconds and work. A wallet boundary can shift a marginal credit by less than one echo. The displayed integers must sum exactly to the displayed total. The check also reconciles live and helper income separately. A settings choice or order placed earlier can change the props during a show. Keep the prices locked at entry.
+
+The 34-word limit caught the old five-word ring prompt after a repeat bow. Use “Hold each ring.” The label audit rejects a displayed function, a missing value and an object printed as text. The main risks for browser review are the three-button row at 320 px, a long live receipt with a new best and the stop prompt directly under Trace hands.
+
+### Verification
+
+From `experiments/fox/`, `node check.mjs` passed 26 rule checks, the job contracts and page, sound and career regressions. Both 120-minute walks passed at 60 Hz. The first-run audit observed 503 labels over 79,202 frames. The house check covered 77,507 frames and 231,524 week states. `node bots.mjs`, `node page-bot.mjs` and `node pace.mjs --check` exited zero. The independent first-three-telling probes rejected stillness, a fixed repeated gesture and the primary control each second. The full check includes the stricter per-component price assertions added while the separate bot suite was running.
+
+On page-040, zero absence leaves 49,019 echoes after settlement and no banner. Twenty minutes adds 89,722. Thirty minutes and two hours both add 137,164. The sample in the brief has a different amount. Credits depend on the saved company and include only the net wallet change over paid time. Browser capture, actual pixel layout, device audio and human play remain with the coordinator. `node --check shots.mjs` passed. The header file matches `../intern/_headers` byte for byte.
+
 # The Fox Ate the Moon · 0.18.0 · 2026-12-12
 
 ## Inside the sheets
@@ -927,7 +1123,7 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | still | small | Stillness | Pick up the rod → hold still. |
 | drift | small | Breeze | Hold steady → correct the drift. |
 | gust | small | Gust | Slide back → read the flame. |
-| knock | medium | Nell’s knock | Steady the moon in a gust → hold through Nell’s knock. |
+| knock | medium | Nan’s knock | Keep the moon in the ring until Nan knocks three times. |
 | fox | small | The fox | Hear the knock → release at three. |
 | telling | medium | Your first telling | Finish the five motions → perform alone. |
 | result | large | Your score | Finish a telling → read hold, drop, best and try again. |
@@ -947,7 +1143,7 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | copy | large | Nell takes over | Pass the rod → cue Nell’s performance. |
 | thread | medium | Your moves | Connect two jobs after playing the second. |
 | production | medium | Follow the rings | Follow the moving ring after Nell learns. |
-| windows | medium | Follow the rings. Lift in a gap. | Start production → follow the ring and bank on a lift. |
+| windows | medium | Follow the rings. | Start the live show and follow the rings. |
 | retake | medium | Tell it again | Return to the house → check your best and teach again. |
 | longWick | small | Taller flame | Three echoes → touch the taller flame. |
 | sharp | small | Sharp edge | Six echoes → find the clearer edge. |
@@ -961,7 +1157,7 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | encore | large | Your first encore | Open the curtain ticket → check the exchange before choosing. |
 | factor | small | Your share | Bank a show with multiple examples → inspect the helper multiplier and changes. |
 | reels | small | Nell’s reels | See the multiplier with two takes → replay the traces. |
-| compare | medium | Compare takes | Bank another show → audition another take and compare projections. |
+| compare | medium | Two tellings | Bank another show → audition another take and compare projections. |
 | waiting | small | Nell’s earnings | See your pay and Nell’s on a result. |
 | bird | large | Bird | First bow → inspect the Bird rig and its audience. |
 | trick | medium | Backstage trick | Teach Bird → inspect the short challenge. |

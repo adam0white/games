@@ -45,22 +45,25 @@ function scene(spec, i, pace, seed, copy = false, repeatAnchor = -1) {
     if (!Number.isSafeInteger(spec.tale) || spec.tale < 1) throw Error('Bad telling');
     const opening = spec.tale === 1;
     const gentle = pace === 'gentler';
-    const beat = spec.short ? (opening ? 330 : 360)+(gentle?32:0) : (gentle ? 72 : 60) - (spec.tale % 3 === 2 ? 9 : spec.tale % 3 === 0 ? 5 : 0);
+    const draught=spec.draught && spec.tale===2;
+    const beat = spec.short ? (opening ? 330 : draught ? 540 : 360)+(gentle?32:0) : (gentle ? 72 : 60) - (spec.tale % 3 === 2 ? 9 : spec.tale % 3 === 0 ? 5 : 0);
     const starts = spec.short ? (opening ? [.9,3.5,6,8.5,10.7,14.1,18.4] :
       [.7,2.6,4.7,7.1,9.9,12.9,16.2]) : opening ? [4, 9, 14, 19, 24, 29, 34] :
       spec.tale % 2 ? [.5,3,5.6,8,10.3,12.8,15] : [.6,3,5.4,8.3,10,12.6,14.7];
     set.tale = spec.tale;
-    set.first = (spec.short ? opening ? 11 : 7.5 : opening ? 39 : 17) * 60;
+    if (opening && spec.calm) set.calm = true;
+    if(draught)set.draught=true;
+    set.first = (spec.short ? opening ? 11 : draught ? 9.5 : 7.5 : opening ? 39 : 17) * 60;
     set.knocks = [set.first,set.first+beat,set.first+2*beat];
     set.third = set.knocks[2];
     for (const [k,g] of set.gusts.entries()) {
-      g.at = Math.round(starts[k]*60);
+      g.at = Math.round(starts[k]*60*(draught?1.4:1));
       g.rise = opening && k<2 ? 99 : spec.lead && !k && spec.tale<=3 ? 86 : gentle ? 66 : 51;
       g.peak = g.at + g.rise;
       g.size *= (spec.short && !opening ? .91 : opening && k<2 ? .68 : 1) * (spec.tale%2 ? 1 : -1);
       if (k===6) g.fade = g.fall = Infinity;
       else {
-        g.fall = Math.round(starts[k+1]*60) + 12;
+        g.fall = Math.round(starts[k+1]*60*(draught?1.4:1)) + 12;
         g.fade = Math.max(g.peak+23,g.fall-49);
       }
     }

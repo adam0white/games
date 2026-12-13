@@ -1,7 +1,7 @@
 import { face } from './cast/room.js';
 // Under Nan's table. Same hand scale and sample format as the scored Moon.
 // The presentation clock advances only a demonstration or an active hand.
-import { sample, clamp, wind } from './jobs/moon/lesson.js';
+import { sample, clamp, wind, windowAt } from './jobs/moon/lesson.js';
 import { words as W } from './text.js';
 
 const lengths = [100, 150, 160, 112, 205];
@@ -151,7 +151,7 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     const teaching = g.set.tale && p.performing && g.t>=200 && g.t<420;
     const alpha = guide === 'show' ? .86 : teaching ? .55 : .65 * (1 - clamp(g.t/68));
     const lift = i===4 && g.t>185 ? clamp((g.t-185)/14) : 0;
-    if (alpha>0 && p.performing && (!g.set.tale || teaching)) handMark(c,w*.54 - wind(g.set,Math.max(0,g.t-13))*r,h*.81,r,alpha,lift);
+    if (alpha>0 && p.performing && (!g.set.tale || teaching)) handMark(c,w*.54 + (windowAt(g.set,Math.max(0,g.t-13))-wind(g.set,Math.max(0,g.t-13)))*r,h*.81,r,alpha,lift);
   }
   if (g.cloth && !p.review) {
     c.save();
@@ -186,7 +186,7 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     }
     c.restore();
   }
-  if (p.review && g.current) {
+  if (p.review && g.current && !g.set.calm) {
     // Time runs down the paper. Horizontal displacement is the actual
     // error in moon radii, with the release marked beside the target.
     const path=g.current.path, x=p.left+(w-p.left)*.28, y=h*.36;

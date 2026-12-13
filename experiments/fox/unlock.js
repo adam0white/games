@@ -33,7 +33,7 @@ export function waiting(run,v,installed,simple) {
     ['production',true],
     ['flow',run.counted>=19],
     ['wick',has('counter')],
-    ['forecast',(!v.kitchen || has('bought')) && (v.flags.forecast || v.forecasts.encore.canReset)],
+    ['forecast',v.forecasts.encore.invited || (!v.kitchen || has('bought')) && v.flags.forecast],
     [grant,grant && (next!==4 || has('pupils'))],
     ['pupils',v.schools],
     ['trick',v.flags.tricks],

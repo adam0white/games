@@ -23,7 +23,7 @@ const load=async data=>{
 function buttons(p){
   const found=new Map();
   readPage(p.get,[],(el,tag,id)=>{
-    if(tag==='button'&&!el.disabled && (!p.get('sheet').open || ['audience','history','restart','closeBook','back','leave','morePrefs','moreBook'].includes(id) || !id && el.dataset.coin==null))
+    if(tag==='button'&&!el.disabled && (!p.get('sheet').open || ['audience','history','restart','closeBook','back','leave'].includes(id) || !id && el.dataset.coin==null))
       found.set(id || el.dataset.ticket || (el.dataset.coin!=null?'coin'+el.dataset.coin:el.dataset.index?'pupil'+el.dataset.index:'button'+found.size),el);
   });
   return found;
@@ -44,14 +44,14 @@ async function listeners(){
   try{
     const p=await load(old);
     for(const post of ['bird','seats']){
-      for(const id of ['nell','classroom','moreRoom','pupil1',post])press(p,id);
+      for(const id of ['nell','pupil1',post])press(p,id);
       await check();
       assert.equal(p.state().run.assignments[0],post);
       assert.equal(p.get('sale').textContent,W.movedPupil(W.pupilNames[0],W.rig[post]??W[post]));
       assert.ok(!p.get('sale').hidden);
       assert.ok(p.state().run.company.places[post]>0);
     }
-    for(const id of ['spools','tape'])press(p,id);
+    press(p,'spools');
     const oldScore=parseInt(p.get('usedScore').textContent), newScore=parseInt(p.get('newScore').textContent);
     assert.equal(p.get('assign').classList.contains('primary'),newScore>oldScore);
     assert.equal(p.get('cancel').classList.contains('primary'),newScore<=oldScore);
@@ -71,9 +71,12 @@ async function listeners(){
     migrated.run.assignments.push(null);
     const fresh=await freshHouse();
     fresh.frames(360);
-    const paths=['','troupe','nell','spools','spools tape','nell classroom','nell classroom moreRoom','nell classroom moreRoom later','nell classroom moreRoom pupil1','troupe moreRoom','troupe moreRoom moon','troupe moreRoom bird','troupe brass','wicks','cloth','seats',
-      'settings','settings morePrefs','settings history','settings morePrefs audience','curtain','curtain moreRoom','wicks moreShop',...['encore','tour','school','open'].flatMap(k=>
-      ['',' numbers',' numbers planOrder'].flatMap(s=>['curtain '+k+s,'curtain moreRoom '+k+s]))];
+    assert.ok(fresh.get('troupe').hidden);
+    fresh.press('nell');fresh.press('dismiss');fresh.frame();
+    assert.ok(!fresh.get('troupe').hidden);
+    const paths=['','troupe','nell','spools','nell pupil1','troupe moon','troupe bird','wicks','cloth','seats',
+      'settings','settings history','settings audience','curtain',
+      ...['encore','tour','school','open'].map(k=>'curtain '+k)];
     for(const [name,data] of [['fresh',fresh.store],['migrated',migrated]]){
       let count=0;
       const visited=new Set();
@@ -92,9 +95,9 @@ async function listeners(){
         if(!base)continue;
         for(const id of buttons(base).keys()){
           // Repeat controls with a different target exercise different code.
-          if(visited.has(id) && !(path.startsWith('curtain ') && ['reset','now','peak','next','laterShow','gain1','gain3','planOrder','numbers'].includes(id))
+          if(visited.has(id) && !(path.startsWith('curtain ') && ['reset','planOrder'].includes(id))
             && !(path.startsWith('troupe ') && id==='perform')
-            && !(path.endsWith('classroom moreRoom pupil1') && ['moon','bird','bite','wicks','cloth','seats'].includes(id)))continue;
+            && !(path.endsWith('nell pupil1') && ['moon','bird','bite','wicks','cloth','seats'].includes(id)))continue;
           visited.add(id);
           const q=await enter();
           press(q,id);q.frame();await check();count++;
@@ -107,7 +110,7 @@ async function listeners(){
       for(const id of ['inspectLight','inspectScreen','inspectSeats']){
         const q=await load(quick);
         if(name==='fresh'){q.frames(360);through(q);}
-        press(q,'troupe');press(q,'moreRoom');
+        press(q,'troupe');
         if(!buttons(q).has(id))continue;
         press(q,id);q.frame();await check();
         assert.ok(!q.get('pocket').hidden);
@@ -115,7 +118,7 @@ async function listeners(){
       }
       console.log('PASS listener walk',name,count,[...visited].join(' '));
       for(const id of ['perform','lightWick','dismiss','history',...(name==='migrated'?
-        ['cancel','prior','pupil1','inspectLight','inspectScreen','inspectSeats','earlier','later','trick','loft','square','planOrder','peak','reset','maxLight']:[])])assert.ok(visited.has(id),id);
+        ['cancel','pupil1','inspectLight','inspectScreen','inspectSeats','trick','loft','square','planOrder','reset','maxLight']:[])])assert.ok(visited.has(id),id);
     }
   }finally{
     process.off('uncaughtException',onError);process.off('unhandledRejection',onError);
@@ -249,24 +252,66 @@ async function stage(){
   miss.event('up',319);miss.frames(180);through(miss);
   assert.match(miss.get('verdict').textContent,/^0 of 100/);
   assert.ok(!miss.get('payout').dataset.equation);
-  assert.match(miss.get('payout').textContent,/No echoes: the moon left the ring\. Slide/);
+  assert.match(miss.get('payout').textContent,/No echoes\. Slide back inside the ring/);
   let start;
   await freshHouse(page=>{
     const payout=page.get('payout');
-    const match=payout.textContent.match(/^◎ (\d+) × ☺ (\d+) × ◆ (\d+) = (\d+) echoes$/);
-    assert.ok(match && !payout.hidden && payout.dataset.equation==='yes');
-    assert.equal(+match[4],match[1]*match[2]*match[3]);
-    assert.equal(+match[4],page.state().run.change.lesson.bonus);
+    const {rounds,change}=page.state().run;
+    if(rounds===1){
+      assert.equal(payout.textContent,W.paid(change.lesson.bonus));
+      assert.ok(!payout.dataset.equation && page.get('factor').hidden && page.get('advice').hidden);
+    }else{
+      const match=payout.textContent.match(/^([▰▱]{5}) → (\d+) × 2 × (\d+) listeners(?: × (\d+)% props)? = (\d+) echoes$/);
+      assert.ok(match && !payout.hidden && payout.dataset.equation==='yes');
+      const score=parseInt(page.get('verdict').textContent);
+      assert.equal(match[1].split('▰').length-1,Math.ceil(score/20));
+      assert.equal(+match[2],Math.max(score>=45?3:score>=30?2:0,Math.ceil(score**2/1350)));
+      assert.equal(+match[3],change.beforeAudience);
+      assert.equal(+(match[4]??100),100+50*change.levels);
+      assert.equal(+match[5],2*match[2]*match[3]*(match[4]??100)/100);
+      assert.equal(+match[5],change.lesson.bonus);
+      assert.equal(page.get('advice').hidden,rounds<3);
+    }
     start=new Map(page.store);
   });
+  // Independent receipt oracle. Read the painted audience, score and shop
+  // level. A consistent but wrong duplicate of the saved quote must fail.
+  let lamps=0, checked=0;
+  await freshHouse(p=>{
+    const line=p.get('payout').textContent;
+    const sum=line.match(/^[▰▱]{5} → (\d+) × 2 × (\d+) listeners(?: × (\d+)% props)? = (\d+) echoes$/);
+    if(sum){
+      // Count window frames painted by kitchen.windowFaces, independent
+      // of the payment text. There must be no second numeric caption.
+      const paint=trace(p.frame);
+      assert.ok(!paint.some(([op,label])=>op==='fillText' && /^\d+ listeners?$/.test(label)));
+      const count=paint.filter(([op,x,y,w,h])=>op==='fillRect' && x<0 && w===-2*x &&
+        Math.abs(h/w-3.35/2.38)<1e-8).length;
+      const score=parseInt(p.get('verdict').textContent);
+      assert.equal(count,+sum[2]);
+      const rank=Math.max(score>=45?3:score>=30?2:0,Math.ceil(score*score/1350));
+      assert.equal(rank,+sum[1]);
+      assert.equal(+(sum[3]??100),100+50*lamps);
+      assert.equal(+sum[4],(2+lamps)*rank*count);
+      if(lamps)checked++;
+    }
+    if(!lamps && !p.get('pocket').hidden && !p.get('lightWick').hidden){
+      p.click('lightWick');p.click('lightWick');
+      lamps=+p.get('lightWick').dataset.level;
+      assert.equal(lamps,1);
+      p.click('shutShop');through(p);
+    }
+  });
+  assert.ok(checked>0);
   const example=await load(start);
   const run=example.state();
   Object.assign(run.run.company,{recent:[35,40,60],listeners:5});
   const shop=await page(320,568,JSON.stringify(run));
   shop.click('begin');through(shop);shop.click('lightWick');shop.frame();
-  assert.equal(shop.get('propPrice').textContent,'1 echo · then 5 echoes');
-  assert.ok(!shop.get('effectProp').hidden);
-  assert.match(shop.get('effectProp').textContent,/30 → 45.*\nat your usual 45$/);
+  assert.equal(shop.get('shopPrice').textContent,'1 echo');
+  assert.equal(shop.get('propPrice').textContent,'then 5 echoes');
+  assert.ok(!shop.get('playerGain').hidden);
+  assert.match(shop.get('playerGain').textContent,/^30 → 45$/);
   const floor=await load(start);
   floor.click('begin');through(floor);
   assert.equal(floor.get('go').textContent,W.passRod);
@@ -305,7 +350,7 @@ async function stage(){
     actions.add(theatre.get('line').textContent);
     theatre.frame();
   }
-  assert.deepEqual([...actions],[W.ride,W.demoLift,W.demoPress]);
+  assert.deepEqual([...actions],[W.ride]);
   assert.equal(theatre.get('stage').dataset.example,'rings');
   theatre.frames(6);
   assert.equal(theatre.get('stage').dataset.example,'');
@@ -315,8 +360,9 @@ async function stage(){
   q.click('encore');through(q);q.click('reset');through(q);q.frames(180);through(q);
   if(q.get('returnChart').open)q.click('closeChart');
   q.frame();
-  assert.equal(q.get('playNext').textContent,W.acts[1]);
-  assert.equal(q.get('playNext').dataset.fresh,'yes');
+  assert.equal(q.get('playNext').textContent,W.acts[0]);
+  assert.equal(q.get('tryPart').textContent,'Try the bird');
+  assert.ok(!q.get('tryPart').hidden && !q.get('moonTale').hidden);
   assert.ok(!q.get('climb').hidden,q.get('climb').textContent);
   assert.match(q.get('climb').textContent,/Catching up/);
   assert.equal(q.get('climb').dataset.catching,'yes');
@@ -329,7 +375,7 @@ async function stage(){
   assert.equal(q.get('perform').textContent,W.acts[0]);
   q.click('dismiss');q.click('troupe');q.press('bird');
   assert.equal(q.get('stage').dataset.scene,'house');
-  assert.equal(q.get('perform').textContent,W.acts[1]);
+  assert.equal(q.get('perform').textContent,W.tryPart(2));
   q.press('perform');through(q);
   for(let i=0;i<500 && q.get('stage').dataset.guide==='show';i++)q.frame();
   q.frames(210);

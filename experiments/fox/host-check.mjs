@@ -40,12 +40,13 @@ for (const size of sizes) {
   p.event('down', x);
   const ops = trace(p.frame);
   const words = labels(ops);
-  for (const word of [W.gusts, ...W.numbers, W.countdown(25)]) assert.ok(words.includes(word), word);
+  for (const word of [W.gusts, ...W.numbers]) assert.ok(words.includes(word), word);
   p.event('move', x + 30);
   assert.ok(Math.abs(moonX(trace(p.frame)) - moonX(ops) - 30) < 0.1);
-  p.frames(60);
-  assert.ok(p.get('caption').textContent.includes(W.countdown(24)));
-  assert.ok(labels(trace(p.frame)).includes(W.countdown(24)));
+  assert.ok(!words.includes(W.countdown(25)));
+  p.frames(900);
+  assert.ok(p.get('caption').textContent.includes(W.countdown(10)));
+  assert.ok(labels(trace(p.frame)).includes(W.countdown(10)));
 }
 console.log('PASS drift, Nell, gust flags, three knock outlines and 1:1 steering at five sizes');
 {
@@ -176,7 +177,8 @@ for (const size of sizes) {
   p.click('retry');
   const retry = attempt(p, size[0], 36, 10, 12, true);
   assert.ok(debut >= 35 && retry > debut);
-  assert.equal(p.get('high').textContent, W.newBest(retry));
+  assert.equal(p.get('verdict').textContent,W.total(retry)+' · New best');
+  assert.ok(p.get('high').hidden);
   console.log(
     'PASS ' + size.join('×') + ' · 600 ms ±10 px, predict the third knock · ' + debut + ' → ' + retry
   );
@@ -265,7 +267,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.18.0');
+  assert.equal(after.company.version, '0.20.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -322,8 +324,8 @@ step(company, 200);
   assert.equal(p.get('wicks').dataset.ready, 'yes');
   assert.ok(p.get('wicks').getAttribute('aria-label').includes('300'));
   p.click('nell');
-  assert.match(p.get('roomPay').textContent,/^[\d.]+ echoes? a second$/);
-  assert.equal(p.get('aside').hidden,true);
+  assert.equal(p.get('roomPay').textContent,W.perSecond(W.rateLabel(view(p.state().run.company).perSecond)));
+  assert.match(p.get('bestScore').textContent,/your best/i);
   p.click('dismiss');
   const before = view(p.state().run.company).perSecond;
   p.click('wicks');p.click('lightWick');
@@ -421,9 +423,10 @@ try {
   roster.delete(2);
   const p = await begin(desktop, save());
   p.click('encore'); through(p);
-  assert.match(p.get('now').textContent, /Now\n\+1 applause/);
-  assert.match(p.get('next').textContent, /Next reward\n\+2 applause/);
-  assert.ok(p.get('rates').textContent.includes(W.terms.encore));
+  assert.equal(p.get('ticketPay').textContent,'+1 applause');
+  assert.match(p.get('rates').textContent,/old rate|Ahead/);
+  assert.equal(p.get('orders').hidden,true);
+  assert.match(p.get('trade').getAttribute('aria-label'),/Leave · Echoes · Props · Keep · Helpers · Takes/);
   p.click('reset'); through(p);
   assert.equal(p.get('house').dataset.scene, 'encore');
   assert.match(p.get('story').textContent, /applause .*×/);

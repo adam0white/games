@@ -119,10 +119,11 @@ export function album(container,ids,path) {
     print(picture,id,1);
     const card=cards[id], text=el('div');
     if (card.cause) text.append(el('i',card.cause));
-    text.append(el('h3',card.name),el('p',card.line ?? card.what));
+    text.append(el('h3',card.name));
+    if(!['school','hard','wick'].includes(id))text.append(el('p',card.line ?? card.what));
     if(card.why) text.append(el('p',card.why));
     if(W.lessons[id]) {
-      text.append(el('b',W.lessons[id]));
+      if(['moon','bird','trick','wick'].includes(id))text.append(el('b',W.lessons[id]));
       const example=el('canvas');
       example.className='example';example.setAttribute('aria-hidden','true');
       demonstrateChange(example,id,1,path);text.append(example);

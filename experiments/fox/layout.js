@@ -44,7 +44,8 @@ export function inspectLayout() {
     for(const card of cards){
       const r=card.getBoundingClientRect();
       inside(r,card.id);
-      if(get('house').dataset.room==='bench')check(r.top>=film.bottom,card.id+' covers the projection');
+      if(get('house').dataset.room==='bench')for(const prop of get('props').querySelectorAll('button'))
+        if(visible(prop))check(r.top>=prop.getBoundingClientRect().bottom,card.id+' covers '+prop.id);
       check(card.scrollWidth<=card.clientWidth+1,card.id+' horizontal clipping');
     }
     const entries=[];
@@ -125,7 +126,7 @@ export function inspectLayout() {
       if (id === 'since') check(r.height <= parseFloat(getComputedStyle(el).fontSize) * (el.textContent.includes('\n') ? 4.8 : 1.6) + 12, 'since wrap');
     }
   }
-  for(const id of ['begin','fresh','showWay','keepWay','finishBit','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','retry','go','slower']) {
+  for(const id of ['begin','fresh','keepWay','finishBit','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','retry','go','slower']) {
     const el=get(id);
     if(!el.getClientRects().length || inspecting || getComputedStyle(el).visibility==='hidden' || el.closest('#shopBody') && get('pocket').dataset.item) continue;
     const r=el.getBoundingClientRect();
@@ -207,9 +208,36 @@ export const sheets={
   sheet:['prefHead','book preferences','prefFoot'],returnChart:['cameBack','summaryBody','summaryFoot'],
   card:['','resultBody','cardFoot']
 };
+// The whole decision fits without scrolling. Additional settings, pages
+// and the rest of the horizontal collections stay reachable by scrolling.
+const firstView={
+  contents:'#roomPay,#company,#bench,#rigs,#partsActions,#curtains,#audition,#ticket',
+  shopBody:'#shopRows,#prices,#auto',
+  preferences:'#reading,[data-setting=look],[data-setting=motion],[data-setting=sound]',
+  book:'#bookPurpose,#bookPages > :first-child',
+  summaryBody:':scope > :first-child, :scope > h3:first-of-type, :scope > div:nth-of-type(-n+3)',
+  resultBody:'#headline'
+};
+export function firstScreenFaults(bounds,entries){
+  if(!entries.length)return ['missing decision'];
+  return boxFaults(bounds,entries).map(error=>'first screen '+error);
+}
 export function sheetFaults(){
   const errors=[],visible=e=>e?.getClientRects().length && getComputedStyle(e).visibility!=='hidden';
-  const entry=e=>({name:e.id||e.parentElement.id,control:e.matches('button'),label:e.innerText,box:e.getBoundingClientRect()});
+  const entry=e=>({name:e.id||e.parentElement.id,control:e.matches('button,select'),label:e.matches('select')?e.selectedOptions[0]?.textContent:e.innerText,box:e.getBoundingClientRect()});
+  for(const id of ['line','bankGuide','joined','resultGoal','climb','payout']){
+    const el=document.getElementById(id);
+    if(!visible(el) || !el.textContent)continue;
+    if(el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)errors.push(id+' clipped');
+    if(id!=='line')continue;
+    const r=el.getBoundingClientRect();
+    for(const name of ['threadButton','exitScene','settings']){
+      const key=document.getElementById(name);
+      if(!visible(key))continue;
+      const b=key.getBoundingClientRect();
+      if(r.right>b.left && b.right>r.left && r.top<b.bottom && b.top<r.bottom)errors.push(id+' under '+name);
+    }
+  }
   for(const [name,groups] of Object.entries(sheets)){
     const sheet=document.getElementById(name);
     if(!visible(sheet) || name==='pocket' && !sheet.dataset.item)continue;
@@ -224,12 +252,30 @@ export function sheetFaults(){
       parts.push(b);
       if(i===1){
         if(!['scroll','auto'].includes(getComputedStyle(part).overflowY))errors.push(part.id+' cannot scroll');
+        if(firstView[part.id]){
+          const needed=[...part.querySelectorAll(firstView[part.id])].filter(visible);
+          errors.push(...firstScreenFaults(b.box,needed.map(entry)));
+        }
         bounds.top-=part.scrollTop;
         bounds.bottom=bounds.top+part.scrollHeight;
       }
       if(part.scrollWidth>part.clientWidth+1)errors.push(part.id+' horizontal overflow');
       const children=[...part.querySelectorAll('*')].filter(e=>visible(e)&&!e.matches('svg *'));
-      errors.push(...boxFaults(bounds,children.map(entry)));
+      const controls=children.filter(e=>e.matches('button,select'));
+      if(i===2 && (controls.length<1 || controls.length>2))errors.push(name+' pinned commands '+controls.length);
+      for(const el of controls)if(/^(more|less|details)$/i.test(el.innerText.trim()) ||
+        /^(more|less|details)$/i.test(el.getAttribute('aria-label')))errors.push(name+' disclosure');
+      const strip='#pupils,#oldTellings';
+      // The strip itself must fit. Its items must fit the full scroll
+      // extent horizontally and the visible strip height vertically.
+      errors.push(...boxFaults(bounds,children.filter(e=>!e.parentElement.closest(strip)).map(entry)));
+      for(const row of children.filter(e=>e.matches(strip))){
+        const rect=row.getBoundingClientRect(),left=rect.left-row.scrollLeft;
+        if(row.scrollWidth>row.clientWidth && !['auto','scroll'].includes(getComputedStyle(row).overflowX))
+          errors.push(row.id+' cannot scroll');
+        errors.push(...boxFaults({left,right:left+row.scrollWidth,top:rect.top,bottom:rect.top+row.clientHeight},
+          children.filter(e=>row!==e && row.contains(e)).map(entry)));
+      }
       for(const el of children)if(el.matches('button') && (el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1))
         errors.push((el.id||part.id)+' cropped label');
     }

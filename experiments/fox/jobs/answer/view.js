@@ -335,7 +335,7 @@ function conduct(c, g, p, v, cap, reduced) {
   oval(c, tx, ty, radius * 0.8, radius * 0.8, hue);
   star(c, tx, ty, radius * 1.4, cream);
   const labelX = x + side * (size * 2.5 + 22);
-  tag(c, cap.hand, labelX, y + size, size, hue, size * 4.6);
+
   const grip = g.hand;
   if (grip) {
     const ax = grip.x * w,
@@ -451,7 +451,7 @@ function marks(c, g, p, reduced) {
   box(c, 0, h * base, w, h * 0.112, '#120e21f7');
   line(c, 0, h * base, w, h * base, '#bd7347', 1.5);
   label(c, cap.line, w / 2, h * (base + (cap.sub ? 0.035 : 0.052)), big, cream, w * 0.951);
-  if (!g.focus) label(c, cap.sub, w / 2, h * (base + 0.078), size, hue, w * 0.95);
+
   c.restore();
 }
 function art(sound, reduced) {

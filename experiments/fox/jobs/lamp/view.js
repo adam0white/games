@@ -141,7 +141,7 @@ function marks(c, w, h, g, geom, reduced) {
     }
   }
   if (!g.focus) label(c, text.tag, 0.026 * w, 0.034 * h, small, cream, w * 0.19, 'left');
-  label(c, text.cue, w * 0.461, 0.034 * h, mid, cream, 0.4 * w);
+  if(g.copy) label(c, text.cue, w * 0.461, 0.034 * h, mid, cream, 0.4 * w);
   if (!g.focus) label(c, text.status, 0.974 * w, 0.034 * h, small, gold, 0.285 * w, 'right');
   if (!g.focus && play && text.next && !text.origin) {
     const a = 0.23 * w;

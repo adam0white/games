@@ -15,6 +15,7 @@ for(const [intro,table] of Object.entries(JSON.parse(read('labels.json'))))
   for(const [id,forms] of Object.entries(table))
     for(const form of forms) keys.set(id+'|'+form,intro);
 function checkLabel(key){
+  assert.doesNotMatch(key,/=>|\[object Object\]|\b(?:NaN|undefined|null)\b/);
   assert.ok(keys.get(key),'Unintroduced label '+key);
 }
 const labels=new Map();
@@ -27,18 +28,20 @@ function name(action,label){
 // as well as checking the verb shared by all entrances to that action.
 function checkAction(id,label,el) {
   label=label.replace(/#(?:K|M|B|T)\b/g,'#');
-  if(['begin','retry','retake','perform','playNext','go','againTake','nextAction'].includes(id)){
+  if(['begin','retry','retake','perform','playNext','go','nextAction'].includes(id)){
     if(label===W.acts[1])return name('fly',label);
     if(label===W.acts[0])return name('retry',label);
   }
-  if(['retry','retake'].includes(id) || id==='go'&&label===W.again || id==='nextAction'&&el.dataset.action==='actAgain')return name('retry',label);
+  if(id==='retake')return name('record',label);
+  if(id==='retry' || id==='go'&&label===W.again || id==='nextAction'&&el.dataset.action==='actAgain')return name('retry',label);
   if(['dismiss','close','shutShop'].includes(id))return name('close',label);
   if(id==='go' && label.startsWith('Show '))return name('teach',label.split(' ')[0]);
   if(id==='exitScene' && label===W.backArrow)return name('back to title',label);
   if((id==='go'||id==='exitScene') && label===W.backStage)return name('return',label);
+  if(id==='reset')return name('confirm '+el.dataset.target,label);
   if(id==='auto' && /^(Pause |Resume |Win )/.test(label))return name(label.split(' ')[0]+' auto',label);
   if(id==='nextAction')return name(el.dataset.action,label);
-  if(id==='stretch')return name('moreSkill',label);
+  if(id==='stretch')return name('lesson',label);
   if(id==='encore'||id==='playNext'&&el.dataset.target==='encore')return name('preview bow',label);
   if(id==='playNext' && ['tour','school','open'].includes(el.dataset.target))return name('preview '+el.dataset.target,label);
   if(['begin','go','perform','playNext'].includes(id))return name(label.includes('bird')?'fly':label.startsWith('Catch')?'catch':'tell',label);
@@ -47,9 +50,10 @@ function checkAction(id,label,el) {
   if(['lightWick','hangCloth','addSeats'].includes(id))return name(el.disabled?'short':label.startsWith('Preview')?'preview':'buy',el.disabled?label.split(' ').at(-1):label.split(' ')[0]);
   if(id==='laterShow')return name('play for more',label.replace(/(applause|bookings?|records?|pupils?)\b/,'reward').replace(/more (echoes|points)$/,'more currency'));
   if(id.startsWith('max'))return name('buy many',label.replace(/#(?:K|M|B|T)/g,'#'));
-  if(Object.hasOwn(W.rig,id))return name(id,label.replace(/ #$/,''));
-  if(id==='tape')return name(label===W.watchHelper?'watch':'compare',label);
-  if(['moreShop','moreRoom','numbers'].includes(id))return name(id+' '+el.getAttribute('aria-expanded'),label);
+  if(Object.hasOwn(W.rig,id))return name(id,label.split(' Best ')[0].split(' First try')[0].replace(/ #$/,''));
+  if(id==='auto')return name('buyer '+label.split(' · ')[0],label.split(' · ')[0]);
+  if(['wicks','cloth','seats'].includes(id))return name(id,label.replace(/ #$/,''));
+  if(id==='tryPart')return name('try',label.replace(/the .+$/,'the part'));
   if(id==='bank')return name('bank',label.split(' ')[0]);
   if(id==='connection'||id==='banner'||id==='nell'||id.startsWith('currency') || id.startsWith('ticket'))return name(id+' '+label,label);
   return name(id,label);
@@ -90,6 +94,7 @@ const frames=await collect(({key,id,label,button,el,place,get})=>{
 console.log({frames,labels:reached.size,buttons:buttons.size});
 assert.ok(frames>=54000 && reached.size>=350 && buttons.size>=18);
 assert.throws(()=>checkLabel('go|Unfamiliar term'),/Unintroduced/);
+assert.throws(()=>checkLabel('verdict|New best · (n) => n'),assert.AssertionError);
 assert.throws(()=>checkAction('retake','Try it',{}),/Two labels/);
 const b=get('troupe');
 assert.throws(()=>target('div',b,'Parts',44,44),/role/);

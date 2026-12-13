@@ -68,12 +68,17 @@ function auditLevel(s,k) {
       assert.ok(quote && quote.n>=(count==='max'?2:1));
       near(copy.echoes,Math.max(0,cash-quote.cost));
       assert.equal(copy.gear[k]-s.gear[k],quote.n);
-      const lines=W.quoteRows(quote.rows,true).split('\n').filter(line=>line.includes('→'));
+      const lines=W.quoteRows(quote.rows).split('\n');
+      const shared=lines[4]?.match(/^Both ([+-]\d+)%$/);
+      assert.equal(!!shared,Math.round(100*quote.rows[0].gain)===Math.round(100*quote.rows[1].gain));
+      assert.equal(lines.length,shared?5:4);
       actual(copy).forEach((x,i)=>{
         const change=x/before[i]-1;
         near(quote.rows[i].from,before[i]);near(quote.rows[i].to,x);
         near(quote.rows[i].delta,x-before[i]);near(quote.rows[i].gain,change);
-        assert.equal(Number(lines[i].match(/([+-]\d+)%$/)[1]),Math.round(100*change)||0);
+        const own=lines[2*i+1].match(/([+-]\d+)%$/);
+        assert.notEqual(!!shared,!!own);
+        assert.equal(Number((shared??own)[1]),Math.round(100*change)||0);
       });
     }
 }

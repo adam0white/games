@@ -2,7 +2,7 @@
 // engine here. shots.mjs checks the browser's actual paint and hit boxes.
 import assert from 'node:assert/strict';
 import {page,tree,trace,through} from './harness.mjs';
-import {freshHouse,oldSave} from './fixtures.mjs';
+import {freshHouse,oldSave,reviewSaves} from './fixtures.mjs';
 import {act,step,offline,rate,view,awayLimit,WATCH_TOUR,scriptQuality,restore,enrol} from './sim.js';
 import {words as W} from './text.js';
 
@@ -13,11 +13,95 @@ import {wind,windowAt} from './jobs/moon/lesson.js';
 const clock=Date.now,old=oldSave();
 let now=old.at;
 Date.now=()=>now;
-const load=(data,w=414,h=774)=>page(w,h,JSON.stringify(data));
+async function load(data,w=414,h=774){
+  const p=await page(w,h,JSON.stringify(data));
+  // A repaint replaces earlier ink, even during animation.
+  const canvas=p.get('trade'),ctx=canvas.getContext('2d'),ink=[];
+  canvas.getContext=()=>Object.assign(Object.create(ctx),{
+    clearRect(...args){ink.length=0;ctx.clearRect(...args);},
+    fillText(text,...args){ink.push(text);ctx.fillText(text,...args);}
+  });
+  canvas.ink=ink;
+  return p;
+}
 const company=p=>p.state().run.company;
 const hit=(p,id)=>{p.press(id);p.idle();};
 const visible=(p,id)=>!p.get(id).hidden;
 const controls=(p,id)=>tree(p.get,id).filter(r=>r.control);
+const checked=new Set();
+function unique(p,root,label){
+  const seen=new Map(),errors=[];
+  function add(key,where){
+    if(seen.has(key)) errors.push(key+' ('+seen.get(key)+' + '+where+')');
+    else seen.set(key,where);
+  }
+  // Read each node's own text once. The harness tree excludes hidden
+  // ancestors, closed dialogs and spoken-only labels. Include CSS headings.
+  const list=tree(p.get,root);
+  assert.ok(list.length,'missing '+label);
+  if(root==='rooms' && visible(p,'bench'))list.push(...tree(p.get,'props'));
+  if(root==='card'){
+    list.push(...tree(p.get,'pocket'));
+    assert.ok(controls(p,'cardFoot').length<=2,'extra result action');
+  }
+  if(!['sheet','returnChart'].includes(root)){
+    for(const {el} of tree(p.get,'wallet').filter(r=>r.control)){
+      const [balance,rate]=el.textContent.split('\n');
+      const word=el.dataset.word || W.coins[el.dataset.coin];
+      list.push({el:{textContent:[word?balance+' '+word:balance,rate].filter(Boolean).join('\n'),dataset:{}},name:'wallet'});
+    }
+  }
+  let setting;
+  for(const {el,name} of list){
+    if(el.dataset.setting)setting=el.dataset.setting;
+    for(const raw of [el.textContent,el.dataset.group,el.dataset.gain,...(el.ink??[])]){
+      if(!raw)continue;
+      const text=raw.normalize('NFKC').replaceAll('−','-').replace(/[^\S\n]+/g,' ');
+      const units=/(-?\d[\d,]*(?:\.\d+)?)([KMBT])?\s*(?:more\s+)?(of 100|(?:echo(?:es)?\s*)?(?:\/(?:min|s)|a (?:second|minute)|per (?:second|minute|telling))|echo(?:es)?|applause|bookings?|(?:brass )?stars?|★|records?|pupils?|new (?:hands?|players?)|points?|levels?|tickets?|listeners?|tellings?|plays?|s|seconds?|min|minutes?|hours?|h|%)(?!\w)/giu;
+      for(const [,digits,scale,unit] of text.matchAll(units)){
+        const n=Number(digits.replaceAll(',',''))*({K:1e3,M:1e6,B:1e9,T:1e12}[scale?.toUpperCase()]??1);
+        const u=unit.toLowerCase().replace(/^echo(?:es)?\s*(?=\/|a |per )/,'')
+          .replace(/^(?:a |per )/,'/').replace(/^\/second$/,'/s').replace(/^\/minute$/,'/min')
+          .replace(/^seconds?$/,'s').replace(/^minutes?$/,'min').replace(/^h$/,'hour').replace(/^(?:★|brass stars?)$/,'star')
+          .replace(/^echoes$/,'echo').replace(/(booking|star|record|pupil|point|level|ticket|listener|telling|play|hour)s$/,'$1');
+        add(n+' '+u,name);
+      }
+      for(const part of text.split(/\n|[.!?]+(?=\s|$)/u)){
+        const sentence=part.toLowerCase().replace(/['’]/gu,'').replace(/[^\p{L}\d]+/gu,' ').trim();
+        // On and Off answer different settings. Count each in its row.
+        const prefix=el.dataset.value && /^(on|off)$/.test(sentence)?setting+' ':'';
+        if(sentence && /\p{L}/u.test(sentence))add('“'+prefix+sentence+'”',name);
+      }
+    }
+  }
+  assert.ok(!errors.length,label+' repeats '+errors.join(', '));
+  checked.add(label);
+}
+function checkSheet(p,root,label){
+  unique(p,root,label);
+  if(root!=='rooms' || !visible(p,'ticket'))return;
+  const ink=p.get('trade').ink;
+  assert.ok(ink.includes('Keep') && ink.includes('Leave') && visible(p,'trade'),label);
+  if(!p.get('reset').disabled){
+    for(const name of W.chart)assert.ok(ink.includes(name),name+' missing in '+label);
+    assert.match(p.get('rates').textContent,/old rate|Ahead/);
+    assert.equal(ink.filter(line=>/\d+ a second/.test(line)).some(line=>line.includes('.')),false);
+  }
+  if(label==='encore'){
+    const bar=ink.find(t=>t.endsWith(' a second'));
+    assert.ok(bar && !bar.includes('.'),bar);
+    const rates=p.get('rates'),original=rates.textContent;
+    rates.textContent='Now '+parseInt(bar)+'/s.';
+    assert.throws(()=>unique(p,root,label),/\/s \(trade \+ rates\)/);
+    rates.textContent=original+'.  '+original.toUpperCase()+'!';
+    assert.throws(()=>unique(p,root,label),/“past your old rate/);
+    rates.textContent=original;
+    const wallet=p.get('wallet').children[0],balance=wallet.textContent;
+    wallet.textContent+='\n+'+parseInt(bar)+'/s';
+    assert.throws(()=>unique(p,root,label),/\/s \(trade \+ wallet\)/);
+    wallet.textContent=balance;
+  }
+}
 function arrival(p) {
   let presses=0;
   for(;;){
@@ -50,7 +134,19 @@ function leave(p,seconds) {
 const a=await load(old),base=a.state();
 assert.equal(base.run.company.completed,3);
 assert.equal(a.get('house').dataset.room,'');
+assert.ok(!visible(a,'earlyReturn'),'a performance settlement is not an absence');
 const migrated=arrival(a);
+for(const gap of [0,1200,1800,7200]){
+  now=old.at+gap*1000;
+  const q=await load(old);
+  const expected=offline(structuredClone(base.run.company),gap);
+  const delta=Math.floor(expected.echoes)-Math.floor(base.run.company.echoes);
+  assert.equal(company(q).echoes,expected.echoes);
+  assert.equal(q.get('earlyReturn').dataset.credit,gap?String(delta):'');
+  if(gap)unique(q,'earlyReturn','welcome '+gap);
+  if(gap)assert.equal(q.get('earlyReturn').textContent,W.creditedAway('+'+delta.toLocaleString('en'),Math.min(gap/60,30)));
+}
+now=old.at;
 const armed=structuredClone(base);
 armed.run.company.paused.wicks=false;
 armed.run.company.orders.encore={when:'gain',value:1};
@@ -82,7 +178,7 @@ document.hidden=false;document.fire('visibilitychange');
 assert.ok(Math.abs(company(background).work-base.run.company.work-1800)<1e-6);
 now=old.at;
 assert.equal(WATCH_TOUR,1);
-const home=await freshHouse(),fresh=home.state(),s=fresh.run.company;
+const home=await freshHouse(p=>unique(p,'card','telling '+p.state().run.rounds)),fresh=home.state(),s=fresh.run.company;
 function closed(stage) {
   assert.equal(awayLimit(s),0,stage);
   const before=structuredClone(s);
@@ -90,6 +186,12 @@ function closed(stage) {
   assert.deepEqual(s,before,stage);
 }
 step(s,300-s.work);closed('minute five');
+for(const seconds of [0,299,300,301]){
+  const back=await load({...fresh,at:now-seconds*1000});
+  assert.equal(company(back).lifetime,s.lifetime);
+  assert.equal(visible(back,'earlyReturn'),seconds>=300);
+  if(seconds>=300)assert.equal(back.get('earlyReturn').textContent,W.inHouse);
+}
 const silent=await load({...fresh,at:now-8*3600000});
 assert.equal(company(silent).lifetime,s.lifetime);
 assert.ok(!silent.get('earlyReturn').dataset.credit);
@@ -116,12 +218,14 @@ const performance=await load({...ticket,at:now-8*3600000});
 assert.equal(company(performance).lifetime,s.lifetime);
 assert.ok(!performance.get('earlyReturn').dataset.credit);
 const lines=trace(()=>performance.click('tour'));
-hit(performance,'numbers');
+unique(performance,'rooms','first tour');
+assert.ok(visible(performance,'trade'));
 assert.doesNotMatch(performance.get('rates').textContent,/waiting/i);
 assert.doesNotMatch(lines.filter(([op])=>op==='fillText').map(x=>x[1]).join(' '),/waiting/i);
-hit(performance,'loft');
+hit(performance,'loft');hit(performance,'reset');
 assert.equal(performance.get('cameBack').textContent,W.watchTitle);
 assert.ok(performance.get('returnChart').open);
+unique(performance,'returnChart','watchman');
 assert.match(tree(performance.get,'returnChart')[0].label,/30 minutes/);
 hit(performance,'closeChart');
 assert.equal(awayLimit(company(performance)),1800);
@@ -138,51 +242,96 @@ console.log('PASS 8 h closed · minute five, first bow, ticket ready 0 s · tour
 const data=structuredClone(base),c=data.run.company;
 Object.assign(c,{echoes:895000,applause:2,bookings:2});
 c.jobs[0].rehearsal.points=30000;
-const actions=new Set(['dismiss','close','shutShop','closeBook']);
 const audited=new Set();
-let maxWords=0;
+const footFor={rooms:'roomFoot',sheet:'prefFoot',pocket:'shopFoot',returnChart:'summaryFoot'};
 function audit(p,root,label) {
-  const list=tree(p.get,root);
-  assert.ok(list.length,'missing '+label);
-  const text=list[0].label;
-  const words=text.match(/[\p{Letter}\d]+(?:[.’']\w+)*/gu)?.length??0;
-  const count=list.filter(({el,control})=>{
-    if(!control || actions.has(el.id) || el.id==='back' && el.textContent===W.close)return false;
-    const target=el.getAttribute('aria-controls');
-    if(!target)return true;
-    assert.ok(p.get(target)?.hidden && el.getAttribute('aria-expanded')==='false',el.id+' must start folded');
-    return false;
-  }).length;
-  assert.ok(count<=2,'too many actions '+text);
-  assert.ok(words<=40,'too many words '+words+' '+text);
-  assert.doesNotMatch(text,/undefined|NaN|×|%|\d\s*\/\s*\d/);
-  assert.ok(list.some(({el})=>/\d/.test(el.textContent) &&
-    (el.classList.contains('figure') || el.id==='usedScore')),'missing figure '+label+' '+text);
-  for(const {el} of list){
-    const line=el.textContent;
-    for(const m of line.matchAll(/\d+(?:[.,]\d+)*(?:[KMBT]|e[+-]?\d+)?/g)){
-      const before=line.slice(0,m.index),after=line.slice(m.index+m[0].length);
-      const unit=/^\s+(?:of 100|(?:more )?(?:echoes|echo|levels?|stars?|brass stars?|applause|tickets?|bookings?|records?|pupils?|new hands?|settings?|pages?|listeners?))\b/i;
-      assert.ok(unit.test(after) || m[0]==='100' && /\d of $/.test(before) ||
-        el.dataset.coin!=null,'bare number '+line);
+  const rows=tree(p.get,root);
+  assert.ok(rows.length,'missing '+label);
+  const foot=controls(p,footFor[root]);
+  assert.ok(!(foot.some(x=>x.name==='cancel') && foot.some(x=>x.name==='dismiss')),'Keep and Close both discard');
+  assert.ok(foot.length && foot.length<=2,'pinned commands '+foot.map(x=>x.name));
+  for(const {el,name} of rows){
+    for(const line of [el.textContent,el.getAttribute('aria-label'),...el.ink??[]].filter(Boolean)){
+      assert.doesNotMatch(line,/^(?:more|less|details)\s*$/i);
+      assert.doesNotMatch(line,/undefined|NaN/);
+    }
+    const current=el.tag==='select'?el.children.find(o=>o.value===el.value)?.textContent:null;
+    if(el.tag==='select')assert.ok(current && el.getAttribute('aria-label'),'missing selected threshold');
+    for(const line of [el.textContent,current,...el.ink??[]].filter(Boolean)){
+      for(const m of line.matchAll(/\d+(?:[.,]\d+)*(?:[KMBT]|e[+-]?\d+)?/g)){
+        const before=line.slice(0,m.index),after=line.slice(m.index+m[0].length);
+        const unit=/^\s*(?:of 100|(?:more )?(?:echoes|echo|levels?|stars?|brass stars?|applause|bookings?|records?|pupils?|new (?:hands?|players?)|listeners?|points?|s|hours?|min|minutes?|a second|a minute|times)\b|★|%)/i;
+        const pair={helperGain:'helperLabel',playerGain:'playerLabel'}[name];
+        assert.ok(unit.test(after) || m[0]==='100' && /\d of $/.test(before) ||
+          /(?:(?:Level|Best|Telling|Pupil) |(?:Light|Screen|Seats) ×)$/.test(before) || el.dataset.coin!=null ||
+          pair && rows.some(r=>r.name===pair && /echoes/.test(r.label)), 'bare number '+name+' '+line);
+      }
     }
   }
-  maxWords=Math.max(maxWords,words);audited.add(label);
+  audited.add(label);
 }
-for(const id of ['troupe','nell','spools','brass','classroom','curtain','encore','tour','school','open',
-  'wicks','cloth','seats','settings','history']){
-  const p=await load(data,320,568);
+const destinations=['encore','tour','school','open','troupe','nell','spools','curtain','wicks','cloth','seats','settings','history'];
+const owners=new Map();
+for(const [width,height] of [[320,568],[414,725]])for(const id of destinations){
+  const p=await load(data,width,height);
   if(id==='history')hit(p,'settings');
   p.click(id);
   const root=p.get('sheet').open?'sheet':visible(p,'pocket')?'pocket':'rooms';
   audit(p,root,id);
+  checkSheet(p,root,id);
+  const rows=tree(p.get,root);
+  const requireId=name=>assert.ok(rows.some(r=>r.name===name),id+' missing '+name);
+  if(id==='curtain'){
+    for(const k of destinations.slice(0,4)){
+      requireId(k);
+      const b=p.get('curtains').children.find(el=>el.dataset.ticket===k);
+      assert.ok(b.children[4].style['--fill'].endsWith('%') && b.children[3].textContent);
+    }
+    assert.doesNotMatch(rows[0].label,/tickets? ready/i);
+  }
   if(id==='troupe'){
-    const extra=document.createElement('button');extra.textContent='Do more';
-    p.get('frontActions').append(extra);
-    assert.throws(()=>audit(p,root,id),/too many actions/);
+    for(const name of ['rigs','perform','trick','retake'])requireId(name);
+    assert.match(rows[0].label,/Moon Best \d+ ~[\d.]+/);
+  }
+  if(id==='nell')for(const name of ['helperScore','bestScore','stretch','pupils'])requireId(name);
+  if(id==='spools')for(const name of ['usedCard','newCard','oldTellings'])requireId(name);
+  if(['wicks','cloth','seats'].includes(id))for(const name of ['propArt','playerGain','helperGain','propPrice','shopPrice'])requireId(name);
+  if(id==='settings')for(const name of ['history','choices','recording','restart'])requireId(name);
+  if(id==='history')requireId('bookPages');
+  if(id!=='spools')assert.doesNotMatch(rows[0].label,/compare takes/i);
+  // One control owns each command. Reset and buyer commands carry an
+  // object argument. Navigation is common to all sheets.
+  for(const {el,name} of rows.filter(r=>r.control && r.el.id)){
+    if(['close','dismiss','shutShop','back','closeBook'].includes(name))continue;
+    const key=['reset','auto','planOrder'].includes(name)?name+'/'+id:name;
+    assert.equal(owners.get(key)??id,id,'two entrances for '+key);
+    owners.set(key,id);
+  }
+  if(id==='settings' && visible(p,'audience')){
+    hit(p,'audience');audit(p,'sheet','audience');unique(p,'sheet','audience');
+  }
+  if(id==='nell'){
+    p.get('pupils').children[0].click();p.idle();
+    audit(p,root,'placement');
+    unique(p,root,'selected pupil');
+    assert.equal(p.get(p.state().run.assignments[0]).dataset.selected,'yes');
+    hit(p,'bird');
+    p.click('nell');p.get('pupils').children[0].click();p.idle();
+    assert.equal(p.get('bird').dataset.selected,'yes');
+    unique(p,root,'pupil on Bird');
+    assert.deepEqual(controls(p,'rigs').map(item=>item.el).filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.id),['bird']);
+    hit(p,'dismiss');hit(p,'nell');
+    assert.ok(p.get('pupils').children.every(b=>b.getAttribute('aria-pressed')==='false'));
+  }
+  if(id==='troupe'){
+    const extra=document.createElement('button');extra.textContent='Another action';
+    p.get('roomFoot').append(extra);
+    assert.throws(()=>audit(p,root,id),/pinned commands/);
     extra.hidden=true;
-    p.get('roomName').textContent='moon '.repeat(41);
-    assert.throws(()=>audit(p,root,id),/too many words/);
+    for(const label of ['More','Less','Details']){
+      p.get('roomName').textContent=label;
+      assert.throws(()=>audit(p,root,id),/not match/);
+    }
     p.get('roomName').textContent='Moon 77';
     assert.throws(()=>audit(p,root,id),/bare number/);
   }
@@ -194,39 +343,106 @@ for(const id of ['encore','tour','school','open']){
   const p=await load(waiting);p.click(id);
   assert.ok(p.get('reset').disabled);
   audit(p,'rooms',id+' blocked');
+  checkSheet(p,'rooms',id+' blocked');
+}
+assert.equal(W.chartRate(253.79),'254 a second');
+assert.equal(W.chartRate(10),'10 a second');
+assert.equal(W.chartRate(3.45),'3 a second');
+for(const [label,{save,ticket}] of Object.entries(await reviewSaves((p,name)=>unique(p,'card',name)))){
+  const p=await load(save);
+  through(p);
+  if(label==='night-unlocked'){
+    hit(p,'troupe');
+    audit(p,'rooms','nine parts');
+    assert.equal(controls(p,'rigs').length,9);
+    hit(p,'dismiss');hit(p,'nell');
+    assert.ok(p.get('pupils').children.length>10);
+    audit(p,'rooms','late cast');
+    unique(p,'rooms','late cast');
+    p.get('pupils').children.at(-1).click();p.idle();
+    audit(p,'rooms','last pupil');
+    hit(p,'dismiss');
+  }
+  if(p.get('curtain').hidden)continue;
+  p.click(ticket??'curtain');through(p);
+  checkSheet(p,'rooms',label);
+  if(ticket){
+    if(ticket==='tour')hit(p,'loft');
+    hit(p,'reset');
+    audit(p,'returnChart',label+' receipt');
+    unique(p,'returnChart',label+' receipt');
+  }
+  if(label==='night-unlocked'){
+    hit(p,'dismiss');p.click('settings');hit(p,'history');
+    unique(p,'sheet','late book');
+  }
+}
+for(const id of ['tour','encore']){
+  const ready=structuredClone(data);
+  ready.run.company.stars=99;
+  ready.run.company.auto[id]=true;
+  ready.run.company.orders[id]={when:'gain',value:23};
+  const legacy={...structuredClone(ready.run.company),version:'0.19.0'};
+  assert.deepEqual(restore(legacy),ready.run.company);
+  const p=await load(ready);
+  p.click(id);
+  audit(p,'rooms',id+' scheduled');
+  checkSheet(p,'rooms',id+' scheduled');
+  assert.equal(p.get('planOrder').getAttribute('aria-checked'),'true');
+  assert.equal(p.get('threshold').value,'23');
+  hit(p,'planOrder');
+  assert.ok(!company(p).orders[id]);
+}
+for(const w of [320,414]){
+  const tied=structuredClone(data),r=tied.run,j=r.company.jobs[0],last=j.takes.at(-1);
+  r.library[2]=structuredClone(r.library[last.id]);
+  j.takes[1]={...structuredClone(last),id:2};
+  const p=await load(tied,w,w===320?568:725);hit(p,'spools');
+  assert.equal(p.get('newScore').textContent,W.tie);
+  assert.equal(p.get('newRate').textContent,W.samePay);
+  assert.ok(!p.get('newMark').textContent && !p.get('usedMark').textContent);
+  assert.deepEqual(controls(p,'roomFoot').map(b=>b.name),['cancel']);
+  audit(p,'rooms','equal takes');unique(p,'rooms','equal takes');
+  hit(p,'cancel');
+  assert.equal(company(p).jobs[0].take.id,last.id);
+  j.takes=[last];
+  const single=await load(tied,w,w===320?568:725);hit(single,'spools');
+  assert.ok(!visible(single,'audition') && visible(single,'roomPay'));
+  audit(single,'rooms','one telling');unique(single,'rooms','one telling');
 }
 for(const give of [false,true]){
   const copy=structuredClone(data),j=copy.run.company.jobs[0];
   if(give)assert.ok(act(copy.run.company,{type:'assign',job:1,id:j.takes[0].id}));
   const p=await load(copy);
-  hit(p,'spools');
-  const draw=trace(()=>hit(p,'tape'));
+  const draw=trace(()=>hit(p,'spools'));
   assert.ok(draw.filter(([op])=>op==='lineTo').length>=600);
   const text=id=>p.get(id).textContent;
   audit(p,'rooms','comparison');
+  checkSheet(p,'rooms','comparison '+give);
   assert.equal(text('roomHelp'),W.nanCompare);
   assert.equal(text('usedName'),'Nell uses this');
   assert.equal(text(give?'newMark':'usedMark'),'Better');
   assert.ok(visible(p,give?'assign':'cancel') && !visible(p,give?'cancel':'assign'));
+  assert.equal(visible(p,'dismiss'),give,'Keep already closes the comparison');
   if(give)assert.equal(text('newName'),'Your new one');
   const best=j.takes.toSorted((a,b)=>scriptQuality(1,b)-scriptQuality(1,a))[0];
   const price=Number.parseFloat(text(give?'newRate':'usedRate'));
   assert.ok(price>Number.parseFloat(text(give?'usedRate':'newRate')));
-  hit(p,'prior');assert.equal(p.get('oldTellings').children.length,1);
+  assert.ok(!p.get('oldTellings').hidden);assert.equal(p.get('oldTellings').children.length,1);
   hit(p,give?'assign':'cancel');
   assert.equal(company(p).jobs[0].take.id,best.id);
-  assert.equal(+rate(company(p)).toFixed(2),price);
+  assert.equal(Math.round(rate(company(p))*60),price);
   const q=await load(p.state());
   assert.equal(company(q).jobs[0].take.id,best.id);
-  q.click('tape');assert.equal(q.get('roomHelp').textContent,W.compareHelp);
+  q.click('spools');assert.equal(q.get('roomHelp').textContent,W.compareHelp);
   const seen=q.get('pair').dataset.pair;
-  hit(q,'prior');
   q.get('oldTellings').children[0].click();q.idle();
   assert.notEqual(q.get('pair').dataset.pair,seen);
-  assert.ok(q.get('oldTellings').hidden);
+  assert.ok(!q.get('oldTellings').hidden);
   assert.equal(q.get('newName').textContent,W.older);
   audit(q,'rooms','earlier telling');
-  hit(q,'dismiss');
+  checkSheet(q,'rooms','earlier telling '+give);
+  hit(q,visible(q,'cancel')?'cancel':'dismiss');
   assert.equal(company(q).jobs[0].take.id,best.id);
   assert.equal(q.get('house').dataset.room,'');
 }
@@ -245,6 +461,7 @@ assert.match(result.get('verdict').textContent,/^93 of 100/);
 assert.equal(result.get('kind').textContent,'A fine telling');
 assert.match(result.get('fault').textContent,/left of ring/i);
 assert.ok(visible(result,'kind') && visible(result,'fault'));
+unique(result,'card','opening result');
 console.log('PASS 93 of 100 · fine telling first, leftward miss second');
 // The Moon uses the score screen, other jobs use the separate result
 // screen. Exercise the live Moon path so an old result cannot select it.
@@ -258,16 +475,20 @@ for(let t=1;t<=route.third;t++){redo.event('move',x(t));redo.frame();}
 redo.event('up',x(route.third));redo.frames(82);through(redo);
 assert.equal(company(redo).jobs[0].take.id,original);
 assert.match(redo.get('verdict').textContent,/^100 of 100/);
-assert.equal(redo.get('nextAction').textContent,W.compareNow);
-hit(redo,'nextAction');
+unique(redo,'card','retake result');
+assert.doesNotMatch(tree(redo.get,'card')[0].label,/compare takes/i);
+hit(redo,visible(redo,'homeNow')?'homeNow':'go');through(redo);
+hit(redo,'spools');
 audit(redo,'rooms','live retake');
+checkSheet(redo,'rooms','live retake');
 assert.equal(redo.get('newName').textContent,'Your new one');
-assert.ok(+parseFloat(redo.get('usedRate').textContent)>=rate(base.run.company));
+assert.ok(+parseFloat(redo.get('usedRate').textContent)>=Math.round(60*rate(base.run.company)));
 const promised=parseFloat(redo.get('newRate').textContent);
 hit(redo,'assign');
-assert.equal(+rate(company(redo)).toFixed(2),promised);
+assert.equal(Math.round(60*rate(company(redo))),promised);
 assert.equal(company(redo).jobs[0].student.best,1);
 assert.notEqual(company(redo).jobs[0].take.id,original);
 console.log('PASS played 100 of 100 → Compare → Give Nell · quoted rate paid');
-console.log('PASS',audited.size,'sheet states · at most',maxWords,'words · third action, 41 words and bare number rejected');
+console.log('PASS',checked.size,'distinct views · no repeated amounts or sentences');
+console.log('PASS',audited.size,'sheet states ·',owners.size,'command owners · third pinned action, disclosures and bare number rejected');
 Date.now=clock;

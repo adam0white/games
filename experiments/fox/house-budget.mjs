@@ -4,14 +4,14 @@
 import assert from 'node:assert/strict';
 import {readPage} from './attention.mjs';
 import {watch} from './harness.mjs';
-import {floorPlan, bill, hitBox, eraFor, wings} from './auditorium.js';
+import {floorPlan, actionRow, bill, hitBox, eraFor, wings} from './auditorium.js';
 import {words as W} from './text.js';
 import {view,act,step,resetQuote,restore} from './sim.js';
 import {list} from './test-roster.mjs';
 import {newcomer,ordinary,strong,critic} from './newcomer.mjs';
 
 const sizes=[[320,568],[390,844],[414,725],[1222,883],[1280,720]];
-const places=['curtain','troupe','nell','classroom','speed','spools','brass','encore','tour','school','open'];
+const places=['curtain','troupe','nell','spools','encore','tour','school','open'];
 const names=['wicks','cloth','seats'];
 const slots=['wickPrice','clothPrice','seatPrice'];
 const notices=['climb','discovery','earlyReturn','bravo','banner','flourish','sale','alert'];
@@ -42,6 +42,7 @@ export function budget(){
     for(const row of rows){
       const {w,h}=row,p=floorPlan(w,h,false,8,8,6,era);
       assert.ok(p.stage.h>=({home:.45,tour:.5,school:1/3,late:.23}[era])*h && floorPlan(w,h,true).stage.h>=.45*h);
+      Object.assign(p,actionRow(p,buttons.includes('moonTale'),buttons.includes('tryPart')));
       const rects={ledger:p.ledger};
       assert.deepEqual(p.stage,floorPlan(w,h,true,8,8,6,era).stage);
       const cells=buttons.filter(id=>places.includes(id));
@@ -58,13 +59,14 @@ export function budget(){
         if(!t)continue;
         if(notices.includes(id))rects[id]=id==='climb'?p.climb:p.notice;
         const r=rects[id];
-        const em=id==='playNext'?Math.min(20,Math.max(18,w*.046)):id==='ledger'?Math.min(19,Math.max(14,w*.038)):
+        const split=buttons.includes('moonTale') && ['tryPart','playNext','moonTale'].includes(id);
+        const em=split?14:id==='playNext'?Math.min(20,Math.max(18,w*.046)):id==='ledger'?Math.min(19,Math.max(14,w*.038)):
           names.includes(id)?Math.min(15,Math.max(13,w*.0345)):
           id.endsWith('Wing')?Math.min(18,Math.max(13,w*.032)):13;
         row.minFont=Math.min(row.minFont,em);
-        const space=r.w-(names.includes(id)?22:id==='landmark'?14:0);
-        const lines=notices.includes(id)?2:t.split('\n').length;
-        const span=notices.includes(id)?width(t,em)/2:Math.max(...t.split('\n').map(line=>width(line,em)));
+        const space=r.w-(names.includes(id)?(w<=500?10:27):id==='landmark'?14:0);
+        const lines=split?3:notices.includes(id)?2:t.split('\n').length;
+        const span=split?Math.max(...t.split(' ').map(a=>width(a,em)),width(t,em)/3):notices.includes(id)?width(t,em)/2:Math.max(...t.split('\n').map(line=>width(line,em)));
         assert.ok(em>=13 && span<=space && em*1.2*lines<=r.h,id+' '+t+' @ '+w);
       }
       checkBoxes(rects,w,h);
@@ -77,11 +79,11 @@ export function budget(){
     if(get('returnChart').open || get('theatre').dataset.house!=='stage'||get('house').hidden||!get('paper').hidden||get('sheet').open)return;
     frames++;
     const page=observed?.buttons ? observed : readPage(get,paint), labels={};
-    for(const id of ['saved','ledger','playNext','leftWing','rightWing',...notices])if(!get(id).hidden)
+    for(const id of ['saved','ledger','playNext','moonTale','tryPart','leftWing','rightWing',...notices])if(!get(id).hidden)
       labels[id]=get(id==='banner'?'bannerText':id).textContent;
     if(!get('landmark').hidden)labels.landmark=get('badge').textContent;
     for(const id of places) if(page.buttons.includes(id)){
-      const key={spools:'rollName',brass:'starName',troupe:'companyName'}[id];
+      const key={spools:'rollName',troupe:'companyName'}[id];
       labels[id]=key?get(key).textContent:get(id).children[1].textContent;
     }
     names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get('prop'+i).textContent+'\n'+get(slots[i]).textContent;});

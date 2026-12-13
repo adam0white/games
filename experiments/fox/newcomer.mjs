@@ -10,7 +10,7 @@ import { follower } from './jobs/bird/players.js';
 import { player } from './jobs/bite/hands.js';
 import { words as W } from './text.js';
 import { compact } from './progress.js';
-import { view } from './sim.js';
+import { view, liveUnit } from './sim.js';
 import { mulberry32 } from '../kit/seed.js';
 import { radius } from './jobs/moon/theatre.js';
 
@@ -141,7 +141,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const pill=['lightWick','hangCloth','addSeats'].indexOf(id);
     const item=pill>=0?gear[pill]:gear.includes(id)?id:null;
     const prior=item && state().run.company.gear[item];
-    const before=onReset && (id==='loft' || id==='reset') && state().run.company;
+    const before=onReset && id==='reset' && state().run.company;
     click(id);
     if(pill>=0){
       assert.equal(state().run.company.gear[item],prior,'first press only previews');
@@ -167,12 +167,14 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if (profile===critic && visible('reset') && !get('reset').disabled && get('reset').textContent===W.bow &&
           Number(get('rates').dataset.recovery)>=90) return tap('close');
       if (visible('loft') && !get('loft').disabled) {
-        tap('loft');
+        tap('loft');tap('reset');
         times.tour ??= t;
-      } else if (c.tours && !c.orders.encore && visible('planOrder') && !get('next').disabled && !run.unlocked.includes('class')) {
-        if(!visible('orders')) tap('planOrder');
-        assert.ok(visible('orders') && visible('next'));
-        tap('next');
+      } else if (c.tours && !c.orders.encore && visible('planOrder') && !get('planOrder').disabled && !run.unlocked.includes('class')) {
+        assert.ok(visible('orders'));
+        const next=String(view(c).forecasts.encore.next.gain);
+        assert.ok(get('threshold').children.some(o=>o.value===next));
+        get('threshold').value=next;
+        tap('planOrder');
       }
       else if (!get('reset').disabled) {
         const school = !c.schools && c.tours && visible('school') &&
@@ -235,9 +237,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     sampled = kinds;
     if (run.job !== 1) return tap('moon');
     times.show ??= t;
+    const levels=gear.reduce((sum,_,i)=>sum+Number(get('prop'+i).textContent.match(/\d+$/)?.[0]??0),0);
     tap('perform');
     const openingRun = state().run;
-    opening = { t, lifetime: openingRun.company.lifetime };
+    opening = { t, lifetime: openingRun.company.lifetime, levels, company:openingRun.company };
     const v = view(openingRun.company);
     log('gross', Math.floor(c.school.gross), 'rate', v.perSecond.toFixed(2));
     for (const j of openingRun.company.jobs.filter((j) => j.take))
@@ -273,13 +276,40 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     if (visible('receipt') && run.unlocked.includes('waiting') && run.change?.waiting !== undefined && mode !== 'learn' && run.change.before) {
       const r=run.change;
       assert.ok(Math.abs(r.helperEchoes-r.waiting)<1.000001 && Math.abs(r.liveEchoes-r.burst)<1.000001);
-      assert.equal(get('receipt').textContent,W.earnedBy(r.liveEchoes,r.helperEchoes));
+      assert.equal(get('receipt').textContent,r.coin?W.coin:r.bill?W.helpersPaid(r.helperEchoes):W.earnedBy(r.liveEchoes,r.helperEchoes));
       if (mode === 'take' && run.job === 1 && run.change.factor > run.change.oldFactor) {
         assert.equal(get('change').textContent,W.newRate(run.change.oldFactor,run.change.factor));
         improved = true;
       }
     }
     if (mode === 'production') {
+      if(run.change.bill){
+        const line=get('payout').textContent;
+        const fields=line.match(/^(\d+) × (\d+) listeners(?: \+ (\d+) for play)?(?: \+ (\d+) from (\d+) prop levels)?(?: \+ (\d+) streak)?(?: \+ (\d+) faster)? = (\d+) echoes$/);
+        assert.ok(fields && !get('payout').hidden,line);
+        const [,each,count,play,gear,levels,streak,hard,total]=fields.map(x=>Number(x??0));
+        assert.equal(count,run.change.beforeAudience);
+        if(gear)assert.equal(levels,run.openingLevels);
+        assert.equal(each*count+play+gear+streak+hard,total);
+        assert.equal(total,run.change.liveEchoes);
+        // Reprice the same play independently from the opening state.
+        // The receipt rounds at wallet boundaries, so each marginal
+        // credit can differ from its real-valued amount by <1 echo.
+        const c=opening.company;
+        assert.equal(count,c.listeners);
+        if(gear)assert.equal(levels,opening.levels);
+        const full=liveUnit(c);
+        const bare=opening.levels ? Math.min(full,liveUnit({...c,gear:{wicks:0,cloth:0,seats:0},auto:{}})) : full;
+        const time=Math.min(300,result.creditedSeconds??result.seconds);
+        const points=run.change.points;
+        const units=time*(4.45+2.65*points/(points+30));
+        const earned=result.streak>=3 && c.jobs[0].rehearsal.bestStreak<3 ? 48*full : 0;
+        const check=(n,x)=>assert.ok(Math.abs(n-x)<1.00001,JSON.stringify({n,x,line}));
+        check(each*count+play,bare*units);
+        check(gear,(full-bare)*units);
+        check(streak,earned);
+        check(hard,run.set.hard ? .35*(full*units+earned) : 0);
+      }
       const bonus = run.change.burst;
       const waiting = run.company.lifetime - opening.lifetime - bonus;
       if (run.change.waiting !== undefined) {
@@ -324,7 +354,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   // Independently sample the actual controls. The destination is part
   // of its ticket. It is reached only after accepting that ticket.
   const houseFeatures={bird:'bird',trick:'trick',auto:'buyer',tour:'tourChoice',school:'class',
-    seats:'seats',aside:'factor',tape:'reels',archive:'compare',open:'open',challenge:'hard'};
+    seats:'seats',spools:'reels',open:'open',challenge:'hard'};
   let lastFeature;
   while (t < duration * 3600) {
     if (profile===critic && visible('house') && !visible('paper')) {
@@ -392,7 +422,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if (last==='card' && screen==='ready') times.retry ??= t;
       if (stage.dataset.scene==='replay') times.tries ??= t;
       if (screen === 'house' && improved) {
-        assert.equal(get('aside').dataset.up, 'yes');
+        assert.ok(state().run.change.factor>state().run.change.oldFactor);
         improved = false;
       }
       last = screen;
@@ -552,7 +582,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.18.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.20.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

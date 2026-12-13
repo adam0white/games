@@ -423,6 +423,7 @@ function marks(c, g, p) {
     const hx = w * grip.x,
       hy = h * grip.y;
     if (ready || g.waiting) {
+      if(g.findGrip)ring(c,hx,hy,30,gold,4);
       disk(c, hx, hy, 21, ink);
       ring(c, hx, hy, 21, gold, 2.6);
       disk(c, hx, hy, 12 + Math.sin(time * 5), gold);
@@ -444,7 +445,7 @@ function marks(c, g, p) {
   }
   panel(c, w / 2, 29, Math.min(w - 18, 520), 48, '#725267');
   label(c, w / 2, 20, text.title, phone ? 14 : 17, gold, w - 30, true);
-  label(c, w / 2, 39, !g.bank ? text.state : text.crowd, 12, mint, w - 30);
+  if (g.bank || g.phase==='count') label(c, w / 2, 39, !g.bank ? text.state : text.crowd, 12, mint, w - 30);
   if (!g.bank) {
     panel(c, w / 2, h * 0.886, Math.min(w - 10, 555), phone ? 34 : 39);
     label(c, w / 2, h * 0.886, text.hint, phone ? 15 : 18, text.hint === W.lift ? mint : pearl, w - 24);

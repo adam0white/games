@@ -55,11 +55,11 @@ export function captions(g) {
   const { phase, t, current, set, copy } = g;
   const lines = [];
   const hold = ['ready', 'hold', 'copy'].includes(phase);
-  if (hold || phase === 'practice' || phase === 'score') lines.push(W.gusts);
+  if (!set.calm && !g.hideGusts && (hold || phase === 'practice' || phase === 'score')) lines.push(W.gusts);
   if (hold && !copy) lines.push(!g.step && t < 360 ? W.watching : W.nell);
   if ((hold || (phase === 'drop' && t < IMPACT)) && g.step) {
     const k = hold ? t : (copy ?? current).path.length - 1 + t;
-    if (phase !== 'ready' && k > 0 && k < set.first) lines.push(W.countdown(Math.ceil((set.first - k) / 60)));
+    if (phase !== 'ready' && k > 0 && k < set.first && set.first-k<=600) lines.push(W.countdown(Math.ceil((set.first - k) / 60)));
     lines.push(...W.numbers);
   }
   if (phase === 'practice' || phase === 'score')

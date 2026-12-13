@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.18.0';
+export const VERSION = '0.20.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -161,9 +161,10 @@ export function tellingQuote(s, work={}) {
   if (work.lesson ?? (s.kitchen && !s.jobs[0].student)) {
     const score=work.quality==null ? usualScore(s)??0 : Math.round(100*work.quality);
     const skill=Math.max(score>=45?3:score>=30?2:0,Math.ceil(score**2/1350));
-    // The paper moon and the fox start on stage. Each bought level adds one.
-    const audience=listeners(s), props=2+items.reduce((sum,k)=>sum+s.gear[k],0);
-    return {score,skill,audience,props,bonus:skill*audience*props,points:0};
+    // Two echoes per listener. Each paid level adds one more.
+    const audience=listeners(s), levels=items.reduce((sum,k)=>sum+s.gear[k],0);
+    const props=1+levels/2;
+    return {score,skill,audience,levels,props,bonus:2*skill*audience*props,points:0};
   }
   const {job=1,seconds=78,banked=18,streak=3,openingRate=0,hard=false}=work;
   const r=s.jobs[job-1].rehearsal;
@@ -261,7 +262,7 @@ function standardRung(s,item,i) {
   if (s.encores) {
     // Successive bows in the same hall need more expensive replacements.
     // Two or more applause on the first bow cover the move to the hall.
-    const scale=s.listeners && !s.tours ? (s.encores>1 ? 8 : s.applause===1 ? 2.8 : 1) : 1;
+    const scale=s.listeners && !s.tours ? (s.encores>1 ? 54 : s.applause===1 ? 2.8 : 1) : 1;
     return Math.round(cost([48,58,68][k]*scale,1.95,i));
   }
   return starters[item][i] ?? Math.round(cost([s.listeners?408:570,750,950][k],1.8,i-4));
@@ -742,7 +743,7 @@ export function liveUnit(s,mode='production') {
     // Applause guarantees a minimum house after the first bow.
     const reach=s.encores ? Math.max(.84,audienceRamp(s)) : audienceRamp(s);
     // Repeated bows fill the same hall until the first tour.
-    return unit*(s.encores>1?Math.min(.8,reach):reach)*1.46/tempo(s);
+    return unit*(s.encores>1?Math.min(.45,reach):reach)*1.46/tempo(s);
   }
   if(mode!=='production' || !firstSeason(s) || s.encores || !unit) return unit;
   return unit*1.51*1.46/tempo(s);
@@ -929,6 +930,10 @@ export function view(s) {
   const multipliers = factors(s),
     perSecond = rate(s);
   const forecasts = Object.fromEntries(layers.map((t) => [t, forecast(s, t, perSecond)]));
+  // Funding remains available to standing orders. An invitation is rarer.
+  const bow=forecasts.encore;
+  bow.invited=bow.canReset && !s.rebuild && (!s.applause || bow.now.gain>=2 ||
+    resetQuote(s,'encore',1,false)?.multiplier>=2*multipliers.applause);
   const shop = {};
   for (const key of items) {
     const next={...s,gear:{...s.gear,[key]:s.gear[key]+1}};
@@ -1007,7 +1012,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0', VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -1087,7 +1092,7 @@ export function restore(raw, seed = 1) {
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   for (const j of state.jobs) {
     if (!j.take) continue;
-    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0',VERSION].includes(raw.version)) enrol(j, true);
+    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0',VERSION].includes(raw.version)) enrol(j, true);
     const h = j.student;
     const kept=h?.flourishes;
     if (kept!==undefined && (!Array.isArray(kept) || kept.length>3 || !kept.every(soundFlourish) ||
@@ -1100,20 +1105,20 @@ export function restore(raw, seed = 1) {
       !Number.isInteger(h.phrase) || !h.style || !h.habits ||
       ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
   }
-  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0',VERSION].includes(raw.version)) {
+  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0',VERSION].includes(raw.version)) {
     const h = j.student;
     h.best = Math.max(...examples(j).map(t=>t.quality));
     learn(h,[],0);
   }
   // Keep Answer open if the player already reached it under the old rules.
-  if (!['0.14.0','0.15.0','0.16.0','0.17.0',VERSION].includes(raw.version) && raw.job>=7 && raw.completed>=6) state.invited=true;
+  if (!['0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0',VERSION].includes(raw.version) && raw.job>=7 && raw.completed>=6) state.invited=true;
   state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
     const open = key.startsWith('open');
     if (!rule || !order(state, { target: open ? 'open' : key, job: +key.slice(4), ...rule })) return fresh;
   }
   // A licence survives migration. Permission to use it does not.
-  if (!['0.15.0','0.16.0','0.17.0',VERSION].includes(raw.version)) {
+  if (!['0.15.0','0.16.0','0.17.0','0.18.0','0.19.0',VERSION].includes(raw.version)) {
     state.orders = {};
     for (const item of items) if (state.auto[item]) state.paused[item] = true;
   }

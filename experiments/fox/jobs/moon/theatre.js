@@ -194,7 +194,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   if (!title && g.eyes) {
     c.save(); c.translate(p.left,0);
     windowFaces(c,w-p.left,h,g.eyes,g.glow,reduced);
-    if(p.review){
+    if(p.review && !g.audienceOnCard){
       const x=(w-p.left)/2;
       c.fillStyle='#3d1827'; c.fillRect(x-43,1,86,18);
       c.fillStyle='#ffedbb';c.font='bold 13px Arial';c.textAlign='center';c.textBaseline='middle';
@@ -202,7 +202,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
     }
     c.restore();
   }
-  if (!title && !p.review && g.motion!==0 && p.performing) breeze(c,p,w,h,r,reduced);
+  if (!title && !p.review && !g.set.calm && g.motion!==0 && p.performing) breeze(c,p,w,h,r,reduced);
   if (!title && (!g.guide || g.set.tale) && !(g.motion<3 && !g.set.tale)) expression(c,p,g,w,h,r,reduced);
   if(!title && g.phase==='hold' && g.set.tale && !g.copy && !g.example && !g.proud && g.t>=g.set.first){
     const near=Math.abs(p.drift)<.14;
@@ -272,7 +272,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
       stream(c,{...p, lean:sign, height:p.height-3.85*r},r);
       stream(c,{...p, lean:-sign*1.25, height:gripY-r*3.35},r);
     }
-    marks(c, p, r, g);
+    if(!g.hideGusts) marks(c, p, r, g);
   }
   if (!title && g.copy && ['copy', 'drop'].includes(g.phase)) ghost(c, p, r, g, w, h, ghostFace);
   const beatFrame = g.set.first + p.since;
@@ -413,7 +413,7 @@ export function theatre(lit) {
         c.fillRect(p.candleX - r * 1.49, base, 2.98 * r, fullHeight - base);
         line(c, p.candleX - r * 1.49, base, p.candleX + r * 1.49, base, '#dc884f', 2);
       }
-      if (g.motion !== 0) candle(c, p.candleX, p.candleY, r, p.lean, time, reduced);
+      if (!g.set.calm && g.motion !== 0) candle(c, p.candleX, p.candleY, r, p.lean, time, reduced);
       const side = p.leftHand ? -1 : 1;
       const inset = Math.min((lit ? 0.82 : 0.35) * r, w * 0.06);
       const edge = p.leftHand ? inset : w - inset;
@@ -450,7 +450,7 @@ export function theatre(lit) {
         shadow('hand', 0, 0, 0.12, 1.45);
         c.restore();
       }
-      if (g.motion < 4) return;
+      if (g.motion < 4 || g.set.calm) return;
       const handX = mix(foxX + r * 0.15, gripX, transfer);
       const handY = mix(p.review ? h * 0.97 : gripY - r * 0.84, gripY, transfer);
       const pair = !p.swing || !!g.copy;
