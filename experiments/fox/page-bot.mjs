@@ -4,11 +4,12 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
+import {runSet} from './sets.js';
 import { fingerY } from './hands.js';
 import { radius } from './jobs/moon/theatre.js';
 import { page, trace, turn } from './harness.mjs';
 import { words as W } from './text.js';
-import { act, step, view,liveUnit } from './sim.js';
+import { act, step, view,liveUnit,terms } from './sim.js';
 import * as moon from './jobs/moon/rules.js';
 import { roster, companySize, list } from './test-roster.mjs';
 
@@ -16,18 +17,19 @@ import { roster, companySize, list } from './test-roster.mjs';
 // Compare gross receipts, with no credit for a future improvement in the take.
 export function compare(company, job = moon, n = 1, inherit = {}) {
   const { seed, venue } = company;
-  const sim = job.create({
+  const base = job.create({
     mode: 'production',
     seed,
     set: job.sets(seed, n, venue),
     pace: 'standard',
     inherit,
   });
+  const sim=company.kitchen?runSet(job.meta.number,base):base;
   for (let t = 0; !sim.done() && t < 19000; t++) sim.step(job.bots.careful(sim));
   const { seconds, creditedSeconds, streak, banked, passed } = sim.result();
-  assert.ok(sim.done() && passed && seconds >= (job.meta.number===1?40:120) && seconds <= (job.meta.number===1?90:180));
+  assert.ok(sim.done() && passed && seconds >= (company.kitchen?40:job.meta.number===1?40:120) && seconds <= (company.kitchen?91:job.meta.number===1?90:180));
   const idle = step(structuredClone(company), seconds),
-    live = step(structuredClone(company), seconds);
+    live = step(structuredClone(company), seconds,undefined,undefined,()=>true);
   assert.ok(
     act(live, {
       type: 'production',
@@ -36,7 +38,7 @@ export function compare(company, job = moon, n = 1, inherit = {}) {
       creditedSeconds,
       streak,
       banked,
-      openingRate: liveUnit(company),
+      openingRate: liveUnit(company),terms:terms(company,job.meta.number,'production'),
     })
   );
   return (live.lifetime - idle.lifetime) / (idle.lifetime - company.lifetime);
@@ -142,14 +144,8 @@ export async function play(w, h, verbose) {
       for (const k of save.run.unlocked) times[k] ??= clock();
       return;
     }
-    if (save.run.screen==='replay' && !save.run.shows && !save.run.company.encores) {
-      assert.ok(get('progress').hidden);
-    } else assert.ok(!get('progress').hidden && get('goal').textContent.startsWith('Next · '));
-    if (!get('card').hidden && ['production', 'take'].includes(save.run.mode)) {
-      assert.equal(get('threadButton').hidden, +stage.dataset.played<2, 'show the thread once two roles connect');
-      assert.equal(get('connection').dataset.report, 'yes');
-      assert.doesNotMatch(get('connection').textContent, /^$|undefined|NaN/);
-    }
+    if(['play','result'].includes(save.run.screen))assert.ok(get('progress').hidden && get('threadButton').hidden);
+    else if(save.run.screen==='house')assert.ok(!get('progress').hidden && get('goal').textContent.startsWith('Next · '));
     if (save.run.company.completed && started == null) started = t - Math.round(save.run.company.work * 60);
     if (save.run.screen === 'result' && save.result.mode === 'production' && lastProduction !== start) {
       lastProduction = start;
@@ -170,8 +166,6 @@ export async function play(w, h, verbose) {
   const tap = (id) => {
     log(id, get(id).textContent);
     click(id);
-    if (['wicks','cloth','seats'].includes(id) && !get('pocket').hidden) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
-    if(visible('shutShop')) click('shutShop');
   };
   function manage() {
     if (integrated && t < curtain) {
@@ -308,7 +302,7 @@ export async function play(w, h, verbose) {
     if (visible('card')) {
       if (count >= 15) {
         const verdict = get('kind').textContent;
-        log(verdict, get('verdict').textContent, get('factor').textContent);
+        log(verdict, get('verdict').textContent, get('payout').textContent);
         if (verdict === W.noBand) {
           tap('retry');
         } else {

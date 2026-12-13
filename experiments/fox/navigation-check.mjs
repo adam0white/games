@@ -84,9 +84,9 @@ poor.run.company.paused.wicks=false;
 poor.at=Date.now();
 const shop=await page(320,568,JSON.stringify(poor));
 through(shop);shop.idle();
-assert.equal(shop.get('prop0').textContent,'Light 11');
+assert.equal(shop.get('prop0').textContent,'Light 10');
 assert.equal(shop.get('wicks').dataset.buyer,'on');
-assert.match(shop.get('wicks').tileNote.textContent,/Nell saves 62%/);
+assert.match(shop.get('wicks').getAttribute('aria-label'),/Nell saves 62%/);
 assert.equal(shop.get('wicks').tileNote.hidden,false);
 shop.press('nell');
 const priorSeats=shop.state().run.assignments;
@@ -95,7 +95,7 @@ assert.match(shop.get('roomHelp').textContent,/28%.*prop power.*Sparks/);
 assert.equal(shop.get('wicks').tileNote.textContent,'128% → 156%');
 assert.ok(shop.get('bird').children.some(c=>c.textContent==='100% → 128%'));
 assert.deepEqual(shop.state().run.assignments,priorSeats);
-console.log('PASS buyer shows Light 11 at 62%, helper previews on props and parts before placement');
+console.log('PASS buyer shows Light 10 at 62%, helper previews on props and parts before placement');
 
 import {freshHouse} from './fixtures.mjs';
 const first=await freshHouse();
@@ -117,9 +117,9 @@ try{
   globalThis.setTimeout=nativeTimer;
 }
 assert.equal(level(first),0);
-assert.ok(!first.get('pocket').hidden);
+assert.ok(!first.get('propOrders').hidden);
 document.fire('click');
-assert.ok(first.get('pocket').hidden);
+assert.ok(first.get('propOrders').hidden);
 first.press('nell');
 const panel=first.get('rooms');
 panel.contains=()=>true;
@@ -134,7 +134,7 @@ first.press('wicks');
 assert.equal(level(first),1);
 assert.equal(first.get('wicks').dataset.state,'bought');
 assert.match(first.get('wicks').tileNote.textContent,/→/);
-assert.ok(first.get('pocket').hidden);
+assert.ok(first.get('propOrders').hidden);
 const reload=await page(320,568,first.store);through(reload);
 assert.equal(reload.store.get('fox:set:buying~def'),'quickBuy');
 for(const pref of [undefined,'previewFirst']){
@@ -149,8 +149,9 @@ for(const pref of [undefined,'previewFirst']){
   assert.equal(old.store.get('fox:set:windows'),'hard');
   assert.equal(level(old),1);
   old.press('wicks');
-  assert.equal(level(old),1);
-  assert.ok(!old.get('pocket').hidden);
+  assert.equal(level(old),2);
+  assert.ok(old.get('propOrders').hidden);
+  old.press('undoBuy');assert.equal(level(old),1);
 }
 console.log('PASS hold, outside tap, pull down, one press, feedback, reload, existing preview and hard windows');
 

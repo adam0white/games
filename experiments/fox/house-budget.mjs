@@ -14,7 +14,7 @@ const sizes=[[320,568],[390,844],[414,725],[1222,883],[1280,720]];
 const places=['curtain','troupe','nell','spools','encore','tour','school','open'];
 const names=['wicks','cloth','seats'];
 const slots=['wickPrice','clothPrice','seatPrice'];
-const notices=['climb','discovery','earlyReturn','bravo','banner','flourish','sale','alert'];
+const notices=['climb','discovery','earlyReturn','bravo','banner','flourish','sale','undoBuy','alert'];
 const words=t=>(t.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)??[]).length;
 const overlap=(a,b)=>a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
 function checkBoxes(rects,w,h) {
@@ -89,17 +89,23 @@ export function budget(){
     names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get('prop'+i).textContent+'\n'+get(slots[i]).textContent;});
     const strip=get('marks').children;
     const navWords=words(get('here').textContent)+words(get('bridge').textContent)+strip.reduce((a,b)=>a+words(b.textContent),0);
+    const named=strip.reduce((a,b)=>a+b.children.reduce((n,c)=>n+words(c.textContent),0),0)+
+      ['previous','following','settingsWord'].reduce((n,id)=>n+(get(id).hidden?0:words(get(id).textContent)),0);
+    assert.ok(named<=strip.length*2+3);
     assert.ok(strip.length<=12 && navWords<=16);
+    const levels=names.filter(id=>labels[id] && / \d+\n/.test(labels[id])).length;
+    const eta=names.reduce((n,id)=>n+words(labels[id]?.split(' · in ')[1]??'')+Number(labels[id]?.includes(' · in ')||false),0);
+    assert.ok(eta<=9);
     const notes=names.reduce((a,k)=>a+(!get(k).hidden && get(k).tileNote && !get(k).tileNote.hidden?words(get(k).tileNote.textContent):0),0);
     assert.ok(notes<=12);
     const live=get('liveHelper').hidden?'':get('liveHelper').textContent;
     assert.ok(words(live)<=13 && width(live,13)<2*(320-36),live);
-    assert.equal(page.words,navWords+notes+words(live)+Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent)+e.children.filter(c=>!c.hidden).reduce((a,c)=>a+words(c.textContent),0),0),page.parts.join('|'));
+    assert.equal(page.words,named+navWords+notes+words(live)+Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent)+e.children.filter(c=>!c.hidden).reduce((a,c)=>a+words(c.textContent),0),0),page.parts.join('|'));
     // The portrait and the role now have an independent, two-line label.
     const roles=Object.values(labels).join(' ').match(/\b(?:Helper:?|Listener|Assistant)\b/g)?.length??0;
     assert.ok(roles<=4,'too many roles '+roles);
     const attribution=labels.bravo?.includes('applauds!')?1:0;
-    measure(page.buttons.filter(key=>key && !['previous','following'].includes(key)),labels,page.words-navWords-notes-words(live)-roles-attribution,get('theatre').dataset.era);
+    measure(page.buttons.filter(key=>key && !['previous','following'].includes(key)),labels,page.words-levels-eta-named-navWords-notes-words(live)-roles-attribution,get('theatre').dataset.era);
   }
   const unlocked=['flow','forecast','tourChoice','class','open','pupils','wick','cloth','seats','opening',...list];
   let weeks=0;

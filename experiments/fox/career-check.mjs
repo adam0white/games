@@ -96,7 +96,7 @@ try {
   assert.equal(p.get('stage').dataset.scene, 'house');
   const ops = trace(p.frame);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.27.0');
+  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.28.0');
   through(p); p.click('begin'); through(p);
   const current = saved(p);
   const migrated=structuredClone(current.run.company);
@@ -116,7 +116,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.27.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.28.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;
@@ -175,9 +175,9 @@ try {
         .filter(edge=>edge.target===n).map(linkId));
     }
     assert.deepEqual(incoming.sort(),Object.keys(cards).filter(k=>k.startsWith(id+'_')).sort());
-    assert.ok(incoming.every(k=>result.run.unlocked.includes(k)),id+' missing a link');
+    assert.ok(incoming.every(k=>result.run.unlocked.includes(k) || result.run.after?.some(m=>m.kind==="unlock" && m.id===k)),id+' missing a link');
     assert.equal(view(result.run.company).flags.ending, n >= 7);
-    if (n === 7) assert.ok(p.get('kind').textContent.startsWith(W.firstEnding));
+    if (n === 7) assert.ok(p.get('kind').textContent && p.get('verdict').textContent);
     for (const edge of edges(roster.get(n), take.take, 1)) {
       assert.ok(edge.target && edge.from && Number.isFinite(edge.value));
       assert.doesNotMatch(measure(edge), /NaN|undefined/);

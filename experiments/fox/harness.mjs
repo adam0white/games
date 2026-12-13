@@ -258,7 +258,6 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   }
   const press = (id) => {
     const el = get(id);
-    if(children.get('tools').includes(id))get('tools').open=true;
     assert.ok(!el.hidden && !el.disabled, id);
     el.fire('click');skipScene();
     idle();
@@ -277,7 +276,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       if(['nell','spools','encore','tour','school','open','troupe'].includes(id)){
         if(!get('rooms').hidden && !get('cancel').hidden)press('cancel');
         else if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
-        if(!get('pocket').hidden)press('shutShop');
+
       }
       if(['encore','tour','school','open'].includes(id) && get(id).hidden && !get('curtain').hidden){
         press('curtain');
@@ -294,7 +293,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       if(room && get(room).hidden) {
         if(!get('rooms').hidden && !get('cancel').hidden)press('cancel');
         else if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
-        if(!get('pocket').hidden) press('shutShop');
+
         if(!get('landing').hidden){
           if(!get('tryPart').hidden && id===['moon','bird','bite','lamp','call','street','answer','towns','night'][state().run.company.completed])return press('tryPart');
           if (get('playNext').dataset.target===id && state().run.job===1) return press('playNext');
@@ -360,4 +359,17 @@ export function through(p) {
   for(let i=0;p.get('scene').open || !p.get('paper').hidden || p.get('returnChart').open;i++) {
     assert.ok(i<32 && turn(p),'unanswered card');
   }
+}
+
+export function threePips(ops) {
+  const dots=ops.filter(([op,x,y,a,b])=>op==='ellipse' && a===b && a>=4 && a<=12);
+  const inset=dots.filter(([,x,y,a])=>dots.some(([,u,v,b])=>x===u && y===v && b===a+2));
+  assert.equal(inset.length,3,'three rim pips');
+  assert.ok(inset[0][1]<inset[1][1] && inset[1][1]<inset[2][1]);
+  assert.ok(inset[1][2]<inset[0][2] && inset[1][2]<inset[2][2]);
+}
+export function gentler(p){
+  p.click('settings');
+  p.get('choices').children.find(row=>row.dataset.setting==='pace').children.find(c=>c.dataset.value==='gentler').click();
+  p.click('back');
 }

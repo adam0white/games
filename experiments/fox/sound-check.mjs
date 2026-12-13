@@ -259,7 +259,7 @@ p.click('retake');
 p.event('down',200);
 p.frames(12);
 assert.ok(connected().length > 3);
-p.click('settings');
+p.click('pauseTake');
 silent();
 function sound(value) {
   const row = p.get('choices').children.find(el => el.dataset.setting === 'sound');
@@ -268,14 +268,15 @@ function sound(value) {
 sound('off');
 p.click('back');
 silent();
-p.click('settings');
+p.click('pauseTake');
 sound('on');
 silent();
 p.click('back');
 room();
-p.click('threadButton');
+assert.ok(p.get('threadButton').hidden);
+p.click('pauseTake');
 silent();
-p.click('resume');
+p.click('back');
 room();
 window.fire('blur');
 silent();

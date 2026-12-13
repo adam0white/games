@@ -12,12 +12,12 @@ const targets = {
   result:'verdict', offer:'go', counter:'wallet', thread:'threadButton', production:'perform',
   retake:'retake', flow:'wallet', hard:'challenge', wick:'wicks', cloth:'cloth', seats:'seats',
   forecast:'encore', encore:'quote', factor:'nell', reels:'spools', compare:'spools',
-  waiting:'receipt', trick:'trick', stars:'factor', buyer:'auto', auto:'auto', tourChoice:'tour',
+  waiting:'tellingPay', trick:'trick', stars:'wallet', buyer:'auto', auto:'auto', tourChoice:'tour',
   tour:'decide', orders:'encore', order:'story', class:'school', specialty:'quote',
   open:'open', opening:'story', ending:'kind',
 };
-const hud = ['moveCue','homeNow','listener','endCopy','title','progress','thread','card','house','cues','echo','wallet','joined','discovery','exitScene','bank','tip','inheritance',
-  'finger','caption','settings','payoff','countIn','change','flourish','banner','setBar','skip','stretch','duo'];
+const hud = ['playStatus','moveCue','homeNow','pauseTake','undoBuy','endCopy','title','progress','thread','card','house','cues','echo','wallet','discovery','exitScene','bank','tip','inheritance',
+  'finger','caption','settings','payoff','countIn','flourish','banner','setBar','skip','stretch','duo'];
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 export function paperStage(get,options) {
   const paper=get('paper'), button=get('spot'), stage=get('stage'), hand=get('guideHand');

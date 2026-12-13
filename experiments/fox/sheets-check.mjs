@@ -41,8 +41,8 @@ function unique(p,root,label){
   assert.ok(list.length,'missing '+label);
   if(root==='rooms' && visible(p,'bench'))list.push(...tree(p.get,'props'));
   if(root==='card'){
-    list.push(...tree(p.get,'pocket'));
-    assert.ok(controls(p,'cardFoot').length<=2,'extra result action');
+    assert.ok(!visible(p,'propOrders'));
+    assert.ok(controls(p,'cardFoot').filter(x=>x.name!=='homeNow').length<=2,'extra result action');
   }
   if(!['sheet','returnChart'].includes(root)){
     for(const {el} of tree(p.get,'wallet').filter(r=>r.control)){
@@ -115,13 +115,13 @@ function arrival(p) {
     const id=p.get('returnChart').open?'closeChart':p.get('sheet').open?'back':
       visible(p,'paper')?(visible(p,'unfold')?'unfold':'spot'):
       visible(p,'inspection')?'resume':visible(p,'rooms')?(visible(p,'close')?'close':'dismiss'):
-      visible(p,'pocket')?'shutShop':null;
+      null;
     if(id) {
       assert.ok(++presses<=1,'stacked arrival at '+id);
       hit(p,id);
     } else if(!presses) {
       p.frames(24);
-      if(visible(p,'paper') || p.get('returnChart').open || visible(p,'rooms') || visible(p,'pocket'))continue;
+      if(visible(p,'paper') || p.get('returnChart').open || visible(p,'rooms'))continue;
       break;
     } else break;
     p.frames(24);
@@ -158,14 +158,14 @@ const armed=structuredClone(base);
 armed.run.company.paused.wicks=false;
 armed.run.company.orders.encore={when:'gain',value:1};
 const session=await load(armed);
-hit(session,'wicks');
-assert.ok(visible(session,'pocket'));
+hit(session,'troupe');hit(session,'inspectLight');
+assert.ok(visible(session,'propOrders'));
 const start=company(session);
 leave(session,35*60);
 const paid=company(session);
 assert.ok(Math.abs(paid.work-start.work-1800)<1e-6);
 assert.equal(paid.completed,start.completed);
-assert.ok(!visible(session,'rooms')&&!visible(session,'pocket'));
+assert.ok(!visible(session,'rooms')&&!visible(session,'propOrders'));
 assert.match(session.get('earlyReturn').textContent,/30 minutes/);
 const resumed=arrival(session);
 console.log('PASS 414×774 dismissals · migrated',migrated,'· after 35 minutes',resumed);
@@ -265,7 +265,7 @@ const data=structuredClone(base),c=data.run.company;
 Object.assign(c,{echoes:895000,applause:2,bookings:2});
 c.jobs[0].rehearsal.points=30000;
 const audited=new Set();
-const footFor={rooms:'roomFoot',sheet:'prefFoot',pocket:'shopFoot',returnChart:'summaryFoot'};
+const footFor={rooms:'roomFoot',sheet:'prefFoot',returnChart:'summaryFoot'};
 function audit(p,root,label) {
   const rows=tree(p.get,root);
   assert.ok(rows.length,'missing '+label);
@@ -284,7 +284,7 @@ function audit(p,root,label) {
         const before=line.slice(0,m.index),after=line.slice(m.index+m[0].length);
         const unit=/^\s*(?:of 100|(?:more )?(?:Sparks|echoes|echo|levels?|stars?|brass stars?|applause|bookings?|records?|helpers?|pupils?|new (?:hands?|players?)|listeners?|points?|s|hours?|min|minutes?|a second|a minute|times)\b|★|%)/i;
         const pair={helperGain:'helperLabel',playerGain:'playerLabel'}[name];
-        assert.ok(name==='orderHelp' && /after 3 (classes|openings here) by hand · [0-3] of 3$/.test(line) || unit.test(after) || m[0]==='100' && /\d of $/.test(before) ||
+        assert.ok(name==='lessonNews' && before.endsWith('#') || name==='orderHelp' && /after 3 (classes|openings here) by hand · [0-3] of 3$/.test(line) || unit.test(after) || m[0]==='100' && /\d of $/.test(before) ||
           /(?:(?:Level|Best|Telling|Pupil|Target|Page) |(?:Light|Screen|Seats) ×)$/.test(before) || el.dataset.coin!=null || name==='bookPurpose' && /Page [0-9]+ of [0-9]+/.test(line) ||
           pair && rows.some(r=>r.name===pair && /echoes/.test(r.label)), 'bare number '+name+' '+line);
       }
@@ -297,8 +297,9 @@ const owners=new Map();
 for(const [width,height] of [[320,568],[414,725]])for(const id of destinations){
   const p=await load(data,width,height);
   if(id==='history'){hit(p,'settings');hit(p,'advanced');}
-  p.click(id);
-  const root=p.get('sheet').open?'sheet':visible(p,'pocket')?'pocket':'rooms';
+  const gear=['wicks','cloth','seats'].indexOf(id);
+  if(gear>=0){p.click('troupe');p.click(['inspectLight','inspectScreen','inspectSeats'][gear]);}else p.click(id);
+  const root=p.get('sheet').open?'sheet':'rooms';
   audit(p,root,id);
   checkSheet(p,root,id);
   const rows=tree(p.get,root);
@@ -326,8 +327,8 @@ for(const [width,height] of [[320,568],[414,725]])for(const id of destinations){
   for(const {el,name} of rows.filter(r=>r.control && r.el.id)){
     if(['close','dismiss','shutShop','back','closeBook'].includes(name))continue;
     const key=['reset','auto','planOrder'].includes(name)?name+'/'+id:name;
-    assert.equal(owners.get(key)??id,id,'two entrances for '+key);
-    owners.set(key,id);
+    assert.equal(owners.get(key)??(gear>=0?'troupe':id),gear>=0?'troupe':id,'two entrances for '+key);
+    owners.set(key,gear>=0?"troupe":id);
   }
   if(id==='settings' && visible(p,'audience')){
     hit(p,'advanced');hit(p,'audience');audit(p,'sheet','audience');unique(p,'sheet','audience');
@@ -503,8 +504,8 @@ for(let t=1;t<=set.third;t++){
 result.event('up',207);result.frames(82);through(result);
 assert.match(result.get('verdict').textContent,/^93 of 100/);
 assert.equal(result.get('kind').textContent,'“The moon fell left of the ring!”');
-assert.match(result.get('fault').textContent,/left of ring/i);
-assert.ok(visible(result,'kind') && !visible(result,'fault') && !visible(result,'scores'));
+assert.match(result.get('kind').textContent,/left of the ring/i);
+assert.ok(visible(result,'kind') && !visible(result,'advice') && !visible(result,'scores'));
 unique(result,'card','opening result');
 console.log('PASS 93 of 100 · one story verdict for the leftward miss');
 // The Moon uses the score screen, other jobs use the separate result

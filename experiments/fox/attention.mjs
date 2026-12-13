@@ -27,18 +27,19 @@ export function readPage(get,labels,visitor) {
     if (text || tag==='button') {
       const label=text || el.dataset.caption || '';
       parts.push(label);
+      if(el.getAttribute?.('role')==='meter')extras.graph+=words(label);
       if(id==='verdict' && label.includes(' of 100')) extras.reason+=2;
       if(id==='advice' && label.includes('/60'))extras.reason+=2;
       if(['retry','go'].includes(id) && W.acts.slice(0,2).includes(label))extras.graph+=2;
       if(['learnLine','toolsTitle','moveCue'].includes(id)) extras.teaching+=words(label);
       else if(formula)extras.formula+=words(label);
       else if(id==='advice' && label===W.rhythmTip)extras.lesson+=words(label);
-      else if(id==='exitScene') extras.navigation+=words(label);
+      else if(['pauseTake','homeNow','settingsWord'].includes(id)) extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(id==='verse')extras.story+=words(label);
       else if(['teachNow','lessonNews'].includes(id))extras.lesson+=words(label);
       else if(get('wallet').children.some(b=>b===el||b.children.includes(el))) {extras.trade+=words(label);trade++;}
-      else if(['threadButton','saved','counter','meter','nextProp','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
+      else if(['threadButton','saved','counter','meter','nextProp','echo','starterProp','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
         extras.trade+=words(label); trade++;
       } else if(id==='resultGoal')extras.goal+=words(label);
       else if(id==='joined')extras.join+=words(label);
@@ -68,7 +69,7 @@ export function readPage(get,labels,visitor) {
   const row=labels.findIndex((l,i)=>l==='1' && labels[i+1]==='2' && labels[i+2]==='3');
   if(row<0)parts.push(...labels);
   else parts.push(...labels.slice(0,row),'1 2 3',...labels.slice(row+3));
-  extras.graph+=labels.filter(l=>W.axes.includes(l)||W.graphKeys.includes(l)||l===W.knockLabel||/^\d+ listeners?$/.test(l)).reduce((n,l)=>n+words(l),0);
+  extras.graph+=labels.filter(l=>[W.ringTrace,W.handTrace].includes(l)||W.axes.includes(l)||W.graphKeys.includes(l)||l===W.knockLabel||/^\d+ listeners?$/.test(l)).reduce((n,l)=>n+words(l),0);
   extras.beat=labels.filter(l=>/^[123]$/.test(l)).length;
   const total=parts.reduce((sum,x)=>sum+words(x),0);
   return {n:parts.length,words:total,parts,buttons,spoken,extras,

@@ -1,3 +1,4 @@
+import {threePips,gentler} from './harness.mjs';
 import assert from 'node:assert/strict';
 import {page,trace,through} from './harness.mjs';
 import {act,create,view,restore,telling} from './sim.js';
@@ -30,12 +31,9 @@ p.frames(648);
 for (const [n,ticks] of [[1,5],[2,329],[3,329],[3,89],[3,89]]) {
   p.frames(ticks);
   const ops=trace(p.frame);
-  assert.ok(ops.some(([op,label])=>op==='fillText' && label===String(n)));
+  threePips(ops);
   assert.equal(p.get('line').textContent,W.count[n-1]);
-  assert.ok(ops.some(([op,label])=>op==='fillText' && [W.left,W.right,W.slider].includes(label)));
-  const marks=ops.filter(([op,t])=>op==='fillText' && /^[123]$/.test(t));
-  assert.deepEqual(marks.map(m=>m[1]),['1','2','3']);
-  assert.ok(marks.every(m=>m[2]>0 && m[2]<w && m[3]<h*.8));
+  assert.ok(!ops.some(([op,t])=>op==='fillText' && /^[123]$/.test(t)));
   assert.ok(ops.some(([op,x,y,a,b])=>op==='fillRect' && !x && !y && a===w && b===h));
 }
 p.frames(7200);
@@ -58,7 +56,7 @@ assert.ok(second.draught);
 p.event('down',207);p.frames(second.third+130);
 assert.ok(!p.get('card').hidden);
 assert.equal(p.get('kind').textContent,'You held on too long. Let go on the third knock.');
-assert.ok(trace(p.frame).some(([op,label])=>op==='fillText' && label===W.knockLabel));
+assert.ok(!trace(p.frame).some(([op,label])=>op==='fillText' && label===W.knockLabel));
 p.event('up',207);
 // A third telling with very good control, abandoned just before the count.
 p.click('go');
@@ -71,11 +69,10 @@ for(let i=1;i<third.first-1;i++){
 p.event('up',207); p.frames(160);
 assert.equal(parseInt(p.get('verdict').textContent),0);
 assert.equal(p.state().run.company.lifetime,0);
-assert.ok(p.get('echo').hidden && p.get('slower').textContent==='Slower knocks');
-p.click('slower');
-assert.ok(!p.get('card').hidden && p.get('slower').hidden);
+assert.ok(p.get('echo').hidden);
+gentler(p);
+assert.ok(!p.get('card').hidden);
 p.click('go');
-assert.match(p.get('line').textContent,/slower knocks/i);
 assert.equal(p.state().scene.pace,'gentler');
 console.log('PASS correction arrows, numbered pulses, sustained hold, reload, missed snap, abandoned tale and slower replay');
 
@@ -87,30 +84,10 @@ for(let i=1;i<=fourth.third;i++) {
   p.event('move',207-wind(fourth,i)*r); p.frame();
 }
 p.event('up',207);p.frames(81);through(p);
-assert.ok(!p.get('pocket').hidden && !p.get('wallet').hidden);
-p.get('wallet').children[0].click();
-assert.equal(p.get('discovery').textContent,W.coinHelp[0]);
-const balance=p.state().run.company.echoes;
-assert.ok(balance>0);
-p.click('lightWick');
-assert.equal(p.state().run.company.echoes,balance);
-assert.ok(!p.get('quoteProp').hidden);
-p.click('lightWick');
-assert.equal(p.state().run.company.echoes,balance-5);
-assert.equal(p.get('lightWick').dataset.level,'1');
-assert.ok(p.get('shopNote').hidden);
-assert.match(p.get('playerGain').textContent,/→/);
-assert.ok(p.get('shopRows').dataset.bought);
-assert.ok(p.get('sale').hidden);
-assert.doesNotMatch(p.get('echo').textContent,/Screen|Light/);
-p.click('shutShop');
-assert.equal(p.get('echo').dataset.cost,'2');
-p.click('go');
-assert.ok(p.get('pocket').hidden);
-p.get('wallet').children[0].click();
-assert.ok(!p.get('discovery').hidden && p.get('discovery').textContent===W.coinHelp[0]);
-assert.ok(p.get('pocket').hidden);
-console.log('PASS first purchase, balance, feedback, light changes and counter explains echoes');
+assert.ok(p.get('propOrders').hidden && p.get('wallet').hidden);
+assert.ok(p.state().run.company.echoes>0);
+p.click('go');assert.ok(p.get('propOrders').hidden);
+console.log('PASS no purchase on results or during play');
 
 const s={...create(12),kitchen:true};
 while(s.echoes<view(s).shop.wicks.price)telling(s);

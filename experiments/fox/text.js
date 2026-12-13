@@ -638,6 +638,17 @@ const held='You held on too long. Let go on the third knock.';
 const favorite=({side,n})=>'Helper Nell’s '+(side==='left'?'left':'right')+' swing · '+ordinal(n)+' gust';
 const grip='Hold the hand below the moon.';
 export const words = {
+  stopName:{tour:'Tour',school:'School',open:'Open'},
+  stopLock:{tour:'Finish Bird',school:'Finish Bite',open:'Earn Sparks'},
+  partLock:['','Bow first','Tour first','School first'], inviteLock:'8 invites',
+  shortPupils:n=>n+' helpers',finishPart:n=>'Finish '+n,
+  pauseTake:'Pause',backTitleShort:'Title',ringTrace:'Drift from the ring', handTrace:'Your movement',
+  letLearn:who=>'Let '+who+' learn this one', bestRun:n=>'Best '+n,
+  tileEffect:(a,b)=>'pays '+a+' → '+b,
+  undoBuy:name=>'Undo · '+name, undone:name=>name+' returned',
+  waitFor:n=>'in '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0'),
+  navWords:['Back','Next'],chooseProp:'Buy with one tap. Undo within 5 seconds.',
+  leftCount:n=>n+' left', showEarned:n=>'+'+n+' echoes',
   skipScene:'Skip scene', continueScene:'Continue', replayScene:'Replay scene',
   chapters:{
     moon:['Under the kitchen table','Nan cut a moon from a flour sack. She forgot how the tale ends.',
@@ -748,7 +759,7 @@ export const words = {
   venuePay:n=>'about '+n+' echoes per show',
   roomLink:{tour:'Applause earns bookings',school:'Bookings train helpers',open:'Rehearsals set records'},
   resetLock:{tour:'Finish the Bird',school:'Finish the Bite',open:'Build up a rehearsal'},
-  previous:'Previous screen', following:'Next screen', arrows:['‹','›'], lock:'◇',
+  previous:'Previous screen', following:'Next screen', arrows:['‹','›'], lock:'Locked',
   firstLock:['','Earn a bow','Earn the trip','Train helpers'],
   nextLock:rule=>'Locked · '+rule, needInvites:'Win 8 invitations with Shows',
   swipeOnce:'☜ Swipe left to change parts', locations:'Where things are',
@@ -765,7 +776,7 @@ export const words = {
     x?'Start Night where your last fox left off.':''
   ][part],
   whole, exact:n=>simpleFormat.format(Math.floor(n)),
-  backArrow:'‹', backTitle:'Back to the title', unassigned:'Unassigned',
+  backTitle:'Back to the title', unassigned:'Unassigned',
   nellBest:n=>'Helper Nell copies telling '+n+'.', nanRule:'Watch Nan', yourOrder:'Hold the hand. Let go on three.', keepHolding:'Keep holding',
   showFlight:'Show me', nellLearns:'Helper Nell copies this telling.',
   ride:'Follow the rings.',
@@ -1050,7 +1061,7 @@ export const words = {
     'Under the table, two tiny feet kick.'
   ],
   nextMark:(n,id,first)=>n+' echoes to '+(first?'first bow':{encore:'a bow',tour:'a tour',school:'school'}[id]),
-  moonTale:'Moon', propLevel:(name,n)=>name+' · '+n,
+  moonTale:'Moon', propLevel:(name,n)=>name+' '+n,
   biggerBow:'Build up more applause first.',
   acts:[retryVerb,...Array(8).fill('Practice')],
   slider:'Hold steady',
@@ -1077,7 +1088,7 @@ export const words = {
   autoBow:(n,a)=>'Auto bow · +'+n+' · ×'+a,
   resetCause:(action,from,to)=>'Automatic '+action+' · Props reset · '+rateLabel(from)+' → '+rateLabel(to),
   freshProps:'Buy back your props with echoes.',
-  buyingNote:{quickBuy:'Tap buys one. Hold previews.',previewFirst:'Preview first stays on.'},
+  buyingNote:{quickBuy:'Tap buys one. Undo within 5 seconds.'},
   tileLevel:(name,n,bought)=>(bought?'✓ ':'')+name+(n==null?'':' '+n),
   tilePayChange:(a,b)=>a+' → '+b,
   tileRateChange:(a,b)=>'Helpers '+number(a)+' → '+number(b),
@@ -1085,7 +1096,7 @@ export const words = {
   placement:'Assistants add 28% of base prop power or helper Sparks.',
   hereAlready:'Here now',
   postEffect:(n,empty)=>(empty?'When built · ':'')+(100+28*n)+'% → '+(128+28*n)+'%',
-  buying:'Buying',previewFirst:'Preview first',quickBuy:'Buy in one press',
+  buying:'Buying',quickBuy:'Buy in one press',
   roles:{wicks:'Light pays you and helpers more',cloth:'You and helpers earn more',seats:'Live shows pay more'},
   quoteRows:rows=>{
     const changes=rows.map(({gain})=>Math.round(gain*100));
@@ -1757,7 +1768,7 @@ export const words = {
     land:way=>'Slide '+way+' to land',
     gustLeft:'← Gust',gustRight:'Gust →',
     economyCue:'Fewer pushes, cleaner flight · aim for 2',
-    pushCount:n=>(n===0?'':n<=2?'✓ ':'− ')+words.bird.pumps(n),pushScore:'Fewer pushes · aim for 2',
+    pushCount:n=>(n===0?'':n<=2?'✓ ':'− ')+words.bird.pumps(n),pushScore:'Fewer pushes',
     resume: 'Drag to carry on',
     keys: 'Hold Space or Enter · Move with ← → · Lift to peck',
     stage: 'Drag the rod left or right. Lift to peck. Drag again to land.',

@@ -190,7 +190,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
     face(c,x,y,size,12,time,false);
   }
   if (!title && !g.copy && g.phase === 'hold' && g.step) strike(c,g,w,h,r,reduced);
-  if(!title && !g.copy && !g.proud && g.step && g.set.tale && (p.performing || g.phase==='drop' && g.t<=IMPACT))knockers(c,g,p,w,h,r,reduced);
+  const pips=!title && !g.copy && !g.proud && g.step && (p.performing || g.phase==='drop' && g.t<=IMPACT);
   if (!title && g.eyes) {
     c.save(); c.translate(p.left,0);
     windowFaces(c,w-p.left,h,g.eyes,g.glow,reduced);
@@ -204,18 +204,6 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   }
   if (!title && !p.review && !g.set.calm && g.motion!==0 && p.performing) breeze(c,p,w,h,r,reduced);
   if (!title && (!g.guide || g.set.tale) && !(g.motion<3 && !g.set.tale)) expression(c,p,g,w,h,r,reduced);
-  if(!title && g.phase==='hold' && g.set.tale && !g.copy && !g.example && !g.proud && g.t>=g.set.first){
-    const near=Math.abs(p.drift)<.14;
-    const side=p.mx>w*.5 ? -1 : 1;
-    const x=clamp(p.mx+side*(1.7*r+49),52,w-52);
-    const y=p.height-1.04*r;
-    c.save();
-    c.fillStyle=near?'#19564f':'#421b29';
-    c.fillRect(x-48,y-12,96,24);
-    c.fillStyle='#fff4c1';c.textAlign='center';c.textBaseline='middle';c.font='bold 15px Georgia';
-    c.fillText(near?W.slider:p.drift>0?W.left:W.right,x,y,90);
-    c.restore();
-  }
   if (g.simple) {
     kitchenMarks(c,g,p,w,h,r,reduced);
     if (p.performing && !g.copy && g.phase === 'hold') {
@@ -239,6 +227,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
       moonFace?.();
       if (g.phase === 'ready' && (g.set.tale === 1 || g.holdHint) && !g.path.length) pressMoon(c,p,r,reduced,h);
     }
+    if(pips)knockers(c,g,p,w,h,r,reduced);
     return;
   }
   if (contact) {
@@ -278,7 +267,8 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
   const beatFrame = g.set.first + p.since;
   const onBeat = p.performing ||
     (!title && g.phase === 'drop' && p.elapsed < IMPACT && p.swing);
-  if (onBeat && g.step && (g.copy || !p.performing || !g.set.tale && !g.set.route) && (g.phase!=='hold' || beatFrame<g.set.first)) count(c, w, h, r, g.set, beatFrame, reduced, g.phase !== 'ready');
+  if(pips)knockers(c,g,p,w,h,r,reduced);
+  if (onBeat && g.step && g.copy && (g.copy || !p.performing || !g.set.tale && !g.set.route) && (g.phase!=='hold' || beatFrame<g.set.first)) count(c, w, h, r, g.set, beatFrame, reduced, g.phase !== 'ready');
   if (!title && g.phase === 'handoff') compare(c, w, h, g);
 }
 

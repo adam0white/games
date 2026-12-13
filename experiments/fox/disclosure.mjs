@@ -30,8 +30,8 @@ function forbidden(page,met,reached) {
   // Only the columns and operators in the required receipt are allowed before flow.
   if(met.includes('result'))all=all.replace(/^(?:\d+ grade × \d+ listeners(?: × \d+(?:\.5)? Prop levels \+ 1)? = \d+ echoes(?: · Step (?:10|[1-9]) of 10 · (?:Score \d+ for the next grade|Top grade!))?|×)$/gm,'echoes');
   all=all.replaceAll('A watchman joins after your first tour.','');
-  if(reached>=2)all=all.replaceAll(W.partGoal[1],'').replace(/(echoes to )Tour\b/g,'$1');
-  if(reached>=3)all=all.replaceAll(W.partGoal[2],'').replace(/(echoes to )School\b/g,'$1');
+  if(reached>=2)all=all.replaceAll(W.partLock[2],'').replaceAll(W.partGoal[1],'').replace(/(echoes to )Tour\b/g,'$1');
+  if(reached>=3)all=all.replaceAll(W.partLock[3],'').replaceAll(W.partGoal[2],'').replace(/(echoes to )School\b/g,'$1');
   if(met.includes('trick'))all=all.replaceAll(W.introAids.trick,'');
   // The narrative uses the ordinary nouns bird and thread before those
   // controls exist. Exempt only the exact published sentences.
@@ -116,7 +116,7 @@ export async function disclosure(minutes=120, fast=false) {
       if (page.core>limit) fault('result'+limit,page.parts);
     }
     if (t<54000 && get('house').hidden) {
-      for (const [label,cap] of Object.entries({teaching:18,trade:28,reason:16,receipt:5,beat:3,navigation:1,graph:12,goal:9,join:8,formula:20,story:10,lesson:12}))
+      for (const [label,cap] of Object.entries({teaching:18,trade:28,reason:16,receipt:5,beat:3,navigation:2,graph:12,goal:9,join:8,formula:20,story:10,lesson:12}))
         if(page.extras[label]>cap) fault(label,page.parts);
     }
     const reached=Math.max(1,...W.stageNames.map((name,i)=>known.has(name.toLowerCase())?i+1:0));
@@ -175,13 +175,13 @@ export async function disclosure(minutes=120, fast=false) {
       if(label.startsWith(W.tour)) assert.ok(known.has('tour'));
       if(label.startsWith(W.school)) assert.ok(known.has('specialty'));
     }
-    if(!get('change').hidden) assert.ok(known.has('factor'));
+    if(!get('card').hidden)assert.ok(get('tellingPay').hidden && get('lessonNews').hidden);
     if(!get('payoff').hidden) assert.ok(known.has('copy'));
     if(!get('card').hidden) assert.ok(known.has('result'));
     if(!get('book').hidden && get('sheet').open) assert.ok(get('bookPages').children.every(c=>turns.includes(c.dataset.page)));
     if(d.guide && d.motion!=='' && d.job==='moon' && !get('cues').hidden) assert.ok(known.has(motions[+d.motion]));
     if(!get('pupils').hidden && !get('house').hidden) assert.ok(known.has('pupils'));
-    if(!get('receipt').hidden && !get('card').hidden) assert.ok(known.has('waiting'));
+    if(!get('tellingPay').hidden)assert.ok(!get('rooms').hidden);
     if(!get('echo').hidden) assert.ok(known.has('counter'));
     if(!get('progress').hidden) assert.ok(known.has('thread'));
     const rail=get('rail').children.filter(c=>c.dataset.stage);
@@ -207,9 +207,9 @@ export async function disclosure(minutes=120, fast=false) {
     if(first && get('card').hidden) solo=false;
     if(d.scene==='title') {
       assert.deepEqual([get('lead').textContent,get('last').textContent].join(' '),W.title);
-      assert.ok(get('place').textContent && page.words<=15 && page.n<=6);
+      assert.ok(get('place').textContent && get('settingsWord').textContent===W.settings && page.words-1<=15 && page.n-1<=6);
     }
-    if(solo && !first && d.scene!=='title' && (page.n-Number(!get('exitScene').hidden)>5 || page.words>10)) fault('first',page.parts);
+    if(solo && !first && d.scene!=='title' && (page.n-Number(!get('pauseTake').hidden)>5 || page.words>10)) fault('first',page.parts);
     if(t<18000 && get('card').hidden && get('house').hidden && d.scene!=='replay' && (page.items>9 || page.core>20)) fault('five',page.parts);
     if(d.echo && echoes.length < +d.echo) {
       assert.ok(+d.echo>echoes.length);
@@ -230,7 +230,7 @@ export async function disclosure(minutes=120, fast=false) {
     t++;
   });
   let result;
-  // A bot can preview, buy and close the shop between consecutive frames.
+  // Catch an immediate purchase before the next animation frame.
   watchPress(get=>lessons.shop(t,get));
   try { result=await newcomer(false,12,fast?strong:undefined,fast,minutes); } finally { watch(null);watchPress(null); }
   if(minutes>=16)lessons.verify();

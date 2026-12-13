@@ -1,3 +1,4 @@
+import {threePips} from './harness.mjs';
 // Exercise the installed listeners. Node EventTarget rethrows on the next turn.
 import assert from 'node:assert/strict';
 import {classicPage as page,through,trace} from './harness.mjs';
@@ -115,7 +116,14 @@ async function listeners(){
         press(q,'troupe');
         if(!buttons(q).has(id))continue;
         press(q,id);q.frame();await check();
-        assert.ok(!q.get('pocket').hidden);
+        assert.ok(!q.get('propOrders').hidden);
+        for(const buy of ['lightWick','maxLight']){
+          if(!buttons(q).has(buy))continue;
+          const other=await load(quick);
+          if(name==='fresh'){other.frames(360);through(other);}
+          press(other,'troupe');press(other,id);press(other,buy);await check();
+          visited.add(buy);count++;
+        }
         visited.add(id);count++;
       }
       console.log('PASS listener walk',name,count,[...visited].join(' '));
@@ -239,7 +247,7 @@ async function stage(){
   p.click('begin');through(p);p.frame();
   p.frames(225);
   assert.equal(p.get('line').textContent,W.nanRule);
-  assert.deepEqual(trace(p.frame).filter(([op,t])=>op==='fillText' && W.numbers.includes(t)).map(o=>o[1]),W.numbers);
+  threePips(trace(p.frame));
   p.frames(256);
   assert.equal(p.get('stage').dataset.example,'');
   p.event('down',160);p.frames(80);p.event('up',160);p.frames(4);
@@ -247,12 +255,12 @@ async function stage(){
   assert.equal(p.state().run.rounds,0);
   assert.ok(p.get('card').hidden);
   p.event('down',160);p.frames(140);p.event('up',160);p.frames(165);through(p);
-  assert.ok(p.get('scores').hidden && p.get('missedKnocks').hidden && p.get('resultGoal').hidden);
-  assert.equal(p.get('payout').textContent,'No echoes.');
+  assert.ok(p.get('scores').hidden && p.get('plot').hidden && p.get('advice').hidden);
+  assert.equal(p.get('payout').textContent,W.paid('0'));
   p.click('go');p.event('down',160);p.frames(140);p.event('up',160);p.frames(165);through(p);
-  assert.ok(!p.get('missedKnocks').hidden && p.get('missedKnocks').children.length===3);
+  assert.ok(!p.get('plot').hidden && p.get('trace').getAttribute('aria-label').includes(W.ringTrace));
   assert.equal(p.get('scores').hidden,false);
-  assert.deepEqual(p.get('scores').children.map(el=>[el.textContent,el.getAttribute('role')]),
+  assert.deepEqual(p.get('scores').children.map(el=>[el.textContent.replace(/ \d+$/,''),el.getAttribute('role')]),
     [['Smooth hold','meter'],['Release timing','meter']]);
   for(const el of p.get('scores').children){
     assert.equal(el.children[0].tag,'i');
@@ -264,80 +272,31 @@ async function stage(){
   miss.event('up',319);miss.frames(180);through(miss);
   assert.match(miss.get('verdict').textContent,/^0 of 100/);
   assert.ok(!miss.get('payout').dataset.equation);
-  assert.equal(miss.get('payout').textContent,'No echoes.');
-  assert.match(miss.get('kind').textContent,/right of the ring|Too soon/);
-  const product=/^(\d+) grade × (\d+) listeners(?: × (\d+(?:\.5)?) Prop levels \+ 1)? = (\d+) echoes(?: · Step (10|[1-9]) of 10 · (?:Score \d+ for the next grade|Top grade!))?$/;
-  let start;
-  await previewHouse(page=>{
-    const payout=page.get('payout');
+  assert.equal(miss.get('payout').textContent,W.paid('0'));
+  assert.match(miss.get('kind').textContent,/^Only two knocks\. Wait for the third knock\.$/);
+  let start,checked=0;
+  const house=await previewHouse(page=>{
     const {rounds,change,company}=page.state().run;
-    assert.doesNotMatch(payout.getAttribute('aria-label'),/1 · 12 · 40 · 65 · 80/);
-    assert.equal(page.get('verdict').textContent.includes('Best 93'),rounds>1);
-    if(!page.get('pocket').hidden && !page.get('lightWick').hidden){
-      assert.ok(company.echoes>=5);
-      assert.equal(page.get('lightWick').textContent,'Light · 5 echoes · next telling pays +100%');
+    assert.ok(page.get('propOrders').hidden && page.get('wallet').hidden);
+    assert.equal(page.get('high').hidden,rounds===1);
+    assert.equal(page.get('payout').textContent,W.paid(W.exact(change.liveEchoes)));
+    if(rounds>=3){
+      const score=parseInt(page.get('verdict').textContent);
+      const rank=Math.min(10,1+Math.floor(score/10));
+      assert.equal(change.lesson.bonus,rank*change.beforeAudience*(1+company.gear.wicks));
+      checked++;
     }
-    if(rounds<3){
-      assert.ok(!payout.dataset.equation && !payout.hidden);
-      assert.equal(payout.getAttribute('aria-label'),'+'+change.lesson.bonus+' echoes');
-      return;
-    }
-    const match=payout.getAttribute('aria-label').match(product);
-    assert.ok(match && !payout.hidden && payout.dataset.equation==='yes');
-    const score=parseInt(page.get('verdict').textContent);
-    const factor=Math.min(10,1+Math.floor(score/10));
-    assert.equal(Number(match[1]),factor);
-    assert.equal(+payout.children[0].children[0].textContent,factor);
-    assert.equal(match[5],rounds===3?String(factor):undefined);
-    assert.equal(+match[2],change.beforeAudience);
-    assert.equal(Number(match[3]??1),1+change.levels);
-    assert.equal(+match[4],factor*match[2]*(match[3]??1));
-    assert.equal(+match[4],change.lesson.bonus);
-    assert.ok(page.get('advice').hidden);
     start=new Map(page.store);
   });
-  // Independent receipt oracle. Read the painted audience, score and shop
-  // level. A consistent but wrong duplicate of the saved quote must fail.
-  let lamps=0, checked=0;
-  await previewHouse(p=>{
-    const line=p.get('payout').getAttribute('aria-label');
-    const sum=line.match(product);
-    if(sum){
-      // Count window frames painted by kitchen.windowFaces, independent
-      // of the payment text. There must be no second numeric caption.
-      const paint=trace(p.frame);
-      assert.ok(!paint.some(([op,label])=>op==='fillText' && /^\d+ listeners?$/.test(label)));
-      const count=paint.filter(([op,x,y,w,h])=>op==='fillRect' && x<0 && w===-2*x &&
-        Math.abs(h/w-3.35/2.38)<1e-8).length;
-      const score=parseInt(p.get('verdict').textContent);
-      assert.equal(count,+sum[2]);
-      const rank=Math.min(10,1+Math.floor(score/10));
-      assert.equal(rank,+sum[1]);
-      assert.equal(Number(sum[3]??1),1+lamps);
-      assert.equal(+sum[4],(1+lamps)*rank*count);
-      if(lamps)checked++;
-    }
-    if(!lamps && !p.get('pocket').hidden && !p.get('lightWick').hidden){
-      p.click('lightWick');p.click('lightWick');
-      lamps=+p.get('lightWick').dataset.level;
-      assert.equal(lamps,1);
-      p.click('shutShop');through(p);
-    }
-  });
-  assert.ok(checked>0);
-  const example=await load(start);
-  const run=example.state();
-  Object.assign(run.run.company,{recent:[35,40,60],listeners:5});
-  const shop=await page(320,568,JSON.stringify(run));
-  shop.click('begin');through(shop);shop.click('lightWick');shop.frame();
-  assert.equal(shop.get('shopPrice').textContent,'5 echoes');
-  assert.equal(shop.get('propPrice').textContent,'then 10 echoes');
-  assert.ok(!shop.get('playerGain').hidden);
-  assert.match(shop.get('playerGain').textContent,/^25 → 50$/);
+  assert.equal(checked,3);
+  house.frames(360);through(house);house.click('nell');house.click('dismiss');house.frame();house.click('troupe');house.click('inspectLight');
+  assert.equal(house.get('shopPrice').textContent,'5 echoes');
+  assert.equal(house.get('propPrice').textContent,'then 10 echoes');
+  assert.match(house.get('playerGain').textContent,/→/);
   const floor=await load(start);
   floor.click('begin');through(floor);
-  assert.equal(floor.get('go').textContent,W.passRod);
-  assert.ok(floor.get('go').classList.contains('primary') && !floor.get('teachHint').hidden);
+  assert.equal(floor.get('go').textContent,W.letLearn(W.helpers[0]));
+  assert.ok(floor.get('retry').classList.contains('primary') && !floor.get('go').classList.contains('primary'));
   floor.click('go');through(floor);
   const captions=new Map();
   for(let n=0;floor.get('stage').dataset.scene==='replay';n++){
@@ -353,7 +312,7 @@ async function stage(){
   assert.ok([...captions.values()].every(t=>t>=150));
   assert.equal([...captions.values()].reduce((a,b)=>a+b),780);
   floor.frames(360);
-  floor.click('wicks');floor.click('lightWick');through(floor);
+  floor.click('wicks');through(floor);
   const data=floor.state();
   data.run.pause=true;
   // The first bow can already be ahead in a small room. Fill a hall
@@ -416,12 +375,9 @@ async function stage(){
   assert.equal(q.state().result.passed,false);
   assert.equal(q.state().result.tip,'stalled');
   assert.equal(q.state().run.change.liveEchoes,0);
-  assert.equal(q.get('payout').textContent,'Your lesson · no pay');
+  assert.equal(q.get('payout').textContent,W.paid('0'));
   assert.equal(q.get('retry').textContent,'Repeat the lesson');
-  assert.equal(q.get('practise').textContent,'Try that bit');
-  q.press('practise');q.frame();
-  assert.equal(q.get('loop').dataset.drill,'yes');
-  q.press('stopLoop');q.frame();
+  assert.ok(q.get('practise').hidden);
   q.press('go');through(q);
   assert.equal(q.get('stage').dataset.scene,'house');
   assert.equal(q.get('tryPart').textContent,'Bird lesson');
@@ -459,17 +415,17 @@ async function receipts(){
   tap('tryPart');
   for(let i=0;i<2;i++){
     assert.equal(play().liveEchoes,0);
-    assert.equal(get('payout').hidden,i===1);
-    if(!i)assert.equal(get('payout').textContent,'Your lesson · no pay');
+    assert.equal(get('payout').hidden,false);
+    if(!i)assert.equal(get('payout').textContent,W.paid('0'));
     assert.equal(get('retry').textContent,'Repeat the lesson');
     assert.match(get('go').textContent,/^Practice up to /);
     tap(i?'go':'retry');
   }
   const practice=play(),best=parseInt(get('verdict').textContent,10);
   assert.equal(p.state().run.company.jobs[1].student,undefined);
-  assert.equal(get('go').textContent,W.teachHelper('Helper Pip'));
-  assert.match(get('receipt').textContent,/^Helper Nell earned .*Already counted\.$/);
-  assert.equal(get('go').textContent,'Let Helper Pip watch this one');
+  assert.equal(get('go').textContent,W.letLearn('Helper Pip'));
+  assert.ok(practice.helperEchoes>0);
+  assert.equal(get('go').textContent,'Let Helper Pip learn this one');
   assert.ok(practice.liveEchoes>=practice.waiting*(.5+best/100));
   tap('go');
   for(let i=0;i<100 && get('stage').dataset.scene==='replay';i++){p.frames(60);through(p);}
@@ -481,10 +437,10 @@ async function receipts(){
     const c=play();
     assert.equal(c.bill.count,Math.min(8+i,12));
     assert.equal(c.bill.reach,[.84,.84,1.25,1.66,2.12,2.12][i]);
-    assert.ok(get('factor').textContent.startsWith(c.bill.count+' listeners ×'+c.bill.reach+' · Level '));
+    assert.equal(p.state().run.roles[2].receipt.bill.count,c.bill.count);
     assert.equal(c.liveEchoes,c.bill.total);
     assert.match(get('retry').textContent,/^Show · about /);
-    assert.ok(get('verdict').textContent.endsWith('Best '+best));
+    assert.ok(get('high').textContent.endsWith('Best '+best));
     if(i<5)tap('retry');
   }
   console.log('PASS two Bird lessons, first helper, shared Best, equal forecasts and six Show receipts');

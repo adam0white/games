@@ -379,7 +379,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
 
   const small = clamp(r * 0.38, 12, 18),
     mid = clamp(r * 0.54, 15, 23);
-  if (!g.focus) {
+  if (!g.focus && !g.host) {
   label(c, tag, w * 0.089, h * 0.895, small, cream, 0.23 * w);
   label(c, status, w * 0.96, h * 0.895, small, gold, 0.27 * w, 'right');
   const length = Math.min(w * 0.31, 260);
@@ -417,7 +417,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
       c.restore();
       if(!g.focus)label(c,d>0?W.gustRight:W.gustLeft,w/2,h*.365,15,ink,w*.5);
     }
-    if(!g.focus && !peck && !g.seated && !cue && g.stalled<180){
+    if(!g.host && !g.focus && !peck && !g.seated && !cue && g.stalled<180){
       const tx=clamp(X(g.lead),44,w-44);
       const ty=rail+Math.max(38,r*1.15);
       c.fillStyle=g.pumps>2?coral:g.pumps?teal:ink;
@@ -432,20 +432,28 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   }
   if(g.host){
     const when=t-f.beat;
+    const mx=X(g.moon), my=g.height*h, tx=clamp(mx,52,w-52);
+    const ty=clamp(my-Math.max(36,r*1.6),22,h-25);
     if(f.peck && when>=-90 && when<=18 && !g.struck){
       for(let i=0;i<3;i++){
         const on=when>=-60+i*30;
-        const x=w*.5+(i-1)*26,y=h*.332;
+        const x=tx+(i-1)*21,y=ty;
         oval(c,x,y,10,10,ink);
         if(on)star(c,x,y,9,i===2?cream:gold);
       }
     }
+    if(!(f.peck && when>=-90 && when<=90) && !g.seated && g.pumps){
+      line(c,tx,ty,mx,my,ink,2);
+      c.fillStyle=ink;c.fillRect(tx-47,ty-11,94,22);
+      label(c,W.pushCount(g.pumps),tx,ty,13,cream,90);
+    }
     const age=g.tickCount-g.peckAt;
     if(Number.isFinite(g.peckOffset) && age>=0 && age<62){
-      const y=.331*h;
+      const y=ty;
+      line(c,tx,ty,mx,my,teal,2);
       c.fillStyle=g.peckOffset>=-2 && g.peckOffset<=6?teal:ink;
-      c.fillRect(w*.5-48,y-13,96,26);
-      label(c,all.peckVerdict(g.peckOffset),w*.5,y,16,cream,90);
+      c.fillRect(tx-48,y-13,96,26);
+      label(c,all.peckVerdict(g.peckOffset),tx,y,16,cream,90);
     }
     c.restore();return;
   }

@@ -40,7 +40,7 @@ import {act,step,view,invitations} from './sim.js';
 export async function reviewSaves(onResult=()=>{}){
   const saves={};
   let p=await freshHouse();
-  p.click('wicks');if(!p.get('pocket').hidden)p.click('lightWick');through(p);
+  p.click('wicks');through(p);
   let data=p.state(), s=data.run.company;
   function fund(target) {
     const quote=()=>target==='open'?view(s).jobs[data.run.job-1].rehearsal.forecast:view(s).forecasts[target];

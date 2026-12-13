@@ -28,12 +28,6 @@ export function arrangeFloor(get,open,era) {
     place(id,hitBox(plan,id));
   }
   place('rooms',plan.room);
-  for(const id of ['sale','banner','flourish','bravo','alert','discovery','earlyReturn']) place(id,plan.notice);
+  for(const id of ['sale','undoBuy','banner','flourish','bravo','alert','discovery','earlyReturn']) place(id,plan.notice);
   return plan;
-}
-export function anchorShop(get,plan,item) {
-  const width=plan.room.w, x=plan[item].x+plan[item].w/2;
-  const left=Math.max(plan.room.x,Math.min(x-width/2,plan.room.x+plan.room.w-width));
-  for(const [key,n] of Object.entries({...plan.room,x:left,w:width,anchor:x-left}))
-    get('pocket').style.setProperty('--floor-'+key,n+'px');
 }

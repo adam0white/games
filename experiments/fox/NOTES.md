@@ -1,3 +1,137 @@
+# The Fox Ate the Moon · 0.28.0 · 2026-12-13
+
+Adam decides by playing. Can he read the next move, tell why a take missed and try it again without an interruption? GPT-6 made the page and tests. Three GPT-6 readers examined gestures, the economy and the audits. Only the builder edited files. This is a local candidate. The coordinator owns browser and phone checks, the catalogue, Git, CI and deployment. No human play evidence for this version yet.
+
+## Decisions
+
+* I kept the existing screens, controls at the top and bottom, routes, kit settings, lab name and save key. No assets, dependencies, formulas, prices or timing constants changed. The change to payment is when the game reads its inputs. Save the opening prop levels, rehearsal level and unit rate with the take. Keep the original range of possible outcomes. A button estimate assumes its sample performance. The score, path, streak, time credited and whole-echo rounding still matter. Helper earnings continue.
+* Tie order follows the simulation's settlement order. Opening, School, Tour and Bow come first. Then come story, helper, unlock, purchase, automatic purchase feedback and notice. Keep the first duplicate, preserve arrival order within a class and recheck a pending order before spending. Keep the queue on retry and reload until the theatre is free after the result. Auto buyers may spend during play. Their feedback waits. Pause is the only menu button during play.
+* The top line names the gesture. The target carries the timing hint. The Moon has three rim pips. One live region announces the active instruction. Keep the whole stage sensitive to one pointer. The phone audit reserves 150 px at 725 high and scales that at 568.
+* Only the first result omits the graph, parts, best and tip. Group meters with the full-width trace. For the Moon plot signed distance from the ring. For other parts plot sampled hand movement. Keep one verdict with score, one earnings row, the tip, an applicable handoff or practice action and the footer. Retry is gold. Use Title before the theatre opens. Put pay arithmetic in Tellings and progress by the helper. Put the short replay exercise with the recording or part. The score card has no disclosure link.
+* Keep the original affordable starter prop in the earnings row before Nell. The third receipt can sell Light. Preserve the fourth and fifth receipt gates for Screen and Seats. Removing those choices pushed the minimum careful Show comparison down to 4.26× in the ordinary page walk. Restoring them brought it to 6.24×. The 5× gate is unchanged. No free prop or automatic purchase. One tap spends. Undo replaces this tile or uses the theatre notice position.
+* The latest manual purchase has 300 ticks of Undo. Refund the actual price and undo the count, including a bulk order. Keep any echoes earned in the meantime. Hold the same auto buyer and automatic resets during that window. Undo is local to the current page. It never overlays a performance. Restore old buying preferences as one tap. The optional Parts controls retain bulk purchase and automation. No preview-first sheet. The price clock assumes constant passive earnings with no other spending. The effect compares the same sample at two levels.
+* Keep Show gold whenever available. Give a due lesson a single entry. Highlight the commit on a reset sheet and keep Back plain. Use words for controls and prerequisites for locks. I used the existing art and motion settings.
+* Keep the theatre reading limit and report the complete visible peak as well. Count new navigation names, levels, effects and price clocks separately with bounds. Count the starter tile against the shop allowance. Use the page's shorter bankable Show for the kitchen comparison. The negative hands must fail the scene and cannot sign a take or bank production work.
+
+## Pace before and after
+
+Both runs used `node experiments/fox/pace.mjs --check`. Columns within a cell are active minutes to Bow, Tour, School and ending, then calendar day. These are simulated policies. Page walks include time spent pressing controls.
+
+| Policy | 0.27.0 | 0.28.0 |
+| --- | --- | --- |
+| stock | 7 / 16 / 22.5 / 333.5 / 12 | 7 / 16 / 22.5 / 333.5 / 12 |
+| active | 7 / 16 / 22.5 / 354 / 12 | 7 / 16 / 22.5 / 354 / 12 |
+| teacher | 7 / 17.5 / 30 / 354 / 12 | 7 / 17.5 / 30 / 354 / 12 |
+| buyer | 7 / 16 / 22.5 / 353 / 12 | 7 / 16 / 22.5 / 353 / 12 |
+| early | 7 / 16 / 22.5 / 379 / 13 | 7 / 16 / 22.5 / 379 / 13 |
+| late | 8.5 / 20 / 30 / 348.5 / 12 | 8.5 / 20 / 30 / 348.5 / 12 |
+| grinder | 7 / 19.5 / 23.5 / 398.5 / 14 | 7 / 19.5 / 23.5 / 398.5 / 14 |
+| newcomer | 7 / 16 / 22.5 / 371.5 / 13 | 7 / 16 / 22.5 / 371.5 / 13 |
+| strong | 5.5 / 12.5 / 25 / 335.5 / 12 | 5.5 / 12.5 / 25 / 335.5 / 12 |
+| expert | 6.5 / 15.5 / 22.5 / 289.5 / 10 | 6.5 / 15.5 / 22.5 / 289.5 / 10 |
+| clumsy | 7.5 / 16.5 / 27.5 / 419 / 14 | 7.5 / 16.5 / 27.5 / 419 / 14 |
+| idle | — | — |
+
+Both runs gave Nell's solo Bow at 3,501 seconds and 335 upgrade comparisons. For steady scores 45, 65 and 90 the Bow minutes and five-telling totals without and with shopping were 9 / 70 / 245, 7.5 / 98 / 343 and 5.5 / 140 / 490 on both runs.
+
+## Changes by file
+
+| File | Change |
+| --- | --- |
+| index.html | Play status, Pause, card, prop controls and Undo markup |
+| style.css | Top cues, input clearance, graph, footer, price and control styles |
+| main.js | Route gestures, queue events, display results, migrate buying and process Undo |
+| performance.js | Order, deduplicate, restore and release requests |
+| sim.js | Version, opening pay inputs and deferrable reset settlement |
+| trace.js | Plot hand samples, ring and lift |
+| text.js | English labels and hints |
+| moments.js | Keep the visible word on the guided action |
+| floor.js | Use the notice slot for Undo |
+| jobs/moon/marks.js | Draw three knock pips |
+| jobs/moon/theatre.js | Keep marks on the ring and omit the duplicate instruction |
+| jobs/moon/view.js | Use the same hosted cues in the alternate renderer |
+| jobs/bird/view.js | Move timing feedback to the bird |
+| shots.mjs | Drive both phone heights, collect ink and reflow real cards |
+| layout.js | Inspect text bounds, row count, sibling intersections and gold buttons |
+| check.mjs | Run the performance checks and assert version 0.28.0 |
+| performance-check.mjs | Inject queued events, change props, exercise retries and test migration, resets and Undo |
+| bots.mjs | Run the four hands in every mode |
+| harness.mjs | Follow real controls and inspect ring pips |
+| fixtures.mjs | Supply opening checkpoints and buying preferences |
+| page-bot.mjs | Compare credited page Shows with a simultaneous idle run |
+| newcomer.mjs | Buy through visible tiles, exercise automatic orders and reconcile receipts |
+| guided-hand.mjs | Follow the top cue, result and pace setting |
+| attention.mjs | Count the new captions and controls |
+| schedule.mjs | Measure the theatre, new labels and results |
+| disclosure.mjs | Track when the player first sees each control |
+| house-budget.mjs | Count tile and navigation labels and verify closed theatre layouts |
+| labels.json | Extend the label inventory with observed templates |
+| audit-check.mjs | Check action labels, including the starter prop and its refund |
+| career-check.mjs | Follow the revised results through the career |
+| comfort-check.mjs | Exercise pause, replay and result escapes |
+| glossary-check.mjs | Verify icon bindings |
+| host-check.mjs | Exercise the live page controls through the Node harness |
+| legibility-check.mjs | Check the revised visible elements |
+| light-check.mjs | Check first Light availability |
+| navigation-check.mjs | Follow the single lesson entry and named stops |
+| opening-check.mjs | Verify opening cards, exact totals, starter tile and reload |
+| owner-check.mjs | Check the owner scenarios with the new controls |
+| polish-check.mjs | Check ring feedback and title return |
+| revision-check.mjs | Check scores, miss reason, reset actions and price display |
+| round-check.mjs | Check one-tap buying and repeated takes |
+| sheets-check.mjs | Check sheet structure and gold actions |
+| shop-check.mjs | Verify prop effects and direct purchase |
+| sound-check.mjs | Exercise sound commands along the new routes |
+| thread-check.mjs | Check the progress strip outside performances |
+| touch-check.mjs | Exercise pointer controls and counters |
+| unlock-check.mjs | Check when unlocks surface |
+| verdict-check.mjs | Record the complete results and exercise helper and replay actions |
+| NOTES.md | Decisions, evidence and coordinator commands |
+
+## Evidence and handoff
+
+Run with Node 26.12.0. The full `check.mjs` run exited 0 with 26 rule checks plus contracts, page, sound-command and career regressions. The complete `bots.mjs` run exited 0. The script printed 325 PASS lines and no FAIL lines. The 30-minute phone walk counted 4 Close taps among 123. The fast and ordinary disclosure walks each ran for 120 simulated minutes. `performance-check.mjs` rejected a deliberately clipped footer and a changed prop quote. It checked 25, 50 and 75 percent price fills, the countdown and the last refundable tick. `_headers` matches Intern byte for byte. The HTML has 335 unique IDs, an external script and no inline handlers.
+
+| Part | Careful won | Still lost | Repeated gesture lost | Primary each second lost |
+| --- | --- | --- | --- | --- |
+| Moon | 4 | 4 | 4 | 4 |
+| Bird | 4 | 4 | 4 | 4 |
+| Bite | 4 | 4 | 4 | 4 |
+| Lamp | 4 | 4 | 4 | 4 |
+| Call | 4 | 4 | 4 | 4 |
+| Street | 4 | 4 | 4 | 4 |
+| Answer | 4 | 4 | 4 | 4 |
+| Towns | 4 | 4 | 4 | 4 |
+| Night | 4 | 4 | 4 | 4 |
+
+Each hand played a lesson, practice, Show and Trick. Use `node experiments/fox/bots.mjs --hands` to repeat the 144 hand checks. The 45-minute page walks include the cost of choices. Opening is the first earned record.
+
+| Player | Bow | Tour | School | Opening | Longest wait in first 30 minutes |
+| --- | --- | --- | --- | --- | --- |
+| Newcomer | 8:39 | 19:42 | 25:57 | 27:41 | 8.0 s |
+| Touch | 8:33 | 21:11 | 26:56 | 28:49 | 8.0 s |
+| Strong | 5:41 | 12:19 | 15:57 | 19:38 | 7.5 s |
+| Critic | 6:40 | 20:28 | 26:50 | 31:32 | 7.5 s |
+
+The complete suite runs overlapped the final label and CSS edits. Separate passes covered performance, opening, pointer input, sheets, legibility, labels, navigation, narration commands, progress, owner scenarios, reading comfort and pace. After deleting unused shop selectors I restored the three-track CSS comment that anchors the legibility test. The legibility test passed again. I syntax-checked the browser scripts. I did not run the browser or suite-wide phone checks. No changes outside this directory, no commit and no deployment.
+
+A second regression came from moving the two-minute unlock off the live stage. The fast hand could cross that threshold inside telling five. Waiting an extra round to count Screen skipped Seats. That pushed the next price from 2 to 10 and broke the existing 2.5× limit. The fifth receipt now applies the unlock earned during round four. The old price bound passes unmodified. Old wallet labels stay visible after discovery. The chapter introduction still precedes the first playable frame. Its button stays gold during the existing opening guard.
+
+The Node checkpoint generator in `shots.mjs` produced five opening saves and 36 result cases. The browser pass exercises nine parts at both specified heights and checks the cases at five sizes. Review a missed practice, a paid Show and a Trick at 320 × 568 first. Inspect the 44 px targets and the full price strings before accepting the CSS.
+
+`performance-check.mjs` injects each request twice while each of 36 real simulations runs. It checks the production queue across an encoded save, retry and return. It separately exercises real page controls, a pending reset, a prop change and purchases. This does not cause every natural unlock in every part. The Node harness measures text, canvas commands, score and state. The coordinator still needs to inspect pixels, card boundaries, touch reach, playback, sound and device behavior. Use a disposable test origin with BASE ending in /fox/, OUT outside the served tree and PLAYWRIGHT pointing to the Playwright package.
+
+```sh
+cmp experiments/fox/_headers experiments/intern/_headers
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace.mjs --check
+node experiments/kit/check/phone.mjs
+PLAYWRIGHT="$PLAYWRIGHT" node experiments/fox/shots.mjs "$BASE" "$OUT/chromium"
+PLAYWRIGHT="$PLAYWRIGHT" FOX_BROWSER=firefox node experiments/fox/shots.mjs "$BASE" "$OUT/firefox"
+npm run check:lane
+```
+
 # The Fox Ate the Moon · 0.27.0 · 2026-12-13
 
 Adam accepts the game by playing it. The concrete question is whether a player can lift on a Bird peck, name why the last lift missed and improve the next one. GPT-6 built this page from 0.26.0. Three GPT-6 readers investigated the economy, navigation and teaching. The builder owns the edits here. The coordinator owns integration, browser evidence, catalogue, Git, CI and deployment. No human played 0.27.0 during this build.

@@ -66,7 +66,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       part+' '+mode+' lacks Theatre');
     assert.ok(!p.get('retry').hidden,part+' '+mode+' lacks retry');
     const buttons=tree(p.get,'card').filter(({control,el})=>control && !el.disabled);
-    assert.ok(buttons.length<=2 && buttons.filter(b=>b.el.classList.contains('primary')).length===1,
+    assert.ok(buttons.filter(b=>!['teachNow','homeNow'].includes(b.name)).length<=2 && buttons.length<=3 && buttons.filter(b=>b.el.classList.contains('primary')).length===1,
       part+' '+mode+' '+buttons.map(b=>b.name));
     seen.add(part+'-'+mode);
     onCard(p,part+'-'+mode);
@@ -76,7 +76,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const [part,mode]=key.split(' ');
     card(p,part,mode);
     if(key==='bite learn')bite=p.state();
-    if(key==='bird take')assert.equal(text(p,'go'),'Let Helper Pip watch this one');
+    if(key==='bird take')assert.equal(text(p,'go'),W.letLearn(W.helpers[1]));
   });
   const save=name=>structuredClone(saves[name].save);
   // Hold prerequisites fixed. One press of each post-bow invitation must
@@ -140,9 +140,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     }
     const resumed=await load(stored);
     assert.equal(resumed.state().run.company.completed,company.completed);
-    press(resumed,'wicks');
+    press(resumed,'troupe');press(resumed,'inspectLight');
     assert.ok(!resumed.get('shopNote').hidden && text(resumed,'shopNote').includes(explanation),name+' '+text(resumed,'shopNote'));
-    press(resumed,'shutShop');press(resumed,'wicks');
+    press(resumed,'dismiss');press(resumed,'troupe');press(resumed,'inspectLight');
     assert.ok(resumed.get('shopNote').hidden || !text(resumed,'shopNote').includes(explanation));
   }
   for(const pct of [-3,0,3])assert.doesNotMatch(W.propGain(pct),/\+[-−]|-\d|−\d/);
@@ -198,7 +198,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const p=await load(save(name));
     press(p,'tryPart');
     p.frames(125);
-    if(part==='lamp')assert.equal(text(p,'caption'),W.coach[3]);
+    if(part==='lamp')assert.equal(text(p,'caption'),W.moves[3][0]);
     press(p,'skip');
     assert.equal(p.state().run.mode,'take');
     if(part==='bird')continue;
@@ -210,12 +210,12 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.match(text(p,'retry'),/^Practice up to /);
     card(p,part,'miss');
     log('PASS first Lamp miss',text(p,'verdict'),text(p,'payout'),text(p,'advice'));
-    press(p,'practise');
+    goHome(p);press(p,'troupe');press(p,'practise');
     const loop=p.get('loop');
     p.event('down',207,loop,550);p.frames(150);
     assert.ok(Math.abs(parseFloat(loop.style['--played'])-50)<1);
     p.frames(150);assert.equal(loop.style['--played'],'100%');
-    p.event('up',207,loop,550);press(p,'stopLoop');goHome(p);
+    p.event('up',207,loop,550);press(p,'stopLoop');press(p,'dismiss');
   }
   // A previous high score alone does not grant an unearned star.
   const challenge=save('bird-tour-ready');
@@ -226,7 +226,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   press(attempt,'trick');finish(attempt,roster.get(2).bots.sloppy);
   const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
   assert.equal(attempt.state().run.earned,0);
-  assert.equal(text(attempt,'payout'),'Need '+(100-score)+' score points to beat 99.');
+  assert.equal(text(attempt,'advice'),'Need '+(100-score)+' score points to beat 99.');
   assert.ok(!attempt.get('payout').hidden);
   goHome(attempt);
   const p=await load(save('night-unlocked'));
@@ -254,11 +254,11 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.equal(text(t,'moonTale'),practice);
     assert.ok(t.get('moonTale').dataset.detail.includes(W.helpers[i]));
     if(i)assert.notEqual(text(t,'flourish'),'Hold each ring.');
-    press(t,'wicks');
+    press(t,'troupe');press(t,'inspectLight');
     assert.equal(text(t,'playerGain').split(' → ')[0],show.split(' ').at(-1));
     assert.ok(text(t,'helperLabel').startsWith(W.helpers[i]+' · '));
     assert.ok(text(t,'auto').startsWith(W.helpers[i]+' buys '));
-    press(t,'shutShop');
+    press(t,'dismiss');
     for(const mode of ['production','take','trick']){
       if(mode==='trick'){press(t,'troupe');press(t,'trick');}
       else press(t,mode==='take'?'moonTale':'playNext');
@@ -281,8 +281,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       }
       const retry=text(t,'retry').split(' ').at(-1);
       if(!i && mode==='production'){
-        assert.equal(text(t,'nextAction'),'Open Parts');
-        press(t,'nextAction');
+        goHome(t);press(t,'troupe');
         assert.equal(t.get('house').dataset.room,'backstage');
         assert.ok(!t.get('challenge').hidden);
         press(t,'dismiss');

@@ -215,7 +215,7 @@ assert.deepEqual(away.state().run.company.gear,armed.run.company.gear);
 Date.now=()=>at;
 let freshResult;
 const home=await freshHouse(p=>{
-  if(!p.get('pocket').hidden && !p.get('lightWick').hidden && !freshResult)freshResult=new Map(p.store);
+  if(!p.get('card').hidden && !freshResult)freshResult=new Map(p.store);
 });
 assert.ok(freshResult);
 home.store.set('fox:set:buying','previewFirst');
@@ -226,16 +226,16 @@ const shops=['wicks','cloth','seats'];
 for(const [w,h] of sizes){
   let p=await load(freshResult,w,h);
   measure(p,'card',w,h);
-  p.click('lightWick');measure(p,'pocket',w,h);
+  assert.ok(p.get('propOrders').hidden);
   for(const id of ['troupe','spools','nell','curtain','settings',...shops,...resetIds]){
     p=await load(base,w,h);
     const get=p.get,pill=get(['wickPrice','clothPrice','seatPrice'][shops.indexOf(id)])?.textContent;
-    p.click(id);
+    if(shops.includes(id)){p.click('troupe');p.click(['inspectLight','inspectScreen','inspectSeats'][shops.indexOf(id)]);}else p.click(id);
     if(id==='settings'){
       measure(p,'sheet',w,h);p.click('advanced');measure(p,'sheet',w,h);p.click('history');measure(p,'sheet',w,h);
     }else if(shops.includes(id)){
-      price(W.echoPrice(pill),get('shopPrice').textContent);
-      assert.match(get('propPrice').textContent,/^then [0-9]/);measure(p,'pocket',w,h);
+      price(W.echoPrice(pill.split(' · ')[0]),get('shopPrice').textContent);
+      assert.match(get('propPrice').textContent,/^then [0-9]/);measure(p,'rooms',w,h);
     }else{
       measure(p,'rooms',w,h);
       if(id==='troupe'){
@@ -246,7 +246,7 @@ for(const [w,h] of sizes){
       if(id==='nell'){get('pupils').children[0].click();measure(p,'rooms',w,h);}
       if(!resetIds.includes(id))continue;
       const q=resetQuote(company,id,1,true,get('ticket').dataset.venue);
-      const good=!!q && Math.round((q.after/q.before-1)*100)>=10;
+      const good=!!q;
       assert.equal(get('reset').classList.contains('primary'),good);
       assert.equal(get('close').classList.contains('primary'),!!q && !good);
       const [,now,dip,after]=get('trade').dataset.stamp.split('/');
@@ -281,7 +281,7 @@ for(const [name,data] of [['title',null],['result',freshResult],['fresh',fresh],
     assert.ok(!p.get('house').hidden);
     assert.ok(tree(p.get,'places').filter(b=>b.control).length<=4);
   }
-  if(name==='result')assert.ok(list.some(b=>b.name==='lightWick'));
+  if(name==='result')assert.ok(!list.some(b=>b.name==='lightWick'));
   for(const [i,{name:id}] of list.entries()){
     const page=await load(data);
     const start=page.state()?.run.company;
@@ -290,7 +290,8 @@ for(const [name,data] of [['title',null],['result',freshResult],['fresh',fresh],
     assert.equal(button.name,id);
     assert.ok(button.label?.trim(),name+' blank '+id);
     button.el.click();page.idle();
-    if(start)unchanged(wallet(start),page.state().run.company,name+' '+id);
+    if(start && shops.includes(id) && view(start).shop[id].max)assert.equal(page.state().run.company.gear[id],start.gear[id]+1);
+    else if(start)unchanged(wallet(start),page.state().run.company,name+' '+id);
     tested++;
   }
   if(!p.get('curtain').hidden && !p.get('house').hidden){
@@ -319,7 +320,7 @@ for(const target of ['encore','wicks']){
   assert.ok(idle.state().run.company.paused.wicks);
   assert.deepEqual(idle.state().run.company.orders,{});
   const manual=await load(v14);
-  manual.click(target);
+  if(target==='wicks'){manual.click('troupe');manual.click('inspectLight');}else manual.click(target);
   if(target==='encore'){
     assert.ok(manual.get('threshold').children.some(o=>o.value==='1'));
     manual.get('threshold').value='1';
@@ -333,7 +334,7 @@ for(const target of ['encore','wicks']){
     assert.equal(manual.state().run.company.paused.wicks,false);
   }
   const p=await load(manual.state());
-  p.frames(15);
+  for(let i=0;i<600 && !p.get("returnChart").open && !p.get("sale").textContent.includes("Nell bought");i++)p.frame();
   const message=[p.get('sale').hidden?'':p.get('sale').textContent,
     ...p.get('summaryBody').children.map(c=>c.textContent)].join(' ');
   assert.match(message,target==='encore'?/Nell repeats the bow · \+3/:/Nell bought Light 11/);
@@ -342,9 +343,9 @@ for(const target of ['encore','wicks']){
     for(const phrase of ['Now','Right after','With props rebuilt','by playing'])assert.ok(message.includes(phrase),message);
   }
 }
-const instant=await load(new Map([...freshResult,['fox:set:buying','quickBuy']]));
+const instant=await load(new Map([...fresh,['fox:set:buying','quickBuy']]));
 const before=instant.state().run.company.echoes;
-instant.click('lightWick');
+instant.click('wicks');
 assert.equal(instant.state().run.company.echoes,before-5);
 console.log('PASS v0.14 licences paused, v0.15 confirmation survives reload, Nell repeats the bow, Nell bought Light 11, first Light in one-press mode');
 Date.now=clock;

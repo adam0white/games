@@ -127,18 +127,17 @@ console.log('PASS rate identity and write frequency · idle and changing every f
 for(const [item,buy] of [['wicks','lightWick'],['cloth','hangCloth'],['seats','addSeats']]){
   const data=structuredClone(ready);data.run.company.echoes+=100000;
   const p=await load(data);
-  p.click(item);
-  const lines=()=>['playerGain','playerLabel','helperGain','helperLabel','shopPrice','propPrice','autoCost','auto','shopNote',buy,'maxLight','maxSeats','maxScreen'].filter(id=>!p.get(id).hidden);
-  const before=lines(),gain=p.get('playerGain'),old=gain.textContent;
-  assert.ok(before.includes('helperGain') && before.includes('shopPrice') && before.includes('propPrice'));
+  const inspect=({wicks:'inspectLight',cloth:'inspectScreen',seats:'inspectSeats'})[item];
+  p.click('troupe');p.click(inspect);
+  const old=p.get('playerGain').textContent;
   assert.match(p.get('helperGain').textContent,/→/);
   assert.match(old,/→/);p.press(buy);
-  assert.deepEqual(lines(),before);
-  assert.equal(gain,p.get('playerGain'));assert.notEqual(gain.textContent,old);
-  assert.ok(p.get('shopRows').dataset.bought);
+  assert.ok(!p.get('undoBuy').hidden && p.get('rooms').hidden);
+  p.click('troupe');p.click(inspect);
+  assert.notEqual(p.get('playerGain').textContent,old);
   if(!p.get('shopNote').hidden)assert.match(p.get('shopNote').textContent,/price · .*echoes → .*echoes/);
 }
-console.log('PASS optional story, result, all three fixed purchase sheets');
+console.log('PASS optional story, result, all three prop quotes in Parts');
 {
   const old=deal({before:10,after:9,sameProps:12,gain:4});
   assert.equal(old.verdict,'Earn 10% less at first, more once props are rebuilt.');
@@ -173,13 +172,14 @@ console.log('PASS optional story, result, all three fixed purchase sheets');
 for(const [name,to] of [['bow-ready','encore'],['school-ready','school'],
     ['after-bow','bird'],['night-unlocked','night']]){
   const p=await load(saves[name].save),goal=p.get('climb');
-  assert.ok(!goal.hidden && !goal.disabled);
+  assert.ok(!goal.hidden);
+  assert.equal(goal.disabled,['bird','night'].includes(to));
   if(['bird','night'].includes(to)){
     const n=list.indexOf(to)+1;
     assert.equal(goal.title || goal.textContent,W.firstGoal(n,0));
     if(goal.title)assert.equal(goal.textContent,W.briefGoal(n));
     assert.ok(goal.style['--fill']);
-    p.press('climb');through(p);
+    p.press('tryPart');through(p);
     assert.ok(p.state().run.chapters.includes(to));
     assert.equal(p.state().run.mode,'learn');
     assert.equal(p.state().run.job,n);
@@ -201,7 +201,7 @@ for(const auto of [false,true]){
   const p=await load(data);
   p.click('bird');p.click('retake');through(p);
   const run=await walk(p),b=run.company.jobs[1];
-  assert.equal(p.get('verse').textContent,W.verses[data.run.verse%W.verses.length]);
+  assert.equal(run.change.verse,data.run.verse%W.verses.length);
   assert.equal(b.takes.length,j.takes.length+1);
   assert.equal(b.last.source,'take');
   assert.equal(p.get('teachNow').hidden,auto);
@@ -209,7 +209,7 @@ for(const auto of [false,true]){
     assert.equal(b.take.id,j.take.id);
     p.press('teachNow');
     assert.ok(p.get('teachNow').hidden);
-  }else assert.match(p.get('lessonNews').textContent,/Pip/);
+  }else assert.ok(p.get('lessonNews').hidden);
   assert.equal(p.state().run.company.jobs[1].take.id,b.last.id);
   assert.ok(p.state().run.company.jobs[1].student.quality<b.last.quality);
   p.press('go');through(p);p.click('bird');p.click('perform');through(p);
@@ -243,6 +243,7 @@ console.log('PASS Bird Practice and Show kept, explicit and automatic selection,
   p.click('bird');p.click('retake');through(p);
   const current=(await walk(p)).company.jobs[1];
   assert.equal(p.get('teachNow').hidden,true);
+  p.press('go');through(p);p.press('nell');
   assert.equal(p.get('lessonNews').hidden,false);
   // Economy was already perfect on the first flight. It wins the tie.
   assert.equal(j.takes[0].parts[2],1);
@@ -286,7 +287,7 @@ for(const to of routes){
     assert.equal(room,'curtains',to);
     assert.ok(p.get('curtains').children.find(b=>b.dataset.ticket===to && b.dataset.focus==='yes'),to);
   }else if(['wicks','cloth','seats'].includes(to)){
-    assert.equal(p.get('pocket').dataset.item,to);
+    assert.equal(room,'backstage');assert.ok(!p.get('propOrders').hidden);
   }else if(['practice','show','trick','part'].includes(to)){
     assert.equal(p.state().run.mode,({practice:'take',show:'production',part:'learn'})[to]??to);
     assert.equal(p.get('stage').dataset.scene,'play',to);
@@ -306,7 +307,7 @@ for(const to of routes){
   const shown=()=>p.get('choices').children.map(b=>b.dataset.setting);
   assert.deepEqual(shown(),['look','motion','sound','pace']);
   p.press('advanced');
-  assert.deepEqual(shown(),['handed','haptics','narration','explanations','buying','layout']);
+  assert.deepEqual(shown(),['handed','haptics','narration','explanations','layout']);
   p.press('advanced');assert.equal(shown().length,4);
 }
 const html=readFileSync(new URL('index.html',import.meta.url),'utf8');
@@ -342,7 +343,7 @@ console.log('PASS',Object.keys(destinations).length,'notice routes through',rout
   assert.ok(seen.includes(W.bird.economyCue),JSON.stringify([...new Set(seen)]));
   assert.ok(seen.some(t=>/^✓ [12] push/.test(t)) && !seen.some(t=>t.includes('undefined')));
   assert.match(W.bird.pushCount(3),/^− 3 pushes/);
-  assert.ok(p.get('scores').children.some(el=>el.textContent===W.bird.pushScore));
+  assert.ok(p.get('scores').children.some(el=>el.textContent.startsWith(W.bird.pushScore+' ')));
 }
 console.log('PASS rendered push cue, clean counts, penalty label and matching score part');
 

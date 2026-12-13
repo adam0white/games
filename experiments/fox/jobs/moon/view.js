@@ -60,7 +60,8 @@ export function captions(g) {
   if ((hold || (phase === 'drop' && t < IMPACT)) && g.step) {
     const k = hold ? t : (copy ?? current).path.length - 1 + t;
     if (phase !== 'ready' && k > 0 && k < set.first && set.first-k<=600) lines.push(W.countdown(Math.ceil((set.first - k) / 60)));
-    lines.push(...W.numbers);
+    const n=set.knocks.filter(beat=>k>=beat).length;
+    if(n)lines.push(W.count[n-1]);
   }
   if (phase === 'practice' || phase === 'score')
     lines.push(W.knocks, ...W.numbers, timeline(set, current.path.length - 1).caption);

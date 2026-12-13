@@ -31,7 +31,7 @@ for(const row of p.get('choices').children){
   if(row.dataset.setting==='look')assert.equal(buttons.length,3);
 }
 p.click('advanced');
-assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),['handed','haptics','narration','explanations','buying','layout']);
+assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),['handed','haptics','narration','explanations','layout']);
 const setting=id=>p.get('choices').children.find(row=>row.dataset.setting===id);
 assert.equal(setting('layout').children[2].getAttribute('aria-pressed'),'true');
 setting('layout').children[3].click();
@@ -57,7 +57,7 @@ for (const [w,h] of [[390,844],[1222,883],[414,725]]) {
   p.click('begin');
   assert.ok(p.get('paper').hidden);
 }
-p.click('settings');p.click('history');
+p.click('pauseTake');p.click('history');
 assert.deepEqual(p.get('bookPages').children.map(el=>el.dataset.page),['moon']);
 
 // Simulate a departure after turning a visitor over, before greeting them.

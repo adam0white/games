@@ -58,8 +58,8 @@ function playPassage(p, requireQuote) {
     held = hand.down;
     sim.step(hand);
     p.frame();
-    if (requireQuote && !p.get('part').hidden) {
-      const match = p.get('part').textContent.match(/in a row · (\d+) echoes/);
+    if (requireQuote && !p.get('playStatus').hidden) {
+      const match = p.get('earned').textContent.match(/\+(\d+) echoes/);
       if (match && +match[1] > 0) maximum = Math.max(+match[1], maximum);
     }
     if (!p.get('card').hidden || (!p.get('bank').hidden && !p.get('bank').disabled)) break;
@@ -71,7 +71,7 @@ function playPassage(p, requireQuote) {
     const data=JSON.parse(fixture());data.run.shows=shows;
     const p=await load(JSON.stringify(data));
     through(p);p.click('begin');through(p);p.click('wicks');
-    assert.match(p.get('story').textContent,/^29[0-9] more echoes needed[.]$/);
+    assert.match(p.get('wickPrice').textContent,/in \d+:\d\d/);
   }
   const data=JSON.parse(fixture());data.run.shows=2;data.run.receipts=3;
   const p = await load(JSON.stringify(data));
@@ -79,7 +79,7 @@ function playPassage(p, requireQuote) {
   const text = id => p.get(id).textContent;
   assert.ok(text('goal').includes(W.perform) && !p.get('perform').hidden && !p.get('meter').hidden);
   p.click('wicks');
-  assert.match(text('story'), /^29[0-9] more echoes · Follow the rings · about 20 s$/);
+  assert.match(text('wickPrice'), /in \d+:\d\d/);
   const { company } = p.state().run;
   const probe = moon.create({ mode: 'production' });
   let resting = false, first;
@@ -102,8 +102,8 @@ function playPassage(p, requireQuote) {
   p.frames(62);
   assert.ok(parseFloat(p.get('wicks').style['--funded']) > start);
   p.click('seats');
-  assert.equal(p.get('seats').dataset.selected, 'yes');
-  assert.match(text('story'), /more echoes · Follow the rings/);
+  assert.equal(p.get('seats').dataset.state, 'saving');
+  assert.match(text('seatPrice'), /in \d+:\d\d/);
   assert.match(p.get('retake').dataset.estimate, /93 → 97\s+×0\.11 more/);
   assert.equal((moonFactor(97) - moonFactor(93)).toFixed(2), '0.11');
   assert.ok(moonFactor(100) - moonFactor(95) > moonFactor(95) - moonFactor(90));
@@ -166,7 +166,7 @@ function playPassage(p, requireQuote) {
   p.click('retake');
   p.event('down',199);
   p.frames(360);
-  assert.ok(p.get('saved').hidden && !p.get('alert').hidden);
+  assert.ok(p.get('saved').hidden && p.get('alert').hidden);
   assert.equal(p.store.get(p.key), prior);
   assert.equal([...p.store.keys()].filter(k => k.startsWith('fox:take:')).length, 1);
   const previous = await load(p.store);
@@ -236,7 +236,7 @@ function playPassage(p, requireQuote) {
   navigator.wakeLock.request = async kind => { assert.equal(kind, 'screen'); requests++; return lock(); };
   const p = await load(fixture(take, 200));
   through(p); p.click('begin'); through(p);
-  p.click('wicks');p.click('lightWick');
+  p.click('wicks');
   assert.deepEqual(vibrations,[9]);
   p.click('retake');
   await Promise.resolve();
@@ -281,7 +281,7 @@ function playPassage(p, requireQuote) {
   choose(a,'haptics','off');
   a.click('back');
   const before = vibrations.length;
-  a.click('wicks');a.click('lightWick');
+  a.click('wicks');
   assert.equal(vibrations.length, before);
   navigator.wakeLock = service;
   navigator.vibrate = vibrate;

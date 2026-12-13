@@ -23,8 +23,8 @@ const checkpoints=JSON.parse(execFileSync(process.execPath,['--input-type=module
   // the actual end-of-take controls separately for the CSS matrix below.
   const matrix={};
   const html= (await import('node:fs')).readFileSync('index.html','utf8');
-  const ids=['theatre','stage','wallet','pocket','homeNow','joined','progress','settings',
-    ...Array.from(html.slice(html.indexOf('<section id="card"'),html.indexOf('<section id="pocket"'))
+  const ids=['theatre','stage','wallet','sale','undoBuy','discovery','progress','settings',
+    ...Array.from(html.slice(html.indexOf('<section id="card"'),html.indexOf('<button id="undoBuy"'))
       .matchAll(/ id="(\\w+)"/g),m=>m[1])];
   function node(e){
     const {id,tag,hidden,disabled,attributes,dataset,className,textContent,style,children}=e;
@@ -44,7 +44,7 @@ const checkpoints=JSON.parse(execFileSync(process.execPath,['--input-type=module
   const house=await freshHouse(p=>{
     p.idle();
     cards.push(Object.fromEntries(p.store));
-    if(!p.get('pocket').hidden&&!p.get('lightWick').hidden)result??=cards.at(-1);
+    if(!p.get('card').hidden)result??=cards.at(-1);
   });
   const miss=await page(320,568);
   miss.click('begin');miss.frame();miss.frames(481);
@@ -80,6 +80,23 @@ if(url.pathname==='/')url.pathname='/fox/';
 url.searchParams.set('labRunSource','agent');
 try{
   const page=await browser.newPage({viewport:{width:414,height:725},hasTouch:true,deviceScaleFactor:1});
+  await page.addInitScript(()=>{
+    // Count ink, including canvas labels that the DOM walk cannot see.
+    const context=CanvasRenderingContext2D.prototype;
+    globalThis.foxThumbText=new Set();
+    for(const key of ['fillText','strokeText']){
+      const draw=context[key];
+      context[key]=function(text,x,y,...rest){
+        if(this.canvas.closest('#stage[data-scene=play]')){
+          const box=this.canvas.getBoundingClientRect(),m=this.getTransform();
+          const ink=this.measureText(text);
+          const bottom=box.top+(m.b*x+m.d*(y+ink.actualBoundingBoxDescent)+m.f)*box.height/this.canvas.height;
+          if(bottom>innerHeight-Math.min(150,innerHeight*150/725)+.5)foxThumbText.add(String(text));
+        }
+        return draw.call(this,text,x,y,...rest);
+      };
+    }
+  });
   const applause=[];
   page.on('response',response=>{
     if(new URL(response.url()).pathname.endsWith('/fox/audio/applause.mp3'))
@@ -99,7 +116,7 @@ try{
     throw Error('Unanswered card');
   }
   const press=async sel=>{await tap(sel);await dismiss();};
-  async function capture(name){
+  async function capture(name,sweep=true){
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForTimeout(390);
     const data=await page.evaluate(async()=>{
@@ -113,7 +130,7 @@ try{
       }
       const buttons=[...modal.querySelectorAll('button,.sheetTitle,#book [data-group]')].filter(visible).map(e=>{
         const title=e.matches('[data-group]'),style=getComputedStyle(e,title?'::before':null);
-        const text=title?e.dataset.group:[e.innerText.trim() || (e.querySelector('canvas') && e.getAttribute('aria-label')),e.dataset.gain].filter(Boolean).join(' ')||getComputedStyle(e,'::after').content.replace(/^none$|"/g,'');
+        const text=title?e.dataset.group:[e.innerText.trim(),e.dataset.gain].filter(Boolean).join(' ')||getComputedStyle(e,'::after').content.replace(/^none$|"/g,'');
         const id=e.id||e.dataset.ticket||text,box=e.getBoundingClientRect().toJSON();
         const colour=style.color,background=style.backgroundColor;
         let ratio=contrast(colour,background);
@@ -121,7 +138,14 @@ try{
           const s=getComputedStyle(node);
           ratio=Math.min(ratio,contrast(s.color,s.backgroundColor==='rgba(0, 0, 0, 0)'?background:s.backgroundColor));
         }
-        if(!text)flags.push(id+' blank');
+        const captions=[e,...e.querySelectorAll('span')].filter(visible).map(el=>{
+          const after=getComputedStyle(el,'::after');
+          return after.display==='none' || after.content==='none'?'':after.content;
+        });
+        if(!text || e.tagName==='BUTTON' && !/[\p{Letter}\d]/u.test([text,...captions].join(' ')))
+          flags.push(id+' missing visible word');
+        if(e.matches('#wallet button,#marks button,#crossing button,#settings,#pauseTake') &&
+           !/\p{Letter}/u.test([text,...captions].join(' ')))flags.push(id+' icon without word');
         if(e.tagName==='BUTTON'&&(box.width<43.99||box.height<43.99))flags.push(id+' below 44px');
         if(ratio<4.5)flags.push(id+' low contrast');
         const strip=e.closest('#oldTellings,#pupils,#wallet'),pane=e.closest('#contents,#preferences,#book,#resultBody,#summaryBody,#shopBody');
@@ -132,7 +156,7 @@ try{
     });
     await page.screenshot({path:join(out,name+'.png')});
     data.sizes={};
-    if(await visible('#landing:visible,#rooms:visible,#pocket:visible,#sheet[open],#returnChart[open],#card:visible,#line:visible,#stage[data-scene=play],#stage[data-scene=replay]')){
+    if(sweep && await visible('#landing:visible,#rooms:visible,#sheet[open],#returnChart[open],#card:visible,#line:visible,#stage[data-scene=play],#stage[data-scene=replay]')){
       for(const [width,height] of [[320,568],[390,844],[414,774],[1222,883],[1280,720],[414,725]]){
         await page.setViewportSize({width,height});
         const errors=await page.evaluate(async()=>{
@@ -190,7 +214,7 @@ try{
   }
   await open(checkpoints.meters);await page.waitForSelector('#scores:visible');await capture('meters');
   await open({...checkpoints.result,'fox:set:buying':'previewFirst'});await capture('result');
-  await press('#lightWick');await capture('result-preview');
+  if(await visible('#propOrders'))throw Error('Purchase controls on result');
   const storage=save=>({[key]:JSON.stringify({...save,at:Date.now()})});
   const loaded=checkpoints.review['bird-tour-ready'].save;
   await open(storage(loaded));
@@ -259,22 +283,24 @@ try{
   for(let i=0;i<26 && !await visible('#bookPages article[data-last=yes]');i++)await press('#readNext');
   if(!await visible('#bookPages article[data-last=yes]'))throw Error('Story never ends');
   await capture('book-finished');await press('#readNext');
-  const lines=()=>page.locator('#shopBody [id]:visible,#shopFoot button:visible').evaluateAll(es=>es.map(el=>{
-    const {x,y,height}=el.getBoundingClientRect();return [el.id,x,y,height];
-  }));
-  for(const [item,buy] of [['wicks','lightWick'],['cloth','hangCloth'],['seats','addSeats']]){
+  for(const item of ['wicks','cloth','seats']){
     const funded=structuredClone(loaded);funded.run.company.echoes+=100000;
-    await open(storage(funded));await press('#'+item);await capture(item+'-before');
-    const before=await lines(), old=await page.locator('#playerGain').innerText();
-    await press('#'+buy);await capture(item+'-after');
-    const after=await lines();
-    if(before.length!==after.length || before.some(([id,x,y,h],i)=>id!==after[i][0] ||
-        Math.abs(y-after[i][2])>1 || Math.abs(h-after[i][3])>1))report.at(-1).flags.push('Purchase moved rows '+JSON.stringify({before,after}));
-    if(await page.locator('#playerGain').innerText()===old)report.at(-1).flags.push('Unchanged offer');
+    await open({...storage(funded),'fox:set:buying':'previewFirst'});
+    const tile=page.locator('#'+item);
+    const old=await tile.innerText();
+    await capture(item+'-before');await press('#'+item);
+    // Avoid spending the five seconds of Undo on six viewport changes.
+    await capture(item+'-after',false);
+    if(await visible('#rooms') || old===await tile.innerText())throw Error(item+' one tap');
+    await press('#undoBuy');await capture(item+'-undo');
+    if(await tile.innerText()!==old)throw Error(item+' undo');
   }
   for(const [label,data] of [['fresh',checkpoints.fresh],['saved',file?supplied:checkpoints.data],['repeat',checkpoints.data],['blocked',checkpoints.blocked]]){
     const input=data.run?storage(data):data;
     await open(['repeat','blocked'].includes(label)?{...input,'fox:set:layout':'classic'}:input);
+    if(await visible('#stage[data-scene=play]')){
+      await tap('#pauseTake');await press('#leave');
+    }
     if(!await page.waitForSelector('#places',{state:'visible',timeout:3000}).then(()=>true,()=>false))await press('#exitScene:visible,#homeNow:visible,#go:visible,#skip:visible').catch(async e=>{console.log('STUCK',await page.locator('button:visible').evaluateAll(es=>es.map(b=>b.id+':'+b.innerText.slice(0,30))),(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));await page.screenshot({path:join(out,'stuck.png')});throw e;});
     await page.waitForSelector('#places:visible');
     await capture(label+'-theatre');
@@ -312,7 +338,7 @@ try{
       if(id==='spools'&&await visible('#oldTellings button')){
         await press('#oldTellings button');await capture(prefix+'-earlier');
       }
-      const close='#dismiss:visible,#close:visible,#shutShop:visible,#cancel:visible';
+      const close='#dismiss:visible,#close:visible,#cancel:visible';
       if(await visible(close))await press(close);
     }
   }
@@ -322,6 +348,24 @@ try{
     await capture(label+'-tellings');
   }
   const parts=['moon','bird','bite','lamp','call','street','answer','towns','night'];
+  for(const [width,height] of [[320,568],[414,725]]){
+    await page.setViewportSize({width,height});
+    const visited=new Set();
+    for(const {save,part} of Object.values(checkpoints.review)){
+      if(visited.has(part))continue;
+      await page.setViewportSize({width,height});
+      await open(storage(save));
+      if(await visible('#tryPart') && save.run.company.completed<part)await press('#tryPart');
+      else {
+        await press('#troupe');await press('#'+parts[part-1]);
+        if(!await visible('#stage[data-scene=play]'))await press(await visible('#playNext')?'#playNext':'#tryPart');
+      }
+      await page.waitForSelector('#stage[data-scene=play][data-job="'+parts[part-1]+'"]');
+      await capture('thumb-'+width+'-'+parts[part-1]);
+      visited.add(part);
+    }
+    if(visited.size!==9)throw Error('Missing thumb zone checks '+[...visited]);
+  }
   for(const [name,{save,part,ticket}] of Object.entries(checkpoints.review)){
     await open({[key]:JSON.stringify({...save,at:Date.now()})},name==='watchman');
     if(name==='watchman'){
@@ -393,16 +437,16 @@ try{
     await press(action);await page.waitForSelector('#stage[data-job=moon][data-scene=play]');
   };
   await moonAction(checkpoints.bank,'#playNext');
-  await page.waitForSelector('#bankGuide:visible');await page.waitForSelector('#part:visible');
+  await page.waitForSelector('#playStatus:visible');
   await capture('streak-and-stop');
   await moonAction(loaded,'#moonTale');
   await page.waitForSelector('#stage[data-hold=ready]');
   const board=await page.locator('#stage').boundingBox();
   await page.mouse.move(board.x+board.width/2,board.y+board.height*.8);
   await page.mouse.down();await page.waitForTimeout(2500);await page.mouse.up();
-  await page.waitForSelector('#toolsTitle:visible,#unfold:visible,#spot:visible',{timeout:7000});
+  await page.waitForSelector('#card:visible,#unfold:visible,#spot:visible',{timeout:7000});
   await dismiss();await capture('missed-knock');
-  await press('#toolsTitle');await page.waitForSelector('#practise:visible');
+  await press('#go');await press('#nell');await page.waitForSelector('#practise:visible');
   await press('#practise');
   const bar=await page.locator('#loopTitle').boundingBox();
   await page.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);await page.mouse.down();
@@ -443,8 +487,7 @@ try{
             const el=document.getElementById(id);
             if(id==='stage'){Object.assign(el.dataset,n.dataset);continue;}
             if(id==='theatre'){Object.assign(copy.dataset,n.dataset);continue;}
-            if(id==='pocket'){el.hidden=true;el.dataset.item='';continue;}
-            if(id==='progress'){el.hidden=true;continue;}
+            if(id==='progress'){el.hidden=n.hidden;continue;}
             if(id==='wallet'||id==='scores'||id==='payout'||id==='missedKnocks'||id==='echoLights')el.replaceChildren();
             fill(el,n);
           }

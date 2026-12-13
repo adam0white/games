@@ -254,24 +254,21 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
   p.frame();
   assert.equal(p.get('inheritance').textContent, W.coach[n-1]);
   assert.equal(p.get('inheritance').hidden,true);
-  assert.equal(p.get('caption').textContent,W.coach[n-1]);
+  assert.equal(p.get('caption').textContent,W.moves[n-1][0]);
   assert.ok(trace(p.frame).some(([op]) => op === 'lineTo'));
   assert.equal(p.get('stage').dataset.guide,'show');
   for(let k=0;k<=480 && p.get('stage').dataset.guide==='show';k++) p.frame();
   assert.equal(p.get('stage').dataset.guide,'together');
   p.event('down', 150);
   p.frames(10);
-  p.click('threadButton');
-  const before = p.state();
+  assert.ok(p.get('threadButton').hidden);
+  p.click('pauseTake');
+  const before=p.state();
   assert.ok((before.scene.moves ?? before.scene.inputs).length >= 10, 'input on entry');
-  const pulse = p.get('threadButton').dataset;
-  assert.equal(pulse.read, n === 2 ? 'breeze' : 'swing');
-  assert.equal(pulse.hot, 'yes');
-  p.frames(60);
-  p.click('resume');
+  p.frames(60);p.click('back');
   p.frames(190);
   assert.ok(p.get('inheritance').hidden && p.get('thread').hidden);
-  singleGoal(p);
+  assert.ok(p.get('progress').hidden && !p.get('playStatus').hidden);
   const sim = job.create({ mode: 'take', inherit: { moon: late, bird: flight } });
   let previous = -1, signals = 0;
   for (let t = 0; t < 1700; t++) {
@@ -297,20 +294,13 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
   assert.ok(trace(mounted.frame).filter(([op]) => op === 'lineTo').length >= 60);
   const play = handFor(mounted.state(), ...phone, mounted.event);
   const eventName = n === 2 ? 'beat' : 'drop';
-  let sawCaption = false, sawPulse = false;
-  for (let t = 0; t < 1700 && !sawCaption; t++) {
-    play();
-    mounted.frame();
-    const button = mounted.get('threadButton').dataset;
-    if (button.read === eventName && button.hot === 'yes') sawPulse = true;
-    const caption = mounted.get('inheritance');
-    if (!caption.hidden && caption.textContent.startsWith(n === 2 ? W.peckCue : W.releaseCue)) {
-      assert.doesNotMatch(caption.textContent,/\d/);
-      assert.match(button.timing, n === 2 ? /0\.300 s late/ : /0\.400 s late/);
-      sawCaption = true;
-    }
+  let sawCaption=false;
+  for (let t=0;t<1700 && !sawCaption;t++){
+    play();mounted.frame();
+    assert.ok(mounted.get('inheritance').hidden && mounted.get('threadButton').hidden);
+    sawCaption=W.moves[n-1].includes(mounted.get('caption').textContent);
   }
-  assert.ok(sawCaption && sawPulse, 'live timing and pulse on ' + eventName);
+  assert.ok(sawCaption,'single instruction on '+eventName);
   const first = company(n);
   first.screen = 'result';
   first.copied.pop();
@@ -323,8 +313,8 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
   // The loader settles completed result saves at the theatre.
   assert.equal(q.state().run.screen,'house');
   q.click('retake');through(q);
-  assert.ok(!q.get('exitScene').hidden);
-  q.click('settings');
+  assert.ok(!q.get('pauseTake').hidden);
+  q.click('pauseTake');
   assert.ok(!q.get('leave').hidden);
 }
 console.log('PASS both entrances accept a drag, exact beat/drop pulses, inspection and first-copy guard after Retry');
@@ -408,7 +398,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.27.0');
+    assert.equal(resumed.company.version, '0.28.0');
   } finally {
     Date.now = clock;
   }
@@ -450,13 +440,13 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
       p.press('dismiss');
       for(const [k,id] of [['wicks','lightWick'],['cloth','hangCloth'],['seats','addSeats']]){
         const before=p.state().run.company;
-        p.press(k);
+        p.press('troupe');p.press(({wicks:'inspectLight',cloth:'inspectScreen',seats:'inspectSeats'})[k]);
         const price=p.get('helperGain').textContent;
         const scale=p.get('helperLabel').textContent.includes('minute')?60:1;
         assert.equal(p.state().run.company.echoes,before.echoes);
         document.fire('click');
-        assert.ok(p.get('pocket').hidden);
-        p.press(k);p.press(id);
+        assert.ok(p.get('rooms').hidden);
+        p.press(k);
         const after=p.state().run.company;
         assert.equal(before.echoes-after.echoes,view(before).shop[k].price);
         assert.equal(price,[before,after].map(s=>W.rateLabel(view(s).perSecond*scale)).join(' → '));
@@ -479,7 +469,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
     fly();p.frame();through(p);
   }
   const failed=p.state().run;
-  assert.ok(!p.get('card').hidden && !p.get('loop').hidden && !p.get('practise').hidden);
+  assert.ok(!p.get('card').hidden && p.get('loop').hidden && p.get('practise').hidden);
   assert.ok(!p.get('advice').hidden && p.get('advice').textContent && !p.get('kind').hidden);
   assert.equal(p.get('payout').textContent,W.paid(W.exact(failed.change.liveEchoes)));
   assert.ok(!p.get('payout').hidden && failed.change.liveEchoes>0);
@@ -487,7 +477,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
   assert.ok(failed.company.lifetime>start.lifetime);
   const receipt=p.get('payout').textContent;
   p.frames(300);
-  p.click('practise');
+  p.click('go');p.click('nell');p.click('practise');
   p.event('down',191,p.get('loop'),638);
   p.frames(180);
   p.event('move',240,p.get('loop'),638);
@@ -496,7 +486,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
   p.click('stopLoop');p.frame();
   assert.equal(p.get('payout').textContent,receipt);
   assert.equal(p.state().run.company.jobs[1].attempts,failed.company.jobs[1].attempts);
-  p.click('retry');through(p);p.frame();
-  assert.ok(p.get('loop').hidden && !p.get('exitScene').hidden);
+  p.click('dismiss');p.click('retake');through(p);p.frame();
+  assert.ok(p.get('loop').hidden && !p.get('pauseTake').hidden);
   console.log('PASS failed Bird pays above waiting, explains, replays, accepts a low grip and retries');
 }

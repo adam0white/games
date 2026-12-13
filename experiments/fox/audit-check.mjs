@@ -55,12 +55,15 @@ function checkAction(id,label,el) {
     if(label===W.repeatTrick)return name('repeat trick',label);
     if(id==='retake')return name('Practice',label);
   }
+  if(id==='homeNow')return name('back to '+label,label);
+  if(id==='undoBuy')return name('undo',label.split(' · ')[0]);
+  if(id==='marklocked')return name(id+label,label);
   if(id.startsWith('mark'))return name(id,label.split(' · ')[0]);
   if(id==='close' && label===W.goHome)return name('return from room',label);
   if(['dismiss','close','shutShop'].includes(id))return name('close',label);
-  if(id==='go' && /^Let .+ watch this one$/.test(label))return name('teach pupil',label.replace(/^Let .+ watch/,'Let helper watch'));
+  if(id==='go' && /^Let .+ learn this one$/.test(label))return name('teach pupil',label.replace(/^Let .+ learn/,'Let helper learn'));
   if(id==='go' && label.startsWith('Show '))return name('teach',label.split(' ')[0]);
-  if(id==='exitScene' && label===W.backArrow)return name('back to title',label);
+  if(id==='exitScene' && label===W.backTitleShort)return name('back to title',label);
   if((id==='go'||id==='exitScene') && label===W.backStage)return name('return',label);
   if(id==='reset')return name('confirm '+el.dataset.target,label);
   if(id==='auto' && /^(Pause |Resume |Win )/.test(label))return name(label.split(' ')[0]+' auto',label);
@@ -70,6 +73,7 @@ function checkAction(id,label,el) {
   if(id==='playNext' && ['tour','school','open'].includes(el.dataset.target))return name('preview '+el.dataset.target,label);
   if(['go','perform','playNext'].includes(id))return name(label.includes('bird')?'fly':label.startsWith('Catch')?'catch':'tell',label);
   if(id==='threadButton'||id==='mapKey')return name('map',label===W.traceParts?W.thread:label.replace(/ (Bird|Moon|Bite)$/,''));
+  if(id==='starterProp')return name((label.startsWith('Undo')?'undo ':'buy ')+el.dataset.item,label);
   if(id==='echo'||id==='counter')return name('balance',label.replace(/^# echo(?:es)?\b.*/,'echoes'));
   if(['lightWick','hangCloth','addSeats'].includes(id) && label.includes('next telling pays'))return name('offer '+id,label);
   if(['lightWick','hangCloth','addSeats'].includes(id))return name(el.disabled?'short':label.startsWith('Preview')?'preview':'buy',el.disabled?label.split(' ').at(-1):label.split(' ')[0]);
@@ -103,7 +107,7 @@ const house=html.slice(html.indexOf('<section id="house"'),html.indexOf('<sectio
 for(const [,id] of house.matchAll(/ id="(\w+)"/g)){
   const el=get(id),handlers=[...el.handlers??[]];
   if(el.tag==='button')assert.ok(handlers.includes('click'),id+' has no handler');
-  if(handlers.some(h=>/^pointer|^click/.test(h)))assert.equal(el.tag,'button',id);
+  if(id!=='loop' && handlers.some(h=>/^pointer|^click/.test(h)))assert.equal(el.tag,'button',id);
 }
 for(const [,attrs] of html.matchAll(/<\w+([^>]*class="[^"]*\bbutton\b[^"]*"[^>]*)>/g)){
   assert.ok(get(attrs.match(/id="(\w+)"/)?.[1])?.handlers?.has('click'));
