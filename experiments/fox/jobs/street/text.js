@@ -7,6 +7,7 @@ export function prompt(g) {
   if (g.phase === 'place') return W.place;
   if (g.bank) return W.move;
   if (g.retry) return g.blocked ? W.lose : W.againHere;
+  if (g.phase === 'ready' && g.resetHand) return W.free;
   if (g.phase === 'ready') return !g.tickCount ? W.first : g.grip ? W.regrip : W.ready;
   if (g.up !== null) return g.up < g.f.seam - 5 ? W.early : g.dark ? W.missed : g.double ? W.double : W.clean;
   if (g.grip) return g.t < g.f.seam - 2 ? W.steady : W.release;

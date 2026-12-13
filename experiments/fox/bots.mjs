@@ -456,11 +456,11 @@ async function report() {
   }
   const moon = roster.get(1);
   for (const player of ['still', 'repeat', 'primary']) {
-    for (const tale of [1,2,3]) {
-      const sim=moon.create({mode:'take',seed:12,set:{tale}});
+    for (const set of [{tale:1},{tale:2},{tale:3},{tale:1,short:true,lead:true,calm:true},{tale:2,short:true,lead:true,draught:true},{tale:3,short:true,lead:true}]) {
+      const sim=moon.create({mode:'take',seed:12,set});
       for(let t=0;t<4800 && !sim.done();t++) sim.step(moon.bots[player](sim));
       row(!sim.result().passed && !sim.result().take?.passed,
-        'Telling '+tale+' · '+player, 'cannot pass');
+        (set.short?'Opening ':'Telling ')+set.tale+' · '+player, 'cannot pass');
     }
     for (const hard of [false, true]) {
       const sim = moon.create({ mode: 'production', seed: 12, set: moon.sets(12, 1, 'kitchen', hard) });

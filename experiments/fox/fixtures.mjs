@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {page,through} from './harness.mjs';
 import {radius} from './jobs/moon/theatre.js';
-import {wind} from './jobs/moon/lesson.js';
+import {wind,windowAt} from './jobs/moon/lesson.js';
 import {create} from './jobs/moon/rules.js';
 
 export const oldSave=()=>JSON.parse(gunzipSync(readFileSync(new URL('page-040.json.gz',import.meta.url))));
@@ -15,7 +15,7 @@ export async function freshHouse(onResult=()=>{}) {
     const set=create({mode:'take',set:p.state().run.set,seed:12}).view().set;
     p.event('down',207);
     for(let i=1;i<=set.third;i++){
-      p.event('move',207-wind(set,i)*radius(414,725));
+      p.event('move',207+(windowAt(set,i)-wind(set,i))*radius(414,725));
       p.frame();
     }
     p.event('up',207);p.frames(82);through(p);
@@ -28,4 +28,77 @@ export async function freshHouse(onResult=()=>{}) {
   if(p.get('house').hidden)throw Error('Opening did not reach the theatre');
   p.idle();
   return p;
+}
+
+import assert from 'node:assert/strict';
+import {list} from './test-roster.mjs';
+import {handFor} from './page-bot.mjs';
+import {act,step,view,invitations} from './sim.js';
+
+// The only acceleration here is company time. A real hand still has to
+// teach every earlier part, or the page would reject the recordings.
+export async function reviewSaves(onResult=()=>{}){
+  const saves={};
+  let p=await freshHouse();
+  p.click('wicks');p.click('lightWick');through(p);
+  let data=p.state(), s=data.run.company;
+  function fund(target) {
+    const quote=()=>target==='open'?view(s).jobs[data.run.job-1].rehearsal.forecast:view(s).forecasts[target];
+    for(let i=0;!quote().canReset && i<500;i++){
+      for(const item of ['wicks','cloth','seats'])act(s,{type:'buy',item,count:'max'});
+      step(s,Math.min(300000,(quote().next.seconds??300)+.1));
+    }
+    assert.ok(quote().canReset,target);
+  }
+  async function load(name,part,ticket){
+    data.at=Date.now();
+    p=await page(414,725,JSON.stringify(data));
+    if(name==='watchman')assert.equal(p.get('returnChart').dataset.watch,'yes');
+    const restored=p.state();
+    assert.equal(restored.run.company.completed,s.completed,name);
+    assert.equal(restored.run.screen,'house',name);
+    if(name)saves[name]={save:restored,part,ticket};
+    through(p);p.frame();
+    if(ticket)assert.equal(p.get(ticket).dataset.ready,'yes',name);
+    if(part>s.completed)assert.ok(!p.get(list[part-1]).hidden,name);
+  }
+  function resume(){data=p.state();s=data.run.company;}
+  for(let n=2;n<=9;n++){
+    if(n===2){
+      fund('encore');await load('bow-ready',1,'encore');
+      p.click('encore');through(p);p.click('reset');through(p);resume();
+      await load('after-bow',2);
+    }else if(n===3){
+      fund('tour');await load('bird-tour-ready',2,'tour');
+      p.click('tour');through(p);p.click('loft');p.click('reset');resume();
+      await load('watchman',3);
+      if(p.get('returnChart').open)p.click('closeChart');
+      resume();
+    }else{
+      for(let i=0;s.job<n && i<20;i++){
+        if(!s.bookings){
+          if(!s.applause){fund('encore');assert.ok(act(s,{type:'encore'}));}
+          fund('tour');assert.ok(act(s,{type:'tour',venue:'loft'}));
+        }
+        fund('school');
+        if(!s.schools)await load('school-ready',3,'school');
+        assert.ok(act(s,{type:'school',specialty:1}));
+      }
+      if(n===7)for(let i=0;invitations(s)<8 && i<365;i++)step(s,86400);
+    }
+    if(n>=3)await load(list[n-1]+'-unlocked',n);
+    if(n===9)break;
+    p.click(list[n-1]);through(p);
+    for(const mode of ['learn','take']){
+      const hand=handFor(p.state(),414,725,p.event);
+      for(let i=0;i<24000 && p.get('card').hidden;i++){hand();p.frame();through(p);}
+      assert.ok(p.state().result?.passed,list[n-1]+' '+mode);
+      onResult(p,list[n-1]+' '+mode);
+      p.click('go');through(p);
+    }
+    for(let i=0;i<100 && p.get('stage').dataset.scene==='replay';i++){p.frames(60);through(p);}
+    resume();
+    if(n===4){fund('open');await load('opening-night-ready',4,'open');}
+  }
+  return saves;
 }

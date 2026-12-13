@@ -1,7 +1,7 @@
 import { names, pull } from './score.js';
 import { words as host } from '../../text.js';
 export const words = host.partsText.call;
-const { crew, arrow, ms } = words;
+const { crew, arrow } = words;
 const W = words;
 export function prompt(g) {
   if (g.phase === 'end') return g.scene === 4 && g.hits ? W.heard : W.end;
@@ -30,7 +30,7 @@ export function captions(g) {
   const f = g.feedback;
   const feedback =
     f && t - f.tick < 49 && active && !g.copy
-      ? [crew[f.lane], W.feedback[f.word], Math.abs(f.error) > 4 ? ms(f.error) : '']
+      ? [crew[f.lane], W.feedback[f.word]]
           .filter(Boolean)
           .join(' · ')
       : '';

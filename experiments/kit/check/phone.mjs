@@ -34,7 +34,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
     .map(entry => entry.name);
   assert.deepEqual(missing, [], `add these experiments to experiments/kit/games.json so testers can find them: ${missing.join(', ')}`);
 }
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.mp3': 'audio/mpeg' };
 // Each experiment's own _headers, as scripts/build.mjs lifts it under /<slug>/: the page runs under its real
 // Content-Security-Policy, so an inline script or another host's file that the policy blocks is a page error here.
 const ownHeaders = new Map();

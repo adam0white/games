@@ -66,13 +66,15 @@ export async function trainingCheck() {
   q.click('begin');
   assert.equal(q.get('verdict').textContent,p.get('verdict').textContent);
   q.click('go');q.frame();
-  assert.equal(q.get('stage').dataset.marks,'2');
+  assert.equal(q.get('stage').dataset.marks,'1');
+  assert.equal(q.get('line').textContent,W.draught);
   assert.ok(q.get('progress').hidden);
   for (let i=2;i<=3;i++) {
-    q.event('down',207);q.frames(950);q.event('up',207);q.frames(86);through(q);
+    q.event('down',207);q.frames(i===2?1210:950);q.event('up',207);q.frames(86);through(q);
     assert.equal(q.get('kind').textContent,W.miss('early',2,0));
     assert.ok(!q.get('settings').hidden);
-    if (i===2) {assert.ok(q.get('slower').hidden); q.click('go');}
+    if (i===2) {assert.ok(q.get('slower').hidden); q.click('go');q.frame();
+      assert.equal(q.get('stage').dataset.marks,'2');}
   }
   q.click('slower');
   assert.equal(q.state().scene.pace,'gentler');

@@ -101,7 +101,9 @@ Object.assign(raw.run,{screen:'house',rounds:5,library:{[j.take.id]:take},copied
     'face3','counter','offer','copy','thread','production','windows','wick','longWick']});
 raw.scene=null;
 raw.at=Date.now();
-const q=await page(w,h,JSON.stringify(raw));
+// The general lesson targets the hardest gust. Test the competing
+// named swing separately below, with the same unmodified take.
+const q=await page(w,h,JSON.stringify({...raw,run:{...raw.run,lastStyle:0,kitchenClock:1}}));
 assert.ok(q.get('since').hidden && q.get('title').hidden && !q.get('house').hidden && q.get('since').textContent==='');
 q.click('begin');q.frame();through(q);
 q.click('nell');assert.ok(!q.get('stretch').hidden);
@@ -160,7 +162,9 @@ store.click('begin');through(store);store.frame();
 assert.equal(store.get('nextProp').dataset.cost,'187');
 store.click('wicks');
 assert.match(store.get('lightWick').textContent,/short/);
-assert.match(store.get('effectProp').textContent,/Helpers · echoes a second\n.*11%/);
+assert.match(store.get('helperLabel').textContent,/Nell · echoes a (minute|second)/);
+const [beforeLight,afterLight]=store.get('helperGain').textContent.split(' → ').map(Number);
+assert.ok(afterLight>beforeLight);
 const short=store.state().run.company;
 assert.ok(store.get('lightWick').disabled);store.get('lightWick').click();
 assert.equal(store.state().run.company.echoes,short.echoes);
@@ -173,7 +177,7 @@ buyer.click('begin');through(buyer);buyer.frame();
 buyer.click('wicks');
 assert.ok(!buyer.get('maxLight').hidden);
 assert.equal(buyer.state().run.company.gear.wicks,5);
-assert.ok(buyer.get('bulkQuote').textContent.includes('→'));
+assert.match(buyer.get('maxLight').textContent,/Buy max · \d+ levels\n.* echoes/);
 buyer.click('shutShop');
 assert.ok(buyer.get('pocket').hidden);
 assert.equal(buyer.state().run.company.gear.wicks,5);
@@ -185,7 +189,7 @@ const paid=buyer.state().run.company;
 assert.equal(paid.gear.wicks,5+quote.max);
 assert.ok(Math.abs(paid.echoes-(6000-quote.bulk))<1);
 assert.ok(!buyer.get('pocket').hidden);
-assert.ok(buyer.get('maxLight').hidden && buyer.get('bulkQuote').hidden);
+assert.ok(buyer.get('maxLight').hidden);
 assert.ok(buyer.get('ledger').dataset.delta);
 const quick=await page(320,568,new Map([[buyer.key,JSON.stringify(market)],['fox:set:buying','quickBuy']]));
 quick.click('begin');through(quick);quick.frame();quick.click('wicks');
@@ -230,7 +234,7 @@ const repeat=await page(w,h,preferred.store);
 repeat.click('begin');through(repeat);repeat.frames(12);
 assert.ok(repeat.get('styleChoice').hidden,'reload cannot repeat the offer');
 const coach=await choose();
-coach.click('showWay');
+coach.click('stretch');
 assert.ok(!coach.get('lessonMarks').hidden);
 coach.event('down',611);coach.frames(91);
 assert.equal(coach.get('line').textContent,W.practiseGust(f.n));
@@ -246,6 +250,12 @@ for(let n=1;n<=2;n++) {
   // A second funded bow must first credit the receipts for the first.
   if(company.rebuild) step(company,90);
   company.encore.gross=3100;
+  if(n===2){
+    assert.ok(view(company).forecasts.encore.canReset);
+    assert.equal(view(company).forecasts.encore.invited,false);
+    company.encore.gross=30000;
+    assert.ok(view(company).forecasts.encore.invited);
+  }
   company.lifetime+=3100;
   company.echoes=100;
   curtain.at=Date.now();
@@ -256,27 +266,23 @@ for(let n=1;n<=2;n++) {
     theatre.click('troupe');theatre.frame();
     const visible=theatre.get('milestones').textContent;
     assert.ok(theatre.get('milestones').hidden && !visible.includes('◐'));
-    assert.equal(theatre.get('roomName').textContent,W.partTitle(W.stageNames[0]));
+    assert.equal(theatre.get('roomName').textContent,W.company);
+    assert.equal(theatre.get('moon').children[1].textContent,W.stageNames[0]);
     theatre.click('dismiss');theatre.frame();
   }
   theatre.click('encore');through(theatre);theatre.frame();
   assert.equal(theatre.state().run.company.encores,n-1,'opening the ticket does not reset');
   assert.ok(!theatre.get('close').hidden && !theatre.get('reset').hidden);
   if(n===1){
-    const summary=['nanBow','quote','required','laterShow','numbers','planOrder','reset','close']
-      .map(theatre.get).filter(el=>!el.hidden).map(el=>el.textContent).concat(W.plot).join(' ');
-    const words=summary.replace(/×[\d.]+/g,'').match(/[a-z]+(?:’[a-z]+)?/ig);
-    assert.ok(words.length<=25,words.length+' '+summary);
-    console.log('PASS first bow ·',words.length,'prose words with chart and buttons');
-    theatre.click('numbers');assert.equal(theatre.get('rates').className,'');
-    theatre.click('numbers');assert.equal(theatre.get('rates').className,'spoken');
+    assert.ok(!theatre.get('trade').hidden && !theatre.get('rates').hidden);
+    assert.ok(theatre.get('orders').hidden);
     theatre.click('close');theatre.frame();
     assert.equal(theatre.state().run.company.encores,0);
     theatre.click('encore');through(theatre);theatre.frame();
   }
-  const estimate=theatre.get('rates').textContent;
+  const estimate=theatre.get('trade').getAttribute('aria-label');
   const recovery=+theatre.get('rates').dataset.recovery;
-  assert.ok(estimate.includes('by playing about '+recovery+' s'),estimate);
+  assert.ok(theatre.get('rates').textContent.includes('about '+recovery+' s'),estimate);
   assert.equal(theatre.get('quote').textContent.includes(W.newBird),n===1);
   theatre.click('reset');through(theatre);theatre.frame();
   const scene=theatre.get('bravo');
@@ -284,9 +290,9 @@ for(let n=1;n<=2;n++) {
   curtain=theatre.state();
   const after=view(curtain.run.company);
   assert.equal(after.encores,n);
-  assert.ok(estimate.includes(after.perSecond.toFixed(2)));
+  assert.ok(estimate.includes(W.chartRate(after.perSecond)),estimate);
   theatre.frames(100);
-  assert.ok(scene.textContent.includes(after.multipliers.applause.toFixed(2)), JSON.stringify([scene.textContent,after.multipliers]));
+  assert.ok(scene.textContent.includes('pays '+Math.round(after.multipliers.applause)+' times'), JSON.stringify([scene.textContent,after.multipliers]));
   theatre.frames(122);
   assert.ok(scene.hidden);
 }

@@ -253,7 +253,8 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
   p.click(job.meta.id); through(p);
   p.frame();
   assert.equal(p.get('inheritance').textContent, W.coach[n-1]);
-  assert.ok(!p.get('inheritance').hidden);
+  assert.equal(p.get('inheritance').hidden,n>2);
+  assert.equal(p.get('caption').textContent,W.coach[n-1]);
   assert.ok(trace(p.frame).some(([op]) => op === 'lineTo'));
   assert.equal(p.get('stage').dataset.guide,'show');
   for(let k=0;k<=480 && p.get('stage').dataset.guide==='show';k++) p.frame();
@@ -291,7 +292,8 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
   through(mounted); mounted.click('begin'); through(mounted);
   mounted.click('retake');
   mounted.frame();
-  assert.equal(mounted.get('inheritance').textContent, W.sceneLink[job.meta.id]);
+  if(n===2)assert.equal(mounted.get('inheritance').textContent, W.sceneLink[job.meta.id]);
+  else assert.ok(mounted.get('inheritance').hidden && mounted.get('caption').textContent);
   assert.ok(trace(mounted.frame).filter(([op]) => op === 'lineTo').length >= 60);
   const play = handFor(mounted.state(), ...phone, mounted.event);
   const eventName = n === 2 ? 'beat' : 'drop';
@@ -303,7 +305,8 @@ for (const [n, job] of [[2, bird], [3, bite]]) {
     if (button.read === eventName && button.hot === 'yes') sawPulse = true;
     const caption = mounted.get('inheritance');
     if (!caption.hidden && caption.textContent.startsWith(n === 2 ? W.peckCue : W.releaseCue)) {
-      assert.match(caption.textContent, n === 2 ? /0\.300 s late/ : /0\.400 s late/);
+      assert.doesNotMatch(caption.textContent,/\d/);
+      assert.match(button.timing, n === 2 ? /0\.300 s late/ : /0\.400 s late/);
       sawCaption = true;
     }
   }
@@ -343,7 +346,9 @@ for (const run of [company(1), company(2), company(3)]) {
   if(s.tours)assert.match(line, /^While you were away Nell told it [0-9,]+ times?\nEarned .*Auto spent .*Net /);
   else assert.equal(line,'');
   assert.ok(p.get('since').hidden && p.get('thread').hidden);
-  assert.equal(p.get('earlyReturn').textContent.includes('Welcome back'),!!s.tours);
+  const welcome=p.get('earlyReturn');
+  if(s.tours)assert.match(welcome.textContent,/^The watchman · 2 minutes · [−+][\d,]+ echoes?$/);
+  else assert.equal(welcome.textContent,'');
   through(p); p.click('begin'); through(p);
   p.frame();
   assert.ok(p.get('since').hidden);
@@ -399,7 +404,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.18.0');
+    assert.equal(resumed.company.version, '0.20.0');
   } finally {
     Date.now = clock;
   }
@@ -442,15 +447,16 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
       for(const [k,id] of [['wicks','lightWick'],['cloth','hangCloth'],['seats','addSeats']]){
         const before=p.state().run.company;
         p.press(k);
-        const price=p.get('effectProp').textContent;
+        const price=p.get('helperGain').textContent;
+        const scale=p.get('helperLabel').textContent.includes('minute')?60:1;
         assert.equal(p.state().run.company.echoes,before.echoes);
         document.fire('click');
         assert.ok(p.get('pocket').hidden);
         p.press(k);p.press(id);
         const after=p.state().run.company;
         assert.equal(before.echoes-after.echoes,view(before).shop[k].price);
-        const delta=Math.round(100*(view(after).perSecond/view(before).perSecond-1));
-        assert.ok(price.includes('Helpers · echoes a second') && price.includes('Your own telling earns') && price.includes('+'+delta+'%'));
+        assert.equal(price,[before,after].map(s=>W.whole(view(s).perSecond*scale)).join(' → '));
+        assert.ok(p.get('playerLabel').textContent.includes('telling'));
       }
     }
   } finally {Date.now=clock;}

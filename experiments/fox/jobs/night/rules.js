@@ -535,8 +535,10 @@ function run(opts, copy = false) {
       const handle = g.resume ? g.hand : g.head;
       if (!copy && (!press || !inside(point, handle, 0.113, 0.106))) {
         g.blocked = down;
+        if(press)g.findGrip=true;
         return;
       }
+      delete g.findGrip;
       if (!g.resume) {
         g.phase = 'lead';
         g.hand = grip = rest = { x: point.x, y: point.y };

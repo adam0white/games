@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {page,through,environment} from './harness.mjs';
 import {freshHouse,oldSave} from './fixtures.mjs';
-import {boxFaults,contrast,sheets} from './layout.js';
+import {boxFaults,firstScreenFaults,contrast,sheets} from './layout.js';
 import {words as W} from './text.js';
 import {act,resetQuote,view,awayLimit} from './sim.js';
 import {BEAT} from './econ.js';
@@ -56,7 +56,7 @@ function paint(source){
     }
     if(el.classList.contains('sheetTitle')){
       const c=verify(id,['.sheetTitle']);
-      for(const k of children.get(id)??[])if(get(k).tag!=='canvas')verify(k,['.sheetTitle '+get(k).tag],c);
+      for(const k of children.get(id)??[])if(get(k).tag==='button')verify(k,['button']);else if(get(k).tag!=='canvas')verify(k,['.sheetTitle '+get(k).tag],c);
     }
   }
   verify('book',['#book article']);verify('Skills',['#book [data-group]::before']);
@@ -81,6 +81,15 @@ const faults=(b,entries)=>assert.deepEqual(boxFaults(b,entries),[]);
 const testBox={name:'Buy',control:true,label:'Buy',box:rect(0,0,55,44)};
 for(const [extra,pattern] of [[{label:''},/blank/],[{box:rect(0,15,55,44)},/clipped/],[{},/overlaps/]])
   reject(()=>faults(rect(0,0,56,44),[testBox,{...testBox,...extra}]),pattern);
+for(const [w,h] of [[320,568],[414,725]]){
+  const pane=rect(6,110,w-12,h-180);
+  const item={name:'decision',box:rect(14,120,w-28,h-190)};
+  assert.deepEqual(firstScreenFaults(pane,[item]),[]);
+  const below={...item,box:rect(14,120,w-28,h-185)};
+  faults({...pane,bottom:h+140},[below]);
+  assert.deepEqual(firstScreenFaults(pane,[below]),['first screen decision clipped']);
+  assert.deepEqual(firstScreenFaults(pane,[]),['missing decision']);
+}
 function grid(source){
   const grid=source.slice(source.indexOf('/* A sheet has three tracks'));
   assert.match(grid,/grid-template-rows:auto minmax\(0,1fr\) auto/);
@@ -102,10 +111,10 @@ function measure(p,name,w,h){
   const group=ids=>ids.split(' ').flatMap(k=>k?tree(get,k):[]);
   const head=group(title),contents=group(body),actions=group(foot).filter(i=>i.control);
   assert.ok(contents.length && actions.length,name+' missing rows');
-  if(name!=='card')assert.ok(head[0]?.label.trim() && actions.at(-1).label===W.close,name+' title or Close');
+  assert.ok(actions.length<=2,name+' extra pinned command');
+  if(name!=='card')assert.ok(head[0]?.label.trim() && (name==='pocket'?head:actions).some(a=>a.label===W.close || a.name==='cancel' && actions.length===1 && a.label.startsWith('Keep ')),name+' title or Close');
   const width=Math.min(w-14,508),height=name==='card'?Math.floor(.52*h)-16:
-    name==='rooms' && ['bench','audition'].includes(get('house').dataset.room)?parseFloat(get('rooms').style['--floor-h'])-2:
-    Math.min(h-68,name==='rooms' && get('house').dataset.room!=='ticket'?398:name==='pocket'?463:758);
+    h-(name==='rooms' && get('house').dataset.room==='bench'?126:68);
   const lines=(x,width)=>x.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length*8/width)),0);
   const cap=head.length?Math.max(61,18+20*lines(head[0].label,width-78)):0;
   const space=width-2*pad, count=actions.length-1, col=(space-78-gap*count)/Math.max(1,count);
@@ -183,9 +192,9 @@ armed.run.company.paused.wicks=false;
 armed.run.company.orders.encore={when:'gain',value:1};
 Date.now=()=>at+2*awayLimit(armed.run.company)*1000;
 const away=await load(armed);
-credit(away,armed.run.company.echoes);
+credit(away,migrated.run.company.echoes);
 assert.match(away.get('earlyReturn').textContent,/30 minutes/);
-reject(()=>credit(away,armed.run.company.echoes+1),/wrong welcome/);
+reject(()=>credit(away,migrated.run.company.echoes+1),/wrong welcome/);
 assert.equal(away.state().run.company.encores,armed.run.company.encores);
 assert.deepEqual(away.state().run.company.gear,armed.run.company.gear);
 Date.now=()=>at;
@@ -201,29 +210,36 @@ for(const [w,h] of sizes){
   let p=await load(freshResult,w,h);
   measure(p,'card',w,h);
   p.click('lightWick');measure(p,'pocket',w,h);
-  for(const id of ['troupe','spools','nell','brass','classroom','curtain','settings',...shops,...resetIds]){
+  for(const id of ['troupe','spools','nell','curtain','settings',...shops,...resetIds]){
     p=await load(base,w,h);
     const get=p.get,pill=get(['wickPrice','clothPrice','seatPrice'][shops.indexOf(id)])?.textContent;
     p.click(id);
     if(id==='settings'){
       measure(p,'sheet',w,h);p.click('history');measure(p,'sheet',w,h);
     }else if(shops.includes(id)){
-      price(pill,get('propPrice').textContent);assert.match(get('propPrice').textContent,/ · then [0-9]/);measure(p,'pocket',w,h);
+      price(pill,get('shopPrice').textContent);
+      assert.match(get('propPrice').textContent,/^then [0-9]/);measure(p,'pocket',w,h);
     }else{
       measure(p,'rooms',w,h);
       if(id==='troupe'){
-        p.click('moon');assert.ok(!get('backstage').hidden);assert.match(get('roomName').textContent,/Moon/);
+        p.click('moon');assert.ok(!get('backstage').hidden);assert.equal(get('moon').dataset.selected,'yes');
+        assert.equal(get('moon').children[1].textContent,'Moon');
       }
-      if(id==='spools'&&!get('tape').hidden){p.click('tape');measure(p,'rooms',w,h);}
+      if(id==='spools')assert.ok(!get('audition').hidden);
+      if(id==='nell'){get('pupils').children[0].click();measure(p,'rooms',w,h);}
       if(!resetIds.includes(id))continue;
       const q=resetQuote(company,id,1);
-      assert.equal(get('worth').hidden,q.recommended);
-      assert.equal(get(id==='tour'?'loft':'reset').classList.contains('primary'),q.recommended);
+      assert.equal(get('reset').classList.contains('primary'),q.recommended);
       const [,now,dip,after]=get('trade').dataset.stamp.split('/');
       assert.deepEqual([+now,+dip,+after],[q.before,q.after,q.sameProps]);
-      p.click('numbers');measure(p,'rooms',w,h);
-      if(!get('planOrder').hidden&&!get('planOrder').disabled){p.click('planOrder');measure(p,'rooms',w,h);}
-      p.click(id==='tour'?'loft':'reset');
+      if(id==='tour'){
+        const before=wallet(p.state().run.company);
+        p.press('square');
+        unchanged(before,p.state().run.company,'venue');
+        assert.equal(get('square').getAttribute('aria-pressed'),'true');
+      }
+      p.click('reset');
+      if(id==='tour')assert.equal(p.state().run.company.venue,'square');
       assert.ok(get('returnChart').open);
       measure(p,'returnChart',w,h);
     }
@@ -286,10 +302,12 @@ for(const target of ['encore','wicks']){
   const manual=await load(v14);
   manual.click(target);
   if(target==='encore'){
-    manual.click('planOrder');
+    assert.ok(manual.get('threshold').children.some(o=>o.value==='1'));
+    manual.get('threshold').value='1';
+    manual.get('threshold').fire('change');
     unchanged(wallet(s),manual.state().run.company,'repeat preview');
     assert.deepEqual(manual.state().run.company.orders,{});
-    manual.click('gain1');
+    manual.click('planOrder');
     assert.equal(manual.state().run.company.orders.encore.value,1);
   }else{
     manual.click('auto');
@@ -299,16 +317,16 @@ for(const target of ['encore','wicks']){
   p.frames(15);
   const message=[p.get('sale').hidden?'':p.get('sale').textContent,
     ...p.get('summaryBody').children.map(c=>c.textContent)].join(' ');
-  assert.match(message,target==='encore'?/Auto bow · \+3/:/Auto bought Light 11/);
+  assert.match(message,target==='encore'?/Nell repeats the bow · \+3/:/Nell bought Light 11/);
   if(target==='encore'){
     assert.ok(p.get('returnChart').open);
-    for(const phrase of ['Now','Right after','After buying back','by playing','by waiting'])assert.ok(message.includes(phrase),message);
+    for(const phrase of ['Now','Right after','After buying back','by playing'])assert.ok(message.includes(phrase),message);
   }
 }
 const instant=await load(new Map([...freshResult,['fox:set:buying','quickBuy']]));
 const before=instant.state().run.company.echoes;
 instant.click('lightWick');
 assert.equal(instant.state().run.company.echoes,before-1);
-console.log('PASS v0.14 licences paused, v0.15 confirmation survives reload, Auto bow, Auto bought Light 11, first Light in one-press mode');
+console.log('PASS v0.14 licences paused, v0.15 confirmation survives reload, Nell repeats the bow, Nell bought Light 11, first Light in one-press mode');
 Date.now=clock;
 console.log('PASS',tested,'first presses, migration, one close, one back and one retry verb');

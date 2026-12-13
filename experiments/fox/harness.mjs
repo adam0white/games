@@ -19,7 +19,7 @@ for(const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)){
 function tree(get,root){
   const list=[];
   function visit(el){
-    if(el.hidden || el.tag==='dialog'&&!el.open || el.className==='spoken')return '';
+    if(el.hidden || el.tag==='option'&&!el.selected || el.tag==='dialog'&&!el.open || el.className==='spoken')return '';
     const item={el,control:el.tag==='button',name:el.id||el.dataset.ticket||el.tag};
     list.push(item);
     const text=[el.textContent,...(children.get(el.id)??[]).filter(()=>el.id).map(k=>visit(get(k))),
@@ -254,28 +254,28 @@ export async function page(width, height, raw, search = '', hidden = false) {
     if(get('returnChart').open && id!=='closeChart')press('closeChart');
     if(id==='begin' && get('title').hidden)return; // already resumed
     if(!get('house').hidden && get('paper').hidden && get('inspection').hidden) {
-      const via={backstage:'troupe',faster:'troupe',company:'nell',recordings:'spools',starlight:'brass',bench:'classroom'};
-      const room=['aside','archive','stretch','keepWay','showWay'].includes(id)?'company':
-        id==='challenge'?'faster':['retake','tape'].includes(id)?'recordings':id==='trick'?'starlight':
-        ['earlier','later'].includes(id)?'bench':
-        ['mapKey','perform',
+      const via={backstage:'troupe',company:'nell'};
+      const room=['stretch','keepWay'].includes(id)?'company':
+        ['mapKey','perform','retake','trick','challenge','inspectLight','inspectScreen','inspectSeats',
          'moon','bird','bite','lamp','call','street','answer','towns','night'].includes(id)?'backstage':null;
-      if(['nell','brass','speed','spools','classroom','encore','tour','school','open','troupe'].includes(id)){
-        if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
+      if(['nell','spools','encore','tour','school','open','troupe'].includes(id)){
+        if(!get('rooms').hidden && !get('cancel').hidden)press('cancel');
+        else if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
         if(!get('pocket').hidden)press('shutShop');
       }
       if(['encore','tour','school','open'].includes(id) && get(id).hidden && !get('curtain').hidden){
         press('curtain');
-        if(get('curtains').children.find(el=>el.dataset.ticket===id)?.hidden)press('moreRoom');
         const row=get('curtains').children.find(el=>el.dataset.ticket===id);
         assert.ok(row && !get('curtains').hidden,'Curtain row '+id);
         row.click();idle();return;
       }
       if(id==='auto' && get('auto').hidden) press('wicks');
       if(room && get(room).hidden) {
-        if(!get('rooms').hidden && !get('dismiss').hidden) press('dismiss');
+        if(!get('rooms').hidden && !get('cancel').hidden)press('cancel');
+        else if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
         if(!get('pocket').hidden) press('shutShop');
         if(!get('landing').hidden){
+          if(!get('tryPart').hidden && id===['moon','bird','bite','lamp','call','street','answer','towns','night'][state().run.company.completed])return press('tryPart');
           if (get('playNext').dataset.target===id) return press('playNext');
           if (!get('landmark').hidden && get('landmark').dataset.place===id) return press('landmark');
 
@@ -285,22 +285,14 @@ export async function page(width, height, raw, search = '', hidden = false) {
         assert.ok(!get('rooms').hidden && !get(room).hidden,'access '+id);
       }
     }
-    if(id==='classroom'||id==='brass'){
-      press(id==='classroom'?'nell':'troupe');
-    }
-    if(['mapKey','moon','bird','bite','lamp','call','street','answer','towns','night','earlier','later','archive','showWay','keepWay','challenge','inspectLight','inspectScreen','inspectSeats'].includes(id) && get('moreContents').hidden && !get('moreRoom').hidden)press('moreRoom');
-    if(['planOrder','now','next','peak','stop','gain1','gain2','gain3','laterShow'].includes(id) && get('ticketDetails').hidden)press('numbers');
-    if(id==='auto' && get('shopDetails').hidden)press('moreShop');
-    if(['restart','audience'].includes(id) && get('prefDetails').hidden)press('morePrefs');
-    if(['now','next','peak','stop'].includes(id) && get('orders').hidden && !get('planOrder').hidden) press('planOrder');
     press(id);
     if(['moon','bird','bite','lamp','call','street','answer','towns','night'].includes(id)
-      && !get('backstage').hidden && (get('moreContents').hidden || get('rigs').hidden) && !get('perform').hidden
+      && !get('backstage').hidden && !get('rigs').hidden && !get('perform').hidden
       && ['moon','bird','bite','lamp','call','street','answer','towns','night'].indexOf(id)>=state().run.company.completed)press('perform');
   };
   const place = child=>{
-    if(get('bench').hidden) click('classroom');
-    if(get('moreContents').hidden)press('moreRoom');
+    if(get('bench').hidden) click('nell');
+    if(get('house').dataset.room==='company')child.click();
     assert.ok(!get('bench').hidden && !child.hidden);
     const target=get(prices[+child.dataset.index%3]);
     const rect=n=>parseFloat(target.style['--floor-'+n]);
@@ -337,7 +329,7 @@ export function turn(p) {
   else if (!get('unfold').hidden) get('unfold').click();
   else if (!get('spot').hidden) get('spot').click();
   else if (!get('inspection').hidden) get('resume').click();
-  else if (!get('audition').hidden && !get('house').hidden) get('dismiss').click();
+  else if (!get('audition').hidden && !get('house').hidden) get(get('cancel').hidden?'dismiss':'cancel').click();
   else return false;
   p.idle?.();
   return true;

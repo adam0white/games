@@ -30,7 +30,7 @@ export function markCoin(el,i) {
 // Match nouns only. "Start" and "Record a telling" introduce no currency.
 const names=[/\becho(?:es)?\b|\/s\b/i,/\bapplause\b/i,/\b(?:brass stars?|stars)\b|★/i,/\bbookings?\b/i,/\b(?:pupils?|apprentices?)\b/i,/\brecords?\b(?!\s+(?:a|an|your|the)\b)/i];
 export const coinFor=text=>names.flatMap((re,i)=>re.test(text)?[i]:[]);
-export function balances(el,v,flow,motion,explain,read=[]) {
+export function balances(el,v,flow,motion,explain,read=[],omit) {
   if(!el.children.length)for(let i=0;i<6;i++){
     const b=document.createElement('button');markCoin(b,i);
     b.addEventListener('click',()=>explain(i));
@@ -40,11 +40,11 @@ export function balances(el,v,flow,motion,explain,read=[]) {
   const labels=[];
   values.forEach((n,i)=>{
     const b=el.children[i];
-    if(i && !n && !b.dataset.seen){b.hidden=true;return;}
+    if(i===omit || i && !n && !b.dataset.seen){b.hidden=true;return;}
     if(!b.dataset.seen && n>0)explain(i,true);
     b.dataset.seen='yes'; b.hidden=false;
     b.dataset.word=Array.isArray(read) && read.includes(i)?'':W.shortCoins[i];
-    const value=short(n)+(i || !flow?'':'\n+'+(v.perSecond<1000?v.perSecond.toFixed(1):short(v.perSecond))+'/s');
+    const value=short(n)+(i || !flow?'':'\n+'+W.rateLabel(v.perSecond)+'/s');
     if(b.textContent!==value)b.textContent=value;
     b.setAttribute('aria-label',W.coins[i]+' '+value);
     labels.push(W.coins[i]+' '+value);
@@ -52,12 +52,24 @@ export function balances(el,v,flow,motion,explain,read=[]) {
   el.setAttribute('aria-label',labels.join(', '));
 }
 export const prize={encore:1,tour:3,school:4,open:5};
-export function trade(canvas,id,q,motion) {
+// Equal rounded rates share a bar. Opening night keeps the props.
+export function tradeBars(q) {
+  const bars=new Map();
+  const values=[q.before,q.after];
+  if(q.target!=='open' && q.purchases?.length)values.push(q.sameProps);
+  for(const [i,rate] of values.entries()){
+    const text=W.chartRate(rate);
+    if(!bars.has(text))bars.set(text,{rate,i,text,names:[]});
+    bars.get(text).names.push(W.chart[i]);
+  }
+  return [...bars.values()].map(b=>({...b,label:W.sameRates(b.names)}));
+}
+export function trade(canvas,id,q,motion,schoolOpen) {
   const c=canvas.getContext('2d'),w=320;
-  const stamp=[id,q?.before,q?.after,q?.sameProps,q?.wait,q?.play].join('/');
+  const stamp=[id,q?.before,q?.after,q?.sameProps,q?.wait??'-',q?.play,q?.purchases?.length,schoolOpen].join('/');
   if(canvas.dataset.stamp===stamp)return;
   canvas.dataset.stamp=stamp;
-  canvas.height=q?468:196;
+  canvas.height=q?360:166;
   c.setTransform(2,0,0,2,0,0);
   const art=document.createElement('canvas');
   function label(text,x,y,colour='#ffeac2',size=14,max=101){
@@ -65,7 +77,7 @@ export function trade(canvas,id,q,motion) {
   }
   const icons={echoes:0,applause:1,bookings:3,pupils:4,records:5};
   function icon(key,x){
-    const n=icons[key];
+    const n=icons[key==='class'?'pupils':key];
     if(n!=null){
       c.save();c.translate(x-15,27);c.scale(1.25,1.25);
       c.fillStyle=colours[n];c.fill(new Path2D(paths[n]),'evenodd');c.restore();
@@ -76,15 +88,28 @@ export function trade(canvas,id,q,motion) {
     }
   }
   const lost=id==='open'?['show']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
-  const kept=['helpers','takes',...(id==='open'?['props','records']:[])];
+  const retained={encore:['applause'],tour:['bookings'],school:[schoolOpen?'pupils':'class'],open:['props','records']};
+  const kept=['helpers','takes',...retained[id]];
+  // Keep three positions even when nothing needs replacing. Point an
+  // equal bar back at its twin so one figure carries the shared value.
+  const values=q?[q.before,q.after,q.sameProps]:[];
+  const bars=values.map((rate,i)=>{
+    const text=W.chartRate(rate),same=values.slice(0,i).findLastIndex(n=>W.chartRate(n)===text);
+    return {rate,label:W.chart[i],text:same<0?text:W.sameAs(same)};
+  });
+  const leftTitle=W.plot[0];
+  canvas.setAttribute('aria-label',[
+    leftTitle,...lost.map(k=>W.tradeKeys[k]),W.plot[1],...kept.map(k=>W.tradeKeys[k]),
+    ...bars.map(b=>b.label+' '+b.text)
+  ].join(' · '));
   function draw(u) {
     if(canvas.dataset.stamp!==stamp)return;
     c.clearRect(0,0,w,234);
-    const split=lost.length===4?195:lost.length===1?84:160;
+    const split=lost.length===4?176:lost.length===1?84:lost.length===2?121:160;
     for(const [i,keys] of [lost,kept].entries()){
       const left=i?split:0,width=i?320-split:split;
       c.fillStyle=i?'#27504b':'#682937';c.fillRect(left+2,0,width-4,83);
-      label(!i && id==='open'?W.restartShow:W.plot[i],left+width/2,17,i?'#bfffee':'#ffd9ba');
+      label(i?W.plot[1]:leftTitle,left+width/2,17,i?'#bfffee':'#ffd9ba');
       keys.forEach((key,j)=>{
         const x=left+width*(j+.5)/keys.length;
         icon(key,x);
@@ -92,15 +117,16 @@ export function trade(canvas,id,q,motion) {
       });
     }
     if(!q)return;
-    const rates=[q.before,q.after,q.sameProps],max=Math.max(...rates,1e-10);
-    for(const [i,rate] of rates.entries()) {
-      const x=54+i*106,height=54*rate/max*u;
-      c.fillStyle=['#ffda81','#ff937f','#87e5cf'][i];c.fillRect(x-31,164-height,62,height);
-      label((rate>=10000?short(rate):rate.toFixed(2))+'/s',x,159-height);
-      label(W.chart[i],x,180,undefined,13);
+    const max=Math.max(...values,1e-10);
+    for(const [i,bar] of bars.entries()) {
+      const y=103+31*i;
+      c.textAlign='left';c.font='bold 15px Arial';c.fillStyle='#fff2d6';
+      c.fillText(bar.label,4,y,151);
+      c.textAlign='right';c.fillText(bar.text,316,y,156);
+      c.fillStyle='#633742';c.fillRect(4,y+5,312,6);
+      c.fillStyle=['#ffda81','#ff937f','#87e5cf'][i];
+      c.fillRect(4,y+5,312*bar.rate/max*u,6);
     }
-    label(q.after>q.before?'':W.afterProps,160,201,'#9de8d5',13,300);
-    label(q.after>q.before?W.ahead:W.recovery(q.play,q.wait),160,225,'#ffeac2',14,310);
   }
   draw(1);
   if(motion==='full' && canvas.getBoundingClientRect && canvas.dataset.shown!==id) {

@@ -38,6 +38,7 @@ export function captions(g) {
     sub = W.exampleOnly;
   } else if (g.phase === 'reply') line = W.last;
   else if (g.hand?.sent) line = W.hold;
+  else if (active && g.hand) line = g.hand.y0>f.y-f.depth/2 ? W.raise : W.pull;
   else if (feedback?.word === 'again') line = W.aimHigher;
   else if (learn) sub = W.wait;
   else if (prod) {

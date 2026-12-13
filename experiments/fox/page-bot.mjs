@@ -197,14 +197,21 @@ export async function play(w, h, verbose) {
     }
     if (visible('ticket')) {
       if (visible('loft')) {
-        tap('loft');
+        tap('loft');tap('reset');
         toured = true;
-      } else if (toured && !order && !get('next').disabled) {
-        tap('next');
+      } else if (toured && !order && visible('planOrder') && !get('planOrder').disabled) {
+        const n=String(view(state().run.company).forecasts.encore.next.gain);
+        assert.ok(get('threshold').children.some(o=>o.value===n));
+        get('threshold').value=n;
+        tap('planOrder');
         order = !visible('ticket') && get('story').textContent === W.ordered;
       } else if (!get('reset').disabled) {
         const name = get('reset').textContent;
-        if (name===W.bow && first) assert.match(get('rates').textContent, /About .* more plays? for|The next one is far off. Bow now\./);
+        if (name===W.bow && first) {
+          assert.match(get('rates').textContent,/old rate|Ahead/);
+          assert.match(get('trade').getAttribute('aria-label'),/Now .*Right after/);
+          if(!get('laterShow').hidden)assert.match(get('laterShow').textContent,/^One more show could earn \+\d+ applause$/);
+        }
         tap('reset');
         if (name === W.bow) {
           first = false;

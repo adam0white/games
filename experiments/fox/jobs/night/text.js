@@ -60,6 +60,7 @@ export function captions(g) {
     if (g.groups[g.worst] > 0.83) cap.state = w.danger;
   }
   if (g.resume && !g.reason) cap.hint = w.grip;
+  if(g.findGrip && !g.blocked)cap.hint=w.startFox;
   if (g.blocked) cap.hint = w.release;
   return cap;
 }

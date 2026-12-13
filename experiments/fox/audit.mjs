@@ -18,7 +18,7 @@ export async function collect(test) {
       visit(k,text,button,el);
       for(const line of [el.getAttribute?.('aria-label'),el.title]) if(line && line!==text)visit(k+'@',line,false,el);
       if(button && !text){
-        const slot={troupe:'companyName',spools:'rollName',brass:'starName',banner:'bannerText',wicks:'prop0',cloth:'prop1',seats:'prop2',counter:'meter',unfold:'turn'}[id];
+        const slot={troupe:'companyName',spools:'rollName',banner:'bannerText',wicks:'prop0',cloth:'prop1',seats:'prop2',counter:'meter',unfold:'turn'}[id];
         const visible=el.children.map?.(a=>a.textContent).join(' ').trim()||get(slot)?.textContent||
           (id==='settings'?el.getAttribute('aria-label'):'');
         if(!visible && !el.dataset.caption)throw Error('Missing visible label on '+k);

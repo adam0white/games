@@ -209,7 +209,7 @@ function hands(set, c, p, g, w, h, r, rock, reduced, gap) {
     set.bar('sleeve', -r, h, gripX - r, gripY + 0.12 * r, 0.78 * r, 0.268, 0x321a25, true, false);
     set.paper('player', 'hand', gripX, gripY, r * 1.45, 0.328, 0.12, { flip: -1 });
   }
-  if (g.motion < 4) return;
+  if (g.motion < 4 || g.set?.calm) return;
   const x = mix(p.marker + (p.reach + 1.95) * r, gripX, transfer);
   const y = mix(p.review ? h * 0.97 : gripY - r * 0.84, gripY, transfer);
   for (let j = 0; j <= Number(!p.swing || !!g.copy); j++) {
@@ -283,7 +283,7 @@ export function paintMoon({ set, c, w, h: fullHeight, hud, now }, state, t) {
       { lit: false }
     ).visible = base < 0.864 * fullHeight;
   }
-  if (title || g.motion === 0) set.light(p.candleX, p.candleY, r, 0, 0);
+  if (title || g.set?.calm || g.motion === 0) set.light(p.candleX, p.candleY, r, 0, 0);
   else set.candle(p.candleX, p.candleY, r, p.lean, time);
   if (!title && g.set.route) {
     const slide = time * 0.16 + windowAt(g.set, g.t) * 0.14;

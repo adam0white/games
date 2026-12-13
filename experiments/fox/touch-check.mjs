@@ -44,6 +44,7 @@ for(const [w,full] of [[320,568],[390,844],[414,725]]) {
         const edge=bottom(n,sim.view(),w,h*pictureHeight(n));
         const y=h*fingerY(n,input.y??.5,w/h);
         assert.ok(y>0 && y<=h && Number.isFinite(edge),job.meta.id+' '+[edge,y]);
+        if(n>=3)assert.ok(y-20>=h*pictureHeight(n),job.meta.id+' finger covers a label');
         touches++;
         if(y-20<edge)overlap++;
         const obscuringTouch=h*(n===1?.37:0);

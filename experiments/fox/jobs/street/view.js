@@ -559,7 +559,7 @@ function marks(c, g, p, rig = false) {
     if (l.x < -size || l.x > w + size) continue;
     lantern(c, l, place ? Math.min(size, w * 0.063) : size, p, place ? i === 1 || i === 2 : i === active);
     if (!place && !ended && !g.copy && i === active && (g.up === null || initial || g.retry))
-      targetRing(c, g, p, { ...l, y: a.y * h }, cap.hand);
+      targetRing(c, g, p, { ...l, y: a.y * h }, '');
   }
   if (!place && g.copy && rig)
     cast.hand(
