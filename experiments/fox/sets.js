@@ -24,6 +24,7 @@ export function runSet(job,sim) {
         banked:g.work,streak:r.streak}; }
   };
   // Keep the page counter consistent with the actual auto-bank boundary.
-  const view=()=>job===2?{...sim.view(),count:groups[job][0]*groups[job][1]}:sim.view();
+  const count=groups[job][0]*groups[job][1];
+  const view=()=>({...sim.view(),count,...(job===5?{total:count*4}:{})});
   return {...sim,step,view,rest:()=>saved};
 }

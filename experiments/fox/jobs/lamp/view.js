@@ -104,7 +104,7 @@ function marks(c, w, h, g, geom, reduced) {
   const x = g.hand.x * w,
     y = g.hand.y * h;
   const play = !g.copy && g.phase !== 'end';
-  if (play) frame(c, g, geom);
+  if (play && !p.learn) frame(c, g, geom);
   audience(c, g, w, h, reduced);
   if (!g.focus && text.origin) origins(c, w, h, g, reduced, g.thread?.age ?? g.intro, W.origins(g.crew));
   if (play) {

@@ -53,7 +53,7 @@ export function markCoin(el,i) {
 // Match nouns only. "Start" and "Record a telling" introduce no currency.
 const names=[/\becho(?:es)?\b/i,/\bapplause\b/i,/\bstars?\b/i,/\bbookings?\b/i,/\bhelpers?\b/i,
   /\brecords?\b(?!\s+(?:a|an|your|the)\b)/i,/\blisteners?\b/i,/\bprops?\b/i,/\bLight\b/,/\bScreen\b/,/\bSeats\b/,
-  /\btellings?\b/i,/\bwatchman\b/i,/\bgrade\b/i,/\bPractice\b/,/\bShow(?:$| ~)/];
+  /\btellings?\b/i,/\bwatchman\b/i,/\bgrade\b/i,/\bPractice\b/,/\bShow(?:$| · about| the )/];
 export const coinFor=text=>names.flatMap((re,i)=>re.test(text)?[i]:[]);
 export const pageIcons=Object.freeze({counter:'echoes',flow:'echoes',auto:'wicks',wick:'wicks',cloth:'cloth',seats:'seats',copy:'helpers',
   buyer:'stars',stars:'stars',trick:'stars',forecast:'applause',encore:'applause',tour:'bookings',tourChoice:'bookings',

@@ -19,7 +19,7 @@ function prompt(g) {
     return g.mode === 'trick' ? W.startTrick : g.mode === 'production' ? W.startShow : W.start;
   if (g.copy) return W.helper;
   if (g.lesson) return g.lesson.reason === 'wrong' ? W.other : W.repeat;
-  if (g.mode === 'learn') return g.ready ? W.hold : W.wait;
+  if (g.mode === 'learn') return (g.ready && !g.demonstrating ? W.hold : W.wait)[g.offer.loop];
   if (g.mode === 'production') return g.bank ? W.bankNow : g.offer.rare ? W.rare : W.loop;
   return W.together;
 }
@@ -40,6 +40,7 @@ export function captions(g) {
     if (end) return '';
     const a = g.offer.films[side];
     if (!a.match) return prod ? W.opposite : '';
+    if(learn)return g.ready && !g.demonstrating ? W.here : W.watch;
     const sign = g.open[side] ? W.tap : g.ready ? W.closed : W.watch;
     return prod ? (a.far ? W.far : W.near) + ' · ' + sign : sign;
   };

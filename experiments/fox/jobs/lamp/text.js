@@ -9,6 +9,7 @@ export function captions(g) {
   if (g.phase === 'end') line = g.failed ? w.lostStake : w.done;
   else if (g.copy) line = w.copied;
   else if (g.bank) line = w.bankNow;
+  else if (p.learn) line = w.lessonAim;
   else if (g.phase === 'ready') line = g.tickCount ? w.resume : p.production ? w.safe : w.grip;
   else if (g.light.gap < 0) line = w.tips.muddle;
   else if (p.production) line = w.safe;

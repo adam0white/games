@@ -379,7 +379,14 @@ function marks(c, p, g, actors) {
     label(c, title, b.x + 7, b.y + (fs + 11) / 2, fs, tw - 12, bright ? gold : ivory, 'left');
     }
     if (bright && g.phase !== 'end') trail(c, b, g, side);
-    if (cue && !g.focus) {
+    if (bright && g.mode==='learn' && g.phase!=='end') {
+      // Mark the same panel the rules accept, even in the focused lesson.
+      c.strokeStyle=g.ready && !g.demonstrating?mint:gold;
+      c.lineWidth=5;
+      c.strokeRect(b.x+3,b.y+3,b.w-6,b.h-6);
+      star(c,b.x+b.w-21,b.y+21,14,c.strokeStyle);
+    }
+    if (cue && (!g.focus || g.mode==='learn' && g.ready && !g.demonstrating)) {
       box(c, b.x, b.y + b.h - 30, b.w, 30, ink);
       label(c, cue, b.x + b.w / 2, b.y + b.h - 15, fs + 1, b.w - 6, bright ? border : ivory);
     }

@@ -55,7 +55,7 @@ function check({ mode, seed, set, pace, air, lamps }) {
     !uint(set?.n) ||
     !set.n ||
     !['loft', 'kitchen', 'square'].includes(set.venue) ||
-    !same(set, {...scoredSet(sets(seed,set.n,set.venue),set.timed===true?mode:null),...(mode==='take' && set.varied ? {varied:true}:{})}) ||
+    !same(set, {...scoredSet({...sets(seed,set.n,set.venue),...(mode==='take' && set.short?{short:true}:{})},set.timed===true?mode:null),...(mode==='take' && set.varied ? {varied:true}:{})}) ||
     !Array.isArray(lamps) ||
     lamps.length !== 4 ||
     lamps[0] !== 100 ||
@@ -605,7 +605,7 @@ export function unpack(t) {
 }
 export function replay(t, changed = t.set.spec, { motor, inherit, original = false } = {}) {
   const opts = source(t);
-  const set = original ? opts.set : opts.set.varied?{...changed,varied:true}:changed;
+  const set = original ? opts.set : opts.set.varied?{...changed,...(opts.set.short?{short:true}:{}),varied:true}:changed;
   const air = original || !inherit ? opts.air : conditions(inherit, opts.air);
   const { api, drive, course } = run({ ...opts, seed: set.seed, set, air }, true, t.anchors.length - 2);
   const next = retime(t, course.anchors);

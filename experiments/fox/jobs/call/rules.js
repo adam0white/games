@@ -80,7 +80,7 @@ function check(options) {
     !uint(set?.n) ||
     !set.n ||
     !['kitchen', 'loft', 'square'].includes(set.venue) ||
-    !same(set, scoredSet(sets(seed, set.n, set.venue), set.timed === true ? mode : null)) ||
+    !same(set, scoredSet({...sets(seed,set.n,set.venue),...(mode==='take' && set.short ? {short:true}:{})},set.timed===true?mode:null)) ||
     !Number.isInteger(sources?.release) ||
     Math.abs(sources.release) > 24 ||
     !Number.isInteger(sources.knock) ||
@@ -192,7 +192,7 @@ function run(options, copy = false) {
     speeds = [];
   const moves = [],
     path = [[0, 0, ...neutral, 0]];
-  const count = barCount(mode);
+  const count = set.short ? 6 : barCount(mode);
   const caps = [74, 78, 82, 86].map((n, k) => n - Math.round((base[k] - [106, 78, 50, 22][k]) / 3));
   const drift = zero();
   let anchor = 0,
@@ -255,7 +255,7 @@ function run(options, copy = false) {
     g.cap = caps[g.slow];
     g.bpm = prod ? Math.min(g.cap, target) : takePace(set, g.i);
     speeds.push(g.bpm);
-    g.scene = Math.floor(g.i / 3);
+    g.scene = set.short ? Math.min(g.i,4) : Math.floor(g.i / 3);
     g.start = g.tickCount;
     const sheet = bar(options, g.i, g.start, g.bpm, g.slow, drift);
     g.beats = sheet.beats;
@@ -521,7 +521,7 @@ function run(options, copy = false) {
     const story =
       mode !== 'take' ||
       (rows.some((r) => r.count === 4 && r.good) &&
-        [0, 12, 24, 36, 48].every((i) => rows.slice(i, i + 12).some((r) => r.count > 1 && r.good)));
+        (set.short ? [0,4,8,12,16,20] : [0,12,24,36,48]).every((i) => rows.slice(i, i + (set.short?4:12)).some((r) => r.count > 1 && r.good)));
     const eligible =
       story &&
       finished &&
@@ -655,7 +655,7 @@ export function unpack(t) {
 }
 export function replay(t, changed = t.set.spec, { motor, inherit, original: exact } = {}) {
   const src = original(t);
-  const set = exact ? src.set : changed;
+  const set = exact ? src.set : src.set.short ? {...changed,short:true} : changed;
   const opts = { ...src, set, seed: set.seed, sources: carriedIn(exact ? {} : inherit, src.sources) };
   check(opts);
   const sim = run(opts, true);

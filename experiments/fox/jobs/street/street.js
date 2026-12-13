@@ -71,7 +71,7 @@ function terrain(mode, i, set, rng) {
   if (mode === 'learn') return ['near', 'long', 'corner', 'crossing', 'near'][i];
   if (mode === 'trick') return 'crossing';
   if (mode === 'take') {
-    if(set.varied) return i===33?'crossing':
+    if(set.varied) return i===(set.short?14:33)?'crossing':
       ['near','long','near','corner','crossing','long','corner','near','crossing','long','corner'][i%11];
     if (i < 4) return 'near';
     if (i < 10) return i % 3 ? 'long' : 'near';
@@ -88,7 +88,7 @@ export function route({ mode, set, pace, air, lamps }, count) {
     prod = mode === 'production';
   const rng = mulberry32(set.seed ^ Math.imul(set.n, 2339));
   const gaps = distances(lamps);
-  const length = count ?? { learn: 5, trick: 1, take: 34, production: set.squares * 3 }[mode];
+  const length = count ?? { learn: 5, trick: 1, take: set.short?15:34, production: set.squares * 3 }[mode];
   const gentle = pace === 'gentler' || learn;
   const anchors = [{ name: 'start', tick: 0 }];
   const legs = [];

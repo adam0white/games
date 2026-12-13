@@ -343,7 +343,11 @@ for (const run of [company(1), company(2), company(3)]) {
   for (const side of W.resetInfo[target]) assert.ok(side.split(' ').length <= 6);
   const p = await load(run, phone, { at: Date.now() - 120000 });
   const line = p.get('since').textContent;
-  if(s.tours)assert.match(line, /^While you were away Nell told it [0-9,]+ times?\nEarned .*Auto spent .*Net /);
+  if(s.tours){
+    const count=line.match(/[0-9,]+/)?.[0];
+    assert.equal(line.split('\n')[0],W.retold(count));
+    assert.match(line,/\nEarned .*Auto spent .*Net /);
+  }
   else assert.equal(line,'');
   assert.ok(p.get('since').hidden && p.get('thread').hidden);
   const welcome=p.get('earlyReturn');
@@ -404,7 +408,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.24.0');
+    assert.equal(resumed.company.version, '0.25.0');
   } finally {
     Date.now = clock;
   }
@@ -456,7 +460,7 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
         const after=p.state().run.company;
         assert.equal(before.echoes-after.echoes,view(before).shop[k].price);
         assert.equal(price,[before,after].map(s=>W.rateLabel(view(s).perSecond*scale)).join(' → '));
-        assert.ok(p.get('playerLabel').textContent.includes('telling'));
+        assert.equal(p.get('playerLabel').textContent,W.showEstimate(W.stageNames[p.state().run.job-1]));
       }
     }
   } finally {Date.now=clock;}
@@ -476,7 +480,8 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
   }
   const failed=p.state().run;
   assert.ok(!p.get('card').hidden && !p.get('loop').hidden && !p.get('practise').hidden);
-  assert.ok(p.get('advice').hidden && p.get('advice').textContent && !p.get('kind').hidden);
+  assert.ok(!p.get('advice').hidden && p.get('advice').textContent && !p.get('kind').hidden);
+  assert.equal(p.get('payout').textContent,W.paid(W.exact(failed.change.liveEchoes)));
   assert.ok(!p.get('payout').hidden && failed.change.liveEchoes>0);
   step(start,failed.company.work-start.work);
   assert.ok(failed.company.lifetime>start.lifetime);

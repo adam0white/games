@@ -71,7 +71,7 @@ export function barCount(mode) {
   return mode === 'learn' || mode === 'trick' ? 1 : 15;
 }
 export function takePace(set, i) {
-  const bpm = [82, 92, 100, 94, 86][Math.floor(i / 3)];
+  const bpm = [82, 92, 100, 94, 86][set.short ? Math.min(i,4) : Math.floor(i / 3)];
   const shift = ((set.seed + set.n * 5 + 10) % 11) - 5;
   return set.cue === 'even' ? bpm + shift : (set.cue === 'long-short' ? 99 : 102) + (i % 3);
 }
@@ -79,7 +79,7 @@ function pattern(mode, set, i, slow, rng) {
   if (mode === 'learn') return lesson;
   if (mode === 'trick') return [all];
   if (mode === 'take' && set.crossing === 'solo then pair')
-    return story[Math.floor(i / 3)][i % 3].split(' ').map((s) => [...s].map(Number));
+    return (set.short ? story[Math.min(i,4)][[0,0,1,2,0,2][i]] : story[Math.floor(i / 3)][i % 3]).split(' ').map((s) => [...s].map(Number));
 
   const a = Math.floor(rng() * 4);
   const b = (a + (i % 2 ? 3 : 1)) % 4;

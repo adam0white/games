@@ -16,8 +16,29 @@ const supplied=save[key]?Object.fromEntries(Object.entries(save).filter(([k])=>k
   .map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])):{[key]:typeof save==='string'?save:JSON.stringify(save)};
 // Play five hands through the real page listeners. Isolate Node's harness globals.
 const checkpoints=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',`
-  import {freshHouse,oldSave,reviewSaves} from './fixtures.mjs';
+  import {freshHouse,oldSave} from './fixtures.mjs';
   import {page} from './harness.mjs';
+  import {verdictCheck} from './verdict-check.mjs';
+  // Ordinary reloads deliberately leave results for the theatre. Preserve
+  // the actual end-of-take controls separately for the CSS matrix below.
+  const matrix={};
+  const html= (await import('node:fs')).readFileSync('index.html','utf8');
+  const ids=['theatre','stage','wallet','pocket','joined','progress','settings',
+    ...Array.from(html.slice(html.indexOf('<section id="card"'),html.indexOf('<section id="pocket"'))
+      .matchAll(/ id="(\\w+)"/g),m=>m[1])];
+  function node(e){
+    const {id,tag,hidden,disabled,attributes,dataset,className,textContent,style,children}=e;
+    return {id,tag,hidden,disabled,attributes,dataset,className,textContent,style,children:children.map(node)};
+  }
+  const review=await verdictCheck((p,name)=>{
+    matrix[name]=Object.fromEntries(ids.map(id=>[id,node(p.get(id))]));
+  },()=>{});
+  const replay=structuredClone(review['bird-tour-ready'].save);
+  const moon=replay.run.company.jobs[0];
+  Object.assign(replay.run,{screen:'replay',mode:'take',job:1,age:0,fold:null,
+    performer:moon.student,copy:replay.run.library[moon.take.id]});
+  const bank=structuredClone(review['night-unlocked'].save);
+  Object.assign(bank.run,{ringsShown:true,moonShows:2,shows:2,bankAsked:false,bankTaught:false});
   const cards=[];
   let result;
   const house=await freshHouse(p=>{
@@ -47,7 +68,7 @@ const checkpoints=JSON.parse(execFileSync(process.execPath,['--input-type=module
   const blocked=structuredClone(data);
   for(const id of ['encore','tour','school'])blocked.run.company[id].gross=0;
   blocked.run.company.jobs[0].rehearsal.points=0;
-  console.log(JSON.stringify({result,cards,meters,fresh:Object.fromEntries(house.store),data,blocked,tied,single,review:await reviewSaves()}));
+  console.log(JSON.stringify({result,cards,meters,fresh:Object.fromEntries(house.store),data,blocked,tied,single,review,replay,bank,matrix}));
 `],{cwd:fileURLToPath(new URL('.',import.meta.url)),encoding:'utf8',maxBuffer:32*1024*1024}));
 mkdirSync(join(out,'saves'),{recursive:true});
 for(const [name,{save}] of Object.entries(checkpoints.review))
@@ -110,7 +131,7 @@ try{
     });
     await page.screenshot({path:join(out,name+'.png')});
     data.sizes={};
-    if(await visible('#landing:visible,#rooms:visible,#pocket:visible,#sheet[open],#returnChart[open],#card:visible,#line:visible')){
+    if(await visible('#landing:visible,#rooms:visible,#pocket:visible,#sheet[open],#returnChart[open],#card:visible,#line:visible,#stage[data-scene=play],#stage[data-scene=replay]')){
       for(const [width,height] of [[320,568],[390,844],[414,774],[1222,883],[1280,720],[414,725]]){
         await page.setViewportSize({width,height});
         const errors=await page.evaluate(async()=>{
@@ -168,9 +189,9 @@ try{
   if(!await visible('#curtains [data-ticket="tour"][data-focus=yes]'))throw Error('Tour notice failed');
   await capture('tour-comparison');
   await open(storage(loaded));
-  await press('#flourish[data-news="trick"]');
+  await press('#troupe');await press('#trick');
   await page.waitForSelector('#stage[data-scene="play"]');
-  await capture('trick-from-notice');
+  await capture('trick-from-parts');
   await open(storage(loaded));
   await press('#spools');await press('#readTale');
   await capture('book-after');
@@ -281,6 +302,106 @@ try{
     }
     await page.waitForSelector('#stage[data-scene="play"][data-job="'+parts[part-1]+'"]');
     await capture(name+'-scene');
+    if(['after-bow','lamp-unlocked'].includes(name)){
+      await page.waitForSelector('#skip:visible',{timeout:8000});
+      await capture(name+'-skip');
+      await press('#skip');
+      await page.waitForSelector('#stage[data-scene=play][data-mode=take]');
+      await capture(name+'-practice');
+    }
+  }
+  for(const device of ['touch','mouse']){
+    await open(storage(checkpoints.review['towns-unlocked'].save));
+    await press('#tryPart');
+    for(const side of [1,0]){
+      await page.waitForSelector('#stage[data-job=towns][data-tap="'+side+'"]',{timeout:12000});
+      const film=page.locator('#stage canvas');
+      const r=await film.boundingBox(),x=r.x+r.width*(.25+.5*side),y=r.y+r.height*.78;
+      if(!await film.evaluate((e,[x,y])=>e.parentElement.contains(document.elementFromPoint(x,y)),[x,y]))
+        throw Error('Covered town '+side);
+      await page.screenshot({path:join(out,device+'-town-'+side+'.png')});
+      if(device==='touch')await page.touchscreen.tap(x,y);
+      else await page.mouse.click(x,y);
+    }
+    await page.waitForSelector('#card:visible',{timeout:4000});
+    await dismiss();
+    if(!/^Practice/.test(await page.locator('#go').innerText()))throw Error('Towns lesson did not pass by '+device);
+    await capture('towns-'+device+'-passed');
+    await press('#homeNow');
+    await page.waitForSelector('#playNext:visible');
+  }
+  await open(storage(checkpoints.replay));
+  await page.waitForSelector('#replaySpeed:visible');
+  await page.waitForSelector('#payoff:visible');
+  await capture('copy-controls');
+  const moonAction=async (save,action)=>{
+    await open(storage(save));await press('#troupe');await press('#moon');await press('#dismiss');
+    await press(action);await page.waitForSelector('#stage[data-job=moon][data-scene=play]');
+  };
+  await moonAction(checkpoints.bank,'#playNext');
+  await page.waitForSelector('#bankGuide:visible');await page.waitForSelector('#part:visible');
+  await capture('streak-and-stop');
+  await moonAction(loaded,'#moonTale');
+  await page.waitForSelector('#stage[data-hold=ready]');
+  const board=await page.locator('#stage').boundingBox();
+  await page.mouse.move(board.x+board.width/2,board.y+board.height*.8);
+  await page.mouse.down();await page.waitForTimeout(2500);await page.mouse.up();
+  await page.waitForSelector('#practise:visible,#unfold:visible,#spot:visible',{timeout:7000});
+  await dismiss();await page.waitForSelector('#practise:visible');await capture('missed-knock');
+  await press('#practise');
+  const bar=await page.locator('#loopTitle').boundingBox();
+  await page.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);await page.mouse.down();
+  await page.waitForFunction(()=>parseFloat(document.querySelector('#loop').style.getPropertyValue('--played'))>15,null,{timeout:5000});
+  if(!await page.locator('#loopTitle').evaluate(e=>getComputedStyle(e).backgroundImage.includes('linear-gradient')))
+    throw Error('Hold has no visible fill');
+  await page.screenshot({path:join(out,'practice-fill.png')});
+  await page.mouse.up();await press('#stopLoop');
+  // Reflow the controls recorded by the Node page walk. Preserve the real
+  // stylesheet, ancestors and wallet. Restore live DOM before the next frame.
+  for(const [width,height] of [[320,568],[390,844],[1222,883],[1280,720],[414,725]]){
+    await page.setViewportSize({width,height});
+    const rows=await page.evaluate(async matrix=>{
+      const {sheetFaults}=await import('./layout.js');
+      const original=document.querySelector('#theatre');
+      const results=[];
+      const fill=(el,n)=>{
+        if(n.id)el.id=n.id;
+        el.hidden=!!n.hidden;
+        if('disabled' in el)el.disabled=!!n.disabled;
+        el.className=n.className;
+        for(const [k,v] of Object.entries(n.attributes||{}))el.setAttribute(k,v);
+        for(const k of Object.keys(el.dataset))delete el.dataset[k];
+        Object.assign(el.dataset,n.dataset);
+        for(const [k,v] of Object.entries(n.style))el.style.setProperty(k,v);
+        if(n.textContent || n.children.length || !el.children.length)el.textContent=n.textContent;
+        for(const child of n.children){
+          const c=document.createElement(child.tag);fill(c,child);el.appendChild(c);
+        }
+      };
+      for(const [name,model] of Object.entries(matrix)){
+        const copy=original.cloneNode(true);
+        original.replaceWith(copy);
+        try{
+          for(const el of copy.children)if(!(el.id in model))el.hidden=true;
+          for(const [id,n] of Object.entries(model)){
+            const el=document.getElementById(id);
+            if(id==='stage'){Object.assign(el.dataset,n.dataset);continue;}
+            if(id==='theatre'){Object.assign(copy.dataset,n.dataset);continue;}
+            if(id==='pocket'){el.hidden=true;el.dataset.item='';continue;}
+            if(id==='progress'){el.hidden=true;continue;}
+            if(id==='wallet'||id==='scores'||id==='payout'||id==='missedKnocks'||id==='echoLights')el.replaceChildren();
+            fill(el,n);
+          }
+          results.push({name,flags:sheetFaults()});
+        }finally{copy.replaceWith(original);}
+      }
+      return results;
+    },checkpoints.matrix);
+    for(const row of rows){
+      const name=width+'x'+height+'-'+row.name;
+      report.push({name,buttons:[],flags:row.flags});
+      if(row.flags.length)console.log(name,...row.flags);
+    }
   }
   const flags=[];
   if(applause.length)flags.push('Unexpected sound request');

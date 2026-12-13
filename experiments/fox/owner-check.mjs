@@ -49,7 +49,7 @@ for(let n=1;n<=9;n++){
   assert.ok(Math.abs((j.student.quality-caught)/(j.student.target-caught)-fraction)<1e-9);
   assert.ok(j.student.quality<j.student.target);
   assert.equal(restore(JSON.parse(JSON.stringify(s))).jobs[n-1].student.quality,j.student.quality);
-  assert.ok(W.firstGoal(n,0).includes('0/1') && W.partGoal[n-1].length>10);
+  assert.ok(W.firstGoal(n,0).includes('0 of 1') && W.partGoal[n-1].length>10);
   for(const id of [list[n-1],'helper'+n])assert.equal(W.beats[id].length,2);
 }
 console.log('PASS 9 unlocks · worse on arrival, time + lessons, caught up, reassigned without a jump, same learning curve, reload');
@@ -140,7 +140,7 @@ for(const [item,buy] of [['wicks','lightWick'],['cloth','hangCloth'],['seats','a
 console.log('PASS optional story, result, all three fixed purchase sheets');
 {
   const old=deal({before:10,after:9,sameProps:12,gain:4});
-  assert.match(old.verdict,/Dip/);
+  assert.equal(old.verdict,'Earn 10% less at first, more once props are rebuilt.');
   assert.equal(improved(old,{...old,reward:4.9}),false);
   assert.ok(improved(old,{...old,reward:5}) && improved(old,{...old,ratio:1.01}));
   const p=await load(ready);
@@ -167,7 +167,7 @@ console.log('PASS optional story, result, all three fixed purchase sheets');
     });
     for(const [i,b] of rows.entries())assert.equal(b.dataset.best==='yes',changes[i]===Math.max(...changes));
   }
-  for(const row of rows)assert.match(row.children[2].textContent,/% now/);
+  for(const row of rows)assert.match(row.children[2].textContent,/^Earn [0-9]+% (more|less)/);
 }
 for(const [name,to] of [['bow-ready','encore'],['school-ready','school'],
     ['after-bow','bird'],['night-unlocked','night']]){
@@ -175,7 +175,8 @@ for(const [name,to] of [['bow-ready','encore'],['school-ready','school'],
   assert.ok(!goal.hidden && !goal.disabled);
   if(['bird','night'].includes(to)){
     const n=list.indexOf(to)+1;
-    assert.equal(goal.textContent,W.firstGoal(n,0));
+    assert.equal(goal.title || goal.textContent,W.firstGoal(n,0));
+    if(goal.title)assert.equal(goal.textContent,W.briefGoal(n));
     assert.ok(goal.style['--fill']);
     assert.equal(p.get('flourish').textContent,W.beats[to].join(' '));
     p.press('flourish');through(p);
@@ -293,10 +294,9 @@ for(const to of routes){
 }
 {
   const p=await load(ready);
-  for(let i=0;i<550 && p.get('flourish').dataset.news!=='trick';i++)p.frame();
-  assert.equal(p.get('flourish').textContent,W.introAids.trick);
-  assert.equal(p.get('flourish').dataset.to,'trick');
-  p.press('flourish');through(p);
+  assert.ok(p.state().run.lessonsSeen.includes('trick'));
+  assert.ok(!p.state().run.news.some(m=>m.kind==='aid' && m.id==='trick'));
+  p.click('trick');through(p);
   assert.equal(p.state().run.mode,'trick');
 }
 {

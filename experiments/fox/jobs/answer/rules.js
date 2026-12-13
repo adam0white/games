@@ -37,7 +37,7 @@ function check({ mode, set, seed, pace, air }) {
     !uint(set?.n) ||
     !set.n ||
     !['kitchen', 'loft', 'square'].includes(set.venue) ||
-    !same(set, {...scoredSet(sets(seed,set.n,set.venue),set.timed===true?mode:null),...(mode==='take' && set.varied ? {varied:true}:{})}) ||
+    !same(set, {...scoredSet({...sets(seed,set.n,set.venue),...(mode==='take' && set.short?{short:true}:{})},set.timed===true?mode:null),...(mode==='take' && set.varied ? {varied:true}:{})}) ||
     !['standard', 'gentler'].includes(pace) ||
     !Array.isArray(air?.knocks) ||
     air.knocks.length !== 4 ||
@@ -147,7 +147,7 @@ function run(options, copy = false) {
     if (prod) return !g.lost && g.i > 0 && g.i % 8 === 0 && g.hits === g.i && quality(p) >= 0.55;
     if (trick) return g.hits === g.count && quality(p) >= 0.7;
     return (
-      g.hits >= 20 && new Set(history.filter((v) => v.hit).map((v) => v.id)).size === 8 && quality(p) >= 0.6
+      g.hits >= Math.ceil(g.count * 20/32) && new Set(history.filter((v) => v.hit).map((v) => v.id)).size === 8 && quality(p) >= 0.6
     );
   }
   function finish(loss = '') {
@@ -615,7 +615,7 @@ export function unpack(t) {
 }
 export function replay(t, changed = t.set.spec, { motor, original = false, inherit } = {}) {
   const { opts, history } = source(t);
-  const set = original ? opts.set : opts.set.varied?{...changed,varied:true}:changed;
+  const set = original ? opts.set : opts.set.varied?{...changed,...(opts.set.short?{short:true}:{}),varied:true}:changed;
   const air = original || !inherit ? opts.air : sources(inherit, opts.air);
   const { api, drive, scheduled } = run({ ...opts, seed: set.seed, set, air }, true);
   // Map the original phrase to the new seats. Then play the interpolated

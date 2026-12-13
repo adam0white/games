@@ -299,7 +299,7 @@ export function makeThread(get, roster, toggle, playJob) {
       set(get('lose'), lose);
     }
     const amounts = [compact(v.echoes), W.rateLabel(v.perSecond),
-      run.unlocked.includes('stars') ? v.stars : null];
+      run.unlocked.includes('stars') ? v.stars : null,W.helpers[run.job-1]];
     const meter = get('meter');
     meter.hidden = !v.completed || (!run.unlocked.includes('counter') && !title);
     const flow = run.unlocked.includes('flow');

@@ -48,14 +48,15 @@ function checkAction(id,label,el) {
   if(id==='begin')return name('begin',label);
   if((id==='go'||id==='retry') && label===W.again)return name('tell again',label);
   if(['retry','retake','perform','playNext','moonTale','go','tryPart','nextAction'].includes(id)){
-    const activity=label.match(/^(?:(Moon|Bird) )?(Show|Practice)(?: ~#)?$/);
-    if(activity)return name(activity[2],activity[2]);
+    const activity=label.match(/^(Show|Practice)(?: the \w+)?(?: · about #| up to #)?$/);
+    if(activity)return name(activity[1],activity[1]);
     if(label===W.repeatLesson)return name('repeat lesson',label);
     if(label.endsWith(' lesson'))return name('lesson',label.replace(/^\w+ lesson$/,'lesson'));
     if(label===W.repeatTrick)return name('repeat trick',label);
     if(id==='retake')return name('Practice',label);
   }
   if(['dismiss','close','shutShop'].includes(id))return name('close',label);
+  if(id==='go' && /^Let .+ watch this one$/.test(label))return name('teach pupil',label.replace(/^Let .+ watch/,'Let helper watch'));
   if(id==='go' && label.startsWith('Show '))return name('teach',label.split(' ')[0]);
   if(id==='exitScene' && label===W.backArrow)return name('back to title',label);
   if((id==='go'||id==='exitScene') && label===W.backStage)return name('return',label);
@@ -74,7 +75,7 @@ function checkAction(id,label,el) {
   if(id.startsWith('max'))return name(el.disabled?'need two':'buy many',label.replace(/#(?:K|M|B|T)/g,'#'));
   if(Object.hasOwn(W.rig,id))return name(id,label.split(' Best ')[0].split(' First try')[0].replace(/ #$/,''));
   if(id==='auto')return name('buyer '+label.split(' · ')[0],label.split(' · ')[0]);
-  if(['wicks','cloth','seats'].includes(id))return name(id,label.replace(/ #$/,''));
+  if(['wicks','cloth','seats'].includes(id))return name(id,label.replace(/ · #$/,''));
   if(id==='tryPart')return name('try',label.replace(/the .+$/,'the part'));
   if(id==='bank')return name('bank',label.split(' ')[0]);
   if(id==='connection'||id==='banner'||id==='nell'||id.startsWith('currency') || id.startsWith('ticket'))return name(id+' '+label,label);

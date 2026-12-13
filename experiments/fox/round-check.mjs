@@ -316,7 +316,8 @@ console.log('PASS two consecutive named bows with curtain, conversion and honest
   assert.ok(!trial.get('card').hidden && !trial.get('loop').hidden && !trial.get('practise').hidden);
   assert.ok(!trial.get('payout').hidden);
   assert.equal(after.change.liveEchoes,0,'holding still cannot earn telling pay');
-  assert.equal(trial.get('payout').textContent,W.noPay);
+  assert.equal(trial.get('payout').textContent,'+0 echoes');
+  assert.ok(!trial.get('advice').hidden && trial.get('advice').textContent);
   step(before,after.company.work-before.work);
   assert.ok(Math.abs(after.company.lifetime-before.lifetime)<1e-6,'only helper earnings');
   const receipt=trial.get('payout').textContent,best=after.best.take;

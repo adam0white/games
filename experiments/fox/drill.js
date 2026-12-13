@@ -21,6 +21,7 @@ export function practiceLoop(get,job,options,clip) {
     get('stopLoop').textContent=W.closeBit;
     get('loopTitle').textContent=W.practising;
     started=false;strokes.length=0;
+    host.style.setProperty('--played','0%');
     clip.reset();
     if(job.meta.number===1) {
       const paper=theatre(false);
@@ -34,7 +35,11 @@ export function practiceLoop(get,job,options,clip) {
     const n=job.meta.number;
     if(kind==='down'){
       if(held!==null || !e.isPrimary)return;
-      if(!started)clip.reset();
+      if(!started || clip.frame>=300) {
+        clip.reset();strokes.length=0;
+        get('loopTitle').textContent=W.practising;
+        host.style.setProperty('--played','0%');
+      }
       held=e.pointerId;host.setPointerCapture(held);touch={};started=true;
       x0=e.clientX;touch.low=e.pointerType==='touch';
       touch.x=clip.input()?.x??.5;
@@ -51,7 +56,11 @@ export function practiceLoop(get,job,options,clip) {
   function step(){
     if(!renderer) {
       if(clip.frame<300)clip.step();
-    } else if(started) clip.step(strokes.shift()??point);
+    } else if(started && (held!==null || strokes.length) && clip.frame<300){
+      clip.step(strokes.shift()??point);
+      host.style.setProperty('--played',clip.frame/3+'%');
+      if(clip.frame===300)get('loopTitle').textContent=W.practised;
+    }
   }
   function draw(){
     const pose=clip.view();

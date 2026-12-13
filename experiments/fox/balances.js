@@ -64,7 +64,7 @@ export function trade(canvas,id,q,motion,schoolOpen) {
   const lost=id==='open'?['echoes','rehearsal']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
   const kept=['helpers','tellings',...{encore:['applause'],tour:['bookings'],school:[],open:['props','records']}[id]];
   const bars=q?tradeBars(q):[];
-  if(bars.length===1)bars.length=0;
+  if(bars.length===1 && id!=='encore')bars.length=0;
   canvas.height=2*(83+bars.length*32);
   c.setTransform(2,0,0,2,0,0);
   function label(text,x,y,colour='#ffeac2',size=14,max=101){

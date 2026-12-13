@@ -71,7 +71,7 @@ export const bigSpeed = 0.78;
 export function music({ mode, seed, set, pace, air }) {
   const prod = mode === 'production',
     trick = mode === 'trick';
-  const count = prod ? 8 * set.songs : trick ? 3 : mode === 'learn' ? 2 : 32;
+  const count = prod ? 8 * set.songs : trick ? 3 : mode === 'learn' ? 2 : set.short ? 24 : 32;
   const rng = mulberry32(seed ^ Math.imul(set.n, 7919));
   const room = pace === 'gentler' ? 4 / 3 : 1;
   const { delays, echoes } = voices(air);
