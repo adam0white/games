@@ -230,9 +230,9 @@ for(const [w,h] of sizes){
     const get=p.get,pill=get(['wickPrice','clothPrice','seatPrice'][shops.indexOf(id)])?.textContent;
     p.click(id);
     if(id==='settings'){
-      measure(p,'sheet',w,h);p.click('history');measure(p,'sheet',w,h);
+      measure(p,'sheet',w,h);p.click('advanced');measure(p,'sheet',w,h);p.click('history');measure(p,'sheet',w,h);
     }else if(shops.includes(id)){
-      price(pill,get('shopPrice').textContent);
+      price(W.echoPrice(pill),get('shopPrice').textContent);
       assert.match(get('propPrice').textContent,/^then [0-9]/);measure(p,'pocket',w,h);
     }else{
       measure(p,'rooms',w,h);
@@ -244,7 +244,9 @@ for(const [w,h] of sizes){
       if(id==='nell'){get('pupils').children[0].click();measure(p,'rooms',w,h);}
       if(!resetIds.includes(id))continue;
       const q=resetQuote(company,id,1,true,get('ticket').dataset.venue);
-      assert.equal(get('reset').classList.contains('primary'),!!q);
+      const good=!!q && Math.round((q.after/q.before-1)*100)>=10;
+      assert.equal(get('reset').classList.contains('primary'),good);
+      assert.equal(get('close').classList.contains('primary'),!!q && !good);
       const [,now,dip,after]=get('trade').dataset.stamp.split('/');
       assert.deepEqual([+now,+dip,+after],[q.before,q.after,q.sameProps]);
       if(id==='tour'){

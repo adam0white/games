@@ -41,8 +41,8 @@ async function freshOpening(){
   const profile={...ordinary,w:414,h:725},random=mulberry32(12^139);
   const p=await page(profile.w,profile.h,new Map()),{get}=p;
   function buttons(root){
-    return tree(get,root).filter(v=>v.control).map(({label,el})=>{
-      assert.equal(el.getAttribute('aria-label')??label,label);
+    return tree(get,root).filter(v=>v.control&&!v.el.disabled&&!v.el.dataset.to).map(({label,el})=>{
+      assert.equal(el.getAttribute('aria-label')??label,[label,el.dataset.detail].filter(Boolean).join(' · '));
       assert.equal(el.dataset.coin,undefined,label);
       return label;
     });
@@ -77,7 +77,7 @@ async function freshOpening(){
     const b=get(id);
     assert.ok(!b.hidden);
     assert.match(b.textContent,new RegExp('^'+mode+' ~[0-9]+$'));
-    assert.equal(b.getAttribute('aria-label'),b.textContent);
+    assert.equal(b.getAttribute('aria-label'),b.textContent+' · '+b.dataset.detail);
     assert.equal(b.style['--coin'],coinImage(mode.toLowerCase()));
   }
   console.log('PASS fresh 414×725 title, retries, pace choice, Nell and both priced modes');
@@ -112,7 +112,7 @@ async function play(profile,expected,totals,words){
     assert.equal(p.state().run.company.echoes-before,totals[i]);
     const {change}=p.state().run;
     assert.equal(change.liveEchoes+change.helperEchoes,totals[i]);
-    if(n>=3)assert.equal(get('wallet').children[0].textContent,String(before+totals[i]));
+    if(n>=3)assert.equal(get('wallet').children[0].children[0].textContent,String(before+totals[i]));
     if(n===1){
       resume=new Map(p.store);
       const seen=new Set();
@@ -123,7 +123,7 @@ async function play(profile,expected,totals,words){
         seen.add(lit);p.frame();
       }
       assert.deepEqual([...seen],Array.from({length:totals[i]},(_,j)=>j+1));
-      assert.deepEqual(tree(get,'card').filter(v=>v.control).map(v=>v.name),['go']);
+      assert.deepEqual(tree(get,'card').filter(v=>v.control&&!v.el.disabled&&!v.el.dataset.to).map(v=>v.name),['go']);
     }
     p.frame();
     assert.equal(card(),expected[i]);
@@ -148,8 +148,8 @@ async function play(profile,expected,totals,words){
     if(n===3){
       assert.deepEqual(steps.map(el=>el.dataset.lit==='yes'),Array.from({length:10},(_,i)=>i===(profile===ordinary?6:8)));
       get('wallet').children[0].click();p.click('lightWick');p.click('lightWick');
-      assert.ok(get('helperLabel').hidden && !get('shopNote').hidden);
-      assert.equal(get('shopNote').textContent,'First prop! Next telling pays +100%');
+      assert.ok(get('helperLabel').hidden && get('shopNote').hidden);
+      assert.match(get('playerGain').textContent,/→/);
       p.click('shutShop');
       assert.equal(card(),expected[i],'buying a prop must not add a quote to the opening');
     }
@@ -177,7 +177,7 @@ console.log('PASS six rendered results per hand, count-up, grade picture, listen
 async function sixPaid(){
   const p=await freshHouse();
   const {get}=p;
-  const hud=()=>Number(get('wallet').children[0].textContent.replaceAll(',',''));
+  const hud=()=>Number(get('wallet').children[0].children[0].textContent.replaceAll(',',''));
   let balance=hud(),income=0,paid=0;
   for(let n=0;n<6;n++){
     p.press(n?'retry':'moonTale');through(p);

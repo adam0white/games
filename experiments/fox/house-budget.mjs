@@ -51,7 +51,7 @@ export function budget(){
       const cw=(p.places.w+3)/cols,ch=Math.min(84,(p.places.h+3)/rows);
       cells.forEach((id,i)=>p[id]={x:p.places.x+(i%cols)*cw,y:p.places.y+Math.floor(i/cols)*ch,w:cw-3,h:ch-3});
       for(const id of buttons){
-        const r=notices.includes(id)?p.notice:hitBox(p,id);
+        const r=id==='climb'?p.climb:notices.includes(id)?p.notice:hitBox(p,id);
         assert.ok(r && r.w>=44 && r.h>=44,id+' touch');
         rects[id]=r;
       }
@@ -87,7 +87,7 @@ export function budget(){
       labels[id]=key?get(key).textContent:get(id).children[1].textContent;
     }
     names.forEach((id,i)=>{if(!get(id).hidden)labels[id]=get('prop'+i).textContent+'\n'+get(slots[i]).textContent;});
-    assert.equal(page.words,(get('flowRate').hidden?0:words(get('flowRate').textContent))+Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent),0),page.parts.join('|'));
+    assert.equal(page.words,Object.values(labels).reduce((n,t)=>n+words(t),0)+get('wallet').children.filter(e=>!e.hidden).reduce((n,e)=>n+words(e.textContent)+e.children.filter(c=>!c.hidden).reduce((a,c)=>a+words(c.textContent),0),0),page.parts.join('|'));
     measure(page.buttons.filter(Boolean),labels,page.words,get('theatre').dataset.era);
   }
   const unlocked=['flow','forecast','tourChoice','class','open','pupils','wick','cloth','seats','opening',...list];

@@ -70,14 +70,13 @@ function bound() {
   return Math.max(...notes.map(s => notes.reduce((sum, v) =>
     sum + (v.at <= s.at && s.at < v.at + (v.buffer?.duration ?? Infinity) ? v.out.gain.value : 0), 0)));
 }
-const originalFetch=globalThis.fetch;
+import {applauseBytes} from './applause.js';
 const mp3=readFileSync(new URL('./audio/applause.mp3',import.meta.url));
 assert.equal(createHash('sha256').update(mp3).digest('hex'),'8a38d19fdc81d564414203cb4bc0d2c5a35849390ab790cc94a8f3ebf0243c52');
 let requests=0, decodes=0, failure='missing';
-globalThis.fetch=async url=>{
-  assert.equal(String(url),new URL('./audio/applause.mp3',import.meta.url).href);
+const bytes=()=>{
   requests++;
-  return {ok:failure!=='missing',arrayBuffer:async()=>Uint8Array.from(mp3).buffer};
+  return failure==='missing'?null:applauseBytes();
 };
 const sample={duration:6.3,getChannelData:()=>[.5,-1]};
 Context.prototype.decodeAudioData=async bytes=>{
@@ -89,7 +88,7 @@ Context.prototype.decodeAudioData=async bytes=>{
 environment();
 window.AudioContext = Context;
 let enabled = true;
-const fx = makeSound(() => enabled);
+const fx = makeSound(() => enabled,undefined,bytes);
 assert.equal(requests,0);
 fx.start();
 fx.start();
@@ -175,7 +174,7 @@ assert.equal(requests,1);
 assert.equal(decodes,0);
 for(const mode of ['decode','ok']){
   failure=mode;
-  const sound=makeSound(()=>enabled);
+  const sound=makeSound(()=>enabled,undefined,bytes);
   const before=requests;
   sound.start();
   assert.equal(requests,before);
@@ -310,4 +309,4 @@ for (const [setting,lines] of [['available',5],['off',0]]) {
 }
 console.log('PASS five guided lines, local English only, cancellation and captions alone');
 
-globalThis.fetch=originalFetch;
+

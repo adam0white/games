@@ -23,7 +23,7 @@ export function arrangeFloor(get,open,era) {
     place(id,hitBox(plan,id));
   }
   place('rooms',plan.room);
-  for(const id of ['sale','banner','flourish','bravo','alert']) place(id,plan.notice);
+  for(const id of ['sale','banner','flourish','bravo','alert','discovery','earlyReturn']) place(id,plan.notice);
   return plan;
 }
 export function anchorShop(get,plan,item) {

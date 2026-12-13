@@ -37,7 +37,7 @@ export function waiting(run,v,installed,simple) {
     [grant,grant && (next!==4 || has('pupils'))],
     ['pupils',v.schools],
     ['trick',v.flags.tricks],
-    ['buyer',has('stars')],
+    ['buyer',has('stars') && run.buys>=3],
     ['tourChoice',v.forecasts.tour.canReset && has('trick')],
     ['orders',v.tours && v.completed>=Math.min(3,installed) && (has('stars') || v.auto.encore)],
     ['class',v.forecasts.school.canReset && (has('order') || !has('stars') || !canOrder || run.deferred)],

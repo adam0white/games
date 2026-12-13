@@ -3,7 +3,7 @@ import {short,paintSign} from './auditorium.js';
 import {markCoin,symbol} from './icons.js';
 export {markCoin,coinFor,coinImage} from './icons.js';
 
-export function balances(el,v,flow,motion,explain,read=[],omit) {
+export function balances(el,v,flow,motion,explain,read=[],omit,tick=0) {
   if(!el.children.length)for(let i=0;i<6;i++){
     const b=document.createElement('button');markCoin(b,i);
     b.addEventListener('click',()=>explain(i));
@@ -17,10 +17,25 @@ export function balances(el,v,flow,motion,explain,read=[],omit) {
     if(!b.dataset.seen && n>0)explain(i,true);
     b.dataset.seen='yes'; b.hidden=false;
     b.dataset.word=Array.isArray(read) && read.includes(i)?'':W.shortCoins[i];
-    const rate=!i && flow?W.rateLabel(v.perSecond):'';
-    b.dataset.flow=rate;
     const value=short(n);
-    if(b.textContent!==value)b.textContent=value;
+    let rate='';
+    if(!i){
+      if(!b.children.length){
+        const amount=document.createElement('span'), change=document.createElement('span');
+        change.id='flowRate';
+        b.style.setProperty('--unit',JSON.stringify(' '+W.glossary.echoes.toLowerCase()));
+        b.append(amount,change);
+      }
+      const [amount,change]=b.children;
+      if(amount.textContent!==value)amount.textContent=value;
+      if(!flow || change.hidden || !change.textContent || tick-Number(change.dataset.tick)>=60){
+        rate=flow?W.cashRate(v.perSecond):'';
+        if(change.textContent!==rate)change.textContent=rate;
+        change.dataset.tick=String(tick);
+        change.hidden=!flow;
+        b.dataset.flow=rate;
+      } else rate=change.textContent;
+    } else if(b.textContent!==value)b.textContent=value;
     const label=W.coins[i]+' '+(i?value:W.exact(n))+(rate?' · '+rate:'');
     b.setAttribute('aria-label',label);
     labels.push(label);

@@ -417,8 +417,16 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
       if(!g.focus)label(c,d>0?W.gustRight:W.gustLeft,w/2,h*.365,15,ink,w*.5);
     }
     if(!g.focus && !peck && !g.seated && !cue && g.stalled<180){
-      const tx=clamp(X(g.lead),34,w-34);
-      label(c,W.pumps(g.pumps),tx,rail+Math.max(38,r*1.15),13,ink,68);
+      const tx=clamp(X(g.lead),44,w-44);
+      const ty=rail+Math.max(38,r*1.15);
+      c.fillStyle=g.pumps>2?coral:g.pumps?teal:ink;
+      c.fillRect(tx-43,ty-10,86,20);
+      label(c,W.pushCount(g.pumps),tx,ty,13,cream,82);
+      if(!g.i){
+        c.fillStyle=ink;
+        c.fillRect(6,h*.735-11,w-12,22);
+        label(c,W.economyCue,w/2,h*.735,14,cream,w-22);
+      }
     }
   }
   const guideY=h*.815;

@@ -214,10 +214,12 @@ export function learn(helperState, takes, seconds = 0, watched = false) {
   const idle = 1 - Math.exp(-seconds / 183.52);
   const lesson = watched === 'stretch' ? .45 : watched ? .26 : 0;
   const share = 1 - (1-idle)*(1-lesson);
-  h.quality += idle * Math.max(0, .70*h.best - h.quality);
-  h.quality += lesson * Math.max(0, .90*h.best - h.quality);
-  h.quality = Math.min(.90*h.best,h.quality);
-  h.target = Math.max(h.quality,.70*h.best);
+  const aim=h.practiceTo??(.70*h.best);
+  const upper=Math.max(h.quality,aim,.90*h.best);
+  h.quality += idle * Math.max(0, aim - h.quality);
+  h.quality += lesson * Math.max(0, upper - h.quality);
+  h.quality = Math.min(upper,h.quality);
+  h.target = Math.max(h.quality,aim);
   for (const [k, aim] of Object.entries(h.habits)) {
     const old = h.style[k] ?? aim * .35;
     h.style[k] = old + (aim - old) * share;
@@ -231,7 +233,12 @@ export function credited(h) {
   const n=h.flourishes?.length??0;
   if (!n) return h.quality;
   const cap=.92*h.best;
-  return Math.min(cap,h.quality+(cap-h.quality)*n/7);
+  const normal=Math.max(h.quality,Math.min(cap,h.quality+(cap-h.quality)*n/7));
+  if(h.creditStart==null)return normal;
+  // Retain the earned fraction, without revaluing it on assignment.
+  const old=h.start+(.92*h.best-h.start)*n/7;
+  const left=clamp((h.target-h.quality)/Math.max(1e-9,h.target-h.start));
+  return normal-(old-h.creditStart)*left;
 }
 export const styleFactor=h=>1+.03*(h?.flourishes?.length??0);
 export const soundFlourish=f=>Number.isInteger(f?.n) && f.n>=1 && f.n<=7 &&

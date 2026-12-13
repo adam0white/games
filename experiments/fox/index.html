@@ -11,7 +11,7 @@
   </head>
   <body>
     <main id="theatre">
-      <div id="wallet" hidden></div><output id="flowRate" hidden></output>
+      <div id="wallet" hidden></div>
       <output id="discovery" hidden></output>
       <div id="stage" tabindex="0"></div>
       <button id="showFlight" hidden></button>
@@ -76,11 +76,11 @@
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
       <div id="bankGuide" hidden></div>
       <div id="setBar" hidden><span id="remaining"></span><button id="bank" class="primary" hidden></button></div>
-      <output id="flourish" hidden></output>
-      <div id="banner" role="status" hidden>
+      <button id="flourish" hidden></button>
+      <button id="banner" hidden>
         <canvas id="medallion" width="300" height="124" aria-hidden="true" hidden></canvas>
         <span id="bannerText"></span>
-      </div>
+      </button>
       <button id="skip" hidden></button>
       <output id="bravo" hidden></output>
       <div id="lessonMarks" hidden><span id="fromMark"></span><span id="toMark"></span></div>
@@ -91,7 +91,7 @@
         <output id="lessonGain"></output><p id="learned"></p><button id="finishBit" class="primary"></button>
       </section>
       <section id="house" hidden>
-        <div id="ledger" hidden></div><output id="climb" hidden></output>
+        <div id="ledger" hidden></div><button id="climb" hidden></button>
         <div id="landing">
           <button id="landmark"><canvas id="placeArt"></canvas><span id="badge"></span></button>
           <div id="places">
@@ -120,7 +120,7 @@
           <b class="figure" id="roomPay" hidden></b>
           <div id="company" hidden>
             <div id="helperScore" class="scoreBar"></div>
-            <div id="bestScore" class="scoreBar"></div>
+            <div id="targetScore" class="scoreBar" hidden></div><div id="bestScore" class="scoreBar"></div>
             <div id="styleChoice" hidden>
               <b id="styleName"></b>
               <button id="keepWay"></button>
@@ -142,6 +142,7 @@
             <button id="towns" hidden></button>
             <button id="night" hidden></button>
           </div>
+          <button id="readTale" hidden></button>
           <div id="curtains" hidden></div>
           <div id="story" role="status" hidden></div>
           <div id="backstage" hidden>
@@ -151,7 +152,7 @@
               <button id="challenge" hidden></button>
               <button id="mapKey" hidden></button>
             </div>
-            <div id="milestones" hidden></div>
+            <button id="milestones" hidden></button>
             <div id="inspectProps" hidden><button id="inspectLight"></button><button id="inspectScreen"></button><button id="inspectSeats"></button></div>
           </div>
           <div id="audition" hidden>
@@ -173,7 +174,7 @@
           <div id="ticket" hidden>
             <b id="ticketPay" class="figure"></b>
             <p id="required" class="figure" hidden></p>
-            <canvas id="trade" width="640" height="360" role="img"></canvas>
+            <p id="deal" hidden></p><canvas id="trade" width="640" height="360" role="img"></canvas>
             <p id="rehearsalHelp" hidden></p><p id="rates"></p>
             <p id="laterShow" hidden></p>
             <div id="venues" hidden>
@@ -196,7 +197,7 @@
           </footer>
         </section>
       </section>
-      <p id="joined" hidden></p>
+      <button id="joined" hidden></button>
       <section id="card" hidden>
         <div id="resultBody">
         <small id="kind"></small>
@@ -205,13 +206,15 @@
           <div id="missedKnocks" aria-hidden="true" hidden></div>
           <b id="high"></b>
         </div>
+        <p id="verse" hidden></p><p id="lessonNews" hidden></p>
+        <button id="teachNow" hidden></button>
         <p id="factor"></p>
         <div id="scores"></div>
         <p id="advice"></p><p id="fault" hidden></p>
         <div id="payout" hidden></div>
         <div id="echoLights" aria-hidden="true" hidden></div>
-        <p id="teachHint" hidden></p><p id="receipt" role="status" hidden></p>
-        <output id="change" hidden></output><output id="resultGoal" hidden></output>
+        <button id="teachHint" hidden></button><p id="receipt" role="status" hidden></p>
+        <output id="change" hidden></output><button id="resultGoal" hidden></button>
         <div id="reviewClip">
       <section id="loop" hidden>
         <canvas id="passage"></canvas><strong id="loopTitle"></strong>
@@ -247,7 +250,7 @@
         <button id="maxLight" hidden></button><button id="maxScreen" hidden></button><button id="maxSeats" hidden></button>
         </footer>
       </section>
-      <output id="sale" role="status" hidden></output>
+      <button id="sale" hidden></button>
       <button type="button" id="settings" aria-haspopup="dialog" hidden>
         <svg
           aria-hidden="true"
@@ -299,8 +302,10 @@
         <output id="saveState"></output>
         <div id="settingsNotice"></div><div id="recording"></div>
       <button id="restart"></button>
+        <button id="advanced" aria-expanded="false"></button>
+
       </div>
-      <footer id="prefFoot"><button id="back"></button><button id="closeBook" hidden></button></footer>
+      <footer id="prefFoot"><button id="readNext" class="primary" hidden></button><button id="back"></button><button id="closeBook" hidden></button></footer>
     </dialog>
     <dialog id="returnChart" aria-labelledby="cameBack">
       <h2 id="cameBack" class="sheetTitle"></h2>

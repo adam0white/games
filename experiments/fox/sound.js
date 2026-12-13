@@ -9,7 +9,8 @@ const pitches = [392, 493.88, 587.33, 783.99];
 const roomHz = [87.3, 131.1, 132.4];
 const limit = 0.9;
 const tau = 2 * Math.PI;
-export function makeSound(enabled, tick = () => {}) {
+import {applauseBytes} from './applause.js';
+export function makeSound(enabled, tick = () => {}, bytes=applauseBytes) {
   const audio = sound({ on: enabled, setup(ctx) {
     // The kit defaults to playback. Let other audio keep the foreground.
     const session = globalThis.navigator?.audioSession;
@@ -25,9 +26,8 @@ export function makeSound(enabled, tick = () => {}) {
   let ac, bus, scheduled, recording;
   async function loadApplause() {
     try {
-      const response = await fetch(new URL('./audio/applause.mp3', import.meta.url));
-      if (!response.ok) return null;
-      return await ac.decodeAudioData(await response.arrayBuffer());
+      const clip=bytes();
+      return clip ? await ac.decodeAudioData(clip) : null;
     } catch { return null; }
   }
 

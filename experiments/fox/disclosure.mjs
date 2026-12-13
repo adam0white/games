@@ -30,7 +30,18 @@ function forbidden(page,met,reached) {
   // Only the columns and operators in the required receipt are allowed before flow.
   if(met.includes('result'))all=all.replace(/^(?:\d+ grade × \d+ listeners(?: × \d+(?:\.5)? props)? = \d+ echoes(?: · Step (?:10|[1-9]) of 10 · (?:\d+ for the next step|Top step!))?|×)$/gm,'echoes');
   all=all.replaceAll('A watchman joins after your first tour.','');
-  if(reached>=2)all=all.replaceAll(W.partGoal[1],'');
+  if(reached>=2)all=all.replaceAll(W.partGoal[1],'').replace(/(echoes to )Tour\b/g,'$1');
+  if(reached>=3)all=all.replaceAll(W.partGoal[2],'').replace(/(echoes to )School\b/g,'$1');
+  if(met.includes('trick'))all=all.replaceAll(W.introAids.trick,'');
+  // The narrative uses the ordinary nouns bird and thread before those
+  // controls exist. Exempt only the exact published sentences.
+  for(const [id,lines] of Object.entries(W.beats)){
+    const part=W.stageNames.findIndex(n=>n.toLowerCase()===id)+1;
+    if(part?part<=reached:id.startsWith('helper')?Number(id.slice(6))<=reached:met.includes('forecast'))
+      for(const line of lines)all=all.replaceAll(line,'');
+  }
+  if(met.includes('encore'))all=all.replaceAll(W.introduces.tour,'');
+  if(met.includes('tour'))all=all.replaceAll(W.introduces.school,'');
   if (met.includes('forecast')) all=all.replaceAll(W.newBird,'');
   if (met.includes('trick')) all=all.replaceAll(W.purpose.trick,'');
   return guards.filter(([key,re])=>(typeof key==='number' ? reached<key : !met.includes(key)) && re.test(all));
@@ -100,7 +111,7 @@ export async function disclosure(minutes=120, fast=false) {
       if (page.core>limit) fault('result'+limit,page.parts);
     }
     if (t<54000 && get('house').hidden) {
-      for (const [label,cap] of Object.entries({trade:28,reason:16,receipt:5,beat:3,navigation:1,graph:12,goal:9,join:8,formula:20}))
+      for (const [label,cap] of Object.entries({trade:28,reason:16,receipt:5,beat:3,navigation:1,graph:12,goal:9,join:8,formula:20,story:10,lesson:12}))
         if(page.extras[label]>cap) fault(label,page.parts);
     }
     const reached=Math.max(1,...W.stageNames.map((name,i)=>known.has(name.toLowerCase())?i+1:0));
@@ -246,3 +257,44 @@ export async function disclosure(minutes=120, fast=false) {
   console.log('PASS disclosure through',minutes,'minutes at 60 Hz');
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) await disclosure(Number(process.argv[2])||120, process.argv.includes('--fast'));
+
+// Independent thresholds. For each entry, the action immediately before
+// the threshold must leave the aid locked, even in an old, rich company.
+import {aids as unlocks} from './guide.js';
+function aidDisclosure(){
+  const rows={
+    teacher:['rounds',5],pay:['receipts',3],pace:['shows',2],recovery:['manual.encore',1],
+    buyer:['buys',3],trick:['company.completed',2],watch:['company.tours',1],
+    verdict:['receipts',1],timing:['shows',1],pupils:['company.schools',1],
+    compare:['company.jobs.0.takes.length',2],best:['company.choices',3],sections:['company.job',8],
+    repeatencore:['manual.encore',1],repeattour:['manual.tour',1],repeatschool:['manual.school',1],repeatopen:['manual.open',1]
+  };
+  assert.deepEqual(Object.keys(rows).sort(),Object.keys(unlocks).sort());
+  for(const [id,[path,required]] of Object.entries(rows)){
+    const run={rounds:5,buys:3,shows:2,receipts:5,manual:{encore:1,tour:1,school:1,open:1},
+      company:{completed:8,job:8,choices:3,tours:1,schools:1,bands:[1],auto:{},jobs:[{takes:[{},{}]}]}};
+    const pieces=path.split('.'), field=pieces.pop(), object=pieces.reduce((o,k)=>o[k],run);
+    object[field]=required-1;
+    assert.equal(unlocks[id](run),false,'too early: '+id);
+    object[field]=required;
+    assert.ok(unlocks[id](run) && W.introAids[id],id);
+    assert.deepEqual(run.company.auto,{});
+    if(id==='repeatencore'){
+      // Waiting for an uninstalled third part must not block the one- and
+      // two-part fallback hosts. Keep the manual Bow on every build.
+      for(const count of [1,2,3]){
+        Object.assign(run.company,{solo:count===1,pair:count===2,completed:count,encores:1});
+        run.manual.encore=0;
+        assert.equal(unlocks[id](run),false);
+        run.manual.encore=1;
+        assert.ok(unlocks[id](run) && unlocks.trick(run));
+        run.company.completed=count-1;
+        assert.equal(unlocks[id](run),false);
+      }
+    }
+    if(id==='buyer'){run.company.bands=[0];assert.ok(!unlocks[id](run));}
+    if(id==='best'){run.company.tours=0;assert.ok(!unlocks[id](run));}
+  }
+  console.log('PASS',Object.keys(rows).length,'aid gates with negative controls');
+}
+aidDisclosure();

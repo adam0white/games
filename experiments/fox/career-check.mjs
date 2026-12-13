@@ -48,10 +48,11 @@ function perform(p, n, mode) {
   assert.ok(result?.passed, list[n-1] + ' ' + mode + ' ' + JSON.stringify(result?.parts));
   assert.equal(run.screen, 'result');
   // A shared grade may span several named parts. Check every label/value pair.
-  const grades=p.get('scores').children.flatMap(({children:[label,value]})=>
-    label.textContent.split(' · ').map(name=>[name,value.textContent]));
+  const grades=p.get('scores').children.flatMap(el=>el.getAttribute('role')==='meter'
+    ?[[el.getAttribute('aria-label'),el.getAttribute('aria-valuenow')+'%']]
+    :el.children[0].textContent.split(' · ').map(name=>[name,el.children[1].textContent]));
   assert.deepEqual(grades.sort(),Object.entries(result.parts).map(([key,value])=>
-    [W.partName(key),Math.round(value*100)+'%']).sort());
+    [key==='economy'?W.bird.pushScore:W.partName(key),Math.round(value*100)+'%']).sort());
   clean(p);
   return result;
 }
@@ -95,7 +96,7 @@ try {
   assert.equal(p.get('stage').dataset.scene, 'house');
   const ops = trace(p.frame);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.23.0');
+  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.24.0');
   through(p); p.click('begin'); through(p);
   const current = saved(p);
   const migrated=structuredClone(current.run.company);
@@ -115,7 +116,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await begin(current);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.23.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.24.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;
@@ -176,7 +177,7 @@ try {
     assert.deepEqual(incoming.sort(),Object.keys(cards).filter(k=>k.startsWith(id+'_')).sort());
     assert.ok(incoming.every(k=>result.run.unlocked.includes(k)),id+' missing a link');
     assert.equal(view(result.run.company).flags.ending, n >= 7);
-    if (n === 7) assert.ok(p.get('factor').textContent.startsWith(W.firstEnding));
+    if (n === 7) assert.ok(p.get('kind').textContent.startsWith(W.firstEnding));
     for (const edge of edges(roster.get(n), take.take, 1)) {
       assert.ok(edge.target && edge.from && Number.isFinite(edge.value));
       assert.doesNotMatch(measure(edge), /NaN|undefined/);

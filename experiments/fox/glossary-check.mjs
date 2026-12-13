@@ -60,7 +60,7 @@ const uses={
   'paper.js':['markCoin(title,'+page+')',"markCoin(get('prize'),"+page+')'],
   'main.js':[
     "markCoin($(id),coin)","paintSign(key,'watchman')","markCoin(title,prize[q.target])",
-    "markCoin($('discovery'),i)","markCoin($('flowRate'),0)","markCoin($('quote'),null)",
+    "markCoin($('discovery'),i)","markCoin($('quote'),null)",
     "markCoin($(headline),q?prize[selected]:f.ready&&selected!=='open'?0:null)",
     "paintSign(art,id)","markCoin(pay,0)","markCoin(value,coinFor(state.text))",
     "paintSign(button.children[0],id)","paintSign(icon,target==='pupils'?'school':target)",
@@ -84,7 +84,7 @@ function bindings(file,code){
   }
   assert.deepEqual(actual.sort(),[...(uses[file]??[])].sort(),file+' icon bindings');
 }
-assert.throws(()=>bindings('main.js',read('main.js').replace("markCoin($('flowRate'),0)","markCoin($('flowRate'),'wicks')")),/icon bindings/);
+assert.throws(()=>bindings('balances.js',read('balances.js').replace("markCoin(b,i)","markCoin(b,'wicks')")),/icon bindings/);
 // No second icon registry, direct data-coin writers or out-of-range slots.
 // Dynamic keys are also validated in the two renderer functions themselves.
 for(const file of readdirSync(new URL('.',import.meta.url),{recursive:true}).filter(f=>f.endsWith('.js') && f!=='icons.js')){

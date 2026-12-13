@@ -16,7 +16,8 @@ export function rendered(get,labels,page=readPage(get,labels)){
   const stairs=visible('payout') && get('payout').children.some(el=>el.children[0]?.className==='steps');
   const pictures=meters.length+Number(stairs)+Number(visible('echoLights'))+Number(labels.includes(W.axes[1]));
   return {words:page.words+ink.reduce((n,s)=>n+(s?.match(/[\p{Letter}\d]+/gu)?.length??0),0),
-    elements:page.n+pictures, text:[...page.parts,...ink].filter(Boolean).join(' ')};
+    // Count one balance button, not the same button plus its two spans.
+    elements:page.n+pictures-(get('wallet').hidden?0:get('wallet').children.filter(b=>!b.hidden).reduce((a,b)=>a+b.children.filter(c=>!c.hidden).length,0)), text:[...page.parts,...ink].filter(Boolean).join(' ')};
 }
 
 export function schedule(){
@@ -89,7 +90,7 @@ export function schedule(){
     if(result && goal){
       row.aims.add('result');row.targets.add(goal);
     }
-    if(result && seen.has('hand graph'))assert.ok(goal,'missing result goal at '+t);
+    if(result && seen.has('hand graph'))assert.ok(goal,'missing result goal at '+t+' '+page.parts.join('|'));
     if(house && page.buttons.includes('playNext')){
       assert.ok(text('climb'),'missing theatre goal at '+t);
       row.aims.add('theatre');row.targets.add(text('climb'));

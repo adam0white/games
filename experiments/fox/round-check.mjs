@@ -190,7 +190,7 @@ const paid=buyer.state().run.company;
 assert.equal(paid.gear.wicks,5+quote.max);
 assert.ok(Math.abs(paid.echoes-(6000-quote.bulk))<1);
 assert.ok(!buyer.get('pocket').hidden);
-assert.ok(buyer.get('maxLight').hidden);
+assert.ok(!buyer.get('maxLight').hidden && buyer.get('maxLight').disabled);
 assert.ok(buyer.get('ledger').dataset.delta);
 const quick=await page(320,568,new Map([[buyer.key,JSON.stringify(market)],['fox:set:buying','quickBuy']]));
 quick.click('begin');through(quick);quick.frame();quick.click('wicks');
@@ -275,7 +275,7 @@ for(let n=1;n<=2;n++) {
   assert.equal(theatre.state().run.company.encores,n-1,'opening the ticket does not reset');
   assert.ok(!theatre.get('close').hidden && !theatre.get('reset').hidden);
   if(n===1){
-    assert.ok(!theatre.get('trade').hidden && !theatre.get('rates').hidden);
+    assert.ok(!theatre.get('trade').hidden && theatre.get('rates').hidden && !theatre.get('deal').hidden);
     assert.ok(theatre.get('orders').hidden);
     theatre.click('close');theatre.frame();
     assert.equal(theatre.state().run.company.encores,0);
