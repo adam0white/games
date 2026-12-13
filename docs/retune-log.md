@@ -3,6 +3,57 @@
 One entry per pass, newest first. The procedure and the minimum-sample rule are in [retune.md](retune.md). Counts only:
 no player ids, screen sizes or anything a player typed.
 
+## 2026-12-13 (window 2026-11-30 to 2026-12-13, previous 2026-11-16 to 2026-11-29)
+
+`node scripts/retune-report.mjs --all --days=14`, exit 0, 47 s (5,778 index rows since 2026-11-15, 185 records
+downloaded now). The human-framework checkout on the Mac still has no `node_modules`, so the run used
+`LAB_WRANGLER="fnm exec --using=26.12.0 -- npx --yes wrangler"`, as on 2026-12-09 and 2026-12-11. The Mac had 32 GB
+free at the start. No earlier retune worktree was left to remove.
+
+**Result: no change in any game.** No game meets the rule. The largest unfrozen sample is 2 fresh first sessions from
+2 devices (ant-promotion). Nothing changed, so the phone check, the browser check and `bots.mjs` did not run, and there
+is no live page to confirm.
+
+The previous window still ends before about 2026-11-30, when the press event behind "button presses with no click
+after" reached the recorder (lab-fsf). Its 0 in the previous column is still not a baseline. The pass on 2026-12-15
+is the first whose two windows both postdate it.
+
+### lantern: frozen, no change
+
+- 202 runs in 16 sessions; 11 browsers (top 87% of runs), 9 device signatures.
+- 8 fresh first sessions from 6 devices (top 38%). 6 of 8 played one run and left, and 5 of 8 lasted under 30 s. They
+  ended on "endless night 0" on a rock (3) or a bank (2), and on night 1 (3).
+- Confusion: 128 restarts within 2 min after a run under 15 s (69 in the previous window); 5 of 16 sessions were over
+  within 10 s.
+- Pacing: first play event after 3.2 s.
+- Change: none. Frozen for the stranger playtest. The sample also fails the rule (8 sessions, top device 38%).
+
+### ant-promotion: no change, sample too small
+
+- 27 runs in 6 sessions; 5 browsers (top 48%), 5 device signatures.
+- 2 fresh first sessions from 2 devices (top 50%); 1 more on a known team device left out. Both ended at level 1 with
+  no final record; 1 of 2 played one run and left.
+- Confusion: 50 piled-up taps (28 in the previous window); the 2026-12-07 pass traced them to the skill button during
+  its cooldown. 3 of 6 sessions opened Learn or the rules.
+- Pacing: median gap between play events 37.5 s (23.7 s in the previous window); first play event in a fresh first
+  session: no value this window.
+- Change: none. Enough sample would be 8 more fresh first sessions and 3 more devices, with no device over 30% (10
+  from 5 or more). The skill-button taps stay a lead for the first pass with enough sample. Balance is outside this
+  procedure.
+
+### Other games (all below the rule; not changed)
+
+- **fox**: 20 runs, 1 fresh first session.
+- **intern**, **intern-lamp**, **intern-shadow**, **intern-water**: 8, 3, 2 and 2 runs, 1 fresh first session each.
+- **vine** (36 runs), **pair** (10), **kitchen** (9), **defence** (8) and 15 more games: no fresh first session.
+
+Fresh first sessions keep falling as the window moves past the first days of December (ant-promotion 4 to 2, kitchen
+2 to 0). The stranger playtest (Route A) is still what would make a game readable. No bead filed: nothing in this
+report needs a new owner decision.
+
+Cache prune: "would delete 0 raw record file(s) dated before 2026-06-16 (0.0 MB) of 9559 under ~/lab-mine; oldest
+record day 2026-10-19". Nothing to apply.
+
 ## 2026-12-11 (window 2026-11-28 to 2026-12-11, previous 2026-11-14 to 2026-11-27)
 
 `node scripts/retune-report.mjs --all --days=14`, exit 0, 28 s (5,590 index rows since 2026-11-15, 85 records
