@@ -267,7 +267,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.23.0');
+  assert.equal(after.company.version, '0.24.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -325,7 +325,7 @@ step(company, 200);
   assert.equal(p.get('wicks').dataset.ready, 'yes');
   assert.ok(p.get('wicks').getAttribute('aria-label').includes('300'));
   p.click('nell');
-  assert.equal(p.get('roomPay').textContent,W.echoRate(view(p.state().run.company).perSecond));
+  assert.equal(p.get('wallet').children[0].dataset.flow,W.cashRate(view(p.state().run.company).perSecond));
   assert.match(p.get('bestScore').textContent,/your best/i);
   p.click('dismiss');
   const before = view(p.state().run.company).perSecond;
@@ -337,7 +337,7 @@ step(company, 200);
   assert.equal(p.get('seats').dataset.ready, '');
   assert.equal(p.state().run.company.gear.seats, 0);
   assert.ok(p.get('seats').getAttribute('aria-label').includes('1,080'));
-  assert.ok(['wickPrice','clothPrice','seatPrice'].every(id=>/^\S+ echoes?$/.test(p.get(id).textContent)));
+  assert.ok(['wickPrice','clothPrice','seatPrice'].every(id=>p.get(id).getAttribute('aria-label')===W.echoPrice(p.get(id).textContent) && String(p.get(id).dataset.coin)==='0'));
   console.log('PASS candle, price tags, purchase effect, selected bench and actual helper earnings');
 }
 step(company, 3100);
@@ -459,9 +459,19 @@ try {
   drag(q);
   q.click('go'); through(q);
   drag(q);
-  assert.ok(q.state().run.change.after > q.state().run.change.before);
+  const bill=q.state().run.change;
+  assert.equal(bill.after,bill.before,'an unoffered telling pays no helper bonus');
+  assert.equal(q.state().run.company.jobs[1].pending,true);
+  assert.equal(q.state().run.company.jobs[1].student,undefined);
   assert.equal(q.get('advice').textContent, W.jobTip.bird);
-  q.click('go'); through(q);
+  // The teaching press must work even for a job without a carried scene.
+  assert.equal(q.get('go').textContent,W.teachHelper('Pip'));
+  q.press('go'); through(q); q.frame();
+  assert.equal(q.state().run.screen,'replay');
+  const pupil=q.state().run.company.jobs[1];
+  assert.ok(pupil.student.quality<.5*pupil.take.quality);
+  assert.ok(view(q.state().run.company).perSecond>bill.before);
+  q.frames(500); through(q);
   q.click('perform');
   drag(q);
   q.click('settings');

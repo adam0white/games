@@ -2573,11 +2573,6 @@ main#theatre[data-house=opened] #house[data-room=bench] #rooms {max-height:calc(
   position:absolute;z-index:4;top:calc(var(--cap) + 3px);left:50%;transform:translateX(-50%);
   width:max-content;max-width:94%;padding:4px 9px;background:#371926;border-radius:10px;pointer-events:none;
 }
-#theatre #flowRate {
-  position:absolute;top:calc(var(--top) + 90px);left:50%;transform:translateX(-50%);
-  padding:2px 8px;border-radius:9px;z-index:3;pointer-events:none;
-  font:700 13px/1.1 Arial,sans-serif;background:#311522e8;color:#ffda81;
-}
 #theatre #house #props b {max-width:100%;font:600 13px/15px Arial,sans-serif;text-wrap:balance;gap:1px}
 #theatre #house #props b::before {display:block;flex:0 0 16px;width:16px;height:16px}
 #theatre #house #props span {max-width:100%;padding:2px 1px;font:600 13px/15px Arial,sans-serif;letter-spacing:-.03em}
@@ -2640,3 +2635,116 @@ main#theatre[data-house=opened] #house[data-room=bench] #rooms {max-height:calc(
 #theatre #house #rooms #ticket #venues button canvas {position:static;width:30px;height:30px;grid-column:1;justify-self:start}
 #theatre #house #rooms #ticket #venues button strong {grid-column:2;justify-self:start;text-align:left;white-space:nowrap;word-break:normal;overflow-wrap:normal;font-size:15px}
 #theatre #house #rooms #ticket #venues button span {word-break:normal;overflow-wrap:normal}
+
+/* Keep the balance and its rate on one ticket, even when all six are in use. */
+#theatre #wallet,#theatre #wallet:not(:has(button:nth-child(n+4):not([hidden]))) {
+  grid-template-columns:minmax(121px,1fr) repeat(5,minmax(44px,.53fr));
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;touch-action:pan-x;pointer-events:auto
+}
+#theatre #wallet button:first-child[data-word] {
+  padding:1px 3px;display:grid;grid-template-columns:19px auto;grid-template-rows:1fr 1fr;
+  gap:0 3px;align-content:center;position:sticky;left:0;z-index:1
+}
+#theatre #wallet button:first-child[data-word]::before {position:static;width:19px;height:19px}
+#theatre #wallet button:first-child[data-word]::after {display:none}
+#theatre #wallet button:first-child span:first-child::after {content:var(--unit);font-weight:500}
+#theatre #wallet button:first-child #flowRate {grid-column:1/-1;color:#ffdc97;white-space:nowrap}
+#theatre #wallet button:first-child:has(#flowRate[hidden]) {grid-template-rows:1fr}
+@layer controls {
+  #theatre button[data-to]:enabled {
+    cursor:pointer!important;pointer-events:auto!important;min-height:44px!important;
+    padding-right:22px!important;color:#fff0c5!important;
+    background:linear-gradient(90deg,#215950 var(--fill,0%),#452234 var(--fill,0%))!important;
+    border:1px solid #deaa6c!important;box-shadow:0 3px 0 #271322,inset 0 1px #ffdc9555!important
+  }
+  #theatre button[data-to]:enabled::after {
+    content:'›'!important;display:block!important;position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    color:#ffda80;font:700 22px/1 Georgia,serif
+  }
+  #theatre button[data-to]:enabled:active {
+    box-shadow:inset 0 3px 6px #170d18!important;border-color:#ffe7b0!important
+  }
+  #theatre button[data-to]:disabled {
+    pointer-events:none!important;opacity:1!important;color:#ffedcc!important;
+    background:#381c2c!important;box-shadow:none!important;border:0!important;cursor:default!important
+  }
+  #theatre #curtains button:is([data-best=yes],[data-focus=yes]) {box-shadow:inset 0 0 0 2px #ffda80!important}
+  #theatre #teachNow {background:#20594e!important;color:#fff2c9!important}
+}
+#theatre :is(#resultGoal,#teachHint,#milestones)[data-to] {position:relative;max-width:100%;white-space:normal}
+#theatre #flourish[data-story=yes] {
+  left:50%;transform:translateX(-50%);padding-left:68px!important;max-width:min(96%,440px);width:max-content;white-space:normal;
+  text-align:left;font:600 14px/1.18 Georgia,serif
+}
+#theatre #flourish[data-story=yes]::before {
+  content:'';position:absolute;inset:4px auto 4px 4px;width:58px;background:var(--scene) center/cover;border-radius:7px
+}
+#theatre #lessonNews,#theatre #verse {margin:5px 0;line-height:1.2;text-wrap:balance}
+#theatre #verse {font:italic 16px/1.18 Georgia,serif}
+#theatre #teachNow {max-width:100%;min-height:44px;white-space:normal;padding:5px 10px}
+#theatre #targetScore {position:relative}
+#summaryBody canvas,#bookPages canvas {display:block;max-width:100%;height:auto;margin:auto;border-radius:10px}
+#theatre #deal {font-weight:bold;color:#ffda8f;margin:3px auto 8px}
+#theatre button[data-detail]:not([data-detail=""])::after {
+  display:block;content:attr(data-detail);font:500 13px/1.05 Arial,sans-serif;white-space:normal;text-wrap:balance
+}
+#theatre #landing button[data-detail] {display:flex;flex-direction:column;align-items:center;justify-content:center}
+#theatre #landing button[data-detail]::before {display:none}
+#theatre #landing button[data-detail]::after {font-size:13px;letter-spacing:-.03em}
+#sheet #choices .setting::before {display:none}
+#sheet #choices .setting {display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;margin:5px auto;align-items:center}
+#sheet #choices .setting b {grid-column:auto;font-size:14px;line-height:1.1;padding:1px}
+#sheet #choices .setting:is([data-setting=look],:has(button:nth-of-type(3))) b {grid-column:1/-1}
+#sheet #choices .setting > button {min-height:44px;font-size:14px;padding:3px;line-height:1.12}
+#sheet #advanced,#sheet #restart {width:100%;min-height:44px;margin:4px 0}
+#sheet #saveHeading,#sheet #saveState,#sheet #paceHint,#sheet #settingsNotice {margin:3px 0;padding:3px}
+#sheet #bookPurpose {margin:0;line-height:1.2}
+#theatre #shopRows {border-radius:8px}
+#theatre #shopFoot button {min-height:52px}
+#theatre #targetScore::after {
+  content:'';display:block;position:static;width:100%;height:9px;
+  background:linear-gradient(to right,transparent calc(var(--mark) - 2px),#fff6cb calc(var(--mark) - 2px) var(--mark),transparent var(--mark)),
+             linear-gradient(to right,#5fc9b1 var(--fill),#845466 var(--fill))
+}
+#theatre #helperScore::after {
+  background:linear-gradient(to right,#a0bc99 var(--start),#ffcf79 var(--start) var(--fill),#845466 var(--fill))
+}
+#sheet #choices br {display:none}
+#sheet button[data-detail]:not([data-detail=""])::after {
+  display:block;content:attr(data-detail);font:500 13px/1.12 Arial,sans-serif
+}
+#theatre #wallet button:first-child span:first-child {white-space:nowrap}
+#theatre #wallet button:first-child #flowRate {font:600 13px/1.03 Arial,sans-serif;letter-spacing:-.02em}
+#theatre #bill #place {text-wrap:balance;max-width:29em;margin-inline:auto}
+#theatre #landing :is(#playNext,#moonTale,#tryPart)[data-detail] {line-height:1;letter-spacing:-.02em}
+#theatre #shopFoot button {line-height:1.09}
+@media(max-width:440px){
+  #theatre #landing button[data-detail] {padding:1px 2px}
+  #theatre #landing button[data-detail]::after {line-height:1}
+}
+
+#theatre[data-house=stage] :is(#discovery,#earlyReturn) {
+  top:var(--floor-y);height:var(--floor-h);padding:3px;display:grid;place-items:center
+}
+#theatre #pocket #shopRows b {font:700 clamp(15px,4vw,20px)/1.15 Arial,sans-serif;min-height:2.3em;font-variant-numeric:tabular-nums}
+#theatre #pocket #prices {display:grid;grid-template-columns:1fr 1fr;min-height:42px}
+
+#theatre #wallet button:first-child[data-word]:not([data-word=""])::before {position:static;width:18px;height:18px}
+#theatre #wallet button:first-child[data-word]:not([data-word=""])::after {display:none}
+#theatre #landing[data-split="2"] :is(#playNext,#moonTale,#tryPart)[data-detail] {font:700 13px/1 Arial,sans-serif;padding:0 2px}
+#theatre #landing[data-split="2"] :is(#playNext,#moonTale,#tryPart)[data-detail]::after {line-height:1}
+#theatre #pocket #shopFoot button {height:60px;padding:2px;font-size:14px;line-height:1.12}
+
+@media(max-width:365px) {
+  #theatre #flourish[data-story=yes] {font:600 13px/1.05 Arial,sans-serif;padding-left:49px!important}
+  #theatre #flourish[data-story=yes]::before {width:42px}
+}
+/* Keep every available reset, verdict and comparison on the same screen. */
+main#theatre[data-house=opened] #house[data-room=curtains]:has(#curtains button:nth-child(3)) #rooms,
+main#theatre[data-house=opened] #house[data-room=backstage]:has(#rigs button:nth-child(7):not([hidden])) #rooms {
+  height:min(540px,calc(100dvh - var(--top) - var(--foot) - 50px))
+}
+@media(max-width:365px) {
+  #theatre #rooms #contents #curtains button {padding:5px;gap:2px 4px}
+  #theatre #curtains button small {line-height:1.1}
+}

@@ -46,7 +46,7 @@ function unique(p,root,label){
   }
   if(!['sheet','returnChart'].includes(root)){
     for(const {el} of tree(p.get,'wallet').filter(r=>r.control)){
-      const [balance,rate]=el.textContent.split('\n');
+      const [balance,rate]=(el.textContent || el.children[0].textContent).split('\n');
       const word=el.dataset.word || W.coins[el.dataset.coin];
       list.push({el:{textContent:[word?balance+' '+word:balance,rate].filter(Boolean).join('\n'),dataset:{}},name:'wallet'});
     }
@@ -282,7 +282,7 @@ function audit(p,root,label) {
         const unit=/^\s*(?:of 100|(?:more )?(?:echoes|echo|levels?|stars?|brass stars?|applause|bookings?|records?|helpers?|pupils?|new (?:hands?|players?)|listeners?|points?|s|hours?|min|minutes?|a second|a minute|times)\b|★|%)/i;
         const pair={helperGain:'helperLabel',playerGain:'playerLabel'}[name];
         assert.ok(unit.test(after) || m[0]==='100' && /\d of $/.test(before) ||
-          /(?:(?:Level|Best|Telling|Pupil) |(?:Light|Screen|Seats) ×)$/.test(before) || el.dataset.coin!=null ||
+          /(?:(?:Level|Best|Telling|Pupil|Target|Page) |(?:Light|Screen|Seats) ×)$/.test(before) || el.dataset.coin!=null || name==='bookPurpose' && /Page [0-9]+ of [0-9]+/.test(line) ||
           pair && rows.some(r=>r.name===pair && /echoes/.test(r.label)), 'bare number '+name+' '+line);
       }
     }
@@ -293,7 +293,7 @@ const destinations=['encore','tour','school','open','troupe','nell','spools','cu
 const owners=new Map();
 for(const [width,height] of [[320,568],[414,725]])for(const id of destinations){
   const p=await load(data,width,height);
-  if(id==='history')hit(p,'settings');
+  if(id==='history'){hit(p,'settings');hit(p,'advanced');}
   p.click(id);
   const root=p.get('sheet').open?'sheet':visible(p,'pocket')?'pocket':'rooms';
   audit(p,root,id);
@@ -315,7 +315,7 @@ for(const [width,height] of [[320,568],[414,725]])for(const id of destinations){
   if(id==='nell')for(const name of ['helperScore','bestScore','stretch','pupils'])requireId(name);
   if(id==='spools')for(const name of ['usedCard','newCard','oldTellings'])requireId(name);
   if(['wicks','cloth','seats'].includes(id))for(const name of ['propArt','playerGain','helperGain','propPrice','shopPrice'])requireId(name);
-  if(id==='settings')for(const name of ['history','choices','recording','restart'])requireId(name);
+  if(id==='settings')for(const name of ['advanced','choices','recording'])requireId(name);
   if(id==='history')requireId('bookPages');
   if(id!=='spools')assert.doesNotMatch(rows[0].label,/compare takes/i);
   // One control owns each command. Reset and buyer commands carry an
@@ -327,7 +327,7 @@ for(const [width,height] of [[320,568],[414,725]])for(const id of destinations){
     owners.set(key,id);
   }
   if(id==='settings' && visible(p,'audience')){
-    hit(p,'audience');audit(p,'sheet','audience');unique(p,'sheet','audience');
+    hit(p,'advanced');hit(p,'audience');audit(p,'sheet','audience');unique(p,'sheet','audience');
   }
   if(id==='nell'){
     p.get('pupils').children[0].click();p.idle();
@@ -406,7 +406,7 @@ for(const [label,{save,ticket}] of Object.entries(await reviewSaves((p,name)=>un
     unique(p,'returnChart',label+' receipt');
   }
   if(label==='night-unlocked'){
-    hit(p,'dismiss');p.click('settings');hit(p,'history');
+    hit(p,'dismiss');p.click('settings');hit(p,'advanced');hit(p,'history');
     unique(p,'sheet','late book');
   }
 }
@@ -435,7 +435,7 @@ for(const w of [320,414]){
   assert.equal(p.get('newScore').textContent,W.tie);
   assert.equal(p.get('newRate').textContent,W.samePay);
   assert.ok(!p.get('newMark').textContent && !p.get('usedMark').textContent);
-  assert.deepEqual(controls(p,'roomFoot').map(b=>b.name),['cancel']);
+  assert.deepEqual(controls(p,'roomFoot').map(b=>b.name),['assign','cancel']);
   audit(p,'rooms','equal takes');unique(p,'rooms','equal takes');
   hit(p,'cancel');
   assert.equal(company(p).jobs[0].take.id,last.id);
@@ -452,7 +452,8 @@ for(const give of [false,true]){
   const helperScore=p.get('helperScore').textContent.match(/\d+ of 100/)[0];
   hit(p,'dismiss');
   const draw=trace(()=>hit(p,'spools'));
-  assert.equal(p.get('usedScore').textContent,helperScore);
+  assert.equal(parseInt(helperScore),Math.round(company(p).jobs[0].student.quality*100));
+  assert.equal(parseInt(p.get('usedScore').textContent),Math.round(scriptQuality(1,j.take)*100));
   assert.ok(draw.filter(([op])=>op==='lineTo').length>=600);
   const text=id=>p.get(id).textContent;
   audit(p,'rooms','comparison');
@@ -460,8 +461,9 @@ for(const give of [false,true]){
   assert.equal(text('roomHelp'),W.nanCompare);
   assert.equal(text('usedName'),'Nell uses this');
   assert.equal(text(give?'newMark':'usedMark'),'Better');
-  assert.ok(visible(p,give?'assign':'cancel') && !visible(p,give?'cancel':'assign'));
-  assert.equal(visible(p,'dismiss'),give,'Keep already closes the comparison');
+  assert.ok(visible(p,'assign') && visible(p,'cancel'));
+  assert.equal(p.get('assign').classList.contains('primary'),give);
+  assert.ok(!visible(p,'dismiss'));
   if(give)assert.equal(text('newName'),'Your new one');
   const best=j.takes.toSorted((a,b)=>scriptQuality(1,b)-scriptQuality(1,a))[0];
   const shown=text(give?'newRate':'usedRate'),price=Number.parseFloat(shown);
@@ -522,7 +524,7 @@ checkSheet(redo,'rooms','live retake');
 assert.equal(redo.get('newName').textContent,'Your new one');
 assert.ok(rate(company(redo))>=rate(base.run.company));
 assert.equal(redo.get('usedRate').textContent,W.echoRate(rate(company(redo))));
-const promised=redo.get('newRate').textContent;
+const promised=redo.get('newRate').textContent===W.samePay?redo.get('usedRate').textContent:redo.get('newRate').textContent;
 hit(redo,'assign');
 assert.equal(W.echoRate(rate(company(redo))),promised);
 assert.equal(company(redo).jobs[0].student.best,1);

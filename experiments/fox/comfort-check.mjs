@@ -38,6 +38,7 @@ function fixture(recording = take, elapsed = 1) {
 }
 const load = (raw = fixture()) => page(414,774,raw,'?look=a');
 function choose(p, name, value) {
+  if(!p.get('choices').children.some(x=>x.dataset.setting===name))p.click('advanced');
   const row = p.get('choices').children.find(x => x.dataset.setting === name);
   row.children.find(x => x.dataset.value === value).click();
 }
@@ -66,7 +67,14 @@ function playPassage(p, requireQuote) {
   if (requireQuote) assert.ok(maximum > 100, 'live bank grows before the first stop');
 }
 {
-  const p = await load();
+  for(const shows of [0,1]){
+    const data=JSON.parse(fixture());data.run.shows=shows;
+    const p=await load(JSON.stringify(data));
+    through(p);p.click('begin');through(p);p.click('wicks');
+    assert.match(p.get('story').textContent,/^29[0-9] more echoes needed[.]$/);
+  }
+  const data=JSON.parse(fixture());data.run.shows=2;data.run.receipts=3;
+  const p = await load(JSON.stringify(data));
   through(p); p.click('begin'); through(p);
   const text = id => p.get(id).textContent;
   assert.ok(text('goal').includes(W.perform) && !p.get('perform').hidden && !p.get('meter').hidden);

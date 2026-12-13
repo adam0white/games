@@ -42,6 +42,9 @@ function name(action,label){
 // as well as checking the verb shared by all entrances to that action.
 function checkAction(id,label,el) {
   label=label.replace(/#(?:K|M|B|T)\b/g,'#');
+  if(['climb','resultGoal','sale','joined','teachHint','milestones','flourish'].includes(id))
+    return name(id+' '+el.dataset.to+' '+label,label);
+  if(id==='teachNow')return name(id,label.replace(/Let .* learn/,'Let helper learn'));
   if(id==='begin')return name('begin',label);
   if((id==='go'||id==='retry') && label===W.again)return name('tell again',label);
   if(['retry','retake','perform','playNext','moonTale','go','tryPart','nextAction'].includes(id)){
@@ -68,7 +71,7 @@ function checkAction(id,label,el) {
   if(['lightWick','hangCloth','addSeats'].includes(id) && label.includes('next telling pays'))return name('offer '+id,label);
   if(['lightWick','hangCloth','addSeats'].includes(id))return name(el.disabled?'short':label.startsWith('Preview')?'preview':'buy',el.disabled?label.split(' ').at(-1):label.split(' ')[0]);
   if(id==='laterShow')return name('play for more',label.replace(/(applause|bookings?|records?|pupils?)\b/,'reward').replace(/more (echoes|points)$/,'more currency'));
-  if(id.startsWith('max'))return name('buy many',label.replace(/#(?:K|M|B|T)/g,'#'));
+  if(id.startsWith('max'))return name(el.disabled?'need two':'buy many',label.replace(/#(?:K|M|B|T)/g,'#'));
   if(Object.hasOwn(W.rig,id))return name(id,label.split(' Best ')[0].split(' First try')[0].replace(/ #$/,''));
   if(id==='auto')return name('buyer '+label.split(' · ')[0],label.split(' · ')[0]);
   if(['wicks','cloth','seats'].includes(id))return name(id,label.replace(/ #$/,''));

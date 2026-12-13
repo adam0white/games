@@ -1,5 +1,5 @@
 // Browser-only assertion for the coordinator. Invoke in each state via
-// (await import('./layout.js')).inspectLayout(). No mutation or network.
+// (await import('./layout.js')).inspectLayout(). Restores the wallet scroll offset after testing every chip.
 export function inspectLayout() {
   const check = (condition, area) => { if (!condition) throw Error('Layout: ' + area); };
   const faults=sheetFaults();
@@ -59,14 +59,18 @@ export function inspectLayout() {
       }
       entries.push({el,r,control,name});
     };
+    const wallet=get('wallet');
+    if(visible(wallet))add(wallet,wallet.getBoundingClientRect(),true);
     const controls=[...get('theatre').querySelectorAll('button,a,input')].filter(visible);
-    if(closed)check(controls.length<=16,'house controls '+controls.length);
+    const actions=controls.filter(el=>el.getAttribute('role')!=='status');
+    if(closed)check(actions.length<=16,'house controls '+actions.length);
     for(const el of controls){
       const r=el.getBoundingClientRect();
       check(r.width>=43.99 && r.height>=43.99,el.id+' touch');
       check(el.matches('button,[role=button]') && (el.getAttribute('aria-label')||el.innerText.trim()),el.id+' button name');
-      if(cards.some(card=>card.contains(el)))continue;
+      if(cards.some(card=>card.contains(el)) || wallet.contains(el))continue;
       add(el,r,true);
+      if(el.disabled && el.getAttribute('role')==='status')continue;
       check(el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),el.id+' covered');
       boxes[el.id]=[r.x,r.y,r.width,r.height];
     }
@@ -78,6 +82,7 @@ export function inspectLayout() {
       check(parseFloat(getComputedStyle(el).fontSize)>=13,el.id+' type');
       if(cards.some(card=>card.contains(el)))continue;
       n+=(node.data.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)??[]).length;
+      if(wallet.contains(el))continue;
       const range=document.createRange();
       range.selectNodeContents(node);
       for(const r of range.getClientRects())if(r.width>0)add(el,r,false);
@@ -222,9 +227,46 @@ export function firstScreenFaults(bounds,entries){
   if(!entries.length)return ['missing decision'];
   return boxFaults(bounds,entries).map(error=>'first screen '+error);
 }
+// A sticky balance leaves the other five currencies in a horizontal strip.
+// Check each actual touch target, including chips initially outside the clip.
+function walletFaults(wallet){
+  const errors=[], offset=wallet.scrollLeft, bounds=wallet.getBoundingClientRect();
+  if(bounds.left<-.5 || bounds.right>innerWidth+.5 || bounds.top<-.5 || bounds.bottom>innerHeight+.5)
+    errors.push('Wallet outside theatre');
+  if(wallet.scrollWidth>wallet.clientWidth+1 && !['auto','scroll'].includes(getComputedStyle(wallet).overflowX))
+    errors.push('Wallet cannot scroll');
+  try{
+    for(const b of wallet.children){
+      if(!b.getClientRects().length)continue;
+      const name=b.getAttribute('aria-label');
+      wallet.scrollLeft+=b.getBoundingClientRect().right-bounds.right;
+      const r=b.getBoundingClientRect(), left=b===wallet.firstElementChild?bounds.left:wallet.firstElementChild.getBoundingClientRect().right;
+      if(r.left<left-1 || r.right>bounds.right+1 || r.top<bounds.top-1 || r.bottom>bounds.bottom+1 ||
+         r.width<43.99 || r.height<43.99 || b.scrollHeight>b.clientHeight+1 || b.scrollWidth>b.clientWidth+1)
+        errors.push('Wallet clipped '+name);
+      if(!b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))errors.push('Wallet covered '+name);
+    }
+  }finally{wallet.scrollLeft=offset;}
+  return errors;
+}
 export function sheetFaults(){
   const errors=[],visible=e=>e?.getClientRects().length && getComputedStyle(e).visibility!=='hidden';
   const entry=e=>({name:e.id||e.parentElement.id,control:e.matches('button,select'),label:e.matches('select')?e.selectedOptions[0]?.textContent:e.innerText,box:e.getBoundingClientRect()});
+  const modal=document.querySelector('dialog[open]');
+  const prefs=document.getElementById('preferences'), wallet=document.getElementById('wallet');
+  if(!modal && visible(wallet) && document.getElementById('theatre').dataset.house==='stage' &&
+     document.getElementById('paper').hidden)errors.push(...walletFaults(wallet));
+  if(visible(prefs) && innerWidth===414 && innerHeight===725 && prefs.scrollHeight>prefs.clientHeight+1)
+    errors.push('Settings scrolls at 414 × 725');
+  for(const b of document.querySelectorAll('button[data-to]:enabled,#landing button')){
+    if(modal || !visible(b))continue;
+    const r=b.getBoundingClientRect(), hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    if(!b.contains(hit) || getComputedStyle(b).pointerEvents==='none')errors.push(b.id+' unreachable');
+    if(r.height<43.99||r.width<43.99)errors.push(b.id+' small');
+    if(b.scrollHeight>b.clientHeight+1 || b.scrollWidth>b.clientWidth+1)errors.push(b.id+' clipped');
+  }
+  const rate=document.getElementById('flowRate');
+  if(visible(rate) && rate.scrollWidth>rate.parentElement.clientWidth+1)errors.push('Rate outside wallet');
   for(const id of ['line','bankGuide','joined','resultGoal','climb','payout']){
     const el=document.getElementById(id);
     if(!visible(el) || !el.textContent)continue;

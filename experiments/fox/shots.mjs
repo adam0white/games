@@ -1,17 +1,17 @@
-// PLAYWRIGHT=/path/to/package.json node shots.mjs URL OUT_DIR SAVE.json
+// PLAYWRIGHT=/path/to/package.json node shots.mjs URL OUT_DIR [SAVE.json]
 import {createRequire} from 'node:module';
 import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 let [base,out,file]=process.argv.slice(2);
-if(!file||!process.env.PLAYWRIGHT)throw Error('Pass URL, output directory and save. Set PLAYWRIGHT to the module or package path.');
+if(!out||!process.env.PLAYWRIGHT)throw Error('Pass URL, output directory and save. Set PLAYWRIGHT to the module or package path.');
 if(statSync(out,{throwIfNoEntry:false})?.isFile())[out,file]=[file,out];
 const path=resolve(process.env.PLAYWRIGHT);
 const req=createRequire(statSync(path).isDirectory()?join(path,'package.json'):path);
 const {chromium}=req(/\.m?js$/.test(path)?path:'playwright');
 mkdirSync(out,{recursive:true});
-const key='fox:run:v1',save=JSON.parse(readFileSync(file,'utf8'));
+const key='fox:run:v1',save=file?JSON.parse(readFileSync(file,'utf8')):{};
 const supplied=save[key]?Object.fromEntries(Object.entries(save).filter(([k])=>k.startsWith('fox:'))
   .map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])):{[key]:typeof save==='string'?save:JSON.stringify(save)};
 // Play five hands through the real page listeners. Isolate Node's harness globals.
@@ -64,6 +64,7 @@ try{
     if(new URL(response.url()).pathname.endsWith('/fox/audio/applause.mp3'))
       applause.push({status:response.status(),type:response.headers()['content-type']});
   });
+  page.on('pageerror',error=>report.push({name:'page',buttons:[],flags:[String(error)]}));
   await page.route('**/*',r=>new URL(r.request().url()).origin===url.origin&&r.request().method()==='GET'?r.continue():r.abort());
   const visible=sel=>page.locator(sel).first().isVisible();
   const tap=sel=>page.locator(sel).first().tap({timeout:4000});
@@ -101,7 +102,7 @@ try{
         if(!text)flags.push(id+' blank');
         if(e.tagName==='BUTTON'&&(box.width<43.99||box.height<43.99))flags.push(id+' below 44px');
         if(ratio<4.5)flags.push(id+' low contrast');
-        const strip=e.closest('#oldTellings,#pupils'),pane=e.closest('#contents,#preferences,#book,#resultBody,#summaryBody,#shopBody');
+        const strip=e.closest('#oldTellings,#pupils,#wallet'),pane=e.closest('#contents,#preferences,#book,#resultBody,#summaryBody,#shopBody');
         if(!strip && (box.left<-.5||box.right>innerWidth+.5) || !pane && (box.top<-.5||box.bottom>innerHeight+.5))flags.push(id+' outside viewport');
         return {id,text,box,colour,background,ratio,disabled:!!e.disabled,button:e.tagName==='BUTTON'};
       });
@@ -109,7 +110,7 @@ try{
     });
     await page.screenshot({path:join(out,name+'.png')});
     data.sizes={};
-    if(await visible('#rooms:visible,#pocket:visible,#sheet[open],#returnChart[open],#card:visible,#line:visible')){
+    if(await visible('#landing:visible,#rooms:visible,#pocket:visible,#sheet[open],#returnChart[open],#card:visible,#line:visible')){
       for(const [width,height] of [[320,568],[390,844],[414,774],[1222,883],[1280,720],[414,725]]){
         await page.setViewportSize({width,height});
         const errors=await page.evaluate(async()=>{
@@ -148,7 +149,56 @@ try{
   await open(checkpoints.result);await capture('result');
   await press('#lightWick');await capture('result-preview');
   const storage=save=>({[key]:JSON.stringify({...save,at:Date.now()})});
-  for(const [label,data] of [['fresh',checkpoints.fresh],['saved',supplied],['repeat',checkpoints.data],['blocked',checkpoints.blocked]]){
+  const loaded=checkpoints.review['bird-tour-ready'].save;
+  await open(storage(loaded));
+  await page.waitForSelector('#climb:visible');
+  const writes=await page.evaluate(async()=>{
+    const el=document.querySelector('#flowRate'), changes=[];
+    if(!el || !el.closest('#wallet button:first-child'))throw Error('orphan rate');
+    const observer=new MutationObserver(()=>changes.push(performance.now()));
+    observer.observe(el,{childList:true,characterData:true,subtree:true});
+    for(let start=performance.now();performance.now()-start<3300;){
+      await new Promise(requestAnimationFrame);
+      if(document.querySelector('#flowRate')!==el || !el.getClientRects().length)throw Error('flashing rate');
+    }
+    observer.disconnect();return changes;
+  });
+  if(writes.some((t,i)=>i && t-writes[i-1]<980))throw Error('Rapid rate updates '+writes);
+  await press('#climb[data-to="tour"]');
+  if(!await visible('#curtains [data-ticket="tour"][data-focus=yes]'))throw Error('Tour notice failed');
+  await capture('tour-comparison');
+  await open(storage(loaded));
+  await press('#flourish[data-news="trick"]');
+  await page.waitForSelector('#stage[data-scene="play"]');
+  await capture('trick-from-notice');
+  await open(storage(loaded));
+  await press('#spools');await press('#readTale');
+  await capture('book-after');
+  // Reconstruct the former album content with the same unlocked cards.
+  await page.evaluate(async run=>{
+    const {album}=await import('./paper.js'),{remembered}=await import('./unlock.js');
+    album(document.querySelector('#bookPages'),remembered(run),run.library[run.company.jobs[0].take.id]?.path);
+    document.querySelector('#bookPurpose').hidden=document.querySelector('#readNext').hidden=true;
+  },loaded.run);
+  await page.screenshot({path:join(out,'book-before-reconstructed.png')});
+  await open(storage(loaded));await press('#spools');await press('#readTale');
+  for(let i=0;i<22 && !await visible('#bookPages article[data-last=yes]');i++)await press('#readNext');
+  if(!await visible('#bookPages article[data-last=yes]'))throw Error('Story never ends');
+  await capture('book-finished');await press('#readNext');
+  const lines=()=>page.locator('#shopBody [id]:visible,#shopFoot button:visible').evaluateAll(es=>es.map(el=>{
+    const {x,y,height}=el.getBoundingClientRect();return [el.id,x,y,height];
+  }));
+  for(const [item,buy] of [['wicks','lightWick'],['cloth','hangCloth'],['seats','addSeats']]){
+    const funded=structuredClone(loaded);funded.run.company.echoes+=100000;
+    await open(storage(funded));await press('#'+item);await capture(item+'-before');
+    const before=await lines(), old=await page.locator('#playerGain').innerText();
+    await press('#'+buy);await capture(item+'-after');
+    const after=await lines();
+    if(before.length!==after.length || before.some(([id,x,y,h],i)=>id!==after[i][0] ||
+        Math.abs(y-after[i][2])>1 || Math.abs(h-after[i][3])>1))report.at(-1).flags.push('Purchase moved rows '+JSON.stringify({before,after}));
+    if(await page.locator('#playerGain').innerText()===old)report.at(-1).flags.push('Unchanged offer');
+  }
+  for(const [label,data] of [['fresh',checkpoints.fresh],['saved',file?supplied:checkpoints.data],['repeat',checkpoints.data],['blocked',checkpoints.blocked]]){
     await open(data.run?storage(data):data);
     if(!await page.waitForSelector('#places',{state:'visible',timeout:3000}).then(()=>true,()=>false))await press('#exitScene:visible,#homeNow:visible,#go:visible,#skip:visible').catch(async e=>{console.log('STUCK',await page.locator('button:visible').evaluateAll(es=>es.map(b=>b.id+':'+b.innerText.slice(0,30))),(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,200));await page.screenshot({path:join(out,'stuck.png')});throw e;});
     await page.waitForSelector('#places:visible');
@@ -160,10 +210,11 @@ try{
       const prefix=label+'-'+id;
       await press('#'+id);await capture(prefix);
       if(id==='settings'){
+        await press('#advanced');await capture(prefix+'-advanced');
         if(await visible('#audience')){
           await press('#audience');await capture(prefix+'-audience');await press('#back');
         }
-        await press('#history');await capture(prefix+'-book');await press('#closeBook');continue;
+        await press('#history');await capture(prefix+'-book');await press('#back');await press('#back');continue;
       }
       if(id==='curtain'){
         const tickets=await page.locator('[data-ticket]:visible').evaluateAll(es=>es.map(e=>e.dataset.ticket));
@@ -232,8 +283,7 @@ try{
     await capture(name+'-scene');
   }
   const flags=[];
-  if(!applause.length)flags.push('No applause response after touch');
-  if(applause.some(r=>r.status!==200 || !/^audio\/mpeg(?:;|$)/i.test(r.type)))flags.push('Expected audio/mpeg and HTTP 200');
+  if(applause.length)flags.push('Unexpected sound request');
   report.push({name:'applause',buttons:[],flags,applause});
   console.log('applause',applause,...flags);
 }finally{

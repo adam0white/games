@@ -1362,5 +1362,238 @@
       "Right after",
       "With props rebuilt"
     ]
+  },
+  "0.24.0": {
+    "maxLight": [
+      "Buy several Need two levels"
+    ],
+    "maxLight@": [
+      "Light · Buy several Need two levels"
+    ],
+    "maxScreen": [
+      "Buy several Need two levels"
+    ],
+    "maxScreen@": [
+      "Screen · Buy several Need two levels"
+    ],
+    "maxSeats": [
+      "Buy several Need two levels"
+    ],
+    "maxSeats@": [
+      "Seats · Buy several Need two levels"
+    ],
+    "profit": [
+      "Nell hears a fourth knock. Teach her the pause so she can listen.",
+      "Pip holds the thread. The moon follows. Make room for the fox."
+    ],
+    "wallet@": [
+      "Echoes # · +# a second",
+      "Echoes # · +# a second, Applause #",
+      "Echoes # · +# a second, Applause #, Stars #",
+      "Echoes # · +# a second, Applause #, Stars #, Bookings #"
+    ],
+    "currency0@": [
+      "Echoes # · +# a second"
+    ],
+    "currency0": [
+      "# +# a second",
+      "#K +# a second"
+    ],
+    "flowRate": [
+      "+# a second"
+    ],
+    "moonTale@": [
+      "Practice ~# · Short · teach Nell"
+    ],
+    "playNext@": [
+      "Show ~# · Full tale · earn echoes",
+      "Show ~#K · Full tale · earn echoes"
+    ],
+    "flourish": [
+      "Tricks! Short tests earn stars for auto-buying.",
+      "The bird steals a loose thread. Follow it through the washing.",
+      "Rebuild time now appears on tickets!",
+      "Nell can shop for you! Spend stars to start.",
+      "The fox opens her mouth. Catch the moon without cracking it.",
+      "Pay previews unlocked!",
+      "Shows left now visible!",
+      "Tricks! Win stars to automate shopping.",
+      "The bird steals thread. Follow it!",
+      "Tickets show recovery time!",
+      "Nell can shop with stars!",
+      "Jaws open. Catch the moon gently.",
+      "Tricks! Earn stars for auto-buying.",
+      "Unlock Nell’s shopping with stars!",
+      "Stars unlock Nell’s shopping!",
+      "Tricks! Tests earn stars for auto-buying."
+    ],
+    "verse": [
+      "Nell leaves a seat for the bird.",
+      "The moon rolls closer to the warmest lamp.",
+      "Nan’s old script ends halfway down the page.",
+      "A feather slips through the seam.",
+      "Nell saves an empty seat.",
+      "The moon seeks warmth.",
+      "Nan’s script stops here."
+    ],
+    "teachNow": [
+      "Let Nell learn this one (# → #)"
+    ],
+    "retry@": [
+      "Show ~# · Full tale · earn echoes",
+      "Practice ~# · Short · teach Nell",
+      "Repeat the lesson · Learn the moves",
+      "Practice ~# · Short · teach Pip",
+      "Repeat the trick · Win stars",
+      "Show ~#K · Full tale · earn echoes",
+      "Tell it again · Try for more"
+    ],
+    "go@": [
+      "‹ Theatre · Visit the theatre",
+      "Practice ~# · Short · teach Pip",
+      "Show Pip · Teach this telling",
+      "Practice ~# · Short · teach Moss",
+      "Show Nell · Teach this telling"
+    ],
+    "retake@": [
+      "Practice ~# · Short · teach Nell",
+      "Practice ~# · Short · teach Pip"
+    ],
+    "perform@": [
+      "Moon Show ~# · Full tale · earn echoes",
+      "Bird Show ~# · Full tale · earn echoes"
+    ],
+    "span": [
+      "Steady",
+      "Fewer pushes · aim for #",
+      "#K"
+    ],
+    "ticketencore": [
+      "Bow Good time to go · +#% now +# applause",
+      "Bow Dip now · gain after rebuilding · -#% now +# applause"
+    ],
+    "small": [
+      "Good time to go · +#% now",
+      "Dip now · gain after rebuilding · -#% now",
+      "Dip now · gain after rebuilding · -#% now · Best rate now"
+    ],
+    "deal": [
+      "Good time to go · +#% now",
+      "Dip now · gain after rebuilding · -#% now"
+    ],
+    "p": [
+      "The window shakes with applause.",
+      "A bird taps the glass. Let it in.",
+      "The last house sends us a map.",
+      "Follow the bird with the fox.",
+      "Tour brings new towns and listeners.",
+      "School trains helpers for your props."
+    ],
+    "climb": [
+      "Fly through rings · Tour adds towns and listeners · #/#",
+      "#K echoes to Tour · About # more Shows",
+      "Catch the drop · School trains helpers · #/#",
+      "#K echoes to Tour",
+      "#K echoes to Tour · ~# Shows",
+      "Fly once → Tour · #/#",
+      "Catch once → School · #/#",
+      "# echoes → Bow",
+      "# echoes → Bow · ~# Show",
+      "# echoes → Bow · ~# Shows",
+      "# echo → Bow",
+      "# echo → Bow · ~# Show",
+      "# echo → Bow · ~# Shows",
+      "#K echoes → Bow",
+      "#K echoes → Bow · ~# Show",
+      "#K echoes → Bow · ~# Shows"
+    ],
+    "tryPart@": [
+      "Bird lesson · Learn the moves",
+      "Bite lesson · Learn the moves"
+    ],
+    "caption": [
+      "Fewer pushes, cleaner flight · aim for #",
+      "Slide against the moving board."
+    ],
+    "drawing": [
+      "Fewer pushes, cleaner flight · aim for #",
+      "High · Right · Light",
+      "High · Left · Medium",
+      "Slide against the moving board.",
+      "# pushes",
+      "✓ # push",
+      "✓ # pushes",
+      "− # pushes"
+    ],
+    "resultGoal": [
+      "#K echoes to Tour · About # more Shows",
+      "#K echoes to Tour · ~# Shows",
+      "# echoes → Bow",
+      "# echoes → Bow · ~# Show",
+      "# echoes → Bow · ~# Shows",
+      "# echo → Bow",
+      "# echo → Bow · ~# Show",
+      "# echo → Bow · ~# Shows",
+      "#K echoes → Bow",
+      "#K echoes → Bow · ~# Show",
+      "#K echoes → Bow · ~# Shows"
+    ],
+    "moon@": [
+      "Moon under the table · Nell learned this from your first telling."
+    ],
+    "tickettour": [
+      "Tour Dip now · gain after rebuilding · -#% now · Best rate now +# booking"
+    ],
+    "inheritance": [
+      "Your release → drop"
+    ],
+    "wicks": [
+      "Light · #"
+    ],
+    "prop0": [
+      "Light · #"
+    ],
+    "cloth": [
+      "Screen · #"
+    ],
+    "prop1": [
+      "Screen · #"
+    ],
+    "seats": [
+      "Seats · #"
+    ],
+    "prop2": [
+      "Seats · #"
+    ],
+    "wickPrice": [
+      "#",
+      "#K"
+    ],
+    "wickPrice@": [
+      "# echoes",
+      "#K echoes"
+    ],
+    "clothPrice": [
+      "#",
+      "#K"
+    ],
+    "clothPrice@": [
+      "# echoes",
+      "#K echoes"
+    ],
+    "seatPrice": [
+      "#",
+      "#K"
+    ],
+    "seatPrice@": [
+      "# echoes",
+      "#K echoes"
+    ],
+    "place": [
+      "Nan’s moon knocks. Hold it."
+    ],
+    "helperLabel": [
+      "Pip · echoes"
+    ]
   }
 }

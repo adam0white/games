@@ -24,7 +24,7 @@ const load=async data=>{
 function buttons(p){
   const found=new Map();
   readPage(p.get,[],(el,tag,id)=>{
-    if(tag==='button'&&!el.disabled && (!p.get('sheet').open || ['audience','history','restart','closeBook','back','leave'].includes(id) || !id && el.dataset.coin==null))
+    if(tag==='button'&&!el.disabled && (!p.get('sheet').open || ['advanced','readNext','audience','history','restart','closeBook','back','leave'].includes(id) || !id && el.dataset.coin==null))
       found.set(id || el.dataset.ticket || (el.dataset.coin!=null?'coin'+el.dataset.coin:el.dataset.index?'pupil'+el.dataset.index:'button'+found.size),el);
   });
   return found;
@@ -76,7 +76,7 @@ async function listeners(){
     fresh.press('nell');fresh.press('dismiss');fresh.frame();
     assert.ok(!fresh.get('troupe').hidden);
     const paths=['','troupe','nell','spools','nell pupil1','troupe moon','troupe bird','wicks','cloth','seats',
-      'settings','settings history','settings audience','curtain',
+      'settings','settings advanced','settings advanced history','settings advanced audience','curtain',
       ...['encore','tour','school','open'].map(k=>'curtain '+k)];
     for(const [name,data] of [['fresh',fresh.store],['migrated',migrated]]){
       let count=0;
@@ -463,7 +463,8 @@ async function receipts(){
     tap(i?'go':'retry');
   }
   const practice=play(),best=parseInt(get('verdict').textContent,10);
-  assert.match(get('kind').textContent,/^Pip · Level 0 → [1-9]/);
+  assert.equal(p.state().run.company.jobs[1].student,undefined);
+  assert.equal(get('go').textContent,W.teachHelper('Pip'));
   assert.match(get('receipt').textContent,/^Nell earned /);
   assert.ok(practice.liveEchoes>=practice.waiting*(.5+best/100));
   tap('go');

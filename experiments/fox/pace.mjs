@@ -213,6 +213,17 @@ if(fast && !Object.keys(flags).length){
     const current=summary.find(row=>row[0]===id).slice(6);
     old.forEach((n,i)=>assert.ok(Math.abs(current[i]/n-1)<=.05,id+' moved over 5%: '+current));
   }
+  const played={
+    stock:[7,16,22.5,333.5,12],active:[7,16,22.5,354,12],teacher:[7,17.5,30,354,12],
+    buyer:[7,16,22.5,353,12],early:[7,16,22.5,379,13],late:[8.5,20,30,348.5,12],
+    grinder:[7,19.5,23.5,398.5,14],newcomer:[7,16,22.5,371.5,13],
+    strong:[5.5,12.5,25,335.5,12],expert:[6.5,15.5,22.5,289.5,10],clumsy:[7.5,16.5,27.5,419,14]
+  };
+  console.table(Object.entries(played).map(([id,old])=>{
+    const now=summary.find(row=>row[0]===id).slice(6);
+    old.forEach((n,i)=>assert.ok(Math.abs(now[i]/n-1)<=.05,id+' moved over 5% from 0.23.0'));
+    return {id,'0.23.0':old.join(' / '),'0.24.0':now.join(' / ')};
+  }));
   const steady=[];
   for(const [score,noShop,shop] of [[45,120,270],[65,184,428],[90,230,535]]){
     const q=score/100, state={...create(173),kitchen:true};

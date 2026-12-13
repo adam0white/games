@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.23.0';
+export const VERSION = '0.24.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -115,26 +115,66 @@ export const hardPay = 1.35;
 export const mastered = s => s.jobs[0].takes.some(t => t.parts.length === 3 && moonScore(t.parts) >= 90);
 // Until a performer takes the part, bare take quotes are estimates only.
 export function earningFactor(j) {
-  if (!j.student) return takeFactor(j.job, j.take);
+  if (!j.student) return j.pending ? 1 : takeFactor(j.job, j.take);
   // The helper retains everything learned. A weaker chosen script limits
   // what that skill can earn until the player switches back.
   const skill = credited(j.student);
-  const chosen = j.take ? scriptQuality(j.job,j.take) : j.student.best;
+  const chosen = j.student.sections ? j.student.best : j.take ? scriptQuality(j.job,j.take) : j.student.best;
   const q = j.student.best ? skill * Math.min(1,chosen/j.student.best) : skill;
   return styleFactor(j.student)*(2 ** q + (j.job === 1 ? .14 * (Math.max(0, q - .6) / .3) ** 2 : 0));
 }
 export const scriptQuality = (job,t) => job===1 && t.parts.length===3 ? moonScore(t.parts)/100 : t.quality;
 // A new personal best teaches the helper only when it is handed over.
 // The old telling must not lose income as a result of a better audition.
-function assignedStudent(j,take) {
-  const skill=scriptQuality(j.job,take);
-  if(!j.student || skill<=j.student.best)return j.student;
+// Choosing the script and practising it are separate actions. In particular,
+// changing the example at the idle ceiling grants no free lesson.
+function assignedStudent(j,take,sections) {
+  if(!j.student)return;
   const pupil=structuredClone(j.student);
-  const chosen=examples(j).filter(t=>t.id===take.id || t.quality<=j.student.best);
-  chosen.sort((a,b)=>Number(a.id===take.id)-Number(b.id===take.id));
-  learn(pupil,chosen,0,true);
+  const best=sections?.score ?? scriptQuality(j.job,take);
+  const previous=pupil.best;
+  if(sections)pupil.sections=sections;
+  if(best<=previous)return pupil;
+  const credit=credited(pupil);
+  learn(pupil,[{...take,quality:best}]);
+  pupil.start=pupil.quality;
+  // A pupil already above the idle ceiling must still have room to learn.
+  pupil.practiceTo=sections ? best : Math.max(.70*best,pupil.quality+.70*(best-previous));
+  pupil.target=pupil.practiceTo;
   pupil.examples=j.attempts;
+  if(pupil.flourishes?.length)pupil.creditStart=credit;
   return pupil;
+}
+export function learningStage(s) {
+  if(!s.tours || !(s.choices>=3))return 1;
+  return s.job>=8 ? 3 : 2;
+}
+// Score the combined performance by exactly the same rule as a single one.
+// Tie-break in favour of the earlier telling, including after a reload.
+export function bestSections(j) {
+  const parts=[], ids=[];
+  for(const t of j.takes){
+    if(t.miss || t.parts.length!==j.take.parts.length)continue;
+    t.parts.forEach((v,i)=>{
+      if(parts[i]===undefined || v>parts[i]){parts[i]=v;ids[i]=t.id;}
+    });
+  }
+  if(!parts.length)return;
+  return {parts,ids,score:scriptQuality(j.job,{parts,quality:takeQuality(parts)})};
+}
+export function adoptBest(s) {
+  const stage=learningStage(s);
+  if(stage===1)return;
+  for(const j of s.jobs){
+    if(j.pending && j.take && !j.student)enrol(j,false,true);
+    if(!j.student || !j.take)continue;
+    const pick=j.takes.reduce((a,b)=>!b.miss && (!a || scriptQuality(j.job,b)>scriptQuality(j.job,a))?b:a,undefined);
+    if(!pick)continue;
+    const sections=stage===3 ? bestSections(j) : undefined;
+    if(j.take.id===pick.id && (!sections || sections.score===j.student.sections?.score))continue;
+    j.student=assignedStudent(j,pick,sections);
+    j.take=pick;
+  }
 }
 export function tellingRate(s,job,take) {
   const j=s.jobs[job-1];
@@ -143,8 +183,12 @@ export function tellingRate(s,job,take) {
 export function examples(j) {
   return j.takes.map(t=>j.job===1 && t.parts.length===3 ? {...t,quality:moonScore(t.parts)/100} : t);
 }
-export function enrol(j, returning = false) {
-  const h = j.student = learn({ efficiency: jobs[j.job - 1].efficiency, phrase: 0 }, examples(j));
+export function enrol(j, returning = false, chosenOnly=false) {
+  delete j.pending;
+  const h = j.student = learn({ efficiency: jobs[j.job - 1].efficiency, phrase: 0 }, chosenOnly ? examples(j).filter(t=>t.id===j.take.id) : examples(j));
+  // Nell heard five kitchen runs. Later arrivals hear just the chosen one.
+  if (chosenOnly && j.job>1) h.quality=.25*h.best;
+  h.start=h.quality;
   if (returning) learn(h, [], 118);
   return h;
 }
@@ -705,21 +749,28 @@ function record(s, a) {
   const j = s.jobs[job - 1];
   const low = Math.min(...parts);
   const taught = !s.completed && job === 1 && a.taught === true;
-  const quality = low || taught ? takeQuality(parts) : 0;
+  const quality = low || taught || a.archive && j.take ? takeQuality(parts) : 0;
   const take = { id: ++j.attempts, parts: [...parts], style: [...style], quality };
   j.last = take;
-  if (!quality && !taught) return true; // A valid scored miss. Never replace a take or start the next job.
+  if(a.archive && j.take){
+    take.source=a.archive;
+    if(a.miss)take.miss=true;
+  }
+  if (!quality && !taught && !take.source) return true; // A valid scored miss. Never replace a take or start the next job.
   j.takes.push(take);
   j.best = Math.max(quality, j.best);
   if (!j.take) {
     j.take = take;
+    // The first recording unlocks the part. Only an actual handoff adds
+    // a helper's contribution, even if the player leaves the result card.
+    if(a.pending && job>1 && learningStage(s)===1)j.pending=true;
     s.completed = job;
     s.focus = job;
     s.reveals.push(job);
     audience(s);
   }
   // Keep the original, best, in-use and newest takes even after many retries.
-  if (j.takes.length > 8) {
+  if (!a.archive && j.takes.length > 8) {
     const best = j.takes.find((t) => t.quality === j.best);
     const highest = job === 1 ? j.takes.reduce((a, b) => takeFactor(1, b) > takeFactor(1, a) ? b : a) : best;
     j.takes.splice(
@@ -807,7 +858,11 @@ export function act(s, a) {
     case 'assign': {
       const take = j && j.takes.find((t) => t.id === a.id);
       if (!take) return false;
-      if(a.teach && j.student)j.student=assignedStudent(j,take);
+      if(a.teach && learningStage(s)>1)return false;
+      if(a.teach && j.student){
+        j.student=assignedStudent(j,take);
+        if(j.take.id!==take.id)s.choices=(s.choices??0)+1;
+      }
       j.take = take;
       return true;
     }
@@ -1039,7 +1094,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0','0.20.0','0.21.0','0.22.0',VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0',VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -1072,7 +1127,7 @@ export function restore(raw, seed = 1) {
       r.live >= BEAT ||
       r.idle >= BEAT ||
       !unit(j.best) ||
-      j.takes.length > 8 ||
+      (j.takes.length > 8 && !j.takes.some(t=>t?.source)) ||
       Boolean(j.take) !== i < raw.completed ||
       (j.take && !j.takes.some((t) => t?.id === j.take.id))
     )
@@ -1083,6 +1138,7 @@ export function restore(raw, seed = 1) {
     if (j.takes.includes(null)) return fresh;
   }
   const state = structuredClone(raw);
+  if(!Number.isSafeInteger(state.choices??0) || state.choices<0)return fresh;
   if (raw.lastUnit!==undefined && (!Number.isFinite(raw.lastUnit) || raw.lastUnit<=0))return fresh;
   if ([raw.tales,raw.liveShows].some(n=>n!==undefined && (!Number.isInteger(n)||n<0||n>10)))return fresh;
   if(raw.listeners!==undefined && (!Number.isInteger(raw.listeners)||raw.listeners<2||raw.listeners>12) ||
@@ -1119,7 +1175,7 @@ export function restore(raw, seed = 1) {
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   for (const j of state.jobs) {
     if (!j.take) continue;
-    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0',VERSION].includes(raw.version)) enrol(j, true);
+    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0',VERSION].includes(raw.version)) enrol(j, true);
     const h = j.student;
     const kept=h?.flourishes;
     if (kept!==undefined && (!Array.isArray(kept) || kept.length>3 || !kept.every(soundFlourish) ||
@@ -1128,24 +1184,26 @@ export function restore(raw, seed = 1) {
         !Array.isArray(h.stretch.hand) || h.stretch.hand.length>240 ||
         !h.stretch.hand.every(x=>Number.isFinite(x) && Math.abs(x)<=5))) return fresh;
     if (h && (!unit(h.quality) || !unit(h.best) || !unit(h.target) || h.target > h.best ||
-      h.quality > h.target || h.efficiency !== jobs[j.job-1].efficiency ||
+      h.quality > h.target || (h.practiceTo!=null && (!unit(h.practiceTo) || h.practiceTo>h.best)) ||
+      (h.sections && (!Array.isArray(h.sections.ids) || !unit(h.sections.score) ||
+        h.sections.ids.some(id=>!j.takes.some(t=>t.id===id)))) || h.efficiency !== jobs[j.job-1].efficiency ||
       !Number.isInteger(h.phrase) || !h.style || !h.habits ||
       ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
   }
-  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0',VERSION].includes(raw.version)) {
+  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0',VERSION].includes(raw.version)) {
     const h = j.student;
     h.best = Math.max(...examples(j).map(t=>t.quality));
     learn(h,[],0);
   }
   // Keep Answer open if the player already reached it under the old rules.
-  if (!['0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0',VERSION].includes(raw.version) && raw.job>=7 && raw.completed>=6) state.invited=true;
+  if (!['0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0',VERSION].includes(raw.version) && raw.job>=7 && raw.completed>=6) state.invited=true;
   state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
     const open = key.startsWith('open');
     if (!rule || !order(state, { target: open ? 'open' : key, job: +key.slice(4), ...rule })) return fresh;
   }
   // A licence survives migration. Permission to use it does not.
-  if (!['0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0',VERSION].includes(raw.version)) {
+  if (!['0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0',VERSION].includes(raw.version)) {
     state.orders = {};
     for (const item of items) if (state.auto[item]) state.paused[item] = true;
   }
