@@ -1,7 +1,7 @@
 // Compare the player's first press with the exact same scene left alone.
 // A ticking clock or an example animation by itself must not pass.
 import assert from 'node:assert/strict';
-import {classicPage as page,through,trace} from './harness.mjs';
+import {page,through,trace} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
 import {list} from './test-roster.mjs';
 
@@ -15,38 +15,30 @@ for(const [name,{part,save,ticket}] of Object.entries(cases)){
   const p=await page(414,725,JSON.stringify({...save,at:Date.now()}));
   if(name==='watchman')assert.ok(p.get('returnChart').open);
   if(p.get('returnChart').open)p.press('closeChart');
-  through(p);p.frames(24);
+  through(p);p.frames(24);through(p);
   const main=p.get('playNext');
   assert.ok(!main.hidden && !p.get('climb').hidden && p.get('climb').textContent,name);
-  assert.ok(+main.dataset.part<save.run.company.completed,name+' names an unplayed part');
+  assert.ok(+main.dataset.job<=save.run.company.completed || main.disabled,name+' names an unplayed part');
   assert.ok(!p.get('curtain').hidden,name);
-  if(ticket){
+  if(ticket==='open')assert.ok(!p.get('openingRow').hidden && !p.get('open').disabled);
+  else if(ticket){
     p.click(ticket);through(p);
     assert.equal(p.get(ticket).dataset.ready,'yes',name);
     assert.ok(!p.get('ticket').hidden && !p.get(ticket==='tour'?'loft':'reset').disabled,name);
     p.press('close');
   }else{
     p.press('curtain');through(p);
-    assert.ok(!p.get('curtains').hidden,name);
-    p.press('dismiss');
+    assert.ok(!p.get('ladder').hidden,name);
+    p.press('close');
   }
   through(p);
-  if(!p.get('dismiss').hidden)p.press('dismiss');
-  if(save.run.company.completed<part){
-    assert.ok(!p.get('moonTale').hidden && !p.get('tryPart').hidden,name);
-    assert.equal(p.get('stage').dataset.tutor,'tryPart',name+' points to new part');
-    p.press('tryPart');
-  }else{
-    assert.equal(+main.dataset.part,save.run.job-1,name);
-    assert.match(main.textContent,/^Show the \w+ · about /);
-    assert.match(p.get('moonTale').textContent,/^Practice up to /);
-    if(part===1)p.press('playNext');
-    else {
-      p.press('troupe');p.press(list[part-1]);p.press('troupe');
-      assert.match(p.get('perform').textContent,/^Show the \w+ · about /);
-      assert.match(p.get('retake').textContent,/^Practice up to /);
-      p.press('perform');
-    }
+  p.click(list[part-1]);
+  if(save.run.company.completed>=part){
+    assert.equal(+main.dataset.job,part,name);
+    assert.equal(main.textContent,'SHOW');
+    assert.match(main.dataset.detail,/^pays about /);
+    assert.equal(p.get('moonTale').textContent,'Practice');
+    p.press('playNext');
   }
   through(p);p.frames(30);through(p);
   assert.equal(p.get('stage').dataset.scene,'play',name);

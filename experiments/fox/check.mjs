@@ -8,6 +8,7 @@ import { relative, run, playLengths } from './bots.mjs';
 
 execFileSync(process.execPath, ['--experimental-vm-modules',fileURLToPath(new URL('./modules-check.mjs', import.meta.url))], { stdio: 'inherit' });
 execFileSync(process.execPath,[fileURLToPath(new URL('./pace.mjs',import.meta.url)),'--check'],{stdio:'inherit'});
+execFileSync(process.execPath,[fileURLToPath(new URL('./performance-check.mjs',import.meta.url))],{stdio:'inherit'});
 let passed = 0;
 function test(name, fn) {
   fn();
@@ -175,7 +176,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.27.0');
+    assert.equal(bulk.version, '0.29.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -657,34 +658,29 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.equal(corrupted.state().scene.t, 0);
   console.log('PASS pointer capture, cancellation, look fallback, restart, reload and recovery');
 }
-execFileSync(process.execPath,[fileURLToPath(new URL('./sheets-check.mjs',import.meta.url))],{stdio:'inherit'});
-execFileSync(process.execPath,[fileURLToPath(new URL('./legibility-check.mjs',import.meta.url))],{stdio:'inherit'});
 await (await import('./house-budget.mjs')).houseBudget(run);
-await import('./glossary-check.mjs');
 await (await import('./teaching-check.mjs')).sceneTest();
 await import('./skill-check.mjs');
-await import('./opening-check.mjs');
-await import('./revision-check.mjs');
 await import('./touch-check.mjs');
 await import('./response-check.mjs');
 await import('./navigation-check.mjs');
+await import('./glossary-check.mjs');
+await import('./owner-check.mjs');
+// Each run mutates its own browser globals, including its input clock.
+for(const name of ['sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
+  execFileSync(process.execPath,[fileURLToPath(new URL('./'+name+'-check.mjs',import.meta.url))],{stdio:'inherit'});
+}
 await (await import('./newcomer.mjs')).tapBudget();
-await import('./audit-check.mjs');
-await import('./unlock-check.mjs');
-await import('./round-check.mjs');
 await import('./timing-check.mjs');
 await import('./cue-check.mjs');
 await import('./shop-check.mjs');
-await import('./polish-check.mjs');
 await (await import('./screenshot-loop.mjs')).screenshotLoop();
 await import('./host-check.mjs');
 await import('./light-check.mjs');
-await import('./thread-check.mjs');
 await import('./sound-check.mjs');
 await import('./career-check.mjs');
 await import('./comfort-check.mjs');
 execFileSync(process.execPath, [fileURLToPath(new URL('./frame-check.mjs', import.meta.url))], { stdio: 'inherit' });
-await import('./owner-check.mjs');
 playLengths();
 await (await import('./verdict-check.mjs')).verdictCheck();
 const {trainingCheck}=await import('./guided-hand.mjs');

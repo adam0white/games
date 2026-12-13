@@ -9,15 +9,15 @@ import { excerpt } from './thread.js';
 import * as cast from './cast/index.js';
 
 const targets = {
-  result:'verdict', offer:'go', counter:'wallet', thread:'threadButton', production:'perform',
-  retake:'retake', flow:'wallet', hard:'challenge', wick:'wicks', cloth:'cloth', seats:'seats',
-  forecast:'encore', encore:'quote', factor:'nell', reels:'spools', compare:'spools',
-  waiting:'receipt', trick:'trick', stars:'factor', buyer:'auto', auto:'auto', tourChoice:'tour',
-  tour:'decide', orders:'encore', order:'story', class:'school', specialty:'quote',
-  open:'open', opening:'story', ending:'kind',
+  result:'verdict', offer:'go', counter:'wallet', thread:'threadButton', production:'playNext',
+  retake:'moonTale', flow:'wallet', hard:'settings', wick:'wicks', cloth:'cloth', seats:'seats',
+  forecast:'encore', encore:'curtain', factor:'liveHelper', reels:'kept', compare:'kept',
+  waiting:'income', trick:'stars', stars:'wallet', buyer:'auto', auto:'auto', tourChoice:'tour',
+  tour:'curtain', orders:'encore', order:'climb', class:'school', specialty:'curtain',
+  open:'open', opening:'climb', ending:'kind',
 };
-const hud = ['moveCue','homeNow','listener','endCopy','title','progress','thread','card','house','cues','echo','wallet','joined','discovery','exitScene','bank','tip','inheritance',
-  'finger','caption','settings','payoff','countIn','change','flourish','banner','setBar','skip','stretch','duo'];
+const hud = ['playStatus','moveCue','homeNow','pauseTake','undoBuy','endCopy','title','progress','thread','card','house','cues','echo','wallet','discovery','exitScene','bank','tip','inheritance',
+  'finger','caption','settings','payoff','countIn','flourish','banner','setBar','skip','travel','duo'];
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 export function paperStage(get,options) {
   const paper=get('paper'), button=get('spot'), stage=get('stage'), hand=get('guideHand');

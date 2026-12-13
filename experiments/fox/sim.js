@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.27.0';
+export const VERSION = '0.29.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -134,6 +134,7 @@ function assignedStudent(j,take,sections) {
   const best=sections?.score ?? scriptQuality(j.job,take);
   const previous=pupil.best;
   if(sections)pupil.sections=sections;
+  else delete pupil.sections;
   if(best<=previous)return pupil;
   const credit=credited(pupil);
   learn(pupil,[{...take,quality:best}]);
@@ -164,14 +165,14 @@ export function bestSections(j) {
 }
 export function adoptBest(s) {
   const stage=learningStage(s);
-  if(stage===1)return;
+  if(stage===1 || s.pickBest===false)return;
   for(const j of s.jobs){
     if(j.pending && j.take && !j.student)enrol(j,false,true);
     if(!j.student || !j.take)continue;
     const pick=j.takes.reduce((a,b)=>!b.miss && (!a || scriptQuality(j.job,b)>scriptQuality(j.job,a))?b:a,undefined);
     if(!pick)continue;
-    const sections=stage===3 ? bestSections(j) : undefined;
-    if(j.take.id===pick.id && (!sections || sections.score===j.student.sections?.score))continue;
+    const sections=stage===3 && s.mix!==false ? bestSections(j) : undefined;
+    if(j.take.id===pick.id && sections?.score===j.student.sections?.score)continue;
     j.student=assignedStudent(j,pick,sections);
     j.take=pick;
   }
@@ -482,6 +483,7 @@ function forecast(s, target, speed, job) {
   return {
     ready: eligible,
     canReset: eligible && now.gain > 0,
+    requirement:threshold(target,b,Math.max(1,n),s),
     now,
     next,
     peak,
@@ -629,7 +631,7 @@ function order(s, a) {
   return true;
 }
 
-function settle(s, target, c, speed, job, onReset) {
+function settle(s, target, c, speed, job, onReset, defer) {
   const open = target === 'open',
     rule = s.orders[open ? 'open' + job : target];
   const gross = open ? c.points : c.gross;
@@ -641,31 +643,35 @@ function settle(s, target, c, speed, job, onReset) {
   if (rule.when === 'gain' && gain < rule.value) return false;
   if (rule.when === 'fall' && rpm > budget(c.peak * rule.value)) return false;
   if (rule.when === 'peak' && forecast(s, target, speed, job).peak.gain > gain) return false;
+  if (defer?.(target,job)) return true;
+  return applyOrder(s,target,job,onReset);
+}
+
+// The trigger was observed on the beat. Recheck eligibility after higher
+// priority orders, which may already have spent this balance.
+export function applyOrder(s,target,job,onReset) {
+  if(!s.orders[target==='open'?'open'+job:target] || !ready(s,target,job))return false;
   const from=onReset && rate(s), prior=onReset && structuredClone(s);
   const changed=reset(s, target, job);
   if (changed) onReset?.(s,target,from,job,prior);
   return changed;
 }
 
-function closeBeat(s, onPurchase, onReset) {
+function closeBeat(s, onPurchase, onReset, defer, canBuy) {
   audience(s);
   if (s.apprentices) {
     for (const j of s.jobs) {
       if (!j.take) break;
       const r = j.rehearsal;
-      settle(s, 'open', r, measured(r.helper), j.job,onReset);
+      settle(s, 'open', r, measured(r.helper), j.job,onReset,defer);
     }
   }
   const speed = rate(s);
-  if (
-    settle(s, 'school', s.school, speed, undefined,onReset) ||
-    settle(s, 'tour', s.tour, speed, undefined,onReset) ||
-    settle(s, 'encore', s.encore, speed, undefined,onReset)
-  )
-    return;
+  const priority=s.bowFirst?['encore','tour','school']:['school','tour','encore'];
+  for(const target of priority)if(settle(s,target,s[target],speed,undefined,onReset,defer))return;
   for (const item of items) {
     const wallet=s.echoes;
-    if (s.auto[item] && !s.paused[item] && buy(s,item,'max')) onPurchase?.(item,s.gear[item],wallet-s.echoes,s);
+    if (s.auto[item] && !s.paused[item] && (!canBuy || canBuy(item)) && buy(s,item,'max')) onPurchase?.(item,s.gear[item],wallet-s.echoes,s);
   }
 }
 
@@ -677,7 +683,7 @@ function receive(s, income, live = false) {
   if (s.rebuild && budget(s.encore.gross)>=s.rebuild.target) delete s.rebuild;
 }
 
-function advance(s, seconds, onPurchase, onReset) {
+function advance(s, seconds, onPurchase, onReset, defer, canBuy) {
   if (!validSeconds(seconds) || !s.completed || (s.kitchen && !s.jobs[0].student)) return s;
   const learners = s.jobs.filter(j => j.student && j.student.target - j.student.quality > 1e-8);
   while (seconds > 0) {
@@ -713,7 +719,7 @@ function advance(s, seconds, onPurchase, onReset) {
     if (closes) {
       if (seconds < 1e-8) seconds = 0;
       s.pulse = 0;
-      closeBeat(s, onPurchase,onReset);
+      closeBeat(s, onPurchase,onReset,defer, canBuy);
     }
   }
   return s;
@@ -726,9 +732,9 @@ export function awayLimit(s) {
   const lights=s.watchLights??0;
   return 60*[30,60,120,180,240,360,480,600,720,960,1440][lights];
 }
-export function offline(s, seconds, onPurchase, onReset) {
+export function offline(s, seconds, onPurchase, onReset, defer, canBuy) {
   if (!validSeconds(seconds)) return s;
-  return advance(s, Math.min(seconds, awayLimit(s)), onPurchase, onReset);
+  return advance(s, Math.min(seconds, awayLimit(s)), onPurchase, onReset, defer, canBuy);
 }
 
 function scored({ parts, style }) {
@@ -825,6 +831,20 @@ export function liveUnit(s,mode='production') {
 // contributes at most one more second of income per scored second.
 // Use actual idle earnings where the host has them. A simulation or a
 // button estimate with no elapsed interval uses the current rate.
+// Only these inputs can change the value of the same performance.
+// The company itself keeps earning and learning during the take.
+export function terms(s,job,mode){
+  return {gear:{...s.gear},level:s.jobs[job-1].rehearsal.level,
+    rate:mode==='production'?liveUnit(s):mode==='trick'?liveUnit(s,'trick'):rate(s)};
+}
+export function atStart(s,job,t){
+  if(!t || !items.every(k=>Number.isSafeInteger(t.gear?.[k]) && t.gear[k]>=0 && t.gear[k]<=100) ||
+     !Number.isInteger(t.level) || t.level<0 || t.level>milestones.length ||
+     !Number.isFinite(t.rate) || t.rate<0 || t.rate>Number.MAX_SAFE_INTEGER)return s;
+  const jobs=s.jobs.slice(),j=jobs[job-1];
+  jobs[job-1]={...j,rehearsal:{...j.rehearsal,level:t.level}};
+  return {...s,gear:t.gear,jobs};
+}
 export function practiceQuote(s,seconds,quality,idle=rate(s)*seconds) {
   const base=tellingQuote(s,{lesson:true,quality});
   const floor=base.skill ? Math.ceil(idle*(.5+base.score/100)) : 0;
@@ -833,7 +853,7 @@ export function practiceQuote(s,seconds,quality,idle=rate(s)*seconds) {
 export function pay(s, mode, seconds, value, openingRate = 0, cheers = false) {
   if (!(value > 0) || !validSeconds(seconds)) return 0;
   if(mode==='take')return practiceQuote(s,seconds,value).bonus;
-  const speed = mode==='production' && openingRate>0 ? openingRate : liveUnit(s,mode);
+  const speed = openingRate>0 ? openingRate : liveUnit(s,mode);
   const price = Math.min(...items.map((key) => priceOf(s,key)));
   if (mode !== 'production') return speed * seconds * (2 + 2 * value);
   const multiple = 4.45 + 2.65 * share(value, 30) + (s.kitchen ? 0 : share(price, speed * 300));
@@ -883,14 +903,14 @@ export function act(s, a) {
         return false;
       if (a.mode==='take') {
         if(a.idle!==undefined && (!Number.isFinite(a.idle) || a.idle<0))return false;
-        receive(s,practiceQuote(s,a.seconds,a.quality,a.idle).bonus,true);
+        receive(s,practiceQuote(atStart(s,job,a.terms),a.seconds,a.quality,a.idle).bonus,true);
         return true;
       }
       if (a.mode==='trick' && (s.kitchen || s.bands[job-1]===3) && !s.jobs[job-1].medalDue) return true;
       if (a.mode==='trick') delete j.medalDue;
       receive(
         s,
-        pay(s, a.mode, Math.min(a.seconds,24), a.quality), true
+        pay(s, a.mode, Math.min(a.seconds,24), a.quality, atStart(s,job,a.terms)===s?0:a.terms.rate), true
       );
       return true;
     }
@@ -913,7 +933,7 @@ export function act(s, a) {
         return false;
       const r = j.rehearsal;
       if (a.hard && (job !== 1 || !mastered(s))) return false;
-      const { points, bonus } = productionQuote(s, job, a.creditedSeconds ?? a.seconds,
+      const { points, bonus } = productionQuote(atStart(s,job,a.terms), job, a.creditedSeconds ?? a.seconds,
         a.banked, a.streak, a.openingRate, a.hard);
       receive(s, bonus, true);
       if(s.listeners && s.listeners<12 && bonus){
@@ -968,7 +988,7 @@ export function act(s, a) {
     }
     case 'trick': {
       if (
-        (s.solo ? !s.encores : s.completed < 2) ||
+        !s.encores ||
         !isJob(trick) ||
         trick > s.completed ||
         !Number.isInteger(band) ||
@@ -983,7 +1003,20 @@ export function act(s, a) {
       if(s.kitchen || band===3) s.jobs[trick-1].medalDue=true;
       return true;
     }
+    case 'props':
+      if(!s.encores || items.every(k=>s.auto[k]))return false;
+      if(!items.some(k=>s.auto[k])){
+        if(s.stars<licenses.wicks)return false;
+        s.stars-=licenses.wicks;
+      }
+      for(const k of items){s.auto[k]=true;s.paused[k]=false;}
+      return true;
     case 'license':
+      if(item==='school' && s.schools>=3 && !s.auto.school && s.stars>=licenses.tour){
+        s.stars-=licenses.tour;
+        s.auto.school=true;
+        return true;
+      }
       return spend(s, item);
     case 'buyer':
       if (!items.includes(item) || !s.auto[item] || typeof a.enabled !== 'boolean') return false;
@@ -1039,7 +1072,7 @@ export function view(s) {
     copy: s.completed > 0,
     counter: s.lifetime > 0,
     forecast: budget(s.lifetime) >= (firstSeason(s)?2800:limits[0]) * 0.75,
-    tricks: s.solo ? s.encores > 0 : s.completed >= 2,
+    tricks: s.encores > 0,
     orders: s.tours > 0,
     rehearsals: s.schools > 0,
     ending: s.completed >= 7,
@@ -1098,7 +1131,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0',VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0',VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -1142,6 +1175,7 @@ export function restore(raw, seed = 1) {
     if (j.takes.includes(null)) return fresh;
   }
   const state = structuredClone(raw);
+  for(const key of ['pickBest','mix','bowFirst'])if(typeof state[key]!=='boolean')delete state[key];
   if(!Number.isSafeInteger(state.choices??0) || state.choices<0)return fresh;
   if (raw.lastUnit!==undefined && (!Number.isFinite(raw.lastUnit) || raw.lastUnit<=0))return fresh;
   if ([raw.tales,raw.liveShows].some(n=>n!==undefined && (!Number.isInteger(n)||n<0||n>10)))return fresh;
@@ -1179,7 +1213,7 @@ export function restore(raw, seed = 1) {
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   for (const j of state.jobs) {
     if (!j.take) continue;
-    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0',VERSION].includes(raw.version)) enrol(j, true);
+    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0',VERSION].includes(raw.version)) enrol(j, true);
     const h = j.student;
     const kept=h?.flourishes;
     if (kept!==undefined && (!Array.isArray(kept) || kept.length>3 || !kept.every(soundFlourish) ||
@@ -1194,20 +1228,20 @@ export function restore(raw, seed = 1) {
       !Number.isInteger(h.phrase) || !h.style || !h.habits ||
       ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
   }
-  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0',VERSION].includes(raw.version)) {
+  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0',VERSION].includes(raw.version)) {
     const h = j.student;
     h.best = Math.max(...examples(j).map(t=>t.quality));
     learn(h,[],0);
   }
   // Keep Answer open if the player already reached it under the old rules.
-  if (!['0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0',VERSION].includes(raw.version) && raw.job>=7 && raw.completed>=6) state.invited=true;
+  if (!['0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0',VERSION].includes(raw.version) && raw.job>=7 && raw.completed>=6) state.invited=true;
   state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
     const open = key.startsWith('open');
     if (!rule || !order(state, { target: open ? 'open' : key, job: +key.slice(4), ...rule })) return fresh;
   }
   // A licence survives migration. Permission to use it does not.
-  if (!['0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0',VERSION].includes(raw.version)) {
+  if (!['0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0',VERSION].includes(raw.version)) {
     state.orders = {};
     for (const item of items) if (state.auto[item]) state.paused[item] = true;
   }

@@ -343,7 +343,32 @@ export function playLengths(){
   console.table(rows);
   return rows;
 }
+export function hands(){
+  const rows=[];
+  for(const [,job] of roster){
+    const row={part:job.meta.id};
+    for(const hand of ['careful','still','repeat','primary']){
+      const failures=[];
+      for(const mode of ['learn','take','production','trick']){
+        const sim=job.create({mode,seed:12,set:job.sets(12,1),inherit:{},pace:'standard'});
+        for(let i=0;i<19000 && !sim.done();i++)sim.step(job.bots[hand](sim));
+        const r=sim.result();
+        const won=mode==='trick'?!!r.band:!!r.passed;
+        if(hand==='careful'?!won || !sim.done():won || r.take?.passed || mode==='production' && r.banked)
+          failures.push(mode);
+      }
+      row[hand]=failures.length?'FAIL '+failures.join(','):'PASS';
+    }
+    rows.push(row);
+  }
+  console.table(rows);
+  assert.equal(rows.length,9);
+  assert.ok(rows.every(({part,...hands})=>Object.values(hands).every(x=>x==='PASS')));
+}
+
 async function report() {
+  hands();
+  if(process.argv.includes('--hands'))return;
   playLengths();
   let errors = 0;
   function row(ok, name, result) {

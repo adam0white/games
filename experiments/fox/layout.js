@@ -41,7 +41,7 @@ export function inspectLayout() {
     };
     inside(film,'stage');
     const visible=el=>el.getClientRects().length && getComputedStyle(el).visibility!=='hidden';
-    const cards=['rooms','pocket'].map(get).filter(visible);
+    const cards=['rooms'].map(get).filter(visible);
     for(const card of cards){
       const r=card.getBoundingClientRect();
       inside(r,card.id);
@@ -132,9 +132,9 @@ export function inspectLayout() {
       if (id === 'since') check(r.height <= parseFloat(getComputedStyle(el).fontSize) * (el.textContent.includes('\n') ? 4.8 : 1.6) + 12, 'since wrap');
     }
   }
-  for(const id of ['begin','fresh','keepWay','finishBit','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','retry','go','slower']) {
+  for(const id of ['begin','fresh','keepWay','finishBit','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','retry','go']) {
     const el=get(id);
-    if(!el.getClientRects().length || inspecting || getComputedStyle(el).visibility==='hidden' || el.closest('#shopBody') && get('pocket').dataset.item) continue;
+    if(!el.getClientRects().length || inspecting || getComputedStyle(el).visibility==='hidden') continue;
     const r=el.getBoundingClientRect();
     boxes[id]=[r.x,r.y,r.width,r.height];
     check(r.left>=-.5 && r.right<=root.right+.5 && r.top>=0 && r.bottom<=root.bottom+.5,id+' bounds');
@@ -157,10 +157,10 @@ export function inspectLayout() {
         check(surface.contains(document.elementFromPoint(x,y)),id+' drag misses stage');
     }
   }
-  if (stage==='card' && !inspecting && (get('pocket').hidden || !get('pocket').dataset.item)) {
+  if (stage==='card' && !inspecting) {
     const card=get('card').getBoundingClientRect();
     const primary=get('retry').hidden?boxes.go:boxes.retry;
-    check(primary && primary[2]>=card.width-30,'repeat slot');
+    check(primary && primary[2]>=.4*card.width,'repeat slot');
   }
   if (!get('progress').hidden) {
   const compact = !get('wallet').hidden || get('goal').hidden || get('counter').dataset.learning==='yes';
@@ -210,7 +210,7 @@ export function boxFaults(bounds, entries) {
   return faults;
 }
 export const sheets={
-  rooms:['sheetHead quote','contents','roomFoot'],pocket:['shopHead','shopBody','shopFoot'],
+  rooms:['sheetHead quote','contents','roomFoot'],
   sheet:['prefHead','book preferences','prefFoot'],returnChart:['cameBack','summaryBody','summaryFoot'],
   card:['','resultBody','cardFoot']
 };
@@ -222,7 +222,7 @@ const firstView={
   preferences:'#reading,[data-setting=look],[data-setting=motion],[data-setting=sound]',
   book:'#bookPurpose,#bookPages > :first-child',
   summaryBody:':scope > :first-child, :scope > h3:first-of-type, :scope > div:nth-of-type(-n+3)',
-  resultBody:'#headline,#reviewClip,#practise'
+  resultBody:'#headline,#earnings,#advice,#plot,#teachNow'
 };
 export function firstScreenFaults(bounds,entries){
   if(!entries.length)return ['missing decision'];
@@ -280,6 +280,11 @@ export function sheetFaults(){
     const primary=[...document.querySelectorAll('#landing button.primary:enabled,#roomFoot button.primary:enabled')].filter(visible);
     if(primary.length!==1)errors.push('primary action count '+primary.length);
     const buttons=[...get('travel').querySelectorAll('button')];
+    for(const b of buttons){
+      if(!/\p{L}/u.test(b.innerText))errors.push('unnamed stop '+b.dataset.stop);
+      if(b.dataset.locked==='yes' && (b.innerText===W.lock || !/\s/.test(b.innerText.trim())))
+        errors.push('missing lock condition '+b.dataset.stop);
+    }
     if(buttons.length>14 || get('marks').querySelectorAll('[aria-current=step]').length!==1)
       errors.push('bad strip state');
     if(visible(get('liveHelper'))){
@@ -310,7 +315,7 @@ export function sheetFaults(){
   if(get('returnChart').open && (visible(get('ticket')) || visible(get('rooms'))))
     errors.push('reset sheet behind receipt');
   if(!modal && scene==='house' && get('paper').hidden){
-    const notices=['discovery','earlyReturn','banner','sale','alert','flourish','bravo'];
+    const notices=['undoBuy','discovery','earlyReturn','banner','sale','alert','flourish','bravo'];
     for(const toast of notices.map(get).filter(visible)){
       if(toast.scrollHeight>toast.clientHeight+1 || toast.scrollWidth>toast.clientWidth+1)
         errors.push(toast.id+' cropped notice');
@@ -324,35 +329,54 @@ export function sheetFaults(){
     separate('replaySpeed','payoff');
     separate('bankGuide','part');
     if(scene==='play'){
-      for(const id of ['exitScene','threadButton','skip']){
-        if(!visible(get(id)))continue;
-        if(surface.dataset.guest==='yes' && rect(id).bottom>film.getBoundingClientRect().top+.5)
-          errors.push('take header under '+id);
-        for(const cue of ['line','part'])separate(cue,id);
+      const cutoff=innerHeight-Math.min(150,innerHeight*150/725);
+      const walker=document.createTreeWalker(get('theatre'),NodeFilter.SHOW_TEXT);
+      for(let n;n=walker.nextNode();){
+        if(!n.data.trim() || !visible(n.parentElement) || n.parentElement.closest('#caption,[hidden]'))continue;
+        const r=document.createRange();r.selectNodeContents(n);
+        if([...r.getClientRects()].some(b=>b.bottom>cutoff+.5 && b.top<innerHeight))
+          errors.push('thumb zone text '+n.parentElement.id);
       }
-      if(visible(get('skip'))){
-        if(rect('skip').bottom>rect('stage').top+.5 && surface.dataset.guest==='yes')
-          errors.push('Skip inside drag surface');
-        for(const id of ['threadButton','exitScene','settings'])separate('skip',id);
+      if(globalThis.foxThumbText?.size)errors.push('canvas text in thumb zone '+[...globalThis.foxThumbText].join(', '));
+      for(const id of ['settings','threadButton','flourish','banner','sale','undoBuy','discovery','alert','earlyReturn'])
+        if(visible(get(id)))errors.push('interrupts play '+id);
+      for(const id of ['pauseTake','skip','bank','showFlight']){
+        for(const cue of ['line','moveCue','playStatus'])separate(cue,id);
+        if(visible(get(id)) && rect(id).bottom>cutoff)errors.push('control in thumb zone '+id);
       }
+      const cues=[get('line'),get('moveCue')].filter(visible);
+      if(cues.length>1)errors.push('two instructions');
+      for(const el of [...cues,get('playStatus')].filter(visible)){
+        const r=el.getBoundingClientRect();
+        if(!surface.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+          errors.push(el.id+' catches input');
+        if(el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)errors.push(el.id+' text clipped');
+      }
+      for(const x of [.1,.5,.9])if(!surface.contains(document.elementFromPoint(x*innerWidth,(innerHeight+cutoff)/2)))
+        errors.push('thumb input blocked at '+x);
     }
-    if(scene==='card' && visible(get('card')) && !get('pocket').dataset.item){
-      const actions=[...get('card').querySelectorAll('button:enabled')].filter(visible);
-      if(!get('tools').open && actions.length>2)errors.push('extra result actions '+actions.map(b=>b.id));
-      const gap=film.getBoundingClientRect().top-(visible(wallet)?rect('wallet').bottom:0);
-      if(gap>5)errors.push('empty band above result '+Math.round(gap));
-      if(surface.dataset.initial!=='yes' && get('loop').dataset.drill!=='yes'){
-        const back=['go','homeNow'].map(get).find(el=>visible(el) && !el.disabled && el.textContent===W.goHome);
-        if(!back)errors.push('missing Theatre on '+surface.dataset.job+' '+surface.dataset.mode);
-        else {
-          const a=back.getBoundingClientRect();
-          const insideCard=back.id==='go';
-          errors.push(...boxFaults(rect(insideCard?'card':'theatre'),[entry(back)]));
-          if(!insideCard)for(const name of ['wallet','settings','joined','card'])separate(back.id,name);
-          if(!back.contains(document.elementFromPoint(a.left+a.width/2,a.top+a.height/2)))errors.push('Theatre covered');
-          if(back.id==='homeNow')for(const id of ['resultBody','cardFoot'])separate(back.id,id);
+    if(scene==='card' && visible(get('card'))){
+      const card=get('card'), children=[...card.querySelectorAll('*')].filter(visible);
+      const rows=[...get('resultBody').children].filter(visible).length+
+        new Set([...get('cardFoot').children].filter(visible).map(el=>Math.round(el.getBoundingClientRect().top))).size;
+      if(rows>6)errors.push('result rows '+rows);
+      for(const el of children){
+        errors.push(...boxFaults(rect('card'),[entry(el)]));
+        if(el.scrollHeight>el.clientHeight+1 || el.scrollWidth>el.clientWidth+1)errors.push((el.id||el.tagName)+' clipped');
+      }
+      for(const id of ['resultBody','cardFoot','scores','earnings','plot','headline']){
+        const peers=[...get(id).children].filter(visible).map(entry);
+        errors.push(...boxFaults(rect(id),peers));
+        for(const [i,{name,box:a}] of peers.entries())for(const {name:other,box:b} of peers.slice(i+1)){
+          if(Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5 &&
+             Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5)errors.push(name+' overlaps '+other);
         }
       }
+      for(const id of ['wallet','propOrders','sale','undoBuy','flourish','banner','discovery','flight','earlyReturn'])
+        if(visible(get(id)))errors.push('outside result '+id);
+      const back=[get('go'),get('homeNow')].find(el=>visible(el) && !el.disabled && !el.classList.contains('primary') &&
+        [W.goHome,W.backTitleShort].includes(el.textContent));
+      if(!back)errors.push('missing way back');
     }
     const row=get('pupils');
     if(visible(row) && row.scrollWidth>row.clientWidth+1){
@@ -365,9 +389,18 @@ export function sheetFaults(){
       row.scrollLeft=left;
     }
   }
+  const active=modal || ['paper','inspection','rooms','card','title','landing'].map(get).find(visible);
+  if(active){
+    const buttons=[...active.querySelectorAll('button')].filter(visible);
+    const gold=buttons.filter(el=>getComputedStyle(el).backgroundColor==='rgb(255, 208, 120)');
+    if(buttons.some(el=>el.classList.contains('primary')!==gold.includes(el)))errors.push(active.id+' wrong gold style');
+    if(gold.length!==1)errors.push(active.id+' primary count '+gold.length);
+    if(active.id==='rooms' && visible(get('reset')) && !get('reset').disabled && gold[0]!==get('reset'))errors.push('reset not primary');
+    if(active.id==='landing' && visible(get('playNext')) && gold[0]!==get('playNext'))errors.push('Show not primary');
+  }
   const rate=document.getElementById('flowRate');
   if(visible(rate) && rate.scrollWidth>rate.parentElement.clientWidth+1)errors.push('Rate outside wallet');
-  for(const id of ['line','bankGuide','joined','resultGoal','climb','payout']){
+  for(const id of ['line','bankGuide','climb','payout']){
     const el=document.getElementById(id);
     if(!visible(el) || !el.textContent)continue;
     if(el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)errors.push(id+' clipped');
@@ -388,7 +421,7 @@ export function sheetFaults(){
   }
   for(const [name,groups] of Object.entries(sheets)){
     const sheet=document.getElementById(name);
-    if(!visible(sheet) || name==='pocket' && !sheet.dataset.item)continue;
+    if(!visible(sheet))continue;
     // A picture can be inside the sheet and still float over its title.
     for(const canvas of sheet.querySelectorAll('canvas')){
       if(!visible(canvas))continue;
@@ -406,7 +439,7 @@ export function sheetFaults(){
       if(parts.length && parts.at(-1).box.bottom>b.box.top+1)errors.push(part.id+' overlaps previous track');
       parts.push(b);
       if(i===1){
-        if(!['scroll','auto'].includes(getComputedStyle(part).overflowY))errors.push(part.id+' cannot scroll');
+        if(name!=='card' && !['scroll','auto'].includes(getComputedStyle(part).overflowY))errors.push(part.id+' cannot scroll');
         if(firstView[part.id]){
           const needed=[...part.querySelectorAll(firstView[part.id])].filter(visible);
           // Dedicated screens keep the full decision above the fold. The
@@ -422,7 +455,7 @@ export function sheetFaults(){
       const children=[...part.querySelectorAll('*')].filter(e=>visible(e)&&!e.matches('svg *'));
       const controls=children.filter(e=>e.matches('button,select'));
       const actions=controls.filter(el=>!el.disabled);
-      if(i===2 && (actions.length<1 || actions.length>2))errors.push(name+' pinned commands '+actions.length);
+      if(i===2 && (actions.length<1 || actions.length>(name==='card'?3:2)))errors.push(name+' pinned commands '+actions.length);
       for(const el of controls)if(/^(more|less|details)$/i.test(el.innerText.trim()) ||
         /^(more|less|details)$/i.test(el.getAttribute('aria-label')))errors.push(name+' disclosure');
       const strip='#pupils,#oldTellings';

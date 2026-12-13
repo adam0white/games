@@ -178,11 +178,6 @@ export function environment() {
 }
 
 let serial = 0;
-export function classicPage(w,h,raw,...args){
-  const store=raw instanceof Map?new Map(raw):new Map([['fox:run:v1',raw??'{broken']]);
-  store.set('fox:set:layout','classic');
-  return page(w,h,store,...args);
-}
 export async function page(width, height, raw, search = '', hidden = false, autoSkip = true) {
   const get = environment(),
     stage = get('stage'),
@@ -241,92 +236,86 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       })
     );
   };
-  const prices=['wicks','cloth','seats'];
-  document.elementFromPoint=(x,y)=>{
-    const id=prices.find(k=>{
-      const rect=n=>parseFloat(get(k).style['--floor-'+n]);
-      return !get(k).hidden && x>=rect('x') && x<rect('x')+rect('w') && y>=rect('y') && y<rect('y')+rect('h');
-    });
-    return id && {closest:()=>({id})};
-  };
   function skipScene(){
     if(!autoSkip || !get('scene').open)return;
     frame(0);
-    for(let i=0;i<21 && get('sceneSkip').disabled;i++)frame(6);
+    for(let i=0;i<31 && get('sceneSkip').disabled;i++)frame(6);
     assert.ok(!get('sceneSkip').disabled);
     get('sceneSkip').click();idle();
   }
   const press = (id) => {
     const el = get(id);
-    if(children.get('tools').includes(id))get('tools').open=true;
     assert.ok(!el.hidden && !el.disabled, id);
     el.fire('click');skipScene();
     idle();
     onPress?.(get,[]);
   };
-  // Traverse real controls, including their containing rooms. A bot may
-  // name a destination, but must use the same path as a player.
-  const click = id=>{
+  const parts=['moon','bird','bite','lamp','call','street','answer','towns','night'];
+  function goPage(name){
+    if(get('drawer').open)press('close');
+    for(let i=0;i<4 && get('house').dataset.page!==name;i++)
+      press(get('following').hidden?'previous':'following');
+    assert.equal(get('house').dataset.page,name);
+  }
+  function hold(id,n=37) {
+    const button=get(id);
+    assert.ok(!button.disabled && !button.hidden,id);
+    event('down',width/2,button);
+    frames(n);
+    event('up',width/2,button);
+    skipScene();idle();onPress?.(get,[]);
+  }
+  function click(id){
+    skipScene();
     if(get('returnChart').open && id!=='closeChart')press('closeChart');
-    if(id==='begin' && get('title').hidden)return; // already resumed
-    if(!get('house').hidden && get('paper').hidden && get('inspection').hidden) {
-      const via={backstage:'troupe',company:'nell'};
-      const room=['stretch','keepWay'].includes(id)?'company':
-        ['mapKey','perform','retake','trick','challenge','inspectLight','inspectScreen','inspectSeats',
-         'moon','bird','bite','lamp','call','street','answer','towns','night'].includes(id)?'backstage':null;
-      if(['nell','spools','encore','tour','school','open','troupe'].includes(id)){
-        if(!get('rooms').hidden && !get('cancel').hidden)press('cancel');
-        else if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
-        if(!get('pocket').hidden)press('shutShop');
-      }
-      if(['encore','tour','school','open'].includes(id) && get(id).hidden && !get('curtain').hidden){
-        press('curtain');
-        const row=get('curtains').children.find(el=>el.dataset.ticket===id);
-        assert.ok(row && !get('curtains').hidden,'Curtain row '+id);
-        row.click();skipScene();idle();return;
-      }
-      if(['tour','school','open'].includes(id) && get(id).hidden && !get('travel').hidden){
-        const mark=get('marks').children.find(b=>b.dataset.stop===id);
-        assert.ok(mark,'room '+id);
-        mark.click();skipScene();idle();return;
-      }
-      if(id==='auto' && get('auto').hidden) click('inspectLight');
-      if(room && get(room).hidden) {
-        if(!get('rooms').hidden && !get('cancel').hidden)press('cancel');
-        else if(!get('rooms').hidden && !get('dismiss').hidden)press('dismiss');
-        if(!get('pocket').hidden) press('shutShop');
-        if(!get('landing').hidden){
-          if(!get('tryPart').hidden && id===['moon','bird','bite','lamp','call','street','answer','towns','night'][state().run.company.completed])return press('tryPart');
-          if (get('playNext').dataset.target===id && state().run.job===1) return press('playNext');
-          if (!get('landmark').hidden && get('landmark').dataset.place===id) return press('landmark');
-
+    if(id==='begin' && get('title').hidden)return;
+    if(['reset','loft','square'].includes(id))return hold(id);
+    if(!get('house').hidden && get('paper').hidden){
+      const n=parts.indexOf(id)+1;
+      if(n){
+        goPage(n===1?'stage':'parts');
+        if(n>1){
+          press('partTitle');
+          const choice=get('rigs').children[n-2];
+          assert.ok(!choice.disabled,id);
+          choice.click();idle();
+          if(get('climb').dataset.to==='lesson')press('climb');
         }
-
-        if(via[room]) click(via[room]);
-        assert.ok(!get('rooms').hidden && !get(room).hidden,'access '+id);
+        return;
       }
+      if(['encore','tour','school'].includes(id)){
+        if(!get('drawer').open)press('curtain');
+        if(get('reset').dataset.target!==id)press(id);
+        assert.equal(get('reset').dataset.target,id);
+        return;
+      }
+      if(id==='trick'||id==='propBuyer'){
+        if(!get('drawer').open)press('stars');
+        const row=id==='trick'?get('tricks').children[state().run.job-1]:get('wares').children[0];
+        const b=row.children[1];assert.ok(!b.disabled && b.tag==='button',id);
+        b.click();idle();skipScene();
+        if(id==='propBuyer')press('close');
+        return;
+      }
+      if(id==='open' && get('openingRow').hidden){
+        assert.equal(get('climb').dataset.to,'open');press('climb');
+      }
+      if(['wicks','cloth','seats','auto'].includes(id))goPage('stage');
+      if(id==='retake')return press('moonTale');
+      if(id==='perform')return press('playNext');
     }
     press(id);
-    if(['moon','bird','bite','lamp','call','street','answer','towns','night'].includes(id)
-      && !get('tryPart').hidden && get('rooms').hidden
-      && ['moon','bird','bite','lamp','call','street','answer','towns','night'].indexOf(id)>=state().run.company.completed)press('tryPart');
-  };
-  const place = child=>{
-    if(get('bench').hidden) click('nell');
-    if(get('house').dataset.room==='company')child.click();
-    assert.ok(!get('bench').hidden && !child.hidden);
-    const target=get(prices[+child.dataset.index%3]);
-    const rect=n=>parseFloat(target.style['--floor-'+n]);
-    const x=rect('x')+rect('w')/2,y=rect('y')+rect('h')-22;
-    event('down',width/2,child,height*.8);
-    event('move',x,child,y);
-    event('up',x,child,y);
-  };
+  }
+  function place(i=0){
+    goPage('school');
+    const b=get('pupils').children[i].children[2];
+    assert.ok(!b.disabled);b.click();idle();
+  }
   labels=[];
   idle();
   next(clock);skipScene();
   observer?.(get,labels,store.get(key));
-  return { skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
+  return { goPage,hold,skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
 }
 
 // Locate the cut paper moon by its unblurred sprite bounds. Read the
@@ -351,7 +340,6 @@ export function turn(p) {
   else if (!get('unfold').hidden) get('unfold').click();
   else if (!get('spot').hidden) get('spot').click();
   else if (!get('inspection').hidden) get('resume').click();
-  else if (!get('audition').hidden && !get('house').hidden) get(get('cancel').hidden?'dismiss':'cancel').click();
   else return false;
   p.idle?.();
   return true;
@@ -360,4 +348,17 @@ export function through(p) {
   for(let i=0;p.get('scene').open || !p.get('paper').hidden || p.get('returnChart').open;i++) {
     assert.ok(i<32 && turn(p),'unanswered card');
   }
+}
+
+export function threePips(ops) {
+  const dots=ops.filter(([op,x,y,a,b])=>op==='ellipse' && a===b && a>=4 && a<=12);
+  const inset=dots.filter(([,x,y,a])=>dots.some(([,u,v,b])=>x===u && y===v && b===a+2));
+  assert.equal(inset.length,3,'three rim pips');
+  assert.ok(inset[0][1]<inset[1][1] && inset[1][1]<inset[2][1]);
+  assert.ok(inset[1][2]<inset[0][2] && inset[1][2]<inset[2][2]);
+}
+export function gentler(p){
+  p.click('settings');
+  p.get('choices').children.find(row=>row.dataset.setting==='pace').children.find(c=>c.dataset.value==='gentler').click();
+  p.click('back');
 }

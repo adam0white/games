@@ -165,12 +165,12 @@ export function theatre(get,audio,reduced,done){
     get('sceneName').textContent=title;
     get('sceneLine').textContent=lines[panel];
     get('sceneBar').style.setProperty('--fill',(age/sceneLength*100)+'%');
-    button.disabled=age<120;
+    button.hidden=button.disabled=age<180;
     button.textContent=panel===2?W.continueScene:W.skipScene;
     paintScene(canvas,id,age,reduced());
   }
   function finish(){
-    if(!screen.open || age<120)return;
+    if(!screen.open || age<180)return;
     screen.close();screen.hidden=true;
     done(id,repeat);
   }
@@ -186,7 +186,7 @@ export function theatre(get,audio,reduced,done){
     step(){
       if(++age>=sceneLength)return finish();
       if(age%panelTicks===0)audio.note(age/panelTicks);
-      if(age%4===0 && (!reduced()||age%panelTicks===0||age===120))draw();
+      if(age%4===0 && (!reduced()||age%panelTicks===0||age===180))draw();
     }
   };
 }

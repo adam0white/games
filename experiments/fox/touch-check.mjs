@@ -94,9 +94,9 @@ for(const [w,h] of [[320,568],[414,725]]){
       assert.ok(to.x>from.x && to.y<from.y);
     }
   }
-  p.click('exitScene');assert.ok(!p.get('title').hidden);
+  p.click('pauseTake');p.click('leave');assert.ok(!p.get('title').hidden);
   p.click('begin');p.frames(310);
-  p.click('settings');assert.ok(!p.get('leave').hidden);p.click('back');
+  p.click('pauseTake');assert.ok(!p.get('leave').hidden);p.click('back');
 }
 const moon=roster.get(1),set=tale=>moon.create({mode:'take',seed:12,set:{tale,lead:true}}).view().set;
 for(const i of [1,2,3]){

@@ -4,11 +4,12 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
+import {runSet} from './sets.js';
 import { fingerY } from './hands.js';
 import { radius } from './jobs/moon/theatre.js';
 import { page, trace, turn } from './harness.mjs';
 import { words as W } from './text.js';
-import { act, step, view,liveUnit } from './sim.js';
+import { act, step, view,liveUnit,terms } from './sim.js';
 import * as moon from './jobs/moon/rules.js';
 import { roster, companySize, list } from './test-roster.mjs';
 
@@ -16,18 +17,19 @@ import { roster, companySize, list } from './test-roster.mjs';
 // Compare gross receipts, with no credit for a future improvement in the take.
 export function compare(company, job = moon, n = 1, inherit = {}) {
   const { seed, venue } = company;
-  const sim = job.create({
+  const base = job.create({
     mode: 'production',
     seed,
     set: job.sets(seed, n, venue),
     pace: 'standard',
     inherit,
   });
+  const sim=company.kitchen?runSet(job.meta.number,base):base;
   for (let t = 0; !sim.done() && t < 19000; t++) sim.step(job.bots.careful(sim));
   const { seconds, creditedSeconds, streak, banked, passed } = sim.result();
-  assert.ok(sim.done() && passed && seconds >= (job.meta.number===1?40:120) && seconds <= (job.meta.number===1?90:180));
+  assert.ok(sim.done() && passed && seconds >= (company.kitchen?40:job.meta.number===1?40:120) && seconds <= (company.kitchen?91:job.meta.number===1?90:180));
   const idle = step(structuredClone(company), seconds),
-    live = step(structuredClone(company), seconds);
+    live = step(structuredClone(company), seconds,undefined,undefined,()=>true);
   assert.ok(
     act(live, {
       type: 'production',
@@ -36,7 +38,7 @@ export function compare(company, job = moon, n = 1, inherit = {}) {
       creditedSeconds,
       streak,
       banked,
-      openingRate: liveUnit(company),
+      openingRate: liveUnit(company),terms:terms(company,job.meta.number,'production'),
     })
   );
   return (live.lifetime - idle.lifetime) / (idle.lifetime - company.lifetime);
@@ -93,7 +95,7 @@ export function handFor(save, w, h, event, player) {
 }
 
 export async function play(w, h, verbose) {
-  const { get, click, event, frame, state, store, key, place } = await page(w, h);
+  const { get, click, event, frame, state, store, key, place,skipScene } = await page(w, h);
   const stage = get('stage'),
     seen = [],
     times = {};
@@ -142,14 +144,8 @@ export async function play(w, h, verbose) {
       for (const k of save.run.unlocked) times[k] ??= clock();
       return;
     }
-    if (save.run.screen==='replay' && !save.run.shows && !save.run.company.encores) {
-      assert.ok(get('progress').hidden);
-    } else assert.ok(!get('progress').hidden && get('goal').textContent.startsWith('Next · '));
-    if (!get('card').hidden && ['production', 'take'].includes(save.run.mode)) {
-      assert.equal(get('threadButton').hidden, +stage.dataset.played<2, 'show the thread once two roles connect');
-      assert.equal(get('connection').dataset.report, 'yes');
-      assert.doesNotMatch(get('connection').textContent, /^$|undefined|NaN/);
-    }
+    if(['play','result'].includes(save.run.screen))assert.ok(get('progress').hidden && get('threadButton').hidden);
+    else if(save.run.screen==='house')assert.ok(!get('wallet').hidden && get('climb').dataset.label===W.frame.next);
     if (save.run.company.completed && started == null) started = t - Math.round(save.run.company.work * 60);
     if (save.run.screen === 'result' && save.result.mode === 'production' && lastProduction !== start) {
       lastProduction = start;
@@ -165,99 +161,57 @@ export async function play(w, h, verbose) {
         log(id);
       }
   }
-  const visible = (id) => !get(id).hidden || !get('travel').hidden && get('marks').children.some(b=>b.dataset.stop===id) || !get('curtain').hidden && get('curtains').children.some(el=>el.dataset.ticket===id);
-  const ready = (id) => visible(id) && get(id).dataset.ready === 'yes';
-  const tap = (id) => {
-    log(id, get(id).textContent);
-    click(id);
-    if (['wicks','cloth','seats'].includes(id) && !get('pocket').hidden) click({wicks:'lightWick',cloth:'hangCloth',seats:'addSeats'}[id]);
-    if(visible('shutShop')) click('shutShop');
-  };
-  function manage() {
-    if (integrated && t < curtain) {
-      blocked = true;
-      return;
-    }
-    if (schooled && !opened && !visible('ticket') &&
-        !get('pupils').children.some(c => !c.dataset.placed) && state().run.job !== 1) return tap('moon');
-    for (const name of list.slice(1, 4))
-      if (!mounted.has(name) && ready(name) && (name !== 'lamp' || opened)) {
-        mounted.add(name);
-        tap(name);
-        return;
-      }
-    if (!first && !tricked && visible('trick')) {
-      tap('trick');
-      return;
-    }
-    if (!auto && get('wicks').dataset.automation==='yes') {
-      tap('auto');
-      auto = true;
-      return;
-    }
-    if (visible('ticket')) {
-      if (visible('loft')) {
-        tap('loft');tap('reset');
-        toured = true;
-      } else if (toured && !order && visible('planOrder') && !get('planOrder').disabled) {
-        const n=String(view(state().run.company).forecasts.encore.next.gain);
-        assert.ok(get('threshold').children.some(o=>o.value===n));
-        get('threshold').value=n;
-        tap('planOrder');
-        order = !visible('ticket') && get('story').textContent === W.ordered;
-      } else if (!get('reset').disabled) {
-        const name = get('reset').textContent;
-        if (name===W.bow && first) {
-          assert.match(get('rates').textContent,/^(?:Old rate in (?:about \d+ (?:s|min)|over 60 min)|Your rate rises immediately)$/);
-          assert.match(get('trade').getAttribute('aria-label'),/Now .*Right after/);
-          if(!get('laterShow').hidden)assert.match(get('laterShow').textContent,/^One more show could earn \+\d+ applause$/);
-        }
+  const visible=id=>!get(id).hidden;
+  const ready=id=>['encore','tour','school'].includes(id)?get('curtain').dataset[id]==='yes':
+    list.includes(id)?stage.dataset.met.split(' ').includes(id):visible(id) && get(id).dataset.ready==='yes';
+  const tap=id=>{log(id,get(id)?.textContent);click(id);};
+  function manage(){
+    if(integrated && t<curtain){blocked=true;return;}
+    const {run}=state(),c=run.company;
+    if(visible('ticket')){
+      const target=get('reset').dataset.target;
+      assert.equal(get('terms').children.length,3);
+      assert.equal(get('rates').children.length,3);
+      if(target==='tour'){tap('loft');toured=true;}
+      else {
         tap('reset');
-        if (name === W.bow) {
-          first = false;
-          curtain = t + 142;
-        }
-        if (name === W.confirm.school || state().run.teaching) schooled = true;
-        if (name === W.confirm.open) opened = true;
-      } else tap('close');
-      return;
-    }
-    if (first && ready('encore')) {
-      tap('encore');
-      return;
-    }
-    if (auto && !toured && ready('tour')) {
-      tap('tour');
-      return;
-    }
-    if (toured && !order && get('story').textContent === W.learnOrder) {
-      tap('encore');
-      return;
-    }
-    if (order && !schooled && ready('school')) {
-      tap('school');
-      return;
-    }
-    if (schooled && visible('pupils')) {
-      const child = get('pupils').children.find((el) => el.dataset.placed !== 'yes');
-      if (child) {
-        place(child);
-        return;
+        if(target==='encore'){first=false;curtain=t+142;}
+        if(target==='school')schooled=true;
       }
-      if (!opened && ready('open')) {
-        assert.ok(state().run.company.jobs[state().run.job - 1].rehearsal.points >= 6);
-        tap('open');
-        return;
+      return;
+    }
+    if(first && ready('encore'))return tap('encore');
+    if(!first && !tricked && visible('stars'))return tap('trick');
+    if(!auto && c.stars>=2 && c.bands.some(Boolean)){
+      tap('propBuyer');auto=true;return;
+    }
+    if(schooled && view(c).unplaced){place();return;}
+    if(schooled && !opened && run.page!=='stage')return tap('moon');
+    if(schooled && !opened && get('climb').dataset.to==='open' && !get('open').disabled){
+      assert.ok(c.jobs[0].rehearsal.points>=6);tap('open');opened=true;return;
+    }
+    for(const name of list.slice(1,4)){
+      if(!mounted.has(name) && ready(name) && (name!=='lamp'||opened)){
+        mounted.add(name);tap(name);return;
       }
     }
-    for (const k of ['wicks', 'cloth', 'seats'])
-      if (ready(k)) {
-        tap(k);
-        return;
+    if(auto && !toured && ready('tour'))return tap('tour');
+    if(toured && !order && (c.auto.encore||c.stars>=4)){
+      if(!c.auto.encore){
+        tap('stars');
+        const row=get('wares').children.find(r=>r.children[1].dataset.action==='license-encore');
+        row.children[1].click();tap('close');
       }
+      tap('encore');tap('planOrder');tap('close');
+      order=!!state().run.company.orders.encore;
+      return;
+    }
+    if(toured && !schooled && ready('school'))return tap('school');
+    if(run.page!=='stage')return tap('moon');
+    for(const k of ['wicks','cloth','seats'])if(ready(k))return tap(k);
     // Try once. Repeat for an actual payout, or to open a required
     // trick or order. Do not fill a dead interval with unpaid replays.
-    if (tried && !rewarding && !(!first && !visible('trick')) && !(toured && !order)) {
+    if (tried && !rewarding && !(!first && !visible('stars')) && !(toured && !order)) {
       blocked = true;
       return;
     }
@@ -282,11 +236,12 @@ export async function play(w, h, verbose) {
   frame();
   t=0;
   while (t < 30 * 3600) {
+    if(get('scene').open){skipScene();continue;}
     if(get('returnChart').open){
       log('receipt',get('cameBack').textContent);
       click('closeChart');
     }
-    if (visible('paper') || visible('inspection') || (visible('house') && visible('audition'))) {
+    if (visible('paper') || visible('inspection')) {
       const k=visible('unfold') ? get('unfold').dataset.page : stage.dataset.prompt;
       log('paper',k);
       const span=Math.min(visible('unfold')?65:21,30*3600-t);
@@ -308,7 +263,7 @@ export async function play(w, h, verbose) {
     if (visible('card')) {
       if (count >= 15) {
         const verdict = get('kind').textContent;
-        log(verdict, get('verdict').textContent, get('factor').textContent);
+        log(verdict, get('verdict').textContent, get('payout').textContent);
         if (verdict === W.noBand) {
           tap('retry');
         } else {
@@ -423,14 +378,12 @@ export async function play(w, h, verbose) {
     'auto',
     'tourChoice',
     'tour',
-    'orders',
-    'order',
     'class',
     'school',
     ...(companySize()>=4 ? ['lamp'] : []),
     'opening',
   ];
-  for(const id of list.slice(companySize())) assert.ok(!orderOf.includes(id) && get(id).hidden,id+' absent');
+  for(const id of list.slice(companySize())) assert.ok(!orderOf.includes(id),id+' absent');
   assert.deepEqual(orderOf.filter(k=>must.includes(k)),must);
   assert.equal(state().run.assignments.filter(Boolean).length, 5);
   assert.ok(state().run.company.jobs.some(j => j.rehearsal.record > 0));

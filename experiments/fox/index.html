@@ -11,11 +11,12 @@
   </head>
   <body>
     <main id="theatre">
-      <div id="wallet" hidden></div>
+      <button id="wallet" class="frame" hidden></button>
       <output id="discovery" hidden></output>
       <div id="stage" tabindex="0"></div>
       <canvas id="neighbour" aria-hidden="true" hidden></canvas>
       <button id="showFlight" hidden></button>
+      <button id="pauseTake" hidden></button>
       <button id="exitScene" hidden></button>
       <button id="replaySpeed" hidden></button>
       <div id="handle" hidden></div>
@@ -32,18 +33,18 @@
         <div id="notice"></div>
       </section>
       <output id="earlyReturn" hidden></output>
-      <button id="echo" aria-controls="pocket" hidden></button>
+      <button id="echo" hidden></button>
       <canvas id="flight" aria-hidden="true" hidden></canvas>
       <canvas id="finger" aria-hidden="true" hidden></canvas>
       <div id="caption" role="status" aria-live="polite" aria-atomic="true"></div>
-      <section id="cues" hidden>
+      <section id="cues" aria-hidden="true" hidden>
         <small id="part"></small>
         <h2 id="line"></h2>
       </section>
       <div id="tip" hidden></div>
       <section id="progress" hidden>
         <button id="threadButton" aria-controls="thread"></button>
-        <button id="counter" aria-labelledby="wallet" aria-controls="pocket">
+        <button id="counter" aria-labelledby="wallet">
           <span id="rate"><span id="meter"></span></span>
           <span id="nextProp" hidden></span><span id="goal"></span>
         </button>
@@ -73,7 +74,8 @@
           </div>
         </div>
       </section>
-      <div id="moveCue" hidden></div>
+      <div id="playStatus" hidden><span id="leftCount"></span><span id="earned"></span></div>
+      <div id="moveCue" aria-hidden="true" hidden></div>
       <div id="inheritance" hidden></div>
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
       <div id="bankGuide" hidden></div>
@@ -93,202 +95,81 @@
         <canvas id="traces" width="600" height="148"></canvas>
         <output id="lessonGain"></output><p id="learned"></p><button id="finishBit" class="primary"></button>
       </section>
-      <section id="house" hidden>
-        <nav id="travel" hidden>
-          <div id="marks"></div>
-          <div id="crossing">
-            <button id="previous"></button>
-            <div id="location" aria-live="polite"><strong id="here"></strong><span id="bridge"></span></div>
-            <button id="following"></button>
-          </div>
-        </nav>
-        <div id="ledger" hidden></div><button id="climb" hidden></button>
-        <div id="landing">
-          <div id="liveHelper" hidden></div>
-          <button id="landmark"><canvas id="placeArt"></canvas><span id="badge"></span></button>
-          <div id="places">
-          <button id="troupe" aria-expanded="false"><canvas id="strand"></canvas><canvas id="example" aria-hidden="true" hidden></canvas><span id="companyName"></span></button>
-            <div id="cast">
-              <button id="nell"></button>
-              <button id="spools"><canvas id="rollArt"></canvas><span id="rollName"></span></button>
+      <section id="house" class="frame" hidden>
+        <button id="partTitle" aria-expanded="false" aria-controls="rigs" hidden></button>
+        <div id="rigs" hidden></div>
+        <div id="middle">
+          <div id="landing">
+            <div id="income"></div>
+            <div id="picture">
+              <div id="film"></div>
+              <div id="showTitle"></div>
+              <div id="liveHelper"></div>
             </div>
-            <div id="shelf">
-              <button id="curtain" hidden></button><button id="encore"></button><button id="tour"></button>
-              <button id="school"></button><button id="open"></button>
+            <div id="stock">
+              <div id="propHead"><b id="stockName"></b><button id="auto" role="switch" hidden></button><button id="buyAll" hidden></button></div>
+              <div id="props">
+                <button id="wicks" hidden><b id="prop0"></b><small id="effect0"></small><span id="wickPrice"></span></button>
+                <button id="cloth" hidden><b id="prop1"></b><small id="effect1"></small><span id="clothPrice"></span></button>
+                <button id="seats" hidden><b id="prop2"></b><small id="effect2"></small><span id="seatPrice"></span></button>
+              </div>
             </div>
+            <div id="openingRow" class="row" hidden>
+              <div><strong id="openingName"></strong><small id="sparks"></small></div>
+              <button id="open"></button>
+            </div>
+            <button id="climb"></button>
+            <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
+            <section class="panel" id="kept" hidden><h3 id="keptTitle"></h3><canvas id="comparison" width="720" height="174"></canvas>
+              <div id="legend"></div><div id="oldTellings"></div>
+            </section>
+          <div id="reviewClip" hidden>
+            <section id="loop" hidden>
+              <canvas id="passage"></canvas><strong id="loopTitle"></strong>
+              <button id="stopLoop" hidden></button>
+            </section>
+            <button id="practise" hidden></button>
           </div>
-          <button id="leftWing" hidden></button><button id="rightWing" hidden></button><button id="moonTale" hidden></button><button id="tryPart" hidden></button><button id="playNext" class="primary"></button>
+
+          </div>
+          <section id="schoolPanel" hidden>
+            <header><h2 id="schoolName"></h2><small id="budget"></small></header>
+            <div class="panel"><h3 id="spares"></h3><div id="pupils"></div></div>
+            <div id="people"></div>
+            <div class="panel"><h3 id="watchName"></h3><span id="watchText"></span></div>
+          </section>
+          <section id="managerPanel" hidden>
+            <h2 id="managerName"></h2><div id="rules"></div>
+          </section>
         </div>
-        <div id="props">
-          <button id="wicks"><b id="prop0"></b><span id="wickPrice"></span></button>
-          <button id="cloth"><b id="prop1"></b><span id="clothPrice"></span></button>
-          <button id="seats"><b id="prop2"></b><span id="seatPrice"></span></button>
-        </div>
-        <section id="rooms" hidden>
-          <header id="sheetHead" class="sheetTitle"><canvas id="emblem" aria-hidden="true"></canvas>
-            <strong id="roomName"></strong><span id="roomHelp"></span></header>
-          <h2 id="quote" class="sheetTitle" hidden></h2>
-          <div id="contents">
-          <b class="figure" id="roomPay" hidden></b>
-          <div id="company" hidden>
-            <div id="helperScore" class="scoreBar"></div>
-            <div id="targetScore" class="scoreBar" hidden></div><div id="bestScore" class="scoreBar"></div>
-            <div id="styleChoice" hidden>
-              <b id="styleName"></b>
-              <button id="keepWay"></button>
-            </div>
-          </div>
-          <div id="bench" hidden>
-            <strong id="pupilTitle"></strong>
-            <div id="pupils" hidden></div>
-            <small id="pupilScroll" hidden></small>
-            <div id="pupilName"></div>
-          </div>
-          <div id="rigs">
-            <button id="moon" hidden></button>
-            <button id="bird" hidden></button>
-            <button id="bite" hidden></button>
-            <button id="lamp" hidden></button>
-            <button id="call" hidden></button>
-            <button id="street" hidden></button>
-            <button id="answer" hidden></button>
-            <button id="towns" hidden></button>
-            <button id="night" hidden></button>
-          </div>
-          <button id="readTale" hidden></button>
-          <div id="curtains" hidden></div>
-          <div id="story" role="status" hidden></div>
-          <div id="backstage" hidden>
-            <div id="directory" hidden></div>
-            <div id="partsActions">
-              <button id="trick" hidden></button>
-              <button id="retake" hidden></button>
-              <button id="challenge" hidden></button>
-              <button id="mapKey" hidden></button>
-            </div>
-            <button id="milestones" hidden></button>
-            <div id="inspectProps" hidden><button id="inspectLight"></button><button id="inspectScreen"></button><button id="inspectSeats"></button></div>
-          </div>
-          <div id="audition" hidden>
-            <div id="pair">
-              <article id="usedCard">
-                <strong id="usedName"></strong><b id="usedScore"></b>
-                <canvas id="usedLine" width="300" height="104" aria-hidden="true"></canvas>
-                <span id="usedRate"></span><em id="usedMark"></em>
-              </article>
-              <article id="newCard">
-                <strong id="newName"></strong><b id="newScore"></b>
-                <canvas id="newLine" width="300" height="104" aria-hidden="true"></canvas>
-                <span id="newRate"></span><em id="newMark"></em>
-              </article>
-            </div>
-            <strong id="prior" hidden></strong>
-            <div id="oldTellings" hidden></div>
-          </div>
-          <div id="ticket" hidden>
-            <b id="ticketPay" class="figure"></b>
-            <p id="required" class="figure" hidden></p>
-            <div id="sparks" hidden></div>
-            <p id="deal" hidden></p><canvas id="trade" width="640" height="360" role="img"></canvas>
-            <div id="venues" hidden>
-              <button id="loft"></button><button id="square"></button>
-            </div>
-          </div>
-          <div id="roomExtras" hidden>
-            <p id="rehearsalHelp" hidden></p><p id="rates"></p>
-            <p id="laterShow" hidden></p>
-            <p id="orderHelp" hidden></p>
-            <div id="orders" hidden>
-              <button id="planOrder" role="switch"></button>
-              <select id="threshold"></select>
-            </div>
-          </div>
-          <figure id="still" hidden><canvas id="stillArt" width="960" height="640"></canvas><figcaption id="stillLine"></figcaption></figure>
-          </div>
-          <footer id="roomFoot">
-            <div id="liveAction" hidden><button id="perform" class="primary" hidden></button></div>
-            <button id="stretch" class="primary" hidden></button>
-            <button class="primary" id="assign" hidden></button><button id="cancel" hidden></button>
-            <div id="decide" hidden>
-              <button id="reset" class="primary"></button>
-            </div>
-            <button id="route" class="primary" hidden></button><button id="close" hidden></button><button id="dismiss"></button>
-          </footer>
-        </section>
       </section>
-      <button id="homeNow" hidden></button>
-      <div id="listener" hidden><canvas id="listenerFace" width="80" height="80"></canvas></div><button id="joined" hidden></button>
+      <footer id="travel" class="frame" hidden>
+        <div id="marks"></div>
+        <nav id="bottom">
+          <button id="previous" hidden></button>
+          <button id="curtain" hidden></button>
+          <button id="stars" hidden></button>
+          <button id="library" hidden></button>
+          <button type="button" id="settings" aria-haspopup="dialog"><span id="settingsWord"></span></button>
+          <button id="following" hidden></button>
+        </nav>
+      </footer>
       <section id="card" hidden>
         <div id="resultBody">
-        <small id="kind"></small>
-        <div id="headline">
-          <h2 id="verdict"></h2>
-          <div id="missedKnocks" aria-hidden="true" hidden></div>
-          <b id="high"></b>
-        </div>
-        <div id="reviewClip">
-          <section id="loop" hidden>
-            <canvas id="passage"></canvas><strong id="loopTitle"></strong>
-            <button id="stopLoop" hidden></button>
-          </section>
-
-        </div>
-        <p id="learnLine" hidden></p><p id="verse" hidden></p><p id="lessonNews" hidden></p>
-
-        <p id="factor"></p>
-        <div id="scores"></div>
-        <p id="advice"></p><p id="fault" hidden></p>
-        <div id="payout" hidden></div>
-        <div id="echoLights" aria-hidden="true" hidden></div>
-        <button id="teachHint" hidden></button><p id="receipt" role="status" hidden></p>
-        <output id="change" hidden></output>
-        <button id="resultGoal" hidden></button>
-        <details id="tools"><summary id="toolsTitle"></summary>
-        <button id="teachNow" hidden></button><button id="practise" hidden></button>
-        <button id="nextAction" hidden></button><button id="slower" hidden></button></details>
+          <div id="plot"><canvas id="trace" role="img"></canvas><div id="scores"></div></div>
+          <div id="headline"><strong id="kind"></strong><b id="verdict"></b></div>
+          <div id="earnings"><span id="payout"></span><b id="high"></b><button id="starterProp" hidden></button></div>
+          <p id="advice"></p>
+          <span id="learnLine" hidden></span>
         </div>
         <nav id="cardFoot">
           <button id="retry"></button>
-          <button id="go" class="primary"></button>
+          <button id="go"></button>
+          <button id="homeNow" hidden></button>
         </nav>
       </section>
-      <section id="pocket" hidden>
-        <header id="shopHead" class="sheetTitle" hidden>
-          <canvas id="propArt" aria-hidden="true"></canvas><b id="quoteProp"></b>
-          <button id="shutShop"></button>
-        </header>
-        <div id="shopBody" hidden>
-          <div id="shopRows">
-            <canvas id="playerArt" aria-hidden="true"></canvas>
-            <div><span id="playerLabel"></span><b id="playerGain"></b></div>
-            <canvas id="helperArt" aria-hidden="true"></canvas>
-            <div><span id="helperLabel"></span><b id="helperGain"></b></div>
-          </div>
-          <div id="prices"><b id="shopPrice" class="figure"></b><span id="propPrice"></span></div>
-          <p id="autoCost" hidden></p><button id="auto" role="switch" hidden></button>
-          <output id="shopNote" hidden></output>
-        </div>
-        <footer id="shopFoot" hidden>
-        <button id="lightWick"></button><button id="hangCloth" hidden></button><button id="addSeats" hidden></button>
-        <button id="maxLight" hidden></button><button id="maxScreen" hidden></button><button id="maxSeats" hidden></button>
-        </footer>
-      </section>
+      <button id="undoBuy" hidden></button>
       <button id="sale" hidden></button>
-      <button type="button" id="settings" aria-haspopup="dialog" hidden>
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.65"
-          stroke-linecap="round"
-        >
-          <path d="M3 6H7M11 6H21M3 12H14M18 12H21M3 18H6M10 18H21" />
-          <circle cx="9" cy="6" r="2" />
-          <circle cx="16" cy="12" r="2" />
-          <circle cx="8" cy="18" r="2" />
-        </svg>
-      </button>
       <output id="countIn" hidden></output>
       <aside id="alert" role="status" hidden></aside>
     </main>
@@ -306,20 +187,39 @@
       <button id="skipSpot" hidden></button>
       <canvas id="guideHand" aria-hidden="true" hidden></canvas>
     </div>
+    <dialog id="drawer" class="frame" aria-labelledby="drawerName">
+      <header><h2 id="drawerName"></h2><small id="drawerHint"></small><button id="close"></button></header>
+      <div id="contents">
+        <div id="ladder" hidden>
+          <button class="rung" id="encore" hidden></button>
+          <button class="rung" id="tour" hidden></button>
+          <button class="rung" id="school" hidden></button>
+          <section id="ticket" class="panel" hidden>
+            <div id="deal"></div><strong id="ruling"></strong>
+            <div id="terms"></div><div id="rates"></div>
+            <div id="venues" hidden>
+              <div><b id="loftName"></b><small id="loftEffect"></small><strong id="loftRate"></strong><button data-hold="loft" id="loft"></button></div>
+              <div><b id="squareName"></b><small id="squareEffect"></small><strong id="squareRate"></strong><button data-hold="square" id="square"></button></div>
+            </div>
+            <button data-hold="reset" id="reset" hidden></button>
+            <small id="holdHint"></small><button role="switch" id="planOrder" hidden></button>
+          </section>
+        </div>
+        <section id="starShop" hidden>
+          <h3 id="trickTitle"></h3><div id="tricks"></div>
+          <h3 id="starTitle"></h3><div id="wares"></div>
+        </section>
+        <div id="archive" hidden></div>
+      </div>
+    </dialog>
     <dialog id="scene" aria-labelledby="sceneName" hidden>
       <h2 id="sceneName"></h2><canvas id="sceneArt" width="1200" height="800" aria-hidden="true"></canvas>
-      <div id="sceneLine" aria-live="polite"></div><div id="sceneBar"></div><button id="sceneSkip" disabled></button>
+      <div id="sceneLine" aria-live="polite"></div><div id="sceneBar"></div><button id="sceneSkip" class="primary" disabled></button>
     </dialog>
     <dialog id="sheet" aria-labelledby="options">
       <header class="sheetTitle" id="prefHead"><h2 id="options"></h2></header>
-      <div id="book" hidden>
-        <p id="bookPurpose"></p>
-
-        <div id="bookPages" hidden></div>
-      </div>
       <div id="preferences">
         <button id="leave" hidden></button>
-        <div id="reading"><button type="button" id="history"></button><button id="audience" hidden></button></div>
         <div id="choices"></div>
         <canvas id="bookHand" width="60" height="62" aria-hidden="true" hidden></canvas>
 
@@ -332,12 +232,12 @@
         <button id="advanced" aria-expanded="false"></button>
 
       </div>
-      <footer id="prefFoot"><button id="readNext" class="primary" hidden></button><button id="back"></button><button id="closeBook" hidden></button></footer>
+      <footer id="prefFoot"><button id="back"></button></footer>
     </dialog>
     <dialog id="returnChart" aria-labelledby="cameBack">
       <h2 id="cameBack" class="sheetTitle"></h2>
       <div id="summaryBody"></div>
-      <footer id="summaryFoot"><button id="closeChart"></button></footer>
+      <footer id="summaryFoot"><button id="closeChart" class="primary"></button></footer>
     </dialog>
   </body>
 </html>

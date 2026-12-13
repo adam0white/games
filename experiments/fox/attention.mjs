@@ -13,7 +13,7 @@ for (const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
 const words = text => String(text).match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length ?? 0;
 export function readPage(get,labels,visitor) {
   const parts=[], spoken=[], buttons=[];
-  const extras={teaching:0,trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0,goal:0,join:0,formula:0,story:0,lesson:0};
+  const extras={frame:0,teaching:0,trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0,goal:0,join:0,formula:0,story:0,lesson:0};
   let trade=0;
   function read(el,tag,id,formula=false) {
     if (el.hidden) return;
@@ -27,18 +27,20 @@ export function readPage(get,labels,visitor) {
     if (text || tag==='button') {
       const label=text || el.dataset.caption || '';
       parts.push(label);
+      if(el.getAttribute?.('role')==='meter')extras.graph+=words(label);
       if(id==='verdict' && label.includes(' of 100')) extras.reason+=2;
       if(id==='advice' && label.includes('/60'))extras.reason+=2;
       if(['retry','go'].includes(id) && W.acts.slice(0,2).includes(label))extras.graph+=2;
       if(['learnLine','toolsTitle','moveCue'].includes(id)) extras.teaching+=words(label);
       else if(formula)extras.formula+=words(label);
       else if(id==='advice' && label===W.rhythmTip)extras.lesson+=words(label);
-      else if(id==='exitScene') extras.navigation+=words(label);
+      else if(['curtain','stars','library','previous','following'].includes(id)||get('marks').children.includes(el))extras.frame+=words(label);
+      else if(['pauseTake','homeNow','settingsWord'].includes(id)) extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(id==='verse')extras.story+=words(label);
       else if(['teachNow','lessonNews'].includes(id))extras.lesson+=words(label);
       else if(get('wallet').children.some(b=>b===el||b.children.includes(el))) {extras.trade+=words(label);trade++;}
-      else if(['threadButton','saved','counter','meter','nextProp','echo','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
+      else if(['threadButton','saved','counter','meter','nextProp','echo','starterProp','lightWick','hangCloth','addSeats','maxLight','maxScreen','maxSeats','sale'].includes(id)) {
         extras.trade+=words(label); trade++;
       } else if(id==='resultGoal')extras.goal+=words(label);
       else if(id==='joined')extras.join+=words(label);
@@ -54,6 +56,7 @@ export function readPage(get,labels,visitor) {
     if(parents.includes('tools') && !get('tools').open && id!=='toolsTitle')continue;
     if(get('scene').open && id!=='scene' && !parents.includes('scene'))continue;
     if ((id==='returnChart'||parents.includes('returnChart'))&&!get('returnChart').open) continue;
+    if((id==='drawer'||parents.includes('drawer'))!==!!get('drawer').open)continue;
     if ((id==='sheet'||parents.includes('sheet'))&&!get('sheet').open) continue;
     if (!parents.some(p=>get(p).hidden)) read(get(id),name,id);
   }
@@ -68,7 +71,7 @@ export function readPage(get,labels,visitor) {
   const row=labels.findIndex((l,i)=>l==='1' && labels[i+1]==='2' && labels[i+2]==='3');
   if(row<0)parts.push(...labels);
   else parts.push(...labels.slice(0,row),'1 2 3',...labels.slice(row+3));
-  extras.graph+=labels.filter(l=>W.axes.includes(l)||W.graphKeys.includes(l)||l===W.knockLabel||/^\d+ listeners?$/.test(l)).reduce((n,l)=>n+words(l),0);
+  extras.graph+=labels.filter(l=>[W.ringTrace,W.handTrace].includes(l)||W.axes.includes(l)||W.graphKeys.includes(l)||l===W.knockLabel||/^\d+ listeners?$/.test(l)).reduce((n,l)=>n+words(l),0);
   extras.beat=labels.filter(l=>/^[123]$/.test(l)).length;
   const total=parts.reduce((sum,x)=>sum+words(x),0);
   return {n:parts.length,words:total,parts,buttons,spoken,extras,

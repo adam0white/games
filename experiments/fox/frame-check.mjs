@@ -50,7 +50,7 @@ function fixture(house) {
   step(s, 65);
   act(s, { type: 'reveal', job: 1 });
   Object.assign(run, { company: s, roles: {}, copied: [1], assignments: [], unlocked: ['knock','copy','counter'] });
-  if (house) { run.played = 2; run.unlocked.push('bird','thread'); run.screen = 'house'; raw.scene = null; }
+  if (house) { step(s,86400);assert.ok(act(s,{type:'encore'}));run.played = 2; run.unlocked.push('bird','thread'); run.screen = 'house'; raw.scene = null; }
   raw.at = Date.now();
   return JSON.stringify(raw);
 }
@@ -76,7 +76,7 @@ for (const house of [false, true]) {
   }
   window.fire('resize');
   p.frame();
-  assert.equal(p.get('stage').children[0].dataset.look, 'c');
+  assert.equal(p.get(house?'film':'stage').children[0].dataset.look, 'c');
   const { scene: checkpoint } = p.state();
   const sim = house ? null : moon.create({ ...checkpoint, checkpoint });
   let held = false, anchor = 0;
@@ -139,14 +139,17 @@ for (const house of [false, true]) {
   if (house) {
     assert.equal(counts.get('fox:film'), 3600);
     assert.ok(!counts.has('fox:thumbs'),'no hidden thumbnail animation');
-    p.click('mapKey');
-    p.frame(); // Seed the clock after opening the inspector.
+    assert.ok(uploads-prior<=3601,'no duplicate film uploads');
+    p.goPage('parts');p.press('partTitle');
+    assert.equal(p.get('rigs').children.length,8);p.frame();
     counts.clear();
+    const menuUploads=uploads;
     p.frames(3600);
-    assert.equal(counts.get('fox:thumbs'), 600);
+    assert.ok(uploads-menuUploads<=3600);
+    assert.ok(!counts.has('fox:thumbs'),'the menu uses static portraits');
   } else assert.ok(!counts.has('fox:thumbs'));
   assert.equal(marks.size, 0);
-  longest = Math.max(longest, maxWrites, maxBytes > 1024 ? maxBytes : 0, created, house && uploads - prior > 3601 ? uploads - prior : 0);
+  longest = Math.max(longest, maxWrites, maxBytes > 1024 ? maxBytes : 0, created);
 }
 assert.equal(longest, 0, 'no frame writes, JSON >1 KiB, canvas, map or geometry creation, or duplicate film uploads');
 console.log('PASS two minutes of Look C page frames');

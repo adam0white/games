@@ -5,8 +5,8 @@ export const aids = {
   pay: h=>h.receipts>=3,
   pace: h=>h.shows>=2,
   recovery: h=>h.manual.encore>=1 && h.shows>=2,
-  buyer: h=>h.buys>=3 && h.company.bands.some(Boolean),
-  trick: h=>h.company.solo?h.company.encores>0:h.company.completed>=2,
+  buyer: h=>h.company.encores>0 && h.company.bands.some(Boolean),
+  trick: h=>h.company.encores>0,
   watch: h=>h.company.tours>=1,
   verdict: h=>h.receipts>=1,
   teacher: h=>h.rounds>=5,
@@ -46,14 +46,14 @@ export const improved=(old,next)=>!old || !!next &&
 export const destinations={
   bowReady:'encore',tourReady:'tour',schoolReady:'school',openReady:'open',
   forecast:'encore',tourChoice:'tour',class:'school',open:'open',encore:'encore',
-  wick:'wicks',cloth:'cloth',seats:'seats',buyer:'wicks',auto:'wicks',
-  trick:'trick',stars:'trick',needStars:'trick',tricks:'trick',hard:'parts',
+  wick:'wicks',cloth:'cloth',seats:'seats',buyer:'buyer',auto:'auto',
+  trick:'trick',stars:'trick',needStars:'trick',tricks:'trick',hard:'show',
   copy:'helper',factor:'helper',pupils:'helper',reels:'tellings',compare:'tellings',
   retake:'practice',retryOffer:'practice',production:'show',invitations:'show',orders:'encore',
   moreSkill:'helper',newJob:'part',passRod:'teach',beatScore:'practice',lesson:'part',
-  pay:'parts',pace:'parts',recovery:'encore',best:'helper',sections:'helper',
+  pay:'income',pace:'show',recovery:'encore',best:'manager',sections:'manager',
   repeatencore:'encore',repeattour:'tour',repeatschool:'school',repeatopen:'open',
-  bird:'part',teacher:'teach',watch:'helper',timing:'show',verdict:'encore',thread:'parts',shopHelp:'wicks',moon:'practice',counter:'wicks'
+  bird:'part',teacher:'teach',watch:'watch',timing:'show',verdict:'encore',thread:'income',shopHelp:'wicks',moon:'practice',counter:'wicks'
 };
 export const pairs=[
   ['moonTale','playNext','tryPart'],['retake','perform','trick'],['retry','go'],

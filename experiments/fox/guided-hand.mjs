@@ -1,3 +1,4 @@
+import {gentler} from './harness.mjs';
 import assert from 'node:assert/strict';
 import {page, trace, moonX, through} from './harness.mjs';
 import {radius} from './jobs/moon/theatre.js';
@@ -82,18 +83,18 @@ export async function trainingCheck() {
     q.event('down',207);q.frames(i===2?1210:950);q.event('up',207);q.frames(86);through(q);
     assert.equal(q.get('kind').textContent,W.miss('early',2,0));
     assert.ok(!q.get('settings').hidden);
-    if (i===2) {assert.ok(q.get('slower').hidden); q.click('go');q.frame();
+    if (i===2) {q.click('go');q.frame();
       assert.equal(q.get('stage').dataset.marks,'2');}
   }
-  q.click('slower');
-  assert.ok(!q.get('card').hidden && q.get('slower').hidden);
+  gentler(q);
+  assert.ok(!q.get('card').hidden);
   q.click('go');
   assert.equal(q.state().scene.pace,'gentler');
-  q.click('settings');
+  q.click('pauseTake');
   q.get('choices').children.find(row=>row.dataset.setting==='pace').children[2].click();
   q.click('back');
   assert.equal(q.store.get('fox:set:pace'),'standard');
   q.event('down',207); q.frames(140); q.event('up',207); q.frames(165);
-  assert.ok(!q.get('card').hidden && q.get('slower').hidden);
+  assert.ok(!q.get('card').hidden);
   console.log('PASS missed telling, trace on reload, release on knock two and reversible one-time offer');
 }

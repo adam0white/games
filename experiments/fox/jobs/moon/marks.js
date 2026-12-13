@@ -138,29 +138,17 @@ export function knuckles(c) {
   star(c, 15, 109, 20, ivory);
 }
 
-// One stamp on the frame. The numeral persists for the whole beat,
-// including the interval between repeated cues on the first telling.
-// Three brass door knockers keep the count even with the sound muted.
-export function knockers(c,g,p,w,h,r,reduced) {
+// Three insets on the rim stay lit through the release, even in silence.
+export function knockers(c,g,p,w,h,r,reduced){
   const t=g.phase==='drop'?g.current.path.length-1+g.t:g.t;
-  const d=clamp(Math.min(w*.055,h*.041),15,28);
-  const cx=clamp(p.marker,4*d,w-4*d);
-  const y=p.height+Math.max(2*r+1.52*d,2.85*d);
+  const d=clamp(.21*r,4,10);
   c.save();
   for(const [i,beat] of g.set.knocks.entries()){
-    const x=cx+(i-1)*2.65*d, age=t-beat;
-    const lit=age>=0, u=lit?clamp(1-age/32):0;
-    const bounce=reduced?0:u*Math.sin(age/4);
-    oval(c,x,y-d*.93,d*.46,d*.42,ink);
-    oval(c,x,y-d*.96,d*.25,d*.22,lit?ivory:'#bd8157');
-    oval(c,x,y,d*1.15,d*1.15,ink);
-    oval(c,x,y,d*.94,d*.94,lit?'#ffda75':'#4e2330');
-    arc(c,x,y-bounce*4,d*1.02,lit?ivory:'#dda565',3);
-    label(c,W.numbers[i],x,y+1,1.32*d,lit?ink:ivory);
-    if(u){
-      arc(c,x,y,d*(reduced?1.23:1.7-.5*u),ivory,4*u);
-      arc(c,p.marker,p.height,1.84*r,'#fff9c6',6*u);
-    }
+    const a=(i-1)*.56,age=t-beat;
+    const x=p.marker+Math.sin(a)*1.56*r,y=p.height-Math.cos(a)*1.56*r;
+    oval(c,x,y,d+2,d+2,ink);
+    oval(c,x,y,d,d,age<0?'#825156':i===2?ivory:'#ffd478');
+    if(!reduced && age>=0 && age<16)arc(c,x,y,d+2+age*.4,ivory,3*(1-age/16));
   }
   c.restore();
 }

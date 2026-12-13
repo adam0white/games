@@ -27,11 +27,13 @@ const guards = [
 ];
 function forbidden(page,met,reached) {
   let all=[...page.parts,...page.spoken].join('\n');
+  all=all.replace(/^0 echoes$|^echoes$/gm,'');
   // Only the columns and operators in the required receipt are allowed before flow.
   if(met.includes('result'))all=all.replace(/^(?:\d+ grade × \d+ listeners(?: × \d+(?:\.5)? Prop levels \+ 1)? = \d+ echoes(?: · Step (?:10|[1-9]) of 10 · (?:Score \d+ for the next grade|Top grade!))?|×)$/gm,'echoes');
+  if(met.includes('tourChoice'))all=all.replaceAll('Night watchman','');
   all=all.replaceAll('A watchman joins after your first tour.','');
-  if(reached>=2)all=all.replaceAll(W.partGoal[1],'').replace(/(echoes to )Tour\b/g,'$1');
-  if(reached>=3)all=all.replaceAll(W.partGoal[2],'').replace(/(echoes to )School\b/g,'$1');
+  if(reached>=2)all=all.replaceAll(W.partLock[2],'').replaceAll(W.partGoal[1],'').replace(/(echoes to )Tour\b/g,'$1');
+  if(reached>=3)all=all.replaceAll(W.partLock[3],'').replaceAll(W.partGoal[2],'').replace(/(echoes to )School\b/g,'$1');
   if(met.includes('trick'))all=all.replaceAll(W.introAids.trick,'');
   // The narrative uses the ordinary nouns bird and thread before those
   // controls exist. Exempt only the exact published sentences.
@@ -46,7 +48,7 @@ function forbidden(page,met,reached) {
   if (met.includes('trick')) all=all.replaceAll(W.purpose.trick,'');
   return guards.filter(([key,re])=>(typeof key==='number' ? reached<key : !met.includes(key)) && re.test(all));
 }
-const controls = {begin:'moon', fresh:'return', settings:'moon', perform:'production', retake:'retake',
+const controls = {stars:'stars',curtain:'forecast',playNext:'production',moonTale:'retake',partTitle:'bird',begin:'moon', fresh:'return', settings:'moon', perform:'production', retake:'retake',
   challenge:'hard',trick:'trick',threadButton:'thread',assign:'compare',cancel:'compare',
   wicks:'wick',cloth:'cloth',seats:'seats',auto:'buyer',nell:'copy',
   encore:'forecast',tour:'tourChoice',school:'class',open:'open',planOrder:'orders',
@@ -63,7 +65,8 @@ export async function disclosure(minutes=120, fast=false) {
   let uses=0;
   // Use actual button dispatch as the oracle, independent of eligibility and persisted flags.
   const gestures=new Set(), observed=new WeakSet(), resumes=new Map();
-  let injected=false;
+  let slots,footer,injected=false;
+  const fixed=['previous','curtain','stars','library','settings','following'];
   function watchInput(get) {
     get('unfold').addEventListener('click',()=>{
       const id=get('unfold').dataset.page;
@@ -116,7 +119,7 @@ export async function disclosure(minutes=120, fast=false) {
       if (page.core>limit) fault('result'+limit,page.parts);
     }
     if (t<54000 && get('house').hidden) {
-      for (const [label,cap] of Object.entries({teaching:18,trade:28,reason:16,receipt:5,beat:3,navigation:1,graph:12,goal:9,join:8,formula:20,story:10,lesson:12}))
+      for (const [label,cap] of Object.entries({frame:10,teaching:18,trade:28,reason:16,receipt:5,beat:3,navigation:2,graph:12,goal:9,join:8,formula:20,story:10,lesson:12}))
         if(page.extras[label]>cap) fault(label,page.parts);
     }
     const reached=Math.max(1,...W.stageNames.map((name,i)=>known.has(name.toLowerCase())?i+1:0));
@@ -169,25 +172,41 @@ export async function disclosure(minutes=120, fast=false) {
       assert.ok(known.has(d.prompt) && d.prompt.includes('_'));
       assert.doesNotMatch(get('cue').textContent,/undefined|NaN/);
     }
-    if(!get('ticket').hidden && !get('house').hidden) {
-      const label=get('quote').textContent;
-      if(label.startsWith(W.encore)) assert.ok(known.has('encore'));
-      if(label.startsWith(W.tour)) assert.ok(known.has('tour'));
-      if(label.startsWith(W.school)) assert.ok(known.has('specialty'));
+    if(get('drawer').open && !get('ticket').hidden){
+      const name=get('reset').dataset.target;
+      assert.ok(known.has({encore:'forecast',tour:'tourChoice',school:'class'}[name]),name);
     }
-    if(!get('change').hidden) assert.ok(known.has('factor'));
     if(!get('payoff').hidden) assert.ok(known.has('copy'));
     if(!get('card').hidden) assert.ok(known.has('result'));
-    if(!get('book').hidden && get('sheet').open) assert.ok(get('bookPages').children.every(c=>turns.includes(c.dataset.page)));
     if(d.guide && d.motion!=='' && d.job==='moon' && !get('cues').hidden) assert.ok(known.has(motions[+d.motion]));
-    if(!get('pupils').hidden && !get('house').hidden) assert.ok(known.has('pupils'));
-    if(!get('receipt').hidden && !get('card').hidden) assert.ok(known.has('waiting'));
-    if(!get('echo').hidden) assert.ok(known.has('counter'));
-    if(!get('progress').hidden) assert.ok(known.has('thread'));
-    const rail=get('rail').children.filter(c=>c.dataset.stage);
-    if(met.includes('copy') && !get('progress').hidden) {
-      assert.equal(rail.filter(c=>c.dataset.stage!=='curtain').length,+d.played);
-      assert.ok(rail.length<=+d.played+1);
+    if(!get('schoolPanel').hidden && !get('house').hidden) assert.ok(known.has('pupils'));
+    if(!get('wallet').hidden){
+      footer??=fixed.map(get);
+      footer.forEach((el,i)=>{
+        assert.equal(el,get(fixed[i]));
+        assert.ok(!el.classList.contains('primary'));
+      });
+      slots??=[...get('wallet').children];
+      assert.equal(slots.length,7);
+      const revealed=slots.map((slot,i)=>{
+        assert.equal(slot,get('wallet').children[i]);
+        assert.equal(slot.dataset.slot,['echoes','listeners','applause','bookings','helpers','stars','records'][i]);
+        if(slot.dataset.blank)assert.ok(slot.children.every(c=>!c.textContent));
+        return !slot.dataset.blank;
+      });
+      assert.ok(!revealed[1]||known.has('counter'));
+      assert.ok(!revealed[2]||known.has('forecast'));
+      assert.ok(!revealed[3]||known.has('tourChoice'));
+      assert.ok(!revealed[4]||known.has('pupils'));
+      assert.ok(!revealed[5]||known.has('stars'));
+      assert.ok(!revealed[6]||known.has('open'));
+      const marks=get('marks').children.map(m=>m.textContent);
+      assert.equal(marks.length,4);
+      if(marks[1])assert.ok(known.has('bird'));
+      if(marks[2])assert.ok(known.has('pupils'));
+      if(marks[3])assert.ok(marks[2] && run.company.choices>=3);
+      if(!get('library').hidden)assert.ok(run?.chapters.length);
+      if(!get('house').hidden)assert.equal(!get('stock').hidden,get('house').dataset.page==='stage'&&known.has('wick'));
     }
     for(const [key,re] of forbidden(page,met,reached)) {
       if(!errors[key]) fault(key,[...page.parts,...page.spoken].filter(x=>re.test(x)));
@@ -206,10 +225,12 @@ export async function disclosure(minutes=120, fast=false) {
     if(!get('card').hidden && !first) { first=true; seen.result=now; }
     if(first && get('card').hidden) solo=false;
     if(d.scene==='title') {
+      assert.deepEqual(page.buttons,['wallet','begin','settings']);
+      assert.ok(get('marks').hidden && get('house').hidden && get('begin').classList.contains('primary'));
       assert.deepEqual([get('lead').textContent,get('last').textContent].join(' '),W.title);
-      assert.ok(get('place').textContent && page.words<=15 && page.n<=6);
+      assert.ok(get('place').textContent && get('settingsWord').textContent===W.settings && page.words-1<=15 && page.items-1<=6 && get('wallet').getAttribute('aria-label')==='0 echoes');
     }
-    if(solo && !first && d.scene!=='title' && (page.n-Number(!get('exitScene').hidden)>5 || page.words>10)) fault('first',page.parts);
+    if(solo && !first && d.scene!=='title' && (page.n-Number(!get('pauseTake').hidden)>5 || page.words>10)) fault('first',page.parts);
     if(t<18000 && get('card').hidden && get('house').hidden && d.scene!=='replay' && (page.items>9 || page.core>20)) fault('five',page.parts);
     if(d.echo && echoes.length < +d.echo) {
       assert.ok(+d.echo>echoes.length);
@@ -230,7 +251,7 @@ export async function disclosure(minutes=120, fast=false) {
     t++;
   });
   let result;
-  // A bot can preview, buy and close the shop between consecutive frames.
+  // Catch an immediate purchase before the next animation frame.
   watchPress(get=>lessons.shop(t,get));
   try { result=await newcomer(false,12,fast?strong:undefined,fast,minutes); } finally { watch(null);watchPress(null); }
   if(minutes>=16)lessons.verify();
@@ -248,6 +269,7 @@ export async function disclosure(minutes=120, fast=false) {
       assert.ok(!gestures.has(k),'gratuitous gesture '+k);
       assert.equal(turns.filter(id=>id===k).length,1);
     }
+    for(const [a,b] of [['counter','wick'],['wick','copy'],['copy','forecast'],['forecast','stars'],['stars','bird'],['bird','pupils']])assert.ok(turns.indexOf(a)>=0 && turns.indexOf(a)<turns.indexOf(b),a+' before '+b);
     assert.ok(known.has('opening') && result.times.lamp_take);
     assert.equal(resumes.size,0);
     console.log('PASS guests, links, specialty without forced gestures');
@@ -271,7 +293,7 @@ import {aids as unlocks} from './guide.js';
 function aidDisclosure(){
   const rows={
     teacher:['rounds',5],pay:['receipts',3],pace:['shows',2],recovery:['manual.encore',1],
-    buyer:['buys',3],trick:['company.completed',2],watch:['company.tours',1],
+    buyer:['company.bands.0',1],trick:['company.encores',1],watch:['company.tours',1],
     verdict:['receipts',1],timing:['shows',1],pupils:['company.schools',1],
     compare:['company.jobs.0.takes.length',2],best:['company.choices',3],sections:['company.job',8],
     repeatencore:['manual.encore',1],repeattour:['manual.tour',1],repeatschool:['manual.school',3],repeatopen:['manualOpen.1',3]
@@ -279,7 +301,7 @@ function aidDisclosure(){
   assert.deepEqual(Object.keys(rows).sort(),Object.keys(unlocks).sort());
   for(const [id,[path,required]] of Object.entries(rows)){
     const run={job:1,manualOpen:{1:3},rounds:5,buys:3,shows:2,receipts:5,manual:{encore:1,tour:1,school:1,open:1},
-      company:{completed:8,job:8,choices:3,tours:1,schools:1,bands:[1],auto:{},jobs:[{takes:[{},{}]}]}};
+      company:{encores:1,completed:8,job:8,choices:3,tours:1,schools:1,bands:[1],auto:{},jobs:[{takes:[{},{}]}]}};
     const pieces=path.split('.'), field=pieces.pop(), object=pieces.reduce((o,k)=>o[k],run);
     object[field]=required-1;
     assert.equal(unlocks[id](run),false,'too early: '+id);

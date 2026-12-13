@@ -1,0 +1,375 @@
+import {earningFactor,scriptQuality,resetQuote,rate,awayLimit,listeners,bestSections} from './sim.js';
+import {credited} from './take.js';
+import {portrait} from './auditorium.js';
+import {coinImage} from './icons.js';
+import {words as W} from './text.js';
+import {stops,adjacent,itinerary} from './navigation.js';
+
+const F=W.frame;
+export const items=['wicks','cloth','seats'];
+export const keys=['echoes','listeners','applause','bookings','helpers','stars','records'];
+export function number(n){
+  if(!n)return '0';
+  const i=Math.max(0,Math.floor(Math.log10(Math.abs(n))/3));
+  return i>=F.formatter.length?n.toExponential(2):Number((n/1000**i).toPrecision(3))+F.formatter[i];
+}
+// The rate is a product. Split it in proportion to each part's logarithmic
+// contribution. The residual (including a zero-skill company) belongs to Moon.
+export function income(v){
+  const weights=v.jobs.map(j=>j.take?Math.max(0,Math.log(earningFactor(j))):0);
+  const sum=weights.reduce((a,b)=>a+b,0);
+  const rates=weights.map(w=>sum?v.perSecond*w/sum:0);
+  const parts=rates.slice(1).reduce((a,b)=>a+b,0);
+  rates[0]=Math.max(0,v.perSecond-parts);
+  return {rates,parts,total:v.perSecond};
+}
+export function balances(v,h){
+  const results=v.jobs.reduce((a,j)=>a+j.rehearsal.record,0);
+  const paying=h.unlocked.includes('counter');
+  return [Math.floor(v.echoes),paying?listeners(v):null,v.encores?v.applause:null,v.tours?v.bookings:null,
+    v.apprentices||null,v.encores?v.stars:null,results||null];
+}
+export const nodes=(tag,text,cls)=>{
+  const el=document.createElement(tag);
+  if(text!=null)el.textContent=text;
+  if(cls)el.className=cls;
+  return el;
+};
+export function button(text,fn,key){
+  const el=nodes('button',text);
+  el.dataset.action=key;
+  el.addEventListener('click',()=>{if(!el.disabled)fn(el);});
+  return el;
+}
+function face(n,p=0){
+  const c=nodes('canvas',null,'face');
+  c.setAttribute('aria-hidden','true');
+  c.width=c.height=88;
+  portrait(c.getContext('2d'),44,44,40,n-1,p);
+  return c;
+}
+export function text(el,t){
+  if(el.textContent!==t)el.textContent=t;
+}
+function icon(el,key){
+  el.style.setProperty('--symbol',coinImage(key));
+  el.classList.add('symbol');
+}
+export function pair(a,b){
+  const el=nodes('div');
+  el.append(nodes('strong',a),nodes('small',b));
+  return el;
+}
+export function row(a,b,action){
+  const el=nodes('div',null,'row');
+  el.append(pair(a,b));
+  if(action)el.append(action);
+  return el;
+}
+export function toggle(el,value,label){
+  el.setAttribute('aria-checked',String(value));
+  el.setAttribute('role','switch');
+  el.setAttribute('aria-label',label);
+  text(el,label);
+}
+export function header($,v,h,go){
+  const el=$('wallet');
+  if(!el.children.length)for(const key of keys){
+    const slot=nodes('span');
+    slot.dataset.slot=key;
+    icon(slot,key);
+    slot.append(nodes('b'),nodes('span'),nodes('em'));
+    el.append(slot);
+  }
+  if(!el.dataset.bound){el.dataset.bound='1';el.addEventListener('click',e=>go(e.target.closest?.('[data-slot]')?.dataset.slot||'echoes'));}
+  const labels=[];
+  balances(v,h).forEach((n,i)=>{
+    const slot=el.children[i];
+    const [count,unit,delta]=slot.children;
+    slot.dataset.blank=n==null?'yes':'';
+    const flow=!i && h.unlocked.includes('counter')?F.rate(number(v.perSecond)):'';
+    const word=n==null?'':W.glossary[keys[i]].toLowerCase();
+    text(count,n==null?'':number(n));
+    text(unit,word);
+    text(delta,flow);
+    if(word)labels.push([count.textContent,word,flow].join(' '));
+  });
+  el.setAttribute('aria-label',labels.join(', ').trim());
+}
+export function rungState(s,v,key,job){
+  const f=v.forecasts[key];
+  const q=(key==='encore'?f.invited:f.canReset)?resetQuote(s,key,job,false):null;
+  const worth=!!q && q.recommended;
+  const previous=key==='tour'?2:3;
+  const needs=!f.ready?v.completed<previous && !v.solo && !(v.pair && key==='school')?F.finish(W.stageNames[previous-1]):F.gates[key]:
+    key==='encore' && v.rebuild?F.rebuild:
+    F.threshold(number(Math.ceil(q?f.requirement:f.next.amount)),keys[0]);
+  const delay=q?f.peak.seconds:f.next.seconds;
+  const verdict=worth?F.worth:delay>0&&f.ready?F.wait(Math.ceil(delay/60)):F.notYet;
+  return {q,worth,label:verdict+F.dot+F.requires(needs),progress:f.ready?Math.min(1,f.now.amount/f.next.amount):0};
+}
+export function footer($,v,h,limit,active,ladder){
+  const route=active?itinerary(v,limit):['stage'];
+  const page=route.includes(h.page)?h.page:'stage';
+  const marks=$('marks');
+  if(!marks.children.length)for(const id of stops)marks.append(nodes('span'));
+  marks.hidden=route.length===1;
+  stops.forEach((id,i)=>{
+    const el=marks.children[i];
+    text(el,route.includes(id)?F.names[id]:'');
+    el.dataset.current=id===page?'yes':'';
+  });
+  for(const [i,id] of ['previous','following'].entries()){
+    const dest=adjacent(route,page,i?1:-1,true);
+    const el=$(id);
+    el.hidden=!dest;el.dataset.to=dest??'';
+    if(dest)text(el,F.arrow(i?1:-1,F.names[dest]));
+  }
+  const next=Object.values(ladder);
+  for(const [id,show] of [['curtain',next.length],['stars',v.encores],['library',h.chapters.length]]){
+    const b=$(id);
+    b.hidden=!show;
+    if(show)text(b,F.names[id]);
+  }
+  const c=$('curtain');
+  for(const id of Object.keys(F.rungs))c.dataset[id]=ladder[id]?.q?'yes':'';
+  c.dataset.worth=next.some(r=>r.worth)?'yes':'';
+  c.style.setProperty('--fill',100*Math.max(0,...next.map(r=>r.q?1:r.progress))+'%');
+  for(const [id,k] of [['curtain','show'],['stars','stars'],['library','tellings']])icon($(id),k);
+}
+export function propRow($,v,item,i,q){
+  const b=$(item),o=v.shop[item],cost=Math.ceil(o.price),n=Math.floor(v.echoes);
+  const live=q?.rows[1];
+  text($('prop'+i),F.propLevel(W[item],v.gear[item]));
+  text($('effect'+i),live?W.tileEffect(number(live.from),number(live.to)):F.max);
+  const price=$(['wickPrice','clothPrice','seatPrice'][i]);
+  const time=v.perSecond?Math.ceil((o.price-v.echoes)/v.perSecond):0;
+  text(price,!o.max&&time>0?F.afford(time):number(cost));
+  price.classList.toggle('symbol',!!o.max||!time);
+  price.style.setProperty('--symbol',coinImage(0));
+  icon($('prop'+i),item);
+  b.setAttribute('aria-label',[$('prop'+i).textContent,$('effect'+i).textContent,F.price(cost),!o.max&&time?price.textContent:''].join(' '));
+  b.style.setProperty('--progress',Math.min(100,v.echoes/o.price*100)+'%');
+  Object.assign(b.dataset,{ready:o.max?'yes':'',cost:String(cost),balance:String(n),rate:String(v.perSecond),missing:String(Math.max(0,cost-n))});
+}
+export function helper(j){
+  if(!j.student)return F.waiting(F.helper(j.job-1));
+  const b=j.student.best;
+  return F.example(b?Math.round(100*credited(j.student)/b):0,Math.round(100*b));
+}
+export function partRows(v,limit,rates,current,choose){
+  return v.jobs.slice(1).map((j,i)=>{
+    const n=i+2, name=W.stageNames[n-1], locked=!j.playable || n>limit;
+    const b=button(null,()=>choose(n),'part-'+n);
+    b.className='row choice';b.disabled=locked;
+    b.dataset.current=n===current?'yes':'';
+    b.classList.toggle('primary',n===current);
+    b.append(face(n,j.student?.quality));
+    const need=n>v.completed+1 && n<=v.job?F.finish(W.stageNames[n-2]):
+      n===7 && v.job>=7 && v.invitations<8?W.needInvites:W.openingRule[n-1]??W.pupilsNeeded(j.school);
+    b.append(pair(name,locked?need:F.helper(n-1)));
+    if(!locked){
+      const best=Math.max(0,...j.takes.filter(t=>!t.miss).map(t=>scriptQuality(n,t)));
+      const gain=Math.round(100*(2**Math.max(0,best-(j.student?credited(j.student):0))-1));
+      const state=!j.take?F.due:gain>0?F.visit(gain):F.settled;
+      b.append(pair(state,F.best(Math.round(best*100),number(rates[n-1]))));
+    }
+    return b;
+  });
+}
+export function title($,n,open){
+  $('partTitle').replaceChildren(face(n),nodes('strong',W.stageNames[n-1].toUpperCase()),nodes('span',F.part(n,open)));
+  $('partTitle').setAttribute('aria-expanded',String(open));
+}
+export function comparison($,j,book){
+  const list=j.takes.toReversed(), chart=$('comparison');
+  const stamp=[j.job,j.take?.id,list.length,list[0]?.id].join('-');
+  if(chart.dataset.stamp===stamp)return;
+  chart.dataset.stamp=stamp;
+  chart.hidden=!list.length;
+  text($('keptTitle'),F.keptTitle);
+  const label=t=>F.score(t.source==='production'?F.show:F.practice,Math.round(100*scriptQuality(j.job,t)));
+  $('oldTellings').replaceChildren(...list.map(t=>nodes('span',label(t)+(t.id===j.take.id?F.exampleTag:''))));
+  const shown=list.slice(0,3);
+  if(j.take&&!shown.some(t=>t.id===j.take.id))shown[shown.length-1]=j.take;
+  $('legend').replaceChildren(...(list.length?shown.map(t=>nodes('span',label(t))):[nodes('small',F.empty)]));
+  const c=chart.getContext('2d');
+  c.clearRect(0,0,720,174);
+  c.lineWidth=1;c.strokeStyle='#704953';
+  for(let y=32;y<174;y+=36)c.fillRect(0,y,720,1);
+  shown.forEach((t,i)=>{
+    const recording=book.trails?.[t.id];
+    const path=book.library[t.id]?.path;
+    const samples=Array.isArray(recording)&&recording.length<=100&&recording.every(Number.isFinite)?recording:
+      Array.isArray(path)?path.map(p=>p?.[2]).filter(Number.isFinite):[];
+    // Older recordings can lack a pointer trace. Draw their saved score
+    // components and label those lines separately.
+    if(!samples.length){
+      samples.push(...t.parts.map(mark=>mark*1000));
+      text($('legend').children[i],label(t)+F.scoreMarks);
+    }
+    c.strokeStyle=['#ffce72','#8ae2cf','#d6acbe'][i];c.lineWidth=4-i;
+    c.setLineDash(i===1?[12,6]:[]);c.beginPath();
+    samples.forEach((y,k)=>c.lineTo(6+708*k/Math.max(1,samples.length-1),162-Math.min(1000,Math.max(0,y))*.15));
+    c.stroke();
+  });
+}
+export function school($,s,v,rates,change,last){
+  text($('schoolName'),F.names.school);
+  text($('spares'),F.spares+F.dot+F.spare(v.unplaced));
+  text($('budget'),F.budget(v.completed,v.apprentices));
+  const posts=[...items,...v.jobs.slice(0,v.completed).map(j=>j.id)];
+  if($('pupils').children.length!==posts.length){
+    $('pupils').replaceChildren(...posts.map(k=>{
+      const r=row('', '',button(F.remove,()=>change(k,-1),'remove-'+k));
+      r.append(button(F.add,()=>change(k,1),'add-'+k));return r;
+    }));
+  }
+  let primary=false;
+  posts.forEach((k,i)=>{
+    const n=v.places[k]??0;
+    const [details,minus,plus]=$('pupils').children[i].children;
+    const add=!!v.unplaced;
+    const m=add?n+1:Math.max(0,n-1);
+    text(details.children[0],F.place(n,i<3?W[k]:W.stageNames[i-3]));
+    text(details.children[1],i<3?F.change(number(v.perSecond),number(rate({...s,places:{...s.places,[k]:m}}))):
+      F.speed(number(1+.28*n),number(1+.28*m)));
+    minus.disabled=!n;plus.disabled=!add;
+    minus.classList.toggle('primary',!primary&&!add&&!!n);plus.classList.toggle('primary',!primary&&add);
+    primary||=add||!!n;
+    for(const b of [minus,plus])b.setAttribute('aria-label',b.textContent+' '+details.children[0].textContent);
+  });
+  if($('people').children.length!==v.completed){
+    $('people').replaceChildren(...v.jobs.slice(0,v.completed).map(j=>{
+      const r=row(F.helper(j.job-1)+F.dot+W.stageNames[j.job-1],'',nodes('b'));
+      r.prepend(face(j.job,j.student?.quality));return r;
+    }));
+  }
+  for(const [i,el] of [...$('people').children].entries()){
+    text(el.children[1].children[1],helper(v.jobs[i]));
+    text(el.children[2],F.rate(number(rates[i])));
+  }
+  text($('watchName'),F.watchName);text($('watchText'),F.away(Math.floor(awayLimit(s)/60),last));
+}
+export function manager($,s,change){
+  const two=Object.keys(F.rungs).filter(k=>s.auto[k]).length>=2;
+  let primary=false;
+  const rows=Object.entries(F.rules).map(([k,[name,hint]])=>{
+    const locked=k==='mix'?s.job<8?F.unlockMix:'':k==='bowFirst'?!two?F.unlockOrder:'':s.choices>=3?'':F.lockBest;
+    const on=k==='bowFirst'?!!s[k]:s[k]!==false;
+    const b=button('',()=>change(k,!on),k);
+    if(!locked&&!primary){b.classList.add('primary');primary=true;}
+    toggle(b,on,on?F.on:F.off);b.setAttribute('aria-label',name);
+    return row(name,locked||hint+(k==='bowFirst'?F.dot+F.priority[Number(on)]:''),locked?null:b);
+  });
+  text($('managerName'),F.manager);
+  $('rules').replaceChildren(...rows);
+}
+export function ladder($,s,v,rungs,key,job,first){
+  const q=rungs[key].q;
+  const tour=key==='tour';
+  const ticket=$('ticket');
+  ticket.hidden=false;
+  for(const [i,id] of Object.keys(F.rungs).entries()){
+    const el=$(id);
+    el.hidden=id===key || !rungs[id];
+    el.style.order=String(i);
+    el.dataset.ready=rungs[id]?.q?'yes':'';
+    if(id===key)ticket.style.order=String(i);
+    if(!el.hidden){
+      const caption=F.rungs[id]+F.dot+rungs[id].label;
+      el.replaceChildren(nodes('strong',caption),nodes('small',F.meaning[id]));
+    }
+  }
+  text($('deal'),F.rungs[key]+F.dot+F.meaning[key]);
+  text($('ruling'),rungs[key].label);
+  const unit=F.units[key], n={encore:v.applause,tour:v.bookings,school:v.apprentices}[key];
+  const values=[F.leave[key],F.keep,q?'+'+q.gain+' '+unit+F.dot+n+' → '+(n+q.gain):F.notYet];
+  $('terms').replaceChildren(...F.terms.map((name,i)=>pair(name,values[i])));
+  $('rates').replaceChildren(...F.rates.map((name,i)=>pair(name,i===0||q?F.bonus(number([v.perSecond,q?.after,q?.sameProps][i])):'—')));
+  $('reset').dataset.target=key;
+  $('reset').hidden=!q||tour;
+  $('reset').disabled=!q||tour;
+  text($('reset'),F.hold(F.rungs[key]));
+  $('reset').classList.toggle('primary',!tour && !!q);
+  $('venues').hidden=!tour||!q;
+  for(const venue of ['loft','square']){
+    const el=$(venue);
+    el.hidden=!tour||!q;
+    el.disabled=el.hidden;
+    el.classList.toggle('primary',!el.hidden && venue===(v.venue==='square'?'square':'loft'));
+    if(el.hidden)continue;
+    const quote=resetQuote(s,'tour',job,false,venue);
+    text($(venue+'Name'),W[venue]);
+    text($(venue+'Effect'),F.venue[venue]);
+    text($(venue+'Rate'),F.bonus(number(quote.after))+' → '+F.bonus(number(quote.sameProps)));
+    text(el,F.holdShort);
+    el.setAttribute('aria-label',F.hold(W[venue]));
+  }
+  $('holdHint').hidden=!q || !first;
+  text($('holdHint'),F.holdHint);
+  $('planOrder').hidden=!v.auto[key]&&!v.orders[key];
+  toggle($('planOrder'),!!v.orders[key],v.orders[key]&&v.orders[key].when!=='peak'?F.custom:F.repeat);
+  $('close').classList.toggle('primary',!q);
+}
+export function stars($,v,h,role,play,buy){
+  text($('trickTitle'),F.tricks+F.dot+F.trickNote);text($('starTitle'),F.starsBuy);
+  const jobs=v.jobs.slice(0,v.completed);
+  const pick=Math.max(0,jobs.findIndex(j=>!v.bands[j.job-1]));
+  $('tricks').replaceChildren(...jobs.map((j,i)=>{
+    const score=role(j.job).best.trick, band=v.bands[i];
+    const b=button(F.play,()=>play(j.job),'trick-'+j.job);
+    b.classList.toggle('primary',i===pick);
+    b.setAttribute('aria-label',F.play+' '+F.trick(W.stageNames[i]));
+    const r=row(F.trick(W.stageNames[i]),score?W.bestRun(score):F.unnamed,b);
+    r.children[0].children[1].append(nodes('span',F.medal(band)));
+    return r;
+  }));
+  const products=[];
+  function sell(name,n,owned,type,item,note=''){
+    const b=button(F.buy,()=>buy({type,item}),type+'-'+item);
+    b.disabled=n>v.stars;
+    b.setAttribute('aria-label',F.buy+' '+name+F.dot+F.cost(n));
+    products.push(row(name,note+(note?F.dot:'')+F.cost(n),owned?nodes('span',F.bought):b));
+  }
+  sell(F.propBuyer,v.licenses.wicks,items.some(k=>v.auto[k]),'props','props',F.autoNote);
+  if(v.tours)for(const key of Object.keys(F.rungs)){
+    if(key==='school' && h.manual.school<3 && !v.auto.school)continue;
+    sell(F.repeatBuy(F.rungs[key]),v.licenses[key]??v.licenses.tour,v.auto[key],'license',key);
+  }
+  for(const k of items)if(v.lasting[k]<100)sell(F.lasting(W[k],v.lasting[k]+1),v.shop[k].lasting,false,'lasting',k);
+  $('wares').replaceChildren(...products);
+}
+export function library($,v,h,story,entry){
+  const list=[],values=balances(v,h);
+  list.push(nodes('h3',F.book[0]));
+  for(const id of h.chapters){
+    const b=button(W.replayScene,()=>story(id),'story-'+id);
+    list.push(row(W.chapters[id][0],W.chapters[id][1],b));
+  }
+  const group=nodes('h3',F.book[1]);
+  list.push(group);
+  keys.forEach((key,i)=>{
+    if(values[i]==null)return;
+    const el=row(W.glossary[key],i===1?F.listenerHelp:i===0?v.completed>1?F.stageHelp:W.coinHelp[0]:W.coinHelp[W.coins.indexOf(W.glossary[key])]);
+    el.dataset.entry=key;
+    if(key===entry)el.dataset.current='yes';
+    list.push(el);
+  });
+  if(v.tours){
+    const watch=row(F.watchName,F.away(Math.floor(awayLimit(v)/60),h.lastWatch));
+    watch.dataset.entry='watch';
+    list.push(watch);
+  }
+  if(h.watchers){
+    list.push(nodes('h3',F.book[2]));
+    for(const who of [...W.guests,...W.moreGuests].slice(0,h.watchers))list.push(nodes('span',who));
+  }
+  list.push(nodes('h3',F.book[3]));
+  for(const [i,j] of v.jobs.slice(0,v.completed).entries()){
+    list.push(nodes('span',F.record(W.stageNames[i],Math.round(100*Math.max(...j.takes.map(t=>scriptQuality(j.job,t)))),j.rehearsal.record)));
+  }
+  if(!v.completed)list.push(nodes('small',F.firstRecord));
+  $('archive').replaceChildren(...list);
+  if(entry)return list.find(el=>el.dataset.entry===entry);
+}

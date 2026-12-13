@@ -19,6 +19,7 @@ assert.deepEqual(keys,Object.keys(canonical));
 const retired=/\b(?:takes?|hands|pupils?|apprentices?|wicks?|cloth|reels?|encores?|players?|audience|coins?|brass stars?|buy lights|hand hired|trace hands|same as now|per (?:minute|second)|a minute)\b|\/(?:min|s)\b|<1|¼ bow|★/i;
 let count=0;
 function plain(s) {
+  if(s==='★')return; // Star rating glyph in the Stars list.
   count++;
   const nouns=s.replace(/\btake (?:a bow|your time|my lamp|the show)\b/gi,'');
   assert.doesNotMatch(nouns,retired,s);
@@ -61,15 +62,7 @@ const uses={
   'balances.js':["markCoin(b,i)","paintSign(art,'open')","symbol(c,key)"],
   'paper.js':['markCoin(title,'+page+')',"markCoin(get('prize'),"+page+')'],
   'main.js':[
-    "markCoin($(id),coin)","paintSign(key,'watchman')","markCoin(title,prize[q.target])",
-    "markCoin($('discovery'),i)","markCoin($('quote'),null)","markCoin($('sparks'),'sparks')",
-    "markCoin($(headline),q?prize[selected]:f.ready&&selected!=='open'?0:null)",
-    "paintSign(art,id)","markCoin(pay,0)","markCoin(value,coinFor(state.text))",
-    "paintSign(button.children[0],id)","paintSign(icon,target==='pupils'?'school':target)",
-    "paintSign($('strand'),'parts')","paintSign(canvas,icon)","paintSign(icon,item.id)","paintSign(sign,item.id)",
-    "markCoin($(['wickPrice','clothPrice','seatPrice'][i]),0)","paintSign(icon,key)",
-    "paintSign($('rollArt'),'tellings')","paintSign($('propArt'),tray)",
-    "markCoin($(id),card&&!shopping?item:0)","markCoin($(id),0)"
+    "markCoin($(id),coin)","markCoin($(id),null)","paintSign(key,'watchman')","markCoin(title,prize[q.target])",
   ]
 };
 function bindings(file,code){
