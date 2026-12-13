@@ -15,18 +15,18 @@ import {coinImage} from './icons.js';
 const typical=[
   '“She ate it!” 70 of 100 +16 echoes Tell it again',
   'A good telling 68 of 100 · Best 70 +14 echoes Keep your line near the middle. Tell it again',
-  'A good telling 67 of 100 · Best 70 7 Grade × 2 Listeners = 14 Echoes 70 for the next step Two more tellings and someone wants to learn. Tell it again',
-  'A good telling 66 of 100 · Best 70 7 Grade × 3 Listeners × 2 Props = 42 Echoes One more telling and someone wants to learn. Tell it again',
-  'A good telling 66 of 100 · Best 70 7 Grade × 5 Listeners × 2 Props = 70 Echoes Nell copies telling 1. Tell it again Show Nell',
-  'A good telling 66 of 100 · Best 70 7 Grade × 8 Listeners × 2 Props = 112 Echoes Nell copies telling 1. Tell it again Show Nell'
+  'A good telling 67 of 100 · Best 70 Higher grades earn more! Each listener adds another share of pay! 7 Grade × 2 Listeners = 14 Echoes Score 70 for the next grade Two more tellings and someone wants to learn. Tell it again',
+  'A good telling 66 of 100 · Best 70 7 Grade × 3 Listeners × 2 Prop levels + 1 = 42 Echoes One more telling and someone wants to learn. Tell it again',
+  'A good telling 66 of 100 · Best 70 7 Grade × 5 Listeners × 2 Prop levels + 1 = 70 Echoes Helper Nell copies telling 1. Tell it again Show Helper Nell',
+  'A good telling 66 of 100 · Best 70 Tap the line for the chart 7 Grade × 8 Listeners × 2 Prop levels + 1 = 112 Echoes Helper Nell copies telling 1. Tell it again Show Helper Nell'
 ];
 const skilled=[
   '“It knocked back!” 89 of 100 +18 echoes Tell it again',
   'A fine telling 88 of 100 · Best 89 +18 echoes Keep your line near the middle. Tell it again',
-  'A fine telling 88 of 100 · Best 89 9 Grade × 2 Listeners = 18 Echoes 90 for the next step Two more tellings and someone wants to learn. Tell it again',
-  'A fine telling 89 of 100 9 Grade × 3 Listeners × 2 Props = 54 Echoes One more telling and someone wants to learn. Tell it again',
-  'A fine telling 88 of 100 · Best 89 9 Grade × 5 Listeners × 2 Props = 90 Echoes Nell copies telling 1. Tell it again Show Nell',
-  'A fine telling 89 of 100 9 Grade × 8 Listeners × 2 Props = 144 Echoes Nell copies telling 1. Tell it again Show Nell'
+  'A fine telling 88 of 100 · Best 89 Higher grades earn more! Each listener adds another share of pay! 9 Grade × 2 Listeners = 18 Echoes Score 90 for the next grade Two more tellings and someone wants to learn. Tell it again',
+  'A fine telling 89 of 100 9 Grade × 3 Listeners × 2 Prop levels + 1 = 54 Echoes One more telling and someone wants to learn. Tell it again',
+  'A fine telling 88 of 100 · Best 89 9 Grade × 5 Listeners × 2 Prop levels + 1 = 90 Echoes Helper Nell copies telling 1. Tell it again Show Helper Nell',
+  'A fine telling 89 of 100 Tap the line for the chart 9 Grade × 8 Listeners × 2 Prop levels + 1 = 144 Echoes Helper Nell copies telling 1. Tell it again Show Helper Nell'
 ];
 function tell(p,profile,random){
   p.frames(profile.lag);
@@ -55,21 +55,21 @@ async function freshOpening(){
       p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
     }
     checkCard(get);
-    assert.deepEqual(buttons('card'),n<5?['Tell it again']:['Slower knocks','Tell it again','Show Nell']);
+    assert.deepEqual(buttons('card'),n<5?['Tell it again']:['Tell it again','Show Helper Nell']);
     if(n<5)p.press('go');
   }
   p.press('slower');
-  assert.deepEqual(buttons('card'),['Tell it again','Show Nell']);
+  assert.deepEqual(buttons('card'),['Tell it again','Show Helper Nell']);
   assert.equal(p.state().run.rounds,5);
   p.press('retry');
   assert.ok(get('card').hidden);
   assert.equal(p.state().scene.pace,'gentler');
   p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
-  assert.deepEqual(buttons('card'),['Tell it again','Show Nell']);
+  assert.deepEqual(buttons('card'),['Tell it again','Show Helper Nell']);
   p.press('go');
   assert.ok(!get('paper').hidden && !get('unfold').hidden);
   assert.equal(get('what').textContent+' '+get('why').textContent,
-    'Nell can tell it now. Practice teaches her; a Show fills the house.');
+    'She copies your moves. She tells the tale while you are here.');
   through(p);
   for(let i=0;i<150 && get('house').hidden;i++)p.frames(6);
   assert.ok(!get('house').hidden && get('paper').hidden);
@@ -128,13 +128,13 @@ async function play(profile,expected,totals,words){
     p.frame();
     assert.equal(card(),expected[i]);
     const load=rendered(get,paint);
-    assert.deepEqual([load.words,load.elements],[words[i],[6,11,21,22,24,23][i]],load.text);
-    assert.deepEqual(paint,n===1?[]:['Steadiness','Time','Knock 3',...n===2?['Your line']:[]]);
+    assert.deepEqual([load.words,load.elements],[words[i],[6,11,22,22,24,21][i]],load.text);
+    assert.deepEqual(paint,n===6?['Knock 3']:n===1?[]:['Steadiness','Time','Knock 3',...n===2?['Your line']:[]]);
     if(n<3)assert.doesNotMatch(load.text,/Grade|Listeners|Light/);
     if(n<4)assert.doesNotMatch(load.text,/Props/);
     if(n<5)assert.doesNotMatch(load.text,/Nell/);
     assert.equal(get('joined').hidden?'':get('joined').textContent,
-      n===3?'Kitten Boots joined · → 3 listeners':n===4?'→ 5 listeners':n===5?'Nell asks, “Can I try?” · → 8 listeners':'');
+      n===3?'Listener Kitten Boots joined · → 3 listeners':n===4?'→ 5 listeners':n===5?'Helper Nell asks, “Can I try?” · → 8 listeners':'');
     const steps=tree(get,'card').find(v=>v.el.className==='steps')?.el.children;
     assert.equal(steps?.length??0,n===3?10:0);
     if(n===1){
@@ -169,8 +169,8 @@ async function play(profile,expected,totals,words){
 try{
   await freshOpening();
   await wide();
-  await play(ordinary,typical,[16,14,14,42,70,112],[12,26,42,35,45,38]);
-  await play(strong,skilled,[18,18,18,54,90,144],[12,26,42,33,45,36]);
+  await play(ordinary,typical,[16,14,14,42,70,112],[12,26,55,37,50,46]);
+  await play(strong,skilled,[18,18,18,54,90,144],[12,26,55,35,50,44]);
 }finally{watch(null);}
 console.log('PASS six rendered results per hand, count-up, grade picture, listener, first prop and reload');
 

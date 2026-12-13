@@ -71,6 +71,7 @@ async function sample(n,press){
     const paint=calls.filter(([op])=>['arc','lineTo','ellipse','fillText'].includes(op));
     const words=paint.filter(([op])=>op==='fillText').map(a=>a[1]);
     if(!press && i===1 && n>=2){
+      if(!p.get('moveCue').hidden)words.push(p.get('moveCue').textContent);
       assert.equal(words.length,1,list[n-1]+' opening captions');
       assert.equal(p.get('finger').hidden,false,list[n-1]+' finger');
       assert.ok(calls.some(([op,a])=>op==='rotate' && a===-.35),list[n-1]+' hand drawn');
@@ -87,9 +88,9 @@ for(let n=1;n<=9;n++){
   assert.ok(JSON.stringify(touch)!==JSON.stringify(idle),list[n-1]+' is silent on first press');
   if(n===4)assert.ok(touch.some(f=>f.label.includes('Follow the bottom ring')));
   if(n===7 || n===9){
-    assert.notDeepEqual(touch.map(f=>f.words),idle.map(f=>f.words));
+    assert.notDeepEqual(touch.map(f=>f.paint),idle.map(f=>f.paint));
     const tap=await sample(n,'tap');
-    assert.notDeepEqual(tap.at(-1).words,idle.at(-1).words);
+    assert.notDeepEqual(tap.at(-1).paint,idle.at(-1).paint);
   }
   console.log('PASS first touch',list[n-1],touch.at(-1).label);
 }

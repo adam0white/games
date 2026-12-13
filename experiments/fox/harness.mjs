@@ -22,7 +22,7 @@ function tree(get,root){
     if(el.hidden || el.tag==='option'&&!el.selected || el.tag==='dialog'&&!el.open || el.className==='spoken')return '';
     const item={el,control:el.tag==='button',name:el.id||el.dataset.ticket||el.tag};
     list.push(item);
-    const text=[el.textContent,...(children.get(el.id)??[]).filter(()=>el.id).map(k=>visit(get(k))),
+    const text=[el.textContent,...(el.id==='tools' && !el.open?[]:children.get(el.id)??[]).filter(()=>el.id).map(k=>visit(get(k))),
       ...el.children.filter(c=>c.tag).map(visit)].filter(Boolean).join(' ');
     return item.label=text || (el.id==='settings'||el.dataset.stop?el.getAttribute('aria-label'):'');
   }
@@ -183,7 +183,7 @@ export function classicPage(w,h,raw,...args){
   store.set('fox:set:layout','classic');
   return page(w,h,store,...args);
 }
-export async function page(width, height, raw, search = '', hidden = false) {
+export async function page(width, height, raw, search = '', hidden = false, autoSkip = true) {
   const get = environment(),
     stage = get('stage'),
     key = 'fox:run:v1';
@@ -249,10 +249,18 @@ export async function page(width, height, raw, search = '', hidden = false) {
     });
     return id && {closest:()=>({id})};
   };
+  function skipScene(){
+    if(!autoSkip || !get('scene').open)return;
+    frame(0);
+    for(let i=0;i<21 && get('sceneSkip').disabled;i++)frame(6);
+    assert.ok(!get('sceneSkip').disabled);
+    get('sceneSkip').click();idle();
+  }
   const press = (id) => {
     const el = get(id);
+    if(children.get('tools').includes(id))get('tools').open=true;
     assert.ok(!el.hidden && !el.disabled, id);
-    el.fire('click');
+    el.fire('click');skipScene();
     idle();
     onPress?.(get,[]);
   };
@@ -275,12 +283,12 @@ export async function page(width, height, raw, search = '', hidden = false) {
         press('curtain');
         const row=get('curtains').children.find(el=>el.dataset.ticket===id);
         assert.ok(row && !get('curtains').hidden,'Curtain row '+id);
-        row.click();idle();return;
+        row.click();skipScene();idle();return;
       }
       if(['tour','school','open'].includes(id) && get(id).hidden && !get('travel').hidden){
         const mark=get('marks').children.find(b=>b.dataset.stop===id);
         assert.ok(mark,'room '+id);
-        mark.click();idle();return;
+        mark.click();skipScene();idle();return;
       }
       if(id==='auto' && get('auto').hidden) click('inspectLight');
       if(room && get(room).hidden) {
@@ -316,9 +324,9 @@ export async function page(width, height, raw, search = '', hidden = false) {
   };
   labels=[];
   idle();
-  next(clock);
+  next(clock);skipScene();
   observer?.(get,labels,store.get(key));
-  return { idle, get, event, frame, frames, state, store, click, press, place, key };
+  return { skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
 }
 
 // Locate the cut paper moon by its unblurred sprite bounds. Read the
@@ -338,7 +346,8 @@ export function moonX(ops) {
 // the Thread lesson. Tests that need precise timing drive these separately.
 export function turn(p) {
   const {get}=p;
-  if(get('returnChart').open)get('closeChart').click();
+  if(get('scene').open)p.skipScene();
+  else if(get('returnChart').open)get('closeChart').click();
   else if (!get('unfold').hidden) get('unfold').click();
   else if (!get('spot').hidden) get('spot').click();
   else if (!get('inspection').hidden) get('resume').click();
@@ -348,7 +357,7 @@ export function turn(p) {
   return true;
 }
 export function through(p) {
-  for(let i=0;!p.get('paper').hidden || p.get('returnChart').open;i++) {
+  for(let i=0;p.get('scene').open || !p.get('paper').hidden || p.get('returnChart').open;i++) {
     assert.ok(i<32 && turn(p),'unanswered card');
   }
 }

@@ -72,7 +72,7 @@ p.frame(); p.frames(115); assert.ok(p.get('skipSpot').hidden);
 p.frames(8); assert.ok(!p.get('skipSpot').hidden);
 p.frames(357);
 assert.deepEqual(p.state().scene,before.scene);
-assert.equal(p.get('spot').getAttribute('aria-label'),W.greet('Red Cap'));
+assert.equal(p.get('spot').getAttribute('aria-label'),W.greet('Listener Red Cap'));
 window.fire('keydown',{key:' ',preventDefault(){}});
 assert.ok(p.get('paper').hidden && !p.state().run.fold);
 assert.equal(p.state().run.unlocked.filter(id=>id==='face1').length,1);

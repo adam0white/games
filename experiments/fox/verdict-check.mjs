@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {reviewSaves} from './fixtures.mjs';
-import {page,through} from './harness.mjs';
+import {page,through,tree} from './harness.mjs';
 import {handFor} from './page-bot.mjs';
 import {list,roster} from './test-roster.mjs';
 import {moonHand} from './newcomer.mjs';
 import {follower} from './jobs/lamp/players.js';
 import {play} from './jobs/lamp/bots.mjs';
 import {words as W} from './text.js';
-import {act,rate,step,resetQuote} from './sim.js';
+import {act,rate,step,resetQuote,view} from './sim.js';
 import {tradeBars} from './balances.js';
 
 async function load(data,w=414){
@@ -26,8 +26,13 @@ const label=(p,id)=>p.get(id).getAttribute('aria-label');
 function finish(p,player){
   const state=p.state(), {run}=state;
   let ticks=0,moon;
+  const cues=[];
   const hand=run.job!==1 && handFor(state,414,725,p.event,player);
   while(p.get('card').hidden && ++ticks<9000){
+    if(run.mode==='take' && [2,3,6].includes(run.job)){
+      const cue=p.get('moveCue');
+      if(!cue.hidden && cue.textContent!==cues.at(-1)?.line)cues.push({line:cue.textContent,ticks});
+    }
     if(run.job===1){
       if(!moon && p.get('stage').dataset.hold==='ready')
         moon=moonHand(p,run.mode==='production',()=>.5,true,{lag:12,noise:0,w:414,h:725});
@@ -37,6 +42,12 @@ function finish(p,player){
     through(p);
   }
   assert.ok(!p.get('card').hidden,list[run.job-1]+' '+run.mode+' stalled');
+  if(run.mode==='take' && [2,3,6].includes(run.job)){
+    assert.deepEqual(cues.map(c=>c.line),W.moves[run.job-1]);
+    assert.ok(cues.every((c,i)=>ticks-c.ticks>=150 && (!i || c.ticks-cues[i-1].ticks>=240)));
+    assert.ok(cues.length<=3);
+    if(import.meta.url===pathToFileURL(process.argv[1]||'').href)console.log('PASS instructions',list[run.job-1],cues.length,cues.map(c=>c.ticks));
+  }
   return ticks/60;
 }
 function lampOffset(dy){
@@ -54,6 +65,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.ok(['go','homeNow'].some(id=>!p.get(id).hidden && !p.get(id).disabled && text(p,id)===W.goHome),
       part+' '+mode+' lacks Theatre');
     assert.ok(!p.get('retry').hidden,part+' '+mode+' lacks retry');
+    const buttons=tree(p.get,'card').filter(({control,el})=>control && !el.disabled);
+    assert.ok(buttons.length<=2 && buttons.filter(b=>b.el.classList.contains('primary')).length===1,
+      part+' '+mode+' '+buttons.map(b=>b.name));
     seen.add(part+'-'+mode);
     onCard(p,part+'-'+mode);
   }
@@ -62,9 +76,28 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const [part,mode]=key.split(' ');
     card(p,part,mode);
     if(key==='bite learn')bite=p.state();
-    if(key==='bird take')assert.equal(text(p,'go'),'Let Pip watch this one');
+    if(key==='bird take')assert.equal(text(p,'go'),'Let Helper Pip watch this one');
   });
   const save=name=>structuredClone(saves[name].save);
+  // Hold prerequisites fixed. One press of each post-bow invitation must
+  // launch the promised hand game, including the second, distinct Trick.
+  for(const [slot,job,mode] of [[0,1,'take'],[1,1,'trick'],[2,2,'production'],[3,2,'trick'],[4,2,'take']]){
+    const data=save('bird-tour-ready'),h=data.run;
+    Object.assign(h,{firstBowAt:400,kitchenClock:500+slot*12600,coached:-1,news:[]});
+    h.company.tour.gross=0;
+    h.company.bands[0]=slot>=3?1:0;
+    if(!h.unlocked.includes('trick'))h.unlocked.push('trick');
+    const p=await load(data,320);
+    p.frames(310);through(p);p.frames(12);
+    assert.equal(p.get('flourish').dataset.to,'coach');
+    assert.equal(text(p,'flourish'),W.tourNotes[slot]);
+    press(p,'flourish');
+    assert.equal(p.get('stage').dataset.scene,'play');
+    assert.equal(p.state().run.job,job);
+    assert.equal(p.state().run.mode,mode);
+    if(slot===0)assert.match(text(p,'line'),/five seconds/);
+  }
+  log('PASS 5 post-bow actions at 210-second intervals');
   const post=save('lamp-unlocked').run.company;
   assert.ok(post.schools);
   for(const seconds of [61,79,90]){
@@ -94,7 +127,12 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const receipt=p.get('summaryBody').children.map(c=>c.textContent).join(' ');
     assert.equal(W.chartRate(rate(p.state().run.company)),W.chartRate(q.after));
     if(target==='tour')assert.ok(receipt.includes(W.chartRate(q.after)),receipt);
+    const prices=['wicks','cloth','seats'].map(id=>[company,p.state().run.company].map(c=>Math.ceil(view(c).shop[id].price)));
+    assert.deepEqual(q.prices,prices);
+    const explanation=target==='open'?W.holdPrices:W.priceLine(W.wicks,...prices[0].map(W.whole));
+    assert.ok(offered.includes(explanation),offered);
     const stored=new Map(p.store);
+    stored.set('fox:set:buying','previewFirst');
     if(target==='school' || target==='open'){
       p.press('closeChart');p.frame();
       assert.ok(!p.get('returnChart').open && !p.get('paper').hidden);
@@ -102,6 +140,10 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     }
     const resumed=await load(stored);
     assert.equal(resumed.state().run.company.completed,company.completed);
+    press(resumed,'wicks');
+    assert.ok(!resumed.get('shopNote').hidden && text(resumed,'shopNote').includes(explanation),name+' '+text(resumed,'shopNote'));
+    press(resumed,'shutShop');press(resumed,'wicks');
+    assert.ok(resumed.get('shopNote').hidden || !text(resumed,'shopNote').includes(explanation));
   }
   for(const pct of [-3,0,3])assert.doesNotMatch(W.propGain(pct),/\+[-−]|-\d|−\d/);
   log('PASS four resets, both Tour venues, no double modal, receipt rates and reload');
@@ -140,6 +182,16 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.ok(p.state().result?.passed);
     goHome(p);
   }
+  {
+    const first=save('after-bow');
+    Object.assign(first.run,{receipts:5,taughtPreview:false});
+    const p=await load(first,320);
+    press(p,'troupe');p.frames(24);
+    assert.ok(!p.get('roomHelp').hidden);
+    assert.equal(text(p,'roomHelp'),W.previewHelp);
+    press(p,'dismiss');press(p,'troupe');
+    assert.ok(p.get('roomHelp').hidden);
+  }
   const assisted=play(lampOffset(.05),'learn');
   assert.ok(assisted.passed && assisted.hits===3,JSON.stringify([assisted.score,assisted.hits]));
   for(const [name,part] of [['after-bow','bird'],['lamp-unlocked','lamp']]){
@@ -174,7 +226,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   press(attempt,'trick');finish(attempt,roster.get(2).bots.sloppy);
   const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
   assert.equal(attempt.state().run.earned,0);
-  assert.equal(text(attempt,'payout'),'Need '+(100-score)+' more to beat 99.');
+  assert.equal(text(attempt,'payout'),'Need '+(100-score)+' score points to beat 99.');
   assert.ok(!attempt.get('payout').hidden);
   goHome(attempt);
   const p=await load(save('night-unlocked'));
@@ -229,7 +281,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       }
       const retry=text(t,'retry').split(' ').at(-1);
       if(!i && mode==='production'){
-        assert.equal(text(t,'nextAction'),'Parts · Ring speed');
+        assert.equal(text(t,'nextAction'),'Open Parts');
         press(t,'nextAction');
         assert.equal(t.get('house').dataset.room,'backstage');
         assert.ok(!t.get('challenge').hidden);

@@ -23,7 +23,7 @@ const checkpoints=JSON.parse(execFileSync(process.execPath,['--input-type=module
   // the actual end-of-take controls separately for the CSS matrix below.
   const matrix={};
   const html= (await import('node:fs')).readFileSync('index.html','utf8');
-  const ids=['theatre','stage','wallet','pocket','joined','progress','settings',
+  const ids=['theatre','stage','wallet','pocket','homeNow','joined','progress','settings',
     ...Array.from(html.slice(html.indexOf('<section id="card"'),html.indexOf('<section id="pocket"'))
       .matchAll(/ id="(\\w+)"/g),m=>m[1])];
   function node(e){
@@ -91,6 +91,7 @@ try{
   const tap=sel=>page.locator(sel).first().tap({timeout:4000});
   async function dismiss(){
     for(let i=0;i<32;i++){
+      if(await visible('#scene[open]')){await tap('#sceneSkip');continue;}
       const sel='#closeChart:visible,#unfold:visible,#spot:visible,#skipSpot:visible';
       if(!await visible(sel))return;
       await tap(sel);
@@ -104,7 +105,7 @@ try{
     const data=await page.evaluate(async()=>{
       const {contrast,sheetFaults}=await import('./layout.js');
       const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
-      const modal=document.querySelector('dialog[open]')||document;
+      const modal=document.querySelector('#scene[open]')||document.querySelector('dialog[open]')||document;
       const flags=sheetFaults();
       for(const el of modal.querySelectorAll('button,summary,[aria-label]')){
         if(visible(el) && [el.innerText,el.getAttribute('aria-label')].some(t=>/^(more|less|details)$/i.test(t?.trim())))
@@ -162,6 +163,10 @@ try{
     url.pathname='/experiments/fox/';await page.goto(url.href);
   }
   await page.waitForSelector('#begin:visible');await capture('title');
+  await tap('#begin');
+  await page.waitForSelector('#scene[open]');
+  await capture('moon-intro');
+  await dismiss();
   // Optional local copy of v0.25, served under the same origin. Generate
   // its own fresh checkpoint so its save validator sees the right version.
   if(process.env.FOX_BEFORE_URL){
@@ -244,7 +249,14 @@ try{
   },loaded.run);
   await page.screenshot({path:join(out,'book-before-reconstructed.png')});
   await open(storage(loaded));await press('#spools');await press('#readTale');
-  for(let i=0;i<22 && !await visible('#bookPages article[data-last=yes]');i++)await press('#readNext');
+  if(await visible('#bookPages article button')){
+    await tap('#bookPages article button');
+    await page.waitForSelector('#scene[open]');
+    await capture('replay');
+    await dismiss();
+    if(!await visible('#bookPages'))throw Error('Replay lost the book');
+  }
+  for(let i=0;i<26 && !await visible('#bookPages article[data-last=yes]');i++)await press('#readNext');
   if(!await visible('#bookPages article[data-last=yes]'))throw Error('Story never ends');
   await capture('book-finished');await press('#readNext');
   const lines=()=>page.locator('#shopBody [id]:visible,#shopFoot button:visible').evaluateAll(es=>es.map(el=>{
@@ -340,7 +352,7 @@ try{
     if(await visible('#tryPart') && save.run.company.completed<part)await press('#tryPart');
     else if(+await page.locator('#playNext').getAttribute('data-part')===part-1)await press('#playNext');
     else {
-      await press('#troupe');await press('#'+parts[part-1]);await press(await visible('#playNext')?'#playNext':'#tryPart');
+      await press('#troupe');await press('#'+parts[part-1]);if(!await visible('#stage[data-scene=play]'))await press(await visible('#playNext')?'#playNext':'#tryPart');
     }
     await page.waitForSelector('#stage[data-scene="play"][data-job="'+parts[part-1]+'"]');
     await capture(name+'-scene');
@@ -388,8 +400,9 @@ try{
   const board=await page.locator('#stage').boundingBox();
   await page.mouse.move(board.x+board.width/2,board.y+board.height*.8);
   await page.mouse.down();await page.waitForTimeout(2500);await page.mouse.up();
-  await page.waitForSelector('#practise:visible,#unfold:visible,#spot:visible',{timeout:7000});
-  await dismiss();await page.waitForSelector('#practise:visible');await capture('missed-knock');
+  await page.waitForSelector('#toolsTitle:visible,#unfold:visible,#spot:visible',{timeout:7000});
+  await dismiss();await capture('missed-knock');
+  await press('#toolsTitle');await page.waitForSelector('#practise:visible');
   await press('#practise');
   const bar=await page.locator('#loopTitle').boundingBox();
   await page.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);await page.mouse.down();
@@ -408,6 +421,7 @@ try{
       const results=[];
       const fill=(el,n)=>{
         if(n.id)el.id=n.id;
+        if(el.tagName==='DETAILS')el.open=false;
         el.hidden=!!n.hidden;
         if('disabled' in el)el.disabled=!!n.disabled;
         el.className=n.className;

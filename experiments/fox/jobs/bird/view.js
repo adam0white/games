@@ -3,6 +3,7 @@ import { streamer } from '../../transfer.js';
 import { litBird, moonRig } from './c.js';
 import * as cast from '../../cast/index.js';
 import { clamp, mix, gates } from './flight.js';
+import {words as all} from '../../text.js';
 export { captions } from './text.js';
 import { captions,prompt,words as W } from './text.js';
 
@@ -364,10 +365,10 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
   }
   if (!rig) puppet(c, bx, by - (size - r) * 0.5, size, g, p, lit, cast);
   const { tag, status, line: message, feedback, measure, correction } = captions(g);
-  if (!g.copy && !end) birdTarget(c, g, w, h, r, measure);
+  if (!g.copy && !end && (!g.host || g.mark)) birdTarget(c, g, w, h, r, measure);
   if (g.thread) streamer(c, g, w, h, reduced);
   hand(c, rx, rail, r, lit, g, rig, '');
-  if (!g.copy && !end) guideMarks(c, g, X, rail, r);
+  if (!g.copy && !end && !(g.host && f.peck && !g.struck && t<=f.beat+g.limits.ticks)) guideMarks(c, g, X, rail, r);
 
   if (!rig) {
     const unit = Math.min(w / 29, h * 0.042);
@@ -393,7 +394,7 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
     const x=X(peck?g.moon:g.lead), y=peck?g.height*h:rail;
     const cue=peck && peckPhase(g.f,g.t)==='lift' ? W.lift :
       g.wait==='catch'?W.catch:g.wait==='backPull'?W.backPull:'';
-    if(!g.focus && (cue || g.stalled>=180)){
+    if(!g.host && !g.focus && (cue || g.stalled>=180)){
       const hint=g.stalled>=180;
       const words=g.set.sky?prompt(g):cue || prompt(g);
       const tx=clamp(hint?bx:x,85,w-85);
@@ -422,12 +423,31 @@ function drawScene(c, bg, w, h, r, lit, reduced, g, time, rig) {
       c.fillStyle=g.pumps>2?coral:g.pumps?teal:ink;
       c.fillRect(tx-43,ty-10,86,20);
       label(c,W.pushCount(g.pumps),tx,ty,13,cream,82);
-      if(!g.i){
+      if(!g.i && !g.host){
         c.fillStyle=ink;
         c.fillRect(6,h*.735-11,w-12,22);
         label(c,W.economyCue,w/2,h*.735,14,cream,w-22);
       }
     }
+  }
+  if(g.host){
+    const when=t-f.beat;
+    if(f.peck && when>=-90 && when<=18 && !g.struck){
+      for(let i=0;i<3;i++){
+        const on=when>=-60+i*30;
+        const x=w*.5+(i-1)*26,y=h*.332;
+        oval(c,x,y,10,10,ink);
+        if(on)star(c,x,y,9,i===2?cream:gold);
+      }
+    }
+    const age=g.tickCount-g.peckAt;
+    if(Number.isFinite(g.peckOffset) && age>=0 && age<62){
+      const y=.331*h;
+      c.fillStyle=g.peckOffset>=-2 && g.peckOffset<=6?teal:ink;
+      c.fillRect(w*.5-48,y-13,96,26);
+      label(c,all.peckVerdict(g.peckOffset),w*.5,y,16,cream,90);
+    }
+    c.restore();return;
   }
   const guideY=h*.815;
   c.fillStyle='#301723eb';

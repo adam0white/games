@@ -49,7 +49,7 @@ async function listeners(){
       for(const id of ['nell','pupil1',post])press(p,id);
       await check();
       assert.equal(p.state().run.assignments[0],post);
-      assert.equal(p.get('sale').textContent,W.movedPupil(W.pupilNames[0],W.rig[post]??W[post]));
+      assert.match(p.get('sale').textContent,/Echoes · .+ → .+ · Bird · Sparks (?:100% → 128%|128% → 100%)/);
       assert.ok(!p.get('sale').hidden);
       assert.ok(p.state().run.company.places[post]>0);
     }
@@ -253,7 +253,7 @@ async function stage(){
   assert.ok(!p.get('missedKnocks').hidden && p.get('missedKnocks').children.length===3);
   assert.equal(p.get('scores').hidden,false);
   assert.deepEqual(p.get('scores').children.map(el=>[el.textContent,el.getAttribute('role')]),
-    [['Steady','meter'],['Let go','meter']]);
+    [['Smooth hold','meter'],['Release timing','meter']]);
   for(const el of p.get('scores').children){
     assert.equal(el.children[0].tag,'i');
     assert.equal(el.children[0].style['--fill'],el.getAttribute('aria-valuenow')+'%');
@@ -266,7 +266,7 @@ async function stage(){
   assert.ok(!miss.get('payout').dataset.equation);
   assert.equal(miss.get('payout').textContent,'No echoes.');
   assert.match(miss.get('kind').textContent,/right of the ring|Too soon/);
-  const product=/^(\d+) grade × (\d+) listeners(?: × (\d+(?:\.5)?) props)? = (\d+) echoes(?: · Step (10|[1-9]) of 10 · (?:\d+ for the next step|Top step!))?$/;
+  const product=/^(\d+) grade × (\d+) listeners(?: × (\d+(?:\.5)?) Prop levels \+ 1)? = (\d+) echoes(?: · Step (10|[1-9]) of 10 · (?:Score \d+ for the next grade|Top grade!))?$/;
   let start;
   await previewHouse(page=>{
     const payout=page.get('payout');
@@ -386,7 +386,9 @@ async function stage(){
   assert.equal(q.get('tryPart').textContent,'Bird lesson');
   assert.ok(!q.get('tryPart').hidden && !q.get('moonTale').hidden);
   assert.ok(!q.get('climb').hidden,q.get('climb').textContent);
-  assert.match(q.get('climb').textContent,/Catching up/);
+  assert.equal(q.get('climb').textContent,W.catchHelp);
+  q.frames(421);
+  assert.match(q.get('climb').textContent,/Catching up · \d+%/);
   assert.equal(q.get('climb').dataset.catching,'yes');
   q.click('troupe');q.press('moon');
   assert.ok(q.get('rooms').hidden);q.frame();
@@ -395,13 +397,13 @@ async function stage(){
   const saved=q.state();
   q.click('troupe');q.press('moon');q.press('troupe');
   assert.match(q.get('perform').textContent,/^Show the Moon · about [0-9]/);
-  q.click('dismiss');q.click('troupe');q.press('bird');q.press('troupe');
-  assert.equal(q.get('stage').dataset.scene,'house');
-  assert.equal(q.get('perform').textContent,W.tryPart(2));
-  q.press('perform');through(q);
+  q.click('dismiss');q.click('troupe');q.press('bird');through(q);
+  assert.equal(q.get('stage').dataset.scene,'play');
+  assert.equal(q.get('stage').dataset.job,'bird');
+  assert.ok(q.state().run.chapters.includes('bird'));
   for(let i=0;i<500 && q.get('stage').dataset.guide==='show';i++)q.frame();
   q.frames(210);
-  assert.ok(trace(q.frame).some(([op,t])=>op==='fillText' && [W.bird.left,W.bird.right].some(d=>t===W.bird.slide(d))));
+  q.frame();assert.ok(W.moves[1].includes(q.get('moveCue').textContent));
   assert.ok(q.get('showFlight').hidden);
   q.frames(100);
   assert.ok(!q.get('showFlight').hidden);
@@ -414,7 +416,7 @@ async function stage(){
   assert.equal(q.state().result.passed,false);
   assert.equal(q.state().result.tip,'stalled');
   assert.equal(q.state().run.change.liveEchoes,0);
-  assert.equal(q.get('payout').textContent,'A lesson pays nothing');
+  assert.equal(q.get('payout').textContent,'Your lesson · no pay');
   assert.equal(q.get('retry').textContent,'Repeat the lesson');
   assert.equal(q.get('practise').textContent,'Try that bit');
   q.press('practise');q.frame();
@@ -458,16 +460,16 @@ async function receipts(){
   for(let i=0;i<2;i++){
     assert.equal(play().liveEchoes,0);
     assert.equal(get('payout').hidden,i===1);
-    if(!i)assert.equal(get('payout').textContent,'A lesson pays nothing');
+    if(!i)assert.equal(get('payout').textContent,'Your lesson · no pay');
     assert.equal(get('retry').textContent,'Repeat the lesson');
     assert.match(get('go').textContent,/^Practice up to /);
     tap(i?'go':'retry');
   }
   const practice=play(),best=parseInt(get('verdict').textContent,10);
   assert.equal(p.state().run.company.jobs[1].student,undefined);
-  assert.equal(get('go').textContent,W.teachHelper('Pip'));
-  assert.match(get('receipt').textContent,/^Helpers earned /);
-  assert.equal(get('go').textContent,'Let Pip watch this one');
+  assert.equal(get('go').textContent,W.teachHelper('Helper Pip'));
+  assert.match(get('receipt').textContent,/^Helper Nell earned .*Already counted\.$/);
+  assert.equal(get('go').textContent,'Let Helper Pip watch this one');
   assert.ok(practice.liveEchoes>=practice.waiting*(.5+best/100));
   tap('go');
   for(let i=0;i<100 && get('stage').dataset.scene==='replay';i++){p.frames(60);through(p);}

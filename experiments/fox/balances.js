@@ -58,14 +58,14 @@ export function tradeBars(q) {
 }
 export function trade(canvas,id,q,motion,schoolOpen) {
   const c=canvas.getContext('2d'),w=320;
-  const stamp=[id,q?.before,q?.after,q?.sameProps,q?.wait??'-',q?.play,q?.purchases?.length,schoolOpen].join('/');
+  const stamp=[id,q?.before,q?.after,q?.sameProps,q?.prices?.flat().join(','),q?.wait??'-',q?.play,q?.purchases?.length,schoolOpen].join('/');
   if(canvas.dataset.stamp===stamp)return;
   canvas.dataset.stamp=stamp;
   const lost=id==='open'?['echoes','rehearsal']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
   const kept=['helpers','tellings',...{encore:['applause'],tour:['bookings'],school:[],open:['props','records']}[id]];
   const bars=q?tradeBars(q):[];
   if(bars.length===1 && id!=='encore')bars.length=0;
-  canvas.height=2*(83+bars.length*32);
+  canvas.height=2*(83+bars.length*32+(q?22:0));
   c.setTransform(2,0,0,2,0,0);
   function label(text,x,y,colour='#ffeac2',size=14,max=101){
     c.font='bold '+size+'px Arial';c.fillStyle=colour;c.textAlign='center';c.fillText(text,x,y,max);
@@ -77,8 +77,9 @@ export function trade(canvas,id,q,motion,schoolOpen) {
     }else symbol(c,key,x,42,31);
   }
   const leftTitle=W.plot[0];
+  const prices=!q?'':id==='open'?W.holdPrices:W.priceLine(W.wicks,...(q.prices?.[0]??[0,0]).map(W.whole));
   canvas.setAttribute('aria-label',[
-    leftTitle,...lost.map(k=>W.glossary[k]??W.tradeKeys[k]),W.plot[1],...kept.map(k=>W.glossary[k]??W.tradeKeys[k]),
+    leftTitle,prices,...lost.map(k=>W.glossary[k]??W.tradeKeys[k]),W.plot[1],...kept.map(k=>W.glossary[k]??W.tradeKeys[k]),
     ...bars.map(b=>b.label+' '+b.text)
   ].join(' · '));
   function draw(u) {
@@ -96,9 +97,10 @@ export function trade(canvas,id,q,motion,schoolOpen) {
       });
     }
     if(!q)return;
+    label(prices,160,99,'#ffeac2',14,309);
     const max=Math.max(...bars.map(b=>b.rate),1e-10);
     for(const [i,bar] of bars.entries()) {
-      const y=103+31*i;
+      const y=125+31*i;
       c.textAlign='left';c.font='bold 15px Arial';c.fillStyle='#fff2d6';
       c.fillText(bar.label,4,y,151);
       c.textAlign='right';c.fillText(bar.text,316,y,156);

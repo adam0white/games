@@ -135,7 +135,8 @@ for(const [item,buy] of [['wicks','lightWick'],['cloth','hangCloth'],['seats','a
   assert.match(old,/→/);p.press(buy);
   assert.deepEqual(lines(),before);
   assert.equal(gain,p.get('playerGain'));assert.notEqual(gain.textContent,old);
-  assert.ok(p.get('shopRows').dataset.bought && p.get('shopNote').hidden);
+  assert.ok(p.get('shopRows').dataset.bought);
+  if(!p.get('shopNote').hidden)assert.match(p.get('shopNote').textContent,/price · .*echoes → .*echoes/);
 }
 console.log('PASS optional story, result, all three fixed purchase sheets');
 {
@@ -178,8 +179,8 @@ for(const [name,to] of [['bow-ready','encore'],['school-ready','school'],
     assert.equal(goal.title || goal.textContent,W.firstGoal(n,0));
     if(goal.title)assert.equal(goal.textContent,W.briefGoal(n));
     assert.ok(goal.style['--fill']);
-    assert.equal(p.get('flourish').textContent,W.beats[to].join(' '));
-    p.press('flourish');through(p);
+    p.press('climb');through(p);
+    assert.ok(p.state().run.chapters.includes(to));
     assert.equal(p.state().run.mode,'learn');
     assert.equal(p.state().run.job,n);
   }else{
@@ -335,7 +336,7 @@ console.log('PASS',Object.keys(destinations).length,'notice routes through',rout
   const p=await load(ready);
   p.click('bird');p.click('retake');through(p);
   watch((get,labels)=>{
-    for(const l of labels)if(/push|undefined/.test(l))seen.push(l);
+    for(const l of [...labels,get('moveCue').textContent])if(/push|undefined/.test(l))seen.push(l);
   });
   try{await walk(p);}finally{watch(null);}
   assert.ok(seen.includes(W.bird.economyCue),JSON.stringify([...new Set(seen)]));

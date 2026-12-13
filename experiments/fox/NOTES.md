@@ -1,3 +1,239 @@
+# The Fox Ate the Moon · 0.27.0 · 2026-12-13
+
+Adam accepts the game by playing it. The concrete question is whether a player can lift on a Bird peck, name why the last lift missed and improve the next one. GPT-6 built this page from 0.26.0. Three GPT-6 readers investigated the economy, navigation and teaching. The builder owns the edits here. The coordinator owns integration, browser evidence, catalogue, Git, CI and deployment. No human played 0.27.0 during this build.
+
+### Decisions and limits
+
+* I kept the 0.26 economy, Show lengths, scoring windows, medal thresholds and recording key. This is the named revision of the existing page. No new assets, dependencies, remote calls or settings. The cut-paper scenes inherit motion and sound. Reduced motion changes tableaux on the cuts and removes the entrance motion. All prices and pay come from the simulation.
+* The first entry to a newly available part or reset plays its chapter. This lets the player finish a take, keep the score and decide when to enter. A part starts its lesson directly. A reset returns to the decision with an illustration and the first story line. Titles are separate from the three five-second cards. Skip, Escape and the primary key work from 2 seconds. Playback ends at 15 seconds. A reload during a first scene starts that scene again. A completed scene stays in Tellings. Replaying it returns to the same book page. Old saves count places already unlocked as visited and can replay those chapters immediately.
+* I chose one continuing tale, including the knock from inside the paper and the final reveal of warmth. Nan is the puppet maker. The kitchen, window, hall, ferry, mouth, classroom, beam of light, opening, four crews, wet street, crowd, coastline and harbour have separate compositions. The hall, opening and crews reuse a curtain frame. Nell's arrival keeps its first demonstration. The final line teaches her work, with Back to the theatre during the last 2.75 seconds and the existing automatic return. Closing the game is explained on a long return before the watchman, and the first Tour introduces him.
+* The person on the helper tile copies the current part. Its portrait and rod follow the saved take. The rate is the current company rate less the rate without this helper's multiplier, R × (1 − 1/F), clamped at zero. These marginal contributions overlap. The wallet is the total. Learning uses credited skill. The sheet shows the job, their skill, your example and a single teaching action. A pending example needs a handoff first. Helper names also own the shop action. Night has its own helper, Sol. The hand on a receipt and the tile use the same part.
+* I kept placement. A School assistant can improve prop power or accelerate one part's Sparks. The latter gains 28 percentage points per assistant. Moving one away reverses that benefit. A press compares actual company rates and the affected Sparks speed factors. Helpers use the puppet portrait, listeners enter in a round seat, assistants have blue-edged name tiles. Listener Sage avoids a collision with Helper Moss. A bow names the listener applauding.
+* A chart after telling five shows the path and third-knock timing. Tap the stage to expand it. The result keeps one primary button and one secondary button. Open telling tools discloses optional drills and teaching. Theatre is a separate escape on the stage when the primary action advances. The footer sits outside the scrolling result body. At 320 px the balance uses 86 px and four more 44 px controls fit before Settings. Records remain reachable by horizontal scrolling. The first-swipe text persists until a committed swipe. Arrows and canceled drags do not count. Parts jumps to its destination. Connection text uses the previous action, omits neutral multipliers and follows actual inputs including Lamp to Street and Bite to Call.
+* The timing setting covers every part. The separate 90-point choice changes Moon Shows. Start fresh asks for confirmation. Labels say “about” for estimates. Pay previews identify an unplayed part in the Parts header on the first visit. The first three cards per part and activity label the helper's skill out of 100, the rate change and the amount credited during play. A separate coloured receipt distinguishes it from the lesson or personal pay. The prop factor is one plus the sum of levels, so three kinds can contribute 17 levels.
+* I kept one prompt track above the centre for the eight later parts. New teaching lines have a five-second cadence. A repeated line stays in place. The Moon's directional corrections and knocks, button states, physical beats and instant early/late judgments remain tied to play. These are feedback. The counts below measure new teaching lines, excluding feedback. Call holds its demonstration hand while the start instruction is visible. Street tracks the actual stage touch. Its pad mark differs from the target. Lamp uses corners around secondary targets.
+* First-time notices share the existing space. They yield to a new part or an open sheet. The five invitations below use foreground play time. There is no forced delay. An unavailable Trick gives Bird Practice when Bird has been completed. Existing saves without a first-bow timestamp start at the first eligible visit. A previously visited slot cannot give a second reward because an invitation only starts normal play.
+
+### Gates, purchases and requirement audit
+
+| Screen or line | Requirement and unit | What teaches it |
+| --- | --- | --- |
+| Practice and Show | Required pictures or path, score out of 100, best score and score components | The lesson, meters, verdict and retry |
+| Moon rings | A saved Moon score of at least 90 | Moon Show setting |
+| Grade | Score thresholds 1, 10, 20 through 90 | First grade stair and the first top grade |
+| Telling | Grade × listeners × (prop levels + 1) where applicable, paid in echoes | Receipt and first listener |
+| Prop shop | Price or shortage in echoes, effect on pay and rate | Buy sheet and named predictions |
+| Bow | Echoes toward applause. The audience and rebuilding conditions still apply | First bow, forecast and Leave/Keep |
+| Tour | Bird, applause and echoes for bookings | First Tour picture and fare. The first two distinct Tricks lower the first threshold from 115,000 to 14,500 echoes |
+| School | Bite, bookings and echoes for helpers | School picture and trade |
+| Opening night | School assistant, completed part and this part's Sparks. First threshold 6, then 18, 42 and so on | Meter, named part, Shows and helper explanation |
+| Records | Opening converts Sparks to a record on this part | Quote the actual incremental percent for this opening, or the current total before qualifying. The boost is nonlinear and Screen changes it. A constant percent per record would be wrong |
+| Answer | Eight invitations from Shows | Count out of eight plus the destination |
+| Other parts | Preceding parts, helpers and tellings | Locked stop, named part and action |
+| Show progress | Remaining Show sections, banked points and points at risk | Progress line and the Call choice |
+| Tricks | Complete the required task and beat the previous score in a higher prize level. Best 100 still permits a higher level | The first result teaches stars. The three levels pay 3, 6 or 10 cumulative stars per part, only the difference is earned |
+| Light, Screen, Seats | 2 stars each | Kept switch named for the active helper |
+| Bow and Tour repeats | 4 and 5 stars respectively | Repeat button and threshold menu |
+| Repeat School | 3 successful manual classes across parts. The third introduces the switch. 0 stars, initially off | Count before unlock, then automatic repeat and reward per time played |
+| Repeat Opening night | 3 successful manual openings on that particular part. 0 stars, initially off | Each part counts separately. An opening elsewhere cannot unlock it |
+| Recovery and catch-up | Current rate against the rate before reset, and active seconds or minutes | Progress bar plus time or immediate gain. The simulation can report a lower bound of over 60 minutes |
+| Reset price | Exact next Light price before and after Bow, Tour or School. Opening keeps prices | Leave/Keep and a one-time reminder for the first prop inspected, using its own snapshot |
+| Wallet, helper, placement | Echoes, echoes per second or minute, skill out of 100, percent of base Sparks speed | Portrait, rate, example and movement receipt |
+
+The counters use successful manual actions. Automatic repeats never qualify. I preserve explicitly saved manual class counts. I start per-part opening counts at zero when the old save has no such evidence. I preserve paid permissions and the ability to turn existing active orders off. The underlying threshold modes use the same gate as their switch. There is no star charge for an action that previously had none. See `guide.js`, `main.js` functions `orderRow`, `ticket` and `decision`, `sim.js` functions `forecast`, `threshold`, `priceOf` and `resetQuote`, and `econ.js` function `recordBoost`.
+
+### Where the hand can replace waiting
+
+The owner reported 25 hands-on minutes out of 76, with three gaps exceeding 3.5 minutes. I have no event trace placing those three gaps. The likely waits below follow from the gates. The proposed 13-minute Bow is the owner's reference, not a mandatory time. These are opportunities on the next free theatre screen.
+
+| From first bow | Example time | Hand action and effect |
+| --- | --- | --- |
+| Now | 13:00 | Teach Helper Nell a five-second gust in the saved Moon. The first Bird visit also tells the window story |
+| 3:30 | 16:30 | Attempt the missing Moon or Bird Trick for stars and the cheaper Tour |
+| 7:00 | 20:00 | Give a Bird Show. Its pay advances the Tour and its own rehearsal |
+| 10:30 | 23:30 | Listener Patch asks for a Trick. Win the other medal to cut the fare |
+| 14:00 | 27:00 | Practise the Bird landing to improve the example and helper |
+| Later or after Tour | Every 3:30 while eligible | Work on the current helper below 90% of their target. Use the five-second Moon exercise or Practice on another part |
+
+The first gap is the cost of the first Tour after repeated bows. The second is recovery after a reset while rebuilding Light, Screen or Seats. The third is filling the selected part's Sparks before its opening. In the latter two, the player can teach the helper, move an assistant or give a Show on the relevant part. The 45-minute Node runs reached Tour at 19:35, 21:28, 12:16 and 20:08 for Newcomer, Touch, Strong and Critic. This does not establish that humans spend less time waiting. The coach test loads the same two-part checkpoint at five offsets with the prerequisites and first medal controlled, then presses the actual invitation.
+
+### Weakest teaching by part
+
+These are judgments from the code and the owner's report. No score weights, assistance or pay changed. The reference for each is its own `jobs/<part>/rules.js` and view.
+
+| Part | Component | Teaching risk |
+| --- | --- | --- |
+| Moon | quiet | Hitting the centre is clearer than avoiding small reversals |
+| Bird | rhythm | The owner's 0.43–0.62 result prompted two audible lead beats, a bright third beat and feedback on each lift. The card says to lift on three if rhythm is weakest |
+| Bite | softness | The jaw can be in place while still moving too quickly |
+| Lamp | sharpness | Framing draws the eye away from vertical focus |
+| Call | calm | Extra flicks are less obvious than late entrances |
+| Street | single | A continuous fox can still have two shadows |
+| Answer | timing | A sweep can land while crossing the stripe at the wrong moment |
+| Towns | continuity | Choosing the town is clearer than matching the running stride |
+| Night | timing | The player must hold the shape as well as reach it |
+
+### Full scene script
+
+| Stop | Title | 0–5 seconds | 5–10 seconds | 10–15 seconds |
+| --- | --- | --- | --- | --- |
+| Moon | Under the kitchen table | Nan cut a moon from a flour sack. She forgot how the tale ends. | A fox waits below. Something taps inside the paper. | Hold the Moon. Let go on knock three. The Moon stays yours. |
+| Bow | The windows shake | A fourth knock. Twelve noses press against the glass. | Nan, the puppet maker, opens a window. “They want to hear it again.” | Bow for applause. You give up echoes and prop levels. You keep your parts. |
+| Bird | A thief at the window | A bird steals a loose thread from the moon. | Helper Nell tugs back. The moon follows the bird home. | Steer the Bird. Lift on the beat to peck. The Bird stays through every bow. |
+| Tour | Last ferry | The last house sends a map. Across the water a hall stands empty. | Follow the bird. Choose where to play for bookings. | A Tour costs echoes, prop levels and applause. Your parts stay. |
+| Bite | Behind the teeth | Sixty children see the fox bare her teeth. The smallest child laughs. | “Look inside!” Behind the teeth, Nan sewed a soft pocket. | Catch the falling moon gently in the jaw. The Bite stays through every bow. |
+| School | Five small flames | Five children return at dawn. Each has made a lamp. | Teach them a part. Place the new assistants where they can help. | School costs bookings, applause, echoes and prop levels. Your parts stay. |
+| Lamp | The trembling light | Nan tries to show them the pocket. Her lamp shakes. | “You light it.” Helper Nell saves your first clumsy pause. | Move the Lamp to show each shadow clearly. The Lamp stays through every bow. |
+| Opening night | The empty seat | A child leaves a candle for a sister too ill to come. | Keep a record of one part so she can hear it at home. | Opening night spends echoes and this part’s Sparks. You keep records and props. |
+| Call | The silent drum | A critic waits to write about the show. The fox freezes. | Her ear turns. She hears the knock too. She isn’t hungry. | Flick to bring each crew in on time. The Call stays through every bow. |
+| Street | Beyond the last door | The hall sells out. The fox runs out into the rain. | In your old pause a stranger knocks back. Helper Nell smiles. | Pass her shadow from lamp to lamp. The Street stays through every bow. |
+| Answer | Eight voices | “You cut the pauses so short,” says Nan. “Who had time to answer?” | The listeners knew the missing half. A crack runs across the moon. | Sweep down to bring each crowd in. The Answer stays through every bow. |
+| Towns | Forty pieces | One town kept a footstep. One kept a turn. Each kept a piece. | Tonight two million people must see one fox cross the coast. | Switch when the shadows match. Towns stays through every bow. |
+| Night | Warm enough | Four hundred lanterns reach the harbour. The shell begins to open. | All this way the fox carried the moon to keep it warm. | Lead the lights around the moon. Release on three. Night stays through every bow. |
+
+### First disclosure and glossary
+
+The samples use fixed example values. Both vocabulary and disclosure tests use this table from `teaching-check.mjs`. The negative control replaces the Sparks explanation with the original bare shortage. The scripted walks exercise a subset of these moments.
+
+| Term | First teaching | Caption example |
+| --- | --- | --- |
+| Grade | First pay equation | Score 40 for the next grade |
+| Top grade | First maximum grade | Top grade! |
+| Listener | First new listener | Each listener adds another share of pay! |
+| Applause | First bow | Bow for applause. You give up echoes and prop levels. You keep your parts. |
+| Catching up | First dip after a bow | Regaining pre-bow pay! |
+| Request | First request for a saved move | Keep a requested move for 3% more pay! |
+| First try | First unplayed part with a pay preview | New part! The amount estimates your echoes. |
+| Helper | First handoff | Helper Nell tells the tale while you are here. |
+| Skill | First Practice with a helper | Helper Pip’s skill · 68 → 74 of 100 |
+| Example | Helper sheet | Your example · 98 of 100 |
+| Stretch | Moon helper sheet | Teach a five-second stretch |
+| Tellings | First helper replay | Helper Nell copies your moves from 7 tellings |
+| Helper earnings | First paid interval | Helpers earned 2,384 echoes during play. Already counted. |
+| Helper rate | First paid Practice | Helper echoes a second |
+| Assistant | First School placement | Assistants add 28% of base prop power or helper Sparks. |
+| Sparks | Opening night requirement | Sparks 4 of 6 · Earn them in Lamp Shows. |
+| Lamp | Opening night part name | Opening night · Lamp part |
+| Records | Opening night preview | This opening adds 2% to every telling. |
+| School repeat | School before manual class three | Repeat switch after 3 classes by hand · 2 of 3 |
+| Opening repeat | Part before manual opening three | Repeat switch after 3 openings here by hand · 2 of 3 |
+| Switch | First purchase button | Repeat School automatically · 2 stars |
+| Repeat automatically | Repeat switch appears | Keep this switch. Set it to repeat automatically. |
+| Best rate | First repeat threshold | Most rewards for time played |
+| Rate recovery | First reset preview | Your rate rises immediately |
+| Bookings | Tour scene | Follow the bird. Choose where to play for bookings. |
+| Invitations | Answer gate | 8 of 8 invitations · Answer is ready |
+| Part links | First link map | How parts connect |
+| Critic | Call scene | A critic waits to write about the show. The fox freezes. |
+| Bank | First Call choice | Keep 2.8 points or risk them on the next call |
+| Sections | Show progress | 3 Show sections left |
+| Ring speed | Moon difficulty setting | Moon Show after a score of 90 |
+| Timing help | General setting | Timing help for every part |
+| Steadiness | First low Moon score | Smooth hold |
+| Release | First low Moon score | Release timing |
+| Stars | First Trick result | Beat your best in a higher Trick level for stars. |
+| Peck timing | Weakest Bird score | Weakest · Peck timing. Lift on three. |
+| Prop levels | First upgraded receipt | Prop levels + 1 |
+| Price change | First reset with props | Light price · 134 echoes → 2592 echoes |
+| Leaving | First long return | Helpers rest when you close the game. |
+
+### File report
+
+| File | Work |
+| --- | --- |
+| `index.html` | Chapter dialog, helper line, stage navigation, meters, receipt and disclosure controls |
+| `style.css` | Cut-paper layout, names, captions, responsive action footer and wallet |
+| `main.js` | First visits, replay, helper assignment, live rate, invitations, receipts, prompts and reset confirmation |
+| `text.js` | English chapters, people, thresholds, explanations, settings and prompts |
+| `scenes.js` | Original canvas scenery, actor movement, clock, sound calls, skip and finish |
+| `sim.js` | Version, migration and exact before/after prices |
+| `guide.js` | Manual gates, migration of evidence and retained permissions |
+| `icons.js` | Sparks symbol and role in the currency list |
+| `balances.js` | Reset price comparison and accessible trade description |
+| `house.js` | Performer and rod driven by the saved path |
+| `kitchen.js` | Compact timing chart and expanded view |
+| `receipt.js` | Grade, listeners and prop level factor |
+| `moments.js` | Hide the external Theatre action during an interruption |
+| `jobs/bird/rules.js` | Emit lead signals and preserve the attempted offset for drawing |
+| `jobs/bird/view.js` | Beat lights, sound cues and lift judgment |
+| `jobs/bite/view.js` | Give the hosted instruction its own space |
+| `jobs/lamp/view.js` | Separate active ring from secondary markers |
+| `jobs/call/view.js` | Suppress competing ring and rapid teaching text |
+| `jobs/street/view.js` | Distinguish touch zone and stage target |
+| `jobs/answer/view.js` | Preserve status while the host directs the sweep |
+| `jobs/towns/view.js` | Avoid a second instruction stream |
+| `jobs/night/view.js` | Keep the sky prompt separate from timing feedback |
+| `layout.js` | Check action count, Theatre separation and sheet bounds |
+| `shots.mjs` | First scene, skip, replay, drills and browser matrix |
+| `harness.mjs` | Node dialog, disclosure and time controls |
+| `check.mjs` | Include the new teaching regressions |
+| `teaching-check.mjs` | Vocabulary, mutation, manual gates, scene clock, interrupted save, replay, Bird sound and paint calls |
+| `disclosure.mjs` | Gate assertions for both automatic repeats and shared first-teaching specimens |
+| `glossary-check.mjs` | Check Sparks, labels, units and examples |
+| `verdict-check.mjs` | All nine cards, first preview, five invitations, current helper, measured Practice cues |
+| `navigation-check.mjs` | Direct jumps, plain links, hand placement and swipe walk |
+| `attention.mjs` | Observe new visible labels and statuses |
+| `schedule.mjs` | Count explanations separately and cap gross words too |
+| `house-budget.mjs` | Bound portrait, names and live line independently |
+| `labels.json` | Regenerated first-run label inventory |
+| `newcomer.mjs` | Drive the updated part screens and primary controls |
+| `page-bot.mjs` | Require the new recovery time, lower bound or immediate gain in the legacy walk |
+| `opening-check.mjs` | Opening handoffs and grade vocabulary |
+| `sheets-check.mjs` | Units, rate and price comparisons, resets and switches |
+| `host-check.mjs` | Host captions and trade model |
+| `revision-check.mjs` | Changed settings and named actions |
+| `owner-check.mjs` | Current route, preferences and confirmation |
+| `round-check.mjs` | Moon practice, role labels and sheet route |
+| `unlock-check.mjs` | Reveal labels and gates |
+| `pending-check.mjs` | Unassigned take and teacher label |
+| `response-check.mjs` | Updated response and navigation expectations |
+| `thread-check.mjs` | Part links and caption expectations |
+| `comfort-check.mjs` | Settings and returning-player checks |
+| `light-check.mjs` | Presentation and handoff checks |
+| `career-check.mjs` | Follow new controls through the career |
+| `NOTES.md` | Decisions, full script, requirement and teaching audit, verification and handoff |
+
+`_headers` remains byte-identical to `../intern/_headers`. `bots.mjs` is the existing driver. It imports the changed checks.
+
+### Evidence and handoff
+
+With Node 26.12.0, both `node check.mjs` and `node bots.mjs` exited 0. The former reported 26 rule checks plus contracts and regressions. The latter printed 327 PASS lines and zero FAIL lines. Both ran two 120-minute disclosure walks. The slow walk previously rejected a pre-Tour prompt at 13:14 for naming the destination early. I changed the prompt to “Tricks lower the fare.” The walk now passes with the same gate. The all-part page hand at 414×725, 1222×883 and 390×844 recorded 5.63% waiting and a longest wait of 13 seconds. It knows what to press. These figures cannot measure discoverability or player interest.
+
+| Node run | Observation |
+| --- | --- |
+| Still | PASS. Zero signed parts |
+| Repeat gesture | PASS. Zero signed parts |
+| Primary every second | PASS. Signs the first part at most and stalls on Bird |
+| Newcomer, Touch, Strong, Critic | Four scripted 45-minute profiles, each through Opening night |
+| Practice instructions | Bird 3, Bite 3, Street 2. Ticks 1, 301 and 601 where applicable. The last line lasted at least 150 ticks |
+| Bird | Rod lift at −10, 0 and +12 ticks yielded Early, On beat and Late in canvas calls. Two lead signals and the corresponding sound calls were observed |
+| Story | 13 × 900 ticks. Skip refused on tick 119 and accepted at 120. Interrupted reload and replay with unchanged company checked |
+| Reset prices | Matched all three pre/post shop prices across four resets and both venues. The reminder survived reload and disappeared after the first inspection |
+| Switches | 2 of 3 locked, 3 of 3 off, turn on and off. Zero stars available. Another part stays locked |
+| Opening | At 4 of 6 Sparks the fill is two thirds. “6 more points” fails the teaching check |
+| Floor | Scripted geometry at 320×568, 390×844, 414×725, 1222×883 and 1280×720. Injected overlap rejected |
+| Pace | Seven routes and three steady hands. No tuning change |
+
+The Node harness simulates controls and captures canvas and sound calls. It cannot verify pixels, clipping, contrast, hand occlusion, audio output, actual motion, real phone input, deployment or enjoyment. The chips, result footer and reset space in particular require the browser pass. The 0.26 clipping flags remain unverified until the coordinator sees zero in both reports. The browser command uses a disposable origin. The coordinator brings the baseline phone check and repeats it after integrating the page.
+
+Run from the repo root on the pinned Node version with PLAYWRIGHT set to the installed Playwright package path. BASE is the served page URL ending in /fox/ and OUT is a disposable evidence path outside the served tree.
+
+```sh
+cmp experiments/fox/_headers experiments/intern/_headers
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/navigation-check.mjs
+node experiments/fox/teaching-check.mjs
+node experiments/fox/verdict-check.mjs
+node experiments/kit/check/phone.mjs
+PLAYWRIGHT="$PLAYWRIGHT" node experiments/fox/shots.mjs "$BASE" "$OUT/chromium"
+PLAYWRIGHT="$PLAYWRIGHT" FOX_BROWSER=firefox node experiments/fox/shots.mjs "$BASE" "$OUT/firefox"
+npm run check:lane
+```
+
+Inspect both buttons.json files and the captures. On a real phone and a mouse, compare Bird rhythm, landing and economy over three takes, ask the player to predict the result of moving an assistant, and record the longest inactive stretch between Bow and Tour. Do this on the next review build, starting 2026-12-13. Preserve the evidence outside this public folder. Stop the temporary server.
+
 # The Fox Ate the Moon · 0.26.0 · 2026-12-13
 
 Adam judges the feel and whether the connections between parts make sense. The coordinator owns Git, the catalogue, browsers, CI and deployment. GPT-6 made all changes in this folder. Three GPT-6 readers traced the controls, purchases and clipping independently. No person has played this revision in the builder session. The reference is 0.25.0 at `cd51e48345aafcf96c77e1be96ddd9138284fa34`.
@@ -1997,19 +2233,19 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | telling | medium | Your first telling | Finish the five motions → perform alone. |
 | result | large | Your score | Finish a telling → read hold, drop, best and try again. |
 | last | small | Last hand | Try again → steady your moon against the old trace. |
-| face1 | small | Red Cap | Earn place 1 → welcome this listener at the window. |
-| face2 | small | Ivy | Earn place 2 → welcome this listener at the window. |
-| face3 | small | Kitten Boots | Earn place 3 → welcome this listener at the window. |
-| face4 | small | Tansy | Earn place 4 → welcome this listener at the window. |
-| face5 | small | Old Moss | Earn place 5 → welcome this listener at the window. |
-| face6 | small | Lark | Earn place 6 → welcome this listener at the window. |
-| face7 | small | Patch | Earn place 7 → welcome this listener at the window. |
-| face8 | small | Finch | Earn place 8 → welcome this listener at the window. |
+| face1 | small | Listener Red Cap | Earn place 1 → welcome this listener at the window. |
+| face2 | small | Listener Ivy | Earn place 2 → welcome this listener at the window. |
+| face3 | small | Listener Kitten Boots | Earn place 3 → welcome this listener at the window. |
+| face4 | small | Listener Tansy | Earn place 4 → welcome this listener at the window. |
+| face5 | small | Listener Sage | Earn place 5 → welcome this listener at the window. |
+| face6 | small | Listener Lark | Earn place 6 → welcome this listener at the window. |
+| face7 | small | Listener Patch | Earn place 7 → welcome this listener at the window. |
+| face8 | small | Listener Finch | Earn place 8 → welcome this listener at the window. |
 | groups | medium | Neighbours | Welcome eight and earn twelve places → greet two pairs. |
 | crowd | large | A full house | Welcome the families and earn an encore → answer the hall. |
 | counter | large | Your first echo | A listener retells the tale → touch the first echo. |
 | offer | medium | A helping hand | Two echoes → choose whether to let Nell try. |
-| copy | large | Nell learns your part | Pass the rod → cue Nell’s performance. |
+| copy | large | Helper Nell learns | Pass the rod → cue Nell’s performance. |
 | thread | medium | Your moves | Connect two jobs after playing the second. |
 | production | medium | Follow the rings | Follow the moving ring after Nell learns. |
 | windows | medium | Follow the rings. | Start the live show and follow the rings. |
@@ -2027,7 +2263,7 @@ The 100 cards comprise 61 small, 20 medium and 19 large. Every row names one car
 | factor | small | Your share | Bank a show with multiple examples → inspect the helper multiplier and changes. |
 | reels | small | Tellings | See the multiplier with two takes → replay the traces. |
 | compare | medium | Two tellings | Bank another show → audition another take and compare projections. |
-| waiting | small | Nell’s earnings | See your pay and Nell’s on a result. |
+| waiting | small | Helper Nell’s earnings | See your pay and Nell’s on a result. |
 | bird | large | Bird | First bow → inspect the Bird rig and its audience. |
 | trick | medium | Backstage trick | Teach Bird → inspect the short challenge. |
 | stars | medium | Stars | Win a band → collect the stars. |

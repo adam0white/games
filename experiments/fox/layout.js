@@ -82,7 +82,7 @@ export function inspectLayout() {
       if(!node.data.trim() || !visible(el) || el.closest('#caption,svg,canvas'))continue;
       check(parseFloat(getComputedStyle(el).fontSize)>=13,el.id+' type');
       if(cards.some(card=>card.contains(el)))continue;
-      if(!el.closest('#travel'))n+=(node.data.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)??[]).length;
+      if(!el.closest('#travel,#liveHelper'))n+=(node.data.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)??[]).length;
       if(wallet.contains(el))continue;
       const range=document.createRange();
       range.selectNodeContents(node);
@@ -282,6 +282,11 @@ export function sheetFaults(){
     const buttons=[...get('travel').querySelectorAll('button')];
     if(buttons.length>14 || get('marks').querySelectorAll('[aria-current=step]').length!==1)
       errors.push('bad strip state');
+    if(visible(get('liveHelper'))){
+      for(const id of ['climb','travel','places','wicks','seats'])separate('liveHelper',id);
+      const helper=rect('liveHelper');
+      if(helper.left<0 || helper.right>innerWidth || helper.height>46)errors.push('helper attribution clipped');
+    }
     const fixed=[...buttons,get('location'),get('wallet'),get('settings'),get('climb'),
       ...document.querySelectorAll('#places button,#props button,#tryPart,#playNext,#moonTale')].filter(visible);
     const bounds={left:0,top:0,right:innerWidth,bottom:innerHeight};
@@ -332,6 +337,8 @@ export function sheetFaults(){
       }
     }
     if(scene==='card' && visible(get('card')) && !get('pocket').dataset.item){
+      const actions=[...get('card').querySelectorAll('button:enabled')].filter(visible);
+      if(!get('tools').open && actions.length>2)errors.push('extra result actions '+actions.map(b=>b.id));
       const gap=film.getBoundingClientRect().top-(visible(wallet)?rect('wallet').bottom:0);
       if(gap>5)errors.push('empty band above result '+Math.round(gap));
       if(surface.dataset.initial!=='yes' && get('loop').dataset.drill!=='yes'){
@@ -339,7 +346,9 @@ export function sheetFaults(){
         if(!back)errors.push('missing Theatre on '+surface.dataset.job+' '+surface.dataset.mode);
         else {
           const a=back.getBoundingClientRect();
-          errors.push(...boxFaults(rect('card'),[entry(back)]));
+          const insideCard=back.id==='go';
+          errors.push(...boxFaults(rect(insideCard?'card':'theatre'),[entry(back)]));
+          if(!insideCard)for(const name of ['wallet','settings','joined','card'])separate(back.id,name);
           if(!back.contains(document.elementFromPoint(a.left+a.width/2,a.top+a.height/2)))errors.push('Theatre covered');
           if(back.id==='homeNow')for(const id of ['resultBody','cardFoot'])separate(back.id,id);
         }

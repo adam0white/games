@@ -8,9 +8,11 @@ import { receipt } from './receipt.js';
 import { create, telling, gradeSteps } from './sim.js';
 
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
+import {glossaryTest} from './teaching-check.mjs';
+glossaryTest();
 const canonical={echoes:'Echoes',applause:'Applause',stars:'Stars',bookings:'Bookings',
   helpers:'Helpers',records:'Records',listeners:'Listeners',props:'Props',wicks:'Light',
-  cloth:'Screen',seats:'Seats',tellings:'Tellings',watchman:'Watchman',grade:'Grade',practice:'Practice',show:'Show'};
+  cloth:'Screen',seats:'Seats',tellings:'Tellings',watchman:'Watchman',grade:'Grade',practice:'Practice',show:'Show',sparks:'Sparks'};
 assert.deepEqual(glossary,canonical);
 assert.match(read('style.css'),/#paper #prize\[data-coin\]::before/);
 assert.deepEqual(keys,Object.keys(canonical));
@@ -60,7 +62,7 @@ const uses={
   'paper.js':['markCoin(title,'+page+')',"markCoin(get('prize'),"+page+')'],
   'main.js':[
     "markCoin($(id),coin)","paintSign(key,'watchman')","markCoin(title,prize[q.target])",
-    "markCoin($('discovery'),i)","markCoin($('quote'),null)",
+    "markCoin($('discovery'),i)","markCoin($('quote'),null)","markCoin($('sparks'),'sparks')",
     "markCoin($(headline),q?prize[selected]:f.ready&&selected!=='open'?0:null)",
     "paintSign(art,id)","markCoin(pay,0)","markCoin(value,coinFor(state.text))",
     "paintSign(button.children[0],id)","paintSign(icon,target==='pupils'?'school':target)",
@@ -127,7 +129,7 @@ const pay=[6,12,40,44,78,97].map((score,i)=>{
   const [stairs,label]=row.children.at(-1).children;
   assert.equal(stairs.children.length,10);
   assert.deepEqual(stairs.children.map(c=>c.dataset.lit==='yes'),gradeSteps.map((_,j)=>j+1===quote.skill));
-  assert.equal(label.textContent,quote.skill===10?'Top step!':gradeSteps[quote.skill]+' for the next step');
+  assert.equal(label.textContent,quote.skill===10?'Top grade!':'Score '+gradeSteps[quote.skill]+' for the next grade');
   assert.doesNotMatch(row.getAttribute('aria-label'),/props|1 · 12 · 40 · 65 · 80/i);
   assert.equal(s.echoes-before,product);
   return product;

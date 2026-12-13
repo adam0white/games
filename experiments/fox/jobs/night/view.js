@@ -448,7 +448,7 @@ function marks(c, g, p) {
   if (g.bank || g.phase==='count') label(c, w / 2, 39, !g.bank ? text.state : text.crowd, 12, mint, w - 30);
   if (!g.bank) {
     panel(c, w / 2, h * 0.886, Math.min(w - 10, 555), phone ? 34 : 39);
-    label(c, w / 2, h * 0.886, text.hint, phone ? 15 : 18, text.hint === W.lift ? mint : pearl, w - 24);
+    if(!g.host)label(c, w / 2, h * 0.886, text.hint, phone ? 15 : 18, text.hint === W.lift ? mint : pearl, w - 24);
     if (p.age < 1.35) feedback(c, g, p, text);
   }
   c.restore();

@@ -66,7 +66,7 @@ function unique(p,root,label){
           .replace(/^echoes$/,'echo').replace(/(booking|star|record|helper|pupil|point|level|ticket|listener|telling|play|hour)s$/,'$1');
         // Equal multipliers refer to different bases. Still reject a
         // duplicated figure within the same assignment or venue.
-        add((el.dataset.post?el.dataset.post+' ':'')+n+' '+u,name);
+        add((name==='receipt' && /Already counted/.test(text)?'earned during play ':'')+(el.dataset.post?el.dataset.post+' ':'')+n+' '+u,name);
       }
       for(const part of text.split(/\n|[.!?]+(?=\s|$)/u)){
         const sentence=part.toLowerCase().replace(/['’]/gu,'').replace(/[^\p{L}\d]+/gu,' ').trim();
@@ -90,7 +90,7 @@ function checkSheet(p,root,label){
     if(opening && !ink.includes('Now'))assert.equal(rates,W.recordHelpLine);
     else{
       for(const name of W.chart.slice(0,opening?2:3))assert.ok(ink.some(t=>t.includes(name)),name+' missing in '+label);
-      assert.match(rates,/old rate|Ahead/);
+      assert.match(rates,/old rate|rate rises/i);
     }
     assert.ok(!ink.some(line=>/Same as now|<1/.test(line)));
   }
@@ -101,7 +101,7 @@ function checkSheet(p,root,label){
     rates.textContent='Now '+parseFloat(bar.replaceAll(",",""))+'/s.';
     assert.throws(()=>unique(p,root,label),/\/s \(trade \+ rates\)/);
     rates.textContent=original+'.  '+original.toUpperCase()+'!';
-    assert.throws(()=>unique(p,root,label),/“past your old rate/);
+    assert.throws(()=>unique(p,root,label),/“old rate|“your rate rises/);
     rates.textContent=original;
     const wallet=p.get('wallet').children[0],balance=wallet.textContent;
     wallet.textContent+='\n+'+parseFloat(bar.replaceAll(",",""))+'/s';
@@ -197,7 +197,7 @@ for(const seconds of [0,299,300,301]){
   const back=await load({...fresh,at:now-seconds*1000});
   assert.equal(company(back).lifetime,s.lifetime);
   assert.equal(visible(back,'earlyReturn'),seconds>=300);
-  if(seconds>=300)assert.equal(back.get('earlyReturn').textContent,W.inHouse('Nell'));
+  if(seconds>=300)assert.equal(back.get('earlyReturn').textContent,W.leaving);
 }
 const silent=await load({...fresh,at:now-8*3600000});
 assert.equal(company(silent).lifetime,s.lifetime);
@@ -282,9 +282,9 @@ function audit(p,root,label) {
     for(const line of [el.textContent,current,...el.ink??[]].filter(Boolean)){
       for(const m of line.matchAll(/\d+(?:[.,]\d+)*(?:[KMBT]|e[+-]?\d+)?/g)){
         const before=line.slice(0,m.index),after=line.slice(m.index+m[0].length);
-        const unit=/^\s*(?:of 100|(?:more )?(?:echoes|echo|levels?|stars?|brass stars?|applause|bookings?|records?|helpers?|pupils?|new (?:hands?|players?)|listeners?|points?|s|hours?|min|minutes?|a second|a minute|times)\b|★|%)/i;
+        const unit=/^\s*(?:of 100|(?:more )?(?:Sparks|echoes|echo|levels?|stars?|brass stars?|applause|bookings?|records?|helpers?|pupils?|new (?:hands?|players?)|listeners?|points?|s|hours?|min|minutes?|a second|a minute|times)\b|★|%)/i;
         const pair={helperGain:'helperLabel',playerGain:'playerLabel'}[name];
-        assert.ok(unit.test(after) || m[0]==='100' && /\d of $/.test(before) ||
+        assert.ok(name==='orderHelp' && /after 3 (classes|openings here) by hand · [0-3] of 3$/.test(line) || unit.test(after) || m[0]==='100' && /\d of $/.test(before) ||
           /(?:(?:Level|Best|Telling|Pupil|Target|Page) |(?:Light|Screen|Seats) ×)$/.test(before) || el.dataset.coin!=null || name==='bookPurpose' && /Page [0-9]+ of [0-9]+/.test(line) ||
           pair && rows.some(r=>r.name===pair && /echoes/.test(r.label)), 'bare number '+name+' '+line);
       }
@@ -313,7 +313,7 @@ for(const [width,height] of [[320,568],[414,725]])for(const id of destinations){
   }
   if(id==='troupe'){
     for(const name of ['rigs','perform','trick','retake'])requireId(name);
-    assert.match(rows[0].label,/Moon Best \d+ ~[\d.]+/);
+    assert.match(rows[0].label,/Moon Best \d+ about [\d.]+/);
   }
   if(id==='nell')for(const name of ['helperScore','bestScore','stretch','pupils'])requireId(name);
   if(id==='spools')for(const name of ['usedCard','newCard','oldTellings'])requireId(name);
@@ -367,7 +367,8 @@ for(const id of ['encore','tour','school','open']){
   audit(p,'rooms',id+' blocked');
   checkSheet(p,'rooms',id+' blocked');
   assert.equal(p.get('reset').textContent,W.confirm[id]);
-  assert.ok(visible(p,'required') && p.get('required').textContent && visible(p,'route'));
+  const need=id==='open'?'sparks':'required';
+  assert.ok(visible(p,need) && p.get(need).textContent && visible(p,'route'));
   assert.ok(!p.get('route').disabled && visible(p,'close'));
   const before=company(p);
   p.get('reset').click();
@@ -400,7 +401,7 @@ for(const [label,{save,ticket}] of Object.entries(await reviewSaves((p,name)=>un
     assert.equal(p.get('reset').textContent,W.confirm[ticket]);
     assert.ok(!visible(p,'route'));
     if(ticket==='open'){
-      assert.match(p.get('trade').getAttribute('aria-label'),/Leave · Echoes · Rehearsal · Keep/);
+      assert.match(p.get('trade').getAttribute('aria-label'),/Leave · Keep prop levels and prices. · Echoes · Sparks · Keep/);
       assert.ok(visible(p,'rehearsalHelp'));
     }
     if(ticket==='tour')hit(p,'loft');
@@ -462,7 +463,7 @@ for(const give of [false,true]){
   audit(p,'rooms','comparison');
   checkSheet(p,'rooms','comparison '+give);
   assert.equal(text('roomHelp'),W.nanCompare);
-  assert.equal(text('usedName'),'Nell uses this');
+  assert.equal(text('usedName'),'Helper Nell uses this');
   assert.equal(text(give?'newMark':'usedMark'),'Better');
   assert.ok(visible(p,'assign') && visible(p,'cancel'));
   assert.equal(p.get('assign').classList.contains('primary'),give);
@@ -528,7 +529,10 @@ assert.equal(redo.get('newName').textContent,'Your new one');
 assert.ok(rate(company(redo))>=rate(base.run.company));
 assert.equal(redo.get('usedRate').textContent,W.echoRate(rate(company(redo))));
 const promised=redo.get('newRate').textContent===W.samePay?redo.get('usedRate').textContent:redo.get('newRate').textContent;
+const priorRate=rate(company(redo));
 hit(redo,'assign');
+assert.ok(visible(redo,'sale'));
+assert.equal(redo.get('sale').textContent,W.helpers[0]+' · '+W.changedRate(...W.ratePair(priorRate,rate(company(redo)))));
 assert.equal(W.echoRate(rate(company(redo))),promised);
 assert.equal(company(redo).jobs[0].student.best,1);
 assert.notEqual(company(redo).jobs[0].take.id,original);

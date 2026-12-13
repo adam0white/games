@@ -450,7 +450,7 @@ function marks(c, g, p, reduced) {
   const hue = g.warning || g.lost ? coral : gold;
   box(c, 0, h * base, w, h * 0.112, '#120e21f7');
   line(c, 0, h * base, w, h * base, '#bd7347', 1.5);
-  label(c, cap.line, w / 2, h * (base + (cap.sub ? 0.035 : 0.052)), big, cream, w * 0.951);
+  if(!g.host)label(c, cap.line, w / 2, h * (base + (cap.sub ? 0.035 : 0.052)), big, cream, w * 0.951);
 
   c.restore();
 }

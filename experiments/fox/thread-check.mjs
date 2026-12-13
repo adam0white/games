@@ -125,8 +125,8 @@ for (const hand of [early, late]) {
   assert.equal(cards.length, 3);
   assert.equal(cards.filter(el => el.getAttribute('aria-current') === 'step').length, 1);
   assert.equal(cards[0].dataset.done, 'yes');
-  assert.match(cards[1].getAttribute('aria-label'),/Bird at the window · 12 watching/);
-  assert.match(cards[2].getAttribute('aria-label'),/Bite in the hall · 60/);
+  assert.match(cards[1].getAttribute('aria-label'),/Bird · 12 watching/);
+  assert.match(cards[2].getAttribute('aria-label'),/Bite · 60/);
   const facts = summary(hand);
   const expected = [
     ['Your wobble stirs the bird’s breeze.', Math.min(1, hand.style.amplitude)],
@@ -408,7 +408,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.26.0');
+    assert.equal(resumed.company.version, '0.27.0');
   } finally {
     Date.now = clock;
   }

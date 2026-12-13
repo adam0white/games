@@ -1,7 +1,7 @@
 import {glossary} from './text.js';
 
 const colours=['#ffda81','#ff937f','#edb349','#87e5cf','#c09bff','#91ccff',
-  '#f6b99d','#ffa651','#ffbc58','#fff2bf','#f48d68','#f4b586','#93e2ff','#ffc458','#87e5cf','#ffda81'];
+  '#f6b99d','#ffa651','#ffbc58','#fff2bf','#f48d68','#f4b586','#93e2ff','#ffc458','#87e5cf','#ffda81','#fff0af'];
 const paths=[
   'M4 10Q4 4 10 4H14Q21 4 21 11Q21 18 14 18H11L5 22L6 17Q4 15 4 10ZM8 9H17V11H8ZM8 13H14V15H8Z',
   'M3 10L6 12L5 4L8 3L10 10L11 2H14L14 10L17 4L20 5L17 15Q16 22 11 22Q7 22 5 17Z',
@@ -18,7 +18,8 @@ const paths=[
   'M12 12A6 6 0 1 1 15 15L8 22H2V17ZM14 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   'M1 20V16H4V20ZM6 20V13H9V20ZM11 20V10H14V20ZM16 20V7H19V20ZM21 20V4H24V20Z',
   'M4 4H11V10H8L6 7Q2 13 8 18Q15 23 20 14L23 15Q18 27 6 21Q-3 14 4 5ZM11 16L19 3L23 6L15 18L10 21Z',
-  'M1 3H23V21H17Q17 16 20 12Q14 11 12 5Q10 11 4 12Q7 16 7 21H1ZM12 11L14 14L17 14L15 17L16 20L12 18L9 20L10 17L7 14L10 14Z'
+  'M1 3H23V21H17Q17 16 20 12Q14 11 12 5Q10 11 4 12Q7 16 7 21H1ZM12 11L14 14L17 14L15 17L16 20L12 18L9 20L10 17L7 14L10 14Z',
+  'M12 1L15 9L22 12L15 15L12 23L9 15L2 12L9 9Z'
 ];
 const art=paths.map((path,i)=>'url("data:image/svg+xml,'+encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" fill="'+colours[i]+'" stroke="#461f27" stroke-width=".9" d="'+path+'"/></svg>')+'")');
@@ -53,7 +54,7 @@ export function markCoin(el,i) {
 // Match nouns only. "Start" and "Record a telling" introduce no currency.
 const names=[/\becho(?:es)?\b/i,/\bapplause\b/i,/\bstars?\b/i,/\bbookings?\b/i,/\bhelpers?\b/i,
   /\brecords?\b(?!\s+(?:a|an|your|the)\b)/i,/\blisteners?\b/i,/\bprops?\b/i,/\bLight\b/,/\bScreen\b/,/\bSeats\b/,
-  /\btellings?\b/i,/\bwatchman\b/i,/\bgrade\b/i,/\bPractice\b/,/\bShow(?:$| · about| the )/];
+  /\btellings?\b/i,/\bwatchman\b/i,/\bgrade\b/i,/\bPractice\b/,/\bShow(?:$| · about| the )/,/\bsparks?\b/i];
 export const coinFor=text=>names.flatMap((re,i)=>re.test(text)?[i]:[]);
 export const pageIcons=Object.freeze({counter:'echoes',flow:'echoes',auto:'wicks',wick:'wicks',cloth:'cloth',seats:'seats',copy:'helpers',
   buyer:'stars',stars:'stars',trick:'stars',forecast:'applause',encore:'applause',tour:'bookings',tourChoice:'bookings',

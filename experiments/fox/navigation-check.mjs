@@ -44,6 +44,8 @@ for(const [w,h,motion] of [[320,568,'full'],[414,725,'reduced']]){
     p.event('down',w*.85,document);p.frame();
     p.event('move',w*.42,document);
   };
+  p.frames(310);
+  assert.equal(get('bridge').textContent,W.swipeOnce);
   const key=key=>window.fire('keydown',{key,preventDefault(){}});
   assert.equal(get('marks').children.at(-1).dataset.stop,'locked');
   assert.ok(!get('marks').children.at(-1).title.includes('Call'));
@@ -55,7 +57,7 @@ for(const [w,h,motion] of [[320,568,'full'],[414,725,'reduced']]){
   assert.equal(state().run.job,2);
   assert.equal(get('marks').children[1].getAttribute('aria-current'),'step');
   p.frames(245);
-  assert.match(get('bridge').textContent,/Moon.*Bird.*[0-9]/);
+  assert.match(get('bridge').textContent,/Steady.*Moon.*Bird/);
   p.press('previous');assert.equal(state().run.job,1);
   key('ArrowRight');assert.equal(state().run.job,2);
   p.press('following');assert.equal(state().run.job,3);
@@ -64,6 +66,8 @@ for(const [w,h,motion] of [[320,568,'full'],[414,725,'reduced']]){
   get('marks').children[1].click();p.idle();
   const restored=await page(w,h,p.store);through(restored);
   assert.equal(restored.state().run.job,2);
+  assert.equal(restored.state().run.didSwipe,true);
+  assert.notEqual(restored.get('bridge').textContent,W.swipeOnce);
   restored.press('playNext');through(restored);
   restored.event('down',w*.85,document);restored.event('move',w*.2,document);restored.event('up',w*.2,document);
   assert.equal(restored.get('stage').dataset.job,'bird');
@@ -87,7 +91,7 @@ assert.equal(shop.get('wicks').tileNote.hidden,false);
 shop.press('nell');
 const priorSeats=shop.state().run.assignments;
 shop.get('pupils').children[0].click();shop.idle();
-assert.match(shop.get('roomHelp').textContent,/28%.*prop power.*rehearsal points/);
+assert.match(shop.get('roomHelp').textContent,/28%.*prop power.*Sparks/);
 assert.equal(shop.get('wicks').tileNote.textContent,'128% → 156%');
 assert.ok(shop.get('bird').children.some(c=>c.textContent==='100% → 128%'));
 assert.deepEqual(shop.state().run.assignments,priorSeats);
@@ -159,6 +163,7 @@ async function load(name,width=320,height=568){
   const p=await page(width,height,JSON.stringify({...save,at:Date.now()}));
   through(p);p.frame();return p;
 }
+cases['night-unlocked'].save.run.chapters=Object.keys(W.chapters);
 const row=['moon','bird','tour','bite','school','lamp','open','call','street','answer','towns','night'];
 for(const [w,h] of [[320,568],[414,725],[390,844],[1222,883],[1280,720]]){
   const p=await load('night-unlocked',w,h);
@@ -176,7 +181,7 @@ for(const [w,h] of [[320,568],[414,725],[390,844],[1222,883],[1280,720]]){
     const reset=['tour','school','open'].includes(id);
     const primary=reset?['route','close','reset']:['playNext','moonTale','tryPart'];
     assert.equal(primary.filter(k=>!get(k).hidden && !get(k).disabled && get(k).classList.contains('primary')).length,1,id);
-    if(!reset)assert.match(get('bridge').textContent,/→.*[0-9]|Swipe/,id);
+    if(!reset)assert.doesNotMatch(get('bridge').textContent,/→|×1\.00|[0-9]%/,id);
     assert.ok(!get('travel').hidden);
     assert.equal(!get('ticket').hidden,['tour','school','open'].includes(id));
     if(i===11)break;

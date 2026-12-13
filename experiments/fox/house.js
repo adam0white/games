@@ -1,3 +1,4 @@
+import { portrait } from './auditorium.js';
 import { windowFaces } from './kitchen.js';
 import { lightView, surface } from './cast/light3d.js';
 import * as cast from './cast/index.js';
@@ -487,6 +488,16 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     c.scale(-1, 1);
     cast.nell(c, 0, -r * 2, r * 0.56, 0, lit);
     c.restore();
+  }
+  if(s.jobs[job-1]?.student){
+    const y=deck-2*r, head=Math.max(13,.68*r);
+    // Moon stores its offset in channel 3. The other tapes are already normalised.
+    const sample=job===1?(g.copy?.path??g.path)?.[g.t]?.[3]:scene.tape?.[scene.ghostAge];
+    const swing=still?0:clamp(Number(sample)||0,-1,1);
+    const x=nell-r*(1.4+swing*.5);
+    line(c,nell,y+head,x,y+.25*r,ink,Math.max(3,r*.27));
+    line(c,x,y+.25*r,x-r*.32,y-1.25*r,gold,2);
+    portrait(c,nell,y,head,job-1,1);
   }
   if (bow || moment === 'open' || moment === 'school')
     for (let i = 0; i < 31; i++) {
